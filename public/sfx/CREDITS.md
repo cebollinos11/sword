@@ -73,6 +73,13 @@ They play pitched up and down in a Battle's Crowd din.
 |---|---|
 | `shout-0`…`shout-5` | Recording (2)–(6), Recording |
 
+"I found you!" calls, recorded the same way (2026-11-29) and processed the
+same. One plays when a Delver Warband spots the party.
+
+| Files | Original |
+|---|---|
+| `spotted-0`…`spotted-2` | Recording (8)–(10) |
+
 ## Pixabay
 
 Supplied by the game's author as Pixabay downloads (named by their Pixabay

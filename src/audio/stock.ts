@@ -21,6 +21,7 @@ export const STOCK_CLIPS = {
   victory: { count: 1, level: 0.9 },
   shout: { count: 6, level: 0.8 },
   splatter: { count: 2, level: 0.8 },
+  spotted: { count: 3, level: 1 },
 } as const;
 
 export type StockClip = keyof typeof STOCK_CLIPS;
@@ -109,6 +110,9 @@ export function stockFor(cue: SoundCue): StockPlay | null {
     case 'WhirlwindCry':
       // Letting go into the Spin: one of the Crowd's war cries, any of them, a touch louder than the din's.
       return play('shout', 1.1, { rate: 0.95 + Math.random() * 0.1, wet: 0.3 });
+    case 'Spotted':
+      // "I found you!": one of the author's three calls, any of them, a touch drier than the din so it cuts through.
+      return play('spotted', 1.2, { rate: 0.97 + Math.random() * 0.06, wet: 0.25 });
     case 'CrowdFall':
       // The cry of a falling Soldier, pitched a little so a Crowd of them are not all one man.
       return play('death', 0.75, { rate: 0.88 + Math.random() * 0.24, wet: 0.5 });

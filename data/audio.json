@@ -5,6 +5,7 @@
   "muffle": 900,
   "farWet": 0.35,
   "pan": 0.85,
+  "spottedGap": 3,
   "crowd": {
     "near": 6,
     "far": 150,
