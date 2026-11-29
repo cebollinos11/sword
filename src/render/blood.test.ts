@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, sizedTuning, withWeapon } from '../tuning';
-import { attack, runDuel, createInitialState, duelPlacements, fighterPose } from '../sim';
-import { bloodSpurts, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, STUMP_BLEED_SECONDS, stumpDrops, stumpSpurts } from './blood';
+import { attack, runDuel, createInitialState, duelPlacements, fighterPose, type SkeletonPose } from '../sim';
+import { bloodSpurts, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, PULSE_SECONDS, STUMP_BLEED_SECONDS, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import { severing } from './dismember';
 
 const tuning = loadTuningData();
@@ -125,23 +125,48 @@ describe('stumpSpurts', () => {
   });
 });
 
-describe('stumpDrops', () => {
-  it('drips from the Death for STUMP_BLEED_SECONDS, slowing, then stops', () => {
-    expect(stumpDrops(0, STUMP_BLEED_SECONDS)).toBeGreaterThan(3);
-    expect(stumpDrops(STUMP_BLEED_SECONDS, STUMP_BLEED_SECONDS + 5)).toBe(0);
-    expect(stumpDrops(0, STUMP_BLEED_SECONDS / 2)).toBeGreaterThan(stumpDrops(STUMP_BLEED_SECONDS / 2, STUMP_BLEED_SECONDS));
+describe('stumpPulses', () => {
+  it('pulses from the Death every PULSE_SECONDS for STUMP_BLEED_SECONDS, then stops', () => {
+    const all = stumpPulses(0, STUMP_BLEED_SECONDS);
+    expect(all).toHaveLength(Math.round(STUMP_BLEED_SECONDS / PULSE_SECONDS));
+    expect(all[0]).toBeCloseTo(PULSE_SECONDS);
+    expect(stumpPulses(STUMP_BLEED_SECONDS, STUMP_BLEED_SECONDS + 5)).toEqual([]);
   });
 
   it('is the same however the time is cut into frames, and nothing when time stands still or runs back', () => {
-    const whole = stumpDrops(0, STUMP_BLEED_SECONDS);
-    for (const frame of [1 / 144, 1 / 60, 1 / 23, 0.1]) {
-      let total = 0;
-      for (let t = 0; t < STUMP_BLEED_SECONDS + 1; t += frame) total += stumpDrops(t, t + frame);
-      expect(total, `${frame}`).toBe(whole);
+    const whole = stumpPulses(0, STUMP_BLEED_SECONDS + 1);
+    for (const frame of [1 / 144, 1 / 60, 1 / 23, 0.1, 0.4]) {
+      const cut: number[] = [];
+      for (let t = 0; t < STUMP_BLEED_SECONDS + 1; t += frame) cut.push(...stumpPulses(t, t + frame));
+      expect(cut, `${frame}`).toEqual(whole);
     }
-    expect(stumpDrops(0.5, 0.5)).toBe(0);
-    expect(stumpDrops(1, 0.2)).toBe(0);
-    expect(stumpDrops(-1, 0)).toBe(0);
+    expect(stumpPulses(0.5, 0.5)).toEqual([]);
+    expect(stumpPulses(1, 0.2)).toEqual([]);
+    expect(stumpPulses(-1, 0)).toEqual([]);
+  });
+});
+
+describe('stumpGush', () => {
+  const joints = { pelvis: { x: 0, y: 0.2, z: 0 }, chest: { x: 0, y: 1.5, z: 1 } } as unknown as SkeletonPose['joints'];
+  const stumps = [{ bone: ['pelvis', 'chest'], ends: [{ x: 0, y: 0.5, z: 0 }, { x: 0, y: 0.8, z: 1 }] }] as const;
+
+  it("sprays a few droplets out of each cut end, away from its own piece's joint, leaving one stain", () => {
+    const [low, high] = stumpGush({ joints }, stumps, PULSE_SECONDS, 0);
+    // The lower piece's end sits above its pelvis: it sprays up; the upper piece's end sits below its chest: down.
+    expect(low!.rise).toBeCloseTo(1);
+    expect(high!.rise).toBeCloseTo(-1);
+    for (const s of [low!, high!]) {
+      expect(s.single).toBe(true);
+      expect(s.droplets).toBeGreaterThan(0);
+    }
+    expect(low!.point).toEqual(stumps[0].ends[0]);
+  });
+
+  it('weakens as the gush goes on', () => {
+    const early = stumpGush({ joints }, stumps, PULSE_SECONDS, 0)[0]!.strength;
+    const late = stumpGush({ joints }, stumps, STUMP_BLEED_SECONDS - PULSE_SECONDS, 0)[0]!.strength;
+    expect(late).toBeLessThan(early);
+    expect(late).toBeGreaterThan(0);
   });
 });
 

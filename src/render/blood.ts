@@ -8,7 +8,7 @@
  * draw calls and no per-frame allocation.
  */
 import * as THREE from 'three';
-import { arenaOf, battlefieldHeight, battlefieldOf, deadlyGround, fighterPose, groundBelow, wallHit, type Heightfield, type SimState, type Vec3 } from '../sim';
+import { arenaOf, battlefieldHeight, battlefieldOf, deadlyGround, fighterPose, groundBelow, wallHit, type Heightfield, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { severing } from './dismember';
 import type { Stump } from './ragdoll';
@@ -29,6 +29,8 @@ export interface BloodSpurt {
   readonly rise?: number;
   /** Present (true) for a Hit that does not kill: it sprays as any other, but only its first droplet to land leaves a stain. */
   readonly single?: true;
+  /** How many droplets it sprays. None: as many as its strength gives (`DROPLETS` at full strength). */
+  readonly droplets?: number;
 }
 
 /** A Hit of this much damage sprays at full strength (a head Hit with repo Tuning Data: 5 x the head multiplier). */
@@ -102,34 +104,51 @@ export function stumpSpurts(duel: Pick<SimState, 'tick' | 'fighters'>, tuning: T
   return spurts;
 }
 
-/** For this long after the Death (seconds of Duel time) a body in pieces bleeds from its stumps as they fall. */
-export const STUMP_BLEED_SECONDS = 2;
-/** Drops shed from each cut end over `STUMP_BLEED_SECONDS`: most at once, fewer and fewer until it stops. */
-const STUMP_DROPS = 8;
+/** For this long after the Death (seconds of Duel time) a body in pieces gushes from its stumps as they fall. */
+export const STUMP_BLEED_SECONDS = 3;
+/** Seconds between a stump's pulses of blood (the first is the Death's own spurt, `stumpSpurts`). */
+export const PULSE_SECONDS = 0.15;
+/** Droplets in one pulse from one cut end. */
+const PULSE_DROPLETS = 4;
+/** The first pulse's strength (0..1); later ones are weaker and weaker, to nothing at `STUMP_BLEED_SECONDS`. */
+const PULSE_STRENGTH = 0.6;
 
-/** Drops shed from one cut end in the first `t` seconds after the Death. */
-function shed(t: number): number {
-  const u = Math.min(1, Math.max(0, t / STUMP_BLEED_SECONDS));
-  return STUMP_DROPS * u * (2 - u);
+/** The pulse count (index) last due by `t` seconds after the Death. */
+const pulsesBy = (t: number): number => Math.min(Math.floor(STUMP_BLEED_SECONDS / PULSE_SECONDS), Math.max(0, Math.floor(t / PULSE_SECONDS)));
+
+/**
+ * When each pulse of a body in pieces' stumps falls due while its Death Ragdoll goes from `before` to `after` seconds after
+ * the Death: seconds after the Death, oldest first. Pure in the two times: however a stretch of time is cut into frames,
+ * the pulses add up to the same, and none come while time stands still (paused) or runs back (scrubbing).
+ */
+export function stumpPulses(before: number, after: number): number[] {
+  if (!(after > before)) return [];
+  const pulses: number[] = [];
+  for (let k = pulsesBy(before) + 1; k <= pulsesBy(after); k++) pulses.push(k * PULSE_SECONDS);
+  return pulses;
 }
 
 /**
- * How many drops each cut end of a body in pieces sheds while the Death Ragdoll goes from `before` to `after` seconds
- * after the Death. Pure in the two times: however a stretch of time is cut into frames, the drops add up to the same,
- * and none fall while time stands still (paused) or runs back (scrubbing).
+ * One pulse of blood, `t` seconds after the Death, from each cut end of `stumps` (as they lie in `pose`): a few droplets
+ * out of the wound, the way the cut end faces (away from its own piece's joint), weaker the later it is. Each pulse leaves
+ * one stain at most (`single`), so a long gush does not paint the floor solid.
  */
-export function stumpDrops(before: number, after: number): number {
-  return after > before ? Math.floor(shed(after)) - Math.floor(shed(before)) : 0;
-}
-
-/**
- * Where the drops fall from this frame: each cut end of `stumps` (as they lie), as many times as `stumpDrops` says.
- */
-export function stumpDrips(stumps: readonly Stump[], before: number, after: number): Vec3[] {
-  const n = stumpDrops(before, after);
-  const points: Vec3[] = [];
-  for (let k = 0; k < n; k++) for (const s of stumps) points.push(...s.ends);
-  return points;
+export function stumpGush(pose: Pick<SkeletonPose, 'joints'>, stumps: readonly Stump[], t: number, floorY: number): BloodSpurt[] {
+  const strength = Math.max(0.05, PULSE_STRENGTH * (1 - t / STUMP_BLEED_SECONDS));
+  const spurts: BloodSpurt[] = [];
+  for (const { bone, ends } of stumps) {
+    for (const k of [0, 1] as const) {
+      const end = ends[k];
+      const joint = pose.joints[bone[k]];
+      const out = { x: end.x - joint.x, y: end.y - joint.y, z: end.z - joint.z };
+      const len = Math.hypot(out.x, out.y, out.z);
+      if (len < 1e-6) continue;
+      const flat = Math.hypot(out.x, out.z);
+      const dir = flat < 1e-6 ? { x: 0, z: 1 } : { x: out.x / flat, z: out.z / flat };
+      spurts.push({ point: end, dir, strength, floorY, rise: Math.max(-1, Math.min(1, out.y / len)), single: true, droplets: PULSE_DROPLETS });
+    }
+  }
+  return spurts;
 }
 
 /** Seconds a floor stain takes to splat out to its full size. */
@@ -351,7 +370,7 @@ export class BloodEffects {
 
   /** Spray `spurt`: droplets fan out away from the attacker, up and down, with a spread. `heard`: its first droplet to land splatters aloud (a stump's spurt is silent: the wound's own is heard). */
   spurt(spurt: BloodSpurt, heard = true): void {
-    const n = Math.round(DROPLETS * (0.4 + 0.6 * spurt.strength));
+    const n = spurt.droplets ?? Math.round(DROPLETS * (0.4 + 0.6 * spurt.strength));
     const serial = this.nextSpurt++;
     if (heard && this.live < MAX_DROPLETS) this.unheard.set(serial, { strength: spurt.strength, at: this.clock });
     if (spurt.single && this.live < MAX_DROPLETS) this.owed.set(serial, this.clock);

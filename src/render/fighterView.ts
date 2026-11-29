@@ -860,7 +860,7 @@ function sameCut(a: Pieces, b: Pieces): boolean {
 /** A pose as `drawnPose` draws it: a Death Ragdoll in pieces (Dismemberment) has its `pieces`, and how long ago it fell. */
 export interface DrawnPose extends SkeletonPose {
   readonly pieces?: Pieces;
-  /** With `pieces`: seconds of Duel time since the Death (its stumps bleed for a while, `stumpDrops`). */
+  /** With `pieces`: seconds of Duel time since the Death (its stumps gush for a while, `stumpPulses`). */
   readonly since?: number;
   /** A Weapon drawn as a flail: its loose chain and ball where they are drawn (`flailChainOf`; absent: rigid, as the Simulation has it). */
   readonly flail?: FlailChain;
