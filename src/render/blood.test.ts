@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, sizedTuning, withWeapon } from '../tuning';
 import { attack, runDuel, createInitialState, duelPlacements, fighterPose } from '../sim';
-import { bloodSpurts, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, STUMP_BLEED_SECONDS, stumpDrops, stumpSpurts } from './blood';
+import { bloodSpurts, keptStains, WOUND_STAIN, RUN_SECONDS, SPLAT_SECONDS, stainShape, STUMP_BLEED_SECONDS, stumpDrops, stumpSpurts } from './blood';
 import { severing } from './dismember';
 
 const tuning = loadTuningData();
@@ -24,6 +24,15 @@ describe('bloodSpurts', () => {
   it('a Heavy Blow sprays at full strength', () => {
     const run = runDuel(tuning, { distance: 1.4, weapons: ['Sledge Hammer', 'Arming Sword'], a: attack('Overhead'), b: [] });
     expect(run.states.flatMap((s) => bloodSpurts(s)).map((s) => s.strength)).toEqual([1]);
+  });
+
+  it('a Hit that does not kill stains smaller than the killing Hit', () => {
+    const fighters = createInitialState(tuning, 1, duelPlacements(1.3)).fighters;
+    const point = { x: 0, y: 1.4, z: 0.6 };
+    const events = [{ type: 'Hit', attacker: 0, defender: 1, direction: 'Overhead', zone: 'torso', point, bladeSpeed: 5, head: true, heavy: false, damage: 5 }] as const;
+    expect(bloodSpurts({ fighters, events: [...events] })[0]!.stain).toBe(WOUND_STAIN);
+    const dead = fighters.map((f, i) => (i === 1 ? { ...f, hp: 0 } : f));
+    expect(bloodSpurts({ fighters: dead, events: [...events] })[0]!.stain).toBeUndefined();
   });
 
   it('a Block, a Chamber or no event sprays nothing', () => {

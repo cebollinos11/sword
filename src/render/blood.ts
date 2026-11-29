@@ -27,12 +27,20 @@ export interface BloodSpurt {
    * spurt, out along the cut). None: a wound's spray, flung out level.
    */
   readonly rise?: number;
+  /** Its stains' size, as a share of a killing Hit's (`WOUND_STAIN` for a Hit that does not kill). None: full size. */
+  readonly stain?: number;
 }
+
+/** A Hit that does not kill stains this much (a share of a killing Hit's stains), so the killing blow is the one that soaks the floor. */
+export const WOUND_STAIN = 0.45;
 
 /** A Hit of this much damage sprays at full strength (a head Hit with repo Tuning Data: 5 x the head multiplier). */
 const FULL_DAMAGE = 15;
 
-/** The blood sprayed by one Tick's events, in event order: a Hit or a Dagger Hit sprays from the wound, away from whoever struck it. */
+/**
+ * The blood sprayed by one Tick's events, in event order: a Hit or a Dagger Hit sprays from the wound, away from whoever struck it.
+ * A Hit that leaves its defender standing (HP above 0 after the Tick) stains smaller (`WOUND_STAIN`); the killing Hit stains in full.
+ */
 export function bloodSpurts(duel: Pick<SimState, 'events' | 'fighters'>): BloodSpurt[] {
   const spurts: BloodSpurt[] = [];
   for (const e of duel.events) {
@@ -52,7 +60,7 @@ export function bloodSpurts(duel: Pick<SimState, 'events' | 'fighters'>): BloodS
       z /= len;
     }
     const strength = e.type === 'Hit' && e.heavy ? 1 : Math.min(1, Math.max(0.3, e.damage / FULL_DAMAGE));
-    spurts.push({ point: e.point, dir: { x, z }, strength, floorY: to.y });
+    spurts.push({ point: e.point, dir: { x, z }, strength, floorY: to.y, ...(to.hp > 0 ? { stain: WOUND_STAIN } : {}) });
   }
   return spurts;
 }
@@ -363,7 +371,7 @@ export class BloodEffects {
       this.vel[i * 3 + 2] = dz * norm * speed;
       this.life[i] = DROPLET_LIFE;
       this.floor[i] = spurt.floorY;
-      this.scale[i] = 1;
+      this.scale[i] = spurt.stain ?? 1;
       this.spurtOf[i] = serial;
       this.tickOf[i] = this.tick;
       const shade = 0.55 + 0.45 * Math.random();
