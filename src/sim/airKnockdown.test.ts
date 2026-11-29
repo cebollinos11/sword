@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseArena, type TuningData } from '../tuning';
-import { landingDamage } from './air';
+import { landing, landingDamage, MAX_FALL_DAMAGE } from './air';
 import { createInitialState, IDLE_INTENT, step, TICK_SECONDS, type Intent, type SimState } from './index';
 import type { FighterState, KnockdownAction } from './state';
 
@@ -151,10 +151,18 @@ describe('Knocked down in the air', () => {
     if (land.type !== 'Land') throw new Error('not a Land');
     // From where it was hit (its boost lifting it a hair above the platform) down the 3 m pit.
     expect(land.height).toBeCloseTo(3, 2);
-    expect(land.damage).toBeCloseTo(landingDamage(land.height, tuning) * fall.knockdownDamageFactor, 9);
+    expect(land.damage).toBeCloseTo(Math.min(MAX_FALL_DAMAGE, landingDamage(land.height, tuning) * fall.knockdownDamageFactor), 9);
     expect(fall.knockdownDamageFactor).toBe(2);
     expect(victim(states[landed]!).action.kind).toBe('Knockdown');
     expect(states[landed]!.events.some((e) => e.type === 'Stagger' && e.fighter === 1)).toBe(false);
+  });
+});
+
+describe('Fall damage cap', () => {
+  it('a Knockdown Landing from any height deals at most MAX_FALL_DAMAGE', () => {
+    expect(MAX_FALL_DAMAGE).toBe(10);
+    const deep = landing({ vx: 0, vz: 0, vy: 0, peakY: 100, ticks: 0, jumped: false }, 0, true, tuning);
+    expect(deep.damage).toBe(MAX_FALL_DAMAGE);
   });
 });
 
