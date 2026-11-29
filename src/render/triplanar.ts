@@ -111,37 +111,13 @@ export type Surface = keyof typeof FINISHES;
 /** How sharply the planes separate: the blend weight of a plane is its normal component to this power. */
 const SHARPNESS = 4;
 /**
- * How the textures are filtered, cycled live with `TEXTURE_FILTER_KEY` to compare them on a device. Magnified texels stay crisp (the textures
- * are only 64 px); the modes differ in how shrunk (distant) texels are drawn. `pixelAA` filters linearly but the shader snaps each sample to
- * its texel, blending only across the pixel-wide edge between two texels: crisp at any distance, with no shimmer.
+ * How the textures are filtered: linearly (magnified and minified), but the shader snaps each sample to its texel (`tpSample`), blending only
+ * across the pixel-wide edge between two texels: crisp at any distance (the textures are only 64 px), with no shimmer.
  */
-export const TEXTURE_FILTERS = [
-  { name: 'Nearest mipmap nearest', min: THREE.NearestMipmapNearestFilter, mag: THREE.NearestFilter, pixelAA: false },
-  { name: 'Nearest mipmap linear', min: THREE.NearestMipmapLinearFilter, mag: THREE.NearestFilter, pixelAA: false },
-  { name: 'Nearest, no mipmaps', min: THREE.NearestFilter, mag: THREE.NearestFilter, pixelAA: false },
-  { name: 'Pixel-art AA (shader)', min: THREE.LinearMipmapLinearFilter, mag: THREE.LinearFilter, pixelAA: true },
-  { name: 'Trilinear (old, blurry)', min: THREE.LinearMipmapLinearFilter, mag: THREE.NearestFilter, pixelAA: false },
-] as const;
-/** The key that cycles `TEXTURE_FILTERS`. */
-export const TEXTURE_FILTER_KEY = 'KeyT';
-let filterIndex = 0;
-/** Whether the shader snaps samples to texels (`pixelAA`), shared by every triplanar material. */
-const pixelAA = { value: 0 };
-
 function applyFilter(texture: THREE.Texture): void {
-  const mode = TEXTURE_FILTERS[filterIndex]!;
-  texture.minFilter = mode.min;
-  texture.magFilter = mode.mag;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
-}
-
-/** Switch every triplanar texture to the next filter mode; returns its name. */
-export function cycleTextureFilter(): string {
-  filterIndex = (filterIndex + 1) % TEXTURE_FILTERS.length;
-  const mode = TEXTURE_FILTERS[filterIndex]!;
-  pixelAA.value = mode.pixelAA ? 1 : 0;
-  for (const s of loaded.values()) if (s.map.value) applyFilter(s.map.value);
-  return mode.name;
 }
 
 /** The URL of a texture's image. */
@@ -278,7 +254,6 @@ export function applyTriplanar(material: THREE.Material, surface: Surface): void
       shader.uniforms[`tp${name}Scale`] = s.t.scale;
       shader.uniforms[`tp${name}Tint`] = s.tint;
     });
-    shader.uniforms.tpPixelAA = pixelAA;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNormal;')
       .replace(
@@ -295,11 +270,9 @@ export function applyTriplanar(material: THREE.Material, surface: Surface): void
         varying vec3 vTpPos;
         varying vec3 vTpNormal;
         ${decl}
-        uniform float tpPixelAA;
         // A texel-snapped sample: the nearest texel's colour, blended with its neighbour only across the pixel-wide edge between them.
         // The mip is picked from the unsnapped coordinates, so the snapping makes no seams.
         vec3 tpSample(sampler2D map, vec2 uv) {
-          if (tpPixelAA < 0.5) return texture2D(map, uv).rgb;
           vec2 size = vec2(textureSize(map, 0));
           vec2 px = uv * size;
           vec2 box = clamp(fwidth(px), 1e-5, 1.0);
