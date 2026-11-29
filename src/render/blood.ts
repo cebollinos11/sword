@@ -8,7 +8,7 @@
  * draw calls and no per-frame allocation.
  */
 import * as THREE from 'three';
-import { arenaOf, battlefieldHeight, battlefieldOf, deadlyGround, fighterPose, groundBelow, wallHit, type Heightfield, type SimState, type Vec3 } from '../sim';
+import { arenaOf, battlefieldHeight, battlefieldOf, deadlyGround, fighterPose, groundBelow, wallHit, type Heightfield, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { severing } from './dismember';
 import type { Stump } from './ragdoll';
@@ -27,12 +27,25 @@ export interface BloodSpurt {
    * spurt, out along the cut). None: a wound's spray, flung out level.
    */
   readonly rise?: number;
+  /**
+   * The most stains its droplets leave (the first to land leave them; 0: none). None: as many as land. A Hit that does not
+   * kill leaves 1, the killing Hit `KILL_STAINS`, each cut end of a body in pieces 1, a stump's gush none.
+   */
+  readonly stains?: number;
+  /** How many droplets it sprays. None: as many as its strength gives (`DROPLETS` at full strength). */
+  readonly droplets?: number;
 }
+
+/** The most stains a killing Hit's spurt leaves (a Hit that does not kill leaves one). */
+export const KILL_STAINS = 3;
 
 /** A Hit of this much damage sprays at full strength (a head Hit with repo Tuning Data: 5 x the head multiplier). */
 const FULL_DAMAGE = 15;
 
-/** The blood sprayed by one Tick's events, in event order: a Hit or a Dagger Hit sprays from the wound, away from whoever struck it. */
+/**
+ * The blood sprayed by one Tick's events, in event order: a Hit or a Dagger Hit sprays from the wound, away from whoever struck it.
+ * A Hit that leaves its defender standing (HP above 0 after the Tick) leaves one stain, the killing Hit `KILL_STAINS`.
+ */
 export function bloodSpurts(duel: Pick<SimState, 'events' | 'fighters'>): BloodSpurt[] {
   const spurts: BloodSpurt[] = [];
   for (const e of duel.events) {
@@ -52,7 +65,7 @@ export function bloodSpurts(duel: Pick<SimState, 'events' | 'fighters'>): BloodS
       z /= len;
     }
     const strength = e.type === 'Hit' && e.heavy ? 1 : Math.min(1, Math.max(0.3, e.damage / FULL_DAMAGE));
-    spurts.push({ point: e.point, dir: { x, z }, strength, floorY: to.y });
+    spurts.push({ point: e.point, dir: { x, z }, strength, floorY: to.y, stains: to.hp > 0 ? 1 : KILL_STAINS });
   }
   return spurts;
 }
@@ -83,48 +96,65 @@ export function stumpSpurts(duel: Pick<SimState, 'tick' | 'fighters'>, tuning: T
         const out = { x: normal.x * sign, y: normal.y * sign, z: normal.z * sign };
         const flat = Math.hypot(out.x, out.z);
         if (flat >= LEVEL_CUT) {
-          spurts.push({ point: at, dir: { x: out.x / flat, z: out.z / flat }, strength: 1, floorY: f.y, rise: Math.max(-1, Math.min(1, out.y)) });
+          spurts.push({ point: at, dir: { x: out.x / flat, z: out.z / flat }, strength: 1, floorY: f.y, rise: Math.max(-1, Math.min(1, out.y)), stains: 1 });
           continue;
         }
         const x = f.position.x - death.blow.from.x;
         const z = f.position.z - death.blow.from.z;
         const len = Math.hypot(x, z);
         const dir = len < 1e-6 ? { x: 0, z: 1 } : { x: x / len, z: z / len };
-        spurts.push({ point: at, dir, strength: 1, floorY: f.y, rise: Math.sign(out.y) * LEVEL_RISE });
+        spurts.push({ point: at, dir, strength: 1, floorY: f.y, rise: Math.sign(out.y) * LEVEL_RISE, stains: 1 });
       }
     }
   }
   return spurts;
 }
 
-/** For this long after the Death (seconds of Duel time) a body in pieces bleeds from its stumps as they fall. */
-export const STUMP_BLEED_SECONDS = 2;
-/** Drops shed from each cut end over `STUMP_BLEED_SECONDS`: most at once, fewer and fewer until it stops. */
-const STUMP_DROPS = 8;
+/** For this long after the Death (seconds of Duel time) a body in pieces gushes from its stumps as they fall. */
+export const STUMP_BLEED_SECONDS = 3;
+/** Seconds between a stump's pulses of blood (the first is the Death's own spurt, `stumpSpurts`). */
+export const PULSE_SECONDS = 0.15;
+/** Droplets in one pulse from one cut end. */
+const PULSE_DROPLETS = 4;
+/** The first pulse's strength (0..1); later ones are weaker and weaker, to nothing at `STUMP_BLEED_SECONDS`. */
+const PULSE_STRENGTH = 0.6;
 
-/** Drops shed from one cut end in the first `t` seconds after the Death. */
-function shed(t: number): number {
-  const u = Math.min(1, Math.max(0, t / STUMP_BLEED_SECONDS));
-  return STUMP_DROPS * u * (2 - u);
+/** The pulse count (index) last due by `t` seconds after the Death. */
+const pulsesBy = (t: number): number => Math.min(Math.floor(STUMP_BLEED_SECONDS / PULSE_SECONDS), Math.max(0, Math.floor(t / PULSE_SECONDS)));
+
+/**
+ * When each pulse of a body in pieces' stumps falls due while its Death Ragdoll goes from `before` to `after` seconds after
+ * the Death: seconds after the Death, oldest first. Pure in the two times: however a stretch of time is cut into frames,
+ * the pulses add up to the same, and none come while time stands still (paused) or runs back (scrubbing).
+ */
+export function stumpPulses(before: number, after: number): number[] {
+  if (!(after > before)) return [];
+  const pulses: number[] = [];
+  for (let k = pulsesBy(before) + 1; k <= pulsesBy(after); k++) pulses.push(k * PULSE_SECONDS);
+  return pulses;
 }
 
 /**
- * How many drops each cut end of a body in pieces sheds while the Death Ragdoll goes from `before` to `after` seconds
- * after the Death. Pure in the two times: however a stretch of time is cut into frames, the drops add up to the same,
- * and none fall while time stands still (paused) or runs back (scrubbing).
+ * One pulse of blood, `t` seconds after the Death, from each cut end of `stumps` (as they lie in `pose`): a few droplets
+ * out of the wound, the way the cut end faces (away from its own piece's joint), weaker the later it is. Each pulse leaves
+ * no stain (`stains: 0`): the floor is marked by the Death's own spurts only, so a long gush does not paint it solid.
  */
-export function stumpDrops(before: number, after: number): number {
-  return after > before ? Math.floor(shed(after)) - Math.floor(shed(before)) : 0;
-}
-
-/**
- * Where the drops fall from this frame: each cut end of `stumps` (as they lie), as many times as `stumpDrops` says.
- */
-export function stumpDrips(stumps: readonly Stump[], before: number, after: number): Vec3[] {
-  const n = stumpDrops(before, after);
-  const points: Vec3[] = [];
-  for (let k = 0; k < n; k++) for (const s of stumps) points.push(...s.ends);
-  return points;
+export function stumpGush(pose: Pick<SkeletonPose, 'joints'>, stumps: readonly Stump[], t: number, floorY: number): BloodSpurt[] {
+  const strength = Math.max(0.05, PULSE_STRENGTH * (1 - t / STUMP_BLEED_SECONDS));
+  const spurts: BloodSpurt[] = [];
+  for (const { bone, ends } of stumps) {
+    for (const k of [0, 1] as const) {
+      const end = ends[k];
+      const joint = pose.joints[bone[k]];
+      const out = { x: end.x - joint.x, y: end.y - joint.y, z: end.z - joint.z };
+      const len = Math.hypot(out.x, out.y, out.z);
+      if (len < 1e-6) continue;
+      const flat = Math.hypot(out.x, out.z);
+      const dir = flat < 1e-6 ? { x: 0, z: 1 } : { x: out.x / flat, z: out.z / flat };
+      spurts.push({ point: end, dir, strength, floorY, rise: Math.max(-1, Math.min(1, out.y / len)), stains: 0, droplets: PULSE_DROPLETS });
+    }
+  }
+  return spurts;
 }
 
 /** Seconds a floor stain takes to splat out to its full size. */
@@ -267,6 +297,10 @@ export class BloodEffects {
   /** Spurts not yet heard landing, by serial: their strength, and when they were sprayed (effect time). */
   private readonly unheard = new Map<number, { readonly strength: number; readonly at: number }>();
   private nextSpurt = 0;
+  /** Spurts with a most `stains` that still have some to lay, by serial: how many, and when they were sprayed (effect time). */
+  private readonly owed = new Map<number, { left: number; readonly at: number }>();
+  /** Per droplet: 1 if its spurt has a most `stains`, else 0. */
+  private readonly capped = new Uint8Array(MAX_DROPLETS);
   /** Effect time, seconds, and when the latest splatters were heard (at most `MAX_SPLATTERS` within `SPLATTER_WINDOW`). */
   private clock = 0;
   private readonly heard: number[] = [];
@@ -342,9 +376,10 @@ export class BloodEffects {
 
   /** Spray `spurt`: droplets fan out away from the attacker, up and down, with a spread. `heard`: its first droplet to land splatters aloud (a stump's spurt is silent: the wound's own is heard). */
   spurt(spurt: BloodSpurt, heard = true): void {
-    const n = Math.round(DROPLETS * (0.4 + 0.6 * spurt.strength));
+    const n = spurt.droplets ?? Math.round(DROPLETS * (0.4 + 0.6 * spurt.strength));
     const serial = this.nextSpurt++;
     if (heard && this.live < MAX_DROPLETS) this.unheard.set(serial, { strength: spurt.strength, at: this.clock });
+    if (spurt.stains && this.live < MAX_DROPLETS) this.owed.set(serial, { left: spurt.stains, at: this.clock });
     for (let k = 0; k < n && this.live < MAX_DROPLETS; k++) {
       const i = this.live++;
       const speed = SPEED * (0.35 + 0.65 * spurt.strength) * (0.35 + 0.65 * Math.random());
@@ -365,6 +400,7 @@ export class BloodEffects {
       this.floor[i] = spurt.floorY;
       this.scale[i] = 1;
       this.spurtOf[i] = serial;
+      this.capped[i] = spurt.stains === undefined ? 0 : 1;
       this.tickOf[i] = this.tick;
       const shade = 0.55 + 0.45 * Math.random();
       this.col[i * 3] = BLOOD_COLOUR.r * shade;
@@ -385,6 +421,7 @@ export class BloodEffects {
     this.floor[i] = floorY;
     this.scale[i] = DRIP_STAIN;
     this.spurtOf[i] = -1;
+    this.capped[i] = 0;
     this.tickOf[i] = this.tick;
     const shade = 0.5 + 0.3 * Math.random();
     this.col[i * 3] = BLOOD_COLOUR.r * shade;
@@ -414,6 +451,7 @@ export class BloodEffects {
   seek(tick: number): void {
     this.live = 0;
     this.unheard.clear();
+    this.owed.clear();
     this.points.geometry.setDrawRange(0, 0);
     if (tick < this.tick) this.washAfter(tick);
     this.tick = tick;
@@ -469,6 +507,7 @@ export class BloodEffects {
       }
       // A spurt whose droplets are all gone without landing (over a pit, or timed out) is never heard.
       for (const [serial, s] of this.unheard) if (this.clock - s.at > DROPLET_LIFE) this.unheard.delete(serial);
+      for (const [serial, o] of this.owed) if (this.clock - o.at > DROPLET_LIFE) this.owed.delete(serial);
       this.points.geometry.setDrawRange(0, this.live);
       this.points.geometry.attributes.position!.needsUpdate = true;
       this.points.geometry.attributes.color!.needsUpdate = true;
@@ -509,7 +548,7 @@ export class BloodEffects {
       this.normal.set(-(w.b.z - w.a.z), 0, w.b.x - w.a.x).normalize();
       // The face the droplet came from.
       if (this.normal.x * (from.x - wall.point.x) + this.normal.z * (from.z - wall.point.z) < 0) this.normal.negate();
-      this.stain(wall.point.x, wall.point.y, wall.point.z, this.normal.x, 0, this.normal.z, this.scale[i]!, this.tickOf[i]!);
+      if (this.mayStain(i)) this.stain(wall.point.x, wall.point.y, wall.point.z, this.normal.x, 0, this.normal.z, this.scale[i]!, this.tickOf[i]!, this.capped[i] === 1);
       this.splatter(i, wall.point);
       return true;
     }
@@ -524,7 +563,7 @@ export class BloodEffects {
     if (to.y <= floor) {
       const deadly = world && !world.field ? deadlyGround(world.arena, to.x, to.z, floor) : null;
       if (!deadly) {
-        this.stain(to.x, floor, to.z, 0, 1, 0, this.scale[i]!, this.tickOf[i]!);
+        if (this.mayStain(i)) this.stain(to.x, floor, to.z, 0, 1, 0, this.scale[i]!, this.tickOf[i]!, this.capped[i] === 1);
         to.y = floor;
         this.splatter(i, to);
       }
@@ -557,7 +596,18 @@ export class BloodEffects {
     this.floor[i] = this.floor[last]!;
     this.scale[i] = this.scale[last]!;
     this.spurtOf[i] = this.spurtOf[last]!;
+    this.capped[i] = this.capped[last]!;
     this.tickOf[i] = this.tickOf[last]!;
+  }
+
+  /** Whether droplet `i`, landing now, may leave a stain: any droplet of a spurt with no most `stains`, else only while its spurt has some left. */
+  private mayStain(i: number): boolean {
+    if (this.capped[i] !== 1) return true;
+    const serial = this.spurtOf[i]!;
+    const o = this.owed.get(serial);
+    if (!o) return false;
+    if (--o.left <= 0) this.owed.delete(serial);
+    return true;
   }
 
   /** Droplet `i` struck the floor or a Wall at `point`: the first of its spurt to do so is heard there (unless too many were just now). */
@@ -583,9 +633,9 @@ export class BloodEffects {
     this.stainsDirty = true;
   }
 
-  /** Lay a stain `scale` times a spurt's size at (x, y, z) on a surface whose normal is (nx, ny, nz), of blood from Tick `tick`; most droplets leave one, every drip. */
-  private stain(x: number, y: number, z: number, nx: number, ny: number, nz: number, scale: number, tick: number): void {
-    if (scale >= 1 && Math.random() > STAIN_CHANCE) return;
+  /** Lay a stain `scale` times a spurt's size at (x, y, z) on a surface whose normal is (nx, ny, nz), of blood from Tick `tick`; most droplets leave one, every drip (and a `sure` one: a spurt with a most `stains` lays all it may). */
+  private stain(x: number, y: number, z: number, nx: number, ny: number, nz: number, scale: number, tick: number, sure = false): void {
+    if (!sure && scale >= 1 && Math.random() > STAIN_CHANCE) return;
     const slot = this.nextStain;
     this.nextStain = (slot + 1) % MAX_STAINS;
     this.stained = Math.min(MAX_STAINS, this.stained + 1);

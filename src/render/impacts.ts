@@ -8,7 +8,7 @@ import type { SimState, Vec3 } from '../sim';
 import { weaponByName, type TuningData } from '../tuning';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
-import { BloodEffects, bloodSpurts, stumpDrips, stumpDrops, stumpSpurts } from './blood';
+import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import type { DrawnPose } from './fighterView';
 import { goreEnabled } from './gore';
 
@@ -221,7 +221,7 @@ export class ImpactEffects {
   /** The blood on each Fighter's body (the Renderer draws it on the body). */
   readonly bodies: BodyBlood;
   private lastTick = -Infinity;
-  /** Each body in pieces' time since its Death as last drawn (`DrawnPose.since`), so its stumps drip for the time gone by since. */
+  /** Each body in pieces' time since its Death as last drawn (`DrawnPose.since`), so its stumps gush for the time gone by since. */
   private readonly bled: (number | undefined)[] = [];
   /** The loop jumped since the last `drip`: a body first seen in pieces now was already fallen, and drips from now on. */
   private sought = true;
@@ -275,7 +275,7 @@ export class ImpactEffects {
 
   /**
    * Bloody Weapons, as drawn this frame (`poses`, by Fighter), drip now and then over `seconds`; the stumps of a body in
-   * pieces (Dismemberment) drip as it falls, for the Duel time gone by since it was last drawn (`stumpDrops`).
+   * pieces (Dismemberment) gush in pulses as it falls, for the Duel time gone by since it was last drawn (`stumpPulses`).
    */
   drip(poses: readonly (DrawnPose | undefined)[], seconds: number): void {
     if (!this.washed()) {
@@ -285,12 +285,14 @@ export class ImpactEffects {
     this.blades.drip(poses, seconds, (point, floorY) => this.blood.drip(point, floorY));
     poses.forEach((pose, i) => {
       const since = pose?.pieces ? pose.since : undefined;
-      // First seen in pieces: from its Death, unless the loop just jumped there (then it drips from now on).
+      // First seen in pieces: from its Death, unless the loop just jumped there (then it gushes from now on).
       const before = this.bled[i] ?? (this.sought ? since : 0);
       this.bled[i] = since;
-      if (since === undefined || before === undefined || stumpDrops(before, since) === 0) return;
+      if (since === undefined || before === undefined) return;
+      const pulses = stumpPulses(before, since);
+      if (pulses.length === 0) return;
       const floor = floorUnder(pose!);
-      for (const point of stumpDrips(pose!.pieces!.stumps, before, since)) this.blood.drip(point, floor);
+      for (const t of pulses) for (const s of stumpGush(pose!, pose!.pieces!.stumps, t, floor)) this.blood.spurt(s, false);
     });
     this.sought = false;
   }
