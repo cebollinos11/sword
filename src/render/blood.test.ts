@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, sizedTuning, withWeapon } from '../tuning';
 import { attack, runDuel, createInitialState, duelPlacements, fighterPose, type SkeletonPose } from '../sim';
-import { bloodSpurts, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, PULSE_SECONDS, STUMP_BLEED_SECONDS, stumpGush, stumpPulses, stumpSpurts } from './blood';
+import { bloodSpurts, KILL_STAINS, keptStains, RUN_SECONDS, SPLAT_SECONDS, stainShape, PULSE_SECONDS, STUMP_BLEED_SECONDS, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import { severing } from './dismember';
 
 const tuning = loadTuningData();
@@ -26,13 +26,13 @@ describe('bloodSpurts', () => {
     expect(run.states.flatMap((s) => bloodSpurts(s)).map((s) => s.strength)).toEqual([1]);
   });
 
-  it('a Hit that does not kill leaves one stain, the killing Hit stains in full', () => {
+  it('a Hit that does not kill leaves one stain, the killing Hit KILL_STAINS', () => {
     const fighters = createInitialState(tuning, 1, duelPlacements(1.3)).fighters;
     const point = { x: 0, y: 1.4, z: 0.6 };
     const events = [{ type: 'Hit', attacker: 0, defender: 1, direction: 'Overhead', zone: 'torso', point, bladeSpeed: 5, head: true, heavy: false, damage: 5 }] as const;
-    expect(bloodSpurts({ fighters, events: [...events] })[0]!.single).toBe(true);
+    expect(bloodSpurts({ fighters, events: [...events] })[0]!.stains).toBe(1);
     const dead = fighters.map((f, i) => (i === 1 ? { ...f, hp: 0 } : f));
-    expect(bloodSpurts({ fighters: dead, events: [...events] })[0]!.single).toBeUndefined();
+    expect(bloodSpurts({ fighters: dead, events: [...events] })[0]!.stains).toBe(KILL_STAINS);
   });
 
   it('a Block, a Chamber or no event sprays nothing', () => {
@@ -156,7 +156,7 @@ describe('stumpGush', () => {
     expect(low!.rise).toBeCloseTo(1);
     expect(high!.rise).toBeCloseTo(-1);
     for (const s of [low!, high!]) {
-      expect(s.stainless).toBe(true);
+      expect(s.stains).toBe(0);
       expect(s.droplets).toBeGreaterThan(0);
     }
     expect(low!.point).toEqual(stumps[0].ends[0]);
