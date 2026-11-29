@@ -150,13 +150,13 @@ describe('stumpGush', () => {
   const joints = { pelvis: { x: 0, y: 0.2, z: 0 }, chest: { x: 0, y: 1.5, z: 1 } } as unknown as SkeletonPose['joints'];
   const stumps = [{ bone: ['pelvis', 'chest'], ends: [{ x: 0, y: 0.5, z: 0 }, { x: 0, y: 0.8, z: 1 }] }] as const;
 
-  it("sprays a few droplets out of each cut end, away from its own piece's joint, leaving one stain", () => {
+  it("sprays a few droplets out of each cut end, away from its own piece's joint, leaving no stain", () => {
     const [low, high] = stumpGush({ joints }, stumps, PULSE_SECONDS, 0);
     // The lower piece's end sits above its pelvis: it sprays up; the upper piece's end sits below its chest: down.
     expect(low!.rise).toBeCloseTo(1);
     expect(high!.rise).toBeCloseTo(-1);
     for (const s of [low!, high!]) {
-      expect(s.single).toBe(true);
+      expect(s.stainless).toBe(true);
       expect(s.droplets).toBeGreaterThan(0);
     }
     expect(low!.point).toEqual(stumps[0].ends[0]);

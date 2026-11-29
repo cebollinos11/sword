@@ -29,6 +29,8 @@ export interface BloodSpurt {
   readonly rise?: number;
   /** Present (true) for a Hit that does not kill: it sprays as any other, but only its first droplet to land leaves a stain. */
   readonly single?: true;
+  /** Present (true) for a stump's gush: it sprays, but none of its droplets leaves a stain. */
+  readonly stainless?: true;
   /** How many droplets it sprays. None: as many as its strength gives (`DROPLETS` at full strength). */
   readonly droplets?: number;
 }
@@ -131,7 +133,7 @@ export function stumpPulses(before: number, after: number): number[] {
 /**
  * One pulse of blood, `t` seconds after the Death, from each cut end of `stumps` (as they lie in `pose`): a few droplets
  * out of the wound, the way the cut end faces (away from its own piece's joint), weaker the later it is. Each pulse leaves
- * one stain at most (`single`), so a long gush does not paint the floor solid.
+ * no stain (`stainless`): the floor is marked by the Death's own spurts only, so a long gush does not paint it solid.
  */
 export function stumpGush(pose: Pick<SkeletonPose, 'joints'>, stumps: readonly Stump[], t: number, floorY: number): BloodSpurt[] {
   const strength = Math.max(0.05, PULSE_STRENGTH * (1 - t / STUMP_BLEED_SECONDS));
@@ -145,7 +147,7 @@ export function stumpGush(pose: Pick<SkeletonPose, 'joints'>, stumps: readonly S
       if (len < 1e-6) continue;
       const flat = Math.hypot(out.x, out.z);
       const dir = flat < 1e-6 ? { x: 0, z: 1 } : { x: out.x / flat, z: out.z / flat };
-      spurts.push({ point: end, dir, strength, floorY, rise: Math.max(-1, Math.min(1, out.y / len)), single: true, droplets: PULSE_DROPLETS });
+      spurts.push({ point: end, dir, strength, floorY, rise: Math.max(-1, Math.min(1, out.y / len)), stainless: true, droplets: PULSE_DROPLETS });
     }
   }
   return spurts;
@@ -293,7 +295,7 @@ export class BloodEffects {
   private nextSpurt = 0;
   /** `single` spurts whose one stain is still to be laid, by serial: when they were sprayed (effect time). */
   private readonly owed = new Map<number, number>();
-  /** Per droplet: 1 if its spurt is `single`. */
+  /** Per droplet: 1 if its spurt is `single`, 2 if `stainless`, else 0. */
   private readonly single = new Uint8Array(MAX_DROPLETS);
   /** Effect time, seconds, and when the latest splatters were heard (at most `MAX_SPLATTERS` within `SPLATTER_WINDOW`). */
   private clock = 0;
@@ -394,7 +396,7 @@ export class BloodEffects {
       this.floor[i] = spurt.floorY;
       this.scale[i] = 1;
       this.spurtOf[i] = serial;
-      this.single[i] = spurt.single ? 1 : 0;
+      this.single[i] = spurt.stainless ? 2 : spurt.single ? 1 : 0;
       this.tickOf[i] = this.tick;
       const shade = 0.55 + 0.45 * Math.random();
       this.col[i * 3] = BLOOD_COLOUR.r * shade;
@@ -594,8 +596,9 @@ export class BloodEffects {
     this.tickOf[i] = this.tickOf[last]!;
   }
 
-  /** Whether droplet `i`, landing now, may leave a stain: any droplet of a full spurt, only the first to land of a `single` one. */
+  /** Whether droplet `i`, landing now, may leave a stain: any droplet of a full spurt, only the first to land of a `single` one, none of a `stainless` one. */
   private mayStain(i: number): boolean {
+    if (this.single[i] === 2) return false;
     if (this.single[i] !== 1) return true;
     return this.owed.delete(this.spurtOf[i]!);
   }
