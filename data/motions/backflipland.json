@@ -1,0 +1,23 @@
+{
+  "name": "BackflipLand",
+  "duration": 0.15,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": { "twist": 0, "lean": 12 },
+      "hip": { "x": 0, "y": 0.8, "z": -0.02 },
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.15,
+      "ease": "easeInOut",
+      "torso": "idle",
+      "hip": "idle"
+    }
+  ]
+}

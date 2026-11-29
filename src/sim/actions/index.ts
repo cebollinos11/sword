@@ -10,6 +10,7 @@ import { secondsToTicks } from '../constants';
 import type { Intent } from '../intent';
 import type { Action, ActionKind, FighterState, MotionPlayback } from '../state';
 import { startAttack, updateAttack } from './attack';
+import { updateBackflip } from './backflip';
 import { startBlock, updateBlock } from './block';
 import { updateFall } from './fall';
 import { feint } from './feint';
@@ -69,6 +70,8 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   Knockdown: updateKnockdown,
   Stagger: updateStagger,
   Fall: updateFall,
+  // Committed: its Intent is ignored until the Recovery after its Landing ends.
+  Backflip: updateBackflip,
 };
 
 /** Advance a Fighter's Action and Motion playhead by one Tick. */
@@ -84,6 +87,7 @@ export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimi
 export { spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirlwind, whirlwindDirection, lastTick as whirlwindLastTick, whirlwindHoldMotion, whirlwindLowMotion, whirlwindSpinMotion, whirlwindSweepLive, whirlwindTimings, WHIRLWIND_HOLD_MOTIONS, WHIRLWIND_LOW_MOTIONS, WHIRLWIND_SPIN_MOTIONS, type WhirlwindTimings } from './whirlwind';
 export { THROW_MOTION, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, type SheatheKind, type SheatheTimings } from './sheathe';
+export { BACKFLIP_LAND_MOTION, BACKFLIP_MAX_CROUCH, BACKFLIP_MOTION, backflip } from './backflip';
 export { fall, FALL_ACTION, FALL_MOTION } from './fall';
 export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION } from './knockdown';
 export { LAND_MOTION, RECOIL_MOTION, STAGGER_MOTION, stagger, staggerMotionName } from './stagger';

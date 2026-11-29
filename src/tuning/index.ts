@@ -142,6 +142,10 @@ export interface FallTuning {
   readonly stepUp: number;
   /** The deepest drop (m) a walking Fighter follows down (down a ramp, off a step). Deeper, it goes airborne. */
   readonly snapDown: number;
+  /** Upward speed (m/s) a Backflip starts with (no boost follows): with `gravity` it sets how long the flip flies on level ground, and the Backflip Motion is played over that time. */
+  readonly backflipUpSpeed: number;
+  /** Speed (m/s) a Backflip carries the Fighter straight backwards (away from its facing), held for the whole flight: no air steering. */
+  readonly backflipBackSpeed: number;
 }
 
 /**
@@ -1076,6 +1080,8 @@ export function parseTuningData(raw: unknown): TuningData {
       knockdownDamageFactor: finiteNumber(fa, 'knockdownDamageFactor', 'fall'),
       stepUp: finiteNumber(fa, 'stepUp', 'fall'),
       snapDown: finiteNumber(fa, 'snapDown', 'fall'),
+      backflipUpSpeed: positiveNumber(fa, 'backflipUpSpeed', 'fall'),
+      backflipBackSpeed: finiteNumber(fa, 'backflipBackSpeed', 'fall'),
     },
     weapons,
     hitZones,

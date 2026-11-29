@@ -184,11 +184,26 @@ export interface FallAction {
   readonly kind: 'Fall';
 }
 
+/** The phases of a Backflip, in order: the flight, then the Landing's Recovery. */
+export type BackflipPhase = 'Flip' | 'Recovery';
+
+/**
+ * A Backflip: Jump pressed with back held (Intent `backflip`), from Idle on the ground. The Fighter leaps straight backwards at
+ * `fall.backflipBackSpeed` and up at `fall.backflipUpSpeed` (no boost, no air steering) and turns a full somersault back (the Backflip
+ * Motion, played over the flight), then lands and Recovers for the BackflipLand Motion. Committed throughout: no walking, turning,
+ * crouching, Jumping, Attacking, Blocking, Kicking, Throwing, Sheathing or Whirlwind. Hit in the flight it is knocked down, as anyone
+ * in the air is (ADR 0012); hit in Recovery it Staggers as usual. It lands unhurt, as a Jump does.
+ */
+export interface BackflipAction {
+  readonly kind: 'Backflip';
+  readonly phase: BackflipPhase;
+}
+
 /**
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */

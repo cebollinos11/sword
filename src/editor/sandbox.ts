@@ -243,6 +243,16 @@ function whirlwindDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
+ * The Backflip, to see the somersault, its Landing and Recovery: yellow, 2.2 m from blue, Backflips (Jump with back held), stands,
+ * Backflips again with attack and block pressed throughout (ignored), walks back in and Backflips a third time.
+ */
+function backflipDuel(tuning: TuningData): SandboxRun {
+  const flip = hold(1, { jump: true, backflip: true, move: { x: 0, z: -1 } });
+  const a: Track = [...wait(30), ...flip, ...wait(90), ...flip, ...hold(60, { attack: true, block: true }), ...wait(30), ...hold(90, { move: { x: 0, z: 1 } }), ...flip, ...wait(90)];
+  return scripted(tuning, 2.2, a, wait(1), trackLength(a));
+}
+
+/**
  * AI vs AI: a best-of-N Match between two AI Controllers. The scrub index is
  * the Match Tick; the Duel shown at each is `match.duel` (each new Duel restarts
  * its own Tick), and events are tagged with the Match Tick. The AI Controllers'
@@ -294,6 +304,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Kill: killDuel,
   'Spin-up': spinUpDuel,
   Whirlwind: whirlwindDuel,
+  Backflip: backflipDuel,
   'AI vs AI Match': aiVsAiMatch,
   [PLAYER_VS_AI]: playerVsAiMatch,
 };
