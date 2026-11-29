@@ -311,6 +311,8 @@ export interface CrowdHearing extends Hearing {
  */
 export interface AudioTuning extends Hearing {
   readonly crowd: CrowdHearing;
+  /** Seconds after a Warband's "I found you" call in which another Warband's is not played, so two spotting at once call out once. */
+  readonly spottedGap: number;
 }
 
 /**
@@ -952,7 +954,7 @@ function parseAudio(au: Record<string, unknown>): AudioTuning {
     cries: nonNegativeNumber(cr, 'cries', 'audio.crowd'),
     shouts: nonNegativeNumber(cr, 'shouts', 'audio.crowd'),
   };
-  return { ...parseHearing(au, 'audio'), crowd };
+  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio') };
 }
 
 /**

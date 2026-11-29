@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { createCrowd, type CrowdState } from '../sim';
+import { CHASE, createCrowd, GUARD, PATROL, RETURN, type CrowdState, type WarbandState } from '../sim';
 import { crowdCues, crowdFighting } from './cues';
 import { crowdDin, pickFighting, SILENT_DIN } from './crowdDin';
 import type { Ears } from './spatial';
@@ -38,6 +38,37 @@ describe('crowdCues', () => {
     expect(crowdCues(promoted, edit(promoted, 4, { hp: 0, alive: 0 }))).toEqual([]);
     const dead = edit(crowd, 4, { hp: 0, alive: 0 });
     expect(crowdCues(dead, crowd)).toEqual([]);
+  });
+});
+
+describe('crowdCues: a Warband spotting the party', () => {
+  /** The Crowd with its Warbands in these modes (the rest of their state is not heard). */
+  const inModes = (modes: readonly number[]): CrowdState => ({ ...crowd, warbands: { mode: modes } as unknown as WarbandState });
+  const squads = crowd.squads.x.length;
+  const all = (m: number): number[] => new Array<number>(squads).fill(m);
+
+  it('a Warband taking up the chase calls out once, from its anchor, however many Soldiers it has', () => {
+    const before = all(GUARD);
+    before[1] = PATROL;
+    const after = before.slice();
+    after[1] = CHASE;
+    expect(crowdCues(inModes(before), inModes(after))).toEqual([
+      { sound: 'Spotted', warband: 1, at: { x: crowd.squads.x[1], y: 0, z: crowd.squads.z[1] }, flat: true },
+    ]);
+  });
+
+  it('nothing while it keeps chasing, gives up, or without Warbands heard before', () => {
+    expect(crowdCues(inModes(all(CHASE)), inModes(all(CHASE)))).toEqual([]);
+    expect(crowdCues(inModes(all(CHASE)), inModes(all(RETURN)))).toEqual([]);
+    expect(crowdCues(crowd, inModes(all(CHASE)))).toEqual([]);
+  });
+
+  it('a second Warband joining the fight calls out too', () => {
+    const one = all(GUARD);
+    one[0] = CHASE;
+    const two = one.slice();
+    two[2] = CHASE;
+    expect(crowdCues(inModes(one), inModes(two)).map((c) => c.sound === 'Spotted' && c.warband)).toEqual([2]);
   });
 });
 
