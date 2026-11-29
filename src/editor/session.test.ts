@@ -9,6 +9,8 @@ describe('EditorSession', () => {
   it('lists every Motion, Attacks, Blocks, Idle, Stagger and Sheathe alike', () => {
     expect(new EditorSession(tuning).motionNames()).toEqual([
       'Overhead',
+      'Backflip',
+      'BackflipLand',
       'BlockLeft',
       'BlockOverhead',
       'BlockRight',
