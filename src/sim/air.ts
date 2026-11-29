@@ -27,6 +27,18 @@ export function takeOff(from: Vec2, to: Vec2, y: number, tuning: TuningData): Ai
 }
 
 /**
+ * The flight a Backflip starts with, from feet at `y` facing `facing`: straight back at `fall.backflipBackSpeed` and up at
+ * `fall.backflipUpSpeed`, with no boost. It counts as a Jump (it lands unhurt).
+ */
+export function flipOff(facing: number, y: number, tuning: TuningData): Airborne {
+  const back = tuning.fall.backflipBackSpeed;
+  return { vx: -Math.sin(facing) * back, vz: -Math.cos(facing) * back, vy: tuning.fall.backflipUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y };
+}
+
+/** The Ticks a Backflip flies on level ground, from its take-off to the Tick it lands: what the Backflip Motion is played over. */
+export const backflipFlightTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks((2 * tuning.fall.backflipUpSpeed) / tuning.fall.gravity));
+
+/**
  * An airborne body's flight this Tick: gravity pulls it down (a held Jump's boost pushes back up), and it steers its
  * horizontal velocity toward `move` (its walk, at most unit length) at `topSpeed` (m/s), changing it by no more than `fall.airControl` (m/s²).
  */

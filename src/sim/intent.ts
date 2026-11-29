@@ -50,6 +50,11 @@ export interface Intent {
    */
   readonly jumpHeld?: boolean;
   /**
+   * Back held as Jump was pressed this Tick (absent = not): sent with `jump` by a Player's Controller. A Fighter that could start a
+   * Backflip (Idle, standing on the ground, not crouched past half) does one instead of the Jump; any other Jumps as usual.
+   */
+  readonly backflip?: boolean;
+  /**
    * Crouch held this Tick (absent = standing). The Fighter's `crouch` amount moves toward 1 while it is held and back to 0 when let go, at
    * `fighter.crouchSpeed`. It is not an Action: a Fighter can crouch while Attacking, Blocking or in the air, and Attack or Block while crouched.
    */

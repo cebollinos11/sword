@@ -1,0 +1,50 @@
+{
+  "name": "Backflip",
+  "duration": 0.65,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle",
+      "body": { "tilt": 0, "drop": 0, "pivot": 0.8 }
+    },
+    {
+      "time": 0.1,
+      "ease": "easeIn",
+      "torso": { "twist": 0, "lean": -15 },
+      "hip": { "x": 0, "y": 0.9, "z": 0 },
+      "body": { "tilt": 35, "drop": 0, "pivot": 0.8 }
+    },
+    {
+      "time": 0.3,
+      "ease": "linear",
+      "torso": { "twist": 0, "lean": 30 },
+      "hip": { "x": 0, "y": 0.62, "z": 0.06 },
+      "leftFoot": { "x": -0.12, "z": 0.12 },
+      "rightFoot": { "x": 0.12, "z": 0.12 },
+      "body": { "tilt": 190, "drop": 0, "pivot": 0.8 }
+    },
+    {
+      "time": 0.5,
+      "ease": "linear",
+      "torso": { "twist": 0, "lean": 25 },
+      "hip": { "x": 0, "y": 0.68, "z": 0.04 },
+      "body": { "tilt": 320, "drop": 0, "pivot": 0.8 }
+    },
+    {
+      "time": 0.65,
+      "ease": "easeOut",
+      "torso": { "twist": 0, "lean": 12 },
+      "hip": { "x": 0, "y": 0.8, "z": -0.02 },
+      "leftFoot": "idle",
+      "rightFoot": "idle",
+      "body": { "tilt": 360, "drop": 0, "pivot": 0.8 }
+    }
+  ]
+}

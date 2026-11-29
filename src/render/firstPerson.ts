@@ -19,13 +19,13 @@ export const HEAD_STEADY_SECONDS = 0.25;
 export const FIRST_PERSON_ZOOM = 0.8;
 
 /**
- * Whether Fighter `f` is doing something that would throw a camera in its head about (a Whirlwind, a Knockdown, the stagger of a
- * hard Landing, a Death): the first-person view steps back to third person until it is over.
+ * Whether Fighter `f` is doing something that would throw a camera in its head about (a Whirlwind, a Knockdown, a Backflip's flight,
+ * the stagger of a hard Landing, a Death): the first-person view steps back to third person until it is over.
  */
 export function firstPersonBlocked(f: FighterState | undefined): boolean {
   if (!f || f.death || f.benched) return true;
   const a = f.action;
-  if (a.kind === 'Whirlwind' || a.kind === 'Knockdown') return true;
+  if (a.kind === 'Whirlwind' || a.kind === 'Knockdown' || (a.kind === 'Backflip' && a.phase === 'Flip')) return true;
   return a.kind === 'Stagger' && a.cause === 'Landed';
 }
 

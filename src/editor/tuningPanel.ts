@@ -214,6 +214,8 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(fl, 'knockdownDamageFactor', { min: 0, max: 5, step: 0.1, label: 'knocked-down factor' }));
     on(f.addBinding(fl, 'stepUp', { min: 0, max: 1, step: 0.01, label: 'step up (m)' }));
     on(f.addBinding(fl, 'snapDown', { min: 0, max: 1, step: 0.01, label: 'snap down (m)' }));
+    on(f.addBinding(fl, 'backflipUpSpeed', { min: 0.5, max: 12, step: 0.1, label: 'backflip up speed (m/s)' }));
+    on(f.addBinding(fl, 'backflipBackSpeed', { min: 0, max: 10, step: 0.1, label: 'backflip back speed (m/s)' }));
   });
 
   // The camera is read live every frame, so an edit needs no re-run (which would restart a live run).
