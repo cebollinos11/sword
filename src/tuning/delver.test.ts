@@ -67,8 +67,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const unrare = (ts: readonly { troops: readonly { skill: string; count: number }[] }[]) => ts.map((tp) => ({ ...tp, troops: tp.troops.map(({ skill, count }) => ({ skill, count })) }));
     expect(warbands.map(({ guard, patrol }) => ({ guard: unrare(guard), patrol: unrare(patrol) }))).toEqual([
       {
-        guard: [template(['Beginner', 1]), template(['Beginner', 2]), template(['Beginner', 2], ['Skilled', 1])],
-        patrol: [template(['Beginner', 2]), template(['Beginner', 3]), template(['Beginner', 3], ['Skilled', 1]), template(['Beginner', 3], ['Skilled', 2])],
+        guard: [template(['Beginner', 1]), template(['Beginner', 2]), template(['Beginner', 3]), template(['Skilled', 1]), template(['Beginner', 1], ['Skilled', 1])],
+        patrol: [template(['Beginner', 1]), template(['Beginner', 2]), template(['Beginner', 3]), template(['Beginner', 1], ['Skilled', 1])],
       },
       {
         guard: [template(['Skilled', 1], ['Expert', 1]), template(['Beginner', 2], ['Skilled', 1]), template(['Beginner', 1], ['Skilled', 1], ['Expert', 1])],
@@ -92,7 +92,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     // elite's leader rare, and a Boss's guard uncommon. Each Floor draws 2 common, 1 uncommon and 1 rare Prefab.
     const rarities = (ts: readonly { troops: readonly { rarity?: string }[] }[]) => ts.map((tp) => tp.troops.map((r) => r.rarity ?? '-').join(' '));
     expect(warbands.map((t) => ({ guard: rarities(t.guard), patrol: rarities(t.patrol), elite: rarities(t.elite ?? []), boss: rarities(t.boss?.guard ?? []) }))).toEqual([
-      { guard: ['common', 'common', 'common uncommon'], patrol: ['common', 'common', 'common uncommon', 'common uncommon'], elite: ['rare common'], boss: ['uncommon'] },
+      { guard: ['common', 'common', 'common', 'uncommon', 'common uncommon'], patrol: ['common', 'common', 'common', 'common uncommon'], elite: ['rare common'], boss: ['uncommon'] },
       {
         guard: ['common uncommon', 'common uncommon', 'common common uncommon'], patrol: ['common uncommon', 'uncommon common', 'common common uncommon'],
         elite: ['rare common', 'rare common'], boss: ['uncommon uncommon'],

@@ -20,17 +20,18 @@ const f1 = (v: number) => v.toFixed(1);
  * The bundled Tuning with every guard and patrol template four Soldiers strong (of its first row's skill), no elites: the size the Warband tests below that
  * kill part of a Squad, or lead one Soldier off from the rest, assume (the bundled templates are one to five Soldiers now).
  */
-const bigWarbands: TuningData = {
-  ...tuning,
+const bigOf = (base: TuningData): TuningData => ({
+  ...base,
   delver: {
-    ...tuning.delver,
+    ...base.delver,
     elitePosts: 0,
-    warbands: tuning.delver.warbands.map((tier) => {
+    warbands: base.delver.warbands.map((tier) => {
       const four = (w: DelverTuning['warbands'][number]['guard'][number]) => ({ ...w, troops: [{ skill: w.troops[0]!.skill, count: 4 }] });
       return { ...tier, guard: tier.guard.map(four), patrol: tier.patrol.map(four) };
     }),
   },
-};
+});
+const bigWarbands = bigOf(tuning);
 
 /** Floor `floor` of Run `seed` with its Crowd deployed for one human: the Floor's Tuning, map, homes and brain. */
 function scene(seed = 1, floor = 1, humans = 1, override: Partial<DelverTuning> = {}, base: TuningData = tuning) {
@@ -389,7 +390,7 @@ describe('a Soldier cut off', { timeout: TIMEOUT }, () => {
   it("a patrol cut in two across levels (the soak's Run 31337, Floor 2: one Soldier dropped off hall0's wrapped Deck onto the floor under it, the other gone on along pass2 a level up) leads the one ahead back to its anchor: the two regroup and the patrol walks on; led by its loop point's field instead, they stay apart", () => {
     // The bundled Tuning (Stage 7c's Floors): hall0 is a stairwell whose Deck wraps round two corners, pass2 leaving by its raised south door.
     // Stage 7f's set pieces off (`noSetPieces`): the Floor was found on 7c's data.
-    const s = scene(31337, 2, 1, {}, noSetPieces(fullFloors(loadTuningData())));
+    const s = scene(31337, 2, 1, {}, bigOf(noSetPieces(fullFloors(loadTuningData()))));
     const hall = s.plan.halls[0]!;
     expect(hall.gallery?.wrap?.walls).toEqual(['s', 'e']);
     const q = firstOf(s.crowd, PATROL);
@@ -444,7 +445,7 @@ describe('a Soldier cut off', { timeout: TIMEOUT }, () => {
 describe("a field's way along a Deck", { timeout: TIMEOUT }, () => {
   it("a Soldier, and an anchor, led along a wrapped Deck round its inner corner stay on the Deck (the soak's Run 31337, Floor 2, hall0: deck0 at (12.87, 11.23) toward deck1), never dropping to the floor under it", () => {
     // Stage 7f's set pieces off (`noSetPieces`): the Floor was found on 7c's data.
-    const s = scene(31337, 2, 1, {}, noSetPieces(fullFloors(loadTuningData())));
+    const s = scene(31337, 2, 1, {}, bigOf(noSetPieces(fullFloors(loadTuningData()))));
     const arena = s.field.arena;
     const id = (k: number) => arena.walk[k]!.id;
     expect(s.plan.halls[0]!.gallery?.wrap?.walls).toEqual(['s', 'e']);
@@ -537,7 +538,7 @@ describe('morale and wiping', { timeout: TIMEOUT }, () => {
   });
 
   it('a broken patrol turns guard at its point', () => {
-    const s = scene(1, 1, 2);
+    const s = scene(1, 1, 2, {}, bigWarbands);
     const q = firstOf(s.crowd, PATROL);
     let crowd = s.crowd;
     for (const i of members(crowd, q).slice(1)) crowd = kill(crowd, i);
