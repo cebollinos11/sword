@@ -286,6 +286,23 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
+  it('loads AI rubberbanding from data/ai.json, and rejects a bad entry', () => {
+    const good = goodRaw();
+    expect(loadTuningData().ai.rubberband?.Expert).toEqual({ to: 'Skilled', blocks: 5, seconds: 6, decay: 8 });
+    expect(parseTuningData(good).ai.rubberband).toBeUndefined();
+    const two = { Normal: good.ai.difficulties.Normal, Easy: good.ai.difficulties.Normal };
+    const withBand = (band: unknown) => ({ ...good, ai: { ...good.ai, difficulties: two, rubberband: band } });
+    const ok = { to: 'Easy', blocks: 5, seconds: 6, decay: 8 };
+    expect(parseTuningData(withBand({ Normal: ok })).ai.rubberband).toEqual({ Normal: ok });
+    expect(() => parseTuningData(withBand({ Hard: ok }))).toThrow(/ai\.rubberband\.Hard: "Hard" is not an AI difficulty/);
+    expect(() => parseTuningData(withBand({ Normal: { ...ok, to: 'Hard' } }))).toThrow(/ai\.rubberband\.Normal\.to must be an AI difficulty/);
+    expect(() => parseTuningData(withBand({ Normal: { ...ok, to: 'Normal' } }))).toThrow(/another difficulty/);
+    expect(() => parseTuningData(withBand({ Normal: { ...ok, blocks: 2.5 } }))).toThrow(/blocks must be a whole number/);
+    expect(() => parseTuningData(withBand({ Normal: { ...ok, seconds: 0 } }))).toThrow(/seconds/);
+    expect(() => parseTuningData(withBand({ Normal: { ...ok, decay: undefined } }))).toThrow(/decay/);
+    expect(() => parseTuningData(withBand({ Normal: { ...ok, extra: 1 } }))).toThrow(/only to, blocks, seconds and decay/);
+  });
+
   it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35) and NoDaggers (throwRate and kite 0)', () => {
     const { quirks } = loadTuningData().ai;
     expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoDaggers']);

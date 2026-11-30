@@ -9,7 +9,7 @@
 import { checkRunTeams, checkTeams, isNoMods, MAX_TEAM_SIZE, runPick, type MatchFormat, type MatchOptions } from '../sim';
 import { quirkMods, resolveTroop, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { clampSize, DEFAULT_STYLE, defaultWeaponName, RANDOM_PICK, type Size, type TuningData } from '../tuning';
-import { createAiController } from './ai';
+import { createAiController, humansAt, type HumanCheck } from './ai';
 import { createAllyAi } from './allyAi';
 import type { Controller } from './controller';
 import { createPoolAi } from './poolAi';
@@ -160,6 +160,16 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
   };
 }
 
+/**
+ * Which Fighters the Lineup's Players drive (Lineup index = Fighter index), for the AI's rubberbanding (`ai.rubberband`): every Player
+ * slot but `except` (a Player who left, whose Fighter an AI now drives), each until the Simulation marks it away; Team 1 Players are a
+ * Run's traitors, in order.
+ */
+export function lineupHumans(lineup: Lineup, except = -1): HumanCheck {
+  const slots = (team?: number): number[] => lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && i !== except && (team === undefined || s.team === team) ? [i] : []));
+  return humansAt(slots(), lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && s.team === 1 ? [i] : [])));
+}
+
 /** How many human Players the Lineup fields. */
 export function lineupPlayers(lineup: Lineup): number {
   return lineup.filter((s) => s.pilot.kind === 'Player').length;
@@ -184,18 +194,19 @@ export function lineupStyle(tuning: TuningData, style: string | undefined, seed:
  * slot with a Troop gets an AI of its Troop's difficulty, Style and Quirks instead.
  */
 export function lineupAis(tuning: TuningData, lineup: Lineup, format: MatchFormat = 'Duels', match: Pick<MatchOptions, 'seed'> = {}): (Controller | null)[] {
-  if (format === 'Battle') return Array.from({ length: tuning.battle.bubble.poolSize }, (_, k) => (k < lineup.length ? null : createPoolAi(tuning)));
+  const humans = lineupHumans(lineup);
+  if (format === 'Battle') return Array.from({ length: tuning.battle.bubble.poolSize }, (_, k) => (k < lineup.length ? null : createPoolAi(tuning, humans)));
   if (format === 'Gauntlet') {
     const party = lineup.filter((s) => s.team === 0);
     const own = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && s.team === 0 ? [i] : []));
-    const ais = party.map((s, i) => (s.pilot.kind !== 'AI' ? null : createAllyAi(tuning, s.pilot.difficulty, lineupStyle(tuning, s.pilot.style, match.seed ?? 1, i), own, s.pilot.quirks)));
-    return [...ais, ...Array.from({ length: tuning.battle.bubble.poolSize - ais.length }, () => createPoolAi(tuning))];
+    const ais = party.map((s, i) => (s.pilot.kind !== 'AI' ? null : createAllyAi(tuning, s.pilot.difficulty, lineupStyle(tuning, s.pilot.style, match.seed ?? 1, i), own, s.pilot.quirks, humans)));
+    return [...ais, ...Array.from({ length: tuning.battle.bubble.poolSize - ais.length }, () => createPoolAi(tuning, humans))];
   }
   return lineup.map((s, i) => {
     if (s.pilot.kind !== 'AI') return null;
     // A Troop plays its Variant's difficulty, Style and Quirks; a plain AI its Pilot's.
     const troop = slotTroop(tuning, s);
-    if (troop) return createAiController(tuning, troop.difficulty, troop.style, { quirks: troop.quirks });
-    return createAiController(tuning, s.pilot.difficulty, lineupStyle(tuning, s.pilot.style, match.seed ?? 1, i), { quirks: s.pilot.quirks ?? [] });
+    if (troop) return createAiController(tuning, troop.difficulty, troop.style, { quirks: troop.quirks, humans });
+    return createAiController(tuning, s.pilot.difficulty, lineupStyle(tuning, s.pilot.style, match.seed ?? 1, i), { quirks: s.pilot.quirks ?? [], humans });
   });
 }

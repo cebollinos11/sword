@@ -10,7 +10,7 @@
 import { IDLE_INTENT, troopOf, type Intent, type SimState, type SoldierBinding } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TuningData } from '../tuning';
-import { createAiController } from './ai';
+import { createAiController, humansAt, type HumanCheck } from './ai';
 import type { Controller } from './controller';
 
 /** The difficulty a promoted Soldier plays by default (Elites are Later); Tuning Data `battle.troops` says which for each Troop, and `battle.soldier` the Battle-only Style. */
@@ -33,7 +33,11 @@ class PoolAi implements Controller {
   /** One AI per (difficulty, Style, Quirks), made the first time a Troop of it is bound, with its memory as fresh as when it was made: each Promotion starts from it. */
   private readonly ais = new Map<string, { readonly ai: Controller; readonly fresh: unknown }>();
 
-  constructor(private readonly tuning: TuningData) {}
+  constructor(
+    private readonly tuning: TuningData,
+    /** Which Fighters human Players drive, for its AIs' rubberbanding (`ai.rubberband`); absent: none. */
+    private readonly humans?: HumanCheck,
+  ) {}
 
   /**
    * An AI of `difficulty`, Style name `style` ('' for the Battle's own, `battle.soldier.style`) and Quirks `quirks` from fresh memory (the
@@ -49,7 +53,7 @@ class PoolAi implements Controller {
       made.ai.load?.(made.fresh);
       return made.ai;
     }
-    const ai = createAiController(this.tuning, difficulty, style === '' ? this.tuning.battle.soldier.style : style, { quirks });
+    const ai = createAiController(this.tuning, difficulty, style === '' ? this.tuning.battle.soldier.style : style, { quirks, ...(this.humans && { humans: this.humans }) });
     this.ais.set(key, { ai, fresh: ai.save?.() });
     return ai;
   }
@@ -90,15 +94,16 @@ class PoolAi implements Controller {
   }
 }
 
-/** A Pool AI for one slot of a Battle's Fighter Pool. */
-export function createPoolAi(tuning: TuningData): Controller {
-  return new PoolAi(tuning);
+/** A Pool AI for one slot of a Battle's Fighter Pool; `humans`: which Fighters human Players drive, for its rubberbanding (absent: none). */
+export function createPoolAi(tuning: TuningData, humans?: HumanCheck): Controller {
+  return new PoolAi(tuning, humans);
 }
 
 /**
  * The Controllers of a Battle's Fighter Pool of `poolSize` slots: `players[k]` drives slot k (the Players' Fighters, first),
- * and a Pool AI every other slot.
+ * and a Pool AI every other slot (rubberbanding against the Players' slots).
  */
 export function poolControllers(tuning: TuningData, players: readonly Controller[], poolSize = tuning.battle.bubble.poolSize): Controller[] {
-  return Array.from({ length: poolSize }, (_, k) => players[k] ?? createPoolAi(tuning));
+  const humans = humansAt(players.map((_, k) => k));
+  return Array.from({ length: poolSize }, (_, k) => players[k] ?? createPoolAi(tuning, humans));
 }

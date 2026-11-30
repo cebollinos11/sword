@@ -70,6 +70,7 @@ import {
   lineupAis,
   prepareAi,
   lineupMatch,
+  lineupHumans,
   lineupPlayers,
   ONE_VS_ONE,
   type Controller,
@@ -107,12 +108,14 @@ export const TAKEOVER_DIFFICULTY = 'Normal';
 export function takeoverAi(tuning: TuningData, lineup: Lineup, format: MatchFormat, fighter: number): Controller {
   const difficulties = Object.keys(tuning.ai.difficulties);
   const difficulty = difficulties.includes(TAKEOVER_DIFFICULTY) ? TAKEOVER_DIFFICULTY : difficulties[0]!;
-  if (format !== 'Gauntlet') return createAiController(tuning, difficulty);
+  // It rubberbands (`ai.rubberband`) against the Players still playing: the Lineup's Player slots but its own.
+  const humans = lineupHumans(lineup, fighter);
+  if (format !== 'Gauntlet') return createAiController(tuning, difficulty, DEFAULT_STYLE, { humans });
   // A Delver Run's traitor (a Team 1 Player, docs/plans/delver.md, Stage 8a): its Fighter is an ordinary promoted enemy now, a Pool AI's.
-  if (lineup[fighter]?.team === 1) return createPoolAi(tuning);
+  if (lineup[fighter]?.team === 1) return createPoolAi(tuning, humans);
   // It walks with the party's Players still playing (not with itself): the Lineup's Team 0 Player slots but its own.
   const others = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && s.team === 0 && i !== fighter ? [i] : []));
-  return createAllyAi(tuning, difficulty, DEFAULT_STYLE, others);
+  return createAllyAi(tuning, difficulty, DEFAULT_STYLE, others, [], humans);
 }
 /**
  * The Input Delay (in Ticks) of an online Battle (ADR 0025): a Battle's Tick is many times a Duel's (up to a whole Fighter Pool, each

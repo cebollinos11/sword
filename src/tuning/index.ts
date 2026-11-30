@@ -572,6 +572,22 @@ export interface AiQuirk {
 import { DEFAULT_STYLE } from './style';
 export { DEFAULT_STYLE };
 
+/**
+ * Rubberbanding for one AI difficulty (Tuning Data `ai.rubberband.<difficulty>`): after `blocks` Blocks and Chambers in a row of Attacks
+ * by human Players, with no Hit taken and no gap longer than `decay` seconds between two of them, the AI plays as difficulty `to` for
+ * `seconds` (its Style and Quirks still on top), or until it is hit. A difficulty without an entry never rubberbands.
+ */
+export interface AiRubberband {
+  /** The difficulty (a name from `ai.difficulties`) it plays while downgraded. */
+  readonly to: string;
+  /** How many Blocks and Chambers in a row downgrade it (a whole number, 1 or more). */
+  readonly blocks: number;
+  /** How long (seconds) the downgrade lasts, unless a Hit ends it sooner. */
+  readonly seconds: number;
+  /** The streak is forgotten after this long (seconds) without another Block or Chamber. */
+  readonly decay: number;
+}
+
 /** The rule-based AI Controller's behaviour and its difficulty presets. */
 export interface AiTuning {
   /** Distance (m) to the opponent within which the AI attacks; further away it walks in. */
@@ -598,6 +614,8 @@ export interface AiTuning {
   readonly styles: Readonly<Record<string, AiStyle>>;
   /** Quirks by name, in file order (`ai.quirks`; absent: none): hard rules a Troop or an AI Seat adds on top of its Style. */
   readonly quirks: Readonly<Record<string, AiQuirk>>;
+  /** Rubberbanding by difficulty name (`ai.rubberband`; absent: none): a difficulty with an entry drops to an easier one for a while after blocking too well. */
+  readonly rubberband?: Readonly<Record<string, AiRubberband>>;
 }
 
 export interface TuningData {
@@ -875,6 +893,7 @@ function parseAi(raw: unknown): AiTuning {
   );
   if (!styles[DEFAULT_STYLE] || Object.keys(styles[DEFAULT_STYLE]).length > 0) throw new TuningDataError(`ai.styles.${DEFAULT_STYLE} must be present and empty: it is the default Style, which changes nothing`);
   const quirks = ai.quirks === undefined ? {} : parseQuirks(ai.quirks);
+  const rubberband = ai.rubberband === undefined ? undefined : parseRubberband(ai.rubberband, names);
   return {
     attackRange: positiveNumber(ai, 'attackRange', 'ai'),
     retreatRange: positiveNumber(ai, 'retreatRange', 'ai'),
@@ -888,7 +907,27 @@ function parseAi(raw: unknown): AiTuning {
     difficulties,
     styles,
     quirks,
+    ...(rubberband && { rubberband }),
   };
+}
+
+/** `ai.rubberband`: difficulty name → `AiRubberband`; every key and every `to` a difficulty in `names`, never the key itself. */
+function parseRubberband(raw: unknown, names: readonly string[]): Readonly<Record<string, AiRubberband>> {
+  const r = record(raw, 'ai.rubberband');
+  return Object.fromEntries(
+    Object.keys(r).map((name) => {
+      const where = `ai.rubberband.${name}`;
+      if (!names.includes(name)) throw new TuningDataError(`${where}: "${name}" is not an AI difficulty (${names.join(', ')})`);
+      const e = record(r[name], where);
+      for (const k of Object.keys(e)) if (!['to', 'blocks', 'seconds', 'decay'].includes(k)) throw new TuningDataError(`${where}.${k}: an entry has only to, blocks, seconds and decay`);
+      const to = e.to;
+      if (typeof to !== 'string' || !names.includes(to)) throw new TuningDataError(`${where}.to must be an AI difficulty (${names.join(', ')}), got ${JSON.stringify(to)}`);
+      if (to === name) throw new TuningDataError(`${where}.to must be another difficulty than ${name}`);
+      const blocks = positiveNumber(e, 'blocks', where);
+      if (!Number.isInteger(blocks)) throw new TuningDataError(`${where}.blocks must be a whole number, got ${blocks}`);
+      return [name, { to, blocks, seconds: positiveNumber(e, 'seconds', where), decay: positiveNumber(e, 'decay', where) }];
+    }),
+  );
 }
 
 /** `ai.quirks`: name → `{ ai?, body? }` (`AiQuirk`). */

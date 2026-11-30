@@ -193,5 +193,11 @@
     "Hopper": { "ai": { "jumpAttackRate": { "mul": 4, "min": 0.002 }, "jumpStep": { "mul": 3, "min": 0.3 }, "jumpEscapeRate": { "mul": 2, "min": 0.1 }, "landingPunish": { "mul": 1.5, "min": 0.2 }, "jumpNav": { "min": 10 } } },
     "Slow": { "body": { "walkSpeed": 0.7, "windUp": 1.35 } },
     "NoDaggers": { "ai": { "throwRate": 0, "kite": 0 } }
+  },
+  "rubberband": {
+    "Expert": { "to": "Skilled", "blocks": 5, "seconds": 6, "decay": 8 },
+    "Skilled": { "to": "Beginner", "blocks": 6, "seconds": 4, "decay": 8 },
+    "Hard": { "to": "Normal", "blocks": 5, "seconds": 6, "decay": 8 },
+    "Normal": { "to": "Easy", "blocks": 6, "seconds": 4, "decay": 8 }
   }
 }

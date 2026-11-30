@@ -10,7 +10,7 @@
 import { inDuel, type Intent, type SimState } from '../sim';
 import { floorOf } from '../sim/delver';
 import type { TuningData } from '../tuning';
-import { createAiController, type AiController } from './ai';
+import { createAiController, type AiController, type HumanCheck } from './ai';
 import type { Controller } from './controller';
 
 /** How near (m, across the ground) an Ally AI following a Player stops. */
@@ -129,8 +129,9 @@ class AllyAi implements Controller {
 
 /**
  * An Ally AI for a Run's Team 0 AI slot: the AI at `difficulty` playing `style` (with `quirks`, `ai.quirks` names), walking with the party once its Hall is
- * cleared. `players` are the Fighters the human Players drive (`lineupMatch`'s `players`).
+ * cleared. `players` are the Fighters the human Players drive (`lineupMatch`'s `players`); `humans`, every Player's Fighter (a traitor's too), for its
+ * rubberbanding (`ai.rubberband`; absent: none).
  */
-export function createAllyAi(tuning: TuningData, difficulty: string, style: string, players: readonly number[], quirks: readonly string[] = []): Controller {
-  return new AllyAi(tuning, createAiController(tuning, difficulty, style, { quirks }), players);
+export function createAllyAi(tuning: TuningData, difficulty: string, style: string, players: readonly number[], quirks: readonly string[] = [], humans?: HumanCheck): Controller {
+  return new AllyAi(tuning, createAiController(tuning, difficulty, style, { quirks, ...(humans && { humans }) }), players);
 }

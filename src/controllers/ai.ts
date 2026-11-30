@@ -210,7 +210,7 @@ import {
   type Vec2,
 } from '../sim';
 import { arenaTuning, parseFloorArena } from '../sim/delver';
-import { AI_QUIRK_KEYS, AI_STYLE_KEYS, attackDirection, canWhirlwind, DEFAULT_STYLE, defaultWeaponName, spinUpChargeTicks, styleParts, weaponByName, weaponMotion, type AiDifficulty, type AiQuirk, type AiStyle, type ArenaGeometry, type Size, type TuningData } from '../tuning';
+import { AI_QUIRK_KEYS, AI_STYLE_KEYS, attackDirection, canWhirlwind, DEFAULT_STYLE, defaultWeaponName, spinUpChargeTicks, styleParts, weaponByName, weaponMotion, type AiDifficulty, type AiQuirk, type AiRubberband, type AiStyle, type ArenaGeometry, type Size, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 
 /** What the AI saw of one Fighter on one Tick. */
@@ -459,6 +459,58 @@ interface AiMemory {
   readonly whirlReads?: readonly WhirlRead[];
   /** Whether it answers the Kick it sees coming (`defendRate`, only below 1); absent while none, so a memory without one is as it was. */
   readonly kickRead?: KickRead;
+  /** Its rubberbanding (`ai.rubberband`); absent while it has no streak and is not downgraded, so a memory without one is as it was. */
+  readonly band?: Band;
+}
+
+/**
+ * Rubberbanding (`ai.rubberband`): `streak` Blocks and Chambers in a row of human Players' Attacks, the last on Tick `last`; while
+ * the Tick is before `until` it plays as its rubberband's easier difficulty (-1: not downgraded).
+ */
+interface Band {
+  readonly streak: number;
+  readonly last: number;
+  readonly until: number;
+}
+
+const NO_BAND: Band = { streak: 0, last: -1, until: -1 };
+
+/** Whether Fighter `fighter` is driven by a human Player (as of `state`): only their Attacks count toward rubberbanding (`ai.rubberband`). */
+export type HumanCheck = (state: SimState, fighter: number) => boolean;
+
+/**
+ * The HumanCheck for Players driving Fighters `fighters`: each counts until the Simulation marks it away (an AI Takeover in a Run,
+ * `SimDelver.away`, or in a Battle, `BattlePlayer.away`). `traitors[k]`, when given, is the Fighter of a Run's k-th traitor (its record
+ * `SimDelver.traitors[k]`), away once that record says so. A Duel's AI Takeover is not in the Simulation, so a Duel's Players count to its end.
+ */
+export function humansAt(fighters: readonly number[], traitors: readonly number[] = []): HumanCheck {
+  return (state, f) => {
+    if (!fighters.includes(f) || state.delver?.away?.includes(f) || state.crowd?.players[f]?.away) return false;
+    const k = traitors.indexOf(f);
+    return k < 0 || !state.delver?.traitors?.[k]?.away;
+  };
+}
+
+/** What an AI plays by: its Skill, and its Reaction Time and the most Ticks late it may notice an Attack, in Ticks. */
+interface Tier {
+  readonly skill: Skill;
+  readonly reactionTicks: number;
+  readonly jitterTicks: number;
+}
+
+/** A Tier from a difficulty preset (`controllerSkill`); `jumpNav`, when given, replaces the preset's (a downgrade keeps its own jumps). */
+function tierOf(tuning: TuningData, d: AiDifficulty, style: AiStyle | undefined, quirks: readonly AiQuirk[], walk: boolean, jumpNav?: number): Tier {
+  const built = controllerSkill(tuning, d, style, quirks, walk);
+  const skill = jumpNav === undefined ? built : { ...built, jumpNav };
+  const reactionTicks = secondsToTicks(d.reactionTime);
+  return { skill, reactionTicks, jitterTicks: skill.reactionJitter > 0 ? Math.min(JITTER_MAX, Math.max(1, Math.ceil(reactionTicks / 2))) : 0 };
+}
+
+/** Its rubberbanding, worked out once: the Tuning Data entry, the easier Tier it drops to, and whose Attacks count. */
+interface Rubberband {
+  readonly entry: AiRubberband;
+  readonly low: Tier;
+  readonly humans: HumanCheck;
 }
 
 /** The `defendRate` roll for the Kick of `kicker` it sees coming: `defend` is whether it answers it (stands still). */
@@ -1046,13 +1098,22 @@ class RuleAi implements AiController {
     return { tuning, arena: arenaOf(tuning, state.arena) };
   }
 
-  private readonly reactionTicks: number;
+  /** Its Reaction Time in Ticks: its own Tier's, or its rubberband's easier one's while downgraded. */
+  private reactionTicks: number;
   /** The most Ticks late it may notice an Attack (`reactionJitter`): half its Reaction Time, at most JITTER_MAX, or 0 without the knob. */
-  private readonly jitterTicks: number;
-  private readonly skill: Skill;
+  private jitterTicks: number;
+  /** The Skill it plays this Tick: its own Tier's, or its rubberband's easier one's while downgraded. */
+  private skill: Skill;
+  /** What it plays by when not downgraded. */
+  private readonly own: Tier;
+  /** Its rubberbanding (`ai.rubberband`), or null when it has none (no entry for its difficulty, or no human to count). */
+  private readonly rubber: Rubberband | null;
+  /** How many observations it keeps: enough for the slower of its Tiers. */
+  private readonly keep: number;
+  private band: Band = NO_BAND;
   /** This Tick's generator (derived from state each call, never carried between Ticks). */
   private rng: RngState = createRng(0);
-  /** Observations of every Fighter, oldest first; only the last reactionTicks + jitterTicks + 1 are kept. */
+  /** Observations of every Fighter, oldest first; only the last `keep` are kept (reactionTicks + jitterTicks + 1, of its slower Tier). */
   private seen: Observation[] = [];
   private lastTick = -1;
   private defencePlan: DefencePlan | null = null;
@@ -1090,16 +1151,19 @@ class RuleAi implements AiController {
     style?: AiStyle,
     quirks: readonly AiQuirk[] = [],
     walk = false,
+    rubberband?: { readonly entry: AiRubberband; readonly humans: HumanCheck },
   ) {
-    this.reactionTicks = secondsToTicks(difficulty.reactionTime);
-    this.skill = controllerSkill(tuning, difficulty, style, quirks, walk);
-    this.jitterTicks = this.skill.reactionJitter > 0 ? Math.min(JITTER_MAX, Math.max(1, Math.ceil(this.reactionTicks / 2))) : 0;
+    this.own = tierOf(tuning, difficulty, style, quirks, walk);
+    ({ skill: this.skill, reactionTicks: this.reactionTicks, jitterTicks: this.jitterTicks } = this.own);
+    this.rubber = rubberband ? { ...rubberband, low: tierOf(tuning, aiDifficulty(tuning, rubberband.entry.to), style, quirks, walk, this.own.skill.jumpNav) } : null;
+    const span = (t: Tier): number => t.reactionTicks + t.jitterTicks + 1;
+    this.keep = Math.max(span(this.own), this.rubber ? span(this.rubber.low) : 0);
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
   save(): AiMemory {
-    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead } = this;
-    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}) };
+    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, band } = this;
+    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(band !== NO_BAND ? { band } : {}) };
   }
 
   load(saved: unknown): void {
@@ -1127,6 +1191,8 @@ class RuleAi implements AiController {
     this.shaken = m.shaken;
     this.whirlReads = m.whirlReads ?? [];
     this.kickRead = m.kickRead ?? null;
+    this.band = m.band ?? NO_BAND;
+    this.playTier(this.lastTick);
   }
 
   private random(): number {
@@ -1184,7 +1250,7 @@ class RuleAi implements AiController {
     if (this.jumpRun?.stage !== 'Fly') this.jumpRun = null;
   }
 
-  private observe(state: SimState): void {
+  private observe(state: SimState, fighter: number): void {
     if (state.tick <= this.lastTick) {
       // A new Duel: forget what was seen.
       this.seen = [];
@@ -1200,10 +1266,54 @@ class RuleAi implements AiController {
       this.beat = null;
       this.jitter = null;
       this.shaken = -1;
+      this.band = NO_BAND;
     }
     this.lastTick = state.tick;
+    if (this.rubber) this.rubberband(state, fighter, this.rubber);
     this.seen.push(observation(this.seen[this.seen.length - 1], state));
-    if (this.seen.length > this.reactionTicks + this.jitterTicks + 1) this.seen.shift();
+    if (this.seen.length > this.keep) this.seen.shift();
+  }
+
+  /**
+   * Rubberbanding (`ai.rubberband`), from what happened on the Tick that made `state` (its events, as they happened: this is not
+   * something it sees, so not Reaction Time ago). Taking a Hit (any blow that hurts it) ends a downgrade and the streak. A Block (not a
+   * Block Break) or Chamber of a human Player's Attack adds to the streak, unless it is downgraded already; the streak is forgotten after
+   * `decay` seconds without one. At `blocks` it plays as its rubberband's `to` difficulty for `seconds`.
+   */
+  private rubberband(state: SimState, fighter: number, rubber: Rubberband): void {
+    const t = state.tick;
+    const { entry, humans } = rubber;
+    let { streak, last, until } = this.band;
+    let stops = 0;
+    for (const e of state.events) {
+      if (((e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'KickLanded') && e.defender === fighter) || (e.type === 'ChainKnockdown' && e.fighter === fighter)) {
+        if (e.damage > 0) {
+          streak = 0;
+          until = -1;
+          stops = 0;
+          break;
+        }
+      } else if (e.type === 'Block' && e.defender === fighter && !e.broken && humans(state, e.attacker)) stops++;
+      else if (e.type === 'Chamber' && e.chamberer === fighter && humans(state, e.attacker)) stops++;
+    }
+    if (until >= 0 && t >= until) until = -1;
+    if (streak > 0 && t - last > secondsToTicks(entry.decay)) streak = 0;
+    if (stops > 0 && until < 0) {
+      streak += stops;
+      last = t;
+      if (streak >= entry.blocks) {
+        until = t + secondsToTicks(entry.seconds);
+        streak = 0;
+      }
+    }
+    this.band = streak === 0 && until < 0 ? NO_BAND : { streak, last, until };
+    this.playTier(t);
+  }
+
+  /** Play Tick `t` by its own Tier, or by its rubberband's easier one while downgraded. */
+  private playTier(t: number): void {
+    const tier = this.rubber && t < this.band.until ? this.rubber.low : this.own;
+    ({ skill: this.skill, reactionTicks: this.reactionTicks, jitterTicks: this.jitterTicks } = tier);
   }
 
   /** How far (m) a Fighter reaches with a swing: `ai.attackRange` for the default Weapon, more for a longer one, and in proportion to its height. */
@@ -1222,7 +1332,7 @@ class RuleAi implements AiController {
   intent(state: SimState, fighter: number): Intent {
     this.rng = tickRng(state, fighter);
     this.view = null;
-    this.observe(state);
+    this.observe(state, fighter);
     const self = state.fighters[fighter]!;
     return this.edgeKeep(state, self, this.flying(state, self, this.holdingJump(state.tick, self, this.keepClear(state.tick, self, this.decide(state, fighter)))));
   }
@@ -1235,7 +1345,7 @@ class RuleAi implements AiController {
   walkTo(state: SimState, fighter: number, to: { readonly x: number; readonly y: number; readonly z: number }, stop: number, shove = false): Intent {
     this.rng = tickRng(state, fighter);
     this.view = null;
-    this.observe(state);
+    this.observe(state, fighter);
     this.defencePlan = null;
     this.feintPlan = null;
     this.attackPlan = null;
@@ -1331,7 +1441,8 @@ class RuleAi implements AiController {
    */
   private sight(state: SimState, fighter: number): Observation | null {
     if (this.jitterTicks === 0) {
-      const seen = this.seen[0];
+      // Counted back from the newest: it keeps more than its Reaction Time while it can rubberband to a slower Tier.
+      const seen = this.seen[this.seen.length - 1 - this.reactionTicks];
       return seen && seen.tick === state.tick - this.reactionTicks ? seen : null;
     }
     const now = this.seen.find((o) => o.tick === state.tick - this.reactionTicks);
@@ -3279,9 +3390,19 @@ export interface AiControllerOptions {
   readonly quirks?: readonly (string | AiQuirk)[];
   /** It walks: it follows no jump Link (`jumpNav` -1), whatever its difficulty or Quirks say (applied last). For the Delver and traitor pilots and the AI check's walk-only mode. */
   readonly walk?: boolean;
+  /**
+   * Which Fighters human Players drive: only their Attacks count toward its rubberbanding (`ai.rubberband` for its difficulty). Absent:
+   * it never rubberbands (AI against AI, tests, pilots).
+   */
+  readonly humans?: HumanCheck;
 }
 
 export function createAiController(tuning: TuningData, difficulty: AiDifficulty | string, style: AiStyle | string = DEFAULT_STYLE, options: AiControllerOptions = {}): AiController {
   const quirks = (options.quirks ?? []).map((q) => (typeof q === 'string' ? aiQuirk(tuning, q) : q));
-  return new RuleAi(tuning, typeof difficulty === 'string' ? aiDifficulty(tuning, difficulty) : difficulty, typeof style === 'string' ? aiStyle(tuning, style) : style, quirks, options.walk === true);
+  const preset = typeof difficulty === 'string' ? aiDifficulty(tuning, difficulty) : difficulty;
+  // A preset passed as itself is found by name in Tuning Data (`aiDifficulty` hands out the very object); one made up elsewhere has no rubberband.
+  const name = typeof difficulty === 'string' ? difficulty : Object.keys(tuning.ai.difficulties).find((k) => tuning.ai.difficulties[k] === difficulty);
+  const entry = name === undefined ? undefined : tuning.ai.rubberband?.[name];
+  const rubberband = entry && options.humans ? { entry, humans: options.humans } : undefined;
+  return new RuleAi(tuning, preset, typeof style === 'string' ? aiStyle(tuning, style) : style, quirks, options.walk === true, rubberband);
 }

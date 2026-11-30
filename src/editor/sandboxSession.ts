@@ -14,7 +14,7 @@
  */
 import { createMatch, hashValue, step, stepMatch, type Intent, type MatchOptions, type MatchState, type SimState, type TimedEvent } from '../sim';
 import type { TuningData } from '../tuning';
-import { createAiController, createTestOpponent, isTestOpponent, lineupStyle, type Controller } from '../controllers';
+import { createAiController, createTestOpponent, humansAt, isTestOpponent, lineupStyle, type Controller } from '../controllers';
 
 /** How the sandbox steps one kind of run (a bare Duel, or a Match of Duels). */
 export interface Sandbox<S> {
@@ -85,7 +85,7 @@ export function playerVsAiSession(
   sandbox: Sandbox<MatchState> = matchSandbox(tuning),
 ): SandboxSession<MatchState> {
   const { opponent, style, ...match } = options;
-  const other = isTestOpponent(opponent) ? createTestOpponent(opponent) : createAiController(tuning, opponent, lineupStyle(tuning, style, match.seed ?? 1, 1));
+  const other = isTestOpponent(opponent) ? createTestOpponent(opponent) : createAiController(tuning, opponent, lineupStyle(tuning, style, match.seed ?? 1, 1), { humans: humansAt([0]) });
   return createSandboxSession(sandbox, createMatch(tuning, { arena: tuning.arena.editor, ...match }), [player, other]);
 }
 
