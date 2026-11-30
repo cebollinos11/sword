@@ -11,7 +11,7 @@ export {
   type Controller,
   type MatchRun,
 } from './controller';
-export { aiDifficulty, aiStyle, createAiController, DEFENCE_KINDS, humansAt, type HumanCheck, JUMP_STAGES, MODES as AI_MODES, prepareAi, type AiController } from './ai';
+export { aiDifficulty, aiStyle, createAiController, DEFENCE_KINDS, humansAt, onRubberbandMark, type HumanCheck, type RubberbandMark, JUMP_STAGES, MODES as AI_MODES, prepareAi, type AiController } from './ai';
 export { createAllyAi, FOLLOW_DISTANCE } from './allyAi';
 export { createDelverPilot, FIRE_REACH } from './delverPilot';
 export { createBattlePilot } from './battlePilot';

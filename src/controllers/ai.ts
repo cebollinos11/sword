@@ -506,6 +506,27 @@ function tierOf(tuning: TuningData, d: AiDifficulty, style: AiStyle | undefined,
   return { skill, reactionTicks, jitterTicks: skill.reactionJitter > 0 ? Math.min(JITTER_MAX, Math.max(1, Math.ceil(reactionTicks / 2))) : 0 };
 }
 
+/**
+ * A change in an AI's rubberbanding on Tick `tick`, for drawing (render only; the Simulation never hears of it): `down` it dropped to its
+ * easier difficulty, `up` the downgrade ran out, `reset` a Hit ended its downgrade or cleared its streak, or the streak decayed.
+ */
+export interface RubberbandMark {
+  readonly tick: number;
+  readonly fighter: number;
+  readonly kind: 'down' | 'up' | 'reset';
+}
+
+const markListeners = new Set<(mark: RubberbandMark) => void>();
+
+/**
+ * Hear every AI's rubberbanding changes (`RubberbandMark`) as they are decided; returns the unsubscribe. A Rollback re-deciding a Tick
+ * tells it again, so a listener keeps only one per Fighter per Tick.
+ */
+export function onRubberbandMark(listener: (mark: RubberbandMark) => void): () => void {
+  markListeners.add(listener);
+  return () => markListeners.delete(listener);
+}
+
 /** Its rubberbanding, worked out once: the Tuning Data entry, the easier Tier it drops to, and whose Attacks count. */
 interface Rubberband {
   readonly entry: AiRubberband;
@@ -1284,10 +1305,13 @@ class RuleAi implements AiController {
     const t = state.tick;
     const { entry, humans } = rubber;
     let { streak, last, until } = this.band;
+    const before = { streak, until };
+    let hit = false;
     let stops = 0;
     for (const e of state.events) {
       if (((e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'KickLanded') && e.defender === fighter) || (e.type === 'ChainKnockdown' && e.fighter === fighter)) {
         if (e.damage > 0) {
+          hit = true;
           streak = 0;
           until = -1;
           stops = 0;
@@ -1296,18 +1320,26 @@ class RuleAi implements AiController {
       } else if (e.type === 'Block' && e.defender === fighter && !e.broken && humans(state, e.attacker)) stops++;
       else if (e.type === 'Chamber' && e.chamberer === fighter && humans(state, e.attacker)) stops++;
     }
-    if (until >= 0 && t >= until) until = -1;
+    const ranOut = until >= 0 && t >= until;
+    if (ranOut) until = -1;
     if (streak > 0 && t - last > secondsToTicks(entry.decay)) streak = 0;
+    let down = false;
     if (stops > 0 && until < 0) {
       streak += stops;
       last = t;
       if (streak >= entry.blocks) {
         until = t + secondsToTicks(entry.seconds);
         streak = 0;
+        down = true;
       }
     }
     this.band = streak === 0 && until < 0 ? NO_BAND : { streak, last, until };
     this.playTier(t);
+    if (markListeners.size === 0) return;
+    // At most one mark a Tick: a fresh downgrade, else its end by time, else a Hit or decay wiping its downgrade or streak.
+    const wiped = (hit && (before.until >= 0 || before.streak > 0)) || (!hit && before.streak > 0 && streak === 0 && !down);
+    const kind = down ? 'down' : ranOut && !hit ? 'up' : wiped ? 'reset' : null;
+    if (kind) for (const l of markListeners) l({ tick: t, fighter, kind });
   }
 
   /** Play Tick `t` by its own Tier, or by its rubberband's easier one while downgraded. */

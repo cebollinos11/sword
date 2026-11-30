@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attack, createInitialState, duelPlacements, trackLength, wait, type Direction, type Track } from '../sim';
 import { loadTuningData, type AiRubberband, type TuningData } from '../tuning';
-import { createAiController, humansAt, runControllers, scriptedController, type HumanCheck } from './index';
+import { createAiController, humansAt, onRubberbandMark, runControllers, scriptedController, type HumanCheck, type RubberbandMark } from './index';
 
 const repo = loadTuningData();
 
@@ -89,5 +89,23 @@ describe('AI rubberbanding (ai.rubberband)', () => {
     const one = runControllers(tuning, initial, [scriptedController(track), a], trackLength(track));
     const two = runControllers(tuning, initial, [scriptedController(track), reloaded], trackLength(track));
     expect(two.final).toEqual(one.final);
+  });
+
+  it('tells its listeners each change, for drawing: down at the streak, reset at a Hit or decay, up when the downgrade runs out', () => {
+    const heard = (band: Partial<AiRubberband>, track: Track) => {
+      const marks: RubberbandMark[] = [];
+      const off = onRubberbandMark((m) => marks.push(m));
+      try {
+        outcomes(tuningWith(band), track, humansAt([0]));
+      } finally {
+        off();
+      }
+      expect(marks.every((m) => m.fighter === 1)).toBe(true);
+      return marks.map((m) => m.kind).join(' ');
+    };
+    expect(heard({}, swings(8))).toBe('down reset down reset');
+    expect(heard({ seconds: 1 }, [...swings(3), ...wait(150), ...swings(1)])).toBe('down up');
+    // Two Blocks, then a pause past the 2 s decay: the streak resets.
+    expect(heard({ decay: 2 }, [...swings(2), ...wait(240)])).toBe('reset');
   });
 });

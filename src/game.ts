@@ -18,6 +18,7 @@ import { playersBySlot } from './play/battleHud';
 import { PlayerTags } from './play/playerTags';
 import { DamageNumbers } from './play/damageNumbers';
 import { SpottedMarks } from './play/spottedMarks';
+import { RubberbandMarks } from './play/rubberbandMarks';
 import { partyMarkers } from './render/minimap';
 import { devAutopilot, devBattlePilot, devDelverStart, devImmortal, devMode, devSpeed, devRunRelics } from './devMode';
 import { bindLocalInput } from './play/input';
@@ -197,6 +198,8 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
   /** Floating damage over a hurt Fighter (the Damage Numbers setting). */
   const damageNumbers = new DamageNumbers(container);
   const spottedMarks = new SpottedMarks(container);
+  /** Dev mode: a −, + or = over an AI as its rubberbanding (`ai.rubberband`) drops, recovers or resets. */
+  const rubberbandMarks = new RubberbandMarks(container, devMode());
 
   const weapons = Object.keys(tuning.weapons);
   const arenas = pickableArenas(tuning);
@@ -697,6 +700,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       shake.seek(start?.tick ?? 0);
       damageNumbers.seek(start?.tick ?? 0);
       spottedMarks.seek(start?.tick ?? 0);
+      rubberbandMarks.seek(start?.tick ?? 0);
       if (start) {
         prev = curr = start;
         present(start, d.localFighter);
@@ -896,6 +900,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     shake.seek(curr.tick);
     damageNumbers.seek(curr.tick);
     spottedMarks.seek(curr.tick);
+    rubberbandMarks.seek(curr.tick);
   }
 
   function aimAtDuelStart(match: MatchState): void {
@@ -1119,6 +1124,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
         shake.seek(curr.tick);
         damageNumbers.seek(curr.tick);
         spottedMarks.seek(curr.tick);
+        rubberbandMarks.seek(curr.tick);
       }
       if (!inShot) {
         audio.onMatchTick(curr);
@@ -1239,10 +1245,13 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       damageNumbers.update(frozen ? 0 : elapsed, (p) => renderer.toScreen(p));
       spottedMarks.root.hidden = shot !== null;
       spottedMarks.update(frozen ? 0 : elapsed, curr.duel, matchTuning, (p) => renderer.toScreen(p));
+      rubberbandMarks.root.hidden = shot !== null;
+      rubberbandMarks.update(frozen ? 0 : elapsed, curr.duel, (p) => renderer.toScreen(p));
       inventoryScreen.update(curr.duel.fighters[me], matchTuning, delverContext(curr));
     } else {
       damageNumbers.clear();
       spottedMarks.clear();
+      rubberbandMarks.clear();
       partyTags.root.hidden = true;
       renderer.setPickups([]);
       const { match, me, bodies: chosen } = previewMatch();
