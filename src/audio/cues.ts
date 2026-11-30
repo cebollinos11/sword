@@ -6,7 +6,7 @@
  * Most sounds come from a Tick's events; a Duel starting and the Match
  * ending come from the Match's own events.
  */
-import { whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type Vec3 } from '../sim';
+import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type Vec3 } from '../sim';
 import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
@@ -242,6 +242,12 @@ export interface CrowdFallCue extends Placed {
   readonly sound: 'CrowdFall';
 }
 
+/** A Delver Warband saw the party and gave chase: one of its Soldiers calls out (once for the Warband, not for each Soldier), so the Player knows they are spotted. */
+export interface SpottedCue extends Placed {
+  readonly sound: 'Spotted';
+  readonly warband: number;
+}
+
 export type SoundCue =
   | SwingCue
   | BlockCue
@@ -272,7 +278,8 @@ export type SoundCue =
   | MatchEndCue
   | TakeoverCue
   | CrowdBlowCue
-  | CrowdFallCue;
+  | CrowdFallCue
+  | SpottedCue;
 
 /** Damage at which a Hit sound plays at full strength (about a head hit with repo Tuning Data). */
 const FULL_STRENGTH_DAMAGE = 45;
@@ -469,7 +476,7 @@ const soldierAt = (crowd: CrowdState, i: number): Vec3 => ({ x: crowd.x[i]!, y: 
 /**
  * The Crowd's sounds between two of its states (`prev` the last one heard): a blow for each Soldier in the Crowd whose HP fell,
  * a cry for each that fell there. Soldiers promoted to Fighters are left out (their own events sound), and so is a Soldier
- * given back by a respawn. Pure: the din's level comes from `crowdFighting`, and the player thins these out by distance and rate.
+ * given back by a respawn. A Delver Warband that took up the chase since `prev` calls out once, from its anchor. Pure: the din's level comes from `crowdFighting`, and the player thins these out by distance and rate.
  */
 export function crowdCues(prev: CrowdState | undefined, now: CrowdState | undefined): SoundCue[] {
   if (!prev || !now || prev.alive.length !== now.alive.length) return [];
@@ -478,6 +485,13 @@ export function crowdCues(prev: CrowdState | undefined, now: CrowdState | undefi
     if (!prev.alive[i] || prev.slot[i]! >= 0 || now.slot[i]! >= 0) continue;
     if (!now.alive[i]) cues.push({ sound: 'CrowdFall', at: soldierAt(now, i), flat: true });
     else if (now.hp[i]! < prev.hp[i]!) cues.push({ sound: 'CrowdBlow', at: soldierAt(now, i), flat: true });
+  }
+  const was = prev.warbands?.mode;
+  const is = now.warbands?.mode;
+  if (was && is && was.length === is.length) {
+    for (let q = 0; q < is.length; q++) {
+      if (is[q] === CHASE && was[q] !== CHASE) cues.push({ sound: 'Spotted', warband: q, at: { x: now.squads.x[q]!, y: 0, z: now.squads.z[q]! }, flat: true });
+    }
   }
   return cues;
 }

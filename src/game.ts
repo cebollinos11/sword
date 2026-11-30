@@ -6,7 +6,6 @@ import { BODY_MODELS, preloadBody } from './render/bodyModel';
 import { LoadingBar, WARM_UP_DETAIL } from './play/loadingBar';
 import { CameraShake } from './render/cameraShake';
 import { FIRST_PERSON_KEY, firstPersonBlocked, FirstPersonView } from './render/firstPerson';
-import { cycleTextureFilter, TEXTURE_FILTER_KEY } from './render/triplanar';
 import { cameraForHeight, placeOrbitCamera, placeShotCamera, placeThirdPersonCamera, type CameraTarget } from './render/thirdPersonCamera';
 import { arenaSurface, CHEST, createBrowserAudio, type Ears } from './audio';
 import { createBattlePilot, createDelverPilot, createTraitorPilot, INVENTORY_LIST_KEY, lineupMatch, LocalController, playerFighter, type Lineup, type PlayerNumber } from './controllers';
@@ -18,6 +17,7 @@ import type { FloorCrowd } from './play/floorCrowd';
 import { playersBySlot } from './play/battleHud';
 import { PlayerTags } from './play/playerTags';
 import { DamageNumbers } from './play/damageNumbers';
+import { SpottedMarks } from './play/spottedMarks';
 import { partyMarkers } from './render/minimap';
 import { devAutopilot, devBattlePilot, devDelverStart, devImmortal, devMode, devSpeed, devRunRelics } from './devMode';
 import { bindLocalInput } from './play/input';
@@ -196,6 +196,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
   partyTags.root.hidden = true;
   /** Floating damage over a hurt Fighter (the Damage Numbers setting). */
   const damageNumbers = new DamageNumbers(container);
+  const spottedMarks = new SpottedMarks(container);
 
   const weapons = Object.keys(tuning.weapons);
   const arenas = pickableArenas(tuning);
@@ -695,6 +696,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       renderer.impacts.seek(start?.tick ?? 0, true);
       shake.seek(start?.tick ?? 0);
       damageNumbers.seek(start?.tick ?? 0);
+      spottedMarks.seek(start?.tick ?? 0);
       if (start) {
         prev = curr = start;
         present(start, d.localFighter);
@@ -864,8 +866,6 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     if (e.code === INVENTORY_LIST_KEY && !e.repeat) toggleInventory();
     // Only in play, so typing a P into the menu (a name, a Room code) does not flip it.
     if (e.code === FIRST_PERSON_KEY && !e.repeat && driver && !menu.visible) firstPerson.toggle();
-    // Cycle the map textures' filtering, to compare the modes live (src/render/triplanar.ts).
-    if (e.code === TEXTURE_FILTER_KEY && !e.repeat && driver && !menu.visible) hud.announce(`Textures: ${cycleTextureFilter()}`);
     const mapAction = mapKeyAction(e.code, hud.map.open);
     if (mapAction && !e.repeat) {
       if (mapAction === 'toggle') toggleMap();
@@ -895,6 +895,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     renderer.impacts.seek(curr.tick);
     shake.seek(curr.tick);
     damageNumbers.seek(curr.tick);
+    spottedMarks.seek(curr.tick);
   }
 
   function aimAtDuelStart(match: MatchState): void {
@@ -1117,12 +1118,14 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
         renderer.impacts.seek(finalBlow.startTick!);
         shake.seek(curr.tick);
         damageNumbers.seek(curr.tick);
+        spottedMarks.seek(curr.tick);
       }
       if (!inShot) {
         audio.onMatchTick(curr);
         renderer.impacts.onTick(curr.tick, curr.duel);
         shake.onTick(curr.tick, curr.duel.events, d.localFighter);
         damageNumbers.onTick(curr.tick, curr.duel, d.localFighter);
+        spottedMarks.onTick(curr.tick, curr.duel);
       }
       if (battleOn) {
         presentBattle(curr, d.localFighter);
@@ -1234,9 +1237,12 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       hud.update(curr, { localFighter: me, lineup: driver.lineup, ping: driver.ping ?? null, names, tuning: matchTuning, project: (p) => renderer.toScreen(p), pickups });
       damageNumbers.root.hidden = shot !== null;
       damageNumbers.update(frozen ? 0 : elapsed, (p) => renderer.toScreen(p));
+      spottedMarks.root.hidden = shot !== null;
+      spottedMarks.update(frozen ? 0 : elapsed, curr.duel, matchTuning, (p) => renderer.toScreen(p));
       inventoryScreen.update(curr.duel.fighters[me], matchTuning, delverContext(curr));
     } else {
       damageNumbers.clear();
+      spottedMarks.clear();
       partyTags.root.hidden = true;
       renderer.setPickups([]);
       const { match, me, bodies: chosen } = previewMatch();

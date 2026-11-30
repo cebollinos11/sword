@@ -151,6 +151,8 @@ export class WebAudioPlayer implements SoundPlayer {
   private shoutDebt = 0;
   /** Rate limits (sounds a second) on the Crowd's blows and cries: each kind's tokens, and when they were last topped up. */
   private readonly tokens = new Map<string, { n: number; at: number }>();
+  /** When (context seconds) the last Warband's "I found you" call was played. */
+  private spottedAt = -Infinity;
 
   /** `hearing`: how far placed sounds carry; without it every sound plays as if at the ears. */
   constructor(private readonly hearing?: AudioTuning) {}
@@ -199,6 +201,11 @@ export class WebAudioPlayer implements SoundPlayer {
       if (crowd && !this.crowdAllows(cue, place)) return;
     }
     if (place.gain < INAUDIBLE) return;
+    if (cue.sound === 'Spotted') {
+      // Warbands spotting the party together call out once: another call within `spottedGap` of the last is not played.
+      if (ctx.currentTime - this.spottedAt < (this.hearing?.spottedGap ?? 0)) return;
+      this.spottedAt = ctx.currentTime;
+    }
     this.place = place;
     try {
       this.sound(cue);
@@ -271,6 +278,7 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.hit({ sound: 'Hit', defender: -1, zone: 'torso', strength: 0.4, by: 'Edge' });
       case 'CrowdFall':
       case 'WhirlwindCry':
+      case 'Spotted':
       case 'Splatter':
         // A cry, or blood landing, is a recording or nothing: a synthesised one would not pass.
         return;
