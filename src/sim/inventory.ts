@@ -4,7 +4,7 @@
  * `equip`, `drop` and `use`, and `equip` and `drop` in a fight too, but only while its Fighter is Idle on the ground (`stepMatch` asks
  * `canChangeInventory`), so a Weapon swap is never mid-Action. Everything here is pure.
  */
-import { weaponByName, type Rarity, type TuningData } from '../tuning';
+import { weaponByName, type Rarity, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryRef } from './intent';
 import { foldMods, scaleEffects, setMods, type Mods } from './mods';
@@ -71,6 +71,14 @@ export function relicOf(tuning: Pick<TuningData, 'relics'>, name: string): Tunin
 /** The Mods of the Relics named, folded (`foldMods`) in order, unscaled (an enemy's Relics are Common). Throws on a Relic Tuning Data lacks. */
 export function relicMods(tuning: Pick<TuningData, 'relics'>, names: readonly string[]): Mods {
   return foldMods(names.map((name) => relicOf(tuning, name)));
+}
+
+/** Whether an equipped Relic of `inv` lets its wearer see `sight` (`RelicTuning.sees`). Render only: the Simulation never asks. A Relic Tuning Data lacks sees nothing. */
+export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory, sight: RelicSight): boolean {
+  return inv.equipped.some((slot) => {
+    const item = inv.relics[slot];
+    return item !== undefined && (tuning.relics.find((r) => r.name === item.name)?.sees ?? []).includes(sight);
+  });
 }
 
 /**

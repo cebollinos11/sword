@@ -2,7 +2,7 @@
  * Placeholder presentation of loot (docs/plans/dungeon.md, Stage 2; Stage 3 brings the art): the text the inventory screen shows for a
  * Relic or a Consumable. Everything here is pure and render only.
  */
-import type { ConsumableEffect, RelicEffect, RelicEffects } from '../tuning';
+import type { ConsumableEffect, RelicEffect, RelicEffects, RelicSight } from '../tuning';
 
 const percent = (factor: number): string => `${Math.round(Math.abs(factor - 1) * 100)}%`;
 const signed = (factor: number): string => `${factor >= 1 ? '+' : '-'}${percent(factor)}`;
@@ -30,6 +30,14 @@ export function relicWords(effects: RelicEffects): string {
     .map((k) => WORDS[k](effects[k]!))
     .join(', ');
 }
+
+/** What each sight lets its wearer see, in words. */
+const SIGHT_WORDS: Readonly<Record<RelicSight, string>> = {
+  viewCones: "see enemies' view cones",
+};
+
+/** A Relic's sights in words, joined by commas. */
+export const sightWords = (sees: readonly RelicSight[] = []): string => sees.map((s) => SIGHT_WORDS[s]).join(', ');
 
 /** What each Consumable effect does, in words. */
 const CONSUMABLE_WORDS: Readonly<Record<ConsumableEffect, string>> = {
