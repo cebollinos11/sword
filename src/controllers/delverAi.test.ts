@@ -54,6 +54,20 @@ describe('the AI on a Delver Run Floor', { timeout: 60_000 }, () => {
     expect(m.score[0]).toBe(1);
   });
 
+  it('with a Player waiting in the Stairs zone, the allies walk into it and the Run takes them', () => {
+    let m = start();
+    const { zone, y } = floorOf(tuning, m.arena)!.plan.markers.stairs;
+    m = edit(m, 0, (f) => ({ ...f, position: { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2 }, y }));
+    const cs = controllers();
+    let taken = false;
+    for (let t = 0; t < secondsToTicks(120) && !taken; t++) {
+      m = stepMatchWith(m, cs, tuning);
+      taken = m.events.some((e) => e.type === 'StairsTaken');
+    }
+    expect(taken).toBe(true);
+    expect(m.delver!.phase).toBe('Descending');
+  });
+
   it('an Ally AI asks for no move while the Run is Descending', () => {
     let m = edit(start(), 0, (f) => ({ ...f, hp: 0, death: { tick: 0, cause: 'Fall', blow: null } }));
     const cs = controllers();

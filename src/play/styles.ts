@@ -41,6 +41,7 @@ const CSS = `
 .hud-slow.visible { opacity: 1; }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
 .hud-score { font-family: var(--font-display); font-size: clamp(0.9rem, 3.4vw, 1.4rem); white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hud-stairs { font-size: clamp(0.75rem, 2.6vw, 0.95rem); white-space: nowrap; margin-top: 0.2rem; color: #ffd27a; }
 .hud-banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 #000; opacity: 0; transition: opacity 250ms steps(3, end); }
 .hud-banner.visible { opacity: 1; }
