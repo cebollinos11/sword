@@ -224,6 +224,8 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
 /** Fighter `i` stood at ground point (x, z), y 0. */
 const put = (m: MatchState, i: number, x: number, z: number, y = 0): MatchState => withFighters(m, (f, k) => (k === i ? { ...f, position: { x, z }, y } : f));
 /** Fighter `i` hurt to `hp`. */
+/** Every living Team 0 Fighter (the whole party: the Stairs count only with all of it in the zone) put at (x, z). */
+const putParty = (m: MatchState, x: number, z: number, y = 0): MatchState => withFighters(m, (f) => (f.team === 0 && !f.death ? { ...f, position: { x, z }, y } : f));
 const hurt = (m: MatchState, i: number, hp: number): MatchState => withFighters(m, (f, k) => (k === i ? { ...f, hp } : f));
 /** `m` stepped once with every Fighter idle but those `by` overrides. */
 const tick = (m: MatchState, by: Record<number, Partial<Intent>> = {}): MatchState => stepMatch(m, m.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...by[i] })), tuning);
@@ -258,8 +260,8 @@ describe('the Stairs of a Delver Run', { timeout: 60_000 }, () => {
     expect(inStairs(plan, { position: c, y: -0.5 })).toBe(false);
   });
 
-  it('takes the party down once the Player has stood in the zone for stairsSeconds', () => {
-    let r = put(m, 0, c.x, c.z);
+  it('takes the party down once the whole party has stood in the zone for stairsSeconds', () => {
+    let r = putParty(m, c.x, c.z);
     r = times(r, NEED - 1);
     expect(r.delver!.stairsTicks).toBe(NEED - 1);
     expect(r.delver!.phase).toBe('Exploring');
@@ -272,7 +274,7 @@ describe('the Stairs of a Delver Run', { timeout: 60_000 }, () => {
   });
 
   it('resets when the Player steps out', () => {
-    let r = times(put(m, 0, c.x, c.z), NEED - 1);
+    let r = times(putParty(m, c.x, c.z), NEED - 1);
     r = tick(put(r, 0, away(plan).x, away(plan).z));
     expect(r.delver!.stairsTicks).toBe(0);
     r = times(put(r, 0, c.x, c.z), NEED - 1);
@@ -299,7 +301,7 @@ describe('the Stairs of a Delver Run', { timeout: 60_000 }, () => {
   });
 
   it('stands the Floor still once the screen is fully dark (delver.descendSeconds), until the next Floor', () => {
-    let r = times(put(m, 0, c.x, c.z), NEED);
+    let r = times(putParty(m, c.x, c.z), NEED);
     const fade = Math.max(1, secondsToTicks(tuning.dungeon.fadeSeconds));
     expect(r.nextDuelTick).toBe(r.tick + fade + secondsToTicks(tuning.delver.descendSeconds));
     r = times(r, fade);
@@ -317,7 +319,7 @@ describe('the Stairs of a Delver Run', { timeout: 60_000 }, () => {
 
   it('counts a revive for each Fighter fallen when the party takes the Stairs (Run stats)', () => {
     let r = withFighters(m, (f, i) => (i === 1 ? fell(f) : f));
-    r = times(put(r, 0, c.x, c.z), NEED + FADE);
+    r = times(putParty(r, c.x, c.z), NEED + FADE);
     expect(r.delver!.floor).toBe(2);
     expect(r.delver!.stats[1]!.revived).toBe(1);
     expect(r.delver!.stats[0]!.revived).toBe(0);
@@ -325,7 +327,7 @@ describe('the Stairs of a Delver Run', { timeout: 60_000 }, () => {
   });
 
   it('counts nothing more while Descending, then enters Floor 2 after the fade', () => {
-    let r = times(put(m, 0, c.x, c.z), NEED);
+    let r = times(putParty(m, c.x, c.z), NEED);
     expect(r.delver!.phase).toBe('Descending');
     r = times(r, FADE - 1);
     expect(r.delver!.stairsTicks).toBe(NEED);
@@ -347,7 +349,7 @@ describe('the last Stairs of a Delver Run', { timeout: 60_000 }, () => {
   const go = (r: MatchState): MatchState => stepMatch(r, r.duel.fighters.map(() => IDLE_INTENT), one);
 
   it('is a Victory: the Run over, a Duel end, no fade', () => {
-    let r: MatchState = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: c.x, z: c.z } } : f)) } };
+    let r: MatchState = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f) => (f.team === 0 ? { ...f, position: { x: c.x, z: c.z } } : f)) } };
     for (let k = 0; k < NEED - 1; k++) r = go(r);
     expect(r.status.status).toBe('InProgress');
     r = go(r);
@@ -566,12 +568,12 @@ describe('a Takeover in a Delver Run', { timeout: 60_000 }, () => {
   const c = centre(plan);
   const fire = plan.markers.fires[0]!;
 
-  it('counts an away Player at neither the Stairs, the heal nor the revive', () => {
+  it('counts an away Player as an AI ally at the Stairs, and at neither the heal nor the revive', () => {
     const gone = takeOverFighter(m, 0);
-    // Only the AI allies count, so the Player standing in the zone alone counts for nothing.
+    // The whole living party counts (the away Player as an AI ally), so the Player standing in the zone alone counts for nothing.
     const stairs = times(put(gone, 0, c.x, c.z), NEED + 2);
     expect(stairs.delver!.stairsTicks).toBe(0);
-    // With no present Player, the living AI allies count (the away Player among them), so all three in the zone take the Stairs.
+    // All three in the zone take the Stairs.
     const allies = times(put(put(put(gone, 0, c.x, c.z), 1, c.x, c.z), 2, c.x, c.z), NEED);
     expect(allies.delver!.phase).toBe('Descending');
     const healed = tick(put(hurt(gone, 0, MAX * 0.5), 0, fire.x, fire.z));
@@ -587,12 +589,12 @@ describe('a Delver Run: deterministic, and Rollback across a Floor change', { ti
   function play(): { states: MatchState[]; intents: Intent[][] } {
     const start = delver();
     const c = centre(planOf(start));
-    let m = put(hurt(start, 1, MAX * 0.5), 0, c.x, c.z);
+    let m = putParty(hurt(start, 1, MAX * 0.5), c.x, c.z);
     const states = [m];
     const intents: Intent[][] = [];
     let changed = -1;
     for (let k = 0; k < 600 && (changed < 0 || k < changed + 40); k++) {
-      const these = m.duel.fighters.map((_, i) => (i === 0 && m.duelNumber === 2 ? { ...IDLE_INTENT, move: { x: 1, z: 0 }, face: 1 } : i === 2 ? { ...IDLE_INTENT, move: { x: 0, z: 0.5 } } : IDLE_INTENT));
+      const these = m.duel.fighters.map((_, i) => (i === 0 && m.duelNumber === 2 ? { ...IDLE_INTENT, move: { x: 1, z: 0 }, face: 1 } : i === 2 && m.duelNumber === 2 ? { ...IDLE_INTENT, move: { x: 0, z: 0.5 } } : IDLE_INTENT));
       intents.push(these);
       m = stepMatch(m, these, tuning);
       states.push(m);
@@ -863,7 +865,7 @@ describe('the Reveal of a Delver Run', { timeout: 60_000 }, () => {
 
   it('resets on a new Floor, with its Entrance revealed', () => {
     let r = tick(put(m, 0, out.x, out.z));
-    r = times(put(r, 0, centre(plan).x, centre(plan).z), NEED + 1);
+    r = times(putParty(r, centre(plan).x, centre(plan).z), NEED + 1);
     expect(r.delver!.phase).toBe('Descending');
     r = times(r, FADE + 1);
     expect(r.delver!.floor).toBe(2);

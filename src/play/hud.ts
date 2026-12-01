@@ -1,5 +1,5 @@
-import { descendTicks, inDuel, runPlayers, secondsToTicks, TICK_SECONDS, traitorOf, type Item, type MatchState } from '../sim';
-import { floorOf } from '../sim/delver';
+import { descendTicks, gateOpen, inDuel, inStairs, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, type Item, type MatchState } from '../sim';
+import { arenaTuning, floorOf } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
 import { RARITIES, type DelverTuning, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
@@ -155,6 +155,25 @@ export function delverScore(delver: DelverTuning, floor: number, floors: number)
 /** A Run's Bosses part of its results, "Bosses b / B", or none (a Tuning without a Boss). */
 const bossesPart = (r: RunResult): string[] => (r.bosses === undefined || r.bossTotal === undefined ? [] : [`Bosses ${r.bosses} / ${r.bossTotal}`]);
 
+/**
+ * Why the Stairs do not count while the local Fighter `me` stands in their zone (docs/plans/delver.md, "Stairs: no cheese"): the Boss gate shut,
+ * enemies on the party (`stairsBlocked`), or how many of the living party (`stairsCounters`) stand in it. null when `me` is not in the zone, the
+ * Run is not Exploring, or nothing keeps them. Pure; render only.
+ */
+export function stairsHint(tuning: TuningData, match: MatchState, me: number): string | null {
+  const run = match.delver;
+  const crowd = match.duel.crowd;
+  const self = match.duel.fighters[me];
+  if (!run || !crowd || run.phase !== 'Exploring' || match.status.status !== 'InProgress' || !self || self.team !== 0 || !inDuel(self)) return null;
+  const floor = floorOf(tuning, match.arena);
+  if (!floor || !inStairs(floor.plan, self)) return null;
+  if (!gateOpen(floor.plan, crowd, run.wiped)) return 'The gate is sealed: beat the Boss';
+  if (stairsBlocked(floor.plan, crowd, match.duel.fighters, arenaTuning(tuning, match.arena).battle, tuning.delver.stairsClear)) return 'Enemies near: the Stairs wait';
+  const counting = stairsCounters(match.config, match.duel.fighters, run.away);
+  const there = counting.filter((i) => inStairs(floor.plan, match.duel.fighters[i]!)).length;
+  return there < counting.length ? `Waiting for the party (${there} / ${counting.length})` : null;
+}
+
 /** A Run's end in one line (the Lobby's note after it): verdict, Floor reached, Warbands and Bosses beaten, time and seed. */
 export function runResultLine(r: RunResult): string {
   return [r.victory ? 'Victory' : 'Defeat', `Floor ${r.reached} / ${r.floors}`, `Warbands ${r.warbands}`, ...bossesPart(r), runTime(r.seconds), `Run seed ${r.seed}`].join(' · ');
@@ -224,6 +243,8 @@ export class Hud {
   private descentKey = '';
   /** A Delver Run's minimap (revealed Halls only), drawn in a corner; hidden outside a Delver Run. */
   private readonly delverMap = document.createElement('div');
+  /** Under the Floor line: why the Stairs do not count while the local Fighter stands in them (`stairsHint`); hidden otherwise. */
+  private readonly stairs = document.createElement('div');
   private minimap: Minimap | null = null;
   private bars: { fighter: number; box: HTMLElement; fill: HTMLElement; value: HTMLElement }[] = [];
   /** The local Player's dagger icons (one per dagger the Fighter starts a Duel with, its `mods.daggers` counted; rebuilt when that changes) and Slow tag; empty/null until built. */
@@ -263,7 +284,9 @@ export class Hud {
     this.mapButton.hidden = true;
     this.mapButton.addEventListener('click', onMap);
     this.map.onClose = onMap;
-    centre.append(this.score);
+    this.stairs.className = 'hud-stairs';
+    this.stairs.hidden = true;
+    centre.append(this.score, this.stairs);
     this.sides.forEach((side, i) => (side.className = `hud-team hud-side-${i}`));
     this.top.append(this.sides[0]!, centre, this.sides[1]!);
     this.banner.className = 'hud-banner';
@@ -409,6 +432,9 @@ export class Hud {
     const tuning = this.matchTuning ?? this.tuning;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.mapButton.hidden = !match.delver;
+    const hint = match.delver ? stairsHint(tuning, match, me) : null;
+    this.stairs.hidden = hint === null;
+    if (hint !== null && this.stairs.textContent !== hint) this.stairs.textContent = hint;
     this.map.setMe(me);
     this.map.update(match, tuning);
     this.updateDelverMap(match, me, tuning);

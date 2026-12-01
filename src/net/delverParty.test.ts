@@ -131,9 +131,9 @@ describe('a Delver Run online with a full party', () => {
       expect(p.session.state!.delver!.away).toEqual([2]);
       expect(p.session.state!.config.humans, 'the Warbands stay sized for three').toBe(3);
     }
-    // The Stairs no longer wait on it: only the two Players left count.
+    // The Stairs still wait on it, now as an AI ally: the whole living party counts.
     const state = r.host.session.state!;
-    expect(stairsCounters(state.config, state.duel.fighters, state.delver!.away)).not.toContain(2);
+    if (!state.duel.fighters[2]!.death) expect(stairsCounters(state.config, state.duel.fighters, state.delver!.away)).toContain(2);
     // The offline replay with that Takeover gives the same checksums, and the Fighter kept moving under its AI.
     let taken: { x: number; z: number } | null = null;
     const expected = offline(r.host.tuning, r.lineup, r.peers, upTo, [{ player: 2, from: from! }], {

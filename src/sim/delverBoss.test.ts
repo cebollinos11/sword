@@ -32,17 +32,18 @@ const centre = (m: MatchState) => {
   const { zone } = planOf(m).markers.stairs;
   return { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2 };
 };
-/** `m` with the Boss Warband's every Soldier dead. */
+/** `m` with the Boss Warband's every Soldier dead, and the Fighters promoted from them fallen. */
 const slain = (m: MatchState): MatchState => {
   const c = m.duel.crowd!;
   const q = bossOf(m);
   const dead = (a: readonly number[]) => a.map((v, s) => (c.squad[s] === q ? 0 : v));
-  return { ...m, duel: { ...m.duel, crowd: { ...c, alive: dead(c.alive), hp: dead(c.hp) } } };
+  const fighters = m.duel.fighters.map((f) => (f.soldier !== undefined && c.squad[f.soldier.index] === q && !f.death ? fell(f) : f));
+  return { ...m, duel: { ...m.duel, fighters, crowd: { ...c, alive: dead(c.alive), hp: dead(c.hp) } } };
 };
-/** The Player (Fighter 0) standing at the Stairs' centre. */
+/** The whole living party (every living Team 0 Fighter: the Stairs count only with all of it in the zone) standing at the Stairs' centre. */
 const atStairs = (m: MatchState): MatchState => {
   const c = centre(m);
-  return withFighters(m, (f, i) => (i === 0 ? { ...f, position: { x: c.x, z: c.z }, y: 0 } : f));
+  return withFighters(m, (f) => (f.team === 0 && !f.death ? { ...f, position: { x: c.x, z: c.z }, y: 0 } : f));
 };
 const times = (m: MatchState, n: number): MatchState => {
   for (let k = 0; k < n; k++) m = tick(m);

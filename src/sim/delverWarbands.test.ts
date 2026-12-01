@@ -7,7 +7,7 @@ import { groundOf } from './battlefield';
 import { walkDistance, walkField, type CrowdState } from './crowd';
 import { arenaTuning, deployWarbands, floorOf, floorTroops, warbandHomes } from './delver';
 import { battleMapOf, clearanceAt, inSight } from './destinations';
-import { bossHold, floorDuel } from './delverRun';
+import { bossHold, floorDuel, stairsBlocked } from './delverRun';
 import { runSeed } from './dungeon';
 import { hashValue } from './hash';
 import { IDLE_INTENT, type Intent } from './intent';
@@ -293,7 +293,7 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
     expect(m.delver!.restUsed[0]!.healed).toEqual([0]);
   });
 
-  it('completes the Stairs dwell while promoted enemies stand by', () => {
+  it('keeps the Stairs from counting while a Warband is on the party, promoted enemies beside it', () => {
     // On a Floor with no Boss: a Boss Floor's Stairs wait for its Boss (docs/plans/delver.md, Stage 4).
     const nb: TuningData = { ...tuning, delver: { ...tuning.delver, warbands: tuning.delver.warbands.map(({ boss: _b, ...tier }) => tier) } };
     let m = start(1, nb);
@@ -312,15 +312,50 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
       z: c.z.map((z, i) => (them.includes(i) ? at(them.indexOf(i)).z : z)),
       surface: c.surface.map((s, i) => (them.includes(i) ? groundOf(t.battle, map.field, at(them.indexOf(i)).x, at(them.indexOf(i)).z, 0) : s)),
     }));
-    m = put(m, 0, cx, cz);
+    // The whole party in the zone: only the enemies keep it there.
+    m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f) => (f.team === 0 ? { ...f, position: { x: cx, z: cz }, y: 0 } : f)) } };
     let sawPromoted = false;
+    let chased = false;
     for (let k = 0; k < stairsTicksNeeded(nb) + 5 && m.delver!.phase === 'Exploring'; k++) {
       m = stepMatch(m, idle(m), nb);
       if (bound(m).length > 0) sawPromoted = true;
+      if (m.duel.crowd!.warbands!.mode[q] === CHASE) chased = true;
+      if (m.duel.crowd!.warbands!.mode[q] === CHASE) expect(stairsBlocked(planOf2(m, nb), m.duel.crowd!, m.duel.fighters, t.battle, nb.delver.stairsClear)).toBe(true);
     }
     expect(sawPromoted).toBe(true);
-    expect(m.delver!.phase).toBe('Descending');
-    expect(m.events.some((e) => e.type === 'StairsTaken') || m.score[0] === 1).toBe(true);
+    expect(chased).toBe(true);
+    expect(m.delver!.phase).toBe('Exploring');
+    expect(m.delver!.stairsTicks).toBe(0);
+    expect(m.events.some((e) => e.type === 'StairsTaken')).toBe(false);
+  });
+
+  it('blocks the Stairs for a chasing Warband, or an aware enemy Fighter within delver.stairsClear of the zone', () => {
+    const nb: TuningData = { ...tuning, delver: { ...tuning.delver, warbands: tuning.delver.warbands.map(({ boss: _b, ...tier }) => tier) } };
+    const m = start(1, nb);
+    const plan = planOf2(m, nb);
+    const { zone, y } = plan.markers.stairs;
+    const cx = (zone.x0 + zone.x1) / 2;
+    const cz = (zone.z0 + zone.z1) / 2;
+    const { battle } = arenaTuning(nb, m.arena);
+    const clear = nb.delver.stairsClear;
+    expect(clear).toBeGreaterThan(0);
+    const crowd = m.duel.crowd!;
+    const w = crowd.warbands!;
+    const q = w.mode.findIndex((_, k) => crowd.squad.some((sq, s) => sq === k && crowd.alive[s] === 1));
+    const withMode = (mode: number): CrowdState => ({ ...crowd, warbands: { ...w, mode: w.mode.map((v, k) => (k === q ? mode : v)) } });
+    // Every Warband at home and no enemy Fighter in play: the Stairs are free.
+    expect(stairsBlocked(plan, crowd, m.duel.fighters, battle, clear)).toBe(false);
+    expect(stairsBlocked(plan, withMode(CHASE), m.duel.fighters, battle, clear)).toBe(true);
+    // A chasing Warband with no Soldier alive blocks nothing.
+    const dead = withMode(CHASE);
+    expect(stairsBlocked(plan, { ...dead, alive: dead.alive.map((a, s) => (dead.squad[s] === q ? 0 : a)) }, m.duel.fighters, battle, clear)).toBe(false);
+    // An enemy Fighter of no Warband (a traitor's) in play: near the zone it blocks, past stairsClear or a level away it does not.
+    const e = m.duel.fighters.findIndex((f) => f.team === 1);
+    const enemyAt = (x: number, z: number, fy = y) => m.duel.fighters.map((f, i) => (i === e ? { ...f, benched: undefined, death: undefined, soldier: undefined, position: { x, z }, y: fy } : f));
+    expect(stairsBlocked(plan, crowd, enemyAt(cx + clear - 1, cz), battle, clear)).toBe(true);
+    expect(stairsBlocked(plan, crowd, enemyAt(cx + clear + 1, cz), battle, clear)).toBe(false);
+    expect(stairsBlocked(plan, crowd, enemyAt(cx, cz, y + battle.levels.height), battle, clear)).toBe(false);
+    expect(stairsBlocked(plan, crowd, enemyAt(cx + clear - 1, cz), battle, 0)).toBe(false);
   });
 
   it('is a Defeat when promoted enemies wipe the party', () => {
