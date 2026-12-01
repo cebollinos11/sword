@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { relicWords } from './loot';
+import { relicWords, sightWords } from './loot';
 
 const tuning = loadTuningData();
 
@@ -12,6 +12,8 @@ describe('loot presentation text', () => {
     expect(relicWords({ maxHp: 0.2 })).toBe('+20% max HP');
     expect(relicWords({ daggers: 1 })).toBe('+1 dagger');
     expect(relicWords({ healOnKill: 10 })).toBe('heal 10 HP on a kill');
-    for (const r of tuning.relics) expect(relicWords(r.effects), r.name).not.toBe('');
+    for (const r of tuning.relics) expect(relicWords(r.effects) + sightWords(r.sees), r.name).not.toBe('');
+    expect(sightWords(['viewCones'])).toBe("see enemies' view cones");
+    expect(sightWords()).toBe('');
   });
 });

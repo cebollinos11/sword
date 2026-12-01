@@ -6,13 +6,14 @@ const raw = () => JSON.parse(JSON.stringify(tuning.relics)) as Record<string, un
 const relic = (effects: Record<string, unknown>, more: Record<string, unknown> = {}) => [{ name: 'Test', icon: 'test', effects, ...more }];
 
 describe('Relic Tuning Data (data/relics.json)', () => {
-  it('loads the repo file: 10 to 15 Relics, each with an icon and effects, and every effect of the vocabulary used but the pace Mods (no Relic changes a walk or a Wind-up yet)', () => {
+  it('loads the repo file: 10 to 15 Relics, each with an icon and effects or a sight, and every effect of the vocabulary used but the pace Mods (no Relic changes a walk or a Wind-up yet)', () => {
     expect(tuning.relics.length).toBeGreaterThanOrEqual(10);
     expect(tuning.relics.length).toBeLessThanOrEqual(15);
     for (const r of tuning.relics) {
       expect(r.icon).not.toBe('');
-      expect(Object.keys(r.effects).length).toBeGreaterThan(0);
+      expect(Object.keys(r.effects).length + (r.sees?.length ?? 0)).toBeGreaterThan(0);
     }
+    expect(tuning.relics.find((r) => r.name === "Thief's Goggles")).toEqual({ name: "Thief's Goggles", icon: 'goggles', effects: {}, sees: ['viewCones'] });
     const used = new Set(tuning.relics.flatMap((r) => Object.keys(r.effects)));
     expect([...used].sort()).toEqual(RELIC_EFFECTS.filter((e) => !(PACE_MODS as readonly string[]).includes(e)).sort());
   });
@@ -34,6 +35,15 @@ describe('Relic Tuning Data (data/relics.json)', () => {
     expect(() => parseRelics(relic({ damage: 1.1 }, { name: ' ' }))).toThrow(/name/);
     expect(() => parseRelics(relic({ damage: 1.1 }, { icon: '' }))).toThrow(/icon/);
     expect(() => parseRelics(relic({}))).toThrow(/at least one effect/);
+    expect(() => parseRelics(relic({}, { sees: [] }))).toThrow(/at least one effect/);
+  });
+
+  it('takes a sight in place of effects, and refuses an unknown or repeated one', () => {
+    expect(parseRelics(relic({}, { sees: ['viewCones'] }))[0]).toEqual({ name: 'Test', icon: 'test', effects: {}, sees: ['viewCones'] });
+    expect(parseRelics(relic({ damage: 1.1 }))[0]).not.toHaveProperty('sees');
+    expect(() => parseRelics(relic({}, { sees: ['xray'] }))).toThrow(/unknown sight "xray"/);
+    expect(() => parseRelics(relic({}, { sees: ['viewCones', 'viewCones'] }))).toThrow(/listed twice/);
+    expect(() => parseRelics(relic({}, { sees: 'viewCones' }))).toThrow(/sees must be an array/);
     expect(() => parseRelics({})).toThrow(/relics/);
   });
 
