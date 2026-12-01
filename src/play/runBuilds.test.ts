@@ -24,6 +24,21 @@ describe('runBuilds', () => {
     ]);
   });
 
+  it("with Tuning Data, adds each Player's Upgrades (rank of max, only those bought) and the XP earned and left unspent", () => {
+    let m = start();
+    m = { ...m, delver: { ...m.delver!, xp: 500 } };
+    const names = tuning.upgrades.upgrades.map((u) => u.name);
+    const inv = m.duel.fighters[0]!.inventory!;
+    m = holding(m, 0, { ...inv, upgrades: names.map((n) => (n === 'Strength' ? 2 : n === 'Pack Slot' ? 1 : 0)) });
+    const [a, b] = runBuilds(m, (f) => `#${f}`, tuning);
+    expect(a!.upgrades).toEqual([
+      { name: 'Pack Slot', rank: 1, max: 3 },
+      { name: 'Strength', rank: 2, max: 5 },
+    ]);
+    expect([a!.xpEarned, a!.xpLeft]).toEqual([500, 500 - 80 - 100 - 160]);
+    expect([b!.upgrades, b!.xpEarned, b!.xpLeft]).toEqual([[], 500, 500]);
+  });
+
   it('is empty with no Run', () => {
     expect(runBuilds(createMatch(tuning, { format: 'Duels', arena: 'gen:greybox:12', bestOf: 1, humans: 1, teams: [0, 1] }))).toEqual([]);
   });

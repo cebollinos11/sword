@@ -81,6 +81,31 @@ describe('inventory keys', () => {
     expect(local.sample().equip).toBeUndefined();
   });
 
+  it("a Buy on the Upgrades tab asks `buy` for one Tick (Upgrade 0 too), and no key sends one", () => {
+    const local = new LocalController();
+    local.buyClick(0);
+    expect(local.sample().buy).toBe(0);
+    expect(local.sample().buy).toBeUndefined();
+    local.buyClick(2);
+    local.buyClick(3);
+    expect(local.sample().buy).toBe(3);
+    for (const code of [...Object.keys(EQUIP_KEYS), DROP_KEY, INVENTORY_LIST_KEY]) local.keyDown(code);
+    expect(local.sample().buy).toBeUndefined();
+  });
+
+  it('the number keys reach the first six Relic slots only: slots 7 to 9 (Pack Slot) have no key, and the keys still work with them', () => {
+    const relicSlots = Object.values(EQUIP_KEYS).filter((r) => r.kind === 'relic').map((r) => r.slot);
+    expect(relicSlots).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(inventoryKey('Digit9', null)).toEqual({ equip: { kind: 'relic', slot: 5 }, selected: { kind: 'relic', slot: 5 } });
+    expect(inventoryKey('Digit0', null)).toBeNull();
+    // A ninth slot is reached by a click, and X then drops it.
+    const local = new LocalController();
+    local.inventoryClick({ kind: 'relic', slot: 8 }, 'equip');
+    expect(local.sample().equip).toEqual({ kind: 'relic', slot: 8 });
+    local.keyDown(DROP_KEY);
+    expect(local.sample().drop).toEqual({ kind: 'relic', slot: 8 });
+  });
+
   it("a click on a Consumable's Use asks a use for one Tick, and selects nothing (it leaves its slot)", () => {
     expect(inventoryClick({ kind: 'relic', slot: 4 }, 'use')).toEqual({ use: { kind: 'relic', slot: 4 }, selected: null });
     const local = new LocalController();

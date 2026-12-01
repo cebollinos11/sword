@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
-import { delverScore, floorFade, hpText, runResultLine, runTime, statsText } from './hud';
+import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, runResultLine, runTime, statsText, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -106,5 +106,57 @@ describe('a Delver Run’s results line', () => {
   it('says the Floor reached and the Warbands and Bosses beaten (no Bosses part for a Tuning without a Boss)', () => {
     expect(runResultLine({ victory: false, floors: 9, reached: 4, warbands: 12, bosses: 1, bossTotal: 3, seconds: 125, seed: 9 })).toBe('Defeat · Floor 4 / 9 · Warbands 12 · Bosses 1 / 3 · 2:05 · Run seed 9');
     expect(runResultLine({ victory: true, floors: 9, reached: 9, warbands: 40, seconds: 5, seed: 1 })).toBe('Victory · Floor 9 / 9 · Warbands 40 · 0:05 · Run seed 1');
+  });
+});
+
+describe('the HUD\'s XP (docs/plans/delver-xp.md, Stage 3)', { timeout: 60_000 }, () => {
+  const shipped = loadTuningData();
+  const base = flatFloors(shipped);
+  const t: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, postFill: 0, patrolFill: 0 } };
+  const names = t.upgrades.upgrades.map((u) => u.name);
+  const start = createMatch(t, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, 0, 1, 1, 1, 1], humans: 2, players: [0, 1] });
+  const fire = floorOf(t, start.arena)!.plan.markers.fires[0]!;
+  /** The Run at `xp`, Fighter 0 `dx` m from the fire holding Upgrade ranks by name. */
+  const at = (xp: number, dx: number, ranks: Record<string, number> = {}): MatchState => ({
+    ...start,
+    delver: { ...start.delver!, xp },
+    duel: {
+      ...start.duel,
+      fighters: start.duel.fighters.map((f, k) => (k === 0 ? { ...f, position: { x: fire.x + dx, z: fire.z }, y: fire.y, inventory: { ...f.inventory!, upgrades: names.map((n) => ranks[n] ?? 0) } } : f)),
+    },
+  });
+
+  it("shows the local Player's balance on the Floor line, not the Run's total", () => {
+    const m = at(500, 0, { Strength: 2 });
+    expect(xpBalance(m, t, 0)).toBe(240);
+    expect(xpBalance(m, t, 1)).toBe(500);
+    // An AI ally has no inventory: no XP of its own.
+    expect(xpBalance(m, t, 2)).toBeUndefined();
+    expect(delverScore(t.delver, 1, 3, xpBalance(m, t, 0))).toMatch(/· 240 XP$/);
+  });
+
+  it('hints "I: spend XP" at a fire while the Player can afford an Upgrade not maxed', () => {
+    const cheapest = Math.min(...t.upgrades.upgrades.map((u) => u.costs[0]!));
+    expect(canSpendXp(at(cheapest, 0), t, 0)).toBe(true);
+    expect(canSpendXp(at(cheapest - 1, 0), t, 0)).toBe(false);
+    expect(canSpendXp(at(10_000, 30), t, 0)).toBe(false);
+    expect(canSpendXp({ ...at(10_000, 0), delver: { ...at(10_000, 0).delver!, phase: 'Descending' } }, t, 0)).toBe(false);
+    expect(canSpendXp({ ...at(10_000, 0), delver: { ...at(10_000, 0).delver!, away: [0] } }, t, 0)).toBe(false);
+    // Everything maxed: nothing left to spend on, however much XP.
+    const all = Object.fromEntries(t.upgrades.upgrades.map((u) => [u.name, u.costs.length]));
+    expect(canSpendXp(at(100_000, 0, all), t, 0)).toBe(false);
+    // Only the Dagger Belt left, and enough for its next rank only.
+    const but = { ...all, 'Dagger Belt': 1 };
+    expect(canSpendXp(at(xpSpentOf(but) + 110, 0, but), t, 0)).toBe(true);
+    expect(canSpendXp(at(xpSpentOf(but) + 109, 0, but), t, 0)).toBe(false);
+  });
+
+  /** What ranks by name cost in all. */
+  function xpSpentOf(ranks: Record<string, number>): number {
+    return t.upgrades.upgrades.reduce((sum, u) => sum + u.costs.slice(0, ranks[u.name] ?? 0).reduce((a, c) => a + c, 0), 0);
+  }
+
+  it('says on the results Build what was earned and left unspent', () => {
+    expect(buildXpLine(1234, 56)).toBe('1234 XP earned · 56 unspent');
   });
 });

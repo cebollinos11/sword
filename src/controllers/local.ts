@@ -130,6 +130,8 @@ export class LocalController implements Controller {
   private equipAsked: InventoryRef | undefined;
   /** The Troop a fallen Player in a Battle asked to come back as (`askTroop`), sent on the next Tick's Intent. */
   private troopAsked: number | undefined;
+  /** An Upgrade the inventory screen's Buy asked for (docs/plans/delver-xp.md), sent on one Tick. */
+  private buyAsked: number | undefined;
   private dropAsked: InventoryRef | undefined;
   private useAsked: InventoryRef | undefined;
   private selected: InventoryRef | null = null;
@@ -247,6 +249,11 @@ export class LocalController implements Controller {
     if (key.use) this.useAsked = key.use;
   }
 
+  /** A click or tap on the Upgrades tab's Buy: one rank of Upgrade `upgrade` (its index), asked on one Tick (`Intent.buy`; no key sends it). */
+  buyClick(upgrade: number): void {
+    this.buyAsked = upgrade;
+  }
+
   /** In a Battle, choose the Troop to come back as after a fall (an index into `battle.troops`, or -1 for whichever ally is nearest): asked on one Tick. */
   askTroop(troop: number): void {
     this.troopAsked = troop;
@@ -276,7 +283,7 @@ export class LocalController implements Controller {
   releaseAll(): void {
     this.held.attack = this.held.block = this.held.jump = this.held.crouch = this.held.kick = this.held.throw = this.held.sheathe = this.held.whirlwind = false;
     this.moving.forward = this.moving.back = this.moving.left = this.moving.right = false;
-    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = undefined;
+    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = this.buyAsked = undefined;
     this.wheelQueued = this.wheelFiring = null;
     this.wheelPressed = false;
   }
@@ -359,7 +366,8 @@ export class LocalController implements Controller {
     const drop = this.dropAsked;
     const use = this.useAsked;
     const troop = this.troopAsked;
-    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = undefined;
+    const buy = this.buyAsked;
+    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = this.buyAsked = undefined;
     this.pressed.attack = false;
     this.pressed.block = false;
     this.pressed.jump = false;
@@ -375,7 +383,7 @@ export class LocalController implements Controller {
     const crouch = this.held.crouch;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(equip && { equip }), ...(drop && { drop }), ...(use && { use }), ...(troop !== undefined && { troop }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(equip && { equip }), ...(drop && { drop }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

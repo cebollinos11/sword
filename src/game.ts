@@ -19,7 +19,7 @@ import { PlayerTags } from './play/playerTags';
 import { DamageNumbers } from './play/damageNumbers';
 import { SpottedMarks } from './play/spottedMarks';
 import { partyMarkers } from './render/minimap';
-import { devAutopilot, devBattlePilot, devDelverStart, devImmortal, devMode, devSpeed, devRunRelics } from './devMode';
+import { devAutopilot, devBattlePilot, devDelverStart, devImmortal, devMode, devSpeed, devRunRelics, devRunXp } from './devMode';
 import { bindLocalInput } from './play/input';
 import { bindGamepadInput } from './play/gamepad';
 import { InventoryScreen } from './play/inventoryScreen';
@@ -189,7 +189,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
   };
   const hud = new Hud(container, tuning, () => openPause(), () => toggleMap());
   /** The inventory screen (`I`, or its touch button): render only, its clicks become the Local Controller's `equip` and `drop`. */
-  const inventoryScreen = new InventoryScreen((ref, action) => local.inventoryClick(ref, action), () => toggleInventory());
+  const inventoryScreen = new InventoryScreen((ref, action) => local.inventoryClick(ref, action), () => toggleInventory(), (upgrade) => local.buyClick(upgrade));
   hud.root.append(inventoryScreen.root);
   /** An online Delver Run's name tags over the party's other Players (docs/plans/delver.md, Stage 8), in Team 0's army colour; hidden in any other Match. */
   const partyTags = new PlayerTags(container, tuning.battle.soldier.colours, []);
@@ -470,7 +470,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       const run = match.format === 'Gauntlet';
       // ...or be the Set Piece Gallery (the main menu's dev button), one Floor from Floor 1.
       const gallery = run && l === galleryLobby;
-      const d = playerVsAi(matchTuning, { lineup, weapon: picks[0]!, ...match, ...(gallery ? { delverGallery: true as const, ...devRunRelics() } : run ? { ...devDelverStart(), ...devRunRelics() } : {}), ...(run && devAutopilot() ? { autopilot: true } : {}), ...(run && devImmortal() ? { immortal: true } : {}) });
+      const d = playerVsAi(matchTuning, { lineup, weapon: picks[0]!, ...match, ...(gallery ? { delverGallery: true as const, ...devRunRelics() } : run ? { ...devDelverStart(), ...devRunRelics() } : {}), ...(run && devAutopilot() ? { autopilot: true } : {}), ...(run && devImmortal() ? { immortal: true } : {}), ...(run ? devRunXp() : {}) });
       return game.play({ driver: d, names: playerNames, bodies: playerBodies });
     }
     const me = members.indexOf(l.me!);
@@ -867,9 +867,12 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     return run && plan ? { plan, restUsed: run.restUsed, me, fireRadius: matchTuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.wiped) } : null;
   }
 
-  /** A Delver Run's context for the inventory screen: its phase, whether the Floor is mapped and whether an ally has fallen. Undefined outside a Delver Run. */
-  function delverContext(match: MatchState): DelverContext | undefined {
-    return driver ? delverContextOf(match, matchTuning) : undefined;
+  /**
+   * A Delver Run's context for the inventory screen: its phase, whether the Floor is mapped, whether an ally has fallen, the party's XP and why local
+   * Fighter `me` may not buy each Upgrade. Undefined outside a Delver Run.
+   */
+  function delverContext(match: MatchState, me: number): DelverContext | undefined {
+    return driver ? delverContextOf(match, matchTuning, me) : undefined;
   }
 
   addEventListener('keydown', (e) => {
@@ -963,7 +966,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
           ...(bossTotal > 0 && match.duel.crowd ? { bosses: runEnd?.type === 'RunEnd' ? runEnd.bosses : bossesBeaten(matchTuning.delver, delver, match.duel.crowd), bossTotal } : {}),
           seconds: (match.status.tick - delver.startTick) * TICK_SECONDS,
           seed: runSeed(match.config.arena),
-          builds: runBuilds(match, (f) => playerName(driver?.lineup ?? null, names, f)),
+          builds: runBuilds(match, (f) => playerName(driver?.lineup ?? null, names, f), matchTuning),
           // Each Player's stats (the party's human slots, in order).
           players: playerResults(match, (f) => playerName(driver?.lineup ?? null, names, f)),
           // Each traitor's kills and deaths (docs/plans/delver.md, Stage 8a): traitor j plays slot `teams.length + j`.
@@ -1134,7 +1137,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
         audio.onMatchTick(curr, matchTuning);
         renderer.impacts.onTick(curr.tick, curr.duel);
         shake.onTick(curr.tick, curr.duel.events, d.localFighter);
-        damageNumbers.onTick(curr.tick, curr.duel, d.localFighter);
+        damageNumbers.onTick(curr.tick, curr.duel, d.localFighter, curr.events);
         spottedMarks.onTick(curr.tick, curr.duel, matchTuning);
       }
       if (battleOn) {
@@ -1252,7 +1255,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       // Dev mode: the Warbands' view cones round the local Fighter (or the camera, for a traitor waiting for its next Soldier).
       if (menu.viewCones && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z);
       else renderer.viewCones.hide();
-      inventoryScreen.update(curr.duel.fighters[me], matchTuning, delverContext(curr));
+      inventoryScreen.update(curr.duel.fighters[me], matchTuning, delverContext(curr, me));
     } else {
       damageNumbers.clear();
       spottedMarks.clear();

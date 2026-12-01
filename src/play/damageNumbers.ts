@@ -3,8 +3,9 @@
  * was hurt and gold for anyone else. Render only: it listens to each Tick's events (like `CameraShake`) and never touches the
  * Simulation. Every blow that deals damage counts (Hit, Dagger Hit, Kick, Chain Knockdown, a hurting Landing); one dealing
  * none (a Block, a teammate) shows nothing. A Tick is read once however often rollback re-simulates it; `seek` when the loop jumps.
+ * A Delver Run's kills float "+N XP" over the fallen the same way (`XpGained`, docs/plans/delver-xp.md), green, whether damage numbers are on or not.
  */
-import type { SimEvent, SimState } from '../sim';
+import type { MatchEvent, SimEvent, SimState } from '../sim';
 import { damageNumbersEnabled } from '../render/damageNumbers';
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
@@ -13,11 +14,14 @@ type Point = { readonly x: number; readonly y: number; readonly z: number };
 const LIFE = 1;
 const RISE = 0.9;
 const MAX_LIVE = 24;
+/** Seconds an XP float lasts: longer, to be read. */
+const XP_LIFE = 1.6;
 
 export const DAMAGE_NUMBERS_CSS = `
 .damage-numbers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .damage-number { position: absolute; left: 0; top: 0; font-family: var(--font-body); font-size: 2.6rem; line-height: 1; color: #ffd24a; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) var(--px) 0 #000; will-change: transform, opacity; }
 .damage-number.mine { color: #ff4a3d; }
+.damage-number.xp { font-size: 2rem; color: #8df07a; }
 `;
 
 export interface DamageNumber {
@@ -45,10 +49,20 @@ export function damageNumbersFor(events: readonly SimEvent[], fighters: SimState
   return out;
 }
 
+/** Metres over where the fallen lay (`XpGained.at`, on the ground) that its "+N XP" starts. */
+const XP_HEIGHT = 1.6;
+
+/** The "+N XP" floats this Tick's Match events call for, in event order (`XpGained` above zero). */
+export function xpNumbersFor(events: readonly MatchEvent[]): { readonly point: Point; readonly text: string }[] {
+  return events.flatMap((e) => (e.type === 'XpGained' && e.amount > 0 ? [{ point: { x: e.at.x, y: e.at.y + XP_HEIGHT, z: e.at.z }, text: `+${Math.round(e.amount)} XP` }] : []));
+}
+
 interface Live {
   readonly el: HTMLElement;
   readonly point: Point;
   age: number;
+  /** An XP float: shown even with damage numbers off. */
+  readonly xp?: boolean;
 }
 
 export class DamageNumbers {
@@ -61,20 +75,22 @@ export class DamageNumbers {
     container.append(this.root);
   }
 
-  /** After each Tick's step: spawns that Tick's numbers (once per Tick). */
-  onTick(tick: number, duel: Pick<SimState, 'events' | 'fighters'>, me: number): void {
+  /** After each Tick's step: spawns that Tick's numbers (once per Tick), and its "+N XP" from the Match's `events`. */
+  onTick(tick: number, duel: Pick<SimState, 'events' | 'fighters'>, me: number, events: readonly MatchEvent[] = []): void {
     if (tick <= this.lastTick) return;
     this.lastTick = tick;
-    if (!damageNumbersEnabled()) return;
-    for (const n of damageNumbersFor(duel.events, duel.fighters, me)) {
-      const el = document.createElement('div');
-      el.className = n.mine ? 'damage-number mine' : 'damage-number';
-      el.textContent = String(Math.max(1, Math.round(n.amount)));
-      el.hidden = true;
-      this.root.append(el);
-      this.live.push({ el, point: n.point, age: 0 });
-    }
+    for (const n of xpNumbersFor(events)) this.spawn('damage-number xp', n.text, n.point, true);
+    if (damageNumbersEnabled()) for (const n of damageNumbersFor(duel.events, duel.fighters, me)) this.spawn(n.mine ? 'damage-number mine' : 'damage-number', String(Math.max(1, Math.round(n.amount))), n.point);
     while (this.live.length > MAX_LIVE) this.live.shift()!.el.remove();
+  }
+
+  private spawn(className: string, text: string, point: Point, xp = false): void {
+    const el = document.createElement('div');
+    el.className = className;
+    el.textContent = text;
+    el.hidden = true;
+    this.root.append(el);
+    this.live.push({ el, point, age: 0, ...(xp && { xp }) });
   }
 
   /** The loop jumped (a new Match, a Final Blow Shot): drop what floats and read from `tick` on. */
@@ -88,11 +104,11 @@ export class DamageNumbers {
     const show = damageNumbersEnabled();
     this.live = this.live.filter((n) => {
       n.age += seconds;
-      if (n.age >= LIFE || !show) {
+      if (n.age >= (n.xp ? XP_LIFE : LIFE) || (!show && !n.xp)) {
         n.el.remove();
         return false;
       }
-      const t = n.age / LIFE;
+      const t = n.age / (n.xp ? XP_LIFE : LIFE);
       const at = project({ x: n.point.x, y: n.point.y + RISE * (1 - (1 - t) * (1 - t)), z: n.point.z });
       n.el.hidden = !at;
       if (at) {

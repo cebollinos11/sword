@@ -40,7 +40,11 @@ const CSS = `
 .hud-slow { margin-left: 0.4rem; font-size: 0.91rem; line-height: 1; font-weight: 700; color: #ffb060; text-shadow: var(--px) var(--px) 0 #000; opacity: 0; transition: opacity 150ms steps(4, end); }
 .hud-slow.visible { opacity: 1; }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
+.hud-hint { margin-top: 0.2rem; font-size: 1.1rem; color: var(--gold-2, #ffd56a); }
+.hud-hint[hidden] { display: none; }
 .hud-score { font-family: var(--font-display); font-size: clamp(0.9rem, 3.4vw, 1.4rem); white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* A phone: the Floor line (with its XP) wraps under itself rather than running off the screen. */
+@media (max-width: 640px) { .hud-centre { flex: 1 1 0; min-width: 0; } .hud-score { white-space: normal; } }
 .hud-banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 #000; opacity: 0; transition: opacity 250ms steps(3, end); }
 .hud-banner.visible { opacity: 1; }
@@ -70,6 +74,9 @@ const CSS = `
 .hud-build-item { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 1.3rem; }
 .hud-build-item i { display: inline-block; width: 1.6rem; height: 1.6rem; }
 .hud-build-item.carried { font-size: 0.98rem; opacity: 0.75; }
+.hud-build-item.upgrade { font-size: 1.04rem; color: var(--gold-2, #ffd56a); }
+.hud-build-item.upgrade i { width: 1.3rem; height: 1.3rem; }
+.hud-build-xp { margin-top: 0.2rem; font-size: 1.04rem; opacity: 0.8; }
 .hud-build-item.carried i { width: 1.1rem; height: 1.1rem; }
 .hud-results-note { margin: 0.8rem 0 0; font-size: 1.17rem; opacity: 0.85; max-width: 18rem; }
 .hud-menu { pointer-events: auto; position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); transform: translateX(-50%);

@@ -111,6 +111,35 @@ const WEAPONS: Readonly<Record<string, string>> = {
   'Sledge Hammer': svg(rect(14.5, 10, 3, 20, BROWN) + rect(5, 3, 22, 9, '#7d8590') + rect(5, 3, 4, 9, STEEL) + rect(23, 3, 4, 9, STEEL)),
 };
 
+/**
+ * The Upgrades' icons (data/upgrades.json, docs/plans/delver-xp.md), by Upgrade name: an Upgrade has no icon id in Tuning Data, so a new one needs
+ * an entry here (the test names the missing one).
+ */
+const UPGRADES: Readonly<Record<string, string>> = {
+  // A gold ring with a gem: one more Relic worn.
+  'Relic Slot': svg(circle(16, 19, 9, GOLD) + circle(16, 19, 5.5, '#2a1d14') + path('M11 6 H21 L23 9 L16 15 L9 9 Z', BLUE)),
+  // A satchel with a flap and buckle: one more slot carried.
+  'Pack Slot': svg(path('M10 9 Q10 3 16 3 Q22 3 22 9', 'none', 'stroke-width="2.4"') + path('M5 10 H27 V27 Q27 29 25 29 H7 Q5 29 5 27 Z', BROWN) + path('M5 10 H27 V17 Q16 21 5 17 Z', '#a8714a') + rect(14, 15, 4, 5, GOLD)),
+  // A raised fist: more damage.
+  Strength: svg(path('M8 12 Q8 8 11 8 H22 Q25 8 25 11 V20 Q25 26 19 27 H13 Q8 26 8 20 Z', BONE) + path('M12 8 V14 M16 8 V14 M20 8 V14 M8 14 H22', 'none', 'stroke-width="1.4"') + rect(11, 27, 10, 3, RED)),
+  // A kite shield with a cross: less damage taken.
+  Toughness: svg(path('M5 5 H27 V15 Q27 25 16 30 Q5 25 5 15 Z', '#7d8590') + path('M16 7 V27 M8 14 H24', 'none', `stroke="${GOLD}" stroke-width="3"`)),
+  // A heart with a plus: more max HP.
+  Vigour: svg(path('M16 28 C3 19 5 7 11 7 C13.5 7 16 9 16 11 C16 9 18.5 7 21 7 C27 7 29 19 16 28 Z', RED) + path('M16 13 V21 M12 17 H20', 'none', 'stroke="#fff" stroke-width="2.6"')),
+  // A belt with a buckle and two dagger hilts: one more dagger.
+  'Dagger Belt': svg(rect(2, 17, 28, 6, BROWN) + rect(13, 15, 6, 10, GOLD) + rect(14.5, 17, 3, 6, BROWN) + path('M6 17 V7 L8 4 L10 7 V17 Z', STEEL) + path('M22 17 V7 L24 4 L26 7 V17 Z', STEEL)),
+  // A blood drop: heal on a kill.
+  Bloodthirst: svg(path('M16 3 Q26 15 25 21 Q24 29 16 29 Q8 29 7 21 Q6 15 16 3 Z', RED) + path('M11 20 Q11 24 15 25', 'none', 'stroke="#fff" stroke-width="1.8"')),
+};
+
+/** The generic Upgrade icon: an upward arrow, for an Upgrade with no drawing of its own. */
+const GENERIC_UPGRADE = svg(path('M16 3 L28 16 H21 V29 H11 V16 H4 Z', GOLD));
+
+/** The SVG of an Upgrade (data/upgrades.json), by name; an unknown name gets the generic Upgrade icon. */
+export function upgradeIcon(name: string): string {
+  return Object.hasOwn(UPGRADES, name) ? UPGRADES[name]! : GENERIC_UPGRADE;
+}
+
 /** The generic Weapon icon: a plain blade, for a Weapon with no drawing of its own. */
 const GENERIC_WEAPON = svg(path('M13 22 L13 8 L18 3 L19 22 Z', '#7d8590') + rect(8, 22, 16, 2.5, GOLD) + rect(14.5, 24.5, 3, 5, BROWN));
 

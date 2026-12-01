@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { commonItem, createMatch } from './sim';
 import { loadTuningData } from './tuning';
-import { devAutopilot, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics } from './devMode';
+import { devAutopilot, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRunXp } from './devMode';
 
 describe('devMode: developer options are offered only with ?dev=1', () => {
   it('reads the dev flag from the query string', () => {
@@ -116,5 +116,14 @@ describe('devDelverStart: a Delver Run starts on a chosen Floor only in dev mode
     const options = { format: 'Gauntlet' as const, bestOf: 1, arena: 'gen:greybox:4242', teams: [0, 1, 1, 1, 1] };
     expect(createMatch(tuning, { ...options, ...devDelverStart('?delverStart=3', '') })).toEqual(createMatch(tuning, options));
     expect(createMatch(tuning, { ...options, ...devDelverStart('?dev=1&delverStart=3', '') }).delver).toMatchObject({ floor: 3 });
+  });
+});
+
+describe('devRunXp: a Run started with XP, at a fire (docs/plans/delver-xp.md, Stage 3)', () => {
+  it('reads xp and atFire only with dev=1', () => {
+    expect(devRunXp('?dev=1&xp=500&atFire=1', '')).toEqual({ xp: 500, atFire: true });
+    expect(devRunXp('?dev=1&xp=0', '')).toEqual({ xp: 0 });
+    expect(devRunXp('?dev=1&xp=-3&atFire=0', '')).toEqual({});
+    expect(devRunXp('?xp=500&atFire=1', '')).toEqual({});
   });
 });
