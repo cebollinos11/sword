@@ -1,0 +1,77 @@
+# Voices: each Fighter speaks with its Body's Voice Pack
+
+> **Status:** v1 built. The female and monster packs are recorded (ElevenLabs, free plan: see `public/sfx/CREDITS.md`). The male pack
+> still uses the stand-in clips (today's recordings) and has no pain lines, so male Bodies do not groan yet. Each Body's pitch applies.
+
+## Why
+Every Fighter cried out in the same voice: the goblin, the vampiress and the templar sounded alike. Each Body now speaks with one of three
+**Voice Packs**, at its own pitch, so a monster sounds like a monster and two goblins can still differ from an ork.
+
+## Agreed design (from the design interview: do not re-litigate)
+- **Three Voice Packs:** `male`, `female`, `monster`.
+- **Which Body uses which:**
+  - `monster`: goblin, uruk (the ork), croc, wraith.
+  - `female`: female, librarian, brawler, vampiress.
+  - `male`: every other Body (monk, prince, duelist, snake, asturian, templar, tinman, ranger) and the bare Skeleton.
+- **Each Body has its own multipliers** on top of its pack: `pitch` and `volume`. Pitch and speed are one knob: WebAudio plays a clip faster
+  and higher together, so there is no separate speed setting.
+- **v1 lines:** `spotted` (a Delver Warband calling out as it gives chase), `death` (falling), `pain` (being hit) and `cry` (letting go
+  into a Whirlwind's Spin).
+- **No per-enemy Voices.** An Elite or a Boss sounds like any other Fighter wearing its Body.
+
+## How it works
+- **The data** is Tuning Data `audio.voices` (`data/audio.json`). Audio is presentation only, so it is left out of the Tuning Data hash and
+  peers need not agree on it.
+  - `packs.<pack>.<line>` is the list of clips for that line: file names under `public/sfx/` without `.mp3`. One plays at random, never the
+    same one twice running.
+  - **A pack with no clips for a line borrows the male pack's**, at its own Body's pitch. So nothing goes silent while a pack is still being
+    recorded. A line with no clips in any pack (`pain`, until it is recorded) is not heard at all.
+  - `bodies.<body>` is `{ pack, pitch?, volume? }`. A Body not listed speaks male at pitch 1.
+  - `levels.<line>` is how loud each line plays. `painMin` is the weakest Hit (0 to 1, the Hit sound's strength) that draws a groan.
+    `painGap` is the seconds before the same Fighter can groan again.
+- **Who is speaking:** `SimAudio` fills in each voiced cue's `body` from what the game draws (`SimAudio.setBodies`, set in `game.ts`).
+  - A Fighter's Body comes from `Renderer.bodyOf`, so an AI's random Body speaks as it looks.
+  - A Crowd Soldier's comes from its Troop (`soldierBody`, or on a Delver Floor `floorBodyOf`).
+  - The Simulation knows nothing of this: its events stay the same and every peer hears the same pack.
+- **The Warband's call** comes from the Soldier its Spotted Mark is over (`warbandSpotter`), in that Soldier's Voice and from where it
+  stands. The `spottedGap` rule still applies: Warbands spotting together call out once.
+- **One line per speaker at a time** (`WebAudioPlayer.speak`):
+  - A new line (a death, a cry) cuts off what the speaker was saying, with a short fade.
+  - A groan of pain waits its turn: it is not played while the speaker is still saying something, or within `painGap` of its last groan.
+- **Death:** the cry replaces the synthesised boom for a fall from a blow or a height. Lava's hiss and Water's splash play under the cry.
+- **A Crowd Soldier's death cry** plays quieter and varies more in pitch than a Fighter's, so a Battle's falls are not all one voice. The
+  Crowd's existing rate limit on cries still applies.
+- **Not voiced:** the Crowd's background din of war cries keeps using the shared `shout` clips.
+
+## Adding recordings
+1. Process each clip like the existing ones: mono, leading and trailing silence trimmed, peak-normalised, saved as mp3.
+2. Name it `voice-<pack>-<line>-<n>.mp3` (e.g. `voice-monster-death-0.mp3`) and put it in `public/sfx/`.
+3. Credit it in `public/sfx/CREDITS.md`, with a row that names its set, e.g. `` `voice-monster-death-0`…`voice-monster-death-3` ``.
+4. List it in `data/audio.json` under `voices.packs.<pack>.<line>`. Once you add a pack's own clips for a line, they replace the borrowed
+   male ones for that line.
+5. To give the male pack new recordings, replace its stand-ins (`death-*`, `spotted-*`, `shout-*`) in its lists.
+6. Run `npm test`. `src/audio/voices.test.ts` checks that every listed clip exists and is credited.
+
+Aim for at least 3 `spotted`, 3 to 5 `death`, 5 to 8 `pain` and 3 `cry` clips per pack. More variants mean less repetition.
+
+## Tuning a Body's Voice
+Change `pitch` (above 1 higher and quicker, below 1 deeper and slower) and `volume` under `voices.bodies` in `data/audio.json`.
+
+Starting values:
+
+| Body | Pack | Pitch |
+|---|---|---|
+| goblin | monster | 1.25 |
+| uruk | monster | 0.85 |
+| croc | monster | 0.75 |
+| wraith | monster | 1.1 |
+| brawler | female | 0.94 |
+| vampiress | female | 1.05 |
+
+Every other Body plays at pitch 1.
+
+## Later (not in v1)
+- **More lines:** an effort grunt on a Kick or Heavy Blow, a Knockdown grunt, a victory taunt.
+- **Size changing pitch:** a taller Fighter sounding deeper.
+- **A filter setting:** a `tone` per Body (darker or thinner), and extra reverb for the wraith.
+- **The player's own voice:** hearing your own groans quieter in first person.

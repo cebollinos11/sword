@@ -1,4 +1,4 @@
-import { ARENA_SEED_RANGE, battleNameFor, createMatch, hashValue, inDuel, isArenaName, parseGeneratedName, runSeed, secondsToTicks, TICK_SECONDS, traitorOf, type MatchOptions, type Pickup, type MatchState, type SimState } from './sim';
+import { ARENA_SEED_RANGE, battleNameFor, createMatch, hashValue, inDuel, isArenaName, parseGeneratedName, runSeed, secondsToTicks, soldierBody, TICK_SECONDS, traitorOf, type MatchOptions, type Pickup, type MatchState, type SimState } from './sim';
 import { parseBattleKnobs, storedSize, type BattleKnobs, type Size, type TuningData } from './tuning';
 import { Vector3, type Camera } from 'three';
 import { Renderer } from './render/renderer';
@@ -239,6 +239,16 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
   let played: string | null = null;
   /** The Tuning Data the Match is played with, and the Arenas built ahead for it (a Rematch's, or a Run's next Floor's). */
   let matchTuning = tuning;
+  // Each Fighter speaks in the Voice of the Body it is drawn as, and each Crowd Soldier in its Troop's (docs/plans/voices.md).
+  audio.setBodies({
+    fighter: (i) => renderer.bodyOf(i),
+    soldier: (i) => {
+      const m = driver?.state;
+      const crowd = m?.duel.crowd;
+      if (!m || !crowd || i >= crowd.alive.length) return undefined;
+      return m.delver ? floorBodyOf(matchTuning, m.arena, crowd)(i) : soldierBody(matchTuning.battle, crowd, i);
+    },
+  });
   let warmed = new Set<string>();
   /** The Skirmish setup, kept for the next Skirmish. */
   let skirmish: HostLobby | null = null;

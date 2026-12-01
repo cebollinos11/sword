@@ -15,6 +15,32 @@ export interface SoundPlayer {
 }
 
 /**
+ * The Body each speaker is drawn as, for its Voice (docs/plans/voices.md): a Fighter by its index, a Crowd Soldier by its own. Undefined for
+ * one drawn as a bare Skeleton, or not known: it speaks with the default Voice.
+ */
+export interface Bodies {
+  fighter(i: number): string | undefined;
+  soldier(i: number): string | undefined;
+}
+
+/** Who speaks a cue, if it is voiced: a Fighter or a Soldier, by index. */
+function speakerOf(cue: SoundCue): { fighter: number } | { soldier: number } | null {
+  switch (cue.sound) {
+    case 'Death':
+    case 'WhirlwindCry':
+      return { fighter: cue.fighter };
+    case 'Hit':
+      return cue.defender >= 0 ? { fighter: cue.defender } : null;
+    case 'CrowdFall':
+      return { soldier: cue.soldier };
+    case 'Spotted':
+      return cue.soldier >= 0 ? { soldier: cue.soldier } : null;
+    default:
+      return null;
+  }
+}
+
+/**
  * Listens to the Simulation's events, Tick by Tick, and plays their sounds.
  * Any loop that drives a Simulation (game, Match, Editor sandbox) calls
  * `onTick(tick, state.events, state)` after each step, or `onMatchTick(match)` for a Match
@@ -30,6 +56,8 @@ export class SimAudio {
   private lastTick = -Infinity;
   /** The Crowd as of the last Tick played, to hear its blows and falls against (undefined after a seek, or outside a Battle). */
   private lastCrowd: CrowdState | undefined;
+  /** What each speaker is drawn as, for its Voice (null: every one speaks with the default Voice). */
+  private bodies: Bodies | null = null;
 
   /**
    * `tuning`: the Tuning Data the Simulation runs on, so the sounds tell the Weapons apart by their look (a flail's whirl and blows);
@@ -55,15 +83,20 @@ export class SimAudio {
     // A Match won this Tick plays its fanfare instead of the Duel's gong.
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);
-    this.hearCrowd(match.duel.crowd);
+    this.hearCrowd(match.duel.crowd, match.duel.fighters);
   }
 
   /** A Battle's Crowd this Tick: its blows and falls since the last Tick played, and where it fights now. */
-  private hearCrowd(crowd: CrowdState | undefined): void {
+  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters']): void {
     if (!crowd && !this.lastCrowd) return;
-    this.play(crowdCues(this.lastCrowd, crowd));
+    this.play(crowdCues(this.lastCrowd, crowd, fighters));
     this.player.setCrowd?.(this.muted ? [] : crowdFighting(crowd));
     this.lastCrowd = crowd;
+  }
+
+  /** Where each Fighter's and Soldier's Body comes from, so each speaks with its own Voice; null: all speak with the default one. */
+  setBodies(bodies: Bodies | null): void {
+    this.bodies = bodies;
   }
 
   /** Plays a sound that comes from outside the Simulation's events (e.g. a Renderer-only effect), unless muted. */
@@ -87,6 +120,15 @@ export class SimAudio {
     this.player.setEars?.(ears);
   }
 
+  /** `cue` with its speaker's Body filled in, if it is voiced and the Body is known. */
+  private voiced(cue: SoundCue): SoundCue {
+    const who = this.bodies && speakerOf(cue);
+    if (!who) return cue;
+    const body = 'fighter' in who ? this.bodies!.fighter(who.fighter) : this.bodies!.soldier(who.soldier);
+    // Only voiced cues have a speaker, and every voiced cue takes a `body`.
+    return body === undefined ? cue : ({ ...cue, body } as SoundCue);
+  }
+
   /** Whether `tick` is new (not yet played); if so it becomes the last one played. */
   private reach(tick: number): boolean {
     if (tick <= this.lastTick) return false;
@@ -96,6 +138,6 @@ export class SimAudio {
 
   private play(cues: readonly SoundCue[]): void {
     if (this.muted) return;
-    for (const cue of cues) this.player.play(cue);
+    for (const cue of cues) this.player.play(this.voiced(cue));
   }
 }

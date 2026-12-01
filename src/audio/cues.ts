@@ -11,6 +11,15 @@ import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TuningD
 import { CHEST } from './spatial';
 
 /**
+ * A cue one Fighter or Soldier voices (its Voice line: docs/plans/voices.md): the Body it is drawn as, which picks its Voice. Never set by
+ * `soundCues` or `crowdCues` (the Simulation does not know Bodies): `SimAudio` fills it in from what the game draws. Absent: a bare Skeleton,
+ * or not known, which speaks with the default Voice.
+ */
+export interface Voiced {
+  readonly body?: string;
+}
+
+/**
  * Where in the world a sound happens (`at`, metres), so it is heard from there: quieter and muffled far off,
  * panned to the side it comes from. Absent, it plays as if at the ears (a sound with no place, or no Fighter to find).
  */
@@ -58,7 +67,7 @@ export interface WhirlwindArmedCue extends Placed {
 }
 
 /** A Whirlwind's hold was let go and its Spin began: the Fighter's battle cry (one of the Crowd's war cries, at random). */
-export interface WhirlwindCryCue extends Placed {
+export interface WhirlwindCryCue extends Placed, Voiced {
   readonly sound: 'WhirlwindCry';
   readonly fighter: number;
 }
@@ -79,7 +88,7 @@ export interface WhirlwindTurnCue extends Placed {
  * Something wounded a Fighter. `strength` is 0..1, from the damage dealt. `by` is what landed: a blade's
  * cutting Head, a flail's spiked ball (its Head), the shaft behind it, a Kick or a Throwing Dagger.
  */
-export interface HitCue extends Placed {
+export interface HitCue extends Placed, Voiced {
   readonly sound: 'Hit';
   readonly defender: number;
   readonly zone: HitZone;
@@ -133,8 +142,8 @@ export interface LandCue extends Placed {
   readonly surface: Surface;
 }
 
-/** A Fighter fell (its Death): a deep, final blow, a hiss of Lava or a splash of Water. */
-export interface DeathCue extends Placed {
+/** A Fighter fell (its Death): its death cry, and a hiss of Lava or a splash of Water (with no cry recorded, a deep, final blow). */
+export interface DeathCue extends Placed, Voiced {
   readonly sound: 'Death';
   readonly fighter: number;
   readonly cause: DeathCause;
@@ -238,14 +247,20 @@ export interface CrowdBlowCue extends Placed {
 }
 
 /** A Soldier fell in the Crowd: its cry. */
-export interface CrowdFallCue extends Placed {
+export interface CrowdFallCue extends Placed, Voiced {
   readonly sound: 'CrowdFall';
+  readonly soldier: number;
 }
 
-/** A Delver Warband saw the party and gave chase: one of its Soldiers calls out (once for the Warband, not for each Soldier), so the Player knows they are spotted. */
-export interface SpottedCue extends Placed {
+/**
+ * A Delver Warband saw the party and gave chase: one of its Soldiers calls out (once for the Warband, not for each Soldier), so the Player
+ * knows they are spotted. `soldier` is the one calling (`warbandSpotter`, the one its Spotted Mark is over), -1 if none is found (it is then
+ * heard from the Warband's anchor).
+ */
+export interface SpottedCue extends Placed, Voiced {
   readonly sound: 'Spotted';
   readonly warband: number;
+  readonly soldier: number;
 }
 
 export type SoundCue =
@@ -473,24 +488,60 @@ export function matchCues(events: readonly MatchEvent[]): SoundCue[] {
 /** Where a Soldier stands, for its sounds: its height is not known here (see `Placed.flat`). */
 const soldierAt = (crowd: CrowdState, i: number): Vec3 => ({ x: crowd.x[i]!, y: 0, z: crowd.z[i]! });
 
+/** Where Soldier `i` stands on the ground now: in the Crowd, or as the Fighter it is promoted into. Null once it is gone. */
+function soldierGround(crowd: CrowdState, fighters: SimState['fighters'], i: number): { x: number; z: number } | null {
+  if (!crowd.alive[i]) return null;
+  const slot = crowd.slot[i]!;
+  if (slot < 0) return { x: crowd.x[i]!, z: crowd.z[i]! };
+  const f = fighters[slot];
+  return f ? { x: f.position.x, z: f.position.z } : null;
+}
+
+/**
+ * The Soldier of Delver Warband `q` that calls out on spotting the party (and its Spotted Mark is over): its living Soldier, in the Crowd or
+ * promoted, nearest the Fighter it chases (nearest its anchor if that Fighter is not found); -1 if it has none. Pure.
+ */
+export function warbandSpotter(now: CrowdState, fighters: SimState['fighters'], q: number): number {
+  const chased = now.warbands?.chased?.[q];
+  const quarry = chased === undefined ? undefined : fighters[chased];
+  const tx = quarry ? quarry.position.x : now.squads.x[q]!;
+  const tz = quarry ? quarry.position.z : now.squads.z[q]!;
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 0; i < now.squad.length; i++) {
+    if (now.squad[i] !== q) continue;
+    const at = soldierGround(now, fighters, i);
+    if (!at) continue;
+    const d = (at.x - tx) ** 2 + (at.z - tz) ** 2;
+    if (d < bestD) [best, bestD] = [i, d];
+  }
+  return best;
+}
+
 /**
  * The Crowd's sounds between two of its states (`prev` the last one heard): a blow for each Soldier in the Crowd whose HP fell,
  * a cry for each that fell there. Soldiers promoted to Fighters are left out (their own events sound), and so is a Soldier
- * given back by a respawn. A Delver Warband that took up the chase since `prev` calls out once, from its anchor. Pure: the din's level comes from `crowdFighting`, and the player thins these out by distance and rate.
+ * given back by a respawn. A Delver Warband that took up the chase since `prev` calls out once, from its spotter (`warbandSpotter`, of
+ * `fighters`, the Duel's Fighters now), or its anchor if it has none. Pure: the din's level comes from `crowdFighting`, and the player thins
+ * these out by distance and rate.
  */
-export function crowdCues(prev: CrowdState | undefined, now: CrowdState | undefined): SoundCue[] {
+export function crowdCues(prev: CrowdState | undefined, now: CrowdState | undefined, fighters: SimState['fighters'] = []): SoundCue[] {
   if (!prev || !now || prev.alive.length !== now.alive.length) return [];
   const cues: SoundCue[] = [];
   for (let i = 0; i < now.alive.length; i++) {
     if (!prev.alive[i] || prev.slot[i]! >= 0 || now.slot[i]! >= 0) continue;
-    if (!now.alive[i]) cues.push({ sound: 'CrowdFall', at: soldierAt(now, i), flat: true });
+    if (!now.alive[i]) cues.push({ sound: 'CrowdFall', soldier: i, at: soldierAt(now, i), flat: true });
     else if (now.hp[i]! < prev.hp[i]!) cues.push({ sound: 'CrowdBlow', at: soldierAt(now, i), flat: true });
   }
   const was = prev.warbands?.mode;
   const is = now.warbands?.mode;
   if (was && is && was.length === is.length) {
     for (let q = 0; q < is.length; q++) {
-      if (is[q] === CHASE && was[q] !== CHASE) cues.push({ sound: 'Spotted', warband: q, at: { x: now.squads.x[q]!, y: 0, z: now.squads.z[q]! }, flat: true });
+      if (is[q] !== CHASE || was[q] === CHASE) continue;
+      const soldier = warbandSpotter(now, fighters, q);
+      const ground = soldier >= 0 ? soldierGround(now, fighters, soldier) : null;
+      const at = ground ? { x: ground.x, y: 0, z: ground.z } : { x: now.squads.x[q]!, y: 0, z: now.squads.z[q]! };
+      cues.push({ sound: 'Spotted', warband: q, soldier, at, flat: true });
     }
   }
   return cues;

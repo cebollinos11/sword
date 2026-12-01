@@ -35,6 +35,7 @@ import { parseRelicEffects, parseRelics, RELIC_GOOD_LOW, type RelicEffects, type
 import { parseConsumables, type ConsumableTuning } from './consumables';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseGait, type GaitTuning } from './gait';
+import { parseVoices, type VoiceTuning } from './voices';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey } from './motion';
 import { parseWeapon, weaponFileName, type WeaponTuning } from './weapon';
@@ -44,6 +45,7 @@ import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningD
 export { TuningDataError } from './validate';
 export { clampSize, isSize, isStandardSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
 export { GAIT_FIELDS, type GaitTuning } from './gait';
+export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voice, type VoiceLine, type VoicePack, type VoiceTuning } from './voices';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicTuning } from './relics';
 export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS } from './relics';
@@ -313,6 +315,8 @@ export interface AudioTuning extends Hearing {
   readonly crowd: CrowdHearing;
   /** Seconds after a Warband's "I found you" call in which another Warband's is not played, so two spotting at once call out once. */
   readonly spottedGap: number;
+  /** Which Voice Pack each Body speaks with, and each pack's clips. */
+  readonly voices: VoiceTuning;
 }
 
 /**
@@ -954,7 +958,7 @@ function parseAudio(au: Record<string, unknown>): AudioTuning {
     cries: nonNegativeNumber(cr, 'cries', 'audio.crowd'),
     shouts: nonNegativeNumber(cr, 'shouts', 'audio.crowd'),
   };
-  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio') };
+  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices) };
 }
 
 /**

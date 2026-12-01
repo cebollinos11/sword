@@ -15,7 +15,8 @@
  *  - DuelStart, DuelEnd, MatchEnd: blades drawn and war drums, a gong, a fanfare;
  *  - CrowdBlow, CrowdFall: a blow on a Soldier near the Player, a falling Soldier's cry; and the Crowd's din (`setCrowd`):
  *    war cries swelling with the fighting heard, from where it is.
- * Where a recorded stock clip fits a cue (see `stockFor`), that plays instead once it has loaded.
+ * Where a recorded stock clip fits a cue (see `stockFor`), that plays instead once it has loaded. A cry, a groan of pain, a call on spotting
+ * the party is said in its speaker's Voice (`speechFor`, docs/plans/voices.md), one line at a time per speaker.
  * A sound placed in the world (`Placed.at`) is heard from the ears (`setEars`): quieter, muffled and wetter
  * the further off, panned to its side, and not played at all past the hearing range (Tuning Data `audio`).
  * Everything passes through a small room reverb and a compressor, then the player's master volume (`volume.ts`). In slow motion (`setSpeed`)
@@ -47,6 +48,7 @@ import type { SoundPlayer } from './listener';
 import { placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { masterVolumeGain, onMasterVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
+import { allVoiceClips, speechFor } from './voices';
 
 const MASTER_GAIN = 0.55;
 /** A placed sound quieter than this is too far off to bother playing. */
@@ -61,6 +63,8 @@ const RATTLE_LEVEL = 0.8;
 
 /** Seconds the gong or fanfare waits after the blow that ended the Duel, so the Death boom is heard first. */
 const ENDING_DELAY = 0.55;
+/** Seconds a voice line cut off by its speaker's next one takes to fade out (so it does not click). */
+const VOICE_CUT = 0.04;
 /** Seconds of the room's reverb tail. */
 const ROOM_SECONDS = 1.8;
 
@@ -85,6 +89,9 @@ const GONG: readonly (readonly [number, number, number])[] = [
   [2.99, 0.3, 1.3],
   [3.68, 0.2, 0.9],
 ];
+
+/** The file a voice clip (named in Tuning Data `audio.voices`) is served from, under the site's base path. */
+const voiceFile = (name: string) => `sfx/${name}.mp3`;
 
 /** A random factor within ±`amount` of 1. */
 const vary = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
@@ -153,6 +160,11 @@ export class WebAudioPlayer implements SoundPlayer {
   private readonly tokens = new Map<string, { n: number; at: number }>();
   /** When (context seconds) the last Warband's "I found you" call was played. */
   private spottedAt = -Infinity;
+  /** What each speaker is saying (its level, to fade it out, and when it ends), and when each last cried out in pain. */
+  private readonly speaking = new Map<string, { level: GainNode; src: AudioBufferSourceNode; until: number }>();
+  private readonly lastPain = new Map<string, number>();
+  /** The clip each voice line's clip list played last (so it is not played twice running), by the list. */
+  private readonly lastLine = new Map<readonly string[], string>();
 
   /** `hearing`: how far placed sounds carry; without it every sound plays as if at the ears. */
   constructor(private readonly hearing?: AudioTuning) {}
@@ -215,6 +227,7 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   private sound(cue: SoundCue): void {
+    const spoke = this.speak(cue);
     const stock = stockFor(cue);
     const recorded = !!stock && this.clip(cue, stock);
     // A flail's blows carry their own layers over whatever plays for the blow itself: the spikes biting, the chain rattling.
@@ -249,6 +262,8 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'Land':
         return this.land(cue);
       case 'Death':
+        // A Fighter falling from a blow or a height: its cry, or with none, the synthesised boom. Lava and Water sound under the cry.
+        if (spoke && (cue.cause === 'Hit' || cue.cause === 'Fall')) return;
         return this.death(cue);
       case 'Throw':
         return this.throwDagger();
@@ -283,6 +298,47 @@ export class WebAudioPlayer implements SoundPlayer {
         // A cry, or blood landing, is a recording or nothing: a synthesised one would not pass.
         return;
     }
+  }
+
+  // --- Voices ----------------------------------------------------------------------------------
+
+  /**
+   * Says `cue`'s voice line in its speaker's Voice, if it has one; true if a clip played. A speaker says one line at a time: a new line cuts
+   * off the last, except a groan of pain, which waits its turn (and `painGap` since the speaker's last one) or is not said at all.
+   */
+  private speak(cue: SoundCue): boolean {
+    const voices = this.hearing?.voices;
+    const speech = voices && speechFor(cue, voices);
+    if (!speech) return false;
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const saying = this.speaking.get(speech.speaker);
+    const busy = !!saying && saying.until > now;
+    if (speech.line === 'pain' && (busy || now - (this.lastPain.get(speech.speaker) ?? -Infinity) < voices.painGap)) return false;
+    const last = this.lastLine.get(speech.clips);
+    const fresh = speech.clips.length > 1 && last !== undefined ? speech.clips.filter((c) => c !== last) : speech.clips;
+    const name = pick(fresh);
+    const buffer = this.clips.get(voiceFile(name));
+    if (!buffer) return false;
+    this.lastLine.set(speech.clips, name);
+    if (busy) {
+      saying.level.gain.setTargetAtTime(0, now, VOICE_CUT / 3);
+      saying.src.stop(now + VOICE_CUT);
+    }
+    const rate = speech.rate * vary(speech.jitter) * this.deepen;
+    const seconds = buffer.duration / rate;
+    const out = this.bus(speech.wet, speech.level, 0, seconds);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.connect(out);
+    src.start(now);
+    this.speaking.set(speech.speaker, { level: out, src, until: now + seconds });
+    if (speech.line === 'pain') this.lastPain.set(speech.speaker, now);
+    // Speakers come and go (a Battle's Crowd is hundreds): forget the ones done speaking now and then.
+    if (this.speaking.size > 256) for (const [who, s] of this.speaking) if (s.until <= now) this.speaking.delete(who);
+    if (this.lastPain.size > 256) for (const [who, t] of this.lastPain) if (now - t >= voices.painGap) this.lastPain.delete(who);
+    return true;
   }
 
   // --- The Crowd -------------------------------------------------------------------------------
@@ -362,15 +418,18 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** Fetch every stock clip once (a few hundred kB); until one arrives its cues are synthesised. */
   private loadClips(ctx: AudioContext): void {
+    const files = new Set<string>();
     for (const [clip, set] of Object.entries(STOCK_CLIPS) as [StockClip, (typeof STOCK_CLIPS)[StockClip]][]) {
-      for (let n = 0; n < set.count; n++) {
-        const file = stockFile(clip, n);
-        fetch(`${import.meta.env.BASE_URL}${file}`)
-          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`${file}: ${res.status}`))))
-          .then((data) => ctx.decodeAudioData(data))
-          .then((buffer) => this.clips.set(file, buffer))
-          .catch((err) => console.warn('Stock sound not loaded:', err));
-      }
+      for (let n = 0; n < set.count; n++) files.add(stockFile(clip, n));
+    }
+    // Every Voice Pack's lines, too.
+    if (this.hearing) for (const name of allVoiceClips(this.hearing.voices)) files.add(voiceFile(name));
+    for (const file of files) {
+      fetch(`${import.meta.env.BASE_URL}${file}`)
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`${file}: ${res.status}`))))
+        .then((data) => ctx.decodeAudioData(data))
+        .then((buffer) => this.clips.set(file, buffer))
+        .catch((err) => console.warn('Stock sound not loaded:', err));
     }
   }
 

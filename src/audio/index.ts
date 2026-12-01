@@ -7,7 +7,7 @@ import { SimAudio } from './listener';
 import { WebAudioPlayer } from './synth';
 
 export { arenaSurface, matchCues, soundCues, type SoundCue, type Surface } from './cues';
-export { SimAudio, type SoundPlayer } from './listener';
+export { SimAudio, type Bodies, type SoundPlayer } from './listener';
 export { CHEST, placement, type Ears, type Placement } from './spatial';
 export { getMasterVolume, masterVolumeGain, onMasterVolume, setMasterVolume } from './volume';
 export { WebAudioPlayer } from './synth';

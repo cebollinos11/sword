@@ -4,6 +4,7 @@ import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel,
 import { arenaSurface, matchCues, soundCues, type SoundCue } from './cues';
 import { CHEST } from './spatial';
 import { stockFor } from './stock';
+import { speechFor } from './voices';
 
 const tuning = loadTuningData();
 
@@ -385,15 +386,15 @@ describe('the Whirlwind’s sounds (docs/plans/whirlwind.md, Stage 4)', () => {
     expect(states.flatMap((s) => soundCues(s.events, s, tuning)).some((c) => c.sound === 'Swing')).toBe(false);
   });
 
-  it('letting go into the Spin cries out once, on the Tick the Spin begins, with a random battle cry', () => {
+  it('letting go into the Spin cries out once, on the Tick the Spin begins, in the Fighter’s Voice', () => {
     const states = run(t.armTicks + 1, t.spinTicks + t.recoveryTicks + 10);
     const cries = cuesOf(states).flatMap((cs, k) => cs.filter((c) => c.sound === 'WhirlwindCry').map((c) => ({ ...c, k })));
     const enter = states.findIndex((s) => s.fighters[0]!.action.kind === 'Whirlwind' && s.fighters[0]!.action.phase === 'Spin');
     expect(cries).toHaveLength(1);
     expect(cries[0]).toMatchObject({ sound: 'WhirlwindCry', fighter: 0, k: enter, at: expect.any(Object) });
-    const clip = stockFor(cries[0]!);
-    expect(clip).toMatchObject({ clip: 'shout' });
-    expect(clip!.variant).toBeUndefined();
+    // A cry is a voice line, not a stock clip: the default (male) Voice says one of its battle cries.
+    expect(stockFor(cries[0]!)).toBeNull();
+    expect(speechFor(cries[0]!, tuning.audio.voices)).toMatchObject({ line: 'cry', speaker: 'f0', clips: tuning.audio.voices.packs.male.cry });
     // A hold let go before it arms is no Spin, and no cry.
     expect(cuesOf(run(t.armTicks - 5, 30)).flat().some((c) => c.sound === 'WhirlwindCry')).toBe(false);
   });

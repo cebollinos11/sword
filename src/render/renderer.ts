@@ -243,6 +243,11 @@ export class Renderer {
     return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, z: a.z + (b.z - a.z) * alpha };
   }
 
+  /** The Body Fighter `i` is drawn as now (it gives the Fighter its Voice); undefined before it is first drawn. */
+  bodyOf(i: number): Body | undefined {
+    return this.forced ?? this.views[i]?.body;
+  }
+
   /** The Bodies the other players chose, by Fighter; a Fighter with none (an AI) wears a random one. Takes effect at once. */
   setChosenBodies(byFighter: readonly (string | undefined)[]): void {
     this.others = byFighter;
