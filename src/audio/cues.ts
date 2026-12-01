@@ -7,7 +7,7 @@
  * ending come from the Match's own events.
  */
 import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type Vec3 } from '../sim';
-import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TuningData } from '../tuning';
+import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
 /**
@@ -497,23 +497,38 @@ function soldierGround(crowd: CrowdState, fighters: SimState['fighters'], i: num
   return f ? { x: f.position.x, z: f.position.z } : null;
 }
 
+/** How a Soldier's skill (its Troop's AI difficulty) ranks for calling out: the newer tiers level with the legacy ones (CONTEXT.md, Reaction Time). */
+const SKILL_RANK: Readonly<Record<string, number>> = { Easy: 0, Beginner: 0, Normal: 1, Skilled: 1, Hard: 2, Expert: 2 };
+
+/** What `warbandSpotter` reads of each Troop (the Floor's `battle.troops`, by `CrowdState.troop`). */
+export type SpotterTroop = Pick<TroopTuning, 'difficulty' | 'boss'>;
+
 /**
- * The Soldier of Delver Warband `q` that calls out on spotting the party (and its Spotted Mark is over): its living Soldier, in the Crowd or
- * promoted, nearest the Fighter it chases (nearest its anchor if that Fighter is not found); -1 if it has none. Pure.
+ * The Soldier of Delver Warband `q` that calls out on spotting the party (and its Spotted Mark is over), among its living Soldiers in the
+ * Crowd or promoted: its Boss while the Boss lives, else the one of the highest skill (`SKILL_RANK` of its Troop's difficulty, an unknown
+ * one lowest), the one nearest the Fighter it chases among those (nearest its anchor if that Fighter is not found); -1 if it has none.
+ * `troops` are the Floor's Troops; without them every Soldier ranks the same. Pure.
  */
-export function warbandSpotter(now: CrowdState, fighters: SimState['fighters'], q: number): number {
+export function warbandSpotter(now: CrowdState, fighters: SimState['fighters'], q: number, troops: readonly SpotterTroop[] = []): number {
   const chased = now.warbands?.chased?.[q];
   const quarry = chased === undefined ? undefined : fighters[chased];
   const tx = quarry ? quarry.position.x : now.squads.x[q]!;
   const tz = quarry ? quarry.position.z : now.squads.z[q]!;
+  const rank = (i: number): number => {
+    const troop = troops[now.troop[i]!];
+    if (!troop) return -1;
+    return troop.boss ? Infinity : (SKILL_RANK[troop.difficulty] ?? -1);
+  };
   let best = -1;
+  let bestRank = -Infinity;
   let bestD = Infinity;
   for (let i = 0; i < now.squad.length; i++) {
     if (now.squad[i] !== q) continue;
     const at = soldierGround(now, fighters, i);
     if (!at) continue;
+    const r = rank(i);
     const d = (at.x - tx) ** 2 + (at.z - tz) ** 2;
-    if (d < bestD) [best, bestD] = [i, d];
+    if (r > bestRank || (r === bestRank && d < bestD)) [best, bestRank, bestD] = [i, r, d];
   }
   return best;
 }
@@ -522,10 +537,10 @@ export function warbandSpotter(now: CrowdState, fighters: SimState['fighters'], 
  * The Crowd's sounds between two of its states (`prev` the last one heard): a blow for each Soldier in the Crowd whose HP fell,
  * a cry for each that fell there. Soldiers promoted to Fighters are left out (their own events sound), and so is a Soldier
  * given back by a respawn. A Delver Warband that took up the chase since `prev` calls out once, from its spotter (`warbandSpotter`, of
- * `fighters`, the Duel's Fighters now), or its anchor if it has none. Pure: the din's level comes from `crowdFighting`, and the player thins
+ * `fighters`, the Duel's Fighters now, and `troops`, the Floor's), or its anchor if it has none. Pure: the din's level comes from `crowdFighting`, and the player thins
  * these out by distance and rate.
  */
-export function crowdCues(prev: CrowdState | undefined, now: CrowdState | undefined, fighters: SimState['fighters'] = []): SoundCue[] {
+export function crowdCues(prev: CrowdState | undefined, now: CrowdState | undefined, fighters: SimState['fighters'] = [], troops: readonly SpotterTroop[] = []): SoundCue[] {
   if (!prev || !now || prev.alive.length !== now.alive.length) return [];
   const cues: SoundCue[] = [];
   for (let i = 0; i < now.alive.length; i++) {
@@ -538,7 +553,7 @@ export function crowdCues(prev: CrowdState | undefined, now: CrowdState | undefi
   if (was && is && was.length === is.length) {
     for (let q = 0; q < is.length; q++) {
       if (is[q] !== CHASE || was[q] === CHASE) continue;
-      const soldier = warbandSpotter(now, fighters, q);
+      const soldier = warbandSpotter(now, fighters, q, troops);
       const ground = soldier >= 0 ? soldierGround(now, fighters, soldier) : null;
       const at = ground ? { x: ground.x, y: 0, z: ground.z } : { x: now.squads.x[q]!, y: 0, z: now.squads.z[q]! };
       cues.push({ sound: 'Spotted', warband: q, soldier, at, flat: true });

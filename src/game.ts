@@ -1105,7 +1105,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     // A Skirmish pauses with its menu open; an online Match runs on (the other players are still fighting).
     const frozen = menu.paused && !lobby?.online;
     // A Match's first state (Tick 0, with its first DuelStart) is never stepped into: hear it once it exists.
-    if (driver?.state && !inShot) audio.onMatchTick(driver.state);
+    if (driver?.state && !inShot) audio.onMatchTick(driver.state, matchTuning);
     if (heldForLoading()) accumulator = 0;
     while (driver && !frozen && accumulator >= TICK_SECONDS) {
       accumulator -= TICK_SECONDS;
@@ -1131,11 +1131,11 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
         spottedMarks.seek(curr.tick);
       }
       if (!inShot) {
-        audio.onMatchTick(curr);
+        audio.onMatchTick(curr, matchTuning);
         renderer.impacts.onTick(curr.tick, curr.duel);
         shake.onTick(curr.tick, curr.duel.events, d.localFighter);
         damageNumbers.onTick(curr.tick, curr.duel, d.localFighter);
-        spottedMarks.onTick(curr.tick, curr.duel);
+        spottedMarks.onTick(curr.tick, curr.duel, matchTuning);
       }
       if (battleOn) {
         presentBattle(curr, d.localFighter);
@@ -1203,7 +1203,7 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       renderer.setChosenBodies(fighterBodies(matchTuning, driver.lineup, bodies, curr));
       if (shot) {
         for (const m of shot.reached) {
-          audio.onMatchTick(m);
+          audio.onMatchTick(m, matchTuning);
           renderer.impacts.onTick(m.tick, m.duel);
         }
         const { camera } = tuning;

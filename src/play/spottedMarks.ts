@@ -1,13 +1,13 @@
 /**
  * Spotted Marks: a "!" pops up for a moment over one Soldier of each Delver Warband that has just seen the party and given chase (its
- * mode turned CHASE), the one nearest the Fighter it chases. Every Warband that spots gets one, even when its "I found you" call is
+ * mode turned CHASE), the one that calls out (`warbandSpotter`: its Boss, else its most skilled, nearest the Fighter it chases). Every Warband that spots gets one, even when its "I found you" call is
  * not played (another Warband's was, just before). Render only: it reads each Tick's Crowd (like `DamageNumbers` reads events) and
  * never touches the Simulation. A Tick is read once however often rollback re-simulates it; `seek` when the loop jumps.
  */
 import { CHASE, groundHeight, battlefieldOf, type CrowdState, type SimState } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TuningData } from '../tuning';
-import { warbandSpotter } from '../audio/cues';
+import { warbandSpotter, type SpotterTroop } from '../audio/cues';
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -33,17 +33,17 @@ function soldierAt(crowd: CrowdState, fighters: SimState['fighters'], i: number)
 }
 
 /**
- * The Soldiers to mark between two Crowd states (`prev` the last one read): for each Warband that took up the chase since, its living
- * Soldier (in the Crowd or promoted) nearest the Fighter it chases (nearest its anchor if that Fighter is not found). Pure.
+ * The Soldiers to mark between two Crowd states (`prev` the last one read): for each Warband that took up the chase since, its spotter
+ * (`warbandSpotter`, of `troops`, the Floor's Troops). Pure.
  */
-export function spottersFor(prev: CrowdState | undefined, now: CrowdState | undefined, fighters: SimState['fighters']): number[] {
+export function spottersFor(prev: CrowdState | undefined, now: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[] = []): number[] {
   const was = prev?.warbands?.mode;
   const w = now?.warbands;
   if (!now || !was || !w || was.length !== w.mode.length) return [];
   const out: number[] = [];
   for (let q = 0; q < w.mode.length; q++) {
     if (w.mode[q] !== CHASE || was[q] === CHASE) continue;
-    const best = warbandSpotter(now, fighters, q);
+    const best = warbandSpotter(now, fighters, q, troops);
     if (best >= 0) out.push(best);
   }
   return out;
@@ -68,11 +68,12 @@ export class SpottedMarks {
     container.append(this.root);
   }
 
-  /** After each Tick's step: marks the Warbands that spotted the party that Tick (once per Tick). */
-  onTick(tick: number, duel: Pick<SimState, 'crowd' | 'fighters' | 'arena'>): void {
+  /** After each Tick's step: marks the Warbands that spotted the party that Tick (once per Tick); `tuning` is the Match's Tuning Data. */
+  onTick(tick: number, duel: Pick<SimState, 'crowd' | 'fighters' | 'arena'>, tuning: TuningData): void {
     if (tick <= this.lastTick) return;
     this.lastTick = tick;
-    for (const soldier of spottersFor(this.lastCrowd, duel.crowd, duel.fighters)) {
+    const troops = duel.crowd ? arenaTuning(tuning, duel.arena).battle.troops : [];
+    for (const soldier of spottersFor(this.lastCrowd, duel.crowd, duel.fighters, troops)) {
       const el = document.createElement('div');
       el.className = 'spotted-mark';
       el.textContent = '!';
