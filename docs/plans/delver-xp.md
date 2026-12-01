@@ -1,0 +1,154 @@
+# Delver XP: Kills Earn XP, Spent on Upgrades at a Fire
+
+> Status: scope agreed with the user (2026-12-01); not started. Builds on the Delver Run (`docs/plans/delver.md`: Warbands, Stealth, Rest fires, the Inventory and Consumables), the Relics and Mods (`docs/plans/dungeon.md`, `src/sim/mods.ts`) and Loot Rarity (`docs/plans/loot-rarity.md`). Each Stage ends with a `### Result`, as in the other plans.
+
+## Context
+A Delver Run rewards fighting only through loot, and a Warband drops loot only when its last Soldier falls (`warbandDrops`). A party that fights half a Warband and then breaks off gets nothing. A party that sneaks past every Warband to the Stairs loses little. So the best play is usually to avoid fights.
+
+We want killing to pay, kill by kill, so the loop becomes: **fight while healthy, sneak (Stealth, `docs/plans/delver.md`) while hurt**, and keep what you earned either way.
+
+## Decisions (the user's answers, 2026-12-01)
+- **XP is earned by kills and shared.** Each enemy that falls to a party Fighter's blow (a Player's or an AI ally's) earns the party XP. **Every Player earns the same amount**, whoever landed the blow.
+- **No levels.** XP is a currency. Each Player spends their own XP on **Upgrades** for their own Fighter, so builds can differ while progress stays even.
+- **Upgrades are bought only at a Rest fire** (within `delver.fireRadius` of a fire on the current Floor), from a menu.
+- **The menu is an Upgrades tab on the inventory screen (I).** It can always be opened, read and priced. Away from a fire, the Buy buttons are greyed with the reason.
+- **The same Upgrade can be bought several times.** Each rank costs more than the one before.
+- **Fires stay as they are: one per even Floor** (`delver.restEvery` 2), so a 9-Floor Run has four of them (Floors 2, 4, 6, 8). Each is a meaningful stop to rest and shop. XP earned after Floor 8's fire is never spent; the results screen shows it.
+- **Relic equip slots start at 3, as now** (`dungeon.inventory.equippedRelics`), and Upgrades raise them from there.
+- **Weapon slots stay at 3** (`dungeon.inventory.weapons`). No Upgrade changes them.
+- **The Upgrades** (starting numbers, to be tuned in Stage 4):
+
+  | Upgrade | Per rank | Max ranks | Cost per rank (XP) |
+  |---|---|---|---|
+  | Relic Slot | +1 equipped Relic (3 → 5) | 2 | 250, 600 |
+  | Pack Slot | +1 Relic/Consumable slot (6 → 9) | 3 | 80, 140, 220 |
+  | Strength | +10% damage (`damage`) | 5 | 100, 160, 250, 380, 560 |
+  | Toughness | −10% damage taken (`damageTaken`) | 4 | 100, 160, 250, 380 |
+  | Vigour | +10% max HP (`maxHp`) | 5 | 80, 130, 200, 300, 450 |
+  | Dagger Belt | +1 Throwing Dagger (`daggers`) | 3 | 60, 110, 180 |
+  | Bloodthirst | heal 5 HP on a kill (`healOnKill`) | 3 | 90, 160, 260 |
+
+- **Left out (the user's call):** Steadier Block (`blockImpactTaken`) and any Weapon slot Upgrade.
+- **Claude's calls, flagged for the user:**
+  - **Upgrades are never lost or refunded.** There's no respec, no selling back, and an Upgrade's rank never falls, so no slot ever shrinks.
+  - **Buying Vigour heals the HP it adds** (the new max HP minus the old), so it is not wasted on a hurt Fighter. Today's Mods seam (`setMods`) keeps HP when max HP rises, so the buy step adds it.
+  - **Buying asks what an equip asks**: the Fighter is Idle, on the ground and alive (`canChangeInventory`), so its Mods never change mid-Attack. A fire is not a safe zone, so a Player who shops while a Warband closes in takes the risk; the screen never takes the Fighter's keys.
+  - **Strength adds per rank (×1.1, ×1.2, … ×1.5); Toughness multiplies per rank (×0.9, ×0.81, … ×0.66)**, so damage taken can never reach 0. Both fold with the Relics' Mods as one more entry.
+  - **Only Players buy.** AI allies have no Inventory and take nothing, as now. A Player an AI Takeover has taken keeps its Upgrades but buys no more (the AI never sends `buy`).
+  - **A traitor (Team 1) earns and spends nothing.** A traitor's Soldier felled by the party earns XP like any Soldier.
+  - **Pack Slot past the sixth Relic slot:** the number keys 4 to 9 reach the first six Relic slots only. Slots 7 to 9 are reached from the inventory screen (and Shift and a number key cannot select them). The HUD's slot strip grows to draw them.
+
+## How it works
+
+**1. Tuning Data** (`data/upgrades.json`, new; `src/tuning/upgrades.ts`, new):
+```json
+{
+  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 150 }, "tier": [1, 2, 3] },
+  "upgrades": [
+    { "name": "Relic Slot", "slot": "equippedRelics", "perRank": 1, "costs": [250, 600] },
+    { "name": "Pack Slot", "slot": "relics", "perRank": 1, "costs": [80, 140, 220] },
+    { "name": "Strength", "effect": "damage", "perRank": 0.1, "costs": [100, 160, 250, 380, 560] },
+    { "name": "Toughness", "effect": "damageTaken", "perRank": 0.1, "costs": [100, 160, 250, 380] },
+    { "name": "Vigour", "effect": "maxHp", "perRank": 0.1, "costs": [80, 130, 200, 300, 450] },
+    { "name": "Dagger Belt", "effect": "daggers", "perRank": 1, "costs": [60, 110, 180] },
+    { "name": "Bloodthirst", "effect": "healOnKill", "perRank": 5, "costs": [90, 160, 260] }
+  ]
+}
+```
+- An Upgrade has a `slot` (`equippedRelics` or `relics`, never `weapons`) or an `effect` from the Relic vocabulary, never both. Its max rank is `costs.length`.
+- The parser refuses the following:
+  - a cost that is not a whole number above 0, or costs that do not strictly rise;
+  - a `slot` of `weapons`, or a `perRank` that is not a whole number on a `slot` or a count (`RELIC_COUNTS`);
+  - a pace effect (`walkSpeed`, `windUp`), left out on purpose (they let a Fighter outrun a Warband, and change the AI's reads);
+  - a good-below-1 effect whose last rank, `(1 − perRank)^ranks`, is at most 0;
+  - a `tier` length other than `delver.tiers`, or a duplicate name.
+- Loaded with the rest of Tuning Data, so it is in the Tuning Data hash and both peers must hold the same file.
+
+**2. Earning XP** (`src/sim/delverRun.ts`):
+- `RunState.xp: number`: the XP the party earned over the whole Run. One number, because every Player earns the same. Hashed and snapshotted with the Run, so a resync keeps it.
+- Each Tick, beside `countStats`, each `Death` of a Fighter not on Team 0 (in `before`) whose `killerOf` is a Team 0 Fighter earns `xp.kill[rank] × xp.tier[tier]`:
+  - **rank** is `Boss` for the Boss Soldier (the `boss` index `countStats` already takes), else its Warband's rank: `Elite` for an elite Warband and for the Boss Warband's other Soldiers, else `Plain`;
+  - **tier** is the Floor's (`tierOf`).
+- An enemy that dies to no party blow (`killerOf` −1) earns nothing.
+- Event `XpGained { amount, total, at }` (render only: a floating "+25 XP" over the fallen, and the HUD number).
+
+**3. Upgrades held** (`src/sim/inventory.ts`):
+- `Inventory.upgrades?: readonly number[]`: the rank bought of each Upgrade, in `upgrades` file order. Absent while nothing is bought, so an Inventory with no Upgrades hashes exactly as today and no Delver golden moves.
+- `xpSpent(tuning, inv)`: the sum of the costs of the ranks held. A Player's balance is `run.xp − xpSpent`, so spending needs no counter of its own.
+- `slotSizes(tuning, inv)`: `dungeon.inventory` with the `slot` Upgrades' ranks added. `equipItem`, `addItem`, `takePickups` and the inventory screen read this instead of `dungeon.inventory`.
+- `upgradeEffects(tuning, inv): RelicEffects`: each `effect` Upgrade at rank n:
+  - a factor good above 1 → `1 + perRank × n`;
+  - a factor good below 1 (`RELIC_GOOD_LOW`) → `(1 − perRank)` multiplied n times, by a loop (not `**`), so every peer gets the same bits;
+  - a share or count → `perRank × n`.
+- `inventoryMods` folds it last, after the Weapon's Rarity damage, so its fixed order is: equipped Relics, Weapon effects, Weapon Rarity damage, Upgrades. Rank 0 adds nothing, and a Fighter with no Upgrades folds bit-for-bit as now.
+
+**4. Buying** (`src/sim/intent.ts`, `src/sim/delverRun.ts`):
+- `Intent.buy?: number`: the index of the Upgrade to buy one rank of. It is sent only from the menu's Buy button (no key).
+- Acted on in `stepDelver` after the Inventory's `equip` and `drop` and before the Consumables, in Fighter order. It is refused (and nothing changes) unless all of these hold:
+  - the Run is Exploring;
+  - the Fighter is a present Player's (`presentPlayers`) and `canChangeInventory`;
+  - it stands within `delver.fireRadius` of one of the Floor's fires (`standsWithin`, as the fire's heal reads it);
+  - the Upgrade's rank is below its max;
+  - the balance covers the next rank's cost.
+- An accepted buy raises the rank and goes through `holdInventory`, the one Mods seam, so max HP, daggers and slots follow at once. Vigour then adds the max HP gained to HP.
+- Event `UpgradeBought { fighter, upgrade, rank, cost }`.
+- A fire's buys are not limited per visit: a Player may buy, walk away, come back and buy again on the same Floor.
+
+**5. Online** (`src/net/messages.ts`):
+- `isIntent` accepts `buy` (a whole number); `isInventory` accepts `upgrades` (an array of whole numbers, each 0 or more); the Run snapshot carries `xp`.
+- `PROTOCOL_VERSION` 43 → 44. `DELVER_VERSION` stays: no Floor, Warband or loot pick moves.
+
+**6. Shown** (render only, ADR 0001):
+- **The Upgrades tab** of the inventory screen (`src/play/inventoryView.ts`, `inventoryScreen.ts`):
+  - a header with the Player's XP balance;
+  - one row per Upgrade: icon, name, what one rank gives in words (the Relic effect words, `src/play/loot.ts`), rank `2 / 5`, what the next rank makes the total (e.g. "+20% → +30% damage"), and its cost;
+  - a Buy button that sends `buy`, greyed with its reason when `stepDelver` would refuse it: "Rest at a fire to spend XP", "Not enough XP (need 160, have 90)", "Maxed", "Not while fighting, in the air or fallen";
+  - the inventory tab's numbers count the Upgrades in, and its "Relics equipped 2 / 4" reads `slotSizes`.
+- **The HUD**: the XP balance on the Floor line; "+N XP" floating over a fallen enemy; at a fire, a hint "I: spend XP" while the Player has enough XP for any Upgrade.
+- **The results screen**: each Player's Build adds its Upgrades (icon and rank), and the XP earned and left unspent.
+- **`CONTEXT.md`** gains **XP** and **Upgrade** (_Avoid_: level, perk, talent, skill; skill is already a Troop's).
+
+## Stages
+- [ ] Stage 1: XP earned
+- [ ] Stage 2: Upgrades bought at a fire
+- [ ] Stage 3: the Upgrades tab, HUD and results
+- [ ] Stage 4: tuning XP and costs
+
+### Stage 1: XP earned
+- `data/upgrades.json` with `xp` (the `upgrades` list may be empty in this Stage), its parser and tests.
+- `RunState.xp`, earned per kill by rank and tier as in How it works, 2; `XpGained`.
+- The HUD shows the number, so a playtest can see it climb.
+- **Done**:
+  - unit tests: a Plain, Elite, Boss-escort and Boss Soldier kill on each tier; an AI ally's kill earns; a death to no party blow earns nothing; a Team 0 death earns nothing;
+  - a Rollback test that `xp` rolls back and resyncs;
+  - the existing Delver suites green.
+
+### Stage 2: Upgrades bought at a fire
+- The `upgrades` list, `Inventory.upgrades`, `xpSpent`, `slotSizes`, `upgradeEffects` folded in `inventoryMods`.
+- `Intent.buy`, acted on in `stepDelver`; `UpgradeBought`.
+- The net validators and `PROTOCOL_VERSION` 44.
+- **Done**:
+  - unit tests: each Upgrade's fold at ranks 0, 1 and max; Toughness never reaches 0; a Fighter with no Upgrades folds bit-for-bit as today;
+  - buy tests: refused away from a fire, mid-Attack, in the air, fallen, maxed, short of XP, by an away Player, while Descending; accepted at a fire, twice in a row;
+  - Vigour heals what it adds; Dagger Belt gives the dagger at once; Relic Slot lets a 4th Relic equip; Pack Slot lets a 7th item be taken;
+  - a two-peer Rollback test of a buy;
+  - the existing Delver goldens unchanged.
+
+### Stage 3: the Upgrades tab, HUD and results
+- As in How it works, 6, and the `CONTEXT.md` entries.
+- **Done**:
+  - `inventoryView` tests of every greyed reason and the next-rank words;
+  - a screenshot of the Upgrades tab at a fire and away from one, in this plan's folder (`docs/plans/delver-xp/`);
+  - the HUD slot strip with 9 Relic slots fits at phone width.
+
+### Stage 4: tuning XP and costs
+- Count the kills a fighting all-AI party makes per Floor (the all-AI party of Stage 8a), and set `xp.kill` and `xp.tier` so that by Floor 8's fire:
+  - a party that fights what it meets has bought about 12 to 15 ranks;
+  - a party that mostly sneaks has about half that.
+- The numbers here are starting values, so this Stage changes data only.
+- **Done**: the counts and the chosen numbers written in its Result.
+
+## Later
+- **Bonus XP for an Unaware kill** (a promoted Soldier of a Warband that has not spotted the party), so Stealth and killing reward each other.
+- **Stealth Upgrades** (e.g. Warbands spot you later): new effects, not in the Relic vocabulary.
+- **Choosing one of three Upgrades on a pickup or a Boss**, like the Treasure pedestals.
