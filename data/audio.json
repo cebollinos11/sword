@@ -36,16 +36,16 @@
         "cry": ["shout-0", "shout-1", "shout-2", "shout-3", "shout-4", "shout-5"]
       },
       "female": {
-        "spotted": [],
-        "death": [],
-        "pain": [],
-        "cry": []
+        "spotted": ["voice-female-spotted-0", "voice-female-spotted-1", "voice-female-spotted-2", "voice-female-spotted-3", "voice-female-spotted-4", "voice-female-spotted-5", "voice-female-spotted-6", "voice-female-spotted-7"],
+        "death": ["voice-female-death-0", "voice-female-death-1"],
+        "pain": ["voice-female-pain-0", "voice-female-pain-1"],
+        "cry": ["voice-female-cry-0"]
       },
       "monster": {
-        "spotted": [],
-        "death": [],
-        "pain": [],
-        "cry": []
+        "spotted": ["voice-monster-spotted-0", "voice-monster-spotted-1", "voice-monster-spotted-2"],
+        "death": ["voice-monster-death-0"],
+        "pain": ["voice-monster-pain-0", "voice-monster-pain-1", "voice-monster-pain-2", "voice-monster-pain-3"],
+        "cry": ["voice-monster-cry-0", "voice-monster-cry-1"]
       }
     },
     "bodies": {

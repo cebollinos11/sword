@@ -1,8 +1,7 @@
 # Voices: each Fighter speaks with its Body's Voice Pack
 
-> **Status:** v1 built. The game runs on the stand-in clips (today's recordings, as the male pack), so it sounds as it did, except that each
-> Body's pitch already applies. What is left is recording the female and monster packs, and every pack's pain lines, then listing the
-> files in `data/audio.json` (see **Adding recordings**).
+> **Status:** v1 built. The female and monster packs are recorded (ElevenLabs, free plan: see `public/sfx/CREDITS.md`). The male pack
+> still uses the stand-in clips (today's recordings) and has no pain lines, so male Bodies do not groan yet. Each Body's pitch applies.
 
 ## Why
 Every Fighter cried out in the same voice: the goblin, the vampiress and the templar sounded alike. Each Body now speaks with one of three

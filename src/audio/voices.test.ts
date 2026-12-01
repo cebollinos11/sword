@@ -66,7 +66,7 @@ describe('speechFor', () => {
   });
 
   it('a pack with no clips for a line borrows the male pack’s, at its own pitch, until it is recorded', () => {
-    expect(speechFor(death('goblin'), voices)!.clips).toEqual(voices.packs.male.death);
+    expect(speechFor(death('goblin'), recorded('monster', 'death', []))!.clips).toEqual(voices.packs.male.death);
     const own = recorded('monster', 'death', ['voice-monster-death-0']);
     expect(speechFor(death('goblin'), own)!.clips).toEqual(['voice-monster-death-0']);
     expect(speechFor(death('monk'), own)!.clips).toEqual(voices.packs.male.death);
