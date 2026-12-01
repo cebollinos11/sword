@@ -226,7 +226,8 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning): SquadBra
  *    while it GUARDS or PATROLS, only inside that Soldier's view cone (`sightCone` round its heading, a promoted one's facing) or within `sense` all round (`inView`).
  *  - GUARD holds its post: each `wander.seconds` it picks its post or a wander spot round it (`wanderLeg`, `wanderSpots`) and strolls there at
  *    `wander.pace`, facing its guard facing at the post and out from it at a spot. PATROL walks its loop, the leg advancing at each point.
- *    Either, not broken, that sees the party CHASES the nearest it sees (to its anchor). A broken PATROL becomes a GUARD at its point.
+ *    Either, not broken, that sees the party CHASES the nearest it sees (to its anchor), and shouts: every other unaware Warband of its Team
+ *    whose anchor is within `hearing` (flat, through Walls) CHASES that Fighter too. A broken PATROL becomes a GUARD at its point.
  *  - CHASE follows its Fighter by that Fighter's field, halting `closeIn` short of it in a LINE. A broken Warband RETURNS falling back (`fall`, LOOSE).
  *    It keeps its Fighter while it sees it, takes the nearest it sees if it loses it, and RETURNS after `forgetSeconds` unseen, once its walk from
  *    home passes the Leash, or when no one is left to chase. A patrol's home is its nearest point by walking.
@@ -423,6 +424,16 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
           mode[q] = CHASE;
           chased[q] = party[nearest(hit)]!.slot;
           seen[q] = tick;
+          // The shout: every other unaware Warband of its Team within `hearing` of its anchor comes to investigate, chasing the same Fighter.
+          // It has not seen it, so it gives up after `forgetSeconds` unless it does. A Warband that hears does not shout on.
+          for (let r = 0; r < m; r++) {
+            if (r === q || old.team[r] !== team || (mode[r] !== GUARD && mode[r] !== PATROL)) continue;
+            if (living[r]! === 0 || living[r]! < p.moraleThreshold * w.size[r]!) continue;
+            if (Math.hypot(x[r]! - ax, z[r]! - az) > rules.hearing) continue;
+            mode[r] = CHASE;
+            chased[r] = chased[q]!;
+            seen[r] = tick;
+          }
         } else if (mode[q] === PATROL && broken) mode[q] = GUARD;
       }
 

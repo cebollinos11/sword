@@ -153,6 +153,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       sight: 16,
       sightCone: 120,
       sense: 3,
+      hearing: 20,
       leash: 45,
       forgetSeconds: 8,
       chaseSpeed: 1,

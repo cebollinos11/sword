@@ -710,3 +710,35 @@ describe('Stealth: the view cone', { timeout: TIMEOUT }, () => {
     expect([kept.mode[q], kept.seen[q]]).toEqual([CHASE, q % PERIOD(s)]);
   });
 });
+
+describe('Stealth: the shout', { timeout: TIMEOUT }, () => {
+  it('a Warband that spots the party alerts the unaware Warbands within hearing of it, which chase the same Fighter; out of hearing, or broken, they do not', () => {
+    const s = scene(1);
+    const q = firstOf(s.crowd, GUARD);
+    const at = inView(s, s.crowd, q, 6, 12);
+    const ax = s.crowd.squads.x[q]!;
+    const az = s.crowd.squads.z[q]!;
+    const tick = q % PERIOD(s);
+    // Another unaware Warband, too far from the Fighter to see it: the one farthest from it.
+    const w0 = s.crowd.warbands!;
+    const far = (r: number) => Math.hypot(s.crowd.squads.x[r]! - at.x, s.crowd.squads.z[r]! - at.z);
+    const others = w0.mode.flatMap((mode, r) => (r !== q && (mode === GUARD || mode === PATROL) ? [r] : []));
+    const r = others.reduce((a, b) => (far(b) > far(a) ? b : a));
+    expect(far(r)).toBeGreaterThan(s.rules.sight);
+    const gap = Math.hypot(s.crowd.squads.x[r]! - ax, s.crowd.squads.z[r]! - az);
+    const think = (c: CrowdState, hearing: number) => stepWarbands(c, tick, s.battle, s.map, [party(s, at.x, at.z, 2)], s.homes, { ...s.rules, hearing }).warbands;
+    // Within hearing: it chases Fighter 2 too, as if it had just seen it.
+    const heard = think(s.crowd, gap + 1);
+    expect([heard.mode[q], heard.chased[q]]).toEqual([CHASE, 2]);
+    expect([heard.mode[r], heard.chased[r], heard.seen[r]]).toEqual([CHASE, 2, tick]);
+    // Out of hearing: it keeps to its post or loop.
+    const unheard = think(s.crowd, gap - 1);
+    expect(unheard.mode[q]).toBe(CHASE);
+    expect(unheard.mode[r]).toBe(w0.mode[r]);
+    // Broken, it does not come.
+    const ids = members(s.crowd, r);
+    const broken = ids.slice(0, ids.length - Math.ceil(s.battle.squad.moraleThreshold * w0.size[r]!) + 1).reduce(kill, s.crowd);
+    const living = { ...broken, squads: { ...broken.squads, living: broken.squads.living.map((v, k) => (k === r ? broken.alive.filter((a, i) => a && broken.squad[i] === r).length : v)) } };
+    expect(think(living, gap + 1).mode[r]).toBe(w0.mode[r]);
+  });
+});

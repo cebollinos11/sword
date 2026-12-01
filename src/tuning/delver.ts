@@ -289,6 +289,8 @@ export interface DelverTuning {
   readonly sightCone: number;
   /** How near (m, flat) an unaware Warband's Soldier senses a party Fighter all round, outside its view cone (not negative, at most `sight`). */
   readonly sense: number;
+  /** How near (m, flat, through Walls and across levels) another unaware Warband's anchor must be to hear a Warband that spots the party; it then chases the same Fighter (not negative; 0 none hears). */
+  readonly hearing: number;
   /** The Leash: how far (m, by walking) from its home a chasing Warband follows before it returns (positive). */
   readonly leash: number;
   /** The seconds a chasing Warband goes without seeing its quarry before it gives up and returns (positive). */
@@ -712,6 +714,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   if (sightCone > 360) fail('delver.sightCone', 'at most 360 (degrees)', sightCone);
   const sense = nonNegative(root, 'sense', 'delver');
   if (sense > sight) fail('delver.sense', `at most delver.sight (${sight})`, sense);
+  const hearing = root.hearing === undefined ? 0 : nonNegative(root, 'hearing', 'delver');
   const leash = positive(root, 'leash', 'delver');
   const forgetSeconds = positive(root, 'forgetSeconds', 'delver');
   const chaseSpeed = positive(root, 'chaseSpeed', 'delver');
@@ -916,6 +919,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     descendSeconds,
     sight,
     sightCone,
+    hearing,
     sense,
     leash,
     forgetSeconds,
