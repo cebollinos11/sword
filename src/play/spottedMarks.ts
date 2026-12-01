@@ -7,6 +7,7 @@
 import { CHASE, groundHeight, battlefieldOf, type CrowdState, type SimState } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TuningData } from '../tuning';
+import { warbandSpotter } from '../audio/cues';
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -42,18 +43,7 @@ export function spottersFor(prev: CrowdState | undefined, now: CrowdState | unde
   const out: number[] = [];
   for (let q = 0; q < w.mode.length; q++) {
     if (w.mode[q] !== CHASE || was[q] === CHASE) continue;
-    const quarry = fighters[w.chased[q]!];
-    const tx = quarry ? quarry.position.x : now.squads.x[q]!;
-    const tz = quarry ? quarry.position.z : now.squads.z[q]!;
-    let best = -1;
-    let bestD = Infinity;
-    for (let i = 0; i < now.squad.length; i++) {
-      if (now.squad[i] !== q) continue;
-      const at = soldierAt(now, fighters, i);
-      if (!at) continue;
-      const d = (at.x - tx) ** 2 + (at.z - tz) ** 2;
-      if (d < bestD) [best, bestD] = [i, d];
-    }
+    const best = warbandSpotter(now, fighters, q);
     if (best >= 0) out.push(best);
   }
   return out;

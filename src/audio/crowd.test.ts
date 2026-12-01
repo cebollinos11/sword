@@ -26,7 +26,7 @@ describe('crowdCues', () => {
     const fell = edit(hurt, 9, { hp: 0, alive: 0 });
     expect(crowdCues(crowd, fell)).toEqual([
       { sound: 'CrowdBlow', at: { x: crowd.x[4], y: 0, z: crowd.z[4] }, flat: true },
-      { sound: 'CrowdFall', at: { x: crowd.x[9], y: 0, z: crowd.z[9] }, flat: true },
+      { sound: 'CrowdFall', soldier: 9, at: { x: crowd.x[9], y: 0, z: crowd.z[9] }, flat: true },
     ]);
   });
 
@@ -47,14 +47,30 @@ describe('crowdCues: a Warband spotting the party', () => {
   const squads = crowd.squads.x.length;
   const all = (m: number): number[] => new Array<number>(squads).fill(m);
 
-  it('a Warband taking up the chase calls out once, from its anchor, however many Soldiers it has', () => {
+  it('a Warband taking up the chase calls out once, however many Soldiers it has, from its Soldier nearest its anchor', () => {
     const before = all(GUARD);
     before[1] = PATROL;
     const after = before.slice();
     after[1] = CHASE;
-    expect(crowdCues(inModes(before), inModes(after))).toEqual([
-      { sound: 'Spotted', warband: 1, at: { x: crowd.squads.x[1], y: 0, z: crowd.squads.z[1] }, flat: true },
-    ]);
+    const cues = crowdCues(inModes(before), inModes(after));
+    expect(cues).toHaveLength(1);
+    const cue = cues[0]!;
+    if (cue.sound !== 'Spotted') throw new Error(cue.sound);
+    expect(crowd.squad[cue.soldier]).toBe(1);
+    const d = (i: number) => (crowd.x[i]! - crowd.squads.x[1]!) ** 2 + (crowd.z[i]! - crowd.squads.z[1]!) ** 2;
+    for (let i = 0; i < crowd.squad.length; i++) if (crowd.squad[i] === 1) expect(d(cue.soldier)).toBeLessThanOrEqual(d(i));
+    expect(cue).toEqual({ sound: 'Spotted', warband: 1, soldier: cue.soldier, at: { x: crowd.x[cue.soldier], y: 0, z: crowd.z[cue.soldier] }, flat: true });
+  });
+
+  it('the call comes from the Soldier its Spotted Mark is over: the one nearest the Fighter it chases', () => {
+    const before = all(GUARD);
+    const after = before.slice();
+    after[1] = CHASE;
+    const mine = Array.from(crowd.squad.keys()).filter((i) => crowd.squad[i] === 1);
+    const far = mine.reduce((a, b) => ((crowd.x[b]! - crowd.squads.x[1]!) ** 2 + (crowd.z[b]! - crowd.squads.z[1]!) ** 2 > (crowd.x[a]! - crowd.squads.x[1]!) ** 2 + (crowd.z[a]! - crowd.squads.z[1]!) ** 2 ? b : a));
+    const chasing = { ...crowd, warbands: { mode: after, chased: all(0) } as unknown as WarbandState };
+    const quarry = { position: { x: crowd.x[far]!, y: 0, z: crowd.z[far]! } } as unknown as Parameters<typeof crowdCues>[2][number];
+    expect(crowdCues(inModes(before), chasing, [quarry])).toMatchObject([{ sound: 'Spotted', warband: 1, soldier: far }]);
   });
 
   it('nothing while it keeps chasing, gives up, or without Warbands heard before', () => {

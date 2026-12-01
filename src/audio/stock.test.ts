@@ -35,6 +35,9 @@ describe('stockFor', () => {
     expect(stockFor({ sound: 'Draw', fighter: 0, weight: 0 })).toBeNull();
     expect(stockFor({ sound: 'DuelStart', duelNumber: 1 })).toBeNull();
     expect(stockFor({ sound: 'Death', fighter: 0, cause: 'Water' })).toBeNull();
+    // A Fighter's cry is its Voice (voices.ts); only Lava's hiss is a stock clip.
+    expect(stockFor({ sound: 'Death', fighter: 0, cause: 'Hit' })).toBeNull();
+    expect(stockFor({ sound: 'Death', fighter: 0, cause: 'Lava' })?.clip).toBe('lava');
   });
 });
 

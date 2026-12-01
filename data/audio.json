@@ -18,5 +18,45 @@
     "blows": 6,
     "cries": 2.5,
     "shouts": 1.5
+  },
+  "voices": {
+    "painGap": 0.7,
+    "painMin": 0.1,
+    "levels": {
+      "spotted": 1.2,
+      "death": 0.9,
+      "pain": 0.8,
+      "cry": 0.9
+    },
+    "packs": {
+      "male": {
+        "spotted": ["spotted-0", "spotted-1", "spotted-2"],
+        "death": ["death-0", "death-1", "death-2", "death-3", "death-4"],
+        "pain": [],
+        "cry": ["shout-0", "shout-1", "shout-2", "shout-3", "shout-4", "shout-5"]
+      },
+      "female": {
+        "spotted": [],
+        "death": [],
+        "pain": [],
+        "cry": []
+      },
+      "monster": {
+        "spotted": [],
+        "death": [],
+        "pain": [],
+        "cry": []
+      }
+    },
+    "bodies": {
+      "female": { "pack": "female" },
+      "librarian": { "pack": "female" },
+      "brawler": { "pack": "female", "pitch": 0.94 },
+      "vampiress": { "pack": "female", "pitch": 1.05 },
+      "goblin": { "pack": "monster", "pitch": 1.25 },
+      "uruk": { "pack": "monster", "pitch": 0.85 },
+      "croc": { "pack": "monster", "pitch": 0.75 },
+      "wraith": { "pack": "monster", "pitch": 1.1 }
+    }
   }
 }

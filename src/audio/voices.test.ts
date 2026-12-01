@@ -1,0 +1,117 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { loadTuningData, voiceOf, VOICE_LINES, VOICE_PACKS, type VoiceTuning } from '../tuning';
+import { parseVoices } from '../tuning/voices';
+import { BODY_MODELS } from '../render/bodyModel';
+import type { SoundCue } from './cues';
+import { SimAudio } from './listener';
+import { allVoiceClips, speechFor } from './voices';
+
+const tuning = loadTuningData();
+const voices = tuning.audio.voices;
+const publicFile = (file: string) => resolve(__dirname, '../../public', file);
+
+/** The repo's Voices with `pack`'s `line` given its own clips. */
+const recorded = (pack: 'female' | 'monster', line: 'death' | 'pain', clips: string[]): VoiceTuning => ({
+  ...voices,
+  packs: { ...voices.packs, [pack]: { ...voices.packs[pack], [line]: clips } },
+});
+
+describe('Voices (Tuning Data audio.voices)', () => {
+  it('the monsters speak as monsters, the women as women, and everyone else as men', () => {
+    for (const body of ['goblin', 'uruk', 'croc', 'wraith']) expect(voiceOf(voices, body).pack, body).toBe('monster');
+    for (const body of ['female', 'librarian', 'brawler', 'vampiress']) expect(voiceOf(voices, body).pack, body).toBe('female');
+    for (const body of ['monk', 'prince', 'duelist', 'snake', 'asturian', 'templar', 'tinman', 'ranger', 'skeleton']) expect(voiceOf(voices, body).pack, body).toBe('male');
+    expect(voiceOf(voices, undefined).pack).toBe('male');
+  });
+
+  it('names only real Bodies', () => {
+    for (const body of Object.keys(voices.bodies)) expect(BODY_MODELS as readonly string[], body).toContain(body);
+  });
+
+  it('every clip any pack plays is in public/sfx/ and credited', () => {
+    const credits = readFileSync(publicFile('sfx/CREDITS.md'), 'utf8');
+    for (const name of allVoiceClips(voices)) {
+      expect(existsSync(publicFile(`sfx/${name}.mp3`)), name).toBe(true);
+      expect(credits, name).toContain(`\`${name.replace(/-\d+$/, '')}-`);
+    }
+  });
+
+  it('refuses an unknown pack, line or setting, and a bad clip name', () => {
+    const raw = JSON.parse(JSON.stringify({ ...voices, bodies: {} })) as Record<string, unknown>;
+    const withBody = (b: unknown) => ({ ...raw, bodies: { goblin: b } });
+    expect(() => parseVoices(raw)).not.toThrow();
+    expect(() => parseVoices(withBody({ pack: 'elf' }))).toThrow(/pack/);
+    expect(() => parseVoices(withBody({ pack: 'monster', speed: 2 }))).toThrow(/speed/);
+    expect(() => parseVoices(withBody({ pack: 'monster', pitch: 0 }))).toThrow(/pitch/);
+    expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), elf: {} } })).toThrow(/elf/);
+    expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { shout: [] } } })).toThrow(/shout/);
+    expect(() => parseVoices({ ...raw, packs: { ...(raw.packs as object), male: { death: ['death-0.mp3'] } } })).toThrow(/clip names/);
+  });
+
+  it('every pack has every line (empty until recorded)', () => {
+    for (const pack of VOICE_PACKS) for (const line of VOICE_LINES) expect(Array.isArray(voices.packs[pack][line]), `${pack}.${line}`).toBe(true);
+  });
+});
+
+describe('speechFor', () => {
+  const death = (body?: string): SoundCue => ({ sound: 'Death', fighter: 2, cause: 'Hit', body });
+
+  it('a Fighter falling cries out in its own Voice, at its own pitch', () => {
+    const goblin = speechFor(death('goblin'), voices)!;
+    expect(goblin).toMatchObject({ line: 'death', speaker: 'f2', rate: voices.bodies.goblin!.pitch });
+    expect(speechFor(death('croc'), voices)!.rate).toBeLessThan(1);
+    expect(speechFor(death('monk'), voices)!.rate).toBe(1);
+  });
+
+  it('a pack with no clips for a line borrows the male pack’s, at its own pitch, until it is recorded', () => {
+    expect(speechFor(death('goblin'), voices)!.clips).toEqual(voices.packs.male.death);
+    const own = recorded('monster', 'death', ['voice-monster-death-0']);
+    expect(speechFor(death('goblin'), own)!.clips).toEqual(['voice-monster-death-0']);
+    expect(speechFor(death('monk'), own)!.clips).toEqual(voices.packs.male.death);
+  });
+
+  it('a Hit hurts the one hit, unless too light; and with no pain clip anywhere, nobody groans', () => {
+    const hit = (strength: number): SoundCue => ({ sound: 'Hit', defender: 1, zone: 'torso', strength, by: 'Edge', body: 'vampiress' });
+    const pained = recorded('female', 'pain', ['voice-female-pain-0']);
+    expect(speechFor(hit(0.8), pained)).toMatchObject({ line: 'pain', speaker: 'f1', clips: ['voice-female-pain-0'] });
+    expect(speechFor(hit(pained.painMin / 2), pained)).toBeNull();
+    expect(speechFor(hit(0.8), { ...pained, packs: { ...pained.packs, female: { ...pained.packs.female, pain: [] } } })).toBeNull();
+  });
+
+  it('a Warband calls out with its spotter’s Voice, and a Crowd Soldier’s death cry is quieter and more varied than a Fighter’s', () => {
+    expect(speechFor({ sound: 'Spotted', warband: 3, soldier: 40, body: 'uruk' }, voices)).toMatchObject({ line: 'spotted', speaker: 's40', rate: voices.bodies.uruk!.pitch });
+    expect(speechFor({ sound: 'Spotted', warband: 3, soldier: -1 }, voices)).toMatchObject({ line: 'spotted', speaker: 'w3' });
+    const fighter = speechFor(death(), voices)!;
+    const soldier = speechFor({ sound: 'CrowdFall', soldier: 7 }, voices)!;
+    expect(soldier).toMatchObject({ line: 'death', speaker: 's7' });
+    expect(soldier.level).toBeLessThan(fighter.level);
+    expect(soldier.jitter).toBeGreaterThan(fighter.jitter);
+  });
+
+  it('other sounds are not voiced', () => {
+    expect(speechFor({ sound: 'Swing', fighter: 0, direction: 'Left', weight: 0 }, voices)).toBeNull();
+    expect(speechFor({ sound: 'CrowdBlow' }, voices)).toBeNull();
+  });
+});
+
+describe('SimAudio: who speaks', () => {
+  it('gives each voiced cue its speaker’s Body (a Fighter’s, a Soldier’s), and leaves the rest alone', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (cue) => played.push(cue) });
+    audio.setBodies({ fighter: (i) => (i === 1 ? 'goblin' : undefined), soldier: (i) => (i === 5 ? 'vampiress' : undefined) });
+    audio.playCue({ sound: 'Death', fighter: 1, cause: 'Hit' });
+    audio.playCue({ sound: 'Death', fighter: 0, cause: 'Hit' });
+    audio.playCue({ sound: 'CrowdFall', soldier: 5 });
+    audio.playCue({ sound: 'Spotted', warband: 0, soldier: -1 });
+    audio.playCue({ sound: 'Kick', fighter: 1 });
+    expect(played).toEqual([
+      { sound: 'Death', fighter: 1, cause: 'Hit', body: 'goblin' },
+      { sound: 'Death', fighter: 0, cause: 'Hit' },
+      { sound: 'CrowdFall', soldier: 5, body: 'vampiress' },
+      { sound: 'Spotted', warband: 0, soldier: -1 },
+      { sound: 'Kick', fighter: 1 },
+    ]);
+  });
+});
