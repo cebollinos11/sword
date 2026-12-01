@@ -69,7 +69,7 @@ describe('crowdCues: a Warband spotting the party', () => {
     const mine = Array.from(crowd.squad.keys()).filter((i) => crowd.squad[i] === 1);
     const far = mine.reduce((a, b) => ((crowd.x[b]! - crowd.squads.x[1]!) ** 2 + (crowd.z[b]! - crowd.squads.z[1]!) ** 2 > (crowd.x[a]! - crowd.squads.x[1]!) ** 2 + (crowd.z[a]! - crowd.squads.z[1]!) ** 2 ? b : a));
     const chasing = { ...crowd, warbands: { mode: after, chased: all(0) } as unknown as WarbandState };
-    const quarry = { position: { x: crowd.x[far]!, y: 0, z: crowd.z[far]! } } as unknown as Parameters<typeof crowdCues>[2][number];
+    const quarry = { position: { x: crowd.x[far]!, y: 0, z: crowd.z[far]! } } as unknown as NonNullable<Parameters<typeof crowdCues>[2]>[number];
     expect(crowdCues(inModes(before), chasing, [quarry])).toMatchObject([{ sound: 'Spotted', warband: 1, soldier: far }]);
   });
 
