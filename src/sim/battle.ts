@@ -92,7 +92,7 @@ export function crowdFighters(duel: SimState, bubbled: SimState, players: number
     const moving = d > TRAVEL_EPSILON;
     const dx = moving ? ox / d : 0;
     const dz = moving ? oz / d : 0;
-    return [{ x: f.position.x, z: f.position.z, ...(layered ? { y: f.y } : {}), team: f.team, dx, dz, slot: k, ...(k < players && !away(k) ? { ahead: moving ? Math.atan2(dx, dz) : f.facing } : {}) }];
+    return [{ x: f.position.x, z: f.position.z, ...(layered ? { y: f.y } : {}), team: f.team, dx, dz, slot: k, facing: f.facing, ...(k < players && !away(k) ? { ahead: moving ? Math.atan2(dx, dz) : f.facing } : {}) }];
   });
 }
 

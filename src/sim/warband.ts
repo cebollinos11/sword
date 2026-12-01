@@ -6,9 +6,9 @@ import type { BattleTuning, DelverTuning } from '../tuning';
 import { groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { walkDistance, walkField, type CrowdFighter, type CrowdState, type SquadBrain } from './crowd';
-import { clearanceAt, inSight, steerToward, type BattleMap, type DestinationFields } from './destinations';
+import { clearanceAt, inSight, lineClear, steerToward, type BattleMap, type DestinationFields } from './destinations';
 import type { WarbandHomes } from './delver/warbands';
-import { brainTicks, closeRanks, COLUMN, LINE, LOOSE, squadNarrows, walkAnchors, type SquadState, type SquadStep } from './squad';
+import { brainTicks, closeRanks, COLUMN, formationSpot, LINE, LOOSE, squadNarrows, walkAnchors, type SquadState, type SquadStep } from './squad';
 
 /** A Warband's mode: holding its post, walking its loop, following a party Fighter it saw, or walking home. */
 export const GUARD = 0;
@@ -20,6 +20,83 @@ export const RETURN = 3;
 export const PLAIN = 0;
 export const ELITE = 1;
 export const BOSS = 2;
+
+/**
+ * Whether Warband q of a Floor's Crowd is unaware of the party (docs/plans/delver.md, Stage 3, "Stealth"): it GUARDS or PATROLS and has not
+ * broken (`squad.moraleThreshold` of the Soldiers it deployed with). A chasing, returning or broken Warband is aware. Its promoted Soldiers
+ * are `Unaware` (`SoldierRole`): they hold no Attack Slot and fight no one until it is alerted.
+ */
+export function warbandUnaware(crowd: Pick<CrowdState, 'warbands' | 'squads'>, battle: BattleTuning, q: number): boolean {
+  const w = crowd.warbands;
+  if (!w || q < 0 || q >= w.mode.length) return false;
+  const mode = w.mode[q];
+  return (mode === GUARD || mode === PATROL) && crowd.squads.living[q]! >= battle.squad.moraleThreshold * w.size[q]!;
+}
+
+/** Whether Soldier i of a Crowd is unaware of the party: a Soldier of an unaware Warband (`warbandUnaware`). Never in a Battle, nor a Soldier of no Warband (a traitor's). */
+export function soldierUnaware(crowd: Pick<CrowdState, 'warbands' | 'squads' | 'squad'>, battle: BattleTuning, i: number): boolean {
+  return crowd.warbands !== undefined && warbandUnaware(crowd, battle, crowd.squad[i] ?? -1);
+}
+
+/**
+ * Warband q alerted (docs/plans/delver.md, Stage 3, "Stealth"): it CHASES the party Fighter in Pool slot `slot`, seen on `tick`, as if it had
+ * seen it. Used when one of its `Unaware` promoted Soldiers is hurt. Pure: the Warbands' new state.
+ */
+export function alertWarband(w: WarbandState, q: number, slot: number, tick: number): WarbandState {
+  const mode = w.mode.slice();
+  const chased = w.chased.slice();
+  const seen = w.seen.slice();
+  mode[q] = CHASE;
+  chased[q] = slot;
+  seen[q] = tick;
+  return { ...w, mode, chased, seen };
+}
+
+/** How near (m) its Formation place an Unaware Fighter stands still (`unawareStep`). */
+const UNAWARE_ARRIVE = 0.4;
+/** Within this (m) of its place an Unaware Fighter slows, in a line down to standing at it. */
+const UNAWARE_SLOW = 1.5;
+
+/**
+ * How an `Unaware` promoted Soldier s (its Fighter standing at (x, z), feet at `y`) keeps its place in its Warband's Formation (docs/plans/delver.md,
+ * Stage 3, "Stealth"): a walk (a ground vector, length at most 1: slowing within UNAWARE_SLOW of its place, standing within UNAWARE_ARRIVE)
+ * straight to its place (`formationSpot`) where the line is clear, else round by the walk to its Warband's anchor; facing the way it walks,
+ * or in place the way its Warband faces. A Soldier of no Warband stands. Pure.
+ */
+export function unawareStep(battle: BattleTuning, map: BattleMap, crowd: Pick<CrowdState, 'squads' | 'squad' | 'place' | 'team'>, s: number, x: number, z: number, y: number): { readonly x: number; readonly z: number; readonly face: number | null } {
+  const q = crowd.squad[s] ?? -1;
+  if (q < 0) return { x: 0, z: 0, face: null };
+  const squads = crowd.squads;
+  const out: [number, number] = [0, 0];
+  const on = formationSpot(battle, map, squads, q, crowd.place[s]!, 0, out);
+  const [tx, tz] = out;
+  const d = Math.hypot(tx - x, tz - z);
+  if (d < UNAWARE_ARRIVE) return { x: 0, z: 0, face: squads.heading[q]! };
+  const from = groundOf(battle, map.field, x, z, y);
+  let way: number;
+  if (lineClear(map.fields, x, z, tx, tz, from, on)) way = Math.atan2(tx - x, tz - z);
+  else {
+    const [ax, az, as] = [squads.x[q]!, squads.z[q]!, squads.surface[q]!];
+    way = steerToward(walkField(battle, map, ax, az, soldierHeight(map.field, as, ax, az)), 0, x, z, ax, az, crowd.team[s]!, from, as);
+  }
+  const pace = Math.min(1, d / UNAWARE_SLOW);
+  return { x: Math.sin(way) * pace, z: Math.cos(way) * pace, face: way };
+}
+
+/**
+ * Whether a Soldier at (sx, sz) facing yaw `facing` sees a body at (tx, tz) within `sight` (flat): within `rules.sense` all round, else only
+ * inside its view cone (`rules.sightCone`, the cone's full angle in degrees, centred on its facing). `cone` false (an aware Warband looking
+ * about), or a facing that is not a number: all round. Walls and levels are not checked here.
+ */
+export function inView(rules: Pick<DelverTuning, 'sight' | 'sightCone' | 'sense'>, sx: number, sz: number, facing: number, tx: number, tz: number, cone: boolean): boolean {
+  const dx = tx - sx;
+  const dz = tz - sz;
+  const d2 = dx * dx + dz * dz;
+  if (d2 > rules.sight * rules.sight) return false;
+  if (!cone || facing !== facing || d2 <= rules.sense * rules.sense) return true;
+  // Inside the cone: the angle off its facing at most half the cone.
+  return Math.sin(facing) * dx + Math.cos(facing) * dz >= Math.cos(((rules.sightCone / 2) * Math.PI) / 180) * Math.sqrt(d2);
+}
 
 /**
  * The Warbands' brains as struct-of-arrays (plain data, hashed and snapshotted with the Match): entry q is Squad q of the Floor's Crowd
@@ -145,10 +222,12 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning): SquadBra
  *  - A Warband with none living is wiped: it stands and never thinks again (nothing respawns on a Floor). It is `broken` below
  *    `squad.moraleThreshold` of the Soldiers it deployed with (`WarbandState.size`).
  *  - A Warband whose Soldiers lag (`squad.lag`) regroups first: its anchor is put where its nearest in-Crowd Soldier stands, on that Soldier's Walk Surface.
- *  - It sees a party Fighter when one of its living Soldiers has it within `sight` flat, feet no more than `levels.promote` above or below, and in sight past the Floor's Walls.
+ *  - It sees a party Fighter when one of its living Soldiers has it within `sight` flat, feet no more than `levels.promote` above or below, and in sight past the Floor's Walls;
+ *    while it GUARDS or PATROLS, only inside that Soldier's view cone (`sightCone` round its heading, a promoted one's facing) or within `sense` all round (`inView`).
  *  - GUARD holds its post: each `wander.seconds` it picks its post or a wander spot round it (`wanderLeg`, `wanderSpots`) and strolls there at
  *    `wander.pace`, facing its guard facing at the post and out from it at a spot. PATROL walks its loop, the leg advancing at each point.
- *    Either, not broken, that sees the party CHASES the nearest it sees (to its anchor). A broken PATROL becomes a GUARD at its point.
+ *    Either, not broken, that sees the party CHASES the nearest it sees (to its anchor), and shouts: every other unaware Warband of its Team
+ *    whose anchor is within `hearing` (flat, through Walls) CHASES that Fighter too. A broken PATROL becomes a GUARD at its point.
  *  - CHASE follows its Fighter by that Fighter's field, halting `closeIn` short of it in a LINE. A broken Warband RETURNS falling back (`fall`, LOOSE).
  *    It keeps its Fighter while it sees it, takes the nearest it sees if it loses it, and RETURNS after `forgetSeconds` unseen, once its walk from
  *    home passes the Leash, or when no one is left to chase. A patrol's home is its nearest point by walking.
@@ -267,9 +346,10 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
       /** The party Fighters this Warband sees, by `party` index. */
       let seenNow: number[] | null = null;
       const sees = (): number[] => (seenNow ??= lookOut());
+      // An unaware Warband (GUARD, PATROL) sees only inside each Soldier's view cone, or within `sense` all round; a chasing one looks all about.
+      const cone = mode[q] === GUARD || mode[q] === PATROL;
       const lookOut = (): number[] => {
         const out: number[] = [];
-        const sight2 = rules.sight * rules.sight;
         party.forEach(({ f }, e) => {
           const fy = f.y ?? NaN;
           for (const i of members[d]!) {
@@ -277,15 +357,17 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
             let sx: number;
             let sz: number;
             let sy: number;
+            let facing: number;
             if (crowd.slot[i]! >= 0) {
               const g = fighters.find((h) => h.slot === crowd.slot[i]);
               if (!g) continue;
-              [sx, sz, sy] = [g.x, g.z, g.y ?? NaN];
+              [sx, sz, sy, facing] = [g.x, g.z, g.y ?? NaN, g.facing ?? NaN];
             } else {
               [sx, sz] = [crowd.x[i]!, crowd.z[i]!];
               sy = soldierHeight(field, crowd.surface[i]!, sx, sz);
+              facing = crowd.heading[i]!;
             }
-            if ((f.x - sx) ** 2 + (f.z - sz) ** 2 > sight2 || (sy === sy && fy === fy && Math.abs(sy - fy) > lv.promote)) continue;
+            if (!inView(rules, sx, sz, facing, f.x, f.z, cone) || (sy === sy && fy === fy && Math.abs(sy - fy) > lv.promote)) continue;
             if (inSight(fields, sx, sz, f.x, f.z, 0, sy, fy)) {
               out.push(e);
               break;
@@ -342,6 +424,16 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
           mode[q] = CHASE;
           chased[q] = party[nearest(hit)]!.slot;
           seen[q] = tick;
+          // The shout: every other unaware Warband of its Team within `hearing` of its anchor comes to investigate, chasing the same Fighter.
+          // It has not seen it, so it gives up after `forgetSeconds` unless it does. A Warband that hears does not shout on.
+          for (let r = 0; r < m; r++) {
+            if (r === q || old.team[r] !== team || (mode[r] !== GUARD && mode[r] !== PATROL)) continue;
+            if (living[r]! === 0 || living[r]! < p.moraleThreshold * w.size[r]!) continue;
+            if (Math.hypot(x[r]! - ax, z[r]! - az) > rules.hearing) continue;
+            mode[r] = CHASE;
+            chased[r] = chased[q]!;
+            seen[r] = tick;
+          }
         } else if (mode[q] === PATROL && broken) mode[q] = GUARD;
       }
 

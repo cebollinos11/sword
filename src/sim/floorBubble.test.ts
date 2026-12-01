@@ -7,7 +7,7 @@ import { arenaTuning, deployWarbands, floorArenaName, floorOf, warbandHomes } fr
 import { battleMapOf, clearanceAt, fieldDistance, fieldToward, inSight, oneField } from './destinations';
 import { stepBubbles, unboundSlot, type BossHold } from './bubble';
 import { foldMods, storedMods } from './mods';
-import { BOSS, ELITE } from './warband';
+import { BOSS, CHASE, ELITE, GUARD } from './warband';
 import { warbandBrain } from './warband';
 import { hashValue } from './hash';
 import { standingFighter } from './step';
@@ -52,6 +52,12 @@ function place(s: Scene, crowd: CrowdState, indices: readonly number[], at: read
     surface[i] = groundOf(s.battle, s.field, at[k]!.x, at[k]!.z, 0);
   });
   return { ...crowd, x, z, surface };
+}
+
+/** `crowd` with every Warband chasing party slot 0 (seen on Tick 0): aware of the party, so its promoted Soldiers take Attack Slots. */
+function aware(crowd: CrowdState): CrowdState {
+  const w = crowd.warbands!;
+  return { ...crowd, warbands: { ...w, mode: w.mode.map(() => CHASE), chased: w.chased.map(() => 0), seen: w.seen.map(() => 0) } };
 }
 
 /** The Pool slots promoted into a Bubble, as their Soldiers' indices by role. */
@@ -131,7 +137,7 @@ describe('the Bubble on a Floor', { timeout: TIMEOUT }, () => {
     expect(inPassage.length).toBeGreaterThan(0);
     const p = inPassage[0]!;
     // A distinctive max HP on that Soldier: its Fighter takes it.
-    const crowd: CrowdState = { ...s.crowd, maxHp: s.crowd.maxHp!.map((m, k) => (k === i ? 123.5 : m)), hp: s.crowd.hp.map((h, k) => (k === i ? 77 : h)) };
+    const crowd: CrowdState = aware({ ...s.crowd, maxHp: s.crowd.maxHp!.map((m, k) => (k === i ? 123.5 : m)), hp: s.crowd.hp.map((h, k) => (k === i ? 77 : h)) });
     const next = stepBubbles(s.duel([p], crowd), 1, 1, s.t);
     const got = promoted(next).find((f) => f.s === i);
     expect(got).toBeDefined();
@@ -155,7 +161,7 @@ describe('the Bubble on a Floor', { timeout: TIMEOUT }, () => {
     const hall = s.plan.halls[s.plan.mainPath[1]!]!;
     const centre = { x: hall.cx, z: hall.cz };
     const at = Array.from({ length: n }, (_, k) => ({ x: centre.x + (3 + (k % 2)) * Math.sin((k * 2 * Math.PI) / n), z: centre.z + (3 + (k % 2)) * Math.cos((k * 2 * Math.PI) / n) }));
-    return { centre, at, crowd: place(s, s.crowd, Array.from({ length: n }, (_, k) => k), at) };
+    return { centre, at, crowd: aware(place(s, s.crowd, Array.from({ length: n }, (_, k) => k), at)) };
   }
 
   it('holds 4 Attack Slots with one Bubble and 3 each with two', () => {
@@ -220,6 +226,54 @@ describe('the Bubble on a Floor', { timeout: TIMEOUT }, () => {
   });
 });
 
+describe('the Bubble on a Floor: Stealth', { timeout: TIMEOUT }, () => {
+  /** Ten Soldiers of seed 1 Floor 1 round its second main-path Hall's centre, their Warbands as deployed (unaware), and a Player at the centre. */
+  function unawareScene() {
+    const s = scene(1);
+    const hall = s.plan.halls[s.plan.mainPath[1]!]!;
+    const centre = { x: hall.cx, z: hall.cz };
+    const at = Array.from({ length: 10 }, (_, k) => ({ x: centre.x + (3 + (k % 2)) * Math.sin((k * Math.PI) / 5), z: centre.z + (3 + (k % 2)) * Math.cos((k * Math.PI) / 5) }));
+    const crowd = place(s, s.crowd, Array.from({ length: 10 }, (_, k) => k), at);
+    return { s, centre, crowd };
+  }
+
+  it('promotes the Soldiers of an unaware Warband Unaware, in the Attack Slots\' share, and those of an aware one to Attack', () => {
+    const { s, centre, crowd } = unawareScene();
+    for (let k = 0; k < 10; k++) expect([GUARD, 1]).toContain(crowd.warbands!.mode[crowd.squad[k]!]);
+    const calm = promoted(stepBubbles(s.duel([centre], crowd), 1, 1, s.t));
+    expect(calm).toHaveLength(s.t.delver.attackSlots[0]!);
+    for (const f of calm) expect(f.role).toBe('Unaware');
+    const alert = promoted(stepBubbles(s.duel([centre], aware(crowd)), 1, 1, s.t));
+    expect(alert).toHaveLength(s.t.delver.attackSlots[0]!);
+    for (const f of alert) expect(f.role).toBe('Attack');
+  });
+
+  it('alerts the Warband of an Unaware Fighter that is hurt: it chases the nearest party Fighter and its Fighters take Attack Slots', () => {
+    const { s, centre, crowd } = unawareScene();
+    const first = stepBubbles(s.duel([centre], crowd), 1, 1, s.t);
+    const [hit] = promoted(first);
+    const q = first.crowd!.squad[hit!.s]!;
+    // Untouched, the next step changes nothing.
+    const still = stepBubbles(first, 1, 2, s.t);
+    expect(still.crowd!.warbands!.mode[q]).toBe(first.crowd!.warbands!.mode[q]);
+    expect(promoted(still).every((f) => f.role === 'Unaware')).toBe(true);
+    // One HP less on its Fighter: its Warband chases slot 0, seen now, and that Warband's Fighters hold Attack Slots.
+    const hurt: SimState = { ...first, fighters: first.fighters.map((f, k) => (k === hit!.k ? { ...f, hp: f.hp - 1 } : f)) };
+    const next = stepBubbles(hurt, 1, 2, s.t);
+    const w = next.crowd!.warbands!;
+    expect([w.mode[q], w.chased[q], w.seen[q]]).toEqual([CHASE, 0, 2]);
+    for (const f of promoted(next)) expect(f.role).toBe(next.crowd!.squad[f.s] === q ? 'Attack' : 'Unaware');
+  });
+
+  it('never sends a Soldier of an unaware Warband to the waiting ring', () => {
+    const { s, centre, crowd } = unawareScene();
+    // With the brain off (no Warband thinks, so none is alerted), a Bubble's centre and a plain Fighter step the Crowd alike.
+    const ring = (ahead?: number) => stepCrowd(crowd, 1, s.battle, [partyAt(s, centre.x, centre.z, ahead)], s.map);
+    expect(ring(0)).toEqual(ring(undefined));
+    expect(stepCrowd(aware(crowd), 1, s.battle, [partyAt(s, centre.x, centre.z, 0)], s.map)).not.toEqual(stepCrowd(aware(crowd), 1, s.battle, [partyAt(s, centre.x, centre.z)], s.map));
+  });
+});
+
 describe("a Floor's waiting ring", { timeout: TIMEOUT }, () => {
   it('hands out only spots in sight of the Fighter, in fill order, fewer when Walls hide them', () => {
     const s = scene(1);
@@ -272,8 +326,8 @@ describe('the Bubble with elites and a Boss', { timeout: TIMEOUT }, () => {
     const hall = s.plan.halls[s.plan.stairs]!;
     const centre = { x: hall.cx, z: hall.cz };
     const alive = s.crowd.alive.map((a, i) => (ids.includes(i) ? a : 0));
-    /** The Boss and the first guard Soldier at distances (m) east of `centre`; the rest of the Warband fallen. */
-    const stand = (boss: number, guard: number): CrowdState => ({ ...place(s, s.crowd, [ids[0]!, ids[1]!], [{ x: centre.x + boss, z: centre.z }, { x: centre.x + guard, z: centre.z }]), alive: alive.map((a, i) => (i === ids[0] || i === ids[1] ? a : 0)) });
+    /** The Boss and the first guard Soldier at distances (m) east of `centre`; the rest of the Warband fallen; every Warband aware. */
+    const stand = (boss: number, guard: number): CrowdState => aware({ ...place(s, s.crowd, [ids[0]!, ids[1]!], [{ x: centre.x + boss, z: centre.z }, { x: centre.x + guard, z: centre.z }]), alive: alive.map((a, i) => (i === ids[0] || i === ids[1] ? a : 0)) });
     return { s, ids, hall, centre, stand };
   }
 

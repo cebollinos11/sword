@@ -327,9 +327,11 @@ export interface SoldierBinding {
  * A promoted Fighter's place in its Bubble: `Attack`, an enemy of the Bubble's Player holding one of its Attack Slots (it
  * fights the Player and their allies); `Ally`, an ally of the Player holding an ally slot (it fights the Bubble's enemies);
  * `Waiting`, an enemy holding no Attack Slot (it lost its slot to a promoted ally engaging it): it fights only promoted
- * allies, never a Player, and with none on it waits at the ring until it takes a free slot again or demotes.
+ * allies, never a Player, and with none on it waits at the ring until it takes a free slot again or demotes; `Unaware`, on a Delver
+ * Floor, an enemy of a Warband that has not spotted the party (`warbandUnaware`): it fights no one and keeps its place in its Warband's
+ * Formation, until the Warband is alerted (it then waits, `Waiting`, for an Attack Slot) or it is hurt (which alerts its Warband).
  */
-export type SoldierRole = 'Attack' | 'Ally' | 'Waiting';
+export type SoldierRole = 'Attack' | 'Ally' | 'Waiting' | 'Unaware';
 
 /**
  * How a Fighter fell. The Simulation only records it; the Death Ragdoll is

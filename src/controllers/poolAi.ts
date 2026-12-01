@@ -4,10 +4,13 @@
  * Promotion starts a soldier's AI (its Troop's difficulty, `battle.troops`, with its Troop's Style when it has one, as a Boss's, else the Battle-only `battle.soldier.style`, and its Troop's Quirks) from fresh memory on the slot's first Tick bound to that Soldier, as an AI Takeover
  * starts one at its Tick, so every peer's AI decides alike; a Demotion drops it. An unbound slot asks for nothing.
  *
+ * An `Unaware` Soldier (a Delver Floor's, docs/plans/delver.md Stage 3, "Stealth") is not driven by its AI: it walks to its place in its
+ * Warband's Formation (`unawareStep`) and fights no one.
+ *
  * Its memory is the binding it plays for (the Soldier and its Promotion Tick) and that AI's memory, so a Rollback across
  * a Promotion or a Demotion re-simulates the same Intents.
  */
-import { IDLE_INTENT, troopOf, type Intent, type SimState, type SoldierBinding } from '../sim';
+import { battleMapOf, IDLE_INTENT, troopOf, unawareStep, type Intent, type SimState, type SoldierBinding } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TuningData } from '../tuning';
 import { createAiController } from './ai';
@@ -75,6 +78,15 @@ class PoolAi implements Controller {
       const battle = arenaTuning(this.tuning, state.arena).battle;
       const troop = state.crowd ? troopOf(battle, state.crowd, b.index) : undefined;
       this.freshAi(troop?.difficulty ?? battle.soldier.difficulty, troop?.style ?? '', troop?.quirks ?? []);
+    }
+    // An Unaware Soldier (a Delver Floor's Warband that has not spotted the party) fights no one: it keeps its place in its Warband's
+    // Formation. Its AI is held at fresh memory, so it starts fresh once its Warband is alerted (and a Rollback needs nothing more kept).
+    if (b.role === 'Unaware' && state.crowd) {
+      this.freshAi(this.difficulty, this.style, this.quirks);
+      const battle = arenaTuning(this.tuning, state.arena).battle;
+      const f = state.fighters[fighter]!;
+      const step = unawareStep(battle, battleMapOf(battle, state.arena), state.crowd, b.index, f.position.x, f.position.z, f.y);
+      return { ...IDLE_INTENT, move: { x: step.x, z: step.z }, face: step.face };
     }
     return this.ai.intent(state, fighter);
   }

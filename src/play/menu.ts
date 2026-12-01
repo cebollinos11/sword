@@ -50,6 +50,7 @@ const BODY_STORAGE_KEY = 'sword.body';
 const SIZE_STORAGE_KEY = 'sword.size';
 const NAME_STORAGE_KEY = 'sword.name';
 const COLLIDERS_STORAGE_KEY = 'sword.colliders';
+const VIEW_CONES_STORAGE_KEY = 'sword.viewCones';
 
 
 function stored(key: string): string | null {
@@ -173,6 +174,8 @@ export class Menu {
   name: string = cleanName(stored(NAME_STORAGE_KEY) ?? 'Player');
   /** Draw the Arena's collision geometry over a see-through model (a developer view: only with ?dev=1). */
   colliders: boolean = devMode() && stored(COLLIDERS_STORAGE_KEY) === '1';
+  /** Draw the Warband Soldiers' view cones on a Delver Floor (a developer view: only with ?dev=1; on unless turned off). */
+  viewCones: boolean = devMode() && stored(VIEW_CONES_STORAGE_KEY) !== '0';
   /** The broker URL as typed (blank = the public PeerJS broker). */
   broker: string = storedBroker();
 
@@ -467,6 +470,18 @@ export class Menu {
       this.render();
     });
     b.setAttribute('aria-pressed', String(this.colliders));
+    return b;
+  }
+
+  /** Toggles the Warbands' view cones; stays on this screen. Null without ?dev=1. */
+  private viewConesItem(): HTMLButtonElement | null {
+    if (!devMode()) return null;
+    const b = this.navItem(`Show View Cones: ${this.viewCones ? 'On' : 'Off'}`, 'Where each Delver Warband Soldier can spot you', () => {
+      this.viewCones = !this.viewCones;
+      store(VIEW_CONES_STORAGE_KEY, this.viewCones ? null : '0');
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(this.viewCones));
     return b;
   }
 
@@ -772,6 +787,8 @@ export class Menu {
     nav.append(this.clutterItem());
     const colliders = this.colliderItem();
     if (colliders) nav.append(colliders);
+    const cones = this.viewConesItem();
+    if (cones) nav.append(cones);
     if (online && host) nav.append(this.navItem('Back to Lobby', 'End the Match for everyone, keep the Room', () => this.handlers.onBackToLobby()));
     const leave = !online ? 'Quit to title' : host ? 'Close Room' : 'Leave Room';
     nav.append(this.navItem(leave, online ? 'Everyone else is told you left' : 'Leave this Skirmish', () => this.handlers.onQuit(), 'danger'));

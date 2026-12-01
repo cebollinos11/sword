@@ -25,6 +25,10 @@
  *    Fighter no ally engages takes one back where it stands, and a living Soldier of a Team that has not routed is promoted
  *    into a free Pool slot. A `Waiting` Fighter left with no slot and no ally on it demotes as soon as its Action allows,
  *    wherever it is (it waits at the ring as a Soldier);
+ *  - on a Delver Floor (Stealth, docs/plans/delver.md, Stage 3): a Soldier of an unaware Warband (`warbandUnaware`: guarding or patrolling,
+ *    not broken) is promoted `Unaware`, holding a place in its Bubble's share but no Attack Slot (aware Soldiers are promoted first). An Unaware
+ *    Fighter hurt, Staggered, knocked down or felled alerts its Warband (it CHASES the nearest party Fighter); every Unaware Fighter of a Warband
+ *    that is aware now (it saw the party, or was alerted) is `Waiting` and takes a free Attack Slot as any Waiting Fighter;
  *  - allies: an ally whose Bubble has no enemy full Fighter left demotes as soon as its Action allows; each Bubble with an
  *    Attack Slot held promotes its Player's allied Soldiers within `promote`, nearest the slot-holding enemies first, up to
  *    `slots.allies` (`Ally`).
@@ -54,6 +58,7 @@ import { troopMods } from './delver/troops';
 import { isNoMods, storedMods, type StoredMods } from './mods';
 import type { FighterState, SimState, SoldierRole } from './state';
 import { standingFighter } from './step';
+import { alertWarband, soldierUnaware, warbandUnaware } from './warband';
 
 /** Whether two Sizes are the same body (absent: the standard one). */
 const sameSize = (a: Size | undefined, b: Size | undefined): boolean => (a?.height ?? 1) === (b?.height ?? 1) && (a?.thick ?? 1) === (b?.thick ?? 1);
@@ -440,6 +445,28 @@ export function stepBubbles(duel: SimState, players: number, tick: number, tunin
   };
   const farFromAll = (f: FighterState) => centres.every((_, b) => awayFighter(b, f) > bubble.demote);
 
+  // On a Floor (Stealth): an Unaware promoted Soldier that was hurt (its HP below its Soldier's, kept from its Promotion), Staggered, knocked
+  // down or felled alerts its Warband, which chases the nearest party Fighter to it.
+  if (before.warbands) {
+    for (let k = players; k < duel.fighters.length; k++) {
+      const f = duel.fighters[k]!;
+      if (f.soldier?.role !== 'Unaware') continue;
+      const s = f.soldier.index;
+      const q = before.squad[s]!;
+      if (!warbandUnaware(soldiers(), tuning.battle, q)) continue;
+      if (!(f.death !== undefined || f.hp < before.hp[s]! || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown')) continue;
+      let quarry = -1;
+      let near = Infinity;
+      duel.fighters.forEach((o, j) => {
+        if (o.team === f.team || !inDuel(o)) return;
+        const d = Math.hypot(o.position.x - f.position.x, o.position.z - f.position.z);
+        if (d < near) [quarry, near] = [j, d];
+      });
+      const e = edit();
+      e.crowd.warbands = alertWarband(e.crowd.warbands!, q, quarry, tick);
+    }
+  }
+
   for (let k = players; k < duel.fighters.length; k++) {
     const f = duel.fighters[k]!;
     const s = f.soldier?.index;
@@ -561,6 +588,8 @@ export function stepBubbles(duel: SimState, players: number, tick: number, tunin
       return nearestCentre(centres, c.team[s]!, ally, (i) => away(i, c.x[s]!, c.z[s]!, c.surface[s]!)) === b;
     };
 
+    // An Unaware Fighter whose Warband is aware now (it saw the party, or was alerted) waits for an Attack Slot.
+    for (const k of promoted()) if (roleOf(k) === 'Unaware' && !soldierUnaware(soldiers(), tuning.battle, pool()[k]!.soldier!.index)) assign(k, 'Waiting');
     // A slot-holding enemy a promoted ally engages lets its Attack Slot go.
     for (const k of promoted()) if (roleOf(k) === 'Attack' && engagedByAlly(k)) assign(k, 'Waiting');
     /** A Bubble's promoted Fighters of `role`, nearest its Player first (the lower slot on a tie). */
@@ -572,35 +601,42 @@ export function stepBubbles(duel: SimState, players: number, tick: number, tunin
     };
     // No Bubble holds more than its share (as when more Bubbles come into use, or a slot-holder comes nearer another Bubble's Player):
     // the slot-holders farthest from its Player let their Attack Slots go.
+    // Unaware Fighters count against the share too (they take an Attack Slot once their Warband is alerted): those past it go back to the
+    // Crowd as soon as they may.
     centres.forEach((_, b) => {
       for (const k of nearestIn(b, 'Attack').slice(budget.enemies)) assign(k, 'Waiting');
+      for (const k of nearestIn(b, 'Unaware').slice(Math.max(0, budget.enemies - nearestIn(b, 'Attack').length))) if (demotesNow(pool()[k]!)) demote(k);
     });
 
     // Each Bubble fills its free Attack Slots, nearest its Player first: a Waiting Fighter no ally engages, or a Soldier.
     centres.forEach((_, b) => {
       const mine = promoted().filter((k) => roleOf(k) !== 'Ally' && bubbleOf(k) === b);
-      let open = budget.enemies - mine.filter((k) => roleOf(k) === 'Attack').length;
-      if (open <= 0) return;
-      const near: { k: number; s: number; d: number }[] = [];
+      // On a Floor an Unaware Fighter holds a place in its Bubble's share as a slot-holder does.
+      let open = budget.enemies - mine.filter((k) => roleOf(k) === 'Attack' || roleOf(k) === 'Unaware').length;
+      const near: { k: number; s: number; d: number; unaware: boolean }[] = [];
       for (const k of mine) {
         const f = pool()[k]!;
         const d = awayFighter(b, f);
-        if (roleOf(k) === 'Waiting' && d <= bubble.promote && !engagedByAlly(k)) near.push({ k, s: f.soldier!.index, d });
+        if (roleOf(k) === 'Waiting' && d <= bubble.promote && !engagedByAlly(k)) near.push({ k, s: f.soldier!.index, d, unaware: false });
       }
       const c0 = soldiers();
-      for (let s = 0; s < c0.x.length; s++) if (promotable(s, b, false)) near.push({ k: -1, s, d: away(b, c0.x[s]!, c0.z[s]!, c0.surface[s]!) });
-      // The Boss first, then nearest first; on a tie a Fighter already promoted, then the lower Soldier.
-      near.sort((p, q) => Number(p.s !== bossSoldier) - Number(q.s !== bossSoldier) || p.d - q.d || (p.k < 0 ? 1 : 0) - (q.k < 0 ? 1 : 0) || p.s - q.s);
+      for (let s = 0; s < c0.x.length; s++) if (promotable(s, b, false)) near.push({ k: -1, s, d: away(b, c0.x[s]!, c0.z[s]!, c0.surface[s]!), unaware: soldierUnaware(c0, tuning.battle, s) });
+      // The Boss first, then a Soldier of an aware Warband before an unaware one, then nearest first; on a tie a Fighter already promoted, then the lower Soldier.
+      near.sort((p, q) => Number(p.s !== bossSoldier) - Number(q.s !== bossSoldier) || Number(p.unaware) - Number(q.unaware) || p.d - q.d || (p.k < 0 ? 1 : 0) - (q.k < 0 ? 1 : 0) || p.s - q.s);
       for (const n of near) {
         if (open <= 0) break;
         if (n.k >= 0) assign(n.k, 'Attack');
         else {
           const k = openSlot();
           if (k < 0) continue;
-          promote(n.s, k, 'Attack');
+          // A Soldier of an unaware Warband (on a Floor) is promoted Unaware: it holds no Attack Slot until its Warband is alerted.
+          promote(n.s, k, n.unaware ? 'Unaware' : 'Attack');
         }
         open--;
       }
+      // Aware enemies left without a place while Unaware Fighters hold some: the farthest Unaware go back to the Crowd as soon as they may, one for each.
+      const left = near.filter((n) => !n.unaware && (n.k >= 0 ? roleOf(n.k) === 'Waiting' : soldiers().slot[n.s]! < 0)).length;
+      if (left > 0) for (const k of nearestIn(b, 'Unaware').reverse().slice(0, left)) if (demotesNow(pool()[k]!)) demote(k);
     });
 
     // A Waiting Fighter with no slot and no ally on it goes back to the Crowd as soon as it may, to wait at the ring.

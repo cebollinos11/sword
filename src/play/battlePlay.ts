@@ -34,7 +34,7 @@ function stats(ms: readonly number[]): { mean: number; p99: number } {
 
 /** The promoted Fighters still standing by what they hold in their Bubble (Attack Slots, Waiting, allies). */
 function roles(duel: SimState): Record<SoldierRole, number> {
-  const out: Record<SoldierRole, number> = { Attack: 0, Waiting: 0, Ally: 0 };
+  const out: Record<SoldierRole, number> = { Attack: 0, Waiting: 0, Ally: 0, Unaware: 0 };
   for (const f of duel.fighters) if (f.soldier && inDuel(f)) out[f.soldier.role]++;
   return out;
 }
@@ -157,7 +157,7 @@ export async function startBattlePlay(container: HTMLElement, tuning: TuningData
     const tickCost: number[] = [];
     const frameCost: number[] = [];
     const bound: number[] = [];
-    const most = { Attack: 0, Waiting: 0, Ally: 0 };
+    const most = { Attack: 0, Waiting: 0, Ally: 0, Unaware: 0 };
     let hurt = 0;
     for (let k = 0; k < count && match.status.status === 'InProgress'; k++) {
       const t0 = performance.now();
@@ -175,7 +175,7 @@ export async function startBattlePlay(container: HTMLElement, tuning: TuningData
       frameCost.push(performance.now() - t1);
       bound.push(match.duel.fighters.filter((f) => f.soldier).length);
       const r = roles(match.duel);
-      for (const k of ['Attack', 'Waiting', 'Ally'] as const) most[k] = Math.max(most[k], r[k]);
+      for (const k of ['Attack', 'Waiting', 'Ally', 'Unaware'] as const) most[k] = Math.max(most[k], r[k]);
       hurt += Math.max(0, prev.fighters[0]!.hp - match.duel.fighters[0]!.hp);
     }
     return { tick: stats(tickCost), frame: stats(frameCost), bound: { mean: bound.reduce((s, v) => s + v, 0) / (bound.length || 1), max: Math.max(0, ...bound), ...most }, hurt, hp: match.duel.fighters[0]!.hp, roles: roles(match.duel), calls: renderer.gl.info.render.calls, at: match.duel.fighters[0]!.position, tickNo: match.tick };
