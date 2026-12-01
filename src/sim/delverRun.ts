@@ -26,7 +26,7 @@ import type { Rect } from '../mapEditor/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { NO_MODS, setMods } from './mods';
@@ -161,6 +161,47 @@ export function countStats(stats: readonly RunStats[], sim: readonly SimEvent[],
   }
   for (const e of match) if (e.type === 'Revived') add(e.fighter, 'revived');
   return out ?? stats;
+}
+
+/**
+ * Why Player Fighter `i` may not buy a rank of Upgrade `k` now (docs/plans/delver-xp.md, How it works 4), or null when it may: `phase` the Run is not Exploring;
+ * `player` it is not a present Player's (an AI ally, an away Player, a traitor); `upgrade` no such Upgrade; `busy` it may not change its inventory (fighting, in the
+ * air or fallen: `canChangeInventory`); `fire` it stands within `delver.fireRadius` of none of the Floor's fires; `maxed` the Upgrade is at its max rank; `xp` its
+ * balance (the Run's XP less `xpSpent`) is short of the next rank's cost. Checked in that order. Pure: the inventory screen greys its Buy buttons by it.
+ */
+export type BuyRefusal = 'phase' | 'player' | 'upgrade' | 'busy' | 'fire' | 'maxed' | 'xp';
+export function buyRefusal(
+  tuning: Pick<TuningData, 'upgrades' | 'delver'>,
+  config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
+  run: Pick<RunState, 'phase' | 'away' | 'xp'>,
+  plan: FloorPlan,
+  fighters: readonly FighterState[],
+  i: number,
+  k: number,
+): BuyRefusal | null {
+  if (run.phase !== 'Exploring') return 'phase';
+  const f = fighters[i];
+  if (!f?.inventory || !presentPlayers(config, run.away).includes(i)) return 'player';
+  const upgrade = Number.isInteger(k) ? tuning.upgrades.upgrades[k] : undefined;
+  if (!upgrade) return 'upgrade';
+  if (!canChangeInventory(f)) return 'busy';
+  if (!plan.markers.fires.some((fire) => standsWithin({ x: fire.x, y: fire.y, z: fire.z }, tuning.delver.fireRadius, f))) return 'fire';
+  const rank = upgradeRank(f.inventory, k);
+  if (rank >= upgrade.costs.length) return 'maxed';
+  if (run.xp - xpSpent(tuning, f.inventory) < upgrade.costs[rank]!) return 'xp';
+  return null;
+}
+
+/**
+ * Fighter `f` (holding an inventory) after buying one more rank of Upgrade `k`: the rank raised through `holdInventory`, the one Mods seam, so max HP, Throwing
+ * Daggers and slots follow at once; then HP raised by the max HP gained (Vigour heals what it adds). Nothing is checked: `buyRefusal` is the caller's. Pure.
+ */
+export function buyUpgrade(f: FighterState, k: number, tuning: TuningData): FighterState {
+  const inv = f.inventory!;
+  const ranks = tuning.upgrades.upgrades.map((_, n) => upgradeRank(inv, n) + (n === k ? 1 : 0));
+  const held = holdInventory(f, { ...inv, upgrades: ranks }, tuning);
+  const gained = held.maxHp - f.maxHp;
+  return gained > 0 ? { ...held, hp: Math.min(held.maxHp, held.hp + gained) } : held;
 }
 
 /** The facing (radians; 0 faces +z) into a Passage on each side of a Hall, in the order the Entrance's first doorway is looked for. */
@@ -562,6 +603,16 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
         return used.fighter;
       }),
     };
+    // The Upgrades (docs/plans/delver-xp.md): each `buy` at a fire, in Fighter order, after the equips and drops and before the Consumables.
+    for (let i = 0; i < duel.fighters.length; i++) {
+      const k = intents[i]?.buy;
+      if (k === undefined || buyRefusal(tuning, config, next, plan, duel.fighters, i, k) !== null) continue;
+      const f = duel.fighters[i]!;
+      const rank = upgradeRank(f.inventory!, k);
+      const bought = buyUpgrade(f, k, t);
+      duel = { ...duel, fighters: duel.fighters.map((g, n) => (n === i ? bought : g)) };
+      events.push({ type: 'UpgradeBought', fighter: i, upgrade: k, rank: rank + 1, cost: tuning.upgrades.upgrades[k]!.costs[rank]! });
+    }
     // The Consumables: each `use` acts at once, in Fighter order, after the equips and drops.
     ({ duel, run: next } = useConsumables(duel, next, intents, t, plan, arena, events));
     const took = takePickups(next.pickups, duel.fighters, config, t, next.away);

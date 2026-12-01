@@ -1,4 +1,12 @@
 {
   "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 150 }, "tier": [1, 2, 3] },
-  "upgrades": []
+  "upgrades": [
+    { "name": "Relic Slot", "slot": "equippedRelics", "perRank": 1, "costs": [250, 600] },
+    { "name": "Pack Slot", "slot": "relics", "perRank": 1, "costs": [80, 140, 220] },
+    { "name": "Strength", "effect": "damage", "perRank": 0.1, "costs": [100, 160, 250, 380, 560] },
+    { "name": "Toughness", "effect": "damageTaken", "perRank": 0.1, "costs": [100, 160, 250, 380] },
+    { "name": "Vigour", "effect": "maxHp", "perRank": 0.1, "costs": [80, 130, 200, 300, 450] },
+    { "name": "Dagger Belt", "effect": "daggers", "perRank": 1, "costs": [60, 110, 180] },
+    { "name": "Bloodthirst", "effect": "healOnKill", "perRank": 5, "costs": [90, 160, 260] }
+  ]
 }

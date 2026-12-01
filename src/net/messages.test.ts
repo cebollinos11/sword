@@ -706,7 +706,14 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     const stock = (inv: unknown) => ({ ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: inv } : f)) } }) as MatchState;
     const stocked = stock(inventory);
     expect(parseNetMessage(resync(stocked, ai))).toEqual(resync(stocked, ai));
+    // Upgrades bought (docs/plans/delver-xp.md): a rank per Upgrade, each 0 or more.
+    const upgraded = stock({ ...inventory, upgrades: [0, 1, 5, 0] });
+    expect(parseNetMessage(resync(upgraded, ai))).toEqual(resync(upgraded, ai));
     for (const bad of [
+      { ...inventory, upgrades: [-1] },
+      { ...inventory, upgrades: [1.5] },
+      { ...inventory, upgrades: 'x' },
+      { ...inventory, upgrades: [null] },
       { ...inventory, weapons: [item('Halberd'), item('Longsword', 'Mythic')] },
       { ...inventory, weapons: ['Halberd', 'Longsword'] },
       { ...inventory, relics: [item('Whetstone'), 'Iron Plate'] },
@@ -715,9 +722,9 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
-  it('accepts an Intent that equips, drops, uses a Consumable or chooses a Troop, refuses malformed ones, and the protocol is 43', () => {
-    expect(PROTOCOL_VERSION).toBe(43);
-    for (const extra of [{ equip: { kind: 'weapon', slot: 2 } }, { drop: { kind: 'relic', slot: 0 } }, { equip: { kind: 'relic', slot: 5 }, drop: { kind: 'weapon', slot: 1 } }, { troop: 2 }, { troop: -1 }, { use: { kind: 'relic', slot: 3 } }]) {
+  it('accepts an Intent that equips, drops, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 44', () => {
+    expect(PROTOCOL_VERSION).toBe(44);
+    for (const extra of [{ equip: { kind: 'weapon', slot: 2 } }, { drop: { kind: 'relic', slot: 0 } }, { equip: { kind: 'relic', slot: 5 }, drop: { kind: 'weapon', slot: 1 } }, { troop: 2 }, { troop: -1 }, { use: { kind: 'relic', slot: 3 } }, { buy: 0 }, { buy: 6 }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
       expect(parseNetMessage(m), JSON.stringify(extra)).toEqual(m);
     }
@@ -738,6 +745,10 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       { troop: 1.5 },
       { troop: 'Brute' },
       { troop: null },
+      { buy: -1 },
+      { buy: 1.5 },
+      { buy: 'Strength' },
+      { buy: null },
     ]) {
       expect(parseNetMessage(intents([{ ...IDLE_INTENT, ...bad }])), JSON.stringify(bad)).toBeNull();
     }

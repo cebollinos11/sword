@@ -1,6 +1,6 @@
 # Delver XP: Kills Earn XP, Spent on Upgrades at a Fire
 
-> Status: scope agreed with the user (2026-12-01); Stage 1 done. Builds on the Delver Run (`docs/plans/delver.md`: Warbands, Stealth, Rest fires, the Inventory and Consumables), the Relics and Mods (`docs/plans/dungeon.md`, `src/sim/mods.ts`) and Loot Rarity (`docs/plans/loot-rarity.md`). Each Stage ends with a `### Result`, as in the other plans.
+> Status: scope agreed with the user (2026-12-01); Stages 1 and 2 done. Builds on the Delver Run (`docs/plans/delver.md`: Warbands, Stealth, Rest fires, the Inventory and Consumables), the Relics and Mods (`docs/plans/dungeon.md`, `src/sim/mods.ts`) and Loot Rarity (`docs/plans/loot-rarity.md`). Each Stage ends with a `### Result`, as in the other plans.
 
 ## Context
 A Delver Run rewards fighting only through loot, and a Warband drops loot only when its last Soldier falls (`warbandDrops`). A party that fights half a Warband and then breaks off gets nothing. A party that sneaks past every Warband to the Stairs loses little. So the best play is usually to avoid fights.
@@ -110,7 +110,7 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
 
 ## Stages
 - [x] Stage 1: XP earned
-- [ ] Stage 2: Upgrades bought at a fire
+- [x] Stage 2: Upgrades bought at a fire
 - [ ] Stage 3: the Upgrades tab, HUD and results
 - [ ] Stage 4: tuning XP and costs
 
@@ -140,6 +140,13 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
   - Vigour heals what it adds; Dagger Belt gives the dagger at once; Relic Slot lets a 4th Relic equip; Pack Slot lets a 7th item be taken;
   - a two-peer Rollback test of a buy;
   - the existing Delver goldens unchanged.
+
+### Result
+- `data/upgrades.json` lists the seven Upgrades of the Decisions table; the parser refuses every case of How it works, 1 (and an Upgrade with no ranks, and a `healOnClear` whose last rank passes 1).
+- `src/sim/inventory.ts`: `Inventory.upgrades` (absent until the first buy), `upgradeRank`, `xpSpent`, `slotSizes` and `upgradeEffects`, folded last in `inventoryMods` only when `upgrades` is present. `useInventory`'s equip, `takePickups`, the Delver pilot's room check and the inventory screen read `slotSizes`. Two Upgrades of one effect would fold as one entry (multipliers multiply, additions add); none of the shipped ones share an effect.
+- `src/sim/delverRun.ts`: `buyRefusal` says why a buy is refused (`phase`, `player`, `upgrade`, `busy`, `fire`, `maxed`, `xp`, checked in that order) so Stage 3's greyed reasons read the same rule the Simulation does; `buyUpgrade` raises the rank through `holdInventory` and then adds the max HP gained to HP. `stepDelver` acts on `Intent.buy` after the equips and drops and before the Consumables, in Fighter order, and pushes `UpgradeBought`. The buys come before the fires in the Tick, so a Vigour buy on the Tick a fire heals is healed by both, never past the new max HP.
+- `src/net/messages.ts`: `buy` and `upgrades` validated; `PROTOCOL_VERSION` 44.
+- Tests: `src/sim/delverXp.test.ts` (the parser, every fold at ranks 0, 1 and max, Toughness above 0, the bit-for-bit fold without Upgrades, every refusal through `stepMatch` and through `buyRefusal`, two buys in a row and a buy after walking away and back, Vigour's heal, Dagger Belt's dagger, a 4th Relic equipped, a 7th item taken, Upgrades kept on the next Floor, a snapshot replay), `src/net/delverUpgrades.test.ts` (two peers buying at a fire, a Rollback over a buy, in step with the offline replay, no resync) and the validator cases in `src/net/messages.test.ts`. The fast suite and `delverCoop.slow` are green; no golden moved.
 
 ### Stage 3: the Upgrades tab, HUD and results
 - As in How it works, 6, and the `CONTEXT.md` entries.

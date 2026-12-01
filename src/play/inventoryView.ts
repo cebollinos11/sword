@@ -4,7 +4,7 @@
  * the Simulation would act on it now, and if not why. Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a click becomes
  * the Local Controller's `equip`, `drop` or `use`.
  */
-import { canChangeInventory, canUseConsumable, inDuel, modsOf, type DelverPhase, type FighterState, type InventoryRef, type MatchState } from '../sim';
+import { canChangeInventory, canUseConsumable, inDuel, modsOf, slotSizes, type DelverPhase, type FighterState, type InventoryRef, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -158,16 +158,16 @@ const action = (label: string, reason: string | null): ActionView => ({ label, a
 
 /**
  * The inventory screen for `fighter` (the local Player's) in a Run (`delver` its phase), or null when it holds no inventory (outside a Run). Slots
- * are sized from `dungeon.inventory`; the Weapons and Relics are listed in slot order, which is the order the keys number them.
+ * are sized by `slotSizes` (`dungeon.inventory` and the slot Upgrades); the Weapons and Relics are listed in slot order, which is the order the keys number them.
  */
 export function inventoryView(
   fighter: FighterState | undefined,
-  tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'weapons'>,
+  tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'weapons' | 'upgrades'>,
   delver?: DelverContext,
 ): InventoryView | null {
   const inv = fighter?.inventory;
   if (!fighter || !inv) return null;
-  const sizes = tuning.dungeon.inventory;
+  const sizes = slotSizes(tuning, inv);
   const lock = inventoryLock(fighter, delver);
   const full = inv.equipped.length >= sizes.equippedRelics;
 

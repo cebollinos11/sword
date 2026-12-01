@@ -4,7 +4,7 @@
  * `equip`, `drop` and `use`, and `equip` and `drop` in a fight too, but only while its Fighter is Idle on the ground (`stepMatch` asks
  * `canChangeInventory`), so a Weapon swap is never mid-Action. Everything here is pure.
  */
-import { weaponByName, type Rarity, type TuningData } from '../tuning';
+import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryRef } from './intent';
 import { foldMods, scaleEffects, setMods, type Mods } from './mods';
@@ -30,6 +30,56 @@ export interface Inventory {
   readonly relics: readonly Item[];
   readonly weapon: number;
   readonly equipped: readonly number[];
+  /**
+   * The rank bought of each Upgrade (docs/plans/delver-xp.md), in `upgrades.upgrades` file order; absent while nothing is bought, so an inventory with no
+   * Upgrades hashes as it always did. A rank never falls: there is no refund.
+   */
+  readonly upgrades?: readonly number[];
+}
+
+/** The rank `inv` holds of Upgrade `k` (0 when none is bought). */
+export const upgradeRank = (inv: Pick<Inventory, 'upgrades'>, k: number): number => inv.upgrades?.[k] ?? 0;
+
+/** The XP `inv`'s Upgrades cost: the sum of the costs of every rank held. A Player's balance is the Run's XP less this. */
+export function xpSpent(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<Inventory, 'upgrades'>): number {
+  let spent = 0;
+  tuning.upgrades.upgrades.forEach((u, k) => {
+    for (let r = 0; r < upgradeRank(inv, k); r++) spent += u.costs[r] ?? 0;
+  });
+  return spent;
+}
+
+/** The inventory's slot sizes: `dungeon.inventory` with each `slot` Upgrade's ranks added (`perRank` slots a rank). Every equip, pickup and the inventory screen read this. */
+export function slotSizes(tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, inv: Pick<Inventory, 'upgrades'>): TuningData['dungeon']['inventory'] {
+  const base = tuning.dungeon.inventory;
+  if (!inv.upgrades) return base;
+  const sizes = { ...base };
+  tuning.upgrades.upgrades.forEach((u, k) => {
+    if (u.slot) sizes[u.slot] += u.perRank * upgradeRank(inv, k);
+  });
+  return sizes;
+}
+
+/**
+ * The effects of `inv`'s `effect` Upgrades (docs/plans/delver-xp.md, How it works 3), Upgrade `k` at rank n: a factor good above 1 is `1 + perRank × n`; one good
+ * below 1 (`RELIC_GOOD_LOW`) is `1 - perRank` multiplied n times, by a loop so every peer gets the same bits; a share or a count is `perRank × n`. Rank 0 adds nothing.
+ */
+export function upgradeEffects(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<Inventory, 'upgrades'>): RelicEffects {
+  const out: Partial<Record<RelicEffect, number>> = {};
+  tuning.upgrades.upgrades.forEach((u, k) => {
+    const n = upgradeRank(inv, k);
+    if (!u.effect || n === 0) return;
+    let v: number;
+    if ((RELIC_GOOD_LOW as readonly string[]).includes(u.effect)) {
+      v = 1;
+      for (let r = 0; r < n; r++) v *= 1 - u.perRank;
+    } else if ((RELIC_MULTIPLIERS as readonly string[]).includes(u.effect)) v = 1 + u.perRank * n;
+    else v = (RELIC_COUNTS as readonly string[]).includes(u.effect) ? Math.round(u.perRank * n) : u.perRank * n;
+    // Two Upgrades of one effect fold as one: multipliers multiply, additions add.
+    const had = out[u.effect];
+    out[u.effect] = had === undefined ? v : (RELIC_MULTIPLIERS as readonly string[]).includes(u.effect) ? had * v : had + v;
+  });
+  return out;
 }
 
 /** The inventory of a Player's Fighter at the Run's start: the Weapon the Lineup chose, wielded, and nothing else. */
@@ -76,9 +126,10 @@ export function relicMods(tuning: Pick<TuningData, 'relics'>, names: readonly st
 /**
  * The Mods of an inventory, folded (`foldMods`) in one fixed order so every peer multiplies the same way: the equipped Relics in `equipped` order, each scaled by
  * its Rarity (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Rarity; then the Weapon's Rarity damage (`weaponDamage`, on `damage` only, so
- * a Common Weapon adds exactly 1). Throws on a Relic or Weapon Tuning Data lacks.
+ * a Common Weapon adds exactly 1); then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought, so a Fighter without folds bit-for-bit as before
+ * them. Throws on a Relic or Weapon Tuning Data lacks.
  */
-export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons'>, inv: Inventory): Mods {
+export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory): Mods {
   const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
   const weapon = inv.weapons[inv.weapon]!;
   return foldMods([
@@ -88,6 +139,7 @@ export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'w
     }),
     { effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, multipliers[weapon.rarity]) },
     { effects: { damage: weaponDamage[weapon.rarity] } },
+    ...(inv.upgrades ? [{ effects: upgradeEffects(tuning, inv) }] : []),
   ]);
 }
 
@@ -181,7 +233,7 @@ export function useInventory(
   if ((!intent.equip && !intent.drop) || !canChangeInventory(f)) return { fighter: f, dropped: null };
   let fighter = f;
   if (intent.equip) {
-    const next = equipItem(fighter.inventory!, intent.equip, tuning.dungeon.inventory, (name) => isConsumable(tuning, name));
+    const next = equipItem(fighter.inventory!, intent.equip, slotSizes(tuning, fighter.inventory!), (name) => isConsumable(tuning, name));
     if (next) fighter = holdInventory(fighter, next, tuning);
   }
   let dropped: Dropped | null = null;

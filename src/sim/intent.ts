@@ -99,6 +99,12 @@ export interface Intent {
    */
   readonly use?: InventoryRef;
   /**
+   * Buy one rank of the Upgrade at this index of `upgrades.upgrades` (absent = nothing; docs/plans/delver-xp.md). Sent only from the inventory screen's
+   * Upgrades tab. Acted on in a Run while Exploring, after `equip` and `drop` and before `use`, by a present Player's Fighter that may change its inventory
+   * (`canChangeInventory`) and stands at one of the Floor's fires; refused when the Upgrade is maxed or the Player's XP does not cover it (`buyUpgrade`).
+   */
+  readonly buy?: number;
+  /**
    * In a Battle, the Troop (an index into `battle.troops`) a fallen Player chooses to come back as, or -1 for whichever ally is nearest a spawn
    * (absent = no change). Acted on only while the Player's Fighter lies fallen, before `battle.takeover.pickSeconds` (`stepBubbles`); the choice is
    * kept for later falls. An index with no Troop is ignored.
