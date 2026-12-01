@@ -70,6 +70,7 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
       revealed: withReveal(emptyReveal(plan), plan.entrance), // Stage 5: the Entrance starts revealed.
       startTick: 0,
       stats: m.config.teams.map(() => NO_STATS), // Run stats: nothing counted yet.
+      xp: 0, // docs/plans/delver-xp.md: no XP earned yet.
     });
     expect(m.duel.delver).toEqual({ floor: 1, phase: 'Exploring', pickups: m.delver!.pickups }); // Stage 4: the mirror carries the Run's pickups.
     expect('hall' in m.duel).toBe(false);

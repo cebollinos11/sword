@@ -1,6 +1,6 @@
 # Delver XP: Kills Earn XP, Spent on Upgrades at a Fire
 
-> Status: scope agreed with the user (2026-12-01); not started. Builds on the Delver Run (`docs/plans/delver.md`: Warbands, Stealth, Rest fires, the Inventory and Consumables), the Relics and Mods (`docs/plans/dungeon.md`, `src/sim/mods.ts`) and Loot Rarity (`docs/plans/loot-rarity.md`). Each Stage ends with a `### Result`, as in the other plans.
+> Status: scope agreed with the user (2026-12-01); Stage 1 done. Builds on the Delver Run (`docs/plans/delver.md`: Warbands, Stealth, Rest fires, the Inventory and Consumables), the Relics and Mods (`docs/plans/dungeon.md`, `src/sim/mods.ts`) and Loot Rarity (`docs/plans/loot-rarity.md`). Each Stage ends with a `### Result`, as in the other plans.
 
 ## Context
 A Delver Run rewards fighting only through loot, and a Warband drops loot only when its last Soldier falls (`warbandDrops`). A party that fights half a Warband and then breaks off gets nothing. A party that sneaks past every Warband to the Stairs loses little. So the best play is usually to avoid fights.
@@ -109,7 +109,7 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
 - **`CONTEXT.md`** gains **XP** and **Upgrade** (_Avoid_: level, perk, talent, skill; skill is already a Troop's).
 
 ## Stages
-- [ ] Stage 1: XP earned
+- [x] Stage 1: XP earned
 - [ ] Stage 2: Upgrades bought at a fire
 - [ ] Stage 3: the Upgrades tab, HUD and results
 - [ ] Stage 4: tuning XP and costs
@@ -122,6 +122,13 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
   - unit tests: a Plain, Elite, Boss-escort and Boss Soldier kill on each tier; an AI ally's kill earns; a death to no party blow earns nothing; a Team 0 death earns nothing;
   - a Rollback test that `xp` rolls back and resyncs;
   - the existing Delver suites green.
+
+### Result
+- `data/upgrades.json` ships `xp` (`kill` Plain 10, Elite 25, Boss 150; `tier` [1, 2, 3]) and an empty `upgrades` list. `src/tuning/upgrades.ts` parses both, the Upgrades already by every rule of How it works, 1, so Stage 2 adds data and the Simulation only. Tuning Data without the file's key parses to no XP and no Upgrades (as the Consumables do), so a hand-built raw Tuning Data still loads. `xp.kill` values are whole numbers ≥ 0; a `tier` factor is any number above 0, so Stage 4 may pick 1.5.
+- `killXp` (`src/sim/delverRun.ts`) is the rule of How it works, 2, pure and unit tested beside `countStats`; `stepDelver` sums it into `RunState.xp` (0 at the Run's start, carried across Floors) and pushes one `XpGained` per kill. A traitor's Fighter is ranked by the Warband its record says it left.
+- The HUD's Floor line ends in "· N XP" (`delverScore`).
+- The net validator accepts `xp` (a finite number ≥ 0) on a Run and refuses one missing; the Run is hashed whole, so `xp` is in every checksum. `PROTOCOL_VERSION` waits for Stage 2's bump (43 → 44): a Stage 1 peer refuses a resync from an older build, which the Tuning Data hash (the new file) already keeps apart.
+- Tests: `src/sim/delverXp.test.ts` (the parser; Plain, Elite, Boss escort and Boss on each tier; an AI ally's kill; no party blow; a Team 0 death; a traitor; a Player striking down a promoted Soldier in a real Run, its `XpGained`, a snapshot round trip and a replay with the same hashes) and a resync case in `src/net/delverMessages.test.ts`. The fast suite is green.
 
 ### Stage 2: Upgrades bought at a fire
 - The `upgrades` list, `Inventory.upgrades`, `xpSpent`, `slotSizes`, `upgradeEffects` folded in `inventoryMods`.

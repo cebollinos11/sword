@@ -1,0 +1,4 @@
+{
+  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 150 }, "tier": [1, 2, 3] },
+  "upgrades": []
+}

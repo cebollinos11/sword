@@ -91,6 +91,8 @@ describe('a Delver Run’s HUD line', () => {
     for (const floor of [3, 6, 9]) expect(delverScore(three, floor, 9)).toBe(`Floor 3 of tier ${floor / 3} (${floor} / 9) · Boss Floor`);
     const noBoss = { ...three, warbands: three.warbands.map(({ boss: _b, ...tier }) => tier) };
     expect(delverScore(noBoss, 3, 9)).toBe('Floor 3 of tier 1 (3 / 9)');
+    expect(delverScore(three, 3, 9, 125)).toBe('Floor 3 of tier 1 (3 / 9) · Boss Floor · 125 XP');
+    expect(delverScore(three, 1, 9, 0)).toBe('Floor 1 of tier 1 (1 / 9) · 0 XP');
   });
 
   it('follows floorsPerTier', () => {

@@ -248,8 +248,16 @@ export interface BossBeatenEvent {
   readonly floor: number;
 }
 
+/** A kill earned the Delver party `amount` XP (docs/plans/delver-xp.md), the Run's XP now `total`; the fallen lay at `at`. Render only. */
+export interface XpGainedEvent {
+  readonly type: 'XpGained';
+  readonly amount: number;
+  readonly total: number;
+  readonly at: PickupAt;
+}
+
 /** Match-level events of one Match Tick. Duel events stay on `duel.events`. */
-export type MatchEvent = DuelStartEvent | MatchEndEvent | RunEndEvent | RestedEvent | ItemDroppedEvent | ItemTakenEvent | ItemUsedEvent | StairsTakenEvent | RevivedEvent | WarbandWipedEvent | BossBeatenEvent | RoutEvent | BattleEndEvent;
+export type MatchEvent = DuelStartEvent | MatchEndEvent | RunEndEvent | RestedEvent | ItemDroppedEvent | ItemTakenEvent | ItemUsedEvent | StairsTakenEvent | RevivedEvent | WarbandWipedEvent | XpGainedEvent | BossBeatenEvent | RoutEvent | BattleEndEvent;
 
 /**
  * THE Takeover seam: an AI has taken over Player Fighter `fighter` of a Run or a Battle (the Rollback session applies it on every peer at the Takeover

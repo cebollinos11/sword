@@ -18,9 +18,9 @@ import { stepCrowd, type CrowdState } from './crowd';
 import { battleMapOf } from './destinations';
 import { arenaTuning, floorOf, runFloorArena } from './delver/world';
 import { deployWarbands, warbandHomes } from './delver/warbands';
-import { isBossFloor } from './delver/troops';
+import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
-import { BOSS, warbandBrain } from './warband';
+import { BOSS, PLAIN, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
 import type { Rect } from '../mapEditor/source';
 import { runSeed } from './dungeon';
@@ -34,7 +34,7 @@ import { placeDrop, takePickups, type Pickup } from './pickups';
 import type { Placement } from './skeleton';
 import type { FighterState, SimDelver, DelverPhase, SimState } from './state';
 import { createInitialState, standingFighter, step } from './step';
-import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorsOnFloor, type TraitorState } from './delverTraitors';
+import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
 
 /** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Players took its heal. */
 export interface RestUse {
@@ -88,6 +88,54 @@ export interface RunState {
   readonly traitors?: readonly TraitorState[];
   /** One per party Fighter (`config.teams` order): its kills, Boss kills, revives and friendly hits over the whole Run (`countStats`). Nothing in the Simulation reads it. */
   readonly stats: readonly RunStats[];
+  /** The XP the party earned over the whole Run (docs/plans/delver-xp.md): one number, as every Player earns the same (`killXp`). A Player's balance is this less what it spent. */
+  readonly xp: number;
+}
+
+/** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
+export interface XpGain {
+  readonly amount: number;
+  readonly at: { readonly x: number; readonly y: number; readonly z: number };
+}
+
+/**
+ * The XP this Tick's kills earn the party (docs/plans/delver-xp.md, How it works 2), one entry per kill in event order: each Death of a Fighter not on
+ * Team 0 (in `before`, the Pool before the step) whose `killerOf` is a Team 0 Fighter earns `xp.kill[rank] × xp.tier[tier]`. The rank is `Boss` for the
+ * Boss Soldier (Crowd index `boss`), else its Warband's: `Elite` for an elite Warband's and the Boss Warband's other Soldiers, `Plain` for the rest (and for a
+ * Fighter of no Warband). A traitor's Fighter is its Soldier's (`traitors`, its record's Warband). The tier is Floor `floor`'s. `at` is where the fallen lies in
+ * `after`. Pure.
+ */
+export function killXp(
+  tuning: Pick<TuningData, 'upgrades' | 'delver'>,
+  config: Pick<MatchConfig, 'teams' | 'traitors'>,
+  floor: number,
+  sim: readonly SimEvent[],
+  before: readonly FighterState[],
+  after: readonly FighterState[],
+  crowd: CrowdState,
+  boss: number,
+  traitors: readonly TraitorState[] | undefined,
+): XpGain[] {
+  const out: XpGain[] = [];
+  const { kill, tier } = tuning.upgrades.xp;
+  const factor = tier[tierOf(tuning.delver, floor) - 1] ?? 1;
+  for (const e of sim) {
+    if (e.type !== 'Death') continue;
+    const f = before[e.fighter];
+    if (!f || f.team === 0) continue;
+    const by = killerOf(sim, e.fighter);
+    if (by < 0 || before[by]?.team !== 0) continue;
+    const j = traitorOf(config, e.fighter);
+    const record = j >= 0 ? traitors?.[j] : undefined;
+    const soldier = record ? record.soldier : (f.soldier?.index ?? -1);
+    const band = record ? record.warband : soldier >= 0 ? (crowd.squad[soldier] ?? -1) : -1;
+    const rank = boss >= 0 && soldier === boss ? 'Boss' : band >= 0 && crowd.warbands && crowd.warbands.rank[band] !== PLAIN ? 'Elite' : 'Plain';
+    const amount = kill[rank] * factor;
+    if (amount <= 0) continue;
+    const lay = after[e.fighter] ?? f;
+    out.push({ amount, at: { x: lay.position.x, y: lay.y, z: lay.position.z } });
+  }
+  return out;
 }
 
 /**
@@ -174,7 +222,7 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
  * The Run on entering Floor `floor` (`plan` its plan): Exploring, nothing counted, one unspent fire per fire of the Floor, no Warband wiped, and
  * `pickups` lying (the Floor's pedestals, `treasurePickups`; whatever lay on the Floor before is gone).
  */
-export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats'>, floor: number, plan: FloorPlan, pickups: readonly Pickup[]): RunState {
+export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp'>, floor: number, plan: FloorPlan, pickups: readonly Pickup[]): RunState {
   return {
     floor,
     floors: run.floors,
@@ -189,6 +237,7 @@ export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' |
     ...(run.away === undefined ? {} : { away: run.away }),
     ...(run.traitors === undefined ? {} : { traitors: run.traitors }),
     stats: run.stats,
+    xp: run.xp,
   };
 }
 
@@ -319,7 +368,7 @@ export function withMirror(duel: SimState, run: RunState): SimState {
 }
 
 /** The Run on entering Floor `floor` with its Duel: the plan's pedestals for each present Player, and the Duel's mirror set. */
-function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats'>, floor: number, duel: SimState): { run: RunState; duel: SimState } {
+function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp'>, floor: number, duel: SimState): { run: RunState; duel: SimState } {
   const plan = floorOf(tuning, duel.arena)!.plan;
   // The traitors watch their current delay on each new Floor: their Soldiers went with the old one.
   const traitors = run.traitors ? traitorsOnFloor(tuning, run.traitors) : undefined;
@@ -330,7 +379,7 @@ function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState,
 /** The Floor's Run and Duel at its start, for `createMatch` (Floor 1, or the dev `delverStart` Floor; nobody away). */
 export function firstFloor(tuning: TuningData, config: MatchConfig, floors: number, duel: SimState, floor = 1): { run: RunState; duel: SimState } {
   const traitors = freshTraitors(tuning, config);
-  return startFloor(tuning, config, { floors, startTick: 0, beaten: 0, ...(traitors ? { traitors } : {}), stats: config.teams.map(() => NO_STATS) }, floor, duel);
+  return startFloor(tuning, config, { floors, startTick: 0, beaten: 0, ...(traitors ? { traitors } : {}), stats: config.teams.map(() => NO_STATS), xp: 0 }, floor, duel);
 }
 
 /** The Boss Warband's index (Squad of the Floor's Crowd), or -1 on a Floor with none. */
@@ -413,12 +462,19 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   let duel = step(bubbled, intents, t0);
   if (traitors) traitors = countTraitorKills(traitors, duel.events, config);
   const bossBand = bossWarband(bubbled.crowd!);
-  const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossBand >= 0 ? bubbled.crowd!.squad.indexOf(bossBand) : -1);
+  const bossIndex = bossBand >= 0 ? bubbled.crowd!.squad.indexOf(bossBand) : -1;
+  const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex);
+  // The kills' XP, shared by the party (docs/plans/delver-xp.md).
+  let xp = run.xp;
+  for (const gain of killXp(tuning, config, run.floor, duel.events, bubbled.fighters, duel.fighters, bubbled.crowd!, bossIndex, traitors)) {
+    xp += gain.amount;
+    events.push({ type: 'XpGained', amount: gain.amount, total: xp, at: gain.at });
+  }
   const map = battleMapOf(t0.battle, duel.arena);
   const homes = warbandHomes(floorOf(tuning, duel.arena)!.plan);
   duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered), map, warbandBrain(homes, tuning.delver)) };
   let { score, nextDuelTick, status } = match;
-  let next: RunState = traitors === run.traitors && counted === run.stats ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted };
+  let next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
   // The Run is won: its Duel ends as a Duel's end would leave it.
   const win = (): void => {
     status = { status: 'Over', winner: 0, tick };

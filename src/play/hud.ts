@@ -144,12 +144,13 @@ export function hpText(hp: number): string {
 
 /**
  * A Delver Run's line under the top of the screen: `Floor 2 of tier 1 (2 / 9)`, and `Boss Floor` after it on a Boss Floor (the last of a tier
- * that has a Boss). `floor` is 1-based, the Floors of a tier `delver.floorsPerTier`.
+ * that has a Boss), then the party's `xp` when given (`RunState.xp`, docs/plans/delver-xp.md). `floor` is 1-based, the Floors of a tier `delver.floorsPerTier`.
  */
-export function delverScore(delver: DelverTuning, floor: number, floors: number): string {
+export function delverScore(delver: DelverTuning, floor: number, floors: number, xp?: number): string {
   const inTier = ((floor - 1) % delver.floorsPerTier) + 1;
   const line = `Floor ${inTier} of tier ${tierOf(delver, floor)} (${floor} / ${floors})`;
-  return isBossFloor(delver, floor) ? `${line} · Boss Floor` : line;
+  const boss = isBossFloor(delver, floor) ? `${line} · Boss Floor` : line;
+  return xp === undefined ? boss : `${boss} · ${Math.floor(xp)} XP`;
 }
 
 /** A Run's Bosses part of its results, "Bosses b / B", or none (a Tuning without a Boss). */
@@ -407,7 +408,7 @@ export class Hud {
     this.daggerIcons.forEach((icon, i) => icon.classList.toggle('spent', i >= (mine?.daggers ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
     const tuning = this.matchTuning ?? this.tuning;
-    this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
+    this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, match.delver.xp) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.mapButton.hidden = !match.delver;
     this.map.setMe(me);
     this.map.update(match, tuning);

@@ -23,6 +23,7 @@ import dungeonJson from '../../data/dungeon.json';
 import delverJson from '../../data/delver.json';
 import relicsJson from '../../data/relics.json';
 import consumablesJson from '../../data/consumables.json';
+import upgradesJson from '../../data/upgrades.json';
 import battleJson from '../../data/battle.json';
 import { parseArena, parseArenaSelection, type ArenaGeometry, type ArenaSelection } from './arena';
 export { MAX_FLOOR_TROOPS };
@@ -33,6 +34,7 @@ export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, rarityPrefabs,
 export { parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate };
 import { parseRelicEffects, parseRelics, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
 import { parseConsumables, type ConsumableTuning } from './consumables';
+import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
@@ -52,6 +54,8 @@ export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNT
 export { atLeast, carriedRarity, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
+export type { UpgradeSlot, UpgradesTuning, UpgradeTuning, XpRank, XpTuning } from './upgrades';
+export { noUpgrades, parseUpgrades, UPGRADE_SLOTS, XP_RANKS } from './upgrades';
 export { applyBattleKnobs, armySizeCap, BATTLE_KNOB_KEYS, battleMapPicked, LOBBY_KEYS, parseMapLobby, bubbleSlots, MAX_MAP_NAME, standardArmySize, deployLayout, MAX_OBJECTIVES, MAX_SQUAD_PLACES, maxArmySize, maxEngageReach, MAX_TROOPS, parseBattle, parseBattleMap, parseBattleKnobs, squadSizes, startingTickets, troopBodies, type BattleKnobs, type BattleMapLobby, type BattleMapTuning, type BattleTuning, type BattlefieldTuning, type BubbleSlots, type BubbleTuning, type CommanderTuning, type CrowdTuning, type DeployLayout, type DeployTuning, type LevelsTuning, type ObjectiveSite, type ObjectivesTuning, type RingTuning, type RoutTuning, type SlotsTuning, type SoldierTuning, type SquadTuning, type TicketsTuning, type TroopTuning, type WallBlock } from './battle';
 export type { ArenaGeometry, ArenaPoint, ArenaSelection, SpawnPoint, WalkSurface, WallSegment } from './arena';
 export { parseArena, stairCount, stairHeight, STEP_RISE, surfacePlane } from './arena';
@@ -631,6 +635,8 @@ export interface TuningData {
   readonly relics: readonly RelicTuning[];
   /** Every Consumable, in file order (data/consumables.json, docs/plans/delver.md Stage 10): used once from a Relic slot. */
   readonly consumables: readonly ConsumableTuning[];
+  /** What a kill earns the party (XP) and the Upgrades XP buys at a fire (data/upgrades.json, docs/plans/delver-xp.md). */
+  readonly upgrades: UpgradesTuning;
   /** A Battle's armies, Battlefield, Crowd and Rout (data/battle.json): docs/plans/big-battle.md. */
   readonly battle: BattleTuning;
   readonly skeleton: SkeletonTuning;
@@ -1113,6 +1119,7 @@ export function parseTuningData(raw: unknown): TuningData {
     dungeon,
     relics,
     consumables,
+    upgrades: root.upgrades === undefined ? noUpgrades(delver.tiers) : parseUpgrades(root.upgrades, delver.tiers),
     delver,
     battle,
     skeleton,
@@ -1234,6 +1241,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     },
     relics: relicsJson,
     consumables: consumablesJson,
+    upgrades: upgradesJson,
     battle: {
       ...battleJson,
       maps: Object.fromEntries(

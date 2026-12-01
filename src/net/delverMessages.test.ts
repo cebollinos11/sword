@@ -222,6 +222,18 @@ describe('Peer message validation: a Delver Run', () => {
     }
   });
 
+  it("carries a Delver Run's XP through a resync (docs/plans/delver-xp.md), and refuses a missing or malformed one", () => {
+    const { state, ai } = delverResync(10);
+    const run = state.delver!;
+    expect(run.xp).toBe(0);
+    const lay = (edit: Record<string, unknown>): MatchState => ({ ...state, delver: { ...run, ...edit } }) as unknown as MatchState;
+    for (const good of [lay({ xp: 0 }), lay({ xp: 275 }), lay({ xp: 37.5 })]) {
+      const message = resync(good, ai);
+      expect(parseNetMessage(message), String(good.delver!.xp)).toEqual(message);
+    }
+    for (const bad of [lay({ xp: undefined }), lay({ xp: -10 }), lay({ xp: 'x' }), lay({ xp: Number.NaN })]) expect(parseNetMessage(resync(bad, ai)), String(bad.delver!.xp)).toBeNull();
+  });
+
   it('refuses a Run mark on a Match that is not one (a Duels state), and a Run without its own or with a Hall-graph Run beside it', () => {
     const { state, ai } = delverResync(10);
     const duels = JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, seed: 3 }))) as MatchState;

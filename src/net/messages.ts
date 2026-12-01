@@ -697,7 +697,10 @@ function isDelverRun(v: unknown, players: readonly number[]): boolean {
     isPickups(v.pickups, players) &&
     isTick(v.startTick) &&
     (v.away === undefined || (isAway(v.away) && (v.away as number[]).every((i) => players.includes(i)))) &&
-    isArrayOf(v.stats, (r) => isObject(r) && Object.keys(r).length === 4 && isTick(r.kills) && isTick(r.bosses) && isTick(r.revived) && isTick(r.friendlyHits) && (r.bosses as number) <= (r.kills as number))
+    isArrayOf(v.stats, (r) => isObject(r) && Object.keys(r).length === 4 && isTick(r.kills) && isTick(r.bosses) && isTick(r.revived) && isTick(r.friendlyHits) && (r.bosses as number) <= (r.kills as number)) &&
+    typeof v.xp === 'number' &&
+    Number.isFinite(v.xp) &&
+    v.xp >= 0
   );
 }
 
