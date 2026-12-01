@@ -1,6 +1,6 @@
 # Delver XP: Kills Earn XP, Spent on Upgrades at a Fire
 
-> Status: scope agreed with the user (2026-12-01); Stages 1 to 3 done. Builds on the Delver Run (`docs/plans/delver.md`: Warbands, Stealth, Rest fires, the Inventory and Consumables), the Relics and Mods (`docs/plans/dungeon.md`, `src/sim/mods.ts`) and Loot Rarity (`docs/plans/loot-rarity.md`). Each Stage ends with a `### Result`, as in the other plans.
+> Status: scope agreed with the user (2026-12-01); Stages 1 to 4 done (Stage 4: the Boss kill 150 → 100 XP; costs and the rest kept). Builds on the Delver Run (`docs/plans/delver.md`: Warbands, Stealth, Rest fires, the Inventory and Consumables), the Relics and Mods (`docs/plans/dungeon.md`, `src/sim/mods.ts`) and Loot Rarity (`docs/plans/loot-rarity.md`). Each Stage ends with a `### Result`, as in the other plans.
 
 ## Context
 A Delver Run rewards fighting only through loot, and a Warband drops loot only when its last Soldier falls (`warbandDrops`). A party that fights half a Warband and then breaks off gets nothing. A party that sneaks past every Warband to the Stairs loses little. So the best play is usually to avoid fights.
@@ -43,7 +43,7 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
 **1. Tuning Data** (`data/upgrades.json`, new; `src/tuning/upgrades.ts`, new):
 ```json
 {
-  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 150 }, "tier": [1, 2, 3] },
+  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 100 }, "tier": [1, 2, 3] },
   "upgrades": [
     { "name": "Relic Slot", "slot": "equippedRelics", "perRank": 1, "costs": [250, 600] },
     { "name": "Pack Slot", "slot": "relics", "perRank": 1, "costs": [80, 140, 220] },
@@ -112,7 +112,7 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
 - [x] Stage 1: XP earned
 - [x] Stage 2: Upgrades bought at a fire
 - [x] Stage 3: the Upgrades tab, HUD and results
-- [ ] Stage 4: tuning XP and costs
+- [x] Stage 4: tuning XP and costs
 
 ### Stage 1: XP earned
 - `data/upgrades.json` with `xp` (the `upgrades` list may be empty in this Stage), its parser and tests.
@@ -174,6 +174,34 @@ We want killing to pay, kill by kill, so the loop becomes: **fight while healthy
   - a party that mostly sneaks has about half that.
 - The numbers here are starting values, so this Stage changes data only.
 - **Done**: the counts and the chosen numbers written in its Result.
+
+### Result
+- **How it was counted**: a throwaway slow test (not kept: this Stage changes data only) played full 9-Floor Runs offline on the shipped Tuning, five Run seeds (`gen:greybox:` 4242, 101, 777, 31337, 2026, the Warband soak's), Match seed 7. The party: a Player's Fighter on the Delver pilot (Hard) and two Expert Ally AIs. Offline this stands in for Stage 8a's all-AI party (two Expert allies), which a Match fields only beside a traitor; the pilot fights every promoted enemy near and walks through Warbands, so it is the party that "fights what it meets". It counted each `XpGained` by Floor, rank and tier, and read the Run's XP when the pilot first stood at each fire (`fireAt`).
+- **The party had to be immortal** (`withImmortalParty`, after each step). Mortal, the same party fell on Floor 4 to 6 on every seed (tier 2's Warbands, with no Upgrades bought, no Consumables used and no Relics chosen), which is a balance question for the Run, not this Stage's. Immortal, every seed won in 31 to 41 minutes.
+- **Kills a Floor** (Plain / Elite / Boss, immortal, the five seeds):
+
+  | Floor (tier) | 1 (1) | 2 (1) | 3 (1, Boss) | 4 (2) | 5 (2) | 6 (2, Boss) | 7 (3) | 8 (3) | 9 (3, Boss) |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Plain | 5–11 | 2–6 | 0–6 | 0–15 | 2–12 | 8–15 | 6–19 | 0–10 | 6–16 |
+  | Elite | 0–3 | 0–3 | 2 | 0–3 | 0–2 | 2 | 0–3 | 0–3 | 3 |
+  | Boss | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 1 |
+
+  About 9 to 14 kills on a tier-1 Floor, 12 to 18 on tiers 2 and 3 (out of 9 to 38 Soldiers). Each Boss Floor's Boss Warband (the Boss and two Elite escorts) is always wiped: its Stairs are gated.
+- **The starting numbers** (Boss 150) gave the fighting party 1605 to 2710 XP at Floor 8's fire (median 1915): 13 to 17 ranks, bought cheapest first. But the two Boss Warbands a sneaking party cannot avoid (Floors 3 and 6, `(150 + 2 × 25) × tier` = 200 + 400) were already 600 XP, 7 ranks: with any other kill, a sneaking party passed half.
+- **Chosen**: `xp.kill` Plain 10, Elite 25, **Boss 100**; `xp.tier` [1, 2, 3]; every Upgrade's costs as in the Decisions table. On the five seeds, the XP at each fire (re-run on the new numbers):
+
+  | Seed | Floor 2 | Floor 4 | Floor 6 | Floor 8 | ranks by Floor 8's fire | Run total |
+  |---|---|---|---|---|---|---|
+  | 4242 | 125 | 485 | 925 | 1890 | 14 | 2865 |
+  | 101 | 195 | 420 | 920 | 1750 | 14 | 2980 |
+  | 777 | 205 | 415 | 615 | 1455 | 12 | 2655 |
+  | 31337 | 90 | 355 | 795 | 1765 | 14 | 2590 |
+  | 2026 | 60 | 675 | 1005 | 2560 | 17 | 3265 |
+
+  - **A fighting party**: 12 to 17 ranks, median 14, in the 12 to 15 asked for. The ranks are counted cheapest first (25 ranks sorted by cost: 60, 80, 80, 90, 100, 100, 110, 130, … so 14 ranks cost 1750), the most XP can buy; a Player saving for Strength or a Relic Slot buys a rank or two fewer.
+  - **A sneaking party**: the Boss Warbands of Floors 3 and 6 now give `(100 + 2 × 25) × tier` = 150 + 300 = 450 XP, 5 ranks. A party that also fights a fifth of what the fighting party does (about 260 XP more, median) has about 710: 7 ranks, half of 14. There is no sneaking pilot, so this is reckoned from the counts, not played.
+  - The tier factors stay [1, 2, 3]: tier 3's Floors 7 and 8 earn about half of what is spent at Floor 8's fire, so the last fire is the big shop, and Floor 9's XP (about 700 to 1000) is never spent (the results screen's "unspent").
+- **Tests**: `src/sim/delverXp.test.ts` pinned the shipped `xp` (Boss 100 now); its rank-and-tier case reads the shipped kill values and tier factors instead of repeating them. The fast suite is green (3859 passed), and typecheck. No golden moved.
 
 ## Later
 - **Bonus XP for an Unaware kill** (a promoted Soldier of a Warband that has not spotted the party), so Stealth and killing reward each other.

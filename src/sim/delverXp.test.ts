@@ -19,7 +19,7 @@ const ARENA = 'gen:greybox:4242';
 
 describe('XP Tuning Data (data/upgrades.json)', () => {
   it('loads the repo file, and parsing its own output gives it back', () => {
-    expect(shipped.upgrades.xp).toEqual({ kill: { Plain: 10, Elite: 25, Boss: 150 }, tier: [1, 2, 3] });
+    expect(shipped.upgrades.xp).toEqual({ kill: { Plain: 10, Elite: 25, Boss: 100 }, tier: [1, 2, 3] });
     expect(parseUpgrades(shipped.upgrades, shipped.delver.tiers)).toEqual(shipped.upgrades);
   });
 
@@ -62,11 +62,12 @@ describe('XP earned by kills (killXp)', () => {
 
   it('earns a Plain, Elite, Boss escort and Boss kill its rank times its tier, on each tier', () => {
     // Floors 1, 4 and 7 are tiers 1, 2 and 3 (three Floors a tier).
-    for (const [floor, factor] of [[1, 1], [4, 2], [7, 3]] as const) {
-      expect(earned(0, floor), `Plain, Floor ${floor}`).toEqual([10 * factor]);
-      expect(earned(2, floor), `Elite, Floor ${floor}`).toEqual([25 * factor]);
-      expect(earned(5, floor), `Boss escort, Floor ${floor}`).toEqual([25 * factor]);
-      expect(earned(BOSS_SOLDIER, floor), `Boss, Floor ${floor}`).toEqual([150 * factor]);
+    const { kill, tier } = shipped.upgrades.xp;
+    for (const [floor, factor] of [[1, tier[0]!], [4, tier[1]!], [7, tier[2]!]] as const) {
+      expect(earned(0, floor), `Plain, Floor ${floor}`).toEqual([kill.Plain * factor]);
+      expect(earned(2, floor), `Elite, Floor ${floor}`).toEqual([kill.Elite * factor]);
+      expect(earned(5, floor), `Boss escort, Floor ${floor}`).toEqual([kill.Elite * factor]);
+      expect(earned(BOSS_SOLDIER, floor), `Boss, Floor ${floor}`).toEqual([kill.Boss * factor]);
     }
   });
 

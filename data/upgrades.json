@@ -1,5 +1,5 @@
 {
-  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 150 }, "tier": [1, 2, 3] },
+  "xp": { "kill": { "Plain": 10, "Elite": 25, "Boss": 100 }, "tier": [1, 2, 3] },
   "upgrades": [
     { "name": "Relic Slot", "slot": "equippedRelics", "perRank": 1, "costs": [250, 600] },
     { "name": "Pack Slot", "slot": "relics", "perRank": 1, "costs": [80, 140, 220] },
