@@ -1,6 +1,7 @@
 import type { CrowdState, MatchState, SimEvent, SimState, Vec3 } from '../sim';
 import type { TuningData } from '../tuning';
-import { crowdCues, crowdFighting, matchCues, soundCues, type SoundCue } from './cues';
+import { arenaTuning } from '../sim/delver';
+import { crowdCues, crowdFighting, matchCues, soundCues, type SoundCue, type SpotterTroop } from './cues';
 import type { Ears } from './spatial';
 
 /** Something that can make a sound for a cue (WebAudio in the browser, a recorder in tests). */
@@ -74,8 +75,11 @@ export class SimAudio {
     this.play(soundCues(events, state, tuning));
   }
 
-  /** For a loop driving a Match: the Match Tick keeps counting across Duels, the Duel's own Tick does not. */
-  onMatchTick(match: MatchState): void {
+  /**
+   * For a loop driving a Match: the Match Tick keeps counting across Duels, the Duel's own Tick does not. `floorTuning` (the Tuning Data the
+   * Match is played with) gives a Delver Floor's Troops, so a Warband calls out from its Boss or its most skilled Soldier (`warbandSpotter`).
+   */
+  onMatchTick(match: MatchState, floorTuning?: TuningData): void {
     if (!this.reach(match.tick)) return;
     const own = matchCues(match.events);
     const won = own.filter((c) => c.sound === 'MatchEnd');
@@ -83,13 +87,13 @@ export class SimAudio {
     // A Match won this Tick plays its fanfare instead of the Duel's gong.
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);
-    this.hearCrowd(match.duel.crowd, match.duel.fighters);
+    this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : []);
   }
 
   /** A Battle's Crowd this Tick: its blows and falls since the last Tick played, and where it fights now. */
-  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters']): void {
+  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[]): void {
     if (!crowd && !this.lastCrowd) return;
-    this.play(crowdCues(this.lastCrowd, crowd, fighters));
+    this.play(crowdCues(this.lastCrowd, crowd, fighters, troops));
     this.player.setCrowd?.(this.muted ? [] : crowdFighting(crowd));
     this.lastCrowd = crowd;
   }

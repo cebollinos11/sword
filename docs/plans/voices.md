@@ -33,7 +33,8 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   - A Fighter's Body comes from `Renderer.bodyOf`, so an AI's random Body speaks as it looks.
   - A Crowd Soldier's comes from its Troop (`soldierBody`, or on a Delver Floor `floorBodyOf`).
   - The Simulation knows nothing of this: its events stay the same and every peer hears the same pack.
-- **The Warband's call** comes from the Soldier its Spotted Mark is over (`warbandSpotter`), in that Soldier's Voice and from where it
+- **The Warband's call** comes from the Soldier its Spotted Mark is over (`warbandSpotter`: its Boss while it lives, else its most skilled Soldier, the one nearest
+  the Fighter it chases among those), in that Soldier's Voice and from where it
   stands. The `spottedGap` rule still applies: Warbands spotting together call out once.
 - **One line per speaker at a time** (`WebAudioPlayer.speak`):
   - A new line (a death, a cry) cuts off what the speaker was saying, with a short fade.
