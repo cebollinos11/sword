@@ -7,7 +7,7 @@ import { secondsToTicks } from './constants';
 import { stepCrowd, walkDistance, walkField, type CrowdFighter, type CrowdState } from './crowd';
 import { battleMapOf, clearanceAt, fieldDistance, fieldToward, inSight, oneField } from './destinations';
 import { brainTicks, COLUMN, LOOSE, stepWarbands, warbandBrain } from '.';
-import { CHASE, GUARD, PATROL, RETURN, type WarbandState } from './warband';
+import { CHASE, GUARD, inView as inCone, PATROL, RETURN, type WarbandState } from './warband';
 import { flatFloors, flatRooms, fullFloors, noSetPieces } from './delver/flat.testdata';
 
 const tuning = flatFloors(flatRooms(loadTuningData()));
@@ -105,21 +105,23 @@ function homeField(s: Scene, crowd: CrowdState, q: number) {
 const fromHome = (s: Scene, crowd: CrowdState, q: number, x = crowd.squads.x[q]!, z = crowd.squads.z[q]!): number => walkDistance(homeField(s, crowd, q), x, z, groundOf(s.battle, s.field, x, z, 0));
 
 /** Whether any living Soldier of Warband q in the Crowd sees a party Fighter at (x, z): the brain's rule (flat within `sight`, feet no more than `levels.promote` apart, in sight past the Walls). */
-function seen(s: Scene, crowd: CrowdState, q: number, x: number, z: number): boolean {
+function seen(s: Scene, crowd: CrowdState, q: number, x: number, z: number, all = false): boolean {
   const f = party(s, x, z);
   return members(crowd, q).some((i) => {
     if (!crowd.alive[i]) return false;
     const sy = soldierHeight(s.field, crowd.surface[i]!, crowd.x[i]!, crowd.z[i]!);
-    return Math.hypot(crowd.x[i]! - x, crowd.z[i]! - z) <= s.rules.sight && Math.abs(sy - f.y!) <= s.battle.levels.promote && inSight(s.map.fields, crowd.x[i]!, crowd.z[i]!, x, z, 0, sy, f.y!);
+    // An unaware Warband sees only in its Soldiers' view cones (and `sense` all round).
+    const cone = !all && (crowd.warbands!.mode[q] === GUARD || crowd.warbands!.mode[q] === PATROL);
+    return inCone(s.rules, crowd.x[i]!, crowd.z[i]!, crowd.heading[i]!, x, z, cone) && Math.abs(sy - f.y!) <= s.battle.levels.promote && inSight(s.map.fields, crowd.x[i]!, crowd.z[i]!, x, z, 0, sy, f.y!);
   });
 }
 
-/** Whether `seen` holds for a Soldier of Warband q moved up to 1.5 m either way: a spot a Soldier cannot come to see by settling into its place. */
+/** Whether `seen` holds, all round (as its Soldiers may turn), for a Soldier of Warband q moved up to 1.5 m either way: a spot a Soldier cannot come to see by settling into its place. */
 function seenNear(s: Scene, crowd: CrowdState, q: number, x: number, z: number): boolean {
   for (const dx of [-1.5, 0, 1.5])
     for (const dz of [-1.5, 0, 1.5]) {
       const shifted = { ...crowd, x: crowd.x.map((v, i) => (crowd.squad[i] === q ? v + dx : v)), z: crowd.z.map((v, i) => (crowd.squad[i] === q ? v + dz : v)) };
-      if (seen(s, shifted, q, x, z)) return true;
+      if (seen(s, shifted, q, x, z, true)) return true;
     }
   return false;
 }
@@ -248,7 +250,8 @@ describe('the Warband brain', { timeout: TIMEOUT }, () => {
   });
 
   it('switches to the other party Fighter it sees when its own is gone, and returns when none is left', () => {
-    const s = scene(1);
+    // All round (a 360° cone): the Soldiers turn as they settle, and this is about whom it chases, not where it looks.
+    const s = scene(1, 1, 1, { sightCone: 360 });
     const q = firstOf(s.crowd, GUARD);
     const near = inView(s, s.crowd, q, 6, 9);
     const far = spots(s, s.crowd, q, s.crowd.squads.x[q]!, s.crowd.squads.z[q]!, 14).find((p) => Math.hypot(p.x - s.crowd.squads.x[q]!, p.z - s.crowd.squads.z[q]!) >= 11 && seen(s, s.crowd, q, p.x, p.z))!;
@@ -659,5 +662,51 @@ describe('wandering guards', { timeout: TIMEOUT }, () => {
     const { far, left } = strays(s, 30);
     expect(left).toBe(false);
     for (const d of far) expect(d).toBeLessThan(0.5);
+  });
+});
+
+describe('Stealth: the view cone', { timeout: TIMEOUT }, () => {
+  const rules = { sight: 16, sightCone: 120, sense: 3 };
+
+  it('an unaware Soldier sees within sight only inside its cone, and within sense all round', () => {
+    // Facing +z (yaw 0).
+    expect(inCone(rules, 0, 0, 0, 0, 10, true)).toBe(true);
+    // 59° off its facing: inside the 120° cone; 61°: outside.
+    const at = (deg: number, d: number) => [Math.sin((deg * Math.PI) / 180) * d, Math.cos((deg * Math.PI) / 180) * d] as const;
+    expect(inCone(rules, 0, 0, 0, ...at(59, 10), true)).toBe(true);
+    expect(inCone(rules, 0, 0, 0, ...at(61, 10), true)).toBe(false);
+    // Straight behind: unseen past sense, sensed within it.
+    expect(inCone(rules, 0, 0, 0, 0, -5, true)).toBe(false);
+    expect(inCone(rules, 0, 0, 0, 0, -2.9, true)).toBe(true);
+    // Never past sight, cone or not.
+    expect(inCone(rules, 0, 0, 0, 0, 16.1, true)).toBe(false);
+    expect(inCone(rules, 0, 0, 0, 0, -16.1, false)).toBe(false);
+    // Without the cone (an aware Warband), or with no facing, all round.
+    expect(inCone(rules, 0, 0, 0, 0, -10, false)).toBe(true);
+    expect(inCone(rules, 0, 0, NaN, 0, -10, true)).toBe(true);
+    // Turned: facing +x, a body at +x is seen and one at +z (90° off) is not.
+    expect(inCone(rules, 0, 0, Math.PI / 2, 10, 0, true)).toBe(true);
+    expect(inCone(rules, 0, 0, Math.PI / 2, 0, 10, true)).toBe(false);
+  });
+
+  it('a guard does not see a party Fighter behind all its Soldiers, sees one inside the cone, and a chasing one sees all round', () => {
+    const s = scene(1);
+    const q = firstOf(s.crowd, GUARD);
+    const ids = members(s.crowd, q);
+    const at = inView(s, s.crowd, q, 6, 12);
+    const ax = s.crowd.squads.x[q]!;
+    const az = s.crowd.squads.z[q]!;
+    /** The Crowd with Warband q's Soldiers all facing yaw `h`. */
+    const facing = (c: CrowdState, h: number): CrowdState => ({ ...c, heading: c.heading.map((v, i) => (ids.includes(i) ? h : v)) });
+    // Facing the spot (from the anchor) it sees it; facing away it does not (the spot is further than sense from every Soldier).
+    const toward = Math.atan2(at.x - ax, at.z - az);
+    for (const i of ids) expect(Math.hypot(s.crowd.x[i]! - at.x, s.crowd.z[i]! - at.z)).toBeGreaterThan(s.rules.sense);
+    const think = (c: CrowdState) => stepWarbands(c, q % PERIOD(s), s.battle, s.map, [party(s, at.x, at.z)], s.homes, s.rules).warbands.mode[q];
+    expect(think(facing(s.crowd, toward))).toBe(CHASE);
+    expect(think(facing(s.crowd, toward + Math.PI))).toBe(GUARD);
+    // Already chasing, it keeps sight of the Fighter behind it.
+    const chasing = setWarband(facing(s.crowd, toward + Math.PI), q, { mode: CHASE, chased: 0, seen: 0 });
+    const kept = stepWarbands(chasing, q % PERIOD(s), s.battle, s.map, [party(s, at.x, at.z)], s.homes, s.rules).warbands;
+    expect([kept.mode[q], kept.seen[q]]).toEqual([CHASE, q % PERIOD(s)]);
   });
 });

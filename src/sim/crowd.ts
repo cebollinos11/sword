@@ -40,6 +40,7 @@ import { battleArenaName, groundOf, pushOutOfBlocks, soldierHeight } from './bat
 import { planOrders } from './commander';
 import { TICK_SECONDS } from './constants';
 import { battleMapOf, clearanceBelow, descend, fieldDistance, fieldToward, inSight, oneField, toward, type BattleMap, type DestinationFields } from './destinations';
+import { soldierUnaware } from './warband';
 import { captureTicks, createObjectives, drainDue, drainTickets, limitLoser, limitTicks, planTicks, stepObjectives, type ObjectiveState } from './objectives';
 import { sameLevel, trace, walkTo } from './levels';
 import { createRng, nextFloat, type RngState } from './rng';
@@ -427,6 +428,8 @@ export interface CrowdFighter {
    * party Fighter they chased and a promoted Soldier's Fighter (`CrowdState.slot`). Absent in a Battle, which never reads it.
    */
   readonly slot?: number;
+  /** Its facing (yaw), for a Floor's Warbands' view cones (`inView`): a promoted Soldier's. Absent: it sees all round. */
+  readonly facing?: number;
 }
 
 /**
@@ -518,7 +521,8 @@ let ringOf = new Int32Array(0);
  * waiting enemy not yet given one (the lower index on a tie). With `ys` (each Soldier's height, on a map of several levels), only those no
  * further above or below its Player than Promotion reaches (`levels.promote`) wait. Whether any Soldier has a spot.
  * On a Floor (`crowd.warbands`; docs/plans/delver.md, Stage 3) "within `promote`" and "nearest" are by walking (`walkDistance`), so a Soldier through a
- * Wall does not wait, and only the ring's spots in sight of the Fighter are handed out (a waiting Soldier with none left keeps its Formation place).
+ * Wall does not wait, only the ring's spots in sight of the Fighter are handed out (a waiting Soldier with none left keeps its Formation place),
+ * and a Soldier of an unaware Warband (`soldierUnaware`) never waits.
  */
 function fillRings(crowd: CrowdState, battle: BattleTuning, fighters: readonly CrowdFighter[], ys: Float64Array | null, map: BattleMap): boolean {
   const n = crowd.x.length;
@@ -538,6 +542,8 @@ function fillRings(crowd: CrowdState, battle: BattleTuning, fighters: readonly C
     const waiting: number[] = [];
     for (let i = 0; i < n; i++) {
       if (!inCrowd(crowd, i) || crowd.team[i] === f.team || crowd.rout?.team === crowd.team[i] || crowd.target[i]! >= 0 || ringOf[i]! >= 0) continue;
+      // On a Floor a Soldier of a Warband that has not spotted the party keeps its Formation place: it does not know there is a Player to wait for.
+      if (floor && soldierUnaware(crowd, battle, i)) continue;
       if (walk) {
         const d = walkDistance(walk, crowd.x[i]!, crowd.z[i]!, crowd.surface[i]!);
         if (d > battle.bubble.promote) continue;
