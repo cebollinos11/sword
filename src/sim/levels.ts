@@ -12,8 +12,8 @@
  * Soldiers alike. The Crowd, the Squads' anchors and the destination fields all move by `trace`, so the fields only ever lead a Squad
  * where its Soldiers can walk.
  */
+import { deadly, onSurface, surfaceHeight, surfacesAt } from './ground';
 import type { ArenaGeometry, LevelsTuning } from '../tuning';
-import { deadly, onSurface, surfaceHeight, surfacesAt } from './arena';
 
 /** A walk is traced in steps of at most this (m): short enough that no Walk Surface of a Battle map is stepped over. */
 const SUB = 0.25;

@@ -51,8 +51,8 @@
 import { describe, expect, it } from 'vitest';
 import { MapCompileError, mapFileText } from '../../mapEditor/compile';
 import { loadTuningData } from '../../tuning';
+import { deadly, surfaceHeight } from '../ground';
 import { navMesh, SHORTCUT_RISE, type JumpLink } from '../nav';
-import { deadly, surfaceHeight } from '../arena';
 import { groundOf } from '../battlefield';
 import { runPick } from '../dungeon';
 import { flatRooms, noSetPieces } from './flat.testdata';

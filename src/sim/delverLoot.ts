@@ -6,8 +6,8 @@
  */
 import { carriedRarity, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
 import type { CrowdState } from './crowd';
+import { surfaceHeight } from './ground';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
-import { surfaceHeight } from './arena';
 import { floorNear } from './levels';
 import { tierOf } from './delver/troops';
 import { presentPlayers } from './party';

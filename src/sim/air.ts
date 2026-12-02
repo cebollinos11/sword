@@ -4,8 +4,8 @@
  * Tick (`step.ts`) runs a Fighter through these, and `jumpArc` runs a predicted Jump through the very same ones,
  * so a prediction cannot drift from what the Simulation does. Pure functions of Tuning Data and their arguments.
  */
+import { blockedAt, ceilingAbove, groundBelow } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
-import { blockedAt, ceilingAbove, groundBelow } from './arena';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import type { Airborne, Vec2 } from './state';
 

@@ -32,7 +32,7 @@ import { secondsToTicks, TICK_SECONDS } from './constants';
 import type { CrowdFighter, CrowdState } from './crowd';
 import { groundOf, inBlock, pushOutOfBlocks, soldierHeight } from './battlefield';
 import { clearanceAt, clearanceBelow, fieldDistance, inSight, steerToward, type BattleMap, type DestinationFields } from './destinations';
-import { onSurface } from './arena';
+import { onSurface } from './ground';
 import { sameLevel, trace, walkTo } from './levels';
 import { respawnTicks } from './objectives';
 

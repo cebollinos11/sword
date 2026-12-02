@@ -58,8 +58,8 @@
  */
 import { MapCompileError } from '../../mapEditor/compile';
 import type { DelverFloorTuning } from '../../tuning/delver';
+import { deadly, groundBelow, surfaceHeight } from '../ground';
 import type { BattleTuning, TuningData } from '../../tuning';
-import { deadly, groundBelow, surfaceHeight } from '../arena';
 import { floorNear } from '../levels';
 import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';

@@ -1,5 +1,5 @@
+import { pushOutOfWalls } from './ground';
 import { sizedTuning, type ArenaGeometry, type Size, type TuningData } from '../tuning';
-import { pushOutOfWalls } from './arena';
 import type { Vec2 } from './state';
 
 /**

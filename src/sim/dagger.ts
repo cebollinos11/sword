@@ -3,8 +3,8 @@
  * semi-implicit Euler step per Tick, turning a little toward an enemy ahead of it (Homing), and stops at a Wall, a Walk Surface or after `dagger.maxTicks`. Pure functions of
  * their inputs, so both peers (and a Rollback re-simulation) see the same dagger.
  */
+import { groundBelow, surfaceHeight, surfacesAt, wallCrossing } from './ground';
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
-import { groundBelow, surfaceHeight, surfacesAt, wallCrossing } from './arena';
 import { TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { fighterPose } from './pose';

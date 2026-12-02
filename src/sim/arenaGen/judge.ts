@@ -10,8 +10,8 @@
  *     never reads a clock, and a verdict that hung on the machine's speed would not be deterministic, so `generateArena`
  *     judges by the jump Links alone.
  */
+import { blockedAt, deadly, groundBelow, wallCrossing } from '../ground';
 import type { ArenaGeometry, TuningData, WalkSurface } from '../../tuning';
-import { blockedAt, deadly, groundBelow, wallCrossing } from '../arena';
 import { corners, findPath, navMesh, navPolygon, type NavPoint } from '../nav';
 import { SPAWNS_PER_TEAM } from './assemble';
 

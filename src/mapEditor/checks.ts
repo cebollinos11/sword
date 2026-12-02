@@ -24,8 +24,8 @@
  * Every result names the Brushes it concerns (an Objective's or a Base's too), so the editor can select and frame them. Pure (no DOM, no
  * three.js, no clock: the editor times it), deterministic, every list in Brush order.
  */
+import { deadly, surfaceHeight, surfacesAt } from '../sim/ground';
 import type { ArenaPoint, BattleTuning, TuningData } from '../tuning';
-import { deadly, surfaceHeight, surfacesAt } from '../sim/arena';
 import { isLayered } from '../sim/battlefield';
 import { TICK_SECONDS } from '../sim/constants';
 import { battleMapOf } from '../sim/destinations';

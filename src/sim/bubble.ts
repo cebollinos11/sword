@@ -46,13 +46,14 @@
  * Soldier's Fighter takes its `crowd.maxHp`, and no Player takes over a Soldier. Pure.
  */
 import { bubbleSlots, sizedTuning, type BattleTuning, type Size, type TuningData } from '../tuning';
-import { arenaOf, groundBelow } from './arena';
+import { arenaOf } from './arena';
 import { battlefieldHeight, battlefieldOf, groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { soldierSize, troopOf, walkDistance, walkField, type BattlePlayer, type CrowdState } from './crowd';
 import { battleMapOf } from './destinations';
 import type { Battlefield, MapPoint } from './battlefield';
 import { inDuel } from './duel';
+import { groundBelow } from './ground';
 import type { Intent } from './intent';
 import { troopMods } from './delver/troops';
 import { isNoMods, storedMods, type StoredMods } from './mods';

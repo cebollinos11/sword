@@ -3,9 +3,10 @@ import { advanceBlockImpact, backflip, BACKFLIP_MAX_CROUCH, fall, spinFacing, ID
 import { advanceSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, launchDagger } from './dagger';
-import { arenaOf, deadlyGround, groundBelow } from './arena';
+import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff } from './air';
 import { resolveBodies } from './collision';
+import { deadlyGround, groundBelow } from './ground';
 import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';

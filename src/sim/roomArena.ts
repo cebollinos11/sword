@@ -12,7 +12,7 @@ import { roomDuelSource } from '../mapEditor/room';
 import type { MapSource } from '../mapEditor/source';
 import type { ArenaGeometry, BattleTuning, SpawnPoint, TuningData } from '../tuning';
 import type { DrawnRoom } from '../tuning/delverRooms';
-import { deadly, groundBelow } from './arena';
+import { deadly, groundBelow } from './ground';
 import { blockWalls } from './battlefield';
 
 const PREFIX = 'room:';

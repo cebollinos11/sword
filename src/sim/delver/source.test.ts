@@ -5,8 +5,8 @@ import { buildFloor, delverFloor, floorName, highId, holeId, isFloorName, landin
 import { checkMap } from '../../mapEditor/checks';
 import { flatHalls, flatRooms, fullFloors, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
+import { deadly, groundBelow } from '../ground';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
-import { deadly, groundBelow } from '../arena';
 import { groundNear, trace, walled, walkCheck } from '../levels';
 import { navMesh } from '../nav';
 import { fieldAt } from './judge';

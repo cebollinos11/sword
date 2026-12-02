@@ -66,8 +66,8 @@
  * the forward foot (the shoulders turn back half as far); the hands and blade still
  * come from the Motion, so walking never changes a Blade Sweep.
  */
+import { groundBelow } from './ground';
 import { stairHeight, type ArenaGeometry, type TuningData } from '../tuning';
-import { groundBelow } from './arena';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { playbackTargets } from './motion';

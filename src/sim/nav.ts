@@ -21,8 +21,8 @@
  * on both peers, ADR 0005) paths identically everywhere. Built once per Arena
  * and cached, like the Arena's lookup grid.
  */
+import { blockedAt, deadly, groundBelow, pushOutOfWalls, surfaceHeight, surfacesAt } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
-import { blockedAt, deadly, groundBelow, pushOutOfWalls, surfaceHeight, surfacesAt } from './arena';
 import { TICK_SECONDS } from './constants';
 import { jumpArc, jumpHolds, ledgeReach, levelJump, type JumpResult } from './jumpArc';
 import type { Vec2 } from './state';

@@ -7,8 +7,8 @@
  */
 import type { ArenaGeometry, SkeletonTuning, TuningData } from '../tuning';
 import { GET_UP_MOTION, KNOCKDOWN_MOTION } from './actions';
-import { wallHit } from './arena';
 import { TICK_SECONDS } from './constants';
+import { wallHit } from './ground';
 import type { FighterState } from './state';
 
 /** How far behind its feet the seated Wall pose reaches (m, the standard body): the back of the head and shoulders. */
