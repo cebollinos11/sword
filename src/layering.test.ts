@@ -124,6 +124,13 @@ describe('import layering', () => {
     expect(copies.map((f) => f.path)).toEqual([]);
   });
 
+  it('the Simulation reads no wall clock and no unseeded random (ADR 0001: every peer must step the same)', () => {
+    // Randomness comes from sim/rng.ts, held in the state; time comes from the Tick. Comments may name the forbidden calls.
+    const code = (path: string) => readFileSync(join(SRC, `${path}.ts`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    const uses = files.filter((f) => f.path.startsWith('sim/')).flatMap((f) => [...code(f.path).matchAll(/\b(Math\.random|Date\.now|performance\.now|new Date)\b/g)].map((m) => `${f.path}: ${m[1]}`));
+    expect(uses).toEqual([]);
+  });
+
   it('no runtime import cycles', () => {
     expect(cycles()).toEqual([]);
   });
