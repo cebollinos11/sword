@@ -14,7 +14,6 @@ import {
   hashValue,
   IDLE_INTENT,
   inDuel,
-  MAX_TEAM_SIZE,
   navMesh,
   oneField,
   PATROL,
@@ -63,6 +62,7 @@ import { controllerIntents, type Controller } from "./controller";
 import { promotedNear } from "./allyAi";
 import { createDelverPilot } from "./delverPilot";
 import { lineupAis, type Lineup } from "./lineup";
+import { gauntlet, gauntletControllers, partyLineup } from "./testFixtures";
 import { withImmortalParty } from "../play/driver";
 import type {
   DelverGallery,
@@ -112,15 +112,7 @@ const OFF_PLACE = 3;
 const LOST = 6;
 const LOST_SECONDS = 10;
 
-const LINEUP: Lineup = [
-  { team: 0, pilot: { kind: "Player", player: 0 } },
-  { team: 0, pilot: { kind: "AI", difficulty: "Hard" } },
-  { team: 0, pilot: { kind: "AI", difficulty: "Hard" } },
-  ...Array.from({ length: MAX_TEAM_SIZE }, () => ({
-    team: 1,
-    pilot: { kind: "AI" as const, difficulty: "Floor" },
-  })),
-];
+const LINEUP: Lineup = partyLineup(["Hard", "Hard"]);
 
 /**
  * The bundled Tuning cut to one tier of three Floors (`tierHp` and `warbands` to that one tier), with its tier's `boss` removed: Floor 3 would be a
@@ -1511,26 +1503,20 @@ describe("the Warband soak", { timeout: 120 * 60_000 }, () => {
               if (d > far) [far, entrance] = [d, { x, z }];
             }
         }
-        const controllers: Controller[] = lineupAis(
+        const controllers: Controller[] = gauntletControllers(
           tuning,
           lineup,
-          "Gauntlet",
           {
-            seed: 7,
+            intent: (state, fighter) =>
+              walker.walkTo(
+                state,
+                fighter,
+                { x: entrance.x, y: 0, z: entrance.z },
+                1,
+              ),
+            save: () => walker.save(),
+            load: (x) => walker.load(x),
           },
-        ).map(
-          (c) =>
-            c ?? {
-              intent: (state, fighter) =>
-                walker.walkTo(
-                  state,
-                  fighter,
-                  { x: entrance.x, y: 0, z: entrance.z },
-                  1,
-                ),
-              save: () => walker.save(),
-              load: (x) => walker.load(x),
-            },
         );
         const tracker = new Tracker(m, homes);
         const row = tracker.rows[q]!;
@@ -1620,15 +1606,7 @@ describe("the Warband soak", { timeout: 120 * 60_000 }, () => {
       const tuning = flatFloors(runTuning());
       const seed = runSeed(name);
       const arena = floorArenaName(seed, 1);
-      let m = createMatch(tuning, {
-        format: "Gauntlet",
-        bestOf: 1,
-        seed: 7,
-        arena: name,
-        teams: LINEUP.map((s) => s.team),
-        humans: 1,
-        players: [0],
-      });
+      let m = gauntlet(tuning, name, LINEUP);
       const t = arenaTuning(tuning, arena);
       const map = battleMapOf(t.battle, arena);
       const homes = warbandHomes(floorOf(tuning, arena)!.plan);
@@ -2795,18 +2773,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     lineup: Lineup,
     player: Controller,
   ): { match: MatchState; controllers: Controller[] } => ({
-    match: createMatch(tuning, {
-      format: "Gauntlet",
-      bestOf: 1,
-      seed: 7,
-      arena,
-      teams: lineup.map((s) => s.team),
-      humans: 1,
-      players: [0],
-    }),
-    controllers: lineupAis(tuning, lineup, "Gauntlet", {
-      seed: 7,
-    }).map((c) => c ?? player),
+    match: gauntlet(tuning, arena, lineup),
+    controllers: gauntletControllers(tuning, lineup, player),
   });
   /** The Match with Fighter `i` put at (x, z) at height y. */
   const putAt = (
@@ -2832,10 +2800,6 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
   const planOfRun = (tuning: TuningData, run: string) =>
     floorOf(tuning, floorArenaName(runSeed(run), 1))!.plan;
   const IDLE: Controller = { intent: () => IDLE_INTENT };
-  const enemies = Array.from({ length: MAX_TEAM_SIZE }, () => ({
-    team: 1,
-    pilot: { kind: "AI" as const, difficulty: "Floor" },
-  }));
   /** The geometry of a gallery's Deck in its Hall: the wall's direction, where the Deck's front edge lies and which way is in front of it. */
   const deckFront = (g: DelverGallery) => {
     const along: "x" | "z" = g.side === "n" || g.side === "s" ? "x" : "z";
@@ -2886,11 +2850,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       2;
     const me = pointAt(d.along, along, across);
     const ally = pointAt(d.along, along, d.edge + d.front * 3);
-    const lineup: Lineup = [
-      { team: 0, pilot: { kind: "Player", player: 0 } },
-      { team: 0, pilot: { kind: "AI", difficulty: "Hard" } },
-      ...enemies,
-    ];
+    const lineup: Lineup = partyLineup(["Hard"]);
     const s = scenario(tuning, run, lineup, IDLE);
     let m = putAt(
       putAt(s.match, 0, me.x, me.z, g.y),
@@ -3016,7 +2976,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
           const crowd0 = (m0 ??= scenario(
             tuning,
             run,
-            [{ team: 0, pilot: { kind: "Player", player: 0 } }, ...enemies],
+            partyLineup([]),
             IDLE,
           ).match).duel.crowd!;
           const q0 = crowd0.warbands!.post.indexOf(p);
@@ -3064,10 +3024,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
         `no Floor 1 of the first ${SEARCH} seeds has a floor guard in sight of a spot in a Hall with a Passage rising from it`,
       );
     const { run, spot, to, lay } = found;
-    const lineup: Lineup = [
-      { team: 0, pilot: { kind: "Player", player: 0 } },
-      ...enemies,
-    ];
+    const lineup: Lineup = partyLineup([]);
     const walker = createAiController(tuning, "Hard");
     const player: Controller = {
       intent: (state, fighter) => walker.walkTo(state, fighter, to, 1),
@@ -3166,7 +3123,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       const crowd0 = scenario(
         tuning,
         run,
-        [{ team: 0, pilot: { kind: "Player", player: 0 } }, ...enemies],
+        partyLineup([]),
         IDLE,
       ).match.duel.crowd!;
       const q0 = crowd0.warbands!.post.indexOf(post);
@@ -3208,10 +3165,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     const d = deckFront(g);
     // The Hall floor 3 m in front of the Deck's front edge, opposite the Deck's middle.
     const to = { ...pointAt(d.along, d.mid, d.edge + d.front * 3), y: hall.y };
-    const lineup: Lineup = [
-      { team: 0, pilot: { kind: "Player", player: 0 } },
-      ...enemies,
-    ];
+    const lineup: Lineup = partyLineup([]);
     const walker = createAiController(tuning, "Hard");
     const player: Controller = {
       intent: (state, fighter) => walker.walkTo(state, fighter, to, 1),
@@ -3326,7 +3280,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
           const crowd0 = scenario(
             tuning,
             run,
-            [{ team: 0, pilot: { kind: "Player", player: 0 } }, ...enemies],
+            partyLineup([]),
             IDLE,
           ).match.duel.crowd!;
           const q0 = crowd0.warbands!.post.indexOf(post);
@@ -3379,10 +3333,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       const p = lay.plan.markers.posts[c0.post]!;
       const hall = lay.plan.halls[p.hall]!;
       const to = { x: p.x, z: p.z, y: p.y };
-      const lineup: Lineup = [
-        { team: 0, pilot: { kind: "Player", player: 0 } },
-        ...enemies,
-      ];
+      const lineup: Lineup = partyLineup([]);
       const walker = createAiController(tuning, "Hard");
       const player: Controller = {
         intent: (state, fighter) => walker.walkTo(state, fighter, to, 1),
@@ -3548,15 +3499,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       halls: number[];
     };
     const arena = floorArenaName(runSeed(run), 1);
-    let m = createMatch(tuning, {
-      format: "Gauntlet",
-      bestOf: 1,
-      seed: 7,
-      arena: run,
-      teams: LINEUP.map((x) => x.team),
-      humans: 1,
-      players: [0],
-    });
+    let m = gauntlet(tuning, run, LINEUP);
     const plan = floorOf(tuning, arena)!;
     const tracker = new Tracker(m, warbandHomes(plan.plan));
     const q = m.duel.crowd!.warbands!.patrol.indexOf(loop);
@@ -3735,15 +3678,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       }
       for (const [run, targets] of byRun) {
         const arena = floorArenaName(runSeed(run), 1);
-        let m = createMatch(tuning, {
-          format: "Gauntlet",
-          bestOf: 1,
-          seed: 7,
-          arena: run,
-          teams: LINEUP.map((s) => s.team),
-          humans: 1,
-          players: [0],
-        });
+        let m = gauntlet(tuning, run, LINEUP);
         const t = arenaTuning(tuning, arena);
         const map = battleMapOf(t.battle, arena);
         const plan = floorOf(tuning, arena)!;
@@ -4051,7 +3986,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
             const crowd0 = (m0 ??= scenario(
               tuning,
               run,
-              [{ team: 0, pilot: { kind: "Player", player: 0 } }, ...enemies],
+              partyLineup([]),
               IDLE,
             ).match).duel.crowd!;
             const q0 = crowd0.warbands!.post.indexOf(p);
@@ -4126,10 +4061,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
             `no Floor 1 of the first ${SEARCH} seeds has a floor guard in sight of a spot in a Hall with ${label} Passage leaving at its floor height`,
           );
         const { run, spot, to, lay, passage: ps } = found;
-        const lineup: Lineup = [
-          { team: 0, pilot: { kind: "Player", player: 0 } },
-          ...enemies,
-        ];
+        const lineup: Lineup = partyLineup([]);
         const walker = createAiController(tuning, "Hard");
         // The Player walks to `to` by the navmesh, but stands while the guard is further than `PACE` from it.
         let guard = -1;
@@ -4238,10 +4170,6 @@ describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
     z: number,
   ): boolean => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
   const IDLE: Controller = { intent: () => IDLE_INTENT };
-  const enemies = Array.from({ length: MAX_TEAM_SIZE }, () => ({
-    team: 1,
-    pilot: { kind: "AI" as const, difficulty: "Floor" },
-  }));
   /** The Match with Fighter `i` put at (x, z) at height y. */
   const putAt = (
     m: MatchState,
@@ -4266,19 +4194,8 @@ describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
     lineup: Lineup,
     player: Controller,
   ): { match: MatchState; controllers: Controller[] } => ({
-    match: createMatch(tuning, {
-      format: "Gauntlet",
-      bestOf: 1,
-      seed: 7,
-      arena: run,
-      delverStart: floor,
-      teams: lineup.map((s) => s.team),
-      humans: 1,
-      players: [0],
-    }),
-    controllers: lineupAis(tuning, lineup, "Gauntlet", {
-      seed: 7,
-    }).map((c) => c ?? player),
+    match: gauntlet(tuning, run, lineup, { delverStart: floor }),
+    controllers: gauntletControllers(tuning, lineup, player),
   });
 
   // ---------------------------------------------------------------- a chase between tiers
@@ -4348,10 +4265,7 @@ describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
       }
     }
 
-    const lineup: Lineup = [
-      { team: 0, pilot: { kind: "Player", player: 0 } },
-      ...enemies,
-    ];
+    const lineup: Lineup = partyLineup([]);
     /** Plays one candidate; null when the Player has no start in sight of the guard. */
     const chase = (c0: Candidate) => {
       const { run, floor } = c0;
@@ -4629,19 +4543,8 @@ describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
       const throne = lay.plan.markers.boss!;
       const platforms = platformWatcher();
       const lava = lavaWatcher();
-      let m = createMatch(tuning, {
-        format: "Gauntlet",
-        bestOf: 1,
-        seed: 7,
-        arena: run,
-        delverStart: BOSS_FLOOR,
-        teams: LINEUP.map((s) => s.team),
-        humans: 1,
-        players: [0],
-      });
-      const controllers: Controller[] = lineupAis(tuning, LINEUP, "Gauntlet", {
-        seed: 7,
-      }).map((c) => c ?? createDelverPilot(tuning, "Hard"));
+      let m = gauntlet(tuning, run, LINEUP, { delverStart: BOSS_FLOOR });
+      const controllers: Controller[] = gauntletControllers(tuning, LINEUP, createDelverPilot(tuning, "Hard"));
       const c0 = m.duel.crowd!;
       const bq = c0.warbands!.rank.indexOf(BOSS);
       const boss = c0.squad.findIndex((sq) => sq === bq);
@@ -4822,11 +4725,7 @@ describe("lava", { timeout: 60 * 60_000 }, () => {
   const LAVA_BOSS_FLOORS = 10;
   const LAVA_FLOOR_SECONDS = 600;
   /** The lava Floors' party: the Delver pilot and two Expert allies (the kicking, footwork-minded end of the ladder; `kickRate` 0.15, `footwork` 0.9). */
-  const LAVA_LINEUP: Lineup = LINEUP.map((x, i) =>
-    i === 1 || i === 2
-      ? { team: 0, pilot: { kind: "AI" as const, difficulty: "Expert" } }
-      : x,
-  );
+  const LAVA_LINEUP: Lineup = partyLineup(["Expert", "Expert"]);
 
   it(`lava Floors: the first ${LAVA_BOSS_FLOORS} Floors (seed order, seeds 1 to ${SEARCH}) with lava in their Boss Hall and the first ${LAVA_FLOORS - LAVA_BOSS_FLOORS} with a pit or a river in a Fight Hall, each played from its own Entrance by the immortal party (the Delver pilot and two Expert allies) to its Stairs (cap ${LAVA_FLOOR_SECONDS} s): the Warbands fight in and round the lava (a measurement, with the Stage 7d watcher)`, () => {
     const tuning = base;
@@ -4868,24 +4767,8 @@ describe("lava", { timeout: 60 * 60_000 }, () => {
     const t0 = performance.now();
     for (const pick of picks) {
       const arenaName = floorArenaName(runSeed(pick.run), pick.floor);
-      let m = createMatch(tuning, {
-        format: "Gauntlet",
-        bestOf: 1,
-        seed: 7,
-        arena: pick.run,
-        delverStart: pick.floor,
-        teams: LAVA_LINEUP.map((x) => x.team),
-        humans: 1,
-        players: [0],
-      });
-      const controllers: Controller[] = lineupAis(
-        tuning,
-        LAVA_LINEUP,
-        "Gauntlet",
-        {
-          seed: 7,
-        },
-      ).map((c) => c ?? createDelverPilot(tuning, "Hard"));
+      let m = gauntlet(tuning, pick.run, LAVA_LINEUP, { delverStart: pick.floor });
+      const controllers: Controller[] = gauntletControllers(tuning, LAVA_LINEUP, createDelverPilot(tuning, "Hard"));
       const before = lava.check.deaths.length;
       const soldiersBefore = lava.check.soldierTicksInLava;
       let ended = "cap";

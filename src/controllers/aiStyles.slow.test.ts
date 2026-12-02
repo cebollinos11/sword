@@ -7,10 +7,11 @@ import { loadTuningData, type TuningData } from '../tuning';
 import { createInitialState, duelPlacements, step, TICK_RATE, type Action, type SimState } from '../sim';
 import { createAiController, type AiController } from './index';
 import { controllerIntents } from './controller';
+import { immortal } from './testFixtures';
 
 const repo = loadTuningData();
 /** Nobody dies, so every Duel runs its whole length and the counts are over the same time. */
-const endless: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 } };
+const endless: TuningData = immortal(repo);
 const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1);
 const TICKS = TICK_RATE * 60;
 

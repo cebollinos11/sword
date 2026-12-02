@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { everyFloorRests } from '../sim/delver/flat.testdata';
-import { createMatch, inDuel, MAX_TEAM_SIZE, runSeed, secondsToTicks, stepMatch, type FighterState, type MatchEvent, type MatchState } from '../sim';
+import { inDuel, runSeed, secondsToTicks, stepMatch, type FighterState, type MatchEvent, type MatchState } from '../sim';
 import { floorArenaName, floorOf } from '../sim/delver';
 import { controllerIntents, type Controller } from './controller';
 import { createDelverPilot } from './delverPilot';
-import { lineupAis, type Lineup } from './lineup';
+import type { Lineup } from './lineup';
+import { editFighter, gauntlet, gauntletControllers, partyLineup } from './testFixtures';
 
 /**
  * A solo Delver Run on empty Floors (docs/plans/delver.md, Stage 2): the Player on the Delver pilot, two Ally AIs and the Floors' four Hall AIs
@@ -22,12 +23,7 @@ const RUN_TICKS = secondsToTicks(15 * 60);
 /** How far (m) every ally must be from the Player when the Stairs are taken. */
 const GATHERED = 8;
 
-const LINEUP: Lineup = [
-  { team: 0, pilot: { kind: 'Player', player: 0 } },
-  { team: 0, pilot: { kind: 'AI', difficulty: 'Hard' } },
-  { team: 0, pilot: { kind: 'AI', difficulty: 'Hard' } },
-  ...Array.from({ length: MAX_TEAM_SIZE }, () => ({ team: 1, pilot: { kind: 'AI' as const, difficulty: 'Floor' } })),
-];
+const LINEUP: Lineup = partyLineup(['Hard', 'Hard']);
 
 /** The Run's Tuning: one tier of three empty Floors (`postFill` and `patrolFill` 0: a Crowd of no Soldiers; Stage 2's walk needs no enemy), with no Boss (its last Stairs are the Victory). */
 const runTuning = (): TuningData => ({
@@ -35,7 +31,7 @@ const runTuning = (): TuningData => ({
   delver: { ...base.delver, tiers: 1, floorsPerTier: FLOORS, postFill: 0, patrolFill: 0, warbands: base.delver.warbands.map(({ boss: _b, ...tier }) => tier) },
 });
 
-const edit = (m: MatchState, i: number, f: (x: FighterState) => FighterState): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((x, k) => (k === i ? f(x) : x)) } });
+const edit = editFighter;
 const felled = (m: MatchState) => (f: FighterState): FighterState => ({ ...f, hp: 0, death: { tick: m.duel.tick, cause: 'Fall', blow: null } });
 const ground = (a: FighterState, b: FighterState): number => Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z);
 const seconds = (ticks: number): string => (ticks / secondsToTicks(1)).toFixed(1);
@@ -59,8 +55,8 @@ interface Played {
 
 /** Play a Run to its end (or RUN_TICKS), `onFloorStart` editing the state at each Floor's first Tick. */
 function play(tuning: TuningData, onFloorStart: (m: MatchState, floor: number) => MatchState, stopAfterFloor = FLOORS): Played {
-  let m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: SEED_NAME, teams: LINEUP.map((s) => s.team), humans: 1, players: [0] });
-  const controllers: Controller[] = lineupAis(tuning, LINEUP, 'Gauntlet', { seed: 7 }).map((c) => c ?? createDelverPilot(tuning));
+  let m = gauntlet(tuning, SEED_NAME, LINEUP);
+  const controllers: Controller[] = gauntletControllers(tuning, LINEUP, createDelverPilot(tuning));
   const floors: FloorReport[] = [];
   const costs: number[] = [];
   const begin = (match: MatchState): MatchState => {
