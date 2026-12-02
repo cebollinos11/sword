@@ -24,7 +24,6 @@ const EDGE_KEEP = 0.5;
 
 /** ...and standing closer than this (m) it steps inboard at EDGE_NUDGE of a walk, so a body push (a Fighter's capsule shoved by the others) never carries it over. */
 const EDGE_NEAR = 0.42;
-
 const EDGE_NUDGE = 0.6;
 
 /** `v` turned by `a` radians about the vertical (same sense as facing). */
@@ -175,7 +174,6 @@ const EDGE_DIRS: readonly (readonly [number, number])[] = (() => {
     [d, -d],
   ] as const;
 })();
-
 const lavaArenas = new WeakMap<ArenaGeometry, boolean>();
 
 /** Whether any Walk Surface of the Arena is Lava (once per Arena). */

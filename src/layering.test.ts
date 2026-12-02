@@ -80,6 +80,21 @@ describe('import layering', () => {
     expect(offending(screens.slice(1), ['game'])).toEqual([]);
   });
 
+  it('RuleAi keeps only its entry points, and its parts (controllers/ai/) keep nothing between calls but in its memory', () => {
+    // Stage 6 of docs/plans/refactor.md: each part is functions of (ctx, ...) that read and write ctx.memory, which save() and
+    // load() copy; module state would be left out of a rollback. The only top-level `let`s are spreadPick's scratch arrays.
+    const file = readFileSync(join(SRC, 'controllers/ai.ts'), 'utf8');
+    const start = file.indexOf('class RuleAi ');
+    expect(start).toBeGreaterThan(0);
+    const body = file.slice(start, file.indexOf('\n}\n', start));
+    expect([...body.matchAll(/^ {2}(?:private |public )?(\w+)\(/gm)].map((m) => m[1])).toEqual(['constructor', 'save', 'load', 'intent', 'walkTo']);
+    const parts = files.filter((f) => f.path.startsWith('controllers/ai/'));
+    expect(parts.length).toBeGreaterThanOrEqual(10);
+    const lets = ['controllers/ai', ...parts.map((f) => f.path)].flatMap((p) => [...readFileSync(join(SRC, `${p}.ts`), 'utf8').matchAll(/^(?:export )?(?:let|var) (\w+)/gm)].map((m) => `${p}: ${m[1]}`));
+    expect(lets).toEqual(['controllers/ai/team: spreadTaken', 'controllers/ai/team: spreadFar']);
+    expect(parts.flatMap((f) => f.imports.filter((i) => i === 'controllers/ai').map((i) => `${f.path} -> ${i}`))).toEqual([]);
+  });
+
   it('the leaf modules import nothing', () => {
     for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math', 'validate']) {
       const file = files.find((f) => f.path === leaf);

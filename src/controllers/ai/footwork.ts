@@ -1,5 +1,5 @@
 /**
- * Footwork: where it stands and how it circles (`footwork`, `spacing`, `idleLife`), where it looks (`aim`), not
+ * Footwork: where it stands and how it circles (`footwork`, `spacingOf`, `idleLife`), where it looks (`aim`), not
  * swinging through an ally (`keepClear`), and a Battle's waiting ring (`waitAtRing`).
  */
 import { bubblePlayer, type FighterState, IDLE_INTENT, inDuel, type Intent, type SimState, type Vec2 } from '../../sim';
@@ -25,13 +25,9 @@ const LINE_SLACK = 0.4;
  * for the while, and at LIFE_PAUSE it stands still first for PAUSE_TICKS, plus up to as many more.
  */
 const SPACING_IN = 0.15;
-
 const SPACING_OUT = 0.35;
-
 const LIFE_STILL = 0.3;
-
 const LIFE_PAUSE = 0.3;
-
 const PAUSE_TICKS = 15;
 
 /** How near (m) its spot on a Battle's waiting ring a Waiting Fighter stands still (`waitAtRing`). */

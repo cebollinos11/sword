@@ -28,7 +28,6 @@ const HOLD_BREAK_TICKS = 15;
 
 /** Breaking a hold, it backs out for this many Ticks, then baits: this many Ticks stepping in under its Block, as many back out. */
 const BAIT_FIRST = 30;
-
 const BAIT_HALF = 30;
 
 /** Baiting, it steps this far (m) inside the attacker's reach. */
@@ -42,11 +41,8 @@ const WALKING_AFTER = 0.3;
  * Direction BESIDE the right one (never its opposite); for LAPSE_TICKS after its own Attack or being hit they are LAPSE times as likely.
  */
 const LATE_SHARE = 0.6;
-
 const LATE_MIN = 3;
-
 const LATE_SPREAD = 6;
-
 const LAPSE = 1.5;
 
 const BESIDE: Readonly<Record<Direction, readonly Direction[]>> = { Overhead: ['Left', 'Right'], Thrust: ['Left', 'Right'], Left: ['Overhead', 'Thrust'], Right: ['Overhead', 'Thrust'] };

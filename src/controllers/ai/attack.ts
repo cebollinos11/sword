@@ -1,6 +1,6 @@
 /**
  * Its own Attacks: starting one (`startAttack`, `chooseDirection`, `chooseFeint`), playing it out (`pressOn`,
- * `feint`), when it swings (`beatOf`, `goesFor`), and Kicks (`kick`).
+ * `playFeint`), when it swings (`beatOf`, `goesFor`), and Kicks (`kicks`).
  */
 import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { Beat, Sighting, TeamView } from './types';
@@ -20,11 +20,8 @@ const BACKING_OUT = 0.1;
  * its tactic or range does to the pace on the way.
  */
 const BEAT_ROLLS = 3;
-
 const BEAT_PAUSE = 0.15;
-
 const BEAT_DOUBLE = 0.2;
-
 const BEAT = 1 / (1 + BEAT_PAUSE * 1.5);
 
 /** Spun up as far as it aims, it walks in to Release for at most this many Ticks more, then lets the spin go into a Block. */
@@ -32,7 +29,6 @@ const SPIN_PATIENCE = 60;
 
 /** A Feint switches Direction this many Ticks after the press, plus up to FEINT_DELAY_SPREAD more (rolled). */
 const FEINT_DELAY_MIN = 4;
-
 const FEINT_DELAY_SPREAD = 10;
 
 /**

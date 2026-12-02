@@ -169,7 +169,7 @@ import { type Action, arenaOf, bubblePlayer, createRng, type FighterState, IDLE_
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, type TuningData } from '../tuning';
 import type { Controller } from './controller';
-import type { AiMemory, Ally, Enemy, Mode, Sighting } from './ai/types';
+import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, chance, defenceless, isKickThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
@@ -189,6 +189,7 @@ export { stepIsSafe, pathIsSafe } from './ai/safety';
 /** A jumping Attack at an enemy on its level is launched from at least this far (m) beyond its reach. */
 const JUMP_FROM = 0.2;
 
+/** Human mistakes (`humanMistakes`): lapses are likelier for this many Ticks after its own Attack or being hit (`shaken`). */
 const LAPSE_TICKS = 45;
 
 /** A late notice (`reactionJitter`) is at most this many Ticks (0.1 s): more, on a slow Reaction Time, and it Blocks almost nothing in time. */
@@ -216,7 +217,51 @@ export interface AiController extends Controller {
   walkTo(state: SimState, fighter: number, to: { readonly x: number; readonly y: number; readonly z: number }, stop: number, shove?: boolean): Intent;
 }
 
-/** What it would do this Tick, before a Jump it is in the air on has its say (`flying`). */
+/**
+ * What `decide` works from on a Tick it has an enemy to fight: what it sees (`lookAround`), whom it fights and how it
+ * stands to them (`orient`). Made fresh each Tick, never kept.
+ */
+interface Moment {
+  readonly state: SimState;
+  readonly fighter: number;
+  readonly self: FighterState;
+  readonly seen: Observation;
+  /** The enemies it sees, nearest first. */
+  readonly enemies: readonly Enemy[];
+  /** Every teammate as seen (not only with `teamwork`): it never spins through one. */
+  readonly mates: readonly Ally[];
+  /** Besides its focus's, it defends against any enemy Attack from within this far (m): THREAT_REACH × `ai.attackRange`. */
+  readonly threatReach: number;
+  readonly focused: Enemy;
+  /** What it sees of its team around its focus (`teamView`), with `teamwork` and allies standing; else null. */
+  readonly team: TeamView | null;
+  /** Standing, facing `o` and looking at it, seen `flat` m away. */
+  readonly aimAt: (o: Sighting, flat: number) => Intent;
+  /** Its focus as seen, its Fighter index, how far it is (flat) and whether it is on its level. */
+  readonly target: Sighting;
+  readonly targetIndex: number;
+  readonly dist: number;
+  readonly level: boolean;
+  /** Standing, facing its focus; and the way (unit) to it and away from it. */
+  readonly base: Intent;
+  readonly toward: Vec2;
+  readonly away: Vec2;
+}
+
+/** How it may attack its focus this Tick from Idle (`fromIdle`): both reaches, its team's turn (`turnOf`), and how readily it presses. */
+interface Odds {
+  readonly myReach: number;
+  readonly theirReach: number;
+  readonly turn: Turn;
+  readonly aggression: number;
+}
+
+/**
+ * What it would do this Tick, before a Jump it is in the air on has its say (`flying`), in phases: what it sees
+ * (`lookAround`), whom it fights and its tactic (`orient`), a Whirlwind of its own it is committed to, defence
+ * (`defence`), what it is in the middle of (`inProgress`), and from Idle (`fromIdle`): getting to its target, attacking,
+ * and footwork. Each phase is null when it leaves the Tick to the next.
+ */
 function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
   const seen = sight(ctx, state, fighter);
   if (!seen) return IDLE_INTENT;
@@ -224,15 +269,41 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
   const self = state.fighters[fighter]!;
   // A Battle's promoted Fighter: what it holds in its Bubble (a Waiting one fights promoted allies only, and a Player's Fighter an AI took over, never a Player).
   const role = state.crowd ? self.soldier?.role : undefined;
-  // Its allies as seen (only with `teamwork`: without it, it never looks at them).
+  const { enemies, allies, mates } = lookAround(ctx, state, seen, fighter, role);
+  if (enemies.length === 0) {
+    forget(ctx);
+    ctx.memory.focus = null;
+    return role === 'Waiting' ? waitAtRing(ctx, state, self) : IDLE_INTENT;
+  }
+  const m = orient(ctx, state, seen, fighter, role, enemies, allies, mates);
+
+  // A Whirlwind of its own is committed: hold it until armed, steer the Spin, nothing else (before any defence).
+  const own = ownWhirlwind(ctx, state, self, m.focused, m.aimAt, enemies, mates);
+  if (own) {
+    ctx.memory.feintPlan = null;
+    ctx.memory.defencePlan = null;
+    ctx.memory.attackPlan = null;
+    return own;
+  }
+  return defence(ctx, m) ?? inProgress(ctx, m) ?? fromIdle(ctx, m);
+}
+
+/**
+ * The others as seen: the enemies (nearest in 3D first; a Battle's Waiting Fighter leaves the Players out), its allies
+ * (only with `teamwork`: without it, it never looks at them) and every teammate standing.
+ */
+function lookAround(ctx: AiContext, state: SimState, seen: Observation, fighter: number, role: string | undefined): { enemies: Enemy[]; allies: Ally[]; mates: Ally[] } {
+  const self = state.fighters[fighter]!;
   const enemies: Enemy[] = [];
   const allies: Ally[] = [];
+  const mates: Ally[] = [];
   const teamwork = ctx.skill.teamwork > 0;
   for (let i = 0; i < seen.fighters.length; i++) {
     const o = seen.fighters[i]!;
     if (i === fighter || o.fallen) continue;
     if (o.team === self.team) {
       if (teamwork) allies.push({ o, i });
+      mates.push({ o, i });
       continue;
     }
     if (role === 'Waiting' && bubblePlayer(state, i)) continue;
@@ -241,37 +312,30 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
     enemies.push({ o, i, flat, level: Math.abs(up) < LEVEL, dist: Math.hypot(flat, up), near: Math.abs(up) < DEFEND_LEVEL });
   }
   enemies.sort((a, b) => a.dist - b.dist || a.i - b.i);
-  const nearest = enemies[0];
-  if (!nearest) {
-    forget(ctx);
-    ctx.memory.focus = null;
-    return role === 'Waiting' ? waitAtRing(ctx, state, self) : IDLE_INTENT;
-  }
-  const aimAt = (o: Sighting, flat: number): Intent => ({ ...IDLE_INTENT, face: Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z), pitch: aim(ctx, self, o, flat) });
+  return { enemies, allies, mates };
+}
 
-  const reach = THREAT_REACH * ctx.tuning.ai.attackRange;
-  const focused = chooseFocus(ctx, state, self, fighter, enemies, reach, allies);
+/** Whom it fights (`chooseFocus`), its tactic and circling side (`think`), and what it sees of its team on that enemy (`teamView`). */
+function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: number, role: string | undefined, enemies: readonly Enemy[], allies: readonly Ally[], mates: readonly Ally[]): Moment {
+  const self = state.fighters[fighter]!;
+  const aimAt = (o: Sighting, flat: number): Intent => ({ ...IDLE_INTENT, face: Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z), pitch: aim(ctx, self, o, flat) });
+  const threatReach = THREAT_REACH * ctx.tuning.ai.attackRange;
+  const focused = chooseFocus(ctx, state, self, fighter, enemies, threatReach, allies);
 
   think(ctx, state.tick, self, focused.o, role === 'Attack');
   const team = allies.length > 0 ? teamView(seen, self, fighter, focused, enemies, allies) : null;
   if (team) ctx.view = { team, toward: unit({ x: focused.o.position.x - self.position.x, z: focused.o.position.z - self.position.z }) };
 
-  // Every teammate as seen (not only with `teamwork`): it never spins through one.
-  const mates: Ally[] = [];
-  seen.fighters.forEach((o, i) => {
-    if (i !== fighter && !o.fallen && o.team === self.team) mates.push({ o, i });
-  });
+  const { o: target, i: targetIndex, flat: dist, level } = focused;
+  const toward: Vec2 = dist > 0 ? { x: (target.position.x - self.position.x) / dist, z: (target.position.z - self.position.z) / dist } : ZERO;
+  const away: Vec2 = { x: -toward.x, z: -toward.z };
+  return { state, fighter, self, seen, enemies, mates, threatReach, focused, team, aimAt, target, targetIndex, dist, level, base: aimAt(target, dist), toward, away };
+}
 
-  // A Whirlwind of its own is committed: hold it until armed, steer the Spin, nothing else (before any defence).
-  const own = ownWhirlwind(ctx, state, self, focused, aimAt, enemies, mates);
-  if (own) {
-    ctx.memory.feintPlan = null;
-    ctx.memory.defencePlan = null;
-    ctx.memory.attackPlan = null;
-    return own;
-  }
-
-  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= reach));
+/** An enemy Attack, a thrown dagger, an enemy Whirlwind or a Kick coming at it: how it meets it, or null when none (or it lets it be). */
+function defence(ctx: AiContext, m: Moment): Intent | null {
+  const { state, self, enemies, focused, team, aimAt, threatReach } = m;
+  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach));
   if (threat && isThreat(threat.o.action) && threat.o.attackStart !== null) {
     const feint = ctx.memory.feintPlan;
     ctx.memory.feintPlan = null;
@@ -289,7 +353,7 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
   }
 
   // An enemy Whirlwind (a hold or a Spin) it reads: hit it before it arms, interrupt the Spin, Block it, or step out of its way.
-  const answer = answerWhirlwind(ctx, state, self, seen, enemies, aimAt, team);
+  const answer = answerWhirlwind(ctx, state, self, m.seen, enemies, aimAt, team);
   if (answer) return answer;
 
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
@@ -300,17 +364,18 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
     return aimAt(focused.o, focused.flat);
   }
   if (!kicker) ctx.memory.kickRead = null;
+  return null;
+}
 
-  const { o: target, i: targetIndex, flat: dist, level } = focused;
-  const base = aimAt(target, dist);
-  const toward: Vec2 = dist > 0 ? { x: (target.position.x - self.position.x) / dist, z: (target.position.z - self.position.z) / dist } : ZERO;
-  const away: Vec2 = { x: -toward.x, z: -toward.z };
+/** A Feint it means, or what its own Action in progress asks of it; null when it is Idle. */
+function inProgress(ctx: AiContext, m: Moment): Intent | null {
+  const { state, self, target, dist, level, base, toward, away } = m;
   const feint = playFeint(ctx, state.tick, self.action, base);
   if (feint) return feint;
 
   switch (self.action.kind) {
     case 'Attack':
-      return pressOn(ctx, state, self, target, dist, toward, base, team);
+      return pressOn(ctx, state, self, target, dist, toward, base, m.team);
     case 'Fall':
       // In the air with nothing to swing: keep the line it leapt on.
       return { ...base, move: self.air ? unit({ x: self.air.vx, z: self.air.vz }) : ZERO };
@@ -319,16 +384,43 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
       if (self.action.cause === 'Blocked' && (ctx.skill.caution > 0 || ctx.skill.footwork > 0)) return { ...base, move: safeMove(ctx, state, self, away) };
       return base;
     case 'Idle':
-      break;
+      return null;
     case 'Throw':
       // Its dagger still in the hand: keep the aim on the target as it moves.
       return level ? { ...base, ...throwAim(ctx, self, target, dist) } : base;
     default:
       return base; // let go of a Block; finish what it is doing
   }
+}
 
+/** Idle: get to its target if it is elsewhere, else attack it (`attack`), else footwork around it. */
+function fromIdle(ctx: AiContext, m: Moment): Intent {
+  const { state, self, target, dist, base, toward, team } = m;
+  const there = getThere(ctx, m);
+  if (there) return there;
+
+  // A Chain it held through Recovery: the next Attack starts now.
+  const chained = ctx.memory.attackPlan;
+  if (chained?.chain && chained.chainHeld) return startAttack(ctx, state.tick, self, target, dist, base, { direction: chained.chain });
+  ctx.memory.attackPlan = null;
+
+  const kick = kicks(ctx, state, target, dist, toward);
+  if (kick) return { ...base, kick: true };
+
+  if (toss(ctx, state, self, target, dist, toward)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
+
+  const spin = spinMoment(ctx, state, self, m.focused, m.enemies, m.mates, toward, base);
+  if (spin) return spin;
+
+  const odds = oddsOf(ctx, m);
+  return attack(ctx, m, odds) ?? reposition(ctx, m, odds) ?? fromSpacing(ctx, m, odds) ?? { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team) };
+}
+
+/** Its target elsewhere (in the air, on another level, or a Jump on the way): meet its Landing, hold, leap down at it, or find the way there. */
+function getThere(ctx: AiContext, m: Moment): Intent | null {
+  const { state, self, target, targetIndex, dist, level, base, toward } = m;
   // An enemy in the air coming down on its level: meet the Landing.
-  const meet = meetLanding(ctx, state, self, target, targetIndex, seen.tick, base);
+  const meet = meetLanding(ctx, state, self, target, targetIndex, m.seen.tick, base);
   if (meet) return meet;
 
   // Disengaging from an enemy on another level (it got away up there, or the enemy did): hold its ground.
@@ -347,32 +439,31 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
     const { move } = way;
     return { ...IDLE_INTENT, ...way, face: move.x === 0 && move.z === 0 ? base.face : Math.atan2(move.x, move.z) };
   }
+  return null;
+}
 
-  // A Chain it held through Recovery: the next Attack starts now.
-  const chained = ctx.memory.attackPlan;
-  if (chained?.chain && chained.chainHeld) return startAttack(ctx, state.tick, self, target, dist, base, { direction: chained.chain });
-  ctx.memory.attackPlan = null;
-
-  const kick = kicks(ctx, state, target, dist, toward);
-  if (kick) return { ...base, kick: true };
-
-  if (toss(ctx, state, self, target, dist, toward)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
-
-  const spin = spinMoment(ctx, state, self, focused, enemies, mates, toward, base);
-  if (spin) return spin;
-
-  const myReach = swingReach(ctx, self);
-  const theirReach = swingReach(ctx, target);
-  const turn = turnOf(ctx, state.tick, self, team, toward, myReach);
+/** Both reaches, its turn (`turnOf`, which may roll it), and how readily it presses: its aggression, by its tactic and its team's turns. */
+function oddsOf(ctx: AiContext, m: Moment): Odds {
+  const myReach = swingReach(ctx, m.self);
+  const theirReach = swingReach(ctx, m.target);
+  const turn = turnOf(ctx, m.state.tick, m.self, m.team, m.toward, myReach);
   // Taking turns, it presses as often in its own window as the team would between them.
-  const turns = ctx.memory.turn === true && team !== null ? team.on.length : 1;
+  const turns = ctx.memory.turn === true && m.team !== null ? m.team.on.length : 1;
   const aggression = ctx.skill.aggression * turns * (ctx.memory.tactic.mode === 'Pressure' ? 2.5 : ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1);
+  return { myReach, theirReach, turn, aggression };
+}
 
+/**
+ * An Attack it has a reason for: Drawing its Weapon, an enemy who cannot Block, an opening, a back turned on an ally; and
+ * the plain AI's whole game (no `footwork`: walk in, attack in range, back off when crowded).
+ */
+function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggression }: Odds): Intent | null {
+  const { state, self, target, targetIndex, dist, level, base, toward } = m;
   if (ctx.skill.aggression > 0 && level) {
     // Its own Weapon Sheathed (it took over a Sheathed Fighter): Draw it (pressing attack Draws) once the enemy is near.
     if (self.sheathed && dist <= Math.max(myReach, theirReach) + SWING_IN + 1.5) return { ...base, attack: true, direction: 'Overhead' };
     // An enemy who cannot Block: no spacing or Feints, close in and swing (rolled once, like an opening, at `punish`).
-    if (defenceless(target) && !turn.line && goesFor(ctx, targetIndex, seen.tick)) {
+    if (defenceless(target) && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
       if (dist <= myReach) return startAttack(ctx, state.tick, self, target, dist, base);
       if (dist <= myReach + SWING_IN) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
       return { ...base, ...approach(ctx, state, self, target) };
@@ -380,13 +471,13 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
   }
 
   // An opening, near enough to step in on: punish it (unless the AI never attacks, aggression 0).
-  if (ctx.skill.aggression > 0 && isOpening(target.action) && dist <= myReach + SWING_IN && !turn.line && goesFor(ctx, targetIndex, seen.tick)) {
+  if (ctx.skill.aggression > 0 && isOpening(target.action) && dist <= myReach + SWING_IN && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
     const punish = { ...base, move: dist > myReach ? toward : ZERO };
     if (!ctx.memory.opening!.fits) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach });
     // Only an opening its own Wind-up Releases inside; else space out, out of the counter.
     const direction = chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
     if (landsInTime(ctx, self, target, dist, direction)) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach, direction });
-    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, team) };
+    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team) };
   }
 
   // Its target's back turned on an ally: swing at it now (stepping in, if need be).
@@ -401,13 +492,21 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
       if (!turn.wait && chance(ctx, aggression * ctx.skill.mistakeRate)) return startAttack(ctx, state.tick, self, target, dist, base);
       return { ...base, ...approach(ctx, state, self, target) };
     }
-    if (dist < ctx.tuning.ai.retreatRange) return { ...base, move: retreat(ctx, state, self, away) };
+    if (dist < ctx.tuning.ai.retreatRange) return { ...base, move: retreat(ctx, state, self, m.away) };
     if (!turn.wait && chance(ctx, aggression)) return startAttack(ctx, state.tick, self, target, dist, base);
     return base;
   }
+  return null;
+}
 
+/**
+ * A move to a better place: a hop (`hopStep`), closing in from far off, meeting a walk into its reach or leaping in from just
+ * out of it, and, Disengaging, a jump Link away or a hop back out of reach.
+ */
+function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Odds): Intent | null {
+  const { state, self, target, dist, base, toward, away } = m;
   // A hop to reposition: out of a pincer, round to its flank slot, or to its spacing.
-  const hop = hopStep(ctx, state, self, enemies, focused, team, base);
+  const hop = hopStep(ctx, state, self, m.enemies, m.focused, m.team, base);
   if (hop) return hop;
 
   // Far off: close in along the navmesh.
@@ -444,30 +543,32 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
     const { tuning: tn, arena } = world(ctx, state);
     if (jumpIsSafe(arena, tn, { at: self.position, y: self.y, heading: away, holdTicks: 0 })) return { ...base, move: away, jump: true };
   }
+  return null;
+}
 
-  // From its spacing: step in and swing (or swing from where it stands, in reach), on its beat (`rhythm`) or at a coin flip every Tick.
-  if (!turn.wait) {
-    const beat = ctx.skill.rhythm > 0 ? beatOf(ctx) : null;
-    if (beat?.timed) {
-      // The pace the coin flip would press at here: its aggression in reach, less stepping in, none beyond.
-      const pace = dist <= myReach ? aggression : dist <= myReach + SWING_IN ? aggression * 0.6 : 0;
-      const done = beat.done + pace;
-      ctx.memory.beat = { ...beat, done };
-      // Its beat come, it swings (only this uses the beat up: an Attack for another reason keeps the pace it has spent).
-      if (done >= beat.need && (pace > 0 || (beat.wild && chance(ctx, aggression)))) {
-        ctx.memory.beat = null;
-        if (dist <= myReach) return startAttack(ctx, state.tick, self, target, dist, base, { double: beat.double });
-        if (dist <= myReach + SWING_IN) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true, double: beat.double });
-        return startAttack(ctx, state.tick, self, target, dist, base);
-      }
-    } else {
-      if (dist <= myReach && chance(ctx, aggression)) return startAttack(ctx, state.tick, self, target, dist, base);
-      if (dist <= myReach + SWING_IN && chance(ctx, aggression * 0.6)) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
-      if (dist > myReach + SWING_IN && chance(ctx, aggression * ctx.skill.mistakeRate)) return startAttack(ctx, state.tick, self, target, dist, base);
+/** From its spacing: step in and swing (or swing from where it stands, in reach), on its beat (`rhythm`) or at a coin flip every Tick. */
+function fromSpacing(ctx: AiContext, m: Moment, { myReach, turn, aggression }: Odds): Intent | null {
+  if (turn.wait) return null;
+  const { state, self, target, dist, base, toward } = m;
+  const beat = ctx.skill.rhythm > 0 ? beatOf(ctx) : null;
+  if (beat?.timed) {
+    // The pace the coin flip would press at here: its aggression in reach, less stepping in, none beyond.
+    const pace = dist <= myReach ? aggression : dist <= myReach + SWING_IN ? aggression * 0.6 : 0;
+    const done = beat.done + pace;
+    ctx.memory.beat = { ...beat, done };
+    // Its beat come, it swings (only this uses the beat up: an Attack for another reason keeps the pace it has spent).
+    if (done >= beat.need && (pace > 0 || (beat.wild && chance(ctx, aggression)))) {
+      ctx.memory.beat = null;
+      if (dist <= myReach) return startAttack(ctx, state.tick, self, target, dist, base, { double: beat.double });
+      if (dist <= myReach + SWING_IN) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true, double: beat.double });
+      return startAttack(ctx, state.tick, self, target, dist, base);
     }
+  } else {
+    if (dist <= myReach && chance(ctx, aggression)) return startAttack(ctx, state.tick, self, target, dist, base);
+    if (dist <= myReach + SWING_IN && chance(ctx, aggression * 0.6)) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
+    if (dist > myReach + SWING_IN && chance(ctx, aggression * ctx.skill.mistakeRate)) return startAttack(ctx, state.tick, self, target, dist, base);
   }
-
-  return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, team) };
+  return null;
 }
 
 /** With `chase` (a Battle's Fighter holding an Attack Slot) it never Disengages: it keeps after its target. */

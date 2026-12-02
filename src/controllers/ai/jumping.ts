@@ -1,6 +1,6 @@
 /**
  * Routes and Jumps: following the navmesh and its jump Links (`routeTo`, `approach`, `takeJump`, `flying`), escaping
- * by one (`escapeLink`), meeting a Landing (`meetLanding`), jumping Attacks (`leap`) and hops (`hopStep`).
+ * by one (`escapeLink`), meeting a Landing (`meetLanding`), jumping Attacks (`leapAttack`) and hops (`hopStep`).
  */
 import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
@@ -57,15 +57,10 @@ const JUMP_RETRY = 60;
 const PINCER = 120 * DEG;
 
 const HOP_SLOT = 20 * DEG;
-
 const ALLY_AHEAD = 1.5;
-
 const ALLY_ASIDE = 0.8;
-
 const HOP_CLEAR = 0.1;
-
 const ALLY_CLEAR = 0.6;
-
 const HOP_THREAT = 0.5;
 
 /** ...a pincer is two enemies within this much (m) beyond their reach. */

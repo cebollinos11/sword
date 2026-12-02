@@ -19,9 +19,7 @@ const FLANKS: Readonly<Record<number, readonly number[]>> = { 2: [-70 * DEG, 70 
  * target: a Left or Right sweeps wide, an Overhead or a Thrust cuts close along the line.
  */
 const LINE_MARGIN = 0.4;
-
 const LINE_WIDE = 90 * DEG;
-
 const LINE_NARROW = 30 * DEG;
 
 /** ...but a Left or Right sweeps round the body: an ally within CROWD is in its line up to this far (radians) round. */
@@ -33,7 +31,6 @@ const LINE_CLOSE = 135 * DEG;
  * Reaction Time) lets the next one see a late Wind-up before its own window opens.
  */
 const TURN_TICKS = 60;
-
 const TURN_OPEN = 30;
 
 /** Spreading out, it may take an enemy up to this much (m) further than its nearest. */
@@ -98,7 +95,6 @@ function nearest(seen: Observation, team: number, i: number, near: Nearest): voi
 
 /** Scratch for `spreadPick` (never read between calls): per enemy, how many took it and how far it is. */
 let spreadTaken = new Int32Array(16);
-
 let spreadFar = new Float64Array(16);
 
 /** Once a Tick: notice being hit, and pick its tactic (and circling side) as the old one runs out. */

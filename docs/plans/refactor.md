@@ -7,7 +7,7 @@
 - [x] Stage 3: one validation toolkit (`src/validate.ts`; the Lobby, replay and wire checks ported)
 - [x] Stage 4: `planFloor` as a builder (`sim/delver/planner/`, `lattice.ts`, `geometry.ts`)
 - [x] Stage 5: `startGame` as an explicit Screen state (`play/screen.ts`, `duelScreen`, `floorScreen`, `battleMatch`, `lobbyFlow`, `menuScene`)
-- [ ] Stage 6: `RuleAi` split by concern
+- [x] Stage 6: `RuleAi` split by concern (`controllers/ai/`, `AiContext`, `decide` in phases)
 - [ ] Stage 7: `startMapEditor` split by panel
 - [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures)
 
@@ -320,6 +320,47 @@ alone 251 lines). The methods already fall into groups:
 ### Verify
 `ai.test.ts`, `warbandSoak.slow.test.ts` and the AI-vs-AI tests pass unchanged. A seeded AI-vs-AI Duel and a Battle
 give the same hash at the end as on `main` (the AI runs on both peers, ADR 0005: a difference would be a desync).
+
+**Done.** As planned, with these differences:
+- **The groups call each other both ways** as the table has them (`pressOn` → `spinOn` and `answerWhirlwind` →
+  `startAttack`; `footwork` → `ballBand` and `spinOn` → `safeMove`; `defend` → `backOut` → `guard`), and the Stage 1
+  guard forbids runtime import cycles. So the modules are layers, each loading only those before it:
+  `context` ← `sight`, `safety`, `team` ← `throwing`, `spin` ← `footwork` ← `attack` ← `jumping`, `whirlwind`, `defence`
+  ← `controllers/ai.ts`.
+  - `ai/spin.ts` is the Flail's Spin-up only (`spinAim`, `ballBand`, `spinRoom`, `spinOn`, `spinUnder`, `readSpin`); the
+    Whirlwind is `ai/whirlwind.ts` (`spinMoment`, `driveClear`, `ownWhirlwind`, `answerWhirlwind`, `spinSteer`).
+  - Movement is two modules: `ai/safety.ts` (`safe`, `safeMove`, `retreat`, `edgeKeep`, `airKeep`, `hazardBehind`,
+    `sidestep`, and `stepIsSafe`, `pathIsSafe`) and `ai/footwork.ts` (`footwork`, `spacingOf`, `aim`, `keepClear`,
+    `waitAtRing`, `idleLife`).
+  - Moved to where their callers are: `openingLeft` to `sight`, `backingOut` to `attack`, `backOut` to `defence`,
+    `walkBlocked` and `holdForLanding` to `jumping`.
+  - `ai/context.ts` holds what every part uses: `AiContext`, the rolls (`random`, `chance`, `pick`, `randomDirection`,
+    `randomAttack`), `swingReach`, `world`, `attacksOf`, `aimedAt`, `tickRng`, and the small helpers on what it sees
+    (`isThreat`, `defenceless`, `guardOf`, `unit`, ...). `ai/skill.ts` holds the Skill (`skillOf`, `quirkSkill`,
+    `controllerSkill`, `aiDifficulty`, `aiStyle`, `aiQuirk`). `ai/constants.ts` holds only the constants more than one
+    module reads; the rest sit beside their module.
+- **`AiContext`** is what `RuleAi` held: the Tuning Data, the Skill, `reactionTicks`, `jitterTicks`, this Tick's
+  generator (`rng`), `memory` (the working copy of `AiMemory`, which `save()`/`load()` copy as before), the caches worked
+  out once (`holds`, `leapFar`, `standardLength`) and this Tick's `view`. The Fighter's index and the Tick's Observation
+  stay parameters, as they were: putting them in the context would have changed every signature for no gain.
+  Functions that never used `this` (`gangPick`, `spreadPick`, `teamView`, `airKeep`, `aimedAt`, `guard`) take no context.
+- **Five renames**, where a local of the same name called the method: `reach` → `swingReach`, `kick` → `kicks`,
+  `leap` → `leapAttack`, `feint` → `playFeint`, `spacing` → `spacingOf`.
+- **`RuleAi`** keeps `constructor`, `save`, `load`, `intent` and `walkTo` (the Ally AI's entry point, which loads
+  `jumping` and `safety`, so it cannot live in a part below them). `decide` is its phases in `controllers/ai.ts`
+  (744 lines, from 3,287): `lookAround` (enemies, allies, teammates), `orient` (the focus, `think`'s tactic, the team
+  view), its own Whirlwind (committed), `defence`, `inProgress` (a Feint, or its Action), and from Idle `fromIdle`:
+  `getThere` (a Landing, another level, a Jump on the way), the Chain, Kick, throw and Whirlwind chances, `attack`,
+  `reposition`, `fromSpacing`, and footwork. The phases share one `Moment` and one `Odds`, made fresh each Tick.
+- **The commits.** The context, then one module per commit in layer order, then `decide`. All but the last were made by
+  a script from the pre-Stage 6 file (methods to functions of `ctx`, then moved by group), so each is a move.
+- The guard: `RuleAi`'s methods are exactly the five above, the only top-level `let`s in `controllers/ai.ts` and
+  `controllers/ai/` are `spreadPick`'s scratch arrays, and no part loads `controllers/ai.ts` (`src/layering.test.ts`).
+- Checked at every commit: typecheck, the AI golden test, the layering test, and a seeded hash of the Match at every Tick
+  and of every AI's saved memory at the end, the same as before Stage 6, for AI-vs-AI Duels (every difficulty on a 1 v 1,
+  a 2 v 2, a 1 v 3 and a 3 v 3, with Flails; every Style; every Quirk; a walk-only AI) and a Battle on the bridge map with
+  the Battle pilot. At the end: `npm test`, `npm run test:slow`, and `npm run ai-walk -- --seeds 1-4 --floors 1,5,9
+  --json`, byte for byte the same as before Stage 6.
 
 ---
 
