@@ -59,8 +59,9 @@ describe('Staggered Fighters', () => {
     expect(at(blockTick).action).toMatchObject({ kind: 'Stagger', cause: 'Blocked' });
     const halfStep = tuning.fighter.walkSpeed * TICK_SECONDS * 0.5 * tuning.fighter.backwardWalkFactor;
     let recoilTicks = 0;
-    // A Tick's Intent shows up one state later, so the first two recoil Ticks are skipped.
-    for (let t = blockTick + 2; at(t).action.kind === 'Stagger'; t++) {
+    // The Block's Hit-stop freezes it first; then a Tick's Intent shows up one state later, so the first two recoil Ticks are skipped.
+    const thawed = blockTick + (tuning.fighter.hitStop?.block ?? 0);
+    for (let t = thawed + 2; at(t).action.kind === 'Stagger'; t++) {
       expect(at(t - 1).position.z - at(t).position.z).toBeCloseTo(halfStep, 9);
       recoilTicks++;
     }

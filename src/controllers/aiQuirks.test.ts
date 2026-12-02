@@ -136,7 +136,8 @@ describe('Dumb: it does not defend', () => {
     let plain = 0;
     for (const seed of [1, 2, 3]) {
       const d = against('Expert', ['Dumb'], seed);
-      expect(d.defended, `seed ${seed}`).toBe(0);
+      // It never plans a defence. (Its own swings can still meet one of the attacker's and Chamber it by chance.)
+      expect([...d.kinds], `seed ${seed}`).toEqual(['None']);
       dumb += d.attacks;
       plain += against('Expert', [], seed).attacks;
     }
