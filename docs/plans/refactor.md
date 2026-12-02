@@ -3,7 +3,7 @@
 ## Progress
 - [x] Stage 0: the Floor dimensions and `runPick` in leaf modules, the import layering test (`src/layering.test.ts`)
 - [x] Stage 1: no runtime import cycles (`sim/ground.ts`, `src/map/`, `sim/warbandAware.ts`, `actions/start.ts`, `play/statsText.ts`; the cycle guard)
-- [ ] Stage 2: one copy of each small thing (2a, the bench prototype: done; 2b, math helpers)
+- [x] Stage 2: one copy of each small thing (2a, the bench prototype; 2b, `src/math.ts`)
 - [ ] Stage 3: one validation toolkit
 - [ ] Stage 4: `planFloor` as a builder
 - [ ] Stage 5: `startGame` as an explicit Screen state
@@ -111,6 +111,18 @@ Number helpers are written again in many files:
 
 ### Verify
 Typecheck and `npm test`. For 2a, the bench page still runs (`#/bench`).
+
+**2b done.** `src/math.ts` has `clamp`, `lerp`, `wrapAngle` (floor-based, (-π, π]), `atan2Angle` (`atan2(sin, cos)`)
+and `angleBetween`; the layering test holds it a leaf. What changed and what stayed:
+- `clamp`: `audio/cues`, `audio/spatial`, `sim/delverLoot`, `sim/tempo` (its `min(max(v, lo), hi)` is the same value:
+  `Math.min` and `Math.max` are symmetric in their arguments, signed zeros and NaN included). The two settings
+  (`audio/volume`, `controllers/lookSensitivity`) keep their own `valid`, which also maps NaN to 1, built on `clamp`.
+  Kept: `sim/delverRun`'s, which gives the middle of an empty range (commented).
+- `lerp`: `play/playerTags` (numbers); `render/flailSwing` and `render/delverClutter` use `sim/vec`'s `Vec3` one (and
+  `flailSwing` its `add`, `sub`, `scale`). Kept: `render/flailChain`'s, which clamps `t`.
+- Angles: the floor wraps in `controllers/local` and `sim/actions/whirlwind` (`wrapYaw`) are one expression, now
+  `wrapAngle`. The `atan2(sin, cos)` ones (`controllers/ai` ×5, `render/flailChain`, `sim/crowd`) are `atan2Angle`,
+  never `wrapAngle`. `play/finalBlow`'s is `angleBetween`. Kept: `render/impostor`'s `turn`, which wraps into [0, 2π).
 
 ---
 
