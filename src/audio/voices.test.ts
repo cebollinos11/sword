@@ -21,8 +21,8 @@ const recorded = (pack: 'female' | 'monster', line: 'death' | 'pain', clips: str
 describe('Voices (Tuning Data audio.voices)', () => {
   it('the monsters speak as monsters, the women as women, and everyone else as men', () => {
     for (const body of ['goblin', 'uruk', 'croc', 'wraith']) expect(voiceOf(voices, body).pack, body).toBe('monster');
-    for (const body of ['female', 'librarian', 'brawler', 'vampiress']) expect(voiceOf(voices, body).pack, body).toBe('female');
-    for (const body of ['monk', 'prince', 'duelist', 'snake', 'asturian', 'templar', 'tinman', 'ranger', 'skeleton']) expect(voiceOf(voices, body).pack, body).toBe('male');
+    for (const body of ['female', 'librarian', 'brawler', 'vampiress', 'duelist']) expect(voiceOf(voices, body).pack, body).toBe('female');
+    for (const body of ['monk', 'prince', 'snake', 'asturian', 'templar', 'tinman', 'ranger', 'skeleton']) expect(voiceOf(voices, body).pack, body).toBe('male');
     expect(voiceOf(voices, undefined).pack).toBe('male');
   });
 
