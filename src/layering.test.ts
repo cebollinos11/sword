@@ -134,6 +134,7 @@ describe('import layering', () => {
     expect(lines('sim/bubble.ts', 'stepBubbles')).toBeLessThanOrEqual(25);
     expect(lines('sim/crowd.ts', 'stepCrowd')).toBeLessThanOrEqual(35);
     expect(lines('sim/squad.ts', 'stepSquads')).toBeLessThanOrEqual(55);
+    expect(lines('sim/delverRun.ts', 'stepDelver')).toBeLessThanOrEqual(30);
     // solveSkeleton stays whole (a split into phases measured 15 to 20% slower in the hot loop): it may not grow.
     expect(lines('sim/skeleton.ts', 'solveSkeleton')).toBeLessThanOrEqual(320);
   });
