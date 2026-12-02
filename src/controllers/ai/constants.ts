@@ -3,20 +3,11 @@
  */
 import type { Direction, Vec2 } from '../../sim';
 
-/** A route is re-planned at least this often (Ticks), as its target moves about. */
-export const REPATH_TICKS = 30;
-
 /** It fights (attacks, backs off) only an enemy whose feet are within this height of its own (m). */
 export const LEVEL = 0.5;
 
 /** It defends against an Attack from an enemy whose feet are within this height of its own (m): a blade reaches up or down a stair. */
 export const DEFEND_LEVEL = 1.0;
-
-/** Within this far (m) of the edge of the drop Link its route takes next, a walk holds while a Fighter is settling below (`holdForLanding`). */
-export const DROP_HOLD_AT = 1.2;
-
-/** A Fighter in the air or Staggered below a drop Link, this near (m) its edge, is where a Fighter dropping would land on it. */
-export const LANDING_CLEAR = 1.6;
 
 /** Its own Wind-up Releasing at least this many Ticks before an attacker's is clearly ahead (`pressAhead`): it swings on. */
 export const PRESS_AHEAD_LEAD = 10;
@@ -50,30 +41,6 @@ export const CHAMBER_SLOP = 4;
 /** It aims (pitch) at this height (m) up a standing Fighter: the chest. */
 export const AIM_HEIGHT = 1.3;
 
-/** A jump Link is run up to from this far (m) behind its takeoff, along its heading. */
-export const RUNUP = 0.6;
-
-/** Lining up for a jump Link, it is at the run-up point once this close (m) to it. */
-export const LINED_UP = 0.12;
-
-/**
- * Running in, it presses Jump once it is no more than this far (m) short of the takeoff along the heading. It is lined
- * up within LINED_UP across it, and a Tick's walk takes it less than this past it: well inside the error check's JITTER_POS.
- */
-export const TAKEOFF_SHORT = 0.1;
-
-/** Disengaging, it takes a jump Link away from its enemy whose takeoff is within this far (m). */
-export const ESCAPE_NEAR = 2.5;
-
-/** Meeting a Landing, it stands this much (m) inside its reach of where the enemy comes down. */
-export const LANDING_INSIDE = 0.1;
-
-/** It gives up on a jump Link it is still not airborne on this many Ticks after it could have walked to the run-up point. */
-export const JUMP_PATIENCE = 120;
-
-/** A jump Link it gave up on is left out of its routes for this many Ticks. */
-export const JUMP_RETRY = 60;
-
 export const DEG = Math.PI / 180;
 
 /** A Wind-up held this many Ticks past its held pose is one it may break (`holdBreak`). */
@@ -106,29 +73,6 @@ export const LATE_SPREAD = 6;
 export const LAPSE = 1.5;
 
 export const BESIDE: Readonly<Record<Direction, readonly Direction[]>> = { Overhead: ['Left', 'Right'], Thrust: ['Left', 'Right'], Left: ['Overhead', 'Thrust'], Right: ['Overhead', 'Thrust'] };
-
-/**
- * Jump steps: it hops out from between two enemies in reach seen more than PINCER apart (radians, from it), or round to a
- * flank slot more than HOP_SLOT off its bearing when the walk round is blocked: unsafe, or an ally in the way (within
- * ALLY_AHEAD (m) along it and ALLY_ASIDE across). Its arc stays HOP_CLEAR beyond every enemy's reach and ALLY_CLEAR from
- * every ally, and it takes off with no enemy Attack or Kick seen coming within reach and HOP_THREAT more.
- */
-export const PINCER = 120 * DEG;
-
-export const HOP_SLOT = 20 * DEG;
-
-export const ALLY_AHEAD = 1.5;
-
-export const ALLY_ASIDE = 0.8;
-
-export const HOP_CLEAR = 0.1;
-
-export const ALLY_CLEAR = 0.6;
-
-export const HOP_THREAT = 0.5;
-
-/** ...a pincer is two enemies within this much (m) beyond their reach. */
-export const PINCER_NEAR = 0.3;
 
 /** Reading a spin, it keeps its Block up until this far (m, × the spinner's Size) beyond where the spinner's ball lands, and backs out to twice that. */
 export const SPIN_OUT = 0.15;
