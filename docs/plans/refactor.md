@@ -1,0 +1,277 @@
+# Refactor: structure and code smells — staged plan
+
+## Progress
+- [x] Stage 0: the Floor dimensions and `runPick` in leaf modules, the import layering test (`src/layering.test.ts`)
+- [ ] Stage 1: no runtime import cycles
+- [ ] Stage 2: one copy of each small thing (bench prototype, math helpers)
+- [ ] Stage 3: one validation toolkit
+- [ ] Stage 4: `planFloor` as a builder
+- [ ] Stage 5: `startGame` as an explicit Screen state
+- [ ] Stage 6: `RuleAi` split by concern
+- [ ] Stage 7: `startMapEditor` split by panel
+- [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures)
+
+## Context
+The code base has strict TypeScript, almost no `any`, a deterministic Simulation and little copy-paste. Its debt is in its
+shape: three functions over 1,000 lines each, a 2,165-line AI class, import cycles through the Simulation, and a few
+helpers written several times. This plan pays that down in stages. Each stage can ship alone and leaves the behaviour
+exactly as it was.
+
+**Rules for every stage**
+- **No behaviour change.** Every stage is a move, a rename or a split. The Tuning Data hash, `PROTOCOL_VERSION`,
+  `DELVER_VERSION` and `GENERATOR_VERSION` stay as they are. If a stage needs to bump one, it is not a refactor: stop and
+  split that change out.
+- **Determinism (ADR 0001).** Code in `sim/` keeps its exact floating-point operations in the same order. Merge two
+  helpers only if they are the same expression; otherwise keep both and say why.
+- **Rollback.** Anything `RuleAi` keeps between Ticks stays in what `save()`/`load()` copy (`AiMemory`). The new modules
+  are stateless functions.
+- **Tests stay as they are.** A stage may move a test with its code, but never edits an expectation. The golden tests
+  (`sim/delver/golden.test.ts`, the arena and AI ones) are the proof that nothing changed.
+- **Generator stages** (1, 4) are also checked in the Map Editor and with the AI check (CLAUDE.md,
+  "Testing the generator" in `docs/plans/delver.md`).
+- Each stage extends `src/layering.test.ts` so the shape it reaches cannot slip back.
+
+---
+
+## Stage 1: no runtime import cycles
+Four cycles are left after Stage 0. In order of size:
+
+### 1a. The Arena registry (12 files)
+`sim/arena.ts` does two jobs. It holds the geometry lookups that every walker uses (`groundBelow`, `surfaceHeight`,
+`surfacesAt`, `onSurface`, `deadly`, `deadlyGround`, `blockedAt`, `ceilingAbove`, `pushOutOfWalls`). It also holds the
+registry that turns an Arena name into geometry, which loads every Arena kind (`arenaGen/named`, `battlefield`,
+`roomArena`). Those kinds load the lookups back, through `levels`, `nav`, `jumpArc`, `air` and `collision`.
+- Move the lookups into `sim/ground.ts`, which loads only `tuning` types. `arena.ts` keeps the registry and re-exports
+  the lookups for one stage, so outside callers do not change yet.
+- Point `collision`, `air`, `jumpArc`, `nav`, `levels`, `battlefield`, `roomArena` and `arenaGen/judge` at `./ground`.
+- Then remove the re-export and update the remaining callers.
+
+### 1b. The map format out of the Map Editor
+`mapEditor/source.ts` (the Map Source format), `compile.ts` (its compiler, ADR 0023), `mirror.ts` and `room.ts` are
+what the Simulation and the Tuning Data build Arenas from. They are not editor code.
+- Move them to `src/map/` (`source`, `compile`, `mirror`, `room`) with `git mv`, so history follows them.
+- `mapEditor/` keeps the editing session, the checks and the UI, and loads `map/`.
+- Layering rule: `sim/` and `tuning/` never load `mapEditor/`. `map/` never loads `mapEditor/`.
+
+### 1c. The small cycles
+| Cycle | Fix |
+|---|---|
+| `sim/crowd ↔ sim/warband` (`crowd` uses `soldierUnaware`) | Move `soldierUnaware` and `warbandUnaware` into `sim/warbandAware.ts`, which takes Crowd and Warband types only. |
+| `sim/actions/fall ↔ actions/index` (`fall` calls `startAction`) | Move `startAction` out of `index.ts` into `actions/start.ts`. `index.ts` stays the public face and re-exports it. |
+| `play/styles → battleHud → hud → styles` | Move `statsText` from `hud.ts` into `play/statsText.ts`. |
+
+### Guard
+Add a "no runtime import cycles" check to `src/layering.test.ts`: strongly connected components over the same import
+graph the test already builds, expected to be empty.
+
+### Verify
+Typecheck, `npm test`, `npm run test:slow`, the Map Editor opens and compiles a Battle map and a Delver Floor, and the
+AI check.
+
+---
+
+## Stage 2: one copy of each small thing
+
+### 2a. The Stage 0 bench prototype
+`editor/benchCore.ts` calls its Crowd half "a throwaway prototype of Stage 1's Crowd step".
+`editor/benchSquads.ts` builds on it. Both still carry near copies of what is now `sim/crowd.ts` (the flow field's
+breadth-first search, the neighbour-cell scan: 25 matching 10-line blocks between them). The real Crowd exists and has
+its own soak tests, so the prototype measures code that no longer runs in the game.
+- **Recommended:** delete the Crowd and Squad prototypes (`benchCrowd`, `benchSquads` and their tests), and have the
+  bench page time `stepBattle` on a generated Battle instead. Keep `benchFighters` (the full-Fighter and Rollback
+  timing), which measures the real code.
+- **Alternative:** keep them as a record of the Stage 0 numbers, under `editor/bench/legacy/`, with no changes.
+
+### 2b. Math helpers
+Number helpers are written again in many files:
+- `clamp`: 7 times (`audio/cues`, `audio/spatial`, `audio/volume`, `controllers/lookSensitivity`, and in `sim/`:
+  `delverRun`, `delverLoot`, `tempo`).
+- A number `lerp`: 4 times (`render/flailChain`, `render/flailSwing`, `render/delverClutter`, `play/playerTags`).
+  `sim/vec.ts` has one only for `Vec3`.
+- Angle wrapping by hand: `controllers/ai` (5×), `controllers/local`, `sim/crowd`, `play/finalBlow`,
+  `render/flailChain`, `render/impostor`.
+- Add `src/math.ts` (`clamp`, `lerp`, `wrapAngle`, `angleBetween`). The leaf rule in the layering test applies to it.
+- Replace the copies outside `sim/` freely.
+- Inside `sim/`, replace a copy only where it is the same expression. If one wraps with `atan2(sin, cos)` and another
+  with a loop, they can differ in the last bit. Leave those, with a comment pointing at this rule.
+
+### Verify
+Typecheck and `npm test`. For 2a, the bench page still runs (`#/bench`).
+
+---
+
+## Stage 3: one validation toolkit
+There are four sets of type checks for untrusted input:
+- `net/messages.ts` (~970 lines of `isX` guards for the wire messages),
+- `lobby/messages.ts` and `editor/replay.ts` (their own `isObject`, `isNum`, `isString`),
+- `tuning/validate.ts` (`record`, `array`, `finiteNumber`, `positiveNumber`, … which throw `TuningDataError` with a path).
+
+The `isX` guards say only yes or no. When a peer sends a bad message, nothing says which field was wrong.
+- Grow `tuning/validate.ts` into `src/validate.ts`. Its building blocks parse and return the typed value, or fail with
+  a path (`intents[2].tick: expected a whole number`). Keep a thin `tuning/validate.ts` that re-exports it, so the
+  Tuning Data parsers do not change in this stage.
+- Port `lobby/messages.ts` and `editor/replay.ts` first (small, well tested). Then `net/messages.ts`, one message type
+  at a time, keeping `parseNetMessage`'s signature. `net/messages.test.ts` and `delverMessages.test.ts` must pass at
+  each step.
+- No change to what is accepted. A message valid before is valid after, byte for byte: `PROTOCOL_VERSION` stays 44.
+- Not in scope: a schema library dependency. If the hand-written building blocks turn out too verbose, decide that
+  separately.
+
+### Verify
+`npm test`, then an online Duel, a Battle and a Delver Run between two browser tabs (host and guest).
+
+---
+
+## Stage 4: `planFloor` as a builder
+`planFloor` (`sim/delver/plan.ts:861`, 1,518 lines) is one function with about 80 inner helpers that all
+share the same arrays (`occupied`, `reserved`, `halls`, `feat`, `gal`, `roomAt`, `crossRes`, …). None of its steps can
+be tested alone, and `!` appears on most lines (`halls[h]!.slots…`).
+
+1. **Pull out the pure helpers first.** Those that read only the lattice (`cellAt`, `inside`, `stepCell`, `cellRect`,
+   `greatRect`, `lineOfCell`, `endWall`, `cutsAt`, the odd-metre snaps that copy `dims.ts`'s) take a
+   `Lattice { cols, rows, X, Z, … }` and move to `sim/delver/lattice.ts`. Drop the local `oddUp`/`oddDown`, which repeat
+   `dims.ts`.
+2. **Make the shared state one object.** `class FloorBuilder` (or a `PlanState` record and plain functions) holds the
+   arrays, the seed's `pick` and the tuning.
+3. **One module per step**, in the order `planFloor` runs them:
+   `placeHalls` (the walk and the great halls) → `joinPassages` (tree, loops, turns) → `chooseKinds` →
+   `placeSetPieces` (cross, uphill, spiral, room) → `cutTiers` (splits, pits, daises, lava) → `placeGalleries` →
+   `drawPatrols` → `placeMarkers`. Each takes the builder and returns nothing, or a small result.
+4. `planFloor` itself becomes the list of steps, about 50 lines.
+5. `plan.ts` keeps the types and `planFloor`. Every current export stays, so no caller changes.
+
+Each step moves code without editing it. A helper that crosses steps goes to the builder, not into two copies.
+
+### Verify
+- `golden.test.ts`, `plan.test.ts` and `delverGen.slow.test.ts` pass unchanged at every step: they pin the Floors seed
+  for seed.
+- Map Editor: open a few Delver Floors (each set piece kind; the Gallery Floor) and compare against `main`.
+- The AI check, as CLAUDE.md asks for generator changes.
+
+---
+
+## Stage 5: `startGame` as an explicit Screen state
+`startGame` (`game.ts:166`, 1,134 lines; the most-changed file in the recent history) keeps 38 `let` variables in
+one closure. Many of them only mean something on one screen, and together they say which screen is showing:
+`battleOn`, `lobbyShown`, `floorCrowdLoading`, `floorCrowdSettled`, `inShot`, `duelWarm`, and the nullable `battle`,
+`lobby`, `skirmish`, `galleryLobby`, `room`, `invite`, `attempt`, `driver`. Nothing stops two of them being set at
+once.
+
+1. **Write down the screens.** List every combination the current code reaches (menu, lobby, Duel, Battle, Delver
+   Floor, Gallery, a result banner, paused) and which variables each one uses. Put the list at the top of the new
+   module. This is the specification for steps 2 and 3.
+2. **One state type.** `type Screen = { kind: 'menu' } | { kind: 'lobby'; lobby: Lobby; … } | { kind: 'duel';
+   driver: MatchDriver; … } | { kind: 'battle'; battle: BattleScreen; … } | { kind: 'floor'; floorCrowd: … }`.
+   Replace the booleans with checks of `screen.kind`, one at a time, each with its own commit.
+3. **One module per screen**, the way `play/battlePlay.ts` and `play/battleSpectator.ts` already are:
+   `play/duelScreen.ts` (`beginMatch`, `warmDuel`, `present`, the result banner), `play/floorScreen.ts`
+   (`drawFloorCrowd`, `dropFloorCrowd`, `delverContext`, `delverMarksOf`, `crateTops`), and the lobby and room flow
+   (`createRoom`, `joinByCode`, `onLobbyChange`, `adopt`, `leave`) in `play/lobbyFlow.ts`. Each exposes
+   `enter`/`frame`/`leave`.
+4. `startGame` keeps the frame loop (`runFrame`, the fixed Tick accumulator), the pointer lock and the pause, and hands
+   each frame to the current screen.
+
+### Verify
+There is little automated coverage here, so test by hand on each step: a Duel against the AI, a Battle, a Delver Run
+to the second Floor, an online Duel and a Battle (host and guest), the map toggle, the pause, the inventory, and
+leaving each screen back to the menu.
+
+**Risk:** this is the stage most likely to break something no test sees. Keep the steps small, and do not combine
+this stage with any feature work in `game.ts`.
+
+---
+
+## Stage 6: `RuleAi` split by concern
+`controllers/ai.ts` is 3,287 lines: about 130 constants and types, then `RuleAi` (2,165 lines, 92 methods, `decide`
+alone 251 lines). The methods already fall into groups:
+
+| Module | Methods (current names) |
+|---|---|
+| `ai/sight.ts` (what it sees, Reaction Time ago) | `observe`, `sight`, `forget`, `sightings`, `observation`, `seenTimings`, `ownTimings`, `landsInTime` |
+| `ai/team.ts` (allies and focus) | `chooseFocus`, `gangPick`, `spreadPick`, `teamView`, `turnOf`, `narrowLine`, `teamRoll`, `allyInLine`, `clearLine` |
+| `ai/defence.ts` | `defend`, `planDefence`, `guard`, `lowLook`, `breakHold`, `chamberSlop`, `answersKick`, `dodgeThrow` |
+| `ai/attack.ts` | `startAttack`, `chooseDirection`, `chooseFeint`, `feint`, `pressOn`, `goesFor`, `openingLeft`, `beatOf`, `kick` |
+| `ai/movement.ts` (footwork and safety) | `footwork`, `spacing`, `aim`, `walkTo`, `sidestep`, `keepClear`, `safe`, `safeMove`, `edgeKeep`, `airKeep`, `retreat`, `backOut`, `backingOut`, `hazardBehind`, `walkBlocked`, `waitAtRing`, `idleLife` |
+| `ai/jumping.ts` | `routeTo`, `jumpFirst`, `approach`, `takeJump`, `newJumpRun`, `escapeLink`, `meetLanding`, `giveUpJump`, `flying`, `holdForLanding`, `leap*`, `hopStep`, `holdingJump` |
+| `ai/spin.ts` (Flail and Whirlwind) | `spinMoment`, `driveClear`, `ownWhirlwind`, `answerWhirlwind`, `spinSteer`, `spinAim`, `spinOn`, `ballBand`, `spinRoom`, `spinUnder`, `readSpin` |
+| `ai/throwing.ts` | `kites`, `toss`, `throwAim` |
+
+1. Move the types and constants first, into `ai/types.ts` and `ai/constants.ts`, each constant beside the group that
+   uses it.
+2. Define `AiContext`: the Fighter's index, the observation of this Tick, its skill (`Skill`), its RNG roll
+   (`chance`, `random`), the tuning and arena, and its `AiMemory`. Each group becomes functions of `(ctx, …)`. They
+   read and write `ctx.memory`, never module state, so `save()`/`load()` still copy everything.
+3. Move one group per commit, starting with the leaves (`sight`, `throwing`, `spin`) and ending with `defence` and
+   `attack`, which the others call.
+4. `RuleAi` keeps `constructor`, `save`, `load`, `intent` and `decide`. Split `decide` into its phases (observe,
+   commitments in progress, defence, mode choice, attack, movement) as private functions in the same file.
+5. `controllers/ai.ts` stays the public entry point (`createAiController`, `prepareAi`, `skillOf`, …), so nothing
+   outside it changes.
+
+### Verify
+`ai.test.ts`, `warbandSoak.slow.test.ts` and the AI-vs-AI tests pass unchanged. A seeded AI-vs-AI Duel and a Battle
+give the same hash at the end as on `main` (the AI runs on both peers, ADR 0005: a difference would be a desync).
+
+---
+
+## Stage 7: `startMapEditor` split by panel
+`startMapEditor` (`mapEditor/ui/index.ts:202`, 1,608 lines, 35 `let` variables) mixes four jobs. `roomMode.ts` and
+`topView.ts` already show the target shape: one module per job, taking the editor's session.
+- `ui/checks.ts`: `checkTuning`, `runChecks`, `scheduleChecks`, `drawChecks`, `showIssues`, `focusIssue`,
+  `measureNavmesh`, `walkAi`, `stopWalk`, `buildProbe`, `quickCheckNow`.
+- `ui/files.ts`: `openRaw`, `save`, `draftOf`, `draftNow`, `modelFile`, `openDelverFloor`, `discardOk`, `playtest`.
+- `ui/scene.ts` (the 3D view): `buildMap`, `buildBrush`, `buildProp`, `buildLevels`, `buildClearance`, `syncMap`,
+  `lookModel`, `rebuild`.
+- `ui/menus.ts` (toolbar and context menu): `toolbarState`, `brushItems`, `markerItems`, `hereItems`, `levelItems`,
+  `menuAt`, `swatch`, and the `set*` toggles.
+- `startMapEditor` keeps the layout (`layoutViews`, `panelPx`), the key bindings and `sync`.
+
+Shared state goes into one `EditorUi` object passed to each module, like Stage 5's screens.
+
+### Verify
+By hand in the Map Editor: open, edit, mirror, copy and paste, undo, save, playtest, run the checks and walk the AI on a
+Battle map, a Room and a Delver Floor.
+
+---
+
+## Stage 8: hygiene
+Small and independent. Do each when you are already in that file, or as one sweep.
+- **Long parameter lists.** `ik` (11), `warbandDrops` (11), `walkAnchors` (10), `spot` (10), and the 9-argument ones
+  (`killXp`, `steerToward`, `walkTo`, `spinOn`, `stain`, `quad`, `hinge`, `handTurned`): pass `{x, z}` points instead of
+  loose number pairs, and an options object for the rest. In `sim/` hot loops (`skeleton.ts`), measure first: a new
+  object per call can cost more than it saves.
+- **Other long functions.** `compileDraft` (423 lines), `stepCrowd` (414), `stepBubbles` (394), `stepWarbands` (338,
+  with a 224-line anonymous function inside), `solveSkeleton` (317), `parseDelver`, `parseBattle`, `parseTuningData`
+  (~200 each). Split them along their own comments, which already mark the phases. The parsers get shorter after
+  Stage 3.
+- **"Stage N" comments.** 481 comments outside tests point at a plan stage ("Stage 4a", "Stage 5: …"). Once a plan has
+  shipped, the comment should say what the code does and why, and link the plan doc if needed. Rewrite them as files
+  are touched. Do not do it as one sweeping change.
+- **Test fixtures.** `controllers/warbandSoak.slow.test.ts` is 5,015 lines for 23 tests, with 70 helpers. Move the
+  shared Battle and Warband set-up into `controllers/testFixtures.ts` and use it from `warband.test.ts` and
+  `ai.test.ts` too.
+- **Determinism rule as a test.** Add to `src/layering.test.ts`: no `Math.random`, `Date.now` or `performance.now`
+  under `sim/` (today it is only a comment in `sim/index.ts` and `sim/rng.ts`).
+
+---
+
+## Order and size
+| Stage | Size | Risk | Why here |
+|---|---|---|---|
+| 1 | small–medium | low | Unblocks the rest: modules can be split without dragging the Arena registry along. |
+| 2 | small | low | Mostly deleting code. |
+| 3 | medium | medium (online) | Better error reports for bad messages; shortens the Tuning Data parsers for Stage 8. |
+| 4 | large | low | Well pinned by golden tests. The safest big split. |
+| 5 | large | high | The most-changed file; little automated coverage. |
+| 6 | large | medium | Well tested, but the AI must stay identical across peers. |
+| 7 | medium | medium | Manual testing only. |
+| 8 | ongoing | low | |
+
+Stages 4 to 7 do not depend on each other and can go in any order after 1.
+
+## Open questions
+- **2a:** delete the Stage 0 bench prototypes, or keep them as a record? (Recommended: delete.)
+- **Stage 0's guard:** stay with `src/layering.test.ts`, or add ESLint (`no-restricted-imports`, plus a style rule set)?
+  The test needs no new dependency. ESLint would also give editor warnings as you type.
+- **Stage 5:** is any screen combination intentional that the Screen type would forbid (for example, the Battle
+  preview showing behind the lobby)? Step 1's list will surface these. Decide each one before step 2.
