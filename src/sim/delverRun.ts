@@ -98,6 +98,22 @@ export interface XpGain {
   readonly at: { readonly x: number; readonly y: number; readonly z: number };
 }
 
+/** One Tick of a Floor, as `killXp` reads it. */
+export interface KillTick {
+  /** The Floor (1-based); its tier scales the XP. */
+  readonly floor: number;
+  /** The Tick's Simulation events. */
+  readonly events: readonly SimEvent[];
+  /** The Pool before the step. */
+  readonly before: readonly FighterState[];
+  /** The Pool after it: where the fallen lie. */
+  readonly after: readonly FighterState[];
+  readonly crowd: CrowdState;
+  /** The Boss Soldier's Crowd index, or -1. */
+  readonly boss: number;
+  readonly traitors: readonly TraitorState[] | undefined;
+}
+
 /**
  * The XP this Tick's kills earn the party (docs/plans/delver-xp.md, How it works 2), one entry per kill in event order: each Death of a Fighter not on
  * Team 0 (in `before`, the Pool before the step) whose `killerOf` is a Team 0 Fighter earns `xp.kill[rank] × xp.tier[tier]`. The rank is `Boss` for the
@@ -108,22 +124,16 @@ export interface XpGain {
 export function killXp(
   tuning: Pick<TuningData, 'upgrades' | 'delver'>,
   config: Pick<MatchConfig, 'teams' | 'traitors'>,
-  floor: number,
-  sim: readonly SimEvent[],
-  before: readonly FighterState[],
-  after: readonly FighterState[],
-  crowd: CrowdState,
-  boss: number,
-  traitors: readonly TraitorState[] | undefined,
+  { floor, events, before, after, crowd, boss, traitors }: KillTick,
 ): XpGain[] {
   const out: XpGain[] = [];
   const { kill, tier } = tuning.upgrades.xp;
   const factor = tier[tierOf(tuning.delver, floor) - 1] ?? 1;
-  for (const e of sim) {
+  for (const e of events) {
     if (e.type !== 'Death') continue;
     const f = before[e.fighter];
     if (!f || f.team === 0) continue;
-    const by = killerOf(sim, e.fighter);
+    const by = killerOf(events, e.fighter);
     if (by < 0 || before[by]?.team !== 0) continue;
     const j = traitorOf(config, e.fighter);
     const record = j >= 0 ? traitors?.[j] : undefined;
@@ -533,7 +543,7 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex);
   // The kills' XP, shared by the party (docs/plans/delver-xp.md).
   let xp = run.xp;
-  for (const gain of killXp(tuning, config, run.floor, duel.events, bubbled.fighters, duel.fighters, bubbled.crowd!, bossIndex, traitors)) {
+  for (const gain of killXp(tuning, config, { floor: run.floor, events: duel.events, before: bubbled.fighters, after: duel.fighters, crowd: bubbled.crowd!, boss: bossIndex, traitors })) {
     xp += gain.amount;
     events.push({ type: 'XpGained', amount: gain.amount, total: xp, at: gain.at });
   }
@@ -598,7 +608,7 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
       const last = lowestBefore[q]! >= 0 ? lowestBefore[q]! : lowest[q]!;
       // Where it fell, at the height its Soldier stood on the surface it died on (the stepped Crowd's, as its x and z are): the drops lie on the ground near that.
       const fall = { x: crowd.x[last]!, y: soldierHeight(floor.field, crowd.surface[last]!, crowd.x[last]!, crowd.z[last]!), z: crowd.z[last]! };
-      const drops = warbandDrops(t, config, plan, arena, crowd, q, fall, runSeed(config.arena), next.floor, next.pickups.length, next.away);
+      const drops = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: runSeed(config.arena), floor: next.floor, firstId: next.pickups.length, away: next.away });
       next = { ...next, wiped: [...next.wiped, q].sort((a, b) => a - b), pickups: [...next.pickups, ...drops] };
       events.push({ type: 'WarbandWiped', warband: q, rank: crowd.warbands!.rank[q]!, at: { x: fall.x, y: fall.y, z: fall.z } });
       if (crowd.warbands!.rank[q] !== BOSS) continue;

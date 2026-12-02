@@ -157,7 +157,7 @@ describe('Rarity of real drops', () => {
       const { crowd, plan, t, arena } = floor(f);
       const q = crowd.warbands!.rank.indexOf(BOSS) >= 0 ? crowd.warbands!.rank.indexOf(BOSS) : 0;
       const fall = { x: plan.halls[plan.entrance]!.cx, y: 0, z: plan.halls[plan.entrance]!.cz };
-      expect(warbandDrops(t, config, plan, arena, crowd, q, fall, SEED, f, 0)).toEqual(warbandDrops(t, config, plan, arena, crowd, q, fall, SEED, f, 0));
+      expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: f, firstId: 0 })).toEqual(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: f, firstId: 0 }));
       const stands = treasurePickups(t, config, plan, SEED, f);
       expect(stands).toEqual(treasurePickups(t, config, plan, SEED, f));
       for (const p of stands) if (p.kind !== 'consumable') expect(p.item.rarity).not.toBe('Common');

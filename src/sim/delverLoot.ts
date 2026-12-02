@@ -171,6 +171,25 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
   return Array.from({ length: count }, (_, k) => found[k % found.length]!);
 }
 
+/** A wiped Warband, as `warbandDrops` reads it: where it fell, on which Floor, and the ids its drops take. */
+export interface WarbandWipe {
+  readonly plan: FloorPlan;
+  readonly arena: ArenaGeometry;
+  readonly crowd: CrowdState;
+  /** The Warband. */
+  readonly q: number;
+  /** Where its last Soldier fell. */
+  readonly fall: { readonly x: number; readonly y: number; readonly z: number };
+  /** The Run's seed. */
+  readonly seed: number;
+  /** The Floor (1-based). */
+  readonly floor: number;
+  /** The first drop's id; the rest follow. */
+  readonly firstId: number;
+  /** The away Players (default: none). */
+  readonly away?: readonly number[];
+}
+
 /**
  * What wiped Warband q drops where its last Soldier fell (`fall`): for each present Player (`presentPlayers`, ascending; not an away Player, never an AI
  * ally) its `warbandLoot`, item k at `dropSpots` k, `owner` the Player, ids from `firstId` on. Every Player's k-th item lies on the same spot, and each
@@ -179,15 +198,7 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
 export function warbandDrops(
   tuning: TuningData,
   config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
-  plan: FloorPlan,
-  arena: ArenaGeometry,
-  crowd: CrowdState,
-  q: number,
-  fall: { readonly x: number; readonly y: number; readonly z: number },
-  seed: number,
-  floor: number,
-  firstId: number,
-  away?: readonly number[],
+  { plan, arena, crowd, q, fall, seed, floor, firstId, away }: WarbandWipe,
 ): Pickup[] {
   const sets = presentPlayers(config, away).map((player) => ({ player, items: warbandLoot(tuning, crowd, q, player, seed, floor) }));
   const spots = dropSpots(plan, arena, tuning.battle.levels, fall.x, fall.z, fall.y, Math.max(0, ...sets.map((s) => s.items.length)));
