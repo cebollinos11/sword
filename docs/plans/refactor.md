@@ -405,7 +405,7 @@ Battle map, a Room and a Delver Floor.
   Platform on it; a prop placed and deleted; an Objective; the key sheet; the panel hidden; the split view; every overlay;
   Measure navmesh; Walk the AI; an example opened; the Quick check; a play-test and Back; a Delver Floor with a set piece
   (`?aiwalk=1`) and Frame next set piece; and a dungeon room with Check room. The panel, its values, the issue lists, the
-  menus and the status were the same at every step (but for timings), and the screenshots the same pixel for pixel. No errors.
+  menus and the status were the same at every step (but for timings), and the screenshots the same but for the selection's pulse. No errors.
 
 ---
 
