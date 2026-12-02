@@ -5,8 +5,8 @@
  * uses it to find jump Links, the AI to check its Jumps and to predict where an airborne opponent lands.
  * Pure functions of Tuning Data and their arguments.
  */
+import { deadlyGround, groundBelow } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
-import { deadlyGround, groundBelow } from './arena';
 import { flyBody, landing, settleGround, takeOff, type AirBody } from './air';
 import { resolveBodies } from './collision';
 import { TICK_SECONDS } from './constants';

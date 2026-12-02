@@ -302,6 +302,9 @@ function spot(hx: number, hy: number, hz: number, ax: number, ay: number, az: nu
  * Weapon (both hands, same orientation) moves toward the off shoulder until it
  * is in reach (ADR 0004). If the sword hand then falls short of its own target,
  * the Weapon is built on where it got to, and the off hand falls short as a last resort.
+ *
+ * One function on purpose: it runs for every Fighter every Tick, and its working values live in locals. Split into phases that hand
+ * them on through module scratch (as `out*`), it measured 15 to 20% slower (docs/plans/refactor.md, Stage 8).
  */
 export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: WeaponTuning, at: Placement, gait: GaitOffsets = NO_GAIT): SkeletonPose {
   // Everything is solved in the Fighter-local frame (x right, y up, z forward), then placed.

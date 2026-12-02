@@ -9,10 +9,11 @@ import { aiDifficulty, createAiController, runControllers, scriptedController, t
 import { skillOf } from './ai';
 import { controllerIntents } from './controller';
 import { isAiMemory } from '../net/messages';
+import { immortal } from './testFixtures';
 
 const repo = loadTuningData();
 /** Nobody dies, so every run lasts its whole length. */
-const endless: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 } };
+const endless: TuningData = immortal(repo);
 
 describe('Skirmisher: throws at a standing target, keeps out of reach, closes in without daggers', () => {
   /** An AI (Fighter 0) against a scripted enemy standing still 1.3 m off; `daggers` overrides its own. */

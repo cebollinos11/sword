@@ -8,10 +8,11 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, TICK_RATE, type Action, type MatchState, type SimEvent } from '../sim';
 import { lineupAis, lineupMatch, stepMatchWith, type Controller, type Lineup } from './index';
+import { immortal } from './testFixtures';
 
 const repo = loadTuningData();
 /** The plain opponents never die. */
-const endless: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 } };
+const endless: TuningData = immortal(repo);
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const TICKS = TICK_RATE * 60;
 

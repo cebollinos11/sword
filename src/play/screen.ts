@@ -1,0 +1,116 @@
+/**
+ * The game route's screens (docs/plans/refactor.md, Stage 5). The game shows exactly one at a time; `startGame` holds it as
+ * `Screen` and hands each frame to it. What each one is, and the state only it keeps:
+ *
+ * - **menu**: no Match. The title, online, Character, Lobby and connecting menus (`Menu`) over the scene behind them
+ *   (`MenuScene`: the Lobby's Fighters, or a plain Duel, in the Library). A Lobby may be open (`LobbyFlow`: a Skirmish's or a
+ *   Room's), or a Room being created or joined (its `attempt`).
+ * - **loading**: the Lobby started a Match and it is being built behind its loading bar (a Random Map, a Run's first Floor, a
+ *   Battle's armies): `LobbyFlow.playing` is its generation, and nothing ticks or draws but the menu scene under the bar. A
+ *   restart passes through here too: the Match it replaces stops first.
+ * - **duel**: a Match of Duels (`DuelScreen`), offline against the AI or online through a Rollback session. Its driver, names
+ *   and Bodies, its Tuning Data and the Arenas built ahead for it, the announcer, the Final Blow Shot (`inShot`), the shader
+ *   warm-up's loading bar (`DuelWarm`) and the result banner (`resultAt`, `resultText`).
+ * - **floor**: a Delver Run (`DuelScreen` with a `FloorScreen`): the same as a Duel, without the warm-up, plus the Floor's
+ *   Crowd drawn as impostors behind its own loading bar (`FloorScreen`: the Crowd view, `settled`), the party's name tags,
+ *   the party Fighter a fallen Player watches (`followed`) and the Run's results screen (`runResult`).
+ * - **battle**: a Battle (`BattleMatch`): its driver, its `BattleScreen` (null while that code loads) and its result.
+ *
+ * Over the three Match screens the in-game menu may be open (`menu.paused`: a Skirmish waits, an online Match runs on), as
+ * may the Floor map and the inventory (a Run's). They are not screens: the Match goes on drawing under them.
+ */
+import type { TuningData } from '../tuning';
+import type { MatchState } from '../sim';
+import type { LocalController } from '../controllers';
+import type { SimAudio } from '../audio';
+import type { Renderer } from '../render/renderer';
+import type { CameraShake } from '../render/cameraShake';
+import type { FirstPersonView } from '../render/firstPerson';
+import type { Lobby } from '../lobby';
+import type { ArenaWorld } from './arenaWorlds';
+import type { MatchDriver } from './driver';
+import type { Hud } from './hud';
+import type { Menu } from './menu';
+import type { InventoryScreen } from './inventoryScreen';
+import type { PlayerTags } from './playerTags';
+import type { DamageNumbers } from './damageNumbers';
+import type { SpottedMarks } from './spottedMarks';
+import type { FinalBlowShot } from './finalBlow';
+import type { TouchInputBinding } from './touch';
+
+/** What every screen draws with and plays through: made once by `startGame`, for the life of the page. */
+export interface Shell {
+  readonly container: HTMLElement;
+  /** The Tuning Data as loaded (a Match plays with its own: `MatchScreen.tuning`). */
+  readonly tuning: TuningData;
+  readonly arenaWorld: (name: string) => ArenaWorld;
+  readonly renderer: Renderer;
+  readonly audio: SimAudio;
+  readonly local: LocalController;
+  readonly hud: Hud;
+  readonly menu: Menu;
+  readonly inventoryScreen: InventoryScreen;
+  readonly partyTags: PlayerTags;
+  readonly damageNumbers: DamageNumbers;
+  readonly spottedMarks: SpottedMarks;
+  readonly shake: CameraShake;
+  readonly firstPerson: FirstPersonView;
+  readonly finalBlow: FinalBlowShot;
+  readonly touchInput: TouchInputBinding | null;
+}
+
+/** What a Match's screen reads of the Lobby it was started from (`LobbyFlow`). */
+export interface LobbyView {
+  /** The Lobby the player is in, if any. */
+  readonly lobby: Lobby | null;
+  /** Remember the Arena being played, and name it in the in-game menu. */
+  setPlayed(arena: string | null): void;
+}
+
+/** One rendered frame of a Match, as the loop stepped it. */
+export interface Frame {
+  readonly now: number;
+  /** The last two Match states: the frame is drawn `accumulator / TICK_SECONDS` of the way from `prev` to `curr`. */
+  readonly prev: MatchState;
+  readonly curr: MatchState;
+  readonly accumulator: number;
+  /** Seconds since the last frame (capped). */
+  readonly elapsed: number;
+  /** A Skirmish paused by its in-game menu: nothing moves. */
+  readonly frozen: boolean;
+}
+
+/** A screen with a Match on: the loop ticks its driver and hands it each new state and each frame. */
+export interface MatchScreen {
+  readonly kind: 'duel' | 'floor' | 'battle';
+  readonly driver: MatchDriver;
+  /** The Tuning Data the Match is played with (the Lobby's settings folded in, a Random Map's Layout). */
+  readonly tuning: TuningData;
+  /** The Final Blow Shot is playing: audio and impacts follow it rather than the live Match. */
+  readonly inShot: boolean;
+  /** When the result on screen gives way to the Lobby (`performance.now()` ms), or null; and what the Lobby then says. */
+  resultAt: number | null;
+  readonly resultText: string;
+  /** The Match's first state, as it starts (null: an online one still connecting). */
+  start(state: MatchState | null): void;
+  /** Whether the Match waits behind its loading bar before its next Tick (`online`: it is played in a Room). */
+  held(online: boolean, curr: MatchState): boolean;
+  /** The driver advanced to `curr`. */
+  tick(curr: MatchState): void;
+  /** Once a frame, after the Ticks: put up a result that was waiting. */
+  settle(now: number): void;
+  draw(frame: Frame): void;
+  /** The Match stops (`curr`: the last state shown). */
+  leave(curr: MatchState): void;
+}
+
+export type Screen = { readonly kind: 'menu' } | { readonly kind: 'loading' } | MatchScreen;
+
+/** The sounds, sparks, camera jolts, damage numbers and spotted marks of a new Tick of the live Match. */
+export function tickEffects(shell: Shell, curr: MatchState, me: number, tuning: TuningData): void {
+  shell.audio.onMatchTick(curr, tuning);
+  shell.renderer.impacts.onTick(curr.tick, curr.duel);
+  shell.shake.onTick(curr.tick, curr.duel.events, me);
+  shell.damageNumbers.onTick(curr.tick, curr.duel, me, curr.events);
+  shell.spottedMarks.onTick(curr.tick, curr.duel, tuning);
+}

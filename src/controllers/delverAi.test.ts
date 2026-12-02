@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
-import { createMatch, IDLE_INTENT, SHEATHED_IDLE_MOTION, type Intent, inDuel, inStairs, MAX_TEAM_SIZE, secondsToTicks, type FighterState, type MatchState } from '../sim';
+import { IDLE_INTENT, SHEATHED_IDLE_MOTION, type Intent, inDuel, inStairs, secondsToTicks, type FighterState, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { createAllyAi, DRAW_DISTANCE, FOLLOW_DISTANCE, SHEATHE_DISTANCE } from './allyAi';
 import { stepMatchWith, type Controller } from './controller';
 import { lineupAis, type Lineup } from './lineup';
 import { flatFloors } from '../sim/delver/flat.testdata';
+import { editFighter, gauntlet, gauntletControllers, partyLineup } from './testFixtures';
 
 const base = flatFloors(loadTuningData());
 /** A short Run: one tier of three Floors, with Warbands (the Tuning Data's own). */
@@ -14,18 +15,12 @@ const warbanded: TuningData = { ...base, delver: { ...base.delver, tiers: 1, flo
 const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, postFill: 0, patrolFill: 0 } };
 const ARENA = 'gen:greybox:4242';
 /** A Player (Fighter 0), two Ally AIs, and the Gauntlet's four Team 1 slots. */
-const LINEUP: Lineup = [
-  { team: 0, pilot: { kind: 'Player', player: 0 } },
-  { team: 0, pilot: { kind: 'AI', difficulty: 'Hard' } },
-  { team: 0, pilot: { kind: 'AI', difficulty: 'Hard' } },
-  ...Array.from({ length: MAX_TEAM_SIZE }, () => ({ team: 1, pilot: { kind: 'AI' as const, difficulty: 'Floor' } })),
-];
+const LINEUP: Lineup = partyLineup(['Hard', 'Hard']);
 
-const start = (): MatchState =>
-  createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: LINEUP.map((s) => s.team), humans: 1, players: [0] });
+const start = (): MatchState => gauntlet(tuning, ARENA, LINEUP);
 /** The Controllers of the lineup: the Player's slot stands (null becomes a scripted idle). */
-const controllers = (): Controller[] => lineupAis(tuning, LINEUP, 'Gauntlet', { seed: 7 }).map((c) => c ?? { intent: () => IDLE_INTENT });
-const edit = (m: MatchState, i: number, f: (x: FighterState) => FighterState): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((x, k) => (k === i ? f(x) : x)) } });
+const controllers = (): Controller[] => gauntletControllers(tuning, LINEUP, { intent: () => IDLE_INTENT });
+const edit = editFighter;
 const dist = (a: FighterState, b: FighterState): number => Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z);
 
 describe('the AI on a Delver Run Floor', { timeout: 60_000 }, () => {
@@ -93,8 +88,8 @@ describe('the AI on a Delver Run Floor', { timeout: 60_000 }, () => {
   });
 
   describe('with Warbands about', () => {
-    const wstart = (): MatchState => createMatch(warbanded, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: LINEUP.map((s) => s.team), humans: 1, players: [0] });
-    const wcontrollers = (): Controller[] => lineupAis(warbanded, LINEUP, 'Gauntlet', { seed: 7 }).map((c) => c ?? { intent: () => IDLE_INTENT });
+    const wstart = (): MatchState => gauntlet(warbanded, ARENA, LINEUP);
+    const wcontrollers = (): Controller[] => gauntletControllers(warbanded, LINEUP, { intent: () => IDLE_INTENT });
     /** `m` with a Pool slot bound to a Soldier, a promoted enemy standing `dx` m from Fighter `of` (in play at full HP). */
     const promoted = (m: MatchState, of: number, dx: number): MatchState => {
       const at = m.duel.fighters[of]!;

@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { enclosureTop, type Brush } from '../../mapEditor/source';
+import { enclosureTop, type Brush } from '../../map/source';
 import { loadTuningData } from '../../tuning';
 import { buildFloor, delverFloor, floorName, highId, holeId, isFloorName, landingId, lavaId, onlySetPiece, pieceId, planFloor, floorSource, stepId, type BuiltFloor, type DelverFloor, type DelverHall, type DelverPassage, type SetPieceKind } from './index';
 import { checkMap } from '../../mapEditor/checks';
 import { flatHalls, flatRooms, fullFloors, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
+import { deadly, groundBelow } from '../ground';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
-import { deadly, groundBelow } from '../arena';
 import { groundNear, trace, walled, walkCheck } from '../levels';
 import { navMesh } from '../nav';
 import { fieldAt } from './judge';

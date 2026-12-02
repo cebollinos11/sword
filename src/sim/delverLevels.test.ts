@@ -7,7 +7,7 @@ import { groundOf, soldierHeight } from './battlefield';
 import { stepCrowd, type CrowdFighter, type CrowdState } from './crowd';
 import { battleMapOf } from './destinations';
 import { arenaTuning, deployWarbands, floorArenaName, floorOf, warbandHomes } from './delver';
-import type { Rect } from '../mapEditor/source';
+import type { Rect } from '../map/source';
 import type { DelverGallery, DelverHall, FloorPlan } from './delver/plan';
 import { treasurePickups, dropSpots } from './delverLoot';
 import { inStairs } from './delverRun';

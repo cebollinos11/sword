@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { deadlyGround, groundBelow } from './ground';
 import { loadTuningData, type TuningData } from '../tuning';
-import { deadlyGround, groundBelow } from './arena';
 import { arenaOf, createMatch, IDLE_INTENT, isArenaName, navMesh, stepMatch } from './index';
 import { duelRooms, roomArenaName, roomArenaOf } from './roomArena';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { groundBelow } from './ground';
 import { loadTuningData } from '../tuning';
-import { groundBelow } from './arena';
 import { createInitialState, createMatch, IDLE_INTENT, runScript, step, walk, type Placement, type SimState } from './index';
 
 const tuning = loadTuningData();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { deadlyGround, groundBelow } from './ground';
 import { loadTuningData } from '../tuning';
-import { deadlyGround, groundBelow } from './arena';
 import { findPath, navMesh } from './nav';
 import { createInitialState, createMatch, IDLE_INTENT, step, stepMatch, type Intent, type MatchState, type SimState } from './index';
 

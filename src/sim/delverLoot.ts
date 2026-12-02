@@ -4,10 +4,11 @@
  * peer agrees with nothing sent; where it lies is a pure function of the Floor's plan and the fall point (`dropSpots`). Each Player has its own
  * copies on the same ground (`pickupVisibleTo`), and the AI allies get none. Everything here is pure; the Run's step lays the results in its pickups.
  */
+import { clamp } from '../math';
 import { carriedRarity, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
 import type { CrowdState } from './crowd';
+import { surfaceHeight } from './ground';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
-import { surfaceHeight } from './arena';
 import { floorNear } from './levels';
 import { tierOf } from './delver/troops';
 import { presentPlayers } from './party';
@@ -66,7 +67,6 @@ interface Box {
   readonly z1: number;
 }
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 /** The square of the distance (ground) from (x, z) to the box, 0 inside it. */
 const gap2 = (b: Box, x: number, z: number): number => {
   const dx = x - clamp(x, b.x0, b.x1);
@@ -134,7 +134,7 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
     for (const e of dry) if (gap2(e, x, z) < gap2(r, x, z)) r = e;
     y = plan.halls[hall]!.y;
   }
-  // A Hall's pillars, and (Stage 7g) a drawn room's Blocks: no spot within `DROP_MARGIN` of either.
+  // A Hall's pillars, and a drawn room's Blocks: no spot within `DROP_MARGIN` of either.
   const h = hall >= 0 ? plan.halls[hall]! : undefined;
   const pillars = h ? [...h.pillars, ...(h.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : [])) : [])] : [];
   // A rect narrower than twice the margin shrinks to its middle line.
@@ -171,6 +171,25 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
   return Array.from({ length: count }, (_, k) => found[k % found.length]!);
 }
 
+/** A wiped Warband, as `warbandDrops` reads it: where it fell, on which Floor, and the ids its drops take. */
+export interface WarbandWipe {
+  readonly plan: FloorPlan;
+  readonly arena: ArenaGeometry;
+  readonly crowd: CrowdState;
+  /** The Warband. */
+  readonly q: number;
+  /** Where its last Soldier fell. */
+  readonly fall: { readonly x: number; readonly y: number; readonly z: number };
+  /** The Run's seed. */
+  readonly seed: number;
+  /** The Floor (1-based). */
+  readonly floor: number;
+  /** The first drop's id; the rest follow. */
+  readonly firstId: number;
+  /** The away Players (default: none). */
+  readonly away?: readonly number[];
+}
+
 /**
  * What wiped Warband q drops where its last Soldier fell (`fall`): for each present Player (`presentPlayers`, ascending; not an away Player, never an AI
  * ally) its `warbandLoot`, item k at `dropSpots` k, `owner` the Player, ids from `firstId` on. Every Player's k-th item lies on the same spot, and each
@@ -179,15 +198,7 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
 export function warbandDrops(
   tuning: TuningData,
   config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
-  plan: FloorPlan,
-  arena: ArenaGeometry,
-  crowd: CrowdState,
-  q: number,
-  fall: { readonly x: number; readonly y: number; readonly z: number },
-  seed: number,
-  floor: number,
-  firstId: number,
-  away?: readonly number[],
+  { plan, arena, crowd, q, fall, seed, floor, firstId, away }: WarbandWipe,
 ): Pickup[] {
   const sets = presentPlayers(config, away).map((player) => ({ player, items: warbandLoot(tuning, crowd, q, player, seed, floor) }));
   const spots = dropSpots(plan, arena, tuning.battle.levels, fall.x, fall.z, fall.y, Math.max(0, ...sets.map((s) => s.items.length)));

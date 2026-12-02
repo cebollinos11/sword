@@ -6,7 +6,7 @@
  * Landing returns it to Idle, a hard one Staggers it (cause `Landed`).
  */
 import type { FallAction } from '../state';
-import { startAction } from './index';
+import { startAction } from './start';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import { advance, type ActionHandler, type ActionUpdate } from './types';
 

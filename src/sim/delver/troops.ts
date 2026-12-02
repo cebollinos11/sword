@@ -6,7 +6,7 @@
  */
 import { clampSize, eliteRelicSets, fieldedIn, MAX_SIZE, MIN_SIZE, TROOP_RARITIES, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
 import type { DelverFloorTuning, DelverPrefab, DelverVariant } from '../../tuning/delver';
-import { runPick } from '../dungeon';
+import { runPick } from '../runPick';
 import { relicMods, relicOf } from '../inventory';
 import { foldMods, type Mods } from '../mods';
 

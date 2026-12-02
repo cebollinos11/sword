@@ -724,7 +724,7 @@ describe('the loot of a Delver Run', { timeout: 60_000 }, () => {
 
     const r = wtick(slain(w));
     const fall = fallAt(r);
-    const expected = warbandDrops(wt, r.config, wplan, arenaOf(wt, w.arena), r.duel.crowd!, q, fall, SEED, 1, firstId);
+    const expected = warbandDrops(wt, r.config, { plan: wplan, arena: arenaOf(wt, w.arena), crowd: r.duel.crowd!, q, fall, seed: SEED, floor: 1, firstId });
     expect(expected.length).toBeGreaterThan(0);
     expect(r.delver!.wiped).toEqual([q]);
     expect(r.events).toContainEqual({ type: 'WarbandWiped', warband: q, rank: 0, at: { x: fall.x, y: 0, z: fall.z } });

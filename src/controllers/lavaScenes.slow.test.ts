@@ -4,7 +4,6 @@ import {
   createMatch,
   IDLE_INTENT,
   inDuel,
-  MAX_TEAM_SIZE,
   runSeed,
   secondsToTicks,
   stepMatch,
@@ -13,10 +12,11 @@ import {
 } from "../sim";
 import { floorArenaName, floorOf } from "../sim/delver";
 import type { DelverHall } from "../sim/delver/plan";
-import type { Rect } from "../mapEditor/source";
+import type { Rect } from "../map/source";
 import { createAiController } from "./ai";
 import { controllerIntents, type Controller } from "./controller";
-import { lineupAis, type Lineup } from "./lineup";
+import type { Lineup } from "./lineup";
+import { gauntletControllers, partyLineup } from "./testFixtures";
 
 /**
  * Stage 7d's two scenarios (docs/plans/delver.md, Stage 7d, Design §11), on the shipped Floors: a kick into lava and a Knockdown's Slide into it.
@@ -45,14 +45,7 @@ const empty = (): TuningData => ({
   delver: { ...base.delver, postFill: 0, patrolFill: 0 },
 });
 
-const LINEUP: Lineup = [
-  { team: 0, pilot: { kind: "Player", player: 0 } },
-  { team: 0, pilot: { kind: "AI", difficulty: "Expert" } },
-  ...Array.from({ length: MAX_TEAM_SIZE }, () => ({
-    team: 1,
-    pilot: { kind: "AI" as const, difficulty: "Floor" },
-  })),
-];
+const LINEUP: Lineup = partyLineup(["Expert"]);
 const ATTACKER = 1;
 /** The first Pool slot: the party has two Fighters. */
 const TARGET = 2;
@@ -168,9 +161,7 @@ function scene(
       };
     },
   };
-  const controllers: Controller[] = lineupAis(tuning, LINEUP, "Gauntlet", {
-    seed: 7,
-  }).map((x) => x ?? { intent: () => IDLE_INTENT });
+  const controllers: Controller[] = gauntletControllers(tuning, LINEUP, { intent: () => IDLE_INTENT });
   controllers[ATTACKER] = createAiController(tuning, difficulty);
   controllers[TARGET] = target;
   return { match, controllers };

@@ -12,14 +12,14 @@
  */
 import { navMesh, type NavPoint } from '../sim';
 import { walkCheck } from '../sim/levels';
-import { LEVEL_RISE } from '../sim/delver/plan';
+import { LEVEL_RISE } from '../sim/delver/dims';
 import { doorwayPoint, type DrawnRoom } from '../tuning/delverRooms';
 import type { TuningData } from '../tuning';
-import { compileDraft, type DraftMap } from './compile';
-import { parseEditedRoom, roomStub } from './room';
+import { compileDraft, type DraftMap } from '../map/compile';
+import { parseEditedRoom, roomStub } from '../map/room';
 import type { NavTarget } from './navProbe';
 import { walkAll, type WalkLeg } from './navWalk';
-import { SIDES, type MapSource, type Side } from './source';
+import { SIDES, type MapSource, type Side } from '../map/source';
 
 /**
  * The frames Check room compiles and walks: as drawn; turned a quarter and mirrored, shifted 1 m east and north off its doorways' lines; and turned a half,

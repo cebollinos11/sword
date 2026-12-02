@@ -18,8 +18,8 @@
  *  - The look (Stage 5): stone and basalt, a stone roof over the tunnel, rubble in the breaches and round the fallen towers, torches at the
  *    gates and the ramps' feet, banners at the Bases and on the keep, crates in the courtyard, trees on the flanks, under the dusk sky.
  */
-import { MAP_SOURCE_VERSION, type BlockBrush, type Brush, type MapSource, type SourceObjective, type SourceProp } from './source';
-import { turnBrush, turnObjective, turnProp } from './mirror';
+import { MAP_SOURCE_VERSION, type BlockBrush, type Brush, type MapSource, type SourceObjective, type SourceProp } from '../map/source';
+import { turnBrush, turnObjective, turnProp } from '../map/mirror';
 
 // The generator's numbers (art/build_battle_fort.py), in metres.
 const FRONT = 52;

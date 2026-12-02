@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { filesFit } from '../sim/squad';
 import { checkMap, fieldClearance, issueBounds, steepestRamp, type IssueKind, type MapChecks } from './checks';
-import { compileMap } from './compile';
+import { compileMap } from '../map/compile';
 import { citySizedSource, GROUND, sampleSource, withBrushes } from './sample.testdata';
-import type { Brush, MapSource } from './source';
+import type { Brush, MapSource } from '../map/source';
 
 const tuning = loadTuningData();
 const battle = tuning.battle;

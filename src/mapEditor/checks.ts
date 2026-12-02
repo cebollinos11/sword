@@ -24,17 +24,17 @@
  * Every result names the Brushes it concerns (an Objective's or a Base's too), so the editor can select and frame them. Pure (no DOM, no
  * three.js, no clock: the editor times it), deterministic, every list in Brush order.
  */
+import { deadly, surfaceHeight, surfacesAt } from '../sim/ground';
 import type { ArenaPoint, BattleTuning, TuningData } from '../tuning';
-import { deadly, surfaceHeight, surfacesAt } from '../sim/arena';
 import { isLayered } from '../sim/battlefield';
 import { TICK_SECONDS } from '../sim/constants';
 import { battleMapOf } from '../sim/destinations';
 import { EDGE_PROBE, EDGE_REACH, edgesOf, groundNear, walkReach, walled, type WalkReach } from '../sim/levels';
 import { filesFit } from '../sim/squad';
-import { compileDraft, MapCompileError, walkChecked, type DraftMap } from './compile';
-import { basesTwin, brushesTwin, shape, turnBrush, turnObjective, twinDifference } from './mirror';
+import { compileDraft, MapCompileError, walkChecked, type DraftMap } from '../map/compile';
+import { basesTwin, brushesTwin, shape, turnBrush, turnObjective, twinDifference } from '../map/mirror';
 import { boundsOf } from './session';
-import type { Brush, GroundPoint, MapSource, Rect, SourceObjective } from './source';
+import type { Brush, GroundPoint, MapSource, Rect, SourceObjective } from '../map/source';
 
 /** What a check is about. */
 export type IssueKind = 'compile' | 'unreachable' | 'deadly' | 'centre' | 'steep' | 'objective' | 'base' | 'mirror' | 'compiler';

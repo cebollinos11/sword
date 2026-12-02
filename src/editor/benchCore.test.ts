@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { benchCrowd, benchFighters, createCrowd, DEFAULT_CROWD, meleeMatch, stepCrowd } from './benchCore';
+import { benchFighters, meleeMatch } from './benchCore';
 
 const tuning = loadTuningData();
 
@@ -16,19 +16,6 @@ describe('Big Battle bench (smoke: the measurements run, at tiny sizes)', () => 
     const r = benchFighters(tuning, 8, 40, 10);
     expect(r.tick.samples).toBe(40);
     expect(r.rollback.samples).toBeGreaterThan(0);
-    expect(r.deterministic).toBe(true);
-  });
-
-  it('steps every Soldier exactly once per stagger period', () => {
-    const crowd = createCrowd({ ...DEFAULT_CROWD, perTeam: 30 });
-    for (let t = 1; t <= DEFAULT_CROWD.stagger; t++) stepCrowd(crowd, t);
-    const stepped = Array.from(crowd.timer).filter((t) => t > 0);
-    expect(stepped).toHaveLength(60);
-  });
-
-  it('runs the Crowd prototype deterministically', () => {
-    const r = benchCrowd({ ...DEFAULT_CROWD, perTeam: 40 }, 120, 30);
-    expect(r.step.samples).toBe(120);
     expect(r.deterministic).toBe(true);
   });
 });

@@ -5,6 +5,7 @@
  * Player has no tag, and neither has one who left (its Fighter is an AI's now) or one who has fallen and waits to take over.
  * An online Delver Run (docs/plans/delver.md, Stage 8) tags its party's other Players the same way, from `partyMarkers`.
  */
+import { lerp } from '../math';
 import type { SimState } from '../sim';
 import { playerMarkers, type PlayerMarker } from '../render/minimap';
 
@@ -52,13 +53,12 @@ export class PlayerTags {
     this.tags.forEach((tag, i) => {
       const mark = marks[i];
       const was = mark && previous.fighters[mark.fighter];
-      const lerp = (a: number, b: number) => a + (b - a) * alpha;
       const at =
         mark &&
         project({
-          x: was ? lerp(was.position.x, mark.position.x) : mark.position.x,
-          y: (was ? lerp(was.y, mark.position.y) : mark.position.y) + TAG_HEIGHT,
-          z: was ? lerp(was.position.z, mark.position.z) : mark.position.z,
+          x: was ? lerp(was.position.x, mark.position.x, alpha) : mark.position.x,
+          y: (was ? lerp(was.y, mark.position.y, alpha) : mark.position.y) + TAG_HEIGHT,
+          z: was ? lerp(was.position.z, mark.position.z, alpha) : mark.position.z,
         });
       tag.hidden = !at;
       if (!mark || !at) return;

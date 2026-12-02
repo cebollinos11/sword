@@ -9,32 +9,22 @@ import { weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { Intent } from '../intent';
 import type { Action, ActionKind, FighterState, MotionPlayback } from '../state';
-import { startAttack, updateAttack } from './attack';
+import { updateAttack } from './attack';
 import { updateBackflip } from './backflip';
-import { startBlock, updateBlock } from './block';
+import { updateBlock } from './block';
 import { updateFall } from './fall';
 import { feint } from './feint';
-import { startKick, updateKick } from './kick';
+import { updateKick } from './kick';
 import { IDLE_ACTION, IDLE_MOTION, isIdleMotion, LAND_SOFT_MOTION } from './idleAction';
 import { updateKnockdown } from './knockdown';
-import { startSheathe, updateSheathe } from './sheathe';
+import { updateSheathe } from './sheathe';
+import { startAction } from './start';
 import { updateStagger } from './stagger';
-import { startThrow, updateThrow } from './throw';
-import { startWhirlwind, updateWhirlwind } from './whirlwind';
-import { advance, type ActionContext, type ActionHandler, type ActionStarter, type ActionUpdate } from './types';
+import { updateThrow } from './throw';
+import { updateWhirlwind } from './whirlwind';
+import { advance, type ActionContext, type ActionHandler, type ActionUpdate } from './types';
 
-/** What Idle can turn into, tried in order; the first that accepts the Intent wins. Sheathe comes first: while Sheathed, attack and block Draw. */
-const STARTERS: readonly ActionStarter[] = [startSheathe, startKick, startWhirlwind, startThrow, startAttack, startBlock];
-
-export function startAction(f: FighterState, intent: Intent, ctx: ActionContext): ActionUpdate | null {
-  // Nothing starts in the air unless the Fighter jumped there: one that walked or was pushed off the ground waits to Fall or land.
-  if (f.air && !f.air.jumped) return null;
-  for (const start of STARTERS) {
-    const started = start(f, intent, ctx);
-    if (started) return started;
-  }
-  return null;
-}
+export { startAction } from './start';
 
 // A Chain reaches Idle still showing the next Attack's Motion: if that Attack doesn't start after all, Idle takes over. A Sheathed Fighter's
 // Idle plays on as the Sheathed Idle (stepFighter swaps it in for IDLE_MOTION).

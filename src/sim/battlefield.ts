@@ -13,8 +13,8 @@
  *    Surfaces are not every one joined to every other by walking and dropping is refused when it is built (`walkCheck`).
  * Pure functions of the name and Tuning Data; the built field is a cache, never state, so it cannot change an outcome (ADR 0006).
  */
+import { deadly, groundBelow, surfaceHeight } from './ground';
 import { deployLayout, type ArenaGeometry, type BattleMapTuning, type BattleTuning, type ObjectiveSite, type SpawnPoint, type WalkSurface, type WallBlock, type WallSegment } from '../tuning';
-import { deadly, groundBelow, surfaceHeight } from './arena';
 import { groundNear, walkCheck } from './levels';
 import { createRng, nextFloat } from './rng';
 

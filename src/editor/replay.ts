@@ -28,6 +28,8 @@ import {
 } from '../sim';
 import { HIT_ZONES, tuningDataHash, type HitZone, type TuningData } from '../tuning';
 import type { Sandbox } from './sandboxSession';
+import * as v from '../validate';
+import { fail, ValidationError } from '../validate';
 
 export const REPLAY_FORMAT = 'sword-replay';
 /**
@@ -98,7 +100,7 @@ export interface Replay {
 }
 
 /** A replay file that cannot be read; the message names the bad field. */
-export class ReplayError extends Error {
+export class ReplayError extends ValidationError {
   override name = 'ReplayError';
 }
 
@@ -343,31 +345,27 @@ export function replayFileName(replay: Replay): string {
   return `replay-${replay.setup.kind.toLowerCase()}-seed${replay.setup.seed}-${replay.ticks}ticks.json`;
 }
 
-const fail = (path: string, what: string): never => {
-  throw new ReplayError(`${path} ${what}`);
-};
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-function obj(v: unknown, path: string): Record<string, unknown> {
-  return isObject(v) ? v : fail(path, 'must be an object');
+/** Run a check, turning its `ValidationError` into a `ReplayError` with the same message. */
+function replayCheck<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (e) {
+    if (e instanceof ValidationError && !(e instanceof ReplayError)) throw new ReplayError(e.message, e.path, e.expected, e.got);
+    throw e;
+  }
 }
-function arr(v: unknown, path: string): unknown[] {
-  return Array.isArray(v) ? v : fail(path, 'must be an array');
+const num = v.number;
+/** A whole number of at least `min` (`Number.isInteger`: a replay file's numbers need not be safe integers). */
+function int(x: unknown, path: string, min: number): number {
+  const n = num(x, path);
+  return Number.isInteger(n) && n >= min ? n : fail(path, `a whole number >= ${min}`, n);
 }
-function num(v: unknown, path: string): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : fail(path, 'must be a number');
-}
-function int(v: unknown, path: string, min: number): number {
-  const n = num(v, path);
-  return Number.isInteger(n) && n >= min ? n : fail(path, `must be an integer >= ${min}`);
-}
-function bool(v: unknown, path: string): boolean {
-  return typeof v === 'boolean' ? v : fail(path, 'must be true or false');
-}
+const bool = v.bool;
 
 function parseIntent(raw: unknown, path: string): Intent {
-  const o = obj(raw, path);
-  const move = obj(o.move, `${path}.move`);
-  const direction = DIRECTIONS.find((d) => d === o.direction) ?? fail(`${path}.direction`, `must be one of ${DIRECTIONS.join(', ')}`);
+  const o = v.object(raw, path);
+  const move = v.object(o.move, `${path}.move`);
+  const direction = v.oneOf(DIRECTIONS, o.direction, `${path}.direction`);
   const face = o.face === undefined || o.face === null ? null : num(o.face, `${path}.face`);
   return {
     move: { x: num(move.x, `${path}.move.x`), z: num(move.z, `${path}.move.z`) },
@@ -386,31 +384,31 @@ function parseIntent(raw: unknown, path: string): Intent {
 }
 
 /** Optional Weapon names, one per Fighter. */
-function weaponNames(v: unknown, path: string): { weapons?: string[] } {
-  if (v === undefined) return {};
-  return { weapons: arr(v, path).map((w, i) => (typeof w === 'string' ? w : fail(`${path}[${i}]`, 'must be a Weapon name'))) };
+function weaponNames(x: unknown, path: string): { weapons?: string[] } {
+  if (x === undefined) return {};
+  return { weapons: [...v.arrayOf(x, path, (w, p) => v.string(w, p))] };
 }
 
 /** Optional teams (0 or 1), one per Fighter. */
-function teamList(v: unknown, path: string): { teams?: number[] } {
-  if (v === undefined) return {};
-  return { teams: arr(v, path).map((t, i) => (t === 0 || t === 1 ? t : fail(`${path}[${i}]`, 'must be team 0 or 1'))) };
+function teamList(x: unknown, path: string): { teams?: number[] } {
+  if (x === undefined) return {};
+  return { teams: [...v.arrayOf(x, path, (t, p) => v.oneOf([0, 1], t, p))] };
 }
 
 function parseSetup(raw: unknown): ReplaySetup {
-  const o = obj(raw, 'setup');
+  const o = v.object(raw, 'setup');
   const seed = int(o.seed, 'setup.seed', 0);
   if (o.kind === 'Duel') {
-    const placements = arr(o.placements, 'setup.placements').map((p, i) => {
+    const placements = v.array(o.placements, 'setup.placements').map((p, i) => {
       const path = `setup.placements[${i}]`;
-      const po = obj(p, path);
-      const pos = obj(po.position, `${path}.position`);
+      const po = v.object(p, path);
+      const pos = v.object(po.position, `${path}.position`);
       return { position: { x: num(pos.x, `${path}.position.x`), z: num(pos.z, `${path}.position.z`) }, facing: num(po.facing, `${path}.facing`) };
     });
     return { kind: 'Duel', seed, placements, ...weaponNames(o.weapons, 'setup.weapons'), ...teamList(o.teams, 'setup.teams') };
   }
   if (o.kind === 'Match') {
-    const c = obj(o.config, 'setup.config');
+    const c = v.object(o.config, 'setup.config');
     return {
       kind: 'Match',
       seed,
@@ -421,39 +419,39 @@ function parseSetup(raw: unknown): ReplaySetup {
         ...weaponNames(c.weapons, 'setup.config.weapons'),
         ...(c.spacing === undefined ? {} : { spacing: num(c.spacing, 'setup.config.spacing') }),
         ...teamList(c.teams, 'setup.config.teams'),
-        arena: c.arena === undefined ? 'circle' : typeof c.arena === 'string' ? c.arena : fail('setup.config.arena', 'must be an Arena name'),
-        ...(c.format === undefined ? {} : { format: c.format === 'Duels' || c.format === 'Gauntlet' ? c.format : fail('setup.config.format', 'must be "Duels" or "Gauntlet"') }),
+        arena: c.arena === undefined ? 'circle' : v.string(c.arena, 'setup.config.arena'),
+        ...(c.format === undefined ? {} : { format: v.oneOf(['Duels', 'Gauntlet'] as const, c.format, 'setup.config.format') }),
         ...(c.humans === undefined ? {} : { humans: int(c.humans, 'setup.config.humans', 0) }),
         ...(c.players === undefined
           ? {}
-          : { players: Array.isArray(c.players) ? c.players.map((p, i) => int(p, `setup.config.players[${i}]`, 0)) : fail('setup.config.players', 'must be a list of Fighters') }),
+          : { players: v.array(c.players, 'setup.config.players').map((p, i) => int(p, `setup.config.players[${i}]`, 0)) }),
       },
     };
   }
-  return fail('setup.kind', 'must be "Duel" or "Match"');
+  return fail('setup.kind', '"Duel" or "Match"', o.kind);
 }
 
-function parseWinner(v: unknown, path: string, undecided: boolean): number | 'Draw' | 'Undecided' {
-  if (v === 'Draw' || (undecided && v === 'Undecided')) return v;
-  return int(v, path, 0);
+function parseWinner(x: unknown, path: string, undecided: boolean): number | 'Draw' | 'Undecided' {
+  if (x === 'Draw' || (undecided && x === 'Undecided')) return x;
+  return int(x, path, 0);
 }
 
 function parseOutcome(raw: unknown): ReplayOutcome {
-  const o = obj(raw, 'outcome');
+  const o = v.object(raw, 'outcome');
   return {
     winner: parseWinner(o.winner, 'outcome.winner', true),
     endTick: o.endTick === null ? null : int(o.endTick, 'outcome.endTick', 0),
-    duelWinners: arr(o.duelWinners, 'outcome.duelWinners').map((w, i) => parseWinner(w, `outcome.duelWinners[${i}]`, false) as number | 'Draw'),
-    damageDealt: arr(o.damageDealt, 'outcome.damageDealt').map((d, i) => num(d, `outcome.damageDealt[${i}]`)),
-    hits: arr(o.hits, 'outcome.hits').map((h, i) => {
+    duelWinners: v.array(o.duelWinners, 'outcome.duelWinners').map((w, i) => parseWinner(w, `outcome.duelWinners[${i}]`, false) as number | 'Draw'),
+    damageDealt: v.array(o.damageDealt, 'outcome.damageDealt').map((d, i) => num(d, `outcome.damageDealt[${i}]`)),
+    hits: v.array(o.hits, 'outcome.hits').map((h, i) => {
       const path = `outcome.hits[${i}]`;
-      const ho = obj(h, path);
+      const ho = v.object(h, path);
       return {
         tick: int(ho.tick, `${path}.tick`, 0),
         attacker: int(ho.attacker, `${path}.attacker`, 0),
         defender: int(ho.defender, `${path}.defender`, 0),
-        direction: DIRECTIONS.find((d) => d === ho.direction) ?? fail(`${path}.direction`, 'must be a Direction'),
-        zone: HIT_ZONES.find((z) => z === ho.zone) ?? fail(`${path}.zone`, 'must be a Hit Zone'),
+        direction: v.oneOf(DIRECTIONS, ho.direction, `${path}.direction`),
+        zone: v.oneOf(HIT_ZONES, ho.zone, `${path}.zone`),
         damage: num(ho.damage, `${path}.damage`),
       };
     }),
@@ -468,21 +466,25 @@ export function parseReplay(text: string): Replay {
   } catch (e) {
     throw new ReplayError(`Not JSON: ${(e as Error).message}`);
   }
-  const o = obj(raw, 'replay');
-  if (o.format !== REPLAY_FORMAT) fail('format', `must be "${REPLAY_FORMAT}" (not a replay file)`);
-  if (o.version !== REPLAY_VERSION && o.version !== 1) fail('version', `must be ${REPLAY_VERSION}`);
+  return replayCheck(() => readReplay(raw));
+}
+
+function readReplay(raw: unknown): Replay {
+  const o = v.object(raw, 'replay');
+  if (o.format !== REPLAY_FORMAT) fail('format', `"${REPLAY_FORMAT}" (not a replay file)`, o.format);
+  if (o.version !== REPLAY_VERSION && o.version !== 1) fail('version', `${REPLAY_VERSION}`, o.version);
   const setup = parseSetup(o.setup);
-  if (o.version === 1 && setup.kind === 'Match' && setup.config.format === 'Gauntlet') fail('version', `a version 1 Gauntlet replay is a Hall-graph Run, which no longer plays: must be ${REPLAY_VERSION}`);
+  if (o.version === 1 && setup.kind === 'Match' && setup.config.format === 'Gauntlet') fail('version', `${REPLAY_VERSION}: a version 1 Gauntlet replay is a Hall-graph Run, which no longer plays`, o.version);
   const ticks = int(o.ticks, 'ticks', 0);
-  const tuningHash = typeof o.tuningHash === 'string' ? o.tuningHash : fail('tuningHash', 'must be a string');
+  const tuningHash = v.string(o.tuningHash, 'tuningHash');
   const intents: Intent[][] = [];
-  arr(o.intents, 'intents').forEach((r, i) => {
+  v.array(o.intents, 'intents').forEach((r, i) => {
     const path = `intents[${i}]`;
-    const run = obj(r, path);
+    const run = v.object(r, path);
     const n = int(run.ticks, `${path}.ticks`, 1);
-    const set = arr(run.intents, `${path}.intents`).map((x, f) => parseIntent(x, `${path}.intents[${f}]`));
+    const set = v.array(run.intents, `${path}.intents`).map((x, f) => parseIntent(x, `${path}.intents[${f}]`));
     for (let k = 0; k < n; k++) intents.push(set);
   });
-  if (intents.length !== ticks) fail('intents', `cover ${intents.length} Ticks but ticks is ${ticks}`);
+  if (intents.length !== ticks) fail('intents', `as many Ticks as ticks (${ticks})`, `${intents.length} Ticks`);
   return { setup, ticks, intents, tuningHash, outcome: parseOutcome(o.outcome) };
 }

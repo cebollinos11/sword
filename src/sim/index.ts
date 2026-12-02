@@ -53,7 +53,8 @@ export type {
 export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
 export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, LandEvent, SheathedEvent, SimEvent, StaggerEvent, StepEvent, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
-export { arenaOf, blockedAt, deadlyGround, groundBelow, onSurface, surfaceHeight, surfacesAt, wallCrossing, wallHit, type Ground } from './arena';
+export { arenaOf } from './arena';
+export { blockedAt, deadlyGround, groundBelow, onSurface, surfaceHeight, surfacesAt, wallCrossing, wallHit, type Ground } from './ground';
 export { JITTER_HEADING, JITTER_HOLD, JITTER_POS, jumpArc, jumpArcFrom, jumpHolds, jumpIsSafe, ledgeReach, levelJump, MAX_AIR_TICKS, type LevelJump, type ArcPoint, type FlightPlan, type JumpPlan, type JumpResult } from './jumpArc';
 export {
   assembleArena,

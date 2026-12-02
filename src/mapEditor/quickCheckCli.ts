@@ -6,7 +6,7 @@
 import { loadTuningData } from '../tuning';
 import { draftTuning } from './playtest';
 import { formatQuickCheck, quickCheck, QUICK_SEEDS, type QuickCheckReport } from './quickCheck';
-import { parseMapSource } from './source';
+import { parseMapSource } from '../map/source';
 
 export interface QuickCheckArgs {
   readonly seeds?: readonly number[];

@@ -5,7 +5,7 @@
  * made here. One small module, so the real art can replace it whole. Render only.
  */
 import * as THREE from 'three';
-import type { Rect } from '../mapEditor/source';
+import type { Rect } from '../map/source';
 import type { MarkerPoint } from '../sim/delver/plan';
 
 /** The pit's steps, outermost first: each is this share of the zone's side, drawn this dark. */

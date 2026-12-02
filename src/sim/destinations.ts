@@ -18,8 +18,8 @@
  * one of its cell on its Walk Surface's level. A node's clearance is its distance to the nearest block and to the nearest edge of its
  * level a Soldier cannot step off (a ledge, the foot of higher ground, a Wall), so a Formation narrows on a bridge as in a gate.
  */
+import { surfaceHeight, surfacesAt } from './ground';
 import type { ArenaGeometry, BattleTuning, LevelsTuning, WallBlock } from '../tuning';
-import { surfaceHeight, surfacesAt } from './arena';
 import { battlefieldOf, inBlock, type Battlefield } from './battlefield';
 import { EDGE_PROBE, probeEdges, sameLevel, trace, walled } from './levels';
 

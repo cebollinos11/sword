@@ -8,7 +8,7 @@
  * Links and walking only (`probeRoutes`); and the issues a map author acts on (`navIssues`). Targets are any points: a Floor's
  * (`floorTargets`, its Hall centres and markers) or a Battle map's Objectives and Bases. Pure, a function of the arena and Tuning Data.
  */
-import { deadly, surfaceHeight, surfacesAt } from '../sim/arena';
+import { deadly, surfaceHeight, surfacesAt } from '../sim/ground';
 import { corners, findPath, navMesh, navPolygon, type NavLink, type NavPoint } from '../sim/nav';
 import type { Vec2 } from '../sim/state';
 import type { FloorPlan } from '../sim/delver/plan';

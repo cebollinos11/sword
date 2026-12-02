@@ -6,7 +6,7 @@
  * and snapshotted with the Run, and gone when the Floor changes. The AI allies never take loot: only `runPlayers`' Fighters do.
  */
 import { atLeast, type Rarity, type RarityTuning, type TuningData } from '../tuning';
-import { runPick } from './dungeon';
+import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
 import { addItem, commonItem, slotSizes, type Dropped } from './inventory';

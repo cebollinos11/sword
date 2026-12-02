@@ -1,0 +1,75 @@
+/**
+ * `planFloor`'s last steps (docs/plans/delver.md, Stage 1): 9, the markers (spawns, the Stairs, fires, pedestals, posts and the Boss), and the Halls as
+ * the plan gives them.
+ */
+import { DAIS_DEPTH, DECK_POST, GALLERY_STOREY, HALL_STOREY, LEVEL_RISE, PEDESTAL_GAP, SPAWN_OFFSET, STAIRS_HALF } from '../dims';
+import { floorRects } from '../geometry';
+import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, MarkerPoint } from '../plan';
+import type { FloorBuilder } from './builder';
+
+/** 9. Markers. */
+export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]): DelverMarkers {
+  const { halls, entrance, stairs, kind, galleryOf, featureOf, bossHall, hy } = b;
+  const at = (h: number, dx = 0): MarkerPoint => ({ hall: h, x: halls[h]!.cx + dx, y: hy(h), z: halls[h]!.cz });
+  // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall, 2 m in from the wall.
+  const postOf = (h: number): MarkerPoint => {
+    const g = galleryOf[h];
+    if (!g) return at(h);
+    const alongX = g.side === 'n' || g.side === 's';
+    if ((alongX ? g.deck.x1 - g.deck.x0 : g.deck.z1 - g.deck.z0) < DECK_POST) return at(h);
+    const r = halls[h]!.rect;
+    const mid = alongX ? (g.deck.x0 + g.deck.x1) / 2 : (g.deck.z0 + g.deck.z1) / 2;
+    const x = alongX ? mid : g.side === 'e' ? r.x1 - 2 : r.x0 + 2;
+    const z = alongX ? (g.side === 'n' ? r.z1 - 2 : r.z0 + 2) : mid;
+    return { hall: h, x, y: g.y, z };
+  };
+  const ent = halls[entrance]!;
+  const spawns: MarkerPoint[] = [
+    { hall: entrance, x: ent.cx - SPAWN_OFFSET, y: hy(entrance), z: ent.cz - SPAWN_OFFSET },
+    { hall: entrance, x: ent.cx + SPAWN_OFFSET, y: hy(entrance), z: ent.cz - SPAWN_OFFSET },
+    { hall: entrance, x: ent.cx - SPAWN_OFFSET, y: hy(entrance), z: ent.cz + SPAWN_OFFSET },
+    { hall: entrance, x: ent.cx + SPAWN_OFFSET, y: hy(entrance), z: ent.cz + SPAWN_OFFSET },
+  ];
+  const st = halls[stairs]!;
+  /** A dais Hall's throne or altar point: `along` on its wall's line (even metre), `DAIS_DEPTH / 2` in from the wall, at the dais's `y`. */
+  const onDais = (h: number, dm = 0): MarkerPoint | null => {
+    const f = featureOf[h];
+    if (f?.kind !== 'dais') return null;
+    const r = halls[h]!.rect;
+    const m = ((f.side === 'n' || f.side === 's' ? f.rect.x0 + f.rect.x1 : f.rect.z0 + f.rect.z1) / 2) + dm;
+    return f.side === 'n' ? { hall: h, x: m, y: f.y, z: r.z1 - DAIS_DEPTH / 2 }
+      : f.side === 's' ? { hall: h, x: m, y: f.y, z: r.z0 + DAIS_DEPTH / 2 }
+      : f.side === 'e' ? { hall: h, x: r.x1 - DAIS_DEPTH / 2, y: f.y, z: m }
+      : { hall: h, x: r.x0 + DAIS_DEPTH / 2, y: f.y, z: m };
+  };
+  const hallsOfKind = (k: DelverHallKind) => halls.flatMap((_, h) => (kind[h] === k ? [h] : []));
+  return {
+    spawns,
+    stairs: { hall: stairs, zone: { x0: st.cx - STAIRS_HALF, z0: st.cz - STAIRS_HALF, x1: st.cx + STAIRS_HALF, z1: st.cz + STAIRS_HALF }, y: hy(stairs) },
+    fires: hallsOfKind('Rest').map((h) => at(h)),
+    pedestals: hallsOfKind('Treasure').flatMap((h) => (onDais(h) ? [onDais(h, -PEDESTAL_GAP)!, onDais(h)!, onDais(h, PEDESTAL_GAP)!] : [at(h, -PEDESTAL_GAP), at(h), at(h, PEDESTAL_GAP)])),
+    posts: hallsOfKind('Fight').map(postOf),
+    patrols,
+    ...(bossHall ? { boss: onDais(stairs) ?? at(stairs) } : {}),
+  };
+}
+
+/** The Halls as the plan gives them: each with its doors, kind, depth, level, roof, shape, pillars and what it holds. */
+export function finishHalls(b: FloorBuilder): DelverHall[] {
+  const { halls, doors, kind, depth, level, galleryOf, featureOf, lavaOf, hallShape, hallSolids, hallPillars, hallLayout, hy } = b;
+  return halls.map((h, k): DelverHall => {
+    const d = doors[k]!;
+    const ordered: Record<string, number> = {};
+    for (const side of ['n', 'e', 's', 'w'] as const) if (d[side] !== undefined) ordered[side] = d[side];
+    const gallery = galleryOf[k];
+    const feature = featureOf[k];
+    const lava = lavaOf[k];
+    return {
+      id: `hall${k}`, i: h.i, j: h.j, cells: h.cells, great: h.great, cx: h.cx, cz: h.cz, rect: h.rect, shape: hallShape[k]!, rects: floorRects(h.rect, hallSolids[k]!),
+      solids: hallSolids[k]!, pillars: hallPillars[k]!, ...(hallLayout[k] ? { layout: hallLayout[k] } : {}), doors: ordered, kind: kind[k]!, depth: depth[k]!,
+      level: level[k]!, y: hy(k), top: hy(k) + (gallery ? GALLERY_STOREY : feature?.kind === 'pit' ? feature.depth + HALL_STOREY : feature?.kind === 'spiral' ? 3 * LEVEL_RISE + HALL_STOREY : feature?.kind === 'room' ? feature.top : HALL_STOREY), ...(gallery ? { gallery } : {}),
+      ...(feature ? { feature } : {}),
+      ...(lava ? { lava } : {}),
+    };
+  });
+}

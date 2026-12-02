@@ -37,4 +37,4 @@ export {
   type SeatRef,
 } from './lobby';
 export { cleanName, GuestLobby, HEARTBEAT_MS, HostLobby, LOBBY_TIMEOUT_MS, MAX_NAME, type Lobby, type LobbyStatus, type MemberPatch } from './sync';
-export { parseLobbyMessage, type LobbyMessage, type RefuseLobbyReason } from './messages';
+export { parseLobbyMessage, readLobbyMessage, type LobbyMessage, type RefuseLobbyReason } from './messages';

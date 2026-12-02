@@ -28,6 +28,7 @@ import {
   type SkeletonPose,
   type Vec3,
 } from '../sim';
+import { atan2Angle } from '../math';
 import { sizedTuning, weaponByName, whirlTurns, type Size, type TuningData, type WeaponTuning } from '../tuning';
 
 /** Links drawn along a flail's chain. */
@@ -346,7 +347,7 @@ export function flailChainOf(from: SimState, to: SimState, i: number, alpha: num
     const free = Math.max(fell.free?.weight ?? 0, ease(since / FREE_BLEND));
     return { ball, links: chainLinks(end, ball, w, reach), free: freeHang(free, end, reach, floor, undefined, undefined) };
   }
-  const turn = Math.atan2(Math.sin(f.facing - p.facing), Math.cos(f.facing - p.facing));
+  const turn = atan2Angle(f.facing - p.facing);
   const j = pose.joints;
   // The charge between Ticks: from last Tick's, when that was this Attack's Wind-up (an Attack Feint carries it on) or its last Wind-up Tick.
   const now = f.action.kind === 'Attack' ? f.action.charge : undefined;

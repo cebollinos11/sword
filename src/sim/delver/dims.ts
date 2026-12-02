@@ -1,0 +1,112 @@
+/**
+ * A Delver Floor's dimensions (m) and the odd-metre snaps its plan is cut on (docs/plans/delver.md). A leaf module, with no
+ * imports, so the Room parser (tuning/delverRooms.ts) and the Map Editor can read them without loading the planner.
+ */
+/** A notch's least extent on each axis (m). */
+export const NOTCH_MIN = 4;
+/** The least distance (m) from a Hall's centre to a notch's inner edge on each axis. */
+export const CENTRE_KEEP = 4;
+/** A ring's least band (m). */
+export const RING_BAND = 6;
+/** The least gap (m) from a pillar to a Wall or a solid. */
+export const WALL_GAP = 3;
+/** The half side (m) of the square round a Hall's centre that no pillar enters. */
+export const MARKER_KEEP = 5;
+/** A doorway's lane goes this many metres inward and is `DOOR_SIDE` m wider than the doorway on each side. */
+export const DOOR_LANE = 6;
+export const DOOR_SIDE = 1;
+/** A pillar's half side (m); a colonnade's row distance from the centre line and its step along; a grid's step (m); the fewest pillars a Hall keeps. */
+export const PILLAR_HALF = 1;
+export const COLONNADE_ROW = 6;
+export const COLONNADE_STEP = 6;
+export const GRID_STEP = 8;
+export const PILLARS_MIN = 2;
+/** The least gap (m) between a turning Passage's piece and any Hall or other Passage it does not join, and between a great hall and a Passage (Walls are drawn 0.6 m thick). */
+export const PASSAGE_CLEAR = 1;
+/** An S or Z's shortest end leg (m). */
+export const MIN_LEG = 2;
+/** A level's rise (m): a Hall's floor is a whole number of levels, a Passage rises or falls one at most, a gallery's Deck stands one over its Hall's floor. */
+export const LEVEL_RISE = 2;
+/** A plain Hall's roof over its floor (m): tall enough that a standard Fighter's full Jump (its feet about 4 m up) never bumps its head. */
+export const HALL_STOREY = 6;
+/** A gallery Hall's roof over its floor (m): the Deck stands `GALLERY_STOREY - LEVEL_RISE` = `HALL_STOREY` under it, as much headroom as a plain Hall's floor. */
+export const GALLERY_STOREY = 8;
+/** A Passage's roof over its higher door (m): lower than a Hall's, more than a doorway (`DOOR_HEIGHT`, 3 m). */
+export const PASSAGE_STOREY = 4;
+/** A gallery's strip: its depth across (m), the Ramp's length and as deep as the strip, and the Hall's floor between the Ramp's foot and the side wall. */
+export const GALLERY_DEPTH = 4;
+export const GALLERY_RAMP = 4;
+export const GALLERY_APPROACH = 2;
+/** The clear space (m) a gallery leaves between its strip's inner edge and the Hall's centre. */
+export const CENTRE_CLEAR = 4;
+/** The shortest Deck (m) a gallery has, and the shortest that holds a guard's post. */
+export const DECK_MIN = 4;
+export const DECK_POST = 6;
+/** The steepest Ramp: 1 in 2 (`LEVEL_RISE / GALLERY_RAMP`; a Passage is at least twice `LEVEL_RISE` long). */
+export const MAX_SLOPE = 0.5;
+/** The highest ledge (m) a Jump shortcut may be: the real Jump reaches about 4.3 m and lands on a 2 m ledge from 3.8 m (docs/jump-reach.md). */
+export const JUMP_SHORTCUT_CAP = 2.5;
+/** A split's cuts lie at least this far (m) from the Hall's centre, on odd metres: the main tier keeps the centre and the side walls' doorways. */
+export const SPLIT_CUT = 4;
+/** An outer tier's least depth (m): its step's 4 and 2 m of approach. */
+export const TIER_MIN = 6;
+/** A step's width (m) across its run: a split's step is a square of it, a pit's step is as wide and `2 * depth` long. */
+export const STEP_WIDTH = 4;
+/** A pit's rim (m): its width on every side. */
+export const PIT_RIM = 4;
+/** The larger half (m) a Hall needs for a pit (the rim's 4, the step's 4 and the centre's 4), and the smaller (the rim's 4 and the centre's 4; it holds a 4 m pit's 8 m step). */
+export const PIT_WIDE = 12;
+export const PIT_LONG = 8;
+/** The pit floor (m) a pit's step leaves before its foot, along the step: a 4 m pit's 8 m step needs a pit 10 m long. */
+export const PIT_APPROACH = 2;
+/** A dais's height (m) over the Hall's floor: more than a Soldier steps up, so only its step gets one on. */
+export const DAIS_RISE = 1;
+/** A dais's half length (m) along its wall, from the Hall's centre line on an even metre (edges on odd metres). */
+export const DAIS_HALF = 5;
+/** A dais's depth (m) from its wall. The throne and the altar stand half of it in. */
+export const DAIS_DEPTH = 6;
+/** A dais's step's length (m) from the dais's inner edge, and its half width along the wall. */
+export const DAIS_STEP = 2;
+export const DAIS_STEP_HALF = 3;
+/** Lava lies this far (m) under its Hall's floor, as the Cavern's river lies under its ledges: more than a Soldier steps down (`levels.drop`, 3), so the Crowd never walks in. */
+export const LAVA_DEPTH = 4;
+/** No marker, drop spot or revive spot comes nearer lava than this (m): a Knockdown's longest Slide (1.5) and 1 m more. */
+export const LAVA_KEEP = 2.5;
+/** No lava lies inside the square Hall centre +- this (m): every marker at the centre (at most 3 m off it) then keeps 3 m, more than `LAVA_KEEP`. */
+export const LAVA_CENTRE = 6;
+/** Lava keeps this far (m) from every held slot's lane (the lane of `DOOR_LANE` and `DOOR_SIDE`), but a river's lanes on its bank wall, which cross a bridge. */
+export const LAVA_LANE = 1;
+/** A lava rect's least extent (m). */
+export const LAVA_MIN = 2;
+/** A river's bridge's least width (m): two Fighters abreast, as a Formation files through. */
+export const BRIDGE_MIN = 4;
+/** The floor (m) between a river and its bank wall: wide enough to walk off any bridge and along the wall. */
+export const RIVER_BANK = 4;
+/** A pit's band (m) of floor on each side but its centre side (which is `2 * LAVA_CENTRE`: the Hall's centre moves into it). */
+export const LAVA_BAND = 8;
+/** A lava pit's least extent (m) on each axis. */
+export const PIT_MIN = 4;
+/** A trough segment's least length (m) along its wall. */
+export const TROUGH_MIN = 4;
+/** The odd metre at most / at least `v`: every lava edge lies on one (a Hall's walls do), off the fields' 2 m dots. */
+export const oddDown = (v: number): number => 2 * Math.floor((v - 1) / 2) + 1;
+export const oddUp = (v: number): number => 2 * Math.ceil((v - 1) / 2) + 1;
+/** An Uphill's low landing's depth (m): a doorway's lane; and its high landing's (the centre stands in its middle). */
+export const UPHILL_FOOT = 6;
+export const UPHILL_TOP = 10;
+/** A Spiral's ledge's width (m): at least a Formation's file (`BRIDGE_MIN`). */
+export const LEDGE_WIDE = 4;
+/** The well floor (m) between a Spiral's base wall and its first Ramp's foot. */
+export const SPIRAL_FOOT = 4;
+/** A Spiral's least half (m) on each axis: its centre then keeps 5 m from the ledge. */
+export const SPIRAL_HALF = 9;
+/** A Lava Bridge's least half (m) on each axis: the plaza's 6 and at least 4 m of lava past it, odd-snapped. */
+export const CROSS_HALF = 11;
+/** The span (m) along its wall of a door landing or a Lava Bridge's arm: the doorway and half a metre each side, on odd metres (4 or 6 m). */
+export const doorSpan = (m: number): [number, number] => [oddDown(m - 2), oddUp(m + 2)];
+/** The Stairs zone's half side (m). */
+export const STAIRS_HALF = 2;
+/** The metres between a Treasure Hall's three pedestals. */
+export const PEDESTAL_GAP = 3;
+/** The Entrance spawns' offset from its centre on each axis (m). */
+export const SPAWN_OFFSET = 1.5;

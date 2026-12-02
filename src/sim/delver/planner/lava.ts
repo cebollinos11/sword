@@ -1,0 +1,287 @@
+/**
+ * `planFloor`'s lava (docs/plans/delver.md, Stages 7d, 7f and 7g): a drawn room's lava pools, the Lava Bridges and the lava pits, rivers and troughs.
+ */
+import type { Rect } from '../../../map/source';
+import { CROSS_HALF, doorSpan, DOOR_LANE, DOOR_SIDE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
+import { floorRects } from '../geometry';
+import { opposite, SIDES } from '../lattice';
+import type { DelverLava } from '../plan';
+import type { FloorBuilder, WorkHall } from './builder';
+import { SALT } from './salt';
+
+/**
+ * 7d'. Lava (docs/plans/delver.md, Stage 7d), after the kinds, the Boss Hall's growth and the daises, so the rects are final, and before the shapes and pillars (7c): a lava Hall is
+ * neither shaped nor pillared. In order: the drawn rooms' pools (`roomLava`), the Lava Bridges (`lavaBridges`), then the rolled lava (`rolledLava`).
+ */
+export function placeLava(b: FloorBuilder): void {
+  b.lavaOf = new Array<DelverLava | undefined>(b.halls.length).fill(undefined);
+  roomLava(b);
+  lavaBridges(b);
+  rolledLava(b);
+}
+
+/** Rects by `z0`, then `x0`. */
+const byZX = (p: Rect, q: Rect): number => p.z0 - q.z0 || p.x0 - q.x0;
+
+/** A drawn room's lava pools are its Hall's lava (kind `room`, docs/plans/delver.md, Stage 7g), so drops, revives, the render and the AI read them as the rolled lava's. */
+function roomLava(b: FloorBuilder): void {
+  const { featureOf, hy, lavaOf } = b;
+  featureOf.forEach((f, h) => {
+    if (f?.kind === 'room' && f.lava.length > 0) lavaOf[h] = { kind: 'room', walls: [], rects: [...f.lava].sort(byZX), y: hy(h) - LAVA_DEPTH, bridges: [] };
+  });
+}
+
+/**
+ * 7d''. Lava Bridges (docs/plans/delver.md, Stage 7f): each reserved Hall, in index order, takes one when it fits; else it stays plain (no lava is tried for
+ * it, but shapes and pillars may be).
+ */
+function lavaBridges(b: FloorBuilder): void {
+  b.crossRes.forEach((res, h) => {
+    if (res) lavaBridge(b, h);
+  });
+}
+
+/**
+ * Hall `h`'s Lava Bridge, or a count in `drops` when it does not fit. It fits a Fight, Empty, Boss or Stairs Hall with no gallery and no feature, both
+ * halves at least `CROSS_HALF`, when every held slot's door span lies within the plaza's span along its wall. The plaza is the rolled lava's dry centre
+ * square, odd-snapped; an arm runs from each held doorway (its door span across) to the plaza; the rest is lava, but a piece thinner than `LAVA_MIN` on
+ * either axis, which stays floor.
+ */
+function lavaBridge(b: FloorBuilder, h: number): void {
+  const { halls, kind, galleryOf, featureOf, drops, hy, lavaOf } = b;
+  const hall = halls[h]!;
+  const hk = kind[h];
+  if ((hk !== 'Fight' && hk !== 'Empty' && hk !== 'Boss' && hk !== 'Stairs') || galleryOf[h] || featureOf[h]) {
+    drops.kind++;
+    return;
+  }
+  const r = hall.rect;
+  if (r.x1 - r.x0 < 2 * CROSS_HALF || r.z1 - r.z0 < 2 * CROSS_HALF) {
+    drops.size++;
+    return;
+  }
+  const plaza: Rect = { x0: oddDown(hall.cx - LAVA_CENTRE), z0: oddDown(hall.cz - LAVA_CENTRE), x1: oddUp(hall.cx + LAVA_CENTRE), z1: oddUp(hall.cz + LAVA_CENTRE) };
+  const arms: { d: number; rect: Rect }[] = [];
+  for (const sl of hall.slots) {
+    if (sl.p === -1) continue;
+    const [a, b] = doorSpan(sl.line);
+    const [p0, p1] = sl.d % 2 === 0 ? [plaza.x0, plaza.x1] : [plaza.z0, plaza.z1];
+    if (a < p0 || b > p1) {
+      drops.doorWalls++;
+      return;
+    }
+    const rect: Rect =
+      sl.d === 0 ? { x0: a, z0: plaza.z1, x1: b, z1: r.z1 }
+      : sl.d === 2 ? { x0: a, z0: r.z0, x1: b, z1: plaza.z0 }
+      : sl.d === 1 ? { x0: plaza.x1, z0: a, x1: r.x1, z1: b }
+      : { x0: r.x0, z0: a, x1: plaza.x0, z1: b };
+    arms.push({ d: sl.d, rect });
+  }
+  const rects = floorRects(r, [plaza, ...arms.map((a) => a.rect)])
+    .filter((q) => q.x1 - q.x0 >= LAVA_MIN && q.z1 - q.z0 >= LAVA_MIN)
+    .sort(byZX);
+  if (rects.length === 0) {
+    drops.size++;
+    return;
+  }
+  const walls = [0, 1, 2, 3].filter((d) => arms.some((a) => a.d === d)).map((d) => SIDES[d]!);
+  const bridges = arms.map((a) => a.rect).sort(byZX);
+  lavaOf[h] = { kind: 'cross', walls, rects, y: hy(h) - LAVA_DEPTH, bridges, plaza };
+}
+
+/**
+ * The rolled lava: a Fight, Empty, Boss or Stairs Hall with no gallery, no feature (a dais included) and no Lava Bridge reserved may hold lava; it is
+ * picked with the tier's `lava.percent` (with 0, no pick at all is made). The kind is a weighted pick; a kind that does not fit leaves the Hall plain (no
+ * other is tried).
+ */
+function rolledLava(b: FloorBuilder): void {
+  const { t, tier, halls, kind, galleryOf, featureOf, crossRes, pick } = b;
+  const lavaP = t.lava.percent[Math.min(tier, t.lava.percent.length) - 1]!;
+  if (!(lavaP > 0)) return;
+  halls.forEach((hall, h) => {
+    const hk = kind[h];
+    if ((hk !== 'Fight' && hk !== 'Empty' && hk !== 'Boss' && hk !== 'Stairs') || galleryOf[h] || featureOf[h] || crossRes[h] || pick(h, SALT.lava, 100) >= lavaP) return;
+    hallLava(b, hall, h);
+  });
+}
+
+/** A held doorway's lane: the strip (`DOOR_LANE` deep) in from its wall `d` that the walk from the doorway needs clear. */
+interface Lane {
+  readonly d: number;
+  readonly line: number;
+  readonly rect: Rect;
+}
+
+/** What the lava kinds of one Hall share: the Hall and its rect, its held doorways' lanes, the band's width, whether two are wanted, the Passage's half width. */
+interface LavaHall {
+  readonly hall: WorkHall;
+  readonly r: Rect;
+  readonly lanes: readonly Lane[];
+  readonly wide: number;
+  readonly two: boolean;
+  readonly half: number;
+}
+
+/**
+ * Hall `h`'s rolled lava, of the kind picked by weight. Sides (the pit's centre band, the river's bank wall, the trough's wall) are tried in turn from a
+ * picked one (n, e, s, w, wrapping), the first that fits taken. Every lava edge is on an odd metre. The walk is never cut: a trough lies beyond the centre
+ * square and leaves each lane (`LAVA_LANE`) clear; a river lies beyond it too, so the centre and every wall across it are on the centre's side, every lane
+ * off the bank wall keeps clear of the band and every lane on the bank wall crosses its door bridge, the bank behind it being at least `RIVER_BANK` and
+ * reached by every bridge; a pit's bands are wider than a lane, and the centre moves into the centre band, as a ring's does.
+ */
+function hallLava(b: FloorBuilder, hall: WorkHall, h: number): void {
+  const { t, half, pick, byWeight, hy, lavaOf } = b;
+  const want = (['pit', 'river', 'trough'] as const)[byWeight(h, SALT.lavaKind, [t.lava.weights.pit, t.lava.weights.river, t.lava.weights.trough])]!;
+  const r = hall.rect;
+  const wide = [2, 4][pick(h, SALT.lavaWide, 2)]!;
+  const two = pick(h, SALT.lavaTwo, 100) < t.lava.twoPercent;
+  const y = hy(h) - LAVA_DEPTH;
+  const lh: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half };
+
+  const k0 = pick(h, SALT.lavaSide, 4);
+  for (let i = 0; i < 4; i++) {
+    const d = (k0 + i) % 4;
+    if (want === 'trough') {
+      const first = troughs(lh, d, wide);
+      if (first.length === 0) continue;
+      const second = two ? troughs(lh, opposite(d), wide) : [];
+      const walls = second.length > 0 ? [SIDES[d]!, SIDES[opposite(d)]!] : [SIDES[d]!];
+      lavaOf[h] = { kind: 'trough', walls, rects: [...first, ...second].sort(byZX), y, bridges: [] };
+    } else if (want === 'river') {
+      const rv = river(lh, d);
+      if (!rv) continue;
+      lavaOf[h] = { kind: 'river', walls: [SIDES[d]!], rects: rv.rects, y, bridges: rv.bridges };
+    } else {
+      const p = pit(r, d);
+      if (!p) continue;
+      lavaOf[h] = { kind: 'pit', walls: [SIDES[d]!], rects: [p], y, bridges: [] };
+      // The centre moves into the centre band's middle, as a ring's does.
+      if (d === 0) hall.cz = r.z1 - LAVA_CENTRE;
+      else if (d === 2) hall.cz = r.z0 + LAVA_CENTRE;
+      else if (d === 1) hall.cx = r.x1 - LAVA_CENTRE;
+      else hall.cx = r.x0 + LAVA_CENTRE;
+    }
+    break;
+  }
+}
+
+/** The lanes of `hall`'s held doorways. */
+function lanesOf(hall: WorkHall, half: number): Lane[] {
+  const r = hall.rect;
+  return hall.slots
+    .filter((sl) => sl.p !== -1)
+    .map((sl) => {
+      const lo = sl.line - half - DOOR_SIDE;
+      const hi = sl.line + half + DOOR_SIDE;
+      const rect: Rect =
+        sl.d === 0 ? { x0: lo, z0: r.z1 - DOOR_LANE, x1: hi, z1: r.z1 }
+        : sl.d === 2 ? { x0: lo, z0: r.z0, x1: hi, z1: r.z0 + DOOR_LANE }
+        : sl.d === 1 ? { x0: r.x1 - DOOR_LANE, z0: lo, x1: r.x1, z1: hi }
+        : { x0: r.x0, z0: lo, x1: r.x0 + DOOR_LANE, z1: hi };
+      return { d: sl.d, line: sl.line, rect };
+    });
+}
+
+/** Written for wall `d` of `r`: a span along the wall (`a0` to `a1`) and a span across it (`c0` to `c1`, metres in from the wall) as a rect. */
+const toRect = (r: Rect, d: number, a0: number, a1: number, c0: number, c1: number): Rect =>
+  d === 0 ? { x0: a0, z0: r.z1 - c1, x1: a1, z1: r.z1 - c0 }
+  : d === 2 ? { x0: a0, z0: r.z0 + c0, x1: a1, z1: r.z0 + c1 }
+  : d === 1 ? { x0: r.x1 - c1, z0: a0, x1: r.x1 - c0, z1: a1 }
+  : { x0: r.x0 + c0, z0: a0, x1: r.x0 + c1, z1: a1 };
+/** Wall `d`'s extent along it. */
+const along = (r: Rect, d: number): [number, number] => (d % 2 === 0 ? [r.x0, r.x1] : [r.z0, r.z1]);
+/** How far (m) the Hall's centre stands in from wall `d`. */
+const centreIn = (hall: WorkHall, r: Rect, d: number): number => (d === 0 ? r.z1 - hall.cz : d === 2 ? hall.cz - r.z0 : d === 1 ? r.x1 - hall.cx : hall.cx - r.x0);
+const overlaps = (p: Rect, q: Rect): boolean => p.x0 < q.x1 && q.x0 < p.x1 && p.z0 < q.z1 && q.z0 < p.z1;
+const grow1 = (q: Rect): Rect => ({ x0: q.x0 - LAVA_LANE, z0: q.z0 - LAVA_LANE, x1: q.x1 + LAVA_LANE, z1: q.z1 + LAVA_LANE });
+
+/** Sorted, merged spans `[a, b]` (touching ones join). */
+function merged(spans: readonly (readonly [number, number])[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const sp of [...spans].sort((p, q) => p[0] - q[0] || p[1] - q[1])) {
+    const last = out[out.length - 1];
+    if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]);
+    else out.push([sp[0], sp[1]]);
+  }
+  return out;
+}
+
+/** What `lo` to `hi` has left after taking `spans` (merged) away: the runs, ascending, of positive length. */
+function gaps(spans: readonly (readonly [number, number])[], lo: number, hi: number): [number, number][] {
+  const out: [number, number][] = [];
+  let at = lo;
+  for (const sp of spans) {
+    if (sp[0] > at) out.push([at, Math.min(sp[0], hi)]);
+    at = Math.max(at, sp[1]);
+  }
+  if (at < hi) out.push([at, hi]);
+  return out;
+}
+
+/** The troughs along wall `d`, depth `tt`: the strip cut round every lane that comes within `LAVA_LANE` of it, the runs of at least `TROUGH_MIN`. */
+function troughs({ hall, r, lanes }: LavaHall, d: number, tt: number): Rect[] {
+  if (centreIn(hall, r, d) - tt < LAVA_CENTRE) return [];
+  const [lo, hi] = along(r, d);
+  const strip = toRect(r, d, lo, hi, 0, tt);
+  const cuts = lanes
+    .filter((ln) => overlaps(grow1(ln.rect), strip))
+    .map((ln): [number, number] => (d % 2 === 0 ? [oddDown(ln.rect.x0 - 1), oddUp(ln.rect.x1 + 1)] : [oddDown(ln.rect.z0 - 1), oddUp(ln.rect.z1 + 1)]));
+  return gaps(merged(cuts), lo, hi)
+    .filter(([a, b]) => b - a >= TROUGH_MIN)
+    .map(([a, b]) => toRect(r, d, a, b, 0, tt));
+}
+
+/** A river with bank wall `d`: its lava rects and bridges, or null when it does not fit. */
+function river({ hall, r, lanes, wide, two, half }: LavaHall, d: number): { rects: Rect[]; bridges: Rect[] } | null {
+  const [lo, hi] = along(r, d);
+  const wallAt = d === 0 ? r.z1 : d === 2 ? r.z0 : d === 1 ? r.x1 : r.x0;
+  const c = d % 2 === 0 ? hall.cz : hall.cx;
+  let b0: number;
+  let b1: number;
+  if (d === 0 || d === 1) {
+    b0 = oddUp(c + LAVA_CENTRE);
+    b1 = b0 + wide;
+    if (wallAt - b1 < RIVER_BANK) return null;
+  } else {
+    b1 = oddDown(c - LAVA_CENTRE);
+    b0 = b1 - wide;
+    if (b0 - wallAt < RIVER_BANK) return null;
+  }
+  const band: Rect = d % 2 === 0 ? { x0: r.x0, z0: b0, x1: r.x1, z1: b1 } : { x0: b0, z0: r.z0, x1: b1, z1: r.z1 };
+  if (lanes.some((ln) => ln.d !== d && overlaps(grow1(ln.rect), band))) return null;
+  // The bridges along the river: a door bridge for each held slot on the bank wall, then free ones up to the wanted count.
+  let floor = merged(lanes.filter((ln) => ln.d === d).map((ln): [number, number] => [Math.max(lo, oddDown(ln.line - 2)), Math.min(hi, oddUp(ln.line + 2))]));
+  // A floor gap against a wall's end is a bridge only when it holds a bank-wall doorway (a wall-end door bridge); else it is floor.
+  const doorways = lanes.filter((ln) => ln.d === d).map((ln): [number, number] => [ln.line - half, ln.line + half]);
+  const wanted = two ? 2 : 1;
+  while (floor.length < wanted) {
+    const runs = gaps(floor, lo, hi);
+    let best = -1;
+    for (let k = 0; k < runs.length; k++) if (best < 0 || runs[k]![1] - runs[k]![0] > runs[best]![1] - runs[best]![0]) best = k;
+    if (best < 0) break;
+    const [r0, r1] = runs[best]!;
+    const m = oddDown((r0 + r1) / 2);
+    if (m - 2 - r0 < LAVA_MIN || r1 - (m + 2) < LAVA_MIN) break;
+    floor = merged([...floor, [m - 2, m + 2]]);
+  }
+  // A lava run shorter than `LAVA_MIN` becomes floor.
+  floor = merged([...floor, ...gaps(floor, lo, hi).filter(([a, b]) => b - a < LAVA_MIN)]);
+  const runs = gaps(floor, lo, hi);
+  if (runs.length === 0) return null;
+  const across = (a: number, b: number): Rect => (d % 2 === 0 ? { x0: a, z0: b0, x1: b, z1: b1 } : { x0: b0, z0: a, x1: b1, z1: b });
+  const bridges = floor.filter(([a, b]) => (a > lo && b < hi) || doorways.some(([d0, d1]) => a <= d0 && b >= d1)).map(([a, b]) => across(a, b)).sort(byZX);
+  // Every river has a crossing: with none the Hall stays plain.
+  if (bridges.length === 0) return null;
+  return { rects: runs.map(([a, b]) => across(a, b)).sort(byZX), bridges };
+}
+
+/** A pit in `r` with its centre band on side `d`: one rect, the bands `LAVA_BAND` but the centre side's `2 * LAVA_CENTRE`; null when an extent is under `PIT_MIN`. */
+function pit(r: Rect, d: number): Rect | null {
+  const p: Rect = {
+    x0: r.x0 + (d === 3 ? 2 * LAVA_CENTRE : LAVA_BAND),
+    z0: r.z0 + (d === 2 ? 2 * LAVA_CENTRE : LAVA_BAND),
+    x1: r.x1 - (d === 1 ? 2 * LAVA_CENTRE : LAVA_BAND),
+    z1: r.z1 - (d === 0 ? 2 * LAVA_CENTRE : LAVA_BAND),
+  };
+  return p.x1 - p.x0 >= PIT_MIN && p.z1 - p.z0 >= PIT_MIN ? p : null;
+}

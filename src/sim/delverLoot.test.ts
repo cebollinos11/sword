@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { LAVA_KEEP } from './delver/plan';
 import { flatFloors, noLava, noSetPieces } from './delver/flat.testdata';
-import { arenaOf, deadly, surfaceHeight } from './arena';
+import { arenaOf } from './arena';
+import { deadly, surfaceHeight } from './ground';
 import { floorNear } from './levels';
 import { delverFloor } from './delver';
 import { arenaTuning, floorArenaName, floorOf } from './delver/world';
@@ -223,7 +224,7 @@ describe('warbandDrops', () => {
   const fall = { x: plan.halls[plan.entrance]!.cx, y: 0, z: plan.halls[plan.entrance]!.cz };
 
   it('lays one set for each present Player, on the same spots, with ids from firstId', () => {
-    const drops = warbandDrops(t, config, plan, arena, crowd, q, fall, SEED, 1, 5);
+    const drops = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 5 });
     const each = warbandLoot(t, crowd, q, 0, SEED, 1).length;
     expect(drops).toHaveLength(2 * each);
     expect(drops.map((d) => d.id)).toEqual(drops.map((_, k) => 5 + k));
@@ -234,15 +235,15 @@ describe('warbandDrops', () => {
       const items = drops.filter((d) => d.owner === p).map(({ kind, item }) => ({ kind, item }));
       expect(items).toEqual(warbandLoot(t, crowd, q, p, SEED, 1));
     }
-    expect(warbandDrops(t, config, plan, arena, crowd, q, fall, SEED, 1, 5)).toEqual(drops);
+    expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 5 })).toEqual(drops);
   });
 
   it('gives an away Player nothing, and an AI ally nothing', () => {
-    const away = warbandDrops(t, config, plan, arena, crowd, q, fall, SEED, 1, 0, [1]);
+    const away = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0, away: [1] });
     expect(away.every((d) => d.owner === 0)).toBe(true);
     expect(away.length).toBeGreaterThan(0);
-    expect(warbandDrops(t, config, plan, arena, crowd, q, fall, SEED, 1, 0, [0, 1])).toEqual([]);
-    expect(warbandDrops(t, config, plan, arena, crowd, q, fall, SEED, 1, 0).some((d) => d.owner === 2)).toBe(false);
+    expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0, away: [0, 1] })).toEqual([]);
+    expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0 }).some((d) => d.owner === 2)).toBe(false);
   });
 });
 
@@ -447,7 +448,7 @@ describe('dropSpots and lava (Stage 7d)', () => {
     const { plan, arena, k } = loaded[0]!;
     const h = plan.halls[k]!;
     const r = h.lava!.rects[0]!;
-    const drops = warbandDrops(t, config, plan, arena, crowd, q, { x: (r.x0 + r.x1) / 2, y: h.lava!.y, z: (r.z0 + r.z1) / 2 }, SEED, 1, 0);
+    const drops = warbandDrops(t, config, { plan, arena, crowd, q, fall: { x: (r.x0 + r.x1) / 2, y: h.lava!.y, z: (r.z0 + r.z1) / 2 }, seed: SEED, floor: 1, firstId: 0 });
     expect(drops.length).toBeGreaterThan(0);
     for (const d of drops) {
       expect(lavaGap2(r, d.at.x, d.at.z)).toBeGreaterThanOrEqual(KEEP2 - 1e-9);

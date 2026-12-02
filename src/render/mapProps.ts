@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { MAX_TORCH_LIGHTS, PROP_LOOKS, TORCH_LIGHT } from '../mapEditor/look';
-import type { SourceProp } from '../mapEditor/source';
+import type { SourceProp } from '../map/source';
 import type { MeshBuckets } from './meshBuckets';
 
 /** A fixed number in [0, 1) for a prop (from its id), so each tree and heap differs from the next and the same map gives the same model. */

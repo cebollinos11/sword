@@ -6,10 +6,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { compileDraft } from '../mapEditor/compile';
+import { compileDraft } from '../map/compile';
 import { MAP_MODEL_ROOT, MAX_TORCH_LIGHTS, TORCH_LIGHT } from '../mapEditor/look';
 import { dressedSampleSource, GROUND, sampleSource, withBrushes } from '../mapEditor/sample.testdata';
-import type { Brush, EnclosureBrush, MapSource } from '../mapEditor/source';
+import type { Brush, EnclosureBrush, MapSource } from '../map/source';
 import { floorArenaName, floorOf } from '../sim/delver';
 import { noSetPieces } from '../sim/delver/flat.testdata';
 import { delverFloor } from '../sim/delver/generate';

@@ -119,6 +119,36 @@ function metalMaterial(from: THREE.MeshStandardMaterial): THREE.MeshPhongMateria
   });
 }
 
+/**
+ * Give the meshes of `copy` (a `clone` of `source`) one Skeleton where the source's meshes shared one. `clone` makes a
+ * Skeleton per mesh, and each Skeleton costs its own bone matrices and bone texture upload every frame: a model split
+ * by material into many meshes would pay that many times over for the one set of bones.
+ */
+export function shareSkeletons(source: THREE.Object3D, copy: THREE.Object3D): void {
+  const skinnedIn = (root: THREE.Object3D): THREE.SkinnedMesh[] => {
+    const out: THREE.SkinnedMesh[] = [];
+    root.traverse((o) => {
+      if (o instanceof THREE.SkinnedMesh) out.push(o);
+    });
+    return out;
+  };
+  const from = skinnedIn(source);
+  const to = skinnedIn(copy);
+  if (from.length !== to.length) return;
+  const shared = new Map<THREE.Skeleton, THREE.Skeleton>();
+  from.forEach((s, i) => {
+    const mesh = to[i]!;
+    const first = shared.get(s.skeleton);
+    if (!first) {
+      shared.set(s.skeleton, mesh.skeleton);
+      return;
+    }
+    // Only where the copy's bones are the very same, in the same order (they are, for meshes of one skin).
+    const same = first.bones.length === mesh.skeleton.bones.length && first.bones.every((b, k) => b === mesh.skeleton.bones[k]);
+    if (same) mesh.skeleton = first;
+  });
+}
+
 /** A Fighter's own copy of a Body model, posed through its rig. */
 export interface BodyModel {
   readonly root: THREE.Object3D;
@@ -131,7 +161,9 @@ export interface BodyModel {
  * `*_Skirt`) in `colour` (multiplied with its texture, if it has one).
  */
 export async function loadBodyModel(body: BodyModelName, colour: number, skeleton: SkeletonTuning): Promise<BodyModel> {
-  const root = clone(await template(body));
+  const source = await template(body);
+  const root = clone(source);
+  shareSkeletons(source, root);
   root.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
     // The model is placed in world space by its bones, far from where its bind-pose bounds say.

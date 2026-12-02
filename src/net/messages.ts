@@ -2,6 +2,8 @@ import { ATTACK_PHASES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMAT
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
 import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, PACE_MODS, RARITIES } from '../tuning';
+import * as v from '../validate';
+import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
 /** Bumped whenever the wire format changes; peers with different protocols refuse each other. */
 export const PROTOCOL_VERSION = 44;
@@ -106,110 +108,145 @@ export type RefuseReason = 'TuningDataMismatch' | 'ProtocolMismatch';
 
 export type NetMessage = HelloMessage | RefuseMessage | IntentsMessage | ChecksumMessage | ResyncRequestMessage | ResyncMessage | PingMessage;
 
+
 /**
  * Validate an incoming Transport message. Returns it typed when every field has
  * the right shape (Intents, Match options, resync state included), or null:
  * a malformed message from a broken or hostile peer is ignored, never trusted
- * deep enough to throw inside the Simulation.
+ * deep enough to throw inside the Simulation. `readNetMessage` says which field was wrong.
  */
 export function parseNetMessage(m: unknown): NetMessage | null {
-  if (!isObject(m)) return null;
-  switch (m.type) {
-    case 'hello':
-      return isInt(m.protocol) &&
-        isString(m.tuningHash) &&
-        (m.weapon === undefined || isString(m.weapon)) &&
-        (m.match === undefined || isMatchOptions(m.match)) &&
-        (m.lineup === undefined || isLineup(m.lineup)) &&
-        (m.weapons === undefined || (isArrayOf(m.weapons, isString) && (m.weapons as unknown[]).length >= 1 && (m.weapons as unknown[]).length <= MAX_PLAYERS)) &&
-        (m.player === undefined || isPlayer(m.player))
-        ? (m as unknown as HelloMessage)
-        : null;
-    case 'refuse':
-      return REFUSE_REASONS.has(m.reason as string) && isString(m.tuningHash) ? (m as unknown as RefuseMessage) : null;
-    case 'intents':
-      return isTick(m.tick) &&
-        isStreams(m.streams) &&
-        isArrayOf(m.acks, isTick) &&
-        (m.acks as unknown[]).length <= MAX_PLAYERS &&
-        (m.dropped === undefined || (isArrayOf(m.dropped, isDropped) && (m.dropped as unknown[]).length <= MAX_PLAYERS))
-        ? (m as unknown as IntentsMessage)
-        : null;
-    case 'checksum':
-      return isTick(m.tick) && isString(m.hash) ? (m as unknown as ChecksumMessage) : null;
-    case 'resyncRequest':
-      return isTick(m.tick) ? (m as unknown as ResyncRequestMessage) : null;
-    case 'resync':
-      return isTick(m.tick) && isStreams(m.streams) && isMatchState(m.state) && isArrayOf(m.ai, isAiMemoryOrNull)
-        ? (m as unknown as ResyncMessage)
-        : null;
-    case 'ping':
-    case 'pong':
-      return isNum(m.sent) && (m.lag === undefined || (isNum(m.lag) && m.lag >= 0)) ? (m as unknown as PingMessage) : null;
-    default:
-      return null;
-  }
+  return v.orNull(() => netMessage(m));
 }
 
-// --- Shape checks (JSON-level: what came over the wire) ---
+/** The message typed; throws a `ValidationError` naming the first field with the wrong shape (`intents.streams[0].intents[2].move.x`). */
+export function readNetMessage(m: unknown): NetMessage {
+  return v.checked(() => netMessage(m));
+}
 
-type Obj = Record<string, unknown>;
-const REFUSE_REASONS: ReadonlySet<string> = new Set<RefuseReason>(['TuningDataMismatch', 'ProtocolMismatch']);
-const DIRECTION_SET: ReadonlySet<string> = new Set<string>(DIRECTIONS);
-const PHASE_SET: ReadonlySet<string> = new Set<string>(ATTACK_PHASES);
-const WHIRLWIND_PHASE_SET: ReadonlySet<string> = new Set<string>(WHIRLWIND_PHASES);
-const KNOCKDOWN_PHASES: ReadonlySet<string> = new Set<KnockdownPhase>(['Falling', 'Down', 'Rising']);
-const STAGGER_CAUSES: ReadonlySet<string> = new Set<StaggerCause>(['Hit', 'Blocked', 'Chambered', 'Landed']);
+function netMessage(m: unknown): NetMessage {
+  const o = v.object(m, 'message');
+  switch (o.type) {
+    case 'hello':
+      v.int(o.protocol, 'hello.protocol');
+      v.string(o.tuningHash, 'hello.tuningHash');
+      v.optional(o.weapon, 'hello.weapon', v.string);
+      v.optional(o.match, 'hello.match', matchOptions);
+      v.optional(o.lineup, 'hello.lineup', lineup);
+      v.optional(o.weapons, 'hello.weapons', (w, p) => v.length(v.arrayOf(w, p, v.string), p, 1, MAX_PLAYERS));
+      v.optional(o.player, 'hello.player', player);
+      break;
+    case 'refuse':
+      v.oneOf(REFUSE_REASONS, o.reason, 'refuse.reason');
+      v.string(o.tuningHash, 'refuse.tuningHash');
+      break;
+    case 'intents':
+      tick(o.tick, 'intents.tick');
+      streams(o.streams, 'intents.streams');
+      v.length(v.arrayOf(o.acks, 'intents.acks', tick), 'intents.acks', 0, MAX_PLAYERS);
+      v.optional(o.dropped, 'intents.dropped', (d, p) => v.length(v.arrayOf(d, p, dropped), p, 0, MAX_PLAYERS));
+      break;
+    case 'checksum':
+      tick(o.tick, 'checksum.tick');
+      v.string(o.hash, 'checksum.hash');
+      break;
+    case 'resyncRequest':
+      tick(o.tick, 'resyncRequest.tick');
+      break;
+    case 'resync':
+      tick(o.tick, 'resync.tick');
+      streams(o.streams, 'resync.streams');
+      matchState(o.state, 'resync.state');
+      v.arrayOf(o.ai, 'resync.ai', aiMemoryOrNull);
+      break;
+    case 'ping':
+    case 'pong':
+      v.number(o.sent, v.at(o.type as string, 'sent'));
+      v.optional(o.lag, v.at(o.type as string, 'lag'), v.nonNegative);
+      break;
+    default:
+      v.fail('message.type', 'a message type (hello, refuse, intents, checksum, resyncRequest, resync, ping, pong)', o.type);
+  }
+  return o as unknown as NetMessage;
+}
 
-const isObject = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isString = (v: unknown): v is string => typeof v === 'string';
-const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
-const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isInt = (v: unknown): v is number => Number.isSafeInteger(v);
-const isTick = (v: unknown): v is number => isInt(v) && v >= 0;
-const isVec2 = (v: unknown): boolean => isObject(v) && isNum(v.x) && isNum(v.z);
-const isVec3 = (v: unknown): boolean => isObject(v) && isNum(v.x) && isNum(v.y) && isNum(v.z);
-const isDirection = (v: unknown): boolean => DIRECTION_SET.has(v as string);
-const isArrayOf = (v: unknown, item: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(item);
-const isTeam = (v: unknown): boolean => v === 0 || v === 1;
+// --- Shape checks (JSON-level: what came over the wire). Each takes the value and its path, and throws a `ValidationError` naming it. ---
+
+const REFUSE_REASONS: readonly RefuseReason[] = ['TuningDataMismatch', 'ProtocolMismatch'];
+const KNOCKDOWN_PHASES: readonly KnockdownPhase[] = ['Falling', 'Down', 'Rising'];
+const STAGGER_CAUSES: readonly StaggerCause[] = ['Hit', 'Blocked', 'Chambered', 'Landed'];
+
+const isNum = isFiniteNumber;
+const isTick = (x: unknown): x is number => isInt(x) && x >= 0;
+/** Whole numbers from `lo` to `hi`, for `listOf` and `sized`. */
+const intIn = (lo: number, hi = Infinity) => (x: unknown): boolean => isInt(x) && x >= lo && x <= hi;
+const intsIn = (lo: number, hi = Infinity): string => (hi === Infinity ? `a whole number >= ${lo}` : `a whole number from ${lo} to ${hi}`);
+
+const tick = v.count;
+function vec2(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.number(o.x, v.at(path, 'x'));
+  v.number(o.z, v.at(path, 'z'));
+}
+function vec3(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.number(o.x, v.at(path, 'x'));
+  v.number(o.y, v.at(path, 'y'));
+  v.number(o.z, v.at(path, 'z'));
+}
+const direction = (x: unknown, path: string) => v.oneOf(DIRECTIONS, x, path);
+const team = (x: unknown, path: string) => v.oneOf([0, 1], x, path);
+const isTeam = (x: unknown): boolean => x === 0 || x === 1;
+/** A string with at least one character. */
+const filled = (x: unknown, path: string): string => (typeof x === 'string' && x.length > 0 ? x : v.fail(path, 'a non-empty string', x));
+const size = (x: unknown, path: string): void => v.check(isSize(x), path, 'a Size', x);
+const trueIfThere = (x: unknown, path: string) => v.optional(x, path, (t, p) => v.literal(true, t, p));
 /** One entry per Fighter of a Lineup (a Battle's names only its Players, so 1 or more): 1 to MAX_FIGHTERS of them. Whether the teams fit is for `checkLineup` to say. */
-const isPerFighter = (v: unknown, item: (x: unknown) => boolean): boolean =>
-  isArrayOf(v, item) && (v as unknown[]).length >= 1 && (v as unknown[]).length <= MAX_FIGHTERS;
-/** One entry per Fighter in a Duel, or per slot of a Battle's Fighter Pool: 1 to MAX_POOL of them (`isFormatFighters` says how many). */
-const isPerSlot = (v: unknown, item: (x: unknown) => boolean): boolean => isArrayOf(v, item) && (v as unknown[]).length >= 1 && (v as unknown[]).length <= MAX_POOL;
+function perFighter(x: unknown, path: string, item: (x: unknown, path: string) => unknown): void {
+  v.length(v.arrayOf(x, path, item), path, 1, MAX_FIGHTERS);
+}
+/** One entry per Fighter in a Duel, or per slot of a Battle's Fighter Pool: 1 to MAX_POOL of them (`formatFighters` says how many). */
+function perSlot(x: unknown, path: string, item: (x: unknown, path: string) => unknown): void {
+  v.length(v.arrayOf(x, path, item), path, 1, MAX_POOL);
+}
 /** One Weapon name per Fighter. Whether the names exist is for Tuning Data to say. */
-const isWeapons = (v: unknown): boolean => isPerFighter(v, isString);
+const weapons = (x: unknown, path: string) => perFighter(x, path, v.string);
 /** Whether each team's size is allowed is for `checkTeams` to say. */
-const isTeams = (v: unknown): boolean => isPerFighter(v, isTeam);
-const isNullable = (item: (x: unknown) => boolean) => (v: unknown): boolean => v === null || item(v);
-const isPlayer = (v: unknown): boolean => isInt(v) && v >= 0 && v < MAX_PLAYERS;
+const teams = (x: unknown, path: string) => perFighter(x, path, team);
+const player = (x: unknown, path: string) => v.index(x, path, MAX_PLAYERS);
 /** A Fighter's index: one of a Duel's or a Battle's Fighter Pool's slots. */
-const isFighterIndex = (v: unknown): boolean => isInt(v) && v >= 0 && v < MAX_POOL;
+const fighterIndex = (x: unknown, path: string) => v.index(x, path, MAX_POOL);
 /** A Whirlwind's hit set: the turn and the Fighters met in it, each once (a Spin's own `turn` bounds it, and the Wind-up has none). */
-const isMet = (v: unknown): boolean => isObject(v) && isTick(v.turn) && isArrayOf(v.fighters, isFighterIndex) && new Set(v.fighters as unknown[]).size === (v.fighters as unknown[]).length;
+function met(x: unknown, path: string): { turn: number } {
+  const o = v.object(x, path);
+  tick(o.turn, v.at(path, 'turn'));
+  v.distinct(v.arrayOf(o.fighters, v.at(path, 'fighters'), fighterIndex), v.at(path, 'fighters'));
+  return o as { turn: number };
+}
 const FORMAT_SET: ReadonlySet<unknown> = new Set(MATCH_FORMATS);
 /**
  * The Formats a Rollback session plays: the Lobby's wire list (`MATCH_FORMATS`) and a Battle (docs/plans/big-battle.md, Stage 6).
  * `isFormatOnMap` still judges the first; a Battle is on a Battlefield only (`isLobbyFormatOnMap`: the Lobby's Battle, any Map).
  */
 const SESSION_FORMATS: ReadonlySet<unknown> = new Set<MatchFormat>([...MATCH_FORMATS, 'Battle']);
-/** The human Players a Run fields: 1 to Team 0's MAX_TEAM_SIZE. */
-const isHumans = (v: unknown): boolean => isInt(v) && v >= 1 && v <= MAX_TEAM_SIZE;
-/** A Run with traitors may field no human in its party (an all-AI party, docs/plans/delver.md, Stage 8a; `createMatch` refuses it otherwise). */
-const isPartyHumans = (v: unknown, mayBeNone: boolean): boolean => isHumans(v) || (mayBeNone && v === 0);
+/**
+ * The human Players a Run fields: 1 to Team 0's MAX_TEAM_SIZE. A Run with traitors may field no human in its party (an all-AI party,
+ * docs/plans/delver.md, Stage 8a; `createMatch` refuses it otherwise).
+ */
+const partyHumans = (x: unknown, path: string, mayBeNone: boolean) => v.int(x, path, mayBeNone ? 0 : 1, MAX_TEAM_SIZE);
 
 /** A Random Map's name (`gen:<kit>:<seed>`), not a hand-made Arena. */
-export function isRandomMapName(v: unknown): boolean {
-  if (!isString(v)) return false;
+export function isRandomMapName(x: unknown): boolean {
+  if (typeof x !== 'string') return false;
   try {
-    return parseGeneratedName(v) !== null;
+    return parseGeneratedName(x) !== null;
   } catch {
     return false;
   }
 }
 
 /** A Battlefield's name (`battle:<seed>`, or a hand-built map's `battle:<map>`: whether this build has the map, the Tuning Data hash says). */
-const isBattlefieldName = (v: unknown): boolean => isString(v) && isBattleName(v);
+const isBattlefieldName = (x: unknown): boolean => typeof x === 'string' && isBattleName(x);
 
 /**
  * A Format and Map that go together: a Gauntlet is played on a Random Map only (its seed is the Run seed). The Lobby's Formats
@@ -221,6 +258,12 @@ export function isFormatOnMap(format: unknown, arena: unknown, formats: Readonly
   if (format === 'Battle') return arena === undefined || isBattlefieldName(arena);
   return format !== 'Gauntlet' || isRandomMapName(arena);
 }
+/** `isFormatOnMap` as a check: `path` is the Format's. */
+function formatOnMap(format: unknown, arena: unknown, path: string, formats: ReadonlySet<unknown> = FORMAT_SET): void {
+  if (format === undefined) return;
+  v.oneOf(formats, format, path);
+  if (!isFormatOnMap(format, arena, formats)) v.fail(path, `played on its own kind of Map (a Gauntlet on a Random Map, a Battle on a Battlefield), not on ${v.show(arena)}`, format);
+}
 /**
  * A Format and Map a Lobby holds (docs/plans/big-battle.md, Stage 7): the session's Formats, a Battle too. A Battle sets the Lobby's Map
  * aside (it is played on a Battlefield of its own seed, named when it starts), so the Map setting is any Map the Lobby may hold.
@@ -228,8 +271,12 @@ export function isFormatOnMap(format: unknown, arena: unknown, formats: Readonly
 export function isLobbyFormatOnMap(format: unknown, arena: unknown): boolean {
   return format === 'Battle' ? true : isFormatOnMap(format, arena);
 }
+/** `isLobbyFormatOnMap` as a check: `path` is the Format's. */
+export function lobbyFormatOnMap(format: unknown, arena: unknown, path: string): void {
+  if (format !== 'Battle') formatOnMap(format, arena, path);
+}
 /** A Format and Map a session plays (a Battle too). */
-const isSessionFormatOnMap = (format: unknown, arena: unknown): boolean => isFormatOnMap(format, arena, SESSION_FORMATS);
+const sessionFormatOnMap = (format: unknown, arena: unknown, path: string) => formatOnMap(format, arena, path, SESSION_FORMATS);
 
 /** The longest name a Troop ref may carry on the wire (a Prefab's or a Variant's). */
 const MAX_TROOP_NAME = 64;
@@ -242,248 +289,369 @@ export const MAX_QUIRKS = 8;
  * A list of Quirk names (`ai.quirks`, docs/plans/enemy-behaviours.md, Stage 4): 1 to MAX_QUIRKS short strings, each once (an empty list is
  * written by leaving the field out). Whether each exists is Tuning Data's to say, as for a Style.
  */
-export function isQuirkList(v: unknown): boolean {
-  return Array.isArray(v) && v.length >= 1 && v.length <= MAX_QUIRKS && v.every((q) => typeof q === 'string' && q.length > 0 && q.length <= 32) && new Set(v).size === v.length;
+export function quirkList(x: unknown, path: string): void {
+  const list = v.arrayOf(x, path, (q, p) => v.text(q, p, 1, 32));
+  v.length(list, path, 1, MAX_QUIRKS);
+  v.distinct(list, path);
 }
+export const isQuirkList = (x: unknown): boolean => v.passes(() => quirkList(x, 'quirks'));
 
 /**
  * A Delver Troop ref (`TroopRef`, docs/plans/enemy-behaviours.md, Stage 0): exactly a Prefab's and a Variant's name and an optional whole Floor
  * tier, 1 to MAX_TROOP_TIER. Whether they exist is Tuning Data's to say (`resolveTroop`, in `checkLineup`). Shared with the Lobby's Seat check.
  */
-export function isTroopRef(v: unknown): boolean {
-  const name = (x: unknown) => isString(x) && x.length > 0 && x.length <= MAX_TROOP_NAME;
-  return isObject(v) && Object.keys(v).every((k) => k === 'prefab' || k === 'variant' || k === 'tier') && name(v.prefab) && name(v.variant) && (v.tier === undefined || (isInt(v.tier) && v.tier >= 1 && v.tier <= MAX_TROOP_TIER));
+export function troopRef(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['prefab', 'variant', 'tier']);
+  v.text(o.prefab, v.at(path, 'prefab'), 1, MAX_TROOP_NAME);
+  v.text(o.variant, v.at(path, 'variant'), 1, MAX_TROOP_NAME);
+  v.optional(o.tier, v.at(path, 'tier'), (t, p) => v.int(t, p, 1, MAX_TROOP_TIER));
 }
+export const isTroopRef = (x: unknown): boolean => v.passes(() => troopRef(x, 'troop'));
 
 /** Who fights: per slot a team and a Pilot (a Player, or an AI difficulty and optional Style and Quirks), an optional AI Weapon, Size and Troop. Tuning Data and `checkLineup` judge the rest. */
-function isLineupSlot(v: unknown): boolean {
-  if (!isObject(v) || !isTeam(v.team) || !isObject(v.pilot) || (v.weapon !== undefined && !isString(v.weapon)) || (v.size !== undefined && !isSize(v.size)) || (v.troop !== undefined && !isTroopRef(v.troop))) return false;
-  const p = v.pilot;
-  return (p.kind === 'Player' && isPlayer(p.player)) || (p.kind === 'AI' && isString(p.difficulty) && (p.style === undefined || isString(p.style)) && (p.quirks === undefined || isQuirkList(p.quirks)));
+function lineupSlot(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  team(o.team, v.at(path, 'team'));
+  const p = v.object(o.pilot, v.at(path, 'pilot'));
+  v.optional(o.weapon, v.at(path, 'weapon'), v.string);
+  v.optional(o.size, v.at(path, 'size'), size);
+  v.optional(o.troop, v.at(path, 'troop'), troopRef);
+  if (p.kind === 'Player') player(p.player, v.at(v.at(path, 'pilot'), 'player'));
+  else if (p.kind === 'AI') {
+    v.string(p.difficulty, v.at(v.at(path, 'pilot'), 'difficulty'));
+    v.optional(p.style, v.at(v.at(path, 'pilot'), 'style'), v.string);
+    v.optional(p.quirks, v.at(v.at(path, 'pilot'), 'quirks'), quirkList);
+  } else v.fail(v.at(v.at(path, 'pilot'), 'kind'), '"Player" or "AI"', p.kind);
 }
-const isLineup = (v: unknown): v is Lineup => isPerFighter(v, isLineupSlot);
+const lineup = (x: unknown, path: string) => perFighter(x, path, lineupSlot);
 
 /** The most slots an inventory has on the wire (`dungeon.inventory` allows 99 of each kind); whether a slot holds an item is for the Simulation to say. */
 const MAX_INVENTORY_SLOTS = 99;
-const isSlot = (v: unknown): boolean => isInt(v) && v >= 0 && v < MAX_INVENTORY_SLOTS;
+const slot = (x: unknown, path: string) => v.index(x, path, MAX_INVENTORY_SLOTS);
 /** An inventory item named by kind and slot (Intent `equip`, `drop` and `use`). */
-const isInventoryRef = (v: unknown): boolean => isObject(v) && (v.kind === 'weapon' || v.kind === 'relic') && isSlot(v.slot);
-
-function isIntent(v: unknown): v is Intent {
-  return isObject(v) && isVec2(v.move) && isDirection(v.direction) && isBool(v.attack) && isBool(v.block) && (v.face === null || isNum(v.face)) && (v.pitch === undefined || isNum(v.pitch)) && (v.jump === undefined || isBool(v.jump)) && (v.jumpHeld === undefined || isBool(v.jumpHeld)) && (v.backflip === undefined || isBool(v.backflip)) &&(v.crouch === undefined || isBool(v.crouch)) && (v.kick === undefined || isBool(v.kick)) && (v.whirlwind === undefined || isBool(v.whirlwind)) && (v.throw === undefined || isBool(v.throw)) && (v.throwHeld === undefined || isBool(v.throwHeld)) && (v.sheathe === undefined || isBool(v.sheathe)) && (v.equip === undefined || isInventoryRef(v.equip)) && (v.drop === undefined || isInventoryRef(v.drop)) && (v.use === undefined || isInventoryRef(v.use)) && (v.buy === undefined || isSlot(v.buy)) && (v.troop === undefined || isInt(v.troop));
+function inventoryRef(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.oneOf(['weapon', 'relic'], o.kind, v.at(path, 'kind'));
+  slot(o.slot, v.at(path, 'slot'));
 }
-const isIntents = (v: unknown): v is readonly Intent[] => isArrayOf(v, isIntent);
-const isStream = (v: unknown): boolean => isObject(v) && isPlayer(v.player) && isTick(v.from) && isIntents(v.intents);
+
+/** An Intent's optional flags and its optional inventory refs. */
+const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe'] as const;
+const INTENT_REFS = ['equip', 'drop', 'use'] as const;
+
+function intent(x: unknown, path: string): Intent {
+  const o = v.object(x, path);
+  vec2(o.move, v.at(path, 'move'));
+  direction(o.direction, v.at(path, 'direction'));
+  v.bool(o.attack, v.at(path, 'attack'));
+  v.bool(o.block, v.at(path, 'block'));
+  v.nullable(o.face, v.at(path, 'face'), v.number);
+  v.optional(o.pitch, v.at(path, 'pitch'), v.number);
+  for (const key of INTENT_FLAGS) v.optional(o[key], v.at(path, key), v.bool);
+  for (const key of INTENT_REFS) v.optional(o[key], v.at(path, key), inventoryRef);
+  v.optional(o.buy, v.at(path, 'buy'), slot);
+  v.optional(o.troop, v.at(path, 'troop'), (t, p) => v.int(t, p));
+  return o as unknown as Intent;
+}
+function stream(x: unknown, path: string): { player: number } {
+  const o = v.object(x, path);
+  player(o.player, v.at(path, 'player'));
+  tick(o.from, v.at(path, 'from'));
+  v.arrayOf(o.intents, v.at(path, 'intents'), intent);
+  return o as { player: number };
+}
 /** At most one stream per Player. */
-const isStreams = (v: unknown): boolean =>
-  isArrayOf(v, isStream) && new Set((v as { player: number }[]).map((s) => s.player)).size === (v as unknown[]).length;
-const isDropped = (v: unknown): boolean => isObject(v) && isPlayer(v.player) && isTick(v.tick) && v.tick >= 1;
-
-function isMatchOptions(v: unknown): boolean {
-  return (
-    isObject(v) &&
-    isInt(v.bestOf) &&
-    v.bestOf > 0 &&
-    (v.distance === undefined || (isNum(v.distance) && v.distance > 0)) &&
-    (v.interDuelTicks === undefined || (isInt(v.interDuelTicks) && v.interDuelTicks >= 1)) &&
-    (v.rematchTicks === undefined || v.rematchTicks === null || (isInt(v.rematchTicks) && v.rematchTicks >= 1)) &&
-    (v.seed === undefined || isNum(v.seed)) &&
-    (v.spacing === undefined || (isNum(v.spacing) && v.spacing > 0)) &&
-    (v.weapons === undefined || isWeapons(v.weapons)) &&
-    (v.teams === undefined || isTeams(v.teams)) &&
-    (v.arena === undefined || (isString(v.arena) && v.arena.length > 0)) &&
-    isSessionFormatOnMap(v.format, v.arena) &&
-    (v.humans === undefined || isPartyHumans(v.humans, v.format === 'Gauntlet')) &&
-    // A Run never starts on a dev start Floor online (`delverStart`: solo, dev mode only).
-    v.delverStart === undefined &&
-    v.delverGallery === undefined
-  );
+function streams(x: unknown, path: string): void {
+  v.distinct(v.arrayOf(x, path, stream), path, (s) => s.player);
+}
+function dropped(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  player(o.player, v.at(path, 'player'));
+  v.int(o.tick, v.at(path, 'tick'), 1);
 }
 
-function isAction(v: unknown): boolean {
-  if (!isObject(v)) return false;
-  switch (v.kind) {
+function matchOptions(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.int(o.bestOf, v.at(path, 'bestOf'), 1);
+  v.optional(o.distance, v.at(path, 'distance'), v.positive);
+  v.optional(o.interDuelTicks, v.at(path, 'interDuelTicks'), (t, p) => v.int(t, p, 1));
+  v.optional(o.rematchTicks, v.at(path, 'rematchTicks'), (t, p) => v.nullable(t, p, (r, q) => v.int(r, q, 1)));
+  v.optional(o.seed, v.at(path, 'seed'), v.number);
+  v.optional(o.spacing, v.at(path, 'spacing'), v.positive);
+  v.optional(o.weapons, v.at(path, 'weapons'), weapons);
+  v.optional(o.teams, v.at(path, 'teams'), teams);
+  v.optional(o.arena, v.at(path, 'arena'), filled);
+  sessionFormatOnMap(o.format, o.arena, v.at(path, 'format'));
+  v.optional(o.humans, v.at(path, 'humans'), (h, p) => partyHumans(h, p, o.format === 'Gauntlet'));
+  // A Run never starts on a dev start Floor online (`delverStart`: solo, dev mode only).
+  v.absent(o.delverStart, v.at(path, 'delverStart'));
+  v.absent(o.delverGallery, v.at(path, 'delverGallery'));
+}
+
+function action(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  const at = (key: string) => v.at(path, key);
+  switch (o.kind) {
     case 'Idle':
-      return true;
+      return;
     case 'Attack':
-      return (
-        isDirection(v.direction) &&
-        PHASE_SET.has(v.phase as string) &&
-        isBool(v.landed) &&
-        (v.chain === undefined || (isObject(v.chain) && isDirection(v.chain.direction) && isTick(v.chain.tick))) &&
-        (v.whiffChain === undefined || isDirection(v.whiffChain)) &&
-        (v.chamberedBy === undefined || isArrayOf(v.chamberedBy, isFighterIndex)) &&
-        (v.charge === undefined || isTick(v.charge))
-      );
+      direction(o.direction, at('direction'));
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      v.bool(o.landed, at('landed'));
+      v.optional(o.chain, at('chain'), (c, p) => {
+        const chain = v.object(c, p);
+        direction(chain.direction, v.at(p, 'direction'));
+        tick(chain.tick, v.at(p, 'tick'));
+      });
+      v.optional(o.whiffChain, at('whiffChain'), direction);
+      v.optional(o.chamberedBy, at('chamberedBy'), (c, p) => v.arrayOf(c, p, fighterIndex));
+      v.optional(o.charge, at('charge'), tick);
+      return;
     case 'Block':
-      return isDirection(v.direction);
+      direction(o.direction, at('direction'));
+      return;
     case 'Kick':
-      return PHASE_SET.has(v.phase as string) && isBool(v.landed) && (v.whiff === undefined || isTick(v.whiff));
-    case 'Whirlwind':
-      return WHIRLWIND_PHASE_SET.has(v.phase as string) && (v.direction === 'Left' || v.direction === 'Right') && isTick(v.ticks) && isBool(v.armed) && isTick(v.turn) && (v.phase === 'Wind-up' ? v.heading === undefined || isNum(v.heading) : isNum(v.heading)) && (v.met === undefined || (v.phase !== 'Wind-up' && isMet(v.met) && (v.met as { turn: number }).turn <= (v.turn as number)));
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      v.bool(o.landed, at('landed'));
+      v.optional(o.whiff, at('whiff'), tick);
+      return;
+    case 'Whirlwind': {
+      v.oneOf(WHIRLWIND_PHASES, o.phase, at('phase'));
+      v.oneOf(['Left', 'Right'], o.direction, at('direction'));
+      tick(o.ticks, at('ticks'));
+      v.bool(o.armed, at('armed'));
+      const turn = tick(o.turn, at('turn'));
+      if (o.phase === 'Wind-up') v.optional(o.heading, at('heading'), v.number);
+      else v.number(o.heading, at('heading'));
+      if (o.met !== undefined) {
+        v.check(o.phase !== 'Wind-up', at('met'), 'absent in the Wind-up', o.met);
+        if (met(o.met, at('met')).turn > turn) v.fail(at('met.turn'), `at most the Whirlwind's turn (${turn})`, (o.met as Obj).turn);
+      }
+      return;
+    }
     case 'Throw':
-      return PHASE_SET.has(v.phase as string) && isTick(v.startTick) && (v.held === undefined || isTick(v.held));
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      tick(o.startTick, at('startTick'));
+      v.optional(o.held, at('held'), tick);
+      return;
     case 'Knockdown':
-      return KNOCKDOWN_PHASES.has(v.phase as string) && isTick(v.ticks) && (v.guard === null || isDirection(v.guard));
+      v.oneOf(KNOCKDOWN_PHASES, o.phase, at('phase'));
+      tick(o.ticks, at('ticks'));
+      v.nullable(o.guard, at('guard'), direction);
+      return;
     case 'Stagger':
-      return STAGGER_CAUSES.has(v.cause as string) && (v.from === undefined || (v.cause === 'Hit' && isDirection(v.from)));
+      v.oneOf(STAGGER_CAUSES, o.cause, at('cause'));
+      if (o.from !== undefined) {
+        v.check(o.cause === 'Hit', at('from'), 'absent unless the cause is a Hit', o.from);
+        direction(o.from, at('from'));
+      }
+      return;
     case 'Backflip':
-      return v.phase === 'Flip' || v.phase === 'Recovery';
+      v.oneOf(['Flip', 'Recovery'], o.phase, at('phase'));
+      return;
     case 'Fall':
     case 'Sheathe':
     case 'Draw':
-      return true;
+      return;
     default:
-      return false;
+      v.fail(at('kind'), 'an Action kind', o.kind);
   }
 }
 
 /** One foot of the Gait: planted on the floor, or stepping toward a target. */
-function isFoot(v: unknown): boolean {
-  return isObject(v) && isVec2(v.planted) && isNum(v.y) && (v.step === null || (isObject(v.step) && isTick(v.step.tick) && isTick(v.step.ticks) && isVec2(v.step.target) && isNum(v.step.y) && (v.step.run === undefined || v.step.run === true)));
+function foot(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  vec2(o.planted, v.at(path, 'planted'));
+  v.number(o.y, v.at(path, 'y'));
+  v.nullable(o.step, v.at(path, 'step'), (s, p) => {
+    const step = v.object(s, p);
+    tick(step.tick, v.at(p, 'tick'));
+    tick(step.ticks, v.at(p, 'ticks'));
+    vec2(step.target, v.at(p, 'target'));
+    v.number(step.y, v.at(p, 'y'));
+    trueIfThere(step.run, v.at(p, 'run'));
+  });
 }
 
 /** A Motion Blend: the pose it fades from (every Pose target channel) and how far in it is. */
-function isMotionBlend(v: unknown): boolean {
-  if (!isObject(v) || !isTick(v.tick) || (v.ticks !== undefined && !isTick(v.ticks)) || !isObject(v.from)) return false;
-  const f = v.from;
-  return (
-    isObject(f.rightHand) &&
-    isVec3(f.rightHand.position) &&
-    isVec3(f.rightHand.rotation) &&
-    isObject(f.leftHand) &&
-    isVec3(f.leftHand.position) &&
-    isObject(f.torso) &&
-    isNum(f.torso.twist) &&
-    isNum(f.torso.lean) &&
-    isVec3(f.hip) &&
-    isVec2(f.leftFoot) &&
-    isVec2(f.rightFoot)
-  );
+function motionBlend(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  tick(o.tick, v.at(path, 'tick'));
+  v.optional(o.ticks, v.at(path, 'ticks'), tick);
+  const f = v.object(o.from, v.at(path, 'from'));
+  const p = v.at(path, 'from');
+  const rightHand = v.object(f.rightHand, v.at(p, 'rightHand'));
+  vec3(rightHand.position, v.at(v.at(p, 'rightHand'), 'position'));
+  vec3(rightHand.rotation, v.at(v.at(p, 'rightHand'), 'rotation'));
+  vec3(v.object(f.leftHand, v.at(p, 'leftHand')).position, v.at(v.at(p, 'leftHand'), 'position'));
+  const torso = v.object(f.torso, v.at(p, 'torso'));
+  v.number(torso.twist, v.at(v.at(p, 'torso'), 'twist'));
+  v.number(torso.lean, v.at(v.at(p, 'torso'), 'lean'));
+  vec3(f.hip, v.at(p, 'hip'));
+  vec2(f.leftFoot, v.at(p, 'leftFoot'));
+  vec2(f.rightFoot, v.at(p, 'rightFoot'));
 }
 
 /** A Fighter off the ground: its velocity, the top of its arc, and how long it has flown. */
-function isAirborne(v: unknown): boolean {
-  return isObject(v) && isNum(v.vx) && isNum(v.vz) && isNum(v.vy) && isNum(v.peakY) && isTick(v.ticks) && isBool(v.jumped) && (v.boost === undefined || isTick(v.boost)) && (v.launchY === undefined || isNum(v.launchY));
+const AIR_NUMBERS = ['vx', 'vz', 'vy', 'peakY'] as const;
+
+function airborne(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  for (const key of AIR_NUMBERS) v.number(o[key], v.at(path, key));
+  tick(o.ticks, v.at(path, 'ticks'));
+  v.bool(o.jumped, v.at(path, 'jumped'));
+  v.optional(o.boost, v.at(path, 'boost'), tick);
+  v.optional(o.launchY, v.at(path, 'launchY'), v.number);
 }
 
 /** A Slide: its velocity and the Ticks it has left. */
-function isSlide(v: unknown): boolean {
-  return isObject(v) && isNum(v.vx) && isNum(v.vz) && isTick(v.ticks);
+function slide(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.number(o.vx, v.at(path, 'vx'));
+  v.number(o.vz, v.at(path, 'vz'));
+  tick(o.ticks, v.at(path, 'ticks'));
 }
 
 /** A Slow: the Ticks it has left. */
-function isSlow(v: unknown): boolean {
-  return isObject(v) && isTick(v.ticks);
+function slow(x: unknown, path: string): void {
+  tick(v.object(x, path).ticks, v.at(path, 'ticks'));
 }
 
-function isFighter(v: unknown): boolean {
-  return (
-    isObject(v) &&
-    isVec2(v.position) &&
-    isNum(v.y) &&
-    (v.air === undefined || isAirborne(v.air)) &&
-    (v.slide === undefined || isSlide(v.slide)) &&
-    (v.slow === undefined || isSlow(v.slow)) &&
-    (v.knockedBy === undefined || isTick(v.knockedBy)) &&
-    isNum(v.facing) &&
-    isNum(v.pitch) &&
-    isNum(v.crouch) &&
-    isTeam(v.team) &&
-    isNum(v.hp) &&
-    isInt(v.daggers) &&
-    v.daggers >= 0 &&
-    isBool(v.sheathed) &&
-    isString(v.weapon) &&
-    (v.size === undefined || isSize(v.size)) &&
-    isAction(v.action) &&
-    isObject(v.motion) &&
-    isString(v.motion.name) &&
-    isTick(v.motion.tick) &&
-    (v.motion.blend === undefined || isMotionBlend(v.motion.blend)) &&
-    (v.motion.wall === undefined || (isNum(v.motion.wall) && v.motion.wall > 0 && v.motion.wall <= 1)) &&
-    isObject(v.blade) &&
-    isVec3(v.blade.hilt) &&
-    isVec3(v.blade.tip) &&
-    isVec3(v.blade.edge) &&
-    isObject(v.kickLeg) &&
-    isVec3(v.kickLeg.knee) &&
-    isVec3(v.kickLeg.toe) &&
-    isObject(v.gait) &&
-    isFoot(v.gait.left) &&
-    isFoot(v.gait.right) &&
-    (v.death === undefined || isDeath(v.death)) &&
-    (v.maxHp === undefined || (isNum(v.maxHp) && v.maxHp > 0)) &&
-    (v.mods === undefined || isMods(v.mods)) &&
-    (v.inventory === undefined || isInventory(v.inventory)) &&
-    (v.benched === undefined || v.benched === true) &&
-    (v.soldier === undefined || isSoldierBinding(v.soldier))
-  );
+function fighter(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  const at = (key: string) => v.at(path, key);
+  vec2(o.position, at('position'));
+  v.number(o.y, at('y'));
+  v.optional(o.air, at('air'), airborne);
+  v.optional(o.slide, at('slide'), slide);
+  v.optional(o.slow, at('slow'), slow);
+  v.optional(o.knockedBy, at('knockedBy'), tick);
+  v.number(o.facing, at('facing'));
+  v.number(o.pitch, at('pitch'));
+  v.number(o.crouch, at('crouch'));
+  team(o.team, at('team'));
+  v.number(o.hp, at('hp'));
+  v.count(o.daggers, at('daggers'));
+  v.bool(o.sheathed, at('sheathed'));
+  v.string(o.weapon, at('weapon'));
+  v.optional(o.size, at('size'), size);
+  action(o.action, at('action'));
+  const motion = v.object(o.motion, at('motion'));
+  v.string(motion.name, at('motion.name'));
+  tick(motion.tick, at('motion.tick'));
+  v.optional(motion.blend, at('motion.blend'), motionBlend);
+  v.optional(motion.wall, at('motion.wall'), (w, p) => v.check(isNum(w) && w > 0 && w <= 1, p, 'a number above 0, at most 1', w));
+  const blade = v.object(o.blade, at('blade'));
+  vec3(blade.hilt, at('blade.hilt'));
+  vec3(blade.tip, at('blade.tip'));
+  vec3(blade.edge, at('blade.edge'));
+  const kickLeg = v.object(o.kickLeg, at('kickLeg'));
+  vec3(kickLeg.knee, at('kickLeg.knee'));
+  vec3(kickLeg.toe, at('kickLeg.toe'));
+  const gait = v.object(o.gait, at('gait'));
+  foot(gait.left, at('gait.left'));
+  foot(gait.right, at('gait.right'));
+  v.optional(o.death, at('death'), death);
+  v.optional(o.maxHp, at('maxHp'), v.positive);
+  v.optional(o.mods, at('mods'), mods);
+  v.optional(o.inventory, at('inventory'), inventory);
+  trueIfThere(o.benched, at('benched'));
+  v.optional(o.soldier, at('soldier'), soldierBinding);
 }
 
-const SOLDIER_ROLES: ReadonlySet<unknown> = new Set<SoldierRole>(['Attack', 'Ally', 'Waiting', 'Unaware']);
-/** A Fighter Pool slot's Soldier: its index in the Crowd (checked against the Crowd by `isBattle`), its Promotion Tick and its role. */
-const isSoldierBinding = (v: unknown): boolean => isObject(v) && isInt(v.index) && v.index >= 0 && isTick(v.since) && SOLDIER_ROLES.has(v.role);
+const SOLDIER_ROLES: readonly SoldierRole[] = ['Attack', 'Ally', 'Waiting', 'Unaware'];
+/** A Fighter Pool slot's Soldier: its index in the Crowd (checked against the Crowd by `battle`), its Promotion Tick and its role. */
+function soldierBinding(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.count(o.index, v.at(path, 'index'));
+  tick(o.since, v.at(path, 'since'));
+  v.oneOf(SOLDIER_ROLES, o.role, v.at(path, 'role'));
+}
+
+/** A pace factor (a pace Mod, a Sighting's wind-up): above 0, and never 1 (it is left out then). */
+const paceFactor = (n: unknown, path: string) => v.check(isNum(n) && n > 0 && n !== 1, path, 'a number above 0 other than 1 (absent for 1)', n);
 
 /**
  * A Fighter's Mods, as stored (`StoredMods`): every key of the Relic vocabulary, a finite number (a factor or a count above zero where it
  * must be, so max HP and damage stay real numbers), except that a pace Mod (`walkSpeed`, `windUp`) is there only when it is not 1, and above 0.
  */
-const isMods = (v: unknown): boolean =>
-  isObject(v) &&
-  Object.keys(v).every((key) => (MODS_KEYS as readonly string[]).includes(key)) &&
-  MODS_KEYS.every((key) => ((PACE_MODS as readonly string[]).includes(key) ? v[key] === undefined || (isNum(v[key]) && v[key] > 0 && v[key] !== 1) : isNum(v[key]) && (key === 'maxHp' ? v[key] > -1 : v[key] >= 0)));
-
-/** An Item: a name and one of the Rarities. Whether the name exists is for Tuning Data to say. */
-const isItem = (v: unknown): boolean => isObject(v) && isString(v.name) && (RARITIES as readonly unknown[]).includes(v.rarity);
-
-/** An inventory: a Weapon Item or more and its wielded index, the Relic Items and the equipped ones' slots (ascending, distinct, each holding one). Whether the names exist is for Tuning Data to say. */
-function isInventory(v: unknown): boolean {
-  if (!isObject(v) || !isArrayOf(v.weapons, isItem) || !isArrayOf(v.relics, isItem) || !isInt(v.weapon) || !isArrayOf(v.equipped, isInt)) return false;
-  // Each Upgrade's rank (docs/plans/delver-xp.md): absent while nothing is bought. Whether a rank is past its max is for Tuning Data to say.
-  if (v.upgrades !== undefined && (!isArrayOf(v.upgrades, isTick) || (v.upgrades as unknown[]).length > MAX_INVENTORY_SLOTS)) return false;
-  const [weapons, relics, equipped] = [v.weapons as unknown[], v.relics as unknown[], v.equipped as number[]];
-  return (
-    weapons.length >= 1 &&
-    weapons.length <= MAX_INVENTORY_SLOTS &&
-    relics.length <= MAX_INVENTORY_SLOTS &&
-    v.weapon >= 0 &&
-    v.weapon < weapons.length &&
-    equipped.every((s, k) => s >= 0 && s < relics.length && (k === 0 || s > equipped[k - 1]!))
-  );
+function mods(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, MODS_KEYS);
+  for (const key of MODS_KEYS) {
+    const m = o[key];
+    const at = v.at(path, key);
+    if ((PACE_MODS as readonly string[]).includes(key)) v.optional(m, at, paceFactor);
+    else if (key === 'maxHp') v.check(isNum(m) && m > -1, at, 'a number above -1', m);
+    else v.nonNegative(m, at);
+  }
 }
 
-const isEvent = (v: unknown): boolean => isObject(v) && isString(v.type);
-/** A winner is a team. */
-const isWinner = isTeam;
+/** An Item: a name and one of the Rarities. Whether the name exists is for Tuning Data to say. */
+function item(x: unknown, path: string): Obj {
+  const o = v.object(x, path);
+  v.string(o.name, v.at(path, 'name'));
+  v.oneOf(RARITIES, o.rarity, v.at(path, 'rarity'));
+  return o;
+}
 
-function isDuelState(v: unknown): boolean {
-  if (!isObject(v)) return false;
-  if (v.status === 'Fighting') return true;
-  return v.status === 'Over' && (v.winner === null || isWinner(v.winner)) && isTick(v.tick);
+/** An inventory: a Weapon Item or more and its wielded index, the Relic Items and the equipped ones' slots (ascending, distinct, each holding one). Whether the names exist is for Tuning Data to say. */
+function inventory(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  const weapons = v.arrayOf(o.weapons, v.at(path, 'weapons'), item);
+  const relics = v.arrayOf(o.relics, v.at(path, 'relics'), item);
+  const wielded = v.int(o.weapon, v.at(path, 'weapon'));
+  const equipped = v.arrayOf(o.equipped, v.at(path, 'equipped'), (s, p) => v.int(s, p));
+  // Each Upgrade's rank (docs/plans/delver-xp.md): absent while nothing is bought. Whether a rank is past its max is for Tuning Data to say.
+  v.optional(o.upgrades, v.at(path, 'upgrades'), (u, p) => v.length(v.arrayOf(u, p, tick), p, 0, MAX_INVENTORY_SLOTS));
+  v.length(weapons, v.at(path, 'weapons'), 1, MAX_INVENTORY_SLOTS);
+  v.length(relics, v.at(path, 'relics'), 0, MAX_INVENTORY_SLOTS);
+  v.index(wielded, v.at(path, 'weapon'), weapons.length);
+  const equippedAt = v.at(path, 'equipped');
+  equipped.forEach((s, k) => v.index(s, v.at(equippedAt, k), relics.length));
+  v.ascending(equipped, v.at(path, 'equipped'));
+}
+
+function event(x: unknown, path: string): void {
+  v.string(v.object(x, path).type, v.at(path, 'type'));
+}
+/** A winner is a team. */
+const winner = team;
+
+function duelState(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  if (o.status === 'Fighting') return;
+  v.literal('Over', o.status, v.at(path, 'status'));
+  v.nullable(o.winner, v.at(path, 'winner'), winner);
+  tick(o.tick, v.at(path, 'tick'));
 }
 
 /** A dagger in flight: who threw it, when, and where it is going. */
-function isDagger(v: unknown): boolean {
-  return isObject(v) && isInt(v.owner) && v.owner >= 0 && isTeam(v.team) && isTick(v.thrownAt) && isVec3(v.position) && isVec3(v.velocity) && isTick(v.ticks);
+function dagger(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.count(o.owner, v.at(path, 'owner'));
+  team(o.team, v.at(path, 'team'));
+  tick(o.thrownAt, v.at(path, 'thrownAt'));
+  vec3(o.position, v.at(path, 'position'));
+  vec3(o.velocity, v.at(path, 'velocity'));
+  tick(o.ticks, v.at(path, 'ticks'));
 }
 
-function isSimState(v: unknown): boolean {
-  return (
-    isObject(v) &&
-    isTick(v.tick) &&
-    isString(v.arena) &&
-    isObject(v.rng) &&
-    isInt(v.rng.seed) &&
-    isPerSlot(v.fighters, isFighter) &&
-    isArrayOf(v.daggers, isDagger) &&
-    isDuelState(v.duel) &&
-    isArrayOf(v.events, isEvent) &&
-    // No Hall (the Hall graph is retired): a stray key would be hashed, and this peer never agree with the others again.
-    v.hall === undefined &&
-    (v.delver === undefined || isSimDelver(v.delver)) &&
-    (v.crowd === undefined || isCrowd(v.crowd, (v.fighters as unknown[]).length))
-  );
+function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {
+  const o = v.object(x, path);
+  tick(o.tick, v.at(path, 'tick'));
+  v.string(o.arena, v.at(path, 'arena'));
+  v.int(v.object(o.rng, v.at(path, 'rng')).seed, v.at(v.at(path, 'rng'), 'seed'));
+  perSlot(o.fighters, v.at(path, 'fighters'), fighter);
+  v.arrayOf(o.daggers, v.at(path, 'daggers'), dagger);
+  duelState(o.duel, v.at(path, 'duel'));
+  v.arrayOf(o.events, v.at(path, 'events'), event);
+  // No Hall (the Hall graph is retired): a stray key would be hashed, and this peer never agree with the others again.
+  v.absent(o.hall, v.at(path, 'hall'));
+  v.optional(o.delver, v.at(path, 'delver'), (d, p) => simDelver(d, p));
+  v.optional(o.crowd, v.at(path, 'crowd'), (c, p) => crowd(c, p, (o.fighters as unknown[]).length));
+  return o as Obj & { fighters: Obj[] };
 }
 
 /** One part of a Soldier's Size (its height or its thickness): in range and on the step, as `isSize` judges it. */
@@ -491,25 +659,30 @@ const isSizePart = (x: unknown): boolean => isNum(x) && isSize({ height: x, thic
 
 /** A Crowd's per-Soldier arrays of plain numbers. */
 const CROWD_NUMBERS = ['x', 'z', 'vx', 'vz', 'heading', 'hp'] as const;
-const isBit = (v: unknown): boolean => v === 0 || v === 1;
+const isBit = (x: unknown): boolean => x === 0 || x === 1;
+
+/** An array of exactly `n` entries, each passing `ok` (`expected` says what an entry must be). */
+function sized(x: unknown, path: string, n: number, ok: (x: unknown) => boolean, expected: string): unknown[] {
+  const list = v.listOf(x, path, ok, expected);
+  v.length(list, path, n, n);
+  return list;
+}
 
 /** A Battle's Player record: the Soldier it took over (or -1), its takeovers and kills, its corpse's Pool slot (or -1), the Troop it chose to come back as, and whether it left. */
-const isBattlePlayer = (v: unknown, soldiers: number, slots: number): boolean =>
-  isObject(v) &&
-  isInt(v.soldier) &&
-  v.soldier >= -1 &&
-  v.soldier < soldiers &&
-  isTick(v.taken) &&
-  isTick(v.kills) &&
-  isInt(v.corpse) &&
-  v.corpse >= -1 &&
-  v.corpse < slots &&
-  (v.troop === undefined || (isInt(v.troop) && v.troop >= 0 && v.troop < MAX_TROOPS)) &&
-  (v.away === undefined || v.away === true);
+function battlePlayer(x: unknown, path: string, soldiers: number, slots: number): void {
+  const o = v.object(x, path);
+  v.int(o.soldier, v.at(path, 'soldier'), -1, soldiers - 1);
+  tick(o.taken, v.at(path, 'taken'));
+  tick(o.kills, v.at(path, 'kills'));
+  v.int(o.corpse, v.at(path, 'corpse'), -1, slots - 1);
+  v.optional(o.troop, v.at(path, 'troop'), (t, p) => v.index(t, p, MAX_TROOPS));
+  trueIfThere(o.away, v.at(path, 'away'));
+}
 
 /** The most Walk Surfaces a Battle map may have: a Soldier's and an anchor's `surface` is one of them, or -1 on the open field (the session checks the map's own count). */
 const MAX_WALK_SURFACES = 65_536;
-const isSurface = (x: unknown): boolean => isInt(x) && x >= -1 && x < MAX_WALK_SURFACES;
+const isSurface = intIn(-1, MAX_WALK_SURFACES - 1);
+const SURFACE = intsIn(-1, MAX_WALK_SURFACES - 1);
 
 /** The most places a Squad's Formation has (a Soldier's `place`). */
 const MAX_PLACES = MAX_SQUAD_PLACES;
@@ -519,78 +692,85 @@ const MAX_PLACES = MAX_SQUAD_PLACES;
  * them, Team 0's half then Team 1's), each entry what it may hold (a Formation is 0 to 2, a count up to `MAX_PLACES`). A Floor's Squads
  * (`floor`) are the Warbands': all Team 1, as few as none.
  */
-function isSquads(v: unknown, soldiers: number, floor: boolean): boolean {
-  if (!isObject(v) || !Array.isArray(v.team)) return false;
-  const m = v.team.length;
-  if (m > soldiers || (floor ? false : m < 2 || m % 2 !== 0)) return false;
-  const sized = (a: unknown, item: (x: unknown) => boolean) => isArrayOf(a, item) && (a as unknown[]).length === m;
-  return (
-    v.team.every((t, q) => t === (floor || q >= m / 2 ? 1 : 0)) &&
-    ['x', 'z', 'heading', 'aim', 'speed'].every((k) => sized(v[k], isNum)) &&
-    sized(v.shape, (x) => isInt(x) && x >= 0 && x <= 2) &&
-    sized(v.living, (x) => isInt(x) && x >= 0 && x <= MAX_PLACES) &&
-    sized(v.fall, isBit) &&
-    // An Order is ATTACK, DEFEND or RESPAWN (0 to 2) to one of the Objectives or Bases (none, -1, on a Floor); a respawn is due at a Tick, or -1.
-    sized(v.order, (x) => isInt(x) && x >= 0 && x <= 2) &&
-    sized(v.target, (x) => isInt(x) && x >= (floor ? -1 : 0) && x < MAX_OBJECTIVES + 2) &&
-    sized(v.since, isInt) &&
-    sized(v.respawnAt, (x) => isInt(x) && x >= -1) &&
-    sized(v.surface, isSurface)
-  );
+function squads(x: unknown, path: string, soldiers: number, floor: boolean): { team: unknown[] } {
+  const o = v.object(x, path);
+  const teamOf = v.array(o.team, v.at(path, 'team'));
+  const m = teamOf.length;
+  v.length(teamOf, v.at(path, 'team'), floor ? 0 : 2, soldiers);
+  if (!floor) v.check(m % 2 === 0, v.at(path, 'team'), 'of an even length (two equal armies)', m);
+  teamOf.forEach((t, q) => {
+    if (t !== (floor || q >= m / 2 ? 1 : 0)) v.fail(v.at(v.at(path, 'team'), q), floor ? '1 (a Warband is Team 1)' : `${q >= m / 2 ? 1 : 0} (Team 0's Squads, then Team 1's)`, t);
+  });
+  const at = (key: string) => v.at(path, key);
+  for (const key of ['x', 'z', 'heading', 'aim', 'speed']) sized(o[key], at(key), m, isNum, 'a finite number');
+  sized(o.shape, at('shape'), m, intIn(0, 2), intsIn(0, 2));
+  sized(o.living, at('living'), m, intIn(0, MAX_PLACES), intsIn(0, MAX_PLACES));
+  sized(o.fall, at('fall'), m, isBit, '0 or 1');
+  // An Order is ATTACK, DEFEND or RESPAWN (0 to 2) to one of the Objectives or Bases (none, -1, on a Floor); a respawn is due at a Tick, or -1.
+  sized(o.order, at('order'), m, intIn(0, 2), intsIn(0, 2));
+  sized(o.target, at('target'), m, intIn(floor ? -1 : 0, MAX_OBJECTIVES + 1), intsIn(floor ? -1 : 0, MAX_OBJECTIVES + 1));
+  sized(o.since, at('since'), m, isInt, 'a whole number');
+  sized(o.respawnAt, at('respawnAt'), m, intIn(-1), intsIn(-1));
+  sized(o.surface, at('surface'), m, isSurface, SURFACE);
+  return o as { team: unknown[] };
 }
 
 /** A Battle's Objectives (`ObjectiveState`; a Floor has none): a progress from -1 to +1 and an Owner (-1 for none, or a Team) each, as many as the map holds (at most MAX_OBJECTIVES). */
-function isObjectives(v: unknown, floor: boolean): boolean {
-  if (!isObject(v) || !Array.isArray(v.progress)) return false;
-  const k = v.progress.length;
-  return (
-    (floor ? k === 0 : k >= 1) &&
-    k <= MAX_OBJECTIVES &&
-    v.progress.every((x) => isNum(x) && x >= -1 && x <= 1) &&
-    isArrayOf(v.owner, (x) => x === -1 || x === 0 || x === 1) &&
-    (v.owner as unknown[]).length === k
-  );
+function objectives(x: unknown, path: string, floor: boolean): void {
+  const o = v.object(x, path);
+  const progress = v.array(o.progress, v.at(path, 'progress'));
+  const k = progress.length;
+  if (floor) v.length(progress, v.at(path, 'progress'), 0, 0);
+  else v.length(progress, v.at(path, 'progress'), 1, MAX_OBJECTIVES);
+  v.listOf(progress, v.at(path, 'progress'), (p) => isNum(p) && p >= -1 && p <= 1, 'a number from -1 to 1');
+  sized(o.owner, v.at(path, 'owner'), k, (x) => x === -1 || x === 0 || x === 1, '-1, 0 or 1');
 }
 
 /**
  * A Battle's Crowd (`CrowdState`, docs/plans/big-battle.md): every per-Soldier array as long as the others, each entry what it may
  * hold, and every index in range: a target another Soldier, a slot one of the `slots` Fighter Pool slots, a Player's Soldier one
  * of the Crowd. The Crowd's own generator, its Rout, and up to MAX_PLAYERS Players' records. How many Soldiers is Tuning Data's to say.
- * A Floor's Crowd (it has `warbands`) instead has each Soldier's `maxHp`, its Warbands (`isWarbands`), no Objectives, no tickets, no Rout and no Player records.
+ * A Floor's Crowd (it has `warbands`) instead has each Soldier's `maxHp`, its Warbands (`warbands`), no Objectives, no tickets, no Rout and no Player records.
  */
-function isCrowd(v: unknown, slots: number): boolean {
-  if (!isObject(v) || !Array.isArray(v.x)) return false;
-  const n = v.x.length;
-  if (n > MAX_SOLDIERS) return false;
-  const floor = v.warbands !== undefined;
-  if (floor !== (v.maxHp !== undefined)) return false;
-  const sized = (a: unknown, item: (x: unknown) => boolean) => isArrayOf(a, item) && (a as unknown[]).length === n;
-  const index = (lo: number, hi: number) => (x: unknown) => isInt(x) && x >= lo && x < hi;
-  return (
-    CROWD_NUMBERS.every((k) => sized(v[k], isNum)) &&
-    sized(v.team, isTeam) &&
-    sized(v.target, index(-1, n)) &&
-    sized(v.engage, isTick) &&
-    sized(v.alive, isBit) &&
-    sized(v.slot, index(-1, slots)) &&
-    sized(v.surface, isSurface) &&
-    sized(v.sizeHeight, isSizePart) &&
-    sized(v.sizeThick, isSizePart) &&
-    sized(v.troop, index(0, floor ? MAX_FLOOR_TROOPS : MAX_TROOPS)) &&
-    sized(v.look, index(0, MAX_LOOKS)) &&
-    isSquads(v.squads, n, floor) &&
-    isObjectives(v.objectives, floor) &&
-    (!floor || (sized(v.maxHp, (x) => isNum(x) && x > 0) && isWarbands(v.warbands, v.squads as { team: unknown[] }))) &&
-    isArrayOf(v.tickets, (x) => isNum(x) && x >= 0 && (!floor || x === 0)) &&
-    (v.tickets as unknown[]).length === 2 &&
-    sized(v.squad, index(-1, (v.squads as { team: unknown[] }).team.length)) &&
-    sized(v.place, (x) => isInt(x) && x >= 0 && x < MAX_PLACES) &&
-    isObject(v.rng) &&
-    isInt(v.rng.seed) &&
-    (floor ? v.rout === null : v.rout === null || (isObject(v.rout) && isTeam(v.rout.team) && isTick(v.rout.tick))) &&
-    isArrayOf(v.players, (p) => isBattlePlayer(p, n, slots)) &&
-    (v.players as unknown[]).length <= (floor ? 0 : MAX_PLAYERS)
-  );
+function crowd(x: unknown, path: string, slots: number): void {
+  const o = v.object(x, path);
+  const n = v.array(o.x, v.at(path, 'x')).length;
+  v.check(n <= MAX_SOLDIERS, v.at(path, 'x'), `at most ${MAX_SOLDIERS} long`, n);
+  const floor = o.warbands !== undefined;
+  v.check(floor === (o.maxHp !== undefined), v.at(path, 'maxHp'), 'there exactly when the Crowd has Warbands (a Floor)', o.maxHp);
+  const at = (key: string) => v.at(path, key);
+  for (const key of CROWD_NUMBERS) sized(o[key], at(key), n, isNum, 'a finite number');
+  sized(o.team, at('team'), n, isTeam, '0 or 1');
+  sized(o.target, at('target'), n, intIn(-1, n - 1), intsIn(-1, n - 1));
+  sized(o.engage, at('engage'), n, isTick, intsIn(0));
+  sized(o.alive, at('alive'), n, isBit, '0 or 1');
+  sized(o.slot, at('slot'), n, intIn(-1, slots - 1), intsIn(-1, slots - 1));
+  sized(o.surface, at('surface'), n, isSurface, SURFACE);
+  sized(o.sizeHeight, at('sizeHeight'), n, isSizePart, 'a Size height');
+  sized(o.sizeThick, at('sizeThick'), n, isSizePart, 'a Size thickness');
+  const troops = floor ? MAX_FLOOR_TROOPS : MAX_TROOPS;
+  sized(o.troop, at('troop'), n, intIn(0, troops - 1), intsIn(0, troops - 1));
+  sized(o.look, at('look'), n, intIn(0, MAX_LOOKS - 1), intsIn(0, MAX_LOOKS - 1));
+  const sq = squads(o.squads, at('squads'), n, floor);
+  objectives(o.objectives, at('objectives'), floor);
+  if (floor) {
+    sized(o.maxHp, at('maxHp'), n, (h) => isNum(h) && h > 0, 'a positive number');
+    warbands(o.warbands, at('warbands'), sq);
+  }
+  const tickets = v.listOf(o.tickets, at('tickets'), (t) => isNum(t) && t >= 0 && (!floor || t === 0), floor ? '0 (a Floor has no tickets)' : 'a number >= 0');
+  v.length(tickets, at('tickets'), 2, 2);
+  sized(o.squad, at('squad'), n, intIn(-1, sq.team.length - 1), intsIn(-1, sq.team.length - 1));
+  sized(o.place, at('place'), n, intIn(0, MAX_PLACES - 1), intsIn(0, MAX_PLACES - 1));
+  v.int(v.object(o.rng, at('rng')).seed, at('rng.seed'));
+  if (floor) v.literal(null, o.rout, at('rout'));
+  else
+    v.nullable(o.rout, at('rout'), (r, p) => {
+      const rout = v.object(r, p);
+      team(rout.team, v.at(p, 'team'));
+      tick(rout.tick, v.at(p, 'tick'));
+    });
+  const players = v.arrayOf(o.players, at('players'), (p, q) => battlePlayer(p, q, n, slots));
+  v.length(players, at('players'), 0, floor ? 0 : MAX_PLAYERS);
 }
 
 // The Floor Troop cap is the Tuning's (`parseDelver` refuses a Tuning above it); re-exported for the wire's tests.
@@ -604,43 +784,40 @@ const MAX_LOOP_POINTS = 65_535;
  * a Warband is a guard (a post) or a patrol (a loop) and never both, its leg and its Fighter chased and last seen are in range, and its size
  * (the Soldiers it deployed with) is a Formation's, and its rank PLAIN, ELITE or BOSS (0 to 2). Which post, loop and template exist is the Floor's to say.
  */
-function isWarbands(v: unknown, squads: { team: unknown[] }): boolean {
-  if (!isObject(v)) return false;
-  const m = squads.team.length;
-  const sized = (a: unknown, item: (x: unknown) => boolean) => isArrayOf(a, item) && (a as unknown[]).length === m;
-  const from = (lo: number, hi = Infinity) => (x: unknown) => isInt(x) && x >= lo && x <= hi;
-  return (
-    sized(v.mode, from(0, 3)) &&
-    sized(v.post, from(-1)) &&
-    sized(v.patrol, from(-1)) &&
-    (v.post as number[]).every((p, q) => p >= 0 !== (v.patrol as number[])[q]! >= 0) &&
-    sized(v.leg, from(0, MAX_LOOP_POINTS)) &&
-    sized(v.chased, from(-1, 3)) &&
-    sized(v.seen, from(-1)) &&
-    sized(v.size, from(1, MAX_SQUAD_PLACES)) &&
-    sized(v.encounter, from(0)) &&
-    sized(v.rank, from(0, 2))
-  );
+function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void {
+  const o = v.object(x, path);
+  const m = squadsOf.team.length;
+  const ints = (key: string, lo: number, hi = Infinity) => sized(o[key], v.at(path, key), m, intIn(lo, hi), intsIn(lo, hi)) as number[];
+  ints('mode', 0, 3);
+  const post = ints('post', -1);
+  const patrol = ints('patrol', -1);
+  post.forEach((p, q) => {
+    if (p >= 0 === patrol[q]! >= 0) v.fail(v.at(v.at(path, 'post'), q), `-1 exactly when patrol[${q}] is not (a guard or a patrol, never both)`, p);
+  });
+  ints('leg', 0, MAX_LOOP_POINTS);
+  ints('chased', -1, 3);
+  ints('seen', -1);
+  ints('size', 1, MAX_SQUAD_PLACES);
+  ints('encounter', 0);
+  ints('rank', 0, 2);
 }
 
 /** The most pickups a Floor's list may hold (taken ones stay in it): a resync from a peer asking for more is refused. */
 const MAX_PICKUPS = 256;
 
 /** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic or Consumable Item (a Consumable is Common), an owner Fighter or none (shared), where, and whether taken. */
-function isPickup(v: unknown): boolean {
-  return (
-    isObject(v) &&
-    isInt(v.id) &&
-    v.id >= 0 &&
-    (v.owner === null || (isInt(v.owner) && v.owner >= 0 && v.owner < MAX_TEAM_SIZE)) &&
-    (v.kind === 'weapon' || v.kind === 'relic' || v.kind === 'consumable') &&
-    isItem(v.item) &&
-    (v.kind !== 'consumable' || (v.item as Obj).rarity === 'Common') &&
-    isVec3(v.at) &&
-    typeof v.taken === 'boolean' &&
-    (v.group === undefined || (isInt(v.group) && v.group >= 0)) &&
-    (v.by === undefined || (isInt(v.by) && v.by >= 0 && v.by < MAX_TEAM_SIZE))
-  );
+function pickup(x: unknown, path: string): Obj {
+  const o = v.object(x, path);
+  v.count(o.id, v.at(path, 'id'));
+  v.nullable(o.owner, v.at(path, 'owner'), (w, p) => v.index(w, p, MAX_TEAM_SIZE));
+  v.oneOf(['weapon', 'relic', 'consumable'], o.kind, v.at(path, 'kind'));
+  const it = item(o.item, v.at(path, 'item'));
+  if (o.kind === 'consumable') v.literal('Common', it.rarity, v.at(v.at(path, 'item'), 'rarity'));
+  vec3(o.at, v.at(path, 'at'));
+  v.bool(o.taken, v.at(path, 'taken'));
+  v.optional(o.group, v.at(path, 'group'), v.count);
+  v.optional(o.by, v.at(path, 'by'), (b, p) => v.index(b, p, MAX_TEAM_SIZE));
+  return o;
 }
 
 /**
@@ -655,17 +832,27 @@ function isPickupOf(p: Obj, all: readonly Obj[], players: readonly number[]): bo
 }
 
 /** The pickups lying on a Floor: a list of at most MAX_PICKUPS, each in its place and fitting the Run's Player Fighters. */
-function isPickups(v: unknown, players: readonly number[]): boolean {
-  return isArrayOf(v, isPickup) && (v as unknown[]).length <= MAX_PICKUPS && (v as Obj[]).every((p, k, all) => p.id === k && isPickupOf(p, all, players));
+function pickups(x: unknown, path: string, players: readonly number[]): void {
+  const all = v.arrayOf(x, path, pickup);
+  v.length(all, path, 0, MAX_PICKUPS);
+  all.forEach((p, k) => {
+    v.literal(k, p.id, v.at(v.at(path, k), 'id'));
+    if (!isPickupOf(p, all, players)) v.fail(v.at(path, k), `a pickup of the Run's Players (${players.join(', ')}): owned by one, or dropped by one; a pedestal grouped with its owner's first`, p);
+  });
 }
 
-const DELVER_PHASES: ReadonlySet<unknown> = new Set(['Exploring', 'Descending']);
+const DELVER_PHASES = ['Exploring', 'Descending'] as const;
 /** The most fires a Floor's list may hold: a resync from a peer asking for more is refused. */
 const MAX_FIRES = 64;
 
 /** A Delver Run's Floor, phase and pickups as a Duel carries them (`SimDelver`): a Floor from 1, a phase, the Players away (absent while nobody has left) and the pickups lying on the Floor. */
-const isSimDelver = (v: unknown, players: readonly number[] = ANY_FIGHTER): boolean =>
-  isObject(v) && isInt(v.floor) && v.floor >= 1 && DELVER_PHASES.has(v.phase) && (v.away === undefined || isAway(v.away)) && isPickups(v.pickups, players);
+function simDelver(x: unknown, path: string, players: readonly number[] = ANY_FIGHTER): void {
+  const o = v.object(x, path);
+  v.int(o.floor, v.at(path, 'floor'), 1);
+  v.oneOf(DELVER_PHASES, o.phase, v.at(path, 'phase'));
+  v.optional(o.away, v.at(path, 'away'), away);
+  pickups(o.pickups, v.at(path, 'pickups'), players);
+}
 
 /** Every Fighter a Player may be (a Duel does not know the Run's `players`): `isDelverFloor` then holds the mirror to the Run's own, which is checked against them. */
 const ANY_FIGHTER: readonly number[] = [0, 1, 2, 3];
@@ -674,134 +861,181 @@ const MAX_WARBANDS = 256;
 /** The most 32-bit words a Floor's Reveal (`RunState.revealed`) may hold: a sane bound where the Floor's plan is not at hand (2,048 Halls and Passages). */
 const MAX_REVEAL_WORDS = 64;
 
+/** Every entry one of the Run's Player Fighters. */
+function ofPlayers(list: readonly number[], path: string, players: readonly number[]): void {
+  list.forEach((i, k) => {
+    if (!players.includes(i)) v.fail(v.at(path, k), `one of the Run's Players (${players.join(', ')})`, i);
+  });
+}
+
 /**
  * A Delver Run's progress (`RunState`): a Floor from 1 to `floors`, its phase, the Ticks the party has stood at the Stairs, one record per fire
  * (whether its revive is spent, and which Players took its heal, ascending), the Warbands wiped (ascending, distinct) and beaten on the Floors before, the Reveal's words, the pickups lying on the Floor and the Tick it started on.
  * `players` are the Run's Player Fighters: the ones that heal, own pickups and drop.
  */
-function isDelverRun(v: unknown, players: readonly number[]): boolean {
-  return (
-    isObject(v) &&
-    isInt(v.floors) &&
-    v.floors >= 1 &&
-    isSimDelver({ floor: v.floor, phase: v.phase, pickups: [] }) &&
-    (v.floor as number) <= v.floors &&
-    isArrayOf(v.wiped, (q) => isInt(q) && q >= 0 && q < MAX_WARBANDS) &&
-    (v.wiped as number[]).every((q, k, all) => k === 0 || q > all[k - 1]!) &&
-    isInt(v.beaten) &&
-    v.beaten >= 0 &&
-    isArrayOf(v.revealed, (w) => isInt(w) && w >= 0 && w <= 0xffff_ffff) &&
-    (v.revealed as unknown[]).length >= 1 &&
-    (v.revealed as unknown[]).length <= MAX_REVEAL_WORDS &&
-    isTick(v.stairsTicks) &&
-    isArrayOf(v.restUsed, (u) => isObject(u) && isBool(u.revived) && isPlayers(u.healed) && (u.healed as number[]).every((i) => players.includes(i))) &&
-    (v.restUsed as unknown[]).length <= MAX_FIRES &&
-    isPickups(v.pickups, players) &&
-    isTick(v.startTick) &&
-    (v.away === undefined || (isAway(v.away) && (v.away as number[]).every((i) => players.includes(i)))) &&
-    isArrayOf(v.stats, (r) => isObject(r) && Object.keys(r).length === 4 && isTick(r.kills) && isTick(r.bosses) && isTick(r.revived) && isTick(r.friendlyHits) && (r.bosses as number) <= (r.kills as number)) &&
-    typeof v.xp === 'number' &&
-    Number.isFinite(v.xp) &&
-    v.xp >= 0
-  );
+function delverRun(x: unknown, path: string, players: readonly number[]): Obj {
+  const o = v.object(x, path);
+  const at = (key: string) => v.at(path, key);
+  const floors = v.int(o.floors, at('floors'), 1);
+  v.int(o.floor, at('floor'), 1, floors);
+  v.oneOf(DELVER_PHASES, o.phase, at('phase'));
+  v.ascending(v.listOf<number>(o.wiped, at('wiped'), intIn(0, MAX_WARBANDS - 1), intsIn(0, MAX_WARBANDS - 1)), at('wiped'));
+  v.count(o.beaten, at('beaten'));
+  v.length(v.listOf(o.revealed, at('revealed'), intIn(0, 0xffff_ffff), 'a 32-bit word'), at('revealed'), 1, MAX_REVEAL_WORDS);
+  tick(o.stairsTicks, at('stairsTicks'));
+  const fires = v.arrayOf(o.restUsed, at('restUsed'), (u, p) => {
+    const rest = v.object(u, p);
+    v.bool(rest.revived, v.at(p, 'revived'));
+    ofPlayers(playerList(rest.healed, v.at(p, 'healed')), v.at(p, 'healed'), players);
+  });
+  v.length(fires, at('restUsed'), 0, MAX_FIRES);
+  pickups(o.pickups, at('pickups'), players);
+  tick(o.startTick, at('startTick'));
+  v.optional(o.away, at('away'), (a, p) => ofPlayers(away(a, p), p, players));
+  v.arrayOf(o.stats, at('stats'), (r, p) => {
+    const stats = v.object(r, p);
+    v.onlyKeys(stats, p, ['kills', 'bosses', 'revived', 'friendlyHits']);
+    const kills = tick(stats.kills, v.at(p, 'kills'));
+    tick(stats.bosses, v.at(p, 'bosses'));
+    tick(stats.revived, v.at(p, 'revived'));
+    tick(stats.friendlyHits, v.at(p, 'friendlyHits'));
+    v.check(Object.keys(stats).length === 4, p, 'a record of kills, bosses, revived and friendlyHits', stats);
+    if ((stats.bosses as number) > kills) v.fail(v.at(p, 'bosses'), `at most the kills (${kills})`, stats.bosses);
+  });
+  v.nonNegative(o.xp, at('xp'));
+  return o;
 }
 
 /** A Delver Run's Match and its Duel are on the Arena of the Floor the Run is on: `battle:delver<F>s<S>` for its Run seed (`config.arena`'s) and Floor. */
-const isFloorOfRun = (v: Obj, config: Obj): boolean => {
-  const floor = (v.delver as Obj).floor as number;
-  return v.arena === runFloorArena(config as { arena: string; delverGallery?: true }, floor) && (v.duel as Obj).arena === v.arena;
-};
-
-/** A Run's Duel names the Run's Floor and phase (and the Players away). */
-const isDelverFloor = (duel: Obj, run: Obj): boolean =>
-  duel.hall === undefined &&
-  isObject(duel.delver) &&
-  duel.delver.floor === run.floor &&
-  duel.delver.phase === run.phase &&
-  JSON.stringify(duel.delver.away) === JSON.stringify(run.away) &&
-  JSON.stringify(duel.delver.pickups) === JSON.stringify(run.pickups) &&
-  JSON.stringify(duel.delver.traitors) === JSON.stringify(run.traitors) &&
-  wipedInCrowd(duel, run);
-
-/** Each Warband the Run has seen wiped is a Squad of the Duel's Crowd. */
-function wipedInCrowd(duel: Obj, run: Obj): boolean {
-  const crowd = duel.crowd as { squads?: { team?: unknown[] } } | undefined;
-  const m = crowd?.squads?.team?.length;
-  return m === undefined || (run.wiped as number[]).every((q) => q < m);
+function floorOfRun(state: Obj, config: Obj, path: string): void {
+  const floor = (state.delver as Obj).floor as number;
+  const arena = runFloorArena(config as { arena: string; delverGallery?: true }, floor);
+  v.literal(arena, state.arena, v.at(path, 'arena'));
+  v.literal(arena, (state.duel as Obj).arena, v.at(v.at(path, 'duel'), 'arena'));
 }
 
-/** A Run's `away`, the Player Fighters an AI Takeover has taken (each one of `players`, checked by `isDelverRun`): at least one, distinct, ascending (absent while nobody has left). */
-const isAway = (v: unknown): boolean => isArrayOf(v, (i) => isInt(i) && i >= 0) && (v as number[]).length > 0 && (v as number[]).every((p, k, all) => k === 0 || p > all[k - 1]!);
+/** A Run's Duel names the Run's Floor and phase (and the Players away). */
+function delverFloor(duel: Obj, run: Obj, path: string): void {
+  v.absent(duel.hall, v.at(path, 'hall'));
+  const d = v.object(duel.delver, v.at(path, 'delver'));
+  v.literal(run.floor, d.floor, v.at(v.at(path, 'delver'), 'floor'));
+  v.literal(run.phase, d.phase, v.at(v.at(path, 'delver'), 'phase'));
+  for (const key of ['away', 'pickups', 'traitors']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
+  wipedInCrowd(duel, run, path);
+}
+
+/** Each Warband the Run has seen wiped is a Squad of the Duel's Crowd. */
+function wipedInCrowd(duel: Obj, run: Obj, path: string): void {
+  const crowd = duel.crowd as { squads?: { team?: unknown[] } } | undefined;
+  const m = crowd?.squads?.team?.length;
+  if (m !== undefined) (run.wiped as number[]).forEach((q, k) => q < m || v.fail(`the Run's wiped[${k}], against ${path}.crowd.squads`, `one of the Crowd's ${m} Squads`, q));
+}
+
+/** A Run's `away`, the Player Fighters an AI Takeover has taken (each one of `players`, checked by `delverRun`): at least one, distinct, ascending (absent while nobody has left). */
+function away(x: unknown, path: string): number[] {
+  const list = playerList(x, path);
+  v.length(list, path, 1);
+  return list;
+}
 
 /** A Run's Player Fighters: distinct Fighter indices, ascending. */
-const isPlayers = (v: unknown): boolean => isArrayOf(v, (i) => isInt(i) && i >= 0) && (v as number[]).every((p, k, all) => k === 0 || p > all[k - 1]!);
-
+function playerList(x: unknown, path: string): number[] {
+  const list = v.listOf<number>(x, path, intIn(0), 'a Fighter index');
+  v.ascending(list, path);
+  return list;
+}
 
 /** One Fighter's entry of a Duel's `config.troops`: null, or a Body, a positive max HP and optional Mods (as a Fighter's). */
-const isDuelTroop = (v: unknown): boolean =>
-  v === null || (isObject(v) && Object.keys(v).every((k) => k === 'body' || k === 'maxHp' || k === 'mods') && isString(v.body) && v.body.length > 0 && v.body.length <= MAX_TROOP_NAME && isNum(v.maxHp) && v.maxHp > 0 && (v.mods === undefined || isMods(v.mods)));
+function duelTroop(x: unknown, path: string): void {
+  if (x === null) return;
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['body', 'maxHp', 'mods']);
+  v.text(o.body, v.at(path, 'body'), 1, MAX_TROOP_NAME);
+  v.positive(o.maxHp, v.at(path, 'maxHp'));
+  v.optional(o.mods, v.at(path, 'mods'), mods);
+}
 
 /** A Duel's `config.fighterMods`: one entry per Fighter, each null or Mods (as a Fighter's), some not null, and null for every Fighter with a Troop. */
-const isFighterMods = (v: unknown, config: Record<string, unknown>): boolean =>
-  config.format === 'Duels' &&
-  isArrayOf(v, (m) => m === null || isMods(m)) &&
-  (v as unknown[]).length === (config.teams as unknown[]).length &&
-  (v as unknown[]).some((m) => m !== null) &&
-  (v as unknown[]).every((m, i) => m === null || !(config.troops as unknown[] | undefined)?.[i]);
+function fighterMods(x: unknown, path: string, config: Obj): void {
+  v.literal('Duels', config.format, `${path}, against the config's format`);
+  const list = v.arrayOf(x, path, (m, p) => v.nullable(m, p, mods));
+  v.length(list, path, (config.teams as unknown[]).length, (config.teams as unknown[]).length);
+  v.check(list.some((m) => m !== null), path, 'absent when every entry is null', x);
+  list.forEach((m, i) => v.check(m === null || !(config.troops as unknown[] | undefined)?.[i], v.at(path, i), 'null for a Fighter with a Troop', m));
+}
 
-function isMatchState(v: unknown): v is MatchState {
-  if (!isObject(v) || !isObject(v.config) || !isObject(v.status)) return false;
-  const { config, status } = v;
-  return (
-    isInt(config.bestOf) &&
-    config.bestOf > 0 &&
-    isNum(config.distance) &&
-    isNum(config.spacing) &&
-    isTeams(config.teams) &&
-    isInt(config.interDuelTicks) &&
-    config.interDuelTicks >= 1 &&
-    (config.rematchTicks === null || (isInt(config.rematchTicks) && config.rematchTicks >= 1)) &&
-    isWeapons(config.weapons) &&
-    (config.sizes === undefined || (isArrayOf(config.sizes, isSize) && (config.sizes as unknown[]).length === (config.teams as unknown[]).length)) &&
-    // A Duel's Troops (docs/plans/enemy-behaviours.md, Stage 0): one entry per Fighter, absent when none has one.
-    (config.troops === undefined || (config.format === 'Duels' && isArrayOf(config.troops, isDuelTroop) && (config.troops as unknown[]).length === (config.teams as unknown[]).length && (config.troops as unknown[]).some((t) => t !== null))) &&
-    // A Duel's own Mods for a Fighter without a Troop (Stage 5: a plain AI Seat's Quirks): one entry per Fighter, absent when none has any.
-    (config.fighterMods === undefined || isFighterMods(config.fighterMods, config)) &&
-    (config.weapons as unknown[]).length === (config.teams as unknown[]).length &&
-    isInt(v.matchNumber) &&
-    v.matchNumber >= 1 &&
-    isString(v.arena) &&
-    v.arena.length > 0 &&
-    isTick(v.tick) &&
-    isInt(v.duelNumber) &&
-    v.duelNumber >= 1 &&
-    isArrayOf(v.score, isTick) &&
-    (v.score as unknown[]).length === 2 &&
-    isSimState(v.duel) &&
-    isFormatFighters(config, v.duel as Obj & { fighters: Obj[] }) &&
-    (v.nextDuelTick === null || isTick(v.nextDuelTick)) &&
-    (status.status === 'InProgress' || (status.status === 'Over' && isWinner(status.winner) && isTick(status.tick))) &&
-    isArrayOf(v.events, isEvent) &&
-    isSessionFormatOnMap(config.format, config.arena) &&
-    // (A Run's Arena is its Floor's, not a Random Map's: its branch below judges it.)
-    (config.format === 'Gauntlet' || isSessionFormatOnMap(config.format, v.arena)) &&
-    (config.humans === undefined || isPartyHumans(config.humans, config.traitors !== undefined)) &&
-    (config.players === undefined || (isPlayers(config.players) && (config.players as number[]).every((p) => (config.teams as number[])[p] === 0))) &&
-    // Only a Run's Players hold an Inventory.
-    (v.duel as Obj & { fighters: Obj[] }).fighters.every((f, i) => f.inventory === undefined || (config.format === 'Gauntlet' && runPlayers(config as unknown as MatchConfig).includes(i))) &&
-    // A Run, and only a Run, carries its progress (`delver`), and its Duel names its Floor.
-    config.delverStart === undefined &&
-    config.delverGallery === undefined &&
-    // (Nor the retired `delver` flag: a Gauntlet is a Run.)
-    config.delver === undefined &&
-    (config.traitors === undefined || config.format === 'Gauntlet') &&
-    v.run === undefined &&
-    (config.format === 'Gauntlet'
-      ? isDelverRun(v.delver, runPlayers(config as unknown as MatchConfig)) && isDelverFloor(v.duel as Obj, v.delver as Obj) && config.rematchTicks === null && isFloorOfRun(v, config) && (config.traitors === undefined || isTraitorSeats(config.traitors)) && isTraitorRecords((v.delver as Obj).traitors, config.traitors) && ((v.delver as Obj).stats as unknown[]).length === (config.teams as unknown[]).length && ((v.duel as Obj & { fighters: unknown[] }).fighters.length >= (config.teams as unknown[]).length + ((config.traitors as unknown[] | undefined)?.length ?? 0))
-      : v.delver === undefined && (v.duel as Obj).delver === undefined) &&
-    // A Battle has a Crowd, a Run a Floor's (with Warbands), and no other Match has one.
-    (config.format === 'Battle' ? isBattle(config, v.duel as Obj & { fighters: Obj[] }) : config.format === 'Gauntlet' ? isFloorCrowd(config, v.duel as Obj & { fighters: Obj[] }) : (v.duel as Obj).crowd === undefined)
-  );
+function matchState(x: unknown, path: string): MatchState {
+  const o = v.object(x, path);
+  const config = v.object(o.config, v.at(path, 'config'));
+  const status = v.object(o.status, v.at(path, 'status'));
+  const c = (key: string) => v.at(v.at(path, 'config'), key);
+  const at = (key: string) => v.at(path, key);
+  v.int(config.bestOf, c('bestOf'), 1);
+  v.number(config.distance, c('distance'));
+  v.number(config.spacing, c('spacing'));
+  teams(config.teams, c('teams'));
+  const fighters = (config.teams as unknown[]).length;
+  v.int(config.interDuelTicks, c('interDuelTicks'), 1);
+  v.nullable(config.rematchTicks, c('rematchTicks'), (r, p) => v.int(r, p, 1));
+  weapons(config.weapons, c('weapons'));
+  v.optional(config.sizes, c('sizes'), (s, p) => v.length(v.arrayOf(s, p, size), p, fighters, fighters));
+  // A Duel's Troops (docs/plans/enemy-behaviours.md, Stage 0): one entry per Fighter, absent when none has one.
+  v.optional(config.troops, c('troops'), (t, p) => {
+    v.literal('Duels', config.format, `${p}, against the config's format`);
+    const list = v.arrayOf(t, p, duelTroop);
+    v.length(list, p, fighters, fighters);
+    v.check(list.some((e) => e !== null), p, 'absent when every entry is null', t);
+  });
+  // A Duel's own Mods for a Fighter without a Troop (Stage 5: a plain AI Seat's Quirks): one entry per Fighter, absent when none has any.
+  v.optional(config.fighterMods, c('fighterMods'), (m, p) => fighterMods(m, p, config));
+  v.length(config.weapons as unknown[], c('weapons'), fighters, fighters);
+  v.int(o.matchNumber, at('matchNumber'), 1);
+  filled(o.arena, at('arena'));
+  tick(o.tick, at('tick'));
+  v.int(o.duelNumber, at('duelNumber'), 1);
+  v.length(v.arrayOf(o.score, at('score'), tick), at('score'), 2, 2);
+  const duel = simState(o.duel, at('duel'));
+  formatFighters(config, duel, at('duel.fighters'));
+  v.nullable(o.nextDuelTick, at('nextDuelTick'), tick);
+  if (status.status !== 'InProgress') {
+    v.literal('Over', status.status, at('status.status'));
+    winner(status.winner, at('status.winner'));
+    tick(status.tick, at('status.tick'));
+  }
+  v.arrayOf(o.events, at('events'), event);
+  sessionFormatOnMap(config.format, config.arena, c('format'));
+  // (A Run's Arena is its Floor's, not a Random Map's: its branch below judges it.)
+  if (config.format !== 'Gauntlet') sessionFormatOnMap(config.format, o.arena, c('format'));
+  v.optional(config.humans, c('humans'), (h, p) => partyHumans(h, p, config.traitors !== undefined));
+  v.optional(config.players, c('players'), (ps, p) => playerList(ps, p).forEach((i, k) => v.check((config.teams as number[])[i] === 0, v.at(p, k), 'a Fighter of Team 0', i)));
+  // Only a Run's Players hold an Inventory.
+  duel.fighters.forEach((f, i) => f.inventory === undefined || (config.format === 'Gauntlet' && runPlayers(config as unknown as MatchConfig).includes(i)) || v.fail(v.at(v.at(at('duel.fighters'), i), 'inventory'), "absent but for a Run's Players", f.inventory));
+  // A Run, and only a Run, carries its progress (`delver`), and its Duel names its Floor.
+  v.absent(config.delverStart, c('delverStart'));
+  v.absent(config.delverGallery, c('delverGallery'));
+  // (Nor the retired `delver` flag: a Gauntlet is a Run.)
+  v.absent(config.delver, c('delver'));
+  if (config.traitors !== undefined) v.literal('Gauntlet', config.format, `${c('traitors')}, against the config's format`);
+  v.absent(o.run, at('run'));
+  if (config.format === 'Gauntlet') {
+    const run = delverRun(o.delver, at('delver'), runPlayers(config as unknown as MatchConfig));
+    delverFloor(duel, run, at('duel'));
+    v.literal(null, config.rematchTicks, c('rematchTicks'));
+    floorOfRun(o, config, path);
+    v.optional(config.traitors, c('traitors'), traitorSeats);
+    traitorRecords(run.traitors, at('delver.traitors'), config.traitors);
+    v.length(run.stats as unknown[], at('delver.stats'), fighters, fighters);
+    const traitors = (config.traitors as unknown[] | undefined)?.length ?? 0;
+    v.length(duel.fighters, at('duel.fighters'), fighters + traitors);
+  } else {
+    v.absent(o.delver, at('delver'));
+    v.absent(duel.delver, at('duel.delver'));
+  }
+  // A Battle has a Crowd, a Run a Floor's (with Warbands), and no other Match has one.
+  if (config.format === 'Battle') battle(config, duel, at('duel'));
+  else if (config.format === 'Gauntlet') floorCrowd(config, duel, at('duel'));
+  else v.absent(duel.crowd, at('duel.crowd'));
+  return o as unknown as MatchState;
 }
 
 /**
@@ -809,164 +1043,301 @@ function isMatchState(v: unknown): v is MatchState {
  * (`config.teams`) first. How big the Pool is, is Tuning Data's to say. A Delver Run's Fighters are its party (1 to MAX_TEAM_SIZE, all Team 0)
  * and then Pool slots, as a Battle's.
  */
-function isFormatFighters(config: Obj, duel: Obj & { fighters: Obj[] }): boolean {
-  const teams = (config.teams as unknown[]).length;
-  if (config.format === 'Battle') return duel.fighters.length >= teams;
-  if (config.format === 'Gauntlet') return duel.fighters.length > teams && duel.fighters.length <= MAX_POOL && teams <= MAX_TEAM_SIZE && (config.teams as number[]).every((t) => t === 0);
-  return duel.fighters.length === teams && teams >= 2;
+function formatFighters(config: Obj, duel: Obj & { fighters: Obj[] }, path: string): void {
+  const teamsOf = config.teams as number[];
+  const teams = teamsOf.length;
+  if (config.format === 'Battle') v.length(duel.fighters, path, teams);
+  else if (config.format === 'Gauntlet') {
+    v.length(duel.fighters, path, teams + 1, MAX_POOL);
+    if (teams > MAX_TEAM_SIZE || !teamsOf.every((t) => t === 0)) v.fail(`the config's teams, against ${path}`, `a party of 1 to ${MAX_TEAM_SIZE}, all Team 0`, teamsOf);
+  } else {
+    v.length(duel.fighters, path, teams, teams);
+    if (teams < 2) v.fail(`the config's teams, against ${path}`, 'at least 2 long', teams);
+  }
 }
+
+type PoolCrowd = Obj & { slot: number[]; x: unknown[]; players: Obj[] };
 
 /**
  * A Battle's Duel: its Crowd has a record per Player (`config.teams`), and the Pool and the Crowd agree on who is bound where. A slot past the
  * Players' bound to a Soldier is that Soldier's slot, and a Soldier's slot is bound to it, or is the slot of a Player who took it over. A Player's
  * own Fighter is never bound. No Rematch, and no Run.
  */
-function isBattle(config: Obj, duel: Obj & { fighters: Obj[] }): boolean {
-  const crowd = duel.crowd as (Obj & { slot: number[]; x: unknown[]; players: Obj[] }) | undefined;
+function battle(config: Obj, duel: Obj & { fighters: Obj[] }, path: string): void {
+  const crowd = duel.crowd as PoolCrowd | undefined;
   const players = (config.teams as unknown[]).length;
-  if (!crowd || crowd.warbands !== undefined || config.rematchTicks !== null || crowd.players.length !== players) return false;
-  return isPoolBound(crowd, duel, players);
+  v.check(crowd !== undefined, v.at(path, 'crowd'), "a Battle's Crowd", crowd);
+  v.absent(crowd!.warbands, v.at(v.at(path, 'crowd'), 'warbands'));
+  if (config.rematchTicks !== null) v.fail(`the config's rematchTicks, against ${path}`, 'null (a Battle has no Rematch)', config.rematchTicks);
+  v.length(crowd!.players, v.at(v.at(path, 'crowd'), 'players'), players, players);
+  poolBound(crowd!, duel, players, path);
 }
 
 /**
  * A Delver Run's Duel: its Crowd is a Floor's (`warbands`, no Player records), and the Pool and the Crowd agree on who is bound where, as a Battle's
  * do with the party in the Players' place: no party Fighter is bound, and a Soldier's slot is bound to it and back.
  */
-function isFloorCrowd(config: Obj, duel: Obj & { fighters: Obj[] }): boolean {
-  const crowd = duel.crowd as (Obj & { slot: number[]; x: unknown[]; players: Obj[] }) | undefined;
+function floorCrowd(config: Obj, duel: Obj & { fighters: Obj[] }, path: string): void {
+  const crowd = duel.crowd as PoolCrowd | undefined;
   const party = (config.teams as unknown[]).length;
   // A traitor's slot holds the Soldier its record names, unbound (docs/plans/delver.md, Stage 8a).
   const traitors = (duel.delver as { traitors?: { soldier: number }[] } | undefined)?.traitors;
   const held = (k: number, s: number) => traitors?.[k - party]?.soldier === s;
-  return !!crowd && crowd.warbands !== undefined && crowd.players.length === 0 && isPoolBound(crowd, duel, party, held);
+  v.check(crowd !== undefined && crowd.warbands !== undefined, v.at(path, 'crowd'), "a Floor's Crowd (with Warbands)", crowd);
+  v.length(crowd!.players, v.at(v.at(path, 'crowd'), 'players'), 0, 0);
+  poolBound(crowd!, duel, party, path, held);
 }
 
 /** A Delver Run's traitors (`MatchConfig.traitors`): at most MAX_TEAM_SIZE, each with at most its Size. */
-const isTraitorSeats = (v: unknown): boolean => isArrayOf(v, (t) => isObject(t) && Object.keys(t).every((key) => key === 'size') && (t.size === undefined || isSize(t.size))) && (v as unknown[]).length >= 1 && (v as unknown[]).length <= MAX_TEAM_SIZE;
+function traitorSeats(x: unknown, path: string): void {
+  const list = v.arrayOf(x, path, (t, p) => {
+    const o = v.object(t, p);
+    v.onlyKeys(o, p, ['size']);
+    v.optional(o.size, v.at(p, 'size'), size);
+  });
+  v.length(list, path, 1, MAX_TEAM_SIZE);
+}
 
 /** A Delver Run's traitors' records (`RunState.traitors`): one per traitor of `seats` (none: absent), each a Soldier or -1 and the counts whole. */
-function isTraitorRecords(v: unknown, seats: unknown): boolean {
-  if (seats === undefined) return v === undefined;
+function traitorRecords(x: unknown, path: string, seats: unknown): void {
+  if (seats === undefined) return void v.absent(x, path);
   const n = (seats as unknown[]).length;
-  return (
-    isArrayOf(v, (r) => isObject(r) && isInt(r.soldier) && r.soldier >= -1 && isInt(r.warband) && r.warband >= -1 && r.warband < MAX_WARBANDS && isTick(r.deaths) && isTick(r.floorDeaths) && isTick(r.taken) && isTick(r.next) && isTick(r.kills) && (r.away === undefined || r.away === true)) &&
-    (v as unknown[]).length === n
-  );
+  const list = v.arrayOf(x, path, (r, p) => {
+    const o = v.object(r, p);
+    v.int(o.soldier, v.at(p, 'soldier'), -1);
+    v.int(o.warband, v.at(p, 'warband'), -1, MAX_WARBANDS - 1);
+    for (const key of ['deaths', 'floorDeaths', 'taken', 'next', 'kills']) tick(o[key], v.at(p, key));
+    trueIfThere(o.away, v.at(p, 'away'));
+  });
+  v.length(list, path, n, n);
 }
 
 /** The Pool and the Crowd agree: a slot from `players` on bound to a Soldier is that Soldier's slot, and a Soldier's slot is bound to it (or, in a Battle, is a Player's, who took it over). A Player's Fighter is never bound. */
-function isPoolBound(crowd: Obj & { slot: number[]; x: unknown[]; players: Obj[] }, duel: { fighters: Obj[] }, players: number, held: (k: number, s: number) => boolean = () => false): boolean {
+function poolBound(crowd: PoolCrowd, duel: { fighters: Obj[] }, players: number, path: string, held: (k: number, s: number) => boolean = () => false): void {
   const soldiers = crowd.x.length;
-  const boundRight = duel.fighters.every((f, k) => {
+  duel.fighters.forEach((f, k) => {
     const b = f.soldier as { index: number } | undefined;
-    return b === undefined || (k >= players && b.index < soldiers && crowd.slot[b.index] === k);
+    if (b !== undefined && !(k >= players && b.index < soldiers && crowd.slot[b.index] === k)) v.fail(v.at(v.at(v.at(path, 'fighters'), k), 'soldier'), `absent for a Player's Fighter, else a Soldier whose slot is ${k}`, b);
   });
-  const slotRight = crowd.slot.every((k, s) => k < 0 || (k < players ? crowd.players[k]?.soldier === s : (duel.fighters[k]?.soldier as { index: number } | undefined)?.index === s || held(k, s)));
-  return boundRight && slotRight;
+  crowd.slot.forEach((k, s) => {
+    if (!(k < 0 || (k < players ? crowd.players[k]?.soldier === s : (duel.fighters[k]?.soldier as { index: number } | undefined)?.index === s || held(k, s))))
+      v.fail(v.at(v.at(v.at(path, 'crowd'), 'slot'), s), `-1, or a slot bound to Soldier ${s} (or the Player's who took it over)`, k);
+  });
 }
 
 /** How a Fighter fell: the Tick, and the felling blow if known. */
-function isDeath(v: unknown): boolean {
-  if (!isObject(v) || !isTick(v.tick) || (v.cause !== 'Hit' && v.cause !== 'Fall' && v.cause !== 'Lava' && v.cause !== 'Water')) return false;
-  const b = v.blow;
-  return b === null || (isObject(b) && isVec3(b.point) && isNum(b.bladeSpeed) && isDirection(b.direction) && isVec2(b.from) && (b.cut === undefined || (b.direction !== 'Thrust' && isCut(b.cut))));
+function death(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  tick(o.tick, v.at(path, 'tick'));
+  v.oneOf(['Hit', 'Fall', 'Lava', 'Water'], o.cause, v.at(path, 'cause'));
+  v.nullable(o.blow, v.at(path, 'blow'), (b, p) => {
+    const blow = v.object(b, p);
+    vec3(blow.point, v.at(p, 'point'));
+    v.number(blow.bladeSpeed, v.at(p, 'bladeSpeed'));
+    direction(blow.direction, v.at(p, 'direction'));
+    vec2(blow.from, v.at(p, 'from'));
+    if (blow.cut !== undefined) {
+      v.check(blow.direction !== 'Thrust', v.at(p, 'cut'), 'absent for a Thrust', blow.cut);
+      cut(blow.cut, v.at(p, 'cut'));
+    }
+  });
 }
 
 /** A Death's cut: the blade at contact (hilt and tip apart) and the unit direction it was moving. A Thrust never has one. */
-function isCut(v: unknown): boolean {
-  if (!isObject(v) || !isVec3(v.hilt) || !isVec3(v.tip) || !isVec3(v.travel)) return false;
-  const [h, t, d] = [v.hilt, v.tip, v.travel] as [Vec3, Vec3, Vec3];
-  return Math.hypot(t.x - h.x, t.y - h.y, t.z - h.z) > 0 && Math.abs(Math.hypot(d.x, d.y, d.z) - 1) < 1e-6;
+function cut(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  vec3(o.hilt, v.at(path, 'hilt'));
+  vec3(o.tip, v.at(path, 'tip'));
+  vec3(o.travel, v.at(path, 'travel'));
+  const [h, t, d] = [o.hilt, o.tip, o.travel] as [Vec3, Vec3, Vec3];
+  v.check(Math.hypot(t.x - h.x, t.y - h.y, t.z - h.z) > 0, v.at(path, 'tip'), 'apart from the hilt', o.tip);
+  v.check(Math.abs(Math.hypot(d.x, d.y, d.z) - 1) < 1e-6, v.at(path, 'travel'), 'a unit vector', o.travel);
 }
 
 /** What an AI saw of one Fighter on one Tick. */
-function isSighting(v: unknown): boolean {
-  return (
-    isObject(v) &&
-    isVec2(v.position) &&
-    isNum(v.y) &&
-    isVec2(v.velocity) &&
-    isAction(v.action) &&
-    isNum(v.motionTick) &&
-    isNum(v.crouch) &&
-    isBool(v.airborne) &&
-    isNum(v.hp) &&
-    typeof v.weapon === 'string' &&
-    isTeam(v.team) &&
-    isBool(v.fallen) &&
-    isNum(v.pitch) &&
-    isBool(v.moving) &&
-    (v.attackStart === null || isTick(v.attackStart)) &&
-    isNum(v.rise) &&
-    isNum(v.facing) &&
-    (v.airStart === null || isTick(v.airStart)) &&
-    isBool(v.sheathed) &&
-    (v.size === undefined || isSize(v.size)) &&
-    (v.windUp === undefined || (isNum(v.windUp) && v.windUp > 0 && v.windUp !== 1))
-  );
+function sighting(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  const at = (key: string) => v.at(path, key);
+  vec2(o.position, at('position'));
+  v.number(o.y, at('y'));
+  vec2(o.velocity, at('velocity'));
+  action(o.action, at('action'));
+  v.number(o.motionTick, at('motionTick'));
+  v.number(o.crouch, at('crouch'));
+  v.bool(o.airborne, at('airborne'));
+  v.number(o.hp, at('hp'));
+  v.string(o.weapon, at('weapon'));
+  team(o.team, at('team'));
+  v.bool(o.fallen, at('fallen'));
+  v.number(o.pitch, at('pitch'));
+  v.bool(o.moving, at('moving'));
+  v.nullable(o.attackStart, at('attackStart'), tick);
+  v.number(o.rise, at('rise'));
+  v.number(o.facing, at('facing'));
+  v.nullable(o.airStart, at('airStart'), tick);
+  v.bool(o.sheathed, at('sheathed'));
+  v.optional(o.size, at('size'), size);
+  v.optional(o.windUp, at('windUp'), paceFactor);
 }
-
-/** One of `list` (a const array exported by the AI, so the validator never keeps its own copy). */
-const isOneOf = (list: readonly string[], v: unknown): boolean => list.includes(v as string);
 
 /** An AI Controller's memory (its `save()`): what it saw of every Fighter on its last Ticks, and its plans. */
-export function isAiMemory(v: unknown): boolean {
-  if (!isObject(v) || !isInt(v.lastTick) || !isNum(v.lastHp)) return false;
-  const seen = isArrayOf(v.seen, (o) => isObject(o) && isTick(o.tick) && isPerSlot(o.fighters, isSighting));
-  const d = v.defencePlan;
-  const holdBreak = (h: unknown) => isObject(h) && isBool(h.go) && isTick(h.at);
-  const defence =
-    d === null ||
-    (isObject(d) &&
-      isTick(d.attacker) &&
-      isTick(d.attackStart) &&
-      isOneOf(DEFENCE_KINDS, d.kind) &&
-      isDirection(d.direction) &&
-      isInt(d.pressAt) &&
-      (d.reads === undefined || isBool(d.reads)) &&
-      (d.holdBreak === undefined || holdBreak(d.holdBreak)) &&
-      (d.raiseAt === undefined || isInt(d.raiseAt)) &&
-      (d.spinRead === undefined || isBool(d.spinRead)));
-  const feint = v.feintPlan === null || (isObject(v.feintPlan) && isDirection(v.feintPlan.from) && isDirection(v.feintPlan.into) && isInt(v.feintPlan.at));
-  const a = v.attackPlan;
-  const attack =
-    a === null ||
-    (isObject(a) && isDirection(a.direction) && isInt(a.holdUntil) && isBool(a.reFeintRolled) && isBool(a.chainRolled) && (a.chain === null || isDirection(a.chain)) && isBool(a.chainHeld) && isInt(a.holdJumpUntil) && isBool(a.whiff) && isBool(a.team) && (a.double === undefined || isBool(a.double)) && (a.spin === undefined ? a.spinUntil === undefined : isInt(a.spin) && a.spin > 0 && isInt(a.spinUntil)));
-  const t = v.throwPlan;
-  const throwPlan = t === null || (isObject(t) && isTick(t.thrower) && isTick(t.startTick) && isBool(t.react));
-  const r = v.jumpRun;
-  const jumpRun = r === null || (isObject(r) && isTick(r.link) && isOneOf(JUMP_STAGES, r.stage) && isInt(r.deadline) && isInt(r.flew) && isBool(r.escape));
-  const failedJumps = isArrayOf(v.failedJumps, (f) => isObject(f) && isTick(f.link) && isTick(f.at));
-  const l = v.landing;
-  const landing = l === null || (isObject(l) && isTick(l.fighter) && isTick(l.airStart) && isBool(l.go));
-  const route =
-    v.route === null ||
-    (isObject(v.route) && isInt(v.route.from) && isInt(v.route.to) && isTick(v.route.at) && (v.route.links === null || isArrayOf(v.route.links, isTick)));
-  const tactic = isObject(v.tactic) && isOneOf(AI_MODES, v.tactic.mode) && isInt(v.tactic.until) && (v.tactic.kite === undefined || v.tactic.kite === true);
-  const st = v.strafe;
-  const strafe = isObject(st) && (st.sign === 1 || st.sign === -1) && isInt(st.until) && isBool(st.flank) && isNum(st.spacing) && isBool(st.still) && isInt(st.pause) && isBool(st.hop);
-  const o = v.opening;
-  const opening = o === null || (isObject(o) && isTick(o.fighter) && isInt(o.seen) && isBool(o.go) && isBool(o.fits));
-  const focus = v.focus === null || (isObject(v.focus) && isTick(v.focus.fighter) && isInt(v.focus.until) && isBool(v.focus.spread) && (v.focus.gang === undefined || v.focus.gang === true));
-  const turn = (v.turn === null || isBool(v.turn)) && isInt(v.lineHold);
-  const b = v.beat;
-  const beat = b === null || (isObject(b) && isBool(b.timed) && isNum(b.need) && isNum(b.done) && isBool(b.double) && isBool(b.wild));
-  const j = v.jitter;
-  const jitter = j === null || (isObject(j) && isTick(j.from) && isInt(j.until) && isInt(j.at));
-  const w = v.whirlReads;
-  const whirlRead = (e: unknown) => isObject(e) && isTick(e.fighter) && (e.phase === 'Wind-up' || e.phase === 'Spin') && isInt(e.since) && isBool(e.read);
-  const whirlReads = w === undefined || (isArrayOf(w, whirlRead) && new Set((w as { fighter: number }[]).map((e) => e.fighter)).size === (w as unknown[]).length);
-  const k = v.kickRead;
-  const kickRead = k === undefined || (isObject(k) && isTick(k.kicker) && isBool(k.defend));
-  return seen && defence && whirlReads && kickRead && feint && attack && throwPlan && isNum(v.aimError) && jumpRun && failedJumps && landing && route && tactic && strafe && opening && focus && turn && beat && jitter && isInt(v.shaken);
+export function aiMemory(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  const at = (key: string) => v.at(path, key);
+  /** `key` holds null or an object whose fields `fields` checks. */
+  const plan = (key: string, fields: (p: Obj, at: (k: string) => string) => void) =>
+    v.nullable(o[key], at(key), (x, p) => fields(v.object(x, p), (k) => v.at(p, k)));
+  v.int(o.lastTick, at('lastTick'));
+  v.number(o.lastHp, at('lastHp'));
+  v.arrayOf(o.seen, at('seen'), (s, p) => {
+    const seen = v.object(s, p);
+    tick(seen.tick, v.at(p, 'tick'));
+    perSlot(seen.fighters, v.at(p, 'fighters'), sighting);
+  });
+  plan('defencePlan', (d, at) => {
+    tick(d.attacker, at('attacker'));
+    tick(d.attackStart, at('attackStart'));
+    v.oneOf(DEFENCE_KINDS, d.kind, at('kind'));
+    direction(d.direction, at('direction'));
+    v.int(d.pressAt, at('pressAt'));
+    v.optional(d.reads, at('reads'), v.bool);
+    v.optional(d.holdBreak, at('holdBreak'), (h, p) => {
+      const hold = v.object(h, p);
+      v.bool(hold.go, v.at(p, 'go'));
+      tick(hold.at, v.at(p, 'at'));
+    });
+    v.optional(d.raiseAt, at('raiseAt'), (r, p) => v.int(r, p));
+    v.optional(d.spinRead, at('spinRead'), v.bool);
+  });
+  v.optional(o.whirlReads, at('whirlReads'), (w, p) => {
+    const reads = v.arrayOf(w, p, (e, q) => {
+      const read = v.object(e, q);
+      tick(read.fighter, v.at(q, 'fighter'));
+      v.oneOf(['Wind-up', 'Spin'], read.phase, v.at(q, 'phase'));
+      v.int(read.since, v.at(q, 'since'));
+      v.bool(read.read, v.at(q, 'read'));
+      return read;
+    });
+    v.distinct(reads, p, (e) => e.fighter);
+  });
+  v.optional(o.kickRead, at('kickRead'), (k, p) => {
+    const read = v.object(k, p);
+    tick(read.kicker, v.at(p, 'kicker'));
+    v.bool(read.defend, v.at(p, 'defend'));
+  });
+  plan('feintPlan', (f, at) => {
+    direction(f.from, at('from'));
+    direction(f.into, at('into'));
+    v.int(f.at, at('at'));
+  });
+  plan('attackPlan', (a, at) => {
+    direction(a.direction, at('direction'));
+    v.int(a.holdUntil, at('holdUntil'));
+    v.bool(a.reFeintRolled, at('reFeintRolled'));
+    v.bool(a.chainRolled, at('chainRolled'));
+    v.nullable(a.chain, at('chain'), direction);
+    v.bool(a.chainHeld, at('chainHeld'));
+    v.int(a.holdJumpUntil, at('holdJumpUntil'));
+    v.bool(a.whiff, at('whiff'));
+    v.bool(a.team, at('team'));
+    v.optional(a.double, at('double'), v.bool);
+    if (a.spin === undefined) v.absent(a.spinUntil, at('spinUntil'));
+    else {
+      v.int(a.spin, at('spin'), 1);
+      v.int(a.spinUntil, at('spinUntil'));
+    }
+  });
+  plan('throwPlan', (t, at) => {
+    tick(t.thrower, at('thrower'));
+    tick(t.startTick, at('startTick'));
+    v.bool(t.react, at('react'));
+  });
+  v.number(o.aimError, at('aimError'));
+  plan('jumpRun', (r, at) => {
+    tick(r.link, at('link'));
+    v.oneOf(JUMP_STAGES, r.stage, at('stage'));
+    v.int(r.deadline, at('deadline'));
+    v.int(r.flew, at('flew'));
+    v.bool(r.escape, at('escape'));
+  });
+  v.arrayOf(o.failedJumps, at('failedJumps'), (f, p) => {
+    const failed = v.object(f, p);
+    tick(failed.link, v.at(p, 'link'));
+    tick(failed.at, v.at(p, 'at'));
+  });
+  plan('landing', (l, at) => {
+    tick(l.fighter, at('fighter'));
+    tick(l.airStart, at('airStart'));
+    v.bool(l.go, at('go'));
+  });
+  plan('route', (r, at) => {
+    v.int(r.from, at('from'));
+    v.int(r.to, at('to'));
+    tick(r.at, at('at'));
+    v.nullable(r.links, at('links'), (l, p) => v.arrayOf(l, p, tick));
+  });
+  const tactic = v.object(o.tactic, at('tactic'));
+  v.oneOf(AI_MODES, tactic.mode, at('tactic.mode'));
+  v.int(tactic.until, at('tactic.until'));
+  trueIfThere(tactic.kite, at('tactic.kite'));
+  const st = v.object(o.strafe, at('strafe'));
+  v.oneOf([1, -1], st.sign, at('strafe.sign'));
+  v.int(st.until, at('strafe.until'));
+  v.bool(st.flank, at('strafe.flank'));
+  v.number(st.spacing, at('strafe.spacing'));
+  v.bool(st.still, at('strafe.still'));
+  v.int(st.pause, at('strafe.pause'));
+  v.bool(st.hop, at('strafe.hop'));
+  plan('opening', (op, at) => {
+    tick(op.fighter, at('fighter'));
+    v.int(op.seen, at('seen'));
+    v.bool(op.go, at('go'));
+    v.bool(op.fits, at('fits'));
+  });
+  plan('focus', (f, at) => {
+    tick(f.fighter, at('fighter'));
+    v.int(f.until, at('until'));
+    v.bool(f.spread, at('spread'));
+    trueIfThere(f.gang, at('gang'));
+  });
+  v.nullable(o.turn, at('turn'), v.bool);
+  v.int(o.lineHold, at('lineHold'));
+  plan('beat', (b, at) => {
+    v.bool(b.timed, at('timed'));
+    v.number(b.need, at('need'));
+    v.number(b.done, at('done'));
+    v.bool(b.double, at('double'));
+    v.bool(b.wild, at('wild'));
+  });
+  plan('jitter', (j, at) => {
+    tick(j.from, at('from'));
+    v.int(j.until, at('until'));
+    v.int(j.at, at('at'));
+  });
+  v.int(o.shaken, at('shaken'));
 }
+export const isAiMemory = (x: unknown): boolean => v.passes(() => aiMemory(x, 'memory'));
 
 /**
  * A Pool AI's memory (a Battle's Fighter Pool slot, `src/controllers/poolAi.ts`) while its slot is bound: the binding its AI plays for and
  * that AI's memory, and the AI difficulty, Style and Quirks it plays (its Troop's; the Style is '' for the Battle's own; `quirks` absent for
  * none). Null while its slot is unbound.
  */
-export function isPoolAiMemory(v: unknown): boolean {
-  return isObject(v) && Object.keys(v).length === (v.quirks === undefined ? 4 : 5) && (v.quirks === undefined || isQuirkList(v.quirks)) && isSoldierBinding(v.bound) && typeof v.difficulty === 'string' && v.difficulty.length > 0 && v.difficulty.length <= 32 && typeof v.style === 'string' && v.style.length <= 32 && isAiMemory(v.memory);
+export function poolAiMemory(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['bound', 'difficulty', 'style', 'memory', 'quirks']);
+  v.check(Object.keys(o).length === (o.quirks === undefined ? 4 : 5), path, 'a binding, a difficulty, a Style, a memory and optional Quirks', o);
+  v.optional(o.quirks, v.at(path, 'quirks'), quirkList);
+  soldierBinding(o.bound, v.at(path, 'bound'));
+  v.text(o.difficulty, v.at(path, 'difficulty'), 1, 32);
+  v.text(o.style, v.at(path, 'style'), 0, 32);
+  aiMemory(o.memory, v.at(path, 'memory'));
 }
-const isAiMemoryOrNull = isNullable((v) => isAiMemory(v) || isPoolAiMemory(v));
+export const isPoolAiMemory = (x: unknown): boolean => v.passes(() => poolAiMemory(x, 'memory'));
+
+/** One entry of a resync's `ai`: null, an AI's memory, or a Pool AI's (which has a `bound`: an AI's memory with one is either). */
+function aiMemoryOrNull(x: unknown, path: string): void {
+  if (x === null) return;
+  if (isObject(x) && x.bound !== undefined && !v.passes(() => aiMemory(x, path))) poolAiMemory(x, path);
+  else aiMemory(x, path);
+}

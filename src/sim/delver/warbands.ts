@@ -7,12 +7,12 @@ import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type TuningData, ty
 import type { WarbandTemplate } from '../../tuning/delver';
 import { groundOf, type Battlefield } from '../battlefield';
 import type { CrowdState } from '../crowd';
-import { runPick } from '../dungeon';
+import { runPick } from '../runPick';
 import { createObjectives } from '../objectives';
 import { createRng } from '../rng';
 import { COLUMN, DEFEND, placeOffset } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
-import type { Rect } from '../../mapEditor/source';
+import type { Rect } from '../../map/source';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './plan';
 import { floorPrefabs, floorTroops, sizeOfHp, soldierHp, tierOf } from './troops';
 

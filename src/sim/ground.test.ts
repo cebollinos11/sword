@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { groundBelow } from './ground';
 import { loadTuningData, parseArena, type ArenaGeometry, type TuningData } from '../tuning';
-import { groundBelow } from './arena';
 import { resolveBodies } from './collision';
 import { createInitialState, hold, runScript, walk, type Placement, type SimState } from './index';
 

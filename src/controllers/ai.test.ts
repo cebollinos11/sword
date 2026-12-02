@@ -6,6 +6,7 @@ import { attack, attackTimings, IDLE_INTENT, SHEATHED_IDLE_MOTION, createInitial
 import { JUMP_SPOTS } from '../sim/jumpSpots.testdata';
 import { aiDifficulty, aiStyle, createAiController, runControllers, runMatch, scriptedController } from './index';
 import { skillOf, stepIsSafe } from './ai';
+import { immortal } from './testFixtures';
 
 const repo = loadTuningData();
 /** The AI never starts Attacks of its own here, so it is free to defend. */
@@ -156,7 +157,7 @@ describe('AI Controller: Feints', () => {
   /** The AI's own Attack Feints (Attack into another Direction) against an opponent who never attacks. */
   function aiFeints(feintRate: number) {
     // Endless HP, so the Duel never ends and the AI keeps attacking.
-    const eager: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, aggression: 0.2 } };
+    const eager: TuningData = { ...immortal(repo), ai: { ...repo.ai, aggression: 0.2 } };
     const ai = createAiController(eager, { reactionTime: 0.1, mistakeRate: 0, feintRate });
     const run = runControllers(eager, createInitialState(eager, 5, duelPlacements(1.2)), [scriptedController(wait(1)), ai], 1500);
     const attacks = run.events.filter((e) => e.type === 'AttackPhase' && e.fighter === 1 && e.phase === 'Wind-up').length;
@@ -547,7 +548,7 @@ describe('AI Controller: repertoire', () => {
   });
 
   it('with a jumpAttackRate it leaps in from beyond its reach with an Overhead that lands', () => {
-    const eager: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0 } };
+    const eager: TuningData = { ...immortal(repo), ai: { ...repo.ai, kickRate: 0 } };
     const ai = createAiController(eager, { ...sharp, footwork: 0.5, aggression: 0, jumpAttackRate: 0.05 });
     const run = runControllers(eager, createInitialState(eager, 3, duelPlacements(3.5)), [scriptedController(wait(1)), ai], 600);
     const jump = run.events.find((e) => e.type === 'Jump' && e.fighter === 1);
@@ -557,7 +558,7 @@ describe('AI Controller: repertoire', () => {
   });
 
   it('with leapSides it also leaps in with a Left or Right, never a Thrust', () => {
-    const eager: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0 } };
+    const eager: TuningData = { ...immortal(repo), ai: { ...repo.ai, kickRate: 0 } };
     const seen = new Set<string>();
     for (let seed = 1; seed <= 12; seed++) {
       const ai = createAiController(eager, { ...sharp, footwork: 0.5, aggression: 0, jumpAttackRate: 0.05, leapSides: 1 });
@@ -571,14 +572,14 @@ describe('AI Controller: repertoire', () => {
   });
 
   it('with chainRate 1 it Chains a second Attack while its target is still in reach', () => {
-    const eager: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0, aggression: 0.2 } };
+    const eager: TuningData = { ...immortal(repo), ai: { ...repo.ai, kickRate: 0, aggression: 0.2 } };
     const ai = createAiController(eager, { ...sharp, chainRate: 1 });
     const run = runControllers(eager, createInitialState(eager, 5, duelPlacements(1.2)), [scriptedController(wait(1)), ai], 400);
     expect(run.states.some((s) => s.fighters[1]!.action.kind === 'Attack' && (s.fighters[1]!.action as { chain?: unknown }).chain !== undefined)).toBe(true);
   });
 
   it('attacks around a Block it sees raised: never into the Direction that Block stops', () => {
-    const eager: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0, aggression: 0.2 } };
+    const eager: TuningData = { ...immortal(repo), ai: { ...repo.ai, kickRate: 0, aggression: 0.2 } };
     const ai = createAiController(eager, sharp);
     const run = runControllers(eager, createInitialState(eager, 9, duelPlacements(1.2)), [scriptedController(hold(900, { block: true, direction: 'Left' })), ai], 900);
     const swings = run.events.filter((e) => e.type === 'AttackPhase' && e.fighter === 1 && e.phase === 'Wind-up');
@@ -831,7 +832,7 @@ describe('AI Controller: every Jump it makes is checked', { timeout: 120_000 }, 
       },
       'ledge',
     );
-    const tuning: TuningData = { ...repo, arenas: { ...repo.arenas, ledge }, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0, throwRate: 0 } };
+    const tuning: TuningData = { ...immortal(repo), arenas: { ...repo.arenas, ledge }, ai: { ...repo.ai, kickRate: 0, throwRate: 0 } };
     const leaper = { ...aiDifficulty(repo, 'Hard'), jumpAttackRate: 0.2, throwRate: 0 };
     const initial = createInitialState(tuning, seed, [{ position: { x: 0, z: -0.5 }, y: h, facing: 0 }, { position: { x: 0, z: enemyZ }, y: 0, facing: Math.PI }], [], [0, 1], 'ledge');
     const run = runControllers(tuning, initial, [createAiController(tuning, leaper), scriptedController(wait(1))], 300);
@@ -865,7 +866,7 @@ describe('AI Controller: every Jump it makes is checked', { timeout: 120_000 }, 
 
   /** Two jumpy AIs (Hard, leaping and hopping back at every chance) fighting at `places` in `arena` for `ticks`: neither dies by Water or a Fall. */
   function soak(arena: string, places: [number, number, number][], seed: number, ticks = 600) {
-    const tuning: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0 } };
+    const tuning: TuningData = { ...immortal(repo), ai: { ...repo.ai, kickRate: 0 } };
     const jumpy = { ...aiDifficulty(repo, 'Hard'), jumpAttackRate: 0.3, caution: 1, kickRate: 0 };
     const initial = createInitialState(tuning, seed, places.map(([x, y, z], i) => ({ position: { x, z }, y, facing: i === 0 ? 0 : Math.PI })), [], [0, 1], arena);
     const run = runControllers(tuning, initial, [createAiController(tuning, jumpy), createAiController(tuning, jumpy)], ticks);
@@ -887,7 +888,7 @@ describe('AI Controller: every Jump it makes is checked', { timeout: 120_000 }, 
   /** `walk` (with a Lava sheet 1 m down under all of it), the AI (Fighter 0, `ai`) at `me` and an idle enemy at `it`; whether the AI dies, and how often it Jumps. */
   function overLava(walk: unknown[], ai: AiDifficulty, me: [number, number, number], it: [number, number, number], ticks: number, hp = 1) {
     const arena = parseArena({ name: 'lava', walk: [...walk, { id: 'WALK_lava', lava: true, points: [[-10, -1, -10], [10, -1, -10], [10, -1, 10], [-10, -1, 10]] }] }, 'lava');
-    const tuning: TuningData = { ...repo, arenas: { ...repo.arenas, lava: arena }, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0, throwRate: 0 } };
+    const tuning: TuningData = { ...immortal(repo), arenas: { ...repo.arenas, lava: arena }, ai: { ...repo.ai, kickRate: 0, throwRate: 0 } };
     const placed = createInitialState(tuning, 1, [me, it].map(([x, y, z], i) => ({ position: { x, z }, y, facing: i === 0 ? Math.atan2(it[0] - x, it[2] - z) : Math.atan2(x - it[0], z - it[2]) })), [], [0, 1], 'lava');
     const initial = { ...placed, fighters: placed.fighters.map((f, i) => (i === 0 ? { ...f, hp: hp * tuning.fighter.maxHp } : f)) };
     const run = runControllers(tuning, initial, [createAiController(tuning, ai), scriptedController(wait(1))], ticks);
@@ -930,7 +931,7 @@ describe('AI Controller: every Jump it makes is checked', { timeout: 120_000 }, 
 });
 
 describe('AI Controller: Jumps in a fight', { timeout: 120_000 }, () => {
-  const tough: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 }, ai: { ...repo.ai, kickRate: 0, throwRate: 0 } };
+  const tough: TuningData = { ...immortal(repo), ai: { ...repo.ai, kickRate: 0, throwRate: 0 } };
 
   /** Over seeds 1..10, how often the AI (at the centre) lands a Hit with an Attack Released as an enemy lands a Jump made toward it from 4 m (the Hit comes as its blade gets there, within the Release). */
   function punishes(difficulty: string): number {
@@ -1329,7 +1330,7 @@ describe('AI Stage 1: exploit fixes', { timeout: 60_000 }, () => {
 
 describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout: 120_000 }, () => {
   /** A team of two (Fighters 1 and 2) on a dummy (Fighter 0) that never acts, looking at the pair (+z), with endless HP. */
-  const tough: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 } };
+  const tough: TuningData = immortal(repo);
   // A spin moves the Fighters these tests measure, so the pair never Whirlwinds (whirlwindRate 0).
   const pair = (teamwork: number) => ({ ...aiDifficulty(repo, 'Skilled'), teamwork, kickRate: 0, throwRate: 0, whirlwindRate: 0 });
   function onDummy(teamwork: number, seed: number, ticks = 1200) {
@@ -1445,7 +1446,7 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
 
 describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, () => {
   const DEG = Math.PI / 180;
-  const tough: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 } };
+  const tough: TuningData = immortal(repo);
   const at = (s: { fighters: readonly { position: { x: number; z: number } }[] }, i: number, j: number) => Math.hypot(s.fighters[i]!.position.x - s.fighters[j]!.position.x, s.fighters[i]!.position.z - s.fighters[j]!.position.z);
   type Memory = {
     beat: { timed: boolean; need: number; done: number; double: boolean } | null;

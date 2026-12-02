@@ -23,7 +23,7 @@
  *    as high as the higher roof) and a doorway in either opens through it (`WALL_<brush>_<side>d<n>`).
  *  - **Blocks** (a Block stands on one floor, with nothing over it, unless it stands in an Enclosure to its ceiling: see Paint), Objectives, Bases, the settings and the Lobby's card carry straight through.
  *
- * A mirrored source (`mirror: true`, Stage 6, `mirror.ts`) compiles so that its map can be its own half turn (ADR 0022): each Brush's
+ * A mirrored source (`mirror: true`, `mirror.ts`) compiles so that its map can be its own half turn (ADR 0022): each Brush's
  * cells are merged in a way the half turn keeps (each row's runs, then runs alike in the rows above them), and its Objectives and Blocks
  * are listed in their mirrored order (`mirrorOrder`), so that k and n - 1 - k are twins. A source without `mirror` compiles as before.
  *
@@ -159,9 +159,53 @@ export function walkChecked(draft: DraftMap, battle: Pick<BattleTuning, 'levels'
   throw new MapCompileError(`Soldiers cannot walk the whole map: ${unjoined}`, k >= 0 ? [draft.surfaceBrush[k]!] : []);
 }
 
+/** Whether cell (i, j) lies in `c`. */
+const withinCells = (c: CellRect, i: number, j: number) => i >= c.i0 && i < c.i1 && j >= c.j0 && j < c.j1;
+
+/** A run of a Brush's cells at level `l`, merged into a rectangle: i from i0 to i1 - 1, j from j0 to j1 - 1. */
+type LevelRect = { l: number; i0: number; j0: number; i1: number; j1: number };
+
+/** The source's fine grid (N by N cells) and the lookups every phase of `compileDraft` shares. */
+interface Grid {
+  readonly brushes: readonly Brush[];
+  readonly levels: readonly number[];
+  readonly N: number;
+  readonly stepUp: number;
+  /** A body's height (`battle.levels.height`). */
+  readonly height: number;
+  /** The index of each level's height in `levels`. */
+  readonly levelOf: ReadonlyMap<number, number>;
+  readonly cellsOf: (r: Rect) => CellRect;
+  readonly xAt: (i: number) => number;
+  readonly zAt: (j: number) => number;
+}
+
+/**
+ * The painted grid. `own[l][c]` is 1 + the Brush whose floor stands at level l in cell c (0: none); `ramp[c]` the Ramp over cell c (-1: none);
+ * `block[c]` 1 where a Block stands; `present[c]` cell c's levels as a bit mask. `each` visits each cell of a Brush's rect but those a later Hole
+ * takes away from its floor at `y` (every cell when no `y`).
+ */
+interface Painted {
+  readonly own: Int32Array[];
+  readonly ramp: Int32Array;
+  readonly block: Uint8Array;
+  readonly present: Int32Array;
+  readonly each: (r: Rect, k: number, f: (c: number) => void, y?: number) => void;
+}
+
+/** The face pieces stood so far, the Brushes with an open edge over nothing, and the look across a cell's side the Ramps' long sides share. */
+interface Faces {
+  readonly pieces: FacePiece[];
+  readonly overNothing: Set<number>;
+  /** The floors of cell n as seen from cell c across n's side `side`, into `out` as [height, owner]; false when that side is a Ramp's long side. */
+  readonly across: (c: number, n: number, side: Side, out: [number, number][]) => boolean;
+  readonly seen: [number, number][];
+}
+
 /**
  * `compileMap` short of the walk check: the map `parseBattleMap` accepts, with the Brush of each of its parts. Throws MapCompileError
- * where the source is inconsistent or `parseBattleMap` refuses the map.
+ * where the source is inconsistent or `parseBattleMap` refuses the map. Each phase is a function below, run in this order: it decides
+ * which error is thrown first and the warnings' order.
  */
 export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'field' | 'deploy' | 'squad' | 'levels'>): DraftMap {
   const warnings: CompileWarning[] = [];
@@ -170,14 +214,62 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
   const half = source.size / 2;
   if (source.size !== battle.field.size) throw new MapCompileError(`the map is ${source.size} m a side, but a Battle's field is ${battle.field.size} m`);
   if (levels.length > MAX_LEVELS) throw new MapCompileError(`a map has at most ${MAX_LEVELS} levels, this one ${levels.length}`);
-  const stepUp = battle.levels.stepUp;
-  const N = Math.round(source.size / step);
-  const levelOf = new Map(levels.map((y, l) => [y, l]));
-  const cellsOf = (r: Rect): CellRect => ({ i0: Math.round((r.x0 + half) / step), j0: Math.round((r.z0 + half) / step), i1: Math.round((r.x1 + half) / step), j1: Math.round((r.z1 + half) / step) });
-  const withinCells = (c: CellRect, i: number, j: number) => i >= c.i0 && i < c.i1 && j >= c.j0 && j < c.j1;
-  const xAt = (i: number) => i * step - half;
-  const zAt = (j: number) => j * step - half;
+  const g: Grid = {
+    brushes,
+    levels,
+    N: Math.round(source.size / step),
+    stepUp: battle.levels.stepUp,
+    height: battle.levels.height,
+    levelOf: new Map(levels.map((y, l) => [y, l])),
+    cellsOf: (r: Rect): CellRect => ({ i0: Math.round((r.x0 + half) / step), j0: Math.round((r.z0 + half) / step), i1: Math.round((r.x1 + half) / step), j1: Math.round((r.z1 + half) / step) }),
+    xAt: (i: number) => i * step - half,
+    zAt: (j: number) => j * step - half,
+  };
+  checkBrushes(brushes, levels);
+  const masks = holeMasks(g, warnings);
+  const p = paint(g, masks);
+  checkRampsClear(g, p);
+  const { walk, surfaceBrush } = walkSurfaces(g, p.own, !!source.mirror, warnings);
+  const faces = floorFaces(g, p);
+  const rampWalls = rampSides(g, p, faces);
+  const enclosureWalls = standEnclosures(brushes, levels, g.stepUp, warnings);
+  for (const k of [...faces.overNothing].sort((a, b) => a - b)) warnings.push({ message: `${brushes[k - 1]!.id} has an open edge over nothing: a body that walks off it falls out of the map (lay a Hazard or a floor under it)`, brush: brushes[k - 1]!.id });
+  const faceWalls = mergeFaces(g, faces.pieces);
 
+  if (walk.length === 0) throw new MapCompileError('the map has no floor: lay a Floor over the field');
+  const { walls, wallBrush, blocks, blockBrush, objectives } = listWalls(g, source, half, walk, [faceWalls, rampWalls, enclosureWalls]);
+  const draft = {
+    name: source.name,
+    walk,
+    walls,
+    blocks,
+    objectives: objectives.map(({ twin: _twin, ...o }) => o),
+    bases: source.bases,
+    front: source.front,
+    armySize: source.armySize,
+    ...(source.shortcuts ? { shortcuts: true } : {}),
+    ...(source.ticketsPerSoldier === undefined ? {} : { ticketsPerSoldier: source.ticketsPerSoldier }),
+    ...(source.lobby === undefined ? {} : { lobby: source.lobby }),
+  };
+  // The game's own checks: what it would refuse, refused here, against the Brush it concerns.
+  let map: BattleMapTuning;
+  try {
+    map = parseBattleMap(draft, `map ${source.name}`, battle);
+  } catch (e) {
+    if (!(e instanceof TuningDataError)) throw e;
+    const of = (re: RegExp, ids: readonly string[]) => {
+      const hit = re.exec(e.message);
+      return hit ? ids[Number(hit[1])] : undefined;
+    };
+    const brush = of(/walk\[(\d+)\]/, surfaceBrush) ?? of(/walls\[(\d+)\]/, wallBrush) ?? of(/blocks\[(\d+)\]/, blockBrush);
+    throw new MapCompileError(`the game refuses the map: ${e.message}`, brush ? [brush] : []);
+  }
+  const arena: ArenaGeometry = { name: `battle:${map.name}`, walk: map.walk, walls: [...map.walls, ...map.blocks.flatMap(blockWalls)], spawns: [], jumpLinks: map.shortcuts ? 'shortcuts' : false };
+  return { map, warnings, surfaceBrush, wallBrush, blockBrush, arena };
+}
+
+/** Rectangles that must not overlap, and an Enclosure needs a level above its floor for its ceiling. */
+function checkBrushes(brushes: readonly Brush[], levels: readonly number[]): void {
   // Rectangles that must not overlap: a Ramp with any other Ramp, a Block with any Ramp, a Platform with a Ramp that does not stand on it.
   brushes.forEach((r, k) => {
     if (r.kind !== 'ramp') return;
@@ -192,8 +284,14 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
   brushes.forEach((b) => {
     if (b.kind === 'enclosure' && enclosureTop(b, levels) === null) throw new MapCompileError(`Enclosure ${b.id}'s ceiling is the level above its floor (${b.y}), but there is none: add a level above it`, [b.id]);
   });
+}
 
-  // What later Holes take away from each Brush that lays a floor: its cells (rect-local, 1 = taken) where a Hole at its level comes after it, by `<brush>:<level>`.
+/**
+ * What later Holes take away from each Brush that lays a floor: its cells (rect-local, 1 = taken) where a Hole at its level comes after it,
+ * by `<brush>:<level>`. Warns of a Hole that takes nothing away.
+ */
+function holeMasks(g: Grid, warnings: CompileWarning[]): Map<string, Uint8Array> {
+  const { brushes, levels, cellsOf } = g;
   const masks = new Map<string, Uint8Array>();
   brushes.forEach((b, k) => {
     if (!('rect' in b)) return;
@@ -215,8 +313,15 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
     if (!brushes.some((b, k) => k < h && floorLevels(b, levels).includes(hole.y) && 'rect' in b && overlaps(b.rect, hole.rect)))
       warnings.push({ message: `Hole ${hole.id} takes nothing away: no Brush before it lays floor at ${hole.y} under it`, brush: hole.id });
   });
+  return masks;
+}
 
-  // Paint. `own[l][c]` is 1 + the Brush whose floor stands at level l in cell c (0: none); `ramp[c]` the Ramp over cell c (-1: none).
+/**
+ * Paint: each Brush in order lays its floors; then the Ramps' wedges and the Blocks, solid whatever order they come in, cut out the floors
+ * under them. Throws where a Block stands where it may not.
+ */
+function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
+  const { brushes, levels, N, stepUp, height, levelOf, cellsOf } = g;
   const own = levels.map(() => new Int32Array(N * N));
   const ramp = new Int32Array(N * N).fill(-1);
   /** Each cell of `r` for Brush k, but those a later Hole takes away from its floor at `y` (every cell when no `y`). */
@@ -293,11 +398,25 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
       block[c] = 1;
     });
     // The Simulation stands its Walls from BLOCK_BOTTOM to its top: they must stand across a body on that floor.
-    if (lowest < Infinity && (lowest + battle.levels.height <= BLOCK_BOTTOM + EPS || b.top <= lowest + stepUp + EPS))
+    if (lowest < Infinity && (lowest + height <= BLOCK_BOTTOM + EPS || b.top <= lowest + stepUp + EPS))
       throw new MapCompileError(`Block ${b.id} stands on floor at ${lowest}, but a Block's Walls stand from ${BLOCK_BOTTOM} to its top (${b.top}): make it a Platform`, [b.id]);
   });
+  return { own, ramp, block, present: levelMasks(N, own), each };
+}
 
-  // Nothing stands in a Ramp's way from its foot to a body's height over its top.
+/** Each cell's levels as a bit mask, for the quick test that a neighbour's floors are the same as a cell's. */
+function levelMasks(N: number, own: readonly Int32Array[]): Int32Array {
+  const present = new Int32Array(N * N);
+  own.forEach((o, l) => {
+    for (let c = 0; c < N * N; c++) if (o[c]) present[c]! |= 1 << l;
+  });
+  return present;
+}
+
+/** Nothing stands in a Ramp's way from its foot to a body's height over its top. */
+function checkRampsClear(g: Grid, p: Painted): void {
+  const { brushes, levels, height } = g;
+  const { own, each } = p;
   brushes.forEach((b, k) => {
     if (b.kind !== 'ramp') return;
     each(b.rect, k, (c) => {
@@ -306,20 +425,17 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
         if (!o) continue;
         const y = levels[l]!;
         const other = brushes[o - 1]!;
-        if (y >= b.lo - EPS && y <= b.hi + battle.levels.height + EPS) throw new MapCompileError(`${other.id} lays floor at ${y} in the way of Ramp ${b.id} (${b.lo} to ${b.hi})`, [b.id, other.id]);
+        if (y >= b.lo - EPS && y <= b.hi + height + EPS) throw new MapCompileError(`${other.id} lays floor at ${y} in the way of Ramp ${b.id} (${b.lo} to ${b.hi})`, [b.id, other.id]);
       }
     });
   });
+}
 
-  // Each cell's levels as a bit mask, for the quick test that a neighbour's floors are the same as a cell's.
-  const present = new Int32Array(N * N);
-  own.forEach((o, l) => {
-    for (let c = 0; c < N * N; c++) if (o[c]) present[c]! |= 1 << l;
-  });
-
-  // Walk Surfaces: per level, each Brush's cells merged into rectangles.
-  const rects: { l: number; i0: number; j0: number; i1: number; j1: number }[][] = brushes.map(() => []);
-  if (source.mirror) own.forEach((o, l) => mergeRuns(o, N, l, rects));
+/** Walk Surfaces: per level, each Brush's cells merged into rectangles; each Ramp one sloped quad. Warns of a Brush that lays no floor. */
+function walkSurfaces(g: Grid, own: readonly Int32Array[], mirror: boolean, warnings: CompileWarning[]): { walk: WalkSurface[]; surfaceBrush: string[] } {
+  const { brushes, levels, N, xAt, zAt } = g;
+  const rects: LevelRect[][] = brushes.map(() => []);
+  if (mirror) own.forEach((o, l) => mergeRuns(o, N, l, rects));
   else own.forEach((o, l) => {
     const used = new Uint8Array(N * N);
     for (let j = 0; j < N; j++)
@@ -365,8 +481,17 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
       surfaceBrush.push(b.id);
     });
   });
+  return { walk, surfaceBrush };
+}
 
-  // Face Walls. `candidates` are the floors across a cell's side from it: the neighbour's levels, and a Ramp's end if the side is one.
+/**
+ * Face Walls under the edges of floors, and at a Ramp's ends. The floors across a cell's side from it are the neighbour's levels, and a
+ * Ramp's end if the side is one.
+ */
+function floorFaces(g: Grid, p: Painted): Faces {
+  const { brushes, levels, N, stepUp, cellsOf } = g;
+  const { own, ramp, block, present } = p;
+  const deadlyOwner = (o: number) => brushes[o - 1]!.kind === 'hazard';
   const pieces: FacePiece[] = [];
   const overNothing = new Set<number>();
   const rampEnd = (r: RampBrush, side: Side): number | null => (side === r.up ? r.hi : side === OPPOSITE[r.up] ? r.lo : null);
@@ -437,7 +562,14 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
       for (const [i, j] of cells) faceFrom(i, j, y, k + 1, dir);
     }
   });
-  // A Ramp's long sides: a face where the floor beside is higher than the slope there, and a rail or a stepped skirt where it is lower.
+  return { pieces, overNothing, across, seen };
+}
+
+/** A Ramp's long sides: a face where the floor beside is higher than the slope there, and a rail or a stepped skirt where it is lower. */
+function rampSides(g: Grid, p: Painted, faces: Faces): WallSegment[][] {
+  const { brushes, N, stepUp, cellsOf } = g;
+  const { ramp } = p;
+  const { pieces, across, seen } = faces;
   const rampWalls: WallSegment[][] = brushes.map(() => []);
   brushes.forEach((b, k) => {
     if (b.kind !== 'ramp') return;
@@ -501,10 +633,12 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
       }
     }
   });
-  const enclosureWalls = standEnclosures(brushes, levels, stepUp, warnings);
-  for (const k of [...overNothing].sort((a, b) => a - b)) warnings.push({ message: `${brushes[k - 1]!.id} has an open edge over nothing: a body that walks off it falls out of the map (lay a Hazard or a floor under it)`, brush: brushes[k - 1]!.id });
+  return rampWalls;
+}
 
-  // Merge the faces along each line, per owner, side, height range; number them per owner and side.
+/** Merge the faces along each line, per owner, side, height range; number them per owner and side. */
+function mergeFaces(g: Grid, pieces: FacePiece[]): WallSegment[][] {
+  const { brushes, xAt, zAt } = g;
   pieces.sort((p, q) => p.owner - q.owner || SIDE_ORDER[p.side] - SIDE_ORDER[q.side] || (p.axis < q.axis ? -1 : p.axis > q.axis ? 1 : 0) || p.line - q.line || p.bottom - q.bottom || p.top - q.top || p.a - q.a);
   const faceWalls: WallSegment[][] = brushes.map(() => []);
   const counts = new Map<string, number>();
@@ -525,8 +659,17 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
     faceWalls[p.owner]!.push({ id: `WALL_${id}_${p.side}${n}`, a, b: z, bottom: p.bottom, top: p.top });
     s = e;
   }
+  return faceWalls;
+}
 
-  if (walk.length === 0) throw new MapCompileError('the map has no floor: lay a Floor over the field');
+/**
+ * The field's edge Walls, then each Brush's Walls (its faces, its Ramp sides, its Enclosure's, a Rail's or a Wall's) and its Block, with
+ * the Brush of each. A mirrored map lists its Objectives and Blocks so that k and n - 1 - k are twins (ADR 0022: Team 1 breaks its ties
+ * the half-turned way).
+ */
+function listWalls(g: Grid, source: MapSource, half: number, walk: readonly WalkSurface[], byBrush: readonly (readonly WallSegment[][])[]) {
+  const { brushes } = g;
+  const [faceWalls, rampWalls, enclosureWalls] = byBrush as [WallSegment[][], WallSegment[][], WallSegment[][]];
   const ys = walk.flatMap((w) => w.points.map((p) => p.y));
   const bottom = Math.min(...ys) - BELOW;
   const top = Math.max(...ys) + EDGE_OVER;
@@ -548,7 +691,6 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
     wallBrush.push(...own.map(() => b.id));
   });
   let blockBrush = brushes.filter((b) => b.kind === 'block').map((b) => b.id);
-  // A mirrored map lists its Objectives and Blocks so that k and n - 1 - k are twins (ADR 0022: Team 1 breaks its ties the half-turned way).
   let objectives = source.objectives;
   if (source.mirror) {
     objectives = inMirrorOrder(objectives);
@@ -557,35 +699,7 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
     order.forEach((k, n) => (blocks[n] = listed[k]!));
     blockBrush = order.map((k) => blockBrush[k]!);
   }
-
-  const draft = {
-    name: source.name,
-    walk,
-    walls,
-    blocks,
-    objectives: objectives.map(({ twin: _twin, ...o }) => o),
-    bases: source.bases,
-    front: source.front,
-    armySize: source.armySize,
-    ...(source.shortcuts ? { shortcuts: true } : {}),
-    ...(source.ticketsPerSoldier === undefined ? {} : { ticketsPerSoldier: source.ticketsPerSoldier }),
-    ...(source.lobby === undefined ? {} : { lobby: source.lobby }),
-  };
-  // The game's own checks: what it would refuse, refused here, against the Brush it concerns.
-  let map: BattleMapTuning;
-  try {
-    map = parseBattleMap(draft, `map ${source.name}`, battle);
-  } catch (e) {
-    if (!(e instanceof TuningDataError)) throw e;
-    const of = (re: RegExp, ids: readonly string[]) => {
-      const hit = re.exec(e.message);
-      return hit ? ids[Number(hit[1])] : undefined;
-    };
-    const brush = of(/walk\[(\d+)\]/, surfaceBrush) ?? of(/walls\[(\d+)\]/, wallBrush) ?? of(/blocks\[(\d+)\]/, blockBrush);
-    throw new MapCompileError(`the game refuses the map: ${e.message}`, brush ? [brush] : []);
-  }
-  const arena: ArenaGeometry = { name: `battle:${map.name}`, walk: map.walk, walls: [...map.walls, ...map.blocks.flatMap(blockWalls)], spawns: [], jumpLinks: map.shortcuts ? 'shortcuts' : false };
-  return { map, warnings, surfaceBrush, wallBrush, blockBrush, arena };
+  return { walls, wallBrush, blocks, blockBrush, objectives };
 }
 
 /** One side of an Enclosure as its Wall stands: on the line `axis` = `line` (m), from `a` to `b` along it, its doorway's span (if any). */
@@ -723,12 +837,12 @@ function subtract(ranges: readonly [number, number][], cut: readonly [number, nu
 }
 
 /**
- * A mirrored source's merge (Stage 6): each row's runs of one Brush's cells at level `l`, then each run stacked with the same run in the rows
+ * A mirrored source's merge: each row's runs of one Brush's cells at level `l`, then each run stacked with the same run in the rows
  * above it, as `art/build_battle_fort.py`'s `floor_rects` does. It depends only on the cells, and the half turn maps a row's runs to its
  * turned row's and a stack to a stack, so a map whose cells are their own half turn gets Walk Surfaces that are too (row-major greedy
  * rectangles do not: they grow from the south-west). Each Brush's rectangles in row-major order of their south-west corners.
  */
-function mergeRuns(o: Int32Array, N: number, l: number, rects: { l: number; i0: number; j0: number; i1: number; j1: number }[][]): void {
+function mergeRuns(o: Int32Array, N: number, l: number, rects: LevelRect[][]): void {
   type Run = { k: number; i0: number; i1: number; j0: number };
   // The runs still open after the rows so far, by owner and span, each with the row it began in.
   let open = new Map<string, Run>();
@@ -775,7 +889,7 @@ export function mapFileText(map: BattleMapTuning): string {
   const head: string[] = [`  "name": ${line(map.name)}`, `  "front": ${line(map.front)}`, `  "armySize": ${line(map.armySize)}`];
   if (map.shortcuts) head.push(`  "shortcuts": true`);
   if (map.ticketsPerSoldier !== undefined) head.push(`  "ticketsPerSoldier": ${line(map.ticketsPerSoldier)}`);
-  // The Lobby's card (Stage 3), its parts in one order whatever order the source gave them.
+  // The Lobby's card, its parts in one order whatever order the source gave them.
   if (map.lobby !== undefined) head.push(`  "lobby": ${line(Object.fromEntries(LOBBY_KEYS.filter((k) => map.lobby![k] !== undefined).map((k) => [k, map.lobby![k]])))}`);
   head.push(`  "bases": ${line(map.bases.map((b) => [b.x, b.z]))}`);
   const body = [

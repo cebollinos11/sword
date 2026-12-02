@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { groundBelow, surfacesAt } from '../ground';
 import { loadTuningData, parseArena } from '../../tuning';
-import { groundBelow, surfacesAt } from '../arena';
 import type { ArenaGeometry, SpawnPoint } from '../../tuning';
 import { hashValue } from '../hash';
 import { assembleArena, DEFAULT_GEN_PARAMS, generateArena, generateLayout, GREYBOX_KIT, judgeArena, MAX_ATTEMPTS, MIN_SPAWN_GAP, type Layout } from './index';

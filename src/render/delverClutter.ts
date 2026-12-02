@@ -16,10 +16,11 @@
  */
 import * as THREE from 'three';
 import { PROP_LOOKS, type MaterialLook } from '../mapEditor/look';
-import type { Rect } from '../mapEditor/source';
+import type { Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
 import { PASSAGE_STOREY, type DelverHall, type DelverHallKind, type FloorPlan } from '../sim/delver/plan';
+import { lerp } from '../sim/vec';
 import { MeshBuckets } from './meshBuckets';
 import { vary } from './mapProps';
 
@@ -548,7 +549,6 @@ function shadeOf(c: Clutter): THREE.Mesh | null {
     tri(a, b, cc, rgb, aa, ab, ac);
     tri(a, cc, d, rgb, aa, ac, ad);
   };
-  const lerp = (p: P3, q: P3, t: number): P3 => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, z: p.z + (q.z - p.z) * t });
   /** A strand from p to q, `w` wide across `n` (its plane's normal). */
   const strand = (p: P3, q: P3, n: P3, w: number, rgb: readonly number[], alpha: number) => {
     const dx = q.x - p.x;

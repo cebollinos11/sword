@@ -1,8 +1,7 @@
 /**
- * The Big Battle bench (/sword/#/editor/bench, dev server only): docs/plans/big-battle.md Stage 0. Three scenes, each
+ * The Big Battle bench (/sword/#/editor/bench, dev server only): docs/plans/big-battle.md Stage 0. Two scenes, each
  * run for a fixed time, reporting the mean and 99th-percentile ms per Tick or per frame as a Markdown table:
  *  - Fighters: N full AI Fighters in a melee through `stepMatch`, plus a 15-Tick Rollback at each N (benchCore.ts);
- *  - Crowd: the throwaway Crowd step prototype for 400 Soldiers at three staggers, plus hash and snapshot costs;
  *  - Render: 400 instanced billboards (one draw per Team, placeholder texture) around N skinned Bodies posed from a
  *    recorded melee, seen through the third-person camera in the middle of the crowd.
  * Nothing here ships: the Editor only imports it in dev.
@@ -14,13 +13,10 @@ import { defaultBody, preloadBody } from '../render/bodyModel';
 import { drawnPose, fighterColours, FighterView } from '../render/fighterView';
 import { Stage } from '../render/stage';
 import { placeThirdPersonCamera } from '../render/thirdPersonCamera';
-import { benchCrowd, benchFighters, DEFAULT_CROWD, meleeMatch, stats, type Stats } from './benchCore';
-import { benchSquads, DEFAULT_SQUADS } from './benchSquads';
+import { benchFighters, meleeMatch, stats, type Stats } from './benchCore';
 
 const FIGHTER_COUNTS = [8, 16, 24, 32, 40];
 const FIGHTER_TICKS = 600;
-const CROWD_STAGGERS = [6, 3, 1];
-const CROWD_TICKS = 3600;
 const SOLDIERS = 400;
 const RENDER_WARMUP_MS = 1000;
 const RENDER_MEASURE_MS = 4000;
@@ -73,28 +69,6 @@ export function startBench(container: HTMLElement, tuning: TuningData): void {
       await pause();
       const r = benchFighters(tuning, n, FIGHTER_TICKS);
       lines.push(`| ${n} | ${ms(r.ai)} | ${ms(r.tick)} | ${ms(r.onlineTick)} | ${ms(r.rollback)}${r.deterministic ? '' : ' (DIVERGED)'} | ${ms(r.hash)} | ${r.alive} |`);
-    }
-    lines.push('');
-  };
-
-  const crowd = async () => {
-    lines.push(`## Crowd prototype (${SOLDIERS} Soldiers, ${CROWD_TICKS} Ticks; ms, mean / p99)\n`, '| stagger (rate) | step per Tick | hashValue (plain arrays) | FNV over bytes | snapshot (typed) | snapshot (plain) | alive at end |', '|---|---|---|---|---|---|---|');
-    for (const stagger of CROWD_STAGGERS) {
-      show(`Crowd stagger ${stagger}`);
-      await pause();
-      const r = benchCrowd({ ...DEFAULT_CROWD, perTeam: SOLDIERS / 2, stagger }, CROWD_TICKS);
-      lines.push(`| ${stagger} (${60 / stagger} Hz) | ${ms(r.step)} | ${ms(r.hashPlain)} | ${ms(r.hashBytes)} | ${ms(r.snapshotTyped)} | ${ms(r.snapshotPlain)} | ${r.alive.join(' v ')}${r.deterministic ? '' : ' (DIVERGED)'} |`);
-    }
-    lines.push('');
-  };
-
-  const squads = async () => {
-    lines.push('## Squad Crowd prototype (docs/plans/battle-objectives.md Stage 0; ms, mean / p99)\n', '| per Team | Squads | build once | Tick (march) | Tick (melee) | 15-Tick Rollback (march) | 15-Tick Rollback (melee) |', '|---|---|---|---|---|---|---|');
-    for (const perTeam of [100, 200, 300]) {
-      show(`Squads ${perTeam} v ${perTeam}`);
-      await pause();
-      const r = benchSquads({ ...DEFAULT_SQUADS, perTeam }, CROWD_TICKS);
-      lines.push(`| ${perTeam} | ${r.squads} | ${r.buildMs.toFixed(1)} | ${ms(r.stepMarch)} | ${ms(r.stepMelee)} | ${ms(r.rollbackMarch)} | ${ms(r.rollbackMelee)}${r.deterministic ? '' : ' (DIVERGED)'} |`);
     }
     lines.push('');
   };
@@ -156,13 +130,9 @@ export function startBench(container: HTMLElement, tuning: TuningData): void {
   };
 
   button('Fighters', fighters);
-  button('Crowd', crowd);
-  button('Squads', squads);
   button('Render', render);
   button('All', async () => {
     await fighters();
-    await crowd();
-    await squads();
     await render();
   });
   stage.draw();

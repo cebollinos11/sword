@@ -9,10 +9,10 @@ import { saveJsonFile } from '../../editor/save';
 import type { TuningData } from '../../tuning';
 import { ROOM_DOOR_MAX, ROOM_KINDS, type DrawnRoom, type RoomKind } from '../../tuning/delverRooms';
 import type { MapEditorSession } from '../session';
-import { EDIT_TOP, editOrigin, editSource, isFixed, looseRoomParts, newRoomMeta, ROOM_ENCLOSURE, ROOM_SNAP, roomFileText, roomFromSource, roomParts, roomStub, type RoomMeta } from '../room';
+import { EDIT_TOP, editOrigin, editSource, isFixed, looseRoomParts, newRoomMeta, ROOM_ENCLOSURE, ROOM_SNAP, roomFileText, roomFromSource, roomParts, roomStub, type RoomMeta } from '../../map/room';
 import { checkRoom, roomCheckText, type RoomCheck } from '../roomCheck';
 import type { WalkLeg } from '../navWalk';
-import { SIDES, type Brush, type Rect, type Side } from '../source';
+import { SIDES, type Brush, type Rect, type Side } from '../../map/source';
 import { boundsOf } from '../session';
 
 /** The drawn room files bundled from `data/delver/rooms/`, keyed by file name. */

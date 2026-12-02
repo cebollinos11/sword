@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseTuningData, parseUpgrades, type TuningData } from '../tuning';
 import { flatFloors } from './delver/flat.testdata';
-import { buyRefusal, floorDuel, killXp } from './delverRun';
+import { buyRefusal, floorDuel, killXp, type KillTick } from './delverRun';
 import { floorOf } from './delver/world';
 import { addItem, holdInventory, inventoryMods, slotSizes, startingInventory, upgradeEffects, withStartingRelics, xpSpent, type Inventory } from './inventory';
 import { foldMods, scaleEffects } from './mods';
@@ -57,7 +57,7 @@ describe('XP earned by kills (killXp)', () => {
   const death = (fighter: number) => ({ type: 'Death', fighter, cause: 'Hit' }) as const;
   const earned = (soldier: number, floor: number, by = 0) => {
     const fighters = bound(soldier);
-    return killXp(shipped, m.config, floor, [hit(by, 3), death(3)], fighters, fighters, crowd, BOSS_SOLDIER, undefined).map((g) => g.amount);
+    return killXp(shipped, m.config, { floor, events: [hit(by, 3), death(3)], before: fighters, after: fighters, crowd, boss: BOSS_SOLDIER, traitors: undefined }).map((g) => g.amount);
   };
 
   it('earns a Plain, Elite, Boss escort and Boss kill its rank times its tier, on each tier', () => {
@@ -77,7 +77,7 @@ describe('XP earned by kills (killXp)', () => {
 
   it('earns nothing for a death to no party blow, or for a Team 0 death', () => {
     const fighters = bound(0);
-    const none = (events: Parameters<typeof killXp>[3]) => killXp(shipped, m.config, 1, events, fighters, fighters, crowd, BOSS_SOLDIER, undefined);
+    const none = (events: KillTick['events']) => killXp(shipped, m.config, { floor: 1, events, before: fighters, after: fighters, crowd, boss: BOSS_SOLDIER, traitors: undefined });
     expect(none([death(3)])).toEqual([]);
     expect(none([hit(4, 3), death(3)])).toEqual([]);
     expect(none([hit(3, 1), death(1)])).toEqual([]);
@@ -89,7 +89,7 @@ describe('XP earned by kills (killXp)', () => {
     const slot = tm.config.teams.length;
     const record: TraitorState = { soldier: 2, warband: 1, deaths: 0, floorDeaths: 0, taken: 1, next: 0, kills: 0 };
     const fighters = tm.duel.fighters.map((f, i) => (i === slot ? { ...f, team: 1, position: { x: 3, z: 4 }, y: 1 } : f));
-    const gains = killXp(shipped, tm.config, 1, [hit(0, slot), death(slot)], fighters, fighters, crowd, BOSS_SOLDIER, [record]);
+    const gains = killXp(shipped, tm.config, { floor: 1, events: [hit(0, slot), death(slot)], before: fighters, after: fighters, crowd, boss: BOSS_SOLDIER, traitors: [record] });
     expect(gains).toEqual([{ amount: 25, at: { x: 3, y: 1, z: 4 } }]);
   });
 });

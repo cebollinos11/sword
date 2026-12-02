@@ -1,0 +1,286 @@
+/**
+ * The Floor plan's geometry (docs/plans/delver.md): the pure cuts the planner makes from rects and routes, with no picks and no state.
+ * A set piece's frame and its Uphill, Spiral and drawn-room geometry, a Passage's pieces from its route, a Hall's floor seen from above,
+ * and the walking distances the kinds and patrols are chosen by. `plan.ts` re-exports the public ones.
+ */
+import type { Brush, Rect, Side } from '../../map/source';
+import { framedRoom, type DrawnRoom } from '../../tuning/delverRooms';
+import { doorSpan, LEDGE_WIDE, LEVEL_RISE, MAX_SLOPE, SPIRAL_FOOT, SPIRAL_HALF, UPHILL_FOOT, UPHILL_TOP } from './dims';
+import { DIRS, opposite, SIDES } from './lattice';
+import type { DelverRoom, DelverStep, DelverTier, PassagePiece, PassageShape } from './plan';
+
+/**
+ * A set piece's frame (Stage 7f): its geometry is written for base wall s with the turn counter-clockwise (the walls in turn s, e, n, w), in a frame
+ * whose rects are the world's mirrored (x negated, for `turn` 1) and then turned a quarter counter-clockwise `k` times (base e 1, n 2, w 3). Negating and
+ * swapping keep whole and odd metres, so a rect cut in the frame is the rect the world would cut.
+ */
+interface Frame {
+  /** The Hall's rect in the frame. */
+  readonly r: Rect;
+  /** A frame rect, and a frame side, in the world. */
+  rect(q: Rect): Rect;
+  side(d: Side): Side;
+}
+function frameOf(world: Rect, base: number, turn: 0 | 1): Frame {
+  // The quarter turns from s to `base` counter-clockwise: s 0, e 1, n 2, w 3.
+  const k = [2, 1, 0, 3][base]!;
+  const ccw = (q: Rect): Rect => ({ x0: -q.z1, z0: q.x0, x1: -q.z0, z1: q.x1 });
+  const cw = (q: Rect): Rect => ({ x0: q.z0, z0: -q.x1, x1: q.z1, z1: -q.x0 });
+  const mirror = (q: Rect): Rect => ({ x0: -q.x1, z0: q.z0, x1: -q.x0, z1: q.z1 });
+  let r = world;
+  for (let i = 0; i < k; i++) r = cw(r);
+  if (turn === 1) r = mirror(r);
+  // Sides as indices n 0, e 1, s 2, w 3: a counter-clockwise quarter turn takes n to w (d + 3), a mirror swaps e and w.
+  return {
+    r,
+    rect: (q) => {
+      let o = turn === 1 ? mirror(q) : q;
+      for (let i = 0; i < k; i++) o = ccw(o);
+      return o;
+    },
+    side: (d) => {
+      let i = SIDES.indexOf(d);
+      if (turn === 1 && i % 2 === 1) i = opposite(i);
+      return SIDES[(i + 3 * k) % 4]!;
+    },
+  };
+}
+
+/** A Spiral's four walls in climbing order (Stage 7f): its base wall (the well's door), then each wall in its turn (counter-clockwise seen from above for turn 0). */
+export function spiralOrder(base: Side, turn: 0 | 1): Side[] {
+  const b = SIDES.indexOf(base);
+  return [0, 1, 2, 3].map((j) => SIDES[(b + j * (turn === 0 ? 3 : 1)) % 4]!);
+}
+
+/**
+ * An Uphill's geometry in Hall rect `world` (Stage 7f) with its high end on side `up` (an index), `rise` levels, its high landing at `y`: the low landing, the
+ * Ramp and the high landing, and the high landing's middle (the Hall's centre); null when the Ramp would be steeper than `MAX_SLOPE`.
+ */
+export function uphillGeometry(world: Rect, up: number, rise: 1 | 2, y: number): { low: Rect; high: Rect; step: DelverStep; cx: number; cz: number } | null {
+  const fr = frameOf(world, opposite(up), 0);
+  const { x0, z0, x1, z1 } = fr.r;
+  if (z1 - UPHILL_TOP - (z0 + UPHILL_FOOT) < (rise * LEVEL_RISE) / MAX_SLOPE) return null;
+  const centre = fr.rect({ x0: (x0 + x1) / 2, z0: z1 - UPHILL_TOP / 2, x1: (x0 + x1) / 2, z1: z1 - UPHILL_TOP / 2 });
+  return {
+    low: fr.rect({ x0, z0, x1, z1: z0 + UPHILL_FOOT }),
+    high: fr.rect({ x0, z0: z1 - UPHILL_TOP, x1, z1 }),
+    step: { rect: fr.rect({ x0, z0: z0 + UPHILL_FOOT, x1, z1: z1 - UPHILL_TOP }), lo: y - rise * LEVEL_RISE, hi: y, up: SIDES[up]! },
+    cx: centre.x0,
+    cz: centre.z0,
+  };
+}
+
+/**
+ * A Spiral's ledge in Hall rect `world` (Stage 7f) from base wall `base` (an index) in turn `turn`, its well at `y`: the five landings and the five Ramps in
+ * climbing order; null when a half is under `SPIRAL_HALF` or a Ramp would be steeper than `MAX_SLOPE`. Written for base s, turn 0 (the ledge up the east
+ * wall, along the north and down the west), then put in the world by `frameOf`.
+ */
+export function spiralGeometry(world: Rect, base: number, turn: 0 | 1, y: number): { landings: DelverTier[]; steps: DelverStep[] } | null {
+  const fr = frameOf(world, base, turn);
+  const { x0, z0, x1, z1 } = fr.r;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  if ((x1 - x0) / 2 < SPIRAL_HALF || (z1 - z0) / 2 < SPIRAL_HALF) return null;
+  const L = LEDGE_WIDE;
+  const [a1, b1] = doorSpan(cz);
+  const [a3, b3] = doorSpan(cx);
+  const full = LEVEL_RISE / MAX_SLOPE;
+  const halfRun = LEVEL_RISE / 2 / MAX_SLOPE;
+  if (a1 - (z0 + SPIRAL_FOOT) < full || z1 - L - b1 < halfRun || x1 - L - b3 < halfRun || a3 - (x0 + L) < halfRun) return null;
+  const R = LEVEL_RISE;
+  const H = LEVEL_RISE / 2;
+  const tier = (q: Rect, dy: number): DelverTier => ({ rect: fr.rect(q), level: (y + dy) / LEVEL_RISE, y: y + dy });
+  const ramp = (q: Rect, lo: number, hi: number, up: Side): DelverStep => ({ rect: fr.rect(q), lo: y + lo, hi: y + hi, up: fr.side(up) });
+  const landings = [
+    tier({ x0: x1 - L, z0: a1, x1, z1: b1 }, R),
+    tier({ x0: x1 - L, z0: z1 - L, x1, z1 }, R + H),
+    tier({ x0: a3, z0: z1 - L, x1: b3, z1 }, 2 * R),
+    tier({ x0, z0: z1 - L, x1: x0 + L, z1 }, 2 * R + H),
+    tier({ x0, z0: a1, x1: x0 + L, z1: b1 }, 3 * R),
+  ];
+  const steps = [
+    ramp({ x0: x1 - L, z0: z0 + SPIRAL_FOOT, x1, z1: a1 }, 0, R, 'n'),
+    ramp({ x0: x1 - L, z0: b1, x1, z1: z1 - L }, R, R + H, 'n'),
+    ramp({ x0: b3, z0: z1 - L, x1: x1 - L, z1 }, R + H, 2 * R, 'w'),
+    ramp({ x0: x0 + L, z0: z1 - L, x1: a3, z1 }, 2 * R, 2 * R + H, 'w'),
+    ramp({ x0, z0: b1, x1: x0 + L, z1: z1 - L }, 2 * R + H, 3 * R, 's'),
+  ];
+  return { landings, steps };
+}
+
+/**
+ * A drawn room placed in Hall `id` (Stage 7g): `room` in frame `frame`, moved to `rect`'s centre (the frame's half is the rect's) and up to floor height `y`.
+ * Its Brushes keep their order, their ids become `<hall>-<brush id>`, every height is raised by `y` and every Block stands to the Hall's ceiling.
+ */
+export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Rect, y: number): DelverRoom {
+  const fr = framedRoom(room, frame);
+  const ox = (rect.x0 + rect.x1) / 2;
+  const oz = (rect.z0 + rect.z1) / 2;
+  const top = y + room.top;
+  const mv = (q: Rect): Rect => ({ x0: q.x0 + ox, z0: q.z0 + oz, x1: q.x1 + ox, z1: q.z1 + oz });
+  const pt = (p: { x: number; z: number }) => ({ x: p.x + ox, z: p.z + oz });
+  const brushes: Brush[] = fr.brushes.map((b): Brush => {
+    const bid = `${id}-${b.id}`;
+    switch (b.kind) {
+      case 'platform':
+        return { ...b, id: bid, rect: mv(b.rect), top: b.top + y };
+      case 'block':
+        return { ...b, id: bid, rect: mv(b.rect), top };
+      case 'ramp':
+        return { ...b, id: bid, rect: mv(b.rect), lo: b.lo + y, hi: b.hi + y };
+      case 'rail':
+        return { ...b, id: bid, a: pt(b.a), b: pt(b.b), y: b.y + y };
+      case 'wall':
+        return { ...b, id: bid, a: pt(b.a), b: pt(b.b), bottom: b.bottom + y, top: b.top + y };
+      case 'hole':
+      case 'hazard':
+      case 'floor':
+      case 'deck':
+        return { ...b, id: bid, rect: mv(b.rect), y: b.y + y };
+      case 'enclosure':
+        return { ...b, id: bid, rect: mv(b.rect), y: b.y + y };
+    }
+  });
+  const steps: DelverStep[] = brushes.flatMap((b) => (b.kind === 'ramp' ? [{ rect: b.rect, lo: b.lo, hi: b.hi, up: b.up }] : []));
+  const lava = brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b.rect] : []));
+  return { kind: 'room', name: room.name, frame, half: fr.half, doorways: fr.doorways, steps, lava, brushes, top: room.top, centre: [ox + fr.centre[0], oz + fr.centre[1]], shift: [0, 0] };
+}
+
+export interface Edge {
+  readonly to: number;
+  readonly w: number;
+}
+
+/**
+ * Walking distances from `sources` over `adj` by an O(n^2) Dijkstra: the unvisited node of least distance is taken next,
+ * ties by the lower index, and a node's predecessor is the first one that reached its final distance.
+ */
+export function dijkstra(adj: readonly (readonly Edge[])[], sources: readonly number[]): { dist: number[]; pred: number[] } {
+  const n = adj.length;
+  const dist = new Array<number>(n).fill(Infinity);
+  const pred = new Array<number>(n).fill(-1);
+  const done = new Array<boolean>(n).fill(false);
+  for (const s of sources) dist[s] = 0;
+  for (;;) {
+    let u = -1;
+    for (let v = 0; v < n; v++) if (!done[v] && dist[v]! < Infinity && (u < 0 || dist[v]! < dist[u]!)) u = v;
+    if (u < 0) break;
+    done[u] = true;
+    for (const e of adj[u]!) {
+      if (!done[e.to] && dist[u]! + e.w < dist[e.to]!) {
+        dist[e.to] = dist[u]! + e.w;
+        pred[e.to] = u;
+      }
+    }
+  }
+  return { dist, pred };
+}
+
+/** A point on a Floor (m). */
+export interface Pt {
+  readonly x: number;
+  readonly z: number;
+}
+
+/**
+ * The route a Passage takes: the side of `a` it leaves by and the centre line it runs on there (an x for n or s, a z for e or w), the same at
+ * `b`, and its corners' centres from `a`'s end to `b`'s (none: straight).
+ */
+export interface PassageRoute {
+  readonly sideA: Side;
+  readonly lineA: number;
+  readonly sideB: Side;
+  readonly lineB: number;
+  readonly corners: readonly Pt[];
+}
+
+const sidePoint = (r: Rect, side: Side, line: number): Pt =>
+  side === 'e' ? { x: r.x1, z: line } : side === 'w' ? { x: r.x0, z: line } : side === 'n' ? { x: line, z: r.z1 } : { x: line, z: r.z0 };
+/** The direction (0 n, 1 e, 2 s, 3 w) from `p` to `q`, which differ on one axis only; `fallback` when they are the same point. */
+const dirOf = (p: Pt, q: Pt, fallback: number): number => (q.z === p.z ? (q.x > p.x ? 1 : q.x < p.x ? 3 : fallback) : q.z > p.z ? 0 : 2);
+const stepBy = (p: Pt, d: number, m: number): Pt => ({ x: p.x + DIRS[d]!.di * m, z: p.z + DIRS[d]!.dj * m });
+
+/**
+ * A Passage's pieces, from `a`'s end to `b`'s (docs/plans/delver.md, Stage 7a): the legs run between consecutive route points (a's side, the
+ * corners, b's side), a leg stopping at a Hall's side or at a corner square's edge, and a corner is a `w` x `w` square on its point. A flat
+ * Passage (`ya` = `yb`) is flat throughout; a sloped one has exactly one sloped leg (the only leg of a straight one, the leg at the lower end of an
+ * L, the middle leg of an S or Z): the pieces before it stand at `ya`, those after at `yb`, and every corner is level.
+ */
+export function passagePieces(a: Rect, b: Rect, route: PassageRoute, w: number, ya: number, yb: number): PassagePiece[] {
+  const half = w / 2;
+  const pts: Pt[] = [sidePoint(a, route.sideA, route.lineA), ...route.corners, sidePoint(b, route.sideB, route.lineB)];
+  const dirs: number[] = [];
+  for (let k = 0; k + 1 < pts.length; k++) dirs.push(dirOf(pts[k]!, pts[k + 1]!, SIDES.indexOf(route.sideA)));
+  const legs = dirs.length;
+  const sloped = ya === yb ? -1 : legs === 1 ? 0 : legs === 2 ? (ya < yb ? 0 : 1) : 1;
+  const level = (l: number) => (sloped < 0 || l < sloped ? ya : yb);
+  const out: PassagePiece[] = [];
+  for (let l = 0; l < legs; l++) {
+    const d = dirs[l]!;
+    const start = l === 0 ? pts[0]! : stepBy(pts[l]!, d, half);
+    const end = l === legs - 1 ? pts[legs]! : stepBy(pts[l + 1]!, d, -half);
+    const rect: Rect =
+      d % 2 === 1
+        ? { x0: Math.min(start.x, end.x), z0: start.z - half, x1: Math.max(start.x, end.x), z1: start.z + half }
+        : { x0: start.x - half, z0: Math.min(start.z, end.z), x1: start.x + half, z1: Math.max(start.z, end.z) };
+    out.push({ rect, corner: false, axis: d % 2 === 1 ? 'x' : 'z', from: SIDES[opposite(d)]!, to: SIDES[d]!, y0: l === sloped ? ya : level(l), y1: level(l) });
+    if (l < legs - 1) {
+      const c = pts[l + 1]!;
+      const y = level(l);
+      out.push({ rect: { x0: c.x - half, z0: c.z - half, x1: c.x + half, z1: c.z + half }, corner: true, axis: d % 2 === 1 ? 'x' : 'z', from: SIDES[opposite(d)]!, to: SIDES[dirs[l + 1]!]!, y0: y, y1: y });
+    }
+  }
+  return out;
+}
+
+/** The shape of a route's pieces: the corners' count, and for two a Z when the first turn, walking from `a`, is clockwise, else an S. */
+export function shapeOf(pieces: readonly PassagePiece[]): PassageShape {
+  const legs = pieces.filter((q) => !q.corner);
+  if (legs.length === 1) return 'straight';
+  if (legs.length === 2) return 'L';
+  const d0 = SIDES.indexOf(legs[0]!.to);
+  const d1 = SIDES.indexOf(legs[1]!.to);
+  return d1 === (d0 + 1) % 4 ? 'Z' : 'S';
+}
+
+export const boundsOf = (pieces: readonly PassagePiece[]): Rect => ({
+  x0: Math.min(...pieces.map((q) => q.rect.x0)),
+  z0: Math.min(...pieces.map((q) => q.rect.z0)),
+  x1: Math.max(...pieces.map((q) => q.rect.x1)),
+  z1: Math.max(...pieces.map((q) => q.rect.z1)),
+});
+
+/** Whether `p` and `q` are at least `c` apart on an axis (x-gap or z-gap at least `c`); c 0: they touch or are apart, but do not overlap. */
+export const apartBy = (p: Rect, q: Rect, c: number): boolean => Math.max(p.x0 - q.x1, q.x0 - p.x1) >= c || Math.max(p.z0 - q.z1, q.z0 - p.z1) >= c;
+
+/** The even metre nearest `v`, the lower on a tie: a pillar is centred on one, so its edges are on odd metres, off the fields' 2 m dots. */
+export const ev = (v: number): number => 2 * Math.ceil((v - 1) / 2);
+
+/**
+ * A Hall's floor seen from above (docs/plans/delver.md, Stage 7b): `rect` cut into z-bands at every solid's z-edges, ascending; in each band the x-runs a
+ * solid does not cover, ascending; a band merges into the one before when their runs are the same. So a rect gives [rect], an L, T or cross its bands
+ * south first, and a ring its south, west, east and north rects.
+ */
+export function floorRects(rect: Rect, solids: readonly Rect[]): Rect[] {
+  const edges = [rect.z0, rect.z1];
+  for (const q of solids) for (const z of [q.z0, q.z1]) if (z > rect.z0 && z < rect.z1) edges.push(z);
+  edges.sort((a, b) => a - b);
+  const cuts = edges.filter((z, k) => k === 0 || z !== edges[k - 1]);
+  const bands: { z0: number; z1: number; runs: [number, number][] }[] = [];
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const z0 = cuts[k]!;
+    const z1 = cuts[k + 1]!;
+    const covering = solids.filter((q) => q.z0 <= z0 && q.z1 >= z1).sort((a, b) => a.x0 - b.x0);
+    const runs: [number, number][] = [];
+    let at = rect.x0;
+    for (const q of covering) {
+      if (q.x0 > at) runs.push([at, Math.min(q.x0, rect.x1)]);
+      at = Math.max(at, q.x1);
+    }
+    if (at < rect.x1) runs.push([at, rect.x1]);
+    const prev = bands[bands.length - 1];
+    if (prev && prev.runs.length === runs.length && prev.runs.every((r, m) => r[0] === runs[m]![0] && r[1] === runs[m]![1])) prev.z1 = z1;
+    else bands.push({ z0, z1, runs });
+  }
+  return bands.flatMap((b) => b.runs.map(([x0, x1]) => ({ x0, z0: b.z0, x1, z1: b.z1 })));
+}

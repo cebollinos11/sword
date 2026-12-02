@@ -4,9 +4,9 @@
  * node stands; and leading through an Enclosure's doorway.
  */
 import { describe, expect, it } from 'vitest';
-import { compileMap } from '../mapEditor/compile';
+import { compileMap } from '../map/compile';
 import { GROUND, withBrushes } from '../mapEditor/sample.testdata';
-import type { EnclosureBrush } from '../mapEditor/source';
+import type { EnclosureBrush } from '../map/source';
 import { loadTuningData } from '../tuning';
 import { battlefieldOf, battleMapOf, destinationFields, distanceTo, fieldDistance, groundOf } from '.';
 

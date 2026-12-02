@@ -8,7 +8,7 @@
  * model needs no texture of its own and the game's loading path is the shipped maps'. The colour is the material's own (the texture only adds
  * its detail, `applyTriplanar`).
  */
-import type { Brush, HazardKind, MapMaterial, MapSource } from './source';
+import type { Brush, HazardKind, MapMaterial, MapSource } from '../map/source';
 
 /** How a material is drawn: its name in the model (which says its texture), its colour, and its glow (emissive colour and strength), if any. */
 export interface MaterialLook {

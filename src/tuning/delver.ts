@@ -89,7 +89,7 @@ export interface GalleryPiece {
 export interface DelverSetPiecesTuning {
   /** Per Run tier (the last for any deeper tier): the chance (in 100) that a Hall is rolled for a set piece. Non-empty. */
   readonly percent: readonly number[];
-  /** The weights of a Lava Bridge, an Uphill, a Spiral and a drawn room (Stage 7g; the rooms picked evenly within it) (whole, at least 0, summing to at least 1). */
+  /** The weights of a Lava Bridge, an Uphill, a Spiral and a drawn room (the rooms picked evenly within it) (whole, at least 0, summing to at least 1). */
   readonly weights: { readonly cross: number; readonly uphill: number; readonly spiral: number; readonly room: number };
 }
 
@@ -107,7 +107,7 @@ export interface DelverLavaTuning {
 }
 
 /**
- * A Hall's vertical features (docs/plans/delver.md, Stage 7c). `percent` 0 makes every Floor as 7b's (no split or pit, no pick made).
+ * A Hall's vertical features (docs/plans/delver.md, Stage 7c). `percent` 0 gives no Hall a split or pit (and no pick is made).
  */
 export interface DelverFeaturesTuning {
   /** The chance (in 100) that a one-cell Hall with no gallery is picked for a split or a pit. */
@@ -154,7 +154,7 @@ export interface DelverLevelsTuning {
   readonly galleryPercent: number;
 }
 
-/** Galleries (docs/plans/delver.md, Stage 7c), each a chance in 100. `wrapPercent` 0 and `stairPercent` 0 make every gallery as Stage 6's. */
+/** Galleries (docs/plans/delver.md, Stage 7c), each a chance in 100. `wrapPercent` 0 and `stairPercent` 0 mean no gallery wraps and none is picked as a stairwell. */
 export interface DelverGalleriesTuning {
   /** The chance that a gallery wraps onto the next wall (an L) when an L fits. */
   readonly wrapPercent: number;
@@ -698,12 +698,8 @@ export function floorTroopCount(delver: Pick<DelverTuning, 'troops' | 'warbands'
   return all + eliteRelicSets(delver).length * plain;
 }
 
-/**
- * Parse and validate `delver`; `fieldSize` is the Battle's field side (`battle.field.size`), which the lattice must fit, and `battle` the parsed
- * Battle Tuning, for the Troop names, `squad.size` and the Pool the Attack Slots must fit.
- */
-export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<BattleTuning, 'squad' | 'bubble' | 'crowd' | 'soldier'>, names: DelverNames): DelverTuning {
-  const root = record(raw, 'delver');
+/** The Run's shape and the Floors' flow cell: the scalars of `delver` read first. */
+function parseRunShape(root: Record<string, unknown>) {
   const flowCell = finiteNumber(root, 'flowCell', 'delver');
   if (flowCell <= 0) fail('delver.flowCell', 'a positive number', flowCell);
   // The Floor generator keeps every Hall Wall on an odd metre so none runs through a 2 m cell centre; that rule is written for a 2 m cell.
@@ -714,6 +710,11 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   if (descendSeconds < 0) fail('delver.descendSeconds', 'a number of seconds, not negative', descendSeconds);
   const tiers = whole(root, 'tiers', 'delver', 1);
   const floorsPerTier = whole(root, 'floorsPerTier', 'delver', 1);
+  return { flowCell, fireRadius, descendSeconds, tiers, floorsPerTier };
+}
+
+/** How Warbands see, hear, chase and give up on the party. */
+function parseSenses(root: Record<string, unknown>) {
   const sight = positive(root, 'sight', 'delver');
   const sightCone = positive(root, 'sightCone', 'delver');
   if (sightCone > 360) fail('delver.sightCone', 'at most 360 (degrees)', sightCone);
@@ -726,6 +727,11 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const chaseSpeed = positive(root, 'chaseSpeed', 'delver');
   const closeIn = positive(root, 'closeIn', 'delver');
   const arrive = positive(root, 'arrive', 'delver');
+  return { sight, sightCone, sense, hearing, leash, forgetSeconds, stairsClear, chaseSpeed, closeIn, arrive };
+}
+
+/** How full a Floor's posts and patrols are, the Attack Slots per Bubble count and each tier's Soldier HP. */
+function parseFill(root: Record<string, unknown>, tiers: number, battle: Pick<BattleTuning, 'bubble'>) {
   const postFill = percent(root, 'postFill', 'delver');
   const patrolFill = percent(root, 'patrolFill', 'delver');
   const elitePosts = root.elitePosts === undefined ? 1 : whole(root, 'elitePosts', 'delver', 0);
@@ -745,6 +751,11 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     if (typeof h !== 'number' || !Number.isFinite(h) || h <= 0) fail(`delver.tierHp[${i}]`, 'a positive number', h);
     return h;
   });
+  return { postFill, patrolFill, elitePosts, perPlayerSoldiers, attackSlots, tierHp };
+}
+
+/** The Troops (Prefabs), how a Floor draws them, and each tier's Warband templates, checked against each other. */
+function parseRoster(root: Record<string, unknown>, tiers: number, battle: Pick<BattleTuning, 'squad' | 'crowd' | 'soldier'>, names: DelverNames) {
   const troops = parsePrefabs(root.troops, battle, names, tiers);
   // Every tier's template rows need a Prefab to fill them.
   for (let tier = 1; tier <= tiers; tier++)
@@ -793,9 +804,11 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   });
   const floorTroops = floorTroopCount({ troops, warbands });
   if (floorTroops > MAX_FLOOR_TROOPS) fail('delver.troops', `at most ${MAX_FLOOR_TROOPS} Floor Troops (every Variant, and each non-Boss Variant again per distinct elite Relic set), got ${floorTroops}`, floorTroops);
-  const f = record(root.floor, 'delver.floor');
-  const w = 'delver.floor';
+  return { troops, prefabsPerFloor, rarityMix, sizeHp, skillTints, warbands };
+}
 
+/** The lattice of Halls (`delver.floor`): its size, the gaps between cells, the Halls' half sizes and the Passages' widths, which must fit the field. */
+function parseLattice(f: Record<string, unknown>, w: string, fieldSize: number, flowCell: number) {
   const cols = whole(f, 'cols', w, 2);
   const rows = whole(f, 'rows', w, 2);
   const rooms = whole(f, 'rooms', w, 2);
@@ -821,19 +834,22 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   for (const [key, n] of [['cols', cols], ['rows', rows]] as const) {
     if (((n - 1) * maxGap) / 2 + halfSize[1] + 2 > fieldSize / 2) fail(`${w}.${key}`, `small enough that the lattice fits the ${fieldSize} m field`, n);
   }
+  return { cols, rows, rooms, gaps, halfSize, minPassage, passage, minGap };
+}
 
-  const restEvery = root.restEvery === undefined ? undefined : whole(root, 'restEvery', 'delver', 1);
+/** How many Halls each tier's Floors have (`delver.tierRooms`), each 2 to the lattice's cell count; undefined: `floor.rooms` for every tier. */
+function parseTierRooms(root: Record<string, unknown>, tiers: number, cells: number): number[] | undefined {
+  if (root.tierRooms === undefined) return undefined;
+  const list = array(root.tierRooms, 'delver.tierRooms');
+  if (list.length !== tiers) fail('delver.tierRooms', `${tiers} whole numbers (one per tier)`, root.tierRooms);
+  return list.map((n, i) => {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 2 || n > cells) fail(`delver.tierRooms[${i}]`, `a whole number 2 to cols * rows (${cells})`, n);
+    return n;
+  });
+}
 
-  let tierRooms: number[] | undefined;
-  if (root.tierRooms !== undefined) {
-    const list = array(root.tierRooms, 'delver.tierRooms');
-    if (list.length !== tiers) fail('delver.tierRooms', `${tiers} whole numbers (one per tier)`, root.tierRooms);
-    tierRooms = list.map((n, i) => {
-      if (typeof n !== 'number' || !Number.isInteger(n) || n < 2 || n > cols * rows) fail(`delver.tierRooms[${i}]`, `a whole number 2 to cols * rows (${cols * rows})`, n);
-      return n;
-    });
-  }
-
+/** The route through a Floor: the far Stairs, loops, rests, treasures, empty Halls, patrols and how many tries the generator gets. */
+function parseRoute(f: Record<string, unknown>, w: string) {
   const farPercent = percent(f, 'farPercent', w);
   const loops = range(f, 'loops', w, 0);
   const rests = range(f, 'rests', w, 1);
@@ -846,7 +862,11 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const follow = finiteNumber(f, 'follow', w);
   if (follow < 1) fail(`${w}.follow`, 'a number >= 1', follow);
   const maxAttempts = whole(f, 'maxAttempts', w, 1);
+  return { farPercent, loops, rests, treasures, emptyPercent, patrols, ...(routeHalls ? { routeHalls } : {}), ...(patrolsInLine ? { patrolsInLine } : {}), follow, maxAttempts };
+}
 
+/** The Floor's levels; a sloped Passage must be long enough to rise one. */
+function parseLevels(f: Record<string, unknown>, w: string, minPassage: number): DelverLevelsTuning {
   const lv = record(f.levels, `${w}.levels`);
   const lw = `${w}.levels`;
   const levelMax = whole(lv, 'max', lw, 0);
@@ -857,49 +877,55 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const galleryPercent = percent(lv, 'galleryPercent', lw);
   // A sloped Passage rises one level over its whole length, so it is never steeper than 1 in 2 (MAX_SLOPE).
   if (levelMax > 0 && minPassage < 2 * LEVEL_RISE) fail(`${w}.minPassage`, `at least 2 * LEVEL_RISE (${2 * LEVEL_RISE}) when levels.max is above 0, so a sloped Passage is never steeper than 1 in 2`, minPassage);
+  return { max: levelMax, min: levelMin, changePercent, galleryPercent };
+}
 
-  const ga = record(f.galleries, `${w}.galleries`);
-  const galleries = { wrapPercent: percent(ga, 'wrapPercent', `${w}.galleries`), uPercent: percent(ga, 'uPercent', `${w}.galleries`), stairPercent: percent(ga, 'stairPercent', `${w}.galleries`) };
-
-  const fe = record(f.features, `${w}.features`);
-  const fw = `${w}.features`;
-  const deepList = array(fe.deepPercent, `${fw}.deepPercent`);
-  if (deepList.length === 0) fail(`${fw}.deepPercent`, 'a non-empty array of percents (one per Run tier)', fe.deepPercent);
-  const deepPercent = deepList.map((d, i) => {
-    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 100) fail(`${fw}.deepPercent[${i}]`, 'a whole number 0 to 100', d);
+/** A list of percents, one per Run tier (`deepPercent`, the lava's and the set pieces' `percent`). */
+function tierPercents(obj: Record<string, unknown>, key: string, where: string): number[] {
+  const list = array(obj[key], `${where}.${key}`);
+  if (list.length === 0) fail(`${where}.${key}`, 'a non-empty array of percents (one per Run tier)', obj[key]);
+  return list.map((d, i) => {
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 100) fail(`${where}.${key}[${i}]`, 'a whole number 0 to 100', d);
     return d;
   });
+}
+
+/** A Hall's splits and pits; both stand a level apart, so they need levels. */
+function parseFeatures(f: Record<string, unknown>, w: string, levelMax: number): DelverFeaturesTuning {
+  const fe = record(f.features, `${w}.features`);
+  const fw = `${w}.features`;
+  const deepPercent = tierPercents(fe, 'deepPercent', fw);
   const features = { percent: percent(fe, 'percent', fw), weights: weights(fe.weights, `${fw}.weights`, ['split', 'pit'] as const), threePercent: percent(fe, 'threePercent', fw), deepPercent, daisPercent: percent(fe, 'daisPercent', fw) };
   // A split's main tier stands a level over its outer one and a pit's rim a level over its floor.
   if (features.percent > 0 && levelMax < 1) fail(`${fw}.percent`, '0 when levels.max is 0 (a split\'s main tier stands a level over its outer one, and a pit\'s rim a level over its floor)', features.percent);
+  return features;
+}
 
+/** Lava pits, rivers and troughs. */
+function parseLava(f: Record<string, unknown>, w: string): DelverLavaTuning {
   const la = record(f.lava, `${w}.lava`);
   const lw2 = `${w}.lava`;
-  const lavaList = array(la.percent, `${lw2}.percent`);
-  if (lavaList.length === 0) fail(`${lw2}.percent`, 'a non-empty array of percents (one per Run tier)', la.percent);
-  const lavaPercent = lavaList.map((d, i) => {
-    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 100) fail(`${lw2}.percent[${i}]`, 'a whole number 0 to 100', d);
-    return d;
-  });
-  const lava = { percent: lavaPercent, weights: weights(la.weights, `${lw2}.weights`, ['pit', 'river', 'trough'] as const), twoPercent: percent(la, 'twoPercent', lw2) };
+  const lavaPercent = tierPercents(la, 'percent', lw2);
+  return { percent: lavaPercent, weights: weights(la.weights, `${lw2}.weights`, ['pit', 'river', 'trough'] as const), twoPercent: percent(la, 'twoPercent', lw2) };
+}
 
+/** Set pieces, and the drawn rooms (parsed against the Halls' half sizes and the doorway width) the `room` kind picks from. */
+function parseSetPieces(f: Record<string, unknown>, w: string, halfSize: readonly [number, number], passage: number, levelMax: number) {
   const sp = record(f.setPieces, `${w}.setPieces`);
   const sw = `${w}.setPieces`;
-  const spList = array(sp.percent, `${sw}.percent`);
-  if (spList.length === 0) fail(`${sw}.percent`, 'a non-empty array of percents (one per Run tier)', sp.percent);
-  const spPercent = spList.map((d, i) => {
-    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 100) fail(`${sw}.percent[${i}]`, 'a whole number 0 to 100', d);
-    return d;
-  });
+  const spPercent = tierPercents(sp, 'percent', sw);
   const setPieces = { percent: spPercent, weights: weights(sp.weights, `${sw}.weights`, ['cross', 'uphill', 'spiral', 'room'] as const) };
-  // Stage 7g: the drawn rooms, parsed against the Halls' half sizes and the doorway width.
   const drawnRooms = parseRooms(f.drawnRooms === undefined ? [] : array(f.drawnRooms, `${w}.drawnRooms`), halfSize, passage);
   if (setPieces.weights.room > 0 && drawnRooms.length === 0) fail(`${sw}.weights.room`, '0 when there is no room file in data/delver/rooms/ (a drawn room needs one to be picked from)', setPieces.weights.room);
   // A Spiral's doors stand 0 to 3 levels over its well, an Uphill's high end 1 or 2 over its low end.
   if (spPercent.some((d) => d > 0) && setPieces.weights.spiral > 0 && levelMax < 3) fail(`${sw}.weights.spiral`, '0 when levels.max is under 3 (a Spiral\'s last door stands 3 levels over its well)', setPieces.weights.spiral);
   if (spPercent.some((d) => d > 0) && setPieces.weights.uphill > 0 && levelMax < 1) fail(`${sw}.weights.uphill`, '0 when levels.max is 0 (an Uphill\'s high end stands a level or two over its low end)', setPieces.weights.uphill);
+  return { setPieces, drawnRooms };
+}
 
-  const turnPercent = percent(f, 'turnPercent', w);
+/** Great halls: larger than any Hall, yet small enough to keep `minPassage` from the cells beyond. */
+function parseGreat(f: Record<string, unknown>, w: string, lattice: { readonly halfSize: readonly [number, number]; readonly minGap: number; readonly minPassage: number }): DelverGreatTuning {
+  const { halfSize, minGap, minPassage } = lattice;
   const gt = record(f.great, `${w}.great`);
   const gw = `${w}.great`;
   const greatCount = range(gt, 'count', gw, 0);
@@ -911,34 +937,45 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   // A great hall's long half may move one metre up to dodge an even-metre Wall and must keep `minPassage` from the cells beyond it (plan.ts).
   const greatMax = minGap / 2 + Math.min(Math.floor((minGap - minPassage) / 2), halfSize[1]);
   if (greatHalf[1] + 1 > greatMax) fail(`${gw}.half[1]`, `at most min(gaps) / 2 + min(floor((min(gaps) - minPassage) / 2), halfSize[1]) - 1 (${greatMax - 1}), so a great hall can always take its size and dodge an even-metre Wall`, greatHalf[1]);
+  return { count: greatCount, half: greatHalf };
+}
 
+/**
+ * Parse and validate `delver`; `fieldSize` is the Battle's field side (`battle.field.size`), which the lattice must fit, and `battle` the parsed
+ * Battle Tuning, for the Troop names, `squad.size` and the Pool the Attack Slots must fit. Its sections are read in order, so the first error
+ * reported is the first in that order.
+ */
+export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<BattleTuning, 'squad' | 'bubble' | 'crowd' | 'soldier'>, names: DelverNames): DelverTuning {
+  const root = record(raw, 'delver');
+  const run = parseRunShape(root);
+  const { tiers, flowCell } = run;
+  const senses = parseSenses(root);
+  const fill = parseFill(root, tiers, battle);
+  const { troops, prefabsPerFloor, rarityMix, sizeHp, skillTints, warbands } = parseRoster(root, tiers, battle, names);
+  const f = record(root.floor, 'delver.floor');
+  const w = 'delver.floor';
+  const lattice = parseLattice(f, w, fieldSize, flowCell);
+  const { cols, rows, rooms, gaps, halfSize, minPassage, passage } = lattice;
+  const restEvery = root.restEvery === undefined ? undefined : whole(root, 'restEvery', 'delver', 1);
+  const tierRooms = parseTierRooms(root, tiers, cols * rows);
+  const route = parseRoute(f, w);
+  const levels = parseLevels(f, w, minPassage);
+  const ga = record(f.galleries, `${w}.galleries`);
+  const galleries = { wrapPercent: percent(ga, 'wrapPercent', `${w}.galleries`), uPercent: percent(ga, 'uPercent', `${w}.galleries`), stairPercent: percent(ga, 'stairPercent', `${w}.galleries`) };
+  const features = parseFeatures(f, w, levels.max);
+  const lava = parseLava(f, w);
+  const { setPieces, drawnRooms } = parseSetPieces(f, w, halfSize, passage, levels.max);
+  const turnPercent = percent(f, 'turnPercent', w);
+  const great = parseGreat(f, w, lattice);
   const sh = record(f.shapes, `${w}.shapes`);
   const shapes = { percent: percent(sh, 'percent', `${w}.shapes`), weights: weights(sh.weights, `${w}.shapes.weights`, ['L', 'T', 'cross', 'ring'] as const) };
   const pl = record(f.pillars, `${w}.pillars`);
   const pillars = { percent: percent(pl, 'percent', `${w}.pillars`), weights: weights(pl.weights, `${w}.pillars.weights`, ['colonnade', 'grid'] as const) };
 
   return {
-    tiers,
-    floorsPerTier,
-    flowCell,
-    fireRadius,
-    descendSeconds,
-    sight,
-    sightCone,
-    hearing,
-    sense,
-    leash,
-    forgetSeconds,
-    stairsClear,
-    chaseSpeed,
-    closeIn,
-    arrive,
-    postFill,
-    elitePosts,
-    patrolFill,
-    perPlayerSoldiers,
-    attackSlots,
-    tierHp,
+    ...run,
+    ...senses,
+    ...fill,
     ...(tierRooms ? { tierRooms } : {}),
     ...(restEvery !== undefined ? { restEvery } : {}),
     warbands,
@@ -949,6 +986,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, farPercent, loops, rests, treasures, emptyPercent, patrols, ...(routeHalls ? { routeHalls } : {}), ...(patrolsInLine ? { patrolsInLine } : {}), follow, maxAttempts, levels: { max: levelMax, min: levelMin, changePercent, galleryPercent }, galleries, features, turnPercent, great: { count: greatCount, half: greatHalf }, shapes, pillars, lava, setPieces, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, great, shapes, pillars, lava, setPieces, drawnRooms },
   };
 }

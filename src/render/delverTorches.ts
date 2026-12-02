@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { PROP_LOOKS, type MaterialLook } from '../mapEditor/look';
-import type { Rect } from '../mapEditor/source';
+import type { Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
 import type { DelverHall, DelverHallKind, FloorPlan } from '../sim/delver/plan';

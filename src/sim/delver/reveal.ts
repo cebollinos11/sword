@@ -3,7 +3,7 @@
  * (`plan.passages` order), in 32-bit words held as a plain number array so the Run's state hashes and snapshots structurally. Pure.
  * A place is revealed by entering it (a living present Player's Fighter stands inside one of its rects: a Hall's `rects`, its floor seen from above, never its solids); nothing in the Simulation reads the Reveal.
  */
-import type { Rect } from '../../mapEditor/source';
+import type { Rect } from '../../map/source';
 import type { FloorPlan } from './plan';
 
 /** The bits of a Floor's Reveal: its Halls, then its Passages. */

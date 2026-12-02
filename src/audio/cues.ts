@@ -6,6 +6,7 @@
  * Most sounds come from a Tick's events; a Duel starting and the Match
  * ending come from the Match's own events.
  */
+import { clamp } from '../math';
 import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type Vec3 } from '../sim';
 import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
@@ -322,7 +323,6 @@ export function arenaSurface(arena: string | undefined): Surface {
   return (arena !== undefined && ARENA_SURFACE[arena]) || 'stone';
 }
 
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const hitStrength = (damage: number) => clamp(damage / FULL_STRENGTH_DAMAGE, 0.2, 1);
 
 /** 0 (light) to 1 (heavy), from how long the Fighter's Weapon is this Tick; 0.3 when unknown. */

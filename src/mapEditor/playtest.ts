@@ -9,8 +9,8 @@
  */
 import { applyBattleKnobs, type BattleKnobs, type BattleMapTuning, type TuningData } from '../tuning';
 import { GENERATED_BATTLE_MAPS } from '../render/battleModels';
-import { compileMap, type CompileWarning } from './compile';
-import type { MapSource } from './source';
+import { compileMap, type CompileWarning } from '../map/compile';
+import type { MapSource } from '../map/source';
 
 /** A draft ready to play: the Tuning Data holding its compiled map under `map`, with the Lobby's armies folded in for it. */
 export interface Draft {

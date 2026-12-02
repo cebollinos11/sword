@@ -4,13 +4,13 @@
  * plan's tests do. The rules, in order:
  *
  *  1. `rooms`: the plan has the Halls wanted, one Entrance, one Stairs (a Boss Floor: one Boss Hall, the Stairs Hall, and no Stairs kind), Rests within range and a Fight (checkable without a build).
- *     With great halls wanted (Stage 7a): as many great halls as `great.count` allows, and a Boss Floor's Boss Hall is one.
- *     And `levels` (Stage 6): at least `levels.min` distinct Hall levels (also plan-only).
- *     And `layout` (Stage 7a, plan-only): seen from above, no two Halls share interior, no Passage's piece shares interior with another Passage's piece or with any Hall
+ *     With great halls wanted: as many great halls as `great.count` allows, and a Boss Floor's Boss Hall is one.
+ *     And `levels`: at least `levels.min` distinct Hall levels (also plan-only).
+ *     And `layout` (plan-only): seen from above, no two Halls share interior, no Passage's piece shares interior with another Passage's piece or with any Hall
  *     (its own end Halls, and its own other pieces, it may only touch), and every Hall and piece is inside the field (when the field's size is known).
- *     And `shapes` (Stage 7b, plan-only, after `layout`): each Hall's rects and solids tile its rect; its centre is on its floor; every solid and pillar Wall is on an odd metre
+ *     And `shapes` (plan-only, after `layout`): each Hall's rects and solids tile its rect; its centre is on its floor; every solid and pillar Wall is on an odd metre
  *     (off the fields' dots); every pillar stands on its Hall's floor; every marker keeps 1 m from its Hall's solids and pillars; and each Passage's doorway into a Hall is clear of them.
- *     And `features` (Stage 7c, plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall with no gallery, solid or pillar;
+ *     And `features` (plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall with no gallery, solid or pillar;
  *     a split's tiers tile its rect along its axis (one main tier at the Hall's level holding the centre, each other a level under it, at least `TIER_MIN` deep, each cut at least `SPLIT_CUT`
  *     from the centre); a pit's floor is the rect less `PIT_RIM` and its rims tile the rest (depth 2 or 4, rim at `y + depth`); a dais lies against a wall no Passage leaves by; every tier, rim,
  *     pit, dais and step edge is on an odd metre; each step lies in its Hall, between its two floors, at most `MAX_SLOPE`; each Passage's door height at a Hall is the height of that Hall's floor at
@@ -18,48 +18,48 @@
  *     stands 1 m inside the floor part at its height.
  *  2. `compile`: the Map Source did not compile, `walkCheck` included (the other rules are then skipped; a plan rule 1 refused is not built).
  *  3. `halls`: the field from the Entrance's centre reaches every Hall's centre.
- *  4. `passages` (Stage 0's check), both ways and along every leg of the Passage itself (Stage 7a): the checkpoints are the point 1 m inside the first piece, each corner's
+ *  4. `passages`, both ways and along every leg of the Passage itself: the checkpoints are the point 1 m inside the first piece, each corner's
  *     centre, and the point 1 m inside the last piece (each on the Walk Surface at its own height); between each two the field is at most `follow` times the leg's length,
  *     and so is the reverse (a sloped leg is climbed and walked down). A straight Passage is one leg.
  *  5. `markers`: each marker stands in its Hall, on a Walk Surface at its own height (a Hall's floor or a Deck), off any hazard and no roof, and is reached from the Entrance.
  *  6. `sight`: no Warband post, patrol point or Boss post is in sight of an Entrance spawn (each at its own height). With `patrolsInLine` a patrol
  *     point is not judged (a patrol may walk through the Halls in line with the Entrance, so it may be seen from a spawn); posts and the Boss post still are.
- *  7. `galleries` (Stage 6): each gallery's Deck centre is a Walk Surface at the Deck's height that is no roof, reached from the Entrance, and its Hall's centre is reached from it.
+ *  7. `galleries`: each gallery's Deck centre is a Walk Surface at the Deck's height that is no roof, reached from the Entrance, and its Hall's centre is reached from it.
  *
- *  8. `tiers` (Stage 7c, after `galleries`): for each Hall with a feature, each floor part's centre (each tier; a pit's floor and its first rim; a dais's top) is a Walk Surface at its
+ *  8. `tiers` (after `galleries`): for each Hall with a feature, each floor part's centre (each tier; a pit's floor and its first rim; a dais's top) is a Walk Surface at its
  *     height that is no roof, reached from the Entrance, and from which the Hall's centre is reached; and a pit's first rim is reached from its floor (the pit is left by walking).
  *     `galleries` also checks each wrap Deck's centre as it does the first Deck's.
  *
- *  9. `lava` (Stage 7d, plan-only, after `features`): lava only on a Fight, Empty, Boss or Stairs Hall that is a rect with no gallery, feature, solid or pillar; each lava rect inside its
+ *  9. `lava` (plan-only, after `features`): lava only on a Fight, Empty, Boss or Stairs Hall that is a rect with no gallery, feature, solid or pillar; each lava rect inside its
  *     Hall's rect, at least `LAVA_MIN` across, sharing no interior with another, on odd metres, at the Hall's y less `LAVA_DEPTH`, and out of the centre square +- `LAVA_CENTRE`; every
  *     marker in the Hall (the Stairs zone as a rect) at least `LAVA_KEEP` from every rect (squared distance, no square root); every held slot's lane `LAVA_LANE` from every rect, but a
  *     river's lanes on its bank wall, whose doorway +- 0.5 m lies inside one bridge; by kind, a river's rects, bridges and wall-end floor gaps tile one band from wall to wall (lava and
  *     bridge alternating, each bridge at least `BRIDGE_MIN`, the band beyond the centre square and its bank at least `RIVER_BANK`), a pit is one rect with its bands `LAVA_BAND` (its
  *     centre side `2 * LAVA_CENTRE`) and the Hall's centre in that band's middle, each trough lies against one of its (one or two, opposite) walls; and every Warband home (a post and the
  *     Boss post) keeps a full column Squad's reach (its widest place from the post, no trigonometry) and 1 m from every rect (only when the Battle Tuning is given).
- * 10. `lavaWalk` (Stage 7d, after `tiers`): at each lava rect's centre the ground under the Hall's floor is lava `LAVA_DEPTH` down (the Hole and the Hazard compiled), and the field to the
+ * 10. `lavaWalk` (after `tiers`): at each lava rect's centre the ground under the Hall's floor is lava `LAVA_DEPTH` down (the Hole and the Hazard compiled), and the field to the
  *     Hall's centre reads at the point 1 m inside each doorway and, on a river, at each bridge's centre.
- * 11. `setPieces` (Stage 7f, plan-only, after `lava`): an Uphill or a Spiral on no great hall, and on the Entrance or the Treasure Hall only when no other leaf (or Hall off the main path)
+ * 11. `setPieces` (plan-only, after `lava`): an Uphill or a Spiral on no great hall, and on the Entrance or the Treasure Hall only when no other leaf (or Hall off the main path)
  *     could take it; an Uphill's doors on its end walls only, its landings `UPHILL_FOOT` and `UPHILL_TOP` deep against them, its one Ramp from the low landing up to the high one no
  *     steeper than `MAX_SLOPE` and the full width, the three filling its rect, its centre in the high landing's middle; a Spiral's five Ramps and five landings chained up from the
  *     well (each Ramp `LEDGE_WIDE` wide along a wall, open on its inner side, no steeper than `MAX_SLOPE`; each landing a half level over the last), each door off the well on its landing's
  *     span, and no marker within 2 m of the ledge; a Lava Bridge's Hall at least `CROSS_HALF` a half, its plaza holding the centre square, each arm from a wall to the plaza at least
- *     `BRIDGE_MIN` wide, and each held doorway +- 0.5 m on an arm. Every edge on an odd metre. (7d's `lava` rule still runs on a Lava Bridge: its rects, markers and Warband homes.)
- * 12. `setPieceWalk` (Stage 7f, after `lavaWalk`): the field to a set-piece Hall's centre reads 1 m inside each doorway, at each Spiral landing's and Uphill landing's centre (and, by
+ *     `BRIDGE_MIN` wide, and each held doorway +- 0.5 m on an arm. Every edge on an odd metre. (The `lava` rule still runs on a Lava Bridge: its rects, markers and Warband homes.)
+ * 12. `setPieceWalk` (after `lavaWalk`): the field to a set-piece Hall's centre reads 1 m inside each doorway, at each Spiral landing's and Uphill landing's centre (and, by
  *     `lavaWalk`, on each arm); no Wall along a Spiral Ramp's open edge rises more than a step over it; each Lava Bridge arm is floor with lava beside it.
  *
- * 13. `drawnRooms` (Stage 7g, plan-only, after `setPieces`): a drawn room's Hall is its frame's size, on no great hall, its Walls on odd metres, shifted at most 1 m off its lattice
+ * 13. `drawnRooms` (plan-only, after `setPieces`): a drawn room's Hall is its frame's size, on no great hall, its Walls on odd metres, shifted at most 1 m off its lattice
  *     point, its centre the room's centre point; every Passage leaves it by a wall its room holds a doorway on, at that doorway's height, on the doorway's line (the wall's centre less
- *     the shift); every Brush inside the Hall and named for it. (7d's `lava` rule runs on its pools: their markers, lanes and Warband homes; 7f's `setPieces` keeps it off the Entrance and
+ *     the shift); every Brush inside the Hall and named for it. (The `lava` rule runs on its pools: their markers, lanes and Warband homes; the `setPieces` rule keeps it off the Entrance and
  *     the Treasure while another Hall could take them.)
- * 14. `roomWalk` (Stage 7g, after `setPieceWalk`): the field to a drawn room's Hall's centre reads 1 m inside each held doorway, at its door's height.
+ * 14. `roomWalk` (after `setPieceWalk`): the field to a drawn room's Hall's centre reads 1 m inside each held doorway, at its door's height.
  *
  * Pure: no clock, so a verdict never hangs on a machine's speed.
  */
-import { MapCompileError } from '../../mapEditor/compile';
+import { MapCompileError } from '../../map/compile';
 import type { DelverFloorTuning } from '../../tuning/delver';
+import { deadly, groundBelow, surfaceHeight } from '../ground';
 import type { BattleTuning, TuningData } from '../../tuning';
-import { deadly, groundBelow, surfaceHeight } from '../arena';
 import { floorNear } from '../levels';
 import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
@@ -68,7 +68,7 @@ import { CROSS_HALF, hallBase, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP 
 import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import type { Rect, Side } from '../../mapEditor/source';
+import type { Rect, Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;
@@ -90,6 +90,9 @@ export function fieldAt(f: DestinationFields, d: Float64Array, x: number, z: num
 }
 
 const m = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+
+/** Two lengths equal to within 1e-6 m. */
+const eq = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
 
 /** Whether two rects share interior (touching edges do not). */
 const overlap = (p: Rect, q: Rect): boolean => p.x0 < q.x1 && q.x0 < p.x1 && p.z0 < q.z1 && q.z0 < p.z1;
@@ -130,13 +133,12 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
 }
 
 /**
- * The `drawnRooms` rule (Stage 7g, see the module's rule 13): what a plan's drawn rooms must keep, one line per failure. A room on the Entrance, a Rest or the Treasure, or on a
+ * The `drawnRooms` rule (see the module's rule 13): what a plan's drawn rooms must keep, one line per failure. A room on the Entrance, a Rest or the Treasure, or on a
  * kind its file does not name, is the plan's fallback (no other Hall could take that kind) and passes here.
  */
 function judgeRooms(plan: FloorPlan): string[] {
   const out: string[] = [];
   const ends = endsOf(plan);
-  const eq = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   for (const [k, h] of plan.halls.entries()) {
     const f = h.feature;
     if (f?.kind !== 'room') continue;
@@ -171,14 +173,13 @@ function judgeRooms(plan: FloorPlan): string[] {
 }
 
 /**
- * The `setPieces` rule (Stage 7f, see the module's rule 11): what a plan's Uphills, Spirals and Lava Bridges must keep, one line per failure. An Uphill or a Spiral the
+ * The `setPieces` rule (see the module's rule 11): what a plan's Uphills, Spirals and Lava Bridges must keep, one line per failure. An Uphill or a Spiral the
  * Entrance or the Treasure took for want of any other Hall (the plan's fallback) passes; one on a Rest Hall passes too (its pool is not rebuilt here), and is counted
  * by the slow test.
  */
 function judgeSetPieces(plan: FloorPlan): string[] {
   const out: string[] = [];
   const halls = plan.halls;
-  const eq = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const ends = endsOf(plan);
   const vertical = (h: DelverHall) => h.feature?.kind === 'uphill' || h.feature?.kind === 'spiral' || h.feature?.kind === 'room';
   const links = halls.map((_, k) => ends.filter((e) => e.hall === k).length);
@@ -327,7 +328,7 @@ function doorLane(r: Rect, side: Side): Rect {
 }
 
 /**
- * The `shapes` rule (Stage 7b): what a plan's shaped and pillared Halls must keep. Each Hall's rects and solids lie inside its rect, share no interior and tile it; its centre is on
+ * The `shapes` rule: what a plan's shaped and pillared Halls must keep. Each Hall's rects and solids lie inside its rect, share no interior and tile it; its centre is on
  * its floor (in a rect, in no solid or pillar); every solid and pillar edge is on an odd metre; every pillar stands inside one of its rects, clear of the solids; every marker keeps
  * 1 m from its Hall's solids and pillars; and each Passage's doorway into a Hall, carried 3 m inward, shares no interior with them.
  */
@@ -399,13 +400,13 @@ function floorAt(h: DelverHall, side: Side): number {
   const g = h.gallery;
   if (g && (g.side === side || g.wrap?.walls.includes(side))) return g.y;
   if (f?.kind === 'pit') return f.rim;
-  // Stage 7f: an Uphill's low end is its low landing, every other wall the high landing's (its side walls hold no door); a Spiral's base wall is its well, each other wall its door landing.
+  // An Uphill's low end is its low landing, every other wall the high landing's (its side walls hold no door); a Spiral's base wall is its well, each other wall its door landing.
   if (f?.kind === 'uphill') return side === OPPOSITE[f.up] ? hallBase(h) : h.y;
   if (f?.kind === 'spiral') {
     const n = spiralOrder(f.base, f.turn).indexOf(side);
     return n <= 0 ? h.y : f.landings[2 * (n - 1)]!.y;
   }
-  // Stage 7g: a drawn room's doorway floor stands at its level.
+  // A drawn room's doorway floor stands at its level.
   if (f?.kind === 'room') return h.y + (f.doorways[side] ?? 0) * LEVEL_RISE;
   if (f?.kind === 'split') {
     const end = f.axis === 'x' ? (side === 'w' ? 0 : side === 'e' ? 1 : -1) : side === 's' ? 0 : side === 'n' ? 1 : -1;
@@ -416,16 +417,15 @@ function floorAt(h: DelverHall, side: Side): number {
 }
 
 /**
- * The `features` rule (Stage 7c): what a plan's splits, pits and daises must keep (see the module's rule 1), and, on every Floor, each Passage's door height at each end being its Hall's floor
+ * The `features` rule: what a plan's splits, pits and daises must keep (see the module's rule 1), and, on every Floor, each Passage's door height at each end being its Hall's floor
  * there. Brush ids name the parts: `<hall>-tier` (the main tier; an outer tier is `<hall>-tier<n>` from 0 in tier order), `<hall>-pit`, `<hall>-rim<n>`, `<hall>-dais`, `<hall>-step<n>`.
  */
 function judgeFeatures(plan: FloorPlan): string[] {
   const out: string[] = [];
   const halls = plan.halls;
-  const eq = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   for (const [k, h] of halls.entries()) {
     const f = h.feature;
-    // An Uphill and a Spiral are set pieces (Stage 7f), judged by `setPieces`.
+    // An Uphill and a Spiral are set pieces, judged by `setPieces`.
     if (!f || f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') continue;
     const plain = h.shape === 'rect' && !h.gallery && h.solids.length === 0 && h.pillars.length === 0;
     if (f.kind === 'dais' ? !plain : !(plain && h.cells.length === 1 && !h.great)) out.push(`features: ${h.id}'s ${f.kind} is not on a ${f.kind === 'dais' ? '' : 'one-cell '}rect Hall without a gallery`);
@@ -549,7 +549,7 @@ const pointGap2 = (r: Rect, x: number, z: number): number => {
   return dx * dx + dz * dz;
 };
 
-/** A held slot's lane (7b's: the doorway +- `DOOR_SIDE`, `DOOR_LANE` deep) into Hall `h` by wall `wall`, as the plan's lava pick builds it; and the doorway's span along the wall. */
+/** A held slot's lane (the `shapes` rule's: the doorway +- `DOOR_SIDE`, `DOOR_LANE` deep) into Hall `h` by wall `wall`, as the plan's lava pick builds it; and the doorway's span along the wall. */
 function slotLane(h: DelverHall, q: PassagePiece, wall: Side): { lane: Rect; span: [number, number] } {
   const r = h.rect;
   const [a, b] = wall === 'n' || wall === 's' ? [q.rect.x0, q.rect.x1] : [q.rect.z0, q.rect.z1];
@@ -563,13 +563,12 @@ function slotLane(h: DelverHall, q: PassagePiece, wall: Side): { lane: Rect; spa
 }
 
 /**
- * The `lava` rule (Stage 7d, see the module's rule 9): what a plan's lava must keep, one line per failure. Brush ids name the rects (`<hall>-lava<n>`). Nothing here uses a square root
+ * The `lava` rule (see the module's rule 9): what a plan's lava must keep, one line per failure. Brush ids name the rects (`<hall>-lava<n>`). Nothing here uses a square root
  * or a trigonometric function on a map coordinate: distances are compared squared, and a Warband home's reach is the column's own constants.
  */
 function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefined): string[] {
   const out: string[] = [];
   const halls = plan.halls;
-  const eq = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const keep2 = LAVA_KEEP * LAVA_KEEP;
   const ends = endsOf(plan);
   const mks = markersOf(plan);
@@ -586,7 +585,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     if (!lava) continue;
     const r = h.rect;
     const may = h.kind === 'Fight' || h.kind === 'Empty' || h.kind === 'Boss' || h.kind === 'Stairs';
-    // Stage 7g: a drawn room's lava is its own pools, on its Hall whatever its kind (the room's kinds are the `drawnRooms` rule's).
+    // A drawn room's lava is its own pools, on its Hall whatever its kind (the room's kinds are the `drawnRooms` rule's).
     const drawn = lava.kind === 'room';
     if (drawn ? h.feature?.kind !== 'room' : !may || h.shape !== 'rect' || h.gallery || h.feature || h.solids.length > 0 || h.pillars.length > 0) {
       out.push(drawn ? `lava: ${h.id}'s room lava is not in a drawn room` : `lava: ${h.id}'s lava is not on a plain Fight, Empty, Boss or Stairs Hall`);
@@ -616,7 +615,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
         for (const q of named) if (pointGap2(q.rect, mk.x, mk.z) < home) out.push(`lava: ${mk.name}'s Formation (reach ${m(reach)} m) comes within 1 m of ${q.id}`);
       }
     }
-    // Every held slot's lane keeps `LAVA_LANE` from every rect, but a river's lanes on its bank wall and every lane of a Lava Bridge (Stage 7f), whose doorway +- 0.5 m lies inside one bridge (an arm).
+    // Every held slot's lane keeps `LAVA_LANE` from every rect, but a river's lanes on its bank wall and every lane of a Lava Bridge, whose doorway +- 0.5 m lies inside one bridge (an arm).
     const bank = lava.kind === 'river' ? lava.walls[0] : undefined;
     for (const e of ends) {
       if (e.hall !== k) continue;
@@ -640,7 +639,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
         if (!eq(h.cx, mid[0]!) || !eq(h.cz, mid[1]!)) out.push(`lava: ${h.id}'s centre is not in the middle of its pit's ${d} band`);
       }
     } else if (lava.kind === 'cross' || drawn) {
-      // A Lava Bridge's own geometry is the `setPieces` rule's (Stage 7f), a drawn room's the `drawnRooms` rule's (Stage 7g).
+      // A Lava Bridge's own geometry is the `setPieces` rule's, a drawn room's the `drawnRooms` rule's.
     } else if (lava.kind === 'trough') {
       const [w0, w1] = lava.walls;
       const opposite: Record<Side, Side> = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -744,23 +743,35 @@ function checkpoints(p: DelverPassage): { x: number; z: number; y: number; nomin
   });
 }
 
-/** Rules 3 to 8 on a built Floor. */
-export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
+/** What a built Floor's field rules share (`fieldJudge`): the plan and its build, the Halls' centres, the fields they keep, and the lines found. */
+interface FieldJudge {
+  readonly t: DelverFloorTuning;
+  readonly plan: FloorPlan;
+  readonly battle: BuiltFloor['battle'];
+  readonly field: BuiltFloor['field'];
+  readonly fields: DestinationFields;
+  readonly halls: FloorPlan['halls'];
+  readonly out: string[];
+  /** The Walk Surface at (x, z) nearest height y. */
+  readonly surfaceOf: (x: number, z: number, y: number) => number;
+  readonly centre: { x: number; z: number; s: number }[];
+  /** The field to Hall `k`'s centre, built when first asked and kept: rules 3, 4 and 7 need the Entrance's and each Passage's two Halls'. */
+  readonly to: (k: number) => Float64Array;
+  readonly fromEntrance: Float64Array;
+  /** The field from a Passage's end, kept by its place and Walk Surface (each end is read twice, and by a neighbour Passage's check never). */
+  readonly fieldFrom: (e: { x: number; z: number; s: number }) => Float64Array;
+  readonly markers: Marker[];
+  readonly ends: ReturnType<typeof endsOf>;
+}
+
+function fieldJudge(t: DelverFloorTuning, b: BuiltFloor): FieldJudge {
   const { plan, battle, field, fields } = b;
   const halls = plan.halls;
-  const out: string[] = [];
   const surfaceOf = (x: number, z: number, y: number) => groundOf(battle, field, x, z, y);
   const centre = halls.map((h) => ({ x: h.cx, z: h.cz, s: surfaceOf(h.cx, h.cz, h.y) }));
-  // A field to a Hall's centre, built when first asked and kept: rules 3, 4 and 7 need the Entrance's and each Passage's two Halls'.
   const cache: (Float64Array | undefined)[] = [];
   const to = (k: number): Float64Array => (cache[k] ??= distanceTo(fields, centre[k]!.x, centre[k]!.z, centre[k]!.s));
   const fromEntrance = to(plan.entrance);
-
-  halls.forEach((h, k) => {
-    if (fieldAt(fields, fromEntrance, centre[k]!.x, centre[k]!.z, centre[k]!.s) < 0) out.push(`halls: ${h.id} is not reached from the Entrance (${halls[plan.entrance]!.id})`);
-  });
-
-  // The field to a Passage's end, kept by its place and Walk Surface (each end is read twice, and by a neighbour Passage's check never).
   const endFields = new Map<string, Float64Array>();
   const fieldFrom = (e: { x: number; z: number; s: number }): Float64Array => {
     const key = `${e.x},${e.z},${e.s}`;
@@ -768,9 +779,36 @@ export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
     if (!d) endFields.set(key, (d = distanceTo(fields, e.x, e.z, e.s)));
     return d;
   };
+  return { t, plan, battle, field, fields, halls, out: [], surfaceOf, centre, to, fromEntrance, fieldFrom, markers: markersOf(plan), ends: endsOf(plan) };
+}
 
-  // Rule 4 measures the Passage itself, leg by leg: from the point 1 m inside its first piece to each corner's centre and on to the point 1 m inside its last,
-  // each on the floor nearest its own height (`floorNear`), so a stairwell Hall's way round its Ramp is not charged to the Passage.
+/** Rules 3 to 8, 10, 12 and 14 on a built Floor, in that order. */
+export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
+  const j = fieldJudge(t, b);
+  judgeHallsReached(j);
+  judgePassageWalk(j);
+  judgeMarkers(j);
+  judgeSight(j);
+  judgeGalleries(j);
+  judgeTiers(j);
+  judgeLavaWalk(j);
+  judgeSetPieceWalk(j);
+  judgeRoomWalk(j);
+  return j.out;
+}
+
+/** Rule 3 (`halls`): the field from the Entrance's centre reaches every Hall's centre. */
+function judgeHallsReached({ plan, fields, halls, out, centre, fromEntrance }: FieldJudge): void {
+  halls.forEach((h, k) => {
+    if (fieldAt(fields, fromEntrance, centre[k]!.x, centre[k]!.z, centre[k]!.s) < 0) out.push(`halls: ${h.id} is not reached from the Entrance (${halls[plan.entrance]!.id})`);
+  });
+}
+
+/**
+ * Rule 4 (`passages`) measures the Passage itself, leg by leg: from the point 1 m inside its first piece to each corner's centre and on to the point 1 m inside its last,
+ * each on the floor nearest its own height (`floorNear`), so a stairwell Hall's way round its Ramp is not charged to the Passage.
+ */
+function judgePassageWalk({ t, plan, field, fields, halls, out, fieldFrom }: FieldJudge): void {
   plan.passages.forEach((p) => {
     const spots = checkpoints(p).map((e) => ({ ...e, s: floorNear(field.arena, e.x, e.z, e.y) }));
     const turning = p.pieces.length > 1;
@@ -805,8 +843,10 @@ export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
       }
     }
   });
+}
 
-  const markers = markersOf(plan);
+/** Rule 5 (`markers`): each marker stands in its Hall, on a Walk Surface at its own height, off any hazard and no roof, reached from the Entrance. */
+function judgeMarkers({ field, fields, halls, out, surfaceOf, fromEntrance, markers }: FieldJudge): void {
   for (const mk of markers) {
     const r = halls[mk.hall]!.rect;
     if (mk.x < r.x0 + 1 || mk.x > r.x1 - 1 || mk.z < r.z0 + 1 || mk.z > r.z1 - 1) {
@@ -821,14 +861,20 @@ export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
     else if (Math.abs(surfaceHeight(field.arena, s, mk.x, mk.z) - mk.y) > 1e-6) out.push(`markers: ${mk.name} (${m(mk.x)}, ${m(mk.z)}) is not at height ${m(mk.y)}`);
     else if (fieldAt(fields, fromEntrance, mk.x, mk.z, s) < 0) out.push(`markers: ${mk.name} (${m(mk.x)}, ${m(mk.z)}) is not reached from the Entrance`);
   }
+}
 
+/** Rule 6 (`sight`): no Warband post, patrol point (unless `patrolsInLine`) or Boss post is in sight of an Entrance spawn. */
+function judgeSight({ t, plan, fields, halls, out, markers }: FieldJudge): void {
   const spawns = plan.markers.spawns;
   for (const mk of markers) {
     if (mk.kind !== 'post' && (mk.kind !== 'patrol' || t.patrolsInLine) && mk.kind !== 'boss') continue;
     const seen = spawns.findIndex((sp) => inSight(fields, sp.x, sp.z, mk.x, mk.z, 0, sp.y, mk.y));
     if (seen >= 0) out.push(`sight: ${mk.name} (${halls[mk.hall]!.id}) is in sight of spawn${seen}`);
   }
+}
 
+/** Rule 7 (`galleries`): each Deck's centre (a wrap's each) is a Walk Surface at the Deck's height, no roof, reached from the Entrance and leading down to its Hall's centre. */
+function judgeGalleries({ field, fields, halls, out, surfaceOf, to, fromEntrance }: FieldJudge): void {
   halls.forEach((h, k) => {
     const g = h.gallery;
     if (!g) return;
@@ -846,11 +892,16 @@ export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
       else if (fieldAt(fields, to(k), x, z, s) < 0) out.push(`${at} does not lead down to ${h.id}'s centre`);
     });
   });
+}
 
-  // Stage 7c: each feature Hall's floor parts. Each part's centre is a floor at its height, no roof, reached from the Entrance and leading to the Hall's centre; a pit's rim is reached from its floor.
+/**
+ * Rule 8 (`tiers`): each feature Hall's floor parts. Each part's centre is a floor at its height, no roof, reached from the Entrance and leading to the Hall's
+ * centre; a pit's rim is reached from its floor.
+ */
+function judgeTiers({ field, fields, halls, out, centre, to, fromEntrance, fieldFrom }: FieldJudge): void {
   halls.forEach((h, k) => {
     const f = h.feature;
-    // An Uphill's and a Spiral's floors are `setPieceWalk`'s (Stage 7f).
+    // An Uphill's and a Spiral's floors are `setPieceWalk`'s.
     if (!f || f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') return;
     const mid = (r: Rect) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
     const parts = f.kind === 'split' ? f.tiers.map((t, n) => ({ name: `tier ${n}`, ...mid(t.rect), y: t.y }))
@@ -868,10 +919,28 @@ export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
       else if (f.kind === 'pit' && part.name === 'rim' && fieldAt(fields, fieldFrom({ x: part.x, z: part.z, s }), centre[k]!.x, centre[k]!.z, centre[k]!.s) < 0) out.push(`tiers: ${h.id}'s rim is not reached from its floor`);
     }
   });
+}
 
-  // Stage 7d: each lava Hall. At each rect's centre the ground under the Hall's floor (within a step) is lava at the lava's height (the Hole and the Hazard compiled); the field to the
-  // Hall's centre reads at the point 1 m inside each doorway (at the door's height) and, on a river, at each bridge's centre (at the Hall's), so no lava cuts the walk.
-  const ends = endsOf(plan);
+/** The point 1 m inside Hall rect `r` from Passage end `e`'s doorway, on the doorway's centre line. */
+function insideDoorway(e: ReturnType<typeof endsOf>[number], r: Rect): number[] {
+  const [a, b] = e.wall === 'n' || e.wall === 's' ? [e.q.rect.x0, e.q.rect.x1] : [e.q.rect.z0, e.q.rect.z1];
+  const line = (a + b) / 2;
+  return e.wall === 'n' ? [line, r.z1 - 1] : e.wall === 's' ? [line, r.z0 + 1] : e.wall === 'e' ? [r.x1 - 1, line] : [r.x0 + 1, line];
+}
+
+/** Whether the field to Hall `k`'s centre reads at (x, z), on the floor nearest height y. */
+function reachesCentre({ field, fields, to }: FieldJudge, k: number, x: number, z: number, y: number): boolean {
+  const s = floorNear(field.arena, x, z, y);
+  return s >= 0 && fieldAt(fields, to(k), x, z, s) >= 0;
+}
+
+/**
+ * Rule 10 (`lavaWalk`): each lava Hall. At each rect's centre the ground under the Hall's floor (within a step) is lava at the lava's height (the Hole and the Hazard
+ * compiled); the field to the Hall's centre reads at the point 1 m inside each doorway (at the door's height) and, on a river, at each bridge's centre (at the Hall's),
+ * so no lava cuts the walk.
+ */
+function judgeLavaWalk(j: FieldJudge): void {
+  const { battle, field, halls, out, ends } = j;
   halls.forEach((h, k) => {
     const lava = h.lava;
     if (!lava) return;
@@ -881,106 +950,107 @@ export function judgeFields(t: DelverFloorTuning, b: BuiltFloor): string[] {
       const g = groundBelow(field.arena, x, z, h.y + battle.levels.stepUp);
       if (!g || deadly(field.arena.walk[g.surface]!) !== 'Lava' || Math.abs(g.y - lava.y) > 1e-6) out.push(`lavaWalk: ${lavaId(h, n)} is not lava ${LAVA_DEPTH} m under the floor`);
     });
-    const reaches = (x: number, z: number, y: number) => {
-      const s = floorNear(field.arena, x, z, y);
-      return s >= 0 && fieldAt(fields, to(k), x, z, s) >= 0;
-    };
     const r = h.rect;
     for (const e of ends) {
       if (e.hall !== k) continue;
-      const [a, b] = e.wall === 'n' || e.wall === 's' ? [e.q.rect.x0, e.q.rect.x1] : [e.q.rect.z0, e.q.rect.z1];
-      const line = (a + b) / 2;
-      const [x, z] = e.wall === 'n' ? [line, r.z1 - 1] : e.wall === 's' ? [line, r.z0 + 1] : e.wall === 'e' ? [r.x1 - 1, line] : [r.x0 + 1, line];
-      if (!reaches(x, z, e.y)) out.push(`lavaWalk: ${e.p.id}'s doorway into ${h.id} does not reach its centre`);
+      const [x, z] = insideDoorway(e, r);
+      if (!reachesCentre(j, k, x!, z!, e.y)) out.push(`lavaWalk: ${e.p.id}'s doorway into ${h.id} does not reach its centre`);
     }
     lava.bridges.forEach((q, n) => {
-      if (!reaches((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, h.y)) out.push(`lavaWalk: ${h.id}'s bridge ${n} does not reach its centre`);
+      if (!reachesCentre(j, k, (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, h.y)) out.push(`lavaWalk: ${h.id}'s bridge ${n} does not reach its centre`);
     });
   });
+}
 
-  // Stage 7f: each set piece. The field to the Hall's centre reads 1 m inside each doorway (at its door's height), at each landing's centre and on each arm; a Spiral's inner
-  // edge has no Wall more than a step over its ledge; under each Lava Bridge arm is floor, and lava beside it.
-  const stepUp = battle.levels.stepUp;
-  const walls = field.arena.walls;
-  const eq = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+/**
+ * Rule 12 (`setPieceWalk`): each set piece. The field to the Hall's centre reads 1 m inside each doorway (at its door's height), at each landing's centre and on each
+ * arm; a Spiral's inner edge has no Wall more than a step over its ledge; under each Lava Bridge arm is floor, and lava beside it.
+ */
+function judgeSetPieceWalk(j: FieldJudge): void {
+  const { halls, out, ends } = j;
   halls.forEach((h, k) => {
     const f = h.feature;
     const lava = h.lava;
     const spiral = f?.kind === 'spiral' ? f : undefined;
     const uphill = f?.kind === 'uphill' ? f : undefined;
     if (!spiral && !uphill && lava?.kind !== 'cross') return;
-    const reaches = (x: number, z: number, y: number) => {
-      const s = floorNear(field.arena, x, z, y);
-      return s >= 0 && fieldAt(fields, to(k), x, z, s) >= 0;
-    };
     const mid = (q: Rect) => ({ x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2 });
     const r = h.rect;
     if (spiral || uphill) {
       for (const e of ends) {
         if (e.hall !== k) continue;
-        const [a, b] = e.wall === 'n' || e.wall === 's' ? [e.q.rect.x0, e.q.rect.x1] : [e.q.rect.z0, e.q.rect.z1];
-        const line = (a + b) / 2;
-        const [x, z] = e.wall === 'n' ? [line, r.z1 - 1] : e.wall === 's' ? [line, r.z0 + 1] : e.wall === 'e' ? [r.x1 - 1, line] : [r.x0 + 1, line];
-        if (!reaches(x, z, e.y)) out.push(`setPieceWalk: ${e.p.id}'s doorway into ${h.id} does not reach its centre`);
+        const [x, z] = insideDoorway(e, r);
+        if (!reachesCentre(j, k, x!, z!, e.y)) out.push(`setPieceWalk: ${e.p.id}'s doorway into ${h.id} does not reach its centre`);
       }
     }
     const parts = spiral ? spiral.landings.map((l, n) => ({ name: landingId(h, n), rect: l.rect, y: l.y })) : uphill ? [{ name: `${h.id}'s low landing`, rect: uphill.low, y: hallBase(h) }, { name: highId(h), rect: uphill.high, y: h.y }] : [];
     for (const p of parts) {
       const c = mid(p.rect);
-      if (!reaches(c.x, c.z, p.y)) out.push(`setPieceWalk: ${p.name} (${m(c.x)}, ${m(c.z)}) at ${m(p.y)} does not reach ${h.id}'s centre`);
+      if (!reachesCentre(j, k, c.x, c.z, p.y)) out.push(`setPieceWalk: ${p.name} (${m(c.x)}, ${m(c.z)}) at ${m(p.y)} does not reach ${h.id}'s centre`);
     }
-    if (spiral) {
-      // Each Ramp's inner long side: the line across from its side along the Hall's wall. No Wall along it rises more than a step over the slope at its higher end.
-      spiral.steps.forEach((st, n) => {
-        const d = OPPOSITE[wallSides(st, r)[0]!];
-        const q = st.rect;
-        const alongX = d === 'n' || d === 's';
-        const line = d === 'n' ? q.z1 : d === 's' ? q.z0 : d === 'e' ? q.x1 : q.x0;
-        const [u0, u1] = alongX ? [q.x0, q.x1] : [q.z0, q.z1];
-        // The slope's height at u along the run (it rises toward `up`).
-        const rising = st.up === 'e' || st.up === 'n';
-        const at = (u: number) => st.lo + ((st.hi - st.lo) * (rising ? u - u0 : u1 - u)) / (u1 - u0);
-        for (const w of walls) {
-          const onLine = alongX ? eq(w.a.z, line) && eq(w.b.z, line) : eq(w.a.x, line) && eq(w.b.x, line);
-          if (!onLine) continue;
-          const [wa, wb] = alongX ? [Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)] : [Math.min(w.a.z, w.b.z), Math.max(w.a.z, w.b.z)];
-          const lo = Math.max(wa, u0);
-          const hi = Math.min(wb, u1);
-          if (hi - lo <= 1e-6) continue;
-          if (w.top > Math.max(at(lo), at(hi)) + stepUp + 1e-6) out.push(`setPieceWalk: ${w.id} rises to ${m(w.top)} along ${stepId(h, n)}'s open edge`);
-        }
-      });
-    }
-    if (lava?.kind === 'cross') {
-      lava.bridges.forEach((b, n) => {
-        const c = mid(b);
-        const under = groundBelow(field.arena, c.x, c.z, h.y + stepUp);
-        if (!under || deadly(field.arena.walk[under.surface]!) || Math.abs(under.y - h.y) > 1e-6) out.push(`setPieceWalk: ${h.id}'s arm ${n} is not floor`);
-        // Beside it, across its run: lava on at least one side.
-        const runsX = eq(b.x0, r.x0) || eq(b.x1, r.x1);
-        const beside = runsX ? [[c.x, b.z0 - 1], [c.x, b.z1 + 1]] : [[b.x0 - 1, c.z], [b.x1 + 1, c.z]];
-        const lavaAt = (x: number, z: number) => {
-          const g = groundBelow(field.arena, x, z, h.y + stepUp);
-          return !!g && deadly(field.arena.walk[g.surface]!) === 'Lava';
-        };
-        if (!beside.some(([x, z]) => lavaAt(x!, z!))) out.push(`setPieceWalk: ${h.id}'s arm ${n} has no lava beside it`);
-      });
+    if (spiral) judgeSpiralEdges(j, h, spiral);
+    if (lava?.kind === 'cross') judgeBridgeArms(j, h, lava);
+  });
+}
+
+/** Each Ramp's inner long side of Spiral Hall `h`: the line across from its side along the Hall's wall. No Wall along it rises more than a step over the slope at its higher end. */
+function judgeSpiralEdges({ battle, field, out }: FieldJudge, h: DelverHall, spiral: Extract<NonNullable<DelverHall['feature']>, { kind: 'spiral' }>): void {
+  const stepUp = battle.levels.stepUp;
+  const walls = field.arena.walls;
+  const r = h.rect;
+  spiral.steps.forEach((st, n) => {
+    const d = OPPOSITE[wallSides(st, r)[0]!];
+    const q = st.rect;
+    const alongX = d === 'n' || d === 's';
+    const line = d === 'n' ? q.z1 : d === 's' ? q.z0 : d === 'e' ? q.x1 : q.x0;
+    const [u0, u1] = alongX ? [q.x0, q.x1] : [q.z0, q.z1];
+    // The slope's height at u along the run (it rises toward `up`).
+    const rising = st.up === 'e' || st.up === 'n';
+    const at = (u: number) => st.lo + ((st.hi - st.lo) * (rising ? u - u0 : u1 - u)) / (u1 - u0);
+    for (const w of walls) {
+      const onLine = alongX ? eq(w.a.z, line) && eq(w.b.z, line) : eq(w.a.x, line) && eq(w.b.x, line);
+      if (!onLine) continue;
+      const [wa, wb] = alongX ? [Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x)] : [Math.min(w.a.z, w.b.z), Math.max(w.a.z, w.b.z)];
+      const lo = Math.max(wa, u0);
+      const hi = Math.min(wb, u1);
+      if (hi - lo <= 1e-6) continue;
+      if (w.top > Math.max(at(lo), at(hi)) + stepUp + 1e-6) out.push(`setPieceWalk: ${w.id} rises to ${m(w.top)} along ${stepId(h, n)}'s open edge`);
     }
   });
-  // Stage 7g: each drawn room. The field to the Hall's centre reads 1 m inside each held doorway, at its door's height.
+}
+
+/** Each arm of Lava Bridge Hall `h`: floor under it, and lava beside it on at least one side. */
+function judgeBridgeArms({ battle, field, out }: FieldJudge, h: DelverHall, lava: NonNullable<DelverHall['lava']>): void {
+  const stepUp = battle.levels.stepUp;
+  const r = h.rect;
+  const mid = (q: Rect) => ({ x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2 });
+  lava.bridges.forEach((b, n) => {
+    const c = mid(b);
+    const under = groundBelow(field.arena, c.x, c.z, h.y + stepUp);
+    if (!under || deadly(field.arena.walk[under.surface]!) || Math.abs(under.y - h.y) > 1e-6) out.push(`setPieceWalk: ${h.id}'s arm ${n} is not floor`);
+    // Beside it, across its run: lava on at least one side.
+    const runsX = eq(b.x0, r.x0) || eq(b.x1, r.x1);
+    const beside = runsX ? [[c.x, b.z0 - 1], [c.x, b.z1 + 1]] : [[b.x0 - 1, c.z], [b.x1 + 1, c.z]];
+    const lavaAt = (x: number, z: number) => {
+      const g = groundBelow(field.arena, x, z, h.y + stepUp);
+      return !!g && deadly(field.arena.walk[g.surface]!) === 'Lava';
+    };
+    if (!beside.some(([x, z]) => lavaAt(x!, z!))) out.push(`setPieceWalk: ${h.id}'s arm ${n} has no lava beside it`);
+  });
+}
+
+/** Rule 14 (`roomWalk`): each drawn room. The field to the Hall's centre reads 1 m inside each held doorway, at its door's height. */
+function judgeRoomWalk({ field, fields, halls, out, to, ends }: FieldJudge): void {
   halls.forEach((h, k) => {
     if (h.feature?.kind !== 'room') return;
     const r = h.rect;
     for (const e of ends) {
       if (e.hall !== k) continue;
-      const [a, b] = e.wall === 'n' || e.wall === 's' ? [e.q.rect.x0, e.q.rect.x1] : [e.q.rect.z0, e.q.rect.z1];
-      const line = (a + b) / 2;
-      const [x, z] = e.wall === 'n' ? [line, r.z1 - 1] : e.wall === 's' ? [line, r.z0 + 1] : e.wall === 'e' ? [r.x1 - 1, line] : [r.x0 + 1, line];
-      const s = floorNear(field.arena, x, z, e.y);
-      if (s < 0 || fieldAt(fields, to(k), x, z, s) < 0) out.push(`roomWalk: ${e.p.id}'s doorway into ${h.id} (room ${h.feature.name}) does not reach its centre`);
+      const [x, z] = insideDoorway(e, r);
+      const s = floorNear(field.arena, x!, z!, e.y);
+      if (s < 0 || fieldAt(fields, to(k), x!, z!, s) < 0) out.push(`roomWalk: ${e.p.id}'s doorway into ${h.id} (room ${h.feature.name}) does not reach its centre`);
     }
   });
-  return out;
 }
 
 /** Rules 1 and 3 to 8 on a built Floor (the compile rule is the build's own throw). */

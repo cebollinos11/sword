@@ -22,7 +22,7 @@ import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
-import type { Rect } from '../mapEditor/source';
+import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
@@ -98,6 +98,22 @@ export interface XpGain {
   readonly at: { readonly x: number; readonly y: number; readonly z: number };
 }
 
+/** One Tick of a Floor, as `killXp` reads it. */
+export interface KillTick {
+  /** The Floor (1-based); its tier scales the XP. */
+  readonly floor: number;
+  /** The Tick's Simulation events. */
+  readonly events: readonly SimEvent[];
+  /** The Pool before the step. */
+  readonly before: readonly FighterState[];
+  /** The Pool after it: where the fallen lie. */
+  readonly after: readonly FighterState[];
+  readonly crowd: CrowdState;
+  /** The Boss Soldier's Crowd index, or -1. */
+  readonly boss: number;
+  readonly traitors: readonly TraitorState[] | undefined;
+}
+
 /**
  * The XP this Tick's kills earn the party (docs/plans/delver-xp.md, How it works 2), one entry per kill in event order: each Death of a Fighter not on
  * Team 0 (in `before`, the Pool before the step) whose `killerOf` is a Team 0 Fighter earns `xp.kill[rank] × xp.tier[tier]`. The rank is `Boss` for the
@@ -108,22 +124,16 @@ export interface XpGain {
 export function killXp(
   tuning: Pick<TuningData, 'upgrades' | 'delver'>,
   config: Pick<MatchConfig, 'teams' | 'traitors'>,
-  floor: number,
-  sim: readonly SimEvent[],
-  before: readonly FighterState[],
-  after: readonly FighterState[],
-  crowd: CrowdState,
-  boss: number,
-  traitors: readonly TraitorState[] | undefined,
+  { floor, events, before, after, crowd, boss, traitors }: KillTick,
 ): XpGain[] {
   const out: XpGain[] = [];
   const { kill, tier } = tuning.upgrades.xp;
   const factor = tier[tierOf(tuning.delver, floor) - 1] ?? 1;
-  for (const e of sim) {
+  for (const e of events) {
     if (e.type !== 'Death') continue;
     const f = before[e.fighter];
     if (!f || f.team === 0) continue;
-    const by = killerOf(sim, e.fighter);
+    const by = killerOf(events, e.fighter);
     if (by < 0 || before[by]?.team !== 0) continue;
     const j = traitorOf(config, e.fighter);
     const record = j >= 0 ? traitors?.[j] : undefined;
@@ -381,6 +391,7 @@ export function useConsumables(
     if (full) next = { ...next, revealed: full };
     if (effect === 'reviveFallen') {
       const placed = placeRect(plan, f.position.x, f.position.z);
+      // Not `math.ts`'s clamp: a range narrower than nothing gives its middle.
       const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
       const dry = placed && placed.hall >= 0 && plan.halls[placed.hall]!.lava ? lavaDry(plan.halls[placed.hall]!, LAVA_KEEP) : null;
       const gap2 = (b: Rect, x: number, z: number) => (x - Math.min(b.x1, Math.max(b.x0, x))) ** 2 + (z - Math.min(b.z1, Math.max(b.z0, z))) ** 2;
@@ -495,29 +506,70 @@ export function bossHold(plan: FloorPlan, crowd: CrowdState, fighters: readonly 
  * stepped under the Floor's Tuning Data, and a wipe of Team 0 is a Defeat in any phase.
  */
 export function stepDelver(match: MatchState, run: RunState, intents: readonly Intent[], tuning: TuningData, tick: number): MatchState {
-  const { config } = match;
-  const events: MatchEvent[] = [];
-
-  if (match.nextDuelTick !== null && tick >= match.nextDuelTick) {
-    // The fade is over: the next Floor (its Arena warmed ahead by the game, so this Tick only reads it).
-    const floor = run.floor + 1;
-    const duel = floorDuel(tuning, config, floor, match.duel, match.duel.rng);
-    const duelNumber = match.duelNumber + 1;
-    events.push({ type: 'DuelStart', duelNumber });
-    // Taking the Stairs brought the fallen back (`floorDuel`): each a revive.
-    const stats = run.stats.map((s, i) => (match.duel.fighters[i] && !inDuel(match.duel.fighters[i]!) ? { ...s, revived: s.revived + 1 } : s));
-    const started = startFloor(tuning, config, { ...run, beaten: run.beaten + run.wiped.length, stats }, floor, duel);
-    return { ...match, tick, arena: duel.arena, duelNumber, duel: started.duel, nextDuelTick: null, events, delver: started.run };
-  }
+  if (match.nextDuelTick !== null && tick >= match.nextDuelTick) return nextFloor(match, run, tuning, tick);
 
   // Fully dark between Floors (`delver.descendSeconds`, the Run's stats on screen): the Floor stands still, so nobody is struck unseen.
   if (match.nextDuelTick !== null && match.nextDuelTick - tick < secondsToTicks(tuning.delver.descendSeconds)) {
     // (Its last Tick's events are not this Tick's: they go, so nothing plays them again.)
-    return { ...match, tick, events, duel: match.duel.events.length > 0 ? { ...match.duel, events: [] } : match.duel };
+    return { ...match, tick, events: [], duel: match.duel.events.length > 0 ? { ...match.duel, events: [] } : match.duel };
   }
 
-  // The Floor as a Battle steps: the Bubbles promote and demote (every party Fighter has one), the Fighters' Duel, then the Crowd under its Warband
-  // brain. No kill count and no Tickets: a Floor has neither.
+  const s = floorStep(match, run, intents, tuning, tick);
+  if (s.duel.duel.status === 'Over') return defeat(s);
+  if (s.next.phase === 'Exploring') explore(s);
+
+  // This Tick's revives (fires, a beaten Boss, a Resurrection Stone).
+  const { events } = s;
+  let { duel, next } = s;
+  const stats = countStats(next.stats, [], events, duel.fighters, -1);
+  if (stats !== next.stats) next = { ...next, stats };
+  // The Controllers see the Floor's phase and who has left.
+  const view = mirrored(next);
+  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors) duel = { ...duel, delver: view };
+  return { ...match, tick, score: s.score, duel, nextDuelTick: s.nextDuelTick, status: s.status, events, delver: next };
+}
+
+/** The fade is over: the next Floor (its Arena warmed ahead by the game, so this Tick only reads it). */
+function nextFloor(match: MatchState, run: RunState, tuning: TuningData, tick: number): MatchState {
+  const { config } = match;
+  const events: MatchEvent[] = [];
+  const floor = run.floor + 1;
+  const duel = floorDuel(tuning, config, floor, match.duel, match.duel.rng);
+  const duelNumber = match.duelNumber + 1;
+  events.push({ type: 'DuelStart', duelNumber });
+  // Taking the Stairs brought the fallen back (`floorDuel`): each a revive.
+  const stats = run.stats.map((s, i) => (match.duel.fighters[i] && !inDuel(match.duel.fighters[i]!) ? { ...s, revived: s.revived + 1 } : s));
+  const started = startFloor(tuning, config, { ...run, beaten: run.beaten + run.wiped.length, stats }, floor, duel);
+  return { ...match, tick, arena: duel.arena, duelNumber, duel: started.duel, nextDuelTick: null, events, delver: started.run };
+}
+
+/**
+ * A Floor's Tick in `stepDelver`, as its phases leave it: the Duel and the Run so far (`duel`, `next`), the Match's score, status and next Duel,
+ * and the Tick's events. Made once a Tick (`floorStep`); nothing in it outlives the Tick.
+ */
+interface DelverStep {
+  readonly match: MatchState;
+  /** The Run as the Tick found it. */
+  readonly run: RunState;
+  readonly intents: readonly Intent[];
+  readonly tuning: TuningData;
+  readonly config: MatchConfig;
+  readonly tick: number;
+  readonly events: MatchEvent[];
+  duel: SimState;
+  next: RunState;
+  score: MatchState['score'];
+  nextDuelTick: MatchState['nextDuelTick'];
+  status: MatchState['status'];
+}
+
+/**
+ * The Floor as a Battle steps: the Bubbles promote and demote (every party Fighter has one), the Fighters' Duel, then the Crowd under its Warband
+ * brain. No kill count and no Tickets: a Floor has neither.
+ */
+function floorStep(match: MatchState, run: RunState, intents: readonly Intent[], tuning: TuningData, tick: number): DelverStep {
+  const { config } = match;
+  const events: MatchEvent[] = [];
   const t0 = arenaTuning(tuning, match.duel.arena);
   const k = config.teams.length;
   // The traitors first (docs/plans/delver.md, Stage 8a): a fallen one's Soldier dies, a watching one whose wait is over takes over a Soldier.
@@ -532,183 +584,215 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex);
   // The kills' XP, shared by the party (docs/plans/delver-xp.md).
   let xp = run.xp;
-  for (const gain of killXp(tuning, config, run.floor, duel.events, bubbled.fighters, duel.fighters, bubbled.crowd!, bossIndex, traitors)) {
+  for (const gain of killXp(tuning, config, { floor: run.floor, events: duel.events, before: bubbled.fighters, after: duel.fighters, crowd: bubbled.crowd!, boss: bossIndex, traitors })) {
     xp += gain.amount;
     events.push({ type: 'XpGained', amount: gain.amount, total: xp, at: gain.at });
   }
   const map = battleMapOf(t0.battle, duel.arena);
   const homes = warbandHomes(floorOf(tuning, duel.arena)!.plan);
   duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered), map, warbandBrain(homes, tuning.delver)) };
-  let { score, nextDuelTick, status } = match;
-  let next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
-  // The Run is won: its Duel ends as a Duel's end would leave it.
-  const win = (): void => {
-    status = { status: 'Over', winner: 0, tick };
-    duel = { ...duel, duel: { status: 'Over', winner: 0, tick: duel.tick }, events: [...duel.events, { type: 'DuelEnd', winner: 0 }] };
-    score = score.map((s, i) => (i === 0 ? s + 1 : s));
-    events.push({ type: 'RunEnd', winner: 0, floors: next.floors, bosses: bossesBeaten(tuning.delver, next, duel.crowd!), warbands: next.beaten + next.wiped.length });
-    nextDuelTick = null;
-  };
-
-  if (duel.duel.status === 'Over') {
-    // Team 0 is wiped out (a Floor's Duel ends on nothing else): a Defeat, in any phase.
-    events.push({ type: 'RunEnd', winner: 1, floors: run.floors, bosses: bossesBeaten(tuning.delver, run, duel.crowd!), warbands: run.beaten + run.wiped.length });
-    // (The traitors' last kills are kept, mirrored as ever.)
-    if (next !== run) duel = { ...duel, delver: mirrored(next) };
-    return { ...match, tick, duel, nextDuelTick: null, status: { status: 'Over', winner: 1, tick }, events, ...(next !== run ? { delver: next } : {}) };
-  }
-
-  if (next.phase === 'Exploring') {
-    const floor = floorOf(tuning, duel.arena)!;
-    const { plan } = floor;
-    // The Reveal: the place each present Player's living Fighter stands in is revealed for the party (AI allies, the away and the fallen reveal nothing).
-    let revealed = next.revealed;
-    for (const i of presentPlayers(config, next.away)) {
-      const f = duel.fighters[i]!;
-      if (inDuel(f) && f.hp > 0) revealed = withReveal(revealed, revealPlace(plan, f.position.x, f.position.z));
-    }
-    if (revealed !== next.revealed) next = { ...next, revealed };
-    const t = arenaTuning(tuning, duel.arena);
-    const { fireRadius } = tuning.delver;
-
-    // A Warband wiped: no Soldier of its Squad is alive now. Its drops lie where its last Soldier fell (the lowest-index one alive before this Tick, else its
-    // lowest), for each present Player, from the next free id, and the Warband is `wiped`. Before the Tick's taking, so a Player on the spot takes it this Tick.
-    const crowd = duel.crowd!;
-    const before = match.duel.crowd!;
-    const arena = arenaOf(t, duel.arena);
-    const stairsAt = { x: (plan.markers.stairs.zone.x0 + plan.markers.stairs.zone.x1) / 2, y: plan.markers.stairs.y, z: (plan.markers.stairs.zone.z0 + plan.markers.stairs.zone.z1) / 2 };
-    // One pass over the Crowd: each Squad's living Soldiers, its lowest index and its lowest index alive before the Tick (-1 for none).
-    const warbands = crowd.warbands!.rank.length;
-    const living = new Array<number>(warbands).fill(0);
-    const lowest = new Array<number>(warbands).fill(-1);
-    const lowestBefore = new Array<number>(warbands).fill(-1);
-    // A Soldier a traitor holds alive is still its Warband's: a Warband is never wiped while a traitor is one of it.
-    const held = heldSoldiers(next.traitors, crowd);
-    for (let s = 0; s < crowd.squad.length; s++) {
-      const q = crowd.squad[s]! >= 0 ? crowd.squad[s]! : (held.get(s) ?? -1);
-      if (q < 0 || q >= warbands) continue;
-      if (lowest[q]! < 0) lowest[q] = s;
-      if (crowd.alive[s] === 1) living[q]!++;
-      if (lowestBefore[q]! < 0 && before.alive[s] === 1) lowestBefore[q] = s;
-    }
-    for (let q = 0; q < warbands; q++) {
-      if (next.wiped.includes(q)) continue;
-      if (lowest[q]! < 0 || living[q]! > 0) continue;
-      const last = lowestBefore[q]! >= 0 ? lowestBefore[q]! : lowest[q]!;
-      // Where it fell, at the height its Soldier stood on the surface it died on (the stepped Crowd's, as its x and z are): the drops lie on the ground near that.
-      const fall = { x: crowd.x[last]!, y: soldierHeight(floor.field, crowd.surface[last]!, crowd.x[last]!, crowd.z[last]!), z: crowd.z[last]! };
-      const drops = warbandDrops(t, config, plan, arena, crowd, q, fall, runSeed(config.arena), next.floor, next.pickups.length, next.away);
-      next = { ...next, wiped: [...next.wiped, q].sort((a, b) => a - b), pickups: [...next.pickups, ...drops] };
-      events.push({ type: 'WarbandWiped', warband: q, rank: crowd.warbands!.rank[q]!, at: { x: fall.x, y: fall.y, z: fall.z } });
-      if (crowd.warbands!.rank[q] !== BOSS) continue;
-      // The Boss Warband wiped, after its drops. Every Boss, the last one too, heals the party in full and brings the fallen back at the Stairs; the Run is won on the last Floor's Stairs.
-      events.push({ type: 'BossBeaten', floor: next.floor });
-      duel = {
-        ...duel,
-        fighters: duel.fighters.map((f, i): FighterState => {
-          if (f.team !== 0 || f.death !== undefined || !inDuel(f) || f.hp >= f.maxHp) return f;
-          events.push({ type: 'Rested', fighter: i, healed: f.maxHp - f.hp });
-          return { ...f, hp: f.maxHp };
-        }),
-      };
-      duel = reviveFallen(duel, t, arena, stairsAt, 1, BOSS_REVIVE, events);
-    }
-
-    // The Inventory: a Player's Fighter changes what it holds anywhere on the Floor, in a fight too (refused mid-Action); what it drops is the pickups'.
-    duel = {
-      ...duel,
-      fighters: duel.fighters.map((f, i) => {
-        if (!f.inventory || !(intents[i]?.equip || intents[i]?.drop)) return f;
-        const used = useInventory(f, intents[i]!, t);
-        if (used.dropped) {
-          const drop = { fighter: i, ...used.dropped, at: { x: f.position.x, y: f.y, z: f.position.z } };
-          next = placeDrop(next, drop);
-          events.push({ type: 'ItemDropped', ...drop });
-        }
-        return used.fighter;
-      }),
-    };
-    // The Upgrades (docs/plans/delver-xp.md): each `buy` at a fire, in Fighter order, after the equips and drops and before the Consumables.
-    for (let i = 0; i < duel.fighters.length; i++) {
-      const k = intents[i]?.buy;
-      if (k === undefined || buyRefusal(tuning, config, next, plan, duel.fighters, i, k) !== null) continue;
-      const f = duel.fighters[i]!;
-      const rank = upgradeRank(f.inventory!, k);
-      const bought = buyUpgrade(f, k, t);
-      duel = { ...duel, fighters: duel.fighters.map((g, n) => (n === i ? bought : g)) };
-      events.push({ type: 'UpgradeBought', fighter: i, upgrade: k, rank: rank + 1, cost: tuning.upgrades.upgrades[k]!.costs[rank]! });
-    }
-    // The Consumables: each `use` acts at once, in Fighter order, after the equips and drops.
-    ({ duel, run: next } = useConsumables(duel, next, intents, t, plan, arena, events));
-    const took = takePickups(next.pickups, duel.fighters, config, t, next.away);
-    if (took.taken.length > 0 || took.pickups.some((p, k) => p !== next.pickups[k])) {
-      next = { ...next, pickups: took.pickups };
-      duel = { ...duel, fighters: took.fighters };
-      for (const x of took.taken) events.push({ type: 'ItemTaken', ...x });
-    }
-
-    // The fires, in plan order: the first Player to arrive while a Team 0 Fighter has fallen revives every fallen one at `restRevive` (once per fire; a Player passing with nobody fallen spends nothing), then each Player at it heals once. A Player it revived has had this fire's heal.
-    plan.markers.fires.forEach((fire, k) => {
-      const point = { x: fire.x, y: fire.y, z: fire.z };
-      const present = (i: number) => {
-        const f = duel.fighters[i]!;
-        return inDuel(f) && f.hp > 0 && standsWithin(point, fireRadius, f);
-      };
-      const use = next.restUsed[k]!;
-      let revived = use.revived;
-      let backNow: number[] = [];
-      if (!revived && duel.fighters.some((f) => f.team === 0 && f.death !== undefined) && presentPlayers(config, next.away).some(present)) {
-        revived = true;
-        const fallen = duel.fighters.map((f, i) => (f.team === 0 && f.death !== undefined ? i : -1)).filter((i) => i >= 0);
-        duel = reviveFallen(duel, t, arena, point, tuning.dungeon.restRevive, k, events);
-        backNow = presentPlayers(config, next.away).filter((i) => fallen.includes(i) && !use.healed.includes(i));
-      }
-      const healing = presentPlayers(config, next.away).filter((i) => !use.healed.includes(i) && !backNow.includes(i) && present(i));
-      if (healing.length > 0) {
-        duel = {
-          ...duel,
-          fighters: duel.fighters.map((f, i): FighterState => {
-            if (!healing.includes(i)) return f;
-            const hp = Math.min(f.maxHp, f.hp + tuning.dungeon.restHeal * f.maxHp);
-            events.push({ type: 'Rested', fighter: i, healed: hp - f.hp });
-            return { ...f, hp };
-          }),
-        };
-      }
-      if (revived !== use.revived || healing.length > 0) {
-        next = {
-          ...next,
-          restUsed: next.restUsed.map((u, n) => (n === k ? { revived, healed: [...u.healed, ...healing, ...backNow].sort((a, b) => a - b) } : u)),
-        };
-      }
-    });
-
-    // The Stairs: on a Boss Floor only once its Boss is down (`gateOpen`), and never while enemies are on the party (`stairsBlocked`), they count while every
-    // Fighter whose standing counts (`stairsCounters`: the whole living party) is in the zone; at `stairsSeconds` the party takes them.
-    const counting = stairsCounters(config, duel.fighters, next.away);
-    const fighters = duel.fighters;
-    const open = gateOpen(plan, duel.crowd!, next.wiped) && !stairsBlocked(plan, duel.crowd!, fighters, t.battle, tuning.delver.stairsClear);
-    const stairsTicks = open && counting.length > 0 && counting.every((i) => inStairs(plan, fighters[i]!)) ? next.stairsTicks + 1 : 0;
-    next = { ...next, stairsTicks };
-    if (stairsTicks >= stairsTicksNeeded(tuning)) {
-      if (next.floor === next.floors) {
-        // The last Stairs (of a last Floor that is no Boss Floor, or whose Boss is down): the Run is won.
-        win();
-      } else {
-        next = { ...next, phase: 'Descending' };
-        nextDuelTick = tick + descendTicks(tuning);
-        score = score.map((s, i) => (i === 0 ? s + 1 : s));
-        events.push({ type: 'StairsTaken', floor: next.floor });
-      }
-    }
-  }
-
-  // This Tick's revives (fires, a beaten Boss, a Resurrection Stone).
-  const stats = countStats(next.stats, [], events, duel.fighters, -1);
-  if (stats !== next.stats) next = { ...next, stats };
-  // The Controllers see the Floor's phase and who has left.
-  const view = mirrored(next);
-  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors) duel = { ...duel, delver: view };
-  return { ...match, tick, score, duel, nextDuelTick, status, events, delver: next };
+  const { score, nextDuelTick, status } = match;
+  const next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
+  return { match, run, intents, tuning, config, tick, events, duel, next, score, nextDuelTick, status };
 }
 
+/** Team 0 is wiped out (a Floor's Duel ends on nothing else): a Defeat, in any phase. */
+function defeat(s: DelverStep): MatchState {
+  const { match, run, next, tuning, tick, events } = s;
+  let { duel } = s;
+  events.push({ type: 'RunEnd', winner: 1, floors: run.floors, bosses: bossesBeaten(tuning.delver, run, duel.crowd!), warbands: run.beaten + run.wiped.length });
+  // (The traitors' last kills are kept, mirrored as ever.)
+  if (next !== run) duel = { ...duel, delver: mirrored(next) };
+  return { ...match, tick, duel, nextDuelTick: null, status: { status: 'Over', winner: 1, tick }, events, ...(next !== run ? { delver: next } : {}) };
+}
+
+/** The Floor an Exploring Tick plays on: its plan, field and Tuning Data, and its Arena. */
+interface ExploredFloor {
+  readonly floor: NonNullable<ReturnType<typeof floorOf>>;
+  readonly plan: FloorPlan;
+  readonly t: TuningData;
+  readonly arena: ReturnType<typeof arenaOf>;
+}
+
+/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the items, the fires, the Stairs. */
+function explore(s: DelverStep): void {
+  const floor = floorOf(s.tuning, s.duel.arena)!;
+  const { plan } = floor;
+  revealAround(s, plan);
+  const t = arenaTuning(s.tuning, s.duel.arena);
+  const at: ExploredFloor = { floor, plan, t, arena: arenaOf(t, s.duel.arena) };
+  wipeWarbands(s, at);
+  useItems(s, at);
+  restAtFires(s, at);
+  climbStairs(s, plan, t);
+}
+
+/** The Reveal: the place each present Player's living Fighter stands in is revealed for the party (AI allies, the away and the fallen reveal nothing). */
+function revealAround(s: DelverStep, plan: FloorPlan): void {
+  let revealed = s.next.revealed;
+  for (const i of presentPlayers(s.config, s.next.away)) {
+    const f = s.duel.fighters[i]!;
+    if (inDuel(f) && f.hp > 0) revealed = withReveal(revealed, revealPlace(plan, f.position.x, f.position.z));
+  }
+  if (revealed !== s.next.revealed) s.next = { ...s.next, revealed };
+}
+
+/**
+ * A Warband wiped: no Soldier of its Squad is alive now. Its drops lie where its last Soldier fell (the lowest-index one alive before this Tick, else its
+ * lowest), for each present Player, from the next free id, and the Warband is `wiped`. Before the Tick's taking, so a Player on the spot takes it this Tick.
+ */
+function wipeWarbands(s: DelverStep, { floor, plan, t, arena }: ExploredFloor): void {
+  const { config, events } = s;
+  const crowd = s.duel.crowd!;
+  const before = s.match.duel.crowd!;
+  const stairsAt = { x: (plan.markers.stairs.zone.x0 + plan.markers.stairs.zone.x1) / 2, y: plan.markers.stairs.y, z: (plan.markers.stairs.zone.z0 + plan.markers.stairs.zone.z1) / 2 };
+  // One pass over the Crowd: each Squad's living Soldiers, its lowest index and its lowest index alive before the Tick (-1 for none).
+  const warbands = crowd.warbands!.rank.length;
+  const living = new Array<number>(warbands).fill(0);
+  const lowest = new Array<number>(warbands).fill(-1);
+  const lowestBefore = new Array<number>(warbands).fill(-1);
+  // A Soldier a traitor holds alive is still its Warband's: a Warband is never wiped while a traitor is one of it.
+  const held = heldSoldiers(s.next.traitors, crowd);
+  for (let i = 0; i < crowd.squad.length; i++) {
+    const q = crowd.squad[i]! >= 0 ? crowd.squad[i]! : (held.get(i) ?? -1);
+    if (q < 0 || q >= warbands) continue;
+    if (lowest[q]! < 0) lowest[q] = i;
+    if (crowd.alive[i] === 1) living[q]!++;
+    if (lowestBefore[q]! < 0 && before.alive[i] === 1) lowestBefore[q] = i;
+  }
+  for (let q = 0; q < warbands; q++) {
+    if (s.next.wiped.includes(q)) continue;
+    if (lowest[q]! < 0 || living[q]! > 0) continue;
+    const last = lowestBefore[q]! >= 0 ? lowestBefore[q]! : lowest[q]!;
+    // Where it fell, at the height its Soldier stood on the surface it died on (the stepped Crowd's, as its x and z are): the drops lie on the ground near that.
+    const fall = { x: crowd.x[last]!, y: soldierHeight(floor.field, crowd.surface[last]!, crowd.x[last]!, crowd.z[last]!), z: crowd.z[last]! };
+    const drops = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: runSeed(config.arena), floor: s.next.floor, firstId: s.next.pickups.length, away: s.next.away });
+    s.next = { ...s.next, wiped: [...s.next.wiped, q].sort((a, b) => a - b), pickups: [...s.next.pickups, ...drops] };
+    events.push({ type: 'WarbandWiped', warband: q, rank: crowd.warbands!.rank[q]!, at: { x: fall.x, y: fall.y, z: fall.z } });
+    if (crowd.warbands!.rank[q] !== BOSS) continue;
+    // The Boss Warband wiped, after its drops. Every Boss, the last one too, heals the party in full and brings the fallen back at the Stairs; the Run is won on the last Floor's Stairs.
+    events.push({ type: 'BossBeaten', floor: s.next.floor });
+    s.duel = {
+      ...s.duel,
+      fighters: s.duel.fighters.map((f, i): FighterState => {
+        if (f.team !== 0 || f.death !== undefined || !inDuel(f) || f.hp >= f.maxHp) return f;
+        events.push({ type: 'Rested', fighter: i, healed: f.maxHp - f.hp });
+        return { ...f, hp: f.maxHp };
+      }),
+    };
+    s.duel = reviveFallen(s.duel, t, arena, stairsAt, 1, BOSS_REVIVE, events);
+  }
+}
+
+/** The party's items: the Inventory's changes and drops, the Upgrades bought, the Consumables used, then the pickups taken. */
+function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
+  const { intents, tuning, config, events } = s;
+  // The Inventory: a Player's Fighter changes what it holds anywhere on the Floor, in a fight too (refused mid-Action); what it drops is the pickups'.
+  s.duel = {
+    ...s.duel,
+    fighters: s.duel.fighters.map((f, i) => {
+      if (!f.inventory || !(intents[i]?.equip || intents[i]?.drop)) return f;
+      const used = useInventory(f, intents[i]!, t);
+      if (used.dropped) {
+        const drop = { fighter: i, ...used.dropped, at: { x: f.position.x, y: f.y, z: f.position.z } };
+        s.next = placeDrop(s.next, drop);
+        events.push({ type: 'ItemDropped', ...drop });
+      }
+      return used.fighter;
+    }),
+  };
+  // The Upgrades (docs/plans/delver-xp.md): each `buy` at a fire, in Fighter order, after the equips and drops and before the Consumables.
+  for (let i = 0; i < s.duel.fighters.length; i++) {
+    const k = intents[i]?.buy;
+    if (k === undefined || buyRefusal(tuning, config, s.next, plan, s.duel.fighters, i, k) !== null) continue;
+    const f = s.duel.fighters[i]!;
+    const rank = upgradeRank(f.inventory!, k);
+    const bought = buyUpgrade(f, k, t);
+    s.duel = { ...s.duel, fighters: s.duel.fighters.map((g, n) => (n === i ? bought : g)) };
+    events.push({ type: 'UpgradeBought', fighter: i, upgrade: k, rank: rank + 1, cost: tuning.upgrades.upgrades[k]!.costs[rank]! });
+  }
+  // The Consumables: each `use` acts at once, in Fighter order, after the equips and drops.
+  ({ duel: s.duel, run: s.next } = useConsumables(s.duel, s.next, intents, t, plan, arena, events));
+  const took = takePickups(s.next.pickups, s.duel.fighters, config, t, s.next.away);
+  if (took.taken.length > 0 || took.pickups.some((p, k) => p !== s.next.pickups[k])) {
+    s.next = { ...s.next, pickups: took.pickups };
+    s.duel = { ...s.duel, fighters: took.fighters };
+    for (const x of took.taken) events.push({ type: 'ItemTaken', ...x });
+  }
+}
+
+/**
+ * The fires, in plan order: the first Player to arrive while a Team 0 Fighter has fallen revives every fallen one at `restRevive` (once per fire; a Player
+ * passing with nobody fallen spends nothing), then each Player at it heals once. A Player it revived has had this fire's heal.
+ */
+function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
+  const { tuning, config, events } = s;
+  const { fireRadius } = tuning.delver;
+  plan.markers.fires.forEach((fire, k) => {
+    const point = { x: fire.x, y: fire.y, z: fire.z };
+    const present = (i: number) => {
+      const f = s.duel.fighters[i]!;
+      return inDuel(f) && f.hp > 0 && standsWithin(point, fireRadius, f);
+    };
+    const use = s.next.restUsed[k]!;
+    let revived = use.revived;
+    let backNow: number[] = [];
+    if (!revived && s.duel.fighters.some((f) => f.team === 0 && f.death !== undefined) && presentPlayers(config, s.next.away).some(present)) {
+      revived = true;
+      const fallen = s.duel.fighters.map((f, i) => (f.team === 0 && f.death !== undefined ? i : -1)).filter((i) => i >= 0);
+      s.duel = reviveFallen(s.duel, t, arena, point, tuning.dungeon.restRevive, k, events);
+      backNow = presentPlayers(config, s.next.away).filter((i) => fallen.includes(i) && !use.healed.includes(i));
+    }
+    const healing = presentPlayers(config, s.next.away).filter((i) => !use.healed.includes(i) && !backNow.includes(i) && present(i));
+    if (healing.length > 0) {
+      s.duel = {
+        ...s.duel,
+        fighters: s.duel.fighters.map((f, i): FighterState => {
+          if (!healing.includes(i)) return f;
+          const hp = Math.min(f.maxHp, f.hp + tuning.dungeon.restHeal * f.maxHp);
+          events.push({ type: 'Rested', fighter: i, healed: hp - f.hp });
+          return { ...f, hp };
+        }),
+      };
+    }
+    if (revived !== use.revived || healing.length > 0) {
+      s.next = {
+        ...s.next,
+        restUsed: s.next.restUsed.map((u, n) => (n === k ? { revived, healed: [...u.healed, ...healing, ...backNow].sort((a, b) => a - b) } : u)),
+      };
+    }
+  });
+}
+
+/**
+ * The Stairs: on a Boss Floor only once its Boss is down (`gateOpen`), and never while enemies are on the party (`stairsBlocked`), they count while every
+ * Fighter whose standing counts (`stairsCounters`: the whole living party) is in the zone; at `stairsSeconds` the party takes them.
+ */
+function climbStairs(s: DelverStep, plan: FloorPlan, t: TuningData): void {
+  const { tuning, config, tick, events } = s;
+  const counting = stairsCounters(config, s.duel.fighters, s.next.away);
+  const fighters = s.duel.fighters;
+  const open = gateOpen(plan, s.duel.crowd!, s.next.wiped) && !stairsBlocked(plan, s.duel.crowd!, fighters, t.battle, tuning.delver.stairsClear);
+  const stairsTicks = open && counting.length > 0 && counting.every((i) => inStairs(plan, fighters[i]!)) ? s.next.stairsTicks + 1 : 0;
+  s.next = { ...s.next, stairsTicks };
+  if (stairsTicks < stairsTicksNeeded(tuning)) return;
+  if (s.next.floor === s.next.floors) {
+    // The last Stairs (of a last Floor that is no Boss Floor, or whose Boss is down): the Run is won.
+    winRun(s);
+  } else {
+    s.next = { ...s.next, phase: 'Descending' };
+    s.nextDuelTick = tick + descendTicks(tuning);
+    s.score = s.score.map((v, i) => (i === 0 ? v + 1 : v));
+    events.push({ type: 'StairsTaken', floor: s.next.floor });
+  }
+}
+
+/** The Run is won: its Duel ends as a Duel's end would leave it. */
+function winRun(s: DelverStep): void {
+  const { tick, next } = s;
+  s.status = { status: 'Over', winner: 0, tick };
+  s.duel = { ...s.duel, duel: { status: 'Over', winner: 0, tick: s.duel.tick }, events: [...s.duel.events, { type: 'DuelEnd', winner: 0 }] };
+  s.score = s.score.map((v, i) => (i === 0 ? v + 1 : v));
+  s.events.push({ type: 'RunEnd', winner: 0, floors: next.floors, bosses: bossesBeaten(s.tuning.delver, next, s.duel.crowd!), warbands: next.beaten + next.wiped.length });
+  s.nextDuelTick = null;
+}

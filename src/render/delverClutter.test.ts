@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { loadTuningData } from '../tuning';
 import { arenaOf } from '../sim/arena';
 import { arenaTuning, floorArenaName, floorOf } from '../sim/delver';
-import type { Rect } from '../mapEditor/source';
+import type { Rect } from '../map/source';
 import { hallBase } from '../sim/delver/plan';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, clutterOf, setClutterEnabled, type Clutter } from './delverClutter';
 import { sconcesOf } from './delverTorches';

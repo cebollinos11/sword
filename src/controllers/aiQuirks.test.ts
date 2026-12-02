@@ -8,9 +8,10 @@ import { createInitialState, duelPlacements, hashValue, hold, IDLE_INTENT, TICK_
 import { aiDifficulty, createAiController, runControllers, scriptedController, type Controller } from './index';
 import { controllerSkill, quirkSkill, skillOf } from './ai';
 import { isAiMemory } from '../net/messages';
+import { immortal } from './testFixtures';
 
 const repo = loadTuningData();
-const endless: TuningData = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 } };
+const endless: TuningData = immortal(repo);
 const quirk = (name: string): AiQuirk => repo.ai.quirks[name]!;
 const TIERS = ['Beginner', 'Skilled', 'Expert'] as const;
 

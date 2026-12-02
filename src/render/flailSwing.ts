@@ -8,6 +8,7 @@
  * (scrubbing, a new Match) or in wall time (a hidden tab) puts the ball back where the drawn chain has it, at rest.
  */
 import type { Vec3 } from '../sim';
+import { add, lerp, scale, sub } from '../sim/vec';
 import { chainLinks, keepOut, type FlailChain } from './flailChain';
 import type { WeaponTuning } from '../tuning';
 
@@ -23,11 +24,7 @@ const MAX_TICK_JUMP = 6;
 /** The fastest the ball is let move (m/s), so a snap of the drawn ball (a Rollback) does not fling it. */
 const MAX_SPEED = 12;
 
-const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
-const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const scale = (a: Vec3, k: number): Vec3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
 const length = (a: Vec3): number => Math.hypot(a.x, a.y, a.z);
-const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => add(a, scale(sub(b, a), t));
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
 
 /** One Fighter's swinging ball. */
