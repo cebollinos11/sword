@@ -77,30 +77,6 @@ export const BESIDE: Readonly<Record<Direction, readonly Direction[]>> = { Overh
 /** Reading a spin, it keeps its Block up until this far (m, × the spinner's Size) beyond where the spinner's ball lands, and backs out to twice that. */
 export const SPIN_OUT = 0.15;
 
-/** Beginning a Whirlwind, an enemy this far (m) beyond its own reach (flat) still counts for the spin. */
-export const WHIRL_NEAR = 1.5;
-
-/** An ally this far (m) beyond its own reach (flat) forbids a Whirlwind: the spin would catch it. */
-export const WHIRL_ALLY = 1.0;
-
-/** Spinning, it steers by the enemies and allies within this far (m). */
-export const SPIN_LOOK = 5;
-
-/** Spinning, a steer is kept only if the ground this far (m) ahead along it is safe. */
-export const SPIN_AHEAD = 2;
-
-/** Held armed with no safe way to spin, it lets go anyway after this many Ticks. */
-export const SPIN_WAIT = 60;
-
-/** Seeing a Whirlwind hold it cannot hit first, it backs out this far (m) beyond the spinner's reach. */
-export const WHIRL_CLEAR = 1.5;
-
-/** Seeing a Spin it cannot interrupt, it Blocks once the spinner's blade is within this far (m) beyond the spinner's reach. */
-export const WHIRL_BLOCK = 1.0;
-
-/** It answers a Spin only within this far (m) beyond the spinner's reach (a hold, within WHIRL_CLEAR + 1). */
-export const WHIRL_WATCH = 2.5;
-
 /** Besides its focus's, the AI defends against any enemy Attack from within this many times `ai.attackRange`. */
 export const THREAT_REACH = 2;
 
