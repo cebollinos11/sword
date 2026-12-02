@@ -1,16 +1,13 @@
 /**
  * The AI's distances, timings and rates that more than one part of it reads. One part's own sit beside it.
  */
-import type { Direction, Vec2 } from '../../sim';
+import type { Vec2 } from '../../sim';
 
 /** It fights (attacks, backs off) only an enemy whose feet are within this height of its own (m). */
 export const LEVEL = 0.5;
 
 /** It defends against an Attack from an enemy whose feet are within this height of its own (m): a blade reaches up or down a stair. */
 export const DEFEND_LEVEL = 1.0;
-
-/** Its own Wind-up Releasing at least this many Ticks before an attacker's is clearly ahead (`pressAhead`): it swings on. */
-export const PRESS_AHEAD_LEAD = 10;
 
 /** A Thrust reaches this much (m) further than a swing. */
 export const THRUST_REACH = 0.15;
@@ -30,52 +27,13 @@ export const DISENGAGE_MARGIN = 1.0;
 /** A Chamber is pressed this many Ticks into the incoming Release (1 = its first Tick). */
 export const CHAMBER_AT = 2;
 
-/**
- * The Chamber timing error, part of the human feel (only with `humanMistakes`, so Easy, Normal and Hard play as they did): a
- * planned Chamber's press moves by up to this many Ticks × `mistakeRate`, either way (rounded to whole Ticks; never onto the
- * Tick it is planned on or before). Rolled once per Chamber planned, and only when the error can round to a Tick
- * (`CHAMBER_SLOP × mistakeRate` above 0.5), so an Expert, or an AI that never Chambers, draws nothing for it.
- */
-export const CHAMBER_SLOP = 4;
-
 /** It aims (pitch) at this height (m) up a standing Fighter: the chest. */
 export const AIM_HEIGHT = 1.3;
 
 export const DEG = Math.PI / 180;
 
-/** A Wind-up held this many Ticks past its held pose is one it may break (`holdBreak`). */
-export const HOLD_BREAK_TICKS = 15;
-
-/** Breaking a hold, it backs out for this many Ticks, then baits: this many Ticks stepping in under its Block, as many back out. */
-export const BAIT_FIRST = 30;
-
-export const BAIT_HALF = 30;
-
-/** Baiting, it steps this far (m) inside the attacker's reach. */
-export const BAIT_INSIDE = 0.15;
-
-/** An enemy closing on it faster than this fraction of walk speed is walking after it. */
-export const WALKING_AFTER = 0.3;
-
 /** It steers away from an ally closer than this (m). */
 export const CROWD = 1.0;
-
-/**
- * Human mistakes: at LATE_SHARE a mistake is a Block raised LATE_MIN Ticks late (plus up to LATE_SPREAD more), else one in a
- * Direction BESIDE the right one (never its opposite); for LAPSE_TICKS after its own Attack or being hit they are LAPSE times as likely.
- */
-export const LATE_SHARE = 0.6;
-
-export const LATE_MIN = 3;
-
-export const LATE_SPREAD = 6;
-
-export const LAPSE = 1.5;
-
-export const BESIDE: Readonly<Record<Direction, readonly Direction[]>> = { Overhead: ['Left', 'Right'], Thrust: ['Left', 'Right'], Left: ['Overhead', 'Thrust'], Right: ['Overhead', 'Thrust'] };
-
-/** Reading a spin, it keeps its Block up until this far (m, × the spinner's Size) beyond where the spinner's ball lands, and backs out to twice that. */
-export const SPIN_OUT = 0.15;
 
 /** Besides its focus's, the AI defends against any enemy Attack from within this many times `ai.attackRange`. */
 export const THREAT_REACH = 2;
