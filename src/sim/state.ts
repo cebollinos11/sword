@@ -298,6 +298,11 @@ export interface FighterState {
   readonly slow?: Slow;
   /** Present while a Blocked blow is still shaking the sword hand (Block Impact); absent once it has settled. */
   readonly blockImpact?: BlockImpact;
+  /**
+   * Present while a Hit or Block it took part in (as attacker or defender) holds it frozen (Hit-stop): the Ticks it still stays
+   * frozen. A frozen Fighter is not stepped at all (no Action, movement, Gait or pose), so it holds the pose of the blow. Absent otherwise.
+   */
+  readonly hitStop?: Slow;
   /** Present once the Fighter has fallen (its HP reached zero). It is no longer simulated, hits and is hit by nothing, and no longer blocks bodies: its state stays as it was on that Tick. */
   readonly death?: Death;
   /**
