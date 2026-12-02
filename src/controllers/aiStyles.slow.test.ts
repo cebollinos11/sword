@@ -84,16 +84,18 @@ describe('the data-only Styles, against a Balanced AI of the same tier', () => {
     expect(rate(skilled), `${JSON.stringify(skilled)} vs ${JSON.stringify(expert)}`).toBeLessThan(rate(expert));
   });
 
-  it('a Reckless AI Chains at least twice as often as Balanced at Beginner and Skilled, and on nearly every Recovery at Expert', () => {
+  it('a Reckless AI Chains half as often again as Balanced at Beginner and Skilled, and on nearly every Recovery at Expert', () => {
+    // Reckless scales `chainRate` by 1.8, so it does not quite double the Chains, and the counts over 16 seeds are a few dozen at
+    // most: noise enough to land either side of 2×. Over 64 seeds a Reckless AI Chains about 1.7× (Beginner) to 2× (Skilled) as often.
+    const many = Array.from({ length: 64 }, (_, i) => i + 1);
     for (const tier of ['Beginner', 'Skilled'] as const) {
-      const r = duel(tier, 'Reckless');
-      expect(r.chains, `${tier} ${JSON.stringify(r)} vs ${JSON.stringify(balanced[tier])}`).toBeGreaterThanOrEqual(2 * balanced[tier].chains);
+      const r = duel(tier, 'Reckless', many);
+      const b = duel(tier, 'Balanced', many);
+      expect(r.chains, `${tier} ${JSON.stringify(r)} vs ${JSON.stringify(b)}`).toBeGreaterThanOrEqual(1.5 * b.chains);
     }
-    // An Expert Balanced already Chains on about half its Recoveries (chainRate 0.45, more under Pressure), so twice that is
-    // more Recoveries than there are: a Blocked Attack recoils and has none. Reckless takes nearly all of them.
-    const r = duel('Expert', 'Reckless');
+    const e = duel('Expert', 'Reckless');
     const b = balanced.Expert;
-    expect(r.chains / r.recoveries, `${JSON.stringify(r)} vs ${JSON.stringify(b)}`).toBeGreaterThan(0.85);
-    expect(r.chains / r.recoveries).toBeGreaterThan(1.4 * (b.chains / b.recoveries));
-  }, 120_000);
+    expect(e.chains / e.recoveries, `${JSON.stringify(e)} vs ${JSON.stringify(b)}`).toBeGreaterThan(0.85);
+    expect(e.chains / e.recoveries).toBeGreaterThan(1.4 * (b.chains / b.recoveries));
+  }, 300_000);
 });
