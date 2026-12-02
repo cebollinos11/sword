@@ -225,9 +225,6 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
   const n = crowd.x.length;
   const ticks = brainTicks(battle);
   const field = map.field;
-  const fields = map.fields;
-  const lv = battle.levels;
-  const forget = secondsToTicks(rules.forgetSeconds);
 
   const x = old.x.slice();
   const z = old.z.slice();
@@ -266,6 +263,8 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
   /** The home field and Walk Surface at (px, pz) on the floor at height py (a home's own `y`). */
   const fieldAt = (px: number, pz: number, py: number) => ({ dest: walkField(battle, map, px, pz, py), on: groundOf(battle, field, px, pz, py) });
 
+  const step: WarbandStep = { crowd, tick, battle, map, fighters, homes, rules, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, party, partyOf, homeOf, guardGoal, fieldAt, editPlace };
+
   // The Warbands due, in Squad order, and each one's Soldiers by index.
   const due: number[] = [];
   for (let q = tick % ticks; q < m; q += ticks) due.push(q);
@@ -278,231 +277,7 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
       if (d >= 0) members[d]!.push(i);
     }
 
-    due.forEach((q, d) => {
-      let ax = old.x[q]!;
-      let az = old.z[q]!;
-      let as = old.surface[q]!;
-      let alive = 0;
-      let inCrowd = 0;
-      let cx = 0;
-      let cz = 0;
-      for (const i of members[d]!) {
-        if (!crowd.alive[i]) continue;
-        alive++;
-        if (crowd.slot[i]! >= 0) continue;
-        inCrowd++;
-        cx += crowd.x[i]!;
-        cz += crowd.z[i]!;
-      }
-      living[q] = alive;
-      speed[q] = 0;
-      if (alive === 0) return;
-      if (inCrowd > 0) {
-        cx /= inCrowd;
-        cz /= inCrowd;
-      } else {
-        cx = ax;
-        cz = az;
-      }
-      closeRanks(members[d]!, crowd, alive, editPlace);
-      const broken = alive < p.moraleThreshold * w.size[q]!;
-      const lagging = inCrowd === 0 || Math.hypot(cx - ax, cz - az) > p.lag;
-      if (lagging && inCrowd > 0) {
-        // Regroup: a Warband whose Soldiers lag has its anchor put back where the in-Crowd Soldier nearest it stands (the lower index on a tie), on
-        // that Soldier's Walk Surface, so it never leaves them behind a Wall. It still does not walk this step.
-        let best = -1;
-        let bestD = Infinity;
-        for (const i of members[d]!) {
-          if (!crowd.alive[i] || crowd.slot[i]! >= 0) continue;
-          const d2 = (crowd.x[i]! - ax) ** 2 + (crowd.z[i]! - az) ** 2;
-          if (d2 < bestD) [best, bestD] = [i, d2];
-        }
-        [ax, az, as] = [crowd.x[best]!, crowd.z[best]!, crowd.surface[best]!];
-        [x[q], z[q], surface[q]] = [ax, az, as];
-      }
-      const walk = battle.crowd.walkSpeed;
-      const team = old.team[q]!;
-      const ay = soldierHeight(field, as, ax, az);
-
-      /** The party Fighters this Warband sees, by `party` index. */
-      let seenNow: number[] | null = null;
-      const sees = (): number[] => (seenNow ??= lookOut());
-      // An unaware Warband (GUARD, PATROL) sees only inside each Soldier's view cone, or within `sense` all round; a chasing one looks all about.
-      const cone = mode[q] === GUARD || mode[q] === PATROL;
-      const lookOut = (): number[] => {
-        const out: number[] = [];
-        party.forEach(({ f }, e) => {
-          const fy = f.y ?? NaN;
-          for (const i of members[d]!) {
-            if (!crowd.alive[i]) continue;
-            let sx: number;
-            let sz: number;
-            let sy: number;
-            let facing: number;
-            if (crowd.slot[i]! >= 0) {
-              const g = fighters.find((h) => h.slot === crowd.slot[i]);
-              if (!g) continue;
-              [sx, sz, sy, facing] = [g.x, g.z, g.y ?? NaN, g.facing ?? NaN];
-            } else {
-              [sx, sz] = [crowd.x[i]!, crowd.z[i]!];
-              sy = soldierHeight(field, crowd.surface[i]!, sx, sz);
-              facing = crowd.heading[i]!;
-            }
-            if (!inView(rules, sx, sz, facing, f.x, f.z, cone) || (sy === sy && fy === fy && Math.abs(sy - fy) > lv.promote)) continue;
-            if (inSight(fields, sx, sz, f.x, f.z, 0, sy, fy)) {
-              out.push(e);
-              break;
-            }
-          }
-        });
-        return out;
-      };
-      /** The nearest of `list` (party indices) to the anchor, flat, the lower slot on a tie. */
-      const nearest = (list: readonly number[]): number => {
-        let best = -1;
-        let bestD = Infinity;
-        for (const e of list) {
-          const d2 = (party[e]!.f.x - ax) ** 2 + (party[e]!.f.z - az) ** 2;
-          if (d2 < bestD || (d2 === bestD && party[e]!.slot < party[best]!.slot)) [best, bestD] = [e, d2];
-        }
-        return best;
-      };
-      /** Whether the anchor stands within `arrive` of (hx, hz), flat and on its level. */
-      const arrived = (hx: number, hz: number, hs: number): boolean => Math.hypot(hx - ax, hz - az) <= rules.arrive && Math.abs(soldierHeight(field, hs, hx, hz) - ay) < lv.height;
-      /** The anchor walks on toward (hx, hz) by the field `dest`, at the Squad's pace unless its Soldiers lag. */
-      const walkTo = (dest: DestinationFields, hx: number, hz: number, hs: number, pace: number): void => {
-        aim[q] = steerToward(dest, 0, ax, az, hx, hz, team, as, hs);
-        speed[q] = lagging ? 0 : pace;
-      };
-      /** Back to its loop (a patrol) or its post, or its quarry gone: CHASE ends in RETURN. A patrol rejoins its loop at the nearest point by walking. */
-      const giveUp = (): void => {
-        mode[q] = RETURN;
-        chased[q] = -1;
-        seen[q] = -1;
-        if (w.patrol[q]! >= 0) {
-          const [near] = nearestPoint(q);
-          if (near >= 0) leg[q] = near;
-        }
-      };
-      /** A patrol's nearest point of its loop by walking from its anchor (the lower index on a tie), and that walk; -1 and Infinity where none is reached. */
-      let pointNow: [number, number] | null = null;
-      const nearestPoint = (r: number): [number, number] => (pointNow ??= walkPoint(r));
-      const walkPoint = (r: number): [number, number] => {
-        let best = -1;
-        let bestD = Infinity;
-        homes.patrols[w.patrol[r]!]!.forEach((pt, k) => {
-          const to = fieldAt(pt.x, pt.z, pt.y);
-          const dist = walkDistance(to.dest, ax, az, as);
-          if (dist < bestD - TIE) [best, bestD] = [k, dist];
-        });
-        return [best, bestD];
-      };
-
-      // GUARD and PATROL: a Warband that is not broken and sees the party chases the nearest it sees.
-      if (mode[q] === GUARD || mode[q] === PATROL) {
-        const hit = broken ? [] : sees();
-        if (hit.length > 0) {
-          mode[q] = CHASE;
-          chased[q] = party[nearest(hit)]!.slot;
-          seen[q] = tick;
-          // The shout: every other unaware Warband of its Team within `hearing` of its anchor comes to investigate, chasing the same Fighter.
-          // It has not seen it, so it gives up after `forgetSeconds` unless it does. A Warband that hears does not shout on.
-          for (let r = 0; r < m; r++) {
-            if (r === q || old.team[r] !== team || (mode[r] !== GUARD && mode[r] !== PATROL)) continue;
-            if (living[r]! === 0 || living[r]! < p.moraleThreshold * w.size[r]!) continue;
-            if (Math.hypot(x[r]! - ax, z[r]! - az) > rules.hearing) continue;
-            mode[r] = CHASE;
-            chased[r] = chased[q]!;
-            seen[r] = tick;
-          }
-        } else if (mode[q] === PATROL && broken) mode[q] = GUARD;
-      }
-
-      if (mode[q] === GUARD) {
-        const k = w.post[q]!;
-        // A guard wanders: it picks its post or one of its spots round it each period, and strolls there.
-        if (k >= 0) leg[q] = wanderLeg(q, k, tick, wanderSpots(battle, map, homes, homes.posts[k]!, rules).fit, rules);
-        const goal = guardGoal(q);
-        const to = fieldAt(goal.x, goal.z, goal.y);
-        shape[q] = fall[q] ? LOOSE : COLUMN;
-        if (arrived(goal.x, goal.z, to.on)) {
-          // At its post it stands, facing the post's guard facing; at a spot, facing out from the post (a broken patrol's remnant keeps the facing it has).
-          if (k >= 0) {
-            const post = homes.posts[k]!;
-            aim[q] = leg[q] === 0 ? post.facing : Math.atan2(goal.x - post.x, goal.z - post.z);
-          }
-        } else walkTo(to.dest, goal.x, goal.z, to.on, walk * p.speed * (k >= 0 ? rules.wander.pace : 1));
-      } else if (mode[q] === PATROL) {
-        const points = homes.patrols[w.patrol[q]!]!;
-        let target = points[leg[q]!]!;
-        let to = fieldAt(target.x, target.z, target.y);
-        if (arrived(target.x, target.z, to.on)) {
-          leg[q] = (leg[q]! + 1) % points.length;
-          target = points[leg[q]!]!;
-          to = fieldAt(target.x, target.z, target.y);
-        }
-        shape[q] = fall[q] ? LOOSE : COLUMN;
-        walkTo(to.dest, target.x, target.z, to.on, walk * p.speed);
-      }
-
-      if (mode[q] === CHASE) {
-        if (broken) {
-          giveUp();
-          fall[q] = 1;
-        } else {
-          const hit = sees();
-          const quarry = party.findIndex((e) => e.slot === chased[q]);
-          if (quarry < 0) {
-            // Its Fighter has fallen (or left): the nearest it sees, else home.
-            if (hit.length > 0) {
-              chased[q] = party[nearest(hit)]!.slot;
-              seen[q] = tick;
-            } else giveUp();
-          } else if (hit.includes(quarry)) seen[q] = tick;
-          else if (hit.length > 0) {
-            chased[q] = party[nearest(hit)]!.slot;
-            seen[q] = tick;
-          }
-          if (mode[q] === CHASE) {
-            // Forgotten, or past the Leash (its walk from home, from its nearest loop point for a patrol; unreached counts as past).
-            let far: number;
-            if (w.patrol[q]! >= 0) far = nearestPoint(q)[1];
-            else {
-              const home = homeOf(q);
-              far = walkDistance(fieldAt(home.x, home.z, home.y).dest, ax, az, as);
-            }
-            if (tick - seen[q]! >= forget || far > rules.leash) giveUp();
-          }
-          if (mode[q] === CHASE) {
-            const f = partyOf(chased[q]!)!;
-            const dest = walkField(battle, map, f.x, f.z, f.y ?? 0);
-            if (walkDistance(dest, ax, az, as) <= rules.closeIn) {
-              // Close enough: it halts, facing its quarry, in a line.
-              aim[q] = Math.atan2(f.x - ax, f.z - az);
-              shape[q] = LINE;
-            } else {
-              shape[q] = COLUMN;
-              walkTo(dest, f.x, f.z, groundOf(battle, field, f.x, f.z, f.y ?? 0), walk * rules.chaseSpeed);
-            }
-          }
-        }
-      }
-
-      if (mode[q] === RETURN) {
-        // Deaf: it walks home, loose while it falls back, and guards or patrols again within `arrive` of it.
-        const home = homeOf(q);
-        const to = fieldAt(home.x, home.z, home.y);
-        if (arrived(home.x, home.z, to.on)) {
-          fall[q] = 0;
-          mode[q] = w.post[q]! >= 0 || broken ? GUARD : PATROL;
-          shape[q] = COLUMN;
-          if (w.post[q]! >= 0) aim[q] = homes.posts[w.post[q]!]!.facing;
-        } else {
-          shape[q] = fall[q] ? LOOSE : COLUMN;
-          walkTo(to.dest, home.x, home.z, to.on, walk * p.speed);
-        }
-      }
-    });
+    due.forEach((q, d) => thinkWarband(step, q, members[d]!));
   }
 
   /** The field Warband q's anchor walks by, by its mode: its loop point's, its quarry's, else its home's (null once wiped). */
@@ -555,4 +330,271 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
 
   const squads: SquadState = { ...old, x, z, heading, aim, speed, shape, living, fall, surface };
   return { squads, squad: crowd.squad, place, spawned: [], narrow: squadNarrows(battle, map, squads), lead, warbands: { ...w, mode, leg, chased, seen } };
+}
+
+/** What `thinkWarband` reads and writes of one `stepWarbands`: its arguments, the Squads' and Warbands' columns it fills (copies of the old ones), and its lookups. */
+interface WarbandStep {
+  readonly crowd: CrowdState;
+  readonly tick: number;
+  readonly battle: BattleTuning;
+  readonly map: BattleMap;
+  readonly fighters: readonly CrowdFighter[];
+  readonly homes: WarbandHomes;
+  readonly rules: DelverTuning;
+  readonly x: number[];
+  readonly z: number[];
+  readonly surface: number[];
+  readonly aim: number[];
+  readonly speed: number[];
+  readonly shape: number[];
+  readonly living: number[];
+  readonly fall: number[];
+  readonly mode: number[];
+  readonly leg: number[];
+  readonly chased: number[];
+  readonly seen: number[];
+  /** The party: the full Fighters of Team 0, each with its Pool slot. */
+  readonly party: readonly { readonly f: CrowdFighter; readonly slot: number }[];
+  readonly partyOf: (slot: number) => CrowdFighter | undefined;
+  readonly homeOf: (q: number) => { x: number; y: number; z: number };
+  readonly guardGoal: (q: number) => { x: number; y: number; z: number };
+  readonly fieldAt: (px: number, pz: number, py: number) => { dest: DestinationFields; on: number };
+  /** The Crowd's places, copied on the first edit. */
+  readonly editPlace: () => number[];
+}
+
+/** Warband q, due this Tick, thinks (`stepWarbands`' rules): from `members`, its Soldiers by index, it counts the living, regroups, looks out and moves on by its mode. */
+function thinkWarband(step: WarbandStep, q: number, members: readonly number[]): void {
+  const { crowd, tick, battle, map, fighters, homes, rules, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, party, partyOf, homeOf, guardGoal, fieldAt, editPlace } = step;
+  const old = crowd.squads;
+  const w = crowd.warbands!;
+  const p = battle.squad;
+  const m = old.team.length;
+  const field = map.field;
+  const fields = map.fields;
+  const lv = battle.levels;
+  const forget = secondsToTicks(rules.forgetSeconds);
+  let ax = old.x[q]!;
+  let az = old.z[q]!;
+  let as = old.surface[q]!;
+  let alive = 0;
+  let inCrowd = 0;
+  let cx = 0;
+  let cz = 0;
+  for (const i of members) {
+    if (!crowd.alive[i]) continue;
+    alive++;
+    if (crowd.slot[i]! >= 0) continue;
+    inCrowd++;
+    cx += crowd.x[i]!;
+    cz += crowd.z[i]!;
+  }
+  living[q] = alive;
+  speed[q] = 0;
+  if (alive === 0) return;
+  if (inCrowd > 0) {
+    cx /= inCrowd;
+    cz /= inCrowd;
+  } else {
+    cx = ax;
+    cz = az;
+  }
+  closeRanks(members, crowd, alive, editPlace);
+  const broken = alive < p.moraleThreshold * w.size[q]!;
+  const lagging = inCrowd === 0 || Math.hypot(cx - ax, cz - az) > p.lag;
+  if (lagging && inCrowd > 0) {
+    // Regroup: a Warband whose Soldiers lag has its anchor put back where the in-Crowd Soldier nearest it stands (the lower index on a tie), on
+    // that Soldier's Walk Surface, so it never leaves them behind a Wall. It still does not walk this step.
+    let best = -1;
+    let bestD = Infinity;
+    for (const i of members) {
+      if (!crowd.alive[i] || crowd.slot[i]! >= 0) continue;
+      const d2 = (crowd.x[i]! - ax) ** 2 + (crowd.z[i]! - az) ** 2;
+      if (d2 < bestD) [best, bestD] = [i, d2];
+    }
+    [ax, az, as] = [crowd.x[best]!, crowd.z[best]!, crowd.surface[best]!];
+    [x[q], z[q], surface[q]] = [ax, az, as];
+  }
+  const walk = battle.crowd.walkSpeed;
+  const team = old.team[q]!;
+  const ay = soldierHeight(field, as, ax, az);
+
+  /** The party Fighters this Warband sees, by `party` index. */
+  let seenNow: number[] | null = null;
+  const sees = (): number[] => (seenNow ??= lookOut());
+  // An unaware Warband (GUARD, PATROL) sees only inside each Soldier's view cone, or within `sense` all round; a chasing one looks all about.
+  const cone = mode[q] === GUARD || mode[q] === PATROL;
+  const lookOut = (): number[] => {
+    const out: number[] = [];
+    party.forEach(({ f }, e) => {
+      const fy = f.y ?? NaN;
+      for (const i of members) {
+        if (!crowd.alive[i]) continue;
+        let sx: number;
+        let sz: number;
+        let sy: number;
+        let facing: number;
+        if (crowd.slot[i]! >= 0) {
+          const g = fighters.find((h) => h.slot === crowd.slot[i]);
+          if (!g) continue;
+          [sx, sz, sy, facing] = [g.x, g.z, g.y ?? NaN, g.facing ?? NaN];
+        } else {
+          [sx, sz] = [crowd.x[i]!, crowd.z[i]!];
+          sy = soldierHeight(field, crowd.surface[i]!, sx, sz);
+          facing = crowd.heading[i]!;
+        }
+        if (!inView(rules, sx, sz, facing, f.x, f.z, cone) || (sy === sy && fy === fy && Math.abs(sy - fy) > lv.promote)) continue;
+        if (inSight(fields, sx, sz, f.x, f.z, 0, sy, fy)) {
+          out.push(e);
+          break;
+        }
+      }
+    });
+    return out;
+  };
+  /** The nearest of `list` (party indices) to the anchor, flat, the lower slot on a tie. */
+  const nearest = (list: readonly number[]): number => {
+    let best = -1;
+    let bestD = Infinity;
+    for (const e of list) {
+      const d2 = (party[e]!.f.x - ax) ** 2 + (party[e]!.f.z - az) ** 2;
+      if (d2 < bestD || (d2 === bestD && party[e]!.slot < party[best]!.slot)) [best, bestD] = [e, d2];
+    }
+    return best;
+  };
+  /** Whether the anchor stands within `arrive` of (hx, hz), flat and on its level. */
+  const arrived = (hx: number, hz: number, hs: number): boolean => Math.hypot(hx - ax, hz - az) <= rules.arrive && Math.abs(soldierHeight(field, hs, hx, hz) - ay) < lv.height;
+  /** The anchor walks on toward (hx, hz) by the field `dest`, at the Squad's pace unless its Soldiers lag. */
+  const walkTo = (dest: DestinationFields, hx: number, hz: number, hs: number, pace: number): void => {
+    aim[q] = steerToward(dest, 0, ax, az, hx, hz, team, as, hs);
+    speed[q] = lagging ? 0 : pace;
+  };
+  /** Back to its loop (a patrol) or its post, or its quarry gone: CHASE ends in RETURN. A patrol rejoins its loop at the nearest point by walking. */
+  const giveUp = (): void => {
+    mode[q] = RETURN;
+    chased[q] = -1;
+    seen[q] = -1;
+    if (w.patrol[q]! >= 0) {
+      const [near] = nearestPoint(q);
+      if (near >= 0) leg[q] = near;
+    }
+  };
+  /** A patrol's nearest point of its loop by walking from its anchor (the lower index on a tie), and that walk; -1 and Infinity where none is reached. */
+  let pointNow: [number, number] | null = null;
+  const nearestPoint = (r: number): [number, number] => (pointNow ??= walkPoint(r));
+  const walkPoint = (r: number): [number, number] => {
+    let best = -1;
+    let bestD = Infinity;
+    homes.patrols[w.patrol[r]!]!.forEach((pt, k) => {
+      const to = fieldAt(pt.x, pt.z, pt.y);
+      const dist = walkDistance(to.dest, ax, az, as);
+      if (dist < bestD - TIE) [best, bestD] = [k, dist];
+    });
+    return [best, bestD];
+  };
+
+  // GUARD and PATROL: a Warband that is not broken and sees the party chases the nearest it sees.
+  if (mode[q] === GUARD || mode[q] === PATROL) {
+    const hit = broken ? [] : sees();
+    if (hit.length > 0) {
+      mode[q] = CHASE;
+      chased[q] = party[nearest(hit)]!.slot;
+      seen[q] = tick;
+      // The shout: every other unaware Warband of its Team within `hearing` of its anchor comes to investigate, chasing the same Fighter.
+      // It has not seen it, so it gives up after `forgetSeconds` unless it does. A Warband that hears does not shout on.
+      for (let r = 0; r < m; r++) {
+        if (r === q || old.team[r] !== team || (mode[r] !== GUARD && mode[r] !== PATROL)) continue;
+        if (living[r]! === 0 || living[r]! < p.moraleThreshold * w.size[r]!) continue;
+        if (Math.hypot(x[r]! - ax, z[r]! - az) > rules.hearing) continue;
+        mode[r] = CHASE;
+        chased[r] = chased[q]!;
+        seen[r] = tick;
+      }
+    } else if (mode[q] === PATROL && broken) mode[q] = GUARD;
+  }
+
+  if (mode[q] === GUARD) {
+    const k = w.post[q]!;
+    // A guard wanders: it picks its post or one of its spots round it each period, and strolls there.
+    if (k >= 0) leg[q] = wanderLeg(q, k, tick, wanderSpots(battle, map, homes, homes.posts[k]!, rules).fit, rules);
+    const goal = guardGoal(q);
+    const to = fieldAt(goal.x, goal.z, goal.y);
+    shape[q] = fall[q] ? LOOSE : COLUMN;
+    if (arrived(goal.x, goal.z, to.on)) {
+      // At its post it stands, facing the post's guard facing; at a spot, facing out from the post (a broken patrol's remnant keeps the facing it has).
+      if (k >= 0) {
+        const post = homes.posts[k]!;
+        aim[q] = leg[q] === 0 ? post.facing : Math.atan2(goal.x - post.x, goal.z - post.z);
+      }
+    } else walkTo(to.dest, goal.x, goal.z, to.on, walk * p.speed * (k >= 0 ? rules.wander.pace : 1));
+  } else if (mode[q] === PATROL) {
+    const points = homes.patrols[w.patrol[q]!]!;
+    let target = points[leg[q]!]!;
+    let to = fieldAt(target.x, target.z, target.y);
+    if (arrived(target.x, target.z, to.on)) {
+      leg[q] = (leg[q]! + 1) % points.length;
+      target = points[leg[q]!]!;
+      to = fieldAt(target.x, target.z, target.y);
+    }
+    shape[q] = fall[q] ? LOOSE : COLUMN;
+    walkTo(to.dest, target.x, target.z, to.on, walk * p.speed);
+  }
+
+  if (mode[q] === CHASE) {
+    if (broken) {
+      giveUp();
+      fall[q] = 1;
+    } else {
+      const hit = sees();
+      const quarry = party.findIndex((e) => e.slot === chased[q]);
+      if (quarry < 0) {
+        // Its Fighter has fallen (or left): the nearest it sees, else home.
+        if (hit.length > 0) {
+          chased[q] = party[nearest(hit)]!.slot;
+          seen[q] = tick;
+        } else giveUp();
+      } else if (hit.includes(quarry)) seen[q] = tick;
+      else if (hit.length > 0) {
+        chased[q] = party[nearest(hit)]!.slot;
+        seen[q] = tick;
+      }
+      if (mode[q] === CHASE) {
+        // Forgotten, or past the Leash (its walk from home, from its nearest loop point for a patrol; unreached counts as past).
+        let far: number;
+        if (w.patrol[q]! >= 0) far = nearestPoint(q)[1];
+        else {
+          const home = homeOf(q);
+          far = walkDistance(fieldAt(home.x, home.z, home.y).dest, ax, az, as);
+        }
+        if (tick - seen[q]! >= forget || far > rules.leash) giveUp();
+      }
+      if (mode[q] === CHASE) {
+        const f = partyOf(chased[q]!)!;
+        const dest = walkField(battle, map, f.x, f.z, f.y ?? 0);
+        if (walkDistance(dest, ax, az, as) <= rules.closeIn) {
+          // Close enough: it halts, facing its quarry, in a line.
+          aim[q] = Math.atan2(f.x - ax, f.z - az);
+          shape[q] = LINE;
+        } else {
+          shape[q] = COLUMN;
+          walkTo(dest, f.x, f.z, groundOf(battle, field, f.x, f.z, f.y ?? 0), walk * rules.chaseSpeed);
+        }
+      }
+    }
+  }
+
+  if (mode[q] === RETURN) {
+    // Deaf: it walks home, loose while it falls back, and guards or patrols again within `arrive` of it.
+    const home = homeOf(q);
+    const to = fieldAt(home.x, home.z, home.y);
+    if (arrived(home.x, home.z, to.on)) {
+      fall[q] = 0;
+      mode[q] = w.post[q]! >= 0 || broken ? GUARD : PATROL;
+      shape[q] = COLUMN;
+      if (w.post[q]! >= 0) aim[q] = homes.posts[w.post[q]!]!.facing;
+    } else {
+      shape[q] = fall[q] ? LOOSE : COLUMN;
+      walkTo(to.dest, home.x, home.z, to.on, walk * p.speed);
+    }
+  }
 }

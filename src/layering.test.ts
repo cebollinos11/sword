@@ -110,6 +110,16 @@ describe('import layering', () => {
     expect(files.find((f) => f.path === 'mapEditor/ui/editorUi')!.imports).toEqual([]);
   });
 
+  it('stepWarbands keeps the Tick\'s set-up and the anchors\' walk; each due Warband thinks in thinkWarband', () => {
+    // Stage 8 of docs/plans/refactor.md: the 224-line closure each due Warband ran is a named function of the step's columns.
+    const file = readFileSync(join(SRC, 'sim/warband.ts'), 'utf8');
+    const start = file.indexOf('export function stepWarbands(');
+    expect(start).toBeGreaterThan(0);
+    const text = file.slice(start, file.indexOf('\n}\n', start));
+    expect(text.split('\n').length).toBeLessThanOrEqual(130);
+    expect(text).toContain('thinkWarband(step, q, members[d]!)');
+  });
+
   it('the leaf modules import nothing', () => {
     for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math', 'validate']) {
       const file = files.find((f) => f.path === leaf);
