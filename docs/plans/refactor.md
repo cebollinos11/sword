@@ -4,7 +4,7 @@
 - [x] Stage 0: the Floor dimensions and `runPick` in leaf modules, the import layering test (`src/layering.test.ts`)
 - [x] Stage 1: no runtime import cycles (`sim/ground.ts`, `src/map/`, `sim/warbandAware.ts`, `actions/start.ts`, `play/statsText.ts`; the cycle guard)
 - [x] Stage 2: one copy of each small thing (2a, the bench prototype; 2b, `src/math.ts`)
-- [ ] Stage 3: one validation toolkit
+- [x] Stage 3: one validation toolkit (`src/validate.ts`; the Lobby, replay and wire checks ported)
 - [ ] Stage 4: `planFloor` as a builder
 - [ ] Stage 5: `startGame` as an explicit Screen state
 - [ ] Stage 6: `RuleAi` split by concern
@@ -145,6 +145,27 @@ The `isX` guards say only yes or no. When a peer sends a bad message, nothing sa
 
 ### Verify
 `npm test`, then an online Duel, a Battle and a Delver Run between two browser tabs (host and guest).
+
+**Done.** As planned, with these differences:
+- `src/validate.ts` is new rather than `tuning/validate.ts` moved: its blocks take the value and its path (`v.count(x, 'intents.tick')`),
+  and the Tuning Data's keyed helpers (`finiteNumber(obj, key, where)`) stay in `tuning/validate.ts`, built on them. `TuningDataError`
+  and `ReplayError` extend `ValidationError`. The Tuning Data's messages are as before (a long value is now cut short).
+- A block returns the value it was given, never a copy: a resync's state is hashed as it came.
+- Each port keeps its guard (`parseNetMessage`, `parseLobbyMessage`, `isAiMemory`, `isPoolAiMemory`, `isQuirkList`, `isTroopRef`) and
+  adds the check behind it (`readNetMessage`, `readLobbyMessage`, `aiMemory`, …), which throws a `ValidationError` naming the field:
+  `resync.state.duel.fighters[1].gait.left.y must be a finite number, got null`. `whyInvalid` gives the message.
+- **Speed.** A path string per field made a 2.9 MB Battle resync 10 times slower to check (its AI memories hold a Sighting per Fighter
+  per remembered Tick). So the entry points run a check quietly first (`at` builds no path, `fail` throws one shared error) and run it
+  again with paths only when it fails. In a production build a Battle resync takes 1.6 ms to check, against 0.55 ms before and 12 ms to
+  `JSON.parse`; an `intents` message 5 µs, against 1 µs.
+- `net/messages.ts` is longer (about 1,340 lines, against 970): a field per line, where it was an `&&` chain. The hand-written blocks
+  are not too verbose to keep; no schema library.
+- **Same acceptance, checked.** Besides the unchanged tests, the old and new checks were run side by side on 23,000 messages captured
+  from the net, Lobby and Controller tests, and on mutants of them (each field of each message kind set to wrong types, bounds, extra
+  keys, short and long arrays): no difference. `PROTOCOL_VERSION` stays 44.
+- The guard: no file but `validate.ts` writes its own `isObject` (`src/layering.test.ts`).
+- Not done (a behaviour change, so not here): the session and the Lobby still drop a bad message silently. Logging
+  `readNetMessage`'s reason in dev mode is a small follow-up.
 
 ---
 

@@ -5,7 +5,8 @@
  */
 import { MAX_TEAM_SIZE } from '../sim';
 import { BATTLE_KNOB_KEYS, isSize, MAX_MAP_NAME, type Size } from '../tuning';
-import { isLobbyFormatOnMap, isQuirkList, isTroopRef } from '../net';
+import { lobbyFormatOnMap, quirkList, troopRef } from '../net';
+import * as v from '../validate';
 import { MAX_PLAYERS, TEAM_COUNT, type LobbyState, type SeatRef } from './lobby';
 
 export type RefuseLobbyReason = 'RoomFull' | 'TuningDataMismatch' | 'ProtocolMismatch';
@@ -29,85 +30,118 @@ export type LobbyMessage =
       readonly seat: SeatRef | null;
     };
 
-type Obj = Record<string, unknown>;
-const isObject = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isString = (v: unknown): v is string => typeof v === 'string';
-const isInt = (v: unknown): v is number => Number.isSafeInteger(v);
-const isCount = (v: unknown): v is number => isInt(v) && v >= 0;
-const isShortString = (v: unknown): v is string => isString(v) && v.length <= 64;
-const REASONS: ReadonlySet<unknown> = new Set<RefuseLobbyReason>(['RoomFull', 'TuningDataMismatch', 'ProtocolMismatch']);
+const short = (x: unknown, path: string): string => v.text(x, path, 0, 64);
+const size = (x: unknown, path: string): Size => (v.check(isSize(x), path, 'a Size', x), x as Size);
+const REASONS: readonly RefuseLobbyReason[] = ['RoomFull', 'TuningDataMismatch', 'ProtocolMismatch'];
 
-function isSeatRef(v: unknown): v is SeatRef {
-  return isObject(v) && isCount(v.team) && v.team < TEAM_COUNT && isCount(v.index) && v.index < MAX_TEAM_SIZE;
+function seatRef(x: unknown, path: string): SeatRef {
+  const o = v.object(x, path);
+  v.index(o.team, v.at(path, 'team'), TEAM_COUNT);
+  v.index(o.index, v.at(path, 'index'), MAX_TEAM_SIZE);
+  return o as unknown as SeatRef;
 }
 
-const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const BATTLE_KNOBS: ReadonlySet<string> = new Set(BATTLE_KNOB_KEYS);
 
 /** A Battle's knobs: numbers, each optional, and a short map name; `applyBattleKnobs` holds each to its range (an unknown map is the open field). */
-function isBattleKnobs(v: unknown): boolean {
-  return isObject(v) && Object.entries(v).every(([k, x]) => (BATTLE_KNOBS.has(k) && isNum(x)) || (k === 'map' && typeof x === 'string' && x.length > 0 && x.length <= MAX_MAP_NAME));
+function battleKnobs(x: unknown, path: string): void {
+  for (const [k, knob] of Object.entries(v.object(x, path))) {
+    if (k === 'map' && typeof knob === 'string') v.text(knob, v.at(path, 'map'), 1, MAX_MAP_NAME);
+    else if (BATTLE_KNOBS.has(k)) v.number(knob, v.at(path, k));
+    else v.fail(v.at(path, k), `absent (the knobs are ${[...BATTLE_KNOBS, 'map'].join(', ')})`, knob);
+  }
 }
 
-function isSeat(v: unknown): boolean {
-  if (!isObject(v)) return false;
-  switch (v.kind) {
+function seat(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  switch (o.kind) {
     case 'Open':
     case 'Closed':
-      return true;
+      return;
     case 'Player':
-      return isCount(v.member);
+      v.count(o.member, v.at(path, 'member'));
+      return;
     case 'AI':
-      return isShortString(v.difficulty) && isShortString(v.weapon) && (v.style === undefined || isShortString(v.style)) && (v.quirks === undefined || isQuirkList(v.quirks)) && (v.size === undefined || isSize(v.size)) && (v.troop === undefined || isTroopRef(v.troop));
+      short(o.difficulty, v.at(path, 'difficulty'));
+      short(o.weapon, v.at(path, 'weapon'));
+      v.optional(o.style, v.at(path, 'style'), short);
+      v.optional(o.quirks, v.at(path, 'quirks'), quirkList);
+      v.optional(o.size, v.at(path, 'size'), size);
+      v.optional(o.troop, v.at(path, 'troop'), troopRef);
+      return;
     default:
-      return false;
+      v.fail(v.at(path, 'kind'), '"Open", "Closed", "Player" or "AI"', o.kind);
   }
 }
 
-function isMember(v: unknown): boolean {
-  return isObject(v) && isCount(v.id) && isShortString(v.name) && isShortString(v.weapon) && isShortString(v.body) && (v.size === undefined || isSize(v.size)) && typeof v.ready === 'boolean';
+function member(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.count(o.id, v.at(path, 'id'));
+  short(o.name, v.at(path, 'name'));
+  short(o.weapon, v.at(path, 'weapon'));
+  short(o.body, v.at(path, 'body'));
+  v.optional(o.size, v.at(path, 'size'), size);
+  v.bool(o.ready, v.at(path, 'ready'));
 }
 
-function isLobbyState(v: unknown): v is LobbyState {
-  if (!isObject(v) || !isObject(v.settings)) return false;
-  const { settings, members, teams, inMatch } = v;
-  return (
-    isShortString(settings.arena) &&
-    isInt(settings.bestOf) &&
-    settings.bestOf > 0 &&
-    // A Format this build knows (absent: Duels), and a Gauntlet only on a Random Map.
-    isLobbyFormatOnMap(settings.format, settings.arena) &&
-    (settings.battle === undefined || isBattleKnobs(settings.battle)) &&
-    Array.isArray(members) &&
-    members.length >= 1 &&
-    members.length <= MAX_PLAYERS &&
-    members.every(isMember) &&
-    Array.isArray(teams) &&
-    teams.length === TEAM_COUNT &&
-    teams.every((row) => Array.isArray(row) && row.length === MAX_TEAM_SIZE && row.every(isSeat)) &&
-    isCount(v.generation) &&
-    typeof v.playing === 'boolean' &&
-    Array.isArray(inMatch) &&
-    inMatch.every(isCount) &&
-    (v.matchArena === null || (isShortString(v.matchArena) && isLobbyFormatOnMap(settings.format, v.matchArena)))
-  );
+function lobbyState(x: unknown, path: string): LobbyState {
+  const o = v.object(x, path);
+  const settings = v.object(o.settings, v.at(path, 'settings'));
+  short(settings.arena, v.at(v.at(path, 'settings'), 'arena'));
+  v.int(settings.bestOf, v.at(v.at(path, 'settings'), 'bestOf'), 1);
+  // A Format this build knows (absent: Duels), and a Gauntlet only on a Random Map.
+  lobbyFormatOnMap(settings.format, settings.arena, v.at(v.at(path, 'settings'), 'format'));
+  v.optional(settings.battle, v.at(v.at(path, 'settings'), 'battle'), battleKnobs);
+  v.length(v.arrayOf(o.members, v.at(path, 'members'), member), v.at(path, 'members'), 1, MAX_PLAYERS);
+  const teams = v.arrayOf(o.teams, v.at(path, 'teams'), (row, p) => v.length(v.arrayOf(row, p, seat), p, MAX_TEAM_SIZE, MAX_TEAM_SIZE));
+  v.length(teams, v.at(path, 'teams'), TEAM_COUNT, TEAM_COUNT);
+  v.count(o.generation, v.at(path, 'generation'));
+  v.bool(o.playing, v.at(path, 'playing'));
+  v.arrayOf(o.inMatch, v.at(path, 'inMatch'), v.count);
+  v.nullable(o.matchArena, v.at(path, 'matchArena'), (a, p) => lobbyFormatOnMap(settings.format, short(a, p), p));
+  return o as unknown as LobbyState;
 }
 
-/** The message typed, or null when any field has the wrong shape (a broken or hostile peer is ignored). */
-export function parseLobbyMessage(m: unknown): LobbyMessage | null {
-  if (!isObject(m)) return null;
-  switch (m.type) {
+/** The message typed; throws a `ValidationError` naming the first field with the wrong shape. */
+export function readLobbyMessage(m: unknown): LobbyMessage {
+  return v.checked(() => lobbyMessage(m));
+}
+
+function lobbyMessage(m: unknown): LobbyMessage {
+  const o = v.object(m, 'message');
+  switch (o.type) {
     case 'join':
-      return isInt(m.protocol) && isShortString(m.tuningHash) && isShortString(m.name) && isShortString(m.weapon) && isShortString(m.body) && (m.size === undefined || isSize(m.size)) ? (m as unknown as LobbyMessage) : null;
+      v.int(o.protocol, 'join.protocol');
+      short(o.tuningHash, 'join.tuningHash');
+      short(o.name, 'join.name');
+      short(o.weapon, 'join.weapon');
+      short(o.body, 'join.body');
+      v.optional(o.size, 'join.size', size);
+      break;
     case 'lobby':
-      return isLobbyState(m.state) && isCount(m.you) && isInt(m.ack) ? (m as unknown as LobbyMessage) : null;
+      lobbyState(o.state, 'lobby.state');
+      v.count(o.you, 'lobby.you');
+      v.int(o.ack, 'lobby.ack');
+      break;
     case 'refuse':
-      return REASONS.has(m.reason) ? (m as unknown as LobbyMessage) : null;
+      v.oneOf(REASONS, o.reason, 'refuse.reason');
+      break;
     case 'member':
-      return isInt(m.seq) && isShortString(m.name) && isShortString(m.weapon) && isShortString(m.body) && (m.size === undefined || isSize(m.size)) && typeof m.ready === 'boolean' && (m.seat === null || isSeatRef(m.seat))
-        ? (m as unknown as LobbyMessage)
-        : null;
+      v.int(o.seq, 'member.seq');
+      short(o.name, 'member.name');
+      short(o.weapon, 'member.weapon');
+      short(o.body, 'member.body');
+      v.optional(o.size, 'member.size', size);
+      v.bool(o.ready, 'member.ready');
+      v.nullable(o.seat, 'member.seat', seatRef);
+      break;
     default:
-      return null;
+      v.fail('message.type', '"join", "lobby", "refuse" or "member"', o.type);
   }
+  return o as unknown as LobbyMessage;
+}
+
+/** The message typed, or null when any field has the wrong shape (a broken or hostile peer is ignored; `readLobbyMessage` says why). */
+export function parseLobbyMessage(m: unknown): LobbyMessage | null {
+  return v.orNull(() => lobbyMessage(m));
 }

@@ -60,11 +60,17 @@ describe('import layering', () => {
   });
 
   it('the leaf modules import nothing', () => {
-    for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math']) {
+    for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math', 'validate']) {
       const file = files.find((f) => f.path === leaf);
       expect(file, leaf).toBeDefined();
       expect(file!.imports, leaf).toEqual([]);
     }
+  });
+
+  it('untrusted input is checked with src/validate.ts, not a copy of its blocks', () => {
+    // A file of its own `isObject` (or the expression it stands for) is a validator outside the toolkit, whose errors name no path.
+    const copies = files.filter((f) => f.path !== 'validate' && /\b(const|function)\s+isObject\b|typeof (\w+) === 'object' && \2 !== null && !Array\.isArray/.test(readFileSync(join(SRC, `${f.path}.ts`), 'utf8')));
+    expect(copies.map((f) => f.path)).toEqual([]);
   });
 
   it('no runtime import cycles', () => {

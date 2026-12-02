@@ -1,49 +1,44 @@
-/** Small validation helpers shared by the Tuning Data parsers. Every error names the full path. */
+/**
+ * The Tuning Data parsers' validation helpers: `src/validate.ts`'s building blocks, keyed (`obj[key]` at `where.key`) and throwing
+ * `TuningDataError`. Every error names the full path.
+ */
+import * as v from '../validate';
 
-export class TuningDataError extends Error {
+/** Tuning Data that fails a check. A `ValidationError`, so `passes` and `orNull` treat it as one. */
+export class TuningDataError extends v.ValidationError {
   override name = 'TuningDataError';
 }
 
-export function record(v: unknown, where: string): Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
-    throw new TuningDataError(`${where} must be an object, got ${JSON.stringify(v)}`);
+/** Run a building block, turning its `ValidationError` into a `TuningDataError` with the same message. */
+function tuning<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (e) {
+    if (e instanceof v.ValidationError && !(e instanceof TuningDataError)) throw new TuningDataError(e.message, e.path, e.expected, e.got);
+    throw e;
   }
-  return v as Record<string, unknown>;
+}
+
+export function record(x: unknown, where: string): Record<string, unknown> {
+  return tuning(() => v.object(x, where));
 }
 
 export function finiteNumber(obj: Record<string, unknown>, key: string, where: string): number {
-  const v = obj[key];
-  if (typeof v !== 'number' || !Number.isFinite(v)) {
-    throw new TuningDataError(`${where}.${key} must be a finite number, got ${JSON.stringify(v)}`);
-  }
-  return v;
+  return tuning(() => v.number(obj[key], `${where}.${key}`));
 }
 
 export function positiveNumber(obj: Record<string, unknown>, key: string, where: string): number {
-  const v = obj[key];
-  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
-    throw new TuningDataError(`${where}.${key} must be a positive number, got ${JSON.stringify(v)}`);
-  }
-  return v;
+  return tuning(() => v.positive(obj[key], `${where}.${key}`));
 }
 
 export function nonNegativeNumber(obj: Record<string, unknown>, key: string, where: string): number {
-  const v = obj[key];
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
-    throw new TuningDataError(`${where}.${key} must be a number >= 0, got ${JSON.stringify(v)}`);
-  }
-  return v;
+  return tuning(() => v.nonNegative(obj[key], `${where}.${key}`));
 }
 
 export function nonEmptyString(obj: Record<string, unknown>, key: string, where: string): string {
-  const v = obj[key];
-  if (typeof v !== 'string' || v.trim() === '') {
-    throw new TuningDataError(`${where}.${key} must be a non-empty string, got ${JSON.stringify(v)}`);
-  }
-  return v;
+  return tuning(() => v.nonEmptyString(obj[key], `${where}.${key}`));
 }
 
-export function array(v: unknown, where: string): unknown[] {
-  if (!Array.isArray(v)) throw new TuningDataError(`${where} must be an array, got ${JSON.stringify(v)}`);
-  return v;
+export function array(x: unknown, where: string): unknown[] {
+  return tuning(() => v.array(x, where));
 }
