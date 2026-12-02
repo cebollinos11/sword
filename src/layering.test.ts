@@ -124,7 +124,8 @@ describe('import layering', () => {
     // Stage 8 of docs/plans/refactor.md: each was split along the phases its own comments marked; a phase grows in its own function.
     const lines = (path: string, fn: string) => {
       const file = readFileSync(join(SRC, path), 'utf8');
-      const start = file.indexOf(`export function ${fn}(`);
+      const exported = file.indexOf(`export function ${fn}(`);
+      const start = exported >= 0 ? exported : file.indexOf(`\nfunction ${fn}(`) + 1;
       expect(start, fn).toBeGreaterThan(0);
       return file.slice(start, file.indexOf('\n}\n', start)).split('\n').length;
     };
@@ -138,6 +139,8 @@ describe('import layering', () => {
     expect(lines('sim/delver/judge.ts', 'judgeFields')).toBeLessThanOrEqual(20);
     // solveSkeleton stays whole (a split into phases measured 15 to 20% slower in the hot loop): it may not grow.
     expect(lines('sim/skeleton.ts', 'solveSkeleton')).toBeLessThanOrEqual(320);
+    // thinkWarband stays whole too (its mode branches share the anchor and six closures over it): it may not grow.
+    expect(lines('sim/warband.ts', 'thinkWarband')).toBeLessThanOrEqual(235);
   });
 
   it('the leaf modules import nothing', () => {

@@ -10,7 +10,9 @@
 - [x] Stage 6: `RuleAi` split by concern (`controllers/ai/`, `AiContext`, `decide` in phases)
 - [x] Stage 7: `startMapEditor` split by panel (`mapEditor/ui/`: `editorUi`, `checks`, `files`, `menus`, `folders`)
 - [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures). Ongoing; done so far: the
-  determinism test, `controllers/testFixtures.ts`, `killXp` and `warbandDrops`, `thinkWarband`, `parseTuningData` (see the stage)
+  determinism test, `controllers/testFixtures.ts`, `killXp` and `warbandDrops`, and the long Simulation, generator and Tuning
+  Data functions split by phase (`thinkWarband`, `parseTuningData`, `parseDelver`, `parseBattle`, `compileDraft`, `stepBubbles`,
+  `stepCrowd`, `stepSquads`, `stepDelver`, `judgeFields`); `solveSkeleton` and `thinkWarband` stay whole on purpose (see the stage)
 
 ## Context
 The code base has strict TypeScript, almost no `any`, a deterministic Simulation and little copy-paste. Its debt is in its
@@ -469,11 +471,42 @@ Small and independent. Do each when you are already in that file, or as one swee
     their values on through module scratch (as `out*` does), it gave the same 8,512 solves bit for bit but measured 15 to
     20% slower (3.6 to 3.8 us a solve against 2.8 to 3.3, interleaved runs); the legs alone split off cost about 15%. Its
     working values live in locals, and the hot loop pays for moving them to memory. A comment on it says so.
-  - The guard: each one's length (`src/layering.test.ts`, "the long functions stay split"), `solveSkeleton`'s at its
-    present length.
+  - `stepSquads` (45 lines) follows `stepCrowd`: `squadThink` builds a `SquadThink` once a Tick that has brains due (the Squads
+    as they stood, the next columns, each due Squad's Soldiers, the rally and merge lookups, the scratch), and each due Squad
+    runs `thinkSquad`: `countSquad`, then `respawnSquad` when empty, `fallBack` (and its merge) when broken, else
+    `contactWith` and `followOrder`. A Squad's count goes into one object of the Tick, so the loop makes no object per Squad
+    (`closeRanks`' place edit is now made once a Tick, not once a Squad). Checked: every Tick of the AI Battles and Delver
+    Runs, and 6,000 Ticks of a whole Crowd on the open field, the bridge and the platform (39 respawns, 46 merges), hash as
+    before, in the same time (interleaved runs).
+  - `stepDelver` (23 lines): `nextFloor` once the fade is over; else `floorStep` (traitors, Bubbles, the Duel, XP, the Crowd)
+    builds a `DelverStep` (the Duel, the Run, the score, status and next Duel, the events) that the phases carry on: `defeat`,
+    then on an Exploring Tick `revealAround`, `wipeWarbands`, `useItems`, `restAtFires`, `climbStairs` (`winRun`). Checked:
+    every Tick of the AI Battles and of eight Delver Runs (solo and with one to three allies; two won, one lost, a Boss beaten,
+    Stairs taken) hashes as before.
+  - `judgeFields` (13 lines) builds a `FieldJudge` once a Floor (the plan and its build, the Halls' centres, the cached fields,
+    the markers and Passage ends, the lines found) and runs one function per rule in the old order: `judgeHallsReached`,
+    `judgePassageWalk`, `judgeMarkers`, `judgeSight`, `judgeGalleries`, `judgeTiers`, `judgeLavaWalk`, `judgeSetPieceWalk`
+    (`judgeSpiralEdges`, `judgeBridgeArms`), `judgeRoomWalk`. The three copies of the doorway point and of the field check are
+    `insideDoorway` and `reachesCentre`, and the file's four local `eq` helpers are one (the same expressions). Checked: the same
+    verdicts on 1,760 judgings (seeds 1-40 on every Floor, and built Floors judged against plans moved off them, so every
+    rule's failure lines run), the same AI check report (seeds 1-20, Floors 1, 5, 9), and in the Map Editor Floors open with no
+    check or AI problem.
+  - `thinkWarband` stays one function (234 lines), on purpose. Past its count and regroup, its four mode branches (GUARD,
+    PATROL, CHASE, RETURN) share the anchor's place and level, `lagging`, `broken`, `team` and six closures over them (`sees`
+    and `nearestPoint` remember their answer for the Warband, `arrived`, `walkTo`, `giveUp`, `nearest`): split, every part
+    would take all of it in a per-Warband object, which is not a move.
+  - The guard: each one's length (`src/layering.test.ts`, "the long functions stay split"), `solveSkeleton`'s and
+    `thinkWarband`'s at their present length.
+  - Still over 200 lines (top-level functions): in the Simulation and the generator, besides `solveSkeleton` and
+    `thinkWarband`, only `placeLava` (205, `sim/delver/planner/lava.ts`) and `jumpLinks` (202, `sim/nav.ts`), found after
+    this list was drawn up; split them the same way when next in those files. The UI's: `startSandbox`, `addFolders`,
+    `addMenus`, `addChecks`, `startEditor`, `startGame`, `startBattleView`, `addRoomMode`, `addTuningPanels` (and, just over,
+    `startMapEditor`, `startBattleSpectator`, `checkMap`, `mapModel`). A possible later step; like Stage 7 they need manual
+    testing in the browser, so they are not split here.
 - **"Stage N" comments:** the bare ones in the files touched (`sim/delverLoot.ts`, `tuning/index.ts`, `tuning/delver.ts`,
-  `tuning/battle.ts`, `map/compile.ts`, `sim/bubble.ts`, `sim/crowd.ts`) now say what the code does; those that link a plan
-  doc and its stage are kept. `sim/skeleton.ts` has none.
+  `tuning/battle.ts`, `map/compile.ts`, `sim/bubble.ts`, `sim/crowd.ts`, `sim/squad.ts`, `sim/delver/judge.ts`) now say what
+  the code does; those that link a plan doc and its stage are kept. `sim/skeleton.ts` has none, and `sim/delverRun.ts`'s all
+  link `delver.md`.
 
 ---
 
