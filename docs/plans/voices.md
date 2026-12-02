@@ -11,8 +11,8 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
 - **Three Voice Packs:** `male`, `female`, `monster`.
 - **Which Body uses which:**
   - `monster`: goblin, uruk (the ork), croc, wraith.
-  - `female`: female, librarian, brawler, vampiress.
-  - `male`: every other Body (monk, prince, duelist, snake, asturian, templar, tinman, ranger) and the bare Skeleton.
+  - `female`: female, librarian, brawler, vampiress, duelist.
+  - `male`: every other Body (monk, prince, snake, asturian, templar, tinman, ranger) and the bare Skeleton.
 - **Each Body has its own multipliers** on top of its pack: `pitch` and `volume`. Pitch and speed are one knob: WebAudio plays a clip faster
   and higher together, so there is no separate speed setting.
 - **v1 lines:** `spotted` (a Delver Warband calling out as it gives chase), `death` (falling), `pain` (being hit) and `cry` (letting go

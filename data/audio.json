@@ -53,6 +53,7 @@
       "librarian": { "pack": "female" },
       "brawler": { "pack": "female", "pitch": 0.94 },
       "vampiress": { "pack": "female", "pitch": 1.05 },
+      "duelist": { "pack": "female" },
       "goblin": { "pack": "monster", "pitch": 1.25 },
       "uruk": { "pack": "monster", "pitch": 0.85 },
       "croc": { "pack": "monster", "pitch": 0.75 },
