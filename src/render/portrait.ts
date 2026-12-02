@@ -43,6 +43,8 @@ export class PortraitView {
   private last = 0;
   private running = false;
   private shown = { w: 0, h: 0, lines: 0 };
+  /** Whether the canvas has a box on the page (not inside something hidden): only then is it stepped and drawn. */
+  private boxed = true;
 
   /** Throws where WebGL is not to be had: the Lobby then keeps the picture. */
   constructor(private readonly tuning: TuningData) {
@@ -57,6 +59,12 @@ export class PortraitView {
     const rim = new THREE.DirectionalLight(0x9fc0ff, 1.6);
     rim.position.set(-4, 3, -5);
     this.scene.add(key, rim);
+    // Watched rather than asked each frame: asking would force a layout every frame of a Match, while the HUD changes.
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(([entry]) => {
+        this.boxed = !!entry && entry.contentRect.width > 0 && entry.contentRect.height > 0;
+      }).observe(this.canvas);
+    }
   }
 
   /** Show the portrait in `container` (in place of whatever canvas it held), with `look`; it draws until taken out of the page. */
@@ -76,6 +84,11 @@ export class PortraitView {
       return;
     }
     requestAnimationFrame(this.frame);
+    // In the page but not shown (the Lobby is hidden behind a Match): nothing to draw, so neither step nor draw.
+    if (!this.boxed) {
+      this.last = now;
+      return;
+    }
     this.step(now);
     this.draw();
   };
