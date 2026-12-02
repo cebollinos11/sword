@@ -1,3 +1,4 @@
+import { wrapAngle } from '../math';
 import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryRef, type SimState } from '../sim';
 import type { Controller } from './controller';
 import { getLookSensitivity } from './lookSensitivity';
@@ -67,12 +68,6 @@ const TURN = 2 * Math.PI;
 export function gestureDirection(dx: number, dy: number): Direction {
   if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'Left' : 'Right';
   return dy < 0 ? 'Overhead' : 'Thrust';
-}
-
-/** Wrap an angle into (-pi, pi]. */
-function wrapAngle(a: number): number {
-  const w = a - TURN * Math.floor((a + Math.PI) / TURN);
-  return w === -Math.PI ? Math.PI : w;
 }
 
 /** Snap a pitch to the FACE_STEPS grid (same reason as `face`). */

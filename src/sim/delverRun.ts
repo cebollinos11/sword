@@ -381,6 +381,7 @@ export function useConsumables(
     if (full) next = { ...next, revealed: full };
     if (effect === 'reviveFallen') {
       const placed = placeRect(plan, f.position.x, f.position.z);
+      // Not `math.ts`'s clamp: a range narrower than nothing gives its middle.
       const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
       const dry = placed && placed.hall >= 0 && plan.halls[placed.hall]!.lava ? lavaDry(plan.halls[placed.hall]!, LAVA_KEEP) : null;
       const gap2 = (b: Rect, x: number, z: number) => (x - Math.min(b.x1, Math.max(b.x0, x))) ** 2 + (z - Math.min(b.z1, Math.max(b.z0, z))) ** 2;

@@ -35,6 +35,7 @@
  * Team that is behind (`limitLoser`). Pure: never mutates its input.
  */
 import { onSurface } from './ground';
+import { atan2Angle } from '../math';
 import { clampSize, maxEngageReach, startingTickets, troopBodies, type BattleTuning, type Size, type TroopTuning } from '../tuning';
 import { battleArenaName, groundOf, pushOutOfBlocks, soldierHeight } from './battlefield';
 import { planOrders } from './commander';
@@ -754,7 +755,7 @@ export function stepCrowd(crowd: CrowdState, tick: number, battle: BattleTuning,
       let sx = spotScratch[2 * i]!;
       let sz = spotScratch[2 * i + 1]!;
       const bearing = Math.atan2(xi - ring.x, zi - ring.z);
-      const turn = Math.atan2(Math.sin(Math.atan2(sx - ring.x, sz - ring.z) - bearing), Math.cos(Math.atan2(sx - ring.x, sz - ring.z) - bearing));
+      const turn = atan2Angle(Math.atan2(sx - ring.x, sz - ring.z) - bearing);
       if (Math.abs(turn) > RING_DETOUR) {
         const a = bearing + Math.sign(turn) * RING_DETOUR;
         const r = Math.hypot(sx - ring.x, sz - ring.z);

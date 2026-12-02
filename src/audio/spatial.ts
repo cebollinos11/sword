@@ -5,6 +5,7 @@
  */
 import type { Vec3 } from '../sim';
 import type { Hearing } from '../tuning';
+import { clamp } from '../math';
 
 /** Where the Player hears from: a world position, and the horizontal unit vector to its right (the camera's). */
 export interface Ears {
@@ -30,8 +31,6 @@ export const UNPLACED: Placement = { gain: 1, pan: 0, cutoff: null, wet: 0 };
 const OPEN = 20000;
 /** Within this horizontal distance (m) a sound narrows toward the centre: one's own blows are not hard to one side. */
 const CENTRE = 2;
-
-const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 /** `flat`: `at`'s height is not known (a Soldier's in the Crowd), so only the distance over the ground counts. */
 export function placement(at: Vec3 | undefined, ears: Ears | null, tuning: Hearing, flat = false): Placement {

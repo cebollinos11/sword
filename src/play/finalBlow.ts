@@ -1,3 +1,4 @@
+import { angleBetween } from '../math';
 import { TICK_RATE, type MatchState, type SimState } from '../sim';
 import type { CameraTuning } from '../tuning';
 import type { CameraTarget } from '../render/thirdPersonCamera';
@@ -172,9 +173,4 @@ export class FinalBlowShot {
     const keepFrom = this.playing ? Math.floor(this.playing.tick) : newest - Math.round(this.setup.finalBlowLead * TICK_RATE) - 1;
     for (const tick of this.history.keys()) if (tick < keepFrom) this.history.delete(tick);
   }
-}
-
-/** The angle between two yaws, radians in [0, π]. */
-function angleBetween(a: number, b: number): number {
-  return Math.abs(((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
 }

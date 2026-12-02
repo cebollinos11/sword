@@ -15,14 +15,13 @@
 import type { Motion, TuningData, WeaponTempo } from '../tuning';
 import { secondsToTicks } from './constants';
 import { DIRECTIONS } from './intent';
+import { clamp } from '../math';
 
 /** The phase boundaries a Tempo stretches between, in authored seconds. */
 interface Phases {
   readonly windUpEnd: number;
   readonly releaseEnd: number;
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
 /** The Tempo `weapon` plays Motion `name` at: its own for an Attack Motion (named after its Direction), none for any other (or an unknown Weapon, which plays the defaults). */
 export function motionTempo(tuning: TuningData, weapon: string, name: string): WeaponTempo | undefined {

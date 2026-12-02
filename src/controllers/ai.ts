@@ -210,6 +210,7 @@ import {
   type Vec2,
 } from '../sim';
 import { arenaTuning, parseFloorArena } from '../sim/delver';
+import { atan2Angle } from '../math';
 import { AI_QUIRK_KEYS, AI_STYLE_KEYS, attackDirection, canWhirlwind, DEFAULT_STYLE, defaultWeaponName, spinUpChargeTicks, styleParts, weaponByName, weaponMotion, type AiDifficulty, type AiQuirk, type AiStyle, type ArenaGeometry, type Size, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 
@@ -1660,7 +1661,7 @@ class RuleAi implements AiController {
       let bestOff = GANG_FACING;
       for (const e of enemies) {
         const bearing = Math.atan2(e.o.position.x - o.position.x, e.o.position.z - o.position.z);
-        const off = Math.abs(Math.atan2(Math.sin(bearing - o.facing), Math.cos(bearing - o.facing)));
+        const off = Math.abs(atan2Angle(bearing - o.facing));
         if (off < bestOff) {
           best = e.i;
           bestOff = off;
@@ -1958,7 +1959,7 @@ class RuleAi implements AiController {
     if (flank && team.slot !== null) {
       // To its slot: a positive side turns its bearing from the target up.
       const off = team.slot - Math.atan2(-toward.x, -toward.z);
-      side = Math.max(-1, Math.min(1, Math.atan2(Math.sin(off), Math.cos(off)) * 2));
+      side = Math.max(-1, Math.min(1, atan2Angle(off) * 2));
       if (side !== 0 && !this.safe(state, self, unit(tangent(side)))) side = 0;
     } else if (side !== 0 && !this.safe(state, self, unit(tangent(side)))) {
       side = -side;
@@ -2555,7 +2556,7 @@ class RuleAi implements AiController {
     for (let a = 0; a < close.length && tries.length === 0; a++) {
       for (let b = a + 1; b < close.length && tries.length === 0; b++) {
         const d = bearing(close[a]!.o.position) - bearing(close[b]!.o.position);
-        if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) <= PINCER) continue;
+        if (Math.abs(atan2Angle(d)) <= PINCER) continue;
         const u = unit({ x: close[b]!.o.position.x - close[a]!.o.position.x, z: close[b]!.o.position.z - close[a]!.o.position.z });
         const side = { x: -u.z * this.strafe.sign, z: u.x * this.strafe.sign };
         tries.push({ heading: side, pincer: true }, { heading: { x: -side.x, z: -side.z }, pincer: true });
@@ -2564,7 +2565,7 @@ class RuleAi implements AiController {
     // Round to its flank slot, its walk there blocked: a chord of the circle it stands on, as far round as a hop carries it, or straight along its way round.
     if (team && team.slot !== null && this.strafe.flank) {
       const mine = Math.atan2(at.x - t.x, at.z - t.z);
-      const off = Math.atan2(Math.sin(team.slot - mine), Math.cos(team.slot - mine));
+      const off = atan2Angle(team.slot - mine);
       const r = focused.flat;
       const round = unit({ x: (at.z - t.z) * Math.sign(off), z: -(at.x - t.x) * Math.sign(off) });
       if (Math.abs(off) > HOP_SLOT && r > 0.5 && this.walkBlocked(state, self, team, round)) {
@@ -2715,7 +2716,7 @@ class RuleAi implements AiController {
     const dist = Math.hypot(dx, dz);
     if (dist < 1e-6) return true;
     const off = Math.atan2(dx, dz) - o.facing;
-    const turn = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+    const turn = Math.abs(atan2Angle(off));
     return turn < Math.PI / 2 && dist * Math.sin(turn) <= THROW_AIM_MISS;
   }
 

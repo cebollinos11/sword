@@ -3,6 +3,7 @@
  * `whirlwind.armSeconds`; letting go armed Spins it (its pose is the Spin Motion, high or low by the Fighter's crouch; the body turns a full turn per turn while a separate heading is steered, and it drives along that heading; its blade hits: see `findContacts`), letting go earlier cancels. After
  * the Spin comes a Recovery. It is committed: attack, block, kick, throw, sheathe, Feint and Direction changes do nothing.
  */
+import { wrapAngle } from '../../math';
 import { canWhirlwind, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks, TICK_SECONDS } from '../constants';
 import type { Direction } from '../intent';
@@ -75,12 +76,6 @@ export function lastTick(tuning: TuningData, weapon: string, name: string): numb
   return secondsToTicks(motion.duration);
 }
 
-/** Wrap a yaw into (-π, π]. */
-function wrapYaw(a: number): number {
-  const w = a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
-  return w === -Math.PI ? Math.PI : w;
-}
-
 /** Which way a Whirlwind's body turns: Right +1 (yaw increases, the blade coming across the front to the Fighter's left), Left -1. */
 export const spinSign = (direction: WhirlwindDirection): 1 | -1 => (direction === 'Right' ? 1 : -1);
 
@@ -91,9 +86,9 @@ export const spinSign = (direction: WhirlwindDirection): 1 | -1 => (direction ==
 export function steerHeading(heading: number, face: number | null, tuning: TuningData): number {
   if (face === null) return heading;
   const maxStep = (tuning.whirlwind.steerSpeed * Math.PI * TICK_SECONDS) / 180;
-  const delta = wrapYaw(face - heading);
-  if (Math.abs(delta) <= maxStep) return wrapYaw(face);
-  return wrapYaw(heading + Math.sign(delta) * maxStep);
+  const delta = wrapAngle(face - heading);
+  if (Math.abs(delta) <= maxStep) return wrapAngle(face);
+  return wrapAngle(heading + Math.sign(delta) * maxStep);
 }
 
 /**
@@ -103,7 +98,7 @@ export function steerHeading(heading: number, face: number | null, tuning: Tunin
 export function spinFacing(a: WhirlwindAction, tuning: TuningData): number {
   const { turnTicks } = whirlwindTimings(tuning);
   const heading = a.heading ?? 0;
-  return wrapYaw(heading + (spinSign(a.direction) * 2 * Math.PI * (a.ticks % turnTicks)) / turnTicks);
+  return wrapAngle(heading + (spinSign(a.direction) * 2 * Math.PI * (a.ticks % turnTicks)) / turnTicks);
 }
 
 /**
@@ -152,7 +147,7 @@ export const updateWhirlwind: ActionHandler<WhirlwindAction> = (f, intent, ctx) 
         if (arms) ctx.emit({ type: 'WhirlwindArmed', fighter: ctx.fighter });
         return playHold({ ...a, ticks, armed: a.armed || arms }, ticks, ctx.tuning, f.weapon);
       }
-      if (a.armed) return playSpin({ ...enter(a, 'Spin', ctx), turn: 0, heading: wrapYaw(f.facing) }, ctx.tuning, f.weapon);
+      if (a.armed) return playSpin({ ...enter(a, 'Spin', ctx), turn: 0, heading: wrapAngle(f.facing) }, ctx.tuning, f.weapon);
       ctx.emit({ type: 'WhirlwindPhase', fighter: ctx.fighter, phase: 'Cancelled' });
       return { action: IDLE_ACTION, motion: IDLE_MOTION };
     }

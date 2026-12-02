@@ -4,6 +4,7 @@
  * peer agrees with nothing sent; where it lies is a pure function of the Floor's plan and the fall point (`dropSpots`). Each Player has its own
  * copies on the same ground (`pickupVisibleTo`), and the AI allies get none. Everything here is pure; the Run's step lays the results in its pickups.
  */
+import { clamp } from '../math';
 import { carriedRarity, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
 import type { CrowdState } from './crowd';
 import { surfaceHeight } from './ground';
@@ -66,7 +67,6 @@ interface Box {
   readonly z1: number;
 }
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 /** The square of the distance (ground) from (x, z) to the box, 0 inside it. */
 const gap2 = (b: Box, x: number, z: number): number => {
   const dx = x - clamp(x, b.x0, b.x1);

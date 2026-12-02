@@ -60,7 +60,7 @@ describe('import layering', () => {
   });
 
   it('the leaf modules import nothing', () => {
-    for (const leaf of ['sim/delver/dims', 'sim/runPick']) {
+    for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math']) {
       const file = files.find((f) => f.path === leaf);
       expect(file, leaf).toBeDefined();
       expect(file!.imports, leaf).toEqual([]);
