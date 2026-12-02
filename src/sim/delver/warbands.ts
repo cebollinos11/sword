@@ -7,7 +7,7 @@ import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type TuningData, ty
 import type { WarbandTemplate } from '../../tuning/delver';
 import { groundOf, type Battlefield } from '../battlefield';
 import type { CrowdState } from '../crowd';
-import { runPick } from '../dungeon';
+import { runPick } from '../runPick';
 import { createObjectives } from '../objectives';
 import { createRng } from '../rng';
 import { COLUMN, DEFEND, placeOffset } from '../squad';

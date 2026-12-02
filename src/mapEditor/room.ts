@@ -10,7 +10,8 @@
  *
  * Pure: no DOM, no clock.
  */
-import { LAVA_DEPTH, LEVEL_RISE, PASSAGE_STOREY, roomFeature } from '../sim/delver/plan';
+import { LAVA_DEPTH, LEVEL_RISE, PASSAGE_STOREY } from '../sim/delver/dims';
+import { roomFeature } from '../sim/delver/plan';
 import { framedRoom, frameHalf, parseRoom, ROOM_KINDS, type DrawnRoom, type RoomKind } from '../tuning/delverRooms';
 import { array, record } from '../tuning/validate';
 import { MAP_SOURCE_VERSION, parseBrush, SIDES, type Brush, type Doors, type MapSource, type Rect, type Side } from './source';

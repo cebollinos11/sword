@@ -11,7 +11,7 @@
  * Pure: whole metres only, every list in file order.
  */
 import { parseBrush, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../mapEditor/source';
-import { CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/plan';
+import { CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
 import { array, record, TuningDataError } from './validate';
 
 /** The Hall kinds a drawn room may serve: never the Entrance, a Rest or the Treasure (Stage 7f's rule). */

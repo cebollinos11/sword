@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_ROOM } from '../sim/delver/rooms.testdata';
-import { LAVA_DEPTH } from '../sim/delver/plan';
+import { LAVA_DEPTH } from '../sim/delver/dims';
 import { parseRoom } from '../tuning/delverRooms';
 import { editSource, isFixed, ROOM_ENCLOSURE, ROOM_SNAP, roomFromSource, roomParts } from './room';
 import { loadTuningData } from '../tuning';

@@ -12,7 +12,7 @@
  */
 import { navMesh, type NavPoint } from '../sim';
 import { walkCheck } from '../sim/levels';
-import { LEVEL_RISE } from '../sim/delver/plan';
+import { LEVEL_RISE } from '../sim/delver/dims';
 import { doorwayPoint, type DrawnRoom } from '../tuning/delverRooms';
 import type { TuningData } from '../tuning';
 import { compileDraft, type DraftMap } from './compile';

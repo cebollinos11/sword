@@ -15,7 +15,7 @@ import { groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { walkDistance, walkField, type CrowdState } from './crowd';
 import { battleMapOf, inSight } from './destinations';
-import { runPick } from './dungeon';
+import { runPick } from './runPick';
 import { inDuel } from './duel';
 import type { MatchConfig } from './match';
 import type { SimEvent } from './events';
