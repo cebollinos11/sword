@@ -1,4 +1,4 @@
-import { ARENA_SEED_RANGE, battleNameFor, createMatch, hashValue, inDuel, isArenaName, parseGeneratedName, runSeed, secondsToTicks, soldierBody, TICK_SECONDS, traitorOf, type MatchOptions, type Pickup, type MatchState, type SimState } from './sim';
+import { ARENA_SEED_RANGE, battleNameFor, createMatch, hashValue, inDuel, inventorySees, isArenaName, parseGeneratedName, runSeed, secondsToTicks, soldierBody, TICK_SECONDS, traitorOf, type MatchOptions, type Pickup, type MatchState, type SimState } from './sim';
 import { parseBattleKnobs, storedSize, type BattleKnobs, type Size, type TuningData } from './tuning';
 import { Vector3, type Camera } from 'three';
 import { Renderer } from './render/renderer';
@@ -1252,8 +1252,9 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
       damageNumbers.update(frozen ? 0 : elapsed, (p) => renderer.toScreen(p));
       spottedMarks.root.hidden = shot !== null;
       spottedMarks.update(frozen ? 0 : elapsed, curr.duel, matchTuning, (p) => renderer.toScreen(p));
-      // Dev mode: the Warbands' view cones round the local Fighter (or the camera, for a traitor waiting for its next Soldier).
-      if (menu.viewCones && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z);
+      // The Warbands' view cones round the local Fighter (or the camera, for a traitor waiting for its next Soldier): a dev view, and what Thief's Goggles show.
+      const goggles = mine?.inventory !== undefined && inventorySees(matchTuning, mine.inventory, 'viewCones');
+      if ((menu.viewCones || goggles) && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z);
       else renderer.viewCones.hide();
       inventoryScreen.update(curr.duel.fighters[me], matchTuning, delverContext(curr, me));
     } else {

@@ -20,7 +20,7 @@ import { arenaTuning, floorOf, runFloorArena } from './delver/world';
 import { deployWarbands, warbandHomes } from './delver/warbands';
 import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
-import { BOSS, PLAIN, warbandBrain } from './warband';
+import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
 import type { Rect } from '../mapEditor/source';
 import { runSeed } from './dungeon';
@@ -423,6 +423,31 @@ export function firstFloor(tuning: TuningData, config: MatchConfig, floors: numb
   return startFloor(tuning, config, { floors, startTick: 0, beaten: 0, ...(traitors ? { traitors } : {}), stats: config.teams.map(() => NO_STATS), xp: 0 }, floor, duel);
 }
 
+/**
+ * Whether enemies keep the Floor's Stairs from counting (docs/plans/delver.md, Stage 2): a Warband with a Soldier alive CHASES a party Fighter, or an
+ * aware enemy Fighter in play (a promoted Soldier of an alerted Warband, or a traitor's; never an Unaware one) stands within `delver.stairsClear` of
+ * the zone's centre, flat, and less than `battle.levels.height` above or below it. The party cannot take the Stairs to slip a fight. Pure.
+ */
+export function stairsBlocked(plan: FloorPlan, crowd: CrowdState, fighters: readonly FighterState[], battle: TuningData['battle'], clear: number): boolean {
+  const w = crowd.warbands;
+  if (w && w.mode.includes(CHASE)) {
+    // A chasing Warband with a Soldier alive (the Crowd's own count, as the wipe reads it).
+    for (let s = 0; s < crowd.squad.length; s++) if (crowd.alive[s] === 1 && w.mode[crowd.squad[s]!] === CHASE) return true;
+  }
+  if (clear <= 0) return false;
+  const { zone, y } = plan.markers.stairs;
+  const cx = (zone.x0 + zone.x1) / 2;
+  const cz = (zone.z0 + zone.z1) / 2;
+  return fighters.some(
+    (f) =>
+      f.team === 1 &&
+      inDuel(f) &&
+      !(f.soldier !== undefined && soldierUnaware(crowd, battle, f.soldier.index)) &&
+      Math.abs(f.y - y) < battle.levels.height &&
+      Math.hypot(f.position.x - cx, f.position.z - cz) <= clear,
+  );
+}
+
 /** The Boss Warband's index (Squad of the Floor's Crowd), or -1 on a Floor with none. */
 function bossWarband(crowd: CrowdState): number {
   return crowd.warbands?.rank.indexOf(BOSS) ?? -1;
@@ -658,10 +683,11 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
       }
     });
 
-    // The Stairs: on a Boss Floor only once its Boss is down (`gateOpen`), they count while every Fighter whose standing counts (`stairsCounters`) is in the zone; at `stairsSeconds` the party takes them.
+    // The Stairs: on a Boss Floor only once its Boss is down (`gateOpen`), and never while enemies are on the party (`stairsBlocked`), they count while every
+    // Fighter whose standing counts (`stairsCounters`: the whole living party) is in the zone; at `stairsSeconds` the party takes them.
     const counting = stairsCounters(config, duel.fighters, next.away);
     const fighters = duel.fighters;
-    const open = gateOpen(plan, duel.crowd!, next.wiped);
+    const open = gateOpen(plan, duel.crowd!, next.wiped) && !stairsBlocked(plan, duel.crowd!, fighters, t.battle, tuning.delver.stairsClear);
     const stairsTicks = open && counting.length > 0 && counting.every((i) => inStairs(plan, fighters[i]!)) ? next.stairsTicks + 1 : 0;
     next = { ...next, stairsTicks };
     if (stairsTicks >= stairsTicksNeeded(tuning)) {

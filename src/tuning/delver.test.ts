@@ -156,6 +156,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       hearing: 20,
       leash: 45,
       forgetSeconds: 8,
+      stairsClear: 12,
       chaseSpeed: 1,
       closeIn: 4,
       arrive: 3,

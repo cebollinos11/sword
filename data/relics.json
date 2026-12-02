@@ -10,5 +10,6 @@
   { "name": "Bloodthirst Fang", "icon": "fang", "effects": { "healOnKill": 10 } },
   { "name": "Victory Wreath", "icon": "wreath", "effects": { "healOnClear": 0.15 } },
   { "name": "Glass Cannon", "icon": "cannon", "effects": { "damage": 1.3, "damageTaken": 1.25 } },
-  { "name": "Berserker Mask", "icon": "mask", "effects": { "heavyDamage": 1.2, "damageTaken": 1.1 } }
+  { "name": "Berserker Mask", "icon": "mask", "effects": { "heavyDamage": 1.2, "damageTaken": 1.1 } },
+  { "name": "Thief's Goggles", "icon": "goggles", "effects": {}, "sees": ["viewCones"] }
 ]

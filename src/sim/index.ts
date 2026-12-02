@@ -11,7 +11,7 @@
 export { fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryRef } from './intent';
-export { addItem, canChangeInventory, canUseConsumable, consumableOf, commonItem, dropItem, equipItem, holdInventory, inventoryMods, isConsumable, slotKind, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type Item } from './inventory';
+export { addItem, canChangeInventory, canUseConsumable, consumableOf, commonItem, dropItem, equipItem, holdInventory, inventoryMods, inventorySees, isConsumable, slotKind, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type Item } from './inventory';
 export { DIRECTIONS, IDLE_INTENT, mirrorDirection } from './intent';
 export type {
   Action,
@@ -192,7 +192,7 @@ export {
   type StairsTakenEvent,
   type RunEndEvent,
 } from './match';
-export { buyRefusal, descendTicks, enterFloor, fireAt, floorDuel, inStairs, stepDelver, type BuyRefusal, type RunState, type RestUse } from './delverRun';
+export { buyRefusal, descendTicks, enterFloor, fireAt, floorDuel, gateOpen, inStairs, stairsBlocked, stepDelver, type BuyRefusal, type RunState, type RestUse } from './delverRun';
 export { freshTraitors, traitorCandidates, traitorOf, traitorPick, traitorSlot, type TraitorState } from './delverTraitors';
 export { PICKUP_RADIUS, pickupVisibleTo, rollRarity, takePickups, type LootSource, type Pickup, type PickupAt, type Taken } from './pickups';
 export { runPick, runSeed } from './dungeon';

@@ -1,13 +1,13 @@
 /**
  * The Ally AI: the Controller of a Run's Team 0 AI slot (docs/plans/delver.md). On a Floor it fights a promoted enemy near it with its own
- * AI, else follows the nearest living Player, so the party goes on together. With no Player alive it walks to the Stairs (the AI allies
- * then take them, `stairsCounters`). It never counts at the Stairs while a Player lives. A Player an AI Takeover has taken (`SimDelver.away`)
+ * AI, else follows the nearest living Player, so the party goes on together. Once a living Player stands in the Stairs zone, or with no Player
+ * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). A Player an AI Takeover has taken (`SimDelver.away`)
  * is no Player to it: not followed. It Sheathes to run while no enemy is near, and Draws as one comes near.
  *
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
  * is its AI's memory and Rollback needs nothing more.
  */
-import { inDuel, type Intent, type SimState } from '../sim';
+import { inDuel, inStairs, type Intent, type SimState } from '../sim';
 import { floorOf } from '../sim/delver';
 import type { TuningData } from '../tuning';
 import { createAiController, type AiController } from './ai';
@@ -109,8 +109,11 @@ class AllyAi implements Controller {
         return { p, i, d: Math.hypot(p.position.x - self.position.x, p.y - self.y, p.position.z - self.position.z) };
       })
       .sort((a, b) => a.d - b.d || a.i - b.i)[0];
-    if (nearest) return this.ai.walkTo(state, fighter, { x: nearest.p.position.x, y: nearest.p.y, z: nearest.p.position.z }, FOLLOW_DISTANCE);
-    const { zone, y } = floorOf(this.tuning, state.arena)!.plan.markers.stairs;
+    const { plan } = floorOf(this.tuning, state.arena)!;
+    // A Player waits in the Stairs zone: it joins them there, as the Stairs count only with the whole living party in it.
+    const waiting = living.some((i) => inStairs(plan, state.fighters[i]!));
+    if (nearest && !waiting) return this.ai.walkTo(state, fighter, { x: nearest.p.position.x, y: nearest.p.y, z: nearest.p.position.z }, FOLLOW_DISTANCE);
+    const { zone, y } = plan.markers.stairs;
     // Its rank among the living Team 0 Fighters picks the spot, so the party stands in the zone's four quarters rather than on one point.
     let rank = 0;
     for (let i = 0; i < fighter; i++) if (state.fighters[i]!.team === 0 && inDuel(state.fighters[i]!)) rank++;

@@ -295,6 +295,11 @@ export interface DelverTuning {
   readonly leash: number;
   /** The seconds a chasing Warband goes without seeing its quarry before it gives up and returns (positive). */
   readonly forgetSeconds: number;
+  /**
+   * How near (m, flat, within a level's height) the Stairs zone's centre an aware enemy Fighter (a promoted Soldier of an alerted Warband, or a
+   * traitor's) keeps the Stairs from counting (not negative; 0: only a chasing Warband does). Absent: 0.
+   */
+  readonly stairsClear: number;
   /** A chasing Warband's pace as a multiple of the Crowd's walk speed (positive). */
   readonly chaseSpeed: number;
   /** How near (m, by walking) a chasing Warband's anchor halts to its quarry (positive). */
@@ -717,6 +722,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const hearing = root.hearing === undefined ? 0 : nonNegative(root, 'hearing', 'delver');
   const leash = positive(root, 'leash', 'delver');
   const forgetSeconds = positive(root, 'forgetSeconds', 'delver');
+  const stairsClear = root.stairsClear === undefined ? 0 : nonNegative(root, 'stairsClear', 'delver');
   const chaseSpeed = positive(root, 'chaseSpeed', 'delver');
   const closeIn = positive(root, 'closeIn', 'delver');
   const arrive = positive(root, 'arrive', 'delver');
@@ -923,6 +929,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     sense,
     leash,
     forgetSeconds,
+    stairsClear,
     chaseSpeed,
     closeIn,
     arrive,

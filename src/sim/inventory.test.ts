@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, commonItem, dropItem, holdInventory, inventoryMods, relicMods, startingInventory, useInventory, withStartingRelics, type Inventory, type Item } from './inventory';
+import { addItem, commonItem, dropItem, holdInventory, inventoryMods, inventorySees, relicMods, startingInventory, useInventory, withStartingRelics, type Inventory, type Item } from './inventory';
 
 const tuning = loadTuningData();
 const sizes = tuning.dungeon.inventory;
 const rare = (name: string): Item => ({ name, rarity: 'Rare' });
 const held = (relics: readonly Item[], equipped: readonly number[]): Inventory => ({ ...startingInventory('Arming Sword'), relics, equipped });
 const POTION = tuning.consumables[0]!.name;
+
+describe('inventorySees', () => {
+  it("sees view cones only while Thief's Goggles are equipped, and they change no Mod", () => {
+    const goggles = commonItem("Thief's Goggles");
+    expect(inventorySees(tuning, held([goggles], [0]), 'viewCones')).toBe(true);
+    expect(inventorySees(tuning, held([goggles], []), 'viewCones')).toBe(false);
+    expect(inventorySees(tuning, held([commonItem('Whetstone')], [0]), 'viewCones')).toBe(false);
+    expect(inventoryMods(tuning, held([goggles], [0]))).toEqual(inventoryMods(tuning, held([], [])));
+  });
+});
 
 describe('inventoryMods', () => {
   it('stacks two Whetstones of different Rarity: Common 1.1 times Rare 1.15', () => {

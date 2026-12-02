@@ -43,6 +43,7 @@ const CSS = `
 .hud-hint { margin-top: 0.2rem; font-size: 1.1rem; color: var(--gold-2, #ffd56a); }
 .hud-hint[hidden] { display: none; }
 .hud-score { font-family: var(--font-display); font-size: clamp(0.9rem, 3.4vw, 1.4rem); white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hud-stairs { font-size: clamp(0.75rem, 2.6vw, 0.95rem); white-space: nowrap; margin-top: 0.2rem; color: #ffd27a; }
 /* A phone: the Floor line (with its XP) wraps under itself rather than running off the screen. */
 @media (max-width: 640px) { .hud-centre { flex: 1 1 0; min-width: 0; } .hud-score { white-space: normal; } }
 .hud-banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;

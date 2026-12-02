@@ -24,6 +24,13 @@ export const RELIC_COUNTS = ['daggers', 'healOnKill'] as const;
 export const RELIC_EFFECTS = [...RELIC_MULTIPLIERS, ...RELIC_ADDITIONS] as const;
 export type RelicEffect = (typeof RELIC_EFFECTS)[number];
 
+/**
+ * What a Relic lets its wearer see that others do not (render only: the Simulation never reads it, so it changes no number and
+ * no peer's state). `viewCones`: the Warband Soldiers' view cones and sense discs on a Delver Floor, the dev view (`?dev=1`) has.
+ */
+export const RELIC_SIGHTS = ['viewCones'] as const;
+export type RelicSight = (typeof RELIC_SIGHTS)[number];
+
 /** A Relic's effects: each key at most once, so a Relic never lists one twice. */
 export type RelicEffects = Readonly<Partial<Record<RelicEffect, number>>>;
 
@@ -33,6 +40,8 @@ export interface RelicTuning {
   /** An icon id the presentation draws it with. Render-only, never read by the Simulation. */
   readonly icon: string;
   readonly effects: RelicEffects;
+  /** What it lets its wearer see while equipped (`RELIC_SIGHTS`), absent for none. Render-only, never read by the Simulation. */
+  readonly sees?: readonly RelicSight[];
 }
 
 /** How each addition is read, for the errors. */
@@ -76,7 +85,18 @@ export function parseRelics(raw: unknown): readonly RelicTuning[] {
     names.add(name);
     const icon = nonEmptyString(r, 'icon', where);
     const effects = parseRelicEffects(r.effects, `${where}.effects`);
-    if (Object.keys(effects).length === 0) throw new TuningDataError(`${where}.effects must list at least one effect`);
-    return { name, icon, effects };
+    const sees = r.sees === undefined ? [] : parseSights(r.sees, `${where}.sees`);
+    if (Object.keys(effects).length === 0 && sees.length === 0) throw new TuningDataError(`${where}.effects must list at least one effect (or .sees at least one sight)`);
+    return { name, icon, effects, ...(sees.length > 0 ? { sees } : {}) };
   });
+}
+
+/** Validate a Relic's raw `sees`: known sights only, each at most once. */
+function parseSights(raw: unknown, where: string): readonly RelicSight[] {
+  const sees = array(raw, where).map((v, n) => {
+    if (typeof v !== 'string' || !(RELIC_SIGHTS as readonly string[]).includes(v)) throw new TuningDataError(`${where}[${n}]: unknown sight ${JSON.stringify(v)} (have: ${RELIC_SIGHTS.join(', ')})`);
+    return v as RelicSight;
+  });
+  if (new Set(sees).size !== sees.length) throw new TuningDataError(`${where}: a sight is listed twice`);
+  return sees;
 }

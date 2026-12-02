@@ -10,7 +10,7 @@ import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
 import { RELIC_MULTIPLIERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
 import { relicIcon, upgradeIcon, weaponIcon } from './icons';
-import { consumableWords, relicWords } from './loot';
+import { consumableWords, relicWords, sightWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
 /** One action on an item: its label, whether the Simulation would act on it now, and the reason when it would not. */
@@ -143,7 +143,8 @@ export function itemInfo(tuning: Pick<TuningData, 'relics' | 'consumables' | 'du
   const consumable = tuning.consumables.find((c) => c.name === name);
   if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect) };
   const relic = tuning.relics.find((r) => r.name === name);
-  return { kind: 'Relic', label, damage: null, words: relic ? relicWords(scaleEffects(relic.effects, multipliers[rarity])) : '' };
+  const words = relic ? [relicWords(scaleEffects(relic.effects, multipliers[rarity])), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
+  return { kind: 'Relic', label, damage: null, words };
 }
 
 /**

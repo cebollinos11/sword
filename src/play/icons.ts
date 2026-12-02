@@ -62,6 +62,12 @@ const RELICS: Readonly<Record<string, string>> = {
   // A cannon.
   cannon: svg(path('M3 11 L22 9 L25 18 L5 20 Z', '#5d6670') + rect(23, 9, 4, 10, '#7d8590') + circle(10, 25, 4, BROWN) + circle(23, 25, 4, BROWN) + path('M26 7 L30 3 M27 11 L31 11', GOLD, 'stroke-width="2"')),
   // A horned berserker mask.
+  // A pair of round brass-rimmed lenses on a leather strap.
+  goggles: svg(
+    path('M2 14 H8 M24 14 H30', BROWN, 'stroke-width="3"') +
+      circle(10, 16, 6.5, GOLD) + circle(22, 16, 6.5, GOLD) + circle(10, 16, 4, '#9be3c4') + circle(22, 16, 4, '#9be3c4') +
+      path('M15.5 15 Q16 13 16.5 15', 'none', 'stroke-width="2"') + path('M8 14 L10 13 M20 14 L22 13', 'none', 'stroke="#ffffff" stroke-width="1.4"'),
+  ),
   mask: svg(
     path('M4 4 Q5 10 10 11 Z', BONE) + path('M28 4 Q27 10 22 11 Z', BONE) +
       path('M8 9 H24 V19 Q24 27 16 29 Q8 27 8 19 Z', RED) + path('M10 15 L14 17 M22 15 L18 17', INK, 'stroke-width="2.4"') + path('M12 24 H20', INK, 'stroke-width="2"'),

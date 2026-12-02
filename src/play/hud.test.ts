@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
-import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, runResultLine, runTime, statsText, xpBalance } from './hud';
+import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, runResultLine, runTime, stairsHint, statsText, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -158,5 +158,30 @@ describe('the HUD\'s XP (docs/plans/delver-xp.md, Stage 3)', { timeout: 60_000 }
 
   it('says on the results Build what was earned and left unspent', () => {
     expect(buildXpLine(1234, 56)).toBe('1234 XP earned · 56 unspent');
+  });
+});
+
+describe('the Stairs hint', () => {
+  const base = flatFloors(loadTuningData());
+  // No Warbands, no Boss: only the party keeps the Stairs.
+  const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, postFill: 0, patrolFill: 0 } };
+  const m = createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, 0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)], humans: 1, players: [0] });
+  const { zone } = floorOf(tuning, m.arena)!.plan.markers.stairs;
+  const c = { x: (zone.x0 + zone.x1) / 2, z: (zone.z0 + zone.z1) / 2 };
+  const at = (who: number[]): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (who.includes(i) ? { ...f, position: c, y: 0 } : f)) } });
+
+  it('says nothing off the Stairs, counts the party on them, and nothing once all stand there', () => {
+    expect(stairsHint(tuning, m, 0)).toBeNull();
+    expect(stairsHint(tuning, at([0]), 0)).toBe('Waiting for the party (1 / 3)');
+    expect(stairsHint(tuning, at([0, 1]), 0)).toBe('Waiting for the party (2 / 3)');
+    expect(stairsHint(tuning, at([0, 1, 2]), 0)).toBeNull();
+  });
+
+  it('names an aware enemy near the Stairs before the party', () => {
+    const r = at([0]);
+    const e = r.duel.fighters.findIndex((f) => f.team === 1);
+    // An enemy Fighter of no Warband (a traitor's) in play beside the zone.
+    const near: MatchState = { ...r, duel: { ...r.duel, fighters: r.duel.fighters.map((f, i) => (i === e ? { ...f, benched: undefined, death: undefined, soldier: undefined, position: { x: c.x + 3, z: c.z }, y: 0 } : f)) } };
+    expect(stairsHint(tuning, near, 0)).toBe('Enemies near: the Stairs wait');
   });
 });
