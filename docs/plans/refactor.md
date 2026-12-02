@@ -448,8 +448,32 @@ Small and independent. Do each when you are already in that file, or as one swee
   reads the four named lists (Arenas, Kits, Motions, Weapons) with their duplicate checks, and `parseMotionOverrides`,
   `parseFighter`, `parseFall` and `parseCamera` are its sections, called in the same order. The guard: `stepWarbands`'
   length (`src/layering.test.ts`).
-- **"Stage N" comments:** the bare ones in the files touched (`sim/delverLoot.ts`, `tuning/index.ts`) now say what the
-  code does; those that link a plan doc and its stage are kept.
+  - `parseDelver` (44 lines) and `parseBattle` (63) call their sections in the same order, so the first error is the same
+    (checked on 9,264 inputs, each a key of `delver.json` or `battle.json` removed or made wrong): `parseDelver`'s run shape,
+    senses, fill, roster, lattice, tier rooms, route, levels, features, lava, set pieces and great halls (the three per-tier
+    percent lists share `tierPercents`); `parseBattle`'s field, Crowd, Squad, army size, Objectives, Commander, Soldier,
+    Bubble, slots, ring and maps (it still reads every section's record first, as before).
+  - `compileDraft` (60 lines) runs its phases as functions of a `Grid` (the cells and their lookups) and the `Painted`
+    grid: `checkBrushes`, `holeMasks`, `paint`, `checkRampsClear`, `walkSurfaces`, `floorFaces`, `rampSides`, `mergeFaces`,
+    `listWalls`. Checked on 4,064 compiles (the Battle maps, 240 generated Floors, Brushes dropped or moved: the same
+    output and errors), in the Map Editor (a Floor opens with no check or AI problem) and with the AI check (seeds 1-20,
+    Floors 1, 5, 9: the same report as before).
+  - `stepBubbles` (12 lines) and `stepCrowd` (17) follow `thinkWarband`: a step object built once a Tick (`BubbleStep`, with
+    `SlotStep` and `BubbleReach`; `CrowdStep`) holds what the phases share, and nothing in it outlives the Tick. `stepBubbles`:
+    `takeOverAllies`, `alertHurtUnaware`, `settleFallen`, `fillBubbles` (`shareAttackSlots`, `fillAttackSlots`, `fillAllies`).
+    `stepCrowd`: per due Soldier `senseAround`, `chooseWalk` (`walkToRing`, `walkToPlace`) and `moveSoldier`, then
+    `landBlows` and `battleRules`; a Soldier's look and walk go through two objects made once a Tick, so the loop makes no
+    object per Soldier, and 1,500 Ticks of a whole Crowd take the same time as before. Checked: every Tick of AI Battles
+    (two maps and the open field) and of Delver Runs (solo and with allies) hashes as before.
+  - `solveSkeleton` stays one function (318 lines), on purpose. Split into phases (frame, arms, legs, placement) that hand
+    their values on through module scratch (as `out*` does), it gave the same 8,512 solves bit for bit but measured 15 to
+    20% slower (3.6 to 3.8 us a solve against 2.8 to 3.3, interleaved runs); the legs alone split off cost about 15%. Its
+    working values live in locals, and the hot loop pays for moving them to memory. A comment on it says so.
+  - The guard: each one's length (`src/layering.test.ts`, "the long functions stay split"), `solveSkeleton`'s at its
+    present length.
+- **"Stage N" comments:** the bare ones in the files touched (`sim/delverLoot.ts`, `tuning/index.ts`, `tuning/delver.ts`,
+  `tuning/battle.ts`, `map/compile.ts`, `sim/bubble.ts`, `sim/crowd.ts`) now say what the code does; those that link a plan
+  doc and its stage are kept. `sim/skeleton.ts` has none.
 
 ---
 
