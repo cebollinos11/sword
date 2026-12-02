@@ -133,6 +133,8 @@ describe('import layering', () => {
     expect(lines('map/compile.ts', 'compileDraft')).toBeLessThanOrEqual(65);
     expect(lines('sim/bubble.ts', 'stepBubbles')).toBeLessThanOrEqual(25);
     expect(lines('sim/crowd.ts', 'stepCrowd')).toBeLessThanOrEqual(35);
+    // solveSkeleton stays whole (a split into phases measured 15 to 20% slower in the hot loop): it may not grow.
+    expect(lines('sim/skeleton.ts', 'solveSkeleton')).toBeLessThanOrEqual(320);
   });
 
   it('the leaf modules import nothing', () => {
