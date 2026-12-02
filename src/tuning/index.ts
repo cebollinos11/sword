@@ -984,6 +984,98 @@ function parseAudio(au: Record<string, unknown>): AudioTuning {
   return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices) };
 }
 
+/** Each of `list` parsed (`where` `key[i]`), by name: a second of one name is an error. */
+function byName<T extends { readonly name: string }>(list: readonly unknown[], key: string, noun: string, parse: (raw: unknown, where: string) => T): Record<string, T> {
+  const out: Record<string, T> = {};
+  list.forEach((raw, i) => {
+    const item = parse(raw, `${key}[${i}]`);
+    if (out[item.name]) throw new TuningDataError(`${key}: duplicate ${noun} name "${item.name}"`);
+    out[item.name] = item;
+  });
+  return out;
+}
+
+/** The per-Weapon Motion overrides (`motionOverrides`, optional): each of a Weapon in the roster, overriding a Motion of `motions`. */
+function parseMotionOverrides(raw: unknown, weapons: Readonly<Record<string, WeaponTuning>>, motions: Readonly<Record<string, Motion>>): Record<string, Record<string, Motion>> {
+  const motionOverrides: Record<string, Record<string, Motion>> = {};
+  const rawOverrides = raw === undefined ? {} : record(raw, 'motionOverrides');
+  for (const weapon of Object.keys(rawOverrides)) {
+    if (!weapons[weapon]) throw new TuningDataError(`motionOverrides: no Weapon "${weapon}" in the roster`);
+    const own: Record<string, Motion> = {};
+    array(rawOverrides[weapon], `motionOverrides.${weapon}`).forEach((m, i) => {
+      const motion = parseMotion(m, `motionOverrides.${weapon}[${i}]`);
+      if (own[motion.name]) throw new TuningDataError(`motionOverrides/${weapon}: duplicate Motion name "${motion.name}"`);
+      checkMotionOverride(motions, weapon, motion);
+      own[motion.name] = motion;
+    });
+    if (Object.keys(own).length > 0) motionOverrides[weapon] = own;
+  }
+  return motionOverrides;
+}
+
+/** The Tuning Data's `fighter` section, from its record. */
+function parseFighter(f: Record<string, unknown>): TuningData['fighter'] {
+  return {
+    maxHp: positiveNumber(f, 'maxHp', 'fighter'),
+    walkSpeed: positiveNumber(f, 'walkSpeed', 'fighter'),
+    radius: positiveNumber(f, 'radius', 'fighter'),
+    height: positiveNumber(f, 'height', 'fighter'),
+    turnSpeed: positiveNumber(f, 'turnSpeed', 'fighter'),
+    motionBlend: positiveNumber(f, 'motionBlend', 'fighter'),
+    lookPitchMax: positiveNumber(f, 'lookPitchMax', 'fighter'),
+    lookLean: finiteNumber(f, 'lookLean', 'fighter'),
+    lookHipShift: finiteNumber(f, 'lookHipShift', 'fighter'),
+    crouchDepth: finiteNumber(f, 'crouchDepth', 'fighter'),
+    crouchSpeed: positiveNumber(f, 'crouchSpeed', 'fighter'),
+    crouchWalkFactor: positiveNumber(f, 'crouchWalkFactor', 'fighter'),
+    sheathedWalkFactor: positiveNumber(f, 'sheathedWalkFactor', 'fighter'),
+    backwardWalkFactor: positiveNumber(f, 'backwardWalkFactor', 'fighter'),
+    lyingHitFactor: positiveNumber(f, 'lyingHitFactor', 'fighter'),
+    dismember: parseDismember(f.dismember),
+    ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
+  };
+}
+
+/** The Tuning Data's `fall` section, from its record. */
+function parseFall(fa: Record<string, unknown>): TuningData['fall'] {
+  return {
+    gravity: positiveNumber(fa, 'gravity', 'fall'),
+    jumpSpeed: positiveNumber(fa, 'jumpSpeed', 'fall'),
+    jumpBoost: finiteNumber(fa, 'jumpBoost', 'fall'),
+    jumpBoostDelay: finiteNumber(fa, 'jumpBoostDelay', 'fall'),
+    jumpBoostTime: finiteNumber(fa, 'jumpBoostTime', 'fall'),
+    airControl: finiteNumber(fa, 'airControl', 'fall'),
+    fallDelay: finiteNumber(fa, 'fallDelay', 'fall'),
+    safeHeight: finiteNumber(fa, 'safeHeight', 'fall'),
+    damagePerMetre: finiteNumber(fa, 'damagePerMetre', 'fall'),
+    knockdownDamageFactor: finiteNumber(fa, 'knockdownDamageFactor', 'fall'),
+    stepUp: finiteNumber(fa, 'stepUp', 'fall'),
+    snapDown: finiteNumber(fa, 'snapDown', 'fall'),
+    backflipUpSpeed: positiveNumber(fa, 'backflipUpSpeed', 'fall'),
+    backflipBackSpeed: finiteNumber(fa, 'backflipBackSpeed', 'fall'),
+  };
+}
+
+/** The Tuning Data's `camera` section, from its record. */
+function parseCamera(cam: Record<string, unknown>): TuningData['camera'] {
+  return {
+    back: finiteNumber(cam, 'back', 'camera'),
+    shoulder: finiteNumber(cam, 'shoulder', 'camera'),
+    eyeHeight: positiveNumber(cam, 'eyeHeight', 'camera'),
+    ahead: finiteNumber(cam, 'ahead', 'camera'),
+    lookHeight: finiteNumber(cam, 'lookHeight', 'camera'),
+    orbitDistance: positiveNumber(cam, 'orbitDistance', 'camera'),
+    orbitHeight: positiveNumber(cam, 'orbitHeight', 'camera'),
+    finalBlowLead: finiteNumber(cam, 'finalBlowLead', 'camera'),
+    finalBlowTail: positiveNumber(cam, 'finalBlowTail', 'camera'),
+    finalBlowSpeed: positiveNumber(cam, 'finalBlowSpeed', 'camera'),
+    finalBlowDistance: positiveNumber(cam, 'finalBlowDistance', 'camera'),
+    finalBlowHeight: finiteNumber(cam, 'finalBlowHeight', 'camera'),
+    finalBlowSpin: finiteNumber(cam, 'finalBlowSpin', 'camera'),
+    shake: nonNegativeNumber(cam, 'shake', 'camera'),
+  };
+}
+
 /**
  * Validate raw (parsed JSON) Tuning Data. Throws TuningDataError when invalid.
  * `motions` is a list of raw Motions (one per file).
@@ -1003,19 +1095,8 @@ export function parseTuningData(raw: unknown): TuningData {
     }
   };
   for (const relic of relics) checkScaledAbove0(`relics: "${relic.name}"`, relic.effects);
-  const arenas: Record<string, ArenaGeometry> = {};
-  (Array.isArray(root.arenas) ? root.arenas : Object.values(record(root.arenas, 'arenas'))).forEach((raw, i) => {
-    const arena = parseArena(raw, `arenas[${i}]`);
-    if (arenas[arena.name]) throw new TuningDataError(`arenas: duplicate Arena name "${arena.name}"`);
-    arenas[arena.name] = arena;
-  });
-  const kits: Record<string, Kit> = {};
-  if (root.kits !== undefined)
-    (Array.isArray(root.kits) ? root.kits : Object.values(record(root.kits, 'kits'))).forEach((raw, i) => {
-      const kit = parseKit(raw, `kits[${i}]`);
-      if (kits[kit.name]) throw new TuningDataError(`kits: duplicate Kit name "${kit.name}"`);
-      kits[kit.name] = kit;
-    });
+  const arenas = byName(Array.isArray(root.arenas) ? root.arenas : Object.values(record(root.arenas, 'arenas')), 'arenas', 'Arena', parseArena);
+  const kits = root.kits === undefined ? {} : byName(Array.isArray(root.kits) ? root.kits : Object.values(record(root.kits, 'kits')), 'kits', 'Kit', parseKit);
   const fa = record(root.fall, 'fall');
   const s = record(root.skeleton, 'skeleton');
   const hz = record(root.hitZones, 'hitZones');
@@ -1035,36 +1116,14 @@ export function parseTuningData(raw: unknown): TuningData {
   ) as Record<HitZone, HitZoneTuning>;
   const skeleton = Object.fromEntries(SKELETON_KEYS.map((k) => [k, positiveNumber(s, k, 'skeleton')])) as unknown as SkeletonTuning;
 
-  const motions: Record<string, Motion> = {};
-  array(root.motions, 'motions').forEach((m, i) => {
-    const motion = parseMotion(m, `motions[${i}]`);
-    if (motions[motion.name]) throw new TuningDataError(`motions: duplicate Motion name "${motion.name}"`);
-    motions[motion.name] = motion;
-  });
+  const motions = byName(array(root.motions, 'motions'), 'motions', 'Motion', parseMotion);
   if (!motions.Idle) throw new TuningDataError('motions: an "Idle" Motion is required');
 
-  const weapons: Record<string, WeaponTuning> = {};
-  array(root.weapons, 'weapons').forEach((raw, i) => {
-    const weapon = parseWeapon(raw, `weapons[${i}]`);
-    if (weapons[weapon.name]) throw new TuningDataError(`weapons: duplicate Weapon name "${weapon.name}"`);
-    weapons[weapon.name] = weapon;
-  });
+  const weapons = byName(array(root.weapons, 'weapons'), 'weapons', 'Weapon', parseWeapon);
   if (Object.keys(weapons).length === 0) throw new TuningDataError('weapons: the roster must hold at least one Weapon');
   for (const weapon of Object.values(weapons)) if (weapon.loot) checkScaledAbove0(`weapons: "${weapon.name}".loot.effects`, weapon.loot.effects);
 
-  const motionOverrides: Record<string, Record<string, Motion>> = {};
-  const rawOverrides = root.motionOverrides === undefined ? {} : record(root.motionOverrides, 'motionOverrides');
-  for (const weapon of Object.keys(rawOverrides)) {
-    if (!weapons[weapon]) throw new TuningDataError(`motionOverrides: no Weapon "${weapon}" in the roster`);
-    const own: Record<string, Motion> = {};
-    array(rawOverrides[weapon], `motionOverrides.${weapon}`).forEach((m, i) => {
-      const motion = parseMotion(m, `motionOverrides.${weapon}[${i}]`);
-      if (own[motion.name]) throw new TuningDataError(`motionOverrides/${weapon}: duplicate Motion name "${motion.name}"`);
-      checkMotionOverride(motions, weapon, motion);
-      own[motion.name] = motion;
-    });
-    if (Object.keys(own).length > 0) motionOverrides[weapon] = own;
-  }
+  const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });
   const ai = parseAi(root.ai);
   const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS);
@@ -1075,44 +1134,11 @@ export function parseTuningData(raw: unknown): TuningData {
   if (carried.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.carried must have ${delver.tiers} Rarities (one per delver tier), got ${carried.length}`);
 
   return {
-    fighter: {
-      maxHp: positiveNumber(f, 'maxHp', 'fighter'),
-      walkSpeed: positiveNumber(f, 'walkSpeed', 'fighter'),
-      radius: positiveNumber(f, 'radius', 'fighter'),
-      height: positiveNumber(f, 'height', 'fighter'),
-      turnSpeed: positiveNumber(f, 'turnSpeed', 'fighter'),
-      motionBlend: positiveNumber(f, 'motionBlend', 'fighter'),
-      lookPitchMax: positiveNumber(f, 'lookPitchMax', 'fighter'),
-      lookLean: finiteNumber(f, 'lookLean', 'fighter'),
-      lookHipShift: finiteNumber(f, 'lookHipShift', 'fighter'),
-      crouchDepth: finiteNumber(f, 'crouchDepth', 'fighter'),
-      crouchSpeed: positiveNumber(f, 'crouchSpeed', 'fighter'),
-      crouchWalkFactor: positiveNumber(f, 'crouchWalkFactor', 'fighter'),
-      sheathedWalkFactor: positiveNumber(f, 'sheathedWalkFactor', 'fighter'),
-      backwardWalkFactor: positiveNumber(f, 'backwardWalkFactor', 'fighter'),
-      lyingHitFactor: positiveNumber(f, 'lyingHitFactor', 'fighter'),
-      dismember: parseDismember(f.dismember),
-      ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
-    },
+    fighter: parseFighter(f),
     arena: parseArenaSelection(root.arena, arenas),
     arenas,
     kits,
-    fall: {
-      gravity: positiveNumber(fa, 'gravity', 'fall'),
-      jumpSpeed: positiveNumber(fa, 'jumpSpeed', 'fall'),
-      jumpBoost: finiteNumber(fa, 'jumpBoost', 'fall'),
-      jumpBoostDelay: finiteNumber(fa, 'jumpBoostDelay', 'fall'),
-      jumpBoostTime: finiteNumber(fa, 'jumpBoostTime', 'fall'),
-      airControl: finiteNumber(fa, 'airControl', 'fall'),
-      fallDelay: finiteNumber(fa, 'fallDelay', 'fall'),
-      safeHeight: finiteNumber(fa, 'safeHeight', 'fall'),
-      damagePerMetre: finiteNumber(fa, 'damagePerMetre', 'fall'),
-      knockdownDamageFactor: finiteNumber(fa, 'knockdownDamageFactor', 'fall'),
-      stepUp: finiteNumber(fa, 'stepUp', 'fall'),
-      snapDown: finiteNumber(fa, 'snapDown', 'fall'),
-      backflipUpSpeed: positiveNumber(fa, 'backflipUpSpeed', 'fall'),
-      backflipBackSpeed: finiteNumber(fa, 'backflipBackSpeed', 'fall'),
-    },
+    fall: parseFall(fa),
     weapons,
     hitZones,
     chamber: { windowSeconds: positiveNumber(ch, 'windowSeconds', 'chamber') },
@@ -1143,22 +1169,7 @@ export function parseTuningData(raw: unknown): TuningData {
     skeleton,
     ai,
     gait: parseGait(root.gait),
-    camera: {
-      back: finiteNumber(cam, 'back', 'camera'),
-      shoulder: finiteNumber(cam, 'shoulder', 'camera'),
-      eyeHeight: positiveNumber(cam, 'eyeHeight', 'camera'),
-      ahead: finiteNumber(cam, 'ahead', 'camera'),
-      lookHeight: finiteNumber(cam, 'lookHeight', 'camera'),
-      orbitDistance: positiveNumber(cam, 'orbitDistance', 'camera'),
-      orbitHeight: positiveNumber(cam, 'orbitHeight', 'camera'),
-      finalBlowLead: finiteNumber(cam, 'finalBlowLead', 'camera'),
-      finalBlowTail: positiveNumber(cam, 'finalBlowTail', 'camera'),
-      finalBlowSpeed: positiveNumber(cam, 'finalBlowSpeed', 'camera'),
-      finalBlowDistance: positiveNumber(cam, 'finalBlowDistance', 'camera'),
-      finalBlowHeight: finiteNumber(cam, 'finalBlowHeight', 'camera'),
-      finalBlowSpin: finiteNumber(cam, 'finalBlowSpin', 'camera'),
-      shake: nonNegativeNumber(cam, 'shake', 'camera'),
-    },
+    camera: parseCamera(cam),
     audio: parseAudio(au),
     motions,
     motionOverrides,
@@ -1244,7 +1255,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     block: blockJson,
     match: matchJson,
     dungeon: dungeonJson,
-    // Stage 7g: each drawn room file, named after its room, read as `delver.floor.drawnRooms` (`addedRooms`, keyed as the glob keys them, adds to or replaces them).
+    // Each drawn room file (docs/plans/delver.md, Stage 7g), named after its room, read as `delver.floor.drawnRooms` (`addedRooms`, keyed as the glob keys them, adds to or replaces them).
     delver: {
       ...delverJson,
       floor: {

@@ -134,7 +134,7 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
     for (const e of dry) if (gap2(e, x, z) < gap2(r, x, z)) r = e;
     y = plan.halls[hall]!.y;
   }
-  // A Hall's pillars, and (Stage 7g) a drawn room's Blocks: no spot within `DROP_MARGIN` of either.
+  // A Hall's pillars, and a drawn room's Blocks: no spot within `DROP_MARGIN` of either.
   const h = hall >= 0 ? plan.halls[hall]! : undefined;
   const pillars = h ? [...h.pillars, ...(h.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'block' ? [b.rect] : [])) : [])] : [];
   // A rect narrower than twice the margin shrinks to its middle line.

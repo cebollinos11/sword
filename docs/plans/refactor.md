@@ -9,7 +9,8 @@
 - [x] Stage 5: `startGame` as an explicit Screen state (`play/screen.ts`, `duelScreen`, `floorScreen`, `battleMatch`, `lobbyFlow`, `menuScene`)
 - [x] Stage 6: `RuleAi` split by concern (`controllers/ai/`, `AiContext`, `decide` in phases)
 - [x] Stage 7: `startMapEditor` split by panel (`mapEditor/ui/`: `editorUi`, `checks`, `files`, `menus`, `folders`)
-- [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures)
+- [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures). Ongoing; done so far: the
+  determinism test, `controllers/testFixtures.ts`, `killXp` and `warbandDrops`, `thinkWarband`, `parseTuningData` (see the stage)
 
 ## Context
 The code base has strict TypeScript, almost no `any`, a deterministic Simulation and little copy-paste. Its debt is in its
@@ -427,6 +428,28 @@ Small and independent. Do each when you are already in that file, or as one swee
   `ai.test.ts` too.
 - **Determinism rule as a test.** Add to `src/layering.test.ts`: no `Math.random`, `Date.now` or `performance.now`
   under `sim/` (today it is only a comment in `sim/index.ts` and `sim/rng.ts`).
+
+**Done so far** (the rest stays as described: do it when you are in that file):
+- **Determinism rule:** in `src/layering.test.ts`, with `new Date` too. It reads the code with comments stripped, since
+  `sim/index.ts`, `sim/rng.ts` and `sim/crowd.ts` name the forbidden calls in theirs.
+- **Test fixtures:** `controllers/testFixtures.ts` holds `immortal` (nobody dies), `partyLineup` (the Player, AI allies, the
+  Gauntlet's Team 1 slots), `gauntlet` (a one-Player Gauntlet Match, seed 7), `gauntletControllers` and `editFighter`. They
+  replace the copies in `warbandSoak.slow`, `lavaScenes.slow`, `delverAi`, `delverPilot`, `delverLevels`, `delverRun.slow`,
+  `ai`, `aiQuirks`, `aiQuirks.slow`, `aiRoster.slow`, `aiStyles.slow` and `aiStyleMoves` (there is no `warband.test.ts` in
+  `controllers/`). The soak keeps its watchers and reports: its later describes read totals (`platformTotal`,
+  `lavaTotal`) the earlier ones fill, so it is not split into files.
+- **Parameter lists:** `killXp` takes the Tick as one `KillTick`, `warbandDrops` the wipe as one `WarbandWipe`. Not
+  changed, on purpose: `ik`, `spot`, `handTurned` (`sim/skeleton.ts`), `walkTo` (`sim/levels.ts`), `steerToward` and
+  `walkAnchors` are called per Fighter or per Soldier per Tick on the Crowd's struct-of-arrays columns, and `hinge`
+  (`render/ragdoll.ts`) per joint per frame on typed arrays: a point object per call would allocate in the hot loop. Measure
+  before changing them. `spinOn` and `delverClutter`'s `quad` are each called from one place.
+- **Long functions:** `stepWarbands`' 224-line closure is `thinkWarband(step, q, members)` (a `WarbandStep` holds the
+  columns and lookups it shares); `stepWarbands` is about 115 lines. `parseTuningData` is 95 lines (from about 200): `byName`
+  reads the four named lists (Arenas, Kits, Motions, Weapons) with their duplicate checks, and `parseMotionOverrides`,
+  `parseFighter`, `parseFall` and `parseCamera` are its sections, called in the same order. The guard: `stepWarbands`'
+  length (`src/layering.test.ts`).
+- **"Stage N" comments:** the bare ones in the files touched (`sim/delverLoot.ts`, `tuning/index.ts`) now say what the
+  code does; those that link a plan doc and its stage are kept.
 
 ---
 
