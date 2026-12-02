@@ -132,6 +132,7 @@ describe('import layering', () => {
     expect(lines('tuning/battle.ts', 'parseBattle')).toBeLessThanOrEqual(70);
     expect(lines('map/compile.ts', 'compileDraft')).toBeLessThanOrEqual(65);
     expect(lines('sim/bubble.ts', 'stepBubbles')).toBeLessThanOrEqual(25);
+    expect(lines('sim/crowd.ts', 'stepCrowd')).toBeLessThanOrEqual(35);
   });
 
   it('the leaf modules import nothing', () => {

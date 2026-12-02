@@ -19,10 +19,10 @@
  *    Tick's positions whenever it is needed (scratch, so it is never state);
  *  - while its Team routs, it flees toward its own edge of the field and strikes no one;
  *  - on a hand-built map (docs/plans/battle-objectives.md, Stage 3a), a step that ends inside a wall or tower is pushed out of it;
- *  - on a hand-built map each Soldier stands on a Walk Surface (`surface`, Stage 4a). On a map of several levels it steps by the walk rule
+ *  - on a hand-built map each Soldier stands on a Walk Surface (`surface`). On a map of several levels it steps by the walk rule
  *    (`levels.ts`: walking within a step, dropping off open ledges, never jumping), sees, pushes and fights only Soldiers of its own level,
  *    and walks to its place on its Squad's level; on a one-level map its surface is the floor under it and moves nothing.
- * Round each Player's Fighter (Stage 4), its waiting enemies (in the Crowd, within `bubble.promote`, not engaged last step)
+ * Round each Player's Fighter, its waiting enemies (in the Crowd, within `bubble.promote`, not engaged last step)
  * steer to the waiting ring (`ringSpots`): spots `ring.spacing` apart on rings from `ring.radius` out, the ones ahead of the
  * Player (its way of travel) filled first, so the ring closes in front of them. No step ends within `bubble.hold` of an enemy
  * full Fighter, and a Soldier in a moving Team-mate full Fighter's path (`ring.pathAhead` ahead, `ring.pathWidth` aside)
@@ -416,7 +416,7 @@ function flowDirection(field: Int32Array, side: number, x: number, z: number, ba
 export interface CrowdFighter {
   readonly x: number;
   readonly z: number;
-  /** Its feet's height (Stage 4a): on a map of several levels, Soldiers of another level neither keep from it nor wait for it. Absent: any level. */
+  /** Its feet's height: on a map of several levels, Soldiers of another level neither keep from it nor wait for it. Absent: any level. */
   readonly y?: number;
   readonly team: number;
   /** Its way of travel this Tick, a unit vector; 0, 0 (or absent) standing. */
@@ -581,6 +581,99 @@ function fillRings(crowd: CrowdState, battle: BattleTuning, fighters: readonly C
   return any;
 }
 
+/** One Soldier's look round this step (`senseAround`), reused for each Soldier in turn. */
+interface Sense {
+  /** Its push apart from the neighbours it is too close to. */
+  sx: number;
+  sz: number;
+  /** Its nearest enemy in sight (-1: none), at squared distance `bestD`. */
+  best: number;
+  bestD: number;
+  /** How many neighbours it crowds (their directions in `crowded`). */
+  near: number;
+}
+
+/** One Soldier's walk this step (`chooseWalk`), reused for each Soldier in turn. */
+interface Walk {
+  /** The way it walks, in strides (up to `catchUp` when out of place). */
+  wx: number;
+  wz: number;
+  /** The way it faces, or null: the way it walks. */
+  face: number | null;
+  /**
+   * Whether this step may drop off a ledge: only one that follows a destination field (whose joins drop) or has no place to keep (a free agent,
+   * a fleeing Soldier); a crowd's push never shoves a Soldier off a deck.
+   */
+  mayDrop: boolean;
+  /** The lead field (a Floor's Warbands) this step follows, when it follows one: it may drop only where that field leads down. A Battle Squad's Soldier keeps its drops. */
+  ledBy: DestinationFields | null;
+  ledTo: number;
+}
+
+/**
+ * What one `stepCrowd` shares across its Soldiers and phases: what it reads, the columns it writes (copied from `crowd`), and its scratch.
+ * Made afresh each Tick: what it carries to the next is only what `stepCrowd` returns.
+ */
+interface CrowdStep {
+  readonly crowd: CrowdState;
+  readonly tick: number;
+  readonly battle: BattleTuning;
+  readonly fighters: readonly CrowdFighter[];
+  readonly map: BattleMap;
+  /** The brain's step (a Floor's), or undefined: `stepped` is `stepSquads`'. */
+  readonly thought: ReturnType<SquadBrain> | undefined;
+  readonly stepped: SquadStep;
+  readonly p: BattleTuning['crowd'];
+  readonly n: number;
+  readonly half: number;
+  readonly edge: number;
+  readonly dt: number;
+  readonly stride: number;
+  readonly sep2: number;
+  readonly sight2: number;
+  readonly troopOfI: (i: number) => TroopTuning;
+  readonly walled: boolean;
+  readonly field: BattleMap['field'];
+  readonly layered: boolean;
+  readonly lv: BattleTuning['levels'];
+  readonly offset: [number, number];
+  readonly pushed: [number, number];
+  readonly stood: [number, number];
+  readonly x: number[];
+  readonly z: number[];
+  readonly vx: number[];
+  readonly vz: number[];
+  readonly heading: number[];
+  readonly target: number[];
+  readonly engage: number[];
+  readonly surface: number[];
+  /** Alive and HP, with the Soldiers a Squad respawned this Tick. */
+  readonly alive: readonly number[];
+  readonly hp: readonly number[];
+  /** Each Soldier's height as it stood, where levels matter. */
+  readonly ys: Float64Array | null;
+  readonly hold: number;
+  readonly pathAhead: number;
+  readonly pathWidth: number;
+  /** Whether any Soldier has a waiting-ring spot (`fillRings`). */
+  readonly ringed: boolean;
+  /** A draw from the Crowd's generator, which it moves on; `rng` is the generator as it stands. */
+  readonly draw: () => number;
+  readonly rng: () => RngState;
+  readonly grid: Grid;
+  readonly reach: number;
+  /** Each Team's flow field (scratch, filled the first time one of its Soldiers needs it this Tick: `flowBuilt`). */
+  readonly flows: [Int32Array, Int32Array];
+  readonly flowSide: number;
+  readonly flowBuilt: boolean[];
+  readonly damage: Float64Array;
+  readonly warbanded: boolean;
+  readonly sense: Sense;
+  readonly walk: Walk;
+  /** Whether a blow landed this Tick. */
+  struck: boolean;
+}
+
 /**
  * The Crowd one Tick on: the Soldiers due on `tick` (`crowdDue`) step, the Tick's blows land, and a Team below the Rout
  * threshold routs (the one with fewer left when both are; the generator picks on a tie). A Crowd that has routed only
@@ -595,6 +688,25 @@ function fillRings(crowd: CrowdState, battle: BattleTuning, fighters: readonly C
  * and the result carries the brain's `warbands` (and the Crowd's `maxHp`). Pure.
  */
 export function stepCrowd(crowd: CrowdState, tick: number, battle: BattleTuning, fighters: readonly CrowdFighter[] = [], map: BattleMap = battleMapOf(battle, battleArenaName(1)), brain?: SquadBrain): CrowdState {
+  const s = crowdStep(crowd, tick, battle, fighters, map, brain);
+  const { n, stepped, x, z, vx, vz, heading, target, engage, surface } = s;
+  const { squad, place } = stepped;
+  const { team, slot } = crowd;
+  const army = battle.armySize;
+  // The due Soldiers in index order (`crowdDue`): in a Battle Team 0's, then Team 1's. A Floor's Crowd, of any size, steps a 1/stagger share a Tick.
+  for (let i = 0; i < n; i++) {
+    if (!crowdDue(i, tick, s.p.stagger, army) || !inCrowd(crowd, i)) continue;
+    stepSoldier(s, i);
+  }
+  const { hp, living, tickets: hit } = landBlows(s);
+  // A Floor has no Objectives, Tickets, Commanders or Rout: its Warbands' brain steps the Squads, and nothing respawns.
+  const { rout, objectives, ordered, tickets } = !crowd.rout && !brain ? battleRules(s, living, hit) : { rout: crowd.rout, objectives: crowd.objectives, ordered: stepped.squads, tickets: hit };
+  const next: CrowdState = { x, z, surface, vx, vz, heading, hp, team, target, engage, alive: living, slot, sizeHeight: crowd.sizeHeight, sizeThick: crowd.sizeThick, troop: crowd.troop, look: crowd.look, squad, place, squads: ordered, objectives, tickets, rng: s.rng(), rout, players: crowd.players };
+  return brain ? { ...next, ...(crowd.maxHp ? { maxHp: crowd.maxHp } : {}), warbands: s.thought!.warbands } : next;
+}
+
+/** `stepCrowd`'s set-up: the Squads step (or the brain thinks), the columns are copied, respawns stand, and the rings, grid and scratch are made ready. */
+function crowdStep(crowd: CrowdState, tick: number, battle: BattleTuning, fighters: readonly CrowdFighter[], map: BattleMap, brain: SquadBrain | undefined): CrowdStep {
   const p = battle.crowd;
   const n = crowd.x.length;
   const half = battle.field.size / 2;
@@ -607,10 +719,9 @@ export function stepCrowd(crowd: CrowdState, tick: number, battle: BattleTuning,
   const troopOfI = (i: number): TroopTuning => troops[crowd.troop[i] ?? 0] ?? troops[0]!;
   const thought = brain?.(crowd, tick, battle, map, fighters);
   const stepped: SquadStep = thought ?? stepSquads(crowd, tick, battle, map, fighters);
-  const { squads, squad, place, narrow, lead } = stepped;
   const walled = map.field.blocks.length > 0;
   const field = map.field;
-  // On a map of several levels (Stage 4a), Soldiers step by the walk rule, and see, push and fight only their own level.
+  // On a map of several levels, Soldiers step by the walk rule, and see, push and fight only their own level.
   const layered = field.layered;
   const lv = battle.levels;
   const offset: [number, number] = [0, 0];
@@ -623,7 +734,6 @@ export function stepCrowd(crowd: CrowdState, tick: number, battle: BattleTuning,
   const heading = crowd.heading.slice();
   const target = crowd.target.slice();
   const engage = crowd.engage.slice();
-  const { team, slot } = crowd;
   // Written only on a hand-built map (the open field's are all -1).
   const surface = field.heights.walk ? crowd.surface.slice() : (crowd.surface as number[]);
   // Soldiers a Squad respawned this Tick stand at their spawn from now on, at full HP; the Tick's steps and blows do not see them.
@@ -668,287 +778,341 @@ export function stepCrowd(crowd: CrowdState, tick: number, battle: BattleTuning,
   if (damageScratch.length < n) damageScratch = new Float64Array(n);
   const damage = damageScratch;
   damage.fill(0, 0, n);
-  let struck = false;
+  return {
+    crowd, tick, battle, fighters, map, thought, stepped, p, n, half, edge, dt, stride, sep2, sight2, troopOfI, walled, field, layered, lv, offset, pushed, stood,
+    x, z, vx, vz, heading, target, engage, surface, alive, hp, ys, hold, pathAhead, pathWidth, ringed, draw, rng: () => rng, grid, reach, flows: flowScratch, flowSide, flowBuilt, damage,
+    warbanded: crowd.warbands !== undefined,
+    sense: { sx: 0, sz: 0, best: -1, bestD: 0, near: 0 },
+    walk: { wx: 0, wz: 0, face: null, mayDrop: false, ledBy: null, ledTo: 0 },
+    struck: false,
+  };
+}
 
-  const army = battle.armySize;
-  const warbanded = crowd.warbands !== undefined;
-  // The due Soldiers in index order (`crowdDue`): in a Battle Team 0's, then Team 1's. A Floor's Crowd, of any size, steps a 1/stagger share a Tick.
-  for (let i = 0; i < n; i++) {
-    if (!crowdDue(i, tick, p.stagger, army) || !inCrowd(crowd, i)) continue;
-    const xi = x[i]!;
-    const zi = z[i]!;
-    const own = team[i]!;
-    const sq = squad[i]!;
-    const fleeing = crowd.rout?.team === own;
-    // Its Troop's blows and reach.
-    const tr = troopOfI(i);
-    const reach2 = tr.engageReach * tr.engageReach;
-    const gx0 = cellIndex(xi, half, grid.cell, grid.side);
-    const gz0 = cellIndex(zi, half, grid.cell, grid.side);
-    // Separation from the neighbouring cells, and the nearest enemy within sight (ring by ring outward until found).
-    let sx = 0;
-    let sz = 0;
-    let best = -1;
-    let bestD = sight2;
-    let near = 0;
-    const rings = fleeing ? 1 : reach;
-    for (let r = 0; r <= rings; r++) {
-      for (let dz = -r; dz <= r; dz++)
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-          const gx = gx0 + dx;
-          const gz = gz0 + dz;
-          if (gx < 0 || gz < 0 || gx >= grid.side || gz >= grid.side) continue;
-          const c = gz * grid.side + gx;
-          for (let k = grid.start[c]!; k < grid.start[c + 1]!; k++) {
-            const j = grid.items[k]!;
-            if (j === i) continue;
-            // Another level (above on the bridge, below in the tunnel): neither pushed apart from nor seen.
-            if (ys && Math.abs(ys[i]! - ys[j]!) >= lv.height) continue;
-            // On a Floor, a Soldier of another Warband of its own Team is no one's to be pushed apart from: Warbands walk through one another (a patrol
-            // loop may cross a guard's post, and in a one-file Passage the guard's Soldiers would hold the patrol's for ever).
-            if (warbanded && team[j] === own && crowd.squad[j] !== sq) continue;
-            const ox = xi - crowd.x[j]!;
-            const oz = zi - crowd.z[j]!;
-            const d2 = ox * ox + oz * oz;
-            if (r <= 1 && d2 < sep2) {
-              if (d2 > 1e-12) {
-                const d = Math.sqrt(d2);
-                sx += (ox / d) * (p.separation - d);
-                sz += (oz / d) * (p.separation - d);
-                if (near < crowded.length / 2) {
-                  crowded[2 * near] = -ox / d;
-                  crowded[2 * near + 1] = -oz / d;
-                  near++;
-                }
-              } else {
-                // Exactly on top of each other: the lower index steps -x, the higher +x.
-                sx += (j < i ? 1 : -1) * p.separation;
+/** Soldier i, due this Tick and in the Crowd, looks round, chooses its walk (or trades blows) and steps. */
+function stepSoldier(s: CrowdStep, i: number): void {
+  const { crowd, stepped, x, z, troopOfI } = s;
+  const xi = x[i]!;
+  const zi = z[i]!;
+  const own = crowd.team[i]!;
+  const sq = stepped.squad[i]!;
+  const fleeing = crowd.rout?.team === own;
+  // Its Troop's blows and reach.
+  const tr = troopOfI(i);
+  const reach2 = tr.engageReach * tr.engageReach;
+  senseAround(s, i, xi, zi, own, sq, fleeing);
+  chooseWalk(s, i, xi, zi, own, sq, fleeing, tr, reach2);
+  moveSoldier(s, i, xi, zi, own);
+}
+
+/** Separation from the neighbouring cells, and the nearest enemy within sight (ring by ring outward until found), into `s.sense`. */
+function senseAround(s: CrowdStep, i: number, xi: number, zi: number, own: number, sq: number, fleeing: boolean): void {
+  const { crowd, p, half, sep2, sight2, ys, lv, grid, reach, warbanded, sense } = s;
+  const { team } = crowd;
+  const gx0 = cellIndex(xi, half, grid.cell, grid.side);
+  const gz0 = cellIndex(zi, half, grid.cell, grid.side);
+  let sx = 0;
+  let sz = 0;
+  let best = -1;
+  let bestD = sight2;
+  let near = 0;
+  const rings = fleeing ? 1 : reach;
+  for (let r = 0; r <= rings; r++) {
+    for (let dz = -r; dz <= r; dz++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const gx = gx0 + dx;
+        const gz = gz0 + dz;
+        if (gx < 0 || gz < 0 || gx >= grid.side || gz >= grid.side) continue;
+        const c = gz * grid.side + gx;
+        for (let k = grid.start[c]!; k < grid.start[c + 1]!; k++) {
+          const j = grid.items[k]!;
+          if (j === i) continue;
+          // Another level (above on the bridge, below in the tunnel): neither pushed apart from nor seen.
+          if (ys && Math.abs(ys[i]! - ys[j]!) >= lv.height) continue;
+          // On a Floor, a Soldier of another Warband of its own Team is no one's to be pushed apart from: Warbands walk through one another (a patrol
+          // loop may cross a guard's post, and in a one-file Passage the guard's Soldiers would hold the patrol's for ever).
+          if (warbanded && team[j] === own && crowd.squad[j] !== sq) continue;
+          const ox = xi - crowd.x[j]!;
+          const oz = zi - crowd.z[j]!;
+          const d2 = ox * ox + oz * oz;
+          if (r <= 1 && d2 < sep2) {
+            if (d2 > 1e-12) {
+              const d = Math.sqrt(d2);
+              sx += (ox / d) * (p.separation - d);
+              sz += (oz / d) * (p.separation - d);
+              if (near < crowded.length / 2) {
+                crowded[2 * near] = -ox / d;
+                crowded[2 * near + 1] = -oz / d;
+                near++;
               }
-            }
-            if (!fleeing && team[j] !== own && (d2 < bestD || (d2 === bestD && j < best))) {
-              bestD = d2;
-              best = j;
+            } else {
+              // Exactly on top of each other: the lower index steps -x, the higher +x.
+              sx += (j < i ? 1 : -1) * p.separation;
             }
           }
+          if (!fleeing && team[j] !== own && (d2 < bestD || (d2 === bestD && j < best))) {
+            bestD = d2;
+            best = j;
+          }
         }
-      // A ring further out holds only enemies further than one found already.
-      if (best >= 0 && (r * grid.cell) ** 2 > bestD) break;
-    }
+      }
+    // A ring further out holds only enemies further than one found already.
+    if (best >= 0 && (r * grid.cell) ** 2 > bestD) break;
+  }
+  sense.sx = sx;
+  sense.sz = sz;
+  sense.best = best;
+  sense.bestD = bestD;
+  sense.near = near;
+}
 
-    let wx = 0;
-    let wz = 0;
-    let face: number | null = null;
-    // Whether this step may drop off a ledge (Stage 4a): only one that follows a destination field (whose joins drop) or has no place to keep
-    // (a free agent, a fleeing Soldier); a crowd's push never shoves a Soldier off a deck.
-    let mayDrop = sq < 0 || fleeing;
-    /** The lead field (a Floor's Warbands, Stage 7c) this step follows, when it follows one: it may drop only where that field leads down. A Battle Squad's Soldier keeps its drops. */
-    let ledBy: DestinationFields | null = null;
-    let ledTo = 0;
-    const ring = ringed && !fleeing && ringOf[i]! >= 0 && !(best >= 0 && bestD <= reach2) ? fighters[ringOf[i]!]! : null;
-    if (ring) {
-      // Waiting for an Attack Slot: walk to its spot on the ring, arriving there, facing the Player's Fighter. A spot more
-      // than RING_DETOUR round the Player from where it stands it walks to round them (toward a point that far round, at
-      // the spot's distance), never across their reach.
-      target[i] = -1;
-      engage[i] = 0;
-      let sx = spotScratch[2 * i]!;
-      let sz = spotScratch[2 * i + 1]!;
-      const bearing = Math.atan2(xi - ring.x, zi - ring.z);
-      const turn = atan2Angle(Math.atan2(sx - ring.x, sz - ring.z) - bearing);
-      if (Math.abs(turn) > RING_DETOUR) {
-        const a = bearing + Math.sign(turn) * RING_DETOUR;
-        const r = Math.hypot(sx - ring.x, sz - ring.z);
-        sx = ring.x + Math.sin(a) * r;
-        sz = ring.z + Math.cos(a) * r;
-      }
-      const ox = sx - xi;
-      const oz = sz - zi;
-      const d = Math.hypot(ox, oz);
-      if (d > 1e-9) {
-        const pace = Math.min(1, d / stride);
-        wx = (ox / d) * pace;
-        wz = (oz / d) * pace;
-      }
-      face = Math.atan2(ring.x - xi, ring.z - zi);
-    } else if (fleeing) {
-      wz = own === 0 ? -1 : 1;
-      target[i] = -1;
-      engage[i] = 0;
-    } else if (best >= 0 && bestD <= reach2 && !(sq >= 0 && squads.fall[sq])) {
-      // Engaged: stand, face it and trade blows (any Soldier of a Squad does, a rear rank rarely; a Squad falling back breaks off).
-      face = Math.atan2(crowd.x[best]! - xi, crowd.z[best]! - zi);
-      engage[i] = target[i] === best ? engage[i]! + 1 : 1;
-      target[i] = best;
-      if (draw() < tr.hitChance) {
-        damage[best] = damage[best]! + tr.damage[0] + draw() * (tr.damage[1] - tr.damage[0]);
-        struck = true;
-      }
-    } else if (sq >= 0 && !(best >= 0 && squads.shape[sq] === LINE && place[i]! < (narrow[sq] || battle.squad.line.wide) && (!(walled || layered) || Math.sqrt(bestD) < clearanceBelow(map.fields, xi, zi, crowd.surface[i]) || inSight(map.fields, xi, zi, crowd.x[best]!, crowd.z[best]!, 0, ys === null ? NaN : ys[i]!, ys === null ? NaN : ys[best]!)))) {
-      // A Squad's Soldier steers to its place in the Formation round the anchor (narrowed through a pass), up to `catchUp` times faster
-      // when out of place; only the front rank of a line closes with an enemy in sight (below, never one behind a wall), the rear rank
-      // holds its places.
-      target[i] = -1;
-      engage[i] = 0;
-      const placeOn = formationSpot(battle, map, squads, sq, place[i]!, narrow[sq]!, offset);
-      let [tx, tz] = offset;
-      let way: number | null = null;
-      // Walking to a point on the way to its place, not to its place.
-      let aside = false;
-      const si = crowd.surface[i]!;
-      // On a map (Stage 3b), a Soldier that cannot walk straight to its place (a wall across the line, or too near it for its body; on a map
-      // of several levels, a ledge or the foot of higher ground, or its place on another level) walks to the furthest point it can of the
-      // line from its anchor out to its place (clear all the way by `formationSpot`, so from there on it walks straight), and round by the
-      // destination field that leads past its anchor when it can reach none of it.
-      // Its clearance spares the tests only for a place on its own level.
-      if (
-        (walled || layered) &&
-        Math.hypot(tx - xi, tz - zi) + p.separation / 2 >= (!layered || sameLevel(field.arena, lv, si, placeOn, tx, tz) ? clearanceBelow(map.fields, xi, zi, si) : -Infinity) &&
-        !walksTo(battle, map, si, xi, zi, tx, tz, placeOn)
-      ) {
-        const ax = squads.x[sq]!;
-        const az = squads.z[sq]!;
-        const ox = tx - ax;
-        const oz = tz - az;
-        let reached = false;
-        for (let t = SPOKE_POINTS - 1; t >= 0 && !reached; t--) {
-          tx = ax + (ox * t) / SPOKE_POINTS;
-          tz = az + (oz * t) / SPOKE_POINTS;
-          reached = walksTo(battle, map, si, xi, zi, tx, tz, layered ? trace(field.arena, lv, squads.surface[sq]!, ax, az, tx, tz, false) : -1);
-        }
-        aside = true;
-        if (!reached) {
-          // Never at a cell centre on a wall's face when there is another way down; down the field as it is when there is not.
-          const led = lead?.(sq);
-          if (led) {
-            way = descend(led, 0, xi, zi, own, p.separation / 2, si) ?? descend(led, 0, xi, zi, own, 0, si);
-            [ledBy, ledTo] = [led, 0];
-          } else {
-            const d = toward(map.fields, xi, zi, ax, az, own, si, squads.surface[sq]);
-            if (d >= 0) {
-              way = descend(map.fields, d, xi, zi, own, p.separation / 2, si) ?? descend(map.fields, d, xi, zi, own, 0, si);
-            }
-          }
-        }
-      }
-      if (way !== null) {
-        mayDrop = true;
-        wx = Math.sin(way) * battle.squad.catchUp;
-        wz = Math.cos(way) * battle.squad.catchUp;
+/**
+ * Soldier i's walk this step, into `s.walk`: to its waiting-ring spot, away (fleeing), none (engaged: it trades blows), to its place in its
+ * Squad's Formation, at the enemy in sight, or down its Team's flow field.
+ */
+function chooseWalk(s: CrowdStep, i: number, xi: number, zi: number, own: number, sq: number, fleeing: boolean, tr: TroopTuning, reach2: number): void {
+  const { crowd, stepped, fighters, battle, map, stride, walled, layered, ys, target, engage, ringed, draw, damage, flows, flowSide, flowBuilt, sense, walk: w } = s;
+  const { squads, place, narrow } = stepped;
+  const { best, bestD } = sense;
+  w.wx = 0;
+  w.wz = 0;
+  w.face = null;
+  w.mayDrop = sq < 0 || fleeing;
+  w.ledBy = null;
+  w.ledTo = 0;
+  const ring = ringed && !fleeing && ringOf[i]! >= 0 && !(best >= 0 && bestD <= reach2) ? fighters[ringOf[i]!]! : null;
+  if (ring) {
+    walkToRing(s, i, xi, zi, ring);
+  } else if (fleeing) {
+    w.wz = own === 0 ? -1 : 1;
+    target[i] = -1;
+    engage[i] = 0;
+  } else if (best >= 0 && bestD <= reach2 && !(sq >= 0 && squads.fall[sq])) {
+    // Engaged: stand, face it and trade blows (any Soldier of a Squad does, a rear rank rarely; a Squad falling back breaks off).
+    w.face = Math.atan2(crowd.x[best]! - xi, crowd.z[best]! - zi);
+    engage[i] = target[i] === best ? engage[i]! + 1 : 1;
+    target[i] = best;
+    if (draw() < tr.hitChance) {
+      damage[best] = damage[best]! + tr.damage[0] + draw() * (tr.damage[1] - tr.damage[0]);
+      s.struck = true;
+    }
+  } else if (sq >= 0 && !(best >= 0 && squads.shape[sq] === LINE && place[i]! < (narrow[sq] || battle.squad.line.wide) && (!(walled || layered) || Math.sqrt(bestD) < clearanceBelow(map.fields, xi, zi, crowd.surface[i]) || inSight(map.fields, xi, zi, crowd.x[best]!, crowd.z[best]!, 0, ys === null ? NaN : ys[i]!, ys === null ? NaN : ys[best]!)))) {
+    walkToPlace(s, i, xi, zi, own, sq);
+  } else if (best >= 0) {
+    // In sight: walk at it, arriving just inside reach.
+    const d = Math.sqrt(bestD);
+    const tx = (crowd.x[best]! - xi) / (d || 1);
+    const tz = (crowd.z[best]! - zi) / (d || 1);
+    w.face = Math.atan2(tx, tz);
+    target[i] = -1;
+    engage[i] = 0;
+    const pace = Math.min(1, (d - tr.engageReach * 0.9) / stride);
+    w.wx = tx * pace;
+    w.wz = tz * pace;
+  } else {
+    target[i] = -1;
+    engage[i] = 0;
+    if (!flowBuilt[own]) {
+      fillFlow(flows[own as 0 | 1], flowSide, own, crowd, battle);
+      flowBuilt[own] = true;
+    }
+    [w.wx, w.wz] = flowDirection(flows[own as 0 | 1], flowSide, xi, zi, battle);
+  }
+}
+
+/**
+ * Waiting for an Attack Slot: walk to its spot on the ring, arriving there, facing the Player's Fighter. A spot more than RING_DETOUR round
+ * the Player from where it stands it walks to round them (toward a point that far round, at the spot's distance), never across their reach.
+ */
+function walkToRing(s: CrowdStep, i: number, xi: number, zi: number, ring: CrowdFighter): void {
+  const { stride, target, engage, walk: w } = s;
+  target[i] = -1;
+  engage[i] = 0;
+  let sx = spotScratch[2 * i]!;
+  let sz = spotScratch[2 * i + 1]!;
+  const bearing = Math.atan2(xi - ring.x, zi - ring.z);
+  const turn = atan2Angle(Math.atan2(sx - ring.x, sz - ring.z) - bearing);
+  if (Math.abs(turn) > RING_DETOUR) {
+    const a = bearing + Math.sign(turn) * RING_DETOUR;
+    const r = Math.hypot(sx - ring.x, sz - ring.z);
+    sx = ring.x + Math.sin(a) * r;
+    sz = ring.z + Math.cos(a) * r;
+  }
+  const ox = sx - xi;
+  const oz = sz - zi;
+  const d = Math.hypot(ox, oz);
+  if (d > 1e-9) {
+    const pace = Math.min(1, d / stride);
+    w.wx = (ox / d) * pace;
+    w.wz = (oz / d) * pace;
+  }
+  w.face = Math.atan2(ring.x - xi, ring.z - zi);
+}
+
+/**
+ * A Squad's Soldier steers to its place in the Formation round the anchor (narrowed through a pass), up to `catchUp` times faster when out of
+ * place; only the front rank of a line closes with an enemy in sight (`chooseWalk`, never one behind a wall), the rear rank holds its places.
+ */
+function walkToPlace(s: CrowdStep, i: number, xi: number, zi: number, own: number, sq: number): void {
+  const { crowd, stepped, battle, map, p, stride, walled, layered, field, lv, offset, target, engage, walk: w } = s;
+  const { squads, place, narrow, lead } = stepped;
+  target[i] = -1;
+  engage[i] = 0;
+  const placeOn = formationSpot(battle, map, squads, sq, place[i]!, narrow[sq]!, offset);
+  let [tx, tz] = offset;
+  let way: number | null = null;
+  // Walking to a point on the way to its place, not to its place.
+  let aside = false;
+  const si = crowd.surface[i]!;
+  // On a map, a Soldier that cannot walk straight to its place (a wall across the line, or too near it for its body; on a map
+  // of several levels, a ledge or the foot of higher ground, or its place on another level) walks to the furthest point it can of the
+  // line from its anchor out to its place (clear all the way by `formationSpot`, so from there on it walks straight), and round by the
+  // destination field that leads past its anchor when it can reach none of it.
+  // Its clearance spares the tests only for a place on its own level.
+  if (
+    (walled || layered) &&
+    Math.hypot(tx - xi, tz - zi) + p.separation / 2 >= (!layered || sameLevel(field.arena, lv, si, placeOn, tx, tz) ? clearanceBelow(map.fields, xi, zi, si) : -Infinity) &&
+    !walksTo(battle, map, si, xi, zi, tx, tz, placeOn)
+  ) {
+    const ax = squads.x[sq]!;
+    const az = squads.z[sq]!;
+    const ox = tx - ax;
+    const oz = tz - az;
+    let reached = false;
+    for (let t = SPOKE_POINTS - 1; t >= 0 && !reached; t--) {
+      tx = ax + (ox * t) / SPOKE_POINTS;
+      tz = az + (oz * t) / SPOKE_POINTS;
+      reached = walksTo(battle, map, si, xi, zi, tx, tz, layered ? trace(field.arena, lv, squads.surface[sq]!, ax, az, tx, tz, false) : -1);
+    }
+    aside = true;
+    if (!reached) {
+      // Never at a cell centre on a wall's face when there is another way down; down the field as it is when there is not.
+      const led = lead?.(sq);
+      if (led) {
+        way = descend(led, 0, xi, zi, own, p.separation / 2, si) ?? descend(led, 0, xi, zi, own, 0, si);
+        [w.ledBy, w.ledTo] = [led, 0];
       } else {
-        const ox = tx - xi;
-        const oz = tz - zi;
-        const d = Math.hypot(ox, oz);
-        if (d > 1e-9) {
-          const pace = Math.min(d > battle.squad.spacing ? battle.squad.catchUp : 1, d / stride);
-          wx = (ox / d) * pace;
-          wz = (oz / d) * pace;
+        const d = toward(map.fields, xi, zi, ax, az, own, si, squads.surface[sq]);
+        if (d >= 0) {
+          way = descend(map.fields, d, xi, zi, own, p.separation / 2, si) ?? descend(map.fields, d, xi, zi, own, 0, si);
         }
-        // In its place it faces where the Squad does; out of it, the way it walks.
-        if (d < battle.squad.spacing / 2 && !aside) face = squads.heading[sq]!;
       }
-    } else if (best >= 0) {
-      // In sight: walk at it, arriving just inside reach.
-      const d = Math.sqrt(bestD);
-      const tx = (crowd.x[best]! - xi) / (d || 1);
-      const tz = (crowd.z[best]! - zi) / (d || 1);
-      face = Math.atan2(tx, tz);
-      target[i] = -1;
-      engage[i] = 0;
-      const pace = Math.min(1, (d - tr.engageReach * 0.9) / stride);
-      wx = tx * pace;
-      wz = tz * pace;
-    } else {
-      target[i] = -1;
-      engage[i] = 0;
-      if (!flowBuilt[own]) {
-        fillFlow(flowScratch[own as 0 | 1], flowSide, own, crowd, battle);
-        flowBuilt[own] = true;
-      }
-      [wx, wz] = flowDirection(flowScratch[own as 0 | 1], flowSide, xi, zi, battle);
     }
+  }
+  if (way !== null) {
+    w.mayDrop = true;
+    w.wx = Math.sin(way) * battle.squad.catchUp;
+    w.wz = Math.cos(way) * battle.squad.catchUp;
+  } else {
+    const ox = tx - xi;
+    const oz = tz - zi;
+    const d = Math.hypot(ox, oz);
+    if (d > 1e-9) {
+      const pace = Math.min(d > battle.squad.spacing ? battle.squad.catchUp : 1, d / stride);
+      w.wx = (ox / d) * pace;
+      w.wz = (oz / d) * pace;
+    }
+    // In its place it faces where the Squad does; out of it, the way it walks.
+    if (d < battle.squad.spacing / 2 && !aside) w.face = squads.heading[sq]!;
+  }
+}
 
-    // The walk, less any part of it into the neighbours it already crowds, then the push apart on top of it (at most
-    // half the separation a step, so a crowd never jumps).
-    for (let k = 0; k < near; k++) {
-      const ux = crowded[2 * k]!;
-      const uz = crowded[2 * k + 1]!;
-      const into = wx * ux + wz * uz;
-      if (into > 0) {
-        wx -= into * ux;
-        wz -= into * uz;
-      }
+/**
+ * Soldier i steps: its walk, less any part into the neighbours it crowds, the push apart, out of Team-mates' paths and enemies' holds,
+ * inside the field and out of its blocks, onto the Walk Surface it walks to.
+ */
+function moveSoldier(s: CrowdStep, i: number, xi: number, zi: number, own: number): void {
+  const { crowd, battle, fighters, map, p, edge, dt, stride, field, layered, lv, pushed, stood, ys, hold, pathAhead, pathWidth, x, z, vx, vz, heading, surface, sense, walk } = s;
+  const { sx, sz, near } = sense;
+  let { wx, wz } = walk;
+  const { face, mayDrop, ledBy, ledTo } = walk;
+  // The walk, less any part of it into the neighbours it already crowds, then the push apart on top of it (at most
+  // half the separation a step, so a crowd never jumps).
+  for (let k = 0; k < near; k++) {
+    const ux = crowded[2 * k]!;
+    const uz = crowded[2 * k + 1]!;
+    const into = wx * ux + wz * uz;
+    if (into > 0) {
+      wx -= into * ux;
+      wz -= into * uz;
     }
-    const push = Math.hypot(sx, sz);
-    const cap = push > p.separation / 2 ? p.separation / 2 / push : 1;
-    let nx = xi + wx * stride + sx * cap;
-    let nz = zi + wz * stride + sz * cap;
-    // Out of every moving Team-mate full Fighter's path: aside from its line, by at most a stride.
+  }
+  const push = Math.hypot(sx, sz);
+  const cap = push > p.separation / 2 ? p.separation / 2 / push : 1;
+  let nx = xi + wx * stride + sx * cap;
+  let nz = zi + wz * stride + sz * cap;
+  // Out of every moving Team-mate full Fighter's path: aside from its line, by at most a stride.
+  for (const f of fighters) {
+    const fx = f.dx ?? 0;
+    const fz = f.dz ?? 0;
+    if (f.team !== own || (fx === 0 && fz === 0) || apart(f, ys, i, lv.height)) continue;
+    const ox = nx - f.x;
+    const oz = nz - f.z;
+    const ahead = ox * fx + oz * fz;
+    const off = fx * oz - fz * ox;
+    if (ahead <= -pathWidth || ahead >= pathAhead || Math.abs(off) >= pathWidth) continue;
+    // Away from the line on its own side (exactly on it: an even index to one side, an odd to the other).
+    const side = off > 0 || (off === 0 && i % 2 === 0) ? 1 : -1;
+    const by = Math.min(stride, pathWidth - Math.abs(off));
+    nx -= fz * side * by;
+    nz += fx * side * by;
+  }
+  // Out of every enemy full Fighter's reach: put back on the edge of its hold, away from it. Put out of one, it may land
+  // in another's, so again until it lands in none (or HOLD_PASSES run out).
+  for (let pass = 0, moved = true; moved && pass < HOLD_PASSES; pass++) {
+    moved = false;
     for (const f of fighters) {
-      const fx = f.dx ?? 0;
-      const fz = f.dz ?? 0;
-      if (f.team !== own || (fx === 0 && fz === 0) || apart(f, ys, i, lv.height)) continue;
+      if (f.team === own || apart(f, ys, i, lv.height)) continue;
       const ox = nx - f.x;
       const oz = nz - f.z;
-      const ahead = ox * fx + oz * fz;
-      const off = fx * oz - fz * ox;
-      if (ahead <= -pathWidth || ahead >= pathAhead || Math.abs(off) >= pathWidth) continue;
-      // Away from the line on its own side (exactly on it: an even index to one side, an odd to the other).
-      const side = off > 0 || (off === 0 && i % 2 === 0) ? 1 : -1;
-      const by = Math.min(stride, pathWidth - Math.abs(off));
-      nx -= fz * side * by;
-      nz += fx * side * by;
-    }
-    // Out of every enemy full Fighter's reach: put back on the edge of its hold, away from it. Put out of one, it may land
-    // in another's, so again until it lands in none (or HOLD_PASSES run out).
-    for (let pass = 0, moved = true; moved && pass < HOLD_PASSES; pass++) {
-      moved = false;
-      for (const f of fighters) {
-        if (f.team === own || apart(f, ys, i, lv.height)) continue;
-        const ox = nx - f.x;
-        const oz = nz - f.z;
-        const d = Math.hypot(ox, oz);
-        if (d >= hold) continue;
-        moved = true;
-        if (d > 1e-9) {
-          nx = f.x + (ox / d) * hold;
-          nz = f.z + (oz / d) * hold;
-        } else {
-          // Exactly on it: back the way its own army stands.
-          nz = f.z + (own === 0 ? -hold : hold);
-        }
+      const d = Math.hypot(ox, oz);
+      if (d >= hold) continue;
+      moved = true;
+      if (d > 1e-9) {
+        nx = f.x + (ox / d) * hold;
+        nz = f.z + (oz / d) * hold;
+      } else {
+        // Exactly on it: back the way its own army stands.
+        nz = f.z + (own === 0 ? -hold : hold);
       }
     }
-    nx = Math.min(edge, Math.max(-edge, nx));
-    nz = Math.min(edge, Math.max(-edge, nz));
-    // Out of a map's walls and towers, sliding along one it walked into (docs/plans/battle-objectives.md, Stages 3a and 3b).
-    if (pushOutOfBlocks(map.field, nx, nz, p.separation / 2, own, pushed, xi, zi)) [nx, nz] = pushed;
-    // Onto the Walk Surface it walks (or drops) onto, stopped (sliding) where it cannot (Stage 4a); on one level, the floor under it.
-    if (layered) {
-      const si = crowd.surface[i]!;
-      let on = walkTo(field.arena, lv, si, xi, zi, nx, nz, stood, mayDrop);
-      // A step down a destination field: the field leads along a level, and a Soldier only drops off a ledge where the field leads down (the way
-      // left from where it lands is shorter than from where it stands). Else, cutting past a Deck's corner off its node's line, it walks the step
-      // without dropping, sliding along the edge.
-      if (ledBy !== null && mayDrop && on !== si && soldierHeight(field, on, stood[0], stood[1]) < soldierHeight(field, si, xi, zi) - lv.stepUp) {
-        const here = fieldDistance(ledBy, ledTo, xi, zi, si);
-        const there = fieldDistance(ledBy, ledTo, stood[0], stood[1], on);
-        if (!(there >= 0 && (here < 0 || there < here))) on = walkTo(field.arena, lv, si, xi, zi, nx, nz, stood, false);
-      }
-      surface[i] = on;
-      [nx, nz] = stood;
-    } else if (field.heights.walk && (surface[i]! < 0 || !onSurface(field.arena, surface[i]!, nx, nz))) {
-      const on = groundOf(battle, field, nx, nz);
-      if (on >= 0) surface[i] = on;
-    }
-    vx[i] = (nx - xi) / dt;
-    vz[i] = (nz - zi) / dt;
-    x[i] = nx;
-    z[i] = nz;
-    if (face !== null) heading[i] = face;
-    else if (wx !== 0 || wz !== 0) heading[i] = Math.atan2(wx, wz);
   }
+  nx = Math.min(edge, Math.max(-edge, nx));
+  nz = Math.min(edge, Math.max(-edge, nz));
+  // Out of a map's walls and towers, sliding along one it walked into (docs/plans/battle-objectives.md, Stages 3a and 3b).
+  if (pushOutOfBlocks(map.field, nx, nz, p.separation / 2, own, pushed, xi, zi)) [nx, nz] = pushed;
+  // Onto the Walk Surface it walks (or drops) onto, stopped (sliding) where it cannot; on one level, the floor under it.
+  if (layered) {
+    const si = crowd.surface[i]!;
+    let on = walkTo(field.arena, lv, si, xi, zi, nx, nz, stood, mayDrop);
+    // A step down a destination field: the field leads along a level, and a Soldier only drops off a ledge where the field leads down (the way
+    // left from where it lands is shorter than from where it stands). Else, cutting past a Deck's corner off its node's line, it walks the step
+    // without dropping, sliding along the edge.
+    if (ledBy !== null && mayDrop && on !== si && soldierHeight(field, on, stood[0], stood[1]) < soldierHeight(field, si, xi, zi) - lv.stepUp) {
+      const here = fieldDistance(ledBy, ledTo, xi, zi, si);
+      const there = fieldDistance(ledBy, ledTo, stood[0], stood[1], on);
+      if (!(there >= 0 && (here < 0 || there < here))) on = walkTo(field.arena, lv, si, xi, zi, nx, nz, stood, false);
+    }
+    surface[i] = on;
+    [nx, nz] = stood;
+  } else if (field.heights.walk && (surface[i]! < 0 || !onSurface(field.arena, surface[i]!, nx, nz))) {
+    const on = groundOf(battle, field, nx, nz);
+    if (on >= 0) surface[i] = on;
+  }
+  vx[i] = (nx - xi) / dt;
+  vz[i] = (nz - zi) / dt;
+  x[i] = nx;
+  z[i] = nz;
+  if (face !== null) heading[i] = face;
+  else if (wx !== 0 || wz !== 0) heading[i] = Math.atan2(wx, wz);
+}
 
+/** The Tick's blows land: HP falls, the felled die, and every death costs its Team a Ticket. */
+function landBlows(s: CrowdStep): { hp: readonly number[]; living: readonly number[]; tickets: readonly number[] } {
+  const { crowd, n, damage, target, engage, vx, vz, struck } = s;
+  const { team } = crowd;
+  let { hp } = s;
+  const { alive } = s;
   let living = alive;
   let tickets = crowd.tickets;
   if (struck) {
@@ -972,40 +1136,43 @@ export function stepCrowd(crowd: CrowdState, tick: number, battle: BattleTuning,
     // Every death costs its Team a Ticket.
     tickets = [Math.max(0, tickets[0]! - lost[0]!), Math.max(0, tickets[1]! - lost[1]!)];
   }
+  return { hp, living, tickets };
+}
 
+/** A Battle's rules this Tick: capture, the Tickets' drain, the Commanders' plans and the Rout. */
+function battleRules(s: CrowdStep, living: readonly number[], hit: readonly number[]) {
+  const { crowd, tick, battle, fighters, map, n, field, layered, lv, x, z, surface, stepped, draw } = s;
+  const { slot, team } = crowd;
+  const { squad, place, squads } = stepped;
+  let tickets = hit;
   let rout = crowd.rout;
   let objectives = crowd.objectives;
   let ordered = squads;
-  // A Floor has no Objectives, Tickets, Commanders or Rout: its Warbands' brain steps the Squads, and nothing respawns.
-  if (!rout && !brain) {
-    // Capture: the Soldiers in the Crowd and the full Fighters (a Player's counting more) inside each Objective.
-    const sites = map.field.objectives;
-    if (tick % captureTicks(battle) === 0) {
-      const inside: [number[], number[]] = [sites.map(() => 0), sites.map(() => 0)];
-      sites.forEach((site, k) => {
-        const r2 = site.radius * site.radius;
-        // Where there are levels, only those on the Objective's own level (not in the tunnel under a keep) count.
-        const sy = layered ? soldierHeight(field, field.objectiveSurfaces[k]!, site.x, site.z) : 0;
-        const level = (y: number) => Math.abs(y - sy) < lv.height;
-        for (let i = 0; i < n; i++) if (living[i] && slot[i]! < 0 && (x[i]! - site.x) ** 2 + (z[i]! - site.z) ** 2 <= r2 && (!layered || level(soldierHeight(field, surface[i]!, x[i]!, z[i]!)))) inside[team[i]!]![k]!++;
-        for (const f of fighters) if ((f.x - site.x) ** 2 + (f.z - site.z) ** 2 <= r2 && (!layered || f.y === undefined || level(f.y))) inside[f.team]![k]! += f.ahead !== undefined ? battle.objectives.playerCount : 1;
-      });
-      objectives = stepObjectives(objectives, inside, battle);
-    }
-    if (drainDue(tick)) tickets = drainTickets(tickets, objectives, battle);
-    // Each Commander re-plans its Squads' Orders from the Soldiers and Objectives as they stood at the start of the Tick and the Squads as this Tick's brains left them.
-    if (tick % planTicks(battle) === 0) ordered = planOrders({ ...crowd, squad, place, squads }, tick, battle, map, fighters);
-
-    const left: [number, number] = [0, 0];
-    for (let i = 0; i < n; i++) if (living[i]) left[team[i] as 0 | 1]++;
-    // A Team routs once its Tickets are gone and its Soldiers have fallen below the threshold.
-    const broken = [tickets[0]! <= 0 && routs(battle, left[0]), tickets[1]! <= 0 && routs(battle, left[1])];
-    if (broken[0] || broken[1]) {
-      const routed = broken[0] && broken[1] ? (left[0] === left[1] ? (draw() < 0.5 ? 0 : 1) : left[0] < left[1] ? 0 : 1) : broken[0] ? 0 : 1;
-      rout = { team: routed, tick };
-    } else if (tick >= limitTicks(battle)) rout = { team: limitLoser(tickets, objectives, draw), tick };
+  // Capture: the Soldiers in the Crowd and the full Fighters (a Player's counting more) inside each Objective.
+  const sites = map.field.objectives;
+  if (tick % captureTicks(battle) === 0) {
+    const inside: [number[], number[]] = [sites.map(() => 0), sites.map(() => 0)];
+    sites.forEach((site, k) => {
+      const r2 = site.radius * site.radius;
+      // Where there are levels, only those on the Objective's own level (not in the tunnel under a keep) count.
+      const sy = layered ? soldierHeight(field, field.objectiveSurfaces[k]!, site.x, site.z) : 0;
+      const level = (y: number) => Math.abs(y - sy) < lv.height;
+      for (let i = 0; i < n; i++) if (living[i] && slot[i]! < 0 && (x[i]! - site.x) ** 2 + (z[i]! - site.z) ** 2 <= r2 && (!layered || level(soldierHeight(field, surface[i]!, x[i]!, z[i]!)))) inside[team[i]!]![k]!++;
+      for (const f of fighters) if ((f.x - site.x) ** 2 + (f.z - site.z) ** 2 <= r2 && (!layered || f.y === undefined || level(f.y))) inside[f.team]![k]! += f.ahead !== undefined ? battle.objectives.playerCount : 1;
+    });
+    objectives = stepObjectives(objectives, inside, battle);
   }
+  if (drainDue(tick)) tickets = drainTickets(tickets, objectives, battle);
+  // Each Commander re-plans its Squads' Orders from the Soldiers and Objectives as they stood at the start of the Tick and the Squads as this Tick's brains left them.
+  if (tick % planTicks(battle) === 0) ordered = planOrders({ ...crowd, squad, place, squads }, tick, battle, map, fighters);
 
-  const next: CrowdState = { x, z, surface, vx, vz, heading, hp, team, target, engage, alive: living, slot, sizeHeight: crowd.sizeHeight, sizeThick: crowd.sizeThick, troop: crowd.troop, look: crowd.look, squad, place, squads: ordered, objectives, tickets, rng, rout, players: crowd.players };
-  return brain ? { ...next, ...(crowd.maxHp ? { maxHp: crowd.maxHp } : {}), warbands: thought!.warbands } : next;
+  const left: [number, number] = [0, 0];
+  for (let i = 0; i < n; i++) if (living[i]) left[team[i] as 0 | 1]++;
+  // A Team routs once its Tickets are gone and its Soldiers have fallen below the threshold.
+  const broken = [tickets[0]! <= 0 && routs(battle, left[0]), tickets[1]! <= 0 && routs(battle, left[1])];
+  if (broken[0] || broken[1]) {
+    const routed = broken[0] && broken[1] ? (left[0] === left[1] ? (draw() < 0.5 ? 0 : 1) : left[0] < left[1] ? 0 : 1) : broken[0] ? 0 : 1;
+    rout = { team: routed, tick };
+  } else if (tick >= limitTicks(battle)) rout = { team: limitLoser(tickets, objectives, draw), tick };
+  return { rout, objectives, ordered, tickets };
 }
