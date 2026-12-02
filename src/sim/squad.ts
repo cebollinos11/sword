@@ -11,7 +11,7 @@
  * - The brain steps every `squad.brainSeconds` (2 Hz), each Squad on its own Tick (staggered by its place in its own army, so the
  *   k-th Squads of the two armies think together). It reads the Tick's Soldiers and the other Team's Squads as they stood, never
  *   as the other brain left them this Tick, so neither army thinks a step ahead. Its Order is what
- *   the Commander (Stage 2a, `commander.ts`) gives them: march to an Objective by its destination field and stand there (attack or
+ *   the Commander (`commander.ts`) gives them: march to an Objective by its destination field and stand there (attack or
  *   defend), or stand at a spawn awaiting Orders.
  * - A Squad's rear rank steps up into gaps: its living Soldiers whose place is past its living count take the lowest free places.
  * - Morale: a Squad down to `squad.moraleThreshold` of `squad.size` falls back toward its Team's Base (loose; its Soldiers break off
@@ -22,7 +22,7 @@
  *   its Team has Tickets, it respawns whole at the spawn its Order names (its Base, or an Objective its Team owns that no enemy is on):
  *   up to `squad.size` of its Team's dead Soldiers (not promoted ones) are given back to it, at full HP, in column round the spawn.
  *
- * - On a map of several levels (Stage 4a), the anchor stands on a Walk Surface (`SquadState.surface`) and walks by the Soldiers' walk rule
+ * - On a map of several levels, the anchor stands on a Walk Surface (`SquadState.surface`) and walks by the Soldiers' walk rule
  *   (`levels.ts`); a Squad's places, its spot at an Objective and the enemies it is in contact with are those of its own level.
  *
  * Pure: nothing here mutates its input, and nothing reads anything but the state and the Tuning Data.
@@ -73,7 +73,7 @@ export interface SquadState {
   readonly since: readonly number[];
   /** The Tick an empty Squad respawns at (once its Team has Tickets), or -1 while it is not empty. */
   readonly respawnAt: readonly number[];
-  /** The Walk Surface its anchor stands on (Stage 4a; an index into the map's `walk`), or -1 on the open field. */
+  /** The Walk Surface its anchor stands on (an index into the map's `walk`), or -1 on the open field. */
   readonly surface: readonly number[];
 }
 
@@ -101,8 +101,8 @@ const spotReach = (battle: BattleTuning, radius: number, share: number): number 
  * point: a place in the Objective's circle, spread by the Squad's place in its army (the golden angle) and turned half a turn for Team 1 as the
  * armies are, so Squads on one Objective, or respawning at one, do not stack; at a Base, a row across it. On a map, a place without room for a
  * column (`narrow.room` from the walls past its outer files: a wall across a gatehouse's circle) gives way to the first of the Squad's own
- * further places that has (Stage 3b): its share of a denser spiral over the circle (every `per`-th place from its own), so two Squads never
- * share one; to the roomiest of them when none has. On a map of several levels (Stage 4a) a place counts only where a Soldier walks to it
+ * further places that has: its share of a denser spiral over the circle (every `per`-th place from its own), so two Squads never
+ * share one; to the roomiest of them when none has. On a map of several levels a place counts only where a Soldier walks to it
  * from the destination's centre without dropping (on its level: never off a keep's edge onto the ground below), and its Walk Surface is
  * returned; -1 on any other map.
  */
@@ -254,7 +254,7 @@ function inCircleShare(map: BattleMap, target: number, ax: number, az: number, o
  * narrowed to `narrow` files (`squadNarrows`), and, narrowed, held in its Objective's circle while its anchor stands there (`inCircleShare`:
  * a column of its own width already fits there, `orderSpot` keeping its place far enough in). On a map, a place a Soldier could not walk to from the anchor (inside a block, or past one, or
  * nearer one than a Soldier's half `separation`) moves in toward the anchor, along its own line, until it can (the anchor itself, at the
- * last, which is always clear). On a map of several levels (Stage 4a) it must also be walked to from the anchor without dropping (so a place
+ * last, which is always clear). On a map of several levels it must also be walked to from the anchor without dropping (so a place
  * past the edge of a bridge moves in onto the bridge), and its Walk Surface is returned; -1 on any other map.
  */
 export function formationSpot(battle: BattleTuning, map: BattleMap, squads: SquadState, q: number, place: number, narrow: number, out: [number, number]): number {
@@ -483,7 +483,7 @@ export function walkAnchors(battle: BattleTuning, map: BattleMap, team: readonly
     x[q] = Math.max(-half, Math.min(half, x[q]! + Math.sin(heading[q]!) * speed[q]! * TICK_SECONDS));
     z[q] = Math.max(-half, Math.min(half, z[q]! + Math.cos(heading[q]!) * speed[q]! * TICK_SECONDS));
     if (pushOutOfBlocks(map.field, x[q]!, z[q]!, battle.crowd.separation / 2, team[q]!, pushed, fromX, fromZ)) [x[q], z[q]] = pushed;
-    // Onto the Walk Surface it walks onto (Stage 4a): by the walk rule where there are levels, else the floor under it.
+    // Onto the Walk Surface it walks onto: by the walk rule where there are levels, else the floor under it.
     if (layered) {
       const from = surface[q]!;
       const toX = x[q]!;
@@ -512,20 +512,13 @@ export function walkAnchors(battle: BattleTuning, map: BattleMap, team: readonly
 export function stepSquads(crowd: CrowdState, tick: number, battle: BattleTuning, map: BattleMap, fighters: readonly CrowdFighter[] = []): SquadStep {
   const old = crowd.squads;
   if (crowd.rout) return { squads: old, squad: crowd.squad, place: crowd.place, spawned: [], narrow: squadNarrows(battle, map, old) };
-  const p = battle.squad;
-  const walk = battle.crowd.walkSpeed;
   const m = old.team.length;
   const per = m / 2;
-  const n = crowd.x.length;
   const ticks = brainTicks(battle);
   const x = old.x.slice();
   const z = old.z.slice();
   const heading = old.heading.slice();
   const surface = old.surface.slice();
-  const field = map.field;
-  // On a map of several levels (Stage 4a), anchors walk by the walk rule, and a Squad sees and is in contact only with its own level.
-  const layered = field.layered;
-  const lv = battle.levels;
 
   // The brains due: Team 0's Squads by place in the army, then Team 1's.
   const due: number[] = [];
@@ -540,220 +533,356 @@ export function stepSquads(crowd: CrowdState, tick: number, battle: BattleTuning
   let squad = crowd.squad;
   let place = crowd.place;
   const spawned: Spawned[] = [];
-  const half = battle.field.size / 2 - 2;
-  const objectives = map.field.objectives;
-  const spot: [number, number] = [0, 0];
-  /** Where Team `team`'s broken Squads may rally (`rallyPoints`, from the Soldiers as they stood at the start of the Tick), found on first need. */
-  const rallies: (number[] | undefined)[] = [];
-  const rallyOf = (team: number): number[] => (rallies[team] ??= rallyPoints(crowd, map, fighters, team));
-  /** Destination `d`'s Walk Surface (an Objective's, or `objectives + team` for a Base's). */
-  const surfaceOf = (d: number): number => (d < objectives.length ? field.objectiveSurfaces[d]! : field.baseSurfaces[d - objectives.length]!);
 
   if (due.length > 0) {
-    // Each Soldier's height as it stood, where levels matter.
-    if (layered && levelScratch.length < n) levelScratch = new Float64Array(n);
-    const ys = layered ? levelScratch : null;
-    if (ys) for (let i = 0; i < n; i++) ys[i] = soldierHeight(field, crowd.surface[i]!, crowd.x[i]!, crowd.z[i]!);
-    const nextAim = old.aim.slice();
-    const nextSpeed = old.speed.slice();
-    const nextShape = old.shape.slice();
-    const nextLiving = old.living.slice();
-    const nextFall = old.fall.slice();
-    const nextRespawnAt = old.respawnAt.slice();
-    const nextOrder = old.order.slice();
-    const claimed = new Set<number>();
-    // Squads that respawned this Tick: their Soldiers are still dead in `crowd`, so nothing merges into them until the next.
-    const respawned = new Set<number>();
-    const edit: { squad: number[] | null; place: number[] | null } = { squad: null, place: null };
-    // Every Soldier of the Squads due, in index order.
-    const slotOf = new Int32Array(m).fill(-1);
-    due.forEach((q, d) => (slotOf[q] = d));
-    const members: number[][] = due.map(() => []);
-    for (let i = 0; i < n; i++) {
-      const d = crowd.squad[i]! >= 0 ? slotOf[crowd.squad[i]!]! : -1;
-      if (d >= 0) members[d]!.push(i);
-    }
-    const free = (r: number): Set<number> => {
-      const taken = new Set<number>();
-      for (let i = 0; i < n; i++) if (crowd.alive[i] && (edit.squad ?? crowd.squad)[i] === r) taken.add((edit.place ?? crowd.place)[i]!);
-      return taken;
-    };
-
-    due.forEach((q, d) => {
-      const own = old.team[q]!;
-      let alive = 0;
-      let inCrowd = 0;
-      let contact = 0;
-      let cx = 0;
-      let cz = 0;
-      for (const i of members[d]!) {
-        if (!crowd.alive[i]) continue;
-        alive++;
-        if (crowd.slot[i]! >= 0) continue;
-        inCrowd++;
-        cx += crowd.x[i]!;
-        cz += crowd.z[i]!;
-        if (crowd.target[i]! >= 0) contact++;
-      }
-      nextLiving[q] = alive;
-      nextSpeed[q] = 0;
-      if (alive === 0) {
-        if (old.respawnAt[q]! < 0) nextRespawnAt[q] = tick + respawnTicks(battle);
-        else if (tick >= old.respawnAt[q]! && crowd.tickets[own]! > 0) {
-          // Respawn whole at the spawn its Order names, or its Base when that is not one it may use now.
-          const base = objectives.length + own;
-          let at = old.order[q] === RESPAWN ? old.target[q]! : base;
-          if (at < objectives.length) {
-            if (!objectives[at]!.spawn || crowd.objectives.owner[at] !== own || enemiesIn(crowd, map, fighters, own, at) > 0) at = base;
-          }
-          const slots: number[] = [];
-          for (let i = own * battle.armySize; i < (own + 1) * battle.armySize && slots.length < p.size; i++)
-            if (!crowd.alive[i] && crowd.slot[i]! < 0 && !claimed.has(i)) slots.push(i);
-          if (slots.length === 0) return;
-          const spotOn = orderSpot(map, at, q, per, battle, spot);
-          // The anchor stands on the spot's Walk Surface on a map of several levels, else on the floor under it.
-          const anchorOn = layered ? spotOn : groundOf(battle, field, spot[0], spot[1]);
-          const spotY = soldierHeight(field, anchorOn, spot[0], spot[1]);
-          const facing = own === 0 ? 0 : Math.PI;
-          const nextSquad = (edit.squad ??= crowd.squad.slice());
-          const nextPlace = (edit.place ??= crowd.place.slice());
-          const out: [number, number] = [0, 0];
-          slots.forEach((i, s) => {
-            placeOffset(battle, COLUMN, s, facing, out);
-            claimed.add(i);
-            nextSquad[i] = q;
-            nextPlace[i] = s;
-            // On the field, and out of a map's blocks.
-            pushOutOfBlocks(map.field, Math.max(-half, Math.min(half, spot[0] + out[0])), Math.max(-half, Math.min(half, spot[1] + out[1])), battle.crowd.separation / 2, own, out);
-            // On the spot's level where it walks there from the spot, else on the ground there nearest the spot's height.
-            const on = layered && anchorOn >= 0 ? trace(field.arena, lv, anchorOn, spot[0], spot[1], out[0], out[1], false) : -1;
-            spawned.push({ i, x: out[0], z: out[1], surface: on >= 0 ? on : groundOf(battle, field, out[0], out[1], spotY), heading: facing });
-          });
-          x[q] = spot[0];
-          z[q] = spot[1];
-          surface[q] = anchorOn;
-          heading[q] = facing;
-          nextAim[q] = facing;
-          nextShape[q] = COLUMN;
-          nextLiving[q] = slots.length;
-          nextFall[q] = 0;
-          nextRespawnAt[q] = -1;
-          nextOrder[q] = RESPAWN;
-          respawned.add(q);
-        }
-        return;
-      }
-      if (inCrowd > 0) {
-        cx /= inCrowd;
-        cz /= inCrowd;
-      } else {
-        cx = old.x[q]!;
-        cz = old.z[q]!;
-      }
-
-      closeRanks(members[d]!, crowd, alive, () => (edit.place ??= crowd.place.slice()));
-
-      // Morale: down to the threshold, fall back; back above `looseBelow` (merged remnants), rally.
-      if (!nextFall[q] && alive < p.moraleThreshold * p.size) nextFall[q] = 1;
-      else if (nextFall[q] && alive >= p.looseBelow * p.size) nextFall[q] = 0;
-
-      if (nextFall[q]) {
-        nextShape[q] = LOOSE;
-        // It rallies at the nearest spawn its Team owns with no enemy on it, else at its Base.
-        const rally = nearestRally(map, rallyOf(own), old.x[q]!, old.z[q]!);
-        const rallyAt = rally < objectives.length ? objectives[rally]! : map.field.bases[rally - objectives.length]!;
-        const dx = rallyAt.x - old.x[q]!;
-        const dz = rallyAt.z - old.z[q]!;
-        const toRally = Math.hypot(dx, dz);
-        // At its rally point, another Squad of the Team close by with room: merge into it (nearest first; the lower Squad on a tie).
-        let into = -1;
-        let intoD = p.mergeRange * p.mergeRange;
-        for (let r = own * per; toRally <= p.mergeRange && r < (own + 1) * per; r++) {
-          // A Squad that thinks later this Tick would recount without its new Soldiers: it cannot be merged into yet.
-          if (r === q || slotOf[r]! > d || respawned.has(r) || nextLiving[r]! === 0 || nextLiving[r]! + alive > p.mergeMax) continue;
-          const d2 = (old.x[r]! - old.x[q]!) ** 2 + (old.z[r]! - old.z[q]!) ** 2;
-          if (d2 < intoD) [into, intoD] = [r, d2];
-        }
-        if (into >= 0) {
-          const nextSquad = (edit.squad ??= crowd.squad.slice());
-          const nextPlace = (edit.place ??= crowd.place.slice());
-          const taken = free(into);
-          let lowest = 0;
-          for (const i of members[d]!) {
-            if (!crowd.alive[i]) continue;
-            while (taken.has(lowest)) lowest++;
-            nextSquad[i] = into;
-            nextPlace[i] = lowest;
-            taken.add(lowest);
-          }
-          nextLiving[into] = nextLiving[into]! + alive;
-          nextLiving[q] = 0;
-          nextFall[q] = 0;
-          return;
-        }
-        // Straight at it when nothing blocks the way, else round a map's walls by its field (Stage 3b).
-        nextAim[q] = steerToward(map.fields, rally, old.x[q]!, old.z[q]!, rallyAt.x, rallyAt.z, own, old.surface[q], surfaceOf(rally));
-        nextSpeed[q] = toRally > 2 * p.spacing ? walk : 0;
-        return;
-      }
-
-      // The nearest enemy Soldier to this Squad's Soldiers (as they stood), on its anchor's level: within `engage` it is in contact, and the
-      // Squad turns to it.
-      const ay = ys === null ? 0 : soldierHeight(field, old.surface[q]!, old.x[q]!, old.z[q]!);
-      let near = -1;
-      let nearD = Infinity;
-      for (let i = 0; i < n; i++) {
-        if (!crowd.alive[i] || crowd.slot[i]! >= 0 || crowd.team[i] === own || (ys !== null && Math.abs(ys[i]! - ay) >= lv.height)) continue;
-        const d2 = (crowd.x[i]! - cx) ** 2 + (crowd.z[i]! - cz) ** 2;
-        if (d2 < nearD) [near, nearD] = [i, d2];
-      }
-      // An enemy behind a map's wall is not contact (it cannot be reached through the wall): when the nearest is hidden, the nearest one
-      // within `engage` that can be seen is, if any (the lower index on a tie). On the open field every enemy is in sight.
-      if (near >= 0 && nearD <= p.engage * p.engage && !inSight(map.fields, cx, cz, crowd.x[near]!, crowd.z[near]!, 0, ay, ys === null ? NaN : ys[near]!)) {
-        let seen = -1;
-        let seenD = p.engage * p.engage;
-        for (let i = 0; i < n; i++) {
-          if (!crowd.alive[i] || crowd.slot[i]! >= 0 || crowd.team[i] === own || (ys !== null && Math.abs(ys[i]! - ay) >= lv.height)) continue;
-          const d2 = (crowd.x[i]! - cx) ** 2 + (crowd.z[i]! - cz) ** 2;
-          if (d2 <= seenD && (seen < 0 || d2 < seenD) && inSight(map.fields, cx, cz, crowd.x[i]!, crowd.z[i]!, 0, ay, ys === null ? NaN : ys[i]!)) [seen, seenD] = [i, d2];
-        }
-        [near, nearD] = seen >= 0 ? [seen, seenD] : [-1, Infinity];
-      }
-      const inContact = near >= 0 && nearD <= p.engage * p.engage;
-      nextShape[q] = inContact ? LINE : alive < p.looseBelow * p.size ? LOOSE : COLUMN;
-      // It walks while its Soldiers keep up and none is engaged; in contact it halts once a Soldier of it fights.
-      const lagging = inCrowd === 0 || Math.hypot(cx - old.x[q]!, cz - old.z[q]!) > p.lag;
-      if (inContact) {
-        nextAim[q] = Math.atan2(crowd.x[near]! - old.x[q]!, crowd.z[near]! - old.z[q]!);
-        nextSpeed[q] = lagging || contact > 0 ? 0 : walk * p.speed;
-        return;
-      }
-      // Otherwise it follows its Order: an Order to an Objective marches by that Objective's field to its place in the circle and stands
-      // there facing the enemy's end; a Squad awaiting Orders (just respawned) stands.
-      if (old.order[q] === RESPAWN || old.target[q]! >= objectives.length) return;
-      const spotOn = orderSpot(map, old.target[q]!, q, per, battle, spot);
-      // There: near its spot, and on its level (not in the tunnel under a spot on the bridge).
-      if (Math.hypot(spot[0] - old.x[q]!, spot[1] - old.z[q]!) <= 2 * p.spacing && (!layered || spotOn < 0 || sameLevel(field.arena, lv, old.surface[q]!, spotOn, spot[0], spot[1]))) {
-        nextAim[q] = own === 0 ? 0 : Math.PI;
-        return;
-      }
-      nextAim[q] = steerToward(map.fields, old.target[q]!, old.x[q]!, old.z[q]!, spot[0], spot[1], own, old.surface[q], spotOn);
-      nextSpeed[q] = lagging ? 0 : walk * p.speed;
-    });
+    const s = squadThink(crowd, tick, battle, map, fighters, due, x, z, heading, surface, spawned);
+    for (let d = 0; d < due.length; d++) thinkSquad(s, due[d]!, d);
     // A Squad found empty (wiped out, or merged away just now) starts its wait to respawn.
-    for (const q of due) if (nextLiving[q] === 0 && nextRespawnAt[q]! < 0) nextRespawnAt[q] = tick + respawnTicks(battle);
-    aim = nextAim;
-    speed = nextSpeed;
-    order = nextOrder;
-    respawnAt = nextRespawnAt;
-    shape = nextShape;
-    living = nextLiving;
-    fall = nextFall;
-    if (edit.squad) squad = edit.squad;
-    if (edit.place) place = edit.place;
+    for (const q of due) if (s.nextLiving[q] === 0 && s.nextRespawnAt[q]! < 0) s.nextRespawnAt[q] = tick + respawnTicks(battle);
+    aim = s.nextAim;
+    speed = s.nextSpeed;
+    order = s.nextOrder;
+    respawnAt = s.nextRespawnAt;
+    shape = s.nextShape;
+    living = s.nextLiving;
+    fall = s.nextFall;
+    if (s.edit.squad) squad = s.edit.squad;
+    if (s.edit.place) place = s.edit.place;
   }
 
   walkAnchors(battle, map, old.team, x, z, heading, surface, aim, speed);
   const squads: SquadState = { team: old.team, x, z, heading, aim, speed, shape, living, fall, order, target: old.target, since: old.since, respawnAt, surface };
   return { squads, squad, place, spawned, narrow: squadNarrows(battle, map, squads) };
+}
+
+/**
+ * What the brains due on a Tick share (`squadThink`): the Squads and Soldiers as they stood, the next columns the brains write, and the
+ * Tick's scratch. Built once a Tick that has brains due; nothing in it outlives the Tick.
+ */
+interface SquadThink {
+  readonly crowd: CrowdState;
+  readonly tick: number;
+  readonly battle: BattleTuning;
+  readonly map: BattleMap;
+  readonly fighters: readonly CrowdFighter[];
+  readonly old: SquadState;
+  readonly p: BattleTuning['squad'];
+  readonly walk: number;
+  readonly per: number;
+  readonly n: number;
+  readonly field: BattleMap['field'];
+  /** On a map of several levels, anchors walk by the walk rule, and a Squad sees and is in contact only with its own level. */
+  readonly layered: boolean;
+  readonly lv: BattleTuning['levels'];
+  readonly half: number;
+  readonly objectives: BattleMap['field']['objectives'];
+  /** The anchors, which a respawn moves (then `walkAnchors` walks them all). */
+  readonly x: number[];
+  readonly z: number[];
+  readonly heading: number[];
+  readonly surface: number[];
+  readonly spot: [number, number];
+  /** Each Soldier's height as it stood, where levels matter. */
+  readonly ys: Float64Array | null;
+  readonly nextAim: number[];
+  readonly nextSpeed: number[];
+  readonly nextShape: number[];
+  readonly nextLiving: number[];
+  readonly nextFall: number[];
+  readonly nextRespawnAt: number[];
+  readonly nextOrder: number[];
+  /** Dead Soldiers a respawn this Tick has taken. */
+  readonly claimed: Set<number>;
+  /** Squads that respawned this Tick: their Soldiers are still dead in `crowd`, so nothing merges into them until the next. */
+  readonly respawned: Set<number>;
+  /** Each Soldier's Squad and place, copied on the first change. */
+  readonly edit: { squad: number[] | null; place: number[] | null };
+  readonly editPlace: () => number[];
+  /** Each Squad's index in `due`, or -1 when it does not think this Tick. */
+  readonly slotOf: Int32Array;
+  /** Every Soldier of the Squads due, in index order, by index in `due`. */
+  readonly members: number[][];
+  /** The places of Squad `r`'s living Soldiers, as the brains have left them so far. */
+  readonly free: (r: number) => Set<number>;
+  /** Where Team `team`'s broken Squads may rally (`rallyPoints`, from the Soldiers as they stood at the start of the Tick), found on first need. */
+  readonly rallyOf: (team: number) => number[];
+  /** Destination `d`'s Walk Surface (an Objective's, or `objectives + team` for a Base's). */
+  readonly surfaceOf: (d: number) => number;
+  readonly spawned: Spawned[];
+  /** The Squad thinking now, counted (`countSquad`): its living Soldiers, those in the Crowd, those engaged, and their centre. */
+  readonly count: { alive: number; inCrowd: number; contact: number; cx: number; cz: number };
+}
+
+/** `stepSquads`' set-up for the brains due: the Soldiers' heights, the next columns copied, each due Squad's Soldiers listed. */
+function squadThink(crowd: CrowdState, tick: number, battle: BattleTuning, map: BattleMap, fighters: readonly CrowdFighter[], due: readonly number[], x: number[], z: number[], heading: number[], surface: number[], spawned: Spawned[]): SquadThink {
+  const old = crowd.squads;
+  const m = old.team.length;
+  const n = crowd.x.length;
+  const field = map.field;
+  const layered = field.layered;
+  const objectives = map.field.objectives;
+  const rallies: (number[] | undefined)[] = [];
+  const rallyOf = (team: number): number[] => (rallies[team] ??= rallyPoints(crowd, map, fighters, team));
+  const surfaceOf = (d: number): number => (d < objectives.length ? field.objectiveSurfaces[d]! : field.baseSurfaces[d - objectives.length]!);
+  if (layered && levelScratch.length < n) levelScratch = new Float64Array(n);
+  const ys = layered ? levelScratch : null;
+  if (ys) for (let i = 0; i < n; i++) ys[i] = soldierHeight(field, crowd.surface[i]!, crowd.x[i]!, crowd.z[i]!);
+  const edit: { squad: number[] | null; place: number[] | null } = { squad: null, place: null };
+  const slotOf = new Int32Array(m).fill(-1);
+  due.forEach((q, d) => (slotOf[q] = d));
+  const members: number[][] = due.map(() => []);
+  for (let i = 0; i < n; i++) {
+    const d = crowd.squad[i]! >= 0 ? slotOf[crowd.squad[i]!]! : -1;
+    if (d >= 0) members[d]!.push(i);
+  }
+  const free = (r: number): Set<number> => {
+    const taken = new Set<number>();
+    for (let i = 0; i < n; i++) if (crowd.alive[i] && (edit.squad ?? crowd.squad)[i] === r) taken.add((edit.place ?? crowd.place)[i]!);
+    return taken;
+  };
+  return {
+    crowd,
+    tick,
+    battle,
+    map,
+    fighters,
+    old,
+    p: battle.squad,
+    walk: battle.crowd.walkSpeed,
+    per: m / 2,
+    n,
+    field,
+    layered,
+    lv: battle.levels,
+    half: battle.field.size / 2 - 2,
+    objectives,
+    x,
+    z,
+    heading,
+    surface,
+    spot: [0, 0],
+    ys,
+    nextAim: old.aim.slice(),
+    nextSpeed: old.speed.slice(),
+    nextShape: old.shape.slice(),
+    nextLiving: old.living.slice(),
+    nextFall: old.fall.slice(),
+    nextRespawnAt: old.respawnAt.slice(),
+    nextOrder: old.order.slice(),
+    claimed: new Set<number>(),
+    respawned: new Set<number>(),
+    edit,
+    editPlace: () => (edit.place ??= crowd.place.slice()),
+    slotOf,
+    members,
+    free,
+    rallyOf,
+    surfaceOf,
+    spawned,
+    count: { alive: 0, inCrowd: 0, contact: 0, cx: 0, cz: 0 },
+  };
+}
+
+/** Squad `q`'s brain (`d`-th due): it counts its Soldiers, respawns when empty, closes ranks, falls back or rallies, then engages or follows its Order. */
+function thinkSquad(s: SquadThink, q: number, d: number): void {
+  const { crowd, old, p, nextLiving, nextSpeed, nextFall } = s;
+  const own = old.team[q]!;
+  countSquad(s, d);
+  const { alive, inCrowd, contact } = s.count;
+  let { cx, cz } = s.count;
+  nextLiving[q] = alive;
+  nextSpeed[q] = 0;
+  if (alive === 0) {
+    respawnSquad(s, q, own);
+    return;
+  }
+  if (inCrowd > 0) {
+    cx /= inCrowd;
+    cz /= inCrowd;
+  } else {
+    cx = old.x[q]!;
+    cz = old.z[q]!;
+  }
+
+  closeRanks(s.members[d]!, crowd, alive, s.editPlace);
+
+  // Morale: down to the threshold, fall back; back above `looseBelow` (merged remnants), rally.
+  if (!nextFall[q] && alive < p.moraleThreshold * p.size) nextFall[q] = 1;
+  else if (nextFall[q] && alive >= p.looseBelow * p.size) nextFall[q] = 0;
+
+  if (nextFall[q]) {
+    fallBack(s, q, d, own, alive);
+    return;
+  }
+
+  const near = contactWith(s, q, own, cx, cz);
+  const inContact = near >= 0;
+  s.nextShape[q] = inContact ? LINE : alive < p.looseBelow * p.size ? LOOSE : COLUMN;
+  // It walks while its Soldiers keep up and none is engaged; in contact it halts once a Soldier of it fights.
+  const lagging = inCrowd === 0 || Math.hypot(cx - old.x[q]!, cz - old.z[q]!) > p.lag;
+  if (inContact) {
+    s.nextAim[q] = Math.atan2(crowd.x[near]! - old.x[q]!, crowd.z[near]! - old.z[q]!);
+    nextSpeed[q] = lagging || contact > 0 ? 0 : s.walk * p.speed;
+    return;
+  }
+  followOrder(s, q, own, lagging);
+}
+
+/** The `d`-th due Squad's Soldiers counted into `s.count` (the centre still a sum). */
+function countSquad(s: SquadThink, d: number): void {
+  const { crowd, count } = s;
+  let alive = 0;
+  let inCrowd = 0;
+  let contact = 0;
+  let cx = 0;
+  let cz = 0;
+  for (const i of s.members[d]!) {
+    if (!crowd.alive[i]) continue;
+    alive++;
+    if (crowd.slot[i]! >= 0) continue;
+    inCrowd++;
+    cx += crowd.x[i]!;
+    cz += crowd.z[i]!;
+    if (crowd.target[i]! >= 0) contact++;
+  }
+  count.alive = alive;
+  count.inCrowd = inCrowd;
+  count.contact = contact;
+  count.cx = cx;
+  count.cz = cz;
+}
+
+/** An empty Squad `q` of Team `own`: its wait to respawn starts, or once it is over (and the Team has Tickets) it respawns whole. */
+function respawnSquad(s: SquadThink, q: number, own: number): void {
+  const { crowd, tick, battle, map, fighters, old, p, field, layered, lv, half, objectives, spot, claimed, edit } = s;
+  if (old.respawnAt[q]! < 0) s.nextRespawnAt[q] = tick + respawnTicks(battle);
+  else if (tick >= old.respawnAt[q]! && crowd.tickets[own]! > 0) {
+    // Respawn whole at the spawn its Order names, or its Base when that is not one it may use now.
+    const base = objectives.length + own;
+    let at = old.order[q] === RESPAWN ? old.target[q]! : base;
+    if (at < objectives.length) {
+      if (!objectives[at]!.spawn || crowd.objectives.owner[at] !== own || enemiesIn(crowd, map, fighters, own, at) > 0) at = base;
+    }
+    const slots: number[] = [];
+    for (let i = own * battle.armySize; i < (own + 1) * battle.armySize && slots.length < p.size; i++)
+      if (!crowd.alive[i] && crowd.slot[i]! < 0 && !claimed.has(i)) slots.push(i);
+    if (slots.length === 0) return;
+    const spotOn = orderSpot(map, at, q, s.per, battle, spot);
+    // The anchor stands on the spot's Walk Surface on a map of several levels, else on the floor under it.
+    const anchorOn = layered ? spotOn : groundOf(battle, field, spot[0], spot[1]);
+    const spotY = soldierHeight(field, anchorOn, spot[0], spot[1]);
+    const facing = own === 0 ? 0 : Math.PI;
+    const nextSquad = (edit.squad ??= crowd.squad.slice());
+    const nextPlace = (edit.place ??= crowd.place.slice());
+    const out: [number, number] = [0, 0];
+    slots.forEach((i, k) => {
+      placeOffset(battle, COLUMN, k, facing, out);
+      claimed.add(i);
+      nextSquad[i] = q;
+      nextPlace[i] = k;
+      // On the field, and out of a map's blocks.
+      pushOutOfBlocks(map.field, Math.max(-half, Math.min(half, spot[0] + out[0])), Math.max(-half, Math.min(half, spot[1] + out[1])), battle.crowd.separation / 2, own, out);
+      // On the spot's level where it walks there from the spot, else on the ground there nearest the spot's height.
+      const on = layered && anchorOn >= 0 ? trace(field.arena, lv, anchorOn, spot[0], spot[1], out[0], out[1], false) : -1;
+      s.spawned.push({ i, x: out[0], z: out[1], surface: on >= 0 ? on : groundOf(battle, field, out[0], out[1], spotY), heading: facing });
+    });
+    s.x[q] = spot[0];
+    s.z[q] = spot[1];
+    s.surface[q] = anchorOn;
+    s.heading[q] = facing;
+    s.nextAim[q] = facing;
+    s.nextShape[q] = COLUMN;
+    s.nextLiving[q] = slots.length;
+    s.nextFall[q] = 0;
+    s.nextRespawnAt[q] = -1;
+    s.nextOrder[q] = RESPAWN;
+    s.respawned.add(q);
+  }
+}
+
+/** A broken Squad `q` (`d`-th due, `alive` Soldiers) falls back, loose, to its nearest rally point, and there merges into a Squad with room. */
+function fallBack(s: SquadThink, q: number, d: number, own: number, alive: number): void {
+  const { crowd, map, old, p, per, objectives, nextLiving, edit } = s;
+  s.nextShape[q] = LOOSE;
+  // It rallies at the nearest spawn its Team owns with no enemy on it, else at its Base.
+  const rally = nearestRally(map, s.rallyOf(own), old.x[q]!, old.z[q]!);
+  const rallyAt = rally < objectives.length ? objectives[rally]! : map.field.bases[rally - objectives.length]!;
+  const dx = rallyAt.x - old.x[q]!;
+  const dz = rallyAt.z - old.z[q]!;
+  const toRally = Math.hypot(dx, dz);
+  // At its rally point, another Squad of the Team close by with room: merge into it (nearest first; the lower Squad on a tie).
+  let into = -1;
+  let intoD = p.mergeRange * p.mergeRange;
+  for (let r = own * per; toRally <= p.mergeRange && r < (own + 1) * per; r++) {
+    // A Squad that thinks later this Tick would recount without its new Soldiers: it cannot be merged into yet.
+    if (r === q || s.slotOf[r]! > d || s.respawned.has(r) || nextLiving[r]! === 0 || nextLiving[r]! + alive > p.mergeMax) continue;
+    const d2 = (old.x[r]! - old.x[q]!) ** 2 + (old.z[r]! - old.z[q]!) ** 2;
+    if (d2 < intoD) [into, intoD] = [r, d2];
+  }
+  if (into >= 0) {
+    const nextSquad = (edit.squad ??= crowd.squad.slice());
+    const nextPlace = (edit.place ??= crowd.place.slice());
+    const taken = s.free(into);
+    let lowest = 0;
+    for (const i of s.members[d]!) {
+      if (!crowd.alive[i]) continue;
+      while (taken.has(lowest)) lowest++;
+      nextSquad[i] = into;
+      nextPlace[i] = lowest;
+      taken.add(lowest);
+    }
+    nextLiving[into] = nextLiving[into]! + alive;
+    nextLiving[q] = 0;
+    s.nextFall[q] = 0;
+    return;
+  }
+  // Straight at it when nothing blocks the way, else round a map's walls by its field.
+  s.nextAim[q] = steerToward(map.fields, rally, old.x[q]!, old.z[q]!, rallyAt.x, rallyAt.z, own, old.surface[q], s.surfaceOf(rally));
+  s.nextSpeed[q] = toRally > 2 * p.spacing ? s.walk : 0;
+}
+
+/**
+ * The enemy Soldier Squad `q` of Team `own` (its Soldiers' centre at `cx`, `cz`) is in contact with, or -1: the nearest to its Soldiers
+ * (as they stood), on its anchor's level, within `engage`.
+ */
+function contactWith(s: SquadThink, q: number, own: number, cx: number, cz: number): number {
+  const { crowd, map, old, p, n, field, lv, ys } = s;
+  const ay = ys === null ? 0 : soldierHeight(field, old.surface[q]!, old.x[q]!, old.z[q]!);
+  let near = -1;
+  let nearD = Infinity;
+  for (let i = 0; i < n; i++) {
+    if (!crowd.alive[i] || crowd.slot[i]! >= 0 || crowd.team[i] === own || (ys !== null && Math.abs(ys[i]! - ay) >= lv.height)) continue;
+    const d2 = (crowd.x[i]! - cx) ** 2 + (crowd.z[i]! - cz) ** 2;
+    if (d2 < nearD) [near, nearD] = [i, d2];
+  }
+  // An enemy behind a map's wall is not contact (it cannot be reached through the wall): when the nearest is hidden, the nearest one
+  // within `engage` that can be seen is, if any (the lower index on a tie). On the open field every enemy is in sight.
+  if (near >= 0 && nearD <= p.engage * p.engage && !inSight(map.fields, cx, cz, crowd.x[near]!, crowd.z[near]!, 0, ay, ys === null ? NaN : ys[near]!)) {
+    let seen = -1;
+    let seenD = p.engage * p.engage;
+    for (let i = 0; i < n; i++) {
+      if (!crowd.alive[i] || crowd.slot[i]! >= 0 || crowd.team[i] === own || (ys !== null && Math.abs(ys[i]! - ay) >= lv.height)) continue;
+      const d2 = (crowd.x[i]! - cx) ** 2 + (crowd.z[i]! - cz) ** 2;
+      if (d2 <= seenD && (seen < 0 || d2 < seenD) && inSight(map.fields, cx, cz, crowd.x[i]!, crowd.z[i]!, 0, ay, ys === null ? NaN : ys[i]!)) [seen, seenD] = [i, d2];
+    }
+    [near, nearD] = seen >= 0 ? [seen, seenD] : [-1, Infinity];
+  }
+  return near >= 0 && nearD <= p.engage * p.engage ? near : -1;
+}
+
+/**
+ * Squad `q` out of contact follows its Order: an Order to an Objective marches by that Objective's field to its place in the circle and
+ * stands there facing the enemy's end; a Squad awaiting Orders (just respawned) stands.
+ */
+function followOrder(s: SquadThink, q: number, own: number, lagging: boolean): void {
+  const { battle, map, old, p, field, layered, lv, objectives, spot } = s;
+  if (old.order[q] === RESPAWN || old.target[q]! >= objectives.length) return;
+  const spotOn = orderSpot(map, old.target[q]!, q, s.per, battle, spot);
+  // There: near its spot, and on its level (not in the tunnel under a spot on the bridge).
+  if (Math.hypot(spot[0] - old.x[q]!, spot[1] - old.z[q]!) <= 2 * p.spacing && (!layered || spotOn < 0 || sameLevel(field.arena, lv, old.surface[q]!, spotOn, spot[0], spot[1]))) {
+    s.nextAim[q] = own === 0 ? 0 : Math.PI;
+    return;
+  }
+  s.nextAim[q] = steerToward(map.fields, old.target[q]!, old.x[q]!, old.z[q]!, spot[0], spot[1], own, old.surface[q], spotOn);
+  s.nextSpeed[q] = lagging ? 0 : s.walk * p.speed;
 }
