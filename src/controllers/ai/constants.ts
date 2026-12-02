@@ -2,7 +2,7 @@
  * The AI's distances, timings and rates that more than one part of it reads. One part's own sit beside it.
  */
 import { type Direction, secondsToTicks, type Vec2 } from '../../sim';
-import type { Strafe, Tactic, Turn } from './types';
+import type { Turn } from './types';
 
 /** A route is re-planned at least this often (Ticks), as its target moves about. */
 export const REPATH_TICKS = 30;
@@ -296,10 +296,6 @@ export const AGGRO_TICKS = secondsToTicks(3);
 export const SWITCH_MARGIN = 1.5;
 
 export const ZERO: Vec2 = Object.freeze({ x: 0, z: 0 });
-
-export const NEUTRAL: Tactic = Object.freeze({ mode: 'Neutral', until: -1 });
-
-export const NO_STRAFE: Strafe = Object.freeze({ sign: 1, until: -1, flank: false, spacing: 0, still: false, pause: -1, hop: false });
 
 export const FREE: Turn = Object.freeze({ wait: false, line: false, back: false });
 

@@ -165,15 +165,16 @@
  * Observation of every Fighter (`observation`), and how near each ally's nearest enemy is (`nearestOf`). Only shortcuts:
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
-import { type Action, type Airborne, arenaOf, type AttackTimings, attackTimings, battlefieldOf, blockedAt, bubblePlayer, createRng, deadlyGround, type Direction, type FighterState, findPath, groundBelow, IDLE_INTENT, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, kickTimings, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, secondsToTicks, type SimState, staggerMotionName, steer, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings, windUpOf, windUpTuning } from '../sim';
+import { type Action, type Airborne, arenaOf, battlefieldOf, blockedAt, bubblePlayer, createRng, deadlyGround, type Direction, type FighterState, findPath, groundBelow, IDLE_INTENT, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, secondsToTicks, type SimState, steer, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../sim';
 import { arenaTuning, parseFloorArena } from '../sim/delver';
 import { atan2Angle } from '../math';
-import { type AiDifficulty, type AiQuirk, type AiStyle, type ArenaGeometry, attackDirection, canWhirlwind, DEFAULT_STYLE, type Size, spinUpChargeTicks, type TuningData, weaponByName, weaponMotion } from '../tuning';
+import { type AiDifficulty, type AiQuirk, type AiStyle, type ArenaGeometry, attackDirection, canWhirlwind, DEFAULT_STYLE, type Size, spinUpChargeTicks, type TuningData, weaponByName } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, AttackPlan, Beat, DefencePlan, Enemy, JumpRun, Mode, Observation, Sighting, Strafe, TeamView, Turn, Waypoint } from './ai/types';
-import { AGGRO_TICKS, AIM_ERROR, AIM_HEIGHT, ALLY_AHEAD, ALLY_ASIDE, ALLY_CLEAR, BACKING_OUT, BAIT_FIRST, BAIT_HALF, BAIT_INSIDE, BEAT, BEAT_DOUBLE, BEAT_PAUSE, BEAT_ROLLS, BESIDE, CHAMBER_AT, CHAMBER_SLOP, CROWD, DEFEND_LEVEL, DEG, DISENGAGE_MARGIN, DROP_HOLD_AT, EDGE_DIRS, EDGE_KEEP, EDGE_NEAR, EDGE_NUDGE, ESCAPE_NEAR, FEINT_DELAY_MIN, FEINT_DELAY_SPREAD, FLANKS, FLEEING, FREE, GANG_FACING, HAND_HEIGHT, HOLD_BREAK_TICKS, HOP_CLEAR, HOP_SLOT, HOP_THREAT, HOVER_MARGIN, JUMP_PATIENCE, JUMP_RETRY, LANDING_CLEAR, LANDING_INSIDE, LAPSE, LATE_MIN, LATE_SHARE, LATE_SPREAD, LEFT_HAND, LEVEL, LIFE_PAUSE, LIFE_STILL, LINE_CLOSE, LINE_HOLD, LINE_MARGIN, LINE_NARROW, LINE_SLACK, LINE_WIDE, LINED_UP, LOW_HP, LYING_AIM, NEUTRAL, NO_STRAFE, PAUSE_TICKS, PINCER, PINCER_NEAR, PRESS_AHEAD_LEAD, REPATH_TICKS, RING_ARRIVE, RUNUP, SAFETY_MARGIN, SAFETY_PROBE, SIGHT_SPACING, SPACING_IN, SPACING_OUT, SPIN_AHEAD, SPIN_BALL, SPIN_LOOK, SPIN_OUT, SPIN_PATIENCE, SPIN_WAIT, SPREAD_RANGE, SWING_IN, SWING_IN_HOLD, SWITCH_MARGIN, TAKEOFF_SHORT, THREAT_REACH, THRUST_REACH, TURN_OPEN, TURN_TICKS, WALKING_AFTER, WAY_AHEAD, WAY_CLEAR, WHIRL_ALLY, WHIRL_BLOCK, WHIRL_CLEAR, WHIRL_NEAR, WHIRL_WATCH, ZERO } from './ai/constants';
+import { AGGRO_TICKS, AIM_ERROR, AIM_HEIGHT, ALLY_AHEAD, ALLY_ASIDE, ALLY_CLEAR, BACKING_OUT, BAIT_FIRST, BAIT_HALF, BAIT_INSIDE, BEAT, BEAT_DOUBLE, BEAT_PAUSE, BEAT_ROLLS, BESIDE, CHAMBER_AT, CHAMBER_SLOP, CROWD, DEFEND_LEVEL, DEG, DISENGAGE_MARGIN, DROP_HOLD_AT, EDGE_DIRS, EDGE_KEEP, EDGE_NEAR, EDGE_NUDGE, ESCAPE_NEAR, FEINT_DELAY_MIN, FEINT_DELAY_SPREAD, FLANKS, FLEEING, FREE, GANG_FACING, HAND_HEIGHT, HOLD_BREAK_TICKS, HOP_CLEAR, HOP_SLOT, HOP_THREAT, HOVER_MARGIN, JUMP_PATIENCE, JUMP_RETRY, LANDING_CLEAR, LANDING_INSIDE, LAPSE, LATE_MIN, LATE_SHARE, LATE_SPREAD, LEFT_HAND, LEVEL, LIFE_PAUSE, LIFE_STILL, LINE_CLOSE, LINE_HOLD, LINE_MARGIN, LINE_NARROW, LINE_SLACK, LINE_WIDE, LINED_UP, LOW_HP, LYING_AIM, PAUSE_TICKS, PINCER, PINCER_NEAR, PRESS_AHEAD_LEAD, REPATH_TICKS, RING_ARRIVE, RUNUP, SAFETY_MARGIN, SAFETY_PROBE, SIGHT_SPACING, SPACING_IN, SPACING_OUT, SPIN_AHEAD, SPIN_BALL, SPIN_LOOK, SPIN_OUT, SPIN_PATIENCE, SPIN_WAIT, SPREAD_RANGE, SWING_IN, SWING_IN_HOLD, SWITCH_MARGIN, TAKEOFF_SHORT, THREAT_REACH, THRUST_REACH, TURN_OPEN, TURN_TICKS, WALKING_AFTER, WAY_AHEAD, WAY_CLEAR, WHIRL_ALLY, WHIRL_BLOCK, WHIRL_CLEAR, WHIRL_NEAR, WHIRL_WATCH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, aimedAt, attacksOf, chance, defenceless, guardOf, isKickThreat, isThreat, type Memory, pick, random, randomAttack, randomDirection, swingReach, tickRng, unit, world } from './ai/context';
+import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, openingLeft, ownTimings, seenTimings, sight } from './ai/sight';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
 
@@ -197,79 +198,6 @@ const isThrowThreat = (a: Action): a is Extract<Action, { kind: 'Throw' }> => a.
  */
 const isOpening = (a: Action): boolean =>
   (a.kind === 'Stagger' && a.cause !== 'Hit') || ((a.kind === 'Attack' || a.kind === 'Kick') && a.phase === 'Recovery') || (a.kind === 'Knockdown' && a.phase !== 'Rising');
-
-/** What is seen of every Fighter in `state`, by one who saw `prev` the Tick before (nothing, when undefined). */
-function sightings(prev: Observation | undefined, state: SimState): Observation {
-  const fighters = state.fighters.map((o, i): Sighting => {
-    // A slot back in the Duel (a Battle's Pool slot bound to a new Soldier) is someone new: it was not seen moving there.
-    const last = prev?.fighters[i];
-    const before = last?.fallen && inDuel(o) ? undefined : last;
-    // An Attack Feint (a new Direction mid-Wind-up) is a new Attack to plan a defence for.
-    const sameAttack = o.action.kind === 'Attack' && before?.action.kind === 'Attack' && before.action.direction === o.action.direction;
-    const attackStart = o.action.kind !== 'Attack' ? null : sameAttack && before ? before.attackStart : state.tick;
-    const velocity = before ? { x: o.position.x - before.position.x, z: o.position.z - before.position.z } : ZERO;
-    const rise = before ? o.y - before.y : 0;
-    const airStart = o.air === undefined ? null : before?.airborne && before.airStart !== null ? before.airStart : state.tick;
-    const moving = velocity.x !== 0 || velocity.z !== 0;
-    return {
-      position: o.position,
-      y: o.y,
-      velocity,
-      rise,
-      action: o.action,
-      motionTick: o.motion.tick,
-      crouch: o.crouch,
-      airborne: o.air !== undefined,
-      hp: o.hp,
-      weapon: o.weapon,
-      ...(o.size && { size: o.size }),
-      ...(windUpOf(o) !== 1 && { windUp: windUpOf(o) }),
-      team: o.team,
-      fallen: !inDuel(o),
-      facing: o.facing,
-      pitch: o.pitch,
-      moving,
-      attackStart,
-      airStart,
-      sheathed: o.sheathed,
-    };
-  });
-  return { tick: state.tick, fighters };
-}
-
-/**
- * Observations already made of a Tick's Fighters, so the AIs of one Duel share them instead of each making its own
- * (a Sighting of every Fighter, for every AI, every Tick). An Observation depends only on the Fighters seen and on what
- * its AI saw the Tick before, so those who shared the last one share the next; and one who saw something else before
- * (it began watching later: an AI Takeover, a Promotion, memory from a resync) joins the others as soon as what it sees
- * is the same. Only a shortcut: every AI gets exactly the Observation it would have made itself, and none is ever changed.
- * Kept with the Fighters observed and no longer (not with the Observation before, which would keep every later one
- * alive; nor through a WeakRef, which holds its target until the running job ends: a whole headless Match).
- */
-const sighted = new WeakMap<readonly FighterState[], { readonly prev: Observation | undefined; readonly seen: Observation }[]>();
-
-/** Whether two Observations of the same Fighters on the same Tick say the same: only what comes from the Tick before can differ. */
-function sameSightings(a: Observation, b: Observation): boolean {
-  if (a.fighters.length !== b.fighters.length) return false;
-  for (let i = 0; i < a.fighters.length; i++) {
-    const p = a.fighters[i]!;
-    const q = b.fighters[i]!;
-    if (!Object.is(p.velocity.x, q.velocity.x) || !Object.is(p.velocity.z, q.velocity.z) || !Object.is(p.rise, q.rise) || p.attackStart !== q.attackStart || p.airStart !== q.airStart) return false;
-  }
-  return true;
-}
-
-/** The Observation of `state` for an AI that saw `prev` the Tick before (`sightings`), shared with every AI it is the same for. */
-function observation(prev: Observation | undefined, state: SimState): Observation {
-  let made = sighted.get(state.fighters);
-  // The same Fighters on another Tick (a state that kept its array): nothing made of them then is of use now.
-  if (made?.[0]?.seen.tick !== state.tick) sighted.set(state.fighters, (made = []));
-  for (const m of made) if (m.prev === prev) return m.seen;
-  const own = sightings(prev, state);
-  const seen = made.find((m) => sameSightings(m.seen, own))?.seen ?? own;
-  made.push({ prev, seen });
-  return seen;
-}
 
 /** `v` turned by `a` radians about the vertical (same sense as facing). */
 const rotate = (v: Vec2, a: number): Vec2 => ({ x: v.x * Math.cos(a) + v.z * Math.sin(a), z: -v.x * Math.sin(a) + v.z * Math.cos(a) });
@@ -344,42 +272,6 @@ function answersKick(ctx: AiContext, kicker: number): boolean {
   return ctx.memory.kickRead.defend;
 }
 
-function forget(ctx: AiContext): void {
-  ctx.memory.defencePlan = null;
-  ctx.memory.feintPlan = null;
-  ctx.memory.attackPlan = null;
-  ctx.memory.throwPlan = null;
-  ctx.memory.route = null;
-  ctx.memory.opening = null;
-  ctx.memory.landing = null;
-  ctx.memory.whirlReads = [];
-  ctx.memory.kickRead = null;
-  // A Jump already in the air is carried through.
-  if (ctx.memory.jumpRun?.stage !== 'Fly') ctx.memory.jumpRun = null;
-}
-
-function observe(ctx: AiContext, state: SimState): void {
-  if (state.tick <= ctx.memory.lastTick) {
-    // A new Duel: forget what was seen.
-    ctx.memory.seen = [];
-    forget(ctx);
-    ctx.memory.jumpRun = null;
-    ctx.memory.failedJumps = [];
-    ctx.memory.tactic = NEUTRAL;
-    ctx.memory.strafe = NO_STRAFE;
-    ctx.memory.lastHp = -1;
-    ctx.memory.focus = null;
-    ctx.memory.turn = null;
-    ctx.memory.lineHold = -1;
-    ctx.memory.beat = null;
-    ctx.memory.jitter = null;
-    ctx.memory.shaken = -1;
-  }
-  ctx.memory.lastTick = state.tick;
-  ctx.memory.seen.push(observation(ctx.memory.seen[ctx.memory.seen.length - 1], state));
-  if (ctx.memory.seen.length > ctx.reactionTicks + ctx.jitterTicks + 1) ctx.memory.seen.shift();
-}
-
 /**
  * Standing still instead of `move` while it is at the edge of the drop Link its route takes next and a Fighter still settling on the
  * ground below it (in the air, or Staggered by its own Landing) is close to where it would land: a body dropping onto another
@@ -449,34 +341,6 @@ function keepClear(ctx: AiContext, tick: number, self: FighterState, intent: Int
   if (!allyInLine(ctx, self, v.team, v.toward, reach, a.direction)) return intent;
   if (!holding) ctx.memory.lineHold = tick + LINE_HOLD;
   return tick < ctx.memory.lineHold ? { ...intent, attack: true, direction: a.direction } : { ...intent, attack: false, block: true, direction: a.direction };
-}
-
-/**
- * The Observation it acts on this Tick: everyone as seen Reaction Time ago, or null before it has seen that far back. With
- * `reactionJitter`, each enemy Attack it sees coming (newer than any it rolled for) is rolled once to be noticed late, by 1
- * to `jitterTicks` Ticks: until then it acts on what it saw the Tick before it noticed it, as if nothing had changed.
- */
-function sight(ctx: AiContext, state: SimState, fighter: number): Observation | null {
-  if (ctx.jitterTicks === 0) {
-    const seen = ctx.memory.seen[0];
-    return seen && seen.tick === state.tick - ctx.reactionTicks ? seen : null;
-  }
-  const now = ctx.memory.seen.find((o) => o.tick === state.tick - ctx.reactionTicks);
-  if (!now) return null;
-  const self = state.fighters[fighter]!;
-  const reach = THREAT_REACH * ctx.tuning.ai.attackRange;
-  let newest = -1;
-  now.fighters.forEach((o, i) => {
-    if (i === fighter || o.fallen || o.team === self.team || !isThreat(o.action) || o.attackStart === null || Math.abs(o.y - self.y) >= DEFEND_LEVEL) return;
-    if (Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= reach) newest = Math.max(newest, o.attackStart);
-  });
-  if (newest >= 0 && newest > (ctx.memory.jitter?.from ?? -1)) {
-    const late = chance(ctx, ctx.skill.reactionJitter) ? 1 + Math.floor(random(ctx) * ctx.jitterTicks) : 0;
-    ctx.memory.jitter = { from: newest, until: state.tick + late, at: now.tick - 1 };
-  }
-  const j = ctx.memory.jitter;
-  if (!j || state.tick >= j.until) return now;
-  return ctx.memory.seen.find((o) => o.tick === j.at) ?? now;
 }
 
 /** What it would do this Tick, before a Jump it is in the air on has its say (`flying`). */
@@ -1031,39 +895,6 @@ function goesFor(ctx: AiContext, fighter: number, seenTick: number): boolean {
   const fits = same ? o.fits : chance(ctx, ctx.skill.punishFits);
   ctx.memory.opening = { fighter, seen: seenTick, go, fits };
   return go;
-}
-
-/**
- * Whether its own Attack in `direction` on `target`'s opening, pressed now (stepping in first if `dist` is beyond its
- * reach), Releases before the opening ends (`openingLeft`). The ends are counted as it saw the opening, Reaction Time
- * ago: the opponent needs as long to see its Wind-up coming as it took to see the opening.
- */
-/** The phases of its own Attack in `direction`: its Weapon's, its Wind-up stretched by its `windUp` Mod (the Slow Quirk's). */
-function ownTimings(ctx: AiContext, self: FighterState, direction: Direction): AttackTimings {
-  return attackTimings(windUpTuning(ctx.tuning, windUpOf(self)), self.weapon, direction);
-}
-
-/** The phases of a seen Fighter's Attack in `direction`: its Weapon's, its Wind-up stretched by its `windUp` (a Slow enemy's or ally's). */
-function seenTimings(ctx: AiContext, o: Sighting, direction: Direction): AttackTimings {
-  return attackTimings(windUpTuning(ctx.tuning, o.windUp ?? 1), o.weapon, direction);
-}
-
-function landsInTime(ctx: AiContext, self: FighterState, target: Sighting, dist: number, direction: Direction): boolean {
-  const { windUpEnd } = ownTimings(ctx, self, direction);
-  const walk = Math.ceil(Math.max(0, dist - swingReach(ctx, self)) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS));
-  return Math.max(windUpEnd, walk) <= openingLeft(ctx, target);
-}
-
-/** Ticks `o`, as seen, has left of its opening before it can act again, as its playhead shows (a Knockdown: long enough). */
-function openingLeft(ctx: AiContext, o: Sighting): number {
-  const a = o.action;
-  if (a.kind === 'Attack') return seenTimings(ctx, o, a.direction).end - (a.chain?.tick ?? o.motionTick);
-  if (a.kind === 'Kick') return kickTimings(ctx.tuning, o.weapon).end - o.motionTick + (a.landed ? 0 : (a.whiff ?? ctx.tuning.kick.whiffRecovery));
-  if (a.kind === 'Stagger') {
-    const motion = weaponMotion(ctx.tuning, o.weapon, staggerMotionName(ctx.tuning, o.weapon, a.cause, a.from));
-    return (motion ? secondsToTicks(motion.duration) : 0) - o.motionTick;
-  }
-  return Infinity;
 }
 
 /**
