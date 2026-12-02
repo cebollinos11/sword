@@ -45,6 +45,16 @@ describe('import layering', () => {
     expect(offending(['sim', 'tuning'], above)).toEqual([]);
   });
 
+  it('the Simulation, the Tuning Data and the map format never load the Map Editor (the map format is in map/)', () => {
+    expect(offending(['sim', 'tuning', 'map'], ['mapEditor'])).toEqual([]);
+  });
+
+  it('the Arena geometry lookups (sim/ground) load only the Tuning Data, not the Arena registry', () => {
+    const ground = files.find((f) => f.path === 'sim/ground');
+    expect(ground).toBeDefined();
+    expect(ground!.imports.filter((i) => i !== 'tuning')).toEqual([]);
+  });
+
   it('the Tuning Data never loads the Floor planner (its dimensions are in sim/delver/dims)', () => {
     expect(offending(['tuning'], ['sim/delver/plan'])).toEqual([]);
   });
@@ -56,4 +66,43 @@ describe('import layering', () => {
       expect(file!.imports, leaf).toEqual([]);
     }
   });
+
+  it('no runtime import cycles', () => {
+    expect(cycles()).toEqual([]);
+  });
 });
+
+/** The strongly connected components of more than one file in the runtime import graph (Tarjan's algorithm), each sorted. */
+function cycles(): string[][] {
+  const paths = new Set(files.map((f) => f.path));
+  const fileOf = (i: string) => (paths.has(i) ? i : `${i}/index`);
+  const edges = new Map(files.map((f) => [f.path, f.imports.map(fileOf).filter((i) => paths.has(i))]));
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const out: string[][] = [];
+  const visit = (v: string) => {
+    index.set(v, index.size);
+    low.set(v, index.get(v)!);
+    stack.push(v);
+    onStack.add(v);
+    for (const w of edges.get(v)!) {
+      if (!index.has(w)) {
+        visit(w);
+        low.set(v, Math.min(low.get(v)!, low.get(w)!));
+      } else if (onStack.has(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!));
+    }
+    if (low.get(v) !== index.get(v)) return;
+    const component: string[] = [];
+    let w: string;
+    do {
+      w = stack.pop()!;
+      onStack.delete(w);
+      component.push(w);
+    } while (w !== v);
+    if (component.length > 1) out.push(component.sort());
+  };
+  for (const f of files) if (!index.has(f.path)) visit(f.path);
+  return out;
+}
