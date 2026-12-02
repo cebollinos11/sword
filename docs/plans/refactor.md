@@ -8,7 +8,7 @@
 - [x] Stage 4: `planFloor` as a builder (`sim/delver/planner/`, `lattice.ts`, `geometry.ts`)
 - [x] Stage 5: `startGame` as an explicit Screen state (`play/screen.ts`, `duelScreen`, `floorScreen`, `battleMatch`, `lobbyFlow`, `menuScene`)
 - [x] Stage 6: `RuleAi` split by concern (`controllers/ai/`, `AiContext`, `decide` in phases)
-- [ ] Stage 7: `startMapEditor` split by panel
+- [x] Stage 7: `startMapEditor` split by panel (`mapEditor/ui/`: `editorUi`, `checks`, `files`, `menus`, `folders`)
 - [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures)
 
 ## Context
@@ -381,6 +381,31 @@ Shared state goes into one `EditorUi` object passed to each module, like Stage 5
 ### Verify
 By hand in the Map Editor: open, edit, mirror, copy and paste, undo, save, playtest, run the checks and walk the AI on a
 Battle map, a Room and a Delver Floor.
+
+**Done.** As planned, with these differences:
+- **`EditorUi`** (`ui/editorUi.ts`) is what the parts share: the session, the Tuning Data, the views, the pane, the panel's
+  values (`panelState`), the overlays, the three mutable fields (`syncing`, `panelShown`, `toolbar`), and the services every
+  part calls (`say`, `refreshPane`, `sync`, `rebuild`, `settingsEdit`, `withSelection`, `layoutViews`, `checkTuning`,
+  `panelPx`). Each part is a function `add*(editor, ...)` that adds its folders and returns what the others call. The parts
+  call each other both ways (the checks need the files' room mode and draft, the files need the checks' result), so, as in
+  Stage 6, none loads another: what one calls of another it is handed when made, lazily (`{ draftNow: () => files.draftNow() }`)
+  where it is made later. `startMapEditor` makes them in the panel's order, so the folders and the overlays stack as before.
+- **The names.** The plan's `ui/scene.ts` is `ui/folders.ts`: `buildMap`, `buildBrush`, `buildProp`, `buildLevels` and
+  `syncMap` build panel folders, not the 3D view. It also holds the Edit and Look folders, the tool, and the Brush props
+  (`BrushProps`, `propsOf`, `brushFromProps`).
+- **Moved to where they are used:** `buildClearance` and `lookModel` to `ui/checks.ts` (the checks' state, drawn by
+  `drawChecks`), with the Checks folder and its legend (`swatch`), the open Delver Floor's set pieces (`floorOpened`, Frame
+  next set piece) and the Quick check's box. `ui/menus.ts` holds the commands the panel, toolbar, menu and keys share (copy,
+  paste, delete, turn, unlink, `levelEdit`, the `set*` toggles), the toolbar and the key sheet. `ui/files.ts` holds the File
+  and Play-test folders and makes the room mode (`roomMode.ts`). `rebuild` stays with `sync` in `startMapEditor`.
+- `startMapEditor` is 253 lines (from 1,608) and keeps one `let` (`panelShown`, read once at the start); `index.ts` is 306
+  lines, from 1,810. The guard: that `let`, the length, and no part loading another or `index.ts` (`src/layering.test.ts`).
+- Checked: typecheck, `npm test`, and in a headless browser, before and after, the same script: a new map with a Floor drawn,
+  copied, pasted, undone and redone, turned, nudged and reordered; both right-click menus; mirror mode; a level added and a
+  Platform on it; a prop placed and deleted; an Objective; the key sheet; the panel hidden; the split view; every overlay;
+  Measure navmesh; Walk the AI; an example opened; the Quick check; a play-test and Back; a Delver Floor with a set piece
+  (`?aiwalk=1`) and Frame next set piece; and a dungeon room with Check room. The panel, its values, the issue lists, the
+  menus and the status were the same at every step (but for timings), and the screenshots the same pixel for pixel. No errors.
 
 ---
 

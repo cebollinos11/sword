@@ -95,6 +95,21 @@ describe('import layering', () => {
     expect(parts.flatMap((f) => f.imports.filter((i) => i === 'controllers/ai').map((i) => `${f.path} -> ${i}`))).toEqual([]);
   });
 
+  it('startMapEditor keeps the layout, the keys and sync, and its parts load each other only through EditorUi', () => {
+    // Stage 7 of docs/plans/refactor.md: the checks, the files, the menus and the folders are each a module taking the one EditorUi; what one
+    // calls of another it is handed when it is made, so none loads another (or index.ts) at runtime.
+    const file = readFileSync(join(SRC, 'mapEditor/ui/index.ts'), 'utf8');
+    const start = file.indexOf('export function startMapEditor(');
+    expect(start).toBeGreaterThan(0);
+    const text = file.slice(start, file.indexOf('\n}\n', start));
+    expect([...text.matchAll(/^ {2}let (\w+)/gm)].map((m) => m[1])).toEqual(['panelShown']);
+    expect(text.split('\n').length).toBeLessThanOrEqual(280);
+    const parts = ['checks', 'files', 'menus', 'folders', 'editorUi'].map((p) => `mapEditor/ui/${p}`);
+    const loads = (from: string[], to: string[]) => files.filter((f) => from.includes(f.path)).flatMap((f) => f.imports.filter((i) => to.includes(i)).map((i) => `${f.path} -> ${i}`));
+    expect(loads(parts, ['mapEditor/ui', ...parts.slice(0, 4)])).toEqual([]);
+    expect(files.find((f) => f.path === 'mapEditor/ui/editorUi')!.imports).toEqual([]);
+  });
+
   it('the leaf modules import nothing', () => {
     for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math', 'validate']) {
       const file = files.find((f) => f.path === leaf);
