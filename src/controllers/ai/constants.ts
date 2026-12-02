@@ -1,8 +1,7 @@
 /**
  * The AI's distances, timings and rates that more than one part of it reads. One part's own sit beside it.
  */
-import { type Direction, secondsToTicks, type Vec2 } from '../../sim';
-import type { Turn } from './types';
+import type { Direction, Vec2 } from '../../sim';
 
 /** A route is re-planned at least this often (Ticks), as its target moves about. */
 export const REPATH_TICKS = 30;
@@ -87,9 +86,6 @@ export const HAND_HEIGHT = 1.65;
 /** It only throws at a target walking away faster than this fraction of its walk speed. */
 export const FLEEING = 0.25;
 
-/** Line of sight is checked at this spacing (m). */
-export const SIGHT_SPACING = 0.5;
-
 /** The widest error (radians) a throw's aim can have, at a mistake rate of 1. */
 export const AIM_ERROR = 0.25;
 
@@ -112,48 +108,14 @@ export const WALKING_AFTER = 0.3;
 /** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
 export const BACKING_OUT = 0.1;
 
-/** Flank slots (radians, around the target from the mean bearing of the team on it), by how many share it, in Fighter-index order. */
-export const FLANKS: Readonly<Record<number, readonly number[]>> = { 2: [-70 * DEG, 70 * DEG], 3: [0, -115 * DEG, 115 * DEG], 4: [-45 * DEG, 45 * DEG, -135 * DEG, 135 * DEG] };
-
 /** It steers away from an ally closer than this (m). */
 export const CROWD = 1.0;
-
-/**
- * An ally is in its swing line within this much (m) beyond its reach, and this far (radians) either side of the line to its
- * target: a Left or Right sweeps wide, an Overhead or a Thrust cuts close along the line.
- */
-export const LINE_MARGIN = 0.4;
-
-export const LINE_WIDE = 90 * DEG;
-
-export const LINE_NARROW = 30 * DEG;
-
-/** ...but a Left or Right sweeps round the body: an ally within CROWD is in its line up to this far (radians) round. */
-export const LINE_CLOSE = 135 * DEG;
 
 /** It holds a Wind-up for an ally in its swing line for at most this many Ticks, then Feints into a Block. */
 export const LINE_HOLD = 30;
 
 /** Once it holds for an ally, the ally must stand this much (m) further out before it lets go. */
 export const LINE_SLACK = 0.4;
-
-/**
- * Taking turns: the Duel's Ticks run in windows of TURN_TICKS, one for each of the team on a target in Fighter-index
- * order; it starts an Attack from its spacing only in the first TURN_OPEN Ticks of its own. The rest (longer than any
- * Reaction Time) lets the next one see a late Wind-up before its own window opens.
- */
-export const TURN_TICKS = 60;
-
-export const TURN_OPEN = 30;
-
-/** Spreading out, it may take an enemy up to this much (m) further than its nearest. */
-export const SPREAD_RANGE = 3;
-
-/** Ganging up, an ally is counted on the enemy it faces: the one nearest its facing, if within this angle (radians) of it. */
-export const GANG_FACING = Math.PI / 4;
-
-/** An enemy below this fraction of its max HP may be piled onto. */
-export const LOW_HP = 0.35;
 
 /**
  * Rhythm: a beat needs a sum of BEAT_ROLLS uniforms of pace; at BEAT_PAUSE it pauses one to two beats more first, and at
@@ -272,12 +234,4 @@ export const FEINT_DELAY_SPREAD = 10;
 /** Besides its focus's, the AI defends against any enemy Attack from within this many times `ai.attackRange`. */
 export const THREAT_REACH = 2;
 
-/** An enemy that swings or Kicks at it stays its focus for this many Ticks (3 s), however near the others. */
-export const AGGRO_TICKS = secondsToTicks(3);
-
-/** It leaves its focus for another enemy only once that one is this much (m) nearer. */
-export const SWITCH_MARGIN = 1.5;
-
 export const ZERO: Vec2 = Object.freeze({ x: 0, z: 0 });
-
-export const FREE: Turn = Object.freeze({ wait: false, line: false, back: false });
