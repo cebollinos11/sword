@@ -2,7 +2,7 @@
 
 ## Progress
 - [x] Stage 0: the Floor dimensions and `runPick` in leaf modules, the import layering test (`src/layering.test.ts`)
-- [ ] Stage 1: no runtime import cycles
+- [x] Stage 1: no runtime import cycles (`sim/ground.ts`, `src/map/`, `sim/warbandAware.ts`, `actions/start.ts`, `play/statsText.ts`; the cycle guard)
 - [ ] Stage 2: one copy of each small thing (2a, the bench prototype: done; 2b, math helpers)
 - [ ] Stage 3: one validation toolkit
 - [ ] Stage 4: `planFloor` as a builder
@@ -67,6 +67,20 @@ graph the test already builds, expected to be empty.
 ### Verify
 Typecheck, `npm test`, `npm run test:slow`, the Map Editor opens and compiles a Battle map and a Delver Floor, and the
 AI check.
+
+**Done.** As planned, with these differences:
+- 1a went in one step: `arena.ts` does not re-export the lookups; every caller imports them from `ground.ts`, and
+  `arena.test.ts` moved with them (`ground.test.ts`). With 1a alone the 12-file cycle was gone: `mapEditor/compile` was
+  in it only through `roomArena`.
+- 1b: `compile.test.ts` moved with the compiler. Its purity scan read its own folder, so it now reads both `map/` and
+  `mapEditor/`, the same files as before.
+- 1c: `warbandAware.ts` also holds the Warband modes (`GUARD`, `PATROL`, `CHASE`, `RETURN`), which `warbandUnaware`
+  reads; `warband.ts` re-exports them.
+- The guard adds three tests: no runtime cycles (Tarjan over the test's import graph), `sim/`, `tuning/` and `map/`
+  never load `mapEditor/`, and `sim/ground` loads only the Tuning Data.
+- Checked: typecheck, `npm test`, `npm run test:slow`, the Map Editor (a Delver Floor with the AI walk, the Stage 0
+  example Battle map, a drawn room: no errors), and `npm run ai-walk -- --seeds 1-4 --floors 1,5,9 --json`, byte for
+  byte the same as before Stage 1.
 
 ---
 
