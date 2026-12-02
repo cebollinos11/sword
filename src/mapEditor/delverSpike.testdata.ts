@@ -6,7 +6,7 @@
  * is fought on it but in the spike's slow test, which times its builds and Ticks. Only whole and half metres are used, in fixed order.
  */
 import { withBrushes } from './sample.testdata';
-import type { Brush, Doors, MapSource, Rect, SourceObjective } from './source';
+import type { Brush, Doors, MapSource, Rect, SourceObjective } from '../map/source';
 
 /** Columns and rows of rooms, and the metres between room centres. */
 const COLS = 5;

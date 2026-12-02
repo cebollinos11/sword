@@ -10,7 +10,7 @@
  *
  * Pure: whole metres only, every list in file order.
  */
-import { parseBrush, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../mapEditor/source';
+import { parseBrush, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../map/source';
 import { CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
 import { array, record, TuningDataError } from './validate';
 

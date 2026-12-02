@@ -15,11 +15,11 @@ import { applyTriplanar } from '../../render/triplanar';
 import { battleLook, drawnMapModel } from '../../render/stage';
 import { lookSetting } from '../../render/battlefieldView';
 import { bakeSkies } from '../../render/sky';
-import type { BattleSky } from '../source';
+import type { BattleSky } from '../../map/source';
 import { groundNear, surfaceHeight } from '../../sim';
 import type { LevelsTuning } from '../../tuning';
 import type { ClearanceNode, EdgeKind, MapChecks, SurfaceReach } from '../checks';
-import type { Rect } from '../source';
+import type { Rect } from '../../map/source';
 import { clearanceColour, EDGE_COLOURS, REACH_COLOURS, type Overlays } from './overlays';
 
 const FOV = 50;

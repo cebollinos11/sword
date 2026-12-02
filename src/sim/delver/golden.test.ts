@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapFileText } from '../../mapEditor/compile';
+import { mapFileText } from '../../map/compile';
 import { loadTuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { everyFloorRests, flatFloors, flatHalls, flatRooms, fullFloors, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';

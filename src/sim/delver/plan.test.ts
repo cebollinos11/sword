@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../../tuning';
 import { MAX_SIZE } from '../../tuning/size';
-import type { Rect, Side } from '../../mapEditor/source';
+import type { Rect, Side } from '../../map/source';
 import { runPick } from '../dungeon';
 import { flatFloors, flatHalls, flatRooms, noLava, noRooms, noRoutes, noSetPieces, plainHalls } from './flat.testdata';
 import { FIXTURE_ROOM, FIXTURE_ROOM_RAW, withFixtureRoom } from './rooms.testdata';

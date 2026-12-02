@@ -49,7 +49,7 @@
  * Passages and Deck posts.
  */
 import { describe, expect, it } from 'vitest';
-import { MapCompileError, mapFileText } from '../../mapEditor/compile';
+import { MapCompileError, mapFileText } from '../../map/compile';
 import { loadTuningData } from '../../tuning';
 import { deadly, surfaceHeight } from '../ground';
 import { navMesh, SHORTCUT_RISE, type JumpLink } from '../nav';

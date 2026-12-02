@@ -44,7 +44,7 @@ import { delverFloor, describeFloor, onlySetPiece, setPieceLines, setPieceOf, ty
 import { floorName, isFloorName } from '../../sim/delver/source';
 import { devAiWalk, devDelverFloor, devRoom } from '../../devMode';
 import { checkMap, EDGE_KINDS, fieldClearance, issueBounds, type ClearanceNode, type MapChecks, type MapIssue } from '../checks';
-import { compileDraft, MapCompileError, type DraftMap } from '../compile';
+import { compileDraft, MapCompileError, type DraftMap } from '../../map/compile';
 import { draftTuning, type Draft } from '../playtest';
 import { floorTargets, mapTargets, navIssues, probeRoutes, type NavIssue, type NavProbe } from '../navProbe';
 import { AiWalk, walkIssues, type WalkLeg } from '../navWalk';
@@ -54,7 +54,7 @@ import { battleMapCard } from '../../play/lobbyView';
 import { dressedSampleSource, sampleSource } from '../sample.testdata';
 import { fortPortSource } from '../fortPort.testdata';
 import { blankSource, boundsOf, brushLevels, isSegment, levelStep, MapEditorSession, rampLongSides, type Marker } from '../session';
-import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, enclosureTop, MAP_MATERIALS, PROP_KINDS, SIDES, type BattleSky, type Brush, type BrushKind, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../source';
+import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, enclosureTop, MAP_MATERIALS, PROP_KINDS, SIDES, type BattleSky, type Brush, type BrushKind, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../../map/source';
 import { materialOf } from '../look';
 import { EDGE_COLOURS, EDGE_LABELS, LEG_COLOURS, LINK_COLOURS, type Overlays } from './overlays';
 import { PLAYTEST_MODES, startPlaytest, type PlaytestMode } from './playtest';

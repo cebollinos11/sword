@@ -8,10 +8,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { checkMap } from './checks';
-import { compileMap, mapFileText } from './compile';
+import { compileMap, mapFileText } from '../map/compile';
 import { fortPortSource } from './fortPort.testdata';
 import { blankSource, MapEditorSession, sourceFileText } from './session';
-import type { Brush, MapSource, RampBrush, SourceProp } from './source';
+import type { Brush, MapSource, RampBrush, SourceProp } from '../map/source';
 
 const tuning = loadTuningData();
 const battle = tuning.battle;

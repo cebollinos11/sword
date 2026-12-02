@@ -10,7 +10,7 @@
  *  - `withBrushes`: a 200 m field source of the given Brushes (`GROUND` is the whole field's floor), with five Objectives and the Bases
  *    where a flat field takes them, to build a test's source from.
  */
-import type { Brush, FloorBrush, MapMaterial, MapSource, SourceObjective, SourceProp } from './source';
+import type { Brush, FloorBrush, MapMaterial, MapSource, SourceObjective, SourceProp } from '../map/source';
 
 const HALF = 100;
 

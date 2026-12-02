@@ -31,10 +31,10 @@ import { TICK_SECONDS } from '../sim/constants';
 import { battleMapOf } from '../sim/destinations';
 import { EDGE_PROBE, EDGE_REACH, edgesOf, groundNear, walkReach, walled, type WalkReach } from '../sim/levels';
 import { filesFit } from '../sim/squad';
-import { compileDraft, MapCompileError, walkChecked, type DraftMap } from './compile';
-import { basesTwin, brushesTwin, shape, turnBrush, turnObjective, twinDifference } from './mirror';
+import { compileDraft, MapCompileError, walkChecked, type DraftMap } from '../map/compile';
+import { basesTwin, brushesTwin, shape, turnBrush, turnObjective, twinDifference } from '../map/mirror';
 import { boundsOf } from './session';
-import type { Brush, GroundPoint, MapSource, Rect, SourceObjective } from './source';
+import type { Brush, GroundPoint, MapSource, Rect, SourceObjective } from '../map/source';
 
 /** What a check is about. */
 export type IssueKind = 'compile' | 'unreachable' | 'deadly' | 'centre' | 'steep' | 'objective' | 'base' | 'mirror' | 'compiler';

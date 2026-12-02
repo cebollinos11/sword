@@ -27,7 +27,7 @@
 import type { LevelsTuning, ObjectivesTuning } from '../../tuning';
 import type { ClearanceNode, MapChecks } from '../checks';
 import { boundsOf, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
-import type { Brush, BrushKind, GroundPoint, MapSource, PropKind, Rect } from '../source';
+import type { Brush, BrushKind, GroundPoint, MapSource, PropKind, Rect } from '../../map/source';
 import { PROP_MARKS } from './icons';
 import { clearanceColour, EDGE_COLOURS, LEG_COLOURS, LINK_COLOURS, REACH_COLOURS, type Overlays } from './overlays';
 import type { NavProbe } from '../navProbe';

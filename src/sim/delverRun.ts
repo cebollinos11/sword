@@ -22,7 +22,7 @@ import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
-import type { Rect } from '../mapEditor/source';
+import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';

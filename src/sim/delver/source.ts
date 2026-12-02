@@ -6,7 +6,7 @@
  *
  * Pure: whole and half metres only, every list in the plan's fixed order.
  */
-import { enclosureTop, type BlockBrush, type Brush, type Doors, type MapMaterial, type MapSource, type SourceProp } from '../../mapEditor/source';
+import { enclosureTop, type BlockBrush, type Brush, type Doors, type MapMaterial, type MapSource, type SourceProp } from '../../map/source';
 import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverHallKind, type DelverPassage, type FloorPlan } from './plan';
 
 /** A Floor's Battle map name: `delver<floor>s<seed>`, within `MAX_MAP_NAME`. */

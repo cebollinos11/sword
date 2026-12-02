@@ -7,9 +7,9 @@
  *
  * Pure: the build is a cache, never state, so it cannot change an outcome (ADR 0006).
  */
-import { compileMap } from '../mapEditor/compile';
-import { roomDuelSource } from '../mapEditor/room';
-import type { MapSource } from '../mapEditor/source';
+import { compileMap } from '../map/compile';
+import { roomDuelSource } from '../map/room';
+import type { MapSource } from '../map/source';
 import type { ArenaGeometry, BattleTuning, SpawnPoint, TuningData } from '../tuning';
 import type { DrawnRoom } from '../tuning/delverRooms';
 import { deadly, groundBelow } from './ground';

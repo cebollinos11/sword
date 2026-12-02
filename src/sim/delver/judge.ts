@@ -56,7 +56,7 @@
  *
  * Pure: no clock, so a verdict never hangs on a machine's speed.
  */
-import { MapCompileError } from '../../mapEditor/compile';
+import { MapCompileError } from '../../map/compile';
 import type { DelverFloorTuning } from '../../tuning/delver';
 import { deadly, groundBelow, surfaceHeight } from '../ground';
 import type { BattleTuning, TuningData } from '../../tuning';
@@ -68,7 +68,7 @@ import { CROSS_HALF, hallBase, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP 
 import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import type { Rect, Side } from '../../mapEditor/source';
+import type { Rect, Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;

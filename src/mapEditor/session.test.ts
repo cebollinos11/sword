@@ -7,13 +7,13 @@ import { describe, expect, it } from 'vitest';
 import { FIXTURE_ROOM } from '../sim/delver/rooms.testdata';
 import { LAVA_DEPTH } from '../sim/delver/dims';
 import { parseRoom } from '../tuning/delverRooms';
-import { editSource, isFixed, ROOM_ENCLOSURE, ROOM_SNAP, roomFromSource, roomParts } from './room';
+import { editSource, isFixed, ROOM_ENCLOSURE, ROOM_SNAP, roomFromSource, roomParts } from '../map/room';
 import { loadTuningData } from '../tuning';
 import { TuningDataError } from '../tuning/validate';
-import { compileMap, mapFileText, MapCompileError } from './compile';
+import { compileMap, mapFileText, MapCompileError } from '../map/compile';
 import { GROUND, sampleSource, withBrushes } from './sample.testdata';
 import { blankSource, brushAt, brushesAt, brushLevels, handleAt, handlesOf, MapEditorSession, sourceFileText } from './session';
-import { parseMapSource, type Brush, type MapSource } from './source';
+import { parseMapSource, type Brush, type MapSource } from '../map/source';
 
 const battle = loadTuningData().battle;
 

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkMap } from '../../mapEditor/checks';
-import { MapCompileError, mapFileText } from '../../mapEditor/compile';
+import { MapCompileError, mapFileText } from '../../map/compile';
 import { loadTuningData } from '../../tuning';
 import { arenaOf } from '../arena';
 import { groundOf } from '../battlefield';
@@ -12,7 +12,7 @@ import { withFixtureRoom } from './rooms.testdata';
 import { BRIDGE_MIN, onlySetPiece, setPieceOf, type DelverRoom, type DelverLava, type DelverSpiral, type DelverUphill, type SetPieceKind } from './plan';
 import { holeId, lavaId, stepId } from './source';
 import { wallSides } from './judge';
-import type { Rect } from '../../mapEditor/source';
+import type { Rect } from '../../map/source';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
 import { arenaTuning, floorArenaName } from './world';
 import { buildFloor, buildFromSource, delverFloor, describeFloor, judgeAttempt, judgeBuilt, judgeFields, judgeFloor, judgePlan, planFloor, type BuiltFloor, type DelverFloor, type FloorPlan } from './index';

@@ -4,7 +4,7 @@
  */
 import { isRevealed } from '../sim/delver/reveal';
 import type { FloorPlan } from '../sim/delver/plan';
-import type { Rect, Side } from '../mapEditor/source';
+import type { Rect, Side } from '../map/source';
 import { pickupVisibleTo, type Pickup, type RestUse } from '../sim';
 
 /** The Boss mark is drawn this far (m, towards +z) from the Boss Hall's centre, so it does not cover the Stairs mark there (the Stairs stand at the Boss Hall's centre). */

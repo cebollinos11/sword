@@ -8,10 +8,10 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { TuningDataError } from '../tuning/validate';
 import { checkMap } from './checks';
-import { compileMap, mapFileText } from './compile';
+import { compileMap, mapFileText } from '../map/compile';
 import { sampleSource } from './sample.testdata';
 import { freshObjectiveId, markerAt, MapEditorSession, sameMarker, sourceFileText } from './session';
-import { parseMapSource } from './source';
+import { parseMapSource } from '../map/source';
 
 const tuning = loadTuningData();
 const battle = tuning.battle;

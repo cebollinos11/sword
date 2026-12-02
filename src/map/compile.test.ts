@@ -10,7 +10,7 @@ import { loadTuningData, parseBattleMap, type BattleMapTuning } from '../tuning'
 import { battlefieldOf, findPath, surfaceHeight, surfacesAt, trace, type NavPoint } from '../sim';
 import { walled } from '../sim/levels';
 import { compileMap, mapFileText, MapCompileError } from './compile';
-import { GROUND, sampleSource, withBrushes } from './sample.testdata';
+import { GROUND, sampleSource, withBrushes } from '../mapEditor/sample.testdata';
 import { parseMapSource, type Brush, type MapSource } from './source';
 
 const tuning = loadTuningData();
@@ -313,13 +313,18 @@ describe('the Map Source', () => {
 });
 
 describe('the Map Editor’s pure part', () => {
-  const dir = fileURLToPath(new URL('.', import.meta.url));
-  const files = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.testdata.ts'));
+  // The map format (src/map/) and the Map Editor's session and checks (src/mapEditor/, not its ui/).
+  const src = fileURLToPath(new URL('..', import.meta.url));
+  const files = ['map', 'mapEditor'].flatMap((dir) =>
+    readdirSync(join(src, dir))
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.testdata.ts'))
+      .map((f) => `${dir}/${f}`),
+  );
 
   it.each(files)('%s uses no randomness, clock, trig, DOM or three.js', (file) => {
-    const src = readFileSync(join(dir, file), 'utf8')
+    const text = readFileSync(join(src, file), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\/\/.*$/gm, '');
-    expect(src).not.toMatch(/Math\.(random|sin|cos|tan|asin|acos|atan2?)\b|\bDate\b|\bperformance\b|\b(window|document)\b|from\s+['"]three/);
+    expect(text).not.toMatch(/Math\.(random|sin|cos|tan|asin|acos|atan2?)\b|\bDate\b|\bperformance\b|\b(window|document)\b|from\s+['"]three/);
   });
 });

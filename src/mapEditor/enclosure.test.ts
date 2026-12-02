@@ -9,12 +9,12 @@ import { walkCheck, walled } from '../sim/levels';
 import { destinationFields, trace } from '../sim';
 import { nodeIn } from '../sim/destinations';
 import { SHORTCUT_RISE } from '../sim/nav';
-import { compileMap } from './compile';
-import { mapFileText } from './compile';
-import { turnBrush } from './mirror';
+import { compileMap } from '../map/compile';
+import { mapFileText } from '../map/compile';
+import { turnBrush } from '../map/mirror';
 import { GROUND, withBrushes } from './sample.testdata';
 import { MapEditorSession, sourceFileText } from './session';
-import { parseMapSource, type Brush, type EnclosureBrush } from './source';
+import { parseMapSource, type Brush, type EnclosureBrush } from '../map/source';
 
 const battle = loadTuningData().battle;
 const lv = battle.levels;

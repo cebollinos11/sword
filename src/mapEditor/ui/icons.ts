@@ -8,7 +8,7 @@
  */
 import { finishOf, surfaceOf, textureUrl } from '../../render/triplanar';
 import { HAZARD_LOOKS, MATERIAL_LOOKS, type MaterialLook } from '../look';
-import { MAP_MATERIALS, type HazardKind, type MapMaterial, type PropKind } from '../source';
+import { MAP_MATERIALS, type HazardKind, type MapMaterial, type PropKind } from '../../map/source';
 import type { Tool } from './topView';
 
 /** How a prop is marked in the top view (and its icon): its colour and a letter. */

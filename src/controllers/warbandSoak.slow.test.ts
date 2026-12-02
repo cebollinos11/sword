@@ -69,7 +69,7 @@ import type {
   DelverHall,
   DelverPassage,
 } from "../sim/delver/plan";
-import type { Rect, Side } from "../mapEditor/source";
+import type { Rect, Side } from "../map/source";
 
 /**
  * The Warband soak (docs/plans/delver.md, Stage 3, "The slow soak"): five Delver Runs of one tier of three Floors with Warbands, AI-driven (the

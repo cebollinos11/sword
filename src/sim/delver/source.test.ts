@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { enclosureTop, type Brush } from '../../mapEditor/source';
+import { enclosureTop, type Brush } from '../../map/source';
 import { loadTuningData } from '../../tuning';
 import { buildFloor, delverFloor, floorName, highId, holeId, isFloorName, landingId, lavaId, onlySetPiece, pieceId, planFloor, floorSource, stepId, type BuiltFloor, type DelverFloor, type DelverHall, type DelverPassage, type SetPieceKind } from './index';
 import { checkMap } from '../../mapEditor/checks';

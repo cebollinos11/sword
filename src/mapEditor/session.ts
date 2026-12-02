@@ -29,10 +29,10 @@ import { MAX_OBJECTIVES, type BattleTuning } from '../tuning';
 import { TuningDataError } from '../tuning/validate';
 import type { RepoFile } from '../editor/session';
 import { GENERATED_BATTLE_MAPS } from '../render/battleModels';
-import { compileMap, list, mapFileText, MapCompileError, type CompileWarning } from './compile';
+import { compileMap, list, mapFileText, MapCompileError, type CompileWarning } from '../map/compile';
 import { LAVA_DEPTH } from '../sim/delver/dims';
-import { brushesTwin, inMirrorOrder, objectivesTwin, propsTwin, turnBrush, turnObjective, turnPoint, turnProp } from './mirror';
-import { DOOR_WIDTH, enclosureTop, parseMapSource, MAP_SOURCE_VERSION, MAX_PROPS, RAIL, type BattleSky, type Brush, type BrushKind, type GroundPoint, type MapLook, type MapSource, type PropKind, type Rect, type Side, type SourceLobby, type SourceObjective, type SourceProp } from './source';
+import { brushesTwin, inMirrorOrder, objectivesTwin, propsTwin, turnBrush, turnObjective, turnPoint, turnProp } from '../map/mirror';
+import { DOOR_WIDTH, enclosureTop, parseMapSource, MAP_SOURCE_VERSION, MAX_PROPS, RAIL, type BattleSky, type Brush, type BrushKind, type GroundPoint, type MapLook, type MapSource, type PropKind, type Rect, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../map/source';
 
 /** The most undo steps kept. */
 const UNDO_DEPTH = 200;

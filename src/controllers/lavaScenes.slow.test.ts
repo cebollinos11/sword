@@ -13,7 +13,7 @@ import {
 } from "../sim";
 import { floorArenaName, floorOf } from "../sim/delver";
 import type { DelverHall } from "../sim/delver/plan";
-import type { Rect } from "../mapEditor/source";
+import type { Rect } from "../map/source";
 import { createAiController } from "./ai";
 import { controllerIntents, type Controller } from "./controller";
 import { lineupAis, type Lineup } from "./lineup";

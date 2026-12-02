@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { delverFloor } from '../sim/delver';
-import { compileDraft } from './compile';
+import { compileDraft } from '../map/compile';
 import { floorTargets, mapTargets, navIssues, probeRoutes, type NavTarget } from './navProbe';
 import { AiWalk, walkAll, walkIssues, type WalkLeg } from './navWalk';
 import { blankSource } from './session';
-import type { MapSource } from './source';
+import type { MapSource } from '../map/source';
 
 const tuning = loadTuningData();
 

@@ -8,12 +8,12 @@ import { loadTuningData, tuningDataHash } from '../tuning';
 import { TuningDataError } from '../tuning/validate';
 import { surfaceOf, type Surface } from '../render/triplanar';
 import { checkMap } from './checks';
-import { compileMap, mapFileText } from './compile';
+import { compileMap, mapFileText } from '../map/compile';
 import { brushLook, HAZARD_LOOKS, MATERIAL_LOOKS, materialOf, PROP_LOOKS } from './look';
 import { draftTuning } from './playtest';
 import { dressedSampleSource, sampleSource } from './sample.testdata';
 import { markerAt, MapEditorSession, sourceFileText } from './session';
-import { MAP_MATERIALS, MAX_PROPS, parseMapSource, type MapMaterial, type MapSource } from './source';
+import { MAP_MATERIALS, MAX_PROPS, parseMapSource, type MapMaterial, type MapSource } from '../map/source';
 
 const tuning = loadTuningData();
 const battle = tuning.battle;

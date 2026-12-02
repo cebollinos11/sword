@@ -10,7 +10,7 @@
  */
 import type { TuningData } from '../../tuning';
 import type { DelverFloorTuning, GalleryPiece } from '../../tuning/delver';
-import type { Brush, Doors, Rect, Side } from '../../mapEditor/source';
+import type { Brush, Doors, Rect, Side } from '../../map/source';
 import { runPick } from '../runPick';
 import { framedRoom, frameHalf, ROOM_FRAMES, type DrawnRoom } from '../../tuning/delverRooms';
 import { CENTRE_CLEAR, CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, CROSS_HALF, DAIS_DEPTH, DAIS_HALF, DAIS_RISE, DAIS_STEP, DAIS_STEP_HALF, DECK_MIN, DECK_POST, doorSpan, DOOR_LANE, DOOR_SIDE, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, GALLERY_STOREY, GRID_STEP, HALL_STOREY, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, LEDGE_WIDE, LEVEL_RISE, MARKER_KEEP, MAX_SLOPE, MIN_LEG, NOTCH_MIN, PASSAGE_CLEAR, PEDESTAL_GAP, PILLARS_MIN, PILLAR_HALF, PIT_APPROACH, PIT_LONG, PIT_MIN, PIT_RIM, PIT_WIDE, RING_BAND, RIVER_BANK, SPAWN_OFFSET, SPIRAL_FOOT, SPIRAL_HALF, SPLIT_CUT, STAIRS_HALF, STEP_WIDTH, TIER_MIN, TROUGH_MIN, UPHILL_FOOT, UPHILL_TOP, WALL_GAP } from './dims';

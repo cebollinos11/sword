@@ -12,7 +12,7 @@ import { quickCheckSource } from './quickCheckCli';
 import { sampleSource } from './sample.testdata';
 import { MapEditorSession, sourceFileText } from './session';
 import { StuckMeter } from './stuck';
-import { MapCompileError } from './compile';
+import { MapCompileError } from '../map/compile';
 
 const base = loadTuningData();
 const NAME = 'sample';

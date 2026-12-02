@@ -5,7 +5,7 @@
 import { expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, stepMatch } from '../sim';
-import { compileMap } from './compile';
+import { compileMap } from '../map/compile';
 import { sampleSource } from './sample.testdata';
 
 const base = loadTuningData();

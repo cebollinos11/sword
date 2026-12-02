@@ -30,9 +30,9 @@ import {
   type Intent,
   type MatchState,
 } from '../sim';
-import { compileMap, mapFileText } from './compile';
+import { compileMap, mapFileText } from '../map/compile';
 import { delverSpikeSource, SPIKE_PASSAGES, SPIKE_ROOMS } from './delverSpike.testdata';
-import { parseMapSource } from './source';
+import { parseMapSource } from '../map/source';
 
 const base = loadTuningData();
 const NAME = 'delverspike';

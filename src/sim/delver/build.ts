@@ -3,8 +3,8 @@
  * built at the Floor's own cell. Pure, and rebuilt from (Run seed, Floor) on every peer; the Battlefield and the fields are caches
  * derived from the plan, never stored in the Simulation.
  */
-import { compileMap } from '../../mapEditor/compile';
-import type { MapSource } from '../../mapEditor/source';
+import { compileMap } from '../../map/compile';
+import type { MapSource } from '../../map/source';
 import type { BattleMapTuning, BattleTuning, TuningData } from '../../tuning';
 import { battlefieldOf, type Battlefield } from '../battlefield';
 import { destinationFields, type DestinationFields } from '../destinations';

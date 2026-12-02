@@ -8,11 +8,11 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { TuningDataError } from '../tuning/validate';
 import { checkMap, mirrorIssues } from './checks';
-import { compileDraft, compileMap, mapFileText } from './compile';
-import { brushesTwin, inMirrorOrder, mirrorOrder, turnBrush, turnObjective, turnProp } from './mirror';
+import { compileDraft, compileMap, mapFileText } from '../map/compile';
+import { brushesTwin, inMirrorOrder, mirrorOrder, turnBrush, turnObjective, turnProp } from '../map/mirror';
 import { GROUND, sampleSource, withBrushes } from './sample.testdata';
 import { blankSource, MapEditorSession, sourceFileText } from './session';
-import { parseMapSource, type Brush, type MapSource, type Rect } from './source';
+import { parseMapSource, type Brush, type MapSource, type Rect } from '../map/source';
 
 const tuning = loadTuningData();
 const battle = tuning.battle;
