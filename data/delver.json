@@ -84,8 +84,10 @@
     { "name": "Uruk", "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
       { "difficulty": "Beginner", "hp": 80 },
       { "difficulty": "Skilled", "hp": 95 },
-      { "difficulty": "Expert", "hp": 110 },
-      { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "quirks": [], "hp": 250 }
+      { "difficulty": "Expert", "hp": 110 }
+    ] },
+    { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "variants": [
+      { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250 }
     ] },
     { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoDaggers"], "variants": [
       { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
@@ -106,6 +108,16 @@
       { "difficulty": "Beginner", "hp": 70 },
       { "difficulty": "Skilled", "hp": 85 },
       { "difficulty": "Expert", "hp": 100, "relics": ["Iron Plate"] }
+    ] },
+    { "name": "Croc", "body": "croc", "weapon": "Halberd", "rarity": "rare", "minTier": 2, "style": "Aggressive", "engageReach": 2.2, "variants": [
+      { "difficulty": "Beginner", "hp": 65 },
+      { "difficulty": "Skilled", "hp": 80 },
+      { "difficulty": "Expert", "hp": 95 }
+    ] },
+    { "name": "Vampiress", "body": "vampiress", "weapon": "Longsword", "rarity": "rare", "style": "Showoff", "variants": [
+      { "difficulty": "Beginner", "hp": 45 },
+      { "difficulty": "Skilled", "hp": 55 },
+      { "difficulty": "Expert", "hp": 70 }
     ] }
   ],
   "warbands": [
