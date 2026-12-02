@@ -11,6 +11,7 @@ import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, re
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
 import { rarityTint } from './rarityColours';
 import { MAX_MARKS, type BladeMark } from './bladeBlood';
+import type { StrikeLook } from './strike';
 import { bodyBloodShader, bodyBloodUniforms, restFrames, setBodyBlood, type BodyMark } from './bodyBlood';
 import { boneFrames, type BodyBone, type BoneFrame } from './bodyRig';
 import { setDitherFade } from './dither';
@@ -59,6 +60,9 @@ function boneRadius(a: JointName, b: JointName): number {
  * back hook over the Head; a hammer: shaft and a rectangular head across the tip; a flail: shaft, chain and a spiked
  * ball, the ball's centre on the Head's). It only reads poses.
  */
+/** The colour of a blow's flash on the body (`setStrike`): white-hot, a touch warm. */
+const HIT_FLASH_COLOUR = new THREE.Color(1, 0.9, 0.78);
+
 export class FighterView {
   readonly root = new THREE.Group();
   private readonly skeleton = new THREE.Group();
@@ -247,6 +251,15 @@ export class FighterView {
     this.skeleton.visible = on && !this.model;
     if (this.model) this.model.root.visible = on && !this.inPieces;
     if (this.cut) this.cut.body.root.visible = on && this.inPieces;
+  }
+
+  /**
+   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none) over the whole body, and the model, Weapon and all,
+   * drawn `look.offset` off its place (the shudder). Drawing only: it never moves the Fighter.
+   */
+  setStrike(look: StrikeLook): void {
+    this.woundUniforms.uHitFlash.value.setRGB(HIT_FLASH_COLOUR.r * look.flash, HIT_FLASH_COLOUR.g * look.flash, HIT_FLASH_COLOUR.b * look.flash);
+    this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
   }
 
   /** How much of it shows, 0 (none) to 1 (all): between them it is dithered (`dither.ts`), crossfading with a Soldier's impostor. */

@@ -25,6 +25,11 @@ const WHIRL_TAKEN = 0.6;
 const WHIRL_NUDGED = 0.25;
 /** ...and for the spinner's own Whirlwind landing (once a Tick, however many it hits). */
 const WHIRL_DEALT = 0.25;
+/** ...for having an Attack Blocked, for Blocking one (more when it is a Heavy Blow), and for a Block Break (on the defender). */
+const BLOCKED = 0.3;
+const BLOCKING = 0.22;
+const BLOCKING_HEAVY = 0.45;
+const BLOCK_BROKEN = 0.75;
 /** How fast the shake dies away: per second, so a full shake lasts this many times less than a second. */
 const DECAY = 1.6;
 /** At full shake (and strength 1): the camera's sway sideways and up (m) and its roll (radians). */
@@ -47,6 +52,8 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
     }
     if (e.type === 'Hit' && e.defender === me) impulses.push(e.heavy ? HEAVY_TAKEN : HIT_TAKEN);
     else if (e.type === 'Hit' && e.attacker === me) impulses.push(e.heavy ? HEAVY_DEALT : HIT_DEALT);
+    else if (e.type === 'Block' && e.defender === me) impulses.push(e.broken ? BLOCK_BROKEN : e.heavy ? BLOCKING_HEAVY : BLOCKING);
+    else if (e.type === 'Block' && e.attacker === me && !e.whirlwind) impulses.push(BLOCKED);
     else if (e.type === 'Chamber' && e.attacker === me) impulses.push(CHAMBERED);
     else if (e.type === 'Chamber' && e.chamberer === me) impulses.push(CHAMBERING);
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Knockdown') impulses.push(KNOCKED_DOWN);

@@ -350,7 +350,8 @@ function settleBodies(
   );
   const positions = new Map(living.map((i, k) => [i, resolved[k]!]));
   return fighters.map((f, i) => {
-    if (!inDuel(f)) return f;
+    // A Fighter frozen by Hit-stop holds where it is: pushed by no one, its Gait and pose as they were.
+    if (!inDuel(f) || before[i]!.hitStop) return f;
     const own = fighterTuning(tuning, f);
     const grounded = settleGround(before[i]!, { ...f, position: positions.get(i)! }, arena, own);
     const landed = before[i]!.air && !grounded.air ? land(before[i]!, grounded, i, fighting, own, emit) : grounded;
@@ -358,6 +359,44 @@ function settleBodies(
     const moved = propAgainstWall(before[i]!, landed, arena, own);
     const settled = { ...moved, gait: updateGait(before[i]!, moved, i, own, arena, emit) };
     return withPose(settled, tuning);
+  });
+}
+
+/** A Fighter frozen by Hit-stop this Tick: nothing about it changes but one Tick off the freeze (stripped, never stored, at zero). */
+function thaw(f: FighterState): FighterState {
+  const { hitStop, ...rest } = f;
+  return hitStop && hitStop.ticks > 1 ? { ...rest, hitStop: { ticks: hitStop.ticks - 1 } } : rest;
+}
+
+/**
+ * Hit-stop: each Hit (`fighter.hitStop.hit`, or `heavy` for a Heavy Blow) and each Block (`block`, or `heavy` for a Block Break) this
+ * Tick freezes both its attacker and its defender for that many Ticks, from next Tick on; a longer freeze already running is kept.
+ * A teammate's harmless touch freezes no one, and a Whirlwind's blow freezes only the struck (the spinner spins on).
+ */
+function applyHitStop(fighters: FighterState[], events: readonly SimEvent[], tuning: TuningData): FighterState[] {
+  const stop = tuning.fighter.hitStop;
+  if (!stop) return fighters;
+  const ticks = new Map<number, number>();
+  const freeze = (i: number, n: number) => {
+    if (n > 0) ticks.set(i, Math.max(ticks.get(i) ?? 0, n));
+  };
+  for (const e of events) {
+    if (e.type === 'Hit') {
+      if (e.damage <= 0) continue;
+      const n = e.heavy ? stop.heavy : stop.hit;
+      freeze(e.defender, n);
+      if (!e.whirlwind) freeze(e.attacker, n);
+    } else if (e.type === 'Block') {
+      const n = e.broken ? stop.heavy : stop.block;
+      freeze(e.defender, n);
+      if (!e.whirlwind) freeze(e.attacker, n);
+    }
+  }
+  if (ticks.size === 0) return fighters;
+  return fighters.map((f, i) => {
+    const n = ticks.get(i);
+    if (n === undefined || !inDuel(f)) return f;
+    return { ...f, hitStop: { ticks: Math.max(n, f.hitStop?.ticks ?? 0) } };
   });
 }
 
@@ -409,7 +448,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const arena = arenaOf(tuning, state.arena);
   let fighters = settleBodies(
     state.fighters,
-    state.fighters.map((f, i) => (!inDuel(f) ? f : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit))),
+    state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit))),
     tuning,
     arena,
     fighting,
@@ -434,6 +473,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   }
   // A body knocked down and still pushed knocks down whoever it runs into (a Chain Knockdown), after every blow this Tick has landed.
   if (fighting) fighters = resolveChainKnockdowns(state.fighters, fighters, tuning, emit);
+  // Every blow landed or Blocked this Tick freezes its attacker and defender (Hit-stop), from next Tick on.
+  if (fighting) fighters = applyHitStop(fighters, events, tuning);
   const daggers = [...flying, ...thrown];
   if (fighting)
     fighters = fighters.map((f) => {

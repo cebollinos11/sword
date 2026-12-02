@@ -176,7 +176,8 @@ describe('Whirlwind contacts: Blocks', () => {
     expect(at.fighters[1]!.blockImpact).toEqual(startBlockImpact(at.fighters[0]!, at.fighters[1]!, 'Left', ref().speed, base));
     expect(at.fighters[1]!.hp).toBe(base.fighter.maxHp);
     const from = r.seen[k - 1]!.state.fighters[1]!.position;
-    const settled = r.seen[k + base.whirlwind.blockSlideTicks + 1]!.state;
+    // The slide plays out once the Block's Hit-stop has thawed.
+    const settled = r.seen[k + (base.fighter.hitStop?.block ?? 0) + base.whirlwind.blockSlideTicks + 1]!.state;
     expect(dist(settled.fighters[1]!.position, from)).toBeGreaterThan(base.whirlwind.blockSlide * 0.8);
     expect(dist(settled.fighters[1]!.position, from)).toBeLessThan(base.whirlwind.blockSlide * 1.1);
     expect(settled.fighters[1]!.position.x).toBeGreaterThan(from.x);
@@ -193,7 +194,7 @@ describe('Whirlwind contacts: Blocks', () => {
     expect(r.hits).toEqual([]);
   });
 
-  it('a Dagger Blocking a Whirlwind blow strong enough to break it is Block Broken as usual: knocked down, no damage, the spinner unharmed', () => {
+  it('a Dagger Blocking a Whirlwind blow strong enough to break it is Block Broken as usual: knocked down, no damage from that blow, the spinner unharmed', () => {
     // A Whirlwind blow counts at the Weapon's reference speed, so its strength is `dealt` × `taken`. A Longsword's (1.56) stays under
     // the Dagger's bar: lower the bar just under it, as the Block Break tests do for a swing, and the rule is the usual one.
     const attacker = 'Longsword';
@@ -210,8 +211,12 @@ describe('Whirlwind contacts: Blocks', () => {
     expect(block.broken).toBe(true);
     expect(at.fighters[1]!.action.kind).toBe('Knockdown');
     expect(at.fighters[1]!.hp).toBe(base.fighter.maxHp);
-    expect(probe.hits).toEqual([]);
+    // The Block Break itself lands no Hit. (Held in place by the Block Break's Hit-stop while the spinner spins on, the
+    // knocked-down Dagger can be met again on a later turn: that is the Hit-stop, not the Block Break.)
+    expect(at.events.filter((e) => e.type === 'Hit')).toEqual([]);
+    expect(probe.hits.every((h) => h.attacker === 0)).toBe(true);
     expect(spinner(at).action.kind).toBe('Whirlwind');
+    expect(spinner(at).hp).toBe(base.fighter.maxHp);
   });
 
   it('at the default bar, a Halberd or Sledge Hammer Whirlwind (2.34) breaks a Dagger Block, a Longsword one (1.56) does not', () => {

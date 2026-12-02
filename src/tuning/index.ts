@@ -99,6 +99,18 @@ export interface FighterTuning {
   readonly backwardWalkFactor: number;
   /** How far a cut reaches through a body it fells (Dismemberment). Render-only: it never changes an outcome. */
   readonly dismember: DismemberTuning;
+  /** Hit-stop: Ticks the attacker and the defender of a blow freeze for. Absent: no Hit-stop. */
+  readonly hitStop?: HitStopTuning;
+}
+
+/** Hit-stop (data/fighter.json `hitStop`): how many Ticks a blow freezes its attacker and defender for. */
+export interface HitStopTuning {
+  /** A Hit that is not a Heavy Blow. */
+  readonly hit: number;
+  /** A Heavy Blow's Hit, or a Block Break. */
+  readonly heavy: number;
+  /** A Block (a Heavy Blow's too, unless it breaks the Block). */
+  readonly block: number;
 }
 
 /** Dismemberment (data/fighter.json `dismember`): which bones the cut recorded in a Death severs. */
@@ -120,6 +132,11 @@ function parseDismember(raw: unknown): DismemberTuning {
   const maxCuts = positiveNumber(d, 'maxCuts', 'fighter.dismember');
   if (!Number.isInteger(maxCuts)) throw new TuningDataError('fighter.dismember: "maxCuts" must be a whole number');
   return { carry: positiveNumber(d, 'carry', 'fighter.dismember'), speed: positiveNumber(d, 'speed', 'fighter.dismember'), maxCuts };
+}
+
+function parseHitStop(raw: unknown): HitStopTuning {
+  const h = record(raw, 'fighter.hitStop');
+  return { hit: wholeTicks(h, 'hit', 'fighter.hitStop'), heavy: wholeTicks(h, 'heavy', 'fighter.hitStop'), block: wholeTicks(h, 'block', 'fighter.hitStop') };
 }
 
 /** Height, falling and jumping (data/fall.json): how Fighters stand on, step between and fall onto Walk Surfaces. */
@@ -1075,6 +1092,7 @@ export function parseTuningData(raw: unknown): TuningData {
       backwardWalkFactor: positiveNumber(f, 'backwardWalkFactor', 'fighter'),
       lyingHitFactor: positiveNumber(f, 'lyingHitFactor', 'fighter'),
       dismember: parseDismember(f.dismember),
+      ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
     },
     arena: parseArenaSelection(root.arena, arenas),
     arenas,

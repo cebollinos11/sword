@@ -1,0 +1,107 @@
+/**
+ * How a blow reads on the struck Fighter's body: a hot flash over its whole body (a Hit) and a shudder of its drawn model along the
+ * blow while Hit-stop holds it frozen (a Hit, a Block, a Block Break). Like the other impact effects it lives outside the Simulation and
+ * only listens to its events (ADR 0001): it never moves a Fighter, only where its model is drawn. Timed in Ticks from the blow, so a
+ * replay or a rollback draws it the same; only the shudder's wobble runs on wall time, so it moves while the Fighter is frozen.
+ */
+import type { SimEvent, Vec3 } from '../sim';
+import type { HitStopTuning } from '../tuning';
+
+/** One blow on a Fighter: the Duel Tick it landed on, how long it froze the Fighter, and how it should read. */
+interface Strike {
+  readonly tick: number;
+  readonly freeze: number;
+  /** Peak body flash, 0..1+ (0: none, as for a Block). */
+  readonly flash: number;
+  /** Peak shudder, metres. */
+  readonly shudder: number;
+  /** Unit horizontal direction the blow travelled (the shudder's axis). */
+  readonly x: number;
+  readonly z: number;
+}
+
+/** The struck body's look this frame: how hot its flash is (0: none) and how far its model is drawn off its place. */
+export interface StrikeLook {
+  readonly flash: number;
+  readonly offset: Vec3;
+}
+
+export const NO_STRIKE: StrikeLook = Object.freeze({ flash: 0, offset: Object.freeze({ x: 0, y: 0, z: 0 }) });
+
+/** Body flash at the peak of a Hit, and of a Heavy Blow (or a Block Break). */
+const HIT_FLASH = 0.3;
+const HEAVY_FLASH = 0.5;
+/** Shudder (m) at its start, for a Hit, a Heavy Blow (or a Block Break) and a Block. */
+const HIT_SHUDDER = 0.035;
+const HEAVY_SHUDDER = 0.06;
+const BLOCK_SHUDDER = 0.02;
+/** Ticks the flash holds at its peak before it fades. */
+const FLASH_HOLD = 2;
+/** The flash fades out over the rest of the freeze, but over no fewer Ticks than this (a short freeze). */
+const FLASH_MIN_FADE = 4;
+/** Ticks the shudder rings on after the freeze ends. */
+const SHUDDER_TAIL = 3;
+/** How fast the shudder rattles back and forth (Hz). */
+const SHUDDER_HZ = 28;
+/** Freeze (Ticks) a blow is drawn with when the Tuning Data has no Hit-stop. */
+const NO_FREEZE = 0;
+
+/** The strike each Tick's events leave on each struck Fighter (indexed by Fighter). Pure, so it is tested headlessly. */
+export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitStopTuning | undefined): Map<number, Strike> {
+  const out = new Map<number, Strike>();
+  for (const e of events) {
+    if (e.type === 'Hit') {
+      if (e.damage <= 0) continue;
+      const heavy = e.heavy;
+      const dir = flat(e.travel);
+      out.set(e.defender, { tick, freeze: (heavy ? stop?.heavy : stop?.hit) ?? NO_FREEZE, flash: heavy ? HEAVY_FLASH : HIT_FLASH, shudder: heavy ? HEAVY_SHUDDER : HIT_SHUDDER, ...dir });
+    } else if (e.type === 'Block') {
+      const broken = e.broken === true;
+      if (out.has(e.defender)) continue;
+      out.set(e.defender, { tick, freeze: (broken ? stop?.heavy : stop?.block) ?? NO_FREEZE, flash: broken ? HEAVY_FLASH * 0.6 : 0, shudder: broken || e.heavy ? HEAVY_SHUDDER : BLOCK_SHUDDER, x: 0, z: 0 });
+    }
+  }
+  return out;
+}
+
+/** A travel direction flattened onto the floor and normalised (none: shudder sideways in x). */
+function flat(travel: Vec3 | undefined): { x: number; z: number } {
+  const len = travel ? Math.hypot(travel.x, travel.z) : 0;
+  return len < 1e-6 ? { x: 1, z: 0 } : { x: travel!.x / len, z: travel!.z / len };
+}
+
+/** The look a strike gives its body at Duel Tick `tick` (fractional, between Ticks) and wall time `seconds`. */
+export function strikeLook(s: Strike, tick: number, seconds: number): StrikeLook {
+  const age = tick - s.tick;
+  if (age < 0) return NO_STRIKE;
+  const fade = Math.max(FLASH_MIN_FADE, s.freeze - FLASH_HOLD);
+  const flash = s.flash * (age <= FLASH_HOLD ? 1 : Math.max(0, 1 - (age - FLASH_HOLD) / fade));
+  const span = s.freeze + SHUDDER_TAIL;
+  const ring = age < span ? s.shudder * (1 - age / span) : 0;
+  const w = ring * Math.sin(seconds * SHUDDER_HZ * 2 * Math.PI);
+  // A Block has no blow direction of its own: it rattles sideways and up a little instead.
+  const blocky = s.x === 0 && s.z === 0;
+  const offset = { x: blocky ? w : s.x * w, y: blocky ? w * 0.3 : 0, z: blocky ? 0 : s.z * w };
+  return flash <= 0 && ring <= 0 ? NO_STRIKE : { flash, offset };
+}
+
+/**
+ * The latest strike on each Fighter. `onTick` after each step (ImpactEffects calls it, once per Tick), `seek` when the loop jumps,
+ * and `lookOf` for each Fighter drawn.
+ */
+export class Strikes {
+  private readonly last = new Map<number, Strike>();
+
+  onTick(tick: number, events: readonly SimEvent[], stop: HitStopTuning | undefined): void {
+    for (const [i, s] of strikesOf(tick, events, stop)) this.last.set(i, s);
+  }
+
+  seek(): void {
+    this.last.clear();
+  }
+
+  lookOf(fighter: number, tick: number, seconds: number): StrikeLook {
+    const s = this.last.get(fighter);
+    return s ? strikeLook(s, tick, seconds) : NO_STRIKE;
+  }
+}

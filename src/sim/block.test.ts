@@ -158,7 +158,8 @@ describe('Stagger', () => {
       // The same Hit on the same Tick, and the Stagger lasts exactly as long as before.
       expect(hitsOf(before)).toEqual(hitsOf(run));
       expect(staggerTicks(run)).toBe(staggerTicks(before));
-      expect(staggerTicks(run)).toBe(secondsToTicks(stagger.duration));
+      // Plus the Hit-stop: the struck Fighter holds its Stagger, frozen, before playing it out.
+      expect(staggerTicks(run)).toBe(secondsToTicks(stagger.duration) + (tuning.fighter.hitStop?.hit ?? 0));
     }
   });
 
@@ -174,7 +175,8 @@ describe('Stagger', () => {
     // A slow, long ring so the bounce is plain to measure, whatever the shipped defaults.
     const ringing = { ...tuning, block: { ...tuning.block, impactFrequency: 5, impactDuration: 0.45 } };
     const run = runDuel(ringing, { placements: placements(1.3), a: attack('Overhead'), b: block('Overhead', 200) });
-    const t = eventsOf(run, 'Block')[0]!.tick;
+    // The Block Impact plays once the Block's Hit-stop has thawed.
+    const t = eventsOf(run, 'Block')[0]!.tick + (tuning.fighter.hitStop?.block ?? 0);
     const settle = secondsToTicks(ringing.block.impactDuration);
     const held = run.states[t + settle + 5]!.fighters[1]!;
     expect(held.blockImpact).toBeUndefined();

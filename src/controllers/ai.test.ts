@@ -1471,15 +1471,15 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
   });
 
   /** An AI (Fighter 1, `difficulty`) against a dummy (Fighter 0) that stands `gap` away looking at it, stepped a Tick at a time; its memory before each Tick. */
-  function onDummy(difficulty: AiDifficulty, ticks: number, gap = 2, seed = 1) {
-    const ai = createAiController(tough, difficulty);
+  function onDummy(difficulty: AiDifficulty, ticks: number, gap = 2, seed = 1, tuning: TuningData = tough) {
+    const ai = createAiController(tuning, difficulty);
     const dummy = scriptedController(hold(ticks, { face: 0 }));
-    let s = createInitialState(tough, seed, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: gap }, facing: Math.PI }]);
+    let s = createInitialState(tuning, seed, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: gap }, facing: Math.PI }]);
     const states = [s];
     const memory: Memory[] = [];
     for (let t = 0; t < ticks; t++) {
       memory.push(ai.save!() as Memory);
-      s = runControllers(tough, s, [dummy, ai], 1).final;
+      s = runControllers(tuning, s, [dummy, ai], 1).final;
       states.push(s);
     }
     return { states, memory };
@@ -1595,11 +1595,13 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
 
   it('idleLife: it varies its spacing, stops circling and pauses now and then, where without it it circles steadily', () => {
     const calm = { ...aiDifficulty(repo, 'Skilled'), aggression: 0, kickRate: 0, throwRate: 0, pressure: 0, caution: 0 };
+    // Without Hit-stop: a Fighter frozen by a stray blow would count as standing still, and its few Ticks reshuffle the run.
+    const { hitStop: _, ...unfrozen } = tough.fighter;
     const life = (idleLife: number) => {
       let still = 0;
       const gaps: number[] = [];
       for (let seed = 1; seed <= 3; seed++) {
-        const { states } = onDummy({ ...calm, idleLife }, 1500, 2, seed);
+        const { states } = onDummy({ ...calm, idleLife }, 1500, 2, seed, { ...tough, fighter: unfrozen });
         for (let t = 300; t < states.length; t++) {
           if (at(states[t]!, 1, 1) === 0 && states[t]!.fighters[1]!.position.x === states[t - 1]!.fighters[1]!.position.x && states[t]!.fighters[1]!.position.z === states[t - 1]!.fighters[1]!.position.z) still++;
           gaps.push(at(states[t]!, 0, 1));
@@ -1718,7 +1720,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
     const expert = { ...aiDifficulty(repo, 'Expert'), rhythm: 1, reactionJitter: 1, humanMistakes: 1, idleLife: 1, jumpStep: 1 };
     const ai = createAiController(repo, expert, 'Tricky');
     const script = scriptedController(Array.from({ length: 12 }, () => [...wait(40), ...attack('Left', 20)]).flat());
-    let s = createInitialState(repo, 6, duelPlacements(1.8));
+    // Seed 2: with Hit-stop's pacing, seed 6 no longer brings all three about at once.
+    let s = createInitialState(repo, 2, duelPlacements(1.8));
     let saved: unknown = null;
     for (let t = 0; t < 600 && saved === null; t++) {
       s = runControllers(repo, s, [script, ai], 1).final;

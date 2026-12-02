@@ -182,11 +182,13 @@ export interface BodyBloodUniforms {
   readonly uBloodCount: { value: number };
   readonly uBloodA: { readonly value: THREE.Vector4[] };
   readonly uBloodB: { readonly value: THREE.Vector4[] };
+  /** A blow's flash over the whole body (`strike.ts`): the glow added on top of everything, black for none. */
+  readonly uHitFlash: { readonly value: THREE.Color };
 }
 
 export function bodyBloodUniforms(): BodyBloodUniforms {
   const list = (): THREE.Vector4[] => Array.from({ length: MAX_WOUNDS }, () => new THREE.Vector4());
-  return { uBloodCount: { value: 0 }, uBloodA: { value: list() }, uBloodB: { value: list() } };
+  return { uBloodCount: { value: 0 }, uBloodA: { value: list() }, uBloodB: { value: list() }, uHitFlash: { value: new THREE.Color(0, 0, 0) } };
 }
 
 /**
@@ -286,9 +288,9 @@ export function bodyBloodShader(material: THREE.Material, uniforms: BodyBloodUni
   patchShader(material, 'bodyBlood', (shader) => {
     Object.assign(shader.uniforms, uniforms, { uBloodColour: { value: BLOOD } });
     shader.vertexShader = `${VERTEX_PARS}\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`);
-    shader.fragmentShader = `uniform vec3 uBloodColour;\n${FRAGMENT_PARS}\n${shader.fragmentShader}`
+    shader.fragmentShader = `uniform vec3 uBloodColour;\nuniform vec3 uHitFlash;\n${FRAGMENT_PARS}\n${shader.fragmentShader}`
       .replace('#include <map_fragment>', '#include <map_fragment>\n  float bodyBloodHere = bodyBlood();\n  diffuseColor.rgb = mix(diffuseColor.rgb, uBloodColour, bodyBloodHere * 0.94);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uBloodColour * (0.18 * bodyBloodHere);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uBloodColour * (0.18 * bodyBloodHere) + uHitFlash;');
   });
 }
 

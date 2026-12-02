@@ -11,6 +11,7 @@ import { BodyBlood } from './bodyBlood';
 import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
 import type { DrawnPose } from './fighterView';
 import { goreEnabled } from './gore';
+import { Strikes } from './strike';
 
 /** A burst at a contact point (a Heavy Blow's Hit bursts bigger). `strength` is 0..1, from the Blade Speed at contact. */
 export interface ImpactBurst {
@@ -154,15 +155,15 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
   },
   // Fast bright streaks off the steel.
   Block: {
-    colours: [0xffffff, 0xfff2a0, 0xffd040],
+    colours: [0xffffff, 0xfff2a0, 0xffd040, 0xffa020],
     flashColour: 0xfff8d0,
-    count: 12,
-    speed: 4.5,
-    size: [0.012, 0.09],
-    life: 0.28,
+    count: 26,
+    speed: 5.5,
+    size: [0.014, 0.14],
+    life: 0.42,
     gravity: 4,
-    flashRadius: 0.22,
-    flashLife: 0.09,
+    flashRadius: 0.36,
+    flashLife: 0.13,
   },
   // Steel sliding along steel: more and longer streaks than a Block, flung harder, cold blue-white, under a wide flash.
   Chamber: {
@@ -220,6 +221,8 @@ export class ImpactEffects {
   readonly blades: BladeBlood;
   /** The blood on each Fighter's body (the Renderer draws it on the body). */
   readonly bodies: BodyBlood;
+  /** Each Fighter's latest blow, for its body's flash and shudder (the Renderer draws them on the body). */
+  readonly strikes = new Strikes();
   private lastTick = -Infinity;
   /** Each body in pieces' time since its Death as last drawn (`DrawnPose.since`), so its stumps gush for the time gone by since. */
   private readonly bled: (number | undefined)[] = [];
@@ -253,6 +256,7 @@ export class ImpactEffects {
       this.bodies.onTick(tick, duel, tuning);
     }
     for (const b of impactBursts(duel, this.tuning)) this.burst(b);
+    this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop);
     for (const d of dustPuffs(tick, duel)) this.puff(d);
   }
 
@@ -262,6 +266,7 @@ export class ImpactEffects {
     this.blood.seek(tick);
     this.blades.seek(tick);
     this.bodies.seek(tick);
+    this.strikes.seek();
     this.lastTick = tick;
     this.bled.length = 0;
     this.sought = true;
