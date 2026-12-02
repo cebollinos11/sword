@@ -1,0 +1,142 @@
+/**
+ * `planFloor`'s step 7c (docs/plans/delver.md, Stage 7b): each plain Hall's shape (notches or a ring's core) and its pillars.
+ */
+import type { Rect } from '../../../map/source';
+import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, DOOR_LANE, DOOR_SIDE, GRID_STEP, MARKER_KEEP, NOTCH_MIN, PILLARS_MIN, PILLAR_HALF, RING_BAND, WALL_GAP } from '../dims';
+import { apartBy, ev, type Pt } from '../geometry';
+import type { HallShape, PillarLayout } from '../plan';
+import type { FloorBuilder } from './builder';
+import { SALT } from './salt';
+
+/**
+ * 7c. Shapes and pillars (docs/plans/delver.md, Stage 7b), after the kinds so the patrol points and markers read the final centres. A Hall with a
+ * gallery, a feature (a split, a pit or a dais) or lava is neither shaped nor pillared. A shape is cut out of the Hall's rect by solids: notches in its corners (L, T, cross) or a core (ring).
+ */
+export function shapeHalls(b: FloorBuilder): void {
+  const { t, halls, galleryOf, featureOf, lavaOf, half, pick, byWeight } = b;
+  const n = halls.length;
+  b.hallShape = new Array<HallShape>(n).fill('rect');
+  const hallShape = b.hallShape;
+  b.hallSolids = halls.map(() => []);
+  const hallSolids = b.hallSolids;
+  b.hallPillars = halls.map(() => []);
+  const hallPillars = b.hallPillars;
+  b.hallLayout = new Array<PillarLayout | undefined>(n).fill(undefined);
+  const hallLayout = b.hallLayout;
+  // A corner's two sides (n 0, e 1, s 2, w 3) in corner order NE, SE, SW, NW; a T's side (n, e, s, w) notches the two corners that share it.
+  const CORNER_SIDES = [[0, 1], [2, 1], [2, 3], [0, 3]] as const;
+  const T_CORNERS = [[0, 3], [0, 1], [1, 2], [2, 3]] as const;
+  const evenDown = (v: number): number => 2 * Math.floor(v / 2);
+  const evenUp = (v: number): number => 2 * Math.ceil(v / 2);
+  halls.forEach((hall, h) => {
+    if (galleryOf[h] || featureOf[h] || lavaOf[h]) return;
+    const r = hall.rect;
+    const hw = (r.x1 - r.x0) / 2;
+    const hd = (r.z1 - r.z0) / 2;
+    // The doorway of a slot holding a Passage, with DOOR_SIDE m to each side: where a notch may not stand and a pillar may not enter.
+    const spans = hall.slots.filter((sl) => sl.p !== -1).map((sl) => ({ d: sl.d, lo: sl.line - half - DOOR_SIDE, hi: sl.line + half + DOOR_SIDE }));
+    let shape: HallShape = 'rect';
+    let solids: Rect[] = [];
+    if (pick(h, SALT.shape, 100) < t.shapes.percent) {
+      const kinds: HallShape[] = ['L', 'T', 'cross', 'ring'];
+      const want = kinds[byWeight(h, SALT.shapeKind, [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring])]!;
+      if (want === 'ring') {
+        if (hw >= RING_BAND + 2 && hd >= RING_BAND + 2) {
+          const bandX = RING_BAND + 2 * pick(h, SALT.ringX, Math.floor((hw - 2 - RING_BAND) / 2) + 1);
+          const bandZ = RING_BAND + 2 * pick(h, SALT.ringZ, Math.floor((hd - 2 - RING_BAND) / 2) + 1);
+          shape = 'ring';
+          solids = [{ x0: hall.cx - (hw - bandX), z0: hall.cz - (hd - bandZ), x1: hall.cx + (hw - bandX), z1: hall.cz + (hd - bandZ) }];
+          hall.cz = r.z0 + bandZ / 2;
+        }
+      } else {
+        const capX = evenDown(hw - CENTRE_KEEP);
+        const capZ = evenDown(hd - CENTRE_KEEP);
+        if (capX >= NOTCH_MIN && capZ >= NOTCH_MIN) {
+          const nx = NOTCH_MIN + 2 * pick(h, SALT.notchX, (capX - NOTCH_MIN) / 2 + 1);
+          const nz = NOTCH_MIN + 2 * pick(h, SALT.notchZ, (capZ - NOTCH_MIN) / 2 + 1);
+          const corners: Rect[] = [
+            { x0: r.x1 - nx, z0: r.z1 - nz, x1: r.x1, z1: r.z1 },
+            { x0: r.x1 - nx, z0: r.z0, x1: r.x1, z1: r.z0 + nz },
+            { x0: r.x0, z0: r.z0, x1: r.x0 + nx, z1: r.z0 + nz },
+            { x0: r.x0, z0: r.z1 - nz, x1: r.x0 + nx, z1: r.z1 },
+          ];
+          // A notch passes the door check when, on each side its rect lies along, it covers no doorway's span (touching allowed).
+          const passes = (k: number): boolean =>
+            CORNER_SIDES[k]!.every((d) => {
+              const c = corners[k]!;
+              const [a, b] = d % 2 === 0 ? [c.x0, c.x1] : [c.z0, c.z1];
+              return spans.every((sp) => sp.d !== d || !(a < sp.hi && sp.lo < b));
+            });
+          const first = pick(h, SALT.shapeTurn, 4);
+          if (want === 'cross') {
+            if ([0, 1, 2, 3].every(passes)) {
+              shape = 'cross';
+              solids = corners;
+            }
+          } else if (want === 'L') {
+            for (let m = 0; m < 4; m++) {
+              const k = (first + m) % 4;
+              if (passes(k)) {
+                shape = 'L';
+                solids = [corners[k]!];
+                break;
+              }
+            }
+          } else {
+            for (let m = 0; m < 4; m++) {
+              const [c0, c1] = T_CORNERS[(first + m) % 4]!;
+              if (passes(c0) && passes(c1)) {
+                shape = 'T';
+                solids = [corners[c0]!, corners[c1]!];
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    hallShape[h] = shape;
+    hallSolids[h] = solids;
+
+    // Pillars: a Hall of shape rect, L, T or cross.
+    if (shape === 'ring' || pick(h, SALT.pillars, 100) >= t.pillars.percent) return;
+    const layout: PillarLayout = (['colonnade', 'grid'] as const)[byWeight(h, SALT.pillarLayout, [t.pillars.weights.colonnade, t.pillars.weights.grid])]!;
+    const cx = hall.cx;
+    const cz = hall.cz;
+    const centres: Pt[] = [];
+    if (layout === 'colonnade') {
+      const alongX = hw >= hd;
+      const [u0, u1, v0, v1, cu, cv] = alongX ? [r.x0, r.x1, r.z0, r.z1, cx, cz] : [r.z0, r.z1, r.x0, r.x1, cz, cx];
+      const vS = evenDown(cv - COLONNADE_ROW);
+      const vN = evenUp(cv + COLONNADE_ROW);
+      let rows = 0;
+      while (vS - 2 * rows - PILLAR_HALF >= v0 + WALL_GAP && vN + 2 * rows + PILLAR_HALF <= v1 - WALL_GAP) rows++;
+      if (rows === 0) return;
+      const o = 2 * pick(h, SALT.colonnadeRow, rows);
+      const along: number[] = [];
+      for (let c = ev(cu); c + PILLAR_HALF <= u1 - WALL_GAP; c += COLONNADE_STEP) if (c - PILLAR_HALF >= u0 + WALL_GAP) along.push(c);
+      for (let c = ev(cu) - COLONNADE_STEP; c - PILLAR_HALF >= u0 + WALL_GAP; c -= COLONNADE_STEP) if (c + PILLAR_HALF <= u1 - WALL_GAP) along.push(c);
+      for (const c of along) for (const v of [vS - o, vN + o]) centres.push(alongX ? { x: c, z: v } : { x: v, z: c });
+    } else {
+      const xs: number[] = [];
+      const zs: number[] = [];
+      for (let c = ev(cx) - GRID_STEP * Math.ceil((hw + GRID_STEP) / GRID_STEP); c <= r.x1; c += GRID_STEP) if (c - PILLAR_HALF >= r.x0 + WALL_GAP && c + PILLAR_HALF <= r.x1 - WALL_GAP) xs.push(c);
+      for (let c = ev(cz) - GRID_STEP * Math.ceil((hd + GRID_STEP) / GRID_STEP); c <= r.z1; c += GRID_STEP) if (c - PILLAR_HALF >= r.z0 + WALL_GAP && c + PILLAR_HALF <= r.z1 - WALL_GAP) zs.push(c);
+      for (const z of zs) for (const x of xs) centres.push({ x, z });
+    }
+    const keep: Rect = { x0: cx - MARKER_KEEP, z0: cz - MARKER_KEEP, x1: cx + MARKER_KEEP, z1: cz + MARKER_KEEP };
+    const lanes: Rect[] = spans.map((sp) =>
+      sp.d === 0 ? { x0: sp.lo, z0: r.z1 - DOOR_LANE, x1: sp.hi, z1: r.z1 }
+      : sp.d === 2 ? { x0: sp.lo, z0: r.z0, x1: sp.hi, z1: r.z0 + DOOR_LANE }
+      : sp.d === 1 ? { x0: r.x1 - DOOR_LANE, z0: sp.lo, x1: r.x1, z1: sp.hi }
+      : { x0: r.x0, z0: sp.lo, x1: r.x0 + DOOR_LANE, z1: sp.hi });
+    const kept = centres
+      .map((c): Rect => ({ x0: c.x - PILLAR_HALF, z0: c.z - PILLAR_HALF, x1: c.x + PILLAR_HALF, z1: c.z + PILLAR_HALF }))
+      .filter((q) => solids.every((so) => apartBy(q, so, WALL_GAP)) && apartBy(q, keep, 0) && lanes.every((ln) => apartBy(q, ln, 0)))
+      .sort((a, b) => a.z0 - b.z0 || a.x0 - b.x0);
+    if (kept.length >= PILLARS_MIN) {
+      hallPillars[h] = kept;
+      hallLayout[h] = layout;
+    }
+  });
+}

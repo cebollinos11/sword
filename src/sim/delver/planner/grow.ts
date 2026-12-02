@@ -1,0 +1,151 @@
+/**
+ * `planFloor`'s step 3 (docs/plans/delver.md, Stages 1 and 7a): the Halls on the lattice and the spanning tree's Passages, grown one Hall at a time,
+ * with the great halls and the turning Passages.
+ */
+import type { Rect } from '../../../map/source';
+import { PASSAGE_CLEAR } from '../dims';
+import { apartBy } from '../geometry';
+import { offDots, opposite } from '../lattice';
+import type { FloorBuilder, Slot, Turn } from './builder';
+import { SALT } from './salt';
+
+/** Places a one-cell Hall in cell `c`; its index. */
+function place(b: FloorBuilder, c: number): number {
+  const { cols, X, Z, halls, occupied, cellRect } = b;
+  const i = c % cols;
+  const j = Math.floor(c / cols);
+  const rect = cellRect(c);
+  const slots: Slot[] = [0, 1, 2, 3].map((d) => ({ d, cell: c, line: d % 2 === 0 ? X[i]! : Z[j]!, long: false, p: -1 }));
+  halls.push({ i, j, cx: X[i]!, cz: Z[j]!, rect, cells: [c], great: false, slots });
+  occupied[c] = halls.length - 1;
+  return halls.length - 1;
+}
+
+// A great hall over cells `lo` and `lo + 1` (k 'x') or `lo + cols` (k 'z'): centred between them along k, its half along k from `great.half` (the cells'
+// gaps keep `minPassage` from every cell beyond it, as a Hall does), and across it is a Hall's on the shared cell line.
+function greatRect(b: FloorBuilder, lo: number, k: 'x' | 'z'): Rect {
+  const { t, cols, gx, gz, X, Z, pick, limX, limZ } = b;
+  const hi = k === 'x' ? lo + 1 : lo + cols;
+  const i = lo % cols;
+  const j = Math.floor(lo / cols);
+  const span = t.great.half[1] - t.great.half[0] + 1;
+  const [g, mid, line, lk, lk2, across] = k === 'x' ? [gx[i]!, (X[i]! + X[i + 1]!) / 2, Z[j]!, limX(lo), limX(hi), limZ(lo)] : [gz[j]!, (Z[j]! + Z[j + 1]!) / 2, X[i]!, limZ(lo), limZ(hi), limX(lo)];
+  const cap = g / 2 + Math.min(lk, lk2, t.halfSize[1]);
+  const hl = offDots(Math.min(t.great.half[0] + pick(lo, SALT.greatLong, span), cap), mid, t.great.half[0], cap);
+  const ha = offDots(Math.min(t.halfSize[1], across), line, t.halfSize[0], across);
+  return k === 'x' ? { x0: mid - hl, z0: line - ha, x1: mid + hl, z1: line + ha } : { x0: line - ha, z0: mid - hl, x1: line + ha, z1: mid + hl };
+}
+
+/** Places a great hall over cells `lo` and its neighbour along `k`; its index. */
+function placeGreat(b: FloorBuilder, lo: number, k: 'x' | 'z'): number {
+  const { cols, X, Z, halls, occupied } = b;
+  const hi = k === 'x' ? lo + 1 : lo + cols;
+  const i = lo % cols;
+  const j = Math.floor(lo / cols);
+  const rect = greatRect(b, lo, k);
+  const sl = (d: number, cell: number, line: number, long: boolean): Slot => ({ d, cell, line, long, p: -1 });
+  // One slot on each short end (at the side's centre) and two on each long side, one on each cell's centre line, ordered n, e, s, w and by ascending cell.
+  const slots =
+    k === 'x'
+      ? [sl(0, lo, X[i]!, true), sl(0, hi, X[i + 1]!, true), sl(1, hi, Z[j]!, false), sl(2, lo, X[i]!, true), sl(2, hi, X[i + 1]!, true), sl(3, lo, Z[j]!, false)]
+      : [sl(0, hi, X[i]!, false), sl(1, lo, Z[j]!, true), sl(1, hi, Z[j + 1]!, true), sl(2, lo, X[i]!, false), sl(3, lo, Z[j]!, true), sl(3, hi, Z[j + 1]!, true)];
+  const cx = (rect.x0 + rect.x1) / 2;
+  const cz = (rect.z0 + rect.z1) / 2;
+  halls.push({ i, j, cx, cz, rect, cells: [lo, hi], great: true, slots });
+  occupied[lo] = halls.length - 1;
+  occupied[hi] = halls.length - 1;
+  return halls.length - 1;
+}
+
+/** 3. Growth: the spanning tree. A Boss Floor with great halls wanted starts with one (Hall 0, the Boss Hall). */
+export function placeHalls(b: FloorBuilder): void {
+  const { t, boss, cols, rows, cells, halls, passages, occupied, reserved, pick, stepCell, join, slotAt, turnsFrom, turnClear } = b;
+  const G = t.great.count[1] > 0 ? t.great.count[0] + pick(0, SALT.greatCount, t.great.count[1] - t.great.count[0] + 1) : 0;
+  // The Set Piece Gallery (dev only) grows along its path: from its first cell, each Hall joined to the one before.
+  const gallery = b.gallery;
+  const start = gallery ? gallery.path[0]! : pick(0, SALT.start, cells);
+  const startGreat = boss && G >= 1;
+  b.startGreat = startGreat;
+  if (startGreat) {
+    const k: 'x' | 'z' = pick(0, SALT.greatAxis, 2) === 0 ? 'x' : 'z';
+    const next = k === 'x' ? ((start % cols) + 1 < cols ? start + 1 : start - 1) : Math.floor(start / cols) + 1 < rows ? start + cols : start - cols;
+    placeGreat(b, Math.min(start, next), k);
+  } else {
+    place(b, start);
+  }
+  const wanted = startGreat ? G - 1 : G;
+  let greatPlaced = 0;
+  for (let step = 1; halls.length < t.rooms; step++) {
+    const near: { h: number; s: number; d: number; c1: number }[] = [];
+    const far: { h: number; s: number; d: number; c1: number; c2: number }[] = [];
+    const great: { h: number; s: number; d: number; c1: number; lo: number; k: 'x' | 'z' }[] = [];
+    const turns: Turn[] = [];
+    const greatDue = greatPlaced < wanted && step >= Math.floor(((greatPlaced + 1) * t.rooms) / (wanted + 1));
+    for (let h = 0; h < halls.length; h++) {
+      const hall = halls[h]!;
+      for (let sIdx = 0; sIdx < hall.slots.length; sIdx++) {
+        const slot = hall.slots[sIdx]!;
+        if (slot.p !== -1) continue;
+        const d = slot.d;
+        const c1 = stepCell(slot.cell, d);
+        if (c1 < 0) continue;
+        if (reserved[c1] || occupied[c1]! >= 0) continue;
+        if (gallery && (h !== halls.length - 1 || c1 !== gallery.path[halls.length])) continue;
+        near.push({ h, s: sIdx, d, c1 });
+        const c2 = stepCell(c1, d);
+        if (c2 >= 0 && !reserved[c2] && occupied[c2]! < 0) far.push({ h, s: sIdx, d, c1, c2 });
+        if (greatDue) {
+          // The great hall's second cell: along d first, then each perpendicular direction, inside, empty and unreserved, and its rect clear of every Passage's pieces.
+          for (const dd of [d, ...[0, 1, 2, 3].filter((q) => q % 2 !== d % 2)]) {
+            const c2g = stepCell(c1, dd);
+            if (c2g < 0 || reserved[c2g] || occupied[c2g]! >= 0) continue;
+            const lo = Math.min(c1, c2g);
+            const k: 'x' | 'z' = Math.abs(c2g - c1) === 1 ? 'x' : 'z';
+            const rect = greatRect(b, lo, k);
+            if (passages.every((o) => o.pieces.every((q) => apartBy(rect, q.rect, PASSAGE_CLEAR)))) {
+              great.push({ h, s: sIdx, d, c1, lo, k });
+              break;
+            }
+          }
+        }
+      }
+    }
+    const greatNow = greatDue && great.length > 0;
+    // The turning list is built only when it will be used: a turn is taken (its pick passed) or there is no near candidate, and no great hall comes first.
+    const turnNow = t.turnPercent > 0 && !greatNow && (near.length === 0 || pick(step, SALT.turn, 100) < t.turnPercent);
+    if (turnNow) {
+      for (let h = 0; h < halls.length; h++) {
+        const hall = halls[h]!;
+        for (let sIdx = 0; sIdx < hall.slots.length; sIdx++) {
+          if (hall.slots[sIdx]!.p !== -1 || stepCell(hall.slots[sIdx]!.cell, hall.slots[sIdx]!.d) < 0) continue;
+          for (const tn of turnsFrom(h, sIdx)) {
+            if (!reserved[tn.t] && occupied[tn.t]! < 0 && turnClear(tn, -1)) turns.push(tn);
+          }
+        }
+      }
+    }
+    // Only turning candidates left: take a turn whatever the pick; nothing at all: the lattice is full.
+    if (near.length === 0 && turns.length === 0 && !greatNow) break;
+    if (greatNow) {
+      const g = great[pick(step, SALT.great, great.length)]!;
+      const o = placeGreat(b, g.lo, g.k);
+      join(g.h, g.s, o, slotAt(o, opposite(g.d), g.c1), false, false);
+      greatPlaced++;
+      continue;
+    }
+    if (turns.length > 0) {
+      const tn = turns[pick(step, SALT.turnPick, turns.length)]!;
+      const o = place(b, tn.t);
+      join(tn.h, tn.s, o, tn.sideB, false, false, tn.corners);
+      if (tn.kind === 'L') reserved[tn.c1] = true;
+      continue;
+    }
+    const useFar = far.length > 0 && pick(step, SALT.far, 100) < t.farPercent;
+    const list = useFar ? far : near;
+    const chosen = list[pick(step, SALT.grow, list.length)]!;
+    const target = useFar ? (chosen as (typeof far)[number]).c2 : chosen.c1;
+    const o = place(b, target);
+    if (useFar) reserved[chosen.c1] = true;
+    join(chosen.h, chosen.s, o, opposite(chosen.d), false, useFar);
+  }
+}

@@ -56,7 +56,16 @@ describe('import layering', () => {
   });
 
   it('the Tuning Data never loads the Floor planner (its dimensions are in sim/delver/dims)', () => {
-    expect(offending(['tuning'], ['sim/delver/plan'])).toEqual([]);
+    expect(offending(['tuning'], ['sim/delver/plan', 'sim/delver/planner', 'sim/delver/lattice', 'sim/delver/geometry'])).toEqual([]);
+  });
+
+  it('planFloor stays the list of its steps (sim/delver/planner), and the lattice loads only the dimensions', () => {
+    // Stage 4 of docs/plans/refactor.md: each step is its own module taking the FloorBuilder; planFloor only runs them in order.
+    const text = readFileSync(join(SRC, 'sim/delver/plan.ts'), 'utf8');
+    const start = text.indexOf('export function planFloor(');
+    expect(start).toBeGreaterThan(0);
+    expect(text.slice(start, text.indexOf('\n}\n', start)).split('\n').length).toBeLessThanOrEqual(50);
+    expect(files.find((f) => f.path === 'sim/delver/lattice')!.imports).toEqual(['sim/delver/dims']);
   });
 
   it('the leaf modules import nothing', () => {

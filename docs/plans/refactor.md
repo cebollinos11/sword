@@ -5,7 +5,7 @@
 - [x] Stage 1: no runtime import cycles (`sim/ground.ts`, `src/map/`, `sim/warbandAware.ts`, `actions/start.ts`, `play/statsText.ts`; the cycle guard)
 - [x] Stage 2: one copy of each small thing (2a, the bench prototype; 2b, `src/math.ts`)
 - [x] Stage 3: one validation toolkit (`src/validate.ts`; the Lobby, replay and wire checks ported)
-- [ ] Stage 4: `planFloor` as a builder
+- [x] Stage 4: `planFloor` as a builder (`sim/delver/planner/`, `lattice.ts`, `geometry.ts`)
 - [ ] Stage 5: `startGame` as an explicit Screen state
 - [ ] Stage 6: `RuleAi` split by concern
 - [ ] Stage 7: `startMapEditor` split by panel
@@ -194,6 +194,33 @@ Each step moves code without editing it. A helper that crosses steps goes to the
   for seed.
 - Map Editor: open a few Delver Floors (each set piece kind; the Gallery Floor) and compare against `main`.
 - The AI check, as CLAUDE.md asks for generator changes.
+
+**Done.** As planned, with these differences:
+- **Three new homes, not one.** `sim/delver/lattice.ts` holds the lattice (`Lattice`, `latticeOf`, `cellAt`, `inside`, `stepCell`,
+  `lineOfCell`, `limX`, `limZ`, `offDots`, `endWall`, `cutsAt`, `spiralWall`, the sides). `cellRect` and `greatRect` read the seed's picks
+  and the tuning, so they are not pure: `cellRect` is on the builder, `greatRect` in the growth step. The cuts that were already
+  top-level functions in `plan.ts` (the set pieces' frames, `uphillGeometry`, `spiralGeometry`, `roomFeature`, `passagePieces`,
+  `floorRects`, `dijkstra`, `apartBy`, …) moved to `sim/delver/geometry.ts`, and `SALT` and `attemptSeed` to `planner/salt.ts`: the
+  steps need them at runtime, and loading them from `plan.ts`, which loads the steps, would be an import cycle. `plan.ts` re-exports
+  them all. The local `oddUp`/`oddDown` are gone (`dims.ts`'s are the same expressions).
+- **A class.** `planner/builder.ts`'s `FloorBuilder` holds the lattice, the work Halls and Passages, each step's picks and results (one
+  array per Hall, filled by the step that makes it) and the helpers more than one step calls (`reachHall`, `join`, `turnsFrom`,
+  `turnClear`, `lift`, `raised`, `doorLevel`, `plainOf`, `planOf`, `hy`, …). They are arrow fields, so a step takes them out of the
+  builder (`const { halls, join } = b`) and the moved code calls them as before. A helper one step uses stays in that step's module.
+- **The steps are the ones `planFloor` ran, in its order**, which interleaves picks and cuts more than the list above:
+  `placeHalls` (3) → `placeSetPieces` (3a') → `pickGalleries` (3b) → `pickFeatures` (3b') → `setLevels` (3c) → `joinLoops` (4) →
+  `cutPassages` (5) → `chooseEnds` (7, 6: the Entrance, the Stairs or Boss Hall and its growth) → `cutGalleries` (7b) → `cutFeatures`
+  (7b') → `chooseKinds` (in line, Rests, Treasure, Fight and Empty) → `placeDaises` (7c') → `placeLava` (7d', 7d'') → `shapeHalls`
+  (7c) → `drawPatrols` (8) → `countSetPieceDrops` → `placeMarkers` (9) → `finishHalls`. One module each in `sim/delver/planner/`, but
+  a pick and its cut share one (`galleries.ts`, `features.ts`, `kinds.ts`, `markers.ts`). `planFloor` is 25 lines.
+- `plan.ts` is 539 lines (types, the gallery and set piece helpers, `planFloor`), from 2,379. The `!`s stay: the code moved unedited.
+- The guard: the Tuning Data never loads `planner/`, `lattice` or `geometry`; `planFloor` stays at most 50 lines; `lattice` loads only
+  `dims` (`src/layering.test.ts`).
+- Checked: typecheck, `npm test`, `delverGen.slow.test.ts`; `planFloor` over 3,375 inputs (seeds 1 to 25, Floors 1 to 9, attempts 0
+  to 2, the Boss flag flipped and other tiers on some, the Set Piece Gallery, and each set piece kind by `onlySetPiece`), plans and
+  `SetPieceDrops` hashed: the same as before; `npm run ai-walk -- --seeds 1-4 --floors 1,5,9 --json`, byte for byte the same; the Map
+  Editor opens Delver Floors (seed 3 Floor 5, seed 7 Floor 9, seed 2 Floor 1 with the AI walk) with no errors, no checks and no AI
+  problems.
 
 ---
 
