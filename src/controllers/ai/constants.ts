@@ -77,18 +77,6 @@ export const JUMP_PATIENCE = 120;
 /** A jump Link it gave up on is left out of its routes for this many Ticks. */
 export const JUMP_RETRY = 60;
 
-/** The dagger leaves the left hand, this far (m) off the thrower's centreline, and flies parallel to its facing. */
-export const LEFT_HAND = 0.12;
-
-/** The height (m) of the throwing hand above the feet at Release. */
-export const HAND_HEIGHT = 1.65;
-
-/** It only throws at a target walking away faster than this fraction of its walk speed. */
-export const FLEEING = 0.25;
-
-/** The widest error (radians) a throw's aim can have, at a mistake rate of 1. */
-export const AIM_ERROR = 0.25;
-
 export const DEG = Math.PI / 180;
 
 /** A Wind-up held this many Ticks past its held pose is one it may break (`holdBreak`). */

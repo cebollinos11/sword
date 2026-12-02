@@ -171,12 +171,13 @@ import { atan2Angle } from '../math';
 import { type AiDifficulty, type AiQuirk, type AiStyle, attackDirection, canWhirlwind, DEFAULT_STYLE, type Size, spinUpChargeTicks, type TuningData, weaponByName } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, AttackPlan, Beat, DefencePlan, Enemy, JumpRun, Mode, Observation, Sighting, Strafe, TeamView, Waypoint } from './ai/types';
-import { AIM_ERROR, AIM_HEIGHT, ALLY_AHEAD, ALLY_ASIDE, ALLY_CLEAR, BACKING_OUT, BAIT_FIRST, BAIT_HALF, BAIT_INSIDE, BEAT, BEAT_DOUBLE, BEAT_PAUSE, BEAT_ROLLS, BESIDE, CHAMBER_AT, CHAMBER_SLOP, CROWD, DEFEND_LEVEL, DEG, DISENGAGE_MARGIN, DROP_HOLD_AT, ESCAPE_NEAR, FEINT_DELAY_MIN, FEINT_DELAY_SPREAD, FLEEING, HAND_HEIGHT, HOLD_BREAK_TICKS, HOP_CLEAR, HOP_SLOT, HOP_THREAT, HOVER_MARGIN, JUMP_PATIENCE, JUMP_RETRY, LANDING_CLEAR, LANDING_INSIDE, LAPSE, LATE_MIN, LATE_SHARE, LATE_SPREAD, LEFT_HAND, LEVEL, LIFE_PAUSE, LIFE_STILL, LINE_HOLD, LINE_SLACK, LINED_UP, LYING_AIM, PAUSE_TICKS, PINCER, PINCER_NEAR, PRESS_AHEAD_LEAD, REPATH_TICKS, RING_ARRIVE, RUNUP, SPACING_IN, SPACING_OUT, SPIN_AHEAD, SPIN_BALL, SPIN_LOOK, SPIN_OUT, SPIN_PATIENCE, SPIN_WAIT, SWING_IN, SWING_IN_HOLD, TAKEOFF_SHORT, THREAT_REACH, THRUST_REACH, WALKING_AFTER, WHIRL_ALLY, WHIRL_BLOCK, WHIRL_CLEAR, WHIRL_NEAR, WHIRL_WATCH, ZERO } from './ai/constants';
+import { AIM_HEIGHT, ALLY_AHEAD, ALLY_ASIDE, ALLY_CLEAR, BACKING_OUT, BAIT_FIRST, BAIT_HALF, BAIT_INSIDE, BEAT, BEAT_DOUBLE, BEAT_PAUSE, BEAT_ROLLS, BESIDE, CHAMBER_AT, CHAMBER_SLOP, CROWD, DEFEND_LEVEL, DEG, DISENGAGE_MARGIN, DROP_HOLD_AT, ESCAPE_NEAR, FEINT_DELAY_MIN, FEINT_DELAY_SPREAD, HOLD_BREAK_TICKS, HOP_CLEAR, HOP_SLOT, HOP_THREAT, HOVER_MARGIN, JUMP_PATIENCE, JUMP_RETRY, LANDING_CLEAR, LANDING_INSIDE, LAPSE, LATE_MIN, LATE_SHARE, LATE_SPREAD, LEVEL, LIFE_PAUSE, LIFE_STILL, LINE_HOLD, LINE_SLACK, LINED_UP, LYING_AIM, PAUSE_TICKS, PINCER, PINCER_NEAR, PRESS_AHEAD_LEAD, REPATH_TICKS, RING_ARRIVE, RUNUP, SPACING_IN, SPACING_OUT, SPIN_AHEAD, SPIN_BALL, SPIN_LOOK, SPIN_OUT, SPIN_PATIENCE, SPIN_WAIT, SWING_IN, SWING_IN_HOLD, TAKEOFF_SHORT, THREAT_REACH, THRUST_REACH, WALKING_AFTER, WHIRL_ALLY, WHIRL_BLOCK, WHIRL_CLEAR, WHIRL_NEAR, WHIRL_WATCH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, aimedAt, attacksOf, chance, defenceless, guardOf, isKickThreat, isThreat, type Memory, pick, random, randomAttack, randomDirection, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, openingLeft, ownTimings, seenTimings, sight } from './ai/sight';
 import { edgeKeep, hasLava, hazardBehind, pathIsSafe, retreat, safe, safeMove, sidestep } from './ai/safety';
 import { allyInLine, chooseFocus, clearLine, narrowLine, teamRoll, teamView, turnOf } from './ai/team';
+import { kites, throwAim, toss } from './ai/throwing';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
 export { stepIsSafe, pathIsSafe } from './ai/safety';
@@ -520,16 +521,6 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
   }
 
   return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, team) };
-}
-
-/**
- * Whether it kites this tactic (`kite`): with daggers left and `target` within its own reach plus DISENGAGE_MARGIN, rolled
- * as it picks its tactic. Draws nothing without `kite`, daggers, or the target that close.
- */
-function kites(ctx: AiContext, self: FighterState, target: Sighting): boolean {
-  if (ctx.skill.kite <= 0 || self.daggers <= 0) return false;
-  const flat = Math.hypot(target.position.x - self.position.x, target.position.z - self.position.z);
-  return flat <= swingReach(ctx, target) + DISENGAGE_MARGIN && chance(ctx, ctx.skill.kite);
 }
 
 /** With `chase` (a Battle's Fighter holding an Attack Slot) it never Disengages: it keeps after its target. */
@@ -1216,50 +1207,6 @@ function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: number, 
   if (dist > kickRange) return random(ctx) < kickRate * mistakeRate;
   const ringOut = ctx.skill.footwork > 0 && hazardBehind(ctx, state, target, toward);
   return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * (ringOut ? 4 : 1));
-}
-
-/**
- * Whether to throw a dagger at `target` this Tick: it has daggers left, the target is beyond its reach and
- * within `throwRange`, in line of sight, and was last seen walking away (or, at `throwStanding`, not). At `throwRate`
- * per Tick, lost at `mistakeRate`. Rolls the aim error for the throw. Draws from the generator only when a throw is possible.
- */
-function toss(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2): boolean {
-  const { throwRange } = ctx.tuning.ai;
-  const { throwRate, mistakeRate } = ctx.skill;
-  if (throwRate <= 0 || self.daggers <= 0 || dist <= swingReach(ctx, self) || dist > throwRange) return false;
-  // Kiting, it backs off before it throws: from at least half the Disengage margin beyond the target's reach.
-  if (ctx.memory.tactic.kite && dist < swingReach(ctx, target) + DISENGAGE_MARGIN / 2) return false;
-  const walkingAway = (target.velocity.x * toward.x + target.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
-  // A target not walking away: only at `throwStanding` (a Skirmisher), rolled once the throw is.
-  const standing = walkingAway < FLEEING;
-  if ((standing && ctx.skill.throwStanding <= 0) || !clearLine(ctx, state, self, target)) return false;
-  if (!chance(ctx, throwRate * (1 - mistakeRate))) return false;
-  if (standing && !chance(ctx, ctx.skill.throwStanding)) return false;
-  ctx.memory.aimError = mistakeRate > 0 ? (random(ctx) * 2 - 1) * AIM_ERROR * mistakeRate : 0;
-  return true;
-}
-
-/**
- * The facing and pitch that put a dagger on `target`: aimed at where it will be when the dagger gets there (its
- * last seen walk over Reaction Time, the Wind-up still to run and the flight), from the left hand, with the
- * arc's drop made up and the loft taken off, plus the error rolled for this throw.
- */
-function throwAim(ctx: AiContext, self: FighterState, target: Sighting, dist: number): Pick<Intent, 'face' | 'pitch'> {
-  const { speed, gravity, loft } = ctx.tuning.dagger;
-  const windUpEnd = throwTimings(ctx.tuning, self.weapon).windUpEnd;
-  const windUp = self.action.kind === 'Throw' ? Math.max(0, windUpEnd - self.motion.tick) : windUpEnd;
-  const ticks = ctx.reactionTicks + windUp + dist / speed / TICK_SECONDS;
-  const x = target.position.x + target.velocity.x * ticks;
-  const z = target.position.z + target.velocity.z * ticks;
-  // Aim from the left hand (it sits left of the facing, which is (cos, -sin)); one pass settles the heading.
-  const rough = Math.atan2(x - self.position.x, z - self.position.z);
-  const hx = self.position.x + Math.cos(rough) * LEFT_HAND;
-  const hz = self.position.z - Math.sin(rough) * LEFT_HAND;
-  const flat = Math.max(Math.hypot(x - hx, z - hz), 0.5);
-  const flight = flat / speed;
-  const crouchDrop = ctx.tuning.fighter.crouchDepth / ctx.tuning.fighter.height;
-  const rise = target.y + AIM_HEIGHT * (target.size?.height ?? 1) * (1 - crouchDrop * target.crouch) - (self.y + HAND_HEIGHT * (self.size?.height ?? 1)) + 0.5 * gravity * flight * flight;
-  return { face: Math.atan2(x - hx, z - hz) + ctx.memory.aimError, pitch: Math.atan2(rise, flat) - loft * DEG };
 }
 
 /**
