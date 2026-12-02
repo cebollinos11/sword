@@ -68,6 +68,18 @@ describe('import layering', () => {
     expect(files.find((f) => f.path === 'sim/delver/lattice')!.imports).toEqual(['sim/delver/dims']);
   });
 
+  it('startGame holds one Screen, not a flag per screen, and the screens load the heavy views on demand', () => {
+    // Stage 5 of docs/plans/refactor.md: which screen shows is `screen` (play/screen.ts lists them); the loop's clock is the rest.
+    const file = readFileSync(join(SRC, 'game.ts'), 'utf8');
+    const start = file.indexOf('export function startGame(');
+    expect(start).toBeGreaterThan(0);
+    const text = file.slice(start, file.indexOf('\n}\n', start));
+    expect([...text.matchAll(/^ {2}let (\w+)/gm)].map((m) => m[1])).toEqual(['screen', 'prev', 'curr', 'accumulator', 'last', 'pausedAt', 'lastFailure']);
+    const screens = ['game', 'play/screen', 'play/duelScreen', 'play/floorScreen', 'play/battleMatch', 'play/lobbyFlow', 'play/menuScene', 'play/framing'];
+    expect(offending(screens, ['play/battleScreen', 'play/floorCrowd'])).toEqual([]);
+    expect(offending(screens.slice(1), ['game'])).toEqual([]);
+  });
+
   it('the leaf modules import nothing', () => {
     for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math', 'validate']) {
       const file = files.find((f) => f.path === leaf);

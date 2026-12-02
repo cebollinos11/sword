@@ -6,7 +6,7 @@
 - [x] Stage 2: one copy of each small thing (2a, the bench prototype; 2b, `src/math.ts`)
 - [x] Stage 3: one validation toolkit (`src/validate.ts`; the Lobby, replay and wire checks ported)
 - [x] Stage 4: `planFloor` as a builder (`sim/delver/planner/`, `lattice.ts`, `geometry.ts`)
-- [ ] Stage 5: `startGame` as an explicit Screen state
+- [x] Stage 5: `startGame` as an explicit Screen state (`play/screen.ts`, `duelScreen`, `floorScreen`, `battleMatch`, `lobbyFlow`, `menuScene`)
 - [ ] Stage 6: `RuleAi` split by concern
 - [ ] Stage 7: `startMapEditor` split by panel
 - [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures)
@@ -252,6 +252,41 @@ leaving each screen back to the menu.
 
 **Risk:** this is the stage most likely to break something no test sees. Keep the steps small, and do not combine
 this stage with any feature work in `game.ts`.
+
+**Done.** As planned, with these differences:
+- **The list** is the top of `play/screen.ts`. Five screens: `menu`, `loading` (a Match the Lobby started, being built behind
+  its loading bar), `duel`, `floor` (a Delver Run) and `battle`. The in-game menu, the Floor map and the inventory are
+  overlays on a Match screen, not screens: the Match draws on under them.
+- **One combination the old code reached**, fixed in its own commit before the split: a restart left the old Match running
+  while the new one was built behind its bar. An old Run started building a Floor Crowd for its own Floor (a second bar)
+  and handed it to the new Run; an old Battle drew through the Duel's path. Now `launch` stops the old Match first (the
+  `loading` screen). A Battle's deferred start also checks that the player has not left meanwhile, as a Duel's did.
+- **One `Screen` value, in one commit** rather than a boolean per commit: `battleOn`, `battle`, `driver`, `inShot`,
+  `duelWarm` and the Floor Crowd's flags each lived in one screen, so they moved into it whole. `startGame`'s only
+  `let`s are now `screen` and the loop's clock (`prev`, `curr`, `accumulator`, `last`, `pausedAt`, `lastFailure`).
+- **The modules.** A Match screen implements `MatchScreen` (`start`, `held`, `tick`, `settle`, `draw`, `leave`), the plan's
+  `enter`/`frame`/`leave`. `startGame` keeps the services (`Shell`), the frame loop, the Tick accumulator, the pointer lock,
+  the pause, the map and inventory toggles and the dev hooks (421 lines, from 1,360).
+  - `play/duelScreen.ts`: `beginDuel` (the old `beginMatch`: the driver, against the AI or a Rollback session),
+    `DuelScreen` (`present`, the Final Blow Shot, the result banner, the Run's results, the draw) and `DuelWarm`.
+  - `play/floorScreen.ts`: `FloorScreen`, which a Run's `DuelScreen` holds: the Crowd view (`drawCrowd`), `crateTops`,
+    `marks`, the party's name tags and the followed party Fighter. `delverContext` was one call (`delverContextOf`), now
+    made in the draw.
+  - `play/battleMatch.ts`: `beginBattle` and `BattleMatch`, around `BattleScreen` (still loaded on demand).
+  - `play/lobbyFlow.ts`: `LobbyFlow`, the Lobby and the Room (`adopt`, `leave`, `onLobbyChange`, `launch`, `createRoom`,
+    `joinByCode`, the remembered choices) and what the menus do with them. It makes the Match screens and hands them to the
+    loop through `FlowHost`.
+  - `play/menuScene.ts`: the scene behind the menus; `play/framing.ts`: `fighterBodies`, `fightCentre`, `lerpPosition`.
+- `Game.play` and `MatchPresentation` are gone: nothing outside `game.ts` called them. `startGame` returns nothing.
+- A Battle's start aims the local Fighter as before; the "Duel 1" banner it also set, on a HUD hidden at once, is not set.
+- The guard: `startGame`'s `let`s are exactly the list above, the screen modules never load `game.ts`, and they load
+  `BattleScreen` and `FloorCrowd` only on demand (`src/layering.test.ts`).
+- Checked: typecheck, `npm test`, a production build (the Battle and Floor Crowd views still their own chunks), and in a
+  headless browser, before and after: a Duel against the AI with the first-person toggle, the pause, Restart Match and
+  Quit; a Delver Run on the Delver pilot to Floor 3 with the map, the inventory, the pause, Restart and Quit; a Battle on
+  the Battle pilot played 20,000 Ticks; the Set Piece Gallery; and online through a local PeerJS broker (host and guest
+  pages) a Duel, a Run and a Battle, each started, restarted by the host, ended with Back to Lobby, and left by the guest.
+  No errors, and the same screens as before.
 
 ---
 
