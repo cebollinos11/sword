@@ -24,7 +24,7 @@
 import { blockedAt, deadly, groundBelow, pushOutOfWalls, surfaceHeight, surfacesAt } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { TICK_SECONDS } from './constants';
-import { jumpArc, jumpHolds, ledgeReach, levelJump, type JumpResult } from './jumpArc';
+import { jumpArc, jumpHolds, ledgeReach, levelJump, type JumpPlan, type JumpResult } from './jumpArc';
 import type { Vec2 } from './state';
 
 /** What every Link has: a way from one Walk Surface into another, through `left`..`right` (as seen walking through it) on the first's edge. */
@@ -303,6 +303,53 @@ export const SHORTCUT_RISE = 2.5;
  * check (the first in a run always has).
  */
 function jumpLinks(arena: ArenaGeometry, tuning: TuningData, edges: readonly (readonly Edge[])[], links: readonly NavLink[]): JumpLink[] {
+  const js = jumpSearch(arena, tuning, links);
+  ontoTargets(js, edges);
+  offSources(js, edges);
+  return js.out;
+}
+
+/** What the jump Link searches share, built once a navmesh: the Jump's reach, the walk groups and what walking reaches, the checks on a Jump, and the Links found. */
+interface JumpSearch {
+  readonly arena: ArenaGeometry;
+  readonly tuning: TuningData;
+  readonly stepUp: number;
+  /** The furthest (m) a Jump may come down, hurting no more than DROP_DAMAGE_LIMIT. */
+  readonly maxDown: number;
+  /** A full Jump on the level (the longest hold). */
+  readonly full: ReturnType<typeof levelJump>;
+  /** A Jump on the level for each of JUMP_HOLDS, followed down to `maxDown` below. */
+  readonly levels: readonly ReturnType<typeof levelJump>[];
+  /** The highest (m) a Jump may climb: a full Jump's apex and a step. */
+  readonly maxUp: number;
+  /** How far (m) in from an edge a takeoff stands: a Fighter's radius and MARGIN. */
+  readonly inset: number;
+  readonly allHolds: readonly number[];
+  /** A map that asks for `shortcuts`: only the tries onto a Walk Surface walking already reaches, none onto a roof or off a source. */
+  readonly shortcutsOnly: boolean;
+  /** Whether a Jump off `from` onto `to` could be a Link: `to` is somewhere else, and neither is deadly. */
+  readonly eligible: (from: number, to: number) => boolean;
+  /** Whether walking and dropping already get from `from` to `to`, so a Jump there is only a shortcut. */
+  readonly reached: (from: number, to: number) => boolean;
+  /** Whether a Jump off `from` at `p` onto `to` at `q`, costing at least `jump` (m), saves enough walking to be a Link (always, if walking never gets there). */
+  readonly worth: (from: number, p: Vec2, to: number, q: Vec2, jump: number) => boolean;
+  /**
+   * Whether a Jump `a` comes down somewhere `to` can walk to (its walk group), not deadly and not hurting too much,
+   * and (for a shortcut) still saving enough walking from where it lands.
+   */
+  readonly okOnto: (a: Attempt, to: number) => (r: JumpResult) => boolean;
+  /** The Jump an Attempt makes holding Jump `hold` Ticks. */
+  readonly planOf: (a: Attempt, hold: number) => JumpPlan;
+  /** Where a Fighter can stand on `k` at `p` (on it, clear of higher ground and Walls): its height, else null. */
+  readonly standing: (k: number, p: Vec2) => number | null;
+  /** Whether a Walk Surface overhead at `p` would stop the head of a Fighter Jumping from `y` before its feet got up to `top`. */
+  readonly capped: (p: Vec2, y: number, top: number) => boolean;
+  /** The Links found so far. */
+  readonly out: JumpLink[];
+}
+
+/** The searches' shared reach, walk groups and checks (`JumpSearch`). */
+function jumpSearch(arena: ArenaGeometry, tuning: TuningData, links: readonly NavLink[]): JumpSearch {
   const { stepUp, safeHeight, damagePerMetre } = tuning.fall;
   const maxDown = safeHeight + DROP_DAMAGE_LIMIT / damagePerMetre;
   const full = levelJump(tuning, JUMP_HOLDS[JUMP_HOLDS.length - 1]!);
@@ -324,9 +371,7 @@ function jumpLinks(arena: ArenaGeometry, tuning: TuningData, edges: readonly (re
     while (todo.length) for (const c of next[todo.pop()!]!) if (!seen.has(c)) seen.add(c), todo.push(c);
     return seen;
   });
-  /** Whether a Jump off `from` onto `to` could be a Link: `to` is somewhere else, and neither is deadly. */
   const eligible = (from: number, to: number) => to >= 0 && to !== from && !deadly(arena.walk[from]!) && !deadly(arena.walk[to]!);
-  /** Whether walking and dropping already get from `from` to `to`, so a Jump there is only a shortcut. */
   const reached = (from: number, to: number) => reaches[from]!.has(root(to));
   // Walking and dropping alone, to see what a shortcut saves.
   const walkMesh: NavMesh = { links, out: arena.walk.map((_, k) => links.flatMap((l, id) => (l.from === k ? [id] : []))) };
@@ -342,111 +387,107 @@ function jumpLinks(arena: ArenaGeometry, tuning: TuningData, edges: readonly (re
     for (const c of pull(tuning, walkMesh, way.path, p, q)) (cost += dist(last, c)), (last = c);
     return cost;
   };
-  /** Whether a Jump off `from` at `p` onto `to` at `q`, costing at least `jump` (m), saves enough walking to be a Link (always, if walking never gets there). */
   const worth = (from: number, p: Vec2, to: number, q: Vec2, jump: number) => !reached(from, to) || walkCost(from, p, to, q) >= jump + SHORTCUT_SAVING;
-  /**
-   * Whether a Jump `a` comes down somewhere `to` can walk to (its walk group), not deadly and not hurting too much,
-   * and (for a shortcut) still saving enough walking from where it lands.
-   */
   const okOnto = (a: Attempt, to: number) => (r: JumpResult) =>
     r.surface >= 0 && root(r.surface) === root(to) && !r.deadly && r.damage <= DROP_DAMAGE_LIMIT && worth(a.from, a.takeoff, r.surface, r.lands!, jumpTravel(tuning, r.ticks));
   const planOf = (a: Attempt, hold: number) => ({ at: a.takeoff, y: a.y, heading: a.heading, holdTicks: hold, giveUpBelow: a.giveUpBelow });
-  /** Where a Fighter can stand on `k` at `p` (on it, clear of higher ground and Walls): its height, else null. */
   const standing = (k: number, p: Vec2): number | null => {
     const y = surfaceHeight(arena, k, p.x, p.z);
     if (groundBelow(arena, p.x, p.z, y + stepUp)?.surface !== k || blockedAt(arena, p.x, p.z, y, tuning)) return null;
     const pushed = pushOutOfWalls(p, y, arena, tuning);
     return pushed.x === p.x && pushed.z === p.z ? y : null;
   };
-  /** Whether a Walk Surface overhead at `p` would stop the head of a Fighter Jumping from `y` before its feet got up to `top`. */
   const capped = (p: Vec2, y: number, top: number) =>
     surfacesAt(arena, p.x, p.z).some((k) => {
       const h = surfaceHeight(arena, k, p.x, p.z);
       return h > y + stepUp && h - tuning.fighter.height < top;
     });
-  const out: JumpLink[] = [];
-  /** A map that asks for `shortcuts`: only the tries onto a Walk Surface walking already reaches, none onto a roof or off a source. */
   const shortcutsOnly = arena.jumpLinks === 'shortcuts';
+  return { arena, tuning, stepUp, maxDown, full, levels, maxUp, inset, allHolds, shortcutsOnly, eligible, reached, worth, okOnto, planOf, standing, capped, out: [] };
+}
 
-  /** Search one edge (of `length`), trying `attempts(u)` at each point along it, and add its Links. */
-  const search = (length: number, attempts: (u: number) => readonly Attempt[]) => {
-    const found: FoundJump[] = [];
-    let before: FoundJump[] = [];
-    for (let u = Math.min(JUMP_PROBE_STEP, length) / 2; u < length; u += JUMP_PROBE_STEP) {
-      const tries = attempts(u);
-      const done = new Set<number>();
-      const pair = (from: number, to: number) => from * arena.walk.length + to;
-      const here: FoundJump[] = [];
-      // The way the point before found, first.
-      for (const f of before) {
-        const a = tries.find((t) => t.from === f.from && t.key === f.key);
-        if (!a || done.has(pair(f.from, f.to))) continue;
-        const arc = jumpArc(arena, tuning, planOf(a, f.hold));
-        if (!okOnto(a, f.to)(arc)) continue;
-        done.add(pair(f.from, f.to));
-        here.push({ ...a, u, to: f.to, hold: f.hold, arc, checked: false });
+/** Search one edge (of `length`), trying `attempts(u)` at each point along it, and add its Links. */
+function searchEdge(js: JumpSearch, length: number, attempts: (u: number) => readonly Attempt[]): void {
+  const { arena, tuning, eligible, reached, okOnto, planOf, out } = js;
+  const found: FoundJump[] = [];
+  let before: FoundJump[] = [];
+  for (let u = Math.min(JUMP_PROBE_STEP, length) / 2; u < length; u += JUMP_PROBE_STEP) {
+    const tries = attempts(u);
+    const done = new Set<number>();
+    const pair = (from: number, to: number) => from * arena.walk.length + to;
+    const here: FoundJump[] = [];
+    // The way the point before found, first.
+    for (const f of before) {
+      const a = tries.find((t) => t.from === f.from && t.key === f.key);
+      if (!a || done.has(pair(f.from, f.to))) continue;
+      const arc = jumpArc(arena, tuning, planOf(a, f.hold));
+      if (!okOnto(a, f.to)(arc)) continue;
+      done.add(pair(f.from, f.to));
+      here.push({ ...a, u, to: f.to, hold: f.hold, arc, checked: false });
+    }
+    for (const a of tries) {
+      for (const h of a.holds) {
+        if (a.onto >= 0 && done.has(pair(a.from, a.onto))) break;
+        const plan = planOf(a, JUMP_HOLDS[h]!);
+        const arc = jumpArc(arena, tuning, plan);
+        const to = arc.surface;
+        if ((a.onto >= 0 ? to !== a.onto : reached(a.from, to)) || !eligible(a.from, to) || done.has(pair(a.from, to))) continue;
+        if (!okOnto(a, to)(arc) || !jumpHolds(arena, tuning, plan, okOnto(a, to))) continue;
+        done.add(pair(a.from, to));
+        here.push({ ...a, u, to, hold: plan.holdTicks, arc, checked: true });
       }
-      for (const a of tries) {
-        for (const h of a.holds) {
-          if (a.onto >= 0 && done.has(pair(a.from, a.onto))) break;
-          const plan = planOf(a, JUMP_HOLDS[h]!);
-          const arc = jumpArc(arena, tuning, plan);
-          const to = arc.surface;
-          if ((a.onto >= 0 ? to !== a.onto : reached(a.from, to)) || !eligible(a.from, to) || done.has(pair(a.from, to))) continue;
-          if (!okOnto(a, to)(arc) || !jumpHolds(arena, tuning, plan, okOnto(a, to))) continue;
-          done.add(pair(a.from, to));
-          here.push({ ...a, u, to, hold: plan.holdTicks, arc, checked: true });
-        }
-      }
-      found.push(...here);
-      before = here;
     }
-    // Runs of neighbouring points found the same way, in the order they start along the edge.
-    const runs: FoundJump[][] = [];
-    for (const f of found) {
-      const run = runs.find((r) => {
-        const last = r[r.length - 1]!;
-        return last.from === f.from && last.to === f.to && last.key === f.key && last.hold === f.hold && Math.abs(f.u - last.u - JUMP_PROBE_STEP) < 1e-9;
-      });
-      if (run) run.push(f);
-      else runs.push([f]);
-    }
-    for (const run of runs) {
-      const middle = (run.length - 1) / 2;
-      const order = run.map((_, k) => k).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle) || a - b);
-      const pick = order.map((k) => run[k]!).find((f) => f.checked || jumpHolds(arena, tuning, planOf(f, f.hold), okOnto(f, f.to)))!;
-      const a = run[0]!.takeoff;
-      const b = run[run.length - 1]!.takeoff;
-      const { heading } = pick;
-      // Walking along the heading, the left-hand side is the heading turned anticlockwise: (-h.z, h.x).
-      const leftOfB = (b.x - a.x) * -heading.z + (b.z - a.z) * heading.x > 0;
-      const lands = pick.arc.lands!;
-      out.push({
-        kind: 'jump',
-        from: pick.from,
-        to: pick.to,
-        left: leftOfB ? b : a,
-        right: leftOfB ? a : b,
-        normal: heading,
-        drop: 0,
-        takeoff: pick.takeoff,
-        heading,
-        holdTicks: pick.hold,
-        airTicks: pick.arc.ticks,
-        lands: { x: lands.x, z: lands.z, y: lands.y },
-        damage: pick.arc.damage,
-        shortcut: reached(pick.from, pick.to),
-      });
-    }
-  };
+    found.push(...here);
+    before = here;
+  }
+  // Runs of neighbouring points found the same way, in the order they start along the edge.
+  const runs: FoundJump[][] = [];
+  for (const f of found) {
+    const run = runs.find((r) => {
+      const last = r[r.length - 1]!;
+      return last.from === f.from && last.to === f.to && last.key === f.key && last.hold === f.hold && Math.abs(f.u - last.u - JUMP_PROBE_STEP) < 1e-9;
+    });
+    if (run) run.push(f);
+    else runs.push([f]);
+  }
+  for (const run of runs) {
+    const middle = (run.length - 1) / 2;
+    const order = run.map((_, k) => k).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle) || a - b);
+    const pick = order.map((k) => run[k]!).find((f) => f.checked || jumpHolds(arena, tuning, planOf(f, f.hold), okOnto(f, f.to)))!;
+    const a = run[0]!.takeoff;
+    const b = run[run.length - 1]!.takeoff;
+    const { heading } = pick;
+    // Walking along the heading, the left-hand side is the heading turned anticlockwise: (-h.z, h.x).
+    const leftOfB = (b.x - a.x) * -heading.z + (b.z - a.z) * heading.x > 0;
+    const lands = pick.arc.lands!;
+    out.push({
+      kind: 'jump',
+      from: pick.from,
+      to: pick.to,
+      left: leftOfB ? b : a,
+      right: leftOfB ? a : b,
+      normal: heading,
+      drop: 0,
+      takeoff: pick.takeoff,
+      heading,
+      holdTicks: pick.hold,
+      airTicks: pick.arc.ticks,
+      lands: { x: lands.x, z: lands.z, y: lands.y },
+      damage: pick.arc.damage,
+      shortcut: reached(pick.from, pick.to),
+    });
+  }
+}
 
-  // Onto each target, straight at its edges from further and further out.
+/** Onto each target, straight at its edges from further and further out. */
+function ontoTargets(js: JumpSearch, edges: readonly (readonly Edge[])[]): void {
+  const { arena, tuning, stepUp, maxDown, full, levels, maxUp, inset, allHolds, shortcutsOnly, eligible, reached, worth, standing, capped } = js;
   arena.walk.forEach((surface, j) => {
     // A roof is reached by no walk, so on a shortcuts-only map it is no shortcut's target: its tries would all be dropped.
     if (deadly(surface) || (shortcutsOnly && surface.roof)) return;
     for (const e of edges[j]!) {
       const heading = { x: -e.n.x, z: -e.n.z };
-      search(e.length, (u) => {
+      searchEdge(js, e.length, (u) => {
         const o = at(e, u);
         const top = surfaceHeight(arena, j, o.x, o.z);
         const inside = { x: o.x - e.n.x * 0.05, z: o.z - e.n.z * 0.05 };
@@ -474,12 +515,15 @@ function jumpLinks(arena: ArenaGeometry, tuning: TuningData, edges: readonly (re
       });
     }
   });
+}
 
-  // Off each source, out over its edges (not on a shortcuts-only map: gaps and the far side of them are no shortcut).
+/** Off each source, out over its edges (not on a shortcuts-only map: gaps and the far side of them are no shortcut). */
+function offSources(js: JumpSearch, edges: readonly (readonly Edge[])[]): void {
+  const { arena, stepUp, maxDown, full, inset, allHolds, shortcutsOnly, eligible, reached, standing } = js;
   arena.walk.forEach((surface, k) => {
     if (shortcutsOnly || deadly(surface)) return;
     for (const e of edges[k]!) {
-      search(e.length, (u) => {
+      searchEdge(js, e.length, (u) => {
         const o = at(e, u);
         const takeoff = { x: o.x - e.n.x * inset, z: o.z - e.n.z * inset };
         const y = standing(k, takeoff);
@@ -502,7 +546,6 @@ function jumpLinks(arena: ArenaGeometry, tuning: TuningData, edges: readonly (re
       });
     }
   });
-  return out;
 }
 
 /** A point on the Arena: where on the ground plane, and the height of the feet. */
