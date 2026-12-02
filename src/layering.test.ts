@@ -129,6 +129,7 @@ describe('import layering', () => {
       return file.slice(start, file.indexOf('\n}\n', start)).split('\n').length;
     };
     expect(lines('tuning/delver.ts', 'parseDelver')).toBeLessThanOrEqual(55);
+    expect(lines('tuning/battle.ts', 'parseBattle')).toBeLessThanOrEqual(70);
   });
 
   it('the leaf modules import nothing', () => {

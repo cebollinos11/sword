@@ -386,7 +386,7 @@ export interface BattleMapTuning {
   readonly front: number;
   /** The army size a Battle on it has unless the Lobby picks another, and the most it may (whole numbers): set from the budget gate. */
   readonly armySize: { readonly standard: number; readonly max: number };
-  /** Stage 6: its navmesh builds shortcut jump Links only (`ArenaGeometry.jumpLinks`), where a Fighter Jumps between Walk Surfaces already joined by walking. Absent: none. */
+  /** Its navmesh builds shortcut jump Links only (`ArenaGeometry.jumpLinks`), where a Fighter Jumps between Walk Surfaces already joined by walking. Absent: none. */
   readonly shortcuts?: true;
   /**
    * The Tickets a Team starts with for each Soldier of its army on this map, replacing `tickets.perSoldier` (`applyBattleKnobs`): a map whose
@@ -549,7 +549,7 @@ export function parseBattleMap(raw: unknown, where: string, b: Pick<BattleTuning
     armySize,
     ...(m.shortcuts === undefined ? {} : { shortcuts: trueOnly(m.shortcuts, `${where}.shortcuts`) }),
     ...(m.ticketsPerSoldier === undefined ? {} : { ticketsPerSoldier: positiveNumber(m, 'ticketsPerSoldier', where) }),
-    // A map with no card has no `lobby` key, as before the Map Editor's Stage 3.
+    // A map with no Lobby card has no `lobby` key at all (not an empty one).
     ...(lobby ? { lobby } : {}),
   };
 }
@@ -654,22 +654,8 @@ function takeoverTuning(tk: Record<string, unknown>): TakeoverTuning {
   return { seconds, pickSeconds, hp: positiveNumber(tk, 'hp', 'battle.takeover') };
 }
 
-/** Validate the raw Battle Tuning Data (with the Weapon roster's names, to check the soldier's Weapon, when given). Accepts its own output. */
-export function parseBattle(raw: unknown, weapons?: readonly string[], difficulties?: readonly string[], styleKeys?: readonly string[]): BattleTuning {
-  const b = record(raw, 'battle');
-  const f = record(b.field, 'battle.field');
-  const d = record(b.deploy, 'battle.deploy');
-  const c = record(b.crowd, 'battle.crowd');
-  const r = record(b.rout, 'battle.rout');
-  const ob = record(b.objectives, 'battle.objectives');
-  const tk2 = record(b.tickets, 'battle.tickets');
-  const cm = record(b.commander, 'battle.commander');
-  const s = record(b.soldier, 'battle.soldier');
-  const u = record(b.bubble, 'battle.bubble');
-  const sl = record(b.slots, 'battle.slots');
-  const rg = record(b.ring, 'battle.ring');
-  const tk = record(b.takeover, 'battle.takeover');
-  const lv = record(b.levels, 'battle.levels');
+/** The Battlefield's size, its flow-field cell (which must divide it) and its hills. */
+function parseField(f: Record<string, unknown>): BattlefieldTuning {
   const field: BattlefieldTuning = {
     size: positiveNumber(f, 'size', 'battle.field'),
     cell: positiveNumber(f, 'cell', 'battle.field'),
@@ -677,10 +663,15 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
     hillLength: positiveNumber(f, 'hillLength', 'battle.field'),
   };
   if (!Number.isInteger(field.size / field.cell)) throw new TuningDataError(`battle.field.cell (${field.cell}) must divide battle.field.size (${field.size})`);
+  return field;
+}
+
+/** How a Crowd Soldier walks, fights and keeps apart. */
+function parseCrowd(c: Record<string, unknown>): CrowdTuning {
   const dmg = array(c.damage, 'battle.crowd.damage');
   if (dmg.length !== 2 || dmg.some((v) => typeof v !== 'number' || !Number.isFinite(v) || v < 0) || (dmg[0] as number) > (dmg[1] as number))
     throw new TuningDataError(`battle.crowd.damage must be [min, max] with 0 <= min <= max, got ${JSON.stringify(c.damage)}`);
-  const crowd: CrowdTuning = {
+  return {
     stagger: wholeNumber(c, 'stagger', 'battle.crowd'),
     walkSpeed: positiveNumber(c, 'walkSpeed', 'battle.crowd'),
     hp: positiveNumber(c, 'hp', 'battle.crowd'),
@@ -691,10 +682,10 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
     sight: positiveNumber(c, 'sight', 'battle.crowd'),
     flowCell: positiveNumber(c, 'flowCell', 'battle.crowd'),
   };
-  const deploy: DeployTuning = {
-    front: positiveNumber(d, 'front', 'battle.deploy'),
-    perRank: wholeNumber(d, 'perRank', 'battle.deploy'),
-  };
+}
+
+/** A Squad's size, formation and pace; its base must lie inside the field. */
+function parseSquad(b: Record<string, unknown>, field: BattlefieldTuning): SquadTuning {
   const sq = record(b.squad, 'battle.squad');
   const column = record(sq.column, 'battle.squad.column');
   const line = record(sq.line, 'battle.squad.line');
@@ -723,6 +714,11 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
   if (squad.speed > 1) throw new TuningDataError(`battle.squad.speed must be at most 1, got ${squad.speed}`);
   if (squad.mergeMax < squad.size) throw new TuningDataError(`battle.squad.mergeMax (${squad.mergeMax}) must be at least battle.squad.size (${squad.size})`);
   if (squad.baseDistance >= field.size / 2) throw new TuningDataError(`battle.squad.baseDistance (${squad.baseDistance}) must lie inside the ${field.size} m field`);
+  return squad;
+}
+
+/** The army's size: its Squads must fit a resync and its deployment the field. */
+function parseArmySize(b: Record<string, unknown>, field: BattlefieldTuning, deploy: DeployTuning, squad: SquadTuning): number {
   const armySize = wholeNumber(b, 'armySize', 'battle');
   // A Squad's places and count must fit what a resync accepts (MAX_PLACES in net/messages.ts).
   if (squad.mergeMax > MAX_SQUAD_PLACES || Math.max(...squadSizes(armySize, squad.size)) > MAX_SQUAD_PLACES) throw new TuningDataError(`battle.squad: a Squad holds at most ${MAX_SQUAD_PLACES} Soldiers (mergeMax ${squad.mergeMax}, army ${armySize} in Squads of ${squad.size})`);
@@ -730,6 +726,11 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
     const layout = deployLayout({ armySize, deploy, squad });
     throw new TuningDataError(`battle.deploy: an army of ${armySize} (${layout.width} m wide, its last rank ${layout.depth} m out) must fit inside the ${field.size} m field`);
   }
+  return armySize;
+}
+
+/** The Objectives and how fast they are captured; the open field's sites lie inside the field. */
+function parseObjectives(ob: Record<string, unknown>, fieldSize: number): ObjectivesTuning {
   const objectives: ObjectivesTuning = {
     radius: positiveNumber(ob, 'radius', 'battle.objectives'),
     spawnRadius: positiveNumber(ob, 'spawnRadius', 'battle.objectives'),
@@ -737,17 +738,16 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
     captureSeconds: positiveNumber(ob, 'captureSeconds', 'battle.objectives'),
     rate: positiveNumber(ob, 'rate', 'battle.objectives'),
     maxRate: positiveNumber(ob, 'maxRate', 'battle.objectives'),
-    openField: array(ob.openField, 'battle.objectives.openField').map((raw, i) => parseSite(raw, `battle.objectives.openField[${i}]`, field.size)),
+    openField: array(ob.openField, 'battle.objectives.openField').map((raw, i) => parseSite(raw, `battle.objectives.openField[${i}]`, fieldSize)),
   };
   checkSites(objectives.openField, 'battle.objectives.openField');
   if (objectives.maxRate < objectives.rate) throw new TuningDataError(`battle.objectives.maxRate (${objectives.maxRate}) must be at least battle.objectives.rate (${objectives.rate})`);
-  const tickets: TicketsTuning = {
-    perSoldier: positiveNumber(tk2, 'perSoldier', 'battle.tickets'),
-    drain: nonNegativeNumber(tk2, 'drain', 'battle.tickets'),
-    limitSeconds: positiveNumber(tk2, 'limitSeconds', 'battle.tickets'),
-    respawnSeconds: nonNegativeNumber(tk2, 'respawnSeconds', 'battle.tickets'),
-  };
-  const commander: CommanderTuning = {
+  return objectives;
+}
+
+/** The Commander's planning weights. */
+function parseCommander(cm: Record<string, unknown>): CommanderTuning {
+  return {
     planSeconds: positiveNumber(cm, 'planSeconds', 'battle.commander'),
     holdSeconds: nonNegativeNumber(cm, 'holdSeconds', 'battle.commander'),
     stick: nonNegativeNumber(cm, 'stick', 'battle.commander'),
@@ -761,6 +761,10 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
     garrisonSquads: nonNegativeNumber(cm, 'garrisonSquads', 'battle.commander'),
     defend: nonNegativeNumber(cm, 'defend', 'battle.commander'),
   };
+}
+
+/** The default Soldier a promoted Crowd Soldier fights as: its Body, Weapon, AI, Mods and Team colours. */
+function parseSoldier(s: Record<string, unknown>, weapons?: readonly string[], difficulties?: readonly string[], styleKeys?: readonly string[]): SoldierTuning {
   const weapon = nonEmptyString(s, 'weapon', 'battle.soldier');
   if (weapons && !weapons.includes(weapon)) throw new TuningDataError(`battle.soldier.weapon "${weapon}" is not a Weapon (${weapons.join(', ')})`);
   const difficulty = nonEmptyString(s, 'difficulty', 'battle.soldier');
@@ -773,7 +777,7 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
   const mods = Object.fromEntries(Object.keys(md).map((k) => [k, positiveNumber(md, k, 'battle.soldier.mods')])) as RelicEffects;
   const colours = array(s.colours, 'battle.soldier.colours');
   if (colours.length !== 2) throw new TuningDataError(`battle.soldier.colours must be [Team 0, Team 1], got ${JSON.stringify(s.colours)}`);
-  const soldier: SoldierTuning = {
+  return {
     body: nonEmptyString(s, 'body', 'battle.soldier'),
     weapon,
     colours: [colour(colours[0], 'battle.soldier.colours[0]'), colour(colours[1], 'battle.soldier.colours[1]')],
@@ -782,7 +786,10 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
     mods,
     sizeSpread: s.sizeSpread === undefined ? 0 : nonNegativeNumber(s, 'sizeSpread', 'battle.soldier'),
   };
-  const troops = parseTroops(b.troops, soldier, crowd, weapons, difficulties);
+}
+
+/** The Bubble: the Pool's size and the radii it promotes, holds and demotes at (hold < promote < demote). */
+function parseBubble(u: Record<string, unknown>): BubbleTuning {
   const bubble: BubbleTuning = {
     poolSize: wholeNumber(u, 'poolSize', 'battle.bubble'),
     promote: positiveNumber(u, 'promote', 'battle.bubble'),
@@ -793,6 +800,11 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
   };
   if (bubble.demote <= bubble.promote) throw new TuningDataError(`battle.bubble.demote (${bubble.demote}) must be more than battle.bubble.promote (${bubble.promote})`);
   if (bubble.hold >= bubble.promote) throw new TuningDataError(`battle.bubble.hold (${bubble.hold}) must be less than battle.bubble.promote (${bubble.promote})`);
+  return bubble;
+}
+
+/** A Bubble's slots for enemies and allies, alone and shared with more Bubbles: they never grow, and always fit the Pool. */
+function parseSlots(sl: Record<string, unknown>, bubble: BubbleTuning): SlotsTuning {
   const allies = nonNegativeNumber(sl, 'allies', 'battle.slots');
   if (!Number.isInteger(allies)) throw new TuningDataError(`battle.slots.allies must be a whole number, got ${allies}`);
   const slots: SlotsTuning = { enemies: wholeNumber(sl, 'enemies', 'battle.slots'), allies, engaged: positiveNumber(sl, 'engaged', 'battle.slots'), shared: [] };
@@ -809,6 +821,11 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
       throw new TuningDataError(`${where}: ${bubbles} Bubbles of a Player, ${entry.enemies} enemies and ${entry.allies} allies must fit the Pool of ${bubble.poolSize}`);
     (slots.shared as BubbleSlots[]).push(entry);
   });
+  return slots;
+}
+
+/** The ring of places round a Player that its attackers and waiting Soldiers take. */
+function parseRing(rg: Record<string, unknown>): RingTuning {
   const ring: RingTuning = {
     radius: positiveNumber(rg, 'radius', 'battle.ring'),
     spacing: positiveNumber(rg, 'spacing', 'battle.ring'),
@@ -817,13 +834,62 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
     waiting: nonNegativeNumber(rg, 'waiting', 'battle.ring'),
   };
   if (!Number.isInteger(ring.waiting)) throw new TuningDataError(`battle.ring.waiting must be a whole number, got ${ring.waiting}`);
+  return ring;
+}
+
+/** The Battle maps (`battle.maps`), each keyed by its name. */
+function parseMaps(b: Record<string, unknown>, layout: { readonly field: BattlefieldTuning; readonly deploy: DeployTuning; readonly squad: SquadTuning }): Record<string, BattleMapTuning> {
   const maps: Record<string, BattleMapTuning> = {};
   for (const [key, raw] of Object.entries(record(b.maps ?? {}, 'battle.maps'))) {
-    const map = parseBattleMap(raw, `battle.maps.${key}`, { field, deploy, squad });
+    const map = parseBattleMap(raw, `battle.maps.${key}`, layout);
     if (map.name !== key || !/^[a-z][a-z0-9]*$/.test(key) || key.length > MAX_MAP_NAME)
       throw new TuningDataError(`battle.maps.${key}: a map's name is lower-case letters and digits, at most ${MAX_MAP_NAME} (as the Lobby's map knob carries it), and its key (got "${map.name}")`);
     maps[key] = map;
   }
+  return maps;
+}
+
+/**
+ * Validate the raw Battle Tuning Data (with the Weapon roster's names, to check the soldier's Weapon, when given). Accepts its own output.
+ * Its sections are read in order, so the first error reported is the first in that order.
+ */
+export function parseBattle(raw: unknown, weapons?: readonly string[], difficulties?: readonly string[], styleKeys?: readonly string[]): BattleTuning {
+  const b = record(raw, 'battle');
+  const f = record(b.field, 'battle.field');
+  const d = record(b.deploy, 'battle.deploy');
+  const c = record(b.crowd, 'battle.crowd');
+  const r = record(b.rout, 'battle.rout');
+  const ob = record(b.objectives, 'battle.objectives');
+  const tk2 = record(b.tickets, 'battle.tickets');
+  const cm = record(b.commander, 'battle.commander');
+  const s = record(b.soldier, 'battle.soldier');
+  const u = record(b.bubble, 'battle.bubble');
+  const sl = record(b.slots, 'battle.slots');
+  const rg = record(b.ring, 'battle.ring');
+  const tk = record(b.takeover, 'battle.takeover');
+  const lv = record(b.levels, 'battle.levels');
+  const field = parseField(f);
+  const crowd = parseCrowd(c);
+  const deploy: DeployTuning = {
+    front: positiveNumber(d, 'front', 'battle.deploy'),
+    perRank: wholeNumber(d, 'perRank', 'battle.deploy'),
+  };
+  const squad = parseSquad(b, field);
+  const armySize = parseArmySize(b, field, deploy, squad);
+  const objectives = parseObjectives(ob, field.size);
+  const tickets: TicketsTuning = {
+    perSoldier: positiveNumber(tk2, 'perSoldier', 'battle.tickets'),
+    drain: nonNegativeNumber(tk2, 'drain', 'battle.tickets'),
+    limitSeconds: positiveNumber(tk2, 'limitSeconds', 'battle.tickets'),
+    respawnSeconds: nonNegativeNumber(tk2, 'respawnSeconds', 'battle.tickets'),
+  };
+  const commander = parseCommander(cm);
+  const soldier = parseSoldier(s, weapons, difficulties, styleKeys);
+  const troops = parseTroops(b.troops, soldier, crowd, weapons, difficulties);
+  const bubble = parseBubble(u);
+  const slots = parseSlots(sl, bubble);
+  const ring = parseRing(rg);
+  const maps = parseMaps(b, { field, deploy, squad });
   if (ring.radius < bubble.hold || ring.radius >= bubble.promote) throw new TuningDataError(`battle.ring.radius (${ring.radius}) must be at least battle.bubble.hold (${bubble.hold}) and less than battle.bubble.promote (${bubble.promote})`);
   return {
     armySize,
