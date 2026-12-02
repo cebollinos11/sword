@@ -90,24 +90,8 @@ export const BAIT_INSIDE = 0.15;
 /** An enemy closing on it faster than this fraction of walk speed is walking after it. */
 export const WALKING_AFTER = 0.3;
 
-/** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
-export const BACKING_OUT = 0.1;
-
 /** It steers away from an ally closer than this (m). */
 export const CROWD = 1.0;
-
-/**
- * Rhythm: a beat needs a sum of BEAT_ROLLS uniforms of pace; at BEAT_PAUSE it pauses one to two beats more first, and at
- * BEAT_DOUBLE it is a double threat. With the pauses, a beat needs 1 on average: the coin flip's own mean wait, whatever
- * its tactic or range does to the pace on the way.
- */
-export const BEAT_ROLLS = 3;
-
-export const BEAT_PAUSE = 0.15;
-
-export const BEAT_DOUBLE = 0.2;
-
-export const BEAT = 1 / (1 + BEAT_PAUSE * 1.5);
 
 /**
  * Human mistakes: at LATE_SHARE a mistake is a Block raised LATE_MIN Ticks late (plus up to LATE_SPREAD more), else one in a
@@ -146,9 +130,6 @@ export const HOP_THREAT = 0.5;
 /** ...a pincer is two enemies within this much (m) beyond their reach. */
 export const PINCER_NEAR = 0.3;
 
-/** Spun up as far as it aims, it walks in to Release for at most this many Ticks more, then lets the spin go into a Block. */
-export const SPIN_PATIENCE = 60;
-
 /** Reading a spin, it keeps its Block up until this far (m, × the spinner's Size) beyond where the spinner's ball lands, and backs out to twice that. */
 export const SPIN_OUT = 0.15;
 
@@ -175,11 +156,6 @@ export const WHIRL_BLOCK = 1.0;
 
 /** It answers a Spin only within this far (m) beyond the spinner's reach (a hold, within WHIRL_CLEAR + 1). */
 export const WHIRL_WATCH = 2.5;
-
-/** A Feint switches Direction this many Ticks after the press, plus up to FEINT_DELAY_SPREAD more (rolled). */
-export const FEINT_DELAY_MIN = 4;
-
-export const FEINT_DELAY_SPREAD = 10;
 
 /** Besides its focus's, the AI defends against any enemy Attack from within this many times `ai.attackRange`. */
 export const THREAT_REACH = 2;

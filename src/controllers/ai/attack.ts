@@ -1,0 +1,229 @@
+/**
+ * Its own Attacks: starting one (`startAttack`, `chooseDirection`, `chooseFeint`), playing it out (`pressOn`,
+ * `feint`), when it swings (`beatOf`, `goesFor`), and Kicks (`kick`).
+ */
+import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
+import type { Beat, Sighting, TeamView } from './types';
+import { SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
+import { type AiContext, attacksOf, chance, defenceless, guardOf, pick, random, randomAttack, swingReach } from './context';
+import { ownTimings } from './sight';
+import { hazardBehind, safeMove } from './safety';
+import { allyInLine, narrowLine } from './team';
+import { ballBand, spinAim, spinOn } from './spin';
+
+/** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
+const BACKING_OUT = 0.1;
+
+/**
+ * Rhythm: a beat needs a sum of BEAT_ROLLS uniforms of pace; at BEAT_PAUSE it pauses one to two beats more first, and at
+ * BEAT_DOUBLE it is a double threat. With the pauses, a beat needs 1 on average: the coin flip's own mean wait, whatever
+ * its tactic or range does to the pace on the way.
+ */
+const BEAT_ROLLS = 3;
+
+const BEAT_PAUSE = 0.15;
+
+const BEAT_DOUBLE = 0.2;
+
+const BEAT = 1 / (1 + BEAT_PAUSE * 1.5);
+
+/** Spun up as far as it aims, it walks in to Release for at most this many Ticks more, then lets the spin go into a Block. */
+const SPIN_PATIENCE = 60;
+
+/** A Feint switches Direction this many Ticks after the press, plus up to FEINT_DELAY_SPREAD more (rolled). */
+const FEINT_DELAY_MIN = 4;
+
+const FEINT_DELAY_SPREAD = 10;
+
+/**
+ * When its next Attack from its spacing comes (`rhythm`, rolled once per Attack): the pace it needs, bell-shaped about
+ * the coin flip's mean wait (BEAT_ROLLS uniforms), now and then with a pause first (BEAT_PAUSE), or as a double threat
+ * (BEAT_DOUBLE); whether it swings from out of reach when it comes is the mistake. Not timed, the coin flip it was.
+ */
+export function beatOf(ctx: AiContext): Beat {
+  if (ctx.memory.beat) return ctx.memory.beat;
+  if (!chance(ctx, ctx.skill.rhythm)) return (ctx.memory.beat = { timed: false, need: 0, done: 0, double: false, wild: false });
+  let sum = 0;
+  for (let k = 0; k < BEAT_ROLLS; k++) sum += random(ctx);
+  let need = (sum / BEAT_ROLLS) * 2 * BEAT;
+  if (random(ctx) < BEAT_PAUSE) need += BEAT * (1 + random(ctx));
+  const double = random(ctx) < BEAT_DOUBLE;
+  return (ctx.memory.beat = { timed: true, need, done: 0, double, wild: chance(ctx, ctx.skill.mistakeRate) });
+}
+
+/** Whether to go for the opening it sees on `fighter` (rolled once per opening, at `punish`). */
+export function goesFor(ctx: AiContext, fighter: number, seenTick: number): boolean {
+  const o = ctx.memory.opening;
+  const same = o && o.fighter === fighter && o.seen >= seenTick - 1;
+  const go = same ? o.go : chance(ctx, ctx.skill.punish);
+  const fits = same ? o.fits : chance(ctx, ctx.skill.punishFits);
+  ctx.memory.opening = { fighter, seen: seenTick, go, fits };
+  return go;
+}
+
+/**
+ * Whether to Kick `target` this Tick: at `kickRate`, when it was last seen moving and is within `kickRange`
+ * (the chance is lost at `mistakeRate`), four times as readily with a drop, Lava or Water behind it; a
+ * mistimed Kick from just beyond it, within `attackRange`, is the mistake. Never at an opponent in a
+ * Knockdown. Draws from the generator only when a Kick is possible.
+ */
+export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: number, toward: Vec2): boolean {
+  const { kickRange, attackRange } = ctx.tuning.ai;
+  const { kickRate, mistakeRate } = ctx.skill;
+  if (kickRate <= 0 || !target.moving || target.action.kind === 'Knockdown' || dist > attackRange) return false;
+  if (dist > kickRange) return random(ctx) < kickRate * mistakeRate;
+  const ringOut = ctx.skill.footwork > 0 && hazardBehind(ctx, state, target, toward);
+  return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * (ringOut ? 4 : 1));
+}
+
+/**
+ * The Direction to attack `target` in: around the Direction it guards, Overhead or Thrust against a Crouch or
+ * a Fighter in the air (or `narrow`, with an ally beside its line), often a Thrust (the longest reach) from the edge of
+ * its reach; a random one on a mistake.
+ */
+export function chooseDirection(ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Direction {
+  if (chance(ctx, ctx.skill.mistakeRate)) return randomAttack(ctx, self);
+  const guard = guardOf(target.action);
+  let options = attacksOf(ctx, self).filter((d) => guard === null || mirrorDirection(d) !== guard);
+  if (narrow || target.crouch > 0.5 || target.airborne || target.action.kind === 'Knockdown') {
+    const high = options.filter((d) => d === 'Overhead' || d === 'Thrust');
+    if (high.length > 0) options = high;
+  }
+  if (options.includes('Thrust') && dist > swingReach(ctx, self) - 0.1 && random(ctx) < 0.6) return 'Thrust';
+  return pick(ctx, options);
+}
+
+/**
+ * Press attack: in `direction`, or one chosen against the target's guard. With `swingIn` it may hold the
+ * Wind-up while it closes in. At `feintRate` it plans to Feint this Attack into another Direction, unless it is
+ * `timed` (its Release must come when it was pressed for) or the target cannot Block anyway (`defenceless`).
+ */
+export function startAttack(ctx: AiContext, tick: number, self: FighterState, target: Sighting, dist: number, base: Intent, opts: { direction?: Direction; swingIn?: boolean; holdJump?: number; timed?: boolean; double?: boolean; releaseAt?: number } = {}): Intent {
+  const direction = opts.direction ?? chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
+  if (!opts.timed && !defenceless(target) && chance(ctx, ctx.skill.feintRate)) {
+    const at = tick + FEINT_DELAY_MIN + Math.floor(random(ctx) * (FEINT_DELAY_SPREAD + 1));
+    ctx.memory.feintPlan = { from: direction, into: chooseFeint(ctx, self, target, direction), at };
+  }
+  const whiff = !opts.timed && chance(ctx, ctx.skill.whiffCheck);
+  const team = ctx.memory.turn === true;
+  ctx.memory.turn = null;
+  const spin = opts.timed ? 0 : spinAim(ctx, self);
+  const planned = opts.swingIn || ctx.skill.chainRate > 0 || ctx.skill.feintRate > 0 || whiff || team || opts.double || spin > 0;
+  const holdJumpUntil = opts.holdJump === undefined ? -1 : tick + opts.holdJump;
+  ctx.memory.attackPlan = planned
+    ? {
+        direction,
+        holdUntil: opts.swingIn ? tick + SWING_IN_HOLD : -1,
+        ...(opts.releaseAt !== undefined ? { releaseAt: opts.releaseAt } : {}),
+        reFeintRolled: false,
+        chainRolled: false,
+        chain: null,
+        chainHeld: false,
+        holdJumpUntil,
+        whiff,
+        team,
+        ...(opts.double ? { double: true } : {}),
+        ...(spin > 0 ? { spin, spinUntil: tick + spin + SPIN_PATIENCE } : {}),
+      }
+    : null;
+  return { ...base, attack: true, direction };
+}
+
+/** The Direction to Feint `from` into: one its Weapon Attacks in, around the target's guard, never `from` itself. */
+function chooseFeint(ctx: AiContext, self: FighterState, target: Sighting, from: Direction): Direction {
+  const guard = guardOf(target.action);
+  const options = attacksOf(ctx, self).filter((d) => d !== from && (guard === null || mirrorDirection(d) !== guard));
+  return options.length > 0 ? pick(ctx, options) : randomAttack(ctx, self, from);
+}
+
+/**
+ * Its own Attack under way. Wind-up: hold it while it closes in (swinging into the Attack), Feint away
+ * from a Block it sees raised against it, else let it Release. Release: walk on into it. Recovery: Chain
+ * another Attack while the target is still in reach, or step back out of reach. Played as one of a team
+ * (`AttackPlan.team`), it takes its turn without a Chain when others share its target or an ally is in its swing line.
+ */
+export function pressOn(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, base: Intent, team: TeamView | null): Intent {
+  const a = self.action as Extract<Action, { kind: 'Attack' }>;
+  const tick = state.tick;
+  let plan = ctx.memory.attackPlan;
+  if (plan && plan.direction !== a.direction && !plan.chain) plan = ctx.memory.attackPlan = { ...plan, direction: a.direction };
+  const myReach = swingReach(ctx, self) + (a.direction === 'Thrust' ? THRUST_REACH : 0);
+  const closeIn = dist > Math.max(1.0, ctx.tuning.ai.retreatRange + 0.1) ? toward : ZERO;
+  const inLine = plan?.team === true && team !== null && allyInLine(ctx, self, team, toward, myReach);
+  if (a.phase === 'Wind-up') {
+    const guard = guardOf(target.action);
+    if (plan && !plan.reFeintRolled && guard === mirrorDirection(a.direction)) {
+      const go = chance(ctx, Math.min(1, ctx.skill.feintRate * 2));
+      plan = ctx.memory.attackPlan = { ...plan, reFeintRolled: true };
+      if (go) {
+        const into = chooseFeint(ctx, self, target, a.direction);
+        ctx.memory.attackPlan = { ...plan, direction: into };
+        return { ...base, attack: true, direction: into, move: closeIn };
+      }
+    }
+    const spun = plan?.spin !== undefined ? spinOn(ctx, state, self, a, plan, target, dist, toward, base, team) : null;
+    if (spun) return spun;
+    if (plan?.releaseAt !== undefined && tick < plan.releaseAt) return { ...base, attack: true, direction: a.direction, move: self.air ? toward : safeMove(ctx, state, self, toward) };
+    if (plan && tick < plan.holdUntil && dist > myReach - 0.05) return { ...base, attack: true, direction: a.direction, move: self.air ? toward : safeMove(ctx, state, self, toward) };
+    // About to Release at a target seen backing out of reach: hold on while it may close in, else Feint into a Block.
+    if (plan?.whiff && !self.air && backingOut(ctx, self, target, dist, toward, a.direction, myReach)) {
+      if (tick < plan.holdUntil) return { ...base, attack: true, direction: a.direction, move: safeMove(ctx, state, self, toward) };
+      return { ...base, block: true, direction: a.direction };
+    }
+    return { ...base, move: self.air ? toward : safeMove(ctx, state, self, closeIn) };
+  }
+  // A spin pays only at the ball's reach: it stands its ground through the Release rather than walk on into shaft range.
+  const spinning = plan?.spin !== undefined && dist <= ballBand(ctx, self, a.direction).hi;
+  if (a.phase === 'Release') return { ...base, move: self.air ? toward : spinning ? ZERO : safeMove(ctx, state, self, closeIn) };
+  // Recovery.
+  if (plan && (ctx.skill.chainRate > 0 || plan.double)) {
+    if (!plan.chainRolled) {
+      // A double threat always Chains.
+      const p = plan.double ? 1 : ctx.skill.chainRate * (ctx.memory.tactic.mode === 'Pressure' ? 1.5 : 1) * (a.landed ? 1.2 : 1);
+      const chain = chance(ctx, Math.min(1, p)) ? chooseDirection(ctx, self, target, dist) : null;
+      plan = ctx.memory.attackPlan = { ...plan, chainRolled: true, chain };
+    }
+    const myTurn = !plan.team || team === null || (team.on.length < 2 && !inLine);
+    if (plan.chain && myTurn && dist <= swingReach(ctx, self) + SWING_IN * 0.5 && target.action.kind !== 'Knockdown') {
+      ctx.memory.attackPlan = { ...plan, chainHeld: true };
+      return { ...base, attack: true, direction: plan.chain, move: safeMove(ctx, state, self, closeIn) };
+    }
+    ctx.memory.attackPlan = { ...plan, chainHeld: false };
+  }
+  // Not Chaining: step back out of a counter, if it is cautious.
+  if (ctx.skill.caution > 0 && (ctx.memory.tactic.mode !== 'Pressure' || !a.landed) && dist < swingReach(ctx, target) + 0.2) {
+    return { ...base, move: safeMove(ctx, state, self, { x: -toward.x * ctx.skill.caution, z: -toward.z * ctx.skill.caution }) };
+  }
+  return base;
+}
+
+/**
+ * Whether its own Wind-up in `direction` is about to Release (its last Tick before the held pose, or held) at `target`
+ * seen backing off, and the target, carrying on as seen (since it was seen) while it walks on after it from now (as
+ * `pressOn` does from beyond a metre), will be beyond `myReach` by the middle of the Release.
+ */
+function backingOut(ctx: AiContext, self: FighterState, target: Sighting, dist: number, toward: Vec2, direction: Direction, myReach: number): boolean {
+  const { windUpEnd, releaseEnd } = ownTimings(ctx, self, direction);
+  if (self.motion.tick < windUpEnd - 1) return false;
+  const step = ctx.tuning.fighter.walkSpeed * TICK_SECONDS;
+  const away = target.velocity.x * toward.x + target.velocity.z * toward.z;
+  if (away <= BACKING_OUT * step) return false;
+  const after = dist > Math.max(1.0, ctx.tuning.ai.retreatRange + 0.1) ? step : 0;
+  // It saw the target Reaction Time ago; its own walk from now on.
+  const ticks = 1 + Math.ceil((releaseEnd - windUpEnd) / 2);
+  return dist + away * (ctx.reactionTicks + ticks) - after * ticks > myReach;
+}
+
+/** While a planned Feint's Wind-up runs: hold attack, then switch Direction (the Feint) and let the new Attack Release. */
+export function playFeint(ctx: AiContext, tick: number, self: Action, base: Intent): Intent | null {
+  const plan = ctx.memory.feintPlan;
+  if (!plan) return null;
+  if (self.kind !== 'Attack' || self.phase !== 'Wind-up' || self.direction !== plan.from) {
+    ctx.memory.feintPlan = null;
+    return null;
+  }
+  if (tick < plan.at) return { ...base, attack: true, direction: plan.from };
+  ctx.memory.feintPlan = null;
+  if (ctx.memory.attackPlan) ctx.memory.attackPlan = { ...ctx.memory.attackPlan, direction: plan.into };
+  return { ...base, attack: true, direction: plan.into };
+}
