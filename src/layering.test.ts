@@ -137,6 +137,7 @@ describe('import layering', () => {
     expect(lines('sim/squad.ts', 'stepSquads')).toBeLessThanOrEqual(55);
     expect(lines('sim/delverRun.ts', 'stepDelver')).toBeLessThanOrEqual(30);
     expect(lines('sim/delver/judge.ts', 'judgeFields')).toBeLessThanOrEqual(20);
+    expect(lines('sim/delver/planner/lava.ts', 'placeLava')).toBeLessThanOrEqual(15);
     // solveSkeleton stays whole (a split into phases measured 15 to 20% slower in the hot loop): it may not grow.
     expect(lines('sim/skeleton.ts', 'solveSkeleton')).toBeLessThanOrEqual(320);
     // thinkWarband stays whole too (its mode branches share the anchor and six closures over it): it may not grow.
