@@ -12,7 +12,8 @@
 - [ ] Stage 8: hygiene (long parameter lists, other long functions, stage comments, test fixtures). Ongoing; done so far: the
   determinism test, `controllers/testFixtures.ts`, `killXp` and `warbandDrops`, and the long Simulation, generator and Tuning
   Data functions split by phase (`thinkWarband`, `parseTuningData`, `parseDelver`, `parseBattle`, `compileDraft`, `stepBubbles`,
-  `stepCrowd`, `stepSquads`, `stepDelver`, `judgeFields`); `solveSkeleton` and `thinkWarband` stay whole on purpose (see the stage)
+  `stepCrowd`, `stepSquads`, `stepDelver`, `judgeFields`, `placeLava`, `jumpLinks`); `solveSkeleton` and `thinkWarband` stay whole on
+  purpose (see the stage), and no other Simulation, generator or Tuning Data function is over 200 lines
 
 ## Context
 The code base has strict TypeScript, almost no `any`, a deterministic Simulation and little copy-paste. Its debt is in its
@@ -495,18 +496,27 @@ Small and independent. Do each when you are already in that file, or as one swee
     PATROL, CHASE, RETURN) share the anchor's place and level, `lagging`, `broken`, `team` and six closures over them (`sees`
     and `nearestPoint` remember their answer for the Warband, `arrived`, `walkTo`, `giveUp`, `nearest`): split, every part
     would take all of it in a per-Warband object, which is not a move.
+  - `placeLava` (6 lines, `sim/delver/planner/lava.ts`): `roomLava`, `lavaBridges` (`lavaBridge` per reserved Hall), `rolledLava`
+    (`hallLava` per picked Hall). A `LavaHall` holds what a Hall's lava kinds share (its rect, the lanes, the band's width, `two`, the
+    Passage's half width); `troughs`, `river`, `pit` and their helpers are module functions of it. The three copies of the `z0`-then-`x0`
+    sort are one `byZX` (the same expression). Checked: the same FloorPlan, set-piece drops and verdicts on 2,430 plans (seeds 1-40 on
+    every Floor, attempts 0-2, shipped and `--piece cross`; the gallery Floors on seeds 1-10), the same AI check report (seeds 1-20,
+    Floors 1, 5, 9), and in the Map Editor Floors open with no check or AI problem.
+  - `jumpLinks` (6 lines, `sim/nav.ts`): `jumpSearch` builds a `JumpSearch` once a navmesh (the Jump's reach, the walk groups and what
+    walking reaches, the checks on a Jump, the Links found), then `ontoTargets` and `offSources` run their tries through `searchEdge`.
+    It runs once per Arena build (the navmesh is cached per Arena and Tuning Data), not in a Tick. Checked: the same navmesh on 211
+    Arenas (the named ones, the Battle maps and the open field, five Generated Arenas per Kit, the drawn rooms, 108 generated Floors
+    and cross, spiral and gallery Floors: 5,491 jump Links), built in the same time (interleaved runs).
   - The guard: each one's length (`src/layering.test.ts`, "the long functions stay split"), `solveSkeleton`'s and
     `thinkWarband`'s at their present length.
-  - Still over 200 lines (top-level functions): in the Simulation and the generator, besides `solveSkeleton` and
-    `thinkWarband`, only `placeLava` (205, `sim/delver/planner/lava.ts`) and `jumpLinks` (202, `sim/nav.ts`), found after
-    this list was drawn up; split them the same way when next in those files. The UI's: `startSandbox`, `addFolders`,
-    `addMenus`, `addChecks`, `startEditor`, `startGame`, `startBattleView`, `addRoomMode`, `addTuningPanels` (and, just over,
-    `startMapEditor`, `startBattleSpectator`, `checkMap`, `mapModel`). A possible later step; like Stage 7 they need manual
-    testing in the browser, so they are not split here.
+  - Still over 200 lines (top-level functions): none in the Simulation, the generator or the Tuning Data but `solveSkeleton` and
+    `thinkWarband`, which stay whole on purpose. The UI's: `startSandbox`, `addFolders`, `addMenus`, `addChecks`, `startEditor`,
+    `startGame`, `startBattleView`, `addRoomMode`, `addTuningPanels` (and, just over, `startMapEditor`, `startBattleSpectator`,
+    `checkMap`, `mapModel`). A possible later step; like Stage 7 they need manual testing in the browser, so they are not split here.
 - **"Stage N" comments:** the bare ones in the files touched (`sim/delverLoot.ts`, `tuning/index.ts`, `tuning/delver.ts`,
-  `tuning/battle.ts`, `map/compile.ts`, `sim/bubble.ts`, `sim/crowd.ts`, `sim/squad.ts`, `sim/delver/judge.ts`) now say what
-  the code does; those that link a plan doc and its stage are kept. `sim/skeleton.ts` has none, and `sim/delverRun.ts`'s all
-  link `delver.md`.
+  `tuning/battle.ts`, `map/compile.ts`, `sim/bubble.ts`, `sim/crowd.ts`, `sim/squad.ts`, `sim/delver/judge.ts`,
+  `sim/delver/planner/lava.ts`) now say what the code does; those that link a plan doc and its stage are kept. `sim/skeleton.ts`
+  and `sim/nav.ts` have none, and `sim/delverRun.ts`'s all link `delver.md`.
 
 ---
 
