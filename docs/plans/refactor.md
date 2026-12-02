@@ -3,7 +3,7 @@
 ## Progress
 - [x] Stage 0: the Floor dimensions and `runPick` in leaf modules, the import layering test (`src/layering.test.ts`)
 - [ ] Stage 1: no runtime import cycles
-- [ ] Stage 2: one copy of each small thing (bench prototype, math helpers)
+- [ ] Stage 2: one copy of each small thing (2a, the bench prototype: done; 2b, math helpers)
 - [ ] Stage 3: one validation toolkit
 - [ ] Stage 4: `planFloor` as a builder
 - [ ] Stage 5: `startGame` as an explicit Screen state
@@ -77,10 +77,10 @@ AI check.
 `editor/benchSquads.ts` builds on it. Both still carry near copies of what is now `sim/crowd.ts` (the flow field's
 breadth-first search, the neighbour-cell scan: 25 matching 10-line blocks between them). The real Crowd exists and has
 its own soak tests, so the prototype measures code that no longer runs in the game.
-- **Recommended:** delete the Crowd and Squad prototypes (`benchCrowd`, `benchSquads` and their tests), and have the
-  bench page time `stepBattle` on a generated Battle instead. Keep `benchFighters` (the full-Fighter and Rollback
-  timing), which measures the real code.
-- **Alternative:** keep them as a record of the Stage 0 numbers, under `editor/bench/legacy/`, with no changes.
+**Done.** `benchSquads.ts`, the Crowd half of `benchCore.ts` and their tests are deleted, along with the bench page's
+Crowd and Squads scenes. The page keeps Fighters (the full-Fighter and Rollback timing) and Render, which measure the
+real code. The Stage 0 numbers stay in `docs/plans/big-battle.md` and `docs/plans/battle-objectives.md`, and the code
+is in the git history.
 
 ### 2b. Math helpers
 Number helpers are written again in many files:
@@ -269,9 +269,10 @@ Small and independent. Do each when you are already in that file, or as one swee
 
 Stages 4 to 7 do not depend on each other and can go in any order after 1.
 
-## Open questions
-- **2a:** delete the Stage 0 bench prototypes, or keep them as a record? (Recommended: delete.)
-- **Stage 0's guard:** stay with `src/layering.test.ts`, or add ESLint (`no-restricted-imports`, plus a style rule set)?
-  The test needs no new dependency. ESLint would also give editor warnings as you type.
-- **Stage 5:** is any screen combination intentional that the Screen type would forbid (for example, the Battle
-  preview showing behind the lobby)? Step 1's list will surface these. Decide each one before step 2.
+## Decisions
+- **2a:** delete the Stage 0 bench prototypes. Done.
+- **The layering guard:** stays a Vitest test (`src/layering.test.ts`), not ESLint. It needs no new dependency, runs
+  with `npm test` (and in the deploy workflow, `npm run test:all`, before every deploy), and can check what ESLint's `no-restricted-imports` cannot: import cycles
+  (Stage 1) and the determinism rule (Stage 8). Revisit if the project wants a general style linter anyway.
+- **Stage 5:** no two screens are meant to be active together. The `Screen` type may forbid every combination of two.
+  If step 1's list finds the current code reaching one, that is a bug to fix in its own commit, not a case to keep.
