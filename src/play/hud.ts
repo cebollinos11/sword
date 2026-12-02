@@ -13,7 +13,10 @@ import { FloorMapView } from './floorMapView';
 import { itemIconId, relicIcon, upgradeIcon, weaponIcon } from './icons';
 import { pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
+import { statsText } from './statsText';
 import { ensurePlayStyles } from './styles';
+
+export { statsText } from './statsText';
 
 /** What the HUD needs to know about whose eyes it shows the Match through. */
 export interface HudView {
@@ -132,12 +135,6 @@ export function runTime(seconds: number): string {
  * The HP a bar shows: rounded up, so a Fighter still standing never reads 0. Rounded to a millionth first, so a max HP
  * scaled by depth (100 × 1.1 = 110.00000000000001) reads 110, not 111.
  */
-/** The HUD's corner counter: frames per second, and online the ping with its network and CPU parts (ms) and the Input Delay (Ticks). */
-export function statsText(fps: number, ping: Ping | null | undefined): string {
-  if (ping == null) return `${fps} fps`;
-  return `${fps} fps · ${Math.round(ping.total)} ms (net ${Math.round(ping.network)} · cpu ${Math.round(ping.cpu)}) · delay ${ping.inputDelay}`;
-}
-
 export function hpText(hp: number): string {
   return String(Math.ceil(Math.round(Math.max(0, hp) * 1e6) / 1e6));
 }

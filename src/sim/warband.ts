@@ -9,34 +9,15 @@ import { walkDistance, walkField, type CrowdFighter, type CrowdState, type Squad
 import { clearanceAt, inSight, lineClear, steerToward, type BattleMap, type DestinationFields } from './destinations';
 import type { WarbandHomes } from './delver/warbands';
 import { brainTicks, closeRanks, COLUMN, formationSpot, LINE, LOOSE, squadNarrows, walkAnchors, type SquadState, type SquadStep } from './squad';
+import { CHASE, GUARD, PATROL, RETURN } from './warbandAware';
 
-/** A Warband's mode: holding its post, walking its loop, following a party Fighter it saw, or walking home. */
-export const GUARD = 0;
-export const PATROL = 1;
-export const CHASE = 2;
-export const RETURN = 3;
+/** A Warband's mode: holding its post, walking its loop, following a party Fighter it saw, or walking home (in `warbandAware.ts`). */
+export { CHASE, GUARD, PATROL, RETURN, soldierUnaware, warbandUnaware } from './warbandAware';
 
 /** A Warband's rank (docs/plans/delver.md, Stage 4): a plain guard or patrol, an elite guard (its Soldiers wear Relics) or the Boss Warband. */
 export const PLAIN = 0;
 export const ELITE = 1;
 export const BOSS = 2;
-
-/**
- * Whether Warband q of a Floor's Crowd is unaware of the party (docs/plans/delver.md, Stage 3, "Stealth"): it GUARDS or PATROLS and has not
- * broken (`squad.moraleThreshold` of the Soldiers it deployed with). A chasing, returning or broken Warband is aware. Its promoted Soldiers
- * are `Unaware` (`SoldierRole`): they hold no Attack Slot and fight no one until it is alerted.
- */
-export function warbandUnaware(crowd: Pick<CrowdState, 'warbands' | 'squads'>, battle: BattleTuning, q: number): boolean {
-  const w = crowd.warbands;
-  if (!w || q < 0 || q >= w.mode.length) return false;
-  const mode = w.mode[q];
-  return (mode === GUARD || mode === PATROL) && crowd.squads.living[q]! >= battle.squad.moraleThreshold * w.size[q]!;
-}
-
-/** Whether Soldier i of a Crowd is unaware of the party: a Soldier of an unaware Warband (`warbandUnaware`). Never in a Battle, nor a Soldier of no Warband (a traitor's). */
-export function soldierUnaware(crowd: Pick<CrowdState, 'warbands' | 'squads' | 'squad'>, battle: BattleTuning, i: number): boolean {
-  return crowd.warbands !== undefined && warbandUnaware(crowd, battle, crowd.squad[i] ?? -1);
-}
 
 /**
  * Warband q alerted (docs/plans/delver.md, Stage 3, "Stealth"): it CHASES the party Fighter in Pool slot `slot`, seen on `tick`, as if it had

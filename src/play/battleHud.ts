@@ -24,7 +24,7 @@ import {
 import { startingTickets, type BattleTuning } from '../tuning';
 import { Minimap } from '../render/minimap';
 import type { Ping } from '../net';
-import { statsText } from './hud';
+import { statsText } from './statsText';
 import { objectiveLetter } from '../render/objectiveMarks';
 
 /** One army's strength: its Tickets (and their share of the start), Soldiers living (and their share of the army), and whether it has routed. */

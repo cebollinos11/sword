@@ -40,7 +40,7 @@ import { battleArenaName, groundOf, pushOutOfBlocks, soldierHeight } from './bat
 import { planOrders } from './commander';
 import { TICK_SECONDS } from './constants';
 import { battleMapOf, clearanceBelow, descend, fieldDistance, fieldToward, inSight, oneField, toward, type BattleMap, type DestinationFields } from './destinations';
-import { soldierUnaware } from './warband';
+import { soldierUnaware } from './warbandAware';
 import { captureTicks, createObjectives, drainDue, drainTickets, limitLoser, limitTicks, planTicks, stepObjectives, type ObjectiveState } from './objectives';
 import { sameLevel, trace, walkTo } from './levels';
 import { createRng, nextFloat, type RngState } from './rng';
