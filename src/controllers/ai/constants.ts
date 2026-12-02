@@ -13,23 +13,6 @@ export const LEVEL = 0.5;
 /** It defends against an Attack from an enemy whose feet are within this height of its own (m): a blade reaches up or down a stair. */
 export const DEFEND_LEVEL = 1.0;
 
-/** Moving while it fights, it looks this far (m) ahead of its step for a ledge, Lava or Water. */
-export const SAFETY_PROBE = 0.8;
-
-/** ...and this far (m) to either side of where it looks. */
-export const SAFETY_MARGIN = 0.1;
-
-/**
- * On a Delver Floor with Lava (`edgeKeep`) it walks no closer than this (m) to Lava: the outward part of
- * its move is dropped (a walk may still slide along the edge)...
- */
-export const EDGE_KEEP = 0.5;
-
-/** ...and standing closer than this (m) it steps inboard at EDGE_NUDGE of a walk, so a body push (a Fighter's capsule shoved by the others) never carries it over. */
-export const EDGE_NEAR = 0.42;
-
-export const EDGE_NUDGE = 0.6;
-
 /** Within this far (m) of the edge of the drop Link its route takes next, a walk holds while a Fighter is settling below (`holdForLanding`). */
 export const DROP_HOLD_AT = 1.2;
 
@@ -298,24 +281,3 @@ export const SWITCH_MARGIN = 1.5;
 export const ZERO: Vec2 = Object.freeze({ x: 0, z: 0 });
 
 export const FREE: Turn = Object.freeze({ wait: false, line: false, back: false });
-
-/** How far (m) past touching a Fighter ahead stands in its way, walking to a spot (`sidestep`). */
-export const WAY_AHEAD = 0.6;
-
-/** How much room (m) it leaves passing a Fighter, walking to a spot (`sidestep`). */
-export const WAY_CLEAR = 0.15;
-
-/** The eight compass directions (unit vectors) `edgeKeep` looks along. */
-export const EDGE_DIRS: readonly (readonly [number, number])[] = (() => {
-  const d = Math.SQRT1_2;
-  return [
-    [1, 0],
-    [d, d],
-    [0, 1],
-    [-d, d],
-    [-1, 0],
-    [-d, -d],
-    [0, -1],
-    [d, -d],
-  ] as const;
-})();
