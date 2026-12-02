@@ -427,12 +427,8 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     playing = s.generation;
     lobbyShown = true;
     const { lineup, weapons: picks, names: playerNames, bodies: playerBodies, members } = lobbyLineup(s);
-    // A restart replaces the Battle being played, if any.
-    battle?.dispose();
-    battle = null;
-    battleOn = false;
-    dropFloorCrowd();
-    dropDuelWarm();
+    // A restart replaces the Match being played: it stops here, not once the new one is built behind its loading bar.
+    dropMatch();
     if (s.settings.format === 'Battle') return launchBattle(l, s, lineup, picks, playerNames, playerBodies, members);
     // The Lobby's Map for its first Match, then (a Random Map) the next seed each Match: the host's Lobby says which.
     const arena = s.matchArena ?? s.settings.arena;
@@ -557,7 +553,13 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     // Building the Battle takes a moment: put the loading bar up and let it paint first, so the menu doesn't just hang there.
     const bar = new LoadingBar(container, 'Mustering the armies');
     bar.set(0, 'Preparing the battlefield…');
-    requestAnimationFrame(() => setTimeout(() => beginBattle(l, s, lineup, picks, playerNames, playerBodies, members, bar), 0));
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        // Left, or restarted, meanwhile.
+        if (lobby === l && playing === s.generation) beginBattle(l, s, lineup, picks, playerNames, playerBodies, members, bar);
+        else bar.dispose();
+      }, 0),
+    );
   }
 
   function beginBattle(l: Lobby, s: LobbyState, lineup: Lineup, picks: readonly string[], playerNames: readonly string[], playerBodies: readonly string[], members: readonly number[], bar: LoadingBar): void {
@@ -723,7 +725,8 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     },
   };
 
-  function stopMatch(): void {
+  /** Drop the Match being played: its screen, its driver, its result and its Final Blow Shot. Not the input, the pointer lock or the HUD: a restart keeps those. */
+  function dropMatch(): void {
     battle?.dispose();
     battle = null;
     battleOn = false;
@@ -731,11 +734,15 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
     dropDuelWarm();
     driver?.close?.();
     driver = null;
-    playing = 0;
     resultAt = null;
     runResult = null;
     endShot();
     finalBlow.stop();
+  }
+
+  function stopMatch(): void {
+    dropMatch();
+    playing = 0;
     inventoryScreen.open = false;
     input.enabled = false;
     local.releaseAll();
@@ -778,7 +785,8 @@ export function startGame(container: HTMLElement, tuning: TuningData): Game {
   }
 
   function resume(): void {
-    if (!driver) return;
+    // (A restart from the in-game menu may still be building its Match: the menu closes on it all the same.)
+    if (!driver && !playing) return;
     menu.hide();
     input.enabled = true;
     lockPointer();
