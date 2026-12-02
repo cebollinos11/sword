@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SimEvent, SimState } from '../sim';
-import { damageNumbersFor } from './damageNumbers';
+import type { MatchEvent, SimEvent, SimState } from '../sim';
+import { damageNumbersFor, xpNumbersFor } from './damageNumbers';
 
 const fighters = [{ position: { x: 1, z: 2 }, y: 0, size: { height: 2 } }, { position: { x: 5, z: 6 }, y: 0, size: { height: 2 } }] as unknown as SimState['fighters'];
 const point = { x: 3, y: 1, z: 4 };
@@ -22,5 +22,21 @@ describe('damageNumbersFor', () => {
   it('puts a landing over the Fighter', () => {
     const events = [{ type: 'Land', fighter: 1, height: 9, damage: 20 }] as unknown as SimEvent[];
     expect(damageNumbersFor(events, fighters, 0)[0]!.point).toEqual({ x: 5, y: 1.6, z: 6 });
+  });
+});
+
+describe('xpNumbersFor (docs/plans/delver-xp.md)', () => {
+  it('floats "+N XP" over where each fallen lay, one per kill, in event order, and nothing for no XP', () => {
+    const events = [
+      { type: 'XpGained', amount: 25, total: 25, at: { x: 1, y: 0, z: 2 } },
+      { type: 'Rested', fighter: 0, fire: 0, healed: [] },
+      { type: 'XpGained', amount: 150, total: 175, at: { x: 3, y: 1, z: 4 } },
+      { type: 'XpGained', amount: 0, total: 175, at: { x: 0, y: 0, z: 0 } },
+    ] as unknown as MatchEvent[];
+    expect(xpNumbersFor(events)).toEqual([
+      { point: { x: 1, y: 1.6, z: 2 }, text: '+25 XP' },
+      { point: { x: 3, y: 2.6, z: 4 }, text: '+150 XP' },
+    ]);
+    expect(xpNumbersFor([])).toEqual([]);
   });
 });

@@ -10,7 +10,7 @@
  * Its memory (the Floor and which fires it has reached) is plain data in `save`, with its AI's, so Rollback and the Editor sandbox
  * give the same Intents again.
  */
-import { IDLE_INTENT, inDuel, pickupVisibleTo, type Dropped, type Intent, type Inventory, type SimState } from '../sim';
+import { IDLE_INTENT, inDuel, pickupVisibleTo, slotSizes, type Dropped, type Intent, type Inventory, type SimState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import type { TuningData } from '../tuning';
@@ -70,7 +70,7 @@ class DelverPilot implements Controller {
     let loot: (typeof run.pickups)[number] | undefined;
     if (inventory)
       for (const p of run.pickups)
-        if (pickupVisibleTo(p, fighter) && hasRoom(inventory, p, this.tuning.dungeon.inventory) && (!loot || dist(p.at) < dist(loot.at))) loot = p;
+        if (pickupVisibleTo(p, fighter) && hasRoom(inventory, p, slotSizes(this.tuning, inventory)) && (!loot || dist(p.at) < dist(loot.at))) loot = p;
     if (loot) return this.ai.walkTo(state, fighter, { x: loot.at.x, y: loot.at.y, z: loot.at.z }, PICKUP_STOP);
     let target = -1;
     markers.fires.forEach((fire, k) => {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { canChangeInventory, commonItem, createMatch, holdInventory, IDLE_INTENT, inDuel, MAX_TEAM_SIZE, stepMatch, type DelverPhase, type FighterState, type Inventory, type Item, type MatchState } from '../sim';
-import { loadTuningData } from '../tuning';
+import { canChangeInventory, commonItem, createMatch, holdInventory, IDLE_INTENT, inDuel, MAX_TEAM_SIZE, stepMatch, type BuyRefusal, type DelverPhase, type FighterState, type Inventory, type Item, type MatchState } from '../sim';
+import { floorOf } from '../sim/delver';
+import { flatFloors } from '../sim/delver/flat.testdata';
+import { loadTuningData, type TuningData } from '../tuning';
 import { relicWords } from './loot';
-import { inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, type ItemView } from './inventoryView';
+import { arrowWords, buyRefusalWords, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
@@ -330,5 +332,138 @@ describe('a pickup\'s info (issue #159: see an item before picking it up)', () =
     for (const s of [...v.weapons, ...v.relics]) {
       if (s.item) expect(itemInfo(tuning, s.ref.kind, s.item.name, s.item.rarity).words).toBe(s.item.words);
     }
+  });
+});
+
+describe('the Upgrades tab (docs/plans/delver-xp.md, Stage 3)', () => {
+  const names = tuning.upgrades.upgrades.map((u) => u.name);
+  const K = (name: string): number => names.indexOf(name);
+  /** A Player's Fighter holding Upgrade ranks by name. */
+  const ranked = (ranks: Record<string, number> = {}): FighterState => fighter({ upgrades: names.map((n) => ranks[n] ?? 0) });
+  /** A Run's context: `xp` earned, and every Buy refused for `why` (null: none refused). */
+  const ctx = (xp: number, why: BuyRefusal | null = null, phase: DelverPhase = 'Exploring') => ({ phase, xp, buy: names.map(() => why) });
+  const row = (f: FighterState, name: string, context = ctx(10_000)) => upgradesView(f, tuning, context)!.rows[K(name)]!;
+
+  it('lists every Upgrade in file order with its icon, what one rank gives and its rank', () => {
+    const v = upgradesView(ranked({ Strength: 2 }), tuning, ctx(1000))!;
+    expect(v.rows.map((r) => r.name)).toEqual(names);
+    expect(v.rows.map((r) => r.index)).toEqual(names.map((_, k) => k));
+    expect(v.rows.map((r) => r.words)).toEqual(['+1 Relic equipped', '+1 Relic slot', '+10% damage', '-10% damage taken', '+10% max HP', '+1 dagger', 'heal 5 HP on a kill']);
+    for (const r of v.rows) expect(r.icon).toContain('<svg');
+    expect(new Set(v.rows.map((r) => r.icon)).size).toBe(names.length);
+    expect(row(ranked({ Strength: 2 }), 'Strength').rank).toBe('2 / 5');
+    expect(row(ranked(), 'Relic Slot').rank).toBe('0 / 2');
+  });
+
+  it("says what the next rank makes the total, from the Simulation's own folds", () => {
+    const next = (name: string, rank: number) => row(ranked({ [name]: rank }), name).next;
+    expect(next('Strength', 2)).toBe('+20% → +30% damage');
+    expect(next('Strength', 0)).toBe('0% → +10% damage');
+    expect(next('Toughness', 1)).toBe('-10% → -19% damage taken');
+    expect(next('Vigour', 0)).toBe('0% → +10% max HP');
+    expect(next('Dagger Belt', 1)).toBe('+1 dagger → +2 daggers');
+    expect(next('Bloodthirst', 1)).toBe('heal 5 → 10 HP on a kill');
+    expect(next('Relic Slot', 0)).toBe(`${tuning.dungeon.inventory.equippedRelics} → ${tuning.dungeon.inventory.equippedRelics + 1} Relics equipped`);
+    expect(next('Pack Slot', 1)).toBe(`${tuning.dungeon.inventory.relics + 1} → ${tuning.dungeon.inventory.relics + 2} Relic slots`);
+  });
+
+  it('prices the next rank, and a maxed Upgrade shows its total, no price and "Maxed"', () => {
+    expect(row(ranked({ Strength: 1 }), 'Strength').cost).toBe(160);
+    const maxed = row(ranked({ Strength: 5 }), 'Strength', ctx(10_000, 'maxed'));
+    expect(maxed).toMatchObject({ rank: '5 / 5', maxed: true, next: '+50% damage', cost: null, buy: { available: false, reason: 'Maxed' } });
+  });
+
+  it('shows the balance: the Run\'s XP less what this Player spent', () => {
+    expect(upgradesView(ranked(), tuning, ctx(300))!.balance).toBe(300);
+    expect(upgradesView(ranked({ Strength: 2, 'Dagger Belt': 1 }), tuning, ctx(400))!.balance).toBe(400 - 100 - 160 - 60);
+    expect(upgradesView(ranked({ Strength: 1 }), tuning, ctx(190))!.balance).toBe(90);
+  });
+
+  it('greys each Buy with its reason in words', () => {
+    const f = ranked({ Strength: 1 });
+    const reason = (why: BuyRefusal) => row(f, 'Strength', ctx(190, why)).buy;
+    expect(reason('fire')).toEqual({ label: 'Buy', available: false, reason: 'Rest at a fire to spend XP' });
+    expect(reason('xp').reason).toBe('Not enough XP (need 160, have 90)');
+    expect(reason('maxed').reason).toBe('Maxed');
+    expect(reason('busy').reason).toBe('Not while fighting, in the air or fallen');
+    expect(reason('phase').reason).toBe('Not while descending');
+    expect(reason('player').reason).toBe('Only a Player at the keys can buy');
+    expect(reason('upgrade').reason).toBe('No such Upgrade');
+    expect(row(f, 'Strength', ctx(190)).buy).toEqual({ label: 'Buy', available: true, reason: null });
+    // Outside a Run (no context, or one with no buy list): greyed, and still readable.
+    expect(upgradesView(f, tuning)!.rows[K('Strength')]!.buy.reason).toBe('Only in a Run');
+    expect(upgradesView(f, tuning, EXPLORING)!.rows[K('Strength')]!.buy.reason).toBe('Only in a Run');
+  });
+
+  it('says a reason that greys every Buy once, on the status line; a short balance or a max stays the row\'s own', () => {
+    for (const why of ['fire', 'busy', 'phase', 'player'] as const) expect(upgradesView(ranked(), tuning, ctx(0, why))!.lock).toBe(buyRefusalWords(why, null, 0));
+    expect(upgradesView(ranked(), tuning, ctx(0, 'xp'))!.lock).toBeNull();
+    expect(upgradesView(ranked(), tuning, ctx(0, 'maxed'))!.lock).toBeNull();
+    expect(upgradesView(ranked(), tuning, ctx(0))!.lock).toBeNull();
+  });
+
+  it('is null for a Fighter with no inventory', () => {
+    const { inventory: _gone, ...bare } = fighter();
+    expect(upgradesView(bare, tuning, ctx(0))).toBeNull();
+  });
+
+  it('changes its key with the balance, a rank, and a Buy\'s availability or reason', () => {
+    const key = (f: FighterState, c: DelverContext) => upgradesViewKey(upgradesView(f, tuning, c));
+    const base = key(ranked(), ctx(100));
+    expect(key(ranked(), ctx(100))).toBe(base);
+    expect(key(ranked(), ctx(101))).not.toBe(base);
+    expect(key(ranked({ Vigour: 1 }), ctx(180))).not.toBe(base);
+    expect(key(ranked(), ctx(100, 'fire'))).not.toBe(base);
+    expect(key(ranked(), ctx(100, 'busy'))).not.toBe(key(ranked(), ctx(100, 'fire')));
+  });
+
+  it('joins the shared words of a change once (arrowWords)', () => {
+    expect(arrowWords('+20% damage', '+30% damage')).toBe('+20% → +30% damage');
+    expect(arrowWords('4 Relics equipped', '5 Relics equipped')).toBe('4 → 5 Relics equipped');
+    expect(arrowWords('heal 5 HP on a kill', 'heal 10 HP on a kill')).toBe('heal 5 → 10 HP on a kill');
+    expect(arrowWords('+0 daggers', '+1 dagger')).toBe('0 daggers → +1 dagger');
+  });
+});
+
+describe('the Upgrades tab greys its Buys by the Simulation\'s rule (buyRefusal)', { timeout: 60_000 }, () => {
+  const base = flatFloors(tuning);
+  const t: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 3, postFill: 0, patrolFill: 0 } };
+  const STRENGTH = t.upgrades.upgrades.findIndex((u) => u.name === 'Strength');
+  const start = createMatch(t, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, 0, 1, 1, 1, 1], humans: 2, players: [0, 1] });
+  const fire = floorOf(t, start.arena)!.plan.markers.fires[0]!;
+  const setup = (xp: number, dx: number, f: (x: FighterState) => FighterState = (x) => x): MatchState => ({
+    ...start,
+    delver: { ...start.delver!, xp },
+    duel: { ...start.duel, fighters: start.duel.fighters.map((x, k) => (k === 0 ? f({ ...x, position: { x: fire.x + dx, z: fire.z }, y: fire.y }) : x)) },
+  });
+  const strength = (m: MatchState, me = 0) => upgradesView(m.duel.fighters[me], t, delverContextOf(m, t, me))!.rows[STRENGTH]!.buy;
+
+  it('offers a Buy at a fire with the XP, and the Simulation accepts it', () => {
+    const m = setup(1000, 0);
+    expect(strength(m).available).toBe(true);
+    const after = stepMatch(m, m.duel.fighters.map((_, k) => (k === 0 ? { ...IDLE_INTENT, buy: STRENGTH } : IDLE_INTENT)), t);
+    expect(after.events.some((e) => e.type === 'UpgradeBought')).toBe(true);
+  });
+
+  it('greys it away from a fire, short of XP, in the air, for a Player taken over, and while Descending, as stepDelver would refuse', () => {
+    expect(strength(setup(1000, 30)).reason).toBe('Rest at a fire to spend XP');
+    expect(strength(setup(50, 0)).reason).toBe('Not enough XP (need 100, have 50)');
+    expect(strength(setup(1000, 0, (f) => ({ ...f, air: {} as never }))).reason).toBe('Not while fighting, in the air or fallen');
+    // A Player an AI Takeover has taken (`away`) buys no more.
+    const taken = setup(1000, 0);
+    expect(strength({ ...taken, delver: { ...taken.delver!, away: [0] } }).reason).toBe('Only a Player at the keys can buy');
+    const descending = setup(1000, 0);
+    expect(strength({ ...descending, delver: { ...descending.delver!, phase: 'Descending' } }).reason).toBe('Not while descending');
+    // Each greyed reason is one the Simulation refuses for.
+    const away = setup(1000, 30);
+    const after = stepMatch(away, away.duel.fighters.map((_, k) => (k === 0 ? { ...IDLE_INTENT, buy: STRENGTH } : IDLE_INTENT)), t);
+    expect(after.events.some((e) => e.type === 'UpgradeBought')).toBe(false);
+  });
+
+  it('can be read away from a fire: the balance, the rows and their prices', () => {
+    const v = upgradesView(setup(250, 30).duel.fighters[0], t, delverContextOf(setup(250, 30), t, 0))!;
+    expect(v.balance).toBe(250);
+    expect(v.lock).toBe('Rest at a fire to spend XP');
+    expect(v.rows.map((r) => r.cost)).toEqual(t.upgrades.upgrades.map((u) => u.costs[0]));
   });
 });

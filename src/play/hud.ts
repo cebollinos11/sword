@@ -1,4 +1,4 @@
-import { descendTicks, gateOpen, inDuel, inStairs, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, type Item, type MatchState } from '../sim';
+import { descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
 import { arenaTuning, floorOf } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
 import { RARITIES, type DelverTuning, type TuningData } from '../tuning';
@@ -10,7 +10,7 @@ import { pickupLabels, type PickupView } from '../render/pickupView';
 import { rarityClass } from '../render/rarityColours';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
-import { itemIconId, relicIcon, weaponIcon } from './icons';
+import { itemIconId, relicIcon, upgradeIcon, weaponIcon } from './icons';
 import { pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { ensurePlayStyles } from './styles';
@@ -144,13 +144,47 @@ export function hpText(hp: number): string {
 
 /**
  * A Delver Run's line under the top of the screen: `Floor 2 of tier 1 (2 / 9)`, and `Boss Floor` after it on a Boss Floor (the last of a tier
- * that has a Boss). `floor` is 1-based, the Floors of a tier `delver.floorsPerTier`.
+ * that has a Boss), then the local Player's XP balance when given (`xpBalance`, docs/plans/delver-xp.md). `floor` is 1-based, the Floors of a tier `delver.floorsPerTier`.
  */
-export function delverScore(delver: DelverTuning, floor: number, floors: number): string {
+export function delverScore(delver: DelverTuning, floor: number, floors: number, xp?: number): string {
   const inTier = ((floor - 1) % delver.floorsPerTier) + 1;
   const line = `Floor ${inTier} of tier ${tierOf(delver, floor)} (${floor} / ${floors})`;
-  return isBossFloor(delver, floor) ? `${line} · Boss Floor` : line;
+  const boss = isBossFloor(delver, floor) ? `${line} · Boss Floor` : line;
+  return xp === undefined ? boss : `${boss} · ${Math.floor(xp)} XP`;
 }
+
+/**
+ * Player Fighter `me`'s XP balance in a Delver Run (docs/plans/delver-xp.md): the party's XP (`RunState.xp`) less what it spent on Upgrades (`xpSpent`).
+ * Undefined outside a Run and for a Fighter with no inventory (a traitor's), which earns and spends nothing.
+ */
+export function xpBalance(match: MatchState, tuning: Pick<TuningData, 'upgrades'>, me: number): number | undefined {
+  const inv = match.duel.fighters[me]?.inventory;
+  return match.delver && inv ? Math.max(0, match.delver.xp - xpSpent(tuning, inv)) : undefined;
+}
+
+/**
+ * Whether the HUD hints "I: spend XP": Player Fighter `me` is present, the Run Exploring, it stands at one of the Floor's fires (`fireAt`) and its
+ * balance covers the next rank of some Upgrade not maxed. Not whether a buy would be accepted this Tick (it may be mid-Attack): the tab says that.
+ */
+export function canSpendXp(match: MatchState, tuning: TuningData, me: number): boolean {
+  const run = match.delver;
+  const f = match.duel.fighters[me];
+  const inv = f?.inventory;
+  if (!run || !f || !inv || run.phase !== 'Exploring' || !presentPlayers(match.config, run.away).includes(me)) return false;
+  const plan = floorOf(tuning, match.duel.arena)?.plan;
+  if (!plan || fireAt(plan, f, tuning.delver.fireRadius) < 0) return false;
+  const balance = run.xp - xpSpent(tuning, inv);
+  return tuning.upgrades.upgrades.some((u, k) => {
+    const rank = upgradeRank(inv, k);
+    return rank < u.costs.length && balance >= u.costs[rank]!;
+  });
+}
+
+/** A results Build's XP line: what the party earned and what this Player left unspent. */
+export const buildXpLine = (earned: number, left: number): string => `${Math.floor(earned)} XP earned · ${Math.floor(left)} unspent`;
+
+/** The hint shown under the Floor line while `canSpendXp`. */
+export const SPEND_XP_HINT = 'I: spend XP';
 
 /** A Run's Bosses part of its results, "Bosses b / B", or none (a Tuning without a Boss). */
 const bossesPart = (r: RunResult): string[] => (r.bosses === undefined || r.bossTotal === undefined ? [] : [`Bosses ${r.bosses} / ${r.bossTotal}`]);
@@ -220,6 +254,8 @@ export class Hud {
   private readonly top = document.createElement('div');
   private readonly sides = [document.createElement('div'), document.createElement('div')];
   private readonly score = document.createElement('div');
+  /** Under the Floor line: "I: spend XP" at a fire while the local Player can afford an Upgrade (`canSpendXp`). */
+  private readonly hint = document.createElement('div');
   private readonly stats = document.createElement('div');
   private frames = 0;
   private statsAt = 0;
@@ -284,9 +320,12 @@ export class Hud {
     this.mapButton.hidden = true;
     this.mapButton.addEventListener('click', onMap);
     this.map.onClose = onMap;
+    this.hint.className = 'hud-hint';
+    this.hint.textContent = SPEND_XP_HINT;
+    this.hint.hidden = true;
     this.stairs.className = 'hud-stairs';
     this.stairs.hidden = true;
-    centre.append(this.score, this.stairs);
+    centre.append(this.score, this.hint, this.stairs);
     this.sides.forEach((side, i) => (side.className = `hud-team hud-side-${i}`));
     this.top.append(this.sides[0]!, centre, this.sides[1]!);
     this.banner.className = 'hud-banner';
@@ -392,6 +431,27 @@ export class Hud {
         carried.append(...b.carried.map((n) => relic(n, true)));
         box.append(carried);
       }
+      if (b.upgrades?.length) {
+        const upgrades = document.createElement('div');
+        upgrades.className = 'hud-build-row hud-build-upgrades';
+        upgrades.append(
+          ...b.upgrades.map((u) => {
+            const el = document.createElement('span');
+            el.className = 'hud-build-item upgrade';
+            const icon = document.createElement('i');
+            icon.innerHTML = upgradeIcon(u.name);
+            el.append(icon, `${u.name} ${u.rank} / ${u.max}`);
+            return el;
+          }),
+        );
+        box.append(upgrades);
+      }
+      if (b.xpEarned !== undefined) {
+        const xp = document.createElement('div');
+        xp.className = 'hud-build-xp';
+        xp.textContent = buildXpLine(b.xpEarned, b.xpLeft ?? 0);
+        box.append(xp);
+      }
       return box;
     });
   }
@@ -430,7 +490,8 @@ export class Hud {
     this.daggerIcons.forEach((icon, i) => icon.classList.toggle('spent', i >= (mine?.daggers ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
     const tuning = this.matchTuning ?? this.tuning;
-    this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
+    this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
+    this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);
     this.mapButton.hidden = !match.delver;
     const hint = match.delver ? stairsHint(tuning, match, me) : null;
     this.stairs.hidden = hint === null;

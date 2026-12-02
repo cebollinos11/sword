@@ -9,7 +9,7 @@ import { atLeast, type Rarity, type RarityTuning, type TuningData } from '../tun
 import { runPick } from './dungeon';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
-import { addItem, commonItem, type Dropped } from './inventory';
+import { addItem, commonItem, slotSizes, type Dropped } from './inventory';
 import type { MatchConfig } from './match';
 import type { FighterState } from './state';
 
@@ -142,7 +142,7 @@ export function takePickups(
     for (const i of players) {
       const f = held[i]!;
       if ((p.owner !== null && p.owner !== i) || p.by === i || !standsOn(p.at, f)) continue;
-      const inventory = addItem(f.inventory!, p, tuning.dungeon.inventory);
+      const inventory = addItem(f.inventory!, p, slotSizes(tuning, f.inventory!));
       if (!inventory) continue;
       held = held.map((g, k) => (k === i ? { ...g, inventory } : g));
       next = next.map((q) => (q.id === p.id || (p.group !== undefined && q.group === p.group) ? { ...q, taken: true } : q));

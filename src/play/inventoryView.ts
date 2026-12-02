@@ -4,12 +4,12 @@
  * the Simulation would act on it now, and if not why. Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a click becomes
  * the Local Controller's `equip`, `drop` or `use`.
  */
-import { canChangeInventory, canUseConsumable, inDuel, modsOf, type DelverPhase, type FighterState, type InventoryRef, type MatchState } from '../sim';
+import { buyRefusal, canChangeInventory, canUseConsumable, inDuel, modsOf, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type FighterState, type InventoryRef, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
-import { weaponByName, type ConsumableEffect, type Rarity, type TuningData } from '../tuning';
-import { relicIcon, weaponIcon } from './icons';
+import { RELIC_MULTIPLIERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
+import { relicIcon, upgradeIcon, weaponIcon } from './icons';
 import { consumableWords, relicWords, sightWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
@@ -58,22 +58,27 @@ export interface InventoryView {
 
 /**
  * A Delver Run's context for the inventory screen: its phase, and for a Consumable's reasons whether the Floor is all revealed (`mapped`) and whether a
- * Team 0 Fighter has fallen (`fallen`); each absent reads as "no".
+ * Team 0 Fighter has fallen (`fallen`); each absent reads as "no". For the Upgrades tab (docs/plans/delver-xp.md): the party's XP (`RunState.xp`; absent
+ * reads as 0) and, per Upgrade in file order, why the local Player may not buy its next rank now (`buyRefusal`, the Simulation's own rule), or null when
+ * it may; `buy` absent: every Buy is greyed as outside a Run.
  */
 export interface DelverContext {
   readonly phase: DelverPhase;
   readonly mapped?: boolean;
   readonly fallen?: boolean;
+  readonly xp?: number;
+  readonly buy?: readonly (BuyRefusal | null)[];
 }
 
-/** The inventory screen's context of a Delver Run (`match.delver`), or undefined outside one. Pure. */
-export function delverContextOf(match: MatchState, tuning: TuningData): DelverContext | undefined {
+/** The inventory screen's context of a Delver Run (`match.delver`) for the local Player's Fighter `me`, or undefined outside one. Pure. */
+export function delverContextOf(match: MatchState, tuning: TuningData, me = -1): DelverContext | undefined {
   const run = match.delver;
   if (!run) return undefined;
   const plan = floorOf(tuning, match.duel.arena)?.plan;
   const mapped = plan !== undefined && fullReveal(plan).every((w, k) => w === (run.revealed[k] ?? 0));
   const fallen = match.duel.fighters.some((f) => f.team === 0 && f.death !== undefined);
-  return { phase: run.phase, mapped, fallen };
+  const buy = plan ? tuning.upgrades.upgrades.map((_, k) => buyRefusal(tuning, match.config, run, plan, match.duel.fighters, me, k)) : undefined;
+  return { phase: run.phase, mapped, fallen, xp: run.xp, ...(buy && { buy }) };
 }
 
 /**
@@ -159,16 +164,16 @@ const action = (label: string, reason: string | null): ActionView => ({ label, a
 
 /**
  * The inventory screen for `fighter` (the local Player's) in a Run (`delver` its phase), or null when it holds no inventory (outside a Run). Slots
- * are sized from `dungeon.inventory`; the Weapons and Relics are listed in slot order, which is the order the keys number them.
+ * are sized by `slotSizes` (`dungeon.inventory` and the slot Upgrades); the Weapons and Relics are listed in slot order, which is the order the keys number them.
  */
 export function inventoryView(
   fighter: FighterState | undefined,
-  tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'weapons'>,
+  tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'weapons' | 'upgrades'>,
   delver?: DelverContext,
 ): InventoryView | null {
   const inv = fighter?.inventory;
   if (!fighter || !inv) return null;
-  const sizes = tuning.dungeon.inventory;
+  const sizes = slotSizes(tuning, inv);
   const lock = inventoryLock(fighter, delver);
   const full = inv.equipped.length >= sizes.equippedRelics;
 
@@ -211,6 +216,129 @@ export function inventoryView(
     ],
     lock,
   };
+}
+
+/** One row of the Upgrades tab (docs/plans/delver-xp.md, How it works 6). */
+export interface UpgradeView {
+  /** Its index in `upgrades.upgrades`: what `Intent.buy` sends. */
+  readonly index: number;
+  readonly name: string;
+  /** Its icon, an inline SVG. */
+  readonly icon: string;
+  /** What one rank gives, in words ("+10% damage", "+1 Relic equipped"). */
+  readonly words: string;
+  /** The rank held of the max, "2 / 5". */
+  readonly rank: string;
+  readonly maxed: boolean;
+  /** What the next rank makes the total ("+20% → +30% damage", "4 → 5 Relics equipped"); maxed, the total as it is. */
+  readonly next: string;
+  /** The next rank's XP price; null when maxed. */
+  readonly cost: number | null;
+  readonly buy: ActionView;
+}
+
+/** The Upgrades tab: the local Player's XP balance, the rows, and the reason every Buy is greyed when one reason greys them all (else null). */
+export interface UpgradesView {
+  readonly balance: number;
+  readonly lock: string | null;
+  readonly rows: readonly UpgradeView[];
+}
+
+/** The `slot` Upgrades' totals in words. */
+const SLOT_WORDS: Readonly<Record<NonNullable<UpgradeTuning['slot']>, (n: number) => string>> = {
+  equippedRelics: (n) => `${n} Relic${n === 1 ? '' : 's'} equipped`,
+  relics: (n) => `${n} Relic slot${n === 1 ? '' : 's'}`,
+};
+
+/** The reasons that grey every Buy alike (they do not depend on the Upgrade): the tab's status line says them once. */
+const SHARED_REFUSALS: readonly (BuyRefusal | 'outside')[] = ['outside', 'phase', 'player', 'busy', 'fire'];
+
+/** Why a Buy is greyed, in words: `balance` and `cost` for a short balance. */
+export function buyRefusalWords(why: BuyRefusal | 'outside', cost: number | null, balance: number): string {
+  switch (why) {
+    case 'outside':
+      return 'Only in a Run';
+    case 'phase':
+      return 'Not while descending';
+    case 'player':
+      return 'Only a Player at the keys can buy';
+    case 'upgrade':
+      return 'No such Upgrade';
+    case 'busy':
+      return 'Not while fighting, in the air or fallen';
+    case 'fire':
+      return 'Rest at a fire to spend XP';
+    case 'maxed':
+      return 'Maxed';
+    case 'xp':
+      return `Not enough XP (need ${cost ?? 0}, have ${balance})`;
+  }
+}
+
+/**
+ * `from → to` with the words they share said once: "+20% damage" and "+30% damage" read "+20% → +30% damage", "heal 5 HP on a kill" and "heal 10 HP
+ * on a kill" read "heal 5 → 10 HP on a kill". A leading "+0" (nothing yet) reads "0".
+ */
+export function arrowWords(from: string, to: string): string {
+  const a = from.replace(/^\+0(?=%| )/, '0').split(' ');
+  const b = to.split(' ');
+  let p = 0;
+  while (p < a.length - 1 && p < b.length - 1 && a[p] === b[p]) p++;
+  let q = 0;
+  while (q < a.length - p - 1 && q < b.length - p - 1 && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  return [...a.slice(0, p), ...a.slice(p, a.length - q), '→', ...b.slice(p, b.length - q), ...a.slice(a.length - q)].join(' ');
+}
+
+/** Upgrade `k`'s total at `rank`, in words: through `slotSizes` and `upgradeEffects`, the Simulation's own folds, with only Upgrade `k` held. */
+function upgradeTotalWords(tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, u: UpgradeTuning, k: number, rank: number): string {
+  const inv = { upgrades: tuning.upgrades.upgrades.map((_, n) => (n === k ? rank : 0)) };
+  if (u.slot) return SLOT_WORDS[u.slot](slotSizes(tuning, inv)[u.slot]);
+  const effect = u.effect!;
+  const neutral = (RELIC_MULTIPLIERS as readonly string[]).includes(effect) ? 1 : 0;
+  return relicWords({ [effect]: upgradeEffects(tuning, inv)[effect] ?? neutral });
+}
+
+/** What one rank of `u` gives, in words. */
+function upgradeRankWords(tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, u: UpgradeTuning, k: number): string {
+  return u.slot ? `+${SLOT_WORDS[u.slot](u.perRank)}` : upgradeTotalWords(tuning, u, k, 1);
+}
+
+/**
+ * The Upgrades tab for `fighter` (the local Player's), or null when it holds no inventory. Readable anywhere; each Buy is greyed by `delver.buy` (the
+ * Simulation's `buyRefusal`) with its reason in words. The balance is the Run's XP less what this Player spent (`xpSpent`). Pure and render only.
+ */
+export function upgradesView(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'upgrades'>, delver?: DelverContext): UpgradesView | null {
+  const inv = fighter?.inventory;
+  if (!fighter || !inv) return null;
+  const balance = Math.max(0, Math.floor((delver?.xp ?? 0) - xpSpent(tuning, inv)));
+  let lock: string | null = null;
+  const rows = tuning.upgrades.upgrades.map((u, k): UpgradeView => {
+    const rank = upgradeRank(inv, k);
+    const max = u.costs.length;
+    const maxed = rank >= max;
+    const cost = maxed ? null : u.costs[rank]!;
+    const why: BuyRefusal | 'outside' | null = delver?.buy ? (delver.buy[k] === undefined ? 'upgrade' : delver.buy[k]!) : 'outside';
+    const reason = why === null ? null : buyRefusalWords(why, cost, balance);
+    if (why !== null && SHARED_REFUSALS.includes(why)) lock ??= reason;
+    return {
+      index: k,
+      name: u.name,
+      icon: upgradeIcon(u.name),
+      words: upgradeRankWords(tuning, u, k),
+      rank: `${rank} / ${max}`,
+      maxed,
+      next: maxed ? upgradeTotalWords(tuning, u, k, rank) : arrowWords(upgradeTotalWords(tuning, u, k, rank), upgradeTotalWords(tuning, u, k, rank + 1)),
+      cost,
+      buy: action('Buy', reason),
+    };
+  });
+  return { balance, lock, rows };
+}
+
+/** A cheap string that differs whenever what the Upgrades tab draws does (`inventoryViewKey`'s twin). */
+export function upgradesViewKey(view: UpgradesView | null): string {
+  if (!view) return 'none';
+  return [view.balance, view.lock ?? '', ...view.rows.map((r) => `${r.rank}|${actionKey(r.buy)}`)].join('\n');
 }
 
 const actionKey = (a: ActionView | null): string => (a ? `${a.label}|${a.available ? 1 : 0}|${a.reason ?? ''}` : '-');

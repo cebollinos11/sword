@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, type Intent } from '../sim';
 import { loadTuningData } from '../tuning';
 import type { Lineup } from '../controllers';
-import { playerVsAi, withImmortalParty } from './driver';
+import { playerVsAi, withImmortalParty, withRunStart } from './driver';
+import { floorOf } from '../sim/delver';
 
 const tuning = loadTuningData();
 const weapon = 'Arming Sword';
@@ -101,5 +102,18 @@ describe('the immortal party (a dev playtest harness)', () => {
 
   it('allocates nothing when nobody is hurt', () => {
     expect(withImmortalParty(m)).toBe(m);
+  });
+});
+
+describe('the Run start harness (dev `xp` and `atFire`)', () => {
+  const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)], delverStart: 2 });
+
+  it('gives the Run its XP and stands the Fighter by the first fire, leaving the rest alone', () => {
+    const fire = floorOf(tuning, m.duel.arena)!.plan.markers.fires[0]!;
+    const r = withRunStart(tuning, m, 0, 400, true);
+    expect(r.delver!.xp).toBe(400);
+    expect(r.duel.fighters[0]!.position).toEqual({ x: fire.x + 1.5, z: fire.z });
+    expect(r.duel.fighters[1]).toBe(m.duel.fighters[1]);
+    expect(withRunStart(tuning, m, 0, undefined, false)).toBe(m);
   });
 });

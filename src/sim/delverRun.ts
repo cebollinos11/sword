@@ -18,15 +18,15 @@ import { stepCrowd, type CrowdState } from './crowd';
 import { battleMapOf } from './destinations';
 import { arenaTuning, floorOf, runFloorArena } from './delver/world';
 import { deployWarbands, warbandHomes } from './delver/warbands';
-import { isBossFloor } from './delver/troops';
+import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
-import { BOSS, CHASE, soldierUnaware, warbandBrain } from './warband';
+import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
 import type { Rect } from '../mapEditor/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { NO_MODS, setMods } from './mods';
@@ -34,7 +34,7 @@ import { placeDrop, takePickups, type Pickup } from './pickups';
 import type { Placement } from './skeleton';
 import type { FighterState, SimDelver, DelverPhase, SimState } from './state';
 import { createInitialState, standingFighter, step } from './step';
-import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorsOnFloor, type TraitorState } from './delverTraitors';
+import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
 
 /** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Players took its heal. */
 export interface RestUse {
@@ -88,6 +88,54 @@ export interface RunState {
   readonly traitors?: readonly TraitorState[];
   /** One per party Fighter (`config.teams` order): its kills, Boss kills, revives and friendly hits over the whole Run (`countStats`). Nothing in the Simulation reads it. */
   readonly stats: readonly RunStats[];
+  /** The XP the party earned over the whole Run (docs/plans/delver-xp.md): one number, as every Player earns the same (`killXp`). A Player's balance is this less what it spent. */
+  readonly xp: number;
+}
+
+/** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
+export interface XpGain {
+  readonly amount: number;
+  readonly at: { readonly x: number; readonly y: number; readonly z: number };
+}
+
+/**
+ * The XP this Tick's kills earn the party (docs/plans/delver-xp.md, How it works 2), one entry per kill in event order: each Death of a Fighter not on
+ * Team 0 (in `before`, the Pool before the step) whose `killerOf` is a Team 0 Fighter earns `xp.kill[rank] × xp.tier[tier]`. The rank is `Boss` for the
+ * Boss Soldier (Crowd index `boss`), else its Warband's: `Elite` for an elite Warband's and the Boss Warband's other Soldiers, `Plain` for the rest (and for a
+ * Fighter of no Warband). A traitor's Fighter is its Soldier's (`traitors`, its record's Warband). The tier is Floor `floor`'s. `at` is where the fallen lies in
+ * `after`. Pure.
+ */
+export function killXp(
+  tuning: Pick<TuningData, 'upgrades' | 'delver'>,
+  config: Pick<MatchConfig, 'teams' | 'traitors'>,
+  floor: number,
+  sim: readonly SimEvent[],
+  before: readonly FighterState[],
+  after: readonly FighterState[],
+  crowd: CrowdState,
+  boss: number,
+  traitors: readonly TraitorState[] | undefined,
+): XpGain[] {
+  const out: XpGain[] = [];
+  const { kill, tier } = tuning.upgrades.xp;
+  const factor = tier[tierOf(tuning.delver, floor) - 1] ?? 1;
+  for (const e of sim) {
+    if (e.type !== 'Death') continue;
+    const f = before[e.fighter];
+    if (!f || f.team === 0) continue;
+    const by = killerOf(sim, e.fighter);
+    if (by < 0 || before[by]?.team !== 0) continue;
+    const j = traitorOf(config, e.fighter);
+    const record = j >= 0 ? traitors?.[j] : undefined;
+    const soldier = record ? record.soldier : (f.soldier?.index ?? -1);
+    const band = record ? record.warband : soldier >= 0 ? (crowd.squad[soldier] ?? -1) : -1;
+    const rank = boss >= 0 && soldier === boss ? 'Boss' : band >= 0 && crowd.warbands && crowd.warbands.rank[band] !== PLAIN ? 'Elite' : 'Plain';
+    const amount = kill[rank] * factor;
+    if (amount <= 0) continue;
+    const lay = after[e.fighter] ?? f;
+    out.push({ amount, at: { x: lay.position.x, y: lay.y, z: lay.position.z } });
+  }
+  return out;
 }
 
 /**
@@ -113,6 +161,47 @@ export function countStats(stats: readonly RunStats[], sim: readonly SimEvent[],
   }
   for (const e of match) if (e.type === 'Revived') add(e.fighter, 'revived');
   return out ?? stats;
+}
+
+/**
+ * Why Player Fighter `i` may not buy a rank of Upgrade `k` now (docs/plans/delver-xp.md, How it works 4), or null when it may: `phase` the Run is not Exploring;
+ * `player` it is not a present Player's (an AI ally, an away Player, a traitor); `upgrade` no such Upgrade; `busy` it may not change its inventory (fighting, in the
+ * air or fallen: `canChangeInventory`); `fire` it stands within `delver.fireRadius` of none of the Floor's fires; `maxed` the Upgrade is at its max rank; `xp` its
+ * balance (the Run's XP less `xpSpent`) is short of the next rank's cost. Checked in that order. Pure: the inventory screen greys its Buy buttons by it.
+ */
+export type BuyRefusal = 'phase' | 'player' | 'upgrade' | 'busy' | 'fire' | 'maxed' | 'xp';
+export function buyRefusal(
+  tuning: Pick<TuningData, 'upgrades' | 'delver'>,
+  config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
+  run: Pick<RunState, 'phase' | 'away' | 'xp'>,
+  plan: FloorPlan,
+  fighters: readonly FighterState[],
+  i: number,
+  k: number,
+): BuyRefusal | null {
+  if (run.phase !== 'Exploring') return 'phase';
+  const f = fighters[i];
+  if (!f?.inventory || !presentPlayers(config, run.away).includes(i)) return 'player';
+  const upgrade = Number.isInteger(k) ? tuning.upgrades.upgrades[k] : undefined;
+  if (!upgrade) return 'upgrade';
+  if (!canChangeInventory(f)) return 'busy';
+  if (!plan.markers.fires.some((fire) => standsWithin({ x: fire.x, y: fire.y, z: fire.z }, tuning.delver.fireRadius, f))) return 'fire';
+  const rank = upgradeRank(f.inventory, k);
+  if (rank >= upgrade.costs.length) return 'maxed';
+  if (run.xp - xpSpent(tuning, f.inventory) < upgrade.costs[rank]!) return 'xp';
+  return null;
+}
+
+/**
+ * Fighter `f` (holding an inventory) after buying one more rank of Upgrade `k`: the rank raised through `holdInventory`, the one Mods seam, so max HP, Throwing
+ * Daggers and slots follow at once; then HP raised by the max HP gained (Vigour heals what it adds). Nothing is checked: `buyRefusal` is the caller's. Pure.
+ */
+export function buyUpgrade(f: FighterState, k: number, tuning: TuningData): FighterState {
+  const inv = f.inventory!;
+  const ranks = tuning.upgrades.upgrades.map((_, n) => upgradeRank(inv, n) + (n === k ? 1 : 0));
+  const held = holdInventory(f, { ...inv, upgrades: ranks }, tuning);
+  const gained = held.maxHp - f.maxHp;
+  return gained > 0 ? { ...held, hp: Math.min(held.maxHp, held.hp + gained) } : held;
 }
 
 /** The facing (radians; 0 faces +z) into a Passage on each side of a Hall, in the order the Entrance's first doorway is looked for. */
@@ -174,7 +263,7 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
  * The Run on entering Floor `floor` (`plan` its plan): Exploring, nothing counted, one unspent fire per fire of the Floor, no Warband wiped, and
  * `pickups` lying (the Floor's pedestals, `treasurePickups`; whatever lay on the Floor before is gone).
  */
-export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats'>, floor: number, plan: FloorPlan, pickups: readonly Pickup[]): RunState {
+export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp'>, floor: number, plan: FloorPlan, pickups: readonly Pickup[]): RunState {
   return {
     floor,
     floors: run.floors,
@@ -189,6 +278,7 @@ export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' |
     ...(run.away === undefined ? {} : { away: run.away }),
     ...(run.traitors === undefined ? {} : { traitors: run.traitors }),
     stats: run.stats,
+    xp: run.xp,
   };
 }
 
@@ -319,7 +409,7 @@ export function withMirror(duel: SimState, run: RunState): SimState {
 }
 
 /** The Run on entering Floor `floor` with its Duel: the plan's pedestals for each present Player, and the Duel's mirror set. */
-function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats'>, floor: number, duel: SimState): { run: RunState; duel: SimState } {
+function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp'>, floor: number, duel: SimState): { run: RunState; duel: SimState } {
   const plan = floorOf(tuning, duel.arena)!.plan;
   // The traitors watch their current delay on each new Floor: their Soldiers went with the old one.
   const traitors = run.traitors ? traitorsOnFloor(tuning, run.traitors) : undefined;
@@ -330,7 +420,7 @@ function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState,
 /** The Floor's Run and Duel at its start, for `createMatch` (Floor 1, or the dev `delverStart` Floor; nobody away). */
 export function firstFloor(tuning: TuningData, config: MatchConfig, floors: number, duel: SimState, floor = 1): { run: RunState; duel: SimState } {
   const traitors = freshTraitors(tuning, config);
-  return startFloor(tuning, config, { floors, startTick: 0, beaten: 0, ...(traitors ? { traitors } : {}), stats: config.teams.map(() => NO_STATS) }, floor, duel);
+  return startFloor(tuning, config, { floors, startTick: 0, beaten: 0, ...(traitors ? { traitors } : {}), stats: config.teams.map(() => NO_STATS), xp: 0 }, floor, duel);
 }
 
 /**
@@ -438,12 +528,19 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   let duel = step(bubbled, intents, t0);
   if (traitors) traitors = countTraitorKills(traitors, duel.events, config);
   const bossBand = bossWarband(bubbled.crowd!);
-  const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossBand >= 0 ? bubbled.crowd!.squad.indexOf(bossBand) : -1);
+  const bossIndex = bossBand >= 0 ? bubbled.crowd!.squad.indexOf(bossBand) : -1;
+  const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex);
+  // The kills' XP, shared by the party (docs/plans/delver-xp.md).
+  let xp = run.xp;
+  for (const gain of killXp(tuning, config, run.floor, duel.events, bubbled.fighters, duel.fighters, bubbled.crowd!, bossIndex, traitors)) {
+    xp += gain.amount;
+    events.push({ type: 'XpGained', amount: gain.amount, total: xp, at: gain.at });
+  }
   const map = battleMapOf(t0.battle, duel.arena);
   const homes = warbandHomes(floorOf(tuning, duel.arena)!.plan);
   duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered), map, warbandBrain(homes, tuning.delver)) };
   let { score, nextDuelTick, status } = match;
-  let next: RunState = traitors === run.traitors && counted === run.stats ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted };
+  let next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
   // The Run is won: its Duel ends as a Duel's end would leave it.
   const win = (): void => {
     status = { status: 'Over', winner: 0, tick };
@@ -531,6 +628,16 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
         return used.fighter;
       }),
     };
+    // The Upgrades (docs/plans/delver-xp.md): each `buy` at a fire, in Fighter order, after the equips and drops and before the Consumables.
+    for (let i = 0; i < duel.fighters.length; i++) {
+      const k = intents[i]?.buy;
+      if (k === undefined || buyRefusal(tuning, config, next, plan, duel.fighters, i, k) !== null) continue;
+      const f = duel.fighters[i]!;
+      const rank = upgradeRank(f.inventory!, k);
+      const bought = buyUpgrade(f, k, t);
+      duel = { ...duel, fighters: duel.fighters.map((g, n) => (n === i ? bought : g)) };
+      events.push({ type: 'UpgradeBought', fighter: i, upgrade: k, rank: rank + 1, cost: tuning.upgrades.upgrades[k]!.costs[rank]! });
+    }
     // The Consumables: each `use` acts at once, in Fighter order, after the equips and drops.
     ({ duel, run: next } = useConsumables(duel, next, intents, t, plan, arena, events));
     const took = takePickups(next.pickups, duel.fighters, config, t, next.away);

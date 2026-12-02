@@ -2,7 +2,7 @@
  * The pure parts of the results screen's builds and the HUD's dagger pips (docs/plans/dungeon.md, Stage 3). Render only: they read the
  * Match, never change it.
  */
-import { modsOf, runPlayers, type FighterState, type Item, type MatchState } from '../sim';
+import { modsOf, runPlayers, upgradeRank, xpSpent, type FighterState, type Item, type MatchState } from '../sim';
 import type { Lineup } from '../controllers';
 import type { TuningData } from '../tuning';
 
@@ -14,17 +14,37 @@ export interface RunBuild {
   readonly weapon: Item;
   readonly equipped: readonly Item[];
   readonly carried: readonly Item[];
+  /** The Upgrades bought (docs/plans/delver-xp.md), in file order, each with its rank of its max; only those of rank 1 or more. Absent: not counted. */
+  readonly upgrades?: readonly UpgradeHeld[];
+  /** The XP the party earned over the Run (every Player earns the same). Absent: not counted. */
+  readonly xpEarned?: number;
+  /** The XP this Player left unspent (earned less spent). */
+  readonly xpLeft?: number;
 }
 
-/** Each Player's build in a Run, in Fighter order; empty outside a Run. AI allies and Fighters without an inventory are left out. */
-export function runBuilds(match: MatchState, nameOf: (fighter: number) => string = (f) => `Player ${f + 1}`): RunBuild[] {
+/** An Upgrade a Player holds at the Run's end. */
+export interface UpgradeHeld {
+  readonly name: string;
+  readonly rank: number;
+  readonly max: number;
+}
+
+/**
+ * Each Player's build in a Run, in Fighter order; empty outside a Run. AI allies and Fighters without an inventory are left out. With `tuning`, each
+ * also lists its Upgrades and the XP earned and left unspent.
+ */
+export function runBuilds(match: MatchState, nameOf: (fighter: number) => string = (f) => `Player ${f + 1}`, tuning?: Pick<TuningData, 'upgrades'>): RunBuild[] {
   if (!match.delver) return [];
   return [...runPlayers(match.config)]
     .sort((a, b) => a - b)
     .flatMap((fighter) => {
       const inv = match.duel.fighters[fighter]?.inventory;
       if (!inv) return [];
-      return [{ fighter, name: nameOf(fighter), weapon: inv.weapons[inv.weapon]!, equipped: inv.equipped.map((s) => inv.relics[s]!), carried: inv.relics.filter((_, s) => !inv.equipped.includes(s)) }];
+      const build: RunBuild = { fighter, name: nameOf(fighter), weapon: inv.weapons[inv.weapon]!, equipped: inv.equipped.map((s) => inv.relics[s]!), carried: inv.relics.filter((_, s) => !inv.equipped.includes(s)) };
+      if (!tuning) return [build];
+      const upgrades = tuning.upgrades.upgrades.flatMap((u, k) => (upgradeRank(inv, k) > 0 ? [{ name: u.name, rank: upgradeRank(inv, k), max: u.costs.length }] : []));
+      const xpEarned = match.delver!.xp;
+      return [{ ...build, upgrades, xpEarned, xpLeft: Math.max(0, xpEarned - xpSpent(tuning, inv)) }];
     });
 }
 

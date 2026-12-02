@@ -103,6 +103,19 @@ export function devImmortal(search: string = location.search, hash: string = loc
 }
 
 /**
+ * Dev mode only (docs/plans/delver-xp.md, Stage 3): `xp=N` starts a solo Delver Run with N XP earned (`playerVsAi`'s `xp`), and `atFire=1` stands the
+ * player's Fighter at the start Floor's first Rest fire (`atFire`; with `delverStart` on an even Floor), so the Upgrades tab can be tried and
+ * screenshotted without fighting to a fire. A playtest harness: it edits the Run's start state once, offline; the Simulation's rules and the Tuning
+ * are untouched. Nothing without `dev=1`.
+ */
+export function devRunXp(search: string = location.search, hash: string = location.hash): { xp?: number; atFire?: boolean } {
+  if (!devMode(search, hash)) return {};
+  const params = query(search, hash);
+  const xp = whole(params, 'xp', 0);
+  return { ...(xp !== null && { xp }), ...(params.get('atFire') === '1' && { atFire: true }) };
+}
+
+/**
  * Dev mode only: `speed=N` (1 to 16) runs a solo Match's Ticks N times as fast per frame, for a headless playtest whose frames are slow
  * (the game loop only; the Simulation's rules are untouched, and a Delver Run's fade between Floors still plays at 1×). 1 without `dev=1`.
  */

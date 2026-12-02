@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { iconTexture, relicIcon, weaponIcon } from './icons';
+import { iconTexture, relicIcon, upgradeIcon, weaponIcon } from './icons';
 
 const tuning = loadTuningData();
 const relicIds = [...tuning.relics, ...tuning.consumables].map((r) => r.icon);
@@ -33,6 +33,18 @@ describe('icons', () => {
     const icons = weapons.map(weaponIcon);
     expect(new Set(icons).size).toBe(weapons.length);
     for (const i of icons) expect(i).not.toBe(weaponIcon('no-such-weapon'));
+    icons.forEach(wellFormed);
+  });
+
+  it('draws every Upgrade (data/upgrades.json), each its own, none a Relic\'s or the fallback', () => {
+    const names = tuning.upgrades.upgrades.map((u) => u.name);
+    expect(names.length).toBeGreaterThan(0);
+    const icons = names.map(upgradeIcon);
+    expect(new Set(icons).size).toBe(names.length);
+    for (const i of icons) {
+      expect(i).not.toBe(upgradeIcon('no-such-upgrade'));
+      expect(relicIds.map(relicIcon)).not.toContain(i);
+    }
     icons.forEach(wellFormed);
   });
 
