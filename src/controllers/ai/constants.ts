@@ -50,9 +50,6 @@ export const CHAMBER_SLOP = 4;
 /** It aims (pitch) at this height (m) up a standing Fighter: the chest. */
 export const AIM_HEIGHT = 1.3;
 
-/** A Fighter lying in a Knockdown is aimed at this high (m). */
-export const LYING_AIM = 0.3;
-
 /** A jump Link is run up to from this far (m) behind its takeoff, along its heading. */
 export const RUNUP = 0.6;
 
@@ -99,12 +96,6 @@ export const BACKING_OUT = 0.1;
 /** It steers away from an ally closer than this (m). */
 export const CROWD = 1.0;
 
-/** It holds a Wind-up for an ally in its swing line for at most this many Ticks, then Feints into a Block. */
-export const LINE_HOLD = 30;
-
-/** Once it holds for an ally, the ally must stand this much (m) further out before it lets go. */
-export const LINE_SLACK = 0.4;
-
 /**
  * Rhythm: a beat needs a sum of BEAT_ROLLS uniforms of pace; at BEAT_PAUSE it pauses one to two beats more first, and at
  * BEAT_DOUBLE it is a double threat. With the pauses, a beat needs 1 on average: the coin flip's own mean wait, whatever
@@ -117,20 +108,6 @@ export const BEAT_PAUSE = 0.15;
 export const BEAT_DOUBLE = 0.2;
 
 export const BEAT = 1 / (1 + BEAT_PAUSE * 1.5);
-
-/**
- * Idle life: its spacing varies from SPACING_IN (m) inside its own to SPACING_OUT beyond; at LIFE_STILL it stops circling
- * for the while, and at LIFE_PAUSE it stands still first for PAUSE_TICKS, plus up to as many more.
- */
-export const SPACING_IN = 0.15;
-
-export const SPACING_OUT = 0.35;
-
-export const LIFE_STILL = 0.3;
-
-export const LIFE_PAUSE = 0.3;
-
-export const PAUSE_TICKS = 15;
 
 /**
  * Human mistakes: at LATE_SHARE a mistake is a Block raised LATE_MIN Ticks late (plus up to LATE_SPREAD more), else one in a
@@ -153,9 +130,6 @@ export const BESIDE: Readonly<Record<Direction, readonly Direction[]>> = { Overh
  * every ally, and it takes off with no enemy Attack or Kick seen coming within reach and HOP_THREAT more.
  */
 export const PINCER = 120 * DEG;
-
-/** How near (m) its spot on a Battle's waiting ring a Waiting Fighter stands still (`waitAtRing`). */
-export const RING_ARRIVE = 0.3;
 
 export const HOP_SLOT = 20 * DEG;
 
