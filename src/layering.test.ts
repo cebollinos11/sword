@@ -120,6 +120,17 @@ describe('import layering', () => {
     expect(text).toContain('thinkWarband(step, q, members[d]!)');
   });
 
+  it('the long functions stay split into the phases their comments name', () => {
+    // Stage 8 of docs/plans/refactor.md: each was split along the phases its own comments marked; a phase grows in its own function.
+    const lines = (path: string, fn: string) => {
+      const file = readFileSync(join(SRC, path), 'utf8');
+      const start = file.indexOf(`export function ${fn}(`);
+      expect(start, fn).toBeGreaterThan(0);
+      return file.slice(start, file.indexOf('\n}\n', start)).split('\n').length;
+    };
+    expect(lines('tuning/delver.ts', 'parseDelver')).toBeLessThanOrEqual(55);
+  });
+
   it('the leaf modules import nothing', () => {
     for (const leaf of ['sim/delver/dims', 'sim/runPick', 'math', 'validate']) {
       const file = files.find((f) => f.path === leaf);
