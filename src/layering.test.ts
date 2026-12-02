@@ -130,6 +130,7 @@ describe('import layering', () => {
     };
     expect(lines('tuning/delver.ts', 'parseDelver')).toBeLessThanOrEqual(55);
     expect(lines('tuning/battle.ts', 'parseBattle')).toBeLessThanOrEqual(70);
+    expect(lines('map/compile.ts', 'compileDraft')).toBeLessThanOrEqual(65);
   });
 
   it('the leaf modules import nothing', () => {
