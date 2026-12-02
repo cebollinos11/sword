@@ -172,18 +172,6 @@ export const HOP_THREAT = 0.5;
 /** ...a pincer is two enemies within this much (m) beyond their reach. */
 export const PINCER_NEAR = 0.3;
 
-/**
- * With a Spin-up (the Flail), where the ball lands on a body, per Direction: from `lo` to `hi` (m, × Size) beyond its reach
- * (`reach`; negative: inside it), as `src/sim/flail.test.ts` measures its swings standing (Overhead 2.1 to 2.2 m, Left 1.7 to
- * 2.1 m, Right 1.9 to 2.1 m at standard Size). Closer only the shaft lands, and a spin pays nothing; further it whiffs.
- */
-export const SPIN_BALL: Readonly<Record<Direction, { readonly lo: number; readonly hi: number }>> = {
-  Overhead: { lo: 0.08, hi: 0.22 },
-  Left: { lo: -0.3, hi: 0.1 },
-  Right: { lo: -0.1, hi: 0.1 },
-  Thrust: { lo: -0.3, hi: 0.1 },
-};
-
 /** Spun up as far as it aims, it walks in to Release for at most this many Ticks more, then lets the spin go into a Block. */
 export const SPIN_PATIENCE = 60;
 
