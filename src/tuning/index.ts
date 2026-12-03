@@ -203,6 +203,10 @@ export interface KickTuning {
   readonly whiffRecovery: number;
   /** Padding (m) around the kicking leg's segment when it is swept against Hit Zones. */
   readonly legRadius: number;
+  /** How far (m) a Recovery Roll carries a knocked-down Fighter sideways, over its Motion (a Slide). */
+  readonly rollDistance: number;
+  /** Seconds into the GetUp Motion a Recovery Roll hands over at: the roll's last pose is the Get-up's there, so it rises from where it rolled to. */
+  readonly rollRiseFrom: number;
 }
 
 /**
@@ -625,6 +629,12 @@ export interface AiDifficulty {
    */
   readonly closeFootwork?: number;
   /**
+   * 0..1: chance, over a whole Knockdown's time lying on the ground (`kick.knockdownTicks`), that it makes a Recovery Roll (spread evenly
+   * over that time as a chance per Tick, so it rolls sooner or later in it): away from its focus's side,
+   * onto safe ground (no drop, Lava, Water or Wall within `kick.rollDistance`), rising sooner. 0 = it lies its Knockdown out.
+   */
+  readonly rollRate?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -633,7 +643,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -871,6 +881,8 @@ function parseKick(raw: unknown): KickTuning {
     knockdownTicks: wholeTicks(k, 'knockdownTicks', 'kick'),
     whiffRecovery: wholeTicks(k, 'whiffRecovery', 'kick'),
     legRadius: positiveNumber(k, 'legRadius', 'kick'),
+    rollDistance: positiveNumber(k, 'rollDistance', 'kick'),
+    rollRiseFrom: finiteNumber(k, 'rollRiseFrom', 'kick'),
   };
 }
 

@@ -173,7 +173,7 @@ function netMessage(m: unknown): NetMessage {
 // --- Shape checks (JSON-level: what came over the wire). Each takes the value and its path, and throws a `ValidationError` naming it. ---
 
 const REFUSE_REASONS: readonly RefuseReason[] = ['TuningDataMismatch', 'ProtocolMismatch'];
-const KNOCKDOWN_PHASES: readonly KnockdownPhase[] = ['Falling', 'Down', 'Rising'];
+const KNOCKDOWN_PHASES: readonly KnockdownPhase[] = ['Falling', 'Down', 'Roll', 'Rising'];
 const STAGGER_CAUSES: readonly StaggerCause[] = ['Hit', 'Blocked', 'Chambered', 'Landed'];
 
 const isNum = isFiniteNumber;
@@ -337,7 +337,7 @@ function inventoryRef(x: unknown, path: string): void {
 }
 
 /** An Intent's optional flags and its optional inventory refs. */
-const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe'] as const;
+const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 const INTENT_REFS = ['equip', 'drop', 'use'] as const;
 
 function intent(x: unknown, path: string): Intent {
@@ -439,6 +439,8 @@ function action(x: unknown, path: string): void {
       v.oneOf(KNOCKDOWN_PHASES, o.phase, at('phase'));
       tick(o.ticks, at('ticks'));
       v.nullable(o.guard, at('guard'), direction);
+      if (o.phase === 'Roll') v.oneOf(['Left', 'Right'], o.side, at('side'));
+      else v.check(o.side === undefined, at('side'), 'absent unless the phase is Roll', o.side);
       return;
     case 'Stagger':
       v.oneOf(STAGGER_CAUSES, o.cause, at('cause'));

@@ -6,10 +6,16 @@
  * by running its course. Only once the Get-up is `GUARD_FROM_GET_UP` of the way through can it guard (hold block: `guard`
  * is the Direction held, which Blocks by the normal rule), unless it is Sheathed. Throughout it cannot turn, move, Attack, Kick or Jump. It can be hit like anyone: its Hit Zones
  * lie where the body lies.
+ *
+ * A Recovery Roll: lying on the ground with its push over (no Slide) and not propped up against a Wall, a Fighter that asks to roll (Intent `roll`, `move` leaning left or
+ * right of its facing) rolls over sideways (Roll, the RecoveryRollLeft or RecoveryRollRight Motion), carried `kick.rollDistance` that way by a
+ * Slide (`step.ts`), and rises from the end of it: the Get-up from `kick.rollRiseFrom` seconds in, so the roll also cuts its time down short.
+ * It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's.
  */
 import { weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
-import type { KnockdownAction } from '../state';
+import type { Intent } from '../intent';
+import type { FighterState, KnockdownAction, RollSide } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import { advance, type ActionHandler, type ActionUpdate } from './types';
 
@@ -17,6 +23,26 @@ import { advance, type ActionHandler, type ActionUpdate } from './types';
 export const KNOCKDOWN_MOTION = 'Knockdown';
 /** The Motion that animates (and times) the Get-up. */
 export const GET_UP_MOTION = 'GetUp';
+
+/** The Motions that animate (and time) a Recovery Roll to each side: the body rolls over about its spine and sits up into the Get-up. */
+export const ROLL_MOTIONS: { readonly [S in RollSide]: string } = { Left: 'RecoveryRollLeft', Right: 'RecoveryRollRight' };
+
+/** How much of `move` must lean sideways from the facing (0 to 1, of its length) for a roll to pick a side: a walk mostly forward or back is no roll. */
+export const ROLL_MIN_LEAN = 0.3;
+
+/** The Fighter's right (unit, on the ground) for a facing: forward is (sin f, cos f). */
+export const rightOf = (facing: number): { readonly x: number; readonly z: number } => ({ x: -Math.cos(facing), z: Math.sin(facing) });
+
+/** The side a Recovery Roll asked for this Tick rolls to: where `move` leans from the Fighter's facing, or null when it asks for none. */
+export function rollSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollSide | null {
+  if (intent.roll !== true) return null;
+  const len = Math.hypot(intent.move.x, intent.move.z);
+  if (len === 0) return null;
+  const right = rightOf(f.facing);
+  const lean = (intent.move.x * right.x + intent.move.z * right.z) / len;
+  if (Math.abs(lean) < ROLL_MIN_LEAN) return null;
+  return lean > 0 ? 'Right' : 'Left';
+}
 
 /** How far through the Get-up Motion (0 to 1) a Fighter can guard again; falling, lying and before then it holds none. */
 export const GUARD_FROM_GET_UP = 0.5;
@@ -48,12 +74,30 @@ export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) 
     case 'Down': {
       // In the air the time lying waits for the ground.
       if (f.air) return { action: { ...a, guard: null }, motion: f.motion };
+      // On the ground with its push over, it can roll away instead of lying on; propped up against a Wall (its Wall Lean), it cannot.
+      const side = f.slide || (f.motion.wall ?? 0) > 0 ? null : rollSide(f, intent);
+      if (side) {
+        ctx.emit({ type: 'KnockdownPhase', fighter: ctx.fighter, phase: 'Roll' });
+        return { action: { kind: 'Knockdown', phase: 'Roll', ticks: 0, guard: null, side }, motion: { name: ROLL_MOTIONS[side], tick: 0 } };
+      }
       const ticks = a.ticks + 1;
       if (ticks >= ctx.tuning.kick.knockdownTicks) {
         ctx.emit({ type: 'KnockdownPhase', fighter: ctx.fighter, phase: 'Rising' });
         return { action: { ...a, phase: 'Rising', ticks: 0, guard: null }, motion: { name: GET_UP_MOTION, tick: 0 } };
       }
       return { action: { ...a, ticks, guard: null }, motion: f.motion };
+    }
+    case 'Roll': {
+      // Pushed off the ground mid-roll, it holds its pose until it lands.
+      if (f.air) return { action: a, motion: f.motion };
+      const end = motionTicks(ctx.tuning, f.weapon, ROLL_MOTIONS[a.side ?? 'Right']);
+      if (f.motion.tick + 1 >= end) {
+        ctx.emit({ type: 'KnockdownPhase', fighter: ctx.fighter, phase: 'Rising' });
+        const from = Math.min(motionTicks(ctx.tuning, f.weapon, GET_UP_MOTION) - 1, secondsToTicks(ctx.tuning.kick.rollRiseFrom));
+        // The roll's last pose is the Get-up's there, turned a whole turn about the spine: it takes over without a blend (a blend would unwind the turn).
+        return { action: { kind: 'Knockdown', phase: 'Rising', ticks: 0, guard: null }, motion: { name: GET_UP_MOTION, tick: from }, blendTicks: 1 };
+      }
+      return { action: a, motion: advance(f.motion) };
     }
     case 'Rising': {
       const end = motionTicks(ctx.tuning, f.weapon, GET_UP_MOTION);

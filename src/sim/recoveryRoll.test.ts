@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import { loadTuningData, weaponMotion, type TuningData } from '../tuning';
+import { fighterPose } from './pose';
+import { createInitialState, GET_UP_MOTION, IDLE_INTENT, ROLL_MOTIONS, rollSide, secondsToTicks, step, type FighterState, type Intent, type KnockdownAction, type SimState } from './index';
+
+const tuning: TuningData = loadTuningData();
+const { kick } = tuning;
+const weapon = Object.keys(tuning.weapons)[0]!;
+const ticksOf = (name: string): number => secondsToTicks(weaponMotion(tuning, weapon, name)!.duration);
+
+/** Kicker (Fighter 0) at the origin facing +z, the victim (Fighter 1) in front of it facing it (-z): the victim's right is +x. */
+const facing = (): SimState => createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 0.95 }, facing: Math.PI }]);
+
+const tick = (s: SimState, b: Partial<Intent> = {}): SimState => step(s, [IDLE_INTENT, { ...IDLE_INTENT, ...b }], tuning);
+const knockedAt = (s: SimState): boolean => s.events.some((e) => e.type === 'KickLanded' && e.outcome === 'Knockdown');
+const kd = (f: FighterState): KnockdownAction | null => (f.action.kind === 'Knockdown' ? f.action : null);
+
+/** The victim kicked down (it walks away as the Kick lands); the state on the contact Tick. */
+function knockedDown(): SimState {
+  let s = step(facing(), [{ ...IDLE_INTENT, kick: true }, IDLE_INTENT], tuning);
+  for (let i = 0; i < 200 && !knockedAt(s); i++) {
+    const a = s.fighters[0]!.action;
+    s = tick(s, a.kind === 'Kick' && a.phase === 'Release' ? { move: { x: 0, z: 1 } } : {});
+  }
+  if (!knockedAt(s)) throw new Error('The victim was never knocked down');
+  return s;
+}
+
+/** Run the victim with `intent` (from `s`) until it is Idle again; every state on the way, `s` first. */
+function toIdle(s: SimState, intent: (s: SimState) => Partial<Intent>): SimState[] {
+  const states = [s];
+  for (let i = 0; i < 600 && s.fighters[1]!.action.kind !== 'Idle'; i++) states.push((s = tick(s, intent(s))));
+  if (s.fighters[1]!.action.kind !== 'Idle') throw new Error('The victim never got up');
+  return states;
+}
+
+const RIGHT: Partial<Intent> = { roll: true, move: { x: 1, z: 0 } };
+const LEFT: Partial<Intent> = { roll: true, move: { x: -1, z: 0 } };
+
+describe('Recovery Roll', () => {
+  it('reads its side from where the walk leans from the facing, and only when asked', () => {
+    const f = { facing: Math.PI };
+    expect(rollSide(f, { ...IDLE_INTENT, ...RIGHT })).toBe('Right');
+    expect(rollSide(f, { ...IDLE_INTENT, ...LEFT })).toBe('Left');
+    expect(rollSide({ facing: 0 }, { ...IDLE_INTENT, ...RIGHT })).toBe('Left');
+    // A diagonal still leans; straight ahead or back does not, nor a sideways walk without `roll`.
+    expect(rollSide(f, { ...IDLE_INTENT, roll: true, move: { x: 0.7, z: 0.7 } })).toBe('Right');
+    expect(rollSide(f, { ...IDLE_INTENT, roll: true, move: { x: 0, z: 1 } })).toBeNull();
+    expect(rollSide(f, { ...IDLE_INTENT, roll: true, move: { x: 0, z: 0 } })).toBeNull();
+    expect(rollSide(f, { ...IDLE_INTENT, move: { x: 1, z: 0 } })).toBeNull();
+  });
+
+  it('starts only once it lies on the ground with its push over, and rolls to the side asked', () => {
+    const states = toIdle(knockedDown(), () => RIGHT);
+    const first = states.findIndex((s) => kd(s.fighters[1]!)?.phase === 'Roll');
+    expect(first).toBeGreaterThan(0);
+    const before = states[first - 1]!.fighters[1]!;
+    expect(kd(before)?.phase).toBe('Down');
+    expect(before.slide).toBeUndefined();
+    const rolling = states[first]!;
+    expect(kd(rolling.fighters[1]!)).toEqual({ kind: 'Knockdown', phase: 'Roll', ticks: 0, guard: null, side: 'Right' });
+    expect(rolling.fighters[1]!.motion.name).toBe(ROLL_MOTIONS.Right);
+    expect(rolling.events).toContainEqual({ type: 'KnockdownPhase', fighter: 1, phase: 'Roll' });
+    // Nothing before Down rolls: Falling and its Slide run their course.
+    expect(states.slice(0, first).every((s) => kd(s.fighters[1]!)?.phase !== 'Roll')).toBe(true);
+  });
+
+  it('carries it the roll distance sideways and rises from the middle of the Get-up', () => {
+    const states = toIdle(knockedDown(), () => RIGHT);
+    const first = states.findIndex((s) => kd(s.fighters[1]!)?.phase === 'Roll');
+    const rising = states.findIndex((s) => kd(s.fighters[1]!)?.phase === 'Rising');
+    expect(rising - first).toBe(ticksOf(ROLL_MOTIONS.Right));
+    const getUp = states[rising]!.fighters[1]!;
+    expect(getUp.motion).toEqual({ name: GET_UP_MOTION, tick: secondsToTicks(kick.rollRiseFrom) });
+    const from = states[first]!.fighters[1]!.position;
+    const to = states[rising]!.fighters[1]!.position;
+    expect(to.x - from.x).toBeCloseTo(kick.rollDistance, 2);
+    expect(to.z - from.z).toBeCloseTo(0, 6);
+  });
+
+  it('rolls the other way to the left', () => {
+    const states = toIdle(knockedDown(), () => LEFT);
+    const first = states.findIndex((s) => kd(s.fighters[1]!)?.phase === 'Roll');
+    expect(kd(states[first]!.fighters[1]!)?.side).toBe('Left');
+    expect(states[first]!.fighters[1]!.motion.name).toBe(ROLL_MOTIONS.Left);
+    const end = states.at(-1)!.fighters[1]!.position;
+    expect(end.x - states[first]!.fighters[1]!.position.x).toBeCloseTo(-kick.rollDistance, 2);
+  });
+
+  it('gets it up sooner than lying it out', () => {
+    const rolled = toIdle(knockedDown(), () => RIGHT).length;
+    const lain = toIdle(knockedDown(), () => ({})).length;
+    expect(rolled).toBeLessThan(lain);
+  });
+
+  it('cannot start propped up against a Wall', () => {
+    const states = toIdle(knockedDown(), () => ({}));
+    const lying = states.find((s) => kd(s.fighters[1]!)?.phase === 'Down' && !s.fighters[1]!.slide)!;
+    const victim = lying.fighters[1]!;
+    const propped: SimState = { ...lying, fighters: [lying.fighters[0]!, { ...victim, motion: { ...victim.motion, wall: 0.5 } }] };
+    expect(kd(tick(propped, RIGHT).fighters[1]!)?.phase).toBe('Down');
+    expect(kd(tick(lying, RIGHT).fighters[1]!)?.phase).toBe('Roll');
+  });
+
+  it('a sideways walk without asking to roll leaves the Knockdown as it was', () => {
+    const plain = toIdle(knockedDown(), () => ({}));
+    const walked = toIdle(knockedDown(), () => ({ move: { x: 1, z: 0 } }));
+    expect(walked.length).toBe(plain.length);
+    expect(walked.every((s) => kd(s.fighters[1]!)?.phase !== 'Roll')).toBe(true);
+  });
+
+  it('rolls over about its spine, face down halfway, staying on the floor', () => {
+    const states = toIdle(knockedDown(), () => RIGHT);
+    const rolling = states.filter((s) => kd(s.fighters[1]!)?.phase === 'Roll');
+    let faceDown = false;
+    for (const s of rolling) {
+      const f = s.fighters[1]!;
+      const pose = fighterPose(f, tuning);
+      const lowest = Math.min(...Object.values(pose.joints).map((j) => j.y));
+      // Joints are bone centres: nothing sinks deeper than a limb's thickness.
+      expect(lowest).toBeGreaterThan(f.y - 0.08);
+      // Lying face down at some point: the hands, tucked in front of the chest, below it.
+      const { chest, leftHand, rightHand } = pose.joints;
+      if (Math.max(leftHand.y, rightHand.y) < chest.y - 0.05) faceDown = true;
+    }
+    expect(faceDown).toBe(true);
+  });
+});

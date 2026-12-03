@@ -67,6 +67,12 @@ export interface BodyTarget {
    * point under the pelvis (falling like a plank from the feet); the pelvis height rolls the body about its hips (sitting back).
    */
   readonly pivot?: number;
+  /**
+   * Degrees the body turns about its own spine (in the upright frame, about the vertical through the pelvis) before it is tilted:
+   * positive turns the chest toward the Fighter's right, so a body lying on its back rolls over onto its right side (a Recovery Roll
+   * to the right). Absent, or 0, it does not turn.
+   */
+  readonly roll?: number;
 }
 
 /**
@@ -165,6 +171,7 @@ function poseKey(raw: unknown, where: string, duration: number): PoseKey {
       tilt: finiteNumber(b, 'tilt', `${where}.body`),
       drop: finiteNumber(b, 'drop', `${where}.body`),
       ...(b.pivot !== undefined && { pivot: finiteNumber(b, 'pivot', `${where}.body`) }),
+      ...(b.roll !== undefined && { roll: finiteNumber(b, 'roll', `${where}.body`) }),
     };
   }
   return key;

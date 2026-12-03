@@ -163,11 +163,14 @@ export interface DrawAction {
   readonly kind: 'Draw';
 }
 
-/** The phases of a Knockdown, in order: the fall, lying, the Get-up. */
-export type KnockdownPhase = 'Falling' | 'Down' | 'Rising';
+/** The phases of a Knockdown, in order: the fall, lying, a Recovery Roll (only if it asks for one while lying), the Get-up. */
+export type KnockdownPhase = 'Falling' | 'Down' | 'Roll' | 'Rising';
+
+/** The side a Recovery Roll rolls to, from the Fighter's own view (its facing). */
+export type RollSide = 'Left' | 'Right';
 
 /**
- * A Knockdown: the Fighter falls flat on its back, lies for `kick.knockdownTicks` and gets up. It can
+ * A Knockdown: the Fighter falls flat on its back, lies for `kick.knockdownTicks` (or until it asks for a Recovery Roll) and gets up. It can
  * guard only from halfway through the Get-up, and cannot turn, move, Attack, Kick or Jump, and it can be hit normally (ADR 0007).
  */
 export interface KnockdownAction {
@@ -177,6 +180,8 @@ export interface KnockdownAction {
   readonly ticks: number;
   /** The Direction of the guard it is holding (it Blocks like a Block in that Direction), or null when it holds none. */
   readonly guard: Direction | null;
+  /** In the Roll phase, the side it rolls to; absent in every other phase. */
+  readonly side?: RollSide;
 }
 
 /** In the air after a Jump, or after `fall.fallDelay` airborne. After a ledge or push it cannot Attack or Block until it lands; after a Jump it can. */
