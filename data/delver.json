@@ -25,7 +25,7 @@
   "restEvery": 2,
   "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30 },
   "prefabsPerFloor": 8,
-  "rarityMix": { "common": 2, "uncommon": 1, "rare": 1 },
+  "rarityMix": { "common": 3, "uncommon": 3, "rare": 2 },
   "sizeHp": [20, 150],
   "skillTints": { "Easy": "#8e8e8e", "Beginner": "#8e8e8e", "Normal": "#b3261e", "Skilled": "#b3261e", "Hard": "#1c1c1c", "Expert": "#1c1c1c" },
   "troops": [
@@ -118,6 +118,11 @@
       { "difficulty": "Beginner", "hp": 45 },
       { "difficulty": "Skilled", "hp": 55 },
       { "difficulty": "Expert", "hp": 70 }
+    ] },
+    { "name": "Goblin Halberdier", "body": "goblin", "weapon": "Halberd", "rarity": "common", "maxTier": 2, "style": "Tricky", "engageReach": 2.2, "quirks": ["NoDaggers"], "variants": [
+      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
+      { "difficulty": "Skilled", "hp": 32 },
+      { "difficulty": "Expert", "hp": 38 }
     ] }
   ],
   "warbands": [
