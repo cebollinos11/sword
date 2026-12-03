@@ -225,12 +225,13 @@ describe('the atlases a Delver Run’s Crowd is drawn from', () => {
 
   it('index each Floor Troop to its Prefab’s atlas, or to none when its Prefab is not drawn', () => {
     expect(battle.troops).toBe(troops);
-    const looks = [2, 10];
+    const warden = tuning.delver.troops.findIndex((p) => p.name === 'Warden');
+    const looks = [2, warden];
     const fake = looks.map((prefab) => ({ prefab }) as unknown as ImpostorAtlas);
     const made = floorAtlases(battle, looks, fake);
     expect(made.atlases).toBe(fake);
-    for (const team of [0, 1]) troops.forEach((t, k) => expect(made.index[team]![k]).toEqual([t.prefab === 2 ? 0 : t.prefab === 10 ? 1 : -1]));
-    // The tier 1 Boss (the Warden) is of the Uruk Prefab.
+    for (const team of [0, 1]) troops.forEach((t, k) => expect(made.index[team]![k]).toEqual([t.prefab === 2 ? 0 : t.prefab === warden ? 1 : -1]));
+    // The tier 1 Boss is of the Warden Prefab, a Boss-only one.
     expect(made.index[1]![boss[0]!]).toEqual([1]);
   });
 });

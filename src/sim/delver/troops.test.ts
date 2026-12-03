@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldedIn, loadTuningData, MAX_SIZE, MIN_SIZE, rarityPrefabs, type TuningData } from '../../tuning';
+import { fieldedIn, loadTuningData, MAX_SIZE, MIN_SIZE, rarityPrefabs, regularPrefab, type TuningData } from '../../tuning';
 import { delverBattle } from './build';
 import { DUEL_TROOP_TIER, floorLooks, floorPrefabs, floorTroops, floorTuningOf, isBossFloor, resolveTroop, sizeOfHp, soldierHp, tierOf, troopLabel, troopMods } from './troops';
 import { relicMods, relicOf } from '../inventory';
@@ -113,7 +113,8 @@ describe('floorPrefabs and floorLooks', () => {
         if (a.join() !== b.join()) changed++;
         if (a.some((p) => b.includes(p))) repeated++;
       }
-    expect(seen.size).toBe(delver.troops.length);
+    // A Boss-only Prefab (the Warden) is never drawn for a Floor's rows: only its Boss Floor brings it (floorLooks).
+    expect(seen.size).toBe(delver.troops.filter(regularPrefab).length);
     expect(changed).toBeGreaterThan(100);
     expect(repeated).toBeGreaterThan(0);
   });
@@ -187,7 +188,7 @@ describe('floorPrefabs and floorLooks', () => {
         for (const p of floorPrefabs(delver, seed, floor)) expect(delver.troops[p]!.minTier ?? 1).toBeLessThanOrEqual(tier);
       }
     // Every Prefab may be fielded once its tier has come.
-    expect(floorPrefabs({ ...delver, prefabsPerFloor: 99 }, 3, 1)).toEqual(delver.troops.flatMap((p, i) => ((p.minTier ?? 1) <= 1 ? [i] : [])));
+    expect(floorPrefabs({ ...delver, prefabsPerFloor: 99 }, 3, 1)).toEqual(delver.troops.flatMap((p, i) => (regularPrefab(p) && (p.minTier ?? 1) <= 1 ? [i] : [])));
   });
 
   it('adds the Boss\'s Prefab on a Boss Floor only', () => {
@@ -304,7 +305,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
 
   it("carries its Variant's Quirks (the roster pass's, Stage 6), and folds their body parts into its Mods after its Relics, as a Floor's promotion does", () => {
     expect(resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' }).quirks).toEqual(['Slow']);
-    expect(resolveTroop(tuning, { prefab: 'Uruk', variant: 'Warden' }).quirks).toEqual([]);
+    expect(resolveTroop(tuning, { prefab: 'Warden', variant: 'Warden' }).quirks).toEqual([]);
     expect(resolveTroop(tuning, { prefab: 'Revenant', variant: 'Revenant (Expert)' }).quirks).toEqual([]);
     // Only the roster pass's Variants (and the common Goblin's and Ork's NoDaggers) carry Quirks, their elites too; no Boss does.
     expect([...new Set(floorTroops(delver).troops.filter((t) => 'quirks' in t).map((t) => `${t.name.replace(/ \(elite\)$/, '')}: ${t.quirks!.join(' + ')}`))]).toEqual(['Bruiser (Beginner): Dumb', 'Squire (Skilled): Hopper', 'Squire (Expert): Hopper', 'Uruk (Beginner): Slow', 'Uruk (Skilled): Slow', 'Uruk (Expert): Slow', 'Goblin (Beginner): Dumb + NoDaggers', 'Goblin (Skilled): NoDaggers', 'Goblin (Expert): NoDaggers', 'Ork (Beginner): Dumb + NoDaggers', 'Ork (Skilled): NoDaggers', 'Ork (Expert): NoDaggers', 'Tin Man (Beginner): Slow', 'Tin Man (Skilled): Slow', 'Tin Man (Expert): Slow']);
@@ -331,8 +332,8 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
   });
 
   it('refuses a Prefab, a Variant or a tier Tuning Data does not have, naming the known ones', () => {
-    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Sellsword, .*Tin Man\)/);
-    expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Beginner' })).toThrow(/Unknown Variant "Beginner" of Troop Prefab "Uruk" \(have: Uruk \(Beginner\), Uruk \(Skilled\), Uruk \(Expert\), Warden\)/);
+    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Sellsword, .*Vampiress\)/);
+    expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Beginner' })).toThrow(/Unknown Variant "Beginner" of Troop Prefab "Uruk" \(have: Uruk \(Beginner\), Uruk \(Skilled\), Uruk \(Expert\)\)/);
     // A Variant of another Prefab is not this one's.
     expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Wraith Lord' })).toThrow(/Unknown Variant "Wraith Lord"/);
     for (const tier of [0, delver.tiers + 1, 1.5]) expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier })).toThrow(/Floor tier is 1 to 3/);
@@ -340,7 +341,9 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
 
   it('names Variants for the Lobby: the difficulty for a plain one, the name and "(Boss)" for a Boss', () => {
     const p = delver.troops[uruk]!;
-    expect(p.variants.map((v) => troopLabel(p, v))).toEqual(['Uruk · Beginner', 'Uruk · Skilled', 'Uruk · Expert', 'Uruk · Warden (Boss)']);
+    expect(p.variants.map((v) => troopLabel(p, v))).toEqual(['Uruk · Beginner', 'Uruk · Skilled', 'Uruk · Expert']);
+    const warden = delver.troops.find((x) => x.name === 'Warden')!;
+    expect(warden.variants.map((v) => troopLabel(warden, v))).toEqual(['Warden · Warden (Boss)']);
     expect(troopLabel(p, { name: 'Uruk Captain', difficulty: 'Expert' })).toBe('Uruk · Uruk Captain');
   });
 });

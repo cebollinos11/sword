@@ -201,7 +201,7 @@ describe('the Lobby view: an AI Seat fighting as a Delver Troop (docs/plans/enem
     const labels = choices.map(([, label]) => label);
     expect(choices[0]).toEqual([NO_TROOP, '(none)', null]);
     expect(labels).toContain('Uruk · Beginner');
-    expect(labels).toContain('Uruk · Warden (Boss)');
+    expect(labels).toContain('Warden · Warden (Boss)');
     expect(labels).toContain('Revenant · Wraith Lord (Boss)');
     expect(choices.length).toBe(1 + tuning.delver.troops.reduce((n, p) => n + p.variants.length, 0));
     expect(choices.find(([, label]) => label === 'Uruk · Beginner')![2]).toEqual({ prefab: 'Uruk', variant: 'Uruk (Beginner)' });
@@ -213,9 +213,9 @@ describe('the Lobby view: an AI Seat fighting as a Delver Troop (docs/plans/enem
     expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 3 })).toBe('uruk · Sledge Hammer · 120 HP (Floor tier 3) · Beginner Reckless + Slow · no Relics');
     expect(troopLine(tuning, { prefab: 'Revenant', variant: 'Wraith Lord' })).toBe('wraith · Longsword · 300 HP (Boss) · Expert Aggressive · Heavy Gauntlet');
     expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Goblin' })).toBe('Unknown Troop Uruk · Goblin');
-    expect(troopName(tuning, { prefab: 'Uruk', variant: 'Warden' })).toBe('Uruk · Warden (Boss)');
-    // The Warden keeps its own Style and drops the Uruk's Slow (the roster pass, Stage 6).
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Warden' })).toBe('uruk · Sledge Hammer · 250 HP (Boss) · Skilled Aggressive · no Relics');
+    expect(troopName(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('Warden · Warden (Boss)');
+    // The Warden, a Boss-only Prefab of its own, is an uruk with a Flail, and not Slow as the Uruk is.
+    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail · 250 HP (Boss) · Skilled Aggressive · no Relics');
   });
 
   it("lists a Troop's Quirks after its Style (Stage 4)", () => {
