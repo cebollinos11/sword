@@ -93,6 +93,29 @@ export function unit(v: Vec2): Vec2 {
   return d > 1e-9 ? { x: v.x / d, z: v.z / d } : ZERO;
 }
 
+/**
+ * A step mixing `radial` along `toward` (its target's way; negative steps back) with `side` across it (positive to the
+ * right as it faces its target: right = (-cos f, sin f)), at most a full walk.
+ */
+export function blend(toward: Vec2, radial: number, side: number): Vec2 {
+  const m = { x: toward.x * radial - toward.z * side, z: toward.z * radial + toward.x * side };
+  const len = Math.hypot(m.x, m.z);
+  return len > 1 ? { x: m.x / len, z: m.z / len } : m;
+}
+
+/** The side it circles (`Strafe.sign`), or 0 when it has no footwork or stands still for the while. */
+export function circling(ctx: AiContext): number {
+  return ctx.skill.footwork > 0 && !ctx.memory.strafe.still ? ctx.memory.strafe.sign : 0;
+}
+
+/**
+ * How far across the line it steps in close (`closeFootwork`): 0 while it holds a flank slot with `flanking` allies on its
+ * target, where its spot and its turn depend on staying put.
+ */
+export function closeStep(ctx: AiContext, flanking: boolean): number {
+  return flanking && ctx.memory.strafe.flank ? 0 : ctx.skill.closeFootwork;
+}
+
 /** The Tuning Data and Arena to read `state`'s Arena under: a Delver Floor's own (`arenaTuning`), resolved once. */
 export function world(ctx: AiContext, state: SimState): { tuning: TuningData; arena: ArenaGeometry } {
   const tuning = arenaTuning(ctx.tuning, state.arena);

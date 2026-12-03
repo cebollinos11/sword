@@ -228,6 +228,13 @@ It coordinates by observation only, reading allies' seen positions and Actions, 
   - Against a Wind-up holder: it uses `holdBreak` sooner.
 - **Tests:** against a scripted always-Overhead attacker, its Block success rises over a Duel; against a scripted always-Block-Left player, its attacks shift away from that Direction.
 
+## Close footwork (`closeFootwork` knob)
+Once engaged, the AI used to move only along the line between the two Fighters: it stood still through its own Wind-up and Release in close, held a Block planted, and backed straight out of Recovery. `closeFootwork` (0..1, a share of a walk; Beginner 0.4, Skilled 0.7, Expert 0.9; 0 on Easy, Normal and Hard, so the golden test holds) moves it across the line:
+- **Swinging in close** (`swingStep` in `ai/attack.ts`, Wind-up and Release once it no longer walks in): it steps into the cut at `SWING_SIDESTEP` (0.5): a Right sweeps toward its left, so it steps left; a Left, right; an Overhead or Thrust, the side it circles. The body's way adds to the blade's (Blade Speed is world space). Its facing keeps tracking the target, so the swing arcs round it, and a step that would take it past its reach less `REACH_KEEP` (0.15 m) is pulled back in. A flail spin still stands its ground.
+- **Under a Block** (`defend`, the plain Block plan, once the Block it means is up and it is on the ground): it slips sideways the side it circles at `BLOCK_SIDESTEP` (0.5). A mover can be Kicked down, which is fair counterplay.
+- **Backing out of Recovery** (`caution`): it veers off the line the side it circles at `RECOVERY_SIDESTEP` (0.6).
+Each step goes through `safeMove`. It draws no random numbers and keeps no memory, so `save()`/`load()` and the protocol are unchanged.
+
 ## Verification (each Stage)
 - Run `npm run typecheck` and `npm test` (vitest), including the golden test proving Easy/Normal/Hard unchanged.
 - Run the new behaviour tests in `src/controllers/ai.test.ts` (and `floorAi.test.ts` and the lineup and lobby tests where touched).
