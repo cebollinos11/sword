@@ -7,6 +7,8 @@
  * moves (a big patrol sounds heavier, not like a crowd), and only within `range`. A chasing Warband's steps sound as a run: a hunt, not a
  * patrol. Promoted Soldiers are Fighters and step with their own Gait. In a Battle (no Warbands) nothing steps here: the din carries the army.
  *
+ * `heightOf` (Soldier index to the height of its feet), where the Floor's ground is known, places each step on its Soldier's level.
+ *
  * Pure: the Crowd before and after a Tick and what is carried from Tick to Tick in, the cues (nearest first) and the new carry out. Reads the
  * Crowd only, never the clock, so it does not depend on the frame rate. The player thins the cues out to `perSecond`.
  */
@@ -35,6 +37,7 @@ export function crowdSteps(
   carry: CrowdStrides | null,
   ears: Ears | null,
   steps: StepHearing,
+  heightOf?: (i: number) => number,
 ): { readonly cues: FootstepCue[]; readonly carry: CrowdStrides | null } {
   const warbands = now?.warbands;
   if (!now || !warbands) return { cues: [], carry: null };
@@ -110,8 +113,8 @@ export function crowdSteps(
         pace: chasing ? 'run' : 'walk',
         stride,
         ...(level !== 1 && { level }),
-        at: { x: now.x[i]!, y: 0, z: now.z[i]! },
-        flat: true,
+        // Its height, where known (on its Walk Surface), places it on its level; else it is heard by its distance over the ground.
+        ...(heightOf ? { at: { x: now.x[i]!, y: heightOf(i), z: now.z[i]! } } : { at: { x: now.x[i]!, y: 0, z: now.z[i]! }, flat: true }),
       },
     });
   }

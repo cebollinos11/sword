@@ -1,8 +1,9 @@
-import type { CrowdState, MatchState, SimEvent, SimState, Vec3 } from '../sim';
+import { battleMapOf, isBattleName, soldierHeight, type BattleMap, type CrowdState, type MatchState, type SimEvent, type SimState, type Vec3 } from '../sim';
 import type { StepHearing, TuningData } from '../tuning';
 import { arenaTuning } from '../sim/delver';
 import { crowdCues, crowdFighting, matchCues, soundCues, type SoundCue, type SpotterTroop } from './cues';
 import { crowdSteps, type CrowdStrides } from './crowdSteps';
+import { stepOcclusion } from './footsteps';
 import type { Ears } from './spatial';
 
 /** Something that can make a sound for a cue (WebAudio in the browser, a recorder in tests). */
@@ -23,6 +24,15 @@ export interface SoundPlayer {
 export interface Bodies {
   fighter(i: number): string | undefined;
   soldier(i: number): string | undefined;
+}
+
+/** An Arena's Walls and levels as the footsteps hear them past (`stepOcclusion`), and what they were built from. */
+interface Walls {
+  readonly arena: string;
+  readonly tuning: TuningData;
+  readonly map: BattleMap;
+  /** Feet this far apart (m) or more are on different levels (`battle.levels.height`). */
+  readonly levelHeight: number;
 }
 
 /** Who speaks a cue, if it is voiced: a Fighter or a Soldier, by index. */
@@ -63,6 +73,8 @@ export class SimAudio {
   /** Where the Player hears from (as last set), and each Crowd Soldier's place in its stride, for the Crowd's footsteps (`crowdSteps`). */
   private ears: Ears | null = null;
   private strides: CrowdStrides | null = null;
+  /** The last Arena's Walls and levels, kept while the Arena and its Tuning Data stay the same. */
+  private walls: Walls | null = null;
 
   /**
    * `tuning`: the Tuning Data the Simulation runs on, so the sounds tell the Weapons apart by their look (a flail's whirl and blows);
@@ -87,23 +99,52 @@ export class SimAudio {
     if (!this.reach(match.tick)) return;
     const own = matchCues(match.events);
     const won = own.filter((c) => c.sound === 'MatchEnd');
-    let cues = soundCues(match.duel.events, match.duel, this.tuning);
+    const walls = this.wallsOf(match.duel.arena, floorTuning ?? this.tuning);
+    let cues = soundCues(match.duel.events, match.duel, this.tuning).map((c) => this.occluded(c, walls));
     // A Match won this Tick plays its fanfare instead of the Duel's gong.
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);
     const steps = (floorTuning ?? this.tuning)?.audio.steps;
-    this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : [], steps);
+    this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : [], steps, walls);
+  }
+
+  /**
+   * The map of `arena`'s Walls and levels, for the footsteps heard past them (`stepOcclusion`): a Battle's or a Delver Floor's (`battleMapOf`
+   * builds it once). Null for any other Arena (a Duel's is small and open enough to hear across), or with no Tuning Data.
+   */
+  private wallsOf(arena: string, tuning: TuningData | undefined): Walls | null {
+    if (!tuning || !isBattleName(arena)) return null;
+    if (this.walls?.arena === arena && this.walls.tuning === tuning) return this.walls;
+    const battle = arenaTuning(tuning, arena).battle;
+    let map: BattleMap;
+    try {
+      map = battleMapOf(battle, arena);
+    } catch {
+      return null;
+    }
+    this.walls = { arena, tuning, map, levelHeight: battle.levels.height };
+    return this.walls;
+  }
+
+  /** `cue`, marked if it is a step heard past a Wall or from another level (never one's own: that is at the ears). */
+  private occluded(cue: SoundCue, walls: Walls | null): SoundCue {
+    if (cue.sound !== 'Footstep' || !walls || !this.ears || !cue.at) return cue;
+    if (cue.fighter !== undefined && cue.fighter === this.ears.fighter) return cue;
+    const occluded = stepOcclusion(walls.map, this.ears, cue.at, !!cue.flat, walls.levelHeight);
+    return occluded ? { ...cue, occluded } : cue;
   }
 
   /** A Battle's Crowd this Tick: its blows and falls since the last Tick played, and where it fights now. */
-  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[], steps: StepHearing | undefined): void {
+  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[], steps: StepHearing | undefined, walls: Walls | null = null): void {
     if (!crowd && !this.lastCrowd) return;
     this.play(crowdCues(this.lastCrowd, crowd, fighters, troops));
     if (steps) {
       // A Delver Floor's Warbands walking (nothing in a Battle): their footfalls, the nearest first.
-      const walked = crowdSteps(this.lastCrowd, crowd, this.strides, this.ears, steps);
+      const field = walls?.map.field;
+      const heightOf = field && crowd ? (i: number) => soldierHeight(field, crowd.surface[i]!, crowd.x[i]!, crowd.z[i]!) : undefined;
+      const walked = crowdSteps(this.lastCrowd, crowd, this.strides, this.ears, steps, heightOf);
       this.strides = walked.carry;
-      this.play(walked.cues);
+      this.play(walked.cues.map((c) => this.occluded(c, walls)));
     }
     this.player.setCrowd?.(this.muted ? [] : crowdFighting(crowd));
     this.lastCrowd = crowd;

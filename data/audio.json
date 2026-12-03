@@ -26,6 +26,11 @@
       "mass": 2,
       "perSecond": 16,
       "hurry": 1.25
+    },
+    "occluded": {
+      "gain": 0.5,
+      "muffle": 600,
+      "wet": 0.2
     }
   },
   "crowd": {

@@ -1,6 +1,6 @@
 # Footsteps
 
-Status: Stages 1 and 2 done (2026-12-03); Stages 3 to 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
+Status: Stages 1 to 3 done (2026-12-03); Stages 4 and 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
 
 Footsteps for every Fighter and for a Delver Floor's Crowd Soldiers, in three paces (**crouch**, **walk**, **run**) and with no floor
 materials. They serve two modes:
@@ -241,6 +241,20 @@ Each Stage stands on its own; Stage 2 is the one the stealth needs.
 - Checked on a real Floor (`gen:greybox:4242`, full-length): listening 6 m beside a patrolling Warband's anchor for 60 s, 8.2 Crowd footfalls
   a second (7.3 audible), at most 2 in a Tick, 0.006 ms a Tick for `crowdSteps`.
 - Not yet: the budget is not tested (it lives in the WebAudio player); the steps are not exactly in step with the impostors' drawn feet.
+
+### Stage 3 Result (2026-12-03)
+- `stepOcclusion` (`src/audio/footsteps.ts`, pure): `'wall'` when `inSight` (the Warbands' own sight test, with both feet's heights) fails
+  between the ears and the step, `'level'` when, on a map of several levels only (`fields.levels`; a Battle's hillside is not another floor),
+  the feet are `battle.levels.height` or more apart, else null. The ears' feet are `CHEST` below them.
+- `SimAudio.onMatchTick` builds the Arena's map once (`battleMapOf` of `arenaTuning(...).battle`, kept while the Arena and Tuning Data stay;
+  any Arena that is not a Battle's or a Floor's has none, so a Duel hears across its Arena as before) and marks every `Footstep` it plays,
+  Fighters' and Soldiers' alike, with `occluded`; never the listener's own.
+- `crowdSteps` takes `heightOf`: a Soldier's step is placed at its feet on its Walk Surface (`soldierHeight`), no longer `flat`, so it can be
+  told to be on another level.
+- `audio.steps.occluded`: `gain` 0.5, `muffle` 600 Hz (the duller of it and the distance's), `wet` 0.2 more for another level.
+- Checked on a real full-length Floor (`gen:greybox:4242`): of the 34 pairs of Soldiers within 30 m of each other at its start, 12 are past a
+  Wall; 0.007 ms a check. Tests: `src/audio/footstepsOcclusion.test.ts` (on that Floor's map).
+- Not yet: the straight line, not the walk (a step round a doorway a metre past the jamb is "past a Wall").
 
 ## 8. Later: noise in the Simulation (not in this plan)
 

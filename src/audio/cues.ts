@@ -145,6 +145,8 @@ export interface FootstepCue extends Placed {
   readonly pace: StepPace;
   /** How far (m) the foot moved: under `audio.steps.scuff` it is a scuff (a turn in place, a shuffle). */
   readonly stride: number;
+  /** Heard past a Wall, or from another level, from where the ears were (`stepOcclusion`): quieter and duller. Absent: in the open. */
+  readonly occluded?: 'wall' | 'level';
 }
 
 /** A Fighter jumped. */

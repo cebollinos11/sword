@@ -350,6 +350,18 @@ export interface StepHearing extends Hearing {
   readonly scuffLevel: number;
   /** A Delver Floor's unpromoted Warband Soldiers' steps (docs/plans/footsteps.md, Stage 2). */
   readonly crowd: CrowdStepHearing;
+  /** A step behind a Wall or on another level from the ears (Stage 3): quieter and duller, so the next room sounds like the next room. */
+  readonly occluded: StepOcclusion;
+}
+
+/** How a step heard past a Wall, or from another level, is changed. */
+export interface StepOcclusion {
+  /** Its level is multiplied by this. */
+  readonly gain: number;
+  /** It is low-passed to this frequency (Hz) at most, however near. */
+  readonly muffle: number;
+  /** From another level (above or below), this much more of it goes into the room's reverb: dull and roomy. */
+  readonly wet: number;
 }
 
 /** How a Delver Floor's Crowd Soldiers, which have no Gait, are given footsteps, and how few of them are heard. */
@@ -1048,7 +1060,17 @@ function parseSteps(raw: unknown): StepHearing {
     scuff: nonNegativeNumber(st, 'scuff', 'audio.steps'),
     scuffLevel: nonNegativeNumber(st, 'scuffLevel', 'audio.steps'),
     crowd: parseCrowdSteps(record(st.crowd, 'audio.steps.crowd')),
+    occluded: parseStepOcclusion(record(st.occluded, 'audio.steps.occluded')),
   };
+}
+
+function parseStepOcclusion(oc: Record<string, unknown>): StepOcclusion {
+  const where = 'audio.steps.occluded';
+  const gain = nonNegativeNumber(oc, 'gain', where);
+  const wet = nonNegativeNumber(oc, 'wet', where);
+  if (gain > 1) throw new TuningDataError(`${where}.gain must be at most 1 (it only quietens), got ${gain}`);
+  if (wet > 1) throw new TuningDataError(`${where}.wet must be at most 1, got ${wet}`);
+  return { gain, muffle: positiveNumber(oc, 'muffle', where), wet };
 }
 
 function parseCrowdSteps(cr: Record<string, unknown>): CrowdStepHearing {
