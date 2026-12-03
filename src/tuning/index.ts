@@ -352,6 +352,8 @@ export interface StepHearing extends Hearing {
   /** A step that moved the foot less than this (m) is a scuff (a turn in place, a shuffle): played at `scuffLevel` of its pace. */
   readonly scuff: number;
   readonly scuffLevel: number;
+  /** Of each stepper's audible steps, only every this-many-th plays (1: all, 2: half): fewer steps, every walker still heard. */
+  readonly every: number;
   /** A Fighter's step plays only while its body moves: not a turn in place, the feet settling after a stop, or footwork under a blow. */
   readonly moving: StepMoving;
   /** A Delver Floor's unpromoted Warband Soldiers' steps (docs/plans/footsteps.md, Stage 2). */
@@ -1086,6 +1088,7 @@ function parseSteps(raw: unknown): StepHearing {
     allies: wholeSteps(st, 'allies'),
     scuff: nonNegativeNumber(st, 'scuff', 'audio.steps'),
     scuffLevel: nonNegativeNumber(st, 'scuffLevel', 'audio.steps'),
+    every: Math.max(1, wholeSteps(st, 'every')),
     moving: parseStepMoving(record(st.moving, 'audio.steps.moving')),
     crowd: parseCrowdSteps(record(st.crowd, 'audio.steps.crowd')),
     occluded: parseStepOcclusion(record(st.occluded, 'audio.steps.occluded')),

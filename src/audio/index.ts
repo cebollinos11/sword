@@ -11,6 +11,7 @@ export { arenaSurface, matchCues, soundCues, type SoundCue, type Surface } from 
 export { SimAudio, type Bodies, type SoundPlayer } from './listener';
 export { CHEST, placement, type Ears, type Placement } from './spatial';
 export { footstepHearing } from './footsteps';
+export { footstepsEnabled, setFootstepsEnabled } from './footstepsSetting';
 export { StepGate, type HeardStep } from './stepGate';
 export { getMasterVolume, masterVolumeGain, onMasterVolume, setMasterVolume } from './volume';
 export { WebAudioPlayer } from './synth';

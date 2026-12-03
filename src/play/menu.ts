@@ -39,6 +39,7 @@ export interface RoomInvite {
 type Screen = 'title' | 'online' | 'settings' | 'controls' | 'connecting' | 'lobby' | 'pause';
 
 import { getLookSensitivity, setLookSensitivity, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../controllers/lookSensitivity';
+import { footstepsEnabled, setFootstepsEnabled } from '../audio/footstepsSetting';
 import { getMasterVolume, setMasterVolume } from '../audio/volume';
 import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
@@ -430,6 +431,17 @@ export class Menu {
     return b;
   }
 
+  /** Footsteps toggle (on by default): every footstep sound played or none, from the next step on; remembered. */
+  private footstepSoundsItem(): HTMLButtonElement {
+    const on = footstepsEnabled();
+    const b = this.navItem(`Footstep Sounds: ${on ? 'On' : 'Off'}`, on ? 'Steps heard, near and far' : 'No footstep sounds', () => {
+      setFootstepsEnabled(!footstepsEnabled());
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  }
+
   /** Damage Numbers toggle (on by default): the damage a Fighter takes floats over it, drawn or not from the next frame on; remembered. */
   private damageNumbersItem(): HTMLButtonElement {
     const on = damageNumbersEnabled();
@@ -797,6 +809,7 @@ export class Menu {
     nav.append(this.volumeItem());
     nav.append(this.sensitivityItem());
     nav.append(this.goreItem());
+    nav.append(this.footstepSoundsItem());
     nav.append(this.damageNumbersItem());
     nav.append(this.dustItem());
     nav.append(this.clutterItem());

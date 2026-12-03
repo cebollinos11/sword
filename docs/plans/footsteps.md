@@ -191,7 +191,7 @@ All in `data/audio.json` (presentation only, out of the hash), parsed by `parseH
   "levels": { "crouch": 0.25, "walk": 0.55, "run": 1 },
   "reach":  { "crouch": 0.35, "walk": 1, "run": 1.4 },
   "own": 0.4, "ally": 0.6,
-  "scuff": 0.12, "scuffLevel": 0.35,
+  "scuff": 0.12, "scuffLevel": 0.35, "every": 2,
   "occluded": { "gain": 0.5, "muffle": 600 },
   "crowd": { "range": 30, "perWarband": 3, "perSecond": 16, "hurry": 1.25 },
   "footing": { "default": "normal" }

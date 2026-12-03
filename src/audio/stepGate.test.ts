@@ -7,7 +7,8 @@ import type { Ears } from './spatial';
 import { StepGate, TokenBucket, type HeardStep } from './stepGate';
 
 const tuning = loadTuningData();
-const steps = tuning.audio.steps;
+/** Every audible step plays (no `every` thinning), so these tests see each one; the thinning is tested on its own. */
+const steps: StepHearing = { ...tuning.audio.steps, every: 1 };
 const ears: Ears = { position: { x: 0, y: 1.2, z: 0 }, right: { x: 1, z: 0 }, fighter: 0, team: 0 };
 /** A Crowd Soldier's walk step `d` m ahead of the ears. */
 const soldierStep = (soldier: number, d: number): FootstepCue => ({ sound: 'Footstep', soldier, team: 1, foot: 'left', pace: 'walk', stride: 0.6, at: { x: 0, y: 0, z: d } });
@@ -24,6 +25,16 @@ function gated(hearing: StepHearing = steps) {
 }
 
 describe('the footsteps gate (dev view and budget)', () => {
+  it('plays only every `every`th step of each stepper, the first of each', () => {
+    const { gate, played } = gated({ ...steps, every: 2 });
+    for (let i = 0; i < 4; i++) {
+      gate.play({ ...soldierStep(0, 3), soldier: undefined, fighter: 1 });
+      gate.play(soldierStep(7, 3));
+    }
+    const who = played.map((c) => (c.sound === 'Footstep' ? (c.soldier ?? `f${c.fighter}`) : null));
+    expect(who).toEqual(['f1', 7, 'f1', 7]);
+  });
+
   it('reports every footstep played once, with where it fell and how loud, and none from a re-simulated Tick', () => {
     const lone = [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 6 }, facing: Math.PI }];
     const run = runDuel(tuning, { placements: lone, a: walk(90, { x: 0, z: 1 }), ticks: 90 });

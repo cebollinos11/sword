@@ -5,6 +5,7 @@ import { crowdCues, crowdFighting, matchCues, soundCues, type FootstepCue, type 
 import { BodyMotion } from './bodyMotion';
 import { crowdSteps, type CrowdSteps, type CrowdStrides } from './crowdSteps';
 import { stepOcclusion } from './footsteps';
+import { footstepsEnabled } from './footstepsSetting';
 import type { Ears } from './spatial';
 import type { HeardStep } from './stepGate';
 
@@ -268,6 +269,7 @@ export class SimAudio {
 
   private play(cues: readonly SoundCue[]): void {
     if (this.muted) return;
-    for (const cue of cues) this.player.play(this.embodied(cue));
+    const steps = footstepsEnabled();
+    for (const cue of cues) if (steps || cue.sound !== 'Footstep') this.player.play(this.embodied(cue));
   }
 }
