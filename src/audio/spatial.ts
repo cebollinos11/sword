@@ -11,6 +11,9 @@ import { clamp } from '../math';
 export interface Ears {
   readonly position: Vec3;
   readonly right: { readonly x: number; readonly z: number };
+  /** The Fighter whose ears these are, and its Team: its own footsteps play quietly, its allies' under its enemies' (`footstepHearing`). */
+  readonly fighter?: number;
+  readonly team?: number;
 }
 
 /** How one sound plays from where it is: its level (0 silent … 1), pan (-1 left … 1 right), low-pass cutoff (Hz, null for none) and extra reverb send. */

@@ -192,6 +192,12 @@ export interface FeintEvent {
   readonly into: { readonly kind: 'Attack' | 'Block'; readonly direction: Direction };
 }
 
+/**
+ * How a footfall was taken (docs/plans/footsteps.md): `run` on the Gait's run, else `crouch` when the Fighter is crouched past half
+ * (`CROUCHED`), else `walk`. Decided by the Gait, so whatever reads a step (the audio now) never guesses it again from speeds.
+ */
+export type StepPace = 'crouch' | 'walk' | 'run';
+
 /** A Fighter's foot landed at the end of a step (the Gait). */
 export interface StepEvent {
   readonly type: 'Step';
@@ -199,6 +205,9 @@ export interface StepEvent {
   readonly foot: 'left' | 'right';
   /** World ground position where the foot landed. */
   readonly position: { readonly x: number; readonly z: number };
+  readonly pace: StepPace;
+  /** How far (m, over the ground) the foot moved from where it last stood: short for a turn in place or a shuffle. */
+  readonly stride: number;
 }
 
 /** A Fighter jumped (it leaves the ground this Tick). */

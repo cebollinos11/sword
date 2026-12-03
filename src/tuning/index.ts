@@ -328,6 +328,28 @@ export interface CrowdHearing extends Hearing {
   readonly shouts: number;
 }
 
+/** A footfall's pace (the Simulation's `StepPace`): crouched, walking or running. */
+export type StepPaceName = 'crouch' | 'walk' | 'run';
+export const STEP_PACES: readonly StepPaceName[] = ['crouch', 'walk', 'run'];
+
+/**
+ * Footsteps (docs/plans/footsteps.md): how far they carry (their own Hearing, shorter than the fight's), how loud each pace is and how much
+ * further or nearer it carries, and how a Fighter's own and its allies' steps sit under its enemies'.
+ */
+export interface StepHearing extends Hearing {
+  /** Each pace's loudness (before distance). */
+  readonly levels: Readonly<Record<StepPaceName, number>>;
+  /** Each pace's reach: a multiple of `far` (`near` stays), so a run carries further than a walk and a crouch hardly at all. */
+  readonly reach: Readonly<Record<StepPaceName, number>>;
+  /** The listener's own steps play at this share of their level, centred and dry: for the feel of moving, not to tell anyone where. */
+  readonly own: number;
+  /** An ally's steps (a Fighter of the listener's Team) play at this share, so they never mask an enemy's. */
+  readonly ally: number;
+  /** A step that moved the foot less than this (m) is a scuff (a turn in place, a shuffle): played at `scuffLevel` of its pace. */
+  readonly scuff: number;
+  readonly scuffLevel: number;
+}
+
 /**
  * How the fight's sounds carry from where they happen to the Player's ears (the Fighter's position, the
  * camera's facing): a Fighter's, and the Crowd's. Presentation only, like the camera: left out of the Tuning Data hash.
@@ -338,6 +360,8 @@ export interface AudioTuning extends Hearing {
   readonly spottedGap: number;
   /** Which Voice Pack each Body speaks with, and each pack's clips. */
   readonly voices: VoiceTuning;
+  /** Footsteps: how far each pace carries and how loud it is. */
+  readonly steps: StepHearing;
 }
 
 /**
@@ -981,7 +1005,31 @@ function parseAudio(au: Record<string, unknown>): AudioTuning {
     cries: nonNegativeNumber(cr, 'cries', 'audio.crowd'),
     shouts: nonNegativeNumber(cr, 'shouts', 'audio.crowd'),
   };
-  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices) };
+  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices), steps: parseSteps(au.steps) };
+}
+
+function parseSteps(raw: unknown): StepHearing {
+  const st = record(raw, 'audio.steps');
+  const hearing = parseHearing(st, 'audio.steps');
+  const perPace = (key: string, positive: boolean): Record<StepPaceName, number> => {
+    const r = record(st[key], `audio.steps.${key}`);
+    const out = {} as Record<StepPaceName, number>;
+    for (const pace of STEP_PACES) out[pace] = positive ? positiveNumber(r, pace, `audio.steps.${key}`) : nonNegativeNumber(r, pace, `audio.steps.${key}`);
+    return out;
+  };
+  const reach = perPace('reach', true);
+  for (const pace of STEP_PACES) {
+    if (hearing.far * reach[pace] <= hearing.near) throw new TuningDataError(`audio.steps: a ${pace} step's reach (far × ${reach[pace]}) must be beyond near (${hearing.near})`);
+  }
+  return {
+    ...hearing,
+    levels: perPace('levels', false),
+    reach,
+    own: nonNegativeNumber(st, 'own', 'audio.steps'),
+    ally: nonNegativeNumber(st, 'ally', 'audio.steps'),
+    scuff: nonNegativeNumber(st, 'scuff', 'audio.steps'),
+    scuffLevel: nonNegativeNumber(st, 'scuffLevel', 'audio.steps'),
+  };
 }
 
 /** Each of `list` parsed (`where` `key[i]`), by name: a second of one name is an error. */

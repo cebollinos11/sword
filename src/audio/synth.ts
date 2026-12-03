@@ -26,6 +26,7 @@ import type { Direction } from '../sim';
 import type {
   BlockCue,
   BodyFallCue,
+  FootstepCue,
   ClatterCue,
   DeathCue,
   DrawCue,
@@ -49,6 +50,7 @@ import { placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { masterVolumeGain, onMasterVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
 import { allVoiceClips, speechFor } from './voices';
+import { footstepHearing } from './footsteps';
 
 const MASTER_GAIN = 0.55;
 /** A placed sound quieter than this is too far off to bother playing. */
@@ -207,7 +209,8 @@ export class WebAudioPlayer implements SoundPlayer {
     const ctx = this.context();
     if (!ctx || ctx.state !== 'running') return;
     let place = UNPLACED;
-    if (this.hearing && 'at' in cue) {
+    if (this.hearing && cue.sound === 'Footstep') place = footstepHearing(cue, this.ears, this.hearing.steps);
+    else if (this.hearing && 'at' in cue) {
       const crowd = cue.sound === 'CrowdBlow' || cue.sound === 'CrowdFall';
       place = placement(cue.at, this.ears, crowd ? this.hearing.crowd : this.hearing, cue.flat);
       if (crowd && !this.crowdAllows(cue, place)) return;
@@ -257,6 +260,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.knockdown();
       case 'BodyFall':
         return this.bodyFall(cue);
+      case 'Footstep':
+        return this.footstep(cue);
       case 'Jump':
         return this.jump(cue.surface);
       case 'Land':
@@ -788,6 +793,39 @@ export class WebAudioPlayer implements SoundPlayer {
     this.footfall(out, cue.surface, 1);
     this.tone(out, { freq: 95 * vary(0.08), to: 36, dur: 0.22 + 0.15 * s, peak: 0.9 * s, attack: 0.005 });
     this.knock(out, cue.surface, s);
+  }
+
+  /**
+   * A footstep (docs/plans/footsteps.md), the same on any floor; its level and place come from `footstepHearing`. A stand-in until the
+   * recorded steps arrive (`stockFor`): a heel and a toe for a walk, a harder strike with a rattle of kit for a run, a soft roll of the foot
+   * and cloth for a crouch, a scrape for a scuff. The left foot is a shade higher than the right, so a walk has a gait to it.
+   */
+  private footstep(cue: FootstepCue): void {
+    const scuff = cue.stride < (this.hearing?.steps.scuff ?? 0);
+    const out = this.bus(0.08, 1);
+    const p = vary(0.08) * (cue.foot === 'left' ? 1.04 : 1);
+    if (scuff) {
+      this.hiss(out, { filter: 'bandpass', freq: 1500 * p, to: 700, q: 1.2, dur: 0.11, peak: 0.5, attack: 0.012 });
+      return;
+    }
+    switch (cue.pace) {
+      case 'crouch':
+        this.hiss(out, { filter: 'lowpass', freq: 650 * p, q: 0.7, dur: 0.14, peak: 0.7, attack: 0.025 });
+        this.hiss(out, { filter: 'bandpass', freq: 2600 * p, q: 0.8, at: 0.02, dur: 0.11, peak: 0.15, attack: 0.03 });
+        break;
+      case 'walk':
+        // Heel, then toe.
+        this.tone(out, { freq: 125 * p, to: 70, dur: 0.07, peak: 0.55, attack: 0.002 });
+        this.hiss(out, { filter: 'bandpass', freq: 900 * p, q: 1.2, dur: 0.05, peak: 0.55, attack: 0.002 });
+        this.hiss(out, { filter: 'highpass', freq: 2200 * p, q: 0.8, at: 0.05, dur: 0.035, peak: 0.2, attack: 0.002 });
+        break;
+      case 'run':
+        this.tone(out, { freq: 105 * p, to: 55, dur: 0.08, peak: 0.85, attack: 0.001 });
+        this.hiss(out, { filter: 'bandpass', freq: 1200 * p, q: 1, dur: 0.045, peak: 0.75, attack: 0.001 });
+        // Kit jolting with the stride.
+        this.hiss(out, { filter: 'highpass', freq: 4200, q: 0.7, at: 0.015, dur: 0.06, peak: 0.12, attack: 0.004 });
+        break;
+    }
   }
 
   /** A foot coming down on `surface`. */

@@ -6,6 +6,20 @@
   "farWet": 0.35,
   "pan": 0.85,
   "spottedGap": 3,
+  "steps": {
+    "near": 2,
+    "far": 22,
+    "rolloff": 1.8,
+    "muffle": 700,
+    "farWet": 0.25,
+    "pan": 0.9,
+    "levels": { "crouch": 0.25, "walk": 0.55, "run": 1 },
+    "reach": { "crouch": 0.35, "walk": 1, "run": 1.4 },
+    "own": 0.4,
+    "ally": 0.6,
+    "scuff": 0.12,
+    "scuffLevel": 0.35
+  },
   "crowd": {
     "near": 6,
     "far": 150,

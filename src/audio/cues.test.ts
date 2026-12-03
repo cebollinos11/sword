@@ -97,17 +97,18 @@ describe('Footsteps and floors', () => {
     expect(arenaSurface(undefined)).toBe('stone');
   });
 
-  it('jumps and landings sound on the floor of the Arena, and steps are silent', () => {
+  it('jumps and landings sound on the floor of the Arena; a step sounds the same on any floor, from where the foot landed', () => {
     const state = { ...createInitialState(tuning, 1, duelPlacements(2)), arena: 'summit' };
     const cues = soundCues(
       [
-        { type: 'Step', fighter: 0, foot: 'left', position: { x: 0, z: 0 } },
+        { type: 'Step', fighter: 0, foot: 'left', position: { x: 0.3, z: -0.4 }, pace: 'walk', stride: 0.6 },
         { type: 'Jump', fighter: 1 },
         { type: 'Land', fighter: 1, height: 1, damage: 0 },
       ],
       state,
     );
     expect(cues).toEqual([
+      { sound: 'Footstep', fighter: 0, team: state.fighters[0]!.team, foot: 'left', pace: 'walk', stride: 0.6, at: { x: 0.3, y: state.fighters[0]!.y, z: -0.4 } },
       { sound: 'Jump', fighter: 1, surface: 'snow', at: expect.any(Object) },
       { sound: 'Land', fighter: 1, strength: expect.any(Number), surface: 'snow', at: expect.any(Object) },
     ]);

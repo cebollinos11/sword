@@ -7,7 +7,7 @@
  * ending come from the Match's own events.
  */
 import { clamp } from '../math';
-import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type Vec3 } from '../sim';
+import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
 import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
@@ -126,6 +126,21 @@ export interface BodyFallCue extends Placed {
   readonly sound: 'BodyFall';
   readonly fighter: number;
   readonly surface: Surface;
+}
+
+/**
+ * A Fighter's foot came down (docs/plans/footsteps.md), heard from where it landed. No floor material: a step sounds the same on any floor.
+ * How loud and how far it carries is its `pace`'s (`audio.steps`), quieter for the listener's own steps and its allies' (`footstepHearing`).
+ */
+export interface FootstepCue extends Placed {
+  readonly sound: 'Footstep';
+  readonly fighter: number;
+  /** The Fighter's Team, to tell an ally's steps from an enemy's; absent when not known. */
+  readonly team?: number;
+  readonly foot: 'left' | 'right';
+  readonly pace: StepPace;
+  /** How far (m) the foot moved: under `audio.steps.scuff` it is a scuff (a turn in place, a shuffle). */
+  readonly stride: number;
 }
 
 /** A Fighter jumped. */
@@ -277,6 +292,7 @@ export type SoundCue =
   | KickCue
   | KnockdownCue
   | BodyFallCue
+  | FootstepCue
   | JumpCue
   | LandCue
   | DeathCue
@@ -417,6 +433,19 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'DaggerStuck':
         cues.push({ sound: 'Thunk', point: e.point, surface, at: e.point });
         break;
+      case 'Step': {
+        const f = fighter(e.fighter);
+        cues.push({
+          sound: 'Footstep',
+          fighter: e.fighter,
+          ...(f && { team: f.team }),
+          foot: e.foot,
+          pace: e.pace,
+          stride: e.stride,
+          at: f && { x: e.position.x, y: f.y, z: e.position.z },
+        });
+        break;
+      }
       case 'Jump':
         cues.push({ sound: 'Jump', fighter: e.fighter, surface, at: body(e.fighter) });
         break;

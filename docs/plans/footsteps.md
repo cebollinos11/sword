@@ -1,6 +1,6 @@
 # Footsteps
 
-Status: design, not started (2026-12-03).
+Status: Stage 1 done (2026-12-03); Stages 2 to 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
 
 Footsteps for every Fighter and for a Delver Floor's Crowd Soldiers, in three paces (**crouch**, **walk**, **run**) and with no floor
 materials. They serve two modes:
@@ -9,8 +9,8 @@ materials. They serve two modes:
 - **Run (Delve)**: information. A stealthy party must be able to hear a Warband walking nearby (where, how far, how many, through a Wall
   or not) *before* it is seen.
 
-Audio only, like the Voices (`docs/plans/voices.md`): never in the Simulation, nor the Tuning Data hash (ADR 0001). The single exception is a
-field added to an existing Simulation event (below), which changes no outcome and no hash.
+Audio only, like the Voices (`docs/plans/voices.md`): never in the Simulation, nor the Tuning Data hash (ADR 0001). The single exception is
+two fields added to an existing Simulation event (below), which change no outcome.
 
 ## What exists today
 
@@ -39,9 +39,10 @@ Three paces, decided where the step is taken, in the Gait:
 | `run` | the step came from `runGait` | harder impact, shorter, a little kit rattle; carries furthest |
 
 Add `pace: 'crouch' | 'walk' | 'run'` to `StepEvent`. The Gait is the only place that knows for certain whether a footfall came from the
-run or the walk, so the classification lives there once instead of being re-guessed in audio from speeds. Events are not hashed and the
-Simulation never reads them, so it changes no outcome, no checksum and needs no `PROTOCOL_VERSION` bump. It also gives a later simulated
-**noise** mechanic (section 8) the same classification to read.
+run or the walk, so the classification lives there once instead of being re-guessed in audio from speeds. The Simulation never reads its
+events, so it changes no outcome; but a Tick's events are part of the state `hashState` hashes (and peers compare), so the checksums change:
+`PROTOCOL_VERSION` is bumped and the AI golden re-recorded. It also gives a later simulated **noise** mechanic (section 8) the same
+classification to read.
 
 A step that barely moves the foot (turning in place, a Shove, settling) is a **scuff**: when its length (from the foot's last plant to
 `position`) is under `steps.scuff`, it plays at a fraction of its pace's level. Without this, turning on the spot in a Duel would patter.
@@ -212,6 +213,21 @@ Numbers are starting points to tune by ear.
    the quickest way to tune `far`, the caps and occlusion on a real Floor from the Map Editor without playing a Run.
 
 Each Stage stands on its own; Stage 2 is the one the stealth needs.
+
+### Stage 1 Result (2026-12-03)
+- `StepEvent` carries `pace` (`StepPace`; crouched from `CROUCHED` = 0.5, `src/sim/gait.ts`) and `stride` (m the foot moved from its last
+  plant). Checked: 9 AI Matches of 1200 Ticks hash identically with their events stripped, before and after, so only the events changed.
+  `PROTOCOL_VERSION` 44 → 45; `src/controllers/aiGolden.testdata.json` re-recorded.
+- `FootstepCue` (`src/audio/cues.ts`), heard by `footstepHearing` (`src/audio/footsteps.ts`): the pace's level, `far × reach`, scuffs, own and
+  ally shares. `Ears` carries the listener's Fighter and Team (`earsOf`, `src/game.ts`).
+- `audio.steps` in `data/audio.json` (`StepHearing`, parsed with the rest of `audio`, out of the hash).
+- The sound is a **synthesised stand-in** (`WebAudioPlayer.footstep`): a heel and toe, a harder strike with kit for a run, a soft roll for a
+  crouch, a scrape for a scuff. To swap in the recorded clips: put them in `public/sfx/` as `step-walk-<n>.mp3` (and `step-run-`,
+  `step-crouch-`, `step-scuff-` if there are several sets), add each set to `STOCK_CLIPS` and a line to `public/sfx/CREDITS.md`, and add a
+  `'Footstep'` case to `stockFor` (`src/audio/stock.ts`) picking the set by `pace` (and scuff by `stride`). The level and place still come
+  from `footstepHearing`; the synth stays the fallback until the clip loads.
+- Not yet: the mix ducking steps under a clash (section 5).
+- Tests: `src/audio/footsteps.test.ts`, the pace cases in `src/sim/gait.test.ts`, the Step case in `src/audio/cues.test.ts`.
 
 ## 8. Later: noise in the Simulation (not in this plan)
 
