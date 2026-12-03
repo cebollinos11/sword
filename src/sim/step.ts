@@ -1,6 +1,6 @@
-import { defaultWeaponName, sizedTuning, storedSize, weaponByName, type ArenaGeometry, type Size, type TuningData } from '../tuning';
-import { advanceBlockImpact, backflip, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, type ActionUpdate } from './actions';
-import { advanceSlide } from './slide';
+import { defaultWeaponName, sizedTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
+import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, type ActionUpdate } from './actions';
+import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, launchDagger } from './dagger';
 import { arenaOf } from './arena';
@@ -251,6 +251,18 @@ function drive(f: FighterState, action: Action, tuning: TuningData): FighterStat
 }
 
 /**
+ * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on: `kick.rollDistance` to the side it
+ * rolls, over its roll Motion; undefined on any other Tick.
+ */
+function rollSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {
+  if (action.kind !== 'Knockdown' || action.phase !== 'Roll' || (f.action.kind === 'Knockdown' && f.action.phase === 'Roll')) return undefined;
+  const right = rightOf(f.facing);
+  const sign = action.side === 'Left' ? -1 : 1;
+  const motion = weaponMotion(tuning, f.weapon, ROLL_MOTIONS[action.side ?? 'Right'])!;
+  return startSlide(right.x * sign, right.z * sign, tuning.kick.rollDistance, Math.max(1, secondsToTicks(motion.duration)));
+}
+
+/**
  * One Fighter's Action and movement this Tick, before bodies collide. A Jump leaps
  * off the ground with the walk it had, at its drawn speed even when Sheathed (an Idle Fighter Falls, one Attacking or Blocking keeps
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
@@ -297,13 +309,15 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     sheathed,
     motion: followMotion(tuning, f.weapon, f.motion, idleAs(update.motion, sheathed, update.action.kind === 'Idle' && walked !== undefined && runsForward(f, walked, tuning)), update.blendTicks),
   };
+  // A Recovery Roll carries the body sideways over its Motion, from the Tick it starts.
+  const rolled = rollSlide(f, update.action, tuning);
   // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight).
   const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined);
   // The Slow counts down every Tick, in Stagger and in the air too; it is stripped, never stored, at zero.
   return {
     ...next,
     ...(impact ? { blockImpact: impact } : {}),
-    ...(sliding?.next ? { slide: sliding.next } : {}),
+    ...(rolled ? { slide: rolled } : sliding?.next ? { slide: sliding.next } : {}),
     ...(slow && slow.ticks > 1 ? { slow: { ticks: slow.ticks - 1 } } : {}),
     ...(chain ? { knockedBy } : {}),
   };

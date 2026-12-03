@@ -139,7 +139,7 @@ const DELAY_DEAD_ZONE = 0.25;
 /** Fields of an Intent that are presses (true only on the Tick a button goes down) or one-off orders: never duplicated, never dropped. */
 const PRESS_FIELDS = ['jump', 'backflip', 'kick', 'throw', 'sheathe', 'equip', 'drop', 'use', 'buy', 'troop'] as const;
 /** Fields of an Intent that are held buttons: an Intent may be dropped only while they stay as they were. */
-const HELD_FIELDS = ['attack', 'block', 'jumpHeld', 'crouch', 'whirlwind', 'throwHeld'] as const;
+const HELD_FIELDS = ['attack', 'block', 'jumpHeld', 'crouch', 'whirlwind', 'throwHeld', 'roll'] as const;
 
 /**
  * The Input Delay (Ticks) that a round trip of `rttMs` with `jitterMs` of jitter calls for: enough for an Intent to arrive before the

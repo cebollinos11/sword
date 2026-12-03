@@ -31,7 +31,7 @@ export interface WhirlwindArmedEvent {
   readonly fighter: number;
 }
 
-/** A Fighter's Knockdown moved on to a later phase: Down (the body hits the floor) or Rising (the Get-up). It begins Falling with a KickLanded. */
+/** A Fighter's Knockdown moved on to a later phase: Down (the body hits the floor), Roll (a Recovery Roll) or Rising (the Get-up). It begins Falling with a KickLanded. */
 export interface KnockdownPhaseEvent {
   readonly type: 'KnockdownPhase';
   readonly fighter: number;

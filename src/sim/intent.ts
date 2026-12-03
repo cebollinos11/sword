@@ -60,6 +60,12 @@ export interface Intent {
    */
   readonly crouch?: boolean;
   /**
+   * A sideways walk (left or right, not only forward or back) held this Tick (absent = not). A knocked-down Fighter lying on the ground, its push
+   * over, makes a Recovery Roll to the side `move` leans to from its facing; anywhere else it does nothing. A Player's Controller sends it while
+   * a left or right key is held; the AI when it means to roll. A held value, like `crouch`.
+   */
+  readonly roll?: boolean;
+  /**
    * Kick pressed this Tick (absent = not pressed). An Idle Fighter that is not crouched, on the ground or in a Jump, starts a Kick:
    * a committed Action that cannot be cancelled (it can only turn). Held down, it does not repeat.
    */

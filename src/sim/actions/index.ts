@@ -56,7 +56,7 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   // Committed except for walking, turning and crouching: its Intent is ignored until the Motion ends.
   Sheathe: updateSheathe,
   Draw: updateSheathe,
-  // Forced: its Intent only steers the guard (and the turn, in step.ts) until the Get-up ends.
+  // Forced: its Intent only steers the guard (and the turn, in step.ts) and asks for a Recovery Roll until the Get-up ends.
   Knockdown: updateKnockdown,
   Stagger: updateStagger,
   Fall: updateFall,
@@ -79,6 +79,6 @@ export { THROW_MOTION, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, type SheatheKind, type SheatheTimings } from './sheathe';
 export { BACKFLIP_LAND_MOTION, BACKFLIP_MAX_CROUCH, BACKFLIP_MOTION, backflip } from './backflip';
 export { fall, FALL_ACTION, FALL_MOTION } from './fall';
-export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION } from './knockdown';
+export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollSide } from './knockdown';
 export { LAND_MOTION, RECOIL_MOTION, STAGGER_MOTION, stagger, staggerMotionName } from './stagger';
 export type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from './types';

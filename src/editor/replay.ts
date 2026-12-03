@@ -378,6 +378,7 @@ function parseIntent(raw: unknown, path: string): Intent {
     ...(o.jumpHeld === undefined ? {} : { jumpHeld: bool(o.jumpHeld, `${path}.jumpHeld`) }),
     ...(o.backflip === undefined ? {} : { backflip: bool(o.backflip, `${path}.backflip`) }),
     ...(o.crouch === undefined ? {} : { crouch: bool(o.crouch, `${path}.crouch`) }),
+    ...(o.roll === undefined ? {} : { roll: bool(o.roll, `${path}.roll`) }),
     ...(o.kick === undefined ? {} : { kick: bool(o.kick, `${path}.kick`) }),
     ...(o.whirlwind === undefined ? {} : { whirlwind: bool(o.whirlwind, `${path}.whirlwind`) }),
   };

@@ -99,7 +99,7 @@ function quantiseYaw(yaw: number): number {
  *   `pitch` (the Fighter leans its torso with it). Space Jumps: one press is
  *   one Jump (sent on one Tick), and holding it boosts that Jump higher (sent as `jumpHeld` on every Tick it is held).
  *   Space pressed with S held (and not W) asks for a Backflip (sent as `backflip` with the Jump).
- *   C held crouches (sent on every Tick it is held). F Kicks: one press is one Kick (sent on one Tick), however long it is held. E throws a dagger: a press starts one Throw,
+ *   C held crouches (sent on every Tick it is held). A or D held (not both) is sent as `roll`: knocked down and lying, the Fighter makes a Recovery Roll that way. F Kicks: one press is one Kick (sent on one Tick), however long it is held. E throws a dagger: a press starts one Throw,
  *   and holding E holds its Wind-up (sent as `throwHeld` on every Tick it is held), let go = the dagger leaves the hand.
  *   G held coils a Whirlwind to the side of the last horizontal gesture (sent as `whirlwind` on every Tick it is held); letting go once armed Spins, letting go sooner cancels.
  *   R Sheathes the Weapon, or Draws it when Sheathed: one press is one toggle (sent on one Tick), however long it is held.
@@ -376,9 +376,11 @@ export class LocalController implements Controller {
     // A held G with nothing else held keeps the horizontal side, so a Whirlwind that starts once a Block is let go still coils Left or Right.
     if (whirlwind && !attack && !block) this.latched = this.horizontal;
     const crouch = this.held.crouch;
+    // Left or right held (not both) asks a knocked-down Fighter for a Recovery Roll that way; the Simulation reads the side from `move`.
+    const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(equip && { equip }), ...(drop && { drop }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(equip && { equip }), ...(drop && { drop }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

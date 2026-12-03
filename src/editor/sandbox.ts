@@ -4,7 +4,7 @@
  * scrubbing, slow motion and overlays (Hit Zones, Blade Sweep, Action/phase).
  * A dropdown picks the script (`SCRIPTS`): the Exchange (attacks, Blocks, Trade),
  * Movement, a Kill (yellow swings at blue until it falls, to see the Death Ragdoll and Dismemberment; Direction
- * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (G: Right, a low Left, a spinning Jump, a steered Spin), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
+ * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (G: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right then left), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
  * and seed in the "AI vs AI" folder), or Player vs AI (you play yellow with the
  * Local Controller and the game's third-person camera; "Player vs AI" folder).
  * The "Weapons" folder picks each Fighter's Weapon for every script. In dev (`?dev=1`), the "Generated Arena"
@@ -253,6 +253,20 @@ function backflipDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
+ * The Recovery Roll: blue walks into yellow's Kick and is knocked down, then holds roll with right (Intent `roll`, `move` to its right) and
+ * rolls away as soon as it lies with its push over, rising from the roll. It walks back in, is kicked down again and rolls to its left.
+ */
+function recoveryRollDuel(tuning: TuningData): SandboxRun {
+  const kickNow = hold(1, { kick: true });
+  const a: Track = [...wait(10), ...kickNow, ...wait(170), ...kickNow, ...wait(220)];
+  const inward = hold(30, { move: { x: 0, z: -0.3 } });
+  // Blue faces -z, so its right is +x.
+  const roll = (x: number): Track => hold(70, { roll: true, move: { x, z: 0 } });
+  const b: Track = [...inward, ...roll(1), ...wait(40), ...hold(38, { move: { x: -1, z: -0.65 } }), ...inward, ...roll(-1), ...wait(150)];
+  return scripted(tuning, 1.1, a, b, trackLength(a));
+}
+
+/**
  * AI vs AI: a best-of-N Match between two AI Controllers. The scrub index is
  * the Match Tick; the Duel shown at each is `match.duel` (each new Duel restarts
  * its own Tick), and events are tagged with the Match Tick. The AI Controllers'
@@ -305,6 +319,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   'Spin-up': spinUpDuel,
   Whirlwind: whirlwindDuel,
   Backflip: backflipDuel,
+  'Recovery Roll': recoveryRollDuel,
   'AI vs AI Match': aiVsAiMatch,
   [PLAYER_VS_AI]: playerVsAiMatch,
 };

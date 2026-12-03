@@ -568,7 +568,11 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   // Fighter-local → world. Facing f: forward = (sin f, 0, cos f), right = (-cos f, 0, sin f).
   const c = Math.cos(at.facing);
   const sn = Math.sin(at.facing);
-  placeLaid = tilt !== 0 || bodyDrop !== 0;
+  const roll = body?.roll ?? 0;
+  placeLaid = tilt !== 0 || bodyDrop !== 0 || roll !== 0;
+  placeRolled = roll !== 0;
+  placeRollCos = Math.cos(roll * DEG);
+  placeRollSin = Math.sin(roll * DEG);
   placePivotX = pelvisX;
   placePivotY = body ? (body.pivot ?? 0) : 0;
   placePivotZ = pelvisZ;
@@ -600,28 +604,40 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightAnkle: place(rightAnkleX, rightAnkleY, rightAnkleZ),
     rightToe: place(rightToeX, rightToeY, rightToeZ),
   };
-  // The blade runs from the sword hand (laid with the body) along the Weapon's axis, which a tilted body turns with it; so does its edge.
-  const turned = tilt !== 0;
-  const axisY = turned ? bladeY * placeTiltCos - bladeZ * placeTiltSin : bladeY;
-  const axisZ = turned ? bladeY * placeTiltSin + bladeZ * placeTiltCos : bladeZ;
-  let tipX = rightHandX + bladeX * weapon.length;
-  let tipY = rightHandY + bladeY * weapon.length;
-  let tipZ = rightHandZ + bladeZ * weapon.length;
+  const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, tilt !== 0 || roll !== 0);
+  return { joints, blade };
+}
+
+/**
+ * The blade in the world, placed as the last solve set `place` up: it runs from the sword hand (`hilt`, the Fighter-local hand at `hand*`, laid
+ * with the body) `length` m along the Weapon's axis (`axis*`), which a tilted or rolled body (`turned`) turns with it; so does its edge (`edge*`).
+ */
+function placeBlade(hilt: Vec3, handX: number, handY: number, handZ: number, axisX: number, axisY: number, axisZ: number, edgeX: number, edgeY: number, edgeZ: number, length: number, turned: boolean): BladeTransform {
+  let tipX = handX + axisX * length;
+  let tipY = handY + axisY * length;
+  let tipZ = handZ + axisZ * length;
   if (placeLaid) {
-    lay(rightHandX, rightHandY, rightHandZ);
-    tipX = outX + bladeX * weapon.length;
-    tipY = outY + axisY * weapon.length;
-    tipZ = outZ + axisZ * weapon.length;
+    turn(axisX, axisY, axisZ);
+    const laidX = outX;
+    const laidY = outY;
+    const laidZ = outZ;
+    lay(handX, handY, handZ);
+    tipX = outX + laidX * length;
+    tipY = outY + laidY * length;
+    tipZ = outZ + laidZ * length;
   }
-  const laidEdgeY = turned ? edgeY * placeTiltCos - edgeZ * placeTiltSin : edgeY;
-  const laidEdgeZ = turned ? edgeY * placeTiltSin + edgeZ * placeTiltCos : edgeZ;
+  if (turned) {
+    turn(edgeX, edgeY, edgeZ);
+    edgeX = outX;
+    edgeY = outY;
+    edgeZ = outZ;
+  }
+  const c = placeCos;
+  const sn = placeSin;
   return {
-    joints,
-    blade: {
-      hilt: joints.rightHand,
-      tip: { x: -tipX * c + tipZ * sn + placeX, y: tipY + placeY, z: tipX * sn + tipZ * c + placeZ },
-      edge: { x: -edgeX * c + laidEdgeZ * sn, y: laidEdgeY, z: edgeX * sn + laidEdgeZ * c },
-    },
+    hilt,
+    tip: { x: -tipX * c + tipZ * sn + placeX, y: tipY + placeY, z: tipX * sn + tipZ * c + placeZ },
+    edge: { x: -edgeX * c + edgeZ * sn, y: edgeY, z: edgeX * sn + edgeZ * c },
   };
 }
 
@@ -632,6 +648,9 @@ let placePivotY = 0;
 let placePivotZ = 0;
 let placeTiltCos = 1;
 let placeTiltSin = 0;
+let placeRolled = false;
+let placeRollCos = 1;
+let placeRollSin = 0;
 let placeDrop = 0;
 let placeCos = 1;
 let placeSin = 0;
@@ -639,13 +658,32 @@ let placeX = 0;
 let placeY = 0;
 let placeZ = 0;
 
-/** A point of a body laid back: swung about the pivot by the tilt, then dropped. Left in `out*`. */
+/** A point of a body laid back: rolled about the spine (the vertical through the pivot), swung about the pivot by the tilt, then dropped. Left in `out*`. */
 function lay(x: number, y: number, z: number): void {
+  let dx = x - placePivotX;
+  let dz = z - placePivotZ;
+  if (placeRolled) {
+    const rx = dx * placeRollCos + dz * placeRollSin;
+    dz = dz * placeRollCos - dx * placeRollSin;
+    dx = rx;
+  }
   const dy = y - placePivotY;
-  const dz = z - placePivotZ;
-  outX = placePivotX + (x - placePivotX);
+  outX = placePivotX + dx;
   outY = placePivotY + (dy * placeTiltCos - dz * placeTiltSin) - placeDrop;
   outZ = placePivotZ + (dy * placeTiltSin + dz * placeTiltCos);
+}
+
+/** A direction (the blade's axis, its edge) of a body laid back: rolled and tilted with it, neither moved nor dropped. Left in `out*`. */
+function turn(x: number, y: number, z: number): void {
+  let dx = x;
+  let dz = z;
+  if (placeRolled) {
+    dx = x * placeRollCos + z * placeRollSin;
+    dz = z * placeRollCos - x * placeRollSin;
+  }
+  outX = dx;
+  outY = y * placeTiltCos - dz * placeTiltSin;
+  outZ = y * placeTiltSin + dz * placeTiltCos;
 }
 
 /** A Fighter-local joint in the world: laid back with the body if it is, then turned to the facing and moved to the placement. */

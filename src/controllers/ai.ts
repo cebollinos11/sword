@@ -165,7 +165,7 @@
  * Observation of every Fighter (`observation`), and how near each ally's nearest enemy is (`nearestOf`). Only shortcuts:
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
-import { type Action, arenaOf, bubblePlayer, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../sim';
+import { type Action, arenaOf, bubblePlayer, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -174,7 +174,7 @@ import { DEFEND_LEVEL, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constant
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, chance, defenceless, isKickThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
-import { edgeKeep, retreat, safeMove, sidestep } from './ai/safety';
+import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, waitAtRing } from './ai/footwork';
@@ -285,7 +285,30 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
     ctx.memory.attackPlan = null;
     return own;
   }
-  return defence(ctx, m) ?? inProgress(ctx, m) ?? fromIdle(ctx, m);
+  return recoveryRoll(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, m) ?? fromIdle(ctx, m);
+}
+
+/** Below this share of a unit vector sideways from its facing, its focus is straight ahead or behind: either side rolls away. */
+const ROLL_EITHER = 0.2;
+
+/**
+ * Lying knocked down on the ground with its push over, not propped up against a Wall: at `rollRate` per Tick, a Recovery Roll away from its focus (the side `away` leans
+ * to from its facing; either, picked at random, with its focus straight ahead or behind), onto the other side if that one is not safe ground
+ * for the whole roll, and not at all if neither is. Null when it does not roll this Tick. Draws only when it could roll.
+ */
+function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
+  const { state, self, away, base } = m;
+  const a = self.action;
+  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || !chance(ctx, ctx.skill.rollRate)) return null;
+  const right = rightOf(self.facing);
+  const lean = away.x * right.x + away.z * right.z;
+  const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';
+  const { tuning, arena } = world(ctx, state);
+  for (const side of [first, first === 'Left' ? 'Right' : 'Left'] as const) {
+    const dir = side === 'Right' ? right : { x: -right.x, z: -right.z };
+    if (pathIsSafe(arena, tuning, self.position, self.y, dir, tuning.kick.rollDistance)) return { ...base, roll: true, move: dir };
+  }
+  return null;
 }
 
 /**

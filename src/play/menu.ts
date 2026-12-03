@@ -130,6 +130,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['W A S D', 'Walk'],
   ['Space', 'Jump'],
   ['S + Space', 'Backflip: a somersault backwards you cannot act in until it lands; hit in the air, you are knocked down'],
+  ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
   ['F', 'Kick'],
   ['G (hold)', 'Whirlwind: hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps'],
@@ -144,7 +145,7 @@ const TOUCH_HELP =
   'Drag the left thumb to walk and drag anywhere else to turn the camera. On the Attack pad, swipe left, right, up (Overhead) ' +
   'or down (Thrust) to wind up in that Direction, and lift to swing. A tap repeats the last Direction. Swipe a new way while ' +
   'holding to feint. The Block pad works the same way. Sheathe puts your Weapon away to walk faster (you cannot Attack or Block); ' +
-  'tap it again (it now reads Draw) to take it back out. ☰ opens the menu.';
+  'tap it again (it now reads Draw) to take it back out. Knocked down, push the left thumb left or right to roll away and get up sooner. ☰ opens the menu.';
 
 /**
  * The menus, drawn over the live 3D scene: the title screen (Skirmish, Play
