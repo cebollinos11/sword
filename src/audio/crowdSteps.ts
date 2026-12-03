@@ -5,14 +5,15 @@
  *
  * Only the steps that tell the Player something play: of each Warband only its few moving Soldiers nearest the ears, louder the more of it
  * moves (a big patrol sounds heavier, not like a crowd), and only within `range`. A chasing Warband's steps sound as a run: a hunt, not a
- * patrol. Promoted Soldiers are Fighters and step with their own Gait. In a Battle (no Warbands) nothing steps here: the din carries the army.
+ * patrol. Promoted Soldiers are Fighters and step with their own Gait, but count in their Warband's few (given `promoted`): of a patrol
+ * half promoted near the Player, still only its nearest few are heard, Fighters or not (`heardFighters`). In a Battle (no Warbands) nothing steps here: the din carries the army.
  *
  * `heightOf` (Soldier index to the height of its feet), where the Floor's ground is known, places each step on its Soldier's level.
  *
  * Pure: the Crowd before and after a Tick and what is carried from Tick to Tick in, the cues (nearest first) and the new carry out. Reads the
  * Crowd only, never the clock, so it does not depend on the frame rate. The player thins the cues out to `perSecond`.
  */
-import { CHASE, type CrowdState } from '../sim';
+import { CHASE, type CrowdState, type FighterState } from '../sim';
 import type { StepHearing } from '../tuning';
 import type { FootstepCue } from './cues';
 import type { Ears } from './spatial';
@@ -34,6 +35,22 @@ const bulkOf = (crowd: CrowdState, i: number): number => (crowd.sizeHeight[i] ??
 /** Soldier `i`'s own point in its stride: the distance to its first footfall, spread by the golden ratio as the impostors' clips are. */
 const firstStep = (i: number, stride: number): number => stride * (1 - ((i * 0.6180339887) % 1));
 
+/** The Match's Fighters, for a Warband's promoted Soldiers: where each is, and whether its body is moving (`BodyMotion`). */
+export interface Promoted {
+  readonly fighters: readonly FighterState[];
+  readonly moving: (fighter: number) => boolean;
+}
+
+export interface CrowdSteps {
+  /** The Crowd's footfalls this Tick, nearest first. */
+  readonly cues: FootstepCue[];
+  readonly carry: CrowdStrides | null;
+  /** The promoted Warband Soldiers whose own steps are heard (among their Warband's nearest), by Fighter, with their Warband's level. */
+  readonly heardFighters: ReadonlyMap<number, number>;
+}
+
+const NONE: ReadonlyMap<number, number> = new Map();
+
 export function crowdSteps(
   prev: CrowdState | undefined,
   now: CrowdState | undefined,
@@ -41,9 +58,10 @@ export function crowdSteps(
   ears: Ears | null,
   steps: StepHearing,
   heightOf?: (i: number) => number,
-): { readonly cues: FootstepCue[]; readonly carry: CrowdStrides | null } {
+  promoted?: Promoted,
+): CrowdSteps {
   const warbands = now?.warbands;
-  if (!now || !warbands) return { cues: [], carry: null };
+  if (!now || !warbands) return { cues: [], carry: null, heardFighters: NONE };
   const { stride, range, perWarband, mass, hurry } = steps.crowd;
   const n = now.alive.length;
   const fresh = !carry || carry.toNext.length !== n;
@@ -53,6 +71,13 @@ export function crowdSteps(
 
   /** Whether Soldier `i` is in the Crowd and walking now. */
   const walking = (i: number) => !!now.alive[i] && now.slot[i]! < 0 && Math.hypot(now.vx[i]!, now.vz[i]!) >= CROWD_WALK_MIN;
+  /** The Fighter Soldier `i` was promoted to, if it is one, moving and not the listener's own. */
+  const promotedMoving = (i: number): FighterState | undefined => {
+    const slot = now.slot[i]!;
+    if (!promoted || !now.alive[i] || slot < 0 || slot === ears?.fighter) return undefined;
+    const f = promoted.fighters[slot];
+    return f && !f.death && promoted.moving(slot) ? f : undefined;
+  };
   const away = (i: number) => (ears ? Math.hypot(now.x[i]! - ears.position.x, now.z[i]! - ears.position.z) : Infinity);
 
   // 1. Every Soldier walks on through its stride; those whose foot comes down this Tick are the candidates.
@@ -77,15 +102,17 @@ export function crowdSteps(
       toNext[i] = Math.max(toNext[i]! + stride, stride * 0.5);
     }
   }
-  if (fell.length === 0 || !ears) return { cues: [], carry: { toNext, foot } };
+  if (!ears || (fell.length === 0 && !promoted)) return { cues: [], carry: { toNext, foot }, heardFighters: NONE };
 
-  // 2. Of each Warband, only its `perWarband` moving Soldiers nearest the ears are heard; how many of it move in range makes them louder.
+  // 2. Of each Warband, only its `perWarband` moving Soldiers nearest the ears are heard, in the Crowd or promoted; how many of it move in
+  // range makes them louder.
   const heard = new Set<number>();
   const loud = new Map<number, number>();
   const bySquad = new Map<number, { i: number; d: number }[]>();
   for (let i = 0; i < n; i++) {
-    if (!walking(i)) continue;
-    const d = away(i);
+    const f = promotedMoving(i);
+    if (!f && !walking(i)) continue;
+    const d = f ? Math.hypot(f.position.x - ears.position.x, f.position.z - ears.position.z) : away(i);
     if (d > range) continue;
     const q = now.squad[i]!;
     // A Soldier of no Warband is heard on its own.
@@ -98,6 +125,12 @@ export function crowdSteps(
     list.sort((a, b) => a.d - b.d);
     for (const { i } of list.slice(0, perWarband)) heard.add(i);
     loud.set(key, Math.min(mass, 1 + Math.log2(Math.max(1, list.length / perWarband))));
+  }
+  const heardFighters = new Map<number, number>();
+  for (const i of heard) {
+    if (now.slot[i]! < 0) continue;
+    const q = now.squad[i]!;
+    heardFighters.set(now.slot[i]!, loud.get(q >= 0 ? q : -1 - i)!);
   }
 
   const cues: { cue: FootstepCue; d: number }[] = [];
@@ -124,5 +157,5 @@ export function crowdSteps(
     });
   }
   cues.sort((a, b) => a.d - b.d);
-  return { cues: cues.map((c) => c.cue), carry: { toNext, foot } };
+  return { cues: cues.map((c) => c.cue), carry: { toNext, foot }, heardFighters };
 }

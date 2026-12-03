@@ -185,3 +185,81 @@ describe('Crowd footsteps through SimAudio', () => {
     expect(footsteps.every((f) => f.soldier === 0)).toBe(true);
   });
 });
+
+describe("Crowd footsteps: a Warband's promoted Soldiers count in its few", () => {
+  /** A Fighter for Soldier `index`, standing at (x, z). */
+  const fighterAt = (x: number, z: number, index: number) => ({ position: { x, z }, soldier: { index } }) as unknown as MatchState['duel']['fighters'][number];
+
+  it('of a Warband with Soldiers promoted near the ears, only its nearest few step, Fighters or not', () => {
+    // Soldiers 0 to 4 promoted (Fighters 1 to 5, near), 5 to 9 in the Crowd (further), all one Warband, all moving.
+    const soldiers: Soldier[] = Array.from({ length: 10 }, (_, i) => ({ x: 2 + i, z: 0, vz: WALK, slot: i < 5 ? i + 1 : -1 }));
+    const fighters = [fighterAt(0, 0, -1), ...soldiers.slice(0, 5).map((s, i) => fighterAt(s.x, s.z, i))];
+    const before = crowdOf(soldiers, [PATROL]);
+    const out = crowdSteps(before, advance(before), null, ears, steps, undefined, { fighters, moving: () => true });
+    expect([...out.heardFighters.keys()].sort()).toEqual([1, 2, 3].slice(0, perWarband));
+    // Ten moving in range: louder, as a big Warband is.
+    for (const level of out.heardFighters.values()) expect(level).toBeCloseTo(Math.min(mass, 1 + Math.log2(10 / perWarband)));
+    // The Crowd's own Soldiers are all further than the promoted: none of them steps.
+    expect(out.cues).toEqual([]);
+    // Promoted Fighters standing still leave the nearest Crowd Soldiers to be heard.
+    const still = crowdSteps(before, advance(before), null, ears, steps, undefined, { fighters, moving: () => false });
+    expect(still.heardFighters.size).toBe(0);
+  });
+});
+
+describe('SimAudio: a Fighter steps only while its body moves', () => {
+  /** A Match state of one Duel with these Fighters' positions and actions, and these Step events. */
+  const matchOf = (tick: number, at: readonly { x: number; z: number; kind?: string }[], stepping: readonly number[]): MatchState =>
+    ({
+      tick,
+      events: [],
+      duel: {
+        tick,
+        arena: 'library',
+        fighters: at.map((p, i) => ({ position: { x: p.x, z: p.z }, y: 0, team: i, action: { kind: p.kind ?? 'Idle' } })),
+        events: stepping.map((fighter) => ({ type: 'Step', fighter, foot: 'left', position: { x: at[fighter]!.x, z: at[fighter]!.z }, pace: 'walk', stride: 0.6 })),
+      },
+    }) as unknown as MatchState;
+
+  it('a Fighter turning on the spot or settling after a stop is not heard; walking, it is; in a fight only at a stride’s pace', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (c) => played.push(c) }, tuning);
+    const { speed, fighting } = steps.moving;
+    const per = (v: number) => v * TICK_SECONDS;
+    let x0 = 0;
+    let x1 = 0;
+    const tickOf = (t: number, v0: number, v1: number, kind1: string, stepping: number[]) => {
+      x0 += per(v0);
+      x1 += per(v1);
+      audio.onMatchTick(matchOf(t, [{ x: x0, z: 0 }, { x: x1, z: 5, kind: kind1 }], stepping), tuning);
+    };
+    // Standing (a turn in place): the steps are silent.
+    for (let t = 1; t <= 10; t++) tickOf(t, 0, 0, 'Idle', t === 10 ? [0, 1] : []);
+    expect(played.filter((c) => c.sound === 'Footstep')).toEqual([]);
+    // Fighter 0 walks slowly, above `speed`; Fighter 1 shuffles at that pace in an Attack, under `fighting`: only Fighter 0 is heard.
+    const slow = (speed + fighting) / 2;
+    for (let t = 11; t <= 20; t++) tickOf(t, slow, slow, 'Attack', t === 20 ? [0, 1] : []);
+    expect(played.filter((c) => c.sound === 'Footstep').map((c) => (c.sound === 'Footstep' ? c.fighter : -1))).toEqual([0]);
+    // Fighter 1 lunges: heard.
+    for (let t = 21; t <= 30; t++) tickOf(t, 0, fighting * 2, 'Attack', t === 30 ? [1] : []);
+    expect(played.filter((c) => c.sound === 'Footstep')).toHaveLength(2);
+    // Both stopped for longer than `seconds`: the feet settling are not heard.
+    for (let t = 31; t <= 45; t++) tickOf(t, 0, 0, 'Idle', t === 45 ? [0, 1] : []);
+    expect(played.filter((c) => c.sound === 'Footstep')).toHaveLength(2);
+  });
+
+  it("of the listener's allies only the nearest moving one is heard", () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (c) => played.push(c) }, tuning);
+    audio.setEars({ position: { x: 0, y: 1.2, z: 0 }, right: { x: 1, z: 0 }, fighter: 0, team: 0 });
+    const at = (t: number) => [0, 3, 6].map((z) => ({ x: t * WALK * TICK_SECONDS, z }));
+    const state = (t: number, stepping: number[]) => {
+      const m = matchOf(t, at(t), stepping);
+      // All three on Team 0: Fighter 0 is the listener, 1 and 2 its allies, 1 the nearer.
+      return { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f) => ({ ...f, team: 0 })) } } as MatchState;
+    };
+    for (let t = 1; t <= 10; t++) audio.onMatchTick(state(t, t === 10 ? [1, 2] : []), tuning);
+    expect(steps.allies).toBe(1);
+    expect(played.filter((c) => c.sound === 'Footstep').map((c) => (c.sound === 'Footstep' ? c.fighter : -1))).toEqual([1]);
+  });
+});

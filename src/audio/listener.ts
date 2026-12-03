@@ -2,7 +2,8 @@ import { battleMapOf, isBattleName, soldierHeight, type BattleMap, type CrowdSta
 import type { StepHearing, TuningData } from '../tuning';
 import { arenaTuning } from '../sim/delver';
 import { crowdCues, crowdFighting, matchCues, soundCues, type FootstepCue, type SoundCue, type SpotterTroop } from './cues';
-import { crowdSteps, type CrowdStrides } from './crowdSteps';
+import { BodyMotion } from './bodyMotion';
+import { crowdSteps, type CrowdSteps, type CrowdStrides } from './crowdSteps';
 import { stepOcclusion } from './footsteps';
 import type { Ears } from './spatial';
 import type { HeardStep } from './stepGate';
@@ -84,6 +85,8 @@ export class SimAudio {
   private strides: CrowdStrides | null = null;
   /** The last Arena's Walls and levels, kept while the Arena and its Tuning Data stay the same. */
   private walls: Walls | null = null;
+  /** Where each Fighter's body was over the last Ticks played: a step is heard only while its body moves. */
+  private readonly motion = new BodyMotion();
 
   /**
    * `tuning`: the Tuning Data the Simulation runs on, so the sounds tell the Weapons apart by their look (a flail's whirl and blows);
@@ -97,7 +100,9 @@ export class SimAudio {
   /** Plays one Tick. `state` (the state it produced) lets the sounds follow the Weapons and the floor; `tuning` overrides the constructor's. */
   onTick(tick: number, events: readonly SimEvent[], state?: SimState, tuning: TuningData | undefined = this.tuning): void {
     if (!this.reach(tick)) return;
-    this.play(soundCues(events, state, tuning));
+    const steps = tuning?.audio.steps;
+    if (state && steps) this.motion.observe(state.fighters, steps.moving);
+    this.play(this.thinSteps(soundCues(events, state, tuning), state, steps, null));
   }
 
   /**
@@ -108,13 +113,71 @@ export class SimAudio {
     if (!this.reach(match.tick)) return;
     const own = matchCues(match.events);
     const won = own.filter((c) => c.sound === 'MatchEnd');
-    const walls = this.wallsOf(match.duel.arena, floorTuning ?? this.tuning);
-    let cues = soundCues(match.duel.events, match.duel, this.tuning).map((c) => this.occluded(c, walls));
+    const tuning = floorTuning ?? this.tuning;
+    const walls = this.wallsOf(match.duel.arena, tuning);
+    const steps = tuning?.audio.steps;
+    if (steps) this.motion.observe(match.duel.fighters, steps.moving);
+    const walked = this.walkCrowd(match.duel, steps, walls);
+    let cues = this.thinSteps(soundCues(match.duel.events, match.duel, this.tuning), match.duel, steps, walked).map((c) => this.occluded(c, walls));
     // A Match won this Tick plays its fanfare instead of the Duel's gong.
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);
-    const steps = (floorTuning ?? this.tuning)?.audio.steps;
-    this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : [], steps, walls);
+    this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : [], walked, walls);
+  }
+
+  /**
+   * The Fighters' steps worth hearing: only while the stepper's body moves (not a turn in place, the feet settling after a stop), and in a
+   * fight only while it moves at a stride's pace (a lunge, not the feet shifting under a blow, `audio.steps.moving`); of the listener's allies
+   * only the nearest moving few (`audio.steps.allies`); and of a Delver Warband's promoted Soldiers, only those among their Warband's nearest few (`walked.heardFighters`), at
+   * their Warband's level and in the Crowd's budget, as its unpromoted Soldiers are.
+   */
+  private thinSteps(cues: readonly SoundCue[], state: SimState | undefined, steps: StepHearing | undefined, walked: CrowdSteps | null): SoundCue[] {
+    if (!steps) return [...cues];
+    const crowd = state?.crowd;
+    const allies = this.nearestAllies(state, steps);
+    const out: SoundCue[] = [];
+    for (const c of cues) {
+      if (c.sound !== 'Footstep' || c.fighter === undefined) {
+        out.push(c);
+        continue;
+      }
+      if (!this.motion.moving(c.fighter, state?.fighters[c.fighter], steps.moving)) continue;
+      if (allies && c.team === this.ears?.team && c.fighter !== this.ears?.fighter && !allies.has(c.fighter)) continue;
+      const soldier = state?.fighters[c.fighter]?.soldier?.index;
+      const ofWarband = walked && crowd?.warbands && soldier !== undefined && crowd.squad[soldier]! >= 0 && c.fighter !== this.ears?.fighter;
+      if (!ofWarband) {
+        out.push(c);
+        continue;
+      }
+      const level = walked.heardFighters.get(c.fighter);
+      if (level === undefined) continue;
+      out.push({ ...c, soldier, ...(level !== 1 && { level: (c.level ?? 1) * level }) });
+    }
+    return out;
+  }
+
+  /** The listener's allies whose steps are heard: its `steps.allies` nearest moving ones (null: no listener, or none of a Team). */
+  private nearestAllies(state: SimState | undefined, steps: StepHearing): ReadonlySet<number> | null {
+    const ears = this.ears;
+    if (!state || !ears || ears.team === undefined) return null;
+    const moving: { i: number; d: number }[] = [];
+    state.fighters.forEach((f, i) => {
+      if (i === ears.fighter || f.team !== ears.team || f.death || f.benched || !this.motion.moving(i, f, steps.moving)) return;
+      moving.push({ i, d: Math.hypot(f.position.x - ears.position.x, f.position.z - ears.position.z) });
+    });
+    moving.sort((a, b) => a.d - b.d);
+    return new Set(moving.slice(0, steps.allies).map((a) => a.i));
+  }
+
+  /** A Delver Floor's Warbands walking this Tick (`crowdSteps`): their Soldiers' footfalls, and which promoted ones are heard. */
+  private walkCrowd(duel: SimState, steps: StepHearing | undefined, walls: Walls | null): CrowdSteps | null {
+    const crowd = duel.crowd;
+    if (!steps || (!crowd && !this.lastCrowd)) return null;
+    const field = walls?.map.field;
+    const heightOf = field && crowd ? (i: number) => soldierHeight(field, crowd.surface[i]!, crowd.x[i]!, crowd.z[i]!) : undefined;
+    const walked = crowdSteps(this.lastCrowd, crowd, this.strides, this.ears, steps, heightOf, { fighters: duel.fighters, moving: (f) => this.motion.moving(f, duel.fighters[f], steps.moving) });
+    this.strides = walked.carry;
+    return walked;
   }
 
   /**
@@ -143,18 +206,12 @@ export class SimAudio {
     return occluded ? { ...cue, occluded } : cue;
   }
 
-  /** A Battle's Crowd this Tick: its blows and falls since the last Tick played, and where it fights now. */
-  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[], steps: StepHearing | undefined, walls: Walls | null = null): void {
+  /** A Battle's Crowd this Tick: its blows and falls since the last Tick played, its Warbands' footfalls (`walked`), and where it fights now. */
+  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[], walked: CrowdSteps | null, walls: Walls | null = null): void {
     if (!crowd && !this.lastCrowd) return;
     this.play(crowdCues(this.lastCrowd, crowd, fighters, troops));
-    if (steps) {
-      // A Delver Floor's Warbands walking (nothing in a Battle): their footfalls, the nearest first.
-      const field = walls?.map.field;
-      const heightOf = field && crowd ? (i: number) => soldierHeight(field, crowd.surface[i]!, crowd.x[i]!, crowd.z[i]!) : undefined;
-      const walked = crowdSteps(this.lastCrowd, crowd, this.strides, this.ears, steps, heightOf);
-      this.strides = walked.carry;
-      this.play(walked.cues.map((c) => this.occluded(c, walls)));
-    }
+    // A Delver Floor's Warbands walking (nothing in a Battle): their footfalls, the nearest first.
+    if (walked) this.play(walked.cues.map((c) => this.occluded(c, walls)));
     this.player.setCrowd?.(this.muted ? [] : crowdFighting(crowd));
     this.lastCrowd = crowd;
   }
@@ -174,6 +231,7 @@ export class SimAudio {
     this.lastTick = tick;
     this.lastCrowd = undefined;
     this.strides = null;
+    this.motion.clear();
   }
 
   /** Tells `watch` of each footstep heard (played, or dropped by the Crowd's budget), for the dev view; null stops. A player with no gate tells nothing. */

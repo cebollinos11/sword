@@ -347,9 +347,13 @@ export interface StepHearing extends Hearing {
   readonly own: number;
   /** An ally's steps (a Fighter of the listener's Team) play at this share, so they never mask an enemy's. */
   readonly ally: number;
+  /** Of the listener's moving allies, only this many nearest are heard (0: none): a party following you is not a patter of feet. */
+  readonly allies: number;
   /** A step that moved the foot less than this (m) is a scuff (a turn in place, a shuffle): played at `scuffLevel` of its pace. */
   readonly scuff: number;
   readonly scuffLevel: number;
+  /** A Fighter's step plays only while its body moves: not a turn in place, the feet settling after a stop, or footwork under a blow. */
+  readonly moving: StepMoving;
   /** A Delver Floor's unpromoted Warband Soldiers' steps (docs/plans/footsteps.md, Stage 2). */
   readonly crowd: CrowdStepHearing;
   /** A step behind a Wall or on another level from the ears (Stage 3): quieter and duller, so the next room sounds like the next room. */
@@ -358,6 +362,16 @@ export interface StepHearing extends Hearing {
   readonly footing: FootingTuning;
   /** A clash or a Hit ducks the steps for a moment, so in a fight the fight is heard (Stage 4). */
   readonly duck: StepDuck;
+}
+
+/**
+ * A Fighter's step is heard only if its body moved at least `speed` (m/s, over the ground) over the last `seconds`; in a fighting action (an
+ * Attack, a Block, a Stagger, a Kick…) at least `fighting`, so the feet shifting under a blow are not heard, a lunge or a stride in is.
+ */
+export interface StepMoving {
+  readonly speed: number;
+  readonly fighting: number;
+  readonly seconds: number;
 }
 
 /** How the steps duck under the fight: to `gain` of their level at once, back over about `seconds`. */
@@ -1069,13 +1083,26 @@ function parseSteps(raw: unknown): StepHearing {
     reach,
     own: nonNegativeNumber(st, 'own', 'audio.steps'),
     ally: nonNegativeNumber(st, 'ally', 'audio.steps'),
+    allies: wholeSteps(st, 'allies'),
     scuff: nonNegativeNumber(st, 'scuff', 'audio.steps'),
     scuffLevel: nonNegativeNumber(st, 'scuffLevel', 'audio.steps'),
+    moving: parseStepMoving(record(st.moving, 'audio.steps.moving')),
     crowd: parseCrowdSteps(record(st.crowd, 'audio.steps.crowd')),
     occluded: parseStepOcclusion(record(st.occluded, 'audio.steps.occluded')),
     footing: parseFooting(st.footing),
     duck: parseStepDuck(record(st.duck, 'audio.steps.duck')),
   };
+}
+
+function wholeSteps(st: Record<string, unknown>, key: string): number {
+  const n = nonNegativeNumber(st, key, 'audio.steps');
+  if (!Number.isInteger(n)) throw new TuningDataError(`audio.steps.${key} must be a whole number, got ${n}`);
+  return n;
+}
+
+function parseStepMoving(m: Record<string, unknown>): StepMoving {
+  const where = 'audio.steps.moving';
+  return { speed: nonNegativeNumber(m, 'speed', where), fighting: nonNegativeNumber(m, 'fighting', where), seconds: positiveNumber(m, 'seconds', where) };
 }
 
 function parseStepDuck(d: Record<string, unknown>): StepDuck {

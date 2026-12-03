@@ -304,6 +304,28 @@ Each Stage stands on its own; Stage 2 is the one the stealth needs.
 - Tests: `src/audio/stepGate.test.ts` (each step reported once and none on re-simulation, the budget, the bucket),
   `src/render/footstepRings.test.ts` (one ring per step played, colours, fade, readout).
 
+### Fewer steps (2026-12-03, after Stage 5)
+The user found too many steps: turning in place stepped, a step came after stopping, and a fight was a clatter. Measured headlessly through
+`SimAudio` (the Gait emits a `Step` whenever a foot is out of place, not only while walking):
+- Turning on the spot: 3 to 4 steps a turn, strides 0.14 to 0.36 m (over `scuff`, so they played as full walk steps).
+- Every stop: one more step after the body halted (the feet settling).
+- A 1v1 AI fight: about 4.2 steps a second, ~45% of them with the body still (feet shifting under an Attack, a Block, a Stagger).
+- A Delver Run (autopilot, two Hard allies, 240 s on `gen:greybox:4242`): 12.7 steps a second, 7 of them the two allies walking behind; the
+  promoted Warband Soldiers' steps skipped their Warband's cap and the Crowd's budget.
+
+What changed (audio only; out of the hash):
+- **A step plays only while its body moves** (`audio.steps.moving`): at least `speed` 0.3 m/s over the last `seconds` 0.1, and in a
+  fighting action (Attack, Block, Stagger, Kick, Throw, Whirlwind, Backflip, Knockdown, Fall) at least `fighting` 1 m/s, so a lunge or a
+  stride in is heard and the feet shifting under a blow are not. The Simulation keeps no velocity: `BodyMotion` (`src/audio/bodyMotion.ts`)
+  remembers the bodies over the last Ticks played. Turns in place and the step after a stop are now silent; a crouched or backward walk
+  keeps every step.
+- **Allies** (`audio.steps.allies` 1): of the listener's moving allies only the nearest is heard.
+- **Promoted Warband Soldiers** count in their Warband's `perWarband` nearest with its Crowd Soldiers (`crowdSteps`'s `heardFighters`),
+  at the Warband's level, and in the Crowd's per-second budget (the cue carries its `soldier`).
+- Result: the AI fight 4.2 to 1.3 steps a second; the Delver Run 12.7 to 8.1 (own 3.2, the nearest ally 3.5, Warbands 1.3).
+- Not changed: a walking Fighter's own cadence (a footfall every 15 Ticks at 2.5 m/s, 4 a second), which matches the drawn feet; a
+  Battle's promoted Fighters (no Warbands) are not capped, only thinned by the `fighting` rule.
+
 ## 8. Later: noise in the Simulation (not in this plan)
 
 `docs/plans/delver.md` ("Stealth", not done yet) proposes **noise**: Warbands hearing the party. Footsteps are the obvious first noise
@@ -319,5 +341,5 @@ source, and this design leaves room for it without doing it:
 
 - **Clips**: answered: the user provided them (Stage 4), mapped to Bodies like the Voice Packs.
 - **Crouch to Warbands**: answered: audio only for now (section 8 stays later).
-- **Allies**: is `ally` 0.6 right, or should AI allies be quieter still so they never mask enemies?
+- **Allies**: answered in part: only the nearest moving ally is heard (`allies` 1), at `ally` 0.6.
 - **Wraith**: answered: it steps like any other unit (no `silent` footing).

@@ -136,6 +136,7 @@ export interface FootstepCue extends Placed {
   readonly sound: 'Footstep';
   /** Whose foot: a Fighter's (from its Gait's `Step`), or a Crowd Soldier's (`crowdSteps`, which have no Gait). */
   readonly fighter?: number;
+  /** The Warband Soldier stepping, in the Crowd or promoted (then `fighter` too): its steps count in the Crowd's budget. */
   readonly soldier?: number;
   /** The stepper's Team, to tell an ally's steps from an enemy's; absent when not known. */
   readonly team?: number;
