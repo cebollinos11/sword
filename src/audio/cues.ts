@@ -147,6 +147,10 @@ export interface FootstepCue extends Placed {
   readonly stride: number;
   /** Heard past a Wall, or from another level, from where the ears were (`stepOcclusion`): quieter and duller. Absent: in the open. */
   readonly occluded?: 'wall' | 'level';
+  /** The stepper's bulk: its Size's height × thickness (1, or absent: the standard body). A bigger body steps lower and louder. */
+  readonly bulk?: number;
+  /** The Body the stepper is drawn as, for its footing (`audio.steps.footing`): filled in by `SimAudio`, like a Voice's. */
+  readonly body?: string;
 }
 
 /** A Fighter jumped. */
@@ -448,6 +452,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
           foot: e.foot,
           pace: e.pace,
           stride: e.stride,
+          ...(f?.size && { bulk: f.size.height * f.size.thick }),
           at: f && { x: e.position.x, y: f.y, z: e.position.z },
         });
         break;

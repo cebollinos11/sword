@@ -32,6 +32,8 @@ const crowdOf = (soldiers: readonly Soldier[], modes?: readonly number[]): Crowd
     alive: soldiers.map((s) => s.alive ?? 1),
     team: soldiers.map(() => 1),
     hp: soldiers.map(() => 50),
+    sizeHeight: soldiers.map(() => 1),
+    sizeThick: soldiers.map(() => 1),
     ...(modes && { warbands: { mode: modes } as unknown as WarbandState }),
   }) as unknown as CrowdState;
 /** The Crowd one Tick on: each Soldier moved by its velocity. */

@@ -5,8 +5,8 @@
  * applies it.
  */
 import { inSight, type BattleMap, type Vec3 } from '../sim';
-import type { StepHearing } from '../tuning';
-import type { FootstepCue } from './cues';
+import { footingOf, type StepHearing } from '../tuning';
+import type { FootstepCue, SoundCue } from './cues';
 import { CHEST, placement, UNPLACED, type Ears, type Placement } from './spatial';
 
 /** How `cue` is heard from `ears`: its placement, with its pace's level (and the own, ally and scuff shares) folded into `gain`. */
@@ -47,3 +47,47 @@ export function stepOcclusion(map: BattleMap, ears: Ears, at: Vec3, flat: boolea
   if (!flat && map.fields.levels && Math.abs(at.y - feet) >= levelHeight) return 'level';
   return null;
 }
+
+/** One footfall's recorded sound (Stage 4): which clips, and how, before its placement and the player's random variation. */
+export interface StepSound {
+  /** The Body's pack: one of them plays, never the same twice running. */
+  readonly clips: readonly string[];
+  /** Playback rate (pitch and speed), before slow motion. */
+  readonly rate: number;
+  /** Loudness against the clip's own (the pace's level and distance are the placement's, `footstepHearing`). */
+  readonly level: number;
+  /** Its own low-pass (Hz), or null: a crouched or scuffing foot is softer. */
+  readonly muffle: number | null;
+  /** The armour layer over it, for an armoured Body's walk or run. */
+  readonly armour: { readonly clips: readonly string[]; readonly rate: number; readonly level: number } | null;
+}
+
+/** The left foot comes down a shade higher than the right, so a walk has a gait to it, not a drum. */
+const LEFT_FOOT = 1.02;
+
+/**
+ * How `cue` sounds in its stepper's footing (`audio.steps.footing`): its Body's pack at its Body's pitch and volume, each pace's rate and
+ * muffle on top, a scuff softer still, a bigger Size lower and louder, and the armour layer over an armoured Body's walk or run. Null when
+ * the pack has no clips: the step stays synthesised.
+ */
+export function stepSound(cue: FootstepCue, steps: StepHearing): StepSound | null {
+  const f = steps.footing;
+  const footing = footingOf(f, cue.body);
+  const clips = f.packs[footing.pack] ?? [];
+  if (clips.length === 0) return null;
+  const scuff = cue.stride < steps.scuff;
+  const bulk = cue.bulk ?? 1;
+  const rate = footing.pitch * f.rate[cue.pace] * (scuff ? f.scuffRate : 1) * (cue.foot === 'left' ? LEFT_FOOT : 1) * bulk ** -f.size.pitch;
+  const muffles = [f.muffle[cue.pace], scuff ? f.scuffMuffle : 0].filter((m) => m > 0);
+  const armoured = footing.armour && !scuff && cue.pace !== 'crouch' && f.armour.clips.length > 0;
+  return {
+    clips,
+    rate,
+    level: footing.volume * bulk ** f.size.level,
+    muffle: muffles.length > 0 ? Math.min(...muffles) : null,
+    armour: armoured ? { clips: f.armour.clips, rate: f.armour.rate * footing.pitch, level: f.armour.level } : null,
+  };
+}
+
+/** The fight's sounds that duck the steps for a moment (`audio.steps.duck`): steel meeting steel or flesh. */
+export const DUCKS_STEPS: ReadonlySet<SoundCue['sound']> = new Set(['Hit', 'Block', 'Chamber', 'WallStrike', 'CrowdBlow']);

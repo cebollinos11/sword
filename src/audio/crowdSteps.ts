@@ -28,6 +28,9 @@ export interface CrowdStrides {
   readonly foot: readonly number[];
 }
 
+/** Soldier `i`'s bulk for its footfalls: its Size's height × thickness (1 the standard body). */
+const bulkOf = (crowd: CrowdState, i: number): number => (crowd.sizeHeight[i] ?? 1) * (crowd.sizeThick[i] ?? 1);
+
 /** Soldier `i`'s own point in its stride: the distance to its first footfall, spread by the golden ratio as the impostors' clips are. */
 const firstStep = (i: number, stride: number): number => stride * (1 - ((i * 0.6180339887) % 1));
 
@@ -103,6 +106,7 @@ export function crowdSteps(
     const q = now.squad[i]!;
     const chasing = q >= 0 && q < warbands.mode.length && warbands.mode[q] === CHASE;
     const level = loud.get(q >= 0 ? q : -1 - i)! * (chasing ? hurry : 1);
+    const bulk = bulkOf(now, i);
     cues.push({
       d: away(i),
       cue: {
@@ -113,6 +117,7 @@ export function crowdSteps(
         pace: chasing ? 'run' : 'walk',
         stride,
         ...(level !== 1 && { level }),
+        ...(bulk !== 1 && { bulk }),
         // Its height, where known (on its Walk Surface), places it on its level; else it is heard by its distance over the ground.
         ...(heightOf ? { at: { x: now.x[i]!, y: heightOf(i), z: now.z[i]! } } : { at: { x: now.x[i]!, y: 0, z: now.z[i]! }, flat: true }),
       },

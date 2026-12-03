@@ -1,7 +1,7 @@
 import { battleMapOf, isBattleName, soldierHeight, type BattleMap, type CrowdState, type MatchState, type SimEvent, type SimState, type Vec3 } from '../sim';
 import type { StepHearing, TuningData } from '../tuning';
 import { arenaTuning } from '../sim/delver';
-import { crowdCues, crowdFighting, matchCues, soundCues, type SoundCue, type SpotterTroop } from './cues';
+import { crowdCues, crowdFighting, matchCues, soundCues, type FootstepCue, type SoundCue, type SpotterTroop } from './cues';
 import { crowdSteps, type CrowdStrides } from './crowdSteps';
 import { stepOcclusion } from './footsteps';
 import type { Ears } from './spatial';
@@ -18,7 +18,7 @@ export interface SoundPlayer {
 }
 
 /**
- * The Body each speaker is drawn as, for its Voice (docs/plans/voices.md): a Fighter by its index, a Crowd Soldier by its own. Undefined for
+ * The Body each speaker is drawn as, for its Voice (docs/plans/voices.md) and its footing (docs/plans/footsteps.md): a Fighter by its index, a Crowd Soldier by its own. Undefined for
  * one drawn as a bare Skeleton, or not known: it speaks with the default Voice.
  */
 export interface Bodies {
@@ -50,6 +50,12 @@ function speakerOf(cue: SoundCue): { fighter: number } | { soldier: number } | n
     default:
       return null;
   }
+}
+
+/** Whose foot a footstep is: a Fighter's or a Crowd Soldier's, by index. */
+function stepperOf(cue: FootstepCue): { fighter: number } | { soldier: number } | null {
+  if (cue.fighter !== undefined) return { fighter: cue.fighter };
+  return cue.soldier !== undefined ? { soldier: cue.soldier } : null;
 }
 
 /**
@@ -178,12 +184,12 @@ export class SimAudio {
     this.player.setEars?.(ears);
   }
 
-  /** `cue` with its speaker's Body filled in, if it is voiced and the Body is known. */
-  private voiced(cue: SoundCue): SoundCue {
-    const who = this.bodies && speakerOf(cue);
+  /** `cue` with its speaker's or stepper's Body filled in, if it is voiced or a footstep and the Body is known. */
+  private embodied(cue: SoundCue): SoundCue {
+    const who = this.bodies && (cue.sound === 'Footstep' ? stepperOf(cue) : speakerOf(cue));
     if (!who) return cue;
     const body = 'fighter' in who ? this.bodies!.fighter(who.fighter) : this.bodies!.soldier(who.soldier);
-    // Only voiced cues have a speaker, and every voiced cue takes a `body`.
+    // Only voiced cues and footsteps have one, and each of them takes a `body`.
     return body === undefined ? cue : ({ ...cue, body } as SoundCue);
   }
 
@@ -196,6 +202,6 @@ export class SimAudio {
 
   private play(cues: readonly SoundCue[]): void {
     if (this.muted) return;
-    for (const cue of cues) this.player.play(this.voiced(cue));
+    for (const cue of cues) this.player.play(this.embodied(cue));
   }
 }

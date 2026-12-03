@@ -1,6 +1,6 @@
 # Footsteps
 
-Status: Stages 1 to 3 done (2026-12-03); Stages 4 and 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
+Status: Stages 1 to 4 done (2026-12-03); Stage 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
 
 Footsteps for every Fighter and for a Delver Floor's Crowd Soldiers, in three paces (**crouch**, **walk**, **run**) and with no floor
 materials. They serve two modes:
@@ -214,8 +214,7 @@ Numbers are starting points to tune by ear.
 
 Each Stage stands on its own; Stage 2 is the one the stealth needs.
 
-**The stages left (4 and 5) are written out in `docs/plans/footsteps-stages.md`.** Stage 4 waits for the footstep clips the user will
-provide; Stage 5 does not.
+**The stage left (5) is written out in `docs/plans/footsteps-stages.md`.**
 
 ### Stage 1 Result (2026-12-03)
 - `StepEvent` carries `pace` (`StepPace`; crouched from `CROUCHED` = 0.5, `src/sim/gait.ts`) and `stride` (m the foot moved from its last
@@ -259,6 +258,31 @@ provide; Stage 5 does not.
   Wall; 0.007 ms a check. Tests: `src/audio/footstepsOcclusion.test.ts` (on that Floor's map).
 - Not yet: the straight line, not the walk (a step round a doorway a metre past the jamb is "past a Wall").
 
+### Stage 4 Result (2026-12-03)
+- **The clips**: the user's CC0 recordings, 7 sets of 5 single footfalls named by floor (PavementTiles, Tile, Parquet, Linoleum, Rubber,
+  Plastic, BootsLinoleum). Since steps have no floor materials, the user chose to map them **by Body, like the Voice Packs**: each set is a
+  step pack (`step-<pack>-<n>.mp3`: mono, 44.1 kHz, high-passed at 30 Hz, trailing silence trimmed, every take matched to the same RMS),
+  credited in `public/sfx/CREDITS.md`. They are not in `STOCK_CLIPS`: like voice clips they are named in Tuning Data and loaded up front.
+- **Footing** (`audio.steps.footing`, `src/tuning/footing.ts`, parsed like `audio.voices`): the packs, a `default` (pavement: the Skeleton,
+  the wraith and any Body not named), and per Body `{ pack, pitch, volume, armour }`: tile (female, duelist, vampiress), parquet (prince,
+  librarian), linoleum (goblin), rubber (monk, ranger, snake), plastic (brawler, uruk, croc), boots (asturian, templar, tinman; the last two
+  armoured). No `light`/`heavy`/`silent` names: a Body's pitch and volume do that. **The wraith steps like anyone** (the user's answer).
+- Per pace a `rate` (crouch 0.94, run 1.06) and a `muffle` (crouch 1800 Hz); a scuff plays at `scuffRate` and `scuffMuffle`; each footfall
+  varies ±`jitter` (5%) in rate and ±`levelJitter` (2 dB) in level, never the same take twice running per pack; the left foot 2% higher.
+- **Armour**: an armoured Body's walk and run (never a crouch or a scuff) carry the `armor` clips at rate 1.6 and a quarter of the level,
+  15 ms after the foot.
+- **Size**: the cue's `bulk` (height × thickness: `cues.ts` from `FighterState.size`, `crowdSteps` from `CrowdState.sizeHeight/sizeThick`)
+  scales the rate by `bulk^-0.15` and the level by `bulk^0.25`: under 6 semitones and 6 dB across the whole Size range (a test holds it).
+- `stepSound` (`src/audio/footsteps.ts`, pure) turns a cue into its clips, rate, level, muffle and armour layer; `SimAudio` fills in the
+  stepper's Body (a Fighter's or a Soldier's, as for Voices); `WebAudioPlayer.stepClip` plays it, the synth staying the fallback until the
+  clips have loaded.
+- **Ducking**: every footstep, recorded or synthesised, goes through a steps bus; a Hit, Block, Chamber, WallStrike or CrowdBlow
+  (`DUCKS_STEPS`) ducks it to `audio.steps.duck.gain` (0.35) at once, back over about `seconds` (0.6).
+- Checked in Chromium through the dev server: all 40 clips fetched and decoded; each step plays one recorded take at its Body's pitch, the
+  armour layer only on a templar's walk and run, and a Hit ducks the bus and it recovers. **Not listened to**: the mapping, pitches and
+  levels are a first guess from the clips' spectra, to tune by ear.
+- Tests: `src/audio/footing.test.ts`.
+
 ## 8. Later: noise in the Simulation (not in this plan)
 
 `docs/plans/delver.md` ("Stealth", not done yet) proposes **noise**: Warbands hearing the party. Footsteps are the obvious first noise
@@ -272,7 +296,7 @@ source, and this design leaves room for it without doing it:
 
 ## Open questions
 
-- **Clips**: answered: the user provides the footstep clips, before Stage 4.
+- **Clips**: answered: the user provided them (Stage 4), mapped to Bodies like the Voice Packs.
 - **Crouch to Warbands**: answered: audio only for now (section 8 stays later).
 - **Allies**: is `ally` 0.6 right, or should AI allies be quieter still so they never mask enemies?
-- **Wraith**: silent feet, or a faint whisper/cloth sound so it is not unfair? (Ask before Stage 4 builds `silent`.)
+- **Wraith**: answered: it steps like any other unit (no `silent` footing).

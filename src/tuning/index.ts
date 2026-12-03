@@ -38,6 +38,7 @@ import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
+import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey } from './motion';
 import { parseWeapon, weaponFileName, type WeaponTuning } from './weapon';
@@ -48,6 +49,7 @@ export { TuningDataError } from './validate';
 export { clampSize, isSize, isStandardSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
 export { GAIT_FIELDS, type GaitTuning } from './gait';
 export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voice, type VoiceLine, type VoicePack, type VoiceTuning } from './voices';
+export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
 export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS } from './relics';
@@ -352,6 +354,16 @@ export interface StepHearing extends Hearing {
   readonly crowd: CrowdStepHearing;
   /** A step behind a Wall or on another level from the ears (Stage 3): quieter and duller, so the next room sounds like the next room. */
   readonly occluded: StepOcclusion;
+  /** Which recorded footfalls each Body steps with, and how a pace and a Size change them (Stage 4). */
+  readonly footing: FootingTuning;
+  /** A clash or a Hit ducks the steps for a moment, so in a fight the fight is heard (Stage 4). */
+  readonly duck: StepDuck;
+}
+
+/** How the steps duck under the fight: to `gain` of their level at once, back over about `seconds`. */
+export interface StepDuck {
+  readonly gain: number;
+  readonly seconds: number;
 }
 
 /** How a step heard past a Wall, or from another level, is changed. */
@@ -1061,7 +1073,16 @@ function parseSteps(raw: unknown): StepHearing {
     scuffLevel: nonNegativeNumber(st, 'scuffLevel', 'audio.steps'),
     crowd: parseCrowdSteps(record(st.crowd, 'audio.steps.crowd')),
     occluded: parseStepOcclusion(record(st.occluded, 'audio.steps.occluded')),
+    footing: parseFooting(st.footing),
+    duck: parseStepDuck(record(st.duck, 'audio.steps.duck')),
   };
+}
+
+function parseStepDuck(d: Record<string, unknown>): StepDuck {
+  const where = 'audio.steps.duck';
+  const gain = nonNegativeNumber(d, 'gain', where);
+  if (gain > 1) throw new TuningDataError(`${where}.gain must be at most 1 (it only quietens), got ${gain}`);
+  return { gain, seconds: positiveNumber(d, 'seconds', where) };
 }
 
 function parseStepOcclusion(oc: Record<string, unknown>): StepOcclusion {
