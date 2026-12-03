@@ -103,7 +103,7 @@
       "spinHold": 0.4,
       "spinRespect": 0.4,
       "closeFootwork": 0.4,
-      "rollRate": 0.015
+      "rollRate": 0.05
     },
     "Skilled": {
       "reactionTime": 0.26,
@@ -141,7 +141,7 @@
       "whirlwindRate": 0.03,
       "whirlwindRead": 0.7,
       "closeFootwork": 0.7,
-      "rollRate": 0.04
+      "rollRate": 0.5
     },
     "Expert": {
       "reactionTime": 0.16,
@@ -179,7 +179,7 @@
       "whirlwindRate": 0.05,
       "whirlwindRead": 0.9,
       "closeFootwork": 0.9,
-      "rollRate": 0.1
+      "rollRate": 0.9
     }
   },
   "styles": {

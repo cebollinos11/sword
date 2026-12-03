@@ -288,18 +288,25 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
   return recoveryRoll(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, m) ?? fromIdle(ctx, m);
 }
 
+/**
+ * The chance per Tick of lying that gives `perKnockdown` over a whole Knockdown's `ticks` lying (`kick.knockdownTicks`): 1 − (1 − p)^(1/ticks).
+ * 0 and 1 stay 0 and 1, so neither draws.
+ */
+export const rollRateTick = (perKnockdown: number, ticks: number): number => (perKnockdown <= 0 ? 0 : perKnockdown >= 1 ? 1 : 1 - Math.pow(1 - perKnockdown, 1 / Math.max(1, ticks)));
+
 /** Below this share of a unit vector sideways from its facing, its focus is straight ahead or behind: either side rolls away. */
 const ROLL_EITHER = 0.2;
 
 /**
- * Lying knocked down on the ground with its push over, not propped up against a Wall: at `rollRate` per Tick, a Recovery Roll away from its focus (the side `away` leans
+ * Lying knocked down on the ground with its push over, not propped up against a Wall: at `rollRateTick` (so that `rollRate` is its chance over a
+ * whole Knockdown's time lying), a Recovery Roll away from its focus (the side `away` leans
  * to from its facing; either, picked at random, with its focus straight ahead or behind), onto the other side if that one is not safe ground
  * for the whole roll, and not at all if neither is. Null when it does not roll this Tick. Draws only when it could roll.
  */
 function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, away, base } = m;
   const a = self.action;
-  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || !chance(ctx, ctx.skill.rollRate)) return null;
+  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || !chance(ctx, rollRateTick(ctx.skill.rollRate, ctx.tuning.kick.knockdownTicks))) return null;
   const right = rightOf(self.facing);
   const lean = away.x * right.x + away.z * right.z;
   const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';

@@ -629,7 +629,8 @@ export interface AiDifficulty {
    */
   readonly closeFootwork?: number;
   /**
-   * 0..1: chance per Tick, lying knocked down on the ground with its push over, that it makes a Recovery Roll: away from its focus's side,
+   * 0..1: chance, over a whole Knockdown's time lying on the ground (`kick.knockdownTicks`), that it makes a Recovery Roll (spread evenly
+   * over that time as a chance per Tick, so it rolls sooner or later in it): away from its focus's side,
    * onto safe ground (no drop, Lava, Water or Wall within `kick.rollDistance`), rising sooner. 0 = it lies its Knockdown out.
    */
   readonly rollRate?: number;
