@@ -30,6 +30,9 @@ export const CHEST = 1.2;
 /** A sound with no place, or no ears to hear it from: as it always played. */
 export const UNPLACED: Placement = { gain: 1, pan: 0, cutoff: null, wet: 0 };
 
+/** Below this gain a placed sound is not played at all. */
+export const INAUDIBLE = 0.005;
+
 /** The top of hearing: a cutoff here is no muffle at all. */
 const OPEN = 20000;
 /** Within this horizontal distance (m) a sound narrows toward the centre: one's own blows are not hard to one side. */

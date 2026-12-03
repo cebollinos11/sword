@@ -5,6 +5,7 @@ import { crowdCues, crowdFighting, matchCues, soundCues, type FootstepCue, type 
 import { crowdSteps, type CrowdStrides } from './crowdSteps';
 import { stepOcclusion } from './footsteps';
 import type { Ears } from './spatial';
+import type { HeardStep } from './stepGate';
 
 /** Something that can make a sound for a cue (WebAudio in the browser, a recorder in tests). */
 export interface SoundPlayer {
@@ -15,6 +16,8 @@ export interface SoundPlayer {
   setEars?(ears: Ears | null): void;
   /** Where a Battle's Crowd is fighting this Tick (`crowdFighting`), for its din; empty outside a Battle. Optional. */
   setCrowd?(fighting: readonly Vec3[]): void;
+  /** Tells `watch` of each audible footstep, played or dropped by the budget (the `StepGate`, for the dev view's rings). Optional. */
+  watchSteps?(watch: ((step: HeardStep) => void) | null): void;
 }
 
 /**
@@ -171,6 +174,11 @@ export class SimAudio {
     this.lastTick = tick;
     this.lastCrowd = undefined;
     this.strides = null;
+  }
+
+  /** Tells `watch` of each footstep heard (played, or dropped by the Crowd's budget), for the dev view; null stops. A player with no gate tells nothing. */
+  watchSteps(watch: ((step: HeardStep) => void) | null): void {
+    this.player.watchSteps?.(watch);
   }
 
   /** How fast time runs (1 = real time, below 1 = slow motion, e.g. the Final Blow Shot). */

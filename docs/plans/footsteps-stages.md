@@ -9,7 +9,7 @@ Status (2026-12-03): Stages 1 to 4 are done and pushed on branch `ccr-da14f2ea-y
 3. Steps past a Wall or from another level, quieter and duller (`stepOcclusion`).
 4. The user's recorded footfalls, one pack per Body (`audio.steps.footing`), armour, Size and ducking.
 
-Stage 4 (the recorded clips, and how each Body sounds underfoot) is done too. Left: **Stage 5** (a dev view to tune it all on a real Floor).
+Stage 4 (the recorded clips, and how each Body sounds underfoot) and Stage 5 (the dev view, see its Result in the plan) are done too. Left: tuning `audio.steps` by ear with the view on, and the view in the Map Editor (no editor mode runs a Floor's Warbands yet).
 
 Decided along the way (do not reopen):
 - **Audio only.** Warbands do not hear the party; crouching changes only how the Player's steps sound. Simulated noise is section 8 of the

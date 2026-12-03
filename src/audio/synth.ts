@@ -47,7 +47,8 @@ import type { AudioTuning } from '../tuning';
 import type { Vec3 } from '../sim';
 import { crowdDin, pickFighting, SILENT_DIN, type Din } from './crowdDin';
 import type { SoundPlayer } from './listener';
-import { placement, UNPLACED, type Ears, type Placement } from './spatial';
+import { TokenBucket } from './stepGate';
+import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { masterVolumeGain, onMasterVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
 import { allVoiceClips, speechFor } from './voices';
@@ -55,8 +56,6 @@ import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
 import { allFootingClips } from '../tuning';
 
 const MASTER_GAIN = 0.55;
-/** A placed sound quieter than this is too far off to bother playing. */
-const INAUDIBLE = 0.005;
 /** Seconds between updates of the Crowd's din (its war cries). */
 const DIN_EVERY = 0.1;
 /** How loud each war cry in the din plays (before distance). */
@@ -173,7 +172,7 @@ export class WebAudioPlayer implements SoundPlayer {
   private din: Din = SILENT_DIN;
   private shoutDebt = 0;
   /** Rate limits (sounds a second) on the Crowd's blows and cries: each kind's tokens, and when they were last topped up. */
-  private readonly tokens = new Map<string, { n: number; at: number }>();
+  private readonly tokens = new Map<string, TokenBucket>();
   /** When (context seconds) the last Warband's "I found you" call was played. */
   private spottedAt = -Infinity;
   /** What each speaker is saying (its level, to fade it out, and when it ends), and when each last cried out in pain. */
@@ -224,9 +223,8 @@ export class WebAudioPlayer implements SoundPlayer {
     if (!ctx || ctx.state !== 'running') return;
     let place = UNPLACED;
     if (this.hearing && cue.sound === 'Footstep') {
+      // Its budget (the Crowd's footfalls a second) was spent in front of this player, by the `StepGate`.
       place = footstepHearing(cue, this.ears, this.hearing.steps);
-      // The Crowd's footfalls come nearest first: past `perSecond` of them the rest of the Tick's are dropped.
-      if (cue.soldier !== undefined && (place.gain < INAUDIBLE || !this.take('CrowdStep', this.hearing.steps.crowd.perSecond))) return;
     }
     else if (this.hearing && 'at' in cue) {
       const crowd = cue.sound === 'CrowdBlow' || cue.sound === 'CrowdFall';
@@ -388,14 +386,9 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** A token bucket of `perSecond` (holding at most one second's worth): spends one if there is one. */
   private take(kind: string, perSecond: number): boolean {
-    const now = this.ctx!.currentTime;
-    const b = this.tokens.get(kind) ?? { n: perSecond, at: now };
-    b.n = Math.min(perSecond, b.n + (now - b.at) * perSecond);
-    b.at = now;
-    this.tokens.set(kind, b);
-    if (b.n < 1) return false;
-    b.n--;
-    return true;
+    let b = this.tokens.get(kind);
+    if (!b) this.tokens.set(kind, (b = new TokenBucket(() => perSecond)));
+    return b.take(this.ctx!.currentTime);
   }
 
   /** One clip of the din (a war cry) from a fighting Soldier (a louder-heard one likelier), heard from there, at a rate in [lo, hi). */

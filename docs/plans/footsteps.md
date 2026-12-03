@@ -1,6 +1,6 @@
 # Footsteps
 
-Status: Stages 1 to 4 done (2026-12-03); Stage 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
+Status: Stages 1 to 5 done (2026-12-03); the numbers in `audio.steps` still wait to be tuned by ear (Stage 5 Result). Audio only for now: Warbands do not hear the party (section 8 stays later).
 
 Footsteps for every Fighter and for a Delver Floor's Crowd Soldiers, in three paces (**crouch**, **walk**, **run**) and with no floor
 materials. They serve two modes:
@@ -214,7 +214,7 @@ Numbers are starting points to tune by ear.
 
 Each Stage stands on its own; Stage 2 is the one the stealth needs.
 
-**The stage left (5) is written out in `docs/plans/footsteps-stages.md`.**
+**Stage 5 was written out in `docs/plans/footsteps-stages.md`.**
 
 ### Stage 1 Result (2026-12-03)
 - `StepEvent` carries `pace` (`StepPace`; crouched from `CROUCHED` = 0.5, `src/sim/gait.ts`) and `stride` (m the foot moved from its last
@@ -282,6 +282,27 @@ Each Stage stands on its own; Stage 2 is the one the stealth needs.
   armour layer only on a templar's walk and run, and a Hit ducks the bus and it recovers. **Not listened to**: the mapping, pitches and
   levels are a first guess from the clips' spectra, to tune by ear.
 - Tests: `src/audio/footing.test.ts`.
+
+### Stage 5 Result (2026-12-03)
+- **The gate** (`StepGate`, `src/audio/stepGate.ts`): a `SoundPlayer` in front of the WebAudio player (`createBrowserAudio`) that every
+  footstep cue passes through. It drops a step too quiet to hear (`INAUDIBLE`, now in `spatial.ts`), spends the Crowd's budget
+  (`audio.steps.crowd.perSecond`, a `TokenBucket` on the page's clock; the WebAudio player's own blow and cry limits use the same bucket on
+  its context's clock), and tells a watcher (`SimAudio.watchSteps`) of each audible step: where it fell, pace, scuff, occlusion, heard
+  gain, Crowd or not, and whether the budget dropped it. The budget moved out of `WebAudioPlayer.play`, so it is tested now (Stage 2's gap).
+  One difference: the gate counts while the browser still keeps sound locked (before the first click), where the player counted nothing.
+- **The view** (`FootstepRings`, `src/render/footstepRings.ts`): **Show Footsteps** in the pause menu with `?dev=1` (next to Show View
+  Cones; off by default, remembered as `sword.footsteps`). Each step played is a ring where it fell, widening and fading over a second:
+  crouch blue, walk green, run red, a scuff paler, grey past a Wall (a little less grey from another level), bigger and brighter the louder
+  it was heard. A line under the fps reads out the Crowd's footfalls played in the last second against `perSecond`, and those dropped.
+- Checked in Chromium on the Set Piece Gallery with `autopilot=1`: the rings at the Fighters' feet, and the readout counting a Warband's
+  steps (3 of 16 a second while one fought).
+- **Not in the Map Editor**: no Map Editor mode runs a Delver Floor's Warbands or plays sound (its play-test is Battles only, where Crowd
+  steps are off), so the view works in a Run only (a dev Run or the Set Piece Gallery). A Delver spectate in the editor, with audio, would be
+  its own piece of work.
+- **Not tuned**: the numbers in `audio.steps` are unchanged; tuning them needs someone listening. Turn the view on, walk past a patrol and a
+  doorway, and adjust `far`, `reach`, `crowd.*` and `occluded` by ear.
+- Tests: `src/audio/stepGate.test.ts` (each step reported once and none on re-simulation, the budget, the bucket),
+  `src/render/footstepRings.test.ts` (one ring per step played, colours, fade, readout).
 
 ## 8. Later: noise in the Simulation (not in this plan)
 

@@ -4,12 +4,14 @@
  */
 import type { AudioTuning, TuningData } from '../tuning';
 import { SimAudio } from './listener';
+import { StepGate } from './stepGate';
 import { WebAudioPlayer } from './synth';
 
 export { arenaSurface, matchCues, soundCues, type SoundCue, type Surface } from './cues';
 export { SimAudio, type Bodies, type SoundPlayer } from './listener';
 export { CHEST, placement, type Ears, type Placement } from './spatial';
 export { footstepHearing } from './footsteps';
+export { StepGate, type HeardStep } from './stepGate';
 export { getMasterVolume, masterVolumeGain, onMasterVolume, setMasterVolume } from './volume';
 export { WebAudioPlayer } from './synth';
 
@@ -20,5 +22,6 @@ export { WebAudioPlayer } from './synth';
 export function createBrowserAudio(hearing?: AudioTuning, tuning?: TuningData): SimAudio {
   const player = new WebAudioPlayer(hearing);
   player.unlockOn(window);
-  return new SimAudio(player, tuning);
+  // The footsteps' budget and the dev view's watcher sit in front of the player.
+  return new SimAudio(hearing ? new StepGate(player, hearing.steps) : player, tuning);
 }

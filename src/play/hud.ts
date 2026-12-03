@@ -254,6 +254,8 @@ export class Hud {
   /** Under the Floor line: "I: spend XP" at a fire while the local Player can afford an Upgrade (`canSpendXp`). */
   private readonly hint = document.createElement('div');
   private readonly stats = document.createElement('div');
+  /** A developer view's line under the stats (the footsteps' readout); hidden when there is none. */
+  private readonly devLine = document.createElement('div');
   private frames = 0;
   private statsAt = 0;
   private fps = 0;
@@ -327,6 +329,8 @@ export class Hud {
     this.top.append(this.sides[0]!, centre, this.sides[1]!);
     this.banner.className = 'hud-banner';
     this.stats.className = 'hud-stats';
+    this.devLine.className = 'hud-dev';
+    this.devLine.hidden = true;
     this.crosshair.className = 'hud-crosshair';
     const bars = [document.createElement('div'), document.createElement('div')];
     bars.forEach((bar, i) => (bar.className = `hud-letterbox hud-letterbox-${i}`));
@@ -345,7 +349,7 @@ export class Hud {
     this.delverMap.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.stats, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.stats, this.devLine, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
@@ -512,6 +516,12 @@ export class Hud {
       this.banner.classList.remove('visible');
       this.bannerUntil = 0;
     }
+  }
+
+  /** A developer view's line of text under the stats (null: none). */
+  setDevLine(text: string | null): void {
+    this.devLine.hidden = text === null;
+    if (text !== null && this.devLine.textContent !== text) this.devLine.textContent = text;
   }
 
   /**
