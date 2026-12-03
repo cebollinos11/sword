@@ -24,7 +24,7 @@
   "tierRooms": [7, 10, 20],
   "restEvery": 2,
   "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30 },
-  "prefabsPerFloor": 4,
+  "prefabsPerFloor": 8,
   "rarityMix": { "common": 2, "uncommon": 1, "rare": 1 },
   "sizeHp": [20, 150],
   "skillTints": { "Easy": "#8e8e8e", "Beginner": "#8e8e8e", "Normal": "#b3261e", "Skilled": "#b3261e", "Hard": "#1c1c1c", "Expert": "#1c1c1c" },

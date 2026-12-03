@@ -79,7 +79,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
         patrol: [template(['Expert', 2], ['Beginner', 2]), template(['Expert', 1], ['Skilled', 2], ['Beginner', 2]), template(['Expert', 3])],
       },
     ]);
-    expect(prefabsPerFloor).toBe(4);
+    expect(prefabsPerFloor).toBe(8);
     expect(sizeHp).toEqual([20, 150]);
     // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man) join from tier 2 on; the Goblin, the weakest, leaves after tier 2.
     expect(troops.filter((p) => p.minTier !== 1).map((p) => [p.name, p.minTier])).toEqual([['Bruiser', 2], ['Uruk', 2], ['Ork', 2], ['Tin Man', 2], ['Croc', 2]]);
