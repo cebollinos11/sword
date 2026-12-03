@@ -39,6 +39,7 @@ export interface RoomInvite {
 type Screen = 'title' | 'online' | 'settings' | 'controls' | 'connecting' | 'lobby' | 'pause';
 
 import { getLookSensitivity, setLookSensitivity, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../controllers/lookSensitivity';
+import { footstepsEnabled, setFootstepsEnabled } from '../audio/footstepsSetting';
 import { getMasterVolume, setMasterVolume } from '../audio/volume';
 import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
@@ -51,6 +52,7 @@ const SIZE_STORAGE_KEY = 'sword.size';
 const NAME_STORAGE_KEY = 'sword.name';
 const COLLIDERS_STORAGE_KEY = 'sword.colliders';
 const VIEW_CONES_STORAGE_KEY = 'sword.viewCones';
+const FOOTSTEPS_STORAGE_KEY = 'sword.footsteps';
 
 
 function stored(key: string): string | null {
@@ -176,6 +178,8 @@ export class Menu {
   colliders: boolean = devMode() && stored(COLLIDERS_STORAGE_KEY) === '1';
   /** Draw the Warband Soldiers' view cones on a Delver Floor (a developer view: only with ?dev=1; on unless turned off). */
   viewCones: boolean = devMode() && stored(VIEW_CONES_STORAGE_KEY) !== '0';
+  /** Dev mode only: each footstep the audio plays drawn as a ring on the ground (off unless turned on). */
+  footsteps: boolean = devMode() && stored(FOOTSTEPS_STORAGE_KEY) === '1';
   /** The broker URL as typed (blank = the public PeerJS broker). */
   broker: string = storedBroker();
 
@@ -427,6 +431,17 @@ export class Menu {
     return b;
   }
 
+  /** Footsteps toggle (on by default): every footstep sound played or none, from the next step on; remembered. */
+  private footstepSoundsItem(): HTMLButtonElement {
+    const on = footstepsEnabled();
+    const b = this.navItem(`Footstep Sounds: ${on ? 'On' : 'Off'}`, on ? 'Steps heard, near and far' : 'No footstep sounds', () => {
+      setFootstepsEnabled(!footstepsEnabled());
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  }
+
   /** Damage Numbers toggle (on by default): the damage a Fighter takes floats over it, drawn or not from the next frame on; remembered. */
   private damageNumbersItem(): HTMLButtonElement {
     const on = damageNumbersEnabled();
@@ -482,6 +497,18 @@ export class Menu {
       this.render();
     });
     b.setAttribute('aria-pressed', String(this.viewCones));
+    return b;
+  }
+
+  /** Toggles the footstep rings (docs/plans/footsteps.md, Stage 5); stays on this screen. Null without ?dev=1. */
+  private footstepsItem(): HTMLButtonElement | null {
+    if (!devMode()) return null;
+    const b = this.navItem(`Show Footsteps: ${this.footsteps ? 'On' : 'Off'}`, 'A ring where each footstep you hear fell, coloured by pace', () => {
+      this.footsteps = !this.footsteps;
+      store(FOOTSTEPS_STORAGE_KEY, this.footsteps ? '1' : null);
+      this.render();
+    });
+    b.setAttribute('aria-pressed', String(this.footsteps));
     return b;
   }
 
@@ -782,6 +809,7 @@ export class Menu {
     nav.append(this.volumeItem());
     nav.append(this.sensitivityItem());
     nav.append(this.goreItem());
+    nav.append(this.footstepSoundsItem());
     nav.append(this.damageNumbersItem());
     nav.append(this.dustItem());
     nav.append(this.clutterItem());
@@ -789,6 +817,8 @@ export class Menu {
     if (colliders) nav.append(colliders);
     const cones = this.viewConesItem();
     if (cones) nav.append(cones);
+    const footsteps = this.footstepsItem();
+    if (footsteps) nav.append(footsteps);
     if (online && host) nav.append(this.navItem('Back to Lobby', 'End the Match for everyone, keep the Room', () => this.handlers.onBackToLobby()));
     const leave = !online ? 'Quit to title' : host ? 'Close Room' : 'Leave Room';
     nav.append(this.navItem(leave, online ? 'Everyone else is told you left' : 'Leave this Skirmish', () => this.handlers.onQuit(), 'danger'));

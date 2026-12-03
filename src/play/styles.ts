@@ -16,6 +16,7 @@ const CSS = `
 .hud-delver-map[hidden] { display: none; }
 @media (max-width: 640px) { .hud-delver-map canvas { width: 100px !important; height: 100px !important; } }
 .hud-stats { position: absolute; top: 0.3rem; right: 0.5rem; font-size: 0.85rem; opacity: 0.7; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; }
+.hud-dev { position: absolute; top: 1.5rem; right: 0.5rem; font-size: 0.8rem; opacity: 0.8; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; white-space: pre; text-align: right; }
 .hud-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.6rem; }
 .hud-team { flex: 1; max-width: 15rem; display: flex; flex-direction: column; gap: calc(var(--px) * 3); }
 .hud-fighter { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.4rem; transition: opacity 300ms steps(4, end); }
@@ -83,7 +84,7 @@ const CSS = `
 .hud-menu { pointer-events: auto; position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
   width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; opacity: 0.85; }
 .hud-menu:hover { opacity: 1; }
-@media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats { right: 3rem; } }
+@media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats, .hud-dev { right: 3rem; } }
 .hud-crosshair { position: absolute; top: 50%; left: 50%; width: var(--px); height: var(--px); margin: calc(var(--px) * -0.5) 0 0 calc(var(--px) * -0.5); background: #fff; box-shadow: 0 0 0 var(--px) #000; }
 .hud-letterbox { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transform: scaleY(0); transition: transform 350ms steps(4, end); }
 .hud-letterbox-0 { top: 0; transform-origin: top; }

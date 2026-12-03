@@ -270,6 +270,12 @@ function flightProgress(gait: GaitState): number {
   return since / (since + left);
 }
 
+/** A Fighter crouched this far (0..1) or further steps as `crouch` (`StepEvent.pace`). */
+export const CROUCHED = 0.5;
+
+/** The distance (m) over the ground between two points. */
+const across = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.z - a.z);
+
 /** Wrap a yaw difference into (-π, π]. */
 function wrapYaw(a: number): number {
   return a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
@@ -313,7 +319,7 @@ export function updateGait(before: FighterState, after: FighterState, fighter: n
     const t = f.step.tick + 1;
     if (t >= f.step.ticks) {
       next[foot] = { planted: ahead[foot], y: ground(ahead[foot]), step: null };
-      emit({ type: 'Step', fighter, foot, position: ahead[foot] });
+      emit({ type: 'Step', fighter, foot, position: ahead[foot], pace: after.crouch >= CROUCHED ? 'crouch' : 'walk', stride: across(f.planted, ahead[foot]) });
     } else {
       // Aim where the foot will belong when it lands, so it holds still in the world while the body keeps a steady pace.
       const target = belongs(f.step.ticks - t)[foot];
@@ -404,7 +410,7 @@ function runGait(gait: GaitState, after: FighterState, body: BodyMotion, squareU
     const t = f.step.tick + 1;
     if (t >= f.step.ticks) {
       next[foot] = { planted: now[foot], y: ground(now[foot]), step: null };
-      emit({ type: 'Step', fighter, foot, position: now[foot] });
+      emit({ type: 'Step', fighter, foot, position: now[foot], pace: 'run', stride: across(f.planted, now[foot]) });
     } else {
       const target = landing(f.step.ticks - t)[foot];
       next[foot] = { planted: f.planted, y: f.y, step: { ...f.step, tick: t, target, y: ground(target) } };

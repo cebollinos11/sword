@@ -11,6 +11,9 @@ import { clamp } from '../math';
 export interface Ears {
   readonly position: Vec3;
   readonly right: { readonly x: number; readonly z: number };
+  /** The Fighter whose ears these are, and its Team: its own footsteps play quietly, its allies' under its enemies' (`footstepHearing`). */
+  readonly fighter?: number;
+  readonly team?: number;
 }
 
 /** How one sound plays from where it is: its level (0 silent … 1), pan (-1 left … 1 right), low-pass cutoff (Hz, null for none) and extra reverb send. */
@@ -26,6 +29,9 @@ export const CHEST = 1.2;
 
 /** A sound with no place, or no ears to hear it from: as it always played. */
 export const UNPLACED: Placement = { gain: 1, pan: 0, cutoff: null, wet: 0 };
+
+/** Below this gain a placed sound is not played at all. */
+export const INAUDIBLE = 0.005;
 
 /** The top of hearing: a cutoff here is no muffle at all. */
 const OPEN = 20000;

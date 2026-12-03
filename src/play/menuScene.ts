@@ -38,6 +38,9 @@ export class MenuScene {
     damageNumbers.clear();
     spottedMarks.clear();
     renderer.viewCones.hide();
+    renderer.footstepRings.hide();
+    this.shell.audio.watchSteps(null);
+    this.shell.hud.setDevLine(null);
     partyTags.root.hidden = true;
     renderer.setPickups([]);
     const { match, me, bodies: chosen } = this.previewMatch();

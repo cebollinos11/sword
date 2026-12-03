@@ -29,6 +29,7 @@ import {
   type ScriptRun,
   type SimEvent,
   type Vec3,
+  CROUCHED,
 } from './index';
 
 const tuning = loadTuningData();
@@ -637,6 +638,13 @@ describe('Gait: a Sheathed run', () => {
     }
   });
 
+  it('every footfall of a run is a run step', () => {
+    const run = runScript(tuning, sheathedAt(true, open), [walk(120, FORWARD)], 120);
+    const late = steps(run).filter((e) => e.tick > 40);
+    expect(late.length).toBeGreaterThan(4);
+    for (const e of late) expect(e.pace).toBe('run');
+  });
+
   it('a run is deterministic and survives a snapshot mid-stride', () => {
     const script: Track[] = [walk(80, { x: 0.3, z: 1 })];
     const whole = runScript(tuning, sheathedAt(true, open), script, 80);
@@ -645,5 +653,30 @@ describe('Gait: a Sheathed run', () => {
     let s = restore(snapshot(mid));
     for (let t = 37; t < 80; t++) s = step(s, [intentAt(script[0]!, t)], tuning);
     expect(hashState(s)).toBe(hashState(whole.final));
+  });
+});
+
+describe('Gait: the pace of each step', () => {
+  it('walking, each step is a walk step that carries the foot a stride', () => {
+    const run = runDuel(tuning, { ...lone, a: walk(120, { x: 0, z: 1 }), ticks: 120 });
+    const late = steps(run).filter((e) => e.tick > 30);
+    expect(late.length).toBeGreaterThan(4);
+    for (const e of late) {
+      expect(e.pace).toBe('walk');
+      expect(e.stride).toBeGreaterThan(0.4);
+    }
+  });
+
+  it('crouched past half, each step is a crouch step', () => {
+    const run = runDuel(tuning, { ...lone, a: hold(120, { move: { x: 0, z: 1 }, crouch: true }), ticks: 120 });
+    const crouched = steps(run).filter((e) => run.states[e.tick]!.fighters[0]!.crouch >= CROUCHED);
+    expect(crouched.length).toBeGreaterThan(4);
+    for (const e of crouched) expect(e.pace).toBe('crouch');
+  });
+
+  it('turning in place, the steps are short: a shuffle, not a stride', () => {
+    const run = runDuel(tuning, { ...lone, a: hold(60, { face: Math.PI / 2 }), ticks: 60 });
+    expect(steps(run).length).toBeGreaterThanOrEqual(2);
+    for (const e of steps(run)) expect(e.stride).toBeLessThan(0.3);
   });
 });

@@ -115,3 +115,25 @@ blood spray strikes the floor or a Wall.
 |---|---|---|
 | `splatter-0` | blood-splatter-122253 | Universfield |
 | `splatter-1` | swing_blood_splatter-88039 | freesound_community |
+
+## Footsteps
+
+Footstep recordings supplied by the game's author as CC0 1.0 (public domain,
+no attribution required), credited here anyway. Mixed to mono, resampled to
+44.1 kHz, high-passed at 30 Hz, trimmed of trailing silence with a short fade,
+loudness-matched (each footfall to the same RMS, peaks at most -1 dBFS) and
+re-encoded as mp3; nothing else was changed. Each set is one Body's footing
+(`audio.steps.footing` in `data/audio.json`), whatever the floor.
+
+| Files | Original |
+|---|---|
+| `step-pavement-0`…`step-pavement-4` | PavementTiles_Mono_01–05 |
+| `step-tile-0`…`step-tile-4` | Tile_Mono_01–05 |
+| `step-parquet-0`…`step-parquet-4` | Parquet_Floor_Mono_01–05 |
+| `step-linoleum-0`…`step-linoleum-4` | Linoleum_Mono_01–05 |
+| `step-rubber-0`…`step-rubber-4` | Rubber_01–05 |
+| `step-plastic-0`…`step-plastic-4` | Plastic_001–005 |
+| `step-boots-0`…`step-boots-4` | BootsLinoleum_01–05 |
+
+An armoured Body's kit jingles over its steps with the `armor` clips above,
+pitched up.

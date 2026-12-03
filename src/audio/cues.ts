@@ -7,7 +7,7 @@
  * ending come from the Match's own events.
  */
 import { clamp } from '../math';
-import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type Vec3 } from '../sim';
+import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
 import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
@@ -126,6 +126,32 @@ export interface BodyFallCue extends Placed {
   readonly sound: 'BodyFall';
   readonly fighter: number;
   readonly surface: Surface;
+}
+
+/**
+ * A Fighter's foot came down (docs/plans/footsteps.md), heard from where it landed. No floor material: a step sounds the same on any floor.
+ * How loud and how far it carries is its `pace`'s (`audio.steps`), quieter for the listener's own steps and its allies' (`footstepHearing`).
+ */
+export interface FootstepCue extends Placed {
+  readonly sound: 'Footstep';
+  /** Whose foot: a Fighter's (from its Gait's `Step`), or a Crowd Soldier's (`crowdSteps`, which have no Gait). */
+  readonly fighter?: number;
+  /** The Warband Soldier stepping, in the Crowd or promoted (then `fighter` too): its steps count in the Crowd's budget. */
+  readonly soldier?: number;
+  /** The stepper's Team, to tell an ally's steps from an enemy's; absent when not known. */
+  readonly team?: number;
+  /** A further multiple of its level: a big Warband's few heard steps, or a chasing one's (`crowdSteps`). Absent: 1. */
+  readonly level?: number;
+  readonly foot: 'left' | 'right';
+  readonly pace: StepPace;
+  /** How far (m) the foot moved: under `audio.steps.scuff` it is a scuff (a turn in place, a shuffle). */
+  readonly stride: number;
+  /** Heard past a Wall, or from another level, from where the ears were (`stepOcclusion`): quieter and duller. Absent: in the open. */
+  readonly occluded?: 'wall' | 'level';
+  /** The stepper's bulk: its Size's height × thickness (1, or absent: the standard body). A bigger body steps lower and louder. */
+  readonly bulk?: number;
+  /** The Body the stepper is drawn as, for its footing (`audio.steps.footing`): filled in by `SimAudio`, like a Voice's. */
+  readonly body?: string;
 }
 
 /** A Fighter jumped. */
@@ -277,6 +303,7 @@ export type SoundCue =
   | KickCue
   | KnockdownCue
   | BodyFallCue
+  | FootstepCue
   | JumpCue
   | LandCue
   | DeathCue
@@ -417,6 +444,20 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'DaggerStuck':
         cues.push({ sound: 'Thunk', point: e.point, surface, at: e.point });
         break;
+      case 'Step': {
+        const f = fighter(e.fighter);
+        cues.push({
+          sound: 'Footstep',
+          fighter: e.fighter,
+          ...(f && { team: f.team }),
+          foot: e.foot,
+          pace: e.pace,
+          stride: e.stride,
+          ...(f?.size && { bulk: f.size.height * f.size.thick }),
+          at: f && { x: e.position.x, y: f.y, z: e.position.z },
+        });
+        break;
+      }
       case 'Jump':
         cues.push({ sound: 'Jump', fighter: e.fighter, surface, at: body(e.fighter) });
         break;

@@ -16,7 +16,8 @@
  *  - CrowdBlow, CrowdFall: a blow on a Soldier near the Player, a falling Soldier's cry; and the Crowd's din (`setCrowd`):
  *    war cries swelling with the fighting heard, from where it is.
  * Where a recorded stock clip fits a cue (see `stockFor`), that plays instead once it has loaded. A cry, a groan of pain, a call on spotting
- * the party is said in its speaker's Voice (`speechFor`, docs/plans/voices.md), one line at a time per speaker.
+ * the party is said in its speaker's Voice (`speechFor`, docs/plans/voices.md), one line at a time per speaker. A footstep plays a recorded
+ * footfall in its stepper's footing (`stepSound`, docs/plans/footsteps.md), on a steps bus that ducks under the fight's blows.
  * A sound placed in the world (`Placed.at`) is heard from the ears (`setEars`): quieter, muffled and wetter
  * the further off, panned to its side, and not played at all past the hearing range (Tuning Data `audio`).
  * Everything passes through a small room reverb and a compressor, then the player's master volume (`volume.ts`). In slow motion (`setSpeed`)
@@ -26,6 +27,7 @@ import type { Direction } from '../sim';
 import type {
   BlockCue,
   BodyFallCue,
+  FootstepCue,
   ClatterCue,
   DeathCue,
   DrawCue,
@@ -45,14 +47,15 @@ import type { AudioTuning } from '../tuning';
 import type { Vec3 } from '../sim';
 import { crowdDin, pickFighting, SILENT_DIN, type Din } from './crowdDin';
 import type { SoundPlayer } from './listener';
-import { placement, UNPLACED, type Ears, type Placement } from './spatial';
+import { TokenBucket } from './stepGate';
+import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { masterVolumeGain, onMasterVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
 import { allVoiceClips, speechFor } from './voices';
+import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
+import { allFootingClips } from '../tuning';
 
 const MASTER_GAIN = 0.55;
-/** A placed sound quieter than this is too far off to bother playing. */
-const INAUDIBLE = 0.005;
 /** Seconds between updates of the Crowd's din (its war cries). */
 const DIN_EVERY = 0.1;
 /** How loud each war cry in the din plays (before distance). */
@@ -95,6 +98,14 @@ const voiceFile = (name: string) => `sfx/${name}.mp3`;
 
 /** A random factor within ±`amount` of 1. */
 const vary = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
+/** A random level factor within ±`db` decibels. */
+const varyDb = (db: number) => 10 ** (((Math.random() * 2 - 1) * db) / 20);
+
+/** How much of a footstep goes into the room, and how long after the foot an armoured Body's kit jingles (s). */
+const STEP_WET = 0.08;
+const ARMOUR_LAG = 0.015;
+/** Seconds the steps take to duck under a blow. */
+const DUCK_ATTACK = 0.01;
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
 
 /** An enveloped oscillator. Times are seconds after the sound starts. */
@@ -140,6 +151,10 @@ export class WebAudioPlayer implements SoundPlayer {
   private ctx: AudioContext | null = null;
   private dry: GainNode | null = null;
   private reverb: ConvolverNode | null = null;
+  /** The steps' own way into `dry` and `reverb`, which ducks under the fight's blows; `stepping` while a footstep is being played. */
+  private stepsDry: GainNode | null = null;
+  private stepsWet: GainNode | null = null;
+  private stepping = false;
   private noise: AudioBuffer | null = null;
   /** Loaded stock clips by file, and the variant of each clip set played last (so it is not played twice running). */
   private readonly clips = new Map<string, AudioBuffer>();
@@ -157,7 +172,7 @@ export class WebAudioPlayer implements SoundPlayer {
   private din: Din = SILENT_DIN;
   private shoutDebt = 0;
   /** Rate limits (sounds a second) on the Crowd's blows and cries: each kind's tokens, and when they were last topped up. */
-  private readonly tokens = new Map<string, { n: number; at: number }>();
+  private readonly tokens = new Map<string, TokenBucket>();
   /** When (context seconds) the last Warband's "I found you" call was played. */
   private spottedAt = -Infinity;
   /** What each speaker is saying (its level, to fade it out, and when it ends), and when each last cried out in pain. */
@@ -207,7 +222,11 @@ export class WebAudioPlayer implements SoundPlayer {
     const ctx = this.context();
     if (!ctx || ctx.state !== 'running') return;
     let place = UNPLACED;
-    if (this.hearing && 'at' in cue) {
+    if (this.hearing && cue.sound === 'Footstep') {
+      // Its budget (the Crowd's footfalls a second) was spent in front of this player, by the `StepGate`.
+      place = footstepHearing(cue, this.ears, this.hearing.steps);
+    }
+    else if (this.hearing && 'at' in cue) {
       const crowd = cue.sound === 'CrowdBlow' || cue.sound === 'CrowdFall';
       place = placement(cue.at, this.ears, crowd ? this.hearing.crowd : this.hearing, cue.flat);
       if (crowd && !this.crowdAllows(cue, place)) return;
@@ -218,11 +237,14 @@ export class WebAudioPlayer implements SoundPlayer {
       if (ctx.currentTime - this.spottedAt < (this.hearing?.spottedGap ?? 0)) return;
       this.spottedAt = ctx.currentTime;
     }
+    if (DUCKS_STEPS.has(cue.sound)) this.duckSteps();
     this.place = place;
+    this.stepping = cue.sound === 'Footstep';
     try {
       this.sound(cue);
     } finally {
       this.place = UNPLACED;
+      this.stepping = false;
     }
   }
 
@@ -257,6 +279,10 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.knockdown();
       case 'BodyFall':
         return this.bodyFall(cue);
+      case 'Footstep':
+        // The recorded footfall of its stepper's footing; synthesised until the clips have loaded.
+        if (this.stepClip(cue)) return;
+        return this.footstep(cue);
       case 'Jump':
         return this.jump(cue.surface);
       case 'Land':
@@ -360,14 +386,9 @@ export class WebAudioPlayer implements SoundPlayer {
 
   /** A token bucket of `perSecond` (holding at most one second's worth): spends one if there is one. */
   private take(kind: string, perSecond: number): boolean {
-    const now = this.ctx!.currentTime;
-    const b = this.tokens.get(kind) ?? { n: perSecond, at: now };
-    b.n = Math.min(perSecond, b.n + (now - b.at) * perSecond);
-    b.at = now;
-    this.tokens.set(kind, b);
-    if (b.n < 1) return false;
-    b.n--;
-    return true;
+    let b = this.tokens.get(kind);
+    if (!b) this.tokens.set(kind, (b = new TokenBucket(() => perSecond)));
+    return b.take(this.ctx!.currentTime);
   }
 
   /** One clip of the din (a war cry) from a fighting Soldier (a louder-heard one likelier), heard from there, at a rate in [lo, hi). */
@@ -407,6 +428,10 @@ export class WebAudioPlayer implements SoundPlayer {
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = roomImpulse(ctx);
     this.reverb.connect(comp);
+    this.stepsDry = ctx.createGain();
+    this.stepsDry.connect(this.dry);
+    this.stepsWet = ctx.createGain();
+    this.stepsWet.connect(this.reverb);
     // Three seconds of white noise, read from a random offset by every noise-based sound.
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -424,6 +449,8 @@ export class WebAudioPlayer implements SoundPlayer {
     }
     // Every Voice Pack's lines, too.
     if (this.hearing) for (const name of allVoiceClips(this.hearing.voices)) files.add(voiceFile(name));
+    // And every footstep pack's.
+    if (this.hearing) for (const name of allFootingClips(this.hearing.steps.footing)) files.add(voiceFile(name));
     for (const file of files) {
       fetch(`${import.meta.env.BASE_URL}${file}`)
         .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`${file}: ${res.status}`))))
@@ -486,10 +513,10 @@ export class WebAudioPlayer implements SoundPlayer {
       out.connect(p);
       out = p;
     }
-    out.connect(this.dry!);
+    out.connect(this.stepping ? this.stepsDry! : this.dry!);
     const send = ctx.createGain();
     send.gain.value = Math.min(1, (wet + place.wet) * this.roomBoost);
-    out.connect(send).connect(this.reverb!);
+    out.connect(send).connect(this.stepping ? this.stepsWet! : this.reverb!);
     return g;
   }
 
@@ -788,6 +815,89 @@ export class WebAudioPlayer implements SoundPlayer {
     this.footfall(out, cue.surface, 1);
     this.tone(out, { freq: 95 * vary(0.08), to: 36, dur: 0.22 + 0.15 * s, peak: 0.9 * s, attack: 0.005 });
     this.knock(out, cue.surface, s);
+  }
+
+  /**
+   * A footstep (docs/plans/footsteps.md), the same on any floor; its level and place come from `footstepHearing`. The stand-in while the
+   * recorded footfalls load (`stepClip`): a heel and a toe for a walk, a harder strike with a rattle of kit for a run, a soft roll of the foot
+   * and cloth for a crouch, a scrape for a scuff. The left foot is a shade higher than the right, so a walk has a gait to it.
+   */
+  private footstep(cue: FootstepCue): void {
+    const scuff = cue.stride < (this.hearing?.steps.scuff ?? 0);
+    const out = this.bus(0.08, 1);
+    const p = vary(0.08) * (cue.foot === 'left' ? 1.04 : 1);
+    if (scuff) {
+      this.hiss(out, { filter: 'bandpass', freq: 1500 * p, to: 700, q: 1.2, dur: 0.11, peak: 0.5, attack: 0.012 });
+      return;
+    }
+    switch (cue.pace) {
+      case 'crouch':
+        this.hiss(out, { filter: 'lowpass', freq: 650 * p, q: 0.7, dur: 0.14, peak: 0.7, attack: 0.025 });
+        this.hiss(out, { filter: 'bandpass', freq: 2600 * p, q: 0.8, at: 0.02, dur: 0.11, peak: 0.15, attack: 0.03 });
+        break;
+      case 'walk':
+        // Heel, then toe.
+        this.tone(out, { freq: 125 * p, to: 70, dur: 0.07, peak: 0.55, attack: 0.002 });
+        this.hiss(out, { filter: 'bandpass', freq: 900 * p, q: 1.2, dur: 0.05, peak: 0.55, attack: 0.002 });
+        this.hiss(out, { filter: 'highpass', freq: 2200 * p, q: 0.8, at: 0.05, dur: 0.035, peak: 0.2, attack: 0.002 });
+        break;
+      case 'run':
+        this.tone(out, { freq: 105 * p, to: 55, dur: 0.08, peak: 0.85, attack: 0.001 });
+        this.hiss(out, { filter: 'bandpass', freq: 1200 * p, q: 1, dur: 0.045, peak: 0.75, attack: 0.001 });
+        // Kit jolting with the stride.
+        this.hiss(out, { filter: 'highpass', freq: 4200, q: 0.7, at: 0.015, dur: 0.06, peak: 0.12, attack: 0.004 });
+        break;
+    }
+  }
+
+  /** Plays `cue`'s recorded footfall (`stepSound`), with the armour layer over it; false when its clip has not loaded. */
+  private stepClip(cue: FootstepCue): boolean {
+    const steps = this.hearing?.steps;
+    const s = steps && stepSound(cue, steps);
+    if (!s) return false;
+    const f = steps.footing;
+    const level = s.level * varyDb(f.levelJitter);
+    if (!this.oneOf(s.clips, s.rate * vary(f.jitter), level, s.muffle, 0)) return false;
+    if (s.armour) this.oneOf(s.armour.clips, s.armour.rate * vary(2 * f.jitter), level * s.armour.level, s.muffle, ARMOUR_LAG);
+    return true;
+  }
+
+  /** One of `clips` (never the one this list played last), at `rate` and `level`, low-passed to `muffle` Hz; false if it has not loaded. */
+  private oneOf(clips: readonly string[], rate: number, level: number, muffle: number | null, at: number): boolean {
+    const ctx = this.ctx!;
+    const last = this.lastLine.get(clips);
+    const fresh = clips.length > 1 && last !== undefined ? clips.filter((c) => c !== last) : clips;
+    const name = pick(fresh);
+    const buffer = this.clips.get(voiceFile(name));
+    if (!buffer) return false;
+    this.lastLine.set(clips, name);
+    const r = rate * this.deepen;
+    const out = this.bus(STEP_WET, level, 0, buffer.duration / r);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = r;
+    if (muffle !== null) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = muffle;
+      src.connect(lp).connect(out);
+    } else src.connect(out);
+    src.start(ctx.currentTime + at * this.stretch);
+    return true;
+  }
+
+  /** A blow lands: the steps duck to `audio.steps.duck.gain` at once and come back over its `seconds`, so in a fight the fight is heard. */
+  private duckSteps(): void {
+    const duck = this.hearing?.steps.duck;
+    const ctx = this.ctx;
+    if (!duck || !ctx || !this.stepsDry || !this.stepsWet) return;
+    const t = ctx.currentTime;
+    for (const g of [this.stepsDry, this.stepsWet]) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(duck.gain, t + DUCK_ATTACK);
+      g.gain.setTargetAtTime(1, t + DUCK_ATTACK, (duck.seconds * this.stretch) / 3);
+    }
   }
 
   /** A foot coming down on `surface`. */

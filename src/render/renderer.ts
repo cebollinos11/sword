@@ -19,6 +19,7 @@ import { WhirlwindEffects } from './whirlwindView';
 import { ShaderWarmUp } from './warmUp';
 import { arenaTuning } from '../sim/delver';
 import { ViewCones } from './viewCones';
+import { FootstepRings } from './footstepRings';
 
 /** The Tuning Data a Match on Arena `name` is played with (it holds the Arena), and the Arena's Layout if it is generated. */
 export type ArenaWorld = (name: string) => { readonly tuning: TuningData; readonly layout?: Layout };
@@ -89,6 +90,8 @@ export class Renderer {
   private readonly delverMarks = new DelverMarks();
   /** The Warband Soldiers' view cones on a Delver Floor (a developer view; the game loop feeds and hides it). */
   readonly viewCones = new ViewCones();
+  /** The footsteps the audio played, as rings on the ground (a dev view, `?dev=1`, Show Footsteps). */
+  readonly footstepRings = new FootstepRings();
   private delver: DelverMarksView | null = null;
   private readonly pickupMarks: PickupMarks;
   private pickups: readonly PickupView[] = [];
@@ -122,6 +125,7 @@ export class Renderer {
     this.stage.scene.add(this.delverMarks.root);
     this.stage.scene.add(this.pickupMarks.root);
     this.stage.scene.add(this.viewCones.root);
+    this.stage.scene.add(this.footstepRings.root);
   }
 
   /**

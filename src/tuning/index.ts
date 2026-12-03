@@ -38,6 +38,7 @@ import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
+import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey } from './motion';
 import { parseWeapon, weaponFileName, type WeaponTuning } from './weapon';
@@ -48,6 +49,7 @@ export { TuningDataError } from './validate';
 export { clampSize, isSize, isStandardSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
 export { GAIT_FIELDS, type GaitTuning } from './gait';
 export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voice, type VoiceLine, type VoicePack, type VoiceTuning } from './voices';
+export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
 export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS } from './relics';
@@ -328,6 +330,84 @@ export interface CrowdHearing extends Hearing {
   readonly shouts: number;
 }
 
+/** A footfall's pace (the Simulation's `StepPace`): crouched, walking or running. */
+export type StepPaceName = 'crouch' | 'walk' | 'run';
+export const STEP_PACES: readonly StepPaceName[] = ['crouch', 'walk', 'run'];
+
+/**
+ * Footsteps (docs/plans/footsteps.md): how far they carry (their own Hearing, shorter than the fight's), how loud each pace is and how much
+ * further or nearer it carries, and how a Fighter's own and its allies' steps sit under its enemies'.
+ */
+export interface StepHearing extends Hearing {
+  /** Each pace's loudness (before distance). */
+  readonly levels: Readonly<Record<StepPaceName, number>>;
+  /** Each pace's reach: a multiple of `far` (`near` stays), so a run carries further than a walk and a crouch hardly at all. */
+  readonly reach: Readonly<Record<StepPaceName, number>>;
+  /** The listener's own steps play at this share of their level, centred and dry: for the feel of moving, not to tell anyone where. */
+  readonly own: number;
+  /** An ally's steps (a Fighter of the listener's Team) play at this share, so they never mask an enemy's. */
+  readonly ally: number;
+  /** Of the listener's moving allies, only this many nearest are heard (0: none): a party following you is not a patter of feet. */
+  readonly allies: number;
+  /** A step that moved the foot less than this (m) is a scuff (a turn in place, a shuffle): played at `scuffLevel` of its pace. */
+  readonly scuff: number;
+  readonly scuffLevel: number;
+  /** Of each stepper's audible steps, only every this-many-th plays (1: all, 2: half): fewer steps, every walker still heard. */
+  readonly every: number;
+  /** A Fighter's step plays only while its body moves: not a turn in place, the feet settling after a stop, or footwork under a blow. */
+  readonly moving: StepMoving;
+  /** A Delver Floor's unpromoted Warband Soldiers' steps (docs/plans/footsteps.md, Stage 2). */
+  readonly crowd: CrowdStepHearing;
+  /** A step behind a Wall or on another level from the ears (Stage 3): quieter and duller, so the next room sounds like the next room. */
+  readonly occluded: StepOcclusion;
+  /** Which recorded footfalls each Body steps with, and how a pace and a Size change them (Stage 4). */
+  readonly footing: FootingTuning;
+  /** A clash or a Hit ducks the steps for a moment, so in a fight the fight is heard (Stage 4). */
+  readonly duck: StepDuck;
+}
+
+/**
+ * A Fighter's step is heard only if its body moved at least `speed` (m/s, over the ground) over the last `seconds`; in a fighting action (an
+ * Attack, a Block, a Stagger, a Kick…) at least `fighting`, so the feet shifting under a blow are not heard, a lunge or a stride in is.
+ */
+export interface StepMoving {
+  readonly speed: number;
+  readonly fighting: number;
+  readonly seconds: number;
+}
+
+/** How the steps duck under the fight: to `gain` of their level at once, back over about `seconds`. */
+export interface StepDuck {
+  readonly gain: number;
+  readonly seconds: number;
+}
+
+/** How a step heard past a Wall, or from another level, is changed. */
+export interface StepOcclusion {
+  /** Its level is multiplied by this. */
+  readonly gain: number;
+  /** It is low-passed to this frequency (Hz) at most, however near. */
+  readonly muffle: number;
+  /** From another level (above or below), this much more of it goes into the room's reverb: dull and roomy. */
+  readonly wet: number;
+}
+
+/** How a Delver Floor's Crowd Soldiers, which have no Gait, are given footsteps, and how few of them are heard. */
+export interface CrowdStepHearing {
+  /** A Soldier's foot comes down each time it walks this far (m): a Fighter's at the Crowd's walk speed. */
+  readonly stride: number;
+  /** Only Soldiers within this distance (m, flat) of the ears step. */
+  readonly range: number;
+  /** Of each Warband, only this many of its moving Soldiers nearest the ears step. */
+  readonly perWarband: number;
+  /** A Warband moving more Soldiers than `perWarband` steps louder, up to this multiple: a big patrol sounds heavier, not like a crowd. */
+  readonly mass: number;
+  /** At most this many Crowd footfalls a second over the whole Floor, the nearest first. */
+  readonly perSecond: number;
+  /** A chasing Warband's steps sound as a run (its reach too) and this much louder: a hunt, not a patrol. */
+  readonly hurry: number;
+}
+
 /**
  * How the fight's sounds carry from where they happen to the Player's ears (the Fighter's position, the
  * camera's facing): a Fighter's, and the Crowd's. Presentation only, like the camera: left out of the Tuning Data hash.
@@ -338,6 +418,8 @@ export interface AudioTuning extends Hearing {
   readonly spottedGap: number;
   /** Which Voice Pack each Body speaks with, and each pack's clips. */
   readonly voices: VoiceTuning;
+  /** Footsteps: how far each pace carries and how loud it is. */
+  readonly steps: StepHearing;
 }
 
 /**
@@ -981,7 +1063,81 @@ function parseAudio(au: Record<string, unknown>): AudioTuning {
     cries: nonNegativeNumber(cr, 'cries', 'audio.crowd'),
     shouts: nonNegativeNumber(cr, 'shouts', 'audio.crowd'),
   };
-  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices) };
+  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices), steps: parseSteps(au.steps) };
+}
+
+function parseSteps(raw: unknown): StepHearing {
+  const st = record(raw, 'audio.steps');
+  const hearing = parseHearing(st, 'audio.steps');
+  const perPace = (key: string, positive: boolean): Record<StepPaceName, number> => {
+    const r = record(st[key], `audio.steps.${key}`);
+    const out = {} as Record<StepPaceName, number>;
+    for (const pace of STEP_PACES) out[pace] = positive ? positiveNumber(r, pace, `audio.steps.${key}`) : nonNegativeNumber(r, pace, `audio.steps.${key}`);
+    return out;
+  };
+  const reach = perPace('reach', true);
+  for (const pace of STEP_PACES) {
+    if (hearing.far * reach[pace] <= hearing.near) throw new TuningDataError(`audio.steps: a ${pace} step's reach (far × ${reach[pace]}) must be beyond near (${hearing.near})`);
+  }
+  return {
+    ...hearing,
+    levels: perPace('levels', false),
+    reach,
+    own: nonNegativeNumber(st, 'own', 'audio.steps'),
+    ally: nonNegativeNumber(st, 'ally', 'audio.steps'),
+    allies: wholeSteps(st, 'allies'),
+    scuff: nonNegativeNumber(st, 'scuff', 'audio.steps'),
+    scuffLevel: nonNegativeNumber(st, 'scuffLevel', 'audio.steps'),
+    every: Math.max(1, wholeSteps(st, 'every')),
+    moving: parseStepMoving(record(st.moving, 'audio.steps.moving')),
+    crowd: parseCrowdSteps(record(st.crowd, 'audio.steps.crowd')),
+    occluded: parseStepOcclusion(record(st.occluded, 'audio.steps.occluded')),
+    footing: parseFooting(st.footing),
+    duck: parseStepDuck(record(st.duck, 'audio.steps.duck')),
+  };
+}
+
+function wholeSteps(st: Record<string, unknown>, key: string): number {
+  const n = nonNegativeNumber(st, key, 'audio.steps');
+  if (!Number.isInteger(n)) throw new TuningDataError(`audio.steps.${key} must be a whole number, got ${n}`);
+  return n;
+}
+
+function parseStepMoving(m: Record<string, unknown>): StepMoving {
+  const where = 'audio.steps.moving';
+  return { speed: nonNegativeNumber(m, 'speed', where), fighting: nonNegativeNumber(m, 'fighting', where), seconds: positiveNumber(m, 'seconds', where) };
+}
+
+function parseStepDuck(d: Record<string, unknown>): StepDuck {
+  const where = 'audio.steps.duck';
+  const gain = nonNegativeNumber(d, 'gain', where);
+  if (gain > 1) throw new TuningDataError(`${where}.gain must be at most 1 (it only quietens), got ${gain}`);
+  return { gain, seconds: positiveNumber(d, 'seconds', where) };
+}
+
+function parseStepOcclusion(oc: Record<string, unknown>): StepOcclusion {
+  const where = 'audio.steps.occluded';
+  const gain = nonNegativeNumber(oc, 'gain', where);
+  const wet = nonNegativeNumber(oc, 'wet', where);
+  if (gain > 1) throw new TuningDataError(`${where}.gain must be at most 1 (it only quietens), got ${gain}`);
+  if (wet > 1) throw new TuningDataError(`${where}.wet must be at most 1, got ${wet}`);
+  return { gain, muffle: positiveNumber(oc, 'muffle', where), wet };
+}
+
+function parseCrowdSteps(cr: Record<string, unknown>): CrowdStepHearing {
+  const where = 'audio.steps.crowd';
+  const perWarband = positiveNumber(cr, 'perWarband', where);
+  if (!Number.isInteger(perWarband)) throw new TuningDataError(`${where}.perWarband must be a whole number, got ${perWarband}`);
+  const mass = positiveNumber(cr, 'mass', where);
+  if (mass < 1) throw new TuningDataError(`${where}.mass must be at least 1, got ${mass}`);
+  return {
+    stride: positiveNumber(cr, 'stride', where),
+    range: nonNegativeNumber(cr, 'range', where),
+    perWarband,
+    mass,
+    perSecond: nonNegativeNumber(cr, 'perSecond', where),
+    hurry: positiveNumber(cr, 'hurry', where),
+  };
 }
 
 /** Each of `list` parsed (`where` `key[i]`), by name: a second of one name is an error. */

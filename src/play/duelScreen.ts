@@ -11,6 +11,8 @@ import { Vector3 } from 'three';
 import { firstPersonBlocked } from '../render/firstPerson';
 import { cameraForHeight, placeOrbitCamera, placeShotCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { pickupViews, type PickupView } from '../render/pickupView';
+import { footstepReadout } from '../render/footstepRings';
+import type { HeardStep } from '../audio';
 import { createDelverPilot, createTraitorPilot } from '../controllers';
 import { bossesBeaten } from '../sim/delverRun';
 import { lobbyLineup, runTuning, type Lobby, type LobbyState } from '../lobby';
@@ -283,16 +285,33 @@ export class DuelScreen implements MatchScreen {
     const goggles = mine?.inventory !== undefined && inventorySees(matchTuning, mine.inventory, 'viewCones');
     if ((menu.viewCones || goggles) && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z);
     else renderer.viewCones.hide();
+    // Each footstep the audio plays, as a ring where it fell, and the Crowd's footfalls a second (a dev view, docs/plans/footsteps.md, Stage 5).
+    if (menu.footsteps && !shot) {
+      audio.watchSteps(this.onStep);
+      renderer.footstepRings.update(performance.now() / 1000);
+      hud.setDevLine(footstepReadout(renderer.footstepRings.rate(), tuning.audio.steps.crowd.perSecond));
+    } else this.stopSteps();
     // A Run's context for the inventory screen: its phase, whether the Floor is mapped, whether an ally has fallen, the party's XP and
     // why the local Fighter may not buy each Upgrade (undefined in a Duel).
     inventoryScreen.update(curr.duel.fighters[me], matchTuning, delverContextOf(curr, matchTuning, me));
   }
 
   leave(curr: MatchState): void {
+    this.stopSteps();
     this.floor?.leave();
     this.warm?.drop();
     this.driver.close?.();
     this.endShot(curr);
+  }
+
+  /** A footstep the audio heard, for the dev view's rings. */
+  private readonly onStep = (step: HeardStep): void => this.shell.renderer.footstepRings.add(step);
+
+  /** The footsteps' dev view off: nothing watched, drawn or read out. */
+  private stopSteps(): void {
+    this.shell.audio.watchSteps(null);
+    this.shell.renderer.footstepRings.hide();
+    this.shell.hud.setDevLine(null);
   }
 
   /** The Final Blow Shot ended (or was cut): back to the live Match's sounds and sparks. */

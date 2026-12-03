@@ -416,6 +416,6 @@ function earsOf(duel: SimState, me: number, camera: Camera): Ears {
   const position = f && !f.death ? { x: f.position.x, y: f.y + CHEST, z: f.position.z } : { x: camera.position.x, y: camera.position.y, z: camera.position.z };
   earRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
   const across = Math.hypot(earRight.x, earRight.z) || 1;
-  return { position, right: { x: earRight.x / across, z: earRight.z / across } };
+  return { position, right: { x: earRight.x / across, z: earRight.z / across }, fighter: me, ...(f && { team: f.team }) };
 }
 
