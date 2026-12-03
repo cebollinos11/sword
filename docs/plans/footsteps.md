@@ -1,6 +1,6 @@
 # Footsteps
 
-Status: Stage 1 done (2026-12-03); Stages 2 to 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
+Status: Stages 1 and 2 done (2026-12-03); Stages 3 to 5 to do. Audio only for now: Warbands do not hear the party (section 8 stays later).
 
 Footsteps for every Fighter and for a Delver Floor's Crowd Soldiers, in three paces (**crouch**, **walk**, **run**) and with no floor
 materials. They serve two modes:
@@ -228,6 +228,19 @@ Each Stage stands on its own; Stage 2 is the one the stealth needs.
   from `footstepHearing`; the synth stays the fallback until the clip loads.
 - Not yet: the mix ducking steps under a clash (section 5).
 - Tests: `src/audio/footsteps.test.ts`, the pace cases in `src/sim/gait.test.ts`, the Step case in `src/audio/cues.test.ts`.
+
+### Stage 2 Result (2026-12-03)
+- `crowdSteps` (`src/audio/crowdSteps.ts`, pure): per Soldier the distance left to its next footfall and its foot (`CrowdStrides`), carried by
+  `SimAudio` beside `lastCrowd` and cleared on `seek`. A Soldier walks only at `CROWD_WALK_MIN` (0.4 m/s, the impostor's walk threshold;
+  `audio` may not import `render`). A fallen, promoted or just-demoted Soldier, or one put more than 2 m in a Tick, starts its stride afresh.
+- `audio.steps.crowd`: `stride` 0.625 m (a Fighter's footfall spacing at the Crowd's 2.5 m/s, held by a test), `range` 30, `perWarband` 3,
+  `mass` 2 (a Warband's level is `1 + log2(moving in range / perWarband)`, at most `mass`), `perSecond` 16 (the player's token bucket,
+  `CrowdStep`; the Tick's cues come nearest first), `hurry` 1.25.
+- `FootstepCue` takes `soldier` (or `fighter`) and an optional `level`; a Soldier's is `flat` (its height is not known).
+- Only on a Delver Floor (`crowd.warbands`); a Battle's Crowd stays the din.
+- Checked on a real Floor (`gen:greybox:4242`, full-length): listening 6 m beside a patrolling Warband's anchor for 60 s, 8.2 Crowd footfalls
+  a second (7.3 audible), at most 2 in a Tick, 0.006 ms a Tick for `crowdSteps`.
+- Not yet: the budget is not tested (it lives in the WebAudio player); the steps are not exactly in step with the impostors' drawn feet.
 
 ## 8. Later: noise in the Simulation (not in this plan)
 

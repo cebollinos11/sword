@@ -348,6 +348,24 @@ export interface StepHearing extends Hearing {
   /** A step that moved the foot less than this (m) is a scuff (a turn in place, a shuffle): played at `scuffLevel` of its pace. */
   readonly scuff: number;
   readonly scuffLevel: number;
+  /** A Delver Floor's unpromoted Warband Soldiers' steps (docs/plans/footsteps.md, Stage 2). */
+  readonly crowd: CrowdStepHearing;
+}
+
+/** How a Delver Floor's Crowd Soldiers, which have no Gait, are given footsteps, and how few of them are heard. */
+export interface CrowdStepHearing {
+  /** A Soldier's foot comes down each time it walks this far (m): a Fighter's at the Crowd's walk speed. */
+  readonly stride: number;
+  /** Only Soldiers within this distance (m, flat) of the ears step. */
+  readonly range: number;
+  /** Of each Warband, only this many of its moving Soldiers nearest the ears step. */
+  readonly perWarband: number;
+  /** A Warband moving more Soldiers than `perWarband` steps louder, up to this multiple: a big patrol sounds heavier, not like a crowd. */
+  readonly mass: number;
+  /** At most this many Crowd footfalls a second over the whole Floor, the nearest first. */
+  readonly perSecond: number;
+  /** A chasing Warband's steps sound as a run (its reach too) and this much louder: a hunt, not a patrol. */
+  readonly hurry: number;
 }
 
 /**
@@ -1029,6 +1047,23 @@ function parseSteps(raw: unknown): StepHearing {
     ally: nonNegativeNumber(st, 'ally', 'audio.steps'),
     scuff: nonNegativeNumber(st, 'scuff', 'audio.steps'),
     scuffLevel: nonNegativeNumber(st, 'scuffLevel', 'audio.steps'),
+    crowd: parseCrowdSteps(record(st.crowd, 'audio.steps.crowd')),
+  };
+}
+
+function parseCrowdSteps(cr: Record<string, unknown>): CrowdStepHearing {
+  const where = 'audio.steps.crowd';
+  const perWarband = positiveNumber(cr, 'perWarband', where);
+  if (!Number.isInteger(perWarband)) throw new TuningDataError(`${where}.perWarband must be a whole number, got ${perWarband}`);
+  const mass = positiveNumber(cr, 'mass', where);
+  if (mass < 1) throw new TuningDataError(`${where}.mass must be at least 1, got ${mass}`);
+  return {
+    stride: positiveNumber(cr, 'stride', where),
+    range: nonNegativeNumber(cr, 'range', where),
+    perWarband,
+    mass,
+    perSecond: nonNegativeNumber(cr, 'perSecond', where),
+    hurry: positiveNumber(cr, 'hurry', where),
   };
 }
 

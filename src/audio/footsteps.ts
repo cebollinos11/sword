@@ -10,16 +10,16 @@ import { placement, UNPLACED, type Ears, type Placement } from './spatial';
 
 /** How `cue` is heard from `ears`: its placement, with its pace's level (and the own, ally and scuff shares) folded into `gain`. */
 export function footstepHearing(cue: FootstepCue, ears: Ears | null, steps: StepHearing): Placement {
-  let level = steps.levels[cue.pace];
+  let level = steps.levels[cue.pace] * (cue.level ?? 1);
   if (cue.stride < steps.scuff) level *= steps.scuffLevel;
   let place: Placement;
   if (!ears) place = UNPLACED;
-  else if (ears.fighter !== undefined && cue.fighter === ears.fighter) {
+  else if (cue.fighter !== undefined && cue.fighter === ears.fighter) {
     // One's own step: as if at the ears, with no room on it.
     place = UNPLACED;
     level *= steps.own;
   } else {
-    place = placement(cue.at, ears, { ...steps, far: steps.far * steps.reach[cue.pace] });
+    place = placement(cue.at, ears, { ...steps, far: steps.far * steps.reach[cue.pace] }, cue.flat);
     if (ears.team !== undefined && cue.team === ears.team) level *= steps.ally;
   }
   return { ...place, gain: place.gain * level };

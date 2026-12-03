@@ -209,7 +209,11 @@ export class WebAudioPlayer implements SoundPlayer {
     const ctx = this.context();
     if (!ctx || ctx.state !== 'running') return;
     let place = UNPLACED;
-    if (this.hearing && cue.sound === 'Footstep') place = footstepHearing(cue, this.ears, this.hearing.steps);
+    if (this.hearing && cue.sound === 'Footstep') {
+      place = footstepHearing(cue, this.ears, this.hearing.steps);
+      // The Crowd's footfalls come nearest first: past `perSecond` of them the rest of the Tick's are dropped.
+      if (cue.soldier !== undefined && (place.gain < INAUDIBLE || !this.take('CrowdStep', this.hearing.steps.crowd.perSecond))) return;
+    }
     else if (this.hearing && 'at' in cue) {
       const crowd = cue.sound === 'CrowdBlow' || cue.sound === 'CrowdFall';
       place = placement(cue.at, this.ears, crowd ? this.hearing.crowd : this.hearing, cue.flat);

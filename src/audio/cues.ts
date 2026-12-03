@@ -134,9 +134,13 @@ export interface BodyFallCue extends Placed {
  */
 export interface FootstepCue extends Placed {
   readonly sound: 'Footstep';
-  readonly fighter: number;
-  /** The Fighter's Team, to tell an ally's steps from an enemy's; absent when not known. */
+  /** Whose foot: a Fighter's (from its Gait's `Step`), or a Crowd Soldier's (`crowdSteps`, which have no Gait). */
+  readonly fighter?: number;
+  readonly soldier?: number;
+  /** The stepper's Team, to tell an ally's steps from an enemy's; absent when not known. */
   readonly team?: number;
+  /** A further multiple of its level: a big Warband's few heard steps, or a chasing one's (`crowdSteps`). Absent: 1. */
+  readonly level?: number;
   readonly foot: 'left' | 'right';
   readonly pace: StepPace;
   /** How far (m) the foot moved: under `audio.steps.scuff` it is a scuff (a turn in place, a shuffle). */

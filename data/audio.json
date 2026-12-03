@@ -18,7 +18,15 @@
     "own": 0.4,
     "ally": 0.6,
     "scuff": 0.12,
-    "scuffLevel": 0.35
+    "scuffLevel": 0.35,
+    "crowd": {
+      "stride": 0.625,
+      "range": 30,
+      "perWarband": 3,
+      "mass": 2,
+      "perSecond": 16,
+      "hurry": 1.25
+    }
   },
   "crowd": {
     "near": 6,

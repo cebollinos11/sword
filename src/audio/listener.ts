@@ -1,7 +1,8 @@
 import type { CrowdState, MatchState, SimEvent, SimState, Vec3 } from '../sim';
-import type { TuningData } from '../tuning';
+import type { StepHearing, TuningData } from '../tuning';
 import { arenaTuning } from '../sim/delver';
 import { crowdCues, crowdFighting, matchCues, soundCues, type SoundCue, type SpotterTroop } from './cues';
+import { crowdSteps, type CrowdStrides } from './crowdSteps';
 import type { Ears } from './spatial';
 
 /** Something that can make a sound for a cue (WebAudio in the browser, a recorder in tests). */
@@ -59,6 +60,9 @@ export class SimAudio {
   private lastCrowd: CrowdState | undefined;
   /** What each speaker is drawn as, for its Voice (null: every one speaks with the default Voice). */
   private bodies: Bodies | null = null;
+  /** Where the Player hears from (as last set), and each Crowd Soldier's place in its stride, for the Crowd's footsteps (`crowdSteps`). */
+  private ears: Ears | null = null;
+  private strides: CrowdStrides | null = null;
 
   /**
    * `tuning`: the Tuning Data the Simulation runs on, so the sounds tell the Weapons apart by their look (a flail's whirl and blows);
@@ -87,13 +91,20 @@ export class SimAudio {
     // A Match won this Tick plays its fanfare instead of the Duel's gong.
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);
-    this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : []);
+    const steps = (floorTuning ?? this.tuning)?.audio.steps;
+    this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : [], steps);
   }
 
   /** A Battle's Crowd this Tick: its blows and falls since the last Tick played, and where it fights now. */
-  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[]): void {
+  private hearCrowd(crowd: CrowdState | undefined, fighters: SimState['fighters'], troops: readonly SpotterTroop[], steps: StepHearing | undefined): void {
     if (!crowd && !this.lastCrowd) return;
     this.play(crowdCues(this.lastCrowd, crowd, fighters, troops));
+    if (steps) {
+      // A Delver Floor's Warbands walking (nothing in a Battle): their footfalls, the nearest first.
+      const walked = crowdSteps(this.lastCrowd, crowd, this.strides, this.ears, steps);
+      this.strides = walked.carry;
+      this.play(walked.cues);
+    }
     this.player.setCrowd?.(this.muted ? [] : crowdFighting(crowd));
     this.lastCrowd = crowd;
   }
@@ -112,6 +123,7 @@ export class SimAudio {
   seek(tick: number): void {
     this.lastTick = tick;
     this.lastCrowd = undefined;
+    this.strides = null;
   }
 
   /** How fast time runs (1 = real time, below 1 = slow motion, e.g. the Final Blow Shot). */
@@ -121,6 +133,7 @@ export class SimAudio {
 
   /** Where the Player hears from: the loop sets it each frame (the Fighter's position, the camera's right); null hears every sound as if at the ears. */
   setEars(ears: Ears | null): void {
+    this.ears = ears;
     this.player.setEars?.(ears);
   }
 
