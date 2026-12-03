@@ -1,0 +1,232 @@
+# Footsteps
+
+Status: design, not started (2026-12-03).
+
+Footsteps for every Fighter and for a Delver Floor's Crowd Soldiers, in three paces (**crouch**, **walk**, **run**) and with no floor
+materials. They serve two modes:
+
+- **Duel**: feel. Your footwork and the opponent's, quiet under the clash of steel.
+- **Run (Delve)**: information. A stealthy party must be able to hear a Warband walking nearby (where, how far, how many, through a Wall
+  or not) *before* it is seen.
+
+Audio only, like the Voices (`docs/plans/voices.md`): never in the Simulation, nor the Tuning Data hash (ADR 0001). The single exception is a
+field added to an existing Simulation event (below), which changes no outcome and no hash.
+
+## What exists today
+
+- The Gait already emits a `Step` event (`src/sim/gait.ts`) on every footfall of a full Fighter: walking, turning in place, being pushed,
+  and running (`runGait`). `soundCues` ignores it on purpose ("steps are silent", `src/audio/cues.test.ts`); it has never played.
+- A Fighter's `crouch` (0..1, eased) and `sheathed` are in its state. Only a Sheathed Fighter reaches `gait.runSpeed` (3.2 m/s).
+- A Crowd Soldier has **no Gait** and emits no `Step`: it is plain data (`x`, `z`, `vx`, `vz`, `surface`, `slot`, `squad`) drawn as an
+  impostor whose walk clip loops on render time while its speed is at least `WALK_SPEED_MIN` (0.4 m/s, `src/render/impostor.ts`).
+- Promoted Soldiers, Unaware ones included, are full Fighters: they have a Gait and emit `Step` like anyone.
+- `placement()` (`src/audio/spatial.ts`) places a sound by straight-line distance with a `Hearing` (near, far, rolloff, muffle, pan). It
+  ignores Walls and levels.
+- `crowdCues` diffs the Crowd Tick to Tick for blows, falls and the Warband's "Spotted" call; the player thins them by rate.
+- `synth.ts` has a `footfall(surface)` used by Jump and Land. Jump and Land keep their surfaces; footsteps do not use them.
+
+So there are two sources to design: **Fighter steps** (events exist, need a pace and a sound) and **Crowd steps** (nothing exists; the
+audio must invent footfalls from the Crowd's movement).
+
+## 1. Pace
+
+Three paces, decided where the step is taken, in the Gait:
+
+| Pace | When | Feel |
+|---|---|---|
+| `crouch` | `crouch ≥ 0.5` when the foot lands | soft scuff and cloth; very short reach |
+| `walk` | otherwise, on the walking Gait | heel and toe; the reference |
+| `run` | the step came from `runGait` | harder impact, shorter, a little kit rattle; carries furthest |
+
+Add `pace: 'crouch' | 'walk' | 'run'` to `StepEvent`. The Gait is the only place that knows for certain whether a footfall came from the
+run or the walk, so the classification lives there once instead of being re-guessed in audio from speeds. Events are not hashed and the
+Simulation never reads them, so it changes no outcome, no checksum and needs no `PROTOCOL_VERSION` bump. It also gives a later simulated
+**noise** mechanic (section 8) the same classification to read.
+
+A step that barely moves the foot (turning in place, a Shove, settling) is a **scuff**: when its length (from the foot's last plant to
+`position`) is under `steps.scuff`, it plays at a fraction of its pace's level. Without this, turning on the spot in a Duel would patter.
+
+A Crowd Soldier never crouches. It runs only if its speed reaches `gait.runSpeed` (the Crowd walks at 2.5 m/s, so today it always walks,
+chase included). A chasing Warband still needs to sound different from a patrolling one: see "Hurry" in section 3.
+
+## 2. Fighter steps
+
+`soundCues` maps each `Step` to a cue:
+
+```ts
+export interface FootstepCue extends Placed {
+  readonly sound: 'Footstep';
+  readonly fighter: number;          // or soldier, for the Crowd (section 3)
+  readonly pace: 'crouch' | 'walk' | 'run';
+  readonly scuff: boolean;
+  /** 0 (a goblin) … 1 (a tin man in plate): from Size and the Body's footing (section 5). Filled in by SimAudio, like a Voice's `body`. */
+  readonly weight?: number;
+  readonly armoured?: boolean;
+}
+```
+
+Placed at the foot (`position`, `y` from the Fighter's feet), not the chest, so a step under a balcony is heard from below.
+
+**Your own steps.** The ears sit on the local Fighter, so its own steps would play at full level and drown everyone else's. `SimAudio` is
+told which Fighter is the listener's (add it to `Ears`, or a `setListener(fighter)`), and plays that Fighter's steps at `steps.own` of
+their level (about 0.4), centred, dry. They are for the feel of moving, not information. Allies' steps play at `steps.ally` (about 0.6),
+so an AI ally trotting behind you does not mask a Warband ahead. Enemies' steps play at full level.
+
+**Benched and fallen** Fighters emit no steps already (no Gait). A Death Ragdoll is not a Gait either.
+
+**Rollback** needs nothing new: `SimAudio` sounds each Tick once, so a re-simulated Tick stays silent. A remote Fighter's steps play from
+the predicted Ticks; a misprediction at worst costs or adds one quiet step.
+
+## 3. Crowd steps (the Delve's unpromoted Warbands)
+
+This is the part that matters for stealth, and the one with no Simulation events to hang off.
+
+### Footfalls from distance travelled
+
+`SimAudio` keeps, per Soldier, the distance walked since its last footfall (`stride[i]`, beside `lastCrowd`). Each Tick, for each living
+Soldier not promoted (`slot < 0`), moving at least `WALK_SPEED_MIN`:
+
+- add the distance it moved since the last Tick (positions, so it follows the Crowd's low-rate steps without guessing at `stagger`);
+- each time it passes half a stride (`walkLoop / 2`, the impostor's own, about `gait.strideLength`), emit a footfall, `left` and `right` in
+  turn.
+
+Each Soldier starts at its own offset into the stride, from its index (the impostor's golden-ratio `phaseOf`), so a Warband in Formation
+does not march in lock-step. A faster Soldier steps more often by itself; a Soldier standing (a guard at its post) is silent, so a
+**quiet room is information too**.
+
+This is pure (state in, cues out, the accumulators in and out), so it is tested headlessly like `crowdCues`. It reads the Crowd only, never
+the render clock, so it does not depend on frame rate. The steps do not line up exactly with the impostor's drawn feet; at the distances
+the Crowd is heard from (beyond the Bubble's promote distance) nobody can tell. If it ever shows, the impostor's phase can be derived from
+the same accumulator instead.
+
+`seek()` clears the accumulators with `lastCrowd`. A Soldier promoted this Tick hands over to its Fighter's Gait (its `slot` turns
+non-negative and it drops out here); a demoted one starts a fresh stride.
+
+### Only the Soldiers that matter, and not too many
+
+A 12-Soldier Warband walking is about 40 footfalls a second; four Warbands in earshot would be noise. The rule:
+
+1. **Range.** Only Soldiers within `steps.crowd.range` of the ears (flat), about the reach of a walk step (section 4).
+2. **Per Warband.** Of each Warband, only its `steps.crowd.perWarband` (3) nearest moving Soldiers emit footfalls. The rest of its moving
+   Soldiers each add a little to those three's level (`1 + log2(moving / perWarband)` capped), so a big patrol sounds heavier than a small
+   one without sounding like a crowd of individuals. A traitor's Soldier is of no Warband: it counts alone.
+3. **Budget.** At most `steps.crowd.perSecond` Crowd footfalls a second over the whole Floor, the loudest heard first, as the Crowd's blows
+   and cries are throttled today.
+
+In a **Battle**, Crowd footfalls are off (`steps.crowd` applies only on a Delver Floor): the din carries the army, and a Battle's
+promoted Fighters still step.
+
+### Hurry
+
+A chasing Warband (`CHASE`) is the one the player most needs to notice, and it walks at the same 2.5 m/s as a patrol. Its footfalls get the
+`run` pace's sound and reach (not its rate: the rate stays honest to its speed), and `steps.crowd.hurry` more level. An Unaware Warband
+(GUARD, PATROL) walks with plain `walk` steps. The player can then tell, by ear, a patrol passing from a hunt coming.
+
+## 4. How far steps carry (the stealth contract)
+
+Steps get their own `Hearing` (`audio.steps`), shorter and steeper than the fight's (`audio.far` 40 m): steps carry less than steel. Each
+pace scales its `far` (`steps.reach`):
+
+| Pace | Reach (×`far`) | With `far` 22 m |
+|---|---|---|
+| crouch | 0.35 | ~8 m |
+| walk | 1 | ~22 m |
+| run (and a hurrying Warband) | 1.4 | ~31 m |
+
+The rule that ties it to stealth: **a Warband's walk is heard further than a Warband sees** (`delver.sight` 16 m). So in open ground you hear
+a patrol a few metres before it can see you, and its steps are clear well inside `sight`. Guard it with a test that reads both Tuning
+files: `steps.far × reach.walk ≥ delver.sight + 4`.
+
+### Walls and levels
+
+`placement()` today hears straight through Walls, which for stealth is misleading in both directions: a Warband on the far side of a thick
+Wall sounds as close as one in the doorway, and nothing says "they're in the next room".
+
+Add an **occlusion** step for steps (and later for other sounds): when the straight line from the ears to the step crosses a Wall, or the
+two are on different levels (feet more than `battle.levels.height` apart), the step plays at `steps.occluded.gain` (about 0.5) and is
+muffled to at most `steps.occluded.muffle` Hz. The line test is the one the Warbands' own sight uses ("in sight past the Floor's Walls",
+`src/sim/warband.ts`), read-only from outside the Simulation. It is called only for the few steps that survive the range and Warband caps,
+so its cost is small; cache the answer per Soldier for a few Ticks if it shows in a profile.
+
+The player's reading is then: clear and panned, it is in your room; dull, it is behind a Wall; dull and roomy, it is above or below.
+(Walking distance through the destination fields would be truer than the straight line, but it costs a field per listener and is not needed
+to tell a room from the next one. It is the natural upgrade if noise becomes simulated.)
+
+## 5. The sound itself
+
+**Recorded clips, not the synth.** A step repeats several times a second; the synth's single `footfall` would sound mechanical within a
+second. Stock clips like the rest of `public/sfx/` (with a `CREDITS.md` line each), loaded up front:
+
+- `step-walk-0..7`, `step-run-0..5`, `step-crouch-0..5` (soft scuffs), `step-scuff-0..3`, `step-armour-0..5` (a short jingle of mail or plate).
+- Round-robin with no clip twice in a row per speaker, rate ±5% and level ±2 dB each time, as the Voices vary theirs.
+- Left and right feet alternate clip halves (heel-heavy vs toe-heavy) so a walk has a gait to it, not a drum.
+
+**Weight.** A step's `weight` (0..1) lowers its rate a little and its low-pass a little, and raises its level: from the Fighter's Size
+(height × thickness) and its Body's **footing**, a small table in `audio.json` like `audio.voices`:
+
+```json
+"footing": { "default": "normal", "goblin": "light", "snake": "light", "wraith": "silent",
+             "uruk": "heavy", "croc": "heavy", "tinman": "armoured", "templar": "armoured" }
+```
+
+`armoured` adds the armour layer to walk and run steps (not crouch, and not scuffs). `silent` plays nothing: a wraith gliding up on you is
+its own kind of stealth tension. A Crowd Soldier's footing comes from its Troop's Body, as its Voice does (`Bodies.soldier`). Like the
+Voices, the Body is filled in by `SimAudio` from what the game draws; the Simulation does not know Bodies.
+
+So the player can tell, by ear, a goblin patrol from an Ork's or a templar's.
+
+**In the mix.** Steps sit below everything else: a clash or a Hit ducks them (a short sidechain on the steps bus), so in a fight you hear
+the fight. In a quiet Hall nothing ducks them and the Warband's steps are the loudest thing in the room, which is the point.
+
+**Slow motion** (the Final Blow Shot) stretches them with every other sound (`setSpeed`).
+
+## 6. Tuning Data
+
+All in `data/audio.json` (presentation only, out of the hash), parsed by `parseHearing` plus the new fields:
+
+```json
+"steps": {
+  "near": 2, "far": 22, "rolloff": 1.8, "muffle": 700, "farWet": 0.25, "pan": 0.9,
+  "levels": { "crouch": 0.25, "walk": 0.55, "run": 1 },
+  "reach":  { "crouch": 0.35, "walk": 1, "run": 1.4 },
+  "own": 0.4, "ally": 0.6,
+  "scuff": 0.12, "scuffLevel": 0.35,
+  "occluded": { "gain": 0.5, "muffle": 600 },
+  "crowd": { "range": 30, "perWarband": 3, "perSecond": 16, "hurry": 1.25 },
+  "footing": { "default": "normal" }
+}
+```
+
+Numbers are starting points to tune by ear.
+
+## 7. Stages
+
+1. **Fighter steps.** `StepEvent.pace`, `FootstepCue`, the clips, own/ally levels, scuffs, `audio.steps` with its Hearing. Duels are done
+   here. Tests: each pace maps to its cue; a turn in place is a scuff; own steps play at `own`; re-simulated Ticks stay silent.
+2. **Crowd steps.** The stride accumulators, the range/per-Warband/budget rules, hurry on CHASE, Delver Floors only. Tests (pure, like
+   `crowd.test.ts`): a Soldier walking 10 m steps about 10 / (stride / 2) times; a standing guard is silent; a 12-Soldier Warband plays
+   from its 3 nearest; the budget holds; a promoted Soldier hands over without a double step; the walk-beats-sight test.
+3. **Occlusion.** Walls and levels muffle steps. Test with a spike Floor: a Warband behind a Wall plays occluded, one in the doorway does not.
+4. **Footing and weight.** The `footing` table, armour layer, Size weight, `silent`.
+5. **Dev view.** A toggle in `?dev=1` (next to Show View Cones) that rings each footfall that plays, coloured by pace, with its heard level:
+   the quickest way to tune `far`, the caps and occlusion on a real Floor from the Map Editor without playing a Run.
+
+Each Stage stands on its own; Stage 2 is the one the stealth needs.
+
+## 8. Later: noise in the Simulation (not in this plan)
+
+`docs/plans/delver.md` ("Stealth", not done yet) proposes **noise**: Warbands hearing the party. Footsteps are the obvious first noise
+source, and this design leaves room for it without doing it:
+
+- the pace is already decided in the Gait, so a Simulation rule can read it;
+- the Simulation's own radii (how far a Warband hears a running, walking or crouching Fighter) would be Simulation Tuning Data in
+  `data/delver.json` (hashed), *not* `audio.steps`, which stays presentation;
+- a test should then hold the fairness rule: **you can hear them at least as far as they can hear you**, pace for pace;
+- crouching becomes the sneak walk: slow and almost silent to them as well as to you.
+
+## Open questions
+
+- **Clips**: OK to source CC0 footstep packs (as the other `sfx/` came), or should steps stay synthesised to keep the repo light?
+- **Crouch to Warbands**: should crouching already be quieter *to the Warbands* (Section 8), or audio only for now?
+- **Allies**: is `ally` 0.6 right, or should AI allies be quieter still so they never mask enemies?
+- **Wraith**: silent feet, or a faint whisper/cloth sound so it is not unfair?
