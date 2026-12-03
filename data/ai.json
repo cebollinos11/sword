@@ -101,7 +101,8 @@
       "jumpStep": 0.2,
       "pressAhead": 1,
       "spinHold": 0.4,
-      "spinRespect": 0.4
+      "spinRespect": 0.4,
+      "closeFootwork": 0.4
     },
     "Skilled": {
       "reactionTime": 0.26,
@@ -137,7 +138,8 @@
       "spinHold": 0.7,
       "spinRespect": 0.7,
       "whirlwindRate": 0.03,
-      "whirlwindRead": 0.7
+      "whirlwindRead": 0.7,
+      "closeFootwork": 0.7
     },
     "Expert": {
       "reactionTime": 0.16,
@@ -173,7 +175,8 @@
       "spinHold": 0.9,
       "spinRespect": 0.9,
       "whirlwindRate": 0.05,
-      "whirlwindRead": 0.9
+      "whirlwindRead": 0.9,
+      "closeFootwork": 0.9
     }
   },
   "styles": {

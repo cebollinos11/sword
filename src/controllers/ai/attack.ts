@@ -5,7 +5,7 @@
 import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { Beat, Sighting, TeamView } from './types';
 import { SWING_IN, SWING_IN_HOLD, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, attacksOf, chance, defenceless, guardOf, pick, random, randomAttack, swingReach } from './context';
+import { type AiContext, attacksOf, blend, chance, circling, closeStep, defenceless, guardOf, pick, random, randomAttack, swingReach } from './context';
 import { ownTimings } from './sight';
 import { hazardBehind, safeMove } from './safety';
 import { allyInLine, narrowLine } from './team';
@@ -26,6 +26,14 @@ const BEAT = 1 / (1 + BEAT_PAUSE * 1.5);
 
 /** Spun up as far as it aims, it walks in to Release for at most this many Ticks more, then lets the spin go into a Block. */
 const SPIN_PATIENCE = 60;
+
+/**
+ * Footwork in close (`closeFootwork`, times these shares of a walk): through its own Wind-up and Release it steps across
+ * the line at SWING_SIDESTEP, keeping REACH_KEEP (m) inside its reach; backing out of Recovery, it veers off the line at RECOVERY_SIDESTEP.
+ */
+const SWING_SIDESTEP = 0.5;
+const REACH_KEEP = 0.15;
+const RECOVERY_SIDESTEP = 0.6;
 
 /** A Feint switches Direction this many Ticks after the press, plus up to FEINT_DELAY_SPREAD more (rolled). */
 const FEINT_DELAY_MIN = 4;
@@ -166,11 +174,11 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
       if (tick < plan.holdUntil) return { ...base, attack: true, direction: a.direction, move: safeMove(ctx, state, self, toward) };
       return { ...base, block: true, direction: a.direction };
     }
-    return { ...base, move: self.air ? toward : safeMove(ctx, state, self, closeIn) };
+    return { ...base, move: self.air ? toward : safeMove(ctx, state, self, closeIn === ZERO ? swingStep(ctx, a.direction, dist, myReach, toward, team !== null) : closeIn) };
   }
   // A spin pays only at the ball's reach: it stands its ground through the Release rather than walk on into shaft range.
   const spinning = plan?.spin !== undefined && dist <= ballBand(ctx, self, a.direction).hi;
-  if (a.phase === 'Release') return { ...base, move: self.air ? toward : spinning ? ZERO : safeMove(ctx, state, self, closeIn) };
+  if (a.phase === 'Release') return { ...base, move: self.air ? toward : spinning ? ZERO : safeMove(ctx, state, self, closeIn === ZERO ? swingStep(ctx, a.direction, dist, myReach, toward, team !== null) : closeIn) };
   // Recovery.
   if (plan && (ctx.skill.chainRate > 0 || plan.double)) {
     if (!plan.chainRolled) {
@@ -188,9 +196,20 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   }
   // Not Chaining: step back out of a counter, if it is cautious.
   if (ctx.skill.caution > 0 && (ctx.memory.tactic.mode !== 'Pressure' || !a.landed) && dist < swingReach(ctx, target) + 0.2) {
-    return { ...base, move: safeMove(ctx, state, self, { x: -toward.x * ctx.skill.caution, z: -toward.z * ctx.skill.caution }) };
+    return { ...base, move: safeMove(ctx, state, self, blend(toward, -ctx.skill.caution, circling(ctx) * RECOVERY_SIDESTEP * closeStep(ctx, team !== null))) };
   }
   return base;
+}
+
+/**
+ * Its step through its own Wind-up and Release in close (`closeFootwork`, SWING_SIDESTEP of it): across the line into the cut
+ * (a Right sweeps to its left, so it steps left; a Left, right; an Overhead or Thrust, the side it circles), so the
+ * body's way adds to the blade's, pulled back in when the step would take it out of `myReach`.
+ */
+function swingStep(ctx: AiContext, direction: Direction, dist: number, myReach: number, toward: Vec2, flanking: boolean): Vec2 {
+  const side = (direction === 'Right' ? -1 : direction === 'Left' ? 1 : circling(ctx)) * SWING_SIDESTEP * closeStep(ctx, flanking);
+  if (side === 0) return ZERO;
+  return blend(toward, Math.max(0, Math.min(1, (dist - (myReach - REACH_KEEP)) * 2.5)), side);
 }
 
 /**

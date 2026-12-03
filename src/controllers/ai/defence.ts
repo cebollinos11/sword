@@ -6,7 +6,7 @@ import { type Action, type Direction, type FighterState, type Intent, mirrorDire
 import { attackDirection, weaponByName } from '../../tuning';
 import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
 import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, chance, pick, random, randomDirection, swingReach, unit } from './context';
+import { type AiContext, aimedAt, blend, chance, circling, closeStep, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
@@ -22,6 +22,9 @@ const PRESS_AHEAD_LEAD = 10;
  * (`CHAMBER_SLOP × mistakeRate` above 0.5), so an Expert, or an AI that never Chambers, draws nothing for it.
  */
 const CHAMBER_SLOP = 4;
+
+/** Under a Block it means, it slips across the line at this share of its `closeFootwork` (of a walk). */
+const BLOCK_SIDESTEP = 0.5;
 
 /** A Wind-up held this many Ticks past its held pose is one it may break (`holdBreak`). */
 const HOLD_BREAK_TICKS = 15;
@@ -168,7 +171,12 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
       if (plan.raiseAt !== undefined && state.tick < plan.raiseAt && !(own.kind === 'Block' && own.direction === plan.direction)) return base;
       break;
   }
-  return guard(own, base, plan.direction);
+  const guarded = guard(own, base, plan.direction);
+  // Its Block up as it means it: it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
+  const side = circling(ctx) * BLOCK_SIDESTEP * closeStep(ctx, team !== null);
+  if (own.kind !== 'Block' || own.direction !== plan.direction || self.air || side === 0) return guarded;
+  const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
+  return { ...guarded, move: safeMove(ctx, state, self, blend(toward, 0, side)) };
 }
 
 /** Raise (or keep) a Block in `direction`: a Block's Direction is fixed on press, so one in another Direction is dropped for a Tick first. Mid-Wind-up, pressing block Feints into the Block. */

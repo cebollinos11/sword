@@ -101,6 +101,7 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     throwStanding: 0,
     kite: 0,
     gangUp: 0,
+    closeFootwork: 0,
     defendRate: 1,
     ...d,
   };
