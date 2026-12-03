@@ -214,6 +214,9 @@ Numbers are starting points to tune by ear.
 
 Each Stage stands on its own; Stage 2 is the one the stealth needs.
 
+**The stages left (4 and 5) are written out in `docs/plans/footsteps-stages.md`.** Stage 4 waits for the footstep clips the user will
+provide; Stage 5 does not.
+
 ### Stage 1 Result (2026-12-03)
 - `StepEvent` carries `pace` (`StepPace`; crouched from `CROUCHED` = 0.5, `src/sim/gait.ts`) and `stride` (m the foot moved from its last
   plant). Checked: 9 AI Matches of 1200 Ticks hash identically with their events stripped, before and after, so only the events changed.
@@ -269,7 +272,7 @@ source, and this design leaves room for it without doing it:
 
 ## Open questions
 
-- **Clips**: OK to source CC0 footstep packs (as the other `sfx/` came), or should steps stay synthesised to keep the repo light?
-- **Crouch to Warbands**: should crouching already be quieter *to the Warbands* (Section 8), or audio only for now?
+- **Clips**: answered: the user provides the footstep clips, before Stage 4.
+- **Crouch to Warbands**: answered: audio only for now (section 8 stays later).
 - **Allies**: is `ally` 0.6 right, or should AI allies be quieter still so they never mask enemies?
-- **Wraith**: silent feet, or a faint whisper/cloth sound so it is not unfair?
+- **Wraith**: silent feet, or a faint whisper/cloth sound so it is not unfair? (Ask before Stage 4 builds `silent`.)
