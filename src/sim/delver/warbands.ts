@@ -134,13 +134,13 @@ export function prisonerWarband(plan: FloorPlan, crowd: CrowdState): number {
 
 /**
  * Whether a Floor's Warbands, as a peer's resync sends them, fit the Floor's plan (a guard of a post of it, a patrol of one of its loops at one of
- * their points; a guard never in PATROL, its leg its post (0) or one of its wander spots; the chased a party slot or none) and the Tuning Data's Troops. `party` is the number of party slots and
+ * their points; a guard never in PATROL, its leg its post (0) or one of its wander spots; the chased a party slot, the Companion's slot `companion` or none) and the Tuning Data's Troops. `party` is the number of party slots and
  * `troops` how many Troops the Floor has. `pools` says how many templates each rank draws its `encounter` from: the tier's guard and patrol pools
  * (rank PLAIN, by guard or patrol), its elite pool (ELITE) and its Boss's guard pool (BOSS). Exactly one Warband is the Boss's (rank BOSS) on a Boss Floor, a guard
  * at the Boss post (the last); on any other Floor none is. Exactly one guards a Prisoner Hall's cage post (`prisonerPost`), an elite (a plain guard on
  * a tier with no elite pool); on a Floor with none, none does. Pure; a state that fails is refused, since the brain would read past its homes.
  */
-export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, troops: number, pools: WarbandPools): boolean {
+export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, troops: number, pools: WarbandPools, companion = -1): boolean {
   const w = crowd.warbands;
   if (!w) return true;
   const home = warbandHomes(plan);
@@ -153,7 +153,7 @@ export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, t
   for (let q = 0; q < squads; q++) {
     const guard = w.post[q]! >= 0;
     const rank = w.rank[q]!;
-    if (!index(w.mode[q], RETURN + 1, GUARD) || !index(w.chased[q], party, -1) || !index(rank, BOSS + 1, PLAIN)) return false;
+    if (!index(w.mode[q], RETURN + 1, GUARD) || !(index(w.chased[q], party, -1) || (companion >= 0 && w.chased[q] === companion)) || !index(rank, BOSS + 1, PLAIN)) return false;
     if (rank === BOSS && (++bosses > 1 || !plan.markers.boss || !guard || w.post[q] !== home.posts.length - 1)) return false;
     const pool = rank === BOSS ? pools.boss : rank === ELITE ? pools.elite : guard ? pools.guard : pools.patrol;
     if (!index(w.encounter[q], pool, 0) || (rank !== PLAIN && !guard)) return false;
