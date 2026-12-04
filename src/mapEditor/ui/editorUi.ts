@@ -62,6 +62,8 @@ export function panelState(session: MapEditorSession) {
     delverPiece: 'off' as 'off' | SetPieceKind,
     /** Stage 7g: with the Set piece `room`, the drawn room (`onlySetPiece`'s name; '' for every bundled room). */
     delverRoom: '',
+    /** docs/plans/prisoner.md: deal the Floor rolled for a Prisoner Hall (`onlyPrisoner`), editor only; false deals it as a Run does. */
+    delverPrisoner: false,
     /** The opened Floor's set pieces, one per line (`setPieceLines`). */
     setPieces: '',
     look3d: true,

@@ -16,6 +16,8 @@
  *     pit, dais and step edge is on an odd metre; each step lies in its Hall, between its two floors, at most `MAX_SLOPE`; each Passage's door height at a Hall is the height of that Hall's floor at
  *     that side (a gallery wall's Deck, a split's tier there, a pit's rim, else the Hall's); each doorway's lane is clear of every step and dais; and every marker keeps 1 m from every step and
  *     stands 1 m inside the floor part at its height.
+ *     And `prisoners` (plan-only, last; docs/plans/prisoner.md): at most one Prisoner Hall, none on the first Floor or a Boss Floor, off the main path, a plain rect Hall whose one
+ *     solid is its cage, standing against a wall no Passage leaves by, its exit at least 1 m in front of it and its exit and post on the Hall's floor.
  *  2. `compile`: the Map Source did not compile, `walkCheck` included (the other rules are then skipped; a plan rule 1 refused is not built).
  *  3. `halls`: the field from the Entrance's centre reaches every Hall's centre.
  *  4. `passages`, both ways and along every leg of the Passage itself: the checkpoints are the point 1 m inside the first piece, each corner's
@@ -129,6 +131,7 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
   out.push(...judgeLava(plan, battle));
   out.push(...judgeSetPieces(plan));
   out.push(...judgeRooms(plan));
+  out.push(...judgePrisoners(plan));
   return out;
 }
 
@@ -365,6 +368,36 @@ function judgeShapes(plan: FloorPlan): string[] {
       if (!h) continue;
       for (const b of hallBlocks[hall]!) if (overlap(lane, b.rect)) out.push(`shapes: ${p.id}'s doorway into ${h.id} is blocked by ${b.id}`);
     }
+  }
+  return out;
+}
+
+/**
+ * The `prisoners` rule (docs/plans/prisoner.md, plan-only): at most one Prisoner Hall, never on the Run's first Floor or the Boss Floor's plan, and each one
+ * off the main path, with one marker entry, as a plain rect Hall (no gallery, feature, lava or pillar) whose one solid is its cage; the cage stands
+ * against its wall, on a wall no Passage leaves by, its exit 1 m or more in front of it on the Hall's floor.
+ */
+function judgePrisoners(plan: FloorPlan): string[] {
+  const out: string[] = [];
+  const marks = plan.markers.prisoners ?? [];
+  const kinds = plan.halls.flatMap((h, k) => (h.kind === 'Prisoner' ? [k] : []));
+  if (kinds.length > 1) out.push(`prisoners: ${kinds.length} Prisoner Halls, at most 1`);
+  if (kinds.length > 0 && (plan.floor <= 1 || plan.markers.boss)) out.push(`prisoners: a Prisoner Hall on ${plan.floor <= 1 ? 'the first Floor' : 'a Boss Floor'}`);
+  if (marks.length !== kinds.length || marks.some((pr, k) => pr.hall !== kinds[k])) out.push(`prisoners: the cage markers do not match the Prisoner Halls`);
+  const onMain = new Set(plan.mainPath);
+  for (const pr of marks) {
+    const h = plan.halls[pr.hall];
+    if (!h) continue;
+    const r = h.rect;
+    const c = pr.cage;
+    if (onMain.has(pr.hall)) out.push(`prisoners: ${h.id} is on the main path`);
+    if (h.gallery || h.feature || h.lava || h.pillars.length > 0 || h.shape !== 'rect') out.push(`prisoners: ${h.id} is not a plain rect Hall`);
+    if (h.solids.length !== 1 || !h.solids[0] || [c.x0 - h.solids[0].x0, c.z0 - h.solids[0].z0, c.x1 - h.solids[0].x1, c.z1 - h.solids[0].z1].some((d) => Math.abs(d) > 1e-6)) out.push(`prisoners: ${h.id}'s one solid is not its cage`);
+    const against = pr.wall === 'n' ? eq(c.z1, r.z1) : pr.wall === 's' ? eq(c.z0, r.z0) : pr.wall === 'e' ? eq(c.x1, r.x1) : eq(c.x0, r.x0);
+    if (!against || !inside(c, r)) out.push(`prisoners: ${h.id}'s cage does not stand against its ${pr.wall} wall`);
+    if (h.doors[pr.wall] !== undefined) out.push(`prisoners: ${h.id}'s cage stands on a wall a Passage leaves by (${pr.wall})`);
+    if (rectDistance(c, pr.exit.x, pr.exit.z) < 1) out.push(`prisoners: ${h.id}'s exit is within 1 m of its cage`);
+    if (!eq(pr.exit.y, h.y) || !eq(pr.post.y, h.y)) out.push(`prisoners: ${h.id}'s exit or post is not on its floor`);
   }
   return out;
 }
@@ -689,7 +722,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
 
 /** A marker to judge: its kind, its name, its Hall and where it stands. */
 interface Marker {
-  readonly kind: 'spawn' | 'stairs' | 'fire' | 'pedestal' | 'post' | 'patrol' | 'boss';
+  readonly kind: 'spawn' | 'stairs' | 'fire' | 'pedestal' | 'post' | 'patrol' | 'boss' | 'exit';
   readonly name: string;
   readonly hall: number;
   readonly x: number;
@@ -709,6 +742,11 @@ function markersOf(plan: FloorPlan): Marker[] {
     ...m.posts.map((p, k): Marker => ({ kind: 'post', name: `post${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
     ...m.patrols.flatMap((patrol, k) => patrol.points.map((p, n): Marker => ({ kind: 'patrol', name: `patrol${k}.${n}`, hall: patrol.halls[n]!, x: p.x, y: p.y, z: p.z }))),
     ...(m.boss ? [{ kind: 'boss', name: 'boss', hall: m.boss.hall, x: m.boss.x, y: m.boss.y, z: m.boss.z } as Marker] : []),
+    // docs/plans/prisoner.md: a Prisoner Hall's guard post (a post like any, so `sight` keeps it out of the spawns' view) and its cage's exit.
+    ...(m.prisoners ?? []).flatMap((pr, k): Marker[] => [
+      { kind: 'post', name: `prisoner${k}.post`, hall: pr.post.hall, x: pr.post.x, y: pr.post.y, z: pr.post.z },
+      { kind: 'exit', name: `prisoner${k}.exit`, hall: pr.exit.hall, x: pr.exit.x, y: pr.exit.y, z: pr.exit.z },
+    ]),
   ];
 }
 

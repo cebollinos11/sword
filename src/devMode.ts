@@ -56,7 +56,7 @@ function whole(params: URLSearchParams, name: string, min: number): number | nul
  * or with either missing or bad. With `delverPiece=cross`, `uphill` or `spiral` too (Stage 7f) the Floor is dealt with every Hall rolled for that set
  * piece (`piece`); any other value is left out.
  */
-export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string } | null {
+export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true } | null {
   if (!devMode(search, hash)) return null;
   const params = query(search, hash);
   const seed = whole(params, 'delverSeed', 0);
@@ -65,8 +65,10 @@ export function devDelverFloor(search: string = location.search, hash: string = 
   if (seed === null || floor === null) return null;
   // Stage 7g: `delverPiece=room&delverRoom=<name>` deals every Hall where it fits that drawn room (without `delverRoom`, any of them).
   const room = params.get('delverRoom');
-  if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room } : { seed, floor, piece };
-  return piece === 'cross' || piece === 'uphill' || piece === 'spiral' ? { seed, floor, piece } : { seed, floor };
+  // docs/plans/prisoner.md: `delverPrisoner=1` rolls the Floor for a Prisoner Hall (never the first Floor or a Boss Floor).
+  const prisoner = params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {};
+  if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room, ...prisoner } : { seed, floor, piece, ...prisoner };
+  return piece === 'cross' || piece === 'uphill' || piece === 'spiral' ? { seed, floor, piece, ...prisoner } : { seed, floor, ...prisoner };
 }
 
 /** Dev mode only (docs/plans/delver.md, Stage 7g): `room=<name>` opens that bundled dungeon room in the Map Editor, and `roomcheck=1` checks it at once. */

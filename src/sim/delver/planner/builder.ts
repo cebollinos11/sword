@@ -135,6 +135,10 @@ export class FloorBuilder {
   mainPath: number[] = [];
   onMain: boolean[] = [];
   kind: (DelverHallKind | null)[] = [];
+  /** docs/plans/prisoner.md: the Halls kept plain for the Prisoner Hall (`reservePrisoner`): no set piece, gallery, split or pit. */
+  prisonerRes: boolean[] = [];
+  /** docs/plans/prisoner.md: the Prisoner Hall's cage (`choosePrisoner`), undefined for every other Hall. */
+  cageOf: ({ cage: Rect; wall: Side } | undefined)[] = [];
   bossHall = false;
   inLine: number[] = [];
   isInLine: boolean[] = [];
@@ -328,8 +332,8 @@ export class FloorBuilder {
 
   /** Whether Hall `h` holds or is reserved for a set piece (Stage 7f): no other feature is picked for it. */
   readonly setPieceHall = (h: number): boolean => {
-    const { crossRes, feat } = this;
-    return crossRes[h]! || feat[h]?.kind === 'uphill' || feat[h]?.kind === 'spiral' || feat[h]?.kind === 'room';
+    const { crossRes, feat, prisonerRes } = this;
+    return crossRes[h]! || feat[h]?.kind === 'uphill' || feat[h]?.kind === 'spiral' || feat[h]?.kind === 'room' || prisonerRes[h] === true;
   };
 
   // Galleries: a Hall's side has room for one when the wall is deep enough across (`GALLERY_DEPTH` and the clear centre) and long enough

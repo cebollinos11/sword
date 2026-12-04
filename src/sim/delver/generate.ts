@@ -93,6 +93,7 @@ export function describeFloor(f: DelverFloor): string {
     `${halls[plan.stairs]!.kind === 'Boss' ? 'Boss' : 'Stairs'} ${halls[plan.stairs]!.id}`,
     ...(count('Rest') > 0 ? [`Rest ${named('Rest')}`] : []),
     ...(count('Treasure') > 0 ? [`Treasure ${named('Treasure')}`] : []),
+    ...(count('Prisoner') > 0 ? [`Prisoner ${named('Prisoner')}`] : []),
     `${count('Fight')} Fight`,
     `${count('Empty')} Empty`,
   ];
