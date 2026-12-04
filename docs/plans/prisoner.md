@@ -43,7 +43,8 @@ We want a rare side room where the party can win a new fighter: a **Prisoner Hal
   - with one: drop one item per Player at the exit (as `warbandDrops` does, with its own salt) and emit `PrisonerKept`.
 - **Fires** (`restUsed[].healed`): the Companion's slot takes a fire's heal like a Player's. `presentPlayers` and the revive leave it out.
 - **The Controller** (`src/controllers/lineup.ts`, `allyAi.ts`): the Companion slot gets an Ally AI whose difficulty, Style and Quirks come from its Troop's Expert variant. It is built when the slot comes into play, from `RunState.companion.troop` alone, so every peer builds the same AI (ADR 0005) and Rollback needs nothing more.
-- **Render and HUD**: a cage model (bars round the Block, a door that swings open), the prisoner's Body inside, frozen in `KnockdownWall`'s last pose (the Motion sampled at its end, through the Skeleton and IK as the Fighters' are, once, for a render-only Skeleton) with its back to the rear bars, a cage icon on the minimap and Floor Map once the Hall is revealed, a banner "<Troop> joins the party", the Companion's HP bar with the party's, and the Companion on the results screen. Render-only: none of it is in the Simulation.
+- **Render and HUD**: a cage model (bars round the Block, a door that swings open), the prisoner's Body inside, frozen in `KnockdownWall`'s last pose (the Motion sampled at its end, through the Skeleton and IK as the Fighters' are, once, for a render-only Skeleton) with its back to the rear bars. Render-only: none of it is in the Simulation.
+- **No HUD of its own** (the user's call, 2026-12-04). Before it is freed the prisoner shows nowhere but in the world: no minimap or Floor Map icon (the Hall shows as any Hall), no marker, no text. Once freed the Companion looks exactly like any other AI ally: the same HP bar, the same name style, the same everything; no banner, no special line on the results screen.
 
 ## Stages
 ### Stage 1: the Prisoner Hall in the generator
@@ -60,11 +61,11 @@ We want a rare side room where the party can win a new fighter: a **Prisoner Hal
 - **Done**: tests for each rule (freed once; loot instead with one alive; a fallen Companion stays gone across the Stairs; healed at a fire, not revived; a later Hall frees a new one after it falls; a chase out of the Hall still opens it), a determinism/hash test, a takeover and resync check online.
 
 ### Stage 4: the Controller and presentation
-**Model**: Sonnet. The Ally AI for the slot; the cage model and the prisoner figure in `KnockdownWall`'s last pose; the minimap icon; the banner; HP bar; results screen; the Prisoner's Voice line on release.
+**Model**: Sonnet. The Ally AI for the slot; the cage model and the prisoner figure in `KnockdownWall`'s last pose; the Companion shown as any AI ally (it should take no HUD code of its own beyond counting its slot as an ally).
 - **Done**: an `autopilot` Run through Floors 1 to 9 with a forced Prisoner Hall on Floor 2, the Companion fighting and following; a short Run played by the user to judge how it feels.
 
 ### Stage 5: the switch and tuning
 Ship `delver.floor.prisoners` (starting at about 33 % per tier) and judge, with the user, how strong a Companion is at 100 HP on each tier.
 
 ## Open questions
-- Should a Companion feel bigger in the HUD (its name, its Troop) or stay as plain as an AI ally?
+None at present.
