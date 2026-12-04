@@ -290,6 +290,7 @@ const galleryCache = new WeakMap<DelverFloorTuning, DelverFloorTuning>();
  * The Set Piece Gallery (dev only): `f` made into a Floor that holds every set piece, one after another: a Lava Bridge, an Uphill, a Spiral, then each
  * drawn room in file order. The Halls snake over the lattice (left to right, then back), from the Entrance to the Stairs, each joined to the one before
  * by a straight Passage; the Hall after the Entrance and those where the snake turns are plain, so each set piece has its doorways on opposite walls.
+ * A Prisoner Hall (docs/plans/prisoner.md) hangs off the first turn, the one leaf off the path, so the cage and its guard can be played in the same go.
  * Each set piece Hall is a Fight (a drawn room that may not be one, Empty) and each plain Hall Empty. No loops, Rests, Treasure, great halls or other features. `planFloor` follows `gallery` instead of rolling; `delverFloor` refuses an
  * attempt where a piece did not fit. The same object for the same `f`.
  */
@@ -312,13 +313,16 @@ export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
     const turn = along === 0 || (along === cols - 1 && next < wanted.length);
     pieces.push(turn || next >= wanted.length ? null : wanted[next++]!);
   }
+  // The Prisoner Hall (docs/plans/prisoner.md): a leaf off the path, so off the main path, in the empty cell of row 0 under the first row's end, a plain
+  // turn Hall (path index `cols`); far from the Entrance, so its guard is out of sight of the spawns.
+  const prisoner = cols > 1 && path[cols] === 2 * cols - 1 && pieces[cols] === null ? { from: cols, cell: cols - 1 } : undefined;
   const rows = Math.floor(path[path.length - 1]! / cols) + 1;
   const big = f.halfSize[1];
   const out: DelverFloorTuning = {
     ...f,
     cols,
     rows,
-    rooms: path.length,
+    rooms: path.length + (prisoner ? 1 : 0),
     // Gaps wide enough for the biggest Halls with a Passage of a few metres between, and Halls as big as they come (a set piece wants the room).
     gaps: [2 * big + f.minPassage + 4],
     halfSize: [Math.max(f.halfSize[0], big - 2), big],
@@ -338,7 +342,7 @@ export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
     pillars: { ...f.pillars, percent: 0 },
     lava: { ...f.lava, percent: [0] },
     setPieces: { ...f.setPieces, percent: [100] },
-    gallery: { path, pieces },
+    gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
   galleryCache.set(f, out);
   return out;

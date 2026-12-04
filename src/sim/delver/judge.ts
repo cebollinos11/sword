@@ -373,7 +373,7 @@ function judgeShapes(plan: FloorPlan): string[] {
 }
 
 /**
- * The `prisoners` rule (docs/plans/prisoner.md, plan-only): at most one Prisoner Hall, never on the Run's first Floor or the Boss Floor's plan, and each one
+ * The `prisoners` rule (docs/plans/prisoner.md, plan-only): at most one Prisoner Hall, never on the Run's first Floor (but the Set Piece Gallery's) or the Boss Floor's plan, and each one
  * off the main path, with one marker entry, as a plain rect Hall (no gallery, feature, lava or pillar) whose one solid is its cage; the cage stands
  * against its wall, on a wall no Passage leaves by, its exit 1 m or more in front of it on the Hall's floor.
  */
@@ -382,7 +382,7 @@ function judgePrisoners(plan: FloorPlan): string[] {
   const marks = plan.markers.prisoners ?? [];
   const kinds = plan.halls.flatMap((h, k) => (h.kind === 'Prisoner' ? [k] : []));
   if (kinds.length > 1) out.push(`prisoners: ${kinds.length} Prisoner Halls, at most 1`);
-  if (kinds.length > 0 && (plan.floor <= 1 || plan.markers.boss)) out.push(`prisoners: a Prisoner Hall on ${plan.floor <= 1 ? 'the first Floor' : 'a Boss Floor'}`);
+  if (kinds.length > 0 && ((plan.floor <= 1 && !plan.gallery) || plan.markers.boss)) out.push(`prisoners: a Prisoner Hall on ${plan.floor <= 1 ? 'the first Floor' : 'a Boss Floor'}`);
   if (marks.length !== kinds.length || marks.some((pr, k) => pr.hall !== kinds[k])) out.push(`prisoners: the cage markers do not match the Prisoner Halls`);
   const onMain = new Set(plan.mainPath);
   for (const pr of marks) {

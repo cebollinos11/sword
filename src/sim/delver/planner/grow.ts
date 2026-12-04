@@ -90,7 +90,13 @@ export function placeHalls(b: FloorBuilder): void {
         const c1 = stepCell(slot.cell, d);
         if (c1 < 0) continue;
         if (reserved[c1] || occupied[c1]! >= 0) continue;
-        if (gallery && (h !== halls.length - 1 || c1 !== gallery.path[halls.length])) continue;
+        // Then its Prisoner Hall, last, off the path (docs/plans/prisoner.md).
+        if (gallery) {
+          const pr = gallery.prisoner;
+          const onPath = h === halls.length - 1 && c1 === gallery.path[halls.length];
+          const branch = pr !== undefined && halls.length === gallery.path.length && h === pr.from && c1 === pr.cell;
+          if (!onPath && !branch) continue;
+        }
         near.push({ h, s: sIdx, d, c1 });
         const c2 = stepCell(c1, d);
         if (c2 >= 0 && !reserved[c2] && occupied[c2]! < 0) far.push({ h, s: sIdx, d, c1, c2 });

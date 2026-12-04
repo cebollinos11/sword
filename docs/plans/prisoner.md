@@ -1,6 +1,6 @@
 # Delver: the Prisoner Hall and the Companion
 
-> Status: scope agreed with the user (2026-12-04). Stage 1 done (2026-12-04): the Prisoner Hall and its cage in the generator, shipped off. Builds on the Delver Run (`docs/plans/delver.md`: the Floor generator, Warbands, elites, Rest fires, the Ally AI), its traitors' reserved Pool slot (Stage 8a, `delverTraitors.ts`) and Delver XP (`docs/plans/delver-xp.md`). Each Stage ends with a `### Result`, as in the other plans.
+> Status: scope agreed with the user (2026-12-04). Stage 1 done (2026-12-04): the Prisoner Hall and its cage in the generator, shipped off. Stage 2 done (2026-12-04): its guard Warband, and a Prisoner Hall in the Set Piece Gallery. Builds on the Delver Run (`docs/plans/delver.md`: the Floor generator, Warbands, elites, Rest fires, the Ally AI), its traitors' reserved Pool slot (Stage 8a, `delverTraitors.ts`) and Delver XP (`docs/plans/delver-xp.md`). Each Stage ends with a `### Result`, as in the other plans.
 
 ## Context
 A Delver Run's party is fixed when the Run starts: the Lineup's Team 0 Fighters, Players and AI allies, in Pool slots 0 to 3. Nothing found on a Floor changes who fights for the party.
@@ -65,6 +65,16 @@ Done 2026-12-04. `DELVER_VERSION` 18 → 19; `delver.floor.prisoners.percent` sh
 ### Stage 2: the guards
 **Model**: Opus. One Warband of an elite and a Guard Encounter's Soldiers deployed at the Prisoner post, recorded as the cage's guard, each Soldier with its own template's Relics. Check its Formation stands clear of the cage, and that it guards, wanders and chases as any Warband does.
 - **Done**: `delverWarbands.test.ts` cases; the Set Piece Gallery gets a Prisoner Hall (so it can be played in one go).
+
+### Result
+Done 2026-12-04. `DELVER_VERSION` 19 → 20 (the gallery's plan and the judge changed). With `prisoners.percent` still [0, 0, 0], every Run's Floor and Crowd is as before.
+- **The post** (`warbands.ts`): `warbandHomes` gains the cage post past the Fight posts, at index `markers.posts.length` (`prisonerPost`), the index a Boss post takes on a Boss Floor; a Floor never has both. Its facing is a guard's of the Hall (toward the doorway the party comes by) and its `dry` the Hall's floor less the cage, so a wandering guard never strolls into it.
+- **The Warband** (`deployWarbands`): deployed last, after the patrols (and before a Boss's, which never shares its Floor), so no other Warband's picks move. Its rows are an elite template's (`WARBAND_SALT.prisonerElite` 30, wearing its `eliteSet`) then a Guard template's (`prisonerGuard` 31, no set). `Planned` now carries per-row `PlannedRow`s (row, `hpScale`, elite set), so each Soldier takes its own template's HP scale and Relics. Rank `ELITE`, `encounter` the elite's (so it drops as an elite, `delverLoot`), always filled, not one of `elitePosts`; the party's extras are of the elite's first row. On a tier with no elite pool (none today) it would be the Guard template alone, a plain guard.
+- **The record**: `prisonerWarband(plan, crowd)` names it (the Squad at the cage post, or -1), for Stage 3 to watch `RunState.wiped`. `warbandsFit` refuses a resync with no guard or two at the cage post, or one that is not an elite.
+- **The gallery**: `galleryFloorTuning` hangs a Prisoner Hall (`gallery.prisoner`) off the snake's first turn, in the empty row-0 cell under it: a leaf, off the main path and far from the spawns, grown last (so the Stairs stay the path's end). `prisonerRolled` forces it there with no pick, `reservePrisoner` keeps that leaf alone, and the judge allows it on the gallery's Floor 1.
+- **Numbers**: a probe over 162 forced Prisoner Floors (seeds 1-40, Floors 2-8) with 4 humans: every guard Soldier 3.5 m or more from its cage, every Crowd fits. All 6 gallery seeds pass the judge with the Prisoner Hall the last Hall.
+- **Tests**: `delver/warbands.test.ts` (one elite guard, last, at the cage post; elite half with the set's Relics, Guard half plain Variants, each HP by its own template; its column 2 m or more from the cage, in the Hall, with 1 and 4 humans; extras of the elite's first row; no other Warband moved; none when shipped, on Floor 1 or a Boss Floor; `warbandsFit` refusals) and `delverWarbands.test.ts` (in a gallery Run: guards and wanders a minute without leaving the Hall or entering the cage; chases a Player at its doorway; wiped out of its Hall with an `ELITE` `WarbandWiped` and its drops), `gallery.test.ts` (the gallery's Prisoner Hall).
+- `npm test`: 4004 passed.
 
 ### Stage 3: the Companion in the Simulation
 **Model**: Opus. `prisonerTroop`, `RunState.companion` and `prisoners`, the Companion slot, opening the cage, the loot instead, carrying it across Floors, the fire's heal, never a revive, its kills' XP. Events `PrisonerFreed` and `PrisonerKept`.

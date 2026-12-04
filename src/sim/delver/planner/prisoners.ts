@@ -11,10 +11,14 @@ import { SALT } from './salt';
 /** A Hall's walls by the index a slot's `d` uses (n 0, e 1, s 2, w 3). */
 const SIDES: readonly Side[] = ['n', 'e', 's', 'w'];
 
-/** Whether this attempt's Floor is rolled for a Prisoner Hall: never the Run's first Floor, a Boss Floor or the Set Piece Gallery; else `prisoners.percent` of its tier. */
+/**
+ * Whether this attempt's Floor is rolled for a Prisoner Hall: the Set Piece Gallery when it has one (`gallery.prisoner`, no pick); never the Run's first
+ * Floor or a Boss Floor; else `prisoners.percent` of its tier.
+ */
 export function prisonerRolled(b: FloorBuilder): boolean {
   const { t, floor, boss, gallery, tier, pick } = b;
-  if (floor <= 1 || boss || gallery) return false;
+  if (gallery) return gallery.prisoner !== undefined;
+  if (floor <= 1 || boss) return false;
   const percents = t.prisoners.percent;
   const p = percents[Math.min(tier, percents.length) - 1] ?? 0;
   return p > 0 && pick(0, SALT.prisoner, 100) < p;
@@ -32,6 +36,11 @@ export function reservePrisoner(b: FloorBuilder): void {
   const { halls, pick } = b;
   b.prisonerRes = halls.map(() => false);
   if (!prisonerRolled(b)) return;
+  // The Set Piece Gallery keeps its one leaf off the path: its Prisoner Hall.
+  if (b.gallery) {
+    b.prisonerRes[b.gallery.path.length] = true;
+    return;
+  }
   const leaves = halls
     .flatMap((hall, h) => (!hall.great && hall.slots.filter((sl) => sl.p !== -1).length === 1 ? [{ h, key: pick(h, SALT.prisonerKeep, 0x1_0000_0000) }] : []))
     .sort((a, c) => a.key - c.key || a.h - c.h);

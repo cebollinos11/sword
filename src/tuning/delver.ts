@@ -75,7 +75,15 @@ export interface DelverFloorTuning {
    * Dev only, never parsed from the JSON: the Set Piece Gallery (`galleryFloorTuning` in `sim/delver/plan.ts`). The lattice cells the Halls take, in
    * growth order (each joined to the one before), and the set piece each must hold (a drawn room by its name), null for a plain Hall. Absent on every Run's Floor.
    */
-  readonly gallery?: { readonly path: readonly number[]; readonly pieces: readonly (GalleryPiece | null)[] };
+  readonly gallery?: {
+    readonly path: readonly number[];
+    readonly pieces: readonly (GalleryPiece | null)[];
+    /**
+     * The Prisoner Hall (docs/plans/prisoner.md): a leaf off the path, Hall `path.length`, grown last into cell `cell` from the path's Hall `from`.
+     * Absent: none.
+     */
+    readonly prisoner?: { readonly from: number; readonly cell: number };
+  };
 }
 
 /** One Hall of the Set Piece Gallery: a set piece kind, and for `room` the drawn room's name. */
