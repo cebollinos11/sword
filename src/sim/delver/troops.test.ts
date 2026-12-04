@@ -141,7 +141,7 @@ describe('floorPrefabs and floorLooks', () => {
   it('takes rarityMix\'s count of each Troop Rarity first, then fills the slots left from the rest, in the seeded order', () => {
     const { rarityMix: _mix, ...unmixed } = delver;
     const mix = delver.rarityMix!;
-    expect(mix).toEqual({ common: 2, uncommon: 1, rare: 1 });
+    expect(mix).toEqual({ common: 3, uncommon: 3, rare: 2 });
     const rarityOf = (i: number) => delver.troops[i]!.rarity ?? 'common';
     for (let seed = 1; seed < 40; seed++)
       for (let floor = 1; floor <= 9; floor++) {
@@ -308,7 +308,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
     expect(resolveTroop(tuning, { prefab: 'Warden', variant: 'Warden' }).quirks).toEqual([]);
     expect(resolveTroop(tuning, { prefab: 'Revenant', variant: 'Revenant (Expert)' }).quirks).toEqual([]);
     // Only the roster pass's Variants (and the common Goblin's and Ork's NoDaggers) carry Quirks, their elites too; no Boss does.
-    expect([...new Set(floorTroops(delver).troops.filter((t) => 'quirks' in t).map((t) => `${t.name.replace(/ \(elite\)$/, '')}: ${t.quirks!.join(' + ')}`))]).toEqual(['Bruiser (Beginner): Dumb', 'Squire (Skilled): Hopper', 'Squire (Expert): Hopper', 'Uruk (Beginner): Slow', 'Uruk (Skilled): Slow', 'Uruk (Expert): Slow', 'Goblin (Beginner): Dumb + NoDaggers', 'Goblin (Skilled): NoDaggers', 'Goblin (Expert): NoDaggers', 'Ork (Beginner): Dumb + NoDaggers', 'Ork (Skilled): NoDaggers', 'Ork (Expert): NoDaggers', 'Tin Man (Beginner): Slow', 'Tin Man (Skilled): Slow', 'Tin Man (Expert): Slow']);
+    expect([...new Set(floorTroops(delver).troops.filter((t) => 'quirks' in t).map((t) => `${t.name.replace(/ \(elite\)$/, '')}: ${t.quirks!.join(' + ')}`))]).toEqual(['Bruiser (Beginner): Dumb', 'Squire (Skilled): Hopper', 'Squire (Expert): Hopper', 'Uruk (Beginner): Slow', 'Uruk (Skilled): Slow', 'Uruk (Expert): Slow', 'Goblin (Beginner): Dumb + NoDaggers', 'Goblin (Skilled): NoDaggers', 'Goblin (Expert): NoDaggers', 'Ork (Beginner): Dumb + NoDaggers', 'Ork (Skilled): NoDaggers', 'Ork (Expert): NoDaggers', 'Tin Man (Beginner): Slow', 'Tin Man (Skilled): Slow', 'Tin Man (Expert): Slow', 'Goblin Halberdier (Beginner): Dumb + NoDaggers', 'Goblin Halberdier (Skilled): NoDaggers', 'Goblin Halberdier (Expert): NoDaggers']);
     // Every Variant of the Revenant Dumb and Heavy (a body part: more damage, more max HP), elites and the Boss too.
     const heavy = { damage: 1.5, maxHp: 0.25 };
     const quirky: TuningData = {
@@ -332,7 +332,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
   });
 
   it('refuses a Prefab, a Variant or a tier Tuning Data does not have, naming the known ones', () => {
-    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Sellsword, .*Vampiress\)/);
+    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Sellsword, .*Goblin Halberdier\)/);
     expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Beginner' })).toThrow(/Unknown Variant "Beginner" of Troop Prefab "Uruk" \(have: Uruk \(Beginner\), Uruk \(Skilled\), Uruk \(Expert\)\)/);
     // A Variant of another Prefab is not this one's.
     expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Wraith Lord' })).toThrow(/Unknown Variant "Wraith Lord"/);

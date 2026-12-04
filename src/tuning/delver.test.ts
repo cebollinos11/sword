@@ -79,18 +79,18 @@ describe('Delver Tuning Data (data/delver.json)', () => {
         patrol: [template(['Expert', 2], ['Beginner', 2]), template(['Expert', 1], ['Skilled', 2], ['Beginner', 2]), template(['Expert', 3])],
       },
     ]);
-    expect(prefabsPerFloor).toBe(4);
+    expect(prefabsPerFloor).toBe(8);
     expect(sizeHp).toEqual([20, 150]);
-    // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man) join from tier 2 on; the Goblin, the weakest, leaves after tier 2.
+    // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man) join from tier 2 on; the Goblins, the weakest, leave after tier 2.
     expect(troops.filter((p) => p.minTier !== 1).map((p) => [p.name, p.minTier])).toEqual([['Bruiser', 2], ['Uruk', 2], ['Ork', 2], ['Tin Man', 2], ['Croc', 2]]);
-    expect(troops.filter((p) => p.maxTier !== 3).map((p) => [p.name, p.maxTier])).toEqual([['Goblin', 2]]);
+    expect(troops.filter((p) => p.maxTier !== 3).map((p) => [p.name, p.maxTier])).toEqual([['Goblin', 2], ['Goblin Halberdier', 2]]);
     expect(troops.map((p) => `${p.name}: ${p.rarity}`)).toEqual([
       'Sellsword: uncommon', 'Bruiser: uncommon', 'Cutthroat: uncommon', 'Acolyte: uncommon', 'Fencer: uncommon', 'Halberdier: uncommon', 'Flagellant: uncommon',
       'Lorekeeper: uncommon', 'Squire: uncommon', 'Revenant: rare', 'Uruk: rare', 'Warden: rare', 'Goblin: common', 'Ork: common', 'Ranger: uncommon', 'Tin Man: rare',
-      'Croc: rare', 'Vampiress: rare',
+      'Croc: rare', 'Vampiress: rare', 'Goblin Halberdier: common',
     ]);
     // Troop Rarity by role: a template's rank and file common, its leader (its highest-skill row, when it has more than one) uncommon, an
-    // elite's leader rare, and a Boss's guard uncommon. Each Floor draws 2 common, 1 uncommon and 1 rare Prefab.
+    // elite's leader rare, and a Boss's guard uncommon. Each Floor draws 3 common, 3 uncommon and 2 rare Prefabs.
     const rarities = (ts: readonly { troops: readonly { rarity?: string }[] }[]) => ts.map((tp) => tp.troops.map((r) => r.rarity ?? '-').join(' '));
     expect(warbands.map((t) => ({ guard: rarities(t.guard), patrol: rarities(t.patrol), elite: rarities(t.elite ?? []), boss: rarities(t.boss?.guard ?? []) }))).toEqual([
       { guard: ['common', 'common', 'common', 'uncommon', 'common uncommon'], patrol: ['common', 'common', 'common', 'common uncommon'], elite: ['rare common'], boss: ['uncommon'] },
@@ -103,7 +103,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
         elite: ['rare common'], boss: ['uncommon uncommon'],
       },
     ]);
-    expect(bundled.delver.rarityMix).toEqual({ common: 2, uncommon: 1, rare: 1 });
+    expect(bundled.delver.rarityMix).toEqual({ common: 3, uncommon: 3, rare: 2 });
     expect(skillTints).toEqual({ Easy: 0x8e8e8e, Beginner: 0x8e8e8e, Normal: 0xb3261e, Skilled: 0xb3261e, Hard: 0x1c1c1c, Expert: 0x1c1c1c });
     expect(troops.map((p) => [p.name, p.body, p.weapon])).toEqual([
       ['Sellsword', 'female', 'Arming Sword'],
@@ -124,6 +124,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Tin Man', 'tinman', 'Halberd'],
       ['Croc', 'croc', 'Halberd'],
       ['Vampiress', 'vampiress', 'Longsword'],
+      ['Goblin Halberdier', 'goblin', 'Halberd'],
     ]);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
     expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
@@ -147,6 +148,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Tin Man', ['Defensive + Slow', 'Defensive + Slow', 'Defensive + Slow']],
       ['Croc', ['Aggressive', 'Aggressive', 'Aggressive']],
       ['Vampiress', ['Showoff', 'Showoff', 'Showoff']],
+      ['Goblin Halberdier', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
     ]);
     expect(troops[0]!.variants[0]!.mods).toBe(tuning.battle.soldier.mods);
     expect(troops[5]!.variants[2]!.engageReach).toBe(2.2);
@@ -453,7 +455,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect([beginner!.quirks, skilled!.quirks, expert!.quirks]).toEqual([['Dumb'], ['Hopper', 'Dumb'], ['Dumb']]);
     expect(parse(withPrefab(1, { quirks: ['Dumb'] }, 0, { quirks: [] })).troops[1]!.variants[0]).not.toHaveProperty('quirks');
     // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6) have one; the Warden, a Prefab of its own, has none.
-    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Squire (Skilled)', 'Squire (Expert)', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)']);
+    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Squire (Skilled)', 'Squire (Expert)', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)']);
   });
 
   it('takes its own parsed form back in', () => {
