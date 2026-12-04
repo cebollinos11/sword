@@ -2,7 +2,7 @@
  * Where the game's camera looks and what each Fighter is drawn as, shared by the screens that draw a Match (`duelScreen`) and the
  * scene behind the menus (`menuScene`).
  */
-import { inDuel, type MatchState, type SimState } from '../sim';
+import { companionSlot, inDuel, type MatchState, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
 import type { CameraTarget } from '../render/thirdPersonCamera';
@@ -17,7 +17,7 @@ export function fighterBodies(tuning: TuningData, lineup: Lineup | null, bodies:
   if (match.delver) {
     const party = match.config.teams.length;
     const chosen = (lineup ?? []).map((slot) => (slot.pilot.kind === 'Player' ? bodies?.[slot.pilot.player] : undefined));
-    return floorBodies(match.duel, party, chosen, floorBodyOf(tuning, match.arena, match.duel.crowd), companionBody(tuning, match.duel));
+    return floorBodies(match.duel, party, chosen, floorBodyOf(tuning, match.arena, match.duel.crowd), { slot: companionSlot(match.config), body: companionBody(tuning, match.duel) });
   }
   const troops = match.config.troops;
   return (lineup ?? []).map((slot, i) => troops?.[i]?.body ?? (slot.pilot.kind === 'Player' ? bodies?.[slot.pilot.player] : undefined));

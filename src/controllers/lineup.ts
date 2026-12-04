@@ -6,7 +6,7 @@
  * Plain data, so the host of a Player vs Player Match can send it to the
  * guest and both peers build the same Match and the same AI Controllers.
  */
-import { checkRunTeams, checkTeams, isNoMods, MAX_TEAM_SIZE, runPick, type MatchFormat, type MatchOptions } from '../sim';
+import { checkRunTeams, checkTeams, companionSlot, isNoMods, MAX_TEAM_SIZE, runPick, type MatchFormat, type MatchOptions } from '../sim';
 import { quirkMods, resolveTroop, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { clampSize, DEFAULT_STYLE, defaultWeaponName, RANDOM_PICK, type Size, type TuningData } from '../tuning';
 import { createAiController } from './ai';
@@ -190,7 +190,7 @@ export function lineupAis(tuning: TuningData, lineup: Lineup, format: MatchForma
     const own = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && s.team === 0 ? [i] : []));
     const ais = party.map((s, i) => (s.pilot.kind !== 'AI' ? null : createAllyAi(tuning, s.pilot.difficulty, lineupStyle(tuning, s.pilot.style, match.seed ?? 1, i), own, s.pilot.quirks)));
     // The Companion slot (docs/plans/prisoner.md, `companionSlot`: past the party's and the traitors') gets the Companion's Ally AI.
-    const companion = ais.length + lineup.filter((s) => s.team === 1 && s.pilot.kind === 'Player').length;
+    const companion = companionSlot({ teams: party.map((s) => s.team), traitors: lineup.filter((s) => s.team === 1 && s.pilot.kind === 'Player') });
     return [...ais, ...Array.from({ length: tuning.battle.bubble.poolSize - ais.length }, (_, k) => (ais.length + k === companion ? createCompanionAi(tuning, own) : createPoolAi(tuning)))];
   }
   return lineup.map((s, i) => {

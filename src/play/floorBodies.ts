@@ -5,18 +5,17 @@ import type { TuningData } from '../tuning';
 /**
  * The Body each Fighter slot of a Delver Run's Floor wears (docs/plans/delver.md, Stage 3): the party's slots (the first `party`) keep
  * the Lineup's choice in `chosen` (none for an AI), and a Pool slot a Soldier is bound to wears that Soldier's Body (`bodyOf`, as a Battle's
- * `battleBodies` does), so a promoted enemy is drawn as the Troop it was. The Companion's slot (`companionSlot`) wears `companion`, its Troop's Body
- * (`companionBody`). An unbound Pool slot is not drawn and needs none. Pure.
+ * `battleBodies` does), so a promoted enemy is drawn as the Troop it was. The Companion's slot (`companion.slot`, `companionSlot`) wears
+ * `companion.body`, its Troop's Body (`companionBody`). An unbound Pool slot is not drawn and needs none. Pure.
  */
-export function floorBodies(duel: SimState, party: number, chosen: readonly (string | undefined)[], bodyOf: (soldier: number) => string, companion?: string): (string | undefined)[] {
+export function floorBodies(duel: SimState, party: number, chosen: readonly (string | undefined)[], bodyOf: (soldier: number) => string, companion?: { readonly slot: number; readonly body: string | undefined }): (string | undefined)[] {
   // A traitor's slot (docs/plans/delver.md, Stage 8a) wears the Soldier it took over, as any promoted Soldier: Team 0 cannot tell it apart.
   const traitors = duel.delver?.traitors;
-  const slot = party + (traitors?.length ?? 0);
   return duel.fighters.map((f, k) => {
     if (k < party) return chosen[k];
     if (f.soldier) return bodyOf(f.soldier.index);
     // The Companion's slot (docs/plans/prisoner.md) wears its Troop's Body while it holds one.
-    if (k === slot && f.team === 0 && !f.benched) return companion;
+    if (companion && k === companion.slot && f.team === 0 && !f.benched) return companion.body;
     const held = traitors?.[k - party]?.soldier ?? -1;
     return held >= 0 ? bodyOf(held) : undefined;
   });

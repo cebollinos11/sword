@@ -66,8 +66,8 @@ describe("a Delver Companion's Body (docs/plans/prisoner.md, Stage 4)", () => {
   it("dresses the Companion's slot in its Troop's Body, and nothing while the slot is out of play", () => {
     const body = companionBody(tuning, freed);
     expect(body).toBe(floorTroops(tuning.delver).troops[troop]!.bodies[0]);
-    expect(floorBodies(freed, 2, [], (s) => `soldier${s}`, body)[slot]).toBe(body);
+    expect(floorBodies(freed, 2, [], (s) => `soldier${s}`, { slot, body })[slot]).toBe(body);
     expect(companionBody(tuning, m.duel)).toBeUndefined();
-    expect(floorBodies(m.duel, 2, [], (s) => `soldier${s}`, 'male')[slot]).toBeUndefined();
+    expect(floorBodies(m.duel, 2, [], (s) => `soldier${s}`, { slot, body: 'male' })[slot]).toBeUndefined();
   });
 });
