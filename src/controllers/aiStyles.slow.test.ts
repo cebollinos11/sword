@@ -78,12 +78,15 @@ describe('the data-only Styles, against a Balanced AI of the same tier', () => {
   });
 
   it('a Skilled Chambermaster lands fewer of its Chambers than an Expert, which lands most of them (the Chamber timing error)', () => {
-    const skilled = duel('Skilled', 'Chambermaster');
-    const expert = duel('Expert', 'Chambermaster');
+    // A few dozen Chambers are planned over 16 seeds, so one Chamber more or less moves the rate by about 4%: since closeFootwork, the
+    // Expert landed 20 of 27 (0.74) there. Over 64 seeds it lands about 0.80, and a Skilled one about 0.77.
+    const many = Array.from({ length: 64 }, (_, i) => i + 1);
+    const skilled = duel('Skilled', 'Chambermaster', many);
+    const expert = duel('Expert', 'Chambermaster', many);
     const rate = (c: Counts) => c.landed / c.planned;
     expect(rate(expert), JSON.stringify(expert)).toBeGreaterThan(0.75);
     expect(rate(skilled), `${JSON.stringify(skilled)} vs ${JSON.stringify(expert)}`).toBeLessThan(rate(expert));
-  });
+  }, 300_000);
 
   it('a Reckless AI Chains half as often again as Balanced at Beginner and Skilled, and on nearly every Recovery at Expert', () => {
     // Reckless scales `chainRate` by 1.8, so it does not quite double the Chains, and the counts over 16 seeds are a few dozen at
