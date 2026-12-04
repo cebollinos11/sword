@@ -1352,9 +1352,23 @@ export function poolAiMemory(x: unknown, path: string): void {
 }
 export const isPoolAiMemory = (x: unknown): boolean => v.passes(() => poolAiMemory(x, 'memory'));
 
-/** One entry of a resync's `ai`: null, an AI's memory, or a Pool AI's (which has a `bound`: an AI's memory with one is either). */
+/**
+ * The Companion AI's memory (a Run's Companion slot, `createCompanionAi`, docs/plans/prisoner.md) while a Companion holds its slot: the Floor
+ * Troop its Ally AI plays and that AI's memory. Null with no Companion. (Whether the Troop is the Run's Companion's is the session's check.)
+ */
+export function companionAiMemory(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['troop', 'memory']);
+  v.check(Object.keys(o).length === 2, path, 'a Troop and a memory', o);
+  v.int(o.troop, v.at(path, 'troop'), 0, 4096);
+  aiMemory(o.memory, v.at(path, 'memory'));
+}
+export const isCompanionAiMemory = (x: unknown): boolean => v.passes(() => companionAiMemory(x, 'memory'));
+
+/** One entry of a resync's `ai`: null, an AI's memory, a Pool AI's (which has a `bound`: an AI's memory with one is either) or a Companion AI's (a `troop`). */
 function aiMemoryOrNull(x: unknown, path: string): void {
   if (x === null) return;
   if (isObject(x) && x.bound !== undefined && !v.passes(() => aiMemory(x, path))) poolAiMemory(x, path);
+  else if (isObject(x) && x.troop !== undefined && !v.passes(() => aiMemory(x, path))) companionAiMemory(x, path);
   else aiMemory(x, path);
 }

@@ -1,5 +1,5 @@
-import { descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
-import { arenaTuning, floorOf } from '../sim/delver';
+import { companionSlot, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
+import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
 import { RARITIES, type DelverTuning, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
@@ -232,6 +232,12 @@ function label(lineup: Lineup | null, fighter: number, me: number, names: readon
   if (!pilot) return '';
   if (slot.troop) return slot.troop.variant;
   return pilot.kind === 'Player' ? (names?.[pilot.player] ?? `Player ${pilot.player + 1}`) : `${pilot.difficulty} AI`;
+}
+
+/** The Companion's bar's label (docs/plans/prisoner.md): an AI ally's, of its Troop's difficulty (its Expert Variant's, once it has fallen). */
+function companionLabel(match: MatchState, tuning: TuningData): string {
+  const c = match.delver?.companion;
+  return `${(c && floorTroops(tuning.delver).troops[c.troop]?.difficulty) || PRISONER_DIFFICULTY} AI`;
 }
 
 const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
@@ -624,10 +630,13 @@ export class Hud {
   private build(match: MatchState, me: number, myTeam: number, lineup: Lineup | null, names: readonly string[] | null | undefined, key: string): void {
     this.built = key;
     const teams = match.config.teams;
-    const colours = fighterColours(teams);
+    // A Run's Companion (docs/plans/prisoner.md) has a bar as any AI ally while its slot holds it (standing or fallen).
+    const companion = match.delver ? companionSlot(match.config) : -1;
+    const withCompanion = companion >= 0 && match.duel.fighters[companion]?.team === 0 && !match.duel.fighters[companion]!.benched;
+    const teamOf = (i: number): number => teams[i] ?? match.duel.fighters[i]?.team ?? 1;
+    const colours = fighterColours(withCompanion ? match.duel.fighters.map((f, i) => teams[i] ?? f.team) : teams);
     // Left: your team, you first; right: the enemy team. Otherwise in Fighter order. No bar for a Benched slot.
-    const order = teams
-      .map((_, i) => i)
+    const order = [...teams.map((_, i) => i), ...(withCompanion ? [companion] : [])]
       .filter((i) => !match.duel.fighters[i]?.benched)
       .sort((a, b) => Number(b === me) - Number(a === me) || a - b);
     this.daggerIcons = [];
@@ -638,7 +647,7 @@ export class Hud {
       if (fighter === me) box.classList.add('hud-you');
       const name = document.createElement('div');
       name.className = 'hud-label';
-      name.textContent = label(lineup, fighter, me, names);
+      name.textContent = fighter === companion ? companionLabel(match, this.matchTuning ?? this.tuning) : label(lineup, fighter, me, names);
       const bar = document.createElement('div');
       bar.className = 'hud-bar';
       const fill = document.createElement('div');
@@ -651,6 +660,6 @@ export class Hud {
       if (fighter === me) box.append(this.buildDaggers(daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me])));
       return { fighter, box, fill, value };
     });
-    this.sides.forEach((side, s) => side.replaceChildren(...this.bars.filter((b) => (teams[b.fighter] === myTeam) === (s === 0)).map((b) => b.box)));
+    this.sides.forEach((side, s) => side.replaceChildren(...this.bars.filter((b) => (teamOf(b.fighter) === myTeam) === (s === 0)).map((b) => b.box)));
   }
 }

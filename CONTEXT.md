@@ -533,11 +533,11 @@ A Hall kind of a Delver Floor (`docs/plans/prisoner.md`): a side Hall off the ma
 _Avoid_: jail, cell (a cell is the lattice's), prison room
 
 **Prisoner**:
-The Troop held in a Prisoner Hall's cage (`docs/plans/prisoner.md`): one of the Prefabs its Floor's tier fields, as its Expert Variant, picked by (Run seed, Floor) (`prisonerTroop`), so no state says who it is. Drawn only, not a Fighter: untouchable until the cage opens.
+The Troop held in a Prisoner Hall's cage (`docs/plans/prisoner.md`): one of the Prefabs its Floor's tier fields, as its Expert Variant, picked by (Run seed, Floor) (`prisonerTroop`), so no state says who it is. Drawn only, not a Fighter: untouchable until the cage opens. It sits slumped against the cage's rear bars in `KnockdownWall`'s last pose, facing the door, its Weapon Sheathed (`prisonerFighter`, render only).
 _Avoid_: captive, hostage
 
 **Companion**:
-A freed Prisoner (`docs/plans/prisoner.md`): a Team 0 Fighter in the Companion slot (`companionSlot`: past the party's and the traitors', kept out of every Bubble all Run), with its Troop's Body, Weapon, Mods and Quirks but 100 max HP (`COMPANION_HP`) and the Size of that HP. At most one at a time (`RunState.companion`). It goes down the Stairs with the party, its HP carried, counts at the Stairs, heals at a fire as a Player does, and its kills earn the party XP; it takes no pickup and has no Inventory. It is never revived (not by a fire, a beaten Boss, a Resurrection Stone or the Stairs): once it falls it is gone for the Run, and a later cage may free another.
+A freed Prisoner (`docs/plans/prisoner.md`): a Team 0 Fighter in the Companion slot (`companionSlot`: past the party's and the traitors', kept out of every Bubble all Run), with its Troop's Body, Weapon, Mods and Quirks but 100 max HP (`COMPANION_HP`) and the Size of that HP. At most one at a time (`RunState.companion`). It goes down the Stairs with the party, its HP carried, counts at the Stairs, heals at a fire as a Player does, and its kills earn the party XP; it takes no pickup and has no Inventory. The Ally AI of its Troop's difficulty, Style and Quirks drives it (`createCompanionAi`), and it is shown as any AI ally: its own HP bar labelled as an AI ally's, nothing more. It is never revived (not by a fire, a beaten Boss, a Resurrection Stone or the Stairs): once it falls it is gone for the Run, and a later cage may free another.
 _Avoid_: follower, pet, mercenary, recruit
 
 **Traitor**:

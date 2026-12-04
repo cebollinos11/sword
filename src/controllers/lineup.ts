@@ -10,7 +10,7 @@ import { checkRunTeams, checkTeams, isNoMods, MAX_TEAM_SIZE, runPick, type Match
 import { quirkMods, resolveTroop, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { clampSize, DEFAULT_STYLE, defaultWeaponName, RANDOM_PICK, type Size, type TuningData } from '../tuning';
 import { createAiController } from './ai';
-import { createAllyAi } from './allyAi';
+import { createAllyAi, createCompanionAi } from './allyAi';
 import type { Controller } from './controller';
 import { createPoolAi } from './poolAi';
 
@@ -180,7 +180,7 @@ export function lineupStyle(tuning: TuningData, style: string | undefined, seed:
  * Players' (null), then a Pool AI on every other slot (`poolControllers`). In a Gauntlet (a Run, docs/plans/delver.md) the party's entries,
  * each Team 0 AI an Ally AI (walking with the party's Players), then a Pool AI on every Pool slot from the party's size to `bubble.poolSize`:
  * the Lineup's Team 1 slots are dropped (the Floors' enemies are the Crowd's; a traitor plays a Pool slot, which a Pool AI drives once it
- * leaves). `match` is the Match's options: its seed picks each RANDOM_PICK Style (`lineupStyle`). Each AI plays its Pilot's Quirks. In Duels, a
+ * leaves), but for the Companion slot (`companionSlot`), which the Companion's Ally AI drives (`createCompanionAi`). `match` is the Match's options: its seed picks each RANDOM_PICK Style (`lineupStyle`). Each AI plays its Pilot's Quirks. In Duels, a
  * slot with a Troop gets an AI of its Troop's difficulty, Style and Quirks instead.
  */
 export function lineupAis(tuning: TuningData, lineup: Lineup, format: MatchFormat = 'Duels', match: Pick<MatchOptions, 'seed'> = {}): (Controller | null)[] {
@@ -189,7 +189,9 @@ export function lineupAis(tuning: TuningData, lineup: Lineup, format: MatchForma
     const party = lineup.filter((s) => s.team === 0);
     const own = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && s.team === 0 ? [i] : []));
     const ais = party.map((s, i) => (s.pilot.kind !== 'AI' ? null : createAllyAi(tuning, s.pilot.difficulty, lineupStyle(tuning, s.pilot.style, match.seed ?? 1, i), own, s.pilot.quirks)));
-    return [...ais, ...Array.from({ length: tuning.battle.bubble.poolSize - ais.length }, () => createPoolAi(tuning))];
+    // The Companion slot (docs/plans/prisoner.md, `companionSlot`: past the party's and the traitors') gets the Companion's Ally AI.
+    const companion = ais.length + lineup.filter((s) => s.team === 1 && s.pilot.kind === 'Player').length;
+    return [...ais, ...Array.from({ length: tuning.battle.bubble.poolSize - ais.length }, (_, k) => (ais.length + k === companion ? createCompanionAi(tuning, own) : createPoolAi(tuning)))];
   }
   return lineup.map((s, i) => {
     if (s.pilot.kind !== 'AI') return null;

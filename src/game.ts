@@ -12,7 +12,8 @@ import { createArenaWorlds } from './play/arenaWorlds';
 import { PlayerTags } from './play/playerTags';
 import { DamageNumbers } from './play/damageNumbers';
 import { SpottedMarks } from './play/spottedMarks';
-import { devMode, devSpeed } from './devMode';
+import { devMode, devPrisoner, devSpeed } from './devMode';
+import { onlyPrisoner } from './sim/delver';
 import { bindLocalInput } from './play/input';
 import { bindGamepadInput } from './play/gamepad';
 import { InventoryScreen } from './play/inventoryScreen';
@@ -44,7 +45,9 @@ const LOADING: Screen = { kind: 'loading' };
  * Behind the menus the scene shows the Lobby's Fighters (`MenuScene`); the Lobby and the Room, and which Match they start, are
  * `LobbyFlow`'s.
  */
-export function startGame(container: HTMLElement, tuning: TuningData): void {
+export function startGame(container: HTMLElement, given: TuningData): void {
+  // Dev mode only (docs/plans/prisoner.md): `prisoner=1` deals every Floor that may hold a Prisoner Hall with one.
+  const tuning = devPrisoner() ? onlyPrisoner(given) : given;
   /** The Tuning Data a Match on an Arena is played with, and a Random Map's Layout (`createArenaWorlds`). */
   const arenaWorld = createArenaWorlds(tuning);
   const renderer = new Renderer(container, tuning, arenaWorld);

@@ -10,7 +10,7 @@ import { floorArenaName } from '../sim/delver/world';
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
 import type { CrowdState } from '../sim';
 import { PATROL, WANDER_SPOTS } from '../sim/warband';
-import { MAX_FLOOR_TROOPS, parseNetMessage, PROTOCOL_VERSION } from './messages';
+import { isCompanionAiMemory, MAX_FLOOR_TROOPS, parseNetMessage, PROTOCOL_VERSION } from './messages';
 import { fullFloors } from '../sim/delver/flat.testdata';
 
 // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the cases below are written against 20-Hall Floors.
@@ -451,5 +451,21 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
       expect(parseNetMessage(hello({ ...OPTIONS, humans: 0 }))).not.toBeNull();
       expect(parseNetMessage(hello({ bestOf: 1, arena: RUN, humans: 0 }))).toBeNull();
     });
+  });
+});
+
+describe("a resync's Companion AI memory (docs/plans/prisoner.md, Stage 4)", () => {
+  it('takes a Troop and an AI memory, as the Companion AI saves it, and nothing else', () => {
+    const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0], humans: 1, players: [0] });
+    const ais = lineupAis(tuning, [{ team: 0, pilot: { kind: 'Player', player: 0 } }], 'Gauntlet', { seed: 7 });
+    const ai = ais[companionSlot(m.config)]!;
+    expect(ai.save!()).toBeNull();
+    // An Ally AI's memory (the party's AI ally's, slot 1): what the Companion AI saves beside its Troop.
+    const ally = lineupAis(tuning, [{ team: 0, pilot: { kind: 'Player', player: 0 } }, { team: 0, pilot: { kind: 'AI', difficulty: 'Hard' } }], 'Gauntlet', { seed: 7 })[1]!;
+    const memory = { troop: 3, memory: ally.save!() };
+    expect(isCompanionAiMemory(memory)).toBe(true);
+    expect(isCompanionAiMemory({ ...memory, extra: 1 })).toBe(false);
+    expect(isCompanionAiMemory({ ...memory, troop: -1 })).toBe(false);
+    expect(isCompanionAiMemory({ troop: 3 })).toBe(false);
   });
 });

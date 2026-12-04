@@ -323,7 +323,8 @@ export class Renderer {
       const other = this.others[i];
       const picked = i === this.player.fighter ? this.player.body : other !== undefined && isBody(other) ? other : undefined;
       const chosen = picked !== undefined;
-      const body = this.forced ?? picked ?? (slot && !slot.chosen ? slot.body : randomBody());
+      // A fallen Fighter keeps the Body it fell in (a Run's Companion's Troop is no longer named once it falls).
+      const body = this.forced ?? picked ?? (slot && (!slot.chosen || f.death) ? slot.body : randomBody());
       // A slot fading out keeps the view it was drawn with.
       if (!slot || (poses[i] && (slot.colour !== colours[i] || slot.body !== body))) {
         // First sight of this Fighter, a new Match put another team in its slot, or it changed Body.

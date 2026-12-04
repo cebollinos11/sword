@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { createMatch, IDLE_INTENT, stepMatch, type MatchState, type SimState } from '../sim';
+import { companionFighter, companionSlot, createMatch, IDLE_INTENT, stepMatch, type MatchState, type SimState } from '../sim';
 import { traitorSlot } from '../sim/delverTraitors';
 import type { ImpostorAtlas, ImpostorAtlases } from '../render/impostorAtlas';
-import { floorArenaName, floorLooks, floorTroops, parseFloorArena } from '../sim/delver';
+import { arenaTuning, floorArenaName, floorLooks, floorTroops, parseFloorArena } from '../sim/delver';
 import { FloorCrowd, floorAtlases, floorBattle, traitorSlots, type CrowdDraw, type CrowdStage, type FloorCrowdParts } from './floorCrowd';
 
 const tuning = loadTuningData();
@@ -115,6 +115,22 @@ describe('a Delver Run’s Crowd view', () => {
     const crowd = new FloorCrowd(r.stage, tuning, 2, m.duel.arena, r.parts);
     crowd.update(m.duel, 0, 0.016, new THREE.PerspectiveCamera());
     expect(r.fades.at(-1)!(k)).toBe(1);
+  });
+
+  it("draws the Companion's slot whole while it holds the Companion, standing or fallen (docs/plans/prisoner.md, Stage 4)", () => {
+    const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: [0] });
+    const slot = companionSlot(m.config);
+    const companion = companionFighter(arenaTuning(tuning, m.arena), m.arena, 0, { position: { x: 0, z: 0 }, y: 0, facing: 0 });
+    const r = rig();
+    const crowd = new FloorCrowd(r.stage, tuning, m.config.teams.length, m.duel.arena, r.parts);
+    crowd.update(m.duel, 0, 0.016, new THREE.PerspectiveCamera());
+    expect(r.fades.at(-1)!(slot)).toBe(0);
+    const freed = { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === slot ? companion : f)) };
+    crowd.update(freed, 0, 0.016, new THREE.PerspectiveCamera());
+    expect(r.fades.at(-1)!(slot)).toBe(1);
+    const fallen = { ...freed, fighters: freed.fighters.map((f, k) => (k === slot ? { ...f, hp: 0, death: { tick: 0, cause: 'Fall' as const, blow: null } } : f)) };
+    crowd.update(fallen, 0, 0.016, new THREE.PerspectiveCamera());
+    expect(r.fades.at(-1)!(slot)).toBe(1);
   });
 
   it('resizes its fades for a new Floor’s Crowd of another length', async () => {
