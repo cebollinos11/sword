@@ -18,14 +18,25 @@ const SEEDS = Array.from({ length: 40 }, (_, k) => k + 1);
 const FLOORS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 describe('the Prisoner Hall (docs/plans/prisoner.md)', () => {
-  it('ships off: no Floor holds a Prisoner Hall at percent 0', () => {
-    expect(shipped.delver.floor.prisoners.percent.every((p) => p === 0)).toBe(true);
-    for (const seed of SEEDS.slice(0, 10))
+  it('ships on (Stage 5): about one Floor in three that may hold one does, on each tier, and none on Floor 1 or a Boss Floor', () => {
+    // [80, 40, 33]: a rolled Floor gets its Hall about 42 %, 79 % and 99 % of the time on tiers 1, 2 and 3 (Floor 2 often has no free Hall off the main path).
+    expect(shipped.delver.floor.prisoners.percent).toEqual([80, 40, 33]);
+    const by = new Map<number, { eligible: number; held: number }>();
+    for (const seed of Array.from({ length: 120 }, (_, k) => k + 1))
       for (const floor of FLOORS) {
         const plan = planOf(shipped, seed, floor);
-        expect(plan.markers.prisoners).toBeUndefined();
-        expect(plan.halls.some((h) => h.kind === 'Prisoner')).toBe(false);
+        const held = plan.halls.some((h) => h.kind === 'Prisoner');
+        if (floor === 1 || isBossFloor(shipped.delver, floor)) {
+          expect(held).toBe(false);
+          continue;
+        }
+        const n = by.get(tierOf(shipped.delver, floor)) ?? { eligible: 0, held: 0 };
+        by.set(tierOf(shipped.delver, floor), { eligible: n.eligible + 1, held: n.held + (held ? 1 : 0) });
       }
+    for (const [tier, { eligible, held }] of by) {
+      expect(held / eligible, `tier ${tier}`).toBeGreaterThan(0.2);
+      expect(held / eligible, `tier ${tier}`).toBeLessThan(0.46);
+    }
   });
 
   it('is never on the first Floor or a Boss Floor, and is on most of the others when rolled', () => {

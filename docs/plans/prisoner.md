@@ -1,6 +1,6 @@
 # Delver: the Prisoner Hall and the Companion
 
-> Status: scope agreed with the user (2026-12-04). Stage 1 done (2026-12-04): the Prisoner Hall and its cage in the generator, shipped off. Stage 2 done (2026-12-04): its guard Warband, and a Prisoner Hall in the Set Piece Gallery. Stage 3 done (2026-12-04): the Companion in the Simulation. Stage 4 done (2026-12-04): its Controller, the cage and the Prisoner on screen; the user's playtest is still to come. Builds on the Delver Run (`docs/plans/delver.md`: the Floor generator, Warbands, elites, Rest fires, the Ally AI), its traitors' reserved Pool slot (Stage 8a, `delverTraitors.ts`) and Delver XP (`docs/plans/delver-xp.md`). Each Stage ends with a `### Result`, as in the other plans.
+> Status: scope agreed with the user (2026-12-04). Stage 1 done (2026-12-04): the Prisoner Hall and its cage in the generator, shipped off. Stage 2 done (2026-12-04): its guard Warband, and a Prisoner Hall in the Set Piece Gallery. Stage 3 done (2026-12-04): the Companion in the Simulation. Stage 4 done (2026-12-04): its Controller, the cage and the Prisoner on screen. Stage 5 (2026-12-04): shipped on at [80, 40, 33] % by tier; the user's playtest and their call on the Companion's 100 HP are still to come. Builds on the Delver Run (`docs/plans/delver.md`: the Floor generator, Warbands, elites, Rest fires, the Ally AI), its traitors' reserved Pool slot (Stage 8a, `delverTraitors.ts`) and Delver XP (`docs/plans/delver-xp.md`). Each Stage ends with a `### Result`, as in the other plans.
 
 ## Context
 A Delver Run's party is fixed when the Run starts: the Lineup's Team 0 Fighters, Players and AI allies, in Pool slots 0 to 3. Nothing found on a Floor changes who fights for the party.
@@ -113,6 +113,23 @@ Done 2026-12-04, but for the short Run the user plays to judge the feel (below).
 
 ### Stage 5: the switch and tuning
 Ship `delver.floor.prisoners` (starting at about 33 % per tier) and judge, with the user, how strong a Companion is at 100 HP on each tier.
+
+### Result
+The switch is done (2026-12-04). The Companion's strength still needs the user's judgement (below). `DELVER_VERSION` 20 → 21.
+- **The percents**: `delver.floor.prisoners.percent` ships **[80, 40, 33]**, not a flat 33. A probe over 200 seeds with every eligible Floor rolled (`onlyPrisoner`) found how often a rolled Floor gets its Hall: tier 1 (Floor 2 alone) 84 / 200 (42 %), tier 2 314 / 400 (79 %), tier 3 398 / 400 (99.5 %). Floor 2's 7 Halls often leave no free Hall off the main path. Each percent is that rate's inverse times a third: about 34 %, 31 % and 33 % of eligible Floors hold a Prisoner Hall. Over a Run (Floors 2, 4, 5, 7 and 8) that is about 1.6 Prisoner Halls.
+- **Tests**: `prisoner.test.ts`'s "ships off" case is now "ships on" (the percents; over 120 seeds, 20 % to 46 % of eligible Floors on each tier, none on Floor 1 or a Boss Floor). `noPrisoners` (`flat.testdata.ts`) strips them, and `noSetPieces` (so `noLava`, `flatHalls`, `plainHalls`, `flatRooms`, `flatFloors`) applies it, so the earlier Stages' pins and byte-identity tests hold. `warbands.test.ts` runs on `noPrisoners` except its forced Prisoner cases. `reveal.test.ts` skips a Prisoner Hall in its whole-rect case, since the cage notches the Hall. Golden: of the pinned Floors only seed 7's Floor 4 is rolled, and it holds one (new `TIER_PINS`). Every other pin is unchanged.
+- **Checks**: `npm run ai-walk -- --seeds 1-30 --floors 2,4,5,7,8` (the shipped Tuning): 150 Floors, 0 with problems, 2756 legs, all arrived. The judge's soak (`delverGen.slow.test.ts`) passes. `npm test`: 4029 passed. `tsc` clean.
+- **The Companion at 100 HP, measured** (a throwaway probe, not committed): the Stage 4 pilot Run (the Player on the Delver pilot plus one Hard ally, the party kept topped up, as `immortal=1`), Floor 2's cage guard wiped by hand, on 3 Run seeds (`gen:greybox:3`, `42`, `80`). Damage each took from enemies per Floor (healed back after each Hit, so it is what the Floor dealt them, not what they would have lived through):
+
+  | Tier | Companion | Player | Hard ally |
+  |---|---|---|---|
+  | 1 (Floors 2–3) | 0–53 | 0–94 | 0–115 |
+  | 2 (Floors 4–6) | 0–580 | 0–239 | 30–890 |
+  | 3 (Floors 7–9) | 32–446 (none on seed 42: it had fallen) | 64–943 | 59–828 |
+
+  Damage dealt to enemies over Floors 2–9: Companion 992 / 850 / 561, Player 3679 / 2903 / 2806, Hard ally 3685 / 3143 / 4046. On seed 42 the Companion fell on Floor 6, in spite of the top-ups, so one burst took its 100 HP. Enemy Expert Troops have 38–110 HP before `tierHp` (×0.6, 1, 1.5).
+- **My reading, for the user**: at 100 HP a Companion is a strong extra on tier 1, where enemies have about 25–65 HP. On tiers 2 and 3 it takes a Floor's worth of damage it cannot outlast without a fire (fires are on every other Floor). It is likely gone within one or two Floors of tier 3. It deals about a quarter to a third of what the Player or a Hard ally deals, since it tends to fight behind them. So the Companion is a short boost, not a lasting fifth member. If you want it to last, scale its HP by the tier (for example `100 × tierHp`, i.e. 60/100/150, or a flat 150) or heal it fully when freed. If you want it rarer but stronger, raise the HP and lower the percents. I left 100 as decided until you play it.
+- **Still to come, the user's playtest**: `npm run dev`, `/sword/?dev=1` and a normal Gauntlet now has Prisoner Halls (about one Floor in three from Floor 2). `?dev=1&prisoner=1&delverStart=5&atCage=1` starts at a tier-2 cage, and `delverStart=7` at a tier-3 one. Judge how long the Companion lives and whether a living Companion keeping a Run going while every Player is down (as an AI ally already does) is all right.
 
 ## Open questions
 None at present.

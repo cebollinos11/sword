@@ -2202,7 +2202,7 @@ describe('set pieces (Stage 7f)', () => {
   it('on noSetPieces makes no pick: a plan is today\'s whatever the 7f salts, and holds no set piece', () => {
     const salts = SALT as unknown as Record<string, number>;
     const saved = { ...salts };
-    const zero = { ...on, delver: { ...on.delver, floor: { ...on.delver.floor, setPieces: { percent: [0, 0, 0], weights: { cross: 0, uphill: 1, spiral: 0, room: 0 } } } } };
+    const zero = { ...on, delver: { ...on.delver, floor: { ...on.delver.floor, prisoners: { percent: [0] }, setPieces: { percent: [0, 0, 0], weights: { cross: 0, uphill: 1, spiral: 0, room: 0 } } } } };
     for (const { seed, floor } of pairs.filter((_, k) => k % 11 === 0)) {
       const want = JSON.stringify(planOf(noSetPieces(on), seed, floor));
       expect(want).not.toMatch(/"kind":"(uphill|spiral|cross)"/);

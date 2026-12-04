@@ -29,9 +29,15 @@ export function noRooms(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { ...f.setPieces, weights: { ...f.setPieces.weights, room: 0 } }, drawnRooms: [] } } };
 }
 
-/** `tuning` with `delver.floor.setPieces.percent` [0] (docs/plans/delver.md, Stage 7f), the rest unchanged: no Hall is rolled for a set piece and no pick is made, so a Floor's plan, source and map are 7d's byte for byte. */
+/** `tuning` with `delver.floor.prisoners.percent` [0] (docs/plans/prisoner.md), the rest unchanged: no Floor is rolled for a Prisoner Hall and no leaf is kept for one, so a Floor is the one from before Stage 5 shipped them, byte for byte. */
+export function noPrisoners(tuning: TuningData): TuningData {
+  const f = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, prisoners: { percent: [0] } } } };
+}
+
+/** `tuning` with `delver.floor.setPieces.percent` [0] (docs/plans/delver.md, Stage 7f) and no Prisoner Hall (`noPrisoners`), the rest unchanged: no Hall is rolled for a set piece and no pick is made, so a Floor's plan, source and map are 7d's byte for byte. */
 export function noSetPieces(tuning: TuningData): TuningData {
-  const f = noRooms(tuning).delver.floor;
+  const f = noPrisoners(noRooms(tuning)).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { ...f.setPieces, percent: [0] } } } };
 }
 

@@ -7,10 +7,11 @@ import { onlyPrisoner, type DelverPassage, type FloorPlan } from './plan';
 import { floorPrefabs, floorTroops, sizeOfHp, soldierHp, tierOf } from './troops';
 import { deployWarbands, prisonerPost, prisonerWarband, WARBAND_SALT, warbandHomes, warbandPools, warbandsFit } from './warbands';
 import { arenaTuning, floorArenaName, floorOf } from './world';
-import { fullFloors } from './flat.testdata';
+import { fullFloors, noPrisoners } from './flat.testdata';
 
 // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the cases below are written against 20-Hall Floors.
-const tuning = fullFloors(loadTuningData());
+/** With no Prisoner Hall (`noPrisoners`), so the cage's guard joins no Crowd but the cases that force one (`onlyPrisoner`). */
+const tuning = noPrisoners(fullFloors(loadTuningData()));
 const SEEDS = [1, 7, 42];
 const TIMEOUT = 120_000;
 /** The bundled Tuning with no elite posts: the Stage 3 tests that pin one Warband's Soldiers or HP to its template run on it. */
@@ -771,7 +772,7 @@ describe('the Prisoner Hall guard (docs/plans/prisoner.md, Stage 2)', { timeout:
     }
   });
 
-  it('is absent with the shipped tuning, and on Floor 1 and a Boss Floor when forced', () => {
+  it('is absent on a Floor not rolled for one, and on Floor 1 and a Boss Floor when forced', () => {
     for (const seed of SEEDS) {
       const { plan, crowd } = deal(seed, 2);
       expect(prisonerPost(plan)).toBe(-1);
