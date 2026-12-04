@@ -66,13 +66,13 @@ const chaining = (a: Action): boolean => a.kind === 'Attack' && (a.chain !== und
  * `packs` Fighters of the Troop `variant` (of Prefab `prefab`) on team 0 against `foes` plain Balanced AIs of `tier` (Arming Sword) on team 1,
  * under `tuning`; Fighter 0's counts (and the team's focus) over every seed.
  */
-function fight(tuning: TuningData, prefab: string, variant: string, tier: string, packs = 1, foes = 1): Counts {
+function fight(tuning: TuningData, prefab: string, variant: string, tier: string, packs = 1, foes = 1, seeds: readonly number[] = SEEDS): Counts {
   const c: Counts = { chambers: 0, planned: 0, foeAttacks: 0, early: 0, near: 0, fought: 0, throws: 0, chains: 0, recoveries: 0, leaps: 0, hops: 0, blocks: 0, windUps: [], together: 0, ticks: 0 };
   const lineup: Lineup = [
     ...Array.from({ length: packs }, () => ({ team: 0 as const, pilot: { kind: 'AI' as const, difficulty: tier }, troop: { prefab, variant } })),
     ...Array.from({ length: foes }, () => ({ team: 1 as const, pilot: { kind: 'AI' as const, difficulty: tier, style: 'Balanced' }, weapon: 'Arming Sword' })),
   ];
-  for (const seed of SEEDS) {
+  for (const seed of seeds) {
     const options = lineupMatch(tuning, lineup, [], { bestOf: 1, distance: 3, seed, arena: tuning.arena.editor });
     let m: MatchState = createMatch(tuning, { ...options, troops: options.troops!.map((t) => (t ? { ...t, maxHp: 1e9 } : t)) });
     // Every slot is an AI here, so none is null.
@@ -131,9 +131,9 @@ const TIERS = ['Beginner', 'Skilled', 'Expert'] as const;
 /** A Prefab's plain Variant name at a tier. */
 const v = (prefab: string, tier: string) => `${prefab} (${tier})`;
 /** [old, new] counts of `prefab` at every tier (and a third column under `also`, when given). */
-const both = (prefab: string, packs = 1, foes = 1, also?: TuningData) =>
+const both = (prefab: string, packs = 1, foes = 1, also?: TuningData, seeds: readonly number[] = SEEDS) =>
   Object.fromEntries(
-    TIERS.map((t) => [t, [fight(old, prefab, v(prefab, t), t, packs, foes), fight(endless, prefab, v(prefab, t), t, packs, foes), ...(also ? [fight(also, prefab, v(prefab, t), t, packs, foes)] : [])] as unknown as readonly [Counts, Counts, Counts?]]),
+    TIERS.map((t) => [t, [fight(old, prefab, v(prefab, t), t, packs, foes, seeds), fight(endless, prefab, v(prefab, t), t, packs, foes, seeds), ...(also ? [fight(also, prefab, v(prefab, t), t, packs, foes, seeds)] : [])] as unknown as readonly [Counts, Counts, Counts?]]),
   );
 const log = (what: string, rows: Record<string, readonly [Counts, Counts, Counts?]>, pick: (c: Counts) => number | string) =>
   console.log(`${what} [old, new]`, JSON.stringify(Object.fromEntries(Object.entries(rows).map(([t, [a, b, c]]) => [t, [pick(a), pick(b), ...(c ? [pick(c)] : [])]]))));
@@ -157,8 +157,10 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
 
   // Reckless and Aggressive both lean hard on offence (chainRate ×1.8 against ×1.6; both stay within 2 m of their foe about 95% of the time), so at
   // Skilled and Expert the Chains barely move: recorded in the plan's Stage 6 Result. The Beginner's Dumb is the visible change.
+  // A Beginner Chains on about 1 Recovery in 20, a handful over 8 seeds: since closeFootwork, 3/82 against 4/73 there. Over 32 seeds,
+  // about 20/322 against 13/285.
   it('Bruiser (Aggressive → Reckless, Beginner Dumb): a Beginner Blocks nothing and Chains more', () => {
-    const r = both('Bruiser');
+    const r = both('Bruiser', 1, 1, undefined, Array.from({ length: 32 }, (_, i) => i + 1));
     log('Bruiser Chains / Recoveries', r, (c) => `${c.chains}/${c.recoveries}`);
     log('Bruiser Blocks', r, (c) => c.blocks);
     log('Bruiser near', r, (c) => (c.near / c.fought).toFixed(2));
