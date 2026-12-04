@@ -244,8 +244,10 @@ export class FloorCrowd {
     }
     // The party is always whole; a Pool slot shows its model only while a Soldier is bound to it (or fading). A traitor's slot
     // (docs/plans/delver.md, Stage 8a) holds its Soldier through the Crowd (`crowd.slot`), with no binding: it is whole while it does.
+    // The Companion's (docs/plans/prisoner.md), a Team 0 Fighter in play in a Pool slot, standing or fallen, is whole as the party is.
     const held = traitorSlots(state, this.party);
-    this.stage.setFades((k) => (k < this.party || held.has(k) ? 1 : this.swap.modelFade(k)));
+    const ally = (k: number) => state.fighters[k]?.team === 0 && !state.fighters[k]!.benched;
+    this.stage.setFades((k) => (k < this.party || held.has(k) || ally(k) ? 1 : this.swap.modelFade(k)));
     // A new Floor's Crowd is another length.
     if (this.fades.length !== crowd.x.length) this.fades = new Float32Array(crowd.x.length);
     const army = this.tuning.battle.armySize;

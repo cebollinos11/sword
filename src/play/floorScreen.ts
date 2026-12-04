@@ -3,9 +3,12 @@
  * Run's first frame, behind a loading bar), the pedestals' crate tops and the Floor marks, the party's name tags (online) and the
  * party Fighter a fallen Player watches.
  */
-import type { MatchState, Pickup, SimState } from '../sim';
+import { prisonerTroop, runSeed, type CageState, type MatchState, type Pickup, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
-import { floorOf } from '../sim/delver';
+import { arenaTuning, floorOf, floorTroops, type DelverPrisoner } from '../sim/delver';
+import { defaultBody, type Body } from '../render/bodyModel';
+import { teamColour } from '../render/fighterView';
+import { prisonerFighter, type CageLook, type PrisonerFigure } from '../render/prisonerCage';
 import { crateTop } from '../render/pickupView';
 import { crateStacked } from '../render/mapProps';
 import { gateState, type DelverMarksView } from '../render/delverMarks';
@@ -17,6 +20,9 @@ import type { FloorCrowd } from './floorCrowd';
 import type { Lineup } from '../controllers';
 import type { MatchDriver } from './driver';
 import type { Shell } from './screen';
+
+/** How a cage looks for what it did (`RunState.cage`): shut with its Prisoner until it acts. */
+export const cageLook = (cage: CageState | undefined): CageLook => cage ?? 'Shut';
 
 export class FloorScreen {
   /** The Run's Crowd drawn as impostors, made on the Run's first frame (null while its code loads). */
@@ -30,6 +36,8 @@ export class FloorScreen {
   private taggedLineup: Lineup | null | undefined;
   /** The party Fighter a watching Delver Player's camera follows (`spectateTarget`), or -1. */
   private followed = -1;
+  /** The Prisoner drawn in this Floor's cage (`prisoner`), made once per Floor (by Arena name). */
+  private figure: { readonly arena: string; readonly figure: PrisonerFigure } | null = null;
 
   constructor(
     private readonly shell: Shell,
@@ -86,7 +94,25 @@ export class FloorScreen {
   marks(match: MatchState, me: number): DelverMarksView | null {
     const run = match.delver;
     const plan = run && floorOf(this.tuning, match.arena)?.plan;
-    return run && plan ? { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.wiped) } : null;
+    if (!run || !plan) return null;
+    const pr = plan.markers.prisoners?.[0];
+    const cage = pr ? { prisoner: pr, look: cageLook(run.cage), figure: this.prisoner(match, pr) } : undefined;
+    return { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.wiped), ...(cage ? { cage } : {}) };
+  }
+
+  /**
+   * The Prisoner of the Floor of `match` in cage `pr` (docs/plans/prisoner.md): its Troop (`prisonerTroop`, of the Run's seed and the Floor), drawn
+   * in its Body and the colour it will wear as the Companion, slumped against the rear bars (`prisonerFighter`). Made once per Floor.
+   */
+  private prisoner(match: MatchState, pr: DelverPrisoner): PrisonerFigure {
+    if (this.figure?.arena === match.arena) return this.figure.figure;
+    const tuning = arenaTuning(this.tuning, match.arena);
+    const troop = prisonerTroop(tuning, runSeed(match.config.arena), match.delver!.floor);
+    const body = (floorTroops(tuning.delver).troops[troop]?.bodies[0] ?? defaultBody()) as Body;
+    // The Companion's colour: Team 0's next shade after the party's (`drawColours`; the traitors' slots between are Team 1's).
+    const figure = { fighter: prisonerFighter(tuning, match.arena, pr, troop), body, colour: teamColour(0, match.config.teams.length), tuning };
+    this.figure = { arena: match.arena, figure };
+    return figure;
   }
 
   /** The party Fighter a watching Player's camera follows this frame (`spectating`: the local Fighter is out of the fight), or -1. */

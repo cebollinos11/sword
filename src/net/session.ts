@@ -58,7 +58,7 @@
  * `tick(localIntent)` once per Tick.
  */
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
-import { battlefieldOf, createMatch, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, type Battlefield, type CrowdState } from '../sim';
+import { battlefieldOf, companionSlot, createMatch, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, type Battlefield, type CrowdState } from '../sim';
 import type { Intent, MatchFormat, MatchOptions, MatchState, Snapshot } from '../sim';
 import { DEFAULT_STYLE, defaultWeaponName, startingTickets, tuningDataHash, weaponMotion, type BattleTuning, type TuningData } from '../tuning';
 import {
@@ -76,7 +76,7 @@ import {
   type Lineup,
   type PeerIntentSource,
 } from '../controllers';
-import { isPoolAiMemory, parseNetMessage, PROTOCOL_VERSION, type DroppedPlayer, type IntentStream, type NetMessage, type RefuseReason } from './messages';
+import { isCompanionAiMemory, isPoolAiMemory, parseNetMessage, PROTOCOL_VERSION, type DroppedPlayer, type IntentStream, type NetMessage, type RefuseReason } from './messages';
 import type { Transport } from './transport';
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -1045,11 +1045,18 @@ class Session implements RollbackSession, PeerIntentSource {
     // A Run's Warbands read their Floor's plan and the Troops: every index must name one (a Warband's post, loop, leg and quarry, a Soldier's Squad and Troop).
     if (this.format === 'Gauntlet') {
       const floor = floorOf(this.tuning, state.duel.arena);
-      if (!floor || (crowd && !warbandsFit(crowd, floor.plan, state.config.teams.length, arenaTuning(this.tuning, state.duel.arena).battle.troops.length, warbandPools(this.tuning.delver, state.delver?.floor ?? 1)))) return;
+      if (!floor || (crowd && !warbandsFit(crowd, floor.plan, state.config.teams.length, arenaTuning(this.tuning, state.duel.arena).battle.troops.length, warbandPools(this.tuning.delver, state.delver?.floor ?? 1), companionSlot(state.config)))) return;
+      // The Companion's Troop names one of the Floor's (docs/plans/prisoner.md).
+      const companion = state.delver?.companion;
+      if (companion && companion.troop >= arenaTuning(this.tuning, state.duel.arena).battle.troops.length) return;
     }
     // AI memory exactly where an AI drives the Fighter at `tick` (and none, or the host's, where one takes over later).
     const memoryFits = (m: unknown, i: number) => {
       const p = this.playerOf[i]!;
+      // A Run's Companion slot holds the Companion AI (docs/plans/prisoner.md): none, or its memory of a Troop of the Floor's. (It decided on the
+      // Tick before `tick`, so on the Tick a Companion is freed or falls it may hold none, or one, while the Run says otherwise.)
+      if (this.format === 'Gauntlet' && i === companionSlot(state.config))
+        return m === null || (isCompanionAiMemory(m) && (m as { troop: number }).troop < arenaTuning(this.tuning, state.duel.arena).battle.troops.length);
       // A Battle's and a Run's Pool slots hold Pool AIs (null while unbound), every other AI an ordinary one: each takes only its own kind of memory.
       if (m !== null && isPoolAiMemory(m) !== this.poolSlot(i)) return false;
       if (this.poolSlot(i)) return true;

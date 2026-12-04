@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createMatch } from '../sim';
+import { companionFighter, companionSlot, createMatch } from '../sim';
 import { loadTuningData, troopBodies } from '../tuning';
-import { floorTroops } from '../sim/delver';
-import { floorBodies, floorBodyOf } from './floorBodies';
+import { arenaTuning, floorTroops } from '../sim/delver';
+import { companionBody, floorBodies, floorBodyOf } from './floorBodies';
 
 const tuning = loadTuningData();
 
@@ -52,3 +52,22 @@ describe('a Delver Floor’s Soldiers’ Bodies', () => {
   });
 });
 
+
+describe("a Delver Companion's Body (docs/plans/prisoner.md, Stage 4)", () => {
+  const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0], humans: 1, players: [0] });
+  const slot = companionSlot(m.config);
+  const troop = 3;
+  const freed = {
+    ...m.duel,
+    delver: { ...m.duel.delver!, companion: { troop } },
+    fighters: m.duel.fighters.map((f, k) => (k === slot ? companionFighter(arenaTuning(tuning, m.arena), m.arena, troop, { position: { x: 0, z: 0 }, y: 0, facing: 0 }) : f)),
+  };
+
+  it("dresses the Companion's slot in its Troop's Body, and nothing while the slot is out of play", () => {
+    const body = companionBody(tuning, freed);
+    expect(body).toBe(floorTroops(tuning.delver).troops[troop]!.bodies[0]);
+    expect(floorBodies(freed, 2, [], (s) => `soldier${s}`, { slot, body })[slot]).toBe(body);
+    expect(companionBody(tuning, m.duel)).toBeUndefined();
+    expect(floorBodies(m.duel, 2, [], (s) => `soldier${s}`, { slot, body: 'male' })[slot]).toBeUndefined();
+  });
+});

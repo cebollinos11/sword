@@ -177,7 +177,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       tierRooms: [7, 10, 20],
       restEvery: 2,
       traitor: { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30 },
-      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 4, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60 }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60 }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, drawnRooms: expect.any(Array) },
+      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 4, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60 }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60 }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
     });
     expect(parse(raw(bundled))).toEqual(bundled.delver);
     expect(warbands.map((t) => t.elite)).toEqual([
@@ -297,6 +297,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ['lava.twoPercent fractional', withFloor({ lava: { ...LAVA, twoPercent: 0.5 } }), /^delver\.floor\.lava\.twoPercent /],
     ['lava.twoPercent negative', withFloor({ lava: { ...LAVA, twoPercent: -1 } }), /^delver\.floor\.lava\.twoPercent /],
     ['setPieces missing', withFloor({ setPieces: undefined }), /^delver\.floor\.setPieces /],
+    ['prisoners missing', withFloor({ prisoners: undefined }), /^delver\.floor\.prisoners /],
+    ['prisoners.percent empty', withFloor({ prisoners: { percent: [] } }), /^delver\.floor\.prisoners\.percent /],
+    ['prisoners.percent entry above 100', withFloor({ prisoners: { percent: [10, 101] } }), /^delver\.floor\.prisoners\.percent\[1\] /],
     ['setPieces.percent not a list', withFloor({ setPieces: { ...SET_PIECES, percent: 10 } }), /^delver\.floor\.setPieces\.percent /],
     ['setPieces.percent empty', withFloor({ setPieces: { ...SET_PIECES, percent: [] } }), /^delver\.floor\.setPieces\.percent /],
     ['setPieces.percent entry above 100', withFloor({ setPieces: { ...SET_PIECES, percent: [10, 101] } }), /^delver\.floor\.setPieces\.percent\[1\] /],

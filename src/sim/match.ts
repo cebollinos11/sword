@@ -265,8 +265,43 @@ export interface UpgradeBoughtEvent {
   readonly cost: number;
 }
 
+/**
+ * A Delver Run's Prisoner Hall cage opened (docs/plans/prisoner.md, Stage 3): its Prisoner, of Troop `troop` (an index into the Floor Troops), steps
+ * out at `at` (the cage's exit) as the Companion, Fighter `fighter` (its slot).
+ */
+export interface PrisonerFreedEvent {
+  readonly type: 'PrisonerFreed';
+  readonly fighter: number;
+  readonly troop: number;
+  readonly at: PickupAt;
+}
+
+/** A Delver Run's Prisoner Hall cage stayed shut, a Companion being alive (docs/plans/prisoner.md, Stage 3): it dropped `items` items (one per present Player) at `at`, its exit. */
+export interface PrisonerKeptEvent {
+  readonly type: 'PrisonerKept';
+  readonly items: number;
+  readonly at: PickupAt;
+}
+
 /** Match-level events of one Match Tick. Duel events stay on `duel.events`. */
-export type MatchEvent = DuelStartEvent | MatchEndEvent | RunEndEvent | RestedEvent | ItemDroppedEvent | ItemTakenEvent | ItemUsedEvent | StairsTakenEvent | RevivedEvent | WarbandWipedEvent | XpGainedEvent | UpgradeBoughtEvent | BossBeatenEvent | RoutEvent | BattleEndEvent;
+export type MatchEvent =
+  | DuelStartEvent
+  | MatchEndEvent
+  | RunEndEvent
+  | RestedEvent
+  | ItemDroppedEvent
+  | ItemTakenEvent
+  | ItemUsedEvent
+  | StairsTakenEvent
+  | RevivedEvent
+  | WarbandWipedEvent
+  | XpGainedEvent
+  | UpgradeBoughtEvent
+  | BossBeatenEvent
+  | PrisonerFreedEvent
+  | PrisonerKeptEvent
+  | RoutEvent
+  | BattleEndEvent;
 
 /**
  * THE Takeover seam: an AI has taken over Player Fighter `fighter` of a Run or a Battle (the Rollback session applies it on every peer at the Takeover

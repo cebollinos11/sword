@@ -5,6 +5,7 @@
 import { dijkstra, type Edge } from '../geometry';
 import type { DelverHallKind } from '../plan';
 import type { FloorBuilder } from './builder';
+import { choosePrisoner } from './prisoners';
 import { SALT } from './salt';
 
 /**
@@ -157,6 +158,9 @@ export function chooseKinds(b: FloorBuilder): void {
     const tied = pool.filter((h) => fromMain[h] === far);
     kind[tied[pick(k, SALT.treasure, tied.length)]!] = 'Treasure';
   }
+
+  // The Prisoner Hall (docs/plans/prisoner.md): off the main path too, the furthest left whose cage fits.
+  choosePrisoner(b, fromMain);
 
   // Fight / Empty: the Halls left. Those in line are Empty; of the others, a share by a seeded order, a great hall never one of them (it is a Fight).
   const left = halls.map((_, h) => h).filter((h) => kind[h] === null);

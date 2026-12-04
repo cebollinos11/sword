@@ -47,6 +47,7 @@ const FLAME_COLOUR: Readonly<Record<DelverHallKind, number>> = {
   Empty: WARM,
   Rest: WARM,
   Treasure: 0xffd060,
+  Prisoner: WARM,
   Boss: 0xff3020,
   Stairs: 0x6fa8ff,
 };

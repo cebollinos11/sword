@@ -74,7 +74,7 @@ export function placeSetPieces(b: FloorBuilder): void {
     const sw = t.setPieces.weights;
     halls.forEach((hall, h) => {
       const forced = gallery ? gallery.pieces[h] ?? null : undefined;
-      if (forced === null) return;
+      if (forced === null || b.prisonerRes[h]) return;
       if (forced === undefined && pick(h, SALT.setPiece, 100) >= setP) return;
       const want = forced ? forced.kind : SET_PIECE_KINDS[byWeight(h, SALT.setPieceKind, [sw.cross, sw.uphill, sw.spiral, sw.room])]!;
       if (want === 'cross') {

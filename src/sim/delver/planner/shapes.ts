@@ -13,7 +13,7 @@ import { SALT } from './salt';
  * gallery, a feature (a split, a pit or a dais) or lava is neither shaped nor pillared. A shape is cut out of the Hall's rect by solids: notches in its corners (L, T, cross) or a core (ring).
  */
 export function shapeHalls(b: FloorBuilder): void {
-  const { t, halls, galleryOf, featureOf, lavaOf, half, pick, byWeight } = b;
+  const { t, halls, galleryOf, featureOf, lavaOf, cageOf, half, pick, byWeight } = b;
   const n = halls.length;
   b.hallShape = new Array<HallShape>(n).fill('rect');
   const hallShape = b.hallShape;
@@ -29,6 +29,12 @@ export function shapeHalls(b: FloorBuilder): void {
   const evenDown = (v: number): number => 2 * Math.floor(v / 2);
   const evenUp = (v: number): number => 2 * Math.ceil(v / 2);
   halls.forEach((hall, h) => {
+    // A Prisoner Hall (docs/plans/prisoner.md) is a plain rect whose one solid is its cage: no shape or pillar besides.
+    const cage = cageOf[h];
+    if (cage) {
+      hallSolids[h] = [cage.cage];
+      return;
+    }
     if (galleryOf[h] || featureOf[h] || lavaOf[h]) return;
     const r = hall.rect;
     const hw = (r.x1 - r.x0) / 2;

@@ -67,7 +67,7 @@ export interface NavIssue {
 }
 
 /**
- * A Floor's targets: the first Entrance spawn as the start, then every Hall's centre (in plan order), each fire, each pedestal, the Boss's post
+ * A Floor's targets: the first Entrance spawn as the start, then every Hall's centre (in plan order), each fire, each pedestal, the Boss's post, each cage's exit
  * and the Stairs zone's centre. Markers on a Hall centre already listed are folded into it ("hall3 centre, post").
  */
 export function floorTargets(plan: FloorPlan): { start: NavTarget; targets: NavTarget[] } {
@@ -83,6 +83,8 @@ export function floorTargets(plan: FloorPlan): { start: NavTarget; targets: NavT
   m.fires.forEach((f, k) => add(`fire ${k + 1}`, f));
   m.pedestals.forEach((p, k) => add(`pedestal ${k + 1}`, p));
   if (m.boss) add('Boss post', m.boss);
+  // docs/plans/prisoner.md: where a freed prisoner steps out of its cage (its guard's post is its Hall's centre, listed already).
+  (m.prisoners ?? []).forEach((pr, k) => add(`cage exit ${k + 1}`, pr.exit));
   add('Stairs', { x: (m.stairs.zone.x0 + m.stairs.zone.x1) / 2, z: (m.stairs.zone.z0 + m.stairs.zone.z1) / 2, y: m.stairs.y });
   // Stage 7f: a set piece's own floors, so a walk climbs a Spiral's ledge, crosses each Lava Bridge arm and takes an Uphill from its low end.
   for (const h of plan.halls) {

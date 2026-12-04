@@ -17,7 +17,7 @@ import { treasurePickups, warbandDrops } from './delverLoot';
 import { stepCrowd, type CrowdState } from './crowd';
 import { battleMapOf } from './destinations';
 import { arenaTuning, floorOf, runFloorArena } from './delver/world';
-import { deployWarbands, warbandHomes } from './delver/warbands';
+import { deployWarbands, prisonerWarband, warbandHomes } from './delver/warbands';
 import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
@@ -35,6 +35,7 @@ import type { Placement } from './skeleton';
 import type { FighterState, SimDelver, DelverPhase, SimState } from './state';
 import { createInitialState, standingFighter, step } from './step';
 import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
+import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
 
 /** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Players took its heal. */
 export interface RestUse {
@@ -90,6 +91,13 @@ export interface RunState {
   readonly stats: readonly RunStats[];
   /** The XP the party earned over the whole Run (docs/plans/delver-xp.md): one number, as every Player earns the same (`killXp`). A Player's balance is this less what it spent. */
   readonly xp: number;
+  /**
+   * The Companion (docs/plans/prisoner.md, Stage 3): a freed Prisoner, a Team 0 Fighter in `companionSlot`, present while it lives (set on the Tick a
+   * cage frees it, cleared on the Tick its Fighter falls, carried down the Stairs). Mirrored on `SimDelver.companion` (the same object).
+   */
+  readonly companion?: CompanionState;
+  /** What this Floor's Prisoner Hall's cage did once its guard Warband was wiped (`CageState`); absent until then, and on each new Floor. */
+  readonly cage?: CageState;
 }
 
 /** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
@@ -266,14 +274,23 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   const pool = t.battle.bubble.poolSize - fighters.length;
   const unbound = unboundSlot(t, arena);
   const crowd = deployWarbands(t, plan, floorBuilt.field, runSeed(config.arena), floor, config.humans);
-  return { ...base, rng, fighters: [...fighters, ...new Array<FighterState>(pool).fill(unbound)], crowd, delver: { floor, phase: 'Exploring', pickups: [], ...(away === undefined ? {} : { away }) } };
+  const all = [...fighters, ...new Array<FighterState>(pool).fill(unbound)];
+  // The Companion (docs/plans/prisoner.md) comes down with the party, at the next spawn the party leaves free (else the Entrance's centre), its HP carried.
+  const companion = previous?.delver?.companion;
+  const slot = companionSlot(config);
+  if (companion && companionStands(previous.fighters[slot])) {
+    const k = config.teams.length;
+    const spot = spawns[k] ?? { x: spawns.reduce((a, p) => a + p.x, 0) / spawns.length, y: spawns[0]!.y, z: spawns.reduce((a, p) => a + p.z, 0) / spawns.length };
+    all[slot] = companionFighter(t, arena, companion.troop, { position: { x: spot.x, z: spot.z }, y: spot.y, facing }, previous.fighters[slot]!.hp);
+  }
+  return { ...base, rng, fighters: all, crowd, delver: { floor, phase: 'Exploring', pickups: [], ...(away === undefined ? {} : { away }), ...(companion && all[slot] !== unbound ? { companion } : {}) } };
 }
 
 /**
  * The Run on entering Floor `floor` (`plan` its plan): Exploring, nothing counted, one unspent fire per fire of the Floor, no Warband wiped, and
  * `pickups` lying (the Floor's pedestals, `treasurePickups`; whatever lay on the Floor before is gone).
  */
-export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp'>, floor: number, plan: FloorPlan, pickups: readonly Pickup[]): RunState {
+export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp' | 'companion'>, floor: number, plan: FloorPlan, pickups: readonly Pickup[]): RunState {
   return {
     floor,
     floors: run.floors,
@@ -289,6 +306,7 @@ export function enterFloor(run: Pick<RunState, 'floors' | 'startTick' | 'away' |
     ...(run.traitors === undefined ? {} : { traitors: run.traitors }),
     stats: run.stats,
     xp: run.xp,
+    ...(run.companion === undefined ? {} : { companion: run.companion }),
   };
 }
 
@@ -317,13 +335,14 @@ const REVIVE_DX = [-1.5, 1.5, -1.5, 1.5];
 const REVIVE_DZ = [-1.5, -1.5, 1.5, 1.5];
 
 /**
- * `duel` with every fallen Team 0 Fighter (`death` set) back on its feet round `point` (the corners of REVIVE_DX and REVIVE_DZ by its rank j among
+ * `duel` with every fallen party Fighter (Team 0, one of the first `party` slots, `death` set: never the Companion) back on its feet round `point` (the corners of REVIVE_DX and REVIVE_DZ by its rank j among
  * those revived, standing, facing as it did; `fit` moves each spot, a Resurrection Stone's into its user's place) at `hpShare` of its max HP, keeping
  * its weapon and Inventory, with `Revived { fighter, fire }`. A fire revives at `dungeon.restRevive`, a beaten Boss (BOSS_REVIVE) in full, a Resurrection Stone
  * (STONE_REVIVE) at `dungeon.revive`. Pure.
  */
 function reviveFallen(
   duel: SimState,
+  party: number,
   t: TuningData,
   arena: ReturnType<typeof arenaOf>,
   point: { readonly x: number; readonly y: number; readonly z: number },
@@ -336,7 +355,7 @@ function reviveFallen(
   return {
     ...duel,
     fighters: duel.fighters.map((f, i): FighterState => {
-      if (f.team !== 0 || f.death === undefined) return f;
+      if (i >= party || f.team !== 0 || f.death === undefined) return f;
       const at = fit({ x: point.x + REVIVE_DX[j % 4]!, z: point.z + REVIVE_DZ[j % 4]! });
       j++;
       const weapon = f.inventory ? wieldedWeapon(f.inventory) : f.weapon;
@@ -347,6 +366,9 @@ function reviveFallen(
     }),
   };
 }
+
+/** Whether a party Fighter (Team 0, one of the first `party` slots: not the Companion, who is never revived) has fallen. */
+const partyFallen = (fighters: readonly FighterState[], party: number): boolean => fighters.some((f, i) => i < party && f.team === 0 && f.death !== undefined);
 
 /** The Hall rect or Passage piece of `plan` that holds (x, z) and the index of its Hall (-1 for a Passage piece), or undefined (a doorway's seam, a solid). Halls first, as the Reveal finds a place. */
 function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect; readonly hall: number } | undefined {
@@ -366,6 +388,7 @@ function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect
  */
 export function useConsumables(
   duel: SimState,
+  party: number,
   run: RunState,
   intents: readonly Intent[],
   t: TuningData,
@@ -384,7 +407,7 @@ export function useConsumables(
     const full = effect === 'revealFloor' ? fullReveal(plan) : null;
     if (effect === 'healFull' && f.hp >= f.maxHp) continue;
     if (full && full.every((w, k) => w === (next.revealed[k] ?? 0))) continue;
-    if (effect === 'reviveFallen' && !duel.fighters.some((g) => g.team === 0 && g.death !== undefined)) continue;
+    if (effect === 'reviveFallen' && !partyFallen(duel.fighters, party)) continue;
     const held = holdInventory(f, spent.inventory, t);
     duel = { ...duel, fighters: duel.fighters.map((g, k) => (k === i ? (effect === 'healFull' ? { ...held, hp: held.maxHp } : held) : g)) };
     events.push({ type: 'ItemUsed', fighter: i, item: spent.item, effect });
@@ -403,7 +426,7 @@ export function useConsumables(
         }
         return r ? { x: clamp(at.x, r.x0 + REVIVE_MARGIN, r.x1 - REVIVE_MARGIN), z: clamp(at.z, r.z0 + REVIVE_MARGIN, r.z1 - REVIVE_MARGIN) } : at;
       };
-      duel = reviveFallen(duel, t, arena, { x: f.position.x, y: f.y, z: f.position.z }, t.dungeon.revive, STONE_REVIVE, events, fit);
+      duel = reviveFallen(duel, party, t, arena, { x: f.position.x, y: f.y, z: f.position.z }, t.dungeon.revive, STONE_REVIVE, events, fit);
     }
   }
   return { duel, run: next };
@@ -411,7 +434,14 @@ export function useConsumables(
 
 /** The Run mirrored for the Controllers (`SimState.delver`): the pickups are the very array the Run holds. */
 function mirrored(run: RunState): SimDelver {
-  return { floor: run.floor, phase: run.phase, pickups: run.pickups, ...(run.away === undefined ? {} : { away: run.away }), ...(run.traitors === undefined ? {} : { traitors: run.traitors }) };
+  return {
+    floor: run.floor,
+    phase: run.phase,
+    pickups: run.pickups,
+    ...(run.away === undefined ? {} : { away: run.away }),
+    ...(run.traitors === undefined ? {} : { traitors: run.traitors }),
+    ...(run.companion === undefined ? {} : { companion: run.companion }),
+  };
 }
 
 /** `duel` with the Run's mirror (`SimState.delver`) set to `run`'s, as the Floor's entry leaves it. */
@@ -420,7 +450,7 @@ export function withMirror(duel: SimState, run: RunState): SimState {
 }
 
 /** The Run on entering Floor `floor` with its Duel: the plan's pedestals for each present Player, and the Duel's mirror set. */
-function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp'>, floor: number, duel: SimState): { run: RunState; duel: SimState } {
+function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState, 'floors' | 'startTick' | 'away' | 'beaten' | 'traitors' | 'stats' | 'xp' | 'companion'>, floor: number, duel: SimState): { run: RunState; duel: SimState } {
   const plan = floorOf(tuning, duel.arena)!.plan;
   // The traitors watch their current delay on each new Floor: their Soldiers went with the old one.
   const traitors = run.traitors ? traitorsOnFloor(tuning, run.traitors) : undefined;
@@ -525,7 +555,7 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   if (stats !== next.stats) next = { ...next, stats };
   // The Controllers see the Floor's phase and who has left.
   const view = mirrored(next);
-  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors) duel = { ...duel, delver: view };
+  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion) duel = { ...duel, delver: view };
   return { ...match, tick, score: s.score, duel, nextDuelTick: s.nextDuelTick, status: s.status, events, delver: next };
 }
 
@@ -539,7 +569,10 @@ function nextFloor(match: MatchState, run: RunState, tuning: TuningData, tick: n
   events.push({ type: 'DuelStart', duelNumber });
   // Taking the Stairs brought the fallen back (`floorDuel`): each a revive.
   const stats = run.stats.map((s, i) => (match.duel.fighters[i] && !inDuel(match.duel.fighters[i]!) ? { ...s, revived: s.revived + 1 } : s));
-  const started = startFloor(tuning, config, { ...run, beaten: run.beaten + run.wiped.length, stats }, floor, duel);
+  // The Companion came down if its Fighter stood (`floorDuel`); a fallen one was cleared on the Tick it fell.
+  const { companion: _companion, ...rest } = run;
+  const companion = run.companion && companionStands(duel.fighters[companionSlot(config)]) ? { companion: run.companion } : {};
+  const started = startFloor(tuning, config, { ...rest, ...companion, beaten: run.beaten + run.wiped.length, stats }, floor, duel);
   return { ...match, tick, arena: duel.arena, duelNumber, duel: started.duel, nextDuelTick: null, events, delver: started.run };
 }
 
@@ -576,7 +609,9 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   let start = match.duel;
   let traitors = run.traitors;
   if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor));
-  const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reservedSlots(config, traitors));
+  // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are.
+  const reserved = [...reservedSlots(config, traitors), companionSlot(config)];
+  const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved);
   let duel = step(bubbled, intents, t0);
   if (traitors) traitors = countTraitorKills(traitors, duel.events, config);
   const bossBand = bossWarband(bubbled.crowd!);
@@ -592,7 +627,12 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   const homes = warbandHomes(floorOf(tuning, duel.arena)!.plan);
   duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered), map, warbandBrain(homes, tuning.delver)) };
   const { score, nextDuelTick, status } = match;
-  const next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
+  let next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
+  // A Companion that fell is gone for the Run (docs/plans/prisoner.md): never revived.
+  if (next.companion && !companionStands(duel.fighters[companionSlot(config)])) {
+    const { companion: _gone, ...left } = next;
+    next = left;
+  }
   return { match, run, intents, tuning, config, tick, events, duel, next, score, nextDuelTick, status };
 }
 
@@ -622,6 +662,7 @@ function explore(s: DelverStep): void {
   const t = arenaTuning(s.tuning, s.duel.arena);
   const at: ExploredFloor = { floor, plan, t, arena: arenaOf(t, s.duel.arena) };
   wipeWarbands(s, at);
+  openCage(s, at);
   useItems(s, at);
   restAtFires(s, at);
   climbStairs(s, plan, t);
@@ -680,8 +721,36 @@ function wipeWarbands(s: DelverStep, { floor, plan, t, arena }: ExploredFloor): 
         return { ...f, hp: f.maxHp };
       }),
     };
-    s.duel = reviveFallen(s.duel, t, arena, stairsAt, 1, BOSS_REVIVE, events);
+    s.duel = reviveFallen(s.duel, config.teams.length, t, arena, stairsAt, 1, BOSS_REVIVE, events);
   }
+}
+
+/**
+ * The Prisoner Hall's cage (docs/plans/prisoner.md, Stage 3), once its guard Warband is in `wiped` (wherever its last Soldier fell), once a Floor
+ * (`RunState.cage`): with no Companion alive, the Prisoner (`prisonerTroop`) steps out at the cage's exit as the Companion, in its slot, and
+ * `PrisonerFreed`; with one, the cage stays shut and drops one item per present Player at its exit (`cageDrops`), and `PrisonerKept`. After the
+ * wipe's drops, before the Tick's taking.
+ */
+function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
+  const pr = plan.markers.prisoners?.[0];
+  if (!pr || s.next.cage !== undefined) return;
+  const q = prisonerWarband(plan, s.duel.crowd!);
+  if (q < 0 || !s.next.wiped.includes(q)) return;
+  const { config, events } = s;
+  const slot = companionSlot(config);
+  const seed = runSeed(config.arena);
+  const at = { x: pr.exit.x, y: pr.exit.y, z: pr.exit.z };
+  if (s.next.companion && companionStands(s.duel.fighters[slot])) {
+    const drops = cageDrops(t, config, { plan, arena, pr, seed, floor: s.next.floor, firstId: s.next.pickups.length, away: s.next.away });
+    s.next = { ...s.next, cage: 'Kept', pickups: [...s.next.pickups, ...drops] };
+    events.push({ type: 'PrisonerKept', items: drops.length, at });
+    return;
+  }
+  const troop = prisonerTroop(t, seed, s.next.floor);
+  const companion: CompanionState = { troop };
+  s.duel = { ...s.duel, fighters: s.duel.fighters.map((f, i) => (i === slot ? companionFighter(t, s.duel.arena, troop, cageExit(pr)) : f)) };
+  s.next = { ...s.next, cage: 'Opened', companion };
+  events.push({ type: 'PrisonerFreed', fighter: slot, troop, at });
 }
 
 /** The party's items: the Inventory's changes and drops, the Upgrades bought, the Consumables used, then the pickups taken. */
@@ -712,7 +781,7 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
     events.push({ type: 'UpgradeBought', fighter: i, upgrade: k, rank: rank + 1, cost: tuning.upgrades.upgrades[k]!.costs[rank]! });
   }
   // The Consumables: each `use` acts at once, in Fighter order, after the equips and drops.
-  ({ duel: s.duel, run: s.next } = useConsumables(s.duel, s.next, intents, t, plan, arena, events));
+  ({ duel: s.duel, run: s.next } = useConsumables(s.duel, config.teams.length, s.next, intents, t, plan, arena, events));
   const took = takePickups(s.next.pickups, s.duel.fighters, config, t, s.next.away);
   if (took.taken.length > 0 || took.pickups.some((p, k) => p !== s.next.pickups[k])) {
     s.next = { ...s.next, pickups: took.pickups };
@@ -737,13 +806,16 @@ function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
     const use = s.next.restUsed[k]!;
     let revived = use.revived;
     let backNow: number[] = [];
-    if (!revived && s.duel.fighters.some((f) => f.team === 0 && f.death !== undefined) && presentPlayers(config, s.next.away).some(present)) {
+    const party = config.teams.length;
+    if (!revived && partyFallen(s.duel.fighters, party) && presentPlayers(config, s.next.away).some(present)) {
       revived = true;
-      const fallen = s.duel.fighters.map((f, i) => (f.team === 0 && f.death !== undefined ? i : -1)).filter((i) => i >= 0);
-      s.duel = reviveFallen(s.duel, t, arena, point, tuning.dungeon.restRevive, k, events);
+      const fallen = s.duel.fighters.map((f, i) => (i < party && f.team === 0 && f.death !== undefined ? i : -1)).filter((i) => i >= 0);
+      s.duel = reviveFallen(s.duel, party, t, arena, point, tuning.dungeon.restRevive, k, events);
       backNow = presentPlayers(config, s.next.away).filter((i) => fallen.includes(i) && !use.healed.includes(i));
     }
-    const healing = presentPlayers(config, s.next.away).filter((i) => !use.healed.includes(i) && !backNow.includes(i) && present(i));
+    // The Players at it, and the Companion (docs/plans/prisoner.md: it heals as a Player does), each once.
+    const healers = s.next.companion ? [...presentPlayers(config, s.next.away), companionSlot(config)] : presentPlayers(config, s.next.away);
+    const healing = healers.filter((i) => !use.healed.includes(i) && !backNow.includes(i) && present(i));
     if (healing.length > 0) {
       s.duel = {
         ...s.duel,

@@ -56,7 +56,7 @@ function whole(params: URLSearchParams, name: string, min: number): number | nul
  * or with either missing or bad. With `delverPiece=cross`, `uphill` or `spiral` too (Stage 7f) the Floor is dealt with every Hall rolled for that set
  * piece (`piece`); any other value is left out.
  */
-export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string } | null {
+export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true } | null {
   if (!devMode(search, hash)) return null;
   const params = query(search, hash);
   const seed = whole(params, 'delverSeed', 0);
@@ -65,8 +65,10 @@ export function devDelverFloor(search: string = location.search, hash: string = 
   if (seed === null || floor === null) return null;
   // Stage 7g: `delverPiece=room&delverRoom=<name>` deals every Hall where it fits that drawn room (without `delverRoom`, any of them).
   const room = params.get('delverRoom');
-  if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room } : { seed, floor, piece };
-  return piece === 'cross' || piece === 'uphill' || piece === 'spiral' ? { seed, floor, piece } : { seed, floor };
+  // docs/plans/prisoner.md: `delverPrisoner=1` rolls the Floor for a Prisoner Hall (never the first Floor or a Boss Floor).
+  const prisoner = params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {};
+  if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room, ...prisoner } : { seed, floor, piece, ...prisoner };
+  return piece === 'cross' || piece === 'uphill' || piece === 'spiral' ? { seed, floor, piece, ...prisoner } : { seed, floor, ...prisoner };
 }
 
 /** Dev mode only (docs/plans/delver.md, Stage 7g): `room=<name>` opens that bundled dungeon room in the Map Editor, and `roomcheck=1` checks it at once. */
@@ -94,6 +96,15 @@ export function devDelverStart(search: string = location.search, hash: string = 
 }
 
 /**
+ * Dev mode only (docs/plans/prisoner.md, Stage 4): `prisoner=1` plays the game with every Floor that may hold a Prisoner Hall (not Floor 1, not
+ * a Boss Floor) rolled for one (`onlyPrisoner`), to see the cage and the Companion in a Run. Solo only: a peer without it builds other Floors.
+ * False without `dev=1`.
+ */
+export function devPrisoner(search: string = location.search, hash: string = location.hash): boolean {
+  return devMode(search, hash) && query(search, hash).get('prisoner') === '1';
+}
+
+/**
  * Dev mode only (docs/plans/delver.md, Stage 5): `immortal=1` keeps every living Team 0 Fighter of a solo Delver Run at its max HP after each
  * Tick (`playerVsAi`'s `immortal`), so a playtest or a screenshot Run reaches the later Floors, the Boss Floors and the Victory on the shipped
  * Tuning. The Simulation's rules and the Tuning are untouched. False without `dev=1`.
@@ -105,14 +116,15 @@ export function devImmortal(search: string = location.search, hash: string = loc
 /**
  * Dev mode only (docs/plans/delver-xp.md, Stage 3): `xp=N` starts a solo Delver Run with N XP earned (`playerVsAi`'s `xp`), and `atFire=1` stands the
  * player's Fighter at the start Floor's first Rest fire (`atFire`; with `delverStart` on an even Floor), so the Upgrades tab can be tried and
- * screenshotted without fighting to a fire. A playtest harness: it edits the Run's start state once, offline; the Simulation's rules and the Tuning
+ * screenshotted without fighting to a fire. `atCage=1` stands it in front of the start Floor's Prisoner Hall's cage instead (docs/plans/prisoner.md;
+ * with `prisoner=1&delverStart=2`, say). A playtest harness: it edits the Run's start state once, offline; the Simulation's rules and the Tuning
  * are untouched. Nothing without `dev=1`.
  */
-export function devRunXp(search: string = location.search, hash: string = location.hash): { xp?: number; atFire?: boolean } {
+export function devRunXp(search: string = location.search, hash: string = location.hash): { xp?: number; atFire?: boolean; atCage?: boolean } {
   if (!devMode(search, hash)) return {};
   const params = query(search, hash);
   const xp = whole(params, 'xp', 0);
-  return { ...(xp !== null && { xp }), ...(params.get('atFire') === '1' && { atFire: true }) };
+  return { ...(xp !== null && { xp }), ...(params.get('atFire') === '1' && { atFire: true }), ...(params.get('atCage') === '1' && { atCage: true }) };
 }
 
 /**

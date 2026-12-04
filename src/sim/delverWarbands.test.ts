@@ -5,7 +5,7 @@ import { lineupAis, type Lineup } from '../controllers/lineup';
 import { loadTuningData, type TuningData } from '../tuning';
 import { groundOf } from './battlefield';
 import { walkDistance, walkField, type CrowdState } from './crowd';
-import { arenaTuning, deployWarbands, floorOf, floorTroops, warbandHomes } from './delver';
+import { arenaTuning, deployWarbands, floorOf, floorTroops, prisonerPost, prisonerWarband, warbandHomes } from './delver';
 import { battleMapOf, clearanceAt, inSight } from './destinations';
 import { bossHold, floorDuel, stairsBlocked } from './delverRun';
 import { runSeed } from './dungeon';
@@ -14,7 +14,7 @@ import { IDLE_INTENT, type Intent } from './intent';
 import { createMatch, stairsTicksNeeded, stepMatch, takeOverFighter, type MatchState } from './match';
 import { restore, snapshot } from './snapshot';
 import type { FighterState } from './state';
-import { BOSS, CHASE, GUARD, PATROL } from './warband';
+import { BOSS, CHASE, ELITE, GUARD, PATROL } from './warband';
 import { flatFloors, flatHalls } from './delver/flat.testdata';
 
 const base = flatFloors(loadTuningData());
@@ -496,5 +496,74 @@ describe("the Bubbles' Boss rule", { timeout: TIMEOUT }, () => {
     const moved = put(edit(m, (x) => ({ ...x, x: x.x.map((v, i) => (i === boss ? hall.cx + 1 : v)), z: x.z.map((v, i) => (i === boss ? hall.cz : v)) })), 0, hall.cx, hall.cz);
     const next = stepMatch(moved, idle(moved), flatT);
     expect(next.duel.crowd!.slot[boss]).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('the Prisoner Hall guard in a Run (docs/plans/prisoner.md, Stage 2)', { timeout: TIMEOUT }, () => {
+  // The Set Piece Gallery (one Floor, the shipped Tuning Data) holds a Prisoner Hall off its path, so its guard can be played in one go.
+  const full = loadTuningData();
+  const gallery = (): MatchState => createMatch(full, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: [0], humans: 1, players: [0], delverGallery: true });
+  const step = (m: MatchState): MatchState => stepMatch(m, idle(m), full);
+  const m0 = gallery();
+  const plan = floorOf(full, m0.arena)!.plan;
+  const pr = plan.markers.prisoners![0]!;
+  const hall = plan.halls[pr.hall]!;
+  const q = prisonerWarband(plan, m0.duel.crowd!);
+  /** Fighter `i` stood at (x, z) on the Prisoner Hall's floor. */
+  const stand = (m: MatchState, i: number, x: number, z: number): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === i ? { ...f, position: { x, z }, y: hall.y } : f)) } });
+  const inCage = (x: number, z: number) => x > pr.cage.x0 && x < pr.cage.x1 && z > pr.cage.z0 && z < pr.cage.z1;
+
+  it('is the last Warband, an elite guard at the cage post', () => {
+    expect(hall.kind).toBe('Prisoner');
+    const w = m0.duel.crowd!.warbands!;
+    expect(q).toBe(w.mode.length - 1);
+    expect([w.mode[q], w.rank[q], w.post[q]]).toEqual([GUARD, ELITE, prisonerPost(plan)]);
+  });
+
+  it('guards and wanders its Hall, never into the cage, while the party is away', () => {
+    let m = m0;
+    let far = 0;
+    for (let k = 0; k < 60 * 60; k++) {
+      m = step(m);
+      const c = m.duel.crowd!;
+      expect(c.warbands!.mode[q]).toBe(GUARD);
+      far = Math.max(far, Math.hypot(c.squads.x[q]! - pr.post.x, c.squads.z[q]! - pr.post.z));
+      for (const i of members(c, q)) {
+        expect(inCage(c.x[i]!, c.z[i]!)).toBe(false);
+        expect(c.x[i]! > hall.rect.x0 && c.x[i]! < hall.rect.x1 && c.z[i]! > hall.rect.z0 && c.z[i]! < hall.rect.z1).toBe(true);
+      }
+    }
+    expect(far).toBeGreaterThan(full.delver.arrive + 0.5);
+  });
+
+  it('chases a Player who walks in, and is wiped (an elite drop, the cage free to open) even when its last Soldier falls out of the Hall', () => {
+    // The Player at the doorway, facing the guard: it sees them and gives chase.
+    const door = (['n', 'e', 's', 'w'] as const).find((d) => hall.doors[d] !== undefined)!;
+    // A leaf's one Passage leaves its wall at the Hall's centre line.
+    const along = door === 'n' || door === 's' ? hall.cx : hall.cz;
+    const at = door === 'n' ? { x: along, z: hall.rect.z1 - 2 } : door === 's' ? { x: along, z: hall.rect.z0 + 2 } : door === 'e' ? { x: hall.rect.x1 - 2, z: along } : { x: hall.rect.x0 + 2, z: along };
+    let m = stand(m0, 0, at.x, at.z);
+    let chased = false;
+    for (let k = 0; k < 300 && !chased; k++) {
+      m = step(m);
+      chased = m.duel.crowd!.warbands!.mode[q] === CHASE;
+    }
+    expect(chased).toBe(true);
+    // Its Soldiers stood in the Passage outside, then all killed there: it is wiped where its last Soldier fell, outside the Hall.
+    const out = door === 'n' ? { x: along, z: hall.rect.z1 + 3 } : door === 's' ? { x: along, z: hall.rect.z0 - 3 } : door === 'e' ? { x: hall.rect.x1 + 3, z: along } : { x: hall.rect.x0 - 3, z: along };
+    m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f) => (f.soldier && m.duel.crowd!.squad[f.soldier.index] === q ? { ...f, hp: 0 } : f)) } };
+    const them = members(m.duel.crowd!, q);
+    m = edit(m, (c) => ({
+      ...c,
+      x: c.x.map((x, i) => (them.includes(i) ? out.x : x)),
+      z: c.z.map((z, i) => (them.includes(i) ? out.z : z)),
+      alive: c.alive.map((a, i) => (them.includes(i) ? 0 : a)),
+      hp: c.hp.map((h, i) => (them.includes(i) ? 0 : h)),
+    }));
+    m = step(m);
+    expect(m.delver!.wiped).toContain(q);
+    const wiped = m.events.find((e) => e.type === 'WarbandWiped');
+    expect(wiped).toMatchObject({ warband: q, rank: ELITE });
+    expect(m.delver!.pickups.length).toBeGreaterThan(0);
   });
 });

@@ -36,6 +36,10 @@ import { delverFloor } from './index';
  *
  * Ramps drawn as stairs (2026-11-27): a compiled Ramp's Walk Surface carries `stairs` (its step rise), so every map hash of a Floor with a Ramp moved again
  * (re-pinned on purpose); no plan hash or attempt count moved.
+ *
+ * `DELVER_VERSION` 21 (docs/plans/prisoner.md, Stage 5): the bundled Tuning ships Prisoner Halls on (`delver.floor.prisoners.percent` [80, 40, 33]). A Floor not rolled
+ * for one makes no pick and keeps its bytes; of the Floors below only seed 7's Floor 4 is rolled, and it holds one (new `TIER_PINS`). Floors 1, 3, 6 and 9 never
+ * are. `noSetPieces` and `noLava` strip it (`noPrisoners`), so their pins hold.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(loadTuningData()));
@@ -87,7 +91,7 @@ const TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: str
   { seed: 1, floor: 6, hash: '14dc1e20', plan: '70010db0', attempts: 1 },
   { seed: 7, floor: 1, hash: 'e3272daf', plan: '3b6513e5', attempts: 2 },
   { seed: 7, floor: 3, hash: '0c2a6220', plan: 'e4da3803', attempts: 2 },
-  { seed: 7, floor: 4, hash: 'faada954', plan: 'cb6aae88', attempts: 1 },
+  { seed: 7, floor: 4, hash: 'a2aa2147', plan: 'fbf05bdc', attempts: 1 }, // DELVER_VERSION 21: holds a Prisoner Hall (docs/plans/prisoner.md, Stage 5)
   { seed: 7, floor: 6, hash: 'f817639f', plan: '9daf20c1', attempts: 1 },
   { seed: 123456789, floor: 1, hash: '8b0dc7a3', plan: '5b7ace8a', attempts: 1 },
   { seed: 123456789, floor: 3, hash: '0b208b98', plan: '6f3dc52f', attempts: 1 },

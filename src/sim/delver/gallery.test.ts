@@ -14,7 +14,11 @@ describe('the Set Piece Gallery (dev): one Floor with every set piece, one after
   it('wants every set piece and every drawn room once, in order, on a path of neighbouring cells', () => {
     const { path, pieces } = g.gallery!;
     expect(pieces.flatMap((p) => (p ? [p.room ?? p.kind] : []))).toEqual(wanted);
-    expect(path.length).toBe(g.rooms);
+    // And its Prisoner Hall, a leaf off the first turn (docs/plans/prisoner.md, Stage 2).
+    expect(path.length + 1).toBe(g.rooms);
+    expect(g.gallery!.prisoner).toEqual({ from: g.cols, cell: g.cols - 1 });
+    expect(path[g.cols]).toBe(2 * g.cols - 1);
+    expect(pieces[g.cols]).toBeNull();
     expect(pieces[0]).toBeNull();
     expect(pieces[1]).toBeNull();
     expect(pieces[pieces.length - 1]).toBeNull();
@@ -25,13 +29,19 @@ describe('the Set Piece Gallery (dev): one Floor with every set piece, one after
     expect(galleryFloorTuning(tuning.delver.floor)).toBe(g);
   });
 
-  it.each([1, 2, 3, 4, 5, 6])('seed %i deals a Floor that passes the judge, each set piece in its Hall, the Entrance first and the Stairs last', (seed) => {
+  it.each([1, 2, 3, 4, 5, 6])('seed %i deals a Floor that passes the judge, each set piece in its Hall, the Entrance first, the Stairs last of the path and the Prisoner Hall after it', (seed) => {
     const f = delverFloor(tuning, seed, 1, { gallery: true });
     expect(f.judgement.reasons).toEqual([]);
     const { plan } = f;
     expect(plan.gallery).toBe(true);
     expect(plan.entrance).toBe(0);
-    expect(plan.stairs).toBe(plan.halls.length - 1);
+    expect(plan.stairs).toBe(plan.halls.length - 2);
+    // The Prisoner Hall: the last Hall, a leaf off the main path joined to the path's first turn, its cage and guard post marked.
+    const prisoner = plan.halls.length - 1;
+    expect(plan.halls[prisoner]!.kind).toBe('Prisoner');
+    expect(plan.mainPath).not.toContain(prisoner);
+    expect(plan.passages.filter((p) => p.a === prisoner || p.b === prisoner).map((p) => (p.a === prisoner ? p.b : p.a))).toEqual([g.gallery!.prisoner!.from]);
+    expect(plan.markers.prisoners?.map((pr) => pr.hall)).toEqual([prisoner]);
     expect(plan.halls[plan.stairs]!.kind).toBe('Stairs');
     expect(plan.passages.filter((p) => p.loop)).toEqual([]);
     const got = plan.halls.flatMap((h) => {
