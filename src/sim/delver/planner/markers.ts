@@ -2,14 +2,14 @@
  * `planFloor`'s last steps (docs/plans/delver.md, Stage 1): 9, the markers (spawns, the Stairs, fires, pedestals, posts and the Boss), and the Halls as
  * the plan gives them.
  */
-import { DAIS_DEPTH, DECK_POST, GALLERY_STOREY, HALL_STOREY, LEVEL_RISE, PEDESTAL_GAP, SPAWN_OFFSET, STAIRS_HALF } from '../dims';
+import { CAGE_EXIT, DAIS_DEPTH, DECK_POST, GALLERY_STOREY, HALL_STOREY, LEVEL_RISE, PEDESTAL_GAP, SPAWN_OFFSET, STAIRS_HALF } from '../dims';
 import { floorRects } from '../geometry';
-import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, MarkerPoint } from '../plan';
+import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, DelverPrisoner, MarkerPoint } from '../plan';
 import type { FloorBuilder } from './builder';
 
 /** 9. Markers. */
 export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]): DelverMarkers {
-  const { halls, entrance, stairs, kind, galleryOf, featureOf, bossHall, hy } = b;
+  const { halls, entrance, stairs, kind, galleryOf, featureOf, cageOf, bossHall, hy } = b;
   const at = (h: number, dx = 0): MarkerPoint => ({ hall: h, x: halls[h]!.cx + dx, y: hy(h), z: halls[h]!.cz });
   // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall, 2 m in from the wall.
   const postOf = (h: number): MarkerPoint => {
@@ -43,6 +43,14 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
       : { hall: h, x: r.x0 + DAIS_DEPTH / 2, y: f.y, z: m };
   };
   const hallsOfKind = (k: DelverHallKind) => halls.flatMap((_, h) => (kind[h] === k ? [h] : []));
+  // The Prisoner Hall's cage (docs/plans/prisoner.md): its exit CAGE_EXIT m in front of its door's middle, its guard's post at the Hall's centre.
+  const prisoners = hallsOfKind('Prisoner').map((h): DelverPrisoner => {
+    const { cage, wall } = cageOf[h]!;
+    const mx = (cage.x0 + cage.x1) / 2;
+    const mz = (cage.z0 + cage.z1) / 2;
+    const exit = wall === 'n' ? { x: mx, z: cage.z0 - CAGE_EXIT } : wall === 's' ? { x: mx, z: cage.z1 + CAGE_EXIT } : wall === 'e' ? { x: cage.x0 - CAGE_EXIT, z: mz } : { x: cage.x1 + CAGE_EXIT, z: mz };
+    return { hall: h, cage, wall, exit: { hall: h, x: exit.x, y: hy(h), z: exit.z }, post: at(h) };
+  });
   return {
     spawns,
     stairs: { hall: stairs, zone: { x0: st.cx - STAIRS_HALF, z0: st.cz - STAIRS_HALF, x1: st.cx + STAIRS_HALF, z1: st.cz + STAIRS_HALF }, y: hy(stairs) },
@@ -51,6 +59,7 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
     posts: hallsOfKind('Fight').map(postOf),
     patrols,
     ...(bossHall ? { boss: onDais(stairs) ?? at(stairs) } : {}),
+    ...(prisoners.length > 0 ? { prisoners } : {}),
   };
 }
 

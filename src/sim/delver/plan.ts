@@ -27,6 +27,7 @@ import { cutPassages } from './planner/passages';
 import { drawPatrols } from './planner/patrols';
 import { countSetPieceDrops, placeSetPieces } from './planner/setPieces';
 import { shapeHalls } from './planner/shapes';
+import { reservePrisoner } from './planner/prisoners';
 
 export { floorRects, passagePieces, roomFeature, spiralGeometry, spiralOrder, uphillGeometry, type PassageRoute } from './geometry';
 export { attemptSeed, SALT } from './planner/salt';
@@ -45,7 +46,7 @@ export type HallShape = 'rect' | 'L' | 'T' | 'cross' | 'ring';
 /** How a Hall's pillars stand: two rows along its long axis, or a grid. */
 export type PillarLayout = 'colonnade' | 'grid';
 
-export type DelverHallKind = 'Entrance' | 'Stairs' | 'Boss' | 'Rest' | 'Treasure' | 'Fight' | 'Empty';
+export type DelverHallKind = 'Entrance' | 'Stairs' | 'Boss' | 'Rest' | 'Treasure' | 'Prisoner' | 'Fight' | 'Empty';
 
 /** One Hall: a rectangle on a lattice cell (a great hall: on two), with a doorway on each side a Passage leaves from at its centre. */
 export interface DelverHall {
@@ -272,6 +273,15 @@ export function onlySetPiece(tuning: TuningData, kind: SetPieceKind, room?: stri
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { percent: [100], weights }, drawnRooms } } };
 }
 
+/**
+ * Tests and the editor (docs/plans/prisoner.md): `tuning` with every Floor that may hold a Prisoner Hall rolled for one (`prisoners.percent` [100]).
+ * The Run's first Floor and a Boss Floor still hold none.
+ */
+export function onlyPrisoner(tuning: TuningData): TuningData {
+  const f = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, prisoners: { percent: [100] } } } };
+}
+
 /** The Set Piece Gallery's lattice is at most this many columns wide, snaking back and forth over as many rows as it needs. */
 const GALLERY_COLS = 5;
 const galleryCache = new WeakMap<DelverFloorTuning, DelverFloorTuning>();
@@ -280,6 +290,7 @@ const galleryCache = new WeakMap<DelverFloorTuning, DelverFloorTuning>();
  * The Set Piece Gallery (dev only): `f` made into a Floor that holds every set piece, one after another: a Lava Bridge, an Uphill, a Spiral, then each
  * drawn room in file order. The Halls snake over the lattice (left to right, then back), from the Entrance to the Stairs, each joined to the one before
  * by a straight Passage; the Hall after the Entrance and those where the snake turns are plain, so each set piece has its doorways on opposite walls.
+ * A Prisoner Hall (docs/plans/prisoner.md) hangs off the first turn, the one leaf off the path, so the cage and its guard can be played in the same go.
  * Each set piece Hall is a Fight (a drawn room that may not be one, Empty) and each plain Hall Empty. No loops, Rests, Treasure, great halls or other features. `planFloor` follows `gallery` instead of rolling; `delverFloor` refuses an
  * attempt where a piece did not fit. The same object for the same `f`.
  */
@@ -302,13 +313,16 @@ export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
     const turn = along === 0 || (along === cols - 1 && next < wanted.length);
     pieces.push(turn || next >= wanted.length ? null : wanted[next++]!);
   }
+  // The Prisoner Hall (docs/plans/prisoner.md): a leaf off the path, so off the main path, in the empty cell of row 0 under the first row's end, a plain
+  // turn Hall (path index `cols`); far from the Entrance, so its guard is out of sight of the spawns.
+  const prisoner = cols > 1 && path[cols] === 2 * cols - 1 && pieces[cols] === null ? { from: cols, cell: cols - 1 } : undefined;
   const rows = Math.floor(path[path.length - 1]! / cols) + 1;
   const big = f.halfSize[1];
   const out: DelverFloorTuning = {
     ...f,
     cols,
     rows,
-    rooms: path.length,
+    rooms: path.length + (prisoner ? 1 : 0),
     // Gaps wide enough for the biggest Halls with a Passage of a few metres between, and Halls as big as they come (a set piece wants the room).
     gaps: [2 * big + f.minPassage + 4],
     halfSize: [Math.max(f.halfSize[0], big - 2), big],
@@ -328,7 +342,7 @@ export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
     pillars: { ...f.pillars, percent: 0 },
     lava: { ...f.lava, percent: [0] },
     setPieces: { ...f.setPieces, percent: [100] },
-    gallery: { path, pieces },
+    gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
   galleryCache.set(f, out);
   return out;
@@ -358,6 +372,8 @@ export interface SetPieceDrops {
   fallback: number;
   /** Stage 7g: a room roll with no (room, frame) that fits the Hall (its cell, its Walls' metres, its Passages, its door walls). Absent: none yet. */
   fit?: number;
+  /** docs/plans/prisoner.md: a Floor rolled for a Prisoner Hall where no off-path Hall had room for the cage (not a set piece's, but counted with them). Absent: none yet. */
+  prisoner?: number;
 }
 
 /** A fresh `SetPieceDrops`, every count 0. */
@@ -454,6 +470,22 @@ export interface DelverPatrol {
   readonly points: readonly LevelPoint[];
 }
 
+/**
+ * A Prisoner Hall's cage (docs/plans/prisoner.md): a solid Block (the Hall's only solid, `CAGE_WIDE` along its wall by `CAGE_DEEP`) standing against
+ * wall `wall`, clear of every doorway's lane, its door on the side facing into the Hall. The prisoner sits inside with its back to the wall.
+ */
+export interface DelverPrisoner {
+  readonly hall: number;
+  /** The cage's rect (one of the Hall's `solids`): its edges on odd metres. */
+  readonly cage: Rect;
+  /** The Hall's wall the cage stands against; its door faces the opposite way. */
+  readonly wall: Side;
+  /** Where a freed prisoner steps out: `CAGE_EXIT` m in front of the door's middle, on the Hall's floor. */
+  readonly exit: MarkerPoint;
+  /** Where the cage's guard Warband stands: the Hall's centre. */
+  readonly post: MarkerPoint;
+}
+
 export interface DelverMarkers {
   /** The four Entrance spawns. */
   readonly spawns: readonly MarkerPoint[];
@@ -465,6 +497,8 @@ export interface DelverMarkers {
   readonly patrols: readonly DelverPatrol[];
   /** A Boss Floor only: the Boss Hall's centre, where the Boss Warband stands (Stage 4). Absent on any other Floor. */
   readonly boss?: MarkerPoint;
+  /** The Floor's Prisoner Hall's cage (docs/plans/prisoner.md), at most one; absent on a Floor with none. */
+  readonly prisoners?: readonly DelverPrisoner[];
 }
 
 export interface FloorPlan {
@@ -517,6 +551,7 @@ export function planFloor(t: DelverFloorTuning, seed: number, floor: number, att
   // 1 and 2: the lattice, and the Halls' sizes on it (`FloorBuilder`).
   const b = new FloorBuilder(t, seed, floor, attempt, boss, tier, drops);
   placeHalls(b); // 3: the Halls and the spanning tree
+  reservePrisoner(b); // 3a, docs/plans/prisoner.md
   placeSetPieces(b); // 3a'
   pickGalleries(b); // 3b
   pickFeatures(b); // 3b': splits and pits
@@ -526,7 +561,7 @@ export function planFloor(t: DelverFloorTuning, seed: number, floor: number, att
   chooseEnds(b); // 7 and 6: the Entrance, the Stairs or Boss Hall, the main path
   cutGalleries(b); // 7b
   cutFeatures(b); // 7b'
-  chooseKinds(b); // in line, Rests, Treasure, Fight and Empty
+  chooseKinds(b); // in line, Rests, Treasure, the Prisoner Hall, Fight and Empty
   placeDaises(b); // 7c'
   placeLava(b); // 7d' and 7d''
   shapeHalls(b); // 7c: shapes and pillars

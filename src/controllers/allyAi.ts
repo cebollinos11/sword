@@ -7,9 +7,9 @@
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
  * is its AI's memory and Rollback needs nothing more.
  */
-import { inDuel, inStairs, type Intent, type SimState } from '../sim';
-import { floorOf } from '../sim/delver';
-import type { TuningData } from '../tuning';
+import { IDLE_INTENT, inDuel, inStairs, type Intent, type SimState } from '../sim';
+import { floorOf, floorTroops } from '../sim/delver';
+import { DEFAULT_STYLE, type TuningData } from '../tuning';
 import { createAiController, type AiController } from './ai';
 import type { Controller } from './controller';
 
@@ -136,4 +136,69 @@ class AllyAi implements Controller {
  */
 export function createAllyAi(tuning: TuningData, difficulty: string, style: string, players: readonly number[], quirks: readonly string[] = []): Controller {
   return new AllyAi(tuning, createAiController(tuning, difficulty, style, { quirks }), players);
+}
+
+/** A Companion AI's memory: the Troop its Ally AI plays (`SimDelver.companion.troop`) and that AI's memory, or null while there is no Companion in its slot. */
+type CompanionAiMemory = { readonly troop: number; readonly memory: unknown } | null;
+
+/**
+ * The Companion's Controller (docs/plans/prisoner.md, Stage 4): the Ally AI of a Run's Companion slot (`companionSlot`). While the Run has a
+ * Companion (`SimDelver.companion`) standing in its slot, an Ally AI of its Troop's difficulty, Style and Quirks (the Prisoner's Expert Variant,
+ * `floorTroops(delver).troops`) drives it, following the party's Players; with none it asks for nothing. Its AI starts from fresh memory on the
+ * Tick a Companion comes into the slot (freed, or carried to a new Floor's state after a fresh Controller), so it is built from `companion.troop`
+ * alone and every peer builds the same (ADR 0005); its memory is that Troop and its AI's, so a Rollback needs nothing more.
+ */
+class CompanionAi implements Controller {
+  /** The Troop its AI plays, or -1 while there is no Companion. */
+  private troop = -1;
+  /** One Ally AI per Troop, made the first time a Companion of it comes, with its memory as fresh as when it was made. */
+  private readonly allies = new Map<number, { readonly ai: Controller; readonly fresh: unknown }>();
+
+  constructor(
+    private readonly tuning: TuningData,
+    private readonly players: readonly number[],
+  ) {}
+
+  /** The Ally AI of Troop `troop`, its memory fresh. */
+  private fresh(troop: number): Controller {
+    this.troop = troop;
+    const made = this.allies.get(troop);
+    if (made) {
+      made.ai.load?.(made.fresh);
+      return made.ai;
+    }
+    const t = floorTroops(this.tuning.delver).troops[troop]!;
+    const ai = createAllyAi(this.tuning, t.difficulty, t.style ?? DEFAULT_STYLE, this.players, t.quirks ?? []);
+    this.allies.set(troop, { ai, fresh: ai.save?.() });
+    return ai;
+  }
+
+  intent(state: SimState, fighter: number): Intent {
+    const companion = state.delver?.companion;
+    const f = state.fighters[fighter];
+    if (!companion || !f || f.team !== 0 || !inDuel(f)) {
+      this.troop = -1;
+      return IDLE_INTENT;
+    }
+    const ai = this.troop === companion.troop ? this.allies.get(this.troop)!.ai : this.fresh(companion.troop);
+    return ai.intent(state, fighter);
+  }
+
+  save(): CompanionAiMemory {
+    return this.troop < 0 ? null : { troop: this.troop, memory: this.allies.get(this.troop)!.ai.save?.() };
+  }
+
+  load(saved: unknown): void {
+    const m = saved as CompanionAiMemory;
+    if (!m) {
+      this.troop = -1;
+      return;
+    }
+    this.fresh(m.troop).load?.(m.memory);
+  }
+}
+
+/** The Controller of a Run's Companion slot (`CompanionAi`). `players` are the Fighters the human Players drive (`lineupMatch`'s `players`). */
+export function createCompanionAi(tuning: TuningData, players: readonly number[]): Controller {
+  return new CompanionAi(tuning, players);
 }

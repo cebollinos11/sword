@@ -4,6 +4,7 @@ import type { CrowdState, RestUse } from '../sim';
 import { gateOpen } from '../sim/delverRun';
 import { fireState, RestFire, type FireState } from './restFire';
 import { pedestalRings, StairsStandIn } from './delverStandIns';
+import { PrisonerCage, type CageView } from './prisonerCage';
 
 /** A fire's ring: warm while its heal is waiting for the local Player, dim once taken. */
 const RING_LIT = 0xffb040;
@@ -46,6 +47,8 @@ export interface DelverMarksView {
   readonly me: number;
   /** `delver.fireRadius` (m). */
   readonly fireRadius: number;
+  /** The Floor's Prisoner Hall's cage (docs/plans/prisoner.md); absent: none. */
+  readonly cage?: CageView;
 }
 
 /** How each fire of the Floor burns for the local Player (plan order): lit until they are among those who took its heal, then embers. Render only. */
@@ -70,6 +73,8 @@ export class DelverMarks {
   private gateY = 0;
   private gateState: GateState = 'none';
   private sink = 0;
+  /** The Prisoner Hall's cage (`PrisonerCage`), or null on a Floor with none. */
+  private cage: PrisonerCage | null = null;
   private readonly owned: { dispose(): void }[] = [];
 
   /** Draw the marks of `view`'s Floor, or none for `null` (not a Delver Run). */
@@ -83,6 +88,9 @@ export class DelverMarks {
       this.build(view.plan, view.fireRadius, gate);
       this.sink = gate === 'open' ? 1 : 0;
     }
+    // (The cage is built on the first view that has one: its Prisoner's Body is the plan's, so it never changes on a Floor.)
+    if (view.cage && !this.cage) this.buildCage(view.plan, view.cage);
+    if (view.cage) this.cage?.setLook(view.cage.look);
     this.gateState = gate;
     this.stairs?.setOpen(gate !== 'closed');
     this.showGate();
@@ -100,6 +108,7 @@ export class DelverMarks {
   animate(seconds: number): void {
     for (const fire of this.fires) fire.animate(seconds);
     this.stairs?.animate(seconds);
+    this.cage?.animate(seconds);
     this.sink = gateSink(this.sink, this.gateState, seconds);
     this.showGate();
   }
@@ -124,6 +133,8 @@ export class DelverMarks {
     this.fires = [];
     this.stairs?.dispose();
     this.stairs = null;
+    this.cage?.dispose();
+    this.cage = null;
     this.rings = [];
     for (const child of [...this.root.children]) this.root.remove(child);
     for (const r of this.owned) r.dispose();
@@ -160,6 +171,12 @@ export class DelverMarks {
       mesh.position.set(at.x, at.y + LIFT, at.z);
       this.root.add(mesh);
     }
+  }
+
+  /** The Prisoner Hall's cage, its bars to under the Hall's ceiling. */
+  private buildCage(plan: FloorPlan, view: CageView): void {
+    this.cage = new PrisonerCage(view, plan.halls[view.prisoner.hall]?.top ?? view.prisoner.exit.y + 4);
+    this.root.add(this.cage.root);
   }
 
   /** A ring of vertical bars round the Stairs square (placeholder; Stage 5 does the art). */

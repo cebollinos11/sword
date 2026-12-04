@@ -5,7 +5,7 @@
  * the Match locally) and Player vs Player (#23: wrap the Rollback session,
  * which already has this shape) plug into the same loop.
  */
-import { createMatch, inDuel, type Intent, type MatchOptions, type MatchState } from '../sim';
+import { cageExit, createMatch, inDuel, type Intent, type MatchOptions, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import type { Size, TuningData } from '../tuning';
 import type { Ping } from '../net';
@@ -45,14 +45,23 @@ export interface PlayerVsAiOptions extends MatchOptions {
   readonly xp?: number;
   /** Dev mode only (`devRunXp`): the player's Fighter starts by the start Floor's first Rest fire, when it has one. */
   readonly atFire?: boolean;
+  /** Dev mode only (`devRunXp`, docs/plans/prisoner.md): the player's Fighter starts in front of the start Floor's cage, facing it, when it has one. */
+  readonly atCage?: boolean;
 }
 
-/** `match` (a Delver Run's start) with `xp` XP earned and Fighter `me` by the Floor's first fire, as asked. Playtest only. */
-export function withRunStart(tuning: TuningData, match: MatchState, me: number, xp: number | undefined, atFire: boolean | undefined): MatchState {
+/** `match` (a Delver Run's start) with `xp` XP earned and Fighter `me` by the Floor's first fire, or in front of its cage, as asked. Playtest only. */
+export function withRunStart(tuning: TuningData, match: MatchState, me: number, xp: number | undefined, atFire: boolean | undefined, atCage?: boolean): MatchState {
   let m = match;
   if (m.delver && xp !== undefined) m = { ...m, delver: { ...m.delver, xp } };
   const fire = atFire && m.delver ? floorOf(tuning, m.duel.arena)?.plan.markers.fires[0] : undefined;
   if (fire) m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === me ? { ...f, position: { x: fire.x + 1.5, z: fire.z }, y: fire.y } : f)) } };
+  const cage = atCage && m.delver ? floorOf(tuning, m.duel.arena)?.plan.markers.prisoners?.[0] : undefined;
+  if (cage) {
+    // A metre past the cage's exit, facing the cage.
+    const out = cageExit(cage);
+    const at = { x: out.position.x + Math.sin(out.facing), z: out.position.z + Math.cos(out.facing) };
+    m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === me ? { ...f, position: at, y: cage.exit.y, facing: out.facing + Math.PI } : f)) } };
+  }
   return m;
 }
 
@@ -68,14 +77,14 @@ export function withImmortalParty(match: MatchState): MatchState {
  * Gauntlet, the party's Ally AIs and the Pool AIs, `lineupAis`). Throws on an invalid Lineup.
  */
 export function playerVsAi(tuning: TuningData, options: PlayerVsAiOptions): MatchDriver {
-  const { lineup, weapon, autopilot, immortal, xp, atFire, ...matchOptions } = options;
+  const { lineup, weapon, autopilot, immortal, xp, atFire, atCage, ...matchOptions } = options;
   const format = matchOptions.format ?? 'Duels';
   checkLineup(tuning, lineup, 1, format);
   const me = playerFighter(lineup, 0);
   // A Run's traitor (the player on Team 1, docs/plans/delver.md, Stage 8a) drives its own Pool slot past the party's: Lineup index = Fighter
   // index, as in a Rollback session. `lineupAis` gives that slot a Pool AI, so the player's Controller replaces it there.
   const traitor = format === 'Gauntlet' && lineup[me]!.team === 1;
-  let match = withRunStart(tuning, createMatch(tuning, lineupMatch(tuning, lineup, [weapon], matchOptions)), me, xp, atFire);
+  let match = withRunStart(tuning, createMatch(tuning, lineupMatch(tuning, lineup, [weapon], matchOptions)), me, xp, atFire, atCage);
   prepareAi(tuning, match.duel);
   let pending: Intent | null = null;
   /** The Local Controller's Intent, sampled by the game loop and handed to `tick`. */

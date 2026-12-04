@@ -58,6 +58,7 @@ const HALL_MATERIAL: Readonly<Record<DelverHallKind, MapMaterial>> = {
   Boss: 'bloodstone',
   Rest: 'brick',
   Treasure: 'marble',
+  Prisoner: 'dungeon',
   Fight: 'dungeon',
   Empty: 'basalt',
 };

@@ -1,4 +1,4 @@
-import { ATTACK_PHASES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
+import { ATTACK_PHASES, companionSlot, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
 import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, PACE_MODS, RARITIES } from '../tuning';
@@ -797,7 +797,8 @@ function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void
     if (p >= 0 === patrol[q]! >= 0) v.fail(v.at(v.at(path, 'post'), q), `-1 exactly when patrol[${q}] is not (a guard or a patrol, never both)`, p);
   });
   ints('leg', 0, MAX_LOOP_POINTS);
-  ints('chased', -1, 3);
+  // A party slot, or the Companion's (past the party's and the traitors', within the Pool).
+  ints('chased', -1, MAX_POOL - 1);
   ints('seen', -1);
   ints('size', 1, MAX_SQUAD_PLACES);
   ints('encounter', 0);
@@ -875,7 +876,7 @@ function ofPlayers(list: readonly number[], path: string, players: readonly numb
  * (whether its revive is spent, and which Players took its heal, ascending), the Warbands wiped (ascending, distinct) and beaten on the Floors before, the Reveal's words, the pickups lying on the Floor and the Tick it started on.
  * `players` are the Run's Player Fighters: the ones that heal, own pickups and drop.
  */
-function delverRun(x: unknown, path: string, players: readonly number[]): Obj {
+function delverRun(x: unknown, path: string, players: readonly number[], companion: number): Obj {
   const o = v.object(x, path);
   const at = (key: string) => v.at(path, key);
   const floors = v.int(o.floors, at('floors'), 1);
@@ -888,7 +889,8 @@ function delverRun(x: unknown, path: string, players: readonly number[]): Obj {
   const fires = v.arrayOf(o.restUsed, at('restUsed'), (u, p) => {
     const rest = v.object(u, p);
     v.bool(rest.revived, v.at(p, 'revived'));
-    ofPlayers(playerList(rest.healed, v.at(p, 'healed')), v.at(p, 'healed'), players);
+    // The Players it healed, and the Companion (docs/plans/prisoner.md: it heals at a fire as a Player does).
+    ofPlayers(playerList(rest.healed, v.at(p, 'healed')), v.at(p, 'healed'), [...players, companion]);
   });
   v.length(fires, at('restUsed'), 0, MAX_FIRES);
   pickups(o.pickups, at('pickups'), players);
@@ -905,6 +907,13 @@ function delverRun(x: unknown, path: string, players: readonly number[]): Obj {
     if ((stats.bosses as number) > kills) v.fail(v.at(p, 'bosses'), `at most the kills (${kills})`, stats.bosses);
   });
   v.nonNegative(o.xp, at('xp'));
+  // The Companion (docs/plans/prisoner.md, Stage 3): its Troop, an index into the Floor Troops (which the Floor's Tuning Data bounds); and what the Floor's cage did.
+  v.optional(o.companion, at('companion'), (c, p) => {
+    const comp = v.object(c, p);
+    v.onlyKeys(comp, p, ['troop']);
+    v.int(comp.troop, v.at(p, 'troop'), 0, MAX_FLOOR_TROOPS - 1);
+  });
+  v.optional(o.cage, at('cage'), (c, p) => v.oneOf(['Opened', 'Kept'] as const, c, p));
   return o;
 }
 
@@ -922,7 +931,7 @@ function delverFloor(duel: Obj, run: Obj, path: string): void {
   const d = v.object(duel.delver, v.at(path, 'delver'));
   v.literal(run.floor, d.floor, v.at(v.at(path, 'delver'), 'floor'));
   v.literal(run.phase, d.phase, v.at(v.at(path, 'delver'), 'phase'));
-  for (const key of ['away', 'pickups', 'traitors']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
+  for (const key of ['away', 'pickups', 'traitors', 'companion']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
   wipedInCrowd(duel, run, path);
 }
 
@@ -1020,7 +1029,7 @@ function matchState(x: unknown, path: string): MatchState {
   if (config.traitors !== undefined) v.literal('Gauntlet', config.format, `${c('traitors')}, against the config's format`);
   v.absent(o.run, at('run'));
   if (config.format === 'Gauntlet') {
-    const run = delverRun(o.delver, at('delver'), runPlayers(config as unknown as MatchConfig));
+    const run = delverRun(o.delver, at('delver'), runPlayers(config as unknown as MatchConfig), companionSlot(config as unknown as MatchConfig));
     delverFloor(duel, run, at('duel'));
     v.literal(null, config.rematchTicks, c('rematchTicks'));
     floorOfRun(o, config, path);
@@ -1028,7 +1037,8 @@ function matchState(x: unknown, path: string): MatchState {
     traitorRecords(run.traitors, at('delver.traitors'), config.traitors);
     v.length(run.stats as unknown[], at('delver.stats'), fighters, fighters);
     const traitors = (config.traitors as unknown[] | undefined)?.length ?? 0;
-    v.length(duel.fighters, at('duel.fighters'), fighters + traitors);
+    // The Pool holds the party, the traitors' slots and the Companion's.
+    v.length(duel.fighters, at('duel.fighters'), fighters + traitors + 1);
   } else {
     v.absent(o.delver, at('delver'));
     v.absent(duel.delver, at('duel.delver'));
@@ -1088,6 +1098,11 @@ function floorCrowd(config: Obj, duel: Obj & { fighters: Obj[] }, path: string):
   v.check(crowd !== undefined && crowd.warbands !== undefined, v.at(path, 'crowd'), "a Floor's Crowd (with Warbands)", crowd);
   v.length(crowd!.players, v.at(v.at(path, 'crowd'), 'players'), 0, 0);
   poolBound(crowd!, duel, party, path, held);
+  // A Warband chases a party Fighter or the Companion (docs/plans/prisoner.md), whose slot is never a Soldier's.
+  const companion = companionSlot(config as unknown as MatchConfig);
+  const chased = (crowd!.warbands as { chased: number[] }).chased;
+  chased.forEach((c, q) => c < party || c === companion || v.fail(v.at(v.at(v.at(path, 'crowd'), 'warbands'), `chased[${q}]`), `-1, a party slot (below ${party}) or the Companion's (${companion})`, c));
+  if (duel.fighters[companion]?.soldier !== undefined) v.fail(v.at(v.at(path, 'fighters'), companion), "the Companion's slot, never a Soldier's", duel.fighters[companion]);
 }
 
 /** A Delver Run's traitors (`MatchConfig.traitors`): at most MAX_TEAM_SIZE, each with at most its Size. */
@@ -1337,9 +1352,23 @@ export function poolAiMemory(x: unknown, path: string): void {
 }
 export const isPoolAiMemory = (x: unknown): boolean => v.passes(() => poolAiMemory(x, 'memory'));
 
-/** One entry of a resync's `ai`: null, an AI's memory, or a Pool AI's (which has a `bound`: an AI's memory with one is either). */
+/**
+ * The Companion AI's memory (a Run's Companion slot, `createCompanionAi`, docs/plans/prisoner.md) while a Companion holds its slot: the Floor
+ * Troop its Ally AI plays and that AI's memory. Null with no Companion. (Whether the Troop is the Run's Companion's is the session's check.)
+ */
+export function companionAiMemory(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['troop', 'memory']);
+  v.check(Object.keys(o).length === 2, path, 'a Troop and a memory', o);
+  v.int(o.troop, v.at(path, 'troop'), 0, 4096);
+  aiMemory(o.memory, v.at(path, 'memory'));
+}
+export const isCompanionAiMemory = (x: unknown): boolean => v.passes(() => companionAiMemory(x, 'memory'));
+
+/** One entry of a resync's `ai`: null, an AI's memory, a Pool AI's (which has a `bound`: an AI's memory with one is either) or a Companion AI's (a `troop`). */
 function aiMemoryOrNull(x: unknown, path: string): void {
   if (x === null) return;
   if (isObject(x) && x.bound !== undefined && !v.passes(() => aiMemory(x, path))) poolAiMemory(x, path);
+  else if (isObject(x) && x.troop !== undefined && !v.passes(() => aiMemory(x, path))) companionAiMemory(x, path);
   else aiMemory(x, path);
 }

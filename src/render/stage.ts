@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { arenaOf, battlefieldOf, battleMapName, isBattleName, parseRoomArena, roomArenaOf, type Battlefield, type Layout } from '../sim';
-import { arenaTuning, floorOf, parseFloorArena } from '../sim/delver';
+import { arenaTuning, floorOf, parseFloorArena, solidId, type DelverPrisoner, type FloorPlan } from '../sim/delver';
 import { compileDraft } from '../map/compile';
 import { sconceMeshes, sconcesOf, TorchLights, type Flame } from './delverTorches';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
@@ -672,7 +672,9 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const floor = floorOf(tuning, name);
     if (!floor) return null;
     const draft = compileDraft(floor.source, floor.battle);
-    const drawn = mapModel(floor.source, draft);
+    // Its Prisoner Hall's cage (docs/plans/prisoner.md) is drawn as bars (`PrisonerCage`), not as the solid Block it is.
+    const cages = new Set((floor.plan.markers.prisoners ?? []).map((pr) => cageBlockId(floor.plan, pr)));
+    const drawn = mapModel(floor.source, draft, cages);
     // Its wall sconces, and every flame (theirs and the fires') for the lights that follow the camera.
     const sconces = sconcesOf(floor.plan, draft.arena);
     drawn.add(...sconceMeshes(sconces));
@@ -694,6 +696,13 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
   }
   floorModels.set(name, model);
   return model;
+}
+
+/** The Brush id of cage `pr`'s Block: its Hall's solid whose rect is the cage. */
+export function cageBlockId(plan: FloorPlan, pr: DelverPrisoner): string {
+  const hall = plan.halls[pr.hall]!;
+  const n = hall.solids.findIndex((r) => r.x0 === pr.cage.x0 && r.z0 === pr.cage.z0 && r.x1 === pr.cage.x1 && r.z1 === pr.cage.z1);
+  return solidId(hall, Math.max(0, n));
 }
 
 /** The last few Duel rooms' drawn models, by Arena name (most recently used last). */

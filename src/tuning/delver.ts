@@ -67,13 +67,23 @@ export interface DelverFloorTuning {
   readonly lava: DelverLavaTuning;
   /** Set pieces (docs/plans/delver.md, Stage 7f). */
   readonly setPieces: DelverSetPiecesTuning;
+  /** The Prisoner Hall (docs/plans/prisoner.md). */
+  readonly prisoners: DelverPrisonersTuning;
   /** The drawn rooms (docs/plans/delver.md, Stage 7g): `data/delver/rooms/*.json` in file order, the set-piece kind `room`'s pool. [] for none. */
   readonly drawnRooms: readonly DrawnRoom[];
   /**
    * Dev only, never parsed from the JSON: the Set Piece Gallery (`galleryFloorTuning` in `sim/delver/plan.ts`). The lattice cells the Halls take, in
    * growth order (each joined to the one before), and the set piece each must hold (a drawn room by its name), null for a plain Hall. Absent on every Run's Floor.
    */
-  readonly gallery?: { readonly path: readonly number[]; readonly pieces: readonly (GalleryPiece | null)[] };
+  readonly gallery?: {
+    readonly path: readonly number[];
+    readonly pieces: readonly (GalleryPiece | null)[];
+    /**
+     * The Prisoner Hall (docs/plans/prisoner.md): a leaf off the path, Hall `path.length`, grown last into cell `cell` from the path's Hall `from`.
+     * Absent: none.
+     */
+    readonly prisoner?: { readonly from: number; readonly cell: number };
+  };
 }
 
 /** One Hall of the Set Piece Gallery: a set piece kind, and for `room` the drawn room's name. */
@@ -86,6 +96,15 @@ export interface GalleryPiece {
  * Set pieces (docs/plans/delver.md, Stage 7f): a Lava Bridge (`cross`), an Uphill Room or a Spiral Stair in a Hall where it fits, picked before every
  * other feature. `percent` all 0 makes every Floor as 7d's (no set piece, no pick made).
  */
+/** The Prisoner Hall (docs/plans/prisoner.md): a side Hall with a cage against one wall. */
+export interface DelverPrisonersTuning {
+  /**
+   * Per Run tier (the last for any deeper tier): the chance (in 100) that a Floor holds a Prisoner Hall. Never on the Run's first Floor or a Boss Floor,
+   * and only where an off-path Hall has room for the cage. Non-empty.
+   */
+  readonly percent: readonly number[];
+}
+
 export interface DelverSetPiecesTuning {
   /** Per Run tier (the last for any deeper tier): the chance (in 100) that a Hall is rolled for a set piece. Non-empty. */
   readonly percent: readonly number[];
@@ -965,6 +984,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const features = parseFeatures(f, w, levels.max);
   const lava = parseLava(f, w);
   const { setPieces, drawnRooms } = parseSetPieces(f, w, halfSize, passage, levels.max);
+  const prisoners = { percent: tierPercents(record(f.prisoners, `${w}.prisoners`), 'percent', `${w}.prisoners`) };
   const turnPercent = percent(f, 'turnPercent', w);
   const great = parseGreat(f, w, lattice);
   const sh = record(f.shapes, `${w}.shapes`);
@@ -986,6 +1006,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, great, shapes, pillars, lava, setPieces, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
   };
 }

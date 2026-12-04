@@ -158,7 +158,8 @@ describe('revealPlace on shaped Halls (Stage 7b)', () => {
     let found = 0;
     for (const p of plans)
       p.halls.forEach((h, i) => {
-        if (h.shape !== 'rect') return;
+        // A Prisoner Hall's cage notches it (docs/plans/prisoner.md), so its rect is not whole.
+        if (h.shape !== 'rect' || h.kind === 'Prisoner') return;
         expect(h.rects).toEqual([h.rect]);
         expect(revealPlace(p, h.rect.x0, h.rect.z0)).toBe(i);
         expect(revealPlace(p, h.cx, h.cz)).toBe(i);

@@ -11,6 +11,7 @@ import type { CrowdState } from './crowd';
 import type { Size } from '../tuning';
 import type { Vec3 } from './vec';
 import type { TraitorState } from './delverTraitors';
+import type { CompanionState } from './delverPrisoner';
 
 /** Ground-plane vector (metres): x/z, with y up. Heights are kept apart (`FighterState.y`). */
 export interface Vec2 {
@@ -470,6 +471,8 @@ export interface SimDelver {
   readonly away?: readonly number[];
   /** The traitors' records (docs/plans/delver.md, Stage 8a): the Run's `traitors`, the very same array; absent with none. */
   readonly traitors?: readonly TraitorState[];
+  /** The Companion (docs/plans/prisoner.md, Stage 3): the Run's `companion`, the very same object; absent while there is none. */
+  readonly companion?: CompanionState;
 }
 
 /**

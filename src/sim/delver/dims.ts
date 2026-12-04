@@ -110,3 +110,8 @@ export const STAIRS_HALF = 2;
 export const PEDESTAL_GAP = 3;
 /** The Entrance spawns' offset from its centre on each axis (m). */
 export const SPAWN_OFFSET = 1.5;
+/** A Prisoner Hall's cage (docs/plans/prisoner.md): its length (m) along the wall it stands against and its depth out from it, both even so its edges are on odd metres. */
+export const CAGE_WIDE = 4;
+export const CAGE_DEEP = 2;
+/** How far (m) in front of the cage's door a freed prisoner steps out: past the judge's 1 m keep from a Block. */
+export const CAGE_EXIT = 1.5;

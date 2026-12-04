@@ -4,13 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, MAX_SQUAD_PLACES, MAX_TROOPS, type TuningData } from '../tuning';
-import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, runSeed, stepMatch, takeOverFighter, type MatchState } from '../sim';
+import { companionSlot, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, runSeed, stepMatch, takeOverFighter, type MatchState } from '../sim';
 import { FLOOR_DIFFICULTY, lineupAis, lineupMatch, type Lineup } from '../controllers';
 import { floorArenaName } from '../sim/delver/world';
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
 import type { CrowdState } from '../sim';
 import { PATROL, WANDER_SPOTS } from '../sim/warband';
-import { MAX_FLOOR_TROOPS, parseNetMessage, PROTOCOL_VERSION } from './messages';
+import { isCompanionAiMemory, MAX_FLOOR_TROOPS, parseNetMessage, PROTOCOL_VERSION } from './messages';
 import { fullFloors } from '../sim/delver/flat.testdata';
 
 // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the cases below are written against 20-Hall Floors.
@@ -132,7 +132,8 @@ describe('Peer message validation: a Delver Run', () => {
       progress({ restUsed: [{ revived: false }] }),
       progress({ restUsed: [{ revived: false, healed: [1, 0] }] }),
       progress({ restUsed: [{ revived: false, healed: [0, 0] }] }),
-      progress({ restUsed: [{ revived: false, healed: [2] }] }),
+      // (The Companion's slot heals at a fire too: one past it is no healer.)
+      progress({ restUsed: [{ revived: false, healed: [companionSlot(state.config) + 1] }] }),
       progress({ restUsed: [{ revived: false, healed: [-1] }] }),
       progress({ restUsed: Array.from({ length: 100 }, () => ({ revived: false, healed: [] })) }),
       progress({ pickups: 'loot' }),
@@ -150,6 +151,17 @@ describe('Peer message validation: a Delver Run', () => {
       progress({ away: [] }),
       progress({ away: [1, 0] }),
       progress({ away: [2] }),
+      // The Companion (docs/plans/prisoner.md, Stage 3): a Troop of the Floor's, mirrored by the Duel; and what the cage did.
+      progress({ companion: { troop: -1 } }),
+      progress({ companion: { troop: 1.5 } }),
+      progress({ companion: { troop: MAX_FLOOR_TROOPS } }),
+      progress({ companion: { troop: 0, hp: 50 } }),
+      progress({ companion: 3 }),
+      { ...progress({ companion: { troop: 0 } }) },
+      duel({ delver: { ...state.duel.delver!, companion: { troop: 0 } } }),
+      { ...progress({ companion: { troop: 0 } }), duel: { ...state.duel, delver: { ...state.duel.delver!, companion: { troop: 1 } } } },
+      progress({ cage: 'Open' }),
+      progress({ cage: true }),
       // The Match config: no Run outside a Gauntlet, and no Rematch.
       { ...state, config: { ...state.config, format: 'Duels', arena: 'library' } },
       { ...state, config: { ...state.config, format: 'Duels' } },
@@ -264,7 +276,9 @@ describe('Peer message validation: a Delver Run', () => {
       for (const [s, v] of Object.entries(slot)) slots[Number(s)] = v;
       return { ...state, duel: { ...state.duel, crowd: { ...crowd, slot: slots }, fighters: state.duel.fighters.map((f, i) => (i === k ? { ...f, ...patch } : f)) } } as MatchState;
     };
-    const k = state.config.teams.length;
+    // (Slot `teams.length` is the Companion's, never a Soldier's: docs/plans/prisoner.md.)
+    const companion = companionSlot(state.config);
+    const k = companion + 1;
     // A bound Pool slot is fine (Soldier 0 is in slot k, and back).
     const bound = withFighter(k, { soldier }, { 0: k });
     expect(parseNetMessage(resync(bound, ai)), 'a Soldier promoted into a Pool slot').not.toBeNull();
@@ -299,8 +313,10 @@ describe('Peer message validation: a Delver Run', () => {
       ['a Soldier pointing at an unbound slot', withFighter(k, {}, { 0: k })],
       ['a Soldier pointing at the wrong slot', withFighter(k, { soldier }, { 0: k + 1 })],
       ['a slot bound to no Soldier', withFighter(k, { soldier })],
-      ['a Pool as small as the party', { ...state, duel: { ...state.duel, fighters: state.duel.fighters.slice(0, k) } }],
+      ['a Pool as small as the party', { ...state, duel: { ...state.duel, fighters: state.duel.fighters.slice(0, state.config.teams.length) } }],
       ['a Pool past 64', { ...state, duel: { ...state.duel, fighters: [...state.duel.fighters, ...Array.from({ length: 70 }, () => state.duel.fighters[k])] } }],
+      ['a Soldier in the Companion\'s slot', withFighter(companion, { soldier }, { 0: companion })],
+      ['a chase of the slot past the Companion\'s', warbands({ chased: crowd.warbands!.chased.map((c, q) => (q === 0 ? companion + 1 : c)) })],
       ['a Team 1 in the party', { ...state, config: { ...state.config, teams: state.config.teams.map((t, i) => (i === 0 ? 1 : t)) } }],
     ];
     for (const [name, bad] of broken) expect(parseNetMessage(resync(bad, ai)), name).toBeNull();
@@ -435,5 +451,21 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
       expect(parseNetMessage(hello({ ...OPTIONS, humans: 0 }))).not.toBeNull();
       expect(parseNetMessage(hello({ bestOf: 1, arena: RUN, humans: 0 }))).toBeNull();
     });
+  });
+});
+
+describe("a resync's Companion AI memory (docs/plans/prisoner.md, Stage 4)", () => {
+  it('takes a Troop and an AI memory, as the Companion AI saves it, and nothing else', () => {
+    const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0], humans: 1, players: [0] });
+    const ais = lineupAis(tuning, [{ team: 0, pilot: { kind: 'Player', player: 0 } }], 'Gauntlet', { seed: 7 });
+    const ai = ais[companionSlot(m.config)]!;
+    expect(ai.save!()).toBeNull();
+    // An Ally AI's memory (the party's AI ally's, slot 1): what the Companion AI saves beside its Troop.
+    const ally = lineupAis(tuning, [{ team: 0, pilot: { kind: 'Player', player: 0 } }, { team: 0, pilot: { kind: 'AI', difficulty: 'Hard' } }], 'Gauntlet', { seed: 7 })[1]!;
+    const memory = { troop: 3, memory: ally.save!() };
+    expect(isCompanionAiMemory(memory)).toBe(true);
+    expect(isCompanionAiMemory({ ...memory, extra: 1 })).toBe(false);
+    expect(isCompanionAiMemory({ ...memory, troop: -1 })).toBe(false);
+    expect(isCompanionAiMemory({ troop: 3 })).toBe(false);
   });
 });

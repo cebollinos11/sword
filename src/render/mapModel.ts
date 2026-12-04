@@ -260,10 +260,13 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
   return low - BELOW;
 }
 
-/** The model of `source` as compiled (`draft`, from `compileDraft(source, …)`): a group of one mesh per material, the torches' lights, and its sky. */
-export function mapModel(source: MapSource, draft: DraftMap): THREE.Group {
+/**
+ * The model of `source` as compiled (`draft`, from `compileDraft(source, …)`): a group of one mesh per material, the torches' lights, and its sky.
+ * The Blocks named in `hidden` (Brush ids) are not drawn, nor the Walls they stand: something else draws them (a Delver Floor's cage, as bars).
+ */
+export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set()): THREE.Group {
   const buckets = new MeshBuckets();
-  const brushes = new Map<string, Brush>(source.brushes.map((b) => [b.id, b]));
+  const brushes = new Map<string, Brush>(source.brushes.filter((b) => !(b.kind === 'block' && hidden.has(b.id))).map((b) => [b.id, b]));
   const lookOf = (id: string) => {
     const b = brushes.get(id);
     return b ? brushLook(b, source) : MATERIAL_LOOKS.stone;
@@ -385,6 +388,7 @@ export function mapModel(source: MapSource, draft: DraftMap): THREE.Group {
   });
 
   for (const b of source.brushes) {
+    if (!brushes.has(b.id)) continue;
     const look = brushLook(b, source);
     // A Block from its floor (the map's lowest level: a Block stands only on a map of one) or the Simulation's -1 m, whichever is lower, to its top.
     if (b.kind === 'block') {

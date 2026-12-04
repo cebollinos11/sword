@@ -111,6 +111,7 @@ const DENSITY: Readonly<Record<DelverHallKind, number>> = {
   Empty: 1,
   Rest: 0.5,
   Treasure: 0.45,
+  Prisoner: 0.8,
   Boss: 0.8,
   Stairs: 0.6,
 };
