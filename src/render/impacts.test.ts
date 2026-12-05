@@ -22,11 +22,13 @@ describe('impactBursts', () => {
     expect(bursts[0]!.point.y).toBeGreaterThan(1);
   });
 
-  it('armour soaking a Hit sparks on top of its burst, and sparks at full strength as it breaks (Poise)', () => {
-    const point = { x: 0, y: 1.2, z: 0 };
-    const at = (broken: boolean) => impactBursts({ fighters: [], events: [{ type: 'Poise', fighter: 1, point, left: broken ? 0 : 2, max: 3, broken }] }, tuning);
-    expect(at(false)).toEqual([{ kind: 'Block', point, strength: 0.6 }]);
-    expect(at(true)).toEqual([{ kind: 'Block', point, strength: 1 }]);
+  it('armour soaking a Hit sparks and rings around its body on top of its burst, and shatters at full strength as it breaks (Poise)', () => {
+    const point = { x: 0.3, y: 1.2, z: 0 };
+    const fighters = createInitialState(tuning, 1, duelPlacements(1.3)).fighters;
+    const at = (broken: boolean) => impactBursts({ fighters, events: [{ type: 'Poise', fighter: 1, point, left: broken ? 0 : 2, max: 3, broken }] }, tuning);
+    const f = fighters[1]!;
+    expect(at(false)).toEqual([{ kind: 'Soak', point, strength: 0.6, ring: { x: f.position.x, y: 1.2, z: f.position.z } }]);
+    expect(at(true)).toEqual([{ kind: 'Break', point, strength: 1 }]);
   });
 
   it('a Heavy Blow bursts bigger than a plain Hit', () => {
