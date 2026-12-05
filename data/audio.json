@@ -130,9 +130,9 @@
   },
   "music": {
     "tracks": {
-      "calm": { "file": "music/calm.mp3", "level": 0.8 },
-      "combat": { "file": "music/combat.mp3", "level": 0.8 },
-      "boss": { "file": "music/boss.mp3", "level": 0.8 }
+      "calm": { "file": "music/cave.flac", "level": 0.73, "gapless": true },
+      "combat": { "file": "music/flesh.mp3", "level": 0.8 },
+      "boss": { "file": "music/heist.mp3", "level": 0.78 }
     },
     "fade": 2,
     "calmAfter": 4,

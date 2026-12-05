@@ -1,7 +1,7 @@
 # Music: background music for a Delver Run
 
-> **Status:** Stages 1 to 3 built (`src/audio/volume.ts`, `musicState.ts`, `music.ts`; the hook in `src/game.ts`). Waiting on the three audio
-> files (Stage 4): until they are in `public/music/`, the Run plays silent and logs one warning per missing track.
+> **Status:** built (`src/audio/volume.ts`, `musicState.ts`, `music.ts`; the hook in `src/game.ts`), with the three tracks in `public/music/`:
+> `cave.flac` (calm), `flesh.mp3` ("In the Flesh", combat) and `heist.mp3` ("The Heist", boss). Their credits are still to be written down.
 
 ## Why
 A Run has no music. Three tracks will tell the player, without looking, whether they are exploring, fighting a Warband, or fighting a Boss.
@@ -42,10 +42,14 @@ A Run has no music. Three tracks will tell the player, without looking, whether 
 - **Tuning** (`data/audio.json`, `audio.music`): the track files, each track's own level (to even out their loudness), `fade` seconds and
   `calmAfter` seconds. Like the Voices, it stays out of the Tuning Data hash.
 
-## Audio files wanted
-- `public/music/calm.mp3`, `public/music/combat.mp3`, `public/music/boss.mp3` (OGG also works; MP3 plays everywhere).
-- Each should loop cleanly (end flows into start). Stereo, 128 to 192 kbps, roughly evened out in loudness.
-- Add their source and licence to a `public/music/CREDITS.md`.
+## The audio files
+- `public/music/cave.flac` (calm): 55 s, made to loop seamlessly, so it is `gapless`: decoded whole (about 20 MB of memory) and looped sample for
+  sample. FLAC, not MP3, because an MP3's encoder padding would put a gap in the loop; it is lossless from the WAV it came as, at 3 MB.
+- `public/music/flesh.mp3` (combat, 5:51) and `public/music/heist.mp3` (boss, 4:02): streamed, their loop a moment's gap. Flesh fades out at its
+  end; the Heist ends at full volume and opens with a hit and about 3 s of near silence, so its loop drops off.
+- Their loudness (EBU R128) is about even: cave -22.5, flesh -23.3, heist -23.1 LUFS. The `level`s (0.73, 0.8, 0.78) even them to flesh's.
+- A new track: drop it in `public/music/` and point `audio.music.tracks` at it (`gapless: true` only for a short seamless loop).
+- Their source and licence go in a `public/music/CREDITS.md`.
 
 ## Tests
 - Music state: calm on a quiet Floor; combat once a Warband chases; still combat for `calmAfter` after it is wiped, then calm; calm after a
@@ -58,4 +62,4 @@ A Run has no music. Three tracks will tell the player, without looking, whether 
 1. Volume split and the menu sliders (playable without the files).
 2. Music state and its tests.
 3. Music player and the `game.ts` hook, with silent placeholders until the files arrive.
-4. Drop in the files and set each track's level by ear.
+4. The files, and each track's level from its measured loudness.
