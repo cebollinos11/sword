@@ -127,5 +127,15 @@
       "croc": { "pack": "monster", "pitch": 0.75 },
       "wraith": { "pack": "monster", "pitch": 1.1 }
     }
+  },
+  "music": {
+    "tracks": {
+      "calm": { "file": "music/calm.mp3", "level": 0.8 },
+      "combat": { "file": "music/combat.mp3", "level": 0.8 },
+      "boss": { "file": "music/boss.mp3", "level": 0.8 }
+    },
+    "fade": 2,
+    "calmAfter": 4,
+    "traitorRange": 20
   }
 }

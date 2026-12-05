@@ -424,6 +424,24 @@ export interface AudioTuning extends Hearing {
   readonly voices: VoiceTuning;
   /** Footsteps: how far each pace carries and how loud it is. */
   readonly steps: StepHearing;
+  /** A Delver Run's background music (docs/plans/music.md). */
+  readonly music: MusicTuning;
+}
+
+/** The three moods of a Delver Run's music (docs/plans/music.md): exploring, fighting a Warband, fighting the Boss. */
+export const MUSIC_MOODS = ['calm', 'combat', 'boss'] as const;
+export type MusicMood = (typeof MUSIC_MOODS)[number];
+
+/** A Delver Run's background music (docs/plans/music.md). Presentation only: left out of the Tuning Data hash. */
+export interface MusicTuning {
+  /** Each mood's track: its file under `public/` and how loud it plays (0..1, to even the tracks out). */
+  readonly tracks: Readonly<Record<MusicMood, { readonly file: string; readonly level: number }>>;
+  /** Seconds a crossfade from one track to the next takes. */
+  readonly fade: number;
+  /** Seconds of quiet (no Warband chasing, no traitor near) before a fight's track gives way to a calmer one. */
+  readonly calmAfter: number;
+  /** A traitor's Fighter within this many metres of a party Fighter is a fight. */
+  readonly traitorRange: number;
 }
 
 /**
@@ -1081,7 +1099,24 @@ function parseAudio(au: Record<string, unknown>): AudioTuning {
     cries: nonNegativeNumber(cr, 'cries', 'audio.crowd'),
     shouts: nonNegativeNumber(cr, 'shouts', 'audio.crowd'),
   };
-  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices), steps: parseSteps(au.steps) };
+  return { ...parseHearing(au, 'audio'), crowd, spottedGap: nonNegativeNumber(au, 'spottedGap', 'audio'), voices: parseVoices(au.voices), steps: parseSteps(au.steps), music: parseMusic(au.music) };
+}
+
+function parseMusic(raw: unknown): MusicTuning {
+  const mu = record(raw, 'audio.music');
+  const tr = record(mu.tracks, 'audio.music.tracks');
+  const track = (mood: MusicMood) => {
+    const where = `audio.music.tracks.${mood}`;
+    const t = record(tr[mood], where);
+    if (typeof t.file !== 'string' || t.file === '') throw new TuningDataError(`${where}.file must be a file name, got ${JSON.stringify(t.file)}`);
+    return { file: t.file, level: fraction(t, 'level', where) };
+  };
+  return {
+    tracks: { calm: track('calm'), combat: track('combat'), boss: track('boss') },
+    fade: positiveNumber(mu, 'fade', 'audio.music'),
+    calmAfter: nonNegativeNumber(mu, 'calmAfter', 'audio.music'),
+    traitorRange: positiveNumber(mu, 'traitorRange', 'audio.music'),
+  };
 }
 
 function parseSteps(raw: unknown): StepHearing {

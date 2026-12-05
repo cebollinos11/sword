@@ -40,7 +40,7 @@ type Screen = 'title' | 'online' | 'settings' | 'controls' | 'connecting' | 'lob
 
 import { getLookSensitivity, setLookSensitivity, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../controllers/lookSensitivity';
 import { footstepsEnabled, setFootstepsEnabled } from '../audio/footstepsSetting';
-import { getMasterVolume, setMasterVolume } from '../audio/volume';
+import { effectsVolume, musicVolume, type VolumeSetting } from '../audio/volume';
 import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
 import { dustEnabled, setDustEnabled } from '../render/dustfall';
@@ -373,26 +373,26 @@ export class Menu {
     return h('div', 'nav-item sens', null, h('span', 'nav-label', 'Mouse Sensitivity'), input, value);
   }
 
-  /** Master volume slider (0 to 100%, full by default); applies at once and is remembered. */
-  private volumeItem(): HTMLElement {
-    const percent = () => `${Math.round(getMasterVolume() * 100)}%`;
+  /** A volume slider (0 to 100%): Sound Effects or Music (docs/plans/music.md), each on its own; applies at once and is remembered. */
+  private volumeItem(label: string, volume: VolumeSetting): HTMLElement {
+    const percent = () => `${Math.round(volume.get() * 100)}%`;
     const value = h('span', 'nav-hint', percent());
     const input = h('input', 'sens-slider');
     input.type = 'range';
     input.min = '0';
     input.max = '1';
     input.step = '0.05';
-    input.value = String(getMasterVolume());
-    input.setAttribute('aria-label', 'Master volume');
+    input.value = String(volume.get());
+    input.setAttribute('aria-label', `${label} volume`);
     input.addEventListener('input', () => {
-      setMasterVolume(Number(input.value));
+      volume.set(Number(input.value));
       value.textContent = percent();
     });
     // Keep arrow keys and Escape for the slider rather than the game.
     input.addEventListener('keydown', (e) => {
       if (e.code !== 'Escape') e.stopPropagation();
     });
-    return h('div', 'nav-item sens', null, h('span', 'nav-label', 'Volume'), input, value);
+    return h('div', 'nav-item sens', null, h('span', 'nav-label', label), input, value);
   }
 
   /** Watches an AI-vs-AI Battle (docs/plans/big-battle.md, Stage 2) until the Lobby offers it. Null without ?dev=1. */
@@ -807,7 +807,8 @@ export class Menu {
     if (lobby) nav.append(this.navItem('Match setup', host ? 'Weapons, Map, teams, AI — then restart' : 'Your Weapon and Seat for the next Match', () => this.open('lobby')));
     nav.append(this.navItem('Character', 'Your name and how you look', () => this.open('settings')));
     nav.append(this.navItem('How to Play', 'Controls and tips', () => this.open('controls')));
-    nav.append(this.volumeItem());
+    nav.append(this.volumeItem('Sound Effects', effectsVolume));
+    nav.append(this.volumeItem('Music', musicVolume));
     nav.append(this.sensitivityItem());
     nav.append(this.goreItem());
     nav.append(this.footstepSoundsItem());

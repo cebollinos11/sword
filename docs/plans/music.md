@@ -1,6 +1,7 @@
 # Music: background music for a Delver Run
 
-> **Status:** planned. Waiting on the three audio files.
+> **Status:** Stages 1 to 3 built (`src/audio/volume.ts`, `musicState.ts`, `music.ts`; the hook in `src/game.ts`). Waiting on the three audio
+> files (Stage 4): until they are in `public/music/`, the Run plays silent and logs one warning per missing track.
 
 ## Why
 A Run has no music. Three tracks will tell the player, without looking, whether they are exploring, fighting a Warband, or fighting a Boss.
