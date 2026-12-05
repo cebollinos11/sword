@@ -119,6 +119,8 @@ export interface DaggerHitEvent {
   /** World-space contact point. */
   readonly point: Vec3;
   readonly damage: number;
+  /** The dagger's velocity at contact (the struck body's flash shudders along it). */
+  readonly travel?: Vec3;
 }
 
 /** A thrown dagger reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower): it stops there, nothing else happens. */

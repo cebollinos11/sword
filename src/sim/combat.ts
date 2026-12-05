@@ -325,7 +325,7 @@ export function resolveDaggers(
       continue;
     }
     const damage = tuning.dagger.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * modsOf(defender).damageTaken;
-    emit({ type: 'DaggerHit', thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage });
+    emit({ type: 'DaggerHit', thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity });
     const hurt = out[c.defender]!;
     const hurtNow = { ...hurt, hp: Math.max(0, hurt.hp - damage), slow: { ticks: tuning.dagger.slowTicks } };
     rewardKill(out, d.owner, hurt.hp, hurtNow.hp, tuning);
