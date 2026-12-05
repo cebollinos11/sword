@@ -62,6 +62,8 @@ function boneRadius(a: JointName, b: JointName): number {
  */
 /** The colour of a blow's flash on the body (`setStrike`): white-hot, a touch warm. */
 const HIT_FLASH_COLOUR = new THREE.Color(1, 0.9, 0.78);
+/** The flash of a Hit armour's Poise soaked: cold steel-blue, so it reads apart from a Hit that Staggers. */
+const SOAK_FLASH_COLOUR = new THREE.Color(0.45, 0.7, 1.25);
 
 export class FighterView {
   readonly root = new THREE.Group();
@@ -258,7 +260,8 @@ export class FighterView {
    * drawn `look.offset` off its place (the shudder). Drawing only: it never moves the Fighter.
    */
   setStrike(look: StrikeLook): void {
-    this.woundUniforms.uHitFlash.value.setRGB(HIT_FLASH_COLOUR.r * look.flash, HIT_FLASH_COLOUR.g * look.flash, HIT_FLASH_COLOUR.b * look.flash);
+    const c = look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
+    this.woundUniforms.uHitFlash.value.setRGB(c.r * look.flash, c.g * look.flash, c.b * look.flash);
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
   }
 

@@ -13,6 +13,8 @@ interface Strike {
   readonly freeze: number;
   /** Peak body flash, 0..1+ (0: none, as for a Block). */
   readonly flash: number;
+  /** Armour's Poise soaked it (a `Poise` event, not broken): its flash is drawn steel-blue, not white-hot. */
+  readonly soaked?: boolean;
   /** Peak shudder, metres. */
   readonly shudder: number;
   /** Unit horizontal direction the blow travelled (the shudder's axis). */
@@ -23,6 +25,8 @@ interface Strike {
 /** The struck body's look this frame: how hot its flash is (0: none) and how far its model is drawn off its place. */
 export interface StrikeLook {
   readonly flash: number;
+  /** The blow was soaked by Poise: the flash is drawn in the soak colour. */
+  readonly soaked?: boolean;
   readonly offset: Vec3;
 }
 
@@ -59,6 +63,10 @@ export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitSt
       const broken = e.broken === true;
       if (out.has(e.defender)) continue;
       out.set(e.defender, { tick, freeze: (broken ? stop?.heavy : stop?.block) ?? NO_FREEZE, flash: broken ? HEAVY_FLASH * 0.6 : 0, shudder: broken || e.heavy ? HEAVY_SHUDDER : BLOCK_SHUDDER, x: 0, z: 0 });
+    } else if (e.type === 'Poise' && !e.broken) {
+      // Armour soaked the Hit just before it (`Hit` comes first): the same strike, flashed in the soak colour.
+      const s = out.get(e.fighter);
+      if (s) out.set(e.fighter, { ...s, soaked: true });
     }
   }
   return out;
@@ -82,7 +90,7 @@ export function strikeLook(s: Strike, tick: number, seconds: number): StrikeLook
   // A Block has no blow direction of its own: it rattles sideways and up a little instead.
   const blocky = s.x === 0 && s.z === 0;
   const offset = { x: blocky ? w : s.x * w, y: blocky ? w * 0.3 : 0, z: blocky ? 0 : s.z * w };
-  return flash <= 0 && ring <= 0 ? NO_STRIKE : { flash, offset };
+  return flash <= 0 && ring <= 0 ? NO_STRIKE : s.soaked ? { flash, offset, soaked: true } : { flash, offset };
 }
 
 /**
