@@ -127,5 +127,15 @@
       "croc": { "pack": "monster", "pitch": 0.75 },
       "wraith": { "pack": "monster", "pitch": 1.1 }
     }
+  },
+  "music": {
+    "tracks": {
+      "calm": { "file": "music/cave.flac", "level": 0.73, "gapless": true },
+      "combat": { "file": "music/flesh.mp3", "level": 0.8 },
+      "boss": { "file": "music/heist.mp3", "level": 0.78 }
+    },
+    "fade": 2,
+    "calmAfter": 4,
+    "traitorRange": 20
   }
 }

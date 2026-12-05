@@ -6,7 +6,7 @@ import { BODY_MODELS, preloadBody } from './render/bodyModel';
 import { LoadingBar } from './play/loadingBar';
 import { CameraShake } from './render/cameraShake';
 import { FIRST_PERSON_KEY, FirstPersonView } from './render/firstPerson';
-import { arenaSurface, CHEST, createBrowserAudio, type Ears } from './audio';
+import { arenaSurface, CHEST, createBrowserSound, type Ears } from './audio';
 import { INVENTORY_LIST_KEY, LocalController } from './controllers';
 import { createArenaWorlds } from './play/arenaWorlds';
 import { PlayerTags } from './play/playerTags';
@@ -51,7 +51,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   /** The Tuning Data a Match on an Arena is played with, and a Random Map's Layout (`createArenaWorlds`). */
   const arenaWorld = createArenaWorlds(tuning);
   const renderer = new Renderer(container, tuning, arenaWorld);
-  const audio = createBrowserAudio(tuning.audio, tuning);
+  const { audio, music } = createBrowserSound(tuning.audio, tuning);
   renderer.onDaggerClatter = (point, arena) => audio.playCue({ sound: 'Clatter', point, surface: arenaSurface(arena), at: point });
   renderer.onSplatter = (point, strength) => audio.playCue({ sound: 'Splatter', point, strength, at: point });
   const local = new LocalController();
@@ -345,6 +345,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const on = match();
     // A Match's first state (Tick 0, with its first DuelStart) is never stepped into: hear it once it exists.
     if (on?.driver.state && !on.inShot) audio.onMatchTick(on.driver.state, on.tuning);
+    // A Delver Run's music (docs/plans/music.md): silent outside one.
+    music(on?.driver.state ?? null, on?.tuning ?? tuning);
     // Whether the Match waits behind its loading bar before its next Tick (online the Match is already ticking on every peer, so it runs on).
     if (on?.held(lobby?.online ?? false, curr)) accumulator = 0;
     for (let m = match(); m && !frozen && accumulator >= TICK_SECONDS; m = match()) {

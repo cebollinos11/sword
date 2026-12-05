@@ -49,7 +49,7 @@ import { crowdDin, pickFighting, SILENT_DIN, type Din } from './crowdDin';
 import type { SoundPlayer } from './listener';
 import { TokenBucket } from './stepGate';
 import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
-import { masterVolumeGain, onMasterVolume } from './volume';
+import { effectsVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
 import { allVoiceClips, speechFor } from './voices';
 import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
@@ -191,6 +191,11 @@ export class WebAudioPlayer implements SoundPlayer {
   unlockOn(target: EventTarget): void {
     const unlock = () => void this.context()?.resume();
     for (const type of ['pointerdown', 'keydown'] as const) target.addEventListener(type, unlock, { passive: true });
+  }
+
+  /** The WebAudio context, once the first click or key press has made it (never made here: the music waits for it). */
+  audioContext(): AudioContext | null {
+    return this.ctx;
   }
 
   setSpeed(speed: number): void {
@@ -419,9 +424,9 @@ export class WebAudioPlayer implements SoundPlayer {
     comp.attack.value = 0.003;
     comp.release.value = 0.2;
     const master = ctx.createGain();
-    master.gain.value = MASTER_GAIN * masterVolumeGain();
-    // The menu's master volume: a short glide, so dragging the slider does not click.
-    onMasterVolume((gain) => master.gain.setTargetAtTime(MASTER_GAIN * gain, ctx.currentTime, 0.02));
+    master.gain.value = MASTER_GAIN * effectsVolume.gain();
+    // The menu's Sound Effects volume (the music has its own): a short glide, so dragging the slider does not click.
+    effectsVolume.listen((gain) => master.gain.setTargetAtTime(MASTER_GAIN * gain, ctx.currentTime, 0.02));
     comp.connect(master).connect(ctx.destination);
     this.dry = ctx.createGain();
     this.dry.connect(comp);
