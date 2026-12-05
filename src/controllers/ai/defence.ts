@@ -1,8 +1,8 @@
 /**
- * Defence: how it meets an enemy Attack (`planDefence`, `defend`: Block, Duck, Chamber, Outpace, Back), breaking a
+ * Defence: how it meets an enemy Attack (`planDefence`, `defend`: Block, Duck, Chamber, Outpace, Back, or a Soak while armoured), breaking a
  * held Wind-up (`breakHold`), Kicks (`answersKick`) and thrown daggers (`dodgeThrow`).
  */
-import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS } from '../../sim';
+import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, type SimState, TICK_SECONDS } from '../../sim';
 import { attackDirection, weaponByName } from '../../tuning';
 import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
 import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
@@ -10,6 +10,7 @@ import { type AiContext, aimedAt, blend, chance, circling, closeStep, pick, rand
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
+import { startAttack } from './attack';
 import { ballBand, readSpin, spinUnder } from './spin';
 
 /** Its own Wind-up Releasing at least this many Ticks before an attacker's is clearly ahead (`pressAhead`): it swings on. */
@@ -124,7 +125,8 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   const attackStart = seen.attackStart!;
   const meets = mirrorDirection(atk.direction);
-  const fresh = ctx.memory.defencePlan?.attacker !== attacker || ctx.memory.defencePlan.attackStart !== attackStart;
+  // A Soak is re-planned the Tick its armour would no longer hold this Hit (another Hit spent it).
+  const fresh = ctx.memory.defencePlan?.attacker !== attacker || ctx.memory.defencePlan.attackStart !== attackStart || (ctx.memory.defencePlan.kind === 'Soak' && !soaks(ctx, state, self));
   // Its own spin under way: spin on through an Attack that Releases after it, or let it go first.
   const spun = fresh ? spinUnder(ctx, state, self, attacker, seen, flat, base, team) : null;
   if (spun) return spun;
@@ -133,10 +135,16 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
     const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
     const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, swingReach(ctx, self), 'Left');
     ctx.memory.defencePlan = planDefence(ctx, state, self, attacker, seen, flat, attackStart, meets, swings);
-    ctx.memory.attackPlan = ctx.memory.defencePlan.kind === 'Outpace' || ctx.memory.defencePlan.kind === 'None' ? ctx.memory.attackPlan : null;
+    const kind = ctx.memory.defencePlan.kind;
+    ctx.memory.attackPlan = kind === 'Outpace' || kind === 'None' || kind === 'Soak' ? ctx.memory.attackPlan : null;
   }
   // It does not defend this Attack (`defendRate`): nothing to do here, it carries on with its own plan.
   if (ctx.memory.defencePlan!.kind === 'None') return null;
+  // Its armour takes it (`soaks`): within reach and free, it swings back into the Attack (the trade its Poise wins); else on with its plan.
+  if (ctx.memory.defencePlan!.kind === 'Soak') {
+    if (self.action.kind === 'Idle' && !self.air && !self.sheathed && flat <= swingReach(ctx, self)) return startAttack(ctx, state.tick, self, seen, flat, base, { timed: true });
+    return null;
+  }
   if (atk.charge !== undefined) readSpin(ctx, state, self, seen, flat, meets, team);
   const own = self.action;
   const broken = ctx.memory.defencePlan!.kind === 'Back' ? null : breakHold(ctx, state, self, seen, flat, base, meets);
@@ -233,11 +241,24 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   return { ...base, move: own.kind === 'Block' ? ZERO : move };
 }
 
+/**
+ * Whether its armour would soak a Hit now (docs/plans/poise.md): standing on the ground, with Poise left over even if the Hit is a
+ * Heavy Blow (`fighter.poise.heavyCost`; whether a swing lands heavy it cannot tell in advance). So it never lets a Hit break its Poise on
+ * purpose: on its last points it defends as ever. Its own Poise it knows at once: no Reaction Time.
+ */
+export function soaks(ctx: AiContext, state: SimState, self: FighterState): boolean {
+  const rule = ctx.tuning.fighter.poise;
+  if (!rule || self.air) return false;
+  return poiseLeft(self, state.tick, ctx.tuning) > rule.heavyCost;
+}
+
 function planDefence(ctx: AiContext, state: SimState, self: FighterState, attacker: number, seen: Sighting, flat: number, attackStart: number, meets: Direction, swings: boolean): DefencePlan {
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   const plan = (kind: DefencePlan['kind'], direction = meets, pressAt = -1): DefencePlan => ({ attacker, attackStart, kind, direction, pressAt });
   // Whether it defends at all (`defendRate`, a Quirk's: Dumb never does). Not a mistake: at 1 it draws nothing.
   if (!chance(ctx, ctx.skill.defendRate)) return plan('None');
+  // Armoured (docs/plans/poise.md): while its Poise outlasts this Hit, it lets the armour take it and fights on (a trade it wins).
+  if (soaks(ctx, state, self)) return plan('Soak');
   // A human mistake (`humanMistakes`): likelier while shaken; usually a late Block, else one beside the right Direction.
   const human = chance(ctx, ctx.skill.humanMistakes);
   const rate = human && state.tick < ctx.memory.shaken ? Math.min(1, ctx.skill.mistakeRate * LAPSE) : ctx.skill.mistakeRate;

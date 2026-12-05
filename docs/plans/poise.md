@@ -46,6 +46,19 @@ Quirks all reach it. Two sources add up.
 - A soaked Heavy Blow plays no Knockdown thud.
 - The Sandbox's event log shows each `Poise`.
 
+## The armoured AI
+
+An AI reads its **own** Poise (no Reaction Time: it knows its armour) and plays to it:
+
+- **Soak** (a Defence plan, `soaks` in `src/controllers/ai/defence.ts`): against an Attack it sees coming, while its Poise left is more than
+  `heavyCost` (so even a Heavy Blow would not break it), it does not defend. Idle and in reach, it swings back into the Attack (a timed
+  Attack: no Feint or Whiff Check); otherwise it carries on with its own plan. On its last points it defends as any AI does, so it seldom lets
+  its armour break; the Soak is re-planned the Tick another Hit leaves too little. `defendRate` is rolled first: a Dumb AI never defends anyway.
+- A Hit its armour soaked (Poise left, not Staggered or down) does not roll `caution` to back off (`think`, `src/controllers/ai.ts`).
+
+So an Armored Troop (3) trades one Hit per Poise cycle and Blocks the next two; a Boss (5) trades three. In 4 × 40 s Expert duels (Balanced
+against an armoured Defensive), poise 3: it landed 40 Hits (25 without armour, 32 before the Soak), poise 5: 52 (22 before).
+
 ## Not yet
 
 - A longer, distinct Stagger on a break (needs its own Motion).
