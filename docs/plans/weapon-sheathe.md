@@ -11,10 +11,10 @@ depending on the Weapon.
 ### Decisions (agreed with the user)
 | # | Decision |
 |---|---|
-| Key | **R** toggles (Sheathe when drawn, Draw when Sheathed). Mobile: a tap button by Jump/Throw whose icon flips between the two states. |
+| Key | **Left Shift** toggles (Sheathe when drawn, Draw when Sheathed; it was R at first). Mobile: a tap button by Jump/Throw whose icon flips between the two states. |
 | Speed | Sheathed walk = `fighter.walkSpeed × fighter.sheathedWalkFactor` (now 2.4, 6 m/s). It multiplies with Crouch, Slow and `dagger.throwWalkFactor`. Turning is unchanged. |
 | Jumps | A Jump takes off, and steers in the air, at the **drawn** walk speed. Jump reach, `jumpArc`, jump Links and `docs/jump-reach.md` stay valid. |
-| Actions | `Sheathe` and `Draw` are new Actions. They can start from Idle **on the run and in the air** (in a Jump, the same rule as Throw: `startAction`). While one plays, the Fighter walks at drawn speed, turns and crouches, but cannot Jump, Kick, Throw, Attack or Block. A Sheathe/Draw already started carries on through a ledge Fall and through a soft Landing. |
+| Actions | `Sheathe` and `Draw` are new Actions. They can start from Idle **on the run and in the air** (in a Jump, the same rule as Throw: `startAction`). While one plays, the Fighter turns and crouches and moves: a Sheathe at the Sheathed speed from its first Tick, a Draw at the drawn speed from its first Tick (at first both walked at the drawn speed). It cannot Jump, Kick, Throw, Attack or Block. A Sheathe/Draw already started carries on through a ledge Fall and through a soft Landing. |
 | Timing | Hip slot 0.7 s and back slot 1.0 s, set by the Motion's duration. Each Motion has a `swap` marker: the Weapon changes between hand and slot there, which is when `sheathed` flips. |
 | Interrupt | A Hit, Kick or hard Landing interrupts it the usual way (Stagger or Knockdown). If that happens before `swap`, nothing changed; after `swap`, the toggle has already happened. |
 | Attack/Block while Sheathed | Pressing either starts a **Draw**, at full cost. No quick-draw attack. |

@@ -132,8 +132,8 @@ const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.
 /** The share of its speed a Fighter keeps while a dagger Hit's Slow lasts (1 when it is not slowed). It multiplies with crouch and recoil. */
 const slowFactor = (f: FighterState, tuning: TuningData): number => (f.slow ? tuning.dagger.slowFactor : 1);
 
-/** Whether the Fighter walks at its Sheathed speed: Sheathed and not in the middle of a Sheathe or Draw, which walk at the drawn speed. */
-const sheathedPace = (f: FighterState): boolean => f.sheathed && f.action.kind !== 'Sheathe' && f.action.kind !== 'Draw';
+/** Whether the Fighter walks at its Sheathed speed: Sheathed or Sheathing (it runs from the Sheathe's first Tick), but not Drawing (a Draw walks at the drawn speed from its first Tick). */
+const sheathedPace = (f: FighterState): boolean => f.action.kind === 'Sheathe' || (f.sheathed && f.action.kind !== 'Draw');
 
 /**
  * Where the Fighter's movement Intent takes it this Tick, before collision. A Staggered Fighter cannot act, so it cannot walk (but a recoiling one walks slowly).
