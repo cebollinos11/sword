@@ -133,7 +133,7 @@ describe('Interrupting the spinner', () => {
     const shove: KickContact = { kick: true, attacker: 1, defender: 0, zone: 'torso', point: { x: 0, y: 1, z: 0 } };
     expect(fighters[0]!.action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
     const emitted: SimEvent[] = [];
-    const out = resolveContacts(fighters, [blade, shove], [IDLE_INTENT, IDLE_INTENT, IDLE_INTENT], tuning, (e) => emitted.push(e));
+    const out = resolveContacts(fighters, [blade, shove], [IDLE_INTENT, IDLE_INTENT, IDLE_INTENT], tuning, (e) => emitted.push(e), 0);
     expect(emitted).toContainEqual(expect.objectContaining({ type: 'KickLanded', outcome: 'Shove', defender: 0 }));
     expect(out[0]!.action.kind).toBe('Knockdown');
     expect(emitted.some((e) => e.type === 'Stagger' && e.fighter === 0)).toBe(false);

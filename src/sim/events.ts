@@ -246,10 +246,24 @@ export interface DuelEndEvent {
 }
 
 /**
+ * An armoured Fighter's Poise took a Hit (`src/sim/poise.ts`), right after that Hit's `Hit` or `DaggerHit`: soaked (`broken` false, `left`
+ * points of its `max` remain, and it carries on), or broken (`left` 0: the Hit Staggers or knocks it down as usual, and its Poise is full again).
+ */
+export interface PoiseEvent {
+  readonly type: 'Poise';
+  readonly fighter: number;
+  /** World-space point of the Hit it took (where its armour sparks). */
+  readonly point: Vec3;
+  readonly left: number;
+  readonly max: number;
+  readonly broken: boolean;
+}
+
+/**
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

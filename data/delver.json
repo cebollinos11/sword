@@ -53,14 +53,14 @@
       { "difficulty": "Beginner", "hp": 40 },
       { "difficulty": "Skilled", "hp": 50 },
       { "difficulty": "Expert", "hp": 60 },
-      { "name": "Duelist", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250 }
+      { "name": "Duelist", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250, "quirks": ["Juggernaut"] }
     ] },
     { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "style": "Balanced", "engageReach": 2.2, "variants": [
       { "difficulty": "Beginner", "hp": 50 },
       { "difficulty": "Skilled", "hp": 60 },
       { "difficulty": "Expert", "hp": 70 }
     ] },
-    { "name": "Flagellant", "body": "templar", "weapon": "Flail", "rarity": "uncommon", "style": "Aggressive", "variants": [
+    { "name": "Flagellant", "body": "templar", "weapon": "Flail", "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored"], "variants": [
       { "difficulty": "Beginner", "hp": 50 },
       { "difficulty": "Skilled", "hp": 60 },
       { "difficulty": "Expert", "hp": 70, "relics": ["Berserker Mask"] }
@@ -79,7 +79,7 @@
       { "difficulty": "Beginner", "hp": 45 },
       { "difficulty": "Skilled", "hp": 55 },
       { "difficulty": "Expert", "hp": 70 },
-      { "name": "Wraith Lord", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"] }
+      { "name": "Wraith Lord", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"], "quirks": ["Juggernaut"] }
     ] },
     { "name": "Uruk", "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
       { "difficulty": "Beginner", "hp": 80 },
@@ -87,7 +87,7 @@
       { "difficulty": "Expert", "hp": 110 }
     ] },
     { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "variants": [
-      { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250 }
+      { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "quirks": ["Juggernaut"] }
     ] },
     { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoDaggers"], "variants": [
       { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
@@ -104,7 +104,7 @@
       { "difficulty": "Skilled", "hp": 50 },
       { "difficulty": "Expert", "hp": 60, "relics": ["Honed Daggers"] }
     ] },
-    { "name": "Tin Man", "body": "tinman", "weapon": "Halberd", "rarity": "rare", "minTier": 2, "style": "Defensive", "quirks": ["Slow"], "engageReach": 2.2, "variants": [
+    { "name": "Tin Man", "body": "tinman", "weapon": "Halberd", "rarity": "rare", "minTier": 2, "style": "Defensive", "quirks": ["Slow", "Armored"], "engageReach": 2.2, "variants": [
       { "difficulty": "Beginner", "hp": 70 },
       { "difficulty": "Skilled", "hp": 85 },
       { "difficulty": "Expert", "hp": 100, "relics": ["Iron Plate"] }

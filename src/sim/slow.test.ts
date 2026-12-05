@@ -31,7 +31,9 @@ function phases(states: readonly SimState[]) {
 
 describe('Slow: the Quirk, and its Mods', () => {
   it('is walkSpeed 0.7 and windUp 1.35, stored with the other Mods at their identity', () => {
-    expect(SLOW).toEqual({ ...NO_MODS, walkSpeed: 0.7, windUp: 1.35 });
+    // Stored: poise, at 0, is left out.
+    const { poise: _none, ...plain } = NO_MODS;
+    expect(SLOW).toEqual({ ...plain, walkSpeed: 0.7, windUp: 1.35 });
   });
 
   it("stores a Fighter's Mods without the pace Mods at 1, so every Mods record made before them stores and hashes as it did", () => {

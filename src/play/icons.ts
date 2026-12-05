@@ -72,6 +72,11 @@ const RELICS: Readonly<Record<string, string>> = {
     path('M4 4 Q5 10 10 11 Z', BONE) + path('M28 4 Q27 10 22 11 Z', BONE) +
       path('M8 9 H24 V19 Q24 27 16 29 Q8 27 8 19 Z', RED) + path('M10 15 L14 17 M22 15 L18 17', INK, 'stroke-width="2.4"') + path('M12 24 H20', INK, 'stroke-width="2"'),
   ),
+  // A layered steel shoulder plate with gold rivets.
+  pauldron: svg(
+    path('M4 22 Q4 8 16 6 Q28 8 28 22 Z', STEEL) + path('M6 22 Q7 13 16 11 Q25 13 26 22', 'none', 'stroke-width="1.4"') +
+      path('M8 22 Q10 17 16 16 Q22 17 24 22', 'none', 'stroke-width="1.4"') + rect(3, 22, 26, 4, '#7d8590') + circle(8, 24, 1.2, GOLD) + circle(16, 24, 1.2, GOLD) + circle(24, 24, 1.2, GOLD),
+  ),
   // Consumables (data/consumables.json) share the Relics' icon ids.
   // A round red flask with a cork.
   potion: svg(rect(13, 3, 6, 4, BROWN) + path('M13 7 H19 V12 Q27 15 26 22 Q25 29 16 29 Q7 29 6 22 Q5 15 13 12 Z', BONE) + path('M7.5 19 H24.5 Q25 27 16 27.5 Q7 27 7.5 19 Z', RED, 'stroke-width="0"') + circle(12, 16, 1.4, '#fff')),

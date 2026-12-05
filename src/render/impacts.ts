@@ -1,6 +1,6 @@
 /**
  * Placeholder impact effects: a burst where a Hit connects, a Block or a Wall
- * stops a blow, or a Chamber turns one, and puffs of floor dust when a Fighter jumps, lands, hits the floor or is pushed. Like audio, they live outside the Simulation and only listen to its
+ * stops a blow, or a Chamber turns one, sparks where armour soaks or breaks under one (Poise), and puffs of floor dust when a Fighter jumps, lands, hits the floor or is pushed. Like audio, they live outside the Simulation and only listen to its
  * events (ADR 0001); which burst or puff each event makes is pure, so it is tested headlessly.
  */
 import * as THREE from 'three';
@@ -26,6 +26,8 @@ const DAGGER_FULL_DAMAGE = 15;
 const DAGGER_BLOCK_STRENGTH = 0.4;
 /** A Chamber carries no Blade Speed: it always bursts at full strength. */
 const CHAMBER_STRENGTH = 1;
+/** Armour soaking a Hit sparks like a Block (Poise); breaking it sparks at full strength. */
+const POISE_SOAK_STRENGTH = 0.6;
 
 /** The bursts triggered by one Tick's events, in event order (strength: Blade Speed over the attacker's Weapon's reference speed). */
 export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData): ImpactBurst[] {
@@ -41,6 +43,11 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     }
     if (e.type === 'Chamber') {
       bursts.push({ kind: 'Chamber', point: e.point, strength: CHAMBER_STRENGTH });
+      continue;
+    }
+    if (e.type === 'Poise') {
+      // Steel sparks off the armour on top of the Hit's own burst.
+      bursts.push({ kind: 'Block', point: e.point, strength: e.broken ? 1 : POISE_SOAK_STRENGTH });
       continue;
     }
     if (e.type !== 'Hit' && e.type !== 'Block' && e.type !== 'WallStrike') continue;

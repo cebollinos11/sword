@@ -99,9 +99,11 @@ describe("the Pool AI on a Floor", { timeout: TIMEOUT }, () => {
     // The body part is on the promoted Fighter, after its Relics.
     const without = promotedFirstOf(BOSS, 1, 3);
     expect(boss.state.fighters[boss.k]!.mods!.damage).toBeCloseTo((without.state.fighters[without.k]!.mods?.damage ?? 1) * 1.5, 12);
-    // Without Quirks the memory has no key, so it is as before.
-    const old = createPoolAi(plain);
-    old.intent(without.state, without.k);
+    // Without Quirks the memory has no key, so it is as before (the bundled Boss is a Juggernaut: strip it).
+    const bare: TuningData = { ...plain, delver: { ...plain.delver, troops: plain.delver.troops.map((p) => ({ ...p, variants: p.variants.map(({ quirks: _q, ...v }) => v) })) } };
+    const unquirked = promotedFirstOf(BOSS, 1, 3, bare);
+    const old = createPoolAi(bare);
+    old.intent(unquirked.state, unquirked.k);
     expect(old.save!()).not.toHaveProperty('quirks');
   });
 

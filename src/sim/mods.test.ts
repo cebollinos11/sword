@@ -55,6 +55,7 @@ describe('scaleEffects', () => {
     ['daggers', 1, 2, 2],
     ['healOnKill', 10, 15, 20],
     ['healOnClear', 0.15, 0.225, 0.3],
+    ['poise', 1, 2, 2],
   ];
 
   it.each(cases)('%s %d becomes %d at x1.5 and %d at x2', (key, base, rare, legendary) => {
@@ -79,7 +80,7 @@ describe('scaleEffects', () => {
   });
 
   it('is the identity at x1, bit for bit, and a new object', () => {
-    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, daggerDamage: 1.4, kickDamage: 1.5, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, healOnClear: 0.15 };
+    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, daggerDamage: 1.4, kickDamage: 1.5, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, healOnClear: 0.15, poise: 2 };
     const same = scaleEffects(effects, 1);
     expect(same).toEqual(effects);
     expect(same).not.toBe(effects);

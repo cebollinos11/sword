@@ -22,6 +22,13 @@ describe('impactBursts', () => {
     expect(bursts[0]!.point.y).toBeGreaterThan(1);
   });
 
+  it('armour soaking a Hit sparks on top of its burst, and sparks at full strength as it breaks (Poise)', () => {
+    const point = { x: 0, y: 1.2, z: 0 };
+    const at = (broken: boolean) => impactBursts({ fighters: [], events: [{ type: 'Poise', fighter: 1, point, left: broken ? 0 : 2, max: 3, broken }] }, tuning);
+    expect(at(false)).toEqual([{ kind: 'Block', point, strength: 0.6 }]);
+    expect(at(true)).toEqual([{ kind: 'Block', point, strength: 1 }]);
+  });
+
   it('a Heavy Blow bursts bigger than a plain Hit', () => {
     const run = runDuel(tuning, { distance: 1.4, weapons: ['Sledge Hammer', 'Arming Sword'], a: attack('Overhead'), b: [] });
     expect(run.states.flatMap((s) => impactBursts(s, tuning)).map((b) => b.kind)).toEqual(['Heavy']);

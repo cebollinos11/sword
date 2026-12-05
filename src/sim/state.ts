@@ -242,6 +242,15 @@ export interface Slow {
   readonly ticks: number;
 }
 
+/**
+ * What an armoured Fighter's Poise has soaked (`src/sim/poise.ts`): `spent` points of its `poise` Mod, the last on Tick `tick`. It is full again
+ * (as if absent) once `fighter.poise.resetSeconds` pass from `tick` with no Hit, and when a Hit breaks it.
+ */
+export interface PoiseSpent {
+  readonly spent: number;
+  readonly tick: number;
+}
+
 export interface FighterState {
   /** Position on the ground plane, centre of the Arena is the origin. */
   readonly position: Vec2;
@@ -304,6 +313,11 @@ export interface FighterState {
   readonly slow?: Slow;
   /** Present while a Blocked blow is still shaking the sword hand (Block Impact); absent once it has settled. */
   readonly blockImpact?: BlockImpact;
+  /**
+   * Present once an armoured Fighter (a `poise` Mod) has soaked a Hit without Staggering: what its Poise has spent and when. Absent while its
+   * Poise is untouched or was broken, and on every Fighter without a `poise` Mod, so a state without armour hashes as it always did.
+   */
+  readonly poise?: PoiseSpent;
   /**
    * Present while a Hit or Block it took part in (as attacker or defender) holds it frozen (Hit-stop): the Ticks it still stays
    * frozen. A frozen Fighter is not stepped at all (no Action, movement, Gait or pose), so it holds the pose of the blow. Absent otherwise.
