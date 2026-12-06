@@ -5,6 +5,7 @@
  * Fighter's HP and the team score, and the last Fighter's fall cuts to the Final Blow Shot. A Run adds its Floor's Crowd and
  * party (`FloorScreen`) and its results screen.
  */
+import { floorOf } from '../sim/delver';
 import { inDuel, inventorySees, parseGeneratedName, runSeed, secondsToTicks, traitorOf, TICK_SECONDS, type MatchState, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import { Vector3 } from 'three';
@@ -38,6 +39,9 @@ const RUN_RESULT_SECONDS = 6;
 const REMATCH_SECONDS = 5;
 /** How long a Duel's shader warm-up may take before its loading bar goes up (ms): shorter is done before anyone would notice. */
 const DUEL_BAR_DELAY_MS = 150;
+/** A Floor holding a prisoner: its banner's line under the Floor line (flashing 3 times, 1.5 s), and how long the banner stays. */
+const PRISONER_LINE = 'A prisoner is held on this floor';
+const PRISONER_BANNER_SECONDS = 4;
 
 /** How long a message waits on this page's main thread, for the online sessions' pongs (the CPU part of the ping). */
 const lag = () => mainThreadLag.estimate;
@@ -378,7 +382,11 @@ export class DuelScreen implements MatchScreen {
       } else if (e.type === 'DuelStart') {
         const seed = parseGeneratedName(match.arena)?.seed;
         if (delver) {
-          hud.announce(`Floor ${delver.floor} / ${delver.floors} · Run seed ${runSeed(match.config.arena)}`, 2.5);
+          // A Floor holding a Prisoner Hall (docs/plans/prisoner.md) says so under the Floor line, flashing, for longer.
+          const prisoner = Boolean(floorOf(this.tuning, match.duel.arena)?.plan.markers.prisoners?.length);
+          const floorLine = `Floor ${delver.floor} / ${delver.floors}`;
+          if (prisoner) hud.announce(floorLine, PRISONER_BANNER_SECONDS, PRISONER_LINE);
+          else hud.announce(floorLine, 2.5);
           this.aimAtDuelStart(match);
           continue;
         }
