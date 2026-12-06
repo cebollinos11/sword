@@ -114,9 +114,10 @@ describe('the AI with a shield', () => {
       // Once it sees the Kick coming it lets its shield go and walks away from the kicker.
       const [a, b] = run.states[22]!.fighters;
       const away = { x: b!.position.x - a!.position.x, z: b!.position.z - a!.position.z };
-      const answer = intents.slice(23, 60).find((i) => i.move.x * away.x + i.move.z * away.z > 0);
+      // Until it sees the Kick (its Reaction Time) it circles with its guard up; its answer is the first Intent that lets the shield go.
+      const answer = intents.slice(23, 60).find((i) => !i.block);
       expect(answer, `seed ${seed}`).toBeDefined();
-      expect(answer!.block, `seed ${seed}`).toBe(false);
+      expect(answer!.move.x * away.x + answer!.move.z * away.z, `seed ${seed}`).toBeGreaterThan(0);
       if (!run.events.some((e) => e.type === 'KickLanded')) escaped++;
     }
     expect(escaped).toBeGreaterThan(0);

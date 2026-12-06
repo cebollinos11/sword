@@ -98,7 +98,7 @@ describe('Weapon roster', () => {
   it('only the Sword and Shield has a shield, which it writes to its file and reads back; the others write none', () => {
     expect(Object.values(tuning.weapons).filter((w) => w.shield).map((w) => w.name)).toEqual(['Sword and Shield']);
     const shielded = tuning.weapons['Sword and Shield']!;
-    expect(shielded).toMatchObject({ grip: 'oneHanded', length: 0.8, damage: 26, look: 'sword', shield: { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04, raiseSeconds: 0.15 } });
+    expect(shielded).toMatchObject({ grip: 'oneHanded', length: 0.8, damage: 26, look: 'sword', shield: { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04, raiseSeconds: 0.05 } });
     expect(JSON.parse(serializeWeapon(shielded)).shield).toEqual(shielded.shield);
     expect(parseWeapon(JSON.parse(serializeWeapon(shielded)))).toEqual(shielded);
     expect(JSON.parse(serializeWeapon(tuning.weapons['Arming Sword']!)).shield).toBeUndefined();

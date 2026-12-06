@@ -13,7 +13,7 @@ import { type FighterState, type Intent, secondsToTicks, type Vec2 } from '../..
 import { hasShield, type WeaponShield } from '../../tuning';
 import type { Sighting } from './types';
 import { THRUST_REACH } from './constants';
-import { type AiContext, chance, swingReach } from './context';
+import { type AiContext, chance, guardOf, swingReach } from './context';
 
 /**
  * It keeps its shield up while its focus stands within the focus's reach (a Thrust's) and this far (m) beyond: as near as a step in and
@@ -43,9 +43,12 @@ export function raisedShield(ctx: AiContext, o: Sighting): boolean {
   return !!shield && o.action.kind === 'Block' && o.action.age >= raiseTicks(shield);
 }
 
-/** Whether `o` bears a shield and is seen in a Block (raised yet or not): its guard covers every Direction, so there is nothing to Feint around. */
+/**
+ * Whether `o` bears a shield and is seen guarding with it: in a Block (raised yet or not), or holding a guard as it rises from a Knockdown.
+ * Its guard covers every Direction, so there is nothing to Feint around.
+ */
 export function shieldBlock(ctx: AiContext, o: Sighting): boolean {
-  return o.action.kind === 'Block' && !!shieldOf(ctx, o);
+  return guardOf(o.action) !== null && !!shieldOf(ctx, o);
 }
 
 /**
