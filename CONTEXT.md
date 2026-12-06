@@ -176,7 +176,7 @@ A Weapon's weak Block (Tuning Data `blockImpact.breakAt`, with `breakSlide` and 
 _Avoid_: Guard break (Guard is the Idle pose), Knockback
 
 **Kick**:
-An Action in which the Fighter swings its right leg (F). It follows an Attack's phases (Wind-up, Release, Recovery) and is committed: no moving, Blocking, Attacking or Feinting while it lasts, only turning. It lands through a physical leg sweep during Release, at most once, and ignores Blocks and Weapons (ADR 0007). A Kick that misses adds a long extra Recovery. It cannot start while crouched. A Kick started while walking on the ground does not stop dead: `kick.carryFactor` of that walk carries on as a Slide that eases to a stop over `kick.carrySlideTicks`. As the leg extends (Release's first Tick), a grounded Kick steps forward `kick.lungeDistance` along its facing over `kick.lungeTicks`, also a Slide.
+An Action in which the Fighter swings its right leg (F). It follows an Attack's phases (Wind-up, Release, Recovery) and is committed: no moving, turning, Blocking, Attacking or Feinting while it lasts (it can still look up and down), so it goes where the Fighter faced when it started. It lands through a physical leg sweep during Release, at most once, and ignores Blocks and Weapons (ADR 0007). A Kick that misses adds a long extra Recovery. It cannot start while crouched. A Kick started while walking on the ground does not stop dead: `kick.carryFactor` of that walk carries on as a Slide that eases to a stop over `kick.carrySlideTicks`. As the leg extends (Release's first Tick), a grounded Kick steps forward `kick.lungeDistance` along its facing over `kick.lungeTicks`, also a Slide.
 _Avoid_: Strike, boot
 
 **Shove**:
