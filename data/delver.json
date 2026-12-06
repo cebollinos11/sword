@@ -23,7 +23,7 @@
   "tierHp": [0.6, 1, 1.5],
   "tierRooms": [7, 10, 20],
   "restEvery": 2,
-  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30 },
+  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30, "lockSeconds": 4 },
   "prefabsPerFloor": 8,
   "rarityMix": { "common": 3, "uncommon": 3, "rare": 2 },
   "sizeHp": [20, 150],

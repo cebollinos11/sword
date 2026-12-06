@@ -608,7 +608,7 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   // The traitors first (docs/plans/delver.md, Stage 8a): a fallen one's Soldier dies, a watching one whose wait is over takes over a Soldier.
   let start = match.duel;
   let traitors = run.traitors;
-  if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor));
+  if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor, intents));
   // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are.
   const reserved = [...reservedSlots(config, traitors), companionSlot(config)];
   const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved);

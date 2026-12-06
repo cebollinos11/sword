@@ -282,7 +282,7 @@ function floorsCard(ctx: LobbyViewContext, state: LobbyState): HTMLElement {
 }
 
 /** What the Floors card says of the traitors (docs/plans/delver.md, Stage 8a). */
-export const TRAITOR_NOTE = 'Traitors play the Warbands: each takes over a Soldier out of the party’s sight, and another after each death.';
+export const TRAITOR_NOTE = 'Traitors play the Warbands: each chooses an enemy type and takes over one of its Soldiers, out of the party’s sight where it can, and another after each death.';
 
 /**
  * A Delver Lobby's traitors (offline too: the player alone betrays an all-AI party), on the Floors card: each Player on a Team 1 Seat, and while one is free and you sit on Team 0, a button that

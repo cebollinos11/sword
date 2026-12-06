@@ -1,7 +1,9 @@
 /** What a Delver traitor sees (docs/plans/delver.md, Stage 8a): the whole Floor with no fog, its own arrow, and when it takes over next. */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
-import { createMatch, TICK_SECONDS, type MatchState } from '../sim';
+import { createMatch, IDLE_INTENT, secondsToTicks, stepMatch, TICK_SECONDS, type MatchState } from '../sim';
+import { traitorCards, traitorLockIn } from './traitorChoice';
+import { cardKey } from './troopChoice';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { floorOf } from '../sim/delver';
 import { fullReveal, isRevealed, revealBits } from '../sim/delver/reveal';
@@ -43,5 +45,42 @@ describe("a Delver traitor's view", () => {
     expect(resultTables({ traitors: [{ name: 'T', kills: 1, deaths: 2 }] })).toEqual([{ head: ['Traitor', 'Deaths', 'Player kills'], rows: [['T', 2, 1]] }]);
     expect(resultTables({ players: [{ name: 'A', kills: 12, bosses: 1, revived: 2, friendlyHits: 3 }], traitors: [] })).toEqual([{ head: ['', 'Enemies killed', 'Bosses killed', 'Times revived', 'Friendly hits'], rows: [['A', 12, 1, 2, 3]] }]);
     expect(resultTables({})).toEqual([]);
+  });
+});
+
+describe("a Delver traitor's choice of what it comes back as", () => {
+  const short: TuningData = { ...tuning, delver: { ...tuning.delver, traitor: { ...tuning.delver.traitor, respawnSeconds: 1, lockSeconds: 0.5 } } };
+  const start = createMatch(short, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0], humans: 2, players: [0, 1], traitors: [{}] });
+  const step = (x: MatchState, troop?: number) => stepMatch(x, x.duel.fighters.map((_, i) => (i === 2 && troop !== undefined ? { ...IDLE_INTENT, troop } : IDLE_INTENT)), short);
+
+  it("offers its Floor's enemy types and Any, to the traitor only, until its Soldier is locked in", () => {
+    expect(traitorCards(start, 0, short)).toBeNull();
+    const cards = traitorCards(start, 2, short)!;
+    expect(cards.at(-1)).toMatchObject({ key: '0', troop: -1, name: 'Any', chosen: true });
+    // Only the types with a Soldier left to take.
+    cards.forEach((c) => expect(c.left).toBeGreaterThan(0));
+    const types = cards.slice(0, -1);
+    expect(types.length).toBeGreaterThan(0);
+    types.forEach((c, i) => expect(c).toMatchObject({ key: String(i + 1), name: short.delver.troops[c.troop]!.name, weapon: short.delver.troops[c.troop]!.weapon, chosen: false }));
+    expect(cards.at(-1)!.left).toBe(types.reduce((a, c) => a + c.left, 0));
+    expect(cardKey('Digit1', cards)).toBe(types[0]);
+    expect(cardKey('Numpad0', cards)).toBe(cards.at(-1));
+    expect(cardKey('KeyQ', cards)).toBeUndefined();
+    // Chosen: its card is marked.
+    let m = step(start, types[0]!.troop);
+    expect(traitorCards(m, 2, short)!.find((c) => c.chosen)!.troop).toBe(types[0]!.troop);
+    expect(traitorLockIn(m, 2, short)).toBeNull();
+    // Locked in: no cards, the Soldier marked with the takeover's progress.
+    const lock = m.delver!.traitors![0]!.next - secondsToTicks(0.5);
+    while (m.duel.tick < lock) m = step(m);
+    expect(traitorCards(m, 2, short)).toBeNull();
+    const locked = traitorLockIn(m, 2, short)!;
+    expect(locked.soldier).toBe(m.delver!.traitors![0]!.target);
+    expect(locked.progress).toBe(0);
+    expect(traitorLockIn(m, 2, short, 1)!.progress).toBeCloseTo(1 / secondsToTicks(0.5));
+    // Taken over: nothing more until it falls.
+    while (m.delver!.traitors![0]!.soldier < 0) m = step(m);
+    expect(traitorLockIn(m, 2, short)).toBeNull();
+    expect(traitorCards(m, 2, short)).toBeNull();
   });
 });

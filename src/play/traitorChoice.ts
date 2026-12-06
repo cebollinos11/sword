@@ -1,0 +1,144 @@
+/**
+ * What a watching Delver traitor sees of its next takeover (render only; the Simulation decides, `stepTraitors`): until its next Soldier is locked in
+ * (`delver.traitor.lockSeconds` before the takeover) a row of cards for the enemy types its Floor fields, and "Any" (`traitorCards`), picked by a
+ * number key or a click (Intent `troop`); then that Soldier is marked (`TakeoverMark`) and the camera flies to it and orbits it, turned with the mouse,
+ * until the traitor takes it over.
+ */
+import * as THREE from 'three';
+import { battlefieldOf, canChooseTraitorPrefab, inDuel, runSeed, secondsToTicks, soldierHeight, traitorOf, traitorPrefabCounts, traitorTarget, type MatchState, type SimState, type Vec3 } from '../sim';
+import { arenaTuning, floorLooks } from '../sim/delver';
+import type { TuningData } from '../tuning';
+import { placeOrbitCamera } from '../render/thirdPersonCamera';
+import type { CameraCollider } from '../render/cameraCollider';
+import { flightCamera, TakeoverMark } from '../render/takeoverView';
+import { cardKey, TroopChoice, type TroopCard } from './troopChoice';
+
+/**
+ * The enemy types watching traitor `me` may choose from now, each with how many of it it could take over: the Prefabs with a Soldier it could take
+ * left on its Floor (and the one it chose, whatever is left of it), in Prefab order, keys 1 to 9, then "Any" on 0. Null while it cannot choose
+ * (`canChooseTraitorPrefab`) or is no traitor.
+ */
+export function traitorCards(match: MatchState, me: number, tuning: TuningData): TroopCard[] | null {
+  const j = traitorOf(match.config, me);
+  const run = match.delver;
+  if (j < 0 || !run || match.status.status === 'Over' || !canChooseTraitorPrefab(match.duel, match.config, j)) return null;
+  const floor = arenaTuning(tuning, match.duel.arena);
+  const seed = runSeed(match.config.arena);
+  const counts = traitorPrefabCounts(floor, match.duel);
+  const chosen = run.traitors?.[j]?.prefab ?? -1;
+  // A Floor's Prefabs need not all be placed on it (a short Floor has few Warbands), and the dead are gone: only those it could take now.
+  const prefabs = floorLooks(floor.delver, seed, run.floor).filter((p) => (counts[p] ?? 0) > 0 || p === chosen);
+  const cards: TroopCard[] = prefabs.slice(0, 9).map((p, i) => {
+    const prefab = floor.delver.troops[p]!;
+    return { key: String(i + 1), troop: p, name: prefab.name, weapon: prefab.weapon, left: counts[p] ?? 0, chosen: chosen === p };
+  });
+  cards.push({ key: '0', troop: -1, name: 'Any', weapon: 'any weapon', left: counts.reduce((a, b) => a + b, 0), chosen: chosen < 0 || !cards.some((c) => c.chosen) });
+  return cards;
+}
+
+/**
+ * How far watching traitor `me` is through the time from its next Soldier's lock-in to its takeover (`progress`, 0 to 1, `alpha` of the way to the
+ * next Tick), and the Soldier: null before the lock-in, once it holds a Soldier, or when none is to be had.
+ */
+export function traitorLockIn(match: MatchState, me: number, tuning: TuningData, alpha = 0): { readonly soldier: number; readonly progress: number } | null {
+  const j = traitorOf(match.config, me);
+  const record = j >= 0 ? match.delver?.traitors?.[j] : undefined;
+  if (!record || record.target === undefined || match.status.status === 'Over') return null;
+  const floor = arenaTuning(tuning, match.duel.arena);
+  const soldier = traitorTarget(match.duel, match.config, floor, runSeed(match.config.arena), match.delver!.floor, j);
+  if (soldier < 0) return null;
+  const lock = Math.max(1, secondsToTicks(floor.delver.traitor.lockSeconds));
+  return { soldier, progress: Math.min(1, Math.max(0, 1 - (record.next - (match.duel.tick + alpha)) / lock)) };
+}
+
+/** Where Soldier `s` of `duel`'s Crowd stands, `alpha` of the way from `before`: its promoted Fighter's feet, else its own on its Walk Surface. */
+function soldierFeet(tuning: TuningData, before: SimState, duel: SimState, s: number, alpha: number): Vec3 {
+  const crowd = duel.crowd!;
+  const l = (a: number, b: number) => a + (b - a) * alpha;
+  const k = crowd.slot[s]!;
+  const f = k >= 0 ? duel.fighters[k] : undefined;
+  if (f && inDuel(f)) {
+    const g = before.fighters[k]?.soldier?.index === s ? before.fighters[k]! : f;
+    return { x: l(g.position.x, f.position.x), y: l(g.y, f.y), z: l(g.position.z, f.position.z) };
+  }
+  const was = before.crowd && before.crowd.x.length === crowd.x.length ? before.crowd : crowd;
+  const x = l(was.x[s]!, crowd.x[s]!);
+  const z = l(was.z[s]!, crowd.z[s]!);
+  const field = battlefieldOf(arenaTuning(tuning, duel.arena).battle, duel.arena);
+  return { x, y: field ? soldierHeight(field, crowd.surface[s]!, x, z) : 0, z };
+}
+
+/** A watching traitor's choice and the view of its next takeover, for the Delver screen (`DuelScreen`). */
+export class TraitorChoice {
+  private readonly cards = new TroopChoice('Come back as…');
+  /** The cards' own HUD layer (the HUD's theme: its font and colours). */
+  private readonly layer = document.createElement('div');
+  private readonly mark = new TakeoverMark();
+  /** The cards last drawn, for a number key. */
+  private shown: TroopCard[] | null = null;
+  /** The flight to the locked-in Soldier: where the camera set off from and how long it has flown; null when not flying. */
+  private flight: { soldier: number; from: THREE.Vector3; fromQuat: THREE.Quaternion; elapsed: number; done: boolean } | null = null;
+  private time = 0;
+
+  constructor(
+    container: HTMLElement,
+    private readonly scene: THREE.Scene,
+    /** Asks for the enemy type (Intent `troop`). */
+    private readonly ask: (troop: number) => void,
+  ) {
+    this.layer.className = 'hud';
+    this.layer.append(this.cards.root);
+    container.append(this.layer);
+    this.cards.onPick = ask;
+    scene.add(this.mark.root);
+  }
+
+  /** A key pressed: a number key while the cards are up picks one. Returns whether it did. */
+  key(code: string): boolean {
+    const card = this.shown ? cardKey(code, this.shown) : undefined;
+    if (card) this.ask(card.troop);
+    return card !== undefined;
+  }
+
+  /**
+   * Draw the frame for traitor `me` (anyone else: nothing): the cards while it may choose; once its next Soldier is locked in, the mark on it and
+   * the camera flown to it and orbiting it (`yaw`). Returns whether it placed the camera.
+   */
+  update(tuning: TuningData, before: SimState, curr: MatchState, me: number, alpha: number, seconds: number, camera: THREE.PerspectiveCamera, yaw: number, collider?: CameraCollider): boolean {
+    this.time += seconds;
+    this.shown = traitorCards(curr, me, tuning);
+    this.cards.draw(this.shown);
+    const lock = traitorLockIn(curr, me, tuning, alpha);
+    if (!lock) {
+      this.mark.hide();
+      this.flight = null;
+      return false;
+    }
+    const feet = soldierFeet(tuning, before, curr.duel, lock.soldier, alpha);
+    this.mark.show(feet, tuning.battle.soldier.colours[1] ?? 0xffffff, lock.progress, this.time);
+    // A new Soldier locked in (or picked again): fly from wherever the camera is.
+    if (this.flight?.soldier !== lock.soldier) this.flight = { soldier: lock.soldier, from: camera.position.clone(), fromQuat: camera.quaternion.clone(), elapsed: 0, done: false };
+    placeOrbitCamera(camera, tuning.camera, feet, yaw, collider);
+    if (!this.flight.done) {
+      const to = camera.position.clone();
+      const toQuat = camera.quaternion.clone();
+      this.flight.done = flightCamera(this.flight.from, this.flight.fromQuat, to, toQuat, this.flight.elapsed, camera);
+      this.flight.elapsed += seconds;
+    }
+    return true;
+  }
+
+  /** Show none of it (the Final Blow Shot). */
+  hide(): void {
+    this.shown = null;
+    this.cards.draw(null);
+    this.mark.hide();
+  }
+
+  dispose(): void {
+    this.layer.remove();
+    this.scene.remove(this.mark.root);
+    this.mark.dispose();
+  }
+}
+

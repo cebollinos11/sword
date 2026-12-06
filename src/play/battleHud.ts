@@ -25,6 +25,7 @@ import { startingTickets, type BattleTuning } from '../tuning';
 import { Minimap } from '../render/minimap';
 import type { Ping } from '../net';
 import { statsText } from './statsText';
+import { TroopChoice, type TroopCard } from './troopChoice';
 import { objectiveLetter } from '../render/objectiveMarks';
 
 /** One army's strength: its Tickets (and their share of the start), Soldiers living (and their share of the army), and whether it has routed. */
@@ -113,15 +114,8 @@ export function troopKey(code: string, troops: number): number | undefined {
   return n <= Math.min(9, troops) ? n - 1 : undefined;
 }
 
-/** One card of the Troop choice: its key, name and Weapon, how many allies of it could be taken over, and whether it is the one chosen. */
-export interface TroopCard {
-  readonly key: string;
-  readonly troop: number;
-  readonly name: string;
-  readonly weapon: string;
-  readonly left: number;
-  readonly chosen: boolean;
-}
+/** One card of the Troop choice (`TroopChoice`): `left` is how many allies of it could be taken over. */
+export type { TroopCard };
 
 /** The Troop choice fallen Player `me` sees (the Troops, then "Nearest"), or null while it cannot choose (`canChooseTroop`). */
 export function troopCards(state: SimState, me: number, battle: BattleTuning): TroopCard[] | null {
@@ -205,16 +199,7 @@ export const BATTLE_HUD_CSS = `
 .battle-me .hud-fill { position: absolute; inset: 0 auto 0 0; background-color: #e8c547; }
 .battle-map { position: absolute; right: 1rem; bottom: 1rem; overflow: hidden; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #f3e6c8; }
 .battle-map-key { position: absolute; right: 1rem; bottom: calc(1rem + 182px); font-size: 1.05rem; text-shadow: var(--px) var(--px) 0 #000; }
-.battle-troops { position: absolute; left: 50%; bottom: 5.5rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.4rem; pointer-events: auto; text-shadow: var(--px) var(--px) 0 #000; }
-.battle-troops[hidden] { display: none; }
-.battle-troops-title { font-size: 1.3rem; }
-.battle-troops-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; max-width: calc(100vw - 2rem); }
-.battle-troop { min-width: 6.5rem; padding: 0.3rem 0.6rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 0.1rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
-.battle-troop b { font-size: 1.3rem; font-weight: 400; }
-.battle-troop span { font-size: 1.1rem; opacity: 0.8; }
-.battle-troop.chosen { border-color: #e8c547; box-shadow: inset var(--px) var(--px) 0 #e8c547; }
-.battle-troop.none { opacity: 0.45; }
-@media (max-width: 640px) { .battle-troops { top: 6rem; bottom: auto; width: calc(100vw - 2rem); } .battle-troop { min-width: 0; flex: 1 1 28%; padding: 0.3rem 0.45rem; } .battle-map canvas { width: 120px !important; height: 120px !important; } .battle-map-key { bottom: calc(1rem + 122px); } }
+@media (max-width: 640px) { .battle-map canvas { width: 120px !important; height: 120px !important; } .battle-map-key { bottom: calc(1rem + 122px); } }
 `;
 
 /** The Battle's HUD over the game's canvas. */
@@ -236,10 +221,8 @@ export class BattleHud {
   private refillAt = Number.NaN;
   private mapShown = true;
   private readonly stats = document.createElement('div');
-  /** The Troop choice while the Player lies fallen (`troopCards`), and the cards it last drew (so they are rebuilt only when they change). */
-  private readonly troops = document.createElement('div');
-  private readonly troopRow = document.createElement('div');
-  private troopsDrawn = '';
+  /** The Troop choice while the Player lies fallen (`troopCards`). */
+  private readonly troops = new TroopChoice('Come back as…');
   /** A Troop card was clicked or tapped (an index into `battle.troops`, or -1 for the nearest ally). */
   onTroop: (troop: number) => void = () => {};
   private frames = 0;
@@ -299,14 +282,8 @@ export class BattleHud {
     key.className = 'battle-map-key';
     key.textContent = 'N: map';
     this.stats.className = 'hud-stats';
-    this.troops.className = 'battle-troops';
-    this.troops.hidden = true;
-    const title = document.createElement('div');
-    title.className = 'battle-troops-title';
-    title.textContent = 'Come back as…';
-    this.troopRow.className = 'battle-troops-row';
-    this.troops.append(title, this.troopRow);
-    this.root.append(strip, me, this.map, key, this.stats, this.troops, this.banner, this.results);
+    this.troops.onPick = (troop) => this.onTroop(troop);
+    this.root.append(strip, me, this.map, key, this.stats, this.troops.root, this.banner, this.results);
     container.append(this.root);
   }
 
@@ -361,7 +338,7 @@ export class BattleHud {
       status === 'Out' ? 'Out: your army has no soldiers left' : status === 'Fallen' ? (countdown ? `Fallen: back in the fight in ${Math.ceil(countdown.seconds)} s` : 'Fallen: taking over a soldier…') : record && record.soldier >= 0 ? `A soldier of your army · ${record.kills} kills` : `You · ${record?.kills ?? 0} kills`;
     this.hpFill.style.width = `${Math.max(0, (hp / max) * 100).toFixed(1)}%`;
     this.hpText.textContent = `${Math.ceil(hp)} / ${max}`;
-    this.drawTroops(troopCards(duel, me, this.battle));
+    this.troops.draw(troopCards(duel, me, this.battle));
     if (this.mapShown) this.minimap.draw(duel, me, this.sites.objectives);
     this.frames++;
     const now = performance.now();
@@ -375,31 +352,6 @@ export class BattleHud {
       this.banner.classList.remove('visible');
       this.bannerUntil = 0;
     }
-  }
-
-  /** Show the Troop choice's cards (hidden for null), rebuilt only when they change. */
-  private drawTroops(cards: TroopCard[] | null): void {
-    const drawn = cards ? cards.map((c) => `${c.troop}|${c.left}|${c.chosen ? 1 : 0}`).join() : '';
-    if (drawn === this.troopsDrawn) return;
-    this.troopsDrawn = drawn;
-    this.troops.hidden = !cards;
-    if (!cards) return;
-    this.troopRow.replaceChildren(
-      ...cards.map((c) => {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = `battle-troop${c.chosen ? ' chosen' : ''}${c.left === 0 ? ' none' : ''}`;
-        const name = document.createElement('b');
-        name.textContent = `${c.key} · ${c.name}`;
-        const weapon = document.createElement('span');
-        weapon.textContent = c.weapon;
-        const left = document.createElement('span');
-        left.textContent = c.left === 0 ? 'none left' : `${c.left} left`;
-        card.append(name, weapon, left);
-        card.addEventListener('click', () => this.onTroop(c.troop));
-        return card;
-      }),
-    );
   }
 
   /** The results screen; `note` says what follows. */
