@@ -20,7 +20,7 @@ describe("a Run's Weapon loot", () => {
           names.add(drop.item.name);
         }
     const roster = Object.keys(tuning.weapons);
-    expect(roster).toHaveLength(8);
+    expect(roster).toHaveLength(9);
     expect([...names].sort()).toEqual([...roster].sort());
     for (const w of ['Flail', 'Quarterstaff', 'Dagger']) expect(names.has(w), w).toBe(true);
   });
