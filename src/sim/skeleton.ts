@@ -67,7 +67,10 @@ export interface KickLeg {
 /** A solved Skeleton in world space. */
 export interface SkeletonPose {
   readonly joints: Readonly<Record<JointName, Vec3>>;
+  /** The Weapon in the sword (right) hand. */
   readonly blade: BladeTransform;
+  /** A dual Weapon's off sword, in the left hand (`grip: 'dual'`: the Twin Swords); absent for every other Weapon. */
+  readonly offBlade?: BladeTransform;
 }
 
 /** The kicking leg of a solved Skeleton. */
@@ -605,7 +608,21 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightToe: place(rightToeX, rightToeY, rightToeZ),
   };
   const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, tilt !== 0 || roll !== 0);
-  return { joints, blade };
+  if (weapon.grip !== 'dual') return { joints, blade };
+  // A dual Weapon's off sword: the off hand's rotation is written for the mirror image, so its axis and edge are the sword hand's
+  // for that rotation, mirrored in x; then aimed like the sword's.
+  const off = targets.leftHand.rotation ?? rotation;
+  handTurned(0, 0, 1, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
+  if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
+  else outX = -outX;
+  const offBladeX = outX;
+  const offBladeY = outY;
+  const offBladeZ = outZ;
+  handTurned(0, -1, 0, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
+  if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
+  else outX = -outX;
+  const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, tilt !== 0 || roll !== 0);
+  return { joints, blade, offBlade };
 }
 
 /**

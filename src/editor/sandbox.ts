@@ -43,6 +43,7 @@ import {
   type MatchState,
   type SimState,
   type Track,
+  swingingBlade,
 } from '../sim';
 import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
 import { drawnPose, FIGHTER_COLOURS, FighterView } from '../render/fighterView';
@@ -832,7 +833,7 @@ saved ${file} (${result})`),
     if (scrubMax() !== scrubBuiltMax) rebuildScrub(); // a live run outgrew (or a branch shrank) the slider
     pane.refresh();
     const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
-    whirls.update(from, to, alpha, poses.map((p) => p.blade), tuning);
+    whirls.update(from, to, alpha, poses.map((p, i) => swingingBlade(p, to.fighters[i]!)), tuning);
     // Bloody blades and the stumps of a body in pieces drip, as in the game.
     impacts.drip(poses, seconds);
     impacts.update(seconds);

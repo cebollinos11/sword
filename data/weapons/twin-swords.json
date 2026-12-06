@@ -1,0 +1,38 @@
+{
+  "name": "Twin Swords",
+  "grip": "dual",
+  "length": 0.9,
+  "damage": 30,
+  "speed": 30,
+  "gripLength": 0.12,
+  "head": 0.9,
+  "shaftDamage": 1,
+  "blockImpact": {
+    "dealt": 1,
+    "taken": 1.1
+  },
+  "tempo": {
+    "windUp": 1,
+    "release": 1,
+    "recovery": 1
+  },
+  "sheathe": {
+    "slot": "hip",
+    "offset": {
+      "x": -0.2,
+      "y": 0.02,
+      "z": 0.14
+    },
+    "rotation": {
+      "x": 130,
+      "y": 10,
+      "z": 0
+    }
+  },
+  "look": "sword",
+  "loot": {
+    "effects": {
+      "windUp": 0.92
+    }
+  }
+}

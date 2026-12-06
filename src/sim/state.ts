@@ -58,12 +58,19 @@ export interface AttackAction {
    * Blade Speed at contact (`spinUpSpeed`). An Attack Feint carries it on; anything else that ends the Attack drops it.
    */
   readonly charge?: number;
+  /**
+   * True when a dual Weapon's (the Twin Swords') off (left) hand swings it (`attackOffHand`): it plays its Motion's mirror image and its
+   * blade is the off sword. Absent for the sword hand, and for every other Weapon, so their state hashes as it always did.
+   */
+  readonly offHand?: true;
 }
 
 /** A Chain: attack held during Recovery (see AttackAction.chain). */
 export interface AttackChain {
   readonly direction: Direction;
   readonly tick: number;
+  /** The hand the Chained Attack will swing with, as `AttackAction.offHand`. */
+  readonly offHand?: true;
 }
 
 /** Holding a Block in one Direction for as long as block is held. Stops matching Attacks by rule (ADR 0002). */
@@ -274,13 +281,23 @@ export interface FighterState {
   readonly inventory?: Inventory;
   /** The name of the Weapon it wields (Tuning Data `weapons`), chosen when the Match is created and kept across Duels. */
   readonly weapon: string;
+  /**
+   * True when its last Attack was swung by a dual Weapon's off (left) hand (`AttackAction.offHand`): its next Overhead or Thrust takes the
+   * sword hand. Absent otherwise, and for every other Weapon.
+   */
+  readonly offHand?: true;
   /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
   readonly action: Action;
   /** The Motion animating the current Action and its playhead. */
   readonly motion: MotionPlayback;
-  /** The blade this Tick, solved from the Motion by IK. Last Tick's blade bounds the Blade Sweep. */
+  /**
+   * The blade this Tick, solved from the Motion by IK. Last Tick's blade bounds the Blade Sweep. With a dual Weapon it is the sword that
+   * swings: the off sword while the off hand Attacks or spins a Whirlwind (`swingsOffHand`), the sword hand's otherwise.
+   */
   readonly blade: BladeTransform;
+  /** A dual Weapon's other sword this Tick (the one not swinging), which a Block or Chamber meets as well. Absent for every other Weapon. */
+  readonly offBlade?: BladeTransform;
   /** The kicking (right) leg this Tick, solved from the Skeleton. Last Tick's leg bounds the Kick's sweep, as last Tick's blade bounds the Blade Sweep. */
   readonly kickLeg: KickLeg;
   /** Throwing Daggers left to throw this Duel; refilled to `dagger.count` when a Duel starts. */

@@ -4,7 +4,7 @@
  * by rule, never by blade geometry (ADR 0002): see `blocksAttack`. The geometry only
  * decides when it lands: at the blade or the body, whichever the Blade Sweep reaches first.
  */
-import { weaponByName, weaponMotion, type TuningData } from '../../tuning';
+import { mirrorName, weaponByName, weaponMotion, type TuningData, type WeaponTuning } from '../../tuning';
 import { secondsToTicks, TICK_SECONDS } from '../constants';
 import { mirrorDirection, type Direction } from '../intent';
 import { modsOf } from '../mods';
@@ -14,14 +14,19 @@ import type { Vec3 } from '../vec';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionHandler, ActionStarter } from './types';
 
-/** The Motion that animates a Block in `direction` (one Motion file per Direction; where it holds the blade is where Blocks land). */
-export const blockMotionName = (direction: Direction): string => `Block${direction}`;
+/**
+ * The Motion that animates a Block in `direction` (one Motion file per Direction; where it holds the blade is where Blocks land). A dual
+ * Weapon (the Twin Swords) Blocks on its left with its off sword: the Right Block, mirrored.
+ */
+export function blockMotionName(direction: Direction, weapon?: WeaponTuning): string {
+  return weapon?.grip === 'dual' && direction === 'Left' ? mirrorName('BlockRight', true) : `Block${direction}`;
+}
 
 /** Pressing block (from Idle) raises a Block in the Intent's Direction. */
-export const startBlock: ActionStarter = (f, intent) => {
+export const startBlock: ActionStarter = (f, intent, ctx) => {
   if (!intent.block || f.sheathed) return null;
   const action: BlockAction = { kind: 'Block', direction: intent.direction, age: 0 };
-  return { action, motion: { name: blockMotionName(action.direction), tick: 0 } };
+  return { action, motion: { name: blockMotionName(action.direction, weaponByName(ctx.tuning, f.weapon)), tick: 0 } };
 };
 
 /**
@@ -34,7 +39,7 @@ export const updateBlock: ActionHandler<BlockAction> = (f, intent, ctx) => {
   const a = f.action;
   const age = a.age + 1;
   if (intent.direction !== a.direction && age <= secondsToTicks(ctx.tuning.block.correctionWindow)) {
-    return { action: { ...a, direction: intent.direction, age }, motion: { name: blockMotionName(intent.direction), tick: 0 } };
+    return { action: { ...a, direction: intent.direction, age }, motion: { name: blockMotionName(intent.direction, weaponByName(ctx.tuning, f.weapon)), tick: 0 } };
   }
   const motion = weaponMotion(ctx.tuning, f.weapon, f.motion.name);
   const end = motion ? secondsToTicks(motion.duration) : 0;
@@ -62,8 +67,9 @@ export function guardDirection(f: FighterState): Direction | null {
  * the rest of the body is doing: a Fighter lying down guards from the floor. The body channels stay as they were.
  */
 export function applyGuard(targets: PoseTargets, direction: Direction, tuning: TuningData, weapon: string): PoseTargets {
-  const motion = weaponMotion(tuning, weapon, blockMotionName(direction));
-  if (!motion) throw new Error(`No Motion "${blockMotionName(direction)}" to guard with`);
+  const name = blockMotionName(direction, weaponByName(tuning, weapon));
+  const motion = weaponMotion(tuning, weapon, name);
+  if (!motion) throw new Error(`No Motion "${name}" to guard with`);
   const { rightHand, leftHand } = motionTargets(tuning, weapon, motion.name, secondsToTicks(motion.duration));
   return { ...targets, rightHand, leftHand };
 }
@@ -125,18 +131,21 @@ export function blockImpactShake(impact: BlockImpact, tuning: TuningData): numbe
 }
 
 /** `targets` with the sword hand knocked back, the blade tipped and the torso rocked by a Block Impact. */
-export function applyBlockImpact(targets: PoseTargets, impact: BlockImpact, tuning: TuningData): PoseTargets {
+export function applyBlockImpact(targets: PoseTargets, impact: BlockImpact, tuning: TuningData, dual = false): PoseTargets {
   const shake = blockImpactShake(impact, tuning);
   const { impactDistance, impactTilt, impactLean } = tuning.block;
   const push = IMPACT_PUSH[impact.direction];
   const d = impactDistance * shake;
-  const { position, rotation } = targets.rightHand;
+  const knocked = <H extends { readonly position: Vec3; readonly rotation?: Vec3 }>({ position, rotation }: H): H =>
+    ({
+      position: { x: position.x + push.x * d, y: position.y + push.y * d, z: position.z + push.z * d },
+      ...(rotation && { rotation: { ...rotation, x: rotation.x - impactTilt * shake } }),
+    }) as H;
   return {
     ...targets,
-    rightHand: {
-      position: { x: position.x + push.x * d, y: position.y + push.y * d, z: position.z + push.z * d },
-      rotation: { ...rotation, x: rotation.x - impactTilt * shake },
-    },
+    rightHand: knocked(targets.rightHand),
+    // A dual Weapon's (the Twin Swords') swords are both knocked back: they Block together, or one beside the other.
+    ...(dual && { leftHand: knocked(targets.leftHand) }),
     torso: { ...targets.torso, lean: targets.torso.lean - impactLean * shake },
   };
 }

@@ -122,6 +122,7 @@ export {
   type WhirlwindTimings,
   THROW_MOTION,
   throwTimings,
+  canThrow,
   type ThrowTimings,
   idleMotionFor,
   offHandFree,
@@ -162,7 +163,7 @@ export { inDuel } from './duel';
 export type { Vec3 } from './vec';
 export type { BladeTransform, JointName, KickLeg, Placement, SkeletonPose } from './skeleton';
 export { BONES, JOINT_NAMES, kickLegOf } from './skeleton';
-export { fighterPose, motionPose, playbackPose } from './pose';
+export { fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';
 export { authoredSeconds, motionTempo, playedSeconds, windUpTuning } from './tempo';
 export { rotateEuler, rotateX, rotateY } from './vec';

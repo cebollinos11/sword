@@ -226,7 +226,9 @@ function weaponShot(tuning: TuningData, weapon: WeaponTuning): HTMLCanvasElement
   const up = new THREE.Vector3(Math.cos(WEAPON_TILT), Math.sin(WEAPON_TILT), 0);
   const length = weapon.length;
   // The Weapon laid out alone, rigid (no drawn chain: it is posed afresh here).
-  view.update({ joints: pose.joints, blade: { hilt: { x: 0, y: 0, z: 0 }, tip: { x: up.x * length, y: up.y * length, z: 0 }, edge: { x: -up.y, y: up.x, z: 0 } } }, weapon);
+  const laid = (x: number, y: number) => ({ hilt: { x, y, z: 0 }, tip: { x: x + up.x * length, y: y + up.y * length, z: 0 }, edge: { x: -up.y, y: up.x, z: 0 } });
+  // A dual Weapon's (the Twin Swords') two swords lie side by side, the second a little lower and along.
+  view.update({ joints: pose.joints, blade: laid(0, 0), ...(weapon.grip === 'dual' && { offBlade: laid(0.12, -0.11) }) }, weapon);
   view.bodyVisible = false;
   scene.add(view.root);
   // Fit an orthographic camera round what shows.
