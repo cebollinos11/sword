@@ -212,6 +212,10 @@ export interface KickTuning {
   readonly carryFactor: number;
   /** Ticks that carried walk (`carryFactor`) takes to ease to a stop. */
   readonly carrySlideTicks: number;
+  /** How far (m) a grounded Kick steps its Fighter forward, along its facing, as the leg extends (a Slide from Release's first Tick; 0: none). */
+  readonly lungeDistance: number;
+  /** Ticks that step forward (`lungeDistance`) takes, easing to a stop. */
+  readonly lungeTicks: number;
 }
 
 /**
@@ -982,6 +986,8 @@ function parseKick(raw: unknown): KickTuning {
     rollRiseFrom: finiteNumber(k, 'rollRiseFrom', 'kick'),
     carryFactor: finiteNumber(k, 'carryFactor', 'kick'),
     carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
+    lungeDistance: nonNegativeNumber(k, 'lungeDistance', 'kick'),
+    lungeTicks: wholeTicks(k, 'lungeTicks', 'kick'),
   };
 }
 

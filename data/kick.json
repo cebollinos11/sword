@@ -11,5 +11,7 @@
   "rollDistance": 1.6,
   "rollRiseFrom": 0.3,
   "carryFactor": 1,
-  "carrySlideTicks": 10
+  "carrySlideTicks": 10,
+  "lungeDistance": 0.2,
+  "lungeTicks": 10
 }
