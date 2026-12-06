@@ -208,6 +208,10 @@ export interface KickTuning {
   readonly rollDistance: number;
   /** Seconds into the GetUp Motion a Recovery Roll hands over at: the roll's last pose is the Get-up's there, so it rises from where it rolled to. */
   readonly rollRiseFrom: number;
+  /** Share of its walk a Fighter keeps when it starts a Kick on the ground, carried on as a Slide that eases to a stop (0: it stops dead). */
+  readonly carryFactor: number;
+  /** Ticks that carried walk (`carryFactor`) takes to ease to a stop. */
+  readonly carrySlideTicks: number;
 }
 
 /**
@@ -976,6 +980,8 @@ function parseKick(raw: unknown): KickTuning {
     legRadius: positiveNumber(k, 'legRadius', 'kick'),
     rollDistance: positiveNumber(k, 'rollDistance', 'kick'),
     rollRiseFrom: finiteNumber(k, 'rollRiseFrom', 'kick'),
+    carryFactor: finiteNumber(k, 'carryFactor', 'kick'),
+    carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
   };
 }
 

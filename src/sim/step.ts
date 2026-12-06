@@ -270,6 +270,21 @@ function rollSlide(f: FighterState, action: Action, tuning: TuningData): Fighter
 }
 
 /**
+ * The Slide a Kick starting this Tick on the ground (`action`, the Action after it) carries the Fighter on: the walk it took this Tick
+ * (`from` to `walked`), scaled by `kick.carryFactor`, easing to a stop over `kick.carrySlideTicks`, so a moving kicker does not stop dead.
+ * Undefined on any other Tick, for a Fighter that stood still, or with `carryFactor` 0.
+ */
+function kickCarrySlide(f: FighterState, action: Action, walked: FighterState['position'] | undefined, tuning: TuningData): FighterState['slide'] {
+  if (!walked || action.kind !== 'Kick' || f.action.kind === 'Kick') return undefined;
+  const { carryFactor, carrySlideTicks } = tuning.kick;
+  const k = carryFactor / TICK_SECONDS;
+  const vx = (walked.x - f.position.x) * k;
+  const vz = (walked.z - f.position.z) * k;
+  if (carrySlideTicks < 1 || (vx === 0 && vz === 0)) return undefined;
+  return { vx, vz, ticks: carrySlideTicks };
+}
+
+/**
  * One Fighter's Action and movement this Tick, before bodies collide. A Jump leaps
  * off the ground with the walk it had, at its drawn speed even when Sheathed (an Idle Fighter Falls, one Attacking or Blocking keeps
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
@@ -320,13 +335,15 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   };
   // A Recovery Roll carries the body sideways over its Motion, from the Tick it starts.
   const rolled = rollSlide(f, update.action, tuning);
+  // A Kick keeps some of the walk it started from, easing to a stop, unless a push (a Shove) already carries the Fighter.
+  const carried = sliding?.next ? undefined : kickCarrySlide(f, update.action, walked, tuning);
   // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight).
   const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined);
   // The Slow counts down every Tick, in Stagger and in the air too; it is stripped, never stored, at zero.
   return {
     ...next,
     ...(impact ? { blockImpact: impact } : {}),
-    ...(rolled ? { slide: rolled } : sliding?.next ? { slide: sliding.next } : {}),
+    ...(rolled ? { slide: rolled } : carried ? { slide: carried } : sliding?.next ? { slide: sliding.next } : {}),
     ...(slow && slow.ticks > 1 ? { slow: { ticks: slow.ticks - 1 } } : {}),
     ...(chain ? { knockedBy } : {}),
   };
