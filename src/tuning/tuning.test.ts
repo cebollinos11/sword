@@ -176,7 +176,7 @@ describe('Tuning Data', () => {
 
   it('loads the Kick Tuning Data and its Motion, and rejects bad Kick data', () => {
     const t = loadTuningData();
-    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10 });
+    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 30, lungeDistance: 0.5, lungeTicks: 30 });
     expect(t.motions.Kick!.markers.windUpEnd).toBeLessThan(t.motions.Kick!.markers.releaseEnd!);
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, kick: undefined })).toThrow(/kick/);
