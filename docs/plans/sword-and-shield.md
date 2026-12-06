@@ -1,0 +1,119 @@
+# Sword and Shield: staged implementation plan
+
+> Build one Stage per session. The decisions under **Context** are agreed with the user and fixed: if a Stage cannot be built as written, take the smallest deviation that keeps them and note it in the Stage's Result; if it would change them, stop and ask. File and function names below were read from the code when the plan was written; numbers are starting values to tune.
+
+Status: planned.
+
+## Progress
+
+- [ ] Stage 1: the Weapon and its shield, drawn (sections 1 and 2): data, parse, look, Motions, icon; no new rules yet
+- [ ] Stage 2: the Shield Block in the Simulation (section 3) and its ADR
+- [ ] Stage 3: the costs (section 4): Block walk, raise time, lowering, no Chamber, no Throw
+- [ ] Stage 4: the counters (section 5): Kick on a raised shield, Heavy Blows, Block Break
+- [ ] Stage 5: the AI with and against a shield (section 6)
+- [ ] Stage 6: docs and a full verification pass (section 7 and Verification)
+
+## Context
+
+The ask: a new Weapon, a one-handed sword with a shield. The shield **Blocks every Direction**, so its wielder never aims a Block.
+
+Why it needs costs: a directional Block asks the defender to **read** the Direction (from the pose, through Feints) and to **time** the Block. The shield removes the read, so Feints stop working against it and an AI's skill at reading Directions no longer matters. It pays that back in **timing, position and offence**, and it has hard counters that already exist in the game.
+
+Decisions taken with the user:
+
+- **Form**: a one-handed sword with a shield on the off arm. Name: **Sword and Shield** (`data/weapons/sword-and-shield.json`).
+- **Shield Block**: the Block rule ignores Direction for a shield-bearer, and keeps the facing check at the usual `block.facingHalfAngle` (60°). The front is covered; the flanks and back are not.
+- **No Throw**: the off hand holds the shield, so a shield-bearer cannot Throw (no Throwing Daggers).
+- **No shield bash**: the shield is defensive only. No new Action.
+- **No shield HP**: the shield never wears out. Heavy Blows and the Block Break are its counter.
+- **Arc**: 60°, like every Block, for now.
+
+Proposed in the design discussion (not yet confirmed with the user in detail; tune or revisit at playtest):
+
+- **Raise time**: a shield Block counts only once it has been held `shield.raiseSeconds` (≈0.15 s).
+- **Block walk**: walking while a shield Block is raised is slower (`shield.blockWalkFactor` ≈0.6).
+- **Lowering**: after a shield Block ends, an Attack cannot start for `shield.lowerSeconds` (≈0.1 s).
+- **No Chamber**: a shield-bearer's Attack never Chambers.
+- **Kick on a raised shield**: Staggers the bearer (new cause `Bashed`) instead of a Shove.
+- **Heavy Blows**: push a shield back further (`shield.heavyBlockSlide` multiplier), and the shield has a high `blockImpact.breakAt` that only the fastest Heavy Blows reach.
+- **Offence**: shorter and weaker than the Arming Sword.
+
+**Scope**: a full roster Weapon: pickable in the menu and the Lobby, usable by the AI, equippable from a Run's Inventory, playable in a Battle by a Player. Every roster Weapon is Run loot (docs/plans/loot-rarity.md), so it becomes loot automatically. **No** Battle Troop or Delver Prefab carries it yet; ask before adding one.
+
+## 1. Tuning Data: the Weapon and its shield
+
+- `data/weapons/sword-and-shield.json`, modelled on `arming-sword.json`. Starting values: `grip` oneHanded, `length` 0.8, `gripLength` 0.12, `head` 0.8, `shaftDamage` 1, `damage` 26, `speed` 30, `blockImpact` { dealt 0.8, taken 0.8, breakAt 2.4, breakSlide 0.6, breakSlideTicks 16 }, `tempo` as the Arming Sword's, `sheathe.slot` hip, `look` sword, `loot.effects` { blockImpactTaken 0.75 }. The roster loads by glob (`src/tuning/index.ts`), so the file registers it; the Arming Sword stays first and so the default.
+- New optional field `shield` in `src/tuning/weapon.ts` (parse, validate, `serializeWeapon`; omitted from every other Weapon file, so they do not change):
+  - `raiseSeconds` (0.15), `lowerSeconds` (0.1), `blockWalkFactor` (0.6), `heavyBlockSlide` (1.5, multiplies an attacker's `heavyBlow.blockSlide` on a shield);
+  - `size` { radius 0.3, thickness 0.05 }, and `offset` / `rotation` placing it on the off forearm. It is the capsule or disc Blades meet (section 3).
+  - Valid only with `grip` oneHanded.
+- A helper `hasShield(tuning, weapon)` beside `weaponByName`, used by every rule below.
+
+## 2. The look: the shield on the off arm, its Motions
+
+- The off hand of a one-handed Weapon follows its own Pose Keys (Grip). The shield's Guard holds the off forearm across the front. Motion overrides in `data/motions/sword-and-shield/`: `idle` (shield forward), and one raised-shield pose used for **all four** `Block*` Motions (`BlockOverhead`, `BlockLeft`, `BlockRight`, `BlockThrust` all hold the same pose, so the Block's Direction never shows). Attacks can use the default Motions with the shield held in; override only if the shield clips the swing. Every override keeps `windUpEnd` / `releaseEnd` and the guard links (`checkMotionOverride`, `checkIdleLinks`).
+- Renderer: draw the shield mesh on the off forearm from the solved Skeleton and the `shield` placement (a round or heater shape, wood and iron). When Sheathed, the shield goes on the back (render-only, ADR 0017).
+- `src/play/icons.ts`: a Sword and Shield icon.
+- The off arm's limb Hit Zones stay as they are; the shield is not a Hit Zone.
+
+## 3. Simulation: the Shield Block (ADR)
+
+- `src/sim/actions/block.ts`, `blocksAttack`: for a shield-bearer, skip the Direction match. Keep `roughlyFaces`. Add the raise time: a shield Block counts only when `action.age >= secondsToTicks(shield.raiseSeconds)`. The Knockdown's guard (`guardDirection` from halfway through the Get-up) counts in every Direction for a shield-bearer too.
+- Where it lands (ADR 0002's amendment): for a shield-bearer, `weaponCapsule` in `src/sim/combat.ts` is joined by the **shield capsule** (from the off forearm and `shield.size`), and the Blade Sweep stops at whichever it reaches first. The rule still decides whether the Attack is Blocked; the geometry only decides when.
+- Block Impact: `startBlockImpact` takes the guard Direction from `guardDirection(defender)`. For a shield, pass the mirror of the Attack's Direction, so the hand is knocked back along the blow that arrived. The impact moves the off arm and shield rather than the sword hand (Stage 1 decides which channel; keep it a pose effect only).
+- Whirlwind: a shield Blocks every turn it faces, whatever the side, with the usual push back (`whirlwind.blockSlide`).
+- Throwing Daggers: no change. The dagger Block rule (`combat.ts`, `DaggerBlocked`) already ignores Direction.
+- Block Correction (`block.correctionWindow`) does nothing visible for a shield: every Direction plays the same pose. Changing Direction must not restart the raise time.
+- **ADR**: `docs/adr/0031-a-shield-blocks-every-direction.md`, extending ADR 0002: the Block rule is unchanged except that a shield-bearer's guard matches every Direction once raised; facing and the shield capsule follow the existing rule.
+
+## 4. The costs
+
+- **Block walk**: `src/sim/step.ts`, the walk speed product: multiply by `shield.blockWalkFactor` while a shield-bearer's Action is a Block (from the first Tick, not only once raised).
+- **Lowering**: after a shield Block ends, `startAttack` (`src/sim/actions/attack.ts`) refuses for `shield.lowerSeconds`. Track the Tick the Block ended on the FighterState (`shieldLoweredAt`), stripped once it expires, like the Slow. Kick, Jump and the rest are not delayed. A Wheel Attack queued in that time waits and starts as the delay ends.
+- **No Chamber**: `src/sim/chamber.ts`, `resolveChambers`: a shield-bearer never becomes a chamberer. Its Attack simply goes on: if it meets the incoming blow, it is a Trade or a Hit as usual.
+- **No Throw**: `startThrow` (`src/sim/actions/throw.ts`) returns null for a shield-bearer. The shield-bearer carries no Throwing Daggers (count 0 at the start of a Duel; a kill gives none back); the HUD hides the dagger count; `daggers` / `daggerDamage` Relic effects do nothing while a shield is wielded.
+
+## 5. The counters
+
+- **Kick on a raised shield** (`src/sim/combat.ts`, the Kick resolution, ADR 0007): a Kick that touches a Fighter in a **raised** shield Block that roughly faces the kicker, and that gave no movement input, is not a Shove. It Staggers the bearer (new `StaggerCause` `'Bashed'`, `src/sim/state.ts`), deals `kick.shoveDamage` and pushes it `kick.shoveSlide`. A moving bearer is knocked down as usual. Emit `KickLanded` with outcome `'Bashed'`. This gives the loop: an Attack beats a Kick (it hits the Kick's long Wind-up), a Kick beats a raised shield, a shield beats an Attack. Extend ADR 0007 with a note.
+- **Heavy Blows**: a Blocked Heavy Blow on a shield pushes the defender `heavyBlow.blockSlide × shield.heavyBlockSlide`.
+- **Block Break**: the shield's `blockImpact.breakAt` 2.4 sits above every sword's strongest contact and below the fastest Halberd, Sledge Hammer and spun-up Flail contacts. Measure with `bladeSpeed.measure.test.ts` and tune.
+- **Flanking**: the 60° facing check already leaves the sides and back open. Nothing to build; check in a 4-player Duel and a Delver crowd.
+
+## 6. AI
+
+- **With a shield** (`src/controllers/ai/defence.ts`): the AI no longer needs to read the Direction to defend, so its difficulty moves to timing. It raises early by its Reaction Time plus a difficulty error, and has to have started the Block `raiseSeconds` before contact. It answers a Kick by Attacking (`answersKick`), and never tries a Chamber or a Throw (`throwing.ts`).
+- **Against a shield** (`attack.ts`): no Feints at a raised shield; Kick a raised, standing shield more often; Skilled and Expert try to circle to the flank; Heavy-Blow Weapons swing at full speed.
+- Keep `aiGolden` stable for the other Weapons; add Sword and Shield to `aiRoster.slow.test.ts`.
+
+## 7. Docs
+
+- `CONTEXT.md`: **Weapon** (drop "No shields"; the `shield` field), **Weapon roster** (the Sword and Shield), **Block** (the shield's guard matches every Direction once raised), **Chamber** (a shield-bearer cannot), **Throw** / **Throwing Dagger** (a shield-bearer has none), **Kick** / **Stagger** (the `Bashed` cause), and a new **Shield** entry (_Avoid_: buckler, guard).
+- The ADR in section 3 and the notes on ADR 0002 and ADR 0007.
+
+## Stages
+
+1. Sections 1 and 2: the Weapon file, `shield` parsing and validation, the drawn shield, the Motion overrides, the icon. It plays as a plain one-handed sword with a shield drawn on. Tests: the Weapon parses, round-trips through `serializeWeapon`, and the other Weapon files are unchanged.
+2. Section 3 and the ADR. Tests (`block.test.ts`, `whirlwind*.test.ts`): a shield Blocks all four Directions from the front; not from beyond 60°; not before `raiseSeconds`; the Blade stops on the shield capsule; a Get-up guard holds every Direction.
+3. Section 4. Tests: Block walk speed; an Attack refused during `lowerSeconds`; no Chamber; no Throw, 0 daggers.
+4. Section 5 and the ADR 0007 note. Tests (`kick.test.ts`, `heavyBlow.test.ts`, `blockBreak.test.ts`): a Kick on a raised, standing shield Staggers with `Bashed`; on a moving bearer it knocks down; a Heavy Blow's push on a shield; which Weapons can break it.
+5. Section 6. AI vs AI runs with each Weapon against Sword and Shield, at every difficulty.
+6. Section 7 and Verification.
+
+## Results
+
+_(Add a "Stage N result" here as each Stage is built.)_
+
+## Verification
+
+- `npm test` (and the slow suites touched: `aiRoster`, `aiStyles`) pass; the Tuning Data hash changes only by the new files.
+- Rollback: a two-peer online Duel with a shield-bearer stays in sync (state checksums), including Kicks on a raised shield.
+- Playtest, each against Sword and Shield, by a person: Arming Sword, Dagger, Longsword, Halberd, Sledge Hammer, Flail, Quarterstaff. Note who wins and why.
+- A 4-player Duel and a Delver Floor: flanking a shield-bearer works.
+
+## Risks to watch while building
+
+- **Turtling**: if a raised shield is too safe, Duels stall. Tune `raiseSeconds`, `lowerSeconds` and the Kick's Stagger length before adding anything new.
+- **The Kick becomes the only answer**: if the Kick loop is too strong, every fight against a shield becomes Kick spam. The Kick's miss Recovery (`kick.whiffRecovery`) is the brake.
+- **Off-arm pose**: the off hand had no Weapon until now; the shield's pose must not clip the sword's swings or cover the head Hit Zone so much that the drawn shield and the Hit Zones disagree.
+- **AI difficulty flattening**: a Beginner with a shield should still be beatable; check that timing error separates the tiers.
