@@ -2,7 +2,7 @@
 
 > Build one Stage per session. The decisions under **Context** are agreed with the user and fixed: if a Stage cannot be built as written, take the smallest deviation that keeps them and note it in the Stage's Result; if it would change them, stop and ask. File and function names below were read from the code when the plan was written; numbers are starting values to tune.
 
-Status: Stages 1 to 4 built.
+Status: Stages 1 to 5 built.
 
 ## Progress
 
@@ -10,7 +10,7 @@ Status: Stages 1 to 4 built.
 - [x] Stage 2: the Shield Block in the Simulation (section 3) and its ADR
 - [x] Stage 3: the costs (section 4): Block walk, raise time, lowering, no Chamber, no Throw
 - [x] Stage 4: the counters (section 5): Kick on a raised shield, Heavy Blows, Block Break
-- [ ] Stage 5: the AI with and against a shield (section 6)
+- [x] Stage 5: the AI with and against a shield (section 6)
 - [ ] Stage 6: docs and a full verification pass (section 7 and Verification)
 
 ## Context
@@ -150,6 +150,55 @@ The shield's counters are in: a Kick Bashes a raised, standing shield; a Heavy B
 - **Loot shield unbreakable (decided with the user)**: the shield's loot effect `blockImpactTaken` 0.75 (Common; less at higher Rarity) scales every Block Impact on a Player's shield in a Run, so nothing breaks it there (1.84 × 0.75 = 1.38 < 1.47). Kept on purpose: a looted shield is unbreakable. Enemies and the menu Duel read no Weapon effects, so their shields break as above.
 - **Flanking**: nothing built; the 60° facing check leaves the sides and back open (the Kick's Bash uses it too). The 4-player and Delver checks are in Verification.
 - **Tests**: `shieldCounters.test.ts`: Bashed on a raised, standing shield (outcome, Stagger cause, damage, Slide); a shield raised during the Kick's Release only Shoved; a moving bearer knocked down; a shield turned away and a sword Block only Shoved; a Sledge Hammer's held Heavy Blow pushes a shield `blockSlide × heavyBlockSlide` and a sword Block `blockSlide`; the Weapons that can break a shield are exactly the Flail (spun up only), Halberd and Sledge Hammer; a broken shield is knocked down with no damage, the attacker recoiling.
+
+### Stage 5 result
+
+The AI plays the Sword and Shield and plays against it. The other Weapons' AI is unchanged: everything new reads a shield, so `aiGolden` holds as it was.
+
+- **With a shield** (`src/controllers/ai/shield.ts`, `defence.ts`):
+  - **Guard up** (`guardUp`): deviation in how "raises early" is done. Seeing a Wind-up a Reaction Time late, a Beginner (0.4 s) would never have a shield raised `raiseSeconds` before a sword lands, and a Skilled one only just. So, as a shield fighter does, it keeps its shield raised while its focus stands within that focus's reach (a Thrust's) + 0.2 m, and lowers it to swing; out there it walks its spacing at full speed. It is played from Idle: a shield Block is not "something to finish" (`inProgress`).
+  - **Timing is its mistake**: no Direction is wrong with a shield, so its `mistakeRate` roll per enemy Attack makes the Block late (`lateShield`: raised up to `raiseSeconds` short of the blow's arrival), and only when its shield is not already up. It never drops a raised shield to re-aim (`guard`, `otherBlock`): that would start the raise over, so Feints get nothing.
+  - **Never a Chamber nor a Duck** (the shield guards a Left or Right already); no Throw (no daggers, as Stage 3 left it).
+  - **Pressed from its Block** (`AttackPlan.lowering`, validated in `src/net/messages.ts`): attack stays held through the lowering (`pendingSwing`, before any defence), so the Attack starts as `lowerSeconds` ends.
+  - **Counter** (`counterSwing`): as its own shield stops a blow (its Block Impact, on the first Tick after the hit-stop; its own state, so no Reaction Time), at `punish`, it lowers the shield and swings. Seeing the recoil a Reaction Time later, the lowering and the Wind-up would come after it.
+  - **Kick** (`answerKickWithShield`): it lowers its shield (standing still, only Shoved), swings at the kicker in its reach and stands still through its Wind-up (a mover is knocked down). Deviation: a shield-bearer watches for Kicks from `ai.kickRange` + 0.25 m (`KICK_WATCH`): circling with its guard up, it was knocked down by Kicks from just beyond `kickRange`, which still reach. Other Weapons keep `kickRange`.
+- **Against a shield** (`attack.ts`, `spin.ts`, `footwork.ts`):
+  - **No Feints** at a shield in a Block (planned or re-rolled), and its Direction is picked from all four (no guard to go round).
+  - **Kicks** a raised shield seen standing still at `BASH_RATE` (3) times its `kickRate`. In AI Duels this rarely comes up: the shield-bearer circles in its guard, so a Kick at it knocks it down as at any mover.
+  - **Heavy Blows**: a Flail spins all the way up at a shield-bearer (its `spinHold` elsewhere), and spins on while it stands behind its shield. The Halberd and Sledge Hammer have no Spin-up: they already swing at full speed.
+  - **Flank** (new difficulty knob `shieldFlank`: Skilled 0.7, Expert 0.9, none for the others; `AI_DIFFICULTY_EXTRAS`): around a shield in a Block it circles at that share of a walk at least, and swings at once (at half of it per Tick) at a shield it sees turned beyond the Block's arc, in its reach. In a Duel the bearer turns faster than anyone circles (360°/s), so this pays mostly in a crowd.
+- **AI against AI** (`src/controllers/aiShield.measure.test.ts`, `MEASURE_AI_SHIELD=1`; 10 seeds, both at the tier, Fighter 0 the shield; the mirror's wins are Fighter 0's). A punish is a Hit within 45 Ticks of the other's Attack being Blocked:
+
+| Tier | Against | Shield wins | Shield punishes / foe Blocked | Foe punishes / shield Blocked |
+|---|---|---|---|---|
+| Beginner | Arming Sword | 8/10 | 4/44 | 2/20 |
+| Beginner | Dagger | 3/10 | 3/13 | 2/14 |
+| Beginner | Flail | 0/10 | 2/59 | 3/10 |
+| Beginner | Halberd | 10/10 | 2/124 | 4/38 |
+| Beginner | Longsword | 3/10 | 3/58 | 5/21 |
+| Beginner | Quarterstaff | 3/10 | 2/78 | 6/25 |
+| Beginner | Sledge Hammer | 9/10 | 6/49 | 7/25 |
+| Beginner | Sword and Shield | 4/10 | 3/77 | 4/72 |
+| Skilled | Arming Sword | 1/10 | 2/47 | 17/55 |
+| Skilled | Dagger | 1/10 | 5/20 | 18/39 |
+| Skilled | Flail | 0/10 | 1/60 | 4/56 |
+| Skilled | Halberd | 9/10 | 1/141 | 20/123 |
+| Skilled | Longsword | 3/10 | 3/76 | 13/51 |
+| Skilled | Quarterstaff | 5/10 | 2/66 | 12/56 |
+| Skilled | Sledge Hammer | 6/10 | 1/105 | 15/99 |
+| Skilled | Sword and Shield | 6/10 | 6/94 | 4/90 |
+| Expert | Arming Sword | 0/10 | 10/40 | 51/72 |
+| Expert | Dagger | 2/10 | 13/26 | 28/50 |
+| Expert | Flail | 0/10 | 2/37 | 11/47 |
+| Expert | Halberd | 9/10 | 17/85 | 62/136 |
+| Expert | Longsword | 2/10 | 14/45 | 35/62 |
+| Expert | Quarterstaff | 0/10 | 6/51 | 44/75 |
+| Expert | Sledge Hammer | 9/10 | 20/86 | 31/100 |
+| Expert | Sword and Shield | 3/10 | 26/45 | 59/73 |
+
+  - **Tiers separate**: an Expert shield beat a Beginner with the Arming Sword, Longsword and Halberd 18 of 18; a Beginner shield lost to Skilled and Expert 0 of 36 (6 seeds each).
+  - **For playtest (the Risks' "AI difficulty flattening" is fine; the shield is weak, not turtling)**: the shield beats the slow Weapons (Halberd, Sledge Hammer) at every tier, and loses to the quick ones from Skilled up. The last column says why: a shield-bearer's Attack that is Blocked is punished about half the time, because after the recoil its shield needs `raiseSeconds` more before it counts; its own punish after a Block comes `lowerSeconds` later than a sword's and mostly meets a Block. Measured with the shield's numbers changed (Expert, 6 seeds): `lowerSeconds` 0 or `raiseSeconds` 0.05 lift it against the swords only a little. The numbers are the plan's starting values; tune at playtest rather than in the AI.
+- **Tests**: `aiShield.test.ts` (fast): a guard held before any Attack and every Direction Blocked with no Hit; an unbroken Block through a Feint; no Chamber or Duck planned (an Expert with a sword plans both); a counter starting within the hit-stop + 1 + `lowerSeconds` + 1 Ticks of the Block; a Kick answered with a Shove (never Bashed) and a Hit on the kicker; no Feint at a shield Block (there are at a sword Block); Kicks at a raised, standing shield and none at a standing sword Block; a Flail spun all the way up at a shield and short of it at a sword. `aiRoster.slow.test.ts`: the shield against every Weapon at every tier (it Blocks, never Chambers or Throws, the Duels end; wins logged), and Expert against Beginner both ways. `ai.test.ts` knows the new knob. Fixed a type error in `shieldCounters.test.ts` (Stage 4's `blocks`).
 
 ## Verification
 

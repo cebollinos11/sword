@@ -10,6 +10,7 @@ import { ownTimings } from './sight';
 import { hazardBehind, safeMove } from './safety';
 import { allyInLine, narrowLine } from './team';
 import { ballBand, spinAim, spinOn } from './spin';
+import { BASH_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
 
 /** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
 const BACKING_OUT = 0.1;
@@ -68,26 +69,29 @@ export function goesFor(ctx: AiContext, fighter: number, seenTick: number): bool
 /**
  * Whether to Kick `target` this Tick: at `kickRate`, when it was last seen moving and is within `kickRange`
  * (the chance is lost at `mistakeRate`), four times as readily with a drop, Lava or Water behind it; a
- * mistimed Kick from just beyond it, within `attackRange`, is the mistake. Never at an opponent in a
- * Knockdown. Draws from the generator only when a Kick is possible.
+ * mistimed Kick from just beyond it, within `attackRange`, is the mistake. A raised shield seen standing still it Kicks
+ * too, BASH_RATE times as readily (it Bashes it). Never at an opponent in a Knockdown. Draws from the generator only when a Kick is possible.
  */
 export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: number, toward: Vec2): boolean {
   const { kickRange, attackRange } = ctx.tuning.ai;
   const { kickRate, mistakeRate } = ctx.skill;
-  if (kickRate <= 0 || !target.moving || target.action.kind === 'Knockdown' || dist > attackRange) return false;
+  // A raised shield standing still: a Kick Bashes it (a Stagger), so it Kicks it BASH_RATE times as readily.
+  const bash = !target.moving && raisedShield(ctx, target);
+  if (kickRate <= 0 || !(target.moving || bash) || target.action.kind === 'Knockdown' || dist > attackRange) return false;
   if (dist > kickRange) return random(ctx) < kickRate * mistakeRate;
+  if (bash) return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * BASH_RATE);
   const ringOut = ctx.skill.footwork > 0 && hazardBehind(ctx, state, target, toward);
   return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * (ringOut ? 4 : 1));
 }
 
 /**
- * The Direction to attack `target` in: around the Direction it guards, Overhead or Thrust against a Crouch or
+ * The Direction to attack `target` in: around the Direction it guards (a shield guards them all: any), Overhead or Thrust against a Crouch or
  * a Fighter in the air (or `narrow`, with an ally beside its line), often a Thrust (the longest reach) from the edge of
  * its reach; a random one on a mistake.
  */
 export function chooseDirection(ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Direction {
   if (chance(ctx, ctx.skill.mistakeRate)) return randomAttack(ctx, self);
-  const guard = guardOf(target.action);
+  const guard = shieldBlock(ctx, target) ? null : guardOf(target.action);
   let options = attacksOf(ctx, self).filter((d) => guard === null || mirrorDirection(d) !== guard);
   if (narrow || target.crouch > 0.5 || target.airborne || target.action.kind === 'Knockdown') {
     const high = options.filter((d) => d === 'Overhead' || d === 'Thrust');
@@ -100,19 +104,22 @@ export function chooseDirection(ctx: AiContext, self: FighterState, target: Sigh
 /**
  * Press attack: in `direction`, or one chosen against the target's guard. With `swingIn` it may hold the
  * Wind-up while it closes in. At `feintRate` it plans to Feint this Attack into another Direction, unless it is
- * `timed` (its Release must come when it was pressed for) or the target cannot Block anyway (`defenceless`).
+ * `timed` (its Release must come when it was pressed for), the target cannot Block anyway (`defenceless`), or holds a shield in a Block
+ * (it guards every Direction: nothing to Feint around). Pressed from its own shield Block, or while lowering it, the plan is `lowering`:
+ * attack stays held until the Attack starts (`pendingSwing`).
  */
 export function startAttack(ctx: AiContext, tick: number, self: FighterState, target: Sighting, dist: number, base: Intent, opts: { direction?: Direction; swingIn?: boolean; holdJump?: number; timed?: boolean; double?: boolean; releaseAt?: number } = {}): Intent {
   const direction = opts.direction ?? chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
-  if (!opts.timed && !defenceless(target) && chance(ctx, ctx.skill.feintRate)) {
+  if (!opts.timed && !defenceless(target) && !shieldBlock(ctx, target) && chance(ctx, ctx.skill.feintRate)) {
     const at = tick + FEINT_DELAY_MIN + Math.floor(random(ctx) * (FEINT_DELAY_SPREAD + 1));
     ctx.memory.feintPlan = { from: direction, into: chooseFeint(ctx, self, target, direction), at };
   }
   const whiff = !opts.timed && chance(ctx, ctx.skill.whiffCheck);
   const team = ctx.memory.turn === true;
   ctx.memory.turn = null;
-  const spin = opts.timed ? 0 : spinAim(ctx, self);
-  const planned = opts.swingIn || ctx.skill.chainRate > 0 || ctx.skill.feintRate > 0 || whiff || team || opts.double || spin > 0;
+  const spin = opts.timed ? 0 : spinAim(ctx, self, target);
+  const lowering = shieldOf(ctx, self) !== undefined && (self.action.kind === 'Block' || self.shieldLoweredAt !== undefined);
+  const planned = opts.swingIn || ctx.skill.chainRate > 0 || ctx.skill.feintRate > 0 || whiff || team || opts.double || spin > 0 || lowering;
   const holdJumpUntil = opts.holdJump === undefined ? -1 : tick + opts.holdJump;
   ctx.memory.attackPlan = planned
     ? {
@@ -128,6 +135,7 @@ export function startAttack(ctx: AiContext, tick: number, self: FighterState, ta
         team,
         ...(opts.double ? { double: true } : {}),
         ...(spin > 0 ? { spin, spinUntil: tick + spin + SPIN_PATIENCE } : {}),
+        ...(lowering ? { lowering: true } : {}),
       }
     : null;
   return { ...base, attack: true, direction };
@@ -135,7 +143,7 @@ export function startAttack(ctx: AiContext, tick: number, self: FighterState, ta
 
 /** The Direction to Feint `from` into: one its Weapon Attacks in, around the target's guard, never `from` itself. */
 function chooseFeint(ctx: AiContext, self: FighterState, target: Sighting, from: Direction): Direction {
-  const guard = guardOf(target.action);
+  const guard = shieldBlock(ctx, target) ? null : guardOf(target.action);
   const options = attacksOf(ctx, self).filter((d) => d !== from && (guard === null || mirrorDirection(d) !== guard));
   return options.length > 0 ? pick(ctx, options) : randomAttack(ctx, self, from);
 }
@@ -156,7 +164,7 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   const inLine = plan?.team === true && team !== null && allyInLine(ctx, self, team, toward, myReach);
   if (a.phase === 'Wind-up') {
     const guard = guardOf(target.action);
-    if (plan && !plan.reFeintRolled && guard === mirrorDirection(a.direction)) {
+    if (plan && !plan.reFeintRolled && guard === mirrorDirection(a.direction) && !shieldBlock(ctx, target)) {
       const go = chance(ctx, Math.min(1, ctx.skill.feintRate * 2));
       plan = ctx.memory.attackPlan = { ...plan, reFeintRolled: true };
       if (go) {

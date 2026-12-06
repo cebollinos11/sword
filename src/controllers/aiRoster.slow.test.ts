@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, TICK_RATE, type Action, type MatchState, type SimEvent } from '../sim';
-import { lineupAis, lineupMatch, stepMatchWith, type Controller, type Lineup } from './index';
+import { createAiController, lineupAis, lineupMatch, stepMatchWith, type Controller, type Lineup } from './index';
 import { immortal } from './testFixtures';
 
 const repo = loadTuningData();
@@ -197,5 +197,62 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
     log('Squire leaps + hops', r, (c) => `${c.leaps}+${c.hops}`);
     for (const t of ['Skilled', 'Expert'] as const) expect(r[t]![1].leaps + r[t]![1].hops, t).toBeGreaterThan(r[t]![0].leaps + r[t]![0].hops);
     expect(r.Beginner![1]).toEqual(r.Beginner![0]);
+  });
+});
+
+/**
+ * The Sword and Shield (docs/plans/sword-and-shield.md, Stage 5): AI against AI, the shield-bearer (Fighter 0) against every roster Weapon,
+ * both at the same tier, and an Expert shield against a Beginner (and the other way round). Win counts are logged, not asserted: the
+ * balance is for playtest (the plan's Stage 5 Result has the table).
+ */
+describe('the Sword and Shield against every Weapon, AI against AI', { timeout: 600_000 }, () => {
+  const SHIELD = 'Sword and Shield';
+  const DUEL_SEEDS = [1, 2, 3, 4];
+  const MAX = TICK_RATE * 90;
+  interface Tally {
+    wins: number;
+    over: number;
+    blocks: number;
+    chambers: number;
+    throws: number;
+  }
+  const duels = (tier: string, foe: string, foeTier = tier): Tally => {
+    const t: Tally = { wins: 0, over: 0, blocks: 0, chambers: 0, throws: 0 };
+    for (const seed of DUEL_SEEDS) {
+      let m: MatchState = createMatch(repo, { bestOf: 1, seed, weapons: [SHIELD, foe] });
+      const ais = [createAiController(repo, tier), createAiController(repo, foeTier)];
+      for (let k = 0; k < MAX && m.status.status !== 'Over'; k++) {
+        m = stepMatchWith(m, ais, repo);
+        for (const e of m.duel.events) {
+          if (e.type === 'Block' && e.defender === 0 && !e.whirlwind) t.blocks++;
+          if (e.type === 'Chamber' && e.chamberer === 0) t.chambers++;
+          if (e.type === 'DaggerThrown' && e.thrower === 0) t.throws++;
+        }
+      }
+      if (m.status.status === 'Over') {
+        t.over++;
+        if (m.status.winner === 0) t.wins++;
+      }
+    }
+    return t;
+  };
+
+  for (const tier of TIERS) {
+    it(`${tier}: the shield Blocks against every Weapon, never Chambers or Throws, and every Duel ends`, () => {
+      const rows = Object.keys(repo.weapons).map((foe) => [foe, duels(tier, foe)] as const);
+      console.log(`${tier} Sword and Shield wins / Duels`, JSON.stringify(Object.fromEntries(rows.map(([foe, t]) => [foe, `${t.wins}/${t.over}`]))));
+      for (const [foe, t] of rows) {
+        expect(t.blocks, foe).toBeGreaterThan(0);
+        expect(t.chambers + t.throws, foe).toBe(0);
+        expect(t.over, foe).toBeGreaterThanOrEqual(DUEL_SEEDS.length - 1);
+      }
+    });
+  }
+
+  it('an Expert shield beats a Beginner, and a Beginner shield loses to an Expert', () => {
+    for (const foe of ['Arming Sword', 'Halberd']) {
+      expect(duels('Expert', foe, 'Beginner').wins, foe).toBeGreaterThanOrEqual(3);
+      expect(duels('Beginner', foe, 'Expert').wins, foe).toBeLessThanOrEqual(1);
+    }
   });
 });

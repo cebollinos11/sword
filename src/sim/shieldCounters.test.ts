@@ -74,7 +74,7 @@ describe('Kick on a raised shield: Bashed', () => {
   });
 });
 
-const blocks = (run: ScriptRun): BlockEvent[] => run.events.filter((e): e is BlockEvent => e.type === 'Block');
+const blocks = (run: ScriptRun): BlockEvent[] => run.events.flatMap((e) => (e.type === 'Block' ? [e] : []));
 const moved = (run: ScriptRun): number => {
   const [from, to] = [run.states[0]!.fighters[1]!.position, run.final.fighters[1]!.position];
   return Math.hypot(to.x - from.x, to.z - from.z);

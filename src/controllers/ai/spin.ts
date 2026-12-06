@@ -3,7 +3,7 @@
  * spin (`spinOn`), and reading an enemy's (`spinUnder`, `readSpin`).
  */
 import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
-import { attackDirection, type Size, spinUpChargeTicks, weaponByName } from '../../tuning';
+import { attackDirection, hasShield, type Size, spinUpChargeTicks, weaponByName } from '../../tuning';
 import type { AttackPlan, DefencePlan, Sighting, TeamView } from './types';
 import { CHAMBER_AT, SWING_IN, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, aimedAt, chance, defenceless, guardOf, swingReach, unit } from './context';
@@ -23,16 +23,18 @@ const SPIN_BALL: Readonly<Record<Direction, { readonly lo: number; readonly hi: 
   Thrust: { lo: -0.3, hi: 0.1 },
 };
 
-/** The charge (Ticks) it spins an Attack of its own up to (`spinHold` of full), or 0: no Spin-up, or no knob. */
-export function spinAim(ctx: AiContext, self: FighterState): number {
+/** The charge (Ticks) it spins an Attack of its own up to (`spinHold` of full; at a shield-bearer `target`, full), or 0: no Spin-up, or no knob. */
+export function spinAim(ctx: AiContext, self: FighterState, target?: { readonly weapon: string }): number {
   if (ctx.skill.spinHold <= 0) return 0;
-  return Math.round(ctx.skill.spinHold * spinUpChargeTicks(weaponByName(ctx.tuning, self.weapon)));
+  // At a shield, only a full Heavy Blow breaks it or pushes it back: it spins all the way up.
+  const hold = target && hasShield(ctx.tuning, target.weapon) ? 1 : ctx.skill.spinHold;
+  return Math.round(hold * spinUpChargeTicks(weaponByName(ctx.tuning, self.weapon)));
 }
 
 /**
  * Its own Wind-up with a Spin-up planned (`AttackPlan.spin`), no enemy Attack coming (`spinUnder` has those). Short of
  * its aim, it spins on (holds the Wind-up) while it has room (`spinRoom`), and while the target stands behind a Block that
- * meets it; a target open in the ball's reach, it lets go. It never stands spinning where only the shaft lands: it backs out
+ * meets it (a shield's meets every one); a target open in the ball's reach, it lets go. It never stands spinning where only the shaft lands: it backs out
  * to the ball's reach (or, with no safe way back, lets go). Spun up, it walks in and Releases at the ball's reach; a target
  * still out of reach SPIN_PATIENCE Ticks after, it lets the spin go into a Block rather than swing at air. Null: Release (or
  * whatever `pressOn` does next).
@@ -52,7 +54,7 @@ export function spinOn(ctx: AiContext, state: SimState, self: FighterState, a: E
   if (charge >= plan.spin) return dist > hi ? hold(safeMove(ctx, state, self, toward)) : null;
   if (dist > hi) return hold(dist > hi + SWING_IN ? safeMove(ctx, state, self, toward) : ZERO);
   if (spinRoom(ctx, self, a, plan.spin - charge, target, team)) return hold(ZERO);
-  return guardOf(target.action) === mirrorDirection(a.direction) ? hold(ZERO) : null;
+  return guardOf(target.action) === mirrorDirection(a.direction) || (target.action.kind === 'Block' && hasShield(ctx.tuning, target.weapon)) ? hold(ZERO) : null;
 }
 
 /** Where its ball lands in `direction` (`SPIN_BALL`), as distances (m) from its target. */

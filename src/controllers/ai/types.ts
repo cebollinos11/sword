@@ -123,6 +123,8 @@ export interface AttackPlan {
    */
   readonly spin?: number;
   readonly spinUntil?: number;
+  /** Pressed from its own shield Block or while lowering it (`shield.lowerSeconds`): it holds attack until the Attack starts (`pendingSwing`). */
+  readonly lowering?: true;
 }
 
 /** Its tactics (`Tactic.mode`); the resync validator reads the list too. */

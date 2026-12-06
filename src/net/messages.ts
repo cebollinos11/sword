@@ -1259,6 +1259,7 @@ export function aiMemory(x: unknown, path: string): void {
     v.bool(a.whiff, at('whiff'));
     v.bool(a.team, at('team'));
     v.optional(a.double, at('double'), v.bool);
+    v.optional(a.lowering, at('lowering'), v.bool);
     if (a.spin === undefined) v.absent(a.spinUntil, at('spinUntil'));
     else {
       v.int(a.spin, at('spin'), 1);

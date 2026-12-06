@@ -10,6 +10,7 @@ import { type AiContext, attacksOf, chance, random, swingReach, unit, world } fr
 import { hasLava, safe, safeMove } from './safety';
 import { allyInLine } from './team';
 import { ballBand, spinAim } from './spin';
+import { shieldBlock } from './shield';
 
 /** A Fighter lying in a Knockdown is aimed at this high (m). */
 const LYING_AIM = 0.3;
@@ -86,9 +87,10 @@ export function idleLife(ctx: AiContext, tick: number): Pick<Strafe, 'spacing' |
 /**
  * Where to stand, circling: hovering at its spacing for the tactic, along the side it circles, never stepping somewhere
  * unsafe. Rolled to take a flank slot (`Strafe.flank`) with `team` on its target, it circles to its slot and stops
- * there instead, and it steers clear of any ally within CROWD.
+ * there instead, and it steers clear of any ally within CROWD. Round a `target` holding a shield in a Block, it circles at `shieldFlank`
+ * of a walk at least (and even when its idle life stands still).
  */
-export function footwork(ctx: AiContext, state: SimState, self: FighterState, dist: number, toward: Vec2, myReach: number, theirReach: number, team: TeamView | null = null): Vec2 {
+export function footwork(ctx: AiContext, state: SimState, self: FighterState, dist: number, toward: Vec2, myReach: number, theirReach: number, team: TeamView | null = null, target?: Sighting): Vec2 {
   const { mode } = ctx.memory.tactic;
   // Pressing with a spin (`spinHold`), it keeps out of the range where only its shaft lands.
   const floor = spinAim(ctx, self) > 0 ? Math.max(...attacksOf(ctx, self).map((d) => ballBand(ctx, self, d).lo)) : 0;
@@ -96,7 +98,9 @@ export function footwork(ctx: AiContext, state: SimState, self: FighterState, di
   // Idle life: a short pause, out of their reach.
   if (mode === 'Neutral' && state.tick < ctx.memory.strafe.pause && dist > theirReach) return ZERO;
   const radial = Math.max(-1, Math.min(1, (dist - spacing) * 2.5));
-  let side = ctx.memory.strafe.still ? 0 : ctx.memory.strafe.sign * ctx.skill.footwork * (mode === 'Pressure' ? 0.5 : 1);
+  // Round a shield (`shieldFlank`): it circles at least that share of a walk, to get beyond the shield's arc.
+  const round = ctx.skill.shieldFlank > 0 && target !== undefined && shieldBlock(ctx, target) ? ctx.skill.shieldFlank : 0;
+  let side = ctx.memory.strafe.still && round === 0 ? 0 : ctx.memory.strafe.sign * Math.max(ctx.skill.footwork * (mode === 'Pressure' ? 0.5 : 1), round);
   const tangent = (s: number): Vec2 => ({ x: -toward.z * s, z: toward.x * s });
   const flank = team !== null && ctx.memory.strafe.flank;
   if (flank && team.slot !== null) {
