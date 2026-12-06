@@ -30,9 +30,9 @@ export function traitorCards(match: MatchState, me: number, tuning: TuningData):
   const prefabs = floorLooks(floor.delver, seed, run.floor).filter((p) => (counts[p] ?? 0) > 0 || p === chosen);
   const cards: TroopCard[] = prefabs.slice(0, 9).map((p, i) => {
     const prefab = floor.delver.troops[p]!;
-    return { key: String(i + 1), troop: p, name: prefab.name, weapon: prefab.weapon, left: counts[p] ?? 0, chosen: chosen === p };
+    return { key: String(i + 1), troop: p, name: prefab.name, left: counts[p] ?? 0, chosen: chosen === p };
   });
-  cards.push({ key: '0', troop: -1, name: 'Any', weapon: 'any weapon', left: counts.reduce((a, b) => a + b, 0), chosen: chosen < 0 || !cards.some((c) => c.chosen) });
+  cards.push({ key: '0', troop: -1, name: 'Any', left: counts.reduce((a, b) => a + b, 0), chosen: chosen < 0 || !cards.some((c) => c.chosen) });
   return cards;
 }
 
@@ -85,6 +85,8 @@ export class TraitorChoice {
     private readonly scene: THREE.Scene,
     /** Asks for the enemy type (Intent `troop`). */
     private readonly ask: (troop: number) => void,
+    /** A picture of an enemy of a Prefab (its impostor's), or undefined while there is none yet. */
+    private readonly portrait: (prefab: number) => string | undefined = () => undefined,
   ) {
     this.layer.className = 'hud';
     this.layer.append(this.cards.root);
@@ -107,7 +109,7 @@ export class TraitorChoice {
   update(tuning: TuningData, before: SimState, curr: MatchState, me: number, alpha: number, seconds: number, camera: THREE.PerspectiveCamera, yaw: number, collider?: CameraCollider): boolean {
     this.time += seconds;
     this.shown = traitorCards(curr, me, tuning);
-    this.cards.draw(this.shown);
+    this.cards.draw(this.shown && this.shown.map((c) => (c.troop < 0 ? c : { ...c, image: this.portrait(c.troop) })));
     const lock = traitorLockIn(curr, me, tuning, alpha);
     if (!lock) {
       this.mark.hide();

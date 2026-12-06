@@ -61,7 +61,7 @@ describe("a Delver traitor's choice of what it comes back as", () => {
     cards.forEach((c) => expect(c.left).toBeGreaterThan(0));
     const types = cards.slice(0, -1);
     expect(types.length).toBeGreaterThan(0);
-    types.forEach((c, i) => expect(c).toMatchObject({ key: String(i + 1), name: short.delver.troops[c.troop]!.name, weapon: short.delver.troops[c.troop]!.weapon, chosen: false }));
+    types.forEach((c, i) => expect(c).toMatchObject({ key: String(i + 1), name: short.delver.troops[c.troop]!.name, chosen: false }));
     expect(cards.at(-1)!.left).toBe(types.reduce((a, c) => a + c.left, 0));
     expect(cardKey('Digit1', cards)).toBe(types[0]);
     expect(cardKey('Numpad0', cards)).toBe(cards.at(-1));

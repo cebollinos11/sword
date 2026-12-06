@@ -122,8 +122,8 @@ export function troopCards(state: SimState, me: number, battle: BattleTuning): T
   if (!canChooseTroop(state, me, battle) || playerStatus(state, me) !== 'Fallen') return null;
   const chosen = state.crowd!.players[me]!.troop ?? -1;
   const left = takeoverTroops(state, me, battle);
-  const cards: TroopCard[] = battle.troops.slice(0, 9).map((t, k) => ({ key: String(k + 1), troop: k, name: t.name, weapon: t.weapon, left: left[k] ?? 0, chosen: chosen === k }));
-  cards.push({ key: '0', troop: -1, name: 'Nearest', weapon: 'any weapon', left: left.reduce((a, b) => a + b, 0), chosen: chosen < 0 });
+  const cards: TroopCard[] = battle.troops.slice(0, 9).map((t, k) => ({ key: String(k + 1), troop: k, name: t.name, left: left[k] ?? 0, chosen: chosen === k }));
+  cards.push({ key: '0', troop: -1, name: 'Nearest', left: left.reduce((a, b) => a + b, 0), chosen: chosen < 0 });
   return cards;
 }
 
@@ -225,6 +225,8 @@ export class BattleHud {
   private readonly troops = new TroopChoice('Come back as…');
   /** A Troop card was clicked or tapped (an index into `battle.troops`, or -1 for the nearest ally). */
   onTroop: (troop: number) => void = () => {};
+  /** A picture of a Troop's Soldier for its card (its impostor's), or undefined while there is none yet. */
+  troopImage: (troop: number) => string | undefined = () => undefined;
   private frames = 0;
   private statsAt = 0;
 
@@ -338,7 +340,8 @@ export class BattleHud {
       status === 'Out' ? 'Out: your army has no soldiers left' : status === 'Fallen' ? (countdown ? `Fallen: back in the fight in ${Math.ceil(countdown.seconds)} s` : 'Fallen: taking over a soldier…') : record && record.soldier >= 0 ? `A soldier of your army · ${record.kills} kills` : `You · ${record?.kills ?? 0} kills`;
     this.hpFill.style.width = `${Math.max(0, (hp / max) * 100).toFixed(1)}%`;
     this.hpText.textContent = `${Math.ceil(hp)} / ${max}`;
-    this.troops.draw(troopCards(duel, me, this.battle));
+    const cards = troopCards(duel, me, this.battle);
+    this.troops.draw(cards && cards.map((c) => (c.troop < 0 ? c : { ...c, image: this.troopImage(c.troop) })));
     if (this.mapShown) this.minimap.draw(duel, me, this.sites.objectives);
     this.frames++;
     const now = performance.now();

@@ -1,17 +1,21 @@
 /**
  * The choice of what a Player comes back as, drawn as a row of cards over the HUD (render only): a fallen Player in a Battle chooses its Troop
  * (`troopCards`, `battleHud.ts`), a watching Delver traitor the enemy type it takes over next (`traitorCards`, `traitorChoice.ts`). Each card
- * has its key (a number key picks it), its name, its Weapon and how many are left; a click or tap picks it too.
+ * shows a picture of the Soldier (its impostor's, `portraitImage`: its Body and Weapon say what it is), its name and its key (a number key picks
+ * it; a click or tap too), dimmed when none of it is left. The card for whichever is to hand shows a question mark.
  */
 
-/** One card of the choice: its key, the value it asks for (Intent `troop`), its name and Weapon, how many are left, and whether it is the one chosen. */
+/**
+ * One card of the choice: its key, the value it asks for (Intent `troop`), its name, how many are left (none: dimmed), whether it is the one
+ * chosen, and its picture (a data URL; absent: none yet, or the card for whichever is to hand).
+ */
 export interface TroopCard {
   readonly key: string;
   readonly troop: number;
   readonly name: string;
-  readonly weapon: string;
   readonly left: number;
   readonly chosen: boolean;
+  readonly image?: string;
 }
 
 /**
@@ -28,12 +32,16 @@ export const TROOP_CHOICE_CSS = `
 .battle-troops[hidden] { display: none; }
 .battle-troops-title { font-size: 1.3rem; }
 .battle-troops-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; max-width: calc(100vw - 2rem); }
-.battle-troop { min-width: 6.5rem; padding: 0.3rem 0.6rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 0.1rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
-.battle-troop b { font-size: 1.3rem; font-weight: 400; }
-.battle-troop span { font-size: 1.1rem; opacity: 0.8; }
+.battle-troop { position: relative; width: 6.5rem; padding: 0.3rem 0.3rem 0.25rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
+.battle-troop-pic { width: 100%; height: 7rem; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(ellipse at 50% 85%, #ffffff14, transparent 70%); }
+.battle-troop-pic img { max-width: 100%; max-height: 100%; image-rendering: pixelated; }
+.battle-troop-pic.any { align-items: center; font-family: var(--font-display); font-size: 3rem; opacity: 0.7; }
+.battle-troop-key { position: absolute; top: 0.15rem; left: 0.35rem; font-size: 1.2rem; }
+.battle-troop b { font-size: 1.2rem; font-weight: 400; text-align: center; line-height: 1.05; }
 .battle-troop.chosen { border-color: #e8c547; box-shadow: inset var(--px) var(--px) 0 #e8c547; }
+.battle-troop.chosen .battle-troop-key { color: #e8c547; }
 .battle-troop.none { opacity: 0.45; }
-@media (max-width: 640px) { .battle-troops { top: 6rem; bottom: auto; width: calc(100vw - 2rem); } .battle-troop { min-width: 0; flex: 1 1 28%; padding: 0.3rem 0.45rem; } }
+@media (max-width: 640px) { .battle-troops { top: 6rem; bottom: auto; width: calc(100vw - 2rem); } .battle-troop { width: auto; flex: 1 1 22%; } .battle-troop-pic { height: 4.5rem; } }
 `;
 
 /** The cards, under a title, hidden while there is no choice to make; rebuilt only when they change. */
@@ -56,7 +64,7 @@ export class TroopChoice {
 
   /** Show `cards` (hidden for null). */
   draw(cards: readonly TroopCard[] | null): void {
-    const drawn = cards ? cards.map((c) => `${c.troop}|${c.name}|${c.left}|${c.chosen ? 1 : 0}`).join() : '';
+    const drawn = cards ? cards.map((c) => `${c.key}|${c.troop}|${c.name}|${c.left > 0 ? 1 : 0}|${c.chosen ? 1 : 0}|${c.image?.length ?? 0}`).join() : '';
     if (drawn === this.drawn) return;
     this.drawn = drawn;
     this.root.hidden = !cards;
@@ -66,13 +74,21 @@ export class TroopChoice {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `battle-troop${c.chosen ? ' chosen' : ''}${c.left === 0 ? ' none' : ''}`;
+        card.title = c.name;
+        const pic = document.createElement('div');
+        pic.className = `battle-troop-pic${c.troop < 0 ? ' any' : ''}`;
+        if (c.image) {
+          const img = document.createElement('img');
+          img.src = c.image;
+          img.alt = c.name;
+          pic.append(img);
+        } else if (c.troop < 0) pic.textContent = '?';
+        const key = document.createElement('span');
+        key.className = 'battle-troop-key';
+        key.textContent = c.key;
         const name = document.createElement('b');
-        name.textContent = `${c.key} · ${c.name}`;
-        const weapon = document.createElement('span');
-        weapon.textContent = c.weapon;
-        const left = document.createElement('span');
-        left.textContent = c.left === 0 ? 'none left' : `${c.left} left`;
-        card.append(name, weapon, left);
+        name.textContent = c.name;
+        card.append(pic, key, name);
         card.addEventListener('click', () => this.onPick(c.troop));
         return card;
       }),
