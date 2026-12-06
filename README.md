@@ -16,7 +16,7 @@ Sword dueling game
 | C (hold) | Crouch |
 | F | Kick |
 | E (hold) | Throw a dagger: hold to draw it back, let go to throw |
-| R | Sheathe your Weapon to walk faster (you cannot Attack or Block), or Draw it again |
+| Left Shift | Sheathe your Weapon to run (you cannot Attack or Block), or Draw it again |
 | Q | Feint, during a Wind-up, into the Direction you last moved |
 | Esc | Menu (frees the mouse) |
 

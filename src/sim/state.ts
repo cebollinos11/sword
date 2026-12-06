@@ -160,13 +160,13 @@ export interface ThrowAction {
 /**
  * A Sheathe: the sword hand puts the Weapon away in its slot (the hip or the back, Weapon `sheathe.slot`), driven by the slot's Sheathe
  * Motion. The Weapon leaves the hand at the Motion's `swap` marker, and from that Tick on the Fighter is Sheathed (`FighterState.sheathed`).
- * Committed: the Fighter can walk (at its drawn speed), turn and crouch, but not Jump, Kick, Throw, Attack, Block or cancel.
+ * Committed: the Fighter can walk (speeding up evenly from its drawn speed to its Sheathed speed, reached as it ends), turn and crouch, but not Jump, Kick, Throw, Attack, Block or cancel.
  */
 export interface SheatheAction {
   readonly kind: 'Sheathe';
 }
 
-/** A Draw: the reverse of a Sheathe, by the slot's Draw Motion. The Weapon is back in the hand from its `swap` marker on. Committed like a Sheathe. */
+/** A Draw: the reverse of a Sheathe, by the slot's Draw Motion. The Weapon is back in the hand from its `swap` marker on. Committed like a Sheathe, but it walks at the drawn speed from its first Tick. */
 export interface DrawAction {
   readonly kind: 'Draw';
 }
