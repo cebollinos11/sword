@@ -29,6 +29,7 @@ import { MatchAnnouncer } from './announcer';
 import { LoadingBar, WARM_UP_DETAIL } from './loadingBar';
 import { fighterBodies, fightCentre, lerpPosition } from './framing';
 import { FloorScreen } from './floorScreen';
+import { TraitorChoice } from './traitorChoice';
 import { tickEffects, type Frame, type LobbyView, type MatchScreen, type Shell } from './screen';
 
 /** How long the final result stays on screen before the Lobby returns (seconds, cosmetic). */
@@ -153,6 +154,11 @@ export class DuelScreen implements MatchScreen {
   private readonly warmed = new Set<string>();
   /** A Run's Floor: its Crowd, its party. Null in a Match of Duels. */
   private readonly floor: FloorScreen | null;
+  /** A Delver traitor's choice of what it comes back as, and the view of its next takeover (docs/plans/delver.md, Stage 8a); made on its first frame as one. */
+  private traitorChoice: TraitorChoice | null = null;
+  private readonly onKey = (e: KeyboardEvent): void => {
+    if (!e.repeat) this.traitorChoice?.key(e.code);
+  };
 
   constructor(
     private readonly shell: Shell,
@@ -167,6 +173,7 @@ export class DuelScreen implements MatchScreen {
   ) {
     this.kind = run ? 'floor' : 'duel';
     this.floor = run ? new FloorScreen(shell, tuning, names, driver) : null;
+    if (run) addEventListener('keydown', this.onKey);
   }
 
   start(state: MatchState | null): void {
@@ -247,6 +254,7 @@ export class DuelScreen implements MatchScreen {
         renderer.impacts.onTick(m.tick, m.duel);
       }
       const { camera } = tuning;
+      this.traitorChoice?.hide();
       firstPerson.reset();
       firstPerson.apply(renderer.camera, null, shot.centre, 0, 0);
       renderer.setFirstPerson(-1);
@@ -259,7 +267,12 @@ export class DuelScreen implements MatchScreen {
       const spectating = (fallen || waiting) && curr.duel.duel.status === 'Fighting';
       // In a Run, a watcher follows one living party Fighter, the next once it falls, orbiting it (turned with the mouse).
       const followed = floor ? floor.follow(spectating, curr, me) : -1;
-      if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
+      // A watching traitor: the cards to choose the enemy type it comes back as, then the Soldier it will take, marked, the camera on it.
+      if (traitor && !this.traitorChoice) this.traitorChoice = new TraitorChoice(shell.container, renderer.scene, (troop) => local.askTroop(troop), (prefab) => floor?.portrait(prefab));
+      const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, frozen ? 0 : elapsed, renderer.camera, yaw, renderer.collider) ?? false;
+      if (onTarget) {
+        // (The traitor's view placed the camera.)
+      } else if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
       // Fallen while the team fights on: orbit the fight instead of staring at the floor.
       else if (spectating && fallen) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha), yaw, renderer.collider);
       else if (spectating) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha, 0), yaw, renderer.collider);
@@ -302,6 +315,9 @@ export class DuelScreen implements MatchScreen {
 
   leave(curr: MatchState): void {
     this.stopSteps();
+    removeEventListener('keydown', this.onKey);
+    this.traitorChoice?.dispose();
+    this.traitorChoice = null;
     this.floor?.leave();
     this.warm?.drop();
     this.driver.close?.();

@@ -6,7 +6,7 @@ import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
 /** Bumped whenever the wire format changes; peers with different protocols refuse each other. */
-export const PROTOCOL_VERSION = 45;
+export const PROTOCOL_VERSION = 46;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -1126,7 +1126,7 @@ function traitorSeats(x: unknown, path: string): void {
   v.length(list, path, 1, MAX_TEAM_SIZE);
 }
 
-/** A Delver Run's traitors' records (`RunState.traitors`): one per traitor of `seats` (none: absent), each a Soldier or -1 and the counts whole. */
+/** A Delver Run's traitors' records (`RunState.traitors`): one per traitor of `seats` (none: absent), each a Soldier or -1, the counts whole, and its chosen Prefab and locked Soldier where it has them. */
 function traitorRecords(x: unknown, path: string, seats: unknown): void {
   if (seats === undefined) return void v.absent(x, path);
   const n = (seats as unknown[]).length;
@@ -1135,6 +1135,9 @@ function traitorRecords(x: unknown, path: string, seats: unknown): void {
     v.int(o.soldier, v.at(p, 'soldier'), -1);
     v.int(o.warband, v.at(p, 'warband'), -1, MAX_WARBANDS - 1);
     for (const key of ['deaths', 'floorDeaths', 'taken', 'next', 'kills']) tick(o[key], v.at(p, key));
+    // The enemy type it chose (a Prefab of `delver.troops`) and the Soldier locked in for its next takeover (-1: none to be had).
+    v.optional(o.prefab, v.at(p, 'prefab'), (t, q) => v.int(t, q, 0, MAX_FLOOR_TROOPS - 1));
+    v.optional(o.target, v.at(p, 'target'), (t, q) => v.int(t, q, -1));
     trueIfThere(o.away, v.at(p, 'away'));
   });
   v.length(list, path, n, n);

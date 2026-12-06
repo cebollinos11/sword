@@ -113,7 +113,9 @@ export interface Intent {
   /**
    * In a Battle, the Troop (an index into `battle.troops`) a fallen Player chooses to come back as, or -1 for whichever ally is nearest a spawn
    * (absent = no change). Acted on only while the Player's Fighter lies fallen, before `battle.takeover.pickSeconds` (`stepBubbles`); the choice is
-   * kept for later falls. An index with no Troop is ignored.
+   * kept for later falls. An index with no Troop is ignored. In a Delver Run, a traitor's choice of the enemy type it comes back as: a Prefab (an
+   * index into `delver.troops`), or -1 for any; acted on only while it watches, before its next Soldier is locked in (`stepTraitors`), and kept
+   * for later falls and Floors.
    */
   readonly troop?: number;
 }

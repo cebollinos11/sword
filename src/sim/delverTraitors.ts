@@ -5,7 +5,10 @@
  * every one of them by walking (`traitorPick`, seeded): the Soldier leaves its Warband and is the traitor's Fighter, in its Troop's Body, Weapon,
  * Mods, HP and Size, until it falls. With no such Soldier, it takes any living non-Boss Warband Soldier instead
  * (`traitorFallback`), one already fighting the party included (its Pool slot freed). Then it dies at once, back in its Warband (whose wipe counts it), and the traitor
- * watches again for longer (the wait resets on each new Floor). A traitor has no Bubble, takes no pickup, fire or Stairs (those are the party Players'), and never takes the Boss.
+ * watches again for longer (the wait resets on each new Floor). While it watches it may choose the enemy type (a Prefab of `delver.troops`) it comes
+ * back as (Intent `troop`, kept in `prefab` from one fall and Floor to the next): until `delver.traitor.lockSeconds` before the takeover, when the
+ * Soldier it will take is locked in (`target`, which its view flies to); a Soldier of that type is taken out of sight and reach, else in sight, and
+ * only with none of it left any type. A traitor has no Bubble, takes no pickup, fire or Stairs (those are the party Players'), and never takes the Boss.
  * Its records are plain Run state (`RunState.traitors`), hashed and rolled back. Pure.
  */
 import type { TuningData } from '../tuning';
@@ -19,6 +22,7 @@ import { runPick } from './runPick';
 import { inDuel } from './duel';
 import type { MatchConfig } from './match';
 import type { SimEvent } from './events';
+import type { Intent } from './intent';
 import type { FighterState, SimState } from './state';
 import { BOSS } from './warband';
 
@@ -38,6 +42,16 @@ export interface TraitorState {
   readonly next: number;
   /** Party Fighters felled by its Fighter's blow. */
   readonly kills: number;
+  /**
+   * The enemy type (an index into `delver.troops`, a Prefab) it chose to come back as (Intent `troop`), kept from one fall and Floor to the next.
+   * Absent: any type.
+   */
+  readonly prefab?: number;
+  /**
+   * The Soldier (Crowd index) locked in for its next takeover, from `delver.traitor.lockSeconds` before it until it takes over (or finds none to);
+   * -1 when none was to be had then. Absent otherwise: while it may still choose. Taken over unless it no longer fits the pick, then picked again.
+   */
+  readonly target?: number;
   /** Set once an AI Takeover took it (it left): it takes over no more Soldiers. */
   readonly away?: true;
 }
@@ -73,7 +87,28 @@ export function freshTraitors(tuning: TuningData, config: Pick<MatchConfig, 'tra
 
 /** The records on entering a new Floor: the Soldiers went with the old Floor; each watches its first delay again from Tick 0 (its wait resets). */
 export function traitorsOnFloor(tuning: TuningData, records: readonly TraitorState[]): readonly TraitorState[] {
-  return records.map((r) => ({ ...r, soldier: -1, warband: -1, floorDeaths: 0, next: respawnTicks(tuning, 0) }));
+  return records.map(({ target: _old, ...r }) => ({ ...r, soldier: -1, warband: -1, floorDeaths: 0, next: respawnTicks(tuning, 0) }));
+}
+
+/** The Prefab (an index into `delver.troops`) Soldier `s` of a Floor's Crowd is one of, or -1. */
+export function soldierPrefab(battle: TuningData['battle'], crowd: Pick<CrowdState, 'troop'>, s: number): number {
+  return battle.troops[crowd.troop[s] ?? 0]?.prefab ?? -1;
+}
+
+/** The Ticks before a takeover at which its Soldier is locked in (`delver.traitor.lockSeconds`). */
+const lockTicks = (tuning: TuningData): number => secondsToTicks(tuning.delver.traitor.lockSeconds);
+
+/** Whether traitor record `r`, its slot's Fighter `f`, watches (holds no Soldier standing in the Duel). */
+const watches = (f: FighterState): boolean => !inDuel(f) || f.death !== undefined;
+
+/**
+ * Whether traitor `j` may still choose the enemy type it comes back as (Intent `troop`) in `duel`: it plays, watches, and its next Soldier is not
+ * yet locked in (`TraitorState.target`).
+ */
+export function canChooseTraitorPrefab(duel: SimState, config: Pick<MatchConfig, 'teams'>, j: number): boolean {
+  const r = duel.delver?.traitors?.[j];
+  const f = duel.fighters[traitorSlot(config, j)];
+  return !!r && !!f && !r.away && r.target === undefined && watches(f);
 }
 
 /** The slots of the traitors still playing (not away), which the Bubbles never hand out. */
@@ -145,13 +180,80 @@ export function traitorFallback(duel: SimState): number[] {
 }
 
 /**
- * The Soldier traitor `j` takes over now, picked by (Run seed, Floor, traitor, takeover count): one of `traitorCandidates`, else (none out of
- * the party's sight and reach) one of `traitorFallback`; -1 with neither.
+ * The Soldiers a traitor who chose Prefab `prefab` (undefined: any type) picks among now, in Crowd order: those of that Prefab in
+ * `traitorCandidates`, else (none out of the party's sight and reach) in `traitorFallback`; with none of it left (or none chosen), any of
+ * `traitorCandidates`, else of `traitorFallback`. Empty with none at all.
  */
-export function traitorPick(tuning: TuningData, duel: SimState, party: number, seed: number, floor: number, j: number, taken: number): number {
-  let candidates = traitorCandidates(tuning, duel, party);
-  if (candidates.length === 0) candidates = traitorFallback(duel);
-  return candidates.length === 0 ? -1 : candidates[runPick(seed, floor, PICK_SLOT + j, PICK_SALT + taken, candidates.length)]!;
+export function traitorPool(tuning: TuningData, duel: SimState, party: number, prefab?: number): number[] {
+  const candidates = traitorCandidates(tuning, duel, party);
+  const fallback = traitorFallback(duel);
+  if (prefab !== undefined) {
+    const own = (list: number[]) => list.filter((s) => soldierPrefab(tuning.battle, duel.crowd!, s) === prefab);
+    const hidden = own(candidates);
+    if (hidden.length > 0) return hidden;
+    const seen = own(fallback);
+    if (seen.length > 0) return seen;
+  }
+  return candidates.length > 0 ? candidates : fallback;
+}
+
+/**
+ * The Soldier traitor `j` takes over now, picked from `traitorPool` (for the Prefab it chose) by (Run seed, Floor, traitor, takeover count); -1 with
+ * none.
+ */
+export function traitorPick(tuning: TuningData, duel: SimState, party: number, seed: number, floor: number, j: number, taken: number, prefab?: number): number {
+  const pool = traitorPool(tuning, duel, party, prefab);
+  return pool.length === 0 ? -1 : pool[runPick(seed, floor, PICK_SLOT + j, PICK_SALT + taken, pool.length)]!;
+}
+
+/**
+ * The Soldier traitor `j` takes over at its takeover: the one locked in (`target`) while it is still in `traitorPool` (alive, not seen when a
+ * hidden one of its type is to be had), else a new `traitorPick`; -1 with none.
+ */
+function takeoverPick(tuning: TuningData, duel: SimState, party: number, seed: number, floor: number, j: number, r: TraitorState): number {
+  const pool = traitorPool(tuning, duel, party, r.prefab);
+  if (r.target !== undefined && r.target >= 0 && pool.includes(r.target)) return r.target;
+  return pool.length === 0 ? -1 : pool[runPick(seed, floor, PICK_SLOT + j, PICK_SALT + r.taken, pool.length)]!;
+}
+
+/**
+ * The Soldier traitor `j` will take over, for its view (which flies to it before the takeover): the one locked in while it is still alive in the
+ * pick, else the one it would take now; -1 while none is locked in (it may still choose), with none to take, or when it is no watching traitor.
+ */
+export function traitorTarget(duel: SimState, config: Pick<MatchConfig, 'teams' | 'arena'>, tuning: TuningData, seed: number, floor: number, j: number): number {
+  const r = duel.delver?.traitors?.[j];
+  const f = duel.fighters[traitorSlot(config, j)];
+  if (!r || !f || r.away || r.target === undefined || !watches(f) || !duel.crowd) return -1;
+  return takeoverPick(tuning, duel, config.teams.length, seed, floor, j, r);
+}
+
+/**
+ * How many Soldiers of each Prefab (an index into `delver.troops`) a traitor could take over now, seen or not, the Boss never: for its view's choice.
+ */
+export function traitorPrefabCounts(tuning: TuningData, duel: SimState): number[] {
+  const counts = tuning.delver.troops.map(() => 0);
+  if (!duel.crowd) return counts;
+  for (const s of traitorFallback(duel)) {
+    const p = soldierPrefab(tuning.battle, duel.crowd, s);
+    if (p >= 0 && p < counts.length) counts[p]!++;
+  }
+  return counts;
+}
+
+/** Each traitor's choice of the enemy type it comes back as, from its Intent `troop` (`TraitorState.prefab`): taken while `canChooseTraitorPrefab`, -1 clearing it, an index with no Prefab ignored. */
+function choosePrefabs(duel: SimState, records: readonly TraitorState[], config: Pick<MatchConfig, 'teams'>, tuning: TuningData, intents: readonly (Intent | undefined)[]): readonly TraitorState[] {
+  let out: TraitorState[] | null = null;
+  records.forEach((r, j) => {
+    const k = traitorSlot(config, j);
+    const asked = intents[k]?.troop;
+    if (asked === undefined || !Number.isInteger(asked) || asked < -1 || asked >= tuning.delver.troops.length || (r.prefab ?? -1) === asked) return;
+    const f = duel.fighters[k];
+    if (r.away || r.target !== undefined || !f || !watches(f)) return;
+    const { prefab: _old, ...rest } = r;
+    out ??= records.slice();
+    out[j] = asked < 0 ? rest : { ...rest, prefab: asked };
+  });
+  return out ?? records;
 }
 
 /** A mutable copy of the Crowd's arrays a traitor's step writes. */
@@ -160,12 +262,24 @@ function editable(crowd: CrowdState) {
 }
 
 /**
- * The traitors' step for the Tick about to be stepped (`duel.tick + 1`), before the Bubbles: a traitor's Fighter that fell kills its Soldier
- * (where it fell, back in its Warband) and starts its wait; a watching traitor whose wait is over takes over the Soldier `traitorPick` gives (or,
- * finding none, looks again each second after `next`, which stays put: the HUD then reads that it is looking, not a countdown stuck at 1 s). `duel` and `records` themselves when nothing changes.
+ * The traitors' step for the Tick about to be stepped (`duel.tick + 1`), before the Bubbles: a watching traitor's Intent `troop` chooses the enemy
+ * type it comes back as (`choosePrefabs`); a traitor's Fighter that fell kills its Soldier (where it fell, back in its Warband) and starts its wait;
+ * a watching traitor `lockSeconds` from its takeover locks in the Soldier `traitorPick` gives (`target`); one whose wait is over takes over that
+ * Soldier, or the one `traitorPick` gives now if it no longer fits (or, finding none, looks again each second after `next`, which stays put: the HUD
+ * then reads that it is looking, not a countdown stuck at 1 s). `duel` and `records` themselves when nothing changes.
  */
-export function stepTraitors(duel: SimState, records: readonly TraitorState[], config: Pick<MatchConfig, 'teams' | 'traitors' | 'arena'>, tuning: TuningData, seed: number, floor: number): { duel: SimState; records: readonly TraitorState[] } {
+export function stepTraitors(
+  duel: SimState,
+  before: readonly TraitorState[],
+  config: Pick<MatchConfig, 'teams' | 'traitors' | 'arena'>,
+  tuning: TuningData,
+  seed: number,
+  floor: number,
+  intents: readonly (Intent | undefined)[] = [],
+): { duel: SimState; records: readonly TraitorState[] } {
+  const records = choosePrefabs(duel, before, config, tuning, intents);
   const tick = duel.tick + 1;
+  const lock = lockTicks(tuning);
   const party = config.teams.length;
   let fighters: FighterState[] | null = null;
   let crowd: ReturnType<typeof editable> | null = null;
@@ -199,10 +313,17 @@ export function stepTraitors(duel: SimState, records: readonly TraitorState[], c
       e.crowd.engage[s] = 0;
       if (r.warband >= 0) e.crowd.squad[s] = r.warband;
       next = { ...r, deaths: r.deaths + 1, floorDeaths: r.floorDeaths + 1, next: f.death.tick + respawnTicks(tuning, r.floorDeaths) };
-    } else if ((!inDuel(f) || f.death !== undefined) && tick >= r.next && (tick - r.next) % secondsToTicks(RETRY_SECONDS) === 0) {
-      // Watching, its wait over: a takeover, out of the party's sight and reach.
+    } else if (watches(f) && r.target === undefined && tick < r.next && tick >= r.next - lock) {
+      // Watching, its takeover near: the Soldier it will take is locked in (its view flies there), the choice of type over.
       const view = fighters || crowd ? { ...duel, fighters: fighters ?? duel.fighters, crowd: crowd ?? duel.crowd! } : duel;
-      const s = traitorPick(tuning, view, party, seed, floor, j, r.taken);
+      next = { ...r, target: traitorPick(tuning, view, party, seed, floor, j, r.taken, r.prefab) };
+    } else if (watches(f) && tick >= r.next && (tick - r.next) % secondsToTicks(RETRY_SECONDS) === 0) {
+      // Watching, its wait over: a takeover, of the Soldier locked in if it still fits the pick.
+      const view = fighters || crowd ? { ...duel, fighters: fighters ?? duel.fighters, crowd: crowd ?? duel.crowd! } : duel;
+      const s = takeoverPick(tuning, view, party, seed, floor, j, r);
+      const { target: _locked, ...free } = r;
+      // None to take: it looks again each second, and may choose again meanwhile.
+      if (s < 0 && r.target !== undefined) next = free;
       if (s >= 0) {
         const e = edit();
         // A Soldier already promoted (the fallback): it stands where its Fighter is, with its HP, and that Pool slot is freed.
@@ -223,7 +344,7 @@ export function stepTraitors(duel: SimState, records: readonly TraitorState[], c
         const warband = e.crowd.squad[s]!;
         e.crowd.slot[s] = k;
         e.crowd.squad[s] = -1;
-        next = { ...r, soldier: s, warband, taken: r.taken + 1 };
+        next = { ...free, soldier: s, warband, taken: r.taken + 1 };
       }
     }
     if (next !== r) {
