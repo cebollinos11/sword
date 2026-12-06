@@ -68,6 +68,17 @@ describe('soundCues', () => {
     expect(weight('Arming Sword')).toBeGreaterThanOrEqual(0);
   });
 
+  it("armour clangs as it soaks a Hit (and a soaked Heavy Blow knocks nobody down), and clangs at full strength as it breaks (Poise)", () => {
+    const point = { x: 0, y: 1, z: 0 };
+    const heavy = { type: 'Hit', attacker: 0, defender: 1, direction: 'Left', zone: 'torso', point, bladeSpeed: 9, head: true, heavy: true, damage: 20 } as const;
+    const soaked = soundCues([heavy, { type: 'Poise', fighter: 1, point, left: 1, max: 3, broken: false }]);
+    expect(soaked.map((c) => c.sound)).toEqual(['Hit', 'Block']);
+    expect(soaked[1]).toMatchObject({ defender: 1, strength: 0.6, at: point });
+    const broken = soundCues([heavy, { type: 'Poise', fighter: 1, point, left: 0, max: 3, broken: true }]);
+    expect(broken.map((c) => c.sound)).toEqual(['Hit', 'Knockdown', 'Block']);
+    expect(broken[2]).toMatchObject({ strength: 1 });
+  });
+
   it('a Chamber clashes, a Feint flicks, a Kick that fells knocks down, a shaft whacks, and the Duel ending sounds', () => {
     const point = { x: 0, y: 1, z: 0 };
     expect(

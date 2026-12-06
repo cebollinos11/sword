@@ -8,7 +8,7 @@
  *   - never mutate an input state
  * The purity test (purity.test.ts) enforces the first two mechanically.
  */
-export { fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type StoredMods } from './mods';
+export { fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, poiseOf, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryRef } from './intent';
 export { addItem, canChangeInventory, canUseConsumable, consumableOf, commonItem, dropItem, equipItem, holdInventory, inventoryMods, inventorySees, isConsumable, slotKind, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type Item } from './inventory';
@@ -42,6 +42,7 @@ export type {
   SoldierRole,
   SheatheAction,
   Slide,
+  PoiseSpent,
   Slow,
   StaggerAction,
   StaggerCause,
@@ -52,8 +53,9 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, LandEvent, SheathedEvent, SimEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, LandEvent, PoiseEvent, SheathedEvent, SimEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
+export { armoured, poiseLeft } from './poise';
 export { CROUCHED } from './gait';
 export { arenaOf } from './arena';
 export { blockedAt, deadlyGround, groundBelow, onSurface, surfaceHeight, surfacesAt, wallCrossing, wallHit, type Ground } from './ground';

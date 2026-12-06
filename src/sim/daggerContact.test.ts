@@ -89,9 +89,17 @@ describe('Dagger Hit', () => {
     expect(walked.filter((w) => w.slowed).length).toBeGreaterThan(60);
     for (const w of walked) expect(w.step).toBeCloseTo(w.slowed ? unit * dagger.slowFactor : unit, 6);
     expect(s.fighters[1]!.slow).toBeUndefined();
-    // Exactly slowTicks Ticks after the Hit Tick the Slow is gone, and not a Tick sooner.
+    // Exactly slowTicks Ticks after the Hit Tick (plus the Hit-stop freeze, which holds the timer too) the Slow is gone, and not a Tick sooner.
     const lastSlowed = walked.filter((w) => w.slowed).pop()!;
-    expect(lastSlowed.tick).toBe(dagger.slowTicks);
+    expect(lastSlowed.tick).toBe(dagger.slowTicks + (fighter.hitStop?.hit ?? 0));
+  });
+
+  it("freezes the struck Fighter (not the thrower) for Hit-stop's `hit` Ticks", () => {
+    let s = lineup([5], [0, 1]);
+    s = tick(withDagger(s, dartAt(s, 1)));
+    expect(find(s, 'DaggerHit')).toBeDefined();
+    expect(s.fighters[1]!.hitStop).toEqual({ ticks: fighter.hitStop!.hit });
+    expect(s.fighters[0]!.hitStop).toBeUndefined();
   });
 
   it('restarts the timer on a second Hit and does not slow further', () => {

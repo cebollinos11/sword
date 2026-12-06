@@ -59,14 +59,15 @@ export interface Observation {
  * The ways a Defence plan meets an Attack (`DefencePlan.kind`). The one list: the resync validator (`src/net/messages.ts`)
  * reads it too, so a new kind cannot be left out there.
  */
-export const DEFENCE_KINDS = ['Block', 'Duck', 'Chamber', 'Outpace', 'Back', 'None'] as const;
+export const DEFENCE_KINDS = ['Block', 'Duck', 'Chamber', 'Outpace', 'Back', 'None', 'Soak'] as const;
 
 export type DefenceKind = (typeof DEFENCE_KINDS)[number];
 
 /**
  * How it means to meet one enemy Attack (rolled once, so a mistake sticks): Block it in `direction`, Crouch
  * under it (Duck), attack into it on Tick `pressAt` (Chamber), swing on with its own faster Attack (Outpace), step
- * out of a spin's reach (Back), or not at all (None: its `defendRate` missed, so it carries on with its own plan).
+ * out of a spin's reach (Back), or not at all (None: its `defendRate` missed, so it carries on with its own plan; Soak: its armour's Poise
+ * would outlast the Hit, so it swings back into it, re-planned once the Poise no longer would).
  */
 export interface DefencePlan {
   readonly attacker: number;

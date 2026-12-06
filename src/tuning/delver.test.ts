@@ -128,7 +128,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ]);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
     expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
-    // The roster pass (docs/plans/enemy-behaviours.md, Stage 6): each Prefab's plain Variants' Style and Quirks; the Bosses keep their own Style and no Quirks.
+    // The roster pass (docs/plans/enemy-behaviours.md, Stage 6): each Prefab's plain Variants' Style and Quirks (the armoured Flagellant and Tin Man Armored); the Bosses keep their own Style.
     expect(troops.map((p) => [p.name, p.variants.filter((v) => !v.boss).map((v) => [v.style, ...(v.quirks ?? [])].join(' + '))])).toEqual([
       ['Sellsword', ['Balanced', 'Balanced', 'Balanced']],
       ['Bruiser', ['Reckless + Dumb', 'Reckless', 'Reckless']],
@@ -136,7 +136,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Acolyte', ['Defensive', 'Defensive', 'Defensive']],
       ['Fencer', ['Counter', 'Counter', 'Counter']],
       ['Halberdier', ['Balanced', 'Balanced', 'Balanced']],
-      ['Flagellant', ['Aggressive', 'Aggressive', 'Aggressive']],
+      ['Flagellant', ['Aggressive + Armored', 'Aggressive + Armored', 'Aggressive + Armored']],
       ['Lorekeeper', ['Chambermaster', 'Chambermaster', 'Chambermaster']],
       ['Squire', ['Defensive', 'Defensive + Hopper', 'Defensive + Hopper']],
       ['Revenant', ['Pack Hunter', 'Pack Hunter', 'Pack Hunter']],
@@ -145,7 +145,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Goblin', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
       ['Ork', ['Aggressive + Dumb + NoDaggers', 'Aggressive + NoDaggers', 'Aggressive + NoDaggers']],
       ['Ranger', ['Skirmisher', 'Skirmisher', 'Skirmisher']],
-      ['Tin Man', ['Defensive + Slow', 'Defensive + Slow', 'Defensive + Slow']],
+      ['Tin Man', ['Defensive + Slow + Armored', 'Defensive + Slow + Armored', 'Defensive + Slow + Armored']],
       ['Croc', ['Aggressive', 'Aggressive', 'Aggressive']],
       ['Vampiress', ['Showoff', 'Showoff', 'Showoff']],
       ['Goblin Halberdier', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
@@ -190,7 +190,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const boss = (i: number) => warbands[i]!.boss!;
     expect(warbands.map((t) => t.boss?.troop)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
     const variantOf = (b: (typeof warbands)[number]['boss']) => troops[b!.prefab]!.variants[b!.variant]!;
-    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: [], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: [], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     expect(troops[boss(0).prefab]!.body).toBe('uruk');
     expect(troops[boss(1).prefab]!.name).toBe('Fencer');
     expect(variantOf(boss(1))).toMatchObject({ name: 'Duelist', hp: 250, difficulty: 'Expert', style: 'Counter', relics: [] });
@@ -454,8 +454,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const [beginner, skilled, expert] = parsed.troops[1]!.variants;
     expect([beginner!.quirks, skilled!.quirks, expert!.quirks]).toEqual([['Dumb'], ['Hopper', 'Dumb'], ['Dumb']]);
     expect(parse(withPrefab(1, { quirks: ['Dumb'] }, 0, { quirks: [] })).troops[1]!.variants[0]).not.toHaveProperty('quirks');
-    // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6) have one; the Warden, a Prefab of its own, has none.
-    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Squire (Skilled)', 'Squire (Expert)', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)']);
+    // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6), the armoured ones' and the Bosses' (Juggernaut) have one.
+    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Duelist', 'Flagellant (Beginner)', 'Flagellant (Skilled)', 'Flagellant (Expert)', 'Squire (Skilled)', 'Squire (Expert)', 'Wraith Lord', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Warden', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)']);
   });
 
   it('takes its own parsed form back in', () => {

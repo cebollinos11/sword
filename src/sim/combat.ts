@@ -25,6 +25,7 @@ import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
 import { fighterTuning, modsOf } from './mods';
+import { armoured, spendPoise } from './poise';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
@@ -324,10 +325,17 @@ export function resolveDaggers(
       continue;
     }
     const damage = tuning.dagger.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * modsOf(defender).damageTaken;
-    emit({ type: 'DaggerHit', thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage });
+    emit({ type: 'DaggerHit', thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity });
     const hurt = out[c.defender]!;
-    const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage), slow: { ticks: tuning.dagger.slowTicks } };
-    rewardKill(out, d.owner, hurt.hp, wounded.hp, tuning);
+    const hurtNow = { ...hurt, hp: Math.max(0, hurt.hp - damage), slow: { ticks: tuning.dagger.slowTicks } };
+    rewardKill(out, d.owner, hurt.hp, hurtNow.hp, tuning);
+    // An armoured Fighter's Poise may soak it (`spendPoise`): wounded and Slowed, but not Staggered.
+    const poised = soakable(hurtNow, damage) ? spendPoise(hurtNow, c.defender, false, c.point, tick, tuning, emit) : { fighter: hurtNow, soaked: false };
+    const wounded = poised.fighter;
+    if (poised.soaked) {
+      out[c.defender] = wounded;
+      continue;
+    }
     out[c.defender] = hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit));
   }
   return { fighters: out, spent };
@@ -337,7 +345,7 @@ export function resolveDaggers(
  * Apply this Tick's contacts. Each Attack lands at most once. Every contact is
  * judged against the pre-resolution `fighters` (who was Blocking, which Attacks
  * were live), so two Attacks landing on the same Tick are a Trade: both hit,
- * both victims take damage and Stagger.
+ * both victims take damage and Stagger (an armoured one may soak it: `src/sim/poise.ts`). `tick` is this Tick, for Poise.
  */
 export function resolveContacts(
   fighters: readonly FighterState[],
@@ -345,12 +353,13 @@ export function resolveContacts(
   intents: readonly Intent[],
   tuning: TuningData,
   emit: Emit,
+  tick: number,
 ): FighterState[] {
   const out = fighters.slice();
   for (const c of contacts) {
     if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit);
     else if ('wall' in c) resolveWall(out, c, tuning, emit);
-    else resolveContact(fighters, out, c, tuning, emit);
+    else resolveContact(fighters, out, c, tuning, emit, tick);
   }
   return out;
 }
@@ -436,8 +445,10 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * wherever it is and pushes it away (`heavyBlow.knockdownSlide`).
  * A hit on a teammate Staggers it all the same but deals no damage (and is never a Heavy Blow). The damage is scaled by the Fighters'
  * `mods` (`src/sim/mods.ts`, which writes down the order and that nothing is rounded), and a Hit that fells its victim heals its attacker (`healOnKill`) and gives it a Throwing Dagger back (`rewardKill`).
+ * An armoured defender (a `poise` Mod) on the ground and standing may soak the Hit (`spendPoise`): it takes the damage but neither Staggers
+ * nor, from a Heavy Blow, is knocked down; a teammate's blade never Staggers it.
  */
-function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit): void {
+function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number): void {
   if (c.whirlwind) {
     resolveWhirlwindContact(before, out, c, tuning, emit);
     return;
@@ -482,8 +493,19 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   const hurt = out[c.defender]!;
   const { attacker: a, defender: d, direction, zone, point, bladeSpeed, onHead: head, blade, travel } = c;
   emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy, damage, blade, travel });
-  const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
-  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning);
+  const hurtNow = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
+  rewardKill(out, c.attacker, hurt.hp, hurtNow.hp, tuning);
+  if (attacker.team === defender.team && armoured(hurt, tuning)) {
+    // A teammate's blade never Staggers an armoured Fighter, and spends none of its Poise.
+    out[c.defender] = hurtNow;
+    return;
+  }
+  const poised = soakable(hurtNow, damage) ? spendPoise(hurtNow, c.defender, heavy, c.point, tick, tuning, emit) : { fighter: hurtNow, soaked: false };
+  const wounded = poised.fighter;
+  if (poised.soaked) {
+    out[c.defender] = wounded;
+    return;
+  }
   if (heavy) {
     out[c.defender] = pushDown(wounded, dx, dz, weapon.heavyBlow.knockdownSlide, weapon.heavyBlow.knockdownSlideTicks, c.attacker, tuning);
     return;
@@ -492,6 +514,14 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   // A Fighter lying down is wounded but not Staggered: it stays down until its Get-up is done.
   // The blow arrives on the defender's side mirrored from the attacker's (a Left swing lands on its right).
   out[c.defender] = away ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit, mirrorDirection(direction)));
+}
+
+/**
+ * Whether a Hit that did `damage` to `wounded` meets its Poise (`spendPoise`): one that wounds a Fighter standing on the ground and still
+ * alive. A Hit in the air or on a Fighter lying down, and a felling one, land as they always did.
+ */
+function soakable(wounded: FighterState, damage: number): boolean {
+  return damage > 0 && wounded.hp > 0 && !wounded.air && wounded.action.kind !== 'Knockdown';
 }
 
 /** `f` without the chain it carries: a Fighter lying down and pushed by a short push knocks nobody else down. */
@@ -535,7 +565,8 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
     const hz = Math.cos(heading);
     const side = hz * (defender.position.x - attacker.position.x) - hx * (defender.position.z - attacker.position.z) < 0 ? -1 : 1;
     const pushed = push(dropChain(out[d]!), side * hz, -side * hx, whirlwind.allySlide, whirlwind.allySlideTicks);
-    out[d] = pushed.action.kind === 'Knockdown' ? pushed : staggerFighter(pushed, d, 'Hit', tuning, emit, mirrorDirection(direction));
+    // An armoured ally is pushed aside but not Staggered (Poise: a teammate's blade never Staggers it).
+    out[d] = pushed.action.kind === 'Knockdown' || armoured(pushed, tuning) ? pushed : staggerFighter(pushed, d, 'Hit', tuning, emit, mirrorDirection(direction));
   } else {
     const { zone, onHead: head } = c;
     const m = modsOf(attacker);

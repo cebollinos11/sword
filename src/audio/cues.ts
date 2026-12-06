@@ -360,6 +360,12 @@ function weaponWeight(fighter: FighterState | undefined): number {
   return clamp((length - LIGHT_LENGTH) / (HEAVY_LENGTH - LIGHT_LENGTH), 0, 1);
 }
 
+/** A soaked Hit clangs at this share of a full Block. */
+const POISE_SOAK_STRENGTH = 0.6;
+
+/** Whether Fighter `i`'s armour soaked a Hit among `events` (a Poise that did not break). */
+const soaked = (events: readonly SimEvent[], i: number): boolean => events.some((e) => e.type === 'Poise' && e.fighter === i && !e.broken);
+
 /**
  * The sounds triggered by one Tick, in event order, then each Spin-up's whirl and each Whirlwind turn's whoosh. `now` is the state the Tick produced: it gives
  * the Weapons and the floor (without it, a middling Weapon on stone). `tuning` tells the Weapons apart by their look (a flail's
@@ -407,7 +413,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
       case 'Hit':
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: e.head ? (flail(e.attacker) ? 'Ball' : 'Edge') : 'Shaft', at: e.point });
-        if (e.heavy) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        // A Heavy Blow puts the defender on the floor, unless its armour soaked it (Poise).
+        if (e.heavy && !soaked(events, e.defender)) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        break;
+      case 'Poise':
+        // Steel rings off the armour: a soaked Hit clangs like a Block, a broken Poise at full strength.
+        cues.push({ sound: 'Block', defender: e.fighter, strength: e.broken ? 1 : POISE_SOAK_STRENGTH, weight: weaponWeight(fighter(e.fighter)), at: e.point });
         break;
       case 'Chamber':
         cues.push({ sound: 'Chamber', chamberer: e.chamberer, at: e.point });

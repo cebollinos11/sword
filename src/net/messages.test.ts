@@ -952,6 +952,18 @@ describe('Peer message validation: the pace Mods and a Duel Fighter\'s own Mods 
     expect(parseNetMessage(resync({ ...good, config: { ...good.config, troops: [null, { body: 'uruk', maxHp: 80 }] } }))).toBeNull();
   });
 
+  it("a resync carries an armoured Fighter's poise Mod (only when not 0) and what its Poise has spent, and refuses a malformed one", () => {
+    const armoured = storedMods({ ...NO_MODS, poise: 3 });
+    const m = JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3, fighterMods: [null, armoured] }))) as MatchState;
+    const withPoise = (poise: unknown) => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 1 ? { ...f, poise } : f)) } });
+    expect(parseNetMessage(resync(m))).toEqual(resync(m));
+    expect(parseNetMessage(resync(withPoise({ spent: 2, tick: 40 })))).toEqual(resync(withPoise({ spent: 2, tick: 40 })));
+    for (const bad of [{ spent: 0, tick: 40 }, { spent: 1.5, tick: 40 }, { spent: 1, tick: -1 }, { spent: 1 }, 3])
+      expect(parseNetMessage(resync(withPoise(bad))), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ ...armoured, poise: 0 }, { ...armoured, poise: 1.5 }, { ...armoured, poise: -1 }])
+      expect(parseNetMessage(resync(withFighterMods(m, bad))), JSON.stringify(bad)).toBeNull();
+  });
+
   it('a resync of a Match without Mods anywhere has no fighterMods key, as before', () => {
     const plain = JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 }))) as MatchState;
     expect('fighterMods' in plain.config).toBe(false);

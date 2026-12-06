@@ -10,7 +10,7 @@ import { array, nonEmptyString, record, TuningDataError } from './validate';
 /** Effects that multiply a number (written as the factor: 1.1 is +10%, 0.9 is -10%; above 0). */
 export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'daggerDamage', 'kickDamage', 'walkSpeed', 'windUp'] as const;
 /** Effects that add to a number. */
-export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'healOnClear'] as const;
+export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'healOnClear', 'poise'] as const;
 /** The multipliers that are good below 1 (a share of the damage taken, a shorter Wind-up): scaling them pulls the factor further below 1. Every other multiplier is good above 1. */
 export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'windUp'] as const;
 /**
@@ -18,8 +18,13 @@ export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'windUp'] as c
  * (`StoredMods`, `src/sim/mods.ts`) leave each out while it is 1, so every Mods record made before they existed stores and hashes as it did.
  */
 export const PACE_MODS = ['walkSpeed', 'windUp'] as const;
+/**
+ * The Mods a Fighter stores only while they change something (`StoredMods`, `src/sim/mods.ts`): the pace Mods (left out at 1) and `poise`
+ * (left out at 0), so every Mods record made before they existed stores, hashes and sends as it did.
+ */
+export const SPARSE_MODS = [...PACE_MODS, 'poise'] as const;
 /** The additions that are whole counts (rounded after scaling); the other additions are shares. */
-export const RELIC_COUNTS = ['daggers', 'healOnKill'] as const;
+export const RELIC_COUNTS = ['daggers', 'healOnKill', 'poise'] as const;
 /** The whole vocabulary. */
 export const RELIC_EFFECTS = [...RELIC_MULTIPLIERS, ...RELIC_ADDITIONS] as const;
 export type RelicEffect = (typeof RELIC_EFFECTS)[number];
@@ -50,6 +55,7 @@ const ADDITION_RULES: Readonly<Record<(typeof RELIC_ADDITIONS)[number], string>>
   daggers: 'a whole number of Throwing Daggers, at least 1',
   healOnKill: 'a whole number of HP, at least 1',
   healOnClear: 'a share of max HP above 0 and at most 1',
+  poise: 'a whole number of Hits its armour soaks before it Staggers, at least 1',
 };
 
 function effectValue(effect: RelicEffect, v: unknown, where: string): number {

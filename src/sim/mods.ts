@@ -3,7 +3,7 @@
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
 import { sizedTuning, type TuningData } from '../tuning';
-import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects } from '../tuning/relics';
+import { PACE_MODS, RELIC_ADDITIONS, SPARSE_MODS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
 
@@ -24,17 +24,20 @@ export type Mods = Readonly<Record<RelicEffect, number>>;
 /** A pace Mod (`PACE_MODS`): `walkSpeed` or `windUp`. */
 export type PaceMod = (typeof PACE_MODS)[number];
 
-/**
- * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the pace Mods, and each pace Mod only while it is not 1
- * (`storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes and sends exactly the record it did before the pace
- * Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`.
- */
-export type StoredMods = Readonly<Omit<Mods, PaceMod> & Partial<Pick<Mods, PaceMod>>>;
+/** A Mod stored only while it changes something (`SPARSE_MODS`): a pace Mod, or `poise`. */
+export type SparseMod = (typeof SPARSE_MODS)[number];
 
-/** `mods` as stored: each pace Mod at 1 left out (a new object). */
+/**
+ * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the sparse ones, and each sparse Mod only while it is not its
+ * `NO_MODS` value (a pace Mod 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes and sends
+ * exactly the record it did before the sparse Mods existed. Read them with `walkSpeedOf`, `windUpOf` and `poiseOf`.
+ */
+export type StoredMods = Readonly<Omit<Mods, SparseMod> & Partial<Pick<Mods, SparseMod>>>;
+
+/** `mods` as stored: each sparse Mod at its `NO_MODS` value left out (a new object). */
 export function storedMods(mods: StoredMods): StoredMods {
   const out: Record<string, number> = { ...mods };
-  for (const key of PACE_MODS) if (out[key] === undefined || out[key] === 1) delete out[key];
+  for (const key of SPARSE_MODS) if (out[key] === undefined || out[key] === NO_MODS[key]) delete out[key];
   return out as unknown as StoredMods;
 }
 
@@ -52,6 +55,7 @@ export const NO_MODS: Mods = Object.freeze({
   daggers: 0,
   healOnKill: 0,
   healOnClear: 0,
+  poise: 0,
 });
 
 /** Fold Relics into Mods: multipliers multiply, additions add; a Relic listed twice counts twice. Pure. */
@@ -97,7 +101,10 @@ export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.wa
 /** The factor a Fighter's Attack Wind-up lasts (its `windUp` Mod; 1 without one), on top of its Weapon's own `tempo.windUp`. */
 export const windUpOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.windUp ?? 1;
 
-/** Whether `mods` change nothing (a pace Mod left out is 1). */
+/** How many Hits a Fighter's armour soaks before one Staggers it (its `poise` Mod; 0, every Hit Staggers, without one). See `src/sim/poise.ts`. */
+export const poiseOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.poise ?? 0;
+
+/** Whether `mods` change nothing (a sparse Mod left out is its `NO_MODS` value). */
 export const isNoMods = (mods: StoredMods): boolean => RELIC_EFFECTS.every((key) => (mods[key] ?? NO_MODS[key]) === NO_MODS[key]);
 
 /**

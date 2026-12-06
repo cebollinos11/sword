@@ -265,7 +265,7 @@ describe('Whirlwind contacts: allies, Walls, determinism', () => {
     const fighters = spun.map((f, i) => (i === 1 ? { ...f, action: { kind: 'Knockdown' as const, phase: 'Down' as const, ticks: 0, guard: null }, knockedBy: 2 } : f));
     const point = point3(0.5, 1, 0);
     const contact: BladeContact = { attacker: 0, defender: 1, direction: 'Right', point, bladeSpeed: ref().speed, onHead: true, blade: { hilt: point, tip: point3(0.5, 1, 1) }, travel: point3(1, 0, 0), whirlwind: true, turn: 0, blocked: false, zone: 'torso' };
-    const out = resolveContacts(fighters, [contact], fighters.map(() => IDLE_INTENT), base, () => undefined);
+    const out = resolveContacts(fighters, [contact], fighters.map(() => IDLE_INTENT), base, () => undefined, 0);
     expect(out[1]!.action.kind).toBe('Knockdown');
     expect(out[1]!.slide).toBeDefined();
     expect(out[1]!.knockedBy).toBeUndefined();

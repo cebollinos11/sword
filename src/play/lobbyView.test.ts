@@ -211,11 +211,11 @@ describe('the Lobby view: an AI Seat fighting as a Delver Troop (docs/plans/enem
   it("reads the Troop out in place of the Seat's own settings: Body, Weapon, HP and tier, difficulty and Style, Relics", () => {
     expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · 80 HP (Floor tier 2) · Beginner Reckless + Slow · no Relics');
     expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 3 })).toBe('uruk · Sledge Hammer · 120 HP (Floor tier 3) · Beginner Reckless + Slow · no Relics');
-    expect(troopLine(tuning, { prefab: 'Revenant', variant: 'Wraith Lord' })).toBe('wraith · Longsword · 300 HP (Boss) · Expert Aggressive · Heavy Gauntlet');
+    expect(troopLine(tuning, { prefab: 'Revenant', variant: 'Wraith Lord' })).toBe('wraith · Longsword · 300 HP (Boss) · Expert Aggressive + Juggernaut · Heavy Gauntlet');
     expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Goblin' })).toBe('Unknown Troop Uruk · Goblin');
     expect(troopName(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('Warden · Warden (Boss)');
     // The Warden, a Boss-only Prefab of its own, is an uruk with a Flail, and not Slow as the Uruk is.
-    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail · 250 HP (Boss) · Skilled Aggressive · no Relics');
+    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail · 250 HP (Boss) · Skilled Aggressive + Juggernaut · no Relics');
   });
 
   it("lists a Troop's Quirks after its Style (Stage 4)", () => {
@@ -225,8 +225,15 @@ describe('the Lobby view: an AI Seat fighting as a Delver Troop (docs/plans/enem
 });
 
 describe('the Lobby view: a plain AI Seat\'s Quirks, in dev mode (docs/plans/enemy-behaviours.md, Stage 4)', () => {
+  it('offers each Quirk alone once there are more than four (the bundled ones, Armored and Juggernaut among them)', () => {
+    const names = Object.keys(tuning.ai.quirks);
+    expect(names.length).toBeGreaterThan(4);
+    expect(quirkChoices(tuning)).toEqual([['', 'No Quirks', []], ...names.map((n) => [n, n, [n]])]);
+  });
+
   it('offers no Quirks, then each Quirk, then each combination, every value distinct', () => {
-    const choices = quirkChoices(tuning);
+    const { Dumb, Hopper, Slow, NoDaggers } = tuning.ai.quirks;
+    const choices = quirkChoices({ ...tuning, ai: { ...tuning.ai, quirks: { Dumb: Dumb!, Hopper: Hopper!, Slow: Slow!, NoDaggers: NoDaggers! } } });
     expect(choices.map(([value, label, list]) => [value, label, list])).toEqual([
       ['', 'No Quirks', []],
       ['Dumb', 'Dumb', ['Dumb']],

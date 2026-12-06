@@ -1,6 +1,6 @@
 /**
  * Placeholder impact effects: a burst where a Hit connects, a Block or a Wall
- * stops a blow, or a Chamber turns one, and puffs of floor dust when a Fighter jumps, lands, hits the floor or is pushed. Like audio, they live outside the Simulation and only listen to its
+ * stops a blow, or a Chamber turns one, cold sparks and a ring around the body where armour soaks one and steel shards where it breaks (Poise), and puffs of floor dust when a Fighter jumps, lands, hits the floor or is pushed. Like audio, they live outside the Simulation and only listen to its
  * events (ADR 0001); which burst or puff each event makes is pure, so it is tested headlessly.
  */
 import * as THREE from 'three';
@@ -13,11 +13,16 @@ import type { DrawnPose } from './fighterView';
 import { goreEnabled } from './gore';
 import { Strikes } from './strike';
 
-/** A burst at a contact point (a Heavy Blow's Hit bursts bigger). `strength` is 0..1, from the Blade Speed at contact. */
+/**
+ * A burst at a contact point (a Heavy Blow's Hit bursts bigger). `strength` is 0..1, from the Blade Speed at contact. `Soak` and `Break`
+ * are armour's Poise soaking a Hit or breaking under one; a `Soak` also rings out around the body, centred on `ring`.
+ */
 export interface ImpactBurst {
-  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber';
+  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Soak' | 'Break';
   readonly point: Vec3;
   readonly strength: number;
+  /** Where a `Soak`'s ring is centred: the struck Fighter's axis at the contact's height. */
+  readonly ring?: Vec3;
 }
 
 /** A dagger Hit bursts at full strength at this much damage (a head Hit with repo Tuning Data: 5 x the head multiplier). */
@@ -26,6 +31,13 @@ const DAGGER_FULL_DAMAGE = 15;
 const DAGGER_BLOCK_STRENGTH = 0.4;
 /** A Chamber carries no Blade Speed: it always bursts at full strength. */
 const CHAMBER_STRENGTH = 1;
+/** Armour soaking a Hit sparks lighter than breaking it, which bursts at full strength (Poise). */
+const POISE_SOAK_STRENGTH = 0.6;
+/** A Soak's ring: it grows from this radius (m) to `SOAK_RING_TO` over `SOAK_RING_LIFE` seconds, fading. */
+const SOAK_RING_FROM = 0.25;
+const SOAK_RING_TO = 0.85;
+const SOAK_RING_LIFE = 0.32;
+const SOAK_RING_COLOUR = 0x9cc8ff;
 
 /** The bursts triggered by one Tick's events, in event order (strength: Blade Speed over the attacker's Weapon's reference speed). */
 export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData): ImpactBurst[] {
@@ -41,6 +53,17 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     }
     if (e.type === 'Chamber') {
       bursts.push({ kind: 'Chamber', point: e.point, strength: CHAMBER_STRENGTH });
+      continue;
+    }
+    if (e.type === 'Poise') {
+      // On top of the Hit's own burst: cold sparks and a ring around the body as armour soaks it, shards of steel as it breaks.
+      if (e.broken) {
+        bursts.push({ kind: 'Break', point: e.point, strength: 1 });
+      } else {
+        const f = duel.fighters[e.fighter];
+        const ring = f ? { x: f.position.x, y: e.point.y, z: f.position.z } : e.point;
+        bursts.push({ kind: 'Soak', point: e.point, strength: POISE_SOAK_STRENGTH, ring });
+      }
       continue;
     }
     if (e.type !== 'Hit' && e.type !== 'Block' && e.type !== 'WallStrike') continue;
@@ -177,6 +200,30 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
     flashRadius: 0.4,
     flashLife: 0.14,
   },
+  // Armour soaking a Hit (Poise): cold steel-blue sparks, matching the body's soak flash (the ring is drawn on top, `ring`).
+  Soak: {
+    colours: [0xffffff, 0xd8ecff, 0x9cc8ff, 0x6aa8ff],
+    flashColour: 0xc8e0ff,
+    count: 22,
+    speed: 4.5,
+    size: [0.014, 0.12],
+    life: 0.4,
+    gravity: 4,
+    flashRadius: 0.36,
+    flashLife: 0.13,
+  },
+  // Armour breaking (Poise): chunky grey plates of steel that fall hard, among bright sparks, under a wide white flash.
+  Break: {
+    colours: [0x9aa4b0, 0x6e7884, 0xc8d0da, 0xffffff],
+    flashColour: 0xf0f6ff,
+    count: 30,
+    speed: 3.6,
+    size: [0.07, 0.05],
+    life: 0.8,
+    gravity: 12,
+    flashRadius: 0.55,
+    flashLife: 0.18,
+  },
 };
 
 /** Dust is soft grey-tan puffs: they drift out along the floor, swell and fade. */
@@ -201,6 +248,8 @@ interface Particle {
   flashRadius: number | null;
   /** A dust puff swells to this radius and slows as it drifts; null otherwise. */
   puffRadius: number | null;
+  /** A ring grows flat across the floor from the first radius to the second; null otherwise. */
+  ringRadius: readonly [number, number] | null;
 }
 
 const FORWARD = new THREE.Vector3(0, 0, 1);
@@ -216,6 +265,8 @@ export class ImpactEffects {
   private readonly live: Particle[] = [];
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
   private readonly sphere = new THREE.SphereGeometry(1, 8, 6);
+  /** A thin flat ring of radius 1, lying on the floor's plane. */
+  private readonly ringShape = new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2);
   private readonly blood: BloodEffects;
   /** The blood on each Fighter's Weapon (the Renderer draws it on the Weapon). */
   readonly blades: BladeBlood;
@@ -335,6 +386,13 @@ export class ImpactEffects {
         p.mesh.material.opacity = 1 - t;
         continue;
       }
+      if (p.ringRadius !== null) {
+        const [from, to] = p.ringRadius;
+        const ease = 1 - (1 - t) * (1 - t);
+        p.mesh.scale.setScalar(from + (to - from) * ease);
+        p.mesh.material.opacity = 0.9 * (1 - t);
+        continue;
+      }
       if (p.puffRadius !== null) {
         p.velocity.multiplyScalar(Math.max(0, 1 - 3 * dt));
         p.mesh.position.addScaledVector(p.velocity, dt);
@@ -349,9 +407,16 @@ export class ImpactEffects {
     }
   }
 
-  private burst({ kind, point, strength }: ImpactBurst): void {
+  private burst({ kind, point, strength, ring }: ImpactBurst): void {
     const look = LOOKS[kind];
     const at = new THREE.Vector3(point.x, point.y, point.z);
+    if (ring) {
+      const r = this.spawn(this.ringShape, SOAK_RING_COLOUR, new THREE.Vector3(ring.x, ring.y, ring.z), SOAK_RING_LIFE, 0);
+      r.mesh.material.side = THREE.DoubleSide;
+      r.mesh.material.blending = THREE.AdditiveBlending;
+      r.ringRadius = [SOAK_RING_FROM, SOAK_RING_TO];
+      r.mesh.scale.setScalar(SOAK_RING_FROM);
+    }
     const flash = this.spawn(this.sphere, look.flashColour, at, look.flashLife, 0);
     flash.flashRadius = look.flashRadius * (0.6 + 0.4 * strength);
     const count = Math.round(look.count * (0.5 + 0.5 * strength));
@@ -389,7 +454,7 @@ export class ImpactEffects {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.copy(at);
     this.root.add(mesh);
-    const p: Particle = { mesh, velocity: new THREE.Vector3(), born: this.clock, life, gravity, flashRadius: null, puffRadius: null };
+    const p: Particle = { mesh, velocity: new THREE.Vector3(), born: this.clock, life, gravity, flashRadius: null, puffRadius: null, ringRadius: null };
     this.live.push(p);
     return p;
   }

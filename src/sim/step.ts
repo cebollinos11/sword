@@ -386,7 +386,8 @@ function thaw(f: FighterState): FighterState {
 /**
  * Hit-stop: each Hit (`fighter.hitStop.hit`, or `heavy` for a Heavy Blow) and each Block (`block`, or `heavy` for a Block Break) this
  * Tick freezes both its attacker and its defender for that many Ticks, from next Tick on; a longer freeze already running is kept.
- * A teammate's harmless touch freezes no one, and a Whirlwind's blow freezes only the struck (the spinner spins on).
+ * A teammate's harmless touch freezes no one, and a Whirlwind's blow freezes only the struck (the spinner spins on). A dagger's Hit
+ * (`hit`) freezes only the struck too: the thrower is away across the Arena.
  */
 function applyHitStop(fighters: FighterState[], events: readonly SimEvent[], tuning: TuningData): FighterState[] {
   const stop = tuning.fighter.hitStop;
@@ -401,6 +402,8 @@ function applyHitStop(fighters: FighterState[], events: readonly SimEvent[], tun
       const n = e.heavy ? stop.heavy : stop.hit;
       freeze(e.defender, n);
       if (!e.whirlwind) freeze(e.attacker, n);
+    } else if (e.type === 'DaggerHit') {
+      if (e.damage > 0) freeze(e.defender, stop.hit);
     } else if (e.type === 'Block') {
       const n = e.broken ? stop.heavy : stop.block;
       freeze(e.defender, n);
@@ -474,7 +477,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? [launchDagger(fighters[e.thrower]!, e.thrower, tick, tuning)] : []));
   let flying = flight.daggers;
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
-  if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit);
+  if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit, tick);
   if (fighting) {
     // Daggers land after blade and Kick contacts, against the post-contact Fighters; one that hit or was Blocked is spent.
     const resolved = resolveDaggers(fighters, findDaggerContacts(flight.sweeps, fighters, tuning), flight.sweeps, tick, tuning, emit);
