@@ -2,13 +2,13 @@
 
 > Build one Stage per session. The decisions under **Context** are agreed with the user and fixed: if a Stage cannot be built as written, take the smallest deviation that keeps them and note it in the Stage's Result; if it would change them, stop and ask. File and function names below were read from the code when the plan was written; numbers are starting values to tune.
 
-Status: Stages 1 and 2 built.
+Status: Stages 1 to 3 built.
 
 ## Progress
 
 - [x] Stage 1: the Weapon and its shield, drawn (sections 1 and 2): data, parse, look, Motions, icon; no new rules yet
 - [x] Stage 2: the Shield Block in the Simulation (section 3) and its ADR
-- [ ] Stage 3: the costs (section 4): Block walk, raise time, lowering, no Chamber, no Throw
+- [x] Stage 3: the costs (section 4): Block walk, raise time, lowering, no Chamber, no Throw
 - [ ] Stage 4: the counters (section 5): Kick on a raised shield, Heavy Blows, Block Break
 - [ ] Stage 5: the AI with and against a shield (section 6)
 - [ ] Stage 6: docs and a full verification pass (section 7 and Verification)
@@ -128,6 +128,17 @@ A shield-bearer's Block guards every Direction once raised, from the front only;
 - **Shield capsules** (`shieldCapsules`, `src/sim/combat.ts`): deviation from "the shield capsule". One capsule cannot stand for a disc, so the shield is parallel chords along the forearm across the whole disc, each `thickness / 2` in radius and spaced so they cover the face (15 for the Sword and Shield's). Joined to the Weapon capsule only when the rule says the Attack is Blocked; placed by `shieldFrame` of the solved pose, as the Renderer draws it. Not scaled by a Fighter's Size (no sized Fighter carries a shield yet; `sizedTuning` leaves `shield` as it is).
 - **Block Impact**: `impactDirection` gives a shield the mirror of the Attack's Direction (Whirlwind too); `applyBlockImpact` with `shield` moves the off hand (the shield follows the forearm) and not the sword hand, no tilt (the off hand has no rotation channel). The dagger's light Block Impact keeps the Block's own Direction, as planned.
 - **Tests**: `block.test.ts` "Shield Block": every Attack Direction against a shield raised in every Direction; not at 75° nor from behind; hit when raised 2 Ticks short of `raiseSeconds`, Blocked when raised in time (a sword Block raised as late still Blocks); the Block point is on the shield disc in all four Directions; the impact moves the off hand, not the sword hand; no re-aim; the Get-up guard in every Direction; the raise boundary Tick. `whirlwindContact.test.ts`: a shield held Overhead Blocks all five turns of a Right spin, pushed back `whirlwind.blockSlide`. The fast suite passes (4061 tests).
+
+### Stage 3 result
+
+The shield's costs are in: a slow Block walk, a lowering delay before an Attack, no Chamber, no Throw.
+
+- **Tuning**: `shield.lowerSeconds` (0.1) and `shield.blockWalkFactor` (0.6) join the `shield` field (parse, serialize, the Weapon file). `heavyBlockSlide` waits for Stage 4, which reads it.
+- **Block walk** (`src/sim/step.ts`, `blockWalkFactor`): multiplies the walk while a shield-bearer's Action is a Block, raised or not. Like the Throw's walk factor, it reads the Action the Fighter had coming into the Tick, so the Tick the Block starts on still walks at full speed; and like it, a Jump taken from a Block takes off at the slowed walk. Air steering is not slowed.
+- **Lowering**: `FighterState.shieldLoweredAt` (as planned), the Tick a shield-bearer's Block ended on, whatever ended it (let go, a Stagger, a Fall). `startAttack` refuses while `shieldLowering` holds: the earliest Attack comes `secondsToTicks(lowerSeconds)` (6) Ticks after the one it could have started on otherwise. Stripped in `stepFighter` on the last Tick it still refuses, so a state without one hashes as before; validated in `src/net/messages.ts`. Only `startAttack` reads it, so Kick, Jump, Block and the rest start at once; attack held through the delay (a Wheel Attack's queue too, `WHEEL_QUEUE_SECONDS` 0.5) starts the Attack as it ends.
+- **No Chamber** (`resolveChambers`, rule 5): a shield-bearer never becomes a chamberer; its Attack goes on as a Trade or a Hit.
+- **No Throw**: `startThrow` refuses a shield-bearer. `daggerCapacity` moved into the Simulation (`src/sim/mods.ts`; `src/play/runBuilds.ts` wraps it) and is 0 for a shield-bearer: a Duel starts with none (`standingFighter`), a kill gives none back (`rewardKill`), and the HUD and Inventory screen show no pips. Taking a shield up from a Run's Inventory (`holdInventory`) drops any daggers held; taking a sword back up does not refill them until the next Duel or Floor, as an equip mid-Hall never refills. The `daggers` and `daggerDamage` Relic effects do nothing with a shield, as nothing reads them without a Throw.
+- **Tests**: `shieldCosts.test.ts`: the Block walk ratio (from the first Block Tick, and full speed otherwise); an Attack held after a Block starts `1 + lowerTicks` Ticks after it ends (1 with a sword), a Kick at once; `shieldLoweredAt` kept only while it refuses; a Chamber with a sword, none with a shield; 0 daggers at the start, no Throw even holding daggers, none after an Inventory equip. `runBuilds.test.ts`: `daggerCapacity` is 0 for a shield-bearer, Bandolier or not. `throw.test.ts`'s off-hand check skips the Sword and Shield, which cannot Throw. The fast suite passes (4077 tests).
 
 ## Verification
 

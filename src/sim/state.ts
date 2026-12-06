@@ -302,6 +302,11 @@ export interface FighterState {
   readonly knockedBy?: number;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */
   readonly slow?: Slow;
+  /**
+   * Present on a shield-bearer whose Block ended lately: the Tick it ended on. No Attack starts until `shield.lowerSeconds` after it
+   * (the shield is lowered first); stripped once that has passed, so a state without one hashes as it always did.
+   */
+  readonly shieldLoweredAt?: number;
   /** Present while a Blocked blow is still shaking the sword hand (Block Impact); absent once it has settled. */
   readonly blockImpact?: BlockImpact;
   /**

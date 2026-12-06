@@ -5,7 +5,7 @@
  * It cannot be cancelled. The dagger leaves the hand on the first Tick of Release (spent in `step.ts`). The Fighter can still walk (at
  * `dagger.throwWalkFactor`), turn and crouch.
  */
-import { weaponMotion, type TuningData } from '../../tuning';
+import { hasShield, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { AttackPhase, ThrowAction } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
@@ -35,9 +35,12 @@ export function throwTimings(tuning: TuningData, weapon: string): ThrowTimings {
 
 const play = (action: ThrowAction, tick: number): ActionUpdate => ({ action, motion: { name: THROW_MOTION, tick } });
 
-/** Pressing throw starts a Throw if a dagger is left (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed. */
+/**
+ * Pressing throw starts a Throw if a dagger is left (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed.
+ * Never for a shield-bearer: its off hand holds the shield.
+ */
 export const startThrow: ActionStarter = (f, intent, ctx) => {
-  if (intent.throw !== true || f.daggers <= 0) return null;
+  if (intent.throw !== true || f.daggers <= 0 || hasShield(ctx.tuning, f.weapon)) return null;
   return play({ kind: 'Throw', phase: 'Wind-up', startTick: ctx.tick }, 0);
 };
 

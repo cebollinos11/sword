@@ -8,7 +8,7 @@
  *   - never mutate an input state
  * The purity test (purity.test.ts) enforces the first two mechanically.
  */
-export { fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type StoredMods } from './mods';
+export { daggerCapacity, fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryRef } from './intent';
 export { addItem, canChangeInventory, canUseConsumable, consumableOf, commonItem, dropItem, equipItem, holdInventory, inventoryMods, inventorySees, isConsumable, slotKind, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type Item } from './inventory';

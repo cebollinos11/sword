@@ -25,7 +25,7 @@ import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdow
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
-import { fighterTuning, modsOf } from './mods';
+import { daggerCapacity, fighterTuning, modsOf } from './mods';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
@@ -306,14 +306,14 @@ export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: rea
 /**
  * The reward for a kill, given when a Hit took `victim` from above zero HP to zero: only the Hit that causes the Death rewards,
  * and a killer already at zero HP (or one who is not in the Duel) gets nothing. `out[killer]` heals by its `mods.healOnKill`
- * (never above its max HP) and gets one Throwing Dagger back (never above its full count, `dagger.count + mods.daggers`).
+ * (never above its max HP) and gets one Throwing Dagger back (never above its full count, `daggerCapacity`: none for a shield-bearer).
  */
 function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData): void {
   const k = out[killer]!;
   if (hpBefore <= 0 || hpAfter > 0 || k.hp <= 0) return;
   const m = modsOf(k);
   const hp = Math.min(k.maxHp, k.hp + m.healOnKill);
-  const daggers = Math.max(k.daggers, Math.min(tuning.dagger.count + m.daggers, k.daggers + 1));
+  const daggers = Math.max(k.daggers, Math.min(daggerCapacity(tuning, k), k.daggers + 1));
   if (hp !== k.hp || daggers !== k.daggers) out[killer] = { ...k, hp, daggers };
 }
 

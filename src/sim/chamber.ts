@@ -16,6 +16,7 @@
  *      Tick) is between 1 and `chamberWindowTicks(tuning)` inclusive. Wind-up
  *      (even held) and Recovery never count.
  *   4. C roughly faces A (the same facing rule as a Block).
+ *   5. C wields no shield: a shield-bearer's Attack never Chambers. It simply goes on, a Trade or a Hit as usual.
  *
  * That only makes the Chamber pending: C joins A's Attack's `chamberedBy`,
  * and nothing happens yet. It lands when A's Blade Sweep reaches C's Weapon
@@ -30,7 +31,7 @@
  * (A's Direction, where the blades met), then `Stagger{fighter: A}`.
  * All Chambers of a Tick are judged against the same pre-resolution state.
  */
-import type { TuningData } from '../tuning';
+import { hasShield, type TuningData } from '../tuning';
 import { attackTimings, roughlyFaces } from './actions';
 import { secondsToTicks } from './constants';
 import { inDuel } from './duel';
@@ -69,7 +70,7 @@ export function resolveChambers(prev: readonly FighterState[], next: readonly Fi
   const out = next.slice();
   next.forEach((chamberer, c) => {
     const before = prev[c];
-    if (!before || !inDuel(chamberer) || !startedAttack(before.action, chamberer.action) || chamberer.action.kind !== 'Attack') return;
+    if (!before || !inDuel(chamberer) || !startedAttack(before.action, chamberer.action) || chamberer.action.kind !== 'Attack' || hasShield(tuning, chamberer.weapon)) return;
     const direction = chamberer.action.direction;
     next.forEach((attacker, a) => {
       if (a === c || !inDuel(attacker) || attacker.action.kind !== 'Attack' || attacker.action.direction !== mirrorDirection(direction)) return;

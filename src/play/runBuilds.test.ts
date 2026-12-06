@@ -49,7 +49,14 @@ describe('daggerCapacity', () => {
     const f = start().duel.fighters[0]!;
     expect(daggerCapacity(tuning, f)).toBe(tuning.dagger.count);
     const bandolier = tuning.relics.find((r) => r.effects.daggers)!;
-    expect(daggerCapacity(tuning, { mods: { ...modsOf(f), daggers: bandolier.effects.daggers! } })).toBe(tuning.dagger.count + bandolier.effects.daggers!);
+    expect(daggerCapacity(tuning, { ...f, mods: { ...modsOf(f), daggers: bandolier.effects.daggers! } })).toBe(tuning.dagger.count + bandolier.effects.daggers!);
+  });
+
+  it('is none for a shield-bearer, Bandolier or not', () => {
+    const f = { ...start().duel.fighters[0]!, weapon: 'Sword and Shield' };
+    expect(daggerCapacity(tuning, f)).toBe(0);
+    const bandolier = tuning.relics.find((r) => r.effects.daggers)!;
+    expect(daggerCapacity(tuning, { ...f, mods: { ...modsOf(f), daggers: bandolier.effects.daggers! } })).toBe(0);
   });
 });
 

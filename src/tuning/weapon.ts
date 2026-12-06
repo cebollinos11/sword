@@ -118,6 +118,10 @@ export interface WeaponShield {
   readonly standoff: number;
   /** Seconds a Block must have been held before the shield counts (Shield Block, ADR 0031): it Blocks every Direction once raised, nothing before. */
   readonly raiseSeconds: number;
+  /** Seconds after a Block ends before an Attack can start (the shield is lowered first). Kick, Jump and the rest are not delayed. */
+  readonly lowerSeconds: number;
+  /** Share of its walk speed a Fighter keeps while its Action is a Block (from the Block's first Tick, raised or not). */
+  readonly blockWalkFactor: number;
 }
 
 /** Play the Attacks as authored (the default for a Weapon file without a Tempo). */
@@ -347,6 +351,8 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
       along: nonNegativeNumber(sd, 'along', where),
       standoff: nonNegativeNumber(sd, 'standoff', where),
       raiseSeconds: nonNegativeNumber(sd, 'raiseSeconds', where),
+      lowerSeconds: nonNegativeNumber(sd, 'lowerSeconds', where),
+      blockWalkFactor: positiveNumber(sd, 'blockWalkFactor', where),
     };
   }
 
@@ -423,7 +429,7 @@ export function serializeWeapon(w: WeaponTuning): string {
   if (w.spinUp) out.spinUp = { seconds: w.spinUp.seconds, from: w.spinUp.from, to: w.spinUp.to };
   out.sheathe = { slot: w.sheathe.slot, offset: { ...w.sheathe.offset }, rotation: { ...w.sheathe.rotation } };
   // Written only for a Weapon that has one (the Sword and Shield), so the other Weapon files stay as they are.
-  if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds };
+  if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds, lowerSeconds: w.shield.lowerSeconds, blockWalkFactor: w.shield.blockWalkFactor };
   // Written only for a Weapon that lacks a Direction, so the other Weapon files stay as they are.
   if (w.attacks && w.attacks.length < DIRECTIONS.length) out.attacks = [...w.attacks];
   out.look = w.look;

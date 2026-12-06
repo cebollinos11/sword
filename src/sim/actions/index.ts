@@ -70,7 +70,7 @@ export function updateAction(f: FighterState, intent: Intent, ctx: ActionContext
   return handler(f, intent, ctx);
 }
 
-export { attackSweepLive, attackTimings, attackMotionName, type AttackTimings } from './attack';
+export { attackSweepLive, attackTimings, attackMotionName, shieldLowering, type AttackTimings } from './attack';
 export { advanceBlockImpact, applyBlockImpact, applyGuard, blockMotionName, blocksAttack, guardDirection, guardsAgainst, impactDirection, roughlyFaces, startBlockImpact } from './block';
 export { IDLE_ACTION, IDLE_MOTION, idleMotionFor, isIdleMotion, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION } from './idleAction';
 export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimings } from './kick';
