@@ -308,16 +308,24 @@ describe('Sheathe and Draw', () => {
       expect(stride(slowed)).toBeCloseTo(DRAWN * tuning.fighter.sheathedWalkFactor * tuning.dagger.slowFactor, 12);
     });
 
-    it('a Sheathe runs at the Sheathed speed from its first Tick, and a Draw walks at the drawn speed from its first', () => {
+    it('a Sheathe speeds up evenly to the Sheathed speed, reached as it ends, and a Draw walks at the drawn speed from its first Tick', () => {
+      const { swap, end } = sheatheTimings(tuning, SWORD, 'Sheathe');
+      const at = (k: number) => DRAWN * (1 + (tuning.fighter.sheathedWalkFactor - 1) * k / end);
       const sheathing = tick(fresh(), { sheathe: true });
       expect(me(sheathing).sheathed).toBe(false);
-      expect(stride(sheathing)).toBeCloseTo(DRAWN * tuning.fighter.sheathedWalkFactor, 12);
-      const { swap, end } = sheatheTimings(tuning, SWORD, 'Sheathe');
+      expect(stride(sheathing)).toBeCloseTo(at(me(sheathing).motion.tick + 1), 12);
+      expect(stride(sheathing)).toBeGreaterThan(DRAWN);
+      expect(stride(sheathing)).toBeLessThan(DRAWN * 1.1);
       const pastSwap = ticks(sheathing, swap + 1);
       expect(me(pastSwap).sheathed).toBe(true);
       expect(kind(pastSwap)).toBe('Sheathe');
-      expect(stride(pastSwap)).toBeCloseTo(DRAWN * tuning.fighter.sheathedWalkFactor, 12);
+      expect(stride(pastSwap)).toBeCloseTo(at(me(pastSwap).motion.tick + 1), 12);
       expect(end).toBeGreaterThan(swap + 2);
+      // Its last Tick walks at the Sheathed speed, and so does the Sheathed Idle after it.
+      let last = pastSwap;
+      while (me(tick(last)).action.kind === 'Sheathe') last = tick(last);
+      expect(me(last).motion.tick).toBe(end - 1);
+      expect(stride(last)).toBeCloseTo(DRAWN * tuning.fighter.sheathedWalkFactor, 12);
       const drawing = tick(toggle(fresh()).end, { sheathe: true });
       expect(kind(drawing)).toBe('Draw');
       expect(me(drawing).sheathed).toBe(true);

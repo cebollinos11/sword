@@ -1,5 +1,5 @@
 import { defaultWeaponName, sizedTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
-import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, type ActionUpdate } from './actions';
+import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, launchDagger } from './dagger';
@@ -132,8 +132,15 @@ const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.
 /** The share of its speed a Fighter keeps while a dagger Hit's Slow lasts (1 when it is not slowed). It multiplies with crouch and recoil. */
 const slowFactor = (f: FighterState, tuning: TuningData): number => (f.slow ? tuning.dagger.slowFactor : 1);
 
-/** Whether the Fighter walks at its Sheathed speed: Sheathed or Sheathing (it runs from the Sheathe's first Tick), but not Drawing (a Draw walks at the drawn speed from its first Tick). */
-const sheathedPace = (f: FighterState): boolean => f.action.kind === 'Sheathe' || (f.sheathed && f.action.kind !== 'Draw');
+/**
+ * How far (0..1) the Fighter's walk has gone from the drawn speed to the Sheathed one (`fighter.sheathedWalkFactor`): all the way while Sheathed,
+ * none while Drawing (a Draw walks at the drawn speed from its first Tick), and through a Sheathe it speeds up evenly from its first Tick,
+ * reaching the Sheathed speed on its last.
+ */
+function sheathedPace(f: FighterState, tuning: TuningData): number {
+  if (f.action.kind === 'Sheathe') return Math.min(1, (f.motion.tick + 1) / sheatheTimings(tuning, f.weapon, 'Sheathe').end);
+  return f.sheathed && f.action.kind !== 'Draw' ? 1 : 0;
+}
 
 /**
  * Where the Fighter's movement Intent takes it this Tick, before collision. A Staggered Fighter cannot act, so it cannot walk (but a recoiling one walks slowly).
@@ -152,7 +159,7 @@ function walk(f: FighterState, intent: Intent, tuning: TuningData, drawnPace = f
   }
   const backness = Math.max(0, -(mx * Math.sin(f.facing) + mz * Math.cos(f.facing)) / Math.hypot(mx, mz));
   const backward = 1 - (1 - tuning.fighter.backwardWalkFactor) * backness;
-  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (sheathedPace(f) && !drawnPace ? tuning.fighter.sheathedWalkFactor : 1) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * (f.action.kind === 'Throw' ? tuning.dagger.throwWalkFactor : 1) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
+  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * (f.action.kind === 'Throw' ? tuning.dagger.throwWalkFactor : 1) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
   const d = tuning.fighter.walkSpeed * TICK_SECONDS * speed;
   return { x: f.position.x + mx * d, z: f.position.z + mz * d };
 }
