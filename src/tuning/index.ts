@@ -42,7 +42,7 @@ import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
-import { parseWeapon, weaponFileName, type WeaponTuning } from './weapon';
+import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
@@ -66,7 +66,7 @@ export type { Connector, Kit, Piece, PieceId, PieceSurface, PieceWall, Side, Ski
 export { parseKit, PIECE_IDS } from './kit';
 export type { BodyTarget, Ease, FootPlant, HandTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
-export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
+export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponShield, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
 export { attackDirection, isHeavyBlow, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
 
 export interface FighterTuning {
@@ -664,6 +664,12 @@ export interface AiDifficulty {
    */
   readonly rollRate?: number;
   /**
+   * 0..1: against a shield-bearer (the Sword and Shield): how much of a walk it circles at around a shield seen in a Block (at least its
+   * `footwork`), and, times one half, the chance per Tick that it swings at once at a shield it sees turned away from it (beyond the
+   * Block's arc), in its reach. 0 = it circles a shield as anyone.
+   */
+  readonly shieldFlank?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -672,7 +678,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -815,6 +821,11 @@ export function weaponByName(tuning: Pick<TuningData, 'weapons'>, name: string):
   const w = tuning.weapons[name];
   if (!w) throw new Error(`Unknown Weapon "${name}" (have: ${Object.keys(tuning.weapons).join(', ')})`);
   return w;
+}
+
+/** The shield a Fighter wielding `weapon` carries (the Sword and Shield's), or undefined: every Shield Block rule asks this (docs/plans/sword-and-shield.md). */
+export function hasShield(tuning: Pick<TuningData, 'weapons'>, weapon: string): WeaponShield | undefined {
+  return weaponByName(tuning, weapon).shield;
 }
 
 /** `tuning` with some fields of one Weapon changed (default: the default Weapon), e.g. for tests and experiments. */

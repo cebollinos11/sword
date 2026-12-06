@@ -69,7 +69,10 @@ export interface HitEvent {
   readonly whirlwind?: true;
 }
 
-/** A Kick's leg sweep connected: a Knockdown (the victim moved) or a Shove (it gave no movement input, or was already down). Teammates take no damage. */
+/**
+ * A Kick's leg sweep connected: a Knockdown (the victim moved, or bears a shield)
+ * or a Shove (it gave no movement input, or was already down). Teammates take no damage.
+ */
 export interface KickLandedEvent {
   readonly type: 'KickLanded';
   readonly attacker: number;

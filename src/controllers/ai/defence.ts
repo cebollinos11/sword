@@ -11,6 +11,7 @@ import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
 import { ballBand, readSpin, spinUnder } from './spin';
+import { raiseTicks, shieldOf } from './shield';
 
 /** Its own Wind-up Releasing at least this many Ticks before an attacker's is clearly ahead (`pressAhead`): it swings on. */
 const PRESS_AHEAD_LEAD = 10;
@@ -100,17 +101,18 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
  */
 function backOut(ctx: AiContext, state: SimState, self: FighterState, seen: Sighting, flat: number, base: Intent, meets: Direction): Intent {
   const own = self.action;
+  const shield = shieldOf(ctx, self) !== undefined;
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   const theirReach = ballBand(ctx, seen, atk.direction).hi;
   const out = SPIN_OUT * (seen.size?.height ?? 1);
   // Its Block stays up until it stands clear of the ball's edge (which the measured band only roughly gives).
   const inReach = flat <= theirReach + out;
-  if (atk.phase === 'Release') return inReach ? guard(own, base, meets) : base;
+  if (atk.phase === 'Release') return inReach ? guard(own, base, meets, shield) : base;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   const radial = Math.max(-1, Math.min(0, (flat - theirReach - 2 * out) * 2.5));
   const move = radial > -0.15 ? ZERO : safeMove(ctx, state, self, { x: toward.x * radial, z: toward.z * radial });
   // In its reach, or with a Wind-up of its own that would Release at nothing out there: its Block (a Block Feint) up.
-  if (inReach || (own.kind === 'Attack' && own.phase === 'Wind-up')) return { ...guard(own, base, meets), move: own.kind === 'Block' && own.direction !== meets ? ZERO : move };
+  if (inReach || (own.kind === 'Attack' && own.phase === 'Wind-up')) return { ...guard(own, base, meets, shield), move: otherBlock(own, meets, shield) ? ZERO : move };
   return { ...base, move: own.kind === 'Block' ? ZERO : move };
 }
 
@@ -139,6 +141,7 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
   if (ctx.memory.defencePlan!.kind === 'None') return null;
   if (atk.charge !== undefined) readSpin(ctx, state, self, seen, flat, meets, team);
   const own = self.action;
+  const shield = shieldOf(ctx, self) !== undefined;
   const broken = ctx.memory.defencePlan!.kind === 'Back' ? null : breakHold(ctx, state, self, seen, flat, base, meets);
   if (broken) return broken;
   let plan = ctx.memory.defencePlan!;
@@ -167,23 +170,30 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
       break;
     }
     case 'Block':
-      // A late Block (a human mistake): not raised yet.
-      if (plan.raiseAt !== undefined && state.tick < plan.raiseAt && !(own.kind === 'Block' && own.direction === plan.direction)) return base;
+      // A late Block (a human mistake, or a shield's timing mistake: `planDefence`): not raised yet.
+      if (plan.raiseAt !== undefined && state.tick < plan.raiseAt && !(own.kind === 'Block' && (shield || own.direction === plan.direction))) return base;
       break;
   }
-  const guarded = guard(own, base, plan.direction);
+  const guarded = guard(own, base, plan.direction, shield);
   // Its Block up as it means it: it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
   const side = circling(ctx) * BLOCK_SIDESTEP * closeStep(ctx, team !== null);
-  if (own.kind !== 'Block' || own.direction !== plan.direction || self.air || side === 0) return guarded;
+  if (own.kind !== 'Block' || otherBlock(own, plan.direction, shield) || self.air || side === 0) return guarded;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   return { ...guarded, move: safeMove(ctx, state, self, blend(toward, 0, side)) };
 }
 
-/** Raise (or keep) a Block in `direction`: a Block's Direction is fixed on press, so one in another Direction is dropped for a Tick first. Mid-Wind-up, pressing block Feints into the Block. */
-function guard(own: Action, base: Intent, direction: Direction): Intent {
+/**
+ * Raise (or keep) a Block in `direction`: a Block's Direction is fixed on press, so one in another Direction is dropped for a Tick first. Mid-Wind-up,
+ * pressing block Feints into the Block. A `shield` Block guards every Direction: it keeps whichever it holds (dropping it would start the raise over).
+ */
+function guard(own: Action, base: Intent, direction: Direction, shield: boolean): Intent {
+  if (own.kind === 'Block' && shield) return { ...base, block: true, direction: own.direction };
   if (own.kind === 'Block' && own.direction !== direction) return base;
   return { ...base, block: true, direction };
 }
+
+/** Whether `own` is a Block other than one in `direction` (one it would drop to raise that): never a `shield` Block, which guards every Direction. */
+const otherBlock = (own: Action, direction: Direction, shield: boolean): boolean => own.kind === 'Block' && own.direction !== direction && !shield;
 
 /** Whether `o` is seen looking down far enough that its Left or Right would hit a Crouch (`ai.duckMaxPitch`). */
 function lowLook(ctx: AiContext, o: Sighting): boolean {
@@ -209,6 +219,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   if (!plan.holdBreak) plan = ctx.memory.defencePlan = { ...plan, holdBreak: { go: chance(ctx, ctx.skill.holdBreak), at: state.tick } };
   if (!plan.holdBreak!.go) return null;
   const own = self.action;
+  const shield = shieldOf(ctx, self) !== undefined;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   // Walking after it while holding: let it come on under its Block, and Kick it once in range (a mover is knocked
   // down), letting the Block go for a Tick first.
@@ -221,7 +232,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
       if (own.kind === 'Idle') return { ...base, kick: true };
       if (own.kind === 'Block') return base;
     }
-    return guard(own, base, meets);
+    return guard(own, base, meets, shield);
   }
   const k = state.tick - plan.holdBreak!.at;
   const baiting = k >= BAIT_FIRST && Math.floor((k - BAIT_FIRST) / BAIT_HALF) % 2 === 0;
@@ -229,7 +240,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   const radial = Math.max(-1, Math.min(1, (flat - spacing) * 2.5));
   const move = Math.abs(radial) < 0.15 ? ZERO : safeMove(ctx, state, self, { x: toward.x * radial, z: toward.z * radial });
   // Its Block up while in its reach; out of it, Idle, ready to punish.
-  if (flat <= theirReach + 0.1 || baiting) return { ...guard(own, base, meets), move: own.kind === 'Block' && own.direction !== meets ? ZERO : move };
+  if (flat <= theirReach + 0.1 || baiting) return { ...guard(own, base, meets, shield), move: otherBlock(own, meets, shield) ? ZERO : move };
   return { ...base, move: own.kind === 'Block' ? ZERO : move };
 }
 
@@ -241,7 +252,10 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
   // A human mistake (`humanMistakes`): likelier while shaken; usually a late Block, else one beside the right Direction.
   const human = chance(ctx, ctx.skill.humanMistakes);
   const rate = human && state.tick < ctx.memory.shaken ? Math.min(1, ctx.skill.mistakeRate * LAPSE) : ctx.skill.mistakeRate;
+  const shield = shieldOf(ctx, self);
   if (random(ctx) < rate) {
+    // With a shield no Direction can be wrong: its mistake is the timing, a shield raised too late to count against this blow.
+    if (shield) return { ...plan('Block'), raiseAt: lateShield(ctx, state, seen, raiseTicks(shield)) };
     if (!human) return plan('Block', randomDirection(ctx, meets));
     if (random(ctx) < LATE_SHARE) return { ...plan('Block'), raiseAt: state.tick + LATE_MIN + Math.floor(random(ctx) * (LATE_SPREAD + 1)) };
     return plan('Block', pick(ctx, BESIDE[meets]));
@@ -257,19 +271,34 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
     if (lead >= PRESS_AHEAD_LEAD && chance(ctx, ctx.skill.pressAhead)) return plan('Outpace');
     if (lead > 6 && chance(ctx, ctx.skill.preempt)) return plan('Outpace');
   }
-  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && chance(ctx, ctx.skill.duckRate)) {
+  // A shield guards a Left or Right already: it never Ducks one.
+  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && !shield && chance(ctx, ctx.skill.duckRate)) {
     // Reading the look: never Duck a swing seen coming low (it would hit the Crouch).
     if (!chance(ctx, ctx.skill.lowSwingRead)) return plan('Duck');
     return lowLook(ctx, seen) ? { ...plan('Block'), reads: true } : { ...plan('Duck'), reads: true };
   }
   // Sheathed, its press would only Draw: no Chamber. Nor in a Direction its Weapon lacks (a Flail against a Thrust): the press would Attack Overhead.
-  const canChamber = attackDirection(weaponByName(ctx.tuning, self.weapon), meets) === meets;
+  // A shield-bearer never Chambers (its Attack goes on as a Trade or a Hit).
+  const canChamber = !shield && attackDirection(weaponByName(ctx.tuning, self.weapon), meets) === meets;
   if (atk.phase === 'Wind-up' && seen.motionTick < theirs.windUpEnd && own.kind === 'Idle' && !self.air && !self.sheathed && swings && canChamber && ctx.skill.chamberRate > 0) {
     // Their first Release Tick is seen.tick + (windUpEnd + 1 - motionTick); press so the Chamber lands CHAMBER_AT Ticks into it.
     const pressAt = state.tick - ctx.reactionTicks + theirs.windUpEnd + CHAMBER_AT - 1 - seen.motionTick;
     if (pressAt > state.tick && chance(ctx, ctx.skill.chamberRate)) return plan('Chamber', meets, Math.max(state.tick + 1, pressAt + chamberSlop(ctx)));
   }
   return plan('Block');
+}
+
+/**
+ * A shield's timing mistake: the Tick it (re)raises its shield, late against the Attack `seen` winds up, so that it has been held fewer
+ * than `raise` Ticks (`shield.raiseSeconds`) when the blade arrives, as near as it can tell: a third of the way into the Release, when the
+ * attacker lets go as soon as it can. Anywhere from `raise` Ticks short of that to the moment itself (rolled).
+ */
+function lateShield(ctx: AiContext, state: SimState, seen: Sighting, raise: number): number {
+  const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
+  const { windUpEnd, releaseEnd } = seenTimings(ctx, seen, atk.direction);
+  const release = atk.phase === 'Wind-up' ? Math.max(0, windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
+  const contact = release + Math.ceil((releaseEnd - windUpEnd) / 3);
+  return state.tick + Math.max(1, contact - raise + 1 + Math.floor(random(ctx) * raise));
 }
 
 /** The Chamber timing error (`CHAMBER_SLOP`) for a Chamber just planned, in Ticks: draws only when it can be a whole Tick. */

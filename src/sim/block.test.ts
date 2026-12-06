@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { attack, hold, runDuel, secondsToTicks, wait, type HitEvent, type ScriptRun, type Track } from './index';
+import { attack, blocksAttack, createInitialState, fighterPose, hold, runDuel, secondsToTicks, shieldFrame, wait, type FighterState, type HitEvent, type ScriptRun, type Track } from './index';
+import { dot, length, sub, type Vec3 } from './vec';
 
 const tuning = loadTuningData();
 
@@ -228,5 +229,107 @@ describe('Block correction window', () => {
     const track = [...block('Overhead', window + 3), ...block('Thrust', 40)];
     const run = runDuel(tuning, { placements: placements(3), a: wait(80), b: track });
     expect(dirOf(run, window + 10)).toBe('Overhead');
+  });
+});
+
+describe('Shield Block (ADR 0031)', () => {
+  const SHIELD = 'Sword and Shield';
+  const weapons = ['Arming Sword', SHIELD];
+  const shield = tuning.weapons[SHIELD]!.shield!;
+  const raise = secondsToTicks(shield.raiseSeconds);
+  const DIRECTIONS = ['Overhead', 'Left', 'Right', 'Thrust'] as const;
+
+  it('a raised shield Blocks an Attack in every Direction from the front, whatever Direction it was raised in', () => {
+    for (const attackDir of DIRECTIONS) {
+      for (const blockDir of DIRECTIONS) {
+        const run = runDuel(tuning, { placements: placements(1.3), weapons, a: attack(attackDir), b: block(blockDir, 120) });
+        expect(eventsOf(run, 'Block'), `${attackDir} on a ${blockDir} shield`).toEqual([expect.objectContaining({ attacker: 0, defender: 1, direction: attackDir })]);
+        expect(hitsOf(run)).toEqual([]);
+        expect(run.final.fighters[1]!.hp).toBe(100);
+      }
+    }
+  });
+
+  it('does not Block from beyond block.facingHalfAngle, nor from behind', () => {
+    for (const facing of [Math.PI - (75 * Math.PI) / 180, 0]) {
+      const run = runDuel(tuning, { placements: placements(1.3, facing), weapons, a: attack('Overhead'), b: block('Overhead', 120) });
+      expect(eventsOf(run, 'Block')).toEqual([]);
+      expect(run.final.fighters[1]!.hp).toBeLessThan(100);
+    }
+  });
+
+  it('counts only once held shield.raiseSeconds: raised just before the blow arrives, it is hit', () => {
+    const held = runDuel(tuning, { placements: placements(1.3), weapons, a: attack('Overhead'), b: block('Overhead', 120) });
+    const lands = eventsOf(held, 'Block')[0]!.tick;
+    const late = runDuel(tuning, { placements: placements(1.3), weapons, a: attack('Overhead'), b: [...wait(lands - raise + 2), ...block('Overhead', 120)] });
+    expect(eventsOf(late, 'Block')).toEqual([]);
+    expect(hitsOf(late)).toHaveLength(1);
+    const inTime = runDuel(tuning, { placements: placements(1.3), weapons, a: attack('Overhead'), b: [...wait(lands - raise - 1), ...block('Overhead', 120)] });
+    expect(eventsOf(inTime, 'Block')).toHaveLength(1);
+    expect(hitsOf(inTime)).toEqual([]);
+  });
+
+  it('the raise time is the shield-bearer\'s alone: a sword Block raised as late still Blocks', () => {
+    const held = runDuel(tuning, { placements: placements(1.3), a: attack('Overhead'), b: block('Overhead', 120) });
+    const lands = eventsOf(held, 'Block')[0]!.tick;
+    const late = runDuel(tuning, { placements: placements(1.3), a: attack('Overhead'), b: [...wait(lands - raise + 2), ...block('Overhead', 120)] });
+    expect(eventsOf(late, 'Block')).toHaveLength(1);
+  });
+
+  it('the blow lands on the shield (the Blade Sweep stops at the shield capsule), in every Direction', () => {
+    for (const d of DIRECTIONS) {
+      const run = runDuel(tuning, { placements: placements(1.3), weapons, a: attack(d), b: block('Overhead', 120) });
+      const event = eventsOf(run, 'Block')[0]! as { point: Vec3; tick: number };
+      const frame = shieldFrame(fighterPose(run.states[event.tick]!.fighters[1]!, tuning).joints, shield);
+      const off = sub(event.point, frame.centre);
+      // On the disc: within its half-thickness of the face's plane, and inside its rim.
+      expect(Math.abs(dot(off, frame.normal)), d).toBeLessThanOrEqual(shield.thickness / 2 + 1e-6);
+      expect(length(off), d).toBeLessThanOrEqual(shield.radius + shield.thickness / 2 + 1e-6);
+    }
+  });
+
+  it('a Blocked blow knocks the shield back, along the blow, and leaves the sword hand on guard', () => {
+    const run = runDuel(tuning, { placements: placements(1.3), weapons, a: attack('Right'), b: block('Overhead', 120) });
+    const t = eventsOf(run, 'Block')[0]!.tick;
+    const impact = run.states[t]!.fighters[1]!.blockImpact!;
+    // A Right blow arrives on the defender's left: the shield is knocked as a Left Block's hand would be.
+    expect(impact.direction).toBe('Left');
+    // Once the Block's Hit-stop has thawed and the impact has rung for a couple of Ticks.
+    let k = t;
+    while (run.states[k]!.fighters[1]!.blockImpact!.tick < 2) k++;
+    const struck = run.states[k]!.fighters[1]!;
+    const still = { ...struck, blockImpact: undefined };
+    const a = fighterPose(struck, tuning);
+    const b = fighterPose(still, tuning);
+    expect(length(sub(a.joints.leftHand, b.joints.leftHand))).toBeGreaterThan(0.005);
+    expect(length(sub(a.joints.rightHand, b.joints.rightHand))).toBeLessThan(length(sub(a.joints.leftHand, b.joints.leftHand)) / 2);
+  });
+
+  it('a Direction change does not re-aim a shield Block nor restart its raise', () => {
+    const run = runDuel(tuning, { placements: placements(3), weapons, a: wait(80), b: [...block('Overhead', 2), ...block('Thrust', 60)] });
+    const f = run.states[5]!.fighters[1]!;
+    expect(f.action).toMatchObject({ kind: 'Block', direction: 'Overhead' });
+    expect(f.motion.name).toBe('BlockOverhead');
+    expect((f.action as { age: number }).age).toBeGreaterThanOrEqual(4);
+  });
+
+  it('a Knockdown\'s guard (from halfway through the Get-up) holds every Direction for a shield-bearer, only its own for a sword', () => {
+    const s = createInitialState(tuning, 1, placements(1.3), weapons);
+    const [attacker, f] = s.fighters as [FighterState, FighterState];
+    const down = (weapon: string): FighterState => ({ ...f, weapon, action: { kind: 'Knockdown', phase: 'Rising', ticks: 0, guard: 'Overhead' } });
+    for (const d of DIRECTIONS) {
+      expect(blocksAttack(down(SHIELD), attacker, d, tuning)).toBe(true);
+      expect(blocksAttack(down('Arming Sword'), attacker, d, tuning)).toBe(d === 'Overhead');
+    }
+    const lying: FighterState = { ...down(SHIELD), action: { kind: 'Knockdown', phase: 'Rising', ticks: 0, guard: null } };
+    expect(blocksAttack(lying, attacker, 'Overhead', tuning)).toBe(false);
+  });
+
+  it('a shield Block counts from the Tick it has been held shield.raiseSeconds', () => {
+    const s = createInitialState(tuning, 1, placements(1.3), weapons);
+    const [attacker, f] = s.fighters as [FighterState, FighterState];
+    const at = (age: number): FighterState => ({ ...f, action: { kind: 'Block', direction: 'Left', age } });
+    expect(blocksAttack(at(raise - 1), attacker, 'Overhead', tuning)).toBe(false);
+    expect(blocksAttack(at(raise), attacker, 'Overhead', tuning)).toBe(true);
   });
 });

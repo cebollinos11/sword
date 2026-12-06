@@ -5,7 +5,7 @@
  * It cannot be cancelled. The dagger leaves the hand on the first Tick of Release (spent in `step.ts`). The Fighter can still walk (at
  * `dagger.throwWalkFactor`), turn and crouch.
  */
-import { weaponByName, weaponMotion, type TuningData } from '../../tuning';
+import { hasShield, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { AttackPhase, FighterState, ThrowAction } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
@@ -35,10 +35,14 @@ export function throwTimings(tuning: TuningData, weapon: string): ThrowTimings {
 
 const play = (action: ThrowAction, tick: number): ActionUpdate => ({ action, motion: { name: THROW_MOTION, tick } });
 
-/** Pressing throw starts a Throw if a dagger is left (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed. */
-/** Whether `f` can Throw a Throwing Dagger: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it: it never Throws). */
-export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon'>, tuning: TuningData): boolean => f.daggers > 0 && weaponByName(tuning, f.weapon).grip !== 'dual';
+/**
+ * Whether `f` can Throw a Throwing Dagger: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it: it never Throws;
+ * a shield-bearer's holds the shield).
+ */
+export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon'>, tuning: TuningData): boolean =>
+  f.daggers > 0 && weaponByName(tuning, f.weapon).grip !== 'dual' && !hasShield(tuning, f.weapon);
 
+/** Pressing throw starts a Throw if `canThrow` (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed. */
 export const startThrow: ActionStarter = (f, intent, ctx) => {
   if (intent.throw !== true || !canThrow(f, ctx.tuning)) return null;
   return play({ kind: 'Throw', phase: 'Wind-up', startTick: ctx.tick }, 0);

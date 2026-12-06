@@ -1,0 +1,33 @@
+{
+  "name": "BlockThrust",
+  "duration": 0.15,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.15,
+      "ease": "easeOut",
+      "rightHand": "idle",
+      "leftHand": {
+        "position": {
+          "x": 0.02,
+          "y": 1.3,
+          "z": 0.36
+        }
+      },
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    }
+  ]
+}

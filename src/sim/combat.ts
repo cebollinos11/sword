@@ -3,8 +3,8 @@
  * re-solved:
  *   1. findContacts: each live Blade Sweep (last Tick's blade → this Tick's)
  *      is tested against every other Fighter's Hit Zones, and against its
- *      whole Weapon (pommel or butt to tip) when it Blocks that Attack by rule,
- *      so a Block lands where the blades meet rather than when the Attack
+ *      whole Weapon (pommel or butt to tip), and its shield if it bears one, when it Blocks that Attack by rule,
+ *      so a Block lands where the blades meet (or the blade meets the shield) rather than when the Attack
  *      reaches the body; likewise against a Fighter with a pending Chamber of
  *      it (`src/sim/chamber.ts`), which lands there as the Chamber. A Hit behind the attacker's Head deals less damage.
  *      An Arena Wall (a pillar, a wall, a rail) the sweep reaches first stops
@@ -15,16 +15,17 @@
  *      from a Heavy Blow, knocks it down and pushes it), or a blade stopped by a Wall, which makes the attacker recoil.
  */
 import { wallCrossing } from './ground';
-import { isHeavyBlow, sizedTuning, spinUpSpeed, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
+import { shieldFrame } from './shield';
+import { hasShield, isHeavyBlow, sizedTuning, spinUpSpeed, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
-import { attackSweepLive, blocksAttack, guardDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
+import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
-import { fighterTuning, modsOf } from './mods';
+import { daggerCapacity, fighterTuning, modsOf } from './mods';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
@@ -32,7 +33,7 @@ import type { Airborne, AttackAction, FighterState, StaggerCause, WhirlwindActio
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
 import type { DaggerSweep } from './dagger';
-import { lerp, length, normalize, scale, sub, type Vec3 } from './vec';
+import { add, cross, lerp, length, normalize, scale, sub, type Vec3 } from './vec';
 
 /**
  * A live Blade Sweep touching another Fighter this Tick: a Hit Zone, or (only
@@ -97,6 +98,28 @@ function weaponCapsule(f: FighterState, tuning: TuningData, blade = f.blade): Ca
 /** Every capsule a Blocking (or Chambering) defender's Weapon presents: a dual Weapon's (the Twin Swords') two swords, either Weapon's one. */
 function weaponCapsules(f: FighterState, tuning: TuningData): Capsule[] {
   return f.offBlade ? [weaponCapsule(f, tuning), weaponCapsule(f, tuning, f.offBlade)] : [weaponCapsule(f, tuning)];
+}
+
+/**
+ * The capsules a Blocking shield-bearer's shield presents to the Blade Sweep (ADR 0031): parallel chords along the forearm across the whole
+ * disc, each as thick as the shield and as close as their thickness, so a blade crossing the face anywhere meets one. Empty without a shield.
+ */
+function shieldCapsules(f: FighterState, tuning: TuningData): Capsule[] {
+  const shield = hasShield(sizedTuning(tuning, f.size), f.weapon);
+  if (!shield) return [];
+  const { centre, normal, up, radius } = shieldFrame(fighterPose(f, tuning).joints, shield);
+  const r = shield.thickness / 2;
+  const side = normalize(cross(normal, up));
+  const n = Math.ceil(radius / r);
+  const spacing = (2 * radius) / n;
+  const chords: Capsule[] = [];
+  for (let k = 0; k < n; k++) {
+    const o = -radius + spacing * (k + 0.5);
+    const mid = add(centre, scale(side, o));
+    const half = scale(up, Math.sqrt(Math.max(0, radius * radius - o * o)));
+    chords.push({ a: sub(mid, half), b: add(mid, half), radius: r });
+  }
+  return chords;
 }
 
 /** Whether a point `along` the blade (0 at the main hand, 1 at the tip) lies on the Weapon's Head (within `head` of the tip). */
@@ -189,8 +212,9 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
       const chambered = !blocked && (chamberedBy?.includes(j) ?? false) && chamberHolds(defender, direction);
       // A body the whole sweep stays clear of cannot be touched (exact: `apart`); its Weapon, where it counts, is tested below.
       if (!blocked && !chambered && apart(sweepBox, body.box, body.maxRadius)) return;
-      // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet.
-      const c = sweepContact(before.blade, attacker.blade, blocked || chambered ? [...weaponCapsules(defender, tuning), ...zones] : zones, samples, sweepBox);
+      // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet, a Blocking shield where it meets the shield.
+      const guards = blocked ? [...weaponCapsules(defender, tuning), ...shieldCapsules(defender, tuning)] : chambered ? weaponCapsules(defender, tuning) : [];
+      const c = sweepContact(before.blade, attacker.blade, guards.length > 0 ? [...guards, ...zones] : zones, samples, sweepBox);
       if (!c) return;
       const blade = { hilt: lerp(before.blade.hilt, attacker.blade.hilt, c.s), tip: lerp(before.blade.tip, attacker.blade.tip, c.s) };
       // A contact point that did not move this Tick (the blade already in the body) is taken to travel the way the edge faces.
@@ -287,14 +311,14 @@ export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: rea
 /**
  * The reward for a kill, given when a Hit took `victim` from above zero HP to zero: only the Hit that causes the Death rewards,
  * and a killer already at zero HP (or one who is not in the Duel) gets nothing. `out[killer]` heals by its `mods.healOnKill`
- * (never above its max HP) and gets one Throwing Dagger back (never above its full count, `dagger.count + mods.daggers`).
+ * (never above its max HP) and gets one Throwing Dagger back (never above its full count, `daggerCapacity`: none for a shield-bearer).
  */
 function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData): void {
   const k = out[killer]!;
   if (hpBefore <= 0 || hpAfter > 0 || k.hp <= 0) return;
   const m = modsOf(k);
   const hp = Math.min(k.maxHp, k.hp + m.healOnKill);
-  const daggers = Math.max(k.daggers, Math.min(tuning.dagger.count + m.daggers, k.daggers + 1));
+  const daggers = Math.max(k.daggers, Math.min(daggerCapacity(tuning, k), k.daggers + 1));
   if (hp !== k.hp || daggers !== k.daggers) out[killer] = { ...k, hp, daggers };
 }
 
@@ -435,7 +459,7 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * One contact. Chambered (`src/sim/chamber.ts`): no damage, the attacker Staggers (cause Chambered), and the
  * chamberer's Attack carries on. Blocked (by rule, ADR 0002): no damage, the attacker recoils
  * into Stagger and the defender's sword hand absorbs the blow (Block Impact); a Heavy Blow also pushes the defender
- * back (its Weapon's `heavyBlow.blockSlide`), the Block holding, unless the Block Impact reaches the defender's Weapon's `blockImpact.breakAt`:
+ * back (its Weapon's `heavyBlow.blockSlide`, times a shield's `shield.heavyBlockSlide`), the Block holding, unless the Block Impact reaches the defender's Weapon's `blockImpact.breakAt`:
  * the Block Break knocks the defender down (`breakSlide`) instead. Otherwise a hit: the defender takes damage and Staggers,
  * or, in the air, is knocked down and pushed away from the attacker (`hitInAir`). A Heavy Blow knocks it down
  * wherever it is and pushes it away (`heavyBlow.knockdownSlide`).
@@ -462,7 +486,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   if (c.blocked) {
     const heavy = isHeavyBlow(weapon, c.bladeSpeed, c.onHead);
     // The same Block Impact the defender's hand would take; a Weapon with a Block Break (`blockImpact.breakAt`) gives way when it reaches the bar.
-    const impact = startBlockImpact(attacker, defender, guardDirection(defender)!, c.bladeSpeed, tuning);
+    const impact = startBlockImpact(attacker, defender, impactDirection(defender, c.direction, tuning), c.bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
     const broken = breakAt > 0 && impact.strength >= breakAt;
     emit({ type: 'Block', attacker: c.attacker, defender: c.defender, direction: c.direction, point: c.point, bladeSpeed: c.bladeSpeed, heavy, ...(broken ? { broken } : {}) });
@@ -474,7 +498,9 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     }
     // The blow still lands on the blade: the defender's hand gives and bounces back (Block Impact). Its first Tick moves nothing, so the blade stands.
     const guarded = { ...out[c.defender]!, blockImpact: impact };
-    out[c.defender] = heavy ? push(guarded, dx, dz, weapon.heavyBlow.blockSlide, weapon.heavyBlow.blockSlideTicks) : guarded;
+    // A shield is pushed back further (`shield.heavyBlockSlide`), over the same Ticks.
+    const slide = weapon.heavyBlow.blockSlide * (hasShield(tuning, defender.weapon)?.heavyBlockSlide ?? 1);
+    out[c.defender] = heavy ? push(guarded, dx, dz, slide, weapon.heavyBlow.blockSlideTicks) : guarded;
     return;
   }
   const blow = attacker.team === defender.team ? 0 : hitDamage(tuning, weapon, c.zone, c.bladeSpeed, c.onHead);
@@ -522,7 +548,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
   const { dx, dz } = awayFrom(attacker, defender);
   const { attacker: a, defender: d, direction, point, bladeSpeed, blade, travel } = c;
   if (c.blocked) {
-    const impact = startBlockImpact(attacker, defender, guardDirection(defender)!, bladeSpeed, tuning);
+    const impact = startBlockImpact(attacker, defender, impactDirection(defender, direction, tuning), bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
     const broken = breakAt > 0 && impact.strength >= breakAt;
     emit({ type: 'Block', attacker: a, defender: d, direction, point, bladeSpeed, heavy: false, ...(broken ? { broken } : {}), whirlwind: true });
@@ -574,7 +600,8 @@ function resolveWall(out: FighterState[], c: WallContact, tuning: TuningData, em
  * A Kick connects (ADR 0007). The outcome is ruled by the defender's movement Intent on this Tick: any
  * movement input is a Knockdown (more damage, a long Slide), none a Shove (little damage, a short Slide,
  * and the defender's Action is untouched, with one exception: a Shove on a Fighter in a Whirlwind's Spin
- * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A teammate is pushed all the same but takes no damage. The
+ * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A shield-bearer is knocked down
+ * moving or not: the shield's cost, and the Kick its counter (docs/plans/sword-and-shield.md). A teammate is pushed all the same but takes no damage. The
  * push goes along the ground from kicker to defender. A Kick lands once: the kicker's Action is marked `landed`.
  */
 function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit): void {
@@ -586,8 +613,8 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   if (kicker.action.kind === 'Kick') out[c.attacker] = { ...kicker, action: { ...kicker.action, landed: true } };
 
   const { x: mx, z: mz } = defenderIntent.move;
-  // An enemy in the air is knocked down whatever it does; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
-  const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team)) && defender.action.kind !== 'Knockdown';
+  // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
+  const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || hasShield(tuning, defender.weapon) !== undefined) && defender.action.kind !== 'Knockdown';
   const { kick } = tuning;
   const damage = attacker.team === defender.team ? 0 : (knocked ? kick.knockdownDamage * modsOf(attacker).kickDamage : kick.shoveDamage) * modsOf(defender).damageTaken;
   const distance = knocked ? kick.knockdownSlide : kick.shoveSlide;

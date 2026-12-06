@@ -139,6 +139,11 @@
  *      flank slot when the walk round is blocked (`hopStep`). A hop is no quicker than a walk and cannot Block, so never
  *      with an enemy Attack or Kick seen coming in reach (as seen Reaction Time ago, jitter or not), and only where
  *      `jumpIsSafe` says it lands safely, its arc out of every enemy's reach.
+ *  - A shield (the Sword and Shield, `ai/shield.ts`): it keeps its shield raised while its focus stands in reach (`guardUp`),
+ *    lowering it to swing (attack held through the lowering, `pendingSwing`); it counters as its shield stops a blow (`counterSwing`);
+ *    its mistake is a shield raised too late, never a wrong Direction; it never Chambers or Ducks; it meets a Kick by lowering the
+ *    shield and swinging. Against a shield in a Block it never Feints, Kicks it standing still more readily, spins a Flail all the
+ *    way up, and with `shieldFlank` circles harder and swings at a shield turned away.
  *  - Sheathe and Draw: it never Sheathes. Its own Fighter Sheathed (after an AI
  *    Takeover), it Draws (pressing attack Draws) once an enemy on its level is
  *    near, and a Block it means raises once the Draw is done. An enemy it sees
@@ -167,7 +172,7 @@
  */
 import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../sim';
 import { arenaTuning } from '../sim/delver';
-import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, type TuningData } from '../tuning';
+import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
@@ -182,9 +187,13 @@ import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttac
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
 import { answersKick, defend, dodgeThrow } from './ai/defence';
+import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
 export { stepIsSafe, pathIsSafe } from './ai/safety';
+
+/** A shield-bearer answers a Kick from this far (m) beyond `ai.kickRange`: a Kick's leg reaches that far. */
+const KICK_WATCH = 0.25;
 
 /** A jumping Attack at an enemy on its level is launched from at least this far (m) beyond its reach. */
 const JUMP_FROM = 0.2;
@@ -285,7 +294,16 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
     ctx.memory.attackPlan = null;
     return own;
   }
-  return recoveryRoll(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, m) ?? fromIdle(ctx, m);
+  return recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, m) ?? fromIdle(ctx, m);
+}
+
+/**
+ * With a shield: an Attack it pressed from its Block, held while it lowers the shield (`pendingSwing`; before any defence, or it would raise
+ * the shield again at the blow it has just stopped, as it still sees it), or a counter as its shield stops a blow (`counterSwing`).
+ */
+function shieldSwing(ctx: AiContext, m: Moment): Intent | null {
+  const { state, self, target, dist, base } = m;
+  return pendingSwing(ctx, self, base) ?? counterSwing(ctx, self, dist, () => startAttack(ctx, state.tick, self, target, dist, base));
 }
 
 /**
@@ -298,7 +316,7 @@ export const rollRateTick = (perKnockdown: number, ticks: number): number => (pe
 const ROLL_EITHER = 0.2;
 
 /**
- * Lying knocked down on the ground with its push over, not propped up against a Wall: at `rollRateTick` (so that `rollRate` is its chance over a
+ * Lying knocked down on the ground with its push over, not propped up against a Wall, bearing no shield (a shield-bearer cannot roll): at `rollRateTick` (so that `rollRate` is its chance over a
  * whole Knockdown's time lying), a Recovery Roll away from its focus (the side `away` leans
  * to from its facing; either, picked at random, with its focus straight ahead or behind), onto the other side if that one is not safe ground
  * for the whole roll, and not at all if neither is. Null when it does not roll this Tick. Draws only when it could roll.
@@ -306,7 +324,7 @@ const ROLL_EITHER = 0.2;
 function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, away, base } = m;
   const a = self.action;
-  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || !chance(ctx, rollRateTick(ctx.skill.rollRate, ctx.tuning.kick.knockdownTicks))) return null;
+  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || hasShield(ctx.tuning, self.weapon) || !chance(ctx, rollRateTick(ctx.skill.rollRate, ctx.tuning.kick.knockdownTicks))) return null;
   const right = rightOf(self.facing);
   const lean = away.x * right.x + away.z * right.z;
   const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';
@@ -387,9 +405,24 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   if (answer) return answer;
 
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
-  const kickReach = ctx.tuning.ai.kickRange;
+  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
+  const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
   const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach);
   if (kicker && answersKick(ctx, kicker.i)) {
+    if (shieldOf(ctx, self)) {
+      // With a shield: standing still does not help (a Kick knocks it down anyway), so it lowers it and backs away from the kicker.
+      const base = aimAt(kicker.o, kicker.flat);
+      const back = (): Intent => {
+        const dx = self.position.x - kicker.o.position.x;
+        const dz = self.position.z - kicker.o.position.z;
+        const len = Math.hypot(dx, dz);
+        const away = len > 1e-6 ? { x: dx / len, z: dz / len } : { x: -Math.sin(self.facing), z: -Math.cos(self.facing) };
+        return { ...base, move: retreat(ctx, state, self, away) };
+      };
+      const answer = answerKickWithShield(ctx, self, base, back);
+      if (answer) ctx.memory.feintPlan = null;
+      return answer;
+    }
     ctx.memory.feintPlan = null;
     return aimAt(focused.o, focused.flat);
   }
@@ -415,6 +448,9 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
       return base;
     case 'Idle':
       return null;
+    case 'Block':
+      // Its shield guard (`guardUp`): played from Idle, which keeps it raised or lowers it to swing.
+      return shieldOf(ctx, self) ? null : base;
     case 'Throw':
       // Its dagger still in the hand: keep the aim on the target as it moves.
       return level ? { ...base, ...throwAim(ctx, self, target, dist) } : base;
@@ -432,6 +468,9 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   // A Chain it held through Recovery: the next Attack starts now.
   const chained = ctx.memory.attackPlan;
   if (chained?.chain && chained.chainHeld) return startAttack(ctx, state.tick, self, target, dist, base, { direction: chained.chain });
+  // An Attack pressed from its shield Block: held while it lowers the shield.
+  const pending = pendingSwing(ctx, self, base);
+  if (pending) return pending;
   ctx.memory.attackPlan = null;
 
   const kick = kicks(ctx, state, target, dist, toward);
@@ -443,7 +482,11 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   if (spin) return spin;
 
   const odds = oddsOf(ctx, m);
-  return attack(ctx, m, odds) ?? reposition(ctx, m, odds) ?? fromSpacing(ctx, m, odds) ?? { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team) };
+  const acted = attack(ctx, m, odds) ?? reposition(ctx, m, odds) ?? fromSpacing(ctx, m, odds);
+  if (acted) return acted;
+  // Footwork; with a shield, its guard up as it goes (`guardUp`).
+  const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team, target) };
+  return guardUp(ctx, self, target, dist, isOpening(target.action) || defenceless(target), stand) ?? stand;
 }
 
 /** Its target elsewhere (in the air, on another level, or a Jump on the way): meet its Landing, hold, leap down at it, or find the way there. */
@@ -507,8 +550,11 @@ function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggressi
     // Only an opening its own Wind-up Releases inside; else space out, out of the counter.
     const direction = chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
     if (landsInTime(ctx, self, target, dist, direction)) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach, direction });
-    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team) };
+    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team, target) };
   }
+
+  // A shield seen turned away from it, in its reach (`shieldFlank`): swing at the open flank now.
+  if (ctx.skill.aggression > 0 && level && !turn.line && swingsAtFlank(ctx, self, target, dist)) return startAttack(ctx, state.tick, self, target, dist, base);
 
   // Its target's back turned on an ally: swing at it now (stepping in, if need be).
   if (turn.back && ctx.skill.aggression > 0 && level && dist <= myReach + SWING_IN) {

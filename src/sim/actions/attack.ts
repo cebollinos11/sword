@@ -4,7 +4,8 @@
  * `releaseEnd` markers; Recovery ends with the Motion. The Weapon's Tempo
  * stretches each phase (see tempo.ts).
  */
-import { attackDirection, mirrorName, spinUpChargeTicks, UNIT_TEMPO, weaponByName, weaponMotion, type TuningData, type WeaponTuning } from '../../tuning';
+import { attackDirection, hasShield, mirrorName, spinUpChargeTicks, UNIT_TEMPO, weaponByName, weaponMotion, type TuningData, type WeaponTuning } from '../../tuning';
+import type { WeaponShield } from '../../tuning/weapon';
 import { secondsToTicks } from '../constants';
 import type { Direction, Intent } from '../intent';
 import { motionBlendTicks } from '../motion';
@@ -94,12 +95,21 @@ export const windUpCharge = (f: FighterState, charge: number, tuning: TuningData
   Math.min(charge + 1, spinUpChargeTicks(weaponByName(tuning, f.weapon)));
 
 /**
+ * Whether a shield-bearer whose Block ended on Tick `loweredAt` is still lowering its shield on Tick `tick`, so no Attack starts:
+ * `shield.lowerSeconds` of Ticks after the first one an Attack could have started on.
+ */
+export const shieldLowering = (loweredAt: number, tick: number, shield: WeaponShield): boolean => tick <= loweredAt + secondsToTicks(shield.lowerSeconds);
+
+/**
  * Pressing attack starts a Wind-up in the Intent's Direction (as the Weapon has it). Never while Sheathed: that Draws instead (startSheathe).
+ * Nor while a shield-bearer lowers its shield after a Block (`shieldLowering`): attack still held then starts the Attack as that ends.
  * A Weapon with a Spin-up starts it at no charge (so does a Chain or Whiff Chain, which start here); `charge` carries an Attack
  * Feint's on. Every other Weapon's Attack carries no `charge` at all, so its state is as it always was.
  */
 export const startAttack = (f: FighterState, intent: Intent, ctx: ActionContext, charge = 0, keepHand?: boolean): ActionUpdate | null => {
   if (!intent.attack || f.sheathed) return null;
+  const shield = hasShield(ctx.tuning, f.weapon);
+  if (shield && f.shieldLoweredAt !== undefined && shieldLowering(f.shieldLoweredAt, ctx.tick, shield)) return null;
   const weapon = weaponByName(ctx.tuning, f.weapon);
   const direction = attackDirection(weapon, intent.direction);
   const offHand = attackOffHand(f, weapon, direction, keepHand);

@@ -4,7 +4,7 @@
  * `equip`, `drop` and `use`, and `equip` and `drop` in a fight too, but only while its Fighter is Idle on the ground (`stepMatch` asks
  * `canChangeInventory`), so a Weapon swap is never mid-Action. Everything here is pure.
  */
-import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, hasShield, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryRef } from './intent';
 import { foldMods, scaleEffects, setMods, type Mods } from './mods';
@@ -185,12 +185,14 @@ export function dropItem(inv: Inventory, ref: InventoryRef): { readonly inventor
 
 /**
  * The Fighter holding `inventory`: its wielded Weapon (the pose follows it), and its Mods and max HP from the equipped Relics and the Weapon in hand (`inventoryMods`, `setMods`,
- * the seam: HP kept but never above the new max HP, Throwing Daggers moved by the change in `mods.daggers`). Every change of Weapon, a drop, a use and a Floor's start come here, so the Mods follow the Weapon in hand. A Fighter whose Weapon
+ * the seam: HP kept but never above the new max HP, Throwing Daggers moved by the change in `mods.daggers`, none with a shield). Every change of Weapon, a drop, a use and a Floor's start come here, so the Mods follow the Weapon in hand. A Fighter whose Weapon
  * and Relics are the ones it had comes back as it was, inventory aside.
  */
 export function holdInventory(f: FighterState, inventory: Inventory, tuning: TuningData): FighterState {
   const weapon = wieldedWeapon(inventory);
-  const armed = setMods({ ...f, inventory, weapon }, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
+  const modded = setMods({ ...f, inventory, weapon }, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
+  // A shield-bearer holds no Throwing Daggers; taking a sword back up does not refill them until the next Duel.
+  const armed = hasShield(tuning, weapon) && modded.daggers > 0 ? { ...modded, daggers: 0 } : modded;
   return weapon === f.weapon ? armed : withPose(armed, tuning);
 }
 

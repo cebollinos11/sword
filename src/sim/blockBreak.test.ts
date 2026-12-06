@@ -1,7 +1,7 @@
 /**
  * The Block Break: a Blocked blow whose Block Impact strength on a Weapon reaches its `blockImpact.breakAt` knocks the
  * defender down (a short Slide away from the attacker); the Block still stops the blade, so there is no damage and the
- * attacker recoils. Only the Dagger has one.
+ * attacker recoils. Only the Dagger and the Sword and Shield have one.
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, withWeapon } from '../tuning';
@@ -88,8 +88,9 @@ describe('Block Break', () => {
     expect(run.states.every((s) => s.fighters[1]!.action.kind !== 'Knockdown')).toBe(true);
   });
 
-  it('no other Weapon has a Block Break: it takes the same blow from the Sledge Hammer without going down', () => {
-    for (const defender of Object.keys(tuning.weapons).filter((w) => w !== 'Dagger')) {
+  it('no other Weapon but the shield has a Block Break: it takes the same blow from the Sledge Hammer without going down', () => {
+    // The Sword and Shield's Block Break is in shieldCounters.test.ts.
+    for (const defender of Object.keys(tuning.weapons).filter((w) => w !== 'Dagger' && w !== 'Sword and Shield')) {
       expect(tuning.weapons[defender]!.blockImpact.breakAt, defender).toBe(0);
       const run = into(tuning, 'Sledge Hammer', 'Left', 1.5, defender);
       const blocks = events<BlockEvent>(run, 'Block');

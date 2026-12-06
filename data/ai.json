@@ -141,7 +141,8 @@
       "whirlwindRate": 0.03,
       "whirlwindRead": 0.7,
       "closeFootwork": 0.7,
-      "rollRate": 0.5
+      "rollRate": 0.5,
+      "shieldFlank": 0.7
     },
     "Expert": {
       "reactionTime": 0.16,
@@ -179,7 +180,8 @@
       "whirlwindRate": 0.05,
       "whirlwindRead": 0.9,
       "closeFootwork": 0.9,
-      "rollRate": 0.9
+      "rollRate": 0.9,
+      "shieldFlank": 0.9
     }
   },
   "styles": {

@@ -532,6 +532,7 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.air, at('air'), airborne);
   v.optional(o.slide, at('slide'), slide);
   v.optional(o.slow, at('slow'), slow);
+  v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
   v.number(o.facing, at('facing'));
   v.number(o.pitch, at('pitch'));
@@ -1272,6 +1273,7 @@ export function aiMemory(x: unknown, path: string): void {
     v.bool(a.whiff, at('whiff'));
     v.bool(a.team, at('team'));
     v.optional(a.double, at('double'), v.bool);
+    v.optional(a.lowering, at('lowering'), v.bool);
     if (a.spin === undefined) v.absent(a.spinUntil, at('spinUntil'));
     else {
       v.int(a.spin, at('spin'), 1);

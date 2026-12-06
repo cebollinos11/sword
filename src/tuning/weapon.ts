@@ -106,6 +106,29 @@ export interface WeaponSheathe {
   readonly rotation: Vec3;
 }
 
+/**
+ * A Weapon's shield (the Sword and Shield's; docs/plans/sword-and-shield.md): a round shield strapped to the off forearm, its face
+ * turned forward as far as the forearm lets it; its off arm's elbow bends down and out, as a two-handed Weapon's does. Its place is a pure function of the solved Skeleton (`shieldFrame`, src/sim/shield.ts).
+ */
+export interface WeaponShield {
+  /** Metres from the rim to the centre of the face. */
+  readonly radius: number;
+  /** Metres front to back. */
+  readonly thickness: number;
+  /** Metres from the off hand back along the forearm (toward the elbow) to the shield's centre. */
+  readonly along: number;
+  /** Metres from the forearm out to the back of the shield, along the direction it faces. */
+  readonly standoff: number;
+  /** Seconds a Block must have been held before the shield counts (Shield Block, ADR 0031): it Blocks every Direction once raised, nothing before. */
+  readonly raiseSeconds: number;
+  /** Seconds after a Block ends before an Attack can start (the shield is lowered first). Kick, Jump and the rest are not delayed. */
+  readonly lowerSeconds: number;
+  /** Share of its walk speed a Fighter keeps while its Action is a Block (from the Block's first Tick, raised or not). */
+  readonly blockWalkFactor: number;
+  /** Multiplies an attacker's `heavyBlow.blockSlide` when its Heavy Blow is Blocked by this shield: a shield is pushed back further. */
+  readonly heavyBlockSlide: number;
+}
+
 /** Play the Attacks as authored (the default for a Weapon file without a Tempo). */
 export const UNIT_TEMPO: WeaponTempo = { windUp: 1, release: 1, recovery: 1 };
 
@@ -147,6 +170,8 @@ export interface WeaponTuning {
   readonly spinUp?: WeaponSpinUp;
   /** Where it rides while Sheathed. */
   readonly sheathe: WeaponSheathe;
+  /** Its shield, if it has one (only the Sword and Shield; one-handed only): the off hand carries it instead of following an empty guard. */
+  readonly shield?: WeaponShield;
   /**
    * The Directions it Attacks in, Overhead always among them (absent: all four). An Attack asked for in another
    * Direction is an Overhead (`attackDirection`), so no press is dead; it still Blocks in all four.
@@ -320,6 +345,23 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
   };
   const sheathe: WeaponSheathe = { slot: oneOf(sh, 'slot', sheatheAt, SHEATHE_SLOTS), offset: vec3('offset'), rotation: vec3('rotation') };
 
+  let shield: WeaponShield | undefined;
+  if (o.shield !== undefined) {
+    const where = `${at}.shield`;
+    if (grip !== 'oneHanded') throw new TuningDataError(`${where} is only for a one-handed Weapon (grip is ${grip}): the off hand carries it`);
+    const sd = record(o.shield, where);
+    shield = {
+      radius: positiveNumber(sd, 'radius', where),
+      thickness: positiveNumber(sd, 'thickness', where),
+      along: nonNegativeNumber(sd, 'along', where),
+      standoff: nonNegativeNumber(sd, 'standoff', where),
+      raiseSeconds: nonNegativeNumber(sd, 'raiseSeconds', where),
+      lowerSeconds: nonNegativeNumber(sd, 'lowerSeconds', where),
+      blockWalkFactor: positiveNumber(sd, 'blockWalkFactor', where),
+      heavyBlockSlide: positiveNumber(sd, 'heavyBlockSlide', where),
+    };
+  }
+
   let attacks: Direction[] | undefined;
   if (o.attacks !== undefined) {
     const list = o.attacks;
@@ -362,6 +404,7 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     tempo,
     ...(spinUp ? { spinUp } : {}),
     sheathe,
+    ...(shield ? { shield } : {}),
     ...(attacks ? { attacks } : {}),
     look,
     ...(chain === undefined ? {} : { chain }),
@@ -391,6 +434,8 @@ export function serializeWeapon(w: WeaponTuning): string {
   // Written only for a Weapon that has one (the Flail), so the other Weapon files stay as they are.
   if (w.spinUp) out.spinUp = { seconds: w.spinUp.seconds, from: w.spinUp.from, to: w.spinUp.to };
   out.sheathe = { slot: w.sheathe.slot, offset: { ...w.sheathe.offset }, rotation: { ...w.sheathe.rotation } };
+  // Written only for a Weapon that has one (the Sword and Shield), so the other Weapon files stay as they are.
+  if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds, lowerSeconds: w.shield.lowerSeconds, blockWalkFactor: w.shield.blockWalkFactor, heavyBlockSlide: w.shield.heavyBlockSlide };
   // Written only for a Weapon that lacks a Direction, so the other Weapon files stay as they are.
   if (w.attacks && w.attacks.length < DIRECTIONS.length) out.attacks = [...w.attacks];
   out.look = w.look;

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { arenaOf, BONES, fighterPose, JOINT_NAMES, TICK_SECONDS, type BladeTransform, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, TICK_SECONDS, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Rarity, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
 import { piecesOfFall, severing, type Pieces } from './dismember';
 import { ragdollPose } from './ragdoll';
-import { offSwordIn, sheathedBlade, sheathedPose } from './sheathed';
+import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
 import { rarityTint } from './rarityColours';
@@ -90,6 +90,8 @@ export class FighterView {
   private readonly staff: StaffMeshes;
   private readonly dagger: DaggerMeshes;
   private readonly flail: FlailMeshes;
+  /** A Weapon's shield (`WeaponTuning.shield`), drawn with whatever Weapon has one; its face is painted in the Fighter's colour. */
+  private readonly shield: ShieldMeshes;
   /** Blood on the Weapon (`setBlood`): one mesh per mark, made as needed, sharing `bloodMaterial`. */
   private readonly bloodMeshes: THREE.Mesh[] = [];
   /** Made with the first mark (so a view that never bloodies draws no smear texture). */
@@ -233,7 +235,15 @@ export class FighterView {
       ball: new THREE.Mesh(spikedBall, steel),
     };
     this.flail.group.add(this.flail.shaft, this.flail.cap, this.flail.links, this.flail.ball);
-    this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.flail.group);
+    const paint = new THREE.MeshLambertMaterial({ color: colour, flatShading: true });
+    const disc = new THREE.CylinderGeometry(1, 1, 1, 24);
+    const rim = new THREE.TorusGeometry(1, SHIELD_RIM, 4, 24);
+    // The torus lies round z; the shield's own frame faces along y, as the disc's axis does.
+    rim.rotateX(Math.PI / 2);
+    this.owned.push(paint, disc, rim);
+    this.shield = { group: new THREE.Group(), face: new THREE.Mesh(disc, paint), rim: new THREE.Mesh(rim, dark), boss: new THREE.Mesh(sphere, steel) };
+    this.shield.group.add(this.shield.face, this.shield.rim, this.shield.boss);
+    this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.flail.group, this.shield.group);
   }
 
   /** Free what this view made: the primitives' geometries and materials, a loaded model's own materials (its geometry and textures are the shared template's), and its pieces. */
@@ -347,6 +357,8 @@ export class FighterView {
     else if (weapon.look === 'dagger') placeDagger(this.dagger, pose.blade, weapon);
     else if (weapon.look === 'flail') placeFlail(this.flail, pose.blade, weapon, (pose as DrawnPose).flail);
     else placeSword(this.sword, pose.blade, weapon);
+    this.shield.group.visible = weapon.shield !== undefined;
+    if (weapon.shield) placeShield(this.shield, (pose as DrawnPose).shield ?? shieldFrame(p, weapon.shield));
     this.offSword.group.visible = weapon.look === 'sword' && pose.offBlade !== undefined;
     if (this.offSword.group.visible) placeSword(this.offSword, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
@@ -573,6 +585,29 @@ export function bladeBloodMaterial(): THREE.MeshLambertMaterial {
  */
 export function fleshMaterial(): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ color: 0x8e0e14, emissive: 0x3a0000, flatShading: true });
+}
+
+interface ShieldMeshes {
+  readonly group: THREE.Group;
+  readonly face: THREE.Mesh;
+  readonly rim: THREE.Mesh;
+  readonly boss: THREE.Mesh;
+}
+
+/** The rim's tube, as a share of the shield's radius. */
+const SHIELD_RIM = 0.06;
+const shieldTurn = new THREE.Quaternion();
+const shieldNormal = new THREE.Vector3();
+
+/** A round shield on `frame`: a painted disc, an iron rim round it and a steel boss on its face. */
+function placeShield(m: ShieldMeshes, frame: ShieldFrame): void {
+  const { centre, normal, radius, thickness } = frame;
+  m.group.position.set(centre.x, centre.y, centre.z);
+  m.group.quaternion.copy(shieldTurn.setFromUnitVectors(UP, shieldNormal.set(normal.x, normal.y, normal.z)));
+  m.face.scale.set(radius, thickness, radius);
+  m.rim.scale.setScalar(radius);
+  m.boss.position.set(0, thickness / 2, 0);
+  m.boss.scale.set(radius * 0.25, radius * 0.18, radius * 0.25);
 }
 
 interface SwordMeshes {
@@ -889,6 +924,8 @@ export interface DrawnPose extends SkeletonPose {
   readonly pieces?: Pieces;
   /** With `pieces`: seconds of Duel time since the Death (its stumps gush for a while, `stumpPulses`). */
   readonly since?: number;
+  /** A shield drawn somewhere other than on the off forearm (on the back while Sheathed; laid out in a thumbnail). Absent: `shieldFrame` of the joints. */
+  readonly shield?: ShieldFrame;
   /** A Weapon drawn as a flail: its loose chain and ball where they are drawn (`flailChainOf`; absent: rigid, as the Simulation has it). */
   readonly flail?: FlailChain;
 }
@@ -914,20 +951,23 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
     const fall = ragdollPose(fellIn, f.death, ticks * TICK_SECONDS, weapon, sized, arenaOf(arenaTuning(tuning, to.arena), to.arena), f.sheathed, severed);
     // A flail's ball hangs from the falling Weapon onto the floor, or stays on the back with it.
     const flail = weapon.look !== 'flail' ? undefined : f.sheathed ? sheathedFlail(fall.blade, weapon, fall.joints.chest) : flailChainOf(from, to, i, alpha, tuning, fall);
+    // A Sheathed shield stays on the back as it falls; a drawn one is on the falling forearm (`shieldFrame` of its joints).
+    const shield = f.sheathed && weapon.shield ? { shield: sheathedShield(fall, weapon.shield) } : {};
     // A dual Weapon's off sword stays in the left hand as it falls, or in its slot.
     const offBlade = weapon.grip !== 'dual' ? undefined : f.sheathed ? sheathedBlade(fall, weapon, true) : offSwordIn(fellIn, fall);
     const off = offBlade && { offBlade };
     // Whole, or still whole before the Death's own Tick.
-    if (!fall.stumps) return flail ? { ...fall, flail } : off ? { ...fall, ...off } : fall;
+    if (!fall.stumps) return { ...fall, ...(flail ? { flail } : {}), ...off, ...shield };
     let pieces = piecesCache.get(fall);
     if (!pieces) {
       pieces = piecesOfFall(f.sheathed ? { ...fellIn, blade: sheathedBlade(fellIn, weapon) } : fellIn, fall, severed, sized);
       piecesCache.set(fall, pieces);
     }
-    return { ...fall, pieces, since: ticks * TICK_SECONDS, ...(flail ? { flail } : {}), ...off };
+    return { ...fall, pieces, since: ticks * TICK_SECONDS, ...(flail ? { flail } : {}), ...off, ...shield };
   }
   const pose = lerpPose(fighterPose(from.fighters[i] ?? f, tuning), fighterPose(f, tuning), alpha);
   if (f.sheathed) {
+    // Its Weapon (and shield) in its slot.
     const slotted = sheathedPose(pose, weapon);
     return weapon.look === 'flail' ? { ...slotted, flail: sheathedFlail(slotted.blade, weapon, pose.joints.chest) } : slotted;
   }

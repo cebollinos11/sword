@@ -2,7 +2,7 @@
  * The pure parts of the results screen's builds and the HUD's dagger pips (docs/plans/dungeon.md, Stage 3). Render only: they read the
  * Match, never change it.
  */
-import { modsOf, runPlayers, upgradeRank, xpSpent, type FighterState, type Item, type MatchState } from '../sim';
+import { daggerCapacity as fighterDaggerCapacity, runPlayers, upgradeRank, xpSpent, type FighterState, type Item, type MatchState } from '../sim';
 import type { Lineup } from '../controllers';
 import type { TuningData } from '../tuning';
 
@@ -48,8 +48,8 @@ export function runBuilds(match: MatchState, nameOf: (fighter: number) => string
     });
 }
 
-/** How many Throwing Daggers the Fighter starts a Duel with: the Tuning Data's count and its `mods.daggers` (Bandolier). The HUD shows this many pips. */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger'>, f: Pick<FighterState, 'mods'> | undefined): number => tuning.dagger.count + (f ? modsOf(f).daggers : 0);
+/** How many Throwing Daggers the Fighter starts a Duel with (`daggerCapacity` in the Simulation; none for a shield-bearer). The HUD shows this many pips. */
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'weapons'>, f: Pick<FighterState, 'mods' | 'weapon'> | undefined): number => (f ? fighterDaggerCapacity(tuning, f) : tuning.dagger.count);
 
 /** The name of Fighter `fighter`'s Player: the Lobby's name for it (index = Player number), else "Player N". The same on every peer. */
 export function playerName(lineup: Lineup | null, names: readonly string[] | null | undefined, fighter: number): string {
