@@ -58,6 +58,7 @@
         "snake": { "pack": "rubber", "pitch": 0.9, "volume": 0.8 },
         "brawler": { "pack": "plastic", "pitch": 1.05 },
         "uruk": { "pack": "plastic", "pitch": 0.85, "volume": 1.2 },
+        "snowman": { "pack": "boots", "pitch": 1.1, "volume": 0.9 },
         "croc": { "pack": "plastic", "pitch": 0.78, "volume": 1.25 },
         "asturian": { "pack": "boots" },
         "templar": { "pack": "boots", "armour": true },
@@ -125,7 +126,8 @@
       "goblin": { "pack": "monster", "pitch": 1.25 },
       "uruk": { "pack": "monster", "pitch": 0.85 },
       "croc": { "pack": "monster", "pitch": 0.75 },
-      "wraith": { "pack": "monster", "pitch": 1.1 }
+      "wraith": { "pack": "monster", "pitch": 1.1 },
+      "snowman": { "pack": "male", "pitch": 1.2 }
     }
   },
   "music": {
