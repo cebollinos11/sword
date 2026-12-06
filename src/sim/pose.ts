@@ -1,4 +1,4 @@
-import { defaultWeaponName, weaponByName, type TuningData } from '../tuning';
+import { defaultWeaponName, hasShield, weaponByName, type TuningData } from '../tuning';
 import { applyBlockImpact, applyGuard, offHandFree, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
 import { lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
@@ -119,7 +119,7 @@ function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
   // A Knockdown holding a guard holds its hands as that Block does, on top of the lying body.
   const guard = f.action.kind === 'Knockdown' ? f.action.guard : null;
   const played = guard ? applyGuard(moving, guard, tuning, f.weapon) : moving;
-  const targets = f.blockImpact ? applyBlockImpact(played, f.blockImpact, tuning) : played;
+  const targets = f.blockImpact ? applyBlockImpact(played, f.blockImpact, tuning, hasShield(tuning, f.weapon) !== undefined) : played;
   const left = footPose(f.gait.left, tuning);
   const right = footPose(f.gait.right, tuning);
   // A foot the Motion owns (a Kick's right foot) comes from the Motion, not the Gait: solveSkeleton takes `kickFoot` as the ankle.

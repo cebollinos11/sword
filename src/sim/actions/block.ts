@@ -2,9 +2,10 @@
  * The Block Action: hold the block button to Block in the Intent's Direction (chosen on
  * press); let go to return to Idle. Whether a Block stops an Attack is decided
  * by rule, never by blade geometry (ADR 0002): see `blocksAttack`. The geometry only
- * decides when it lands: at the blade or the body, whichever the Blade Sweep reaches first.
+ * decides when it lands: at the blade, the shield or the body, whichever the Blade Sweep reaches first.
+ * A shield-bearer's Block (the Shield Block, ADR 0031) guards every Direction once it has been held `shield.raiseSeconds`.
  */
-import { weaponByName, weaponMotion, type TuningData } from '../../tuning';
+import { hasShield, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks, TICK_SECONDS } from '../constants';
 import { mirrorDirection, type Direction } from '../intent';
 import { modsOf } from '../mods';
@@ -27,13 +28,14 @@ export const startBlock: ActionStarter = (f, intent) => {
 /**
  * The Block lasts while the block button is held; the playhead stops at the end of the (non-looping) Block Motion.
  * For `block.correctionWindow` after it was raised, a changed Intent Direction re-aims it: the new Direction's
- * Motion starts from the top and the Motion Blend carries the blade across from where it was.
+ * Motion starts from the top and the Motion Blend carries the blade across from where it was. A Shield Block is
+ * never re-aimed: it guards every Direction already, and every Direction's Motion holds the shield in the same place.
  */
 export const updateBlock: ActionHandler<BlockAction> = (f, intent, ctx) => {
   if (!intent.block) return { action: IDLE_ACTION, motion: IDLE_MOTION };
   const a = f.action;
   const age = a.age + 1;
-  if (intent.direction !== a.direction && age <= secondsToTicks(ctx.tuning.block.correctionWindow)) {
+  if (intent.direction !== a.direction && age <= secondsToTicks(ctx.tuning.block.correctionWindow) && !hasShield(ctx.tuning, f.weapon)) {
     return { action: { ...a, direction: intent.direction, age }, motion: { name: blockMotionName(intent.direction), tick: 0 } };
   }
   const motion = weaponMotion(ctx.tuning, f.weapon, f.motion.name);
@@ -43,12 +45,31 @@ export const updateBlock: ActionHandler<BlockAction> = (f, intent, ctx) => {
 
 /**
  * The Block rule: `defender` stops an Attack in `direction` from `attacker`
- * when it is Blocking in the mirrored Direction (a Right Attack arrives on the
- * defender's left, so it needs a Left Block) and roughly faces the attacker.
+ * when its guard covers that Direction (`guardsAgainst`) and it roughly faces the attacker.
  */
 export function blocksAttack(defender: FighterState, attacker: FighterState, direction: Direction, tuning: TuningData): boolean {
-  if (guardDirection(defender) !== mirrorDirection(direction)) return false;
-  return roughlyFaces(defender, attacker, tuning);
+  return guardsAgainst(defender, direction, tuning) && roughlyFaces(defender, attacker, tuning);
+}
+
+/**
+ * Whether `f`'s guard covers an Attack in `direction`: a Block (or a Knockdown's guard) in the mirrored Direction (a Right Attack
+ * arrives on the defender's left, so it needs a Left Block). A shield-bearer's guard covers every Direction (the Shield Block,
+ * ADR 0031), a Block only once it has been held `shield.raiseSeconds`; a Knockdown's guard, which is up only from halfway through the Get-up, at once.
+ */
+export function guardsAgainst(f: FighterState, direction: Direction, tuning: TuningData): boolean {
+  const guard = guardDirection(f);
+  if (guard === null) return false;
+  const shield = hasShield(tuning, f.weapon);
+  if (!shield) return guard === mirrorDirection(direction);
+  return f.action.kind !== 'Block' || f.action.age >= secondsToTicks(shield.raiseSeconds);
+}
+
+/**
+ * The Direction a Blocked blow in `direction` knocks `defender`'s guard: its guard's, or for a shield, which guards whatever Direction it is
+ * held in, the mirror of the blow's (the Block a directional guard would have needed), so the shield is knocked back along the blow that arrived.
+ */
+export function impactDirection(defender: FighterState, direction: Direction, tuning: TuningData): Direction {
+  return hasShield(tuning, defender.weapon) ? mirrorDirection(direction) : guardDirection(defender)!;
 }
 
 /** The Direction a Fighter guards in: its Block's, or the guard a Knockdown holds; null when it guards nothing. */
@@ -85,7 +106,7 @@ const IMPACT_STRENGTH_MAX = 1.5;
 
 /**
  * Which way (Fighter-local: +x right, +y up, +z forward) a blow knocks the
- * sword hand of a Block in each Direction: always back towards the body, and
+ * guarding hand of a Block in each Direction: always back towards the body, and
  * along the swing it stopped (a Left Block meets a blade coming from the left).
  */
 const IMPACT_PUSH: Record<Direction, Vec3> = {
@@ -124,19 +145,18 @@ export function blockImpactShake(impact: BlockImpact, tuning: TuningData): numbe
   return impact.strength * Math.exp((-3 * t) / impactDuration) * Math.sin(2 * Math.PI * impactFrequency * t);
 }
 
-/** `targets` with the sword hand knocked back, the blade tipped and the torso rocked by a Block Impact. */
-export function applyBlockImpact(targets: PoseTargets, impact: BlockImpact, tuning: TuningData): PoseTargets {
+/**
+ * `targets` with the guarding hand knocked back and the torso rocked by a Block Impact. The guarding hand is the sword hand, its blade tipped
+ * too, or for a shield-bearer (`shield`) the off hand: the shield, which goes with the forearm, takes the blow and the sword stays on guard.
+ */
+export function applyBlockImpact(targets: PoseTargets, impact: BlockImpact, tuning: TuningData, shield = false): PoseTargets {
   const shake = blockImpactShake(impact, tuning);
   const { impactDistance, impactTilt, impactLean } = tuning.block;
   const push = IMPACT_PUSH[impact.direction];
   const d = impactDistance * shake;
+  const knocked = (p: Vec3): Vec3 => ({ x: p.x + push.x * d, y: p.y + push.y * d, z: p.z + push.z * d });
+  const torso = { ...targets.torso, lean: targets.torso.lean - impactLean * shake };
+  if (shield) return { ...targets, leftHand: { ...targets.leftHand, position: knocked(targets.leftHand.position) }, torso };
   const { position, rotation } = targets.rightHand;
-  return {
-    ...targets,
-    rightHand: {
-      position: { x: position.x + push.x * d, y: position.y + push.y * d, z: position.z + push.z * d },
-      rotation: { ...rotation, x: rotation.x - impactTilt * shake },
-    },
-    torso: { ...targets.torso, lean: targets.torso.lean - impactLean * shake },
-  };
+  return { ...targets, rightHand: { position: knocked(position), rotation: { ...rotation, x: rotation.x - impactTilt * shake } }, torso };
 }

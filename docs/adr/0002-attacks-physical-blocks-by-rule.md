@@ -14,6 +14,8 @@ Blocks are resolved by rule, not by geometry. When an Attack's Blade Sweep would
 
 Amendment: when the rule says an Attack is blocked, the defender's blade is a capsule (Tuning Data `block.bladeRadius`) the Blade Sweep can reach as well as the Hit Zones, and whichever it reaches first is where the Block lands. So the Block happens where the blades meet, not when the Attack reaches the shoulders, and an Attack that only reaches the Blocking blade is Blocked too. A blade that is not Blocking that Attack (Idle, attacking, or Blocking the wrong way) is no obstacle: the rule still decides whether, geometry only decides when.
 
+Amendment (ADR 0031): a shield-bearer's guard matches every Direction once it has been held `shield.raiseSeconds`, and its shield is a further obstacle the Blade Sweep can reach when the rule says it Blocks. The rule, not the shield, still decides whether.
+
 ## Consequences
 
 - Blocking stays readable and fair, which is the Mount & Blade feel. A Block cannot fail because of an IK quirk or a gap between two blades.

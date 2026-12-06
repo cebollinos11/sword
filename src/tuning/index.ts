@@ -41,7 +41,7 @@ import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey } from './motion';
-import { parseWeapon, weaponFileName, type WeaponTuning } from './weapon';
+import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
@@ -814,6 +814,11 @@ export function weaponByName(tuning: Pick<TuningData, 'weapons'>, name: string):
   const w = tuning.weapons[name];
   if (!w) throw new Error(`Unknown Weapon "${name}" (have: ${Object.keys(tuning.weapons).join(', ')})`);
   return w;
+}
+
+/** The shield a Fighter wielding `weapon` carries (the Sword and Shield's), or undefined: every Shield Block rule asks this (docs/plans/sword-and-shield.md). */
+export function hasShield(tuning: Pick<TuningData, 'weapons'>, weapon: string): WeaponShield | undefined {
+  return weaponByName(tuning, weapon).shield;
 }
 
 /** `tuning` with some fields of one Weapon changed (default: the default Weapon), e.g. for tests and experiments. */

@@ -98,14 +98,14 @@ describe('Weapon roster', () => {
   it('only the Sword and Shield has a shield, which it writes to its file and reads back; the others write none', () => {
     expect(Object.values(tuning.weapons).filter((w) => w.shield).map((w) => w.name)).toEqual(['Sword and Shield']);
     const shielded = tuning.weapons['Sword and Shield']!;
-    expect(shielded).toMatchObject({ grip: 'oneHanded', length: 0.8, damage: 26, look: 'sword', shield: { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04 } });
+    expect(shielded).toMatchObject({ grip: 'oneHanded', length: 0.8, damage: 26, look: 'sword', shield: { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04, raiseSeconds: 0.15 } });
     expect(JSON.parse(serializeWeapon(shielded)).shield).toEqual(shielded.shield);
     expect(parseWeapon(JSON.parse(serializeWeapon(shielded)))).toEqual(shielded);
     expect(JSON.parse(serializeWeapon(tuning.weapons['Arming Sword']!)).shield).toBeUndefined();
   });
 
   it('refuses a shield on a two-handed Weapon, and a bad shield, naming the path', () => {
-    const shield = { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04 };
+    const shield = { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04, raiseSeconds: 0.15 };
     expect(() => parseWeapon(halberd({ shield }))).toThrow(/^weapons\/Halberd\.shield is only for a one-handed Weapon/);
     const sword = (patch: Record<string, unknown>) => ({ ...tuning.weapons['Sword and Shield']!, shield: { ...shield, ...patch } });
     expect(() => parseWeapon(sword({ radius: 0 }))).toThrow(/^weapons\/Sword and Shield\.shield\.radius/);

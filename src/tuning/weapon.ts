@@ -116,6 +116,8 @@ export interface WeaponShield {
   readonly along: number;
   /** Metres from the forearm out to the back of the shield, along the direction it faces. */
   readonly standoff: number;
+  /** Seconds a Block must have been held before the shield counts (Shield Block, ADR 0031): it Blocks every Direction once raised, nothing before. */
+  readonly raiseSeconds: number;
 }
 
 /** Play the Attacks as authored (the default for a Weapon file without a Tempo). */
@@ -344,6 +346,7 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
       thickness: positiveNumber(sd, 'thickness', where),
       along: nonNegativeNumber(sd, 'along', where),
       standoff: nonNegativeNumber(sd, 'standoff', where),
+      raiseSeconds: nonNegativeNumber(sd, 'raiseSeconds', where),
     };
   }
 
@@ -420,7 +423,7 @@ export function serializeWeapon(w: WeaponTuning): string {
   if (w.spinUp) out.spinUp = { seconds: w.spinUp.seconds, from: w.spinUp.from, to: w.spinUp.to };
   out.sheathe = { slot: w.sheathe.slot, offset: { ...w.sheathe.offset }, rotation: { ...w.sheathe.rotation } };
   // Written only for a Weapon that has one (the Sword and Shield), so the other Weapon files stay as they are.
-  if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff };
+  if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds };
   // Written only for a Weapon that lacks a Direction, so the other Weapon files stay as they are.
   if (w.attacks && w.attacks.length < DIRECTIONS.length) out.attacks = [...w.attacks];
   out.look = w.look;

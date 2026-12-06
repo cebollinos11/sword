@@ -3,8 +3,8 @@
  * re-solved:
  *   1. findContacts: each live Blade Sweep (last Tick's blade → this Tick's)
  *      is tested against every other Fighter's Hit Zones, and against its
- *      whole Weapon (pommel or butt to tip) when it Blocks that Attack by rule,
- *      so a Block lands where the blades meet rather than when the Attack
+ *      whole Weapon (pommel or butt to tip), and its shield if it bears one, when it Blocks that Attack by rule,
+ *      so a Block lands where the blades meet (or the blade meets the shield) rather than when the Attack
  *      reaches the body; likewise against a Fighter with a pending Chamber of
  *      it (`src/sim/chamber.ts`), which lands there as the Chamber. A Hit behind the attacker's Head deals less damage.
  *      An Arena Wall (a pillar, a wall, a rail) the sweep reaches first stops
@@ -15,12 +15,13 @@
  *      from a Heavy Blow, knocks it down and pushes it), or a blade stopped by a Wall, which makes the attacker recoil.
  */
 import { wallCrossing } from './ground';
-import { isHeavyBlow, sizedTuning, spinUpSpeed, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
+import { shieldFrame } from './shield';
+import { hasShield, isHeavyBlow, sizedTuning, spinUpSpeed, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
-import { attackSweepLive, blocksAttack, guardDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
+import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
@@ -32,7 +33,7 @@ import type { Airborne, AttackAction, FighterState, StaggerCause, WhirlwindActio
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
 import type { DaggerSweep } from './dagger';
-import { lerp, length, normalize, scale, sub, type Vec3 } from './vec';
+import { add, cross, lerp, length, normalize, scale, sub, type Vec3 } from './vec';
 
 /**
  * A live Blade Sweep touching another Fighter this Tick: a Hit Zone, or (only
@@ -92,6 +93,28 @@ function weaponCapsule(f: FighterState, tuning: TuningData): Capsule {
   const { hilt, tip } = f.blade;
   const axis = normalize(sub(tip, hilt));
   return { a: sub(hilt, scale(axis, weaponByName(sizedTuning(tuning, f.size), f.weapon).gripLength)), b: tip, radius: tuning.block.bladeRadius };
+}
+
+/**
+ * The capsules a Blocking shield-bearer's shield presents to the Blade Sweep (ADR 0031): parallel chords along the forearm across the whole
+ * disc, each as thick as the shield and as close as their thickness, so a blade crossing the face anywhere meets one. Empty without a shield.
+ */
+function shieldCapsules(f: FighterState, tuning: TuningData): Capsule[] {
+  const shield = hasShield(sizedTuning(tuning, f.size), f.weapon);
+  if (!shield) return [];
+  const { centre, normal, up, radius } = shieldFrame(fighterPose(f, tuning).joints, shield);
+  const r = shield.thickness / 2;
+  const side = normalize(cross(normal, up));
+  const n = Math.ceil(radius / r);
+  const spacing = (2 * radius) / n;
+  const chords: Capsule[] = [];
+  for (let k = 0; k < n; k++) {
+    const o = -radius + spacing * (k + 0.5);
+    const mid = add(centre, scale(side, o));
+    const half = scale(up, Math.sqrt(Math.max(0, radius * radius - o * o)));
+    chords.push({ a: sub(mid, half), b: add(mid, half), radius: r });
+  }
+  return chords;
 }
 
 /** Whether a point `along` the blade (0 at the main hand, 1 at the tip) lies on the Weapon's Head (within `head` of the tip). */
@@ -184,8 +207,9 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
       const chambered = !blocked && (chamberedBy?.includes(j) ?? false) && chamberHolds(defender, direction);
       // A body the whole sweep stays clear of cannot be touched (exact: `apart`); its Weapon, where it counts, is tested below.
       if (!blocked && !chambered && apart(sweepBox, body.box, body.maxRadius)) return;
-      // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet.
-      const c = sweepContact(before.blade, attacker.blade, blocked || chambered ? [weaponCapsule(defender, tuning), ...zones] : zones, samples, sweepBox);
+      // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet, a Blocking shield where it meets the shield.
+      const guards = blocked ? [weaponCapsule(defender, tuning), ...shieldCapsules(defender, tuning)] : chambered ? [weaponCapsule(defender, tuning)] : [];
+      const c = sweepContact(before.blade, attacker.blade, guards.length > 0 ? [...guards, ...zones] : zones, samples, sweepBox);
       if (!c) return;
       const blade = { hilt: lerp(before.blade.hilt, attacker.blade.hilt, c.s), tip: lerp(before.blade.tip, attacker.blade.tip, c.s) };
       // A contact point that did not move this Tick (the blade already in the body) is taken to travel the way the edge faces.
@@ -457,7 +481,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   if (c.blocked) {
     const heavy = isHeavyBlow(weapon, c.bladeSpeed, c.onHead);
     // The same Block Impact the defender's hand would take; a Weapon with a Block Break (`blockImpact.breakAt`) gives way when it reaches the bar.
-    const impact = startBlockImpact(attacker, defender, guardDirection(defender)!, c.bladeSpeed, tuning);
+    const impact = startBlockImpact(attacker, defender, impactDirection(defender, c.direction, tuning), c.bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
     const broken = breakAt > 0 && impact.strength >= breakAt;
     emit({ type: 'Block', attacker: c.attacker, defender: c.defender, direction: c.direction, point: c.point, bladeSpeed: c.bladeSpeed, heavy, ...(broken ? { broken } : {}) });
@@ -517,7 +541,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
   const { dx, dz } = awayFrom(attacker, defender);
   const { attacker: a, defender: d, direction, point, bladeSpeed, blade, travel } = c;
   if (c.blocked) {
-    const impact = startBlockImpact(attacker, defender, guardDirection(defender)!, bladeSpeed, tuning);
+    const impact = startBlockImpact(attacker, defender, impactDirection(defender, direction, tuning), bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
     const broken = breakAt > 0 && impact.strength >= breakAt;
     emit({ type: 'Block', attacker: a, defender: d, direction, point, bladeSpeed, heavy: false, ...(broken ? { broken } : {}), whirlwind: true });

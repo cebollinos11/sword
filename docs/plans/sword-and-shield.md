@@ -2,12 +2,12 @@
 
 > Build one Stage per session. The decisions under **Context** are agreed with the user and fixed: if a Stage cannot be built as written, take the smallest deviation that keeps them and note it in the Stage's Result; if it would change them, stop and ask. File and function names below were read from the code when the plan was written; numbers are starting values to tune.
 
-Status: Stage 1 built.
+Status: Stages 1 and 2 built.
 
 ## Progress
 
 - [x] Stage 1: the Weapon and its shield, drawn (sections 1 and 2): data, parse, look, Motions, icon; no new rules yet
-- [ ] Stage 2: the Shield Block in the Simulation (section 3) and its ADR
+- [x] Stage 2: the Shield Block in the Simulation (section 3) and its ADR
 - [ ] Stage 3: the costs (section 4): Block walk, raise time, lowering, no Chamber, no Throw
 - [ ] Stage 4: the counters (section 5): Kick on a raised shield, Heavy Blows, Block Break
 - [ ] Stage 5: the AI with and against a shield (section 6)
@@ -117,6 +117,17 @@ The Sword and Shield is in the roster: pickable, playable by the AI, loot in a R
 - **Icon** (`src/play/icons.ts`) and **thumbnail** (`public/thumbs/weapons/sword-and-shield.webp`, the shield laid out left of the hilt; the other thumbnails were not redrawn).
 - **Tests**: the roster lists (`weapons.test.ts`, `weaponLoot.test.ts`, the Editor's save test); the `shield` field's parse, file round trip and refusals; `shield.test.ts`: the shield is in front of the chest and facing forward on guard, raised to one place by every Block, stays in front through every Attack, and faces out from the chest when the forearm points forward. The fast suite passes (4051 tests).
 - **Looked at** in the Editor: guard, raised Block, an Overhead and Sheathed, from the front, side and back.
+
+### Stage 2 result
+
+A shield-bearer's Block guards every Direction once raised, from the front only; the blow lands on the shield. ADR 0031 (and an amendment note on ADR 0002).
+
+- **Rule** (`src/sim/actions/block.ts`): `blocksAttack` = `guardsAgainst` (new) and `roughlyFaces`. `guardsAgainst`: a directional guard matches the mirrored Direction as before; a shield-bearer's matches every Direction, a Block only once its `age` reaches `secondsToTicks(shield.raiseSeconds)`, a Knockdown's guard (up only from halfway through the Get-up) at once.
+- **`shield.raiseSeconds`** (0.15) joins the `shield` field (parse, serialize, the Weapon file), and **`hasShield(tuning, weapon)`** sits beside `weaponByName` (`src/tuning/index.ts`).
+- **No Block Correction for a shield**: `updateBlock` never re-aims a shield Block (the Direction and Motion stay as raised), so a Direction change neither shows nor restarts the raise.
+- **Shield capsules** (`shieldCapsules`, `src/sim/combat.ts`): deviation from "the shield capsule". One capsule cannot stand for a disc, so the shield is parallel chords along the forearm across the whole disc, each `thickness / 2` in radius and spaced so they cover the face (8 for the Sword and Shield's). Joined to the Weapon capsule only when the rule says the Attack is Blocked; placed by `shieldFrame` of the solved pose, as the Renderer draws it. Not scaled by a Fighter's Size (no sized Fighter carries a shield yet; `sizedTuning` leaves `shield` as it is).
+- **Block Impact**: `impactDirection` gives a shield the mirror of the Attack's Direction (Whirlwind too); `applyBlockImpact` with `shield` moves the off hand (the shield follows the forearm) and not the sword hand, no tilt (the off hand has no rotation channel). The dagger's light Block Impact keeps the Block's own Direction, as planned.
+- **Tests**: `block.test.ts` "Shield Block": every Attack Direction against a shield raised in every Direction; not at 75° nor from behind; hit when raised 2 Ticks short of `raiseSeconds`, Blocked when raised in time (a sword Block raised as late still Blocks); the Block point is on the shield disc in all four Directions; the impact moves the off hand, not the sword hand; no re-aim; the Get-up guard in every Direction; the raise boundary Tick. `whirlwindContact.test.ts`: a shield held Overhead Blocks all five turns of a Right spin, pushed back `whirlwind.blockSlide`. The fast suite passes (4061 tests).
 
 ## Verification
 

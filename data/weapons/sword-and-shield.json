@@ -33,7 +33,8 @@
     "radius": 0.3,
     "thickness": 0.04,
     "along": 0.1,
-    "standoff": 0.04
+    "standoff": 0.04,
+    "raiseSeconds": 0.15
   },
   "look": "sword",
   "loot": {
