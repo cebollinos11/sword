@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, MIRROR_SUFFIX, weaponByName, weaponMotion } from '../tuning';
 import { secondsToTicks } from './constants';
+import { fighterPose } from './pose';
 import { attack, attackTimings, blockMotionName, createInitialState, hashState, hold, motionPose, restore, runDuel, runScript, scriptIntents, snapshot, step, wait, whirlwindHoldMotion, type AttackAction, type FighterState, type ScriptRun, type Track } from './index';
 
 const tuning = loadTuningData();
@@ -126,6 +127,22 @@ describe('the Twin Swords', () => {
         }
       }
     }
+  });
+
+  it('carries its hands with the steps while walking in Idle, swinging them against the stride', () => {
+    const reach = (weapon: string) => {
+      const run = runDuel(tuning, { placements: [ORIGIN], weapons: [weapon], a: [...wait(20), ...hold(120, { move: { x: 0, z: 1 } })] });
+      const zs = run.states.slice(40, 140).map((s) => {
+        const f = s.fighters[0]!;
+        expect(f.action.kind).toBe('Idle');
+        const hand = fighterPose(f, tuning).joints.rightHand;
+        return hand.z - f.position.z;
+      });
+      return Math.max(...zs) - Math.min(...zs);
+    };
+    // The Twin Swords' hands swing with the stride; a Weapon without `walkCarry` keeps them where Idle puts them.
+    expect(reach(TWIN)).toBeGreaterThan(0.06);
+    expect(reach('Arming Sword')).toBeLessThan(0.03);
   });
 
   it('lands a Left with the off sword', () => {
