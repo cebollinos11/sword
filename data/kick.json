@@ -9,5 +9,9 @@
   "whiffRecovery": 24,
   "legRadius": 0.08,
   "rollDistance": 1.6,
-  "rollRiseFrom": 0.3
+  "rollRiseFrom": 0.3,
+  "carryFactor": 1,
+  "carrySlideTicks": 30,
+  "lungeDistance": 0.5,
+  "lungeTicks": 30
 }

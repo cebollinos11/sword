@@ -123,7 +123,7 @@ export function standingFighter(
 /** Share of `fighter.walkSpeed` a blocked attacker keeps while it recoils (its Stagger is `Blocked`). */
 const RECOIL_WALK_FACTOR = 0.5;
 
-/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping or knocked-down Fighter is committed: it cannot walk (it can still turn, unless backflipping). */
+/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping or knocked-down Fighter is committed: it cannot walk (it can still turn, unless kicking or backflipping). */
 const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip';
 
 /** A Fighter whose Action leaves it no say over its facing, pitch or crouch: Staggered, knocked down or backflipping. */
@@ -177,11 +177,13 @@ function wrapYaw(a: number): number {
  * The Fighter's facing after this Tick: it turns toward `intent.face` the
  * shorter way round, at most `fighter.turnSpeed` degrees per second, and lands
  * exactly on it. A Staggered Fighter cannot act, so it cannot turn either,
- * and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
+ * a kicking Fighter holds the facing it started the Kick with, and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
  */
 function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action): number {
   // A Whirlwind's Spin turns the body a full turn per turn about its heading (and Recovery's entering Tick closes the last one exactly on it).
   if (action.kind === 'Whirlwind' && action.heading !== undefined && (action.phase === 'Spin' || (action.phase === 'Recovery' && action.ticks === 0))) return spinFacing(action, tuning);
+  // A Kick is aimed when it starts: the body holds its facing from the Kick's first Tick to its last (it can still look up and down).
+  if (action.kind === 'Kick') return f.facing;
   const face = intent.face ?? null; // tolerate Intents built before `face` existed
   if (face === null || helpless(f)) return f.facing;
   const maxStep = (tuning.fighter.turnSpeed * Math.PI * TICK_SECONDS) / 180;
@@ -273,6 +275,32 @@ function rollSlide(f: FighterState, action: Action, tuning: TuningData): Fighter
 }
 
 /**
+ * The Slide a Kick starting this Tick on the ground (`action`, the Action after it) carries the Fighter on: the walk it took this Tick
+ * (`from` to `walked`), scaled by `kick.carryFactor`, easing to a stop over `kick.carrySlideTicks`, so a moving kicker does not stop dead.
+ * Undefined on any other Tick, for a Fighter that stood still, or with `carryFactor` 0.
+ */
+function kickCarrySlide(f: FighterState, action: Action, walked: FighterState['position'] | undefined, tuning: TuningData): FighterState['slide'] {
+  if (!walked || action.kind !== 'Kick' || f.action.kind === 'Kick') return undefined;
+  const { carryFactor, carrySlideTicks } = tuning.kick;
+  const k = carryFactor / TICK_SECONDS;
+  const vx = (walked.x - f.position.x) * k;
+  const vz = (walked.z - f.position.z) * k;
+  if (carrySlideTicks < 1 || (vx === 0 && vz === 0)) return undefined;
+  return { vx, vz, ticks: carrySlideTicks };
+}
+
+/**
+ * The Slide a grounded Kick entering Release this Tick (`action`, the Action after it) carries the Fighter on: a step forward of
+ * `kick.lungeDistance` along its facing over `kick.lungeTicks`, as the leg extends. Undefined on any other Tick, or with `lungeDistance` 0.
+ */
+function kickLungeSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {
+  if (action.kind !== 'Kick' || action.phase !== 'Release' || (f.action.kind === 'Kick' && f.action.phase === 'Release')) return undefined;
+  const { lungeDistance, lungeTicks } = tuning.kick;
+  if (lungeDistance <= 0 || lungeTicks < 1) return undefined;
+  return startSlide(Math.sin(f.facing), Math.cos(f.facing), lungeDistance, lungeTicks);
+}
+
+/**
  * One Fighter's Action and movement this Tick, before bodies collide. A Jump leaps
  * off the ground with the walk it had, at its drawn speed even when Sheathed (an Idle Fighter Falls, one Attacking or Blocking keeps
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
@@ -323,6 +351,10 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   };
   // A Recovery Roll carries the body sideways over its Motion, from the Tick it starts.
   const rolled = rollSlide(f, update.action, tuning);
+  // A Kick keeps some of the walk it started from, easing to a stop, unless a push (a Shove) already carries the Fighter.
+  const carried = sliding?.next ? undefined : kickCarrySlide(f, update.action, walked, tuning);
+  // As the leg extends, a grounded Kick steps forward, taking over from whatever Slide is left (its carry, which is over by then at the default tuning).
+  const lunge = air ? undefined : kickLungeSlide(f, update.action, tuning);
   // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight).
   const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined);
   const lowered = shieldLowered(f, update.action, tick, tuning);
@@ -330,7 +362,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   return {
     ...next,
     ...(impact ? { blockImpact: impact } : {}),
-    ...(rolled ? { slide: rolled } : sliding?.next ? { slide: sliding.next } : {}),
+    ...(rolled ? { slide: rolled } : lunge ? { slide: lunge } : carried ? { slide: carried } : sliding?.next ? { slide: sliding.next } : {}),
     ...(slow && slow.ticks > 1 ? { slow: { ticks: slow.ticks - 1 } } : {}),
     ...(chain ? { knockedBy } : {}),
     ...(lowered !== undefined ? { shieldLoweredAt: lowered } : {}),
