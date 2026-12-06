@@ -468,9 +468,15 @@ export class Hud {
     this.root.classList.toggle('hud-cinematic', on);
   }
 
-  /** Show a message in the middle of the screen for `seconds` (wall clock, cosmetic only). */
-  announce(text: string, seconds = 2): void {
+  /** Show a message in the middle of the screen for `seconds` (wall clock, cosmetic only), with `flash` under it, flashing 3 times then held. */
+  announce(text: string, seconds = 2, flash?: string): void {
     this.banner.textContent = text;
+    if (flash) {
+      const line = document.createElement('div');
+      line.className = 'hud-banner-flash';
+      line.textContent = flash;
+      this.banner.append(line);
+    }
     this.banner.classList.add('visible');
     this.bannerUntil = performance.now() + seconds * 1000;
   }

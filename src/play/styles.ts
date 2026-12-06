@@ -50,6 +50,9 @@ const CSS = `
 .hud-banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 #000; opacity: 0; transition: opacity 250ms steps(3, end); }
 .hud-banner.visible { opacity: 1; }
+/* A line under the banner (a Floor's prisoner): flashes 3 times, then stays as long as the banner. */
+.hud-banner-flash { margin-top: 0.4em; font-size: 1.1rem; color: #ffd76a; animation: hud-banner-flash 0.5s linear 3; }
+@keyframes hud-banner-flash { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
 .hud-bar.refill { box-shadow: 0 0 0 var(--px) #fff; border-color: #fff; }
 .hud-bar.refill .hud-fill { transition: none steps(4, end); }
 .hud-results { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 16rem; padding: 1.2rem 1.6rem;
