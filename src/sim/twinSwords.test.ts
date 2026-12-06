@@ -17,6 +17,7 @@ const swing = (run: ScriptRun, i: number) => fighter(run, i).action as AttackAct
 /** A tapped Attack in `direction`, played out to Idle. */
 const tap = (direction: 'Overhead' | 'Left' | 'Right' | 'Thrust'): Track => [...attack(direction), ...wait(attackTimings(tuning, TWIN, direction).end + 2)];
 const ORIGIN = { position: { x: 0, z: 0 }, facing: 0 };
+const trackLengthOf = (track: Track) => track.reduce((n, s) => n + s.ticks, 0);
 
 describe('the Twin Swords', () => {
   it('are in the roster: a sword in each hand, at the Longsword’s Tempo', () => {
@@ -47,14 +48,23 @@ describe('the Twin Swords', () => {
     expect(hands).toEqual(['Right:R', 'Overhead:L', 'Thrust:R', 'Left:L', 'Thrust:R', 'Right:R', 'Right:R', 'Overhead:L']);
   });
 
+  it('swing a fresh Fighter’s first Overhead or Thrust with the sword hand', () => {
+    for (const direction of ['Overhead', 'Thrust'] as const) {
+      const run = solo(attack(direction));
+      expect(swing(run, 1).offHand, direction).toBeUndefined();
+      expect(fighter(run, 1).motion.name, direction).toBe(direction);
+    }
+  });
+
   it('keeps the hand through a Feint into an Overhead or a Thrust, and switches for a Left or a Right', () => {
-    // From fresh, an Overhead takes the off hand; Feinted into a Thrust it stays there, then into a Right it is the sword hand's.
-    const run = solo([...hold(8, { attack: true, direction: 'Overhead' }), ...hold(8, { attack: true, direction: 'Thrust' }), ...hold(8, { attack: true, direction: 'Right' })]);
-    expect(swing(run, 4)).toMatchObject({ direction: 'Overhead', offHand: true });
-    expect(swing(run, 12)).toMatchObject({ direction: 'Thrust', offHand: true });
-    expect(fighter(run, 12).motion.name).toBe('Thrust' + MIRROR_SUFFIX);
-    expect(swing(run, 20).direction).toBe('Right');
-    expect(swing(run, 20).offHand).toBeUndefined();
+    // After a Right, an Overhead takes the off hand; Feinted into a Thrust it stays there, then into a Right it is the sword hand's.
+    const run = solo([...tap('Right'), ...hold(8, { attack: true, direction: 'Overhead' }), ...hold(8, { attack: true, direction: 'Thrust' }), ...hold(8, { attack: true, direction: 'Right' })]);
+    const k = trackLengthOf(tap('Right'));
+    expect(swing(run, k + 4)).toMatchObject({ direction: 'Overhead', offHand: true });
+    expect(swing(run, k + 12)).toMatchObject({ direction: 'Thrust', offHand: true });
+    expect(fighter(run, k + 12).motion.name).toBe('Thrust' + MIRROR_SUFFIX);
+    expect(swing(run, k + 20).direction).toBe('Right');
+    expect(swing(run, k + 20).offHand).toBeUndefined();
   });
 
   it('a Chain takes the other hand, shown from the moment it is held', () => {
@@ -151,7 +161,7 @@ describe('the Twin Swords', () => {
     const run = runDuel(tuning, { distance: 2, weapons: ['Arming Sword', 'Longsword'], a: [...tap('Overhead'), ...tap('Left')] });
     for (const s of run.states) for (const f of s.fighters) {
       expect(f.offBlade).toBeUndefined();
-      expect(f.offHand).toBeUndefined();
+      expect(f.lastHand).toBeUndefined();
       if (f.action.kind === 'Attack') expect(f.action.offHand).toBeUndefined();
     }
   });

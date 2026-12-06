@@ -7,7 +7,7 @@ A Weapon held one in each hand: two one-handed swords (`data/weapons/twin-swords
 - **Tempo**: the Longsword's, 1 on every phase.
 - **One sword at a time.** A Right is always swung by the sword (right) hand, a Left always by the off (left) hand. An Overhead or a
   Thrust takes the other hand from the Fighter's last Attack, so a Right then an Overhead is right then left. The memory lasts (it is
-  not reset by standing in Idle); a fresh Fighter's first Overhead or Thrust is the off hand's. A Chain and a Whiff Chain alternate like
+  not reset by standing in Idle); a fresh Fighter's first Overhead or Thrust is the sword hand's. A Chain and a Whiff Chain alternate like
   any Attack; a Feint into an Overhead or a Thrust keeps the hand it was winding up with, a Feint into a Left or a Right takes that
   side's hand. A Chamber uses the hand its Attack would.
 - **The other sword never hits.** It is simulated (it is drawn where it is, its arm's Hit Zones are where the arm is) and a Block or a
@@ -30,8 +30,8 @@ A Weapon held one in each hand: two one-handed swords (`data/weapons/twin-swords
   through the suffix).
 - **Motion names**: `attackMotionName(direction, weapon, offHand)` (a dual Left is `RightMirror`), `blockMotionName(direction,
   weapon)` (a dual Left is `BlockRightMirror`), `whirlwind*Motion(direction, dual)` (a dual Left is `WhirlwindHoldRightMirror` …).
-- **State**: `AttackAction.offHand` and `AttackChain.offHand` (the hand it swings with), `FighterState.offHand` (the last Attack's
-  hand), `FighterState.offBlade` (the sword not swinging). All absent for every other Weapon, so their state hashes as before.
+- **State**: `AttackAction.offHand` and `AttackChain.offHand` (the hand it swings with), `FighterState.lastHand` (the last Attack's
+  hand, absent before the first), `FighterState.offBlade` (the sword not swinging). All absent for every other Weapon, so their state hashes as before.
 - **Solve** (`solveSkeleton`): a dual Weapon solves the off sword from the left hand and its rotation (`SkeletonPose.offBlade`).
   `bladeAndLeg` records the swinging sword as the Fighter's `blade` (`swingsOffHand`), so every Blade Sweep, contact and trail works
   unchanged; `weaponCapsules` gives a Block both swords.

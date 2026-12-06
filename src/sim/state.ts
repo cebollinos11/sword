@@ -282,10 +282,11 @@ export interface FighterState {
   /** The name of the Weapon it wields (Tuning Data `weapons`), chosen when the Match is created and kept across Duels. */
   readonly weapon: string;
   /**
-   * True when its last Attack was swung by a dual Weapon's off (left) hand (`AttackAction.offHand`): its next Overhead or Thrust takes the
-   * sword hand. Absent otherwise, and for every other Weapon.
+   * The hand a dual Weapon's (the Twin Swords') last Attack was swung by (`AttackAction.offHand`): after the sword hand's, its next Overhead
+   * or Thrust takes the off hand, and after the off hand's the sword hand. Absent until it first Attacks (its first Overhead or Thrust is
+   * the sword hand's), and for every other Weapon.
    */
-  readonly offHand?: true;
+  readonly lastHand?: 'left' | 'right';
   /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
   readonly action: Action;

@@ -558,7 +558,7 @@ function fighter(x: unknown, path: string): void {
     vec3(off.tip, v.at(p, 'tip'));
     vec3(off.edge, v.at(p, 'edge'));
   });
-  trueIfThere(o.offHand, at('offHand'));
+  v.optional(o.lastHand, at('lastHand'), (h, p) => v.oneOf(['left', 'right'] as const, h, p));
   const kickLeg = v.object(o.kickLeg, at('kickLeg'));
   vec3(kickLeg.knee, at('kickLeg.knee'));
   vec3(kickLeg.toe, at('kickLeg.toe'));

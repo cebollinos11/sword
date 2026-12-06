@@ -123,9 +123,7 @@ describe('the Flail has no Thrust', () => {
     for (const weapon of Object.keys(tuning.weapons).filter((w) => w !== FLAIL)) {
       expect(tuning.weapons[weapon]!.attacks, weapon).toBeUndefined();
       const run = solo([...attack('Thrust'), ...wait(10)], weapon);
-      // The Twin Swords' first Thrust takes the off hand (src/sim/twinSwords.test.ts).
-      const hand = tuning.weapons[weapon]!.grip === 'dual' ? { offHand: true } : {};
-      expect(fighter(run, 1).action, weapon).toEqual({ kind: 'Attack', direction: 'Thrust', phase: 'Wind-up', landed: false, ...hand });
+      expect(fighter(run, 1).action, weapon).toEqual({ kind: 'Attack', direction: 'Thrust', phase: 'Wind-up', landed: false });
     }
   });
 });

@@ -261,7 +261,7 @@ A dual Weapon's second blade, in the left hand, the same as the first (`Skeleton
 _Avoid_: Second weapon, left weapon
 
 **Off-hand Attack**:
-A dual Weapon's Attack swung by the off hand (`AttackAction.offHand`): it plays the Mirror of its Motion, and its Off Sword sweeps. A Right is always the sword hand's and a Left always the off hand's (the Right's Motion mirrored); an Overhead or a Thrust takes the other hand from the Fighter's last Attack (`FighterState.offHand`; a fresh Fighter's first is the off hand's), a Chain and a Whiff Chain included, while a Feint keeps the hand it winds up with. A Block on the left is the Right Block mirrored (the Off Sword); an Overhead or Thrust Block crosses both swords. A Whirlwind to the Left spins the Off Sword (the Right's Motions mirrored), the sword hand's held up, point skyward.
+A dual Weapon's Attack swung by the off hand (`AttackAction.offHand`): it plays the Mirror of its Motion, and its Off Sword sweeps. A Right is always the sword hand's and a Left always the off hand's (the Right's Motion mirrored); an Overhead or a Thrust takes the other hand from the Fighter's last Attack (`FighterState.lastHand`; a fresh Fighter's first is the sword hand's), a Chain and a Whiff Chain included, while a Feint keeps the hand it winds up with. A Block on the left is the Right Block mirrored (the Off Sword); an Overhead or Thrust Block crosses both swords. A Whirlwind to the Left spins the Off Sword (the Right's Motions mirrored), the sword hand's held up, point skyward.
 _Avoid_: Left attack (Left is a Direction), offhand swing
 
 **Mirror**:

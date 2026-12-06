@@ -27,14 +27,14 @@ export function attackMotionName(direction: Direction, weapon?: WeaponTuning, of
 
 /**
  * Whether a Fighter wielding a dual Weapon swings an Attack in `direction` with its off (left) hand: a Left always does and a Right never;
- * an Overhead or a Thrust takes the other hand from its last Attack's (`FighterState.offHand`), or keeps `keep`'s (a Feint keeps the hand it
+ * an Overhead or a Thrust takes the other hand from its last Attack's (`FighterState.lastHand`; the sword hand's at first), or keeps `keep`'s (a Feint keeps the hand it
  * winds up with). Absent (false) for every other Weapon.
  */
 export function attackOffHand(f: FighterState, weapon: WeaponTuning, direction: Direction, keep?: boolean): boolean {
   if (weapon.grip !== 'dual') return false;
   if (direction === 'Left') return true;
   if (direction === 'Right') return false;
-  return keep ?? !f.offHand;
+  return keep ?? f.lastHand === 'right';
 }
 
 /** The Motion an Attack plays, by its Direction and the hand that swings it. */
