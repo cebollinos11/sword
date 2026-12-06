@@ -37,8 +37,8 @@
     "thickness": 0.04,
     "along": 0.1,
     "standoff": 0.04,
-    "raiseSeconds": 0.15,
-    "lowerSeconds": 0.1,
+    "raiseSeconds": 0.05,
+    "lowerSeconds": 0.01,
     "blockWalkFactor": 0.6,
     "heavyBlockSlide": 1.5
   },
