@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
-import { arenaOf, fighterPose, type Layout, type SimState, type Vec3 } from '../sim';
+import { arenaOf, fighterPose, swingingBlade, type Layout, type SimState, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
 import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
@@ -354,9 +354,11 @@ export class Renderer {
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
-    this.trails.update(prev, curr, poses.map((p) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : p.blade)), seconds);
+    // A dual Weapon's trail and whirl follow the sword that swings.
+    const swung = (i: number) => (curr.fighters[i] ? swingingBlade(poses[i]!, curr.fighters[i]!) : poses[i]!.blade);
+    this.trails.update(prev, curr, poses.map((p, i) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : swung(i))), seconds);
     // A Fighter hidden or faded out (a Battle's slot drawn as its impostor) shows no whirl either.
-    this.whirls.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 ? p?.blade : undefined)), world.tuning);
+    this.whirls.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 && p ? swung(i) : undefined)), world.tuning);
     this.lastDraw = now;
     this.stage.draw();
   }

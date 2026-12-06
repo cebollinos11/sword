@@ -403,10 +403,12 @@ function action(x: unknown, path: string): void {
         const chain = v.object(c, p);
         direction(chain.direction, v.at(p, 'direction'));
         tick(chain.tick, v.at(p, 'tick'));
+        trueIfThere(chain.offHand, v.at(p, 'offHand'));
       });
       v.optional(o.whiffChain, at('whiffChain'), direction);
       v.optional(o.chamberedBy, at('chamberedBy'), (c, p) => v.arrayOf(c, p, fighterIndex));
       v.optional(o.charge, at('charge'), tick);
+      trueIfThere(o.offHand, at('offHand'));
       return;
     case 'Block':
       direction(o.direction, at('direction'));
@@ -486,7 +488,9 @@ function motionBlend(x: unknown, path: string): void {
   const rightHand = v.object(f.rightHand, v.at(p, 'rightHand'));
   vec3(rightHand.position, v.at(v.at(p, 'rightHand'), 'position'));
   vec3(rightHand.rotation, v.at(v.at(p, 'rightHand'), 'rotation'));
-  vec3(v.object(f.leftHand, v.at(p, 'leftHand')).position, v.at(v.at(p, 'leftHand'), 'position'));
+  const leftHand = v.object(f.leftHand, v.at(p, 'leftHand'));
+  vec3(leftHand.position, v.at(v.at(p, 'leftHand'), 'position'));
+  v.optional(leftHand.rotation, v.at(v.at(p, 'leftHand'), 'rotation'), vec3);
   const torso = v.object(f.torso, v.at(p, 'torso'));
   v.number(torso.twist, v.at(v.at(p, 'torso'), 'twist'));
   v.number(torso.lean, v.at(v.at(p, 'torso'), 'lean'));
@@ -548,6 +552,13 @@ function fighter(x: unknown, path: string): void {
   vec3(blade.hilt, at('blade.hilt'));
   vec3(blade.tip, at('blade.tip'));
   vec3(blade.edge, at('blade.edge'));
+  v.optional(o.offBlade, at('offBlade'), (b, p) => {
+    const off = v.object(b, p);
+    vec3(off.hilt, v.at(p, 'hilt'));
+    vec3(off.tip, v.at(p, 'tip'));
+    vec3(off.edge, v.at(p, 'edge'));
+  });
+  v.optional(o.lastHand, at('lastHand'), (h, p) => v.oneOf(['left', 'right'] as const, h, p));
   const kickLeg = v.object(o.kickLeg, at('kickLeg'));
   vec3(kickLeg.knee, at('kickLeg.knee'));
   vec3(kickLeg.toe, at('kickLeg.toe'));

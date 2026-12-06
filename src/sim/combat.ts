@@ -88,10 +88,15 @@ export type Contact = BladeContact | KickContact | WallContact;
  * butt (`gripLength` behind the main hand) to the tip, so a blow can meet a shaft between the hands
  * (radius: Tuning Data `block.bladeRadius`).
  */
-function weaponCapsule(f: FighterState, tuning: TuningData): Capsule {
-  const { hilt, tip } = f.blade;
+function weaponCapsule(f: FighterState, tuning: TuningData, blade = f.blade): Capsule {
+  const { hilt, tip } = blade;
   const axis = normalize(sub(tip, hilt));
   return { a: sub(hilt, scale(axis, weaponByName(sizedTuning(tuning, f.size), f.weapon).gripLength)), b: tip, radius: tuning.block.bladeRadius };
+}
+
+/** Every capsule a Blocking (or Chambering) defender's Weapon presents: a dual Weapon's (the Twin Swords') two swords, either Weapon's one. */
+function weaponCapsules(f: FighterState, tuning: TuningData): Capsule[] {
+  return f.offBlade ? [weaponCapsule(f, tuning), weaponCapsule(f, tuning, f.offBlade)] : [weaponCapsule(f, tuning)];
 }
 
 /** Whether a point `along` the blade (0 at the main hand, 1 at the tip) lies on the Weapon's Head (within `head` of the tip). */
@@ -185,7 +190,7 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
       // A body the whole sweep stays clear of cannot be touched (exact: `apart`); its Weapon, where it counts, is tested below.
       if (!blocked && !chambered && apart(sweepBox, body.box, body.maxRadius)) return;
       // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet.
-      const c = sweepContact(before.blade, attacker.blade, blocked || chambered ? [weaponCapsule(defender, tuning), ...zones] : zones, samples, sweepBox);
+      const c = sweepContact(before.blade, attacker.blade, blocked || chambered ? [...weaponCapsules(defender, tuning), ...zones] : zones, samples, sweepBox);
       if (!c) return;
       const blade = { hilt: lerp(before.blade.hilt, attacker.blade.hilt, c.s), tip: lerp(before.blade.tip, attacker.blade.tip, c.s) };
       // A contact point that did not move this Tick (the blade already in the body) is taken to travel the way the edge faces.

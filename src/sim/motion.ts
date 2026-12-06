@@ -7,7 +7,7 @@
  * a channel no key sets stays at the rest pose. A channel a key links to the
  * guard ("idle") takes the guard's value there.
  */
-import { guardKey, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type Motion, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
+import { guardKey, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import type { MotionPlayback } from './state';
 import { authoredSeconds, motionTempo, unshiftedTick } from './tempo';
@@ -16,7 +16,8 @@ import { arcLerp, lerp, vec3, type Vec3 } from './vec';
 /** Every channel resolved: the targets IK solves the Skeleton to reach. */
 export interface PoseTargets {
   readonly rightHand: HandTarget;
-  readonly leftHand: { readonly position: Vec3 };
+  /** The off hand: its rotation only where the Motion or the guard sets one (a dual Weapon's off sword: see `OffHandTarget`). */
+  readonly leftHand: OffHandTarget;
   readonly torso: TorsoTarget;
   readonly hip: Vec3;
   readonly leftFoot: FootPlant;
@@ -65,7 +66,10 @@ const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t:
     position: lerp(a.position, b.position, t),
     rotation: lerp(a.rotation, b.rotation, t),
   }),
-  leftHand: (a: { position: Vec3 }, b: { position: Vec3 }, t: number) => ({ position: lerp(a.position, b.position, t) }),
+  leftHand: (a: OffHandTarget, b: OffHandTarget, t: number): OffHandTarget => {
+    const rotation = a.rotation && b.rotation ? lerp(a.rotation, b.rotation, t) : (b.rotation ?? a.rotation);
+    return rotation ? { position: lerp(a.position, b.position, t), rotation } : { position: lerp(a.position, b.position, t) };
+  },
   torso: (a: TorsoTarget, b: TorsoTarget, t: number): TorsoTarget => ({ twist: num(a.twist, b.twist, t), lean: num(a.lean, b.lean, t) }),
   hip: (a: Vec3, b: Vec3, t: number): Vec3 => lerp(a, b, t),
   leftFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
@@ -88,7 +92,16 @@ const chest = (s: SkeletonTuning): Vec3 => vec3(0, s.pelvisHeight + s.spine, 0);
 /** The value Pose Key `k` gives `channel`: its own, the guard's where it links the channel to it, or undefined if it sets neither. */
 function keyValue<C extends keyof PoseTargets>(k: PoseKey, channel: C, guard: PoseKey | undefined): PoseTargets[C] | undefined {
   const own = k.idle?.includes(channel) ? guard : k;
-  return own?.[channel] as PoseTargets[C] | undefined;
+  const v = own?.[channel] as PoseTargets[C] | undefined;
+  // An off hand with no rotation of its own holds its sword as the guard does, where the guard holds one (a dual Weapon's).
+  if (channel === 'leftHand' && v) return withGuardRotation(v as OffHandTarget, guard) as PoseTargets[C];
+  return v;
+}
+
+/** The off hand `h`, with the guard's off-hand rotation if it has none and the guard has one. */
+function withGuardRotation(h: OffHandTarget, guard: PoseKey | undefined): OffHandTarget {
+  const rotation = guard?.leftHand?.rotation;
+  return h.rotation || !rotation ? h : { position: h.position, rotation };
 }
 
 function sampleChannel<C extends keyof PoseTargets>(
@@ -133,7 +146,7 @@ export function sampleMotion(motion: Motion, time: number, skeleton: SkeletonTun
   const k = motion.poseKeys;
   return {
     rightHand: sampleChannel(k, 'rightHand', time, rest.rightHand, guard, skeleton),
-    leftHand: sampleChannel(k, 'leftHand', time, rest.leftHand, guard, skeleton),
+    leftHand: sampleChannel(k, 'leftHand', time, withGuardRotation(rest.leftHand, guard), guard, skeleton),
     torso: sampleChannel(k, 'torso', time, rest.torso, guard, skeleton),
     hip: sampleChannel(k, 'hip', time, rest.hip, guard, skeleton),
     leftFoot: sampleChannel(k, 'leftFoot', time, rest.leftFoot, guard, skeleton),

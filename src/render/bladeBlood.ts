@@ -7,7 +7,7 @@
  * swings, a Sheathe and a Death Ragdoll alike. Where on the Weapon it is drawn is `FighterView`'s business: it puts each mark
  * on the striking part nearest that spot (a sword's blade or point, a polearm's axe or spike, a hammer's head).
  */
-import { fighterPose, type BladeTransform, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { fighterPose, swingingBlade, type BladeTransform, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import type { TuningData } from '../tuning';
 import type { FlailChain } from './flailChain';
 
@@ -66,7 +66,7 @@ export function bladeSplashes(duel: Pick<SimState, 'events' | 'fighters'>, tunin
     if (e.type !== 'Hit' || e.damage <= 0 || !e.head) continue;
     const f = duel.fighters[e.attacker];
     if (!f) continue;
-    const t = alongBlade(fighterPose(f, tuning).blade, e.point);
+    const t = alongBlade(swingingBlade(fighterPose(f, tuning), f), e.point);
     const strength = e.heavy ? 1 : Math.min(1, Math.max(0.3, e.damage / FULL_DAMAGE));
     out.push({ fighter: e.attacker, t, strength });
   }

@@ -290,7 +290,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   const released = update.action.kind === 'Throw' && update.action.phase === 'Release' && !(f.action.kind === 'Throw' && f.action.phase === 'Release');
   if (released) emit({ type: 'DaggerThrown', thrower: index });
   // The Block Impact rings down whatever the Fighter does next, so letting go of the Block never snaps the hand still.
-  const { blockImpact, air: _air, slide: _slide, slow, knockedBy, ...rest } = f;
+  const { blockImpact, air: _air, slide: _slide, slow, knockedBy, lastHand, ...rest } = f;
   const impact = blockImpact && advanceBlockImpact(blockImpact, tuning);
   // A Slide carries a grounded Fighter along on top of its walk; once airborne its speed lives in `air` instead.
   const sliding = !air && f.slide ? advanceSlide(f.slide) : undefined;
@@ -307,6 +307,8 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     action: update.action,
     daggers: released ? f.daggers - 1 : f.daggers,
     sheathed,
+    // A dual Weapon's hand: the last Attack's (`attackOffHand` alternates from it).
+    ...(update.action.kind === 'Attack' && weaponByName(tuning, f.weapon).grip === 'dual' ? { lastHand: update.action.offHand ? ('left' as const) : ('right' as const) } : lastHand && { lastHand }),
     motion: followMotion(tuning, f.weapon, f.motion, idleAs(update.motion, sheathed, update.action.kind === 'Idle' && walked !== undefined && runsForward(f, walked, tuning)), update.blendTicks),
   };
   // A Recovery Roll carries the body sideways over its Motion, from the Tick it starts.

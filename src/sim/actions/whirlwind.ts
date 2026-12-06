@@ -4,7 +4,7 @@
  * the Spin comes a Recovery. It is committed: attack, block, kick, throw, sheathe, Feint and Direction changes do nothing.
  */
 import { wrapAngle } from '../../math';
-import { canWhirlwind, weaponMotion, type TuningData } from '../../tuning';
+import { canWhirlwind, mirrorName, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks, TICK_SECONDS } from '../constants';
 import type { Direction } from '../intent';
 import type { Action, WhirlwindAction, WhirlwindDirection, WhirlwindPhase } from '../state';
@@ -17,8 +17,18 @@ export const WHIRLWIND_HOLD_MOTIONS: Readonly<Record<WhirlwindDirection, string>
   Right: 'WhirlwindHoldRight',
 };
 
-/** The hold Motion of a Whirlwind coiled to `direction`. */
-export const whirlwindHoldMotion = (direction: WhirlwindDirection): string => WHIRLWIND_HOLD_MOTIONS[direction];
+/**
+ * A Whirlwind's Motion to `direction` from `motions`: a dual Weapon (`dual`, the Twin Swords) spins a Left with its off sword, the
+ * Right's Motion mirrored, the sword hand's held up out of the way.
+ */
+const whirlwindMotion = (motions: Readonly<Record<WhirlwindDirection, string>>, direction: WhirlwindDirection, dual: boolean): string =>
+  dual && direction === 'Left' ? mirrorName(motions.Right, true) : motions[direction];
+
+/** Whether `weapon` is held one in each hand (`grip: 'dual'`): its Whirlwind to the Left spins the off sword. */
+export const isDual = (tuning: TuningData, weapon: string): boolean => weaponByName(tuning, weapon).grip === 'dual';
+
+/** The hold Motion of a Whirlwind coiled to `direction` (`dual`: by a dual Weapon). */
+export const whirlwindHoldMotion = (direction: WhirlwindDirection, dual = false): string => whirlwindMotion(WHIRLWIND_HOLD_MOTIONS, direction, dual);
 
 /** The Motions that hold a Spin's blade out level and high (a standing spinner), by the side the blow comes from. */
 export const WHIRLWIND_SPIN_MOTIONS: Readonly<Record<WhirlwindDirection, string>> = {
@@ -33,10 +43,10 @@ export const WHIRLWIND_LOW_MOTIONS: Readonly<Record<WhirlwindDirection, string>>
 };
 
 /** The high Spin Motion of a Whirlwind to `direction`. */
-export const whirlwindSpinMotion = (direction: WhirlwindDirection): string => WHIRLWIND_SPIN_MOTIONS[direction];
+export const whirlwindSpinMotion = (direction: WhirlwindDirection, dual = false): string => whirlwindMotion(WHIRLWIND_SPIN_MOTIONS, direction, dual);
 
 /** The low Spin Motion of a Whirlwind to `direction`: the pose the high one is blended toward by the Fighter's `crouch`. */
-export const whirlwindLowMotion = (direction: WhirlwindDirection): string => WHIRLWIND_LOW_MOTIONS[direction];
+export const whirlwindLowMotion = (direction: WhirlwindDirection, dual = false): string => whirlwindMotion(WHIRLWIND_LOW_MOTIONS, direction, dual);
 
 /** Phase lengths of a Whirlwind, in Ticks. */
 export interface WhirlwindTimings {
@@ -64,8 +74,9 @@ export const whirlwindDirection = (d: Direction): WhirlwindDirection => (d === '
 
 /** The last playhead Tick of the hold Motion to `direction` for a Fighter wielding `weapon`: the coiled pose it is held at. */
 function holdEnd(tuning: TuningData, weapon: string, direction: WhirlwindDirection): number {
-  const motion = weaponMotion(tuning, weapon, whirlwindHoldMotion(direction));
-  if (!motion) throw new Error(`No Motion "${whirlwindHoldMotion(direction)}" for the Whirlwind`);
+  const name = whirlwindHoldMotion(direction, isDual(tuning, weapon));
+  const motion = weaponMotion(tuning, weapon, name);
+  if (!motion) throw new Error(`No Motion "${name}" for the Whirlwind`);
   return secondsToTicks(motion.duration);
 }
 
@@ -111,13 +122,13 @@ export function whirlwindSweepLive(prev: Action, next: Action): next is Whirlwin
 
 /** The high Spin Motion of a Whirlwind, held at its last Tick (the Motion Blend from the coil carries it in). */
 function playSpin(a: WhirlwindAction, tuning: TuningData, weapon: string): ActionUpdate {
-  const name = whirlwindSpinMotion(a.direction);
+  const name = whirlwindSpinMotion(a.direction, isDual(tuning, weapon));
   return { action: a, motion: { name, tick: lastTick(tuning, weapon, name) } };
 }
 
 /** The hold Motion at `tick` (held at its last Tick). */
 function playHold(a: WhirlwindAction, tick: number, tuning: TuningData, weapon: string): ActionUpdate {
-  return { action: a, motion: { name: whirlwindHoldMotion(a.direction), tick: Math.min(tick, holdEnd(tuning, weapon, a.direction)) } };
+  return { action: a, motion: { name: whirlwindHoldMotion(a.direction, isDual(tuning, weapon)), tick: Math.min(tick, holdEnd(tuning, weapon, a.direction)) } };
 }
 
 /**

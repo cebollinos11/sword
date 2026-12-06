@@ -40,7 +40,8 @@ import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
-import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey } from './motion';
+import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
+import type { Vec3 } from '../sim/vec';
 import { parseWeapon, weaponFileName, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
@@ -63,7 +64,7 @@ export type { ArenaGeometry, ArenaPoint, ArenaSelection, SpawnPoint, WalkSurface
 export { parseArena, stairCount, stairHeight, STEP_RISE, surfacePlane } from './arena';
 export type { Connector, Kit, Piece, PieceId, PieceSurface, PieceWall, Side, Skirt } from './kit';
 export { parseKit, PIECE_IDS } from './kit';
-export type { BodyTarget, Ease, FootPlant, HandTarget, Motion, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
+export type { BodyTarget, Ease, FootPlant, HandTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
 export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
 export { attackDirection, isHeavyBlow, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
@@ -826,7 +827,71 @@ export function withWeapon(tuning: TuningData, patch: Partial<WeaponTuning>, nam
  * if it has one, otherwise the default. Every Motion lookup goes through here.
  */
 export function weaponMotion(tuning: Pick<TuningData, 'motions' | 'motionOverrides'>, weapon: string, name: string): Motion | undefined {
+  if (name.endsWith(MIRROR_SUFFIX)) {
+    const base = weaponMotion(tuning, weapon, name.slice(0, -MIRROR_SUFFIX.length));
+    return base && mirroredMotion(base, guardKey(tuning, weapon));
+  }
   return tuning.motionOverrides[weapon]?.[name] ?? tuning.motions[name];
+}
+
+/**
+ * The suffix that names a Motion's mirror image (`OverheadMirror`): the Motion as `weapon` plays it, left for right, so the off hand
+ * does what the sword hand did. Never a file: made from the Motion it names when asked for (`mirroredMotion`). The Twin Swords' off
+ * hand swings with it (docs/plans/twin-swords.md).
+ */
+export const MIRROR_SUFFIX = 'Mirror';
+
+/** The Motion `name` names: itself, or the Motion it mirrors. */
+export const unmirroredName = (name: string): string => (name.endsWith(MIRROR_SUFFIX) ? name.slice(0, -MIRROR_SUFFIX.length) : name);
+
+/** `name`'s mirror image (`mirror` true), or `name` itself. */
+export const mirrorName = (name: string, mirror: boolean): string => (mirror ? name + MIRROR_SUFFIX : name);
+
+/**
+ * `motion` mirrored left for right, as a Weapon with `guard` plays it: each Pose Key's channels linked to the guard take its values first
+ * (the mirror of a linked hand is the guard's other hand, mirrored), the hands swap sides, x mirrored (a hand's rotation is written for
+ * the mirror image already: see `OffHandTarget`), the torso twists the other way, the pelvis shifts to the other side and a body rolls the
+ * other way. The feet stay where they are, so a Fighter alternating hands never steps for it. Pure: the same Motion and guard always give
+ * the same mirror (remembered, by the very objects, as Tuning Data is never changed in place).
+ */
+export function mirroredMotion(motion: Motion, guard: PoseKey): Motion {
+  let byGuard = mirrors.get(motion);
+  if (!byGuard) mirrors.set(motion, (byGuard = new WeakMap()));
+  let mirrored = byGuard.get(guard);
+  if (!mirrored) byGuard.set(guard, (mirrored = mirrorMotion(motion, guard)));
+  return mirrored;
+}
+
+const mirrors = new WeakMap<Motion, WeakMap<PoseKey, Motion>>();
+
+function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
+  const flip = (v: Vec3): Vec3 => ({ x: -v.x, y: v.y, z: v.z });
+  const poseKeys = motion.poseKeys.map((k): PoseKey => {
+    const own = (c: PoseKeyChannel) => (k.idle?.includes(c) ? guard[c] : k[c]) as never;
+    const right = own('rightHand') as PoseKey['rightHand'];
+    const left = own('leftHand') as PoseKey['leftHand'];
+    const torso = own('torso') as PoseKey['torso'];
+    const hip = own('hip') as PoseKey['hip'];
+    const body = own('body') as PoseKey['body'];
+    const leftFoot = own('leftFoot') as PoseKey['leftFoot'];
+    const rightFoot = own('rightFoot') as PoseKey['rightFoot'];
+    const kickFoot = own('kickFoot') as PoseKey['kickFoot'];
+    const leftRotation = left?.rotation ?? guard.leftHand?.rotation ?? right?.rotation ?? guard.rightHand?.rotation ?? { x: 0, y: 0, z: 0 };
+    return {
+      time: k.time,
+      ease: k.ease,
+      ...(k.path && { path: k.path }),
+      ...(left && { rightHand: { position: flip(left.position), rotation: leftRotation } }),
+      ...(right && { leftHand: { position: flip(right.position), rotation: right.rotation } }),
+      ...(torso && { torso: { twist: -torso.twist, lean: torso.lean } }),
+      ...(hip && { hip: flip(hip) }),
+      ...(leftFoot && { leftFoot }),
+      ...(rightFoot && { rightFoot }),
+      ...(kickFoot && { kickFoot }),
+      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }) } }),
+    };
+  });
+  return { ...motion, name: motion.name + MIRROR_SUFFIX, poseKeys };
 }
 
 /** The guard of a Fighter wielding `weapon`: the first Pose Key of its Idle (its override, or the default). Linked channels take their value from it. */

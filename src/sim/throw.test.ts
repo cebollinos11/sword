@@ -204,7 +204,8 @@ describe('Throw: the off hand', () => {
   const leftHand = (s: SimState) => fighterPose(thrower(s), tuning).joints.leftHand;
   const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-  for (const name of Object.keys(tuning.weapons)) {
+  // A dual Weapon (the Twin Swords) fills the off hand: it never Throws (src/sim/twinSwords.test.ts).
+  for (const name of Object.keys(tuning.weapons).filter((w) => tuning.weapons[w]!.grip !== 'dual')) {
     it(`with the ${name} the left hand leaves its guard and comes back, and the sword hand stays near its guard`, () => {
       let s = ticks(fresh([name]), 30);
       const rest = leftHand(s);

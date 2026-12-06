@@ -12,7 +12,7 @@
  * the unit Tempo they return their input bit for bit, and every Tick count
  * matches the authored Motion's.
  */
-import type { Motion, TuningData, WeaponTempo } from '../tuning';
+import { unmirroredName, type Motion, type TuningData, type WeaponTempo } from '../tuning';
 import { secondsToTicks } from './constants';
 import { DIRECTIONS } from './intent';
 import { clamp } from '../math';
@@ -25,7 +25,7 @@ interface Phases {
 
 /** The Tempo `weapon` plays Motion `name` at: its own for an Attack Motion (named after its Direction), none for any other (or an unknown Weapon, which plays the defaults). */
 export function motionTempo(tuning: TuningData, weapon: string, name: string): WeaponTempo | undefined {
-  return (DIRECTIONS as readonly string[]).includes(name) ? tuning.weapons[weapon]?.tempo : undefined;
+  return (DIRECTIONS as readonly string[]).includes(unmirroredName(name)) ? tuning.weapons[weapon]?.tempo : undefined;
 }
 
 function phases(motion: Motion): Phases | undefined {

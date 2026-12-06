@@ -32,7 +32,7 @@ const halberd = (patch: Record<string, unknown>) => ({ ...tuning.weapons.Halberd
 
 describe('Weapon roster', () => {
   it('loads every Weapon from data/weapons/, the Arming Sword first (the default)', () => {
-    expect(Object.keys(tuning.weapons)).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Sledge Hammer']);
+    expect(Object.keys(tuning.weapons)).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Sledge Hammer', 'Twin Swords']);
     expect(defaultWeaponName(tuning)).toBe('Arming Sword');
     expect(tuning.weapons['Arming Sword']).toMatchObject({ grip: 'oneHanded', length: 0.9, damage: 30, speed: 30, gripLength: 0.12, head: 0.9, look: 'sword' });
     expect(tuning.weapons['Arming Sword']!.offHandGrip).toBeUndefined();
@@ -200,6 +200,7 @@ describe('Weapon loot (docs/plans/loot-rarity.md)', () => {
       Longsword: { damage: 1.1 },
       Quarterstaff: { kickDamage: 1.3 },
       'Sledge Hammer': { heavyDamage: 1.25 },
+      'Twin Swords': { windUp: 0.92 },
     });
   });
 

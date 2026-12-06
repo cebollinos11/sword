@@ -1,5 +1,5 @@
 import { defaultWeaponName, weaponByName, type TuningData } from '../tuning';
-import { applyBlockImpact, applyGuard, offHandFree, whirlwindLastTick, whirlwindLowMotion } from './actions';
+import { applyBlockImpact, applyGuard, isDual, offHandFree, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
 import { lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
 import { kickLegOf, NO_GAIT, solveSkeleton, type Placement, type SkeletonPose } from './skeleton';
@@ -7,7 +7,25 @@ import type { FighterState, MotionPlayback } from './state';
 import { fighterTuning } from './mods';
 
 /** What a Fighter records of its solved Skeleton each Tick: the blade and the kicking leg, whose last-Tick values bound the next Tick's sweeps. */
-export const bladeAndLeg = (pose: SkeletonPose): Pick<FighterState, 'blade' | 'kickLeg'> => ({ blade: pose.blade, kickLeg: kickLegOf(pose) });
+export const bladeAndLeg = (pose: SkeletonPose, f?: FighterState): Pick<FighterState, 'blade' | 'offBlade' | 'kickLeg'> => {
+  if (!pose.offBlade) return { blade: pose.blade, kickLeg: kickLegOf(pose) };
+  // A dual Weapon records the sword that swings as its blade, the other beside it.
+  const off = f !== undefined && swingsOffHand(f, true);
+  return { blade: off ? pose.offBlade : pose.blade, offBlade: off ? pose.blade : pose.offBlade, kickLeg: kickLegOf(pose) };
+};
+
+/**
+ * Whether a Fighter swings its off (left) hand's sword: a dual Weapon's (the Twin Swords') Attack swung by the off hand
+ * (`AttackAction.offHand`), or its Whirlwind to the Left. Never for any other Weapon.
+ */
+export function swingsOffHand(f: FighterState, dual: boolean): boolean {
+  const a = f.action;
+  if (a.kind === 'Attack') return a.offHand === true;
+  return dual && a.kind === 'Whirlwind' && a.direction === 'Left';
+}
+
+/** The sword `pose` swings for `f` (see `swingsOffHand`): the off sword, or the sword hand's. */
+export const swingingBlade = (pose: SkeletonPose, f: FighterState): SkeletonPose['blade'] => (pose.offBlade && swingsOffHand(f, true) ? pose.offBlade : pose.blade);
 
 /**
  * The solved Skeleton of a Fighter wielding `weapon` (default: the default Weapon) at `placement`,
@@ -72,7 +90,9 @@ export function withPose(f: FighterState, tuning: TuningData): FighterState {
   // `f` is usually this Tick's Fighter on its way to the one returned: its pose is remembered for that one only.
   const known = solvedPoses.get(f);
   const pose = known && known.tuning === tuning ? known.pose : solveFighter(f, tuning);
-  const posed = { ...f, ...bladeAndLeg(pose) };
+  // A Fighter that no longer wields a dual Weapon (it equipped another) drops the off sword it recorded.
+  const { offBlade: _offBlade, ...held } = f;
+  const posed = { ...held, ...bladeAndLeg(pose, f) };
   solvedPoses.set(posed, { tuning, pose });
   return posed;
 }
@@ -98,7 +118,7 @@ function playedTargets(f: FighterState, tuning: TuningData): PoseTargets {
   const blend = motionBlendTicks(tuning);
   const ramp = a.phase === 'Spin' ? Math.min(1, (a.ticks + 1) / blend) : a.phase === 'Recovery' ? Math.max(0, 1 - (a.ticks + 1) / blend) : 0;
   if (ramp === 0) return targets;
-  const low = whirlwindLowMotion(a.direction);
+  const low = whirlwindLowMotion(a.direction, isDual(tuning, f.weapon));
   return lerpTargets(targets, motionTargets(tuning, f.weapon, low, whirlwindLastTick(tuning, f.weapon, low)), f.crouch * ramp, tuning.skeleton.ankleHeight);
 }
 
@@ -106,10 +126,11 @@ function playedTargets(f: FighterState, tuning: TuningData): PoseTargets {
  * The bearing the aim swings in: straight ahead (0), except in a Whirlwind, where it is the way the sword hand reaches from the hips, so the
  * pitch lifts or drops the blade's sweep (a Spin's blade points out to the side, where a swing about the body's own axis would do nothing).
  */
-function aimAzimuth(f: FighterState, targets: PoseTargets): number {
+function aimAzimuth(f: FighterState, targets: PoseTargets, tuning: TuningData): number {
   if (f.action.kind !== 'Whirlwind') return 0;
-  const dx = targets.rightHand.position.x - targets.hip.x;
-  const dz = targets.rightHand.position.z - targets.hip.z;
+  const hand = isDual(tuning, f.weapon) && f.action.direction === 'Left' ? targets.leftHand : targets.rightHand;
+  const dx = hand.position.x - targets.hip.x;
+  const dz = hand.position.z - targets.hip.z;
   return dx * dx + dz * dz < 1e-4 ? 0 : Math.atan2(dx, dz);
 }
 
@@ -119,7 +140,7 @@ function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
   // A Knockdown holding a guard holds its hands as that Block does, on top of the lying body.
   const guard = f.action.kind === 'Knockdown' ? f.action.guard : null;
   const played = guard ? applyGuard(moving, guard, tuning, f.weapon) : moving;
-  const targets = f.blockImpact ? applyBlockImpact(played, f.blockImpact, tuning) : played;
+  const targets = f.blockImpact ? applyBlockImpact(played, f.blockImpact, tuning, isDual(tuning, f.weapon)) : played;
   const left = footPose(f.gait.left, tuning);
   const right = footPose(f.gait.right, tuning);
   // A foot the Motion owns (a Kick's right foot) comes from the Motion, not the Gait: solveSkeleton takes `kickFoot` as the ankle.
@@ -128,6 +149,6 @@ function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
     tuning.skeleton,
     weaponByName(tuning, f.weapon),
     f,
-    { lift: { left: left.lift, right: targets.kickFoot ? 0 : right.lift }, hipShift: hipShift(f.gait, f, targets.hip, { left: targets.leftFoot, right: targets.kickFoot ?? targets.rightFoot }, tuning), aim: f.pitch, aimAzimuth: aimAzimuth(f, targets), offHandFree: offHandFree(f, tuning), ground: { left: left.y - f.y, right: right.y - f.y }, pitch: { left: footPitch(f.gait.left, f, tuning), right: targets.kickFoot ? 0 : footPitch(f.gait.right, f, tuning) } },
+    { lift: { left: left.lift, right: targets.kickFoot ? 0 : right.lift }, hipShift: hipShift(f.gait, f, targets.hip, { left: targets.leftFoot, right: targets.kickFoot ?? targets.rightFoot }, tuning), aim: f.pitch, aimAzimuth: aimAzimuth(f, targets, tuning), offHandFree: offHandFree(f, tuning), ground: { left: left.y - f.y, right: right.y - f.y }, pitch: { left: footPitch(f.gait.left, f, tuning), right: targets.kickFoot ? 0 : footPitch(f.gait.right, f, tuning) } },
   );
 }

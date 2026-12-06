@@ -127,7 +127,8 @@
       "uruk": { "pack": "monster", "pitch": 0.85 },
       "croc": { "pack": "monster", "pitch": 0.75 },
       "wraith": { "pack": "monster", "pitch": 1.1 },
-      "snowman": { "pack": "male", "pitch": 1.2 }
+      "snowman": { "pack": "monster", "pitch": 0.9 },
+      "hamster": { "pack": "monster", "pitch": 1.4 }
     }
   },
   "music": {

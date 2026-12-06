@@ -6,7 +6,7 @@ import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
 import { piecesOfFall, severing, type Pieces } from './dismember';
 import { ragdollPose } from './ragdoll';
-import { sheathedBlade } from './sheathed';
+import { offSwordIn, sheathedBlade, sheathedPose } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
 import { rarityTint } from './rarityColours';
@@ -84,6 +84,7 @@ export class FighterView {
   private readonly head: THREE.Mesh;
   private readonly headRadius: number;
   private readonly sword: SwordMeshes;
+  private readonly offSword: SwordMeshes;
   private readonly polearm: PolearmMeshes;
   private readonly hammer: HammerMeshes;
   private readonly staff: StaffMeshes;
@@ -176,6 +177,16 @@ export class FighterView {
       pommel: new THREE.Mesh(sphere, steel),
     };
     this.sword.group.add(this.sword.blade, this.sword.point, this.sword.crossguard, this.sword.grip, this.sword.pommel);
+    // A dual Weapon's (the Twin Swords') second sword, in the left hand.
+    this.offSword = {
+      group: new THREE.Group(),
+      blade: new THREE.Mesh(box, steel),
+      point: new THREE.Mesh(point, steel),
+      crossguard: new THREE.Mesh(box, dark),
+      grip: new THREE.Mesh(cylinder, dark),
+      pommel: new THREE.Mesh(sphere, steel),
+    };
+    this.offSword.group.add(this.offSword.blade, this.offSword.point, this.offSword.crossguard, this.offSword.grip, this.offSword.pommel);
     this.polearm = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
@@ -222,7 +233,7 @@ export class FighterView {
       ball: new THREE.Mesh(spikedBall, steel),
     };
     this.flail.group.add(this.flail.shaft, this.flail.cap, this.flail.links, this.flail.ball);
-    this.root.add(this.sword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.flail.group);
+    this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.flail.group);
   }
 
   /** Free what this view made: the primitives' geometries and materials, a loaded model's own materials (its geometry and textures are the shared template's), and its pieces. */
@@ -318,7 +329,7 @@ export class FighterView {
       if (this.cut) this.cut.body.root.visible = this.bodyOn && this.inPieces;
       this.model.root.visible = this.bodyOn && !this.inPieces;
       if (cut) cut.pose(pieces!, pose.blade, size);
-      else this.model.rig.pose(p, pose.blade, size);
+      else this.model.rig.pose(p, pose.blade, size, pose.offBlade);
     }
     if ((weapon.look === 'staff') !== this.staffLook) {
       this.staffLook = !this.staffLook;
@@ -336,6 +347,8 @@ export class FighterView {
     else if (weapon.look === 'dagger') placeDagger(this.dagger, pose.blade, weapon);
     else if (weapon.look === 'flail') placeFlail(this.flail, pose.blade, weapon, (pose as DrawnPose).flail);
     else placeSword(this.sword, pose.blade, weapon);
+    this.offSword.group.visible = weapon.look === 'sword' && pose.offBlade !== undefined;
+    if (this.offSword.group.visible) placeSword(this.offSword, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
     // The shader bloodies a model's skin where it stands before its bones move it (the rest pose; in pieces, the pose it was
     // cut in), and the bare Skeleton's primitives where they are drawn.
@@ -854,7 +867,8 @@ export function lerpPose(a: SkeletonPose, b: SkeletonPose, t: number): SkeletonP
   const l = (u: Vec3, v: Vec3): Vec3 => ({ x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t, z: u.z + (v.z - u.z) * t });
   const joints = {} as Record<JointName, Vec3>;
   for (const n of JOINT_NAMES) joints[n] = l(a.joints[n], b.joints[n]);
-  return { joints, blade: { hilt: l(a.blade.hilt, b.blade.hilt), tip: l(a.blade.tip, b.blade.tip), edge: l(a.blade.edge, b.blade.edge) } };
+  const blade = (u: BladeTransform, v: BladeTransform): BladeTransform => ({ hilt: l(u.hilt, v.hilt), tip: l(u.tip, v.tip), edge: l(u.edge, v.edge) });
+  return { joints, blade: blade(a.blade, b.blade), ...(a.offBlade && b.offBlade && { offBlade: blade(a.offBlade, b.offBlade) }) };
 }
 
 const sameVec = (a: Vec3, b: Vec3): boolean => a.x === b.x && a.y === b.y && a.z === b.z;
@@ -900,19 +914,22 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
     const fall = ragdollPose(fellIn, f.death, ticks * TICK_SECONDS, weapon, sized, arenaOf(arenaTuning(tuning, to.arena), to.arena), f.sheathed, severed);
     // A flail's ball hangs from the falling Weapon onto the floor, or stays on the back with it.
     const flail = weapon.look !== 'flail' ? undefined : f.sheathed ? sheathedFlail(fall.blade, weapon, fall.joints.chest) : flailChainOf(from, to, i, alpha, tuning, fall);
+    // A dual Weapon's off sword stays in the left hand as it falls, or in its slot.
+    const offBlade = weapon.grip !== 'dual' ? undefined : f.sheathed ? sheathedBlade(fall, weapon, true) : offSwordIn(fellIn, fall);
+    const off = offBlade && { offBlade };
     // Whole, or still whole before the Death's own Tick.
-    if (!fall.stumps) return flail ? { ...fall, flail } : fall;
+    if (!fall.stumps) return flail ? { ...fall, flail } : off ? { ...fall, ...off } : fall;
     let pieces = piecesCache.get(fall);
     if (!pieces) {
       pieces = piecesOfFall(f.sheathed ? { ...fellIn, blade: sheathedBlade(fellIn, weapon) } : fellIn, fall, severed, sized);
       piecesCache.set(fall, pieces);
     }
-    return { ...fall, pieces, since: ticks * TICK_SECONDS, ...(flail ? { flail } : {}) };
+    return { ...fall, pieces, since: ticks * TICK_SECONDS, ...(flail ? { flail } : {}), ...off };
   }
   const pose = lerpPose(fighterPose(from.fighters[i] ?? f, tuning), fighterPose(f, tuning), alpha);
   if (f.sheathed) {
-    const blade = sheathedBlade(pose, weapon);
-    return weapon.look === 'flail' ? { ...pose, blade, flail: sheathedFlail(blade, weapon, pose.joints.chest) } : { ...pose, blade };
+    const slotted = sheathedPose(pose, weapon);
+    return weapon.look === 'flail' ? { ...slotted, flail: sheathedFlail(slotted.blade, weapon, pose.joints.chest) } : slotted;
   }
   if (weapon.look !== 'flail') return pose;
   const flail = flailChainOf(from, to, i, alpha, tuning, pose);

@@ -1,7 +1,7 @@
 /**
  * Throwing daggers: kiting (`kites`), whether it throws (`toss`) and where it aims (`throwAim`).
  */
-import { type FighterState, type Intent, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { canThrow, type FighterState, type Intent, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { Sighting } from './types';
 import { AIM_HEIGHT, DEG, DISENGAGE_MARGIN } from './constants';
 import { type AiContext, chance, random, swingReach } from './context';
@@ -24,7 +24,7 @@ const AIM_ERROR = 0.25;
  * as it picks its tactic. Draws nothing without `kite`, daggers, or the target that close.
  */
 export function kites(ctx: AiContext, self: FighterState, target: Sighting): boolean {
-  if (ctx.skill.kite <= 0 || self.daggers <= 0) return false;
+  if (ctx.skill.kite <= 0 || !canThrow(self, ctx.tuning)) return false;
   const flat = Math.hypot(target.position.x - self.position.x, target.position.z - self.position.z);
   return flat <= swingReach(ctx, target) + DISENGAGE_MARGIN && chance(ctx, ctx.skill.kite);
 }
@@ -37,7 +37,7 @@ export function kites(ctx: AiContext, self: FighterState, target: Sighting): boo
 export function toss(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2): boolean {
   const { throwRange } = ctx.tuning.ai;
   const { throwRate, mistakeRate } = ctx.skill;
-  if (throwRate <= 0 || self.daggers <= 0 || dist <= swingReach(ctx, self) || dist > throwRange) return false;
+  if (throwRate <= 0 || !canThrow(self, ctx.tuning) || dist <= swingReach(ctx, self) || dist > throwRange) return false;
   // Kiting, it backs off before it throws: from at least half the Disengage margin beyond the target's reach.
   if (ctx.memory.tactic.kite && dist < swingReach(ctx, target) + DISENGAGE_MARGIN / 2) return false;
   const walkingAway = (target.velocity.x * toward.x + target.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
