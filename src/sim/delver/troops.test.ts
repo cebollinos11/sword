@@ -332,7 +332,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
   });
 
   it('refuses a Prefab, a Variant or a tier Tuning Data does not have, naming the known ones', () => {
-    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Sellsword, .*Goblin Halberdier\)/);
+    expect(() => resolveTroop(tuning, { prefab: 'Hobgoblin', variant: 'Hobgoblin (Beginner)' })).toThrow(/Unknown Troop Prefab "Hobgoblin" \(have: Sellsword, .*Goblin Halberdier.*\)/);
     expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Beginner' })).toThrow(/Unknown Variant "Beginner" of Troop Prefab "Uruk" \(have: Uruk \(Beginner\), Uruk \(Skilled\), Uruk \(Expert\)\)/);
     // A Variant of another Prefab is not this one's.
     expect(() => resolveTroop(tuning, { prefab: 'Uruk', variant: 'Wraith Lord' })).toThrow(/Unknown Variant "Wraith Lord"/);
