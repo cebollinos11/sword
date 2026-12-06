@@ -21,7 +21,7 @@ import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
-import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
+import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, roughlyFaces, shieldRaised, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
@@ -454,7 +454,7 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * One contact. Chambered (`src/sim/chamber.ts`): no damage, the attacker Staggers (cause Chambered), and the
  * chamberer's Attack carries on. Blocked (by rule, ADR 0002): no damage, the attacker recoils
  * into Stagger and the defender's sword hand absorbs the blow (Block Impact); a Heavy Blow also pushes the defender
- * back (its Weapon's `heavyBlow.blockSlide`), the Block holding, unless the Block Impact reaches the defender's Weapon's `blockImpact.breakAt`:
+ * back (its Weapon's `heavyBlow.blockSlide`, times a shield's `shield.heavyBlockSlide`), the Block holding, unless the Block Impact reaches the defender's Weapon's `blockImpact.breakAt`:
  * the Block Break knocks the defender down (`breakSlide`) instead. Otherwise a hit: the defender takes damage and Staggers,
  * or, in the air, is knocked down and pushed away from the attacker (`hitInAir`). A Heavy Blow knocks it down
  * wherever it is and pushes it away (`heavyBlow.knockdownSlide`).
@@ -493,7 +493,9 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     }
     // The blow still lands on the blade: the defender's hand gives and bounces back (Block Impact). Its first Tick moves nothing, so the blade stands.
     const guarded = { ...out[c.defender]!, blockImpact: impact };
-    out[c.defender] = heavy ? push(guarded, dx, dz, weapon.heavyBlow.blockSlide, weapon.heavyBlow.blockSlideTicks) : guarded;
+    // A shield is pushed back further (`shield.heavyBlockSlide`), over the same Ticks.
+    const slide = weapon.heavyBlow.blockSlide * (hasShield(tuning, defender.weapon)?.heavyBlockSlide ?? 1);
+    out[c.defender] = heavy ? push(guarded, dx, dz, slide, weapon.heavyBlow.blockSlideTicks) : guarded;
     return;
   }
   const blow = attacker.team === defender.team ? 0 : hitDamage(tuning, weapon, c.zone, c.bladeSpeed, c.onHead);
@@ -593,7 +595,9 @@ function resolveWall(out: FighterState[], c: WallContact, tuning: TuningData, em
  * A Kick connects (ADR 0007). The outcome is ruled by the defender's movement Intent on this Tick: any
  * movement input is a Knockdown (more damage, a long Slide), none a Shove (little damage, a short Slide,
  * and the defender's Action is untouched, with one exception: a Shove on a Fighter in a Whirlwind's Spin
- * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A teammate is pushed all the same but takes no damage. The
+ * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A Shove on a Fighter behind a raised
+ * shield (`shieldRaised`) that roughly faces the kicker Bashes it: the same push and damage, and it Staggers (cause `Bashed`), the shield's counter.
+ * A teammate is pushed all the same but takes no damage. The
  * push goes along the ground from kicker to defender. A Kick lands once: the kicker's Action is marked `landed`.
  */
 function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit): void {
@@ -607,6 +611,8 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   const { x: mx, z: mz } = defenderIntent.move;
   // An enemy in the air is knocked down whatever it does; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
   const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team)) && defender.action.kind !== 'Knockdown';
+  // A standing Fighter behind a raised shield that faces the kicker is Bashed: Shoved, and Staggered (the shield's counter, ADR 0007).
+  const bashed = !knocked && shieldRaised(defender, tuning) && roughlyFaces(defender, attacker, tuning);
   const { kick } = tuning;
   const damage = attacker.team === defender.team ? 0 : (knocked ? kick.knockdownDamage * modsOf(attacker).kickDamage : kick.shoveDamage) * modsOf(defender).damageTaken;
   const distance = knocked ? kick.knockdownSlide : kick.shoveSlide;
@@ -617,14 +623,16 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   const pushed = push(hurt, dx, dz, distance, ticks);
   const wounded = { ...pushed, hp: Math.max(0, hurt.hp - damage) };
   rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning);
-  emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: knocked ? 'Knockdown' : 'Shove', zone: c.zone, point: c.point, damage });
+  emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: knocked ? 'Knockdown' : bashed ? 'Bashed' : 'Shove', zone: c.zone, point: c.point, damage });
   // A Shove never touches the defender's Action. A Knockdown interrupts it: the defender falls (its Block Impact is dropped, and its pose re-solved lying).
   // A Shove's short push knocks nobody else down: a Fighter lying down and Shoved stops carrying any chain it was in.
   if (!knocked) {
     const { knockedBy: _chain, ...shoved } = wounded;
     // Judged on the state this Tick has made, not the one it began with: a Knockdown that landed earlier this Tick is not turned into a Stagger.
     const spinning = shoved.action.kind === 'Whirlwind' && shoved.action.phase === 'Spin';
-    out[c.defender] = spinning ? staggerFighter(shoved, c.defender, 'Hit', tuning, emit) : shoved;
+    // Bashed is judged on the state the Tick began with (the shield raised as the Kick arrived); a Knockdown or Stagger that landed earlier this Tick stands.
+    const stillGuarding = shoved.action.kind === 'Block';
+    out[c.defender] = spinning ? staggerFighter(shoved, c.defender, 'Hit', tuning, emit) : bashed && stillGuarding ? staggerFighter(shoved, c.defender, 'Bashed', tuning, emit) : shoved;
     return;
   }
   out[c.defender] = knockDown({ ...wounded, knockedBy: c.attacker }, tuning);

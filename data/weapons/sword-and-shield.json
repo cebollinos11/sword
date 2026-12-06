@@ -9,7 +9,10 @@
   "shaftDamage": 1,
   "blockImpact": {
     "dealt": 0.8,
-    "taken": 0.8
+    "taken": 0.8,
+    "breakAt": 1.47,
+    "breakSlide": 0.6,
+    "breakSlideTicks": 16
   },
   "tempo": {
     "windUp": 0.9047619047619048,
@@ -36,7 +39,8 @@
     "standoff": 0.04,
     "raiseSeconds": 0.15,
     "lowerSeconds": 0.1,
-    "blockWalkFactor": 0.6
+    "blockWalkFactor": 0.6,
+    "heavyBlockSlide": 1.5
   },
   "look": "sword",
   "loot": {

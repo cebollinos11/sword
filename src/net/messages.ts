@@ -174,7 +174,7 @@ function netMessage(m: unknown): NetMessage {
 
 const REFUSE_REASONS: readonly RefuseReason[] = ['TuningDataMismatch', 'ProtocolMismatch'];
 const KNOCKDOWN_PHASES: readonly KnockdownPhase[] = ['Falling', 'Down', 'Roll', 'Rising'];
-const STAGGER_CAUSES: readonly StaggerCause[] = ['Hit', 'Blocked', 'Chambered', 'Landed'];
+const STAGGER_CAUSES: readonly StaggerCause[] = ['Hit', 'Blocked', 'Chambered', 'Landed', 'Bashed'];
 
 const isNum = isFiniteNumber;
 const isTick = (x: unknown): x is number => isInt(x) && x >= 0;

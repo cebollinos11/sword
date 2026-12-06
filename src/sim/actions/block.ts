@@ -59,9 +59,14 @@ export function blocksAttack(defender: FighterState, attacker: FighterState, dir
 export function guardsAgainst(f: FighterState, direction: Direction, tuning: TuningData): boolean {
   const guard = guardDirection(f);
   if (guard === null) return false;
+  if (!hasShield(tuning, f.weapon)) return guard === mirrorDirection(direction);
+  return f.action.kind !== 'Block' || shieldRaised(f, tuning);
+}
+
+/** Whether `f` is a shield-bearer whose Block has been held `shield.raiseSeconds`: its shield is raised (guards every Direction, and a Kick Bashes it). */
+export function shieldRaised(f: FighterState, tuning: TuningData): boolean {
   const shield = hasShield(tuning, f.weapon);
-  if (!shield) return guard === mirrorDirection(direction);
-  return f.action.kind !== 'Block' || f.action.age >= secondsToTicks(shield.raiseSeconds);
+  return !!shield && f.action.kind === 'Block' && f.action.age >= secondsToTicks(shield.raiseSeconds);
 }
 
 /**

@@ -21,3 +21,7 @@ The pose supports this with two Pose Key channels: `kickFoot` (the Motion owns t
 - Rollback needs the Tick's Intents at contact resolution, and each Fighter's kicking leg recorded in its state, as the blade is.
 - Slides are simulated (decelerating, colliding with bodies and edges), so a Kick can push a Fighter off a ledge (ADR 0006).
 - Tuning the Kick's Motion changes its reach and timing, never the Knockdown/Shove rule.
+
+## Note: a Kick on a raised shield (2026-12, ADR 0031)
+
+A shield-bearer that gives no movement input and whose shield is raised (a Block held `shield.raiseSeconds`) facing the kicker (within `block.facingHalfAngle`) is **Bashed**: a Shove's damage and Slide, and it Staggers (`StaggerCause` `'Bashed'`; `KickLanded` outcome `'Bashed'`). The Block is still ignored as a Block; only the Shove's outcome changes. A moving shield-bearer is knocked down as usual, and a shield not yet raised, or turned away, is only Shoved. This closes a loop: an Attack beats a Kick (it hits the Kick's long Wind-up), a Kick beats a raised shield, a shield beats an Attack.

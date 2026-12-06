@@ -2,14 +2,14 @@
 
 > Build one Stage per session. The decisions under **Context** are agreed with the user and fixed: if a Stage cannot be built as written, take the smallest deviation that keeps them and note it in the Stage's Result; if it would change them, stop and ask. File and function names below were read from the code when the plan was written; numbers are starting values to tune.
 
-Status: Stages 1 to 3 built.
+Status: Stages 1 to 4 built.
 
 ## Progress
 
 - [x] Stage 1: the Weapon and its shield, drawn (sections 1 and 2): data, parse, look, Motions, icon; no new rules yet
 - [x] Stage 2: the Shield Block in the Simulation (section 3) and its ADR
 - [x] Stage 3: the costs (section 4): Block walk, raise time, lowering, no Chamber, no Throw
-- [ ] Stage 4: the counters (section 5): Kick on a raised shield, Heavy Blows, Block Break
+- [x] Stage 4: the counters (section 5): Kick on a raised shield, Heavy Blows, Block Break
 - [ ] Stage 5: the AI with and against a shield (section 6)
 - [ ] Stage 6: docs and a full verification pass (section 7 and Verification)
 
@@ -139,6 +139,17 @@ The shield's costs are in: a slow Block walk, a lowering delay before an Attack,
 - **No Chamber** (`resolveChambers`, rule 5): a shield-bearer never becomes a chamberer; its Attack goes on as a Trade or a Hit.
 - **No Throw**: `startThrow` refuses a shield-bearer. `daggerCapacity` moved into the Simulation (`src/sim/mods.ts`; `src/play/runBuilds.ts` wraps it) and is 0 for a shield-bearer: a Duel starts with none (`standingFighter`), a kill gives none back (`rewardKill`), and the HUD and Inventory screen show no pips. Taking a shield up from a Run's Inventory (`holdInventory`) drops any daggers held; taking a sword back up does not refill them until the next Duel or Floor, as an equip mid-Hall never refills. The `daggers` and `daggerDamage` Relic effects do nothing with a shield, as nothing reads them without a Throw.
 - **Tests**: `shieldCosts.test.ts`: the Block walk ratio (from the first Block Tick, and full speed otherwise); an Attack held after a Block starts `1 + lowerTicks` Ticks after it ends (1 with a sword), a Kick at once; `shieldLoweredAt` kept only while it refuses; a Chamber with a sword, none with a shield; 0 daggers at the start, no Throw even holding daggers, none after an Inventory equip. `runBuilds.test.ts`: `daggerCapacity` is 0 for a shield-bearer, Bandolier or not. `throw.test.ts`'s off-hand check skips the Sword and Shield, which cannot Throw. The fast suite passes (4077 tests).
+
+### Stage 4 result
+
+The shield's counters are in: a Kick Bashes a raised, standing shield; a Heavy Blow pushes a shield back further; the fastest Halberd, Sledge Hammer and spun-up Flail contacts break it.
+
+- **Bashed** (`resolveKick`, `src/sim/combat.ts`; ADR 0007 note): a Kick on a Fighter that gave no movement input, whose shield is raised (`shieldRaised`, `src/sim/actions/block.ts`: a shield-bearer's Block held `shield.raiseSeconds`, the same test the Shield Block uses) and that roughly faces the kicker, deals `kick.shoveDamage`, pushes `kick.shoveSlide` and Staggers it with the new `StaggerCause` `'Bashed'` (the full `Stagger` Motion; validated in `src/net/messages.ts`). `KickLanded` has the outcome `'Bashed'`. Raised and facing are judged on the state the Tick began with; a shield-bearer already Staggered or knocked down earlier in the Tick is left as it is. A teammate is Bashed too, with no damage, as a Hit on a teammate Staggers it. A moving bearer is knocked down; a shield not yet raised or turned away is only Shoved. The audio, dust and camera treat it as a Shove; a `Bashed` sound or shake can come with playtest.
+- **Heavy Blow push**: `shield.heavyBlockSlide` (1.5) joins the `shield` field; a Blocked Heavy Blow on a shield pushes `heavyBlow.blockSlide × heavyBlockSlide`, over the attacker's `blockSlideTicks`.
+- **Block Break**: deviation in the number. `blockImpact.breakAt` is **1.47**, not 2.4: the Block Impact strength is clamped at 1.5 × the attacker's `dealt` × the shield's `taken` (0.8), so no contact can pass 2.16 and 2.4 would never break. Measured on a raised shield (`src/sim/shieldBreak.measure.test.ts`, `MEASURE_SHIELD=1`): swords at most 1.21, Dagger 0.59, Quarterstaff 1.43, Sledge Hammer 1.53, Halberd 1.58, Flail tapped 1.15 and fully spun 1.84. 1.47 keeps the plan's line: above every sword and the Quarterstaff, below the fastest Halberd, Sledge Hammer and spun-up Flail. `breakSlide` 0.6 over 16 Ticks, as the Dagger's.
+- **Open question for the user**: the shield's loot effect `blockImpactTaken` 0.75 (Common; less at higher Rarity) scales every Block Impact on a Player's shield in a Run, so nothing breaks it there (1.84 × 0.75 = 1.38). Enemies and the menu Duel read no Weapon effects, so they are unaffected. Either drop or change the loot effect, or accept that a looted shield is unbreakable.
+- **Flanking**: nothing built; the 60° facing check leaves the sides and back open (the Kick's Bash uses it too). The 4-player and Delver checks are in Verification.
+- **Tests**: `shieldCounters.test.ts`: Bashed on a raised, standing shield (outcome, Stagger cause, damage, Slide); a shield raised during the Kick's Release only Shoved; a moving bearer knocked down; a shield turned away and a sword Block only Shoved; a Sledge Hammer's held Heavy Blow pushes a shield `blockSlide × heavyBlockSlide` and a sword Block `blockSlide`; the Weapons that can break a shield are exactly the Flail (spun up only), Halberd and Sledge Hammer; a broken shield is knocked down with no damage, the attacker recoiling.
 
 ## Verification
 

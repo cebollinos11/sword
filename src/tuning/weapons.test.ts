@@ -43,8 +43,8 @@ describe('Weapon roster', () => {
     expect(tuning.weapons.Quarterstaff!.tempo).toEqual(UNIT_TEMPO);
     expect(tuning.weapons.Dagger).toMatchObject({ grip: 'oneHanded', length: 0.45, head: 0.45, damage: 30, look: 'dagger', tempo: { windUp: 0.75, release: 0.75, recovery: 0.75 }, blockImpact: { dealt: 0.7, taken: 1.3, breakAt: 2.1 }, sheathe: { slot: 'hip' } });
     expect(tuning.weapons.Dagger!.heavyBlow).toEqual(NO_HEAVY_BLOW);
-    // Only the Dagger has a Block Break.
-    expect(Object.values(tuning.weapons).filter((w) => w.blockImpact.breakAt > 0).map((w) => w.name)).toEqual(['Dagger']);
+    // Only the Dagger and the shield have a Block Break.
+    expect(Object.values(tuning.weapons).filter((w) => w.blockImpact.breakAt > 0).map((w) => w.name)).toEqual(['Dagger', 'Sword and Shield']);
   });
 
   it('the Flail Attacks Overhead, Left and Right, writes them to its file and reads them back; the others list none', () => {
