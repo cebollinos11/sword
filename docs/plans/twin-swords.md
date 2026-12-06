@@ -24,8 +24,9 @@ A Weapon held one in each hand: two one-handed swords (`data/weapons/twin-swords
 ## How it works
 
 - **Mirror** (`weaponMotion(…, '<name>Mirror')`, `src/tuning/index.ts`): any Motion's mirror image, made on demand from the Motion as
-  the Weapon plays it (its override, its Guard links resolved), cached by object. Hands swap sides with x mirrored, the torso twist and
-  the pelvis's x flip, a body's roll flips, the feet stay. The off hand's Pose Key `rotation` is written for the mirror image, so a
+  the Weapon plays it (its override), cached by object. Channels linked to the Guard stay linked (a hand's link moving to the other
+  hand), so a mirrored Motion starts and ends on the Guard itself and the Guard need not be symmetric. Hands swap sides with x
+  mirrored, the torso twist and the pelvis's x flip, a body's roll flips, the feet stay. The off hand's Pose Key `rotation` is written for the mirror image, so a
   hand's rotation carries across unchanged. Markers, and so Tempo and the Attack's timings, are its Motion's (`motionTempo` reads
   through the suffix).
 - **Motion names**: `attackMotionName(direction, weapon, offHand)` (a dual Left is `RightMirror`), `blockMotionName(direction,
@@ -38,9 +39,11 @@ A Weapon held one in each hand: two one-handed swords (`data/weapons/twin-swords
 - **Render**: a second sword mesh in the left hand, the body model's left hand gripping it; sheathed, the mirrored hip slot
   (`sheathedPose`); in a Death Ragdoll the off sword stays in the left hand (`offSwordIn`). Trails, whirls and blood follow the swinging
   sword (`swingingBlade`).
-- **Motion overrides** (`data/motions/twin-swords/`): a symmetric Guard (so a mirrored Attack starts and ends on it), the Right, Overhead
-  and Thrust with the off sword tucked by the left breast out of the swings, the Right Block likewise, the crossed Overhead and Thrust
-  Blocks, the Whirlwinds to the Right with the off sword raised, and the cross-draw Sheathe and Draw. All editable in the Motion Editor
+- **Motion overrides** (`data/motions/twin-swords/`): a staggered Guard (the off sword low and forward over the lead left foot, the
+  sword hand's cocked high by the right shoulder, the torso turned a little), the Right, Overhead and Thrust with the off hand moving
+  against the swing (it pushes forward to cover while the swing winds up, then draws back to the hip, its blade trailing behind, as the
+  swing lands), the Right Block with the off sword braced across beside the sword hand's, the crossed Overhead (high, above the head)
+  and Thrust (before the chest) Blocks, the Whirlwinds to the Right with the off sword raised, and the cross-draw Sheathe and Draw. All editable in the Motion Editor
   (the off hand's rotation shows as `off sword rot°` where a key sets one).
 
 ## Not done

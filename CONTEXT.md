@@ -265,7 +265,7 @@ A dual Weapon's Attack swung by the off hand (`AttackAction.offHand`): it plays 
 _Avoid_: Left attack (Left is a Direction), offhand swing
 
 **Mirror**:
-A Motion's mirror image, left for right (`<name>Mirror`, e.g. `OverheadMirror`): never a file, it is made from the Motion it names as the Weapon plays it (its override, its Guard links resolved), the hands swapping sides, the torso twisting and the pelvis shifting the other way, the feet staying put. Its markers and Tempo are its Motion's.
+A Motion's mirror image, left for right (`<name>Mirror`, e.g. `OverheadMirror`): never a file, it is made from the Motion it names as the Weapon plays it (its override; a channel linked to the Guard stays linked, so it starts and ends on the Guard itself), the hands swapping sides, the torso twisting and the pelvis shifting the other way, the feet staying put. Its markers and Tempo are its Motion's.
 _Avoid_: Flipped motion, left-handed motion
 
 **Off-hand Grip**:

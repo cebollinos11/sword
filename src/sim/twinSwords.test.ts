@@ -5,7 +5,8 @@
  * Whirlwind to the Left spins the off sword. The off hand holds a sword, so it never Throws.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, MIRROR_SUFFIX, weaponByName } from '../tuning';
+import { loadTuningData, MIRROR_SUFFIX, weaponByName, weaponMotion } from '../tuning';
+import { secondsToTicks } from './constants';
 import { attack, attackTimings, blockMotionName, createInitialState, hashState, hold, motionPose, restore, runDuel, runScript, scriptIntents, snapshot, step, wait, whirlwindHoldMotion, type AttackAction, type FighterState, type ScriptRun, type Track } from './index';
 
 const tuning = loadTuningData();
@@ -89,8 +90,10 @@ describe('the Twin Swords', () => {
   });
 
   it('plays the off hand’s Attack as the mirror image of the sword hand’s', () => {
-    for (const name of ['Right', 'Overhead', 'Thrust']) {
-      for (const tick of [0, t.windUpEnd, t.releaseEnd]) {
+    // At its own keys: in between, a Motion moves to or from the Guard, which is not mirrored.
+    for (const name of ['Right', 'Overhead', 'Thrust'] as const) {
+      const own = attackTimings(tuning, TWIN, name);
+      for (const tick of [own.windUpEnd, own.releaseEnd]) {
         const a = motionPose(tuning, name, tick, ORIGIN, TWIN);
         const b = motionPose(tuning, name + MIRROR_SUFFIX, tick, ORIGIN, TWIN);
         // Facing +z, mirroring the Fighter's x mirrors the world's x.
@@ -100,6 +103,24 @@ describe('the Twin Swords', () => {
           [a.offBlade!.tip, b.blade.tip],
         ] as const) {
           expect(q.x).toBeCloseTo(-p.x, 6);
+          expect(q.y).toBeCloseTo(p.y, 6);
+          expect(q.z).toBeCloseTo(p.z, 6);
+        }
+      }
+    }
+  });
+
+  it('starts and ends a mirrored Motion on the Guard itself, not its mirror image', () => {
+    const guard = motionPose(tuning, 'Idle', 0, ORIGIN, TWIN);
+    for (const name of ['Right', 'Overhead', 'Thrust', 'BlockRight']) {
+      const end = secondsToTicks(weaponMotion(tuning, TWIN, name)!.duration) + 1;
+      for (const tick of name.startsWith('Block') ? [0] : [0, end]) {
+        const b = motionPose(tuning, name + MIRROR_SUFFIX, tick, ORIGIN, TWIN);
+        for (const [p, q] of [
+          [guard.blade.tip, b.blade.tip],
+          [guard.offBlade!.tip, b.offBlade!.tip],
+        ] as const) {
+          expect(q.x).toBeCloseTo(p.x, 6);
           expect(q.y).toBeCloseTo(p.y, 6);
           expect(q.z).toBeCloseTo(p.z, 6);
         }
