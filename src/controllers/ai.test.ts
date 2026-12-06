@@ -1679,7 +1679,7 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
     const fighter = { ...aiDifficulty(repo, 'Skilled'), jumpAttackRate: 0, jumpEscapeRate: 0, jumpStep: 1 };
     let total = 0;
     for (const teams of [[0, 1], [0, 1, 1]]) {
-      for (let seed = 1; seed <= 4; seed++) {
+      for (let seed = 1; seed <= 8; seed++) {
         const ais = teams.map(() => createAiController(tough, fighter));
         const run = runControllers(tough, placed(teams.map((_, k) => [k * 1.5 - 1, 2 * (k % 2)] as [number, number]), teams, seed), ais, 1500);
         run.states.forEach((st, t) => {
