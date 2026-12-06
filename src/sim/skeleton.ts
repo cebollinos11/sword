@@ -317,14 +317,16 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const hip = targets.hip;
   // Elbows bend down and back, out of the way of a one-handed sword; both hands on a two-handed grip in front of the body
   // bend them down and out instead, so the forearms reach round the body to the grip rather than through it.
+  // A shield's off arm bends its elbow down and out too, so its forearm lies across the chest with the shield on it.
   const twoHanded = weapon.grip === 'twoHanded';
   const pole = twoHanded ? TWO_HANDED_POLE : ONE_HANDED_POLE;
   spine(pole.x, pole.y, pole.z, cl, sl, ct, st);
   const rightPoleX = outX;
   const rightPoleY = outY;
   const rightPoleZ = outZ;
-  // The off arm's pole is the sword arm's mirrored in x.
-  spine(-pole.x, pole.y, pole.z, cl, sl, ct, st);
+  // The off arm's pole is the sword arm's (or, with a shield, the two-handed one) mirrored in x.
+  const offPole = weapon.shield ? TWO_HANDED_POLE : pole;
+  spine(-offPole.x, offPole.y, offPole.z, cl, sl, ct, st);
   const leftPoleX = outX;
   const leftPoleY = outY;
   const leftPoleZ = outZ;

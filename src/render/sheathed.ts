@@ -2,8 +2,8 @@
  * Where a Sheathed Fighter's Weapon is drawn: in its slot on the body (Weapon `sheathe`), not in the hand. Render-only (ADR 0017): the
  * Simulation never reads it. The slot rides the pelvis (hip) or the chest (back), turning with the hips or the shoulders.
  */
-import { rotateEuler, type BladeTransform, type SkeletonPose, type Vec3 } from '../sim';
-import type { WeaponTuning } from '../tuning';
+import { rotateEuler, type BladeTransform, type ShieldFrame, type SkeletonPose, type Vec3 } from '../sim';
+import type { WeaponShield, WeaponTuning } from '../tuning';
 
 const unit = (v: Vec3): Vec3 => {
   const l = Math.hypot(v.x, v.y, v.z) || 1;
@@ -36,4 +36,20 @@ export function sheathedBlade(pose: SkeletonPose, weapon: WeaponTuning): BladeTr
   const axis = toWorld(rotateEuler({ x: 0, y: 0, z: 1 }, rotation));
   const tip = { x: hilt.x + axis.x * weapon.length, y: hilt.y + axis.y * weapon.length, z: hilt.z + axis.z * weapon.length };
   return { hilt, tip, edge: toWorld(rotateEuler({ x: 0, y: -1, z: 0 }, rotation)) };
+}
+
+/** How far (m) behind the chest joint a Sheathed shield's back lies: on the shoulder blades. */
+const SHIELD_ON_BACK = 0.14;
+
+/** A Sheathed Fighter's shield, slung across its back between the shoulders, facing backward. Render-only, like the Weapon in its slot. */
+export function sheathedShield(pose: SkeletonPose, shield: WeaponShield): ShieldFrame {
+  const j = pose.joints;
+  const across = sub(j.rightShoulder, j.leftShoulder);
+  const spine = sub(j.chest, j.pelvis);
+  const up = unit(spine);
+  const back = unit({ x: across.y * spine.z - across.z * spine.y, y: across.z * spine.x - across.x * spine.z, z: across.x * spine.y - across.y * spine.x });
+  const out = SHIELD_ON_BACK + shield.thickness / 2;
+  // A little below the chest joint, so the rim clears the head.
+  const centre = { x: j.chest.x + back.x * out - up.x * 0.12, y: j.chest.y + back.y * out - up.y * 0.12, z: j.chest.z + back.z * out - up.z * 0.12 };
+  return { centre, normal: back, up, radius: shield.radius, thickness: shield.thickness };
 }

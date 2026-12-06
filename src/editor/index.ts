@@ -24,7 +24,7 @@ import { Pane, type FolderApi } from 'tweakpane';
 import { motionPose, motionTempo, playedSeconds, secondsToTicks, TICK_RATE, type BladeTransform, type Placement, type SkeletonPose } from '../sim';
 import { EASES, guardKey, PATHS, POSE_KEY_CHANNELS, weaponByName, weaponMotion, type Motion, type Path, type PoseKeyChannel, type TuningData } from '../tuning';
 import { FIGHTER_COLOURS, FighterView } from '../render/fighterView';
-import { sheathedBlade } from '../render/sheathed';
+import { sheathedBlade, sheathedShield } from '../render/sheathed';
 import { Stage } from '../render/stage';
 import { placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { GIZMO_LABELS, GIZMO_TARGETS, PoseGizmo, type GizmoTarget } from './gizmo';
@@ -200,7 +200,11 @@ export function startEditor(container: HTMLElement, loaded: TuningData): void {
   const sheathing = () => sheathePreview(liveMotion(), Math.min(ui.time, liveMotion().duration), session.tuning);
   const previewPose = () => motionPose(session.tuning, ui.motion, played(Math.min(ui.time, liveMotion().duration)) * TICK_RATE, ORIGIN, ui.weapon, sheathing().offHandFree);
   /** The preview as drawn: the gizmo keeps working on the hand even while the Weapon is shown in its slot. */
-  const drawnPreview = (pose: SkeletonPose): SkeletonPose => (sheathing().sheathed ? { ...pose, blade: sheathedBlade(pose, weaponByName(session.tuning, ui.weapon)) } : pose);
+  const drawnPreview = (pose: SkeletonPose): SkeletonPose => {
+    if (!sheathing().sheathed) return pose;
+    const weapon = weaponByName(session.tuning, ui.weapon);
+    return { ...pose, blade: sheathedBlade(pose, weapon), ...(weapon.shield ? { shield: sheathedShield(pose, weapon.shield) } : {}) };
+  };
 
   const gizmo = new PoseGizmo(
     stage.camera,

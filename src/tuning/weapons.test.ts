@@ -32,7 +32,7 @@ const halberd = (patch: Record<string, unknown>) => ({ ...tuning.weapons.Halberd
 
 describe('Weapon roster', () => {
   it('loads every Weapon from data/weapons/, the Arming Sword first (the default)', () => {
-    expect(Object.keys(tuning.weapons)).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Sledge Hammer']);
+    expect(Object.keys(tuning.weapons)).toEqual(['Arming Sword', 'Dagger', 'Flail', 'Halberd', 'Longsword', 'Quarterstaff', 'Sledge Hammer', 'Sword and Shield']);
     expect(defaultWeaponName(tuning)).toBe('Arming Sword');
     expect(tuning.weapons['Arming Sword']).toMatchObject({ grip: 'oneHanded', length: 0.9, damage: 30, speed: 30, gripLength: 0.12, head: 0.9, look: 'sword' });
     expect(tuning.weapons['Arming Sword']!.offHandGrip).toBeUndefined();
@@ -93,6 +93,23 @@ describe('Weapon roster', () => {
     expect(spinUpSpeed(flail, full * 3)).toBe(1.4);
     expect(spinUpChargeTicks(flail)).toBe(full);
     expect(spinUpChargeTicks(tuning.weapons.Longsword!)).toBe(0);
+  });
+
+  it('only the Sword and Shield has a shield, which it writes to its file and reads back; the others write none', () => {
+    expect(Object.values(tuning.weapons).filter((w) => w.shield).map((w) => w.name)).toEqual(['Sword and Shield']);
+    const shielded = tuning.weapons['Sword and Shield']!;
+    expect(shielded).toMatchObject({ grip: 'oneHanded', length: 0.8, damage: 26, look: 'sword', shield: { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04 } });
+    expect(JSON.parse(serializeWeapon(shielded)).shield).toEqual(shielded.shield);
+    expect(parseWeapon(JSON.parse(serializeWeapon(shielded)))).toEqual(shielded);
+    expect(JSON.parse(serializeWeapon(tuning.weapons['Arming Sword']!)).shield).toBeUndefined();
+  });
+
+  it('refuses a shield on a two-handed Weapon, and a bad shield, naming the path', () => {
+    const shield = { radius: 0.3, thickness: 0.04, along: 0.1, standoff: 0.04 };
+    expect(() => parseWeapon(halberd({ shield }))).toThrow(/^weapons\/Halberd\.shield is only for a one-handed Weapon/);
+    const sword = (patch: Record<string, unknown>) => ({ ...tuning.weapons['Sword and Shield']!, shield: { ...shield, ...patch } });
+    expect(() => parseWeapon(sword({ radius: 0 }))).toThrow(/^weapons\/Sword and Shield\.shield\.radius/);
+    expect(() => parseWeapon(sword({ along: -0.1 }))).toThrow(/^weapons\/Sword and Shield\.shield\.along/);
   });
 
   it('names each Weapon file after its Weapon', () => {
@@ -200,6 +217,7 @@ describe('Weapon loot (docs/plans/loot-rarity.md)', () => {
       Longsword: { damage: 1.1 },
       Quarterstaff: { kickDamage: 1.3 },
       'Sledge Hammer': { heavyDamage: 1.25 },
+      'Sword and Shield': { blockImpactTaken: 0.75 },
     });
   });
 

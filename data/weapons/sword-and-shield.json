@@ -1,0 +1,44 @@
+{
+  "name": "Sword and Shield",
+  "grip": "oneHanded",
+  "length": 0.8,
+  "damage": 26,
+  "speed": 30,
+  "gripLength": 0.12,
+  "head": 0.8,
+  "shaftDamage": 1,
+  "blockImpact": {
+    "dealt": 0.8,
+    "taken": 0.8
+  },
+  "tempo": {
+    "windUp": 0.9047619047619048,
+    "release": 1,
+    "recovery": 0.9
+  },
+  "sheathe": {
+    "slot": "hip",
+    "offset": {
+      "x": -0.2,
+      "y": 0.02,
+      "z": 0.14
+    },
+    "rotation": {
+      "x": 130,
+      "y": 10,
+      "z": 0
+    }
+  },
+  "shield": {
+    "radius": 0.3,
+    "thickness": 0.04,
+    "along": 0.1,
+    "standoff": 0.04
+  },
+  "look": "sword",
+  "loot": {
+    "effects": {
+      "blockImpactTaken": 0.75
+    }
+  }
+}

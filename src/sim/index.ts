@@ -162,6 +162,7 @@ export { inDuel } from './duel';
 export type { Vec3 } from './vec';
 export type { BladeTransform, JointName, KickLeg, Placement, SkeletonPose } from './skeleton';
 export { BONES, JOINT_NAMES, kickLegOf } from './skeleton';
+export { shieldFrame, type ShieldFrame } from './shield';
 export { fighterPose, motionPose, playbackPose } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';
 export { authoredSeconds, motionTempo, playedSeconds, windUpTuning } from './tempo';
