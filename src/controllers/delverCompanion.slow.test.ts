@@ -24,8 +24,9 @@ const JOINED = 4;
 const JOIN_SECONDS = 90;
 
 /**
- * Which Run seed with a cage on Floor 2 the test plays (0: the first). Not the first: since a Sheathe speeds up to the Sheathed speed as it plays, that Run's Companion
- * is knocked into the Lava mid-fight on Floor 4 (`withImmortalParty` keeps HP, not a Lava death). A fair end to a fight, not a following fault.
+ * Which Run seed with a cage on Floor 2 the test plays (0: the first). Not the first: since a Sheathe speeds up to the Sheathed speed as it plays,
+ * that Run plays out differently, and a fight on Floor 4 knocks the Player (or the Companion) into the Lava (`withImmortalParty` keeps HP, not a
+ * Lava death). A fair end to a fight, not a following fault.
  */
 const CAGE_SEED = 1;
 
