@@ -75,10 +75,9 @@ export interface BlockAction {
 }
 
 /**
- * Why a Fighter Staggers: it was hit, its Attack was Blocked (the attacker recoils), its Attack was Chambered, it Landed hard from a fall,
- * or it was Bashed: Kicked while standing behind a raised shield (ADR 0007).
+ * Why a Fighter Staggers: it was hit, its Attack was Blocked (the attacker recoils), its Attack was Chambered, or it Landed hard from a fall.
  */
-export type StaggerCause = 'Hit' | 'Blocked' | 'Chambered' | 'Landed' | 'Bashed';
+export type StaggerCause = 'Hit' | 'Blocked' | 'Chambered' | 'Landed';
 
 /** A short forced Action in which the Fighter cannot act; it lasts as long as the Stagger Motion. */
 export interface StaggerAction {

@@ -104,16 +104,22 @@ describe('the AI with a shield', () => {
     expect(countered).toBeGreaterThanOrEqual(4);
   });
 
-  it('answers a Kick by lowering its shield (never Bashed) and swinging at the kicker', () => {
+  it('answers a Kick by lowering its shield and backing out of the Kick reach', () => {
     // Kicked as its shield has been up a while, from just inside the Kick's reach.
     const kick: Track = [...wait(22), ...hold(1, { kick: true }), ...wait(100)];
+    let escaped = 0;
     for (const seed of SEEDS) {
-      const { run } = vsAi(COUNTER, [SWORD, SHIELD], kick, 160, { seed, distance: 0.9 });
+      const { run, intents } = vsAi(COUNTER, [SWORD, SHIELD], kick, 160, { seed, distance: 0.9 });
       expect(run.states[22]!.fighters[1]!.action.kind, `seed ${seed}`).toBe('Block');
-      // Shoved if the Kick lands (it may have stepped out of reach).
-      for (const e of run.events) if (e.type === 'KickLanded') expect(e.outcome, `seed ${seed}`).toBe('Shove');
-      expect(run.events.some((e) => e.type === 'Hit' && e.attacker === 1), `seed ${seed}`).toBe(true);
+      // Once it sees the Kick coming it lets its shield go and walks away from the kicker.
+      const [a, b] = run.states[22]!.fighters;
+      const away = { x: b!.position.x - a!.position.x, z: b!.position.z - a!.position.z };
+      const answer = intents.slice(23, 60).find((i) => i.move.x * away.x + i.move.z * away.z > 0);
+      expect(answer, `seed ${seed}`).toBeDefined();
+      expect(answer!.block, `seed ${seed}`).toBe(false);
+      if (!run.events.some((e) => e.type === 'KickLanded')) escaped++;
     }
+    expect(escaped).toBeGreaterThan(0);
   });
 });
 
@@ -128,10 +134,12 @@ describe('the AI against a shield', () => {
     expect(feints(SWORD)).toBeGreaterThan(0);
   });
 
-  it('Kicks a raised shield standing still (Bashing it), and never a sword Block standing still', () => {
-    const bashes = (weapon: string) => SEEDS.reduce((n, seed) => n + turtle('Expert', weapon, SWORD, seed, 0.9).run.events.filter((e) => e.type === 'KickLanded' && e.attacker === 1).length, 0);
-    expect(bashes(SHIELD)).toBeGreaterThan(0);
-    expect(bashes(SWORD)).toBe(0);
+  it('Kicks a raised shield standing still (a Knockdown), and never a sword Block standing still', () => {
+    const kicked = (weapon: string) => SEEDS.flatMap((seed) => turtle('Expert', weapon, SWORD, seed, 0.9).run.events.filter((e) => e.type === 'KickLanded' && e.attacker === 1));
+    const atShield = kicked(SHIELD);
+    expect(atShield.length).toBeGreaterThan(0);
+    expect(atShield.every((e) => e.type === 'KickLanded' && e.outcome === 'Knockdown')).toBe(true);
+    expect(kicked(SWORD).length).toBe(0);
   });
 
   it('spins a Flail all the way up at a shield, and only to its spinHold at a sword', () => {

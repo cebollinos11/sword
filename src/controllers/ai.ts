@@ -172,7 +172,7 @@
  */
 import { type Action, arenaOf, bubblePlayer, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../sim';
 import { arenaTuning } from '../sim/delver';
-import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, type TuningData } from '../tuning';
+import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
@@ -316,7 +316,7 @@ export const rollRateTick = (perKnockdown: number, ticks: number): number => (pe
 const ROLL_EITHER = 0.2;
 
 /**
- * Lying knocked down on the ground with its push over, not propped up against a Wall: at `rollRateTick` (so that `rollRate` is its chance over a
+ * Lying knocked down on the ground with its push over, not propped up against a Wall, bearing no shield (a shield-bearer cannot roll): at `rollRateTick` (so that `rollRate` is its chance over a
  * whole Knockdown's time lying), a Recovery Roll away from its focus (the side `away` leans
  * to from its facing; either, picked at random, with its focus straight ahead or behind), onto the other side if that one is not safe ground
  * for the whole roll, and not at all if neither is. Null when it does not roll this Tick. Draws only when it could roll.
@@ -324,7 +324,7 @@ const ROLL_EITHER = 0.2;
 function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, away, base } = m;
   const a = self.action;
-  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || !chance(ctx, rollRateTick(ctx.skill.rollRate, ctx.tuning.kick.knockdownTicks))) return null;
+  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || hasShield(ctx.tuning, self.weapon) || !chance(ctx, rollRateTick(ctx.skill.rollRate, ctx.tuning.kick.knockdownTicks))) return null;
   const right = rightOf(self.facing);
   const lean = away.x * right.x + away.z * right.z;
   const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';
@@ -405,14 +405,21 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   if (answer) return answer;
 
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
-  // With a shield it watches a little further (KICK_WATCH): circling with its guard up, a Kick from there would catch it moving.
+  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
   const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach);
   if (kicker && answersKick(ctx, kicker.i)) {
     if (shieldOf(ctx, self)) {
-      // With a shield: lower it (a raised shield standing still is Bashed) and swing at the kicker; its own Attack under way, play that on.
+      // With a shield: standing still does not help (a Kick knocks it down anyway), so it lowers it and backs away from the kicker.
       const base = aimAt(kicker.o, kicker.flat);
-      const answer = answerKickWithShield(ctx, self, kicker.flat, base, () => startAttack(ctx, state.tick, self, kicker.o, kicker.flat, base));
+      const back = (): Intent => {
+        const dx = self.position.x - kicker.o.position.x;
+        const dz = self.position.z - kicker.o.position.z;
+        const len = Math.hypot(dx, dz);
+        const away = len > 1e-6 ? { x: dx / len, z: dz / len } : { x: -Math.sin(self.facing), z: -Math.cos(self.facing) };
+        return { ...base, move: retreat(ctx, state, self, away) };
+      };
+      const answer = answerKickWithShield(ctx, self, base, back);
       if (answer) ctx.memory.feintPlan = null;
       return answer;
     }

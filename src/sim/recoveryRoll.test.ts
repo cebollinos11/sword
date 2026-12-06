@@ -9,15 +9,16 @@ const weapon = Object.keys(tuning.weapons)[0]!;
 const ticksOf = (name: string): number => secondsToTicks(weaponMotion(tuning, weapon, name)!.duration);
 
 /** Kicker (Fighter 0) at the origin facing +z, the victim (Fighter 1) in front of it facing it (-z): the victim's right is +x. */
-const facing = (): SimState => createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 0.95 }, facing: Math.PI }]);
+const facing = (victimWeapon?: string): SimState =>
+  createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 0.95 }, facing: Math.PI }], victimWeapon ? [weapon, victimWeapon] : undefined);
 
 const tick = (s: SimState, b: Partial<Intent> = {}): SimState => step(s, [IDLE_INTENT, { ...IDLE_INTENT, ...b }], tuning);
 const knockedAt = (s: SimState): boolean => s.events.some((e) => e.type === 'KickLanded' && e.outcome === 'Knockdown');
 const kd = (f: FighterState): KnockdownAction | null => (f.action.kind === 'Knockdown' ? f.action : null);
 
 /** The victim kicked down (it walks away as the Kick lands); the state on the contact Tick. */
-function knockedDown(): SimState {
-  let s = step(facing(), [{ ...IDLE_INTENT, kick: true }, IDLE_INTENT], tuning);
+function knockedDown(victimWeapon?: string): SimState {
+  let s = step(facing(victimWeapon), [{ ...IDLE_INTENT, kick: true }, IDLE_INTENT], tuning);
   for (let i = 0; i < 200 && !knockedAt(s); i++) {
     const a = s.fighters[0]!.action;
     s = tick(s, a.kind === 'Kick' && a.phase === 'Release' ? { move: { x: 0, z: 1 } } : {});
@@ -124,5 +125,12 @@ describe('Recovery Roll', () => {
       if (Math.max(leftHand.y, rightHand.y) < chest.y - 0.05) faceDown = true;
     }
     expect(faceDown).toBe(true);
+  });
+
+  it('never comes for a shield-bearer: it lies its whole Knockdown, however it asks', () => {
+    const shielded = toIdle(knockedDown('Sword and Shield'), () => RIGHT);
+    expect(shielded.some((s) => kd(s.fighters[1]!)?.phase === 'Roll')).toBe(false);
+    const down = shielded.filter((s) => kd(s.fighters[1]!)?.phase === 'Down' && !s.fighters[1]!.air).length;
+    expect(down).toBeGreaterThanOrEqual(kick.knockdownTicks);
   });
 });

@@ -18,7 +18,7 @@ const MAX = TICK_RATE * 90;
 
 it.skipIf(!process.env.MEASURE_AI_SHIELD)('AI vs AI against the Sword and Shield', { timeout: 3_600_000 }, () => {
   const raise = secondsToTicks(hasShield(tuning, SHIELD)!.raiseSeconds);
-  const rows = ['| tier | foe | shield wins | draws | ticks | shield Blocks | hit in a Block (unraised) | hit | foe Blocks | Bashed | foe Feints | shield Chambers | shield punishes / foe Blocked | foe punishes / shield Blocked |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
+  const rows = ['| tier | foe | shield wins | draws | ticks | shield Blocks | hit in a Block (unraised) | hit | foe Blocks | shield kicked down | foe Feints | shield Chambers | shield punishes / foe Blocked | foe punishes / shield Blocked |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
   const foes = (process.env.FOES?.split(',') ?? Object.keys(tuning.weapons));
   for (const tier of TIERS) {
     for (const foe of foes) {
@@ -29,7 +29,7 @@ it.skipIf(!process.env.MEASURE_AI_SHIELD)('AI vs AI against the Sword and Shield
       let unraised = 0;
       let hit = 0;
       let foeBlocks = 0;
-      let bashed = 0;
+      let kickedDown = 0;
       let feints = 0;
       let chambers = 0;
       const blockedAt = [-1e9, -1e9];
@@ -57,7 +57,7 @@ it.skipIf(!process.env.MEASURE_AI_SHIELD)('AI vs AI against the Sword and Shield
               hit++;
               if (before.action.kind === 'Block' && before.action.age < raise) unraised++;
             }
-            if (e.type === 'KickLanded' && e.outcome === 'Bashed') bashed++;
+            if (e.type === 'KickLanded' && e.defender === 0 && e.outcome === 'Knockdown') kickedDown++;
             if (e.type === 'Feint' && e.fighter === 1) feints++;
             if (e.type === 'Chamber' && e.chamberer === 0) chambers++;
           }
@@ -67,7 +67,7 @@ it.skipIf(!process.env.MEASURE_AI_SHIELD)('AI vs AI against the Sword and Shield
           if (m.status.winner === 0) wins++;
         } else draws++;
       }
-      rows.push(`| ${tier} | ${foe} | ${wins}/${SEEDS.length} | ${draws} | ${Math.round(ticks / SEEDS.length)} | ${blocks} | ${unraised} | ${hit} | ${foeBlocks} | ${bashed} | ${feints} | ${chambers} | ${punish[0]}/${blocked[1]} | ${punish[1]}/${blocked[0]} |`);
+      rows.push(`| ${tier} | ${foe} | ${wins}/${SEEDS.length} | ${draws} | ${Math.round(ticks / SEEDS.length)} | ${blocks} | ${unraised} | ${hit} | ${foeBlocks} | ${kickedDown} | ${feints} | ${chambers} | ${punish[0]}/${blocked[1]} | ${punish[1]}/${blocked[0]} |`);
     }
   }
   console.log(rows.join('\n'));

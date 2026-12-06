@@ -1,5 +1,5 @@
 /**
- * The counters to a shield (docs/plans/sword-and-shield.md, section 5): a Kick Bashes a raised, standing shield; a Heavy Blow pushes a
+ * The counters to a shield (docs/plans/sword-and-shield.md, section 5): a Kick always knocks a shield-bearer down; a Heavy Blow pushes a
  * shield back further; only the fastest Halberd, Sledge Hammer and spun-up Flail contacts break it.
  */
 import { describe, expect, it } from 'vitest';
@@ -35,42 +35,33 @@ const settle = (s: SimState, b: Partial<Intent> = {}) => {
   return s;
 };
 
-describe('Kick on a raised shield: Bashed', () => {
-  it('Staggers a standing shield-bearer whose shield is raised (cause Bashed), with a Shove\'s damage and push', () => {
-    const at = kickInto(facing(), guard);
-    expect(landed(at)).toMatchObject({ attacker: 0, defender: 1, outcome: 'Bashed', damage: kick.shoveDamage });
-    expect(victim(at).action).toMatchObject({ kind: 'Stagger', cause: 'Bashed' });
-    expect(victim(at).hp).toBe(tuning.fighter.maxHp - kick.shoveDamage);
-    expect(at.events).toContainEqual({ type: 'Stagger', fighter: 1, cause: 'Bashed' });
-    expect(slid(at, settle(at))).toBeCloseTo(kick.shoveSlide, 2);
-  });
+describe('Kick on a shield-bearer: always a Knockdown', () => {
+  const still = () => ({});
+  for (const [name, intent] of [['standing still, shield lowered', still], ['standing still behind a raised shield', guard]] as const) {
+    it(`knocks down a shield-bearer ${name}, with a Knockdown's damage and Slide`, () => {
+      const at = kickInto(facing(), intent);
+      expect(landed(at)).toMatchObject({ attacker: 0, defender: 1, outcome: 'Knockdown', damage: kick.knockdownDamage });
+      expect(victim(at).action.kind).toBe('Knockdown');
+      expect(victim(at).hp).toBe(tuning.fighter.maxHp - kick.knockdownDamage);
+    });
+  }
 
-  it('a shield raised too late to count is only Shoved, its Block untouched', () => {
-    // The Block goes up as the Kick snaps out: the leg arrives before it has been held raiseSeconds.
-    const release = (s: SimState) => s.fighters[0]!.action.kind === 'Kick' && (s.fighters[0]!.action as { phase: string }).phase === 'Release';
-    const at = kickInto(facing(), (s) => (release(s) || victim(s).action.kind === 'Block' ? guard() : {}), 0);
-    const a = victim(at).action;
-    expect(a.kind).toBe('Block');
-    expect(a.kind === 'Block' ? a.age : NaN).toBeLessThan(RAISE);
-    expect(landed(at)).toMatchObject({ outcome: 'Shove' });
-  });
-
-  it('a moving shield-bearer is knocked down, raised shield or not', () => {
+  it('knocks down a moving shield-bearer, raised shield or not', () => {
     const at = kickInto(facing(), (s) => ({ ...guard(), move: victim(s).action.kind === 'Block' && (victim(s).action as { age: number }).age > RAISE ? { x: 0, z: -1 } : { x: 0, z: 0 } }));
     expect(landed(at)).toMatchObject({ outcome: 'Knockdown', damage: kick.knockdownDamage });
     expect(victim(at).action.kind).toBe('Knockdown');
   });
 
-  it('a raised shield turned away from the kicker is only Shoved', () => {
+  it('knocks down a shield turned away from the kicker', () => {
     const at = kickInto(facing(SHIELD, true), guard);
-    expect(landed(at)).toMatchObject({ outcome: 'Shove' });
-    expect(victim(at).action.kind).toBe('Block');
+    expect(landed(at)).toMatchObject({ outcome: 'Knockdown' });
   });
 
-  it('a sword Block is only Shoved, as before', () => {
+  it('a sword Block standing still is only Shoved, as before', () => {
     const at = kickInto(facing(SWORD), guard);
     expect(landed(at)).toMatchObject({ outcome: 'Shove' });
     expect(victim(at).action.kind).toBe('Block');
+    expect(slid(at, settle(at))).toBeCloseTo(kick.shoveSlide, 2);
   });
 });
 

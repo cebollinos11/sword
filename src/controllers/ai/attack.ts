@@ -10,7 +10,7 @@ import { ownTimings } from './sight';
 import { hazardBehind, safeMove } from './safety';
 import { allyInLine, narrowLine } from './team';
 import { ballBand, spinAim, spinOn } from './spin';
-import { BASH_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
+import { SHIELD_KICK_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
 
 /** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
 const BACKING_OUT = 0.1;
@@ -69,19 +69,19 @@ export function goesFor(ctx: AiContext, fighter: number, seenTick: number): bool
 /**
  * Whether to Kick `target` this Tick: at `kickRate`, when it was last seen moving and is within `kickRange`
  * (the chance is lost at `mistakeRate`), four times as readily with a drop, Lava or Water behind it; a
- * mistimed Kick from just beyond it, within `attackRange`, is the mistake. A raised shield seen standing still it Kicks
- * too, BASH_RATE times as readily (it Bashes it). Never at an opponent in a Knockdown. Draws from the generator only when a Kick is possible.
+ * mistimed Kick from just beyond it, within `attackRange`, is the mistake. A shield-bearer it Kicks moving or not (a Kick always knocks
+ * it down), and SHIELD_KICK_RATE times as readily behind a raised shield. Never at an opponent in a Knockdown. Draws from the generator only when a Kick is possible.
  */
 export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: number, toward: Vec2): boolean {
   const { kickRange, attackRange } = ctx.tuning.ai;
   const { kickRate, mistakeRate } = ctx.skill;
-  // A raised shield standing still: a Kick Bashes it (a Stagger), so it Kicks it BASH_RATE times as readily.
-  const bash = !target.moving && raisedShield(ctx, target);
-  if (kickRate <= 0 || !(target.moving || bash) || target.action.kind === 'Knockdown' || dist > attackRange) return false;
+  // A Kick knocks a shield-bearer down moving or not; behind a raised shield it is turtling, so it Kicks it SHIELD_KICK_RATE times as readily.
+  const shielded = !!shieldOf(ctx, target);
+  if (kickRate <= 0 || !(target.moving || shielded) || target.action.kind === 'Knockdown' || dist > attackRange) return false;
   if (dist > kickRange) return random(ctx) < kickRate * mistakeRate;
-  if (bash) return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * BASH_RATE);
   const ringOut = ctx.skill.footwork > 0 && hazardBehind(ctx, state, target, toward);
-  return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * (ringOut ? 4 : 1));
+  const turtle = raisedShield(ctx, target) ? SHIELD_KICK_RATE : 1;
+  return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * (ringOut ? 4 : 1) * turtle);
 }
 
 /**

@@ -1,12 +1,12 @@
 /**
  * The Sword and Shield (docs/plans/sword-and-shield.md, section 6): playing with a shield (`shieldOf`, `guardUp`, `answerKickWithShield`)
- * and against one (`raisedShield`, `flankOpen`, `bashes`).
+ * and against one (`raisedShield`, `flankOpen`, `kicks` in `attack.ts`).
  *
  * A shield Blocks every Direction once it has been held `shield.raiseSeconds` (ADR 0031), so its bearer never reads a Direction: what it
  * has to get right is when. Seeing a Wind-up only a Reaction Time late, a slow AI would raise its shield too late to count, so it
  * keeps it raised while its focus stands near enough to swing at it (`guardUp`), lowering it to swing; its mistake is a shield lowered
  * or raised too late for the blow (`defence.ts`, `planDefence`). Against a raised shield it does not Feint (nothing to Feint around),
- * Kicks it more (a Kick on a raised, standing shield Staggers its bearer, Bashed), and with `shieldFlank` circles at a full walk and swings
+ * Kicks it, moving or not and more behind a raised shield (a Kick always knocks a shield-bearer down), and with `shieldFlank` circles at a full walk and swings
  * at once at a shield seen turned away.
  */
 import { type FighterState, type Intent, secondsToTicks, type Vec2 } from '../../sim';
@@ -21,8 +21,8 @@ import { type AiContext, chance, swingReach } from './context';
  */
 const GUARD_MARGIN = 0.2;
 
-/** A raised, standing shield in its Kick range is Kicked this many times as readily as a moving Fighter (`kicks`). */
-export const BASH_RATE = 3;
+/** A raised shield in its Kick range is Kicked this many times as readily as a moving Fighter (`kicks`). */
+export const SHIELD_KICK_RATE = 3;
 
 /** With `shieldFlank`, the chance per Tick that it swings at once at a shield it sees turned away from it, in its reach. */
 const FLANK_SWING = 0.5;
@@ -60,20 +60,16 @@ export function guardUp(ctx: AiContext, self: FighterState, target: Sighting, di
 }
 
 /**
- * A Kick coming at a shield-bearer: a raised shield standing still is Bashed, so it lowers it (standing still, a Kick only Shoves) and,
- * Idle or Blocking with the kicker in its reach, swings at it, which lands on the Kick's long Recovery (pressed through the lowering,
- * `pendingSwing`), standing still through its Wind-up. Null: not a shield-bearer, or another Action is under way.
+ * A Kick coming at a shield-bearer: it is knocked down moving or not, so standing still does not help. It lowers its shield and backs
+ * out of the Kick's reach (`back`: away from the kicker, unless that steps off a ledge). An Attack already pressed through the lowering
+ * (`pendingSwing`) it presses on; its own Attack under way it plays on. Null: not a shield-bearer, or another Action is under way.
  */
-export function answerKickWithShield(ctx: AiContext, self: FighterState, flat: number, base: Intent, swing: () => Intent): Intent | null {
+export function answerKickWithShield(ctx: AiContext, self: FighterState, base: Intent, back: () => Intent): Intent | null {
   if (!shieldOf(ctx, self)) return null;
   const own = self.action;
-  // Its own Attack under way: it plays it on standing still (no step into the swing), as a mover is knocked down.
   if (own.kind === 'Attack') return base;
   if (own.kind !== 'Idle' && own.kind !== 'Block') return null;
-  const pending = pendingSwing(ctx, self, base);
-  if (pending) return pending;
-  if (flat <= swingReach(ctx, self) && ctx.skill.aggression > 0) return swing();
-  return base;
+  return pendingSwing(ctx, self, base) ?? back();
 }
 
 /**
