@@ -170,7 +170,7 @@
  * Observation of every Fighter (`observation`), and how near each ally's nearest enemy is (`nearestOf`). Only shortcuts:
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
-import { type Action, arenaOf, bubblePlayer, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -655,7 +655,7 @@ function think(ctx: AiContext, tick: number, self: FighterState, target: Sightin
   // Just hit, or in its own Recovery: shaken, it lapses more readily for a while.
   if (ctx.skill.humanMistakes > 0 && (hurt || (self.action.kind === 'Attack' && self.action.phase === 'Recovery'))) ctx.memory.shaken = tick + LAPSE_TICKS;
   // Kiting with no daggers left: it closes in.
-  if (ctx.memory.tactic.kite && self.daggers <= 0) ctx.memory.tactic = NEUTRAL;
+  if (ctx.memory.tactic.kite && !canThrow(self, ctx.tuning)) ctx.memory.tactic = NEUTRAL;
   if (hurt && !chase && chance(ctx, caution)) {
     ctx.memory.tactic = { mode: 'Disengage', until: tick + 40 + Math.floor(random(ctx) * 50) };
   } else if (tick >= ctx.memory.tactic.until && !chase && kites(ctx, self, target)) {

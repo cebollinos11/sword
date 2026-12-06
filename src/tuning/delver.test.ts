@@ -81,13 +81,14 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ]);
     expect(prefabsPerFloor).toBe(8);
     expect(sizeHp).toEqual([20, 150]);
-    // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man) join from tier 2 on; the Goblins, the weakest, leave after tier 2.
-    expect(troops.filter((p) => p.minTier !== 1).map((p) => [p.name, p.minTier])).toEqual([['Bruiser', 2], ['Uruk', 2], ['Ork', 2], ['Tin Man', 2], ['Croc', 2]]);
+    // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man, Croc) and the Twin Swords ones (Snowman, Hamster) join from tier 2 on; the Goblins, the weakest, leave after tier 2.
+    expect(troops.filter((p) => p.minTier !== 1).map((p) => [p.name, p.minTier])).toEqual([['Bruiser', 2], ['Uruk', 2], ['Ork', 2], ['Tin Man', 2], ['Croc', 2], ['Snowman', 2], ['Hamster', 2]]);
     expect(troops.filter((p) => p.maxTier !== 3).map((p) => [p.name, p.maxTier])).toEqual([['Goblin', 2], ['Goblin Halberdier', 2]]);
     expect(troops.map((p) => `${p.name}: ${p.rarity}`)).toEqual([
       'Sellsword: uncommon', 'Bruiser: uncommon', 'Cutthroat: uncommon', 'Acolyte: uncommon', 'Fencer: uncommon', 'Halberdier: uncommon', 'Flagellant: uncommon',
       'Lorekeeper: uncommon', 'Squire: uncommon', 'Revenant: rare', 'Uruk: rare', 'Warden: rare', 'Goblin: common', 'Ork: common', 'Ranger: uncommon', 'Tin Man: rare',
       'Croc: rare', 'Vampiress: rare', 'Goblin Halberdier: common',
+      'Snowman: rare', 'Hamster: rare',
     ]);
     // Troop Rarity by role: a template's rank and file common, its leader (its highest-skill row, when it has more than one) uncommon, an
     // elite's leader rare, and a Boss's guard uncommon. Each Floor draws 3 common, 3 uncommon and 2 rare Prefabs.
@@ -125,6 +126,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Croc', 'croc', 'Halberd'],
       ['Vampiress', 'vampiress', 'Longsword'],
       ['Goblin Halberdier', 'goblin', 'Halberd'],
+      ['Snowman', 'snowman', 'Twin Swords'],
+      ['Hamster', 'hamster', 'Twin Swords'],
     ]);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
     expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
@@ -149,6 +152,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Croc', ['Aggressive', 'Aggressive', 'Aggressive']],
       ['Vampiress', ['Showoff', 'Showoff', 'Showoff']],
       ['Goblin Halberdier', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
+      ['Snowman', ['Reckless', 'Reckless', 'Reckless']],
+      ['Hamster', ['Showoff', 'Showoff', 'Showoff']],
     ]);
     expect(troops[0]!.variants[0]!.mods).toBe(tuning.battle.soldier.mods);
     expect(troops[5]!.variants[2]!.engageReach).toBe(2.2);
@@ -178,7 +183,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       tierHp: [0.6, 1, 1.5],
       tierRooms: [7, 10, 20],
       restEvery: 2,
-      traitor: { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30 },
+      traitor: { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 },
       floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 4, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60 }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60 }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
     });
     expect(parse(raw(bundled))).toEqual(bundled.delver);

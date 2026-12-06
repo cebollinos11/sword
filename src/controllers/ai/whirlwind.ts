@@ -2,7 +2,7 @@
  * The Whirlwind: beginning and steering its own (`spinMoment`, `ownWhirlwind`, `spinSteer`), and answering an
  * enemy's (`answerWhirlwind`).
  */
-import { type FighterState, IDLE_INTENT, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
+import { canThrow, type FighterState, IDLE_INTENT, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
 import { canWhirlwind } from '../../tuning';
 import type { Ally, Enemy, Observation, Sighting, TeamView } from './types';
 import { LEVEL, THRUST_REACH, ZERO } from './constants';
@@ -174,7 +174,7 @@ export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterSt
     if (windUpEnd + Math.ceil((releaseEnd - windUpEnd) / 2) + ctx.reactionTicks < reachIn) return startAttack(ctx, state.tick, self, o, dist, base, { direction: 'Thrust', timed: true });
   }
   // A dagger only from an AI that throws at all (`throwRate` above 0: the NoDaggers Quirk sets it to 0).
-  if (ctx.skill.throwRate > 0 && self.daggers > 0 && dist > R + 1 && dist <= ctx.tuning.ai.throwRange && clearLine(ctx, state, self, o) && throwTimings(ctx.tuning, self.weapon).windUpEnd + ctx.reactionTicks < reachIn) {
+  if (ctx.skill.throwRate > 0 && canThrow(self, ctx.tuning) && dist > R + 1 && dist <= ctx.tuning.ai.throwRange && clearLine(ctx, state, self, o) && throwTimings(ctx.tuning, self.weapon).windUpEnd + ctx.reactionTicks < reachIn) {
     ctx.memory.aimError = 0;
     return { ...base, ...throwAim(ctx, self, o, dist), throw: true };
   }

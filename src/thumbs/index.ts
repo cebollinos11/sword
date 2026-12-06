@@ -226,11 +226,12 @@ function weaponShot(tuning: TuningData, weapon: WeaponTuning): HTMLCanvasElement
   const up = new THREE.Vector3(Math.cos(WEAPON_TILT), Math.sin(WEAPON_TILT), 0);
   const length = weapon.length;
   // The Weapon laid out alone, rigid (no drawn chain: it is posed afresh here).
-  const blade = { hilt: { x: 0, y: 0, z: 0 }, tip: { x: up.x * length, y: up.y * length, z: 0 }, edge: { x: -up.y, y: up.x, z: 0 } };
+  const laid = (x: number, y: number) => ({ hilt: { x, y, z: 0 }, tip: { x: x + up.x * length, y: y + up.y * length, z: 0 }, edge: { x: -up.y, y: up.x, z: 0 } });
   // A shield stands to the left of the hilt, its face to the camera.
   const s = weapon.shield;
   const shield = s && { centre: { x: -(s.radius + weapon.gripLength + 0.04), y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 }, radius: s.radius, thickness: s.thickness };
-  view.update({ joints: pose.joints, blade, ...(shield ? { shield } : {}) } as DrawnPose, weapon);
+  // A dual Weapon's (the Twin Swords') two swords lie side by side, the second a little lower and along.
+  view.update({ joints: pose.joints, blade: laid(0, 0), ...(weapon.grip === 'dual' && { offBlade: laid(0.12, -0.11) }), ...(shield ? { shield } : {}) } as DrawnPose, weapon);
   view.bodyVisible = false;
   scene.add(view.root);
   // Fit an orthographic camera round what shows.

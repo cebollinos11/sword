@@ -58,12 +58,19 @@ export interface AttackAction {
    * Blade Speed at contact (`spinUpSpeed`). An Attack Feint carries it on; anything else that ends the Attack drops it.
    */
   readonly charge?: number;
+  /**
+   * True when a dual Weapon's (the Twin Swords') off (left) hand swings it (`attackOffHand`): it plays its Motion's mirror image and its
+   * blade is the off sword. Absent for the sword hand, and for every other Weapon, so their state hashes as it always did.
+   */
+  readonly offHand?: true;
 }
 
 /** A Chain: attack held during Recovery (see AttackAction.chain). */
 export interface AttackChain {
   readonly direction: Direction;
   readonly tick: number;
+  /** The hand the Chained Attack will swing with, as `AttackAction.offHand`. */
+  readonly offHand?: true;
 }
 
 /** Holding a Block in one Direction for as long as block is held. Stops matching Attacks by rule (ADR 0002). */
@@ -155,13 +162,13 @@ export interface ThrowAction {
 /**
  * A Sheathe: the sword hand puts the Weapon away in its slot (the hip or the back, Weapon `sheathe.slot`), driven by the slot's Sheathe
  * Motion. The Weapon leaves the hand at the Motion's `swap` marker, and from that Tick on the Fighter is Sheathed (`FighterState.sheathed`).
- * Committed: the Fighter can walk (at its drawn speed), turn and crouch, but not Jump, Kick, Throw, Attack, Block or cancel.
+ * Committed: the Fighter can walk (speeding up evenly from its drawn speed to its Sheathed speed, reached as it ends), turn and crouch, but not Jump, Kick, Throw, Attack, Block or cancel.
  */
 export interface SheatheAction {
   readonly kind: 'Sheathe';
 }
 
-/** A Draw: the reverse of a Sheathe, by the slot's Draw Motion. The Weapon is back in the hand from its `swap` marker on. Committed like a Sheathe. */
+/** A Draw: the reverse of a Sheathe, by the slot's Draw Motion. The Weapon is back in the hand from its `swap` marker on. Committed like a Sheathe, but it walks at the drawn speed from its first Tick. */
 export interface DrawAction {
   readonly kind: 'Draw';
 }
@@ -276,13 +283,24 @@ export interface FighterState {
   readonly inventory?: Inventory;
   /** The name of the Weapon it wields (Tuning Data `weapons`), chosen when the Match is created and kept across Duels. */
   readonly weapon: string;
+  /**
+   * The hand a dual Weapon's (the Twin Swords') last Attack was swung by (`AttackAction.offHand`): after the sword hand's, its next Overhead
+   * or Thrust takes the off hand, and after the off hand's the sword hand. Absent until it first Attacks (its first Overhead or Thrust is
+   * the sword hand's), and for every other Weapon.
+   */
+  readonly lastHand?: 'left' | 'right';
   /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
   readonly action: Action;
   /** The Motion animating the current Action and its playhead. */
   readonly motion: MotionPlayback;
-  /** The blade this Tick, solved from the Motion by IK. Last Tick's blade bounds the Blade Sweep. */
+  /**
+   * The blade this Tick, solved from the Motion by IK. Last Tick's blade bounds the Blade Sweep. With a dual Weapon it is the sword that
+   * swings: the off sword while the off hand Attacks or spins a Whirlwind (`swingsOffHand`), the sword hand's otherwise.
+   */
   readonly blade: BladeTransform;
+  /** A dual Weapon's other sword this Tick (the one not swinging), which a Block or Chamber meets as well. Absent for every other Weapon. */
+  readonly offBlade?: BladeTransform;
   /** The kicking (right) leg this Tick, solved from the Skeleton. Last Tick's leg bounds the Kick's sweep, as last Tick's blade bounds the Blade Sweep. */
   readonly kickLeg: KickLeg;
   /** Throwing Daggers left to throw this Duel; refilled to `dagger.count` when a Duel starts. */

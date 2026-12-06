@@ -6,7 +6,7 @@ import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
 /** Bumped whenever the wire format changes; peers with different protocols refuse each other. */
-export const PROTOCOL_VERSION = 45;
+export const PROTOCOL_VERSION = 46;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -403,10 +403,12 @@ function action(x: unknown, path: string): void {
         const chain = v.object(c, p);
         direction(chain.direction, v.at(p, 'direction'));
         tick(chain.tick, v.at(p, 'tick'));
+        trueIfThere(chain.offHand, v.at(p, 'offHand'));
       });
       v.optional(o.whiffChain, at('whiffChain'), direction);
       v.optional(o.chamberedBy, at('chamberedBy'), (c, p) => v.arrayOf(c, p, fighterIndex));
       v.optional(o.charge, at('charge'), tick);
+      trueIfThere(o.offHand, at('offHand'));
       return;
     case 'Block':
       direction(o.direction, at('direction'));
@@ -486,7 +488,9 @@ function motionBlend(x: unknown, path: string): void {
   const rightHand = v.object(f.rightHand, v.at(p, 'rightHand'));
   vec3(rightHand.position, v.at(v.at(p, 'rightHand'), 'position'));
   vec3(rightHand.rotation, v.at(v.at(p, 'rightHand'), 'rotation'));
-  vec3(v.object(f.leftHand, v.at(p, 'leftHand')).position, v.at(v.at(p, 'leftHand'), 'position'));
+  const leftHand = v.object(f.leftHand, v.at(p, 'leftHand'));
+  vec3(leftHand.position, v.at(v.at(p, 'leftHand'), 'position'));
+  v.optional(leftHand.rotation, v.at(v.at(p, 'leftHand'), 'rotation'), vec3);
   const torso = v.object(f.torso, v.at(p, 'torso'));
   v.number(torso.twist, v.at(v.at(p, 'torso'), 'twist'));
   v.number(torso.lean, v.at(v.at(p, 'torso'), 'lean'));
@@ -549,6 +553,13 @@ function fighter(x: unknown, path: string): void {
   vec3(blade.hilt, at('blade.hilt'));
   vec3(blade.tip, at('blade.tip'));
   vec3(blade.edge, at('blade.edge'));
+  v.optional(o.offBlade, at('offBlade'), (b, p) => {
+    const off = v.object(b, p);
+    vec3(off.hilt, v.at(p, 'hilt'));
+    vec3(off.tip, v.at(p, 'tip'));
+    vec3(off.edge, v.at(p, 'edge'));
+  });
+  v.optional(o.lastHand, at('lastHand'), (h, p) => v.oneOf(['left', 'right'] as const, h, p));
   const kickLeg = v.object(o.kickLeg, at('kickLeg'));
   vec3(kickLeg.knee, at('kickLeg.knee'));
   vec3(kickLeg.toe, at('kickLeg.toe'));
@@ -1116,7 +1127,7 @@ function traitorSeats(x: unknown, path: string): void {
   v.length(list, path, 1, MAX_TEAM_SIZE);
 }
 
-/** A Delver Run's traitors' records (`RunState.traitors`): one per traitor of `seats` (none: absent), each a Soldier or -1 and the counts whole. */
+/** A Delver Run's traitors' records (`RunState.traitors`): one per traitor of `seats` (none: absent), each a Soldier or -1, the counts whole, and its chosen Prefab and locked Soldier where it has them. */
 function traitorRecords(x: unknown, path: string, seats: unknown): void {
   if (seats === undefined) return void v.absent(x, path);
   const n = (seats as unknown[]).length;
@@ -1125,6 +1136,9 @@ function traitorRecords(x: unknown, path: string, seats: unknown): void {
     v.int(o.soldier, v.at(p, 'soldier'), -1);
     v.int(o.warband, v.at(p, 'warband'), -1, MAX_WARBANDS - 1);
     for (const key of ['deaths', 'floorDeaths', 'taken', 'next', 'kills']) tick(o[key], v.at(p, key));
+    // The enemy type it chose (a Prefab of `delver.troops`) and the Soldier locked in for its next takeover (-1: none to be had).
+    v.optional(o.prefab, v.at(p, 'prefab'), (t, q) => v.int(t, q, 0, MAX_FLOOR_TROOPS - 1));
+    v.optional(o.target, v.at(p, 'target'), (t, q) => v.int(t, q, -1));
     trueIfThere(o.away, v.at(p, 'away'));
   });
   v.length(list, path, n, n);

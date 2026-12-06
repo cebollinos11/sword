@@ -122,6 +122,7 @@ export {
   type WhirlwindTimings,
   THROW_MOTION,
   throwTimings,
+  canThrow,
   type ThrowTimings,
   idleMotionFor,
   offHandFree,
@@ -163,7 +164,7 @@ export type { Vec3 } from './vec';
 export type { BladeTransform, JointName, KickLeg, Placement, SkeletonPose } from './skeleton';
 export { BONES, JOINT_NAMES, kickLegOf } from './skeleton';
 export { shieldFrame, type ShieldFrame } from './shield';
-export { fighterPose, motionPose, playbackPose } from './pose';
+export { fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';
 export { authoredSeconds, motionTempo, playedSeconds, windUpTuning } from './tempo';
 export { rotateEuler, rotateX, rotateY } from './vec';
@@ -200,7 +201,7 @@ export {
   type RunEndEvent,
 } from './match';
 export { buyRefusal, descendTicks, enterFloor, fireAt, floorDuel, gateOpen, inStairs, stairsBlocked, stepDelver, type BuyRefusal, type RunState, type RestUse } from './delverRun';
-export { freshTraitors, traitorCandidates, traitorOf, traitorPick, traitorSlot, type TraitorState } from './delverTraitors';
+export { canChooseTraitorPrefab, freshTraitors, soldierPrefab, traitorCandidates, traitorOf, traitorPick, traitorPrefabCounts, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
 export { cageDrops, cageExit, companionFighter, companionSlot, companionStands, COMPANION_HP, prisonerTroop, PRISONER_DIFFICULTY, type CageState, type CompanionState } from './delverPrisoner';
 export { PICKUP_RADIUS, pickupVisibleTo, rollRarity, takePickups, type LootSource, type Pickup, type PickupAt, type Taken } from './pickups';
 export { runPick, runSeed } from './dungeon';

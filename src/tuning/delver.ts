@@ -409,10 +409,15 @@ export interface TraitorTuning {
   readonly respawnStep: number;
   /** The longest wait (seconds, >= respawnSeconds). */
   readonly respawnMax: number;
+  /**
+   * The seconds before a takeover at which the Soldier it takes is locked in (`TraitorState.target`) and its view flies there (>= 0): until then a
+   * watching traitor may choose the enemy type it comes back as (Intent `troop`). Absent in Tuning Data: 4.
+   */
+  readonly lockSeconds: number;
 }
 
 /** `delver.traitor` when Tuning Data names none. */
-const DEFAULT_TRAITOR: TraitorTuning = { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30 };
+const DEFAULT_TRAITOR: TraitorTuning = { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 };
 
 /** `delver.traitor`, checked (absent: DEFAULT_TRAITOR). */
 function parseTraitor(v: unknown): TraitorTuning {
@@ -429,7 +434,8 @@ function parseTraitor(v: unknown): TraitorTuning {
   const respawnStep = atLeast0('respawnStep');
   const respawnMax = atLeast0('respawnMax');
   if (respawnMax < respawnSeconds) fail(`${w}.respawnMax`, `at least respawnSeconds (${respawnSeconds})`, respawnMax);
-  return { minDistance, respawnSeconds, respawnStep, respawnMax };
+  const lockSeconds = t.lockSeconds === undefined ? DEFAULT_TRAITOR.lockSeconds : atLeast0('lockSeconds');
+  return { minDistance, respawnSeconds, respawnStep, respawnMax, lockSeconds };
 }
 
 /**

@@ -14,8 +14,11 @@ import type { Vec3 } from '../sim/vec';
 import { parseRelicEffects, type RelicEffects } from './relics';
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
-export const WEAPON_GRIPS = ['oneHanded', 'twoHanded'] as const;
-/** One-handed: the off hand follows its Pose Keys. Two-handed: it holds the Off-hand Grip. */
+export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;
+/**
+ * One-handed: the off hand follows its Pose Keys. Two-handed: it holds the Off-hand Grip. Dual: a blade in each hand (the Twin Swords),
+ * the off hand following its Pose Keys with a second blade, the off sword, the same as the first; one swings at a time (`AttackAction.hand`).
+ */
 export type WeaponGrip = (typeof WEAPON_GRIPS)[number];
 
 export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger'] as const;

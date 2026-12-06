@@ -23,7 +23,7 @@
   "tierHp": [0.6, 1, 1.5],
   "tierRooms": [7, 10, 20],
   "restEvery": 2,
-  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30 },
+  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30, "lockSeconds": 4 },
   "prefabsPerFloor": 8,
   "rarityMix": { "common": 3, "uncommon": 3, "rare": 2 },
   "sizeHp": [20, 150],
@@ -123,6 +123,16 @@
       { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
       { "difficulty": "Skilled", "hp": 32 },
       { "difficulty": "Expert", "hp": 38 }
+    ] },
+    { "name": "Snowman", "body": "snowman", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Reckless", "variants": [
+      { "difficulty": "Beginner", "hp": 80 },
+      { "difficulty": "Skilled", "hp": 100 },
+      { "difficulty": "Expert", "hp": 120 }
+    ] },
+    { "name": "Hamster", "body": "hamster", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Showoff", "variants": [
+      { "difficulty": "Beginner", "hp": 50 },
+      { "difficulty": "Skilled", "hp": 50 },
+      { "difficulty": "Expert", "hp": 50 }
     ] }
   ],
   "warbands": [

@@ -120,6 +120,8 @@ const WEAPONS: Readonly<Record<string, string>> = {
       circle(9, 23, 7.5, BLUE) + circle(9, 23, 2.6, STEEL),
   ),
   'Sledge Hammer': svg(rect(14.5, 10, 3, 20, BROWN) + rect(5, 3, 22, 9, '#7d8590') + rect(5, 3, 4, 9, STEEL) + rect(23, 3, 4, 9, STEEL)),
+  // Two narrow swords crossed.
+  'Twin Swords': svg(`<g transform="rotate(-28 16 17)">${sword(16, 2.2, 3)}</g><g transform="rotate(28 16 17)">${sword(16, 2.2, 3)}</g>`),
 };
 
 /**

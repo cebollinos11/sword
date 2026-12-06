@@ -49,6 +49,16 @@ export interface HandTarget {
   readonly rotation: Vec3;
 }
 
+/**
+ * The off hand. Its `rotation` matters only to a Weapon held in both hands one each (`grip: 'dual'`): the off sword's
+ * Euler degrees, written as the sword hand's would be for the mirror image (x mirrored), so the same numbers held in the
+ * other hand give the mirrored pose. Absent, it takes the guard's.
+ */
+export interface OffHandTarget {
+  readonly position: Vec3;
+  readonly rotation?: Vec3;
+}
+
 export interface TorsoTarget {
   /** Yaw of the shoulders about the spine, degrees; positive turns toward the Fighter's right. */
   readonly twist: number;
@@ -87,7 +97,7 @@ export interface PoseKey {
   readonly path?: Path;
   /** The sword hand. */
   readonly rightHand?: HandTarget;
-  readonly leftHand?: { readonly position: Vec3 };
+  readonly leftHand?: OffHandTarget;
   readonly torso?: TorsoTarget;
   /** Pelvis position. */
   readonly hip?: Vec3;
@@ -155,7 +165,10 @@ function poseKey(raw: unknown, where: string, duration: number): PoseKey {
   }
   if (o.leftHand !== undefined) {
     const h = record(o.leftHand, `${where}.leftHand`);
-    key.leftHand = { position: vec3(h.position, `${where}.leftHand.position`) };
+    key.leftHand = {
+      position: vec3(h.position, `${where}.leftHand.position`),
+      ...(h.rotation !== undefined && { rotation: vec3(h.rotation, `${where}.leftHand.rotation`) }),
+    };
   }
   if (o.torso !== undefined) {
     const t = record(o.torso, `${where}.torso`);

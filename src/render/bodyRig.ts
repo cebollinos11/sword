@@ -117,7 +117,7 @@ function gripFrame(side: 'L' | 'R', elbow: Vec3, hand: Vec3, blade: BladeTransfo
  * straight limb keeps a steady roll; the hands follow the forearms, except one
  * holding `blade`, which grips it.
  */
-export function boneFrames(j: Joints, blade?: BladeTransform): Record<BodyBone, BoneFrame> {
+export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTransform): Record<BodyBone, BoneFrame> {
   const hipsLeft = between(j.rightHip, j.leftHip);
   const shoulderLeft = between(j.rightShoulder, j.leftShoulder).normalize();
   const spineUp = between(j.pelvis, j.chest).normalize();
@@ -143,7 +143,9 @@ export function boneFrames(j: Joints, blade?: BladeTransform): Record<BodyBone, 
     frames[`upperArm_${s}`] = { origin: vec(shoulder), rotation: frame(between(shoulder, elbow), hinge) };
     frames[`forearm_${s}`] = { origin: vec(elbow), rotation: forearm };
     frames[`hand_${s}`] = { origin: vec(hand), rotation: forearm.clone() };
-    const grip = blade && gripFrame(s, elbow, hand, blade);
+    // A dual Weapon's (the Twin Swords') left hand grips its own sword.
+    const held = s === 'L' && offBlade ? offBlade : blade;
+    const grip = held && gripFrame(s, elbow, hand, held);
     if (grip) {
       const f = frames[`hand_${s}`];
       f.origin.lerp(grip.frame.origin, grip.hold);
@@ -207,9 +209,12 @@ export class BodyRig {
     });
   }
 
-  /** Put every bone where the solved Skeleton's joints are, the hands on `blade` gripping it, stretched for a body of `size` (default: the standard one). */
-  pose(joints: Joints, blade?: BladeTransform, size: Size = { height: 1, thick: 1 }): void {
-    const frames = boneFrames(joints, blade);
+  /**
+   * Put every bone where the solved Skeleton's joints are, the hands on `blade` gripping it (the left on `offBlade`, a dual Weapon's off
+   * sword, where there is one), stretched for a body of `size` (default: the standard one).
+   */
+  pose(joints: Joints, blade?: BladeTransform, size: Size = { height: 1, thick: 1 }, offBlade?: BladeTransform): void {
+    const frames = boneFrames(joints, blade, offBlade);
     this.model.updateMatrixWorld(true);
     for (const { name, bone, turn } of this.bones) {
       const f = frames[name];
