@@ -43,6 +43,11 @@
     }
   },
   "look": "hammer",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.03,
+    "tilt": 3
+  },
   "loot": {
     "effects": {
       "heavyDamage": 1.25

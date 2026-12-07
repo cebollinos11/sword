@@ -43,6 +43,11 @@
     "heavyBlockSlide": 1.5
   },
   "look": "sword",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.05,
+    "tilt": 6
+  },
   "loot": {
     "effects": {
       "blockImpactTaken": 0.75

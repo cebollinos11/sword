@@ -42,6 +42,11 @@
     }
   },
   "look": "polearm",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.03,
+    "tilt": 2
+  },
   "loot": {
     "effects": {
       "heavyDamage": 1.15

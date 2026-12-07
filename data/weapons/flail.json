@@ -53,6 +53,11 @@
   ],
   "look": "flail",
   "chain": 0.87,
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.04,
+    "tilt": 4
+  },
   "loot": {
     "effects": {
       "heavyDamage": 1.2
