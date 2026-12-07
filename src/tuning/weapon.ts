@@ -129,6 +129,19 @@ export interface WeaponShield {
   readonly heavyBlockSlide: number;
 }
 
+/**
+ * How a Weapon's hands move with the Gait's steps while the Fighter plays Idle (`walkCarry`, `carriedTargets`): they ride the pelvis's bob
+ * and sway, and swing forward and back against the stride, each blade rocking as its hand swings.
+ */
+export interface WeaponWalkCarry {
+  /** Share (0..1) of the pelvis's bob and sideways sway the hands follow. */
+  readonly bob: number;
+  /** Metres each hand swings forward (and the other back) at a full stride, the hand opposite the leading foot forward. */
+  readonly swing: number;
+  /** Degrees each blade's point dips as its hand swings forward (and rises as it swings back), at a full stride. */
+  readonly tilt: number;
+}
+
 /** Play the Attacks as authored (the default for a Weapon file without a Tempo). */
 export const UNIT_TEMPO: WeaponTempo = { windUp: 1, release: 1, recovery: 1 };
 
@@ -172,6 +185,8 @@ export interface WeaponTuning {
   readonly sheathe: WeaponSheathe;
   /** Its shield, if it has one (only the Sword and Shield; one-handed only): the off hand carries it instead of following an empty guard. */
   readonly shield?: WeaponShield;
+  /** How its hands move with the Gait's steps while the Fighter plays Idle, if they do (only the Twin Swords): absent, they stay where Idle puts them. */
+  readonly walkCarry?: WeaponWalkCarry;
   /**
    * The Directions it Attacks in, Overhead always among them (absent: all four). An Attack asked for in another
    * Direction is an Overhead (`attackDirection`), so no press is dead; it still Blocks in all four.
@@ -379,6 +394,13 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     if (chain + head >= length) throw new TuningDataError(`${at}.chain plus head must be shorter than length (${length}), got ${chain} + ${head}`);
   }
 
+  let walkCarry: WeaponWalkCarry | undefined;
+  if (o.walkCarry !== undefined) {
+    const where = `${at}.walkCarry`;
+    const wc = record(o.walkCarry, where);
+    walkCarry = { bob: nonNegativeNumber(wc, 'bob', where), swing: nonNegativeNumber(wc, 'swing', where), tilt: finiteNumber(wc, 'tilt', where) };
+  }
+
   let loot: WeaponLoot | undefined;
   if (o.loot !== undefined) {
     const where = `${at}.loot`;
@@ -408,6 +430,7 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     ...(attacks ? { attacks } : {}),
     look,
     ...(chain === undefined ? {} : { chain }),
+    ...(walkCarry ? { walkCarry } : {}),
     ...(loot ? { loot } : {}),
   };
 }
@@ -440,6 +463,8 @@ export function serializeWeapon(w: WeaponTuning): string {
   if (w.attacks && w.attacks.length < DIRECTIONS.length) out.attacks = [...w.attacks];
   out.look = w.look;
   if (w.chain !== undefined) out.chain = w.chain;
+  // Written only for a Weapon that has one (the Twin Swords), so the other Weapon files stay as they are.
+  if (w.walkCarry) out.walkCarry = { bob: w.walkCarry.bob, swing: w.walkCarry.swing, tilt: w.walkCarry.tilt };
   // Written last, and only for a Weapon with an effect, so a Weapon file without one keeps its bytes.
   if (w.loot && Object.keys(w.loot.effects).length > 0) out.loot = { effects: { ...w.loot.effects } };
   return `${JSON.stringify(out, null, 2)}\n`;

@@ -867,8 +867,9 @@ export const unmirroredName = (name: string): string => (name.endsWith(MIRROR_SU
 export const mirrorName = (name: string, mirror: boolean): string => (mirror ? name + MIRROR_SUFFIX : name);
 
 /**
- * `motion` mirrored left for right, as a Weapon with `guard` plays it: each Pose Key's channels linked to the guard take its values first
- * (the mirror of a linked hand is the guard's other hand, mirrored), the hands swap sides, x mirrored (a hand's rotation is written for
+ * `motion` mirrored left for right, as a Weapon with `guard` plays it: a channel linked to the guard stays linked (a hand's link moving
+ * to the other hand with it), so the mirror starts and ends on the guard itself and a guard need not be its own mirror image; the
+ * rest swap: the hands swap sides, x mirrored (a hand's rotation is written for
  * the mirror image already: see `OffHandTarget`), the torso twists the other way, the pelvis shifts to the other side and a body rolls the
  * other way. The feet stay where they are, so a Fighter alternating hands never steps for it. Pure: the same Motion and guard always give
  * the same mirror (remembered, by the very objects, as Tuning Data is never changed in place).
@@ -886,26 +887,30 @@ const mirrors = new WeakMap<Motion, WeakMap<PoseKey, Motion>>();
 function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
   const flip = (v: Vec3): Vec3 => ({ x: -v.x, y: v.y, z: v.z });
   const poseKeys = motion.poseKeys.map((k): PoseKey => {
-    const own = (c: PoseKeyChannel) => (k.idle?.includes(c) ? guard[c] : k[c]) as never;
+    // A channel linked to the guard stays linked: the mirror starts and ends on the guard itself, not on its mirror image.
+    const linked = (c: PoseKeyChannel) => k.idle?.includes(c) === true;
+    const own = (c: PoseKeyChannel) => (linked(c) ? undefined : k[c]) as never;
     const right = own('rightHand') as PoseKey['rightHand'];
     const left = own('leftHand') as PoseKey['leftHand'];
     const torso = own('torso') as PoseKey['torso'];
     const hip = own('hip') as PoseKey['hip'];
     const body = own('body') as PoseKey['body'];
-    const leftFoot = own('leftFoot') as PoseKey['leftFoot'];
-    const rightFoot = own('rightFoot') as PoseKey['rightFoot'];
     const kickFoot = own('kickFoot') as PoseKey['kickFoot'];
     const leftRotation = left?.rotation ?? guard.leftHand?.rotation ?? right?.rotation ?? guard.rightHand?.rotation ?? { x: 0, y: 0, z: 0 };
+    // Each hand's link goes with the hand: the hand that plays the other's channel is linked where that one was.
+    const swap: Partial<Record<PoseKeyChannel, PoseKeyChannel>> = { rightHand: 'leftHand', leftHand: 'rightHand' };
+    const idle = k.idle?.map((c) => swap[c] ?? c);
     return {
       time: k.time,
       ease: k.ease,
       ...(k.path && { path: k.path }),
+      ...(idle && { idle }),
       ...(left && { rightHand: { position: flip(left.position), rotation: leftRotation } }),
       ...(right && { leftHand: { position: flip(right.position), rotation: right.rotation } }),
       ...(torso && { torso: { twist: -torso.twist, lean: torso.lean } }),
       ...(hip && { hip: flip(hip) }),
-      ...(leftFoot && { leftFoot }),
-      ...(rightFoot && { rightFoot }),
+      ...(k.leftFoot && { leftFoot: k.leftFoot }),
+      ...(k.rightFoot && { rightFoot: k.rightFoot }),
       ...(kickFoot && { kickFoot }),
       ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }) } }),
     };
