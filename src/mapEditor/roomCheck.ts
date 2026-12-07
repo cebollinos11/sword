@@ -92,7 +92,10 @@ export function checkRoom(raw: unknown, tuning: TuningData, { walk = true }: { r
         const p = doorwayPoint(fr.half, d, 1, d === 'n' || d === 's' ? -stub.shift[0] : -stub.shift[1]);
         return [{ label: `the ${d} doorway`, x: p.x + ox, z: p.z + oz, y: lv * LEVEL_RISE }];
       });
-      const tops: NavTarget[] = fr.brushes.flatMap((b): NavTarget[] => {
+      // A Platform under a later Ramp (a raised Ramp's base) has no top of its own to walk to.
+      const underRamp = (i: number, x: number, z: number) => fr.brushes.slice(i + 1).some((r) => r.kind === 'ramp' && x > r.rect.x0 && x < r.rect.x1 && z > r.rect.z0 && z < r.rect.z1);
+      const tops: NavTarget[] = fr.brushes.flatMap((b, i): NavTarget[] => {
+        if (b.kind === 'platform' && underRamp(i, (b.rect.x0 + b.rect.x1) / 2, (b.rect.z0 + b.rect.z1) / 2)) return [];
         if (b.kind === 'platform') return [{ label: `the middle of Platform ${b.id}`, x: (b.rect.x0 + b.rect.x1) / 2 + ox, z: (b.rect.z0 + b.rect.z1) / 2 + oz, y: b.top }];
         if (b.kind !== 'ramp') return [];
         const r = b.rect;

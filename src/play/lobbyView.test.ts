@@ -25,7 +25,7 @@ describe('the Random Map entry', () => {
 describe('drawn rooms on the Map picker', () => {
   it('offers each room flagged duel after the hand-made Arenas, named after the room, each one a Lobby may name', () => {
     const rooms = pickableArenas(tuning).filter((a) => a.startsWith('room:'));
-    expect(rooms).toEqual(['room:bastion', 'room:brink', 'room:chasm', 'room:colonnade', 'room:colosseum', 'room:crucible']);
+    expect(rooms).toEqual(['room:bastion', 'room:brink', 'room:caldera', 'room:chasm', 'room:colonnade', 'room:colosseum', 'room:crossing', 'room:crucible', 'room:rafters', 'room:spire', 'room:stones', 'room:well']);
     expect(pickableArenas(tuning).slice(-rooms.length)).toEqual(rooms);
     for (const r of rooms) expect(isArenaName(tuning, r)).toBe(true);
     expect(arenaLabel('room:crucible')).toBe('Crucible');

@@ -288,20 +288,37 @@ export function onlyPrisoner(tuning: TuningData): TuningData {
 
 /** The Set Piece Gallery's lattice is at most this many columns wide, snaking back and forth over as many rows as it needs. */
 const GALLERY_COLS = 5;
-const galleryCache = new WeakMap<DelverFloorTuning, DelverFloorTuning>();
+/** The most set pieces one gallery Floor holds: more would snake past the field's edge (5 rows of 36 m), so the rest go on the next Floor. */
+export const GALLERY_FLOOR_PIECES = 8;
+const galleryCache = new WeakMap<DelverFloorTuning, Map<number, DelverFloorTuning>>();
+
+/** Every set piece the Set Piece Gallery shows, in order: a Lava Bridge, an Uphill, a Spiral, then each drawn room in file order. */
+const galleryPieces = (f: DelverFloorTuning): GalleryPiece[] => [{ kind: 'cross' }, { kind: 'uphill' }, { kind: 'spiral' }, ...f.drawnRooms.map((r) => ({ kind: 'room' as const, room: r.name }))];
+
+/** How many Floors the Set Piece Gallery's Run takes: its pieces `GALLERY_FLOOR_PIECES` a Floor, split as evenly as that allows. */
+export const galleryFloors = (f: DelverFloorTuning): number => Math.max(1, Math.ceil(galleryPieces(f).length / GALLERY_FLOOR_PIECES));
 
 /**
- * The Set Piece Gallery (dev only): `f` made into a Floor that holds every set piece, one after another: a Lava Bridge, an Uphill, a Spiral, then each
- * drawn room in file order. The Halls snake over the lattice (left to right, then back), from the Entrance to the Stairs, each joined to the one before
+ * The Set Piece Gallery (dev only): `f` made into Floor `floor` (1-based) of the gallery's Run, holding its share of every set piece (`galleryPieces`,
+ * `galleryFloors` Floors), one after another. The Halls snake over the lattice (left to right, then back), from the Entrance to the Stairs, each joined to the one before
  * by a straight Passage; the Hall after the Entrance and those where the snake turns are plain, so each set piece has its doorways on opposite walls.
  * A Prisoner Hall (docs/plans/prisoner.md) hangs off the first turn, the one leaf off the path, so the cage and its guard can be played in the same go.
  * Each set piece Hall is a Fight (a drawn room that may not be one, Empty) and each plain Hall Empty. No loops, Rests, Treasure, great halls or other features. `planFloor` follows `gallery` instead of rolling; `delverFloor` refuses an
- * attempt where a piece did not fit. The same object for the same `f`.
+ * attempt where a piece did not fit. The same object for the same `f` and `floor`.
  */
-export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
-  const cached = galleryCache.get(f);
+export function galleryFloorTuning(f: DelverFloorTuning, floor = 1): DelverFloorTuning {
+  let byFloor = galleryCache.get(f);
+  if (!byFloor) galleryCache.set(f, (byFloor = new Map()));
+  const cached = byFloor.get(floor);
   if (cached) return cached;
-  const wanted: GalleryPiece[] = [{ kind: 'cross' }, { kind: 'uphill' }, { kind: 'spiral' }, ...f.drawnRooms.map((r) => ({ kind: 'room' as const, room: r.name }))];
+  const all = galleryPieces(f);
+  const floors = galleryFloors(f);
+  if (!Number.isInteger(floor) || floor < 1 || floor > floors) throw new RangeError(`The Set Piece Gallery has Floors 1 to ${floors}, got ${floor}`);
+  // Split evenly: the first Floors take one more piece where they do not divide.
+  const per = Math.floor(all.length / floors);
+  const extra = all.length % floors;
+  const from = (floor - 1) * per + Math.min(floor - 1, extra);
+  const wanted = all.slice(from, from + per + (floor <= extra ? 1 : 0));
   const cols = Math.min(GALLERY_COLS, wanted.length + 2);
   // The Entrance alone on row 0; the snake from the cell north of it, over rows 1 on, one cell at a time: first a plain Hall (the Passage into it turns,
   // so no Warband is in sight of the spawns), then the pieces in order, but where the snake turns: a row's end cell (where it turns north) and the next
@@ -348,7 +365,7 @@ export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
     setPieces: { ...f.setPieces, percent: [100] },
     gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
-  galleryCache.set(f, out);
+  byFloor.set(floor, out);
   return out;
 }
 

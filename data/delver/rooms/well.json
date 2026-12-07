@@ -1,0 +1,48 @@
+{
+  "name": "well",
+  "half": [
+    13,
+    13
+  ],
+  "doorways": {
+    "n": 2,
+    "e": 2,
+    "s": 2,
+    "w": 2
+  },
+  "centre": [
+    0,
+    0
+  ],
+  "duel": true,
+  "brushes": [
+    {"kind":"platform","id":"rim-north","rect":{"x0":-13,"z0":11,"x1":13,"z1":13},"top":4,"material":"stone"},
+    {"kind":"platform","id":"rim-south","rect":{"x0":-13,"z0":-13,"x1":13,"z1":-11},"top":4,"material":"stone"},
+    {"kind":"platform","id":"rim-west","rect":{"x0":-13,"z0":-11,"x1":-11,"z1":11},"top":4,"material":"stone"},
+    {"kind":"platform","id":"rim-east","rect":{"x0":11,"z0":-11,"x1":13,"z1":11},"top":4,"material":"stone"},
+    {"kind":"platform","id":"ring-corner","rect":{"x0":-11,"z0":9,"x1":-9,"z1":11},"top":4,"material":"stone"},
+    {"kind":"platform","id":"ring-corner-2","rect":{"x0":9,"z0":-11,"x1":11,"z1":-9},"top":4,"material":"stone"},
+    {"kind":"platform","id":"ring-corner-3","rect":{"x0":9,"z0":9,"x1":11,"z1":11},"top":4,"material":"stone"},
+    {"kind":"platform","id":"ring-corner-4","rect":{"x0":-11,"z0":-11,"x1":-9,"z1":-9},"top":4,"material":"stone"},
+    {"kind":"platform","id":"ring-stair-base","rect":{"x0":-11,"z0":3,"x1":-9,"z1":9},"top":1,"material":"stone"},
+    {"kind":"ramp","id":"ring-stair","rect":{"x0":-11,"z0":3,"x1":-9,"z1":9},"lo":1,"hi":4,"up":"n","material":"stone"},
+    {"kind":"platform","id":"ring-stair-base-2","rect":{"x0":9,"z0":-9,"x1":11,"z1":-3},"top":1,"material":"stone"},
+    {"kind":"ramp","id":"ring-stair-2","rect":{"x0":9,"z0":-9,"x1":11,"z1":-3},"lo":1,"hi":4,"up":"s","material":"stone"},
+    {"kind":"platform","id":"ring-stair-base-3","rect":{"x0":3,"z0":9,"x1":9,"z1":11},"top":1,"material":"stone"},
+    {"kind":"ramp","id":"ring-stair-3","rect":{"x0":3,"z0":9,"x1":9,"z1":11},"lo":1,"hi":4,"up":"e","material":"stone"},
+    {"kind":"platform","id":"ring-stair-base-4","rect":{"x0":-9,"z0":-11,"x1":-3,"z1":-9},"top":1,"material":"stone"},
+    {"kind":"ramp","id":"ring-stair-4","rect":{"x0":-9,"z0":-11,"x1":-3,"z1":-9},"lo":1,"hi":4,"up":"w","material":"stone"},
+    {"kind":"platform","id":"ring-west","rect":{"x0":-11,"z0":-9,"x1":-9,"z1":3},"top":1,"material":"stone"},
+    {"kind":"platform","id":"ring-east","rect":{"x0":9,"z0":-3,"x1":11,"z1":9},"top":1,"material":"stone"},
+    {"kind":"platform","id":"ring-north","rect":{"x0":-9,"z0":9,"x1":3,"z1":11},"top":1,"material":"stone"},
+    {"kind":"platform","id":"ring-south","rect":{"x0":-3,"z0":-11,"x1":9,"z1":-9},"top":1,"material":"stone"},
+    {"kind":"ramp","id":"floor-stair","rect":{"x0":-9,"z0":-7,"x1":-7,"z1":-5},"lo":0,"hi":1,"up":"w","material":"stone"},
+    {"kind":"ramp","id":"floor-stair-2","rect":{"x0":7,"z0":5,"x1":9,"z1":7},"lo":0,"hi":1,"up":"e","material":"stone"},
+    {"kind":"ramp","id":"floor-stair-3","rect":{"x0":-9,"z0":7,"x1":-7,"z1":9},"lo":0,"hi":1,"up":"n","material":"stone"},
+    {"kind":"ramp","id":"floor-stair-4","rect":{"x0":7,"z0":-9,"x1":9,"z1":-7},"lo":0,"hi":1,"up":"s","material":"stone"},
+    {"kind":"rail","id":"rim-rail","a":{"x":-11,"z":3},"b":{"x":-11,"z":-5},"y":4,"height":1},
+    {"kind":"rail","id":"rim-rail-2","a":{"x":-7,"z":-11},"b":{"x":3,"z":-11},"y":4,"height":1},
+    {"kind":"rail","id":"rim-rail-3","a":{"x":11,"z":9},"b":{"x":11,"z":3},"y":4,"height":1},
+    {"kind":"rail","id":"ring-rail","a":{"x":-3,"z":9},"b":{"x":3,"z":9},"y":1,"height":1}
+  ]
+}

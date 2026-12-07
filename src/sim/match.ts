@@ -42,6 +42,7 @@ import { createCrowd } from './crowd';
 import { unboundSlot } from './bubble';
 import { firstFloor, floorDuel, stepDelver, type RunState } from './delverRun';
 import { arenaTuning } from './delver/world';
+import { galleryFloors } from './delver/plan';
 import { traitorLeaves, traitorOf } from './delverTraitors';
 
 /** Ticks every counted Fighter must stand in a Floor's Stairs zone to take them: `party.ts`'s. */
@@ -103,8 +104,8 @@ export interface MatchConfig {
    */
   readonly delverStart?: number;
   /**
-   * Dev mode only (the main menu's Set Piece Gallery, solo): the Run is one Floor, the Set Piece Gallery's (`galleryFloorTuning`, Arena
-   * `battle:delver1g<S>`): every set piece one after another. Absent otherwise. Refused outside a Gauntlet, with a start Floor, and online.
+   * Dev mode only (the main menu's Set Piece Gallery, solo): the Run is the Set Piece Gallery's Floors (`galleryFloorTuning`, Arenas
+   * `battle:delver<F>g<S>`): every set piece one after another, `GALLERY_FLOOR_PIECES` a Floor (`galleryFloors`). Absent otherwise. Refused outside a Gauntlet, with a start Floor, and online.
    */
   readonly delverGallery?: true;
   /**
@@ -555,8 +556,8 @@ export function createMatch(tuning: TuningData, options: MatchOptions): MatchSta
   }
   if (gauntlet) {
     // A Run: Floor 1 of the generated Dungeon (or the dev `delverStart` Floor), built here (behind the menu), Team 0 at its Entrance.
-    // The Set Piece Gallery is one Floor.
-    const floors = config.delverGallery ? 1 : tuning.delver.tiers * tuning.delver.floorsPerTier;
+    // The Set Piece Gallery is as many Floors as its pieces take (`galleryFloors`).
+    const floors = config.delverGallery ? galleryFloors(tuning.delver.floor) : tuning.delver.tiers * tuning.delver.floorsPerTier;
     const floor = config.delverStart ?? 1;
     if (!Number.isInteger(floor) || floor < 1 || floor > floors) throw new RangeError(`delverStart must be a Floor from 1 to ${floors}, got ${floor}`);
     const { run: delver, duel } = firstFloor(tuning, config, floors, floorDuel(tuning, config, floor, null, createRng(seed), options.relics), floor);
