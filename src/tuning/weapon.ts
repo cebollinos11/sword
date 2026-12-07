@@ -185,7 +185,7 @@ export interface WeaponTuning {
   readonly sheathe: WeaponSheathe;
   /** Its shield, if it has one (only the Sword and Shield; one-handed only): the off hand carries it instead of following an empty guard. */
   readonly shield?: WeaponShield;
-  /** How its hands move with the Gait's steps while the Fighter plays Idle, if they do (only the Twin Swords): absent, they stay where Idle puts them. */
+  /** How its hands move with the Gait's steps while the Fighter plays Idle, if they do (every Weapon in the roster): absent, they stay where Idle puts them. */
   readonly walkCarry?: WeaponWalkCarry;
   /**
    * The Directions it Attacks in, Overhead always among them (absent: all four). An Attack asked for in another

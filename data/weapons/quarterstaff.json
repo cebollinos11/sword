@@ -43,6 +43,11 @@
     }
   },
   "look": "staff",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.03,
+    "tilt": 2
+  },
   "loot": {
     "effects": {
       "kickDamage": 1.3
