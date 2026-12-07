@@ -3612,9 +3612,16 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     /** The Leash (m, by walking from the post) the S and Z chase case gives its Warband, against the shipped one. */
     // The S or Z last leg lies 44 to 67 m from the post by walking, beyond the shipped 45 m Leash.
     const SZ_LEASH = 90;
-    const withLeash = (t: TuningData, leash: number): TuningData => ({
+    /**
+     * The time (s) the S and Z chase case's Warband keeps a Player it does not see, against the shipped 8. An S or Z Passage's legs can be
+     * shorter than `PACE` (the case on seed 20 leaves its Hall by a 10.5 m leg): the Player, kept `PACE` ahead so none is promoted, is round
+     * the next corner before the Soldiers are round the last and stays out of their sight for 8 s or more (lost at 12.2 s, the anchor 10 m
+     * short of seeing it again when it was forgotten at 20.2 s). Not one of the first 300 seeds has an S or Z case with every leg `PACE` long.
+     */
+    const SZ_FORGET = 16;
+    const withLeash = (t: TuningData, leash: number, forgetSeconds = t.delver.forgetSeconds): TuningData => ({
       ...t,
-      delver: { ...t.delver, leash },
+      delver: { ...t.delver, leash, forgetSeconds },
     });
     /** The Player waits while the nearest Soldier of the chasing Warband is further than this (m): the Warband walks slower than a Player, and a Player out of sight for `forgetSeconds` is forgotten. 2.5 m over `promote`, so none is promoted. */
     const PACE = 13;
@@ -4054,7 +4061,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
         // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the measures above are of 20-Hall Floors, and on a first tier's 7 the
         // search's S or Z case is one where the Player never draws the guard into the Passage.
         const full = fullFloors(scenarioTuning(100, 0));
-        const tuning = kind === "SZ" ? withLeash(full, SZ_LEASH) : full;
+        // ... and a longer memory (`SZ_FORGET`): this case is of following round corners, not of forgetting.
+        const tuning = kind === "SZ" ? withLeash(full, SZ_LEASH, SZ_FORGET) : full;
         const found = chaseCase(tuning, kind);
         if (!found)
           throw new Error(

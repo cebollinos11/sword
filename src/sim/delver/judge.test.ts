@@ -9,7 +9,7 @@ import { floorNear } from '../levels';
 import { navMesh, SHORTCUT_RISE, type JumpLink } from '../nav';
 import { flatRooms, fullFloors, noSetPieces, plainHalls } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
-import { BRIDGE_MIN, onlySetPiece, setPieceOf, type DelverRoom, type DelverLava, type DelverSpiral, type DelverUphill, type SetPieceKind } from './plan';
+import { ARM_WIDE, BRIDGE_MIN, onlySetPiece, setPieceOf, type DelverRoom, type DelverLava, type DelverSpiral, type DelverUphill, type SetPieceKind } from './plan';
 import { holeId, lavaId, stepId } from './source';
 import { wallSides } from './judge';
 import type { Rect } from '../../map/source';
@@ -1116,15 +1116,20 @@ describe('the judge on Floors with set pieces (Stage 7f)', () => {
       for (let seed = 1; seed <= 8; seed++) for (const floor of [1, 4, 7]) expect(setReasons(planOn(kind, seed, floor)), `${kind} ${seed}/${floor}`).toEqual([]);
   });
 
-  it('`setPieces` fires on a Lava Bridge arm moved off its doorway', () => {
+  it('`setPieces` fires on a Lava Bridge apron moved off its doorway, and on an arm made wider than ARM_WIDE', () => {
     const plan = first('cross').plan;
     const k = hallOf(plan, 'cross');
     const h = plan.halls[k]!;
     const lava = h.lava!;
+    const apron = lava.aprons![0]!;
     const arm = lava.bridges[0]!;
-    const moved = arm.x0 === h.rect.x0 || arm.x1 === h.rect.x1 ? { ...arm, z0: arm.z0 + 4, z1: arm.z1 + 4 } : { ...arm, x0: arm.x0 + 4, x1: arm.x1 + 4 };
-    const got = setReasons(withHall(plan, k, { lava: { ...lava, bridges: [moved, ...lava.bridges.slice(1)] } }));
-    expect(got.some((r) => r.startsWith(`setPieces: `) && r.endsWith(`into ${h.id} is not on an arm`))).toBe(true);
+    const alongZ = apron.x0 === h.rect.x0 || apron.x1 === h.rect.x1;
+    const moved = alongZ ? { ...apron, z0: apron.z0 + 4, z1: apron.z1 + 4 } : { ...apron, x0: apron.x0 + 4, x1: apron.x1 + 4 };
+    const got = setReasons(withHall(plan, k, { lava: { ...lava, aprons: [moved, ...lava.aprons!.slice(1)] } }));
+    expect(got.some((r) => r.endsWith(`into ${h.id} is not on an apron`))).toBe(true);
+    const wide = alongZ ? { ...arm, z1: arm.z1 + 2 } : { ...arm, x1: arm.x1 + 2 };
+    const got2 = setReasons(withHall(plan, k, { lava: { ...lava, bridges: [wide, ...lava.bridges.slice(1)] } }));
+    expect(got2).toContain(`setPieces: ${h.id}'s arm 0 is 4 m wide, ${ARM_WIDE} wanted`);
   });
 
   it('`setPieces` fires on a Passage on an Uphill\'s side wall, and on its Ramp made too steep', () => {

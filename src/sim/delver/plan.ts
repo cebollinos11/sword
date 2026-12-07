@@ -92,7 +92,7 @@ export interface DelverHall {
 
 /**
  * What a Hall's lava is (docs/plans/delver.md, Stage 7d): one rect in its middle ringed by floor, a band from wall to wall cut by bridges, or strips along
- * one or two walls; or (Stage 7f) a Lava Bridge's: all lava but a dry plaza round the centre and an arm from each held doorway to it; or (Stage 7g) a
+ * one or two walls; or (Stage 7f) a Lava Bridge's: all lava but a small dry island round the centre, an apron inside each held doorway and a 2 m arm from each apron to the island; or (Stage 7g) a
  * drawn room's lava pools, as the room drew them.
  */
 export type LavaKind = 'pit' | 'river' | 'trough' | 'cross' | 'room';
@@ -109,10 +109,12 @@ export interface DelverLava {
   readonly rects: readonly Rect[];
   /** Its height (m): the Hall's `y` - `LAVA_DEPTH`. */
   readonly y: number;
-  /** A river's bridges (the floor between its rects, across the whole band), ascending along the river; a cross's arms, ascending z then x; [] for a pit or troughs. */
+  /** A river's bridges (the floor between its rects, across the whole band), ascending along the river; a cross's arms (each from its wall to the plaza, `ARM_WIDE` across), ascending z then x; [] for a pit or troughs. */
   readonly bridges: readonly Rect[];
-  /** A cross's dry plaza round the Hall's centre (Stage 7f); absent for every other kind. */
+  /** A cross's dry island round the Hall's centre (Stage 7f; `ISLAND_HALF` since 2026-12-07); absent for every other kind. */
   readonly plaza?: Rect;
+  /** A cross's aprons: per arm, in `bridges` order, the dry landing `APRON_DEEP` deep against its wall, its door span wide; absent for every other kind. */
+  readonly aprons?: readonly Rect[];
 }
 
 /** A feature's Ramp (Stage 7c): on the lower floor, its high end against the higher floor's edge, rising toward `up`. It has no rails: its long sides are open (a step-high skirt only), so a Fighter can walk or be knocked off them. */
@@ -246,6 +248,8 @@ export interface DelverRoom {
    * along a shifted axis is then 1 m off the room's wall centre, at the Passage's line, and cut by the Passage (as a raised door is).
    */
   readonly shift: readonly [number, number];
+  /** Its room's dry island (m, `DrawnRoom.island`): its lava keeps this far from the centre and out of each doorway's apron only. Absent: 7d's rules. */
+  readonly island?: number;
   /** Its pieces as the source writes them: the room's Brushes in its frame, moved to the Hall's centre (world metres) and up to its `y`, ids `<hall>-<brush id>`, each Block to the Hall's ceiling. */
   readonly brushes: readonly Brush[];
 }

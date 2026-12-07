@@ -40,6 +40,10 @@ import { delverFloor } from './index';
  * `DELVER_VERSION` 21 (docs/plans/prisoner.md, Stage 5): the bundled Tuning ships Prisoner Halls on (`delver.floor.prisoners.percent` [80, 40, 33]). A Floor not rolled
  * for one makes no pick and keeps its bytes; of the Floors below only seed 7's Floor 4 is rolled, and it holds one (new `TIER_PINS`). Floors 1, 3, 6 and 9 never
  * are. `noSetPieces` and `noLava` strip it (`noPrisoners`), so their pins hold.
+ *
+ * `DELVER_VERSION` 22 (2026-12-07, the user's call: much more lava than floor): a Lava Bridge's floor is a small island (`ISLAND_HALF`), an apron inside each doorway and
+ * 2 m arms (`ARM_WIDE`). Only the Floors below that hold a Lava Bridge have new `PINS` and `TIER_PINS`; no attempt count moved and every Floor still passes the judge.
+ * `noSetPieces` and `noLava` hold no Lava Bridge, so their pins hold.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(loadTuningData()));
@@ -69,37 +73,37 @@ const FLAT_HALLS_PINS: readonly { seed: number; floor: number; hash: string; pla
  * Floor is byte for byte what it was. Floor 9 is the default Tuning's own (its tier is full length); the shorter tiers are pinned in `TIER_PINS`.
  */
 const PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: '5ad11d02', plan: 'fd9c8409', attempts: 1 },
-  { seed: 1, floor: 3, hash: '41d35788', plan: '009bb1bb', attempts: 1 },
+  { seed: 1, floor: 1, hash: 'ad4d8f05', plan: 'd32344b4', attempts: 1 },
+  { seed: 1, floor: 3, hash: '6590c596', plan: 'e5b1dade', attempts: 1 },
   { seed: 1, floor: 9, hash: '305212b4', plan: 'd77a9c2e', attempts: 1 },
   { seed: 7, floor: 1, hash: 'efefe9c3', plan: 'd53ef83f', attempts: 1 },
   { seed: 7, floor: 3, hash: '9516a0b1', plan: 'a2cb0626', attempts: 1 },
   { seed: 7, floor: 9, hash: '265c6eac', plan: '60f6c9c3', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '4da3678d', plan: 'e047f65d', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '8175ca2d', plan: '5dd008b9', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: 'db93b224', plan: 'a6d4e5fd', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '13672a67', plan: '2d46b297', attempts: 1 },
   { seed: 123456789, floor: 9, hash: 'b3803829', plan: 'a4f5f224', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: 'cf8468c2', plan: '570181ee', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '97052b12', plan: 'ea1c0a74', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '2562ff80', plan: '8d8f0477', attempts: 1 },
   { seed: 4294967295, floor: 9, hash: 'fc0edcfa', plan: 'c5568e46', attempts: 1 },
 ];
 
 /** The default Tuning's shorter Floors (issue #135, `DELVER_VERSION` 9): tier 1's 7 Halls (Floors 1 and 3) and tier 2's 10 (Floors 4 and 6). */
 const TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: '345b6854', plan: 'd3043749', attempts: 1 },
+  { seed: 1, floor: 1, hash: '5ee173ac', plan: 'cb052186', attempts: 1 },
   { seed: 1, floor: 3, hash: '326f6583', plan: '80901c81', attempts: 1 },
-  { seed: 1, floor: 4, hash: '736da4a6', plan: 'afae4fb3', attempts: 1 },
+  { seed: 1, floor: 4, hash: 'ea5195e4', plan: '9527a3ae', attempts: 1 },
   { seed: 1, floor: 6, hash: '14dc1e20', plan: '70010db0', attempts: 1 },
   { seed: 7, floor: 1, hash: 'e3272daf', plan: '3b6513e5', attempts: 2 },
   { seed: 7, floor: 3, hash: '0c2a6220', plan: 'e4da3803', attempts: 2 },
-  { seed: 7, floor: 4, hash: 'a2aa2147', plan: 'fbf05bdc', attempts: 1 }, // DELVER_VERSION 21: holds a Prisoner Hall (docs/plans/prisoner.md, Stage 5)
-  { seed: 7, floor: 6, hash: 'f817639f', plan: '9daf20c1', attempts: 1 },
+  { seed: 7, floor: 4, hash: '1fcf4100', plan: '14b852e1', attempts: 1 }, // DELVER_VERSION 21: holds a Prisoner Hall (docs/plans/prisoner.md, Stage 5)
+  { seed: 7, floor: 6, hash: '914ebf7a', plan: '03aa1311', attempts: 1 },
   { seed: 123456789, floor: 1, hash: '8b0dc7a3', plan: '5b7ace8a', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '0b208b98', plan: '6f3dc52f', attempts: 1 },
-  { seed: 123456789, floor: 4, hash: '6baa63be', plan: '53268319', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '0560b9e9', plan: '7f31cda2', attempts: 1 },
+  { seed: 123456789, floor: 4, hash: 'd189419f', plan: '6e23fc7d', attempts: 1 },
   { seed: 123456789, floor: 6, hash: '1e254a34', plan: '2b9c474a', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: '9689f230', plan: 'bd7be8ed', attempts: 1 },
   { seed: 4294967295, floor: 3, hash: '88816e3f', plan: '2168fa5f', attempts: 1 },
-  { seed: 4294967295, floor: 4, hash: '4f5eceb8', plan: '39c8b953', attempts: 1 },
+  { seed: 4294967295, floor: 4, hash: '82efedac', plan: '4a8965f9', attempts: 1 },
   { seed: 4294967295, floor: 6, hash: 'bb8b22f3', plan: '0769c273', attempts: 1 },
 ];
 
@@ -255,7 +259,7 @@ const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapp
   '7/3': { split: true, pit: false, dais: true, wrapped: false, shaped: true, pillared: false, lava: false, setPiece: false },
   '7/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'spiral' },
   '123456789/1': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'cross' },
-  '123456789/3': { split: true, pit: true, dais: false, wrapped: false, shaped: true, pillared: true, lava: 'trough', setPiece: 'uphill' },
+  '123456789/3': { split: true, pit: true, dais: false, wrapped: false, shaped: true, pillared: true, lava: 'trough', setPiece: 'cross' }, // DELVER_VERSION 22: its Lava Bridge now fits (the island takes in an off-centre doorway's arm)
   '123456789/9': { split: true, pit: true, dais: false, wrapped: false, shaped: true, pillared: true, lava: 'pit', setPiece: 'uphill' },
   '4294967295/1': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'uphill' },
   '4294967295/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'spiral' },

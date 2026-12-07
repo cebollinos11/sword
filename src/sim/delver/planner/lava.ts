@@ -2,7 +2,7 @@
  * `planFloor`'s lava (docs/plans/delver.md, Stages 7d, 7f and 7g): a drawn room's lava pools, the Lava Bridges and the lava pits, rivers and troughs.
  */
 import type { Rect } from '../../../map/source';
-import { CROSS_HALF, doorSpan, DOOR_LANE, DOOR_SIDE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
+import { APRON_DEEP, ARM_WIDE, CROSS_HALF, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, DOOR_LANE, DOOR_SIDE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
 import { floorRects } from '../geometry';
 import { opposite, SIDES } from '../lattice';
 import type { DelverLava } from '../plan';
@@ -43,9 +43,11 @@ function lavaBridges(b: FloorBuilder): void {
 
 /**
  * Hall `h`'s Lava Bridge, or a count in `drops` when it does not fit. It fits a Fight, Empty, Boss or Stairs Hall with no gallery and no feature, both
- * halves at least `CROSS_HALF`, when every held slot's door span lies within the plaza's span along its wall. The plaza is the rolled lava's dry centre
- * square, odd-snapped; an arm runs from each held doorway (its door span across) to the plaza; the rest is lava, but a piece thinner than `LAVA_MIN` on
- * either axis, which stays floor.
+ * halves at least `CROSS_HALF`. Since 2026-12-07 (the user's call: much more lava than floor) its floor is a small dry island round the centre
+ * (`ISLAND_HALF`, or `ISLAND_STAIRS_HALF` in the Hall that holds the Stairs zone or the Entrance's spawns, odd-snapped), an apron `APRON_DEEP` deep inside each held doorway (its
+ * door span wide) and an arm `ARM_WIDE` wide from each doorway's wall to the island, on the even metre nearest the doorway's line (toward the centre
+ * on a tie), so its one row of field dots runs down its middle. The island grows along an axis to take in every arm that reaches it across that
+ * axis. The rest is lava, but a piece thinner than `LAVA_MIN` on either axis, which stays floor.
  */
 function lavaBridge(b: FloorBuilder, h: number): void {
   const { halls, kind, galleryOf, featureOf, drops, hy, lavaOf } = b;
@@ -60,24 +62,34 @@ function lavaBridge(b: FloorBuilder, h: number): void {
     drops.size++;
     return;
   }
-  const plaza: Rect = { x0: oddDown(hall.cx - LAVA_CENTRE), z0: oddDown(hall.cz - LAVA_CENTRE), x1: oddUp(hall.cx + LAVA_CENTRE), z1: oddUp(hall.cz + LAVA_CENTRE) };
-  const arms: { d: number; rect: Rect }[] = [];
-  for (const sl of hall.slots) {
-    if (sl.p === -1) continue;
-    const [a, b] = doorSpan(sl.line);
-    const [p0, p1] = sl.d % 2 === 0 ? [plaza.x0, plaza.x1] : [plaza.z0, plaza.z1];
-    if (a < p0 || b > p1) {
-      drops.doorWalls++;
-      return;
-    }
-    const rect: Rect =
-      sl.d === 0 ? { x0: a, z0: plaza.z1, x1: b, z1: r.z1 }
-      : sl.d === 2 ? { x0: a, z0: r.z0, x1: b, z1: plaza.z0 }
-      : sl.d === 1 ? { x0: plaza.x1, z0: a, x1: r.x1, z1: b }
-      : { x0: r.x0, z0: a, x1: plaza.x0, z1: b };
-    arms.push({ d: sl.d, rect });
+  const half = h === b.stairs || h === b.entrance ? ISLAND_STAIRS_HALF : ISLAND_HALF;
+  const island = { x0: oddDown(hall.cx - half), z0: oddDown(hall.cz - half), x1: oddUp(hall.cx + half), z1: oddUp(hall.cz + half) };
+  // Each held doorway: its apron and its arm's span across (an even metre +- ARM_WIDE / 2).
+  const held = hall.slots.filter((sl) => sl.p !== -1).map((sl) => {
+    const [a, c] = doorSpan(sl.line);
+    const centre = sl.d % 2 === 0 ? hall.cx : hall.cz;
+    const even = sl.line % 2 === 0 ? sl.line : sl.line + (sl.line < centre ? 1 : -1);
+    return { d: sl.d, a, c, u0: even - ARM_WIDE / 2, u1: even + ARM_WIDE / 2 };
+  });
+  for (const e of held) {
+    if (e.d % 2 === 0) [island.x0, island.x1] = [Math.min(island.x0, e.u0), Math.max(island.x1, e.u1)];
+    else [island.z0, island.z1] = [Math.min(island.z0, e.u0), Math.max(island.z1, e.u1)];
   }
-  const rects = floorRects(r, [plaza, ...arms.map((a) => a.rect)])
+  const plaza: Rect = island;
+  const arms = held.map(({ d, a, c, u0, u1 }) => ({
+    d,
+    rect:
+      d === 0 ? { x0: u0, z0: plaza.z1, x1: u1, z1: r.z1 }
+      : d === 2 ? { x0: u0, z0: r.z0, x1: u1, z1: plaza.z0 }
+      : d === 1 ? { x0: plaza.x1, z0: u0, x1: r.x1, z1: u1 }
+      : { x0: r.x0, z0: u0, x1: plaza.x0, z1: u1 },
+    apron:
+      d === 0 ? { x0: a, z0: r.z1 - APRON_DEEP, x1: c, z1: r.z1 }
+      : d === 2 ? { x0: a, z0: r.z0, x1: c, z1: r.z0 + APRON_DEEP }
+      : d === 1 ? { x0: r.x1 - APRON_DEEP, z0: a, x1: r.x1, z1: c }
+      : { x0: r.x0, z0: a, x1: r.x0 + APRON_DEEP, z1: c },
+  }));
+  const rects = floorRects(r, [plaza, ...arms.flatMap((a) => [a.rect, a.apron])])
     .filter((q) => q.x1 - q.x0 >= LAVA_MIN && q.z1 - q.z0 >= LAVA_MIN)
     .sort(byZX);
   if (rects.length === 0) {
@@ -85,8 +97,8 @@ function lavaBridge(b: FloorBuilder, h: number): void {
     return;
   }
   const walls = [0, 1, 2, 3].filter((d) => arms.some((a) => a.d === d)).map((d) => SIDES[d]!);
-  const bridges = arms.map((a) => a.rect).sort(byZX);
-  lavaOf[h] = { kind: 'cross', walls, rects, y: hy(h) - LAVA_DEPTH, bridges, plaza };
+  const sorted = [...arms].sort((p, q) => byZX(p.rect, q.rect));
+  lavaOf[h] = { kind: 'cross', walls, rects, y: hy(h) - LAVA_DEPTH, bridges: sorted.map((a) => a.rect), plaza, aprons: sorted.map((a) => a.apron) };
 }
 
 /**
