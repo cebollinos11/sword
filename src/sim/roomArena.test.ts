@@ -15,7 +15,7 @@ const unflagged = (name: string): TuningData => ({
 
 describe('drawn rooms as Duel maps', () => {
   it('offers every drawn room flagged duel', () => {
-    expect(rooms.map((r) => r.name)).toEqual(['bastion', 'brink', 'caldera', 'chasm', 'colonnade', 'colosseum', 'crossing', 'crucible', 'rafters', 'spire', 'stones', 'well']);
+    expect(rooms.map((r) => r.name)).toEqual(['anvil', 'aqueduct', 'bastion', 'brink', 'caldera', 'cascade', 'chasm', 'colonnade', 'colosseum', 'crossing', 'crucible', 'judgement', 'nave', 'rafters', 'spire', 'stones', 'summit', 'towers', 'well']);
   });
 
   for (const room of rooms) {

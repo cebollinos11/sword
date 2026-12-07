@@ -468,7 +468,7 @@ describe('the judge on Floors with great halls and turning Passages (Stage 7a)',
     expect(boss7.plan.halls[bossHall]!.great).toBe(true);
     const lone = { ...boss7.plan, halls: boss7.plan.halls.map((h, i) => (i === bossHall ? { ...h, great: false } : h)) };
     const reasons = judgePlan(t7, lone, size);
-    expect(reasons).toContain(`rooms: the Boss Hall hall${bossHall} is not a great hall`);
+    expect(reasons).toContain(`rooms: the Boss Hall hall${bossHall} is neither a great hall nor a Boss room`);
     expect(judgeAttempt(tuning7, lone).built).toBeUndefined();
     // With no great halls wanted (the bundled Tuning), neither line is ever written.
     expect(judgePlan(t, { ...good().plan, halls: good().plan.halls.map((h) => ({ ...h, great: false })) }).some((r) => r.includes('great'))).toBe(false);

@@ -1,0 +1,50 @@
+{
+  "name": "anvil",
+  "half": [
+    13,
+    13
+  ],
+  "doorways": {
+    "n": 0,
+    "e": 0,
+    "s": 0,
+    "w": 0
+  },
+  "centre": [
+    0,
+    0
+  ],
+  "island": 5,
+  "duel": true,
+  "boss": true,
+  "brushes": [
+    {"kind":"hole","id":"pool-1","rect":{"x0":-3,"z0":-11,"x1":3,"z1":-9},"y":0},
+    {"kind":"hazard","id":"lava-1","rect":{"x0":-3,"z0":-11,"x1":3,"z1":-9},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-2","rect":{"x0":-3,"z0":-7,"x1":3,"z1":-5},"y":0},
+    {"kind":"hazard","id":"lava-2","rect":{"x0":-3,"z0":-7,"x1":3,"z1":-5},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-3","rect":{"x0":-11,"z0":-3,"x1":-9,"z1":3},"y":0},
+    {"kind":"hazard","id":"lava-3","rect":{"x0":-11,"z0":-3,"x1":-9,"z1":3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-4","rect":{"x0":-7,"z0":-3,"x1":-5,"z1":3},"y":0},
+    {"kind":"hazard","id":"lava-4","rect":{"x0":-7,"z0":-3,"x1":-5,"z1":3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-5","rect":{"x0":5,"z0":-3,"x1":7,"z1":3},"y":0},
+    {"kind":"hazard","id":"lava-5","rect":{"x0":5,"z0":-3,"x1":7,"z1":3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-6","rect":{"x0":9,"z0":-3,"x1":11,"z1":3},"y":0},
+    {"kind":"hazard","id":"lava-6","rect":{"x0":9,"z0":-3,"x1":11,"z1":3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-7","rect":{"x0":-3,"z0":5,"x1":3,"z1":7},"y":0},
+    {"kind":"hazard","id":"lava-7","rect":{"x0":-3,"z0":5,"x1":3,"z1":7},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-8","rect":{"x0":-3,"z0":9,"x1":3,"z1":11},"y":0},
+    {"kind":"hazard","id":"lava-8","rect":{"x0":-3,"z0":9,"x1":3,"z1":11},"y":-4,"hazard":"lava"},
+    {"kind":"platform","id":"step-1","rect":{"x0":-13,"z0":-13,"x1":-9,"z1":-9},"top":2,"material":"metal"},
+    {"kind":"platform","id":"step-2","rect":{"x0":9,"z0":-13,"x1":13,"z1":-9},"top":2,"material":"metal"},
+    {"kind":"platform","id":"step-3","rect":{"x0":-13,"z0":9,"x1":-9,"z1":13},"top":2,"material":"metal"},
+    {"kind":"platform","id":"step-4","rect":{"x0":9,"z0":9,"x1":13,"z1":13},"top":2,"material":"metal"},
+    {"kind":"ramp","id":"ramp-1","rect":{"x0":-9,"z0":11,"x1":-5,"z1":13},"lo":0,"hi":2,"up":"w","material":"metal"},
+    {"kind":"ramp","id":"ramp-2","rect":{"x0":11,"z0":5,"x1":13,"z1":9},"lo":0,"hi":2,"up":"n","material":"metal"},
+    {"kind":"ramp","id":"ramp-3","rect":{"x0":5,"z0":-13,"x1":9,"z1":-11},"lo":0,"hi":2,"up":"e","material":"metal"},
+    {"kind":"ramp","id":"ramp-4","rect":{"x0":-13,"z0":-9,"x1":-11,"z1":-5},"lo":0,"hi":2,"up":"s","material":"metal"},
+    {"kind":"rail","id":"rail-1","a":{"x":-13,"z":9},"b":{"x":-9,"z":9},"y":2,"height":1},
+    {"kind":"rail","id":"rail-2","a":{"x":13,"z":9},"b":{"x":13,"z":13},"y":2,"height":1},
+    {"kind":"rail","id":"rail-3","a":{"x":9,"z":-9},"b":{"x":13,"z":-9},"y":2,"height":1},
+    {"kind":"rail","id":"rail-4","a":{"x":-9,"z":-13},"b":{"x":-9,"z":-9},"y":2,"height":1}
+  ]
+}
