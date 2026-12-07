@@ -15,7 +15,7 @@ import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionContext, ActionHandler, ActionUpdate } from './types';
 
 /** How long (Ticks) a Weapon stays lodged in the victim after a Hit. */
-export const LODGE_TICKS = 18;
+export const LODGE_TICKS = 4;
 
 /**
  * The Motion that animates an Attack in `direction` (one Motion file per Direction). A dual Weapon's (the Twin Swords') off hand plays the
