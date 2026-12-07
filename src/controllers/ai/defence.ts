@@ -24,6 +24,13 @@ const PRESS_AHEAD_LEAD = 10;
  */
 const CHAMBER_SLOP = 4;
 
+/**
+ * The Chamber's reach read, also only with `humanMistakes` (so Easy, Normal and Hard play as they did): it plans a Chamber only
+ * when the attacker, carrying on as seen, stands within its own reach less CHAMBER_INSIDE (m) when the blades are to meet.
+ * An attacker still stepping in from further out is Blocked instead: a Chamber swung at it rarely meets its blade.
+ */
+const CHAMBER_INSIDE = 0.2;
+
 /** Under a Block it means, it slips across the line at this share of its `closeFootwork` (of a walk). */
 const BLOCK_SIDESTEP = 0.5;
 
@@ -283,7 +290,9 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
   if (atk.phase === 'Wind-up' && seen.motionTick < theirs.windUpEnd && own.kind === 'Idle' && !self.air && !self.sheathed && swings && canChamber && ctx.skill.chamberRate > 0) {
     // Their first Release Tick is seen.tick + (windUpEnd + 1 - motionTick); press so the Chamber lands CHAMBER_AT Ticks into it.
     const pressAt = state.tick - ctx.reactionTicks + theirs.windUpEnd + CHAMBER_AT - 1 - seen.motionTick;
-    if (pressAt > state.tick && chance(ctx, ctx.skill.chamberRate)) return plan('Chamber', meets, Math.max(state.tick + 1, pressAt + chamberSlop(ctx)));
+    if (pressAt > state.tick && chamberReach(ctx, self, seen, ctx.reactionTicks + pressAt - state.tick) && chance(ctx, ctx.skill.chamberRate)) {
+      return plan('Chamber', meets, Math.max(state.tick + 1, pressAt + chamberSlop(ctx)));
+    }
   }
   return plan('Block');
 }
@@ -299,6 +308,14 @@ function lateShield(ctx: AiContext, state: SimState, seen: Sighting, raise: numb
   const release = atk.phase === 'Wind-up' ? Math.max(0, windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
   const contact = release + Math.ceil((releaseEnd - windUpEnd) / 3);
   return state.tick + Math.max(1, contact - raise + 1 + Math.floor(random(ctx) * raise));
+}
+
+/** Whether `seen`, carrying on as seen for `ahead` Ticks, stands within its reach less CHAMBER_INSIDE (`humanMistakes` only: otherwise always). */
+function chamberReach(ctx: AiContext, self: FighterState, seen: Sighting, ahead: number): boolean {
+  if (ctx.skill.humanMistakes <= 0) return true;
+  const x = seen.position.x + seen.velocity.x * ahead - self.position.x;
+  const z = seen.position.z + seen.velocity.z * ahead - self.position.z;
+  return Math.hypot(x, z) <= swingReach(ctx, self) - CHAMBER_INSIDE;
 }
 
 /** The Chamber timing error (`CHAMBER_SLOP`) for a Chamber just planned, in Ticks: draws only when it can be a whole Tick. */
