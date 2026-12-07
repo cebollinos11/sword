@@ -201,10 +201,15 @@ describe('the Twin Swords', () => {
     expect(Math.hypot(f.blade.hilt.x - pose.joints.leftHand.x, f.blade.hilt.z - pose.joints.leftHand.z)).toBeLessThan(0.1);
   });
 
-  it('never Throws: the off hand holds a sword', () => {
+  it('never Throws drawn: the off hand holds a sword', () => {
     const run = solo(hold(30, { throw: true }));
     expect(run.states.every((s) => s.fighters[0]!.action.kind !== 'Throw')).toBe(true);
     expect(fighter(run, 29).daggers).toBe(tuning.dagger.count);
+  });
+
+  it('Throws once Sheathed: both swords ride its hips', () => {
+    const run = solo([...hold(1, { sheathe: true }), ...wait(80), ...hold(2, { throw: true })]);
+    expect(run.states.some((s) => s.fighters[0]!.action.kind === 'Throw')).toBe(true);
   });
 
   it('a state saved mid-swing with the off hand restores and re-simulates to the same hash (Rollback)', () => {

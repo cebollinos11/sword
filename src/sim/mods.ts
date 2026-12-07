@@ -2,7 +2,7 @@
  * A Fighter's Mods: its equipped Relics, and a Player's wielded Weapon's effects (docs/plans/loot-rarity.md), folded into one record (docs/plans/dungeon.md). Every place that reads one of
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
-import { hasShield, sizedTuning, type TuningData } from '../tuning';
+import { sizedTuning, type TuningData } from '../tuning';
 import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
@@ -92,11 +92,10 @@ export const MODS_KEYS: readonly RelicEffect[] = RELIC_EFFECTS;
 export const modsOf = (f: Pick<FighterState, 'mods'>): StoredMods => f.mods ?? NO_MODS;
 
 /**
- * How many Throwing Daggers a Fighter holds at most, and starts a Duel with: `dagger.count` and its `mods.daggers` (Bandolier), or none for a
- * shield-bearer, whose off hand holds the shield (it cannot Throw; a kill gives it none back).
+ * How many Throwing Daggers a Fighter holds at most, and starts a Duel with: `dagger.count` and its `mods.daggers` (Bandolier). A shield-bearer
+ * carries them too, though it Throws only while Sheathed (`canThrow`).
  */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'weapons'>, f: Pick<FighterState, 'mods' | 'weapon'>): number =>
-  hasShield(tuning, f.weapon) ? 0 : tuning.dagger.count + modsOf(f).daggers;
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'weapons'>, f: Pick<FighterState, 'mods'>): number => tuning.dagger.count + modsOf(f).daggers;
 
 /** The factor a Fighter's ground walk is multiplied by (its `walkSpeed` Mod; 1 without one). */
 export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.walkSpeed ?? 1;

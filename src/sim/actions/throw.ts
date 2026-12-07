@@ -36,11 +36,11 @@ export function throwTimings(tuning: TuningData, weapon: string): ThrowTimings {
 const play = (action: ThrowAction, tick: number): ActionUpdate => ({ action, motion: { name: THROW_MOTION, tick } });
 
 /**
- * Whether `f` can Throw a Throwing Dagger: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it: it never Throws;
- * a shield-bearer's holds the shield).
+ * Whether `f` can Throw a Throwing Dagger: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it;
+ * a shield-bearer's holds the shield), which every Fighter has while Sheathed (its Weapon rides its body).
  */
-export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon'>, tuning: TuningData): boolean =>
-  f.daggers > 0 && weaponByName(tuning, f.weapon).grip !== 'dual' && !hasShield(tuning, f.weapon);
+export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed'>, tuning: TuningData): boolean =>
+  f.daggers > 0 && (f.sheathed || (weaponByName(tuning, f.weapon).grip !== 'dual' && !hasShield(tuning, f.weapon)));
 
 /** Pressing throw starts a Throw if `canThrow` (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed. */
 export const startThrow: ActionStarter = (f, intent, ctx) => {

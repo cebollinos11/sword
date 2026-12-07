@@ -127,7 +127,13 @@ describe('Recovery Roll', () => {
     expect(faceDown).toBe(true);
   });
 
-  it('never comes for a shield-bearer: it lies its whole Knockdown, however it asks', () => {
+  it('comes for a Sheathed shield-bearer', () => {
+    const s = knockedDown('Sword and Shield');
+    const sheathed = { ...s, fighters: [s.fighters[0]!, { ...s.fighters[1]!, sheathed: true }] };
+    expect(toIdle(sheathed, () => RIGHT).some((st) => kd(st.fighters[1]!)?.phase === 'Roll')).toBe(true);
+  });
+
+  it('never comes for a shield-bearer with its shield drawn: it lies its whole Knockdown, however it asks', () => {
     const shielded = toIdle(knockedDown('Sword and Shield'), () => RIGHT);
     expect(shielded.some((s) => kd(s.fighters[1]!)?.phase === 'Roll')).toBe(false);
     const down = shielded.filter((s) => kd(s.fighters[1]!)?.phase === 'Down' && !s.fighters[1]!.air).length;

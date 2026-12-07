@@ -324,7 +324,7 @@ const ROLL_EITHER = 0.2;
 function recoveryRoll(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, away, base } = m;
   const a = self.action;
-  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || hasShield(ctx.tuning, self.weapon) || !chance(ctx, rollRateTick(ctx.skill.rollRate, ctx.tuning.kick.knockdownTicks))) return null;
+  if (a.kind !== 'Knockdown' || a.phase !== 'Down' || self.air || self.slide || (self.motion.wall ?? 0) > 0 || (hasShield(ctx.tuning, self.weapon) && !self.sheathed) || !chance(ctx, rollRateTick(ctx.skill.rollRate, ctx.tuning.kick.knockdownTicks))) return null;
   const right = rightOf(self.facing);
   const lean = away.x * right.x + away.z * right.z;
   const first: RollSide = Math.abs(lean) < ROLL_EITHER ? (random(ctx) < 0.5 ? 'Left' : 'Right') : lean > 0 ? 'Right' : 'Left';

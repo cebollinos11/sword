@@ -23,11 +23,11 @@ Decisions taken with the user:
 
 - **Form**: a one-handed sword with a shield on the off arm. Name: **Sword and Shield** (`data/weapons/sword-and-shield.json`).
 - **Shield Block**: the Block rule ignores Direction for a shield-bearer, and keeps the facing check at the usual `block.facingHalfAngle` (60°). The front is covered; the flanks and back are not.
-- **No Throw**: the off hand holds the shield, so a shield-bearer cannot Throw (no Throwing Daggers).
+- **No Throw**: the off hand holds the shield, so a shield-bearer cannot Throw while its shield is drawn. It carries Throwing Daggers as anyone does, and Throws them while Sheathed (2026-12-07).
 - **No shield bash**: the shield is defensive only. No new Action.
 - **No shield HP**: the shield never wears out. Heavy Blows and the Block Break are its counter.
 - **Arc**: 60°, like every Block, for now.
-- **No Recovery Roll** (balance, 2026-12-06): a knocked-down shield-bearer cannot roll; it lies its whole `kick.knockdownTicks` (`knockdown.ts`; the AI does not try, `recoveryRoll` in `ai.ts`).
+- **No Recovery Roll** (balance, 2026-12-06): a knocked-down shield-bearer cannot roll while its shield is drawn; it lies its whole `kick.knockdownTicks` (`knockdown.ts`; the AI does not try, `recoveryRoll` in `ai.ts`). Sheathed, it rolls like anyone (2026-12-07).
 - **Every Kick knocks it down** (balance, 2026-12-06): a Kick on a shield-bearer is a Knockdown whether it moves or not (`resolveKick`). This replaces the Bash below, which is removed: no `Bashed` Stagger cause or `KickLanded` outcome. The AI follows: with a shield it answers a Kick by backing out of its reach (`answerKickWithShield`), and against one it Kicks a shield-bearer moving or not, `SHIELD_KICK_RATE` (3) times as readily behind a raised shield (`kicks`).
 
 Proposed in the design discussion (not yet confirmed with the user in detail; tune or revisit at playtest):
