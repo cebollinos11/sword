@@ -114,7 +114,7 @@ export function standingFighter(
     action: IDLE_ACTION,
     motion: IDLE_MOTION,
     ...bladeAndLeg(motionPose(sized, IDLE_MOTION.name, IDLE_MOTION.tick, { position, facing, y }, weapon)),
-    daggers: daggerCapacity(tuning, { weapon }),
+    daggers: daggerCapacity(tuning, {}),
     sheathed: false,
     gait: initialGait(sized, weapon, IDLE_MOTION, { position, facing, y }),
   };

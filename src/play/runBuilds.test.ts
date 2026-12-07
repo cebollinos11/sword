@@ -52,11 +52,9 @@ describe('daggerCapacity', () => {
     expect(daggerCapacity(tuning, { ...f, mods: { ...modsOf(f), daggers: bandolier.effects.daggers! } })).toBe(tuning.dagger.count + bandolier.effects.daggers!);
   });
 
-  it('is none for a shield-bearer, Bandolier or not', () => {
+  it('is the same for a shield-bearer (it Throws them while Sheathed)', () => {
     const f = { ...start().duel.fighters[0]!, weapon: 'Sword and Shield' };
-    expect(daggerCapacity(tuning, f)).toBe(0);
-    const bandolier = tuning.relics.find((r) => r.effects.daggers)!;
-    expect(daggerCapacity(tuning, { ...f, mods: { ...modsOf(f), daggers: bandolier.effects.daggers! } })).toBe(0);
+    expect(daggerCapacity(tuning, f)).toBe(tuning.dagger.count);
   });
 });
 

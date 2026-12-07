@@ -10,8 +10,8 @@
  * A Recovery Roll: lying on the ground with its push over (no Slide) and not propped up against a Wall, a Fighter that asks to roll (Intent `roll`, `move` leaning left or
  * right of its facing) rolls over sideways (Roll, the RecoveryRollLeft or RecoveryRollRight Motion), carried `kick.rollDistance` that way by a
  * Slide (`step.ts`), and rises from the end of it: the Get-up from `kick.rollRiseFrom` seconds in, so the roll also cuts its time down short.
- * It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls: it lies its
- * whole `kick.knockdownTicks` (the shield's cost, docs/plans/sword-and-shield.md).
+ * It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls while its shield is
+ * drawn: it lies its whole `kick.knockdownTicks` (the shield's cost, docs/plans/sword-and-shield.md); Sheathed, it rolls like anyone.
  */
 import { hasShield, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
@@ -75,8 +75,8 @@ export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) 
     case 'Down': {
       // In the air the time lying waits for the ground.
       if (f.air) return { action: { ...a, guard: null }, motion: f.motion };
-      // On the ground with its push over, it can roll away instead of lying on; propped up against a Wall (its Wall Lean), or bearing a shield, it cannot.
-      const side = f.slide || (f.motion.wall ?? 0) > 0 || hasShield(ctx.tuning, f.weapon) ? null : rollSide(f, intent);
+      // On the ground with its push over, it can roll away instead of lying on; propped up against a Wall (its Wall Lean), or bearing a drawn shield, it cannot.
+      const side = f.slide || (f.motion.wall ?? 0) > 0 || (hasShield(ctx.tuning, f.weapon) && !f.sheathed) ? null : rollSide(f, intent);
       if (side) {
         ctx.emit({ type: 'KnockdownPhase', fighter: ctx.fighter, phase: 'Roll' });
         return { action: { kind: 'Knockdown', phase: 'Roll', ticks: 0, guard: null, side }, motion: { name: ROLL_MOTIONS[side], tick: 0 } };

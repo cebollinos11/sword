@@ -1,5 +1,5 @@
 /**
- * The costs of a shield (docs/plans/sword-and-shield.md, section 4): the Block walk, the lowering after a Block, no Chamber, no Throw.
+ * The costs of a shield (docs/plans/sword-and-shield.md, section 4): the Block walk, the lowering after a Block, no Chamber, no Throw while drawn.
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
@@ -101,26 +101,32 @@ describe('Shield: no Chamber', () => {
   });
 });
 
-describe('Shield: no Throw', () => {
-  it('a shield-bearer starts a Duel with no Throwing Daggers', () => {
-    expect(me(fresh(SHIELD)).daggers).toBe(0);
+describe('Shield: no Throw while drawn', () => {
+  it('a shield-bearer starts a Duel with its Throwing Daggers, as anyone', () => {
+    expect(me(fresh(SHIELD)).daggers).toBe(tuning.dagger.count);
     expect(me(fresh(SWORD)).daggers).toBe(tuning.dagger.count);
   });
 
-  it('cannot Throw, even holding daggers', () => {
-    const armed = { ...fresh(SHIELD), fighters: [{ ...me(fresh(SHIELD)), daggers: 3 }] };
-    const s = ticks(armed, 5, { throw: true, throwHeld: true });
+  it('cannot Throw with its shield drawn', () => {
+    const s = ticks(fresh(SHIELD), 5, { throw: true, throwHeld: true });
     expect(me(s).action.kind).not.toBe('Throw');
-    expect(me(s).daggers).toBe(3);
+    expect(me(s).daggers).toBe(tuning.dagger.count);
     expect(s.daggers).toEqual([]);
   });
 
-  it('taking up a shield from a Run\'s Inventory leaves no daggers; taking the sword back up does not refill them', () => {
+  it('Throws once Sheathed: the off hand is free', () => {
+    let s = tick(fresh(SHIELD), { sheathe: true });
+    for (let i = 0; i < 200 && !(me(s).sheathed && me(s).action.kind === 'Idle'); i++) s = tick(s);
+    expect(me(s).sheathed).toBe(true);
+    s = ticks(s, 2, { throw: true });
+    expect(me(s).action.kind).toBe('Throw');
+  });
+
+  it('taking up a shield from a Run\'s Inventory keeps the daggers', () => {
     const f = me(fresh(SWORD));
     const inventory = { weapons: [commonItem(SWORD), commonItem(SHIELD)], relics: [], weapon: 1, equipped: [] };
     const shielded = holdInventory(f, inventory, tuning);
     expect(shielded.weapon).toBe(SHIELD);
-    expect(shielded.daggers).toBe(0);
-    expect(holdInventory(shielded, { ...inventory, weapon: 0 }, tuning).daggers).toBe(0);
+    expect(shielded.daggers).toBe(tuning.dagger.count);
   });
 });
