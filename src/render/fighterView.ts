@@ -785,9 +785,9 @@ function placeSword(m: SwordMeshes, b: BladeTransform, w: WeaponTuning): void {
 
 /**
  * A curved blade, drawn as `segments` boxes from the guard to the tip, each turned along the curve; the last is the tapered point.
- * `curve` is how far (m) the blade has bent sideways by its tip, bending more toward the point: positive toward the edge side (the
- * dagger's, its edge on the inside of the curve), negative away from it (a scimitar's, its edge on the outside, the point sweeping
- * back). A few cm, so the drawing stays close to the Blade Sweep, which is straight.
+ * `curve` is how far (m) the blade has bent sideways by its tip, bending more toward the point: positive toward the edge side (its edge
+ * on the inside of the curve, as a sickle's), negative away from it (the dagger's and a scimitar's, the edge on the outside, the
+ * point sweeping back). A few cm, so the drawing stays close to the Blade Sweep, which is straight.
  */
 interface CurvedBlade {
   /** Where the guard sits, in front of the hand (m), and its size (frame x, y, z). */
@@ -805,8 +805,8 @@ interface CurvedBlade {
   readonly pommel: number;
 }
 
-/** The dagger: a short blade that curves toward the edge side as it tapers evenly to the tip. */
-const DAGGER: CurvedBlade = { guard: 0.04, guardSize: [0.026, 0.02, 0.1], segments: 5, curve: 0.03, width: 0.036, taper: 0.85, taperPower: 1, thickness: 0.011, pommel: 0.026 };
+/** The dagger: a short blade that curves back away from its edge, as a scimitar's does, as it tapers evenly to the tip. */
+const DAGGER: CurvedBlade = { guard: 0.04, guardSize: [0.026, 0.02, 0.1], segments: 5, curve: -0.03, width: 0.036, taper: 0.85, taperPower: 1, thickness: 0.011, pommel: 0.026 };
 /** A scimitar (each of the Twin Swords): a long blade that sweeps back away from its edge, broad until it narrows near the point. */
 const SCIMITAR: CurvedBlade = { guard: 0.07, guardSize: [0.03, 0.025, 0.15], segments: 9, curve: -0.08, width: 0.042, taper: 0.8, taperPower: 3, thickness: 0.012, pommel: 0.028 };
 
