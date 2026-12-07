@@ -130,7 +130,12 @@ describe('the AI against a shield', () => {
     vsAi(difficulty, [weapon, aiWeapon], hold(900, { block: true, direction: 'Overhead' }), 900, { seed, distance });
 
   it('never Feints at a shield in a Block (Expert does at a sword Block)', () => {
-    const feints = (weapon: string) => SEEDS.reduce((n, seed) => n + turtle('Expert', weapon, SWORD, seed).run.events.filter((e) => e.type === 'Feint' && e.fighter === 1 && e.into.kind === 'Attack').length, 0);
+    // Only Feints at it while it is in its Block: a Kick can knock the shield down, and a Fighter on the ground is fair game.
+    const feints = (weapon: string) =>
+      SEEDS.reduce((n, seed) => {
+        const { run } = turtle('Expert', weapon, SWORD, seed);
+        return n + run.events.filter((e) => e.type === 'Feint' && e.fighter === 1 && e.into.kind === 'Attack' && run.states[e.tick]!.fighters[0]!.action.kind === 'Block').length;
+      }, 0);
     expect(feints(SHIELD)).toBe(0);
     expect(feints(SWORD)).toBeGreaterThan(0);
   });
