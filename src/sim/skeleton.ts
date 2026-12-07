@@ -91,6 +91,27 @@ const TOE_LENGTH = 0.14;
 export const TWO_HANDED_POLE: Vec3 = { x: 1, y: -0.5, z: 0.3 };
 
 /**
+ * How far up a planted leg's knee is pulled as well as forward (Fighter-local pole y), by the leg's own slope from hip to ankle
+ * (`dy`, -1 straight down): none on a leg pointing more than `KNEE_LIFT_FROM` down, which every standing, walking or crouching
+ * leg does, so those bend straight forward as they always have; rising to 1 by `KNEE_LIFT_FULL`, a leg stretched out in front
+ * (sitting slumped against a Wall). There forward alone lies almost along the leg, leaving only a sideways sliver of it to bend
+ * toward, which turns each knee inward across the other leg's; the up part lifts the knee over its own leg instead.
+ */
+const KNEE_LIFT_FROM = -0.45;
+const KNEE_LIFT_FULL = -0.25;
+function kneeLift(hipY: number, footY: number, reach: number): number {
+  if (reach < 1e-9) return 0;
+  const dy = (footY - hipY) / reach;
+  return Math.min(1, Math.max(0, (dy - KNEE_LIFT_FROM) / (KNEE_LIFT_FULL - KNEE_LIFT_FROM)));
+}
+
+/** A planted leg's IK, hip to ankle, its knee bending forward (and up, by `kneeLift`). */
+function legIk(hx: number, hy: number, hz: number, fx: number, fy: number, fz: number, s: SkeletonTuning): void {
+  const reach = Math.sqrt((fx - hx) * (fx - hx) + (fy - hy) * (fy - hy) + (fz - hz) * (fz - hz));
+  ik(hx, hy, hz, fx, fy, fz, s.thigh, s.shin, 0, kneeLift(hy, fy, reach), 1);
+}
+
+/**
  * Two-bone IK. Returns [middle joint, end joint]. The end reaches `target`
  * when it is within reach; otherwise the chain points straight at it. The
  * middle joint bends toward `pole`.
@@ -502,17 +523,17 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const leftHipX = pelvisX - halfHipX;
   const leftHipY = pelvisY - halfHipY;
   const leftHipZ = pelvisZ - halfHipZ;
-  // A Motion that owns the right foot (a Kick) sets the ankle itself; otherwise it stands on the ground under the foot. The knees bend forward.
+  // A Motion that owns the right foot (a Kick) sets the ankle itself; otherwise it stands on the ground under the foot. The knees bend forward (and up, for a leg stretched out in front: `kneeLift`).
   const kick = targets.kickFoot;
   if (kick) ik(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s.thigh, s.shin, 0, 0, 1);
-  else ik(rightHipX, rightHipY, rightHipZ, targets.rightFoot.x, groundRight + s.ankleHeight + lift.right, targets.rightFoot.z, s.thigh, s.shin, 0, 0, 1);
+  else legIk(rightHipX, rightHipY, rightHipZ, targets.rightFoot.x, groundRight + s.ankleHeight + lift.right, targets.rightFoot.z, s);
   const rightKneeX = midX;
   const rightKneeY = midY;
   const rightKneeZ = midZ;
   const rightAnkleX = endX;
   const rightAnkleY = endY;
   const rightAnkleZ = endZ;
-  ik(leftHipX, leftHipY, leftHipZ, targets.leftFoot.x, groundLeft + s.ankleHeight + lift.left, targets.leftFoot.z, s.thigh, s.shin, 0, 0, 1);
+  legIk(leftHipX, leftHipY, leftHipZ, targets.leftFoot.x, groundLeft + s.ankleHeight + lift.left, targets.leftFoot.z, s);
   const leftKneeX = midX;
   const leftKneeY = midY;
   const leftKneeZ = midZ;

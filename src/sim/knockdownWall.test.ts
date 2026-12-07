@@ -75,6 +75,18 @@ describe('a Knockdown against a Wall', () => {
     });
   }
 
+  for (const behind of [null, 0.5, 0.7, 0.9, 1.3]) {
+    it(`keeps its knees on their own sides, never crossed, ${behind === null ? 'lying flat' : `sitting against a Wall ${behind} m behind it`}`, () => {
+      for (const f of knockdownTicks(arena(behind))) {
+        const { joints } = fighterPose(f, base);
+        // The Fighter's right, across its body.
+        const side = (p: { x: number; z: number }) => -Math.cos(f.facing) * (p.x - f.position.x) + Math.sin(f.facing) * (p.z - f.position.z);
+        // Apart by more than a knee's width: before, a forward-only knee pole crossed them by 16 cm sitting slumped.
+        expect(side(joints.rightKnee) - side(joints.leftKnee)).toBeGreaterThan(0.05);
+      }
+    });
+  }
+
   it('sits further up the less room it has to recline', () => {
     // Knocked down where it stands (no Slide toward the Wall), to its lean once down.
     const lean = (behind: number): number => {
