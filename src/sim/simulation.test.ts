@@ -11,12 +11,12 @@ import {
   type Intent,
   type SimState,
 } from './index';
-import { loadTuningData } from '../tuning';
+import { loadTuningData, withWeapon } from '../tuning';
 
 const tuning = loadTuningData();
 
-function run(state: SimState, intents: readonly (readonly Intent[])[]): SimState {
-  return intents.reduce((s, tickIntents) => step(s, tickIntents, tuning), state);
+function run(state: SimState, intents: readonly (readonly Intent[])[], t = tuning): SimState {
+  return intents.reduce((s, tickIntents) => step(s, tickIntents, t), state);
 }
 
 /** A scripted Intent sequence: walk forward, then strafe, then stand still. */
@@ -52,8 +52,10 @@ describe('A lone Fighter on the Arena', () => {
   it('solves its Skeleton inside the Tick: the blade walks with the Fighter', () => {
     const forward = Array.from({ length: TICK_RATE }, () => [{ ...IDLE_INTENT, move: { x: 0, z: 1 } }]);
     const still = Array.from({ length: TICK_RATE }, () => [IDLE_INTENT]);
-    const walked = run(createInitialState(tuning, 1), forward).fighters[0]!.blade;
-    const stood = run(createInitialState(tuning, 1), still).fighters[0]!.blade;
+    // Without its walk carry (`walkCarry`), which rocks the hands with the steps.
+    const uncarried = withWeapon(tuning, { walkCarry: undefined });
+    const walked = run(createInitialState(uncarried, 1), forward, uncarried).fighters[0]!.blade;
+    const stood = run(createInitialState(uncarried, 1), still, uncarried).fighters[0]!.blade;
     // The same Idle pose, 2.5 m further along +z.
     for (const key of ['hilt', 'tip'] as const) {
       expect(walked[key].x).toBeCloseTo(stood[key].x, 6);
