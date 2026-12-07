@@ -200,18 +200,18 @@ export class FighterView {
       spike: new THREE.Mesh(cone, steel),
     };
     this.polearm.group.add(this.polearm.shaft, this.polearm.axe, this.polearm.hook, this.polearm.spike);
-    const sledgeHead = sledgeHeadGeometry();
     const sledgeBands = sledgeBandsGeometry();
-    this.owned.push(sledgeHead, sledgeBands);
+    this.owned.push(sledgeBands, { dispose: () => this.hammer.head.geometry.dispose() });
     this.hammer = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
-      head: new THREE.Mesh(sledgeHead, steel),
+      // Built for the Weapon's Head on the first `update` that draws a hammer (`placeHammer`).
+      head: new THREE.Mesh(new THREE.BufferGeometry(), steel),
+      headFor: -1,
       bands: new THREE.Mesh(sledgeBands, dark),
-      langets: [new THREE.Mesh(box, steel), new THREE.Mesh(box, steel)],
       collar: new THREE.Mesh(cylinder, dark),
     };
-    this.hammer.group.add(this.hammer.shaft, this.hammer.head, this.hammer.bands, ...this.hammer.langets, this.hammer.collar);
+    this.hammer.group.add(this.hammer.shaft, this.hammer.head, this.hammer.bands, this.hammer.collar);
     this.staff = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
@@ -667,12 +667,12 @@ interface StaffMeshes {
 interface HammerMeshes {
   readonly group: THREE.Group;
   readonly shaft: THREE.Mesh;
-  /** The forged head, one mesh (`sledgeHeadGeometry`). */
+  /** The forged head and the steel langets down either side of the shaft from it, one mesh (`sledgeHeadGeometry`). */
   readonly head: THREE.Mesh;
+  /** The Head (m) `head`'s geometry was built for: the langets are sized in metres, so a new Head builds it again. */
+  headFor: number;
   /** The two iron bands round the head, one mesh (`sledgeBandsGeometry`). */
   readonly bands: THREE.Mesh;
-  /** The steel straps down either side of the shaft from the head. */
-  readonly langets: readonly [THREE.Mesh, THREE.Mesh];
   readonly collar: THREE.Mesh;
 }
 
@@ -695,20 +695,30 @@ function octagonAlongZ(z0: number, z1: number, r0: number, r1: number): THREE.Bu
   return g;
 }
 
-function mergedSledge(parts: THREE.BufferGeometry[], what: string): THREE.BufferGeometry {
+/** Merge `parts` into one flat-shaded geometry, the octagons (`sectioned`) scaled to the head's cross-section first. */
+function mergedSledge(sectioned: THREE.BufferGeometry[], what: string, rest: THREE.BufferGeometry[] = []): THREE.BufferGeometry {
+  for (const g of sectioned) g.scale(SLEDGE_SECTION[0], SLEDGE_SECTION[1], 1);
+  const parts = [...sectioned, ...rest];
   const merged = mergeGeometries(parts.map((g) => g.toNonIndexed()));
   for (const g of parts) g.dispose();
   if (!merged) throw new Error(`Could not merge the sledge ${what}`);
-  merged.scale(SLEDGE_SECTION[0], SLEDGE_SECTION[1], 1);
   merged.computeVertexNormals();
   return merged;
 }
 
+/** A langet (m): how far it runs down the shaft below the head as a share of the Head, how far it reaches up into the head, its thickness and width, and how far its centre stands off the shaft's axis (flush on the shaft's flats). */
+const LANGET_SHARE = 0.9;
+const LANGET_INTO = 0.01;
+const LANGET_SIZE: readonly [number, number] = [0.006, 0.026];
+const LANGET_SIDE = 0.0235;
+
 /**
- * A sledge hammer's head as one geometry, the Head across (scale it by `head`): a forged octagonal body across the tip, its long axis
- * along the edge, flaring out to a striking face at each end with a bevel round it. It fills the box the blood marks are drawn on.
+ * A sledge hammer's head as one geometry, centred on the head and the Head across (scale it by `head`): a forged octagonal body across
+ * the tip, its long axis along the edge, flaring out to a striking face at each end with a bevel round it, and a langet down each flat
+ * side of the shaft below it (sized in metres for this `head`, so one draw holds all the hammer's steel). The head fills the box the
+ * blood marks are drawn on.
  */
-function sledgeHeadGeometry(): THREE.BufferGeometry {
+function sledgeHeadGeometry(head: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [octagonAlongZ(-SLEDGE_BODY, 0, 0.94, 1.02), octagonAlongZ(0, SLEDGE_BODY, 1.02, 0.94)];
   for (const side of [1, -1]) {
     const flare = octagonAlongZ(SLEDGE_BODY, SLEDGE_FLARE, 0.94, 1.12);
@@ -716,7 +726,14 @@ function sledgeHeadGeometry(): THREE.BufferGeometry {
     if (side < 0) for (const g of [flare, bevel]) g.rotateY(Math.PI);
     parts.push(flare, bevel);
   }
-  return mergedSledge(parts, 'head');
+  // The langets, in the head's units: from LANGET_INTO up inside the head's bottom down to LANGET_SHARE of the Head below it.
+  const reach = (LANGET_SHARE * head + LANGET_INTO) / head;
+  const langets = [1, -1].map((side) => {
+    const g = new THREE.BoxGeometry(LANGET_SIZE[0] / head, reach, LANGET_SIZE[1] / head);
+    g.translate((side * LANGET_SIDE) / head, -0.5 + LANGET_INTO / head - reach / 2, 0);
+    return g;
+  });
+  return mergedSledge(parts, 'head', langets);
 }
 
 /** The two iron bands round the sledge head where its body meets the flares, a little proud of it (scale it by `head`). */
@@ -941,15 +958,14 @@ function placeHammer(m: HammerMeshes, b: BladeTransform, w: WeaponTuning): void 
   // The shaft stops in the middle of the head: the head's top is below the tip, so running on to it would poke out through the top.
   const top = len - head / 2;
   placeInFrame(m.shaft, (top - w.gripLength) / 2, 0, [0.02, top + w.gripLength, 0.02]);
+  if (m.headFor !== head) {
+    m.head.geometry.dispose();
+    m.head.geometry = sledgeHeadGeometry(head);
+    m.headFor = head;
+  }
   placeInFrame(m.head, len - head / 2, 0, [head, head, head]);
   placeInFrame(m.bands, len - head / 2, 0, [head, head, head]);
-  const langet = head * 0.9;
-  const side = 0.0235;
-  m.langets.forEach((mesh, k) => {
-    placeInFrame(mesh, len - head - langet / 2 + 0.01, 0, [0.006, langet + 0.02, 0.026]);
-    mesh.position.addScaledVector(xAxis, k === 0 ? side : -side);
-  });
-  placeInFrame(m.collar, len - head - langet - 0.02, 0, [0.026, 0.05, 0.026]);
+  placeInFrame(m.collar, len - head - LANGET_SHARE * head - 0.02, 0, [0.026, 0.05, 0.026]);
 }
 
 const linkTurn = new THREE.Quaternion();
