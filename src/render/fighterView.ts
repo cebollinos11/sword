@@ -677,10 +677,10 @@ interface HammerMeshes {
 }
 
 /**
- * A sledge head's cross-section (frame x, y) as shares of the head's size: an octagon of radius 1 scaled by these is as thick and
- * tall as the old block's body, and the flared faces come out to its full size.
+ * A sledge head's cross-section (frame x, y) as shares of the head's size: at the eye (an octagon of radius 1.02, its flats 0.942 out)
+ * the head is the box the blood marks are drawn on, `head * 0.85` thick and `head` tall; the flared faces stand a little proud of it.
  */
-const SLEDGE_SECTION: readonly [number, number] = [0.37, 0.43];
+const SLEDGE_SECTION: readonly [number, number] = [0.451, 0.531];
 /** Where along the head (frame z, as a share of the Head) the body ends, the flare ends and the bevelled face ends. */
 const SLEDGE_BODY = 0.78;
 const SLEDGE_FLARE = 1.02;
@@ -711,8 +711,8 @@ function mergedSledge(parts: THREE.BufferGeometry[], what: string): THREE.Buffer
 function sledgeHeadGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [octagonAlongZ(-SLEDGE_BODY, 0, 0.94, 1.02), octagonAlongZ(0, SLEDGE_BODY, 1.02, 0.94)];
   for (const side of [1, -1]) {
-    const flare = octagonAlongZ(SLEDGE_BODY, SLEDGE_FLARE, 0.94, 1.18);
-    const bevel = octagonAlongZ(SLEDGE_FLARE, SLEDGE_FACE, 1.18, 0.9);
+    const flare = octagonAlongZ(SLEDGE_BODY, SLEDGE_FLARE, 0.94, 1.12);
+    const bevel = octagonAlongZ(SLEDGE_FLARE, SLEDGE_FACE, 1.12, 0.88);
     if (side < 0) for (const g of [flare, bevel]) g.rotateY(Math.PI);
     parts.push(flare, bevel);
   }
