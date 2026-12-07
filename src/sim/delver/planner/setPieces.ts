@@ -64,7 +64,7 @@ function roomClear(b: FloorBuilder, h: number, rect: Rect): boolean {
  * other lava, shape or pillar.
  */
 export function placeSetPieces(b: FloorBuilder): void {
-  const { t, tier, halls, roomAt, drops, gallery, pick, byWeight } = b;
+  const { t, tier, halls, drops, gallery, pick, byWeight } = b;
   b.feat = halls.map(() => null);
   const feat = b.feat;
   b.crossRes = new Array<boolean>(halls.length).fill(false);
@@ -75,6 +75,8 @@ export function placeSetPieces(b: FloorBuilder): void {
     halls.forEach((hall, h) => {
       const forced = gallery ? gallery.pieces[h] ?? null : undefined;
       if (forced === null || b.prisonerRes[h]) return;
+      // 2026-12-07: the hinted Boss Hall takes a Boss-preferred room when one fits (it rolls no percent and no kind), else it is rolled as any Hall.
+      if (h === b.bossHint && !hall.great && placeRoom(b, h, (room) => room.boss === true)) return;
       if (forced === undefined && pick(h, SALT.setPiece, 100) >= setP) return;
       const want = forced ? forced.kind : SET_PIECE_KINDS[byWeight(h, SALT.setPieceKind, [sw.cross, sw.uphill, sw.spiral, sw.room])]!;
       if (want === 'cross') {
@@ -88,22 +90,8 @@ export function placeSetPieces(b: FloorBuilder): void {
       const r = hall.rect;
       const held = (d: number) => hall.slots.some((sl) => sl.d === d && sl.p !== -1);
       if (want === 'room') {
-        // Stage 7g: each (room, frame) that fits, then a room picked evenly among those with a fitting frame, then one of its frames. The Hall takes the frame's size.
-        const fits = t.drawnRooms.map((room) => (forced && room.name !== forced.room ? [] : ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null)));
-        const rooms = t.drawnRooms.flatMap((_, k) => (fits[k]!.length > 0 ? [k] : []));
-        if (rooms.length === 0) {
-          drops.fit = (drops.fit ?? 0) + 1;
-          return;
-        }
-        const k = rooms[pick(h, SALT.roomPick, rooms.length)]!;
-        const frame = fits[k]![pick(h, SALT.roomFrame, fits[k]!.length)]!;
-        const room = t.drawnRooms[k]!;
-        const framed = framedRoom(room, frame);
-        const fit = roomFits(b, h, room, frame)!;
-        const high = Math.max(0, ...Object.values(framed.doorways), ...framed.brushes.map((b) => (b.kind === 'platform' ? Math.ceil(b.top / LEVEL_RISE) : b.kind === 'ramp' ? Math.ceil(b.hi / LEVEL_RISE) : 0)));
-        hall.rect = fit.rect;
-        roomAt[h] = [k, frame];
-        feat[h] = { kind: 'room', room, frame, lifts: framed.doorways, high, shift: fit.shift };
+        // Stage 7g: a room picked evenly among those with a fitting frame. A Boss-preferred room (2026-12-07) only in the gallery or the hinted Boss Hall.
+        if (!placeRoom(b, h, (room) => (forced ? room.name === forced.room : room.boss !== true))) drops.fit = (drops.fit ?? 0) + 1;
         return;
       }
       if (want === 'uphill') {
@@ -130,6 +118,28 @@ export function placeSetPieces(b: FloorBuilder): void {
       }
     });
   }
+}
+
+/**
+ * Stage 7g: Hall `h` takes a drawn room among those `allowed`: each (room, frame) that fits, then a room picked evenly among those with a fitting
+ * frame, then one of its frames. The Hall takes the frame's size. Returns false, changing nothing, when none fits.
+ */
+function placeRoom(b: FloorBuilder, h: number, allowed: (room: DrawnRoom) => boolean): boolean {
+  const { t, halls, roomAt, feat, pick } = b;
+  const hall = halls[h]!;
+  const fits = t.drawnRooms.map((room) => (allowed(room) ? ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null) : []));
+  const rooms = t.drawnRooms.flatMap((_, k) => (fits[k]!.length > 0 ? [k] : []));
+  if (rooms.length === 0) return false;
+  const k = rooms[pick(h, SALT.roomPick, rooms.length)]!;
+  const frame = fits[k]![pick(h, SALT.roomFrame, fits[k]!.length)]!;
+  const room = t.drawnRooms[k]!;
+  const framed = framedRoom(room, frame);
+  const fit = roomFits(b, h, room, frame)!;
+  const high = Math.max(0, ...Object.values(framed.doorways), ...framed.brushes.map((r) => (r.kind === 'platform' ? Math.ceil(r.top / LEVEL_RISE) : r.kind === 'ramp' ? Math.ceil(r.hi / LEVEL_RISE) : 0)));
+  hall.rect = fit.rect;
+  roomAt[h] = [k, frame];
+  feat[h] = { kind: 'room', room, frame, lifts: framed.doorways, high, shift: fit.shift };
+  return true;
 }
 
 /** Counts, once the plan is done, the set pieces a Hall kept though its kind should not have taken one (`drops.fallback`, `drops.kind`). */

@@ -121,7 +121,9 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
   if (t.great.count[1] > 0) {
     const great = plan.halls.filter((h) => h.great).length;
     if (great < t.great.count[0] || great > t.great.count[1]) out.push(`rooms: ${great} great halls, ${t.great.count[0]} to ${t.great.count[1]} wanted`);
-    for (const h of plan.halls) if (h.kind === 'Boss' && !h.great) out.push(`rooms: the Boss Hall ${h.id} is not a great hall`);
+    // 2026-12-07: or it holds a Boss-preferred drawn room (`planFloor` tried that first).
+    const bossRoom = (h: DelverHall) => h.feature?.kind === 'room' && t.drawnRooms.some((r) => r.boss && r.name === (h.feature as { name: string }).name);
+    for (const h of plan.halls) if (h.kind === 'Boss' && !h.great && !bossRoom(h)) out.push(`rooms: the Boss Hall ${h.id} is neither a great hall nor a Boss room`);
   }
   const levels = new Set(plan.halls.map((h) => h.level)).size;
   if (levels < t.levels.min) out.push(`levels: ${levels} Hall level${levels === 1 ? '' : 's'}, at least ${t.levels.min} wanted`);

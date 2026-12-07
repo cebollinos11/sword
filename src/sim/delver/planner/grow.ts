@@ -66,14 +66,14 @@ export function placeHalls(b: FloorBuilder): void {
   const start = gallery ? gallery.path[0]! : pick(0, SALT.start, cells);
   const startGreat = boss && G >= 1;
   b.startGreat = startGreat;
-  if (startGreat) {
+  if (startGreat && !b.bossRoom) {
     const k: 'x' | 'z' = pick(0, SALT.greatAxis, 2) === 0 ? 'x' : 'z';
     const next = k === 'x' ? ((start % cols) + 1 < cols ? start + 1 : start - 1) : Math.floor(start / cols) + 1 < rows ? start + cols : start - cols;
     placeGreat(b, Math.min(start, next), k);
   } else {
     place(b, start);
   }
-  const wanted = startGreat ? G - 1 : G;
+  const wanted = startGreat && !b.bossRoom ? G - 1 : G;
   let greatPlaced = 0;
   for (let step = 1; halls.length < t.rooms; step++) {
     const near: { h: number; s: number; d: number; c1: number }[] = [];

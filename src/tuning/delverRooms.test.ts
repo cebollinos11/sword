@@ -30,6 +30,18 @@ describe('parseRoom (docs/plans/delver.md, Stage 7g)', () => {
     expect(() => parse({ ...base, duel: 'yes' })).toThrow(/duel/);
   });
 
+  it('reads and writes the Boss preference (2026-12-07), true or left out, on a room that may be a Boss Hall', () => {
+    expect(FIXTURE_ROOM.boss).toBeUndefined();
+    expect('boss' in serializeRoom(FIXTURE_ROOM)).toBe(false);
+    const boss = parse({ ...base, boss: true });
+    expect(boss.boss).toBe(true);
+    expect(serializeRoom(boss).boss).toBe(true);
+    expect(parse(serializeRoom(boss))).toEqual(boss);
+    expect(() => parse({ ...base, boss: false })).toThrow(/boss.*true, or left out/);
+    expect(() => parse({ ...base, boss: true, kinds: ['Fight', 'Stairs'] })).toThrow(/boss.*Boss kind/);
+    expect(loadTuningData().delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name)).toEqual(['anvil', 'judgement', 'nave']);
+  });
+
   it('reads and writes a lava island (2026-12-07): from ISLAND_HALF, at least ISLAND_STAIRS_HALF when the room may hold the Stairs zone, under LAVA_CENTRE', () => {
     const fight = { ...base, kinds: ['Fight', 'Empty'] };
     const r = parse({ ...fight, island: 3 });

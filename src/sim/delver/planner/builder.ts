@@ -111,8 +111,10 @@ export class FloorBuilder {
   readonly passages: WorkPassage[] = [];
   /** A Hall holding a drawn room (Stage 7g) has taken the room's size: its rect is its reach. */
   readonly roomAt: (number[] | null)[] = [];
-  /** A Boss Floor with great halls wanted started with one (Hall 0, the Boss Hall). */
+  /** A Boss Floor with great halls wanted started with Hall 0, the Boss Hall: a great hall, or with `bossRoom` an ordinary Hall. */
   startGreat = false;
+  /** 2026-12-07: a Boss Floor with great halls wanted starts with an ordinary Hall 0 (still the Boss Hall) that tries a Boss-preferred room; every great hall goes elsewhere. */
+  bossRoom = false;
   private readonly rectCache: (Rect | undefined)[];
 
   // placeSetPieces, pickGalleries, pickFeatures, setLevels: what each Hall holds, one entry per Hall.
@@ -140,6 +142,8 @@ export class FloorBuilder {
   /** docs/plans/prisoner.md: the Prisoner Hall's cage (`choosePrisoner`), undefined for every other Hall. */
   cageOf: ({ cage: Rect; wall: Side } | undefined)[] = [];
   bossHall = false;
+  /** 2026-12-07: the Hall the first of a Boss Floor's two plans made the Boss Hall, which prefers a Boss-preferred drawn room (`placeSetPieces`); -1: none. */
+  bossHint = -1;
   inLine: number[] = [];
   isInLine: boolean[] = [];
 

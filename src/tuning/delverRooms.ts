@@ -50,6 +50,11 @@ export interface DrawnRoom {
    * (`APRON_DEEP` deep) instead of its lane. Absent: 7d's rules.
    */
   readonly island?: number;
+  /**
+   * Preferred for a Boss Hall (2026-12-07): a Boss Floor's Boss Hall takes such a room when one fits (`placeSetPieces`), and no other Hall takes one
+   * (the Set Piece Gallery still shows it). Absent: an ordinary room.
+   */
+  readonly boss?: true;
 }
 
 /** A room's 8 frames: frame f is mirrored (x negated) when f >= 4, then turned a quarter counter-clockwise (seen from above) f % 4 times. */
@@ -190,6 +195,11 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
   if (o.duel !== undefined && o.duel !== true) fail(`${at}.duel`, `true, or left out, got ${JSON.stringify(o.duel)}`);
   const duel = o.duel === true;
 
+  // Preferred for a Boss Hall: `true`, or left out. Such a room must be able to serve as one.
+  if (o.boss !== undefined && o.boss !== true) fail(`${at}.boss`, `true, or left out, got ${JSON.stringify(o.boss)}`);
+  const boss = o.boss === true;
+  if (boss && !kinds.includes('Boss')) fail(`${at}.boss`, 'a Boss-preferred room must list the Boss kind');
+
   // A lava room's dry island: a whole number of metres from ISLAND_HALF (a centre marker keeps LAVA_KEEP) up to LAVA_CENTRE, or left out; at least
   // ISLAND_STAIRS_HALF when the room may hold the Stairs zone (a Stairs or Boss Hall).
   let island: number | undefined;
@@ -319,15 +329,15 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
   }
 
   // A Block stands from the floor to the room's ceiling, whatever `top` the file gives it.
-  return { name: name as string, half, doorways, centre, kinds, brushes: brushes.map((b) => (b.kind === 'block' ? { ...b, top } : b)), top, ...(duel ? { duel: true as const } : {}), ...(island !== undefined ? { island } : {}) };
+  return { name: name as string, half, doorways, centre, kinds, brushes: brushes.map((b) => (b.kind === 'block' ? { ...b, top } : b)), top, ...(duel ? { duel: true as const } : {}), ...(island !== undefined ? { island } : {}), ...(boss ? { boss: true as const } : {}) };
 }
 
 const sameRect = (a: Rect, b: Rect): boolean => a.x0 === b.x0 && a.z0 === b.z0 && a.x1 === b.x1 && a.z1 === b.z1;
 
-/** A room as its file holds it (`parseRoom` reads it back): `kinds` left out when it is all four, `duel` when it is not one, `top` left out (it is derived). */
+/** A room as its file holds it (`parseRoom` reads it back): `kinds` left out when it is all four, `duel` and `boss` when it is not one, `top` left out (it is derived). */
 export function serializeRoom(room: DrawnRoom): Record<string, unknown> {
   const all = room.kinds.length === ROOM_KINDS.length;
-  return { name: room.name, half: [...room.half], doorways: { ...room.doorways }, centre: [...room.centre], ...(all ? {} : { kinds: [...room.kinds] }), ...(room.duel ? { duel: true } : {}), ...(room.island !== undefined ? { island: room.island } : {}), brushes: room.brushes };
+  return { name: room.name, half: [...room.half], doorways: { ...room.doorways }, centre: [...room.centre], ...(all ? {} : { kinds: [...room.kinds] }), ...(room.duel ? { duel: true } : {}), ...(room.island !== undefined ? { island: room.island } : {}), ...(room.boss ? { boss: true } : {}), brushes: room.brushes };
 }
 
 /** Each raw room (`delver.drawnRooms`, the bundled files in file order) by `parseRoom`, each name once. */

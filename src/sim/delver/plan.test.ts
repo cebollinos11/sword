@@ -2276,6 +2276,34 @@ describe('set pieces (Stage 7f)', () => {
   });
 });
 
+describe('Boss-preferred rooms (2026-12-07)', () => {
+  const shipped = loadTuningData();
+  const bossFloors = Array.from({ length: shipped.delver.tiers * shipped.delver.floorsPerTier }, (_, f) => f + 1).filter((f) => isBossFloor(shipped.delver, f));
+  const planOf = (tuning: typeof shipped, seed: number, floor: number) =>
+    planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));
+  const isBossRoom = (tuning: typeof shipped, h: DelverHall) => h.feature?.kind === 'room' && tuning.delver.floor.drawnRooms.find((r) => r.name === (h.feature as { name: string }).name)?.boss === true;
+  const plans = Array.from({ length: 60 }, (_, s) => s + 1).flatMap((seed) => [...bossFloors, 1, 2].map((floor) => ({ seed, floor, p: planOf(shipped, seed, floor) })));
+
+  it('a Boss Hall takes one often, and no other Hall ever does', () => {
+    const boss = plans.filter((x) => isBossFloor(shipped.delver, x.floor));
+    const held = boss.filter((x) => x.p.halls.some((h) => h.kind === 'Boss' && isBossRoom(shipped, h)));
+    expect(held.length).toBeGreaterThan(boss.length / 3);
+    for (const { p } of plans) for (const h of p.halls) if (isBossRoom(shipped, h)) expect(h.kind).toBe('Boss');
+  });
+
+  it('with the fixture marked, it stands only in Boss Halls, in many of them; unmarked, it stands in other Halls too', () => {
+    const marked = withFixtureRoom(shipped, [{ ...FIXTURE_ROOM, boss: true }]);
+    const plain = withFixtureRoom(shipped);
+    const seeds = Array.from({ length: 40 }, (_, s) => s + 1);
+    const on = (tuning: typeof shipped) => seeds.flatMap((seed) => bossFloors.map((floor) => planOf(tuning, seed, floor)));
+    const m = on(marked);
+    const roomed = m.flatMap((p) => p.halls.filter((h) => h.feature?.kind === 'room'));
+    expect(roomed.every((h) => h.kind === 'Boss')).toBe(true);
+    expect(roomed.length).toBeGreaterThan(m.length / 3);
+    expect(on(plain).some((p) => p.halls.some((h) => h.feature?.kind === 'room' && h.kind !== 'Boss'))).toBe(true);
+  });
+});
+
 describe('drawn rooms (Stage 7g)', () => {
   const on = onlySetPiece(withFixtureRoom(noSetPieces(loadTuningData())), 'room');
   const planOf = (tuning: typeof on, seed: number, floor: number, drops?: SetPieceDrops) =>

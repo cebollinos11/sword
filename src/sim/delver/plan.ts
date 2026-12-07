@@ -289,7 +289,7 @@ export function onlyPrisoner(tuning: TuningData): TuningData {
 /** The Set Piece Gallery's lattice is at most this many columns wide, snaking back and forth over as many rows as it needs. */
 const GALLERY_COLS = 5;
 /** The most set pieces one gallery Floor holds: more would snake past the field's edge (5 rows of 36 m), so the rest go on the next Floor. */
-export const GALLERY_FLOOR_PIECES = 8;
+export const GALLERY_FLOOR_PIECES = 6;
 const galleryCache = new WeakMap<DelverFloorTuning, Map<number, DelverFloorTuning>>();
 
 /** Every set piece the Set Piece Gallery shows, in order: a Lava Bridge, an Uphill, a Spiral, then each drawn room in file order. */
@@ -569,8 +569,52 @@ export function lavaDry(hall: DelverHall, keep: number): Rect[] {
  * most the gaps allow, unless great halls are wanted: then Hall 0 is a great hall and the Boss Hall), and adds `markers.boss`; with it false the plan has no Boss key anywhere.
  */
 export function planFloor(t: DelverFloorTuning, seed: number, floor: number, attempt: number, boss = false, tier = 1, drops: SetPieceDrops = noDrops()): FloorPlan {
+  // Boss-preferred rooms (2026-12-07). With great halls wanted, a Boss Floor's Boss Hall is Hall 0, a great hall, which no drawn room takes: so
+  // the Floor first tries Hall 0 as an ordinary Hall that takes a Boss-preferred room (`bossRoom`, every great hall placed elsewhere), and keeps
+  // that plan when the room fit. Else (and with no great halls) the Boss Hall is known only at step 7, after the set pieces: the Floor plans once
+  // to learn it, then again with that Hall hinted (`placeSetPieces`), and keeps the second plan when the hinted Hall is still the Boss Hall, else
+  // the first. Only the kept plan's drops are counted. With no Boss-preferred room (or in the gallery), one plan as before.
+  if (!boss || t.gallery || !t.drawnRooms.some((r) => r.boss)) return planOnce(t, seed, floor, attempt, boss, tier, drops, -1, false);
+  const holds = (p: FloorPlan, h: number) => {
+    const f = p.halls[h]?.feature;
+    return p.halls[h]?.kind === 'Boss' && f?.kind === 'room' && t.drawnRooms.some((r) => r.boss && r.name === f.name);
+  };
+  if (t.great.count[1] > 0) {
+    const d0 = noDrops();
+    const tried = planOnce(t, seed, floor, attempt, boss, tier, d0, 0, true);
+    if (tried.stairs === 0 && holds(tried, 0)) {
+      addDrops(drops, d0);
+      return tried;
+    }
+  }
+  const d1 = noDrops();
+  const first = planOnce(t, seed, floor, attempt, boss, tier, d1, -1, false);
+  const hint = first.stairs;
+  let kept = first;
+  let kd = d1;
+  if (first.halls[hint]?.kind === 'Boss' && !first.halls[hint]!.great) {
+    const d2 = noDrops();
+    const second = planOnce(t, seed, floor, attempt, boss, tier, d2, hint, false);
+    if (second.stairs === hint && second.halls[hint]?.kind === 'Boss') {
+      kept = second;
+      kd = d2;
+    }
+  }
+  addDrops(drops, kd);
+  return kept;
+}
+
+/** Adds every count of `from` into `into`. */
+function addDrops(into: SetPieceDrops, from: SetPieceDrops): void {
+  for (const k of Object.keys(from) as (keyof SetPieceDrops)[]) into[k] = (into[k] ?? 0) + (from[k] ?? 0);
+}
+
+/** One plan of `planFloor`; `bossHint` is the Hall that prefers a Boss-preferred drawn room (-1: none); `bossRoom`, a Boss Floor's Hall 0 placed as an ordinary Hall. */
+function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: number, boss: boolean, tier: number, drops: SetPieceDrops, bossHint: number, bossRoom: boolean): FloorPlan {
   // 1 and 2: the lattice, and the Halls' sizes on it (`FloorBuilder`).
   const b = new FloorBuilder(t, seed, floor, attempt, boss, tier, drops);
+  b.bossHint = bossHint;
+  b.bossRoom = bossRoom;
   placeHalls(b); // 3: the Halls and the spanning tree
   reservePrisoner(b); // 3a, docs/plans/prisoner.md
   placeSetPieces(b); // 3a'

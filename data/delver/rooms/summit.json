@@ -1,0 +1,38 @@
+{
+  "name": "summit",
+  "half": [
+    13,
+    13
+  ],
+  "doorways": {
+    "n": 3,
+    "e": 0,
+    "s": 0,
+    "w": 0
+  },
+  "centre": [
+    0,
+    -2
+  ],
+  "duel": true,
+  "brushes": [
+    {"kind":"platform","id":"step-1","rect":{"x0":-9,"z0":3,"x1":9,"z1":5},"top":2,"material":"cobble"},
+    {"kind":"platform","id":"step-2","rect":{"x0":-9,"z0":5,"x1":-7,"z1":13},"top":2,"material":"cobble"},
+    {"kind":"platform","id":"step-3","rect":{"x0":-7,"z0":5,"x1":7,"z1":7},"top":4,"material":"stone"},
+    {"kind":"platform","id":"step-4","rect":{"x0":5,"z0":7,"x1":7,"z1":13},"top":4,"material":"stone"},
+    {"kind":"platform","id":"step-5","rect":{"x0":7,"z0":9,"x1":9,"z1":13},"top":4,"material":"stone"},
+    {"kind":"platform","id":"height-6","rect":{"x0":-5,"z0":7,"x1":5,"z1":13},"top":6,"material":"marble"},
+    {"kind":"platform","id":"height-7","rect":{"x0":-7,"z0":11,"x1":-5,"z1":13},"top":6,"material":"marble"},
+    {"kind":"ramp","id":"ramp-1","rect":{"x0":-9,"z0":-1,"x1":-7,"z1":3},"lo":0,"hi":2,"up":"n","material":"stone"},
+    {"kind":"platform","id":"ramp-base-2","rect":{"x0":7,"z0":5,"x1":9,"z1":9},"top":2,"material":"stone"},
+    {"kind":"ramp","id":"ramp-2","rect":{"x0":7,"z0":5,"x1":9,"z1":9},"lo":2,"hi":4,"up":"n","material":"stone"},
+    {"kind":"platform","id":"ramp-base-3","rect":{"x0":-7,"z0":7,"x1":-5,"z1":11},"top":4,"material":"stone"},
+    {"kind":"ramp","id":"ramp-3","rect":{"x0":-7,"z0":7,"x1":-5,"z1":11},"lo":4,"hi":6,"up":"n","material":"stone"},
+    {"kind":"block","id":"pillar-1","rect":{"x0":-9,"z0":-9,"x1":-7,"z1":-7},"top":8,"material":"stone"},
+    {"kind":"block","id":"pillar-2","rect":{"x0":7,"z0":-9,"x1":9,"z1":-7},"top":8,"material":"stone"},
+    {"kind":"rail","id":"rail-1","a":{"x":-7,"z":3},"b":{"x":9,"z":3},"y":2,"height":1},
+    {"kind":"rail","id":"rail-2","a":{"x":-9,"z":3},"b":{"x":-9,"z":13},"y":2,"height":1},
+    {"kind":"rail","id":"rail-3","a":{"x":-7,"z":5},"b":{"x":7,"z":5},"y":4,"height":1},
+    {"kind":"rail","id":"rail-4","a":{"x":-7,"z":5},"b":{"x":-7,"z":7},"y":4,"height":1}
+  ]
+}
