@@ -1496,7 +1496,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
     for (const t of starts(states, 1)) {
       // The Intent pressed on Tick t - 1 (as memory[t - 1] had it before) started it.
       const beat = memory[t - 1]!.beat;
-      if (!beat) continue;
+      // Only a swing on its beat uses the beat up; one for another reason (an opening, say a Knockdown) keeps it.
+      if (!beat || JSON.stringify(memory[t]!.beat) === JSON.stringify(beat)) continue;
       expect(beat.timed).toBe(true);
       // At most the pace of Pressure (2.5 times its aggression) spent on that Tick.
       expect(beat.done + 2.5 * skilled.aggression!, `Attack at ${t}`).toBeGreaterThanOrEqual(beat.need);

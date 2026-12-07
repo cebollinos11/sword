@@ -13,9 +13,10 @@ function vs(opponent: ReturnType<typeof dummyController>, a: Track, ticks: numbe
 
 describe('Test opponent: Dummy', () => {
   it('never moves, attacks or blocks, so every Attack lands', () => {
-    const a: Track = DIRECTIONS.flatMap((d) => [...wait(70 + 2 * LODGE_TICKS), ...attack(d)]); // a landed swing is lodged for LODGE_TICKS, so space the swings out
+    const held = LODGE_TICKS + (tuning.fighter.hitStop?.hit ?? 0); // a landed swing is frozen by Hit-stop, then lodged for LODGE_TICKS
+    const a: Track = DIRECTIONS.flatMap((d) => [...wait(70 + 2 * held), ...attack(d)]); // so space the swings out
     const tough = { ...tuning, fighter: { ...tuning.fighter, maxHp: 1000 } }; // the swings are spaced so far apart that four would otherwise kill it
-    const run = runControllers(tough, createInitialState(tough, 1, duelPlacements(DISTANCE)), [scriptedController(a), dummyController()], a.reduce((n, s) => n + s.ticks, 0) + 100 + 2 * LODGE_TICKS);
+    const run = runControllers(tough, createInitialState(tough, 1, duelPlacements(DISTANCE)), [scriptedController(a), dummyController()], a.reduce((n, s) => n + s.ticks, 0) + 100 + 2 * held);
     const start = run.states[0]!.fighters[1]!.position;
     expect(run.events.filter((e) => e.type === 'Hit' && e.defender === 1)).toHaveLength(DIRECTIONS.length);
     expect(run.events.some((e) => e.type === 'Block')).toBe(false);
