@@ -33,20 +33,20 @@
  *     `galleries` also checks each wrap Deck's centre as it does the first Deck's.
  *
  *  9. `lava` (plan-only, after `features`): lava only on a Fight, Empty, Boss or Stairs Hall that is a rect with no gallery, feature, solid or pillar; each lava rect inside its
- *     Hall's rect, at least `LAVA_MIN` across, sharing no interior with another, on odd metres, at the Hall's y less `LAVA_DEPTH`, and out of the centre square +- `LAVA_CENTRE`; every
+ *     Hall's rect, at least `LAVA_MIN` across, sharing no interior with another, on odd metres, at the Hall's y less `LAVA_DEPTH`, and out of the centre square +- `LAVA_CENTRE` (a Lava Bridge's island and a drawn room's `island` instead, 2026-12-07); every
  *     marker in the Hall (the Stairs zone as a rect) at least `LAVA_KEEP` from every rect (squared distance, no square root); every held slot's lane `LAVA_LANE` from every rect, but a
  *     river's lanes on its bank wall, whose doorway +- 0.5 m lies inside one bridge; by kind, a river's rects, bridges and wall-end floor gaps tile one band from wall to wall (lava and
  *     bridge alternating, each bridge at least `BRIDGE_MIN`, the band beyond the centre square and its bank at least `RIVER_BANK`), a pit is one rect with its bands `LAVA_BAND` (its
  *     centre side `2 * LAVA_CENTRE`) and the Hall's centre in that band's middle, each trough lies against one of its (one or two, opposite) walls; and every Warband home (a post and the
- *     Boss post) keeps a full column Squad's reach (its widest place from the post, no trigonometry) and 1 m from every rect (only when the Battle Tuning is given).
+ *     Boss post) but on an island keeps a full column Squad's reach (its widest place from the post, no trigonometry) and 1 m from every rect (only when the Battle Tuning is given).
  * 10. `lavaWalk` (after `tiers`): at each lava rect's centre the ground under the Hall's floor is lava `LAVA_DEPTH` down (the Hole and the Hazard compiled), and the field to the
  *     Hall's centre reads at the point 1 m inside each doorway and, on a river, at each bridge's centre.
  * 11. `setPieces` (plan-only, after `lava`): an Uphill or a Spiral on no great hall, and on the Entrance or the Treasure Hall only when no other leaf (or Hall off the main path)
  *     could take it; an Uphill's doors on its end walls only, its landings `UPHILL_FOOT` and `UPHILL_TOP` deep against them, its one Ramp from the low landing up to the high one no
  *     steeper than `MAX_SLOPE` and the full width, the three filling its rect, its centre in the high landing's middle; a Spiral's five Ramps and five landings chained up from the
  *     well (each Ramp `LEDGE_WIDE` wide along a wall, open on its inner side, no steeper than `MAX_SLOPE`; each landing a half level over the last), each door off the well on its landing's
- *     span, and no marker within 2 m of the ledge; a Lava Bridge's Hall at least `CROSS_HALF` a half, its plaza holding the centre square, each arm from a wall to the plaza at least
- *     `BRIDGE_MIN` wide, and each held doorway +- 0.5 m on an arm. Every edge on an odd metre. (The `lava` rule still runs on a Lava Bridge: its rects, markers and Warband homes.)
+ *     span, and no marker within 2 m of the ledge; a Lava Bridge's Hall at least `CROSS_HALF` a half, its island (`plaza`) holding the centre square +- `ISLAND_HALF` (`ISLAND_STAIRS_HALF` in the
+ *     Stairs or Entrance Hall), each arm from a wall to the island exactly `ARM_WIDE` wide inside its apron (`APRON_DEEP` deep against the wall), and each held doorway +- 0.5 m on an apron. Every edge on an odd metre. (The `lava` rule still runs on a Lava Bridge: its rects, markers and Warband homes.)
  * 12. `setPieceWalk` (after `lavaWalk`): the field to a set-piece Hall's centre reads 1 m inside each doorway, at each Spiral landing's and Uphill landing's centre (and, by
  *     `lavaWalk`, on each arm); no Wall along a Spiral Ramp's open edge rises more than a step over it; each Lava Bridge arm is floor with lava beside it.
  *
@@ -66,7 +66,7 @@ import { floorNear } from '../levels';
 import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
-import { CROSS_HALF, hallBase, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
+import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
 import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
@@ -256,23 +256,33 @@ function judgeSetPieces(plan: FloorPlan): string[] {
     const lava = h.lava;
     if (lava?.kind === 'cross') {
       const plaza = lava.plaza;
-      const centre: Rect = { x0: h.cx - LAVA_CENTRE, z0: h.cz - LAVA_CENTRE, x1: h.cx + LAVA_CENTRE, z1: h.cz + LAVA_CENTRE };
+      const aprons = lava.aprons ?? [];
+      const half = k === plan.markers.stairs.hall || k === plan.markers.spawns[0]?.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF;
+      const centre: Rect = { x0: h.cx - half, z0: h.cz - half, x1: h.cx + half, z1: h.cz + half };
       if (r.x1 - r.x0 < 2 * CROSS_HALF || r.z1 - r.z0 < 2 * CROSS_HALF) out.push(`setPieces: ${h.id}'s Lava Bridge is on a Hall under ${CROSS_HALF} m a half`);
       if (!plaza || !inside(centre, plaza) || !oddRect(plaza)) {
-        out.push(`setPieces: ${h.id}'s Lava Bridge's plaza does not hold its centre square on odd metres`);
+        out.push(`setPieces: ${h.id}'s Lava Bridge's island does not hold its centre square (+- ${half} m) on odd metres`);
         continue;
       }
+      if (aprons.length !== lava.bridges.length) out.push(`setPieces: ${h.id}'s Lava Bridge has ${aprons.length} aprons for ${lava.bridges.length} arms`);
       const reach = (b: Rect, d: Side) => (d === 'n' ? eq(b.z1, r.z1) && eq(b.z0, plaza.z1) : d === 's' ? eq(b.z0, r.z0) && eq(b.z1, plaza.z0) : d === 'e' ? eq(b.x1, r.x1) && eq(b.x0, plaza.x1) : eq(b.x0, r.x0) && eq(b.x1, plaza.x0));
+      const against = (q: Rect, d: Side) => (d === 'n' ? eq(q.z1, r.z1) : d === 's' ? eq(q.z0, r.z0) : d === 'e' ? eq(q.x1, r.x1) : eq(q.x0, r.x0));
+      const deep = (q: Rect, d: Side) => (d === 'n' || d === 's' ? q.z1 - q.z0 : q.x1 - q.x0);
       lava.bridges.forEach((b, n) => {
         const d = (['n', 'e', 's', 'w'] as const).find((w) => reach(b, w));
-        if (!d) out.push(`setPieces: ${h.id}'s arm ${n} does not run from a wall to the plaza`);
-        else if (span(b, d)[1] - span(b, d)[0] < BRIDGE_MIN - 1e-9) out.push(`setPieces: ${h.id}'s arm ${n} is ${m(span(b, d)[1] - span(b, d)[0])} m wide, ${BRIDGE_MIN} wanted`);
+        if (!d) out.push(`setPieces: ${h.id}'s arm ${n} does not run from a wall to the island`);
+        else {
+          if (!eq(span(b, d)[1] - span(b, d)[0], ARM_WIDE)) out.push(`setPieces: ${h.id}'s arm ${n} is ${m(span(b, d)[1] - span(b, d)[0])} m wide, ${ARM_WIDE} wanted`);
+          const a = aprons[n];
+          if (!a || !against(a, d) || !eq(deep(a, d), APRON_DEEP) || span(a, d)[0] > span(b, d)[0] + 1e-9 || span(a, d)[1] < span(b, d)[1] - 1e-9) out.push(`setPieces: ${h.id}'s apron ${n} is not ${APRON_DEEP} m deep against its arm's wall, round its arm`);
+        }
         if (!oddRect(b)) out.push(`setPieces: ${h.id}'s arm ${n} has an edge on the field's dots`);
+        if (aprons[n] && !oddRect(aprons[n]!)) out.push(`setPieces: ${h.id}'s apron ${n} has an edge on the field's dots`);
       });
       for (const e of ends) {
         if (e.hall !== k) continue;
         const [d0, d1] = span(e.q.rect, e.wall);
-        if (!lava.bridges.some((b) => reach(b, e.wall) && span(b, e.wall)[0] <= d0 - 0.5 + 1e-9 && span(b, e.wall)[1] >= d1 + 0.5 - 1e-9)) out.push(`setPieces: ${e.p.id}'s doorway into ${h.id} is not on an arm`);
+        if (!aprons.some((a) => against(a, e.wall) && span(a, e.wall)[0] <= d0 - 0.5 + 1e-9 && span(a, e.wall)[1] >= d1 + 0.5 - 1e-9)) out.push(`setPieces: ${e.p.id}'s doorway into ${h.id} is not on an apron`);
       }
     }
   }
@@ -626,12 +636,15 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     }
     const named = lava.rects.map((rect, n) => ({ id: lavaId(h, n), rect }));
     if (!eq(lava.y, h.y - LAVA_DEPTH)) out.push(`lava: ${h.id}'s lava is at ${m(lava.y)}, ${m(h.y - LAVA_DEPTH)} wanted`);
-    const centre: Rect = { x0: h.cx - LAVA_CENTRE, z0: h.cz - LAVA_CENTRE, x1: h.cx + LAVA_CENTRE, z1: h.cz + LAVA_CENTRE };
+    // The dry square round the centre: `LAVA_CENTRE`, but a Lava Bridge's island and a lava room's `island` (2026-12-07), which are smaller.
+    const dryHalf = lava.kind === 'cross' ? (k === plan.markers.stairs.hall || k === plan.markers.spawns[0]?.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF) : h.feature?.kind === 'room' && h.feature.island !== undefined ? h.feature.island : LAVA_CENTRE;
+    const islanded = dryHalf < LAVA_CENTRE;
+    const centre: Rect = { x0: h.cx - dryHalf, z0: h.cz - dryHalf, x1: h.cx + dryHalf, z1: h.cz + dryHalf };
     for (const [n, q] of named.entries()) {
       if (!inside(q.rect, r)) out.push(`lava: ${q.id} is not inside ${h.id}`);
       if (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
       if (![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
-      if (overlap(q.rect, centre)) out.push(`lava: ${q.id} is within ${LAVA_CENTRE} m of ${h.id}'s centre`);
+      if (overlap(q.rect, centre)) out.push(`lava: ${q.id} is within ${dryHalf} m of ${h.id}'s centre`);
       for (const o of named.slice(n + 1)) if (overlap(q.rect, o.rect)) out.push(`lava: ${q.id} overlaps ${o.id}`);
     }
     // Every marker standing in the Hall keeps `LAVA_KEEP` from every rect (the Stairs zone as a rect).
@@ -640,20 +653,29 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
       const close = (rect: Rect) => (mk.kind === 'stairs' ? rectGap2(rect, plan.markers.stairs.zone) : pointGap2(rect, mk.x, mk.z)) < keep2;
       for (const q of named) if (close(q.rect)) out.push(`lava: ${mk.name} is within ${m(LAVA_KEEP)} m of ${q.id}`);
     }
-    // Every Warband home (a post, the Boss post) keeps its full column's reach and 1 m from every rect.
-    if (battle) {
+    // Every Warband home (a post, the Boss post) keeps its full column's reach and 1 m from every rect; not on an island, which is smaller (its Soldiers' places over the lava move in).
+    if (battle && !islanded) {
       const home = (1 + reach) * (1 + reach);
       for (const mk of mks) {
         if (mk.hall !== k || (mk.kind !== 'post' && mk.kind !== 'boss')) continue;
         for (const q of named) if (pointGap2(q.rect, mk.x, mk.z) < home) out.push(`lava: ${mk.name}'s Formation (reach ${m(reach)} m) comes within 1 m of ${q.id}`);
       }
     }
-    // Every held slot's lane keeps `LAVA_LANE` from every rect, but a river's lanes on its bank wall and every lane of a Lava Bridge, whose doorway +- 0.5 m lies inside one bridge (an arm).
+    // Every held slot's lane keeps `LAVA_LANE` from every rect, but a river's lanes on its bank wall, whose doorway +- 0.5 m lies inside one bridge; a Lava Bridge's
+    // lanes (each on an apron, the `setPieces` rule's); and a lava room's with an island, whose doorway +- 0.5 m, `APRON_DEEP` deep, is clear of every rect.
     const bank = lava.kind === 'river' ? lava.walls[0] : undefined;
     for (const e of ends) {
       if (e.hall !== k) continue;
       const { lane, span } = slotLane(h, e.q, e.wall);
-      if (e.wall === bank || lava.kind === 'cross') {
+      if (lava.kind === 'cross') continue;
+      if (drawn && islanded) {
+        const w = e.wall;
+        const [a, b] = [span[0] - 0.5, span[1] + 0.5];
+        const apron: Rect = w === 'n' ? { x0: a, z0: r.z1 - APRON_DEEP, x1: b, z1: r.z1 } : w === 's' ? { x0: a, z0: r.z0, x1: b, z1: r.z0 + APRON_DEEP } : w === 'e' ? { x0: r.x1 - APRON_DEEP, z0: a, x1: r.x1, z1: b } : { x0: r.x0, z0: a, x1: r.x0 + APRON_DEEP, z1: b };
+        for (const q of named) if (overlap(apron, q.rect)) out.push(`lava: ${e.p.id}'s doorway into ${h.id} is not clear of ${q.id}`);
+        continue;
+      }
+      if (e.wall === bank) {
         const along = (b: Rect): [number, number] => (e.wall === 'n' || e.wall === 's' ? [b.x0, b.x1] : [b.z0, b.z1]);
         if (!lava.bridges.some((b) => along(b)[0] <= span[0] - 0.5 + 1e-9 && along(b)[1] >= span[1] + 0.5 - 1e-9)) out.push(`lava: ${e.p.id}'s doorway into ${h.id} is not on a bridge`);
         continue;
@@ -1063,11 +1085,15 @@ function judgeBridgeArms({ battle, field, out }: FieldJudge, h: DelverHall, lava
   const r = h.rect;
   const mid = (q: Rect) => ({ x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2 });
   lava.bridges.forEach((b, n) => {
-    const c = mid(b);
-    const under = groundBelow(field.arena, c.x, c.z, h.y + stepUp);
+    const under0 = mid(b);
+    const under = groundBelow(field.arena, under0.x, under0.z, h.y + stepUp);
     if (!under || deadly(field.arena.walk[under.surface]!) || Math.abs(under.y - h.y) > 1e-6) out.push(`setPieceWalk: ${h.id}'s arm ${n} is not floor`);
-    // Beside it, across its run: lava on at least one side.
+    // Beside it, across its run, at the middle of its run past its apron: lava on at least one side (an arm whose island reaches its apron has none to judge).
     const runsX = eq(b.x0, r.x0) || eq(b.x1, r.x1);
+    const a = lava.aprons?.[n];
+    const past: Rect = !a ? b : eq(b.x0, r.x0) ? { ...b, x0: a.x1 } : eq(b.x1, r.x1) ? { ...b, x1: a.x0 } : eq(b.z0, r.z0) ? { ...b, z0: a.z1 } : { ...b, z1: a.z0 };
+    if (past.x1 - past.x0 <= 1e-9 || past.z1 - past.z0 <= 1e-9) return;
+    const c = mid(past);
     const beside = runsX ? [[c.x, b.z0 - 1], [c.x, b.z1 + 1]] : [[b.x0 - 1, c.z], [b.x1 + 1, c.z]];
     const lavaAt = (x: number, z: number) => {
       const g = groundBelow(field.arena, x, z, h.y + stepUp);

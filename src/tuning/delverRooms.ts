@@ -11,7 +11,7 @@
  * Pure: whole metres only, every list in file order.
  */
 import { parseBrush, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../map/source';
-import { CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
+import { APRON_DEEP, CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, ISLAND_HALF, ISLAND_STAIRS_HALF, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
 import { array, record, TuningDataError } from './validate';
 
 /** The Hall kinds a drawn room may serve: never the Entrance, a Rest or the Treasure (Stage 7f's rule). */
@@ -45,6 +45,11 @@ export interface DrawnRoom {
   readonly top: number;
   /** Offered as a Duel map too (`room:<name>`, `sim/roomArena.ts`), its doorways walled up. The Floor generator ignores it. */
   readonly duel?: true;
+  /**
+   * A lava room's dry island (2026-12-07): its lava keeps only this far (m) from the centre instead of `LAVA_CENTRE`, and only out of each doorway's apron
+   * (`APRON_DEEP` deep) instead of its lane. Absent: 7d's rules.
+   */
+  readonly island?: number;
 }
 
 /** A room's 8 frames: frame f is mirrored (x negated) when f >= 4, then turned a quarter counter-clockwise (seen from above) f % 4 times. */
@@ -185,6 +190,16 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
   if (o.duel !== undefined && o.duel !== true) fail(`${at}.duel`, `true, or left out, got ${JSON.stringify(o.duel)}`);
   const duel = o.duel === true;
 
+  // A lava room's dry island: a whole number of metres from ISLAND_HALF (a centre marker keeps LAVA_KEEP) up to LAVA_CENTRE, or left out; at least
+  // ISLAND_STAIRS_HALF when the room may hold the Stairs zone (a Stairs or Boss Hall).
+  let island: number | undefined;
+  if (o.island !== undefined) {
+    const v = o.island;
+    const least = kinds.includes('Stairs') || kinds.includes('Boss') ? ISLAND_STAIRS_HALF : ISLAND_HALF;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < least || v >= LAVA_CENTRE) fail(`${at}.island`, `a whole number of metres from ${least}${least === ISLAND_STAIRS_HALF ? ' (the room may hold the Stairs zone)' : ''} to under ${LAVA_CENTRE}, or left out, got ${JSON.stringify(v)}`);
+    island = v as number;
+  }
+
   // The Brushes, by the Map Source's own parser on a whole-metre grid; every height a whole metre (lava at -LAVA_DEPTH only).
   const level = (v: number, a: string): number => {
     if (!Number.isInteger(v) || v < -LAVA_DEPTH) fail(a, `a whole metre at or above ${-LAVA_DEPTH}, got ${v}`);
@@ -259,17 +274,21 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
   const keep: Rect = { x0: centre[0] - CENTRE_CLEAR, z0: centre[1] - CENTRE_CLEAR, x1: centre[0] + CENTRE_CLEAR, z1: centre[1] + CENTRE_CLEAR };
   if (keep.x0 < -hw || keep.x1 > hw || keep.z0 < -hd || keep.z1 > hd) fail(`${at}.centre`, `at least ${CENTRE_CLEAR} m from every wall`);
   brushes.forEach((b) => {
+    // A lava pool of a room with an island is the island's rule's.
+    if (island !== undefined && (b.kind === 'hole' || b.kind === 'hazard') && b.y <= 0) return;
     const f = brushFootprint(b);
     if (f.x0 < keep.x1 && keep.x0 < f.x1 && f.z0 < keep.z1 && keep.z0 < f.z1) fail(`${at}.centre`, `at least ${CENTRE_CLEAR} m from every Brush, but ${b.id} is nearer`);
   });
   if (roomFloorAt(room0, centre[0], centre[1]) !== 0) fail(`${at}.centre`, 'on the room\'s floor (y 0)');
 
   // Lava (7d's rules, which the judge holds a Floor's lava to): no pool within LAVA_CENTRE of the centre (the Stairs zone, the pedestals and the Warband stand
-  // round it), and every pool LAVA_LANE clear of each doorway's lane (the doorway, DOOR_SIDE and DOOR_SHIFT each side, DOOR_LANE deep).
-  const square: Rect = { x0: centre[0] - LAVA_CENTRE, z0: centre[1] - LAVA_CENTRE, x1: centre[0] + LAVA_CENTRE, z1: centre[1] + LAVA_CENTRE };
+  // round it), and every pool LAVA_LANE clear of each doorway's lane (the doorway, DOOR_SIDE and DOOR_SHIFT each side, DOOR_LANE deep). With an island, no pool
+  // within `island` of the centre, and every pool out of each doorway's apron (the doorway, DOOR_SHIFT and 0.5 m each side, APRON_DEEP deep).
+  const dryHalf = island ?? LAVA_CENTRE;
+  const square: Rect = { x0: centre[0] - dryHalf, z0: centre[1] - dryHalf, x1: centre[0] + dryHalf, z1: centre[1] + dryHalf };
   const lanes = SIDES.filter((s) => doorways[s] !== undefined).map((s) => {
-    const w = passage / 2 + DOOR_SIDE + DOOR_SHIFT + LAVA_LANE;
-    const deep = DOOR_LANE + LAVA_LANE;
+    const w = island === undefined ? passage / 2 + DOOR_SIDE + DOOR_SHIFT + LAVA_LANE : passage / 2 + DOOR_SHIFT + 0.5;
+    const deep = island === undefined ? DOOR_LANE + LAVA_LANE : APRON_DEEP;
     const r: Rect = s === 'n' ? { x0: -w, z0: hd - deep, x1: w, z1: hd } : s === 's' ? { x0: -w, z0: -hd, x1: w, z1: -hd + deep } : s === 'e' ? { x0: hw - deep, z0: -w, x1: hw, z1: w } : { x0: -hw, z0: -w, x1: -hw + deep, z1: w };
     return { s, r };
   });
@@ -291,12 +310,16 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
   }
   for (const b of brushes) {
     if (b.kind !== 'hazard') continue;
-    if (cross(b.rect, square)) fail(`${at}.brushes (${b.id})`, `a lava pool keeps ${LAVA_CENTRE} m from the centre (the Stairs zone, the pedestals and the Warband stand round it)`);
-    for (const l of lanes) if (cross(b.rect, l.r)) fail(`${at}.brushes (${b.id})`, `a lava pool keeps ${LAVA_LANE} m from the ${l.s} doorway's lane (${DOOR_LANE} m deep, the doorway and ${DOOR_SIDE + DOOR_SHIFT} m each side)`);
+    if (cross(b.rect, square)) fail(`${at}.brushes (${b.id})`, `a lava pool keeps ${dryHalf} m from the centre (the Stairs zone, the pedestals and the Warband stand round it)`);
+    for (const l of lanes) {
+      if (!cross(b.rect, l.r)) continue;
+      if (island === undefined) fail(`${at}.brushes (${b.id})`, `a lava pool keeps ${LAVA_LANE} m from the ${l.s} doorway's lane (${DOOR_LANE} m deep, the doorway and ${DOOR_SIDE + DOOR_SHIFT} m each side)`);
+      fail(`${at}.brushes (${b.id})`, `a lava pool keeps out of the ${l.s} doorway's apron (${APRON_DEEP} m deep, the doorway and ${DOOR_SHIFT + 0.5} m each side)`);
+    }
   }
 
   // A Block stands from the floor to the room's ceiling, whatever `top` the file gives it.
-  return { name: name as string, half, doorways, centre, kinds, brushes: brushes.map((b) => (b.kind === 'block' ? { ...b, top } : b)), top, ...(duel ? { duel: true as const } : {}) };
+  return { name: name as string, half, doorways, centre, kinds, brushes: brushes.map((b) => (b.kind === 'block' ? { ...b, top } : b)), top, ...(duel ? { duel: true as const } : {}), ...(island !== undefined ? { island } : {}) };
 }
 
 const sameRect = (a: Rect, b: Rect): boolean => a.x0 === b.x0 && a.z0 === b.z0 && a.x1 === b.x1 && a.z1 === b.z1;
@@ -304,7 +327,7 @@ const sameRect = (a: Rect, b: Rect): boolean => a.x0 === b.x0 && a.z0 === b.z0 &
 /** A room as its file holds it (`parseRoom` reads it back): `kinds` left out when it is all four, `duel` when it is not one, `top` left out (it is derived). */
 export function serializeRoom(room: DrawnRoom): Record<string, unknown> {
   const all = room.kinds.length === ROOM_KINDS.length;
-  return { name: room.name, half: [...room.half], doorways: { ...room.doorways }, centre: [...room.centre], ...(all ? {} : { kinds: [...room.kinds] }), ...(room.duel ? { duel: true } : {}), brushes: room.brushes };
+  return { name: room.name, half: [...room.half], doorways: { ...room.doorways }, centre: [...room.centre], ...(all ? {} : { kinds: [...room.kinds] }), ...(room.duel ? { duel: true } : {}), ...(room.island !== undefined ? { island: room.island } : {}), brushes: room.brushes };
 }
 
 /** Each raw room (`delver.drawnRooms`, the bundled files in file order) by `parseRoom`, each name once. */

@@ -30,6 +30,33 @@ describe('parseRoom (docs/plans/delver.md, Stage 7g)', () => {
     expect(() => parse({ ...base, duel: 'yes' })).toThrow(/duel/);
   });
 
+  it('reads and writes a lava island (2026-12-07): from ISLAND_HALF, at least ISLAND_STAIRS_HALF when the room may hold the Stairs zone, under LAVA_CENTRE', () => {
+    const fight = { ...base, kinds: ['Fight', 'Empty'] };
+    const r = parse({ ...fight, island: 3 });
+    expect(r.island).toBe(3);
+    expect(serializeRoom(r).island).toBe(3);
+    expect(parse(serializeRoom(r))).toEqual(r);
+    expect(FIXTURE_ROOM.island).toBeUndefined();
+    expect('island' in serializeRoom(FIXTURE_ROOM)).toBe(false);
+    expect(() => parse({ ...fight, island: 2 })).toThrow(/island.*from 3 to under 6/);
+    expect(() => parse({ ...fight, island: 6 })).toThrow(/island/);
+    expect(() => parse({ ...fight, island: 3.5 })).toThrow(/island/);
+    expect(() => parse({ ...base, island: 3 })).toThrow(/island.*from 5 \(the room may hold the Stairs zone\)/);
+    expect(parse({ ...base, island: 5 }).island).toBe(5);
+  });
+
+  it('holds a room with an island to its island and its doorways\' aprons, not 7d\'s square and lanes (the shipped brink and chasm)', () => {
+    const t = loadTuningData();
+    const brink = t.delver.floor.drawnRooms.find((d) => d.name === 'brink')!;
+    expect(brink.island).toBe(3);
+    const raw = serializeRoom(brink) as { brushes: Record<string, unknown>[] } & Record<string, unknown>;
+    // A pool pushed into the centre's island, or into the north doorway's apron, is refused.
+    const into = (rect: Record<string, number>) => ({ ...raw, brushes: [...raw.brushes, { kind: 'hole', id: 'x', rect, y: 0 }, { kind: 'hazard', id: 'x-lava', rect, y: -4, hazard: 'lava' }] });
+    expect(() => parse(into({ x0: -3, z0: 1, x1: -1, z1: 3 }))).toThrow(/keeps 3 m from the centre/);
+    // (the doorway's own floor check, which covers most of the apron, may refuse it first)
+    expect(() => parse(into({ x0: 1, z0: 7, x1: 3, z1: 9 }))).toThrow(/out of the n doorway's apron|doorways\.n: the floor/);
+  });
+
   it.each([
     ['a bad name', { ...base, name: 'a b' }, /name/],
     ['a half outside halfSize', { ...base, half: [15, 9] }, /half\[0\].*halfSize/],

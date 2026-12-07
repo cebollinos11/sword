@@ -15,7 +15,7 @@ import {
   DAIS_DEPTH, DAIS_HALF, DAIS_RISE, DAIS_STEP, DAIS_STEP_HALF, type DelverDais,
   hallBase, PIT_LONG, PIT_RIM, PIT_WIDE, SPLIT_CUT, STEP_WIDTH, TIER_MIN, type DelverStep,
   passagePieces, planFloor, SALT, STAIRS_HALF, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece,
-  CROSS_HALF, doorSpan, LEDGE_WIDE, onlySetPiece, SET_PIECE_KINDS, setPieceOf, SPIRAL_FOOT, SPIRAL_HALF, spiralGeometry, spiralOrder, UPHILL_FOOT, UPHILL_TOP, uphillGeometry,
+  APRON_DEEP, ARM_WIDE, CROSS_HALF, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, onlySetPiece, SET_PIECE_KINDS, setPieceOf, SPIRAL_FOOT, SPIRAL_HALF, spiralGeometry, spiralOrder, UPHILL_FOOT, UPHILL_TOP, uphillGeometry,
   type DelverSpiral, type DelverUphill, type SetPieceDrops, type SetPieceKind, noDrops,
 } from './plan';
 
@@ -2171,29 +2171,38 @@ describe('set pieces (Stage 7f)', () => {
     }
   });
 
-  it('a Lava Bridge: the plaza holds the centre square, an arm from each held doorway to it, the rest lava on odd metres, the arms\' walls in n, e, s, w order', () => {
+  it('a Lava Bridge (2026-12-07): a small island holds the centre square, a 2 m arm and an apron for each held doorway, the rest lava on odd metres, the arms\' walls in n, e, s, w order', () => {
     for (const { p, h, i, lava } of crosses()) {
       const r = h.rect;
       const plaza = lava.plaza!;
-      expect(plaza).toEqual(R(oddDown(h.cx - LAVA_CENTRE), oddDown(h.cz - LAVA_CENTRE), oddUp(h.cx + LAVA_CENTRE), oddUp(h.cz + LAVA_CENTRE)));
+      const half = i === p.markers.stairs.hall || i === p.markers.spawns[0]!.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF;
+      expect(within(R(h.cx - half, h.cz - half, h.cx + half, h.cz + half), plaza)).toBe(true);
       expect(Math.min(r.x1 - r.x0, r.z1 - r.z0)).toBeGreaterThanOrEqual(2 * CROSS_HALF);
       expect(lava.y).toBe(h.y - LAVA_DEPTH);
       const ends = endsAt(p, i);
       expect(lava.bridges.length).toBe(ends.length);
+      expect(lava.aprons!.length).toBe(ends.length);
       expect(lava.walls).toEqual((['n', 'e', 's', 'w'] as Side[]).filter((d) => ends.some((e) => e.wall === d)));
       for (const e of ends) {
-        const arm = lava.bridges.find((b) => (e.wall === 'n' ? b.z1 === r.z1 : e.wall === 's' ? b.z0 === r.z0 : e.wall === 'e' ? b.x1 === r.x1 : b.x0 === r.x0))!;
-        expect(arm).toBeDefined();
-        const [a, b] = along(arm, e.wall);
-        expect(a <= e.span[0] - 0.5 && b >= e.span[1] + 0.5).toBe(true);
-        expect(b - a).toBeGreaterThanOrEqual(BRIDGE_MIN);
-        // From its wall to the plaza.
+        const onWall = (q: Rect) => (e.wall === 'n' ? q.z1 === r.z1 : e.wall === 's' ? q.z0 === r.z0 : e.wall === 'e' ? q.x1 === r.x1 : q.x0 === r.x0);
+        // Its apron: on its wall, round the doorway +- 0.5 m (a great hall may hold two doorways on one wall).
+        const n = lava.aprons!.findIndex((q) => onWall(q) && along(q, e.wall)[0] <= e.span[0] - 0.5 && along(q, e.wall)[1] >= e.span[1] + 0.5);
+        expect(n).toBeGreaterThanOrEqual(0);
+        const arm = lava.bridges[n]!;
+        const apron = lava.aprons![n]!;
+        expect(onWall(arm)).toBe(true);
+        const [a, b] = along(apron, e.wall);
+        expect(e.wall === 'n' || e.wall === 's' ? apron.z1 - apron.z0 : apron.x1 - apron.x0).toBe(APRON_DEEP);
+        const [u0, u1] = along(arm, e.wall);
+        expect(u1 - u0).toBe(ARM_WIDE);
+        expect(u0 >= a && u1 <= b).toBe(true);
+        // From its wall to the island.
         expect(e.wall === 'n' ? arm.z0 === plaza.z1 : e.wall === 's' ? arm.z1 === plaza.z0 : e.wall === 'e' ? arm.x0 === plaza.x1 : arm.x1 === plaza.x0).toBe(true);
       }
-      for (const q of [...lava.rects, ...lava.bridges, plaza]) expect(within(q, r) && oddRect(q)).toBe(true);
+      for (const q of [...lava.rects, ...lava.bridges, ...lava.aprons!, plaza]) expect(within(q, r) && oddRect(q)).toBe(true);
       for (const q of lava.rects) {
         expect(Math.min(q.x1 - q.x0, q.z1 - q.z0)).toBeGreaterThanOrEqual(LAVA_MIN);
-        for (const o of [plaza, ...lava.bridges]) expect(q.x0 < o.x1 && o.x0 < q.x1 && q.z0 < o.z1 && o.z0 < q.z1).toBe(false);
+        for (const o of [plaza, ...lava.bridges, ...lava.aprons!]) expect(q.x0 < o.x1 && o.x0 < q.x1 && q.z0 < o.z1 && o.z0 < q.z1).toBe(false);
       }
       expect(lava.rects.length).toBeGreaterThan(0);
     }
