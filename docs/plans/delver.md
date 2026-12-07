@@ -89,7 +89,7 @@ Work on the Floor generator (`src/sim/delver/`: the plan, the source, the judge)
 - **Look at a Floor**: `npm run dev`, open `/sword/#/mapeditor?dev=1&delverSeed=S&delverFloor=F` (or File, Delver seed and floor, Open Delver Floor). The checks list the Soldiers' problems (reachability, edges, clearance, cell centres).
 - **Check the AI on it**: add `&aiwalk=1`, or press **Walk the AI** in the Checks folder, and switch on **AI navmesh** and **AI routes**. The AI's problems are listed under the map's, and the traces show where a leg stuck, was slow or died (`docs/plans/map-editor.md`, "the AI check").
 - **Soak many Floors after a change**: `npm run ai-walk -- --seeds 1-50 --floors 1,5,9` (add `--drawn`, `--walk-only`, `--difficulty Beginner` or `--quirks Hopper` to vary the AI). It exits 1 on a problem and prints an editor link for each Floor that has one; open the link to see it.
-- **Play every set piece in one go**: the main menu's **Set Piece Gallery (dev)** button (with `?dev=1`) starts a solo Run of as many Floors as the pieces need, at most 6 a Floor (`GALLERY_FLOOR_PIECES`, `galleryFloors`), Floor F Arena `battle:delver<F>g<S>` (`galleryFloorTuning`): the Entrance, a plain Hall, then a Lava Bridge, an Uphill, a Spiral and each drawn room in `data/delver/rooms/` file order, snaking over the lattice to the Stairs. Each set piece is a Fight Hall with its Warband; the plain Halls (where the snake turns) are Empty. A new room file joins it with no code change. Add `&immortal=1` or `&autopilot=1` as for any Run.
+- **Play every set piece in one go**: the main menu's **Set Piece Gallery (dev)** button (with `?dev=1`) starts a solo Run of as many Floors as the pieces need, at most 5 a Floor (`GALLERY_FLOOR_PIECES`, `galleryFloors`), Floor F Arena `battle:delver<F>g<S>` (`galleryFloorTuning`): the Entrance, a plain Hall, then a Lava Bridge, an Uphill, a Spiral and each drawn room in `data/delver/rooms/` file order, snaking over the lattice to the Stairs. Each set piece is a Fight Hall with its Warband; the plain Halls (where the snake turns) are Empty. A new room file joins it with no code change. Add `&immortal=1` or `&autopilot=1` as for any Run.
 - The judge's soak (`src/sim/delver/delverGen.slow.test.ts`) and the tests stay as they are. Play a Run only to judge what the editor cannot show: how a Floor feels, fights and Warbands.
 
 ## Ramps have no side walls (2026-11-26)
@@ -155,6 +155,12 @@ The user asked for seven more drawn rooms on 2 m paths (`ARM_WIDE`) with height 
 Fit per Floor, with only drawn rooms as set pieces and one room at a time (seeds 1 to 40, Floors 1 to 9): judgement 9.8, nave 3.8, anvil 3.1, summit 1.5, aqueduct 1.5, towers 1.4, cascade 0.9 (the rooms of the last section: 1.2 to 2.7). cascade has only two doors, opposite each other, and one of them is 6 m up, so it fits least often.
 
 Checked: `npm run room-check -- --all` (19 rooms, no errors or warnings); `npm run ai-walk -- --seeds 1-12 --floors 1,5,9 --piece room` and `--floors 3,6,9` (0 problems); `npm test`.
+
+**After the merge (2026-12-07).** `npm run test:all` on main failed 3 tests:
+- **Gallery seed 5 timed out** (21 s on CI). At 6 pieces a Floor it took 33 attempts. `GALLERY_FLOOR_PIECES` is now 5: Floor 1, seeds 1 to 8, take at most 6 attempts, and no Floor of the gallery takes more than 23.
+- **The 500-Floor soak** still required every Boss Hall to be a great hall. It now accepts a great hall or a Boss-preferred room, as the judge does.
+- **The Warband soak**: an AI ally fell off the nave's 2 m causeway into lava after a whirlwind fight on it (`battle:delver9s4`, Hall 0). The causeway keeps its width, and a 1 m rail now runs along each side. A centred 4 m causeway is not allowed, because room edges must sit on odd metres.
+- `DELVER_VERSION` 24.
 
 ## Stages
 Run each Stage with `docs/plans/delver-prompt.md`: an Opus session designs the Stage (a `#### Design` section under it) and Sonnet subagents write the code. A Stage's **Model** line says how much design it needs from the orchestrator. Each Stage is one chat, solo and offline until Stage 8. Determinism tests run from Stage 1: same seed, same bytes; whole Floors hashed in slow tests.
