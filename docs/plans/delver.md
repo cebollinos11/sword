@@ -162,6 +162,15 @@ Checked: `npm run room-check -- --all` (19 rooms, no errors or warnings); `npm r
 - **The Warband soak**: an AI ally fell off the nave's 2 m causeway into lava after a whirlwind fight on it (`battle:delver9s4`, Hall 0). The causeway keeps its width, and a 1 m rail now runs along each side. A centred 4 m causeway is not allowed, because room edges must sit on odd metres.
 - `DELVER_VERSION` 24.
 
+## New materials for the set pieces (2026-12-07)
+The user supplied a pack of 64 px textures and asked for 10 new ones, used on the rooms added that day. They are five new Map Editor materials (`MAP_MATERIALS`, `MATERIAL_LOOKS` in `look.ts`, the `Map` rules and `FINISHES` in `render/triplanar.ts`), each a wall texture and a floor texture. All are CC0, listed in `public/textures/battle/CREDITS.txt`.
+- `obsidian` (`Map_Obsidian`): cooled lava crust over dark flagstones. Used in caldera, cascade, stones and spire (its ledges and ramps).
+- `iron` (`Map_Iron`): riveted iron-banded planks over a rusted grate. Unlike `metal` it is textured. Used for anvil's corner platforms and crossing's bridge.
+- `mossy` (`Map_MossyStone`): mossy brick over mossy cobbles. Used for the well's rim and corners and the aqueduct's upper channel.
+- `keep` (`Map_Keep`): grey stone blocks over grey flagstones. Used for spire's column and towers' platforms (towers' ramps stay brick).
+- `onyx` (`Map_Onyx`): veined onyx over black octagon pavers. Used for nave's steps and dais (its ramps stay marble).
+Materials are render-only, but the room files are Tuning Data, so the Tuning Data hash changes. rafters, summit and judgement are unchanged. judgement has no Platforms to dress.
+
 ## Stages
 Run each Stage with `docs/plans/delver-prompt.md`: an Opus session designs the Stage (a `#### Design` section under it) and Sonnet subagents write the code. A Stage's **Model** line says how much design it needs from the orchestrator. Each Stage is one chat, solo and offline until Stage 8. Determinism tests run from Stage 1: same seed, same bytes; whole Floors hashed in slow tests.
 

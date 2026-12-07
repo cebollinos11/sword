@@ -32,6 +32,11 @@ const TEXTURES = {
   dark_old_wood: 0.6,
   japanese_camphor_bark_rough: 0.6,
   rough_grey_rocks_sharp: 0.5,
+  volcanic_lava_1: 0.4,
+  weathered_medieval_planks_smooth: 0.5,
+  mossy_sewer_bricks: 0.35,
+  weathered_stone_block_wall_smooth: 0.4,
+  smooth_onyx_stone_rough: 0.3,
   // Floors.
   cobblestone_pavers_smooth_1: 0.5,
   roughhewn_stone_pavement_rough: 0.35,
@@ -47,6 +52,11 @@ const TEXTURES = {
   dusty_rocky_trail_smooth: 0.5,
   dry_trampled_sand_bright: 0.4,
   weathered_granite_tiles: 0.3,
+  dark_random_tiles_smooth: 0.4,
+  corroded_metal_grid_sharp_2: 0.5,
+  mossy_cobblestone_walkway_sharp_2: 0.4,
+  grey_stone_path_sharp: 0.4,
+  black_interlocking_pavers_bright_2: 0.3,
   // Ceilings.
   stacked_cabin_beams_dark: 0.5,
   log_cabin_wall_sharp: 0.5,
@@ -83,6 +93,13 @@ export const FINISHES = {
   marble: { wall: { tex: 'smooth_marble' }, floor: { tex: 'dirty_checker_marble_smooth', tint: 0xd0c8b8 } },
   // A Boss Hall: dark fortress stone, volcanic herringbone underfoot, a cave of black rock above.
   bloodstone: { wall: { tex: 'weathered_fortress_wall_dark_1' }, floor: { tex: 'weathered_volcanic_herringbone', tint: 0xb09088 }, ceiling: { tex: 'fractured_dark_rock_bright', tint: 0x807070 } },
+  // The set pieces' own: cooled lava crust over dark flagstones; riveted iron-banded planks over a rusted grate; mossy brick over mossy
+  // cobbles; a keep's dark stone blocks over grey flagstones; veined onyx over black octagon pavers.
+  obsidian: { wall: { tex: 'volcanic_lava_1' }, floor: { tex: 'dark_random_tiles_smooth' } },
+  iron: { wall: { tex: 'weathered_medieval_planks_smooth' }, floor: { tex: 'corroded_metal_grid_sharp_2' } },
+  mossy: { wall: { tex: 'mossy_sewer_bricks' }, floor: { tex: 'mossy_cobblestone_walkway_sharp_2' } },
+  keep: { wall: { tex: 'weathered_stone_block_wall_smooth' }, floor: { tex: 'grey_stone_path_sharp' } },
+  onyx: { wall: { tex: 'smooth_onyx_stone_rough' }, floor: { tex: 'black_interlocking_pavers_bright_2' } },
   // Wood: plank walls, boards underfoot, a log ceiling.
   wood: { wall: { tex: 'cracked_cabin_planks' }, floor: { tex: 'weathered_even_planks_sharp' }, ceiling: { tex: 'log_cabin_wall_sharp', tint: 0xb0a090 } },
   roofTile: { wall: { tex: 'interlocking_clay_roof_tiles_smooth' } },
@@ -143,6 +160,11 @@ const MAP_RULES: Readonly<Record<string, readonly (readonly [RegExp, Surface])[]
     [/^Bark$/, 'bark'],
     [/^(Wood|CrateWood)$/, 'wood'],
     [/^Stone$/, 'stone'],
+    [/^Obsidian$/, 'obsidian'],
+    [/^Iron$/, 'iron'],
+    [/^MossyStone$/, 'mossy'],
+    [/^Keep$/, 'keep'],
+    [/^Onyx$/, 'onyx'],
   ],
   Fort: [
     [/^Stone|^Wall/, 'fortress'],
