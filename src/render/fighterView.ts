@@ -88,7 +88,10 @@ export class FighterView {
   private readonly polearm: PolearmMeshes;
   private readonly hammer: HammerMeshes;
   private readonly staff: StaffMeshes;
-  private readonly dagger: DaggerMeshes;
+  private readonly dagger: CurvedMeshes;
+  /** The Twin Swords' scimitars: one in each hand. */
+  private readonly scimitar: CurvedMeshes;
+  private readonly offScimitar: CurvedMeshes;
   private readonly flail: FlailMeshes;
   /** A Weapon's shield (`WeaponTuning.shield`), drawn with whatever Weapon has one; its face is painted in the Fighter's colour. */
   private readonly shield: ShieldMeshes;
@@ -211,14 +214,20 @@ export class FighterView {
       tipCap: new THREE.Mesh(cylinder, dark),
     };
     this.staff.group.add(this.staff.shaft, this.staff.buttCap, this.staff.tipCap);
-    this.dagger = {
-      group: new THREE.Group(),
-      blade: Array.from({ length: DAGGER_SEGMENTS }, (_, i) => new THREE.Mesh(i === DAGGER_SEGMENTS - 1 ? point : box, steel)),
-      guard: new THREE.Mesh(box, dark),
-      grip: new THREE.Mesh(cylinder, dark),
-      pommel: new THREE.Mesh(sphere, steel),
+    const curved = (c: CurvedBlade): CurvedMeshes => {
+      const m = {
+        group: new THREE.Group(),
+        blade: Array.from({ length: c.segments }, (_, i) => new THREE.Mesh(i === c.segments - 1 ? point : box, steel)),
+        guard: new THREE.Mesh(box, dark),
+        grip: new THREE.Mesh(cylinder, dark),
+        pommel: new THREE.Mesh(sphere, steel),
+      };
+      m.group.add(...m.blade, m.guard, m.grip, m.pommel);
+      return m;
     };
-    this.dagger.group.add(...this.dagger.blade, this.dagger.guard, this.dagger.grip, this.dagger.pommel);
+    this.dagger = curved(DAGGER);
+    this.scimitar = curved(SCIMITAR);
+    this.offScimitar = curved(SCIMITAR);
     // Drawn at 240 lines the links are a few pixels each and the ball a dozen across: the chain is one instanced draw and the ball
     // and its spikes one merged mesh, so a flail is four draws (shaft, cap, chain, ball), not two dozen.
     const link = new THREE.TorusGeometry(1, 0.28, 4, 6);
@@ -243,7 +252,7 @@ export class FighterView {
     this.owned.push(paint, disc, rim);
     this.shield = { group: new THREE.Group(), face: new THREE.Mesh(disc, paint), rim: new THREE.Mesh(rim, dark), boss: new THREE.Mesh(sphere, steel) };
     this.shield.group.add(this.shield.face, this.shield.rim, this.shield.boss);
-    this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.flail.group, this.shield.group);
+    this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
   }
 
   /** Free what this view made: the primitives' geometries and materials, a loaded model's own materials (its geometry and textures are the shared template's), and its pieces. */
@@ -350,17 +359,21 @@ export class FighterView {
     this.hammer.group.visible = weapon.look === 'hammer';
     this.staff.group.visible = weapon.look === 'staff';
     this.dagger.group.visible = weapon.look === 'dagger';
+    this.scimitar.group.visible = weapon.look === 'scimitar';
     this.flail.group.visible = weapon.look === 'flail';
     if (weapon.look === 'polearm') placePolearm(this.polearm, pose.blade, weapon);
     else if (weapon.look === 'hammer') placeHammer(this.hammer, pose.blade, weapon);
     else if (weapon.look === 'staff') placeStaff(this.staff, pose.blade, weapon);
-    else if (weapon.look === 'dagger') placeDagger(this.dagger, pose.blade, weapon);
+    else if (weapon.look === 'dagger') placeCurved(this.dagger, DAGGER, pose.blade, weapon);
+    else if (weapon.look === 'scimitar') placeCurved(this.scimitar, SCIMITAR, pose.blade, weapon);
     else if (weapon.look === 'flail') placeFlail(this.flail, pose.blade, weapon, (pose as DrawnPose).flail);
     else placeSword(this.sword, pose.blade, weapon);
     this.shield.group.visible = weapon.shield !== undefined;
     if (weapon.shield) placeShield(this.shield, (pose as DrawnPose).shield ?? shieldFrame(p, weapon.shield));
     this.offSword.group.visible = weapon.look === 'sword' && pose.offBlade !== undefined;
     if (this.offSword.group.visible) placeSword(this.offSword, pose.offBlade!, weapon);
+    this.offScimitar.group.visible = weapon.look === 'scimitar' && pose.offBlade !== undefined;
+    if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
     // The shader bloodies a model's skin where it stands before its bones move it (the rest pose; in pieces, the pose it was
     // cut in), and the bare Skeleton's primitives where they are drawn.
@@ -472,14 +485,15 @@ export class FighterView {
         const l = Math.min(len + w.gripLength, markLength(m));
         mesh.geometry = this.shapes.box;
         placeInFrame(mesh, clampCentre(at, -w.gripLength, len, l), 0, [0.026 * proud * flipX, l * flipY, 0.026 * proud]);
-      } else if (w.look === 'dagger') {
+      } else if (w.look === 'dagger' || w.look === 'scimitar') {
         // On the curved blade: a smear at `at`, bent out with it and tilted along it.
-        const reach = Math.max(len - DAGGER_GUARD, 0.01);
+        const c = w.look === 'dagger' ? DAGGER : SCIMITAR;
+        const reach = Math.max(len - c.guard, 0.01);
         const l = Math.min(reach * 0.5, markLength(m));
-        const centre = clampCentre(at, DAGGER_GUARD, len, l);
+        const centre = clampCentre(at, c.guard, len, l);
         mesh.geometry = this.shapes.box;
-        placeInFrame(mesh, centre, daggerBend(len, centre), [0.012 * proud * flipX, l * flipY, daggerWidth(len, centre) * 1.02]);
-        mesh.quaternion.multiply(daggerTilt.setFromAxisAngle(tiltAxis, daggerSlope(len, centre)));
+        placeInFrame(mesh, centre, curvedBend(c, len, centre), [(c.thickness + 0.001) * proud * flipX, l * flipY, curvedWidth(c, len, centre) * 1.02]);
+        mesh.quaternion.multiply(curvedTilt.setFromAxisAngle(tiltAxis, curvedSlope(c, len, centre)));
       } else if (w.look === 'hammer') {
         const head = Math.max(w.head, 0.05);
         const l = head * (0.45 + 0.55 * m.strength);
@@ -619,7 +633,8 @@ interface SwordMeshes {
   readonly pommel: THREE.Mesh;
 }
 
-interface DaggerMeshes {
+/** A curved-blade Weapon's meshes (the dagger, a scimitar). */
+interface CurvedMeshes {
   readonly group: THREE.Group;
   /** The curved blade's segments, guard to point; the last is the tapered point. */
   readonly blade: THREE.Mesh[];
@@ -768,50 +783,73 @@ function placeSword(m: SwordMeshes, b: BladeTransform, w: WeaponTuning): void {
   placeInFrame(m.pommel, -w.gripLength, 0, [0.028, 0.028, 0.028]);
 }
 
-/** Where the dagger's guard sits, in front of the sword hand (m). */
-const DAGGER_GUARD = 0.04;
-/** How many boxes make up the curved blade. */
-const DAGGER_SEGMENTS = 5;
-/** How far (m) the blade has bent toward the edge side by its tip: a few cm, so the drawing stays close to the Blade Sweep. */
-const DAGGER_CURVE = 0.03;
-const daggerTilt = new THREE.Quaternion();
+/**
+ * A curved blade, drawn as `segments` boxes from the guard to the tip, each turned along the curve; the last is the tapered point.
+ * `curve` is how far (m) the blade has bent sideways by its tip, bending more toward the point: positive toward the edge side (its edge
+ * on the inside of the curve, as a sickle's), negative away from it (the dagger's and a scimitar's, the edge on the outside, the
+ * point sweeping back). A few cm, so the drawing stays close to the Blade Sweep, which is straight.
+ */
+interface CurvedBlade {
+  /** Where the guard sits, in front of the hand (m), and its size (frame x, y, z). */
+  readonly guard: number;
+  readonly guardSize: readonly [number, number, number];
+  readonly segments: number;
+  readonly curve: number;
+  /** The blade's width (m) at the guard, how much of it is gone by the tip, and how late it narrows (1: evenly; higher: near the point). */
+  readonly width: number;
+  readonly taper: number;
+  readonly taperPower: number;
+  /** The blade's thickness (m), flat side to flat side. */
+  readonly thickness: number;
+  /** The pommel's diameter (m). */
+  readonly pommel: number;
+}
+
+/** The dagger: a short blade that curves back away from its edge, as a scimitar's does, as it tapers evenly to the tip. */
+const DAGGER: CurvedBlade = { guard: 0.04, guardSize: [0.026, 0.02, 0.1], segments: 5, curve: -0.03, width: 0.036, taper: 0.85, taperPower: 1, thickness: 0.011, pommel: 0.026 };
+/** A scimitar (each of the Twin Swords): a long blade that sweeps back away from its edge, broad until it narrows near the point. */
+const SCIMITAR: CurvedBlade = { guard: 0.07, guardSize: [0.03, 0.025, 0.15], segments: 9, curve: -0.08, width: 0.042, taper: 0.8, taperPower: 3, thickness: 0.012, pommel: 0.028 };
+
+const curvedTilt = new THREE.Quaternion();
 const tiltAxis = new THREE.Vector3(1, 0, 0);
 
-/** The blade's sideways offset (m) at `along` the Weapon: nothing at the guard, `DAGGER_CURVE` at the tip `len`, bending more toward the point. */
-function daggerBend(len: number, along: number): number {
-  const t = Math.min(1, Math.max(0, (along - DAGGER_GUARD) / Math.max(len - DAGGER_GUARD, 0.01)));
-  return DAGGER_CURVE * t * t;
+/** How far along the blade `along` is, from the guard (0) to the tip `len` (1). */
+function curvedShare(c: CurvedBlade, len: number, along: number): number {
+  return Math.min(1, Math.max(0, (along - c.guard) / Math.max(len - c.guard, 0.01)));
 }
 
-/** The angle (radians) the blade has turned toward the edge side at `along`: the slope of `daggerBend`. */
-function daggerSlope(len: number, along: number): number {
-  const reach = Math.max(len - DAGGER_GUARD, 0.01);
-  const t = Math.min(1, Math.max(0, (along - DAGGER_GUARD) / reach));
-  return Math.atan((2 * DAGGER_CURVE * t) / reach);
+/** The blade's sideways offset (m, toward the edge side) at `along` the Weapon: nothing at the guard, `curve` at the tip `len`. */
+function curvedBend(c: CurvedBlade, len: number, along: number): number {
+  const t = curvedShare(c, len, along);
+  return c.curve * t * t;
 }
 
-/** The blade's width (m) at `along`: broad at the guard, tapering to the point. */
-function daggerWidth(len: number, along: number): number {
-  const t = Math.min(1, Math.max(0, (along - DAGGER_GUARD) / Math.max(len - DAGGER_GUARD, 0.01)));
-  return 0.036 * (1 - 0.85 * t);
+/** The angle (radians) the blade has turned toward the edge side at `along`: the slope of `curvedBend`. */
+function curvedSlope(c: CurvedBlade, len: number, along: number): number {
+  return Math.atan((2 * c.curve * curvedShare(c, len, along)) / Math.max(len - c.guard, 0.01));
 }
 
-/** A dagger: a short blade that curves toward the edge side as it tapers to the tip (`len`), a small guard, a grip and a pommel. */
-function placeDagger(m: DaggerMeshes, b: BladeTransform, w: WeaponTuning): void {
+/** The blade's width (m) at `along`: broad at the guard, narrowing toward the point. */
+function curvedWidth(c: CurvedBlade, len: number, along: number): number {
+  return c.width * (1 - c.taper * curvedShare(c, len, along) ** c.taperPower);
+}
+
+/** A curved-blade Weapon: the blade from the guard to the tip (`len`), a guard, a grip and a pommel. */
+function placeCurved(m: CurvedMeshes, c: CurvedBlade, b: BladeTransform, w: WeaponTuning): void {
   const len = weaponFrame(b);
-  const reach = Math.max(len - DAGGER_GUARD, 0.01);
-  const seg = reach / DAGGER_SEGMENTS;
+  const reach = Math.max(len - c.guard, 0.01);
+  const seg = reach / c.segments;
   m.blade.forEach((mesh, i) => {
-    const centre = DAGGER_GUARD + seg * (i + 0.5);
+    const centre = c.guard + seg * (i + 0.5);
     const last = i === m.blade.length - 1;
     // Each segment is as wide as the blade at its start; the last one is the point, closing on the tip.
-    placeInFrame(mesh, centre, daggerBend(len, centre), [0.011, seg * 1.12, daggerWidth(len, last ? centre - seg / 2 : centre)]);
-    mesh.quaternion.multiply(daggerTilt.setFromAxisAngle(tiltAxis, daggerSlope(len, centre)));
+    placeInFrame(mesh, centre, curvedBend(c, len, centre), [c.thickness, seg * 1.12, curvedWidth(c, len, last ? centre - seg / 2 : centre)]);
+    mesh.quaternion.multiply(curvedTilt.setFromAxisAngle(tiltAxis, curvedSlope(c, len, centre)));
   });
-  placeInFrame(m.guard, DAGGER_GUARD, 0, [0.026, 0.02, 0.1]);
-  const grip = w.gripLength + DAGGER_GUARD;
-  placeInFrame(m.grip, DAGGER_GUARD - grip / 2, 0, [0.016, grip, 0.016]);
-  placeInFrame(m.pommel, -w.gripLength, 0, [0.026, 0.026, 0.026]);
+  placeInFrame(m.guard, c.guard, 0, c.guardSize);
+  const grip = w.gripLength + c.guard;
+  placeInFrame(m.grip, c.guard - grip / 2, 0, [0.016, grip, 0.016]);
+  placeInFrame(m.pommel, -w.gripLength, 0, [c.pommel, c.pommel, c.pommel]);
 }
 
 function placePolearm(m: PolearmMeshes, b: BladeTransform, w: WeaponTuning): void {
