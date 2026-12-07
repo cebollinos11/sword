@@ -1,7 +1,7 @@
 import { defaultWeaponName, hasShield, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
 import { applyBlockImpact, applyGuard, isDual, offHandFree, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
-import { ease, lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
+import { carryShare, lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
 import { kickLegOf, NO_GAIT, solveSkeleton, type HipShift, type Placement, type SkeletonPose } from './skeleton';
 import type { FighterState, MotionPlayback } from './state';
 import { fighterTuning } from './mods';
@@ -146,7 +146,7 @@ function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
   const right = footPose(f.gait.right, tuning);
   const shift = hipShift(f.gait, f, targets.hip, { left: targets.leftFoot, right: targets.kickFoot ?? targets.rightFoot }, tuning);
   const weapon = weaponByName(tuning, f.weapon);
-  const carried = weapon.walkCarry ? carriedTargets(targets, shift, weapon.walkCarry, idleShare(f.motion, tuning), tuning.gait.hipTwist) : targets;
+  const carried = weapon.walkCarry ? carriedTargets(targets, shift, weapon.walkCarry, carryShare(f.motion, tuning), tuning.gait.hipTwist) : targets;
   // A foot the Motion owns (a Kick's right foot) comes from the Motion, not the Gait: solveSkeleton takes `kickFoot` as the ankle.
   return solveSkeleton(
     { ...carried, leftFoot: toLocal(left.ground, f), rightFoot: toLocal(right.ground, f) },
@@ -157,15 +157,9 @@ function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
   );
 }
 
-/** How much (0..1) a playback is Idle: 1 playing it, 0 playing anything else, rising over the Motion Blend into it. */
-function idleShare(motion: MotionPlayback, tuning: TuningData): number {
-  if (motion.name !== 'Idle') return 0;
-  if (!motion.blend) return 1;
-  return ease('easeInOut', Math.min(1, motion.blend.tick / (motion.blend.ticks ?? motionBlendTicks(tuning))));
-}
 
 /**
- * `targets` with the hands carried by the Gait's step (a Weapon's `walkCarry`), by `share` (how much the Fighter plays Idle): both ride
+ * `targets` with the hands carried by the Gait's step (a Weapon's `walkCarry`), by `share` (`carryShare`: how much the Fighter plays Idle): both ride
  * `carry.bob` of the pelvis's bob and sway, and they swing against the stride (the pelvis's twist, a full one at `hipTwist`), the hand
  * opposite the leading foot forward by `carry.swing` and its blade's point dipping by `carry.tilt`, the other hand back and its point rising.
  */

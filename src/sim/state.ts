@@ -475,6 +475,11 @@ export interface MotionBlend {
   readonly tick: number;
   /** The blend's length in Ticks, when it is not the usual Motion Blend (a Chain blends across the rest of Recovery and the next Wind-up). */
   readonly ticks?: number;
+  /**
+   * 0..1: how much the pose it blends from had its hands carried by the Gait's steps (a Weapon's `walkCarry`, `carryShare`), so the carry
+   * fades out with the blend instead of stopping at once. Absent: none (every Weapon without a `walkCarry`).
+   */
+  readonly carry?: number;
 }
 
 /** Whether the Duel is still being fought. `winner` is a team (0 or 1), or null for a draw (the last of both teams fell on the same Tick). */

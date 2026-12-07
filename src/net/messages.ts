@@ -483,6 +483,7 @@ function motionBlend(x: unknown, path: string): void {
   const o = v.object(x, path);
   tick(o.tick, v.at(path, 'tick'));
   v.optional(o.ticks, v.at(path, 'ticks'), tick);
+  v.optional(o.carry, v.at(path, 'carry'), v.number);
   const f = v.object(o.from, v.at(path, 'from'));
   const p = v.at(path, 'from');
   const rightHand = v.object(f.rightHand, v.at(p, 'rightHand'));

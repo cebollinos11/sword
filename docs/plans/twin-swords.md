@@ -49,7 +49,9 @@ A Weapon held one in each hand: two one-handed swords (`data/weapons/twin-swords
 
 - **Walk carry** (`walkCarry` in the Weapon file, `carriedTargets` in `src/sim/pose.ts`): while it plays Idle, the hands ride the
   pelvis's step bob and sway (`bob`, a share) and swing against the stride (`swing` m, the hand opposite the leading foot forward,
-  its point dipping by `tilt`°), fading in over the Motion Blend into Idle. Any other Motion drops it at once. It moves the arms' Hit Zones
+  its point dipping by `tilt`°), by `carryShare`: fully in Idle, none in any other Motion, and across a Motion Blend between
+  them, eased as the blend is. A blend records how carried the pose it leaves was (`MotionBlend.carry`, only for a Weapon with a
+  `walkCarry`), so an Action started mid-stride fades the carry out with the blend instead of dropping it. It moves the arms' Hit Zones
   a little while walking in Idle (nothing swings then).
 
 ## Not done

@@ -5,8 +5,9 @@
  * Whirlwind to the Left spins the off sword. The off hand holds a sword, so it never Throws.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, MIRROR_SUFFIX, weaponByName, weaponMotion } from '../tuning';
+import { loadTuningData, MIRROR_SUFFIX, weaponByName, weaponMotion, withWeapon } from '../tuning';
 import { secondsToTicks } from './constants';
+import { carryShare } from './motion';
 import { fighterPose } from './pose';
 import { attack, attackTimings, blockMotionName, createInitialState, hashState, hold, motionPose, restore, runDuel, runScript, scriptIntents, snapshot, step, wait, whirlwindHoldMotion, type AttackAction, type FighterState, type ScriptRun, type Track } from './index';
 
@@ -143,6 +144,33 @@ describe('the Twin Swords', () => {
     // The Twin Swords' hands swing with the stride; a Weapon without `walkCarry` keeps them where Idle puts them.
     expect(reach(TWIN)).toBeGreaterThan(0.06);
     expect(reach('Arming Sword')).toBeLessThan(0.03);
+  });
+
+  const uncarried = withWeapon(tuning, { walkCarry: undefined }, TWIN);
+
+  it('fades the walk carry out over the Motion Blend when an Action starts mid-stride, so the hands never jump', () => {
+    for (const start of [30, 34, 38, 42, 46]) {
+      const run = runDuel(tuning, { placements: [ORIGIN], weapons: [TWIN], a: [...wait(20), ...hold(start - 20, { move: { x: 0, z: 1 } }), ...hold(20, { move: { x: 0, z: 1 }, block: true, direction: 'Right' })] });
+      const first = run.states.findIndex((s) => s.fighters[0]!.action.kind === 'Block');
+      expect(first).toBeGreaterThan(0);
+      // The pose it leaves was carried: the Block's blend carries it on and lets it go.
+      expect(carryShare(fighter(run, first).motion, tuning)).toBeGreaterThan(0.9);
+      // What the carry adds to the hand: the pose as solved, less the pose without a `walkCarry`.
+      const added = (i: number) => {
+        const f = fighter(run, i);
+        const [a, b] = [fighterPose(f, tuning).joints.rightHand, fighterPose(f, uncarried).joints.rightHand];
+        return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+      };
+      let most = 0;
+      for (let i = first - 3; i < first + 12; i++) {
+        const [a, b] = [added(i), added(i + 1)];
+        most = Math.max(most, Math.hypot(a.x, a.y, a.z));
+        expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).toBeLessThan(0.025);
+      }
+      // ...and by the end of the blend it adds nothing.
+      expect(Math.hypot(added(first + 12).x, added(first + 12).y, added(first + 12).z)).toBeLessThan(1e-9);
+      if (start === 34) expect(most).toBeGreaterThan(0.02);
+    }
   });
 
   it('lands a Left with the off sword', () => {
