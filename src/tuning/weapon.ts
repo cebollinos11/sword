@@ -21,7 +21,7 @@ export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;
  */
 export type WeaponGrip = (typeof WEAPON_GRIPS)[number];
 
-export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger'] as const;
+export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger', 'scimitar'] as const;
 /** How the Renderer draws the Weapon. */
 export type WeaponLook = (typeof WEAPON_LOOKS)[number];
 

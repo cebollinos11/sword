@@ -29,7 +29,7 @@
       "z": 0
     }
   },
-  "look": "sword",
+  "look": "scimitar",
   "walkCarry": {
     "bob": 1,
     "swing": 0.07,
