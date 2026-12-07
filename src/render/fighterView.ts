@@ -57,7 +57,7 @@ function boneRadius(a: JointName, b: JointName): number {
  * model whose bones follow the Skeleton, shown in place of the primitives once
  * it has loaded. Its Weapon is drawn to the Weapon's dimensions (a sword:
  * blade, crossguard, grip and pommel; a polearm: shaft, axe blade, spike and
- * back hook over the Head; a hammer: shaft and a rectangular head across the tip; a flail: shaft, chain and a spiked
+ * back hook over the Head; a hammer: shaft, iron langets and a forged octagonal head across the tip, flared and bevelled at its faces and banded; a flail: shaft, chain and a spiked
  * ball, the ball's centre on the Head's). It only reads poses.
  */
 /** The colour of a blow's flash on the body (`setStrike`): white-hot, a touch warm. */
@@ -200,13 +200,18 @@ export class FighterView {
       spike: new THREE.Mesh(cone, steel),
     };
     this.polearm.group.add(this.polearm.shaft, this.polearm.axe, this.polearm.hook, this.polearm.spike);
+    const sledgeHead = sledgeHeadGeometry();
+    const sledgeBands = sledgeBandsGeometry();
+    this.owned.push(sledgeHead, sledgeBands);
     this.hammer = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
-      head: new THREE.Mesh(box, steel),
+      head: new THREE.Mesh(sledgeHead, steel),
+      bands: new THREE.Mesh(sledgeBands, dark),
+      langets: [new THREE.Mesh(box, steel), new THREE.Mesh(box, steel)],
       collar: new THREE.Mesh(cylinder, dark),
     };
-    this.hammer.group.add(this.hammer.shaft, this.hammer.head, this.hammer.collar);
+    this.hammer.group.add(this.hammer.shaft, this.hammer.head, this.hammer.bands, ...this.hammer.langets, this.hammer.collar);
     this.staff = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
@@ -662,8 +667,62 @@ interface StaffMeshes {
 interface HammerMeshes {
   readonly group: THREE.Group;
   readonly shaft: THREE.Mesh;
+  /** The forged head, one mesh (`sledgeHeadGeometry`). */
   readonly head: THREE.Mesh;
+  /** The two iron bands round the head, one mesh (`sledgeBandsGeometry`). */
+  readonly bands: THREE.Mesh;
+  /** The steel straps down either side of the shaft from the head. */
+  readonly langets: readonly [THREE.Mesh, THREE.Mesh];
   readonly collar: THREE.Mesh;
+}
+
+/**
+ * A sledge head's cross-section (frame x, y) as shares of the head's size: an octagon of radius 1 scaled by these is as thick and
+ * tall as the old block's body, and the flared faces come out to its full size.
+ */
+const SLEDGE_SECTION: readonly [number, number] = [0.37, 0.43];
+/** Where along the head (frame z, as a share of the Head) the body ends, the flare ends and the bevelled face ends. */
+const SLEDGE_BODY = 0.78;
+const SLEDGE_FLARE = 1.02;
+const SLEDGE_FACE = 1.2;
+
+/** An octagonal frustum along z from `z0` to `z1`, its radius going from `r0` to `r1`, flats facing up and to the sides. */
+function octagonAlongZ(z0: number, z1: number, r0: number, r1: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, 8);
+  g.rotateY(Math.PI / 8);
+  g.rotateX(Math.PI / 2);
+  g.translate(0, 0, (z0 + z1) / 2);
+  return g;
+}
+
+function mergedSledge(parts: THREE.BufferGeometry[], what: string): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+  for (const g of parts) g.dispose();
+  if (!merged) throw new Error(`Could not merge the sledge ${what}`);
+  merged.scale(SLEDGE_SECTION[0], SLEDGE_SECTION[1], 1);
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/**
+ * A sledge hammer's head as one geometry, the Head across (scale it by `head`): a forged octagonal body across the tip, its long axis
+ * along the edge, flaring out to a striking face at each end with a bevel round it. It fills the box the blood marks are drawn on.
+ */
+function sledgeHeadGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [octagonAlongZ(-SLEDGE_BODY, 0, 0.94, 1.02), octagonAlongZ(0, SLEDGE_BODY, 1.02, 0.94)];
+  for (const side of [1, -1]) {
+    const flare = octagonAlongZ(SLEDGE_BODY, SLEDGE_FLARE, 0.94, 1.18);
+    const bevel = octagonAlongZ(SLEDGE_FLARE, SLEDGE_FACE, 1.18, 0.9);
+    if (side < 0) for (const g of [flare, bevel]) g.rotateY(Math.PI);
+    parts.push(flare, bevel);
+  }
+  return mergedSledge(parts, 'head');
+}
+
+/** The two iron bands round the sledge head where its body meets the flares, a little proud of it (scale it by `head`). */
+function sledgeBandsGeometry(): THREE.BufferGeometry {
+  const w = 0.09;
+  return mergedSledge([octagonAlongZ(SLEDGE_BODY - w - 0.04, SLEDGE_BODY - 0.04, 1.07, 1.07), octagonAlongZ(-SLEDGE_BODY + 0.04, -SLEDGE_BODY + w + 0.04, 1.07, 1.07)], 'bands');
 }
 
 interface FlailMeshes {
@@ -876,11 +935,19 @@ function placeStaff(m: StaffMeshes, b: BladeTransform, w: WeaponTuning): void {
 
 function placeHammer(m: HammerMeshes, b: BladeTransform, w: WeaponTuning): void {
   const len = weaponFrame(b);
-  // The head is a steel block across the tip, its long side along the edge (the faces strike); the shaft runs into it.
+  // The head is forged steel across the tip, its long axis along the edge (the faces strike); the shaft runs into it, held by a
+  // langet down each flat side and an iron collar below them.
   const head = Math.max(w.head, 0.05);
   placeInFrame(m.shaft, (len - w.gripLength) / 2, 0, [0.02, len + w.gripLength, 0.02]);
-  placeInFrame(m.head, len - head / 2, 0, [head * 0.85, head, head * 2.4]);
-  placeInFrame(m.collar, len - head - 0.04, 0, [0.026, 0.08, 0.026]);
+  placeInFrame(m.head, len - head / 2, 0, [head, head, head]);
+  placeInFrame(m.bands, len - head / 2, 0, [head, head, head]);
+  const langet = head * 0.9;
+  const side = 0.021;
+  m.langets.forEach((mesh, k) => {
+    placeInFrame(mesh, len - head - langet / 2 + 0.01, 0, [0.006, langet + 0.02, 0.026]);
+    mesh.position.addScaledVector(xAxis, k === 0 ? side : -side);
+  });
+  placeInFrame(m.collar, len - head - langet - 0.02, 0, [0.026, 0.05, 0.026]);
 }
 
 const linkTurn = new THREE.Quaternion();
