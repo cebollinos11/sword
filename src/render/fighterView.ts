@@ -938,11 +938,13 @@ function placeHammer(m: HammerMeshes, b: BladeTransform, w: WeaponTuning): void 
   // The head is forged steel across the tip, its long axis along the edge (the faces strike); the shaft runs into it, held by a
   // langet down each flat side and an iron collar below them.
   const head = Math.max(w.head, 0.05);
-  placeInFrame(m.shaft, (len - w.gripLength) / 2, 0, [0.02, len + w.gripLength, 0.02]);
+  // The shaft stops in the middle of the head: the head's top is below the tip, so running on to it would poke out through the top.
+  const top = len - head / 2;
+  placeInFrame(m.shaft, (top - w.gripLength) / 2, 0, [0.02, top + w.gripLength, 0.02]);
   placeInFrame(m.head, len - head / 2, 0, [head, head, head]);
   placeInFrame(m.bands, len - head / 2, 0, [head, head, head]);
   const langet = head * 0.9;
-  const side = 0.021;
+  const side = 0.0235;
   m.langets.forEach((mesh, k) => {
     placeInFrame(mesh, len - head - langet / 2 + 0.01, 0, [0.006, langet + 0.02, 0.026]);
     mesh.position.addScaledVector(xAxis, k === 0 ? side : -side);
