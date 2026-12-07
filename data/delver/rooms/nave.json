@@ -56,6 +56,8 @@
     {"kind":"block","id":"pillar-3","rect":{"x0":-7,"z0":-7,"x1":-5,"z1":-5},"top":8,"material":"glow"},
     {"kind":"block","id":"pillar-4","rect":{"x0":5,"z0":-7,"x1":7,"z1":-5},"top":8,"material":"glow"},
     {"kind":"rail","id":"rail-1","a":{"x":-7,"z":7},"b":{"x":-3,"z":7},"y":5,"height":1},
-    {"kind":"rail","id":"rail-2","a":{"x":3,"z":7},"b":{"x":7,"z":7},"y":5,"height":1}
+    {"kind":"rail","id":"rail-2","a":{"x":3,"z":7},"b":{"x":7,"z":7},"y":5,"height":1},
+    {"kind":"rail","id":"rail-3","a":{"x":-1,"z":-11},"b":{"x":-1,"z":-5},"y":0,"height":1},
+    {"kind":"rail","id":"rail-4","a":{"x":1,"z":-11},"b":{"x":1,"z":-5},"y":0,"height":1}
   ]
 }

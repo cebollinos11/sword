@@ -501,7 +501,13 @@ describe('the Floor generator soak', () => {
     // Stage 7a: great halls and turning Passages are exercised, and rerolls are rare.
     for (const shape of ['L', 'S', 'Z'] as const) expect(shapeCount(passages, shape), `no ${shape} Passage`).toBeGreaterThan(0);
     expect(slopedTurning, 'no sloped turning Passage').toBeGreaterThan(0);
-    for (const d of bossPairs) expect(d.layout!.halls[d.layout!.stairs]!.great, `seed ${d.seed} Floor ${d.floor}: Boss Hall is not great`).toBe(true);
+    // 2026-12-07: a Boss Hall is a great hall, or holds a Boss-preferred drawn room (`planFloor` tries that first).
+    const bossRooms = new Set(tuning.delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name));
+    for (const d of bossPairs) {
+      const h = d.layout!.halls[d.layout!.stairs]!;
+      const room = h.feature?.kind === 'room' && bossRooms.has(h.feature.name);
+      expect(h.great || room, `seed ${d.seed} Floor ${d.floor}: Boss Hall is neither great nor a Boss room`).toBe(true);
+    }
     expect(withGreat(2), 'no Floor with 2 great halls').toBeGreaterThan(0);
     expect(greats.flat().filter((h) => h.kind === 'Treasure').length, 'no Treasure great hall').toBeGreaterThan(0);
     expect(greats.flat().filter((h) => h.kind === 'Fight').length, 'no Fight great hall').toBeGreaterThan(0);

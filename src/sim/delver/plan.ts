@@ -289,7 +289,7 @@ export function onlyPrisoner(tuning: TuningData): TuningData {
 /** The Set Piece Gallery's lattice is at most this many columns wide, snaking back and forth over as many rows as it needs. */
 const GALLERY_COLS = 5;
 /** The most set pieces one gallery Floor holds: more would snake past the field's edge (5 rows of 36 m), so the rest go on the next Floor. */
-export const GALLERY_FLOOR_PIECES = 6;
+export const GALLERY_FLOOR_PIECES = 5;
 const galleryCache = new WeakMap<DelverFloorTuning, Map<number, DelverFloorTuning>>();
 
 /** Every set piece the Set Piece Gallery shows, in order: a Lava Bridge, an Uphill, a Spiral, then each drawn room in file order. */
