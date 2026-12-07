@@ -35,3 +35,13 @@ dry_trampled_sand_bright: Source: https://polyhaven.com/a/sand_01 Authors: Rob T
 weathered_granite_tiles: Source: https://polyhaven.com/a/granite_tile_04 Authors: Amal Kumar
 stacked_cabin_beams_dark: Source: https://polyhaven.com/a/beam_wall_01 Authors: Rob Tuytel
 log_cabin_wall_sharp: Source: https://polyhaven.com/a/wood_trunk_wall Authors: Amal Kumar
+volcanic_lava_1: Source: https://ambientcg.com/a/Lava003 Authors: ambientCG
+dark_random_tiles_smooth: Source: https://ambientcg.com/a/Tiles093 Authors: ambientCG
+weathered_medieval_planks_smooth: Source: https://polyhaven.com/a/medieval_wood Authors: Rob Tuytel
+corroded_metal_grid_sharp_2: Source: https://polyhaven.com/a/rusty_metal_grid Authors: Amal Kumar
+mossy_sewer_bricks: Source: https://polyhaven.com/a/yellow_bricks Authors: Rob Tuytel
+mossy_cobblestone_walkway_sharp_2: Source: https://polyhaven.com/a/mossy_cobblestone Authors: Sơn Nguyễn
+weathered_stone_block_wall_smooth: Source: https://polyhaven.com/a/stone_wall_05 Authors: Charlotte Baglioni
+grey_stone_path_sharp: Source: https://polyhaven.com/a/grey_stone_path Authors: Amal Kumar
+smooth_onyx_stone_rough: Source: https://ambientcg.com/a/Onyx001 Authors: ambientCG
+black_interlocking_pavers_bright_2: Source: https://ambientcg.com/a/PavingStones079 Authors: ambientCG
