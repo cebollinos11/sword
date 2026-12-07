@@ -24,13 +24,6 @@ const PRESS_AHEAD_LEAD = 10;
  */
 const CHAMBER_SLOP = 4;
 
-/**
- * The Chamber's reach read, also only with `humanMistakes` (so Easy, Normal and Hard play as they did): it plans a Chamber only
- * when the attacker, carrying on as seen, stands within its own reach less CHAMBER_INSIDE (m) when the blades are to meet.
- * An attacker still stepping in from further out is Blocked instead: a Chamber swung at it rarely meets its blade.
- */
-const CHAMBER_INSIDE = 0.2;
-
 /** Under a Block it means, it slips across the line at this share of its `closeFootwork` (of a walk). */
 const BLOCK_SIDESTEP = 0.5;
 
@@ -310,12 +303,16 @@ function lateShield(ctx: AiContext, state: SimState, seen: Sighting, raise: numb
   return state.tick + Math.max(1, contact - raise + 1 + Math.floor(random(ctx) * raise));
 }
 
-/** Whether `seen`, carrying on as seen for `ahead` Ticks, stands within its reach less CHAMBER_INSIDE (`humanMistakes` only: otherwise always). */
+/**
+ * The Chamber's reach read, only with `humanMistakes` (so Easy, Normal and Hard play as they did): whether `seen`, carrying on as seen
+ * for `ahead` Ticks, stands within its own reach when the blades are to meet. An attacker still stepping in from further out is Blocked
+ * instead: a Chamber swung at it rarely meets its blade.
+ */
 function chamberReach(ctx: AiContext, self: FighterState, seen: Sighting, ahead: number): boolean {
   if (ctx.skill.humanMistakes <= 0) return true;
   const x = seen.position.x + seen.velocity.x * ahead - self.position.x;
   const z = seen.position.z + seen.velocity.z * ahead - self.position.z;
-  return Math.hypot(x, z) <= swingReach(ctx, self) - CHAMBER_INSIDE;
+  return Math.hypot(x, z) <= swingReach(ctx, self);
 }
 
 /** The Chamber timing error (`CHAMBER_SLOP`) for a Chamber just planned, in Ticks: draws only when it can be a whole Tick. */
