@@ -120,7 +120,8 @@
  *      team would between them; it swings at once at a back turned on an ally, and punishes an opening as ever.
  *    - No friendly fire (the same roll): it never lets a Wind-up go with an ally in its swing line (`keepClear`:
  *      wide for a Left or Right, narrow for an Overhead or a Thrust), picks an Overhead or a Thrust with an ally beside
- *      its line, and tries no Chamber or Outpace with one near it.
+ *      its line, and tries no Chamber or Outpace with one near it. It keeps out of an ally's swing, too (`stepAside`): in
+ *      front of an ally seen in Wind-up or Release, or about to walk there, it steps out to the side.
  *    - Target spread (rolled as it picks an enemy): it fights the enemy its team leaves free (`spreadPick`), unless
  *      the one they share is low on HP (LOW_HP) or the last standing.
  *    - Ganging up (`gangUp`, rolled as it picks an enemy, before the spread): it takes the enemy most of its allies are
@@ -182,7 +183,7 @@ import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/si
 import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
-import { aim, footwork, idleLife, keepClear, waitAtRing } from './ai/footwork';
+import { aim, footwork, idleLife, keepClear, stepAside, waitAtRing } from './ai/footwork';
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
@@ -762,7 +763,7 @@ class RuleAi implements AiController {
     ctx.view = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
-    return edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))));
+    return edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, stepAside(ctx, state, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter))))));
   }
 
   /**

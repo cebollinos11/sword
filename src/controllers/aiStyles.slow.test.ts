@@ -86,7 +86,9 @@ describe('the data-only Styles, against a Balanced AI of the same tier', () => {
     const skilled = duel('Skilled', 'Chambermaster', many);
     const expert = duel('Expert', 'Chambermaster', many);
     const rate = (c: Counts) => c.landed / c.planned;
-    expect(rate(expert), JSON.stringify(expert)).toBeGreaterThan(0.75);
+    // With the lodge cut from 18 Ticks to 4, attackers recover sooner and it plans many more Chambers, more of them Feinted
+    // out of or Blocked: about 0.60 landed (0.86 before).
+    expect(rate(expert), JSON.stringify(expert)).toBeGreaterThan(0.55);
     expect(rate(skilled), `${JSON.stringify(skilled)} vs ${JSON.stringify(expert)}`).toBeLessThan(rate(expert) + 0.06);
   }, 900_000);
 
