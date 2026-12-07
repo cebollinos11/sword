@@ -1,0 +1,32 @@
+{
+  "name": "rafters",
+  "half": [
+    12,
+    12
+  ],
+  "doorways": {
+    "n": 2,
+    "e": 2,
+    "s": 0
+  },
+  "centre": [
+    0,
+    0
+  ],
+  "duel": true,
+  "brushes": [
+    {"kind":"platform","id":"north-walk","rect":{"x0":-12,"z0":10,"x1":12,"z1":12},"top":4,"material":"wood"},
+    {"kind":"platform","id":"east-walk","rect":{"x0":10,"z0":-4,"x1":12,"z1":10},"top":4,"material":"wood"},
+    {"kind":"ramp","id":"west-stair","rect":{"x0":-12,"z0":2,"x1":-10,"z1":10},"lo":0,"hi":4,"up":"n","material":"stone"},
+    {"kind":"ramp","id":"east-stair","rect":{"x0":10,"z0":-12,"x1":12,"z1":-4},"lo":0,"hi":4,"up":"n","material":"stone"},
+    {"kind":"platform","id":"north-rafter","rect":{"x0":-6,"z0":4,"x1":-4,"z1":10},"top":4,"material":"wood"},
+    {"kind":"platform","id":"east-rafter","rect":{"x0":4,"z0":-4,"x1":10,"z1":-2},"top":4,"material":"wood"},
+    {"kind":"platform","id":"rubble","rect":{"x0":-10,"z0":-6,"x1":-6,"z1":-2},"top":2,"material":"cobble"},
+    {"kind":"ramp","id":"rubble-slope","rect":{"x0":-6,"z0":-6,"x1":-2,"z1":-4},"lo":0,"hi":2,"up":"w","material":"cobble"},
+    {"kind":"block","id":"pillar","rect":{"x0":4,"z0":6,"x1":6,"z1":8},"top":8,"material":"stone"},
+    {"kind":"block","id":"pillar-2","rect":{"x0":-8,"z0":-10,"x1":-6,"z1":-8},"top":8,"material":"stone"},
+    {"kind":"block","id":"pillar-3","rect":{"x0":4,"z0":-8,"x1":6,"z1":-6},"top":8,"material":"stone"},
+    {"kind":"rail","id":"walk-rail","a":{"x":-4,"z":10},"b":{"x":6,"z":10},"y":4,"height":1},
+    {"kind":"rail","id":"walk-rail-2","a":{"x":10,"z":6},"b":{"x":10,"z":0},"y":4,"height":1}
+  ]
+}

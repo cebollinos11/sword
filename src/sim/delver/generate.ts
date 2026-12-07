@@ -29,7 +29,7 @@ export function delverFloor(
   floor: number,
   opts: { maxAttempts?: number; judge?: (t: DelverFloorTuning, b: BuiltFloor) => string[]; gallery?: boolean } = {},
 ): DelverFloor {
-  if (opts.gallery) tuning = galleryTuning(tuning);
+  if (opts.gallery) tuning = galleryTuning(tuning, floor);
   const t = floorTuningOf(tuning.delver, floor);
   const maxAttempts = opts.maxAttempts ?? t.maxAttempts;
   const boss = !opts.gallery && isBossFloor(tuning.delver, floor);
@@ -51,14 +51,16 @@ export function delverFloor(
   return { ...best.built, attempts: maxAttempts, judgement: { ok: false, reasons: best.reasons } };
 }
 
-const galleries = new WeakMap<object, Pick<TuningData, 'battle' | 'delver'>>();
+const galleries = new WeakMap<object, Map<number, Pick<TuningData, 'battle' | 'delver'>>>();
 
-/** `tuning` with the Set Piece Gallery's Floor Tuning for every Floor (`floorTuningOf` gives it): what a gallery Floor is planned and judged under. The same object for the same `tuning`. */
-function galleryTuning(tuning: Pick<TuningData, 'battle' | 'delver'>): Pick<TuningData, 'battle' | 'delver'> {
-  let g = galleries.get(tuning);
+/** `tuning` with the Set Piece Gallery's Floor Tuning of Floor `floor` for every Floor (`floorTuningOf` gives it): what that gallery Floor is planned and judged under. The same object for the same `tuning` and `floor`. */
+function galleryTuning(tuning: Pick<TuningData, 'battle' | 'delver'>, floor: number): Pick<TuningData, 'battle' | 'delver'> {
+  let byFloor = galleries.get(tuning);
+  if (!byFloor) galleries.set(tuning, (byFloor = new Map()));
+  let g = byFloor.get(floor);
   if (!g) {
     const { tierRooms: _, ...delver } = tuning.delver;
-    galleries.set(tuning, (g = { ...tuning, delver: { ...delver, floor: galleryFloorTuning(tuning.delver.floor) } }));
+    byFloor.set(floor, (g = { ...tuning, delver: { ...delver, floor: galleryFloorTuning(tuning.delver.floor, floor) } }));
   }
   return g;
 }

@@ -1,0 +1,58 @@
+{
+  "name": "stones",
+  "half": [
+    13,
+    13
+  ],
+  "doorways": {
+    "n": 2,
+    "e": 0,
+    "s": 0,
+    "w": 0
+  },
+  "centre": [
+    0,
+    -7
+  ],
+  "island": 5,
+  "duel": true,
+  "brushes": [
+    {"kind":"hole","id":"pool-1","rect":{"x0":-13,"z0":9,"x1":-3,"z1":13},"y":0},
+    {"kind":"hazard","id":"lava-1","rect":{"x0":-13,"z0":9,"x1":-3,"z1":13},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-2","rect":{"x0":7,"z0":3,"x1":13,"z1":13},"y":0},
+    {"kind":"hazard","id":"lava-2","rect":{"x0":7,"z0":3,"x1":13,"z1":13},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-3","rect":{"x0":-13,"z0":5,"x1":5,"z1":9},"y":0},
+    {"kind":"hazard","id":"lava-3","rect":{"x0":-13,"z0":5,"x1":5,"z1":9},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-4","rect":{"x0":-13,"z0":3,"x1":-5,"z1":5},"y":0},
+    {"kind":"hazard","id":"lava-4","rect":{"x0":-13,"z0":3,"x1":-5,"z1":5},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-5","rect":{"x0":-11,"z0":-1,"x1":-5,"z1":3},"y":0},
+    {"kind":"hazard","id":"lava-5","rect":{"x0":-11,"z0":-1,"x1":-5,"z1":3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-6","rect":{"x0":-3,"z0":-1,"x1":11,"z1":3},"y":0},
+    {"kind":"hazard","id":"lava-6","rect":{"x0":-3,"z0":-1,"x1":11,"z1":3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-7","rect":{"x0":-9,"z0":-3,"x1":-5,"z1":-1},"y":0},
+    {"kind":"hazard","id":"lava-7","rect":{"x0":-9,"z0":-3,"x1":-5,"z1":-1},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-8","rect":{"x0":5,"z0":-7,"x1":11,"z1":-1},"y":0},
+    {"kind":"hazard","id":"lava-8","rect":{"x0":5,"z0":-7,"x1":11,"z1":-1},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-9","rect":{"x0":-13,"z0":-5,"x1":-11,"z1":-3},"y":0},
+    {"kind":"hazard","id":"lava-9","rect":{"x0":-13,"z0":-5,"x1":-11,"z1":-3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-10","rect":{"x0":-7,"z0":-5,"x1":-5,"z1":-3},"y":0},
+    {"kind":"hazard","id":"lava-10","rect":{"x0":-7,"z0":-5,"x1":-5,"z1":-3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-11","rect":{"x0":-13,"z0":-7,"x1":-9,"z1":-5},"y":0},
+    {"kind":"hazard","id":"lava-11","rect":{"x0":-13,"z0":-7,"x1":-9,"z1":-5},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-12","rect":{"x0":-13,"z0":-13,"x1":-5,"z1":-7},"y":0},
+    {"kind":"hazard","id":"lava-12","rect":{"x0":-13,"z0":-13,"x1":-5,"z1":-7},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-13","rect":{"x0":5,"z0":-13,"x1":13,"z1":-9},"y":0},
+    {"kind":"hazard","id":"lava-13","rect":{"x0":5,"z0":-13,"x1":13,"z1":-9},"y":-4,"hazard":"lava"},
+    {"kind":"ramp","id":"east-rise","rect":{"x0":11,"z0":-7,"x1":13,"z1":-3},"lo":0,"hi":2,"up":"s","material":"basalt"},
+    {"kind":"platform","id":"east-stone","rect":{"x0":9,"z0":-9,"x1":13,"z1":-7},"top":2,"material":"basalt"},
+    {"kind":"ramp","id":"east-fall","rect":{"x0":5,"z0":-9,"x1":9,"z1":-7},"lo":0,"hi":2,"up":"e","material":"basalt"},
+    {"kind":"ramp","id":"first-flight","rect":{"x0":-5,"z0":-1,"x1":-3,"z1":3},"lo":0,"hi":2,"up":"n","material":"basalt"},
+    {"kind":"platform","id":"first-stone","rect":{"x0":-5,"z0":3,"x1":-3,"z1":5},"top":2,"material":"basalt"},
+    {"kind":"platform","id":"second-flight-base","rect":{"x0":-3,"z0":3,"x1":5,"z1":5},"top":2,"material":"basalt"},
+    {"kind":"ramp","id":"second-flight","rect":{"x0":-3,"z0":3,"x1":5,"z1":5},"lo":2,"hi":4,"up":"e","material":"basalt"},
+    {"kind":"platform","id":"second-stone","rect":{"x0":5,"z0":3,"x1":7,"z1":5},"top":4,"material":"basalt"},
+    {"kind":"platform","id":"third-stone","rect":{"x0":5,"z0":5,"x1":7,"z1":9},"top":4,"material":"basalt"},
+    {"kind":"platform","id":"north-landing","rect":{"x0":-3,"z0":9,"x1":7,"z1":13},"top":4,"material":"basalt"},
+    {"kind":"rail","id":"stone-rail","a":{"x":7,"z":9},"b":{"x":7,"z":3},"y":4,"height":1}
+  ]
+}

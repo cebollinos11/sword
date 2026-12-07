@@ -1,0 +1,43 @@
+{
+  "name": "spire",
+  "half": [
+    13,
+    13
+  ],
+  "doorways": {
+    "n": 2,
+    "e": 1,
+    "s": 0
+  },
+  "centre": [
+    0,
+    -7
+  ],
+  "island": 5,
+  "duel": true,
+  "brushes": [
+    {"kind":"hole","id":"pool-1","rect":{"x0":-11,"z0":5,"x1":11,"z1":11},"y":0},
+    {"kind":"hazard","id":"lava-1","rect":{"x0":-11,"z0":5,"x1":11,"z1":11},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-2","rect":{"x0":-11,"z0":3,"x1":-1,"z1":5},"y":0},
+    {"kind":"hazard","id":"lava-2","rect":{"x0":-11,"z0":3,"x1":-1,"z1":5},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-3","rect":{"x0":1,"z0":3,"x1":11,"z1":5},"y":0},
+    {"kind":"hazard","id":"lava-3","rect":{"x0":1,"z0":3,"x1":11,"z1":5},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-4","rect":{"x0":-11,"z0":-1,"x1":11,"z1":3},"y":0},
+    {"kind":"hazard","id":"lava-4","rect":{"x0":-11,"z0":-1,"x1":11,"z1":3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-5","rect":{"x0":-13,"z0":-13,"x1":-5,"z1":-3},"y":0},
+    {"kind":"hazard","id":"lava-5","rect":{"x0":-13,"z0":-13,"x1":-5,"z1":-3},"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-6","rect":{"x0":5,"z0":-13,"x1":13,"z1":-3},"y":0},
+    {"kind":"hazard","id":"lava-6","rect":{"x0":5,"z0":-13,"x1":13,"z1":-3},"y":-4,"hazard":"lava"},
+    {"kind":"ramp","id":"west-climb","rect":{"x0":-13,"z0":-1,"x1":-11,"z1":7},"lo":0,"hi":4,"up":"n","material":"basalt"},
+    {"kind":"platform","id":"north-west-landing","rect":{"x0":-13,"z0":7,"x1":-11,"z1":13},"top":4,"material":"basalt"},
+    {"kind":"platform","id":"north-ledge","rect":{"x0":-11,"z0":11,"x1":13,"z1":13},"top":4,"material":"basalt"},
+    {"kind":"platform","id":"east-descent-base","rect":{"x0":11,"z0":3,"x1":13,"z1":11},"top":2,"material":"basalt"},
+    {"kind":"ramp","id":"east-descent","rect":{"x0":11,"z0":3,"x1":13,"z1":11},"lo":2,"hi":4,"up":"n","material":"basalt"},
+    {"kind":"platform","id":"east-landing","rect":{"x0":11,"z0":-3,"x1":13,"z1":3},"top":2,"material":"basalt"},
+    {"kind":"ramp","id":"east-return","rect":{"x0":5,"z0":-3,"x1":11,"z1":-1},"lo":0,"hi":2,"up":"e","material":"basalt"},
+    {"kind":"block","id":"spire","rect":{"x0":-1,"z0":3,"x1":1,"z1":5},"top":8,"material":"basalt"},
+    {"kind":"rail","id":"ledge-rail","a":{"x":3,"z":11},"b":{"x":11,"z":11},"y":4,"height":1},
+    {"kind":"rail","id":"ledge-rail-2","a":{"x":-9,"z":11},"b":{"x":-5,"z":11},"y":4,"height":1},
+    {"kind":"rail","id":"landing-rail","a":{"x":-11,"z":11},"b":{"x":-11,"z":7},"y":4,"height":1}
+  ]
+}
