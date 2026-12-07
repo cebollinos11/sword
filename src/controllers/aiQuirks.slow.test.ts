@@ -16,10 +16,10 @@ const endless: TuningData = immortal(repo);
 const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1);
 
 /** Fighter 0's Jumps over every seed: those with an Attack in the air (jumping Attacks) and those without (hops). */
-function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds: number): { leaps: number; hops: number } {
+function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds: number, seeds = SEEDS): { leaps: number; hops: number } {
   let leaps = 0;
   let hops = 0;
-  for (const seed of SEEDS) {
+  for (const seed of seeds) {
     const ais: AiController[] = [createAiController(endless, tier, 'Balanced', { quirks }), createAiController(endless, tier, 'Balanced')];
     if (pincer) ais.push(createAiController(endless, tier, 'Balanced'));
     const spots = [
@@ -48,7 +48,10 @@ function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds
 
 describe('Hopper, against the same AI without it', () => {
   const tiers = ['Beginner', 'Skilled', 'Expert'] as const;
-  const leaps = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], false, 60).leaps, jumps(t, ['Hopper'], false, 60).leaps]]));
+  // Jumping Attacks 1 v 1 are a handful a seed at most, so over 64 seeds: over seeds 1 to 16 a Skilled AI made 3 with the Quirk and
+  // 3 without, over 1 to 128 it made 44 and 16 (Beginner 107 and 29, Expert 29 and 8).
+  const many = Array.from({ length: 64 }, (_, i) => i + 1);
+  const leaps = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], false, 60, many).leaps, jumps(t, ['Hopper'], false, 60, many).leaps]]));
   const hops = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], true, 30).hops, jumps(t, ['Hopper'], true, 30).hops]]));
 
   it('jumping Attacks, 1 v 1: at least twice as many at Beginner and Skilled, and no fewer at Expert', () => {
