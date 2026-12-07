@@ -113,13 +113,19 @@ const WEAPONS: Readonly<Record<string, string>> = {
   ),
   // A long plain pole, slanting, with iron caps on both ends.
   Quarterstaff: svg(path('M24 3 L26 5 L8 29 L6 27 Z', BROWN) + path('M23 2 L27 6 L25.5 7.5 L21.5 3.5 Z', '#7d8590') + path('M9.5 26.5 L5.5 30.5 L4 29 L8 25 Z', '#7d8590')),
-  // A long haft with a heavy square head.
   // A short sword rising from behind a round shield with a steel boss.
   'Sword and Shield': svg(
     path('M14.5 15.5 L26 4 L30 2 L28 6 L16.5 17.5 Z', STEEL) + path('M12 13 L19 20', 'none', `stroke="${GOLD}" stroke-width="3.4"`) +
       circle(9, 23, 7.5, BLUE) + circle(9, 23, 2.6, STEEL),
   ),
-  'Sledge Hammer': svg(rect(14.5, 10, 3, 20, BROWN) + rect(5, 3, 22, 9, '#7d8590') + rect(5, 3, 4, 9, STEEL) + rect(23, 3, 4, 9, STEEL)),
+  // A long haft into a forged head across it: a body swelling a little at the eye, flaring out to a bevelled face at each end, an iron
+  // band at each end of the body, and steel langets and a collar down the haft below it (the head drawn by `placeHammer`).
+  'Sledge Hammer': svg(
+    rect(14.5, 12, 3, 18, BROWN) + rect(13.5, 12, 5, 5.5, STEEL) + rect(13.5, 17.5, 5, 2.2, '#3a2a1a') +
+      path('M8 4 Q16 2.6 24 4 V12.5 Q16 13.9 8 12.5 Z', '#7d8590') +
+      path('M8 4 L5 3 L3 4.3 V12.2 L5 13.5 L8 12.5 Z', STEEL) + path('M24 4 L27 3 L29 4.3 V12.2 L27 13.5 L24 12.5 Z', STEEL) +
+      path('M10 3.6 V12.9 M22 3.6 V12.9', 'none', 'stroke-width="2.4"'),
+  ),
   // Two narrow swords crossed.
   'Twin Swords': svg(`<g transform="rotate(-28 16 17)">${sword(16, 2.2, 3)}</g><g transform="rotate(28 16 17)">${sword(16, 2.2, 3)}</g>`),
 };
