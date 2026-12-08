@@ -321,7 +321,7 @@ describe('the judge on a Floor with levels', () => {
     }
     expect(withGallery.plan.halls.some((h) => h.gallery)).toBe(true);
     expect(withSlope.plan.passages.some((p) => p.ya !== p.yb)).toBe(true);
-    expect(describeFloor(withGallery)).toMatch(/levels \d to \d \(\d Hall levels\), \d+ galleries \(\d+ balconies, \d+ stairwells\), \d+ sloped Passages/);
+    expect(describeFloor(withGallery)).toMatch(/levels \d+ to \d+ \(\d+ Hall levels\), \d+ galleries \(\d+ balconies, \d+ stairwells\), \d+ sloped Passages/);
   });
 
   it('levels: refuses a plan flattened to one level, under levels.min', () => {
@@ -619,9 +619,9 @@ describe('the judge on Floors with shaped and pillared Halls (Stage 7b)', () => 
   }, 120_000);
 
   it('sight: a post hidden from every spawn only by a pillar passes, and is refused with that pillar\'s Block removed (hand-built on a found Floor)', () => {
-    // Found by search: the Entrance of Floor 1 of seed 3 is a plain rect. Post0 goes 10 m east of spawn0 in that Hall, and a pillar stands between them. Hand-built: the plan's
+    // Found by search: the Entrance of Floor 1 of seed 6 is a plain rect (seed 3's until DELVER_VERSION 26). Post0 goes 10 m east of spawn0 in that Hall, and a pillar stands between them. Hand-built: the plan's
     // generator never aims a post at a spawn, so no dealt Floor shows the case.
-    const plan = planFloor(tb, 3, 1, 0, false);
+    const plan = planFloor(tb, 6, 1, 0, false);
     const eh = plan.halls[plan.entrance]!;
     const sp = plan.markers.spawns[0]!;
     const cx = 2 * Math.round((sp.x + 5) / 2);
@@ -791,7 +791,8 @@ describe('the judge on Floors with vertical features and wrapped galleries (Stag
   });
 
   it('tiers: a split whose main tier Platform is removed from the source does not compile (the rule is then skipped); a tier whose height is wrong is refused by tiers', () => {
-    const { b, k, h, f } = featureHalls('split')[0]!;
+    // The pool's second split (DELVER_VERSION 26): the first's main tier, removed, leaves a floor its Passages still reach, so it compiles.
+    const { b, k, h, f } = featureHalls('split')[1]!;
     if (f.kind !== 'split') throw new Error('split');
     // The main tier's doors open 2 m over the floor left under it: the walk check refuses the source, so the judge's `compile:` line stands for the rule here.
     const reasons = judgeSource(b, { ...b.source, brushes: b.source.brushes.filter((br) => br.id !== `${h.id}-tier`) });
@@ -932,8 +933,8 @@ describe('the judge on Floors with lava (Stage 7d)', () => {
     expect([...kinds].sort()).toEqual(['pit', 'river', 'trough']);
   });
 
-  // Found by scanning seeds 1 to 40, Floors 1 to 9 on the shipped data: a pit, a river with one bridge, a river with two, a trough Hall on one wall and one on two.
-  const LAVA_FLOORS = [[10, 1, 'pit'], [16, 1, 'river'], [10, 5, 'river'], [1, 3, 'trough'], [10, 3, 'trough']] as const;
+  // Found by scanning seeds 1 to 40, Floors 1 to 9 on the shipped data: a pit, a river with one bridge, a river with two (8, 4 since DELVER_VERSION 26; was 10, 5), a trough Hall on one wall and one on two.
+  const LAVA_FLOORS = [[10, 1, 'pit'], [16, 1, 'river'], [8, 4, 'river'], [1, 3, 'trough'], [10, 3, 'trough']] as const;
   let lavaFloors: DelverFloor[];
   beforeAll(() => {
     lavaFloors = LAVA_FLOORS.map(([seed, floor]) => delverFloor(shipped, seed, floor));
