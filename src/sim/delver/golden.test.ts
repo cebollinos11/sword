@@ -62,17 +62,17 @@ const tuning = everyFloorRests(noRooms(loadTuningData()));
  */
 const FLAT_HALLS_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: 'ec35652f', plan: '2b3875eb', attempts: 1 },
-  { seed: 1, floor: 3, hash: '28d874a6', plan: 'dcaffac1', attempts: 1 },
-  { seed: 1, floor: 9, hash: '2c3df6dd', plan: 'f8c05a58', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'ede0de5b', plan: '908874db', attempts: 1 },
+  { seed: 1, floor: 9, hash: '3ddc2fc3', plan: '007a6146', attempts: 1 },
   { seed: 7, floor: 1, hash: '050ac45b', plan: '7a83b702', attempts: 1 },
-  { seed: 7, floor: 3, hash: '0b57835c', plan: 'e5b6d8cf', attempts: 1 },
-  { seed: 7, floor: 9, hash: 'ec4214db', plan: 'a920b99a', attempts: 1 },
+  { seed: 7, floor: 3, hash: 'ce509962', plan: '92e4eaa3', attempts: 1 },
+  { seed: 7, floor: 9, hash: 'f19745d2', plan: '483dd550', attempts: 1 },
   { seed: 123456789, floor: 1, hash: '342de76c', plan: 'a63225e3', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '444c2206', plan: 'db39d4c3', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: 'fa6dad91', plan: '34217c9e', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'b05a68b7', plan: '44728f20', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: '71d908f7', plan: '57c2cb1b', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: '3a99485d', plan: '97e648dd', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: 'b42ccbe4', plan: '8a3257d1', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: '4d533068', plan: 'cdbee6fb', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '249bff56', plan: '95784777', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: 'e8542e26', plan: 'ae73e048', attempts: 1 },
 ];
 
 
@@ -82,37 +82,37 @@ const FLAT_HALLS_PINS: readonly { seed: number; floor: number; hash: string; pla
  */
 const PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: '46a3c83c', plan: 'a8e2d668', attempts: 1 },
-  { seed: 1, floor: 3, hash: '8e88c384', plan: '85e91a14', attempts: 1 },
-  { seed: 1, floor: 9, hash: '36b84c8a', plan: '0379666d', attempts: 1 },
+  { seed: 1, floor: 3, hash: '9f557218', plan: 'f66365bd', attempts: 1 },
+  { seed: 1, floor: 9, hash: 'a1524949', plan: '6a4faec0', attempts: 1 },
   { seed: 7, floor: 1, hash: '87c4e34a', plan: '3ffab3e8', attempts: 1 },
-  { seed: 7, floor: 3, hash: '07ee7dc8', plan: '38d35f1c', attempts: 1 },
-  { seed: 7, floor: 9, hash: '4a6905c1', plan: 'f9465a2a', attempts: 1 },
+  { seed: 7, floor: 3, hash: 'c6670e6a', plan: '6d7e4510', attempts: 1 },
+  { seed: 7, floor: 9, hash: 'ee80502d', plan: '70c757ee', attempts: 1 },
   { seed: 123456789, floor: 1, hash: 'e1e158ff', plan: 'b7e9021c', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '13672a67', plan: '2d46b297', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: 'e839b134', plan: '06cb0d8a', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '688e5ec7', plan: '57f347c0', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: 'dcfef44b', plan: 'a00fa120', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: '1089a062', plan: '9b738a30', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: 'e3f9ec40', plan: '6fa723bf', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: '7eabbf73', plan: '6c9e53de', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '73a8933e', plan: '28bdafa9', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: '985103a1', plan: 'e161448f', attempts: 1 },
 ];
 
 /** The default Tuning's shorter Floors (issue #135, `DELVER_VERSION` 9): tier 1's 7 Halls (Floors 1 and 3) and tier 2's 10 (Floors 4 and 6). */
 const TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: 'd9f56ee9', plan: 'c8c1baeb', attempts: 1 },
-  { seed: 1, floor: 3, hash: '9a360816', plan: 'b01c5bc8', attempts: 1 },
+  { seed: 1, floor: 3, hash: '9b351c21', plan: 'c7817e1f', attempts: 1 },
   { seed: 1, floor: 4, hash: '54452a01', plan: '94dd9451', attempts: 1 },
-  { seed: 1, floor: 6, hash: '51cc94f9', plan: '1b2676fb', attempts: 1 },
+  { seed: 1, floor: 6, hash: '8fc85c80', plan: 'f4b84d0c', attempts: 1 },
   { seed: 7, floor: 1, hash: 'e082f6c6', plan: '30a9e81b', attempts: 2 },
-  { seed: 7, floor: 3, hash: '3c5d512d', plan: '73b87ad0', attempts: 1 },
+  { seed: 7, floor: 3, hash: '7a418f66', plan: '52cfc1b5', attempts: 1 },
   { seed: 7, floor: 4, hash: '18941e0c', plan: '0be2e7cb', attempts: 1 },
-  { seed: 7, floor: 6, hash: 'b3fd4032', plan: 'b86235b6', attempts: 1 },
+  { seed: 7, floor: 6, hash: '24281685', plan: '79bce4ca', attempts: 1 },
   { seed: 123456789, floor: 1, hash: 'ff367bfc', plan: 'fa2c7690', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '0560b9e9', plan: '7f31cda2', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'cc2ef53f', plan: 'e150dfa0', attempts: 1 },
   { seed: 123456789, floor: 4, hash: '6bbce007', plan: 'f654726a', attempts: 1 },
-  { seed: 123456789, floor: 6, hash: 'aacdcaf0', plan: '900f338f', attempts: 1 },
+  { seed: 123456789, floor: 6, hash: 'ec0fbfd9', plan: 'ce604898', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: '3d26d896', plan: '244aed2e', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '7da98d92', plan: '6a9e4b17', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: 'f3a4d5ff', plan: '38b1433a', attempts: 1 },
   { seed: 4294967295, floor: 4, hash: 'e6ff2078', plan: 'd97c0a94', attempts: 1 },
-  { seed: 4294967295, floor: 6, hash: '4bac0112', plan: 'c7fec0e3', attempts: 1 },
+  { seed: 4294967295, floor: 6, hash: '33902a88', plan: '917f0ad1', attempts: 1 },
 ];
 
 /**
@@ -121,37 +121,37 @@ const TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: str
  */
 const NO_SET_PIECE_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: '5523122e', plan: 'f957c3dd', attempts: 1 },
-  { seed: 1, floor: 3, hash: 'a915b045', plan: '4f9cb17b', attempts: 1 },
-  { seed: 1, floor: 9, hash: 'dda7f7b6', plan: '785a90ab', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'c765efd6', plan: 'ddcd2225', attempts: 1 },
+  { seed: 1, floor: 9, hash: 'af668e6a', plan: 'e1f82ced', attempts: 1 },
   { seed: 7, floor: 1, hash: 'e7c22c57', plan: '0ed3d84c', attempts: 1 },
-  { seed: 7, floor: 3, hash: '6f972736', plan: 'e449d1bd', attempts: 1 },
-  { seed: 7, floor: 9, hash: 'c510e4c0', plan: 'ab49a271', attempts: 1 },
+  { seed: 7, floor: 3, hash: '6c7aa830', plan: '1429c946', attempts: 1 },
+  { seed: 7, floor: 9, hash: '5ff8818a', plan: '12565fdb', attempts: 1 },
   { seed: 123456789, floor: 1, hash: '62b735db', plan: 'e9b8c790', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: 'fcb0a283', plan: '6a31f575', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: '96a7bdb0', plan: '72b947bb', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '4449c5db', plan: '0e5be62d', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: '89aa4e25', plan: '72c38fc8', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: 'a0b9699a', plan: '1ee8ce85', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: 'cbe0fd5b', plan: '2f54a71d', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: 'c2b0b3c6', plan: '29864b5e', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '291e8cda', plan: 'd5458dac', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: 'a6c08682', plan: '9c924ed2', attempts: 1 },
 ];
 
 /** `noSetPieces(tuning)` (the default Tuning's tiers) on `TIER_PINS`' seeds and Floors: Stage 7d's `TIER_PINS` exactly. */
 const NO_SET_PIECE_TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: '67cce765', plan: 'f6835eca', attempts: 1 },
-  { seed: 1, floor: 3, hash: '2609af28', plan: '0b6ae28c', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'c0b0fd37', plan: '96fe7d44', attempts: 1 },
   { seed: 1, floor: 4, hash: '10146aa8', plan: '0dadb187', attempts: 1 },
-  { seed: 1, floor: 6, hash: 'df1b88bf', plan: '79768d02', attempts: 1 },
+  { seed: 1, floor: 6, hash: '8de4c7f4', plan: '06b7f279', attempts: 1 },
   { seed: 7, floor: 1, hash: '76c9de44', plan: '20e7a7ee', attempts: 1 },
-  { seed: 7, floor: 3, hash: '26c3591e', plan: '921ed2f8', attempts: 1 },
+  { seed: 7, floor: 3, hash: '211917ff', plan: '800f9c85', attempts: 1 },
   { seed: 7, floor: 4, hash: '6f1fce17', plan: '73103bab', attempts: 1 },
-  { seed: 7, floor: 6, hash: '5c65dada', plan: '3e90e716', attempts: 1 },
+  { seed: 7, floor: 6, hash: 'c12acf15', plan: 'c11e6b4e', attempts: 1 },
   { seed: 123456789, floor: 1, hash: 'cab6b57e', plan: 'ca139e9d', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '4b58e1be', plan: '8ca76eaf', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'e7478d0f', plan: '512552bb', attempts: 1 },
   { seed: 123456789, floor: 4, hash: 'a4969654', plan: 'dc316add', attempts: 1 },
-  { seed: 123456789, floor: 6, hash: 'd6921928', plan: 'bfe5a3cc', attempts: 1 },
+  { seed: 123456789, floor: 6, hash: '4a5d634a', plan: '8fe90a0a', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: '2d6023ec', plan: 'ab1422ee', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: 'ea245d16', plan: '8dd8e1b6', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '5d51b547', plan: '98b4b033', attempts: 1 },
   { seed: 4294967295, floor: 4, hash: 'cddd3a54', plan: 'eca55745', attempts: 1 },
-  { seed: 4294967295, floor: 6, hash: 'd6fb6d30', plan: '3817225d', attempts: 1 },
+  { seed: 4294967295, floor: 6, hash: 'fa13234a', plan: '10b3ac27', attempts: 1 },
 ];
 
 /**
@@ -160,37 +160,37 @@ const NO_SET_PIECE_TIER_PINS: readonly { seed: number; floor: number; hash: stri
  */
 const NO_LAVA_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: 'a633532b', plan: 'de024d74', attempts: 1 },
-  { seed: 1, floor: 3, hash: 'bf1385c9', plan: '0a8b9b5b', attempts: 1 },
-  { seed: 1, floor: 9, hash: '15b81a85', plan: '583ea57e', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'bb4dab18', plan: '16224564', attempts: 1 },
+  { seed: 1, floor: 9, hash: 'be1a1250', plan: '50f54e16', attempts: 1 },
   { seed: 7, floor: 1, hash: 'e7c22c57', plan: '0ed3d84c', attempts: 1 },
-  { seed: 7, floor: 3, hash: '6f972736', plan: 'e449d1bd', attempts: 1 },
-  { seed: 7, floor: 9, hash: '18b016dd', plan: '84c1313a', attempts: 1 },
+  { seed: 7, floor: 3, hash: '6c7aa830', plan: '1429c946', attempts: 1 },
+  { seed: 7, floor: 9, hash: 'c936f5e6', plan: '58036e60', attempts: 1 },
   { seed: 123456789, floor: 1, hash: '62b735db', plan: 'e9b8c790', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '2b39f64e', plan: 'b76a5b99', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: '829d54be', plan: 'b48d5cc1', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '4449c5db', plan: '0e5be62d', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: '50c65b08', plan: '3843df03', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: 'a0b9699a', plan: '1ee8ce85', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: 'dbfbcdca', plan: '85c62265', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: 'c2b0b3c6', plan: '29864b5e', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '6f540198', plan: 'c2118048', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: 'a6c08682', plan: '9c924ed2', attempts: 1 },
 ];
 
 /** `noLava(tuning)` (the default Tuning's tiers) on `TIER_PINS`' seeds and Floors: `TIER_PINS`' values exactly. */
 const NO_LAVA_TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: '67cce765', plan: 'f6835eca', attempts: 1 },
-  { seed: 1, floor: 3, hash: 'ed8a9dce', plan: 'ce354192', attempts: 1 },
+  { seed: 1, floor: 3, hash: '9ad4f30b', plan: '346bc7c5', attempts: 1 },
   { seed: 1, floor: 4, hash: 'c1346fbb', plan: 'a4eb81aa', attempts: 1 },
-  { seed: 1, floor: 6, hash: 'df1b88bf', plan: '79768d02', attempts: 1 },
+  { seed: 1, floor: 6, hash: '16eb839c', plan: '7dd7e0b3', attempts: 1 },
   { seed: 7, floor: 1, hash: '76c9de44', plan: '20e7a7ee', attempts: 1 },
-  { seed: 7, floor: 3, hash: '26c3591e', plan: '921ed2f8', attempts: 1 },
+  { seed: 7, floor: 3, hash: '211917ff', plan: '800f9c85', attempts: 1 },
   { seed: 7, floor: 4, hash: '6f1fce17', plan: '73103bab', attempts: 1 },
-  { seed: 7, floor: 6, hash: '5c65dada', plan: '3e90e716', attempts: 1 },
+  { seed: 7, floor: 6, hash: 'c12acf15', plan: 'c11e6b4e', attempts: 1 },
   { seed: 123456789, floor: 1, hash: 'cab6b57e', plan: 'ca139e9d', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '6986ec99', plan: 'ab45e12f', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'e7478d0f', plan: '512552bb', attempts: 1 },
   { seed: 123456789, floor: 4, hash: 'ae2bae37', plan: '2c808ad0', attempts: 1 },
-  { seed: 123456789, floor: 6, hash: 'd6921928', plan: 'bfe5a3cc', attempts: 1 },
+  { seed: 123456789, floor: 6, hash: '864108d8', plan: '45f4b56e', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: '7f6573db', plan: '870576c8', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: 'ea245d16', plan: '8dd8e1b6', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '5d51b547', plan: '98b4b033', attempts: 1 },
   { seed: 4294967295, floor: 4, hash: '3dc2bda4', plan: 'b64d5dd3', attempts: 1 },
-  { seed: 4294967295, floor: 6, hash: '97454a3b', plan: 'd274ebea', attempts: 1 },
+  { seed: 4294967295, floor: 6, hash: 'c18c97af', plan: '092677eb', attempts: 1 },
 ];
 
 /**
@@ -199,17 +199,17 @@ const NO_LAVA_TIER_PINS: readonly { seed: number; floor: number; hash: string; p
  */
 const PLAIN_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
   { seed: 1, floor: 1, hash: 'ffcfc641', plan: 'b5ff6d18', attempts: 1 },
-  { seed: 1, floor: 3, hash: '5e944bd4', plan: '80f6cd3b', attempts: 1 },
-  { seed: 1, floor: 9, hash: 'dc686274', plan: '006d4def', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'd8192acb', plan: '53f57d99', attempts: 1 },
+  { seed: 1, floor: 9, hash: '8633f88e', plan: '98c560fc', attempts: 1 },
   { seed: 7, floor: 1, hash: 'e9665115', plan: 'cf447df8', attempts: 1 },
-  { seed: 7, floor: 3, hash: 'e1072fc3', plan: 'e81053d4', attempts: 1 },
-  { seed: 7, floor: 9, hash: 'f4074c33', plan: 'a97ff23e', attempts: 1 },
+  { seed: 7, floor: 3, hash: '61d69a9d', plan: 'eef39a94', attempts: 1 },
+  { seed: 7, floor: 9, hash: '67f279b0', plan: '2be16355', attempts: 1 },
   { seed: 123456789, floor: 1, hash: '3639516c', plan: '93c3f729', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: 'cb6390eb', plan: '9cd1a79d', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: '93195054', plan: 'd18c6b1c', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'b730d5f2', plan: 'bf79ce8d', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: 'f7441168', plan: '773a9df7', attempts: 1 },
   { seed: 4294967295, floor: 1, hash: 'd6ac465f', plan: 'c97f1ce4', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '1e40f1d1', plan: '4ca10e4c', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: '86312ba3', plan: '6cb8d806', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: 'add2e943', plan: 'ea22624d', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: '3778f69c', plan: '9c405ac9', attempts: 1 },
 ];
 
 /**
@@ -261,17 +261,17 @@ const OLD_FLOOR_9: readonly { seed: number; hash: string; plan: string }[] = [
 /** Per default pin: has the Floor a split, a pit, a dais, a wrapped gallery, a shaped Hall, a pillared Hall (recorded, not forced), and the kind of the first Hall (in index order) holding lava, or false for none. */
 const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapped: boolean; shaped: boolean; pillared: boolean; lava: false | 'pit' | 'river' | 'trough'; setPiece: false | 'cross' | 'uphill' | 'spiral' }> = {
   '1/1': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'cross' },
-  '1/3': { split: true, pit: false, dais: true, wrapped: true, shaped: false, pillared: true, lava: 'trough', setPiece: 'spiral' },
-  '1/9': { split: true, pit: true, dais: false, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'spiral' },
+  '1/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'spiral' },
+  '1/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'spiral' },
   '7/1': { split: false, pit: true, dais: false, wrapped: true, shaped: true, pillared: true, lava: false, setPiece: false },
-  '7/3': { split: true, pit: false, dais: true, wrapped: true, shaped: false, pillared: false, lava: false, setPiece: 'spiral' },
-  '7/9': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: false },
+  '7/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'spiral' },
+  '7/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'pit', setPiece: 'cross' },
   '123456789/1': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: true, lava: false, setPiece: 'spiral' },
-  '123456789/3': { split: true, pit: true, dais: false, wrapped: false, shaped: true, pillared: true, lava: 'trough', setPiece: 'cross' },
-  '123456789/9': { split: true, pit: true, dais: false, wrapped: false, shaped: true, pillared: false, lava: 'pit', setPiece: 'spiral' },
+  '123456789/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'cross' },
+  '123456789/9': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: true, lava: 'pit', setPiece: 'spiral' },
   '4294967295/1': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: true, lava: false, setPiece: 'uphill' },
-  '4294967295/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'spiral' },
-  '4294967295/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: true, lava: false, setPiece: 'spiral' },
+  '4294967295/3': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: true, lava: 'trough', setPiece: false },
+  '4294967295/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'cross' },
 };
 
 describe('golden Delver Floors', () => {
