@@ -519,6 +519,7 @@ function slide(x: unknown, path: string): void {
   v.number(o.vx, v.at(path, 'vx'));
   v.number(o.vz, v.at(path, 'vz'));
   tick(o.ticks, v.at(path, 'ticks'));
+  v.optional(o.turn, v.at(path, 'turn'), v.number);
 }
 
 /** A Slow: the Ticks it has left. */

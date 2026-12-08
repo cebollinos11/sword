@@ -246,6 +246,8 @@ export interface Slide {
   readonly vx: number;
   readonly vz: number;
   readonly ticks: number;
+  /** Radians its velocity turns each Tick (toward +z from +x), so it curves (a Recovery Roll's arc); absent: straight. */
+  readonly turn?: number;
 }
 
 /** The Slow a dagger Hit leaves: walking and air steering run at `dagger.slowFactor` for these many more Ticks (never stored as zero). */

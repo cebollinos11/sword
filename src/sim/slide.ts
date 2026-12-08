@@ -8,9 +8,9 @@ import { TICK_SECONDS } from './constants';
 import type { Slide, Vec2 } from './state';
 
 /** A Slide of `distance` metres over `ticks` Ticks along the unit direction (`dx`, `dz`). */
-export function startSlide(dx: number, dz: number, distance: number, ticks: number): Slide {
+export function startSlide(dx: number, dz: number, distance: number, ticks: number, turn = 0): Slide {
   const speed = (2 * distance) / (ticks * TICK_SECONDS);
-  return { vx: dx * speed, vz: dz * speed, ticks };
+  return turn === 0 ? { vx: dx * speed, vz: dz * speed, ticks } : { vx: dx * speed, vz: dz * speed, ticks, turn };
 }
 
 /** This Tick of a Slide: how far it moves the Fighter, and what is left of it (undefined once it has stopped). */
@@ -20,5 +20,9 @@ export function advanceSlide(slide: Slide): { readonly delta: Vec2; readonly nex
   const delta = { x: slide.vx * mean * TICK_SECONDS, z: slide.vz * mean * TICK_SECONDS };
   if (n <= 1) return { delta, next: undefined };
   const keep = 1 - 1 / n;
-  return { delta, next: { vx: slide.vx * keep, vz: slide.vz * keep, ticks: n - 1 } };
+  if (!slide.turn) return { delta, next: { vx: slide.vx * keep, vz: slide.vz * keep, ticks: n - 1 } };
+  // A curving Slide: its velocity turns `turn` radians each Tick, so it draws an arc (still covering its distance along it).
+  const c = Math.cos(slide.turn) * keep;
+  const s = Math.sin(slide.turn) * keep;
+  return { delta, next: { vx: slide.vx * c - slide.vz * s, vz: slide.vx * s + slide.vz * c, ticks: n - 1, turn: slide.turn } };
 }
