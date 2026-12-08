@@ -100,7 +100,7 @@ Nothing: all four open points were settled on 2026-12-08 (see Decisions).
 - [x] Stage 2: looks and Motions
 - [x] Stage 3: Duel selection
 - [x] Stage 4: AI
-- [ ] Stage 5: Delve and Troops
+- [x] Stage 5: Delve and Troops
 - [ ] Stage 6: docs and playtest
 
 ## Results
@@ -195,4 +195,26 @@ Deviations from the plan:
 Numbers to tune (Stage 6): the dodge is strong against an AI thrower, which leads its target's walk; an Expert is hit by about 1 Spear in 20. `DODGE_LEAD`, `KNOCKDOWN_STANDING`, `FUMA_CLEAR`, `FUMA_BEYOND`, `FUMA_LINE_BONUS`.
 
 The slow suite was not run for this Stage, at the user's request.
+
+### Stage 5 result
+
+Built 2026-12-08.
+
+- **Inventory**: `Inventory.throwable` (an Item: a Throwing Spear or a Fuma Shuriken; absent for the Throwing Daggers, which are never an Item, so an inventory without one hashes as before). A Throwable not equipped is carried in a Relic slot (`slotKind` says `throwable`; `isThrowableItem`). `InventoryRef.kind` gains `throwable` (the equipped one, slot 0). `equipItem`: a Throwable in a Relic slot swaps with the one equipped (it takes the slot; with the Throwing Daggers equipped the slot closes up, as a drop's); equipping the `throwable` ref takes it off, back to the Throwing Daggers, into a free Relic slot (refused with none). `dropItem` of the `throwable` ref drops it. `Dropped.kind` gains `throwable`.
+- **Count**: `holdInventory` lays the equipped Throwable on its Fighter (`carryThrowable`): the count left is kept, capped to the new kind's (`daggerCapacity` by its Mods), so a swap is never a free refill; its Mods then move it by any change in `mods.daggers` as before. A new Floor (`floorDuel`) and a revive (`reviveFallen`) refill it (`refilled`).
+- **Rarity**: `inventoryMods` folds the equipped Throwable's `loot.rarity.weaponDamage` into `daggerDamage` (only with one equipped, so a Fighter with the Throwing Daggers folds as before).
+- **Loot**: `dungeon.loot.weights.Throwable` (0.5 against Relic 4, Weapon 1, Consumable 2: about 1 drop in 15); `pickItemAt` draws a Throwable (every one of data/throwables.json, never the Throwing Daggers) after the Weapons, with a Rarity rolled as a Weapon's (salt 54). Adding the weight moves every pick's edges, so Runs drop other items than before for the same seed.
+- **Troops**: `TroopTuning.throwable` (absent: the Throwing Daggers). `battle.troops[].throwable` is parsed and checked against the Throwables (no Battle Troop names one: `battle.soldier.style` keeps `throwRate` 0). A Delver Prefab's `throwable` is its Variants' default and a Variant's own replaces it (`throwableOf`); a Variant of a common Prefab without NoThrow is refused. data/delver.json: the Cutthroat carries the Fuma, the Halberdier, the Uruk and the Warden the Spear. A promoted Soldier (`promotedFighter`, the Bubble's `fighterOf`), a Battle ally a Player takes over in a new body (`resized`), a Companion (`companionFighter`) and a Lobby Troop (`resolveTroop`'s `throwable`, laid by `lineupMatch` into `throwables`) carry it, with a full count before its Troop's Mods (as for the daggers).
+- **Online**: the validators take the `throwable` ref, a `throwable` pickup and `inventory.throwable`.
+- **UI**: the inventory screen has a Throwable section between the Weapons and the Relics (`InventoryView.throwable`): the Throwing Daggers (no actions), or a Spear or a Fuma with Unequip (greyed with every Relic slot taken) and Drop; a Throwable in a Relic slot shows its icon, its rules (`throwableWords`) and its Rarity damage, with Equip. The numbers name the kind carried. Key 0 takes the Throwable off (Shift+0 then X drops it). A pickup's label reads "Rare Throwable · 20 damage" and its rules (`itemInfo` kind `Throwable`); on the floor it is drawn as its icon (`itemIcon`). The results builds list it beside the Weapon. The Relic words say "Throwable" for the Bandolier and Honed Daggers ("+1 Throwable", "+40% Throwable damage"). A Lobby Troop Seat's line names its Throwable.
+- **AI check**: `src/mapEditor/throwCheck.ts`. For each Prefab a Floor fields that carries a Spear or a Fuma (its hardest plain Variant) and the tier's Boss on a Boss Floor (`floorThrowers`), one Fighter of the Troop, by its own AI, against a still target at two of the AI's points on one level nearest 7 m apart, on the Floor's own draft: `THROW_TRIES` (5) tries of `THROW_SECONDS` (15 s), counting the tries it threw in. A Troop that never threw is a warning; a Floor with no such pair is a note. It runs after Walk the AI in the editor, and in `npm run ai-walk`.
+- **Tests**: `src/sim/throwableDelve.test.ts`, `src/mapEditor/throwCheck.test.ts`, additions to `src/play/inventoryView.test.ts`; updated `lineup.test.ts`, `lobbyView.test.ts`, `inventoryKeys.test.ts`, `loot.test.ts`.
+
+Measured with the throw check (seeds 1 to 8, Floors 3, 5, 8): every Expert Cutthroat, Halberdier and Uruk throws in all 5 tries, its first throw leaving the hand 1.4 to 2.4 s in (the Wind-up is 1.2 s). The Warden (Skilled, Aggressive) throws in 2 of 5 at most spots, after 1.7 to 3.7 s: a Skilled AI's `throwRate` is low and Aggressive closes to melee fast, so it mostly swings.
+
+Deviations from the plan:
+- The plan put the Throwable Items "in the Relic and Consumable bag": they are, and the equipped one is its own slot beside it, not a Relic slot.
+- The throw check is a separate pass after the walk, not part of the walk itself; it tries the hardest Variant of each Prefab only (all three share a Throwable), so it is a few hundred ms a Floor.
+
+Numbers to tune (Stage 6): `loot.weights.Throwable` (0.5), whether the Warden should throw more often (a Style or a Variant knob), `THROW_TRIES`.
 

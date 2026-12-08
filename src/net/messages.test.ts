@@ -724,7 +724,12 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     // Upgrades bought (docs/plans/delver-xp.md): a rank per Upgrade, each 0 or more.
     const upgraded = stock({ ...inventory, upgrades: [0, 1, 5, 0] });
     expect(parseNetMessage(resync(upgraded, ai))).toEqual(resync(upgraded, ai));
+    // An equipped Throwable (docs/plans/throwables.md, Stage 5), and one carried in a Relic slot.
+    const thrown = stock({ ...inventory, relics: [...inventory.relics, item('Fuma Shuriken')], throwable: item('Throwing Spear', 'Rare') });
+    expect(parseNetMessage(resync(thrown, ai))).toEqual(resync(thrown, ai));
     for (const bad of [
+      { ...inventory, throwable: 'Throwing Spear' },
+      { ...inventory, throwable: item('Throwing Spear', 'Mythic') },
       { ...inventory, upgrades: [-1] },
       { ...inventory, upgrades: [1.5] },
       { ...inventory, upgrades: 'x' },
@@ -737,9 +742,9 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
-  it('accepts an Intent that equips, drops, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 47', () => {
-    expect(PROTOCOL_VERSION).toBe(47);
-    for (const extra of [{ equip: { kind: 'weapon', slot: 2 } }, { drop: { kind: 'relic', slot: 0 } }, { equip: { kind: 'relic', slot: 5 }, drop: { kind: 'weapon', slot: 1 } }, { troop: 2 }, { troop: -1 }, { use: { kind: 'relic', slot: 3 } }, { buy: 0 }, { buy: 6 }]) {
+  it('accepts an Intent that equips, drops, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 48', () => {
+    expect(PROTOCOL_VERSION).toBe(48);
+    for (const extra of [{ equip: { kind: 'weapon', slot: 2 } }, { drop: { kind: 'relic', slot: 0 } }, { equip: { kind: 'relic', slot: 5 }, drop: { kind: 'weapon', slot: 1 } }, { troop: 2 }, { troop: -1 }, { use: { kind: 'relic', slot: 3 } }, { buy: 0 }, { buy: 6 }, { equip: { kind: 'throwable', slot: 0 } }, { drop: { kind: 'throwable', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
       expect(parseNetMessage(m), JSON.stringify(extra)).toEqual(m);
     }
@@ -817,6 +822,9 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
     refused(withPickups(state, [pickup(0, { owner: 0, group: 0 }), pickup(1, { owner: 2, group: 0 })]), "another owner's group");
     refused(withPickups(state, [pickup(0, { owner: 0, group: 1 }), pickup(1, { owner: 0, group: 1 })]), 'a group whose first comes later');
     refused(withPickups(state, [pickup(0, { group: 0 })]), 'a shared pedestal');
+    // A Throwable lying (docs/plans/throwables.md, Stage 5), of any Rarity; never an unknown kind.
+    ok(withPickups(state, [pickup(0, { kind: 'throwable', item: { name: 'Throwing Spear', rarity: 'Legendary' } })]), 'a Throwable');
+    refused(withPickups(state, [pickup(0, { kind: 'boomerang' })]), 'an unknown kind');
   });
 
   it('refuses an inventory on a Fighter that is not a Player of the Run, and in Duels', () => {

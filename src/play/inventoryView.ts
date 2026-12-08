@@ -8,8 +8,8 @@ import { buyRefusal, canChangeInventory, canUseConsumable, inDuel, modsOf, slotS
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
-import { RELIC_MULTIPLIERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
-import { relicIcon, upgradeIcon, weaponIcon } from './icons';
+import { RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
+import { relicIcon, throwableIcon, upgradeIcon, weaponIcon } from './icons';
 import { consumableWords, relicWords, sightWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
@@ -47,6 +47,11 @@ export interface SlotView {
 
 export interface InventoryView {
   readonly weapons: readonly SlotView[];
+  /**
+   * The equipped Throwable (docs/plans/throwables.md, Stage 5), always filled: the Throwing Daggers (never dropped or taken off), or a Throwing
+   * Spear or a Fuma Shuriken, which may be taken off (back to the Throwing Daggers, into a free Relic slot) or dropped.
+   */
+  readonly throwable: SlotView;
   readonly relics: readonly SlotView[];
   /** How many Relics are equipped of how many may be, as words. */
   readonly relicsEquipped: string;
@@ -110,15 +115,29 @@ export function inventoryLock(f: FighterState, delver?: DelverContext): string |
   return canChangeInventory(f) ? null : 'Not now';
 }
 
+/** What `itemInfo` reads of Tuning Data. */
+type ItemTuning = Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'weapons' | 'dagger' | 'throwables'>;
+
+/**
+ * What a Throwable does, in words, for the inventory and a pickup (the Lobby's line says it per Duel, `throwableLine`): how many it carries, what a
+ * Hit does, whether it cuts through, and what Blocks it.
+ */
+export function throwableWords(tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string): string {
+  const t = throwableTuning(tuning, name);
+  const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
+  const blocked = t.shieldOnly ? 'only a shield Blocks it' : 'any Block stops it';
+  return [`carry ${t.count}`, hit, ...(t.pierces ? ['cuts through everyone in its path'] : []), blocked].join(', ');
+}
+
 const labelOf = (name: string, rarity: Rarity): string => (rarity === 'Common' ? name : `${name} · ${rarity}`);
 
 /** What an item is and does, for the inventory screen and a pickup's label (`itemInfo`). */
 export interface ItemInfo {
-  /** Its kind in words: "Weapon", "Relic" or "Consumable". */
-  readonly kind: 'Weapon' | 'Relic' | 'Consumable';
+  /** Its kind in words: "Weapon", "Relic", "Consumable" or "Throwable". */
+  readonly kind: 'Weapon' | 'Relic' | 'Consumable' | 'Throwable';
   /** The name for a Common item, else `"<name> · <Rarity>"`. */
   readonly label: string;
-  /** A Weapon's base damage (`damage`, before its Rarity); null for a Relic or Consumable. */
+  /** A Weapon's or a Throwable's base damage (`damage`, before its Rarity); null for a Relic or Consumable. */
   readonly damage: number | null;
   /**
    * A Relic's (or Consumable's) effects in words, scaled by its Rarity; a Weapon's `loot.effects` scaled, then its Rarity damage (counted only
@@ -131,9 +150,15 @@ export interface ItemInfo {
  * What the item `name` of `rarity` is and does: `kind` says whether a pickup or a slot holds it as a Weapon or in a Relic slot (a Relic or a
  * Consumable, told apart by Tuning Data). Pure and render only.
  */
-export function itemInfo(tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'weapons'>, kind: 'weapon' | 'relic', name: string, rarity: Rarity): ItemInfo {
+export function itemInfo(tuning: ItemTuning, kind: 'weapon' | 'relic' | 'throwable', name: string, rarity: Rarity): ItemInfo {
   const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
   const label = labelOf(name, rarity);
+  // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Rarity damage as a Weapon's.
+  if (kind === 'throwable' || (kind === 'relic' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
+    const t = throwableTuning(tuning, name);
+    const damage = rarity === 'Common' ? '' : `+${Math.round((weaponDamage[rarity] - 1) * 100)}% damage (${rarity})`;
+    return { kind: 'Throwable', label, damage: t.damage, words: [throwableWords(tuning, name), damage].filter(Boolean).join(', ') };
+  }
   if (kind === 'weapon') {
     const weapon = weaponByName(tuning, name);
     const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, multipliers[rarity]));
@@ -151,7 +176,7 @@ export function itemInfo(tuning: Pick<TuningData, 'relics' | 'consumables' | 'du
  * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its Rarity when not
  * Common, its kind, a Weapon's base damage), then what it does, when it does anything.
  */
-export function pickupInfoLines(tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'weapons'>, kind: 'weapon' | 'relic', name: string, rarity: Rarity): string[] {
+export function pickupInfoLines(tuning: ItemTuning, kind: 'weapon' | 'relic' | 'throwable', name: string, rarity: Rarity): string[] {
   const info = itemInfo(tuning, kind, name, rarity);
   const what = [rarity === 'Common' ? info.kind : `${rarity} ${info.kind}`, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
   return info.words ? [what, info.words] : [what];
@@ -193,6 +218,11 @@ export function inventoryView(
     const { name, rarity } = held;
     const label = labelOf(name, rarity);
     const consumable = tuning.consumables.find((c) => c.name === name);
+    if (name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name)) {
+      // A Throwable carried: equipping it swaps it with the one equipped.
+      const icon = throwableIcon(throwableTuning(tuning, name).look);
+      return { ref, item: { name, rarity, label, icon, words: itemInfo(tuning, 'throwable', name, rarity).words, marked: false, equip: action('Equip', lock), drop: action('Drop', lock), use: null } };
+    }
     if (consumable) {
       const item: ItemView = { name, rarity, label, icon: relicIcon(consumable.icon), words: itemInfo(tuning, 'relic', name, rarity).words, marked: false, equip: null, drop: action('Drop', lock), use: action('Use', consumableLock(fighter, consumable.effect, delver)) };
       return { ref, item };
@@ -203,16 +233,37 @@ export function inventoryView(
     return { ref, item: { name, rarity, label, icon: relicIcon(relic?.icon ?? ''), words: itemInfo(tuning, 'relic', name, rarity).words, marked: on, equip, drop: action('Drop', lock), use: null } };
   });
 
+  const thrown = inv.throwable;
+  const throwableRef: InventoryRef = { kind: 'throwable', slot: 0 };
+  const carried = thrown?.name ?? THROWING_DAGGERS;
+  const roomless = inv.relics.length >= sizes.relics ? 'Relic slots full' : null;
+  const throwable: SlotView = {
+    ref: throwableRef,
+    item: {
+      name: carried,
+      rarity: thrown?.rarity ?? 'Common',
+      label: labelOf(carried, thrown?.rarity ?? 'Common'),
+      icon: throwableIcon(throwableTuning(tuning, carried).look),
+      words: itemInfo(tuning, 'throwable', carried, thrown?.rarity ?? 'Common').words,
+      marked: true,
+      // The Throwing Daggers are always there: never taken off or dropped. Taking another off needs a free Relic slot.
+      equip: thrown ? action('Unequip', lock ?? roomless) : null,
+      drop: thrown ? action('Drop', lock) : null,
+      use: null,
+    },
+  };
+
   const mods = modsOf(fighter);
   return {
     weapons,
+    throwable,
     relics,
     relicsEquipped: `${inv.equipped.length} / ${sizes.equippedRelics} equipped`,
     numbers: [
       { label: 'Damage', value: factor(mods.damage) },
       { label: 'Damage taken', value: factor(mods.damageTaken) },
       { label: 'Max HP', value: String(Math.round(fighter.maxHp)) },
-      { label: 'Daggers', value: `${fighter.daggers} / ${daggerCapacity(tuning, fighter)}` },
+      { label: carried === THROWING_DAGGERS ? 'Daggers' : carried, value: `${fighter.daggers} / ${daggerCapacity(tuning, fighter)}` },
     ],
     lock,
   };

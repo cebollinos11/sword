@@ -29,7 +29,7 @@ import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWi
 import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
-import { NO_MODS, setMods } from './mods';
+import { daggerCapacity, NO_MODS, setMods } from './mods';
 import { placeDrop, takePickups, type Pickup } from './pickups';
 import type { Placement } from './skeleton';
 import type { FighterState, SimDelver, DelverPhase, SimState } from './state';
@@ -237,6 +237,9 @@ function entranceFacing(plan: FloorPlan): number {
   return 0;
 }
 
+/** `f` with a full count of the Throwable it carries (`daggerCapacity`), as a fresh Fighter has of the Throwing Daggers. */
+const refilled = (f: FighterState, tuning: TuningData): FighterState => ({ ...f, daggers: Math.max(0, daggerCapacity(tuning, f)) });
+
 /**
  * A Delver Run's Duel on Floor `floor`: the party (`config.teams`, all Team 0) in slots 0 to k - 1, the k-th at the Entrance's k-th spawn facing
  * into its Passage, then the Fighter Pool's other slots unbound (`bubble.poolSize` in all), and the Floor's Crowd of Warbands deployed at its posts
@@ -266,7 +269,8 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   const fighters = base.fighters.map((f, i) => {
     const before = previous?.fighters[i];
     const inventory = inventories[i];
-    const armed = inventory ? holdInventory(f, inventory, tuning) : setMods(f, NO_MODS, tuning.fighter.maxHp);
+    // A new Floor refills the equipped Throwable's count (docs/plans/throwables.md, Stage 5).
+    const armed = inventory ? refilled(holdInventory(f, inventory, tuning), tuning) : setMods(f, NO_MODS, tuning.fighter.maxHp);
     if (!before) return { ...armed, hp: armed.maxHp };
     return { ...armed, hp: inDuel(before) ? Math.min(armed.maxHp, before.hp) : revive * armed.maxHp };
   });
@@ -360,7 +364,7 @@ function reviveFallen(
       j++;
       const weapon = f.inventory ? wieldedWeapon(f.inventory) : f.weapon;
       const fresh = standingFighter(t, arena, { position: at, y: point.y, facing: f.facing }, weapon, 0, f.size);
-      const armed = f.inventory ? holdInventory(fresh, f.inventory, t) : setMods(fresh, NO_MODS, t.fighter.maxHp);
+      const armed = f.inventory ? refilled(holdInventory(fresh, f.inventory, t), t) : setMods(fresh, NO_MODS, t.fighter.maxHp);
       events.push({ type: 'Revived', fighter: i, fire });
       return { ...armed, hp: hpShare * armed.maxHp };
     }),

@@ -13,12 +13,13 @@ const WORDS: Readonly<Record<RelicEffect, (n: number) => string>> = {
   heavyDamage: (n) => `${signed(n)} heavy blow damage`,
   damageTaken: (n) => `${signed(n)} damage taken`,
   blockImpactTaken: (n) => `${signed(n)} block impact taken`,
-  daggerDamage: (n) => `${signed(n)} dagger damage`,
+  // Any Throwable's, not only the Throwing Daggers' (docs/plans/throwables.md, Decisions).
+  daggerDamage: (n) => `${signed(n)} Throwable damage`,
   kickDamage: (n) => `${signed(n)} kick damage`,
   walkSpeed: (n) => `${signed(n)} walk speed`,
   windUp: (n) => `${signed(n)} wind-up time`,
   maxHp: (n) => `+${Math.round(n * 100)}% max HP`,
-  daggers: (n) => `+${n} dagger${n === 1 ? '' : 's'}`,
+  daggers: (n) => `+${n} Throwable${n === 1 ? '' : 's'}`,
   healOnKill: (n) => `heal ${n} HP on a kill`,
   healOnClear: (n) => `heal ${Math.round(n * 100)}% max HP on clearing a Hall`,
 };

@@ -1443,8 +1443,17 @@ export function parseTuningData(raw: unknown): TuningData {
   const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });
   const ai = parseAi(root.ai);
-  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS);
-  const delver = parseDelver(root.delver, battle.field.size, battle, { weapons: Object.keys(weapons), difficulties: Object.keys(ai.difficulties), styles: Object.keys(ai.styles), quirks: Object.keys(ai.quirks), relics: relics.map((r) => r.name) });
+  const throwables = parseThrowables(root.throwables, Object.keys(motions));
+  const throwableList = throwableNames({ throwables });
+  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList);
+  const delver = parseDelver(root.delver, battle.field.size, battle, {
+    weapons: Object.keys(weapons),
+    difficulties: Object.keys(ai.difficulties),
+    styles: Object.keys(ai.styles),
+    quirks: Object.keys(ai.quirks),
+    relics: relics.map((r) => r.name),
+    throwables: throwableList,
+  });
   // The Dungeon is parsed before the Delver, so the Rarity's per-tier tables are checked against the tier count here.
   const { odds, carried } = dungeon.loot.rarity;
   if (odds.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.odds must have ${delver.tiers} rows (one per delver tier), got ${odds.length}`);
@@ -1462,7 +1471,7 @@ export function parseTuningData(raw: unknown): TuningData {
     kick: parseKick(root.kick),
     whirlwind: parseWhirlwind(root.whirlwind, Object.keys(weapons)),
     dagger: parseDagger(root.dagger),
-    throwables: parseThrowables(root.throwables, Object.keys(motions)),
+    throwables,
     block: {
       facingHalfAngle,
       bladeRadius: positiveNumber(bl, 'bladeRadius', 'block'),

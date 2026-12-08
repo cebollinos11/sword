@@ -41,7 +41,7 @@
       { "difficulty": "Skilled", "hp": 75 },
       { "difficulty": "Expert", "hp": 90 }
     ] },
-    { "name": "Cutthroat", "body": "snake", "weapon": "Dagger", "rarity": "uncommon", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
+    { "name": "Cutthroat", "body": "snake", "weapon": "Dagger", "rarity": "uncommon", "throwable": "Fuma Shuriken", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
       { "difficulty": "Beginner", "hp": 30 },
       { "difficulty": "Skilled", "hp": 36 },
       { "difficulty": "Expert", "hp": 42, "relics": ["Honed Daggers"] }
@@ -57,7 +57,7 @@
       { "difficulty": "Expert", "hp": 60 },
       { "name": "Duelist", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250 }
     ] },
-    { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "style": "Balanced", "engageReach": 2.2, "variants": [
+    { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "variants": [
       { "difficulty": "Beginner", "hp": 50 },
       { "difficulty": "Skilled", "hp": 60 },
       { "difficulty": "Expert", "hp": 70 }
@@ -83,12 +83,12 @@
       { "difficulty": "Expert", "hp": 70 },
       { "name": "Wraith Lord", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"] }
     ] },
-    { "name": "Uruk", "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
+    { "name": "Uruk", "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "throwable": "Throwing Spear", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
       { "difficulty": "Beginner", "hp": 80 },
       { "difficulty": "Skilled", "hp": 95 },
       { "difficulty": "Expert", "hp": 110 }
     ] },
-    { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "variants": [
+    { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "throwable": "Throwing Spear", "variants": [
       { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250 }
     ] },
     { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoThrow"], "variants": [

@@ -204,6 +204,18 @@ const textures = new Map<string, THREE.CanvasTexture>();
 export const itemIconId = (tuning: { readonly relics: readonly { readonly name: string; readonly icon: string }[]; readonly consumables?: readonly { readonly name: string; readonly icon: string }[] }, name: string): string =>
   (tuning.relics.find((r) => r.name === name) ?? tuning.consumables?.find((c) => c.name === name))?.icon ?? '';
 
+/**
+ * The SVG of the item named `name` that a Relic slot or a pickup may hold: a Throwable's (docs/plans/throwables.md, Stage 5) by its look, else
+ * a Relic's or a Consumable's icon (`itemIconId`, `relicIcon`).
+ */
+export function itemIcon(
+  tuning: Parameters<typeof itemIconId>[0] & { readonly throwables?: Readonly<Record<string, { readonly look: ThrowableLook }>> },
+  name: string,
+): string {
+  const thrown = tuning.throwables && Object.hasOwn(tuning.throwables, name) ? tuning.throwables[name] : undefined;
+  return thrown ? throwableIcon(thrown.look) : relicIcon(itemIconId(tuning, name));
+}
+
 export function iconTexture(svgText: string, px: number): THREE.CanvasTexture {
   const key = `${px}|${svgText}`;
   const hit = textures.get(key);

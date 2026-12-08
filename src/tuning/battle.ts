@@ -7,6 +7,7 @@ import { parseArena, type WalkSurface, type WallSegment } from './arena';
 import { RELIC_MULTIPLIERS, type RelicEffects } from './relics';
 import { MAX_SIZE, MIN_SIZE } from './size';
 import { array, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
+import { THROWING_DAGGERS } from './throwables';
 
 export interface BattlefieldTuning {
   /** The side of the square field (m), centred on the origin. */
@@ -252,6 +253,12 @@ export interface TroopTuning {
   readonly relics?: readonly string[];
   /** A Delver Floor's Troop only: its Variant's Quirks (names from `ai.quirks`); absent when it has none. */
   readonly quirks?: readonly string[];
+  /**
+   * The Throwable a promoted Soldier of it carries (docs/plans/throwables.md, Stage 5; a name from data/throwables.json), with a full count at
+   * its Promotion. Absent: the Throwing Daggers. A Battle's Soldiers still never throw (`battle.soldier.style` keeps `throwRate` 0), but a Player
+   * who takes one over throws it.
+   */
+  readonly throwable?: string;
   /** A Delver Floor's Boss Troop only. */
   readonly boss?: true;
   /** A Delver Floor's Troop only (docs/plans/delver-troops.md): its Prefab (an index into `delver.troops`), whose one look it wears. */
@@ -558,7 +565,7 @@ export function parseBattleMap(raw: unknown, where: string, b: Pick<BattleTuning
  * The Troops of `raw` (`battle.troops`), each field it leaves out the generic soldier's (`soldier`, `crowd`): `body` or `bodies` (one or
  * more; `teamBodies` for a different list per Team), `height` and `width` (`[min, max]` Size ranges), `weapon`, `difficulty`, `hp`, `damage`, `hitChance`, `engageReach` and `mods`. Absent: the one generic soldier.
  */
-function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, weapons?: readonly string[], difficulties?: readonly string[]): TroopTuning[] {
+function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, weapons?: readonly string[], difficulties?: readonly string[], throwables?: readonly string[]): TroopTuning[] {
   const generic: TroopTuning = {
     name: 'Soldier',
     weight: 1,
@@ -612,6 +619,8 @@ function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, w
     if (weapons && !weapons.includes(weapon)) throw new TuningDataError(`${where}.weapon "${weapon}" is not a Weapon (${weapons.join(', ')})`);
     const difficulty = t.difficulty === undefined ? generic.difficulty : nonEmptyString(t, 'difficulty', where);
     if (difficulties && !difficulties.includes(difficulty)) throw new TuningDataError(`${where}.difficulty "${difficulty}" is not an AI difficulty (${difficulties.join(', ')})`);
+    const throwable = t.throwable === undefined ? undefined : nonEmptyString(t, 'throwable', where);
+    if (throwable !== undefined && throwables && !throwables.includes(throwable)) throw new TuningDataError(`${where}.throwable "${throwable}" is not a Throwable (${throwables.join(', ')})`);
     let damage = generic.damage;
     if (t.damage !== undefined) {
       const dmg = array(t.damage, `${where}.damage`);
@@ -639,6 +648,8 @@ function parseTroops(raw: unknown, soldier: SoldierTuning, crowd: CrowdTuning, w
       hitChance: t.hitChance === undefined ? generic.hitChance : share(t, 'hitChance', where),
       engageReach: t.engageReach === undefined ? generic.engageReach : positiveNumber(t, 'engageReach', where),
       mods,
+      // The Throwing Daggers are left out, as on a Fighter.
+      ...(throwable !== undefined && throwable !== THROWING_DAGGERS ? { throwable } : {}),
     };
   });
 }
@@ -853,7 +864,8 @@ function parseMaps(b: Record<string, unknown>, layout: { readonly field: Battlef
  * Validate the raw Battle Tuning Data (with the Weapon roster's names, to check the soldier's Weapon, when given). Accepts its own output.
  * Its sections are read in order, so the first error reported is the first in that order.
  */
-export function parseBattle(raw: unknown, weapons?: readonly string[], difficulties?: readonly string[], styleKeys?: readonly string[]): BattleTuning {
+/** `throwables`: every Throwable's name (`throwableNames`), which a Troop's `throwable` must be one of (absent: not checked). */
+export function parseBattle(raw: unknown, weapons?: readonly string[], difficulties?: readonly string[], styleKeys?: readonly string[], throwables?: readonly string[]): BattleTuning {
   const b = record(raw, 'battle');
   const f = record(b.field, 'battle.field');
   const d = record(b.deploy, 'battle.deploy');
@@ -885,7 +897,7 @@ export function parseBattle(raw: unknown, weapons?: readonly string[], difficult
   };
   const commander = parseCommander(cm);
   const soldier = parseSoldier(s, weapons, difficulties, styleKeys);
-  const troops = parseTroops(b.troops, soldier, crowd, weapons, difficulties);
+  const troops = parseTroops(b.troops, soldier, crowd, weapons, difficulties, throwables);
   const bubble = parseBubble(u);
   const slots = parseSlots(sl, bubble);
   const ring = parseRing(rg);

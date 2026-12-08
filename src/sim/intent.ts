@@ -92,7 +92,8 @@ export interface Intent {
    */
   readonly sheathe?: boolean;
   /**
-   * Equip the inventory item in this slot (absent = nothing). A Weapon becomes the one wielded; a Relic is equipped, or unequipped when it already is.
+   * Equip the inventory item in this slot (absent = nothing). A Weapon becomes the one wielded; a Relic is equipped, or unequipped when it already is;
+   * a Throwable is swapped with the one equipped, and the `throwable` ref takes the equipped one off (`equipItem`).
    * Acted on only in a Run while Exploring, by a Player's Fighter that is Idle on the ground: refused otherwise (`stepDelver`, `src/sim/inventory.ts`).
    */
   readonly equip?: InventoryRef;
@@ -122,7 +123,8 @@ export interface Intent {
 
 /** An item of the Player's inventory, named by kind and slot (its index in `Inventory.weapons` or `Inventory.relics`). */
 export interface InventoryRef {
-  readonly kind: 'weapon' | 'relic';
+  /** `throwable` names the equipped Throwable (docs/plans/throwables.md, Stage 5; its `slot` is 0): equipped, it is taken off; dropped, it is dropped. */
+  readonly kind: 'weapon' | 'relic' | 'throwable';
   readonly slot: number;
 }
 

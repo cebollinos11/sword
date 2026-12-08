@@ -224,6 +224,7 @@ export class InventoryScreen {
     if (!view) return [...head, el('p', 'inv-status', 'No inventory outside a Run')];
     const status = el('p', 'inv-status', view.lock ?? '');
     const weapons = this.grid('Weapons', `${view.weapons.filter((s) => s.item).length} / ${view.weapons.length}`, view.weapons, view.lock);
+    const throwable = this.grid('Throwable', view.throwable.item?.name ?? '', [view.throwable], view.lock);
     const relics = this.grid('Relics', view.relicsEquipped, view.relics, view.lock);
     const numbers = el('div', 'inv-numbers');
     for (const n of view.numbers) {
@@ -231,8 +232,8 @@ export class InventoryScreen {
       row.append(el('b', '', n.value));
       numbers.append(row);
     }
-    const help = el('p', 'inv-help', '1-9 equip, Shift+1-9 select, X drop the selected, click a potion, map or stone to use it, I close');
-    return [...head, status, ...weapons, ...relics, numbers, help];
+    const help = el('p', 'inv-help', '1-9 equip, 0 back to daggers, Shift+0-9 select, X drop the selected, click a potion, map or stone to use it, I close');
+    return [...head, status, ...weapons, ...throwable, ...relics, numbers, help];
   }
 
   private grid(title: string, count: string, slots: readonly SlotView[], lock: string | null): HTMLElement[] {
@@ -270,7 +271,7 @@ export class InventoryScreen {
     // The screen's status line says why everything is locked; an item's note says only what is its own (every Relic slot taken, already at full HP).
     if (main && main.reason && main.reason !== lock) text.append(el('span', 'inv-note', main.reason));
     const button = this.control('inv-equip', main, () => this.onAction(ref, item.use ? 'use' : 'equip'));
-    button.title = main ? (main.available ? main.label : `${main.label}: ${main.reason}`) : 'Wielded';
+    button.title = main ? (main.available ? main.label : `${main.label}: ${main.reason}`) : ref.kind === 'weapon' ? 'Wielded' : 'Equipped';
     button.prepend(icon, text);
     return button;
   }

@@ -10,7 +10,7 @@ import { pickupLabels, type PickupView } from '../render/pickupView';
 import { rarityClass } from '../render/rarityColours';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
-import { itemIconId, relicIcon, upgradeIcon, weaponIcon } from './icons';
+import { itemIcon, upgradeIcon, weaponIcon } from './icons';
 import { pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { statsText } from './statsText';
@@ -430,7 +430,7 @@ export class Hud {
       el.append(icon, name);
       return el;
     };
-    const relic = (it: Item, small = false) => item(relicIcon(itemIconId(tuning, it.name)), it, small);
+    const relic = (it: Item, small = false) => item(itemIcon(tuning, it.name), it, small);
     return builds.map((b) => {
       const box = document.createElement('div');
       box.className = 'hud-build';
@@ -439,7 +439,7 @@ export class Hud {
       who.textContent = builds.length > 1 ? b.name : 'Build';
       const row = document.createElement('div');
       row.className = 'hud-build-row';
-      row.append(item(weaponIcon(b.weapon.name), b.weapon), ...b.equipped.map((n) => relic(n)));
+      row.append(item(weaponIcon(b.weapon.name), b.weapon), ...(b.throwable ? [relic(b.throwable)] : []), ...b.equipped.map((n) => relic(n)));
       box.append(who, row);
       if (b.carried.length) {
         const carried = document.createElement('div');

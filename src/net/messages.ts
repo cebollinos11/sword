@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. */
-export const PROTOCOL_VERSION = 47;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 48: a Run's Throwables (docs/plans/throwables.md, Stage 5). */
+export const PROTOCOL_VERSION = 48;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -333,7 +333,7 @@ const slot = (x: unknown, path: string) => v.index(x, path, MAX_INVENTORY_SLOTS)
 /** An inventory item named by kind and slot (Intent `equip`, `drop` and `use`). */
 function inventoryRef(x: unknown, path: string): void {
   const o = v.object(x, path);
-  v.oneOf(['weapon', 'relic'], o.kind, v.at(path, 'kind'));
+  v.oneOf(['weapon', 'relic', 'throwable'], o.kind, v.at(path, 'kind'));
   slot(o.slot, v.at(path, 'slot'));
 }
 
@@ -630,6 +630,8 @@ function inventory(x: unknown, path: string): void {
   const equippedAt = v.at(path, 'equipped');
   equipped.forEach((s, k) => v.index(s, v.at(equippedAt, k), relics.length));
   v.ascending(equipped, v.at(path, 'equipped'));
+  // The equipped Throwable (docs/plans/throwables.md, Stage 5): absent for the Throwing Daggers. Whether it names one is for Tuning Data to say.
+  v.optional(o.throwable, v.at(path, 'throwable'), item);
 }
 
 function event(x: unknown, path: string): void {
@@ -828,12 +830,12 @@ function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void
 /** The most pickups a Floor's list may hold (taken ones stay in it): a resync from a peer asking for more is refused. */
 const MAX_PICKUPS = 256;
 
-/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic or Consumable Item (a Consumable is Common), an owner Fighter or none (shared), where, and whether taken. */
+/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic, Consumable or Throwable Item (a Consumable is Common), an owner Fighter or none (shared), where, and whether taken. */
 function pickup(x: unknown, path: string): Obj {
   const o = v.object(x, path);
   v.count(o.id, v.at(path, 'id'));
   v.nullable(o.owner, v.at(path, 'owner'), (w, p) => v.index(w, p, MAX_TEAM_SIZE));
-  v.oneOf(['weapon', 'relic', 'consumable'], o.kind, v.at(path, 'kind'));
+  v.oneOf(['weapon', 'relic', 'consumable', 'throwable'], o.kind, v.at(path, 'kind'));
   const it = item(o.item, v.at(path, 'item'));
   if (o.kind === 'consumable') v.literal('Common', it.rarity, v.at(v.at(path, 'item'), 'rarity'));
   vec3(o.at, v.at(path, 'at'));

@@ -10,7 +10,7 @@ describe('loot presentation text', () => {
     expect(relicWords({ damageTaken: 0.9 })).toBe('-10% damage taken');
     expect(relicWords({ damage: 1.3, damageTaken: 1.25 })).toBe('+30% damage, +25% damage taken');
     expect(relicWords({ maxHp: 0.2 })).toBe('+20% max HP');
-    expect(relicWords({ daggers: 1 })).toBe('+1 dagger');
+    expect(relicWords({ daggers: 1 })).toBe('+1 Throwable');
     expect(relicWords({ healOnKill: 10 })).toBe('heal 10 HP on a kill');
     for (const r of tuning.relics) expect(relicWords(r.effects) + sightWords(r.sees), r.name).not.toBe('');
     expect(sightWords(['viewCones'])).toBe("see enemies' view cones");

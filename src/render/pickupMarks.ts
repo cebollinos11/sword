@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { JOINT_NAMES, type SkeletonPose, type Vec3 } from '../sim';
 import { weaponByName, type Rarity, type TuningData } from '../tuning';
-import { iconTexture, itemIconId, relicIcon } from '../play/icons';
+import { iconTexture, itemIcon } from '../play/icons';
 import { RARITY_COLOUR } from './rarityColours';
 import { FighterView } from './fighterView';
 import { CRATE_HEIGHT, ITEM_HEIGHT, PEDESTAL_HEIGHT, type PickupView } from './pickupView';
@@ -99,8 +99,8 @@ export class PickupMarks {
       slot.sprite.visible = v.form.kind === 'relic';
       if (slot.weapon) slot.weapon.view.root.visible = v.form.kind === 'weapon';
       if (v.form.kind === 'relic') {
-        const icon = itemIconId(this.tuning, v.form.relic);
-        slot.sprite.material.map = iconTexture(relicIcon(icon), ICON_PX);
+        // A Relic, a Consumable or a Throwable (docs/plans/throwables.md, Stage 5), each by its icon.
+        slot.sprite.material.map = iconTexture(itemIcon(this.tuning, v.form.relic), ICON_PX);
         slot.sprite.position.y = floor + (v.pedestal ? 0 : BASE_HEIGHT) + ICON_FLOAT;
       } else {
         this.showWeapon(slot, v.form.weapon, floor, v.rarity);

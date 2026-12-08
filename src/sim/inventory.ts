@@ -4,14 +4,14 @@
  * `equip`, `drop` and `use`, and `equip` and `drop` in a fight too, but only while its Fighter is Idle on the ground (`stepMatch` asks
  * `canChangeInventory`), so a Weapon swap is never mid-Action. Everything here is pure.
  */
-import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryRef } from './intent';
-import { foldMods, scaleEffects, setMods, type Mods } from './mods';
+import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
 import { withPose } from './pose';
 import type { FighterState } from './state';
 
-/** One thing held or lying on a Floor (docs/plans/loot-rarity.md): the Tuning Data name of a Weapon, Relic or Consumable, and its Rarity. */
+/** One thing held or lying on a Floor (docs/plans/loot-rarity.md): the Tuning Data name of a Weapon, Relic, Consumable or Throwable, and its Rarity. */
 export interface Item {
   readonly name: string;
   readonly rarity: Rarity;
@@ -30,6 +30,12 @@ export interface Inventory {
   readonly relics: readonly Item[];
   readonly weapon: number;
   readonly equipped: readonly number[];
+  /**
+   * The Throwable equipped (docs/plans/throwables.md, Stage 5): a Throwing Spear or a Fuma Shuriken, as an Item whose Rarity scales its damage.
+   * Absent: the Throwing Daggers, which are never an Item, so an inventory without one hashes as it always did. A Throwable not equipped is
+   * carried in a Relic slot (`relics`), and equipping it swaps it with this one.
+   */
+  readonly throwable?: Item;
   /**
    * The rank bought of each Upgrade (docs/plans/delver-xp.md), in `upgrades.upgrades` file order; absent while nothing is bought, so an inventory with no
    * Upgrades hashes as it always did. A rank never falls: there is no refund.
@@ -86,16 +92,16 @@ export function upgradeEffects(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<I
 export const startingInventory = (weapon: string): Inventory => ({ weapons: [commonItem(weapon)], relics: [], weapon: 0, equipped: [] });
 
 /**
- * `inv` holding `relics` (Relics or Consumables, by name, held Common), the first `equippedRelics` Relics of them equipped. Throws on a name Tuning Data lacks or more than
+ * `inv` holding `relics` (Relics, Consumables or Throwables carried, by name, held Common), the first `equippedRelics` Relics of them equipped. Throws on a name Tuning Data lacks or more than
  * `dungeon.inventory.relics`.
  */
-export function withStartingRelics(inv: Inventory, relics: readonly string[], tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon'>): Inventory {
+export function withStartingRelics(inv: Inventory, relics: readonly string[], tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'throwables'>): Inventory {
   const sizes = tuning.dungeon.inventory;
   if (relics.length > sizes.relics) throw new RangeError(`A Fighter carries at most ${sizes.relics} Relics, got ${relics.length}`);
   for (const name of relics)
-    if (!tuning.relics.some((r) => r.name === name) && !isConsumable(tuning, name))
-      throw new RangeError(`Unknown Relic "${name}" (have: ${[...tuning.relics, ...tuning.consumables].map((r) => r.name).join(', ')})`);
-  const equipped = relics.flatMap((name, k) => (isConsumable(tuning, name) ? [] : [k])).slice(0, sizes.equippedRelics);
+    if (!tuning.relics.some((r) => r.name === name) && !isConsumable(tuning, name) && !isThrowableItem(tuning, name))
+      throw new RangeError(`Unknown Relic "${name}" (have: ${[...tuning.relics, ...tuning.consumables].map((r) => r.name).concat(Object.keys(tuning.throwables)).join(', ')})`);
+  const equipped = relics.flatMap((name, k) => (slotKind(tuning, name) === 'relic' ? [k] : [])).slice(0, sizes.equippedRelics);
   return { ...inv, relics: relics.map(commonItem), equipped };
 }
 
@@ -105,8 +111,15 @@ export const consumableOf = (tuning: Pick<TuningData, 'consumables'>, name: stri
 /** Whether `name` is a Consumable's (which a Relic slot may hold, but never equips). */
 export const isConsumable = (tuning: Pick<TuningData, 'consumables'>, name: string): boolean => consumableOf(tuning, name) !== undefined;
 
-/** What kind of item a Relic slot's name is, as it leaves the slot: a Consumable's or a Relic's. */
-export const slotKind = (tuning: Pick<TuningData, 'consumables'>, name: string): Dropped['kind'] => (isConsumable(tuning, name) ? 'consumable' : 'relic');
+/** Whether `name` is a Throwable's that is an Item (a Throwing Spear or a Fuma Shuriken: data/throwables.json; never the Throwing Daggers), which a Relic slot may carry. */
+export const isThrowableItem = (tuning: Pick<TuningData, 'throwables'>, name: string): boolean => name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name);
+
+/** What a Relic slot may hold: a Relic, a Consumable or a Throwable not equipped. */
+export type SlotKind = 'relic' | 'consumable' | 'throwable';
+
+/** What kind of item a Relic slot's name is, as it leaves the slot: a Consumable's, a Throwable's or a Relic's. */
+export const slotKind = (tuning: Pick<TuningData, 'consumables' | 'throwables'>, name: string): SlotKind =>
+  isConsumable(tuning, name) ? 'consumable' : isThrowableItem(tuning, name) ? 'throwable' : 'relic';
 
 /** The name of the Weapon the inventory has wielded. */
 export const wieldedWeapon = (inv: Inventory): string => inv.weapons[inv.weapon]!.name;
@@ -147,6 +160,8 @@ export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'w
     }),
     { effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, multipliers[weapon.rarity]) },
     { effects: { damage: weaponDamage[weapon.rarity] } },
+    // A Throwable's Rarity scales its damage as a Weapon's does (docs/plans/throwables.md, Stage 5); only with one equipped, so the Throwing Daggers fold as before.
+    ...(inv.throwable ? [{ effects: { daggerDamage: weaponDamage[inv.throwable.rarity] } }] : []),
     ...(inv.upgrades ? [{ effects: upgradeEffects(tuning, inv) }] : []),
   ]);
 }
@@ -157,11 +172,25 @@ const inside = (slot: number, list: readonly unknown[]): boolean => Number.isInt
 /**
  * The inventory after equipping `ref`, or null when it is refused. A Weapon in a slot not wielded becomes the wielded one. A Relic
  * not equipped is equipped if fewer than `sizes.equippedRelics` are; one already equipped is unequipped, which is how a Relic comes off.
- * A Consumable (`consumable` says which names are) is never equipped.
+ * A Consumable (`kindOf` says what each name is) is never equipped. A Throwable in a Relic slot is swapped with the one equipped (docs/plans/throwables.md,
+ * Stage 5): the equipped one takes its slot, or, with the Throwing Daggers equipped, the slot closes up (as a drop's). The `throwable` ref takes the
+ * equipped Throwable off, back to the Throwing Daggers, into a free Relic slot (refused when there is none, or the Throwing Daggers are already equipped).
  */
-export function equipItem(inv: Inventory, ref: InventoryRef, sizes: TuningData['dungeon']['inventory'], consumable: (name: string) => boolean = () => false): Inventory | null {
+export function equipItem(inv: Inventory, ref: InventoryRef, sizes: TuningData['dungeon']['inventory'], kindOf: (name: string) => SlotKind = () => 'relic'): Inventory | null {
   if (ref.kind === 'weapon') return inside(ref.slot, inv.weapons) && ref.slot !== inv.weapon ? { ...inv, weapon: ref.slot } : null;
-  if (!inside(ref.slot, inv.relics) || consumable(inv.relics[ref.slot]!.name)) return null;
+  if (ref.kind === 'throwable') {
+    if (!inv.throwable || inv.relics.length >= sizes.relics) return null;
+    const { throwable, ...rest } = inv;
+    return { ...rest, relics: [...inv.relics, throwable] };
+  }
+  if (!inside(ref.slot, inv.relics)) return null;
+  const kind = kindOf(inv.relics[ref.slot]!.name);
+  if (kind === 'consumable') return null;
+  if (kind === 'throwable') {
+    const taken = inv.relics[ref.slot]!;
+    if (inv.throwable) return { ...inv, relics: inv.relics.map((item, s) => (s === ref.slot ? inv.throwable! : item)), throwable: taken };
+    return { ...dropItem(inv, ref)!.inventory, throwable: taken };
+  }
   if (inv.equipped.includes(ref.slot)) return { ...inv, equipped: inv.equipped.filter((s) => s !== ref.slot) };
   if (inv.equipped.length >= sizes.equippedRelics) return null;
   return { ...inv, equipped: [...inv.equipped, ref.slot].sort((a, b) => a - b) };
@@ -172,6 +201,12 @@ export function equipItem(inv: Inventory, ref: InventoryRef, sizes: TuningData['
  * keeps one). Dropping a Relic equipped unequips it. Later slots close up, and the wielded Weapon and the equipped Relics keep their items.
  */
 export function dropItem(inv: Inventory, ref: InventoryRef): { readonly inventory: Inventory; readonly item: Item } | null {
+  // The equipped Throwable dropped: back to the Throwing Daggers, which are never dropped.
+  if (ref.kind === 'throwable') {
+    if (!inv.throwable) return null;
+    const { throwable, ...inventory } = inv;
+    return { item: throwable, inventory };
+  }
   if (ref.kind === 'weapon') {
     if (!inside(ref.slot, inv.weapons) || ref.slot === inv.weapon) return null;
     return { item: inv.weapons[ref.slot]!, inventory: { ...inv, weapons: inv.weapons.filter((_, s) => s !== ref.slot), weapon: inv.weapon - (ref.slot < inv.weapon ? 1 : 0) } };
@@ -190,8 +225,20 @@ export function dropItem(inv: Inventory, ref: InventoryRef): { readonly inventor
  */
 export function holdInventory(f: FighterState, inventory: Inventory, tuning: TuningData): FighterState {
   const weapon = wieldedWeapon(inventory);
-  const modded = setMods({ ...f, inventory, weapon }, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
+  const modded = setMods({ ...carryThrowable(f, inventory.throwable?.name, tuning), inventory, weapon }, inventoryMods(tuning, inventory), tuning.fighter.maxHp);
   return weapon === f.weapon ? modded : withPose(modded, tuning);
+}
+
+/**
+ * `f` carrying Throwable `kind` (undefined: the Throwing Daggers) in place of its own: the count it has left kept, capped to the new kind's
+ * (`daggerCapacity`, by its Mods as they stand), so a swap is never a free refill (docs/plans/throwables.md, Decisions). The same Fighter when the
+ * kind is the one it carries. `holdInventory`'s Mods then move the count by any change in `mods.daggers`, as for any Fighter.
+ */
+function carryThrowable(f: FighterState, kind: string | undefined, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
+  if (kind === f.throwable) return f;
+  const { throwable: _old, ...rest } = f;
+  const carried: FighterState = kind === undefined ? rest : { ...rest, throwable: kind };
+  return { ...carried, daggers: Math.min(f.daggers, daggerCapacity(tuning, carried)) };
 }
 
 /**
@@ -212,9 +259,9 @@ export const canUseConsumable = (f: FighterState): boolean => f.inventory !== un
  */
 export const canChangeInventory = (f: FighterState): boolean => f.inventory !== undefined && inDuel(f) && f.hp > 0 && f.action.kind === 'Idle' && !f.air;
 
-/** An item that left a Fighter's inventory by a drop (or lies as a pickup): a Weapon, a Relic or a Consumable (which takes a Relic slot). */
+/** An item that left a Fighter's inventory by a drop (or lies as a pickup): a Weapon, a Relic, a Consumable or a Throwable (both take a Relic slot when carried). */
 export interface Dropped {
-  readonly kind: InventoryRef['kind'] | 'consumable';
+  readonly kind: 'weapon' | SlotKind;
   readonly item: Item;
 }
 
@@ -241,7 +288,7 @@ export function useInventory(
   if ((!intent.equip && !intent.drop) || !canChangeInventory(f)) return { fighter: f, dropped: null };
   let fighter = f;
   if (intent.equip) {
-    const next = equipItem(fighter.inventory!, intent.equip, slotSizes(tuning, fighter.inventory!), (name) => isConsumable(tuning, name));
+    const next = equipItem(fighter.inventory!, intent.equip, slotSizes(tuning, fighter.inventory!), (name) => slotKind(tuning, name));
     if (next) fighter = holdInventory(fighter, next, tuning);
   }
   let dropped: Dropped | null = null;
@@ -249,7 +296,7 @@ export function useInventory(
     const left = dropItem(fighter.inventory!, intent.drop);
     if (left) {
       fighter = holdInventory(fighter, left.inventory, tuning);
-      dropped = { kind: intent.drop.kind === 'weapon' ? 'weapon' : slotKind(tuning, left.item.name), item: left.item };
+      dropped = { kind: intent.drop.kind === 'relic' ? slotKind(tuning, left.item.name) : intent.drop.kind, item: left.item };
     }
   }
   return { fighter, dropped };

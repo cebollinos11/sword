@@ -148,9 +148,11 @@ describe("Lineup: each Fighter's Throwable (docs/plans/throwables.md, Stage 3)",
     expect('throwables' in lineupMatch(tuning, armed('Throwing Daggers'), ['Longsword'], { bestOf: 1 })).toBe(false);
   });
 
-  it("leaves a Troop's slot its own Throwing Daggers, and refuses an unknown Throwable", () => {
-    const lineup: Lineup = [armed()[0]!, { ...armed(undefined, SPEAR)[1]!, troop: { prefab: 'Uruk', variant: 'Uruk (Beginner)' } }];
-    expect('throwables' in lineupMatch(tuning, lineup, ['Longsword'], { bestOf: 1 })).toBe(false);
+  it("gives a Troop's slot its Troop's Throwable, whatever the slot picks (Stage 5), and refuses an unknown Throwable", () => {
+    const uruk: Lineup = [armed()[0]!, { ...armed(undefined, FUMA)[1]!, troop: { prefab: 'Uruk', variant: 'Uruk (Beginner)' } }];
+    expect(lineupMatch(tuning, uruk, ['Longsword'], { bestOf: 1 }).throwables).toEqual([null, SPEAR]);
+    const goblin: Lineup = [armed()[0]!, { ...armed(undefined, SPEAR)[1]!, troop: { prefab: 'Goblin', variant: 'Goblin (Skilled)' } }];
+    expect('throwables' in lineupMatch(tuning, goblin, ['Longsword'], { bestOf: 1 })).toBe(false);
     expect(() => checkLineup(tuning, armed(SPEAR, FUMA), 1)).not.toThrow();
     expect(() => checkLineup(tuning, armed('Boomerang'), 1)).toThrow(/Unknown Throwable/);
   });

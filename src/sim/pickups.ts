@@ -39,7 +39,7 @@ export interface Pickup extends Dropped {
 export const PICKUP_RADIUS = 0.5;
 
 /** `runPick` salts of a pickup's item. */
-const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, rarity: 73 } as const;
+const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, rarity: 73 } as const;
 
 /** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set its Rarity odds (`rollRarity`). */
 export interface LootSource {
@@ -67,20 +67,22 @@ const standsOn = (at: PickupAt, f: Pick<FighterState, 'position' | 'y'>): boolea
 
 /**
  * The item for pick slot `slot` of Floor `floor` (the caller's one number for a source, a Player and a k: `delverLoot.ts`'s `lootSlot`): a Relic,
- * a Consumable or a Weapon by `dungeon.loot.weights` (that order along the pick, so a Tuning Data without a Consumable weight picks as before
- * Consumables were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool. A Weapon's or Relic's Rarity is then `rollRarity` for `source`; a Consumable is always Common and makes no draw. Names in `avoid` (the items already picked for this Player's set)
+ * a Consumable, a Weapon or a Throwable by `dungeon.loot.weights` (that order along the pick, so a Tuning Data without a Consumable or Throwable weight picks as before
+ * they were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable but
+ * the Throwing Daggers (data/throwables.json order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's or Throwable's Rarity is then `rollRarity` for `source`; a Consumable is always Common and makes no draw. Names in `avoid` (the items already picked for this Player's set)
  * are skipped while others remain. A kind with no names (no Relics, say) is never picked while another has some.
  */
 export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot: number, avoid: readonly Dropped[], source: LootSource): Dropped {
-  const { Relic, Weapon, Consumable } = tuning.dungeon.loot.weights;
+  const { Relic, Weapon, Consumable, Throwable } = tuning.dungeon.loot.weights;
   const pools: readonly (readonly [Dropped['kind'], number, readonly string[]])[] = [
     ['relic', Relic, tuning.relics.map((r) => r.name)],
     ['consumable', Consumable, (tuning.consumables ?? []).map((c) => c.name)],
     ['weapon', Weapon, Object.keys(tuning.weapons)],
+    ['throwable', Throwable ?? 0, Object.keys(tuning.throwables ?? {})],
   ];
   const live = pools.filter(([, weight, names]) => weight > 0 && names.length > 0);
   // Every weighted kind empty: whichever kind has names, Weapons last (the roster is never empty).
-  const choices = live.length > 0 ? live : pools.filter(([, , names]) => names.length > 0);
+  const choices = live.length > 0 ? live : pools.filter(([kind, , names]) => names.length > 0 && kind !== 'throwable');
   const total = live.length > 0 ? live.reduce((sum, [, weight]) => sum + weight, 0) : 0;
   const u = (runPick(seed, floor, slot, SALT.kind, 0x1_0000_0000) / 0x1_0000_0000) * total;
   let pick = choices[choices.length - 1]!;

@@ -150,7 +150,8 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
     const mods = duels && !troops[i] && s.pilot.kind === 'AI' && s.pilot.quirks ? quirkMods(tuning, s.pilot.quirks) : null;
     return mods && !isNoMods(mods) ? mods : null;
   });
-  const throwables = duels ? lineup.map((s, i) => (troops[i] ? null : (s.throwable ?? null))) : [];
+  // A Troop's slot carries its Troop's Throwable (docs/plans/throwables.md, Stage 5), whatever the slot says.
+  const throwables = duels ? lineup.map((s, i) => (troops[i] ? troops[i].throwable : (s.throwable ?? null))) : [];
   const weapons = lineup.map((s, i) => troops[i]?.weapon ?? (s.pilot.kind === 'Player' ? playerWeapons[s.pilot.player] : s.weapon) ?? defaultWeaponName(tuning));
   const gauntlet = options.format === 'Gauntlet';
   const players = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && (!gauntlet || s.team === 0) ? [i] : []));

@@ -501,7 +501,8 @@ export function troopLine(tuning: TuningData, ref: TroopRef): string {
   }
   const hp = `${Math.round(t.maxHp)} HP ${t.troop.boss ? '(Boss)' : `(Floor tier ${t.tier})`}`;
   const relics = t.relics.length > 0 ? t.relics.join(', ') : 'no Relics';
-  return `${t.body} · ${t.weapon} · ${hp} · ${t.difficulty} ${t.style}${quirksTag(t.quirks)} · ${relics}`;
+  // Its Throwable when not the Throwing Daggers (docs/plans/throwables.md, Stage 5).
+  return `${t.body} · ${t.weapon}${t.throwable ? ` · ${t.throwable}` : ''} · ${hp} · ${t.difficulty} ${t.style}${quirksTag(t.quirks)} · ${relics}`;
 }
 
 /** Host, dev mode: the Delver Troop an AI Seat fights as, or none (its own settings again). */

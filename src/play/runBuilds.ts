@@ -12,6 +12,8 @@ export interface RunBuild {
   /** Its Player's name (`playerName`). */
   readonly name: string;
   readonly weapon: Item;
+  /** The Throwable equipped (docs/plans/throwables.md, Stage 5); absent: the Throwing Daggers. */
+  readonly throwable?: Item;
   readonly equipped: readonly Item[];
   readonly carried: readonly Item[];
   /** The Upgrades bought (docs/plans/delver-xp.md), in file order, each with its rank of its max; only those of rank 1 or more. Absent: not counted. */
@@ -40,7 +42,7 @@ export function runBuilds(match: MatchState, nameOf: (fighter: number) => string
     .flatMap((fighter) => {
       const inv = match.duel.fighters[fighter]?.inventory;
       if (!inv) return [];
-      const build: RunBuild = { fighter, name: nameOf(fighter), weapon: inv.weapons[inv.weapon]!, equipped: inv.equipped.map((s) => inv.relics[s]!), carried: inv.relics.filter((_, s) => !inv.equipped.includes(s)) };
+      const build: RunBuild = { fighter, name: nameOf(fighter), weapon: inv.weapons[inv.weapon]!, ...(inv.throwable ? { throwable: inv.throwable } : {}), equipped: inv.equipped.map((s) => inv.relics[s]!), carried: inv.relics.filter((_, s) => !inv.equipped.includes(s)) };
       if (!tuning) return [build];
       const upgrades = tuning.upgrades.upgrades.flatMap((u, k) => (upgradeRank(inv, k) > 0 ? [{ name: u.name, rank: upgradeRank(inv, k), max: u.costs.length }] : []));
       const xpEarned = match.delver!.xp;
