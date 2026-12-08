@@ -390,6 +390,12 @@ function weaponNames(x: unknown, path: string): { weapons?: string[] } {
   return { weapons: [...v.arrayOf(x, path, (w, p) => v.string(w, p))] };
 }
 
+/** Optional Throwables of a Duel (docs/plans/throwables.md, Stage 3): one per Fighter, a Throwable name or null for the Throwing Daggers. */
+function throwableList(x: unknown, path: string): { throwables?: (string | null)[] } {
+  if (x === undefined) return {};
+  return { throwables: [...v.arrayOf(x, path, (t, p) => v.nullable(t, p, (n, q) => v.string(n, q)))] };
+}
+
 /** Optional teams (0 or 1), one per Fighter. */
 function teamList(x: unknown, path: string): { teams?: number[] } {
   if (x === undefined) return {};
@@ -418,6 +424,7 @@ function parseSetup(raw: unknown): ReplaySetup {
         distance: num(c.distance, 'setup.config.distance'),
         interDuelTicks: int(c.interDuelTicks, 'setup.config.interDuelTicks', 1),
         ...weaponNames(c.weapons, 'setup.config.weapons'),
+        ...throwableList(c.throwables, 'setup.config.throwables'),
         ...(c.spacing === undefined ? {} : { spacing: num(c.spacing, 'setup.config.spacing') }),
         ...teamList(c.teams, 'setup.config.teams'),
         arena: c.arena === undefined ? 'circle' : v.string(c.arena, 'setup.config.arena'),

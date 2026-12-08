@@ -98,7 +98,7 @@ Nothing: all four open points were settled on 2026-12-08 (see Decisions).
 
 - [x] Stage 1: data and Simulation
 - [x] Stage 2: looks and Motions
-- [ ] Stage 3: Duel selection
+- [x] Stage 3: Duel selection
 - [ ] Stage 4: AI
 - [ ] Stage 5: Delve and Troops
 - [ ] Stage 6: docs and playtest
@@ -147,3 +147,24 @@ Known gaps:
 - As for the dagger, the meshes born of an event (a Spear in a body, a stuck or deflected Throwable) are lost on a scrub back or when frames skip Ticks; the held and flying ones are pure functions of the state.
 - Not checked against a Wall (the sandbox circle has none); it uses the same planting as the floor.
 - A Spear that hits a Fighter already Rising is pulled out at once.
+
+### Stage 3 result
+
+Built 2026-12-08.
+
+- **Match**: `MatchConfig.throwables` (one entry per Fighter: a Throwable name, or null for the Throwing Daggers; absent unless some Fighter carries another, so a Match of daggers has the config and hashes it always had). `createMatch` reads `MatchOptions.throwables` (null, absent or `Throwing Daggers` all mean the daggers), refuses an unknown name, and refuses it in a Run or a Battle. `initialDuel` lays each Fighter's Throwable on it with a full count (`withThrowable`) at every Duel's start and every Rematch's, before a Troop's or a Quirk's Mods.
+- **Lineup**: `LineupSlot.throwable` (a Player's pick or an AI's; absent: daggers), checked by `checkLineup`. `lineupMatch` turns it into `throwables` in Duels only. A Troop's slot ignores it until Stage 5 gives Troops a Throwable. Options passed in never set `throwables`: the Lineup is the only source.
+- **Lobby**: `Member.throwable` and an AI Seat's `throwable` (absent: daggers; `ownThrowable` keeps `Throwing Daggers` out of the state), sent on `join` and `member`, checked against Tuning Data by the host (an unknown pick is ignored) and the guest. `lobbyLineup` puts them in the slots in Duels only.
+- **Online**: the Lineup in the host's hello carries every pick; each peer builds the same `throwables` from it. The hello's Match options may not name `throwables`. A resync must carry the same `config.throwables` and only known Throwables.
+- **UI**: the Lobby's loadout has a row of three Throwable buttons under the Weapon, showing each Throwable's icon and name, with a line on what the picked one does (count, what a Hit does, whether it cuts through, what Blocks it). It is shown in Duels only and remembered between sessions (`sword.throwable`). Under More options, each AI Seat has an "AI Throwable" pick. A Seat's line names any Throwable that is not the daggers.
+- **Replays**: a recorded Match keeps `config.throwables`, so it plays back with the same Throwables.
+- **Tests**: `src/sim/match.test.ts`, `src/controllers/lineup.test.ts`, `src/lobby/throwable.test.ts`, `src/lobby/sync.test.ts` (an online Lobby starts the same Match on both peers), `src/net/messages.test.ts`, `src/editor/replay.test.ts`.
+
+Deviations from the plan:
+- The plan carries each Member's pick "in the Lineup". It does, as a Lineup slot field like the Size, rather than as a second list beside `playerWeapons`. So the hello needs no new field.
+- The sandbox's Throwable picks were already added in Stage 2.
+
+Known gaps (for Stage 4):
+- An AI Seat may now carry a Spear or a Fuma, but the AI still throws and answers them by the dagger's rules: it does not keep a Fuma's line clear of allies and tries to Block a Spear with its sword. Stage 4 teaches it.
+
+The slow suite was not run for this Stage, at the user's request; it is to run once every Stage is in.

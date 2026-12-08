@@ -66,6 +66,14 @@ describe('Replaying with unchanged Tuning Data', () => {
     expect(run.outcome).toEqual(replay.outcome);
   }, 30_000);
 
+  it("keeps each Fighter's Throwable in a recorded Match (docs/plans/throwables.md, Stage 3)", () => {
+    const start = createMatch(tuning, { arena: 'circle', bestOf: 1, seed: 11, distance: 7, throwables: ['Throwing Spear', 'Fuma Shuriken'] });
+    const { replay } = playAndRecord(matchSandbox(tuning), start, [createAiController(tuning, 'Hard'), createAiController(tuning, 'Normal')], TICK_RATE * 20);
+    const parsed = parseReplay(serializeReplay(replay));
+    expect(parsed.setup.kind === 'Match' && parsed.setup.config.throwables).toEqual(['Throwing Spear', 'Fuma Shuriken']);
+    expect(runReplay(parsed, tuning).outcome).toEqual(replay.outcome);
+  }, 30_000);
+
   it('records the Intents actually fed after a scrub-back and a different branch', () => {
     const recorder = recordingSandbox(duelSandbox(tuning));
     let pressing = false;

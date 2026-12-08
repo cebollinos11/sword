@@ -21,7 +21,7 @@ One of the two sides of a Match (team 0, team 1), each fielding 1 to 4 Fighters.
 _Avoid_: Side (in code), faction, squad
 
 **Lineup**:
-Who fights a Match: per Fighter, its Team and what drives it (a Player, or the AI at a difficulty and Style with a Weapon). Online, the host chooses it.
+Who fights a Match: per Fighter, its Team and what drives it (a Player, or the AI at a difficulty and Style with a Weapon), and in Duels its Throwable (absent: the Throwing Daggers). Online, the host chooses it.
 _Avoid_: Roster (that is the Weapon roster), loadout
 
 **Skeleton**:
@@ -187,7 +187,7 @@ Not the Dagger Weapon (`data/weapons/dagger.json`). A small blade each Fighter c
 _Avoid_: Knife, projectile, shuriken
 
 **Throw**:
-An Action (E key) in which the Fighter takes a Throwing Dagger by its point in its off hand, draws it back behind its head and throws it, the dagger spinning end over end. It follows an Attack's phases (Wind-up, Release, Recovery): the Wind-up takes 0.8 s to reach its held pose and, like an Attack's, holds there while E is held, for up to 2 s, after which the dagger goes by itself. The dagger shows in the hand from the start of the Wind-up, so the opponent can see a throw coming, and leaves it on the first Tick of Release; the whole Throw lasts about 1.25 s unheld. The Fighter can still walk, turn and crouch, but cannot Attack, Block, Kick, Feint or cancel. It starts from Idle, with a dagger left, on the ground or in a Jump. With a two-handed Weapon the off hand lets go of the Off-hand Grip during the Throw. A dual Weapon's wielder (the Twin Swords) and a shield-bearer never Throw with the Weapon drawn: the off hand holds the Off Sword or the shield (`canThrow`; the AI never tries). Sheathed, the off hand is free and either Throws as anyone. A Fighter carrying a Throwing Spear or a Fuma Shuriken (each Throwable has its own look, Tuning Data `look`, and Throw Motion) throws it the same way, with a 1.2 s Wind-up: the Spear overhand like a javelin, drawn back level over the shoulder with a step into it, flying point first; the Fuma side-arm in a wide whirl from the hip, flying flat and spinning.
+An Action (E key) in which the Fighter takes a Throwing Dagger by its point in its off hand, draws it back behind its head and throws it, the dagger spinning end over end. It follows an Attack's phases (Wind-up, Release, Recovery): the Wind-up takes 0.8 s to reach its held pose and, like an Attack's, holds there while E is held, for up to 2 s, after which the dagger goes by itself. The dagger shows in the hand from the start of the Wind-up, so the opponent can see a throw coming, and leaves it on the first Tick of Release; the whole Throw lasts about 1.25 s unheld. The Fighter can still walk, turn and crouch, but cannot Attack, Block, Kick, Feint or cancel. It starts from Idle, with a dagger left, on the ground or in a Jump. With a two-handed Weapon the off hand lets go of the Off-hand Grip during the Throw. A dual Weapon's wielder (the Twin Swords) and a shield-bearer never Throw with the Weapon drawn: the off hand holds the Off Sword or the shield (`canThrow`; the AI never tries). Sheathed, the off hand is free and either Throws as anyone. In Duels each Player picks their Throwable in the Lobby beside their Weapon, and the host sets each AI Seat's; it is kept for the whole Match and refilled at every Duel's start (`MatchConfig.throwables`). A Fighter carrying a Throwing Spear or a Fuma Shuriken (each Throwable has its own look, Tuning Data `look`, and Throw Motion) throws it the same way, with a 1.2 s Wind-up: the Spear overhand like a javelin, drawn back level over the shoulder with a step into it, flying point first; the Fuma side-arm in a wide whirl from the hip, flying flat and spinning.
 _Avoid_: Shot, toss
 
 **Whirlwind** (`docs/plans/whirlwind.md`; not yet for the Flail):
@@ -612,7 +612,7 @@ Who is in a Room (or a Skirmish) and where they sit, plus the Match settings (Ma
 _Avoid_: Room (the connection), Lineup (what a start reads off it)
 
 **Seat**:
-A place on a Team in the Lobby (four a Team): Open (a Player may take it), Closed (shown as Empty), an AI (difficulty, Style and Weapon), or a Player. In dev mode an AI Seat may be set to a Delver Prefab's Variant (its **Troop**, with a Floor tier for its HP, `resolveTroop`): in Duels it then fights as that enemy would on a Floor, with its Body, Weapon, HP, Size, Mods, Relics, difficulty and Style, its own settings set aside (docs/plans/enemy-behaviours.md, Stage 0). A Seat with a Troop plays it on every peer, dev mode or not. Moving to another Seat swaps with whatever is there. The Lineup reads the Seats Team by Team.
+A place on a Team in the Lobby (four a Team): Open (a Player may take it), Closed (shown as Empty), an AI (difficulty, Style, Weapon and, in Duels, Throwable), or a Player. In dev mode an AI Seat may be set to a Delver Prefab's Variant (its **Troop**, with a Floor tier for its HP, `resolveTroop`): in Duels it then fights as that enemy would on a Floor, with its Body, Weapon, HP, Size, Mods, Relics, difficulty and Style, its own settings set aside (docs/plans/enemy-behaviours.md, Stage 0). A Seat with a Troop plays it on every peer, dev mode or not. Moving to another Seat swaps with whatever is there. The Lineup reads the Seats Team by Team.
 _Avoid_: Slot (that is the Lineup's)
 
 **Skirmish**:

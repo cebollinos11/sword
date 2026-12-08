@@ -958,3 +958,35 @@ describe('Peer message validation: the pace Mods and a Duel Fighter\'s own Mods 
     expect(parseNetMessage(resync(plain))).toEqual(resync(plain));
   });
 });
+
+describe("Peer message validation: a Duel's Throwables (docs/plans/throwables.md, Stage 3)", () => {
+  const SPEAR = 'Throwing Spear';
+  const armed = () => JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3, throwables: [SPEAR, null] }))) as MatchState;
+
+  it('a resync carries config.throwables and the Fighters carrying them, and refuses a malformed one', () => {
+    const good = armed();
+    expect(good.config.throwables).toEqual([SPEAR, null]);
+    expect(parseNetMessage(resync(good))).toEqual(resync(good));
+    for (const bad of [[SPEAR], [null, null], [SPEAR, ''], [SPEAR, 3], SPEAR])
+      expect(parseNetMessage(resync({ ...good, config: { ...good.config, throwables: bad } })), JSON.stringify(bad)).toBeNull();
+    // Only a Duel picks them.
+    expect(parseNetMessage(resync({ ...good, config: { ...good.config, format: 'Gauntlet' } }))).toBeNull();
+  });
+
+  it("a hello's Lineup carries each slot's Throwable", () => {
+    const lineup = [
+      { team: 0, pilot: { kind: 'Player', player: 0 }, throwable: SPEAR },
+      { team: 1, pilot: { kind: 'Player', player: 1 }, throwable: 'Fuma Shuriken' },
+    ];
+    const hello = { type: 'hello', protocol: 1, tuningHash: 'abcd1234', match: { bestOf: 3 }, lineup, weapons: ['Halberd', 'Longsword'], player: 1 };
+    expect(parseNetMessage(hello)).toEqual(hello);
+    expect(parseNetMessage({ ...hello, lineup: [{ ...lineup[0], throwable: '' }, lineup[1]] })).toBeNull();
+    expect(parseNetMessage({ ...hello, lineup: [{ ...lineup[0], throwable: 7 }, lineup[1]] })).toBeNull();
+  });
+});
+
+describe("Peer message validation: a hello's Match options never name Throwables", () => {
+  it('refuses throwables in hello.match (the Lineup carries them)', () => {
+    expect(parseNetMessage({ type: 'hello', protocol: 1, tuningHash: 'abcd1234', match: { bestOf: 3, throwables: ['Throwing Spear', null] } })).toBeNull();
+  });
+});

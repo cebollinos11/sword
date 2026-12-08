@@ -9,7 +9,7 @@
  * (the host edits Seats and settings, everyone their own Weapon and Seat).
  */
 import { ARENA_SEED_RANGE, attackTimings, DIRECTIONS, MATCH_FORMATS, MAX_TEAM_SIZE, OPEN_FIELD, duelRooms, parseGeneratedName, parseRoomArena, roomArenaName, type MatchFormat } from '../sim';
-import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
+import { armySizeCap, battleMapPicked, DEFAULT_STYLE, RANDOM_PICK, standardArmySize, startingTickets, storedSize, throwableNames, throwableTuning, THROWING_DAGGERS, type BattleKnobs, type BattleMapLobby, type Size, type TuningData } from '../tuning';
 import { duelTroopTier, resolveTroop, troopLabel, type ResolvedTroop, type TroopRef } from '../sim/delver';
 import { teamColour } from '../render/fighterView';
 import { PortraitView } from '../render/portrait';
@@ -33,9 +33,11 @@ import {
   updateSettings,
   type Lobby,
   type LobbyState,
+  type Member,
   type Seat,
   type SeatRef,
 } from '../lobby';
+import { throwableIcon } from './icons';
 import { arenaThumbName, button, h, hex, select, thumb, thumbImage, weaponThumb } from './dom';
 
 /** How the menu presents each Arena; one missing here shows its file name on a plain card. `hidden` keeps it off the Map picker (it stays the Editor's). */
@@ -326,7 +328,7 @@ function seatRow(ctx: LobbyViewContext, state: LobbyState, at: SeatRef, seat: Se
     if (mine) tags.append(h('span', 'tag tag-you', 'You'));
     if (seat.member === 0 && lobby.online) tags.append(h('span', 'tag tag-host', 'Host'));
     const waiting = state.playing && !state.inMatch.includes(seat.member);
-    const info = h('div', 'seat-info', null, h('div', 'seat-title', null, h('span', 'seat-name', name), tags), h('div', 'seat-sub', m ? `${m.weapon}${sizeTag(m.size)}` : ''));
+    const info = h('div', 'seat-info', null, h('div', 'seat-title', null, h('span', 'seat-name', name), tags), h('div', 'seat-sub', m ? `${m.weapon}${throwableTag(state, m.throwable)}${sizeTag(m.size)}` : ''));
     row.append(avatar(name.slice(0, 1).toUpperCase(), colour), info);
     if (lobby.online && !ctx.inGame && seat.member !== 0) {
       row.append(h('span', `seat-ready ${m?.ready ? 'is-ready' : ''}`, m?.ready ? 'Ready' : 'Not ready'));
@@ -341,14 +343,14 @@ function seatRow(ctx: LobbyViewContext, state: LobbyState, at: SeatRef, seat: Se
     const troop = seat.troop && !isGauntlet(state) ? seat.troop : undefined;
     if (host) {
       // With a Troop, its own line stands in for the Style, Weapon and build: the Troop sets them.
-      const own = troop ? [] : [styleSelect(ctx, at, seat), ...(ctx.dev ? [quirksSelect(ctx, at, seat)] : []), weaponSelect(ctx, at, seat), sizeSelect(ctx, at, seat)];
+      const own = troop ? [] : [styleSelect(ctx, at, seat), ...(ctx.dev ? [quirksSelect(ctx, at, seat)] : []), weaponSelect(ctx, at, seat), ...(picksThrowables(state) ? [throwableSelect(ctx, at, seat)] : []), sizeSelect(ctx, at, seat)];
       const dev = ctx.dev && !isGauntlet(state) ? [troopSelect(ctx, at, seat), troop && troopTierSelect(ctx, at, seat, troop)] : [];
       info.append(h('div', 'seat-title', null, h('span', 'seat-name', 'AI')), h('div', 'seat-controls', null, kindSelect(ctx, state, at, seat), ...dev.filter((e) => e), ...own));
       if (troop) info.append(h('div', 'seat-sub', troopLine(ctx.tuning, troop)));
     } else if (troop) {
       info.append(h('div', 'seat-title', null, h('span', 'seat-name', `${troopName(ctx.tuning, troop)} AI`)), h('div', 'seat-sub', troopLine(ctx.tuning, troop)));
     } else {
-      info.append(h('div', 'seat-title', null, h('span', 'seat-name', `${seat.difficulty} AI`)), h('div', 'seat-sub', `${styleLabel(seat.style)}${quirksTag(seat.quirks)} · ${seat.weapon}`));
+      info.append(h('div', 'seat-title', null, h('span', 'seat-name', `${seat.difficulty} AI`)), h('div', 'seat-sub', `${styleLabel(seat.style)}${quirksTag(seat.quirks)} · ${seat.weapon}${throwableTag(state, seat.throwable)}`));
     }
     row.append(info);
   } else {
@@ -385,9 +387,10 @@ function kindSelect(ctx: LobbyViewContext, state: LobbyState, at: SeatRef, seat:
   const style = seat.kind === 'AI' && seat.style !== undefined ? { style: seat.style } : {};
   const quirks = seat.kind === 'AI' && seat.quirks !== undefined ? { quirks: seat.quirks } : {};
   const size = seat.kind === 'AI' && seat.size !== undefined ? { size: seat.size } : {};
+  const throwable = seat.kind === 'AI' && seat.throwable !== undefined ? { throwable: seat.throwable } : {};
   const troop = seat.kind === 'AI' && seat.troop !== undefined ? { troop: seat.troop } : {};
   return select('Seat', options, value, (v) => {
-    const next: Exclude<Seat, { kind: 'Player' }> = v.startsWith('AI:') ? { kind: 'AI', difficulty: v.slice(3), weapon, ...style, ...quirks, ...size, ...troop } : { kind: v as 'Open' | 'Closed' };
+    const next: Exclude<Seat, { kind: 'Player' }> = v.startsWith('AI:') ? { kind: 'AI', difficulty: v.slice(3), weapon, ...style, ...quirks, ...size, ...throwable, ...troop } : { kind: v as 'Open' | 'Closed' };
     ctx.lobby.edit((s) => setSeat(s, at, next));
   });
 }
@@ -532,6 +535,23 @@ function troopTierSelect(ctx: LobbyViewContext, at: SeatRef, seat: Extract<Seat,
 function weaponSelect(ctx: LobbyViewContext, at: SeatRef, seat: Extract<Seat, { kind: 'AI' }>): HTMLSelectElement {
   const weapons = Object.keys(ctx.tuning.weapons).map((w) => [w, w] as const);
   return select('AI Weapon', weapons, seat.weapon, (w) => ctx.lobby.edit((s) => setSeat(s, at, { ...seat, weapon: w })));
+}
+
+/** Whether the Lobby's Format picks each Fighter's Throwable here: Duels only (a Run's are its Inventory's; a Battle's Soldiers never throw). */
+const picksThrowables = (state: LobbyState): boolean => !isGauntlet(state) && !isBattle(state);
+
+/** " · <Throwable>" after a Weapon, for one other than the Throwing Daggers in Duels; nothing otherwise. */
+const throwableTag = (state: LobbyState, throwable: string | undefined): string => (throwable !== undefined && picksThrowables(state) ? ` · ${throwable}` : '');
+
+/** Host: an AI Seat's Throwable (docs/plans/throwables.md, Stage 3), the Throwing Daggers first. */
+function throwableSelect(ctx: LobbyViewContext, at: SeatRef, seat: Extract<Seat, { kind: 'AI' }>): HTMLSelectElement {
+  const kinds = throwableNames(ctx.tuning).map((t) => [t, t] as const);
+  return select('AI Throwable', kinds, seat.throwable ?? THROWING_DAGGERS, (t) =>
+    ctx.lobby.edit((s) => {
+      const { throwable: _old, ...rest } = seat;
+      return setSeat(s, at, t === THROWING_DAGGERS ? rest : { ...rest, throwable: t });
+    }),
+  );
 }
 
 // --- The Match: the map picture with the Format and length on it ---
@@ -1055,7 +1075,33 @@ function loadoutBlock(ctx: LobbyViewContext, state: LobbyState): HTMLElement | n
   const line = h('div', 'lb-weapon-line', null, h('span', 'lb-weapon-name', mine.weapon), picked ? h('span', '', picked.grip === 'twoHanded' ? 'Two-handed' : 'One-handed') : null);
   const stats = picked ? weaponStats(ctx.tuning, picked) : null;
   const note = ctx.inGame ? h('p', 'lb-note', 'Changes apply when the Match restarts.') : null;
-  return h('div', 'lb-load', null, portrait, ctx.look ? panel : null, h('div', '', null, grid, line, stats), note);
+  return h('div', 'lb-load', null, portrait, ctx.look ? panel : null, h('div', '', null, grid, line, stats, picksThrowables(state) ? throwablePicker(ctx, mine) : null), note);
+}
+
+/** Your Throwable (docs/plans/throwables.md, Stage 3): one button per kind, its icon and name, and what it does under them. Duels only. */
+function throwablePicker(ctx: LobbyViewContext, mine: Member): HTMLElement {
+  const picked = mine.throwable ?? THROWING_DAGGERS;
+  const row = h('div', 'lb-throwables');
+  row.setAttribute('aria-label', 'Your Throwable');
+  for (const name of throwableNames(ctx.tuning)) {
+    const t = throwableTuning(ctx.tuning, name);
+    const b = h('button', 'lb-throwable', null, h('span', 'lb-throwable-icon'), h('span', 'lb-throwable-name', name));
+    b.querySelector('.lb-throwable-icon')!.innerHTML = throwableIcon(t.look);
+    b.title = `${name}: ${t.count} a Duel`;
+    b.setAttribute('aria-pressed', String(name === picked));
+    b.addEventListener('click', () => ctx.lobby.setMine({ throwable: name === THROWING_DAGGERS ? undefined : name }));
+    row.append(b);
+  }
+  return h('div', 'lb-throwable-pick', null, row, h('p', 'lb-throwable-line', throwableLine(ctx.tuning, picked)));
+}
+
+/** What a Throwable does, in a line: how many a Duel, and its rules (docs/plans/throwables.md's table). */
+export function throwableLine(tuning: TuningData, name: string): string {
+  const t = throwableTuning(tuning, name);
+  const blocked = t.shieldOnly ? 'only a shield Blocks it' : 'any Block stops it';
+  const hit = t.onHit === 'knockdown' ? 'knocks down' : t.onHit === 'slow' ? 'wounds and slows' : 'staggers';
+  const through = t.pierces ? ', cuts through everyone in its path' : '';
+  return `${t.count} a Duel · ${hit}${through} · ${blocked}`;
 }
 
 /** The picked Weapon's Reach, Damage and Speed bars, each against the roster's best. */

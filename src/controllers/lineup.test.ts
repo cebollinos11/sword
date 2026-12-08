@@ -127,3 +127,41 @@ describe('Lineup: a Delver Troop on an AI slot (docs/plans/enemy-behaviours.md, 
     expect(() => checkLineup(tuning, run, 1, 'Gauntlet')).toThrow(/Only Duels field a Delver Troop/);
   });
 });
+
+describe("Lineup: each Fighter's Throwable (docs/plans/throwables.md, Stage 3)", () => {
+  const SPEAR = 'Throwing Spear';
+  const FUMA = 'Fuma Shuriken';
+  const armed = (player?: string, ai?: string): Lineup => [
+    { team: 0, pilot: { kind: 'Player', player: 0 }, ...(player === undefined ? {} : { throwable: player }) },
+    { team: 1, pilot: { kind: 'AI', difficulty: 'Skilled' }, ...(ai === undefined ? {} : { throwable: ai }) },
+  ];
+
+  it('carries the Player’s pick and the AI slot’s into the Match', () => {
+    const options = lineupMatch(tuning, armed(SPEAR, FUMA), ['Longsword'], { bestOf: 1 });
+    expect(options.throwables).toEqual([SPEAR, FUMA]);
+    expect(createMatch(tuning, options).duel.fighters.map((f) => f.throwable)).toEqual([SPEAR, FUMA]);
+    expect(lineupMatch(tuning, armed(undefined, SPEAR), ['Longsword'], { bestOf: 1 }).throwables).toEqual([null, SPEAR]);
+  });
+
+  it('gives the options it always did when everyone carries Throwing Daggers', () => {
+    expect('throwables' in lineupMatch(tuning, armed(), ['Longsword'], { bestOf: 1 })).toBe(false);
+    expect('throwables' in lineupMatch(tuning, armed('Throwing Daggers'), ['Longsword'], { bestOf: 1 })).toBe(false);
+  });
+
+  it("leaves a Troop's slot its own Throwing Daggers, and refuses an unknown Throwable", () => {
+    const lineup: Lineup = [armed()[0]!, { ...armed(undefined, SPEAR)[1]!, troop: { prefab: 'Uruk', variant: 'Uruk (Beginner)' } }];
+    expect('throwables' in lineupMatch(tuning, lineup, ['Longsword'], { bestOf: 1 })).toBe(false);
+    expect(() => checkLineup(tuning, armed(SPEAR, FUMA), 1)).not.toThrow();
+    expect(() => checkLineup(tuning, armed('Boomerang'), 1)).toThrow(/Unknown Throwable/);
+  });
+});
+
+describe("Lineup: the Lineup alone gives each Fighter's Throwable", () => {
+  it('drops a throwables given in the options', () => {
+    const lineup: Lineup = [
+      { team: 0, pilot: { kind: 'Player', player: 0 } },
+      { team: 1, pilot: { kind: 'AI', difficulty: 'Skilled' } },
+    ];
+    expect('throwables' in lineupMatch(tuning, lineup, ['Longsword'], { bestOf: 1, throwables: ['Throwing Spear'] })).toBe(false);
+  });
+});

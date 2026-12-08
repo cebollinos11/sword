@@ -309,13 +309,14 @@ export function troopRef(x: unknown, path: string): void {
 }
 export const isTroopRef = (x: unknown): boolean => v.passes(() => troopRef(x, 'troop'));
 
-/** Who fights: per slot a team and a Pilot (a Player, or an AI difficulty and optional Style and Quirks), an optional AI Weapon, Size and Troop. Tuning Data and `checkLineup` judge the rest. */
+/** Who fights: per slot a team and a Pilot (a Player, or an AI difficulty and optional Style and Quirks), an optional AI Weapon, Size, Throwable and Troop. Tuning Data and `checkLineup` judge the rest. */
 function lineupSlot(x: unknown, path: string): void {
   const o = v.object(x, path);
   team(o.team, v.at(path, 'team'));
   const p = v.object(o.pilot, v.at(path, 'pilot'));
   v.optional(o.weapon, v.at(path, 'weapon'), v.string);
   v.optional(o.size, v.at(path, 'size'), size);
+  v.optional(o.throwable, v.at(path, 'throwable'), filled);
   v.optional(o.troop, v.at(path, 'troop'), troopRef);
   if (p.kind === 'Player') player(p.player, v.at(v.at(path, 'pilot'), 'player'));
   else if (p.kind === 'AI') {
@@ -380,6 +381,8 @@ function matchOptions(x: unknown, path: string): void {
   v.optional(o.seed, v.at(path, 'seed'), v.number);
   v.optional(o.spacing, v.at(path, 'spacing'), v.positive);
   v.optional(o.weapons, v.at(path, 'weapons'), weapons);
+  // Each Fighter's Throwable comes from the Lineup (`lineupMatch`), never from the options.
+  v.absent(o.throwables, v.at(path, 'throwables'));
   v.optional(o.teams, v.at(path, 'teams'), teams);
   v.optional(o.arena, v.at(path, 'arena'), filled);
   sessionFormatOnMap(o.format, o.arena, v.at(path, 'format'));
@@ -1016,6 +1019,13 @@ function matchState(x: unknown, path: string): MatchState {
   });
   // A Duel's own Mods for a Fighter without a Troop (Stage 5: a plain AI Seat's Quirks): one entry per Fighter, absent when none has any.
   v.optional(config.fighterMods, c('fighterMods'), (m, p) => fighterMods(m, p, config));
+  // A Duel's Throwables (docs/plans/throwables.md, Stage 3): one entry per Fighter, null for the Throwing Daggers, absent when every one is.
+  v.optional(config.throwables, c('throwables'), (t, p) => {
+    v.literal('Duels', config.format, `${p}, against the config's format`);
+    const list = v.arrayOf(t, p, (k, q) => v.nullable(k, q, filled));
+    v.length(list, p, fighters, fighters);
+    v.check(list.some((e) => e !== null), p, 'absent when every entry is null', t);
+  });
   v.length(config.weapons as unknown[], c('weapons'), fighters, fighters);
   v.int(o.matchNumber, at('matchNumber'), 1);
   filled(o.arena, at('arena'));

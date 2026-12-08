@@ -192,6 +192,39 @@ describe('Lobby sync', () => {
     expect(gs.state!.duel.fighters[2]).toMatchObject({ weapon: 'Longsword', maxHp: wraith.maxHp, size: wraith.size, mods: storedMods(wraith.mods) });
   });
 
+  it("an online Lobby starts the same Match on both peers, each Player and AI with its own Throwable (docs/plans/throwables.md, Stage 3)", () => {
+    const r = room({ latencyMs: 30, jitterMs: 10 });
+    const g = r.connect('Bo');
+    r.guests.push(g);
+    r.run(1000);
+    r.host.setMine({ throwable: 'Throwing Spear' });
+    r.host.edit((s) => setSeat(s, { team: 1, index: 1 }, { kind: 'AI', difficulty: 'Skilled', weapon: first, throwable: 'Throwing Spear' }));
+    g.setMine({ throwable: 'Fuma Shuriken', ready: true });
+    r.run(1000);
+    expect(r.host.start(true)).toBeNull();
+    let sessions: [RollbackSession, RollbackSession] | null = null;
+    r.run(1500, () => {
+      if (!sessions && r.host.state.playing && g.state!.playing) {
+        const { lineup } = lobbyLineup(r.host.state);
+        const gen = r.host.state.generation;
+        sessions = [
+          createRollbackSession({ role: 'host', transport: r.host.matchTransport(gen, 1)!, tuning, weapon: first, lineup, match: { bestOf: 3, arena: 'circle', seed: 5 } }),
+          createRollbackSession({ role: 'guest', transport: g.matchTransport(gen, 0)!, tuning, weapon: second }),
+        ];
+      }
+      sessions?.forEach((s) => s.tick(IDLE_INTENT));
+    });
+    const [h, gs] = sessions!;
+    expect(h.status).toBe('Running');
+    expect(gs.status).toBe('Running');
+    expect(gs.state!.config).toEqual(h.state!.config);
+    // The host (Team 0), the guest (Team 1) and the AI beside the guest.
+    expect(h.state!.config.throwables).toEqual(['Throwing Spear', 'Fuma Shuriken', 'Throwing Spear']);
+    const start = (s: RollbackSession) => createMatch(tuning, lineupMatch(tuning, s.lineup!, [first, second], { bestOf: 3, arena: 'circle', seed: 5 }));
+    expect(hashValue(start(gs))).toBe(hashValue(start(h)));
+    expect(gs.state!.duel.fighters.map((f) => f.throwable)).toEqual(['Throwing Spear', 'Fuma Shuriken', 'Throwing Spear']);
+  });
+
   it('takes three guests, turns away a fourth (the Room is full) and a guest with other Tuning Data', () => {
     const r = room();
     const bad = r.connect('Ed', withWeapon(tuning, { damage: 1 }));
