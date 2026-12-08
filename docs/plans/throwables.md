@@ -1,0 +1,95 @@
+# Throwables: the Throwing Spear and the Fuma Shuriken
+
+> Status: scope agreed with the user (2026-12-08); not yet staged into a build plan. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
+
+## Context
+
+The ask: support different thrown weapons. Today every Fighter carries Throwing Daggers (ADR 0008, `src/sim/dagger.ts`, `data/dagger.json`). Add two more, each with its own rules:
+
+- **Throwing Spear**: less homing, unblockable, always knocks down, no Slow, a slower Wind-up but a faster flight.
+- **Fuma Shuriken** (a big four-bladed throwing star): less homing, unblockable, cuts through Fighters and stops only at a Wall or Walk Surface, a slower Wind-up.
+
+A Fighter carries exactly one kind. Duels pick it per Fighter, beside the melee Weapon. In a Run the Players start with Throwing Daggers and find the others as loot. The AI learns to throw each one and to dodge each one.
+
+### Name
+
+**Throwable** _(default)_: the kind of thrown weapon a Fighter carries (Throwing Daggers, Throwing Spear, Fuma Shuriken). It is not a **Weapon**: a Weapon is what a Fighter wields in melee, and a Fighter has one of each. CONTEXT.md's **Throw** Action stays the one Action for all three, and **Throwing Dagger** stays the name of the default one. Code: `throwable` on the Fighter, `SimState.daggers` becomes `SimState.thrown` (`ThrownState` with a `kind`).
+
+## Decisions (the user's answers, 2026-12-08)
+
+- **Ammo**: few, with one back on each kill, as daggers work today. Spear 2 and Fuma 1 per Duel, each a tunable `count`. No picking a thrown one up off the floor.
+- **Unblockable, except by a shield**: a sword (or any Weapon) Block does nothing against a Spear or a Fuma, and neither does a Chamber. They are dodged by moving out of the path: a sidestep, a Jump, a Crouch, cover. **A shield (the Sword and Shield) Blocks both**, by the dagger's rule (facing the thrower, raised after it left the hand: ADR 0008), since a shield already Blocks every Direction (ADR 0031).
+- **A shield Blocks a Spear cleanly**: no damage, no Knockdown, only a strong Block Impact.
+- **The Fuma hits everyone it passes through, teammates included** (friendly fire), each Fighter at most once per throw. Only the thrower is never hit by its own Fuma.
+- **Delve: a new Throwable slot.** Each Player's Fighter has exactly one Throwable equipped, Throwing Daggers to begin with. A Spear or a Fuma is a new Item kind that drops as loot and is carried in the Relic and Consumable bag. Equipping one swaps it with the equipped Throwable; the Throwing Daggers are always there to go back to (they are never an Item, never dropped). Its Rarity scales its damage, as a Weapon's does (`loot.rarity.weaponDamage`).
+- **AI Fighters' Throwable is assignable** in all three places:
+  - a Duel's **AI Seat** in the Lobby (beside its Weapon, Style and Quirks);
+  - a **Delver Prefab**, which a **Variant** may override (`data/delver.json`);
+  - a **Battle Troop** (`battle.troops`).
+- **Looks**: built from primitives, as the dagger is. The Spear is a shaft with an iron head, flying point first and pitching down along its arc. The Fuma is a four-bladed star around a ring, flying flat and spinning fast. Each has its **own Throw Motion** (Motion override), authored in the Editor: the Spear an overhand javelin throw, the Fuma a wide side-arm whirl.
+- **The Throwing Dagger Relics work for any Throwable**: the Dagger Bandolier gives +1 of whatever is carried and Honed Daggers ×1.4 its damage. Their effect keys (`daggers`, `daggerDamage`) become `throwables` and `throwableDamage`, with the old names still read for saves and data.
+
+## Proposed rules _(default)_
+
+| | Throwing Daggers (today) | Throwing Spear | Fuma Shuriken |
+|---|---|---|---|
+| Count per Duel | 3 | 2 | 1 |
+| Wind-up to the held pose | 0.8 s | 1.2 s | 1.2 s |
+| Flight speed | 18 m/s | 28 m/s | 15 m/s |
+| Homing turn / cone / range | 60°/s, 25°, 20 m | 20°/s, 15°, 20 m | 20°/s, 15°, 20 m |
+| Size (sweep radius) | 0.04 m | 0.05 m | 0.35 m (the star's reach) |
+| Damage (× Hit Zone) | 5 | 20 | 15 to each Fighter |
+| On a Hit | Stagger + Slow | Knockdown (always, ground or air) | Stagger (Knockdown in the air, as today) |
+| Blocked by | any Block raised in time | a shield only | a shield only |
+| Stops at | first Fighter, Wall, Walk Surface | first Fighter, Wall, Walk Surface | Wall or Walk Surface only (or its range runs out) |
+| Gravity | full | full | low (it glides almost flat) |
+| Flies at most | 90 Ticks | 90 Ticks | 120 Ticks |
+
+More rules _(default)_:
+
+- **The hand**: all three are thrown with the off (left) hand, so the melee Weapon stays in the sword hand and the Throw stays one Action. The rules on who may Throw stay as they are (`canThrow`): a Twin Swords or Sword and Shield wielder Throws only Sheathed.
+- **A Spear's Knockdown** is the ordinary Knockdown (a push away, down, the Get-up), pushed along the Spear's flight; it deals the Spear's damage, not the Kick's 5. A Fighter already down is hit normally (pushed again, not restarted).
+- **A Fuma passing through** a Fighter loses no speed. A Fuma Blocked by a shield stops there, like a dagger.
+- **Teammates**: the Spear (like the dagger) passes through the thrower's teammates. Only the Fuma has friendly fire.
+- **A Battle's Crowd** is never hit by any Throwable (only full Fighters are, as for daggers today). A Battle Troop's Throwable is what its promoted Soldier carries. Note that Battle Soldiers do not throw today (`battle.soldier.style` sets `throwRate` 0): a Troop with a Spear or a Fuma throws only if its Style or the Battle's allows it. **Open**: should the Battle's soldier Style allow throwing for Troops that name a Throwable?
+- **Kill refund** gives back one of the Fighter's current kind, up to its count (with Bandolier).
+- **Delve loot**: Spear and Fuma join the Weapon / Relic / Consumable pool as a fourth kind (`loot.weights.Throwable`, small). Equipping one mid-Floor gives a full count of it (as an equip of the Bandolier does today), and unequipping it gives back a full count of Throwing Daggers? **Open**: or keep the count left, so swapping is not a free refill? Proposed: the count left carries over, capped to the new kind's count, so swapping never refills.
+- **Delve enemies**: no Prefab changes its Throwable until the user names which (e.g. a "Spearman" or a "Ninja" Prefab). The data and the parser support it from Stage 1.
+- **Online and Rollback**: the Throwable is part of the Match (the Lineup and the Lobby carry it, like the Weapon) and of the Fighter state, so it is hashed, snapshotted and rolled back like the rest. The thrown objects stay deterministic Simulation state (ADR 0008).
+
+## The AI
+
+- **Throwing**: the same `toss` and `throwAim` (`src/controllers/ai/throwing.ts`), reading the kind's speed, gravity, loft and Wind-up instead of the dagger's. Per kind _(default)_:
+  - **Spear**: worth more per throw (a Knockdown opens a free swing), so it throws it at a standing target too and follows up a Knockdown by closing in. It does not throw at a shield facing it.
+  - **Fuma**: it throws only when no ally stands near the line, with a margin for the Fuma's size (`clearLine` widened), and prefers a line that passes through two or more enemies.
+  - The NoDaggers Quirk becomes **NoThrow** (it never throws any Throwable), with the old name still read.
+- **Dodging** (`src/controllers/ai/defence.ts`, `dodgeThrow`):
+  - Daggers: unchanged (turn and Block).
+  - Spear and Fuma: it does not Block, unless it bears a shield. It reads the throw coming (Reaction Time ago, from the state, as for daggers), predicts the path, and gets out of it: a sidestep across the line, or a Crouch under a Fuma, or a Jump. It never Jumps where the Simulation's own arc says it would land somewhere deadly (as every AI Jump is checked today).
+  - How well, by difficulty and mistake rate, as the dagger answer today. Dumb never answers any of them.
+- **Whirlwind answers** that use a dagger today may use the Spear (its Knockdown stops a Spin); the Fuma is not used there.
+
+## Out of scope
+
+- Picking a thrown Spear or Fuma back up off the floor; a Fuma that comes back like a boomerang.
+- Parrying a thrown weapon blade on blade (ADR 0008 keeps that a separate future concept).
+- Blender models (primitives only); new sounds beyond reusing and pitching the dagger's throw, whoosh and hit sounds _(default: a heavier whoosh for the Spear and a looping whirr for the Fuma, if cheap)_.
+- New Relics for the Spear or the Fuma.
+- Throwables hitting Crowd Soldiers.
+- Changing any existing Delver Prefab's or Battle Troop's Throwable (data support only, until named).
+
+## Stages _(default)_
+
+1. **Data and Simulation**: `data/throwables/` (one file each: `dagger.json` moved, `spear.json`, `fuma.json`), parsing and validation, the Throwable on the Fighter and in the Match, `SimState.thrown` with a kind, the per-kind flight, contact (shield-only Block, Spear Knockdown, Fuma pass-through and friendly fire), kill refund, Relic keys renamed. A new ADR for the unblockable, cutting-through throws. Tests beside the dagger's (`daggerFlight`, `daggerContact`, `daggerHoming`).
+2. **Looks and Motions**: the Spear and the Fuma drawn from primitives, in the hand and in flight; their Throw Motion overrides, authored in the Editor; HUD count shows the kind; sounds.
+3. **Duel selection**: the menu's Throwable pick for each Player, the Lobby's for each AI Seat and for each Member online, carried in the Lineup.
+4. **AI**: throwing and dodging per kind, NoThrow; tests in the style of `aiWhirlwind.test.ts` (an AI dodges a Spear and a Fuma a fair share of the time, never Blocks one without a shield, never Fumas an ally).
+5. **Delve and Troops**: the Throwable Item kind, the Inventory slot, loot weights, the inventory screen and pickup labels; `throwable` on Delver Prefabs and Variants and on Battle Troops.
+6. **Docs and playtest**: CONTEXT.md (Throwable, Throw, Throwing Dagger, Slow, Knockdown, Relic, Item, Inventory, Troop, Quirk, Reaction Time), ADR 0008's follow-up, tuning pass.
+
+## Still open
+
+1. Delve: does swapping Throwables refill, or carry the count left over (proposed: carry over, capped)?
+2. Battles: should a Troop that names a Spear or a Fuma actually throw it (today Battle Soldiers never throw)?
+3. Which Delver Prefabs, if any, get a Spear or a Fuma now?
+4. The numbers in the table above, before tuning in play.
