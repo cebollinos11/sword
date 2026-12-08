@@ -4,6 +4,8 @@
  */
 export {
   BEST_OF,
+  DELVER_DIFFICULTIES,
+  type DelverDifficulty,
   canSetSeat,
   endMatch,
   formatProblem,

@@ -336,8 +336,10 @@ export interface DelverTuning {
   readonly elitePosts: number;
   /** The share (whole percent, 0 to 100) of a Floor's patrol loops that hold a patrol. */
   readonly patrolFill: number;
-  /** The Soldiers each Warband gains of its first Troop per human beyond the first (0 or more; the fraction is a seeded chance). */
+  /** The Soldiers each Warband gains of its first Troop per party Fighter (a Player or an AI ally the Run started with) beyond the first (0 or more; the fraction is a seeded chance). */
   readonly perPlayerSoldiers: number;
+  /** `perPlayerSoldiers` on the Lobby's Easy difficulty (0 or more; absent in the file: `perPlayerSoldiers`). Normal plays `perPlayerSoldiers`. */
+  readonly easyPerPlayerSoldiers: number;
   /** A Bubble's Attack Slots by the number of Bubbles in use, 1 to MAX_TEAM_SIZE (whole, >= 1); the Floor's `slots` are built from it. */
   readonly attackSlots: readonly number[];
   /** Each tier's multiple of a Troop's HP (positive), one per tier. */
@@ -768,6 +770,8 @@ function parseFill(root: Record<string, unknown>, tiers: number, battle: Pick<Ba
   const elitePosts = root.elitePosts === undefined ? 1 : whole(root, 'elitePosts', 'delver', 0);
   const perPlayerSoldiers = finiteNumber(root, 'perPlayerSoldiers', 'delver');
   if (perPlayerSoldiers < 0) fail('delver.perPlayerSoldiers', 'a number >= 0', perPlayerSoldiers);
+  const easyPerPlayerSoldiers = root.easyPerPlayerSoldiers === undefined ? perPlayerSoldiers : finiteNumber(root, 'easyPerPlayerSoldiers', 'delver');
+  if (easyPerPlayerSoldiers < 0) fail('delver.easyPerPlayerSoldiers', 'a number >= 0', easyPerPlayerSoldiers);
   const slotList = array(root.attackSlots, 'delver.attackSlots');
   if (slotList.length !== MAX_TEAM_SIZE) fail('delver.attackSlots', `${MAX_TEAM_SIZE} whole numbers (one per Bubble in use)`, root.attackSlots);
   const attackSlots = slotList.map((e, b) => {
@@ -782,7 +786,7 @@ function parseFill(root: Record<string, unknown>, tiers: number, battle: Pick<Ba
     if (typeof h !== 'number' || !Number.isFinite(h) || h <= 0) fail(`delver.tierHp[${i}]`, 'a positive number', h);
     return h;
   });
-  return { postFill, patrolFill, elitePosts, perPlayerSoldiers, attackSlots, tierHp };
+  return { postFill, patrolFill, elitePosts, perPlayerSoldiers, easyPerPlayerSoldiers, attackSlots, tierHp };
 }
 
 /** The Troops (Prefabs), how a Floor draws them, and each tier's Warband templates, checked against each other. */

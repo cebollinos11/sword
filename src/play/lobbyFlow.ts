@@ -7,7 +7,7 @@
 import { ARENA_SEED_RANGE, isArenaName } from '../sim';
 import { parseBattleKnobs, storedSize, type BattleKnobs, type Size } from '../tuning';
 import { devMode } from '../devMode';
-import { GuestLobby, HostLobby, type Lobby, type LobbyState, type NewLobbyOptions } from '../lobby';
+import { DELVER_DIFFICULTIES, GuestLobby, HostLobby, type DelverDifficulty, type Lobby, type LobbyState, type NewLobbyOptions } from '../lobby';
 import { BrokerUrlError, hostRoom, joinRoom, parseBrokerUrl, parseRoomInput, RoomError, roomLink, type BrokerOptions, type HostedRoom } from '../net';
 import { LoadingBar } from './loadingBar';
 import { pickableArenas, randomMap } from './lobbyView';
@@ -23,6 +23,7 @@ export const WEAPON_STORAGE_KEY = 'sword.weapon';
 const ARENA_STORAGE_KEY = 'sword.arena';
 const FORMAT_STORAGE_KEY = 'sword.format';
 const BATTLE_KNOBS_STORAGE_KEY = 'sword.battleKnobs';
+const DELVER_DIFFICULTY_STORAGE_KEY = 'sword.delverDifficulty';
 
 export function stored(key: string): string | null {
   try {
@@ -38,6 +39,12 @@ function store(key: string, value: string): void {
   } catch {
     // Storage unavailable: the choice just isn't remembered.
   }
+}
+
+/** The Gauntlet difficulty picked last, or null for none (Normal). */
+function storedDelverDifficulty(): DelverDifficulty | null {
+  const d = stored(DELVER_DIFFICULTY_STORAGE_KEY);
+  return DELVER_DIFFICULTIES.find((k) => k === d) ?? null;
 }
 
 /** The Battle options picked last (army size, hit rate), or null for none. */
@@ -99,6 +106,7 @@ export class LobbyFlow implements LobbyView {
   private readonly savedArena = stored(ARENA_STORAGE_KEY);
   private readonly savedFormat = stored(FORMAT_STORAGE_KEY);
   private readonly savedBattleKnobs = storedBattleKnobs();
+  private readonly savedDelverDifficulty = storedDelverDifficulty();
 
   constructor(
     private readonly shell: Shell,
@@ -176,7 +184,7 @@ export class LobbyFlow implements LobbyView {
 
   private lobbyOptions(online: boolean): NewLobbyOptions {
     const { menu, tuning } = this.shell;
-    const { weapons, arenas, difficulties, savedArena, savedFormat, savedBattleKnobs } = this;
+    const { weapons, arenas, difficulties, savedArena, savedFormat, savedBattleKnobs, savedDelverDifficulty } = this;
     const weapon = weapons.find((w) => w === this.savedWeapon) ?? weapons[0]!;
     const random = savedArena !== null && savedArena.startsWith('gen:') && isArenaName(tuning, savedArena);
     // The Format picked last: a Gauntlet on its Random Map, or a fresh one, or a Battle, in a Skirmish and in a Room.
@@ -184,7 +192,7 @@ export class LobbyFlow implements LobbyView {
     const battleFormat = savedFormat === 'Battle';
     const arena = random || (savedArena !== null && !gauntlet && arenas.includes(savedArena)) ? savedArena! : gauntlet ? randomMap(tuning, Math.floor(Math.random() * ARENA_SEED_RANGE)) : tuning.arena.match;
     const difficulty = difficulties.includes('Skilled') ? 'Skilled' : difficulties[0]!;
-    const settings = { arena, bestOf: 3, ...(gauntlet ? { format: 'Gauntlet' as const } : battleFormat ? { format: 'Battle' as const } : {}), ...(savedBattleKnobs ? { battle: savedBattleKnobs } : {}) };
+    const settings = { arena, bestOf: 3, ...(gauntlet ? { format: 'Gauntlet' as const } : battleFormat ? { format: 'Battle' as const } : {}), ...(savedBattleKnobs ? { battle: savedBattleKnobs } : {}), ...(savedDelverDifficulty ? { delverDifficulty: savedDelverDifficulty } : {}) };
     return { host: { name: menu.name, weapon, body: menu.body, ...sizeOf(menu) }, settings, online, ai: { difficulty, weapon: weapons[0]! } };
   }
 
@@ -254,6 +262,7 @@ export class LobbyFlow implements LobbyView {
       store(ARENA_STORAGE_KEY, s.settings.arena);
       store(FORMAT_STORAGE_KEY, s.settings.format ?? 'Duels');
       store(BATTLE_KNOBS_STORAGE_KEY, JSON.stringify(s.settings.battle ?? {}));
+      store(DELVER_DIFFICULTY_STORAGE_KEY, s.settings.delverDifficulty ?? 'Normal');
     }
   }
 

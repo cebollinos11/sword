@@ -195,4 +195,20 @@ describe('Soft Landing', () => {
       expect(phases(landed, press).phases.length).toBeGreaterThan(1);
     }
   });
+
+  it('a push from another body never tips a Fighter over a ledge: it stays on, and the other takes the push', () => {
+    // Two idle Fighters overlapping by 0.4 m at the tower's east edge (x 4): the push-apart would shove Fighter 1 0.2 m over it.
+    const placements: Placement[] = [
+      { position: { x: 3.6, z: 0 }, facing: 0, y: 2.5 },
+      { position: { x: 3.9, z: 0 }, facing: 0, y: 2.5 },
+    ];
+    const r = runScript(tuning, createInitialState(tuning, 1, placements, [], [0, 1], 'drops'), [[], []], 120);
+    for (const s of r.states) {
+      const f = s.fighters[1]!;
+      expect(f.air, `Tick ${s.tick}`).toBeUndefined();
+      expect(f.y).toBe(2.5);
+    }
+    const [a, b] = r.states.at(-1)!.fighters;
+    expect(Math.hypot(b!.position.x - a!.position.x, b!.position.z - a!.position.z)).toBeGreaterThan(2 * tuning.fighter.radius - 1e-6);
+  });
 });

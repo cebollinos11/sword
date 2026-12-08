@@ -1,6 +1,6 @@
 /**
  * A Floor's Crowd at its start (docs/plans/delver.md, Stage 3): the plan's posts and patrol loops filled by seeded picks, a Warband
- * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, humans): every peer deals
+ * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, party size): every peer deals
  * the same Crowd with nothing sent. The homes the brain walks back to are derived from the plan and cached, never stored in the Simulation.
  */
 import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type TuningData, type WarbandRow } from '../../tuning';
@@ -230,10 +230,10 @@ interface PlannedRow {
 /**
  * The Floor's Crowd at its start (pure): the filled posts' guards in post order, then the filled loops' patrols in loop order, Warband q being
  * Squad q. `tuning` is the Floor's `arenaTuning` and `field` its Battlefield. Each Warband stands in a column at its home (a guard at its post
- * facing the way the party comes, a patrol at its loop's start facing its next point), on the floor (never a roof); `humans` makes each
- * bigger by `perPlayerSoldiers` per human beyond the first. With nothing filled (`postFill` and `patrolFill` 0) every array is empty.
+ * facing the way the party comes, a patrol at its loop's start facing its next point), on the floor (never a roof); `party` (the Run's party size at its start:
+ * its Players and the AI allies picked for it, never a freed Prisoner) makes each bigger by `perPlayerSoldiers` per party Fighter beyond the first. With nothing filled (`postFill` and `patrolFill` 0) every array is empty.
  */
-export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battlefield, seed: number, floor: number, humans: number): CrowdState {
+export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battlefield, seed: number, floor: number, party: number): CrowdState {
   const { battle, delver } = tuning;
   const tier = tierOf(delver, floor);
   const pools = delver.warbands[tier - 1]!;
@@ -313,7 +313,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     });
   }
 
-  const extra = delver.perPlayerSoldiers * Math.max(0, humans - 1);
+  const extra = delver.perPlayerSoldiers * Math.max(0, party - 1);
   const whole = Math.floor(extra);
   const out: [number, number] = [0, 0];
   const x: number[] = [];

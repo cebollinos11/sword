@@ -31,6 +31,9 @@ import { applyBattleKnobs, storedSize, type BattleKnobs, type Size, type TuningD
 export { MAX_PLAYERS };
 export const TEAM_COUNT = 2;
 export const BEST_OF = [1, 3, 5] as const;
+/** A Gauntlet's difficulties (absent from the settings: Normal). Easy plays `delver.easyPerPlayerSoldiers` in place of `delver.perPlayerSoldiers`. */
+export const DELVER_DIFFICULTIES = ['Easy', 'Normal'] as const;
+export type DelverDifficulty = (typeof DELVER_DIFFICULTIES)[number];
 
 export interface Member {
   /** Stable for as long as the Member stays: the host is 0, guests count up from 1. */
@@ -68,6 +71,8 @@ export interface LobbySettings {
   readonly format?: MatchFormat;
   /** A Battle's options: army size and hit rate (Battle only; absent: Tuning Data as it is). Every peer folds them in at the start (`runTuning`). */
   readonly battle?: BattleKnobs;
+  /** A Gauntlet's difficulty (Gauntlet only; absent: Normal). Every peer folds it in at the start (`runTuning`). */
+  readonly delverDifficulty?: DelverDifficulty;
 }
 
 export interface LobbyState {
@@ -151,12 +156,16 @@ export function member(state: LobbyState, id: number): Member | undefined {
 
 /**
  * The Tuning Data a Match from these settings is played with: `tuning` itself, or for a Battle with options, its armies with them folded in
- * (`applyBattleKnobs`). Every peer builds it from the Lobby, so their Tuning Data hashes still agree.
+ * (`applyBattleKnobs`), or for an Easy Gauntlet its Warbands' party extras at `delver.easyPerPlayerSoldiers`. Every peer builds it from the Lobby, so their Tuning Data hashes still agree.
  */
 export function runTuning(tuning: TuningData, settings: LobbySettings): TuningData {
   if (settings.format === 'Battle') {
     const battle = applyBattleKnobs(tuning.battle, settings.battle);
     return battle === tuning.battle ? tuning : { ...tuning, battle };
+  }
+  if (settings.format === 'Gauntlet' && settings.delverDifficulty === 'Easy') {
+    const { delver } = tuning;
+    return delver.perPlayerSoldiers === delver.easyPerPlayerSoldiers ? tuning : { ...tuning, delver: { ...delver, perPlayerSoldiers: delver.easyPerPlayerSoldiers } };
   }
   return tuning;
 }

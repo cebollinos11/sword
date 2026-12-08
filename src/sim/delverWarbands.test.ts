@@ -258,6 +258,18 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
     expect(m.duel.crowd!.alive.every((a) => a === 1)).toBe(true);
   });
 
+  it('sizes the Warbands by the whole party: its AI allies add Soldiers as its Players do', () => {
+    const crowdOf = (party: number, humans: number) =>
+      createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: Array<number>(party).fill(0), humans, players: Array.from({ length: humans }, (_, i) => i) }).duel.crowd!;
+    const m = start();
+    const t1 = arenaTuning(tuning, m.arena);
+    const built = floorOf(tuning, m.arena)!;
+    const dealt = (party: number) => deployWarbands(t1, built.plan, built.field, SEED, 1, party);
+    expect(crowdOf(3, 1)).toEqual(dealt(3));
+    expect(crowdOf(3, 1)).toEqual(crowdOf(3, 3));
+    expect(crowdOf(3, 1).troop.length).toBeGreaterThan(crowdOf(1, 1).troop.length);
+  });
+
   it('heals at a fire with a Warband chasing nearby', () => {
     let m = start();
     const fire = planOf(m).markers.fires[0]!;

@@ -3,16 +3,18 @@
  * Floor it walks to the Rest fires nearest first, one after another, then into the Stairs zone, so the Run takes the party down (on a Boss Floor
  * whose gate is shut, to the Boss's post first: Stage 7c's throne stands away from the Stairs zone). While
  * the Run is Descending, or its Fighter has fallen, it stands. A promoted enemy near (`promotedNear`) it fights with its AI before it walks its
- * route: it does not go round Warbands, it walks through, and fights those the Bubble promotes beside it.
+ * route: it does not go round Warbands, it walks through, and fights those the Bubble promotes beside it. Its route done, while a chasing Warband
+ * keeps the Stairs from counting (`stairsBlocked`: an ally fights it away from the zone) it goes to the nearest promoted enemy and joins in,
+ * rather than wait in the zone for a fight it never sees.
  *
  * Before its fires it walks to the nearest pickup it sees and has room for (a wiped Warband's drop, a pedestal), its fight rule still first.
  *
  * Its memory (the Floor and which fires it has reached) is plain data in `save`, with its AI's, so Rollback and the Editor sandbox
  * give the same Intents again.
  */
-import { IDLE_INTENT, inDuel, pickupVisibleTo, slotSizes, type Dropped, type Intent, type Inventory, type SimState } from '../sim';
+import { IDLE_INTENT, inDuel, pickupVisibleTo, slotSizes, type Dropped, type FighterState, type Intent, type Inventory, type SimState } from '../sim';
 import { floorOf } from '../sim/delver';
-import { BOSS } from '../sim/warband';
+import { BOSS, CHASE } from '../sim/warband';
 import type { TuningData } from '../tuning';
 import { aiDifficulty, createAiController, type AiController } from './ai';
 import { promotedNear } from './allyAi';
@@ -37,6 +39,24 @@ function bossLives(state: SimState): boolean {
   const q = c?.warbands?.rank.indexOf(BOSS) ?? -1;
   // (A Boss guard a traitor plays is still of the Boss Warband, docs/plans/delver.md, Stage 8a.)
   return q >= 0 && (c!.squad.some((s, i) => s === q && c!.alive[i] === 1) || (state.delver?.traitors ?? []).some((r) => r.warband === q && r.soldier >= 0 && c!.alive[r.soldier] === 1));
+}
+
+/**
+ * While a Warband with a Soldier alive CHASES (it keeps the Stairs from counting, `stairsBlocked`), the promoted enemy nearest `self` (flat): a
+ * Team 1 Fighter in play. Null when no Warband chases, or none of the chase is promoted yet (it comes to the party then).
+ */
+function chaseToJoin(state: SimState, self: FighterState): FighterState | null {
+  const c = state.crowd;
+  const w = c?.warbands;
+  if (!c || !w || !c.squad.some((q, i) => c.alive[i] === 1 && q >= 0 && w.mode[q] === CHASE)) return null;
+  let best: FighterState | null = null;
+  let bestD = Infinity;
+  for (const o of state.fighters) {
+    if (o.team !== 1 || !inDuel(o)) continue;
+    const d = Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
+    if (d < bestD) [best, bestD] = [o, d];
+  }
+  return best;
 }
 
 /** The pilot's memory: the Floor it is on and the fires (plan order) it has reached. */
@@ -82,6 +102,9 @@ class DelverPilot implements Controller {
     }
     // On a Boss Floor while its gate is shut, it goes up to the Boss's post (a throne may stand beyond a Warband's sight of the Stairs zone), so the two meet.
     if (markers.boss && bossLives(state)) return this.ai.walkTo(state, fighter, { x: markers.boss.x, y: markers.boss.y, z: markers.boss.z }, STAIRS_STOP);
+    // The Stairs shut by a chase elsewhere (an ally holding it off): it goes to that fight (`promotedNear` takes over from 10 m) rather than wait.
+    const foe = chaseToJoin(state, self);
+    if (foe) return this.ai.walkTo(state, fighter, { x: foe.position.x, y: foe.y, z: foe.position.z }, FIRE_STOP);
     const { zone, y } = markers.stairs;
     return this.ai.walkTo(state, fighter, { x: (zone.x0 + zone.x1) / 2, y, z: (zone.z0 + zone.z1) / 2 }, STAIRS_STOP);
   }

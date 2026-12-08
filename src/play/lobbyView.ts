@@ -15,6 +15,8 @@ import { teamColour } from '../render/fighterView';
 import { PortraitView } from '../render/portrait';
 import {
   BEST_OF,
+  DELVER_DIFFICULTIES,
+  type DelverDifficulty,
   canSetSeat,
   formatProblem,
   isBattle,
@@ -592,6 +594,10 @@ function matchHero(ctx: LobbyViewContext, state: LobbyState): HTMLElement {
   if (showsBestOf(state)) {
     const options = BEST_OF.map((n) => [String(n), `Best of ${n}`] as const);
     tokens.push(token(editable, 'Match length', options, String(state.settings.bestOf), (n) => ctx.lobby.edit((s) => updateSettings(s, { bestOf: Number(n) }))));
+  }
+  if (isGauntlet(state)) {
+    const options = DELVER_DIFFICULTIES.map((d) => [d, d] as const);
+    tokens.push(token(editable, 'Difficulty', options, state.settings.delverDifficulty ?? 'Normal', (d) => ctx.lobby.edit((s) => updateSettings(s, { delverDifficulty: d as DelverDifficulty }))));
   }
   if (isBattle(state)) {
     const row = battleKnobRows(ctx.tuning, state.settings.battle)[0]!;
