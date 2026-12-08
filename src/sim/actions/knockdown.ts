@@ -9,7 +9,8 @@
  *
  * A Recovery Roll: lying on the ground with its push over (no Slide) and not propped up against a Wall, a Fighter that asks to roll (Intent `roll`, `move` leaning left or
  * right of its facing) rolls over sideways (Roll, the RecoveryRollLeft or RecoveryRollRight Motion), carried `kick.rollDistance` that way by a
- * Slide (`step.ts`), and rises from the end of it: the Get-up from `kick.rollRiseFrom` seconds in, so the roll also cuts its time down short.
+ * Slide (`step.ts`), and rises from the end of it: the Get-up from `kick.rollRiseFrom` seconds in, played `kick.rollRiseSpeed` times as fast, so
+ * the roll also cuts its time down short.
  * It is not invulnerable: it can be hit throughout, and a Hit's push takes over from the roll's. A shield-bearer never rolls while its shield is
  * drawn: it lies its whole `kick.knockdownTicks` (the shield's cost, docs/plans/sword-and-shield.md); Sheathed, it rolls like anyone.
  */
@@ -96,15 +97,17 @@ export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) 
         ctx.emit({ type: 'KnockdownPhase', fighter: ctx.fighter, phase: 'Rising' });
         const from = Math.min(motionTicks(ctx.tuning, f.weapon, GET_UP_MOTION) - 1, secondsToTicks(ctx.tuning.kick.rollRiseFrom));
         // The roll's last pose is the Get-up's there, turned a whole turn about the spine: it takes over without a blend (a blend would unwind the turn).
-        return { action: { kind: 'Knockdown', phase: 'Rising', ticks: 0, guard: null }, motion: { name: GET_UP_MOTION, tick: from }, blendTicks: 1 };
+        return { action: { kind: 'Knockdown', phase: 'Rising', ticks: 0, guard: null, rolled: true }, motion: { name: GET_UP_MOTION, tick: from }, blendTicks: 1 };
       }
       return { action: a, motion: advance(f.motion) };
     }
     case 'Rising': {
       const end = motionTicks(ctx.tuning, f.weapon, GET_UP_MOTION);
+      // Rising from a Recovery Roll, the Get-up plays faster.
+      const step = a.rolled ? ctx.tuning.kick.rollRiseSpeed : 1;
       // Pushed off the ground while getting up, it holds its pose until it lands.
-      const motion = f.air ? f.motion : advance(f.motion);
-      if (!f.air && f.motion.tick + 1 >= end) return { action: IDLE_ACTION, motion: IDLE_MOTION };
+      const motion = f.air ? f.motion : { name: f.motion.name, tick: Math.min(end - 1, f.motion.tick + step) };
+      if (!f.air && f.motion.tick + step >= end) return { action: IDLE_ACTION, motion: IDLE_MOTION };
       // Far enough up, holding block guards in the Intent's Direction; the guard follows the Intent every Tick. A Sheathed Fighter has nothing to guard with.
       const guard = intent.block && !f.sheathed && motion.tick >= end * GUARD_FROM_GET_UP ? intent.direction : null;
       return { action: { ...a, guard }, motion };

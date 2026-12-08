@@ -443,6 +443,7 @@ function action(x: unknown, path: string): void {
       v.nullable(o.guard, at('guard'), direction);
       if (o.phase === 'Roll') v.oneOf(['Left', 'Right'], o.side, at('side'));
       else v.check(o.side === undefined, at('side'), 'absent unless the phase is Roll', o.side);
+      v.check(o.rolled === undefined || (o.rolled === true && o.phase === 'Rising'), at('rolled'), 'true in the Rising phase, or absent', o.rolled);
       return;
     case 'Stagger':
       v.oneOf(STAGGER_CAUSES, o.cause, at('cause'));

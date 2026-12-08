@@ -192,6 +192,8 @@ export interface KnockdownAction {
   readonly guard: Direction | null;
   /** In the Roll phase, the side it rolls to; absent in every other phase. */
   readonly side?: RollSide;
+  /** In the Rising phase, true when it rises from a Recovery Roll (the Get-up plays `kick.rollRiseSpeed` times as fast); absent otherwise. */
+  readonly rolled?: true;
 }
 
 /** In the air after a Jump, or after `fall.fallDelay` airborne. After a ledge or push it cannot Attack or Block until it lands; after a Jump it can. */
