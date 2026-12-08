@@ -4,7 +4,7 @@ import { createInitialState, createMatch, fighterPose, IDLE_INTENT, step, stepMa
 
 const tuning = loadTuningData();
 const weapon = Object.keys(tuning.weapons)[0]!;
-const timings = throwTimings(tuning, weapon);
+const timings = throwTimings(tuning, { weapon });
 
 const fresh = (weapons: readonly string[] = []): SimState => createInitialState(tuning, 1, undefined, weapons);
 const tick = (s: SimState, intent: Partial<Intent> = {}): SimState => step(s, [{ ...IDLE_INTENT, ...intent }], tuning);

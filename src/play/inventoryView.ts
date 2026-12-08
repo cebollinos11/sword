@@ -168,7 +168,7 @@ const action = (label: string, reason: string | null): ActionView => ({ label, a
  */
 export function inventoryView(
   fighter: FighterState | undefined,
-  tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'weapons' | 'upgrades'>,
+  tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>,
   delver?: DelverContext,
 ): InventoryView | null {
   const inv = fighter?.inventory;

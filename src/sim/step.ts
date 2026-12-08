@@ -1,4 +1,4 @@
-import { defaultWeaponName, hasShield, sizedTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
+import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
 import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
@@ -326,7 +326,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   const sheathed = update.sheathed ?? f.sheathed;
   // The dagger leaves the hand on the first Tick of Release: one fewer to throw.
   const released = update.action.kind === 'Throw' && update.action.phase === 'Release' && !(f.action.kind === 'Throw' && f.action.phase === 'Release');
-  if (released) emit({ type: 'DaggerThrown', thrower: index });
+  if (released) emit({ type: 'DaggerThrown', thrower: index, ...(f.throwable === undefined ? {} : { kind: f.throwable }) });
   // The Block Impact rings down whatever the Fighter does next, so letting go of the Block never snaps the hand still.
   const { blockImpact, air: _air, slide: _slide, slow, knockedBy, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
   const impact = blockImpact && advanceBlockImpact(blockImpact, tuning);
@@ -489,7 +489,7 @@ function fellingBlow(events: readonly SimEvent[], defender: number, fighters: re
     const e = events[k]!;
     if (e.type === 'DaggerHit' && e.defender === defender) {
       const { x, z } = fighters[e.thrower]!.position;
-      return { point: e.point, bladeSpeed: tuning.dagger.speed, direction: 'Thrust', from: { x, z } };
+      return { point: e.point, bladeSpeed: throwableTuning(tuning, e.kind).speed, direction: 'Thrust', from: { x, z } };
     }
     // A teammate's harmless touch (damage 0, as a Whirlwind's blade gives) never felled anyone.
     if (e.type !== 'Hit' || e.defender !== defender || e.damage <= 0) continue;
@@ -533,14 +533,17 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
   if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit);
   if (fighting) {
-    // Daggers land after blade and Kick contacts, against the post-contact Fighters; one that hit or was Blocked is spent.
+    // Throwables land after blade and Kick contacts, against the post-contact Fighters; one that hit (unless it pierces) or was Blocked is spent.
     const resolved = resolveDaggers(fighters, findDaggerContacts(flight.sweeps, fighters, tuning), flight.sweeps, tick, tuning, emit);
     fighters = resolved.fighters;
     // `flight.daggers` holds a survivor for each sweep that did not end, in order.
     let survivor = 0;
     flying = flight.sweeps.flatMap((sweep, k) => {
       const next = sweep.ended ? undefined : flight.daggers[survivor++];
-      return next && !resolved.spent.has(k) ? [next] : [];
+      if (!next || resolved.spent.has(k)) return [];
+      // A piercing one flies on, remembering whom it cut this Tick.
+      const cut = resolved.struck.get(k);
+      return [cut ? { ...next, struck: [...(next.struck ?? []), ...cut] } : next];
     });
   }
   // A body knocked down and still pushed knocks down whoever it runs into (a Chain Knockdown), after every blow this Tick has landed.

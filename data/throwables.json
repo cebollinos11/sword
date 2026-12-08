@@ -1,0 +1,40 @@
+{
+  "Throwing Spear": {
+    "count": 2,
+    "speed": 28,
+    "gravity": 9.8,
+    "loft": 3,
+    "homingCone": 15,
+    "homingRange": 20,
+    "homingTurn": 20,
+    "radius": 0.05,
+    "maxTicks": 90,
+    "damage": 20,
+    "blockImpact": 1,
+    "motion": "ThrowSpear",
+    "onHit": "knockdown",
+    "knockdownSlide": 1.5,
+    "knockdownSlideTicks": 24,
+    "shieldOnly": true,
+    "pierces": false,
+    "friendlyFire": false
+  },
+  "Fuma Shuriken": {
+    "count": 1,
+    "speed": 15,
+    "gravity": 1.5,
+    "loft": 1,
+    "homingCone": 15,
+    "homingRange": 20,
+    "homingTurn": 20,
+    "radius": 0.35,
+    "maxTicks": 120,
+    "damage": 15,
+    "blockImpact": 0.6,
+    "motion": "ThrowFuma",
+    "onHit": "stagger",
+    "shieldOnly": true,
+    "pierces": true,
+    "friendlyFire": true
+  }
+}

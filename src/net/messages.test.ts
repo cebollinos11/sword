@@ -33,7 +33,7 @@ function whirlingMatchState(): MatchState {
 function throwingMatchState(): MatchState {
   let m = createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 });
   // A few Ticks past Release: the dagger is in flight and the Throw is still on.
-  const released = throwTimings(tuning, m.duel.fighters[0]!.weapon).windUpEnd + 4;
+  const released = throwTimings(tuning, m.duel.fighters[0]!).windUpEnd + 4;
   for (let t = 0; t < released; t++) m = stepMatch(m, [{ ...IDLE_INTENT, throw: t === 0 }, IDLE_INTENT], tuning);
   return JSON.parse(JSON.stringify(m)) as MatchState;
 }

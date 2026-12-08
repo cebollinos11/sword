@@ -57,7 +57,7 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
  */
 export function throwAim(ctx: AiContext, self: FighterState, target: Sighting, dist: number): Pick<Intent, 'face' | 'pitch'> {
   const { speed, gravity, loft } = ctx.tuning.dagger;
-  const windUpEnd = throwTimings(ctx.tuning, self.weapon).windUpEnd;
+  const windUpEnd = throwTimings(ctx.tuning, self).windUpEnd;
   const windUp = self.action.kind === 'Throw' ? Math.max(0, windUpEnd - self.motion.tick) : windUpEnd;
   const ticks = ctx.reactionTicks + windUp + dist / speed / TICK_SECONDS;
   const x = target.position.x + target.velocity.x * ticks;

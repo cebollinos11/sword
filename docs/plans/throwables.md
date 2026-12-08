@@ -93,3 +93,30 @@ More rules _(default)_:
 ## Still open
 
 Nothing: all four open points were settled on 2026-12-08 (see Decisions).
+
+## Progress
+
+- [x] Stage 1: data and Simulation
+- [ ] Stage 2: looks and Motions
+- [ ] Stage 3: Duel selection
+- [ ] Stage 4: AI
+- [ ] Stage 5: Delve and Troops
+- [ ] Stage 6: docs and playtest
+
+## Results
+
+### Stage 1 result
+
+Built 2026-12-08. ADR 0032.
+
+- **Tuning Data**: `src/tuning/throwables.ts` (`ThrowableTuning`, `THROWING_DAGGERS`, the rule flags `onHit`, `shieldOnly`, `pierces`, `friendlyFire`, and the Spear's `knockdownSlide`), `data/throwables.json` (the Spear and the Fuma, the table's numbers). `throwableTuning(tuning, name)` reads any kind; `throwableNames` lists them. `DaggerTuning` extends `ThrowableTuning` (its rules are `DAGGER_RULES`), so every Throwable reads alike.
+- **Motions**: `ThrowSpear` and `ThrowFuma` (data/motions/throwspear.json, throwfuma.json): for now the dagger's Throw retimed to a 1.2 s Wind-up (Release and Recovery as long as the dagger's). Stage 2 authors their real poses. A kind names its Throw Motion (`motion`); `throwTimings` and the Throw Action play it (`throwMotionName`).
+- **Simulation**: `FighterState.throwable` (absent: daggers), `DaggerState.kind` and `struck` (absent for a dagger), so every existing state hashes as before. `withThrowable(f, kind, tuning)` gives a Fighter a kind and a full count. Flight reads the kind's numbers (`kindOf`); `findDaggerContacts` and `resolveDaggers` apply its flags; the events carry `kind`. A Spear's Knockdown is `pushDown` along its flight (so it starts Chain Knockdowns, as a Heavy Blow does). A Fuma kill of a teammate rewards nothing.
+- **Online**: the snapshot validator takes `throwable`, `kind` and `struck`.
+- **Tests**: `src/sim/throwables.test.ts`.
+
+Deviations from the plan, all to keep the change small (ADR 0032 says the same):
+- The daggers stay in data/dagger.json and the other kinds share one file, data/throwables.json, rather than `data/throwables/` with one file each.
+- `SimState.daggers`, `FighterState.daggers` and the `Dagger*` events keep their names, now meaning any Throwable; they gain a `kind`.
+- The Relic effect keys stay `daggers` and `daggerDamage`: they already apply to whatever Throwable a Fighter carries. Only their wording on screen changes (Stage 5).
+- No Fighter carries a Spear or a Fuma yet outside the tests: Stage 3 wires the Duel pick, Stage 5 the Delve.

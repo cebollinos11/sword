@@ -1,10 +1,10 @@
 /**
- * The Throwing Dagger in flight (ADR 0008): launched from the thrower's left hand, it flies an arc under gravity, one
- * semi-implicit Euler step per Tick, turning a little toward an enemy ahead of it (Homing), and stops at a Wall, a Walk Surface or after `dagger.maxTicks`. Pure functions of
+ * A thrown Throwable in flight (ADR 0008; every kind flies alike, by its own numbers: docs/plans/throwables.md): launched from the thrower's left hand, it flies an arc under gravity, one
+ * semi-implicit Euler step per Tick, turning a little toward an enemy ahead of it (Homing), and stops at a Wall, a Walk Surface or after its kind's `maxTicks`. Pure functions of
  * their inputs, so both peers (and a Rollback re-simulation) see the same dagger.
  */
 import { groundBelow, surfaceHeight, surfacesAt, wallCrossing } from './ground';
-import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
+import { sizedTuning, throwableTuning, type ArenaGeometry, type ThrowableTuning, type TuningData } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { fighterPose } from './pose';
@@ -27,15 +27,20 @@ export interface DaggerSweep {
   readonly dagger: DaggerState;
 }
 
+/** The Tuning Data of a thrown one's kind. */
+export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): ThrowableTuning => throwableTuning(tuning, d.kind);
+
 /**
- * The dagger Fighter `index` throws now, on Tick `tick`: at its solved left hand, aimed along its `facing` and `pitch` plus
- * `dagger.loft`. The thrower's own velocity is not added.
+ * The Throwable Fighter `index` throws now, on Tick `tick`, of its own kind: at its solved left hand, aimed along its `facing` and `pitch` plus
+ * its kind's `loft`. The thrower's own velocity is not added.
  */
 export function launchDagger(f: FighterState, index: number, tick: number, tuning: TuningData): DaggerState {
-  const elevation = f.pitch + tuning.dagger.loft * DEG;
-  const speed = tuning.dagger.speed;
+  const kind = throwableTuning(tuning, f.throwable);
+  const elevation = f.pitch + kind.loft * DEG;
+  const speed = kind.speed;
   const horizontal = Math.cos(elevation) * speed;
   return {
+    ...(f.throwable === undefined ? {} : { kind: f.throwable }),
     owner: index,
     team: f.team,
     thrownAt: tick,
@@ -78,7 +83,7 @@ const AIM_HEIGHT = 0.6;
  * with no such enemy flies on unchanged, so it never turns hard onto a Fighter beside or behind it.
  */
 function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[], tuning: TuningData): Vec3 {
-  const { homingCone, homingRange, homingTurn } = tuning.dagger;
+  const { homingCone, homingRange, homingTurn } = kindOf(d, tuning);
   const speed = length(velocity);
   if (homingTurn <= 0 || speed === 0) return velocity;
   const heading = scale(velocity, 1 / speed);
@@ -107,7 +112,7 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
 /** Fly the dagger one Tick: Homing, gravity, then a move, swept in short samples; the result is the sweep, and `ended` with it if it stuck or ran out. */
 function fly(d: DaggerState, fighters: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData, emit: Emit): { next: DaggerState; sweep: DaggerSweep } {
   const homed = home(d, d.velocity, fighters, tuning);
-  const velocity = { x: homed.x, y: homed.y - tuning.dagger.gravity * TICK_SECONDS, z: homed.z };
+  const velocity = { x: homed.x, y: homed.y - kindOf(d, tuning).gravity * TICK_SECONDS, z: homed.z };
   const target = add(d.position, scale(velocity, TICK_SECONDS));
   const samples = Math.max(1, Math.ceil(length(sub(target, d.position)) / SAMPLE_SPACING));
   let prev = d.position;
@@ -116,13 +121,13 @@ function fly(d: DaggerState, fighters: readonly FighterState[], arena: ArenaGeom
     const q: Vec3 = { x: d.position.x + (target.x - d.position.x) * t, y: d.position.y + (target.y - d.position.y) * t, z: d.position.z + (target.z - d.position.z) * t };
     const hit = wallCrossing(prev, q, arena)?.point ?? groundCrossing(prev, q, arena, tuning);
     if (hit) {
-      emit({ type: 'DaggerStuck', point: hit, direction: normalize(velocity) });
+      emit({ type: 'DaggerStuck', ...(d.kind === undefined ? {} : { kind: d.kind }), point: hit, direction: normalize(velocity) });
       return { next: d, sweep: { from: d.position, to: hit, ended: true, dagger: d } };
     }
     prev = q;
   }
   const next: DaggerState = { ...d, position: target, velocity, ticks: d.ticks + 1 };
-  return { next, sweep: { from: d.position, to: target, ended: next.ticks >= tuning.dagger.maxTicks, dagger: d } };
+  return { next, sweep: { from: d.position, to: target, ended: next.ticks >= kindOf(d, tuning).maxTicks, dagger: d } };
 }
 
 /**

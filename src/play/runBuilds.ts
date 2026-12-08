@@ -49,7 +49,7 @@ export function runBuilds(match: MatchState, nameOf: (fighter: number) => string
 }
 
 /** How many Throwing Daggers the Fighter starts a Duel with (`daggerCapacity` in the Simulation). The HUD shows this many pips. */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'weapons'>, f: Pick<FighterState, 'mods' | 'weapon'> | undefined): number => (f ? fighterDaggerCapacity(tuning, f) : tuning.dagger.count);
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable'> | undefined): number => (f ? fighterDaggerCapacity(tuning, f) : tuning.dagger.count);
 
 /** The name of Fighter `fighter`'s Player: the Lobby's name for it (index = Player number), else "Player N". The same on every peer. */
 export function playerName(lineup: Lineup | null, names: readonly string[] | null | undefined, fighter: number): string {

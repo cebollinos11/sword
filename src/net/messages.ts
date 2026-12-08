@@ -541,6 +541,7 @@ function fighter(x: unknown, path: string): void {
   team(o.team, at('team'));
   v.number(o.hp, at('hp'));
   v.count(o.daggers, at('daggers'));
+  v.optional(o.throwable, at('throwable'), v.string);
   v.bool(o.sheathed, at('sheathed'));
   v.string(o.weapon, at('weapon'));
   v.optional(o.size, at('size'), size);
@@ -651,6 +652,8 @@ function dagger(x: unknown, path: string): void {
   vec3(o.position, v.at(path, 'position'));
   vec3(o.velocity, v.at(path, 'velocity'));
   tick(o.ticks, v.at(path, 'ticks'));
+  v.optional(o.kind, v.at(path, 'kind'), v.string);
+  v.optional(o.struck, v.at(path, 'struck'), (s, p) => v.arrayOf(s, p, (j, q) => v.count(j, q)));
 }
 
 function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {
