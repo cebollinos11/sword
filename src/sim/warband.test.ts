@@ -711,6 +711,39 @@ describe('Stealth: the view cone', { timeout: TIMEOUT }, () => {
   });
 });
 
+describe('Stealth: the sense disc', { timeout: TIMEOUT }, () => {
+  it('an unaware Warband spots a party Fighter that stays within sense of a Soldier, outside every cone, exactly senseSeconds on, and starts again if it steps out', () => {
+    const s = scene(1);
+    const q = firstOf(s.crowd, GUARD);
+    const ids = members(s.crowd, q);
+    // Every Soldier faces yaw h; the Fighter stands 2 m behind the rearmost, in sight of it.
+    const h = 0.3;
+    const along = (i: number) => s.crowd.x[i]! * Math.sin(h) + s.crowd.z[i]! * Math.cos(h);
+    const rear = ids.reduce((a, b) => (along(b) < along(a) ? b : a));
+    const at = { x: s.crowd.x[rear]! - 2 * Math.sin(h), z: s.crowd.z[rear]! - 2 * Math.cos(h) };
+    const out = { x: s.crowd.x[rear]! - 6 * Math.sin(h), z: s.crowd.z[rear]! - 6 * Math.cos(h) };
+    let crowd: CrowdState = { ...s.crowd, heading: s.crowd.heading.map((v, i) => (ids.includes(i) ? h : v)) };
+    for (const i of ids) expect(inCone({ ...s.rules, sense: 0 }, crowd.x[i]!, crowd.z[i]!, h, at.x, at.z, true)).toBe(false);
+    expect(inSight(s.map.fields, crowd.x[rear]!, crowd.z[rear]!, at.x, at.z, 0, party(s, at.x, at.z).y!, party(s, at.x, at.z).y!)).toBe(true);
+    const dwell = secondsToTicks(s.rules.senseSeconds);
+    expect(dwell).toBeGreaterThan(PERIOD(s));
+    // The Soldiers stand still (only the brain is stepped), the Fighter where `where(tick)` says.
+    const step = (tick: number, p: { x: number; z: number }) => (crowd = { ...crowd, warbands: stepWarbands(crowd, tick, s.battle, s.map, [party(s, p.x, p.z)], s.homes, s.rules).warbands });
+    let tick = 0;
+    // In the disc for all but one Tick of senseSeconds, then out for one Tick: still guarding, and the count is gone.
+    for (; tick < dwell; tick++) step(tick, at);
+    expect([crowd.warbands!.mode[q], crowd.warbands!.near[q]]).toEqual([GUARD, 0]);
+    step(tick++, out);
+    expect([crowd.warbands!.mode[q], crowd.warbands!.near[q]]).toEqual([GUARD, -1]);
+    // Back in: spotted senseSeconds after it came back, not a Tick sooner.
+    const back = tick;
+    for (; tick < back + dwell; tick++) step(tick, at);
+    expect(crowd.warbands!.mode[q]).toBe(GUARD);
+    step(tick, at);
+    expect([crowd.warbands!.mode[q], crowd.warbands!.chased[q], crowd.warbands!.seen[q], crowd.warbands!.near[q]]).toEqual([CHASE, 0, back + dwell, -1]);
+  });
+});
+
 describe('Stealth: the shout', { timeout: TIMEOUT }, () => {
   it('a Warband that spots the party alerts the unaware Warbands within hearing of it, which chase the same Fighter; out of hearing, or broken, they do not', () => {
     const s = scene(1);
