@@ -242,5 +242,7 @@ Measured and left as they are:
 - `KNOCKDOWN_STANDING`, `FUMA_CLEAR`, `FUMA_BEYOND`, `FUMA_LINE_BONUS`, `loot.weights.Throwable` (0.5) and `THROW_TRIES` (5): nothing measured here argues for a change.
 - The Warden throws in about 2 tries of 5: a Skilled, Aggressive Boss closing to melee. Left so; a Variant `throwRate` knob is the lever if play says it should throw more.
 
+The slow suite, run once for all six Stages: every test passes but two in `warbandSoak.slow.test.ts` ("a chase across a level", "must show: lava ... on a bridge"), which fail on main before the Throwables work too (checked at its merge-base). `delverCompanion.slow.test.ts` failed on the code before this Stage's dodge change (its Companion died on Floor 8, where enemies now throw Fumas) and passes with it. The fast suite passes.
+
 For the playtest (the user): a Duel with each Throwable against each AI tier, a shield against a Spear, a Fuma into a melee with an ally in it, and a Run that finds a Spear or a Fuma and swaps it with a partly spent count.
 
