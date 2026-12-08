@@ -146,7 +146,7 @@ export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, t
   const home = warbandHomes(plan);
   const squads = crowd.squads.team.length;
   const index = (v: number | undefined, below: number, from: number) => v !== undefined && Number.isInteger(v) && v >= from && v < below;
-  for (const a of [w.mode, w.post, w.patrol, w.leg, w.chased, w.seen, w.size, w.encounter, w.rank]) if (a.length !== squads) return false;
+  for (const a of [w.mode, w.post, w.patrol, w.leg, w.chased, w.seen, w.near, w.size, w.encounter, w.rank]) if (a.length !== squads) return false;
   let bosses = 0;
   const cage = prisonerPost(plan);
   let cageGuards = 0;
@@ -331,7 +331,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     team: [] as number[], x: [] as number[], z: [] as number[], heading: [] as number[], aim: [] as number[], speed: [] as number[], shape: [] as number[],
     living: [] as number[], fall: [] as number[], order: [] as number[], target: [] as number[], since: [] as number[], respawnAt: [] as number[], surface: [] as number[],
   };
-  const warbands = { mode: [] as number[], post: [] as number[], patrol: [] as number[], leg: [] as number[], chased: [] as number[], seen: [] as number[], size: [] as number[], encounter: [] as number[], rank: [] as number[] };
+  const warbands = { mode: [] as number[], post: [] as number[], patrol: [] as number[], leg: [] as number[], chased: [] as number[], seen: [] as number[], near: [] as number[], size: [] as number[], encounter: [] as number[], rank: [] as number[] };
 
   // The Floor's Prefabs a row of each Troop Rarity (or none) is filled from.
   const byRarity = new Map<WarbandRow['rarity'], number[]>();
@@ -406,6 +406,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     warbands.leg.push(w.leg);
     warbands.chased.push(-1);
     warbands.seen.push(-1);
+    warbands.near.push(-1);
     warbands.size.push(count);
     warbands.encounter.push(w.encounter);
     warbands.rank.push(w.rank);

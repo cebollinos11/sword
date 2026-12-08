@@ -6,7 +6,7 @@ import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
 /** Bumped whenever the wire format changes; peers with different protocols refuse each other. */
-export const PROTOCOL_VERSION = 46;
+export const PROTOCOL_VERSION = 47;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -796,7 +796,7 @@ const MAX_LOOP_POINTS = 65_535;
 
 /**
  * A Floor's Warbands (`WarbandState`, docs/plans/delver.md, Stage 3): one entry per Squad of the Crowd in each array. The mode is GUARD to RETURN (0 to 3),
- * a Warband is a guard (a post) or a patrol (a loop) and never both, its leg and its Fighter chased and last seen are in range, and its size
+ * a Warband is a guard (a post) or a patrol (a loop) and never both, its leg and its Fighter chased, last seen and first sensed are in range, and its size
  * (the Soldiers it deployed with) is a Formation's, and its rank PLAIN, ELITE or BOSS (0 to 2). Which post, loop and template exist is the Floor's to say.
  */
 function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void {
@@ -813,6 +813,7 @@ function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void
   // A party slot, or the Companion's (past the party's and the traitors', within the Pool).
   ints('chased', -1, MAX_POOL - 1);
   ints('seen', -1);
+  ints('near', -1);
   ints('size', 1, MAX_SQUAD_PLACES);
   ints('encounter', 0);
   ints('rank', 0, 2);

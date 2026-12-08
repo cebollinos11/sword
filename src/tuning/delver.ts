@@ -308,6 +308,11 @@ export interface DelverTuning {
   readonly sightCone: number;
   /** How near (m, flat) an unaware Warband's Soldier senses a party Fighter all round, outside its view cone (not negative, at most `sight`). */
   readonly sense: number;
+  /**
+   * How long (s) a party Fighter must stay inside an unaware Warband's Soldier's `sense` disc (outside every view cone) before that Warband spots it
+   * (not negative; 0 at once). The disc is checked every Tick, so this is exact to the Tick: a quick sneak attack lands first, lingering is noticed.
+   */
+  readonly senseSeconds: number;
   /** How near (m, flat, through Walls and across levels) another unaware Warband's anchor must be to hear a Warband that spots the party; it then chases the same Fighter (not negative; 0 none hears). */
   readonly hearing: number;
   /** The Leash: how far (m, by walking) from its home a chasing Warband follows before it returns (positive). */
@@ -745,6 +750,7 @@ function parseSenses(root: Record<string, unknown>) {
   if (sightCone > 360) fail('delver.sightCone', 'at most 360 (degrees)', sightCone);
   const sense = nonNegative(root, 'sense', 'delver');
   if (sense > sight) fail('delver.sense', `at most delver.sight (${sight})`, sense);
+  const senseSeconds = root.senseSeconds === undefined ? 0 : nonNegative(root, 'senseSeconds', 'delver');
   const hearing = root.hearing === undefined ? 0 : nonNegative(root, 'hearing', 'delver');
   const leash = positive(root, 'leash', 'delver');
   const forgetSeconds = positive(root, 'forgetSeconds', 'delver');
@@ -752,7 +758,7 @@ function parseSenses(root: Record<string, unknown>) {
   const chaseSpeed = positive(root, 'chaseSpeed', 'delver');
   const closeIn = positive(root, 'closeIn', 'delver');
   const arrive = positive(root, 'arrive', 'delver');
-  return { sight, sightCone, sense, hearing, leash, forgetSeconds, stairsClear, chaseSpeed, closeIn, arrive };
+  return { sight, sightCone, sense, senseSeconds, hearing, leash, forgetSeconds, stairsClear, chaseSpeed, closeIn, arrive };
 }
 
 /** How full a Floor's posts and patrols are, the Attack Slots per Bubble count and each tier's Soldier HP. */
