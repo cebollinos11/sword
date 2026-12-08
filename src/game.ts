@@ -2,8 +2,7 @@ import { createMatch, hashValue, soldierBody, TICK_SECONDS, type MatchState, typ
 import type { TuningData } from './tuning';
 import { Vector3, type Camera } from 'three';
 import { Renderer } from './render/renderer';
-import { BODY_MODELS, preloadBody } from './render/bodyModel';
-import { LoadingBar } from './play/loadingBar';
+import { preloadBodiesInBackground, preloadBody } from './render/bodyModel';
 import { CameraShake } from './render/cameraShake';
 import { FIRST_PERSON_KEY, FirstPersonView } from './render/firstPerson';
 import { arenaSurface, CHEST, createBrowserSound, type Ears } from './audio';
@@ -385,7 +384,10 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   addEventListener('pagehide', () => flow.leave());
 
   menu.showTitle();
-  loadBodiesWithBar(container);
+  // Your own Body at once: the menu shows it. The rest once the menu's Arena is in (its first frame puts it on the Stage), so they
+  // don't hold up the first thing seen; any model a Fighter is drawn in before then is fetched as it is first drawn.
+  void preloadBody(menu.body).catch(() => {});
+  requestAnimationFrame(() => requestAnimationFrame(() => void renderer.ready().then(() => preloadBodiesInBackground([]))));
   // Opened from a Room link: join it right away, and drop the hash so a reload doesn't rejoin.
   if (location.hash.startsWith(ROOM_ROUTE)) {
     const linked = parseRoomInput(location.hash);
@@ -394,22 +396,6 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     else menu.showOnline('That Room link is not valid.');
   }
   requestAnimationFrame(frame);
-}
-
-/** Load every Body model behind a loading bar over the menu, so the first seconds don't look like a freeze. */
-function loadBodiesWithBar(container: HTMLElement): void {
-  const bar = new LoadingBar(container, 'Loading');
-  let done = 0;
-  const total = BODY_MODELS.length;
-  bar.set(0, 'Fighters…');
-  void Promise.allSettled(
-    BODY_MODELS.map((b) =>
-      preloadBody(b).finally(() => {
-        done++;
-        bar.set(done / total, `Fighters ${done} of ${total}`);
-      }),
-    ),
-  ).then(() => bar.finish());
 }
 
 /** Scratch for the camera's right each frame. */

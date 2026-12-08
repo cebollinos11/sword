@@ -188,7 +188,8 @@ export class Renderer {
 
   /**
    * Compile now, behind a loading screen, the shaders Arena `arena` (by default the one last drawn) may come to need (`ShaderWarmUp`): its model once
-   * loaded, every Body whole and dithered in, blood, flesh and the impact effects, so none is compiled mid-play. Resolves once
+   * loaded, every kind of Body whole and dithered in, blood, flesh and the impact effects, so none is compiled mid-play; and wait for the
+   * models of the Fighters already drawn. Resolves once
    * they are ready, and never rejects: a warm-up that fails is logged, and the shaders then compile as they are first drawn.
    * From then on each new Arena drawn (a Run's next Floor) is warmed the same way as it is first drawn.
    */
@@ -198,10 +199,18 @@ export class Renderer {
     this.showArena(arena, false);
     try {
       await this.stage.ready();
+      // The Fighters already drawn (a Duel's, behind its bar) with their models in, so their textures are uploaded with the scene's.
+      // Only theirs: the warm-up itself needs no model loaded (`ShaderWarmUp`).
+      await Promise.all(this.views.map((slot) => slot?.view.ready));
       await warm.compile(this.stage.renderer, this.stage.scene, this.stage.camera);
     } catch (e) {
       console.error('Shader warm-up failed', e);
     }
+  }
+
+  /** Resolves once the Arena last drawn is in (its model loaded), at once for one drawn without a model. */
+  ready(): Promise<void> {
+    return this.stage.ready();
   }
 
   /** Draw the Arena's collision geometry over a see-through model (a developer view), or not. */
