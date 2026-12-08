@@ -29,7 +29,7 @@ A Fighter carries exactly one kind. Duels pick it per Fighter, beside the melee 
 - **Looks**: built from primitives, as the dagger is. The Spear is a shaft with an iron head, flying point first and pitching down along its arc. The Fuma is a four-bladed star around a ring, flying flat and spinning fast. Each has its **own Throw Motion** (Motion override), authored in the Editor: the Spear an overhand javelin throw, the Fuma a wide side-arm whirl.
 - **Swapping Throwables in a Run carries the count left over**, capped to the new kind's count, so a swap is never a free refill.
 - **Battle Soldiers still never throw**: a Battle Troop may name a Throwable (its promoted Soldier carries it, and a Player who takes the Soldier over throws it), but `battle.soldier.style` keeps `throwRate` 0.
-- **Delver Prefabs**: the Cutthroat (snake) carries the Fuma; every uruk-bodied Prefab (Uruk, Ork, and the Warden Boss) carries the Spear. The Ork's NoDaggers Quirk is dropped (Prefab and Beginner Variant), or it would carry Spears it never throws; the Goblins keep theirs (now NoThrow).
+- **Delver Prefabs**: the Cutthroat (snake, uncommon) carries the Fuma; the Spear goes to the uruk-bodied Prefabs that are not common, the Uruk (rare) and the Warden Boss (rare), and to the Halberdier (asturian, uncommon; Claude's pick, as a polearm soldier). **Common Prefabs never throw** (user, 2026-12-08): the Goblin, the Goblin Halberdier and the Ork keep their NoDaggers Quirk (now NoThrow) and their Throwing Daggers, and the parser refuses a common Prefab, or a Variant of one, without NoThrow, so a new common Prefab cannot throw by mistake.
 - **The starting numbers below are accepted** as the values to build with, then tuned in play.
 - **The Throwing Dagger Relics work for any Throwable**: the Dagger Bandolier gives +1 of whatever is carried and Honed Daggers ×1.4 its damage. Their effect keys (`daggers`, `daggerDamage`) become `throwables` and `throwableDamage`, with the old names still read for saves and data.
 
@@ -79,7 +79,7 @@ More rules _(default)_:
 - Blender models (primitives only); new sounds beyond reusing and pitching the dagger's throw, whoosh and hit sounds _(default: a heavier whoosh for the Spear and a looping whirr for the Fuma, if cheap)_.
 - New Relics for the Spear or the Fuma.
 - Throwables hitting Crowd Soldiers.
-- Changing any Battle Troop's Throwable, or any Delver Prefab's beyond the Cutthroat, Uruk, Ork and Warden.
+- Changing any Battle Troop's Throwable, or any Delver Prefab's beyond the Cutthroat, Uruk, Warden and Halberdier.
 
 ## Stages _(default)_
 
@@ -87,7 +87,7 @@ More rules _(default)_:
 2. **Looks and Motions**: the Spear and the Fuma drawn from primitives, in the hand and in flight; their Throw Motion overrides, authored in the Editor; HUD count shows the kind; sounds.
 3. **Duel selection**: the menu's Throwable pick for each Player, the Lobby's for each AI Seat and for each Member online, carried in the Lineup.
 4. **AI**: throwing and dodging per kind, NoThrow; tests in the style of `aiWhirlwind.test.ts` (an AI dodges a Spear and a Fuma a fair share of the time, never Blocks one without a shield, never Fumas an ally).
-5. **Delve and Troops**: the Throwable Item kind, the Inventory slot (swaps carry the count over), loot weights, the inventory screen and pickup labels; `throwable` on Delver Prefabs and Variants and on Battle Troops; the Cutthroat's Fuma and the uruk Prefabs' Spears, the Ork's NoDaggers dropped; a check in the Map Editor's AI check that they throw.
+5. **Delve and Troops**: the Throwable Item kind, the Inventory slot (swaps carry the count over), loot weights, the inventory screen and pickup labels; `throwable` on Delver Prefabs and Variants and on Battle Troops; the Cutthroat's Fuma, the Spears of the Uruk, the Warden and the Halberdier, and the parser rule that a common Prefab has NoThrow; a check in the Map Editor's AI check that they throw.
 6. **Docs and playtest**: CONTEXT.md (Throwable, Throw, Throwing Dagger, Slow, Knockdown, Relic, Item, Inventory, Troop, Quirk, Reaction Time), ADR 0008's follow-up, tuning pass.
 
 ## Still open
