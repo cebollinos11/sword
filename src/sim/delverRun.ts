@@ -37,7 +37,7 @@ import { createInitialState, standingFighter, step } from './step';
 import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
 import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
 
-/** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Players took its heal. */
+/** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Fighters took its heal (the Players', the AI allies', the Companion's). */
 export interface RestUse {
   readonly revived: boolean;
   /** Fighter indices, ascending. */
@@ -792,7 +792,8 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
 
 /**
  * The fires, in plan order: the first Player to arrive while a Team 0 Fighter has fallen revives every fallen one at `restRevive` (once per fire; a Player
- * passing with nobody fallen spends nothing), then each Player at it heals once. A Player it revived has had this fire's heal.
+ * passing with nobody fallen spends nothing), then each Player at it heals once, and while one is, each AI ally and the Companion within twice the radius
+ * heals once too. A Player it revived has had this fire's heal.
  */
 function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   const { tuning, config, events } = s;
@@ -811,11 +812,19 @@ function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       revived = true;
       const fallen = s.duel.fighters.map((f, i) => (i < party && f.team === 0 && f.death !== undefined ? i : -1)).filter((i) => i >= 0);
       s.duel = reviveFallen(s.duel, party, t, arena, point, tuning.dungeon.restRevive, k, events);
-      backNow = presentPlayers(config, s.next.away).filter((i) => fallen.includes(i) && !use.healed.includes(i));
+      backNow = fallen.filter((i) => !use.healed.includes(i));
     }
-    // The Players at it, and the Companion (docs/plans/prisoner.md: it heals as a Player does), each once.
-    const healers = s.next.companion ? [...presentPlayers(config, s.next.away), companionSlot(config)] : presentPlayers(config, s.next.away);
-    const healing = healers.filter((i) => !use.healed.includes(i) && !backNow.includes(i) && present(i));
+    // The Players at it, each once; and while one is, the party's AI allies (a taken-over Player's among them) and the Companion (docs/plans/prisoner.md)
+    // near it, each once: within twice the radius, as an ally follows its Player at a step and would stand just outside the fire's.
+    const players = presentPlayers(config, s.next.away);
+    const near = (i: number) => {
+      const f = s.duel.fighters[i]!;
+      return inDuel(f) && f.hp > 0 && standsWithin(point, 2 * fireRadius, f);
+    };
+    const allies = players.some(present)
+      ? [...s.duel.fighters.flatMap((f, i) => (i < party && f.team === 0 && !players.includes(i) ? [i] : [])), ...(s.next.companion ? [companionSlot(config)] : [])].filter(near)
+      : [];
+    const healing = [...players.filter(present), ...allies].filter((i) => !use.healed.includes(i) && !backNow.includes(i)).sort((a, b) => a - b);
     if (healing.length > 0) {
       s.duel = {
         ...s.duel,

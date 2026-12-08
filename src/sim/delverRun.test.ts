@@ -409,11 +409,29 @@ describe('the fires of a Delver Run', { timeout: 60_000 }, () => {
     expect(full.delver!.restUsed[0]!.healed).toEqual([0]);
   });
 
-  it('never heals an AI ally, and an ally alone spends nothing', () => {
+  it('heals an ally alone nothing, and spends nothing', () => {
     const r = tick(at(hurt(m, 1, MAX * 0.4), 1));
     expect(r.duel.fighters[1]!.hp).toBe(MAX * 0.4);
     expect(r.delver!.restUsed).toEqual(m.delver!.restUsed);
     expect(r.events).toEqual([]);
+  });
+
+  it('heals an AI ally once while a Player is at the fire, within twice the radius, and one farther off nothing', () => {
+    // The ally a step behind the Player at the fire's edge: outside the radius, inside twice it.
+    let r = at(at(hurt(hurt(m, 1, MAX * 0.4), 2, MAX * 0.4), 0, 0, RADIUS), 1, 0, RADIUS + 1.5);
+    r = put(r, 2, off.x, off.z);
+    r = tick(r);
+    expect(r.duel.fighters[1]!.hp).toBeCloseTo(Math.min(MAX, MAX * (0.4 + RESTED)));
+    expect(r.events).toContainEqual({ type: 'Rested', fighter: 1, healed: r.duel.fighters[1]!.hp - MAX * 0.4 });
+    expect(r.duel.fighters[2]!.hp).toBe(MAX * 0.4);
+    expect(r.delver!.restUsed[0]!.healed).toEqual([0, 1]);
+    // Once: hurt again and back at the fire, nothing more.
+    r = tick(hurt(r, 1, MAX * 0.4));
+    expect(r.duel.fighters[1]!.hp).toBe(MAX * 0.4);
+    // The far ally comes in while the Player still stands there: it heals then.
+    r = tick(at(r, 2));
+    expect(r.duel.fighters[2]!.hp).toBeCloseTo(Math.min(MAX, MAX * (0.4 + RESTED)));
+    expect(r.delver!.restUsed[0]!.healed).toEqual([0, 1, 2]);
   });
 
   it('heals again at a second fire', () => {
@@ -569,7 +587,7 @@ describe('a Takeover in a Delver Run', { timeout: 60_000 }, () => {
   const c = centre(plan);
   const fire = plan.markers.fires[0]!;
 
-  it('counts an away Player as an AI ally at the Stairs, and at neither the heal nor the revive', () => {
+  it('counts an away Player as an AI ally at the Stairs, the heal and the revive', () => {
     const gone = takeOverFighter(m, 0);
     // The whole living party counts (the away Player as an AI ally), so the Player standing in the zone alone counts for nothing.
     const stairs = times(put(gone, 0, c.x, c.z), NEED + 2);
@@ -577,6 +595,7 @@ describe('a Takeover in a Delver Run', { timeout: 60_000 }, () => {
     // All three in the zone take the Stairs.
     const allies = times(put(put(put(gone, 0, c.x, c.z), 1, c.x, c.z), 2, c.x, c.z), NEED);
     expect(allies.delver!.phase).toBe('Descending');
+    // Alone at the fire, the away Player is an AI ally with no Player there: no heal.
     const healed = tick(put(hurt(gone, 0, MAX * 0.5), 0, fire.x, fire.z));
     expect(healed.duel.fighters[0]!.hp).toBe(MAX * 0.5);
     expect(healed.delver!.restUsed[0]).toEqual({ revived: false, healed: [] });

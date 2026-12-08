@@ -1,6 +1,6 @@
 /**
  * A loading overlay: a title, a progress bar and a line saying what is being loaded. Used wherever the game stops to load
- * or bake something (the Battle's impostor atlases, the Body models at start-up), so a wait never looks like a freeze.
+ * or bake something (the Battle's impostor atlases, a Run's first Floor, the shader warm-up), so a wait never looks like a freeze.
  * Pure DOM; it carries its own styles.
  */
 const CSS = `
