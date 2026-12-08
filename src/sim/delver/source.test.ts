@@ -324,8 +324,8 @@ describe('a Floor\'s source with lava (Stage 7d)', () => {
   const on = bundled;
   const planOf = (tuning: typeof on, seed: number, floor: number) =>
     planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));
-  // Found by scanning seeds 1 to 40, Floors 1 to 9, on the shipped data: a trough Hall (one wall, then two), a pit, a river with one bridge and one with two.
-  const PAIRS = [[1, 3, 'trough'], [10, 3, 'trough'], [10, 1, 'pit'], [16, 1, 'river'], [10, 5, 'river']] as const;
+  // Found by scanning seeds 1 to 40, Floors 1 to 9, on the shipped data: a trough Hall (one wall, then two), a pit, a river with one bridge and one with two (8, 4 since DELVER_VERSION 26; was 10, 5).
+  const PAIRS = [[1, 3, 'trough'], [10, 3, 'trough'], [10, 1, 'pit'], [16, 1, 'river'], [8, 4, 'river']] as const;
   const floors = PAIRS.map(([seed, floor, kind]) => ({ seed, floor, kind, plan: planOf(on, seed, floor) }));
   let built: BuiltFloor[];
   beforeAll(() => {

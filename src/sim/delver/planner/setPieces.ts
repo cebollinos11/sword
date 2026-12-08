@@ -90,7 +90,7 @@ export function placeSetPieces(b: FloorBuilder): void {
       const r = hall.rect;
       const held = (d: number) => hall.slots.some((sl) => sl.d === d && sl.p !== -1);
       if (want === 'room') {
-        // Stage 7g: a room picked evenly among those with a fitting frame. A Boss-preferred room (2026-12-07) only in the gallery or the hinted Boss Hall.
+        // Stage 7g: a room picked by weight among those with a fitting frame. A Boss-preferred room (2026-12-07) only in the gallery or the hinted Boss Hall.
         if (!placeRoom(b, h, (room) => (forced ? room.name === forced.room : room.boss !== true))) drops.fit = (drops.fit ?? 0) + 1;
         return;
       }
@@ -121,25 +121,54 @@ export function placeSetPieces(b: FloorBuilder): void {
 }
 
 /**
- * Stage 7g: Hall `h` takes a drawn room among those `allowed`: each (room, frame) that fits, then a room picked evenly among those with a fitting
- * frame, then one of its frames. The Hall takes the frame's size. Returns false, changing nothing, when none fits.
+ * Stage 7g: Hall `h` takes a drawn room among those `allowed`: each (room, frame) that fits, then a room picked by `weight` among those with a
+ * fitting frame, then one of its frames. The Hall takes the frame's size. Returns false, changing nothing, when none fits.
  */
 function placeRoom(b: FloorBuilder, h: number, allowed: (room: DrawnRoom) => boolean): boolean {
-  const { t, halls, roomAt, feat, pick } = b;
-  const hall = halls[h]!;
+  const { t, pick, byWeight } = b;
   const fits = t.drawnRooms.map((room) => (allowed(room) ? ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null) : []));
   const rooms = t.drawnRooms.flatMap((_, k) => (fits[k]!.length > 0 ? [k] : []));
   if (rooms.length === 0) return false;
-  const k = rooms[pick(h, SALT.roomPick, rooms.length)]!;
+  // 2026-12-08: by each room's `weight` (1 when absent), so a room that fits few Halls is not crowded out.
+  const k = rooms[byWeight(h, SALT.roomPick, rooms.map((r) => t.drawnRooms[r]!.weight ?? 1))]!;
   const frame = fits[k]![pick(h, SALT.roomFrame, fits[k]!.length)]!;
-  const room = t.drawnRooms[k]!;
-  const framed = framedRoom(room, frame);
-  const fit = roomFits(b, h, room, frame)!;
-  const high = Math.max(0, ...Object.values(framed.doorways), ...framed.brushes.map((r) => (r.kind === 'platform' ? Math.ceil(r.top / LEVEL_RISE) : r.kind === 'ramp' ? Math.ceil(r.hi / LEVEL_RISE) : 0)));
-  hall.rect = fit.rect;
-  roomAt[h] = [k, frame];
-  feat[h] = { kind: 'room', room, frame, lifts: framed.doorways, high, shift: fit.shift };
+  setRoom(b, h, k, frame, roomFits(b, h, t.drawnRooms[k]!, frame)!);
   return true;
+}
+
+/** Hall `h` takes drawn room `k` in frame `frame`, at `fit` (`roomFits`): its rect, `roomAt` and `feat`. */
+function setRoom(b: FloorBuilder, h: number, k: number, frame: number, fit: { rect: Rect; shift: [number, number] }): void {
+  const room = b.t.drawnRooms[k]!;
+  const framed = framedRoom(room, frame);
+  const high = Math.max(0, ...Object.values(framed.doorways), ...framed.brushes.map((r) => (r.kind === 'platform' ? Math.ceil(r.top / LEVEL_RISE) : r.kind === 'ramp' ? Math.ceil(r.hi / LEVEL_RISE) : 0)));
+  b.halls[h]!.rect = fit.rect;
+  b.roomAt[h] = [k, frame];
+  b.feat[h] = { kind: 'room', room, frame, lifts: framed.doorways, high, shift: fit.shift };
+}
+
+/**
+ * Step 3c's second chance for a drawn room (2026-12-08): Hall `h`'s room turned to each of its other frames that still fits (`roomFits`), in frame
+ * order after its own, until `ok` holds. Returns whether one did; else the room is back in its own frame, as it was. A room whose Passage meets the
+ * wrong door height (its floor under level 0, or its top over `levels.max`) mostly keeps its room this way, meeting that Passage at another doorway.
+ */
+export function reframeRoom(b: FloorBuilder, h: number, ok: () => boolean): boolean {
+  const at = b.roomAt[h];
+  if (!at || b.feat[h]?.kind !== 'room') return false;
+  const [k, own] = at as [number, number];
+  const room = b.t.drawnRooms[k]!;
+  const rect = b.halls[h]!.rect;
+  const feat = b.feat[h];
+  for (let i = 1; i < ROOM_FRAMES.length; i++) {
+    const f = ROOM_FRAMES[(own + i) % ROOM_FRAMES.length]!;
+    const fit = roomFits(b, h, room, f);
+    if (!fit) continue;
+    setRoom(b, h, k, f, fit);
+    if (ok()) return true;
+  }
+  b.halls[h]!.rect = rect;
+  b.roomAt[h] = at;
+  b.feat[h] = feat;
+  return false;
 }
 
 /** Counts, once the plan is done, the set pieces a Hall kept though its kind should not have taken one (`drops.fallback`, `drops.kind`). */

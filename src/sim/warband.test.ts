@@ -400,16 +400,16 @@ describe('a Soldier cut off', { timeout: TIMEOUT }, () => {
     expect(q).toBeGreaterThanOrEqual(0);
     const loop = 0;
     const leg = 5;
-    // Its loop point 5 is (17, -46) at y 8, in hall3 beyond pass2.
-    expect(s.homes.patrols[loop]![leg]).toEqual({ x: 17, y: 8, z: -46 });
+    // Its loop point 5 is (17, -46) at y 12, in hall3 beyond pass2 (y 8 until DELVER_VERSION 26 raised the whole Floor 2 levels).
+    expect(s.homes.patrols[loop]![leg]).toEqual({ x: 17, y: 12, z: -46 });
     const [near, far, ...rest] = members(s.crowd, q) as number[];
     expect(far).toBeDefined();
     let crowd = s.crowd;
     for (const i of rest) crowd = kill(crowd, i!);
-    const floorAt = { x: 21.4, z: 7.1, s: groundOf(s.battle, s.field, 21.4, 7.1, 6) };
-    const passAt = { x: 18, z: -31.6, s: groundOf(s.battle, s.field, 18, -31.6, 8) };
-    expect(soldierHeight(s.field, floorAt.s, floorAt.x, floorAt.z)).toBeCloseTo(6, 5);
-    expect(soldierHeight(s.field, passAt.s, passAt.x, passAt.z)).toBeCloseTo(8, 5);
+    const floorAt = { x: 21.4, z: 7.1, s: groundOf(s.battle, s.field, 21.4, 7.1, 10) };
+    const passAt = { x: 18, z: -31.6, s: groundOf(s.battle, s.field, 18, -31.6, 12) };
+    expect(soldierHeight(s.field, floorAt.s, floorAt.x, floorAt.z)).toBeCloseTo(10, 5);
+    expect(soldierHeight(s.field, passAt.s, passAt.x, passAt.z)).toBeCloseTo(12, 5);
     const put = (a: readonly number[], v: { near: number; far: number }) => a.map((u, k) => (k === near ? v.near : k === far ? v.far : u));
     const set = (a: readonly number[], v: number) => a.map((u, k) => (k === q ? v : u));
     const w = crowd.warbands!;
@@ -432,7 +432,7 @@ describe('a Soldier cut off', { timeout: TIMEOUT }, () => {
     });
     const on = advance(s, back.crowd, back.tick, 90 * 60, () => [], (c) => c.warbands!.leg[q] !== leg);
     // Led by its loop point's field instead (the lead before this rule).
-    const pointField = walkField(s.battle, s.map, 17, -46, 8);
+    const pointField = walkField(s.battle, s.map, 17, -46, 12);
     const old = advance({ ...s, brain: (...args) => ({ ...s.brain(...args), lead: (k: number) => (k === q ? pointField : null) }) }, crowd, 1, 90 * 60);
     console.log(
       `A Soldier cut off: ${s.name}, patrol W${q} on loop ${loop} leg ${leg}; Soldiers ${f1(apart(crowd))} m apart; together after ${together < 0 ? 'never' : `${f1(together / 60)} s`}, the leg advanced ${f1((on.tick - back.tick) / 60)} s later; led by the loop point's field: after 90 s ${f1(apart(old.crowd))} m apart, the leg ${old.crowd.warbands!.leg[q]}`,
@@ -457,8 +457,8 @@ describe("a field's way along a Deck", { timeout: TIMEOUT }, () => {
     let crowd = s.crowd;
     for (const i of rest) crowd = kill(crowd, i!);
     // The anchor and one Soldier in pass2 beyond the raised door, heading on south; the other on deck0 at the L's inner corner (13, 11).
-    const pass = { x: 18, z: 1, s: groundOf(s.battle, s.field, 18, 1, 8) };
-    const deck = { x: 12.87, z: 11.23, s: groundOf(s.battle, s.field, 12.87, 11.23, 8) };
+    const pass = { x: 18, z: 1, s: groundOf(s.battle, s.field, 18, 1, 12) };
+    const deck = { x: 12.87, z: 11.23, s: groundOf(s.battle, s.field, 12.87, 11.23, 12) };
     expect([id(pass.s), id(deck.s)]).toEqual(['WALK_pass2_0', 'WALK_hall0-deck_0']);
     const put = (a: readonly number[], v: { near: number; far: number }) => a.map((u, k) => (k === near ? v.near : k === far ? v.far : u));
     const set = (a: readonly number[], v: number) => a.map((u, k) => (k === q ? v : u));
@@ -480,7 +480,7 @@ describe("a field's way along a Deck", { timeout: TIMEOUT }, () => {
     expect(where).not.toContain('WALK_hall0_0');
     expect(where.length).toBeGreaterThan(1);
     // The anchor itself on deck0 at the corner, heading for the deck1 node (both Soldiers with it), stays on the Decks too.
-    const at = { x: 12.8, z: 11.3, s: groundOf(s.battle, s.field, 12.8, 11.3, 8) };
+    const at = { x: 12.8, z: 11.3, s: groundOf(s.battle, s.field, 12.8, 11.3, 12) };
     expect(id(at.s)).toBe('WALK_hall0-deck_0');
     const turn = Math.atan2(14 - at.x, 10 - at.z);
     const withAnchor: CrowdState = {

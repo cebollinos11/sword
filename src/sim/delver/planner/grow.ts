@@ -57,14 +57,20 @@ function placeGreat(b: FloorBuilder, lo: number, k: 'x' | 'z'): number {
   return halls.length - 1;
 }
 
-/** 3. Growth: the spanning tree. A Boss Floor with great halls wanted starts with one (Hall 0, the Boss Hall). */
+/**
+ * 3. Growth: the spanning tree. A Boss Floor with great halls wanted starts with one (Hall 0, the Boss Hall). So that the Boss Hall lies deep, as the
+ * Stairs do on other Floors (2026-12-08: grown from a random cell with every slot open, the tree spread round it and its furthest leaf, the Entrance,
+ * was on average 2.8 Halls from it on Floor 3, against 4.1 to the Stairs on Floor 2), it starts in a corner of the lattice and takes one Passage only,
+ * a dead end the rest of the Floor grows away from (no loop joins it either, `joinLoops`).
+ */
 export function placeHalls(b: FloorBuilder): void {
   const { t, boss, cols, rows, cells, halls, passages, occupied, reserved, pick, stepCell, join, slotAt, turnsFrom, turnClear } = b;
   const G = t.great.count[1] > 0 ? t.great.count[0] + pick(0, SALT.greatCount, t.great.count[1] - t.great.count[0] + 1) : 0;
   // The Set Piece Gallery (dev only) grows along its path: from its first cell, each Hall joined to the one before.
   const gallery = b.gallery;
-  const start = gallery ? gallery.path[0]! : pick(0, SALT.start, cells);
   const startGreat = boss && G >= 1;
+  const corners = [0, cols - 1, cells - cols, cells - 1];
+  const start = gallery ? gallery.path[0]! : startGreat ? corners[pick(0, SALT.start, 4)]! : pick(0, SALT.start, cells);
   b.startGreat = startGreat;
   if (startGreat && !b.bossRoom) {
     const k: 'x' | 'z' = pick(0, SALT.greatAxis, 2) === 0 ? 'x' : 'z';
@@ -83,6 +89,7 @@ export function placeHalls(b: FloorBuilder): void {
     const greatDue = greatPlaced < wanted && step >= Math.floor(((greatPlaced + 1) * t.rooms) / (wanted + 1));
     for (let h = 0; h < halls.length; h++) {
       const hall = halls[h]!;
+      if (startGreat && h === 0 && hall.slots.some((sl) => sl.p !== -1)) continue; // the Boss Hall is a dead end
       for (let sIdx = 0; sIdx < hall.slots.length; sIdx++) {
         const slot = hall.slots[sIdx]!;
         if (slot.p !== -1) continue;
@@ -122,6 +129,7 @@ export function placeHalls(b: FloorBuilder): void {
     if (turnNow) {
       for (let h = 0; h < halls.length; h++) {
         const hall = halls[h]!;
+        if (startGreat && h === 0 && hall.slots.some((sl) => sl.p !== -1)) continue;
         for (let sIdx = 0; sIdx < hall.slots.length; sIdx++) {
           if (hall.slots[sIdx]!.p !== -1 || stepCell(hall.slots[sIdx]!.cell, hall.slots[sIdx]!.d) < 0) continue;
           for (const tn of turnsFrom(h, sIdx)) {

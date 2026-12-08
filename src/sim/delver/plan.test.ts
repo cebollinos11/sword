@@ -2482,3 +2482,41 @@ describe('out-and-back patrol routes', () => {
     }
   });
 });
+
+describe('the Boss Hall lies deep (2026-12-08)', () => {
+  it('is a dead end grown from a lattice corner, about as far from the Entrance as the Stairs are on other Floors', () => {
+    /** Passages walked from the Entrance to the Stairs (or Boss) Hall, over the tree and the loops. */
+    const hops = (p: FloorPlan): number => {
+      const dist = p.halls.map(() => Infinity);
+      dist[p.entrance] = 0;
+      const queue = [p.entrance];
+      for (let q = 0; q < queue.length; q++) {
+        for (const e of p.passages) {
+          const h = queue[q]!;
+          const o = e.a === h ? e.b : e.b === h ? e.a : -1;
+          if (o >= 0 && dist[o] === Infinity) {
+            dist[o] = dist[h]! + 1;
+            queue.push(o);
+          }
+        }
+      }
+      return dist[p.stairs]!;
+    };
+    const mean = (floor: number): number => {
+      const t = floorTuningOf(bundled.delver, floor);
+      const boss = isBossFloor(bundled.delver, floor);
+      let sum = 0;
+      for (const seed of SEEDS) {
+        const p = planFloor(t, seed, floor, 0, boss, tierOf(bundled.delver, floor));
+        if (boss) {
+          expect(p.halls[p.stairs]!.kind).toBe('Boss');
+          expect(p.passages.filter((q) => q.a === p.stairs || q.b === p.stairs).length, `seed ${seed} Floor ${floor}: the Boss Hall is a dead end`).toBe(1);
+        }
+        sum += hops(p);
+      }
+      return sum / SEEDS.length;
+    };
+    // Each Boss Floor against the Floor before it (the same tier, the same number of Halls). Before the fix: Floor 3 2.8 against 4.1.
+    for (const floor of [3, 6, 9]) expect(mean(floor), `Floor ${floor}`).toBeGreaterThanOrEqual(mean(floor - 1) - 0.75);
+  });
+});

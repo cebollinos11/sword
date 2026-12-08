@@ -14,6 +14,7 @@
     0
   ],
   "duel": true,
+  "weight": 2,
   "brushes": [
     {"kind":"platform","id":"north-walk","rect":{"x0":-12,"z0":10,"x1":12,"z1":12},"top":4,"material":"wood"},
     {"kind":"platform","id":"east-walk","rect":{"x0":10,"z0":-4,"x1":12,"z1":10},"top":4,"material":"wood"},

@@ -44,6 +44,14 @@ import { delverFloor } from './index';
  * `DELVER_VERSION` 22 (2026-12-07, the user's call: much more lava than floor): a Lava Bridge's floor is a small island (`ISLAND_HALF`), an apron inside each doorway and
  * 2 m arms (`ARM_WIDE`). Only the Floors below that hold a Lava Bridge have new `PINS` and `TIER_PINS`; no attempt count moved and every Floor still passes the judge.
  * `noSetPieces` and `noLava` hold no Lava Bridge, so their pins hold.
+ *
+ * `DELVER_VERSION` 25 (2026-12-08, the user's call: the rare drawn rooms more often): a Hall rolled for a drawn room picks among those that fit by each room's
+ * `weight` (1 when absent) instead of evenly. With every weight 1 the pick is the one from before; the Floors below hold no weighted pick, so their pins hold.
+ *
+ * `DELVER_VERSION` 26 (2026-12-08, the user's call: more drawn rooms kept, and more height): `levels.max` is 10 (was 4), and a drawn room that cannot keep its
+ * levels at step 3c tries its other frames before it is dropped (`reframeRoom`). The first Hall's level is picked from the wider range, so every Floor with
+ * levels moved: every table below but `FLAT_PINS` and `OLD_FLOOR_9` (no levels) is re-pinned, and the older Stages' byte-identity noted on a table (7a, 7b, 7d,
+ * Stage 6) now holds only under their `levels.max` 4. Every re-pinned Floor passes the judge.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(loadTuningData()));
@@ -53,18 +61,18 @@ const tuning = everyFloorRests(noRooms(loadTuningData()));
  * for byte what 7b dealt, shaped Halls and pillars and all). The byte-identity proof of Stage 7c.
  */
 const FLAT_HALLS_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: 'f2ad7abe', plan: '4dad09f4', attempts: 1 },
-  { seed: 1, floor: 3, hash: 'ff22caa8', plan: 'b5bcf9b5', attempts: 1 },
-  { seed: 1, floor: 9, hash: '075bdd94', plan: '34fadf79', attempts: 1 },
-  { seed: 7, floor: 1, hash: '3fd3bc26', plan: '41025a88', attempts: 1 },
-  { seed: 7, floor: 3, hash: '268481fa', plan: 'ef89640f', attempts: 1 },
-  { seed: 7, floor: 9, hash: '90f4c0f6', plan: '85da9cd7', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '37bdb612', plan: 'd2e0e6f0', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '444c2206', plan: 'db39d4c3', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: 'cd613d3b', plan: '0cac5927', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: 'd1a091c4', plan: '158e8863', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '64039a94', plan: '9a9671b3', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: 'fd17ad31', plan: '180c62d0', attempts: 1 },
+  { seed: 1, floor: 1, hash: 'ec35652f', plan: '2b3875eb', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'ede0de5b', plan: '908874db', attempts: 1 },
+  { seed: 1, floor: 9, hash: '3ddc2fc3', plan: '007a6146', attempts: 1 },
+  { seed: 7, floor: 1, hash: '050ac45b', plan: '7a83b702', attempts: 1 },
+  { seed: 7, floor: 3, hash: 'ce509962', plan: '92e4eaa3', attempts: 1 },
+  { seed: 7, floor: 9, hash: 'f19745d2', plan: '483dd550', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: '342de76c', plan: 'a63225e3', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'b05a68b7', plan: '44728f20', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: '71d908f7', plan: '57c2cb1b', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: '3a99485d', plan: '97e648dd', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '249bff56', plan: '95784777', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: 'e8542e26', plan: 'ae73e048', attempts: 1 },
 ];
 
 
@@ -73,38 +81,38 @@ const FLAT_HALLS_PINS: readonly { seed: number; floor: number; hash: string; pla
  * Floor is byte for byte what it was. Floor 9 is the default Tuning's own (its tier is full length); the shorter tiers are pinned in `TIER_PINS`.
  */
 const PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: 'ad4d8f05', plan: 'd32344b4', attempts: 1 },
-  { seed: 1, floor: 3, hash: '6590c596', plan: 'e5b1dade', attempts: 1 },
-  { seed: 1, floor: 9, hash: '305212b4', plan: 'd77a9c2e', attempts: 1 },
-  { seed: 7, floor: 1, hash: 'efefe9c3', plan: 'd53ef83f', attempts: 1 },
-  { seed: 7, floor: 3, hash: '9516a0b1', plan: 'a2cb0626', attempts: 1 },
-  { seed: 7, floor: 9, hash: '265c6eac', plan: '60f6c9c3', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: 'db93b224', plan: 'a6d4e5fd', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '13672a67', plan: '2d46b297', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: 'b3803829', plan: 'a4f5f224', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: 'cf8468c2', plan: '570181ee', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '2562ff80', plan: '8d8f0477', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: 'fc0edcfa', plan: 'c5568e46', attempts: 1 },
+  { seed: 1, floor: 1, hash: '46a3c83c', plan: 'a8e2d668', attempts: 1 },
+  { seed: 1, floor: 3, hash: '9f557218', plan: 'f66365bd', attempts: 1 },
+  { seed: 1, floor: 9, hash: 'a1524949', plan: '6a4faec0', attempts: 1 },
+  { seed: 7, floor: 1, hash: '87c4e34a', plan: '3ffab3e8', attempts: 1 },
+  { seed: 7, floor: 3, hash: 'c6670e6a', plan: '6d7e4510', attempts: 1 },
+  { seed: 7, floor: 9, hash: 'ee80502d', plan: '70c757ee', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: 'e1e158ff', plan: 'b7e9021c', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '688e5ec7', plan: '57f347c0', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: 'dcfef44b', plan: 'a00fa120', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: '1089a062', plan: '9b738a30', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '73a8933e', plan: '28bdafa9', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: '985103a1', plan: 'e161448f', attempts: 1 },
 ];
 
 /** The default Tuning's shorter Floors (issue #135, `DELVER_VERSION` 9): tier 1's 7 Halls (Floors 1 and 3) and tier 2's 10 (Floors 4 and 6). */
 const TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: '5ee173ac', plan: 'cb052186', attempts: 1 },
-  { seed: 1, floor: 3, hash: '326f6583', plan: '80901c81', attempts: 1 },
-  { seed: 1, floor: 4, hash: 'ea5195e4', plan: '9527a3ae', attempts: 1 },
-  { seed: 1, floor: 6, hash: '14dc1e20', plan: '70010db0', attempts: 1 },
-  { seed: 7, floor: 1, hash: 'e3272daf', plan: '3b6513e5', attempts: 2 },
-  { seed: 7, floor: 3, hash: '0c2a6220', plan: 'e4da3803', attempts: 2 },
-  { seed: 7, floor: 4, hash: '1fcf4100', plan: '14b852e1', attempts: 1 }, // DELVER_VERSION 21: holds a Prisoner Hall (docs/plans/prisoner.md, Stage 5)
-  { seed: 7, floor: 6, hash: '914ebf7a', plan: '03aa1311', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '8b0dc7a3', plan: '5b7ace8a', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '0560b9e9', plan: '7f31cda2', attempts: 1 },
-  { seed: 123456789, floor: 4, hash: 'd189419f', plan: '6e23fc7d', attempts: 1 },
-  { seed: 123456789, floor: 6, hash: '1e254a34', plan: '2b9c474a', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: '9689f230', plan: 'bd7be8ed', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '88816e3f', plan: '2168fa5f', attempts: 1 },
-  { seed: 4294967295, floor: 4, hash: '82efedac', plan: '4a8965f9', attempts: 1 },
-  { seed: 4294967295, floor: 6, hash: 'bb8b22f3', plan: '0769c273', attempts: 1 },
+  { seed: 1, floor: 1, hash: 'd9f56ee9', plan: 'c8c1baeb', attempts: 1 },
+  { seed: 1, floor: 3, hash: '9b351c21', plan: 'c7817e1f', attempts: 1 },
+  { seed: 1, floor: 4, hash: '54452a01', plan: '94dd9451', attempts: 1 },
+  { seed: 1, floor: 6, hash: '8fc85c80', plan: 'f4b84d0c', attempts: 1 },
+  { seed: 7, floor: 1, hash: 'e082f6c6', plan: '30a9e81b', attempts: 2 },
+  { seed: 7, floor: 3, hash: '7a418f66', plan: '52cfc1b5', attempts: 1 },
+  { seed: 7, floor: 4, hash: '18941e0c', plan: '0be2e7cb', attempts: 1 },
+  { seed: 7, floor: 6, hash: '24281685', plan: '79bce4ca', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: 'ff367bfc', plan: 'fa2c7690', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'cc2ef53f', plan: 'e150dfa0', attempts: 1 },
+  { seed: 123456789, floor: 4, hash: '6bbce007', plan: 'f654726a', attempts: 1 },
+  { seed: 123456789, floor: 6, hash: 'ec0fbfd9', plan: 'ce604898', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: '3d26d896', plan: '244aed2e', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: 'f3a4d5ff', plan: '38b1433a', attempts: 1 },
+  { seed: 4294967295, floor: 4, hash: 'e6ff2078', plan: 'd97c0a94', attempts: 1 },
+  { seed: 4294967295, floor: 6, hash: '33902a88', plan: '917f0ad1', attempts: 1 },
 ];
 
 /**
@@ -112,38 +120,38 @@ const TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: str
  * Floor with no set piece is byte for byte what 7d dealt (no new plan field, no Brush). The byte-identity proof of Stage 7f.
  */
 const NO_SET_PIECE_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: 'e47f7c54', plan: 'da3e8937', attempts: 1 },
-  { seed: 1, floor: 3, hash: '47aa672f', plan: 'f263e536', attempts: 1 },
-  { seed: 1, floor: 9, hash: 'ddcc9d78', plan: '91dacebb', attempts: 1 },
-  { seed: 7, floor: 1, hash: '7c69562e', plan: 'dd1b7cce', attempts: 1 },
-  { seed: 7, floor: 3, hash: '2327c63f', plan: '5d69e504', attempts: 1 },
-  { seed: 7, floor: 9, hash: 'f87d6a79', plan: 'd07a66eb', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '4fe6cb87', plan: '4cc2c821', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: 'fcb0a283', plan: '6a31f575', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: '8ba8888f', plan: '332adb0c', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: 'c1c928c5', plan: 'bc423489', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '11bb006f', plan: '75eae6b7', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: 'cc0e7f39', plan: 'a80c94cb', attempts: 1 },
+  { seed: 1, floor: 1, hash: '5523122e', plan: 'f957c3dd', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'c765efd6', plan: 'ddcd2225', attempts: 1 },
+  { seed: 1, floor: 9, hash: 'af668e6a', plan: 'e1f82ced', attempts: 1 },
+  { seed: 7, floor: 1, hash: 'e7c22c57', plan: '0ed3d84c', attempts: 1 },
+  { seed: 7, floor: 3, hash: '6c7aa830', plan: '1429c946', attempts: 1 },
+  { seed: 7, floor: 9, hash: '5ff8818a', plan: '12565fdb', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: '62b735db', plan: 'e9b8c790', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '4449c5db', plan: '0e5be62d', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: '89aa4e25', plan: '72c38fc8', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: 'a0b9699a', plan: '1ee8ce85', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '291e8cda', plan: 'd5458dac', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: 'a6c08682', plan: '9c924ed2', attempts: 1 },
 ];
 
 /** `noSetPieces(tuning)` (the default Tuning's tiers) on `TIER_PINS`' seeds and Floors: Stage 7d's `TIER_PINS` exactly. */
 const NO_SET_PIECE_TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: 'ebf72d84', plan: 'ff91735f', attempts: 1 },
-  { seed: 1, floor: 3, hash: 'f340617e', plan: '8d97463a', attempts: 1 },
-  { seed: 1, floor: 4, hash: '6b82bfeb', plan: '7f898289', attempts: 1 },
-  { seed: 1, floor: 6, hash: '2c44c3df', plan: '8a932e75', attempts: 1 },
-  { seed: 7, floor: 1, hash: 'f7688d53', plan: 'e36f4fac', attempts: 1 },
-  { seed: 7, floor: 3, hash: '14128168', plan: '2566b278', attempts: 2 },
-  { seed: 7, floor: 4, hash: '9da5da52', plan: '5a168d33', attempts: 1 },
-  { seed: 7, floor: 6, hash: '8ea3b12b', plan: 'cb128267', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '4e13b31b', plan: 'b8581355', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '4b58e1be', plan: '8ca76eaf', attempts: 1 },
-  { seed: 123456789, floor: 4, hash: '8fab0e80', plan: '8ef504e4', attempts: 1 },
-  { seed: 123456789, floor: 6, hash: 'ade52b6c', plan: '51fa41e4', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: '468ade39', plan: '58984549', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '935a3dae', plan: '133f4051', attempts: 1 },
-  { seed: 4294967295, floor: 4, hash: 'ef1edb9f', plan: '305577b3', attempts: 1 },
-  { seed: 4294967295, floor: 6, hash: 'e5a5a0cf', plan: '51f2f852', attempts: 1 },
+  { seed: 1, floor: 1, hash: '67cce765', plan: 'f6835eca', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'c0b0fd37', plan: '96fe7d44', attempts: 1 },
+  { seed: 1, floor: 4, hash: '10146aa8', plan: '0dadb187', attempts: 1 },
+  { seed: 1, floor: 6, hash: '8de4c7f4', plan: '06b7f279', attempts: 1 },
+  { seed: 7, floor: 1, hash: '76c9de44', plan: '20e7a7ee', attempts: 1 },
+  { seed: 7, floor: 3, hash: '211917ff', plan: '800f9c85', attempts: 1 },
+  { seed: 7, floor: 4, hash: '6f1fce17', plan: '73103bab', attempts: 1 },
+  { seed: 7, floor: 6, hash: 'c12acf15', plan: 'c11e6b4e', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: 'cab6b57e', plan: 'ca139e9d', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'e7478d0f', plan: '512552bb', attempts: 1 },
+  { seed: 123456789, floor: 4, hash: 'a4969654', plan: 'dc316add', attempts: 1 },
+  { seed: 123456789, floor: 6, hash: '4a5d634a', plan: '8fe90a0a', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: '2d6023ec', plan: 'ab1422ee', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '5d51b547', plan: '98b4b033', attempts: 1 },
+  { seed: 4294967295, floor: 4, hash: 'cddd3a54', plan: 'eca55745', attempts: 1 },
+  { seed: 4294967295, floor: 6, hash: 'fa13234a', plan: '10b3ac27', attempts: 1 },
 ];
 
 /**
@@ -151,38 +159,38 @@ const NO_SET_PIECE_TIER_PINS: readonly { seed: number; floor: number; hash: stri
  * 7d knob off is byte for byte what 7c dealt (no `lava` field, no Brush). The byte-identity proof of Stage 7d, Task 1.
  */
 const NO_LAVA_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: 'a6aeb8a5', plan: 'd316b02c', attempts: 1 },
-  { seed: 1, floor: 3, hash: '3d5a78cd', plan: 'c464606e', attempts: 1 },
-  { seed: 1, floor: 9, hash: '2c5dd4d7', plan: '6b3581c4', attempts: 1 },
-  { seed: 7, floor: 1, hash: '7c69562e', plan: 'dd1b7cce', attempts: 1 },
-  { seed: 7, floor: 3, hash: '2327c63f', plan: '5d69e504', attempts: 1 },
-  { seed: 7, floor: 9, hash: '6fce1b94', plan: 'ec19a40d', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '4fe6cb87', plan: '4cc2c821', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '2b39f64e', plan: 'b76a5b99', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: 'b69c9b1c', plan: '4cf5ca3e', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: 'c1c928c5', plan: 'bc423489', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '371020ca', plan: 'eef3b6b9', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: 'a749881e', plan: '75fc106a', attempts: 1 },
+  { seed: 1, floor: 1, hash: 'a633532b', plan: 'de024d74', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'bb4dab18', plan: '16224564', attempts: 1 },
+  { seed: 1, floor: 9, hash: 'be1a1250', plan: '50f54e16', attempts: 1 },
+  { seed: 7, floor: 1, hash: 'e7c22c57', plan: '0ed3d84c', attempts: 1 },
+  { seed: 7, floor: 3, hash: '6c7aa830', plan: '1429c946', attempts: 1 },
+  { seed: 7, floor: 9, hash: 'c936f5e6', plan: '58036e60', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: '62b735db', plan: 'e9b8c790', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: '4449c5db', plan: '0e5be62d', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: '50c65b08', plan: '3843df03', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: 'a0b9699a', plan: '1ee8ce85', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '6f540198', plan: 'c2118048', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: 'a6c08682', plan: '9c924ed2', attempts: 1 },
 ];
 
 /** `noLava(tuning)` (the default Tuning's tiers) on `TIER_PINS`' seeds and Floors: `TIER_PINS`' values exactly. */
 const NO_LAVA_TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: 'ebf72d84', plan: 'ff91735f', attempts: 1 },
-  { seed: 1, floor: 3, hash: '93376420', plan: 'b186e198', attempts: 1 },
-  { seed: 1, floor: 4, hash: '3be20a6c', plan: '566de454', attempts: 1 },
-  { seed: 1, floor: 6, hash: '2c44c3df', plan: '8a932e75', attempts: 1 },
-  { seed: 7, floor: 1, hash: 'f7688d53', plan: 'e36f4fac', attempts: 1 },
-  { seed: 7, floor: 3, hash: '14128168', plan: '2566b278', attempts: 2 },
-  { seed: 7, floor: 4, hash: '766963ab', plan: '4bd94046', attempts: 1 },
-  { seed: 7, floor: 6, hash: 'da014d9a', plan: 'fce744cf', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '4e13b31b', plan: 'b8581355', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: '6986ec99', plan: 'ab45e12f', attempts: 1 },
-  { seed: 123456789, floor: 4, hash: '2af6e2f5', plan: '40c9d3f9', attempts: 1 },
-  { seed: 123456789, floor: 6, hash: 'ade52b6c', plan: '51fa41e4', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: '7a17f610', plan: '6f316bb7', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '935a3dae', plan: '133f4051', attempts: 1 },
-  { seed: 4294967295, floor: 4, hash: '6a473043', plan: 'ea03351b', attempts: 1 },
-  { seed: 4294967295, floor: 6, hash: '59d07434', plan: 'f32638bb', attempts: 1 },
+  { seed: 1, floor: 1, hash: '67cce765', plan: 'f6835eca', attempts: 1 },
+  { seed: 1, floor: 3, hash: '9ad4f30b', plan: '346bc7c5', attempts: 1 },
+  { seed: 1, floor: 4, hash: 'c1346fbb', plan: 'a4eb81aa', attempts: 1 },
+  { seed: 1, floor: 6, hash: '16eb839c', plan: '7dd7e0b3', attempts: 1 },
+  { seed: 7, floor: 1, hash: '76c9de44', plan: '20e7a7ee', attempts: 1 },
+  { seed: 7, floor: 3, hash: '211917ff', plan: '800f9c85', attempts: 1 },
+  { seed: 7, floor: 4, hash: '6f1fce17', plan: '73103bab', attempts: 1 },
+  { seed: 7, floor: 6, hash: 'c12acf15', plan: 'c11e6b4e', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: 'cab6b57e', plan: 'ca139e9d', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'e7478d0f', plan: '512552bb', attempts: 1 },
+  { seed: 123456789, floor: 4, hash: 'ae2bae37', plan: '2c808ad0', attempts: 1 },
+  { seed: 123456789, floor: 6, hash: '864108d8', plan: '45f4b56e', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: '7f6573db', plan: '870576c8', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: '5d51b547', plan: '98b4b033', attempts: 1 },
+  { seed: 4294967295, floor: 4, hash: '3dc2bda4', plan: 'b64d5dd3', attempts: 1 },
+  { seed: 4294967295, floor: 6, hash: 'c18c97af', plan: '092677eb', attempts: 1 },
 ];
 
 /**
@@ -190,18 +198,18 @@ const NO_LAVA_TIER_PINS: readonly { seed: number; floor: number; hash: string; p
  * byte what it was), on the first attempt; the plan hashes are new, since the plan gained its fields.
  */
 const PLAIN_PINS: readonly { seed: number; floor: number; hash: string; plan: string; attempts: number }[] = [
-  { seed: 1, floor: 1, hash: '0fb42656', plan: '84d5729b', attempts: 1 },
-  { seed: 1, floor: 3, hash: '0fa910c7', plan: '5cc71a3f', attempts: 1 },
-  { seed: 1, floor: 9, hash: '6f70889b', plan: '48d03504', attempts: 1 },
-  { seed: 7, floor: 1, hash: '474a60ab', plan: '77d15adc', attempts: 1 },
-  { seed: 7, floor: 3, hash: 'e3e370a7', plan: '954cafbf', attempts: 1 },
-  { seed: 7, floor: 9, hash: '658004a5', plan: '48e55cc3', attempts: 1 },
-  { seed: 123456789, floor: 1, hash: '749b964c', plan: '214c9d76', attempts: 1 },
-  { seed: 123456789, floor: 3, hash: 'cb6390eb', plan: '9cd1a79d', attempts: 1 },
-  { seed: 123456789, floor: 9, hash: '88e719da', plan: '431273a1', attempts: 1 },
-  { seed: 4294967295, floor: 1, hash: 'd84726bf', plan: '3b3bbb6e', attempts: 1 },
-  { seed: 4294967295, floor: 3, hash: '8aaf6b58', plan: '22a5537e', attempts: 1 },
-  { seed: 4294967295, floor: 9, hash: '49e916ea', plan: 'c5268372', attempts: 1 },
+  { seed: 1, floor: 1, hash: 'ffcfc641', plan: 'b5ff6d18', attempts: 1 },
+  { seed: 1, floor: 3, hash: 'd8192acb', plan: '53f57d99', attempts: 1 },
+  { seed: 1, floor: 9, hash: '8633f88e', plan: '98c560fc', attempts: 1 },
+  { seed: 7, floor: 1, hash: 'e9665115', plan: 'cf447df8', attempts: 1 },
+  { seed: 7, floor: 3, hash: '61d69a9d', plan: 'eef39a94', attempts: 1 },
+  { seed: 7, floor: 9, hash: '67f279b0', plan: '2be16355', attempts: 1 },
+  { seed: 123456789, floor: 1, hash: '3639516c', plan: '93c3f729', attempts: 1 },
+  { seed: 123456789, floor: 3, hash: 'b730d5f2', plan: 'bf79ce8d', attempts: 1 },
+  { seed: 123456789, floor: 9, hash: 'f7441168', plan: '773a9df7', attempts: 1 },
+  { seed: 4294967295, floor: 1, hash: 'd6ac465f', plan: 'c97f1ce4', attempts: 1 },
+  { seed: 4294967295, floor: 3, hash: 'add2e943', plan: 'ea22624d', attempts: 1 },
+  { seed: 4294967295, floor: 9, hash: '3778f69c', plan: '9c405ac9', attempts: 1 },
 ];
 
 /**
@@ -209,18 +217,18 @@ const PLAIN_PINS: readonly { seed: number; floor: number; hash: string; plan: st
  * exactly (a Floor with every 7a knob off is byte for byte what it was), on the first attempt; the plan hashes are new, since the plan gained its fields (and again with Stage 7b's Hall shapes).
  */
 const ROOMS_PINS: readonly { seed: number; floor: number; hash: string; plan: string }[] = [
-  { seed: 1, floor: 1, hash: '7a740b2e', plan: '010eaef2' },
-  { seed: 1, floor: 3, hash: 'bd6cc72b', plan: '20092659' },
-  { seed: 1, floor: 9, hash: '785f13bc', plan: '0785b534' },
-  { seed: 7, floor: 1, hash: 'da942a24', plan: '5a7c0dc3' },
-  { seed: 7, floor: 3, hash: 'fe157911', plan: '8fc6ecc8' },
-  { seed: 7, floor: 9, hash: '8f457e81', plan: '627802dd' },
-  { seed: 123456789, floor: 1, hash: 'ff9d490e', plan: '7bd2a37a' },
-  { seed: 123456789, floor: 3, hash: '2b3fb04d', plan: '08fa9f6a' },
-  { seed: 123456789, floor: 9, hash: 'e98b3f7f', plan: '53392bae' },
-  { seed: 4294967295, floor: 1, hash: '7cc49542', plan: '55d794e1' },
-  { seed: 4294967295, floor: 3, hash: '6fcbd662', plan: '9d31c8d6' },
-  { seed: 4294967295, floor: 9, hash: '375d4afc', plan: 'c1764d13' },
+  { seed: 1, floor: 1, hash: 'd3c5cc66', plan: 'e0ace115' },
+  { seed: 1, floor: 3, hash: 'd9563513', plan: 'ef32c253' },
+  { seed: 1, floor: 9, hash: '5326ca1f', plan: '3e4cab6a' },
+  { seed: 7, floor: 1, hash: '290a6948', plan: 'ec8cc594' },
+  { seed: 7, floor: 3, hash: '0e168782', plan: '1e0c135c' },
+  { seed: 7, floor: 9, hash: 'a1970a9c', plan: '79db5f4a' },
+  { seed: 123456789, floor: 1, hash: '51ad1683', plan: '97fb7d76' },
+  { seed: 123456789, floor: 3, hash: 'a207e54a', plan: '3fc47bd4' },
+  { seed: 123456789, floor: 9, hash: '420db9d3', plan: '4c4e507e' },
+  { seed: 4294967295, floor: 1, hash: 'd2a4f567', plan: 'b4aac922' },
+  { seed: 4294967295, floor: 3, hash: '84d296a9', plan: 'f919fde9' },
+  { seed: 4294967295, floor: 9, hash: '32e0ccf2', plan: '976e8b0c' },
 ];
 
 /**
@@ -253,17 +261,17 @@ const OLD_FLOOR_9: readonly { seed: number; hash: string; plan: string }[] = [
 /** Per default pin: has the Floor a split, a pit, a dais, a wrapped gallery, a shaped Hall, a pillared Hall (recorded, not forced), and the kind of the first Hall (in index order) holding lava, or false for none. */
 const HOLDS: Record<string, { split: boolean; pit: boolean; dais: boolean; wrapped: boolean; shaped: boolean; pillared: boolean; lava: false | 'pit' | 'river' | 'trough'; setPiece: false | 'cross' | 'uphill' | 'spiral' }> = {
   '1/1': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'cross' },
-  '1/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: true, lava: 'trough', setPiece: 'spiral' },
-  '1/9': { split: true, pit: true, dais: false, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'uphill' },
+  '1/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'spiral' },
+  '1/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'trough', setPiece: 'spiral' },
   '7/1': { split: false, pit: true, dais: false, wrapped: true, shaped: true, pillared: true, lava: false, setPiece: false },
-  '7/3': { split: true, pit: false, dais: true, wrapped: false, shaped: true, pillared: false, lava: false, setPiece: false },
-  '7/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'spiral' },
-  '123456789/1': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'cross' },
-  '123456789/3': { split: true, pit: true, dais: false, wrapped: false, shaped: true, pillared: true, lava: 'trough', setPiece: 'cross' }, // DELVER_VERSION 22: its Lava Bridge now fits (the island takes in an off-centre doorway's arm)
-  '123456789/9': { split: true, pit: true, dais: false, wrapped: false, shaped: true, pillared: true, lava: 'pit', setPiece: 'uphill' },
-  '4294967295/1': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'uphill' },
-  '4294967295/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'spiral' },
-  '4294967295/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: true, lava: 'trough', setPiece: false },
+  '7/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'spiral' },
+  '7/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: 'pit', setPiece: 'cross' },
+  '123456789/1': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: true, lava: false, setPiece: 'spiral' },
+  '123456789/3': { split: true, pit: false, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'cross' },
+  '123456789/9': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: true, lava: 'pit', setPiece: 'spiral' },
+  '4294967295/1': { split: true, pit: false, dais: false, wrapped: true, shaped: true, pillared: true, lava: false, setPiece: 'uphill' },
+  '4294967295/3': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: true, lava: 'trough', setPiece: false },
+  '4294967295/9': { split: true, pit: true, dais: true, wrapped: true, shaped: true, pillared: false, lava: false, setPiece: 'cross' },
 };
 
 describe('golden Delver Floors', () => {

@@ -6,6 +6,7 @@
   "island": 3,
   "kinds": ["Fight","Empty"],
   "duel": true,
+  "weight": 6,
   "brushes": [
     {"kind":"hole","id":"pool-north","rect":{"x0":-13,"z0":6,"x1":13,"z1":14},"y":0},
     {"kind":"hazard","id":"lava-north","rect":{"x0":-13,"z0":6,"x1":13,"z1":14},"y":-4,"hazard":"lava"},

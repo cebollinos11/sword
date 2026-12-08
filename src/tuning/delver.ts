@@ -458,7 +458,7 @@ const LEVEL_RISE = 2;
 const MAX_GREAT = 4;
 
 /** The highest Hall level `levels.max` may name. */
-const MAX_LEVELS = 6;
+const MAX_LEVELS = 12;
 
 /** The most Troops a Floor's Crowd may index: every Prefab's Variants, and each non-Boss Variant again for each distinct elite Relic set (`parseDelver` refuses more; the wire reads a Troop index below it). */
 export const MAX_FLOOR_TROOPS = 256;

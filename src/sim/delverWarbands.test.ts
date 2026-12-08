@@ -290,6 +290,8 @@ describe('a Floor with Warbands', { timeout: TIMEOUT }, () => {
       x: c.x.map((x, i) => (them.includes(i) ? spots[them.indexOf(i)]!.x : x)),
       z: c.z.map((z, i) => (them.includes(i) ? spots[them.indexOf(i)]!.z : z)),
       surface: c.surface.map((s, i) => (them.includes(i) ? groundOf(t.battle, map.field, spots[them.indexOf(i)]!.x, spots[them.indexOf(i)]!.z, 0) : s)),
+      // Facing the fire, so a view cone sees the Player there whichever way the patrol was walking.
+      heading: c.heading.map((h, i) => (them.includes(i) ? Math.atan2(fire.x - spots[them.indexOf(i)]!.x, fire.z - spots[them.indexOf(i)]!.z) : h)),
     }));
     m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: fire.x, z: fire.z }, y: 0, hp: f.maxHp / 2 } : f)) } };
     let chased = false;
