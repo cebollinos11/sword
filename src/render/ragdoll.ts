@@ -16,7 +16,7 @@
  * more particles, one stump end per side, and nothing holds one piece to another. A piece with the pelvis or the chest
  * stays a limp body; any other (a head, an arm, a leg) is one rigid body.
  */
-import { groundBelow, JOINT_NAMES, type Death, type JointName, type SkeletonPose, type Vec3 } from '../sim';
+import { groundBelow, JOINT_NAMES, surfaceHeight, surfacesAt, type Death, type JointName, type SkeletonPose, type Vec3 } from '../sim';
 import type { ArenaGeometry, TuningData, WeaponTuning } from '../tuning';
 import { piecesOf, type Severed } from './dismember';
 import { sheathedBlade } from './sheathed';
@@ -24,6 +24,11 @@ import { sheathedBlade } from './sheathed';
 /** Simulation step and how long the fall is simulated before it is left lying still (seconds). */
 const STEP = 1 / 120;
 const SETTLE_SECONDS = 3;
+/**
+ * From this long after the Death the fall winds down: each step moves everything less, down to nothing at
+ * SETTLE_SECONDS, so it comes to rest smoothly instead of a knee creeping against the floor until it stops dead.
+ */
+const CALM_SECONDS = 2;
 const ITERATIONS = 6;
 const GRAVITY = 9.81;
 /** Velocity kept per step in the air, and the share of sliding speed lost per step on the floor. */
@@ -44,17 +49,51 @@ const TOSS_UP = 1.2;
 const TOSS_SPIN = 2.5;
 /**
  * How a severed piece comes away from the body. A head, arm or leg is sent flying: along the blade's travel and out from
- * the body (level), at this speed per m/s of Blade Speed between the least and the most (m/s), popped up (m/s), and tumbling in
- * the cut's plane (rad/s). Half a torso is heavier: it is only carried a little along the travel and turns slowly.
+ * the body (level), at this speed per m/s of Blade Speed between the least and the most (m/s), tossed up as far as the
+ * blade was going up (`SEVER_POP` m/s for a level cut, none for one going straight down, more for a rising one), and
+ * tumbling about the cut it came off at (rad/s). Half a torso is heavier: it is only carried a little along the travel
+ * and turns slowly.
  */
 const SEVER_FLING = 0.2;
 const SEVER_FLING_MIN = 2.5;
 const SEVER_FLING_MAX = 5.5;
 const SEVER_OUT = 0.6;
 const SEVER_POP = 2.2;
+const SEVER_RISE = 1.3;
 const SEVER_SPIN = 6;
 const TORSO_FLING = 1.2;
 const TORSO_SPIN = 3;
+/**
+ * How much of a body each joint carries (shares of the whole), so a light piece flies faster than a heavy one: its
+ * speed is scaled by the square root of a head's weight over its own, within these bounds.
+ */
+const WEIGHT: Partial<Record<JointName, number>> = {
+  head: 0.08,
+  leftElbow: 0.03,
+  rightElbow: 0.03,
+  leftHand: 0.02,
+  rightHand: 0.02,
+  leftKnee: 0.1,
+  rightKnee: 0.1,
+  leftAnkle: 0.05,
+  rightAnkle: 0.05,
+  leftToe: 0.015,
+  rightToe: 0.015,
+};
+const LIGHTEST = 1.1;
+const HEAVIEST = 0.65;
+/** A piece standing on the floor (a foot cut off at the shin) only topples: it keeps this share of its fling and is not tossed up. */
+const PLANTED = 0.15;
+/** How near the lowest joint of the pose a joint is still standing on the floor (m). */
+const STANDING = 0.03;
+/**
+ * A severed head, arm or leg on the floor loses this share of its sliding speed per step (instead of FLOOR_FRICTION),
+ * so it tumbles and rolls on a little before it stops, and comes off the floor with this share of the speed it hit it at.
+ */
+const LOOSE_FRICTION = 0.1;
+const LOOSE_BOUNCE = 0.3;
+/** Landing slower than this (m/s) does not bounce. */
+const BOUNCE_FROM = 1;
 
 /** Weapon particles after the joints: butt (pommel end), tip, and one off the edge to keep it from rolling freely. */
 const BUTT = JOINT_NAMES.length;
@@ -325,8 +364,9 @@ function start(pose: SkeletonPose, death: Death, weapon: WeaponTuning, sheathed:
 
 /**
  * Every severed piece but the one with the pelvis comes away from the body, turning about its own middle in the plane of
- * the cut: a head or limb flies off along the blade's travel, out from the body and up; the chest's half of a torso is
- * only carried on along the travel.
+ * the cut it came off at: a head or limb flies off along the blade's travel, out from the body and up as far as the blade
+ * rose, the lighter the faster (a piece standing on the floor only topples); the chest's half of a torso is only carried
+ * on along the travel.
  */
 function comeAway(pos: Float64Array, vel: Float64Array, pieces: readonly number[][], severed: readonly Severed[], death: Death): void {
   const blow = death.blow;
@@ -334,20 +374,31 @@ function comeAway(pos: Float64Array, vel: Float64Array, pieces: readonly number[
   if (!blow || !travel || severed.length === 0) return;
   const fling = Math.min(SEVER_FLING_MAX, Math.max(SEVER_FLING_MIN, blow.bladeSpeed * SEVER_FLING));
   const body = [0, 1, 2].map((c) => pos[3 * J.pelvis + c]!);
+  const rise = norm(travel).y;
+  let floor = Infinity;
+  for (let i = 0; i < BUTT; i++) floor = Math.min(floor, pos[3 * i + 1]!);
   pieces.forEach((own, q) => {
     if (q === 0) return;
     const middle = [0, 1, 2].map((c) => own.reduce((sum, i) => sum + pos[3 * i + c]!, 0) / own.length);
     const torso = own.includes(J.chest);
-    const spin = scale(severed[0]!.normal, torso ? TORSO_SPIN : SEVER_SPIN);
+    // It turns in the plane of the cut it came off at (of the first, if more than one).
+    const cut = severed.find((_, k) => own.includes(STUMP + 2 * k) || own.includes(STUMP + 2 * k + 1)) ?? severed[0]!;
+    const spin = scale(cut.normal, torso ? TORSO_SPIN : SEVER_SPIN);
     const out = flat(middle[0]! - body[0]!, middle[2]! - body[2]!, flat(travel.x, travel.z));
-    // Flung level (a downward cut would only drive it into the floor), then popped up.
+    // Flung level (a downward cut would only drive it into the floor), then tossed up as far as the blade was rising.
     const flies = flat(travel.x + out.x * SEVER_OUT, travel.z + out.z * SEVER_OUT, out);
-    const away = torso ? scale(travel, TORSO_FLING) : { x: flies.x * fling, y: SEVER_POP, z: flies.z * fling };
+    const weight = own.reduce((sum, i) => sum + (i < BUTT ? (WEIGHT[JOINT_NAMES[i]!] ?? 0) : 0), 0);
+    const light = Math.min(LIGHTEST, Math.max(HEAVIEST, Math.sqrt((WEIGHT.head ?? 0) / Math.max(weight, 1e-3))));
+    const planted = own.some((i) => i < BUTT && pos[3 * i + 1]! < floor + STANDING);
+    const speed = fling * light * (planted ? PLANTED : 1);
+    const up = planted ? 0 : SEVER_POP * Math.min(SEVER_RISE, Math.max(0, 1 + rise)) * light;
+    const away = torso ? scale(travel, TORSO_FLING) : { x: flies.x * speed, y: up, z: flies.z * speed };
+    const turning = planted ? 1 : light;
     for (const i of own) {
       const turn = cross(spin, { x: pos[3 * i]! - middle[0]!, y: pos[3 * i + 1]! - middle[1]!, z: pos[3 * i + 2]! - middle[2]! });
-      vel[3 * i] = vel[3 * i]! + away.x + turn.x;
-      vel[3 * i + 1] = vel[3 * i + 1]! + away.y + turn.y;
-      vel[3 * i + 2] = vel[3 * i + 2]! + away.z + turn.z;
+      vel[3 * i] = vel[3 * i]! + away.x + turn.x * turning;
+      vel[3 * i + 1] = vel[3 * i + 1]! + away.y + turn.y * turning;
+      vel[3 * i + 2] = vel[3 * i + 2]! + away.z + turn.z * turning;
     }
   });
 }
@@ -373,7 +424,30 @@ function floors(p: Float64Array, radius: Float64Array, arena: ArenaGeometry | un
   }
 }
 
-function satisfy(p: Float64Array, { cs, frames, hinges, limits }: Rig, radius: Float64Array, floor: Float64Array): void {
+/**
+ * Whether a particle whose underside is at `bottom` at (x, z) is inside solid ground: a Walk Surface there is too high above
+ * it to be its floor (`FLOOR_REACH`) but below `height` over it. As for a living Fighter (`blockedAt`), higher ground than
+ * that is a wall even where no Wall was drawn (the side of a ledge), and ground well overhead (a gallery) is not.
+ */
+function inGround(arena: ArenaGeometry, x: number, z: number, bottom: number, height: number): boolean {
+  for (const i of surfacesAt(arena, x, z)) {
+    const h = surfaceHeight(arena, i, x, z);
+    if (h > bottom + FLOOR_REACH && h < bottom + height) return true;
+  }
+  return false;
+}
+
+/** The ground a fall lands on: its Arena and how high above a particle ground is still a wall (`inGround`). */
+interface Solid {
+  readonly arena: ArenaGeometry;
+  readonly height: number;
+}
+
+/**
+ * Set the particles at `p` right: the constraints, then the ground. Each lies on its floor, and one moved into the side
+ * of higher ground (`inGround`) goes back across to where it was at the start of the step (`prev`), as against a wall.
+ */
+function satisfy(p: Float64Array, prev: Float64Array, { cs, frames, hinges, limits }: Rig, radius: Float64Array, floor: Float64Array, ground: Solid | null): void {
   const bodies: Torso[] = [];
   for (let it = 0; it < ITERATIONS; it++) {
     for (const { a, b, length, min } of cs) {
@@ -398,7 +472,13 @@ function satisfy(p: Float64Array, { cs, frames, hinges, limits }: Rig, radius: F
       limit(p, knee, hip, body.forward, -HIP_BACK * thigh);
       limit(p, knee, hip, scale(body.left, out), -HIP_IN * thigh);
     }
-    for (let i = 0; i < radius.length; i++) if (p[3 * i + 1]! < floor[i]! + radius[i]!) p[3 * i + 1] = floor[i]! + radius[i]!;
+    for (let i = 0; i < radius.length; i++) {
+      if (p[3 * i + 1]! < floor[i]! + radius[i]!) p[3 * i + 1] = floor[i]! + radius[i]!;
+      if (ground && inGround(ground.arena, p[3 * i]!, p[3 * i + 2]!, p[3 * i + 1]! - radius[i]!, ground.height) && !inGround(ground.arena, prev[3 * i]!, prev[3 * i + 2]!, p[3 * i + 1]! - radius[i]!, ground.height)) {
+        p[3 * i] = prev[3 * i]!;
+        p[3 * i + 2] = prev[3 * i + 2]!;
+      }
+    }
   }
 }
 
@@ -528,6 +608,8 @@ interface Fall {
   readonly rig: Rig;
   readonly radius: Float64Array;
   readonly floor: Float64Array;
+  /** Which particles belong to a severed head, arm or leg: they roll on and bounce a little where they land. */
+  readonly loose: Uint8Array;
   /** The particles that move together: the whole fall, or in pieces each piece (and a Weapon that left the hand) on its own. */
   readonly groups: readonly (readonly number[])[];
   /** Each group's least energy (kinetic and potential, per unit mass of each particle) so far: it may never have more. */
@@ -548,31 +630,70 @@ function fallFor(pose: SkeletonPose, death: Death, weapon: WeaponTuning, tuning:
   if (cached && cached.weapon === weapon && cached.tuning === tuning && cached.arena === arena && cached.steps <= steps) return cached;
   const { pos, prev } = start(pose, death, weapon, sheathed, severed);
   const radius = radii(tuning, severed);
+  rest(pos, prev, radius, arena);
   const groups = groupsOf(severed, sheathed, weapon, radius.length);
-  const fall: Fall = { key, weapon, tuning, arena, pos, prev, rig: rig(pos, sheathed, weapon, severed), radius, floor: new Float64Array(radius.length), groups, energy: new Float64Array(groups.length).fill(Infinity), steps: 0, drawn: null };
+  const fall: Fall = { key, weapon, tuning, arena, pos, prev, rig: rig(pos, sheathed, weapon, severed), radius, floor: new Float64Array(radius.length), loose: looseOf(severed, radius.length), groups, energy: new Float64Array(groups.length).fill(Infinity), steps: 0, drawn: null };
   falls.delete(key);
   falls.set(key, fall);
   if (falls.size > MAX_FALLS) falls.delete(falls.keys().next().value!);
   return fall;
 }
 
+/**
+ * Lift each particle that starts sunk into its floor (a standing Fighter's toes are on the floor, but the fall gives them
+ * some thickness) up onto it, and its last place with it. Pushed up only by the first step's floor, the lift would be
+ * kept as speed (4 cm in one step is nearly 5 m/s) and fling the feet into the air.
+ */
+function rest(pos: Float64Array, prev: Float64Array, radius: Float64Array, arena: ArenaGeometry | undefined): void {
+  const floor = new Float64Array(radius.length);
+  floors(pos, radius, arena, floor);
+  for (let i = 0; i < radius.length; i++) {
+    const sunk = floor[i]! + radius[i]! - pos[3 * i + 1]!;
+    if (sunk <= 0) continue;
+    pos[3 * i + 1] = pos[3 * i + 1]! + sunk;
+    prev[3 * i + 1] = prev[3 * i + 1]! + sunk;
+  }
+}
+
+/** Which particles belong to a severed piece with neither pelvis nor chest. */
+function looseOf(severed: readonly Severed[], count: number): Uint8Array {
+  const loose = new Uint8Array(count);
+  if (severed.length === 0) return loose;
+  for (const own of piecesOf(severed, STUMP).pieces) if (!own.includes(J.pelvis) && !own.includes(J.chest)) for (const i of own) loose[i] = 1;
+  return loose;
+}
+
 /** Step `f` on until it has run `steps` steps. */
 function advance(f: Fall, steps: number, arena: ArenaGeometry | undefined): void {
-  const { pos, prev, rig, radius, floor } = f;
+  const { pos, prev, rig, radius, floor, loose } = f;
+  const falling = new Float64Array(radius.length);
   const fall = GRAVITY * STEP * STEP;
+  const calm = Math.round(CALM_SECONDS / STEP);
+  const settle = Math.round(SETTLE_SECONDS / STEP);
   for (; f.steps < steps; f.steps++) {
     floors(pos, radius, arena, floor);
     for (let i = 0; i < radius.length; i++) {
       const o = 3 * i;
       const onFloor = pos[o + 1]! <= floor[i]! + radius[i]! + 1e-4;
-      const keep = onFloor ? 1 - FLOOR_FRICTION : AIR_DRAG;
+      const keep = onFloor ? 1 - (loose[i] ? LOOSE_FRICTION : FLOOR_FRICTION) : AIR_DRAG;
+      // How fast it is coming down, if it is in the air: it may land this step.
+      falling[i] = onFloor ? 0 : (prev[o + 1]! - pos[o + 1]!) / STEP;
       for (let c = 0; c < 3; c++) {
         const v = (pos[o + c]! - prev[o + c]!) * (c === 1 ? AIR_DRAG : keep);
         prev[o + c] = pos[o + c]!;
         pos[o + c] = pos[o + c]! + v - (c === 1 ? fall : 0);
       }
     }
-    satisfy(pos, rig, radius, floor);
+    satisfy(pos, prev, rig, radius, floor, arena ? { arena, height: f.tuning.fighter.height } : null);
+    // A severed piece that hits the floor hard bounces up a little (the floor alone would stop it dead).
+    for (let i = 0; i < radius.length; i++) {
+      if (!loose[i] || falling[i]! < BOUNCE_FROM || pos[3 * i + 1]! > floor[i]! + radius[i]! + 1e-4) continue;
+      prev[3 * i + 1] = pos[3 * i + 1]! - falling[i]! * LOOSE_BOUNCE * STEP;
+    }
+    if (f.steps >= calm) {
+      const k = (settle - f.steps - 1) / (settle - calm);
+      for (let i = 0; i < pos.length; i++) pos[i] = prev[i]! + (pos[i]! - prev[i]!) * k;
+    }
     f.groups.forEach((g, k) => (f.energy[k] = spend(pos, prev, g, f.energy[k]!)));
   }
 }
