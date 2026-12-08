@@ -5,7 +5,7 @@
  */
 import type { BattleTuning } from './battle';
 import { RELIC_MULTIPLIERS, type RelicEffects } from './relics';
-import { DEFAULT_STYLE } from './style';
+import { DEFAULT_STYLE, quirkName } from './style';
 import { array, finiteNumber, record, TuningDataError } from './validate';
 import { parseRooms, type DrawnRoom } from './delverRooms';
 /** The most Relics one list names: a Variant's own, or an elite template's set. An elite Soldier wears both (its Variant's, then the set's it lacks), so up to twice this. */
@@ -531,7 +531,8 @@ function relicList(raw: unknown, where: string, relicNames: readonly string[], m
 
 /** A list of Quirk names (`ai.quirks`), each once. */
 function quirkList(raw: unknown, where: string, quirkNames: readonly string[]): string[] {
-  const list = array(raw, where);
+  // An old name (`QUIRK_ALIASES`) reads as its new one.
+  const list = array(raw, where).map((name) => (typeof name === 'string' ? quirkName(name) : name));
   return list.map((name, k) => {
     if (typeof name !== 'string' || !quirkNames.includes(name)) fail(`${where}[${k}]`, `one of the Quirks (${quirkNames.join(', ') || 'none defined'})`, name);
     if (list.indexOf(name) !== k) fail(`${where}[${k}]`, 'a Quirk not already in the list', name);

@@ -4,7 +4,7 @@
  * object, never state. A Floor's Battle Tuning carries this list as its `troops` (`delverBattle`), so a Floor's Crowd indexes its Troops in
  * it; the Battles' own `battle.troops` are never a Floor's. Which Prefabs a Floor fields is `floorPrefabs`.
  */
-import { clampSize, eliteRelicSets, fieldedIn, MAX_SIZE, MIN_SIZE, TROOP_RARITIES, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
+import { clampSize, eliteRelicSets, fieldedIn, MAX_SIZE, MIN_SIZE, quirkByName, TROOP_RARITIES, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
 import type { DelverFloorTuning, DelverPrefab, DelverVariant } from '../../tuning/delver';
 import { runPick } from '../runPick';
 import { relicMods, relicOf } from '../inventory';
@@ -190,7 +190,7 @@ export function quirkMods(tuning: Pick<TuningData, 'ai'>, names: readonly string
 /** The `body` parts of Quirks `names`, as Relic-like effects to fold (a Quirk with none adds nothing). Throws on a Quirk Tuning Data lacks. */
 function quirkBodies(tuning: Pick<TuningData, 'ai'>, names: readonly string[]): { readonly effects: RelicEffects }[] {
   return names.flatMap((name) => {
-    const q = tuning.ai.quirks[name];
+    const q = quirkByName(tuning, name);
     if (!q) throw new RangeError(`Unknown Quirk "${name}" (have: ${Object.keys(tuning.ai.quirks).join(', ') || 'none'})`);
     return q.body ? [{ effects: q.body }] : [];
   });

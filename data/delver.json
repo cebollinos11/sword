@@ -91,13 +91,13 @@
     { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "variants": [
       { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250 }
     ] },
-    { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoDaggers"], "variants": [
-      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
+    { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 32 },
       { "difficulty": "Expert", "hp": 38 }
     ] },
-    { "name": "Ork", "body": "uruk", "weapon": "Arming Sword", "rarity": "common", "minTier": 2, "style": "Aggressive", "quirks": ["NoDaggers"], "variants": [
-      { "difficulty": "Beginner", "hp": 55, "quirks": ["Dumb", "NoDaggers"] },
+    { "name": "Ork", "body": "uruk", "weapon": "Arming Sword", "rarity": "common", "minTier": 2, "style": "Aggressive", "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 55, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 70 },
       { "difficulty": "Expert", "hp": 85 }
     ] },
@@ -121,8 +121,8 @@
       { "difficulty": "Skilled", "hp": 55 },
       { "difficulty": "Expert", "hp": 70 }
     ] },
-    { "name": "Goblin Halberdier", "body": "goblin", "weapon": "Halberd", "rarity": "common", "maxTier": 2, "style": "Tricky", "engageReach": 2.2, "quirks": ["NoDaggers"], "variants": [
-      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
+    { "name": "Goblin Halberdier", "body": "goblin", "weapon": "Halberd", "rarity": "common", "maxTier": 2, "style": "Tricky", "engageReach": 2.2, "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 32 },
       { "difficulty": "Expert", "hp": 38 }
     ] },

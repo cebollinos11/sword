@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, withWeapon, type TuningData } from '../tuning';
-import { attack, createInitialState, createMatch, duelPlacements, hold, wait, walk, type SimState, IDLE_INTENT, MAX_TEAM_SIZE, NO_MODS, runDuel, storedMods, stepMatch, throwTimings, type Intent, type MatchState } from '../sim';
+import { attack, createInitialState, createMatch, duelPlacements, hold, wait, walk, type SimState, IDLE_INTENT, MAX_TEAM_SIZE, NO_MODS, runDuel, storedMods, stepMatch, throwTimings, withThrowable, type Intent, type MatchState } from '../sim';
 import { aiDifficulty, createAiController, FLOOR_DIFFICULTY, lineupAis, lineupMatch, runControllers, scriptedController, type Controller, type Lineup } from '../controllers';
 import { resolveTroop } from '../sim/delver';
 import { isPoolAiMemory, isQuirkList, MAX_QUIRKS, parseNetMessage, PROTOCOL_VERSION } from './messages';
@@ -556,6 +556,21 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
       { ...good, throwPlan: omit(plan, 'react') },
       { ...good, throwPlan: 'yes' },
     ]);
+  });
+
+  it("a Spear it means to sidestep (throwPlan.side), and the thrower's Throwable as seen", () => {
+    const catcher: TuningData = { ...tuning, ai: { ...tuning.ai, aggression: 0, kickRate: 0, throwRate: 0 } };
+    const start = createInitialState(catcher, 1, [{ position: { x: -0.2, z: 0 }, facing: 0 }, { position: { x: 0, z: 8 }, facing: Math.PI }]);
+    const initial = { ...start, fighters: start.fighters.map((f, i) => (i === 0 ? withThrowable(f, 'Throwing Spear', catcher) : f)) };
+    const good = memoryWhen(catcher, initial, createAiController(catcher, sharp), [scriptedController([...wait(10), ...hold(1, { throw: true }), ...wait(200)])], 1, (m) => m.throwPlan !== null, 200);
+    expect(accepted(good)).not.toBeNull();
+    const plan = good.throwPlan as Memory;
+    expect([1, -1]).toContain(plan.side);
+    const seen = good.seen as Memory[];
+    const last = seen[seen.length - 1]!;
+    expect((last.fighters as Memory[])[0]!.throwable).toBe('Throwing Spear');
+    const sighting = (throwable: unknown): Memory => ({ ...good, seen: [...seen.slice(0, -1), { ...last, fighters: (last.fighters as Memory[]).map((f, i) => (i === 0 ? { ...f, throwable } : f)) }] });
+    refuses([{ ...good, throwPlan: { ...plan, side: 0 } }, { ...good, throwPlan: { ...plan, side: '1' } }, sighting(3)]);
   });
 
   it("its own throw's aimError", () => {

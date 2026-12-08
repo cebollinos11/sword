@@ -8,7 +8,7 @@
  */
 import { checkRunTeams, checkTeams, companionSlot, isNoMods, MAX_TEAM_SIZE, runPick, type MatchFormat, type MatchOptions } from '../sim';
 import { quirkMods, resolveTroop, type ResolvedTroop, type TroopRef } from '../sim/delver';
-import { clampSize, DEFAULT_STYLE, defaultWeaponName, RANDOM_PICK, throwableTuning, THROWING_DAGGERS, type Size, type TuningData } from '../tuning';
+import { clampSize, DEFAULT_STYLE, defaultWeaponName, quirkByName, quirkName, RANDOM_PICK, throwableTuning, THROWING_DAGGERS, type Size, type TuningData } from '../tuning';
 import { createAiController } from './ai';
 import { createAllyAi, createCompanionAi } from './allyAi';
 import type { Controller } from './controller';
@@ -120,8 +120,8 @@ export function checkLineup(tuning: TuningData, lineup: Lineup, players: number,
 function checkQuirks(tuning: TuningData, quirks: readonly string[] | undefined): void {
   if (quirks === undefined) return;
   if (quirks.length === 0) throw new RangeError('An AI with no Quirks names none (leave quirks out)');
-  if (new Set(quirks).size !== quirks.length) throw new RangeError(`An AI names each Quirk once, got ${quirks.join(', ')}`);
-  for (const q of quirks) if (!tuning.ai.quirks[q]) throw new RangeError(`Unknown AI Quirk "${q}" (have: ${Object.keys(tuning.ai.quirks).join(', ') || 'none'})`);
+  if (new Set(quirks.map(quirkName)).size !== quirks.length) throw new RangeError(`An AI names each Quirk once, got ${quirks.join(', ')}`);
+  for (const q of quirks) if (!quirkByName(tuning, q)) throw new RangeError(`Unknown AI Quirk "${q}" (have: ${Object.keys(tuning.ai.quirks).join(', ') || 'none'})`);
 }
 
 /** Throws unless a Battle's Lineup is its Players' slots alone (no AI: the Pool's other slots are the Bubbles'), at most MAX_TEAM_SIZE a Team. */

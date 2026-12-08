@@ -39,6 +39,8 @@ export interface Sighting {
   readonly airStart: number | null;
   /** Its Weapon is in its slot (on its hip or back, for anyone to see). */
   readonly sheathed: boolean;
+  /** The Throwable it carries (anyone can see a Spear or a Fuma on it), when it is not the Throwing Daggers. */
+  readonly throwable?: string;
 }
 
 /** An enemy throw the AI means to Block (`react`) or let be, rolled once per throw. */
@@ -47,6 +49,11 @@ export interface ThrowPlan {
   /** The enemy Throw's `startTick` (identifies one Throw; its dagger's `thrownAt` is on or after it). */
   readonly startTick: number;
   readonly react: boolean;
+  /**
+   * Against a Throwable it cannot Block (`shieldOnly`, without a shield of its own): the side it sidesteps to, across the line from the
+   * thrower (1 its right as it faces the thrower, -1 its left). Absent when it Blocks.
+   */
+  readonly side?: 1 | -1;
 }
 
 /** What the AI saw of every Fighter on one Tick (its own Fighter included, unused). */

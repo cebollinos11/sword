@@ -12,7 +12,7 @@
  * A Skirmish uses the same host Lobby offline, with no guests.
  */
 import type { Size, TuningData } from '../tuning';
-import { RANDOM_PICK, storedSize, THROWING_DAGGERS, tuningDataHash } from '../tuning';
+import { quirkByName, RANDOM_PICK, storedSize, THROWING_DAGGERS, tuningDataHash } from '../tuning';
 import { isArenaName } from '../sim';
 import { resolveTroop, type TroopRef } from '../sim/delver';
 import { PROTOCOL_VERSION, splitTransport, type Channels, type Transport } from '../net';
@@ -395,7 +395,7 @@ export class GuestLobby extends Base implements Lobby {
     if (!isArenaName(t, s.settings.arena) || (s.matchArena !== null && !isArenaName(t, s.matchArena))) return false;
     if (!s.members.every((m) => t.weapons[m.weapon] && knownThrowable(t, m.throwable))) return false;
     return s.teams.flat().every(
-      (seat) => seat.kind !== 'AI' || (t.weapons[seat.weapon] && knownThrowable(t, seat.throwable) && t.ai.difficulties[seat.difficulty] && (seat.style === undefined || seat.style === RANDOM_PICK || t.ai.styles[seat.style]) && (seat.quirks === undefined || seat.quirks.every((q) => t.ai.quirks[q])) && (seat.troop === undefined || knownTroop(t, seat.troop))),
+      (seat) => seat.kind !== 'AI' || (t.weapons[seat.weapon] && knownThrowable(t, seat.throwable) && t.ai.difficulties[seat.difficulty] && (seat.style === undefined || seat.style === RANDOM_PICK || t.ai.styles[seat.style]) && (seat.quirks === undefined || seat.quirks.every((q) => quirkByName(t, q))) && (seat.troop === undefined || knownTroop(t, seat.troop))),
     );
   }
 

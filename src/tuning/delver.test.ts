@@ -145,13 +145,13 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Revenant', ['Pack Hunter', 'Pack Hunter', 'Pack Hunter']],
       ['Uruk', ['Reckless + Slow', 'Reckless + Slow', 'Reckless + Slow']],
       ['Warden', []],
-      ['Goblin', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
-      ['Ork', ['Aggressive + Dumb + NoDaggers', 'Aggressive + NoDaggers', 'Aggressive + NoDaggers']],
+      ['Goblin', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
+      ['Ork', ['Aggressive + Dumb + NoThrow', 'Aggressive + NoThrow', 'Aggressive + NoThrow']],
       ['Ranger', ['Skirmisher', 'Skirmisher', 'Skirmisher']],
       ['Tin Man', ['Defensive + Slow', 'Defensive + Slow', 'Defensive + Slow']],
       ['Croc', ['Aggressive', 'Aggressive', 'Aggressive']],
       ['Vampiress', ['Showoff', 'Showoff', 'Showoff']],
-      ['Goblin Halberdier', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
+      ['Goblin Halberdier', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
       ['Snowman', ['Reckless', 'Reckless', 'Reckless']],
       ['Hamster', ['Showoff', 'Showoff', 'Showoff']],
     ]);
@@ -463,6 +463,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const [beginner, skilled, expert] = parsed.troops[1]!.variants;
     expect([beginner!.quirks, skilled!.quirks, expert!.quirks]).toEqual([['Dumb'], ['Hopper', 'Dumb'], ['Dumb']]);
     expect(parse(withPrefab(1, { quirks: ['Dumb'] }, 0, { quirks: [] })).troops[1]!.variants[0]).not.toHaveProperty('quirks');
+    // The old name NoDaggers reads as NoThrow, and counts as it for the each-once rule.
+    expect(parse(withPrefab(1, {}, 0, { quirks: ['NoDaggers'] })).troops[1]!.variants[0]!.quirks).toEqual(['NoThrow']);
+    expect(() => parse(withPrefab(1, {}, 0, { quirks: ['NoThrow', 'NoDaggers'] }))).toThrow(/quirks\[1\] .*a Quirk not already in the list/);
     // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6) have one; the Warden, a Prefab of its own, has none.
     expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Squire (Skilled)', 'Squire (Expert)', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)']);
   });

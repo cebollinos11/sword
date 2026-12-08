@@ -1,7 +1,7 @@
 /**
  * An AI's Skill: its difficulty preset with every optional part filled in, scaled by its Style and its Quirks.
  */
-import { AI_QUIRK_KEYS, AI_STYLE_KEYS, type AiDifficulty, type AiQuirk, type AiStyle, styleParts, type TuningData } from '../../tuning';
+import { AI_QUIRK_KEYS, AI_STYLE_KEYS, type AiDifficulty, type AiQuirk, type AiStyle, quirkByName, styleParts, type TuningData } from '../../tuning';
 import type { Skill } from './types';
 
 /** Look up a difficulty preset by name in Tuning Data. */
@@ -20,7 +20,7 @@ export function aiStyle(tuning: TuningData, name: string): AiStyle {
 
 /** The Quirk (Tuning Data `ai.quirks`) named `name`; throws naming the known ones for a Quirk Tuning Data lacks. */
 export function aiQuirk(tuning: TuningData, name: string): AiQuirk {
-  const q = tuning.ai.quirks[name];
+  const q = quirkByName(tuning, name);
   if (!q) throw new Error(`Unknown AI Quirk "${name}" (have: ${Object.keys(tuning.ai.quirks).join(', ') || 'none'})`);
   return q;
 }

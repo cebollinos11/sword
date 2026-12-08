@@ -1225,6 +1225,7 @@ function sighting(x: unknown, path: string): void {
   v.bool(o.sheathed, at('sheathed'));
   v.optional(o.size, at('size'), size);
   v.optional(o.windUp, at('windUp'), paceFactor);
+  v.optional(o.throwable, at('throwable'), v.string);
 }
 
 /** An AI Controller's memory (its `save()`): what it saw of every Fighter on its last Ticks, and its plans. */
@@ -1299,6 +1300,7 @@ export function aiMemory(x: unknown, path: string): void {
     tick(t.thrower, at('thrower'));
     tick(t.startTick, at('startTick'));
     v.bool(t.react, at('react'));
+    v.optional(t.side, at('side'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
   });
   v.number(o.aimError, at('aimError'));
   plan('jumpRun', (r, at) => {

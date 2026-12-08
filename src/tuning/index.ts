@@ -719,8 +719,8 @@ export interface AiQuirk {
   readonly body?: RelicEffects;
 }
 
-import { DEFAULT_STYLE } from './style';
-export { DEFAULT_STYLE };
+import { DEFAULT_STYLE, QUIRK_ALIASES, quirkName } from './style';
+export { DEFAULT_STYLE, QUIRK_ALIASES, quirkName };
 
 /** The rule-based AI Controller's behaviour and its difficulty presets. */
 export interface AiTuning {
@@ -1137,6 +1137,11 @@ function parseAi(raw: unknown): AiTuning {
   };
 }
 
+/** The Quirk named `name` (an old name, `QUIRK_ALIASES`, reads as its new one), or undefined when Tuning Data has none of that name. */
+export function quirkByName(tuning: Pick<TuningData, 'ai'>, name: string): AiQuirk | undefined {
+  return Object.hasOwn(tuning.ai.quirks, quirkName(name)) ? tuning.ai.quirks[quirkName(name)] : undefined;
+}
+
 /** `ai.quirks`: name → `{ ai?, body? }` (`AiQuirk`). */
 function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
   const q = record(raw, 'ai.quirks');
@@ -1144,6 +1149,7 @@ function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
     Object.keys(q).map((name) => {
       const where = `ai.quirks.${name}`;
       if (name === RANDOM_PICK) throw new TuningDataError(`${where}: "${RANDOM_PICK}" is not a Quirk name`);
+      if (name in QUIRK_ALIASES) throw new TuningDataError(`${where}: "${name}" is an old name, now "${QUIRK_ALIASES[name]}"`);
       const m = record(q[name], where);
       for (const k of Object.keys(m)) if (k !== 'ai' && k !== 'body') throw new TuningDataError(`${where}.${k}: a Quirk has only an ai part and a body part`);
       let ai: Partial<Record<AiQuirkKey, AiQuirkEntry>> | undefined;

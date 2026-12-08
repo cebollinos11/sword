@@ -99,7 +99,7 @@ Nothing: all four open points were settled on 2026-12-08 (see Decisions).
 - [x] Stage 1: data and Simulation
 - [x] Stage 2: looks and Motions
 - [x] Stage 3: Duel selection
-- [ ] Stage 4: AI
+- [x] Stage 4: AI
 - [ ] Stage 5: Delve and Troops
 - [ ] Stage 6: docs and playtest
 
@@ -168,3 +168,29 @@ Known gaps (for Stage 4):
 - An AI Seat may now carry a Spear or a Fuma, but the AI still throws and answers them by the dagger's rules: it does not keep a Fuma's line clear of allies and tries to Block a Spear with its sword. Stage 4 teaches it.
 
 The slow suite was not run for this Stage, at the user's request; it is to run once every Stage is in.
+
+### Stage 4 result
+
+Built 2026-12-08.
+
+- **Seeing it**: a Sighting carries the Throwable a Fighter carries (`throwable`, absent for daggers: anyone can see a Spear or a Fuma in a hand), so the AI knows what a Wind-up will throw. The online memory validator takes it.
+- **Throwing** (`src/controllers/ai/throwing.ts`): `throwAim` reads the AI's own kind (`ownThrowable`): its speed, gravity and loft, and where its look leaves the hand (`HAND`: the dagger 0.12 m left and 1.65 m up, the Spear 0.27 and 1.55, the Fuma 0.42 and 0.96). `toss`, per kind:
+  - a Throwable that knocks down (the Spear) is thrown at a standing target too, at least at `KNOCKDOWN_STANDING` (0.5) of its throws;
+  - one only a shield Blocks (the Spear and the Fuma) is never thrown at a shield, raised or not, that faces it (not Sheathed);
+  - one that cuts on through Fighters (the Fuma, `pierces`) only down a line no ally stands near (`fumaLine`: within its `radius` plus `FUMA_CLEAR` 0.6 m, from behind it to `FUMA_BEYOND` 6 m past the target, where the ally is and where it will be over Reaction Time), and `FUMA_LINE_BONUS` (2) times as readily with a second enemy along it.
+- **Dodging** (`dodgeThrow`, `src/controllers/ai/defence.ts`): a dagger, or anything with a shield of its own, it Blocks as before. A Spear or a Fuma without a shield it never Blocks: rolled once per throw as before (`defendRate`, then `mistakeRate`), it plans a side (`ThrowPlan.side`: the side of the thrower's aim line it stands on, or the side it circles), and jukes (`sidestep`): from `DODGE_LEAD` (18) Ticks before the Release it reads coming it walks across the line to that side, from the Release it cuts back the other way (off the line a thrower leading its walk aims at), and once it has seen the Throwable out (Reaction Time after it left the hand) it steps away from the side of the path it stands on. It keeps on while the thrower's aim is seen off it. `safeMove` keeps it off a ledge.
+- **Whirlwind answers**: a Spear may answer a Spin (its Knockdown ends it); a Fuma never does.
+- **NoThrow**: the NoDaggers Quirk is now NoThrow (data/ai.json, data/delver.json). The old name still reads everywhere a Quirk is named (`QUIRK_ALIASES`, `quirkName`, `quirkByName`: a Lineup, a Lobby Seat, a Troop, delver.json, which stores it as NoThrow); Tuning Data refuses it as a Quirk's own name.
+- **Tests**: `src/controllers/aiThrowables.test.ts` (an Expert sidesteps a Spear and a Fuma most of the time and raises no Block while one comes, a Beginner less often, Dumb never; a close throw is harder to dodge; a shield Blocks both; it hits a still target with each from 4 to 10 m; a Spear at a standing target; never into a facing shield; a Fuma never down a line with an ally on it, before or past the target; two Fuma-carriers a side never wound an ally; NoThrow and NoDaggers throw nothing), additions to `aiWhirlwind.test.ts`, `tuning.test.ts`, `delver.test.ts`, `net/messages.test.ts`; NoDaggers renamed in the older tests.
+
+Measured (an Expert AI thrower, 7 m, 20 seeds a row; share of throws that hit): Spear: Beginner 65%, Normal 28%, Expert 5%, Dumb 95 to 100%; Fuma: Beginner 55%, Normal 15%, Expert 5%, Dumb 100%. From 4 m a Normal is hit by about half the Spears, from 10 m by 15%.
+
+Deviations from the plan:
+- It dodges by sidestepping only: no Crouch under a Fuma (it flies at chest height from a hand 0.96 m up, so a Crouch does not clear it) and no Jump (a sidestep already clears both; a Jump's landing check would add much for little).
+- The plan kept a shield-facing target off the Spear only; the Fuma is kept off it too, as a shield Blocks it as well and it is the only one carried.
+- "Follows up a Knockdown by closing in" needed nothing new: an enemy lying in a Knockdown is already an opening the AI closes on and swings at.
+
+Numbers to tune (Stage 6): the dodge is strong against an AI thrower, which leads its target's walk; an Expert is hit by about 1 Spear in 20. `DODGE_LEAD`, `KNOCKDOWN_STANDING`, `FUMA_CLEAR`, `FUMA_BEYOND`, `FUMA_LINE_BONUS`.
+
+The slow suite was not run for this Stage, at the user's request.
+
