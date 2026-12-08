@@ -210,8 +210,11 @@ export interface KickTuning {
   readonly rollRiseFrom: number;
   /** Motion Ticks the Get-up after a Recovery Roll plays per Tick (a whole number, 1 or more): 2 stands up twice as fast as a Get-up from lying. */
   readonly rollRiseSpeed: number;
-  /** Degrees a Recovery Roll's path curves back (away from the Fighter's facing) between setting off straight sideways and stopping: it draws an arc. 0: straight; negative: curves forward. */
-  readonly rollArc: number;
+  /**
+   * Radius (m) of the circle a Recovery Roll's path is an arc of: it sets off straight sideways and bends back, away from the Fighter's
+   * facing (a roll long enough would come round a whole circle). Negative bends forward; 0 rolls straight.
+   */
+  readonly rollRadius: number;
   /** Share of its walk a Fighter keeps when it starts a Kick on the ground, carried on as a Slide that eases to a stop (0: it stops dead). */
   readonly carryFactor: number;
   /** Ticks that carried walk (`carryFactor`) takes to ease to a stop. */
@@ -1005,7 +1008,7 @@ function parseKick(raw: unknown): KickTuning {
     rollDistance: positiveNumber(k, 'rollDistance', 'kick'),
     rollRiseFrom: finiteNumber(k, 'rollRiseFrom', 'kick'),
     rollRiseSpeed: wholeTicks(k, 'rollRiseSpeed', 'kick'),
-    rollArc: finiteNumber(k, 'rollArc', 'kick'),
+    rollRadius: finiteNumber(k, 'rollRadius', 'kick'),
     carryFactor: finiteNumber(k, 'carryFactor', 'kick'),
     carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
     lungeDistance: nonNegativeNumber(k, 'lungeDistance', 'kick'),

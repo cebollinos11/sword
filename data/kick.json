@@ -11,7 +11,7 @@
   "rollDistance": 2.4,
   "rollRiseFrom": 0.3,
   "rollRiseSpeed": 2,
-  "rollArc": 45,
+  "rollRadius": 3,
   "carryFactor": 1,
   "carrySlideTicks": 30,
   "lungeDistance": 0.5,

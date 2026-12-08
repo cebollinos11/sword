@@ -264,8 +264,8 @@ function drive(f: FighterState, action: Action, tuning: TuningData): FighterStat
 
 /**
  * The Slide a Recovery Roll starting this Tick (`action`, the Action after it) carries the Fighter on: `kick.rollDistance` to the side it
- * rolls, over its roll Motion, setting off straight sideways and curving `kick.rollArc` degrees back (away from its facing; negative:
- * forward) by its end; undefined on any other Tick.
+ * rolls, over its roll Motion, along an arc of a circle of radius `kick.rollRadius` that sets off straight sideways and bends back, away
+ * from its facing (negative: forward; 0: straight); undefined on any other Tick.
  */
 function rollSlide(f: FighterState, action: Action, tuning: TuningData): FighterState['slide'] {
   if (action.kind !== 'Knockdown' || action.phase !== 'Roll' || (f.action.kind === 'Knockdown' && f.action.phase === 'Roll')) return undefined;
@@ -277,8 +277,8 @@ function rollSlide(f: FighterState, action: Action, tuning: TuningData): Fighter
   const dz = right.z * sign;
   // Which way a positive turn bends (dx, dz) toward: back, -(sin f, cos f), lies on the side where (-dz, dx) points.
   const back = Math.sign(-dz * -Math.sin(f.facing) + dx * -Math.cos(f.facing));
-  const turn = ticks > 1 ? (back * tuning.kick.rollArc * Math.PI) / 180 / (ticks - 1) : 0;
-  return startSlide(dx, dz, tuning.kick.rollDistance, ticks, turn);
+  const curve = tuning.kick.rollRadius === 0 ? 0 : back / tuning.kick.rollRadius;
+  return startSlide(dx, dz, tuning.kick.rollDistance, ticks, curve);
 }
 
 /**
