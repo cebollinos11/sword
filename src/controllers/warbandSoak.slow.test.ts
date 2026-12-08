@@ -62,7 +62,7 @@ import { controllerIntents, type Controller } from "./controller";
 import { promotedNear } from "./allyAi";
 import { createDelverPilot } from "./delverPilot";
 import { lineupAis, type Lineup } from "./lineup";
-import { gauntlet, gauntletControllers, partyLineup } from "./testFixtures";
+import { gauntlet, gauntletControllers, immortalStep, partyLineup } from "./testFixtures";
 import { withImmortalParty } from "../play/driver";
 import type {
   DelverGallery,
@@ -529,7 +529,7 @@ interface RunOptions {
   /** The Tuning (default `runTuning()`), and how many Floors it has (default `FLOORS`). */
   tuning?: TuningData;
   floors?: number;
-  /** An immortal party (test harness only): after each Match step every Team 0 Fighter in the Duel and alive is set back to its max HP. */
+  /** An immortal party (test harness only, `immortalStep`): no blow kills a living Team 0 Fighter, and each is back at its max HP after every Match step. */
   immortal?: boolean;
   /** Called on every Tick with the Match before and after it, and the Tuning. */
   watch?: (at: MatchState, next: MatchState, tuning: TuningData) => void;
@@ -738,8 +738,8 @@ function playRun(name: string, options: RunOptions = {}): RunReport {
     const L = live!;
     const at = m;
     const t0 = performance.now();
-    let next = stepMatch(at, controllerIntents(at.duel, controllers), tuning);
-    if (options.immortal) next = withImmortalParty(next);
+    const intents = controllerIntents(at.duel, controllers);
+    const next = options.immortal ? immortalStep(at, intents, tuning) : stepMatch(at, intents, tuning);
     const ms = performance.now() - t0;
     options.watch?.(at, next, tuning);
     const bound = next.duel.fighters
