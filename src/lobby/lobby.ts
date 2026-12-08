@@ -25,7 +25,7 @@
 import { MATCH_FORMATS, MAX_TEAM_SIZE, nextArenaName, parseGeneratedName, type MatchFormat } from '../sim';
 import type { TroopRef } from '../sim/delver';
 import { FLOOR_DIFFICULTY, MAX_PLAYERS, type Lineup, type LineupSlot, type PlayerNumber } from '../controllers';
-import { applyBattleKnobs, storedSize, type BattleKnobs, type Size, type TuningData } from '../tuning';
+import { applyBattleKnobs, storedSize, THROWING_DAGGERS, type BattleKnobs, type Size, type TuningData } from '../tuning';
 
 /** The most humans a Room holds (and a Match fields). */
 export { MAX_PLAYERS };
@@ -45,6 +45,8 @@ export interface Member {
   readonly body: string;
   /** How tall and thick they are (absent: the standard body). */
   readonly size?: Size;
+  /** Their Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Daggers, docs/plans/throwables.md, Stage 3). */
+  readonly throwable?: string;
   /** Ready to start (guests; the host starts when everyone is). */
   readonly ready: boolean;
 }
@@ -56,9 +58,10 @@ export type Seat =
   /**
    * An AI. `troop` (dev mode sets it, docs/plans/enemy-behaviours.md, Stage 0): in Duels it fights as that Delver Troop, and its difficulty,
    * Style, Quirks, Weapon and Size are ignored meanwhile (kept, for when the Troop is cleared); a Gauntlet or a Battle ignores it. `quirks`
-   * (dev mode sets it, Stage 4): `ai.quirks` names it plays on top of its Style; absent for none.
+   * (dev mode sets it, Stage 4): `ai.quirks` names it plays on top of its Style; absent for none. `throwable`: its Throwable in Duels (absent:
+   * the Throwing Daggers; docs/plans/throwables.md, Stage 3).
    */
-  | { readonly kind: 'AI'; readonly difficulty: string; readonly weapon: string; readonly style?: string; readonly quirks?: readonly string[]; readonly size?: Size; readonly troop?: TroopRef };
+  | { readonly kind: 'AI'; readonly difficulty: string; readonly weapon: string; readonly style?: string; readonly quirks?: readonly string[]; readonly size?: Size; readonly throwable?: string; readonly troop?: TroopRef };
 
 export type SeatKind = Seat['kind'];
 
@@ -106,7 +109,7 @@ export interface LobbyLineup {
 }
 
 export interface NewLobbyOptions {
-  readonly host: { readonly name: string; readonly weapon: string; readonly body: string; readonly size?: Size };
+  readonly host: { readonly name: string; readonly weapon: string; readonly body: string; readonly size?: Size; readonly throwable?: string };
   readonly settings: LobbySettings;
   /** Online: Open Seats for three guests (one beside the host, two opposite; in a Gauntlet two beside the host); offline this AI opposite. */
   readonly online: boolean;
@@ -128,7 +131,7 @@ export function newLobby(o: NewLobbyOptions): LobbyState {
   const online = gauntlet ? [row(host, ...Array.from({ length: MAX_TEAM_SIZE - 1 }, () => OPEN)), row()] : [row(host, OPEN), row(OPEN, OPEN)];
   return {
     settings: o.settings,
-    members: [{ id: 0, name: o.host.name, weapon: o.host.weapon, body: o.host.body, ...(o.host.size && { size: o.host.size }), ready: true }],
+    members: [{ id: 0, name: o.host.name, weapon: o.host.weapon, body: o.host.body, ...(o.host.size && { size: o.host.size }), ...ownThrowable(o.host.throwable), ready: true }],
     teams: o.online ? online : [row(host), row({ kind: 'AI', ...o.ai })],
     generation: 0,
     playing: false,
@@ -274,13 +277,17 @@ export function leave(state: LobbyState, id: number): LobbyState {
 
 const sameSize = (a: Size | undefined, b: Size | undefined): boolean => (a?.height ?? 1) === (b?.height ?? 1) && (a?.thick ?? 1) === (b?.thick ?? 1);
 
+/** `{ throwable }` for a Throwable other than the Throwing Daggers, or nothing (they are what absent means). */
+export const ownThrowable = (throwable: string | undefined): { throwable?: string } => (throwable === undefined || throwable === THROWING_DAGGERS ? {} : { throwable });
+
+/** A Member with `patch` laid over it (a `throwable` given as undefined or THROWING_DAGGERS: back to the Throwing Daggers). */
 export function updateMember(state: LobbyState, id: number, patch: Partial<Omit<Member, 'id'>>): LobbyState {
   const old = member(state, id);
   if (!old) return state;
-  const { size, ...merged } = { ...old, ...patch };
+  const { size, throwable, ...merged } = { ...old, ...patch };
   const kept = storedSize(size);
-  const fresh: Member = kept ? { ...merged, size: kept } : merged;
-  if (fresh.name === old.name && fresh.weapon === old.weapon && fresh.body === old.body && sameSize(fresh.size, old.size) && fresh.ready === old.ready) return state;
+  const fresh: Member = { ...merged, ...(kept ? { size: kept } : {}), ...ownThrowable(throwable) };
+  if (fresh.name === old.name && fresh.weapon === old.weapon && fresh.body === old.body && sameSize(fresh.size, old.size) && fresh.throwable === old.throwable && fresh.ready === old.ready) return state;
   return { ...state, members: state.members.map((m) => (m.id === id ? fresh : m)) };
 }
 
@@ -340,14 +347,18 @@ const memberSize = (state: LobbyState, id: number): { size?: Size } => {
   return size ? { size } : {};
 };
 
+/** `{ throwable }` of Member `id`, or nothing for the Throwing Daggers. */
+const memberThrowable = (state: LobbyState, id: number): { throwable?: string } => ownThrowable(member(state, id)?.throwable);
+
 /**
  * Who fights, read off the Seats team by team (Open and Closed Seats field nobody); in a Gauntlet Team 0's, then MAX_TEAM_SIZE Floor slots.
- * In Duels an AI Seat's Troop goes into its slot.
+ * In Duels an AI Seat's Troop goes into its slot, and each Player's and AI Seat's Throwable into theirs (a Run's and a Battle's are not picked here).
  */
 export function lobbyLineup(state: LobbyState): LobbyLineup {
   const gauntlet = isGauntlet(state);
   // A Battle's Lineup names only its Players: its armies are the Battle's own.
   const battle = isBattle(state);
+  const duels = !gauntlet && !battle;
   const seated = state.members.filter((m) => seatOf(state, m.id));
   const playerOf = (id: number) => seated.findIndex((m) => m.id === id) as PlayerNumber;
   const lineup: LineupSlot[] = [];
@@ -360,9 +371,9 @@ export function lobbyLineup(state: LobbyState): LobbyLineup {
       return;
     }
     for (const s of row) {
-      if (s.kind === 'Player') lineup.push({ team, pilot: { kind: 'Player', player: playerOf(s.member) }, ...memberSize(state, s.member) });
+      if (s.kind === 'Player') lineup.push({ team, pilot: { kind: 'Player', player: playerOf(s.member) }, ...memberSize(state, s.member), ...(duels ? memberThrowable(state, s.member) : {}) });
       // A Seat's Troop only fights in Duels (a Gauntlet's Team 0 AIs are the party's allies).
-      else if (s.kind === 'AI' && !battle) lineup.push({ team, pilot: { kind: 'AI', difficulty: s.difficulty, ...(s.style === undefined ? {} : { style: s.style }), ...(s.quirks === undefined ? {} : { quirks: s.quirks }) }, weapon: s.weapon, ...(s.size && { size: s.size }), ...(s.troop && !gauntlet ? { troop: s.troop } : {}) });
+      else if (s.kind === 'AI' && !battle) lineup.push({ team, pilot: { kind: 'AI', difficulty: s.difficulty, ...(s.style === undefined ? {} : { style: s.style }), ...(s.quirks === undefined ? {} : { quirks: s.quirks }) }, weapon: s.weapon, ...(s.size && { size: s.size }), ...(duels ? ownThrowable(s.throwable) : {}), ...(s.troop && !gauntlet ? { troop: s.troop } : {}) });
     }
   });
   return { lineup, weapons: seated.map((m) => m.weapon), names: seated.map((m) => m.name), bodies: seated.map((m) => m.body), members: seated.map((m) => m.id) };

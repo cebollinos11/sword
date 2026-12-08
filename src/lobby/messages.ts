@@ -13,7 +13,7 @@ export type RefuseLobbyReason = 'RoomFull' | 'TuningDataMismatch' | 'ProtocolMis
 
 export type LobbyMessage =
   /** Guest → host, repeated until the first `lobby` arrives. */
-  | { readonly type: 'join'; readonly protocol: number; readonly tuningHash: string; readonly name: string; readonly weapon: string; readonly body: string; readonly size?: Size }
+  | { readonly type: 'join'; readonly protocol: number; readonly tuningHash: string; readonly name: string; readonly weapon: string; readonly body: string; readonly size?: Size; readonly throwable?: string }
   /** Host → guest: the whole Lobby, the guest's Member id, and the last of its sequence numbers applied. */
   | { readonly type: 'lobby'; readonly state: LobbyState; readonly you: number; readonly ack: number }
   /** Host → guest: turned away. The link closes soon after. */
@@ -26,11 +26,15 @@ export type LobbyMessage =
       readonly weapon: string;
       readonly body: string;
       readonly size?: Size;
+      /** Absent: the Throwing Daggers. */
+      readonly throwable?: string;
       readonly ready: boolean;
       readonly seat: SeatRef | null;
     };
 
 const short = (x: unknown, path: string): string => v.text(x, path, 0, 64);
+/** A name of something in Tuning Data (a Throwable): never empty. */
+const named = (x: unknown, path: string): string => v.text(x, path, 1, 64);
 const size = (x: unknown, path: string): Size => (v.check(isSize(x), path, 'a Size', x), x as Size);
 const REASONS: readonly RefuseLobbyReason[] = ['RoomFull', 'TuningDataMismatch', 'ProtocolMismatch'];
 
@@ -67,6 +71,7 @@ function seat(x: unknown, path: string): void {
       v.optional(o.style, v.at(path, 'style'), short);
       v.optional(o.quirks, v.at(path, 'quirks'), quirkList);
       v.optional(o.size, v.at(path, 'size'), size);
+      v.optional(o.throwable, v.at(path, 'throwable'), named);
       v.optional(o.troop, v.at(path, 'troop'), troopRef);
       return;
     default:
@@ -81,6 +86,7 @@ function member(x: unknown, path: string): void {
   short(o.weapon, v.at(path, 'weapon'));
   short(o.body, v.at(path, 'body'));
   v.optional(o.size, v.at(path, 'size'), size);
+  v.optional(o.throwable, v.at(path, 'throwable'), named);
   v.bool(o.ready, v.at(path, 'ready'));
 }
 
@@ -118,6 +124,7 @@ function lobbyMessage(m: unknown): LobbyMessage {
       short(o.weapon, 'join.weapon');
       short(o.body, 'join.body');
       v.optional(o.size, 'join.size', size);
+      v.optional(o.throwable, 'join.throwable', named);
       break;
     case 'lobby':
       lobbyState(o.state, 'lobby.state');
@@ -133,6 +140,7 @@ function lobbyMessage(m: unknown): LobbyMessage {
       short(o.weapon, 'member.weapon');
       short(o.body, 'member.body');
       v.optional(o.size, 'member.size', size);
+      v.optional(o.throwable, 'member.throwable', named);
       v.bool(o.ready, 'member.ready');
       v.nullable(o.seat, 'member.seat', seatRef);
       break;

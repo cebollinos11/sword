@@ -85,7 +85,7 @@ export function offHandFree(f: FighterState, tuning: TuningData): number {
     case 'Draw':
       return ramp(sheatheTimings(tuning, f.weapon, 'Draw').end - f.motion.tick);
     case 'Throw':
-      return f.sheathed ? 1 : ramp(Math.min(f.motion.tick, throwTimings(tuning, f.weapon).end - f.motion.tick));
+      return f.sheathed ? 1 : ramp(Math.min(f.motion.tick, throwTimings(tuning, f).end - f.motion.tick));
     default:
       return f.sheathed ? 1 : 0;
   }

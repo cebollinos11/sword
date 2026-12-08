@@ -8,7 +8,7 @@
  */
 import { checkRunTeams, checkTeams, companionSlot, isNoMods, MAX_TEAM_SIZE, runPick, type MatchFormat, type MatchOptions } from '../sim';
 import { quirkMods, resolveTroop, type ResolvedTroop, type TroopRef } from '../sim/delver';
-import { clampSize, DEFAULT_STYLE, defaultWeaponName, RANDOM_PICK, type Size, type TuningData } from '../tuning';
+import { clampSize, DEFAULT_STYLE, defaultWeaponName, quirkByName, quirkName, RANDOM_PICK, throwableTuning, THROWING_DAGGERS, type Size, type TuningData } from '../tuning';
 import { createAiController } from './ai';
 import { createAllyAi, createCompanionAi } from './allyAi';
 import type { Controller } from './controller';
@@ -41,6 +41,11 @@ export interface LineupSlot {
   readonly weapon?: string;
   /** Its Fighter's Size (default: the standard body). A Player's is the one they picked; an AI's is set in its slot. */
   readonly size?: Size;
+  /**
+   * Its Fighter's Throwable in Duels (a Tuning Data Throwable name; absent: the Throwing Daggers, docs/plans/throwables.md, Stage 3). A Player's
+   * is the one they picked; an AI's is set in its slot. A Gauntlet, a Battle and a Troop's slot ignore it.
+   */
+  readonly throwable?: string;
   /**
    * A Delver Troop this AI fights as (docs/plans/enemy-behaviours.md, Stage 0; Duels only): its Body, Weapon, HP, Size, Mods, Relics,
    * difficulty, Style and Quirks, all from Tuning Data (`resolveTroop`). While set, the Pilot's difficulty, Style and Quirks and the slot's
@@ -101,6 +106,7 @@ export function checkLineup(tuning: TuningData, lineup: Lineup, players: number,
     if (s.pilot.kind === 'AI' && !tuning.ai.difficulties[s.pilot.difficulty]) throw new RangeError(`Unknown AI difficulty "${s.pilot.difficulty}"`);
     if (s.pilot.kind === 'AI' && s.pilot.style !== undefined && s.pilot.style !== RANDOM_PICK && !tuning.ai.styles[s.pilot.style]) throw new RangeError(`Unknown AI Style "${s.pilot.style}"`);
     if (s.pilot.kind === 'AI' && s.weapon !== undefined && !tuning.weapons[s.weapon]) throw new RangeError(`Unknown Weapon "${s.weapon}"`);
+    if (s.throwable !== undefined) throwableTuning(tuning, s.throwable);
     if (s.pilot.kind === 'AI') checkQuirks(tuning, s.pilot.quirks);
     if (s.troop !== undefined) {
       if (s.pilot.kind !== 'AI') throw new RangeError('Only an AI slot fights as a Troop');
@@ -114,8 +120,8 @@ export function checkLineup(tuning: TuningData, lineup: Lineup, players: number,
 function checkQuirks(tuning: TuningData, quirks: readonly string[] | undefined): void {
   if (quirks === undefined) return;
   if (quirks.length === 0) throw new RangeError('An AI with no Quirks names none (leave quirks out)');
-  if (new Set(quirks).size !== quirks.length) throw new RangeError(`An AI names each Quirk once, got ${quirks.join(', ')}`);
-  for (const q of quirks) if (!tuning.ai.quirks[q]) throw new RangeError(`Unknown AI Quirk "${q}" (have: ${Object.keys(tuning.ai.quirks).join(', ') || 'none'})`);
+  if (new Set(quirks.map(quirkName)).size !== quirks.length) throw new RangeError(`An AI names each Quirk once, got ${quirks.join(', ')}`);
+  for (const q of quirks) if (!quirkByName(tuning, q)) throw new RangeError(`Unknown AI Quirk "${q}" (have: ${Object.keys(tuning.ai.quirks).join(', ') || 'none'})`);
 }
 
 /** Throws unless a Battle's Lineup is its Players' slots alone (no AI: the Pool's other slots are the Bubbles'), at most MAX_TEAM_SIZE a Team. */
@@ -133,7 +139,8 @@ function checkBattleTeams(lineup: Lineup): void {
  * Gauntlet how many human Players its party fields (`humans`, which sizes the Warbands) and which Fighters they drive
  * (`players`, whose standing counts at the Stairs), and its traitors, so every peer building the Match from the same Lineup gets the same.
  * Duels never read them, and keep the defaults. A slot with a Troop fields the Troop's Weapon and Size, and its Body, HP and Mods
- * (`troops`, absent when no slot has one, so a Lineup without Troops gives the options it always did).
+ * (`troops`, absent when no slot has one, so a Lineup without Troops gives the options it always did). In Duels each slot's Throwable
+ * (`throwables`, absent when every slot carries the Throwing Daggers).
  */
 export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: readonly string[], options: MatchOptions): MatchOptions {
   const troops = lineup.map((s) => slotTroop(tuning, s));
@@ -143,13 +150,17 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
     const mods = duels && !troops[i] && s.pilot.kind === 'AI' && s.pilot.quirks ? quirkMods(tuning, s.pilot.quirks) : null;
     return mods && !isNoMods(mods) ? mods : null;
   });
+  // A Troop's slot carries its Troop's Throwable (docs/plans/throwables.md, Stage 5), whatever the slot says.
+  const throwables = duels ? lineup.map((s, i) => (troops[i] ? troops[i].throwable : (s.throwable ?? null))) : [];
   const weapons = lineup.map((s, i) => troops[i]?.weapon ?? (s.pilot.kind === 'Player' ? playerWeapons[s.pilot.player] : s.weapon) ?? defaultWeaponName(tuning));
   const gauntlet = options.format === 'Gauntlet';
   const players = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && (!gauntlet || s.team === 0) ? [i] : []));
   // A Run's Team 1 Players are its traitors (docs/plans/delver.md, Stage 8a): each with its own Size, in Lineup order.
   const traitors = gauntlet ? lineup.filter((s) => s.team === 1 && s.pilot.kind === 'Player').map((s) => (s.size ? { size: s.size } : {})) : [];
+  // The Lineup alone says who carries what: any `throwables` in the options given is dropped.
+  const { throwables: _given, ...rest } = options;
   return {
-    ...options,
+    ...rest,
     teams: lineup.map((s) => s.team),
     weapons,
     sizes: lineup.map((s, i) => troops[i]?.size ?? s.size),
@@ -157,6 +168,7 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
     ...(traitors.length > 0 ? { traitors } : {}),
     ...(troops.some((t) => t) ? { troops: troops.map((t) => t && { body: t.body, maxHp: t.maxHp, mods: t.mods }) } : {}),
     ...(fighterMods.some((m) => m) ? { fighterMods } : {}),
+    ...(throwables.some((t) => t !== null && t !== THROWING_DAGGERS) ? { throwables } : {}),
   };
 }
 

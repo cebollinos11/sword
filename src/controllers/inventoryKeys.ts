@@ -1,6 +1,6 @@
 /**
  * The Local Controller's inventory keys (docs/plans/dungeon.md, "Loot and the inventory"), as a pure function. Number keys equip (1 to 3 the
- * Weapons in slots 0 to 2, 4 to 9 the Relics in slots 0 to 5: `dungeon.inventory` sizes 3 and 6), Shift and a number key only selects the item
+ * Weapons in slots 0 to 2, 4 to 9 the Relics in slots 0 to 5: `dungeon.inventory` sizes 3 and 6; 0 the equipped Throwable, which it takes off), Shift and a number key only selects the item
  * (a Weapon equipped is the wielded one, which cannot be dropped, so a carried Weapon is dropped by selecting it this way), X drops the item last
  * selected, I opens the inventory screen (render only, `src/game.ts`), whose clicks and taps ask the same (`inventoryClick`), and whose Use control is
  * the only way to use a Consumable (no key does: a number key on a Consumable's slot asks an `equip` the Simulation refuses). None clashes with the movement, combat or Ctrl keys, and the Escape of the menu.
@@ -19,6 +19,8 @@ export const EQUIP_KEYS: Readonly<Record<string, InventoryRef>> = Object.freeze(
   Digit7: { kind: 'relic', slot: 3 },
   Digit8: { kind: 'relic', slot: 4 },
   Digit9: { kind: 'relic', slot: 5 },
+  // The equipped Throwable (docs/plans/throwables.md, Stage 5): 0 takes it off, back to the Throwing Daggers; Shift+0 then X drops it.
+  Digit0: { kind: 'throwable', slot: 0 },
 });
 
 /** The key that drops the selected item. */

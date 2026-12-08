@@ -5,7 +5,7 @@
  * reconnects. The Match's screens (`DuelScreen`, `BattleMatch`) are made here and handed to the game loop (`FlowHost`).
  */
 import { ARENA_SEED_RANGE, isArenaName } from '../sim';
-import { parseBattleKnobs, storedSize, type BattleKnobs, type Size } from '../tuning';
+import { parseBattleKnobs, storedSize, THROWING_DAGGERS, type BattleKnobs, type Size } from '../tuning';
 import { devMode } from '../devMode';
 import { DELVER_DIFFICULTIES, GuestLobby, HostLobby, type DelverDifficulty, type Lobby, type LobbyState, type NewLobbyOptions } from '../lobby';
 import { BrokerUrlError, hostRoom, joinRoom, parseBrokerUrl, parseRoomInput, RoomError, roomLink, type BrokerOptions, type HostedRoom } from '../net';
@@ -20,6 +20,8 @@ import type { LobbyView, MatchScreen, Shell } from './screen';
 const LOBBY_PUMP_MS = 100;
 
 export const WEAPON_STORAGE_KEY = 'sword.weapon';
+/** Your Throwable picked last (absent or unknown: the Throwing Daggers). */
+const THROWABLE_STORAGE_KEY = 'sword.throwable';
 const ARENA_STORAGE_KEY = 'sword.arena';
 const FORMAT_STORAGE_KEY = 'sword.format';
 const BATTLE_KNOBS_STORAGE_KEY = 'sword.battleKnobs';
@@ -193,7 +195,13 @@ export class LobbyFlow implements LobbyView {
     const arena = random || (savedArena !== null && !gauntlet && arenas.includes(savedArena)) ? savedArena! : gauntlet ? randomMap(tuning, Math.floor(Math.random() * ARENA_SEED_RANGE)) : tuning.arena.match;
     const difficulty = difficulties.includes('Skilled') ? 'Skilled' : difficulties[0]!;
     const settings = { arena, bestOf: 3, ...(gauntlet ? { format: 'Gauntlet' as const } : battleFormat ? { format: 'Battle' as const } : {}), ...(savedBattleKnobs ? { battle: savedBattleKnobs } : {}), ...(savedDelverDifficulty ? { delverDifficulty: savedDelverDifficulty } : {}) };
-    return { host: { name: menu.name, weapon, body: menu.body, ...sizeOf(menu) }, settings, online, ai: { difficulty, weapon: weapons[0]! } };
+    return { host: { name: menu.name, weapon, body: menu.body, ...sizeOf(menu), ...this.savedThrowable() }, settings, online, ai: { difficulty, weapon: weapons[0]! } };
+  }
+
+  /** `{ throwable }` for the Throwable picked last, if Tuning Data still has it and it is not the Throwing Daggers. */
+  private savedThrowable(): { throwable?: string } {
+    const saved = stored(THROWABLE_STORAGE_KEY);
+    return saved !== null && saved !== THROWING_DAGGERS && this.shell.tuning.throwables[saved] ? { throwable: saved } : {};
   }
 
   private adopt(next: Lobby): void {
@@ -258,6 +266,7 @@ export class LobbyFlow implements LobbyView {
     if (l === this.galleryLobby) return;
     const me = s.members.find((m) => m.id === l.me);
     if (me) store(WEAPON_STORAGE_KEY, me.weapon);
+    if (me) store(THROWABLE_STORAGE_KEY, me.throwable ?? THROWING_DAGGERS);
     if (l.isHost) {
       store(ARENA_STORAGE_KEY, s.settings.arena);
       store(FORMAT_STORAGE_KEY, s.settings.format ?? 'Duels');
@@ -396,7 +405,7 @@ export class LobbyFlow implements LobbyView {
         if (this.attempt !== pending) return transport.close();
         this.attempt = null;
         const weapon = this.weapons.find((w) => w === this.savedWeapon) ?? this.weapons[0]!;
-        this.adopt(new GuestLobby(transport, tuning, { name: menu.name, weapon, body: menu.body, ...sizeOf(menu) }));
+        this.adopt(new GuestLobby(transport, tuning, { name: menu.name, weapon, body: menu.body, ...sizeOf(menu), ...this.savedThrowable() }));
         menu.showConnecting('Joining Room', 'Connected. Waiting for the host’s Lobby…', code);
       },
       (e) => this.failed(pending, e),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
+import { DAGGER_RULES } from './throwables';
+import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, quirkByName, quirkName, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
 
 /** A minimal valid raw Tuning Data set (independent of the repo files). */
 function goodRaw() {
@@ -164,7 +165,7 @@ describe('Tuning Data', () => {
 
   it('loads the Dagger Tuning Data and its Throw Motion, and rejects bad Dagger data', () => {
     const t = loadTuningData();
-    expect(t.dagger).toEqual({ count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.05, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 });
+    expect(t.dagger).toEqual({ count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.05, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3, ...DAGGER_RULES });
     expect(t.motions.Throw!.markers.windUpEnd).toBeLessThan(t.motions.Throw!.markers.releaseEnd!);
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, dagger: undefined })).toThrow(/dagger/);
@@ -287,13 +288,24 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
-  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35) and NoDaggers (throwRate and kite 0)', () => {
+  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35) and NoThrow (throwRate and kite 0)', () => {
     const { quirks } = loadTuningData().ai;
-    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoDaggers']);
-    expect(quirks.NoDaggers).toEqual({ ai: { throwRate: 0, kite: 0 } });
+    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow']);
+    expect(quirks.NoThrow).toEqual({ ai: { throwRate: 0, kite: 0 } });
     expect(quirks.Slow).toEqual({ body: { walkSpeed: 0.7, windUp: 1.35 } });
     expect(quirks.Dumb).toEqual({ ai: { defendRate: 0 } });
     expect(quirks.Hopper).toEqual({ ai: { jumpAttackRate: { mul: 4, min: 0.002 }, jumpStep: { mul: 3, min: 0.3 }, jumpEscapeRate: { mul: 2, min: 0.1 }, landingPunish: { mul: 1.5, min: 0.2 }, jumpNav: { min: 10 } } });
+  });
+
+  it('reads the old Quirk name NoDaggers as NoThrow (quirkByName), and refuses it as a name in ai.quirks', () => {
+    const tuning = loadTuningData();
+    expect(quirkName('NoDaggers')).toBe('NoThrow');
+    expect(quirkName('Slow')).toBe('Slow');
+    expect(quirkByName(tuning, 'NoDaggers')).toBe(tuning.ai.quirks.NoThrow);
+    expect(quirkByName(tuning, 'Clumsy')).toBeUndefined();
+    expect(quirkByName(tuning, 'toString')).toBeUndefined();
+    const good = goodRaw();
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, quirks: { NoDaggers: { ai: { throwRate: 0 } } } } })).toThrow(/old name, now "NoThrow"/);
   });
 
   it('parses ai.quirks: an ai part (any difficulty extra, defendRate and jumpNav; a number sets, { mul?, min } adjusts) and a body part (Mods), and refuses the rest', () => {

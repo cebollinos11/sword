@@ -1,9 +1,9 @@
 /**
  * Defence: how it meets an enemy Attack (`planDefence`, `defend`: Block, Duck, Chamber, Outpace, Back), breaking a
- * held Wind-up (`breakHold`), Kicks (`answersKick`) and thrown daggers (`dodgeThrow`).
+ * held Wind-up (`breakHold`), Kicks (`answersKick`) and Throwables (`dodgeThrow`: a Block, or a sidestep from one only a shield Blocks).
  */
-import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, TICK_SECONDS } from '../../sim';
-import { attackDirection, weaponByName } from '../../tuning';
+import { type Action, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
 import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, aimedAt, blend, chance, circling, closeStep, pick, random, randomDirection, swingReach, unit } from './context';
@@ -68,9 +68,10 @@ export function answersKick(ctx: AiContext, kicker: number): boolean {
 }
 
 /**
- * An enemy Throw aimed at it, or its dagger still on its way: turn to the thrower and Block. Whether it
- * does is rolled once per throw (`mistakeRate` says no). A Block already up from before the dagger left the hand does
- * not stop it, so once the dagger is out it lets that go for a Tick and raises it again. Null when there is nothing to Block.
+ * An enemy Throw aimed at it, or its Throwable still on its way: turn to the thrower and Block, or, against one only a shield Blocks (a
+ * Spear or a Fuma: `shieldOnly`) and no shield of its own, sidestep out of its path (`sidestep`): it never Blocks one of those without a
+ * shield. Whether it answers at all is rolled once per throw (`defendRate`; `mistakeRate` says no). A Block already up from before the
+ * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer.
  */
 export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent): Intent | null {
   const { throwRange } = ctx.tuning.ai;
@@ -78,7 +79,10 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
   const aimedThrow = aimed && isThrowThreat(aimed.o.action) ? aimed.o.action : null;
   if (aimed && aimedThrow && (ctx.memory.throwPlan?.thrower !== aimed.i || ctx.memory.throwPlan.startTick !== aimedThrow.startTick)) {
     // Whether it defends at all (`defendRate`, drawing nothing at 1), then whether it errs.
-    ctx.memory.throwPlan = { thrower: aimed.i, startTick: aimedThrow.startTick, react: chance(ctx, ctx.skill.defendRate) && !chance(ctx, ctx.skill.mistakeRate) };
+    const react = chance(ctx, ctx.skill.defendRate) && !chance(ctx, ctx.skill.mistakeRate);
+    // One it cannot Block (the thrower's kind, as anyone can see it in the hand): the side it will step to.
+    const dodges = react && throwableTuning(ctx.tuning, aimed.o.throwable).shieldOnly && shieldOf(ctx, self) === undefined;
+    ctx.memory.throwPlan = { thrower: aimed.i, startTick: aimedThrow.startTick, react, ...(dodges && { side: dodgeSide(ctx, self, aimed.o) }) };
   }
   const plan = ctx.memory.throwPlan;
   if (!plan?.react) return null;
@@ -86,13 +90,75 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
     (d) => d.owner === plan.thrower && d.thrownAt >= plan.startTick && (self.position.x - d.position.x) * d.velocity.x + (self.position.z - d.position.z) * d.velocity.z > 0,
   );
   const onItsWay = coming !== undefined;
-  const aimedNow = aimed !== undefined && aimed.i === plan.thrower && aimedThrow?.startTick === plan.startTick;
   const thrower = enemies.find((e) => e.i === plan.thrower);
+  // Its Throw still coming: a sidestep keeps on even once the thrower's aim is seen off it (it may yet turn to lead it).
+  const throwing = thrower !== undefined && isThrowThreat(thrower.o.action) && thrower.o.action.startTick === plan.startTick;
+  const aimedNow = plan.side !== undefined ? throwing : aimed !== undefined && aimed.i === plan.thrower && aimedThrow?.startTick === plan.startTick;
   if (!thrower || !(onItsWay || aimedNow)) return null;
   const own = self.action;
   const base = aimAt(thrower.o, thrower.flat);
+  if (plan.side !== undefined) return sidestep(ctx, state, self, thrower, plan.side, coming, base);
   if (own.kind === 'Block' && coming && state.tick - own.age < coming.thrownAt) return base;
   return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
+}
+
+/** Against a Throwable it cannot Block, it starts its sidestep once the thrower's Release is at most this many Ticks off (as it reads the Wind-up). */
+const DODGE_LEAD = 18;
+
+/** Off a Throwable's path by less than this (m), it keeps to the side it planned rather than read which side of the path it is on. */
+const DODGE_EDGE = 0.1;
+
+/**
+ * The side it plans to sidestep a Throwable it cannot Block (1 its right as it faces `thrower`, -1 its left): the side of the thrower's
+ * aim line it already stands on, or, standing on it, the side it circles.
+ */
+function dodgeSide(ctx: AiContext, self: FighterState, thrower: Sighting): 1 | -1 {
+  const toward = unit({ x: thrower.position.x - self.position.x, z: thrower.position.z - self.position.z });
+  const off = lineSide(self.position, thrower.position, { x: Math.sin(thrower.facing), z: Math.cos(thrower.facing) }, toward);
+  return Math.abs(off) > DODGE_EDGE ? (off > 0 ? 1 : -1) : ctx.memory.strafe.sign >= 0 ? 1 : -1;
+}
+
+/**
+ * How far (m) `at` stands off the line through `from` along `along`, measured across `toward` (positive to the right of one facing along
+ * `toward`: right = (-toward.z, toward.x), as `blend` steps).
+ */
+function lineSide(at: Vec2, from: Vec2, along: Vec2, toward: Vec2): number {
+  const a = unit(along);
+  const wx = at.x - from.x;
+  const wz = at.z - from.z;
+  const k = wx * a.x + wz * a.z;
+  return (wx - a.x * k) * -toward.z + (wz - a.z * k) * toward.x;
+}
+
+/**
+ * Sidestepping a Throwable it cannot Block, facing the thrower: a juke. From DODGE_LEAD Ticks before the Release it reads coming, it walks
+ * across the line to `side`; from the Release (as it reads it) it cuts back the other way, off the line a thrower leading its walk aims at;
+ * once it has seen the Throwable out (Reaction Time after it left the hand), away from the side of its path it stands on (the way it is
+ * already going while it stands on the path). It raises no Block (none stops it). Before all that, Idle, it holds its ground rather than
+ * walk in (the nearer it stands, the shorter the flight it has to clear), unless it can close and land a blow first (`closesFirst`): it
+ * then carries on (null), as it does in any other Action.
+ */
+function sidestep(ctx: AiContext, state: SimState, self: FighterState, thrower: Enemy, side: 1 | -1, coming: DaggerState | undefined, base: Intent): Intent | null {
+  const action = thrower.o.action;
+  const left = action.kind === 'Throw' && action.phase === 'Wind-up' ? throwTimings(ctx.tuning, state.fighters[thrower.i]!).windUpEnd - thrower.o.motionTick - ctx.reactionTicks : 0;
+  if (left > DODGE_LEAD) return closesFirst(ctx, self, thrower.flat, left) || self.action.kind !== 'Idle' ? null : { ...base, move: ZERO };
+  const toward = unit({ x: thrower.o.position.x - self.position.x, z: thrower.o.position.z - self.position.z });
+  let dir = left > 0 ? side : -side;
+  if (coming !== undefined && state.tick - coming.thrownAt >= ctx.reactionTicks) {
+    const off = lineSide(self.position, coming.position, { x: coming.velocity.x, z: coming.velocity.z }, toward);
+    if (Math.abs(off) > DODGE_EDGE) dir = off > 0 ? 1 : -1;
+  }
+  // No Block: let one go that is up (a shield-less Block only slows it).
+  return { ...base, move: self.air ? ZERO : safeMove(ctx, state, self, blend(toward, 0, dir)) };
+}
+
+/**
+ * Whether, `dist` from a thrower whose Release it reads `left` Ticks off, it stands in its swing reach, or could walk into it and Release a
+ * blow before its juke would have to start (DODGE_LEAD before that Release). Further, walking in only shortens the flight it must clear.
+ */
+function closesFirst(ctx: AiContext, self: FighterState, dist: number, left: number): boolean {
+  const walk = Math.ceil(Math.max(0, dist - swingReach(ctx, self)) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS));
+  return walk === 0 || Math.max(ownTimings(ctx, self, 'Overhead').windUpEnd, walk) + DODGE_LEAD <= left;
 }
 
 /**

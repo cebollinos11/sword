@@ -22,7 +22,7 @@ describe('inventory keys', () => {
   });
 
   it('other keys are not its', () => {
-    for (const code of ['KeyW', 'KeyE', 'KeyQ', 'KeyF', 'KeyR', 'KeyC', 'Space', 'ControlLeft', 'Escape', 'Digit0', INVENTORY_LIST_KEY]) expect(inventoryKey(code, null)).toBeNull();
+    for (const code of ['KeyW', 'KeyE', 'KeyQ', 'KeyF', 'KeyR', 'KeyC', 'Space', 'ControlLeft', 'Escape', INVENTORY_LIST_KEY]) expect(inventoryKey(code, null)).toBeNull();
   });
 
   it('the keys cover the inventory sizes', () => {
@@ -97,7 +97,7 @@ describe('inventory keys', () => {
     const relicSlots = Object.values(EQUIP_KEYS).filter((r) => r.kind === 'relic').map((r) => r.slot);
     expect(relicSlots).toEqual([0, 1, 2, 3, 4, 5]);
     expect(inventoryKey('Digit9', null)).toEqual({ equip: { kind: 'relic', slot: 5 }, selected: { kind: 'relic', slot: 5 } });
-    expect(inventoryKey('Digit0', null)).toBeNull();
+    expect(inventoryKey('Digit0', null)).toEqual({ equip: { kind: 'throwable', slot: 0 }, selected: { kind: 'throwable', slot: 0 } });
     // A ninth slot is reached by a click, and X then drops it.
     const local = new LocalController();
     local.inventoryClick({ kind: 'relic', slot: 8 }, 'equip');

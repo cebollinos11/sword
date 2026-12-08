@@ -5,14 +5,17 @@
  * It cannot be cancelled. The dagger leaves the hand on the first Tick of Release (spent in `step.ts`). The Fighter can still walk (at
  * `dagger.throwWalkFactor`), turn and crouch.
  */
-import { hasShield, weaponByName, weaponMotion, type TuningData } from '../../tuning';
+import { hasShield, throwableTuning, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { AttackPhase, FighterState, ThrowAction } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import type { ActionHandler, ActionStarter, ActionUpdate } from './types';
 
-/** The Motion that animates (and times) a Throw. */
+/** The Motion that animates (and times) a Throwing Dagger's Throw; every other Throwable names its own (`motion`). */
 export const THROW_MOTION = 'Throw';
+
+/** The Motion a Fighter's Throw plays: its Throwable's (`throwables.<kind>.motion`; the daggers' is `THROW_MOTION`). */
+export const throwMotionName = (tuning: TuningData, f: Pick<FighterState, 'throwable'>): string => throwableTuning(tuning, f.throwable).motion;
 
 /** Phase boundaries of a Throw, as Motion playhead Ticks. */
 export interface ThrowTimings {
@@ -24,19 +27,20 @@ export interface ThrowTimings {
   readonly end: number;
 }
 
-/** Phase boundaries of the Throw of a Fighter wielding `weapon` (its Motion override, if any, sets them). */
-export function throwTimings(tuning: TuningData, weapon: string): ThrowTimings {
-  const motion = weaponMotion(tuning, weapon, THROW_MOTION);
-  if (!motion) throw new Error(`No Motion "${THROW_MOTION}" for the Throw`);
+/** Phase boundaries of the Throw of Fighter `f`: its Throwable's Throw Motion, as its Weapon plays it (an override, if any, sets them). */
+export function throwTimings(tuning: TuningData, f: Pick<FighterState, 'weapon' | 'throwable'>): ThrowTimings {
+  const name = throwMotionName(tuning, f);
+  const motion = weaponMotion(tuning, f.weapon, name);
+  if (!motion) throw new Error(`No Motion "${name}" for the Throw`);
   const { windUpEnd, releaseEnd } = motion.markers;
-  if (windUpEnd === undefined || releaseEnd === undefined) throw new Error(`Throw Motion "${THROW_MOTION}" needs windUpEnd and releaseEnd markers`);
+  if (windUpEnd === undefined || releaseEnd === undefined) throw new Error(`Throw Motion "${name}" needs windUpEnd and releaseEnd markers`);
   return { windUpEnd: secondsToTicks(windUpEnd), releaseEnd: secondsToTicks(releaseEnd), end: secondsToTicks(motion.duration) };
 }
 
-const play = (action: ThrowAction, tick: number): ActionUpdate => ({ action, motion: { name: THROW_MOTION, tick } });
+const play = (name: string, action: ThrowAction, tick: number): ActionUpdate => ({ action, motion: { name, tick } });
 
 /**
- * Whether `f` can Throw a Throwing Dagger: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it;
+ * Whether `f` can Throw its Throwable: it has one left, and a free off hand (a dual Weapon, the Twin Swords, fills it;
  * a shield-bearer's holds the shield), which every Fighter has while Sheathed (its Weapon rides its body).
  */
 export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed'>, tuning: TuningData): boolean =>
@@ -45,14 +49,14 @@ export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed'
 /** Pressing throw starts a Throw if `canThrow` (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed. */
 export const startThrow: ActionStarter = (f, intent, ctx) => {
   if (intent.throw !== true || !canThrow(f, ctx.tuning)) return null;
-  return play({ kind: 'Throw', phase: 'Wind-up', startTick: ctx.tick }, 0);
+  return play(throwMotionName(ctx.tuning, f), { kind: 'Throw', phase: 'Wind-up', startTick: ctx.tick }, 0);
 };
-
-const enter = (a: ThrowAction, phase: AttackPhase, tick: number): ActionUpdate => play({ ...a, phase }, tick);
 
 export const updateThrow: ActionHandler<ThrowAction> = (f, intent, ctx) => {
   const a = f.action;
-  const t = throwTimings(ctx.tuning, f.weapon);
+  const t = throwTimings(ctx.tuning, f);
+  const name = throwMotionName(ctx.tuning, f);
+  const enter = (next: ThrowAction, phase: AttackPhase, at: number): ActionUpdate => play(name, { ...next, phase }, at);
   const tick = f.motion.tick;
   switch (a.phase) {
     case 'Wind-up': {
@@ -66,6 +70,6 @@ export const updateThrow: ActionHandler<ThrowAction> = (f, intent, ctx) => {
       return enter(a, tick + 1 >= t.releaseEnd ? 'Recovery' : 'Release', tick + 1);
     case 'Recovery':
       if (tick + 1 >= t.end) return { action: IDLE_ACTION, motion: IDLE_MOTION };
-      return play(a, tick + 1);
+      return play(name, a, tick + 1);
   }
 };

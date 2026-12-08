@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { arenaOf, createInitialState, duelPlacements, fighterPose, IDLE_INTENT, step, TICK_SECONDS, type SimState, type Vec3 } from '../sim';
 import { loadTuningData } from '../tuning';
-import { CENTRE_OF_MASS, DaggerViews, deflectVelocity, placeByCentre, embedAt, embedPosition, heldDagger, holdsDagger, SPIN_TURNS_PER_SECOND, spinAngle } from './daggerView';
+import { CENTRE_OF_MASS, DaggerViews, deflectRandom, deflectVelocity, placeByCentre, embedAt, embedPosition, heldDagger, holdsDagger, SPIN_TURNS_PER_SECOND, spinAngle } from './daggerView';
 
 const tuning = loadTuningData();
 
@@ -36,6 +36,19 @@ describe('a dagger in flight', () => {
     const perSecond = Math.round(1 / TICK_SECONDS);
     expect(spinAngle(perSecond) - spinAngle(0)).toBeCloseTo(2 * Math.PI * SPIN_TURNS_PER_SECOND, 9);
     expect(spinAngle(3, 0.5)).toBeCloseTo((spinAngle(3) + spinAngle(4)) / 2, 9);
+  });
+});
+
+describe('a Blocked Throwable flying off', () => {
+  it('flies off the same way every time the same Block is drawn, and another Block differently', () => {
+    const draw = (r: () => number) => Array.from({ length: 6 }, r);
+    const once = draw(deflectRandom(120, 0, 1));
+    expect(draw(deflectRandom(120, 0, 1))).toEqual(once);
+    expect(draw(deflectRandom(121, 0, 1))).not.toEqual(once);
+    for (const x of once) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(1);
+    }
   });
 });
 

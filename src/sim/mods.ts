@@ -2,7 +2,7 @@
  * A Fighter's Mods: its equipped Relics, and a Player's wielded Weapon's effects (docs/plans/loot-rarity.md), folded into one record (docs/plans/dungeon.md). Every place that reads one of
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
-import { sizedTuning, type TuningData } from '../tuning';
+import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
 import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
@@ -92,10 +92,20 @@ export const MODS_KEYS: readonly RelicEffect[] = RELIC_EFFECTS;
 export const modsOf = (f: Pick<FighterState, 'mods'>): StoredMods => f.mods ?? NO_MODS;
 
 /**
- * How many Throwing Daggers a Fighter holds at most, and starts a Duel with: `dagger.count` and its `mods.daggers` (Bandolier). A shield-bearer
- * carries them too, though it Throws only while Sheathed (`canThrow`).
+ * How many Throwables a Fighter holds at most, and starts a Duel with: its Throwable's `count` (the Throwing Daggers' `dagger.count`) and its
+ * `mods.daggers` (Bandolier: one more of whatever it carries). A shield-bearer carries them too, though it Throws only while Sheathed (`canThrow`).
  */
-export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'weapons'>, f: Pick<FighterState, 'mods'>): number => tuning.dagger.count + modsOf(f).daggers;
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable'>): number => throwableTuning(tuning, f.throwable).count + modsOf(f).daggers;
+
+/**
+ * `f` carrying Throwable `kind` (a name of Tuning Data's; the Throwing Daggers leave `throwable` absent), with a full count of it
+ * (`daggerCapacity`). For a Fighter made for a Duel or a Floor; a Run's swap keeps the count left instead (docs/plans/throwables.md).
+ */
+export function withThrowable(f: FighterState, kind: string, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
+  const { throwable: _old, ...rest } = f;
+  const carried: FighterState = kind === THROWING_DAGGERS ? rest : { ...rest, throwable: throwableTuning(tuning, kind) && kind };
+  return { ...carried, daggers: daggerCapacity(tuning, carried) };
+}
 
 /** The factor a Fighter's ground walk is multiplied by (its `walkSpeed` Mod; 1 without one). */
 export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.walkSpeed ?? 1;

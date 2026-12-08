@@ -10,7 +10,7 @@ import { type AiContext, attacksOf, chance, random, swingReach, unit, world } fr
 import { ownTimings } from './sight';
 import { pathIsSafe, retreat, safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
-import { throwAim } from './throwing';
+import { ownThrowable, throwAim } from './throwing';
 import { chooseDirection, startAttack } from './attack';
 
 /** Beginning a Whirlwind, an enemy this far (m) beyond its own reach (flat) still counts for the spin. */
@@ -173,8 +173,9 @@ export function answerWhirlwind(ctx: AiContext, state: SimState, self: FighterSt
     const { windUpEnd, releaseEnd } = ownTimings(ctx, self, 'Thrust');
     if (windUpEnd + Math.ceil((releaseEnd - windUpEnd) / 2) + ctx.reactionTicks < reachIn) return startAttack(ctx, state.tick, self, o, dist, base, { direction: 'Thrust', timed: true });
   }
-  // A dagger only from an AI that throws at all (`throwRate` above 0: the NoDaggers Quirk sets it to 0).
-  if (ctx.skill.throwRate > 0 && canThrow(self, ctx.tuning) && dist > R + 1 && dist <= ctx.tuning.ai.throwRange && clearLine(ctx, state, self, o) && throwTimings(ctx.tuning, self.weapon).windUpEnd + ctx.reactionTicks < reachIn) {
+  // A Throwable only from an AI that throws at all (`throwRate` above 0: the NoThrow Quirk sets it to 0), and never a Fuma (one that cuts
+  // on through Fighters: it may wound an ally, and only Staggers a spinner). A Spear's Knockdown ends the Spin.
+  if (ctx.skill.throwRate > 0 && canThrow(self, ctx.tuning) && !ownThrowable(ctx, self).pierces && dist > R + 1 && dist <= ctx.tuning.ai.throwRange && clearLine(ctx, state, self, o) && throwTimings(ctx.tuning, self).windUpEnd + ctx.reactionTicks < reachIn) {
     ctx.memory.aimError = 0;
     return { ...base, ...throwAim(ctx, self, o, dist), throw: true };
   }

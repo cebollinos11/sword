@@ -45,7 +45,7 @@
  * Stage 3) every distance to a Bubble's centre is the walk (`walkDistance`: through a Wall is a long way round, Infinity where unreached), a promoted
  * Soldier's Fighter takes its `crowd.maxHp`, and no Player takes over a Soldier. Pure.
  */
-import { bubbleSlots, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TuningData } from '../tuning';
+import { bubbleSlots, sizedTuning, type BattleTuning, type BubbleSlots, type Size, type TroopTuning, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
 import { battlefieldHeight, battlefieldOf, groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
@@ -56,7 +56,7 @@ import { inDuel } from './duel';
 import { groundBelow } from './ground';
 import type { Intent } from './intent';
 import { troopMods } from './delver/troops';
-import { isNoMods, storedMods, type StoredMods } from './mods';
+import { isNoMods, storedMods, withThrowable, type StoredMods } from './mods';
 import type { FighterState, SimState, SoldierRole } from './state';
 import { standingFighter } from './step';
 import { alertWarband, soldierUnaware, warbandUnaware } from './warband';
@@ -259,6 +259,12 @@ function troopModsOf(tuning: TuningData): readonly { readonly mods?: StoredMods 
 }
 
 /**
+ * `f`, a Soldier of `troop` made a Fighter, carrying its Troop's Throwable with a full count of it (docs/plans/throwables.md, Stage 5), before
+ * its Troop's Mods, so a Bandolier among its Relics does not add to it (as for the Throwing Daggers). `f` itself for a Troop of the Throwing Daggers.
+ */
+const troopThrowable = (f: FighterState, troop: Pick<TroopTuning, 'throwable'>, tuning: TuningData): FighterState => (troop.throwable ? withThrowable(f, troop.throwable, tuning) : f);
+
+/**
  * Soldier `s` of `crowd` as a promoted Fighter stands (unbound: the caller binds it): at guard where it stands, facing its heading, with its
  * Team, HP and max HP, its Troop's Weapon and Mods (its Relics folded in), in its own Size, or in `size` (null: the standard body). A Delver traitor
  * takes a Soldier over as this (docs/plans/delver.md, Stage 8a). Pure.
@@ -266,7 +272,8 @@ function troopModsOf(tuning: TuningData): readonly { readonly mods?: StoredMods 
 export function promotedFighter(tuning: TuningData, arena: string, crowd: CrowdState, s: number, size?: Size | null): FighterState {
   const field = battlefieldOf(tuning.battle, arena)!;
   const at = { x: crowd.x[s]!, z: crowd.z[s]! };
-  const f = standingFighter(tuning, arenaOf(tuning, arena), { position: at, y: soldierHeight(field, crowd.surface[s]!, at.x, at.z), facing: crowd.heading[s]! }, troopOf(tuning.battle, crowd, s).weapon, crowd.team[s]!, size === undefined ? soldierSize(crowd, s) : (size ?? undefined));
+  const troop = troopOf(tuning.battle, crowd, s);
+  const f = troopThrowable(standingFighter(tuning, arenaOf(tuning, arena), { position: at, y: soldierHeight(field, crowd.surface[s]!, at.x, at.z), facing: crowd.heading[s]! }, troop.weapon, crowd.team[s]!, size === undefined ? soldierSize(crowd, s) : (size ?? undefined)), troop, tuning);
   const mods = troopModsOf(tuning);
   return { ...f, hp: crowd.hp[s]!, maxHp: crowd.maxHp?.[s] ?? troopOf(tuning.battle, crowd, s).hp, ...(mods[crowd.troop[s] ?? 0] ?? mods[0]!) };
 }
@@ -406,13 +413,14 @@ function bubbleStep(duel: SimState, before: CrowdState, players: number, tick: n
   const fighterOf = (c: CrowdEdit, s: number, size?: Size | null): FighterState => {
     const at = { x: c.x[s]!, z: c.z[s]! };
     const geometry = arenaOf(tuning, duel.arena);
-    const f = standingFighter(tuning, geometry, { position: at, y: soldierHeight(field, c.surface[s]!, at.x, at.z), facing: c.heading[s]! }, troopOf(tuning.battle, c, s).weapon, c.team[s]!, size === undefined ? soldierSize(c, s) : (size ?? undefined));
+    const troop = troopOf(tuning.battle, c, s);
+    const f = troopThrowable(standingFighter(tuning, geometry, { position: at, y: soldierHeight(field, c.surface[s]!, at.x, at.z), facing: c.heading[s]! }, troop.weapon, c.team[s]!, size === undefined ? soldierSize(c, s) : (size ?? undefined)), troop, tuning);
     return { ...f, hp: c.hp[s]!, maxHp: c.maxHp?.[s] ?? troopOf(tuning.battle, c, s).hp };
   };
   /** Fighter `f` (a promoted ally a Player takes over) re-made at guard where it stands, with its HP, in a body of `size`. */
   const resized = (f: FighterState, size: Size | undefined): FighterState => {
     const made = standingFighter(tuning, arenaOf(tuning, duel.arena), { position: f.position, y: f.y, facing: f.facing }, f.weapon, f.team, size);
-    return { ...made, hp: f.hp, maxHp: f.maxHp };
+    return { ...(f.throwable ? withThrowable(made, f.throwable, tuning) : made), hp: f.hp, maxHp: f.maxHp };
   };
   const troopMods = troopModsOf(tuning);
   const modded = (c: CrowdState, s: number) => troopMods[c.troop[s] ?? 0] ?? troopMods[0]!;

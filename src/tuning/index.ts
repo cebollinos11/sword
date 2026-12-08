@@ -13,6 +13,7 @@ import chamberJson from '../../data/chamber.json';
 import kickJson from '../../data/kick.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import daggerJson from '../../data/dagger.json';
+import throwablesJson from '../../data/throwables.json';
 import blockJson from '../../data/block.json';
 import matchJson from '../../data/match.json';
 import gaitJson from '../../data/gait.json';
@@ -42,6 +43,8 @@ import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
+import { DAGGER_RULES, parseThrowables, THROWING_DAGGERS, type ThrowableTuning } from './throwables';
+export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
@@ -255,38 +258,19 @@ export interface WhirlwindTuning {
   readonly unavailableWeapons: readonly string[];
 }
 
-/** The Throwing Dagger (data/dagger.json): ammo, flight, what a Hit does and how long the Slow lasts. Distances in metres, speeds in m/s, times in Ticks, angles in degrees. */
-export interface DaggerTuning {
-  /** Daggers each Fighter carries per Duel. */
-  readonly count: number;
-  /** Launch speed (m/s). */
-  readonly speed: number;
-  /** Gravity on a dagger in flight (m/s²). */
-  readonly gravity: number;
-  /** Upward loft (degrees) added to the thrower's aim. */
-  readonly loft: number;
-  /** Homing: a dagger only turns toward an enemy within this angle (degrees) of its heading... */
-  readonly homingCone: number;
-  /** ...and this distance (m) of it... */
-  readonly homingRange: number;
-  /** ...and by at most this many degrees a second. 0 = it never homes. */
-  readonly homingTurn: number;
-  /** Padding (m) around a dagger's path when it is swept against Hit Zones. */
-  readonly radius: number;
-  /** Ticks in flight before a dagger drops out of the Simulation. */
-  readonly maxTicks: number;
-  /** Damage of a Hit, before the Hit Zone multiplier. */
-  readonly damage: number;
+/**
+ * The Throwing Dagger (data/dagger.json), the default Throwable: its numbers as any Throwable's (its rules are `DAGGER_RULES`), and the
+ * Throw's own settings every Throwable shares (the hold, the walk) and the Slow, which only a dagger leaves.
+ */
+export interface DaggerTuning extends ThrowableTuning {
   /** Share of normal walking speed a Slowed Fighter keeps. */
   readonly slowFactor: number;
   /** Ticks a Slow lasts (a new dagger Hit restarts it). */
   readonly slowTicks: number;
-  /** Share of its walking speed a Fighter keeps while it throws. */
+  /** Share of its walking speed a Fighter keeps while it throws (any Throwable). */
   readonly throwWalkFactor: number;
-  /** Ticks a Throw's Wind-up can be held at its held pose before the dagger leaves the hand by itself. */
+  /** Ticks a Throw's Wind-up can be held at its held pose before it leaves the hand by itself (any Throwable). */
   readonly maxHoldTicks: number;
-  /** How hard a Blocked dagger shakes the defender's sword hand, as a share of a full Block Impact. */
-  readonly blockImpact: number;
 }
 
 /** The coarse regions of the Skeleton a Blade Sweep can hit. */
@@ -735,8 +719,8 @@ export interface AiQuirk {
   readonly body?: RelicEffects;
 }
 
-import { DEFAULT_STYLE } from './style';
-export { DEFAULT_STYLE };
+import { DEFAULT_STYLE, QUIRK_ALIASES, quirkName } from './style';
+export { DEFAULT_STYLE, QUIRK_ALIASES, quirkName };
 
 /** The rule-based AI Controller's behaviour and its difficulty presets. */
 export interface AiTuning {
@@ -783,6 +767,8 @@ export interface TuningData {
   readonly kick: KickTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly dagger: DaggerTuning;
+  /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
+  readonly throwables: Readonly<Record<string, ThrowableTuning>>;
   readonly block: BlockTuning;
   readonly match: MatchTuning;
   /** What a Run keeps across its Floors: the Stairs and the fade, the fires' heal and revive, the Inventory, the loot (docs/plans/delver.md). */
@@ -818,6 +804,17 @@ export interface TuningData {
    */
   readonly size?: { readonly height: number; readonly thick: number; readonly skeleton: SkeletonTuning };
 }
+
+/** A Throwable by name (default: the Throwing Daggers). Throws on an unknown name. */
+export function throwableTuning(tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string = THROWING_DAGGERS): ThrowableTuning {
+  if (name === THROWING_DAGGERS) return tuning.dagger;
+  const t = tuning.throwables[name];
+  if (!t) throw new Error(`Unknown Throwable "${name}"`);
+  return t;
+}
+
+/** Every Throwable's name: the Throwing Daggers first, then data/throwables.json in file order. */
+export const throwableNames = (tuning: Pick<TuningData, 'throwables'>): string[] => [THROWING_DAGGERS, ...Object.keys(tuning.throwables)];
 
 /** The default Weapon: the first in the roster. */
 export function defaultWeaponName(tuning: Pick<TuningData, 'weapons'>): string {
@@ -1068,6 +1065,7 @@ function parseDagger(raw: unknown): DaggerTuning {
     throwWalkFactor: positiveNumber(d, 'throwWalkFactor', 'dagger'),
     maxHoldTicks: wholeTicks(d, 'maxHoldTicks', 'dagger'),
     blockImpact: finiteNumber(d, 'blockImpact', 'dagger'),
+    ...DAGGER_RULES,
   };
 }
 
@@ -1139,6 +1137,11 @@ function parseAi(raw: unknown): AiTuning {
   };
 }
 
+/** The Quirk named `name` (an old name, `QUIRK_ALIASES`, reads as its new one), or undefined when Tuning Data has none of that name. */
+export function quirkByName(tuning: Pick<TuningData, 'ai'>, name: string): AiQuirk | undefined {
+  return Object.hasOwn(tuning.ai.quirks, quirkName(name)) ? tuning.ai.quirks[quirkName(name)] : undefined;
+}
+
 /** `ai.quirks`: name → `{ ai?, body? }` (`AiQuirk`). */
 function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
   const q = record(raw, 'ai.quirks');
@@ -1146,6 +1149,7 @@ function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
     Object.keys(q).map((name) => {
       const where = `ai.quirks.${name}`;
       if (name === RANDOM_PICK) throw new TuningDataError(`${where}: "${RANDOM_PICK}" is not a Quirk name`);
+      if (name in QUIRK_ALIASES) throw new TuningDataError(`${where}: "${name}" is an old name, now "${QUIRK_ALIASES[name]}"`);
       const m = record(q[name], where);
       for (const k of Object.keys(m)) if (k !== 'ai' && k !== 'body') throw new TuningDataError(`${where}.${k}: a Quirk has only an ai part and a body part`);
       let ai: Partial<Record<AiQuirkKey, AiQuirkEntry>> | undefined;
@@ -1439,8 +1443,17 @@ export function parseTuningData(raw: unknown): TuningData {
   const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });
   const ai = parseAi(root.ai);
-  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS);
-  const delver = parseDelver(root.delver, battle.field.size, battle, { weapons: Object.keys(weapons), difficulties: Object.keys(ai.difficulties), styles: Object.keys(ai.styles), quirks: Object.keys(ai.quirks), relics: relics.map((r) => r.name) });
+  const throwables = parseThrowables(root.throwables, Object.keys(motions));
+  const throwableList = throwableNames({ throwables });
+  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList);
+  const delver = parseDelver(root.delver, battle.field.size, battle, {
+    weapons: Object.keys(weapons),
+    difficulties: Object.keys(ai.difficulties),
+    styles: Object.keys(ai.styles),
+    quirks: Object.keys(ai.quirks),
+    relics: relics.map((r) => r.name),
+    throwables: throwableList,
+  });
   // The Dungeon is parsed before the Delver, so the Rarity's per-tier tables are checked against the tier count here.
   const { odds, carried } = dungeon.loot.rarity;
   if (odds.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.odds must have ${delver.tiers} rows (one per delver tier), got ${odds.length}`);
@@ -1458,6 +1471,7 @@ export function parseTuningData(raw: unknown): TuningData {
     kick: parseKick(root.kick),
     whirlwind: parseWhirlwind(root.whirlwind, Object.keys(weapons)),
     dagger: parseDagger(root.dagger),
+    throwables,
     block: {
       facingHalfAngle,
       bladeRadius: positiveNumber(bl, 'bladeRadius', 'block'),
@@ -1565,6 +1579,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     kick: kickJson,
     whirlwind: whirlwindJson,
     dagger: daggerJson,
+    throwables: throwablesJson,
     block: blockJson,
     match: matchJson,
     dungeon: dungeonJson,

@@ -13,6 +13,7 @@ import { checkMap, EDGE_KINDS, fieldClearance, issueBounds, type ClearanceNode, 
 import type { Draft } from '../playtest';
 import { floorTargets, mapTargets, navIssues, probeRoutes, type NavIssue, type NavProbe } from '../navProbe';
 import { AiWalk, walkIssues, type WalkLeg } from '../navWalk';
+import { floorThrowers, throwChecks, throwIssues } from '../throwCheck';
 import { formatQuickCheck, QuickBattle, summarise, type BattleReport } from '../quickCheck';
 import { brushLevels } from '../session';
 import { EDGE_COLOURS, EDGE_LABELS, LEG_COLOURS, LINK_COLOURS } from './overlays';
@@ -299,6 +300,13 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
         return;
       }
       walkTimer = 0;
+      // A Delver Floor's Troops that carry a Spear or a Fuma, each tried for a throw on it (docs/plans/throwables.md, Stage 5).
+      const asked = /^delver(\d+)s(\d+)$/.exec(c.source.name);
+      if (asked && openFloor?.source.name === c.source.name) {
+        const thrown = throwIssues(throwChecks(tuning, c.draft!.arena, start, targets, floorThrowers(tuning, Number(asked[2]), Number(asked[1]))), start);
+        run.issues = [...walkIssues(walk.legs), ...thrown];
+        showIssues();
+      }
       const bad = walk.legs.filter((l) => l.outcome !== 'arrived').length;
       say(`AI walk: ${of} legs, ${bad ? `${bad} did not arrive (the list under the view)` : 'every one arrived'}, in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
       refreshPane();

@@ -178,7 +178,7 @@ describe('Dagger Hit', () => {
 
 describe('Dagger Block', () => {
   // `throwToContact`'s Tick (counted from the throw press) on which the dagger leaves the hand.
-  const release = throwTimings(tuning, Object.keys(tuning.weapons)[0]!).windUpEnd + 1;
+  const release = throwTimings(tuning, { weapon: Object.keys(tuning.weapons)[0]! }).windUpEnd + 1;
   // The victim at 6 m faces the thrower and raises a Block `lead` Ticks after the dagger left the hand (negative: before).
   const facingThrower = (lead: number) => (_s: SimState, n: number): Record<number, Partial<Intent>> => ({ 1: { block: n >= release + lead, face: Math.PI } });
 

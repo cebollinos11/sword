@@ -348,7 +348,7 @@ describe('the Upgrades tab (docs/plans/delver-xp.md, Stage 3)', () => {
     const v = upgradesView(ranked({ Strength: 2 }), tuning, ctx(1000))!;
     expect(v.rows.map((r) => r.name)).toEqual(names);
     expect(v.rows.map((r) => r.index)).toEqual(names.map((_, k) => k));
-    expect(v.rows.map((r) => r.words)).toEqual(['+1 Relic equipped', '+1 Relic slot', '+10% damage', '-10% damage taken', '+10% max HP', '+1 dagger', 'heal 5 HP on a kill']);
+    expect(v.rows.map((r) => r.words)).toEqual(['+1 Relic equipped', '+1 Relic slot', '+10% damage', '-10% damage taken', '+10% max HP', '+1 Throwable', 'heal 5 HP on a kill']);
     for (const r of v.rows) expect(r.icon).toContain('<svg');
     expect(new Set(v.rows.map((r) => r.icon)).size).toBe(names.length);
     expect(row(ranked({ Strength: 2 }), 'Strength').rank).toBe('2 / 5');
@@ -361,7 +361,7 @@ describe('the Upgrades tab (docs/plans/delver-xp.md, Stage 3)', () => {
     expect(next('Strength', 0)).toBe('0% → +10% damage');
     expect(next('Toughness', 1)).toBe('-10% → -19% damage taken');
     expect(next('Vigour', 0)).toBe('0% → +10% max HP');
-    expect(next('Dagger Belt', 1)).toBe('+1 dagger → +2 daggers');
+    expect(next('Dagger Belt', 1)).toBe('+1 Throwable → +2 Throwables');
     expect(next('Bloodthirst', 1)).toBe('heal 5 → 10 HP on a kill');
     expect(next('Relic Slot', 0)).toBe(`${tuning.dungeon.inventory.equippedRelics} → ${tuning.dungeon.inventory.equippedRelics + 1} Relics equipped`);
     expect(next('Pack Slot', 1)).toBe(`${tuning.dungeon.inventory.relics + 1} → ${tuning.dungeon.inventory.relics + 2} Relic slots`);
@@ -465,5 +465,37 @@ describe('the Upgrades tab greys its Buys by the Simulation\'s rule (buyRefusal)
     expect(v.balance).toBe(250);
     expect(v.lock).toBe('Rest at a fire to spend XP');
     expect(v.rows.map((r) => r.cost)).toEqual(t.upgrades.upgrades.map((u) => u.costs[0]));
+  });
+});
+
+describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)', () => {
+  const SPEAR = 'Throwing Spear';
+  const FUMA = 'Fuma Shuriken';
+
+  it('shows the Throwing Daggers equipped, never taken off or dropped, and their count', () => {
+    const v = inventoryView(fighter(), tuning, EXPLORING)!;
+    expect(v.throwable.ref).toEqual({ kind: 'throwable', slot: 0 });
+    expect(v.throwable.item).toMatchObject({ name: 'Throwing Daggers', marked: true, equip: null, drop: null });
+    expect(v.numbers.find((n) => n.label === 'Daggers')!.value).toBe(`${tuning.dagger.count} / ${tuning.dagger.count}`);
+  });
+
+  it('shows an equipped Spear with its Rarity damage, to take off or drop; a Fuma carried in a Relic slot, to equip (a swap)', () => {
+    const f = fighter({ throwable: { name: SPEAR, rarity: 'Rare' }, relics: commons(FUMA), equipped: [] });
+    const v = inventoryView(f, tuning, EXPLORING)!;
+    expect(v.throwable.item).toMatchObject({ name: SPEAR, label: `${SPEAR} · Rare`, marked: true, equip: { label: 'Unequip', available: true }, drop: { label: 'Drop', available: true } });
+    expect(v.throwable.item!.words).toMatch(/knocks down.*only a shield Blocks it.*\+15% damage \(Rare\)/);
+    expect(v.relics[0]!.item).toMatchObject({ name: FUMA, marked: false, equip: { label: 'Equip', available: true }, use: null });
+    expect(v.relics[0]!.item!.words).toMatch(/cuts through everyone in its path/);
+    expect(v.numbers.find((n) => n.label === SPEAR)).toBeDefined();
+  });
+
+  it('greys taking a Throwable off while every Relic slot is taken', () => {
+    const f = fighter({ throwable: commonItem(SPEAR), relics: commons(...Array.from({ length: tuning.dungeon.inventory.relics }, () => 'Whetstone')), equipped: [] });
+    expect(inventoryView(f, tuning, EXPLORING)!.throwable.item!.equip).toEqual({ label: 'Unequip', available: false, reason: 'Relic slots full' });
+  });
+
+  it("labels a Throwable pickup as a Throwable, with its damage and rules", () => {
+    expect(itemInfo(tuning, 'relic', FUMA, 'Common')).toMatchObject({ kind: 'Throwable', damage: tuning.throwables[FUMA]!.damage });
+    expect(pickupInfoLines(tuning, 'relic', SPEAR, 'Legendary')[0]).toBe(`Legendary Throwable · ${tuning.throwables[SPEAR]!.damage} damage`);
   });
 });

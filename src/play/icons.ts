@@ -5,6 +5,7 @@
  * (ADR 0001). A new Relic icon id or Weapon in the Tuning Data needs an entry here: the test names the missing one.
  */
 import * as THREE from 'three';
+import type { ThrowableLook } from '../tuning';
 
 const INK = '#1b1410';
 const STEEL = '#c9d1d9';
@@ -172,6 +173,26 @@ export function weaponIcon(name: string): string {
   return Object.hasOwn(WEAPONS, name) ? WEAPONS[name]! : GENERIC_WEAPON;
 }
 
+/** The Throwables (docs/plans/throwables.md), by look: what a Fighter throws, for the HUD, the menus and the inventory. */
+const THROWABLES: Readonly<Record<ThrowableLook, string>> = {
+  // Three small blades fanned out, points up.
+  dagger: svg(
+    path('M9 4 L12 15 H7 Z', STEEL) + rect(8, 15, 3, 9, BROWN) +
+      path('M16 2 L19 14 H13 Z', STEEL) + rect(14.5, 14, 3, 10, BROWN) +
+      path('M23 4 L26 15 H21 Z', STEEL) + rect(22, 15, 3, 9, BROWN),
+  ),
+  // A long shaft slanting up to a leaf-shaped iron head, a socket where they meet.
+  spear: svg(path('M6 30 L4 28 L21 11 L23 13 Z', BROWN) + path('M21 9 L23 11 L25 13 L20.5 14.5 Z', '#3a3c40') + path('M22 10 L30 2 L26 11.5 Z', STEEL)),
+  // A four-bladed star around a ring, each blade swept back.
+  fuma: svg(
+    path('M16 2 L20 12 L16 13 Z', STEEL) + path('M30 16 L20 20 L19 16 Z', STEEL) + path('M16 30 L12 20 L16 19 Z', STEEL) + path('M2 16 L12 12 L13 16 Z', STEEL) +
+      circle(16, 16, 4.5, '#7d8590') + circle(16, 16, 1.8, INK),
+  ),
+};
+
+/** The SVG of a Throwable, by its look (Tuning Data `throwables.<kind>.look`). */
+export const throwableIcon = (look: ThrowableLook): string => THROWABLES[look];
+
 const textures = new Map<string, THREE.CanvasTexture>();
 
 /**
@@ -182,6 +203,18 @@ const textures = new Map<string, THREE.CanvasTexture>();
 /** The icon id of the Relic or Consumable named `name` ('' when Tuning Data has neither), for `relicIcon`. */
 export const itemIconId = (tuning: { readonly relics: readonly { readonly name: string; readonly icon: string }[]; readonly consumables?: readonly { readonly name: string; readonly icon: string }[] }, name: string): string =>
   (tuning.relics.find((r) => r.name === name) ?? tuning.consumables?.find((c) => c.name === name))?.icon ?? '';
+
+/**
+ * The SVG of the item named `name` that a Relic slot or a pickup may hold: a Throwable's (docs/plans/throwables.md, Stage 5) by its look, else
+ * a Relic's or a Consumable's icon (`itemIconId`, `relicIcon`).
+ */
+export function itemIcon(
+  tuning: Parameters<typeof itemIconId>[0] & { readonly throwables?: Readonly<Record<string, { readonly look: ThrowableLook }>> },
+  name: string,
+): string {
+  const thrown = tuning.throwables && Object.hasOwn(tuning.throwables, name) ? tuning.throwables[name] : undefined;
+  return thrown ? throwableIcon(thrown.look) : relicIcon(itemIconId(tuning, name));
+}
 
 export function iconTexture(svgText: string, px: number): THREE.CanvasTexture {
   const key = `${px}|${svgText}`;

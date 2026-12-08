@@ -76,6 +76,10 @@ export function stockFor(cue: SoundCue): StockPlay | null {
           return play('heavy-hit', 0.8 + 0.4 * cue.strength, { rate: 0.78, wet: 0.22 });
         case 'Dagger':
           return play('hit', 0.45 + 0.3 * cue.strength, { rate: 1.15, wet: 0.18 });
+        case 'Fuma':
+          return play('hit', 0.55 + 0.35 * cue.strength, { rate: 1.05, wet: 0.18 });
+        case 'Spear':
+          return play('heavy-hit', 0.7 + 0.3 * cue.strength, { rate: 0.9, wet: 0.2 });
         case 'Shaft':
         case 'Kick':
           return play('heavy-hit', 0.6 + 0.4 * cue.strength, { wet: 0.18 });
@@ -91,9 +95,11 @@ export function stockFor(cue: SoundCue): StockPlay | null {
       // The cry is the Fighter's Voice (`speechFor`); a fall into Lava hisses under it.
       return cue.cause === 'Lava' ? play('lava', 1, { wet: 0.3 }) : null;
     case 'Clink':
-      return play('armor', 0.6, { rate: 1.25, wet: 0.3 });
+      // A Spear or a Fuma on a shield: the same clank, lower and louder.
+      return cue.look ? play('armor', 0.9, { rate: cue.look === 'spear' ? 0.85 : 1, wet: 0.3 }) : play('armor', 0.6, { rate: 1.25, wet: 0.3 });
     case 'Thunk':
-      return play('arrow-hit', 0.8, { wet: 0.15 });
+      // A Spear's head driven in: deeper and heavier; a Fuma's blade: higher.
+      return play('arrow-hit', cue.look === 'spear' ? 1 : 0.8, { rate: cue.look === 'spear' ? 0.7 : cue.look === 'fuma' ? 1.2 : 1, wet: 0.15 });
     case 'WallStrike':
       return play('armor', 0.5 + 0.5 * cue.strength, { wet: 0.3 });
     case 'Splatter':

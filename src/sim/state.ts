@@ -303,7 +303,12 @@ export interface FighterState {
   readonly offBlade?: BladeTransform;
   /** The kicking (right) leg this Tick, solved from the Skeleton. Last Tick's leg bounds the Kick's sweep, as last Tick's blade bounds the Blade Sweep. */
   readonly kickLeg: KickLeg;
-  /** Throwing Daggers left to throw this Duel; refilled to `dagger.count` when a Duel starts. */
+  /**
+   * The Throwable it carries (Tuning Data `throwables`, docs/plans/throwables.md): absent for the Throwing Daggers, every Fighter's unless
+   * it is given another, so a Fighter with daggers hashes as it always did. Fixed for the Match, or in a Run changed by an equip.
+   */
+  readonly throwable?: string;
+  /** Throwables (of its `throwable` kind) left to throw this Duel; refilled to the kind's `count` (plus its `daggers` Mod) when a Duel starts. */
   readonly daggers: number;
   /**
    * Whether its Weapon is put away in its slot (Sheathed): it walks faster and cannot Attack or Block. It flips at a Sheathe's or Draw's
@@ -426,8 +431,12 @@ export interface BlockImpact {
   readonly tick: number;
 }
 
-/** A Throwing Dagger in flight (ADR 0008). Ordered in `SimState.daggers` by when it was thrown. */
+/** A thrown Throwable in flight (ADR 0008; any kind, docs/plans/throwables.md). Ordered in `SimState.daggers` by when it was thrown. */
 export interface DaggerState {
+  /** Its kind (Tuning Data `throwables`): absent for a Throwing Dagger, so a dagger hashes as it always did. */
+  readonly kind?: string;
+  /** A piercing one's (the Fuma's): the Fighters it has already cut, each once, in the order it reached them. Absent until it cuts one. */
+  readonly struck?: readonly number[];
   /** The Fighter that threw it (it passes through that Fighter). */
   readonly owner: number;
   /** The thrower's team (it passes through the thrower's teammates). */

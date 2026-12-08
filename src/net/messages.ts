@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. */
-export const PROTOCOL_VERSION = 47;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 48: a Run's Throwables (docs/plans/throwables.md, Stage 5). */
+export const PROTOCOL_VERSION = 48;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -309,13 +309,14 @@ export function troopRef(x: unknown, path: string): void {
 }
 export const isTroopRef = (x: unknown): boolean => v.passes(() => troopRef(x, 'troop'));
 
-/** Who fights: per slot a team and a Pilot (a Player, or an AI difficulty and optional Style and Quirks), an optional AI Weapon, Size and Troop. Tuning Data and `checkLineup` judge the rest. */
+/** Who fights: per slot a team and a Pilot (a Player, or an AI difficulty and optional Style and Quirks), an optional AI Weapon, Size, Throwable and Troop. Tuning Data and `checkLineup` judge the rest. */
 function lineupSlot(x: unknown, path: string): void {
   const o = v.object(x, path);
   team(o.team, v.at(path, 'team'));
   const p = v.object(o.pilot, v.at(path, 'pilot'));
   v.optional(o.weapon, v.at(path, 'weapon'), v.string);
   v.optional(o.size, v.at(path, 'size'), size);
+  v.optional(o.throwable, v.at(path, 'throwable'), filled);
   v.optional(o.troop, v.at(path, 'troop'), troopRef);
   if (p.kind === 'Player') player(p.player, v.at(v.at(path, 'pilot'), 'player'));
   else if (p.kind === 'AI') {
@@ -332,7 +333,7 @@ const slot = (x: unknown, path: string) => v.index(x, path, MAX_INVENTORY_SLOTS)
 /** An inventory item named by kind and slot (Intent `equip`, `drop` and `use`). */
 function inventoryRef(x: unknown, path: string): void {
   const o = v.object(x, path);
-  v.oneOf(['weapon', 'relic'], o.kind, v.at(path, 'kind'));
+  v.oneOf(['weapon', 'relic', 'throwable'], o.kind, v.at(path, 'kind'));
   slot(o.slot, v.at(path, 'slot'));
 }
 
@@ -380,6 +381,8 @@ function matchOptions(x: unknown, path: string): void {
   v.optional(o.seed, v.at(path, 'seed'), v.number);
   v.optional(o.spacing, v.at(path, 'spacing'), v.positive);
   v.optional(o.weapons, v.at(path, 'weapons'), weapons);
+  // Each Fighter's Throwable comes from the Lineup (`lineupMatch`), never from the options.
+  v.absent(o.throwables, v.at(path, 'throwables'));
   v.optional(o.teams, v.at(path, 'teams'), teams);
   v.optional(o.arena, v.at(path, 'arena'), filled);
   sessionFormatOnMap(o.format, o.arena, v.at(path, 'format'));
@@ -541,6 +544,7 @@ function fighter(x: unknown, path: string): void {
   team(o.team, at('team'));
   v.number(o.hp, at('hp'));
   v.count(o.daggers, at('daggers'));
+  v.optional(o.throwable, at('throwable'), v.string);
   v.bool(o.sheathed, at('sheathed'));
   v.string(o.weapon, at('weapon'));
   v.optional(o.size, at('size'), size);
@@ -626,6 +630,8 @@ function inventory(x: unknown, path: string): void {
   const equippedAt = v.at(path, 'equipped');
   equipped.forEach((s, k) => v.index(s, v.at(equippedAt, k), relics.length));
   v.ascending(equipped, v.at(path, 'equipped'));
+  // The equipped Throwable (docs/plans/throwables.md, Stage 5): absent for the Throwing Daggers. Whether it names one is for Tuning Data to say.
+  v.optional(o.throwable, v.at(path, 'throwable'), item);
 }
 
 function event(x: unknown, path: string): void {
@@ -651,6 +657,8 @@ function dagger(x: unknown, path: string): void {
   vec3(o.position, v.at(path, 'position'));
   vec3(o.velocity, v.at(path, 'velocity'));
   tick(o.ticks, v.at(path, 'ticks'));
+  v.optional(o.kind, v.at(path, 'kind'), v.string);
+  v.optional(o.struck, v.at(path, 'struck'), (s, p) => v.arrayOf(s, p, (j, q) => v.count(j, q)));
 }
 
 function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {
@@ -822,12 +830,12 @@ function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void
 /** The most pickups a Floor's list may hold (taken ones stay in it): a resync from a peer asking for more is refused. */
 const MAX_PICKUPS = 256;
 
-/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic or Consumable Item (a Consumable is Common), an owner Fighter or none (shared), where, and whether taken. */
+/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic, Consumable or Throwable Item (a Consumable is Common), an owner Fighter or none (shared), where, and whether taken. */
 function pickup(x: unknown, path: string): Obj {
   const o = v.object(x, path);
   v.count(o.id, v.at(path, 'id'));
   v.nullable(o.owner, v.at(path, 'owner'), (w, p) => v.index(w, p, MAX_TEAM_SIZE));
-  v.oneOf(['weapon', 'relic', 'consumable'], o.kind, v.at(path, 'kind'));
+  v.oneOf(['weapon', 'relic', 'consumable', 'throwable'], o.kind, v.at(path, 'kind'));
   const it = item(o.item, v.at(path, 'item'));
   if (o.kind === 'consumable') v.literal('Common', it.rarity, v.at(v.at(path, 'item'), 'rarity'));
   vec3(o.at, v.at(path, 'at'));
@@ -1013,6 +1021,13 @@ function matchState(x: unknown, path: string): MatchState {
   });
   // A Duel's own Mods for a Fighter without a Troop (Stage 5: a plain AI Seat's Quirks): one entry per Fighter, absent when none has any.
   v.optional(config.fighterMods, c('fighterMods'), (m, p) => fighterMods(m, p, config));
+  // A Duel's Throwables (docs/plans/throwables.md, Stage 3): one entry per Fighter, null for the Throwing Daggers, absent when every one is.
+  v.optional(config.throwables, c('throwables'), (t, p) => {
+    v.literal('Duels', config.format, `${p}, against the config's format`);
+    const list = v.arrayOf(t, p, (k, q) => v.nullable(k, q, filled));
+    v.length(list, p, fighters, fighters);
+    v.check(list.some((e) => e !== null), p, 'absent when every entry is null', t);
+  });
   v.length(config.weapons as unknown[], c('weapons'), fighters, fighters);
   v.int(o.matchNumber, at('matchNumber'), 1);
   filled(o.arena, at('arena'));
@@ -1212,6 +1227,7 @@ function sighting(x: unknown, path: string): void {
   v.bool(o.sheathed, at('sheathed'));
   v.optional(o.size, at('size'), size);
   v.optional(o.windUp, at('windUp'), paceFactor);
+  v.optional(o.throwable, at('throwable'), v.string);
 }
 
 /** An AI Controller's memory (its `save()`): what it saw of every Fighter on its last Ticks, and its plans. */
@@ -1286,6 +1302,7 @@ export function aiMemory(x: unknown, path: string): void {
     tick(t.thrower, at('thrower'));
     tick(t.startTick, at('startTick'));
     v.bool(t.react, at('react'));
+    v.optional(t.side, at('side'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
   });
   v.number(o.aimError, at('aimError'));
   plan('jumpRun', (r, at) => {

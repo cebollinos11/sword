@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
-import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, runResultLine, runTime, stairsHint, statsText, xpBalance } from './hud';
+import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -183,5 +183,18 @@ describe('the Stairs hint', () => {
     // An enemy Fighter of no Warband (a traitor's) in play beside the zone.
     const near: MatchState = { ...r, duel: { ...r.duel, fighters: r.duel.fighters.map((f, i) => (i === e ? { ...f, benched: undefined, death: undefined, soldier: undefined, position: { x: c.x + 3, z: c.z }, y: 0 } : f)) } };
     expect(stairsHint(tuning, near, 0)).toBe('Enemies near: the Stairs wait');
+  });
+});
+
+describe('the Throwable pips under the HP bar (docs/plans/throwables.md, Stage 2)', () => {
+  const tuning = loadTuningData();
+  it('show the kind carried: a dagger by default, a Spear or a Fuma drawn as itself', () => {
+    expect(throwableLook(tuning, undefined)).toBe('dagger');
+    expect(throwableLook(tuning, 'Throwing Spear')).toBe('spear');
+    expect(throwableLook(tuning, 'Fuma Shuriken')).toBe('fuma');
+    expect(throwableLook(tuning, 'Boomerang')).toBe('dagger');
+    expect(throwablePipClass('dagger')).toBe('hud-dagger');
+    expect(throwablePipClass('spear')).toBe('hud-dagger spear');
+    expect(throwablePipClass('fuma')).toBe('hud-dagger fuma');
   });
 });

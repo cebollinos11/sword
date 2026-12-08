@@ -145,13 +145,13 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Revenant', ['Pack Hunter', 'Pack Hunter', 'Pack Hunter']],
       ['Uruk', ['Reckless + Slow', 'Reckless + Slow', 'Reckless + Slow']],
       ['Warden', []],
-      ['Goblin', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
-      ['Ork', ['Aggressive + Dumb + NoDaggers', 'Aggressive + NoDaggers', 'Aggressive + NoDaggers']],
+      ['Goblin', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
+      ['Ork', ['Aggressive + Dumb + NoThrow', 'Aggressive + NoThrow', 'Aggressive + NoThrow']],
       ['Ranger', ['Skirmisher', 'Skirmisher', 'Skirmisher']],
       ['Tin Man', ['Defensive + Slow', 'Defensive + Slow', 'Defensive + Slow']],
       ['Croc', ['Aggressive', 'Aggressive', 'Aggressive']],
       ['Vampiress', ['Showoff', 'Showoff', 'Showoff']],
-      ['Goblin Halberdier', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
+      ['Goblin Halberdier', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
       ['Snowman', ['Reckless', 'Reckless', 'Reckless']],
       ['Hamster', ['Showoff', 'Showoff', 'Showoff']],
     ]);
@@ -197,7 +197,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const boss = (i: number) => warbands[i]!.boss!;
     expect(warbands.map((t) => t.boss?.troop)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
     const variantOf = (b: (typeof warbands)[number]['boss']) => troops[b!.prefab]!.variants[b!.variant]!;
-    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: [], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: [], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     expect(troops[boss(0).prefab]!.body).toBe('uruk');
     expect(troops[boss(1).prefab]!.name).toBe('Fencer');
     expect(variantOf(boss(1))).toMatchObject({ name: 'Duelist', hp: 250, difficulty: 'Expert', style: 'Counter', relics: [] });
@@ -463,6 +463,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const [beginner, skilled, expert] = parsed.troops[1]!.variants;
     expect([beginner!.quirks, skilled!.quirks, expert!.quirks]).toEqual([['Dumb'], ['Hopper', 'Dumb'], ['Dumb']]);
     expect(parse(withPrefab(1, { quirks: ['Dumb'] }, 0, { quirks: [] })).troops[1]!.variants[0]).not.toHaveProperty('quirks');
+    // The old name NoDaggers reads as NoThrow, and counts as it for the each-once rule.
+    expect(parse(withPrefab(1, {}, 0, { quirks: ['NoDaggers'] })).troops[1]!.variants[0]!.quirks).toEqual(['NoThrow']);
+    expect(() => parse(withPrefab(1, {}, 0, { quirks: ['NoThrow', 'NoDaggers'] }))).toThrow(/quirks\[1\] .*a Quirk not already in the list/);
     // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6) have one; the Warden, a Prefab of its own, has none.
     expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Squire (Skilled)', 'Squire (Expert)', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)']);
   });
@@ -579,14 +582,20 @@ describe('Delver Tuning Data (data/delver.json)', () => {
 
   it('reads a Prefab\'s rarity (absent: common), and refuses one not a Troop Rarity', () => {
     expect(parse(withPrefab(0, { rarity: 'rare' })).troops[0]!.rarity).toBe('rare');
-    expect(parse(withPrefab(0, { rarity: undefined })).troops[0]!.rarity).toBe('common');
+    expect(parse(withPrefab(0, { rarity: undefined, quirks: ['NoThrow'] })).troops[0]!.rarity).toBe('common');
+    // A common Prefab's Soldiers never throw (docs/plans/throwables.md, Stage 5).
+    expect(() => parse(withPrefab(0, { rarity: undefined }))).toThrow(/delver\.troops\[0\]\.variants\[0\]\.quirks must be the NoThrow Quirk/);
     expect(() => parse(withPrefab(0, { rarity: 'Legendary' }))).toThrow(/delver\.troops\[0\]\.rarity must be a Troop Rarity \(common, uncommon, rare\)/);
   });
 
   it('reads a template row\'s rarity (absent: none), and refuses a bad one or one its tier fields no Prefab of', () => {
     const row = (rarity: unknown) => withGuard([{ troops: [{ skill: 'Beginner', count: 2, rarity }], hpScale: 1 }]);
     const d = raw();
-    d.troops = (d.troops as Record<string, unknown>[]).map((p, i) => ({ ...p, rarity: i === 0 ? 'rare' : 'common' }));
+    // Every Prefab but the first made common, with NoThrow (a common Prefab's Soldiers never throw).
+    const noThrow = (q: unknown) => [...new Set([...((q as string[] | undefined) ?? []), 'NoThrow'])];
+    d.troops = (d.troops as Record<string, unknown>[]).map((p, i) =>
+      i === 0 ? { ...p, rarity: 'rare' } : { ...p, rarity: 'common', quirks: noThrow(p.quirks), variants: (p.variants as Record<string, unknown>[]).map((v) => (v.quirks ? { ...v, quirks: noThrow(v.quirks) } : v)) },
+    );
     // Every bundled row's rarity dropped, then tier 1 asks for one rare row (its guard) and no other.
     const plain = (ts: unknown) => (ts as { troops: Record<string, unknown>[] }[]).map((tp) => ({ ...tp, troops: tp.troops.map(({ rarity: _r, ...row }) => row) }));
     d.warbands = (d.warbands as Record<string, unknown>[]).map((t) => ({ ...t, guard: plain(t.guard), patrol: plain(t.patrol), elite: plain(t.elite ?? []), boss: { ...(t.boss as object), guard: plain((t.boss as { guard: unknown }).guard) } }));

@@ -22,7 +22,7 @@
  * so a whole Match hashes (`hashValue`) and snapshots (`snapshot`) exactly
  * for Rollback.
  */
-import { defaultWeaponName, isStandardSize, storedSize, weaponByName, type ConsumableEffect, type Size, type TuningData } from '../tuning';
+import { defaultWeaponName, isStandardSize, storedSize, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Size, type TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import type { Intent } from './intent';
 import type { SimState } from './state';
@@ -31,7 +31,7 @@ import { isArenaName, nextArenaName } from './arenaGen/named';
 import { runPlayers, stairsTicksNeeded } from './party';
 import type { Dropped, Item } from './inventory';
 import { placeDrop, type DroppedItem, type PickupAt } from './pickups';
-import { isNoMods, MODS_KEYS, setMods, storedMods, type StoredMods } from './mods';
+import { isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
 import { PACE_MODS } from '../tuning';
 import { createRng } from './rng';
 import type { Placement } from './skeleton';
@@ -127,6 +127,12 @@ export interface MatchConfig {
    * Mods, so every other Match's config is as it always was. Duels only. Each entry as a Fighter stores it (`StoredMods`).
    */
   readonly fighterMods?: readonly (StoredMods | null)[];
+  /**
+   * Each Fighter's Throwable in a Duel (docs/plans/throwables.md, Stage 3): a Tuning Data Throwable name, or null for the Throwing Daggers.
+   * Kept across Duels, and laid on its Fighter with a full count at every Duel's start (`initialDuel`). Absent unless some Fighter carries
+   * another than the Throwing Daggers, so every other Match's config is as it always was. Duels only.
+   */
+  readonly throwables?: readonly (string | null)[];
 }
 
 /**
@@ -147,7 +153,9 @@ export interface TraitorSeat {
   readonly size?: Size;
 }
 
-export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troops' | 'fighterMods'>> {
+export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troops' | 'fighterMods' | 'throwables'>> {
+  /** Each Fighter's Throwable in a Duel (a Tuning Data Throwable name; default, null or THROWING_DAGGERS: the Throwing Daggers); Duels only. */
+  readonly throwables?: readonly (string | null | undefined)[];
   /** Each Fighter's Size (default: the standard body). */
   readonly sizes?: readonly (Size | undefined)[];
   /** Each Fighter's Delver Troop in a Duel (default: none); Duels only. Mods equal to NO_MODS may be given, and are dropped. */
@@ -420,11 +428,13 @@ function startPlacements(tuning: TuningData, config: MatchConfig, arena: string)
 
 /**
  * A Duel at its start: every Fighter at its place, at full HP. A Fighter with a Delver Troop (`config.troops`) then takes the Troop's HP, max HP
- * and Mods, as a promoted Soldier does on a Floor (`promotedFighter`: its Throwing Daggers are not moved by them).
+ * and Mods, as a promoted Soldier does on a Floor (`promotedFighter`: its Throwing Daggers are not moved by them). A Fighter with a Throwable
+ * of its own (`config.throwables`) carries a full count of it.
  */
 function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, seed: number): SimState {
-  const duel = createInitialState(tuning, seed, startPlacements(tuning, config, arena), config.weapons, config.teams, arena, config.sizes);
-  const { troops, fighterMods } = config;
+  const placed = createInitialState(tuning, seed, startPlacements(tuning, config, arena), config.weapons, config.teams, arena, config.sizes);
+  const { troops, fighterMods, throwables } = config;
+  const duel = throwables ? { ...placed, fighters: placed.fighters.map((f, i) => (throwables[i] ? withThrowable(f, throwables[i], tuning) : f)) } : placed;
   if (!troops && !fighterMods) return duel;
   return {
     ...duel,
@@ -497,6 +507,17 @@ function fighterModsOf(count: number, given: readonly (StoredMods | null | undef
   return { fighterMods };
 }
 
+/**
+ * `{ throwables }` for the Fighters' Throwables (a missing one, null or THROWING_DAGGERS: the Throwing Daggers), or nothing when every Fighter
+ * carries the Throwing Daggers (so a Match without others has the config it always had). Throws on an unknown Throwable.
+ */
+function throwablesOf(tuning: TuningData, count: number, given: readonly (string | null | undefined)[] | undefined): { throwables?: (string | null)[] } {
+  const own = (t: string | null | undefined) => (t === undefined || t === null || t === THROWING_DAGGERS ? null : t);
+  if (!given?.some((t) => own(t))) return {};
+  if (given.length > count) throw new RangeError(`throwables names ${given.length} Fighters, the Match has ${count}`);
+  return { throwables: Array.from({ length: count }, (_, i) => { const t = own(given[i]); return t && (throwableTuning(tuning, t), t); }) };
+}
+
 /** A Match at Tick 0: Duel 1 (or a Run's first Floor) about to be fought, score 0–0. Throws on an unknown Weapon name or an invalid lineup. */
 export function createMatch(tuning: TuningData, options: MatchOptions): MatchState {
   const format = options.format ?? 'Duels';
@@ -526,8 +547,10 @@ export function createMatch(tuning: TuningData, options: MatchOptions): MatchSta
     ...(options.delverGallery ? { delverGallery: true as const } : {}),
     ...(options.traitors?.length ? { traitors: options.traitors.map((t) => (storedSize(t.size) ? { size: storedSize(t.size)! } : {})) } : {}),
     ...troopsOf(teams.length, options.troops),
+    ...throwablesOf(tuning, teams.length, options.throwables),
   };
   if (config.troops && gauntlet) throw new RangeError('Only Duels field a Delver Troop');
+  if (config.throwables && gauntlet) throw new RangeError("Only Duels pick a Fighter's Throwable (a Run's are its Inventory's)");
   if (gauntlet && options.fighterMods?.some((m) => m && !isNoMods(m))) throw new RangeError("Only Duels give a Fighter its own Mods (a Run's come from its Relics)");
   Object.assign(config, fighterModsOf(teams.length, options.fighterMods, config.troops));
   if (!Number.isInteger(config.humans) || config.humans < 0) throw new RangeError(`humans must be an integer >= 0, got ${config.humans}`);
@@ -595,6 +618,7 @@ function createBattle(tuning: TuningData, options: MatchOptions): MatchState {
   if (options.delverStart !== undefined || options.delverGallery || options.relics?.length) throw new RangeError('Only a Run has a start Floor, the Set Piece Gallery or Relics');
   if (options.troops?.some((t) => t)) throw new RangeError('Only Duels field a Delver Troop');
   if (options.fighterMods?.some((m) => m && !isNoMods(m))) throw new RangeError('Only Duels give a Fighter its own Mods');
+  if (throwablesOf(tuning, teams.length, options.throwables).throwables) throw new RangeError("Only Duels pick a Fighter's Throwable");
   const seed = options.seed ?? 1;
   const arena = options.arena ?? battleArenaName(seed);
   if (!battlefieldOf(tuning.battle, arena)) throw new RangeError(`A Battle is fought on a Battlefield (battle:<seed> or a map of battle.maps), got "${arena}"`);

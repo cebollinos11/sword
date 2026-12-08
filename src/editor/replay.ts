@@ -381,6 +381,9 @@ function parseIntent(raw: unknown, path: string): Intent {
     ...(o.roll === undefined ? {} : { roll: bool(o.roll, `${path}.roll`) }),
     ...(o.kick === undefined ? {} : { kick: bool(o.kick, `${path}.kick`) }),
     ...(o.whirlwind === undefined ? {} : { whirlwind: bool(o.whirlwind, `${path}.whirlwind`) }),
+    ...(o.throw === undefined ? {} : { throw: bool(o.throw, `${path}.throw`) }),
+    ...(o.throwHeld === undefined ? {} : { throwHeld: bool(o.throwHeld, `${path}.throwHeld`) }),
+    ...(o.sheathe === undefined ? {} : { sheathe: bool(o.sheathe, `${path}.sheathe`) }),
   };
 }
 
@@ -388,6 +391,12 @@ function parseIntent(raw: unknown, path: string): Intent {
 function weaponNames(x: unknown, path: string): { weapons?: string[] } {
   if (x === undefined) return {};
   return { weapons: [...v.arrayOf(x, path, (w, p) => v.string(w, p))] };
+}
+
+/** Optional Throwables of a Duel (docs/plans/throwables.md, Stage 3): one per Fighter, a Throwable name or null for the Throwing Daggers. */
+function throwableList(x: unknown, path: string): { throwables?: (string | null)[] } {
+  if (x === undefined) return {};
+  return { throwables: [...v.arrayOf(x, path, (t, p) => v.nullable(t, p, (n, q) => v.string(n, q)))] };
 }
 
 /** Optional teams (0 or 1), one per Fighter. */
@@ -418,6 +427,7 @@ function parseSetup(raw: unknown): ReplaySetup {
         distance: num(c.distance, 'setup.config.distance'),
         interDuelTicks: int(c.interDuelTicks, 'setup.config.interDuelTicks', 1),
         ...weaponNames(c.weapons, 'setup.config.weapons'),
+        ...throwableList(c.throwables, 'setup.config.throwables'),
         ...(c.spacing === undefined ? {} : { spacing: num(c.spacing, 'setup.config.spacing') }),
         ...teamList(c.teams, 'setup.config.teams'),
         arena: c.arena === undefined ? 'circle' : v.string(c.arena, 'setup.config.arena'),

@@ -393,7 +393,7 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
     ctx.memory.feintPlan = feint;
   } else ctx.memory.defencePlan = null;
 
-  // A dagger coming: face the thrower and Block it (raised after the throw began, or it does not count).
+  // A Throwable coming: face the thrower and Block it (raised after the throw began, or it does not count), or sidestep one it cannot Block.
   const dodge = dodgeThrow(ctx, state, self, enemies, aimAt);
   if (dodge) {
     ctx.memory.feintPlan = null;
@@ -452,7 +452,7 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
       // Its shield guard (`guardUp`): played from Idle, which keeps it raised or lowers it to swing.
       return shieldOf(ctx, self) ? null : base;
     case 'Throw':
-      // Its dagger still in the hand: keep the aim on the target as it moves.
+      // Its Throwable still in the hand: keep the aim on the target as it moves.
       return level ? { ...base, ...throwAim(ctx, self, target, dist) } : base;
     default:
       return base; // let go of a Block; finish what it is doing
@@ -476,7 +476,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const kick = kicks(ctx, state, target, dist, toward);
   if (kick) return { ...base, kick: true };
 
-  if (toss(ctx, state, self, target, dist, toward)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
+  if (toss(ctx, state, self, target, dist, toward, m.enemies, m.mates)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
 
   const spin = spinMoment(ctx, state, self, m.focused, m.enemies, m.mates, toward, base);
   if (spin) return spin;

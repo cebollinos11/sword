@@ -99,23 +99,32 @@ export interface ChainKnockdownEvent {
   readonly damage: number;
 }
 
-/** A Throw entered Release: the dagger left the thrower's hand and its count dropped by one. */
+/** A Throw entered Release: the Throwable left the thrower's hand and its count dropped by one. */
 export interface DaggerThrownEvent {
   readonly type: 'DaggerThrown';
   readonly thrower: number;
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
 }
 
-/** A thrown dagger stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
+/** A thrown Throwable stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
 export interface DaggerStuckEvent {
   readonly type: 'DaggerStuck';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
   readonly point: Vec3;
   /** The unit direction it was flying in (for drawing it stuck). */
   readonly direction: Vec3;
 }
 
-/** A thrown dagger Hit a Fighter (not a teammate): damage, a Stagger (unless it lay in Knockdown) and a Slow. */
+/**
+ * A thrown Throwable Hit a Fighter (not a teammate, but for a Fuma's `friendlyFire`): damage, and by its kind's `onHit` a Stagger (unless it lay
+ * in Knockdown) and a Slow (a dagger's), a Knockdown (a Spear's) or a Stagger alone (a Fuma's).
+ */
 export interface DaggerHitEvent {
   readonly type: 'DaggerHit';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
   readonly thrower: number;
   readonly defender: number;
   readonly zone: HitZone;
@@ -124,9 +133,11 @@ export interface DaggerHitEvent {
   readonly damage: number;
 }
 
-/** A thrown dagger reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower): it stops there, nothing else happens. */
+/** A thrown Throwable reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower; a shield, for a kind only a shield Blocks): it stops there, nothing else happens. */
 export interface DaggerBlockedEvent {
   readonly type: 'DaggerBlocked';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
   readonly thrower: number;
   readonly defender: number;
   readonly point: Vec3;

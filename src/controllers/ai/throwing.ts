@@ -1,17 +1,38 @@
 /**
- * Throwing daggers: kiting (`kites`), whether it throws (`toss`) and where it aims (`throwAim`).
+ * Throwing its Throwable (docs/plans/throwables.md, Stage 4): kiting (`kites`), whether it throws (`toss`) and where it aims
+ * (`throwAim`), each by its own kind's numbers and rules. A Throwing Spear (a Knockdown) it throws at a standing target too; a Spear or a
+ * Fuma (only a shield Blocks them) never at a shield facing it; a Fuma (it cuts through everyone, allies too) only down a line clear of
+ * allies, the readier the more enemies stand along it.
  */
 import { canThrow, type FighterState, type Intent, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
-import type { Sighting } from './types';
+import { throwableTuning, type ThrowableLook, type ThrowableTuning } from '../../tuning';
+import type { Ally, Enemy, Sighting } from './types';
 import { AIM_HEIGHT, DEG, DISENGAGE_MARGIN } from './constants';
-import { type AiContext, chance, random, swingReach } from './context';
+import { aimedAt, type AiContext, chance, random, swingReach } from './context';
 import { clearLine } from './team';
+import { shieldOf } from './shield';
 
-/** The dagger leaves the left hand, this far (m) off the thrower's centreline, and flies parallel to its facing. */
-const LEFT_HAND = 0.12;
+/**
+ * Where each look leaves the hand at Release (the left hand, as its Throw Motion poses it: docs/plans/throwables.md, Stage 2): this far (m)
+ * left of the thrower's centreline, and this high (m) above its feet. Each flies parallel to its facing.
+ */
+const HAND: Readonly<Record<ThrowableLook, { readonly left: number; readonly height: number }>> = {
+  dagger: { left: 0.12, height: 1.65 },
+  spear: { left: 0.27, height: 1.55 },
+  fuma: { left: 0.42, height: 0.96 },
+};
 
-/** The height (m) of the throwing hand above the feet at Release. */
-const HAND_HEIGHT = 1.65;
+/** A Throwable whose Hit knocks down (the Spear) it throws at a standing target too, at least at this share of its throws (`throwStanding`). */
+const KNOCKDOWN_STANDING = 0.5;
+
+/** A Fuma's line (it cuts through Fighters) is clear of an ally only this far (m) beyond the Fuma's own reach (`radius`): a body's half width and a step. */
+const FUMA_CLEAR = 0.6;
+
+/** How far (m) past its target it keeps a Fuma's line clear of allies: it flies on through the target. */
+const FUMA_BEYOND = 6;
+
+/** With a second enemy along a Fuma's line, it throws it this many times as readily. */
+const FUMA_LINE_BONUS = 2;
 
 /** It only throws at a target walking away faster than this fraction of its walk speed. */
 const FLEEING = 0.25;
@@ -29,46 +50,86 @@ export function kites(ctx: AiContext, self: FighterState, target: Sighting): boo
   return flat <= swingReach(ctx, target) + DISENGAGE_MARGIN && chance(ctx, ctx.skill.kite);
 }
 
+/** The Throwable `f` carries (the Throwing Daggers unless it carries another). */
+export const ownThrowable = (ctx: AiContext, f: Pick<FighterState, 'throwable'>): ThrowableTuning => throwableTuning(ctx.tuning, f.throwable);
+
 /**
- * Whether to throw a dagger at `target` this Tick: it has daggers left, the target is beyond its reach and
- * within `throwRange`, in line of sight, and was last seen walking away (or, at `throwStanding`, not). At `throwRate`
+ * Whether to throw its Throwable at `target` this Tick: it has one left, the target is beyond its reach and
+ * within `throwRange`, in line of sight, and was last seen walking away (or, at `throwStanding`, not; a Throwable that knocks down at
+ * least at KNOCKDOWN_STANDING). Not a Spear or a Fuma at a shield raised or not that faces it (`shieldOnly`: the shield Blocks it); a Fuma
+ * only down a line no ally stands near (`fumaLine`), FUMA_LINE_BONUS times as readily with another enemy along it. At `throwRate`
  * per Tick, lost at `mistakeRate`. Rolls the aim error for the throw. Draws from the generator only when a throw is possible.
+ * `enemies` and `mates` (as seen) matter only to a Throwable that cuts on through Fighters (`pierces`).
  */
-export function toss(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2): boolean {
+export function toss(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, enemies: readonly Enemy[] = [], mates: readonly Ally[] = []): boolean {
   const { throwRange } = ctx.tuning.ai;
   const { throwRate, mistakeRate } = ctx.skill;
   if (throwRate <= 0 || !canThrow(self, ctx.tuning) || dist <= swingReach(ctx, self) || dist > throwRange) return false;
   // Kiting, it backs off before it throws: from at least half the Disengage margin beyond the target's reach.
   if (ctx.memory.tactic.kite && dist < swingReach(ctx, target) + DISENGAGE_MARGIN / 2) return false;
+  const kind = ownThrowable(ctx, self);
+  // Only a shield Blocks it: never into a shield (raised or not) that faces it.
+  if (kind.shieldOnly && shieldOf(ctx, target) !== undefined && !target.sheathed && aimedAt(target, self)) return false;
   const walkingAway = (target.velocity.x * toward.x + target.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
-  // A target not walking away: only at `throwStanding` (a Skirmisher), rolled once the throw is.
+  // A target not walking away: only at `throwStanding` (a Skirmisher; a Throwable that knocks down, at least KNOCKDOWN_STANDING), rolled once the throw is.
   const standing = walkingAway < FLEEING;
-  if ((standing && ctx.skill.throwStanding <= 0) || !clearLine(ctx, state, self, target)) return false;
-  if (!chance(ctx, throwRate * (1 - mistakeRate))) return false;
-  if (standing && !chance(ctx, ctx.skill.throwStanding)) return false;
+  const throwStanding = kind.onHit === 'knockdown' ? Math.max(ctx.skill.throwStanding, KNOCKDOWN_STANDING) : ctx.skill.throwStanding;
+  if ((standing && throwStanding <= 0) || !clearLine(ctx, state, self, target)) return false;
+  let rate = throwRate;
+  if (kind.pierces) {
+    const line = fumaLine(ctx, self, kind, target, dist, enemies, mates);
+    if (!line.clear) return false;
+    if (line.enemies > 1) rate = Math.min(1, rate * FUMA_LINE_BONUS);
+  }
+  if (!chance(ctx, rate * (1 - mistakeRate))) return false;
+  if (standing && !chance(ctx, throwStanding)) return false;
   ctx.memory.aimError = mistakeRate > 0 ? (random(ctx) * 2 - 1) * AIM_ERROR * mistakeRate : 0;
   return true;
 }
 
 /**
- * The facing and pitch that put a dagger on `target`: aimed at where it will be when the dagger gets there (its
- * last seen walk over Reaction Time, the Wind-up still to run and the flight), from the left hand, with the
- * arc's drop made up and the loft taken off, plus the error rolled for this throw.
+ * A line for a Throwable that cuts on through Fighters (a Fuma), from it to `target` and FUMA_BEYOND past it: `clear` when no ally (where it
+ * is by now, carrying on as seen, or where it was seen) stands within the Throwable's `radius` and FUMA_CLEAR of it, nor behind it within
+ * that much; `enemies`, how many enemies stand that near it (the target among them).
+ */
+export function fumaLine(ctx: AiContext, self: FighterState, kind: ThrowableTuning, target: Sighting, dist: number, enemies: readonly Enemy[], mates: readonly Ally[]): { clear: boolean; enemies: number } {
+  if (dist < 1e-6) return { clear: true, enemies: 1 };
+  const ux = (target.position.x - self.position.x) / dist;
+  const uz = (target.position.z - self.position.z) / dist;
+  const margin = kind.radius + FUMA_CLEAR;
+  const length = dist + FUMA_BEYOND;
+  const near = (x: number, z: number): boolean => {
+    const dx = x - self.position.x;
+    const dz = z - self.position.z;
+    const along = dx * ux + dz * uz;
+    return along > -margin && along < length + margin && Math.abs(dx * uz - dz * ux) <= margin;
+  };
+  const clear = !mates.some(({ o }) => near(o.position.x, o.position.z) || near(o.position.x + o.velocity.x * ctx.reactionTicks, o.position.z + o.velocity.z * ctx.reactionTicks));
+  let count = 0;
+  for (const { o } of enemies) if (o === target || near(o.position.x, o.position.z)) count++;
+  return { clear, enemies: count };
+}
+
+/**
+ * The facing and pitch that put its Throwable on `target`: aimed at where it will be when the Throwable gets there (its
+ * last seen walk over Reaction Time, the Wind-up still to run and the flight, at its kind's speed), from the left hand (where its
+ * look leaves it: HAND), with the arc's drop made up and the loft taken off, plus the error rolled for this throw.
  */
 export function throwAim(ctx: AiContext, self: FighterState, target: Sighting, dist: number): Pick<Intent, 'face' | 'pitch'> {
-  const { speed, gravity, loft } = ctx.tuning.dagger;
-  const windUpEnd = throwTimings(ctx.tuning, self.weapon).windUpEnd;
+  const { speed, gravity, loft, look } = ownThrowable(ctx, self);
+  const hand = HAND[look];
+  const windUpEnd = throwTimings(ctx.tuning, self).windUpEnd;
   const windUp = self.action.kind === 'Throw' ? Math.max(0, windUpEnd - self.motion.tick) : windUpEnd;
   const ticks = ctx.reactionTicks + windUp + dist / speed / TICK_SECONDS;
   const x = target.position.x + target.velocity.x * ticks;
   const z = target.position.z + target.velocity.z * ticks;
   // Aim from the left hand (it sits left of the facing, which is (cos, -sin)); one pass settles the heading.
   const rough = Math.atan2(x - self.position.x, z - self.position.z);
-  const hx = self.position.x + Math.cos(rough) * LEFT_HAND;
-  const hz = self.position.z - Math.sin(rough) * LEFT_HAND;
+  const hx = self.position.x + Math.cos(rough) * hand.left;
+  const hz = self.position.z - Math.sin(rough) * hand.left;
   const flat = Math.max(Math.hypot(x - hx, z - hz), 0.5);
   const flight = flat / speed;
   const crouchDrop = ctx.tuning.fighter.crouchDepth / ctx.tuning.fighter.height;
-  const rise = target.y + AIM_HEIGHT * (target.size?.height ?? 1) * (1 - crouchDrop * target.crouch) - (self.y + HAND_HEIGHT * (self.size?.height ?? 1)) + 0.5 * gravity * flight * flight;
+  const rise = target.y + AIM_HEIGHT * (target.size?.height ?? 1) * (1 - crouchDrop * target.crouch) - (self.y + hand.height * (self.size?.height ?? 1)) + 0.5 * gravity * flight * flight;
   return { face: Math.atan2(x - hx, z - hz) + ctx.memory.aimError, pitch: Math.atan2(rise, flat) - loft * DEG };
 }

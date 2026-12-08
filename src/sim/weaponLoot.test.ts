@@ -9,7 +9,7 @@ const tuning = loadTuningData();
 
 describe("a Run's Weapon loot", () => {
   it('drops every Weapon of the roster, the Flail, the Quarterstaff and the Dagger too, and each a Rarity', () => {
-    const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0 } } } };
+    const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Throwable: 0 } } } };
     const names = new Set<string>();
     for (let seed = 1; seed <= 4; seed++)
       for (let floor = 1; floor <= 9; floor++)

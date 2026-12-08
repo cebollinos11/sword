@@ -1,7 +1,7 @@
 /**
  * The AI check of generated Delver Floors from the command line (`npm run ai-walk`, tools/ai-walk/ai-walk.mjs): for each (seed, Floor), the
  * Floor as a Run deals it (`delverFloor`), its navmesh probed (`navProbe.ts`) and one AI walked to every Hall centre and marker
- * (`navWalk.ts`). It prints one line a Floor and, for a Floor with a problem, each problem and the Map Editor link that opens the Floor and
+ * (`navWalk.ts`), and each Troop it fields that carries a Throwing Spear or a Fuma Shuriken tried for a throw there (`throwCheck.ts`). It prints one line a Floor and, for a Floor with a problem, each problem and the Map Editor link that opens the Floor and
  * walks it again (`?aiwalk=1`), to look at the traces. Pure of the DOM and of clocks: the same arguments print the same report.
  */
 import { loadTuningData } from '../tuning';
@@ -9,6 +9,7 @@ import { delverFloor, onlyPrisoner, onlySetPiece, type SetPieceKind } from '../s
 import { checkMap } from './checks';
 import { floorTargets, navIssues, probeRoutes, type NavIssue } from './navProbe';
 import { walkAll, walkIssues, type AiWalkOptions } from './navWalk';
+import { floorThrowers, throwChecks, throwIssues } from './throwCheck';
 
 export interface AiWalkArgs extends AiWalkOptions {
   readonly seeds: readonly number[];
@@ -57,7 +58,8 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
       const arena = f.field.arena;
       const probe = probeRoutes(arena, tuning, start, targets);
       const legs = walkAll(tuning, arena, start, targets, args);
-      const issues = [...navIssues(arena, tuning, probe, checkMap(f.source, checkTuning).reach), ...walkIssues(legs)];
+      const thrown = throwIssues(throwChecks(tuning, arena, start, targets, floorThrowers(tuning, seed >>> 0, floor)), start);
+      const issues = [...navIssues(arena, tuning, probe, checkMap(f.source, checkTuning).reach), ...walkIssues(legs), ...thrown];
       const outcomes: Record<string, number> = {};
       for (const l of legs) {
         outcomes[l.outcome] = (outcomes[l.outcome] ?? 0) + 1;
