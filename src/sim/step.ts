@@ -425,7 +425,7 @@ function settleBodies(
     // A Fighter frozen by Hit-stop holds where it is: pushed by no one, its Gait and pose as they were.
     if (!inDuel(f) || before[i]!.hitStop) return f;
     const own = fighterTuning(tuning, f);
-    const grounded = settleGround(before[i]!, { ...f, position: positions.get(i)! }, arena, own);
+    const grounded = settleGround(before[i]!, { ...f, position: positions.get(i)! }, arena, own, f.position);
     const landed = before[i]!.air && !grounded.air ? land(before[i]!, grounded, i, fighting, own, emit) : grounded;
     // A body knocked down against a Wall sits up against it rather than lying through it.
     const moved = propAgainstWall(before[i]!, landed, arena, own);

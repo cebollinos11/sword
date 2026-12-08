@@ -195,4 +195,18 @@ describe('Soft Landing', () => {
       expect(phases(landed, press).phases.length).toBeGreaterThan(1);
     }
   });
+
+  it('a body pushed off a ledge by another drops there: the push is no speed (only its own move is)', () => {
+    // Two idle Fighters overlapping by 0.4 m at the tower's east edge (x 4): the push-apart shoves Fighter 1 0.2 m over it.
+    const placements: Placement[] = [
+      { position: { x: 3.6, z: 0 }, facing: 0, y: 2.5 },
+      { position: { x: 3.9, z: 0 }, facing: 0, y: 2.5 },
+    ];
+    const r = runScript(tuning, createInitialState(tuning, 1, placements, [], [0, 1], 'drops'), [[], []], 120);
+    const flying = r.states.map((s) => s.fighters[1]!).find((f) => f.air)!;
+    expect(flying, 'it went off the edge').toBeDefined();
+    expect(Math.hypot(flying.air!.vx, flying.air!.vz)).toBeLessThanOrEqual(tuning.fighter.walkSpeed);
+    const land = r.events.find((e) => e.type === 'Land' && e.fighter === 1)!;
+    expect(r.states[land.tick]!.fighters[1]!.position.x).toBeLessThan(4 + 2 * tuning.fighter.radius);
+  });
 });

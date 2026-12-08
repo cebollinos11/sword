@@ -875,8 +875,11 @@ function printFloor(r: FloorReport): string[] {
 
 // ------------------------------------------------------------------ the full Run, with Bosses
 
-/** The full Run's cap of simulated time (s): 60 minutes. */
-const FULL_SECONDS = 60 * 60;
+/**
+ * The full Run's cap of simulated time (s): 75 minutes. Its party is the pilot and two AI allies, and AI allies size the Warbands too
+ * (two more Soldiers each): the Victory took about 2680 s when only humans counted, and about a quarter longer since.
+ */
+const FULL_SECONDS = 75 * 60;
 const FULL_RUN = "gen:greybox:4242";
 const RANKS = ["plain", "elite", "boss"];
 

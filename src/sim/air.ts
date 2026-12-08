@@ -90,10 +90,12 @@ export function bumpHead<T extends AirBody>(prev: AirBody, f: T, arena: ArenaGeo
  *   - Standing, it follows the Walk Surface under it up a step (`fall.stepUp`) or down one
  *     (`fall.snapDown`), so ramps walk both ways. Where there is no ground within a step, or
  *     ground higher than a step blocks the body (`blockedAt`), or it is off the Arena, it slides along whichever axis has ground,
- *     or stays put. Deeper ground below is a ledge: it goes airborne at the speed it walked off at.
+ *     or stays put. Deeper ground below is a ledge: it goes airborne at the speed it walked off at, measured to `own` (where it moved
+ *     itself this Tick, before the bodies pushed each other apart; default its position): a push from another body is not a speed, so a
+ *     body shoved off a ledge drops there rather than flying off at the shove's length a Tick.
  *   - Airborne, it lands once its feet reach the ground under them; rising, its head stops under a Walk Surface overhead (`bumpHead`).
  */
-export function settleGround<T extends AirBody>(prev: AirBody, rising: T, arena: ArenaGeometry, tuning: TuningData): T {
+export function settleGround<T extends AirBody>(prev: AirBody, rising: T, arena: ArenaGeometry, tuning: TuningData, own: Vec2 = rising.position): T {
   const { stepUp, snapDown } = tuning.fall;
   const f = bumpHead(prev, rising, arena, tuning);
   const reach = Math.max(prev.y, f.y) + stepUp;
@@ -118,8 +120,9 @@ export function settleGround<T extends AirBody>(prev: AirBody, rising: T, arena:
     return { ...rest, position, y: g.y } as T;
   }
   if (g.y >= f.y - snapDown) return { ...rest, position, y: g.y } as T;
-  const vx = (position.x - prev.position.x) / TICK_SECONDS;
-  const vz = (position.z - prev.position.z) / TICK_SECONDS;
+  const walked = position === f.position ? own : position;
+  const vx = (walked.x - prev.position.x) / TICK_SECONDS;
+  const vz = (walked.z - prev.position.z) / TICK_SECONDS;
   return { ...rest, position, air: { vx, vz, vy: 0, peakY: f.y, ticks: 0, jumped: false } } as T;
 }
 
