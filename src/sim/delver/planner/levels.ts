@@ -4,6 +4,7 @@
  */
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
+import { reframeRoom } from './setPieces';
 
 /** Whether Hall `h` at level `lv` keeps its wrap's, split's or pit's floors and door levels within 0 to `levels.max`. */
 function inRange(b: FloorBuilder, h: number, lv: number): boolean {
@@ -52,7 +53,7 @@ export function setLevels(b: FloorBuilder): void {
   b.level = new Array<number>(halls.length).fill(0);
   const level = b.level;
   if (lmax > 0) level[0] = pick(0, SALT.levelBase, lmax + 1);
-  if (!inRange(b, 0, level[0]!)) unwrap(b, 0);
+  if (!inRange(b, 0, level[0]!) && !reframeRoom(b, 0, () => inRange(b, 0, level[0]!))) unwrap(b, 0);
   passages.forEach((p, n) => {
     const parent = p.from;
     const child = p.to;
@@ -68,12 +69,18 @@ export function setLevels(b: FloorBuilder): void {
       }
       return false;
     };
-    let options = [0];
-    const longSide = halls[parent]!.slots[p.fs]!.long || halls[child]!.slots[p.ts]!.long;
-    if (lmax > 0 && !longSide && !raised(parent, dp) && !raised(child, dc) && pick(n, SALT.levelChange, 100) < t.levels.changePercent) {
-      const up = pick(n, SALT.levelUp, 2) === 1 ? 1 : -1;
-      options = [up, -up, 0];
-    }
+    // The level changes this Passage may make: by `changePercent` one up or down, unless a door it meets is raised or on a long side.
+    const optionsNow = (): readonly number[] => {
+      const longSide = halls[parent]!.slots[p.fs]!.long || halls[child]!.slots[p.ts]!.long;
+      if (lmax > 0 && !longSide && !raised(parent, dp) && !raised(child, dc) && pick(n, SALT.levelChange, 100) < t.levels.changePercent) {
+        const up = pick(n, SALT.levelUp, 2) === 1 ? 1 : -1;
+        return [up, -up, 0];
+      }
+      return [0];
+    };
+    const options = optionsNow();
+    // 2026-12-08: a drawn room that cannot settle first tries its other frames (`reframeRoom`), so the Passage meets it at another doorway.
+    if (!settle(options) && reframeRoom(b, child, () => settle(optionsNow()))) return;
     if (!settle(options) && !(unwrap(b, child) && settle(options))) {
       if (isGalWall(parent, dp)) gal[parent] = null;
       else gal[child] = null;
