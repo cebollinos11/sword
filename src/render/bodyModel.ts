@@ -72,6 +72,20 @@ export function preloadBody(body: BodyModelName): Promise<void> {
   return template(body).then(() => undefined);
 }
 
+/**
+ * Fetch every Body model in the background, those in `first` first, `parallel` at a time, so they do not crowd out what the
+ * page needs now (the menu's Arena). Nothing waits on it: a Fighter drawn before its model is in is drawn as its Skeleton
+ * until it arrives, and a model drawn before its turn here is fetched at once.
+ */
+export function preloadBodiesInBackground(first: readonly BodyModelName[], parallel = 2): void {
+  const queue = [...new Set([...first, ...BODY_MODELS])];
+  const next = (): void => {
+    const body = queue.shift();
+    if (body) void preloadBody(body).catch((e: unknown) => console.warn(`Could not load the ${body} Body model`, e)).finally(next);
+  };
+  for (let k = 0; k < parallel; k++) next();
+}
+
 /** A model material at least this metallic is drawn as polished metal rather than matte Lambert. */
 const METAL = 0.5;
 
@@ -170,15 +184,23 @@ export async function loadBodyModel(body: BodyModelName, colour: number, skeleto
     if (!(o instanceof THREE.SkinnedMesh)) return;
     // The model is placed in world space by its bones, far from where its bind-pose bounds say.
     o.frustumCulled = false;
-    const from = o.material as THREE.MeshStandardMaterial;
-    o.material = from.metalness >= METAL
-      ? metalMaterial(from)
-      : new THREE.MeshLambertMaterial({
-          name: from.name,
-          color: from.name.endsWith('_Skirt') ? colour : from.color,
-          map: from.map,
-          side: from.side,
-        });
+    o.material = bodyMaterial(o.material as THREE.MeshStandardMaterial, colour);
   });
   return { root, rig: new BodyRig(root, skeleton) };
+}
+
+/**
+ * What a model's material `from` is drawn as: Lambert, or polished Phong for metal, keeping its texture and its side, its
+ * Team-coloured part (`*_Skirt`) in `colour`. The shader warm-up (`warmUp.ts`) makes its stand-ins through this too, so they
+ * compile the very shaders the models draw with.
+ */
+export function bodyMaterial(from: THREE.MeshStandardMaterial, colour: number): THREE.Material {
+  return from.metalness >= METAL
+    ? metalMaterial(from)
+    : new THREE.MeshLambertMaterial({
+        name: from.name,
+        color: from.name.endsWith('_Skirt') ? colour : from.color,
+        map: from.map,
+        side: from.side,
+      });
 }
