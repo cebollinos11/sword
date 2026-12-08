@@ -359,7 +359,7 @@ export class Renderer {
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);
     this.delverMarks.animate(seconds);
     this.pickupMarks.update(this.pickups, seconds);
-    this.daggers.update(prev, curr, alpha, seconds, poses, arena);
+    this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).

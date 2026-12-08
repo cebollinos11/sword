@@ -17,7 +17,8 @@
     "knockdownSlideTicks": 24,
     "shieldOnly": true,
     "pierces": false,
-    "friendlyFire": false
+    "friendlyFire": false,
+    "look": "spear"
   },
   "Fuma Shuriken": {
     "count": 1,
@@ -35,6 +36,7 @@
     "onHit": "stagger",
     "shieldOnly": true,
     "pierces": true,
-    "friendlyFire": true
+    "friendlyFire": true,
+    "look": "fuma"
   }
 }

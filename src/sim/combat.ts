@@ -335,6 +335,14 @@ function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAft
   if (hp !== k.hp || daggers !== k.daggers) out[killer] = { ...k, hp, daggers };
 }
 
+/** The unit direction along the ground a Throwable flying `velocity` pushes its victim (away from its thrower if it falls straight down). */
+function flightAlong(velocity: Vec3, thrower: FighterState, defender: FighterState): [number, number] {
+  const flat = Math.hypot(velocity.x, velocity.z);
+  if (flat > 0) return [velocity.x / flat, velocity.z / flat];
+  const { dx, dz } = awayFrom(thrower, defender);
+  return [dx, dz];
+}
+
 /**
  * Apply this Tick's Throwable contacts, all judged against the pre-resolution `fighters` (who was Blocking), each by its kind's rules
  * (docs/plans/throwables.md). Blocked by rule (ADR 0008): the defender is in a Block, roughly faces the thrower, and raised that Block on
@@ -384,7 +392,7 @@ export function resolveDaggers(
     if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, wounded.hp, tuning);
     out[c.defender] =
       kind.onHit === 'knockdown'
-        ? pushDown(wounded, d.velocity.x, d.velocity.z, kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
+        ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
         : (hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit)));
   }
   return { fighters: out, spent, struck };

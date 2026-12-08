@@ -1,7 +1,7 @@
 import { companionSlot, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
-import { RARITIES, type DelverTuning, type TuningData } from '../tuning';
+import { RARITIES, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
 import type { Ping } from '../net';
 import { fighterColours } from '../render/fighterView';
@@ -242,6 +242,14 @@ function companionLabel(match: MatchState, tuning: TuningData): string {
 
 const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
 
+/** The look of a Throwable of `kind` (absent: Throwing Daggers); an unknown kind is drawn as a dagger. */
+export function throwableLook(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind: string | undefined): ThrowableLook {
+  return kind === undefined || !(kind in tuning.throwables) ? 'dagger' : throwableTuning(tuning, kind).look;
+}
+
+/** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star. */
+export const throwablePipClass = (look: ThrowableLook): string => (look === 'dagger' ? 'hud-dagger' : `hud-dagger ${look}`);
+
 /**
  * The in-match HUD: an HP bar per Fighter, the round score and a centre dot
  * crosshair (purely visual), nothing else (story 19): no Duel counter, and deliberately no Direction indicator
@@ -252,6 +260,7 @@ const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')
  * announces Duels (or Floors) and the Match result; a Run ends on a results screen.
  * In a Run the screen fades to black between Floors.
  */
+
 export class Hud {
   readonly root = document.createElement('div');
   private readonly top = document.createElement('div');
@@ -488,7 +497,8 @@ export class Hud {
     const myTeam = teams[me] ?? 0;
     // Who is Benched changes the bars and labels.
     const benched = match.duel.fighters.map((f) => Boolean(f.benched));
-    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me])]);
+    const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
+    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind]);
     if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key);
 
     for (const bar of this.bars) {
@@ -615,13 +625,13 @@ export class Hud {
     });
   }
 
-  /** The local Player's row under their HP bar: a small icon per dagger and a tag shown while a dagger Hit slows them. */
-  private buildDaggers(count: number): HTMLElement {
+  /** The local Player's row under their HP bar: a small icon per Throwable, drawn as its kind, and a tag shown while a dagger Hit slows them. */
+  private buildDaggers(count: number, look: ThrowableLook): HTMLElement {
     const row = document.createElement('div');
     row.className = 'hud-daggers';
     for (let i = 0; i < count; i++) {
       const icon = document.createElement('span');
-      icon.className = 'hud-dagger';
+      icon.className = throwablePipClass(look);
       this.daggerIcons.push(icon);
       row.append(icon);
     }
@@ -663,7 +673,10 @@ export class Hud {
       value.className = 'hud-hp';
       bar.append(fill, value);
       box.append(name, bar);
-      if (fighter === me) box.append(this.buildDaggers(daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me])));
+      if (fighter === me) {
+        const mine = match.duel.fighters[me];
+        box.append(this.buildDaggers(daggerCapacity(this.matchTuning ?? this.tuning, mine), throwableLook(this.matchTuning ?? this.tuning, mine?.throwable)));
+      }
       return { fighter, box, fill, value };
     });
     this.sides.forEach((side, s) => side.replaceChildren(...this.bars.filter((b) => (teamOf(b.fighter) === myTeam) === (s === 0)).map((b) => b.box)));

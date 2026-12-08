@@ -85,6 +85,16 @@ describe('Throwing Spear', () => {
     expect(spear.speed).toBeGreaterThan(tuning.dagger.speed);
   });
 
+  it('pushes a standing victim its knockdownSlide along its flight, not by its speed', () => {
+    const { at } = throwAndWatch(lineup(SPEAR, [8], [0, 1]));
+    let s = at;
+    for (let n = 0; n < spear.knockdownSlideTicks + 10; n++) s = tick(s);
+    const moved = s.fighters[1]!.position;
+    expect(Math.abs(moved.x)).toBeLessThan(0.15);
+    expect(moved.z - 8).toBeGreaterThan(spear.knockdownSlide * 0.8);
+    expect(moved.z - 8).toBeLessThan(spear.knockdownSlide * 1.2);
+  });
+
   it('goes through a sword Block raised in time', () => {
     const release = throwTimings(tuning, { weapon: Object.keys(tuning.weapons)[0]!, throwable: SPEAR }).windUpEnd + 1;
     const { at, events } = throwAndWatch(lineup(SPEAR, [6], [0, 1]), (n) => ({ 1: { block: n >= release, face: Math.PI } }));

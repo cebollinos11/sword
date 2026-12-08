@@ -7,8 +7,8 @@
  * ending come from the Match's own events.
  */
 import { clamp } from '../math';
-import { CHASE, whirlwindTimings, type CrowdState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
-import { spinUpChargeTicks, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
+import { CHASE, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
+import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
 /**
@@ -87,14 +87,14 @@ export interface WhirlwindTurnCue extends Placed {
 
 /**
  * Something wounded a Fighter. `strength` is 0..1, from the damage dealt. `by` is what landed: a blade's
- * cutting Head, a flail's spiked ball (its Head), the shaft behind it, a Kick or a Throwing Dagger.
+ * cutting Head, a flail's spiked ball (its Head), the shaft behind it, a Kick, a Throwing Dagger, a Throwing Spear or a Fuma Shuriken.
  */
 export interface HitCue extends Placed, Voiced {
   readonly sound: 'Hit';
   readonly defender: number;
   readonly zone: HitZone;
   readonly strength: number;
-  readonly by: 'Edge' | 'Ball' | 'Shaft' | 'Kick' | 'Dagger';
+  readonly by: 'Edge' | 'Ball' | 'Shaft' | 'Kick' | 'Dagger' | 'Spear' | 'Fuma';
 }
 
 /** An Attack was Chambered: a ringing clash, the counter's blade sliding along the other's. */
@@ -176,10 +176,20 @@ export interface DeathCue extends Placed, Voiced {
   readonly cause: DeathCause;
 }
 
-/** A Throw entered Release: the dagger whooshes out of the hand. */
+/** A Throw entered Release: the dagger whooshes out of the hand; a Spear (`look`) with a heavier, lower whoosh, a Fuma with a whirl. */
 export interface ThrowCue extends Placed {
   readonly sound: 'Throw';
   readonly fighter: number;
+  /** The Throwable's look; absent for a dagger. */
+  readonly look?: 'spear' | 'fuma';
+}
+
+/**
+ * A Fuma Shuriken in flight passed another whirr of its spin: a short fluttering hum where it is, every `WHIRR_TICKS` of its flight, so
+ * the whirr loops while it flies and stops where it does. Read from the state alone, so a Rollback, a scrub or a replay hears the same.
+ */
+export interface WhirrCue extends Placed {
+  readonly sound: 'Whirr';
 }
 
 /**
@@ -199,10 +209,12 @@ export interface DrawCue extends Placed {
   readonly weight: number;
 }
 
-/** A thrown dagger was Blocked by rule: a light clink. */
+/** A thrown dagger was Blocked by rule: a light clink; a Spear or a Fuma (`look`) on a shield, a heavier clang. */
 export interface ClinkCue extends Placed {
   readonly sound: 'Clink';
   readonly defender: number;
+  /** The Throwable's look; absent for a dagger. */
+  readonly look?: 'spear' | 'fuma';
 }
 
 /** A Blocked dagger tumbling away: a fading, fluttering whirr of a spinning blade. */
@@ -218,11 +230,13 @@ export interface ClatterCue extends Placed {
   readonly surface: Surface;
 }
 
-/** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk. */
+/** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk; a Spear's (`look`) deeper and heavier, a Fuma's ringing. */
 export interface ThunkCue extends Placed {
   readonly sound: 'Thunk';
   readonly point: Vec3;
   readonly surface: Surface;
+  /** The Throwable's look; absent for a dagger. */
+  readonly look?: 'spear' | 'fuma';
 }
 
 /** A blade stopped by an Arena Wall: a dull knock with a short ring. `strength` is 0..1, from the Blade Speed. */
@@ -308,6 +322,7 @@ export type SoundCue =
   | LandCue
   | DeathCue
   | ThrowCue
+  | WhirrCue
   | SheatheCue
   | DrawCue
   | ClinkCue
@@ -374,6 +389,11 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     const f = fighter(i);
     return !!f && !!tuning && weaponByName(tuning, f.weapon).look === 'flail';
   };
+  /** A Throwable's look as a cue tags it: absent for a dagger (and for any kind without the Tuning Data to tell). */
+  const looked = (kind: string | undefined): { look?: 'spear' | 'fuma' } => {
+    const look = kind !== undefined && tuning && kind in tuning.throwables ? throwableTuning(tuning, kind).look : 'dagger';
+    return look === 'dagger' ? {} : { look };
+  };
   /** Where a Fighter's sounds come from: its chest. */
   const body = (i: number): Vec3 | undefined => {
     const f = fighter(i);
@@ -433,16 +453,22 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Knockdown', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'DaggerThrown':
-        cues.push({ sound: 'Throw', fighter: e.thrower, at: body(e.thrower) });
+        cues.push({ sound: 'Throw', fighter: e.thrower, ...looked(e.kind), at: body(e.thrower) });
         break;
-      case 'DaggerHit':
-        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: 'Dagger', at: e.point });
+      case 'DaggerHit': {
+        const { look } = looked(e.kind);
+        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : 'Dagger', at: e.point });
+        // A Spear knocks its victim down: a new Knockdown thuds (not one already lying, nor the dead, whose fall is their Death).
+        const victim = fighter(e.defender);
+        const fresh = !victim || (!victim.death && victim.action.kind === 'Knockdown' && victim.action.phase === 'Falling' && victim.action.ticks === 0);
+        if (look === 'spear' && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
+      }
       case 'DaggerBlocked':
-        cues.push({ sound: 'Clink', defender: e.defender, at: e.point }, { sound: 'Ricochet', defender: e.defender, at: e.point });
+        cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), at: e.point }, { sound: 'Ricochet', defender: e.defender, at: e.point });
         break;
       case 'DaggerStuck':
-        cues.push({ sound: 'Thunk', point: e.point, surface, at: e.point });
+        cues.push({ sound: 'Thunk', point: e.point, surface, ...looked(e.kind), at: e.point });
         break;
       case 'Step': {
         const f = fighter(e.fighter);
@@ -481,6 +507,8 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
     }
   }
+  // (A state made up for the ears alone may carry no flights.)
+  if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
   if (now && tuning) now.fighters.forEach((_, i) => {
     const charge = whirled(now, i, tuning);
     if (charge !== undefined) cues.push({ sound: 'Whirl', fighter: i, charge, at: body(i) });
@@ -495,6 +523,14 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     });
   }
   return cues;
+}
+
+/** A Fuma in flight whirrs once every this many Ticks of its flight (its first on the Tick after it leaves the hand). */
+export const WHIRR_TICKS = 6;
+
+/** Whether thrown `d` whirrs on this Tick: a Fuma, every `WHIRR_TICKS` of its flight. */
+function whirrs(d: DaggerState, tuning: TuningData): boolean {
+  return d.kind !== undefined && d.kind in tuning.throwables && throwableTuning(tuning, d.kind).look === 'fuma' && d.ticks % WHIRR_TICKS === 1;
 }
 
 /**

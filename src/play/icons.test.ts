@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData } from '../tuning';
-import { iconTexture, relicIcon, upgradeIcon, weaponIcon } from './icons';
+import { loadTuningData, THROWABLE_LOOKS } from '../tuning';
+import { iconTexture, relicIcon, throwableIcon, upgradeIcon, weaponIcon } from './icons';
 
 const tuning = loadTuningData();
 const relicIds = [...tuning.relics, ...tuning.consumables].map((r) => r.icon);
@@ -26,6 +26,12 @@ describe('icons', () => {
     const icons = relicIds.map(relicIcon);
     expect(new Set(icons).size).toBe(relicIds.length);
     for (const i of icons) expect(i).not.toBe(relicIcon('no-such-icon'));
+    icons.forEach(wellFormed);
+  });
+
+  it('draws every Throwable look, each its own', () => {
+    const icons = THROWABLE_LOOKS.map(throwableIcon);
+    expect(new Set(icons).size).toBe(THROWABLE_LOOKS.length);
     icons.forEach(wellFormed);
   });
 

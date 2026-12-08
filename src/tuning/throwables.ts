@@ -14,6 +14,10 @@ export const THROWING_DAGGERS = 'Throwing Daggers';
 export const THROWABLE_ON_HIT = ['slow', 'knockdown', 'stagger'] as const;
 export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 
+/** How a Throwable is drawn and heard (render-only): a small blade spinning end over end, a long shaft flying point first, a big star spinning flat. */
+export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma'] as const;
+export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
+
 /** One kind of Throwable: its ammo, its flight and what it does when it reaches a Fighter. */
 export interface ThrowableTuning {
   /** How many a Fighter carries per Duel (a kill gives one back, never above this plus its `daggers` Mod). */
@@ -51,6 +55,8 @@ export interface ThrowableTuning {
   readonly pierces: boolean;
   /** It wounds the thrower's teammates too (never the thrower). */
   readonly friendlyFire: boolean;
+  /** How it is drawn, in the hand and in flight, and how it sounds. */
+  readonly look: ThrowableLook;
 }
 
 /** The Throwing Daggers' fixed rules (data/dagger.json holds only their numbers). */
@@ -62,6 +68,7 @@ export const DAGGER_RULES = {
   shieldOnly: false,
   pierces: false,
   friendlyFire: false,
+  look: 'dagger',
 } as const satisfies Partial<ThrowableTuning>;
 
 function wholeCount(obj: Record<string, unknown>, key: string, where: string): number {
@@ -83,6 +90,8 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
   if (typeof onHit !== 'string' || !(THROWABLE_ON_HIT as readonly string[]).includes(onHit)) throw new TuningDataError(`${where}.onHit must be one of ${THROWABLE_ON_HIT.join(', ')}, got ${JSON.stringify(onHit)}`);
   const motion = nonEmptyString(t, 'motion', where);
   if (!motions.includes(motion)) throw new TuningDataError(`${where}.motion: no Motion "${motion}" in data/motions/`);
+  const look = t.look;
+  if (typeof look !== 'string' || !(THROWABLE_LOOKS as readonly string[]).includes(look)) throw new TuningDataError(`${where}.look must be one of ${THROWABLE_LOOKS.join(', ')}, got ${JSON.stringify(look)}`);
   const knockdown = onHit === 'knockdown';
   return {
     count: wholeCount(t, 'count', where),
@@ -103,6 +112,7 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
     shieldOnly: bool(t, 'shieldOnly', where),
     pierces: bool(t, 'pierces', where),
     friendlyFire: bool(t, 'friendlyFire', where),
+    look: look as ThrowableLook,
   };
 }
 

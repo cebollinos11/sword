@@ -97,7 +97,7 @@ Nothing: all four open points were settled on 2026-12-08 (see Decisions).
 ## Progress
 
 - [x] Stage 1: data and Simulation
-- [ ] Stage 2: looks and Motions
+- [x] Stage 2: looks and Motions
 - [ ] Stage 3: Duel selection
 - [ ] Stage 4: AI
 - [ ] Stage 5: Delve and Troops
@@ -120,3 +120,30 @@ Deviations from the plan, all to keep the change small (ADR 0032 says the same):
 - `SimState.daggers`, `FighterState.daggers` and the `Dagger*` events keep their names, now meaning any Throwable; they gain a `kind`.
 - The Relic effect keys stay `daggers` and `daggerDamage`: they already apply to whatever Throwable a Fighter carries. Only their wording on screen changes (Stage 5).
 - No Fighter carries a Spear or a Fuma yet outside the tests: Stage 3 wires the Duel pick, Stage 5 the Delve.
+
+### Stage 2 result
+
+Built 2026-12-08.
+
+- **Looks**: `src/render/throwableLooks.ts`. The Throwing Spear is a 1.6 m wooden shaft with a socketed iron head (`spearMesh`), held at its centre in the left hand pointing where the Fighter aims, a little up (`heldSpear`), flying point first and pitching down with its arc (`orientAlong` its velocity, lerped between Ticks). The Fuma Shuriken is four swept blades round a ring (`fumaMesh`), held flat by its ring in the left hand, a blade back toward the body (`heldFuma`), flying level with its leading blade along its flight and spinning `FUMA_TURNS_PER_SECOND` (4) turns a second about its ring (`orientFuma`, `fumaSpin`: a pure function of the Throwable's own Ticks). Both show from the first Tick of the Wind-up. `DaggerViews` (src/render/daggerView.ts) draws every kind, each by its `look`, with its own trail (the Spear's an upright edge at its butt, the Fuma's across its width). A Spear in a Fighter is kept in its body frame (`bodyFrame`, `spearEmbed`, `spearInBody`: pelvis to chest, across the shoulders) and follows the drawn body through the Knockdown; it is pulled out as the victim starts Rising (or once it is no longer down). A Fuma never sticks in a body: it cuts on. A stuck Spear or Fuma is driven its leading point in (`stuckCentre`, `STUCK_DEPTH`); a deflected one tumbles (the Spear slower) and lies flat where it lands.
+- **Tuning Data**: each kind names its look (`look`: `dagger`, `spear` or `fuma`, `THROWABLE_LOOKS`), so the Renderer, the HUD and the sounds read it, not the kind's name.
+- **Motions**: `ThrowSpear` (overhand javelin: the shaft drawn back level over the shoulder, the torso twisted away, weight on the back foot, then the arm whips through as the left foot steps 0.18 m into it) and `ThrowFuma` (wide side-arm whirl: the star swung back flat past the hip, torso coiled, feet wide, then swept round in an `arc` path across the body). Both keep the 1.2 s Wind-up, the markers (`windUpEnd` 1.2, `releaseEnd` 1.3, 1.65 s long), the Guard links on the sword hand, and the left hand as the throwing hand.
+- **HUD**: the pips are the carried kind's shape (`throwableLook`, `throwablePipClass`: a thin shaft with a head, a four-point star); `throwableIcon(look)` in src/play/icons.ts.
+- **Sounds**: the dagger's cues tagged with the look (`ThrowCue`, `ClinkCue`, `ThunkCue` `look`). The Spear's whoosh, clink and thunk are lower and heavier; its Hit is the heavy hit pitched down, with a Knockdown cue for a fresh fall. The Fuma's are lighter, and while it flies it whirrs every `WHIRR_TICKS` (6) Ticks at its position (`Whirr`, a pure function of its Ticks), so a scrub replays it the same.
+- **Sandbox**: a Throwable pick per side (Weapons folder: "yellow throws", "blue throws"), and two scripts: "Throw" (a standing target, a walking one, a shield Block, then a throw into the floor) and "Throw at a line" (three blues in a row, for the Fuma's cut-through). The sandbox draws up to four Fighters.
+- **Tests**: `src/render/throwableLooks.test.ts`, and additions to `daggerView.test.ts`, `hud.test.ts`, `icons.test.ts`, `cues.test.ts`, `throwables.test.ts`.
+
+Deviations from the plan:
+- The plan put the sandbox's Throwable pick in Stage 3. It is here, to see the looks and Motions without a Duel; Stage 3 still wires the menu and the Lobby.
+- A Stage 1 bug fixed: a Spear's Knockdown pushed its victim by the Spear's speed (about 4 m). It is now `knockdownSlide` along its flight (`flightAlong` in src/sim/combat.ts), with a test. Only the Spear's path changed: a dagger-carrier's state and hashes are as before.
+- A deflected dagger's tumble was seeded from `Math.random`; it is now seeded from the Tick and the two Fighters (`deflectRandom`), so a deflected dagger also looks a little different from before (render only).
+- The Motions were posed in code and checked in the sandbox, not in the Motion Editor.
+
+Numbers to tune:
+- The Fuma leaves the hand about 0.96 m up and 0.42 m to the thrower's left of its aim line (the dagger 1.66 m, the Spear about 1.55 m and 0.27 m left), since the Sim launches from the solved left hand. That low, wide launch matters for Stage 4's dodging (a Crouch under it may not work).
+- The Fuma's spin (4 turns/s), `WHIRR_TICKS` (6), the Spear's length (1.6 m), how deep it sits in a body (`SPEAR_EMBED_DEPTH` 0.22 m) or a surface (`STUCK_DEPTH`).
+
+Known gaps:
+- As for the dagger, the meshes born of an event (a Spear in a body, a stuck or deflected Throwable) are lost on a scrub back or when frames skip Ticks; the held and flying ones are pure functions of the state.
+- Not checked against a Wall (the sandbox circle has none); it uses the same planting as the floor.
+- A Spear that hits a Fighter already Rising is pulled out at once.
