@@ -134,12 +134,14 @@ function lineSide(at: Vec2, from: Vec2, along: Vec2, toward: Vec2): number {
  * Sidestepping a Throwable it cannot Block, facing the thrower: a juke. From DODGE_LEAD Ticks before the Release it reads coming, it walks
  * across the line to `side`; from the Release (as it reads it) it cuts back the other way, off the line a thrower leading its walk aims at;
  * once it has seen the Throwable out (Reaction Time after it left the hand), away from the side of its path it stands on (the way it is
- * already going while it stands on the path). It raises no Block (none stops it). Before all that it carries on (null).
+ * already going while it stands on the path). It raises no Block (none stops it). Before all that, Idle, it holds its ground rather than
+ * walk in (the nearer it stands, the shorter the flight it has to clear), unless it can close and land a blow first (`closesFirst`): it
+ * then carries on (null), as it does in any other Action.
  */
 function sidestep(ctx: AiContext, state: SimState, self: FighterState, thrower: Enemy, side: 1 | -1, coming: DaggerState | undefined, base: Intent): Intent | null {
   const action = thrower.o.action;
   const left = action.kind === 'Throw' && action.phase === 'Wind-up' ? throwTimings(ctx.tuning, state.fighters[thrower.i]!).windUpEnd - thrower.o.motionTick - ctx.reactionTicks : 0;
-  if (left > DODGE_LEAD) return null;
+  if (left > DODGE_LEAD) return closesFirst(ctx, self, thrower.flat, left) || self.action.kind !== 'Idle' ? null : { ...base, move: ZERO };
   const toward = unit({ x: thrower.o.position.x - self.position.x, z: thrower.o.position.z - self.position.z });
   let dir = left > 0 ? side : -side;
   if (coming !== undefined && state.tick - coming.thrownAt >= ctx.reactionTicks) {
@@ -148,6 +150,15 @@ function sidestep(ctx: AiContext, state: SimState, self: FighterState, thrower: 
   }
   // No Block: let one go that is up (a shield-less Block only slows it).
   return { ...base, move: self.air ? ZERO : safeMove(ctx, state, self, blend(toward, 0, dir)) };
+}
+
+/**
+ * Whether, `dist` from a thrower whose Release it reads `left` Ticks off, it stands in its swing reach, or could walk into it and Release a
+ * blow before its juke would have to start (DODGE_LEAD before that Release). Further, walking in only shortens the flight it must clear.
+ */
+function closesFirst(ctx: AiContext, self: FighterState, dist: number, left: number): boolean {
+  const walk = Math.ceil(Math.max(0, dist - swingReach(ctx, self)) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS));
+  return walk === 0 || Math.max(ownTimings(ctx, self, 'Overhead').windUpEnd, walk) + DODGE_LEAD <= left;
 }
 
 /**

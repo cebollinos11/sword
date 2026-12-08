@@ -1,6 +1,6 @@
 # Throwables: the Throwing Spear and the Fuma Shuriken
 
-> Status: scope agreed with the user (2026-12-08), open points settled the same day; not yet staged into a build plan. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
+> Status: built (Stages 1 to 6, 2026-12-08); the hands-on playtest and its tuning are left to the user. Scope agreed with the user (2026-12-08), open points settled the same day. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
 
 ## Context
 
@@ -101,7 +101,7 @@ Nothing: all four open points were settled on 2026-12-08 (see Decisions).
 - [x] Stage 3: Duel selection
 - [x] Stage 4: AI
 - [x] Stage 5: Delve and Troops
-- [ ] Stage 6: docs and playtest
+- [x] Stage 6: docs and playtest (docs and the measured tuning done; the hands-on playtest is the user's)
 
 ## Results
 
@@ -218,4 +218,29 @@ Deviations from the plan:
 - The throw check is a separate pass after the walk, not part of the walk itself; it tries the hardest Variant of each Prefab only (all three share a Throwable), so it is a few hundred ms a Floor.
 
 Numbers to tune (Stage 6): `loot.weights.Throwable` (0.5), whether the Warden should throw more often (a Style or a Variant knob), `THROW_TRIES`.
+
+### Stage 6 result
+
+Built 2026-12-08.
+
+- **CONTEXT.md**: a new **Throwable** entry (the three kinds, their counts, Wind-ups and rule flags, where each is chosen), and **Fighter**, **Reaction Time** (how the AI throws and answers each kind), **Style** (Skirmisher), **Quirk** (NoThrow, the common-Prefab rule, NoDaggers still read), **Stagger**, **Hit Zone**, **Block Break**, **Throwing Dagger** (now the default Throwable; "shuriken" no longer an avoided word), **Throw**, **Slow** (only a dagger's; its factor corrected to the data's 0.05×, the entry said 0.6×), **Knockdown** (a Spear Hit), **Weapon** (a shield Blocks every Throwable), **Death**, **Dismemberment**, **Damage Numbers**, **Relic** (`daggers` and `daggerDamage` act on any Throwable), **Item**, **Rarity**, **Inventory** (the equipped Throwable, swaps carry the count, key 0), **Troop**, **Prefab** and **Variant** (`throwable`).
+- **ADR 0008**: its Status names ADR 0032 as its extension and says what of it still holds for the Spear and the Fuma.
+- **Tuning, the AI's dodge** (`closesFirst`, src/controllers/ai/defence.ts): measured with the full AI (not the tests' `calm` one), an Expert dodger stood 4 m from an Expert Spear-thrower was hit by 15 Spears in 20 (a Normal by 4): during the 1.2 s Wind-up it walked in to punish the opening, could not swing before the Release, and then had to sidestep a Spear thrown from 1.5 m. Now, before its juke, an Idle AI facing a Spear or a Fuma it cannot Block holds its ground unless it stands in its swing reach or could walk into it and Release a blow DODGE_LEAD before the Throw's Release. Measured after (20 seeds, Spear; Fuma alike):
+
+  | Expert dodger | 1.5 m | 3 m | 4 m | 7 m |
+  |---|---|---|---|---|
+  | hit by the Spear, before | 4 of 4 thrown | 8 of 10 | 15 of 20 | 1 of 20 |
+  | hit by the Spear, after | 5 of 5 | 10 of 15 | 1 of 20 | 1 of 20 |
+  | struck the thrower first, before | 17 | 12 | 1 | 0 |
+  | struck the thrower first, after | 16 | 5 | 0 | 0 |
+
+  A Normal is unchanged at 4 m and beyond (3 in 20). At 3 m the Expert now rushes in less, and so strikes first less (12 → 5) and is hit about as often; that is the edge of the rule.
+- **Tests**: `aiThrowables.test.ts`: a new test (an Expert at 4 m is hit by at most 2 Spears in 10; at 1.5 m it strikes first in at least 6 of 10); "close is harder to dodge" now compares 3 m with 10 m (a calm Normal no longer walks in from 4 m, so 4 m dodges as well as 10 m).
+
+Measured and left as they are:
+- The dodge against an AI thrower is as strong as the Block against its daggers: thrown by an Expert from 7 to 10 m, a Throwing Dagger hits a Beginner 48%, a Normal 15%, an Expert 3%; a Spear 58 to 65%, 15 to 28%, 3 to 5%; a Fuma 55%, 15%, 5%. So `DODGE_LEAD` stays 18. How it feels against a human's throws (which do not lead a walk as the AI does) is for the playtest.
+- `KNOCKDOWN_STANDING`, `FUMA_CLEAR`, `FUMA_BEYOND`, `FUMA_LINE_BONUS`, `loot.weights.Throwable` (0.5) and `THROW_TRIES` (5): nothing measured here argues for a change.
+- The Warden throws in about 2 tries of 5: a Skilled, Aggressive Boss closing to melee. Left so; a Variant `throwRate` knob is the lever if play says it should throw more.
+
+For the playtest (the user): a Duel with each Throwable against each AI tier, a shield against a Spear, a Fuma into a melee with an ally in it, and a Run that finds a Spear or a Fuma and swaps it with a partly spent count.
 

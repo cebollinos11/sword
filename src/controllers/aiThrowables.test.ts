@@ -94,9 +94,28 @@ describe('AI: dodging a Throwable only a shield Blocks', () => {
   }
 
   it('a Throwable thrown from close is harder to dodge than one from far', () => {
-    const near = dodging(SPEAR, calm('Normal'), 4, 10);
+    const near = dodging(SPEAR, calm('Normal'), 3, 10);
     const far = dodging(SPEAR, calm('Normal'), 10, 10);
     expect(near.hit / near.thrown).toBeGreaterThan(far.hit / far.thrown);
+  });
+
+  it('an Expert does not walk into a Spear it cannot reach the thrower before; in its reach it swings first', () => {
+    // Its whole repertoire on (not `calm`), its own throwing off: at 4 m it used to walk in during the Wind-up, swing too late and be hit by most Spears.
+    const fight = (dist: number) => {
+      let hit = 0;
+      let first = 0;
+      for (let seed = 1; seed <= 10; seed++) {
+        const own = createAiController(repo, { ...aiDifficulty(repo, 'Expert'), throwRate: 0, kite: 0 });
+        const run = duel(seed, [{ x: 0, z: 0 }, { x: 0, z: dist }], [0, 1], ['Arming Sword', 'Arming Sword'], [null, SPEAR], [own, createAiController(repo, thrower())], 110);
+        const speared = ofType(run, 'DaggerHit').find((e) => e.defender === 0);
+        const struck = ofType(run, 'Hit').find((e) => e.defender === 1);
+        if (speared) hit++;
+        if (struck && (!speared || struck.tick < speared.tick)) first++;
+      }
+      return { hit, first };
+    };
+    expect(fight(4).hit).toBeLessThanOrEqual(2);
+    expect(fight(1.5).first).toBeGreaterThanOrEqual(6);
   });
 
   it('with a shield it Blocks a Spear and a Fuma thrown at it, as it Blocks a dagger', () => {
