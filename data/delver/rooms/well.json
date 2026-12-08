@@ -15,6 +15,7 @@
     0
   ],
   "duel": true,
+  "weight": 6,
   "brushes": [
     {"kind":"platform","id":"rim-north","rect":{"x0":-13,"z0":11,"x1":13,"z1":13},"top":4,"material":"mossy"},
     {"kind":"platform","id":"rim-south","rect":{"x0":-13,"z0":-13,"x1":13,"z1":-11},"top":4,"material":"mossy"},

@@ -44,6 +44,9 @@ import { delverFloor } from './index';
  * `DELVER_VERSION` 22 (2026-12-07, the user's call: much more lava than floor): a Lava Bridge's floor is a small island (`ISLAND_HALF`), an apron inside each doorway and
  * 2 m arms (`ARM_WIDE`). Only the Floors below that hold a Lava Bridge have new `PINS` and `TIER_PINS`; no attempt count moved and every Floor still passes the judge.
  * `noSetPieces` and `noLava` hold no Lava Bridge, so their pins hold.
+ *
+ * `DELVER_VERSION` 25 (2026-12-08, the user's call: the rare drawn rooms more often): a Hall rolled for a drawn room picks among those that fit by each room's
+ * `weight` (1 when absent) instead of evenly. With every weight 1 the pick is the one from before; the Floors below hold no weighted pick, so their pins hold.
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(loadTuningData()));

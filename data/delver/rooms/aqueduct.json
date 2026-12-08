@@ -15,6 +15,7 @@
   ],
   "island": 5,
   "duel": true,
+  "weight": 6,
   "brushes": [
     {"kind":"hole","id":"pool-1","rect":{"x0":-13,"z0":-13,"x1":-3,"z1":-7},"y":0},
     {"kind":"hazard","id":"lava-1","rect":{"x0":-13,"z0":-13,"x1":-3,"z1":-7},"y":-4,"hazard":"lava"},

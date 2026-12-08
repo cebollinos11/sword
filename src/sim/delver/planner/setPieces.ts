@@ -90,7 +90,7 @@ export function placeSetPieces(b: FloorBuilder): void {
       const r = hall.rect;
       const held = (d: number) => hall.slots.some((sl) => sl.d === d && sl.p !== -1);
       if (want === 'room') {
-        // Stage 7g: a room picked evenly among those with a fitting frame. A Boss-preferred room (2026-12-07) only in the gallery or the hinted Boss Hall.
+        // Stage 7g: a room picked by weight among those with a fitting frame. A Boss-preferred room (2026-12-07) only in the gallery or the hinted Boss Hall.
         if (!placeRoom(b, h, (room) => (forced ? room.name === forced.room : room.boss !== true))) drops.fit = (drops.fit ?? 0) + 1;
         return;
       }
@@ -121,16 +121,17 @@ export function placeSetPieces(b: FloorBuilder): void {
 }
 
 /**
- * Stage 7g: Hall `h` takes a drawn room among those `allowed`: each (room, frame) that fits, then a room picked evenly among those with a fitting
- * frame, then one of its frames. The Hall takes the frame's size. Returns false, changing nothing, when none fits.
+ * Stage 7g: Hall `h` takes a drawn room among those `allowed`: each (room, frame) that fits, then a room picked by `weight` among those with a
+ * fitting frame, then one of its frames. The Hall takes the frame's size. Returns false, changing nothing, when none fits.
  */
 function placeRoom(b: FloorBuilder, h: number, allowed: (room: DrawnRoom) => boolean): boolean {
-  const { t, halls, roomAt, feat, pick } = b;
+  const { t, halls, roomAt, feat, pick, byWeight } = b;
   const hall = halls[h]!;
   const fits = t.drawnRooms.map((room) => (allowed(room) ? ROOM_FRAMES.filter((f) => roomFits(b, h, room, f) !== null) : []));
   const rooms = t.drawnRooms.flatMap((_, k) => (fits[k]!.length > 0 ? [k] : []));
   if (rooms.length === 0) return false;
-  const k = rooms[pick(h, SALT.roomPick, rooms.length)]!;
+  // 2026-12-08: by each room's `weight` (1 when absent), so a room that fits few Halls is not crowded out.
+  const k = rooms[byWeight(h, SALT.roomPick, rooms.map((r) => t.drawnRooms[r]!.weight ?? 1))]!;
   const frame = fits[k]![pick(h, SALT.roomFrame, fits[k]!.length)]!;
   const room = t.drawnRooms[k]!;
   const framed = framedRoom(room, frame);

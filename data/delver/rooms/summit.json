@@ -15,6 +15,7 @@
     -2
   ],
   "duel": true,
+  "weight": 6,
   "brushes": [
     {"kind":"platform","id":"step-1","rect":{"x0":-9,"z0":3,"x1":9,"z1":5},"top":2,"material":"cobble"},
     {"kind":"platform","id":"step-2","rect":{"x0":-9,"z0":5,"x1":-7,"z1":13},"top":2,"material":"cobble"},
