@@ -208,7 +208,9 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
 describe('the Sword and Shield against every Weapon, AI against AI', { timeout: 600_000 }, () => {
   const SHIELD = 'Sword and Shield';
   const DUEL_SEEDS = [1, 2, 3, 4];
-  const MAX = TICK_RATE * 90;
+  // Two Beginner shields fight slowly (about 12 Hits a minute, 11 damage each): over 32 seeds about 1 Duel in 6 ran past 90 s,
+  // so 4 seeds at 90 s failed whenever the Simulation's timing shifted. At 120 s a stall still shows.
+  const MAX = TICK_RATE * 120;
   interface Tally {
     wins: number;
     over: number;

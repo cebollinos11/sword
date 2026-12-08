@@ -184,4 +184,4 @@ Built as section 5, and section 6's `CONTEXT.md` (ADR 0024 was written in Stage 
 ## Risks to watch while building
 
 - Small tears where an oblique plane passes close to a joint: handled by keeping the crossing off the joints and by the plane ruling near the cut; to be judged by eye on the generated multi-shell Bodies (clothes, hair) as well as the hand-made single-mesh ones.
-- The one-off split cost on the heaviest Body: measure it; if it is felt as a hitch, spread it over the Weapon's lodge Ticks (the blade sits in the victim for 18 Ticks before the swing carries on).
+- The one-off split cost on the heaviest Body: measure it; if it is felt as a hitch, spread it over the Weapon's lodge Ticks (the blade sits in the victim for 4 Ticks before the swing carries on).

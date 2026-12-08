@@ -1,14 +1,14 @@
 /**
  * Footwork: where it stands and how it circles (`footwork`, `spacingOf`, `idleLife`), where it looks (`aim`), not
- * swinging through an ally (`keepClear`), and a Battle's waiting ring (`waitAtRing`).
+ * swinging through an ally (`keepClear`), keeping out of an ally's swing (`stepAside`), and a Battle's waiting ring (`waitAtRing`).
  */
-import { bubblePlayer, type FighterState, IDLE_INTENT, inDuel, type Intent, type SimState, type Vec2 } from '../../sim';
+import { bubblePlayer, type FighterState, IDLE_INTENT, inDuel, type Intent, type SimState, TICK_RATE, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Sighting, Strafe, TeamView } from './types';
 import { AIM_HEIGHT, CROWD, DISENGAGE_MARGIN, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, attacksOf, chance, random, swingReach, unit, world } from './context';
 import { hasLava, safe, safeMove } from './safety';
-import { allyInLine } from './team';
+import { allyInLine, teamRoll } from './team';
 import { ballBand, spinAim } from './spin';
 import { shieldBlock } from './shield';
 
@@ -52,6 +52,51 @@ export function keepClear(ctx: AiContext, tick: number, self: FighterState, inte
   if (!allyInLine(ctx, self, v.team, v.toward, reach, a.direction)) return intent;
   if (!holding) ctx.memory.lineHold = tick + LINE_HOLD;
   return tick < ctx.memory.lineHold ? { ...intent, attack: true, direction: a.direction } : { ...intent, attack: false, block: true, direction: a.direction };
+}
+
+/**
+ * Out of an ally's swing: an ally seen in Wind-up or Release sweeps the ground in front of it (where it faces) out to its reach
+ * plus ASIDE_MARGIN (m), ASIDE_WIDE (radians) either side for a Left or Right, ASIDE_NARROW for an Overhead or a Thrust.
+ */
+const ASIDE_MARGIN = 0.4;
+const ASIDE_WIDE = 100 * (Math.PI / 180);
+const ASIDE_NARROW = 35 * (Math.PI / 180);
+
+/** How far ahead (Ticks, beyond its Reaction Time) it looks along its own walk for an ally's swing it would step into. */
+const ASIDE_LOOKAHEAD = 10;
+
+/**
+ * Played as one of a team (the same roll as `keepClear`), it keeps out of an ally's swing: standing in the ground an ally seen
+ * winding up or Releasing sweeps, or about to walk into it, it steps out sideways (to the side it is on) and a little back.
+ * Its Action is its own: only its walk changes.
+ */
+export function stepAside(ctx: AiContext, state: SimState, self: FighterState, intent: Intent): Intent {
+  const v = ctx.view;
+  if (!v || self.air || ctx.skill.teamwork <= 0 || !teamRoll(ctx)) return intent;
+  const ahead = (ctx.tuning.fighter.walkSpeed / TICK_RATE) * (ctx.reactionTicks + ASIDE_LOOKAHEAD);
+  const next = { x: self.position.x + intent.move.x * ahead, z: self.position.z + intent.move.z * ahead };
+  for (const { o } of v.team.allies) {
+    const a = o.action;
+    if (a.kind !== 'Attack' || (a.phase !== 'Wind-up' && a.phase !== 'Release')) continue;
+    const forward = { x: Math.sin(o.facing), z: Math.cos(o.facing) };
+    const reach = swingReach(ctx, o) + (a.direction === 'Thrust' ? THRUST_REACH : 0) + ASIDE_MARGIN;
+    const cos = Math.cos(a.direction === 'Left' || a.direction === 'Right' ? ASIDE_WIDE : ASIDE_NARROW);
+    const swept = (p: Vec2) => {
+      const x = p.x - o.position.x;
+      const z = p.z - o.position.z;
+      const d = Math.hypot(x, z);
+      return d <= reach && (d < 1e-6 || (x * forward.x + z * forward.z) / d > cos);
+    };
+    if (!swept(self.position) && !swept(next)) continue;
+    // Out to the side it stands on (across the ally's facing), and a little away from the ally.
+    const x = self.position.x - o.position.x;
+    const z = self.position.z - o.position.z;
+    const side = forward.x * z - forward.z * x >= 0 ? 1 : -1;
+    const d = Math.hypot(x, z) || 1;
+    const out = unit({ x: -forward.z * side + (x / d) * 0.5, z: forward.x * side + (z / d) * 0.5 });
+    return { ...intent, move: safeMove(ctx, state, self, out) };
+  }
+  return intent;
 }
 
 /**
