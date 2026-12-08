@@ -1,6 +1,6 @@
 # Throwables: the Throwing Spear and the Fuma Shuriken
 
-> Status: scope agreed with the user (2026-12-08); not yet staged into a build plan. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
+> Status: scope agreed with the user (2026-12-08), open points settled the same day; not yet staged into a build plan. Decisions under **Decisions** are the user's answers and are fixed. Items marked _(default)_ are Claude's proposals the user has not ruled on: change them here before Stage 1 if they are wrong. Numbers are starting values for tuning.
 
 ## Context
 
@@ -27,6 +27,10 @@ A Fighter carries exactly one kind. Duels pick it per Fighter, beside the melee 
   - a **Delver Prefab**, which a **Variant** may override (`data/delver.json`);
   - a **Battle Troop** (`battle.troops`).
 - **Looks**: built from primitives, as the dagger is. The Spear is a shaft with an iron head, flying point first and pitching down along its arc. The Fuma is a four-bladed star around a ring, flying flat and spinning fast. Each has its **own Throw Motion** (Motion override), authored in the Editor: the Spear an overhand javelin throw, the Fuma a wide side-arm whirl.
+- **Swapping Throwables in a Run carries the count left over**, capped to the new kind's count, so a swap is never a free refill.
+- **Battle Soldiers still never throw**: a Battle Troop may name a Throwable (its promoted Soldier carries it, and a Player who takes the Soldier over throws it), but `battle.soldier.style` keeps `throwRate` 0.
+- **Delver Prefabs**: the Cutthroat (snake) carries the Fuma; every uruk-bodied Prefab (Uruk, Ork, and the Warden Boss) carries the Spear. The Ork's NoDaggers Quirk is dropped (Prefab and Beginner Variant), or it would carry Spears it never throws; the Goblins keep theirs (now NoThrow).
+- **The starting numbers below are accepted** as the values to build with, then tuned in play.
 - **The Throwing Dagger Relics work for any Throwable**: the Dagger Bandolier gives +1 of whatever is carried and Honed Daggers ×1.4 its damage. Their effect keys (`daggers`, `daggerDamage`) become `throwables` and `throwableDamage`, with the old names still read for saves and data.
 
 ## Proposed rules _(default)_
@@ -51,10 +55,9 @@ More rules _(default)_:
 - **A Spear's Knockdown** is the ordinary Knockdown (a push away, down, the Get-up), pushed along the Spear's flight; it deals the Spear's damage, not the Kick's 5. A Fighter already down is hit normally (pushed again, not restarted).
 - **A Fuma passing through** a Fighter loses no speed. A Fuma Blocked by a shield stops there, like a dagger.
 - **Teammates**: the Spear (like the dagger) passes through the thrower's teammates. Only the Fuma has friendly fire.
-- **A Battle's Crowd** is never hit by any Throwable (only full Fighters are, as for daggers today). A Battle Troop's Throwable is what its promoted Soldier carries. Note that Battle Soldiers do not throw today (`battle.soldier.style` sets `throwRate` 0): a Troop with a Spear or a Fuma throws only if its Style or the Battle's allows it. **Open**: should the Battle's soldier Style allow throwing for Troops that name a Throwable?
+- **A Battle's Crowd** is never hit by any Throwable (only full Fighters are, as for daggers today).
 - **Kill refund** gives back one of the Fighter's current kind, up to its count (with Bandolier).
-- **Delve loot**: Spear and Fuma join the Weapon / Relic / Consumable pool as a fourth kind (`loot.weights.Throwable`, small). Equipping one mid-Floor gives a full count of it (as an equip of the Bandolier does today), and unequipping it gives back a full count of Throwing Daggers? **Open**: or keep the count left, so swapping is not a free refill? Proposed: the count left carries over, capped to the new kind's count, so swapping never refills.
-- **Delve enemies**: no Prefab changes its Throwable until the user names which (e.g. a "Spearman" or a "Ninja" Prefab). The data and the parser support it from Stage 1.
+- **Delve loot**: Spear and Fuma join the Weapon / Relic / Consumable pool as a fourth kind (`loot.weights.Throwable`, small). Swapping carries the count left over (see Decisions); a new Floor or Duel start refills to the equipped kind's count.
 - **Online and Rollback**: the Throwable is part of the Match (the Lineup and the Lobby carry it, like the Weapon) and of the Fighter state, so it is hashed, snapshotted and rolled back like the rest. The thrown objects stay deterministic Simulation state (ADR 0008).
 
 ## The AI
@@ -76,7 +79,7 @@ More rules _(default)_:
 - Blender models (primitives only); new sounds beyond reusing and pitching the dagger's throw, whoosh and hit sounds _(default: a heavier whoosh for the Spear and a looping whirr for the Fuma, if cheap)_.
 - New Relics for the Spear or the Fuma.
 - Throwables hitting Crowd Soldiers.
-- Changing any existing Delver Prefab's or Battle Troop's Throwable (data support only, until named).
+- Changing any Battle Troop's Throwable, or any Delver Prefab's beyond the Cutthroat, Uruk, Ork and Warden.
 
 ## Stages _(default)_
 
@@ -84,12 +87,9 @@ More rules _(default)_:
 2. **Looks and Motions**: the Spear and the Fuma drawn from primitives, in the hand and in flight; their Throw Motion overrides, authored in the Editor; HUD count shows the kind; sounds.
 3. **Duel selection**: the menu's Throwable pick for each Player, the Lobby's for each AI Seat and for each Member online, carried in the Lineup.
 4. **AI**: throwing and dodging per kind, NoThrow; tests in the style of `aiWhirlwind.test.ts` (an AI dodges a Spear and a Fuma a fair share of the time, never Blocks one without a shield, never Fumas an ally).
-5. **Delve and Troops**: the Throwable Item kind, the Inventory slot, loot weights, the inventory screen and pickup labels; `throwable` on Delver Prefabs and Variants and on Battle Troops.
+5. **Delve and Troops**: the Throwable Item kind, the Inventory slot (swaps carry the count over), loot weights, the inventory screen and pickup labels; `throwable` on Delver Prefabs and Variants and on Battle Troops; the Cutthroat's Fuma and the uruk Prefabs' Spears, the Ork's NoDaggers dropped; a check in the Map Editor's AI check that they throw.
 6. **Docs and playtest**: CONTEXT.md (Throwable, Throw, Throwing Dagger, Slow, Knockdown, Relic, Item, Inventory, Troop, Quirk, Reaction Time), ADR 0008's follow-up, tuning pass.
 
 ## Still open
 
-1. Delve: does swapping Throwables refill, or carry the count left over (proposed: carry over, capped)?
-2. Battles: should a Troop that names a Spear or a Fuma actually throw it (today Battle Soldiers never throw)?
-3. Which Delver Prefabs, if any, get a Spear or a Fuma now?
-4. The numbers in the table above, before tuning in play.
+Nothing: all four open points were settled on 2026-12-08 (see Decisions).
