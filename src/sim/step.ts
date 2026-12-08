@@ -346,7 +346,9 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   const next = {
     ...rest,
     ...moved,
-    facing: turn(f, intent, tuning, update.action),
+    // On an arc (a Recovery Roll), the body turns with its path, so it rolls round the circle and not across it. A facing of f looks
+    // along (sin f, cos f), so a turn toward +z from +x lowers it.
+    facing: sliding?.turned ? wrapYaw(turn(f, intent, tuning, update.action) - sliding.turned) : turn(f, intent, tuning, update.action),
     pitch: tilt(f, intent, tuning),
     crouch: duck(f, intent, tuning),
     action: update.action,

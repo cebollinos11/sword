@@ -23,15 +23,18 @@ const turned = (x: number, z: number, a: number, k = 1): Vec2 => {
   return { x: x * c - z * s, z: x * s + z * c };
 };
 
-/** This Tick of a Slide: how far it moves the Fighter, and what is left of it (undefined once it has stopped). */
-export function advanceSlide(slide: Slide): { readonly delta: Vec2; readonly next: Slide | undefined } {
+/**
+ * This Tick of a Slide: how far it moves the Fighter, what is left of it (undefined once it has stopped) and, on an arc, the radians its
+ * heading turned (`turned`, toward +z from +x; 0 when straight).
+ */
+export function advanceSlide(slide: Slide): { readonly delta: Vec2; readonly next: Slide | undefined; readonly turned: number } {
   const n = slide.ticks;
   const mean = 1 - 1 / (2 * n);
   const keep = 1 - 1 / n;
   if (!slide.curve) {
     const delta = { x: slide.vx * mean * TICK_SECONDS, z: slide.vz * mean * TICK_SECONDS };
-    if (n <= 1) return { delta, next: undefined };
-    return { delta, next: { vx: slide.vx * keep, vz: slide.vz * keep, ticks: n - 1 } };
+    if (n <= 1) return { delta, next: undefined, turned: 0 };
+    return { delta, next: { vx: slide.vx * keep, vz: slide.vz * keep, ticks: n - 1 }, turned: 0 };
   }
   // On an arc of radius 1 / curve: this Tick's stretch of it turns the heading by curve x its length, and the step is that stretch's chord
   // (along the heading turned half as far, a hair shorter than the arc), so the Slide keeps to one circle however it slows.
@@ -39,7 +42,7 @@ export function advanceSlide(slide: Slide): { readonly delta: Vec2; readonly nex
   const angle = slide.curve * length;
   const chord = Math.abs(angle) > 1e-9 ? (2 * Math.sin(angle / 2)) / angle : 1;
   const delta = turned(slide.vx * mean * TICK_SECONDS, slide.vz * mean * TICK_SECONDS, angle / 2, chord);
-  if (n <= 1) return { delta, next: undefined };
+  if (n <= 1) return { delta, next: undefined, turned: angle };
   const v = turned(slide.vx, slide.vz, angle, keep);
-  return { delta, next: { vx: v.x, vz: v.z, ticks: n - 1, curve: slide.curve } };
+  return { delta, next: { vx: v.x, vz: v.z, ticks: n - 1, curve: slide.curve }, turned: angle };
 }
