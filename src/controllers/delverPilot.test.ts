@@ -87,6 +87,33 @@ describe('the Delver pilot', { timeout: 60_000 }, () => {
     expect(createDelverPilot(warbanded).intent(withEnemy(promote - 1, warbanded.battle.levels.height + 1), 0)).toEqual(route);
   });
 
+  it('its route done, goes to a chase that keeps the Stairs shut rather than wait in the zone', () => {
+    const m = gauntlet(warbanded, ARENA, LINEUP);
+    const { markers } = floorOf(warbanded, m.arena)!.plan;
+    const at = m.duel.fighters[0]!;
+    const { promote } = warbanded.battle.bubble;
+    // Every fire reached and nothing to pick up, so its route is the Stairs; a promoted enemy beyond promote, due north of it.
+    const routeDone = () => {
+      const pilot = createDelverPilot(warbanded);
+      pilot.load!({ floor: m.delver!.floor, reached: markers.fires.map((_, k) => k), ai: createAiController(warbanded, 'Hard').save() });
+      return pilot;
+    };
+    const crowd = m.duel.crowd!;
+    const q = crowd.squad[0]!;
+    // (No pickups: its loot rule comes before its route.)
+    const duel = (chase: boolean) => ({
+      ...m.duel,
+      delver: { ...m.duel.delver!, pickups: [] },
+      crowd: chase ? { ...crowd, warbands: { ...crowd.warbands!, mode: crowd.warbands!.mode.map((mode, r) => (r === q ? 2 : mode)) } } : crowd,
+      fighters: m.duel.fighters.map((f, i) => (i === 3 ? { ...f, benched: undefined, hp: f.maxHp, position: { x: at.position.x, z: at.position.z + promote + 5 }, y: at.y, soldier: { index: 0, since: 0, role: 'Attack' as const } } : f)),
+    });
+    const stairs = routeDone().intent(duel(false), 0);
+    const join = routeDone().intent(duel(true), 0);
+    expect(join).not.toEqual(stairs);
+    // It heads for the enemy (north), not where the Stairs lie.
+    expect(join.move.z).toBeGreaterThan(0.5);
+  });
+
   it('marks a fire reached while it fights a promoted enemy near it', () => {
     const m = gauntlet(warbanded, ARENA, LINEUP);
     const fire = floorOf(warbanded, m.arena)!.plan.markers.fires[0]!;
