@@ -74,6 +74,16 @@ describe('Replaying with unchanged Tuning Data', () => {
     expect(runReplay(parsed, tuning).outcome).toEqual(replay.outcome);
   }, 30_000);
 
+  it('a replay file keeps a throw, a held throw and a Sheathe press', () => {
+    const t = [...wait(5), ...hold(1, { throw: true }), ...hold(20, { throwHeld: true }), ...wait(80), ...hold(1, { sheathe: true }), ...wait(60)];
+    const { replay } = playAndRecord(duelSandbox(tuning), createInitialState(tuning, 1, duelPlacements(6)), [scriptedController(t), scriptedController([])], 170);
+    const pressed = (r: typeof replay) => r.intents.flatMap((l, k) => [l[0]!.throw && `throw ${k}`, l[0]!.throwHeld && `held ${k}`, l[0]!.sheathe && `sheathe ${k}`].filter(Boolean));
+    const parsed = parseReplay(serializeReplay(replay));
+    expect(pressed(replay).length).toBe(22);
+    expect(pressed(parsed)).toEqual(pressed(replay));
+    expect(runReplay(parsed, tuning).outcome).toEqual(replay.outcome);
+  });
+
   it('records the Intents actually fed after a scrub-back and a different branch', () => {
     const recorder = recordingSandbox(duelSandbox(tuning));
     let pressing = false;

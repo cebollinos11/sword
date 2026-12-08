@@ -381,6 +381,9 @@ function parseIntent(raw: unknown, path: string): Intent {
     ...(o.roll === undefined ? {} : { roll: bool(o.roll, `${path}.roll`) }),
     ...(o.kick === undefined ? {} : { kick: bool(o.kick, `${path}.kick`) }),
     ...(o.whirlwind === undefined ? {} : { whirlwind: bool(o.whirlwind, `${path}.whirlwind`) }),
+    ...(o.throw === undefined ? {} : { throw: bool(o.throw, `${path}.throw`) }),
+    ...(o.throwHeld === undefined ? {} : { throwHeld: bool(o.throwHeld, `${path}.throwHeld`) }),
+    ...(o.sheathe === undefined ? {} : { sheathe: bool(o.sheathe, `${path}.sheathe`) }),
   };
 }
 

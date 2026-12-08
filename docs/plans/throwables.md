@@ -190,6 +190,8 @@ Deviations from the plan:
 - The plan kept a shield-facing target off the Spear only; the Fuma is kept off it too, as a shield Blocks it as well and it is the only one carried.
 - "Follows up a Knockdown by closing in" needed nothing new: an enemy lying in a Knockdown is already an opening the AI closes on and swings at.
 
+- A bug fixed on the way: a replay file dropped `throw`, `throwHeld` and `sheathe` from the Intents it read back (`parseIntent`, src/editor/replay.ts), so a replayed Match with a throw in it went another way. Stage 3's replay test passed only because its AIs never threw; a Spear-carrier now throws at a standing target, which showed it. Test in `replay.test.ts`.
+
 Numbers to tune (Stage 6): the dodge is strong against an AI thrower, which leads its target's walk; an Expert is hit by about 1 Spear in 20. `DODGE_LEAD`, `KNOCKDOWN_STANDING`, `FUMA_CLEAR`, `FUMA_BEYOND`, `FUMA_LINE_BONUS`.
 
 The slow suite was not run for this Stage, at the user's request.
