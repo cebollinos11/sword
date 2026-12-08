@@ -214,6 +214,7 @@ Measured with the throw check (seeds 1 to 8, Floors 3, 5, 8): every Expert Cutth
 
 Deviations from the plan:
 - The plan put the Throwable Items "in the Relic and Consumable bag": they are, and the equipped one is its own slot beside it, not a Relic slot.
+- The NoThrow rule spares a common Prefab's Boss Variant (a tier's Boss is no common Soldier) and applies only where `ai.quirks` has NoThrow (test data without it is not refused). The Throwables a Prefab names are checked only when the parser is given their names, as `parseBattle`'s are.
 - The throw check is a separate pass after the walk, not part of the walk itself; it tries the hardest Variant of each Prefab only (all three share a Throwable), so it is a few hundred ms a Floor.
 
 Numbers to tune (Stage 6): `loot.weights.Throwable` (0.5), whether the Warden should throw more often (a Style or a Variant knob), `THROW_TRIES`.

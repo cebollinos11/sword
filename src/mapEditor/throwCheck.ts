@@ -77,10 +77,10 @@ function throwSpot(start: NavTarget, targets: readonly NavTarget[]): ThrowCheck[
 
 /** One Troop's check: its Fighter (Team 1) at `start`, the still target (Team 0) at `target`. */
 function checkTroop(tuning: TuningData, troop: TroopTuning, { from: start, to: target }: NonNullable<ThrowCheck['spot']>, seed: number): number | null {
-  const face = (from: NavPoint, to: NavPoint) => Math.atan2(to.x - from.x, to.z - from.z);
+  // Both face +z: the AI turns to its target itself (no trig in the Map Editor's pure part), and the target's facing does not matter.
   const placements = [
-    { position: { x: target.x, z: target.z }, y: target.y, facing: face(target, start) },
-    { position: { x: start.x, z: start.z }, y: start.y, facing: face(start, target) },
+    { position: { x: target.x, z: target.z }, y: target.y, facing: 0 },
+    { position: { x: start.x, z: start.z }, y: start.y, facing: 0 },
   ];
   const s = createInitialState(tuning, seed, placements, ['Arming Sword', troop.weapon], [0, 1], ARENA);
   let state: SimState = { ...s, fighters: s.fighters.map((f, i) => (i === 1 && troop.throwable ? withThrowable(f, troop.throwable, tuning) : f)) };

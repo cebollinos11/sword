@@ -113,7 +113,7 @@ describe('pickItemAt', () => {
   });
 
   it('keeps Consumables Common, rolls Weapons and Relics to every Rarity, and moves no kind or name', () => {
-    const seen: Record<string, Set<Rarity>> = { weapon: new Set(), relic: new Set(), consumable: new Set() };
+    const seen: Record<string, Set<Rarity>> = { weapon: new Set(), relic: new Set(), consumable: new Set(), throwable: new Set() };
     for (let slot = 0; slot < 4000; slot++) {
       const d = pickItemAt(tuning, 3, 1, slot, [], { tier: 3, rank: 'Fight' });
       seen[d.kind]!.add(d.item.rarity);
@@ -125,6 +125,8 @@ describe('pickItemAt', () => {
     expect([...seen.consumable!]).toEqual(['Common']);
     expect([...seen.weapon!].sort()).toEqual(['Common', 'Legendary', 'Rare']);
     expect([...seen.relic!].sort()).toEqual(['Common', 'Legendary', 'Rare']);
+    // A Throwable (docs/plans/throwables.md, Stage 5) rolls as a Weapon does.
+    expect([...seen.throwable!].sort()).toEqual(['Common', 'Legendary', 'Rare']);
   });
 });
 

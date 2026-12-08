@@ -292,11 +292,11 @@ export interface DelverNames {
   /** `ai.quirks`' names (absent: none). */
   readonly quirks?: readonly string[];
   readonly relics: readonly string[];
-  /** Every Throwable's name (`throwableNames`; absent: only the Throwing Daggers). */
+  /** Every Throwable's name (`throwableNames`; absent: not checked). */
   readonly throwables?: readonly string[];
 }
 
-/** The Quirk every common Prefab's Variants must have (docs/plans/throwables.md: common Prefabs never throw). */
+/** The Quirk every common Prefab's Variants must have (docs/plans/throwables.md: common Prefabs never throw), where `ai.quirks` has it. */
 const NO_THROW = 'NoThrow';
 
 /** The most Players in a party (`MAX_TEAM_SIZE`, `sim/match`); a local copy, since tuning must not import the Simulation. */
@@ -677,7 +677,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       mods: p.mods === undefined ? battle.soldier.mods : soldierMods(p.mods, `${where}.mods`),
       style: oneOf(p, 'style', where, names.styles, 'one of the AI Styles', DEFAULT_STYLE),
       quirks: p.quirks === undefined ? [] : quirkList(p.quirks, `${where}.quirks`, names.quirks ?? []),
-      throwable: throwableOf(p, where, names.throwables ?? [THROWING_DAGGERS], THROWING_DAGGERS),
+      throwable: throwableOf(p, where, names.throwables, THROWING_DAGGERS),
     };
     const variantList = array(p.variants, `${where}.variants`);
     if (variantList.length === 0) fail(`${where}.variants`, 'a non-empty array', p.variants);
@@ -692,9 +692,9 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       if (variantNames.has(vname)) fail(`${w}.name`, 'a name no other Variant has', vname);
       variantNames.add(vname);
       const quirks = v.quirks === undefined ? base.quirks : quirkList(v.quirks, `${w}.quirks`, names.quirks ?? []);
-      // Common Prefabs never throw: a Variant of one without NoThrow is refused, so a new one cannot throw by mistake.
-      if (rarity === 'common' && !quirks.includes(NO_THROW)) fail(`${w}.quirks`, `the ${NO_THROW} Quirk (a common Prefab's Soldiers never throw)`, quirks);
-      const throwable = throwableOf(v, w, names.throwables ?? [THROWING_DAGGERS], base.throwable);
+      // Common Prefabs never throw: a Variant of one without NoThrow is refused, so a new one cannot throw by mistake. A Boss Variant is no common Soldier.
+      if (rarity === 'common' && !boss && (names.quirks ?? []).includes(NO_THROW) && !quirks.includes(NO_THROW)) fail(`${w}.quirks`, `the ${NO_THROW} Quirk (a common Prefab's Soldiers never throw)`, quirks);
+      const throwable = throwableOf(v, w, names.throwables, base.throwable);
       return {
         name: vname,
         hp: positive(v, 'hp', w),
@@ -714,9 +714,12 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
   });
 }
 
-/** `obj.throwable`, one of `throwables` (a Throwable's name), or `fallback` when it is left out. */
-function throwableOf(obj: Record<string, unknown>, where: string, throwables: readonly string[], fallback: string): string {
-  return oneOf(obj, 'throwable', where, throwables, 'one of the Throwables', fallback);
+/** `obj.throwable`, one of `throwables` (a Throwable's name; absent: any name), or `fallback` when it is left out. */
+function throwableOf(obj: Record<string, unknown>, where: string, throwables: readonly string[] | undefined, fallback: string): string {
+  if (throwables) return oneOf(obj, 'throwable', where, throwables, 'one of the Throwables', fallback);
+  const v = obj.throwable ?? fallback;
+  if (typeof v !== 'string' || v.length === 0) fail(`${where}.throwable`, "a Throwable's name", v);
+  return v;
 }
 
 /** Whether Prefab `p` fills template rows: it has a Variant that is not a Boss's. */

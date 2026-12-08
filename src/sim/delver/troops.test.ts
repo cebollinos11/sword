@@ -48,6 +48,8 @@ describe('floorTroops', () => {
       difficulty: 'Expert',
       style: v.style,
       relics: v.relics,
+      // The Cutthroat's Fuma Shuriken (docs/plans/throwables.md, Stage 5).
+      throwable: 'Fuma Shuriken',
       hp: v.hp,
       damage: v.damage,
       hitChance: v.hitChance,
