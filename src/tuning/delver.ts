@@ -331,7 +331,7 @@ export interface DelverTuning {
   readonly elitePosts: number;
   /** The share (whole percent, 0 to 100) of a Floor's patrol loops that hold a patrol. */
   readonly patrolFill: number;
-  /** The Soldiers each Warband gains of its first Troop per human beyond the first (0 or more; the fraction is a seeded chance). */
+  /** The Soldiers each Warband gains of its first Troop per party Fighter (a Player or an AI ally the Run started with) beyond the first (0 or more; the fraction is a seeded chance). */
   readonly perPlayerSoldiers: number;
   /** A Bubble's Attack Slots by the number of Bubbles in use, 1 to MAX_TEAM_SIZE (whole, >= 1); the Floor's `slots` are built from it. */
   readonly attackSlots: readonly number[];

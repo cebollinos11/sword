@@ -46,7 +46,7 @@ Since the Dungeon plan, three things exist that make this possible:
   - **Return**: past `delver.leash` from its post or patrol loop, or with no Player seen for `delver.forgetSeconds`, it walks back and takes up its post again. A Warband down to its morale threshold falls back toward its post (the Squad's existing fall-back).
   - No "call for help" between Warbands to begin with (Later).
 - **The Stairs are the way down, and they only need to be found.** The Stairs are a zone at the far end of the Floor from the entrance (furthest by walking). When every living Player's Fighter that counts has stood in it for `dungeon.doorSeconds`, the party goes down after a fade. This is the Door rule unchanged (ADR 0019), applied to one zone. There is no key and no kill quota, so a party may skip fights and pay for it later, under-geared.
-- **Party size makes Warbands bigger, not tougher.** Each human after the first adds `delver.perPlayerSoldiers` to every Warband (rounded per Warband by a pure pick, so every peer agrees). Enemy max HP does not scale with the humans (no `perPlayerHp` in a Delver Run). As today, the count is the humans the Run started with, so an AI Takeover never changes a Floor.
+- **Party size makes Warbands bigger, not tougher.** Each party Fighter after the first, a Player or an AI ally picked for the Run (never a freed Prisoner), adds `delver.perPlayerSoldiers` to every Warband (rounded per Warband by a pure pick, so every peer agrees). Enemy max HP does not scale with the party (no `perPlayerHp` in a Delver Run). The count is the party the Run started with, so an AI Takeover never changes a Floor.
 - **Rest places are fires in Rest Halls, one on each even Floor and none on an odd one** (`delver.restEvery` 2, `floor.rests` [1, 1]; it was 1 or 2 on every Floor):
   - **Heal once**: each Player's Fighter that stands at a fire heals `dungeon.restHeal` of its max HP, once per fire.
   - **Revive, once a fire**: the first time a living Player reaches a fire, it brings back every Player fallen at that moment, at the fire, at `dungeon.restRevive` of max HP (0.75; a Player brought back takes no heal at that fire, so it stands at 75% while the living there heal `restHeal`, 1, to full; changed 2026-11-18 to make the Run easier). Then that fire's revive is spent (its heal is still there for those who have not taken it). A fallen Player watches with the orbit camera until a fire or the Stairs revives them. Taking the Stairs revives everyone too. A wipe ends the Run (a Defeat). A fallen Fighter keeps its Inventory.
@@ -679,7 +679,7 @@ Done 2026-11-13. A solo Delver Run now plays: `?dev=1&delver=1` with the Gauntle
 - Encounters become Warband templates (`data/dungeon.json`). The generator's posts and loops are filled by a seeded pick per tier. The Crowd is deployed at the posts.
 - Warband brain: Guard, Patrol, Chase, Return, morale fall-back. Destination fields go to posts and waypoints, and toward chased Players.
 - Enemy-only Bubble: Promotion and Demotion and Attack Slots; nobody is promoted through a Wall or floor; and an unpromoted Soldier never hurts a Fighter (existing rule).
-- Warband size grows with the humans (`delver.perPlayerSoldiers`); enemy max HP is scaled by tier only.
+- Warband size grows with the party, Players and AI allies alike (`delver.perPlayerSoldiers`); enemy max HP is scaled by tier only.
 - **Done**: a solo Run is playable end to end against Warbands; a slow soak of AI-driven Runs shows no stuck Warbands (time out of place measured, as in battle-objectives Stage 3b).
 
 #### Design
@@ -761,7 +761,7 @@ export const FIELDS_KEPT = 64;
   - **Which posts and loops**: posts ordered by `runPick(s, f, post, postOrder, 2^32)`, ties the lower index; the first `ceil(posts × postFill / 100)` are filled, taken back in post order. Loops the same with `patrolFill` and `patrolOrder`.
   - **Warband order**: the filled posts' guards first (post order), then the filled loops' patrols (loop order). q is that index, and Squad q.
   - **The tier** of Floor f is `ceil(f / floorsPerTier)`. A guard's template is `guard[runPick(s, f, post, guardPick, guard.length)]`, a patrol's `patrol[runPick(s, f, loop, patrolPick, patrol.length)]` of its tier's pools.
-  - **Party size**: `extra = perPlayerSoldiers × (config.humans − 1)`, then per Warband `floor(extra) + (runPick(s, f, q, extra, 100) < round(100 × frac(extra)) ? 1 : 0)` more Soldiers of its first Troop, the total held to `battle.squad.size`. `config.humans` is fixed at the start, so an AI Takeover changes nothing.
+  - **Party size**: `extra = perPlayerSoldiers × (party − 1)`, the party being Team 0's size (`config.teams`: its Players and AI allies, never a freed Prisoner), then per Warband `floor(extra) + (runPick(s, f, q, extra, 100) < round(100 × frac(extra)) ? 1 : 0)` more Soldiers of its first Troop, the total held to `battle.squad.size`. The party is fixed at the start, so an AI Takeover changes nothing.
   - **HP**: each Soldier's max HP (and HP) is `troop.hp × template.hpScale × tierHp[tier − 1]`; no `perPlayerHp` and no `depthHp` in a Delver Run.
   - **Each Soldier** (index i in the Crowd, Warbands in order, each Warband's Soldiers in template order): Size: height `lo + (hi − lo) × runPick(s, f, i, height, 1001) / 1000` over its Troop's `height` range (1 when it has none), thick the same over `width` (`thick`), then `clampSize`. Look: `runPick(s, f, i, look, bodies)` with `bodies` the Troop's Team 1 Bodies (`troopBodies(troop, 1).length`).
 - **Placing them**: a Warband's anchor stands at its home: a guard at its post, facing its **guard facing** (the side of its Hall, in the order n, e, s, w, whose Passage leads to the neighbour Hall of least `depth`: the way the party comes; the facings 0, π/2, π, −π/2 as `SIDE_FACING`); a patrol at its loop's **start point** (the first point whose Hall is not a Fight Hall and not the Stairs, else point 0), `leg` the next point, facing it (the point after is straight along x or z from it, so the facing is one of the four, by sign; no trig). Soldier p stands at the anchor plus `placeOffset(battle, COLUMN, p, facing, out)`, heading the facing. Every `surface` (Soldier and anchor) is `groundOf(battle, field, x, z, 0)` (the floor, never the roof). Mode GUARD or PATROL, `chased` −1, `seen` −1, `size` its count, `fall` 0, shape COLUMN, `living` its count.
@@ -770,7 +770,7 @@ export const FIELDS_KEPT = 64;
   export interface WarbandHomes { readonly posts: readonly { x: number; z: number; facing: number }[]; readonly patrols: readonly (readonly { x: number; z: number }[])[] }
   export function warbandHomes(plan: FloorPlan): WarbandHomes;
   /** The Floor's Crowd at its start: its Warbands deployed (pure, from the Run seed, the Floor and `humans`). */
-  export function deployWarbands(tuning: TuningData /* the Floor's arenaTuning */, plan: FloorPlan, field: Battlefield, seed: number, floor: number, humans: number): CrowdState;
+  export function deployWarbands(tuning: TuningData /* the Floor's arenaTuning */, plan: FloorPlan, field: Battlefield, seed: number, floor: number, party: number): CrowdState;
   ```
   `warbandHomes` is cached per plan (a `WeakMap<FloorPlan, WarbandHomes>`), derived and never stored.
 
@@ -871,7 +871,7 @@ Done 2026-11-13. A Delver Run is now played against Warbands. Every Floor deploy
   - It is a pure deployment from the Run seed, the Floor and `config.humans`.
   - A seeded share of the posts and loops is filled.
   - Each Warband's template is picked per tier.
-  - Each Warband is bigger by `perPlayerSoldiers` per human after the first, rounded by a pick.
+  - Each Warband is bigger by `perPlayerSoldiers` per party Fighter (Player or AI ally) after the first, rounded by a pick.
   - Max HP is the Troop's × the template's `hpScale` × the tier's `tierHp` (`CrowdState.maxHp`).
   - Each Soldier's Size and look are picked.
   - `CrowdState.warbands` holds each brain's mode, post or loop, leg, chased Fighter, last-seen Tick, size and template.
@@ -3371,7 +3371,7 @@ Done 2026-11-16. Up to four Players can now play a Delver Run online. The Lobby 
 - **Floors**: on the Stairs the traitor's Soldier goes with the old Floor. On the new one it takes over a Soldier after its first delay (`respawnSeconds`), its wait reset.
 - **What a traitor may not do**: take a pickup, a Treasure pedestal, a fire's heal or revive, or count at the Stairs. It never takes over the Boss.
 - **Seeing**: a traitor's minimap and Floor Map show the whole Floor with no fog, plus an arrow for each party Fighter. In 3D it sees the party's name tags. Team 0 sees no name tag or map arrow for a traitor: its Fighter looks like any promoted Soldier.
-- **Scaling**: only Team 0's humans count toward `delver.perPlayerSoldiers` and the enemy HP scale. A traitor adds no Soldiers.
+- **Scaling**: only Team 0's Fighters (its humans and AI allies) count toward `delver.perPlayerSoldiers`. A traitor adds no Soldiers.
 - **Bubble**: a traitor has no Bubble. The party's Bubbles promote the Soldiers round it as now.
 - **Leaving**: an AI Takeover of a traitor makes its Fighter an ordinary promoted enemy (a Pool AI of its Troop's difficulty), demoted back into the Crowd by the usual rules. That Player takes over no more Soldiers.
 - **Winning**: traitors have no win state. The Run ends as before, by the party. The results screen adds each traitor's kills and deaths.

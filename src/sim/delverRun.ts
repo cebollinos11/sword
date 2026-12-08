@@ -240,7 +240,7 @@ function entranceFacing(plan: FloorPlan): number {
 /**
  * A Delver Run's Duel on Floor `floor`: the party (`config.teams`, all Team 0) in slots 0 to k - 1, the k-th at the Entrance's k-th spawn facing
  * into its Passage, then the Fighter Pool's other slots unbound (`bubble.poolSize` in all), and the Floor's Crowd of Warbands deployed at its posts
- * and loops (`deployWarbands`, sized by `config.humans`). Team 0 keeps its HP, Inventory and Mods from `previous` (the Floor before; null for the first:
+ * and loops (`deployWarbands`, sized by the party, `config.teams`: its Players and AI allies). Team 0 keeps its HP, Inventory and Mods from `previous` (the Floor before; null for the first:
  * full HP, a Player holding `startingInventory` and the dev `relics`), a fallen Fighter back at `dungeon.revive` of its max HP: taking the Stairs
  * revives the fallen, and nobody is healed. Pure.
  */
@@ -273,7 +273,7 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   const away = previous?.delver?.away;
   const pool = t.battle.bubble.poolSize - fighters.length;
   const unbound = unboundSlot(t, arena);
-  const crowd = deployWarbands(t, plan, floorBuilt.field, runSeed(config.arena), floor, config.humans);
+  const crowd = deployWarbands(t, plan, floorBuilt.field, runSeed(config.arena), floor, config.teams.filter((team) => team === 0).length);
   const all = [...fighters, ...new Array<FighterState>(pool).fill(unbound)];
   // The Companion (docs/plans/prisoner.md) comes down with the party, at the next spawn the party leaves free (else the Entrance's centre), its HP carried.
   const companion = previous?.delver?.companion;

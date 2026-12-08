@@ -17,10 +17,10 @@ const TIMEOUT = 120_000;
 /** The bundled Tuning with no elite posts: the Stage 3 tests that pin one Warband's Soldiers or HP to its template run on it. */
 const noElites: TuningData = { ...tuning, delver: { ...tuning.delver, elitePosts: 0 } };
 
-/** The bundled Tuning with 1.5 Soldiers per extra human, so the fractional (seeded chance) part of the party scaling is exercised. */
+/** The bundled Tuning with 1.5 Soldiers per extra party Fighter, so the fractional (seeded chance) part of the party scaling is exercised. */
 const fractional: TuningData = { ...tuning, delver: { ...tuning.delver, perPlayerSoldiers: 1.5 } };
 
-/** The Floor `floor` of Run `seed`: its Tuning Data (`arenaTuning`), plan and Battlefield, and the Crowd deployed for `humans`. */
+/** The Floor `floor` of Run `seed`: its Tuning Data (`arenaTuning`), plan and Battlefield, and the Crowd deployed for a party of `humans`. */
 function deal(seed: number, floor: number, humans = 1, base: TuningData = tuning) {
   const name = floorArenaName(seed, floor);
   const built = floorOf(base, name)!;
@@ -173,7 +173,7 @@ describe('deployWarbands', { timeout: TIMEOUT }, () => {
     expect(seen.size).toBeGreaterThan(4);
   });
 
-  it('makes each Warband perPlayerSoldiers x (humans - 1) bigger: the whole part, and the fraction as a seeded chance, held to squad.size', () => {
+  it('makes each Warband perPlayerSoldiers x (party - 1) bigger: the whole part, and the fraction as a seeded chance, held to squad.size', () => {
     for (const seed of SEEDS) {
       for (const floor of [1, 7]) {
         const base = deal(seed, floor, 1, fractional);
@@ -213,7 +213,7 @@ describe('deployWarbands', { timeout: TIMEOUT }, () => {
     }
   });
 
-  it('holds a full template at squad.size however many humans', () => {
+  it('holds a full template at squad.size however big the party', () => {
     const full = { ...tuning.delver, warbands: tuning.delver.warbands.map((tier) => ({ guard: tier.guard.map((g) => ({ ...g, troops: [{ skill: 'Beginner', count: tuning.battle.squad.size }] })), patrol: tier.patrol })) };
     const { crowd } = deal(7, 1, 4, { ...tuning, delver: full });
     const w = crowd.warbands!;
