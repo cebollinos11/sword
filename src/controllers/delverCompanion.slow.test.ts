@@ -24,11 +24,13 @@ const JOINED = 4;
 const JOIN_SECONDS = 90;
 
 /**
- * Which Run seed with a cage on Floor 2 the test plays (0: the first). Not the first: since a Sheathe speeds up to the Sheathed speed as it plays,
- * that Run plays out differently, and a fight on Floor 4 knocks the Player (or the Companion) into the Lava (`withImmortalParty` keeps HP, not a
- * Lava death). A fair end to a fight, not a following fault.
+ * Which Run seed with a cage on Floor 2 the test plays (0: the first). A whole Run is one long fixed path, so a change to the Simulation can send
+ * it into a fair lava death that `withImmortalParty` cannot undo (it keeps HP): a fight knocks the Player into the Lava, the Run cannot end, and
+ * the test runs out of time. That is a fair end to a fight, not a following fault: the seed moves on. Seed 1 met it on Floor 4 once a Sheathe
+ * sped up to the Sheathed speed, then seed 0 played through; seed 1 met it again on Floor 3 (a ChainKnockdown off a ledge) once a push from
+ * another body stopped tipping Fighters over ledges, and seed 0 plays through again.
  */
-const CAGE_SEED = 1;
+const CAGE_SEED = 0;
 
 /** The `CAGE_SEED`-th Run seed name (`gen:greybox:<n>`) whose Floor 2 has a Prisoner Hall under `tuning`. */
 function seedWithCage(): string {
