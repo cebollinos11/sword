@@ -872,6 +872,7 @@ Done 2026-11-13. A Delver Run is now played against Warbands. Every Floor deploy
   - A seeded share of the posts and loops is filled.
   - Each Warband's template is picked per tier.
   - Each Warband is bigger by `perPlayerSoldiers` per party Fighter (Player or AI ally) after the first, rounded by a pick.
+  - The Lobby's Gauntlet **Difficulty** (`LobbySettings.delverDifficulty`, Normal by default) plays Easy with `easyPerPlayerSoldiers` (0.5) in place of `perPlayerSoldiers` (1); every peer folds it into its Tuning Data at the start (`runTuning`).
   - Max HP is the Troop's × the template's `hpScale` × the tier's `tierHp` (`CrowdState.maxHp`).
   - Each Soldier's Size and look are picked.
   - `CrowdState.warbands` holds each brain's mode, post or loop, leg, chased Fighter, last-seen Tick, size and template.

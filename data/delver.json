@@ -19,6 +19,7 @@
   "postFill": 75,
   "patrolFill": 100,
   "perPlayerSoldiers": 1,
+  "easyPerPlayerSoldiers": 0.5,
   "attackSlots": [4, 3, 3, 3],
   "tierHp": [0.6, 1, 1.5],
   "tierRooms": [7, 10, 20],

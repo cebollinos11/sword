@@ -179,6 +179,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       postFill: 75,
       patrolFill: 100,
       perPlayerSoldiers: 1,
+      easyPerPlayerSoldiers: 0.5,
       attackSlots: [4, 3, 3, 3],
       tierHp: [0.6, 1, 1.5],
       tierRooms: [7, 10, 20],
@@ -377,6 +378,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ]),
     ['perPlayerSoldiers negative', withKey({ perPlayerSoldiers: -0.5 }), /^delver\.perPlayerSoldiers /],
     ['perPlayerSoldiers missing', withKey({ perPlayerSoldiers: undefined }), /^delver\.perPlayerSoldiers /],
+    ['easyPerPlayerSoldiers negative', withKey({ easyPerPlayerSoldiers: -1 }), /^delver\.easyPerPlayerSoldiers /],
     ['attackSlots too short', withKey({ attackSlots: [4, 3, 3] }), /^delver\.attackSlots /],
     ['attackSlots too long', withKey({ attackSlots: [4, 3, 3, 3, 3] }), /^delver\.attackSlots /],
     ['attackSlots entry 0', withKey({ attackSlots: [4, 0, 3, 3] }), /^delver\.attackSlots\[1\] /],
@@ -452,6 +454,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
   it('accepts a template of exactly squad.size Soldiers and a fractional perPlayerSoldiers', () => {
     expect(parse(withGuard([levy(tuning.battle.squad.size)])).warbands[0]!.guard[0]!.troops[0]!.count).toBe(tuning.battle.squad.size);
     expect(parse(withKey({ perPlayerSoldiers: 0.25 })).perPlayerSoldiers).toBe(0.25);
+    expect(parse(withKey({ perPlayerSoldiers: 0.25, easyPerPlayerSoldiers: undefined })).easyPerPlayerSoldiers).toBe(0.25);
   });
 
   it("takes Quirks on a Prefab and a Variant: a Variant's list replaces its Prefab's ([] drops them), and defaults to it; none parses as before", () => {

@@ -7,7 +7,7 @@ import { MAX_TEAM_SIZE } from '../sim';
 import { BATTLE_KNOB_KEYS, isSize, MAX_MAP_NAME, type Size } from '../tuning';
 import { lobbyFormatOnMap, quirkList, troopRef } from '../net';
 import * as v from '../validate';
-import { MAX_PLAYERS, TEAM_COUNT, type LobbyState, type SeatRef } from './lobby';
+import { DELVER_DIFFICULTIES, MAX_PLAYERS, TEAM_COUNT, type LobbyState, type SeatRef } from './lobby';
 
 export type RefuseLobbyReason = 'RoomFull' | 'TuningDataMismatch' | 'ProtocolMismatch';
 
@@ -92,6 +92,7 @@ function lobbyState(x: unknown, path: string): LobbyState {
   // A Format this build knows (absent: Duels), and a Gauntlet only on a Random Map.
   lobbyFormatOnMap(settings.format, settings.arena, v.at(v.at(path, 'settings'), 'format'));
   v.optional(settings.battle, v.at(v.at(path, 'settings'), 'battle'), battleKnobs);
+  v.optional(settings.delverDifficulty, v.at(v.at(path, 'settings'), 'delverDifficulty'), (d, p) => v.oneOf(DELVER_DIFFICULTIES, d, p));
   v.length(v.arrayOf(o.members, v.at(path, 'members'), member), v.at(path, 'members'), 1, MAX_PLAYERS);
   const teams = v.arrayOf(o.teams, v.at(path, 'teams'), (row, p) => v.length(v.arrayOf(row, p, seat), p, MAX_TEAM_SIZE, MAX_TEAM_SIZE));
   v.length(teams, v.at(path, 'teams'), TEAM_COUNT, TEAM_COUNT);
