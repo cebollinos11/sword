@@ -211,8 +211,9 @@ export interface KickTuning {
   /** Motion Ticks the Get-up after a Recovery Roll plays per Tick (a whole number, 1 or more): 2 stands up twice as fast as a Get-up from lying. */
   readonly rollRiseSpeed: number;
   /**
-   * Radius (m) of the circle a Recovery Roll's path is an arc of: it sets off straight sideways and bends back, away from the Fighter's
-   * facing (a roll long enough would come round a whole circle). Negative bends forward; 0 rolls straight.
+   * Radius (m) of the circle a Recovery Roll's path is an arc of: it sets off straight sideways and bends toward the Fighter's feet
+   * (forward, along its facing), the centre on the feet's side (a roll long enough would come round a whole circle). Negative bends
+   * toward the head; 0 rolls straight.
    */
   readonly rollRadius: number;
   /** Share of its walk a Fighter keeps when it starts a Kick on the ground, carried on as a Slide that eases to a stop (0: it stops dead). */
