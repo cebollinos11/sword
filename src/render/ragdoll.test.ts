@@ -41,6 +41,17 @@ describe('Death Ragdoll', () => {
     expect(ragdollPose(pose, death, 10, weapon, tuning)).toEqual(ragdollPose(pose, death, 20, weapon, tuning));
   });
 
+  it('keeps its feet on the floor as it starts to fall, never kicking them up', () => {
+    // The toes stand on the floor but fall with some thickness: once, the floor pushed them up so hard on the first step
+    // that the lower legs flew half a metre into the air and the body sat down on them.
+    for (const blow of [death.blow, null])
+      for (const t of [0.05, 0.1, 0.2, 0.3]) {
+        const { joints } = ragdollPose(pose, { ...death, blow }, t, weapon, tuning);
+        for (const n of ['leftAnkle', 'rightAnkle', 'leftToe', 'rightToe'] as const) expect(joints[n].y, `${n} at ${t}s`).toBeLessThan(0.15);
+        for (const n of ['leftKnee', 'rightKnee'] as const) expect(joints[n].y, `${n} at ${t}s`).toBeLessThan(pose.joints[n].y + 0.1);
+      }
+  });
+
   it('keeps the bones whole', () => {
     const lying = ragdollPose(pose, death, 3, weapon, tuning);
     for (const [a, b] of [

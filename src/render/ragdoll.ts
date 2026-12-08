@@ -16,7 +16,7 @@
  * more particles, one stump end per side, and nothing holds one piece to another. A piece with the pelvis or the chest
  * stays a limp body; any other (a head, an arm, a leg) is one rigid body.
  */
-import { groundBelow, JOINT_NAMES, type Death, type JointName, type SkeletonPose, type Vec3 } from '../sim';
+import { groundBelow, JOINT_NAMES, surfaceHeight, surfacesAt, type Death, type JointName, type SkeletonPose, type Vec3 } from '../sim';
 import type { ArenaGeometry, TuningData, WeaponTuning } from '../tuning';
 import { piecesOf, type Severed } from './dismember';
 import { sheathedBlade } from './sheathed';
@@ -24,6 +24,11 @@ import { sheathedBlade } from './sheathed';
 /** Simulation step and how long the fall is simulated before it is left lying still (seconds). */
 const STEP = 1 / 120;
 const SETTLE_SECONDS = 3;
+/**
+ * From this long after the Death the fall winds down: each step moves everything less, down to nothing at
+ * SETTLE_SECONDS, so it comes to rest smoothly instead of a knee creeping against the floor until it stops dead.
+ */
+const CALM_SECONDS = 2;
 const ITERATIONS = 6;
 const GRAVITY = 9.81;
 /** Velocity kept per step in the air, and the share of sliding speed lost per step on the floor. */
@@ -373,7 +378,30 @@ function floors(p: Float64Array, radius: Float64Array, arena: ArenaGeometry | un
   }
 }
 
-function satisfy(p: Float64Array, { cs, frames, hinges, limits }: Rig, radius: Float64Array, floor: Float64Array): void {
+/**
+ * Whether a particle whose underside is at `bottom` at (x, z) is inside solid ground: a Walk Surface there is too high above
+ * it to be its floor (`FLOOR_REACH`) but below `height` over it. As for a living Fighter (`blockedAt`), higher ground than
+ * that is a wall even where no Wall was drawn (the side of a ledge), and ground well overhead (a gallery) is not.
+ */
+function inGround(arena: ArenaGeometry, x: number, z: number, bottom: number, height: number): boolean {
+  for (const i of surfacesAt(arena, x, z)) {
+    const h = surfaceHeight(arena, i, x, z);
+    if (h > bottom + FLOOR_REACH && h < bottom + height) return true;
+  }
+  return false;
+}
+
+/** The ground a fall lands on: its Arena and how high above a particle ground is still a wall (`inGround`). */
+interface Solid {
+  readonly arena: ArenaGeometry;
+  readonly height: number;
+}
+
+/**
+ * Set the particles at `p` right: the constraints, then the ground. Each lies on its floor, and one moved into the side
+ * of higher ground (`inGround`) goes back across to where it was at the start of the step (`prev`), as against a wall.
+ */
+function satisfy(p: Float64Array, prev: Float64Array, { cs, frames, hinges, limits }: Rig, radius: Float64Array, floor: Float64Array, ground: Solid | null): void {
   const bodies: Torso[] = [];
   for (let it = 0; it < ITERATIONS; it++) {
     for (const { a, b, length, min } of cs) {
@@ -398,7 +426,13 @@ function satisfy(p: Float64Array, { cs, frames, hinges, limits }: Rig, radius: F
       limit(p, knee, hip, body.forward, -HIP_BACK * thigh);
       limit(p, knee, hip, scale(body.left, out), -HIP_IN * thigh);
     }
-    for (let i = 0; i < radius.length; i++) if (p[3 * i + 1]! < floor[i]! + radius[i]!) p[3 * i + 1] = floor[i]! + radius[i]!;
+    for (let i = 0; i < radius.length; i++) {
+      if (p[3 * i + 1]! < floor[i]! + radius[i]!) p[3 * i + 1] = floor[i]! + radius[i]!;
+      if (ground && inGround(ground.arena, p[3 * i]!, p[3 * i + 2]!, p[3 * i + 1]! - radius[i]!, ground.height) && !inGround(ground.arena, prev[3 * i]!, prev[3 * i + 2]!, p[3 * i + 1]! - radius[i]!, ground.height)) {
+        p[3 * i] = prev[3 * i]!;
+        p[3 * i + 2] = prev[3 * i + 2]!;
+      }
+    }
   }
 }
 
@@ -548,6 +582,7 @@ function fallFor(pose: SkeletonPose, death: Death, weapon: WeaponTuning, tuning:
   if (cached && cached.weapon === weapon && cached.tuning === tuning && cached.arena === arena && cached.steps <= steps) return cached;
   const { pos, prev } = start(pose, death, weapon, sheathed, severed);
   const radius = radii(tuning, severed);
+  rest(pos, prev, radius, arena);
   const groups = groupsOf(severed, sheathed, weapon, radius.length);
   const fall: Fall = { key, weapon, tuning, arena, pos, prev, rig: rig(pos, sheathed, weapon, severed), radius, floor: new Float64Array(radius.length), groups, energy: new Float64Array(groups.length).fill(Infinity), steps: 0, drawn: null };
   falls.delete(key);
@@ -556,10 +591,28 @@ function fallFor(pose: SkeletonPose, death: Death, weapon: WeaponTuning, tuning:
   return fall;
 }
 
+/**
+ * Lift each particle that starts sunk into its floor (a standing Fighter's toes are on the floor, but the fall gives them
+ * some thickness) up onto it, and its last place with it. Pushed up only by the first step's floor, the lift would be
+ * kept as speed (4 cm in one step is nearly 5 m/s) and fling the feet into the air.
+ */
+function rest(pos: Float64Array, prev: Float64Array, radius: Float64Array, arena: ArenaGeometry | undefined): void {
+  const floor = new Float64Array(radius.length);
+  floors(pos, radius, arena, floor);
+  for (let i = 0; i < radius.length; i++) {
+    const sunk = floor[i]! + radius[i]! - pos[3 * i + 1]!;
+    if (sunk <= 0) continue;
+    pos[3 * i + 1] = pos[3 * i + 1]! + sunk;
+    prev[3 * i + 1] = prev[3 * i + 1]! + sunk;
+  }
+}
+
 /** Step `f` on until it has run `steps` steps. */
 function advance(f: Fall, steps: number, arena: ArenaGeometry | undefined): void {
   const { pos, prev, rig, radius, floor } = f;
   const fall = GRAVITY * STEP * STEP;
+  const calm = Math.round(CALM_SECONDS / STEP);
+  const settle = Math.round(SETTLE_SECONDS / STEP);
   for (; f.steps < steps; f.steps++) {
     floors(pos, radius, arena, floor);
     for (let i = 0; i < radius.length; i++) {
@@ -572,7 +625,11 @@ function advance(f: Fall, steps: number, arena: ArenaGeometry | undefined): void
         pos[o + c] = pos[o + c]! + v - (c === 1 ? fall : 0);
       }
     }
-    satisfy(pos, rig, radius, floor);
+    satisfy(pos, prev, rig, radius, floor, arena ? { arena, height: f.tuning.fighter.height } : null);
+    if (f.steps >= calm) {
+      const k = (settle - f.steps - 1) / (settle - calm);
+      for (let i = 0; i < pos.length; i++) pos[i] = prev[i]! + (pos[i]! - prev[i]!) * k;
+    }
     f.groups.forEach((g, k) => (f.energy[k] = spend(pos, prev, g, f.energy[k]!)));
   }
 }
