@@ -89,7 +89,8 @@ describe('the Sword and Shield\'s Motions keep the shield clear', () => {
     const own = Object.keys(tuning.motionOverrides[WEAPON]!);
     const shieldOnBack = (name: string) => name.startsWith('Sheathed') || name.endsWith('Back');
     for (const name of Object.keys(tuning.motions)) {
-      if (name === 'Throw' || shieldOnBack(name)) continue;
+      // A shield-bearer Throws only Sheathed (its shield on its back), whatever it throws.
+      if (name.startsWith('Throw') || shieldOnBack(name)) continue;
       expect(own, name).toContain(name);
     }
   });
