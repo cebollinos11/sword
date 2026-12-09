@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { SimState, Vec3 } from '../sim';
-import { weaponByName, type TuningData } from '../tuning';
+import { throwableTuning, weaponByName, type TuningData } from '../tuning';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
 import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
@@ -15,7 +15,8 @@ import { Strikes } from './strike';
 
 /** A burst at a contact point (a Heavy Blow's Hit bursts bigger). `strength` is 0..1, from the Blade Speed at contact. */
 export interface ImpactBurst {
-  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber';
+  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it). */
+  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark';
   readonly point: Vec3;
   readonly strength: number;
 }
@@ -27,10 +28,20 @@ const DAGGER_BLOCK_STRENGTH = 0.4;
 /** A Chamber carries no Blade Speed: it always bursts at full strength. */
 const CHAMBER_STRENGTH = 1;
 
+/** A Fuma bouncing off a Wall or the floor sparks this strongly; lodging in one, at full strength. */
+export const FUMA_BOUNCE_SPARK = 0.75;
+
 /** The bursts triggered by one Tick's events, in event order (strength: Blade Speed over the attacker's Weapon's reference speed). */
 export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData): ImpactBurst[] {
   const bursts: ImpactBurst[] = [];
   for (const e of duel.events) {
+    if (e.type === 'DaggerBounced' || e.type === 'DaggerStuck') {
+      // A Fuma's steel showers sparks off stone; a dagger or a Spear just goes in.
+      if (e.kind !== undefined && e.kind in tuning.throwables && throwableTuning(tuning, e.kind).look === 'fuma') {
+        bursts.push({ kind: 'Spark', point: e.point, strength: e.type === 'DaggerStuck' ? 1 : FUMA_BOUNCE_SPARK });
+      }
+      continue;
+    }
     if (e.type === 'DaggerHit') {
       bursts.push({ kind: 'Hit', point: e.point, strength: Math.min(1, Math.max(0.3, e.damage / DAGGER_FULL_DAMAGE)) });
       continue;
@@ -176,6 +187,18 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
     gravity: 3,
     flashRadius: 0.4,
     flashLife: 0.14,
+  },
+  // A Fuma striking stone: a big, hot shower of long streaks, flung hard and arcing down, under a wide flash.
+  Spark: {
+    colours: [0xffffff, 0xfff2a0, 0xffd040, 0xffa020, 0xff7010],
+    flashColour: 0xfff0c0,
+    count: 56,
+    speed: 8,
+    size: [0.02, 0.2],
+    life: 0.65,
+    gravity: 7,
+    flashRadius: 0.6,
+    flashLife: 0.16,
   },
 };
 
@@ -362,6 +385,11 @@ export class ImpactEffects {
       p.velocity.randomDirection().multiplyScalar(look.speed * strength * (0.4 + 0.6 * Math.random()));
       p.mesh.scale.set(look.size[0], look.size[0], look.size[1]);
     }
+  }
+
+  /** Burst now (one no Tick's events report, e.g. a spent Fuma lodging where it fell, render-only). */
+  spark(burst: ImpactBurst): void {
+    this.burst(burst);
   }
 
   /** Raise a dust puff now (one no Tick's events report, e.g. a Battle's swap). */

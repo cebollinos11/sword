@@ -31,7 +31,7 @@
     "homingRange": 20,
     "homingTurn": 20,
     "radius": 0.35,
-    "maxTicks": 120,
+    "maxTicks": 360,
     "damage": 15,
     "blockImpact": 0.6,
     "motion": "ThrowFuma",

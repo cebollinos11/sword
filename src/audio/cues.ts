@@ -7,7 +7,7 @@
  * ending come from the Match's own events.
  */
 import { clamp } from '../math';
-import { CHASE, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
+import { CHASE, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
 import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
@@ -190,6 +190,11 @@ export interface ThrowCue extends Placed {
  */
 export interface WhirrCue extends Placed {
   readonly sound: 'Whirr';
+  /**
+   * Present while the Fuma still spins up in its thrower's hand through a Throw's Wind-up (0 still … 1 at its flight's spin): the same whirr,
+   * lower and slower, rising as it speeds up, so its opponent hears the throw coming. Absent in flight.
+   */
+  readonly spinUp?: number;
 }
 
 /**
@@ -215,6 +220,17 @@ export interface ClinkCue extends Placed {
   readonly defender: number;
   /** The Throwable's look; absent for a dagger. */
   readonly look?: 'spear' | 'fuma';
+}
+
+/**
+ * A Fuma Shuriken struck a Wall or the floor at `point`, with a shower of sparks: bounced off it, steel spanging off and whirring away; or, `lodge`,
+ * driven in for good, the same strike heavier and deeper, quivering where it stands.
+ */
+export interface FumaStrikeCue extends Placed {
+  readonly sound: 'FumaStrike';
+  readonly point: Vec3;
+  readonly surface: Surface;
+  readonly lodge?: true;
 }
 
 /** A Blocked dagger tumbling away: a fading, fluttering whirr of a spinning blade. */
@@ -327,6 +343,7 @@ export type SoundCue =
   | DrawCue
   | ClinkCue
   | RicochetCue
+  | FumaStrikeCue
   | ClatterCue
   | ThunkCue
   | WallStrikeCue
@@ -468,9 +485,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), at: e.point }, { sound: 'Ricochet', defender: e.defender, at: e.point });
         break;
       case 'DaggerStuck':
-      case 'DaggerBounced':
-        cues.push({ sound: 'Thunk', point: e.point, surface, ...looked(e.kind), at: e.point });
+      case 'DaggerBounced': {
+        const tagged = looked(e.kind);
+        if (tagged.look === 'fuma') cues.push({ sound: 'FumaStrike', point: e.point, surface, ...(e.type === 'DaggerStuck' && { lodge: true as const }), at: e.point });
+        else cues.push({ sound: 'Thunk', point: e.point, surface, ...tagged, at: e.point });
         break;
+      }
       case 'Step': {
         const f = fighter(e.fighter);
         cues.push({
@@ -510,6 +530,10 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   }
   // (A state made up for the ears alone may carry no flights.)
   if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
+  if (now && tuning) now.fighters.forEach((f, i) => {
+    const spinUp = windingFuma(f, now.tick, tuning);
+    if (spinUp !== undefined) cues.push({ sound: 'Whirr', spinUp, at: body(i) });
+  });
   if (now && tuning) now.fighters.forEach((_, i) => {
     const charge = whirled(now, i, tuning);
     if (charge !== undefined) cues.push({ sound: 'Whirl', fighter: i, charge, at: body(i) });
@@ -532,6 +556,22 @@ export const WHIRR_TICKS = 6;
 /** Whether thrown `d` whirrs on this Tick: a Fuma, every `WHIRR_TICKS` of its flight. */
 function whirrs(d: DaggerState, tuning: TuningData): boolean {
   return d.kind !== undefined && d.kind in tuning.throwables && throwableTuning(tuning, d.kind).look === 'fuma' && d.ticks % WHIRR_TICKS === 1;
+}
+
+/** How long (s) a Fuma in the hand takes to spin up to its flight's spin (as the Renderer draws it, `FUMA_SPIN_UP_SECONDS`). */
+const FUMA_SPIN_UP_SECONDS = 0.35;
+
+/**
+ * Whether Fighter `f`, winding up a Throw of a Fuma, whirrs on Tick `tick` (every `WHIRR_TICKS` of its Wind-up, from the first after it starts),
+ * and if so how far it has spun up (0..1). Read from the state alone, as the flight's whirr is.
+ */
+function windingFuma(f: FighterState, tick: number, tuning: TuningData): number | undefined {
+  const a = f.action;
+  if (f.death || a.kind !== 'Throw' || a.phase !== 'Wind-up' || f.throwable === undefined || !(f.throwable in tuning.throwables)) return undefined;
+  if (throwableTuning(tuning, f.throwable).look !== 'fuma') return undefined;
+  const ticks = tick - a.startTick;
+  if (ticks <= 0 || ticks % WHIRR_TICKS !== 0) return undefined;
+  return Math.min(1, (ticks * TICK_SECONDS) / FUMA_SPIN_UP_SECONDS);
 }
 
 /**

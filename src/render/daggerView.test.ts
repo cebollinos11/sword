@@ -121,3 +121,35 @@ describe('a Blocked dagger', () => {
     expect(landed[0]!.y).toBeLessThan(point.y);
   });
 });
+
+describe('a Throwable that runs out of Ticks in mid-air', () => {
+  const FUMA = 'Fuma Shuriken';
+  const max = tuning.throwables[FUMA]!.maxTicks;
+  const start = createInitialState(tuning, 1, duelPlacements(3));
+  const arena = arenaOf(tuning, start.arena);
+  const flight = (ticks: number) => ({ kind: FUMA, owner: 0, team: 0, thrownAt: 0, position: { x: 0, y: 1.5, z: 0 }, velocity: { x: 0, y: 0, z: 15 }, ticks });
+  const run = (curr: SimState) => {
+    const views = new DaggerViews(new THREE.Scene());
+    const lodged: { point: Vec3; look: string }[] = [];
+    views.onLodge = (point, look) => lodged.push({ point, look });
+    const before: SimState = { ...start, tick: 10, daggers: [flight(max - 1)] };
+    views.update(before, before, 1, 0, [], arena, tuning);
+    views.update(before, curr, 1, 0, [], arena, tuning);
+    for (let k = 0; k < 120 && lodged.length === 0; k++) views.update(curr, curr, 1, 1 / 30, [], arena, tuning);
+    return lodged;
+  };
+
+  it('falls on and lodges in the floor ahead of where it ran out, rather than vanishing', () => {
+    const lodged = run({ ...start, tick: 11, daggers: [], events: [] });
+    expect(lodged).toHaveLength(1);
+    expect(lodged[0]!.look).toBe('fuma');
+    expect(lodged[0]!.point.z).toBeGreaterThan(0);
+    expect(lodged[0]!.point.y).toBeLessThan(1.5);
+  });
+
+  it('does not when the Simulation stuck it or a Block stopped it (those draw themselves)', () => {
+    const point = { x: 0, y: 1.5, z: 0.25 };
+    expect(run({ ...start, tick: 11, daggers: [], events: [{ type: 'DaggerStuck', kind: FUMA, point, direction: { x: 0, y: 0, z: 1 } }] })).toEqual([]);
+    expect(run({ ...start, tick: 11, daggers: [], events: [{ type: 'DaggerBlocked', kind: FUMA, thrower: 0, defender: 1, point }] })).toEqual([]);
+  });
+});

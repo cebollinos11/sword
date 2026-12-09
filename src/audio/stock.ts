@@ -100,6 +100,11 @@ export function stockFor(cue: SoundCue): StockPlay | null {
     case 'Thunk':
       // A Spear's head driven in: deeper and heavier; a Fuma's blade: higher.
       return play('arrow-hit', cue.look === 'spear' ? 1 : 0.8, { rate: cue.look === 'spear' ? 0.7 : cue.look === 'fuma' ? 1.2 : 1, wet: 0.15 });
+    case 'FumaStrike':
+      // Steel striking stone: the Block's clang, small and bright off a bounce, lower and fuller where it lodges (the synth adds the whirr off, or the
+      // knock and quiver). Muffled in snow: synthesised.
+      if (cue.surface === 'snow') return null;
+      return cue.lodge ? play('clang', 1, { rate: 0.82, wet: 0.35 }) : play('clang', 0.75, { rate: 1.3, wet: 0.3 });
     case 'WallStrike':
       return play('armor', 0.5 + 0.5 * cue.strength, { wet: 0.3 });
     case 'Splatter':

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
 import { arenaOf, fighterPose, swingingBlade, type Layout, type SimState, type Vec3 } from '../sim';
-import { sizedTuning, weaponByName, type TroopTuning, type TuningData } from '../tuning';
+import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
 import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
@@ -119,6 +119,11 @@ export class Renderer {
     this.pickupMarks = new PickupMarks(tuning);
     this.impacts = new ImpactEffects(this.stage.scene, tuning);
     this.daggers = new DaggerViews(this.stage.scene);
+    // A Throwable that ran out of Ticks falls on and lodges where it lands (render-only): a Fuma showers sparks there, as one the Simulation stuck does.
+    this.daggers.onLodge = (point, look) => {
+      if (look === 'fuma') this.impacts.spark({ kind: 'Spark', point, strength: 1 });
+      this.lodgeSound?.(point, look, this.arena);
+    };
     this.trails = new SwingTrails(this.stage.scene);
     this.whirls = new WhirlwindEffects(this.stage.scene);
     this.stage.scene.add(this.shadows.root);
@@ -145,6 +150,16 @@ export class Renderer {
    */
   set onDaggerClatter(play: ((point: Vec3, arena: string) => void) | null) {
     this.daggers.onClatter = play && ((point) => play(point, this.arena));
+  }
+
+  private lodgeSound: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null = null;
+
+  /**
+   * Called when a Throwable that ran out of Ticks in mid-air, falling on, lodges at `point` in a Wall or the floor of Arena `arena` (render-only, like
+   * a clatter), with its look.
+   */
+  set onThrowableLodge(play: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null) {
+    this.lodgeSound = play;
   }
 
   /** Called when a Hit's blood spray first strikes the floor or a Wall of Arena `arena`, at `point`, `strength` 0..1 (render-only, like a clatter). */

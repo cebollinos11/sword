@@ -10,6 +10,7 @@
  *  - Knockdown, BodyFall, Land: bodies and feet on the Arena's floor (wood, stone, metal, snow);
  *  - Death: a deep, final boom and a body falling; a hiss in Lava; a splash in Water;
  *  - Throw, Clink, Ricochet, Clatter, Thunk: a spinning dagger, a dagger turned aside and whirring away, landing on the floor, a dagger stuck;
+ *  - Whirr, FumaStrike: a Fuma's spin in flight and spinning up in the hand; its clang and sparks off a Wall or the floor, heavier where it lodges;
  *  - Sheathe, Draw: steel sliding into its slot and seating, and sliding out brighter with a ring;
  *  - WallStrike: a blade knocking on a Wall and ringing;
  *  - DuelStart, DuelEnd, MatchEnd: blades drawn and war drums, a gong, a fanfare;
@@ -39,6 +40,7 @@ import type {
   Surface,
   SwingCue,
   ThunkCue,
+  FumaStrikeCue,
   WallStrikeCue,
   WhirlCue,
   WhirlwindTurnCue,
@@ -260,6 +262,8 @@ export class WebAudioPlayer implements SoundPlayer {
     // A flail's blows carry their own layers over whatever plays for the blow itself: the spikes biting, the chain rattling.
     if (cue.sound === 'Hit' && cue.by === 'Ball') this.spikes(cue.strength);
     if ((cue.sound === 'Block' || cue.sound === 'WallStrike') && cue.chain) this.rattle(cue.strength);
+    // A Fuma's strike carries its own tail over the clang: whirring off a bounce, or the knock and quiver where it lodges.
+    if (cue.sound === 'FumaStrike' && cue.surface !== 'snow') this.fumaStrikeTail(cue);
     if (recorded) return;
     switch (cue.sound) {
       case 'Swing':
@@ -299,7 +303,7 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'Throw':
         return this.throwDagger(cue.look);
       case 'Whirr':
-        return this.whirr();
+        return this.whirr(cue.spinUp);
       case 'Sheathe':
         return this.sheathe(cue);
       case 'Draw':
@@ -312,6 +316,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.clatter(cue);
       case 'Thunk':
         return this.thunk(cue);
+      case 'FumaStrike':
+        return this.fumaStrike(cue);
       case 'WallStrike':
         return this.wallStrike(cue);
       case 'DuelStart':
@@ -1019,12 +1025,42 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'bandpass', freq: 1700 * vary(0.08), to: 4800, q: 4, dur: 0.22, peak: 0.6, attack: 0.05, flutter: 26 });
   }
 
-  /** A Fuma in flight: one short stretch of its whirr, a fluttering hum as its four blades cut the air (cues come every few Ticks, so it loops while it flies). */
-  private whirr(): void {
-    const out = this.bus(0.1, 0.55);
-    // Four blades at the Fuma's spin: a flutter of 16 a second.
-    this.hiss(out, { filter: 'bandpass', freq: 1300 * vary(0.04), q: 3.5, dur: 0.13, peak: 0.5, attack: 0.03, flutter: 16 });
-    this.hiss(out, { filter: 'lowpass', freq: 420, q: 0.8, dur: 0.13, peak: 0.3, attack: 0.03, flutter: 16 });
+  /**
+   * A Fuma in flight: one short stretch of its whirr, a fluttering hum as its four blades cut the air (cues come every few Ticks, so it loops while it
+   * flies). `spinUp` (0..1): still spinning up in the hand, the same whirr lower, slower and softer, rising to nearly its flight's as it speeds up.
+   */
+  private whirr(spinUp?: number): void {
+    const up = spinUp ?? 1;
+    const winding = spinUp !== undefined;
+    const pitch = winding ? 0.5 + 0.3 * up : 1;
+    const out = this.bus(0.1, winding ? 0.25 + 0.25 * up : 0.55);
+    // Four blades at the Fuma's spin: a flutter of 16 a second in flight, slower while it spins up.
+    const flutter = 16 * Math.max(0.35, up);
+    this.hiss(out, { filter: 'bandpass', freq: 1300 * pitch * vary(0.04), q: 3.5, dur: 0.13, peak: 0.5, attack: 0.03, flutter });
+    this.hiss(out, { filter: 'lowpass', freq: 420 * pitch, q: 0.8, dur: 0.13, peak: 0.3, attack: 0.03, flutter });
+  }
+
+  /** A Fuma strikes a Wall or the floor (synthesised until the clang has loaded, and always in snow): a crack of steel and its ring; in snow a soft thump. */
+  private fumaStrike(cue: FumaStrikeCue): void {
+    const lodge = !!cue.lodge;
+    const out = this.bus(0.3, lodge ? 1 : 0.75);
+    if (cue.surface === 'snow') {
+      this.hiss(out, { filter: 'lowpass', freq: lodge ? 700 : 1000, q: 0.7, dur: lodge ? 0.14 : 0.09, peak: 0.6, attack: 0.003 });
+      return;
+    }
+    this.hiss(out, { filter: 'highpass', freq: lodge ? 2200 : 3500, q: 0.7, dur: 0.04, peak: 0.8, attack: 0.001 });
+    this.ring(out, { base: (lodge ? 1100 : 1800) * vary(0.06), partials: STEEL.slice(0, 3), peak: lodge ? 0.2 : 0.15, decay: lodge ? 0.6 : 0.4 });
+  }
+
+  /** Under a Fuma's strike: off a bounce, the Ricochet's whirr away; lodged, a deep knock and the star quivering where it stands. */
+  private fumaStrikeTail(cue: FumaStrikeCue): void {
+    if (!cue.lodge) return this.ricochet();
+    const out = this.bus(0.2, 0.9);
+    this.tone(out, { freq: 150 * vary(0.06), to: 55, dur: 0.18, peak: 0.7 });
+    this.hiss(out, { filter: 'bandpass', freq: 650, q: 2.5, dur: 0.07, peak: 0.6, attack: 0.001 });
+    // Quivering: a ring wobbling as the blade shudders, dying away.
+    this.ring(out, { base: (cue.surface === 'metal' ? 1500 : 620) * vary(0.05), partials: STEEL.slice(0, 2), at: 0.02, peak: 0.09, decay: 0.7 });
+    this.hiss(out, { filter: 'bandpass', freq: 900, q: 4, at: 0.02, dur: 0.45, peak: 0.12, attack: 0.01, flutter: 22 });
   }
 
   private clink(look?: 'spear' | 'fuma'): void {
