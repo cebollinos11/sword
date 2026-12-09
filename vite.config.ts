@@ -43,8 +43,9 @@ export default defineConfig({
     // The Rollback session tests replay hundreds of Ticks; under a full parallel run they can need more than the default 5 s.
     testTimeout: 20_000,
     // Two tiers. `npm test` runs "fast" (everything but `*.slow.test.ts`); `npm run test:slow` the whole-Battle, soak and
-    // Rollback-budget tests that take minutes; `npm run test:all` both (CI). Each slow scenario has its own file so the
-    // workers can run them side by side: Vitest parallelises per file, not per test.
+    // Rollback-budget tests that take minutes; `npm run test:all` both. CI runs the fast tier before each deploy and the
+    // slow tier nightly. Each slow scenario has its own file so the workers can run them side by side: Vitest
+    // parallelises per file, not per test.
     projects: [
       { extends: true, test: { name: 'fast', include: ['src/**/*.test.ts'], exclude: [...configDefaults.exclude, 'src/**/*.slow.test.ts'] } },
       { extends: true, test: { name: 'slow', include: ['src/**/*.slow.test.ts'] } },

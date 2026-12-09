@@ -1,0 +1,41 @@
+name: Nightly slow tests
+
+# The slow tier (`*.slow.test.ts`: whole-Battle, soak and Rollback-budget tests) takes ~30 min, so it runs here
+# nightly instead of before every deploy. The deploy job runs only the fast tier (`npm test`).
+
+on:
+  schedule:
+    - cron: '17 3 * * *' # 03:17 UTC every night
+  workflow_dispatch: # run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-slow-tests
+  cancel-in-progress: true
+
+jobs:
+  slow-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # A scheduled run skips the tests when nothing was pushed to main in the last day.
+      - id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ] || [ -n "$(git log -1 --since='25 hours ago' --format=%H)" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No commits on main in the last 25 hours: skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.changes.outputs.run == 'true'
+        run: npm ci
+      - if: steps.changes.outputs.run == 'true'
+        run: npm run test:slow
