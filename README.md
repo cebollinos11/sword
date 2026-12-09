@@ -54,7 +54,7 @@ Use the keyboard for inventory (`I`) and the Floor map (`M`).
 
 | Command | Runs | About |
 |---|---|---|
-| `npm test` | the fast tier (everything but `*.slow.test.ts`); what CI runs before deploying | ~3.5 min on 4 cores |
+| `npm test` | the fast tier (everything but `*.slow.test.ts`); what CI runs before deploying | ~10 min on 4 cores |
 | `npm run test:slow` | whole-Battle, soak and Rollback-budget tests; CI runs it nightly (the Nightly slow tests workflow) | ~30 min on CI |
 | `npm run test:all` | both | |
 
