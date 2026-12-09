@@ -476,6 +476,22 @@ describe('AI Controller: Kick', () => {
     expect(r.run.final.fighters[1]!.action.kind).toBe('Knockdown');
   });
 
+  it('wary (the party\'s AIs), does not Kick an enemy into a mate behind it: the slide would knock the mate down too', () => {
+    // As in the walking test, with a teammate following the enemy in 0.8 m behind it (pressing it from behind); and, for contrast, the
+    // same teammate walking 2.5 m off to the side, and an AI that is not wary (Easy, Normal and Hard play as recorded: the golden test).
+    const kicked = (mate: { x: number; z: number }, wary = true) => {
+      const ai = createAiController(eager, perfect, undefined, { wary });
+      const intents: Intent[] = [];
+      const recording = { intent: (s: SimState, i: number) => (intents.push(ai.intent(s, i)), intents[intents.length - 1]!) };
+      const initial = createInitialState(eager, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 2 }, facing: Math.PI }, { position: mate, facing: Math.PI }], [], [0, 1, 0]);
+      runControllers(eager, initial, [recording, scriptedController(walk(200, { x: 0, z: -1 })), scriptedController(walk(200, { x: 0, z: -1 }))], 120);
+      return intents.some((i) => i.kick);
+    };
+    expect(kicked({ x: 0, z: 2.8 })).toBe(false);
+    expect(kicked({ x: 2.5, z: 2 })).toBe(true);
+    expect(kicked({ x: 0, z: 2.8 }, false)).toBe(true);
+  });
+
   it('does not Kick a dummy that stands still', () => {
     const r = duel(eager, wait(120), 120, 0.95);
     expect(r.intents.some((i) => i.kick)).toBe(false);
