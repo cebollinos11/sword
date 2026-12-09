@@ -25,6 +25,19 @@ export const FUMA_TURNS_PER_SECOND = 4;
 /** How far (radians) a Fuma `ticks` (and `alpha` of one more) into its flight has spun about its ring: anticlockwise seen from above, as the left hand's side-arm whirl sends it. */
 export const fumaSpin = (ticks: number, alpha = 0): number => 2 * Math.PI * FUMA_TURNS_PER_SECOND * (ticks + alpha) * TICK_SECONDS;
 
+/** How long (s) a Fuma in the hand takes, from the start of the Wind-up, to spin up to its flight's speed (`FUMA_TURNS_PER_SECOND`). Render-only. */
+export const FUMA_SPIN_UP_SECONDS = 0.35;
+
+/**
+ * How far (radians) a Fuma in the hand has spun about its ring `ticks` (and `alpha` of one more) into its Throw's Wind-up: speeding up evenly
+ * from still to its flight's spin over `FUMA_SPIN_UP_SECONDS`, then whirling at it for as long as the Wind-up is held, the way it then flies.
+ */
+export function fumaWindUpSpin(ticks: number, alpha = 0): number {
+  const t = Math.max(0, (ticks + alpha) * TICK_SECONDS);
+  const w = 2 * Math.PI * FUMA_TURNS_PER_SECOND;
+  return t < FUMA_SPIN_UP_SECONDS ? (w * t * t) / (2 * FUMA_SPIN_UP_SECONDS) : w * (t - FUMA_SPIN_UP_SECONDS / 2);
+}
+
 /** The materials and geometry every Throwable mesh shares. */
 export interface ThrowableParts {
   readonly steel: THREE.Material;

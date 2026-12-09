@@ -162,6 +162,36 @@ describe('Fuma Shuriken', () => {
     expect(hits(shield.events)).toHaveLength(0);
   });
 
+  it('bounces off the environment its `bounces` times, then sticks in the next', () => {
+    expect(fuma.bounces).toBe(3);
+    // A corridor: Walls 3 m ahead of and behind the thrower, so it bounces back and forth between them.
+    const box = { ...tuning, arenas: { ...tuning.arenas, contact: { ...flat, walls: [-3, 3].map((z, k) => ({ id: `w${k}`, a: { x: -10, z }, b: { x: 10, z }, bottom: 0, top: 4 })) } } };
+    let s = createInitialState(box, 1, [{ position: { x: 0, z: 0 }, facing: 0 }], [], [0], 'contact');
+    s = { ...s, fighters: s.fighters.map((f) => withThrowable(f, FUMA, box)) };
+    const events: SimEvent[] = [];
+    let launched = false;
+    for (let n = 0; n < 400; n++) {
+      s = step(s, [{ ...IDLE_INTENT, throw: n === 0 }], box);
+      events.push(...s.events);
+      launched ||= s.daggers.length > 0;
+      if (launched && s.daggers.length === 0) break;
+    }
+    const bounces = events.filter((e): e is Extract<SimEvent, { type: 'DaggerBounced' }> => e.type === 'DaggerBounced');
+    expect(bounces).toHaveLength(3);
+    // Off the Wall ahead first, flying back toward the thrower.
+    expect(bounces[0]!.point.z).toBeCloseTo(3, 6);
+    expect(bounces[0]!.direction.z).toBeLessThan(0);
+    expect(bounces[1]!.direction.z).toBeGreaterThan(0);
+    expect(events.filter((e) => e.type === 'DaggerStuck')).toHaveLength(1);
+    // It never cuts its own thrower on the way back.
+    expect(s.fighters[0]!.hp).toBe(s.fighters[0]!.maxHp);
+  });
+
+  it('a Spear or a dagger never bounces', () => {
+    expect(spear.bounces).toBe(0);
+    expect(throwableTuning(tuning, THROWING_DAGGERS).bounces).toBe(0);
+  });
+
   it('rewards no kill of a teammate', () => {
     let s = lineup(FUMA, [3], [0, 0]);
     s = { ...s, fighters: s.fighters.map((f, i) => (i === 1 ? { ...f, hp: 1 } : f)) };

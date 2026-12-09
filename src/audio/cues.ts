@@ -468,6 +468,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), at: e.point }, { sound: 'Ricochet', defender: e.defender, at: e.point });
         break;
       case 'DaggerStuck':
+      case 'DaggerBounced':
         cues.push({ sound: 'Thunk', point: e.point, surface, ...looked(e.kind), at: e.point });
         break;
       case 'Step': {

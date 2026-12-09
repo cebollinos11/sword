@@ -51,10 +51,12 @@ export interface ThrowableTuning {
   readonly knockdownSlideTicks: number;
   /** Only a shield Blocks it: every other Block lets it through. */
   readonly shieldOnly: boolean;
-  /** It cuts on through every Fighter it hits (each once), stopping only at a Wall, a Walk Surface, a shield's Block or the end of its Ticks. */
+  /** It cuts on through every Fighter it hits (each once), stopping only at a Wall, a Walk Surface (past its `bounces`), a shield's Block or the end of its Ticks. */
   readonly pierces: boolean;
   /** It wounds the thrower's teammates too (never the thrower). */
   readonly friendlyFire: boolean;
+  /** How many times it bounces off a Wall or a Walk Surface (mirrored off it, at the same speed) before the next one stops it. 0 = it sticks in the first. */
+  readonly bounces: number;
   /** How it is drawn, in the hand and in flight, and how it sounds. */
   readonly look: ThrowableLook;
 }
@@ -68,6 +70,7 @@ export const DAGGER_RULES = {
   shieldOnly: false,
   pierces: false,
   friendlyFire: false,
+  bounces: 0,
   look: 'dagger',
 } as const satisfies Partial<ThrowableTuning>;
 
@@ -80,6 +83,14 @@ function wholeCount(obj: Record<string, unknown>, key: string, where: string): n
 function bool(obj: Record<string, unknown>, key: string, where: string): boolean {
   const v = obj[key];
   if (typeof v !== 'boolean') throw new TuningDataError(`${where}.${key} must be true or false, got ${JSON.stringify(v)}`);
+  return v;
+}
+
+/** `bounces`: a whole number, 0 or more; absent, 0. */
+function bounceCount(obj: Record<string, unknown>, where: string): number {
+  if (obj.bounces === undefined) return 0;
+  const v = finiteNumber(obj, 'bounces', where);
+  if (!Number.isInteger(v) || v < 0) throw new TuningDataError(`${where}.bounces must be a whole number, 0 or more, got ${v}`);
   return v;
 }
 
@@ -112,6 +123,7 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
     shieldOnly: bool(t, 'shieldOnly', where),
     pierces: bool(t, 'pierces', where),
     friendlyFire: bool(t, 'friendlyFire', where),
+    bounces: bounceCount(t, where),
     look: look as ThrowableLook,
   };
 }
