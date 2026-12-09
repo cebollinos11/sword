@@ -9,6 +9,7 @@ import { battleNameFor, battlefieldOf, createMatch, groundHeight, groundOf, IDLE
 import { defaultWeaponName, type ArenaGeometry, type TuningData } from '../tuning';
 import { LocalController } from '../controllers';
 import { Renderer } from '../render/renderer';
+import { cameraSight } from '../render/sight';
 import { cameraForHeight, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import type { BattleHandle } from './battleSpectator';
 import { storedBody } from './battlePlay';
@@ -53,6 +54,7 @@ export function startMapWalk(container: HTMLElement, battleTuning: TuningData, o
   container.appendChild(panel);
 
   const local = new LocalController();
+  local.watchSight(cameraSight(renderer.camera));
   const input = bindLocalInput(local, renderer.canvas);
   input.enabled = true;
   const weapon = defaultWeaponName(tuning);

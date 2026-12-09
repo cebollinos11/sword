@@ -1,4 +1,14 @@
 import type { Vec2 } from './state';
+import type { Vec3 } from './vec';
+
+/**
+ * A Player's line of sight: the eye of the camera they look through, and the unit direction through its crosshair (the screen's centre).
+ * A Throw aims at what this line meets first (`sightTarget`), so the throwable lands under the crosshair whatever the camera's offset.
+ */
+export interface Sight {
+  readonly from: Vec3;
+  readonly dir: Vec3;
+}
 
 /** The four attack/block Directions. */
 export const DIRECTIONS = ['Overhead', 'Left', 'Right', 'Thrust'] as const;
@@ -86,6 +96,11 @@ export interface Intent {
    * (or running out of hold) Releases the dagger. It never starts a Throw: only `throw` does.
    */
   readonly throwHeld?: boolean;
+  /**
+   * Where the Player looks (absent = nowhere in particular): sent by a Player's Controller while a Throw is pressed, held or under way. A Throw
+   * keeps the latest one and throws at what it meets (`sightTarget`); a Throw with none (an AI's) flies along the Fighter's facing and pitch.
+   */
+  readonly sight?: Sight;
   /**
    * Sheathe pressed this Tick (absent = not pressed). An Idle Fighter, on the ground, on the run or in a Jump, starts a Sheathe if its Weapon is
    * drawn and a Draw if it is Sheathed: a committed Action (it can still walk, turn and crouch). Held down, it does not repeat.

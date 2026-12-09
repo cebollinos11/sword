@@ -1,7 +1,7 @@
 import type { SimEvent } from './events';
 import type { GaitState } from './gait';
 import type { PoseTargets, UpperBody } from './motion';
-import type { Direction } from './intent';
+import type { Direction, Sight } from './intent';
 import type { Inventory } from './inventory';
 import type { Pickup } from './pickups';
 import type { StoredMods } from './mods';
@@ -157,6 +157,8 @@ export interface ThrowAction {
   readonly startTick: number;
   /** Ticks the Wind-up has been held at its held pose so far; absent until it is held. */
   readonly held?: number;
+  /** The thrower's latest Intent `sight` during this Throw (a Player's), which it is thrown at; absent: along its facing and pitch. */
+  readonly sight?: Sight;
 }
 
 /**

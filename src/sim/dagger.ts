@@ -32,23 +32,81 @@ export interface DaggerSweep {
 export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): ThrowableTuning => throwableTuning(tuning, d.kind);
 
 /**
- * The Throwable Fighter `index` throws now, on Tick `tick`, of its own kind: at its solved left hand, aimed along its `facing` and `pitch` plus
- * its kind's `loft`. The thrower's own velocity is not added.
+ * The Throwable Fighter `index` throws now, on Tick `tick`, of its own kind, from its solved left hand. A Throw with a `sight` (a Player's)
+ * flies on the arc that lands on what that sight meets (`sightTarget`), so it goes where the crosshair is; one without (an AI's) flies along
+ * the Fighter's `facing` and `pitch` plus its kind's `loft`. The thrower's own velocity is not added.
  */
-export function launchDagger(f: FighterState, index: number, tick: number, tuning: TuningData): DaggerState {
+export function launchDagger(f: FighterState, index: number, tick: number, tuning: TuningData, fighters: readonly FighterState[] = [], arena?: ArenaGeometry): DaggerState {
   const kind = throwableTuning(tuning, f.throwable);
-  const elevation = f.pitch + kind.loft * DEG;
-  const speed = kind.speed;
-  const horizontal = Math.cos(elevation) * speed;
+  const hand = fighterPose(f, tuning).joints.leftHand;
+  const sight = f.action.kind === 'Throw' ? f.action.sight : undefined;
   return {
     ...(f.throwable === undefined ? {} : { kind: f.throwable }),
     owner: index,
     team: f.team,
     thrownAt: tick,
-    position: fighterPose(f, tuning).joints.leftHand,
-    velocity: { x: Math.sin(f.facing) * horizontal, y: Math.sin(elevation) * speed, z: Math.cos(f.facing) * horizontal },
+    position: hand,
+    velocity: sight && arena ? throwVelocity(hand, sightTarget(sight, index, fighters, arena, tuning), kind) : aimVelocity(f.facing, f.pitch + kind.loft * DEG, kind.speed),
     ticks: 0,
   };
+}
+
+/** A velocity of `speed` along yaw `facing`, raised by `elevation` (radians). */
+function aimVelocity(facing: number, elevation: number, speed: number): Vec3 {
+  const horizontal = Math.cos(elevation) * speed;
+  return { x: Math.sin(facing) * horizontal, y: Math.sin(elevation) * speed, z: Math.cos(facing) * horizontal };
+}
+
+/** How far (m) a sight is followed before it is taken to meet nothing. */
+const SIGHT_RANGE = 60;
+/** Where a sight that meets nothing within SIGHT_RANGE is aimed: this far (m) along it from the thrower. */
+const SIGHT_OPEN = 20;
+
+/**
+ * The point a Player's `sight` meets first: a Wall, a Walk Surface or another living Fighter (an upright cylinder of its size), searched from
+ * level with thrower `index`'s chest (whatever lies between the camera behind it and itself is passed over), for SIGHT_RANGE; meeting
+ * nothing, the point SIGHT_OPEN along it from there.
+ */
+export function sightTarget(sight: { readonly from: Vec3; readonly dir: Vec3 }, index: number, fighters: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData): Vec3 {
+  const dir = length(sight.dir) > 0 ? normalize(sight.dir) : { x: 0, y: 0, z: 1 };
+  const self = fighters[index];
+  const start = self ? Math.max(0, dot(sub({ x: self.position.x, y: self.y, z: self.position.z }, sight.from), dir)) : 0;
+  const at = (t: number): Vec3 => add(sight.from, scale(dir, t));
+  const bodies = fighters.flatMap((f, j) => {
+    if (j === index || !inDuel(f) || f.hp <= 0) return [];
+    const { radius, height } = sizedTuning(tuning, f.size).fighter;
+    return [{ x: f.position.x, z: f.position.z, y: f.y, radius, height }];
+  });
+  const steps = Math.ceil(SIGHT_RANGE / SAMPLE_SPACING);
+  let prev = at(start);
+  for (let k = 1; k <= steps; k++) {
+    const q = at(start + k * SAMPLE_SPACING);
+    const met = wallHit(prev, q, arena)?.point ?? groundCrossing(prev, q, arena, tuning)?.point;
+    if (met) return met;
+    if (bodies.some((b) => Math.hypot(q.x - b.x, q.z - b.z) <= b.radius && q.y >= b.y && q.y <= b.y + b.height)) return q;
+    prev = q;
+  }
+  return at(start + SIGHT_OPEN);
+}
+
+/**
+ * The launch velocity, at its kind's `speed`, of a throwable leaving `from` that lands on `target` under its kind's `gravity`: the lower of
+ * the two arcs that reach it. One out of reach flies at the target with its kind's `loft` on top, as an unaimed throw would.
+ */
+export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ThrowableTuning, 'speed' | 'gravity' | 'loft'>): Vec3 {
+  const dx = target.x - from.x;
+  const dz = target.z - from.z;
+  const dy = target.y - from.y;
+  const d = Math.hypot(dx, dz);
+  const v = kind.speed;
+  const g = kind.gravity;
+  if (d < 1e-6) return { x: 0, y: dy >= 0 ? v : -v, z: 0 };
+  const facing = Math.atan2(dx, dz);
+  const direct = Math.atan2(dy, d);
+  if (g <= 0) return aimVelocity(facing, direct, v);
+  const disc = v ** 4 - g * (g * d * d + 2 * dy * v * v);
+  const elevation = disc >= 0 ? Math.atan((v * v - Math.sqrt(disc)) / (g * d)) : direct + kind.loft * DEG;
+  return aimVelocity(facing, elevation, v);
 }
 
 /**

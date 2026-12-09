@@ -455,6 +455,21 @@ describe('Local Controller: Throw', () => {
     expect(tap.throwHeld).toBeUndefined();
   });
 
+  it('sends the view it watches as sight while a Throw is pressed, held or winding up, and only then', () => {
+    const c = new LocalController();
+    c.watchSight(() => ({ from: { x: 0.12345, y: 2.4, z: -1.8 }, dir: { x: 0, y: -0.25, z: 0.968245 } }));
+    expect(c.sample().sight).toBeUndefined();
+    c.keyDown('KeyE');
+    expect(c.sample().sight).toEqual({ from: { x: 0.123, y: 2.4, z: -1.8 }, dir: { x: 0, y: -0.25, z: 0.9682 } });
+    expect(c.sample().sight).toBeDefined();
+    c.keyUp('KeyE');
+    expect(c.sample().sight).toBeUndefined();
+    // A tap: the Wind-up that plays on after it still sends the sight, so the throw goes where the crosshair is as it leaves the hand.
+    const windingUp = { action: { kind: 'Throw', phase: 'Wind-up', startTick: 0 } } as const;
+    expect(c.sample(windingUp).sight).toBeDefined();
+    expect(c.sample({ action: { ...windingUp.action, phase: 'Recovery' } }).sight).toBeUndefined();
+  });
+
   it('losing focus lets go of E, and a throw does not change the Direction the next Attack takes', () => {
     const c = new LocalController();
     c.mouseMove(-200, 0);

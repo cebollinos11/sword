@@ -341,6 +341,13 @@ function inventoryRef(x: unknown, path: string): void {
 const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 const INTENT_REFS = ['equip', 'drop', 'use'] as const;
 
+/** A Player's line of sight (Intent `sight`, a Throw's `sight`): an eye and a direction. */
+function sight(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  vec3(o.from, v.at(path, 'from'));
+  vec3(o.dir, v.at(path, 'dir'));
+}
+
 function intent(x: unknown, path: string): Intent {
   const o = v.object(x, path);
   vec2(o.move, v.at(path, 'move'));
@@ -349,6 +356,7 @@ function intent(x: unknown, path: string): Intent {
   v.bool(o.block, v.at(path, 'block'));
   v.nullable(o.face, v.at(path, 'face'), v.number);
   v.optional(o.pitch, v.at(path, 'pitch'), v.number);
+  v.optional(o.sight, v.at(path, 'sight'), sight);
   for (const key of INTENT_FLAGS) v.optional(o[key], v.at(path, key), v.bool);
   for (const key of INTENT_REFS) v.optional(o[key], v.at(path, key), inventoryRef);
   v.optional(o.buy, v.at(path, 'buy'), slot);
@@ -439,6 +447,7 @@ function action(x: unknown, path: string): void {
       v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
       tick(o.startTick, at('startTick'));
       v.optional(o.held, at('held'), tick);
+      v.optional(o.sight, at('sight'), sight);
       return;
     case 'Knockdown':
       v.oneOf(KNOCKDOWN_PHASES, o.phase, at('phase'));

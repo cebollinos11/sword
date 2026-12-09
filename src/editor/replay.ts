@@ -25,6 +25,8 @@ import {
   type MatchState,
   type Placement,
   type SimState,
+  type Sight,
+  type Vec3,
 } from '../sim';
 import { HIT_ZONES, tuningDataHash, type HitZone, type TuningData } from '../tuning';
 import type { Sandbox } from './sandboxSession';
@@ -362,6 +364,16 @@ function int(x: unknown, path: string, min: number): number {
 }
 const bool = v.bool;
 
+function parseVec3(raw: unknown, path: string): Vec3 {
+  const o = v.object(raw, path);
+  return { x: num(o.x, `${path}.x`), y: num(o.y, `${path}.y`), z: num(o.z, `${path}.z`) };
+}
+
+function parseSight(raw: unknown, path: string): Sight {
+  const o = v.object(raw, path);
+  return { from: parseVec3(o.from, `${path}.from`), dir: parseVec3(o.dir, `${path}.dir`) };
+}
+
 function parseIntent(raw: unknown, path: string): Intent {
   const o = v.object(raw, path);
   const move = v.object(o.move, `${path}.move`);
@@ -374,6 +386,7 @@ function parseIntent(raw: unknown, path: string): Intent {
     block: bool(o.block, `${path}.block`),
     face,
     ...(o.pitch === undefined ? {} : { pitch: num(o.pitch, `${path}.pitch`) }),
+    ...(o.sight === undefined ? {} : { sight: parseSight(o.sight, `${path}.sight`) }),
     ...(o.jump === undefined ? {} : { jump: bool(o.jump, `${path}.jump`) }),
     ...(o.jumpHeld === undefined ? {} : { jumpHeld: bool(o.jumpHeld, `${path}.jumpHeld`) }),
     ...(o.backflip === undefined ? {} : { backflip: bool(o.backflip, `${path}.backflip`) }),
