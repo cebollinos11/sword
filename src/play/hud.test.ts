@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
-import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
+import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, killDots, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -196,5 +196,11 @@ describe('the Throwable pips under the HP bar (docs/plans/throwables.md, Stage 2
     expect(throwablePipClass('dagger')).toBe('hud-dagger');
     expect(throwablePipClass('spear')).toBe('hud-dagger spear');
     expect(throwablePipClass('fuma')).toBe('hud-dagger fuma');
+  });
+
+  it("show a kill dot per kill that gives one back in a Delve: 2, 4 and 6; none outside a Delve or for an unknown kind", () => {
+    expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, true))).toEqual([2, 4, 6]);
+    expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, false))).toEqual([0, 0, 0]);
+    expect(killDots(tuning, 'Boomerang', true)).toBe(0);
   });
 });

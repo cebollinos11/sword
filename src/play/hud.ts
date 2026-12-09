@@ -247,6 +247,16 @@ export function throwableLook(tuning: Pick<TuningData, 'dagger' | 'throwables'>,
   return kind === undefined || !(kind in tuning.throwables) ? 'dagger' : throwableTuning(tuning, kind).look;
 }
 
+/**
+ * How many kill dots the HUD shows beside the Throwable pips of a Fighter carrying `kind`: in a Delve (`delve`), the kills that give one back
+ * (`delveKills`); none where every kill does (1, or outside a Delve). An unknown kind shows none.
+ */
+export function killDots(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind: string | undefined, delve: boolean): number {
+  if (!delve || (kind !== undefined && !(kind in tuning.throwables))) return 0;
+  const need = throwableTuning(tuning, kind).delveKills;
+  return need > 1 ? need : 0;
+}
+
 /** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star. */
 export const throwablePipClass = (look: ThrowableLook): string => (look === 'dagger' ? 'hud-dagger' : `hud-dagger ${look}`);
 
@@ -299,6 +309,11 @@ export class Hud {
   private bars: { fighter: number; box: HTMLElement; fill: HTMLElement; value: HTMLElement }[] = [];
   /** The local Player's dagger icons (one per dagger the Fighter starts a Duel with, its `mods.daggers` counted; rebuilt when that changes) and Slow tag; empty/null until built. */
   private daggerIcons: HTMLElement[] = [];
+  /** In a Delve, the dots beside them: one per kill that gives one back (`killDots`), lit for the kills made toward it; shown only while one is spent. */
+  private killRow: HTMLElement | null = null;
+  private killIcons: HTMLElement[] = [];
+  /** The local Fighter's count last drawn (null: just built), so a pip that comes back pulses. */
+  private shownDaggers: number | null = null;
   private slowTag: HTMLElement | null = null;
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
@@ -498,7 +513,8 @@ export class Hud {
     // Who is Benched changes the bars and labels.
     const benched = match.duel.fighters.map((f) => Boolean(f.benched));
     const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
-    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind]);
+    const dots = killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
+    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots]);
     if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key);
 
     for (const bar of this.bars) {
@@ -510,7 +526,19 @@ export class Hud {
       bar.box.classList.toggle('fallen', Boolean(f?.death));
     }
     const mine = match.duel.fighters[me];
-    this.daggerIcons.forEach((icon, i) => icon.classList.toggle('spent', i >= (mine?.daggers ?? 0)));
+    const held = mine?.daggers ?? 0;
+    this.daggerIcons.forEach((icon, i) => {
+      icon.classList.toggle('spent', i >= held);
+      // A pip that has just come back pulses once (restarted by a reflow if it was already pulsing).
+      if (this.shownDaggers !== null && i >= this.shownDaggers && i < held) {
+        icon.classList.remove('gained');
+        void icon.offsetWidth;
+        icon.classList.add('gained');
+      }
+    });
+    this.shownDaggers = held;
+    this.killRow?.classList.toggle('visible', held < this.daggerIcons.length);
+    this.killIcons.forEach((dot, i) => dot.classList.toggle('lit', i < (mine?.throwKills ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
     const tuning = this.matchTuning ?? this.tuning;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
@@ -625,15 +653,31 @@ export class Hud {
     });
   }
 
-  /** The local Player's row under their HP bar: a small icon per Throwable, drawn as its kind, and a tag shown while a dagger Hit slows them. */
-  private buildDaggers(count: number, look: ThrowableLook): HTMLElement {
+  /**
+   * The local Player's row under their HP bar: a small icon per Throwable, drawn as its kind, then (in a Delve) a dot per kill that gives
+   * one back (`dots`), and a tag shown while a dagger Hit slows them.
+   */
+  private buildDaggers(count: number, look: ThrowableLook, dots: number): HTMLElement {
     const row = document.createElement('div');
     row.className = 'hud-daggers';
     for (let i = 0; i < count; i++) {
       const icon = document.createElement('span');
       icon.className = throwablePipClass(look);
+      icon.addEventListener('animationend', () => icon.classList.remove('gained'));
       this.daggerIcons.push(icon);
       row.append(icon);
+    }
+    if (dots > 0) {
+      const kills = document.createElement('span');
+      kills.className = 'hud-kills';
+      for (let i = 0; i < dots; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'hud-kill';
+        this.killIcons.push(dot);
+        kills.append(dot);
+      }
+      this.killRow = kills;
+      row.append(kills);
     }
     const slow = document.createElement('span');
     slow.className = 'hud-slow';
@@ -656,6 +700,9 @@ export class Hud {
       .filter((i) => !match.duel.fighters[i]?.benched)
       .sort((a, b) => Number(b === me) - Number(a === me) || a - b);
     this.daggerIcons = [];
+    this.killRow = null;
+    this.killIcons = [];
+    this.shownDaggers = null;
     this.slowTag = null;
     this.bars = order.map((fighter) => {
       const box = document.createElement('div');
@@ -675,7 +722,8 @@ export class Hud {
       box.append(name, bar);
       if (fighter === me) {
         const mine = match.duel.fighters[me];
-        box.append(this.buildDaggers(daggerCapacity(this.matchTuning ?? this.tuning, mine), throwableLook(this.matchTuning ?? this.tuning, mine?.throwable)));
+        const t = this.matchTuning ?? this.tuning;
+        box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), killDots(t, mine?.throwable, Boolean(match.delver))));
       }
       return { fighter, box, fill, value };
     });

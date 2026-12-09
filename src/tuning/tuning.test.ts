@@ -165,13 +165,17 @@ describe('Tuning Data', () => {
 
   it('loads the Dagger Tuning Data and its Throw Motion, and rejects bad Dagger data', () => {
     const t = loadTuningData();
-    expect(t.dagger).toEqual({ count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.05, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3, ...DAGGER_RULES });
+    expect(t.dagger).toEqual({ count: 3, delveKills: 2, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.05, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3, ...DAGGER_RULES });
     expect(t.motions.Throw!.markers.windUpEnd).toBeLessThan(t.motions.Throw!.markers.releaseEnd!);
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, dagger: undefined })).toThrow(/dagger/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, slowTicks: 2.5 } })).toThrow(/dagger\.slowTicks/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, maxTicks: 0 } })).toThrow(/dagger\.maxTicks/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, count: 1.5 } })).toThrow(/dagger\.count/);
+    // `delveKills`: a whole number, 1 or more; absent, 1.
+    expect(parseTuningData(good).dagger.delveKills).toBe(1);
+    expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, delveKills: 0 } })).toThrow(/dagger\.delveKills/);
+    expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, delveKills: 1.5 } })).toThrow(/dagger\.delveKills/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, speed: 0 } })).toThrow(/dagger\.speed/);
   });
 

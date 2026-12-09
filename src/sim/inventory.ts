@@ -4,7 +4,7 @@
  * `equip`, `drop` and `use`, and `equip` and `drop` in a fight too, but only while its Fighter is Idle on the ground (`stepMatch` asks
  * `canChangeInventory`), so a Weapon swap is never mid-Action. Everything here is pure.
  */
-import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryRef } from './intent';
 import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
@@ -232,12 +232,15 @@ export function holdInventory(f: FighterState, inventory: Inventory, tuning: Tun
 /**
  * `f` carrying Throwable `kind` (undefined: the Throwing Daggers) in place of its own: the count it has left kept, capped to the new kind's
  * (`daggerCapacity`, by its Mods as they stand), so a swap is never a free refill (docs/plans/throwables.md, Decisions). The same Fighter when the
- * kind is the one it carries. `holdInventory`'s Mods then move the count by any change in `mods.daggers`, as for any Fighter.
+ * kind is the one it carries. Its kills toward the next one back (`throwKills`) are kept too, short of the new kind's `delveKills`. `holdInventory`'s Mods then move the count by any change in `mods.daggers`, as for any Fighter.
  */
 function carryThrowable(f: FighterState, kind: string | undefined, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
   if (kind === f.throwable) return f;
   const { throwable: _old, ...rest } = f;
-  const carried: FighterState = kind === undefined ? rest : { ...rest, throwable: kind };
+  const { throwKills: _kills, ...kept } = kind === undefined ? rest : { ...rest, throwable: kind };
+  // Kills made toward the next one back carry over too, short of the new kind's `delveKills` (a swap never pays one out).
+  const throwKills = Math.min(f.throwKills ?? 0, throwableTuning(tuning, kind).delveKills - 1);
+  const carried: FighterState = throwKills > 0 ? { ...kept, throwKills } : kept;
   return { ...carried, daggers: Math.min(f.daggers, daggerCapacity(tuning, carried)) };
 }
 

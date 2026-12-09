@@ -209,6 +209,44 @@ describe('a blade Hit', () => {
     // A Hit that wounds without felling gives nothing back.
     expect(felled({}, 1, 100).final.fighters[0]!.daggers).toBe(1);
   });
+
+  describe('in a Delve, one back every `delveKills` kills', () => {
+    const SPEAR = 'Throwing Spear';
+    /** Fighter 0 (holding `held` of `throwable`, `kills` made toward the next) fells Fighter 1 with an Overhead, in a Delve unless `delve` is false. */
+    const felled = (held: number, kills: number, opts: { throwable?: string; delve?: boolean; a?: Partial<Record<RelicEffect, number>> } = {}): SimState => {
+      const s = armed(createInitialState(tuning, 1, duelPlacements(1.2), ['Arming Sword', 'Arming Sword']), 0, opts.a ?? {});
+      const fighters = s.fighters.map((f, i) =>
+        i === 0 ? { ...f, daggers: held, ...(opts.throwable ? { throwable: opts.throwable } : {}), ...(kills > 0 ? { throwKills: kills } : {}) } : { ...f, hp: 1 },
+      );
+      const delver = opts.delve === false ? {} : { delver: { floor: 1, phase: 'Exploring' as const, pickups: [] } };
+      const out = runScript(tuning, { ...s, fighters, ...delver }, [attack('Overhead'), []]).final;
+      expect(out.fighters[1]!.death).toBeDefined();
+      return out;
+    };
+    const after = (s: SimState) => [s.fighters[0]!.daggers, s.fighters[0]!.throwKills];
+
+    it('reads 2 for the Throwing Daggers, 4 for the Spear, 6 for the Fuma from the shipped data', () => {
+      expect([tuning.dagger.delveKills, tuning.throwables[SPEAR]!.delveKills, tuning.throwables['Fuma Shuriken']!.delveKills]).toEqual([2, 4, 6]);
+    });
+
+    it('counts a kill short of `delveKills` toward the next, and gives one back (starting again from 0) on the kill that reaches it', () => {
+      expect(after(felled(1, 0))).toEqual([1, 1]);
+      expect(after(felled(1, 1))).toEqual([2, undefined]);
+      expect(after(felled(0, 2, { throwable: SPEAR }))).toEqual([0, 3]);
+      expect(after(felled(0, 3, { throwable: SPEAR }))).toEqual([1, undefined]);
+    });
+
+    it('counts nothing for a kill while the count is full (a Bandolier counted)', () => {
+      expect(after(felled(dagger.count, 0))).toEqual([dagger.count, undefined]);
+      expect(after(felled(dagger.count, 0, { a: { daggers: 1 } }))).toEqual([dagger.count, 1]);
+      expect(after(felled(dagger.count + 1, 0, { a: { daggers: 1 } }))).toEqual([dagger.count + 1, undefined]);
+    });
+
+    it('outside a Delve every kill still gives one back, and counts nothing', () => {
+      expect(after(felled(1, 0, { delve: false }))).toEqual([2, undefined]);
+      expect(after(felled(0, 0, { throwable: SPEAR, delve: false }))).toEqual([1, undefined]);
+    });
+  });
 });
 
 describe('a Throwing Dagger', () => {

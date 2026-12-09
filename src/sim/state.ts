@@ -311,6 +311,11 @@ export interface FighterState {
   /** Throwables (of its `throwable` kind) left to throw this Duel; refilled to the kind's `count` (plus its `daggers` Mod) when a Duel starts. */
   readonly daggers: number;
   /**
+   * In a Delve, the kills made toward the next Throwable back (`delveKills` of its kind give one): absent at 0, so a state without one hashes
+   * as it always did. A kill while the count is full adds nothing; a fresh Fighter (a new Floor, a revive) starts at 0; a swap keeps it.
+   */
+  readonly throwKills?: number;
+  /**
    * Whether its Weapon is put away in its slot (Sheathed): it walks faster and cannot Attack or Block. It flips at a Sheathe's or Draw's
    * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts. The sheathed Weapon is render-only (ADR 0017).
    */

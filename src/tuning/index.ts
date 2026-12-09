@@ -43,7 +43,7 @@ import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
-import { DAGGER_RULES, parseThrowables, THROWING_DAGGERS, type ThrowableTuning } from './throwables';
+import { DAGGER_RULES, delveKillCount, parseThrowables, THROWING_DAGGERS, type ThrowableTuning } from './throwables';
 export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
@@ -1051,6 +1051,7 @@ function parseDagger(raw: unknown): DaggerTuning {
   const d = record(raw, 'dagger');
   return {
     count: wholeTicks(d, 'count', 'dagger'),
+    delveKills: delveKillCount(d, 'dagger'),
     speed: positiveNumber(d, 'speed', 'dagger'),
     gravity: finiteNumber(d, 'gravity', 'dagger'),
     loft: finiteNumber(d, 'loft', 'dagger'),

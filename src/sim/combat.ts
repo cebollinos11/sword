@@ -16,7 +16,7 @@
  */
 import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
-import { hasShield, isHeavyBlow, sizedTuning, spinUpSpeed, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
+import { hasShield, isHeavyBlow, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
@@ -324,15 +324,24 @@ export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: rea
 /**
  * The reward for a kill, given when a Hit took `victim` from above zero HP to zero: only the Hit that causes the Death rewards,
  * and a killer already at zero HP (or one who is not in the Duel) gets nothing. `out[killer]` heals by its `mods.healOnKill`
- * (never above its max HP) and gets one of its Throwables back (never above its full count, `daggerCapacity`).
+ * (never above its max HP) and gets one of its Throwables back (never above its full count, `daggerCapacity`). In a Delve (`delve`)
+ * it takes its kind's `delveKills` kills to get one back: each kill short of that counts toward it (`throwKills`), and a kill while the
+ * count is full counts for nothing.
  */
-function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData): void {
+function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData, delve: boolean): void {
   const k = out[killer]!;
   if (hpBefore <= 0 || hpAfter > 0 || k.hp <= 0) return;
   const m = modsOf(k);
   const hp = Math.min(k.maxHp, k.hp + m.healOnKill);
-  const daggers = Math.max(k.daggers, Math.min(daggerCapacity(tuning, k), k.daggers + 1));
-  if (hp !== k.hp || daggers !== k.daggers) out[killer] = { ...k, hp, daggers };
+  const full = k.daggers >= daggerCapacity(tuning, k);
+  const need = delve ? throwableTuning(tuning, k.throwable).delveKills : 1;
+  const kills = full ? (k.throwKills ?? 0) : (k.throwKills ?? 0) + 1;
+  const back = kills >= need;
+  const daggers = back ? k.daggers + 1 : k.daggers;
+  const throwKills = back ? 0 : kills;
+  if (hp === k.hp && daggers === k.daggers && throwKills === (k.throwKills ?? 0)) return;
+  const { throwKills: _old, ...rest } = k;
+  out[killer] = { ...rest, hp, daggers, ...(throwKills > 0 ? { throwKills } : {}) };
 }
 
 /** The unit direction along the ground a Throwable flying `velocity` pushes its victim (away from its thrower if it falls straight down). */
@@ -362,6 +371,7 @@ export function resolveDaggers(
   tick: number,
   tuning: TuningData,
   emit: Emit,
+  delve = false,
 ): { fighters: FighterState[]; spent: Set<number>; struck: Map<number, number[]> } {
   const out = fighters.slice();
   const spent = new Set<number>();
@@ -389,7 +399,7 @@ export function resolveDaggers(
     const hurt = out[c.defender]!;
     const cut = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
     const wounded = kind.onHit === 'slow' ? { ...cut, slow: { ticks: tuning.dagger.slowTicks } } : cut;
-    if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, wounded.hp, tuning);
+    if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, wounded.hp, tuning, delve);
     out[c.defender] =
       kind.onHit === 'knockdown'
         ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
@@ -410,12 +420,13 @@ export function resolveContacts(
   intents: readonly Intent[],
   tuning: TuningData,
   emit: Emit,
+  delve = false,
 ): FighterState[] {
   const out = fighters.slice();
   for (const c of contacts) {
-    if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit);
+    if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit, delve);
     else if ('wall' in c) resolveWall(out, c, tuning, emit);
-    else resolveContact(fighters, out, c, tuning, emit);
+    else resolveContact(fighters, out, c, tuning, emit, delve);
   }
   return out;
 }
@@ -502,9 +513,9 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * A hit on a teammate Staggers it all the same but deals no damage (and is never a Heavy Blow). The damage is scaled by the Fighters'
  * `mods` (`src/sim/mods.ts`, which writes down the order and that nothing is rounded), and a Hit that fells its victim heals its attacker (`healOnKill`) and gives it a Throwing Dagger back (`rewardKill`).
  */
-function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit): void {
+function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, delve: boolean): void {
   if (c.whirlwind) {
-    resolveWhirlwindContact(before, out, c, tuning, emit);
+    resolveWhirlwindContact(before, out, c, tuning, emit, delve);
     return;
   }
   const attacker = before[c.attacker]!;
@@ -550,7 +561,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   const { attacker: a, defender: d, direction, zone, point, bladeSpeed, onHead: head, blade, travel } = c;
   emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy, damage, blade, travel });
   const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
-  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning);
+  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve);
   if (heavy) {
     out[c.defender] = pushDown(wounded, dx, dz, weapon.heavyBlow.knockdownSlide, weapon.heavyBlow.knockdownSlideTicks, c.attacker, tuning);
     return;
@@ -575,7 +586,7 @@ function dropChain(f: FighterState): FighterState {
  * already down is pushed again, its Knockdown not restarted); never a Heavy Blow, and the blade is not lodged. Every outcome adds the defender
  * to the spinner's hit set for that turn.
  */
-function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit): void {
+function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, delve: boolean): void {
   const attacker = before[c.attacker]!;
   const defender = before[c.defender]!;
   if (attacker.action.kind !== 'Whirlwind') return;
@@ -610,7 +621,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
     emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy: false, damage, blade, travel, whirlwind: true });
     const hurt = out[d]!;
     const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
-    rewardKill(out, a, hurt.hp, wounded.hp, tuning);
+    rewardKill(out, a, hurt.hp, wounded.hp, tuning, delve);
     out[d] = pushDown(wounded, dx, dz, whirlwind.knockdownSlide, whirlwind.knockdownSlideTicks, a, tuning);
   }
   // A Trade may have Staggered the spinner already this Tick: then there is no Whirlwind left to note it in.
@@ -640,7 +651,7 @@ function resolveWall(out: FighterState[], c: WallContact, tuning: TuningData, em
  * moving or not: the shield's cost, and the Kick its counter (docs/plans/sword-and-shield.md). A teammate is pushed all the same but takes no damage. The
  * push goes along the ground from kicker to defender. A Kick lands once: the kicker's Action is marked `landed`.
  */
-function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit): void {
+function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit, delve: boolean): void {
   const attacker = before[c.attacker]!;
   const defender = before[c.defender]!;
   if (attacker.action.kind !== 'Kick' || attacker.action.landed) return;
@@ -660,7 +671,7 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   const hurt = out[c.defender]!;
   const pushed = push(hurt, dx, dz, distance, ticks);
   const wounded = { ...pushed, hp: Math.max(0, hurt.hp - damage) };
-  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning);
+  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve);
   emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: knocked ? 'Knockdown' : 'Shove', zone: c.zone, point: c.point, damage });
   // A Shove never touches the defender's Action. A Knockdown interrupts it: the defender falls (its Block Impact is dropped, and its pose re-solved lying).
   // A Shove's short push knocks nobody else down: a Fighter lying down and Shoved stops carrying any chain it was in.
@@ -686,7 +697,7 @@ const CHAIN_TOUCH = 0.05;
  * body collision sees them (heights overlapping, the circles touching). Carriers are judged against this Tick's Fighters in index order,
  * so the outcome never depends on anything but the state.
  */
-export function resolveChainKnockdowns(before: readonly FighterState[], fighters: readonly FighterState[], standard: TuningData, emit: Emit): FighterState[] {
+export function resolveChainKnockdowns(before: readonly FighterState[], fighters: readonly FighterState[], standard: TuningData, emit: Emit, delve = false): FighterState[] {
   const out = fighters.slice();
   fighters.forEach((carrier, i) => {
     const source = carrier.knockedBy;
@@ -712,7 +723,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
       const point = { x: carrier.position.x + dx / 2, y: target.y + other.height / 2, z: carrier.position.z + dz / 2 };
       emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage });
       const wounded = { ...target, hp: Math.max(0, target.hp - damage) };
-      rewardKill(out, source, target.hp, wounded.hp, standard);
+      rewardKill(out, source, target.hp, wounded.hp, standard, delve);
       out[j] = pushDown(wounded, ax, az, standard.kick.knockdownSlide, standard.kick.knockdownSlideTicks, source, standard);
     }
   });

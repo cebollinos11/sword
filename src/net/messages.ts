@@ -544,6 +544,7 @@ function fighter(x: unknown, path: string): void {
   team(o.team, at('team'));
   v.number(o.hp, at('hp'));
   v.count(o.daggers, at('daggers'));
+  v.optional(o.throwKills, at('throwKills'), v.count);
   v.optional(o.throwable, at('throwable'), v.string);
   v.bool(o.sheathed, at('sheathed'));
   v.string(o.weapon, at('weapon'));
