@@ -4,6 +4,7 @@ import { Vector3, type Camera } from 'three';
 import { Renderer } from './render/renderer';
 import { preloadBodiesInBackground, preloadBody } from './render/bodyModel';
 import { CameraShake } from './render/cameraShake';
+import { cameraSight } from './render/sight';
 import { FIRST_PERSON_KEY, FirstPersonView } from './render/firstPerson';
 import { arenaSurface, CHEST, createBrowserSound, type Ears } from './audio';
 import { INVENTORY_LIST_KEY, LocalController } from './controllers';
@@ -58,6 +59,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   };
   renderer.onSplatter = (point, strength) => audio.playCue({ sound: 'Splatter', point, strength, at: point });
   const local = new LocalController();
+  local.watchSight(cameraSight(renderer.camera));
   const mouseInput = bindLocalInput(local, renderer.canvas);
   const touchInput = isTouchDevice() ? bindTouchInput(local, container) : null;
   /** Gamepad (Standard mapping: DualShock / Xbox): polled each frame into the same Local Controller. */

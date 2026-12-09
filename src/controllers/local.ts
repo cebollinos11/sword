@@ -1,5 +1,5 @@
 import { wrapAngle } from '../math';
-import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryRef, type SimState } from '../sim';
+import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryRef, type Sight, type SimState } from '../sim';
 import type { Controller } from './controller';
 import { getLookSensitivity } from './lookSensitivity';
 import { inventoryClick, inventoryKey, type InventoryClickAction, type InventoryKey } from './inventoryKeys';
@@ -78,6 +78,13 @@ function quantisePitch(pitch: number): number {
   return (Math.round((pitch * FACE_STEPS) / TURN) * TURN) / FACE_STEPS + 0;
 }
 
+/** A Sight on a fine grid (mm, and 1e-4 of a unit direction), so it is sent short and every peer reads the same numbers. */
+function quantiseSight(sight: Sight): Sight {
+  const q = (n: number, per: number) => Math.round(n * per) / per + 0;
+  const at = (p: Sight['from'], per: number) => ({ x: q(p.x, per), y: q(p.y, per), z: q(p.z, per) });
+  return { from: at(sight.from, 1000), dir: at(sight.dir, 10000) };
+}
+
 /** Snap a yaw to the FACE_STEPS grid, wrapped into (-pi, pi]. */
 function quantiseYaw(yaw: number): number {
   const steps = Math.round((wrapAngle(yaw) * FACE_STEPS) / TURN);
@@ -124,6 +131,8 @@ export class LocalController implements Controller {
   private latched: Direction = 'Overhead';
   private yawRadians = 0;
   private pitchRadians = 0;
+  /** The player's view (`watchSight`). */
+  private sightOf: (() => Sight | null) | null = null;
   /** The inventory keys pressed since the last sample (`inventoryKeys.ts`), and the item the drop key drops. */
   private equipAsked: InventoryRef | undefined;
   /** The Troop a fallen Player in a Battle asked to come back as (`askTroop`), sent on the next Tick's Intent. */
@@ -294,7 +303,23 @@ export class LocalController implements Controller {
   sample(self?: WheelView): Intent {
     const intent = this.sampleButtons();
     const wheel = this.wheelIntent(self);
-    return wheel ? { ...intent, ...wheel } : intent;
+    const aimed = this.aimed(intent, self);
+    return wheel ? { ...aimed, ...wheel } : aimed;
+  }
+
+  /**
+   * Where the player's view looks through the crosshair (the camera's eye and its forward direction), or null when there is no view. The
+   * screen that places the camera gives it once (`watchSight`); a Throw is thrown at what this line meets.
+   */
+  watchSight(sight: (() => Sight | null) | null): void {
+    this.sightOf = sight;
+  }
+
+  /** `intent` with the player's sight added while a Throw is pressed, held or winding up, so the Throw goes where the crosshair is. */
+  private aimed(intent: Intent, self: WheelView | undefined): Intent {
+    const throwing = intent.throw === true || intent.throwHeld === true || (self?.action.kind === 'Throw' && self.action.phase === 'Wind-up');
+    const sight = throwing ? this.sightOf?.() : null;
+    return sight ? { ...intent, sight: quantiseSight(sight) } : intent;
   }
 
   /**

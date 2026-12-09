@@ -55,6 +55,7 @@ import {
 import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, throwableNames, THROWING_DAGGERS, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
 import { drawnPose, FighterView, teamColour } from '../render/fighterView';
 import { DaggerViews } from '../render/daggerView';
+import { cameraSight } from '../render/sight';
 import { canThrow } from '../sim/actions/throw';
 import { ImpactEffects } from '../render/impacts';
 import { CameraShake } from '../render/cameraShake';
@@ -511,6 +512,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
 
   /** Player vs AI: the human's Controller, fed by mouse/keys on the canvas only while a live run is shown. */
   const local = new LocalController();
+  local.watchSight(cameraSight(stage.camera));
   const input = bindLocalInput(local, stage.canvas);
 
   const script: { name: ScriptName } = { name: 'Exchange' };

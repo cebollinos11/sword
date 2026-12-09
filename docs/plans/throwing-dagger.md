@@ -24,7 +24,8 @@ Today a Fighter who turns and runs gets away: everyone walks at `fighter.walkSpe
   - It is thrown with the **off (left) hand**, for every Weapon. With a two-handed Weapon, the off hand lets go of the Off-hand Grip during the throw and goes back to it in Recovery. The Weapon stays in the sword hand.
   - On the first Tick of Release, the dagger leaves the left hand and the count drops by one.
 - **Flight:** a simulated projectile with a launch speed and gravity (`dagger.speed`, `dagger.gravity`).
-  - It is aimed by the thrower's `facing` and `pitch`, plus a small upward loft (`dagger.loft`).
+  - A Player's throw is aimed at the crosshair: while throwing, the Intent carries the camera's line of sight (`sight`), the Throw keeps the latest one until the dagger leaves the hand, and the dagger flies the lower arc from the hand that lands where that line first meets a Wall, a Walk Surface or another Fighter (`sightTarget`, `throwVelocity` in `src/sim/dagger.ts`). With nothing in sight within 60 m it aims at the point 20 m along the line; a point out of reach gets a straight throw at it plus the loft.
+  - A throw without a sight (the AI's) is aimed by the thrower's `facing` and `pitch`, plus a small upward loft (`dagger.loft`).
   - Each Tick it moves along its arc. The segment from its last position to this one is swept against Hit Zones, in the style of the Blade Sweep (ADR 0002).
   - It stops when it hits a Wall or a Walk Surface, when it hits a Fighter, or after `dagger.maxTicks`.
   - It **passes through its thrower and the thrower's teammates**, and it ignores Weapon capsules.

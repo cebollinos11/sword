@@ -49,11 +49,12 @@ export const canThrow = (f: Pick<FighterState, 'daggers' | 'weapon' | 'sheathed'
 /** Pressing throw starts a Throw if `canThrow` (`startAction` already refuses anything in the air unless the Fighter jumped there). Crouching is allowed. */
 export const startThrow: ActionStarter = (f, intent, ctx) => {
   if (intent.throw !== true || !canThrow(f, ctx.tuning)) return null;
-  return play(throwMotionName(ctx.tuning, f), { kind: 'Throw', phase: 'Wind-up', startTick: ctx.tick }, 0);
+  return play(throwMotionName(ctx.tuning, f), { kind: 'Throw', phase: 'Wind-up', startTick: ctx.tick, ...(intent.sight && { sight: intent.sight }) }, 0);
 };
 
 export const updateThrow: ActionHandler<ThrowAction> = (f, intent, ctx) => {
-  const a = f.action;
+  // Until the throwable leaves the hand, the Throw keeps the Player's latest sight: it is thrown at what the crosshair is on as it goes.
+  const a = intent.sight && f.action.phase === 'Wind-up' ? { ...f.action, sight: intent.sight } : f.action;
   const t = throwTimings(ctx.tuning, f);
   const name = throwMotionName(ctx.tuning, f);
   const enter = (next: ThrowAction, phase: AttackPhase, at: number): ActionUpdate => play(name, { ...next, phase }, at);

@@ -10,7 +10,7 @@
  */
 export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
-export type { Direction, Intent, InventoryRef } from './intent';
+export type { Direction, Intent, InventoryRef, Sight } from './intent';
 export { addItem, canChangeInventory, canUseConsumable, consumableOf, commonItem, dropItem, equipItem, holdInventory, inventoryMods, inventorySees, isConsumable, slotKind, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type Item } from './inventory';
 export { DIRECTIONS, IDLE_INTENT, mirrorDirection } from './intent';
 export type {
@@ -138,7 +138,7 @@ export {
   STAGGER_MOTION,
   staggerMotionName,
 } from './actions';
-export { advanceDaggers, launchDagger, type DaggerSweep } from './dagger';
+export { advanceDaggers, launchDagger, sightTarget, throwVelocity, type DaggerSweep } from './dagger';
 export { hitDamage } from './combat';
 export { chamberWindowTicks } from './chamber';
 export { HIT_ZONE_BONES, hitZoneCapsules, type HitCapsule } from './hitZones';
