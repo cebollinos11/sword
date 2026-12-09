@@ -12,7 +12,8 @@ import { gauntlet, gauntletControllers, immortalStep, partyLineup } from './test
  * for a Prisoner Hall (`onlyPrisoner`), on a Run seed whose Floor 2 has one (`CAGE_SEED`). The pilot never walks to a side Hall, so on Floor 2's first Tick the
  * cage's guard Warband is wiped by hand: the cage opens far from the party, and the Companion's Ally AI must walk to it, follow it to every Stairs
  * and fight beside it down to Floor 9. No blow kills the living party (`immortalStep`) so the Run reaches the end on the shipped Tuning; lava still
- * can, so where the Player fell the Companion is measured at the Stairs to the party Fighter it came down with. Prints each Floor's numbers.
+ * can, so where the Player fell the Companion is measured at the Stairs to the party Fighter it came down with; where the Companion itself fell in
+ * lava (a fair death: an enemy Kicks toward it on purpose), it is followed only up to that Floor. Prints each Floor's numbers.
  */
 const tuning = onlyPrisoner(loadTuningData());
 const LINEUP = partyLineup(['Hard']);
@@ -59,6 +60,8 @@ interface FloorNumbers {
   atStairs: number | null;
   /** The Player had fallen (in lava: no blow kills it) when the Stairs were taken. */
   playerFell: boolean;
+  /** The Companion fell in lava on this Floor. */
+  companionFell: boolean;
 }
 
 describe('the Companion over a whole Run (Stage 4)', () => {
@@ -67,7 +70,7 @@ describe('the Companion over a whole Run (Stage 4)', () => {
     let m = gauntlet(tuning, arena, LINEUP);
     const controllers = gauntletControllers(tuning, LINEUP, createDelverPilot(tuning));
     const slot = companionSlot(m.config);
-    const floors: FloorNumbers[] = [{ floor: m.delver!.floor, ticks: 0, hits: 0, kills: 0, atStairs: null, playerFell: false }];
+    const floors: FloorNumbers[] = [{ floor: m.delver!.floor, ticks: 0, hits: 0, kills: 0, atStairs: null, playerFell: false, companionFell: false }];
     let freedAt = -1;
     let joinedAt = -1;
     let wiped = false;
@@ -81,6 +84,7 @@ describe('the Companion over a whole Run (Stage 4)', () => {
       const floor = floors[floors.length - 1]!;
       floor.ticks++;
       for (const e of next.duel.events) {
+        if (e.type === 'Death' && e.fighter === slot && e.cause === 'Lava') floor.companionFell = true;
         if (e.type === 'Hit' && e.attacker === slot && next.duel.fighters[e.defender]?.team === 1) floor.hits++;
         if (e.type === 'Death' && next.duel.fighters[e.fighter]?.team === 1 && killerOf(next.duel.events, e.fighter) === slot) floor.kills++;
       }
@@ -102,20 +106,22 @@ describe('the Companion over a whole Run (Stage 4)', () => {
         const p = next.duel.fighters[0]!;
         if (Math.hypot(c.position.x - p.position.x, c.position.z - p.position.z) <= JOINED) joinedAt = next.tick;
       }
-      if (next.delver && next.delver.floor !== m.delver!.floor) floors.push({ floor: next.delver.floor, ticks: 0, hits: 0, kills: 0, atStairs: null, playerFell: false });
+      if (next.delver && next.delver.floor !== m.delver!.floor) floors.push({ floor: next.delver.floor, ticks: 0, hits: 0, kills: 0, atStairs: null, playerFell: false, companionFell: false });
       m = next;
     }
     console.log(`Run seed ${arena}: ${m.status.status === 'Over' ? `over (${m.delver?.floor})` : 'out of time'}; freed at Tick ${freedAt}, joined the Player ${((joinedAt - freedAt) / secondsToTicks(1)).toFixed(1)} s later`);
-    for (const f of floors) console.log(`Floor ${f.floor}: ${(f.ticks / secondsToTicks(1)).toFixed(0)} s, Companion hits ${f.hits}, kills ${f.kills}, at the Stairs ${f.atStairs?.toFixed(1) ?? '-'} m from ${f.playerFell ? 'the party (the Player fell)' : 'the Player'}`);
+    for (const f of floors) console.log(`Floor ${f.floor}: ${(f.ticks / secondsToTicks(1)).toFixed(0)} s, Companion hits ${f.hits}, kills ${f.kills}, at the Stairs ${f.atStairs?.toFixed(1) ?? '-'} m from ${f.playerFell ? 'the party (the Player fell)' : 'the Player'}${f.companionFell ? '; the Companion fell in lava' : ''}`);
     console.log(`Cages kept: ${events.filter((e) => e.type === 'PrisonerKept').length}`);
 
     expect(freedAt).toBeGreaterThan(0);
     expect(joinedAt).toBeGreaterThan(freedAt);
     expect((joinedAt - freedAt) / secondsToTicks(1)).toBeLessThan(JOIN_SECONDS);
-    // Down to the last Floor, the Companion with the party at every Stairs from Floor 2 on.
+    // Down to the last Floor, the Companion with the party at every Stairs from Floor 2 on, up to the Floor where it fell in lava, if it did.
     expect(floors.map((f) => f.floor)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    for (const f of floors.slice(1, -1)) expect(f.atStairs, `Floor ${f.floor}`).not.toBeNull();
-    for (const f of floors.slice(1, -1)) expect(f.atStairs!, `Floor ${f.floor}`).toBeLessThan(8);
+    const fell = floors.findIndex((f) => f.companionFell);
+    const followed = floors.slice(1, fell < 0 ? -1 : fell);
+    for (const f of followed) expect(f.atStairs, `Floor ${f.floor}`).not.toBeNull();
+    for (const f of followed) expect(f.atStairs!, `Floor ${f.floor}`).toBeLessThan(8);
     // It fights: it lands Hits on most Floors, and kills.
     expect(floors.slice(1).filter((f) => f.hits > 0).length).toBeGreaterThanOrEqual(5);
     expect(floors.reduce((n, f) => n + f.kills, 0)).toBeGreaterThan(0);
