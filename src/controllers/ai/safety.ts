@@ -3,7 +3,7 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
-import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, type SimState, type Vec2 } from '../../sim';
+import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2 } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
 import type { ArenaGeometry, TuningData } from '../../tuning';
 import type { Sighting } from './types';
@@ -47,9 +47,9 @@ const WAY_AHEAD = 0.6;
 const WAY_CLEAR = 0.15;
 
 /**
- * `move` turned aside (about 50°, away from it, else towards it, onto safe ground) when the nearest other Fighter in the
- * Duel on its level stands in its way: ahead along `move`, within WAY_AHEAD and less than two Fighters wide off its line.
- * Else (or with no safe side) `move`.
+ * `move` turned aside (about 50°, away from it, else towards it, onto safe ground that keeps to its route) when the nearest
+ * other Fighter in the Duel on its level stands in its way: ahead along `move`, within WAY_AHEAD and less than two Fighters
+ * wide off its line. Else (or with no such side) `move`.
  */
 export function sidestep(ctx: AiContext, state: SimState, self: FighterState, fighter: number, move: Vec2): Vec2 {
   if (move.x === 0 && move.z === 0) return move;
@@ -70,7 +70,24 @@ export function sidestep(ctx: AiContext, state: SimState, self: FighterState, fi
   // wider turn: on a narrow ramp the only safe ones point back, and two Fighters there swapped ends every Tick.
   const side = across >= 0 ? 1 : -1;
   const aside = (k: number) => unit({ x: move.x + k * move.z * 1.2, z: move.z - k * move.x * 1.2 });
-  return [aside(side), aside(-side)].find((m) => safe(ctx, state, self, m)) ?? move;
+  return [aside(side), aside(-side)].find((m) => safe(ctx, state, self, m) && onRoute(ctx, state, self, m)) ?? move;
+}
+
+/**
+ * Whether a step along `dir` (a unit vector, a Fighter's radius ahead) stays on the Walk Surfaces of its route: the one it stands on or
+ * one its route goes through (off the navmesh: yes, `safe` judges that ground). A sidestep onto another (the foot of a ramp beside it)
+ * routes it from there the next Tick, back the way it came, and the sidestep again: it would turn on the spot for ever.
+ */
+function onRoute(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2): boolean {
+  const { tuning: tn, arena } = world(ctx, state);
+  const { radius } = tn.fighter;
+  const here = navPolygon(arena, tn, { x: self.position.x, z: self.position.z, y: self.y });
+  const there = navPolygon(arena, tn, { x: self.position.x + dir.x * radius, z: self.position.z + dir.z * radius, y: self.y });
+  if (here < 0 || there < 0 || there === here) return true;
+  const route = ctx.memory.route;
+  if (!route?.links || route.from !== here) return false;
+  const { links } = navMesh(arena, tn);
+  return route.to === there || route.links.some((id) => links[id]!.to === there);
 }
 
 /** Whether a step along `dir` (a unit vector) keeps it on safe ground: no ledge, no Lava or Water, no higher ground in the way. */
