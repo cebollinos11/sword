@@ -420,6 +420,36 @@ describe('AI Controller: a step is safe', () => {
   });
 });
 
+describe('AI Controller: walking to a spot past a Fighter in its way', () => {
+  // A floor strip (z -2..0) with a ramp rising north off its edge (x -4..0), open floor beside the ramp, and the spot to walk to
+  // east of the strip. The soak's full Run, Floor 8: the Delver pilot stood on the strip at the ramp's foot with an ally just off
+  // its line east. Its sidestep away from the ally stepped onto the ramp, its route from the ramp led back down, and so on: it
+  // turned on the spot for ever while the ally waited for it.
+  const foot = parseArena(
+    {
+      name: 'foot',
+      walk: [
+        { id: 'WALK_strip', points: [[-5, 0, -2], [10, 0, -2], [10, 0, 0], [-5, 0, 0]] },
+        { id: 'WALK_north', points: [[0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]] },
+        { id: 'WALK_ramp', points: [[-4, 0, 0], [0, 0, 0], [0, 2, 4], [-4, 2, 4]] },
+        { id: 'WALK_east', points: [[10, 0, -2], [14, 0, -2], [14, 0, 0], [10, 0, 0]] },
+      ],
+      walls: [],
+    },
+    'foot',
+  );
+  const tuning: TuningData = { ...repo, arenas: { ...repo.arenas, foot } };
+
+  it('steps round it on its route, not up the ramp beside it', () => {
+    const ai = createAiController(tuning, 'Hard', undefined, { walk: true });
+    const to = { x: 12, y: 0, z: -1 };
+    const walker = { intent: (s: SimState, i: number) => ai.walkTo(s, i, to, 0.3) };
+    const initial = createInitialState(tuning, 1, [{ position: { x: -0.62, z: -0.02 }, facing: Math.PI / 2 }, { position: { x: 0, z: -0.39 }, facing: 0 }], [], [0, 0], 'foot');
+    const run = runControllers(tuning, initial, [walker, scriptedController(wait(1))], TICK_RATE * 4);
+    expect(run.final.fighters[0]!.position.x, 'it never got past').toBeGreaterThan(5);
+  });
+});
+
 describe('AI Controller: Kick', () => {
   const perfect = { reactionTime: 0.1, mistakeRate: 0, feintRate: 0 };
   const reactionTicks = Math.round(0.1 * TICK_RATE);
