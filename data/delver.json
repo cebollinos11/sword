@@ -135,6 +135,11 @@
       { "difficulty": "Beginner", "hp": 50 },
       { "difficulty": "Skilled", "hp": 50 },
       { "difficulty": "Expert", "hp": 50 }
+    ] },
+    { "name": "Crusader", "body": "templar", "weapon": "Sword and Shield", "rarity": "common", "minTier": 2, "style": "Defensive", "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 50, "quirks": ["Dumb", "NoThrow"] },
+      { "difficulty": "Skilled", "hp": 65 },
+      { "difficulty": "Expert", "hp": 80, "relics": ["Buckler Rim"] }
     ] }
   ],
   "warbands": [
