@@ -516,6 +516,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const emit = (e: SimEvent) => void events.push(e);
   const fighting = state.duel.status === 'Fighting';
   const tick = state.tick + 1;
+  // In a Delve a kill gives a Throwable back only every `delveKills` kills (`rewardKill`).
+  const delve = state.delver !== undefined;
 
   const arena = arenaOf(tuning, state.arena);
   let fighters = settleBodies(
@@ -531,10 +533,10 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? [launchDagger(fighters[e.thrower]!, e.thrower, tick, tuning)] : []));
   let flying = flight.daggers;
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
-  if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit);
+  if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit, delve);
   if (fighting) {
     // Throwables land after blade and Kick contacts, against the post-contact Fighters; one that hit (unless it pierces) or was Blocked is spent.
-    const resolved = resolveDaggers(fighters, findDaggerContacts(flight.sweeps, fighters, tuning), flight.sweeps, tick, tuning, emit);
+    const resolved = resolveDaggers(fighters, findDaggerContacts(flight.sweeps, fighters, tuning), flight.sweeps, tick, tuning, emit, delve);
     fighters = resolved.fighters;
     // `flight.daggers` holds a survivor for each sweep that did not end, in order.
     let survivor = 0;
@@ -547,7 +549,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     });
   }
   // A body knocked down and still pushed knocks down whoever it runs into (a Chain Knockdown), after every blow this Tick has landed.
-  if (fighting) fighters = resolveChainKnockdowns(state.fighters, fighters, tuning, emit);
+  if (fighting) fighters = resolveChainKnockdowns(state.fighters, fighters, tuning, emit, delve);
   // Every blow landed or Blocked this Tick freezes its attacker and defender (Hit-stop), from next Tick on.
   if (fighting) fighters = applyHitStop(fighters, events, tuning);
   const daggers = [...flying, ...thrown];

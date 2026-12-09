@@ -90,6 +90,20 @@ describe('a Fighter swapping Throwables in a Run', () => {
     expect([back.throwable, back.daggers, back.inventory!.relics]).toEqual([undefined, 0, [commonItem(SPEAR)]]);
   });
 
+  it('carries the kills made toward the next one back, short of the new kind\'s `delveKills`', () => {
+    // Daggers need 2 kills, the Spear 4, the Fuma 6.
+    const toSpear = useInventory({ ...holding(inv([commonItem(SPEAR)]), 1), throwKills: 1 }, { equip: { kind: 'relic', slot: 0 } }, tuning).fighter;
+    expect(toSpear.throwKills).toBe(1);
+    const spear = useInventory({ ...holding(inv([commonItem(FUMA)], [], commonItem(SPEAR)), 0), throwKills: 3 }, { equip: { kind: 'relic', slot: 0 } }, tuning).fighter;
+    expect([spear.throwable, spear.throwKills]).toEqual([FUMA, 3]);
+    const daggers = useInventory(spear, { equip: { kind: 'throwable', slot: 0 } }, tuning).fighter;
+    expect([daggers.throwable, daggers.daggers, daggers.throwKills]).toEqual([undefined, 0, 1]);
+    // A Floor starts again from none.
+    const m = run();
+    const next = floorDuel(tuning, m.config, 2, { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, throwKills: 1 } : f)) }, m.duel.rng);
+    expect(next.fighters[0]!.throwKills).toBeUndefined();
+  });
+
   it('a Bandolier adds one of whatever is carried', () => {
     const f = holding(inv([commonItem('Dagger Bandolier'), commonItem(FUMA)], [0]));
     expect(f.daggers).toBe(repo.dagger.count + 1);

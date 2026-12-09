@@ -20,8 +20,10 @@ export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
 /** One kind of Throwable: its ammo, its flight and what it does when it reaches a Fighter. */
 export interface ThrowableTuning {
-  /** How many a Fighter carries per Duel (a kill gives one back, never above this plus its `daggers` Mod). */
+  /** How many a Fighter carries per Duel (a kill gives one back, never above this plus its `daggers` Mod; in a Delve, every `delveKills` kills). */
   readonly count: number;
+  /** In a Delve, how many kills give one back (a whole number, 1 or more; absent: 1). Elsewhere every kill gives one back. */
+  readonly delveKills: number;
   /** Launch speed (m/s). */
   readonly speed: number;
   /** Gravity on it in flight (m/s²). */
@@ -94,6 +96,11 @@ function bounceCount(obj: Record<string, unknown>, where: string): number {
   return v;
 }
 
+/** `delveKills`: a whole number, 1 or more; absent, 1. */
+export function delveKillCount(obj: Record<string, unknown>, where: string): number {
+  return obj.delveKills === undefined ? 1 : wholeCount(obj, 'delveKills', where);
+}
+
 /** One Throwable of data/throwables.json. `motions` are the default Motions' names: its Throw Motion must be one of them. */
 function parseThrowable(raw: unknown, where: string, motions: readonly string[]): ThrowableTuning {
   const t = record(raw, where);
@@ -106,6 +113,7 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
   const knockdown = onHit === 'knockdown';
   return {
     count: wholeCount(t, 'count', where),
+    delveKills: delveKillCount(t, where),
     speed: positiveNumber(t, 'speed', where),
     gravity: finiteNumber(t, 'gravity', where),
     loft: finiteNumber(t, 'loft', where),

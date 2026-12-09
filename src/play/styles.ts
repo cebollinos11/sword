@@ -41,6 +41,12 @@ const CSS = `
 .hud-dagger.spear { width: 0.22rem; height: 0.8rem; background: linear-gradient(#e8ecf0 0 28%, #8a5a35 28%); box-shadow: none; clip-path: polygon(50% 0, 100% 22%, 75% 28%, 75% 100%, 25% 100%, 25% 28%, 0 22%); }
 .hud-dagger.fuma { width: 0.75rem; height: 0.75rem; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
 .hud-dagger.spent { opacity: 0.2; }
+.hud-dagger.gained { animation: hud-gained 0.3s steps(3, end); }
+@keyframes hud-gained { 0% { transform: scale(1.8); filter: brightness(2); } 100% { transform: scale(1); filter: none; } }
+.hud-kills { display: none; align-items: center; gap: var(--px); margin-left: 0.35rem; }
+.hud-kills.visible { display: flex; }
+.hud-kill { width: calc(var(--px) * 2); height: calc(var(--px) * 2); background: #e8ecf0; opacity: 0.2; }
+.hud-kill.lit { opacity: 1; }
 .hud-slow { margin-left: 0.4rem; font-size: 0.91rem; line-height: 1; font-weight: 700; color: #ffb060; text-shadow: var(--px) var(--px) 0 #000; opacity: 0; transition: opacity 150ms steps(4, end); }
 .hud-slow.visible { opacity: 1; }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }

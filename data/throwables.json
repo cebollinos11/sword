@@ -1,6 +1,7 @@
 {
   "Throwing Spear": {
     "count": 2,
+    "delveKills": 4,
     "speed": 28,
     "gravity": 9.8,
     "loft": 3,
@@ -22,6 +23,7 @@
   },
   "Fuma Shuriken": {
     "count": 1,
+    "delveKills": 6,
     "speed": 15,
     "gravity": 1.5,
     "loft": 1,
