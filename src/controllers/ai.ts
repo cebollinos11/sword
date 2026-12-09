@@ -473,7 +473,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   if (pending) return pending;
   ctx.memory.attackPlan = null;
 
-  const kick = kicks(ctx, state, target, dist, toward);
+  const kick = kicks(ctx, state, target, dist, toward, m.mates);
   if (kick) return { ...base, kick: true };
 
   if (toss(ctx, state, self, target, dist, toward, m.enemies, m.mates)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };

@@ -301,6 +301,28 @@ export function allyInLine(ctx: AiContext, self: FighterState, team: TeamView, t
   });
 }
 
+/** How far (m) beyond its target a Kick's Knockdown may carry it (a Slide, and the reach of its body), for `allyBehind`. */
+const SLIDE_REACH = 2.5;
+/** ...and how far (m) off that line an ally still meets the sliding body: two Fighters' radii and a margin. */
+const SLIDE_WIDE = 0.9;
+
+/**
+ * Whether a mate (where it is by now, carrying on as seen, or where it was seen) stands where a Kick along `toward` would slide `target`:
+ * beyond it, within SLIDE_REACH, and within SLIDE_WIDE of the line. The sliding body would knock it down too (a Chain Knockdown), off a
+ * ledge or into Lava as readily as the target.
+ */
+export function allyBehind(ctx: AiContext, mates: readonly Ally[], target: Sighting, toward: Vec2): boolean {
+  const behind = (x: number, z: number) => {
+    const along = x * toward.x + z * toward.z;
+    return along > 0 && along <= SLIDE_REACH && Math.abs(x * toward.z - z * toward.x) <= SLIDE_WIDE;
+  };
+  return mates.some(({ o }) => {
+    const x = o.position.x - target.position.x;
+    const z = o.position.z - target.position.z;
+    return behind(x + o.velocity.x * ctx.reactionTicks, z + o.velocity.z * ctx.reactionTicks) || behind(x, z);
+  });
+}
+
 /** Whether no ground rises in the way between it and `target` (sampled along the line). */
 export function clearLine(ctx: AiContext, state: SimState, self: FighterState, target: Sighting): boolean {
   const { tuning: tn, arena } = world(ctx, state);
