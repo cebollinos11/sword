@@ -813,6 +813,7 @@ export interface AiControllerOptions {
   readonly walk?: boolean;
   /**
    * It is wary of Lava: fighting on a Delver Floor with an enemy near, it keeps a Knockdown's Slide from Lava, not just a step (`edgeKeep`).
+   * And of its mates: it never Kicks an enemy into one behind it, whose Chain Knockdown could slide it off a ledge or into Lava (`kicks`).
    * For the party's AIs (the Ally AI, the Companion's, the Delver pilot); enemies keep a step, so the party can still kick them in.
    */
   readonly wary?: boolean;
