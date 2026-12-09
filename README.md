@@ -54,8 +54,8 @@ Use the keyboard for inventory (`I`) and the Floor map (`M`).
 
 | Command | Runs | About |
 |---|---|---|
-| `npm test` | the fast tier (everything but `*.slow.test.ts`) | ~3.5 min on 4 cores |
-| `npm run test:slow` | whole-Battle, soak and Rollback-budget tests | ~5.5 min on 4 cores |
-| `npm run test:all` | both (what CI runs before deploying) | |
+| `npm test` | the fast tier (everything but `*.slow.test.ts`); what CI runs before deploying | ~3.5 min on 4 cores |
+| `npm run test:slow` | whole-Battle, soak and Rollback-budget tests; CI runs it nightly (the Nightly slow tests workflow) | ~30 min on CI |
+| `npm run test:all` | both | |
 
 A test that plays a whole Battle or a long soak belongs in its own `*.slow.test.ts` file, one scenario per file, so the workers can run the files side by side (Vitest parallelises per file, not per test). Shared set-up goes in a plain module beside it (see `src/net/battleHarness.ts`).
