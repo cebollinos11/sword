@@ -659,6 +659,7 @@ function dagger(x: unknown, path: string): void {
   tick(o.ticks, v.at(path, 'ticks'));
   v.optional(o.kind, v.at(path, 'kind'), v.string);
   v.optional(o.struck, v.at(path, 'struck'), (s, p) => v.arrayOf(s, p, (j, q) => v.count(j, q)));
+  v.optional(o.bounced, v.at(path, 'bounced'), v.count);
 }
 
 function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {

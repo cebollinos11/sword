@@ -37,6 +37,7 @@
     "shieldOnly": true,
     "pierces": true,
     "friendlyFire": true,
+    "bounces": 3,
     "look": "fuma"
   }
 }

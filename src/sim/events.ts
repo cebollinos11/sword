@@ -117,6 +117,16 @@ export interface DaggerStuckEvent {
   readonly direction: Vec3;
 }
 
+/** A thrown Throwable bounced off a Wall or Walk Surface at `point` (its kind's `bounces`), flying on along `direction`. */
+export interface DaggerBouncedEvent {
+  readonly type: 'DaggerBounced';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger (which never bounces). */
+  readonly kind?: string;
+  readonly point: Vec3;
+  /** The unit direction it flies away in. */
+  readonly direction: Vec3;
+}
+
 /**
  * A thrown Throwable Hit a Fighter (not a teammate, but for a Fuma's `friendlyFire`): damage, and by its kind's `onHit` a Stagger (unless it lay
  * in Knockdown) and a Slow (a dagger's), a Knockdown (a Spear's) or a Stagger alone (a Fuma's).
@@ -263,7 +273,7 @@ export interface DuelEndEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

@@ -45,7 +45,7 @@ A Fighter carries exactly one kind. Duels pick it per Fighter, beside the melee 
 | Damage (× Hit Zone) | 5 | 20 | 15 to each Fighter |
 | On a Hit | Stagger + Slow | Knockdown (always, ground or air) | Stagger (Knockdown in the air, as today) |
 | Blocked by | any Block raised in time | a shield only | a shield only |
-| Stops at | first Fighter, Wall, Walk Surface | first Fighter, Wall, Walk Surface | Wall or Walk Surface only (or its range runs out) |
+| Stops at | first Fighter, Wall, Walk Surface | first Fighter, Wall, Walk Surface | the 4th Wall or Walk Surface it meets: it bounces off the first 3 (or its range runs out) |
 | Gravity | full | full | low (it glides almost flat) |
 | Flies at most | 90 Ticks | 90 Ticks | 120 Ticks |
 
@@ -246,3 +246,8 @@ The slow suite, run once for all six Stages: every test passes but two in `warba
 
 For the playtest (the user): a Duel with each Throwable against each AI tier, a shield against a Spear, a Fuma into a melee with an ally in it, and a Run that finds a Spear or a Fuma and swaps it with a partly spent count.
 
+
+### Playtest feedback (2026-12-09)
+
+- **The Fuma spins up in the hand**: through its Wind-up the held Fuma speeds up evenly from still to its flight's spin (4 turns a second) over 0.35 s, and keeps whirling while the Wind-up is held (`fumaWindUpSpin`, src/render/throwableLooks.ts). Render-only.
+- **The Fuma bounces off the environment 3 times**: a new Throwable rule, `bounces` (data/throwables.json, absent = 0; the dagger and the Spear 0, the Fuma 3). A Throwable with a bounce left that meets a Wall or a Walk Surface is mirrored off it at the same speed (off a Wall's level normal, a sloped floor's normal, or straight back from raised ground it runs into sideways) and set 2 cm clear of it; the next one it meets stops it, as before. Each bounce emits `DaggerBounced` (the stuck Throwable's ringing thunk is its sound). It keeps its `struck` list across bounces, so it still cuts each Fighter once per throw, and still never its thrower. `DaggerState.bounced` counts them. The AI's reading of a Fuma's path does not yet foresee a bounce.

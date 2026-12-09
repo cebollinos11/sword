@@ -437,6 +437,8 @@ export interface DaggerState {
   readonly kind?: string;
   /** A piercing one's (the Fuma's): the Fighters it has already cut, each once, in the order it reached them. Absent until it cuts one. */
   readonly struck?: readonly number[];
+  /** How many times it has bounced off a Wall or a Walk Surface (its kind's `bounces` at most). Absent until it bounces. */
+  readonly bounced?: number;
   /** The Fighter that threw it (it passes through that Fighter). */
   readonly owner: number;
   /** The thrower's team (it passes through the thrower's teammates). */

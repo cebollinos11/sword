@@ -7,6 +7,7 @@ import {
   bodyFrame,
   fumaMesh,
   fumaSpin,
+  fumaWindUpSpin,
   heldFuma,
   heldSpear,
   orientAlong,
@@ -356,7 +357,9 @@ export class DaggerViews {
         mesh.position.set(centre.x, centre.y, centre.z);
       } else {
         const { centre, toward } = heldFuma(pose);
-        orientFuma(mesh, toward, 0);
+        // Spinning up in the hand through the Wind-up, so its opponent sees the whirl coming.
+        const spinUp = f.action.kind === 'Throw' ? fumaWindUpSpin(curr.tick - 1 - f.action.startTick, alpha) : 0;
+        orientFuma(mesh, toward, spinUp);
         mesh.position.set(centre.x, centre.y, centre.z);
       }
     }
