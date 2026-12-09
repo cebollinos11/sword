@@ -128,6 +128,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Goblin Halberdier', 'goblin', 'Halberd'],
       ['Snowman', 'snowman', 'Twin Swords'],
       ['Hamster', 'hamster', 'Twin Swords'],
+      ['Crusader', 'templar', 'Sword and Shield'],
     ]);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
     expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
@@ -154,6 +155,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Goblin Halberdier', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
       ['Snowman', ['Reckless', 'Reckless', 'Reckless']],
       ['Hamster', ['Showoff', 'Showoff', 'Showoff']],
+      ['Crusader', ['Defensive + Dumb + NoThrow', 'Defensive + NoThrow', 'Defensive + NoThrow']],
     ]);
     expect(troops[0]!.variants[0]!.mods).toBe(tuning.battle.soldier.mods);
     expect(troops[5]!.variants[2]!.engageReach).toBe(2.2);
