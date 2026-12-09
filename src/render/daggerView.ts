@@ -25,6 +25,19 @@ import {
 
 /** How long (s) a dagger that stuck in a Wall or the floor stays drawn there. Render-only: the Simulation has already dropped it. */
 export const STUCK_SECONDS = 2;
+/** How long (s) a Fuma lodged in a Wall or the floor stays there: long enough to see where it ended up. */
+export const FUMA_STUCK_SECONDS = 6;
+/** The last this many seconds of a stuck Throwable's stay, it shrinks away rather than vanishing. */
+const STUCK_FADE_SECONDS = 0.3;
+
+/**
+ * A Throwable that ran out of Ticks in mid-air (the Simulation drops it, its kind's `maxTicks`) is drawn falling on, render-only: its speed
+ * across bleeds away at this rate (per second) as gravity pulls it down, and a Fuma's spin winds down at this rate, until it lodges in the
+ * first Wall or floor it meets.
+ */
+const SPENT_DRAG = 1.6;
+const SPENT_GRAVITY = 14;
+const SPENT_SPIN_DRAG = 0.8;
 
 /** The ribbon a dagger in flight leaves, swept by its spinning blade: longer-lived than a swing's, as a dagger is small and fast. */
 const TRAIL_STYLE: RibbonStyle = { life: 0.22, tipAlpha: 0.6, innerAlpha: 0.2, colour: new THREE.Color(0xf4f8ff) };
@@ -205,6 +218,19 @@ interface Deflected {
   age: number;
 }
 
+/** A Throwable that ran out of Ticks in mid-air, falling on until it lodges (render-only). */
+interface Spent {
+  readonly look: ThrowableLook;
+  readonly mesh: THREE.Group;
+  readonly trail: Ribbon;
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  /** Its spin (radians, as `fumaSpin` or `spinAngle`) and how fast it turns (radians per second). */
+  spin: number;
+  spinRate: number;
+  age: number;
+}
+
 /** Which dagger it is across Ticks: no two share an owner and a throw start. */
 const key = (d: DaggerState): string => `${d.owner}:${d.thrownAt}`;
 
@@ -239,7 +265,10 @@ export class DaggerViews {
   private clock = 0;
   /** Called when a Blocked dagger lands, with where, for its clatter. */
   onClatter: ((point: Vec3) => void) | null = null;
+  /** Called when a Throwable that ran out of Ticks lodges where it fell (render-only), with where and its look, for its sound and sparks. */
+  onLodge: ((point: Vec3, look: ThrowableLook) => void) | null = null;
   private readonly stuck: { mesh: THREE.Group; left: number }[] = [];
+  private readonly spent: Spent[] = [];
   /** Daggers sticking out of a Fighter for as long as its Slow lasts (render-only, from `DaggerHit` and `slow`). */
   private readonly embedded: { embed: Embed; mesh: THREE.Group }[] = [];
   /** Spears in a Fighter for as long as it lies down (until it starts to rise), or dead (render-only, from a Spear's `DaggerHit`). */
@@ -314,10 +343,28 @@ export class DaggerViews {
       }
       trail.update(trailEdge(look, mesh, v), this.clock);
     }
-    for (const [k, { mesh }] of this.flying) {
+    for (const [k, { look, mesh }] of this.flying) {
       if (seen.has(k)) continue;
-      this.root.remove(mesh);
       this.flying.delete(k);
+      const was = before.get(k);
+      const trail = this.trails.get(k);
+      if (was && trail && this.ranOut(was, curr)) {
+        // Out of Ticks in mid-air: it falls on (its mesh and trail with it) until it lodges, rather than vanishing.
+        this.trails.delete(k);
+        const rate = look === 'fuma' ? fumaSpin(1) : look === 'dagger' ? spinAngle(1) - spinAngle(0) : 0;
+        this.spent.push({
+          look,
+          mesh,
+          trail,
+          position: new THREE.Vector3(was.position.x, was.position.y, was.position.z),
+          velocity: new THREE.Vector3(was.velocity.x, was.velocity.y, was.velocity.z),
+          spin: look === 'fuma' ? fumaSpin(was.ticks) : spinAngle(was.ticks),
+          spinRate: rate / TICK_SECONDS,
+          age: 0,
+        });
+        continue;
+      }
+      this.root.remove(mesh);
     }
     for (const [k, trail] of this.trails) {
       if (seen.has(k)) continue;
@@ -327,6 +374,7 @@ export class DaggerViews {
       this.trails.delete(k);
     }
     this.flyDeflected(dt, arena);
+    this.flySpent(dt, arena);
 
     for (let i = 0; i < Math.max(this.held.length, curr.fighters.length); i++) {
       const f = curr.fighters[i];
@@ -405,7 +453,62 @@ export class DaggerViews {
       if (s.left <= 0) {
         this.root.remove(s.mesh);
         this.stuck.splice(i, 1);
+      } else if (s.left < STUCK_FADE_SECONDS) s.mesh.scale.setScalar(s.left / STUCK_FADE_SECONDS);
+    }
+  }
+
+  /**
+   * Whether flight `was` (last Tick's) dropped out of `curr` for running out of Ticks in mid-air: at its kind's `maxTicks`, with no `DaggerStuck`
+   * where it was nor a `DaggerBlocked` of its thrower's this Tick (those draw themselves).
+   */
+  private ranOut(was: DaggerState, curr: SimState): boolean {
+    const max = was.kind !== undefined && this.tuning && was.kind in this.tuning.throwables ? throwableTuning(this.tuning, was.kind).maxTicks : undefined;
+    if (max === undefined || was.ticks + 1 < max) return false;
+    const reach = Math.hypot(was.velocity.x, was.velocity.y, was.velocity.z) * TICK_SECONDS + 0.5;
+    return !curr.events.some(
+      (e) =>
+        (e.type === 'DaggerBlocked' && e.thrower === was.owner) ||
+        (e.type === 'DaggerStuck' && Math.hypot(e.point.x - was.position.x, e.point.y - was.position.y, e.point.z - was.position.z) <= reach),
+    );
+  }
+
+  /** Move each spent Throwable on by `dt` seconds: it slows, falls and winds down, and lodges in the first Wall or floor it meets. */
+  private flySpent(dt: number, arena: ArenaGeometry | undefined): void {
+    for (let i = this.spent.length - 1; i >= 0; i--) {
+      const f = this.spent[i]!;
+      f.age += dt;
+      if (f.age > DEFLECT_MAX_SECONDS || !arena) {
+        this.root.remove(f.mesh);
+        this.fading.push(f.trail);
+        this.spent.splice(i, 1);
+        continue;
       }
+      const keep = Math.exp(-SPENT_DRAG * dt);
+      f.velocity.set(f.velocity.x * keep, f.velocity.y - SPENT_GRAVITY * dt, f.velocity.z * keep);
+      f.spin += f.spinRate * dt;
+      f.spinRate *= Math.exp(-SPENT_SPIN_DRAG * dt);
+      const next = f.position.clone().addScaledVector(f.velocity, dt);
+      const wall = wallCrossing(f.position, next, arena);
+      const ground = wall ? null : groundBelow(arena, next.x, next.z, f.position.y);
+      const at = wall ? wall.point : ground && next.y <= ground.y ? { x: next.x, y: ground.y, z: next.z } : null;
+      if (at) {
+        this.root.remove(f.mesh);
+        f.trail.update(null, this.clock);
+        this.fading.push(f.trail);
+        this.spent.splice(i, 1);
+        this.plant(f.look, at, f.velocity);
+        this.onLodge?.(at, f.look);
+        continue;
+      }
+      f.position.copy(next);
+      const v = { x: f.velocity.x, y: f.velocity.y, z: f.velocity.z };
+      if (f.look === 'dagger') {
+        f.mesh.quaternion.setFromUnitVectors(FORWARD, f.velocity.clone().normalize());
+        f.mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, f.spin));
+      } else if (f.look === 'spear') orientAlong(f.mesh, v);
+      else orientFuma(f.mesh, v, f.spin);
+      placeAt(f.look, f.mesh, next);
+      f.trail.update(trailEdge(f.look, f.mesh, v), this.clock);
     }
   }
 
@@ -531,7 +634,7 @@ export class DaggerViews {
       mesh.position.set(c.x, c.y, c.z);
     }
     this.root.add(mesh);
-    this.stuck.push({ mesh, left: STUCK_SECONDS });
+    this.stuck.push({ mesh, left: look === 'fuma' ? FUMA_STUCK_SECONDS : STUCK_SECONDS });
   }
 
   private embed(embed: Embed): void {
@@ -546,6 +649,10 @@ export class DaggerViews {
     for (const { mesh } of this.flying.values()) this.root.remove(mesh);
     this.flying.clear();
     for (const s of this.stuck.splice(0)) this.root.remove(s.mesh);
+    for (const f of this.spent.splice(0)) {
+      this.root.remove(f.mesh);
+      this.dropTrail(f.trail);
+    }
     for (const trail of this.trails.values()) this.dropTrail(trail);
     this.trails.clear();
     for (const f of this.deflected.splice(0)) {

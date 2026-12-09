@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { attack, hold, runDuel, createInitialState, duelPlacements } from '../sim';
-import { dustPuffs, impactBursts } from './impacts';
+import { dustPuffs, FUMA_BOUNCE_SPARK, impactBursts } from './impacts';
 
 const tuning = loadTuningData();
 
@@ -56,6 +56,15 @@ describe('impactBursts for daggers', () => {
 
   it('a dagger stuck in a wall makes no burst', () => {
     expect(impactBursts({ fighters, events: [{ type: 'DaggerStuck', point, direction: { x: 0, y: 0, z: 1 } }] }, tuning)).toEqual([]);
+  });
+
+  it('a Fuma sparks off a Wall it bounces off, and at full strength where it lodges; a Spear stuck in one does not', () => {
+    const direction = { x: 0, y: 0, z: 1 };
+    const kind = 'Fuma Shuriken';
+    expect(impactBursts({ fighters, events: [{ type: 'DaggerBounced', kind, point, direction }] }, tuning)).toEqual([{ kind: 'Spark', point, strength: FUMA_BOUNCE_SPARK }]);
+    expect(impactBursts({ fighters, events: [{ type: 'DaggerStuck', kind, point, direction }] }, tuning)).toEqual([{ kind: 'Spark', point, strength: 1 }]);
+    expect(FUMA_BOUNCE_SPARK).toBeLessThan(1);
+    expect(impactBursts({ fighters, events: [{ type: 'DaggerStuck', kind: 'Throwing Spear', point, direction }] }, tuning)).toEqual([]);
   });
 });
 

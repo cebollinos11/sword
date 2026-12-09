@@ -139,7 +139,7 @@ describe('Fuma Shuriken', () => {
     let s = lineup(FUMA, [3], [0, 1]);
     let seenAfterHit = false;
     let hit = false;
-    for (let n = 0; n < 400; n++) {
+    for (let n = 0; n < 600; n++) {
       s = tick(s, { 0: { throw: n === 0 } });
       if (s.events.some((e) => e.type === 'DaggerHit')) hit = true;
       else if (hit && s.daggers.length > 0) seenAfterHit = true;

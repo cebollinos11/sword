@@ -52,6 +52,10 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   const renderer = new Renderer(container, tuning, arenaWorld);
   const { audio, music } = createBrowserSound(tuning.audio, tuning);
   renderer.onDaggerClatter = (point, arena) => audio.playCue({ sound: 'Clatter', point, surface: arenaSurface(arena), at: point });
+  renderer.onThrowableLodge = (point, look, arena) => {
+    const surface = arenaSurface(arena);
+    audio.playCue(look === 'fuma' ? { sound: 'FumaStrike', point, surface, lodge: true, at: point } : { sound: 'Thunk', point, surface, ...(look === 'spear' && { look }), at: point });
+  };
   renderer.onSplatter = (point, strength) => audio.playCue({ sound: 'Splatter', point, strength, at: point });
   const local = new LocalController();
   const mouseInput = bindLocalInput(local, renderer.canvas);
