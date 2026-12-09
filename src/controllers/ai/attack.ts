@@ -70,8 +70,8 @@ export function goesFor(ctx: AiContext, fighter: number, seenTick: number): bool
  * Whether to Kick `target` this Tick: at `kickRate`, when it was last seen moving and is within `kickRange`
  * (the chance is lost at `mistakeRate`), four times as readily with a drop, Lava or Water behind it; a
  * mistimed Kick from just beyond it, within `attackRange`, is the mistake. A shield-bearer it Kicks moving or not (a Kick always knocks
- * it down), and SHIELD_KICK_RATE times as readily behind a raised shield. Never at an opponent in a Knockdown, nor with one of its `mates`
- * where the Kick would slide it (`allyBehind`). Draws from the generator only when a Kick is possible.
+ * it down), and SHIELD_KICK_RATE times as readily behind a raised shield. Never at an opponent in a Knockdown, nor, wary (`AiContext.wary`), with
+ * one of its `mates` where the Kick would slide it (`allyBehind`). Draws from the generator only when a Kick is possible.
  */
 export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: number, toward: Vec2, mates: readonly Ally[]): boolean {
   const { kickRange, attackRange } = ctx.tuning.ai;
@@ -79,8 +79,8 @@ export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: n
   // A Kick knocks a shield-bearer down moving or not; behind a raised shield it is turtling, so it Kicks it SHIELD_KICK_RATE times as readily.
   const shielded = !!shieldOf(ctx, target);
   if (kickRate <= 0 || !(target.moving || shielded) || target.action.kind === 'Knockdown' || dist > attackRange) return false;
-  // Never into a mate: its Knockdown would knock the mate down too.
-  if (allyBehind(ctx, mates, target, toward)) return false;
+  // Wary (the party's AIs), never into a mate: its Knockdown would knock the mate down too.
+  if (ctx.wary && allyBehind(ctx, mates, target, toward)) return false;
   if (dist > kickRange) return random(ctx) < kickRate * mistakeRate;
   const ringOut = ctx.skill.footwork > 0 && hazardBehind(ctx, state, target, toward);
   const turtle = raisedShield(ctx, target) ? SHIELD_KICK_RATE : 1;
