@@ -5,6 +5,9 @@
  * it; a click or tap too), dimmed when none of it is left. The card for whichever is to hand shows a question mark.
  */
 
+import type { ThrowableLook } from '../tuning';
+import { throwableIcon } from './icons';
+
 /**
  * One card of the choice: its key, the value it asks for (Intent `troop`), its name, how many are left (none: dimmed), whether it is the one
  * chosen, and its picture (a data URL; absent: none yet, or the card for whichever is to hand).
@@ -16,6 +19,9 @@ export interface TroopCard {
   readonly left: number;
   readonly chosen: boolean;
   readonly image?: string;
+  /** The Throwable the Soldier it gives carries, by its look, and its max HP (a traitor's cards; absent: not shown). */
+  readonly throwable?: ThrowableLook;
+  readonly maxHp?: number;
 }
 
 /**
@@ -38,6 +44,10 @@ export const TROOP_CHOICE_CSS = `
 .battle-troop-pic.any { align-items: center; font-family: var(--font-display); font-size: 3rem; opacity: 0.7; }
 .battle-troop-key { position: absolute; top: 0.15rem; left: 0.35rem; font-size: 1.2rem; }
 .battle-troop b { font-size: 1.2rem; font-weight: 400; text-align: center; line-height: 1.05; }
+.battle-troop-stats { display: flex; align-items: center; justify-content: center; gap: 0.35rem; font-size: 1rem; line-height: 1; }
+.battle-troop-throwable { display: inline-flex; width: 1.3rem; height: 1.3rem; }
+.battle-troop-throwable svg { width: 100%; height: 100%; }
+.battle-troop-hp { color: #e86a5a; }
 .battle-troop.chosen { border-color: #e8c547; box-shadow: inset var(--px) var(--px) 0 #e8c547; }
 .battle-troop.chosen .battle-troop-key { color: #e8c547; }
 .battle-troop.none { opacity: 0.45; }
@@ -64,7 +74,7 @@ export class TroopChoice {
 
   /** Show `cards` (hidden for null). */
   draw(cards: readonly TroopCard[] | null): void {
-    const drawn = cards ? cards.map((c) => `${c.key}|${c.troop}|${c.name}|${c.left > 0 ? 1 : 0}|${c.chosen ? 1 : 0}|${c.image?.length ?? 0}`).join() : '';
+    const drawn = cards ? cards.map((c) => `${c.key}|${c.troop}|${c.name}|${c.left > 0 ? 1 : 0}|${c.chosen ? 1 : 0}|${c.image?.length ?? 0}|${c.throwable ?? ''}|${c.maxHp ?? ''}`).join() : '';
     if (drawn === this.drawn) return;
     this.drawn = drawn;
     this.root.hidden = !cards;
@@ -89,6 +99,24 @@ export class TroopChoice {
         const name = document.createElement('b');
         name.textContent = c.name;
         card.append(pic, key, name);
+        if (c.throwable !== undefined || c.maxHp !== undefined) {
+          const stats = document.createElement('span');
+          stats.className = 'battle-troop-stats';
+          if (c.throwable !== undefined) {
+            const icon = document.createElement('span');
+            icon.className = 'battle-troop-throwable';
+            icon.title = c.throwable;
+            icon.innerHTML = throwableIcon(c.throwable);
+            stats.append(icon);
+          }
+          if (c.maxHp !== undefined) {
+            const hp = document.createElement('span');
+            hp.className = 'battle-troop-hp';
+            hp.textContent = `${Math.ceil(c.maxHp - 1e-6)} HP`;
+            stats.append(hp);
+          }
+          card.append(stats);
+        }
         card.addEventListener('click', () => this.onPick(c.troop));
         return card;
       }),

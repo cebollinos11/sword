@@ -240,6 +240,28 @@ function companionLabel(match: MatchState, tuning: TuningData): string {
   return `${(c && floorTroops(tuning.delver).troops[c.troop]?.difficulty) || PRISONER_DIFFICULTY} AI`;
 }
 
+/** The Team whose bars the HUD shows on the left for Fighter `me`: its Team; a Delver traitor's (docs/plans/delver.md, Stage 8a) is Team 1's. */
+export function hudTeam(match: MatchState, me: number): number {
+  const team = match.config.teams[me];
+  if (team !== undefined) return team;
+  return traitorOf(match.config, me) >= 0 ? (match.duel.fighters[me]?.team ?? 1) : 0;
+}
+
+/**
+ * The Fighters with an HP bar for Fighter `me`, `me` first, then in Fighter order; none Benched: the Teams' slots, a Run's Companion
+ * (docs/plans/prisoner.md) while its slot holds it, and a Delver traitor's own slot while it holds a Soldier (its Soldier's HP, its Throwables under it).
+ */
+export function hudBarFighters(match: MatchState, me: number): number[] {
+  const { teams } = match.config;
+  const fighters = match.duel.fighters;
+  const companion = match.delver ? companionSlot(match.config) : -1;
+  const withCompanion = companion >= 0 && fighters[companion]?.team === 0 && !fighters[companion]!.benched;
+  const traitor = traitorOf(match.config, me) >= 0 && fighters[me] !== undefined;
+  return [...teams.map((_, i) => i), ...(withCompanion ? [companion] : []), ...(traitor ? [me] : [])]
+    .filter((i) => !fighters[i]?.benched)
+    .sort((a, b) => Number(b === me) - Number(a === me) || a - b);
+}
+
 const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
 
 /** The look of a Throwable of `kind` (absent: Throwing Daggers); an unknown kind is drawn as a dagger. */
@@ -509,7 +531,7 @@ export class Hud {
     this.matchTuning = view.tuning ?? null;
     const teams = match.config.teams;
     const me = view.localFighter;
-    const myTeam = teams[me] ?? 0;
+    const myTeam = hudTeam(match, me);
     // Who is Benched changes the bars and labels.
     const benched = match.duel.fighters.map((f) => Boolean(f.benched));
     const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
@@ -692,13 +714,9 @@ export class Hud {
     const teams = match.config.teams;
     // A Run's Companion (docs/plans/prisoner.md) has a bar as any AI ally while its slot holds it (standing or fallen).
     const companion = match.delver ? companionSlot(match.config) : -1;
-    const withCompanion = companion >= 0 && match.duel.fighters[companion]?.team === 0 && !match.duel.fighters[companion]!.benched;
     const teamOf = (i: number): number => teams[i] ?? match.duel.fighters[i]?.team ?? 1;
-    const colours = fighterColours(withCompanion ? match.duel.fighters.map((f, i) => teams[i] ?? f.team) : teams);
-    // Left: your team, you first; right: the enemy team. Otherwise in Fighter order. No bar for a Benched slot.
-    const order = [...teams.map((_, i) => i), ...(withCompanion ? [companion] : [])]
-      .filter((i) => !match.duel.fighters[i]?.benched)
-      .sort((a, b) => Number(b === me) - Number(a === me) || a - b);
+    const order = hudBarFighters(match, me);
+    const colours = fighterColours(order.some((i) => i >= teams.length) ? match.duel.fighters.map((f, i) => teams[i] ?? f.team) : teams);
     this.daggerIcons = [];
     this.killRow = null;
     this.killIcons = [];

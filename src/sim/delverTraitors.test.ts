@@ -3,13 +3,13 @@ import { loadTuningData, type TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import { flatFloors } from './delver/flat.testdata';
 import { arenaTuning } from './delver/world';
-import { canChooseTraitorPrefab, countTraitorKills, freshTraitors, traitorFallback, reservedSlots, respawnTicks, soldierPrefab, traitorCandidates, traitorPrefabCounts, traitorsOnFloor, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
+import { canChooseTraitorPrefab, countTraitorKills, freshTraitors, nearestToParty, soldierInCombat, traitorFallback, traitorPick, traitorPool, traitorPrefabPicks, reservedSlots, respawnTicks, soldierPrefab, traitorCandidates, traitorPrefabCounts, traitorsOnFloor, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { IDLE_INTENT } from './intent';
 import { createMatch, stepMatch, takeOverFighter, type MatchOptions, type MatchState } from './match';
 import type { SimEvent } from './events';
-import { BOSS } from './warband';
+import { BOSS, CHASE } from './warband';
 import { promotedFighter } from './bubble';
 import { soldierSize } from './crowd';
 import { traitorWatchLine } from '../play/hud';
@@ -261,6 +261,44 @@ describe("a Delver traitor's choice of the enemy type it comes back as", { timeo
     expect(rec(m).soldier).toBe(target);
     expect(rec(m).target).toBeUndefined();
     expect(soldierPrefab(t0(m).battle, m.duel.crowd!, target)).toBe(want);
+  });
+
+  it('of its type, takes the Soldier nearest the party not already in combat', () => {
+    let m = delver();
+    // None out of sight and reach (every Soldier too near the party): it picks among every one of its type.
+    const near: TuningData = { ...tuning, delver: { ...tuning.delver, traitor: { ...tuning.delver.traitor, minDistance: 1e6 } } };
+    const t = arenaTuning(near, m.arena);
+    const want = prefabsOn(m)[0]!;
+    // Every Warband Soldier of the one type (a small Floor fields few of each).
+    const c0 = m.duel.crowd!;
+    const one = traitorFallback(m.duel).find((s) => soldierPrefab(t.battle, c0, s) === want)!;
+    m = { ...m, duel: { ...m.duel, crowd: { ...c0, troop: c0.troop.map((v, i) => (c0.squad[i]! >= 0 ? c0.troop[one]! : v)) } } };
+    const c = m.duel.crowd!;
+    const own = traitorPool(t, m.duel, 2, want);
+    expect(own.length).toBeGreaterThan(1);
+    expect(own.every((s) => soldierPrefab(t.battle, c, s) === want)).toBe(true);
+    const nearest = nearestToParty(t, m.duel, 2, own);
+    expect(traitorPick(t, m.duel, 2, runSeed(m.config.arena), m.delver!.floor, 0, 0, want)).toBe(nearest);
+    expect(traitorPrefabPicks(t, m.duel, 2)[want]).toBe(nearest);
+    // Its Warband alerted (chasing the party): in combat, so the nearest of the others.
+    const q = c.squad[nearest]!;
+    const mode = c.warbands!.mode.map((v, i) => (i === q ? CHASE : v));
+    const chasing = { ...m.duel, crowd: { ...c, warbands: { ...c.warbands!, mode } } };
+    expect(soldierInCombat(chasing, nearest)).toBe(true);
+    const others = own.filter((s) => c.squad[s] !== q);
+    const pool = traitorPool(t, chasing, 2, want);
+    // (With every one of its type in that Warband, the nearest of them all the same.)
+    expect(pool).toEqual(others.length > 0 ? others : own);
+    expect(traitorPick(t, chasing, 2, runSeed(m.config.arena), m.delver!.floor, 0, 0, want)).toBe(nearestToParty(t, chasing, 2, pool));
+    // A Soldier promoted (fighting a party Fighter) is in combat too.
+    expect(soldierInCombat({ ...m.duel, crowd: { ...c, slot: c.slot.map((v, i) => (i === nearest ? 4 : v)) } }, nearest)).toBe(true);
+    expect(soldierInCombat(m.duel, nearest)).toBe(false);
+    // And taken over so.
+    m = ask(m, want);
+    const lock = rec(m).next - secondsToTicks(tuning.delver.traitor.lockSeconds);
+    let before = m;
+    m = until(m, (x) => x.duel.tick >= lock, 2000, (b) => (before = b));
+    expect(rec(m).target).toBe(traitorPick(t0(m), before.duel, 2, runSeed(m.config.arena), m.delver!.floor, 0, 0, want));
   });
 
   it('-1 clears the choice; an index with no Prefab is ignored', () => {

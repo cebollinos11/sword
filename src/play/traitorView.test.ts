@@ -63,6 +63,13 @@ describe("a Delver traitor's choice of what it comes back as", () => {
     expect(types.length).toBeGreaterThan(0);
     types.forEach((c, i) => expect(c).toMatchObject({ key: String(i + 1), name: short.delver.troops[c.troop]!.name, chosen: false }));
     expect(cards.at(-1)!.left).toBe(types.reduce((a, c) => a + c.left, 0));
+    // Each type shows the Throwable and max HP of the Soldier of it the traitor would take; Any shows none.
+    types.forEach((c) => {
+      expect(c.throwable).toMatch(/^(dagger|spear|fuma)$/);
+      expect(c.maxHp).toBeGreaterThan(0);
+    });
+    expect(cards.at(-1)!.throwable).toBeUndefined();
+    expect(cards.at(-1)!.maxHp).toBeUndefined();
     expect(cardKey('Digit1', cards)).toBe(types[0]);
     expect(cardKey('Numpad0', cards)).toBe(cards.at(-1));
     expect(cardKey('KeyQ', cards)).toBeUndefined();

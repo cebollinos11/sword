@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 48: a Run's Throwables (docs/plans/throwables.md, Stage 5). */
-export const PROTOCOL_VERSION = 48;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 49: a Delver traitor takes the nearest Soldier of its type not in combat. */
+export const PROTOCOL_VERSION = 49;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
