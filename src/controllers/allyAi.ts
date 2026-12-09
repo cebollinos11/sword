@@ -135,7 +135,7 @@ class AllyAi implements Controller {
  * cleared. `players` are the Fighters the human Players drive (`lineupMatch`'s `players`).
  */
 export function createAllyAi(tuning: TuningData, difficulty: string, style: string, players: readonly number[], quirks: readonly string[] = []): Controller {
-  return new AllyAi(tuning, createAiController(tuning, difficulty, style, { quirks }), players);
+  return new AllyAi(tuning, createAiController(tuning, difficulty, style, { quirks, wary: true }), players);
 }
 
 /** A Companion AI's memory: the Troop its Ally AI plays (`SimDelver.companion.troop`) and that AI's memory, or null while there is no Companion in its slot. */

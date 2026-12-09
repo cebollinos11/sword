@@ -709,11 +709,11 @@ function newMemory(): Memory {
 class RuleAi implements AiController {
   private readonly ctx: AiContext;
 
-  constructor(tuning: TuningData, difficulty: AiDifficulty, style?: AiStyle, quirks: readonly AiQuirk[] = [], walk = false) {
+  constructor(tuning: TuningData, difficulty: AiDifficulty, style?: AiStyle, quirks: readonly AiQuirk[] = [], walk = false, wary = false) {
     const reactionTicks = secondsToTicks(difficulty.reactionTime);
     const skill = controllerSkill(tuning, difficulty, style, quirks, walk);
     const jitterTicks = skill.reactionJitter > 0 ? Math.min(JITTER_MAX, Math.max(1, Math.ceil(reactionTicks / 2))) : 0;
-    this.ctx = { tuning, skill, reactionTicks, jitterTicks, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null };
+    this.ctx = { tuning, skill, reactionTicks, jitterTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null };
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
@@ -762,7 +762,7 @@ class RuleAi implements AiController {
     ctx.view = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
-    return edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))));
+    return edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true);
   }
 
   /**
@@ -811,10 +811,15 @@ export interface AiControllerOptions {
   readonly quirks?: readonly (string | AiQuirk)[];
   /** It walks: it follows no jump Link (`jumpNav` -1), whatever its difficulty or Quirks say (applied last). For the Delver and traitor pilots and the AI check's walk-only mode. */
   readonly walk?: boolean;
+  /**
+   * It is wary of Lava: fighting on a Delver Floor with an enemy near, it keeps a Knockdown's Slide from Lava, not just a step (`edgeKeep`).
+   * For the party's AIs (the Ally AI, the Companion's, the Delver pilot); enemies keep a step, so the party can still kick them in.
+   */
+  readonly wary?: boolean;
 }
 
 /** A rule-based AI Controller with the given difficulty, playing `style` (a Style from `tuning.ai.styles`, or explicit multipliers; default DEFAULT_STYLE). */
 export function createAiController(tuning: TuningData, difficulty: AiDifficulty | string, style: AiStyle | string = DEFAULT_STYLE, options: AiControllerOptions = {}): AiController {
   const quirks = (options.quirks ?? []).map((q) => (typeof q === 'string' ? aiQuirk(tuning, q) : q));
-  return new RuleAi(tuning, typeof difficulty === 'string' ? aiDifficulty(tuning, difficulty) : difficulty, typeof style === 'string' ? aiStyle(tuning, style) : style, quirks, options.walk === true);
+  return new RuleAi(tuning, typeof difficulty === 'string' ? aiDifficulty(tuning, difficulty) : difficulty, typeof style === 'string' ? aiStyle(tuning, style) : style, quirks, options.walk === true, options.wary === true);
 }

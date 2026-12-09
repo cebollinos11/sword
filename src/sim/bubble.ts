@@ -88,9 +88,15 @@ interface Centre {
   readonly team: number;
 }
 
-/** Each Bubble: each Player's Fighter (the first `players` slots) still in the fight, but a Player's who left (`BattlePlayer.away`). */
-function bubbleCentres(fighters: readonly FighterState[], players: number, crowd: CrowdState): Centre[] {
-  return fighters.slice(0, players).flatMap((f, k) => (inDuel(f) && !crowd.players[k]?.away ? [{ x: f.position.x, z: f.position.z, y: f.y, team: f.team }] : []));
+/**
+ * Each Bubble: each Player's Fighter (the first `players` slots) still in the fight, but a Player's who left (`BattlePlayer.away`). With none,
+ * Fighter `lone`'s (a Delver Run's Companion, docs/plans/prisoner.md) if it is in the fight, so enemies near it still promote and it can fight them.
+ */
+function bubbleCentres(fighters: readonly FighterState[], players: number, crowd: CrowdState, lone: number): Centre[] {
+  const centre = (f: FighterState): Centre => ({ x: f.position.x, z: f.position.z, y: f.y, team: f.team });
+  const out = fighters.slice(0, players).flatMap((f, k) => (inDuel(f) && !crowd.players[k]?.away ? [centre(f)] : []));
+  const alone = lone >= 0 ? fighters[lone] : undefined;
+  return out.length === 0 && alone && inDuel(alone) ? [centre(alone)] : out;
 }
 
 /** Whether a promoted Fighter's Action lets it demote: Idle (standing or walking) on the ground. */
@@ -290,6 +296,8 @@ interface BubbleStep {
   readonly duel: SimState;
   readonly before: CrowdState;
   readonly players: number;
+  /** The Fighter whose Bubble stands while no Player's does (`stepBubbles`' `lone`), or -1. */
+  readonly lone: number;
   readonly tick: number;
   readonly tuning: TuningData;
   readonly field: Battlefield;
@@ -324,14 +332,15 @@ interface BubbleStep {
 /**
  * The Bubbles' step for the Tick `tick` (the one about to be stepped: `duel.tick + 1`), with the first `players` slots the
  * Players' Fighters. A state without a Crowd is returned as it is. `reserved`: Pool slots no Soldier is promoted into (a Delver Run's traitors',
- * docs/plans/delver.md, Stage 8a). Its phases, in order: Players take over allies, hurt Unaware Fighters alert their Warbands, the fallen
+ * docs/plans/delver.md, Stage 8a). `lone`: a Fighter past the Players' slots (a Delver Run's Companion) whose Bubble stands only while no Player's
+ * does, or -1. Its phases, in order: Players take over allies, hurt Unaware Fighters alert their Warbands, the fallen
  * and the far go back to the Crowd, then each Bubble settles its Attack Slots and its allies.
  */
-export function stepBubbles(duel: SimState, players: number, tick: number, tuning: TuningData, intents: readonly (Intent | undefined)[] = [], boss?: BossHold, reserved: readonly number[] = []): SimState {
+export function stepBubbles(duel: SimState, players: number, tick: number, tuning: TuningData, intents: readonly (Intent | undefined)[] = [], boss?: BossHold, reserved: readonly number[] = [], lone = -1): SimState {
   const chosen = chooseTroops(duel, players, tick, tuning, intents);
   if (chosen !== duel) duel = chosen;
   if (!duel.crowd) return duel;
-  const { step, done } = bubbleStep(duel, duel.crowd, players, tick, tuning, boss, reserved);
+  const { step, done } = bubbleStep(duel, duel.crowd, players, lone, tick, tuning, boss, reserved);
   takeOverAllies(step);
   const reach = bubbleReach(step);
   if (step.before.warbands) alertHurtUnaware(step);
@@ -341,7 +350,7 @@ export function stepBubbles(duel: SimState, players: number, tick: number, tunin
 }
 
 /** One `stepBubbles`' shared moves over `duel` (whose Crowd is `before`), and `done`: the state the step's edits make (`duel` if none). */
-function bubbleStep(duel: SimState, before: CrowdState, players: number, tick: number, tuning: TuningData, boss: BossHold | undefined, reserved: readonly number[]): { step: BubbleStep; done: () => SimState } {
+function bubbleStep(duel: SimState, before: CrowdState, players: number, lone: number, tick: number, tuning: TuningData, boss: BossHold | undefined, reserved: readonly number[]): { step: BubbleStep; done: () => SimState } {
   const { bubble } = tuning.battle;
   const minTicks = secondsToTicks(bubble.minPromotedSeconds);
   const field = battlefieldOf(tuning.battle, duel.arena)!;
@@ -424,7 +433,7 @@ function bubbleStep(duel: SimState, before: CrowdState, players: number, tick: n
   };
   const troopMods = troopModsOf(tuning);
   const modded = (c: CrowdState, s: number) => troopMods[c.troop[s] ?? 0] ?? troopMods[0]!;
-  const step: BubbleStep = { duel, before, players, tick, tuning, field, edit, pool, soldiers, writeBack, free, demote, bossSoldier, isBoss, demotesNow, openSlot, fighterOf, resized, modded };
+  const step: BubbleStep = { duel, before, players, lone, tick, tuning, field, edit, pool, soldiers, writeBack, free, demote, bossSoldier, isBoss, demotesNow, openSlot, fighterOf, resized, modded };
   return { step, done: () => (fighters ? { ...duel, fighters, crowd: crowd! } : duel) };
 }
 
@@ -501,9 +510,9 @@ interface BubbleReach {
 }
 
 function bubbleReach(step: BubbleStep): BubbleReach {
-  const { duel, before, players, tuning, field, pool, soldiers } = step;
+  const { duel, before, players, lone, tuning, field, pool, soldiers } = step;
   const { slots } = tuning.battle;
-  const centres = bubbleCentres(pool(), players, soldiers());
+  const centres = bubbleCentres(pool(), players, soldiers(), lone);
   // Each Bubble's slots, shrunk while several are in use so they share the Pool.
   const budget = bubbleSlots(slots, centres.length);
   // On a Floor (docs/plans/delver.md, Stage 3) everything the Bubble measures is by walking: each Bubble's field is built once (`fieldToward` keeps it).

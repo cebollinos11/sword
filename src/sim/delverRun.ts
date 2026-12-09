@@ -613,9 +613,11 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   let start = match.duel;
   let traitors = run.traitors;
   if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor, intents));
-  // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are.
+  // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are. With the whole party down it has the one Bubble,
+  // so the enemies on it still promote and it can fight its way to the Stairs (else a chase it cannot fight keeps them shut for ever).
   const reserved = [...reservedSlots(config, traitors), companionSlot(config)];
-  const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved);
+  const lone = run.companion ? companionSlot(config) : -1;
+  const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved, lone);
   let duel = step(bubbled, intents, t0);
   if (traitors) traitors = countTraitorKills(traitors, duel.events, config);
   const bossBand = bossWarband(bubbled.crowd!);
