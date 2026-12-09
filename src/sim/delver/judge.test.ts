@@ -53,9 +53,12 @@ beforeAll(() => {
 let withGallery: DelverFloor;
 let withSlope: DelverFloor;
 beforeAll(() => {
-  const found = Array.from({ length: 40 }, (_, k) => delverFloor(tuning, k + 1, 1));
-  withGallery = found.find((f) => f.plan.halls.some((h) => h.gallery))!;
-  withSlope = found.find((f) => f.plan.passages.some((p) => p.ya !== p.yb))!;
+  // The first of seeds 1 to 40 with each, built in seed order until both are found (a Floor takes about a second to build).
+  for (let seed = 1; seed <= 40 && !(withGallery && withSlope); seed++) {
+    const f = delverFloor(tuning, seed, 1);
+    if (!withGallery && f.plan.halls.some((h) => h.gallery)) withGallery = f;
+    if (!withSlope && f.plan.passages.some((p) => p.ya !== p.yb)) withSlope = f;
+  }
 }, 120_000);
 
 const good = () => floors[0]!;
@@ -548,22 +551,7 @@ describe('the judge on Floors with shaped and pillared Halls (Stage 7b)', () => 
     throw new Error('no such Hall');
   };
   const withHall = (plan: FloorPlan, k: number, patch: Partial<FloorPlan['halls'][number]>): FloorPlan => ({ ...plan, halls: plan.halls.map((h, i) => (i === k ? { ...h, ...patch } : h)) });
-
-  it('passes 7b Floors first try on 54 plans (seeds 1 to 6 of Floors 1 to 9), with every shape and both layouts among them', () => {
-    const shapes = new Set<string>();
-    const layouts = new Set<string>();
-    for (const plan of plans) {
-      for (const h of plan.halls) {
-        shapes.add(h.shape);
-        if (h.layout) layouts.add(h.layout);
-      }
-      expect(judgePlan(tb, plan, size)).toEqual([]);
-      const { reasons } = judgeAttempt(tuning7b, plan);
-      expect(reasons, `Floor ${plan.floor} of seed ${plan.seed}`).toEqual([]);
-    }
-    expect([...shapes].sort()).toEqual(['L', 'T', 'cross', 'rect', 'ring']);
-    expect([...layouts].sort()).toEqual(['colonnade', 'grid']);
-  }, 600_000);
+  // That these 54 plans pass the whole judge first try is `judge7b.test.ts`: it builds every one, so it has a file (and a worker) of its own.
 
   it('shapes: refuses a pillar moved onto a marker, naming both', () => {
     const { plan, k, h } = hallWith((x) => x.pillars.length > 0);
