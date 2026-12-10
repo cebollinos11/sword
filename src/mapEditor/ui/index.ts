@@ -40,6 +40,7 @@
 import { Pane } from 'tweakpane';
 import type { TuningData } from '../../tuning';
 import { floorName, isFloorName } from '../../sim/delver/source';
+import { STUB_NAME } from '../../map/room';
 import { devAiWalk, devDelverFloor, devRoom } from '../../devMode';
 import { MapEditorSession } from '../session';
 import type { Overlays } from './overlays';
@@ -57,9 +58,10 @@ const TOOL_KEYS: Record<string, Tool> = { v: 'select', f: 'floor', d: 'deck', p:
 export function startMapEditor(container: HTMLElement, tuning: TuningData): void {
   const session = new MapEditorSession();
   // A Floor builds its destination fields at delver.flowCell (docs/plans/delver.md), so the checks of an open Floor use that cell;
-  // everything else keeps `tuning`. One object per kind, so caches keyed by object identity keep hitting.
+  // so do a drawn room's (its stub map, free Brushes Stage 5: the Warbands-reach check reads that cell); everything else keeps `tuning`. One object per
+  // kind, so caches keyed by object identity keep hitting.
   const floorTuning: TuningData = { ...tuning, battle: { ...tuning.battle, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
-  const checkTuning = (): TuningData => (isFloorName(session.source.name) ? floorTuning : tuning);
+  const checkTuning = (): TuningData => (isFloorName(session.source.name) || session.source.name === STUB_NAME ? floorTuning : tuning);
   // Dev server only: the session in the console (`mapEditor.source`), to look at or script a map by hand.
   if (import.meta.env.DEV) (window as unknown as { mapEditor: MapEditorSession }).mapEditor = session;
   container.style.position = 'relative';

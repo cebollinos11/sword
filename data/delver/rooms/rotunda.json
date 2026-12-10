@@ -1,0 +1,27 @@
+{
+  "name": "rotunda",
+  "half": [13,13],
+  "doorways": {"n":0,"e":1,"s":0,"w":1},
+  "centre": [0,0],
+  "boss": true,
+  "brushes": [
+    {"kind":"platform","id":"gallery-e","outline":[{"x":9.5,"z":-3},{"x":13,"z":-3},{"x":13,"z":3},{"x":9.5,"z":3}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-w","outline":[{"x":-9.5,"z":3},{"x":-13,"z":3},{"x":-13,"z":-3},{"x":-9.5,"z":-3}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-ne1","outline":[{"x":9.5,"z":3},{"x":13,"z":3},{"x":13,"z":6},{"x":7.75,"z":6}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-ne2","outline":[{"x":7.75,"z":6},{"x":13,"z":6},{"x":13,"z":13},{"x":5.5,"z":13},{"x":5.5,"z":8.5}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-ne3","outline":[{"x":5.5,"z":8.5},{"x":5.5,"z":13},{"x":3,"z":13},{"x":3,"z":9.5}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-se1","outline":[{"x":7.75,"z":-6},{"x":13,"z":-6},{"x":13,"z":-3},{"x":9.5,"z":-3}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-se2","outline":[{"x":5.5,"z":-8.5},{"x":5.5,"z":-13},{"x":13,"z":-13},{"x":13,"z":-6},{"x":7.75,"z":-6}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-se3","outline":[{"x":3,"z":-9.5},{"x":3,"z":-13},{"x":5.5,"z":-13},{"x":5.5,"z":-8.5}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-nw1","outline":[{"x":-7.75,"z":6},{"x":-13,"z":6},{"x":-13,"z":3},{"x":-9.5,"z":3}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-nw2","outline":[{"x":-5.5,"z":8.5},{"x":-5.5,"z":13},{"x":-13,"z":13},{"x":-13,"z":6},{"x":-7.75,"z":6}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-nw3","outline":[{"x":-3,"z":9.5},{"x":-3,"z":13},{"x":-5.5,"z":13},{"x":-5.5,"z":8.5}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-sw1","outline":[{"x":-9.5,"z":-3},{"x":-13,"z":-3},{"x":-13,"z":-6},{"x":-7.75,"z":-6}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-sw2","outline":[{"x":-7.75,"z":-6},{"x":-13,"z":-6},{"x":-13,"z":-13},{"x":-5.5,"z":-13},{"x":-5.5,"z":-8.5}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"gallery-sw3","outline":[{"x":-5.5,"z":-8.5},{"x":-5.5,"z":-13},{"x":-3,"z":-13},{"x":-3,"z":-9.5}],"top":2,"material":"marble"},
+    {"kind":"ramp","id":"ramp-e","lo":0,"hi":2,"left":[{"x":6.5,"z":2},{"x":6.1875,"z":2.5625},{"x":5.875,"z":3.125},{"x":5.5625,"z":3.6875},{"x":5.25,"z":4.25},{"x":4.9375,"z":4.8125},{"x":4.625,"z":5.375},{"x":4.3125,"z":5.9375},{"x":4,"z":6.5}],"right":[{"x":9.5,"z":3},{"x":9.0625,"z":3.75},{"x":8.625,"z":4.5},{"x":8.1875,"z":5.25},{"x":7.75,"z":6},{"x":7.1875,"z":6.625},{"x":6.625,"z":7.25},{"x":6.0625,"z":7.875},{"x":5.5,"z":8.5}],"material":"stone"},
+    {"kind":"platform","id":"landing-e","outline":[{"x":4,"z":6.5},{"x":5.5,"z":8.5},{"x":3,"z":9.5},{"x":3.375,"z":7.625}],"top":2,"material":"marble"},
+    {"kind":"ramp","id":"ramp-w","lo":0,"hi":2,"left":[{"x":-6.5,"z":-2},{"x":-6.1875,"z":-2.5625},{"x":-5.875,"z":-3.125},{"x":-5.5625,"z":-3.6875},{"x":-5.25,"z":-4.25},{"x":-4.9375,"z":-4.8125},{"x":-4.625,"z":-5.375},{"x":-4.3125,"z":-5.9375},{"x":-4,"z":-6.5}],"right":[{"x":-9.5,"z":-3},{"x":-9.0625,"z":-3.75},{"x":-8.625,"z":-4.5},{"x":-8.1875,"z":-5.25},{"x":-7.75,"z":-6},{"x":-7.1875,"z":-6.625},{"x":-6.625,"z":-7.25},{"x":-6.0625,"z":-7.875},{"x":-5.5,"z":-8.5}],"material":"stone"},
+    {"kind":"platform","id":"landing-w","outline":[{"x":-4,"z":-6.5},{"x":-5.5,"z":-8.5},{"x":-3,"z":-9.5},{"x":-3.375,"z":-7.625}],"top":2,"material":"marble"}
+  ]
+}

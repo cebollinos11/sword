@@ -70,7 +70,7 @@ import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_
 import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import { segmentBounds, type Rect, type Side } from '../../map/source';
+import { isFree, segmentBounds, type Rect, type Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;
@@ -642,12 +642,18 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     const dryHalf = lava.kind === 'cross' ? (k === plan.markers.stairs.hall || k === plan.markers.spawns[0]?.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF) : h.feature?.kind === 'room' && h.feature.island !== undefined ? h.feature.island : LAVA_CENTRE;
     const islanded = dryHalf < LAVA_CENTRE;
     const centre: Rect = { x0: h.cx - dryHalf, z0: h.cz - dryHalf, x1: h.cx + dryHalf, z1: h.cz + dryHalf };
+    // A drawn room's free pools (free Brushes, Stage 5) are read by their bounding rects for the keep-aways; the grid rules skip them (their boxes
+    // overlap and leave the dots by design, and the room file holds its own rules). A rect pool and a free one may not overlap, by the free one's box. A free
+    // pool is known by its box: a rect pool with the same rect would hold it, and two pools may not overlap (the overlap below finds it).
+    const freeBoxes = drawn && h.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'hazard' && isFree(b) ? [b.rect] : [])) : [];
+    const isFreeBox = (q: Rect) => freeBoxes.some((b) => b.x0 === q.x0 && b.z0 === q.z0 && b.x1 === q.x1 && b.z1 === q.z1);
     for (const [n, q] of named.entries()) {
+      const free = isFreeBox(q.rect);
       if (!inside(q.rect, r)) out.push(`lava: ${q.id} is not inside ${h.id}`);
-      if (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
-      if (![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
+      if (!free && (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN)) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
+      if (!free && ![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
       if (overlap(q.rect, centre)) out.push(`lava: ${q.id} is within ${dryHalf} m of ${h.id}'s centre`);
-      for (const o of named.slice(n + 1)) if (overlap(q.rect, o.rect)) out.push(`lava: ${q.id} overlaps ${o.id}`);
+      for (const o of named.slice(n + 1)) if (!(free && isFreeBox(o.rect)) && overlap(q.rect, o.rect)) out.push(`lava: ${q.id} overlaps ${o.id}`);
     }
     // Every marker standing in the Hall keeps `LAVA_KEEP` from every rect (the Stairs zone as a rect).
     for (const mk of mks) {

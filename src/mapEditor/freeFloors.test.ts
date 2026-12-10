@@ -9,8 +9,9 @@ import { compileDraft, MapCompileError, vectorNeeded, type DraftMap } from '../m
 import { turnBrush } from '../map/mirror';
 import { area2 } from '../map/pieces';
 import { roomStub } from '../map/room';
-import { isFree, parseMapSource, withOutline, type Brush, type MapSource } from '../map/source';
+import { isFree, isFreeRamp, parseMapSource, withOutline, type Brush, type MapSource } from '../map/source';
 import { delverFloor } from '../sim/delver';
+import { noRooms } from '../sim/delver/flat.testdata';
 import { checkMap } from './checks';
 import { mapTargets, navIssues, probeRoutes } from './navProbe';
 import { walkAll, walkIssues } from './navWalk';
@@ -73,9 +74,12 @@ describe('an outline in the Map Source', () => {
 });
 
 describe('the vector pass', () => {
-  it('is not entered by any existing source: every drawn room and Floor compiles to the same bytes', () => {
-    for (const room of tuning.delver.floor.drawnRooms) expect(vectorNeeded(roomStub(room, 0, tuning.delver.floor.passage, battle.field.size).source.brushes)).toBe(false);
-    expect(vectorNeeded(delverFloor(tuning, 1, 1).source.brushes)).toBe(false);
+  it('is not entered by any source with no free Brush: every rect drawn room and Floor compiles to the same bytes', () => {
+    // Stage 5: a drawn room with free Brushes (the showcase rooms) enters it; every other room does not.
+    const free = (b: Brush) => isFree(b) || isFreeRamp(b) || ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined);
+    for (const room of tuning.delver.floor.drawnRooms) expect(vectorNeeded(roomStub(room, 0, tuning.delver.floor.passage, battle.field.size).source.brushes), room.name).toBe(room.brushes.some(free));
+    expect(tuning.delver.floor.drawnRooms.filter((r) => r.brushes.some(free)).map((r) => r.name)).toEqual(['rotunda', 'throne']);
+    expect(vectorNeeded(delverFloor(noRooms(tuning), 1, 1).source.brushes)).toBe(false);
     expect(vectorNeeded(blankSource().brushes)).toBe(false);
   });
 

@@ -21,7 +21,7 @@ import { warbandsReach } from './checks';
 import { parseEditedRoom, roomStub } from '../map/room';
 import type { NavTarget } from './navProbe';
 import { walkAll, type WalkLeg } from './navWalk';
-import { SIDES, type MapSource, type Side } from '../map/source';
+import { isFree, isFreeRamp, rampHeight, SIDES, type FreeRamp, type GroundPoint, type MapSource, type Side } from '../map/source';
 
 /**
  * The frames Check room compiles and walks: as drawn; turned a quarter and mirrored, shifted 1 m east and north off its doorways' lines; and turned a half,
@@ -97,10 +97,24 @@ export function checkRoom(raw: unknown, tuning: TuningData, { walk = true }: { r
         return [{ label: `the ${d} doorway`, x: p.x + ox, z: p.z + oz, y: lv * LEVEL_RISE }];
       });
       // A Platform under a later Ramp (a raised Ramp's base) has no top of its own to walk to.
-      const underRamp = (i: number, x: number, z: number) => fr.brushes.slice(i + 1).some((r) => r.kind === 'ramp' && x > r.rect.x0 && x < r.rect.x1 && z > r.rect.z0 && z < r.rect.z1);
+      const underRamp = (i: number, x: number, z: number) =>
+        fr.brushes.slice(i + 1).some((r) => r.kind === 'ramp' && (isFreeRamp(r) ? inStrip(r, x, z) : x > r.rect.x0 && x < r.rect.x1 && z > r.rect.z0 && z < r.rect.z1));
       const tops: NavTarget[] = fr.brushes.flatMap((b, i): NavTarget[] => {
-        if (b.kind === 'platform' && underRamp(i, (b.rect.x0 + b.rect.x1) / 2, (b.rect.z0 + b.rect.z1) / 2)) return [];
-        if (b.kind === 'platform') return [{ label: `the middle of Platform ${b.id}`, x: (b.rect.x0 + b.rect.x1) / 2 + ox, z: (b.rect.z0 + b.rect.z1) / 2 + oz, y: b.top }];
+        if (b.kind === 'rail' || b.kind === 'wall') return [];
+        // A free Platform's middle is its corners' mean (inside it, as it is convex).
+        const mid = isFree(b) ? { x: b.outline.reduce((t, p) => t + p.x, 0) / b.outline.length, z: b.outline.reduce((t, p) => t + p.z, 0) / b.outline.length } : { x: (b.rect.x0 + b.rect.x1) / 2, z: (b.rect.z0 + b.rect.z1) / 2 };
+        if (b.kind === 'platform' && underRamp(i, mid.x, mid.z)) return [];
+        if (b.kind === 'platform') return [{ label: `the middle of Platform ${b.id}`, x: mid.x + ox, z: mid.z + oz, y: b.top }];
+        if (isFreeRamp(b)) {
+          // Half a metre down its last slice's middle from its head.
+          const n = b.left.length - 1;
+          const head = { x: (b.left[n]!.x + b.right[n]!.x) / 2, z: (b.left[n]!.z + b.right[n]!.z) / 2 };
+          const back = { x: (b.left[n - 1]!.x + b.right[n - 1]!.x) / 2, z: (b.left[n - 1]!.z + b.right[n - 1]!.z) / 2 };
+          const run = Math.hypot(head.x - back.x, head.z - back.z);
+          const t = Math.min(0.5 / run, 0.5);
+          const lo = rampHeight(b, n - 1);
+          return [{ label: `the top of Ramp ${b.id}`, x: head.x + (back.x - head.x) * t + ox, z: head.z + (back.z - head.z) * t + oz, y: b.hi - (b.hi - lo) * t }];
+        }
         if (b.kind !== 'ramp' || b.up === undefined) return [];
         const r = b.rect;
         const mx = (r.x0 + r.x1) / 2 + ox;
@@ -138,4 +152,18 @@ export function roomCheckText(name: string, c: RoomCheck): string {
   const arrived = c.frames.reduce((n, f) => n + f.legs.filter((l) => l.outcome === 'arrived').length, 0);
   const head = `${c.ok ? (c.issues.length ? '!' : '✓') : '✗'} room ${name}: ${c.frames.length} frames, ${arrived} of ${legs} AI legs arrived${c.issues.length ? `, ${c.issues.length} problems` : ''}`;
   return [head, ...lines, ...(c.issues.length ? [`    ${roomLink(name)}`] : [])].join('\n');
+}
+
+/** Whether (x, z) lies strictly inside one of free Ramp `r`'s slices (each as its two triangles, split along left[i] to right[i + 1]). */
+function inStrip(r: FreeRamp, x: number, z: number): boolean {
+  const side = (a: GroundPoint, b: GroundPoint) => (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+  const inTri = (a: GroundPoint, b: GroundPoint, c: GroundPoint) => {
+    const [p, q, w] = [side(a, b), side(b, c), side(c, a)];
+    return (p > 0 && q > 0 && w > 0) || (p < 0 && q < 0 && w < 0);
+  };
+  for (let i = 0; i + 1 < r.left.length; i++) {
+    const [l0, r0, r1, l1] = [r.left[i]!, r.right[i]!, r.right[i + 1]!, r.left[i + 1]!];
+    if (inTri(l0, r0, r1) || inTri(l0, r1, l1)) return true;
+  }
+  return false;
 }

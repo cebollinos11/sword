@@ -3,7 +3,7 @@
  * A set piece's frame and its Uphill, Spiral and drawn-room geometry, a Passage's pieces from its route, a Hall's floor seen from above,
  * and the walking distances the kinds and patrols are chosen by. `plan.ts` re-exports the public ones.
  */
-import type { Brush, Rect, Side } from '../../map/source';
+import { isFree, isFreeRamp, shiftBrush, type Brush, type Rect, type Side } from '../../map/source';
 import { framedRoom, type DrawnRoom } from '../../tuning/delverRooms';
 import { doorSpan, LEDGE_WIDE, LEVEL_RISE, MAX_SLOPE, SPIRAL_FOOT, SPIRAL_HALF, UPHILL_FOOT, UPHILL_TOP } from './dims';
 import { DIRS, opposite, SIDES } from './lattice';
@@ -118,9 +118,25 @@ export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Re
   const oz = (rect.z0 + rect.z1) / 2;
   const top = y + room.top;
   const mv = (q: Rect): Rect => ({ x0: q.x0 + ox, z0: q.z0 + oz, x1: q.x1 + ox, z1: q.z1 + oz });
-  const pt = (p: { x: number; z: number }) => ({ x: p.x + ox, z: p.z + oz });
   const brushes: Brush[] = fr.brushes.map((b): Brush => {
     const bid = `${id}-${b.id}`;
+    // A free Brush (free Brushes, Stage 5) moved corner by corner, then raised as a rect one is.
+    if (isFree(b) || isFreeRamp(b)) {
+      const moved = shiftBrush({ ...b, id: bid }, ox, oz);
+      switch (moved.kind) {
+        case 'platform':
+          return { ...moved, top: moved.top + y };
+        case 'ramp':
+          return { ...moved, lo: moved.lo + y, hi: moved.hi + y };
+        case 'hole':
+        case 'hazard':
+        case 'floor':
+        case 'deck':
+          return { ...moved, y: moved.y + y };
+        default:
+          return moved;
+      }
+    }
     switch (b.kind) {
       case 'platform':
         return { ...b, id: bid, rect: mv(b.rect), top: b.top + y };
@@ -129,9 +145,9 @@ export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Re
       case 'ramp':
         return { ...b, id: bid, rect: mv(b.rect), lo: b.lo + y, hi: b.hi + y };
       case 'rail':
-        return { ...b, id: bid, a: pt(b.a), b: pt(b.b), y: b.y + y };
+        return { ...shiftBrush(b, ox, oz), id: bid, y: b.y + y } as Brush;
       case 'wall':
-        return { ...b, id: bid, a: pt(b.a), b: pt(b.b), bottom: b.bottom + y, top: b.top + y };
+        return { ...shiftBrush(b, ox, oz), id: bid, bottom: b.bottom + y, top: b.top + y } as Brush;
       case 'hole':
       case 'hazard':
       case 'floor':
@@ -141,7 +157,7 @@ export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Re
         return { ...b, id: bid, rect: mv(b.rect), y: b.y + y };
     }
   });
-  const steps: DelverStep[] = brushes.flatMap((b) => (b.kind === 'ramp' && b.up !== undefined ? [{ rect: b.rect, lo: b.lo, hi: b.hi, up: b.up }] : []));
+  const steps: DelverStep[] = brushes.flatMap((b) => (b.kind === 'ramp' && !isFreeRamp(b) ? [{ rect: b.rect, lo: b.lo, hi: b.hi, up: b.up }] : []));
   const lava = brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b.rect] : []));
   return { kind: 'room', name: room.name, frame, half: fr.half, doorways: fr.doorways, steps, lava, brushes, top: room.top, centre: [ox + fr.centre[0], oz + fr.centre[1]], shift: [0, 0], ...(room.island !== undefined ? { island: room.island } : {}) };
 }

@@ -8,9 +8,12 @@
  * Wall end lies a whole even number of metres from the walls, so in every frame it lands on an odd world metre, as a Hall's walls
  * do, off the fields' 2 m dots.
  *
- * Pure: whole metres only, every list in file order.
+ * Free Brushes (docs/plans/free-brushes.md, Stage 5): a Platform, Hole or lava Hazard may be an outline, a Rail or Wall a polyline (`via`), a Ramp a
+ * strip of slices. Their corners lie on the vertex step, not on the even metres; a frame negates and swaps them, so they stay exact.
+ *
+ * Pure: whole metres (and the vertex step) only, every list in file order.
  */
-import { isFreeRamp, parseBrush, withStrip, segmentBounds, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../map/source';
+import { isFree, isFreeRamp, parseBrush, rampHeight, rampSlices, withOutline, withStrip, segmentBounds, SIDES, type Brush, type FreeRamp, type GroundPoint, type Rect, type Side } from '../map/source';
 import { APRON_DEEP, CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, ISLAND_HALF, ISLAND_STAIRS_HALF, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
 import { array, record, TuningDataError } from './validate';
 
@@ -95,12 +98,18 @@ export const frameHalf = (room: Pick<DrawnRoom, 'half'>, f: number): [number, nu
 function frameBrush(b: Brush, f: number): Brush {
   switch (b.kind) {
     case 'ramp':
-      if (isFreeRamp(b)) return withStrip(b, b.left.map((p) => framePoint(p, f)), b.right.map((p) => framePoint(p, f)));
+      // A mirror swaps a free Ramp's sides (left becomes right seen walking up), so its slices still wind anticlockwise.
+      if (isFreeRamp(b)) {
+        const [l, r] = [b.left.map((p) => framePoint(p, f)), b.right.map((p) => framePoint(p, f))];
+        return f >= 4 ? withStrip(b, r, l) : withStrip(b, l, r);
+      }
       return { ...b, rect: frameRect(b.rect, f), up: frameSide(b.up, f), rails: SIDES.filter((s) => b.rails.some((r) => frameSide(r, f) === s)) };
     case 'rail':
     case 'wall':
       return b.via === undefined ? { ...b, a: framePoint(b.a, f), b: framePoint(b.b, f) } : { ...b, a: framePoint(b.a, f), b: framePoint(b.b, f), via: b.via.map((p) => framePoint(p, f)) };
     default:
+      // An outline turned corner by corner, stored again anticlockwise (a mirror reverses it).
+      if (isFree(b)) return withOutline(b, b.outline.map((p) => framePoint(p, f)));
       return { ...b, rect: frameRect(b.rect, f) } as Brush;
   }
 }
@@ -124,6 +133,45 @@ export function brushFootprint(b: Brush): Rect {
 
 const within = (r: Rect, x: number, z: number): boolean => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 
+/** (b - a) x (p - a): positive where p is left of a to b. */
+const cross = (a: GroundPoint, b: GroundPoint, x: number, z: number): number => (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+
+/** Whether (x, z) lies strictly inside the anticlockwise convex polygon `p`. */
+const strictlyIn = (p: readonly GroundPoint[], x: number, z: number): boolean => p.every((a, k) => cross(a, p[(k + 1) % p.length]!, x, z) > 1e-9);
+
+/**
+ * The height of free Ramp `b` at (x, z), or null off it: inside a slice, or on the edge between two, by the slice's two triangles (left[i] right[i]
+ * right[i+1], left[i] right[i+1] left[i+1]) as the compiler's Walk Surfaces.
+ */
+function freeRampAt(b: FreeRamp, x: number, z: number): number | null {
+  const slices = rampSlices(b);
+  for (let i = 0; i < slices.length; i++) {
+    const q = slices[i]!;
+    const [l0, r0, r1, l1] = q;
+    const inside = strictlyIn(q, x, z);
+    // On the edge from left[i+1] to right[i+1], between two slices: strictly between its ends.
+    const shared = i < slices.length - 1 && Math.abs(cross(r1!, l1!, x, z)) < 1e-9 && between(r1!, l1!, x, z);
+    if (!inside && !shared) continue;
+    const [h0, h1] = [rampHeight(b, i), rampHeight(b, i + 1)];
+    const tri = cross(l0!, r1!, x, z) <= 0 ? ([l0!, r0!, r1!, h0, h0, h1] as const) : ([l0!, r1!, l1!, h0, h1, h1] as const);
+    const [a, c, d, ha, hc, hd] = tri;
+    const area = cross(a, c, d.x, d.z);
+    const wc = cross(d, a, x, z) / area;
+    const wd = cross(a, c, x, z) / area;
+    return ha + (hc - ha) * wc + (hd - ha) * wd;
+  }
+  return null;
+}
+
+/** Whether (x, z), on the line through a and b, lies strictly between them. */
+const between = (a: GroundPoint, b: GroundPoint, x: number, z: number): boolean => {
+  const t = (x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z);
+  return t > 1e-9 && t < (b.x - a.x) ** 2 + (b.z - a.z) ** 2 - 1e-9;
+};
+
+/** Whether (x, z) lies strictly inside Brush `b`'s shape seen from above: its outline, or its rect. */
+const inShape = (b: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }, x: number, z: number): boolean => (b.outline !== undefined ? strictlyIn(b.outline, x, z) : within(b.rect, x, z));
+
 /**
  * The floor's height (m, over the room's floor) at (x, z) of a room's frame, by its Brushes in paint order: 0 (the room's floor), a Platform's top, a
  * Ramp's surface; `null` where there is no floor (a Hole at the height it cuts, a lava pool) or inside a Block. Points on an edge are taken as outside it.
@@ -133,9 +181,14 @@ export function roomFloorAt(room: Pick<DrawnRoom, 'brushes'>, x: number, z: numb
   let solid = false;
   for (const b of room.brushes) {
     if (b.kind === 'rail' || b.kind === 'wall' || b.kind === 'hazard') continue;
-    if (!within(b.rect, x, z)) continue;
+    if (isFreeRamp(b)) {
+      const h = freeRampAt(b, x, z);
+      if (h !== null) y = h;
+      continue;
+    }
+    if (!within(b.rect, x, z) || !inShape(b, x, z)) continue;
     if (b.kind === 'platform') y = b.top;
-    else if (b.kind === 'ramp' && !isFreeRamp(b)) {
+    else if (b.kind === 'ramp') {
       const r = b.rect;
       const t = b.up === 'n' ? (z - r.z0) / (r.z1 - r.z0) : b.up === 's' ? (r.z1 - z) / (r.z1 - r.z0) : b.up === 'e' ? (x - r.x0) / (r.x1 - r.x0) : (r.x1 - x) / (r.x1 - r.x0);
       y = b.lo + (b.hi - b.lo) * t;
@@ -240,18 +293,25 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
     ids.add(b.id);
     const f = brushFootprint(b);
     if (f.x0 < -hw || f.x1 > hw || f.z0 < -hd || f.z1 > hd) fail(w, `it must lie inside the room (x ${-hw} to ${hw}, z ${-hd} to ${hd})`);
-    // Free Brushes come to drawn rooms in Stage 5 (docs/plans/free-brushes.md): until then a Rail or Wall is one segment.
-    if ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined) fail(`${w}.via`, 'a drawn room\'s Rail or Wall is one segment (a and b)');
-    if ('outline' in b && b.outline !== undefined) fail(`${w}.outline`, 'a drawn room\'s Brush is a rectangle (rect)');
-    if (isFreeRamp(b)) fail(`${w}.left`, 'a drawn room\'s Ramp is a rectangle (rect and up)');
+    // A free Brush (free Brushes, Stage 5) has its corners on the vertex step (the Map Source's parser): the even-metre rule is for rects and straight Rails and Walls.
+    const free = isFree(b) || isFreeRamp(b) || ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined);
     const xs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.x, b.b.x] : [b.rect.x0, b.rect.x1];
     const zs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.z, b.b.z] : [b.rect.z0, b.rect.z1];
-    if (!xs.every((x) => evenFrom(x, hw)) || !zs.every((z) => evenFrom(z, hd))) fail(w, 'every edge (and every Rail or Wall end) must lie a whole even number of metres from the walls, so it lands on an odd world metre in every frame');
+    if (!free && (!xs.every((x) => evenFrom(x, hw)) || !zs.every((z) => evenFrom(z, hd)))) fail(w, 'every edge (and every Rail or Wall end) must lie a whole even number of metres from the walls, so it lands on an odd world metre in every frame');
     if (b.kind === 'platform' && (!Number.isInteger(b.top) || b.top < 1)) fail(`${w}.top`, `a whole metre of at least 1, got ${b.top}`);
     if (b.kind === 'ramp' && !isFreeRamp(b)) {
       if (b.lo < 0) fail(`${w}.lo`, `at or above the room's floor (0), got ${b.lo}`);
       const run = b.up === 'n' || b.up === 's' ? b.rect.z1 - b.rect.z0 : b.rect.x1 - b.rect.x0;
       if ((b.hi - b.lo) / run > MAX_SLOPE + 1e-9) fail(w, `a Ramp rises at most ${MAX_SLOPE} m a metre: ${b.hi - b.lo} m over ${run} m is steeper`);
+    }
+    if (isFreeRamp(b)) {
+      if (b.lo < 0) fail(`${w}.lo`, `at or above the room's floor (0), got ${b.lo}`);
+      // Each slice by its shorter leg, as the editor's steepness check reads it (squared: no root).
+      const rise = (b.hi - b.lo) / (b.left.length - 1);
+      rampSlices(b).forEach((q, k) => {
+        const leg2 = Math.min((q[3]!.x - q[0]!.x) ** 2 + (q[3]!.z - q[0]!.z) ** 2, (q[2]!.x - q[1]!.x) ** 2 + (q[2]!.z - q[1]!.z) ** 2);
+        if (rise * rise > MAX_SLOPE * MAX_SLOPE * leg2 + 1e-9) fail(w, `a Ramp rises at most ${MAX_SLOPE} m a metre: slice ${k} rises ${rise} m over a ${Math.sqrt(leg2).toFixed(2)} m leg`);
+      });
     }
     if (b.kind === 'rail' && b.y < 0) fail(`${w}.y`, `at or above the room's floor (0), got ${b.y}`);
     if (b.kind === 'wall' && (b.bottom < 0 || !Number.isInteger(b.bottom) || !Number.isInteger(b.top))) fail(w, 'a Wall stands on whole metres at or above the room\'s floor');
@@ -259,13 +319,13 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
       if (b.y < 0) fail(`${w}.y`, `at or above the room's floor (0), got ${b.y}`);
       // A Hole in the room's floor is a lava pool's: the lava Hazard under it comes next, on the same rect.
       const next = brushes[i + 1];
-      if (b.y === 0 && !(next?.kind === 'hazard' && sameRect(next.rect, b.rect))) fail(w, 'a Hole in the room\'s floor is a lava pool: the next Brush must be its lava Hazard, on the same rect');
+      if (b.y === 0 && !(next?.kind === 'hazard' && sameShape(next, b))) fail(w, 'a Hole in the room\'s floor is a lava pool: the next Brush must be its lava Hazard, on the same rect (or outline)');
     }
     if (b.kind === 'hazard') {
       if (b.hazard !== 'lava') fail(`${w}.hazard`, `lava only, got ${b.hazard}`);
       if (b.y !== -LAVA_DEPTH) fail(`${w}.y`, `${-LAVA_DEPTH} (LAVA_DEPTH under the room's floor), got ${b.y}`);
       const prev = brushes[i - 1];
-      if (!(prev?.kind === 'hole' && prev.y === 0 && sameRect(prev.rect, b.rect))) fail(w, 'a lava Hazard lies under its Hole in the room\'s floor: the Brush before it must be that Hole, on the same rect');
+      if (!(prev?.kind === 'hole' && prev.y === 0 && sameShape(prev, b))) fail(w, 'a lava Hazard lies under its Hole in the room\'s floor: the Brush before it must be that Hole, on the same rect (or outline)');
     }
   });
 
@@ -347,6 +407,13 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
 }
 
 const sameRect = (a: Rect, b: Rect): boolean => a.x0 === b.x0 && a.z0 === b.z0 && a.x1 === b.x1 && a.z1 === b.z1;
+
+/** Whether two Brushes have one shape: the same rect, and the same outline (both stored as `normalOutline`) or none. */
+function sameShape(a: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }, b: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }): boolean {
+  if (!sameRect(a.rect, b.rect)) return false;
+  if (a.outline === undefined || b.outline === undefined) return a.outline === b.outline;
+  return a.outline.length === b.outline.length && a.outline.every((p, k) => p.x === b.outline![k]!.x && p.z === b.outline![k]!.z);
+}
 
 /** A room as its file holds it (`parseRoom` reads it back): `kinds` left out when it is all four, `duel` and `boss` when it is not one, `weight` when it is 1, `top` left out (it is derived). */
 export function serializeRoom(room: DrawnRoom): Record<string, unknown> {

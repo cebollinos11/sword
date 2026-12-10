@@ -17,9 +17,10 @@ import type { BattleTuning } from '../tuning';
 import { objectiveLetter } from './objectiveMarks';
 import { LAVA_MAP_COLOUR } from './delverLava';
 import { delverDoorStubs, delverMapMarks, markLabel, type DelverMapStatus } from './delverMapMarks';
-import { ALLY, ENEMY, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
+import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
 import { isRevealed } from '../sim/delver/reveal';
-import type { FloorPlan } from '../sim/delver/plan';
+import { lavaShapesOf, type FloorPlan } from '../sim/delver/plan';
+import { isFree } from '../map/source';
 import type { FighterState } from '../sim';
 
 /** How many metres a Delver minimap shows from its centre (the local Fighter) to its edge. */
@@ -174,13 +175,19 @@ export class Minimap {
     );
     // The revealed Halls' lava, orange over their floor (Stage 7d).
     ctx.fillStyle = LAVA_MAP_COLOUR;
-    for (const h of plan.halls.filter((_, i) => isRevealed(revealed, i)))
+    for (const h of plan.halls.filter((_, i) => isRevealed(revealed, i))) {
+      // A drawn room's free pool (free Brushes, Stage 5) by its outline, not its bounds.
+      if (h.feature?.kind === 'room' && h.feature.brushes.some((b) => b.kind === 'hazard' && isFree(b))) {
+        for (const ps of lavaShapesOf(h)) fillPolygon(ctx, ps.map((p) => at(p.x, p.z)));
+        continue;
+      }
       for (const r of h.lava?.rects ?? []) {
         const q = box(r);
         const x = Math.round(Math.min(q.x0, q.x1));
         const y = Math.round(Math.min(q.y0, q.y1));
         ctx.fillRect(x, y, Math.max(1, Math.round(Math.max(q.x0, q.x1)) - x), Math.max(1, Math.round(Math.max(q.y0, q.y1)) - y));
       }
+    }
     // Over the plan, so each opens its Hall's outline. On the minimap +z is up and +x left, so a stub against its Hall on side n fades downward
     // from its top, on e rightward from its left.
     for (const d of delverDoorStubs(plan, revealed)) paintStub(ctx, box(d.rect), STUB_EDGE[d.toward]);
@@ -278,3 +285,4 @@ export class Minimap {
     ctx.stroke();
   }
 }
+

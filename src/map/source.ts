@@ -385,6 +385,15 @@ export function brushPolygon(b: { readonly rect: Rect; readonly outline?: readon
   ];
 }
 
+/** `b` moved by (dx, dz): a rect, a segment's corners, an outline's or a free Ramp's. */
+export function shiftBrush(b: Brush, dx: number, dz: number): Brush {
+  const move = (p: GroundPoint) => ({ x: p.x + dx, z: p.z + dz });
+  if (b.kind === 'rail' || b.kind === 'wall') return b.via === undefined ? { ...b, a: move(b.a), b: move(b.b) } : { ...b, a: move(b.a), b: move(b.b), via: b.via.map(move) };
+  if (isFree(b)) return withOutline(b, b.outline.map(move));
+  if (isFreeRamp(b)) return withStrip(b, b.left.map(move), b.right.map(move));
+  return { ...b, rect: { x0: b.rect.x0 + dx, z0: b.rect.z0 + dz, x1: b.rect.x1 + dx, z1: b.rect.z1 + dz } } as Brush;
+}
+
 /** The most slices a free Ramp has (Stage 4): a full turn at 22.5° a slice. */
 export const RAMP_SLICE_CAP = 16;
 /** How far (m) a slice of a free Ramp whose head is not parallel to its foot may rise: one step of its stairs (`STEP_RISE`), so its two triangles are one tread. */

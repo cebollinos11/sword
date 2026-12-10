@@ -12,7 +12,7 @@ Part A, the compiler and editor:
 - [x] Stage 4: free Ramps (rotated and curved)
 
 Part B, free features inside rectangular Halls (Level 1):
-- [ ] Stage 5: free Brushes in drawn rooms
+- [x] Stage 5: free Brushes in drawn rooms
 - [ ] Stage 6: angled cover and octagonal pillars
 - [ ] Stage 7: round and winding lava
 - [ ] Stage 8: curved Ramps, ring galleries and round daises in Halls
@@ -406,6 +406,36 @@ A Hall stays a rectangle: its walls, doorways, Passages, Floor Map and minimap a
 - Room mode in the Map Editor gets the free tools.
 - Two new drawn rooms as the showcase, one of them Boss-preferred (for example a round arena with a spiral ramp to a ring gallery, and a round throne dais over a lava moat).
 - **Done**: `npm run room-check -- --all` clean, `npm run ai-walk -- --seeds 1-12 --floors 1,5,9 --piece room` 0 problems, the soak passes.
+
+#### Design
+- **The room file** (`parseRoom`): a Platform, Hole or lava Hazard may carry an `outline`, a Rail or Wall a `via`, a Ramp `left` and `right`; their corners on `VERTEX_STEP` (the Map Source's own parser). A Block stays a rect. The even-metre rule holds for every rect Brush and every one-segment Rail or Wall, and for the room's walls and doorways; a free Brush's corners are on the vertex step only. A free Ramp: `lo` at or above the floor, whole metres, each slice at most `MAX_SLOPE` by its shorter leg (as the editor's steepness check reads it). A lava pool is a Hole and its Hazard on one shape (the same rect, or the same outline). Every keep-away (the centre's `CENTRE_CLEAR`, lava from the centre and the doorways' lanes or aprons, Blocks and Walls out of the lanes) reads a free Brush by its bounding rectangle, the safe side.
+- **`roomFloorAt`** reads outlines and slices: a point strictly inside an outline; on a free Ramp, inside a slice (or on the edge between two), its height from the slice's two triangles, as the compiler's Walk Surfaces.
+- **Frames**: an outline is turned corner by corner and stored again (`withOutline` winds it anticlockwise); a mirrored free Ramp swaps its sides (left becomes right seen walking up), so its slices still wind anticlockwise.
+- **Placing** (`roomFeature`): every Brush moved by `shiftBrush` (moved from `map/room.ts` to `map/source.ts`, beside `withOutline`, so the planner reads it without the editor's module). A rect Brush is moved as before (the same bytes). `steps` holds the rect Ramps only; `lava` each pool's bounding rect.
+- **The judge**: a drawn room's free lava pools are read by their bounding rects for the keep-aways, as the room file does; the grid rules (an edge off the dots, `LAVA_MIN` across, no two rects overlapping) skip them, as their boxes overlap and leave the grid by design.
+- **Check room**: a free Platform's target is its corners' mean (inside, as it is convex), a free Ramp's top half a metre down its last slice's middle. It runs the Warbands-reach check on a room with free Brushes (already).
+- **`ai-walk`** adds `checkMap`'s Warbands-reach warnings (only on a Floor the vector pass compiles, so other Floors pay nothing).
+- **Room mode**: the free tools already lay corners on the vertex step whatever the snap; nothing refuses them now but the room's own rules. Checked in the browser.
+- **The showcase rooms**, written by a script (`tools/rooms/free-rooms.mjs`: trig for the corners, snapped to 1/16 m, as the editor's tools do):
+  - `rotunda` (Boss-preferred, 26 × 26 m): a round floor (16 sides, 10 m) inside a ring gallery 2 m up that fills the corners, broken at the n and s doorways (at the floor); the e and w doorways open onto the gallery. Two curved Ramps (half turns of each other) climb along the round wall to landings on the gallery.
+  - `throne` (28 × 28 m): a round dais 1 m up (12 sides) in the room's north half, in a lava moat, and a rotated Ramp up onto it across a gap in the moat from the south; the centre in the south half.
+- **Hash**: room files are in the Tuning Data hash, but the golden pins run without drawn rooms (`noRooms`; `DELVER_VERSION` 27), so committing a room moves no pin and `DELVER_VERSION` stays.
+
+### Result
+Done 2026-12-10. Every existing source compiles to the same bytes: no rect room enters the vector pass (`freeFloors.test.ts` now asserts it room by room, and that the two showcase rooms do), and the golden pins (on `noRooms`) did not move.
+- **Room file**: as designed. `roomFloorAt` reads a free Ramp by its slices' triangles. A mirrored frame turns a twisted slice's diagonal the other way, so its height there differs by up to `TWISTED_RISE / 2` from the unmirrored frame's (the compiler's Walk Surfaces split it the same way, so the game and the room's own rules agree).
+- **Placing**: `roomFeature` moves free Brushes corner by corner. The clutter keeps off a free Ramp's bounds (it read only `steps`, found by review).
+- **Judge**: free pools read by their boxes for the keep-aways; the grid rules skip them, but a rect pool may not overlap a free one's box (found by review).
+- **Maps**: a drawn room's free lava pool was drawn as its box on the minimap and the Floor Map (the throne's moat painted its dais orange, found by review). `lavaShapesOf` (`plan.ts`) gives each pool's polygon, and both maps fill it (`fillPolygon`, `parchment.ts`); a rect pool draws as before. Stage 10 still owns outlined Halls. The lava light still hangs over the largest pool's box centre (near enough over a moat piece).
+- **Check room**: targets as designed; a Platform under a free Ramp's slices has no target (it tested rect Ramps only, found by review).
+- **CLIs**: `ai-walk` and `camera-check` take `--room <name>` with `--piece room` (one drawn room on every Hall that takes it), as the Map Editor's choice; an unknown name is refused (`onlySetPiece`). `camera-check` takes `--piece`.
+- **Editor**: room mode reads the Floor's tuning (`floorTuning`) for its checks, as Check room's Floors do, not the battle's 4 m flow cell. The editing stub still shows one Warbands warning at (8, 8) on a room whose wall lands on an even metre; Check room and the Floors pass.
+- **The showcase rooms** (`tools/rooms/free-rooms.mjs`):
+  - `rotunda`: 26 × 26 m (at 28 it never fit a Boss Hall). The curved Ramps' inner side is one straight line (a bend stood two skirt Walls at a sharp corner), and the landing's inner corner lies on it.
+  - `throne`: as designed. The moat's outer corners lie exactly on the lines from the dais's centre through its corners.
+- **Slivers**: a convex cutter cuts the floor with rays from its corners' mean through each corner. Where two cutters share a corner on the floor's edge, their two rays leave a thin wedge of floor between them. The throne's first moat left a 3 cm one that nothing reached; the rotunda left one 0.4 m wide against the gallery's face, which the navmesh could leave but not enter (its probe crossed the face). The fix is in the shapes: a shared corner on the line both cuts run along (the throne's moat), or a cut that runs along the floor's own edge (the rotunda's chord w0 to w1 now lies on the gallery strip's ray). Stage 8's ring galleries will meet this; a compiler fix (merging a wedge into its neighbour) is worth weighing there.
+- **The sharp-corner rule** refuses two Walls within 0.7 m that are neither parallel nor square, though they turn only 16° (the rotunda's ramp skirt and landing face): it does not measure the angle of Walls that do not touch. Worked round here (the landing's corner on the skirt's line); Stage 8 should loosen it.
+- **Checks**: `npm run room-check -- --all` 21 rooms, 0 errors (rotunda 96 of 96 legs, throne 33 of 33). `npm run ai-walk -- --seeds 1-12 --floors 1,5,9 --piece room` 36 Floors, 0 problems, 529 legs. With the room forced: `--room throne` (Floors 1, 5, 8) 36 Floors, 0 problems, 541 legs; `--room rotunda` (Boss Floors 3, 6, 9) 36 Floors, 0 problems, 533 legs. `npm run camera-check` with `--piece room` 36 Floors, no clip (14775 places); `--room rotunda` none deeper than 0.1 m (37 shallow views at 5 places, all Hall or Passage walls). `npm run typecheck`, `npm test` and `npm run test:slow` (the soak) clean (4437 tests). The soak passes run alone (slowest passing attempt 1.3 s); run beside the full suite and the checks it went over its 2 s cap once (3.3 s), the machine loaded.
 
 ### Stage 6: angled cover and octagonal pillars
 First in Part B (the user's call, 2026-12-10). For stealth: cover at odd angles gives blind spots that the 120° view cones leave.

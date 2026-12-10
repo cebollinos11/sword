@@ -39,7 +39,7 @@ describe('parseRoom (docs/plans/delver.md, Stage 7g)', () => {
     expect(parse(serializeRoom(boss))).toEqual(boss);
     expect(() => parse({ ...base, boss: false })).toThrow(/boss.*true, or left out/);
     expect(() => parse({ ...base, boss: true, kinds: ['Fight', 'Stairs'] })).toThrow(/boss.*Boss kind/);
-    expect(loadTuningData().delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name)).toEqual(['anvil', 'judgement', 'nave']);
+    expect(loadTuningData().delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name)).toEqual(['anvil', 'judgement', 'nave', 'rotunda']);
   });
 
   it('reads and writes a lava island (2026-12-07): from ISLAND_HALF, at least ISLAND_STAIRS_HALF when the room may hold the Stairs zone, under LAVA_CENTRE', () => {

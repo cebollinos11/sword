@@ -10,7 +10,7 @@
  */
 import type { TuningData } from '../../tuning';
 import type { DelverFloorTuning, GalleryPiece } from '../../tuning/delver';
-import type { Brush, Doors, Rect, Side } from '../../map/source';
+import { isFree, type Brush, type Doors, type GroundPoint, type Rect, type Side } from '../../map/source';
 import { LEVEL_RISE } from './dims';
 import { floorRects } from './geometry';
 import { FloorBuilder } from './planner/builder';
@@ -255,6 +255,17 @@ export interface DelverRoom {
 }
 
 /** A Hall's vertical feature besides a gallery. */
+/**
+ * A Hall's lava pools as polygons (world x, z), for the maps: a drawn room's pools as its lava Brushes draw them (a free one by its outline, free
+ * Brushes Stage 5), every other pool by its rect's corners; [] for none.
+ */
+export function lavaShapesOf(hall: Pick<DelverHall, 'feature' | 'lava'>): GroundPoint[][] {
+  const corners = (r: Rect): GroundPoint[] => [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }];
+  if (hall.feature?.kind === 'room' && hall.lava?.kind === 'room')
+    return hall.feature.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [isFree(b) ? [...b.outline] : corners(b.rect)] : []));
+  return (hall.lava?.rects ?? []).map(corners);
+}
+
 export type DelverFeature = DelverSplit | DelverPit | DelverDais | DelverUphill | DelverSpiral | DelverRoom;
 
 /** A set piece (Stage 7f): a Lava Bridge (lava kind `cross`), an Uphill Room or a Spiral Stair; or (Stage 7g) a drawn room. */
@@ -274,6 +285,7 @@ export function onlySetPiece(tuning: TuningData, kind: SetPieceKind, room?: stri
   const f = tuning.delver.floor;
   const weights = { cross: 0, uphill: 0, spiral: 0, room: 0, [kind]: 1 };
   const drawnRooms = room === undefined ? f.drawnRooms : f.drawnRooms.filter((r) => r.name === room);
+  if (room !== undefined && (kind !== 'room' || drawnRooms.length === 0)) throw new Error(`onlySetPiece: no drawn room ${JSON.stringify(room)} (it needs the set piece room)`);
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { percent: [100], weights }, drawnRooms } } };
 }
 

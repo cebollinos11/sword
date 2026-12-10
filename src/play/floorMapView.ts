@@ -9,7 +9,7 @@ import { delverMapFrame, delverMapLayout, delverMapStatus, viewReveal, type Delv
 import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking, type MapSoldier } from './traitorMap';
 import { LAVA_MAP_COLOUR } from '../render/delverLava';
 import { markLabel } from '../render/delverMapMarks';
-import { ALLY, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
+import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
 
 export const FLOOR_MAP_CSS = `
 /* z-index: over the HUD's buttons (menu, map, Items), so a tap anywhere closes it. The board's margin keeps the nodes off the title and hint. */
@@ -316,6 +316,10 @@ function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement
   // The revealed Halls' lava, orange over their floor (inside the Hall's outline).
   g.fillStyle = LAVA_MAP_COLOUR;
   for (const r of layout.lava) {
+    if (r.points) {
+      fillPolygon(g, r.points.map((p) => ({ x: p.x * n, y: p.y * n })));
+      continue;
+    }
     const q = px(r);
     const x = Math.round(Math.min(q.x0, q.x1));
     const y = Math.round(Math.min(q.y0, q.y1));
