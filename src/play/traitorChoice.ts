@@ -5,18 +5,19 @@
  * until the traitor takes it over.
  */
 import * as THREE from 'three';
-import { battlefieldOf, canChooseTraitorPrefab, inDuel, runSeed, secondsToTicks, soldierHeight, traitorOf, traitorPrefabCounts, traitorTarget, type MatchState, type SimState, type Vec3 } from '../sim';
+import { battlefieldOf, canChooseTraitorPrefab, inDuel, runSeed, secondsToTicks, soldierHeight, traitorOf, traitorPrefabCounts, traitorPrefabPicks, traitorTarget, troopOf, type MatchState, type SimState, type Vec3 } from '../sim';
 import { arenaTuning, floorLooks } from '../sim/delver';
 import type { TuningData } from '../tuning';
 import { placeOrbitCamera } from '../render/thirdPersonCamera';
 import type { CameraCollider } from '../render/cameraCollider';
 import { flightCamera, TakeoverMark } from '../render/takeoverView';
+import { throwableLook } from './hud';
 import { cardKey, TroopChoice, type TroopCard } from './troopChoice';
 
 /**
- * The enemy types watching traitor `me` may choose from now, each with how many of it it could take over: the Prefabs with a Soldier it could take
- * left on its Floor (and the one it chose, whatever is left of it), in Prefab order, keys 1 to 9, then "Any" on 0. Null while it cannot choose
- * (`canChooseTraitorPrefab`) or is no traitor.
+ * The enemy types watching traitor `me` may choose from now, each with how many of it it could take over and the Throwable and max HP of the
+ * Soldier of it it would take now (`traitorPrefabPicks`): the Prefabs with a Soldier it could take left on its Floor (and the one it chose,
+ * whatever is left of it), in Prefab order, keys 1 to 9, then "Any" on 0. Null while it cannot choose (`canChooseTraitorPrefab`) or is no traitor.
  */
 export function traitorCards(match: MatchState, me: number, tuning: TuningData): TroopCard[] | null {
   const j = traitorOf(match.config, me);
@@ -28,9 +29,13 @@ export function traitorCards(match: MatchState, me: number, tuning: TuningData):
   const chosen = run.traitors?.[j]?.prefab ?? -1;
   // A Floor's Prefabs need not all be placed on it (a short Floor has few Warbands), and the dead are gone: only those it could take now.
   const prefabs = floorLooks(floor.delver, seed, run.floor).filter((p) => (counts[p] ?? 0) > 0 || p === chosen);
+  const picks = traitorPrefabPicks(floor, match.duel, match.config.teams.length);
+  const crowd = match.duel.crowd;
   const cards: TroopCard[] = prefabs.slice(0, 9).map((p, i) => {
     const prefab = floor.delver.troops[p]!;
-    return { key: String(i + 1), troop: p, name: prefab.name, left: counts[p] ?? 0, chosen: chosen === p };
+    const s = picks[p] ?? -1;
+    const stats = s >= 0 && crowd ? { throwable: throwableLook(floor, troopOf(floor.battle, crowd, s).throwable), maxHp: crowd.maxHp?.[s] ?? troopOf(floor.battle, crowd, s).hp } : {};
+    return { key: String(i + 1), troop: p, name: prefab.name, left: counts[p] ?? 0, chosen: chosen === p, ...stats };
   });
   cards.push({ key: '0', troop: -1, name: 'Any', left: counts.reduce((a, b) => a + b, 0), chosen: chosen < 0 || !cards.some((c) => c.chosen) });
   return cards;

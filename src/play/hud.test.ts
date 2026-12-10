@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
-import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, killDots, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
+import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -202,5 +202,26 @@ describe('the Throwable pips under the HP bar (docs/plans/throwables.md, Stage 2
     expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, true))).toEqual([2, 4, 6]);
     expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, false))).toEqual([0, 0, 0]);
     expect(killDots(tuning, 'Boomerang', true)).toBe(0);
+  });
+});
+
+describe("a Delver traitor's HP bar (docs/plans/delver.md, Stage 8a)", { timeout: 60_000 }, () => {
+  const base = flatFloors(loadTuningData());
+  const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 2, tierRooms: [7], traitor: { ...base.delver.traitor, respawnSeconds: 1, lockSeconds: 0.5 } } };
+  const start = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0], humans: 2, players: [0, 1], traitors: [{}] });
+
+  it("is its own, on Team 1's side, once it holds a Soldier; the party's bars are the enemy's", () => {
+    expect(hudTeam(start, 0)).toBe(0);
+    expect(hudBarFighters(start, 1)).toEqual([1, 0]);
+    // Watching: no bar of its own.
+    expect(hudTeam(start, 2)).toBe(1);
+    expect(hudBarFighters(start, 2)).toEqual([0, 1]);
+    let m = start;
+    while (m.delver!.traitors![0]!.soldier < 0 && m.duel.tick < 400) m = stepMatch(m, m.duel.fighters.map(() => IDLE_INTENT), tuning);
+    expect(m.delver!.traitors![0]!.soldier).toBeGreaterThanOrEqual(0);
+    expect(hudTeam(m, 2)).toBe(1);
+    expect(hudBarFighters(m, 2)).toEqual([2, 0, 1]);
+    // The party sees no bar for it.
+    expect(hudBarFighters(m, 0)).toEqual([0, 1]);
   });
 });
