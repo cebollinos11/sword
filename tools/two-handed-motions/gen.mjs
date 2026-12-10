@@ -2,10 +2,12 @@
  * Generates the two-handed Weapons' Motion overrides (data/motions/<Weapon file>/) from the choreography in choreo.mjs.
  *
  *   npm run motions:two-handed -- Flail
+ *   npm run motions:two-handed -- --motions=Fall,Land Halberd Quarterstaff
  *
  * With Weapon names (as choreo.mjs keys them), only those Weapons' files are written; with none, every choreographed
- * Weapon's. The Longsword's, the Halberd's and the Sledge Hammer's overrides have been tuned in the Editor since they were
- * generated, so name the Weapon you changed rather than regenerate them all.
+ * Weapon's. With `--motions=` (Motion names, comma-separated), only those Motions' files are written. The Longsword's, the
+ * Halberd's and the Sledge Hammer's overrides have been tuned in the Editor since they were generated, so name the Weapon
+ * and the Motions you changed rather than regenerate them all.
  *
  * A two-handed Weapon's off hand always holds its Off-hand Grip (ADR 0004), so its Motions are easier to author as
  * where the grip is and where the Weapon points than as a sword-hand position and Euler angles. Each choreographed
@@ -25,7 +27,7 @@
  *     blend of its neighbours as far as the Ticks stay clear, so the swing does not kink.
  * It prints every grip it moved or added, and what it could not clear: past a few centimetres, change the choreography.
  */
-import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHOREO } from './choreo.mjs';
@@ -260,11 +262,16 @@ function poseAt(keys, time, guard) {
 }
 
 
-const only = process.argv.slice(2);
+const args = process.argv.slice(2);
+const motionsArg = args.find((a) => a.startsWith('--motions='));
+/** The Motions to write (by name), or null for all of them. */
+const onlyMotions = motionsArg ? motionsArg.slice('--motions='.length).split(',').map((m) => m.trim()).filter(Boolean) : null;
+const writes = (name) => onlyMotions === null || onlyMotions.includes(name);
+const only = args.filter((a) => !a.startsWith('--'));
 for (const name of only) if (!CHOREO[name]) throw new Error(`No choreography for "${name}" (have: ${Object.keys(CHOREO).join(', ')})`);
 const chosen = Object.entries(CHOREO).filter(([weapon]) => only.length === 0 || only.includes(weapon));
 // Copied overrides are read before anything is written, so a full run copies the tuned files, not this run's choreography.
-const copied = new Map(chosen.flatMap(([, spec]) => Object.entries(spec.copies ?? {}).map(([name, from]) => {
+const copied = new Map(chosen.flatMap(([, spec]) => Object.entries(spec.copies ?? {}).filter(([name]) => writes(name)).map(([name, from]) => {
   const path = data(`motions/${WEAPONS[from].folder}/${name.toLowerCase()}.json`);
   return [path, readFileSync(path, 'utf8')];
 })));
@@ -273,8 +280,8 @@ for (const [weapon, spec] of chosen) {
   const w = WEAPONS[weapon];
   if (w?.along === undefined) throw new Error(`${weapon} is not a two-handed Weapon in data/weapons/`);
   mkdirSync(data(`motions/${w.folder}`), { recursive: true });
-  const idle = spec.motions.find((m) => m.name === 'Idle').keys[0];
-  const guard = { torso: idle.torso, hip: idle.hip, lf: idle.lf, rf: idle.rf, rot: undefined };
+  const idle = spec.motions.find((m) => m.name === 'Idle')?.keys[0];
+  const guard = idle ? { torso: idle.torso, hip: idle.hip, lf: idle.lf, rf: idle.rf, rot: undefined } : {};
 
   /**
    * Both hands for a grip at `c` pointing along `d` (edge toward `e`), the body at `pose` ({ torso, hip, lf, rf }):
@@ -364,6 +371,8 @@ for (const [weapon, spec] of chosen) {
   };
 
   for (const motion of spec.motions) {
+    // Idle is still worked out (every other Motion starts from it), only not written.
+    if (!writes(motion.name) && motion.name !== 'Idle') continue;
     let prev = motion.name === 'Idle' ? undefined : guard.rot;
     lastOffset = motion.name === 'Idle' ? { x: 0, y: 0, z: 0 } : guard.offset;
     const pose = { ...guard };
@@ -389,12 +398,25 @@ for (const [weapon, spec] of chosen) {
     if (motion.name === 'Idle') [guard.rot, guard.key, guard.offset] = [poseKeys[0].rightHand.rotation, poseKeys[0], guardOffset];
     const file = { name: motion.name, duration: motion.duration, loop: !!motion.loop, ...(motion.markers ? { markers: motion.markers } : {}), poseKeys };
     if (!motion.loop) clearPath(`${weapon}/${motion.name}`, file, guard.key);
+    if (!writes(motion.name)) continue;
     writeFileSync(data(`motions/${w.folder}/${motion.name.toLowerCase()}.json`), JSON.stringify(file, null, 2) + '\n');
   }
 
-  for (const patch of spec.patches ?? []) {
+  // A patched Motion starts from and returns to the Idle the Weapon plays (its own override, written above if this run
+  // wrote one, or the default Idle), so its `idle` Pose Keys are that Idle's first.
+  const playedIdle = () => {
+    const own = data(`motions/${w.folder}/idle.json`);
+    const file = JSON.parse(readFileSync(existsSync(own) ? own : data('motions/idle.json'), 'utf8'));
+    const k = file.poseKeys[0];
+    return {
+      torso: [k.torso.twist, k.torso.lean], hip: [k.hip.x, k.hip.y, k.hip.z], lf: [k.leftFoot.x, k.leftFoot.z], rf: [k.rightFoot.x, k.rightFoot.z],
+      rot: k.rightHand.rotation, offset: { x: 0, y: 0, z: 0 }, key: k, edge: euler({ x: 0, y: -1, z: 0 }, k.rightHand.rotation),
+    };
+  };
+  for (const patch of (spec.patches ?? []).filter((p) => writes(p.name))) {
     // A default Motion with only its hands replaced: both hands on the Weapon, the rest (hips, feet, Kick foot) as authored.
     const base = JSON.parse(readFileSync(data(`motions/${patch.name.toLowerCase()}.json`), 'utf8'));
+    const guard = playedIdle();
     let prev = guard.rot;
     lastOffset = guard.offset;
     const pose = { ...guard };
@@ -411,7 +433,9 @@ for (const [weapon, spec] of chosen) {
       if (typeof k.rightHand !== 'object') continue;
       const h = patch.hands[k.time];
       if (!h) throw new Error(`${weapon}/${patch.name}: no hands for t=${k.time}`);
-      Object.assign(k, hands(`${weapon}/${patch.name} t=${k.time}`, h, pose, prev, lastOffset));
+      // `e: 'guard'`: the edge faces as it does on guard, so the Weapon does not roll on the way in and out.
+      const spec = h.e === 'guard' ? { ...h, e: [guard.edge.x, guard.edge.y, guard.edge.z] } : h;
+      Object.assign(k, hands(`${weapon}/${patch.name} t=${k.time}`, spec, pose, prev, lastOffset));
       prev = k.rightHand.rotation;
     }
     clearPath(`${weapon}/${patch.name}`, base, guard.key);
@@ -419,7 +443,7 @@ for (const [weapon, spec] of chosen) {
   }
 
   // Another Weapon's override taken as it is (a Sheathe for the same slot, offset and rotation).
-  for (const [name, from] of Object.entries(spec.copies ?? {})) {
+  for (const [name, from] of Object.entries(spec.copies ?? {}).filter(([name]) => writes(name))) {
     const file = `${name.toLowerCase()}.json`;
     writeFileSync(data(`motions/${w.folder}/${file}`), copied.get(data(`motions/${WEAPONS[from].folder}/${file}`)));
   }

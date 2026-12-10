@@ -257,7 +257,11 @@ for (const side of ['Right', 'Left']) {
 }
 Object.assign(key('Left', 0.75), { c: [0.24, 0.95, 0.24], d: [0.7, -0.6, -0.1] });
 
-export const CHOREO = { Longsword: longsword, Halberd: halberd, 'Sledge Hammer': hammer, Flail: flail };
+// The Quarterstaff: the Halberd's length and hand spacing, and its overrides are the Halberd's (copied in the Editor). Only
+// its Jump Motions are generated here.
+const quarterstaff = { motions: [] };
+
+export const CHOREO = { Longsword: longsword, Halberd: halberd, 'Sledge Hammer': hammer, Flail: flail, Quarterstaff: quarterstaff };
 
 // Reactions: the default Motions with both hands kept on the Weapon. `fwd` pushes the grip forward for a longer Weapon.
 const reactions = (fwd = 0, up = 0) => [
@@ -299,3 +303,23 @@ Object.assign(halberd.patches.find((p) => p.name === 'Kick').hands, {
   0.4: { c: [0.06, 1.16, 0.4], d: [0.18, 0.5, 0.85] },
   0.7: { c: [0.06, 1.1, 0.42], d: [0.18, 0.38, 0.9] },
 });
+
+/**
+ * The Jump: the default Fall and hard Land throw the sword hand out wide for balance, which with a long two-handed grip
+ * puts the off hand's grip behind the body (the off forearm through the chest). Instead both hands stay on the Weapon,
+ * lifted in front of the chest in the air and lowered in front of the knees on a hard Landing, its edge as on guard so
+ * it does not roll on the way in and out. `fwd` and `up` push the grip forward and up for a longer Weapon.
+ */
+const jumps = (fwd = 0, up = 0) => [
+  { name: 'Fall', hands: { 0.3: { c: [0.08, 1.0 + up, 0.36 + fwd], d: [0.5, 0.8, 0.3], e: 'guard' } } },
+  { name: 'Land', hands: {
+    0: { c: [0.07, 0.94 + up, 0.36 + fwd], d: [0.5, 0.75, 0.4], e: 'guard' },
+    0.15: { c: [0.07, 0.76 + up, 0.46 + fwd], d: [0.5, 0.65, 0.55], e: 'guard' },
+    0.45: { c: [0.07, 0.8 + up, 0.44 + fwd], d: [0.5, 0.68, 0.52], e: 'guard' },
+  } },
+];
+longsword.patches.push(...jumps());
+hammer.patches.push(...jumps(0.02, 0.04));
+halberd.patches.push(...jumps(0.06));
+flail.patches = jumps(0.06);
+quarterstaff.patches = jumps(0.06);
