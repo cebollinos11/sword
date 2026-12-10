@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, IDLE_INTENT, secondsToTicks, stepMatch, TICK_SECONDS, type MatchState } from '../sim';
 import { traitorCards, traitorLockIn } from './traitorChoice';
-import { pickMapSoldier, traitorMapSoldiers, type MapSoldier } from './traitorMap';
+import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapSoldier } from './traitorMap';
 import { cardKey } from './troopChoice';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { floorOf } from '../sim/delver';
@@ -28,6 +28,24 @@ describe("a Delver traitor's Soldiers on the Floor Map", () => {
     expect(pickMapSoldier(dots, 0.59, 0.5, 0.04)).toBe(2);
     expect(pickMapSoldier(dots, 0.3, 0.3, 0.04)).toBe(-1);
     expect(pickMapSoldier(dots, 0.9, 0.9, 0.04)).toBe(-1);
+  });
+
+  it('spreads each group of close dots into a grid round its centre, each at least the gap apart; a lone dot stays', () => {
+    const dot = (soldier: number, bx: number, by: number): MapSoldier => ({ soldier, bx, by, state: 'free', name: 'A', maxHp: 1 });
+    const gap = 0.04;
+    // Five stacked on one spot (and one joined through a neighbour), and one alone.
+    const dots = [dot(5, 0.5, 0.5), dot(1, 0.5, 0.5), dot(3, 0.501, 0.5), dot(4, 0.5, 0.501), dot(2, 0.52, 0.5), dot(9, 0.1, 0.1)];
+    const out = spreadMapSoldiers(dots, gap);
+    expect(out.map((d) => d.soldier)).toEqual(dots.map((d) => d.soldier));
+    expect(out[5]).toEqual(dots[5]);
+    const group = out.slice(0, 5);
+    for (let i = 0; i < group.length; i++)
+      for (let j = i + 1; j < group.length; j++) expect(Math.hypot(group[i]!.bx - group[j]!.bx, group[i]!.by - group[j]!.by)).toBeGreaterThanOrEqual(gap - 1e-9);
+    // Round the group's centre.
+    const mean = (k: 'bx' | 'by', l: readonly MapSoldier[]) => l.reduce((s, d) => s + d[k], 0) / l.length;
+    expect(mean('bx', group)).toBeCloseTo(mean('bx', dots.slice(0, 5)));
+    // Each now its own to click.
+    group.forEach((d) => expect(pickMapSoldier(out, d.bx, d.by, gap / 2)).toBe(d.soldier));
   });
 });
 

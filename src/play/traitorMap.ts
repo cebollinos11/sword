@@ -76,3 +76,39 @@ export function pickMapSoldier(soldiers: readonly MapSoldier[], bx: number, by: 
   }
   return best;
 }
+
+/**
+ * `soldiers` with each group of dots nearer one another than `gap` (board units; a Warband standing close) laid out in a small grid of `gap`
+ * spacing round the group's centre, in Soldier order, so each has a dot of its own to click; a lone dot stays where it is. Groups join through
+ * any pair nearer than `gap`. Pure.
+ */
+export function spreadMapSoldiers(soldiers: readonly MapSoldier[], gap: number): MapSoldier[] {
+  const n = soldiers.length;
+  const group = soldiers.map((_, i) => i);
+  const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i]!)));
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      const a = soldiers[i]!;
+      const b = soldiers[j]!;
+      if ((a.bx - b.bx) ** 2 + (a.by - b.by) ** 2 < gap * gap) group[root(i)] = root(j);
+    }
+  const members = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) members.set(root(i), [...(members.get(root(i)) ?? []), i]);
+  const out = soldiers.slice();
+  for (const list of members.values()) {
+    if (list.length < 2) continue;
+    list.sort((p, q) => soldiers[p]!.soldier - soldiers[q]!.soldier);
+    const cx = list.reduce((s, i) => s + soldiers[i]!.bx, 0) / list.length;
+    const cy = list.reduce((s, i) => s + soldiers[i]!.by, 0) / list.length;
+    const cols = Math.ceil(Math.sqrt(list.length));
+    const rows = Math.ceil(list.length / cols);
+    list.forEach((i, k) => {
+      const row = Math.floor(k / cols);
+      // The last row, if short, centred under the others.
+      const inRow = row === rows - 1 ? list.length - row * cols : cols;
+      const col = k - row * cols;
+      out[i] = { ...soldiers[i]!, bx: cx + (col - (inRow - 1) / 2) * gap, by: cy + (row - (rows - 1) / 2) * gap };
+    });
+  }
+  return out;
+}

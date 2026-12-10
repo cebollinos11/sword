@@ -6,7 +6,7 @@ import type { MatchState } from '../sim';
 import type { TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { delverMapFrame, delverMapLayout, delverMapStatus, viewReveal, type DelverMapLayout } from './floorMap';
-import { pickMapSoldier, traitorMapSoldiers, type MapSoldier } from './traitorMap';
+import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapSoldier } from './traitorMap';
 import { LAVA_MAP_COLOUR } from '../render/delverLava';
 import { markLabel } from '../render/delverMapMarks';
 import { ALLY, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
@@ -98,7 +98,8 @@ export class FloorMapView {
     const pick = frame ? traitorMapSoldiers(match, this.me, tuning, frame) : [];
     // The Match holds the Soldier clicked (or never will: it is gone, or the choosing is over): nothing pending.
     if (this.clicked !== undefined && !pick.some((m) => m.soldier === this.clicked && m.state === 'free')) this.clicked = undefined;
-    this.soldiers = frame && this.clicked !== undefined ? traitorMapSoldiers(match, this.me, tuning, frame, this.clicked) : pick;
+    // A Warband's Soldiers stand close: each group spread into a grid, so each has a dot of its own to click.
+    this.soldiers = spreadMapSoldiers(frame && this.clicked !== undefined ? traitorMapSoldiers(match, this.me, tuning, frame, this.clicked) : pick, SPREAD_GAP);
     const picking = this.soldiers.length > 0;
     this.board.classList.toggle('picking', picking);
     const over = this.soldiers.find((m) => m.soldier === this.hovered);
@@ -148,12 +149,14 @@ export const DELVER_MAP_PIXELS = 240;
 
 const CLOSE_HINT = 'M or tap to close';
 const PICK_HINT = 'Click a red enemy to take it over next · M or tap outside to close';
-/** How near (a share of the board's side) a click must land to a Soldier's dot to pick it. */
-const PICK_RADIUS = 0.04;
+/** How near (a share of the board's side) a click must land to a Soldier's dot to pick it (the nearest within it). */
+const PICK_RADIUS = 0.03;
+/** The spacing (a share of the board's side) of the grid a group of close Soldiers' dots is spread into: a dot's side and its outline, and a pixel clear. */
+const SPREAD_GAP = 9 / DELVER_MAP_PIXELS;
 /** A Soldier's dot by its state: fill, outline and half its side (board pixels). */
 const SOLDIER_DOT: Readonly<Record<MapSoldier['state'], { fill: string; half: number }>> = {
   free: { fill: '#d8352a', half: 2 },
-  chosen: { fill: '#e8c547', half: 3 },
+  chosen: { fill: '#e8c547', half: 2 },
   seen: { fill: '#9a7a52', half: 1 },
   lost: { fill: '#9a7a52', half: 2 },
 };
@@ -174,10 +177,10 @@ function paintSoldiers(canvas: HTMLCanvasElement, soldiers: readonly MapSoldier[
     g.fillStyle = fill;
     g.fillRect(x - half, y - half, 2 * half + 1, 2 * half + 1);
     if (m.state === 'chosen' || m.state === 'lost') {
-      // A ring round it, a pixel clear of the dot.
+      // A ring round it, just outside its outline (within a spread grid's spacing, so it hides no neighbour).
       g.strokeStyle = fill;
       g.lineWidth = 1;
-      g.strokeRect(x - half - 3.5, y - half - 3.5, 2 * half + 8, 2 * half + 8);
+      g.strokeRect(x - half - 1.5, y - half - 1.5, 2 * half + 4, 2 * half + 4);
     }
   }
 }
