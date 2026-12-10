@@ -132,11 +132,9 @@ describe('the vector pass', () => {
     expect(pinch.warnings.filter((w) => /only across edges under 0.7 m/.test(w.message)).map((w) => w.brush)).toEqual(['a', 'b']);
   });
 
-  it('refuses a free floor in a Ramp’s way and a free Hole in a Platform’s top', () => {
+  it('refuses a free floor in a Ramp’s way', () => {
     const ramp: Brush = { kind: 'ramp', id: 'r', rect: { x0: 0, z0: 0, x1: 4, z1: 8 }, lo: 0, hi: 2, up: 'n', rails: [] };
     expect(refusal(field([0, 2], ramp, free('deck', 'd', 2, polygon(2, 4, 2, 6)))).brushes).toEqual(['r', 'd']);
-    const top: Brush = { kind: 'platform', id: 'p', rect: { x0: 0, z0: 0, x1: 8, z1: 8 }, top: 2 };
-    expect(refusal(field([0, 2], top, free('hole', 'h', 2, polygon(4, 4, 2, 6)))).message).toMatch(/takes away Platform p's top/);
   });
 
   it('cuts and refuses as the raster does: a Ramp standing on a free floor, a doorway in a Platform over one, a Block under a free Deck', () => {
@@ -228,7 +226,7 @@ describe('outlines in the session', () => {
     const hole = s.addOutline('lava', octagon(-4, -4, 4, 4, 1));
     expect(hole.kind).toBe('hole');
     const lava = s.source.brushes.find((b) => b.kind === 'hazard')!;
-    if (!isFree(lava) || !isFree(hole)) throw new Error('not outlines');
+    if (!isFree(lava) || !isFree(hole) || lava.kind !== 'hazard' || hole.kind !== 'hole') throw new Error('not outlines');
     expect(lava.outline).toEqual(hole.outline);
     expect(lava.y).toBeLessThan(hole.y);
     expect(() => compileDraft(s.source, battle)).not.toThrow();

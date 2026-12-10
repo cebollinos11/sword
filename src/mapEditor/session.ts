@@ -257,7 +257,7 @@ export function octagonCorners(from: GroundPoint, to: GroundPoint, step: number)
 
 /** What the Polygon, Octagon and Circle tools lay: a Brush of one of the outline kinds, or a lava pool (a Hole and lava under it, as the Lava tool's). */
 export type OutlineLays = OutlineBrush['kind'] | 'lava';
-export const OUTLINE_LAYS: readonly OutlineLays[] = ['floor', 'deck', 'hazard', 'hole', 'lava'];
+export const OUTLINE_LAYS: readonly OutlineLays[] = ['floor', 'deck', 'hazard', 'hole', 'platform', 'lava'];
 
 /** A side turned a quarter clockwise as the top view draws the field (north up, east on the left): north to west, west to south… */
 export const TURN_SIDE: Readonly<Record<Side, Side>> = { n: 'w', w: 's', s: 'e', e: 'n' };
@@ -839,7 +839,7 @@ export class MapEditorSession {
   turnFree(id: string, degrees: number): void {
     this.unlocked(id);
     const b = this.current.brushes[this.indexOf(id)]!;
-    if (!isSegment(b) && !OUTLINE_KINDS.includes(b.kind)) throw new TuningDataError(`${id} is a ${b.kind}: only a Rail, Wall, Floor, Deck, Hazard or Hole turns by any angle (a ${b.kind} turns by quarters)`);
+    if (!isSegment(b) && !OUTLINE_KINDS.includes(b.kind)) throw new TuningDataError(`${id} is a ${b.kind}: only a Rail, Wall, Floor, Deck, Hazard, Hole or Platform turns by any angle (a ${b.kind} turns by quarters)`);
     const [c, s] = turnBy(degrees);
     if (!isSegment(b)) {
       const o = b as OutlineBrush;
@@ -928,8 +928,9 @@ export class MapEditorSession {
 
   /**
    * Free Brushes, Stage 2: a new free Brush through `corners` (the Polygon, Octagon and Circle tools'), each snapped to the vertex step, at the
-   * level being edited: a Floor, Deck, Hazard (lava) or Hole, or (`lava`) a lava pool, a Hole and the lava `LAVA_DEPTH` under it on one
-   * outline (the level under added when the source has not got it). Painted last and selected (the Hole of a pool); one undo step. Throws
+   * level being edited: a Floor, Deck, Hazard (lava) or Hole, a Platform (Stage 3: its top the level over the one edited, as the Platform
+   * tool's, a level added on a map of one), or (`lava`) a lava pool, a Hole and the lava `LAVA_DEPTH` under it on one outline (the level
+   * under added when the source has not got it). Painted last and selected (the Hole of a pool); one undo step. Throws
    * TuningDataError, changing nothing, where the corners make no convex outline.
    */
   addOutline(lays: OutlineLays, corners: readonly GroundPoint[]): Brush {
@@ -948,8 +949,11 @@ export class MapEditorSession {
       return hole;
     }
     const id = this.freshId(lays);
-    const brush = withOutline((lays === 'hazard' ? { kind: lays, id, rect: shape, y, hazard: 'lava' } : { kind: lays, id, rect: shape, y }) as OutlineBrush, snapped);
-    this.apply({ ...this.current, brushes: [...this.current.brushes, ...this.withNewTwin(brush, this.current.brushes)] });
+    let levels = this.current.levels;
+    if (lays === 'platform' && levels.length === 1) levels = [...levels, levels[0]! + levelStep(levels)];
+    const base = lays === 'platform' ? { kind: lays, id, rect: shape, top: this.rise(levels).hi } : lays === 'hazard' ? { kind: lays, id, rect: shape, y, hazard: 'lava' } : { kind: lays, id, rect: shape, y };
+    const brush = withOutline(base as OutlineBrush, snapped);
+    this.apply({ ...this.current, levels, brushes: [...this.current.brushes, ...this.withNewTwin(brush, this.current.brushes)] });
     this.select(id);
     return brush;
   }

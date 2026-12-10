@@ -392,3 +392,27 @@ describe('free Walls (docs/plans/free-brushes.md, Stage 1)', () => {
     expect(meshes(root).length).toBeGreaterThan(0);
   });
 });
+
+describe('free Platforms (docs/plans/free-brushes.md, Stage 3)', () => {
+  it("draws a face lengthened at each end where another of its owner's faces turns off it, not where one runs on along its line", async () => {
+    const { mitreFace } = await import('./mapModel');
+    const f = (id: string, a: { x: number; z: number }, b: { x: number; z: number }) => ({ id, a, b, bottom: -1, top: 2 });
+    // An octagon's corner turns 45°: carried on 0.15 × tan(22.5°).
+    const w = f('WALL_p_s0', { x: 3, z: 0 }, { x: 7, z: 0 });
+    const faces = [w, f('WALL_p_f0', { x: 7, z: 0 }, { x: 10, z: 3 }), f('WALL_p_s1', { x: 0, z: 0 }, { x: 3, z: 0 })];
+    const [a, b] = mitreFace(w, faces, 0.3);
+    expect(a).toEqual({ x: 3, z: 0 });
+    expect(b.x).toBeCloseTo(7 + 0.15 * Math.tan(Math.PI / 8), 9);
+    expect(b.z).toBe(0);
+    // A small circle's short faces still turn.
+    const short = f('WALL_c_f0', { x: 0, z: 0 }, { x: 0.35, z: 0 });
+    const [, e] = mitreFace(short, [short, f('WALL_c_f1', { x: 0.35, z: 0 }, { x: 0.35 + 0.35 * Math.cos(Math.PI / 8), z: 0.35 * Math.sin(Math.PI / 8) })], 0.3);
+    expect(e.x).toBeGreaterThan(0.35 + 0.02);
+  });
+
+  it("builds the model of Stage 3's test map", async () => {
+    const { freePlatformsSource } = await import('../mapEditor/freePlatforms.testdata');
+    const root = modelOf(freePlatformsSource());
+    expect(meshes(root).length).toBeGreaterThan(0);
+  });
+});

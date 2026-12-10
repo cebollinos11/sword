@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { DraftMap } from '../map/compile';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { brushLook, groundOf, HAZARD_LOOKS, MAP_MODEL_ROOT, MATERIAL_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
-import { enclosureTop, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type WallBrush } from '../map/source';
+import { enclosureTop, isFree, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type WallBrush } from '../map/source';
 import type { Vec2 } from '../sim';
 import { stairCount, STEP_RISE, type WallSegment } from '../tuning';
 import { MeshBuckets } from './meshBuckets';
@@ -101,15 +101,7 @@ export function mitred(b: RailBrush | WallBrush, w: WallSegment, thick: number):
   const last = c.length - 1;
   /** The corner before `k` and after it, round a closed polyline. */
   const at = (k: number): Vec2 | null => (k >= 0 && k <= last ? c[k]! : !closed ? null : k < 0 ? c[last + k]! : c[k - last]!);
-  const reach = (p: Vec2 | null, q: Vec2, r: Vec2 | null): number => {
-    if (!p || !r) return 0;
-    const [ux, uz, lu] = [q.x - p.x, q.z - p.z, Math.hypot(q.x - p.x, q.z - p.z)];
-    const [vx, vz, lv] = [r.x - q.x, r.z - q.z, Math.hypot(r.x - q.x, r.z - q.z)];
-    const cos = (ux * vx + uz * vz) / (lu * lv);
-    const sin = Math.abs(ux * vz - uz * vx) / (lu * lv);
-    // tan(turn / 2), held short of a hairpin.
-    return (thick / 2) * Math.min(2, sin / Math.max(1e-3, 1 + cos));
-  };
+  const reach = (p: Vec2 | null, q: Vec2, r: Vec2 | null): number => mitreReach(p, q, r, thick);
   const p = c[n]!;
   const q = c[n + 1]!;
   const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
@@ -119,6 +111,47 @@ export function mitred(b: RailBrush | WallBrush, w: WallSegment, thick: number):
   return [
     { x: p.x - ux * back, z: p.z - uz * back },
     { x: q.x + ux * on, z: q.z + uz * on },
+  ];
+}
+
+/** How far (m) a box `thick` thick on the line p → q is carried on past q so it closes the outer corner with one on q → r: `thick / 2 × tan(turn / 2)`. */
+function mitreReach(p: Vec2 | null, q: Vec2, r: Vec2 | null, thick: number): number {
+  if (!p || !r) return 0;
+  const [ux, uz, lu] = [q.x - p.x, q.z - p.z, Math.hypot(q.x - p.x, q.z - p.z)];
+  const [vx, vz, lv] = [r.x - q.x, r.z - q.z, Math.hypot(r.x - q.x, r.z - q.z)];
+  const cos = (ux * vx + uz * vz) / (lu * lv);
+  const sin = Math.abs(ux * vz - uz * vx) / (lu * lv);
+  // tan(turn / 2), held short of a hairpin.
+  return (thick / 2) * Math.min(2, sin / Math.max(1e-3, 1 + cos));
+}
+
+/**
+ * The ends a face `w` (a Platform's side, a raised floor's: free Brushes, Stage 3) is drawn between, `thick` thick: each end where another
+ * of its owner's faces (`faces`) starts or ends, off its line, carried on by the mitre's reach, so two meeting at a slanted corner (an
+ * octagon's) close it outside. Render only, as `mitred`.
+ */
+export function mitreFace(w: WallSegment, faces: readonly WallSegment[], thick: number): [Vec2, Vec2] {
+  const near = (p: Vec2, q: Vec2) => Math.abs(p.x - q.x) < LEVEL_EPS && Math.abs(p.z - q.z) < LEVEL_EPS;
+  const on = (end: Vec2, from: Vec2): number => {
+    let most = 0;
+    for (const o of faces) {
+      if (o === w) continue;
+      const far = near(o.a, end) ? o.b : near(o.b, end) ? o.a : null;
+      if (!far) continue;
+      // In line (the sine of the turn, so a short face of a small circle still turns): no mitre.
+      const cross = (end.x - from.x) * (far.z - end.z) - (end.z - from.z) * (far.x - end.x);
+      if (Math.abs(cross) < 1e-4 * Math.hypot(end.x - from.x, end.z - from.z) * Math.hypot(far.x - end.x, far.z - end.z)) continue;
+      most = Math.max(most, mitreReach(from, end, far, thick));
+    }
+    return most;
+  };
+  const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z) || 1;
+  const [ux, uz] = [(w.b.x - w.a.x) / len, (w.b.z - w.a.z) / len];
+  const back = on(w.a, w.b);
+  const ahead = on(w.b, w.a);
+  return [
+    { x: w.a.x - ux * back, z: w.a.z - uz * back },
+    { x: w.b.x + ux * ahead, z: w.b.z + uz * ahead },
   ];
 }
 
@@ -407,6 +440,15 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       shaded.push({ a: p.a, b: p.b, bottom: p.bottom, top: p.top ?? top, thick });
     }
   };
+  // Each Brush's Walls, for the mitre where a free Brush's faces meet (`mitreFace`).
+  const facesOf = new Map<string, WallSegment[]>();
+  const slantedFaces = new Set<string>();
+  map.walls.forEach((w, i) => {
+    if (w.a.x !== w.b.x && w.a.z !== w.b.z) slantedFaces.add(draft.wallBrush[i]!);
+    const list = facesOf.get(draft.wallBrush[i]!);
+    if (list) list.push(w);
+    else facesOf.set(draft.wallBrush[i]!, [w]);
+  });
   map.walls.forEach((w, i) => {
     const id = draft.wallBrush[i]!;
     const owner = brushes.get(id);
@@ -430,6 +472,13 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     if ((owner.kind === 'wall' || owner.kind === 'rail') && owner.via !== undefined) {
       // A polyline's leg, lengthened at each corner it turns at so the outer corner closes.
       const [a, b] = mitred(owner, w, thick);
+      wall(lookOf(id), a, b, w.bottom, w.top, thick, seeThrough);
+      return;
+    }
+    if (owner.kind !== 'wall' && owner.kind !== 'rail' && owner.kind !== 'enclosure' && (isFree(owner) || slantedFaces.has(id))) {
+      // A face of a free Brush, or of one with a face off the axes (a rect Platform a free Hole bites): mitred where it meets another of its
+      // owner's faces, both of the two at a corner, so it closes.
+      const [a, b] = mitreFace(w, facesOf.get(id) ?? [], thick);
       wall(lookOf(id), a, b, w.bottom, w.top, thick, seeThrough);
       return;
     }

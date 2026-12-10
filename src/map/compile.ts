@@ -38,10 +38,10 @@ import { TuningDataError } from '../tuning/validate';
 import { blockWalls } from '../sim/battlefield';
 import { surfaceHeight, surfacesAt } from '../sim/ground';
 import { walkCheck, type WalkReach } from '../sim/levels';
-import { DOOR_HEIGHT, enclosureTop, isFree, RAIL, segmentCorners, SIDES, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type RampBrush, type Rect, type Side } from './source';
+import { DOOR_HEIGHT, enclosureTop, isFree, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
 import { brushesTwin, inMirrorOrder } from './mirror';
-import { intersect } from './pieces';
-import { mergeVectorFaces, piecePoints, rectPoly, vectorPass, type Leg, type Piece, type VectorFace } from './vector';
+import { area2, inside, intersect, subtractRadial } from './pieces';
+import { mergeVectorFaces, piecePoints, platformSolid, rectPoly, vectorPass, type Leg, type Piece, type VectorFace } from './vector';
 
 /** Something the compiler noticed that the game accepts but the author likely did not mean. */
 export interface CompileWarning {
@@ -215,7 +215,8 @@ interface Faces {
  */
 export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'field' | 'deploy' | 'squad' | 'levels'>): DraftMap {
   const warnings: CompileWarning[] = [];
-  const { brushes, levels } = source;
+  const { levels } = source;
+  const brushes = vectorNeeded(source.brushes) ? freePlatforms(source.brushes) : source.brushes;
   const step = source.grid.step;
   const half = source.size / 2;
   if (source.size !== battle.field.size) throw new MapCompileError(`the map is ${source.size} m a side, but a Battle's field is ${battle.field.size} m`);
@@ -272,6 +273,23 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
   sharpCorners(arena, [...wallBrush, ...map.blocks.flatMap((b, k) => blockWalls(b).map(() => blockBrush[k]!))], battle.levels);
   return { map, warnings, surfaceBrush, wallBrush, blockBrush, arena };
 }
+
+/**
+ * Free Brushes, Stage 3: `brushes` with every rect Platform that a later free Hole at its top takes a part of made free (its outline its
+ * rect's corners), so the vector pass alone brings the ground back under that Hole (`platformSolid`), as `paint`'s hole masks do for a
+ * rect Hole. Only a source the vector pass compiles has a free Hole.
+ */
+function freePlatforms(brushes: readonly Brush[]): readonly Brush[] {
+  return brushes.map((b, k) => {
+    if (b.kind !== 'platform' || isFree(b)) return b;
+    const foot = rectPoly(b.rect);
+    const holed = brushes.some((h, m) => m > k && h.kind === 'hole' && isFree(h) && h.y === b.top && !!intersect(h.outline, foot));
+    return holed ? withOutline(b, foot) : b;
+  });
+}
+
+/** The height a free Brush lays its floor at: a Platform's top, else its `y`. */
+const floorY = (b: Brush): number => (b.kind === 'platform' ? b.top : (b as { y: number }).y);
 
 /** Whether a Wall or Rail is free: a polyline, or a segment off the axes. */
 const freeSegment = (b: Brush): boolean => (b.kind === 'wall' || b.kind === 'rail') && (b.via !== undefined || (b.a.x !== b.b.x && b.a.z !== b.b.z));
@@ -459,6 +477,8 @@ function checkBrushes(brushes: readonly Brush[], levels: readonly number[]): voi
     if (r.kind !== 'ramp') return;
     brushes.forEach((b, m) => {
       if (m === k || !('rect' in b) || !overlaps(r.rect, b.rect)) return;
+      // A free Platform by its outline, not its bounds.
+      if (isFree(b) && !intersect(b.outline, rectPoly(r.rect))) return;
       if (b.kind === 'ramp' && m < k) throw new MapCompileError(`Ramps ${b.id} and ${r.id} overlap`, [b.id, r.id]);
       if (b.kind === 'block') throw new MapCompileError(`Block ${b.id} overlaps Ramp ${r.id}`, [b.id, r.id]);
       if (b.kind === 'platform' && b.top > r.lo + EPS) throw new MapCompileError(`Platform ${b.id} (top ${b.top}) stands through Ramp ${r.id} (from ${r.lo})`, [b.id, r.id]);
@@ -531,6 +551,7 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
         break;
       }
       case 'platform': {
+        if (isFree(b)) break;
         const l = levelOf.get(b.top)!;
         each(
           b.rect,
@@ -555,6 +576,15 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
     }
   });
   const deadlyOwner = (o: number) => brushes[o - 1]!.kind === 'hazard';
+  // Free Platforms (Stage 3), not painted: each one's solid (`platformSolid`), and whether one after Brush o - 1 takes away its floor at
+  // level l in cell c (read at the cell's middle), as the vector pass will.
+  const solids = brushes.map((f, q) => (f.kind === 'platform' && isFree(f) ? platformSolid(brushes, q) : null));
+  const anyFree = solids.some((ps) => ps !== null);
+  const gone = (c: number, l: number, o: number): boolean => {
+    if (!anyFree) return false;
+    const at = { x: g.xAt(c % N) + (g.xAt(1) - g.xAt(0)) / 2, z: g.zAt(Math.floor(c / N)) + (g.zAt(1) - g.zAt(0)) / 2 };
+    return solids.some((ps, q) => !!ps && q > o - 1 && levels[l]! <= (brushes[q] as PlatformBrush).top + EPS && ps.some((p) => inside(p, at)));
+  };
   // A Ramp's wedge and a Block are solid whatever order they come in: they cut out the floors under them after every Brush is painted.
   const block = new Uint8Array(N * N);
   brushes.forEach((b, k) => {
@@ -571,19 +601,28 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
     let lowest = room ? room.y : Infinity;
     if (!room)
       each(b.rect, k, (c) => {
-        for (let l = 0; l < levels.length; l++) if (own[l]![c]) lowest = Math.min(lowest, levels[l]!);
+        for (let l = 0; l < levels.length; l++) if (own[l]![c] && !gone(c, l, own[l]![c]!)) lowest = Math.min(lowest, levels[l]!);
       });
-    // The free floors over it, not painted, read by their outlines (the vector pass cuts them by its rect).
+    // The free floors over it, not painted, read by their outlines (a free Platform by its solid; the vector pass cuts them by its rect),
+    // less what a later Platform takes away at or under its top, as the vector pass does (an island's floor under a dais).
     const foot = rectPoly(b.rect);
-    const over = brushes.filter((f) => isFree(f) && f.kind !== 'hole' && intersect(f.outline, foot)) as (Brush & { y: number })[];
-    if (!room) for (const f of over) lowest = Math.min(lowest, f.y);
+    const over = brushes.filter((f, q) => {
+      if (!isFree(f) || f.kind === 'hole') return false;
+      let under = (solids[q] ?? [f.outline]).map((p) => intersect(p, foot)).filter((p): p is GroundPoint[] => p !== null);
+      brushes.forEach((o, m) => {
+        if (m > q && o.kind === 'platform' && o.top >= floorY(f) - EPS) for (const s of platformSolid(brushes, m)) under = under.flatMap((p) => subtractRadial(p, s));
+      });
+      return under.some((p) => Math.abs(area2(p)) > 1e-6);
+    });
+    if (!room) for (const f of over) lowest = Math.min(lowest, floorY(f));
     for (const f of over) {
-      if (room && f.y < room.y - EPS && f.kind !== 'hazard') throw new MapCompileError(`Block ${b.id} stands in Enclosure ${room.id} over ${f.id} (at ${f.y}): only deadly ground may lie under an Enclosure's floor beneath a Block (move the floor or the Block)`, [b.id, room.id, f.id]);
-      if (f.y > lowest + EPS && (!room || f.y < b.top - EPS)) throw new MapCompileError(`Block ${b.id} stands under ${f.id} (at ${f.y}): nothing may stand over a Block (make it a Platform)`, [b.id, f.id]);
+      const y = floorY(f);
+      if (room && y < room.y - EPS && f.kind !== 'hazard') throw new MapCompileError(`Block ${b.id} stands in Enclosure ${room.id} over ${f.id} (at ${y}): only deadly ground may lie under an Enclosure's floor beneath a Block (move the floor or the Block)`, [b.id, room.id, f.id]);
+      if (y > lowest + EPS && (!room || y < b.top - EPS)) throw new MapCompileError(`Block ${b.id} stands under ${f.id} (at ${y}): nothing may stand over a Block (make it a Platform)`, [b.id, f.id]);
     }
     each(b.rect, k, (c) => {
       for (let l = 0; l < levels.length; l++) {
-        const o = own[l]![c]!;
+        const o = own[l]![c]! && !gone(c, l, own[l]![c]!) ? own[l]![c]! : 0;
         // Under the Enclosure's own floor only deadly ground (the abyss of a Delver Hall) may be cut: the Block's Walls would stand from BLOCK_BOTTOM through any other floor.
         if (room && o && levels[l]! < room.y - EPS && !deadlyOwner(o)) throw new MapCompileError(`Block ${b.id} stands in Enclosure ${room.id} over ${brushes[o - 1]!.id} (at ${levels[l]}): only deadly ground may lie under an Enclosure's floor beneath a Block (move the floor or the Block)`, [b.id, room.id, brushes[o - 1]!.id]);
         if (o && levels[l]! > lowest + EPS && (!room || levels[l]! < b.top - EPS)) throw new MapCompileError(`Block ${b.id} stands under ${brushes[o - 1]!.id} (at ${levels[l]}): nothing may stand over a Block (make it a Platform)`, [b.id, brushes[o - 1]!.id]);

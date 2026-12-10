@@ -18,8 +18,8 @@
  *    floor to ceiling, with a doorway centred in each side `doors` names (its width, m). Two Enclosures edge to edge share one Wall, and a
  *    doorway in either opens through it; an Enclosure with two opposite doorways is a corridor.
  *
- * Free Brushes, Stage 2 (docs/plans/free-brushes.md): a Floor, Deck, Hazard or Hole may carry `outline` in place of `rect`, a convex polygon
- * whose corners lie on `VERTEX_STEP`; the parsed Brush keeps `rect` too, the outline's bounds, which the file leaves out.
+ * Free Brushes, Stage 2 (docs/plans/free-brushes.md): a Floor, Deck, Hazard or Hole (and a Platform, Stage 3) may carry `outline` in place
+ * of `rect`, a convex polygon whose corners lie on `VERTEX_STEP`; the parsed Brush keeps `rect` too, the outline's bounds, which the file leaves out.
  *
  * Stage 5, the look (render-only: none of it reaches the compiled map, nor the Tuning Data hash): each Brush that lays a floor or stands a
  * Wall may name a `material` from the Map Editor's palette (`MAP_MATERIALS`; absent, its kind's own, `look.ts`), and the optional `look`
@@ -126,7 +126,10 @@ export interface DeckBrush extends BrushBase {
 }
 export interface PlatformBrush extends BrushBase {
   readonly kind: 'platform';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 3): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly top: number;
 }
 export interface RampBrush extends BrushBase {
@@ -289,9 +292,9 @@ export function withCorners<B extends RailBrush | WallBrush>(b: B, corners: read
 /** The most corners an outline has (free Brushes, Stage 2): the unit-circle table's largest. */
 export const OUTLINE_CAP = 24;
 
-/** The Brushes that may be free (carry an `outline`) in Stage 2. */
-export type OutlineBrush = FloorBrush | DeckBrush | HazardBrush | HoleBrush;
-export const OUTLINE_KINDS: readonly BrushKind[] = ['floor', 'deck', 'hazard', 'hole'];
+/** The Brushes that may be free (carry an `outline`): a Floor, Deck, Hazard or Hole (Stage 2), a Platform (Stage 3). */
+export type OutlineBrush = FloorBrush | DeckBrush | HazardBrush | HoleBrush | PlatformBrush;
+export const OUTLINE_KINDS: readonly BrushKind[] = ['floor', 'deck', 'hazard', 'hole', 'platform'];
 
 /** Whether `b` is a free Brush shaped by an outline. */
 export const isFree = (b: Brush): b is OutlineBrush & { readonly outline: readonly GroundPoint[] } => (b as { outline?: unknown }).outline !== undefined;
@@ -434,7 +437,7 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
   const at = `${where} (${id})`;
   const rect = () => parseRect(o.rect, `${at}.rect`, step, half);
   const lv = (key: string) => level(finiteNumber(o, key, at), `${at}.${key}`);
-  /** A Floor's, Deck's, Hazard's or Hole's shape: its `rect`, or its `outline` (free Brushes, Stage 2) and the bounds of it. */
+  /** A Floor's, Deck's, Hazard's, Hole's or Platform's shape: its `rect`, or its `outline` (free Brushes, Stages 2 and 3) and the bounds of it. */
   const area = (): { rect: Rect; outline?: GroundPoint[] } => {
     if (o.outline === undefined) return { rect: rect() };
     const corners = array(o.outline, `${at}.outline`).map((p, k) => parsePoint(p, `${at}.outline[${k}]`, VERTEX_STEP, half));
@@ -455,10 +458,9 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
     case 'hole':
       return { kind: o.kind, id, ...area(), y: lv('y') };
     case 'platform':
-    case 'block': {
-      const top = o.kind === 'platform' ? lv('top') : positiveNumber(o, 'top', at);
-      return { kind: o.kind, id, rect: rect(), top };
-    }
+      return { kind: 'platform', id, ...area(), top: lv('top') };
+    case 'block':
+      return { kind: 'block', id, rect: rect(), top: positiveNumber(o, 'top', at) };
     case 'hazard': {
       if (o.hazard !== 'lava' && o.hazard !== 'water' && o.hazard !== 'abyss') throw new TuningDataError(`${at}.hazard must be lava, water or abyss, got ${JSON.stringify(o.hazard)}`);
       return { kind: 'hazard', id, ...area(), y: lv('y'), hazard: o.hazard };

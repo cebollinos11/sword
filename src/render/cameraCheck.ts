@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import type { DraftMap } from '../map/compile';
 import type { Brush, MapSource } from '../map/source';
-import { segmentCorners } from '../map/source';
+import { isFree, segmentCorners } from '../map/source';
+import { inside } from '../map/pieces';
 import { CameraCollider } from './cameraCollider';
 import { cameraSolidsOf, mapModel } from './mapModel';
 import { placeThirdPersonCamera } from './thirdPersonCamera';
@@ -96,12 +97,24 @@ function standable(arena: ArenaGeometry, radius: number, x: number, y: number, z
   return true;
 }
 
-/** What a clip crosses: the Brush kind under the hit (a Ramp, Platform or Block whose rect holds it, a Wall whose line passes by) and whether the face is a side or a top. */
+/** What a clip crosses: the Brush kind under the hit (a Ramp, Platform or Block whose rect or outline holds it, a Wall whose line passes by) and whether the face is a side or a top. */
 function kindOf(brushes: readonly Brush[], corners: ArrayLike<number>, at: THREE.Vector3): string {
   const e1 = new THREE.Vector3(corners[3]! - corners[0]!, corners[4]! - corners[1]!, corners[5]! - corners[2]!);
   const e2 = new THREE.Vector3(corners[6]! - corners[0]!, corners[7]! - corners[1]!, corners[8]! - corners[2]!);
   const lie = Math.abs(e1.cross(e2).normalize().y) > 0.7 ? 'top or underside' : 'side';
-  const inRect = (b: Brush, m: number) => 'rect' in b && at.x >= b.rect.x0 - m && at.x <= b.rect.x1 + m && at.z >= b.rect.z0 - m && at.z <= b.rect.z1 + m;
+  const inRect = (b: Brush, m: number) => {
+    if (!('rect' in b) || at.x < b.rect.x0 - m || at.x > b.rect.x1 + m || at.z < b.rect.z0 - m || at.z > b.rect.z1 + m) return false;
+    // A free Brush (an octagonal Platform) by its outline, within `m` of it, not its bounds.
+    if (!isFree(b)) return true;
+    const o = b.outline;
+    if (inside(o, { x: at.x, z: at.z })) return true;
+    return o.some((p, k) => {
+      const q = o[(k + 1) % o.length]!;
+      const L2 = (q.x - p.x) ** 2 + (q.z - p.z) ** 2 || 1;
+      const u = Math.max(0, Math.min(1, ((at.x - p.x) * (q.x - p.x) + (at.z - p.z) * (q.z - p.z)) / L2));
+      return Math.hypot(at.x - p.x - u * (q.x - p.x), at.z - p.z - u * (q.z - p.z)) <= m;
+    });
+  };
   for (const kind of ['ramp', 'platform', 'block'] as const) if (brushes.some((b) => b.kind === kind && inRect(b, 0.35))) return `${kind} ${lie}`;
   const nearLine = (b: Brush) => {
     if (b.kind !== 'wall') return false;

@@ -5,7 +5,8 @@
  *
  *  1. Each raster rectangle becomes a **piece**: a convex polygon at a level, owned by its Brush.
  *  2. The free Brushes in paint order: one at place k at level y cuts radially (`subtractRadial`) every piece at y owned by a Brush before
- *     it, then lays its outline (a Hole lays nothing), itself cut by every later rect Brush that lays floor or a Hole at y or a Platform over
+ *     it (a Platform every piece at or under its top, but under a later Hole at its top: Stage 3), then lays its outline (a Hole lays
+ *     nothing; a Platform its solid, `platformSolid`), itself cut by every later rect Brush that lays floor or a Hole at y or a Platform over
  *     y, and by every Ramp whose wedge holds y and every Block, whatever their order (the raster's `cutBelow`).
  *  3. **Free-standing Walls cut the floor**: each leg of a Wall or Rail splits along its line every piece at a level it stands over whose
  *     inside it crosses, so the leg lies on Walk Surface edges, where the navmesh's portal probe sees it.
@@ -14,7 +15,7 @@
  *
  * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
  */
-import { enclosureTop, isFree, SIDES, type Brush, type EnclosureBrush, type RampBrush, type Rect, type Side } from './source';
+import { enclosureTop, isFree, SIDES, type Brush, type EnclosureBrush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
 import { area2, crosses, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
 import type { CompileWarning } from './compile';
 
@@ -127,6 +128,22 @@ function overlapOnLine(u: Pt, v: Pt, p: Pt, q: Pt): number {
   return Math.max(0, Math.min(len, s1) - Math.max(0, s0));
 }
 
+/** The shapes of the Holes after Brush k at its top (a Platform's), in order. */
+const laterHoles = (brushes: readonly Brush[], k: number): Pt[][] => {
+  const top = (brushes[k] as PlatformBrush).top;
+  return brushes.flatMap((h, m) => (m > k && h.kind === 'hole' && h.y === top ? [polyOf(h)] : []));
+};
+
+/**
+ * What Platform k stands as, seen from above: its shape less every later Hole at its top, which takes it away wholly there (the floors
+ * under it stay, so a pit through it reaches them), as `paint`'s hole masks do for a rect one. Convex pieces.
+ */
+export function platformSolid(brushes: readonly Brush[], k: number): Pt[][] {
+  let solid: Pt[][] = [polyOf(brushes[k]!)];
+  for (const h of laterHoles(brushes, k)) solid = solid.flatMap((q) => subtractRadial(q, h));
+  return solid;
+}
+
 /** The Enclosure a Block stands in to its ceiling (a Hall's pillar), as `paint` finds it. */
 function blockRoom(brushes: readonly Brush[], levels: readonly number[], b: Extract<Brush, { kind: 'block' }>): EnclosureBrush | undefined {
   return brushes.find((e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + EPS && e.rect.z0 <= b.rect.z0 + EPS && e.rect.x1 >= b.rect.x1 - EPS && e.rect.z1 >= b.rect.z1 - EPS && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= EPS) as EnclosureBrush | undefined;
@@ -143,28 +160,40 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
   // 2. The free Brushes in paint order.
   brushes.forEach((b, k) => {
     if (!isFree(b)) return;
-    const y = b.y;
+    const platform = b.kind === 'platform';
+    const y = platform ? b.top : b.y;
     const l = levelOf(y);
     const out = b.outline;
+    // A Platform takes away every floor before it at or under its top, but under a later Hole at its top (`platformSolid`): there the
+    // piece's part inside it is put back, less the Holes before that one (so two Holes that overlap put it back once).
+    const holes = platform ? laterHoles(brushes, k) : [];
     let took = false;
     const next: Piece[] = [];
     for (const p of pieces) {
-      if (p.l !== l || p.owner >= k || !intersect(p.poly, out)) {
+      if ((platform ? levels[p.l]! > y + EPS : p.l !== l) || p.owner >= k || !intersect(p.poly, out)) {
         next.push(p);
         continue;
       }
-      const o = brushes[p.owner]!;
-      if (b.kind === 'hole' && o.kind === 'platform') refuse(`free Hole ${b.id} takes away Platform ${o.id}'s top: until Stage 3, only a rect Hole does (it brings the ground back under it)`, [o.id, b.id]);
       took = true;
-      for (const q of subtractRadial(p.poly, out)) next.push({ poly: q, l, owner: p.owner });
+      for (const q of subtractRadial(p.poly, out)) next.push({ poly: q, l: p.l, owner: p.owner });
+      const under = intersect(p.poly, out);
+      holes.forEach((h, j) => {
+        let back: Pt[][] = [];
+        const first = under && intersect(under, h);
+        if (first) back = [first];
+        for (let i = 0; i < j; i++) back = back.flatMap((q) => subtractRadial(q, holes[i]!));
+        for (const q of back) next.push({ poly: q, l: p.l, owner: p.owner });
+      });
     }
     pieces = next;
     if (b.kind === 'hole') {
+      // A Platform before it at this level was laid without it (its solid leaves it out): it took that Platform's top.
+      took ||= brushes.some((o, m) => m < k && o.kind === 'platform' && o.top === y && !!intersect(polyOf(o), out));
       if (!took) warnings.push({ message: `Hole ${b.id} takes nothing away: no Brush before it lays floor at ${y} under it`, brush: b.id });
       return;
     }
-    // Its outline, less what later rect Brushes and every Ramp and Block take from it.
-    let own: Pt[][] = [[...out]];
+    // Its outline (a Platform's solid), less what later rect Brushes and every Ramp and Block take from it.
+    let own: Pt[][] = platform ? platformSolid(brushes, k) : [[...out]];
     brushes.forEach((c, m) => {
       if (isFree(c)) return;
       let cuts = false;
@@ -174,12 +203,7 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
         cuts = !room || y < c.top - EPS;
       } else if (m > k && c.kind === 'platform' && c.top > y - EPS) {
         // A Platform takes away what is under it but where a later Hole takes its top away (`paint` lays none of it there).
-        let solid: Pt[][] = [rectPoly(c.rect)];
-        for (let h = m + 1; h < brushes.length; h++) {
-          const hole = brushes[h]!;
-          if (hole.kind === 'hole' && !isFree(hole) && hole.y === c.top) solid = solid.flatMap((q) => subtractRadial(q, rectPoly(hole.rect)));
-        }
-        for (const q of solid) own = own.flatMap((o) => subtractRadial(o, q));
+        for (const q of platformSolid(brushes, m)) own = own.flatMap((o) => subtractRadial(o, q));
         return;
       } else if (m > k) cuts = (c.kind === 'hole' && c.y === y) || inp.floorLevels(c).includes(y);
       if (cuts) own = own.flatMap((p) => subtractRadial(p, rectPoly((c as { rect: Rect }).rect)));

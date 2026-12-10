@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b and 2 done (2026-12-10).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2 and 3 done (2026-12-10).
 
 ## Progress
 Part A, the compiler and editor:
@@ -8,7 +8,7 @@ Part A, the compiler and editor:
 - [x] Stage 1: free Walls and Rails (polylines and arcs); Walk the AI round free-standing Walls left open (see its Result)
 - [x] Stage 1b: the camera (collider from the drawn model, a lookup grid, several rays, the near Fighter faded)
 - [x] Stage 2: polygon floors (Floor, Deck, Hazard, Hole), and free-standing Walls cut the floor
-- [ ] Stage 3: polygon Platforms and the faces along slanted edges
+- [x] Stage 3: polygon Platforms and the faces along slanted edges
 - [ ] Stage 4: free Ramps (rotated and curved)
 
 Part B, free features inside rectangular Halls (Level 1):
@@ -344,6 +344,27 @@ Done 2026-12-10. Every existing source compiles to the same bytes (the golden De
 - `outline` on Platform: its top is a piece at its level, it cuts the floors under it, and faces stand along its slanted sides. The boundary walk wherever free pieces meet rect pieces and each other.
 - Render: Platform sides and Deck slab edges along slanted lines.
 - **Done**: an octagonal Platform, a raised diagonal causeway and a stepped round dais pass the checks and Walk the AI. No body walks under a raised edge (a test for each free-against-rect case).
+
+#### Design
+- **`outline` on Platform**, as on the Stage 2 kinds: parsed, written, turned half round, shifted, moved and turned in the editor the same way (`OutlineBrush`, `OUTLINE_KINDS` gain Platform). A drawn room still refuses it (Stage 5).
+- **What a Platform is, kept.** In the raster a Platform takes away every floor laid before it under its top (at its top too), and lays its top; a later Hole at its top takes the Platform away wholly there, so the ground under it comes back (a pit through a dais). The vector pass does the same with polygons: a free Platform's **solid** is its outline less every later Hole at its top (rect or free; `platformSolid`). At place k it cuts radially every piece at or under its top owned by a Brush before it, and puts back the part of that piece under each later Hole (the piece ∩ outline ∩ Hole, less the Holes before that one), then lays its solid as its top, cut by later Brushes as a free floor is (`own`).
+- **A rect Platform with a free Hole later at its top becomes free** before painting (`freePlatforms`, `compile.ts`: its outline its rect's corners), so the hole's ground-back rule is the vector pass's alone, and Stage 2's refusal goes. Only a source the vector pass compiles has a free Hole, so no other source changes.
+- **A free Hole's "takes nothing away"** also reads the earlier Platforms at its level (it took their top when they were laid).
+- **The checks that read rects read the outline**: a Platform through a Ramp (`checkBrushes`), and the Block rules (`paint`): a Block over a free Platform stands on its top, and the floors a free Platform takes away under its solid are not under the Block (read at each cell's middle).
+- **Faces.** Nothing new in the pass: `pieceFaces` already stands a face owned by the higher floor along any piece edge, slanted or not, wherever free and rect pieces meet. Stage 3 tests it on every pairing (a free Platform on a rect Floor and on a free Floor, a rect Platform on a free Floor, a free Platform over a rect one, a stepped dais, a pit through a free Platform and through a rect one): **no raised edge without a Wall** (`raisedEdges`, a test helper: every Walk Surface edge, every 0.25 m, looked across; a floor beyond higher by more than a step and lower than a body's height, with none within a step, must have a Wall on the edge that a body there meets).
+- **Render.** A face is a box 0.3 m thick centred on its line, so two meeting at a slanted corner leave a notch outside. A face owned by a free Brush, or off the axes, is lengthened at each end it shares with another of its owner's faces by the mitre's reach (`mitreFace`, as `mitred` does a polyline's legs). A Deck's slab edges already follow its pieces (Stage 2).
+- **Editor.** The Shape folder lays a Platform too (its top the level over the one edited, a level added when there is none, as the Platform tool's); the 15°-step turn and the right-click Turn by take a Platform.
+- **Test map** (`freePlatforms.testdata.ts`): an octagonal Platform at 2 m reached by a Ramp, a raised diagonal causeway at 1 m between two rect Platforms (a parallelogram at 45°, 4.2 m across), a stepped round dais (16-sided Platforms at 0.25, 0.5 and 0.75 m, walked up), a free Platform with a rect notch to the ground and a rect Platform with a free one. `freePlatforms.test.ts`: parse, the solid and the Holes, the Ramp and Block rules, `raisedEdges` on each pairing, the checks, the navmesh probe and Walk the AI (byte-identity stays `freeFloors.test.ts`'s: no existing source enters the vector pass).
+
+### Result
+Done 2026-12-10. Every existing source compiles to the same bytes: a free Platform, like any outline, is only met by the vector pass, which no existing source enters (`freeFloors.test.ts`).
+- **Source**: `outline` on Platform (`OutlineBrush`, `OUTLINE_KINDS`); parsed, written, turned and shifted as the Stage 2 kinds.
+- **Compiler**: `platformSolid` (`vector.ts`): a Platform's shape less every later Hole at its top. A free Platform cuts the pieces at or under its top owned by earlier Brushes, puts back their part under each later Hole, and lays its solid. `freePlatforms` (`compile.ts`) makes a rect Platform free when a later free Hole bites its top, so Stage 2's refusal is gone. A free Hole that bit an earlier Platform no longer warns "takes nothing away". The Ramp overlap check reads a free Platform's outline; the Block rules read its solid (a Block stands on its top; the floors it takes away under itself, painted or free, are not under the Block).
+- **Faces**: nothing new in `pieceFaces`. `raisedEdges` (the test's) finds no raised edge without a Wall on any pairing: a free Platform on a rect Floor and on a free one (an island in lava, across its slanted edge too), a rect Platform on a free Floor, a free Platform over and under a rect one, a free Deck beside and over a free Platform, and the test map.
+- **Render**: `mitreFace` (`mapModel.ts`) lengthens a face at each end where another of its owner's faces turns off it, for a free Brush and for any Brush with a slanted face (a rect Platform a free Hole bites). The camera check names a free Brush by its outline, not its bounds.
+- **Editor**: the Shape folder lays a Platform (its top as the Platform tool's, a level added on a map of one), and Turn by takes a Platform. Checked in the browser: an octagonal Platform laid, drawn raised in 3D, no console errors.
+- **Test map**: the causeway's Platforms are as wide as its ends: a Platform's side running on past the causeway made a 45° corner, which the sharp-corner rule rightly refused. Every Wall stands off the Crowd's 4 m dots (the centre check). It compiles with no warning, passes every check, and the navmesh probe and Walk the AI reach every target (the octagon, the causeway, the far Platform, the dais's top, each notch).
+- `npm run typecheck` and `npm test` clean; `npm run camera-check`: 60 Floors, none with a clip deeper than 0.1 m (unchanged, 130 notes).
 
 ### Stage 4: free Ramps
 - **Rotated Ramp**: one planar quad at any angle. **Curved Ramp**: centre, inner and outer radius, from-angle, to-angle, `lo`, `hi` and segments, saved as corners with the settings beside them; each slice two triangles.

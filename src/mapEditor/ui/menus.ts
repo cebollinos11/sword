@@ -277,8 +277,8 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
         },
       );
     }
-    // A Floor's, Deck's, Hazard's or Hole's turn by 15° steps (free Brushes, Stage 2): a rectangle becomes an outline.
-    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard')
+    // A Floor's, Deck's, Hazard's, Hole's or Platform's turn by 15° steps (free Brushes, Stages 2 and 3): a rectangle becomes an outline.
+    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard' || b.kind === 'platform')
       items.push({ label: 'Turn by', submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnFree(b.id, d))) });
     // Its level, for the kinds that stand at one.
     if ('y' in b && b.kind !== 'rail' && b.kind !== 'enclosure') items.push({ label: 'Level', submenu: levels.map((y) => act(levelLabel(y), () => session.replaceBrush(b.id, { ...b, y }), { checked: b.y === y })) });

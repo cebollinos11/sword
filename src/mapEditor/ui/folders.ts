@@ -107,7 +107,12 @@ function shapeFromProps(kind: BrushKind, p: BrushProps): Brush {
       const was = cornersBounds(p.outline);
       return withOutline(shape, p.outline.map((q) => ({ x: q.x + p.x0 - was.x0, z: q.z + p.z0 - was.z0 })));
     }
-    case 'platform':
+    case 'platform': {
+      const shape = { kind, id: p.id, rect, top: p.top };
+      if (!p.outline) return shape;
+      const was = cornersBounds(p.outline);
+      return withOutline(shape, p.outline.map((q) => ({ x: q.x + p.x0 - was.x0, z: q.z + p.z0 - was.z0 })));
+    }
     case 'block':
       return { kind, id: p.id, rect, top: p.top };
     case 'ramp': {
@@ -511,7 +516,7 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
 
   // --- The Polygon, Octagon and Circle tools (free Brushes, Stage 2): what they lay ---
   const shapeFolder = pane.addFolder({ title: 'Shape tools', expanded: false });
-  shapeFolder.addBinding(view.shape, 'lays', { label: 'lays a', options: { Floor: 'floor', Deck: 'deck', 'Hazard (lava)': 'hazard', Hole: 'hole', 'Lava pool': 'lava' } satisfies Record<string, OutlineLays> });
+  shapeFolder.addBinding(view.shape, 'lays', { label: 'lays a', options: { Floor: 'floor', Deck: 'deck', 'Hazard (lava)': 'hazard', Hole: 'hole', Platform: 'platform', 'Lava pool': 'lava' } satisfies Record<string, OutlineLays> });
   shapeFolder.addBinding(view.shape, 'sides', { label: 'circle sides', min: CIRCLE_SIDES_MIN, max: CIRCLE_SIDES_CAP, step: 1 });
   shapeFolder.addButton({ title: 'Polygon (G: click its corners)' }).on('click', () => setTool('polygon'));
   shapeFolder.addButton({ title: 'Octagon (N: drag out its box)' }).on('click', () => setTool('octagon'));
