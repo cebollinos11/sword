@@ -48,12 +48,10 @@ export const TROOP_CHOICE_CSS = `
 .battle-troop-throwable { display: inline-flex; width: 1.3rem; height: 1.3rem; }
 .battle-troop-throwable svg { width: 100%; height: 100%; }
 .battle-troop-hp { color: #e86a5a; }
-.battle-troops-pick { display: flex; align-items: center; gap: 0.5rem; font-size: 1.1rem; }
+.battle-troops-pick { background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; font-size: 1.1rem; cursor: pointer; padding: 0.15rem 0.7rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
 .battle-troops-pick[hidden] { display: none; }
-.battle-troops-pick button { background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; cursor: pointer; padding: 0.1rem 0.5rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
-.battle-troops-pick-label { min-width: 14rem; text-align: center; }
-.battle-troops-pick.chosen .battle-troops-pick-label { color: #e8c547; }
-.battle-troops-pick.seen .battle-troops-pick-label { color: #e86a5a; }
+.battle-troops-pick.chosen { color: #e8c547; }
+.battle-troops-pick.seen { color: #e86a5a; }
 .battle-troop.chosen { border-color: #e8c547; box-shadow: inset var(--px) var(--px) 0 #e8c547; }
 .battle-troop.chosen .battle-troop-key { color: #e8c547; }
 .battle-troop.none { opacity: 0.45; }
@@ -67,11 +65,10 @@ export class TroopChoice {
   private drawn = '';
   /** A card was clicked or tapped: the value it asks for. */
   onPick: (troop: number) => void = () => {};
-  /** The picker's ◀ or ▶ was clicked or tapped: -1 or 1. */
-  onStep: (step: -1 | 1) => void = () => {};
-  /** The picker under the cards (a Delver traitor's choice of the very Soldier): ◀, its line, ▶; hidden until `drawPick`. */
-  private readonly pick = document.createElement('div');
-  private readonly pickLabel = document.createElement('span');
+  /** The line under the cards was clicked or tapped (a Delver traitor's: it opens the Floor Map, where it picks the very Soldier). */
+  onOpenMap: () => void = () => {};
+  /** The line under the cards (a Delver traitor's choice of the very Soldier); hidden until `drawPick`. */
+  private readonly pick = document.createElement('button');
 
   constructor(title: string) {
     this.root.className = 'battle-troops';
@@ -81,24 +78,17 @@ export class TroopChoice {
     head.textContent = title;
     this.row.className = 'battle-troops-row';
     this.pick.className = 'battle-troops-pick';
+    this.pick.type = 'button';
     this.pick.hidden = true;
-    this.pickLabel.className = 'battle-troops-pick-label';
-    const arrow = (text: string, step: -1 | 1) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = text;
-      b.addEventListener('click', () => this.onStep(step));
-      return b;
-    };
-    this.pick.append(arrow('◀ Q', -1), this.pickLabel, arrow('E ▶', 1));
+    this.pick.addEventListener('click', () => this.onOpenMap());
     this.root.append(head, this.row, this.pick);
   }
 
-  /** Show the picker's line (null: hide it), marked as a Soldier chosen (`chosen`) or one the party sees (`seen`). */
+  /** Show the line under the cards (null: hide it), marked as a Soldier chosen (`chosen`) or one chosen that the party sees (`seen`). */
   drawPick(line: string | null, state: 'none' | 'chosen' | 'seen' = 'none'): void {
     this.pick.hidden = line === null;
     if (line === null) return;
-    if (this.pickLabel.textContent !== line) this.pickLabel.textContent = line;
+    if (this.pick.textContent !== line) this.pick.textContent = line;
     this.pick.classList.toggle('chosen', state === 'chosen');
     this.pick.classList.toggle('seen', state === 'seen');
   }

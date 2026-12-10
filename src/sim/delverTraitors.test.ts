@@ -13,7 +13,7 @@ import { BOSS, CHASE } from './warband';
 import { promotedFighter } from './bubble';
 import { soldierSize } from './crowd';
 import { traitorWatchLine } from '../play/hud';
-import { traitorSoldierPick } from '../play/traitorChoice';
+import { traitorSoldierPick } from '../play/traitorMap';
 
 const base = flatFloors(loadTuningData());
 /** One tier of two short flat Floors; a traitor waits 1 s, then 1.5 s, at most 2 s. */
