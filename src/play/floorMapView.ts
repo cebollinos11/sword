@@ -3,7 +3,7 @@
  * Passages inked on parchment (issue #162), the special Halls' names and the party's arrows. Render only; it reads the Match and changes nothing in it.
  */
 import type { MatchState } from '../sim';
-import type { TuningData } from '../tuning';
+import { TROOP_RARITIES, type TroopRarity, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { delverMapFrame, delverMapLayout, delverMapStatus, viewReveal, type DelverMapLayout } from './floorMap';
 import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapSoldier } from './traitorMap';
@@ -24,6 +24,10 @@ export const FLOOR_MAP_CSS = `
 .floor-map-board.delver canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .floor-map-hint { font-size: 1.2rem; opacity: 0.7; }
 .floor-map-board.picking { cursor: crosshair; }
+.floor-map-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 1rem; font-size: 1.1rem; opacity: 0.85; }
+.floor-map-legend[hidden] { display: none; }
+.floor-map-legend span { display: inline-flex; align-items: center; gap: 0.2rem; }
+.floor-map-dot { display: inline-block; box-sizing: border-box; border: 2px solid; }
 .hud-map { pointer-events: auto; position: absolute; left: calc(50% + 2rem); bottom: max(0.8rem, env(safe-area-inset-bottom)); width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; opacity: 0.85; }
 .hud-map[hidden] { display: none; }
 @media (pointer: fine) { .hud-map { display: none; } }
@@ -39,6 +43,8 @@ export class FloorMapView {
   /** The local Player's Fighter (the white arrow of a Delver Run's map); -1 until `setMe`. */
   private me = -1;
   private readonly hint = document.createElement('div');
+  /** What a watching traitor's dots mean (`soldierLegend`), shown while it picks. */
+  private readonly legend = soldierLegend();
   /** A watching traitor's Soldiers (`traitorMapSoldiers`), drawn over the map on their own canvas, and what they were drawn for. */
   private soldiers: MapSoldier[] = [];
   private readonly soldierLayer = document.createElement('canvas');
@@ -59,7 +65,8 @@ export class FloorMapView {
     this.hint.className = 'floor-map-hint';
     this.hint.textContent = CLOSE_HINT;
     this.soldierLayer.width = this.soldierLayer.height = DELVER_MAP_PIXELS;
-    this.el.append(this.title, this.board, this.hint);
+    this.legend.hidden = true;
+    this.el.append(this.title, this.board, this.legend, this.hint);
     this.el.addEventListener('click', (e) => {
       // A watching traitor's click on the board picks a Soldier; it never closes the map.
       if (this.soldiers.length > 0 && this.board.contains(e.target as Node)) return this.clickBoard(e);
@@ -103,11 +110,13 @@ export class FloorMapView {
     const picking = this.soldiers.length > 0;
     this.board.classList.toggle('picking', picking);
     const over = this.soldiers.find((m) => m.soldier === this.hovered);
-    const hint = !picking ? CLOSE_HINT : over ? `${over.name} · ${over.maxHp} HP${over.state === 'chosen' ? ' · chosen' : ''}` : PICK_HINT;
+    this.legend.hidden = !picking;
+    const status = over?.state === 'chosen' ? ' · chosen' : over?.state === 'seen' || over?.state === 'lost' ? " · can't take now" : '';
+    const hint = !picking ? CLOSE_HINT : over ? `${over.name} · ${over.rarity} · ${over.maxHp} HP${status}` : PICK_HINT;
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
     if (picking && this.soldierLayer.parentElement !== this.board) this.board.append(this.soldierLayer);
     this.soldierLayer.hidden = !picking;
-    const key = JSON.stringify(this.soldiers.map((m) => [m.soldier, Math.round(m.bx * DELVER_MAP_PIXELS), Math.round(m.by * DELVER_MAP_PIXELS), m.state]));
+    const key = JSON.stringify(this.soldiers.map((m) => [m.soldier, Math.round(m.bx * DELVER_MAP_PIXELS), Math.round(m.by * DELVER_MAP_PIXELS), m.state, m.rarity, m.size]));
     if (key === this.soldiersDrawn) return;
     this.soldiersDrawn = key;
     paintSoldiers(this.soldierLayer, this.soldiers);
@@ -148,20 +157,26 @@ export class FloorMapView {
 export const DELVER_MAP_PIXELS = 240;
 
 const CLOSE_HINT = 'M or tap to close';
-const PICK_HINT = 'Click a red enemy to take it over next · M or tap outside to close';
+const PICK_HINT = 'Click an enemy to take it over next · M or tap outside to close';
 /** How near (a share of the board's side) a click must land to a Soldier's dot to pick it (the nearest within it). */
 const PICK_RADIUS = 0.03;
-/** The spacing (a share of the board's side) of the grid a group of close Soldiers' dots is spread into: a dot's side and its outline, and a pixel clear. */
-const SPREAD_GAP = 9 / DELVER_MAP_PIXELS;
-/** A Soldier's dot by its state: fill, outline and half its side (board pixels). */
-const SOLDIER_DOT: Readonly<Record<MapSoldier['state'], { fill: string; half: number }>> = {
-  free: { fill: '#d8352a', half: 2 },
-  chosen: { fill: '#e8c547', half: 2 },
-  seen: { fill: '#9a7a52', half: 1 },
-  lost: { fill: '#9a7a52', half: 2 },
-};
+/** The spacing (a share of the board's side) of the grid a group of close Soldiers' dots is spread into: the biggest dot, its outline and the chosen ring, and a pixel clear. */
+const SPREAD_GAP = 11 / DELVER_MAP_PIXELS;
+/** A Soldier's dot colour by its type's Troop Rarity: common the enemy's red, uncommon blue, rare purple (no green beside the red, no gold: the chosen ring's). */
+export const RARITY_DOT: Readonly<Record<TroopRarity, string>> = { common: '#d8352a', uncommon: '#3f86e0', rare: '#a24fd6' };
+/** Half a dot's side (board pixels) by its max HP's size (`hpSizes`): 3, 5 and 7 pixels across. */
+const DOT_HALF = [1, 2, 3] as const;
+/** The ring round the chosen Soldier's dot. */
+const CHOSEN_RING = '#e8c547';
+/** The legend's dots for size alone (no Troop Rarity): a light grey. */
+const SIZE_SWATCH = '#c8c8c8';
+/** The parchment a hollow dot (one it cannot take now) shows inside its outline. */
+const HOLLOW = '#ead9b0';
 
-/** A watching traitor's Soldiers painted on `canvas` (cleared first): square ink-ringed dots, the chosen one last, ringed in gold. */
+/**
+ * A watching traitor's Soldiers painted on `canvas` (cleared first): square ink-outlined dots, coloured by Troop Rarity and sized by max HP;
+ * filled where it may take one, hollow (and faint) where it may not now; the chosen one last, ringed in gold.
+ */
 function paintSoldiers(canvas: HTMLCanvasElement, soldiers: readonly MapSoldier[]): void {
   const g = canvas.getContext('2d');
   if (!g) return;
@@ -169,20 +184,56 @@ function paintSoldiers(canvas: HTMLCanvasElement, soldiers: readonly MapSoldier[
   g.clearRect(0, 0, n, canvas.height);
   const order = { seen: 0, lost: 1, free: 2, chosen: 3 } as const;
   for (const m of [...soldiers].sort((a, b) => order[a.state] - order[b.state])) {
-    const { fill, half } = SOLDIER_DOT[m.state];
+    const half = DOT_HALF[m.size];
+    const fill = RARITY_DOT[m.rarity];
+    const hollow = m.state === 'seen' || m.state === 'lost';
     const x = Math.round(m.bx * n);
     const y = Math.round(m.by * n);
+    g.globalAlpha = hollow ? 0.7 : 1;
     g.fillStyle = INK;
     g.fillRect(x - half - 1, y - half - 1, 2 * half + 3, 2 * half + 3);
     g.fillStyle = fill;
     g.fillRect(x - half, y - half, 2 * half + 1, 2 * half + 1);
-    if (m.state === 'chosen' || m.state === 'lost') {
-      // A ring round it, just outside its outline (within a spread grid's spacing, so it hides no neighbour).
-      g.strokeStyle = fill;
-      g.lineWidth = 1;
-      g.strokeRect(x - half - 1.5, y - half - 1.5, 2 * half + 4, 2 * half + 4);
+    // Hollow: its colour a pixel's outline, parchment within (a 3-pixel dot keeps a parchment pixel at its heart).
+    if (hollow) {
+      g.fillStyle = HOLLOW;
+      const inner = Math.max(0, half - 1);
+      g.fillRect(x - inner, y - inner, 2 * inner + 1, 2 * inner + 1);
     }
+    if (m.state === 'chosen' || m.state === 'lost') {
+      // A ring two pixels thick round it, just outside its outline (within a spread grid's spacing, so it hides no neighbour).
+      g.strokeStyle = CHOSEN_RING;
+      g.lineWidth = 2;
+      g.strokeRect(x - half - 2, y - half - 2, 2 * half + 5, 2 * half + 5);
+    }
+    g.globalAlpha = 1;
   }
+}
+
+/** The legend under a watching traitor's map: a dot per Troop Rarity, then what size and a hollow dot say. */
+function soldierLegend(): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'floor-map-legend';
+  const dot = (colour: string, hollow = false, px = 0.7, border = hollow ? colour : INK) => {
+    const d = document.createElement('span');
+    d.className = 'floor-map-dot';
+    d.style.width = d.style.height = `${px}rem`;
+    d.style.background = hollow ? HOLLOW : colour;
+    d.style.borderColor = border;
+    return d;
+  };
+  const item = (...parts: (HTMLElement | string)[]) => {
+    const span = document.createElement('span');
+    span.append(...parts);
+    return span;
+  };
+  el.append(
+    ...TROOP_RARITIES.map((r) => item(dot(RARITY_DOT[r]), ` ${r}`)),
+    item(dot(SIZE_SWATCH, false, 0.45), dot(SIZE_SWATCH, false, 0.7), dot(SIZE_SWATCH, false, 0.95), ' more HP'),
+    item(dot(RARITY_DOT.common, false, 0.75, CHOSEN_RING), ' chosen'),
+    item(dot(RARITY_DOT.common, true), " can't take now"),
+  );
+  return el;
 }
 
 /**

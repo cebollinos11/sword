@@ -4,7 +4,7 @@
  */
 import { canChooseTraitorPrefab, soldierPrefab, traitorChoosable, traitorFallback, traitorOf, troopOf, type MatchState } from '../sim';
 import { arenaTuning } from '../sim/delver';
-import type { TuningData } from '../tuning';
+import type { TroopRarity, TuningData } from '../tuning';
 import { boardX, boardY, type DelverMapFrame } from './floorMap';
 
 /**
@@ -36,6 +36,25 @@ export interface MapSoldier {
   /** Its type's name and its max HP, for the map's line when the pointer is over it. */
   readonly name: string;
   readonly maxHp: number;
+  /** Its type's Troop Rarity (drawn as the dot's colour). */
+  readonly rarity: TroopRarity;
+  /** Its max HP against the others' on the map (drawn as the dot's size, `hpSizes`): 0 the lowest third, 1 the middle, 2 the highest. */
+  readonly size: 0 | 1 | 2;
+}
+
+/**
+ * Each of `hps` placed in the range of them, on a log scale (so one much tougher Soldier does not make all the rest small): 0 in its lowest
+ * third, 2 in its highest, else 1; all 1 when they are all one value. Pure.
+ */
+export function hpSizes(hps: readonly number[]): (0 | 1 | 2)[] {
+  const logs = hps.map((hp) => Math.log(Math.max(1, hp)));
+  const lo = Math.min(...logs);
+  const span = Math.max(...logs) - lo;
+  if (!(span > 1e-9)) return hps.map(() => 1);
+  return logs.map((l) => {
+    const t = (l - lo) / span;
+    return t < 1 / 3 ? 0 : t > 2 / 3 ? 2 : 1;
+  });
 }
 
 /**
@@ -50,16 +69,18 @@ export function traitorMapSoldiers(match: MatchState, me: number, tuning: Tuning
   const mine = chosen ?? pick.chosen;
   const free = new Set(pick.list);
   const floor = arenaTuning(tuning, match.duel.arena);
-  return traitorFallback(match.duel).map((s) => {
+  const dots = traitorFallback(match.duel).map((s) => {
     const k = crowd.slot[s]!;
     const f = k >= 0 ? match.duel.fighters[k] : undefined;
     const x = f ? f.position.x : crowd.x[s]!;
     const z = f ? f.position.z : crowd.z[s]!;
-    const state = s === mine ? (free.has(s) ? 'chosen' : 'lost') : free.has(s) ? 'free' : 'seen';
-    const name = floor.delver.troops[soldierPrefab(floor.battle, crowd, s)]?.name ?? 'Soldier';
+    const state: MapSoldier['state'] = s === mine ? (free.has(s) ? 'chosen' : 'lost') : free.has(s) ? 'free' : 'seen';
+    const prefab = floor.delver.troops[soldierPrefab(floor.battle, crowd, s)];
     const maxHp = Math.ceil((crowd.maxHp?.[s] ?? troopOf(floor.battle, crowd, s).hp) - 1e-6);
-    return { soldier: s, bx: boardX(frame, x), by: boardY(frame, z), state, name, maxHp };
+    return { soldier: s, bx: boardX(frame, x), by: boardY(frame, z), state, name: prefab?.name ?? 'Soldier', maxHp, rarity: prefab?.rarity ?? 'common' };
   });
+  const sizes = hpSizes(dots.map((d) => d.maxHp));
+  return dots.map((d, i): MapSoldier => ({ ...d, size: sizes[i]! }));
 }
 
 /** The Soldier a click at (`bx`, `by`) on the board picks: the nearest `free` or `chosen` one within `radius` (board units); -1 with none. */

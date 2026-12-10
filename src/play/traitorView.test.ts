@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, IDLE_INTENT, secondsToTicks, stepMatch, TICK_SECONDS, type MatchState } from '../sim';
 import { traitorCards, traitorLockIn } from './traitorChoice';
-import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapSoldier } from './traitorMap';
+import { hpSizes, pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapSoldier } from './traitorMap';
 import { cardKey } from './troopChoice';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { floorOf } from '../sim/delver';
@@ -19,10 +19,10 @@ const plan = floorOf(tuning, m.arena)!.plan;
 describe("a Delver traitor's Soldiers on the Floor Map", () => {
   it('picks the nearest clickable dot within the radius, never a faint one', () => {
     const dots: MapSoldier[] = [
-      { soldier: 4, bx: 0.5, by: 0.5, state: 'free', name: 'A', maxHp: 1 },
-      { soldier: 9, bx: 0.52, by: 0.5, state: 'seen', name: 'A', maxHp: 1 },
-      { soldier: 2, bx: 0.6, by: 0.5, state: 'chosen', name: 'A', maxHp: 1 },
-      { soldier: 7, bx: 0.3, by: 0.3, state: 'lost', name: 'A', maxHp: 1 },
+      { soldier: 4, bx: 0.5, by: 0.5, state: 'free', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
+      { soldier: 9, bx: 0.52, by: 0.5, state: 'seen', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
+      { soldier: 2, bx: 0.6, by: 0.5, state: 'chosen', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
+      { soldier: 7, bx: 0.3, by: 0.3, state: 'lost', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
     ];
     expect(pickMapSoldier(dots, 0.515, 0.5, 0.04)).toBe(4);
     expect(pickMapSoldier(dots, 0.59, 0.5, 0.04)).toBe(2);
@@ -30,8 +30,17 @@ describe("a Delver traitor's Soldiers on the Floor Map", () => {
     expect(pickMapSoldier(dots, 0.9, 0.9, 0.04)).toBe(-1);
   });
 
+  it('sizes each dot by its max HP in thirds of the range of them on a log scale; one value, all middling', () => {
+    expect(hpSizes([30, 30, 30])).toEqual([1, 1, 1]);
+    expect(hpSizes([])).toEqual([]);
+    // 30 to 300 on a log scale: thirds at about 65 and 139.
+    expect(hpSizes([30, 60, 70, 130, 150, 300])).toEqual([0, 0, 1, 1, 2, 2]);
+    // One much tougher Soldier leaves the rest not all small.
+    expect(hpSizes([40, 50, 60, 70, 90, 250])).toEqual([0, 0, 0, 0, 1, 2]);
+  });
+
   it('spreads each group of close dots into a grid round its centre, each at least the gap apart; a lone dot stays', () => {
-    const dot = (soldier: number, bx: number, by: number): MapSoldier => ({ soldier, bx, by, state: 'free', name: 'A', maxHp: 1 });
+    const dot = (soldier: number, bx: number, by: number): MapSoldier => ({ soldier, bx, by, state: 'free', name: 'A', maxHp: 1, rarity: 'common', size: 1 });
     const gap = 0.04;
     // Five stacked on one spot (and one joined through a neighbour), and one alone.
     const dots = [dot(5, 0.5, 0.5), dot(1, 0.5, 0.5), dot(3, 0.501, 0.5), dot(4, 0.5, 0.501), dot(2, 0.52, 0.5), dot(9, 0.1, 0.1)];
@@ -99,7 +108,12 @@ describe("a Delver traitor's choice of what it comes back as", () => {
       expect(d.by).toBeGreaterThanOrEqual(0);
       expect(d.by).toBeLessThanOrEqual(1);
     });
-    dots.forEach((d) => expect(d.maxHp).toBeGreaterThan(0));
+    dots.forEach((d) => {
+      expect(d.maxHp).toBeGreaterThan(0);
+      expect(['common', 'uncommon', 'rare']).toContain(d.rarity);
+      expect(short.delver.troops.find((p) => p.name === d.name)?.rarity ?? 'common').toBe(d.rarity);
+    });
+    expect(dots.map((d) => d.size)).toEqual(hpSizes(dots.map((d) => d.maxHp)));
     const free = dots.filter((d) => d.state === 'free');
     expect(free.length).toBeGreaterThan(0);
     const s = free[0]!.soldier;
