@@ -7,7 +7,7 @@
  * a channel no key sets stays at the rest pose. A channel a key links to the
  * guard ("idle") takes the guard's value there.
  */
-import { guardKey, weaponByName, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
+import { guardKey, weaponByName, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type HipTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import type { MotionPlayback } from './state';
 import { authoredSeconds, motionTempo, unshiftedTick } from './tempo';
@@ -19,7 +19,8 @@ export interface PoseTargets {
   /** The off hand: its rotation only where the Motion or the guard sets one (a dual Weapon's off sword: see `OffHandTarget`). */
   readonly leftHand: OffHandTarget;
   readonly torso: TorsoTarget;
-  readonly hip: Vec3;
+  /** The pelvis, and its turn where a Motion sets one (see `HipTarget`). */
+  readonly hip: HipTarget;
   readonly leftFoot: FootPlant;
   readonly rightFoot: FootPlant;
   /** The right ankle (Fighter-local, y up) while the Motion owns that foot (a Kick); absent when the Gait has it. */
@@ -71,7 +72,10 @@ const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t:
     return rotation ? { position: lerp(a.position, b.position, t), rotation } : { position: lerp(a.position, b.position, t) };
   },
   torso: (a: TorsoTarget, b: TorsoTarget, t: number): TorsoTarget => ({ twist: num(a.twist, b.twist, t), lean: num(a.lean, b.lean, t) }),
-  hip: (a: Vec3, b: Vec3, t: number): Vec3 => lerp(a, b, t),
+  hip: (a: HipTarget, b: HipTarget, t: number): HipTarget => {
+    const at = lerp(a, b, t);
+    return a.twist === undefined && b.twist === undefined ? at : { ...at, twist: num(a.twist ?? 0, b.twist ?? 0, t) };
+  },
   leftFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
   rightFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
   kickFoot: (a: Vec3, b: Vec3, t: number): Vec3 => lerp(a, b, t),
@@ -192,7 +196,7 @@ export function scaleTargets(targets: PoseTargets, height: number, thick: number
     rightHand: { ...targets.rightHand, position: at(targets.rightHand.position) },
     leftHand: { ...targets.leftHand, position: at(targets.leftHand.position) },
     torso: targets.torso,
-    hip: at(targets.hip),
+    hip: { ...targets.hip, ...at(targets.hip) },
     leftFoot: foot(targets.leftFoot),
     rightFoot: foot(targets.rightFoot),
     ...(kickFoot && { kickFoot: at(kickFoot) }),

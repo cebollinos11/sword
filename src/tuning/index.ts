@@ -67,7 +67,7 @@ export type { ArenaGeometry, ArenaPoint, ArenaSelection, SpawnPoint, WalkSurface
 export { parseArena, stairCount, stairHeight, STEP_RISE, surfacePlane } from './arena';
 export type { Connector, Kit, Piece, PieceId, PieceSurface, PieceWall, Side, Skirt } from './kit';
 export { parseKit, PIECE_IDS } from './kit';
-export type { BodyTarget, Ease, FootPlant, HandTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
+export type { BodyTarget, Ease, FootPlant, HandTarget, HipTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
 export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponShield, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
 export { attackDirection, isHeavyBlow, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
@@ -905,7 +905,7 @@ function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
       ...(left && { rightHand: { position: flip(left.position), rotation: leftRotation } }),
       ...(right && { leftHand: { position: flip(right.position), rotation: right.rotation } }),
       ...(torso && { torso: { twist: -torso.twist, lean: torso.lean } }),
-      ...(hip && { hip: flip(hip) }),
+      ...(hip && { hip: { ...flip(hip), ...(hip.twist !== undefined && { twist: -hip.twist }) } }),
       ...(k.leftFoot && { leftFoot: k.leftFoot }),
       ...(k.rightFoot && { rightFoot: k.rightFoot }),
       ...(kickFoot && { kickFoot }),

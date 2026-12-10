@@ -468,8 +468,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const leftHandX = endX;
   const leftHandY = endY;
   const leftHandZ = endZ;
-  // ...and when the Gait shifts or turns the pelvis, the arms re-bend from the moved shoulders to those same hands.
-  const { sideways, drop, twist = 0 } = gait.hipShift;
+  // ...and when the Gait shifts or turns the pelvis (or the Motion turns it: `HipTarget.twist`, on top of the stride's), the arms re-bend
+  // from the moved shoulders to those same hands.
+  const { sideways, drop } = gait.hipShift;
+  const twist = (gait.hipShift.twist ?? 0) + (targets.hip.twist ?? 0);
   const shifted = sideways !== 0 || drop !== 0 || twist !== 0;
   let pelvisX = hip.x;
   let pelvisY = hip.y;

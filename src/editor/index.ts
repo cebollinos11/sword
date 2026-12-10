@@ -472,7 +472,10 @@ function buildChannelFields(f: FolderApi, k: MotionDraft['poseKeys'][number], on
     bind(f.addBinding(k.torso, 'twist', { label: 'torso twist°', step: 1 }));
     bind(f.addBinding(k.torso, 'lean', { label: 'torso lean°', step: 1 }));
   }
-  if (k.hip) bind(f.addBinding(k, 'hip', POS));
+  if (k.hip) {
+    bind(f.addBinding(k, 'hip', POS));
+    if (k.hip.twist !== undefined) bind(f.addBinding(k.hip, 'twist', { label: 'hip twist°', step: 1 }));
+  }
   if (k.leftFoot) {
     bind(f.addBinding(k.leftFoot, 'x', { label: 'left foot x', step: 0.01 }));
     bind(f.addBinding(k.leftFoot, 'z', { label: 'left foot z', step: 0.01 }));

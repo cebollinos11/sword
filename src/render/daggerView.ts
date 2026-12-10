@@ -5,6 +5,9 @@ import { bladeSteel } from './steel';
 import { Ribbon, ribbonMaterial, type RibbonStyle } from './swingTrail';
 import {
   bodyFrame,
+  fumaFlightBank,
+  fumaFlightNormal,
+  fumaTilt,
   fumaMesh,
   fumaSpin,
   fumaWindUpSpin,
@@ -19,6 +22,7 @@ import {
   stuckCentre,
   throwableParts,
   FUMA_REACH,
+  type FumaTilt,
   type SpearEmbed,
   type ThrowableParts,
 } from './throwableLooks';
@@ -254,7 +258,10 @@ export class DaggerViews {
   private readonly parts: ThrowableParts = throwableParts(this.shared.steel, new THREE.MeshLambertMaterial({ color: 0x7a5530, flatShading: true }));
   /** Who throws what: each kind's look, from the Tuning Data last drawn with (without it, every one is a dagger). */
   private tuning: TuningData | undefined;
-  private readonly flying = new Map<string, { look: ThrowableLook; mesh: THREE.Group }>();
+  /** A Fuma's flight also keeps how it left the hand banked (`fumaTilt`), to level out from. */
+  private readonly flying = new Map<string, { look: ThrowableLook; mesh: THREE.Group; tilt?: FumaTilt }>();
+  /** The way each Fighter's held Fuma last faced (world), for the bank it leaves the hand with. */
+  private readonly heldNormals: (Vec3 | undefined)[] = [];
   /** Each dagger's trail, by its key: a dagger that stops flying leaves its trail to fade, then it goes. */
   private readonly trails = new Map<string, Ribbon>();
   private readonly trailMaterial = ribbonMaterial();
@@ -318,7 +325,8 @@ export class DaggerViews {
       const look = this.lookOf(d.kind);
       let flight = this.flying.get(k);
       if (!flight) {
-        flight = { look, mesh: this.meshOf(look) };
+        const held = look === 'fuma' ? this.heldNormals[d.owner] : undefined;
+        flight = { look, mesh: this.meshOf(look), ...(held && { tilt: fumaTilt(held, d.velocity) }) };
         this.flying.set(k, flight);
         this.root.add(flight.mesh);
       }
@@ -332,7 +340,10 @@ export class DaggerViews {
         mesh.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(d.velocity.x, d.velocity.y, d.velocity.z).normalize());
         mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
       } else if (look === 'spear') orientAlong(mesh, v);
-      else orientFuma(mesh, v, fumaSpin(d.ticks, a - 1));
+      else {
+        const tilt = flight.tilt;
+        orientFuma(mesh, v, fumaSpin(d.ticks, a - 1), tilt && fumaFlightNormal(v, fumaFlightBank((d.ticks + a - 1) * TICK_SECONDS, tilt.bank), tilt));
+      }
       // The Simulation's Throwable is a point: a dagger's centre of mass, which the blade spins about; a Spear's grip; a Fuma's ring.
       placeAt(look, mesh, lerp(from, d.position, a));
       let trail = this.trails.get(k);
@@ -404,10 +415,11 @@ export class DaggerViews {
         orientAlong(mesh, tip);
         mesh.position.set(centre.x, centre.y, centre.z);
       } else {
-        const { centre, toward } = heldFuma(pose);
+        const { centre, toward, normal } = heldFuma(pose);
         // Spinning up in the hand through the Wind-up, so its opponent sees the whirl coming.
         const spinUp = f.action.kind === 'Throw' ? fumaWindUpSpin(curr.tick - 1 - f.action.startTick, alpha) : 0;
-        orientFuma(mesh, toward, spinUp);
+        orientFuma(mesh, toward, spinUp, normal);
+        this.heldNormals[i] = normal;
         mesh.position.set(centre.x, centre.y, centre.z);
       }
     }

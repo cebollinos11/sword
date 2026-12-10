@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashValue, motionPose, sampleMotion, type Placement } from './index';
 import { arcLerp, lerp, vec3 } from './vec';
-import { defaultWeaponName, loadTuningData, parseMotion, weaponMotion, type Motion, type TuningData } from '../tuning';
+import { defaultWeaponName, guardKey, loadTuningData, mirroredMotion, parseMotion, weaponMotion, type Motion, type TuningData } from '../tuning';
 
 const tuning = loadTuningData();
 const ORIGIN: Placement = { position: { x: 0, z: 0 }, facing: 0 };
@@ -183,5 +183,30 @@ describe('Hand paths', () => {
       const line = sampleMotion(straight, mid, tuning.skeleton).rightHand.position;
       expect(dist(arc, chest), name).toBeGreaterThan(dist(line, chest));
     }
+  });
+});
+
+describe('A hip twist', () => {
+  const key = (time: number, twist?: number) => ({ time, ease: 'linear', hip: { x: 0, y: 0.9, z: 0, ...(twist !== undefined && { twist }) } });
+  const twisting = parseMotion({ name: 'Twisting', duration: 1, loop: false, poseKeys: [key(0, 0), key(1, 40)] });
+
+  it('is read from a hip key, blends between keys and is absent where no key sets one', () => {
+    expect(twisting.poseKeys[1]!.hip!.twist).toBe(40);
+    expect(sampleMotion(twisting, 0.5, tuning.skeleton).hip.twist).toBeCloseTo(20, 9);
+    const plain = parseMotion({ name: 'Plain', duration: 1, loop: false, poseKeys: [key(0), key(1)] });
+    expect(sampleMotion(plain, 0.5, tuning.skeleton).hip).not.toHaveProperty('twist');
+  });
+
+  it('turns the other way in the mirror image', () => {
+    const mirror = mirroredMotion(twisting, guardKey(tuning, defaultWeaponName(tuning)));
+    expect(mirror.poseKeys[1]!.hip!.twist).toBe(-40);
+  });
+
+  it('turns the pelvis: a + twist brings the right hip forward', () => {
+    const t = withMotion(tuning, { ...twisting, name: 'Overhead' });
+    const still = motionPose(t, 'Overhead', 0, ORIGIN).joints;
+    const turned = motionPose(t, 'Overhead', 60, ORIGIN).joints;
+    expect(still.rightHip.z).toBeCloseTo(still.leftHip.z, 6);
+    expect(turned.rightHip.z).toBeGreaterThan(turned.leftHip.z + 0.05);
   });
 });
