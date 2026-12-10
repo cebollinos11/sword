@@ -343,7 +343,8 @@ export function traitorPrefabCounts(tuning: TuningData, duel: SimState): number[
 /**
  * Each traitor's choice of what it comes back as, taken while `canChooseTraitorPrefab`: its Intent `troop`, the enemy type (`TraitorState.prefab`,
  * -1 clearing it, an index with no Prefab ignored), which clears a Soldier it chose; then its Intent `soldier`, the very Soldier (`chosen`, and
- * `prefab` its type), taken only if it is alive in a Warband and no Boss (`traitorFallback`), -1 clearing it.
+ * `prefab` its type), taken only if it is alive in a Warband and no Boss (`traitorFallback`), -1 clearing it. Either
+ * marks the wait's preselection done (`TraitorState.preselected`).
  */
 function chooseNext(duel: SimState, records: readonly TraitorState[], config: Pick<MatchConfig, 'teams'>, tuning: TuningData, intents: readonly (Intent | undefined)[]): readonly TraitorState[] {
   let out: TraitorState[] | null = null;
@@ -368,8 +369,9 @@ function chooseNext(duel: SimState, records: readonly TraitorState[], config: Pi
       next = { ...next, chosen: soldier, ...(p >= 0 ? { prefab: p } : {}) };
     }
     if (next === r) return;
+    // Its own choice: no preselection this wait (`preselectNext`).
     out ??= records.slice();
-    out[j] = next;
+    out[j] = { ...next, preselected: true };
   });
   return out ?? records;
 }

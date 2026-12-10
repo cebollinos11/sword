@@ -462,9 +462,15 @@ describe("a Delver traitor's preselected Soldier", { timeout: 120_000 }, () => {
     const rare = typeOf(m0, list[0]!);
     const other = typeOf(m0, list.find((s) => typeOf(m0, s) !== rare)!);
     const t = rarities(rare);
-    let m = step(m0, t, { troop: other });
+    // A type kept from an earlier wait.
+    const kept: MatchState = { ...m0, delver: { ...m0.delver!, traitors: [{ ...rec(m0), prefab: other }] } };
+    let m = step(kept, t);
     expect(rec(m).prefab).toBe(other);
     expect(typeOf(m, rec(m).chosen!)).toBe(other);
+    // A type asked as the window opens: none preselected.
+    const asked = step(m0, t, { troop: other });
+    expect(rec(asked)).toMatchObject({ prefab: other, preselected: true });
+    expect(rec(asked)).not.toHaveProperty('chosen');
     // -1 clears it for good this wait.
     m = step(m, t, { soldier: -1 });
     expect(rec(m)).not.toHaveProperty('chosen');
