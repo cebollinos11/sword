@@ -41,8 +41,8 @@ A Fighter carries exactly one kind. Duels pick it per Fighter, beside the melee 
 | Wind-up to the held pose | 0.8 s | 1.2 s | 1.2 s |
 | Flight speed | 18 m/s | 28 m/s | 15 m/s |
 | Homing turn / cone / range | 60°/s, 25°, 20 m | 20°/s, 15°, 20 m | 20°/s, 15°, 20 m |
-| Size (sweep radius) | 0.04 m | 0.05 m | 0.35 m (the star's reach) |
-| Damage (× Hit Zone) | 5 | 20 | 15 to each Fighter |
+| Size (sweep radius) | 0.04 m | 0.05 m | 0.7 m (the star's reach) |
+| Damage (× Hit Zone) | 5 | 20 | 30 to each Fighter |
 | On a Hit | Stagger + Slow | Knockdown (always, ground or air) | Stagger (Knockdown in the air, as today) |
 | Blocked by | any Block raised in time | a shield only | a shield only |
 | Stops at | first Fighter, Wall, Walk Surface | first Fighter, Wall, Walk Surface | the 4th Wall or Walk Surface it meets: it bounces off the first 3 (or its range runs out) |

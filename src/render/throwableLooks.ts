@@ -15,9 +15,9 @@ const SPEAR_HEAD = 0.2;
 const SPEAR_SOCKET = 0.06;
 
 /** The Fuma's reach (m): its blade tips from the centre of its ring (the Simulation's `radius`, the star's reach). */
-export const FUMA_REACH = 0.35;
+export const FUMA_REACH = 0.7;
 /** Its ring's radius (m), where the blades are rooted. */
-const FUMA_RING = 0.075;
+const FUMA_RING = 0.15;
 
 /** How fast (turns per second) a Fuma in flight spins flat about its ring. Render-only. */
 export const FUMA_TURNS_PER_SECOND = 4;
@@ -59,9 +59,9 @@ export function throwableParts(steel: THREE.Material, wood: THREE.Material): Thr
     shaft: new THREE.CylinderGeometry(0.014, 0.017, SPEAR_TIP - SPEAR_HEAD + SPEAR_BUTT, 6),
     head: new THREE.ConeGeometry(0.03, SPEAR_HEAD, 4),
     socket: new THREE.CylinderGeometry(0.02, 0.018, SPEAR_SOCKET, 6),
-    ring: new THREE.TorusGeometry(FUMA_RING, 0.016, 5, 14),
+    ring: new THREE.TorusGeometry(FUMA_RING, 0.032, 5, 14),
     // A blade: a four-sided cone, flattened into a leaf, from the ring out to the tip.
-    blade: new THREE.ConeGeometry(0.075, FUMA_REACH - FUMA_RING + 0.02, 4),
+    blade: new THREE.ConeGeometry(0.15, FUMA_REACH - FUMA_RING + 0.04, 4),
   };
 }
 
@@ -89,7 +89,7 @@ export function fumaMesh(p: ThrowableParts): THREE.Group {
   const ring = new THREE.Mesh(p.ring, p.iron);
   ring.rotation.x = Math.PI / 2;
   g.add(ring);
-  const length = FUMA_REACH - FUMA_RING + 0.02;
+  const length = FUMA_REACH - FUMA_RING + 0.04;
   for (let k = 0; k < 4; k++) {
     const arm = new THREE.Group();
     arm.rotation.y = (k * Math.PI) / 2;
@@ -97,7 +97,7 @@ export function fumaMesh(p: ThrowableParts): THREE.Group {
     // The cone's point along +z, flat in the plane, swept back a little.
     blade.rotation.set(Math.PI / 2, 0, 0);
     blade.scale.set(1, 1, 0.16);
-    blade.position.set(-0.018, 0, FUMA_RING - 0.02 + length / 2);
+    blade.position.set(-0.036, 0, FUMA_RING - 0.04 + length / 2);
     const sweep = new THREE.Group();
     sweep.rotation.y = -0.18;
     sweep.add(blade);

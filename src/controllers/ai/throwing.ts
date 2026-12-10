@@ -19,7 +19,7 @@ import { shieldOf } from './shield';
 const HAND: Readonly<Record<ThrowableLook, { readonly left: number; readonly height: number }>> = {
   dagger: { left: 0.12, height: 1.65 },
   spear: { left: 0.27, height: 1.55 },
-  fuma: { left: 0.42, height: 0.96 },
+  fuma: { left: 0.54, height: 0.8 },
 };
 
 /** A Throwable whose Hit knocks down (the Spear) it throws at a standing target too, at least at this share of its throws (`throwStanding`). */
