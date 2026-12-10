@@ -150,14 +150,14 @@ describe('free Walls in the session', () => {
 
   it('turns a Wall by 15° steps onto the vertex step, and back again', () => {
     const s = session();
-    s.turnSegment('wall1', 45);
+    s.turnFree('wall1', 45);
     const turned = s.selection as Extract<Brush, { kind: 'wall' }>;
     // About its middle (5, 0): the ends 5 m away at 45°, on the vertex step (3.5355 → 3.5625).
     expect(turned.a).toEqual({ x: 1.4375, z: -3.5625 });
     expect(turned.b).toEqual({ x: 8.5625, z: 3.5625 });
-    s.turnSegment('wall1', -45);
+    s.turnFree('wall1', -45);
     expect((s.selection as Extract<Brush, { kind: 'wall' }>).a.z).toBeCloseTo(0, 1);
-    expect(() => s.turnSegment('wall1', 10)).toThrow(/whole number of 15°/);
+    expect(() => s.turnFree('wall1', 10)).toThrow(/whole number of 15°/);
     s.rotateBrush('wall1');
   });
 
@@ -201,10 +201,8 @@ describe('Stage 1’s test map', { timeout: 120_000 }, () => {
     expect(navIssues(d.arena, tuning, probeRoutes(d.arena, tuning, start, all))).toEqual([]);
   });
 
-  // Not yet: the navmesh knows only the Walls on a Walk Surface's edge (its portals), so a Fighter walks into any Wall standing inside one,
-  // a plain segment on the axes as much as a slanted or round one (as before Stage 1). Expected to fail until free-standing Walls cut the
-  // floor they stand on (docs/plans/free-brushes.md, Stage 1's Result).
-  it.fails('Walk the AI goes round them to every target', () => {
+  // Free-standing Walls cut the floor they stand on (Stage 2), so each lies on Walk Surface edges, where the navmesh's portals see it.
+  it('Walk the AI goes round them to every target', () => {
     const { d, start, all } = testMap();
     expect(walkIssues(walkAll(tuning, d.arena, start, all))).toEqual([]);
   });

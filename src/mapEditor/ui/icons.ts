@@ -47,6 +47,9 @@ export const TOOL_ICONS: Readonly<Record<Tool, string>> = {
   prop: svgUrl('<circle cx="10" cy="10" r="7" fill="#3f9a3a" stroke="#111"/><text x="10" y="13.5" font-family="system-ui,sans-serif" font-size="9" font-weight="700" text-anchor="middle" fill="#111">T</text>'),
   arc: svgUrl('<path d="M3 16 A13 13 0 0 1 16 3" fill="none" stroke="#e8e8e8" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0"/><circle cx="16" cy="16" r="1.6" fill="#ffe14d"/>'),
   lava: svgUrl('<rect x="3" y="3" width="14" height="14" fill="#ff5a1f" stroke="#16161a" stroke-width="2" stroke-dasharray="3 2"/><path d="M4 12 Q7 9 10 12 T16 12" fill="none" stroke="#ffd04a" stroke-width="1.5"/>'),
+  polygon: svgUrl(`<path d="M4 15 L3 7 L10 3 L17 8 L14 16 Z" fill="${LOW}" stroke="#e8e8e8" stroke-width="1.5"/>`),
+  octagon: svgUrl(`<path d="M7 3 H13 L17 7 V13 L13 17 H7 L3 13 V7 Z" fill="${LOW}" stroke="#e8e8e8" stroke-width="1.5"/>`),
+  circle: svgUrl(`<circle cx="10" cy="10" r="7" fill="${LOW}" stroke="#e8e8e8" stroke-width="1.5"/><circle cx="10" cy="10" r="1.4" fill="#ffe14d"/>`),
 };
 
 /** Each prop kind's icon: its top-view mark. */

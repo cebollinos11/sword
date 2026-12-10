@@ -19,6 +19,9 @@
  *  - **The half turn** (a mirrored map's, Stage 6, `mirrorIssues`): where the map is not its own half turn (ADR 0022), as warnings naming
  *    the parts: a twin pair that is not each other's half turn, a free Brush with none on the map, Objective k and n - 1 - k, Block k and
  *    n - 1 - k, the Bases, and any Walk Surface or Wall of the compiled map whose half turn is not among them (paint order can do that).
+ *  - **Warbands reach** (free Brushes, Stage 2, `warbandsReach`; only on a map the vector pass compiles, so no other map pays for it): the
+ *    destination fields' dots a Warband walks on are joined wherever Soldiers walk. A path off the axes holds a joined row of dots only
+ *    from about 2 m × (|sin θ| + |cos θ|) wide, so a diagonal one narrower than 3 m parts the map's dots where the walk check passes it.
  *  - The compiler's own warnings, and its refusal (an error naming its Brushes).
  *
  * Every result names the Brushes it concerns (an Objective's or a Base's too), so the editor can select and frame them. Pure (no DOM, no
@@ -28,16 +31,16 @@ import { deadly, surfaceHeight, surfacesAt } from '../sim/ground';
 import type { ArenaPoint, BattleTuning, TuningData } from '../tuning';
 import { isLayered } from '../sim/battlefield';
 import { TICK_SECONDS } from '../sim/constants';
-import { battleMapOf } from '../sim/destinations';
+import { battleMapOf, distanceTo } from '../sim/destinations';
 import { EDGE_PROBE, EDGE_REACH, edgesOf, groundNear, walkReach, walled, type WalkReach } from '../sim/levels';
 import { filesFit } from '../sim/squad';
-import { compileDraft, MapCompileError, walkChecked, type DraftMap } from '../map/compile';
+import { compileDraft, MapCompileError, vectorNeeded, walkChecked, type DraftMap } from '../map/compile';
 import { basesTwin, brushesTwin, shape, turnBrush, turnObjective, twinDifference } from '../map/mirror';
 import { boundsOf } from './session';
 import { reversedSegment, type Brush, type GroundPoint, type MapSource, type Rect, type SourceObjective } from '../map/source';
 
 /** What a check is about. */
-export type IssueKind = 'compile' | 'unreachable' | 'deadly' | 'centre' | 'steep' | 'objective' | 'base' | 'mirror' | 'compiler';
+export type IssueKind = 'compile' | 'unreachable' | 'deadly' | 'centre' | 'steep' | 'objective' | 'base' | 'mirror' | 'compiler' | 'warbands';
 
 /**
  * One thing the checks found. Errors stop Save (the game would refuse the map); warnings are what the Simulation does that the author likely
@@ -308,6 +311,7 @@ export function checkMap(source: MapSource, tuning: Pick<TuningData, 'battle' | 
   });
 
   if (source.mirror) issues.push(...mirrorIssues(source, draft));
+  if (vectorNeeded(source.brushes) && reachOf.every((r) => r !== 'unreached' && r !== 'stranded')) issues.push(...warbandsReach(draft, battle));
   for (const w of draft.warnings) issues.push({ severity: 'warning', kind: 'compiler', message: w.message, brushes: w.brush ? [w.brush] : [] });
 
   const sorted = (['error', 'warning', 'note'] as const).flatMap((v) => issues.filter((i) => i.severity === v));
@@ -416,6 +420,58 @@ export function mirrorIssues(source: MapSource, draft: DraftMap): MapIssue[] {
 
 /** A number as the messages write it: to the centimetre, no trailing zeros. */
 const round = (v: number): string => String(Math.round(v * 100) / 100);
+
+/**
+ * Warbands reach every destination (free Brushes, Stage 2): the destination fields `battle` builds on the draft (the Battle's own build,
+ * `battleMapOf`), their dots (nodes, but those on a roof or deadly ground) parted into the groups a field joins. Every dot that cannot walk to the dot nearest
+ * Team 0's Base is a warning, one a group (the dots that walk to its first), at the group's middle, naming the floors under it. A map of one
+ * level has no layered fields (they read no Wall): nothing to check.
+ */
+export function warbandsReach(draft: DraftMap, battle: BattleTuning): MapIssue[] {
+  const { fields } = battleMapOf({ ...battle, maps: { [draft.map.name]: draft.map } }, `battle:${draft.map.name}`);
+  const L = fields.levels;
+  if (!L) return [];
+  const { side, cell } = fields;
+  const mid = (side - 1) / 2;
+  const at = (k: number) => ({ x: ((L.cell[k]! % side) - mid) * cell, z: (Math.floor(L.cell[k]! / side) - mid) * cell });
+  const live: number[] = [];
+  for (let k = 0; k < L.y.length; k++) {
+    const w = draft.map.walk[L.surface[k]!]!;
+    if (!w.roof && !deadly(w)) live.push(k);
+  }
+  if (live.length === 0) return [];
+  const base = draft.map.bases[0];
+  const root = live.reduce((m, k) => {
+    const p = at(k);
+    const q = at(m);
+    return Math.hypot(p.x - base.x, p.z - base.z) < Math.hypot(q.x - base.x, q.z - base.z) ? k : m;
+  });
+  const toward = (k: number) => {
+    const p = at(k);
+    return distanceTo(fields, p.x, p.z, L.surface[k]!);
+  };
+  const main = toward(root);
+  const done = new Uint8Array(L.y.length);
+  const issues: MapIssue[] = [];
+  for (const u of live) {
+    if (main[u]! >= 0 || done[u]) continue;
+    const d = toward(u);
+    const group = live.filter((k) => !done[k] && main[k]! < 0 && d[k]! >= 0);
+    for (const k of group) done[k] = 1;
+    done[u] = 1;
+    const ps = group.map(at);
+    const centre = { x: ps.reduce((t, p) => t + p.x, 0) / ps.length, z: ps.reduce((t, p) => t + p.z, 0) / ps.length };
+    const brushes = [...new Set(group.map((k) => draft.surfaceBrush[L.surface[k]!]!))];
+    issues.push({
+      severity: 'warning',
+      kind: 'warbands',
+      message: `Warbands cannot walk from ${group.length} of the destination fields' dots (the ${cell} m grid) about (${round(centre.x)}, ${round(centre.z)}) to the rest of the map: a path there is too narrow for a row of dots (at least 2 m on the axes, 3 m on a diagonal).`,
+      brushes,
+      at: centre,
+    });
+  }
+  return issues;
+}
 
 /** One node of the destination fields: a cell centre on one level, its clearance (m; Infinity where nothing is near) and the files a Formation fits there. */
 export interface ClearanceNode {

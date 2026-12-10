@@ -21,3 +21,15 @@ export function arcCorners(centre: GroundPoint, start: GroundPoint, sweep: numbe
   if (Math.abs(sweep) === 360) out[out.length - 1] = start;
   return out;
 }
+
+/** The Circle tool's most sides (free Brushes, Stage 2: the round Hall's cap) and its fewest. */
+export const CIRCLE_SIDES_CAP = 16;
+export const CIRCLE_SIDES_MIN = 6;
+
+/**
+ * The Circle tool's corners (free Brushes, Stage 2): `sides` round `centre`, the first at `start` (their distance the radius), evenly
+ * spaced. With trig, as `arcCorners`: the session snaps them to the vertex step.
+ */
+export function circleCorners(centre: GroundPoint, start: GroundPoint, sides: number): GroundPoint[] {
+  return arcCorners(centre, start, 360, sides).slice(0, sides);
+}

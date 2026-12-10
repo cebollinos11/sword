@@ -8,8 +8,9 @@
 import type { FolderApi } from 'tweakpane';
 import { maxArmySize } from '../../tuning';
 import { battleMapCard } from '../../play/lobbyView';
-import { ARC_SIDES_PER_TURN, arcSidesCap, isSegment, rampLongSides } from '../session';
-import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, enclosureTop, MAP_MATERIALS, PROP_KINDS, SIDES, VERTEX_STEP, type BattleSky, type Brush, type BrushKind, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../../map/source';
+import { ARC_SIDES_PER_TURN, arcSidesCap, isSegment, rampLongSides, type OutlineLays } from '../session';
+import { CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN } from './arc';
+import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, cornersBounds, enclosureTop, isFree, MAP_MATERIALS, PROP_KINDS, SIDES, VERTEX_STEP, withOutline, type BattleSky, type Brush, type BrushKind, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../../map/source';
 import { materialOf } from '../look';
 import { hazardSwatch, materialSwatch, pictureGrid, PROP_ICONS, type PictureGrid } from './icons';
 import type { Tool } from './topView';
@@ -33,6 +34,8 @@ interface BrushProps {
   bz: number;
   /** A polyline's corners between its ends (free Brushes, Stage 1): not shown, carried through so an edit of its ends keeps them. */
   via?: readonly GroundPoint[];
+  /** A free Brush's outline (free Brushes, Stage 2): not shown, carried through; the rect's x0 and z0 move it, its x1 and z1 are its bounds. */
+  outline?: readonly GroundPoint[];
   y: number;
   top: number;
   lo: number;
@@ -59,7 +62,7 @@ interface BrushProps {
 function propsOf(b: Brush, into: BrushProps): BrushProps {
   into.id = b.id;
   if (isSegment(b)) Object.assign(into, { ax: b.a.x, az: b.a.z, bx: b.b.x, bz: b.b.z, via: b.via });
-  else Object.assign(into, b.rect);
+  else Object.assign(into, b.rect, { outline: isFree(b) ? b.outline : undefined });
   if ('y' in b) into.y = b.y;
   if ('top' in b && b.top !== undefined) into.top = b.top;
   // An Enclosure with no `top` of its own has no ceiling to carry (NaN, not the last Brush's number).
@@ -97,9 +100,13 @@ function shapeFromProps(kind: BrushKind, p: BrushProps): Brush {
     case 'floor':
     case 'deck':
     case 'hole':
-      return { kind, id: p.id, rect, y: p.y };
-    case 'hazard':
-      return { kind, id: p.id, rect, y: p.y, hazard: p.hazard };
+    case 'hazard': {
+      const shape = kind === 'hazard' ? { kind, id: p.id, rect, y: p.y, hazard: p.hazard } : { kind, id: p.id, rect, y: p.y };
+      if (!p.outline) return shape;
+      // An outline moves with its bounds' south-west corner.
+      const was = cornersBounds(p.outline);
+      return withOutline(shape, p.outline.map((q) => ({ x: q.x + p.x0 - was.x0, z: q.z + p.z0 - was.z0 })));
+    }
     case 'platform':
     case 'block':
       return { kind, id: p.id, rect, top: p.top };
@@ -141,7 +148,7 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
   const { setTool, setLevel, setShowAll, setMirror, unlink, duplicate, remove, levelEdit } = menus;
 
   // --- Tools and edits ----------------------------------------------------
-  pane.addBinding(ui, 'tool', { label: 'tool', options: Object.fromEntries((['select', ...BRUSH_KINDS, 'arc', 'lava', 'objective', 'prop'] as Tool[]).map((t) => [TOOL_LABELS[t], t])) }).on('change', () => editor.toolbar?.update());
+  pane.addBinding(ui, 'tool', { label: 'tool', options: Object.fromEntries((['select', ...BRUSH_KINDS, 'arc', 'lava', 'polygon', 'octagon', 'circle', 'objective', 'prop'] as Tool[]).map((t) => [TOOL_LABELS[t], t])) }).on('change', () => editor.toolbar?.update());
   const edits = pane.addFolder({ title: 'Edit' });
   const undoButton = edits.addButton({ title: 'Undo (Ctrl+Z)' });
   const redoButton = edits.addButton({ title: 'Redo (Ctrl+Shift+Z)' });
@@ -501,6 +508,14 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
     }
   });
   arcFolder.addButton({ title: 'Draw an arc (C, then drag from its centre)' }).on('click', () => setTool('arc'));
+
+  // --- The Polygon, Octagon and Circle tools (free Brushes, Stage 2): what they lay ---
+  const shapeFolder = pane.addFolder({ title: 'Shape tools', expanded: false });
+  shapeFolder.addBinding(view.shape, 'lays', { label: 'lays a', options: { Floor: 'floor', Deck: 'deck', 'Hazard (lava)': 'hazard', Hole: 'hole', 'Lava pool': 'lava' } satisfies Record<string, OutlineLays> });
+  shapeFolder.addBinding(view.shape, 'sides', { label: 'circle sides', min: CIRCLE_SIDES_MIN, max: CIRCLE_SIDES_CAP, step: 1 });
+  shapeFolder.addButton({ title: 'Polygon (G: click its corners)' }).on('click', () => setTool('polygon'));
+  shapeFolder.addButton({ title: 'Octagon (N: drag out its box)' }).on('click', () => setTool('octagon'));
+  shapeFolder.addButton({ title: 'Circle (I: drag from its centre)' }).on('click', () => setTool('circle'));
 
   // --- The look (Stage 5): the sky, the prop tool and the selected prop -----
   const lookUi = { sky: 'dusk' as BattleSky, propKind: 'tree' as PropKind };

@@ -10,7 +10,7 @@
  * aside), and the **mirrored order** a list is compiled in, so that Objective k mirrors Objective n - 1 - k and Block k mirrors Block n - 1 - k.
  * Pure and exact: a half turn only negates grid coordinates, so a part and its twin's twin are the same numbers.
  */
-import { reversedSegment, SIDES, type Brush, type GroundPoint, type MapSource, type Rect, type Side, type SourceObjective, type SourceProp } from './source';
+import { isFree, reversedSegment, SIDES, withOutline, type Brush, type GroundPoint, type MapSource, type Rect, type Side, type SourceObjective, type SourceProp } from './source';
 
 /** A side or direction turned half round: north and south, east and west. */
 export const TURNED: Readonly<Record<Side, Side>> = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -30,6 +30,7 @@ export function turnBrush<B extends Brush>(b: B): B {
     const doors = Object.fromEntries(SIDES.filter((s) => b.doors[TURNED[s]] !== undefined).map((s) => [s, b.doors[TURNED[s]]!]));
     return { ...b, rect: turnRect(b.rect), doors };
   }
+  if (isFree(b)) return withOutline(b, b.outline.map(turnPoint)) as B;
   return { ...b, rect: turnRect((b as Extract<Brush, { rect: Rect }>).rect) };
 }
 

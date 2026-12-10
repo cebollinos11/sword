@@ -1,11 +1,11 @@
 /**
- * Free Brushes, Stage 0 prototype (docs/plans/free-brushes.md): the Map Compiler's vector pass on **pieces**, convex polygons seen from
- * above, as the raster's rectangles become once a free Brush touches them. Nothing calls it yet; Stage 2 builds on it.
+ * Free Brushes (docs/plans/free-brushes.md): the Map Compiler's vector pass works on **pieces**, convex polygons seen from above, as the
+ * raster's rectangles become once a free Brush is in the source (`vector.ts`). Stage 0 prototyped it here; Stage 2 compiles with it.
  *
- * A cut uses half-planes only: a convex piece minus a convex cutter is at most one piece per cutter edge (the part outside that edge and
- * inside every edge before it). Only `+ − × ÷` on doubles, so every peer cuts alike. Each new edge lies on the cutter's edge line.
- * Every polygon here winds counter-clockwise seen from above in (x, z): its signed area (Σ x·z' − x'·z) / 2 is positive, its inside on
- * the left of each edge.
+ * A cut uses half-planes only: a convex piece minus a convex cutter is at most one piece per cutter edge (`subtractRadial`: the part outside
+ * that edge, between the rays from the cutter's middle through its ends). Only `+ − × ÷` on doubles, so every peer cuts alike. Each new
+ * edge lies on the cutter's edge line. Every polygon here winds counter-clockwise seen from above in (x, z): its signed area
+ * (Σ x·z' − x'·z) / 2 is positive, its inside on the left of each edge.
  */
 
 export interface Pt {
@@ -169,13 +169,14 @@ export function convex(p: Poly): boolean {
   return true;
 }
 
-/** The union of convex `a` and `b` when they share a whole edge (a's u → v is b's v → u) and the union is convex; else null. */
-export function join(a: Poly, b: Poly): Pt[] | null {
+/** The union of convex `a` and `b` when they share a whole edge (a's u → v is b's v → u), `may` lets them join across it and the union is convex; else null. */
+export function join(a: Poly, b: Poly, may: (u: Pt, v: Pt) => boolean = () => true): Pt[] | null {
   for (let i = 0; i < a.length; i++) {
     const u = a[i]!;
     const v = a[(i + 1) % a.length]!;
     for (let j = 0; j < b.length; j++) {
       if (!same(b[j]!, v) || !same(b[(j + 1) % b.length]!, u)) continue;
+      if (!may(u, v)) return null;
       // a from v round to u, then b from after u round to before v.
       const out: Pt[] = [];
       for (let k = 0; k < a.length; k++) out.push(a[(i + 1 + k) % a.length]!);
@@ -188,10 +189,10 @@ export function join(a: Poly, b: Poly): Pt[] | null {
 }
 
 /**
- * Join pieces two at a time wherever they share a whole edge and the union is convex, thinnest first, until none joins: slivers go into a
+ * Join pieces two at a time wherever they share a whole edge, `may` lets them join across it and the union is convex, thinnest first, until none joins: slivers go into a
  * neighbour, and the fan of pieces a cut leaves closes up where it can. Deterministic: ties go to the lower index.
  */
-export function joinAll(pieces: readonly Poly[]): Pt[][] {
+export function joinAll(pieces: readonly Poly[], may: (u: Pt, v: Pt) => boolean = () => true): Pt[][] {
   const out = pieces.map((p) => [...p]);
   for (;;) {
     const order = out.map((p, i) => ({ i, w: width(p) })).sort((x, y) => x.w - y.w || x.i - y.i);
@@ -199,7 +200,7 @@ export function joinAll(pieces: readonly Poly[]): Pt[][] {
     for (const { i } of order) {
       for (let j = 0; j < out.length && !done; j++) {
         if (j === i) continue;
-        const u = join(out[i]!, out[j]!);
+        const u = join(out[i]!, out[j]!, may);
         if (!u) continue;
         out[Math.min(i, j)] = u;
         out.splice(Math.max(i, j), 1);
@@ -210,3 +211,44 @@ export function joinAll(pieces: readonly Poly[]): Pt[][] {
     if (!done) return out;
   }
 }
+
+/** Whether `p` lies inside convex `poly`, at least `margin` (m) in from every edge. */
+export function inside(poly: Poly, p: Pt, margin = 1e-7): boolean {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < EPS) continue;
+    if (side(a, b, p) / len < margin) return false;
+  }
+  return true;
+}
+
+/** The part convex `a` and `b` share (null when they share no area). */
+export function intersect(a: Poly, b: Poly): Pt[] | null {
+  let p: Pt[] | null = [...a];
+  for (let i = 0; i < b.length && p; i++) p = clip(p, b[i]!, b[(i + 1) % b.length]!, true);
+  return p;
+}
+
+/** Whether the segment a → b passes through the inside of convex `poly` (not only along its edge or through a corner). */
+export function crosses(poly: Poly, a: Pt, b: Pt): boolean {
+  // The span of the segment (t from 0 to 1) inside every edge's half-plane (Cyrus–Beck).
+  let t0 = 0;
+  let t1 = 1;
+  for (let i = 0; i < poly.length; i++) {
+    const u = poly[i]!;
+    const v = poly[(i + 1) % poly.length]!;
+    const sa = side(u, v, a);
+    const sb = side(u, v, b);
+    if (sa <= EPS && sb <= EPS) return false;
+    if (sa < sb) t0 = Math.max(t0, (0 - sa) / (sb - sa));
+    else if (sa > sb) t1 = Math.min(t1, sa / (sa - sb));
+    if (t1 - t0 <= EPS) return false;
+  }
+  const m = (t0 + t1) / 2;
+  return inside(poly, { x: a.x + (b.x - a.x) * m, z: a.z + (b.z - a.z) * m }, 1e-6);
+}
+
+/** Convex `p` split along the line through a → b: its part on the left and on the right (either null when none of it is). */
+export const split = (p: Poly, a: Pt, b: Pt): [Pt[] | null, Pt[] | null] => [clip(p, a, b, true), clip(p, a, b, false)];

@@ -1,0 +1,441 @@
+/**
+ * Free Brushes, Stage 2 (docs/plans/free-brushes.md): the Map Compiler's **vector pass**. `compileDraft` (`compile.ts`) hands it the
+ * raster's rectangles once a source holds a free Brush (an `outline`) or a free Wall (a slanted leg, or `via`); a source with neither never
+ * comes here, so it compiles to the same bytes as before.
+ *
+ *  1. Each raster rectangle becomes a **piece**: a convex polygon at a level, owned by its Brush.
+ *  2. The free Brushes in paint order: one at place k at level y cuts radially (`subtractRadial`) every piece at y owned by a Brush before
+ *     it, then lays its outline (a Hole lays nothing), itself cut by every later rect Brush that lays floor or a Hole at y or a Platform over
+ *     y, and by every Ramp whose wedge holds y and every Block, whatever their order (the raster's `cutBelow`).
+ *  3. **Free-standing Walls cut the floor**: each leg of a Wall or Rail splits along its line every piece at a level it stands over whose
+ *     inside it crosses, so the leg lies on Walk Surface edges, where the navmesh's portal probe sees it.
+ *  4. A Brush's pieces at a level join wherever they share a whole edge, the union is convex and no leg lies along that edge (thinnest first).
+ *  5. **Faces** from the pieces, on `floorFaces`'s rules (see `pieceFaces`).
+ *
+ * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
+ */
+import { enclosureTop, isFree, SIDES, type Brush, type EnclosureBrush, type RampBrush, type Rect, type Side } from './source';
+import { area2, crosses, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
+import type { CompileWarning } from './compile';
+
+/** Heights this close (m) are equal. */
+const EPS = 1e-9;
+/** Points this close (m) to a line lie on it. */
+const ON_LINE = 1e-6;
+/** How far (m) beyond an edge's middle a face looks across it. */
+const LOOK = 1e-3;
+/** A piece narrower than this (m) is a sliver (`levels.ts`'s trace step). */
+export const SLIVER = 0.25;
+/** The navmesh makes no walk Link across a shared edge shorter than this (m): 2 × `fighter.radius`. */
+export const LINK_EDGE = 0.7;
+
+/** A convex polygon at a level (index into `levels`), owned by a Brush (its index in the source). */
+export interface Piece {
+  readonly poly: Pt[];
+  readonly l: number;
+  readonly owner: number;
+}
+
+/** A face Wall found from the pieces: `a` to `b`, the side of its owner's floor it stands on (n, e, s or w on the axes, `f` off them). */
+export interface VectorFace {
+  readonly owner: number;
+  readonly side: Side | 'f';
+  readonly a: Pt;
+  readonly b: Pt;
+  readonly bottom: number;
+  readonly top: number;
+}
+
+/** A Wall's or Rail's leg and its heights. */
+export interface Leg {
+  readonly a: Pt;
+  readonly b: Pt;
+  readonly bottom: number;
+  readonly top: number;
+}
+
+export interface VectorInput {
+  readonly brushes: readonly Brush[];
+  readonly levels: readonly number[];
+  readonly stepUp: number;
+  /** A body's height. */
+  readonly height: number;
+  /** Half the field's side (m): nothing is looked at beyond the field's edge, as the raster looks at no cell beyond it. */
+  readonly half: number;
+  /** How far (m) a face reaches under the floor it rises from. */
+  readonly below: number;
+  /** The raster's rectangles, per Brush: each at level index `l`. */
+  readonly rects: readonly (readonly { readonly l: number; readonly rect: Rect }[])[];
+  readonly legs: readonly Leg[];
+  /** The heights each Brush lays floor at (`floorLevels`). */
+  readonly floorLevels: (b: Brush) => number[];
+  /**
+   * A mirrored source whose every Brush has its half turn as its twin: each Brush's twin's index. The pieces east of the centre line are kept
+   * and turned for the west, so the Walk Surfaces are the map's own half turn as the raster's are (`mergeRuns`); cut in paint order, the two
+   * halves would be pieced differently.
+   */
+  readonly twinOf?: readonly number[];
+  /** Throw MapCompileError naming `brushes`. */
+  readonly refuse: (message: string, brushes: string[]) => never;
+}
+
+export interface VectorResult {
+  /** Each Brush's pieces, in order. */
+  readonly byBrush: Piece[][];
+  /** The face pieces found from the pieces (to merge with the Ramps' sides). */
+  readonly faces: VectorFace[];
+  /** Brushes (index + 1) with an open edge over nothing. */
+  readonly overNothing: Set<number>;
+  /** The floors at (x, z) as [height, owner + 1], into `out`. */
+  readonly floorsAt: (x: number, z: number, out: [number, number][]) => void;
+}
+
+export const rectPoly = (r: Rect): Pt[] => [
+  { x: r.x0, z: r.z0 },
+  { x: r.x1, z: r.z0 },
+  { x: r.x1, z: r.z1 },
+  { x: r.x0, z: r.z1 },
+];
+
+const polyOf = (b: Brush): Pt[] => (isFree(b) ? [...b.outline] : rectPoly((b as { rect: Rect }).rect));
+
+/** The bounds of `p`: min x, max x, min z, max z. */
+const boundsOf = (p: readonly Pt[]): [number, number, number, number] => {
+  let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const v of p) {
+    if (v.x < x0) x0 = v.x;
+    if (v.x > x1) x1 = v.x;
+    if (v.z < z0) z0 = v.z;
+    if (v.z > z1) z1 = v.z;
+  }
+  return [x0, x1, z0, z1];
+};
+
+/** Which side (m) of the line a → b `p` lies: positive on the left, as a distance. */
+function offLine(a: Pt, b: Pt, p: Pt): number {
+  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  return ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)) / len;
+}
+
+/** How much of segment u → v the segment p → q covers, both on one line (0 when they are not on one line). */
+function overlapOnLine(u: Pt, v: Pt, p: Pt, q: Pt): number {
+  if (Math.abs(offLine(u, v, p)) > ON_LINE || Math.abs(offLine(u, v, q)) > ON_LINE) return 0;
+  const len = Math.hypot(v.x - u.x, v.z - u.z);
+  if (len < EPS) return 0;
+  const t = (w: Pt) => ((w.x - u.x) * (v.x - u.x) + (w.z - u.z) * (v.z - u.z)) / len;
+  const [s0, s1] = [Math.min(t(p), t(q)), Math.max(t(p), t(q))];
+  return Math.max(0, Math.min(len, s1) - Math.max(0, s0));
+}
+
+/** The Enclosure a Block stands in to its ceiling (a Hall's pillar), as `paint` finds it. */
+function blockRoom(brushes: readonly Brush[], levels: readonly number[], b: Extract<Brush, { kind: 'block' }>): EnclosureBrush | undefined {
+  return brushes.find((e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + EPS && e.rect.z0 <= b.rect.z0 + EPS && e.rect.x1 >= b.rect.x1 - EPS && e.rect.z1 >= b.rect.z1 - EPS && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= EPS) as EnclosureBrush | undefined;
+}
+
+export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): VectorResult {
+  const { brushes, levels, stepUp, height, legs, refuse } = inp;
+  const levelOf = (y: number) => levels.indexOf(y);
+
+  // 1. The raster's rectangles as pieces.
+  let pieces: Piece[] = [];
+  inp.rects.forEach((rs, k) => rs.forEach(({ l, rect }) => pieces.push({ poly: rectPoly(rect), l, owner: k })));
+
+  // 2. The free Brushes in paint order.
+  brushes.forEach((b, k) => {
+    if (!isFree(b)) return;
+    const y = b.y;
+    const l = levelOf(y);
+    const out = b.outline;
+    let took = false;
+    const next: Piece[] = [];
+    for (const p of pieces) {
+      if (p.l !== l || p.owner >= k || !intersect(p.poly, out)) {
+        next.push(p);
+        continue;
+      }
+      const o = brushes[p.owner]!;
+      if (b.kind === 'hole' && o.kind === 'platform') refuse(`free Hole ${b.id} takes away Platform ${o.id}'s top: until Stage 3, only a rect Hole does (it brings the ground back under it)`, [o.id, b.id]);
+      took = true;
+      for (const q of subtractRadial(p.poly, out)) next.push({ poly: q, l, owner: p.owner });
+    }
+    pieces = next;
+    if (b.kind === 'hole') {
+      if (!took) warnings.push({ message: `Hole ${b.id} takes nothing away: no Brush before it lays floor at ${y} under it`, brush: b.id });
+      return;
+    }
+    // Its outline, less what later rect Brushes and every Ramp and Block take from it.
+    let own: Pt[][] = [[...out]];
+    brushes.forEach((c, m) => {
+      if (isFree(c)) return;
+      let cuts = false;
+      if (c.kind === 'ramp') cuts = y >= c.lo - EPS && y < c.hi - EPS;
+      else if (c.kind === 'block') {
+        const room = blockRoom(brushes, levels, c);
+        cuts = !room || y < c.top - EPS;
+      } else if (m > k && c.kind === 'platform' && c.top > y - EPS) {
+        // A Platform takes away what is under it but where a later Hole takes its top away (`paint` lays none of it there).
+        let solid: Pt[][] = [rectPoly(c.rect)];
+        for (let h = m + 1; h < brushes.length; h++) {
+          const hole = brushes[h]!;
+          if (hole.kind === 'hole' && !isFree(hole) && hole.y === c.top) solid = solid.flatMap((q) => subtractRadial(q, rectPoly(hole.rect)));
+        }
+        for (const q of solid) own = own.flatMap((o) => subtractRadial(o, q));
+        return;
+      } else if (m > k) cuts = (c.kind === 'hole' && c.y === y) || inp.floorLevels(c).includes(y);
+      if (cuts) own = own.flatMap((p) => subtractRadial(p, rectPoly((c as { rect: Rect }).rect)));
+    });
+    // What is left of it in a Ramp's way (`checkRampsClear`'s rule: the wedge has cut it from the Ramp's foot to its head).
+    for (const r of brushes)
+      if (r.kind === 'ramp' && y >= r.lo - EPS && y <= r.hi + height + EPS && own.some((p) => intersect(p, rectPoly(r.rect))))
+        refuse(`${b.id} lays floor at ${y} in the way of Ramp ${r.id} (${r.lo} to ${r.hi})`, [r.id, b.id]);
+    for (const p of own) pieces.push({ poly: p, l, owner: k });
+  });
+
+  // 3. Free-standing Walls cut the floor along their legs.
+  const legsAt = levels.map((y) => legs.filter((g) => g.bottom < y + height && g.top > y + stepUp));
+  legsAt.forEach((ls, l) => {
+    for (const g of ls) {
+      const next: Piece[] = [];
+      for (const p of pieces) {
+        if (p.l !== l || !crosses(p.poly, g.a, g.b)) {
+          next.push(p);
+          continue;
+        }
+        for (const half of split(p.poly, g.a, g.b)) if (half) next.push({ poly: half, l, owner: p.owner });
+      }
+      pieces = next;
+    }
+  });
+
+  // A mirrored map: the half east of the centre line, the west its half turn (after the join).
+  const twinOf = inp.twinOf;
+  if (twinOf) {
+    const [south, north] = [{ x: 0, z: -2 * inp.half }, { x: 0, z: 2 * inp.half }];
+    const east: Piece[] = [];
+    for (const p of pieces)
+      for (const q of crosses(p.poly, south, north) ? split(p.poly, south, north) : [p.poly]) if (q && q.reduce((t, c) => t + c.x, 0) > 0) east.push({ poly: q, l: p.l, owner: p.owner });
+    pieces = east;
+  }
+
+  // 4. Join each Brush's pieces at a level, never across a leg.
+  const walled = (l: number, u: Pt, v: Pt) => legsAt[l]!.some((g) => overlapOnLine(u, v, g.a, g.b) > ON_LINE);
+  const byBrush: Piece[][] = brushes.map(() => []);
+  for (let k = 0; k < brushes.length; k++) {
+    levels.forEach((_, l) => {
+      const mine = pieces.filter((p) => p.owner === k && p.l === l);
+      if (mine.length === 0) return;
+      const joined = mine.length === 1 ? [mine[0]!.poly] : joinAll(mine.map((p) => p.poly), (u, v) => !walled(l, u, v));
+      for (const poly of joined) byBrush[k]!.push({ poly, l, owner: k });
+    });
+  }
+  if (twinOf) {
+    const turn = (q: Pt): Pt => ({ x: q.x === 0 ? 0 : -q.x, z: q.z === 0 ? 0 : -q.z });
+    const east = byBrush.map((ps) => [...ps]);
+    east.forEach((ps, k) => {
+      for (const p of ps) byBrush[twinOf[k]!]!.push({ poly: p.poly.map(turn), l: p.l, owner: twinOf[k]! });
+    });
+  }
+  const all = byBrush.flat();
+  const bounds = all.map((p) => boundsOf(p.poly));
+
+  // Slivers, and pieces the navmesh can cross into by no edge.
+  const at = (p: readonly Pt[]) => {
+    const [x0, x1, z0, z1] = boundsOf(p);
+    return `(${+((x0 + x1) / 2).toFixed(2)}, ${+((z0 + z1) / 2).toFixed(2)})`;
+  };
+  all.forEach((p, i) => {
+    const id = brushes[p.owner]!.id;
+    if (width(p.poly) < SLIVER) warnings.push({ message: `${id} leaves a sliver under ${SLIVER} m across at ${at(p.poly)}: no body walks it (widen it, or move the Brush that cuts it)`, brush: id });
+    let shares = 0;
+    let longest = 0;
+    p.poly.forEach((u, e) => {
+      const v = p.poly[(e + 1) % p.poly.length]!;
+      if (walled(p.l, u, v)) return;
+      all.forEach((q, j) => {
+        if (j === i || q.l !== p.l) return;
+        q.poly.forEach((s, f) => {
+          const len = overlapOnLine(u, v, s, q.poly[(f + 1) % q.poly.length]!);
+          if (len > ON_LINE) {
+            shares++;
+            longest = Math.max(longest, len);
+          }
+        });
+      });
+    });
+    if (shares > 0 && longest < LINK_EDGE) warnings.push({ message: `${id}'s floor at ${at(p.poly)} meets the floor beside it only across edges under ${LINK_EDGE} m: the AI's navmesh cannot cross them`, brush: id });
+  });
+
+  /** The floors at (x, z) as [height, owner + 1]. */
+  const floorsAt = (x: number, z: number, out: [number, number][]) => {
+    out.length = 0;
+    all.forEach((p, i) => {
+      const [x0, x1, z0, z1] = bounds[i]!;
+      if (x < x0 || x > x1 || z < z0 || z > z1) return;
+      if (inside(p.poly, { x, z })) out.push([levels[p.l]!, p.owner + 1]);
+    });
+  };
+
+  const { faces, overNothing } = pieceFaces(inp, all, floorsAt);
+  return { byBrush, faces, overNothing, floorsAt };
+}
+
+/** The side letter of a face whose body looks out across it along (nx, nz): the owner's side facing the body, on the axes; else `f`. */
+function faceSide(nx: number, nz: number): Side | 'f' {
+  if (Math.abs(nz) < EPS) return nx > 0 ? 'w' : 'e';
+  if (Math.abs(nx) < EPS) return nz > 0 ? 's' : 'n';
+  return 'f';
+}
+
+/**
+ * Faces from the pieces, on `floorFaces`'s rules. Each edge of a piece that is not deadly (and each Ramp's foot and head, as floors at its
+ * `lo` and `hi`) is cut wherever another piece's, Ramp's or Block's edge meets its line, and each stretch is looked across at its middle,
+ * `LOOK` beyond it. A floor there within a step of the edge's height: no face. Else the lowest floor above it, not an Enclosure's roof over
+ * the body's own Enclosure, stands a face owned by its Brush, from `below` under the edge's floor to it; no floor at all (and no Block)
+ * there is an open edge over nothing. A Ramp beyond counts only across its foot or head, as a floor at `lo` or `hi`; across its long side
+ * the face is `rampSides`'s, so none is stood here.
+ */
+function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: number, z: number, out: [number, number][]) => void): { faces: VectorFace[]; overNothing: Set<number> } {
+  const { brushes, levels, stepUp } = inp;
+  const ramps = brushes.flatMap((b, k) => (b.kind === 'ramp' ? [{ b, k, poly: rectPoly(b.rect) }] : []));
+  const blocks = brushes.flatMap((b) => (b.kind === 'block' ? [rectPoly(b.rect)] : []));
+  // Every edge whose ends cut a stretch.
+  const edges: [Pt, Pt][] = [];
+  for (const p of [...all.map((q) => q.poly), ...ramps.map((r) => r.poly), ...blocks]) p.forEach((u, e) => edges.push([u, p[(e + 1) % p.length]!]));
+  const edgeBounds = edges.map(([u, v]) => [Math.min(u.x, v.x), Math.max(u.x, v.x), Math.min(u.z, v.z), Math.max(u.z, v.z)] as const);
+  const faces: VectorFace[] = [];
+  const overNothing = new Set<number>();
+  const seen: [number, number][] = [];
+  /** The side lines of a Ramp: its head (`hi`), its foot (`lo`), as [a, b] in its rect's corners. */
+  const rampEnds = (r: RampBrush): { side: Side; y: number }[] => [
+    { side: r.up, y: r.hi },
+    { side: ({ n: 's', s: 'n', e: 'w', w: 'e' } as const)[r.up], y: r.lo },
+  ];
+  /** The rect side `side` as an anticlockwise edge of the rect. */
+  const sideEdge = (r: Rect, side: Side): [Pt, Pt] => {
+    const p = rectPoly(r);
+    const k = { s: 0, e: 1, n: 2, w: 3 }[side];
+    return [p[k]!, p[(k + 1) % 4]!];
+  };
+
+  /** Look out from the edge u → v (inside on its left) of a floor at `y` owned by `from` (a Brush index). */
+  const lookOut = (u: Pt, v: Pt, y: number, from: number) => {
+    const len = Math.hypot(v.x - u.x, v.z - u.z);
+    if (len < ON_LINE) return;
+    const [nx, nz] = [(v.z - u.z) / len, -(v.x - u.x) / len];
+    const ts = [0, 1];
+    const [ex0, ex1, ez0, ez1] = [Math.min(u.x, v.x), Math.max(u.x, v.x), Math.min(u.z, v.z), Math.max(u.z, v.z)];
+    edges.forEach(([p, q], i) => {
+      const [x0, x1, z0, z1] = edgeBounds[i]!;
+      if (x1 < ex0 - ON_LINE || x0 > ex1 + ON_LINE || z1 < ez0 - ON_LINE || z0 > ez1 + ON_LINE) return;
+      const dp = offLine(u, v, p);
+      const dq = offLine(u, v, q);
+      const along = (w: Pt) => ((w.x - u.x) * (v.x - u.x) + (w.z - u.z) * (v.z - u.z)) / (len * len);
+      if (Math.abs(dp) <= ON_LINE) ts.push(along(p));
+      if (Math.abs(dq) <= ON_LINE) ts.push(along(q));
+      if ((dp > ON_LINE && dq < -ON_LINE) || (dp < -ON_LINE && dq > ON_LINE)) {
+        const w = { x: p.x + ((q.x - p.x) * dp) / (dp - dq), z: p.z + ((q.z - p.z) * dp) / (dp - dq) };
+        ts.push(along(w));
+      }
+    });
+    const cuts = [...new Set(ts.filter((t) => t >= 0 && t <= 1))].sort((a, b) => a - b);
+    for (let n = 0; n + 1 < cuts.length; n++) {
+      const [t0, t1] = [cuts[n]!, cuts[n + 1]!];
+      if ((t1 - t0) * len < ON_LINE) continue;
+      const tm = (t0 + t1) / 2;
+      const m = { x: u.x + (v.x - u.x) * tm, z: u.z + (v.z - u.z) * tm };
+      const q = { x: m.x + nx * LOOK, z: m.z + nz * LOOK };
+      if (Math.abs(q.x) >= inp.half || Math.abs(q.z) >= inp.half) continue;
+      const body = { x: m.x - nx * LOOK, z: m.z - nz * LOOK };
+      floorsAt(q.x, q.z, seen);
+      // A Ramp beyond: a floor across its foot or head; across its long side, `rampSides` stands the face.
+      let longSide = false;
+      for (const r of ramps) {
+        if (!inside(r.poly, q)) continue;
+        const end = rampEnds(r.b).find((e) => {
+          const [a, b] = sideEdge(r.b.rect, e.side);
+          return Math.abs(offLine(a, b, u)) <= ON_LINE && Math.abs(offLine(a, b, v)) <= ON_LINE;
+        });
+        if (end) seen.push([end.y, r.k + 1]);
+        else if (SIDES.some((s) => {
+          const [a, b] = sideEdge(r.b.rect, s);
+          return Math.abs(offLine(a, b, u)) <= ON_LINE && Math.abs(offLine(a, b, v)) <= ON_LINE;
+        })) longSide = true;
+      }
+      if (longSide) continue;
+      let top = Infinity;
+      let owner = 0;
+      let level = false;
+      for (const [h, o] of seen) {
+        if (Math.abs(h - y) <= stepUp + EPS) {
+          level = true;
+          break;
+        }
+        // An Enclosure's roof is no ledge for a body inside its own rect (`floorFaces`).
+        const e = brushes[o - 1]!;
+        const roof = e.kind === 'enclosure' && h > e.y && body.x > e.rect.x0 && body.x < e.rect.x1 && body.z > e.rect.z0 && body.z < e.rect.z1;
+        if (h > y && h < top && !roof) [top, owner] = [h, o];
+      }
+      if (level) continue;
+      if (seen.length === 0 && !blocks.some((b) => inside(b, q))) overNothing.add(from + 1);
+      if (owner === 0) continue;
+      faces.push({ owner: owner - 1, side: faceSide(nx, nz), a: { x: u.x + (v.x - u.x) * t0, z: u.z + (v.z - u.z) * t0 }, b: { x: u.x + (v.x - u.x) * t1, z: u.z + (v.z - u.z) * t1 }, bottom: y - inp.below, top });
+    }
+  };
+
+  for (const p of all) {
+    if (brushes[p.owner]!.kind === 'hazard') continue;
+    const y = levels[p.l]!;
+    p.poly.forEach((u, e) => lookOut(u, p.poly[(e + 1) % p.poly.length]!, y, p.owner));
+  }
+  for (const r of ramps)
+    for (const end of rampEnds(r.b)) {
+      const [a, b] = sideEdge(r.b.rect, end.side);
+      lookOut(a, b, end.y, r.k);
+    }
+  return { faces, overNothing };
+}
+
+/**
+ * Merge `faces` along each line, per owner, side and heights, and number them per owner and side: `WALL_<brush>_<side><n>`, in the order
+ * owner, side (n, e, s, w, then f), line, heights, place along it.
+ */
+export function mergeVectorFaces(brushes: readonly Brush[], faces: readonly VectorFace[]): { id: string; owner: number; a: Pt; b: Pt; bottom: number; top: number }[] {
+  const order: Record<Side | 'f', number> = { n: 0, e: 1, s: 2, w: 3, f: 4 };
+  // A face's line, as its direction (pointing toward + x, or + z on an x line) and its offset; and its span along that direction.
+  const keyed = faces.map((f) => {
+    let [a, b] = [f.a, f.b];
+    if (b.x < a.x - EPS || (Math.abs(b.x - a.x) <= EPS && b.z < a.z)) [a, b] = [b, a];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const [dx, dz] = [(b.x - a.x) / len, (b.z - a.z) / len];
+    const off = a.x * dz - a.z * dx;
+    const s0 = a.x * dx + a.z * dz;
+    return { f, a, b, dx, dz, off, s0, s1: s0 + len };
+  });
+  const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+  keyed.sort((p, q) => p.f.owner - q.f.owner || order[p.f.side] - order[q.f.side] || r6(p.dz) - r6(q.dz) || r6(p.dx) - r6(q.dx) || r6(p.off) - r6(q.off) || p.f.bottom - q.f.bottom || p.f.top - q.f.top || p.s0 - q.s0);
+  const out: { id: string; owner: number; a: Pt; b: Pt; bottom: number; top: number }[] = [];
+  const counts = new Map<string, number>();
+  const sameLine = (p: (typeof keyed)[number], q: (typeof keyed)[number]) => q.f.owner === p.f.owner && q.f.side === p.f.side && r6(q.dx) === r6(p.dx) && r6(q.dz) === r6(p.dz) && r6(q.off) === r6(p.off) && q.f.bottom === p.f.bottom && q.f.top === p.f.top;
+  for (let s = 0; s < keyed.length; ) {
+    const p = keyed[s]!;
+    let end = p.b;
+    let s1 = p.s1;
+    let e = s + 1;
+    for (; e < keyed.length; e++) {
+      const q = keyed[e]!;
+      if (!sameLine(p, q) || q.s0 > s1 + ON_LINE) break;
+      if (q.s1 > s1) [s1, end] = [q.s1, q.b];
+    }
+    const key = `${p.f.owner}${p.f.side}`;
+    const n = counts.get(key) ?? 0;
+    counts.set(key, n + 1);
+    out.push({ id: `WALL_${brushes[p.f.owner]!.id}_${p.f.side}${n}`, owner: p.f.owner, a: p.a, b: end, bottom: p.f.bottom, top: p.f.top });
+    s = e;
+  }
+  return out;
+}
+
+/** A piece's corners as a Walk Surface's points at height `y`, anticlockwise. */
+export const piecePoints = (p: Piece, y: number) => (area2(p.poly) < 0 ? [...p.poly].reverse() : p.poly).map((v) => ({ x: v.x, y, z: v.z }));
+
+export { polyOf };

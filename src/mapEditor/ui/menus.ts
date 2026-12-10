@@ -51,6 +51,7 @@ export interface EditorMenus {
 export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFiles, host: MenusHost): EditorMenus {
   const { container, session, view, view3d, ui, say, refreshPane, settingsEdit, withSelection, rebuild } = editor;
   const setTool = (t: Tool) => {
+    if (t !== ui.tool) view.cancelPolygon();
     ui.tool = t;
     refreshPane();
     view.redraw();
@@ -272,10 +273,13 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
         between ? act('Remove this corner', () => session.removeCorner(b.id, corner)) : act('Add a corner here', () => session.addCorner(b.id, at)),
         {
           label: 'Turn by',
-          submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnSegment(b.id, d))),
+          submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnFree(b.id, d))),
         },
       );
     }
+    // A Floor's, Deck's, Hazard's or Hole's turn by 15° steps (free Brushes, Stage 2): a rectangle becomes an outline.
+    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard')
+      items.push({ label: 'Turn by', submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnFree(b.id, d))) });
     // Its level, for the kinds that stand at one.
     if ('y' in b && b.kind !== 'rail' && b.kind !== 'enclosure') items.push({ label: 'Level', submenu: levels.map((y) => act(levelLabel(y), () => session.replaceBrush(b.id, { ...b, y }), { checked: b.y === y })) });
     if (b.kind === 'rail' || b.kind === 'enclosure') items.push({ label: b.kind === 'rail' ? 'Stands on' : 'Floor level', submenu: levels.map((y) => act(levelLabel(y), () => session.replaceBrush(b.id, { ...b, y }), { checked: b.y === y })) });
@@ -286,7 +290,7 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
         label: 'Kind',
         submenu: kinds.map((k) =>
           act(k, () => {
-            const base = { kind: k, id: b.id, rect: b.rect, y: b.y };
+            const base = { kind: k, id: b.id, rect: b.rect, ...(b.outline ? { outline: b.outline } : {}), y: b.y };
             const material = k === 'hole' || k === 'hazard' || b.kind === 'hole' || b.kind === 'hazard' ? {} : b.material ? { material: b.material } : {};
             session.replaceBrush(b.id, (k === 'hazard' ? { ...base, hazard: 'lava' } : { ...base, ...material }) as Brush);
           }, { checked: b.kind === k, icon: TOOL_ICONS[k] }),

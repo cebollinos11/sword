@@ -26,17 +26,26 @@
  */
 import type { LevelsTuning, ObjectivesTuning } from '../../tuning';
 import type { ClearanceNode, MapChecks } from '../checks';
-import { arcSidesCap, boundsOf, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
-import { segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
-import { arcCorners } from './arc';
+import { arcSidesCap, boundsOf, octagonCorners, type OutlineLays, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
+import { isFree, segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
+import { arcCorners, circleCorners, CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN } from './arc';
 import { PROP_MARKS } from './icons';
 import { clearanceColour, EDGE_COLOURS, LEG_COLOURS, LINK_COLOURS, REACH_COLOURS, type Overlays } from './overlays';
 import type { NavProbe } from '../navProbe';
 import type { WalkLeg } from '../navWalk';
 
 /** The palette's tool: pick, move and resize Brushes and markers, draw a Brush of a kind, or place an Objective or a prop. */
-/** `lava` (Stage 7g): a lava pool, a Hole and its lava Hazard together (`addLava`). `arc` (free Brushes, Stage 1): an arc Wall or Rail (`addArc`). */
-export type Tool = 'select' | BrushKind | 'objective' | 'prop' | 'lava' | 'arc';
+/**
+ * `lava` (Stage 7g): a lava pool, a Hole and its lava Hazard together (`addLava`). `arc` (free Brushes, Stage 1): an arc Wall or Rail
+ * (`addPolyline`). `polygon`, `octagon` and `circle` (free Brushes, Stage 2): an outline of the kind the Shape folder sets (`addOutline`).
+ */
+export type Tool = 'select' | BrushKind | 'objective' | 'prop' | 'lava' | 'arc' | 'polygon' | 'octagon' | 'circle';
+
+/** What the Polygon, Octagon and Circle tools lay, and the Circle tool's sides (the panel's Shape folder sets them). */
+export interface ShapeSettings {
+  lays: OutlineLays;
+  sides: number;
+}
 
 /** What the Arc tool draws (free Brushes, Stage 1): a Wall or a Rail, its sweep (degrees, clockwise as drawn; negative anticlockwise) and its sides. */
 export interface ArcSettings {
@@ -107,6 +116,10 @@ export class TopView {
   propKind: PropKind = 'tree';
   /** What the Arc tool draws (the panel's Arc folder sets it). */
   arc: ArcSettings = { kind: 'wall', sweep: 90, sides: 4 };
+  /** What the Polygon, Octagon and Circle tools lay (the panel's Shape folder sets it). */
+  shape: ShapeSettings = { lays: 'floor', sides: 12 };
+  /** The Polygon tool's corners clicked so far (on the grid). */
+  private polygonDraft: GroundPoint[] = [];
   private flashing = false;
   /** False while the 3D view covers it: nothing is drawn, nor flashes. */
   shown = true;
@@ -251,6 +264,39 @@ export class TopView {
     s.addPolyline(this.arc.kind, arcCorners(c, p, this.arc.sweep, this.arcSides()));
   }
 
+  /** The Octagon or Circle tool's corners for a drag from `from` to `to` (null where they make none): an octagon in the box, a circle round `from`. */
+  private shapeCorners(from: GroundPoint, to: GroundPoint): GroundPoint[] | null {
+    const s = this.session;
+    const a = { x: s.snap(from.x), z: s.snap(from.z) };
+    const b = { x: s.snap(to.x), z: s.snap(to.z) };
+    if (this.tool() === 'octagon') return octagonCorners(a, b, s.step);
+    if (a.x === b.x && a.z === b.z) return null;
+    return circleCorners(a, b, Math.max(CIRCLE_SIDES_MIN, Math.min(CIRCLE_SIDES_CAP, Math.round(this.shape.sides))));
+  }
+
+  /** The Polygon tool: lay the outline through the corners clicked so far (Enter, or a click on the first). */
+  finishPolygon(): void {
+    const corners = this.polygonDraft;
+    if (corners.length < 3) {
+      this.changed('a polygon needs at least 3 corners: click them, then click the first again (or press Enter)');
+      this.redraw();
+      return;
+    }
+    // Refused, the corners stay (Escape drops them).
+    this.edit(() => {
+      this.session.addOutline(this.shape.lays, corners);
+      this.polygonDraft = [];
+    });
+  }
+
+  /** The Polygon tool: forget the corners clicked so far (Escape, or another tool). Whether there were any. */
+  cancelPolygon(): boolean {
+    const had = this.polygonDraft.length > 0;
+    this.polygonDraft = [];
+    if (had) this.redraw();
+    return had;
+  }
+
   /** How near (m) the pointer must come to a handle or a segment to take it, at the view's zoom. */
   reachAt(): number {
     return this.reach();
@@ -301,6 +347,20 @@ export class TopView {
         this.changed();
       } else if (Math.abs(p.x) >= half || Math.abs(p.z) >= half) this.changed('Place a prop on the field');
       else this.edit(() => s.addProp(this.propKind, p));
+      this.redraw();
+      return;
+    }
+    if (tool === 'polygon') {
+      this.gesture = null;
+      const q = { x: s.snap(p.x), z: s.snap(p.z) };
+      const first = this.polygonDraft[0];
+      // A click on the first corner closes it; a click on the last again is nothing.
+      if (first && this.polygonDraft.length >= 3 && Math.hypot(p.x - first.x, p.z - first.z) <= this.reach()) this.finishPolygon();
+      else {
+        const last = this.polygonDraft[this.polygonDraft.length - 1];
+        if (!last || last.x !== q.x || last.z !== q.z) this.polygonDraft.push(q);
+        this.changed(`polygon: ${this.polygonDraft.length} corner${this.polygonDraft.length === 1 ? '' : 's'} (click the first again, or Enter, to lay it; Escape to drop it)`);
+      }
       this.redraw();
       return;
     }
@@ -418,7 +478,13 @@ export class TopView {
       const tool = this.tool();
       if (tool === 'lava') this.edit(() => this.session.addLava(g.start, p));
       else if (tool === 'arc') this.edit(() => this.drawArc(g.start, p));
-      else if (tool !== 'select' && tool !== 'objective' && tool !== 'prop') this.edit(() => this.session.addBrush(tool, g.start, p));
+      else if (tool === 'octagon' || tool === 'circle')
+        this.edit(() => {
+          const corners = this.shapeCorners(g.start, p);
+          if (!corners) throw new Error(tool === 'octagon' ? 'drag out a box at least three grid steps across for an octagon' : "drag from the circle's centre out to its edge");
+          this.session.addOutline(this.shape.lays, corners);
+        });
+      else if (tool !== 'select' && tool !== 'objective' && tool !== 'prop' && tool !== 'polygon') this.edit(() => this.session.addBrush(tool, g.start, p));
     }
     this.redraw();
   }
@@ -549,7 +615,16 @@ export class TopView {
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      if (this.tool() === 'arc') {
+      if (this.tool() === 'octagon' || this.tool() === 'circle') {
+        // The outline as it will be laid (a circle's corners not yet on the vertex step), or the box or radius dragged so far.
+        const corners = this.shapeCorners(a, b);
+        if (corners) corners.forEach((q, k) => (k === 0 ? ctx.moveTo(this.sx(q.x), this.sy(q.z)) : ctx.lineTo(this.sx(q.x), this.sy(q.z))));
+        if (corners) ctx.closePath();
+        else {
+          ctx.moveTo(this.sx(a.x), this.sy(a.z));
+          ctx.lineTo(this.sx(b.x), this.sy(b.z));
+        }
+      } else if (this.tool() === 'arc') {
         // Its radius from the centre, and the arc as it will be drawn (its corners not yet on the vertex step).
         ctx.moveTo(this.sx(a.x), this.sy(a.z));
         if (a.x !== b.x || a.z !== b.z) for (const q of arcCorners(a, b, this.arc.sweep, this.arcSides())) ctx.lineTo(this.sx(q.x), this.sy(q.z));
@@ -561,6 +636,18 @@ export class TopView {
       }
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+    // The Polygon tool's corners so far, and the side on to the pointer.
+    if (this.polygonDraft.length > 0 && this.tool() === 'polygon') {
+      const pts = [...this.polygonDraft, ...(this.pointer ? [{ x: session.snap(this.pointer.x), z: session.snap(this.pointer.z) }] : [])];
+      ctx.strokeStyle = '#ffffff';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.5;
+      this.polygon(pts);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffe14d';
+      for (const q of this.polygonDraft) ctx.fillRect(this.sx(q.x) - HANDLE_PX, this.sy(q.z) - HANDLE_PX, 2 * HANDLE_PX, 2 * HANDLE_PX);
     }
   }
 
@@ -830,22 +917,32 @@ export class TopView {
     const y = this.sy(z1);
     const w = (x1 - x0) * this.view.scale;
     const h = (z1 - z0) * this.view.scale;
+    // Its shape: a free Brush's outline (free Brushes, Stage 2), else its rectangle.
+    const free = isFree(b) ? b.outline : null;
+    const shape = () => {
+      if (free) this.polygon(free);
+      else {
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+      }
+    };
     ctx.fillStyle = b.kind === 'hole' ? 'rgba(10,10,12,0.7)' : b.kind === 'block' ? '#8a8a8a' : colour;
     ctx.globalAlpha = alpha * (b.kind === 'floor' && b.id === source.brushes[0]?.id ? 0.55 : 0.85);
-    ctx.fillRect(x, y, w, h);
+    shape();
+    ctx.fill();
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = 'rgba(0,0,0,0.55)';
     ctx.lineWidth = b.kind === 'platform' || b.kind === 'block' ? 3 : 1;
     ctx.setLineDash(b.kind === 'deck' || b.kind === 'hole' ? [5, 4] : []);
-    ctx.strokeRect(x, y, w, h);
+    shape();
+    ctx.stroke();
     ctx.setLineDash([]);
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.lineWidth = 1;
     if (b.kind === 'deck') {
       // Hatched: there is open space under it.
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, y, w, h);
+      shape();
       ctx.clip();
       ctx.beginPath();
       for (let d = -h; d < w; d += 10) {
@@ -855,12 +952,16 @@ export class TopView {
       ctx.stroke();
       ctx.restore();
     } else if (b.kind === 'hole' || b.kind === 'block') {
+      ctx.save();
+      shape();
+      ctx.clip();
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + w, y + h);
       ctx.moveTo(x + w, y);
       ctx.lineTo(x, y + h);
       ctx.stroke();
+      ctx.restore();
     } else if (b.kind === 'ramp') {
       // Chevrons pointing up the slope.
       const [dx, dy] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[b.up] as [number, number];
@@ -935,6 +1036,8 @@ export class TopView {
     ctx.beginPath();
     if (isSegment(b)) {
       this.polyline(segmentCorners(b));
+    } else if (isFree(b)) {
+      this.polygon(b.outline);
     } else {
       const r = boundsOf(b);
       ctx.rect(this.sx(r.x0), this.sy(r.z1), (r.x1 - r.x0) * this.view.scale, (r.z1 - r.z0) * this.view.scale);

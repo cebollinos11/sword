@@ -35,6 +35,9 @@ export const TOOL_LABELS: Record<Tool, string> = {
   prop: 'Prop (T): click to place',
   arc: 'Arc (C): drag from the centre to where it starts',
   lava: 'Lava (K): a pool, its Hole and its Hazard',
+  polygon: 'Polygon (G): click its corners, then the first again',
+  octagon: 'Octagon (N): drag out its box',
+  circle: 'Circle (I): drag from the centre to its edge',
 };
 
 export const SIDE_LABELS: Record<Side, string> = { n: 'north (+z)', e: 'east (+x)', s: 'south (-z)', w: 'west (-x)' };

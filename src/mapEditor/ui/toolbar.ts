@@ -53,6 +53,9 @@ const TOOLS: readonly { readonly tool: Tool; readonly name: string; readonly key
   { tool: 'objective', name: 'Objective', key: 'O', tip: 'Click to place an Objective' },
   { tool: 'prop', name: 'Prop', key: 'T', tip: 'Click to place a prop (its kind in the Look folder, or right-click for one)' },
   { tool: 'lava', name: 'Lava', key: 'K', tip: 'A lava pool: a Hole at this level and its lava Hazard 4 m under it (a drawn room\'s)' },
+  { tool: 'polygon', name: 'Polygon', key: 'G', tip: 'A free outline: click its corners (convex), then the first again or Enter. It lays what the Shape folder sets' },
+  { tool: 'octagon', name: 'Octagon', key: 'N', tip: 'An octagon: drag out its box (its corners cut by whole grid steps). It lays what the Shape folder sets' },
+  { tool: 'circle', name: 'Circle', key: 'I', tip: 'A round outline: drag from its centre to its edge (its sides in the Shape folder). It lays what the Shape folder sets' },
 ];
 
 const BAR_CSS =

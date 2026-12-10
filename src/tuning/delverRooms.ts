@@ -241,6 +241,7 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
     if (f.x0 < -hw || f.x1 > hw || f.z0 < -hd || f.z1 > hd) fail(w, `it must lie inside the room (x ${-hw} to ${hw}, z ${-hd} to ${hd})`);
     // Free Brushes come to drawn rooms in Stage 5 (docs/plans/free-brushes.md): until then a Rail or Wall is one segment.
     if ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined) fail(`${w}.via`, 'a drawn room\'s Rail or Wall is one segment (a and b)');
+    if ('outline' in b && b.outline !== undefined) fail(`${w}.outline`, 'a drawn room\'s Brush is a rectangle (rect)');
     const xs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.x, b.b.x] : [b.rect.x0, b.rect.x1];
     const zs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.z, b.b.z] : [b.rect.z0, b.rect.z1];
     if (!xs.every((x) => evenFrom(x, hw)) || !zs.every((z) => evenFrom(z, hd))) fail(w, 'every edge (and every Rail or Wall end) must lie a whole even number of metres from the walls, so it lands on an odd world metre in every frame');

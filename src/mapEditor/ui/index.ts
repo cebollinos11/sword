@@ -52,7 +52,7 @@ import { addFiles } from './files';
 import { addMenus } from './menus';
 import { addFolders } from './folders';
 
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', f: 'floor', d: 'deck', p: 'platform', r: 'ramp', h: 'hole', z: 'hazard', l: 'rail', w: 'wall', b: 'block', e: 'enclosure', o: 'objective', t: 'prop', k: 'lava', c: 'arc' };
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', f: 'floor', d: 'deck', p: 'platform', r: 'ramp', h: 'hole', z: 'hazard', l: 'rail', w: 'wall', b: 'block', e: 'enclosure', o: 'objective', t: 'prop', k: 'lava', c: 'arc', g: 'polygon', n: 'octagon', i: 'circle' };
 
 export function startMapEditor(container: HTMLElement, tuning: TuningData): void {
   const session = new MapEditorSession();
@@ -260,8 +260,11 @@ export function startMapEditor(container: HTMLElement, tuning: TuningData): void
       view.panHeld = true;
     } else if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) {
       deleteSelected();
+    } else if (!mod && e.key === 'Enter' && ui.tool === 'polygon') {
+      view.finishPolygon();
     } else if (!mod && e.key === 'Escape') {
       if (menus.helpShown()) menus.toggleHelp();
+      else if (view.cancelPolygon()) say('Polygon dropped');
       else {
         ui.tool = 'select';
         session.select(null);

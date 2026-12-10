@@ -18,6 +18,9 @@
  *    floor to ceiling, with a doorway centred in each side `doors` names (its width, m). Two Enclosures edge to edge share one Wall, and a
  *    doorway in either opens through it; an Enclosure with two opposite doorways is a corridor.
  *
+ * Free Brushes, Stage 2 (docs/plans/free-brushes.md): a Floor, Deck, Hazard or Hole may carry `outline` in place of `rect`, a convex polygon
+ * whose corners lie on `VERTEX_STEP`; the parsed Brush keeps `rect` too, the outline's bounds, which the file leaves out.
+ *
  * Stage 5, the look (render-only: none of it reaches the compiled map, nor the Tuning Data hash): each Brush that lays a floor or stands a
  * Wall may name a `material` from the Map Editor's palette (`MAP_MATERIALS`; absent, its kind's own, `look.ts`), and the optional `look`
  * block names the map's sky and light (`sky`, one of the Battle looks, `BATTLE_SKIES`) and places its props (trees, rubble, banners, crates,
@@ -107,12 +110,18 @@ interface BrushBase {
 }
 export interface FloorBrush extends BrushBase {
   readonly kind: 'floor';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
 }
 export interface DeckBrush extends BrushBase {
   readonly kind: 'deck';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
 }
 export interface PlatformBrush extends BrushBase {
@@ -132,12 +141,18 @@ export interface RampBrush extends BrushBase {
 }
 export interface HoleBrush extends BrushBase {
   readonly kind: 'hole';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
 }
 export interface HazardBrush extends BrushBase {
   readonly kind: 'hazard';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
   readonly hazard: HazardKind;
 }
@@ -271,6 +286,79 @@ export function withCorners<B extends RailBrush | WallBrush>(b: B, corners: read
   return corners.length > 2 ? { ...ends, via: corners.slice(1, -1) } : ends;
 }
 
+/** The most corners an outline has (free Brushes, Stage 2): the unit-circle table's largest. */
+export const OUTLINE_CAP = 24;
+
+/** The Brushes that may be free (carry an `outline`) in Stage 2. */
+export type OutlineBrush = FloorBrush | DeckBrush | HazardBrush | HoleBrush;
+export const OUTLINE_KINDS: readonly BrushKind[] = ['floor', 'deck', 'hazard', 'hole'];
+
+/** Whether `b` is a free Brush shaped by an outline. */
+export const isFree = (b: Brush): b is OutlineBrush & { readonly outline: readonly GroundPoint[] } => (b as { outline?: unknown }).outline !== undefined;
+
+/** The bounding rectangle of `corners`. */
+export function cornersBounds(corners: readonly GroundPoint[]): Rect {
+  const xs = corners.map((p) => p.x);
+  const zs = corners.map((p) => p.z);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+}
+
+/**
+ * `corners` as an outline is stored: anticlockwise (its signed area positive, as `pieces.ts` winds), from its corner of least z (then least
+ * x), so one shape is written one way whatever corner it was drawn from (twins compare equal).
+ */
+export function normalOutline(corners: readonly GroundPoint[]): GroundPoint[] {
+  let a = 0;
+  for (let i = 0; i < corners.length; i++) {
+    const q = corners[(i + 1) % corners.length]!;
+    a += corners[i]!.x * q.z - q.x * corners[i]!.z;
+  }
+  const c = a < 0 ? [...corners].reverse() : [...corners];
+  let s = 0;
+  c.forEach((p, k) => {
+    if (p.z < c[s]!.z || (p.z === c[s]!.z && p.x < c[s]!.x)) s = k;
+  });
+  return [...c.slice(s), ...c.slice(0, s)];
+}
+
+/** Why `corners` is no outline (null when it is one): fewer than 3, a corner on another, or not strictly convex (a corner that does not turn, or turns the other way, or a crossed shape). */
+export function outlineFault(corners: readonly GroundPoint[]): string | null {
+  const n = corners.length;
+  if (n < 3) return 'an outline has at least 3 corners';
+  if (n > OUTLINE_CAP) return `an outline has at most ${OUTLINE_CAP} corners`;
+  const c = normalOutline(corners);
+  // Every other corner strictly on the left of each edge: convex, simple and with no three corners in a line.
+  for (let i = 0; i < n; i++) {
+    const a = c[i]!;
+    const b = c[(i + 1) % n]!;
+    if (a.x === b.x && a.z === b.z) return `corners ${i} and ${(i + 1) % n} are the same point`;
+    for (let k = 0; k < n; k++) {
+      if (k === i || k === (i + 1) % n) continue;
+      const v = c[k]!;
+      if ((b.x - a.x) * (v.z - a.z) - (b.z - a.z) * (v.x - a.x) <= 0) return 'an outline must be convex, every corner turning (no three corners in a line)';
+    }
+  }
+  return null;
+}
+
+/** `b` shaped by `corners` (stored as `normalOutline`), its `rect` their bounds. */
+export function withOutline<B extends OutlineBrush>(b: B, corners: readonly GroundPoint[]): B {
+  const outline = normalOutline(corners);
+  return { ...b, rect: cornersBounds(outline), outline };
+}
+
+/** A Brush's shape seen from above as a polygon, anticlockwise: its outline, or its rectangle's corners from the south-west. */
+export function brushPolygon(b: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }): GroundPoint[] {
+  if (b.outline !== undefined) return [...b.outline];
+  const { x0, z0, x1, z1 } = b.rect;
+  return [
+    { x: x0, z: z0 },
+    { x: x1, z: z0 },
+    { x: x1, z: z1 },
+    { x: x0, z: z1 },
+  ];
+}
+
 /** Brush ids: letters, digits and `-`. No `_`, which the compiled ids put between a Brush's id and the rest, so none can collide. */
 const ID = /^[A-Za-z0-9-]+$/;
 
@@ -346,11 +434,26 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
   const at = `${where} (${id})`;
   const rect = () => parseRect(o.rect, `${at}.rect`, step, half);
   const lv = (key: string) => level(finiteNumber(o, key, at), `${at}.${key}`);
+  /** A Floor's, Deck's, Hazard's or Hole's shape: its `rect`, or its `outline` (free Brushes, Stage 2) and the bounds of it. */
+  const area = (): { rect: Rect; outline?: GroundPoint[] } => {
+    if (o.outline === undefined) return { rect: rect() };
+    const corners = array(o.outline, `${at}.outline`).map((p, k) => parsePoint(p, `${at}.outline[${k}]`, VERTEX_STEP, half));
+    const fault = outlineFault(corners);
+    if (fault) throw new TuningDataError(`${at}.outline: ${fault}`);
+    const outline = normalOutline(corners);
+    const bounds = cornersBounds(outline);
+    // A parsed source parses again: its `rect` is the outline's bounds, which it may carry.
+    if (o.rect !== undefined) {
+      const r = record(o.rect, `${at}.rect`);
+      if (r.x0 !== bounds.x0 || r.z0 !== bounds.z0 || r.x1 !== bounds.x1 || r.z1 !== bounds.z1) throw new TuningDataError(`${at}: a Brush with an outline has no rect of its own (leave rect out)`);
+    }
+    return { rect: bounds, outline };
+  };
   switch (o.kind) {
     case 'floor':
     case 'deck':
     case 'hole':
-      return { kind: o.kind, id, rect: rect(), y: lv('y') };
+      return { kind: o.kind, id, ...area(), y: lv('y') };
     case 'platform':
     case 'block': {
       const top = o.kind === 'platform' ? lv('top') : positiveNumber(o, 'top', at);
@@ -358,7 +461,7 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
     }
     case 'hazard': {
       if (o.hazard !== 'lava' && o.hazard !== 'water' && o.hazard !== 'abyss') throw new TuningDataError(`${at}.hazard must be lava, water or abyss, got ${JSON.stringify(o.hazard)}`);
-      return { kind: 'hazard', id, rect: rect(), y: lv('y'), hazard: o.hazard };
+      return { kind: 'hazard', id, ...area(), y: lv('y'), hazard: o.hazard };
     }
     case 'ramp': {
       const lo = lv('lo');

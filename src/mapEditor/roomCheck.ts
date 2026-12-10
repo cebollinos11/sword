@@ -3,7 +3,7 @@
  * `CHECK_FRAMES` (as drawn, and two turned and shifted ones), in order:
  *  1. `parseRoom` (the room file's checks);
  *  2. the stub compiled, then `walkCheck`;
- *  3. the navmesh built;
+ *  3. the navmesh built, and on a room with free Brushes the Warbands' dots joined (`warbandsReach`);
  *  4. the AI walk (`walkAll`, as `&aiwalk=1` walks a Floor): a leg from the centre to 1 m inside each doorway and back, a leg between each pair of
  *     doorways, and a leg from the centre to the middle of each Platform and to the top of each Ramp.
  *
@@ -15,7 +15,9 @@ import { walkCheck } from '../sim/levels';
 import { LEVEL_RISE } from '../sim/delver/dims';
 import { doorwayPoint, type DrawnRoom } from '../tuning/delverRooms';
 import type { TuningData } from '../tuning';
-import { compileDraft, type DraftMap } from '../map/compile';
+import { compileDraft, vectorNeeded, type DraftMap } from '../map/compile';
+import { delverBattle } from '../sim/delver/build';
+import { warbandsReach } from './checks';
 import { parseEditedRoom, roomStub } from '../map/room';
 import type { NavTarget } from './navProbe';
 import { walkAll, type WalkLeg } from './navWalk';
@@ -74,6 +76,8 @@ export function checkRoom(raw: unknown, tuning: TuningData, { walk = true }: { r
       const bad = walkCheck(draft.arena, tuning.battle.levels);
       if (bad) throw new Error(`the walk check: ${bad}`);
       navMesh(draft.arena, tuning);
+      // Free Brushes (Stage 2's check; a drawn room has them from Stage 5): the Warbands' dots joined wherever Soldiers walk, on the Floor's flow cell.
+      if (vectorNeeded(stub.source.brushes)) for (const w of warbandsReach(draft, delverBattle(tuning, draft.map))) issues.push({ severity: 'warning', message: at(w.message), frame, ...(w.at ? { at: w.at } : {}) });
     } catch (e) {
       issues.push({ severity: 'error', message: at(msg(e)), frame });
       frames.push({ frame, source: stub.source, draft, legs: [] });
