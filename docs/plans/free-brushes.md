@@ -7,7 +7,7 @@ Part A, the compiler and editor:
 - [x] Stage 0: spike (the Simulation on free geometry) and the compiler's design
 - [x] Stage 1: free Walls and Rails (polylines and arcs); Walk the AI round free-standing Walls left open (see its Result)
 - [ ] Stage 1b: the camera (collider from the drawn model, a lookup grid, several rays, the near Fighter faded)
-- [ ] Stage 2: polygon floors (Floor, Deck, Hazard, Hole)
+- [ ] Stage 2: polygon floors (Floor, Deck, Hazard, Hole), and free-standing Walls cut the floor
 - [ ] Stage 3: polygon Platforms and the faces along slanted edges
 - [ ] Stage 4: free Ramps (rotated and curved)
 
@@ -252,7 +252,7 @@ Done 2026-12-10, except Walk the AI on the test map (below). Every existing sour
 - **The sharp-corner rule** (`sharpCorners`, `compile.ts`) as designed: refused at 45° and 60° (an L, a T), passed at 90° slanted, 135°, between Walls at different heights, and in a wedge a Block fills; two Walls 0.5 m apart at 45° refused, 1 m apart passed.
 - Render: polyline legs mitred at each corner (`mitred`, `mapModel.ts`).
 - Editor: corner handles, extend from an end, add and remove a corner, the Arc tool and its folder, turn by 15° steps; checked in the browser (draw, extend, arc, the right-click menu). The panel's tool list now holds every tool: it had only the Brush kinds, so choosing Lava (K) fell back to Select.
-- **Walk the AI fails on the test map, and on any Wall standing inside a floor.** The navmesh knows a Wall only where it stands across a Walk Surface's edge (its portals); a Wall standing inside one big floor is not in it, so a Fighter walks straight into it and is stuck. This is not new: a plain Wall on the axes across the blank field (as `navProbe.test.ts`'s `walled` map) gets the walk stuck at it the same way. The navmesh probe passes (it does not see the Wall either). `freeWalls.test.ts` holds it as an expected failure (`it.fails`). Delver Floors stand every Wall on a floor's edge, so they never met it. **To decide**: free-standing Walls cut the floor they stand on along their line (Stage 2's vector pass, `pieces.ts`: each leg's line splits the pieces it crosses, so it lies on Walk Surface edges and the navmesh's portal probe sees it), or the navmesh learns Walls inside a surface (a Simulation change). The first is the plan's own machinery and keeps "the Simulation is unchanged".
+- **Walk the AI fails on the test map, and on any Wall standing inside a floor.** The navmesh knows a Wall only where it stands across a Walk Surface's edge (its portals); a Wall standing inside one big floor is not in it, so a Fighter walks straight into it and is stuck. This is not new: a plain Wall on the axes across the blank field (as `navProbe.test.ts`'s `walled` map) gets the walk stuck at it the same way. The navmesh probe passes (it does not see the Wall either). `freeWalls.test.ts` holds it as an expected failure (`it.fails`). Delver Floors stand every Wall on a floor's edge, so they never met it. **To decide**: free-standing Walls cut the floor they stand on along their line (Stage 2's vector pass, `pieces.ts`: each leg's line splits the pieces it crosses, so it lies on Walk Surface edges and the navmesh's portal probe sees it), or the navmesh learns Walls inside a surface (a Simulation change). The first is the plan's own machinery and keeps "the Simulation is unchanged". **Decided (the user, 2026-12-10): the floor cut, folded into Stage 2.**
 
 ### Stage 1b: the camera
 Before any free floor or Ramp, so every later Stage is checked against the camera it will ship with.
@@ -264,7 +264,8 @@ Before any free floor or Ramp, so every later Stage is checked against the camer
 - `outline` on Floor, Deck, Hazard and Hole (convex). `pieces.ts`: the cut, slivers. The vector pass for these four kinds.
 - Editor: the Polygon tool (refuses a concave outline), the Octagon and Circle tools (sides capped) and rotate (a rect Brush becomes an outline). Corner editing.
 - Checks: slivers and Warbands-reach.
-- **Done**: an octagonal and a 12-sided lava pool (a Hole plus its Hazard, as a room's rect pool is), a diagonal Deck, and an L of two convex floors. Byte-identity holds.
+- **Free-standing Walls cut the floor they stand on** (the user's call, 2026-12-10, from Stage 1's Result): each leg of a Wall or Rail that stands inside a Walk Surface splits the pieces it crosses along its line, so it lies on Walk Surface edges and the navmesh's portal probe sees it. A Wall on the axes inside a rect floor is cut too (the raster's rectangles become pieces there), so this pass is entered for any source with one: decide in the Design whether that may change old sources' bytes (Battle maps with free-standing Walls) or is kept to slanted and polyline Walls until a `DELVER_VERSION` bump. `freeWalls.test.ts`'s expected failure then passes.
+- **Done**: Walk the AI goes round every Wall of Stage 1's test map; an octagonal and a 12-sided lava pool (a Hole plus its Hazard, as a room's rect pool is), a diagonal Deck, and an L of two convex floors. Byte-identity holds.
 
 ### Stage 3: polygon Platforms and slanted faces
 - `outline` on Platform: its top is a piece at its level, it cuts the floors under it, and faces stand along its slanted sides. The boundary walk wherever free pieces meet rect pieces and each other.
