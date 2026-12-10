@@ -1,0 +1,149 @@
+{
+  "name": "Recoil",
+  "duration": 0.49,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.017,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.061,
+          "y": 1.228,
+          "z": 0.51
+        },
+        "rotation": {
+          "x": -28.2,
+          "y": 27.5,
+          "z": -10.7
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.122,
+          "y": 1.015,
+          "z": 0.158
+        }
+      }
+    },
+    {
+      "time": 0.033,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.116,
+          "y": 1.291,
+          "z": 0.479
+        },
+        "rotation": {
+          "x": -35.1,
+          "y": 29.5,
+          "z": -20.1
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.065,
+          "y": 1.033,
+          "z": 0.158
+        }
+      }
+    },
+    {
+      "time": 0.07,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.24,
+          "y": 1.433,
+          "z": 0.404
+        },
+        "rotation": {
+          "x": -50.4,
+          "y": 34,
+          "z": -41.2
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": 0.08,
+          "y": 1.087,
+          "z": 0.166
+        }
+      },
+      "torso": {
+        "twist": 6,
+        "lean": -8
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.9,
+        "z": -0.04
+      }
+    },
+    {
+      "time": 0.117,
+      "ease": "easeIn",
+      "rightHand": {
+        "position": {
+          "x": 0.226,
+          "y": 1.38,
+          "z": 0.463
+        },
+        "rotation": {
+          "x": -46.1,
+          "y": 36.1,
+          "z": -37.4
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": 0.042,
+          "y": 1.056,
+          "z": 0.211
+        }
+      }
+    },
+    {
+      "time": 0.15,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.159,
+          "y": 1.312,
+          "z": 0.465
+        },
+        "rotation": {
+          "x": -38.4,
+          "y": 38.6,
+          "z": -29.5
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.061,
+          "y": 1.033,
+          "z": 0.189
+        }
+      }
+    },
+    {
+      "time": 0.25,
+      "ease": "easeOut",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle"
+    }
+  ]
+}
