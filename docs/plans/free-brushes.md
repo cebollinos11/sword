@@ -1,10 +1,10 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Not started.
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10).
 
 ## Progress
 Part A, the compiler and editor:
-- [ ] Stage 0: spike (the Simulation on free geometry) and the compiler's design
+- [x] Stage 0: spike (the Simulation on free geometry) and the compiler's design
 - [ ] Stage 1: free Walls and Rails (polylines and arcs)
 - [ ] Stage 1b: the camera (collider from the drawn model, a lookup grid, several rays, the near Fighter faded)
 - [ ] Stage 2: polygon floors (Floor, Deck, Hazard, Hole)
@@ -48,16 +48,16 @@ What is unproven in the Simulation:
 - **A free Brush is an existing Brush kind with a new shape, not a new kind.** A Floor, Deck, Hazard, Hole, Platform or Enclosure carries either `rect` (as now) or `outline`: a **convex** polygon (its corners in order, at least 3). A concave shape (an L, a cavern's bulge) is several Brushes edge to edge, which the planner and the scripts that write drawn rooms do without trouble; the compiler then needs no decomposition (the user's call, 2026-12-10). An Enclosure's outline is the exception in Stage 11c, decided there. A Wall or Rail may carry `path` (a polyline). A Ramp may be `rect` with `up` (as now), a **rotated Ramp** (4 corners plus its foot edge) or a **curved Ramp** (below). A Block stays `rect` only.
 - **Curves are stored as corners, never as arcs.** The editor's tools, and the planner, work out the corners and save them. The compiler only sees corners, so its rule "no trig on coordinates" stands. **The planner may not use trig either**: every peer plans a Floor from the seed, so a round Hall's corners come from a fixed table of unit-circle corners (exact numbers, stored in the code), scaled by whole metres.
 - **Free corners snap to 1/16 m** (`grid.vertexStep`, 0.0625). A circle on the 0.5 m grid is lumpy under about 8 m radius. 1/16 m is exact in binary, so corners stay exact numbers as the grid's are. **The step costs nothing at run time**: the Simulation never sees a grid, only corners, so a corner at 3.0625 costs what a corner at 3 does. Octagons need no fine step at all: cut corners of whole metres keep every corner on the metre grid.
-- **The cost is the number of sides, so it is capped.** Every side is an edge in the navmesh's pairing, a Wall to push out of and a face to draw. The caps (Tuning, measured in Stage 0): a pillar 8 sides, a lava pit 12, a round Hall 16, a curved Ramp's slice at most every 22.5° (16 to a full turn), and a budget of free sides per Floor that the planner keeps under. Octagons first (Stage 11a) are the cheap end: 8 sides, 4 of them the rect's.
+- **The cost is the number of sides, so it is capped.** Every side is an edge in the navmesh's pairing, a Wall to push out of and a face to draw. The caps (Tuning, measured in Stage 0): a pillar 8 sides, a lava pit 12, a round Hall 16, a curved Ramp's slice at most every 22.5° (16 to a full turn), and a budget of free sides per Floor that the planner keeps under: about one 16-sided Hall with a 12-slice spiral (Stage 0: the navmesh's jump search on a spiral's slices is the cost) until Stage 4 makes that search cheaper. Octagons first (Stage 11a) are the cheap end: 8 sides, 4 of them the rect's.
 - **The compiler is a hybrid, so old sources compile to the same bytes.** The raster stays as it is for rect Brushes. Free Brushes are compiled as vectors on top of it:
   1. The raster paints and merges the rect Brushes into rectangles as now. Each rectangle becomes a **piece**: a convex polygon at a level, owned by its Brush, with that Brush's place in the paint order.
   2. The free Brushes are applied in paint order. A free Brush at place k **cuts** every piece at its level owned by an earlier Brush, then adds its own convex pieces. A rect piece owned by a later Brush cuts it in turn.
-  3. **A cut uses half-planes only.** A convex piece minus a convex cutter is at most n convex pieces (one per cutter edge: the piece outside that edge and inside every edge before it). No polygon library is used, only `+ − × ÷` on doubles, so it is deterministic on every peer. Each new edge lies exactly on the cutter's edge line, so the navmesh's walk Links find them (its collinearity tolerance is 1 mm).
+  3. **A cut uses half-planes only, radially** (Stage 0). A convex piece minus a convex cutter is at most n convex pieces, one per cutter edge: the part outside that edge and between the rays from the cutter's middle through the edge's ends (`subtractRadial`). Neighbours share whole edges, so no piece is a thin wedge, as the plain fan (outside each edge and inside every edge before it) leaves round a many-sided cutter. Several Brushes of one feature (a curved Ramp's slices) cut once, by their hull. No polygon library is used, only `+ − × ÷` on doubles, so it is deterministic on every peer. Each new edge lies exactly on a cutter's line, so the navmesh's walk Links find them (its collinearity tolerance is 1 mm). **An edge a Link must cross is at least 0.7 m long** (2 × `fighter.radius`): the navmesh makes no walk Link across a shorter one.
   4. **Faces (Walls under raised edges) are found from the pieces**, not the cells, wherever a free Brush touches. A piece edge that no piece at its own level shares is a boundary. Along it, the piece beyond at another level decides: higher by more than a step stands a face owned by the higher Brush, a floor that continues under it (a Deck) stands nothing, and nothing beyond warns "open edge over nothing". The raster's faces stay along every cell side no free Brush touches.
   5. A source with no free Brush never enters steps 2 to 4. Every drawn room, every generated Floor and the ported Fort compile to the same bytes, and `DELVER_VERSION` moves only when a Stage puts free shapes on Floors.
 - **Slivers are merged, not dropped.** Cutting can leave pieces a few centimetres wide. The compiler merges a sliver into a neighbour at its level wherever the union is convex, and warns of any piece under `levels.ts`'s trace step (0.25 m) across that it cannot merge.
-- **The Simulation is unchanged unless Stage 0 shows it must change.** If push-out at sharp corners fails, the first answer is a compiler rule: **two Walls that meet at under 90° (seen from inside) are refused.** Only if that costs shapes the Delver needs, push-out changes (push out until nothing moves), which needs an amendment to ADR 0006 and a Tuning Data hash change.
-- **Every AI path is at least 2 m wide on the axes and 3 m on a diagonal.** A diagonal path holds a connected row of 2 m dots only from about 2.83 m (2 m × √2). Stage 0 measures the exact width. A new check, **"Warbands reach every destination"** (the fields' dots are connected wherever `walkCheck` says the Floor is), runs in the editor, in Check room and in the judge.
+- **The Simulation is unchanged.** Push-out holds at 90° and fails under it (Stage 0), so **two Walls that meet at under 90° (seen from where a body stands) are refused** by the compiler, and so are two that come within 0.7 m of each other at under 90°. No Delver shape needs one. Push-out and ADR 0006 stay as they are.
+- **Every AI path is at least 2 m wide on the axes and 3 m on a diagonal.** A path at θ to the axes holds a joined row of 2 m dots from 2 m × (|sin θ| + |cos θ|): 2.45 m at 15°, 2.73 m at 30°, 2.83 m at 45° (Stage 0). A new check, **"Warbands reach every destination"** (the fields' dots are connected wherever `walkCheck` says the Floor is), runs in the editor, in Check room and in the judge.
 - **Curved Ramps are triangle strips.** A slice of a ring rising between its two radial edges is not planar (its edges are horizontal at different heights and not parallel), so each slice is two triangles. `stairs` is set on each, as on a straight Ramp. Open sides get the step-high skirt and no rail, as the Delver's "Ramps have no side walls" asks.
 - **Mirror mode and room frames take free Brushes as they are.** A half turn negates both coordinates and a room frame negates and swaps, so free corners stay exact.
 - **The judge reads a free feature by its bounding rectangle in Part B**, which is the safe side of every keep-away rule (lava from the centre, from doorways, from markers and drop spots; pillars from walls). Part C replaces it with true outlines where the box is too coarse (a round Hall's box holds corners that are not floor).
@@ -120,6 +120,110 @@ Measure what the Simulation does with free geometry before building on it. Nothi
 - **The cut.** Prototype `pieces.ts`: a round lava pool cut into a rect Hall floor, and a 12-sided Hall with a rect Passage's doorway. Count pieces and slivers. Check `navProbe` and `walkCheck`.
 - **The camera baseline.** A first `cameraCheck.ts` (single ray, today's collider) on seeds 1 to 20, Floors 1, 5 and 9: how many clips there are now and where (Ramp sides, daises, pits, doorways). The ray's cost on a Floor with a round Hall and a spiral Ramp added.
 - **Done**: a `### Result` with the corner verdict, the measured costs (navmesh and camera), the diagonal width, the piece counts and the camera baseline.
+
+#### Design
+Measure tests, skipped in the normal suite (`MEASURE_FREE=1 npx vitest run <file> --silent=false`), as `jumpReach.measure.test.ts` is, so the numbers can be taken again:
+- `src/sim/freeCorners.measure.test.ts`: two Walls meeting at 90°, 75°, 60°, 45°, 30° and 15° on open floor, in both file orders, approached head on and at four slants. Fighters walk, run (Sheathed), slide (a Knockdown's Slide, and two harder ones), are Kicked into a Knockdown, and crowd in six at a time. Each cell is the least distance any body's centre came to a Wall's line.
+- `src/map/pieces.ts`: the prototype of the cut (half-planes only), sliver joining and a convex hull. Nothing calls it yet. `pieces.test.ts` covers it.
+- `src/map/freeShapes.testdata.ts`: regular polygons on the vertex step (made with trig, which is fine for test data), and a round Hall with a spiral Ramp round a pillar, built with `pieces.ts`.
+- `src/map/freeBrushes.measure.test.ts`: lava pools cut into Hall floors, a 12-sided Hall with a rect Passage, round Halls alone (walkCheck and the navmesh probe on each), the navmesh build with round Halls added to generated Floors, and the Crowd's fields along straight paths at 0°, 15°, 30° and 45°.
+- `src/render/cameraBaseline.measure.test.ts`: the first camera check (see "The camera"), and one ray's cost with round Halls added.
+
+Times are this container's (Node). The delver plan reads its times as about 3× slower on a laptop.
+
+### Result
+Done 2026-12-10. Nothing in the game changed.
+
+**Sharp corners: the compiler rule, no push-out change.** The least distance (m) a Fighter's centre came to a Wall's line (`fighter.radius` 0.35; negative: through it), worst over both file orders and the approaches that start a radius clear of both Walls (n/a: none does, the corner being too narrow):
+
+| Corner | Walk | Run | Knockdown Slide (1.5 m / 24 Ticks) | Slide 3 m / 12 | Slide 6 m / 12 | Kicked down | 6 walking | 6 running |
+|---|---|---|---|---|---|---|---|---|
+| 90° | 0.350 | 0.350 | 0.350 | 0.350 | 0.350 | 0.350 | 0.350 | 0.350 |
+| 75° | 0.341 | 0.328 | 0.336 | 0.309 | 0.301 | 0.340 | 0.341 | 0.329 |
+| 60° | 0.329 | 0.299 | 0.315 | 0.261 | 0.235 | 0.323 | 0.329 | 0.304 |
+| 45° | 0.311 | 0.255 | 0.282 | 0.188 | 0.152 | 0.293 | 0.312 | 0.282 |
+| 30° | 0.280 | 0.179 | 0.219 | 0.077 | **−0.490** | 0.232 | 0.290 | 0.240 |
+| 15° | 0.195 | **−0.350** | n/a | **−0.483** | **−0.540** | n/a | n/a | n/a |
+
+- At 90° one pass of `pushOutOfWalls` holds exactly. Under 90° a body sinks into the Wall (its capsule overlaps the Wall: up to 0.12 m at 60° and 0.2 m at 45°, which shows). At 30° a hard Slide goes through, and at 15° a run does.
+- **Decision: two Walls that meet at under 90° (seen from the side a body stands on) are refused**, as planned. The Simulation and ADR 0006 stay as they are. No Delver shape needs a sharp corner: an octagon's corners are 135°, a 16-sided Hall's 157.5°, and a pillar's corners seen from the room are over 180°. Stage 1 should also refuse two Walls that come within a body's width (0.7 m) of each other at under 90° without touching, since a body wedges there just the same.
+- **Soldiers never cross a Wall, at any angle.** On a Floor (a map of several levels) each Soldier's step goes through `walkTo`, which refuses any step whose line crosses a Wall (`levels.ts`, `walled`), and slides along x or z. A Soldier's centre can stand on a Wall's line, as it can now. (On a map of one level the Crowd only keeps out of `blocks`, but every Floor is layered: 150 of 150 of the soak's (seed, Floor) pairs.)
+
+**The cut: radial, and a group cut by its hull.** A pool or a set of cutters taken out of the raster's floor rectangles, then the pieces joined wherever two share a whole edge and their union is convex (`joinAll`):
+
+| Case | Fan cut: pieces, joined, thinnest | Radial cut: pieces, joined, thinnest | walkCheck and navmesh probe |
+|---|---|---|---|
+| 8-sided pool r 4 in one floor rect | 8, 8, 1.5 m | 8, 8, 5.8 m | ok |
+| 12-sided pool r 4 in one floor rect | 12, 12, 0.65 m | 12, 12, 4.9 m | ok |
+| 12-sided pool, floor in 3 strips | 22, 12, 0.65 m | 20, 12, 4.9 m | ok |
+| 12-sided pool on the cross of 4 rects | 23, 13, 0.65 m | 16, 12, 5.1 m | ok |
+| 12-sided pool 1/16 m off a strip's edge | 19, 14, 0.43 m | 15, 13, 0.63 m | ok |
+| 16-sided pool r 5, floor in 3 strips | 29, 17, 0.40 m | 24, 16, 3.8 m | ok |
+| 12-sided Hall with a 3 m rect Passage at a doorway | no cut: 4 pieces | | ok |
+
+| Round Hall (radius 12), spiral Ramp round a pillar (radius 3 to 6) | Floor pieces cut | joined | slivers | Walk Surfaces | Walls | Checks |
+|---|---|---|---|---|---|---|
+| 16 sides, 12 slices over 270°, fan | 63 | 29 | 0 | 55 | 43 | ok |
+| same, radial per cutter | 39 | 17 | 1 | 43 | 43 | ok |
+| same, the hull of Ramp and pillar cut once, radially | 15 | 14 | 0 | 40 | 43 | ok |
+| 24 sides, 32 slices over 315°, fan | 227 | 62 | 13 | 128 | 91 | **fails**: walkCheck, and 27 floor pieces the navmesh never reaches |
+| same, radial per cutter | 94 | 38 | 1 | 104 | 91 | ok |
+| same, hull | 35 | 34 | 0 | 100 | 91 | ok |
+
+- **The plan's cut (step 3 of the compiler decision) makes a fan**: the piece outside each cutter edge and inside every edge before it. Round a many-sided cutter, the fan's pieces are long thin wedges whose shared edges are often under 0.7 m. **The navmesh makes no walk Link across a shared edge under 2 × `fighter.radius`** (`buildNavMesh`), so the AI cannot cross floor the Soldiers can.
+- **Decision: the cut is radial** (`subtractRadial`): one piece per cutter edge, the part outside that edge between the rays from the cutter's middle through the edge's ends. Still three half-planes per piece, so still `+ − × ÷` only. Neighbours share the whole ray between them, and the thinnest piece goes from 0.4 to 0.65 m (fan) to 0.6 to 5.8 m.
+- **Decision: a feature made of several Brushes (a Ramp's slices and its pillar) cuts the floor once, by their hull, radially**, and the floor inside the hull that none of them covers is put back as pieces. It leaves the fewest pieces (15 against 63). How the compiler knows a group (a curved Ramp is one Brush, so its slices are one group; a pillar beside it is not) is Stage 2's and Stage 4's Design.
+- **Every edge a Link must cross is at least 0.7 m long.** A 32-slice Ramp's inner side at radius 3 is 0.51 m a slice, so no Link crosses it: a curved Ramp is left by its foot and its head, never by its curved sides, unless the slices there are long enough. The slice cap (22.5°) gives 1.17 m at radius 3.
+- Slivers (a piece under 0.25 m across): one left after joining in each radial-per-cutter case, none with the hull and none in any pool. Stage 2 keeps the warning for those it cannot join.
+
+**Navmesh: the jump search is the cost, not the pairing.** `navMesh` (ms, median of 3) of generated Floors, then with round Halls added beside the Floor (each cell: with jump Links, then without):
+
+| Floor | Walk Surfaces / edges / Walls | as built | + 16-sided Hall, 12-slice Ramp | + 24-sided Hall, 32-slice Ramp | + four 24/32 Halls |
+|---|---|---|---|---|---|
+| seed 1, Floor 1 | 114 / 456 / 218 | 180, 28 | 344, 31 | 508, 45 | 1,700, 134 |
+| seed 5, Floor 5 | 147 / 588 / 370 | 150, 28 | 389, 45 | 508, 61 | 2,029, 254 |
+| seed 9, Floor 9 | 232 / 928 / 555 | 191, 73 | 419, 69 | 550, 82 | 2,069, 244 |
+| seed 3, Floor 9 | 310 / 1,240 / 719 | 462 to 780, 66 | 673, 90 | 1,030, 141 | 2,665, 397 |
+
+- The O(E²) pairing of walk Links is 30 to 140 ms on a Floor as built and stays under 0.4 s with four big round Halls: **edge bucketing is not needed yet**.
+- The jump Link search is 60 to 90 % of a Floor's build, and a round Hall's own cost is nearly all jump Links on and off its spiral's slices. Alone, a 16-sided Hall with a 12-slice spiral builds in 181 ms with 92 jump Links, 4 ms without jumps and 3 ms without the Ramp (24/32: 285 ms, 124 jump Links, 8 ms, 6 ms).
+- The navmesh is built in `warmArena` at the start of the Floor before, in one go, so its cost is a hitch in one frame. Seed 3 Floor 9 is already 0.46 to 0.78 s here (1.4 to 2.3 s on a laptop).
+- **Decision: a Floor's budget of free sides is about one 16-sided Hall with a 12-slice spiral** (about 40 Walk Surfaces and 160 edges), until the jump search is cheaper. Stage 4 (curved Ramps) looks at the jump search on Ramp slices: a shortcut onto a slice of a Ramp that walking already climbs saves little, so the slices could be one target, or none. Measure it against the 2 s cap there.
+
+**Diagonal paths: 3 m, as planned.** A straight path 30 m long, Walls along both sides, on a map of two levels, at 32 offsets against the 2 m grid. How many offsets join its far dot to its near dot:
+
+| Width | 0° | 15° | 30° | 45° |
+|---|---|---|---|---|
+| 2 m | 32 | 0 | 0 | 15 |
+| 2.4 m | 32 | 21 | 0 | 23 |
+| 2.5 m | 32 | 32 | 0 | 25 |
+| 2.6 m | 32 | 32 | 9 | 27 |
+| 2.7 m | 32 | 32 | 23 | 29 |
+| 2.75 m | 32 | 32 | 32 | 29 |
+| 2.8 m | 32 | 32 | 32 | 29 |
+| 2.83 m | 32 | 32 | 32 | 32 |
+
+- walkCheck passes on every one of them: it is the Crowd's fields that break, as feared. The fields join two dots only by a straight step, and a diagonal step only where both its straight parts go, so a path needs a staircase of dots: about 2 m × (|sin θ| + |cos θ|) wide. That is 2.45 m at 15°, 2.73 m at 30°, 2.83 m at 45°.
+- **Decision: every AI path off the axes is at least 3 m wide**, as planned. The "Warbands reach every destination" check stays: it is what catches a path narrowed by a feature.
+
+**The camera.** One ray of today's `CameraCollider` (it tests every triangle):
+
+| Floor | as built | + one 24-sided Hall, 32-slice Ramp | + four |
+|---|---|---|---|
+| seed 1, Floor 1 | 28 µs (776 triangles) | 43 µs (1,328) | 92 µs (2,984) |
+| seed 3, Floor 9 | 95 µs (2,344) | 95 µs (2,896) | 163 µs (4,552) |
+
+About 30 ns a triangle, as the plan's table found. A round Hall with a spiral adds about 550 triangles. Stage 1b's grid is the fix, as planned.
+
+**The camera baseline** (`cameraBaseline.measure.test.ts`, a first version of the camera check). Seeds 1 to 20, Floors 1, 5 and 9: 24,237 places every 2 m along the AI probe's routes from the start to every target (one per metre square), 16 yaws × 3 pitches (−0.6, 0, 0.9) each, 1,163,376 views. A view clips when a face of the drawn model (`mapModel`, no seam shade) stands between the pivot over the shoulder and the eye or one of the near plane's corners.
+- **3.06 % of views clip (35,588), at 27.7 % of places.** 287 of them by the eye only, **5,073 by a near-plane corner only**: the five rays of Stage 1b are needed.
+- What they hit: a Hall's or Passage's wall or another face 40 %, a floor, Deck or roof slab 31 %, a Platform (a dais or rim) 18 %, a Ramp 10 %, Blocks and Rails under 0.5 %. Platforms and Ramps are the low solids the collider leaves out (decision 2).
+- How far past the first face crossed the eye (or corner) stands: over 0.3 m in 72 %, over 1 m in 17 %. Two kinds stand out in the examples it prints:
+  - Looking down (pitch −0.6) beside a 3 m wall, the eye rises just over the wall's top, and the wall's drawn box (0.6 m thick, outside the line the collider knows) cuts the line to the shoulder. Seed 1 Floor 1 at (−3.5, 14, −15.8); seed 2 Floor 1 at (28.5, 12, 45.1).
+  - At a doorway's jamb, side on, the eye ends up to 1 m beyond a Hall's wall: seed 1 Floor 5 at (−76.4, −8, 25.4), yaw 90°. Stage 1b starts there.
+- The check takes about 6 s a Floor here with its own 2 m triangle grid (`TriGrid`), which is also the shape of Stage 1b's collider grid.
+
+**What Stage 1 and 2 take from this.** Stage 1: the sharp-corner rule (and the near-miss case). Stage 2: the radial cut, the hull of a group, and the 0.7 m shortest Link edge as a check. Stage 4: the jump search on curved Ramps. Stage 1b: the baseline above to explain or fix.
 
 ### Stage 1: free Walls and Rails
 - `path` on Wall and Rail: a polyline, one segment per leg (`WALL_<brush>_<n>`).
