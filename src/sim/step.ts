@@ -248,9 +248,9 @@ function runsForward(f: FighterState, to: FighterState['position'], tuning: Tuni
   return forward >= tuning.gait.runSpeed * TICK_SECONDS - 1e-9;
 }
 
-/** Whether the Fighter jumps this Tick: Jump pressed while standing on the ground, Idle, Blocking, Attacking, or in a Whirlwind whose Action after this Tick (`updated`) is still a Spin. */
+/** Whether the Fighter jumps this Tick: Jump pressed while standing on the ground, Idle, Blocking, Attacking, Throwing, or in a Whirlwind whose Action after this Tick (`updated`) is still a Spin. */
 const jumps = (f: FighterState, intent: Intent, updated: Action): boolean =>
-  intent.jump === true && !f.air && (f.action.kind === 'Idle' || f.action.kind === 'Block' || f.action.kind === 'Attack' || (f.action.kind === 'Whirlwind' && updated.kind === 'Whirlwind' && updated.phase === 'Spin'));
+  intent.jump === true && !f.air && (f.action.kind === 'Idle' || f.action.kind === 'Block' || f.action.kind === 'Attack' || f.action.kind === 'Throw' || (f.action.kind === 'Whirlwind' && updated.kind === 'Whirlwind' && updated.phase === 'Spin'));
 
 /** Whether the Fighter's Jump this Tick is a Backflip: it asked for one (back held), and it is Idle, not crouched past half. */
 const flips = (f: FighterState, intent: Intent): boolean => intent.backflip === true && f.action.kind === 'Idle' && f.crouch <= BACKFLIP_MAX_CROUCH;
@@ -302,7 +302,7 @@ function kickLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
 
 /**
  * One Fighter's Action and movement this Tick, before bodies collide. A Jump leaps
- * off the ground with the walk it had, at its drawn speed even when Sheathed (an Idle Fighter Falls, one Attacking or Blocking keeps
+ * off the ground with the walk it had, at its drawn speed even when Sheathed (an Idle Fighter Falls, one Attacking, Blocking or Throwing keeps
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
  * airborne for `fall.fallDelay` (or more) Falls, whatever it was doing, unless it is Staggered.
  */
@@ -317,7 +317,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     emit({ type: 'Jump', fighter: index });
   } else if (jumps(f, intent, update.action)) {
     air = takeOff(f.position, driven ?? walk(f, intent, tuning, true), f.y, tuning);
-    // An Attack or Block carries on in the air; only an Idle Fighter takes the Fall pose.
+    // An Attack, Block or Throw carries on in the air; only an Idle Fighter takes the Fall pose.
     if (update.action.kind === 'Idle') update = fall();
     emit({ type: 'Jump', fighter: index });
   } else if (air && !air.jumped && air.ticks + 1 >= secondsToTicks(tuning.fall.fallDelay) && !keepsOnFalling(update)) {

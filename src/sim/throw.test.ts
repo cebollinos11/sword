@@ -193,6 +193,14 @@ describe('Throw Action', () => {
     expect(thrower(tick(walkedOff, { throw: true })).action.kind).not.toBe('Throw');
   });
 
+  it('can Jump while winding up, and the held Throw carries on in the air', () => {
+    let s = ticks(fresh(), 3, { throw: true, throwHeld: true });
+    expect(thrower(s).action.kind).toBe('Throw');
+    s = tick(s, { jump: true, throwHeld: true });
+    expect(thrower(s).air?.jumped).toBe(true);
+    expect(thrower(s).action.kind).toBe('Throw');
+  });
+
   it('is deterministic', () => {
     const a = runThrow(fresh(), { move: { x: 1, z: 0 }, face: 0.4 }).end;
     const b = runThrow(fresh(), { move: { x: 1, z: 0 }, face: 0.4 }).end;
