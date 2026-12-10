@@ -28,6 +28,8 @@ const THICKNESS = { wall: 0.6, rail: 0.22, face: 0.3 };
  * ceiling a head bumps (`ceilingAbove`) and the camera stops at (`CameraCollider`), so neither sinks into the slab.
  */
 export const DECK_SLAB = 0.45;
+/** Walls lower than this (balustrades) do not stop the camera: it looks over and through them (`CameraCollider`). */
+export const MIN_WALL_HEIGHT = 1.5;
 /** A Ramp's wedge, and a Block, reach this far (m) under the floor they stand on, as the compiler's faces do. */
 const BELOW = 1;
 /** How far (m) beyond the field's edge the ground runs on (into the haze). */
@@ -299,6 +301,12 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
  */
 export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set()): THREE.Group {
   const buckets = new MeshBuckets();
+  // What the camera stops at (`cameraSolidsOf`), laid beside the meshes.
+  const solid = new MeshBuckets();
+  const both = {
+    polygon: (look: MaterialLook, points: readonly THREE.Vector3Like[]) => (buckets.polygon(look, points), solid.polygon(look, points)),
+    quad: (look: MaterialLook, a: THREE.Vector3Like, b: THREE.Vector3Like, c: THREE.Vector3Like, d: THREE.Vector3Like) => (buckets.quad(look, a, b, c, d), solid.quad(look, a, b, c, d)),
+  };
   const brushes = new Map<string, Brush>(source.brushes.filter((b) => !(b.kind === 'block' && hidden.has(b.id))).map((b) => [b.id, b]));
   const lookOf = (id: string) => {
     const b = brushes.get(id);
@@ -312,24 +320,24 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     const look = w.lava ? HAZARD_LOOKS.lava : w.water ? HAZARD_LOOKS.water : w.abyss ? HAZARD_LOOKS.abyss : lookOf(draft.surfaceBrush[i]!);
     const slab = !!owner && isSlab(owner, w.points[0]!.y);
     // A Ramp's slope is drawn as stairs below, not as a plane.
-    if (!(slab && w.roof) && owner?.kind !== 'ramp') buckets.polygon(look, w.points);
+    if (!(slab && w.roof) && owner?.kind !== 'ramp') both.polygon(look, w.points);
     if (!slab) return;
     if (w.roof) {
       // A roof: its slab stands over it, its underside (the ceiling seen from inside) on the Walk Surface itself.
       const over = w.points.map((p) => ({ x: p.x, y: p.y + DECK_SLAB, z: p.z }));
-      buckets.polygon(look, [...w.points].reverse());
-      buckets.polygon(look, over);
+      both.polygon(look, [...w.points].reverse());
+      both.polygon(look, over);
       w.points.forEach((p, k) => {
         const q = w.points[(k + 1) % w.points.length]!;
-        buckets.quad(look, over[k]!, over[(k + 1) % over.length]!, q, p);
+        both.quad(look, over[k]!, over[(k + 1) % over.length]!, q, p);
       });
       return;
     }
     const under = w.points.map((p) => ({ x: p.x, y: p.y - DECK_SLAB, z: p.z }));
-    buckets.polygon(look, [...under].reverse());
+    both.polygon(look, [...under].reverse());
     w.points.forEach((p, k) => {
       const q = w.points[(k + 1) % w.points.length]!;
-      buckets.quad(look, p, q, under[(k + 1) % under.length]!, under[k]!);
+      both.quad(look, p, q, under[(k + 1) % under.length]!, under[k]!);
     });
   });
 
@@ -354,7 +362,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
         const a = run.from / pieces;
         const b = run.to / pieces;
         const at = (t: number, y: number) => ({ x: p.x + (q.x - p.x) * t, y, z: p.z + (q.z - p.z) * t });
-        buckets.quad(look, at(a, p.y + (q.y - p.y) * a), at(b, p.y + (q.y - p.y) * b), at(b, run.down), at(a, run.down));
+        both.quad(look, at(a, p.y + (q.y - p.y) * a), at(b, p.y + (q.y - p.y) * b), at(b, run.down), at(a, run.down));
         run = null;
       };
       for (let n = 0; n < pieces; n++) {
@@ -390,10 +398,12 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   // Every Wall box as drawn, and each Block's sides, for the shade where they meet floor and ceiling.
   const shaded: ShadedWall[] = [];
   const hasLava = map.walk.some((w) => w.lava);
-  const wall = (look: MaterialLook, a: Vec2, b: Vec2, bottom: number, top: number, thick: number) => {
+  /** A Wall's box; `seeThrough`: one the camera looks through (a Rail, a low Wall). */
+  const wall = (look: MaterialLook, a: Vec2, b: Vec2, bottom: number, top: number, thick: number, seeThrough = false) => {
     // A Wall standing over lava is drawn down to it, in pieces (`overLava`).
     for (const p of (hasLava ? overLava(draft, a, b, bottom, top, thick) : null) ?? [{ a, b, bottom, top }]) {
       buckets.slab(look, p.a, p.b, p.bottom, p.top ?? top, thick);
+      if (!seeThrough) solid.slab(look, p.a, p.b, p.bottom, p.top ?? top, thick);
       shaded.push({ a: p.a, b: p.b, bottom: p.bottom, top: p.top ?? top, thick });
     }
   };
@@ -408,22 +418,24 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     const face = owner.kind === 'enclosure' && !isEnclosureSide(w.id);
     if (face && sides.some((e) => holds(e, w))) return;
     const drawn = face ? { ...w, top: w.top - DOORWAY_NUDGE } : w;
+    // The camera looks over and through a Rail and a low Wall (a balustrade), as it always has; a face of any height stops it.
+    const seeThrough = owner.kind === 'rail' || owner.kind === 'ramp' || (owner.kind === 'wall' && w.top - w.bottom < MIN_WALL_HEIGHT);
     if (owner.kind === 'ramp') {
       // A Ramp's rail stops just short of each end, where it meets a Hall's Wall at a sloped Passage's mouth (or a Deck's side at a Gallery's head).
       const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z) || 1;
       const [ux, uz] = [((w.b.x - w.a.x) / len) * DOORWAY_NUDGE, ((w.b.z - w.a.z) / len) * DOORWAY_NUDGE];
-      wall(lookOf(id), { x: w.a.x + ux, z: w.a.z + uz }, { x: w.b.x - ux, z: w.b.z - uz }, w.bottom, w.top, thick);
+      wall(lookOf(id), { x: w.a.x + ux, z: w.a.z + uz }, { x: w.b.x - ux, z: w.b.z - uz }, w.bottom, w.top, thick, seeThrough);
       return;
     }
     if ((owner.kind === 'wall' || owner.kind === 'rail') && owner.via !== undefined) {
       // A polyline's leg, lengthened at each corner it turns at so the outer corner closes.
       const [a, b] = mitred(owner, w, thick);
-      wall(lookOf(id), a, b, w.bottom, w.top, thick);
+      wall(lookOf(id), a, b, w.bottom, w.top, thick, seeThrough);
       return;
     }
     const out = owner.kind === 'enclosure' ? outsideEnclosure(owner, drawn, source, thick) : null;
     if (out) for (const p of out) wall(lookOf(id), p.a, p.b, p.bottom, p.top, thick);
-    else wall(lookOf(id), drawn.a, drawn.b, drawn.bottom, drawn.top, thick);
+    else wall(lookOf(id), drawn.a, drawn.b, drawn.bottom, drawn.top, thick, seeThrough);
   });
 
   for (const b of source.brushes) {
@@ -434,6 +446,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       const { x0, z0, x1, z1 } = b.rect;
       const bottom = Math.min(-BELOW, source.levels[0]! - BELOW);
       buckets.box(look, x0, bottom, z0, x1, b.top, z1);
+      solid.box(look, x0, bottom, z0, x1, b.top, z1);
       const corners = [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
       const centre = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
       corners.forEach((a, k) => shaded.push({ a, b: corners[(k + 1) % 4]!, bottom, top: b.top, thick: 0, centre }));
@@ -450,11 +463,12 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     const yb = [0, 1].map((k) => wedgeBottom(draft, b, foot[k]!, head[k]!)) as [number, number];
     const run = new THREE.Vector3().subVectors(head[0], foot[0]).setY(0).normalize();
     const across = new THREE.Vector3().subVectors(foot[1], foot[0]).setY(0).normalize();
-    // A quad a-b-c-d, wound to face `n`.
+    // A quad a-b-c-d, wound to face `n`. The camera meets the stairs as drawn: a tread stands at most a riser (`STEP_RISE`, 0.25 m) over
+    // the slope, under where the camera's pivot is pulled down from (0.3 m over the feet, `placeThirdPersonCamera`).
     const facing = (a: THREE.Vector3, bb: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3) => {
       const normal = new THREE.Vector3().subVectors(bb, a).cross(new THREE.Vector3().subVectors(c, a));
-      if (normal.dot(n) >= 0) buckets.quad(look, a, bb, c, d);
-      else buckets.quad(look, d, c, bb, a);
+      if (normal.dot(n) >= 0) both.quad(look, a, bb, c, d);
+      else both.quad(look, d, c, bb, a);
     };
     const up = new THREE.Vector3(0, 1, 0);
     for (let n = 0; n < steps; n++) {
@@ -469,9 +483,9 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       }
     }
     const yh = wedgeBottom(draft, b, head[0], head[1]);
-    buckets.quad(look, down(head[0], yh), down(head[1], yh), head[1], head[0]);
+    both.quad(look, down(head[0], yh), down(head[1], yh), head[1], head[0]);
     const yf = wedgeBottom(draft, b, foot[1], foot[0]);
-    buckets.quad(look, down(foot[1], yf), down(foot[0], yf), foot[0], foot[1]);
+    both.quad(look, down(foot[1], yf), down(foot[0], yf), foot[0], foot[1]);
   }
 
   // The ground beyond the field: four strips round it at the ground's height (the first Floor's; else the lowest walkable floor's), in its material.
@@ -512,8 +526,19 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   );
   root.add(...buckets.meshes(), ...(shade ? [shade] : []), ...lights);
   root.userData = { sky: source.look?.sky ?? 'dusk' };
+  solidsOf.set(root, solid.positions());
   return root;
 }
+
+/** Kept off the model's `userData`, which a `.glb` export would write out. */
+const solidsOf = new WeakMap<THREE.Object3D, Float32Array>();
+
+/**
+ * What the camera stops at in a model `mapModel` made (by its root): every face as drawn (floors, slabs, banks, Wall boxes, Blocks, Ramps'
+ * stairs and wedges), less what it looks through (Rails, a Ramp's rail, Walls under `MIN_WALL_HEIGHT`) and what is not a solid (props,
+ * the seam shade, the ground beyond the field). Corners, 9 numbers a triangle. Undefined for any other model (one read from a `.glb`).
+ */
+export const cameraSolidsOf = (model: THREE.Object3D): Float32Array | undefined => solidsOf.get(model);
 
 /** The model as a `.glb` file (binary glTF), what Save writes to `public/models/arenas/battle_<map>.glb`. */
 export async function exportMapModel(model: THREE.Object3D): Promise<ArrayBuffer> {

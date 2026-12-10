@@ -1,0 +1,41 @@
+/**
+ * The camera check of generated Delver Floors (docs/plans/free-brushes.md, Stage 1b): `npm run camera-check -- [--seeds 1-20] [--floors 1,5,9] [--all]`.
+ * For each (seed, Floor) the third-person camera is placed along the AI's routes at 16 yaws and 3 pitches and tested against the drawn
+ * model (`src/render/cameraCheck.ts`), printing where it clips, with a Map Editor link (on `npm run dev`) that opens the Floor. Exits 1 if
+ * any Floor has a clip deeper than 0.1 m. The game's code is TypeScript read through Vite, so this starts Vite's module loader, not a dev
+ * server (as tools/ai-walk does).
+ */
+import { createServer } from 'vite';
+
+const args = process.argv.slice(2);
+const value = (flag) => {
+  const k = args.indexOf(flag);
+  return k >= 0 ? args[k + 1] : undefined;
+};
+/** "1-5,9" → [1, 2, 3, 4, 5, 9]. */
+const list = (text) =>
+  text.split(',').flatMap((part) => {
+    const [a, b] = part.split('-').map(Number);
+    return b === undefined ? [a] : Array.from({ length: b - a + 1 }, (_, k) => a + k);
+  });
+const seeds = list(value('--seeds') ?? '1-20');
+const floors = list(value('--floors') ?? '1,5,9');
+if ([...seeds, ...floors].some((n) => !Number.isInteger(n) || n < 0)) {
+  console.error('usage: npm run camera-check -- [--seeds 1-20] [--floors 1,5,9] [--all]');
+  process.exit(2);
+}
+
+const server = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, watch: null } });
+let code = 0;
+try {
+  const { cameraCheckFloors } = await server.ssrLoadModule('/src/render/cameraCheckCli.ts');
+  const { text, warnings } = cameraCheckFloors({ seeds, floors, all: args.includes('--all') });
+  console.log(text);
+  if (warnings) code = 1;
+} catch (e) {
+  console.error(e instanceof Error ? e.stack ?? e.message : e);
+  code = 2;
+} finally {
+  await server.close();
+}
+process.exit(code);

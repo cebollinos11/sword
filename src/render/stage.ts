@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { arenaOf, battlefieldOf, battleMapName, isBattleName, parseRoomArena, roomArenaOf, type Battlefield, type Layout } from '../sim';
-import { arenaTuning, floorOf, parseFloorArena, solidId, type DelverPrisoner, type FloorPlan } from '../sim/delver';
+import { arenaTuning, floorOf, parseFloorArena } from '../sim/delver';
 import { compileDraft } from '../map/compile';
 import { sconceMeshes, sconcesOf, TorchLights, type Flame } from './delverTorches';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, clutterOf } from './delverClutter';
-import { mapModel } from './mapModel';
+import { cameraSolidsOf, mapModel } from './mapModel';
+import { floorCages } from './floorCages';
 import { SEAM_SHADE, seamShadeMaterial } from './seamShade';
 import type { ArenaGeometry, Kit, TuningData } from '../tuning';
 import { CameraCollider } from './cameraCollider';
@@ -241,6 +242,8 @@ export class Stage {
   readonly camera: THREE.PerspectiveCamera;
   /** The current Arena's camera collider. */
   collider: CameraCollider;
+  /** The model `mapModel` drew the current Arena as in the game (a Delver Floor's, a Duel room's), or null. */
+  private drawn: THREE.Object3D | null = null;
   private arena: string;
   /** The geometry drawn: a new copy under the same name (a regenerated Arena) is drawn again. */
   private geometry: ArenaGeometry;
@@ -277,7 +280,7 @@ export class Stage {
     const geometry = arenaOf(tuning, this.arena);
     this.geometry = geometry;
     this.setting = this.build(this.arena, geometry);
-    this.collider = new CameraCollider(geometry);
+    this.collider = this.colliderOf(geometry);
 
     window.addEventListener('resize', this.onResize);
     this.resize();
@@ -316,7 +319,13 @@ export class Stage {
     this.geometry = geometry;
     this.layout = layout;
     this.setting = this.build(name, geometry);
-    this.collider = new CameraCollider(geometry);
+    this.collider = this.colliderOf(geometry);
+  }
+
+  /** The camera's collider for the Arena just built: its drawn solids where `mapModel` drew it in the game (a Delver Floor, a Duel room), else its geometry's proxy. */
+  private colliderOf(geometry: ArenaGeometry): CameraCollider {
+    const solids = this.drawn && cameraSolidsOf(this.drawn);
+    return new CameraCollider(solids ? { solids } : geometry);
   }
 
   /** Draw the Arena's Walk Surfaces and Walls over its model, made see-through (a developer view), or not. Kept across setArena. */
@@ -369,8 +378,10 @@ export class Stage {
     this.camera.far = this.defaultFar;
     this.camera.updateProjectionMatrix();
     const room = field ? null : roomModelOf(this.tuning, name);
+    const floor = field ? floorModelOf(this.tuning, name) : null;
+    this.drawn = floor ?? room;
     const setting: Setting = field
-      ? battle(name, field, () => this.arena === name, floorModelOf(this.tuning, name))
+      ? battle(name, field, () => this.arena === name, floor)
       : room
         ? roomSetting(room)
         : look
@@ -673,7 +684,7 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     if (!floor) return null;
     const draft = compileDraft(floor.source, floor.battle);
     // Its Prisoner Hall's cage (docs/plans/prisoner.md) is drawn as bars (`PrisonerCage`), not as the solid Block it is.
-    const cages = new Set((floor.plan.markers.prisoners ?? []).map((pr) => cageBlockId(floor.plan, pr)));
+    const cages = floorCages(floor.plan);
     const drawn = mapModel(floor.source, draft, cages);
     // Its wall sconces, and every flame (theirs and the fires') for the lights that follow the camera.
     const sconces = sconcesOf(floor.plan, draft.arena);
@@ -698,12 +709,6 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
   return model;
 }
 
-/** The Brush id of cage `pr`'s Block: its Hall's solid whose rect is the cage. */
-export function cageBlockId(plan: FloorPlan, pr: DelverPrisoner): string {
-  const hall = plan.halls[pr.hall]!;
-  const n = hall.solids.findIndex((r) => r.x0 === pr.cage.x0 && r.z0 === pr.cage.z0 && r.x1 === pr.cage.x1 && r.z1 === pr.cage.z1);
-  return solidId(hall, Math.max(0, n));
-}
 
 /** The last few Duel rooms' drawn models, by Arena name (most recently used last). */
 const KEPT_ROOM_MODELS = 3;

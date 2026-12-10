@@ -6,7 +6,7 @@ Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12
 Part A, the compiler and editor:
 - [x] Stage 0: spike (the Simulation on free geometry) and the compiler's design
 - [x] Stage 1: free Walls and Rails (polylines and arcs); Walk the AI round free-standing Walls left open (see its Result)
-- [ ] Stage 1b: the camera (collider from the drawn model, a lookup grid, several rays, the near Fighter faded)
+- [x] Stage 1b: the camera (collider from the drawn model, a lookup grid, several rays, the near Fighter faded)
 - [ ] Stage 2: polygon floors (Floor, Deck, Hazard, Hole), and free-standing Walls cut the floor
 - [ ] Stage 3: polygon Platforms and the faces along slanted edges
 - [ ] Stage 4: free Ramps (rotated and curved)
@@ -259,6 +259,48 @@ Before any free floor or Ramp, so every later Stage is checked against the camer
 - The collider built from `mapModel`'s drawn solids for compiled Arenas (decision 2), bucketed in a 2D grid (1), five rays (3), eased letting out (4), and the near Fighter faded (5).
 - `npm run camera-check` and the Map Editor's camera check, as above.
 - **Done**: the Stage 0 baseline's clips are fixed or explained (a clip the game accepts is listed as a note, not a warning); a ray costs no more on seed 3, Floor 9 than on seed 1, Floor 1; a frame's camera costs under 0.2 ms with five rays.
+
+#### Design
+- **The collider holds triangles, bucketed** (`CameraCollider`, `cameraCollider.ts`): one flat array of triangles and a 2D grid of 2 m cells over x and z (each cell lists the triangles whose bounds touch it). A segment tests only the triangles in the cells its bounds cover, each once (a stamp per triangle, no Set), by Möller–Trumbore on doubles, both sides. three.js's `Raycaster` and the Mesh go. Built two ways:
+  - **From the drawn solids** (`cameraSolids`, `mapModel.ts`), for every Arena drawn from `mapModel` in the game: Delver Floors and Duel rooms (`floorModelOf`, `roomModelOf`, `stage.ts`). `mapModel` lays, beside its meshes, the triangles the camera stops at: every floor polygon as drawn and the slabs (a Deck's, a roof's), the banks, every Wall box at its drawn thickness and place (an Enclosure's outside its line, polyline legs mitred, over lava down to it) **except** Rails, a Ramp's rail and a Wall Brush under 1.5 m (see-through, as now), every Block, and a Ramp's wedge: its two sides up to the slope, its head and foot ends, and its slope as a plane in place of the stairs (the treads stand up to a riser, 0.25 m, over the slope, so a feet-up ray from 0.3 m over the slope never starts inside one). Not the props, the clutter, the sconces, the seam shade or the ground beyond the field. Kept off `userData` (it would be written into a `.glb`): a `WeakMap` from the model's root, read with `cameraSolidsOf(model)`.
+  - **From the Arena's geometry** (as now: Walls 1.5 m and taller, Walk Surfaces both sides, a slab's underside), for every other Arena: the hand-made Duel Arenas, kits and greyboxes, and Map Editor maps drawn from a `.glb` (a saved map, or a play-test's draft), whose solids are not in the file.
+- **Margin.** The drawn solids hold a Wall's true faces, so the eye stops `DRAWN_MARGIN` (0.2 m) short of what it hits (from the Arena's geometry, still 0.45 m: its Walls are lines inside drawn boxes). Both scaled by the hit's angle as now.
+- **Five rays** (`pullEye`): the eye's ray from the pivot, and one to each corner of the near plane round where the eye would be (the camera's `near`, `fov` and `aspect`, looking where `placeThirdPersonCamera` will look). Each gives how far along its own ray it may go; the eye goes the least share of the way. The pivot's own pull (feet to shoulder, under a low ceiling) and the shot and orbit cameras keep one ray.
+- **Eased letting out.** The collider keeps the share of the way the eye stood at last frame and when. The eye goes in at once; out, it gains at most the whole way in `EASE_OUT` (0.2 s). Nearer the pivot along a clear ray is always clear, so easing never shows a clip. A gap over 0.5 s (a new Floor, a pause) starts afresh. The clock is the collider's (`performance.now`, render-only); the camera check turns easing off.
+- **The near Fighter fades** (`Renderer`): the local player's Fighter (not in first person) is dithered (`setDitherFade`, as a slot fading out is) by the camera's distance from its shoulder (its feet plus `lookHeight`): whole from `camera.fadeNear` (1 m) out, hidden from `camera.hideNear` (0.5 m) in, between them in proportion. Two new keys in `data/camera.json` (presentation only, not hashed).
+- **The camera check** (`src/render/cameraCheck.ts`: it builds the drawn model, so it is three.js code, which `src/mapEditor/`'s pure part may not import): as Stage 0's baseline, over the AI probe's routes from the start to every target (one place every 2 m, one per metre square), 16 yaws × 3 pitches, the camera placed by `placeThirdPersonCamera` with the game's collider for that map (the drawn solids), easing off. The solids it tests are the collider's (with the stairs as drawn: see the Result): what a player sees, less what is see-through by design (Rails, low Walls) and what is not a solid (props, clutter). A view clips when a solid of the drawn model stands between the pivot and the eye or a near-plane corner. Reported grouped by place (a place is listed once, with how many of its views clip, the worst one's yaw and pitch, and what it hits). Severity: a clip deeper than 0.1 m past the face is a warning; shallower, a note. Run by:
+  - `npm run camera-check -- [--seeds 1-20] [--floors 1,5,9]` (`tools/camera-check/camera-check.mjs`, as `ai-walk`), printing a summary and the worst places with Map Editor links; exits 1 on a warning.
+  - The Map Editor's Checks folder, **Check the camera**, on the map open (its targets as Walk the AI's), its clips listed under the view, each framing its place.
+- **Tests**: `cameraCollider.test.ts` keeps today's cases and adds the grid (a hit in a far cell, a triangle in many cells), the five rays (a jamb the centre clears and a corner does not), easing (in at once, out over 0.2 s, afresh after a gap), and the drawn solids (a dais's 1 m face stops it; a Rail does not). `cameraCheck.test.ts`: a small map with a known clip and none once fixed; one generated Floor's check runs in the fast suite.
+
+### Result
+Done 2026-12-10. Render-only: no hash, no source and no Floor changed.
+- **The collider** (`cameraCollider.ts`) holds triangles in a 2 m grid and tests a segment by Möller–Trumbore on the cells its bounds cover; three.js's `Raycaster` is gone. For a Delver Floor and a Duel room it is built from `mapModel`'s drawn solids (`cameraSolidsOf`, `stage.ts` `colliderOf`); every other Arena keeps the geometry proxy (and its 0.45 m margin). **Changed from the Design:** the collider takes a Ramp's stairs as drawn, not its slope as a plane: a tread stands at most a riser (0.25 m) over the slope, under the pivot's pull from 0.3 m, and the slope left the treads and the stairs' sides poking through the eye (most of the first run's clips). The least share of the way the eye keeps is 1 % (was 5 %): pressed to a face, it now stands at the pivot, where the fade hides the Fighter.
+- **Five rays** (`pullEye`): the centre and the near plane's corners, each tried from where the eye will stand and turned as the camera will look from there, once more after the first pull.
+- **Eased letting out** (`EASE_OUT` 0.2 s, afresh after 0.5 s) and **the near Fighter's fade** (`fadeNear` 1 m, `hideNear` 0.5 m in `data/camera.json`; `Renderer.nearFade`), as designed. Not seen in play yet: the playtest's.
+- **The camera check** in `src/render/cameraCheck.ts` (it builds the drawn model: three.js, which the Map Editor's pure part may not import), `npm run camera-check` (`cameraCheckCli.ts`) and the Map Editor's **Check the camera** (its clips listed with the AI's, each framing its place; checked in the browser). A place where no body could stand (within 0.9 × `fighter.radius` of a Wall it would bump: a route's corners lie on the Walls' lines) is not checked.
+
+**The baseline, again** (seeds 1 to 20, Floors 1, 5 and 9; 24,192 places, 1,161,216 views):
+
+| | Clipped views | Places | Deeper than 0.1 m |
+|---|---|---|---|
+| Stage 0 (one ray, the Simulation's tall Walls and Walk Surfaces) | 35,588 (3.06 %) | 27.7 % | most (72 % over 0.3 m) |
+| Stage 1b | 130 (0.011 %) | 16 (0.07 %) | none (the deepest 0.07 m) |
+
+The 130 left are notes, not warnings: at each the pivot itself stands within centimetres of a drawn face (the end of a jamb's Wall box, or a Platform's face drawn 0.15 m proud of its line, where the Fighter's own body overlaps the drawn box). The eye is pulled to the pivot (the Fighter is hidden) and a near-plane corner touches the face by up to 7 cm. By what: Platform 48 views, a Hall's or Passage's wall 42, Ramp 40.
+
+**The cost** (`cameraCost.measure.test.ts`; Node, this container):
+
+| Floor | Triangles | One ray | A frame (pivot + five rays) | The proxy with four 24/32 round Halls: one ray |
+|---|---|---|---|---|
+| seed 1, Floor 1 | 2,508 | 0.6 µs | 3.6 µs | 0.4 µs |
+| seed 5, Floor 5 | 4,688 | 0.9 µs | 5.0 µs | 0.7 µs |
+| seed 9, Floor 9 | 8,926 | 0.9 µs | 5.7 µs | 0.6 µs |
+| seed 3, Floor 9 | 10,890 | 1.3 µs | 4.8 µs | 0.8 µs |
+
+One ray was 28 to 95 µs (Stage 0). The drawn solids are 3 to 5 times the proxy's triangles, and a ray still costs about the same on any Floor; a frame is about 5 µs against the 0.2 ms budget. The check takes about 0.5 s a Floor (Stage 0's: 6 s), 1 minute for the 60.
+
+**For later Stages**: `npm run camera-check` with no warning is part of every Done. A Map Editor map saved as a `.glb` still gets the proxy in the game (its solids are not in the file) while Check the camera tests the drawn collider; no Delver Floor is drawn that way.
 
 ### Stage 2: polygon floors
 - `outline` on Floor, Deck, Hazard and Hole (convex). `pieces.ts`: the cut, slivers. The vector pass for these four kinds.

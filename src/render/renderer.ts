@@ -293,6 +293,23 @@ export class Renderer {
     this.swings.length = 0;
   }
 
+  /**
+   * How much of the local player's Fighter `i` shows for the camera's nearness (docs/plans/free-brushes.md, Stage 1b): pulled in close (a
+   * spiral Ramp round a pillar, a narrow Passage), its back would fill the screen, so it fades from `camera.fadeNear` (m from its shoulder,
+   * its feet plus `lookHeight`) in and is gone at `camera.hideNear`; 1 beyond.
+   */
+  private nearFade(prev: SimState, curr: SimState, i: number, alpha: number): number {
+    const f = curr.fighters[i]!;
+    // Just after a cut (another Duel or Arena), `prev` is not where this Fighter was.
+    const p = (prev.arena === curr.arena ? prev.fighters[i] : undefined) ?? f;
+    const { fadeNear, hideNear, lookHeight } = this.tuning.camera;
+    const height = f.size?.height ?? 1;
+    const lerp = (a: number, b: number) => a + (b - a) * alpha;
+    const at = this.projected.set(lerp(p.position.x, f.position.x), lerp(p.y, f.y) + lookHeight * height, lerp(p.position.z, f.position.z));
+    const d = at.distanceTo(this.stage.camera.position) / height;
+    return Math.min(1, Math.max(0, (d - hideNear) / Math.max(1e-6, fadeNear - hideNear)));
+  }
+
   /** Take a Fighter's view out of the scene and free what it made (its materials, and the pieces of a cut Body). */
   private drop(view: FighterView): void {
     this.stage.scene.remove(view.root);
@@ -359,7 +376,7 @@ export class Renderer {
       }
       slot.view.root.visible = true;
       slot.view.bodyVisible = i !== this.firstPerson;
-      slot.view.setFade(fade);
+      slot.view.setFade(i === this.player.fighter && i !== this.firstPerson ? fade * this.nearFade(prev, curr, i, alpha) : fade);
       slot.view.setBlood(this.impacts.blades.marksOf(i));
       slot.view.setWounds(this.impacts.bodies.marksOf(i));
       slot.view.setRarity(wieldedRarity(f));

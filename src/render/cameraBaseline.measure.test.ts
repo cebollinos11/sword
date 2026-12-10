@@ -17,7 +17,8 @@ import { roundHall } from '../map/freeShapes.testdata';
  * AI probe finds from a Floor's start to its targets, every 2 m, the camera is placed as play places it (`placeThirdPersonCamera` with today's
  * `CameraCollider`, 16 yaws and 3 pitches) and tested against the drawn model (`mapModel`): a solid between the pivot over the Fighter's
  * shoulder and the eye, or one of the near plane's corners, is a clip. Then the ray's cost with round Halls added. Skipped in the normal
- * suite; run
+ * suite; run (since Stage 1b the collider is the new one, built from the Arena's geometry, so it no longer measures Stage 0's camera:
+ * `npm run camera-check` is the check now)
  *   MEASURE_FREE=1 npx vitest run src/render/cameraBaseline.measure.test.ts --silent=false
  */
 const tuning = loadTuningData();
@@ -175,6 +176,7 @@ function checkFloor(seed: number, floor: number): FloorClips {
   const draft = compileDraft(f.source, f.battle);
   const grid = new TriGrid(drawnTriangles(mapModel(f.source, draft), f.source.size / 2));
   const collider = new CameraCollider(arena);
+  collider.easing = false;
   const byKind = new Map<string, number>();
   let views = 0;
   let clipped = 0;
@@ -296,7 +298,7 @@ it.skipIf(!process.env.MEASURE_FREE)('measure the camera ray with round Halls', 
     };
     const cell = (a: ArenaGeometry) => {
       const c = new CameraCollider(a);
-      const tris = ((c as unknown as { mesh: THREE.Mesh }).mesh.geometry.getAttribute('position').count / 3) | 0;
+      const tris = c.triangles;
       const ws = a.walk.flatMap((w) => w.points);
       const [lx, hx, lz, hz] = [Math.min(...ws.map((p) => p.x)), Math.max(...ws.map((p) => p.x)), Math.min(...ws.map((p) => p.z)), Math.max(...ws.map((p) => p.z))];
       let r = 12345;

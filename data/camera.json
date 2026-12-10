@@ -12,5 +12,7 @@
   "finalBlowDistance": 3.4,
   "finalBlowHeight": 1.6,
   "finalBlowSpin": 0.35,
-  "shake": 1
+  "shake": 1,
+  "fadeNear": 1,
+  "hideNear": 0.5
 }
