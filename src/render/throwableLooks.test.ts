@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createInitialState, fighterPose, IDLE_INTENT, step, TICK_SECONDS, withThrowable, type Intent, type SimState, type Vec3 } from '../sim';
 import { loadTuningData, throwableTuning } from '../tuning';
 import { DaggerViews } from './daggerView';
-import { aimDirection, bodyFrame, FUMA_REACH, SPEAR_EMBED_DEPTH, spearEmbed, spearInBody, FUMA_TURNS_PER_SECOND, fromFrame, fumaSpin, heldFuma, heldSpear, orientFuma, SPEAR_TIP, STUCK_DEPTH, stuckCentre, toFrame } from './throwableLooks';
+import { aimDirection, bodyFrame, FUMA_BANK_SETTLE_SECONDS, FUMA_HELD_BANK, fumaFlightBank, fumaFlightNormal, FUMA_REACH, fumaTilt, SPEAR_EMBED_DEPTH, spearEmbed, spearInBody, FUMA_TURNS_PER_SECOND, fromFrame, fumaSpin, heldFuma, heldSpear, orientFuma, SPEAR_TIP, STUCK_DEPTH, stuckCentre, toFrame } from './throwableLooks';
 
 /** The Throwing Spear's and the Fuma Shuriken's looks (docs/plans/throwables.md, Stage 2). */
 
@@ -181,5 +181,38 @@ describe('the Throwable views', () => {
     }
     expect(down).toBeGreaterThan(0);
     expect(up).toBe(0);
+  });
+});
+
+describe('a Fuma held up and thrown', () => {
+  const at = (hand: Vec3) => {
+    const pose = fighterPose(createInitialState(tuning, 1).fighters[0]!, tuning);
+    return { ...pose, joints: { ...pose.joints, leftHand: hand } };
+  };
+
+  it('faces straight up held low, and tips out away from the head held up beside it', () => {
+    const low = heldFuma(fighterPose(createInitialState(tuning, 1).fighters[0]!, tuning));
+    close(low.normal, { x: 0, y: 1, z: 0 });
+    const pose = at({ x: 0, y: 0, z: 0 });
+    const { head } = pose.joints;
+    const up = heldFuma({ ...pose, joints: { ...pose.joints, leftHand: { x: head.x + 0.35, y: head.y + 0.2, z: head.z - 0.2 } } });
+    expect(Math.acos(up.normal.y)).toBeCloseTo(FUMA_HELD_BANK, 6);
+    // Its face tipped out away from the head: the edge by the head raised.
+    expect(up.normal.x).toBeGreaterThan(0);
+  });
+
+  it('leaves the hand banked the way it was held, and levels out', () => {
+    // Held facing back (-z) and up, thrown along +z: tipped against its flight.
+    const n = { x: 0, y: Math.cos(1), z: -Math.sin(1) };
+    const tilt = fumaTilt(n, { x: 0, y: 0, z: 5 });
+    expect(tilt.bank).toBeCloseTo(1, 9);
+    expect(tilt.back).toBeCloseTo(1, 9);
+    expect(tilt.side).toBeCloseTo(0, 9);
+    close(fumaFlightNormal({ x: 0, y: 0, z: 5 }, tilt.bank, tilt), n);
+    expect(fumaFlightBank(0, 1)).toBe(1);
+    expect(fumaFlightBank(FUMA_BANK_SETTLE_SECONDS, 1)).toBe(0);
+    close(fumaFlightNormal({ x: 0, y: 0, z: 5 }, 0, tilt), { x: 0, y: 1, z: 0 });
+    // Tipped toward its left (+x flying +z).
+    expect(fumaFlightNormal({ x: 0, y: 0, z: 5 }, 0.4, { side: 1, back: 0 }).x).toBeCloseTo(Math.sin(0.4), 9);
   });
 });

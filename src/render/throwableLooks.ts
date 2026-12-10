@@ -15,9 +15,9 @@ const SPEAR_HEAD = 0.2;
 const SPEAR_SOCKET = 0.06;
 
 /** The Fuma's reach (m): its blade tips from the centre of its ring (the Simulation's `radius`, the star's reach). */
-export const FUMA_REACH = 0.35;
+export const FUMA_REACH = 0.7;
 /** Its ring's radius (m), where the blades are rooted. */
-const FUMA_RING = 0.075;
+const FUMA_RING = 0.15;
 
 /** How fast (turns per second) a Fuma in flight spins flat about its ring. Render-only. */
 export const FUMA_TURNS_PER_SECOND = 4;
@@ -59,9 +59,9 @@ export function throwableParts(steel: THREE.Material, wood: THREE.Material): Thr
     shaft: new THREE.CylinderGeometry(0.014, 0.017, SPEAR_TIP - SPEAR_HEAD + SPEAR_BUTT, 6),
     head: new THREE.ConeGeometry(0.03, SPEAR_HEAD, 4),
     socket: new THREE.CylinderGeometry(0.02, 0.018, SPEAR_SOCKET, 6),
-    ring: new THREE.TorusGeometry(FUMA_RING, 0.016, 5, 14),
+    ring: new THREE.TorusGeometry(FUMA_RING, 0.032, 5, 14),
     // A blade: a four-sided cone, flattened into a leaf, from the ring out to the tip.
-    blade: new THREE.ConeGeometry(0.075, FUMA_REACH - FUMA_RING + 0.02, 4),
+    blade: new THREE.ConeGeometry(0.15, FUMA_REACH - FUMA_RING + 0.04, 4),
   };
 }
 
@@ -89,7 +89,7 @@ export function fumaMesh(p: ThrowableParts): THREE.Group {
   const ring = new THREE.Mesh(p.ring, p.iron);
   ring.rotation.x = Math.PI / 2;
   g.add(ring);
-  const length = FUMA_REACH - FUMA_RING + 0.02;
+  const length = FUMA_REACH - FUMA_RING + 0.04;
   for (let k = 0; k < 4; k++) {
     const arm = new THREE.Group();
     arm.rotation.y = (k * Math.PI) / 2;
@@ -97,7 +97,7 @@ export function fumaMesh(p: ThrowableParts): THREE.Group {
     // The cone's point along +z, flat in the plane, swept back a little.
     blade.rotation.set(Math.PI / 2, 0, 0);
     blade.scale.set(1, 1, 0.16);
-    blade.position.set(-0.018, 0, FUMA_RING - 0.02 + length / 2);
+    blade.position.set(-0.036, 0, FUMA_RING - 0.04 + length / 2);
     const sweep = new THREE.Group();
     sweep.rotation.y = -0.18;
     sweep.add(blade);
@@ -128,12 +128,24 @@ export function heldSpear(pose: SkeletonPose, facing: number, pitch: number): { 
 }
 
 /**
- * A Fuma held flat in the left hand of `pose`, gripped by its ring (where the Simulation launches it from, so it leaves the hand without a
- * jump), a blade pointing back toward the body (from the hand to the chest's upright line, level) and the star spread out past the
- * hand. `centre` is the ring's centre, `toward` that blade's way (level).
+ * How far (radians) a Fuma held up by the head is banked: its face turned out away from the head, so it stands almost on edge behind
+ * it, the arm raised and the hand gripping its ring, the star spread behind the head and down the back.
  */
-export function heldFuma(pose: SkeletonPose): { centre: Vec3; toward: Vec3 } {
-  const { leftHand: h, chest: c, leftShoulder: s } = pose.joints;
+export const FUMA_HELD_BANK = 1.2;
+/** How far (m) the hand rises over the shoulder from where the held Fuma starts to bank to where it is fully banked. */
+const FUMA_BANK_FROM = -0.05;
+const FUMA_BANK_FULL = 0.25;
+/** How long (s) a thrown Fuma takes to level out from the bank it left the hand with (`fumaFlightBank`). Render-only. */
+export const FUMA_BANK_SETTLE_SECONDS = 0.3;
+
+/**
+ * A Fuma held in the left hand of `pose`, gripped by its ring (where the Simulation launches it from, so it leaves the hand without a
+ * jump), a blade pointing back toward the body (from the hand to the chest's upright line, level) and the star spread out past the
+ * hand. `centre` is the ring's centre, `toward` that blade's way (level), and `normal` the way its face looks: straight up while the hand
+ * is low, tipped out away from the head (`FUMA_HELD_BANK`) as the hand rises over the shoulder, so it clears the head held up beside it.
+ */
+export function heldFuma(pose: SkeletonPose): { centre: Vec3; toward: Vec3; normal: Vec3 } {
+  const { leftHand: h, chest: c, leftShoulder: s, head } = pose.joints;
   let ox = h.x - c.x;
   let oz = h.z - c.z;
   let len = Math.hypot(ox, oz);
@@ -143,19 +155,76 @@ export function heldFuma(pose: SkeletonPose): { centre: Vec3; toward: Vec3 } {
     oz = s.z - c.z;
     len = Math.hypot(ox, oz) || 1;
   }
-  return { centre: h, toward: { x: -ox / len, y: 0, z: -oz / len } };
+  const toward = { x: -ox / len, y: 0, z: -oz / len };
+  const u = Math.max(0, Math.min(1, (h.y - s.y - FUMA_BANK_FROM) / (FUMA_BANK_FULL - FUMA_BANK_FROM)));
+  const bank = FUMA_HELD_BANK * u * u * (3 - 2 * u);
+  // Out from the head, level (the hand's own side when it is right over the head).
+  let wx = h.x - head.x;
+  let wz = h.z - head.z;
+  const wl = Math.hypot(wx, wz);
+  if (wl < 1e-3) {
+    wx = -toward.x;
+    wz = -toward.z;
+  } else {
+    wx /= wl;
+    wz /= wl;
+  }
+  return { centre: h, toward, normal: { x: wx * Math.sin(bank), y: Math.cos(bank), z: wz * Math.sin(bank) } };
+}
+
+/**
+ * How a Fuma left the hand banked, as seen along its flight: how far (radians) its face was tipped from straight up, and which way, level
+ * (`side` toward the flight's left, `back` against it; a unit pair).
+ */
+export interface FumaTilt {
+  readonly bank: number;
+  readonly side: number;
+  readonly back: number;
+}
+
+/** The tilt of a Fuma whose face looked along `normal` in the hand, now flying along `velocity`. */
+export function fumaTilt(normal: Vec3, velocity: Vec3): FumaTilt {
+  const flat = Math.hypot(velocity.x, velocity.z);
+  const out = Math.hypot(normal.x, normal.z);
+  if (flat < 1e-6 || out < 1e-6) return { bank: 0, side: 1, back: 0 };
+  const fx = velocity.x / flat;
+  const fz = velocity.z / flat;
+  // Left of the flight, level: up x forward.
+  const side = (normal.x * fz - normal.z * fx) / out;
+  const back = -(normal.x * fx + normal.z * fz) / out;
+  return { bank: Math.atan2(out, normal.y), side, back };
+}
+
+/** How far (radians) a Fuma `seconds` into its flight is still banked, from the `bank` it left the hand with, levelling out over `FUMA_BANK_SETTLE_SECONDS`. */
+export function fumaFlightBank(seconds: number, bank: number): number {
+  const u = Math.max(0, Math.min(1, seconds / FUMA_BANK_SETTLE_SECONDS));
+  return bank * (1 - u) * (1 - u);
+}
+
+/** The face of a Fuma flying along `velocity`, tipped `bank` radians the way it left the hand (`tilt`). */
+export function fumaFlightNormal(velocity: Vec3, bank: number, tilt: Pick<FumaTilt, 'side' | 'back'>): Vec3 {
+  const flat = Math.hypot(velocity.x, velocity.z);
+  if (bank === 0 || flat < 1e-6) return { x: 0, y: 1, z: 0 };
+  const fx = velocity.x / flat;
+  const fz = velocity.z / flat;
+  // Left (fz, -fx) and back (-fx, -fz) of the flight, level.
+  const dx = fz * tilt.side - fx * tilt.back;
+  const dz = -fx * tilt.side - fz * tilt.back;
+  return { x: dx * Math.sin(bank), y: Math.cos(bank), z: dz * Math.sin(bank) };
 }
 
 /**
  * Turn a Fuma mesh to fly along `velocity`: flat, its plane level but for the pitch of its flight (so its leading edge leads), spun
- * `spin` radians about its ring from a blade pointing along the flight.
+ * `spin` radians about its ring from a blade pointing along the flight; with `normal`, then tipped so its face looks that way (a bank).
  */
-export function orientFuma(mesh: THREE.Object3D, velocity: Vec3, spin: number): void {
+export function orientFuma(mesh: THREE.Object3D, velocity: Vec3, spin: number, normal?: Vec3): void {
   const flat = Math.hypot(velocity.x, velocity.z);
   const yaw = flat > 1e-6 ? Math.atan2(velocity.x, velocity.z) : 0;
   const pitch = Math.atan2(velocity.y, Math.max(flat, 1e-6));
   mesh.quaternion.setFromEuler(new THREE.Euler(-pitch, yaw, 0, 'YXZ'));
   mesh.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(UP, spin));
+  // Banked: its face turned from straight up to `normal`.
+  if (normal && normal.y < 1 - 1e-9) mesh.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(normal.x, normal.y, normal.z).normalize()));
 }
 
 /** Turn a Spear (or any mesh pointing along +z) to point along `direction`. */
