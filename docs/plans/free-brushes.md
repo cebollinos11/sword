@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **proposed** (2026-12-10). Not started. The open questions at the end need the user's answers before Stage 0.
+Status: **agreed** (2026-12-10, the user's answers below). Not started.
 
 ## Progress
 Part A, the compiler and editor:
@@ -12,14 +12,16 @@ Part A, the compiler and editor:
 
 Part B, free features inside rectangular Halls (Level 1):
 - [ ] Stage 5: free Brushes in drawn rooms
-- [ ] Stage 6: round and winding lava
-- [ ] Stage 7: angled cover and round pillars
+- [ ] Stage 6: angled cover and octagonal pillars
+- [ ] Stage 7: round and winding lava
 - [ ] Stage 8: curved Ramps, ring galleries and round daises in Halls
 
 Part C, free Hall shapes (Level 2):
 - [ ] Stage 9: polygon Enclosures
 - [ ] Stage 10: the Floor Map and minimap draw outlines
-- [ ] Stage 11: angled and round Halls from the planner
+- [ ] Stage 11a: octagonal Halls from the planner
+- [ ] Stage 11b: round Halls
+- [ ] Stage 11c: irregular (cavern) Halls
 - [ ] Stage 12: angled Passages
 
 ## Context
@@ -39,11 +41,12 @@ What is unproven in the Simulation:
 - **The navmesh's build pairs every edge with every edge** (`buildNavMesh`, `src/sim/nav.ts`): O(E²). A round Hall of 24 pieces adds many edges, and a Floor's build must fit the fade (0.6 to 0.8 s mean, 2 s cap).
 - **The Crowd walks on 2 m dots** (`delver.flowCell`). A diagonal path 2 m wide holds no connected row of dots: `walkCheck` would pass it while every Warband stops at its mouth.
 
-## Decisions (proposed)
-- **No two Floor elements overlap seen from above, ever.** This is the 2026-11-14 decision, and it holds for free shapes too: no Hall over a Hall, no bridge over a Passage, no round Hall's outline crossing a Passage. Free shapes inside a Hall (a ring gallery, a spiral ramp, a bridge over lava) stay inside its outline, as galleries and Decks do now. The planner's no-overlap test becomes a polygon test (Stage 11).
-- **A free Brush is an existing Brush kind with a new shape, not a new kind.** A Floor, Deck, Hazard, Hole, Platform or Enclosure carries either `rect` (as now) or `outline`: a simple polygon (its corners in order, at least 3, no edge crossing another). A concave outline is split into convex pieces by the compiler. A Wall or Rail may carry `path` (a polyline). A Ramp may be `rect` with `up` (as now), a **rotated Ramp** (4 corners plus its foot edge) or a **curved Ramp** (below). A Block stays `rect` only.
+## Decisions
+- **No two Floor elements overlap seen from above, ever.** This is the 2026-11-14 decision, and it holds for free shapes too: no Hall over a Hall, no bridge over a Passage, no round Hall's outline crossing a Passage. Free shapes inside a Hall (a ring gallery, a spiral ramp, a bridge over lava) stay inside its outline, as galleries and Decks do now. The planner's no-overlap test becomes a polygon test (Stage 11a).
+- **A free Brush is an existing Brush kind with a new shape, not a new kind.** A Floor, Deck, Hazard, Hole, Platform or Enclosure carries either `rect` (as now) or `outline`: a **convex** polygon (its corners in order, at least 3). A concave shape (an L, a cavern's bulge) is several Brushes edge to edge, which the planner and the scripts that write drawn rooms do without trouble; the compiler then needs no decomposition (the user's call, 2026-12-10). An Enclosure's outline is the exception in Stage 11c, decided there. A Wall or Rail may carry `path` (a polyline). A Ramp may be `rect` with `up` (as now), a **rotated Ramp** (4 corners plus its foot edge) or a **curved Ramp** (below). A Block stays `rect` only.
 - **Curves are stored as corners, never as arcs.** The editor's tools, and the planner, work out the corners and save them. The compiler only sees corners, so its rule "no trig on coordinates" stands. **The planner may not use trig either**: every peer plans a Floor from the seed, so a round Hall's corners come from a fixed table of unit-circle corners (exact numbers, stored in the code), scaled by whole metres.
-- **Free corners snap to 1/16 m** (`grid.vertexStep`, 0.0625). A circle on the 0.5 m grid is lumpy under about 8 m radius. 1/16 m is exact in binary, so corners stay exact numbers as the grid's are.
+- **Free corners snap to 1/16 m** (`grid.vertexStep`, 0.0625). A circle on the 0.5 m grid is lumpy under about 8 m radius. 1/16 m is exact in binary, so corners stay exact numbers as the grid's are. **The step costs nothing at run time**: the Simulation never sees a grid, only corners, so a corner at 3.0625 costs what a corner at 3 does. Octagons need no fine step at all: cut corners of whole metres keep every corner on the metre grid.
+- **The cost is the number of sides, so it is capped.** Every side is an edge in the navmesh's pairing, a Wall to push out of and a face to draw. The caps (Tuning, measured in Stage 0): a pillar 8 sides, a lava pit 12, a round Hall 16, a curved Ramp's slice at most every 22.5° (16 to a full turn), and a budget of free sides per Floor that the planner keeps under. Octagons first (Stage 11a) are the cheap end: 8 sides, 4 of them the rect's.
 - **The compiler is a hybrid, so old sources compile to the same bytes.** The raster stays as it is for rect Brushes. Free Brushes are compiled as vectors on top of it:
   1. The raster paints and merges the rect Brushes into rectangles as now. Each rectangle becomes a **piece**: a convex polygon at a level, owned by its Brush, with that Brush's place in the paint order.
   2. The free Brushes are applied in paint order. A free Brush at place k **cuts** every piece at its level owned by an earlier Brush, then adds its own convex pieces. A rect piece owned by a later Brush cuts it in turn.
@@ -59,17 +62,17 @@ What is unproven in the Simulation:
 
 ## Glossary (proposed, for `CONTEXT.md` with the code that makes it true)
 - **Free Brush**: a Brush shaped by an `outline` (a polygon), a `path` (a polyline) or a curved Ramp's slices, rather than by a `rect` on the grid. _Avoid_: custom brush, shape.
-- **Outline**: a free Brush's corners in order, a simple polygon seen from above; in Part C, also a Hall's or Passage's. _Avoid_: polygon (for the data), points.
+- **Outline**: a free Brush's corners in order, a convex polygon seen from above; in Part C, also a Hall's or Passage's. _Avoid_: polygon (for the data), points.
 - **Piece**: a convex polygon at one level, owned by a Brush, as the compiler cuts and joins them before they become Walk Surfaces. _Avoid_: cell, chunk (a cell is the raster's).
 
 ## How it fits the existing code
-- `src/map/source.ts`: `outline`, `path`, the rotated and curved Ramp forms, `grid.vertexStep`, and their parse rules (a simple polygon, corners on the vertex step, inside the field, no zero-length edge). `MAP_SOURCE_VERSION` stays 1: every new key is optional.
-- `src/map/pieces.ts` (new, pure): convex decomposition of a simple polygon (ear clipping, then merging neighbours while convex, every tie by corner index), the half-plane cut, sliver merging, and the boundary walk for faces.
+- `src/map/source.ts`: `outline`, `path`, the rotated and curved Ramp forms, `grid.vertexStep`, and their parse rules (a convex polygon, corners on the vertex step, inside the field, no zero-length edge). `MAP_SOURCE_VERSION` stays 1: every new key is optional.
+- `src/map/pieces.ts` (new, pure): the half-plane cut, sliver merging, and the boundary walk for faces. Outlines are convex, so there is no decomposition.
 - `src/map/compile.ts`: after `paint` and `walkSurfaces`, if any Brush is free, hand the rectangles to `pieces.ts` and rebuild the Walk Surfaces and the faces where free Brushes touch.
 - `src/render/mapModel.ts`: already draws any Walk Surface polygon and any Wall line. It gains Platform sides and Deck slab edges along slanted lines, and a curved Ramp's wedge.
 - `src/mapEditor/`: corner editing, rotate, and the Polygon, Circle, Arc Wall and Curved Ramp tools (`session.ts`, `ui/topView.ts`); the Warbands-reach, sharp-corner and sliver checks (`checks.ts`).
 - `src/sim/delver/geometry.ts` (Part B): one table of unit-circle corners (8, 12, 16 and 24 sides) and helpers that scale and place them on the vertex step. Used by every planner step that draws a curve.
-- `src/sim/delver/planner/*` and `judge.ts` (Part B): each new feature is an option in an existing picker (lava, pillars, verticality), with its own weight in `data/delver.json`, so a weight of 0 gives the old Floors.
+- `src/sim/delver/planner/*` and `judge.ts` (Part B): each new feature is an option in an existing picker (lava, pillars, verticality), with its own weight in `data/delver.json`, so a weight of 0 gives the old Floors. **Free shapes grow with depth** (the user's call, 2026-12-10), as lava does: each weight is per tier (`[t1, t2, t3]`), so the first tier stays mostly square and the third is the most free.
 - Part C: `planner/shapes.ts` and `grow.ts` (Hall outlines), `passages.ts` (angled Passages), `judge.ts` (outline tests), `play/floorMap.ts` and `render/minimap.ts` (drawing outlines), `reveal.ts` (unchanged: one bit per Hall and Passage).
 
 ## Working rules for every Stage
@@ -80,7 +83,7 @@ What is unproven in the Simulation:
 - **Style.** Match the repo's comment style (domain words from `CONTEXT.md`).
 
 ## How to run each Stage
-As `delver.md`: one fresh chat per Stage. A Stage starts by writing its `#### Design` (with the user's answers of that day) and ends with its `### Result`. `/code-review` at `high` before the commit, then tick it under Progress, push, and stop for a playtest. Opus for Stages 0, 2, 3, 4, 9 and 11 (geometry); Sonnet for the others.
+As `delver.md`: one fresh chat per Stage. A Stage starts by writing its `#### Design` (with the user's answers of that day) and ends with its `### Result`. `/code-review` at `high` before the commit, then tick it under Progress, push, and stop for a playtest. Opus for Stages 0, 2, 3, 4, 9, 11a and 11c (geometry); Sonnet for the others.
 
 ## Part A: the compiler and editor
 
@@ -100,10 +103,10 @@ Measure what the Simulation does with free geometry before building on it. Nothi
 - **Done**: a test map with an angled wall and a round wall around open floor passes the checks and Walk the AI.
 
 ### Stage 2: polygon floors
-- `outline` on Floor, Deck, Hazard and Hole. `pieces.ts`: decomposition, the cut, slivers. The vector pass for these four kinds.
-- Editor: the Polygon tool, the Circle tool and rotate (a rect Brush becomes an outline). Corner editing.
+- `outline` on Floor, Deck, Hazard and Hole (convex). `pieces.ts`: the cut, slivers. The vector pass for these four kinds.
+- Editor: the Polygon tool (refuses a concave outline), the Octagon and Circle tools (sides capped) and rotate (a rect Brush becomes an outline). Corner editing.
 - Checks: slivers and Warbands-reach.
-- **Done**: a round lava pool (a Hole plus its Hazard, as a room's rect pool is), a diagonal Deck and a hexagonal floor. Byte-identity holds.
+- **Done**: an octagonal and a 12-sided lava pool (a Hole plus its Hazard, as a room's rect pool is), a diagonal Deck, and an L of two convex floors. Byte-identity holds.
 
 ### Stage 3: polygon Platforms and slanted faces
 - `outline` on Platform: its top is a piece at its level, it cuts the floors under it, and faces stand along its slanted sides. The boundary walk wherever free pieces meet rect pieces and each other.
@@ -126,19 +129,20 @@ A Hall stays a rectangle: its walls, doorways, Passages, Floor Map and minimap a
 - Two new drawn rooms as the showcase, one of them Boss-preferred (for example a round arena with a spiral ramp to a ring gallery, and a round throne dais over a lava moat).
 - **Done**: `npm run room-check -- --all` clean, `npm run ai-walk -- --seeds 1-12 --floors 1,5,9 --piece room` 0 problems, the soak passes.
 
-### Stage 6: round and winding lava
+### Stage 6: angled cover and octagonal pillars
+First in Part B (the user's call, 2026-12-10). For stealth: cover at odd angles gives blind spots that the 120° view cones leave.
+- Octagonal pillars (8 sides, the round pillar's cap), rotated square pillars, and short angled wall pieces (broken walls, a Rail or a waist-high Wall) as options in the pillar and cover pickers (`planner/features.ts`).
+- `WALL_GAP`, `MARKER_KEEP` and the doorway lanes on the bounding rectangle.
+- A measure of the effect on stealth: over a set of Floors, how much of each Hall is outside every guard's view cone, before and after.
+- Per-tier weights: few on the first tier, most on the third.
+- **Done**: `ai-walk` 0 problems, the sight measure recorded, the soak passes.
+
+### Stage 7: round and winding lava
 For knockback fights: an enemy kicked or Slid near a curved bank has no corner to brace against.
-- Round lava pits (8 to 16 sides), lava rivers that bend (a polyline with width), and curved edge troughs, as new options in `planner/lava.ts` beside the rect ones.
+- Octagonal and round lava pits (8 or 12 sides), lava rivers that bend (a polyline with width), and curved edge troughs, as new options in `planner/lava.ts` beside the rect ones.
 - Bridges and causeways may cross a river on the diagonal (at least the diagonal path width).
 - The judge's lava rules (`LAVA_KEEP`, `LAVA_CENTRE`, aprons, lanes) on the bounding rectangle at first. If that leaves too little lava, test the true outline instead.
 - **Done**: `ai-walk --piece cross` and `--piece lava` (whatever the Stage names it) 0 problems; the share of lava per Hall measured against the rect lava's.
-
-### Stage 7: angled cover and round pillars
-For stealth: cover at odd angles gives blind spots that the 120° view cones leave.
-- Round pillars (8 sides), rotated pillars, and short angled wall pieces (broken walls, a Rail or a waist-high Wall) as options in the pillar and cover pickers (`planner/features.ts`).
-- `WALL_GAP`, `MARKER_KEEP` and the doorway lanes on the bounding rectangle.
-- A measure of the effect on stealth: over a set of Floors, how much of each Hall is outside every guard's view cone, before and after.
-- **Done**: `ai-walk` 0 problems, the sight measure recorded, the soak passes.
 
 ### Stage 8: curved Ramps, ring galleries and round daises
 For fights on slopes and rings.
@@ -151,20 +155,31 @@ Halls and Passages themselves stop being rectangles. Still no overlap seen from 
 
 ### Stage 9: polygon Enclosures
 - `outline` on Enclosure: its floor and roof are the outline's pieces, and a Wall stands on each edge. `doors` is keyed by edge index (a doorway centred on the edge, as on a rect's side) as well as by side.
-- Shared Walls where two Enclosures' edges lie on one line, as rect Enclosures share them now. A rect Passage meets a polygon Hall at a doorway on an axis-aligned edge (Stage 11 keeps one there), so Stages 9 to 11 need no angled Passage.
+- Shared Walls where two Enclosures' edges lie on one line, as rect Enclosures share them now. A rect Passage meets a polygon Hall at a doorway on an axis-aligned edge (Stage 11 keeps one there), so Stages 9 to 11c need no angled Passage.
 - Render: Enclosure walls drawn outside an outline (`outsideEnclosure`), and roofs over outlines.
 - **Done**: in the Map Editor, a 16-sided room with four doorways and an octagonal room joined to rect Passages pass the checks and Walk the AI.
 
 ### Stage 10: the Floor Map and minimap draw outlines
 - `DelverMapRect` grows an optional outline, and `floorMapView.ts` and `minimap.ts` draw it (rects still draw as now). Reveal is unchanged: one bit per Hall and Passage.
-- Done before any Floor has a polygon Hall, so Stage 11 ships with its map.
+- Done before any Floor has a polygon Hall, so Stage 11a ships with its map.
 - **Done**: the map draws a hand-built Floor of polygon Halls correctly in every reveal state.
 
-### Stage 11: angled and round Halls from the planner
-- New Hall shapes in `planner/shapes.ts` beside the rect, notched and ring shapes: octagonal (a rect with cut corners), round (12 to 24 sides) and angled shapes. Each keeps an axis-aligned edge at each of its four lattice sides, where its doorways go, so Passages and the lattice are unchanged.
-- The judge on outlines: a feature, marker, drop spot or post inside the outline and its keep-aways measured to the outline's edges, not its box. The planner's no-overlap test on outlines.
-- Features inside a round Hall (lava, pillars, galleries) fit within the outline. At first, a polygon Hall takes only the features that fit its inscribed rectangle. Fitting them to the outline is Later.
-- **Done**: a share of Halls (Tuning: `shapes.weights`) is round or octagonal; `ai-walk` 0 problems; the soak passes; the build within budget.
+### Stage 11a: octagonal Halls from the planner
+- A new Hall shape in `planner/shapes.ts` beside the rect, notched and ring shapes: the octagon, a rect with its four corners cut by whole metres (every corner stays on the metre grid). Its four straight sides keep their lattice doorways, so Passages and the lattice are unchanged. The cut corners are Walls, so the Hall is one convex Enclosure outline.
+- The judge on outlines: a feature, marker, drop spot or post inside the outline, with keep-aways measured to the outline's edges, not its box. The planner's no-overlap test on outlines.
+- Features inside an octagonal Hall take its inscribed rectangle at first (the rect between its cut corners). Fitting them to the outline is Later.
+- Per-tier weight (`shapes.weights`), as Part B's.
+- **Done**: `ai-walk` 0 problems; the soak passes; the build within budget.
+
+### Stage 11b: round Halls
+- Round Halls of up to 16 sides (the cap), corners from the unit-circle table. The four sides facing the lattice are kept straight and axis-aligned for the doorways.
+- What 11a built on outlines carries over. The ring gallery and spiral Ramp of Stage 8 fit a round Hall's wall.
+- **Done**: as 11a, and the build time measured against 11a's.
+
+### Stage 11c: irregular (cavern) Halls
+- Cavern outlines: a rough ring of convex pieces built from a seeded walk around the centre (no trig: offsets from the corner table), still with straight doorway sides. A concave cavern is several convex Enclosure pieces whose shared edges carry no Wall, so Stage 11c decides how the compiler joins them (an Enclosure group, or open sides) in its Design.
+- Third tier only at first (the per-tier weight), as depth asks.
+- **Done**: as 11a; Warbands' Formations walk every cavern (`warbandSoak`).
 
 ### Stage 12: angled Passages
 - A Passage may run on a diagonal between two Halls whose lattice cells are diagonal neighbours, or bend at an angle other than 90°. It is at least the diagonal path width wide.
@@ -177,12 +192,13 @@ Halls and Passages themselves stop being rectangles. Still no overlap seen from 
 - **Build time.** Round Halls, curved Ramps and round pits add pieces and edges to the O(E²) navmesh pairing, on every Floor, inside the fade. Stage 0 measures it, and edge bucketing is the fix.
 - **Warbands on diagonals.** Formations already narrow to one file on 2 m paths. Angled Passages and diagonal causeways must be wide enough for the dots, or Warbands stop at them. The Warbands-reach check catches it and the soak proves it.
 - **The faces where raster and vector meet.** The hardest part of the compiler, and the most likely place for a missing Wall (a body walking under a raised floor) or a doubled one. Stage 3 is Opus, with a test per case.
-- **The judge's bounding rectangles are too coarse.** A round lava pit's box holds floor that the keep-aways then refuse, so Part B may place less lava or cover than wanted. Measured in Stages 6 and 7; true outlines are the fix (Stage 11 needs them anyway).
+- **The judge's bounding rectangles are too coarse.** A round lava pit's box holds floor that the keep-aways then refuse, so Part B may place less lava or cover than wanted. Measured in Stages 6 and 7; true outlines are the fix (Stage 11a needs them anyway).
 - **The planner's size.** Part C touches shapes, growth, Passages, the judge and the map: the largest change to the planner since Stage 7. It is split into four Stages for that reason, and Part B may show that Level 1 is enough for a while.
 
-## Open questions
-1. **Smoothness**: is a 1/16 m vertex step right, or are corners on the 0.5 m grid enough? The coarser step is simpler but makes small circles lumpy.
-2. **Concave outlines**: allowed and split by the compiler (proposed), or convex only (simpler; an L-shape is then two Brushes)?
-3. **Part B's order**: lava (knockback), cover (stealth) or curved Ramps (slopes) first?
-4. **Part C's shapes**: which Hall shapes matter most? Round, octagonal, or irregular cavern-like outlines? Irregular outlines are the hardest to fit features into.
-5. **Tiers**: should free shapes grow with depth (as lava does), for example caverns on the third tier only?
+## Answered questions (2026-12-10)
+1. **The vertex step's cost.** The user worried that 1/16 m costs performance. It does not: the Simulation only sees corners, and a corner costs the same wherever it lies. What costs is the number of sides, so sides are capped (8 for a pillar, 12 for a pit, 16 for a round Hall) with a budget a Floor, measured in Stage 0. Octagons need only whole metres.
+2. **Concave outlines: no.** Outlines are convex. A concave shape is several Brushes, which AI-written rooms and the planner make as easily, and the compiler stays simpler.
+3. **Part B's order: cover first**, then lava, then curved Ramps.
+4. **Hall shapes: octagonal, then round, then irregular** (Stages 11a, 11b, 11c).
+5. **Free shapes grow with depth**, as lava does: per-tier weights, caverns on the third tier first.
+6. **No two Floor elements overlap seen from above, ever** (restated for free shapes).
