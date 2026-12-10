@@ -742,9 +742,9 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
-  it('accepts an Intent that equips, drops, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 49', () => {
-    expect(PROTOCOL_VERSION).toBe(49);
-    for (const extra of [{ equip: { kind: 'weapon', slot: 2 } }, { drop: { kind: 'relic', slot: 0 } }, { equip: { kind: 'relic', slot: 5 }, drop: { kind: 'weapon', slot: 1 } }, { troop: 2 }, { troop: -1 }, { use: { kind: 'relic', slot: 3 } }, { buy: 0 }, { buy: 6 }, { equip: { kind: 'throwable', slot: 0 } }, { drop: { kind: 'throwable', slot: 0 } }]) {
+  it('accepts an Intent that equips, drops, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 50', () => {
+    expect(PROTOCOL_VERSION).toBe(50);
+    for (const extra of [{ equip: { kind: 'weapon', slot: 2 } }, { drop: { kind: 'relic', slot: 0 } }, { equip: { kind: 'relic', slot: 5 }, drop: { kind: 'weapon', slot: 1 } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'relic', slot: 3 } }, { buy: 0 }, { buy: 6 }, { equip: { kind: 'throwable', slot: 0 } }, { drop: { kind: 'throwable', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
       expect(parseNetMessage(m), JSON.stringify(extra)).toEqual(m);
     }
@@ -765,6 +765,9 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       { troop: 1.5 },
       { troop: 'Brute' },
       { troop: null },
+      { soldier: -2 },
+      { soldier: 0.5 },
+      { soldier: null },
       { buy: -1 },
       { buy: 1.5 },
       { buy: 'Strength' },

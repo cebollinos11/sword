@@ -1,11 +1,11 @@
 /**
  * What a watching Delver traitor sees of its next takeover (render only; the Simulation decides, `stepTraitors`): until its next Soldier is locked in
  * (`delver.traitor.lockSeconds` before the takeover) a row of cards for the enemy types its Floor fields, and "Any" (`traitorCards`), picked by a
- * number key or a click (Intent `troop`); then that Soldier is marked (`TakeoverMark`) and the camera flies to it and orbits it, turned with the mouse,
+ * number key or a click (Intent `troop`), and the very Soldier, stepped through with Q and E (Intent `soldier`: the camera flies to it); then that Soldier is marked (`TakeoverMark`) and the camera flies to it and orbits it, turned with the mouse,
  * until the traitor takes it over.
  */
 import * as THREE from 'three';
-import { battlefieldOf, canChooseTraitorPrefab, inDuel, runSeed, secondsToTicks, soldierHeight, traitorOf, traitorPrefabCounts, traitorPrefabPicks, traitorTarget, troopOf, type MatchState, type SimState, type Vec3 } from '../sim';
+import { battlefieldOf, canChooseTraitorPrefab, inDuel, runSeed, secondsToTicks, soldierHeight, soldierPrefab, traitorChoosable, traitorOf, traitorPrefabCounts, traitorPrefabPicks, traitorTarget, troopOf, type MatchState, type SimState, type Vec3 } from '../sim';
 import { arenaTuning, floorLooks } from '../sim/delver';
 import type { TuningData } from '../tuning';
 import { placeOrbitCamera } from '../render/thirdPersonCamera';
@@ -42,6 +42,42 @@ export function traitorCards(match: MatchState, me: number, tuning: TuningData):
 }
 
 /**
+ * Watching traitor `me`'s choice of the very Soldier it takes over next (Intent `soldier`), while it may choose (`canChooseTraitorPrefab`): the
+ * Soldiers it may choose (`traitorChoosable`: out of the party's sight and reach, nearest the party first), the one it chose (-1: none, or it
+ * died), and whether that one is out of `list` (the party sees it or is too near: its type is taken instead). Null otherwise.
+ */
+export function traitorSoldierPick(match: MatchState, me: number, tuning: TuningData): { readonly list: number[]; readonly chosen: number; readonly seen: boolean } | null {
+  const j = traitorOf(match.config, me);
+  const run = match.delver;
+  if (j < 0 || !run || !match.duel.crowd || match.status.status === 'Over' || !canChooseTraitorPrefab(match.duel, match.config, j)) return null;
+  const floor = arenaTuning(tuning, match.duel.arena);
+  const list = traitorChoosable(floor, match.duel, match.config.teams.length);
+  const c = run.traitors?.[j]?.chosen;
+  const chosen = c !== undefined && match.duel.crowd.alive[c] === 1 ? c : -1;
+  return { list, chosen, seen: chosen >= 0 && !list.includes(chosen) };
+}
+
+/** The Soldier `step` (-1 back, 1 on) from `at` in `list`, wrapping round; from none (or one not in it), the first on, the last back; -1 for an empty list. */
+export function stepSoldier(list: readonly number[], at: number, step: -1 | 1): number {
+  if (list.length === 0) return -1;
+  const i = list.indexOf(at);
+  if (i < 0) return step > 0 ? list[0]! : list[list.length - 1]!;
+  return list[(i + step + list.length) % list.length]!;
+}
+
+/** The picker's line for `pick` (`traitorSoldierPick`), naming the chosen Soldier's type and max HP. */
+export function soldierPickLine(match: MatchState, tuning: TuningData, pick: NonNullable<ReturnType<typeof traitorSoldierPick>>): string {
+  const n = pick.list.length;
+  if (pick.chosen < 0) return n > 0 ? `Pick a Soldier (${n} out of sight)` : 'No Soldier out of sight';
+  const floor = arenaTuning(tuning, match.duel.arena);
+  const crowd = match.duel.crowd!;
+  const name = floor.delver.troops[soldierPrefab(floor.battle, crowd, pick.chosen)]?.name ?? 'Soldier';
+  if (pick.seen) return `${name}: seen, any ${name} instead`;
+  const hp = Math.ceil((crowd.maxHp?.[pick.chosen] ?? troopOf(floor.battle, crowd, pick.chosen).hp) - 1e-6);
+  return `${pick.list.indexOf(pick.chosen) + 1} / ${n} · ${name} · ${hp} HP`;
+}
+
+/**
  * How far watching traitor `me` is through the time from its next Soldier's lock-in to its takeover (`progress`, 0 to 1, `alpha` of the way to the
  * next Tick), and the Soldier: null before the lock-in, once it holds a Soldier, or when none is to be had.
  */
@@ -73,6 +109,9 @@ function soldierFeet(tuning: TuningData, before: SimState, duel: SimState, s: nu
   return { x, y: field ? soldierHeight(field, crowd.surface[s]!, x, z) : 0, z };
 }
 
+/** How far through a takeover (`TakeoverMark.show`'s progress) the mark on a Soldier chosen but not yet locked in is drawn: fully faded in, barely swelling. */
+const CHOSEN_MARK = 0.25;
+
 /** A watching traitor's choice and the view of its next takeover, for the Delver screen (`DuelScreen`). */
 export class TraitorChoice {
   private readonly cards = new TroopChoice('Come back as…');
@@ -81,6 +120,10 @@ export class TraitorChoice {
   private readonly mark = new TakeoverMark();
   /** The cards last drawn, for a number key. */
   private shown: TroopCard[] | null = null;
+  /** The Soldier choice last drawn (`traitorSoldierPick`), for Q and E. */
+  private pick: ReturnType<typeof traitorSoldierPick> = null;
+  /** The Soldier last asked for, until the Match has it (so a quick second press steps on from it); undefined: none pending. */
+  private asked: number | undefined;
   /** The flight to the locked-in Soldier: where the camera set off from and how long it has flown; null when not flying. */
   private flight: { soldier: number; from: THREE.Vector3; fromQuat: THREE.Quaternion; elapsed: number; done: boolean } | null = null;
   private time = 0;
@@ -92,19 +135,41 @@ export class TraitorChoice {
     private readonly ask: (troop: number) => void,
     /** A picture of an enemy of a Prefab (its impostor's), or undefined while there is none yet. */
     private readonly portrait: (prefab: number) => string | undefined = () => undefined,
+    /** Asks for the very Soldier (Intent `soldier`). */
+    private readonly askSoldier: (soldier: number) => void = () => {},
   ) {
     this.layer.className = 'hud';
     this.layer.append(this.cards.root);
     container.append(this.layer);
-    this.cards.onPick = ask;
+    this.cards.onPick = (troop) => {
+      this.asked = undefined;
+      ask(troop);
+    };
+    this.cards.onStep = (step) => this.step(step);
     scene.add(this.mark.root);
   }
 
-  /** A key pressed: a number key while the cards are up picks one. Returns whether it did. */
+  /** A key pressed: a number key while the cards are up picks one; Q and E step through the Soldiers it may choose. Returns whether it did. */
   key(code: string): boolean {
+    if (this.pick && (code === 'KeyQ' || code === 'KeyE')) {
+      this.step(code === 'KeyQ' ? -1 : 1);
+      return true;
+    }
     const card = this.shown ? cardKey(code, this.shown) : undefined;
-    if (card) this.ask(card.troop);
+    if (card) {
+      this.asked = undefined;
+      this.ask(card.troop);
+    }
     return card !== undefined;
+  }
+
+  /** Choose the Soldier `step` from the one chosen (or asked for and not yet chosen). */
+  private step(step: -1 | 1): void {
+    if (!this.pick) return;
+    const s = stepSoldier(this.pick.list, this.asked ?? this.pick.chosen, step);
+    if (s < 0) return;
+    this.asked = s;
+    this.askSoldier(s);
   }
 
   /**
@@ -115,16 +180,22 @@ export class TraitorChoice {
     this.time += seconds;
     this.shown = traitorCards(curr, me, tuning);
     this.cards.draw(this.shown && this.shown.map((c) => (c.troop < 0 ? c : { ...c, image: this.portrait(c.troop) })));
+    this.pick = traitorSoldierPick(curr, me, tuning);
+    // The Match has the Soldier asked for (or it can no longer be): nothing pending.
+    if (!this.pick || this.pick.chosen === this.asked || (this.asked !== undefined && !this.pick.list.includes(this.asked))) this.asked = undefined;
+    this.cards.drawPick(this.pick && soldierPickLine(curr, tuning, this.pick), !this.pick || this.pick.chosen < 0 ? 'none' : this.pick.seen ? 'seen' : 'chosen');
     const lock = traitorLockIn(curr, me, tuning, alpha);
-    if (!lock) {
+    // The Soldier locked in, else the one it chose (the camera on it while it chooses; the mark shown faint, not yet swelling).
+    const focus = lock ? lock.soldier : this.pick && this.pick.chosen >= 0 && !this.pick.seen ? this.pick.chosen : -1;
+    if (focus < 0) {
       this.mark.hide();
       this.flight = null;
       return false;
     }
-    const feet = soldierFeet(tuning, before, curr.duel, lock.soldier, alpha);
-    this.mark.show(feet, tuning.battle.soldier.colours[1] ?? 0xffffff, lock.progress, this.time);
-    // A new Soldier locked in (or picked again): fly from wherever the camera is.
-    if (this.flight?.soldier !== lock.soldier) this.flight = { soldier: lock.soldier, from: camera.position.clone(), fromQuat: camera.quaternion.clone(), elapsed: 0, done: false };
+    const feet = soldierFeet(tuning, before, curr.duel, focus, alpha);
+    this.mark.show(feet, tuning.battle.soldier.colours[1] ?? 0xffffff, lock ? lock.progress : CHOSEN_MARK, this.time);
+    // A new Soldier locked in or chosen (or picked again): fly from wherever the camera is.
+    if (this.flight?.soldier !== focus) this.flight = { soldier: focus, from: camera.position.clone(), fromQuat: camera.quaternion.clone(), elapsed: 0, done: false };
     placeOrbitCamera(camera, tuning.camera, feet, yaw, collider);
     if (!this.flight.done) {
       const to = camera.position.clone();
@@ -138,6 +209,7 @@ export class TraitorChoice {
   /** Show none of it (the Final Blow Shot). */
   hide(): void {
     this.shown = null;
+    this.pick = null;
     this.cards.draw(null);
     this.mark.hide();
   }

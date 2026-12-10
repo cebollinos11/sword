@@ -3,7 +3,7 @@ import { loadTuningData, type TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import { flatFloors } from './delver/flat.testdata';
 import { arenaTuning } from './delver/world';
-import { canChooseTraitorPrefab, countTraitorKills, freshTraitors, nearestToParty, soldierInCombat, traitorFallback, traitorPick, traitorPool, traitorPrefabPicks, reservedSlots, respawnTicks, soldierPrefab, traitorCandidates, traitorPrefabCounts, traitorsOnFloor, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
+import { canChooseTraitorPrefab, countTraitorKills, freshTraitors, nearestToParty, soldierInCombat, traitorFallback, traitorPick, traitorPool, traitorPrefabPicks, reservedSlots, respawnTicks, soldierPrefab, traitorCandidates, traitorChoosable, traitorPrefabCounts, traitorsOnFloor, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
 import { IDLE_INTENT } from './intent';
@@ -13,6 +13,7 @@ import { BOSS, CHASE } from './warband';
 import { promotedFighter } from './bubble';
 import { soldierSize } from './crowd';
 import { traitorWatchLine } from '../play/hud';
+import { traitorSoldierPick } from '../play/traitorChoice';
 
 const base = flatFloors(loadTuningData());
 /** One tier of two short flat Floors; a traitor waits 1 s, then 1.5 s, at most 2 s. */
@@ -346,8 +347,76 @@ describe("a Delver traitor's choice of the enemy type it comes back as", { timeo
     expect(rec(m).soldier).not.toBe(target);
   });
 
+  /** One Tick with traitor 0's Intent asking for Soldier `soldier` (and Prefab `troop`, if given). */
+  const askSoldier = (m: MatchState, soldier: number, troop?: number, t: TuningData = tuning): MatchState => {
+    const k = traitorSlot(m.config, 0);
+    return stepMatch(m, m.duel.fighters.map((_, i) => (i === k ? { ...IDLE_INTENT, soldier, ...(troop === undefined ? {} : { troop }) } : IDLE_INTENT)), t);
+  };
+
+  it('chooses the very Soldier, its type with it; a type, -1, a dead Soldier or the Boss clear it or are ignored', () => {
+    let m = delver();
+    const t = t0(m);
+    const list = traitorChoosable(t, m.duel, 2);
+    expect(list.length).toBeGreaterThan(1);
+    // Nearest the party first.
+    expect(list[0]).toBe(nearestToParty(t, m.duel, 2, list));
+    const s = list[list.length - 1]!;
+    m = askSoldier(m, s);
+    expect(rec(m)).toMatchObject({ chosen: s, prefab: soldierPrefab(t.battle, m.duel.crowd!, s) });
+    expect(traitorSoldierPick(m, 2, tuning)).toMatchObject({ chosen: s, seen: false });
+    // A type clears it, keeping the type asked.
+    let typed = ask(m, 0);
+    expect(rec(typed)).not.toHaveProperty('chosen');
+    expect(rec(typed).prefab).toBe(0);
+    // A type and a Soldier on one Tick: the Soldier wins (its type with it).
+    typed = askSoldier(typed, s, 0);
+    expect(rec(typed).chosen).toBe(s);
+    // -1 clears it, keeping its type.
+    const cleared = askSoldier(m, -1);
+    expect(rec(cleared)).not.toHaveProperty('chosen');
+    expect(rec(cleared).prefab).toBe(rec(m).prefab);
+    // The Boss, a dead Soldier, one out of range: ignored.
+    const c = m.duel.crowd!;
+    const q = c.warbands!.rank.indexOf(BOSS);
+    if (q >= 0) expect(rec(askSoldier(m, c.squad.indexOf(q))).chosen).toBe(s);
+    const dead = { ...m, duel: { ...m.duel, crowd: { ...c, alive: c.alive.map((v, i) => (i === list[0] ? 0 : v)) } } };
+    expect(rec(askSoldier(dead, list[0]!)).chosen).toBe(s);
+    expect(rec(askSoldier(m, c.x.length + 5)).chosen).toBe(s);
+  });
+
+  it('locks in and takes over the Soldier it chose while out of sight and reach, nearest or not, and forgets it once taken', () => {
+    let m = delver();
+    const list = traitorChoosable(t0(m), m.duel, 2);
+    const s = list[list.length - 1]!;
+    m = askSoldier(m, s);
+    const next = rec(m).next;
+    const lock = next - secondsToTicks(tuning.delver.traitor.lockSeconds);
+    m = until(m, (x) => x.duel.tick >= lock);
+    expect(rec(m).target).toBe(s);
+    expect(traitorTarget(m.duel, m.config, t0(m), runSeed(m.config.arena), m.delver!.floor, 0)).toBe(s);
+    m = until(m, (x) => rec(x).soldier >= 0, 400);
+    expect(rec(m).soldier).toBe(s);
+    expect(rec(m)).not.toHaveProperty('chosen');
+    expect(rec(m)).not.toHaveProperty('target');
+    expect(rec(m).prefab).toBe(soldierPrefab(t0(m).battle, m.duel.crowd!, s));
+  });
+
+  it('takes the pick for its type when the Soldier it chose is in the party\'s sight or reach at the lock-in', () => {
+    const near: TuningData = { ...tuning, delver: { ...tuning.delver, traitor: { ...tuning.delver.traitor, minDistance: 1e6 } } };
+    let m = delver();
+    const s = traitorChoosable(t0(m), m.duel, 2)[0]!;
+    m = askSoldier(m, s, undefined, near);
+    expect(rec(m).chosen).toBe(s);
+    const view = traitorSoldierPick(m, 2, near)!;
+    expect(view).toMatchObject({ chosen: s, seen: true, list: [] });
+    const lock = rec(m).next - secondsToTicks(tuning.delver.traitor.lockSeconds);
+    while (m.duel.tick < lock) m = stepMatch(m, m.duel.fighters.map(() => IDLE_INTENT), near);
+    const t = arenaTuning(near, m.arena);
+    expect(rec(m).target).toBe(nearestToParty(t, m.duel, 2, traitorPool(t, m.duel, 2, rec(m).prefab)));
+  });
+
   it('keeps the choice on a new Floor, and drops a Soldier locked in on the old one', () => {
-    const records: TraitorState[] = [{ soldier: 3, warband: 1, deaths: 2, floorDeaths: 1, taken: 3, next: 900, kills: 0, prefab: 2, target: 5 }];
+    const records: TraitorState[] = [{ soldier: 3, warband: 1, deaths: 2, floorDeaths: 1, taken: 3, next: 900, kills: 0, prefab: 2, target: 5, chosen: 5 }];
     expect(traitorsOnFloor(tuning, records)).toEqual([{ soldier: -1, warband: -1, deaths: 2, floorDeaths: 0, taken: 3, next: respawnTicks(tuning, 0), kills: 0, prefab: 2 }]);
   });
 });

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, IDLE_INTENT, secondsToTicks, stepMatch, TICK_SECONDS, type MatchState } from '../sim';
-import { traitorCards, traitorLockIn } from './traitorChoice';
+import { stepSoldier, traitorCards, traitorLockIn } from './traitorChoice';
 import { cardKey } from './troopChoice';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { floorOf } from '../sim/delver';
@@ -14,6 +14,18 @@ const base = flatFloors(loadTuningData());
 const tuning: TuningData = { ...base, delver: { ...base.delver, tiers: 1, floorsPerTier: 2, tierRooms: [7] } };
 const m: MatchState = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0], humans: 2, players: [0, 1], traitors: [{}] });
 const plan = floorOf(tuning, m.arena)!.plan;
+
+describe("a Delver traitor's Soldier picker", () => {
+  it('steps on and back through the list, wrapping, from none to the first or the last', () => {
+    expect(stepSoldier([4, 9, 2], -1, 1)).toBe(4);
+    expect(stepSoldier([4, 9, 2], -1, -1)).toBe(2);
+    expect(stepSoldier([4, 9, 2], 4, 1)).toBe(9);
+    expect(stepSoldier([4, 9, 2], 2, 1)).toBe(4);
+    expect(stepSoldier([4, 9, 2], 4, -1)).toBe(2);
+    expect(stepSoldier([4, 9, 2], 7, 1)).toBe(4);
+    expect(stepSoldier([], 4, 1)).toBe(-1);
+  });
+});
 
 describe("a Delver traitor's view", () => {
   it('reveals every Hall and Passage, and nothing past them', () => {

@@ -137,7 +137,7 @@ const DELAY_LOWER_AFTER = 3;
 /** Adaptive Input Delay: a Tick of delay is only added past this fraction of a Tick of one-way latency (plus jitter), so a LAN plays with none. */
 const DELAY_DEAD_ZONE = 0.25;
 /** Fields of an Intent that are presses (true only on the Tick a button goes down) or one-off orders: never duplicated, never dropped. */
-const PRESS_FIELDS = ['jump', 'backflip', 'kick', 'throw', 'sheathe', 'equip', 'drop', 'use', 'buy', 'troop'] as const;
+const PRESS_FIELDS = ['jump', 'backflip', 'kick', 'throw', 'sheathe', 'equip', 'drop', 'use', 'buy', 'troop', 'soldier'] as const;
 /** Fields of an Intent that are held buttons: an Intent may be dropped only while they stay as they were. */
 const HELD_FIELDS = ['attack', 'block', 'jumpHeld', 'crouch', 'whirlwind', 'throwHeld', 'roll'] as const;
 

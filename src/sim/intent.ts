@@ -134,6 +134,12 @@ export interface Intent {
    * for later falls and Floors.
    */
   readonly troop?: number;
+  /**
+   * In a Delver Run, the very Soldier (a Crowd index) a watching traitor chooses to take over next, or -1 to clear it (absent = no change): acted
+   * on, after `troop`, only before its next Soldier is locked in, and only for a living non-Boss Warband Soldier (`stepTraitors`); its type
+   * becomes the traitor's `troop` choice. Taken over only while it is out of the party's sight and reach.
+   */
+  readonly soldier?: number;
 }
 
 /** An item of the Player's inventory, named by kind and slot (its index in `Inventory.weapons` or `Inventory.relics`). */
