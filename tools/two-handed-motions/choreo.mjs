@@ -283,26 +283,28 @@ const reactions = (fwd = 0, up = 0) => [
     0.7: { c: [0.06, 1.1 + up, 0.26 + fwd], d: [-0.05, 0.72, 0.68] },
   } },
 ];
-longsword.patches = reactions();
-hammer.patches = reactions(0.04, 0.08);
 /**
- * A long grip turned far about the hands swings its butt into the body, so the Sledge Hammer and Halberd stay nearer their
- * guard's angle when knocked about: each reaction's Weapon direction taken `k` of the way back toward the guard's.
+ * A long grip turned far about the hands swings its butt into the body, so the Sledge Hammer and the long-shafted Weapons stay
+ * nearer their guard's angle (the Idle they play) when knocked about: each reaction's Weapon direction taken `k` of the way
+ * back toward the guard's (`towardGuard`, worked out by gen.mjs).
  */
-const nearGuard = (patches, guard, k) => {
-  const unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
-  const g = unit(guard);
-  for (const p of patches) for (const h of Object.values(p.hands)) h.d = unit(unit(h.d).map((x, i) => x + (g[i] - x) * k));
+const towardGuard = (patches, k) => {
+  for (const p of patches) for (const h of Object.values(p.hands)) h.towardGuard = k;
+  return patches;
 };
-nearGuard(hammer.patches, key('Idle', 0).d, 0.5);
-halberd.patches = reactions(0.08);
-nearGuard(halberd.patches, halberd.motions[0].keys[0].d, 0.5);
-// The Halberd kicks with its shaft held forward as on guard, clear of the rising knee.
-Object.assign(halberd.patches.find((p) => p.name === 'Kick').hands, {
-  0.3: { c: [0.06, 1.12, 0.42], d: [0.18, 0.4, 0.9] },
-  0.4: { c: [0.06, 1.16, 0.4], d: [0.18, 0.5, 0.85] },
-  0.7: { c: [0.06, 1.1, 0.42], d: [0.18, 0.38, 0.9] },
-});
+// The long shafts (Halberd, Flail, Quarterstaff) kick with the shaft held up across the body, clear of the rising knee.
+const longReactions = () => {
+  const patches = towardGuard(reactions(0.08), 0.5);
+  Object.assign(patches.find((p) => p.name === 'Kick').hands, {
+    0.3: { c: [0.06, 1.15, 0.38], d: [0.5, 0.6, 0.62] },
+    0.4: { c: [0.06, 1.18, 0.36], d: [0.5, 0.65, 0.57] },
+    0.7: { c: [0.06, 1.13, 0.38], d: [0.5, 0.58, 0.64] },
+  });
+  return patches;
+};
+longsword.patches = reactions();
+hammer.patches = towardGuard(reactions(0.04, 0.08), 0.5);
+halberd.patches = longReactions();
 
 /**
  * The Jump: the default Fall and hard Land throw the sword hand out wide for balance, which with a long two-handed grip
@@ -318,8 +320,44 @@ const jumps = (fwd = 0, up = 0) => [
     0.45: { c: [0.07, 0.8 + up, 0.44 + fwd], d: [0.5, 0.68, 0.52], e: 'guard' },
   } },
 ];
-longsword.patches.push(...jumps());
-hammer.patches.push(...jumps(0.02, 0.04));
-halberd.patches.push(...jumps(0.06));
-flail.patches = jumps(0.06);
-quarterstaff.patches = jumps(0.06);
+
+/**
+ * A Knockdown and the Get-up from it: both hands keep the Weapon across the front of the body, pointing up and to the right
+ * along it (so, lying on the back, it rests along the chest rather than being driven through it). A Get-up starts where
+ * a Knockdown ends.
+ */
+const downs = (fwd = 0) => {
+  const lying = { c: [0.08, 1.05, 0.26 + fwd], d: [0.5, 0.8, 0.3], e: 'guard' };
+  const crouched = { c: [0.08, 0.92, 0.45 + fwd], d: [0.45, 0.7, 0.55], e: 'guard' };
+  const knockdown = { 0.12: { c: [0.08, 1.1, 0.38 + fwd], d: [0.45, 0.75, 0.5], e: 'guard' }, 0.3: crouched, 0.45: { ...lying, c: [0.08, 1.08, 0.28 + fwd] }, 0.6: lying };
+  const getUp = { 0: lying, 0.3: crouched, 0.55: { c: [0.08, 0.95, 0.45 + fwd], d: [0.5, 0.7, 0.5], e: 'guard' } };
+  // Against a wall the Fighter slumps down it to sit: the Weapon is laid across the lap, out over the right knee, its butt
+  // beside the left hip.
+  const sitting = { c: [0.1, 0.5, 0.35 + fwd], d: [0.75, 0.45, 0.5], e: 'guard' };
+  const knockdownWall = { 0.12: knockdown[0.12], 0.3: { c: [0.08, 0.7, 0.42 + fwd], d: [0.45, 0.6, 0.65], e: 'guard' }, 0.45: sitting, 0.6: sitting };
+  const getUpWall = { 0: sitting, 0.3: { c: [0.08, 0.75, 0.5 + fwd], d: [0.45, 0.6, 0.65], e: 'guard' }, 0.55: getUp[0.55] };
+  return [
+    { name: 'Knockdown', hands: knockdown }, { name: 'KnockdownWall', hands: knockdownWall },
+    { name: 'GetUp', hands: getUp, from: 'Knockdown' }, { name: 'GetUpWall', hands: getUpWall, from: 'KnockdownWall' },
+  ];
+};
+
+/**
+ * The Whirlwind's wind-up to the Left: both hands first lift the Weapon upright in front of the turning chest, then lay it
+ * back over the left side, rather than the sword hand sweeping low past the hip with the off hand reaching across the
+ * belly for the grip (and a long shaft swinging through the body on the way). It ends on the default's own last Pose Key
+ * (the Weapon held back over the left side), so the Spin starts where it always did.
+ */
+const whirlwind = (lift = false) => [
+  { name: 'WhirlwindHoldLeft', hands: {
+    // A guard held well forward (the Flail's) lifts the Weapon upright before taking it back.
+    0.21: lift ? { c: [-0.18, 1.12, 0.28], d: [-0.1, 0.95, 0.2], e: 'guard' } : { c: [-0.22, 1.12, 0.18], d: [-0.3, 0.85, -0.4], e: 'guard' },
+    0.5: 'default',
+  } },
+];
+
+longsword.patches.push(...jumps(), ...downs(), ...whirlwind());
+hammer.patches.push(...jumps(0.02, 0.04), ...downs(0.02), ...whirlwind());
+halberd.patches.push(...jumps(0.06), ...downs(0.06), ...whirlwind());
+flail.patches = [...longReactions(), ...jumps(0.06), ...downs(0.06), ...whirlwind(true)];
+quarterstaff.patches = [...longReactions(), ...jumps(0.06), ...downs(0.06), ...whirlwind()];

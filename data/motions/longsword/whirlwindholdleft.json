@@ -1,0 +1,115 @@
+{
+  "name": "WhirlwindHoldLeft",
+  "duration": 0.5,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.017,
+      "ease": "linear",
+      "path": "arc",
+      "rightHand": {
+        "position": {
+          "x": 0.122,
+          "y": 1.071,
+          "z": 0.286
+        },
+        "rotation": {
+          "x": -53.5,
+          "y": 71.4,
+          "z": -61
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": 0.043,
+          "y": 0.959,
+          "z": 0.259
+        }
+      }
+    },
+    {
+      "time": 0.21,
+      "ease": "easeOut",
+      "path": "arc",
+      "rightHand": {
+        "position": {
+          "x": -0.241,
+          "y": 1.18,
+          "z": 0.152
+        },
+        "rotation": {
+          "x": -120.5,
+          "y": 36.9,
+          "z": -42.8
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.199,
+          "y": 1.06,
+          "z": 0.208
+        }
+      },
+      "torso": {
+        "twist": -58.3968,
+        "lean": -2.85348
+      },
+      "hip": {
+        "x": -0.026543999999999998,
+        "y": 0.7587452000000001,
+        "z": -0.026543999999999998
+      },
+      "leftFoot": {
+        "x": -0.12,
+        "z": 0.12
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.12
+      }
+    },
+    {
+      "time": 0.5,
+      "ease": "easeOut",
+      "path": "arc",
+      "rightHand": {
+        "position": {
+          "x": -0.4,
+          "y": 1.05,
+          "z": -0.4
+        },
+        "rotation": {
+          "x": -18,
+          "y": -172,
+          "z": 88
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.35,
+          "y": 1,
+          "z": -0.1
+        }
+      },
+      "torso": {
+        "twist": -88,
+        "lean": -4.3
+      },
+      "hip": {
+        "x": -0.04,
+        "y": 0.677,
+        "z": -0.04
+      }
+    }
+  ]
+}

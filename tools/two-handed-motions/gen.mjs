@@ -411,9 +411,12 @@ for (const [weapon, spec] of chosen) {
     return {
       torso: [k.torso.twist, k.torso.lean], hip: [k.hip.x, k.hip.y, k.hip.z], lf: [k.leftFoot.x, k.leftFoot.z], rf: [k.rightFoot.x, k.rightFoot.z],
       rot: k.rightHand.rotation, offset: { x: 0, y: 0, z: 0 }, key: k, edge: euler({ x: 0, y: -1, z: 0 }, k.rightHand.rotation),
+      dir: euler({ x: 0, y: 0, z: 1 }, k.rightHand.rotation),
     };
   };
-  for (const patch of (spec.patches ?? []).filter((p) => writes(p.name))) {
+  /** Each patched Motion this run worked out, by name: a patch `from` another starts on that one's last hands. */
+  const patched = new Map();
+  for (const patch of (spec.patches ?? []).filter((p) => writes(p.name) || (spec.patches ?? []).some((q) => q.from === p.name && writes(q.name)))) {
     // A default Motion with only its hands replaced: both hands on the Weapon, the rest (hips, feet, Kick foot) as authored.
     const base = JSON.parse(readFileSync(data(`motions/${patch.name.toLowerCase()}.json`), 'utf8'));
     const guard = playedIdle();
@@ -433,12 +436,28 @@ for (const [weapon, spec] of chosen) {
       if (typeof k.rightHand !== 'object') continue;
       const h = patch.hands[k.time];
       if (!h) throw new Error(`${weapon}/${patch.name}: no hands for t=${k.time}`);
+      // 'default': the key keeps the default Motion's hands exactly (where something after it, a Spin, starts from).
+      if (h === 'default') {
+        prev = k.rightHand.rotation;
+        continue;
+      }
       // `e: 'guard'`: the edge faces as it does on guard, so the Weapon does not roll on the way in and out.
-      const spec = h.e === 'guard' ? { ...h, e: [guard.edge.x, guard.edge.y, guard.edge.z] } : h;
+      // `towardGuard: k`: the Weapon's direction taken `k` of the way back toward the guard's.
+      let spec = h.e === 'guard' ? { ...h, e: [guard.edge.x, guard.edge.y, guard.edge.z] } : h;
+      if (h.towardGuard) spec = { ...spec, d: [...Object.values(lerp(norm(V(h.d)), guard.dir, h.towardGuard))] };
       Object.assign(k, hands(`${weapon}/${patch.name} t=${k.time}`, spec, pose, prev, lastOffset));
       prev = k.rightHand.rotation;
     }
+    if (patch.from) {
+      // Starts where the other Motion ends (a Get-up from its Knockdown), so nothing jumps between them.
+      const before = patched.get(patch.from);
+      if (!before) throw new Error(`${weapon}/${patch.name}: ${patch.from} must be patched before it`);
+      const last = before.poseKeys.findLast((k) => typeof k.rightHand === 'object');
+      Object.assign(base.poseKeys[0], { rightHand: last.rightHand, leftHand: last.leftHand });
+    }
     clearPath(`${weapon}/${patch.name}`, base, guard.key);
+    patched.set(patch.name, base);
+    if (!writes(patch.name)) continue;
     writeFileSync(data(`motions/${w.folder}/${patch.name.toLowerCase()}.json`), JSON.stringify(base, null, 2) + '\n');
   }
 
