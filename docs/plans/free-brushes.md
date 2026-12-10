@@ -6,6 +6,7 @@ Status: **agreed** (2026-12-10, the user's answers below). Not started.
 Part A, the compiler and editor:
 - [ ] Stage 0: spike (the Simulation on free geometry) and the compiler's design
 - [ ] Stage 1: free Walls and Rails (polylines and arcs)
+- [ ] Stage 1b: the camera (collider from the drawn model, a lookup grid, several rays, the near Fighter faded)
 - [ ] Stage 2: polygon floors (Floor, Deck, Hazard, Hole)
 - [ ] Stage 3: polygon Platforms and the faces along slanted edges
 - [ ] Stage 4: free Ramps (rotated and curved)
@@ -40,6 +41,7 @@ What is unproven in the Simulation:
 - **No shipped map has a diagonal Wall.** `pushOutOfWalls` (`src/sim/ground.ts`) pushes a body out of each Wall once, in file order. That is enough at a 90° corner. At a sharp corner one pass may leave the body inside the first Wall.
 - **The navmesh's build pairs every edge with every edge** (`buildNavMesh`, `src/sim/nav.ts`): O(E²). A round Hall of 24 pieces adds many edges, and a Floor's build must fit the fade (0.6 to 0.8 s mean, 2 s cap).
 - **The Crowd walks on 2 m dots** (`delver.flowCell`). A diagonal path 2 m wide holds no connected row of dots: `walkCheck` would pass it while every Warband stops at its mouth.
+- **The third-person camera** (`CameraCollider`, `src/render/cameraCollider.ts`) casts one ray from the pivot over the Fighter's shoulder to where the eye wants to be, against a mesh of the Arena's Walls (only those 1.5 m tall or more) and its Walk Surfaces (both sides, and a slab's underside 0.45 m under each). On a hit it pulls the eye in to 0.45 m short of the face, more at a glancing angle (up to 1.8 m). See "The camera" below.
 
 ## Decisions
 - **No two Floor elements overlap seen from above, ever.** This is the 2026-11-14 decision, and it holds for free shapes too: no Hall over a Hall, no bridge over a Passage, no round Hall's outline crossing a Passage. Free shapes inside a Hall (a ring gallery, a spiral ramp, a bridge over lava) stay inside its outline, as galleries and Decks do now. The planner's no-overlap test becomes a polygon test (Stage 11a).
@@ -60,6 +62,28 @@ What is unproven in the Simulation:
 - **Mirror mode and room frames take free Brushes as they are.** A half turn negates both coordinates and a room frame negates and swaps, so free corners stay exact.
 - **The judge reads a free feature by its bounding rectangle in Part B**, which is the safe side of every keep-away rule (lava from the centre, from doorways, from markers and drop spots; pillars from walls). Part C replaces it with true outlines where the box is too coarse (a round Hall's box holds corners that are not floor).
 
+## The camera
+The camera must never show the inside of a solid or see through a Wall. Free shapes make that harder in five ways, and today's collider has one cost to fix first. Measured 2026-12-10 (Node, this container) on generated Floors:
+
+| Floor | Walk Surfaces | Walls | Collider triangles | One ray |
+|---|---|---|---|---|
+| seed 1, Floor 1 | 114 | 218 | 776 | 33 µs |
+| seed 5, Floor 5 | 147 | 370 | 1,192 | 37 µs |
+| seed 9, Floor 9 | 232 | 555 | 1,750 | 53 µs |
+| seed 3, Floor 9 | 310 | 719 | 2,344 | 72 µs |
+
+A ray tests every triangle of the Floor (three.js has no lookup structure here), and a frame casts two (the pivot under a low ceiling, then the eye). That is about 0.15 ms a frame now, and it grows with the Floor.
+
+What can go wrong, and the decision for each:
+1. **Cost.** Round Halls, curved Ramps, octagonal pillars and round pits add triangles, and the fixes below cast more rays. **Decision:** bucket the collider's triangles into a 2D grid (as `ground.ts` buckets Walk Surfaces) and test only the cells the ray crosses, so a ray costs about the same on any Floor. Render-only: no hash change, and no new dependency.
+2. **Low solids are invisible to it.** Walls under 1.5 m are left out so the camera looks over balustrades, but that also leaves out a Ramp's side (its skirt is steps of at most 0.35 m), a dais's 1 m face and a pit's step faces. A ray coming in low from the side can pass into the drawn wedge or dais. Spiral Ramps, round daises and stepped pits make this common. **Decision:** the collider is built from what is drawn (`mapModel`'s solids: Ramp wedges, Platform and dais faces, Wall boxes at their drawn thickness, slabs), not from the Simulation's Walls, for every Arena the Map Compiler made (every Delver Floor). Rails and Walls under 1.5 m stay see-through: they are drawn as rails, not solids. Duel Arenas with a `.glb` keep today's collider.
+3. **One ray, a wide lens.** The ray is the view's centre. The near plane's corners can still enter a Wall the centre clears, more often along slanted and curved Walls. **Decision:** cast five rays (the centre and the near plane's four corners) and keep the shortest. The grid (1) pays for it.
+4. **Popping along round Walls.** The pull-in depends on the angle of the face hit, and a 16-sided wall turns 22.5° at each corner, so a camera sliding along it jumps at each one. **Decision:** the eye moves in at once (it must never be behind a Wall) but moves back out eased, over about 0.2 s.
+5. **Tight spaces.** A spiral Ramp round a pillar, a ring gallery and a cavern's narrows pull the eye in to the Fighter's body. Today nothing hides the Fighter, so the screen fills with its back or its inside. **Decision:** the near Fighter fades as the eye comes within about 1 m of the pivot, and is hidden under 0.5 m (render-only; the numbers in `camera.json`).
+6. **The drawn Walls differ from the Simulation's.** An Enclosure's Walls are drawn outside its line and 0.6 m thick, and `MARGIN` is set for that. A polygon Enclosure's Walls must be drawn outside the outline with closed corners (mitred), or light and the next Hall show through each corner's gap (Stage 9).
+
+**The camera check** (new, `src/mapEditor/cameraCheck.ts`, `npm run camera-check`, and a Checks folder entry in the Map Editor): along every leg of the AI walk, every 2 m, the camera is placed as play places it (`placeThirdPersonCamera` with the collider, 16 yaws and 3 pitches, the camera Tuning's distance) and tested against the drawn model: the eye or a near-plane corner inside a solid, or a solid between the eye and the Fighter, is a **clip**, listed with its place, yaw and a Map Editor link that frames it. Deterministic and headless (no WebGL: the model's solids are boxes and triangles), like the AI walk. Stage 0 runs a first version on today's Floors as the baseline, since some clips (Ramp wedges, dais faces) likely exist now.
+
 ## Glossary (proposed, for `CONTEXT.md` with the code that makes it true)
 - **Free Brush**: a Brush shaped by an `outline` (a polygon), a `path` (a polyline) or a curved Ramp's slices, rather than by a `rect` on the grid. _Avoid_: custom brush, shape.
 - **Outline**: a free Brush's corners in order, a convex polygon seen from above; in Part C, also a Hall's or Passage's. _Avoid_: polygon (for the data), points.
@@ -79,6 +103,7 @@ What is unproven in the Simulation:
 - **Deterministic and pure where it feeds the Simulation.** No trig in the compiler or the planner, no `Math.random`, every tie broken by Brush order then corner order.
 - **Byte-identity until a Stage says otherwise.** Every existing source (every drawn room, the Delver golden Floors, `docs/plans/map-editor/fortport.source.json`) compiles to the same bytes at the end of Stages 0 to 5. From Stage 6 on, a Stage that puts free shapes on Floors bumps `DELVER_VERSION` and re-pins the golden tables, as Delver Stages do.
 - **Check with the AI, not by playing** (`CLAUDE.md`): the Map Editor, Walk the AI, Check room, and `npm run ai-walk -- --seeds 1-20 --floors 1,5,9` with the Stage's feature forced (`--piece`) where it has one; then the 500-Floor soak.
+- **Check the camera the same way.** From Stage 1b on, every Stage's Done includes `npm run camera-check` on the same seeds and Floors with no clip that the Stage adds (and none at all once Stage 1b has fixed the baseline).
 - **Gates.** `npm run typecheck` and `npm test` clean at the end of every Stage, plus `npm run test:slow` from Stage 5 on.
 - **Style.** Match the repo's comment style (domain words from `CONTEXT.md`).
 
@@ -93,7 +118,8 @@ Measure what the Simulation does with free geometry before building on it. Nothi
 - **Navmesh budget.** Build the navmesh for a generated Floor with a 24-sided round Hall and a 32-slice curved Ramp added. Compare with the Delver's build budget. If the O(E²) pairing is the cost, bucket edges by line (the Links come out the same, so no hash change).
 - **Fields on diagonals.** Diagonal paths at 2, 2.5, 3 and 4 m wide, at 45° and at 30°. Find where the dots stay connected. That sets the diagonal path width.
 - **The cut.** Prototype `pieces.ts`: a round lava pool cut into a rect Hall floor, and a 12-sided Hall with a rect Passage's doorway. Count pieces and slivers. Check `navProbe` and `walkCheck`.
-- **Done**: a `### Result` with the corner verdict, the measured costs, the diagonal width and the piece counts, and the open questions answered.
+- **The camera baseline.** A first `cameraCheck.ts` (single ray, today's collider) on seeds 1 to 20, Floors 1, 5 and 9: how many clips there are now and where (Ramp sides, daises, pits, doorways). The ray's cost on a Floor with a round Hall and a spiral Ramp added.
+- **Done**: a `### Result` with the corner verdict, the measured costs (navmesh and camera), the diagonal width, the piece counts and the camera baseline.
 
 ### Stage 1: free Walls and Rails
 - `path` on Wall and Rail: a polyline, one segment per leg (`WALL_<brush>_<n>`).
@@ -101,6 +127,12 @@ Measure what the Simulation does with free geometry before building on it. Nothi
 - The sharp-corner rule (or the push-out change) from Stage 0.
 - Render: Wall boxes along slanted lines, closed at the polyline's corners.
 - **Done**: a test map with an angled wall and a round wall around open floor passes the checks and Walk the AI.
+
+### Stage 1b: the camera
+Before any free floor or Ramp, so every later Stage is checked against the camera it will ship with.
+- The collider built from `mapModel`'s drawn solids for compiled Arenas (decision 2), bucketed in a 2D grid (1), five rays (3), eased letting out (4), and the near Fighter faded (5).
+- `npm run camera-check` and the Map Editor's camera check, as above.
+- **Done**: the Stage 0 baseline's clips are fixed or explained (a clip the game accepts is listed as a note, not a warning); a ray costs no more on seed 3, Floor 9 than on seed 1, Floor 1; a frame's camera costs under 0.2 ms with five rays.
 
 ### Stage 2: polygon floors
 - `outline` on Floor, Deck, Hazard and Hole (convex). `pieces.ts`: the cut, slivers. The vector pass for these four kinds.
@@ -117,7 +149,7 @@ Measure what the Simulation does with free geometry before building on it. Nothi
 - **Rotated Ramp**: one planar quad at any angle. **Curved Ramp**: centre, inner and outer radius, from-angle, to-angle, `lo`, `hi` and segments, saved as corners with the settings beside them; each slice two triangles.
 - Skirts per segment. `checkBrushes`'s overlap rules (Ramp with Ramp, Block with Ramp, Platform through a Ramp) on pieces, not rects.
 - Render: wedges under rotated and curved Ramps.
-- **Done**: a spiral of at least 270° around a Platform and a diagonal ramp up a wall. Walk the AI goes up and down both, the Warbands-reach check passes, and a Fighter's feet stand on the treads.
+- **Done**: a spiral of at least 270° around a Platform and a diagonal ramp up a wall. Walk the AI goes up and down both, the Warbands-reach check passes, a Fighter's feet stand on the treads, and the camera check finds no clip on either (going up and coming down the spiral, the eye stays out of the turn above and the wedge below).
 
 ## Part B: free features inside rectangular Halls (Level 1)
 A Hall stays a rectangle: its walls, doorways, Passages, Floor Map and minimap are unchanged. What stands inside it may be free. The judge reads each free feature by its bounding rectangle.
@@ -156,7 +188,7 @@ Halls and Passages themselves stop being rectangles. Still no overlap seen from 
 ### Stage 9: polygon Enclosures
 - `outline` on Enclosure: its floor and roof are the outline's pieces, and a Wall stands on each edge. `doors` is keyed by edge index (a doorway centred on the edge, as on a rect's side) as well as by side.
 - Shared Walls where two Enclosures' edges lie on one line, as rect Enclosures share them now. A rect Passage meets a polygon Hall at a doorway on an axis-aligned edge (Stage 11 keeps one there), so Stages 9 to 11c need no angled Passage.
-- Render: Enclosure walls drawn outside an outline (`outsideEnclosure`), and roofs over outlines.
+- Render: Enclosure walls drawn outside an outline (`outsideEnclosure`), mitred at every corner so no gap shows, and roofs over outlines. The camera collider takes the same drawn walls.
 - **Done**: in the Map Editor, a 16-sided room with four doorways and an octagonal room joined to rect Passages pass the checks and Walk the AI.
 
 ### Stage 10: the Floor Map and minimap draw outlines
@@ -192,6 +224,7 @@ Halls and Passages themselves stop being rectangles. Still no overlap seen from 
 - **Build time.** Round Halls, curved Ramps and round pits add pieces and edges to the O(E²) navmesh pairing, on every Floor, inside the fade. Stage 0 measures it, and edge bucketing is the fix.
 - **Warbands on diagonals.** Formations already narrow to one file on 2 m paths. Angled Passages and diagonal causeways must be wide enough for the dots, or Warbands stop at them. The Warbands-reach check catches it and the soak proves it.
 - **The faces where raster and vector meet.** The hardest part of the compiler, and the most likely place for a missing Wall (a body walking under a raised floor) or a doubled one. Stage 3 is Opus, with a test per case.
+- **The camera.** One ray and a collider of tall Walls only were enough for boxes. Free shapes bring slanted and curved Walls, low solids (wedges, daises) and tight spaces. Stage 1b rebuilds the collider before any of them, and the camera check runs every Stage, as the AI walk does.
 - **The judge's bounding rectangles are too coarse.** A round lava pit's box holds floor that the keep-aways then refuse, so Part B may place less lava or cover than wanted. Measured in Stages 6 and 7; true outlines are the fix (Stage 11a needs them anyway).
 - **The planner's size.** Part C touches shapes, growth, Passages, the judge and the map: the largest change to the planner since Stage 7. It is split into four Stages for that reason, and Part B may show that Level 1 is enough for a while.
 
