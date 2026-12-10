@@ -10,7 +10,7 @@
  * aside), and the **mirrored order** a list is compiled in, so that Objective k mirrors Objective n - 1 - k and Block k mirrors Block n - 1 - k.
  * Pure and exact: a half turn only negates grid coordinates, so a part and its twin's twin are the same numbers.
  */
-import { SIDES, type Brush, type GroundPoint, type MapSource, type Rect, type Side, type SourceObjective, type SourceProp } from './source';
+import { reversedSegment, SIDES, type Brush, type GroundPoint, type MapSource, type Rect, type Side, type SourceObjective, type SourceProp } from './source';
 
 /** A side or direction turned half round: north and south, east and west. */
 export const TURNED: Readonly<Record<Side, Side>> = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -23,7 +23,7 @@ export const turnRect = (r: Rect): Rect => ({ x0: neg(r.x1), z0: neg(r.z1), x1: 
 
 /** The half turn of a Brush, keeping its id, link and material: a rectangle turned, a segment's ends turned (a stays a), a Ramp's `up` and rails turned. */
 export function turnBrush<B extends Brush>(b: B): B {
-  if (b.kind === 'rail' || b.kind === 'wall') return { ...b, a: turnPoint(b.a), b: turnPoint(b.b) };
+  if (b.kind === 'rail' || b.kind === 'wall') return b.via === undefined ? { ...b, a: turnPoint(b.a), b: turnPoint(b.b) } : { ...b, a: turnPoint(b.a), b: turnPoint(b.b), via: b.via.map(turnPoint) };
   if (b.kind === 'ramp') return { ...b, rect: turnRect(b.rect), up: TURNED[b.up], rails: SIDES.filter((s) => b.rails.includes(TURNED[s])) };
   if (b.kind === 'enclosure') {
     // Each doorway to the side it turns to, in the sides' order (so a twin writes the same JSON).
@@ -59,11 +59,11 @@ function canonical(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** Whether `b` is `a`'s half turn, ids and links aside (a Rail's or Wall's ends either way round: they stand the same Wall). */
+/** Whether `b` is `a`'s half turn, ids and links aside (a Rail or Wall either way round: it stands the same Walls). */
 export function brushesTwin(a: Brush, b: Brush): boolean {
   const t = turnBrush(a);
   if (shape(t) === shape(b)) return true;
-  return (t.kind === 'rail' || t.kind === 'wall') && shape({ ...t, a: t.b, b: t.a } as Brush) === shape(b);
+  return (t.kind === 'rail' || t.kind === 'wall') && shape(reversedSegment(t)) === shape(b);
 }
 export const objectivesTwin = (a: SourceObjective, b: SourceObjective): boolean => shape(turnObjective(a)) === shape(b);
 export const propsTwin = (a: SourceProp, b: SourceProp): boolean => shape(turnProp(a)) === shape(b);

@@ -52,7 +52,7 @@ import { addFiles } from './files';
 import { addMenus } from './menus';
 import { addFolders } from './folders';
 
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', f: 'floor', d: 'deck', p: 'platform', r: 'ramp', h: 'hole', z: 'hazard', l: 'rail', w: 'wall', b: 'block', e: 'enclosure', o: 'objective', t: 'prop', k: 'lava' };
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', f: 'floor', d: 'deck', p: 'platform', r: 'ramp', h: 'hole', z: 'hazard', l: 'rail', w: 'wall', b: 'block', e: 'enclosure', o: 'objective', t: 'prop', k: 'lava', c: 'arc' };
 
 export function startMapEditor(container: HTMLElement, tuning: TuningData): void {
   const session = new MapEditorSession();

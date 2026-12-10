@@ -374,3 +374,21 @@ describe('a pit’s banks under a roof (Delver, Stage 7g)', () => {
     expect(open).toBeGreaterThan(0);
   });
 });
+
+describe('free Walls (docs/plans/free-brushes.md, Stage 1)', () => {
+  it("draws a polyline's legs lengthened at each corner by the mitre's reach, so its outer corner closes", async () => {
+    const { mitred } = await import('./mapModel');
+    const w = { kind: 'wall', id: 'w', a: { x: 0, z: 0 }, via: [{ x: 10, z: 0 }], b: { x: 10, z: 10 }, bottom: -1, top: 3 } as const;
+    // A square turn: each leg carried on half the thickness at the corner, and not at its free end.
+    expect(mitred(w, { id: 'WALL_w_0', a: w.a, b: w.via[0], bottom: -1, top: 3 }, 0.6)).toEqual([{ x: 0, z: 0 }, { x: 10.3, z: 0 }]);
+    const [p, q] = mitred(w, { id: 'WALL_w_1', a: w.via[0], b: w.b, bottom: -1, top: 3 }, 0.6);
+    expect(p.z).toBeCloseTo(-0.3, 9);
+    expect(q).toEqual({ x: 10, z: 10 });
+  });
+
+  it("builds the model of Stage 1's test map", async () => {
+    const { freeWallsSource } = await import('../mapEditor/freeWalls.testdata');
+    const root = modelOf(freeWallsSource());
+    expect(meshes(root).length).toBeGreaterThan(0);
+  });
+});

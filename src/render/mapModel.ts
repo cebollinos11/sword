@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { DraftMap } from '../map/compile';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { brushLook, groundOf, HAZARD_LOOKS, MAP_MODEL_ROOT, MATERIAL_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
-import { enclosureTop, type Brush, type EnclosureBrush, type MapSource, type RampBrush } from '../map/source';
+import { enclosureTop, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type WallBrush } from '../map/source';
 import type { Vec2 } from '../sim';
 import { stairCount, STEP_RISE, type WallSegment } from '../tuning';
 import { MeshBuckets } from './meshBuckets';
@@ -86,6 +86,39 @@ const isSlab = (b: Brush, y: number): boolean => b.kind === 'deck' || (b.kind ==
  * and faces even a centimetre apart fight at range). A lip this small is not seen.
  */
 const DOORWAY_NUDGE = 0.02;
+
+/**
+ * The ends a polyline Rail's or Wall's leg `w` (`WALL_<brush>_<n>`) is drawn between, `thick` thick: each end that is a corner the
+ * polyline turns at (or the start of a closed one) carried on by the mitre's reach, `thick / 2 × tan(turn / 2)`, so the two legs' boxes
+ * close the outer corner. Render only, as `overLava`.
+ */
+export function mitred(b: RailBrush | WallBrush, w: WallSegment, thick: number): [Vec2, Vec2] {
+  const c = segmentCorners(b);
+  const n = Number(w.id.slice(w.id.lastIndexOf('_') + 1));
+  const closed = c[0]!.x === c[c.length - 1]!.x && c[0]!.z === c[c.length - 1]!.z;
+  const last = c.length - 1;
+  /** The corner before `k` and after it, round a closed polyline. */
+  const at = (k: number): Vec2 | null => (k >= 0 && k <= last ? c[k]! : !closed ? null : k < 0 ? c[last + k]! : c[k - last]!);
+  const reach = (p: Vec2 | null, q: Vec2, r: Vec2 | null): number => {
+    if (!p || !r) return 0;
+    const [ux, uz, lu] = [q.x - p.x, q.z - p.z, Math.hypot(q.x - p.x, q.z - p.z)];
+    const [vx, vz, lv] = [r.x - q.x, r.z - q.z, Math.hypot(r.x - q.x, r.z - q.z)];
+    const cos = (ux * vx + uz * vz) / (lu * lv);
+    const sin = Math.abs(ux * vz - uz * vx) / (lu * lv);
+    // tan(turn / 2), held short of a hairpin.
+    return (thick / 2) * Math.min(2, sin / Math.max(1e-3, 1 + cos));
+  };
+  const p = c[n]!;
+  const q = c[n + 1]!;
+  const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+  const [ux, uz] = [(q.x - p.x) / len, (q.z - p.z) / len];
+  const back = reach(at(n - 1), p, q);
+  const on = reach(p, q, at(n + 2));
+  return [
+    { x: p.x - ux * back, z: p.z - uz * back },
+    { x: q.x + ux * on, z: q.z + uz * on },
+  ];
+}
 
 /** One box of a Wall as drawn: its line's ends and its heights. */
 interface WallPiece {
@@ -380,6 +413,12 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z) || 1;
       const [ux, uz] = [((w.b.x - w.a.x) / len) * DOORWAY_NUDGE, ((w.b.z - w.a.z) / len) * DOORWAY_NUDGE];
       wall(lookOf(id), { x: w.a.x + ux, z: w.a.z + uz }, { x: w.b.x - ux, z: w.b.z - uz }, w.bottom, w.top, thick);
+      return;
+    }
+    if ((owner.kind === 'wall' || owner.kind === 'rail') && owner.via !== undefined) {
+      // A polyline's leg, lengthened at each corner it turns at so the outer corner closes.
+      const [a, b] = mitred(owner, w, thick);
+      wall(lookOf(id), a, b, w.bottom, w.top, thick);
       return;
     }
     const out = owner.kind === 'enclosure' ? outsideEnclosure(owner, drawn, source, thick) : null;

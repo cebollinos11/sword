@@ -14,7 +14,7 @@ import { LAVA_DEPTH, LEVEL_RISE, PASSAGE_STOREY } from '../sim/delver/dims';
 import { roomFeature } from '../sim/delver/plan';
 import { framedRoom, frameHalf, parseRoom, ROOM_KINDS, type DrawnRoom, type RoomKind } from '../tuning/delverRooms';
 import { array, record } from '../tuning/validate';
-import { MAP_SOURCE_VERSION, parseBrush, SIDES, type Brush, type Doors, type MapSource, type Rect, type Side } from './source';
+import { MAP_SOURCE_VERSION, parseBrush, SIDES, type Brush, type Doors, type GroundPoint, type MapSource, type Rect, type Side } from './source';
 
 /** A room's own settings, edited in the Room folder; its Brushes are the stub map's. */
 export interface RoomMeta {
@@ -127,7 +127,10 @@ export function editSource(meta: RoomMeta, brushes: readonly Brush[], passage: n
 
 /** `b` moved by (dx, dz). */
 export function shiftBrush(b: Brush, dx: number, dz: number): Brush {
-  if (b.kind === 'rail' || b.kind === 'wall') return { ...b, a: { x: b.a.x + dx, z: b.a.z + dz }, b: { x: b.b.x + dx, z: b.b.z + dz } };
+  if (b.kind === 'rail' || b.kind === 'wall') {
+    const move = (p: GroundPoint) => ({ x: p.x + dx, z: p.z + dz });
+    return b.via === undefined ? { ...b, a: move(b.a), b: move(b.b) } : { ...b, a: move(b.a), b: move(b.b), via: b.via.map(move) };
+  }
   return { ...b, rect: { x0: b.rect.x0 + dx, z0: b.rect.z0 + dz, x1: b.rect.x1 + dx, z1: b.rect.z1 + dz } } as Brush;
 }
 

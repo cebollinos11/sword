@@ -26,16 +26,24 @@
  */
 import type { LevelsTuning, ObjectivesTuning } from '../../tuning';
 import type { ClearanceNode, MapChecks } from '../checks';
-import { boundsOf, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
-import type { Brush, BrushKind, GroundPoint, MapSource, PropKind, Rect } from '../../map/source';
+import { arcSidesCap, boundsOf, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
+import { segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
+import { arcCorners } from './arc';
 import { PROP_MARKS } from './icons';
 import { clearanceColour, EDGE_COLOURS, LEG_COLOURS, LINK_COLOURS, REACH_COLOURS, type Overlays } from './overlays';
 import type { NavProbe } from '../navProbe';
 import type { WalkLeg } from '../navWalk';
 
 /** The palette's tool: pick, move and resize Brushes and markers, draw a Brush of a kind, or place an Objective or a prop. */
-/** `lava` (Stage 7g): a lava pool, a Hole and its lava Hazard together (`addLava`). */
-export type Tool = 'select' | BrushKind | 'objective' | 'prop' | 'lava';
+/** `lava` (Stage 7g): a lava pool, a Hole and its lava Hazard together (`addLava`). `arc` (free Brushes, Stage 1): an arc Wall or Rail (`addArc`). */
+export type Tool = 'select' | BrushKind | 'objective' | 'prop' | 'lava' | 'arc';
+
+/** What the Arc tool draws (free Brushes, Stage 1): a Wall or a Rail, its sweep (degrees, clockwise as drawn; negative anticlockwise) and its sides. */
+export interface ArcSettings {
+  kind: 'wall' | 'rail';
+  sweep: number;
+  sides: number;
+}
 
 /** A prop's drawn size (px). */
 const PROP_PX = 6;
@@ -58,7 +66,8 @@ export const PANEL_PX = 340;
 const LIST_SHARE = 0.36;
 
 interface Gesture {
-  readonly kind: 'draw' | 'move' | 'resize' | 'pan' | 'marker';
+  /** `extend`: a leg drawn on from an end (`handle`, a or b) of the selected Rail or Wall `id` (free Brushes, Stage 1). */
+  readonly kind: 'draw' | 'move' | 'resize' | 'pan' | 'marker' | 'extend';
   readonly start: GroundPoint;
   readonly screen: { x: number; y: number };
   readonly id?: string;
@@ -73,7 +82,7 @@ interface Gesture {
 
 /** How far (px) a press may wander and still be a click (a right click opens the menu; a click again steps down the Brushes). */
 const CLICK_PX = 4;
-const HANDLE_CURSORS: Readonly<Record<Handle, string>> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', ne: 'nesw-resize', sw: 'nesw-resize', nw: 'nwse-resize', se: 'nwse-resize', a: 'move', b: 'move' };
+const HANDLE_CURSORS: Readonly<Record<string, string>> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', ne: 'nesw-resize', sw: 'nesw-resize', nw: 'nwse-resize', se: 'nwse-resize' };
 
 export class TopView {
   readonly canvas = document.createElement('canvas');
@@ -96,6 +105,8 @@ export class TopView {
   objectiveRadii: Pick<ObjectivesTuning, 'radius' | 'spawnRadius'> | null = null;
   /** The kind of prop the prop tool places. */
   propKind: PropKind = 'tree';
+  /** What the Arc tool draws (the panel's Arc folder sets it). */
+  arc: ArcSettings = { kind: 'wall', sweep: 90, sides: 4 };
   private flashing = false;
   /** False while the 3D view covers it: nothing is drawn, nor flashes. */
   shown = true;
@@ -225,6 +236,26 @@ export class TopView {
     return REACH_PX / this.view.scale;
   }
 
+  /** The Arc tool's sides, at most the cap for its sweep. */
+  private arcSides(): number {
+    return Math.max(1, Math.min(Math.round(this.arc.sides), arcSidesCap(this.arc.sweep)));
+  }
+
+  /** The Arc tool: an arc Wall or Rail round `centre` from `start` (both snapped to the grid), as the Arc folder sets it. */
+  private drawArc(centre: GroundPoint, start: GroundPoint): void {
+    const s = this.session;
+    const c = { x: s.snap(centre.x), z: s.snap(centre.z) };
+    const p = { x: s.snap(start.x), z: s.snap(start.z) };
+    if (c.x === p.x && c.z === p.z) throw new Error("drag from the arc's centre out to where it starts");
+    if (!(Math.abs(this.arc.sweep) > 0 && Math.abs(this.arc.sweep) <= 360)) throw new Error(`an arc's sweep is more than 0° and at most 360°, got ${this.arc.sweep}°`);
+    s.addPolyline(this.arc.kind, arcCorners(c, p, this.arc.sweep, this.arcSides()));
+  }
+
+  /** How near (m) the pointer must come to a handle or a segment to take it, at the view's zoom. */
+  reachAt(): number {
+    return this.reach();
+  }
+
   /** Run a session edit, reporting a refusal rather than throwing. */
   private edit(f: () => void): void {
     try {
@@ -274,6 +305,15 @@ export class TopView {
       return;
     }
     if (tool !== 'select') {
+      // With the Rail or Wall tool, a press on an end of the selected one of that kind draws a leg on from it.
+      const sel = s.selection;
+      if (sel && sel.kind === tool && isSegment(sel)) {
+        const end = handleAt(sel, p.x, p.z, this.reach());
+        if (end === 'a' || end === 'b') {
+          this.gesture = { kind: 'extend', start: end === 'a' ? sel.a : sel.b, screen, id: sel.id, handle: end };
+          return;
+        }
+      }
       this.gesture = { kind: 'draw', start: p, screen };
       return;
     }
@@ -369,10 +409,15 @@ export class TopView {
         if (stack.length > 1 && k >= 0) this.session.select(stack[(k + 1) % stack.length]!.id);
       }
       this.changed();
+    } else if (g.kind === 'extend') {
+      const p = this.toGround(e.clientX, e.clientY);
+      // A still click on the end leaves it selected, as it was.
+      if (!still) this.edit(() => this.session.extendSegment(g.id!, g.handle as 'a' | 'b', p));
     } else if (g.kind === 'draw') {
       const p = this.toGround(e.clientX, e.clientY);
       const tool = this.tool();
       if (tool === 'lava') this.edit(() => this.session.addLava(g.start, p));
+      else if (tool === 'arc') this.edit(() => this.drawArc(g.start, p));
       else if (tool !== 'select' && tool !== 'objective' && tool !== 'prop') this.edit(() => this.session.addBrush(tool, g.start, p));
     }
     this.redraw();
@@ -422,7 +467,7 @@ export class TopView {
     const sel = s.selection;
     const handle = sel ? handleAt(sel, p.x, p.z, this.reach()) : null;
     if (sel && handle) {
-      this.canvas.style.cursor = HANDLE_CURSORS[handle];
+      this.canvas.style.cursor = HANDLE_CURSORS[handle] ?? 'move';
       this.hovered = null;
       return;
     }
@@ -496,14 +541,19 @@ export class TopView {
     }
     // The Brush being drawn.
     const g = this.gesture;
-    if (g?.kind === 'draw' && this.pointer) {
-      const a = { x: session.snap(g.start.x), z: session.snap(g.start.z) };
+    if ((g?.kind === 'draw' || g?.kind === 'extend') && this.pointer) {
+      // A leg drawn on starts at the end as it is (a free one's may be off the grid).
+      const a = g.kind === 'extend' ? g.start : { x: session.snap(g.start.x), z: session.snap(g.start.z) };
       const b = { x: session.snap(this.pointer.x), z: session.snap(this.pointer.z) };
       ctx.strokeStyle = '#ffffff';
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      if (this.tool() === 'rail' || this.tool() === 'wall') {
+      if (this.tool() === 'arc') {
+        // Its radius from the centre, and the arc as it will be drawn (its corners not yet on the vertex step).
+        ctx.moveTo(this.sx(a.x), this.sy(a.z));
+        if (a.x !== b.x || a.z !== b.z) for (const q of arcCorners(a, b, this.arc.sweep, this.arcSides())) ctx.lineTo(this.sx(q.x), this.sy(q.z));
+      } else if (g.kind === 'extend' || this.tool() === 'rail' || this.tool() === 'wall') {
         ctx.moveTo(this.sx(a.x), this.sy(a.z));
         ctx.lineTo(this.sx(b.x), this.sy(b.z));
       } else {
@@ -520,6 +570,13 @@ export class TopView {
     const y = this.session.level;
     const near = this.levels?.stepUp ?? 0.35;
     return lo - near <= y && y <= hi + near;
+  }
+
+  /** A path through `points`, not closed (a Rail's or Wall's corners). */
+  private polyline(points: readonly { x: number; z: number }[]): void {
+    const { ctx } = this;
+    ctx.beginPath();
+    points.forEach((p, k) => (k === 0 ? ctx.moveTo(this.sx(p.x), this.sy(p.z)) : ctx.lineTo(this.sx(p.x), this.sy(p.z))));
   }
 
   private polygon(points: readonly { x: number; z: number }[]): void {
@@ -761,10 +818,10 @@ export class TopView {
     if (isSegment(b)) {
       ctx.strokeStyle = b.kind === 'wall' ? '#e8e8e8' : colour;
       ctx.lineWidth = b.kind === 'wall' ? 4 : 2.5;
-      ctx.beginPath();
-      ctx.moveTo(this.sx(b.a.x), this.sy(b.a.z));
-      ctx.lineTo(this.sx(b.b.x), this.sy(b.b.z));
+      ctx.lineJoin = 'round';
+      this.polyline(segmentCorners(b));
       ctx.stroke();
+      ctx.lineJoin = 'miter';
       ctx.globalAlpha = 1;
       return;
     }
@@ -877,8 +934,7 @@ export class TopView {
     ctx.lineWidth = width;
     ctx.beginPath();
     if (isSegment(b)) {
-      ctx.moveTo(this.sx(b.a.x), this.sy(b.a.z));
-      ctx.lineTo(this.sx(b.b.x), this.sy(b.b.z));
+      this.polyline(segmentCorners(b));
     } else {
       const r = boundsOf(b);
       ctx.rect(this.sx(r.x0), this.sy(r.z1), (r.x1 - r.x0) * this.view.scale, (r.z1 - r.z0) * this.view.scale);

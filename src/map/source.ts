@@ -11,7 +11,8 @@
  *  - **Hole**: takes away the floor at one level (`y`) that the Brushes before it laid there; a Hole at a Platform's top takes the Platform
  *    away there (a doorway, a corridor cut into it).
  *  - **Hazard**: deadly floor (`lava`, `water` or `abyss`) at a height, in place of the floor the Brushes before it laid at that height.
- *  - **Rail** and **Wall**: a segment with a bottom and a top (a Rail stands `height` over the floor `y`).
+ *  - **Rail** and **Wall**: a segment with a bottom and a top (a Rail stands `height` over the floor `y`), or a polyline: its ends `a` and
+ *    `b` and the corners between them, `via` (free Brushes, docs/plans/free-brushes.md, Stage 1). Its corners lie on `VERTEX_STEP`.
  *  - **Block**: the one-level solid box of `blocks` (a wall or a tower Soldiers are pushed out of); never under a Deck.
  *  - **Enclosure**: a room: a rectangle of floor at `y`, a walkable roof at the next level up (its ceiling), and a Wall round each side from
  *    floor to ceiling, with a doorway centred in each side `doors` names (its width, m). Two Enclosures edge to edge share one Wall, and a
@@ -144,6 +145,8 @@ export interface RailBrush extends BrushBase {
   readonly kind: 'rail';
   readonly a: GroundPoint;
   readonly b: GroundPoint;
+  /** A polyline's corners between `a` and `b`, in order (absent: the segment `a` to `b`). */
+  readonly via?: readonly GroundPoint[];
   /** The floor it stands on. */
   readonly y: number;
   /** How high it stands over that floor (m). */
@@ -153,6 +156,8 @@ export interface WallBrush extends BrushBase {
   readonly kind: 'wall';
   readonly a: GroundPoint;
   readonly b: GroundPoint;
+  /** A polyline's corners between `a` and `b`, in order (absent: the segment `a` to `b`). */
+  readonly via?: readonly GroundPoint[];
   readonly bottom: number;
   readonly top: number;
 }
@@ -234,6 +239,36 @@ export interface MapSource {
   readonly mirror?: true;
   /** Stage 6: the map's navmesh builds shortcut jump Links only (`ArenaGeometry.jumpLinks`): the Delver's Floors. */
   readonly shortcuts?: true;
+}
+
+/**
+ * The fine step (m) a free Brush's corners lie on (docs/plans/free-brushes.md): a Wall's and a Rail's, every one of them. 1/16 m is exact in
+ * binary, so corners stay exact numbers as the grid's do; a corner on the grid's step lies on it too. The Simulation never sees a grid, so the
+ * step costs nothing at run time.
+ */
+export const VERTEX_STEP = 0.0625;
+
+/** A Rail's or Wall's corners in order: `a`, its `via`, `b`. */
+export const segmentCorners = (b: RailBrush | WallBrush): GroundPoint[] => [b.a, ...(b.via ?? []), b.b];
+
+/** A Rail's or Wall's bounding rectangle (it may be flat: a segment along an axis). */
+export function segmentBounds(b: RailBrush | WallBrush): Rect {
+  const c = segmentCorners(b);
+  const xs = c.map((p) => p.x);
+  const zs = c.map((p) => p.z);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+}
+
+/** A Rail or Wall run the other way: `b` to `a` (it stands the same Walls). */
+export function reversedSegment<B extends RailBrush | WallBrush>(b: B): B {
+  return b.via === undefined ? { ...b, a: b.b, b: b.a } : { ...b, a: b.b, b: b.a, via: [...b.via].reverse() };
+}
+
+/** A Rail or Wall through `corners` (at least two): its ends and, with more than two, its `via`. */
+export function withCorners<B extends RailBrush | WallBrush>(b: B, corners: readonly GroundPoint[]): B {
+  const { via: _via, ...rest } = b;
+  const ends = { ...rest, a: corners[0]!, b: corners[corners.length - 1]! } as B;
+  return corners.length > 2 ? { ...ends, via: corners.slice(1, -1) } : ends;
 }
 
 /** Brush ids: letters, digits and `-`. No `_`, which the compiled ids put between a Brush's id and the rest, so none can collide. */
@@ -339,14 +374,22 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
     }
     case 'rail':
     case 'wall': {
-      const a = parsePoint(o.a, `${at}.a`, step, half);
-      const b = parsePoint(o.b, `${at}.b`, step, half);
-      if (a.x === b.x && a.z === b.z) throw new TuningDataError(`${at}: a and b must be different points`);
-      if (o.kind === 'rail') return { kind: 'rail', id, a, b, y: lv('y'), height: o.height === undefined ? RAIL : positiveNumber(o, 'height', at) };
+      // Every corner on the vertex step (one on the grid's step is on it too): free Brushes, Stage 1.
+      const a = parsePoint(o.a, `${at}.a`, VERTEX_STEP, half);
+      const b = parsePoint(o.b, `${at}.b`, VERTEX_STEP, half);
+      const via = o.via === undefined ? undefined : array(o.via, `${at}.via`).map((p, k) => parsePoint(p, `${at}.via[${k}]`, VERTEX_STEP, half));
+      if (via !== undefined && via.length === 0) throw new TuningDataError(`${at}.via must hold at least one corner, or be left out`);
+      const corners = [a, ...(via ?? []), b];
+      corners.forEach((p, k) => {
+        const q = corners[k + 1];
+        if (q && p.x === q.x && p.z === q.z) throw new TuningDataError(via === undefined ? `${at}: a and b must be different points` : `${at}: corners ${k} and ${k + 1} are the same point`);
+      });
+      const shape = via === undefined ? { a, b } : { a, b, via };
+      if (o.kind === 'rail') return { kind: 'rail', id, ...shape, y: lv('y'), height: o.height === undefined ? RAIL : positiveNumber(o, 'height', at) };
       const bottom = finiteNumber(o, 'bottom', at);
       const top = finiteNumber(o, 'top', at);
       if (top <= bottom) throw new TuningDataError(`${at}.top must be above its bottom`);
-      return { kind: 'wall', id, a, b, bottom, top };
+      return { kind: 'wall', id, ...shape, bottom, top };
     }
     case 'enclosure': {
       const y = lv('y');

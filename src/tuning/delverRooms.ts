@@ -10,7 +10,7 @@
  *
  * Pure: whole metres only, every list in file order.
  */
-import { parseBrush, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../map/source';
+import { parseBrush, segmentBounds, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../map/source';
 import { APRON_DEEP, CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, ISLAND_HALF, ISLAND_STAIRS_HALF, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
 import { array, record, TuningDataError } from './validate';
 
@@ -98,7 +98,7 @@ function frameBrush(b: Brush, f: number): Brush {
       return { ...b, rect: frameRect(b.rect, f), up: frameSide(b.up, f), rails: SIDES.filter((s) => b.rails.some((r) => frameSide(r, f) === s)) };
     case 'rail':
     case 'wall':
-      return { ...b, a: framePoint(b.a, f), b: framePoint(b.b, f) };
+      return b.via === undefined ? { ...b, a: framePoint(b.a, f), b: framePoint(b.b, f) } : { ...b, a: framePoint(b.a, f), b: framePoint(b.b, f), via: b.via.map((p) => framePoint(p, f)) };
     default:
       return { ...b, rect: frameRect(b.rect, f) } as Brush;
   }
@@ -117,7 +117,7 @@ export function framedRoom(room: DrawnRoom, f: number): DrawnRoom {
 
 /** The footprint of `b` seen from above: its rect, or a Rail's or Wall's segment's bounding rect. */
 export function brushFootprint(b: Brush): Rect {
-  if (b.kind === 'rail' || b.kind === 'wall') return { x0: Math.min(b.a.x, b.b.x), z0: Math.min(b.a.z, b.b.z), x1: Math.max(b.a.x, b.b.x), z1: Math.max(b.a.z, b.b.z) };
+  if (b.kind === 'rail' || b.kind === 'wall') return segmentBounds(b);
   return b.rect;
 }
 
@@ -239,6 +239,8 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
     ids.add(b.id);
     const f = brushFootprint(b);
     if (f.x0 < -hw || f.x1 > hw || f.z0 < -hd || f.z1 > hd) fail(w, `it must lie inside the room (x ${-hw} to ${hw}, z ${-hd} to ${hd})`);
+    // Free Brushes come to drawn rooms in Stage 5 (docs/plans/free-brushes.md): until then a Rail or Wall is one segment.
+    if ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined) fail(`${w}.via`, 'a drawn room\'s Rail or Wall is one segment (a and b)');
     const xs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.x, b.b.x] : [b.rect.x0, b.rect.x1];
     const zs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.z, b.b.z] : [b.rect.z0, b.rect.z1];
     if (!xs.every((x) => evenFrom(x, hw)) || !zs.every((z) => evenFrom(z, hd))) fail(w, 'every edge (and every Rail or Wall end) must lie a whole even number of metres from the walls, so it lands on an odd world metre in every frame');

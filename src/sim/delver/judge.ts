@@ -70,7 +70,7 @@ import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_
 import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import type { Rect, Side } from '../../map/source';
+import { segmentBounds, type Rect, type Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;
@@ -169,7 +169,7 @@ function judgeRooms(plan: FloorPlan): string[] {
       if (!eq((a + b) / 2, want)) out.push(`drawnRooms: ${e.p.id}'s door into ${h.id} is at ${m((a + b) / 2)} along its ${e.wall} wall, its doorway at ${m(want)}`);
     }
     for (const br of f.brushes) {
-      const q = br.kind === 'rail' || br.kind === 'wall' ? { x0: Math.min(br.a.x, br.b.x), z0: Math.min(br.a.z, br.b.z), x1: Math.max(br.a.x, br.b.x), z1: Math.max(br.a.z, br.b.z) } : br.rect;
+      const q = br.kind === 'rail' || br.kind === 'wall' ? segmentBounds(br) : br.rect;
       if (!inside(q, r)) out.push(`${at}'s ${br.id} is not inside ${h.id}`);
       if (!br.id.startsWith(`${h.id}-`)) out.push(`${at}'s ${br.id} is not named for ${h.id}`);
     }

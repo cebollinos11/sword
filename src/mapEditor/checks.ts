@@ -34,7 +34,7 @@ import { filesFit } from '../sim/squad';
 import { compileDraft, MapCompileError, walkChecked, type DraftMap } from '../map/compile';
 import { basesTwin, brushesTwin, shape, turnBrush, turnObjective, twinDifference } from '../map/mirror';
 import { boundsOf } from './session';
-import type { Brush, GroundPoint, MapSource, Rect, SourceObjective } from '../map/source';
+import { reversedSegment, type Brush, type GroundPoint, type MapSource, type Rect, type SourceObjective } from '../map/source';
 
 /** What a check is about. */
 export type IssueKind = 'compile' | 'unreachable' | 'deadly' | 'centre' | 'steep' | 'objective' | 'base' | 'mirror' | 'compiler';
@@ -335,12 +335,12 @@ export function mirrorIssues(source: MapSource, draft: DraftMap): MapIssue[] {
   const warn = (message: string, brushes: readonly string[], extra: Partial<MapIssue> = {}) => out.push({ severity: 'warning', kind: 'mirror', message, brushes, ...extra });
   const { brushes } = source;
   const byId = new Map(brushes.map((b) => [b.id, b]));
-  // Each Brush's shape, to find a free Brush's half turn among them in one lookup (a Rail's or Wall's ends either way round).
+  // Each Brush's shape, to find a free Brush's half turn among them in one lookup (a Rail or Wall either way round).
   const shapes = new Map<string, number>();
   const keep = (key: string) => shapes.set(key, (shapes.get(key) ?? 0) + 1);
   for (const b of brushes) {
     keep(shape(b));
-    if (b.kind === 'rail' || b.kind === 'wall') keep(shape({ ...b, a: b.b, b: b.a } as Brush));
+    if (b.kind === 'rail' || b.kind === 'wall') keep(shape(reversedSegment(b)));
   }
   /** Whether a Brush is the half turn of `b`, which is not its own (so the Brush found is another). */
   const turnedElsewhere = (b: Brush): boolean => shapes.has(shape(turnBrush(b)));
