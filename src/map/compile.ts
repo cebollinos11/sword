@@ -38,7 +38,7 @@ import { TuningDataError } from '../tuning/validate';
 import { blockWalls } from '../sim/battlefield';
 import { surfaceHeight, surfacesAt } from '../sim/ground';
 import { walkCheck, type WalkReach } from '../sim/levels';
-import { DOOR_HEIGHT, enclosureTop, isFree, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
+import { DOOR_HEIGHT, enclosureTop, isFree, isFreeRamp, rampHeight, rampSlices, sliceParallel, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RectRamp, type Rect, type Side } from './source';
 import { brushesTwin, inMirrorOrder } from './mirror';
 import { area2, inside, intersect, subtractRadial } from './pieces';
 import { mergeVectorFaces, piecePoints, platformSolid, rectPoly, vectorPass, type Leg, type Piece, type VectorFace } from './vector';
@@ -133,10 +133,10 @@ function floorLevels(b: Brush, levels: readonly number[]): number[] {
 const overlaps = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 
 /** The ramp's slope axis, and whether its height rises along that axis (toward + x or + z). */
-const slopeOf = (r: RampBrush): { axis: 'x' | 'z'; rising: boolean } => ({ axis: r.up === 'e' || r.up === 'w' ? 'x' : 'z', rising: r.up === 'e' || r.up === 'n' });
+const slopeOf = (r: RectRamp): { axis: 'x' | 'z'; rising: boolean } => ({ axis: r.up === 'e' || r.up === 'w' ? 'x' : 'z', rising: r.up === 'e' || r.up === 'n' });
 
 /** A ramp's height at a corner of its rectangle (exactly `lo` or `hi`: no division). */
-function rampCorner(r: RampBrush, x: number, z: number): number {
+function rampCorner(r: RectRamp, x: number, z: number): number {
   const { axis, rising } = slopeOf(r);
   const atHigh = axis === 'x' ? (rising ? x === r.rect.x1 : x === r.rect.x0) : rising ? z === r.rect.z1 : z === r.rect.z0;
   return atHigh ? r.hi : r.lo;
@@ -295,10 +295,10 @@ const floorY = (b: Brush): number => (b.kind === 'platform' ? b.top : (b as { y:
 const freeSegment = (b: Brush): boolean => (b.kind === 'wall' || b.kind === 'rail') && (b.via !== undefined || (b.a.x !== b.b.x && b.a.z !== b.b.z));
 
 /**
- * Whether the source needs the vector pass (free Brushes, Stage 2): a Brush with an outline, or a free Wall or Rail. A source with neither
+ * Whether the source needs the vector pass (free Brushes, Stage 2): a Brush with an outline, a free Ramp (Stage 4), or a free Wall or Rail. A source with neither
  * compiles as it always has, to the same bytes.
  */
-export const vectorNeeded = (brushes: readonly Brush[]): boolean => brushes.some((b) => isFree(b) || freeSegment(b));
+export const vectorNeeded = (brushes: readonly Brush[]): boolean => brushes.some((b) => isFree(b) || isFreeRamp(b) || freeSegment(b));
 
 /** The floors and their faces by the raster, as every source without a free Brush compiles: its Walk Surfaces, the Ramps' sides and the floors' faces. */
 function rasterFloors(g: Grid, p: Painted, rects: readonly LevelRect[][], warnings: CompileWarning[]) {
@@ -347,6 +347,7 @@ function vectorFloors(g: Grid, p: Painted, rects: readonly LevelRect[][], mirror
   const step = xAt(1) - xAt(0);
   const cellPieces: FacePiece[] = [];
   const rampWalls = rampSides(g, p, cellPieces, (i, j, ni, nj, _side, out) => v.floorsAt(xAt(i) + step / 2 + (ni - i) * (step / 2 + 1e-3), zAt(j) + step / 2 + (nj - j) * (step / 2 + 1e-3), out));
+  v.skirts.forEach((ws, k) => rampWalls[k]!.push(...ws));
   const faces: VectorFace[] = [
     ...v.faces,
     ...cellPieces.map((f) => {
@@ -472,13 +473,14 @@ function closest(w: WallSegment, o: WallSegment): { p: GroundPoint; q: GroundPoi
 
 /** Rectangles that must not overlap, and an Enclosure needs a level above its floor for its ceiling. */
 function checkBrushes(brushes: readonly Brush[], levels: readonly number[]): void {
-  // Rectangles that must not overlap: a Ramp with any other Ramp, a Block with any Ramp, a Platform with a Ramp that does not stand on it.
+  // Shapes that must not overlap: a Ramp with any other Ramp, a Block with any Ramp, a Platform with a Ramp that does not stand on it. A free
+  // Ramp by its slices, a free Platform by its outline (Stages 3 and 4), not their bounds.
+  const shapesOf = (b: Brush): GroundPoint[][] => (isFreeRamp(b) ? rampSlices(b) : isFree(b) ? [[...b.outline]] : [rectPoly((b as { rect: Rect }).rect)]);
   brushes.forEach((r, k) => {
     if (r.kind !== 'ramp') return;
     brushes.forEach((b, m) => {
       if (m === k || !('rect' in b) || !overlaps(r.rect, b.rect)) return;
-      // A free Platform by its outline, not its bounds.
-      if (isFree(b) && !intersect(b.outline, rectPoly(r.rect))) return;
+      if (!shapesOf(r).some((p) => shapesOf(b).some((q) => !!intersect(p, q)))) return;
       if (b.kind === 'ramp' && m < k) throw new MapCompileError(`Ramps ${b.id} and ${r.id} overlap`, [b.id, r.id]);
       if (b.kind === 'block') throw new MapCompileError(`Block ${b.id} overlaps Ramp ${r.id}`, [b.id, r.id]);
       if (b.kind === 'platform' && b.top > r.lo + EPS) throw new MapCompileError(`Platform ${b.id} (top ${b.top}) stands through Ramp ${r.id} (from ${r.lo})`, [b.id, r.id]);
@@ -588,7 +590,8 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
   // A Ramp's wedge and a Block are solid whatever order they come in: they cut out the floors under them after every Brush is painted.
   const block = new Uint8Array(N * N);
   brushes.forEach((b, k) => {
-    if (b.kind === 'ramp')
+    // A free Ramp is not painted: the vector pass cuts its wedge (Stage 4).
+    if (b.kind === 'ramp' && !isFreeRamp(b))
       each(b.rect, k, (c) => {
         cutBelow(c, b.hi, b.lo);
         ramp[c] = k;
@@ -651,7 +654,7 @@ function checkRampsClear(g: Grid, p: Painted): void {
   const { brushes, levels, height } = g;
   const { own, each } = p;
   brushes.forEach((b, k) => {
-    if (b.kind !== 'ramp') return;
+    if (b.kind !== 'ramp' || isFreeRamp(b)) return;
     each(b.rect, k, (c) => {
       for (let l = 0; l < levels.length; l++) {
         const o = own[l]![c]!;
@@ -700,6 +703,19 @@ function walkSurfaces(g: Grid, rects: readonly LevelRect[][], pieces: readonly P
   const walk: WalkSurface[] = [];
   const surfaceBrush: string[] = [];
   brushes.forEach((b, k) => {
+    if (isFreeRamp(b)) {
+      // A free Ramp (Stage 4): each slice one quad where its head is parallel to its foot, else two triangles; `WALK_<ramp>_<n>`.
+      let n = 0;
+      rampSlices(b).forEach((q, i) => {
+        const [y0, y1] = [rampHeight(b, i), rampHeight(b, i + 1)];
+        const [p0, p1, p2, p3] = q.map((p, m) => ({ x: p.x, y: m < 2 ? y0 : y1, z: p.z })) as [ArenaPoint, ArenaPoint, ArenaPoint, ArenaPoint];
+        for (const points of sliceParallel(b, i) ? [[p0, p1, p2, p3]] : [[p0, p1, p2], [p0, p2, p3]]) {
+          walk.push({ id: `WALK_${b.id}_${n++}`, points, stairs: STEP_RISE });
+          surfaceBrush.push(b.id);
+        }
+      });
+      return;
+    }
     if (b.kind === 'ramp') {
       const { x0, z0, x1, z1 } = b.rect;
       const corner = (x: number, z: number): ArenaPoint => ({ x, y: rampCorner(b, x, z), z });
@@ -744,7 +760,7 @@ function floorFaces(g: Grid, p: Painted): Faces {
   const deadlyOwner = (o: number) => brushes[o - 1]!.kind === 'hazard';
   const pieces: FacePiece[] = [];
   const overNothing = new Set<number>();
-  const rampEnd = (r: RampBrush, side: Side): number | null => (side === r.up ? r.hi : side === OPPOSITE[r.up] ? r.lo : null);
+  const rampEnd = (r: RectRamp, side: Side): number | null => (side === r.up ? r.hi : side === OPPOSITE[r.up] ? r.lo : null);
   /** The floors of cell n as seen from cell c across n's side `side`, into `out` as [height, owner]; false when that side is a Ramp's long side. */
   const across = (c: number, n: number, side: Side, out: [number, number][]): boolean => {
     out.length = 0;
@@ -752,7 +768,7 @@ function floorFaces(g: Grid, p: Painted): Faces {
     if (m) for (let l = 0; l < levels.length; l++) if (m & (1 << l)) out.push([levels[l]!, own[l]![n]!]);
     const r = ramp[n]!;
     if (r < 0 || ramp[c] === r) return true;
-    const end = rampEnd(brushes[r] as RampBrush, side);
+    const end = rampEnd(brushes[r] as RectRamp, side);
     if (end === null) return false;
     out.push([end, r + 1]);
     return true;
@@ -801,7 +817,7 @@ function floorFaces(g: Grid, p: Painted): Faces {
   });
   // A Ramp's ends are floors at its foot and its top, seen across that end only.
   brushes.forEach((b, k) => {
-    if (b.kind !== 'ramp') return;
+    if (b.kind !== 'ramp' || isFreeRamp(b)) return;
     const cr = cellsOf(b.rect);
     for (const side of [b.up, OPPOSITE[b.up]]) {
       const y = side === b.up ? b.hi : b.lo;
@@ -831,7 +847,8 @@ function rampSides(g: Grid, p: Painted, pieces: FacePiece[], beside: Beside): Wa
   const seen: [number, number][] = [];
   const rampWalls: WallSegment[][] = brushes.map(() => []);
   brushes.forEach((b, k) => {
-    if (b.kind !== 'ramp') return;
+    // A free Ramp's sides are the vector pass's (`freeRampSides`).
+    if (b.kind !== 'ramp' || isFreeRamp(b)) return;
     const cr = cellsOf(b.rect);
     const { axis, rising } = slopeOf(b);
     const m = axis === 'x' ? cr.i1 - cr.i0 : cr.j1 - cr.j0;

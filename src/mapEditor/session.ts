@@ -40,7 +40,7 @@ import { GENERATED_BATTLE_MAPS } from '../render/battleModels';
 import { compileMap, list, mapFileText, MapCompileError, type CompileWarning } from '../map/compile';
 import { LAVA_DEPTH } from '../sim/delver/dims';
 import { brushesTwin, inMirrorOrder, objectivesTwin, propsTwin, turnBrush, turnObjective, turnPoint, turnProp } from '../map/mirror';
-import { brushPolygon, DOOR_WIDTH, enclosureTop, isFree, OUTLINE_KINDS, outlineFault, parseMapSource, withOutline, type OutlineBrush, MAP_SOURCE_VERSION, MAX_PROPS, RAIL, segmentBounds, segmentCorners, VERTEX_STEP, withCorners, type BattleSky, type Brush, type BrushKind, type GroundPoint, type MapLook, type MapSource, type PropKind, type Rect, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../map/source';
+import { brushPolygon, DOOR_WIDTH, isFreeRamp, rampSlices, rectStrip, withStrip, stripFault, type FreeRamp, enclosureTop, isFree, OUTLINE_KINDS, outlineFault, parseMapSource, withOutline, type OutlineBrush, MAP_SOURCE_VERSION, MAX_PROPS, RAIL, segmentBounds, segmentCorners, VERTEX_STEP, withCorners, type BattleSky, type Brush, type BrushKind, type GroundPoint, type MapLook, type MapSource, type PropKind, type Rect, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../map/source';
 
 /** The most undo steps kept. */
 const UNDO_DEPTH = 200;
@@ -169,6 +169,8 @@ export function handlesOf(b: Brush): { readonly handle: Handle; readonly x: numb
     return c.map((p, k) => ({ handle: cornerHandle(k, c.length), x: p.x, z: p.z }));
   }
   if (isFree(b)) return b.outline.map((p, k) => ({ handle: `c${k}` as Handle, x: p.x, z: p.z }));
+  // A free Ramp's: its left side's corners from the foot, then its right side's (Stage 4).
+  if (isFreeRamp(b)) return [...b.left, ...b.right].map((p, k) => ({ handle: `c${k}` as Handle, x: p.x, z: p.z }));
   const { x0, z0, x1, z1 } = b.rect;
   const mx = (x0 + x1) / 2;
   const mz = (z0 + z1) / 2;
@@ -219,7 +221,7 @@ export function brushesAt(source: MapSource, x: number, z: number, level: number
   for (let k = shown.length - 1; k >= 0; k--) {
     const b = shown[k]!;
     if (isSegment(b) || x < b.rect.x0 || x > b.rect.x1 || z < b.rect.z0 || z > b.rect.z1) continue;
-    if (!isFree(b) || insideOutline(b.outline, x, z)) out.push(b);
+    if (isFreeRamp(b) ? rampSlices(b).some((q) => insideOutline(q, x, z)) : !isFree(b) || insideOutline(b.outline, x, z)) out.push(b);
   }
   return out;
 }
@@ -334,6 +336,10 @@ export function freshObjectiveId(objectives: readonly SourceObjective[]): string
 
 /** A Brush as the file holds it: a free one's `outline` without its `rect` (the bounds the parser fills in). */
 function fileBrush(b: Brush): Brush {
+  if (isFreeRamp(b)) {
+    const { rect: _rect, rails: _rails, ...rest } = b;
+    return rest as Brush;
+  }
   if (!isFree(b)) return b;
   const { rect: _rect, ...rest } = b;
   return rest as Brush;
@@ -726,7 +732,7 @@ export class MapEditorSession {
     this.unlocked(id);
     const k = this.indexOf(id);
     const was = this.current.brushes[k]!;
-    const shaped: Brush = brush.kind === 'ramp' ? { ...brush, rails: brush.rails.filter((s) => rampLongSides(brush.up).includes(s)) } : brush;
+    const shaped: Brush = brush.kind === 'ramp' && !isFreeRamp(brush) ? { ...brush, rails: brush.rails.filter((s) => rampLongSides(brush.up).includes(s)) } : brush;
     // The panel edits the shape: the link stays the Brush's own (an own twin renamed names its new id).
     const b = linkedTo(shaped, was.twin === undefined ? undefined : was.twin === was.id ? shaped.id : was.twin);
     const selected = this.selected === id;
@@ -815,6 +821,14 @@ export class MapEditorSession {
       const cz = (z0 + z1) / 2;
       const snap = b.outline.every((p) => onGridStep(p, this.step)) && onGridStep({ x: cx, z: cz }, this.step) ? (v: number) => this.snap(v) : (v: number) => this.snapFine(v);
       next = withOutline(b, b.outline.map((p) => ({ x: snap(cx - (p.z - cz)), z: snap(cz + (p.x - cx)) })));
+    } else if (isFreeRamp(b)) {
+      const { x0, z0, x1, z1 } = b.rect;
+      const cx = (x0 + x1) / 2;
+      const cz = (z0 + z1) / 2;
+      const corners = [...b.left, ...b.right];
+      const snap = corners.every((p) => onGridStep(p, this.step)) && onGridStep({ x: cx, z: cz }, this.step) ? (v: number) => this.snap(v) : (v: number) => this.snapFine(v);
+      const turn = (p: GroundPoint) => ({ x: snap(cx - (p.z - cz)), z: snap(cz + (p.x - cx)) });
+      next = withStrip(b, b.left.map(turn), b.right.map(turn));
     } else {
       const { x0, z0, x1, z1 } = b.rect;
       const w = z1 - z0;
@@ -839,8 +853,20 @@ export class MapEditorSession {
   turnFree(id: string, degrees: number): void {
     this.unlocked(id);
     const b = this.current.brushes[this.indexOf(id)]!;
-    if (!isSegment(b) && !OUTLINE_KINDS.includes(b.kind)) throw new TuningDataError(`${id} is a ${b.kind}: only a Rail, Wall, Floor, Deck, Hazard, Hole or Platform turns by any angle (a ${b.kind} turns by quarters)`);
+    if (!isSegment(b) && !OUTLINE_KINDS.includes(b.kind) && b.kind !== 'ramp') throw new TuningDataError(`${id} is a ${b.kind}: only a Rail, Wall, Floor, Deck, Hazard, Hole, Platform or Ramp turns by any angle (a ${b.kind} turns by quarters)`);
     const [c, s] = turnBy(degrees);
+    if (b.kind === 'ramp') {
+      // Stage 4: a Ramp turns as a strip (a rect one becomes a strip of one slice), which has no rails: take them off first, not unseen.
+      if (b.rails.length > 0) throw new TuningDataError(`${id} has rails, which a Ramp turned by any angle does not keep: take them off first (its open sides get skirts)`);
+      const strip = isFreeRamp(b) ? b : rectStrip(b);
+      const { x0, z0, x1, z1 } = b.rect;
+      const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      const turn = (p: GroundPoint) => ({ x: this.snapFine(cx + (p.x - cx) * c - (p.z - cz) * s), z: this.snapFine(cz + (p.x - cx) * s + (p.z - cz) * c) });
+      const turned = stripFault(strip.left.map(turn), strip.right.map(turn), b.lo, b.hi);
+      if ('fault' in turned) throw new TuningDataError(`${id} turned by ${degrees}° on the vertex step: ${turned.fault}`);
+      this.replaceBrush(id, withStrip(b, turned.left, turned.right));
+      return;
+    }
     if (!isSegment(b)) {
       const o = b as OutlineBrush;
       const { x0, z0, x1, z1 } = o.rect;
@@ -953,6 +979,26 @@ export class MapEditorSession {
     if (lays === 'platform' && levels.length === 1) levels = [...levels, levels[0]! + levelStep(levels)];
     const base = lays === 'platform' ? { kind: lays, id, rect: shape, top: this.rise(levels).hi } : lays === 'hazard' ? { kind: lays, id, rect: shape, y, hazard: 'lava' } : { kind: lays, id, rect: shape, y };
     const brush = withOutline(base as OutlineBrush, snapped);
+    this.apply({ ...this.current, levels, brushes: [...this.current.brushes, ...this.withNewTwin(brush, this.current.brushes)] });
+    this.select(id);
+    return brush;
+  }
+
+  /**
+   * Free Brushes, Stage 4, the Curved Ramp tool's: a free Ramp through `left` and `right` (its sides from foot to head, each corner snapped to
+   * the vertex step), rising from the level being edited to the next (a level added on a map of one, as the Ramp tool's). The tool works out
+   * an arc's corners (`curvedRampCorners`, ui/arc.ts: trig); the compiler only sees them. Painted last and selected; in mirror mode with its
+   * twin. Throws TuningDataError, changing nothing, where the corners make no free Ramp (a slice concave or twisted and rising over a step).
+   */
+  addFreeRamp(left: readonly GroundPoint[], right: readonly GroundPoint[]): FreeRamp {
+    let levels = this.current.levels;
+    if (levels.length === 1) levels = [...levels, levels[0]! + levelStep(levels)];
+    const { lo, hi } = this.rise(levels);
+    const fineAll = (ps: readonly GroundPoint[]) => ps.map((p) => ({ x: this.snapFine(p.x), z: this.snapFine(p.z) }));
+    const strip = stripFault(fineAll(left), fineAll(right), lo, hi);
+    if ('fault' in strip) throw new TuningDataError(`not drawn: ${strip.fault}`);
+    const id = this.freshId('ramp');
+    const brush = withStrip({ kind: 'ramp', id, rect: { x0: 0, z0: 0, x1: 1, z1: 1 }, lo, hi, up: 'n', rails: [] }, strip.left, strip.right);
     this.apply({ ...this.current, levels, brushes: [...this.current.brushes, ...this.withNewTwin(brush, this.current.brushes)] });
     this.select(id);
     return brush;
@@ -1083,6 +1129,17 @@ export class MapEditorSession {
         }
         if (next.some((q, m) => m > 0 && q.x === next[m - 1]!.x && q.z === next[m - 1]!.z)) return;
         this.dragTo(base, k, withCorners(b, next));
+        return;
+      }
+      if (isFreeRamp(b)) {
+        // A free Ramp's corner goes where it is dragged (on the grid), but never so a slice turns concave or two overlap.
+        const n = handle.startsWith('c') ? Number(handle.slice(1)) : -1;
+        const m = b.left.length;
+        if (!(n >= 0 && n < 2 * m) || b.twin === b.id) return;
+        const move = (side: readonly GroundPoint[], o: number) => side.map((q, i) => (i + o === n ? { x: sx, z: sz } : q));
+        const next = stripFault(move(b.left, 0), move(b.right, m), b.lo, b.hi);
+        if ('fault' in next) return;
+        this.dragTo(base, k, withStrip(b, next.left, next.right));
         return;
       }
       if (isFree(b)) {
@@ -1426,6 +1483,7 @@ function nearest(levels: readonly number[], y: number): number {
 function shifted(b: Brush, dx: number, dz: number): Brush {
   if (isSegment(b)) return withCorners(b, segmentCorners(b).map((p) => ({ x: p.x + dx, z: p.z + dz })));
   if (isFree(b)) return withOutline(b, b.outline.map((p) => ({ x: p.x + dx, z: p.z + dz })));
+  if (isFreeRamp(b)) return withStrip(b, b.left.map((p) => ({ x: p.x + dx, z: p.z + dz })), b.right.map((p) => ({ x: p.x + dx, z: p.z + dz })));
   const { x0, z0, x1, z1 } = b.rect;
   return { ...b, rect: { x0: x0 + dx, z0: z0 + dz, x1: x1 + dx, z1: z1 + dz } };
 }

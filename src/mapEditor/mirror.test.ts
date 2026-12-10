@@ -12,7 +12,7 @@ import { compileDraft, compileMap, mapFileText } from '../map/compile';
 import { brushesTwin, inMirrorOrder, mirrorOrder, turnBrush, turnObjective, turnProp } from '../map/mirror';
 import { GROUND, sampleSource, withBrushes } from './sample.testdata';
 import { blankSource, MapEditorSession, sourceFileText } from './session';
-import { parseMapSource, type Brush, type MapSource, type Rect } from '../map/source';
+import { parseMapSource, type Brush, type MapSource, type Rect, type RectRamp } from '../map/source';
 
 const tuning = loadTuningData();
 const battle = tuning.battle;
@@ -113,7 +113,7 @@ describe('twins are edited together', () => {
     twinIsTurn();
     expect(steps()).toBe(++n);
     // The panel: turned to rise east, one rail, a material, a rename. The twin rises west, is railed on its turned side, keeps its id, names the new one.
-    s.replaceBrush('ramp1', { ...(brush(s, 'ramp1') as Extract<Brush, { kind: 'ramp' }>), id: 'rampW', up: 'e', rails: ['n'], material: 'cobble' });
+    s.replaceBrush('ramp1', { ...(brush(s, 'ramp1') as RectRamp), id: 'rampW', up: 'e', rails: ['n'], material: 'cobble' });
     expect(brush(s, 'ramp2')).toMatchObject({ up: 'w', rails: ['s'], material: 'cobble', twin: 'rampW' });
     expect(brush(s, 'rampW').twin).toBe('ramp2');
     expect(steps()).toBe(++n);
@@ -305,7 +305,7 @@ describe('the mirror check', () => {
     const s = mirrored();
     s.addBrush('platform', { x: -20, z: -10 }, { x: -10, z: 10 });
     s.addBrush('ramp', { x: -28, z: -3 }, { x: -20, z: 3 });
-    const r = brush(s, 'ramp1') as Extract<Brush, { kind: 'ramp' }>;
+    const r = brush(s, 'ramp1') as RectRamp;
     s.replaceBrush('ramp1', { ...r, up: 'e', rails: ['n', 's'] });
     s.addBrush('block', { x: -60, z: -30 }, { x: -55, z: -20 });
     s.addProp('tree', { x: -70, z: 50 });

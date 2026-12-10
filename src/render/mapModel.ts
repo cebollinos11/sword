@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { DraftMap } from '../map/compile';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { brushLook, groundOf, HAZARD_LOOKS, MAP_MODEL_ROOT, MATERIAL_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
-import { enclosureTop, isFree, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type WallBrush } from '../map/source';
+import { enclosureTop, isFree, isFreeRamp, rampHeight, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
 import type { Vec2 } from '../sim';
 import { stairCount, STEP_RISE, type WallSegment } from '../tuning';
 import { MeshBuckets } from './meshBuckets';
@@ -43,7 +43,7 @@ const BANK_PIECE = 0.5;
 const BANK_PROBE = 0.25;
 
 /** A Ramp's four corners at its heights: the foot's two (at `lo`) and the head's two (at `hi`), each pair in the same order along the slope's sides. */
-function rampCorners(r: RampBrush): { foot: [THREE.Vector3, THREE.Vector3]; head: [THREE.Vector3, THREE.Vector3] } {
+function rampCorners(r: RectRamp): { foot: [THREE.Vector3, THREE.Vector3]; head: [THREE.Vector3, THREE.Vector3] } {
   const { x0, z0, x1, z1 } = r.rect;
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   switch (r.up) {
@@ -61,8 +61,11 @@ function rampCorners(r: RampBrush): { foot: [THREE.Vector3, THREE.Vector3]; head
 /** The look of a floor's side: grass shows its dirt there; every other material is its own. */
 const sideLook = (look: MaterialLook): MaterialLook => (look === MATERIAL_LOOKS.grass ? MATERIAL_LOOKS.dirt : look);
 
-/** Whether the Wall `id` (owned by the Ramp `ramp`) is one step of its stepped skirt (`WALL_<ramp>_<side><n>`; its rail has no number). */
-const isSkirt = (id: string, ramp: string): boolean => new RegExp(`^WALL_${ramp}_[nesw]\\d+$`).test(id);
+/**
+ * Whether the Wall `id` (owned by the Ramp `ramp`) is one step of its stepped skirt or a face at its end (`WALL_<ramp>_<side><n>`, `f` off the
+ * axes, a free Ramp's skirt `k<n>`; its rail has no number): its wedge stands there.
+ */
+const isSkirt = (id: string, ramp: string): boolean => new RegExp(`^WALL_${ramp}_[neswfk]\\d+$`).test(id);
 
 /** Whether the Wall `id` is one of an Enclosure's sides (`WALL_<brush>_<side>d<n>`), not a face the compiler stood under a floor's edge. */
 const isEnclosureSide = (id: string): boolean => /_[nesw]d\d+$/.test(id);
@@ -504,14 +507,15 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     // A Ramp's wedge: each long side up to the slope, its head's end up to its top and its foot's end up to its foot, each from under the
     // floor beneath it (`wedgeBottom`): a Ramp whose foot stands over a lower floor (a level 1 to 2 Ramp in a room floored at 0) is solid
     // down to it, as the compiler's skirt and foot face are (which are not drawn: this wedge stands in their place).
-    const { foot, head } = rampCorners(b);
+    // Each slice (a rect Ramp is one) between its foot's two corners and its head's, each pair in the same order along its two sides.
+    const slices: { foot: [THREE.Vector3, THREE.Vector3]; head: [THREE.Vector3, THREE.Vector3] }[] = isFreeRamp(b)
+      ? b.left.slice(1).map((_, i) => {
+          const v = (p: { x: number; z: number }, y: number) => new THREE.Vector3(p.x, y, p.z);
+          const [y0, y1] = [rampHeight(b, i), rampHeight(b, i + 1)];
+          return { foot: [v(b.left[i]!, y0), v(b.right[i]!, y0)], head: [v(b.left[i + 1]!, y1), v(b.right[i + 1]!, y1)] };
+        })
+      : [rampCorners(b)];
     const down = (p: THREE.Vector3, y: number) => new THREE.Vector3(p.x, y, p.z);
-    // Drawn as stairs (the walk surface stays a slope for collision and pathing): each step's tread, its riser, and its side from the wedge's bottom.
-    const steps = stairCount(b.lo, b.hi, STEP_RISE);
-    const at = (k: 0 | 1, t: number, y: number) => new THREE.Vector3(foot[k].x + (head[k].x - foot[k].x) * t, y, foot[k].z + (head[k].z - foot[k].z) * t);
-    const yb = [0, 1].map((k) => wedgeBottom(draft, b, foot[k]!, head[k]!)) as [number, number];
-    const run = new THREE.Vector3().subVectors(head[0], foot[0]).setY(0).normalize();
-    const across = new THREE.Vector3().subVectors(foot[1], foot[0]).setY(0).normalize();
     // A quad a-b-c-d, wound to face `n`. The camera meets the stairs as drawn: a tread stands at most a riser (`STEP_RISE`, 0.25 m) over
     // the slope, under where the camera's pivot is pulled down from (0.3 m over the feet, `placeThirdPersonCamera`).
     const facing = (a: THREE.Vector3, bb: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3) => {
@@ -520,17 +524,29 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       else both.quad(look, d, c, bb, a);
     };
     const up = new THREE.Vector3(0, 1, 0);
-    for (let n = 0; n < steps; n++) {
-      const [t0, t1] = [n / steps, (n + 1) / steps];
-      const top = b.lo + ((n + 1) / steps) * (b.hi - b.lo);
-      const prev = b.lo + (n / steps) * (b.hi - b.lo);
-      facing(at(0, t0, top), at(1, t0, top), at(1, t1, top), at(0, t1, top), up);
-      facing(at(0, t0, prev), at(1, t0, prev), at(1, t0, top), at(0, t0, top), run.clone().negate());
-      for (const k of [0, 1] as const) {
-        const out = across.clone().multiplyScalar(k === 0 ? -1 : 1);
-        facing(at(k, t0, yb[k]), at(k, t1, yb[k]), at(k, t1, top), at(k, t0, top), out);
+    slices.forEach(({ foot, head }) => {
+      const [lo, hi] = [foot[0].y, head[0].y];
+      // Drawn as stairs (the walk surface stays a slope for collision and pathing): each step's tread, its riser, and its side from the wedge's bottom.
+      const steps = stairCount(lo, hi, STEP_RISE);
+      const at = (k: 0 | 1, t: number, y: number) => new THREE.Vector3(foot[k].x + (head[k].x - foot[k].x) * t, y, foot[k].z + (head[k].z - foot[k].z) * t);
+      const yb = [0, 1].map((k) => wedgeBottom(draft, b, foot[k]!, head[k]!)) as [number, number];
+      const run = new THREE.Vector3().subVectors(head[0], foot[0]).add(new THREE.Vector3().subVectors(head[1], foot[1])).setY(0).normalize();
+      for (let n = 0; n < steps; n++) {
+        const [t0, t1] = [n / steps, (n + 1) / steps];
+        const top = lo + ((n + 1) / steps) * (hi - lo);
+        const prev = lo + (n / steps) * (hi - lo);
+        facing(at(0, t0, top), at(1, t0, top), at(1, t1, top), at(0, t1, top), up);
+        facing(at(0, t0, prev), at(1, t0, prev), at(1, t0, top), at(0, t0, top), run.clone().negate());
+        for (const k of [0, 1] as const) {
+          // Out of the slice across its side k: away from the other side.
+          const o = k === 0 ? 1 : 0;
+          const out = new THREE.Vector3().subVectors(at(k, (t0 + t1) / 2, 0), at(o, (t0 + t1) / 2, 0)).setY(0).normalize();
+          facing(at(k, t0, yb[k]), at(k, t1, yb[k]), at(k, t1, top), at(k, t0, top), out);
+        }
       }
-    }
+    });
+    const { head } = slices[slices.length - 1]!;
+    const { foot } = slices[0]!;
     const yh = wedgeBottom(draft, b, head[0], head[1]);
     both.quad(look, down(head[0], yh), down(head[1], yh), head[1], head[0]);
     const yf = wedgeBottom(draft, b, foot[1], foot[0]);

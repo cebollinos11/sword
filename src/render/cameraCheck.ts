@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { DraftMap } from '../map/compile';
 import type { Brush, MapSource } from '../map/source';
-import { isFree, segmentCorners } from '../map/source';
+import { isFree, isFreeRamp, rampSlices, segmentCorners } from '../map/source';
 import { inside } from '../map/pieces';
 import { CameraCollider } from './cameraCollider';
 import { cameraSolidsOf, mapModel } from './mapModel';
@@ -70,7 +70,9 @@ export function cameraPlaces(arena: ArenaGeometry, tuning: TuningData, start: Na
         const x = a.x + (b.x - a.x) * u;
         const z = a.z + (b.z - a.z) * u;
         const y0 = a.y + (b.y - a.y) * u;
-        const g = groundBelow(arena, x, z, y0 + 0.5);
+        // A route's corners are where it turns, so between two the straight line can run under a Ramp it climbs (from a foot to past
+        // its head, say), where nothing lies below: then the floor just above.
+        const g = groundBelow(arena, x, z, y0 + 0.5) ?? groundBelow(arena, x, z, y0 + 1.5);
         const y = g ? g.y : y0;
         const key = `${Math.round(x)},${Math.round(z)},${Math.round(y)}`;
         if (!out.has(key) && standable(arena, radius, x, y, z)) out.set(key, { x, y, z });
@@ -104,9 +106,12 @@ function kindOf(brushes: readonly Brush[], corners: ArrayLike<number>, at: THREE
   const lie = Math.abs(e1.cross(e2).normalize().y) > 0.7 ? 'top or underside' : 'side';
   const inRect = (b: Brush, m: number) => {
     if (!('rect' in b) || at.x < b.rect.x0 - m || at.x > b.rect.x1 + m || at.z < b.rect.z0 - m || at.z > b.rect.z1 + m) return false;
-    // A free Brush (an octagonal Platform) by its outline, within `m` of it, not its bounds.
+    // A free Brush (an octagonal Platform) by its outline, a free Ramp by its slices, within `m` of it, not its bounds.
+    if (isFreeRamp(b)) return rampSlices(b).some((o) => near(o, m));
     if (!isFree(b)) return true;
-    const o = b.outline;
+    return near(b.outline, m);
+  };
+  const near = (o: readonly { x: number; z: number }[], m: number): boolean => {
     if (inside(o, { x: at.x, z: at.z })) return true;
     return o.some((p, k) => {
       const q = o[(k + 1) % o.length]!;

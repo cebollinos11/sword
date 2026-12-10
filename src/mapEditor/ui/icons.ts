@@ -50,6 +50,7 @@ export const TOOL_ICONS: Readonly<Record<Tool, string>> = {
   polygon: svgUrl(`<path d="M4 15 L3 7 L10 3 L17 8 L14 16 Z" fill="${LOW}" stroke="#e8e8e8" stroke-width="1.5"/>`),
   octagon: svgUrl(`<path d="M7 3 H13 L17 7 V13 L13 17 H7 L3 13 V7 Z" fill="${LOW}" stroke="#e8e8e8" stroke-width="1.5"/>`),
   circle: svgUrl(`<circle cx="10" cy="10" r="7" fill="${LOW}" stroke="#e8e8e8" stroke-width="1.5"/><circle cx="10" cy="10" r="1.4" fill="#ffe14d"/>`),
+  curve: svgUrl(`<path d="M17 10 A7 7 0 1 1 10 3 L10 7 A3 3 0 1 0 13 10 Z" fill="${LOW}" stroke="#e8e8e8" stroke-width="1.2"/><circle cx="10" cy="10" r="1.4" fill="#ffe14d"/>`),
 };
 
 /** Each prop kind's icon: its top-view mark. */

@@ -22,6 +22,24 @@ export function arcCorners(centre: GroundPoint, start: GroundPoint, sweep: numbe
   return out;
 }
 
+/**
+ * The Curved Ramp tool's corners (free Brushes, Stage 4): a ring `width` wide inside the circle round `centre` through `start` (the foot's
+ * outer corner), turning `sweep` degrees clockwise as drawn (anticlockwise: negative) in `slices` slices. Its inner and outer sides from the
+ * foot to the head; the session takes them as the Ramp's left and right in whichever order it winds. Null where the ring has no inside.
+ */
+export function curvedRampCorners(centre: GroundPoint, start: GroundPoint, width: number, sweep: number, slices: number): { inner: GroundPoint[]; outer: GroundPoint[] } | null {
+  const radius = Math.hypot(start.x - centre.x, start.z - centre.z);
+  if (!(width > 0 && width < radius)) return null;
+  const outer = arcCorners(centre, start, sweep, slices);
+  const k = (radius - width) / radius;
+  return { inner: outer.map((p) => ({ x: centre.x + (p.x - centre.x) * k, z: centre.z + (p.z - centre.z) * k })), outer };
+}
+
+/** The Curved Ramp tool's fewest and most slices, and its least and greatest sweep (degrees: a full turn would put its head on its foot). */
+export const CURVE_SLICES_MIN = 2;
+export const CURVE_SWEEP_MIN = 90;
+export const CURVE_SWEEP_MAX = 345;
+
 /** The Circle tool's most sides (free Brushes, Stage 2: the round Hall's cap) and its fewest. */
 export const CIRCLE_SIDES_CAP = 16;
 export const CIRCLE_SIDES_MIN = 6;

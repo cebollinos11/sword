@@ -55,6 +55,7 @@ const TOOLS: readonly { readonly tool: Tool; readonly name: string; readonly key
   { tool: 'lava', name: 'Lava', key: 'K', tip: 'A lava pool: a Hole at this level and its lava Hazard 4 m under it (a drawn room\'s)' },
   { tool: 'polygon', name: 'Polygon', key: 'G', tip: 'A free outline: click its corners (convex), then the first again or Enter. It lays what the Shape folder sets' },
   { tool: 'octagon', name: 'Octagon', key: 'N', tip: 'An octagon: drag out its box (its corners cut by whole grid steps). It lays what the Shape folder sets' },
+  { tool: 'curve', name: 'Curve', key: 'U', tip: 'A curved Ramp up to the next level: drag from its centre to its foot’s outer corner (its width, sweep and slices in the Curved Ramp folder)' },
   { tool: 'circle', name: 'Circle', key: 'I', tip: 'A round outline: drag from its centre to its edge (its sides in the Shape folder). It lays what the Shape folder sets' },
 ];
 

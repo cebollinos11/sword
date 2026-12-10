@@ -27,8 +27,8 @@
 import type { LevelsTuning, ObjectivesTuning } from '../../tuning';
 import type { ClearanceNode, MapChecks } from '../checks';
 import { arcSidesCap, boundsOf, octagonCorners, type OutlineLays, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
-import { isFree, segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
-import { arcCorners, circleCorners, CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN } from './arc';
+import { isFree, isFreeRamp, RAMP_SLICE_CAP, rampSlices, segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
+import { arcCorners, circleCorners, CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN, CURVE_SLICES_MIN, CURVE_SWEEP_MAX, CURVE_SWEEP_MIN, curvedRampCorners } from './arc';
 import { PROP_MARKS } from './icons';
 import { clearanceColour, EDGE_COLOURS, LEG_COLOURS, LINK_COLOURS, REACH_COLOURS, type Overlays } from './overlays';
 import type { NavProbe } from '../navProbe';
@@ -38,8 +38,10 @@ import type { WalkLeg } from '../navWalk';
 /**
  * `lava` (Stage 7g): a lava pool, a Hole and its lava Hazard together (`addLava`). `arc` (free Brushes, Stage 1): an arc Wall or Rail
  * (`addPolyline`). `polygon`, `octagon` and `circle` (free Brushes, Stage 2): an outline of the kind the Shape folder sets (`addOutline`).
+ * `curve` (Stage 4): a curved Ramp, dragged from its centre to its foot's outer corner (`addFreeRamp`; its width, sweep and slices in the
+ * Curved Ramp folder).
  */
-export type Tool = 'select' | BrushKind | 'objective' | 'prop' | 'lava' | 'arc' | 'polygon' | 'octagon' | 'circle';
+export type Tool = 'select' | BrushKind | 'objective' | 'prop' | 'lava' | 'arc' | 'polygon' | 'octagon' | 'circle' | 'curve';
 
 /** What the Polygon, Octagon and Circle tools lay, and the Circle tool's sides (the panel's Shape folder sets them). */
 export interface ShapeSettings {
@@ -52,6 +54,13 @@ export interface ArcSettings {
   kind: 'wall' | 'rail';
   sweep: number;
   sides: number;
+}
+
+/** What the Curved Ramp tool draws (free Brushes, Stage 4): its width (m), its sweep (degrees, clockwise as drawn; negative anticlockwise) and its slices. */
+export interface CurveSettings {
+  width: number;
+  sweep: number;
+  slices: number;
 }
 
 /** A prop's drawn size (px). */
@@ -116,6 +125,8 @@ export class TopView {
   propKind: PropKind = 'tree';
   /** What the Arc tool draws (the panel's Arc folder sets it). */
   arc: ArcSettings = { kind: 'wall', sweep: 90, sides: 4 };
+  /** What the Curved Ramp tool draws (the panel's Curved Ramp folder sets it). */
+  curve: CurveSettings = { width: 3, sweep: 270, slices: 16 };
   /** What the Polygon, Octagon and Circle tools lay (the panel's Shape folder sets it). */
   shape: ShapeSettings = { lays: 'floor', sides: 12 };
   /** The Polygon tool's corners clicked so far (on the grid). */
@@ -262,6 +273,17 @@ export class TopView {
     if (c.x === p.x && c.z === p.z) throw new Error("drag from the arc's centre out to where it starts");
     if (!(Math.abs(this.arc.sweep) > 0 && Math.abs(this.arc.sweep) <= 360)) throw new Error(`an arc's sweep is more than 0° and at most 360°, got ${this.arc.sweep}°`);
     s.addPolyline(this.arc.kind, arcCorners(c, p, this.arc.sweep, this.arcSides()));
+  }
+
+  /** The Curved Ramp tool's sides for a drag from its centre `from` to its foot's outer corner `to` (null where they make none). */
+  private curveCorners(from: GroundPoint, to: GroundPoint): { inner: GroundPoint[]; outer: GroundPoint[] } | null {
+    const s = this.session;
+    const a = { x: s.snap(from.x), z: s.snap(from.z) };
+    const b = { x: s.snap(to.x), z: s.snap(to.z) };
+    if (a.x === b.x && a.z === b.z) return null;
+    const c = this.curve;
+    const sweep = Math.sign(c.sweep || 1) * Math.max(CURVE_SWEEP_MIN, Math.min(CURVE_SWEEP_MAX, Math.abs(c.sweep)));
+    return curvedRampCorners(a, b, c.width, sweep, Math.max(CURVE_SLICES_MIN, Math.min(RAMP_SLICE_CAP, Math.round(c.slices))));
   }
 
   /** The Octagon or Circle tool's corners for a drag from `from` to `to` (null where they make none): an octagon in the box, a circle round `from`. */
@@ -478,6 +500,12 @@ export class TopView {
       const tool = this.tool();
       if (tool === 'lava') this.edit(() => this.session.addLava(g.start, p));
       else if (tool === 'arc') this.edit(() => this.drawArc(g.start, p));
+      else if (tool === 'curve')
+        this.edit(() => {
+          const sides = this.curveCorners(g.start, p);
+          if (!sides) throw new Error(`drag from the curve's centre out to its foot's outer corner, more than its width (${this.curve.width} m) away`);
+          this.session.addFreeRamp(sides.inner, sides.outer);
+        });
       else if (tool === 'octagon' || tool === 'circle')
         this.edit(() => {
           const corners = this.shapeCorners(g.start, p);
@@ -624,6 +652,13 @@ export class TopView {
           ctx.moveTo(this.sx(a.x), this.sy(a.z));
           ctx.lineTo(this.sx(b.x), this.sy(b.z));
         }
+      } else if (this.tool() === 'curve') {
+        // Its radius from the centre, and its two sides as they will be drawn (not yet on the vertex step).
+        const sides = this.curveCorners(a, b);
+        ctx.moveTo(this.sx(a.x), this.sy(a.z));
+        ctx.lineTo(this.sx(b.x), this.sy(b.z));
+        if (sides)
+          for (const side of [sides.inner, sides.outer]) side.forEach((q, k) => (k === 0 ? ctx.moveTo(this.sx(q.x), this.sy(q.z)) : ctx.lineTo(this.sx(q.x), this.sy(q.z))));
       } else if (this.tool() === 'arc') {
         // Its radius from the centre, and the arc as it will be drawn (its corners not yet on the vertex step).
         ctx.moveTo(this.sx(a.x), this.sy(a.z));
@@ -917,11 +952,18 @@ export class TopView {
     const y = this.sy(z1);
     const w = (x1 - x0) * this.view.scale;
     const h = (z1 - z0) * this.view.scale;
-    // Its shape: a free Brush's outline (free Brushes, Stage 2), else its rectangle.
+    // Its shape: a free Brush's outline (free Brushes, Stage 2), a free Ramp's slices (Stage 4), else its rectangle.
     const free = isFree(b) ? b.outline : null;
+    const slices = isFreeRamp(b) ? rampSlices(b) : null;
     const shape = () => {
       if (free) this.polygon(free);
-      else {
+      else if (slices) {
+        ctx.beginPath();
+        for (const q of slices) {
+          q.forEach((p, k) => (k === 0 ? ctx.moveTo(this.sx(p.x), this.sy(p.z)) : ctx.lineTo(this.sx(p.x), this.sy(p.z))));
+          ctx.closePath();
+        }
+      } else {
         ctx.beginPath();
         ctx.rect(x, y, w, h);
       }
@@ -962,6 +1004,21 @@ export class TopView {
       ctx.lineTo(x, y + h);
       ctx.stroke();
       ctx.restore();
+    } else if (isFreeRamp(b)) {
+      // An arrow up its middle, from its foot to its head.
+      const mid = b.left.map((p, k) => ({ x: this.sx((p.x + b.right[k]!.x) / 2), y: this.sy((p.z + b.right[k]!.z) / 2) }));
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      mid.forEach((p, k) => (k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      const [p, q] = [mid[mid.length - 2]!, mid[mid.length - 1]!];
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const [ux, uy] = [(q.x - p.x) / len, (q.y - p.y) / len];
+      const head = Math.min(10, len * 0.6);
+      ctx.moveTo(q.x - ux * head - uy * head * 0.6, q.y - uy * head + ux * head * 0.6);
+      ctx.lineTo(q.x, q.y);
+      ctx.lineTo(q.x - ux * head + uy * head * 0.6, q.y - uy * head - ux * head * 0.6);
+      ctx.stroke();
     } else if (b.kind === 'ramp') {
       // Chevrons pointing up the slope.
       const [dx, dy] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[b.up] as [number, number];
@@ -1038,6 +1095,12 @@ export class TopView {
       this.polyline(segmentCorners(b));
     } else if (isFree(b)) {
       this.polygon(b.outline);
+    } else if (isFreeRamp(b)) {
+      // Each slice a closed subpath of the one path (`polygon` would begin a new one).
+      for (const q of rampSlices(b)) {
+        q.forEach((p, k) => (k === 0 ? ctx.moveTo(this.sx(p.x), this.sy(p.z)) : ctx.lineTo(this.sx(p.x), this.sy(p.z))));
+        ctx.closePath();
+      }
     } else {
       const r = boundsOf(b);
       ctx.rect(this.sx(r.x0), this.sy(r.z1), (r.x1 - r.x0) * this.view.scale, (r.z1 - r.z0) * this.view.scale);

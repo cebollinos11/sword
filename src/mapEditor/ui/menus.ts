@@ -5,7 +5,7 @@
  * kind, material, rails, doorways and the Brushes under it; an Objective's spawn, Owner and weight; a prop's kind and turn; and on any ground,
  * paste, a cell of any Brush, an Objective or a prop there).
  */
-import { BRUSH_KINDS, DOOR_WIDTH, MAP_MATERIALS, PROP_KINDS, SIDES, type Brush, type GroundPoint, type PropKind } from '../../map/source';
+import { BRUSH_KINDS, isFreeRamp, DOOR_WIDTH, MAP_MATERIALS, PROP_KINDS, SIDES, type Brush, type GroundPoint, type PropKind } from '../../map/source';
 import { boundsOf, brushLevels, handleAt, isSegment, levelStep, rampLongSides, type Marker } from '../session';
 import { materialOf } from '../look';
 import { showMenu, type MenuItem } from './contextMenu';
@@ -277,8 +277,9 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
         },
       );
     }
-    // A Floor's, Deck's, Hazard's, Hole's or Platform's turn by 15° steps (free Brushes, Stages 2 and 3): a rectangle becomes an outline.
-    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard' || b.kind === 'platform')
+    // A Floor's, Deck's, Hazard's, Hole's, Platform's or Ramp's turn by 15° steps (free Brushes, Stages 2 to 4): a rectangle becomes an
+    // outline, a rect Ramp a strip of one slice.
+    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard' || b.kind === 'platform' || b.kind === 'ramp')
       items.push({ label: 'Turn by', submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnFree(b.id, d))) });
     // Its level, for the kinds that stand at one.
     if ('y' in b && b.kind !== 'rail' && b.kind !== 'enclosure') items.push({ label: 'Level', submenu: levels.map((y) => act(levelLabel(y), () => session.replaceBrush(b.id, { ...b, y }), { checked: b.y === y })) });
@@ -298,7 +299,7 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
       });
     }
     if (b.kind === 'hazard') items.push({ label: 'Hazard', submenu: (['lava', 'water', 'abyss'] as const).map((h) => act(h, () => session.replaceBrush(b.id, { ...b, hazard: h }), { checked: b.hazard === h, icon: hazardSwatch(h) })) });
-    if (b.kind === 'ramp') {
+    if (b.kind === 'ramp' && !isFreeRamp(b)) {
       items.push({
         label: 'Rises toward',
         submenu: SIDES.map((side) =>

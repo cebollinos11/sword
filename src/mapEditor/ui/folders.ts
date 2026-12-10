@@ -9,8 +9,8 @@ import type { FolderApi } from 'tweakpane';
 import { maxArmySize } from '../../tuning';
 import { battleMapCard } from '../../play/lobbyView';
 import { ARC_SIDES_PER_TURN, arcSidesCap, isSegment, rampLongSides, type OutlineLays } from '../session';
-import { CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN } from './arc';
-import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, cornersBounds, enclosureTop, isFree, MAP_MATERIALS, PROP_KINDS, SIDES, VERTEX_STEP, withOutline, type BattleSky, type Brush, type BrushKind, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../../map/source';
+import { CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN, CURVE_SLICES_MIN, CURVE_SWEEP_MAX } from './arc';
+import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, cornersBounds, enclosureTop, isFree, isFreeRamp, MAP_MATERIALS, RAMP_SLICE_CAP, withStrip, PROP_KINDS, SIDES, VERTEX_STEP, withOutline, type BattleSky, type Brush, type BrushKind, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../../map/source';
 import { materialOf } from '../look';
 import { hazardSwatch, materialSwatch, pictureGrid, PROP_ICONS, type PictureGrid } from './icons';
 import type { Tool } from './topView';
@@ -36,6 +36,8 @@ interface BrushProps {
   via?: readonly GroundPoint[];
   /** A free Brush's outline (free Brushes, Stage 2): not shown, carried through; the rect's x0 and z0 move it, its x1 and z1 are its bounds. */
   outline?: readonly GroundPoint[];
+  /** A free Ramp's sides (free Brushes, Stage 4): not shown, carried through; x0 and z0 move it, as an outline. */
+  strip?: { readonly left: readonly GroundPoint[]; readonly right: readonly GroundPoint[] };
   y: number;
   top: number;
   lo: number;
@@ -67,7 +69,9 @@ function propsOf(b: Brush, into: BrushProps): BrushProps {
   if ('top' in b && b.top !== undefined) into.top = b.top;
   // An Enclosure with no `top` of its own has no ceiling to carry (NaN, not the last Brush's number).
   else if (b.kind === 'enclosure') into.top = NaN;
-  if (b.kind === 'ramp') {
+  into.strip = isFreeRamp(b) ? { left: b.left, right: b.right } : undefined;
+  if (isFreeRamp(b)) Object.assign(into, b.rect, { lo: b.lo, hi: b.hi });
+  else if (b.kind === 'ramp') {
     const [sa, sb] = rampLongSides(b.up);
     Object.assign(into, { lo: b.lo, hi: b.hi, up: b.up, railA: b.rails.includes(sa!), railB: b.rails.includes(sb!) });
   }
@@ -116,6 +120,12 @@ function shapeFromProps(kind: BrushKind, p: BrushProps): Brush {
     case 'block':
       return { kind, id: p.id, rect, top: p.top };
     case 'ramp': {
+      if (p.strip) {
+        // A free Ramp moves with its bounds' south-west corner.
+        const was = cornersBounds([...p.strip.left, ...p.strip.right]);
+        const move = (q: GroundPoint) => ({ x: q.x + p.x0 - was.x0, z: q.z + p.z0 - was.z0 });
+        return withStrip({ kind, id: p.id, rect, lo: p.lo, hi: p.hi, up: 'n', rails: [] }, p.strip.left.map(move), p.strip.right.map(move));
+      }
       const [sa, sb] = rampLongSides(p.up);
       const rails = SIDES.filter((s) => (s === sa && p.railA) || (s === sb && p.railB));
       return { kind, id: p.id, rect, lo: p.lo, hi: p.hi, up: p.up, rails };
@@ -153,7 +163,7 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
   const { setTool, setLevel, setShowAll, setMirror, unlink, duplicate, remove, levelEdit } = menus;
 
   // --- Tools and edits ----------------------------------------------------
-  pane.addBinding(ui, 'tool', { label: 'tool', options: Object.fromEntries((['select', ...BRUSH_KINDS, 'arc', 'lava', 'polygon', 'octagon', 'circle', 'objective', 'prop'] as Tool[]).map((t) => [TOOL_LABELS[t], t])) }).on('change', () => editor.toolbar?.update());
+  pane.addBinding(ui, 'tool', { label: 'tool', options: Object.fromEntries((['select', ...BRUSH_KINDS, 'arc', 'lava', 'polygon', 'octagon', 'circle', 'curve', 'objective', 'prop'] as Tool[]).map((t) => [TOOL_LABELS[t], t])) }).on('change', () => editor.toolbar?.update());
   const edits = pane.addFolder({ title: 'Edit' });
   const undoButton = edits.addButton({ title: 'Undo (Ctrl+Z)' });
   const redoButton = edits.addButton({ title: 'Redo (Ctrl+Shift+Z)' });
@@ -286,6 +296,8 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
       case 'ramp': {
         f.addBinding(props, 'lo', { label: 'foot level', ...level });
         f.addBinding(props, 'hi', { label: 'top level', ...level });
+        // A free Ramp (Stage 4) rises from its first corners to its last: no side, no rails.
+        if (isFreeRamp(sel)) break;
         f.addBinding(props, 'up', { label: 'rises toward', options: Object.fromEntries(SIDES.map((s) => [SIDE_LABELS[s], s])) });
         const [sa, sb] = rampLongSides(sel.up);
         f.addBinding(props, 'railA', { label: `rail ${sa}` });
@@ -521,6 +533,13 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
   shapeFolder.addButton({ title: 'Polygon (G: click its corners)' }).on('click', () => setTool('polygon'));
   shapeFolder.addButton({ title: 'Octagon (N: drag out its box)' }).on('click', () => setTool('octagon'));
   shapeFolder.addButton({ title: 'Circle (I: drag from its centre)' }).on('click', () => setTool('circle'));
+
+  // --- The Curved Ramp tool (free Brushes, Stage 4) ---
+  const curveFolder = pane.addFolder({ title: 'Curved Ramp', expanded: false });
+  curveFolder.addBinding(view.curve, 'width', { label: 'width (m)', min: 1, max: 12, step: 0.5 });
+  curveFolder.addBinding(view.curve, 'sweep', { label: 'sweep (°, − anticlockwise)', min: -CURVE_SWEEP_MAX, max: CURVE_SWEEP_MAX, step: 15 });
+  curveFolder.addBinding(view.curve, 'slices', { min: CURVE_SLICES_MIN, max: RAMP_SLICE_CAP, step: 1 });
+  curveFolder.addButton({ title: 'Curved Ramp (U: drag from its centre to its foot)' }).on('click', () => setTool('curve'));
 
   // --- The look (Stage 5): the sky, the prop tool and the selected prop -----
   const lookUi = { sky: 'dusk' as BattleSky, propKind: 'tree' as PropKind };

@@ -37,7 +37,7 @@ import { filesFit } from '../sim/squad';
 import { compileDraft, MapCompileError, vectorNeeded, walkChecked, type DraftMap } from '../map/compile';
 import { basesTwin, brushesTwin, shape, turnBrush, turnObjective, twinDifference } from '../map/mirror';
 import { boundsOf } from './session';
-import { reversedSegment, type Brush, type GroundPoint, type MapSource, type Rect, type SourceObjective } from '../map/source';
+import { isFreeRamp, reversedSegment, type Brush, type GroundPoint, type MapSource, type Rect, type SourceObjective } from '../map/source';
 
 /** What a check is about. */
 export type IssueKind = 'compile' | 'unreachable' | 'deadly' | 'centre' | 'steep' | 'objective' | 'base' | 'mirror' | 'compiler' | 'warbands';
@@ -266,7 +266,12 @@ export function checkMap(source: MapSource, tuning: Pick<TuningData, 'battle' | 
   const steepest = steepestRamp(tuning);
   for (const b of source.brushes) {
     if (b.kind !== 'ramp') continue;
-    const run = b.up === 'n' || b.up === 's' ? b.rect.z1 - b.rect.z0 : b.rect.x1 - b.rect.x0;
+    // A free Ramp (Stage 4) by its steepest slice: its rise over its shorter leg (a spiral's inner side).
+    const run = isFreeRamp(b)
+      ? Math.min(...b.left.slice(1).flatMap((l, i) => [Math.hypot(l.x - b.left[i]!.x, l.z - b.left[i]!.z), Math.hypot(b.right[i + 1]!.x - b.right[i]!.x, b.right[i + 1]!.z - b.right[i]!.z)])) * (b.left.length - 1)
+      : b.up === 'n' || b.up === 's'
+        ? b.rect.z1 - b.rect.z0
+        : b.rect.x1 - b.rect.x0;
     const slope = (b.hi - b.lo) / run;
     if (slope > steepest + EPS)
       issues.push({ severity: 'warning', kind: 'steep', message: `Ramp ${b.id} rises ${round(b.hi - b.lo)} m in ${round(run)} m (${round(slope)} a metre): steeper than a Fighter walks (${round(steepest)}). Make it at least ${round((b.hi - b.lo) / steepest)} m long.`, brushes: [b.id] });

@@ -10,7 +10,7 @@
  * aside), and the **mirrored order** a list is compiled in, so that Objective k mirrors Objective n - 1 - k and Block k mirrors Block n - 1 - k.
  * Pure and exact: a half turn only negates grid coordinates, so a part and its twin's twin are the same numbers.
  */
-import { isFree, reversedSegment, SIDES, withOutline, type Brush, type GroundPoint, type MapSource, type Rect, type Side, type SourceObjective, type SourceProp } from './source';
+import { isFree, reversedSegment, withStrip, SIDES, withOutline, type Brush, type GroundPoint, type MapSource, type Rect, type Side, type SourceObjective, type SourceProp } from './source';
 
 /** A side or direction turned half round: north and south, east and west. */
 export const TURNED: Readonly<Record<Side, Side>> = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -24,6 +24,7 @@ export const turnRect = (r: Rect): Rect => ({ x0: neg(r.x1), z0: neg(r.z1), x1: 
 /** The half turn of a Brush, keeping its id, link and material: a rectangle turned, a segment's ends turned (a stays a), a Ramp's `up` and rails turned. */
 export function turnBrush<B extends Brush>(b: B): B {
   if (b.kind === 'rail' || b.kind === 'wall') return b.via === undefined ? { ...b, a: turnPoint(b.a), b: turnPoint(b.b) } : { ...b, a: turnPoint(b.a), b: turnPoint(b.b), via: b.via.map(turnPoint) };
+  if (b.kind === 'ramp' && b.left !== undefined) return withStrip(b, b.left.map(turnPoint), b.right.map(turnPoint)) as B;
   if (b.kind === 'ramp') return { ...b, rect: turnRect(b.rect), up: TURNED[b.up], rails: SIDES.filter((s) => b.rails.includes(TURNED[s])) };
   if (b.kind === 'enclosure') {
     // Each doorway to the side it turns to, in the sides' order (so a twin writes the same JSON).

@@ -8,15 +8,18 @@
  *     it (a Platform every piece at or under its top, but under a later Hole at its top: Stage 3), then lays its outline (a Hole lays
  *     nothing; a Platform its solid, `platformSolid`), itself cut by every later rect Brush that lays floor or a Hole at y or a Platform over
  *     y, and by every Ramp whose wedge holds y and every Block, whatever their order (the raster's `cutBelow`).
+ *  2b. **A free Ramp's wedge** (Stage 4) cuts every piece at a level from its foot to under its head by the hull of its slices, radially, and
+ *     the part inside the hull that no slice covers is put back; a floor left in its way is refused.
  *  3. **Free-standing Walls cut the floor**: each leg of a Wall or Rail splits along its line every piece at a level it stands over whose
  *     inside it crosses, so the leg lies on Walk Surface edges, where the navmesh's portal probe sees it.
  *  4. A Brush's pieces at a level join wherever they share a whole edge, the union is convex and no leg lies along that edge (thinnest first).
- *  5. **Faces** from the pieces, on `floorFaces`'s rules (see `pieceFaces`).
+ *  5. **Faces** from the pieces, on `floorFaces`'s rules (see `pieceFaces`), and a free Ramp's sides (`freeRampSides`).
  *
  * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
  */
-import { enclosureTop, isFree, SIDES, type Brush, type EnclosureBrush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
-import { area2, crosses, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
+import { enclosureTop, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type EnclosureBrush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
+import type { WallSegment } from '../tuning';
+import { area2, crosses, hull, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
 import type { CompileWarning } from './compile';
 
 /** Heights this close (m) are equal. */
@@ -87,6 +90,8 @@ export interface VectorResult {
   readonly faces: VectorFace[];
   /** Brushes (index + 1) with an open edge over nothing. */
   readonly overNothing: Set<number>;
+  /** Each Brush's skirts along a free Ramp's open sides (Stage 4): none but a free Ramp's. */
+  readonly skirts: WallSegment[][];
   /** The floors at (x, z) as [height, owner + 1], into `out`. */
   readonly floorsAt: (x: number, z: number, out: [number, number][]) => void;
 }
@@ -195,7 +200,8 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
     // Its outline (a Platform's solid), less what later rect Brushes and every Ramp and Block take from it.
     let own: Pt[][] = platform ? platformSolid(brushes, k) : [[...out]];
     brushes.forEach((c, m) => {
-      if (isFree(c)) return;
+      // A free Ramp cuts after every free Brush is laid (2b).
+      if (isFree(c) || isFreeRamp(c)) return;
       let cuts = false;
       if (c.kind === 'ramp') cuts = y >= c.lo - EPS && y < c.hi - EPS;
       else if (c.kind === 'block') {
@@ -210,9 +216,35 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
     });
     // What is left of it in a Ramp's way (`checkRampsClear`'s rule: the wedge has cut it from the Ramp's foot to its head).
     for (const r of brushes)
-      if (r.kind === 'ramp' && y >= r.lo - EPS && y <= r.hi + height + EPS && own.some((p) => intersect(p, rectPoly(r.rect))))
+      if (r.kind === 'ramp' && !isFreeRamp(r) && y >= r.lo - EPS && y <= r.hi + height + EPS && own.some((p) => intersect(p, rectPoly(r.rect))))
         refuse(`${b.id} lays floor at ${y} in the way of Ramp ${r.id} (${r.lo} to ${r.hi})`, [r.id, b.id]);
     for (const p of own) pieces.push({ poly: p, l, owner: k });
+  });
+
+  // 2b. Each free Ramp's wedge, whatever its order (as a rect Ramp's cuts after painting): by the hull of its slices, the floor inside the
+  // hull that no slice covers put back (Stage 0: the fewest pieces). Then nothing may lie in its way, from its foot to a body over its head.
+  brushes.forEach((r) => {
+    if (!isFreeRamp(r)) return;
+    const slices = rampSlices(r);
+    const h = hull(slices.flat());
+    const next: Piece[] = [];
+    for (const p of pieces) {
+      const y = levels[p.l]!;
+      const under = y >= r.lo - EPS && y < r.hi - EPS ? intersect(p.poly, h) : null;
+      if (!under) {
+        next.push(p);
+        continue;
+      }
+      for (const q of subtractRadial(p.poly, h)) next.push({ poly: q, l: p.l, owner: p.owner });
+      let back: Pt[][] = [under];
+      for (const s of slices) back = back.flatMap((q) => subtractRadial(q, s));
+      for (const q of back) next.push({ poly: q, l: p.l, owner: p.owner });
+    }
+    pieces = next;
+    for (const p of pieces) {
+      const y = levels[p.l]!;
+      if (y >= r.lo - EPS && y <= r.hi + height + EPS && slices.some((s) => intersect(p.poly, s))) refuse(`${brushes[p.owner]!.id} lays floor at ${y} in the way of Ramp ${r.id} (${r.lo} to ${r.hi})`, [r.id, brushes[p.owner]!.id]);
+    }
   });
 
   // 3. Free-standing Walls cut the floor along their legs.
@@ -300,7 +332,8 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
   };
 
   const { faces, overNothing } = pieceFaces(inp, all, floorsAt);
-  return { byBrush, faces, overNothing, floorsAt };
+  const sides = freeRampSides(inp, floorsAt);
+  return { byBrush, faces: [...faces, ...sides.faces], overNothing, skirts: sides.skirts, floorsAt };
 }
 
 /** The side letter of a face whose body looks out across it along (nx, nz): the owner's side facing the body, on the axes; else `f`. */
@@ -320,25 +353,21 @@ function faceSide(nx: number, nz: number): Side | 'f' {
  */
 function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: number, z: number, out: [number, number][]) => void): { faces: VectorFace[]; overNothing: Set<number> } {
   const { brushes, levels, stepUp } = inp;
-  const ramps = brushes.flatMap((b, k) => (b.kind === 'ramp' ? [{ b, k, poly: rectPoly(b.rect) }] : []));
+  const ramps = brushes.flatMap((b, k) => (b.kind === 'ramp' ? [rampShape(b, k)] : []));
   const blocks = brushes.flatMap((b) => (b.kind === 'block' ? [rectPoly(b.rect)] : []));
   // Every edge whose ends cut a stretch.
   const edges: [Pt, Pt][] = [];
-  for (const p of [...all.map((q) => q.poly), ...ramps.map((r) => r.poly), ...blocks]) p.forEach((u, e) => edges.push([u, p[(e + 1) % p.length]!]));
+  for (const p of [...all.map((q) => q.poly), ...ramps.flatMap((r) => r.polys), ...blocks]) p.forEach((u, e) => edges.push([u, p[(e + 1) % p.length]!]));
   const edgeBounds = edges.map(([u, v]) => [Math.min(u.x, v.x), Math.max(u.x, v.x), Math.min(u.z, v.z), Math.max(u.z, v.z)] as const);
   const faces: VectorFace[] = [];
   const overNothing = new Set<number>();
   const seen: [number, number][] = [];
-  /** The side lines of a Ramp: its head (`hi`), its foot (`lo`), as [a, b] in its rect's corners. */
-  const rampEnds = (r: RampBrush): { side: Side; y: number }[] => [
-    { side: r.up, y: r.hi },
-    { side: ({ n: 's', s: 'n', e: 'w', w: 'e' } as const)[r.up], y: r.lo },
-  ];
-  /** The rect side `side` as an anticlockwise edge of the rect. */
-  const sideEdge = (r: Rect, side: Side): [Pt, Pt] => {
-    const p = rectPoly(r);
-    const k = { s: 0, e: 1, n: 2, w: 3 }[side];
-    return [p[k]!, p[(k + 1) % 4]!];
+  /** Whether u → v lies on the line a → b and m (a point of it) on the segment a → b: a 180° spiral's foot and head share one line. */
+  const onSegment = (a: Pt, b: Pt, u: Pt, v: Pt, m: Pt) => {
+    if (Math.abs(offLine(a, b, u)) > ON_LINE || Math.abs(offLine(a, b, v)) > ON_LINE) return false;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const t = ((m.x - a.x) * (b.x - a.x) + (m.z - a.z) * (b.z - a.z)) / (len || 1);
+    return t >= -ON_LINE && t <= len + ON_LINE;
   };
 
   /** Look out from the edge u → v (inside on its left) of a floor at `y` owned by `from` (a Brush index). */
@@ -374,16 +403,10 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
       // A Ramp beyond: a floor across its foot or head; across its long side, `rampSides` stands the face.
       let longSide = false;
       for (const r of ramps) {
-        if (!inside(r.poly, q)) continue;
-        const end = rampEnds(r.b).find((e) => {
-          const [a, b] = sideEdge(r.b.rect, e.side);
-          return Math.abs(offLine(a, b, u)) <= ON_LINE && Math.abs(offLine(a, b, v)) <= ON_LINE;
-        });
+        if (!r.polys.some((p) => inside(p, q))) continue;
+        const end = r.ends.find((e) => onSegment(e.a, e.b, u, v, m));
         if (end) seen.push([end.y, r.k + 1]);
-        else if (SIDES.some((s) => {
-          const [a, b] = sideEdge(r.b.rect, s);
-          return Math.abs(offLine(a, b, u)) <= ON_LINE && Math.abs(offLine(a, b, v)) <= ON_LINE;
-        })) longSide = true;
+        else if (r.sides.some(([a, b]) => onSegment(a, b, u, v, m))) longSide = true;
       }
       if (longSide) continue;
       let top = Infinity;
@@ -411,12 +434,95 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
     const y = levels[p.l]!;
     p.poly.forEach((u, e) => lookOut(u, p.poly[(e + 1) % p.poly.length]!, y, p.owner));
   }
-  for (const r of ramps)
-    for (const end of rampEnds(r.b)) {
-      const [a, b] = sideEdge(r.b.rect, end.side);
-      lookOut(a, b, end.y, r.k);
-    }
+  for (const r of ramps) for (const end of r.ends) lookOut(end.a, end.b, end.y, r.k);
   return { faces, overNothing };
+}
+
+/** A Ramp seen from above (rect or free): its shapes, its foot and head (each an edge with the Ramp on its left, at `lo` and `hi`), its long sides' edges. */
+interface RampShape {
+  readonly k: number;
+  readonly polys: Pt[][];
+  readonly ends: { readonly a: Pt; readonly b: Pt; readonly y: number }[];
+  readonly sides: [Pt, Pt][];
+}
+
+function rampShape(r: RampBrush, k: number): RampShape {
+  if (isFreeRamp(r)) {
+    const n = r.left.length - 1;
+    const sides: [Pt, Pt][] = [];
+    for (let i = 0; i < n; i++) sides.push([r.left[i + 1]!, r.left[i]!], [r.right[i]!, r.right[i + 1]!]);
+    return { k, polys: rampSlices(r), ends: [{ a: r.left[0]!, b: r.right[0]!, y: r.lo }, { a: r.right[n]!, b: r.left[n]!, y: r.hi }], sides };
+  }
+  const p = rectPoly(r.rect);
+  /** The rect side `side` as an anticlockwise edge of the rect. */
+  const edge = (side: Side): [Pt, Pt] => {
+    const j = { s: 0, e: 1, n: 2, w: 3 }[side];
+    return [p[j]!, p[(j + 1) % 4]!];
+  };
+  const down = ({ n: 's', s: 'n', e: 'w', w: 'e' } as const)[r.up];
+  const [ha, hb] = edge(r.up);
+  const [fa, fb] = edge(down);
+  return { k, polys: [p], ends: [{ a: ha, b: hb, y: r.hi }, { a: fa, b: fb, y: r.lo }], sides: SIDES.filter((s) => s !== r.up && s !== down).map(edge) };
+}
+
+/**
+ * A free Ramp's open sides (Stage 4), on `rampSides`'s rules: each slice's leg on each side, in steps of at most a step's rise along it, is
+ * looked across 1 mm out (every 0.25 m at most). A floor beyond higher than the slope's lowest there by more than a step stands a face owned by it,
+ * from a metre under the foot (the lowest such floor); else, where the step's top stands over the lowest floor beyond by more than a step, a
+ * skirt `WALL_<ramp>_k<n>` from a metre under that floor to the top. Nothing beyond: no skirt (as a rect Ramp's side).
+ */
+function freeRampSides(inp: VectorInput, floorsAt: (x: number, z: number, out: [number, number][]) => void): { faces: VectorFace[]; skirts: WallSegment[][] } {
+  const { brushes, stepUp, below } = inp;
+  const faces: VectorFace[] = [];
+  const skirts: WallSegment[][] = brushes.map(() => []);
+  const seen: [number, number][] = [];
+  const SAMPLE = 0.25;
+  brushes.forEach((r, k) => {
+    if (!isFreeRamp(r)) return;
+    const n = r.left.length - 1;
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      const [y0, y1] = [rampHeight(r, i), rampHeight(r, i + 1)];
+      const rise = y1 - y0;
+      const steps = Math.max(1, Math.ceil(rise / stepUp - EPS));
+      // Each leg from the foot's end to the head's, and which way is out (the left side on the left walking up).
+      for (const [a, b, out] of [
+        [r.left[i]!, r.left[i + 1]!, 1],
+        [r.right[i]!, r.right[i + 1]!, -1],
+      ] as const) {
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        const [nx, nz] = [(-(b.z - a.z) / len) * out, ((b.x - a.x) / len) * out];
+        const at = (t: number): Pt => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+        for (let s = 0; s < steps; s++) {
+          const top = y0 + (rise * (s + 1)) / steps;
+          const samples = Math.max(1, Math.ceil(len / steps / SAMPLE - EPS));
+          let low = Infinity;
+          for (let m = 0; m < samples; m++) {
+            const [t0, t1] = [(s + m / samples) / steps, (s + (m + 1) / samples) / steps];
+            const mid = at((t0 + t1) / 2);
+            const q = { x: mid.x + nx * LOOK, z: mid.z + nz * LOOK };
+            if (Math.abs(q.x) >= inp.half || Math.abs(q.z) >= inp.half) continue;
+            floorsAt(q.x, q.z, seen);
+            // The slope's lowest there, so a body on it meets the face wherever the floor beside is out of its step.
+            const slope = y0 + rise * t0;
+            let fTop = Infinity;
+            let owner = 0;
+            for (const [h, o] of seen) {
+              // An Enclosure's roof over the Ramp inside it is no floor beside its slope.
+              const e = brushes[o - 1]!;
+              if (e.kind === 'enclosure' && h > e.y && mid.x > e.rect.x0 && mid.x < e.rect.x1 && mid.z > e.rect.z0 && mid.z < e.rect.z1) continue;
+              if (h < low) low = h;
+              if (h > slope + stepUp + EPS && h < fTop) [fTop, owner] = [h, o];
+            }
+            if (owner) faces.push({ owner: owner - 1, side: faceSide(nx, nz), a: at(t0), b: at(t1), bottom: r.lo - below, top: fTop });
+          }
+          if (!(top > low + stepUp + EPS)) continue;
+          skirts[k]!.push({ id: `WALL_${r.id}_k${count++}`, a: at(s / steps), b: at((s + 1) / steps), bottom: low - below, top });
+        }
+      }
+    }
+  });
+  return { faces, skirts };
 }
 
 /**

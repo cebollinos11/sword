@@ -141,7 +141,7 @@ export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Re
         return { ...b, id: bid, rect: mv(b.rect), y: b.y + y };
     }
   });
-  const steps: DelverStep[] = brushes.flatMap((b) => (b.kind === 'ramp' ? [{ rect: b.rect, lo: b.lo, hi: b.hi, up: b.up }] : []));
+  const steps: DelverStep[] = brushes.flatMap((b) => (b.kind === 'ramp' && b.up !== undefined ? [{ rect: b.rect, lo: b.lo, hi: b.hi, up: b.up }] : []));
   const lava = brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b.rect] : []));
   return { kind: 'room', name: room.name, frame, half: fr.half, doorways: fr.doorways, steps, lava, brushes, top: room.top, centre: [ox + fr.centre[0], oz + fr.centre[1]], shift: [0, 0], ...(room.island !== undefined ? { island: room.island } : {}) };
 }

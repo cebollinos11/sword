@@ -101,7 +101,7 @@ export function checkRoom(raw: unknown, tuning: TuningData, { walk = true }: { r
       const tops: NavTarget[] = fr.brushes.flatMap((b, i): NavTarget[] => {
         if (b.kind === 'platform' && underRamp(i, (b.rect.x0 + b.rect.x1) / 2, (b.rect.z0 + b.rect.z1) / 2)) return [];
         if (b.kind === 'platform') return [{ label: `the middle of Platform ${b.id}`, x: (b.rect.x0 + b.rect.x1) / 2 + ox, z: (b.rect.z0 + b.rect.z1) / 2 + oz, y: b.top }];
-        if (b.kind !== 'ramp') return [];
+        if (b.kind !== 'ramp' || b.up === undefined) return [];
         const r = b.rect;
         const mx = (r.x0 + r.x1) / 2 + ox;
         const mz = (r.z0 + r.z1) / 2 + oz;

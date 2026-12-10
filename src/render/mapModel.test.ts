@@ -416,3 +416,22 @@ describe('free Platforms (docs/plans/free-brushes.md, Stage 3)', () => {
     expect(meshes(root).length).toBeGreaterThan(0);
   });
 });
+
+describe('free Ramps (docs/plans/free-brushes.md, Stage 4)', () => {
+  it("builds the model of Stage 4's test map: each slice of the spiral drawn as one tread at its head's height, no skirt drawn", async () => {
+    const { freeRampsSource } = await import('../mapEditor/freeRamps.testdata');
+    const { rampHeight, rampSlices } = await import('../map/source');
+    const src = freeRampsSource();
+    const root = modelOf(src);
+    for (const m of meshes(root)) expect([...(m.geometry.getAttribute('position').array as Float32Array)].every(Number.isFinite)).toBe(true);
+    const r = src.brushes.find((b) => b.id === 'spiral') as Extract<Brush, { kind: 'ramp'; left: unknown }>;
+    const ray = new THREE.Raycaster();
+    rampSlices(r).forEach((q, i) => {
+      const x = q.reduce((t, p) => t + p.x, 0) / 4;
+      const z = q.reduce((t, p) => t + p.z, 0) / 4;
+      ray.set(new THREE.Vector3(x, 10, z), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObjects(meshes(root), false)[0];
+      expect(hit?.point.y).toBeCloseTo(rampHeight(r, i + 1), 4);
+    });
+  });
+});

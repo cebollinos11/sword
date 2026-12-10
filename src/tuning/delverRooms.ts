@@ -10,7 +10,7 @@
  *
  * Pure: whole metres only, every list in file order.
  */
-import { parseBrush, segmentBounds, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../map/source';
+import { isFreeRamp, parseBrush, withStrip, segmentBounds, SIDES, type Brush, type GroundPoint, type Rect, type Side } from '../map/source';
 import { APRON_DEEP, CENTRE_CLEAR, DOOR_LANE, DOOR_SIDE, HALL_STOREY, ISLAND_HALF, ISLAND_STAIRS_HALF, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from '../sim/delver/dims';
 import { array, record, TuningDataError } from './validate';
 
@@ -95,6 +95,7 @@ export const frameHalf = (room: Pick<DrawnRoom, 'half'>, f: number): [number, nu
 function frameBrush(b: Brush, f: number): Brush {
   switch (b.kind) {
     case 'ramp':
+      if (isFreeRamp(b)) return withStrip(b, b.left.map((p) => framePoint(p, f)), b.right.map((p) => framePoint(p, f)));
       return { ...b, rect: frameRect(b.rect, f), up: frameSide(b.up, f), rails: SIDES.filter((s) => b.rails.some((r) => frameSide(r, f) === s)) };
     case 'rail':
     case 'wall':
@@ -134,7 +135,7 @@ export function roomFloorAt(room: Pick<DrawnRoom, 'brushes'>, x: number, z: numb
     if (b.kind === 'rail' || b.kind === 'wall' || b.kind === 'hazard') continue;
     if (!within(b.rect, x, z)) continue;
     if (b.kind === 'platform') y = b.top;
-    else if (b.kind === 'ramp') {
+    else if (b.kind === 'ramp' && !isFreeRamp(b)) {
       const r = b.rect;
       const t = b.up === 'n' ? (z - r.z0) / (r.z1 - r.z0) : b.up === 's' ? (r.z1 - z) / (r.z1 - r.z0) : b.up === 'e' ? (x - r.x0) / (r.x1 - r.x0) : (r.x1 - x) / (r.x1 - r.x0);
       y = b.lo + (b.hi - b.lo) * t;
@@ -242,11 +243,12 @@ export function parseRoom(raw: unknown, halfSize: readonly [number, number], pas
     // Free Brushes come to drawn rooms in Stage 5 (docs/plans/free-brushes.md): until then a Rail or Wall is one segment.
     if ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined) fail(`${w}.via`, 'a drawn room\'s Rail or Wall is one segment (a and b)');
     if ('outline' in b && b.outline !== undefined) fail(`${w}.outline`, 'a drawn room\'s Brush is a rectangle (rect)');
+    if (isFreeRamp(b)) fail(`${w}.left`, 'a drawn room\'s Ramp is a rectangle (rect and up)');
     const xs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.x, b.b.x] : [b.rect.x0, b.rect.x1];
     const zs = b.kind === 'rail' || b.kind === 'wall' ? [b.a.z, b.b.z] : [b.rect.z0, b.rect.z1];
     if (!xs.every((x) => evenFrom(x, hw)) || !zs.every((z) => evenFrom(z, hd))) fail(w, 'every edge (and every Rail or Wall end) must lie a whole even number of metres from the walls, so it lands on an odd world metre in every frame');
     if (b.kind === 'platform' && (!Number.isInteger(b.top) || b.top < 1)) fail(`${w}.top`, `a whole metre of at least 1, got ${b.top}`);
-    if (b.kind === 'ramp') {
+    if (b.kind === 'ramp' && !isFreeRamp(b)) {
       if (b.lo < 0) fail(`${w}.lo`, `at or above the room's floor (0), got ${b.lo}`);
       const run = b.up === 'n' || b.up === 's' ? b.rect.z1 - b.rect.z0 : b.rect.x1 - b.rect.x0;
       if ((b.hi - b.lo) / run > MAX_SLOPE + 1e-9) fail(w, `a Ramp rises at most ${MAX_SLOPE} m a metre: ${b.hi - b.lo} m over ${run} m is steeper`);
