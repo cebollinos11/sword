@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 50: a Delver traitor may choose the very Soldier it takes over next (Intent `soldier`). */
-export const PROTOCOL_VERSION = 50;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 51: each choosing window preselects a Delver traitor's Soldier (`TraitorState.preselected`). */
+export const PROTOCOL_VERSION = 51;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -1169,6 +1169,7 @@ function traitorRecords(x: unknown, path: string, seats: unknown): void {
     v.optional(o.prefab, v.at(p, 'prefab'), (t, q) => v.int(t, q, 0, MAX_FLOOR_TROOPS - 1));
     v.optional(o.target, v.at(p, 'target'), (t, q) => v.int(t, q, -1));
     v.optional(o.chosen, v.at(p, 'chosen'), (t, q) => v.int(t, q, 0));
+    trueIfThere(o.preselected, v.at(p, 'preselected'));
     trueIfThere(o.away, v.at(p, 'away'));
   });
   v.length(list, path, n, n);

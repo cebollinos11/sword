@@ -35,7 +35,7 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 
 describe('Peer message validation: a Delver Run', () => {
   it('is protocol 50', () => {
-    expect(PROTOCOL_VERSION).toBe(50);
+    expect(PROTOCOL_VERSION).toBe(51);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {

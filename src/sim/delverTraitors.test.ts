@@ -416,7 +416,91 @@ describe("a Delver traitor's choice of the enemy type it comes back as", { timeo
   });
 
   it('keeps the choice on a new Floor, and drops a Soldier locked in on the old one', () => {
-    const records: TraitorState[] = [{ soldier: 3, warband: 1, deaths: 2, floorDeaths: 1, taken: 3, next: 900, kills: 0, prefab: 2, target: 5, chosen: 5 }];
+    const records: TraitorState[] = [{ soldier: 3, warband: 1, deaths: 2, floorDeaths: 1, taken: 3, next: 900, kills: 0, prefab: 2, target: 5, chosen: 5, preselected: true }];
     expect(traitorsOnFloor(tuning, records)).toEqual([{ soldier: -1, warband: -1, deaths: 2, floorDeaths: 0, taken: 3, next: respawnTicks(tuning, 0), kills: 0, prefab: 2 }]);
+  });
+});
+
+describe("a Delver traitor's preselected Soldier", { timeout: 120_000 }, () => {
+  const t0 = (m: MatchState, t: TuningData = tuning) => arenaTuning(t, m.arena);
+  /** `tuning` with only Prefab `rare` (if any) not common. */
+  const rarities = (rare: number): TuningData => ({
+    ...tuning,
+    delver: { ...tuning.delver, troops: tuning.delver.troops.map((p, i) => ({ ...p, rarity: i === rare ? ('rare' as const) : ('common' as const) })) },
+  });
+  const step = (m: MatchState, t: TuningData, intent: Partial<typeof IDLE_INTENT> = {}): MatchState => {
+    const k = traitorSlot(m.config, 0);
+    return stepMatch(m, m.duel.fighters.map((_, i) => (i === k ? { ...IDLE_INTENT, ...intent } : IDLE_INTENT)), t);
+  };
+  const typeOf = (m: MatchState, s: number) => soldierPrefab(t0(m).battle, m.duel.crowd!, s);
+  /** The first Soldier of `list` not in combat, else the first. */
+  const calmFirst = (m: MatchState, list: readonly number[]) => list.find((s) => !soldierInCombat(m.duel, s)) ?? list[0];
+
+  it('at the start of its wait is the legal non-common Soldier nearest the party, its type left as it was', () => {
+    const m0 = delver();
+    const list = traitorChoosable(t0(m0), m0.duel, 2);
+    // The type of the farthest legal Soldier made the only rare one, so the nearest is not it by chance.
+    const rare = typeOf(m0, list[list.length - 1]!);
+    expect(list.some((s) => typeOf(m0, s) !== rare)).toBe(true);
+    const t = rarities(rare);
+    const m = step(m0, t);
+    const want = calmFirst(m, traitorChoosable(t0(m, t), m.duel, 2).filter((s) => typeOf(m, s) === rare));
+    expect(rec(m)).toMatchObject({ chosen: want, preselected: true });
+    expect(rec(m)).not.toHaveProperty('prefab');
+    expect(traitorSoldierPick(m, 2, t)).toMatchObject({ chosen: want, seen: false });
+  });
+
+  it('with no non-common Soldier to be had, is the nearest of any rarity', () => {
+    const t = rarities(-1);
+    const m = step(delver(), t);
+    expect(rec(m).chosen).toBe(calmFirst(m, traitorChoosable(t0(m, t), m.duel, 2)));
+  });
+
+  it('keeps to the type it kept, and never overrides its own choice of a type, a Soldier or none', () => {
+    const m0 = delver();
+    const list = traitorChoosable(t0(m0), m0.duel, 2);
+    const rare = typeOf(m0, list[0]!);
+    const other = typeOf(m0, list.find((s) => typeOf(m0, s) !== rare)!);
+    const t = rarities(rare);
+    let m = step(m0, t, { troop: other });
+    expect(rec(m).prefab).toBe(other);
+    expect(typeOf(m, rec(m).chosen!)).toBe(other);
+    // -1 clears it for good this wait.
+    m = step(m, t, { soldier: -1 });
+    expect(rec(m)).not.toHaveProperty('chosen');
+    const lock = rec(m).next - secondsToTicks(tuning.delver.traitor.lockSeconds);
+    while (m.duel.tick < lock - 1) {
+      m = step(m, t);
+      expect(rec(m)).not.toHaveProperty('chosen');
+    }
+    // A type asked clears the preselection, and it is not made again.
+    let typed = step(m0, t);
+    expect(rec(typed).chosen).toBeDefined();
+    typed = step(typed, t, { troop: other });
+    expect(rec(typed)).not.toHaveProperty('chosen');
+    typed = step(typed, t);
+    expect(rec(typed)).not.toHaveProperty('chosen');
+  });
+
+  it('is made again after each fall, and taken over unless the traitor picks another', () => {
+    let m = delver();
+    m = tick(m);
+    const pre = rec(m).chosen!;
+    expect(pre).toBeGreaterThanOrEqual(0);
+    m = until(m, holding, 400);
+    expect(rec(m).soldier).toBe(pre);
+    expect(rec(m)).not.toHaveProperty('preselected');
+    expect(rec(m)).not.toHaveProperty('chosen');
+    const k = traitorSlot(m.config, 0);
+    m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === k ? { ...f, hp: 0, death: { tick: m.duel.tick, cause: 'Fall' as const, blow: null } } : f)) } };
+    m = tick(m);
+    expect(rec(m).deaths).toBe(1);
+    expect(rec(m)).toMatchObject({ preselected: true });
+    expect(rec(m).chosen).toBe(calmFirst(m, traitorChoosable(t0(m), m.duel, 2).filter((s) => (t0(m).delver.troops[typeOf(m, s)]?.rarity ?? 'common') !== 'common')) ?? calmFirst(m, traitorChoosable(t0(m), m.duel, 2)));
+  });
+
+  it('is made again on a new Floor', () => {
+    const records: TraitorState[] = [{ soldier: -1, warband: -1, deaths: 0, floorDeaths: 0, taken: 0, next: 900, kills: 0, chosen: 4, preselected: true }];
+    expect(traitorsOnFloor(tuning, records)[0]).not.toHaveProperty('preselected');
   });
 });

@@ -59,6 +59,11 @@ export interface TraitorState {
    * for its type. Absent: none chosen. Cleared by choosing a type, by the takeover and on a new Floor.
    */
   readonly chosen?: number;
+  /**
+   * Set once this wait's preselection is done (`preselectNext`): at the start of each choosing window it is given a `chosen` Soldier, the legal one
+   * nearest the party that is not common (of its kept type, if any). Cleared by a fall, the takeover and a new Floor, so each wait preselects again.
+   */
+  readonly preselected?: true;
   /** Set once an AI Takeover took it (it left): it takes over no more Soldiers. */
   readonly away?: true;
 }
@@ -94,7 +99,7 @@ export function freshTraitors(tuning: TuningData, config: Pick<MatchConfig, 'tra
 
 /** The records on entering a new Floor: the Soldiers went with the old Floor; each watches its first delay again from Tick 0 (its wait resets). */
 export function traitorsOnFloor(tuning: TuningData, records: readonly TraitorState[]): readonly TraitorState[] {
-  return records.map(({ target: _old, chosen: _gone, ...r }) => ({ ...r, soldier: -1, warband: -1, floorDeaths: 0, next: respawnTicks(tuning, 0) }));
+  return records.map(({ target: _old, chosen: _gone, preselected: _done, ...r }) => ({ ...r, soldier: -1, warband: -1, floorDeaths: 0, next: respawnTicks(tuning, 0) }));
 }
 
 /** The Prefab (an index into `delver.troops`) Soldier `s` of a Floor's Crowd is one of, or -1. */
@@ -425,7 +430,8 @@ export function stepTraitors(
       e.crowd.target[s] = -1;
       e.crowd.engage[s] = 0;
       if (r.warband >= 0) e.crowd.squad[s] = r.warband;
-      next = { ...r, deaths: r.deaths + 1, floorDeaths: r.floorDeaths + 1, next: f.death.tick + respawnTicks(tuning, r.floorDeaths) };
+      const { preselected: _done, ...rest } = r;
+      next = { ...rest, deaths: r.deaths + 1, floorDeaths: r.floorDeaths + 1, next: f.death.tick + respawnTicks(tuning, r.floorDeaths) };
     } else if (watches(f) && r.target === undefined && tick < r.next && tick >= r.next - lock) {
       // Watching, its takeover near: the Soldier it will take is locked in (its view flies there), the choice of type over.
       const view = fighters || crowd ? { ...duel, fighters: fighters ?? duel.fighters, crowd: crowd ?? duel.crowd! } : duel;
@@ -436,9 +442,9 @@ export function stepTraitors(
       // Watching, its wait over: a takeover, of the Soldier locked in if it still fits the pick.
       const view = fighters || crowd ? { ...duel, fighters: fighters ?? duel.fighters, crowd: crowd ?? duel.crowd! } : duel;
       const s = takeoverPick(tuning, view, party, seed, floor, j, r);
-      const { target: _locked, chosen: _used, ...free } = r;
+      const { target: _locked, chosen: _used, preselected: _done, ...free } = r;
       // None to take: it looks again each second, and may choose again meanwhile.
-      if (s < 0 && (r.target !== undefined || r.chosen !== undefined)) next = free;
+      if (s < 0 && (r.target !== undefined || r.chosen !== undefined || r.preselected)) next = free;
       if (s >= 0) {
         const e = edit();
         // A Soldier already promoted (the fallback): it stands where its Fighter is, with its HP, and that Pool slot is freed.
@@ -468,7 +474,52 @@ export function stepTraitors(
     }
   });
   const stepped = fighters || crowd ? { ...duel, fighters: fighters ?? duel.fighters, crowd: crowd ?? duel.crowd! } : duel;
-  return { duel: stepped, records: out ?? records };
+  return { duel: stepped, records: preselectNext(stepped, out ?? records, config, tuning) };
+}
+
+/**
+ * Each traitor's preselection, once per wait: a traitor that may still choose (it watches, nothing locked in, before the lock-in) and has not been
+ * preselected this wait (`TraitorState.preselected`) is given as `chosen` the Soldier of `traitorChoosable` (out of the party's sight and reach) nearest
+ * the party that is not common (`delver.troops[p].rarity`), one not in combat (`soldierInCombat`) first; of its kept type (`prefab`) if it has one
+ * and any is to be had; with no uncommon one, the nearest of any rarity. One it chose itself already is kept. With none to be had, it looks again
+ * next Tick. Its type (`prefab`) is left as it was: the traitor may still choose another Soldier, a type, or none.
+ */
+function preselectNext(duel: SimState, records: readonly TraitorState[], config: Pick<MatchConfig, 'teams'>, tuning: TuningData): readonly TraitorState[] {
+  if (!duel.crowd) return records;
+  const tick = duel.tick + 1;
+  const lock = lockTicks(tuning);
+  const party = config.teams.length;
+  let choosable: number[] | null = null;
+  let out: TraitorState[] | null = null;
+  records.forEach((r, j) => {
+    if (r.away || r.preselected || r.target !== undefined || tick >= r.next - lock) return;
+    const f = duel.fighters[traitorSlot(config, j)];
+    if (!f || !watches(f)) return;
+    let next: TraitorState;
+    if (r.chosen !== undefined) next = { ...r, preselected: true };
+    else {
+      choosable ??= traitorChoosable(tuning, duel, party);
+      const s = preselectPick(tuning, duel, choosable, r.prefab);
+      if (s < 0) return;
+      next = { ...r, chosen: s, preselected: true };
+    }
+    out ??= records.slice();
+    out[j] = next;
+  });
+  return out ?? records;
+}
+
+/** `preselectNext`'s Soldier among `choosable` (nearest the party first): of type `prefab` if any, else not common if any, else any; calm first. -1 with none. */
+function preselectPick(tuning: TuningData, duel: SimState, choosable: readonly number[], prefab?: number): number {
+  const crowd = duel.crowd!;
+  const typeOf = (s: number) => soldierPrefab(tuning.battle, crowd, s);
+  const own = prefab === undefined ? [] : choosable.filter((s) => typeOf(s) === prefab);
+  const rare = choosable.filter((s) => (tuning.delver.troops[typeOf(s)]?.rarity ?? 'common') !== 'common');
+  for (const list of [own, rare, choosable]) {
+    if (list.length === 0) continue;
+    return list.find((s) => !soldierInCombat(duel, s)) ?? list[0]!;
+  }
+  return -1;
 }
 
 /** The records with this Tick's kills counted: each party Fighter (Team 0, the first `party` slots) that fell to a present traitor's Fighter's blow. */
