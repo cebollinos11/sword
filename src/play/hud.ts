@@ -417,6 +417,11 @@ export class Hud {
     if (!this.map.open) this.onMap();
   }
 
+  /** Close the Floor map as its button does (the mouse locked again), if it is open. */
+  closeMap(): void {
+    if (this.map.open) this.onMap();
+  }
+
   /** Show the Floor map, or hide it; it shows only in a Run. Returns whether it is open. */
   setMapOpen(open: boolean): boolean {
     this.map.setOpen(open);

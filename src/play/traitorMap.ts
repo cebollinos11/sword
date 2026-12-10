@@ -2,7 +2,7 @@
  * A watching Delver traitor's choice of the very Soldier it takes over next on the Floor Map (docs/plans/delver.md, Stage 8a; render only, the
  * Simulation decides, `stepTraitors`): which Soldiers it may choose, where each lies on the map's board, and which one a click picks.
  */
-import { canChooseTraitorPrefab, soldierPrefab, traitorChoosable, traitorFallback, traitorOf, troopOf, type MatchState } from '../sim';
+import { canChooseTraitorPrefab, secondsToTicks, soldierPrefab, TICK_SECONDS, traitorChoosable, traitorFallback, traitorOf, troopOf, type MatchState } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TroopRarity, TuningData } from '../tuning';
 import { boardX, boardY, type DelverMapFrame } from './floorMap';
@@ -38,6 +38,8 @@ export interface MapSoldier {
   readonly maxHp: number;
   /** Its type's Troop Rarity (drawn as the dot's colour). */
   readonly rarity: TroopRarity;
+  /** Its type (an index into `delver.troops`; -1: none): a type chosen dims the others' dots. */
+  readonly prefab: number;
   /** Its max HP against the others' on the map (drawn as the dot's size, `hpSizes`): 0 the lowest third, 1 the middle, 2 the highest. */
   readonly size: 0 | 1 | 2;
 }
@@ -75,9 +77,10 @@ export function traitorMapSoldiers(match: MatchState, me: number, tuning: Tuning
     const x = f ? f.position.x : crowd.x[s]!;
     const z = f ? f.position.z : crowd.z[s]!;
     const state: MapSoldier['state'] = s === mine ? (free.has(s) ? 'chosen' : 'lost') : free.has(s) ? 'free' : 'seen';
-    const prefab = floor.delver.troops[soldierPrefab(floor.battle, crowd, s)];
+    const p = soldierPrefab(floor.battle, crowd, s);
+    const prefab = floor.delver.troops[p];
     const maxHp = Math.ceil((crowd.maxHp?.[s] ?? troopOf(floor.battle, crowd, s).hp) - 1e-6);
-    return { soldier: s, bx: boardX(frame, x), by: boardY(frame, z), state, name: prefab?.name ?? 'Soldier', maxHp, rarity: prefab?.rarity ?? 'common' };
+    return { soldier: s, bx: boardX(frame, x), by: boardY(frame, z), state, name: prefab?.name ?? 'Soldier', maxHp, rarity: prefab?.rarity ?? 'common', prefab: p };
   });
   const sizes = hpSizes(dots.map((d) => d.maxHp));
   return dots.map((d, i): MapSoldier => ({ ...d, size: sizes[i]! }));
@@ -132,4 +135,44 @@ export function spreadMapSoldiers(soldiers: readonly MapSoldier[], gap: number):
     });
   }
   return out;
+}
+
+/**
+ * The status line over watching traitor `me`'s map while it may choose (null otherwise): what it will take over (the Soldier it chose, its type's
+ * nearest, or any) and the seconds until that is locked in (`delver.traitor.lockSeconds` before the takeover, when the map closes and the
+ * camera flies there), or that it is looking for one.
+ */
+export function traitorPickStatus(match: MatchState, me: number, tuning: TuningData): string | null {
+  const pick = traitorSoldierPick(match, me, tuning);
+  const j = traitorOf(match.config, me);
+  const record = j >= 0 ? match.delver?.traitors?.[j] : undefined;
+  if (!pick || !record) return null;
+  const floor = arenaTuning(tuning, match.duel.arena);
+  const crowd = match.duel.crowd!;
+  const typeName = record.prefab === undefined ? undefined : floor.delver.troops[record.prefab]?.name;
+  let what: string;
+  if (pick.chosen >= 0 && !pick.seen) {
+    const hp = Math.ceil((crowd.maxHp?.[pick.chosen] ?? troopOf(floor.battle, crowd, pick.chosen).hp) - 1e-6);
+    what = `${floor.delver.troops[soldierPrefab(floor.battle, crowd, pick.chosen)]?.name ?? 'Soldier'} · ${hp} HP`;
+  } else what = typeName ? `the nearest ${typeName}${pick.seen ? ' (yours was seen)' : ''}` : 'any Soldier';
+  const lockAt = record.next - secondsToTicks(floor.delver.traitor.lockSeconds);
+  const tick = match.duel.tick;
+  if (tick >= record.next) return `Your pick: ${what} · looking for one out of sight…`;
+  return `Your pick: ${what} · locks in ${Math.max(1, Math.ceil((lockAt - tick) * TICK_SECONDS))} s`;
+}
+
+/** A type chip on a watching traitor's map: a type card's key, value (Intent `troop`; -1 for Any), name, Soldiers left, whether chosen, its Troop Rarity. */
+export interface MapTypeChip {
+  readonly key: string;
+  readonly troop: number;
+  readonly name: string;
+  readonly left: number;
+  readonly chosen: boolean;
+  readonly rarity?: TroopRarity;
+}
+
+/** What a watching traitor's map shows over its Soldiers while it may choose: its status line (`traitorPickStatus`) and the type chips. */
+export interface MapPicking {
+  readonly status: string;
+  readonly types: readonly MapTypeChip[];
 }

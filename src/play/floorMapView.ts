@@ -6,7 +6,7 @@ import type { MatchState } from '../sim';
 import { TROOP_RARITIES, type TroopRarity, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { delverMapFrame, delverMapLayout, delverMapStatus, viewReveal, type DelverMapLayout } from './floorMap';
-import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapSoldier } from './traitorMap';
+import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking, type MapSoldier } from './traitorMap';
 import { LAVA_MAP_COLOUR } from '../render/delverLava';
 import { markLabel } from '../render/delverMapMarks';
 import { ALLY, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
@@ -24,6 +24,13 @@ export const FLOOR_MAP_CSS = `
 .floor-map-board.delver canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .floor-map-hint { font-size: 1.2rem; opacity: 0.7; }
 .floor-map-board.picking { cursor: crosshair; }
+.floor-map-status { font-size: 1.3rem; color: #e8c547; text-shadow: var(--px) var(--px) 0 #000; }
+.floor-map-status[hidden], .floor-map-types[hidden] { display: none; }
+.floor-map-types { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; max-width: min(46rem, 94vw); }
+.floor-map-type { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; font-size: 1.05rem; cursor: pointer; padding: 0.1rem 0.45rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
+.floor-map-type b { font-weight: 400; opacity: 0.7; }
+.floor-map-type.chosen { border-color: #e8c547; color: #e8c547; }
+.floor-map-type.none { opacity: 0.45; }
 .floor-map-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 1rem; font-size: 1.1rem; opacity: 0.85; }
 .floor-map-legend[hidden] { display: none; }
 .floor-map-legend span { display: inline-flex; align-items: center; gap: 0.2rem; }
@@ -55,6 +62,13 @@ export class FloorMapView {
   private clicked: number | undefined;
   /** A watching traitor clicked one of its Soldiers on the map: choose it to take over next (Intent `soldier`). */
   onSoldier: (soldier: number) => void = () => undefined;
+  /** A watching traitor clicked a type chip: choose that type (Intent `troop`; -1 for Any). */
+  onType: (troop: number) => void = () => undefined;
+  /** A watching traitor's status line and type chips (`setPicking`), and what the chips were built for. */
+  private readonly status = document.createElement('div');
+  private readonly types = document.createElement('div');
+  private picking: MapPicking | null = null;
+  private typesBuilt = '';
 
   constructor() {
     this.el.id = 'floor-map';
@@ -66,8 +80,14 @@ export class FloorMapView {
     this.hint.textContent = CLOSE_HINT;
     this.soldierLayer.width = this.soldierLayer.height = DELVER_MAP_PIXELS;
     this.legend.hidden = true;
-    this.el.append(this.title, this.board, this.legend, this.hint);
+    this.status.className = 'floor-map-status';
+    this.status.hidden = true;
+    this.types.className = 'floor-map-types';
+    this.types.hidden = true;
+    this.el.append(this.title, this.status, this.types, this.board, this.legend, this.hint);
     this.el.addEventListener('click', (e) => {
+      // A type chip chooses a type (its own handler); never closes the map.
+      if (this.types.contains(e.target as Node)) return;
       // A watching traitor's click on the board picks a Soldier; it never closes the map.
       if (this.soldiers.length > 0 && this.board.contains(e.target as Node)) return this.clickBoard(e);
       this.onClose();
@@ -89,6 +109,41 @@ export class FloorMapView {
 
   setOpen(open: boolean): void {
     this.el.hidden = !open;
+  }
+
+  /**
+   * A watching traitor's choosing, while it may choose (null: none): the status line over the map (what it will take over, and when that is
+   * locked in) and the type chips; a chosen type dims the other types' dots.
+   */
+  setPicking(picking: MapPicking | null): void {
+    this.picking = picking;
+    this.status.hidden = this.types.hidden = picking === null;
+    if (!picking) return;
+    if (this.status.textContent !== picking.status) this.status.textContent = picking.status;
+    const key = JSON.stringify(picking.types);
+    if (key === this.typesBuilt) return;
+    this.typesBuilt = key;
+    this.types.replaceChildren(
+      ...picking.types.map((t) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `floor-map-type${t.chosen ? ' chosen' : ''}${t.left === 0 ? ' none' : ''}`;
+        const key = document.createElement('b');
+        key.textContent = t.key;
+        chip.append(key);
+        if (t.rarity) {
+          const dot = document.createElement('span');
+          dot.className = 'floor-map-dot';
+          dot.style.width = dot.style.height = '0.6rem';
+          dot.style.background = RARITY_DOT[t.rarity];
+          dot.style.borderColor = INK;
+          chip.append(dot);
+        }
+        chip.append(t.name);
+        chip.addEventListener('click', () => this.onType(t.troop));
+        return chip;
+      }),
+    );
   }
 
   /** Redraw from the Match if it is open and what it shows changed. Outside a Run there is no map. */
@@ -116,10 +171,11 @@ export class FloorMapView {
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
     if (picking && this.soldierLayer.parentElement !== this.board) this.board.append(this.soldierLayer);
     this.soldierLayer.hidden = !picking;
-    const key = JSON.stringify(this.soldiers.map((m) => [m.soldier, Math.round(m.bx * DELVER_MAP_PIXELS), Math.round(m.by * DELVER_MAP_PIXELS), m.state, m.rarity, m.size]));
+    const focus = this.picking?.types.find((t) => t.chosen)?.troop ?? -1;
+    const key = JSON.stringify([focus, this.soldiers.map((m) => [m.soldier, Math.round(m.bx * DELVER_MAP_PIXELS), Math.round(m.by * DELVER_MAP_PIXELS), m.state, m.rarity, m.size])]);
     if (key === this.soldiersDrawn) return;
     this.soldiersDrawn = key;
-    paintSoldiers(this.soldierLayer, this.soldiers);
+    paintSoldiers(this.soldierLayer, this.soldiers, focus);
   }
 
   /** The clickable Soldier under the pointer of `e` on the board, or -1. */
@@ -175,9 +231,10 @@ const HOLLOW = '#ead9b0';
 
 /**
  * A watching traitor's Soldiers painted on `canvas` (cleared first): square ink-outlined dots, coloured by Troop Rarity and sized by max HP;
- * filled where it may take one, hollow (and faint) where it may not now; the chosen one last, ringed in gold.
+ * filled where it may take one, hollow (and faint) where it may not now, faint too when not of the type chosen (`focus`, -1: none); the chosen
+ * one last, ringed in gold.
  */
-function paintSoldiers(canvas: HTMLCanvasElement, soldiers: readonly MapSoldier[]): void {
+function paintSoldiers(canvas: HTMLCanvasElement, soldiers: readonly MapSoldier[], focus = -1): void {
   const g = canvas.getContext('2d');
   if (!g) return;
   const n = canvas.width;
@@ -189,7 +246,9 @@ function paintSoldiers(canvas: HTMLCanvasElement, soldiers: readonly MapSoldier[
     const hollow = m.state === 'seen' || m.state === 'lost';
     const x = Math.round(m.bx * n);
     const y = Math.round(m.by * n);
-    g.globalAlpha = hollow ? 0.7 : 1;
+    // A type chosen (`focus`): the other types' dots faint, the chosen Soldier's never.
+    const other = focus >= 0 && m.prefab !== focus && m.state !== 'chosen';
+    g.globalAlpha = (hollow ? 0.7 : 1) * (other ? 0.35 : 1);
     g.fillStyle = INK;
     g.fillRect(x - half - 1, y - half - 1, 2 * half + 3, 2 * half + 3);
     g.fillStyle = fill;

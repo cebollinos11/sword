@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { createMatch, IDLE_INTENT, secondsToTicks, stepMatch, TICK_SECONDS, type MatchState } from '../sim';
 import { traitorCards, traitorLockIn } from './traitorChoice';
-import { hpSizes, pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapSoldier } from './traitorMap';
+import { hpSizes, pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, traitorPickStatus, type MapSoldier } from './traitorMap';
 import { cardKey } from './troopChoice';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { floorOf } from '../sim/delver';
@@ -19,10 +19,10 @@ const plan = floorOf(tuning, m.arena)!.plan;
 describe("a Delver traitor's Soldiers on the Floor Map", () => {
   it('picks the nearest clickable dot within the radius, never a faint one', () => {
     const dots: MapSoldier[] = [
-      { soldier: 4, bx: 0.5, by: 0.5, state: 'free', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
-      { soldier: 9, bx: 0.52, by: 0.5, state: 'seen', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
-      { soldier: 2, bx: 0.6, by: 0.5, state: 'chosen', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
-      { soldier: 7, bx: 0.3, by: 0.3, state: 'lost', name: 'A', maxHp: 1, rarity: 'common', size: 1 },
+      { soldier: 4, bx: 0.5, by: 0.5, state: 'free', name: 'A', maxHp: 1, rarity: 'common', size: 1, prefab: 0 },
+      { soldier: 9, bx: 0.52, by: 0.5, state: 'seen', name: 'A', maxHp: 1, rarity: 'common', size: 1, prefab: 0 },
+      { soldier: 2, bx: 0.6, by: 0.5, state: 'chosen', name: 'A', maxHp: 1, rarity: 'common', size: 1, prefab: 0 },
+      { soldier: 7, bx: 0.3, by: 0.3, state: 'lost', name: 'A', maxHp: 1, rarity: 'common', size: 1, prefab: 0 },
     ];
     expect(pickMapSoldier(dots, 0.515, 0.5, 0.04)).toBe(4);
     expect(pickMapSoldier(dots, 0.59, 0.5, 0.04)).toBe(2);
@@ -40,7 +40,7 @@ describe("a Delver traitor's Soldiers on the Floor Map", () => {
   });
 
   it('spreads each group of close dots into a grid round its centre, each at least the gap apart; a lone dot stays', () => {
-    const dot = (soldier: number, bx: number, by: number): MapSoldier => ({ soldier, bx, by, state: 'free', name: 'A', maxHp: 1, rarity: 'common', size: 1 });
+    const dot = (soldier: number, bx: number, by: number): MapSoldier => ({ soldier, bx, by, state: 'free', name: 'A', maxHp: 1, rarity: 'common', size: 1, prefab: 0 });
     const gap = 0.04;
     // Five stacked on one spot (and one joined through a neighbour), and one alone.
     const dots = [dot(5, 0.5, 0.5), dot(1, 0.5, 0.5), dot(3, 0.501, 0.5), dot(4, 0.5, 0.501), dot(2, 0.52, 0.5), dot(9, 0.1, 0.1)];
@@ -126,6 +126,24 @@ describe("a Delver traitor's choice of what it comes back as", () => {
     const lock = m.delver!.traitors![0]!.next - secondsToTicks(0.5);
     while (m.duel.tick < lock) m = step(m);
     expect(traitorMapSoldiers(m, 2, short, frame)).toEqual([]);
+  });
+
+  it('tells the traitor on its map what it will take over and when that locks in; nothing once locked in, nothing to the party', () => {
+    const at = (x: MatchState, soldier?: number, troop?: number) =>
+      stepMatch(x, x.duel.fighters.map((_, i) => (i === 2 ? { ...IDLE_INTENT, ...(soldier === undefined ? {} : { soldier }), ...(troop === undefined ? {} : { troop }) } : IDLE_INTENT)), short);
+    expect(traitorPickStatus(start, 0, short)).toBeNull();
+    const lockAt = start.delver!.traitors![0]!.next - secondsToTicks(0.5);
+    const secs = (x: MatchState) => Math.max(1, Math.ceil((lockAt - x.duel.tick) * TICK_SECONDS));
+    expect(traitorPickStatus(start, 2, short)).toBe(`Your pick: any Soldier · locks in ${secs(start)} s`);
+    const types = traitorCards(start, 2, short)!.slice(0, -1);
+    let m = at(start, undefined, types[0]!.troop);
+    expect(traitorPickStatus(m, 2, short)).toBe(`Your pick: the nearest ${types[0]!.name} · locks in ${secs(m)} s`);
+    const plan = floorOf(short, m.arena)!.plan;
+    const dot = traitorMapSoldiers(m, 2, short, delverMapFrame(plan, viewReveal(m, plan, 2))!).find((d) => d.state === 'free')!;
+    m = at(m, dot.soldier);
+    expect(traitorPickStatus(m, 2, short)).toBe(`Your pick: ${dot.name} · ${dot.maxHp} HP · locks in ${secs(m)} s`);
+    while (m.duel.tick < lockAt) m = step(m);
+    expect(traitorPickStatus(m, 2, short)).toBeNull();
   });
 
   it("offers its Floor's enemy types and Any, to the traitor only, until its Soldier is locked in", () => {

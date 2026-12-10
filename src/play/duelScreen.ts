@@ -268,7 +268,7 @@ export class DuelScreen implements MatchScreen {
       // In a Run, a watcher follows one living party Fighter, the next once it falls, orbiting it (turned with the mouse).
       const followed = floor ? floor.follow(spectating, curr, me) : -1;
       // A watching traitor: the cards to choose the enemy type it comes back as, then the Soldier it will take, marked, the camera on it.
-      if (traitor && !this.traitorChoice) this.traitorChoice = new TraitorChoice(shell.container, renderer.scene, (troop) => local.askTroop(troop), (prefab) => floor?.portrait(prefab), () => hud.openMap());
+      if (traitor && !this.traitorChoice) this.traitorChoice = new TraitorChoice(shell.container, renderer.scene, (troop) => local.askTroop(troop), (prefab) => floor?.portrait(prefab), { open: () => hud.openMap(), close: () => hud.closeMap(), map: hud.map });
       // A watching traitor picks the very Soldier it takes over next on the Floor Map.
       if (traitor) hud.map.onSoldier = (soldier) => local.askSoldier(soldier);
       const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, frozen ? 0 : elapsed, renderer.camera, yaw, renderer.collider) ?? false;
