@@ -348,7 +348,7 @@ export class Hud {
     container: HTMLElement,
     private readonly tuning: TuningData,
     onMenu: () => void,
-    onMap: () => void = () => undefined,
+    private readonly onMap: () => void = () => undefined,
   ) {
     ensurePlayStyles();
     this.root.className = 'hud';
@@ -410,6 +410,16 @@ export class Hud {
     this.built = '';
     this.results.hidden = true;
     this.root.hidden = false;
+  }
+
+  /** Open the Floor map as its button does (a Delver traitor's line under its cards), unless it is open. */
+  openMap(): void {
+    if (!this.map.open) this.onMap();
+  }
+
+  /** Close the Floor map as its button does (the mouse locked again), if it is open. */
+  closeMap(): void {
+    if (this.map.open) this.onMap();
   }
 
   /** Show the Floor map, or hide it; it shows only in a Run. Returns whether it is open. */

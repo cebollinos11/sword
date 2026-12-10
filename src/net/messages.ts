@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 49: a Delver traitor takes the nearest Soldier of its type not in combat. */
-export const PROTOCOL_VERSION = 49;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 51: each choosing window preselects a Delver traitor's Soldier (`TraitorState.preselected`). */
+export const PROTOCOL_VERSION = 51;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -361,6 +361,7 @@ function intent(x: unknown, path: string): Intent {
   for (const key of INTENT_REFS) v.optional(o[key], v.at(path, key), inventoryRef);
   v.optional(o.buy, v.at(path, 'buy'), slot);
   v.optional(o.troop, v.at(path, 'troop'), (t, p) => v.int(t, p));
+  v.optional(o.soldier, v.at(path, 'soldier'), (t, p) => v.int(t, p, -1));
   return o as unknown as Intent;
 }
 function stream(x: unknown, path: string): { player: number } {
@@ -1167,6 +1168,8 @@ function traitorRecords(x: unknown, path: string, seats: unknown): void {
     // The enemy type it chose (a Prefab of `delver.troops`) and the Soldier locked in for its next takeover (-1: none to be had).
     v.optional(o.prefab, v.at(p, 'prefab'), (t, q) => v.int(t, q, 0, MAX_FLOOR_TROOPS - 1));
     v.optional(o.target, v.at(p, 'target'), (t, q) => v.int(t, q, -1));
+    v.optional(o.chosen, v.at(p, 'chosen'), (t, q) => v.int(t, q, 0));
+    trueIfThere(o.preselected, v.at(p, 'preselected'));
     trueIfThere(o.away, v.at(p, 'away'));
   });
   v.length(list, path, n, n);
