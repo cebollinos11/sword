@@ -1,0 +1,57 @@
+{
+  "name": "Fall",
+  "duration": 0.3,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.3,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.115,
+          "y": 1.057,
+          "z": 0.381
+        },
+        "rotation": {
+          "x": -53.9,
+          "y": 59,
+          "z": -50
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": 0.045,
+          "y": 0.943,
+          "z": 0.339
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 8
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.72,
+        "z": -0.04
+      },
+      "leftFoot": {
+        "x": -0.14,
+        "z": 0.18
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.06
+      }
+    }
+  ]
+}
