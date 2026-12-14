@@ -1120,16 +1120,19 @@ describe('AI Controller: Sheathe and Draw', { timeout: 60_000 }, () => {
 });
 
 describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => {
+  // mistakeRate is the one shared knob the new tiers set apart: each blocks (and plays) sloppier than its old twin.
   const ladder = [
-    ['Easy', 'Beginner', 0.4],
-    ['Normal', 'Skilled', 0.7],
-    ['Hard', 'Expert', 0.9],
+    ['Easy', 'Beginner', 0.4, 0.5],
+    ['Normal', 'Skilled', 0.7, 0.35],
+    ['Hard', 'Expert', 0.9, 0.15],
   ] as const;
 
   it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder', () => {
-    for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, ...rest } = aiDifficulty(repo, tier);
-      expect(rest, tier).toEqual(aiDifficulty(repo, old));
+    for (const [old, tier, knob, mistakeRate] of ladder) {
+      const { mistakeRate: mistakes, lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, ...rest } = aiDifficulty(repo, tier);
+      const { mistakeRate: _m, ...twin } = aiDifficulty(repo, old);
+      expect(rest, tier).toEqual(twin);
+      expect(mistakes, tier).toBe(mistakeRate);
       expect(pressAhead, tier).toBe(1);
       expect([lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork], tier).toEqual([knob, knob, knob, knob, knob]);
     }
@@ -1431,7 +1434,8 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
       let n = 0;
       for (let seed = 1; seed <= 8; seed++) {
         const start = createMatch(repo, { bestOf: 1, seed, arena: 'library', teams: [0, 0, 1] });
-        const skilled = { ...aiDifficulty(repo, 'Skilled'), ...NO_FEEL };
+        // Normal's mistakeRate: Skilled's own 0.35 swings wild often enough to clip a teammate now and then, which is not what this checks.
+        const skilled = { ...aiDifficulty(repo, 'Skilled'), ...NO_FEEL, mistakeRate: aiDifficulty(repo, 'Normal').mistakeRate };
         const ais = [createAiController(repo, { ...skilled, teamwork }), createAiController(repo, { ...skilled, teamwork }), createAiController(repo, { ...skilled, teamwork: 0 })];
         for (const m of runMatch(repo, start, ais, 4000).matches) n += m.duel.events.filter((e) => e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2).length;
       }
@@ -1768,8 +1772,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
     const expert = { ...aiDifficulty(repo, 'Expert'), rhythm: 1, reactionJitter: 1, humanMistakes: 1, idleLife: 1, jumpStep: 1, closeFootwork: 0 };
     const ai = createAiController(repo, expert, 'Tricky');
     const script = scriptedController(Array.from({ length: 12 }, () => [...wait(40), ...attack('Left', 20)]).flat());
-    // Seed 2: with Hit-stop's pacing, seed 6 no longer brings all three about at once.
-    let s = createInitialState(repo, 2, duelPlacements(1.8));
+    // Seed 4: with Hit-stop's pacing and Expert's mistakeRate at 0.15, earlier seeds no longer bring all three about at once.
+    let s = createInitialState(repo, 4, duelPlacements(1.8));
     let saved: unknown = null;
     for (let t = 0; t < 600 && saved === null; t++) {
       s = runControllers(repo, s, [script, ai], 1).final;
