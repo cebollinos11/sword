@@ -1,5 +1,5 @@
 import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
-import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, kickTimings, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, launchDagger } from './dagger';
@@ -123,7 +123,7 @@ export function standingFighter(
 /** Share of `fighter.walkSpeed` a blocked attacker keeps while it recoils (its Stagger is `Blocked`). */
 const RECOIL_WALK_FACTOR = 0.5;
 
-/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping or knocked-down Fighter is committed: it cannot walk (it can still turn, unless kicking or backflipping). */
+/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping or knocked-down Fighter is committed: it cannot walk (it can still turn, unless backflipping; a kicker only at first, ever slower: `kickAim`). */
 const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip';
 
 /** A Fighter whose Action leaves it no say over its facing, pitch or crouch: Staggered, knocked down or backflipping. */
@@ -174,19 +174,28 @@ function wrapYaw(a: number): number {
 }
 
 /**
+ * The share of `fighter.turnSpeed` a kicking Fighter can still turn at this Tick (its aim): `kick.aimTurnFactor` on the Kick's first Tick,
+ * fading evenly to nothing by the end of Wind-up, so a Kick can be steered as it chambers but the leg sweeps where it was aimed.
+ */
+function kickAim(f: FighterState, tuning: TuningData): number {
+  const tick = f.action.kind === 'Kick' ? f.motion.tick : 0;
+  const { windUpEnd } = kickTimings(tuning, f.weapon);
+  return tuning.kick.aimTurnFactor * Math.max(0, 1 - tick / windUpEnd);
+}
+
+/**
  * The Fighter's facing after this Tick: it turns toward `intent.face` the
  * shorter way round, at most `fighter.turnSpeed` degrees per second, and lands
  * exactly on it. A Staggered Fighter cannot act, so it cannot turn either,
- * a kicking Fighter holds the facing it started the Kick with, and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
+ * a kicking Fighter turns ever slower as its Kick goes on (`kickAim`), and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
  */
 function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action): number {
   // A Whirlwind's Spin turns the body a full turn per turn about its heading (and Recovery's entering Tick closes the last one exactly on it).
   if (action.kind === 'Whirlwind' && action.heading !== undefined && (action.phase === 'Spin' || (action.phase === 'Recovery' && action.ticks === 0))) return spinFacing(action, tuning);
-  // A Kick is aimed when it starts: the body holds its facing from the Kick's first Tick to its last (it can still look up and down).
-  if (action.kind === 'Kick') return f.facing;
   const face = intent.face ?? null; // tolerate Intents built before `face` existed
   if (face === null || helpless(f)) return f.facing;
-  const maxStep = (tuning.fighter.turnSpeed * Math.PI * TICK_SECONDS) / 180;
+  const maxStep = (tuning.fighter.turnSpeed * Math.PI * TICK_SECONDS) / 180 * (action.kind === 'Kick' ? kickAim(f, tuning) : 1);
+  if (maxStep <= 0) return f.facing;
   const delta = wrapYaw(face - f.facing);
   if (Math.abs(delta) <= maxStep) return wrapYaw(face);
   return wrapYaw(f.facing + Math.sign(delta) * maxStep);

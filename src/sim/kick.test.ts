@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { createInitialState, fighterPose, hashValue, IDLE_INTENT, kickTimings, step, type Intent, type SimState } from './index';
+import { createInitialState, fighterPose, hashValue, IDLE_INTENT, kickTimings, step, TICK_RATE, type Intent, type SimState } from './index';
 
 const tuning = loadTuningData();
 const timings = kickTimings(tuning, Object.keys(tuning.weapons)[0]!);
@@ -68,18 +68,33 @@ describe('Kick Action', () => {
     expect(s.tick - start).toBe(timings.end - (timings.windUpEnd + 3) + 1);
   });
 
-  it('commits the Fighter: it cannot walk, turn, Block, Attack or Jump, but can look up and down', () => {
+  it('commits the Fighter: it cannot walk, Block, Attack or Jump, but can look up and down', () => {
     let s = tick(fresh(), { kick: true, face: 1 });
     const at = kicker(s).position;
-    const facing = kicker(s).facing;
     s = ticks(s, 10, { move: { x: 1, z: 1 }, attack: true, block: true, direction: 'Left', face: 1, pitch: 0.3 });
     expect(kicker(s).action.kind).toBe('Kick');
     expect(kicker(s).position).toEqual(at);
-    expect(kicker(s).facing).toBe(facing);
     expect(kicker(s).pitch).toBeGreaterThan(0);
     s = ticks(s, 5, { jump: true, attack: true, direction: 'Thrust' });
     expect(kicker(s).air).toBeUndefined();
     expect(kicker(s).action.kind).toBe('Kick');
+  });
+
+  it('can be aimed as it starts, ever slower, and not at all once the leg sweeps (from Release on)', () => {
+    const maxStep = (tuning.fighter.turnSpeed * Math.PI) / 180 / TICK_RATE;
+    let s = tick(fresh(), { kick: true });
+    const turns: { phase: string; by: number }[] = [];
+    while (kicking(s)) {
+      const before = kicker(s);
+      s = tick(s, { face: before.facing + 1 });
+      if (kicking(s) && before.action.kind === 'Kick') turns.push({ phase: before.action.phase, by: kicker(s).facing - before.facing });
+    }
+    const windUp = turns.filter((t) => t.phase === 'Wind-up').map((t) => t.by);
+    expect(windUp.length).toBeGreaterThan(3);
+    expect(windUp[0]!).toBeGreaterThan(0);
+    expect(windUp[0]!).toBeLessThanOrEqual(maxStep * tuning.kick.aimTurnFactor + 1e-9);
+    for (let i = 1; i < windUp.length; i++) expect(windUp[i]!).toBeLessThanOrEqual(windUp[i - 1]! + 1e-12);
+    expect(turns.filter((t) => t.phase !== 'Wind-up').every((t) => t.by === 0)).toBe(true);
   });
 
   it('cannot be cancelled: pressing Block and Attack does not shorten it', () => {

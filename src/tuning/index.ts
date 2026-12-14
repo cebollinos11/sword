@@ -219,6 +219,8 @@ export interface KickTuning {
   readonly lungeDistance: number;
   /** Ticks that step forward (`lungeDistance`) takes, easing to a stop. */
   readonly lungeTicks: number;
+  /** Share of `fighter.turnSpeed` a Fighter can still turn at on a Kick's first Tick; it fades evenly to 0 by the end of Wind-up (0: a Kick is aimed only as it starts). */
+  readonly aimTurnFactor: number;
 }
 
 /**
@@ -1001,6 +1003,7 @@ function parseKick(raw: unknown): KickTuning {
     carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
     lungeDistance: nonNegativeNumber(k, 'lungeDistance', 'kick'),
     lungeTicks: wholeTicks(k, 'lungeTicks', 'kick'),
+    aimTurnFactor: fraction(k, 'aimTurnFactor', 'kick'),
   };
 }
 

@@ -1207,10 +1207,12 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
   });
 
   it('every Style in Tuning Data plays differently from Balanced, and an unknown Style is refused', () => {
-    const play = (style: string) => {
-      const ais = [createAiController(repo, 'Skilled', style), createAiController(repo, 'Skilled', style)];
-      return hashValue(runMatch(repo, createMatch(repo, { bestOf: 1, seed: 21 }), ais, 1500).final);
-    };
+    // Two seeds: a Style whose habit a single fight never calls on (a Chambermaster never offered a Chamber) plays it exactly as Balanced does.
+    const play = (style: string) =>
+      [21, 22].map((seed) => {
+        const ais = [createAiController(repo, 'Skilled', style), createAiController(repo, 'Skilled', style)];
+        return hashValue(runMatch(repo, createMatch(repo, { bestOf: 1, seed }), ais, 1500).final);
+      }).join();
     const balanced = play('Balanced');
     for (const style of Object.keys(repo.ai.styles).filter((s) => s !== 'Balanced')) expect(play(style), style).not.toBe(balanced);
     expect(() => createAiController(repo, 'Skilled', 'Sneaky')).toThrow(/Unknown AI Style/);

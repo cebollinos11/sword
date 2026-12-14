@@ -13,5 +13,6 @@
   "carryFactor": 1,
   "carrySlideTicks": 30,
   "lungeDistance": 0.5,
-  "lungeTicks": 30
+  "lungeTicks": 30,
+  "aimTurnFactor": 1
 }
