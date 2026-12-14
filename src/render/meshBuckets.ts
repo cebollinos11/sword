@@ -109,6 +109,17 @@ export class MeshBuckets {
     return n;
   }
 
+  /** Every triangle laid so far, over every material, as corners (x, y, z each): 9 numbers a triangle. */
+  positions(): Float32Array {
+    const out = new Float32Array(this.triangles * 9);
+    let at = 0;
+    for (const b of this.buckets.values()) {
+      out.set(b.positions, at);
+      at += b.positions.length;
+    }
+    return out;
+  }
+
   /** One mesh per material, in the order the materials were first used, each named as its material. */
   meshes(): THREE.Mesh[] {
     return [...this.buckets.values()]

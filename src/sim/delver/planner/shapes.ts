@@ -1,10 +1,11 @@
 /**
- * `planFloor`'s step 7c (docs/plans/delver.md, Stage 7b): each plain Hall's shape (notches or a ring's core) and its pillars.
+ * `planFloor`'s step 7c (docs/plans/delver.md, Stage 7b): each plain Hall's shape (notches or a ring's core) and its pillars; free Brushes, Stage 6
+ * (docs/plans/free-brushes.md): the pillars' shape (square, octagon or diamond), or cover pieces in their place.
  */
 import type { Rect } from '../../../map/source';
-import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, DOOR_LANE, DOOR_SIDE, GRID_STEP, MARKER_KEEP, NOTCH_MIN, PILLARS_MIN, PILLAR_HALF, RING_BAND, WALL_GAP } from '../dims';
+import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, GRID_STEP, MARKER_KEEP, NOTCH_MIN, PILLARS_MIN, PILLAR_HALF, RING_BAND, WALL_GAP } from '../dims';
 import { apartBy, ev, type Pt } from '../geometry';
-import type { HallShape, PillarLayout } from '../plan';
+import type { DelverCover, HallShape, PillarLayout, PillarShape } from '../plan';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
 
@@ -13,7 +14,7 @@ import { SALT } from './salt';
  * gallery, a feature (a split, a pit or a dais) or lava is neither shaped nor pillared. A shape is cut out of the Hall's rect by solids: notches in its corners (L, T, cross) or a core (ring).
  */
 export function shapeHalls(b: FloorBuilder): void {
-  const { t, halls, galleryOf, featureOf, lavaOf, cageOf, half, pick, byWeight } = b;
+  const { t, tier, halls, galleryOf, featureOf, lavaOf, cageOf, half, pick, byWeight, hy } = b;
   const n = halls.length;
   b.hallShape = new Array<HallShape>(n).fill('rect');
   const hallShape = b.hallShape;
@@ -23,6 +24,13 @@ export function shapeHalls(b: FloorBuilder): void {
   const hallPillars = b.hallPillars;
   b.hallLayout = new Array<PillarLayout | undefined>(n).fill(undefined);
   const hallLayout = b.hallLayout;
+  b.hallPillarShape = new Array<Exclude<PillarShape, 'square'> | undefined>(n).fill(undefined);
+  b.hallCover = new Array<DelverCover[] | undefined>(n).fill(undefined);
+  /** A per-tier list's entry for this Floor's tier (the last for the tiers after it). */
+  const ofTier = (l: readonly number[]): number => l[Math.min(tier, l.length) - 1]!;
+  const cover = t.pillars.cover;
+  const coverPercent = cover ? ofTier(cover.percent) : 0;
+  const shapeWeights = t.pillars.shapes ? [ofTier(t.pillars.shapes.square), ofTier(t.pillars.shapes.octagon), ofTier(t.pillars.shapes.diamond)] : null;
   // A corner's two sides (n 0, e 1, s 2, w 3) in corner order NE, SE, SW, NW; a T's side (n, e, s, w) notches the two corners that share it.
   const CORNER_SIDES = [[0, 1], [2, 1], [2, 3], [0, 3]] as const;
   const T_CORNERS = [[0, 3], [0, 1], [1, 2], [2, 3]] as const;
@@ -106,7 +114,9 @@ export function shapeHalls(b: FloorBuilder): void {
 
     // Pillars: a Hall of shape rect, L, T or cross.
     if (shape === 'ring' || pick(h, SALT.pillars, 100) >= t.pillars.percent) return;
-    const layout: PillarLayout = (['colonnade', 'grid'] as const)[byWeight(h, SALT.pillarLayout, [t.pillars.weights.colonnade, t.pillars.weights.grid])]!;
+    // Cover (Stage 6) stands on the grid's spots in place of pillars; no pick is made when the tier has none.
+    const covered = coverPercent > 0 && pick(h, SALT.cover, 100) < coverPercent;
+    const layout: PillarLayout = covered ? 'cover' : (['colonnade', 'grid'] as const)[byWeight(h, SALT.pillarLayout, [t.pillars.weights.colonnade, t.pillars.weights.grid])]!;
     const cx = hall.cx;
     const cz = hall.cz;
     const centres: Pt[] = [];
@@ -130,19 +140,39 @@ export function shapeHalls(b: FloorBuilder): void {
       for (let c = ev(cz) - GRID_STEP * Math.ceil((hd + GRID_STEP) / GRID_STEP); c <= r.z1; c += GRID_STEP) if (c - PILLAR_HALF >= r.z0 + WALL_GAP && c + PILLAR_HALF <= r.z1 - WALL_GAP) zs.push(c);
       for (const z of zs) for (const x of xs) centres.push({ x, z });
     }
+    // A cover piece's spot is its grid spot 1 m along z (an even x, an odd z: its line keeps off the dots); its square is `COVER_HALF` round it.
+    const hs = layout === 'cover' ? COVER_HALF : PILLAR_HALF;
+    const spots = layout === 'cover' ? centres.map((c) => ({ x: c.x, z: c.z + 1 })) : centres;
     const keep: Rect = { x0: cx - MARKER_KEEP, z0: cz - MARKER_KEEP, x1: cx + MARKER_KEEP, z1: cz + MARKER_KEEP };
     const lanes: Rect[] = spans.map((sp) =>
       sp.d === 0 ? { x0: sp.lo, z0: r.z1 - DOOR_LANE, x1: sp.hi, z1: r.z1 }
       : sp.d === 2 ? { x0: sp.lo, z0: r.z0, x1: sp.hi, z1: r.z0 + DOOR_LANE }
       : sp.d === 1 ? { x0: r.x1 - DOOR_LANE, z0: sp.lo, x1: r.x1, z1: sp.hi }
       : { x0: r.x0, z0: sp.lo, x1: r.x0 + DOOR_LANE, z1: sp.hi });
-    const kept = centres
-      .map((c): Rect => ({ x0: c.x - PILLAR_HALF, z0: c.z - PILLAR_HALF, x1: c.x + PILLAR_HALF, z1: c.z + PILLAR_HALF }))
+    // Every square `WALL_GAP` inside the Hall's walls (a pillar's grid and colonnade spots already are), clear of the solids, the centre's square and the lanes.
+    const kept = spots
+      .map((c): Rect => ({ x0: c.x - hs, z0: c.z - hs, x1: c.x + hs, z1: c.z + hs }))
+      .filter((q) => q.x0 >= r.x0 + WALL_GAP && q.x1 <= r.x1 - WALL_GAP && q.z0 >= r.z0 + WALL_GAP && q.z1 <= r.z1 - WALL_GAP)
       .filter((q) => solids.every((so) => apartBy(q, so, WALL_GAP)) && apartBy(q, keep, 0) && lanes.every((ln) => apartBy(q, ln, 0)))
       .sort((a, b) => a.z0 - b.z0 || a.x0 - b.x0);
-    if (kept.length >= PILLARS_MIN) {
-      hallPillars[h] = kept;
-      hallLayout[h] = layout;
+    if (kept.length < PILLARS_MIN) return;
+    hallPillars[h] = kept;
+    hallLayout[h] = layout;
+    if (layout === 'cover') {
+      // Each piece on its square's diagonal: rising to the north-east (/) or the north-west (\), as a checkerboard over the grid turned by a pick, so
+      // neighbours lean apart; each waist high or tall by a pick of its own.
+      const flip = pick(h, SALT.coverTurn, 2);
+      const y = hy(h);
+      b.hallCover[h] = kept.map((q, k): DelverCover => {
+        const [sx, sz] = [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
+        const rise = (((Math.round((sx - ev(cx) + sz - 1 - ev(cz)) / GRID_STEP) + flip) % 2) + 2) % 2 === 0;
+        const top = y + (pick(h * 64 + k, SALT.coverHigh, 100) < cover!.highPercent ? COVER_HIGH : COVER_LOW);
+        return rise ? { a: { x: q.x0, z: q.z0 }, b: { x: q.x1, z: q.z1 }, top } : { a: { x: q.x0, z: q.z1 }, b: { x: q.x1, z: q.z0 }, top };
+      });
+    } else if (shapeWeights && shapeWeights[1]! + shapeWeights[2]! > 0) {
+      // The pillars' shape (Stage 6): no pick is made when the tier has only squares.
+      const shape = (['square', 'octagon', 'diamond'] as const)[byWeight(h, SALT.pillarShape, shapeWeights)]!;
+      if (shape !== 'square') b.hallPillarShape[h] = shape;
     }
   });
 }

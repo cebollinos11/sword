@@ -9,6 +9,8 @@ import { navMesh } from '../../sim';
 import { delverFloor, setPieceLines, setPieceOf, type DelverFloor, type DelverHall } from '../../sim/delver';
 import { isFloorName } from '../../sim/delver/source';
 import { mapModel } from '../../render/mapModel';
+import { cameraCheck, cameraIssues, cameraSummary } from '../../render/cameraCheck';
+import { floorCages } from '../../render/floorCages';
 import { checkMap, EDGE_KINDS, fieldClearance, issueBounds, type ClearanceNode, type MapChecks, type MapIssue } from '../checks';
 import type { Draft } from '../playtest';
 import { floorTargets, mapTargets, navIssues, probeRoutes, type NavIssue, type NavProbe } from '../navProbe';
@@ -96,12 +98,17 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
       list.appendChild(row);
     });
     // The AI's (navProbe.ts, navWalk.ts): the probe's while its overlays are on, the last walk's.
-    const ai = [...(overlays.navmesh || overlays.routes ? (probed?.of === c.source ? probed.issues : []) : []), ...(walked?.of === c.source ? walked.issues : [])];
-    if (!ai.length && !(walked?.of === c.source && walked.walk.done) && probed?.of !== c.source) return;
+    // And the camera check's (`cameraCheck.ts`), once run on this source.
+    const ai = [
+      ...(overlays.navmesh || overlays.routes ? (probed?.of === c.source ? probed.issues : []) : []),
+      ...(walked?.of === c.source ? walked.issues : []),
+      ...(cameraed?.of === c.source ? cameraed.issues : []),
+    ];
+    if (!ai.length && !(walked?.of === c.source && walked.walk.done) && probed?.of !== c.source && cameraed?.of !== c.source) return;
     const aiHead = document.createElement('div');
     aiHead.style.cssText = 'padding:4px 8px;font-weight:600;border-top:1px solid #333;border-bottom:1px solid #333';
     const aiCount = (v: NavIssue['severity']) => ai.filter((i) => i.severity === v).length;
-    aiHead.textContent = ai.length === 0 ? '✓ AI: no route or walk problem' : `AI: ${aiCount('error')} errors · ${aiCount('warning')} warnings · ${aiCount('note')} notes`;
+    aiHead.textContent = ai.length === 0 ? '✓ AI and camera: no problem' : `AI and camera: ${aiCount('error')} errors · ${aiCount('warning')} warnings · ${aiCount('note')} notes`;
     aiHead.style.color = aiCount('error') ? '#ff6b6b' : aiCount('warning') ? '#ffc04d' : '#7fdc8f';
     list.appendChild(aiHead);
     for (const issue of ai) {
@@ -238,6 +245,8 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
   let probed: { of: MapChecks['source']; probe: NavProbe; issues: NavIssue[] } | null = null;
   let walked: { of: MapChecks['source']; walk: AiWalk; issues: NavIssue[] } | null = null;
   let walkTimer = 0;
+  /** The camera check of a source's draft, and what it found. */
+  let cameraed: { of: MapChecks['source']; issues: NavIssue[] } | null = null;
   /** `?aiwalk=1`: walk the AI once the map asked for (a Floor's name, or any) is checked. */
   let walkWhenChecked: { name: string | null } | null = null;
   /** The start and targets on `c`'s draft: a Floor's Entrance spawn, Hall centres and markers; else Team 0's Base, the Objectives and Team 1's Base. */
@@ -313,6 +322,24 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
     };
     say('AI walk: starting…');
     walkTimer = window.setTimeout(chunk, 0);
+  };
+  /** The camera check (docs/plans/free-brushes.md, Stage 1b) over the AI's routes to every target: where the third-person camera clips. */
+  const checkCamera = () => {
+    const c = checks;
+    if (!c?.ok || !c.draft) return say('The camera is checked on a map Save accepts: fix the errors first');
+    const { start, targets } = aiTargets(c);
+    // A Floor's cages are drawn as bars, as in the game.
+    const cages = openFloor?.source.name === c.source.name ? floorCages(openFloor.plan) : new Set<string>();
+    say('Camera check: running…');
+    // A moment later, so the message shows before the check holds the page (about a second on a Floor).
+    window.setTimeout(() => {
+      if (checks !== c) return;
+      const t0 = performance.now();
+      const report = cameraCheck(tuning, c.source, c.draft!, start, targets, cages);
+      cameraed = { of: c.source, issues: cameraIssues(report) };
+      showIssues();
+      say(`Camera check: ${cameraSummary(report)}, in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+    }, 30);
   };
   const scheduleChecks = () => {
     if (checks?.source === session.source) return;
@@ -393,6 +420,7 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
     checksFolder.addBinding(ui, 'walkSheathed', { label: 'walk Sheathed (run)' });
     checksFolder.addBinding(ui, 'walkOnly', { label: 'walk only (no Jumps)' });
     checksFolder.addButton({ title: 'Walk the AI (every target)' }).on('click', walkAi);
+    checksFolder.addButton({ title: 'Check the camera' }).on('click', checkCamera);
     checksFolder.addBinding(ui, 'cost', { readonly: true, multiline: true, rows: 5, label: 'cost' });
     checksFolder.addButton({ title: 'Measure navmesh build' }).on('click', measureNavmesh);
     // Stage 7f: the opened Delver Floor's set pieces (Hall, kind, rise or base and turn, arms), and each framed in turn in both views.

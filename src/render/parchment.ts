@@ -250,3 +250,13 @@ export function paintArrow(g: CanvasRenderingContext2D, cx: number, cy: number, 
     }
   }
 }
+
+/** Fills the polygon `ps` (pixels) in the current fill style: a free lava pool on the minimap and the Floor Map. */
+export function fillPolygon(ctx: { beginPath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath(): void; fill(): void }, ps: readonly { readonly x: number; readonly y: number }[]): void {
+  if (ps.length < 3) return;
+  ctx.beginPath();
+  ctx.moveTo(ps[0]!.x, ps[0]!.y);
+  for (const p of ps.slice(1)) ctx.lineTo(p.x, p.y);
+  ctx.closePath();
+  ctx.fill();
+}

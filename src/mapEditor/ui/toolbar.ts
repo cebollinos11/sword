@@ -45,13 +45,18 @@ const TOOLS: readonly { readonly tool: Tool; readonly name: string; readonly key
   { tool: 'ramp', name: 'Ramp', key: 'R', tip: 'A slope up to the next level (Q turns it)' },
   { tool: 'hole', name: 'Hole', key: 'H', tip: 'Takes away what was laid at this level' },
   { tool: 'hazard', name: 'Hazard', key: 'Z', tip: 'Lava, water or abyss' },
-  { tool: 'rail', name: 'Rail', key: 'L', tip: 'A low rail (a segment)' },
-  { tool: 'wall', name: 'Wall', key: 'W', tip: 'A wall (a segment)' },
+  { tool: 'rail', name: 'Rail', key: 'L', tip: 'A low rail (a segment). Drag from an end of the selected one to add a leg' },
+  { tool: 'wall', name: 'Wall', key: 'W', tip: 'A wall (a segment). Drag from an end of the selected one to add a leg' },
+  { tool: 'arc', name: 'Arc', key: 'C', tip: 'An arc Wall or Rail: drag from its centre to where it starts (its sweep and sides in the Arc folder)' },
   { tool: 'block', name: 'Block', key: 'B', tip: 'A one-level box' },
   { tool: 'enclosure', name: 'Room', key: 'E', tip: 'An Enclosure: a room with doorways' },
   { tool: 'objective', name: 'Objective', key: 'O', tip: 'Click to place an Objective' },
   { tool: 'prop', name: 'Prop', key: 'T', tip: 'Click to place a prop (its kind in the Look folder, or right-click for one)' },
   { tool: 'lava', name: 'Lava', key: 'K', tip: 'A lava pool: a Hole at this level and its lava Hazard 4 m under it (a drawn room\'s)' },
+  { tool: 'polygon', name: 'Polygon', key: 'G', tip: 'A free outline: click its corners (convex), then the first again or Enter. It lays what the Shape folder sets' },
+  { tool: 'octagon', name: 'Octagon', key: 'N', tip: 'An octagon: drag out its box (its corners cut by whole grid steps). It lays what the Shape folder sets' },
+  { tool: 'curve', name: 'Curve', key: 'U', tip: 'A curved Ramp up to the next level: drag from its centre to its foot’s outer corner (its width, sweep and slices in the Curved Ramp folder)' },
+  { tool: 'circle', name: 'Circle', key: 'I', tip: 'A round outline: drag from its centre to its edge (its sides in the Shape folder). It lays what the Shape folder sets' },
 ];
 
 const BAR_CSS =

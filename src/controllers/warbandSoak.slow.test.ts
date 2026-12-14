@@ -44,6 +44,7 @@ import {
   floorArenaName,
   floorOf,
   LAVA_KEEP,
+  pillarOutline,
   warbandHomes,
   type LavaKind,
   type WarbandHomes,
@@ -233,6 +234,17 @@ function blockAt(
     ] as const)
       for (let n = 0; n < list.length; n++) {
         const q = list[n]!;
+        // Free Brushes, Stage 6: a cover piece is a Wall, not a solid (its square holds floor); an octagonal or diamond pillar is its outline, BLOCK_SHRINK in.
+        if (what === "pillar" && h.cover) continue;
+        if (what === "pillar" && h.pillarShape) {
+          const o = pillarOutline(q, h.pillarShape);
+          const inOutline = o.every((a, k) => {
+            const b = o[(k + 1) % o.length]!;
+            return ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / Math.hypot(b.x - a.x, b.z - a.z) > BLOCK_SHRINK;
+          });
+          if (inOutline) return `${h.id}-${what}${n}`;
+          continue;
+        }
         if (
           x > q.x0 + BLOCK_SHRINK &&
           x < q.x1 - BLOCK_SHRINK &&

@@ -4,9 +4,10 @@
  * markers stay in the `FloorPlan`, and the source carries them only for the eye (Objective D at the Entrance, E at the Stairs,
  * and render-only props). The Simulation never reads a marker back from a map file.
  *
- * Pure: whole and half metres only, every list in the plan's fixed order.
+ * Pure: whole and half metres only, but a free pillar's corners and a cover piece's top (free Brushes, Stage 6: on the vertex step), every list in the plan's fixed order.
  */
-import { enclosureTop, type BlockBrush, type Brush, type Doors, type MapMaterial, type MapSource, type SourceProp } from '../../map/source';
+import { enclosureTop, withOutline, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type SourceProp } from '../../map/source';
+import { OCTAGON_CUT } from './dims';
 import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverHallKind, type DelverPassage, type FloorPlan } from './plan';
 
 /** A Floor's Battle map name: `delver<floor>s<seed>`, within `MAX_MAP_NAME`. */
@@ -16,6 +17,22 @@ export const floorName = (seed: number, floor: number, gallery = false): string 
 /** The id of Hall `hall`'s solid `n` and pillar `n` as Blocks (the Brush ids `floorSource` writes). */
 export const solidId = (hall: Pick<DelverHall, 'id'>, n: number): string => `${hall.id}-solid${n}`;
 export const pillarId = (hall: Pick<DelverHall, 'id'>, n: number): string => `${hall.id}-pillar${n}`;
+/** The Brush id of Hall `hall`'s cover piece `n` (free Brushes, Stage 6), a Wall. */
+export const coverId = (hall: Pick<DelverHall, 'id'>, n: number): string => `${hall.id}-cover${n}`;
+
+/**
+ * A free pillar's corners (free Brushes, Stage 6) in its square `q`: an octagon (each corner cut `OCTAGON_CUT` along both sides) or a diamond (the
+ * square's sides' middles). Anticlockwise from the south, on the vertex step.
+ */
+export function pillarOutline(q: Rect, shape: 'octagon' | 'diamond'): GroundPoint[] {
+  const [mx, mz] = [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2];
+  if (shape === 'diamond') return [{ x: mx, z: q.z0 }, { x: q.x1, z: mz }, { x: mx, z: q.z1 }, { x: q.x0, z: mz }];
+  const c = OCTAGON_CUT;
+  return [
+    { x: q.x0 + c, z: q.z0 }, { x: q.x1 - c, z: q.z0 }, { x: q.x1, z: q.z0 + c }, { x: q.x1, z: q.z1 - c },
+    { x: q.x1 - c, z: q.z1 }, { x: q.x0 + c, z: q.z1 }, { x: q.x0, z: q.z1 - c }, { x: q.x0, z: q.z0 + c },
+  ];
+}
 export const pieceId = (p: Pick<DelverPassage, 'id' | 'pieces'>, k: number): string => (p.pieces.length === 1 ? p.id : `${p.id}-${k}`);
 
 /** The Brush id of Hall `hall`'s step `n` (a split's, a pit's, a dais's, an Uphill's or a Spiral's Ramp, from 0 in the feature's order). */
@@ -153,15 +170,22 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     lo === hi ? [] : [{ kind: 'ramp', id: `${id}-ramp`, rect: q.rect, lo, hi, up: q.y1 > q.y0 ? q.to : q.from, rails: [], material: 'stone' }],
   );
   // Each Hall in order: its solids (in its material), then its pillars (stone). Each Block's `top` is the Hall's ceiling, which the compiler's Block-in-an-Enclosure rule asks.
-  const blocks: BlockBrush[] = plan.halls.flatMap((h): BlockBrush[] => [
+  // Free Brushes, Stage 6: an octagonal or diamond pillar is a free Platform to the ceiling instead (the compiler stands it as a Block there), and cover is a
+  // free-standing Wall from under the floor (as a face starts) to its top.
+  const blocks: Brush[] = plan.halls.flatMap((h): Brush[] => [
     ...h.solids.map((rect, n): BlockBrush => ({ kind: 'block', id: solidId(h, n), rect, top: h.top, material: HALL_MATERIAL[h.kind] })),
-    ...h.pillars.map((rect, n): BlockBrush => ({ kind: 'block', id: pillarId(h, n), rect, top: h.top, material: 'stone' })),
+    ...h.pillars.map((rect, n): Brush => {
+      const piece = h.cover?.[n];
+      if (piece) return { kind: 'wall', id: coverId(h, n), a: piece.a, b: piece.b, bottom: h.y - 1, top: piece.top, material: 'stone' };
+      if (h.pillarShape) return withOutline({ kind: 'platform', id: pillarId(h, n), rect, top: h.top, material: 'stone' }, pillarOutline(rect, h.pillarShape));
+      return { kind: 'block', id: pillarId(h, n), rect, top: h.top, material: 'stone' };
+    }),
   ]);
 
   // Team 0's front rank (z = -front) may not run through a Block (the Battle map's own check). A Floor's Battle never deploys from it, so it is moved off any Block it
   // would cross: the first of 52, 51, 53, 50, ... that crosses none (52, as always, with no Block across it).
   // A drawn room's Blocks (Stage 7g) are among its pieces, so they count too.
-  const allBlocks = [...blocks, ...features.filter((b): b is BlockBrush => b.kind === 'block')];
+  const allBlocks = [...blocks, ...features].filter((b): b is BlockBrush => b.kind === 'block');
   const crosses = (front: number) => allBlocks.some((b) => b.rect.z0 < -front && b.rect.z1 > -front);
   let front = 52;
   for (let d = 1; crosses(front); d++) front = 52 + (d % 2 === 1 ? -(d + 1) >> 1 : d >> 1);

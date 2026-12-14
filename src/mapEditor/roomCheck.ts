@@ -3,7 +3,7 @@
  * `CHECK_FRAMES` (as drawn, and two turned and shifted ones), in order:
  *  1. `parseRoom` (the room file's checks);
  *  2. the stub compiled, then `walkCheck`;
- *  3. the navmesh built;
+ *  3. the navmesh built, and on a room with free Brushes the Warbands' dots joined (`warbandsReach`);
  *  4. the AI walk (`walkAll`, as `&aiwalk=1` walks a Floor): a leg from the centre to 1 m inside each doorway and back, a leg between each pair of
  *     doorways, and a leg from the centre to the middle of each Platform and to the top of each Ramp.
  *
@@ -15,11 +15,13 @@ import { walkCheck } from '../sim/levels';
 import { LEVEL_RISE } from '../sim/delver/dims';
 import { doorwayPoint, type DrawnRoom } from '../tuning/delverRooms';
 import type { TuningData } from '../tuning';
-import { compileDraft, type DraftMap } from '../map/compile';
+import { compileDraft, vectorNeeded, type DraftMap } from '../map/compile';
+import { delverBattle } from '../sim/delver/build';
+import { warbandsReach } from './checks';
 import { parseEditedRoom, roomStub } from '../map/room';
 import type { NavTarget } from './navProbe';
 import { walkAll, type WalkLeg } from './navWalk';
-import { SIDES, type MapSource, type Side } from '../map/source';
+import { isFree, isFreeRamp, rampHeight, SIDES, type FreeRamp, type GroundPoint, type MapSource, type Side } from '../map/source';
 
 /**
  * The frames Check room compiles and walks: as drawn; turned a quarter and mirrored, shifted 1 m east and north off its doorways' lines; and turned a half,
@@ -74,6 +76,8 @@ export function checkRoom(raw: unknown, tuning: TuningData, { walk = true }: { r
       const bad = walkCheck(draft.arena, tuning.battle.levels);
       if (bad) throw new Error(`the walk check: ${bad}`);
       navMesh(draft.arena, tuning);
+      // Free Brushes (Stage 2's check; a drawn room has them from Stage 5): the Warbands' dots joined wherever Soldiers walk, on the Floor's flow cell.
+      if (vectorNeeded(stub.source.brushes)) for (const w of warbandsReach(draft, delverBattle(tuning, draft.map))) issues.push({ severity: 'warning', message: at(w.message), frame, ...(w.at ? { at: w.at } : {}) });
     } catch (e) {
       issues.push({ severity: 'error', message: at(msg(e)), frame });
       frames.push({ frame, source: stub.source, draft, legs: [] });
@@ -93,11 +97,25 @@ export function checkRoom(raw: unknown, tuning: TuningData, { walk = true }: { r
         return [{ label: `the ${d} doorway`, x: p.x + ox, z: p.z + oz, y: lv * LEVEL_RISE }];
       });
       // A Platform under a later Ramp (a raised Ramp's base) has no top of its own to walk to.
-      const underRamp = (i: number, x: number, z: number) => fr.brushes.slice(i + 1).some((r) => r.kind === 'ramp' && x > r.rect.x0 && x < r.rect.x1 && z > r.rect.z0 && z < r.rect.z1);
+      const underRamp = (i: number, x: number, z: number) =>
+        fr.brushes.slice(i + 1).some((r) => r.kind === 'ramp' && (isFreeRamp(r) ? inStrip(r, x, z) : x > r.rect.x0 && x < r.rect.x1 && z > r.rect.z0 && z < r.rect.z1));
       const tops: NavTarget[] = fr.brushes.flatMap((b, i): NavTarget[] => {
-        if (b.kind === 'platform' && underRamp(i, (b.rect.x0 + b.rect.x1) / 2, (b.rect.z0 + b.rect.z1) / 2)) return [];
-        if (b.kind === 'platform') return [{ label: `the middle of Platform ${b.id}`, x: (b.rect.x0 + b.rect.x1) / 2 + ox, z: (b.rect.z0 + b.rect.z1) / 2 + oz, y: b.top }];
-        if (b.kind !== 'ramp') return [];
+        if (b.kind === 'rail' || b.kind === 'wall') return [];
+        // A free Platform's middle is its corners' mean (inside it, as it is convex).
+        const mid = isFree(b) ? { x: b.outline.reduce((t, p) => t + p.x, 0) / b.outline.length, z: b.outline.reduce((t, p) => t + p.z, 0) / b.outline.length } : { x: (b.rect.x0 + b.rect.x1) / 2, z: (b.rect.z0 + b.rect.z1) / 2 };
+        if (b.kind === 'platform' && underRamp(i, mid.x, mid.z)) return [];
+        if (b.kind === 'platform') return [{ label: `the middle of Platform ${b.id}`, x: mid.x + ox, z: mid.z + oz, y: b.top }];
+        if (isFreeRamp(b)) {
+          // Half a metre down its last slice's middle from its head.
+          const n = b.left.length - 1;
+          const head = { x: (b.left[n]!.x + b.right[n]!.x) / 2, z: (b.left[n]!.z + b.right[n]!.z) / 2 };
+          const back = { x: (b.left[n - 1]!.x + b.right[n - 1]!.x) / 2, z: (b.left[n - 1]!.z + b.right[n - 1]!.z) / 2 };
+          const run = Math.hypot(head.x - back.x, head.z - back.z);
+          const t = Math.min(0.5 / run, 0.5);
+          const lo = rampHeight(b, n - 1);
+          return [{ label: `the top of Ramp ${b.id}`, x: head.x + (back.x - head.x) * t + ox, z: head.z + (back.z - head.z) * t + oz, y: b.hi - (b.hi - lo) * t }];
+        }
+        if (b.kind !== 'ramp' || b.up === undefined) return [];
         const r = b.rect;
         const mx = (r.x0 + r.x1) / 2 + ox;
         const mz = (r.z0 + r.z1) / 2 + oz;
@@ -134,4 +152,18 @@ export function roomCheckText(name: string, c: RoomCheck): string {
   const arrived = c.frames.reduce((n, f) => n + f.legs.filter((l) => l.outcome === 'arrived').length, 0);
   const head = `${c.ok ? (c.issues.length ? '!' : '✓') : '✗'} room ${name}: ${c.frames.length} frames, ${arrived} of ${legs} AI legs arrived${c.issues.length ? `, ${c.issues.length} problems` : ''}`;
   return [head, ...lines, ...(c.issues.length ? [`    ${roomLink(name)}`] : [])].join('\n');
+}
+
+/** Whether (x, z) lies strictly inside one of free Ramp `r`'s slices (each as its two triangles, split along left[i] to right[i + 1]). */
+function inStrip(r: FreeRamp, x: number, z: number): boolean {
+  const side = (a: GroundPoint, b: GroundPoint) => (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+  const inTri = (a: GroundPoint, b: GroundPoint, c: GroundPoint) => {
+    const [p, q, w] = [side(a, b), side(b, c), side(c, a)];
+    return (p > 0 && q > 0 && w > 0) || (p < 0 && q < 0 && w < 0);
+  };
+  for (let i = 0; i + 1 < r.left.length; i++) {
+    const [l0, r0, r1, l1] = [r.left[i]!, r.right[i]!, r.right[i + 1]!, r.left[i + 1]!];
+    if (inTri(l0, r0, r1) || inTri(l0, r1, l1)) return true;
+  }
+  return false;
 }

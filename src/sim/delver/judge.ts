@@ -67,10 +67,10 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
-import { highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
+import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import type { Rect, Side } from '../../map/source';
+import { isFree, segmentBounds, type Rect, type Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;
@@ -169,7 +169,7 @@ function judgeRooms(plan: FloorPlan): string[] {
       if (!eq((a + b) / 2, want)) out.push(`drawnRooms: ${e.p.id}'s door into ${h.id} is at ${m((a + b) / 2)} along its ${e.wall} wall, its doorway at ${m(want)}`);
     }
     for (const br of f.brushes) {
-      const q = br.kind === 'rail' || br.kind === 'wall' ? { x0: Math.min(br.a.x, br.b.x), z0: Math.min(br.a.z, br.b.z), x1: Math.max(br.a.x, br.b.x), z1: Math.max(br.a.z, br.b.z) } : br.rect;
+      const q = br.kind === 'rail' || br.kind === 'wall' ? segmentBounds(br) : br.rect;
       if (!inside(q, r)) out.push(`${at}'s ${br.id} is not inside ${h.id}`);
       if (!br.id.startsWith(`${h.id}-`)) out.push(`${at}'s ${br.id} is not named for ${h.id}`);
     }
@@ -325,11 +325,22 @@ const inside = (p: Rect, q: Rect): boolean => p.x0 >= q.x0 && p.z0 >= q.z0 && p.
 
 const area = (r: Rect): number => (r.x1 - r.x0) * (r.z1 - r.z0);
 
-/** A Hall's solids and pillars as named Blocks (the Brush ids `floorSource` writes). */
-const blocksOf = (h: DelverHall): { id: string; rect: Rect; pillar: boolean }[] => [
+/** A Hall's solids and pillars as named Blocks (the Brush ids `floorSource` writes); a cover piece (free Brushes, Stage 6) by its square, with its Wall. */
+const blocksOf = (h: DelverHall): { id: string; rect: Rect; pillar: boolean; cover?: DelverCover }[] => [
   ...h.solids.map((rect, n) => ({ id: solidId(h, n), rect, pillar: false })),
-  ...h.pillars.map((rect, n) => ({ id: pillarId(h, n), rect, pillar: true })),
+  ...h.pillars.map((rect, n) => (h.cover?.[n] ? { id: coverId(h, n), rect, pillar: true, cover: h.cover[n] } : { id: pillarId(h, n), rect, pillar: true })),
 ];
+
+/** Whether the segment a → b passes within 0.5 m of one of the fields' 2 m dots (even metres): a cover piece must not (its line, x - z or x + z odd, keeps 0.7 m off). */
+function nearDots(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  const len2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2;
+  for (let x = 2 * Math.floor(Math.min(a.x, b.x) / 2) - 2; x <= Math.max(a.x, b.x) + 2; x += 2)
+    for (let z = 2 * Math.floor(Math.min(a.z, b.z) / 2) - 2; z <= Math.max(a.z, b.z) + 2; z += 2) {
+      const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / len2));
+      if ((a.x + t * (b.x - a.x) - x) ** 2 + (a.z + t * (b.z - a.z) - z) ** 2 < 0.25) return true;
+    }
+  return false;
+}
 
 /** How far (m) a doorway's lane is carried into its Hall. */
 const DOORWAY_DEPTH = 3;
@@ -360,10 +371,11 @@ function judgeShapes(plan: FloorPlan): string[] {
     const onRect = h.rects.some((r) => h.cx >= r.x0 && h.cx <= r.x1 && h.cz >= r.z0 && h.cz <= r.z1);
     if (!onRect || blocks.some((b) => strictlyIn(b.rect))) out.push(`shapes: ${h.id}'s centre (${m(h.cx)}, ${m(h.cz)}) is not on its floor`);
     for (const b of blocks) {
-      if (![b.rect.x0, b.rect.x1, b.rect.z0, b.rect.z1].every(odd)) out.push(`shapes: ${b.id} has a Wall on the field's dots`);
+      if (b.cover ? nearDots(b.cover.a, b.cover.b) : ![b.rect.x0, b.rect.x1, b.rect.z0, b.rect.z1].every(odd)) out.push(`shapes: ${b.id} has a Wall on the field's dots`);
     }
     for (const b of blocks) {
-      if (b.pillar && (!h.rects.some((r) => inside(b.rect, r)) || h.solids.some((s) => overlap(b.rect, s)))) out.push(`shapes: ${b.id} is not on ${h.id}'s floor`);
+      // A cover piece's square may lie across two of a shaped Hall's band rects: inside the Hall's rect, clear of its solids, it is on its floor.
+      if (b.pillar && (!(b.cover ? inside(b.rect, h.rect) : h.rects.some((r) => inside(b.rect, r))) || h.solids.some((s) => overlap(b.rect, s)))) out.push(`shapes: ${b.id} is not on ${h.id}'s floor`);
     }
   }
   for (const mk of markersOf(plan)) {
@@ -642,12 +654,18 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     const dryHalf = lava.kind === 'cross' ? (k === plan.markers.stairs.hall || k === plan.markers.spawns[0]?.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF) : h.feature?.kind === 'room' && h.feature.island !== undefined ? h.feature.island : LAVA_CENTRE;
     const islanded = dryHalf < LAVA_CENTRE;
     const centre: Rect = { x0: h.cx - dryHalf, z0: h.cz - dryHalf, x1: h.cx + dryHalf, z1: h.cz + dryHalf };
+    // A drawn room's free pools (free Brushes, Stage 5) are read by their bounding rects for the keep-aways; the grid rules skip them (their boxes
+    // overlap and leave the dots by design, and the room file holds its own rules). A rect pool and a free one may not overlap, by the free one's box. A free
+    // pool is known by its box: a rect pool with the same rect would hold it, and two pools may not overlap (the overlap below finds it).
+    const freeBoxes = drawn && h.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'hazard' && isFree(b) ? [b.rect] : [])) : [];
+    const isFreeBox = (q: Rect) => freeBoxes.some((b) => b.x0 === q.x0 && b.z0 === q.z0 && b.x1 === q.x1 && b.z1 === q.z1);
     for (const [n, q] of named.entries()) {
+      const free = isFreeBox(q.rect);
       if (!inside(q.rect, r)) out.push(`lava: ${q.id} is not inside ${h.id}`);
-      if (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
-      if (![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
+      if (!free && (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN)) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
+      if (!free && ![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
       if (overlap(q.rect, centre)) out.push(`lava: ${q.id} is within ${dryHalf} m of ${h.id}'s centre`);
-      for (const o of named.slice(n + 1)) if (overlap(q.rect, o.rect)) out.push(`lava: ${q.id} overlaps ${o.id}`);
+      for (const o of named.slice(n + 1)) if (!(free && isFreeBox(o.rect)) && overlap(q.rect, o.rect)) out.push(`lava: ${q.id} overlaps ${o.id}`);
     }
     // Every marker standing in the Hall keeps `LAVA_KEEP` from every rect (the Stairs zone as a rect).
     for (const mk of mks) {

@@ -21,6 +21,15 @@ export const COLONNADE_ROW = 6;
 export const COLONNADE_STEP = 6;
 export const GRID_STEP = 8;
 export const PILLARS_MIN = 2;
+/** Free Brushes, Stage 6: an octagonal pillar is its 2 x 2 m square with each corner cut this far (m) along both sides (9/16, near a regular octagon's 0.586, on the vertex step). */
+export const OCTAGON_CUT = 0.5625;
+/**
+ * Free Brushes, Stage 6: a cover piece is a Wall at 45° over a square of this half side (m) round its spot, which is a grid spot moved 1 m along z (an even x
+ * and an odd z), so its line (x - z or x + z odd) keeps off the fields' dots. It stands `COVER_LOW` (waist high: the camera looks over it) or `COVER_HIGH` over the floor.
+ */
+export const COVER_HALF = 1.5;
+export const COVER_LOW = 1.25;
+export const COVER_HIGH = 3;
 /** The least gap (m) between a turning Passage's piece and any Hall or other Passage it does not join, and between a great hall and a Passage (Walls are drawn 0.6 m thick). */
 export const PASSAGE_CLEAR = 1;
 /** An S or Z's shortest end leg (m). */

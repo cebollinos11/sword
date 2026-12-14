@@ -9,6 +9,7 @@ export type CameraTarget = Vec2 & { readonly y?: number };
 const pivot = new THREE.Vector3();
 const eyeAt = new THREE.Vector3();
 const feet = new THREE.Vector3();
+const lookAt = new THREE.Vector3();
 
 /** The lowest the third-person camera may sink (m above the feet) when looking up. */
 const MIN_CAMERA_HEIGHT = 0.3;
@@ -54,10 +55,12 @@ export function placeThirdPersonCamera(
     const top = pivot.y;
     collider.pull(feet.set(pivot.x, y + MIN_CAMERA_HEIGHT, pivot.z), pivot);
     lookY -= top - pivot.y;
-    collider.pull(pivot, eyeAt);
   }
+  lookAt.set(position.x + fx * look.forward + rx * shoulder * 0.5, lookY, position.z + fz * look.forward + rz * shoulder * 0.5);
+  // The eye, and its near plane's corners, kept short of any solid between it and the pivot.
+  if (collider) collider.pullEye(pivot, eyeAt, lookAt, camera);
   camera.position.copy(eyeAt);
-  camera.lookAt(position.x + fx * look.forward + rx * shoulder * 0.5, lookY, position.z + fz * look.forward + rz * shoulder * 0.5);
+  camera.lookAt(lookAt);
 }
 
 /** The follow camera for a Fighter `height` times as tall as standard: it sits, looks and stands off in proportion, so a giant is not crowded and a midget not lost. */

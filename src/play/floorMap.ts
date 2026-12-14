@@ -5,7 +5,8 @@
 import { inDuel, traitorOf, type FighterState, type MatchState } from '../sim';
 import { gateOpen } from '../sim/delverRun';
 import { fullReveal, isRevealed } from '../sim/delver/reveal';
-import type { FloorPlan } from '../sim/delver/plan';
+import { lavaShapesOf, type FloorPlan } from '../sim/delver/plan';
+import { isFree } from '../map/source';
 import { delverDoorStubs, delverMapMarks, type DelverMapMark, type DelverMapStatus } from '../render/delverMapMarks';
 import { minimapHeading } from '../render/minimap';
 
@@ -34,6 +35,8 @@ export interface DelverMapLava {
   readonly y0: number;
   readonly x1: number;
   readonly y1: number;
+  /** A drawn room's free pool (free Brushes, Stage 5): its outline's corners on the board, drawn in place of the rect (its bounds). */
+  readonly points?: readonly { readonly x: number; readonly y: number }[];
 }
 
 /** An unexplored doorway's stub on the board (`delverDoorStubs`): `edge` is the board edge of it against its Hall, the end it fades away from. */
@@ -89,7 +92,18 @@ export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fi
   const bx = (x: number) => boardX(frame, x);
   const by = (z: number) => boardY(frame, z);
   const rects = seen.map((r): DelverMapRect => ({ hall: r.hall, ...(r.kind === undefined ? {} : { kind: r.kind }), x0: bx(r.rect.x1), y0: by(r.rect.z1), x1: bx(r.rect.x0), y1: by(r.rect.z0) }));
-  const lava = plan.halls.flatMap((h, i) => (isRevealed(revealed, i) ? (h.lava?.rects ?? []) : [])).map((r): DelverMapLava => ({ x0: bx(r.x1), y0: by(r.z1), x1: bx(r.x0), y1: by(r.z0) }));
+  const lava = plan.halls.flatMap((h, i): DelverMapLava[] => {
+    if (!isRevealed(revealed, i)) return [];
+    // A drawn room with a free lava Brush: each pool by its shape (`lavaShapesOf`).
+    if (h.feature?.kind === 'room' && h.feature.brushes.some((b) => b.kind === 'hazard' && isFree(b)))
+      return lavaShapesOf(h).map((ps) => {
+        const points = ps.map((p) => ({ x: bx(p.x), y: by(p.z) }));
+        const xs = points.map((p) => p.x);
+        const ys = points.map((p) => p.y);
+        return { x0: Math.max(...xs), y0: Math.max(...ys), x1: Math.min(...xs), y1: Math.min(...ys), points };
+      });
+    return (h.lava?.rects ?? []).map((r) => ({ x0: bx(r.x1), y0: by(r.z1), x1: bx(r.x0), y1: by(r.z0) }));
+  });
   const doors = stubs.map((d): DelverMapDoor => ({ x0: bx(d.rect.x1), y0: by(d.rect.z1), x1: bx(d.rect.x0), y1: by(d.rect.z0), edge: BOARD_EDGE[d.toward] }));
   const marks = delverMapMarks(plan, revealed, status, me).map((m): DelverMapPlaced => ({ ...m, bx: bx(m.x), by: by(m.z) }));
   const arrows: DelverMapArrow[] = [];

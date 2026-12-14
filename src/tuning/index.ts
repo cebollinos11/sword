@@ -480,6 +480,10 @@ export interface CameraTuning {
   readonly finalBlowSpin: number;
   /** How hard the third-person camera shakes on a Hit, a Kick's Knockdown or a hurting Landing (1 = as designed, 0 = off). */
   readonly shake: number;
+  /** The local Fighter starts to fade (dithered) once the camera comes within this far (m) of its shoulder (pulled in by a Wall)... */
+  readonly fadeNear: number;
+  /** ...and is hidden within this far (m). */
+  readonly hideNear: number;
 }
 
 /** How a Match is paced. */
@@ -1376,6 +1380,10 @@ function parseFall(fa: Record<string, unknown>): TuningData['fall'] {
 
 /** The Tuning Data's `camera` section, from its record. */
 function parseCamera(cam: Record<string, unknown>): TuningData['camera'] {
+  // Optional (Stage 1b of docs/plans/free-brushes.md added them): absent, the local Fighter fades from 1 m and is hidden from 0.5 m.
+  const fadeNear = cam.fadeNear === undefined ? 1 : positiveNumber(cam, 'fadeNear', 'camera');
+  const hideNear = cam.hideNear === undefined ? 0.5 : nonNegativeNumber(cam, 'hideNear', 'camera');
+  if (hideNear >= fadeNear) throw new TuningDataError(`camera.hideNear (${hideNear}) must be less than camera.fadeNear (${fadeNear})`);
   return {
     back: finiteNumber(cam, 'back', 'camera'),
     shoulder: finiteNumber(cam, 'shoulder', 'camera'),
@@ -1391,6 +1399,8 @@ function parseCamera(cam: Record<string, unknown>): TuningData['camera'] {
     finalBlowHeight: finiteNumber(cam, 'finalBlowHeight', 'camera'),
     finalBlowSpin: finiteNumber(cam, 'finalBlowSpin', 'camera'),
     shake: nonNegativeNumber(cam, 'shake', 'camera'),
+    fadeNear,
+    hideNear,
   };
 }
 

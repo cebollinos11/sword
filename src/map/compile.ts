@@ -15,7 +15,10 @@
  *  - **Walls** (ADR 0014's and the generators' rules): the field's four edges (`WALL_edge_<side>`); a face under every edge of a floor where
  *    the ground beside it is higher than a step (so nobody walks under a raised floor or into a Platform's side), owned by the higher Brush
  *    (`WALL_<brush>_<side><n>`, merged along each line); on each Ramp's long sides a rail, or else a skirt stepped up the slope (each step
- *    no higher than `battle.levels.stepUp`, so nobody on the ramp is stopped by it and nobody beside it walks under); each Rail and Wall.
+ *    no higher than `battle.levels.stepUp`, so nobody on the ramp is stopped by it and nobody beside it walks under); each Rail and Wall
+ *    (`WALL_<brush>`; a polyline's legs `WALL_<brush>_<n>`, free Brushes Stage 1).
+ *  - **Sharp corners** (free Brushes, Stage 0's measure): two Walls a body can stand between that meet, or come within a body's width of
+ *    each other, at under 90° are refused (`sharpCorners`): one pass of push-out does not hold a body there.
  *  - **Enclosures**: each lays its floor at its level and its roof (a walkable floor, the floor under it kept, tagged `roof`: Soldiers need
  *    never reach it, a Player's Jump gets onto it) at the next level up, and stands
  *    a Wall on each side from under its floor to its roof, with a doorway (open `DOOR_HEIGHT` over its floor, a lintel above) centred where
@@ -33,9 +36,12 @@
 import { LOBBY_KEYS, parseBattleMap, STEP_RISE, type ArenaGeometry, type ArenaPoint, type BattleMapTuning, type BattleTuning, type WalkSurface, type WallBlock, type WallSegment } from '../tuning';
 import { TuningDataError } from '../tuning/validate';
 import { blockWalls } from '../sim/battlefield';
+import { surfaceHeight, surfacesAt } from '../sim/ground';
 import { walkCheck, type WalkReach } from '../sim/levels';
-import { DOOR_HEIGHT, enclosureTop, RAIL, SIDES, type Brush, type EnclosureBrush, type MapSource, type RampBrush, type Rect, type Side } from './source';
-import { inMirrorOrder } from './mirror';
+import { ceilingRoom, DOOR_HEIGHT, enclosureTop, isFree, isFreeRamp, rampHeight, rampSlices, sliceParallel, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RectRamp, type Rect, type Side } from './source';
+import { brushesTwin, inMirrorOrder } from './mirror';
+import { area2, inside, intersect, subtractRadial } from './pieces';
+import { mergeVectorFaces, piecePoints, platformSolid, rectPoly, vectorPass, type Leg, type Piece, type VectorFace } from './vector';
 
 /** Something the compiler noticed that the game accepts but the author likely did not mean. */
 export interface CompileWarning {
@@ -127,10 +133,10 @@ function floorLevels(b: Brush, levels: readonly number[]): number[] {
 const overlaps = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 
 /** The ramp's slope axis, and whether its height rises along that axis (toward + x or + z). */
-const slopeOf = (r: RampBrush): { axis: 'x' | 'z'; rising: boolean } => ({ axis: r.up === 'e' || r.up === 'w' ? 'x' : 'z', rising: r.up === 'e' || r.up === 'n' });
+const slopeOf = (r: RectRamp): { axis: 'x' | 'z'; rising: boolean } => ({ axis: r.up === 'e' || r.up === 'w' ? 'x' : 'z', rising: r.up === 'e' || r.up === 'n' });
 
 /** A ramp's height at a corner of its rectangle (exactly `lo` or `hi`: no division). */
-function rampCorner(r: RampBrush, x: number, z: number): number {
+function rampCorner(r: RectRamp, x: number, z: number): number {
   const { axis, rising } = slopeOf(r);
   const atHigh = axis === 'x' ? (rising ? x === r.rect.x1 : x === r.rect.x0) : rising ? z === r.rect.z1 : z === r.rect.z0;
   return atHigh ? r.hi : r.lo;
@@ -209,7 +215,8 @@ interface Faces {
  */
 export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'field' | 'deploy' | 'squad' | 'levels'>): DraftMap {
   const warnings: CompileWarning[] = [];
-  const { brushes, levels } = source;
+  const { levels } = source;
+  const brushes = vectorNeeded(source.brushes) ? freePlatforms(source.brushes) : source.brushes;
   const step = source.grid.step;
   const half = source.size / 2;
   if (source.size !== battle.field.size) throw new MapCompileError(`the map is ${source.size} m a side, but a Battle's field is ${battle.field.size} m`);
@@ -229,12 +236,10 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
   const masks = holeMasks(g, warnings);
   const p = paint(g, masks);
   checkRampsClear(g, p);
-  const { walk, surfaceBrush } = walkSurfaces(g, p.own, !!source.mirror, warnings);
-  const faces = floorFaces(g, p);
-  const rampWalls = rampSides(g, p, faces);
+  const rects = levelRects(g, p.own, !!source.mirror);
+  const { walk, surfaceBrush, rampWalls, faceWalls, overNothing } = vectorNeeded(brushes) ? vectorFloors(g, p, rects, !!source.mirror, warnings) : rasterFloors(g, p, rects, warnings);
   const enclosureWalls = standEnclosures(brushes, levels, g.stepUp, warnings);
-  for (const k of [...faces.overNothing].sort((a, b) => a - b)) warnings.push({ message: `${brushes[k - 1]!.id} has an open edge over nothing: a body that walks off it falls out of the map (lay a Hazard or a floor under it)`, brush: brushes[k - 1]!.id });
-  const faceWalls = mergeFaces(g, faces.pieces);
+  for (const k of [...overNothing].sort((a, b) => a - b)) warnings.push({ message: `${brushes[k - 1]!.id} has an open edge over nothing: a body that walks off it falls out of the map (lay a Hazard or a floor under it)`, brush: brushes[k - 1]!.id });
 
   if (walk.length === 0) throw new MapCompileError('the map has no floor: lay a Floor over the field');
   const { walls, wallBrush, blocks, blockBrush, objectives } = listWalls(g, source, half, walk, [faceWalls, rampWalls, enclosureWalls]);
@@ -265,16 +270,217 @@ export function compileDraft(source: MapSource, battle: Pick<BattleTuning, 'fiel
     throw new MapCompileError(`the game refuses the map: ${e.message}`, brush ? [brush] : []);
   }
   const arena: ArenaGeometry = { name: `battle:${map.name}`, walk: map.walk, walls: [...map.walls, ...map.blocks.flatMap(blockWalls)], spawns: [], jumpLinks: map.shortcuts ? 'shortcuts' : false };
+  sharpCorners(arena, [...wallBrush, ...map.blocks.flatMap((b, k) => blockWalls(b).map(() => blockBrush[k]!))], battle.levels);
   return { map, warnings, surfaceBrush, wallBrush, blockBrush, arena };
+}
+
+/**
+ * Free Brushes, Stage 3: `brushes` with every rect Platform that a later free Hole at its top takes a part of made free (its outline its
+ * rect's corners), so the vector pass alone brings the ground back under that Hole (`platformSolid`), as `paint`'s hole masks do for a
+ * rect Hole. Only a source the vector pass compiles has a free Hole.
+ */
+function freePlatforms(brushes: readonly Brush[]): readonly Brush[] {
+  return brushes.map((b, k) => {
+    if (b.kind !== 'platform' || isFree(b)) return b;
+    const foot = rectPoly(b.rect);
+    const holed = brushes.some((h, m) => m > k && h.kind === 'hole' && isFree(h) && h.y === b.top && !!intersect(h.outline, foot));
+    return holed ? withOutline(b, foot) : b;
+  });
+}
+
+/** The height a free Brush lays its floor at: a Platform's top, else its `y`. */
+const floorY = (b: Brush): number => (b.kind === 'platform' ? b.top : (b as { y: number }).y);
+
+/** Whether a Wall or Rail is free: a polyline, or a segment off the axes. */
+const freeSegment = (b: Brush): boolean => (b.kind === 'wall' || b.kind === 'rail') && (b.via !== undefined || (b.a.x !== b.b.x && b.a.z !== b.b.z));
+
+/**
+ * Whether the source needs the vector pass (free Brushes, Stage 2): a Brush with an outline, a free Ramp (Stage 4), or a free Wall or Rail. A source with neither
+ * compiles as it always has, to the same bytes.
+ */
+export const vectorNeeded = (brushes: readonly Brush[]): boolean => brushes.some((b) => isFree(b) || isFreeRamp(b) || freeSegment(b));
+
+/** The floors and their faces by the raster, as every source without a free Brush compiles: its Walk Surfaces, the Ramps' sides and the floors' faces. */
+function rasterFloors(g: Grid, p: Painted, rects: readonly LevelRect[][], warnings: CompileWarning[]) {
+  const { walk, surfaceBrush } = walkSurfaces(g, rects, null, warnings);
+  const faces = floorFaces(g, p);
+  const rampWalls = rampSides(g, p, faces.pieces, (i, j, ni, nj, side, out) => faces.across(j * g.N + i, nj * g.N + ni, OPPOSITE[side], out));
+  return { walk, surfaceBrush, rampWalls, faceWalls: mergeFaces(g, faces.pieces), overNothing: faces.overNothing };
+}
+
+/**
+ * The floors and their faces by the vector pass (`vector.ts`): its Walk Surfaces, the Ramps' sides read against its pieces, and every face
+ * (the pass's and the Ramps') merged along its line.
+ */
+function vectorFloors(g: Grid, p: Painted, rects: readonly LevelRect[][], mirror: boolean, warnings: CompileWarning[]) {
+  const { brushes, levels, xAt, zAt } = g;
+  // A mirrored source whose twins are all each other's half turns: each Brush's twin's index (else the pieces are cut as they come).
+  const index = new Map(brushes.map((b, k) => [b.id, k]));
+  const twins = mirror ? brushes.map((b) => (b.twin === undefined ? undefined : index.get(b.twin))) : [];
+  const mirrored = mirror && twins.every((t, k) => t !== undefined && brushesTwin(brushes[k]!, brushes[t]!)) ? (twins as number[]) : undefined;
+  const legs: Leg[] = brushes.flatMap((b) => {
+    if (b.kind !== 'wall' && b.kind !== 'rail') return [];
+    const [bottom, top] = b.kind === 'rail' ? [b.y, b.y + b.height] : [b.bottom, b.top];
+    const c = segmentCorners(b);
+    return c.slice(1).map((q, n) => ({ a: c[n]!, b: q, bottom, top }));
+  });
+  const v = vectorPass(
+    {
+      brushes,
+      levels,
+      stepUp: g.stepUp,
+      height: g.height,
+      half: (g.N * (xAt(1) - xAt(0))) / 2,
+      below: BELOW,
+      rects: rects.map((rs) => rs.map((r) => ({ l: r.l, rect: { x0: xAt(r.i0), z0: zAt(r.j0), x1: xAt(r.i1), z1: zAt(r.j1) } }))),
+      legs,
+      floorLevels: (b) => floorLevels(b, levels),
+      ...(mirrored ? { twinOf: mirrored } : {}),
+      refuse: (message, ids) => {
+        throw new MapCompileError(message, ids);
+      },
+    },
+    warnings,
+  );
+  const { walk, surfaceBrush } = walkSurfaces(g, rects, v.byBrush, warnings);
+  // A Ramp's long side reads the floors just beyond the middle of each cell's side.
+  const step = xAt(1) - xAt(0);
+  const cellPieces: FacePiece[] = [];
+  const rampWalls = rampSides(g, p, cellPieces, (i, j, ni, nj, _side, out) => v.floorsAt(xAt(i) + step / 2 + (ni - i) * (step / 2 + 1e-3), zAt(j) + step / 2 + (nj - j) * (step / 2 + 1e-3), out));
+  v.skirts.forEach((ws, k) => rampWalls[k]!.push(...ws));
+  const faces: VectorFace[] = [
+    ...v.faces,
+    ...cellPieces.map((f) => {
+      const [a, b] = f.axis === 'x' ? [{ x: xAt(f.line), z: zAt(f.a) }, { x: xAt(f.line), z: zAt(f.b) }] : [{ x: xAt(f.a), z: zAt(f.line) }, { x: xAt(f.b), z: zAt(f.line) }];
+      return { owner: f.owner, side: f.side, a, b, bottom: f.bottom, top: f.top };
+    }),
+  ];
+  const faceWalls: WallSegment[][] = brushes.map(() => []);
+  for (const f of mergeVectorFaces(brushes, faces)) faceWalls[f.owner]!.push({ id: f.id, a: f.a, b: f.b, bottom: f.bottom, top: f.top });
+  return { walk, surfaceBrush, rampWalls, faceWalls, overNothing: v.overNothing };
+}
+
+/** How near (m) two Walls may come at under 90° without touching: a body's width (2 × `fighter.radius`), which wedges between them. */
+export const SHARP_GAP = 0.7;
+/** How far (m) into a wedge, from where its two Walls meet, the sharp-corner rule looks for floor. */
+const WEDGE_PROBE = 0.25;
+
+/**
+ * The sharp-corner rule (docs/plans/free-brushes.md, Stage 0: one pass of `pushOutOfWalls` holds a body at 90° and lets it sink, then
+ * through, under it). Two Walls of `arena` (`owner`: the Brush of each) whose heights overlap, at least one of them off the axes, are
+ * refused where they touch at under 90° (an end on the other, two ends together, or crossing), or come within `SHARP_GAP` of each other
+ * at under 90° without touching, and a body can stand in the wedge: the point `WEDGE_PROBE` in along its bisector (or halfway across the
+ * gap) lies over a Walk Surface both Walls stand over within a body's height (as push-out reads a Wall). A wedge filled by a Platform or a
+ * Block has no such floor, and passes. Two Walls on the axes never meet at under 90°, so a map with no slanted Wall is not looked at.
+ * Only `+ − × ÷` and comparisons: no trig.
+ */
+function sharpCorners(arena: ArenaGeometry, owner: readonly string[], levels: Pick<BattleTuning['levels'], 'stepUp' | 'height'>): void {
+  const walls = arena.walls;
+  const slanted = (w: WallSegment) => Math.abs(w.a.x - w.b.x) > EPS && Math.abs(w.a.z - w.b.z) > EPS;
+  const near = (p: GroundPoint, q: GroundPoint) => Math.abs(p.x - q.x) < 1e-7 && Math.abs(p.z - q.z) < 1e-7;
+  /** Whether a body can stand at (x, z) between both Walls' heights. */
+  const standable = (x: number, z: number, w: WallSegment, o: WallSegment) =>
+    surfacesAt(arena, x, z).some((i) => {
+      const y = surfaceHeight(arena, i, x, z);
+      const over = (s: WallSegment) => s.bottom < y + levels.height && s.top > y + levels.stepUp;
+      return over(w) && over(o);
+    });
+  const refuse = (m: number, n: number, at: { x: number; z: number }, how: string) => {
+    // In the order the map lists them (so in paint order).
+    const [i, j] = m < n ? [m, n] : [n, m];
+    const [p, q] = [owner[i] ?? '', owner[j] ?? ''];
+    const ids = [...new Set([p, q].filter((v) => v !== ''))];
+    const where = `(${+at.x.toFixed(2)}, ${+at.z.toFixed(2)})`;
+    throw new MapCompileError(`Walls ${walls[i]!.id} and ${walls[j]!.id} ${how} at under 90° at ${where}: a body is pushed through a corner that sharp (open it to 90° or more, or fill it with a Platform or Block)`, ids);
+  };
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i]!;
+    if (!slanted(w)) continue;
+    const [wx0, wx1, wz0, wz1] = [Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x), Math.min(w.a.z, w.b.z), Math.max(w.a.z, w.b.z)];
+    for (let j = 0; j < walls.length; j++) {
+      const o = walls[j]!;
+      // Each pair once: a slanted Wall with every Wall on the axes, and with each slanted Wall after it.
+      if (j === i || (slanted(o) && j < i)) continue;
+      if (!(w.bottom < o.top && o.bottom < w.top)) continue;
+      if (Math.max(o.a.x, o.b.x) < wx0 - SHARP_GAP || Math.min(o.a.x, o.b.x) > wx1 + SHARP_GAP || Math.max(o.a.z, o.b.z) < wz0 - SHARP_GAP || Math.min(o.a.z, o.b.z) > wz1 + SHARP_GAP) continue;
+      const meet = crossing(w, o);
+      if (meet) {
+        // Each wedge the two make at the point they meet: one way along each Wall from it (where it runs on that way).
+        const ways = (s: WallSegment) => [s.a, s.b].filter((e) => !near(e, meet)).map((e) => ({ x: e.x - meet.x, z: e.z - meet.z }));
+        for (const u of ways(w))
+          for (const v of ways(o)) {
+            const dot = u.x * v.x + u.z * v.z;
+            const cross = u.x * v.z - u.z * v.x;
+            if (dot <= EPS || Math.abs(cross) <= EPS) continue;
+            // In along the bisector (the two unit directions summed).
+            const [lu, lv] = [Math.hypot(u.x, u.z), Math.hypot(v.x, v.z)];
+            const bx = u.x / lu + v.x / lv;
+            const bz = u.z / lu + v.z / lv;
+            const lb = Math.hypot(bx, bz);
+            const probe = { x: meet.x + (bx / lb) * WEDGE_PROBE, z: meet.z + (bz / lb) * WEDGE_PROBE };
+            if (standable(probe.x, probe.z, w, o)) refuse(i, j, meet, 'meet');
+          }
+        continue;
+      }
+      // Apart: within a body's width, their lines neither parallel nor square.
+      const u = { x: w.b.x - w.a.x, z: w.b.z - w.a.z };
+      const v = { x: o.b.x - o.a.x, z: o.b.z - o.a.z };
+      if (Math.abs(u.x * v.z - u.z * v.x) <= EPS || Math.abs(u.x * v.x + u.z * v.z) <= EPS) continue;
+      const gap = closest(w, o);
+      if (gap.d >= SHARP_GAP) continue;
+      const mid = { x: (gap.p.x + gap.q.x) / 2, z: (gap.p.z + gap.q.z) / 2 };
+      if (standable(mid.x, mid.z, w, o)) refuse(i, j, mid, `come within ${SHARP_GAP} m`);
+    }
+  }
+}
+
+/** Where segments `w` and `o` meet, seen from above (any point both hold; for two on one line, none: they make no wedge), or null. */
+function crossing(w: WallSegment, o: WallSegment): GroundPoint | null {
+  const rx = w.b.x - w.a.x;
+  const rz = w.b.z - w.a.z;
+  const sx = o.b.x - o.a.x;
+  const sz = o.b.z - o.a.z;
+  const den = rx * sz - rz * sx;
+  if (Math.abs(den) <= EPS) return null;
+  const qx = o.a.x - w.a.x;
+  const qz = o.a.z - w.a.z;
+  const t = (qx * sz - qz * sx) / den;
+  const s = (qx * rz - qz * rx) / den;
+  const slack = 1e-9;
+  if (t < -slack || t > 1 + slack || s < -slack || s > 1 + slack) return null;
+  // An end exactly where it lies, so the ways out of it are measured from the corner itself.
+  for (const e of [w.a, w.b, o.a, o.b]) if (Math.abs(e.x - (w.a.x + rx * t)) < 1e-7 && Math.abs(e.z - (w.a.z + rz * t)) < 1e-7) return { x: e.x, z: e.z };
+  return { x: w.a.x + rx * t, z: w.a.z + rz * t };
+}
+
+/** The nearest points of two segments that do not meet (one of them an end of one), and how far apart they are. */
+function closest(w: WallSegment, o: WallSegment): { p: GroundPoint; q: GroundPoint; d: number } {
+  const onto = (e: GroundPoint, s: WallSegment): GroundPoint => {
+    const dx = s.b.x - s.a.x;
+    const dz = s.b.z - s.a.z;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((e.x - s.a.x) * dx + (e.z - s.a.z) * dz) / len2));
+    return { x: s.a.x + dx * t, z: s.a.z + dz * t };
+  };
+  let best = { p: w.a, q: onto(w.a, o), d: Infinity };
+  for (const [e, s, mine] of [[w.a, o, true], [w.b, o, true], [o.a, w, false], [o.b, w, false]] as const) {
+    const f = onto(e, s);
+    const d = Math.hypot(e.x - f.x, e.z - f.z);
+    if (d < best.d) best = mine ? { p: e, q: f, d } : { p: f, q: e, d };
+  }
+  return best;
 }
 
 /** Rectangles that must not overlap, and an Enclosure needs a level above its floor for its ceiling. */
 function checkBrushes(brushes: readonly Brush[], levels: readonly number[]): void {
-  // Rectangles that must not overlap: a Ramp with any other Ramp, a Block with any Ramp, a Platform with a Ramp that does not stand on it.
+  // Shapes that must not overlap: a Ramp with any other Ramp, a Block with any Ramp, a Platform with a Ramp that does not stand on it. A free
+  // Ramp by its slices, a free Platform by its outline (Stages 3 and 4), not their bounds.
+  const shapesOf = (b: Brush): GroundPoint[][] => (isFreeRamp(b) ? rampSlices(b) : isFree(b) ? [[...b.outline]] : [rectPoly((b as { rect: Rect }).rect)]);
   brushes.forEach((r, k) => {
     if (r.kind !== 'ramp') return;
     brushes.forEach((b, m) => {
       if (m === k || !('rect' in b) || !overlaps(r.rect, b.rect)) return;
+      if (!shapesOf(r).some((p) => shapesOf(b).some((q) => !!intersect(p, q)))) return;
       if (b.kind === 'ramp' && m < k) throw new MapCompileError(`Ramps ${b.id} and ${r.id} overlap`, [b.id, r.id]);
       if (b.kind === 'block') throw new MapCompileError(`Block ${b.id} overlaps Ramp ${r.id}`, [b.id, r.id]);
       if (b.kind === 'platform' && b.top > r.lo + EPS) throw new MapCompileError(`Platform ${b.id} (top ${b.top}) stands through Ramp ${r.id} (from ${r.lo})`, [b.id, r.id]);
@@ -294,13 +500,14 @@ function holeMasks(g: Grid, warnings: CompileWarning[]): Map<string, Uint8Array>
   const { brushes, levels, cellsOf } = g;
   const masks = new Map<string, Uint8Array>();
   brushes.forEach((b, k) => {
-    if (!('rect' in b)) return;
+    // A free Brush is not painted: the vector pass cuts it and its Holes (`vector.ts`).
+    if (!('rect' in b) || isFree(b)) return;
     for (const y of floorLevels(b, levels)) {
       const cr = cellsOf(b.rect);
       const w = cr.i1 - cr.i0;
       for (let h = k + 1; h < brushes.length; h++) {
         const hole = brushes[h]!;
-        if (hole.kind !== 'hole' || hole.y !== y || !overlaps(hole.rect, b.rect)) continue;
+        if (hole.kind !== 'hole' || isFree(hole) || hole.y !== y || !overlaps(hole.rect, b.rect)) continue;
         let mask = masks.get(`${k}:${y}`);
         if (!mask) masks.set(`${k}:${y}`, (mask = new Uint8Array(w * (cr.j1 - cr.j0))));
         const hr = cellsOf(hole.rect);
@@ -309,8 +516,8 @@ function holeMasks(g: Grid, warnings: CompileWarning[]): Map<string, Uint8Array>
     }
   });
   brushes.forEach((hole, h) => {
-    if (hole.kind !== 'hole') return;
-    if (!brushes.some((b, k) => k < h && floorLevels(b, levels).includes(hole.y) && 'rect' in b && overlaps(b.rect, hole.rect)))
+    if (hole.kind !== 'hole' || isFree(hole)) return;
+    if (!brushes.some((b, k) => k < h && floorLevels(b, levels).includes(hole.y) && 'rect' in b && (isFree(b) ? !!intersect(b.outline, rectPoly(hole.rect)) : overlaps(b.rect, hole.rect))))
       warnings.push({ message: `Hole ${hole.id} takes nothing away: no Brush before it lays floor at ${hole.y} under it`, brush: hole.id });
   });
   return masks;
@@ -340,11 +547,13 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
       case 'floor':
       case 'deck':
       case 'hazard': {
+        if (isFree(b)) break;
         const l = levelOf.get(b.y)!;
         each(b.rect, k, (c) => (own[l]![c] = k + 1), b.y);
         break;
       }
       case 'platform': {
+        if (isFree(b)) break;
         const l = levelOf.get(b.top)!;
         each(
           b.rect,
@@ -369,10 +578,20 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
     }
   });
   const deadlyOwner = (o: number) => brushes[o - 1]!.kind === 'hazard';
+  // Free Platforms (Stage 3), not painted: each one's solid (`platformSolid`), and whether one after Brush o - 1 takes away its floor at
+  // level l in cell c (read at the cell's middle), as the vector pass will.
+  const solids = brushes.map((f, q) => (f.kind === 'platform' && isFree(f) ? platformSolid(brushes, q) : null));
+  const anyFree = solids.some((ps) => ps !== null);
+  const gone = (c: number, l: number, o: number): boolean => {
+    if (!anyFree) return false;
+    const at = { x: g.xAt(c % N) + (g.xAt(1) - g.xAt(0)) / 2, z: g.zAt(Math.floor(c / N)) + (g.zAt(1) - g.zAt(0)) / 2 };
+    return solids.some((ps, q) => !!ps && q > o - 1 && levels[l]! <= (brushes[q] as PlatformBrush).top + EPS && ps.some((p) => inside(p, at)));
+  };
   // A Ramp's wedge and a Block are solid whatever order they come in: they cut out the floors under them after every Brush is painted.
   const block = new Uint8Array(N * N);
   brushes.forEach((b, k) => {
-    if (b.kind === 'ramp')
+    // A free Ramp is not painted: the vector pass cuts its wedge (Stage 4).
+    if (b.kind === 'ramp' && !isFreeRamp(b))
       each(b.rect, k, (c) => {
         cutBelow(c, b.hi, b.lo);
         ramp[c] = k;
@@ -380,16 +599,33 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
     if (b.kind !== 'block') return;
     // A Block in an Enclosure (a pillar or a solid notch of a Hall): the first Enclosure whose rect holds it and whose ceiling is its top. It stands on that
     // Enclosure's floor: the floors under it below its top (the abyss, the Enclosure's own floor) are cut and the Enclosure's roof over it is kept.
-    const room = brushes.find((e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + EPS && e.rect.z0 <= b.rect.z0 + EPS && e.rect.x1 >= b.rect.x1 - EPS && e.rect.z1 >= b.rect.z1 - EPS && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= EPS) as EnclosureBrush | undefined;
+    const room = ceilingRoom(brushes, levels, b);
     // Otherwise a Block stands on one floor, and nothing stands over it or inside it (a Deck laid across it is refused, whatever the order).
     let lowest = room ? room.y : Infinity;
     if (!room)
       each(b.rect, k, (c) => {
-        for (let l = 0; l < levels.length; l++) if (own[l]![c]) lowest = Math.min(lowest, levels[l]!);
+        for (let l = 0; l < levels.length; l++) if (own[l]![c] && !gone(c, l, own[l]![c]!)) lowest = Math.min(lowest, levels[l]!);
       });
+    // The free floors over it, not painted, read by their outlines (a free Platform by its solid; the vector pass cuts them by its rect),
+    // less what a later Platform takes away at or under its top, as the vector pass does (an island's floor under a dais).
+    const foot = rectPoly(b.rect);
+    const over = brushes.filter((f, q) => {
+      if (!isFree(f) || f.kind === 'hole') return false;
+      let under = (solids[q] ?? [f.outline]).map((p) => intersect(p, foot)).filter((p): p is GroundPoint[] => p !== null);
+      brushes.forEach((o, m) => {
+        if (m > q && o.kind === 'platform' && o.top >= floorY(f) - EPS) for (const s of platformSolid(brushes, m)) under = under.flatMap((p) => subtractRadial(p, s));
+      });
+      return under.some((p) => Math.abs(area2(p)) > 1e-6);
+    });
+    if (!room) for (const f of over) lowest = Math.min(lowest, floorY(f));
+    for (const f of over) {
+      const y = floorY(f);
+      if (room && y < room.y - EPS && f.kind !== 'hazard') throw new MapCompileError(`Block ${b.id} stands in Enclosure ${room.id} over ${f.id} (at ${y}): only deadly ground may lie under an Enclosure's floor beneath a Block (move the floor or the Block)`, [b.id, room.id, f.id]);
+      if (y > lowest + EPS && (!room || y < b.top - EPS)) throw new MapCompileError(`Block ${b.id} stands under ${f.id} (at ${y}): nothing may stand over a Block (make it a Platform)`, [b.id, f.id]);
+    }
     each(b.rect, k, (c) => {
       for (let l = 0; l < levels.length; l++) {
-        const o = own[l]![c]!;
+        const o = own[l]![c]! && !gone(c, l, own[l]![c]!) ? own[l]![c]! : 0;
         // Under the Enclosure's own floor only deadly ground (the abyss of a Delver Hall) may be cut: the Block's Walls would stand from BLOCK_BOTTOM through any other floor.
         if (room && o && levels[l]! < room.y - EPS && !deadlyOwner(o)) throw new MapCompileError(`Block ${b.id} stands in Enclosure ${room.id} over ${brushes[o - 1]!.id} (at ${levels[l]}): only deadly ground may lie under an Enclosure's floor beneath a Block (move the floor or the Block)`, [b.id, room.id, brushes[o - 1]!.id]);
         if (o && levels[l]! > lowest + EPS && (!room || levels[l]! < b.top - EPS)) throw new MapCompileError(`Block ${b.id} stands under ${brushes[o - 1]!.id} (at ${levels[l]}): nothing may stand over a Block (make it a Platform)`, [b.id, brushes[o - 1]!.id]);
@@ -418,7 +654,7 @@ function checkRampsClear(g: Grid, p: Painted): void {
   const { brushes, levels, height } = g;
   const { own, each } = p;
   brushes.forEach((b, k) => {
-    if (b.kind !== 'ramp') return;
+    if (b.kind !== 'ramp' || isFreeRamp(b)) return;
     each(b.rect, k, (c) => {
       for (let l = 0; l < levels.length; l++) {
         const o = own[l]![c]!;
@@ -431,9 +667,9 @@ function checkRampsClear(g: Grid, p: Painted): void {
   });
 }
 
-/** Walk Surfaces: per level, each Brush's cells merged into rectangles; each Ramp one sloped quad. Warns of a Brush that lays no floor. */
-function walkSurfaces(g: Grid, own: readonly Int32Array[], mirror: boolean, warnings: CompileWarning[]): { walk: WalkSurface[]; surfaceBrush: string[] } {
-  const { brushes, levels, N, xAt, zAt } = g;
+/** Per level, each Brush's cells merged into rectangles (each Brush's in order). */
+function levelRects(g: Grid, own: readonly Int32Array[], mirror: boolean): LevelRect[][] {
+  const { brushes, N } = g;
   const rects: LevelRect[][] = brushes.map(() => []);
   if (mirror) own.forEach((o, l) => mergeRuns(o, N, l, rects));
   else own.forEach((o, l) => {
@@ -455,9 +691,31 @@ function walkSurfaces(g: Grid, own: readonly Int32Array[], mirror: boolean, warn
         rects[k - 1]!.push({ l, i0: i, j0: j, i1, j1 });
       }
   });
+  return rects;
+}
+
+/**
+ * Walk Surfaces: each Brush's rectangles (or, after the vector pass, its pieces: `pieces`), `WALK_<brush>_<n>`; each Ramp one sloped quad.
+ * Warns of a Brush that lays no floor.
+ */
+function walkSurfaces(g: Grid, rects: readonly LevelRect[][], pieces: readonly Piece[][] | null, warnings: CompileWarning[]): { walk: WalkSurface[]; surfaceBrush: string[] } {
+  const { brushes, levels, xAt, zAt } = g;
   const walk: WalkSurface[] = [];
   const surfaceBrush: string[] = [];
   brushes.forEach((b, k) => {
+    if (isFreeRamp(b)) {
+      // A free Ramp (Stage 4): each slice one quad where its head is parallel to its foot, else two triangles; `WALK_<ramp>_<n>`.
+      let n = 0;
+      rampSlices(b).forEach((q, i) => {
+        const [y0, y1] = [rampHeight(b, i), rampHeight(b, i + 1)];
+        const [p0, p1, p2, p3] = q.map((p, m) => ({ x: p.x, y: m < 2 ? y0 : y1, z: p.z })) as [ArenaPoint, ArenaPoint, ArenaPoint, ArenaPoint];
+        for (const points of sliceParallel(b, i) ? [[p0, p1, p2, p3]] : [[p0, p1, p2], [p0, p2, p3]]) {
+          walk.push({ id: `WALK_${b.id}_${n++}`, points, stairs: STEP_RISE });
+          surfaceBrush.push(b.id);
+        }
+      });
+      return;
+    }
     if (b.kind === 'ramp') {
       const { x0, z0, x1, z1 } = b.rect;
       const corner = (x: number, z: number): ArenaPoint => ({ x, y: rampCorner(b, x, z), z });
@@ -466,15 +724,24 @@ function walkSurfaces(g: Grid, own: readonly Int32Array[], mirror: boolean, warn
       return;
     }
     if (floorLevels(b, levels).length === 0) return;
-    if (rects[k]!.length === 0) warnings.push({ message: `${b.id} lays no floor: every cell of it is painted over or taken away`, brush: b.id });
-    rects[k]!.forEach((r, n) => {
-      const y = levels[r.l]!;
-      const points = [
-        { x: xAt(r.i0), y, z: zAt(r.j0) },
-        { x: xAt(r.i1), y, z: zAt(r.j0) },
-        { x: xAt(r.i1), y, z: zAt(r.j1) },
-        { x: xAt(r.i0), y, z: zAt(r.j1) },
-      ];
+    const shapes: { l: number; points: ArenaPoint[] }[] = pieces
+      ? pieces[k]!.map((p) => ({ l: p.l, points: piecePoints(p, levels[p.l]!) }))
+      : rects[k]!.map((r) => {
+          const y = levels[r.l]!;
+          return {
+            l: r.l,
+            points: [
+              { x: xAt(r.i0), y, z: zAt(r.j0) },
+              { x: xAt(r.i1), y, z: zAt(r.j0) },
+              { x: xAt(r.i1), y, z: zAt(r.j1) },
+              { x: xAt(r.i0), y, z: zAt(r.j1) },
+            ],
+          };
+        });
+    // A free pillar (Stage 6) lays no floor: its room's roof stands over it.
+    if (shapes.length === 0 && !(pieces && b.kind === 'platform' && isFree(b) && ceilingRoom(brushes, levels, b))) warnings.push({ message: `${b.id} lays no floor: every cell of it is painted over or taken away`, brush: b.id });
+    shapes.forEach(({ l, points }, n) => {
+      const y = levels[l]!;
       const id = `WALK_${b.id}_${n}`;
       // An Enclosure's roof: a floor Soldiers need never reach (a Player's Jump gets onto it).
       walk.push(b.kind === 'hazard' ? { id, points, [b.hazard]: true } : b.kind === 'enclosure' && y > b.y ? { id, points, roof: true } : { id, points });
@@ -494,7 +761,7 @@ function floorFaces(g: Grid, p: Painted): Faces {
   const deadlyOwner = (o: number) => brushes[o - 1]!.kind === 'hazard';
   const pieces: FacePiece[] = [];
   const overNothing = new Set<number>();
-  const rampEnd = (r: RampBrush, side: Side): number | null => (side === r.up ? r.hi : side === OPPOSITE[r.up] ? r.lo : null);
+  const rampEnd = (r: RectRamp, side: Side): number | null => (side === r.up ? r.hi : side === OPPOSITE[r.up] ? r.lo : null);
   /** The floors of cell n as seen from cell c across n's side `side`, into `out` as [height, owner]; false when that side is a Ramp's long side. */
   const across = (c: number, n: number, side: Side, out: [number, number][]): boolean => {
     out.length = 0;
@@ -502,7 +769,7 @@ function floorFaces(g: Grid, p: Painted): Faces {
     if (m) for (let l = 0; l < levels.length; l++) if (m & (1 << l)) out.push([levels[l]!, own[l]![n]!]);
     const r = ramp[n]!;
     if (r < 0 || ramp[c] === r) return true;
-    const end = rampEnd(brushes[r] as RampBrush, side);
+    const end = rampEnd(brushes[r] as RectRamp, side);
     if (end === null) return false;
     out.push([end, r + 1]);
     return true;
@@ -551,7 +818,7 @@ function floorFaces(g: Grid, p: Painted): Faces {
   });
   // A Ramp's ends are floors at its foot and its top, seen across that end only.
   brushes.forEach((b, k) => {
-    if (b.kind !== 'ramp') return;
+    if (b.kind !== 'ramp' || isFreeRamp(b)) return;
     const cr = cellsOf(b.rect);
     for (const side of [b.up, OPPOSITE[b.up]]) {
       const y = side === b.up ? b.hi : b.lo;
@@ -565,14 +832,24 @@ function floorFaces(g: Grid, p: Painted): Faces {
   return { pieces, overNothing, across, seen };
 }
 
-/** A Ramp's long sides: a face where the floor beside is higher than the slope there, and a rail or a stepped skirt where it is lower. */
-function rampSides(g: Grid, p: Painted, faces: Faces): WallSegment[][] {
+/**
+ * The floors beside a Ramp's long side: those across the side `side` of its cell (i, j), from the cell (ni, nj) beyond, into `out` as
+ * [height, owner + 1].
+ */
+type Beside = (i: number, j: number, ni: number, nj: number, side: Side, out: [number, number][]) => void;
+
+/**
+ * A Ramp's long sides: a face where the floor beside is higher than the slope there, and a rail or a stepped skirt where it is lower. The
+ * faces go into `pieces`; `beside` reads the floors beside it (the raster's, or the vector pass's pieces).
+ */
+function rampSides(g: Grid, p: Painted, pieces: FacePiece[], beside: Beside): WallSegment[][] {
   const { brushes, N, stepUp, cellsOf } = g;
   const { ramp } = p;
-  const { pieces, across, seen } = faces;
+  const seen: [number, number][] = [];
   const rampWalls: WallSegment[][] = brushes.map(() => []);
   brushes.forEach((b, k) => {
-    if (b.kind !== 'ramp') return;
+    // A free Ramp's sides are the vector pass's (`freeRampSides`).
+    if (b.kind !== 'ramp' || isFreeRamp(b)) return;
     const cr = cellsOf(b.rect);
     const { axis, rising } = slopeOf(b);
     const m = axis === 'x' ? cr.i1 - cr.i0 : cr.j1 - cr.j0;
@@ -593,7 +870,7 @@ function rampSides(g: Grid, p: Painted, faces: Faces): WallSegment[][] {
         lowest.push(Infinity);
         if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
         const n = nj * N + ni;
-        across(j * N + i, n, OPPOSITE[side], seen);
+        beside(i, j, ni, nj, side, seen);
         let top = Infinity;
         let owner = 0;
         for (const [h, o] of seen) {
@@ -684,8 +961,13 @@ function listWalls(g: Grid, source: MapSource, half: number, walk: readonly Walk
   const blocks: WallBlock[] = [];
   brushes.forEach((b, k) => {
     const own = [...faceWalls[k]!, ...rampWalls[k]!, ...enclosureWalls[k]!];
-    if (b.kind === 'rail') own.push({ id: `WALL_${b.id}`, a: b.a, b: b.b, bottom: b.y, top: b.y + b.height });
-    if (b.kind === 'wall') own.push({ id: `WALL_${b.id}`, a: b.a, b: b.b, bottom: b.bottom, top: b.top });
+    if (b.kind === 'rail' || b.kind === 'wall') {
+      const [bottom, top] = b.kind === 'rail' ? [b.y, b.y + b.height] : [b.bottom, b.top];
+      // A segment is one Wall, as it always was; a polyline one a leg.
+      const c = segmentCorners(b);
+      if (c.length === 2) own.push({ id: `WALL_${b.id}`, a: b.a, b: b.b, bottom, top });
+      else for (let n = 0; n + 1 < c.length; n++) own.push({ id: `WALL_${b.id}_${n}`, a: c[n]!, b: c[n + 1]!, bottom, top });
+    }
     if (b.kind === 'block') blocks.push({ id: `BLOCK_${b.id}`, minX: b.rect.x0, minZ: b.rect.z0, maxX: b.rect.x1, maxZ: b.rect.z1, top: b.top });
     walls.push(...own);
     wallBrush.push(...own.map(() => b.id));
