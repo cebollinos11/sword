@@ -36,11 +36,23 @@ export function noFreeLava(tuning: TuningData): TuningData {
 }
 
 /**
+ * `tuning` without `delver.floor.features.daisFree` and `delver.floor.galleries.spiralPercent` (docs/plans/free-brushes.md, Stage 8): rect daises and straight gallery Ramps
+ * only, so a Floor is the one before Stage 8 byte for byte.
+ */
+export function noFreeVerticals(tuning: TuningData): TuningData {
+  const f = tuning.delver.floor;
+  const { daisFree: _d, ...features } = f.features;
+  const { spiralPercent: _s, ...galleries } = f.galleries;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
+}
+
+/**
  * `tuning` with `delver.floor.setPieces.weights.room` 0 and no drawn rooms (docs/plans/delver.md, Stage 7g), the rest unchanged: no room is picked, so a Floor is 7f's byte for byte whatever room files are committed.
- * Since free Brushes Stage 6 it also takes the free pillars and cover off (`noFreePillars`), and since Stage 7 the free lava shapes (`noFreeLava`), so every pin taken on it before holds.
+ * Since free Brushes Stage 6 it also takes the free pillars and cover off (`noFreePillars`), since Stage 7 the free lava shapes (`noFreeLava`) and since Stage 8 the free daises and
+ * spiral galleries (`noFreeVerticals`), so every pin taken on it before holds.
  */
 export function noRooms(tuning: TuningData): TuningData {
-  const f = noRoutes(noFreeLava(noFreePillars(tuning))).delver.floor;
+  const f = noRoutes(noFreeVerticals(noFreeLava(noFreePillars(tuning)))).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { ...f.setPieces, weights: { ...f.setPieces.weights, room: 0 } }, drawnRooms: [] } } };
 }
 

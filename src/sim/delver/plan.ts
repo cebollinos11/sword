@@ -207,9 +207,23 @@ export interface DelverDais {
   readonly rect: Rect;
   /** Its top (m): the Hall's `y` + `DAIS_RISE`. */
   readonly y: number;
-  /** One: on the floor, `DAIS_STEP` long against the dais's inner edge, rising toward the wall. */
+  /** One: on the floor, `DAIS_STEP` long against the dais's inner edge, rising toward the wall; none for a round dais (free Brushes, Stage 8: it is walked up). */
   readonly steps: readonly DelverStep[];
+  /**
+   * Free Brushes, Stage 8: a free dais's shape; absent: the rect. With it `rect` is the bounds of the whole dais (a round one's lowest ring), which every keep-away reads.
+   */
+  readonly shape?: DaisShape;
+  /** Free Brushes, Stage 8: with `shape`, its top's corners (convex, on the vertex step, anticlockwise), at `y`. */
+  readonly outline?: readonly GroundPoint[];
+  /** Free Brushes, Stage 8: a round dais's rings under its top, lowest (and widest) first, each a half 12-gon 0.25 m under the next; absent for the others. */
+  readonly rings?: readonly { readonly outline: readonly GroundPoint[]; readonly y: number }[];
 }
+
+/**
+ * A free dais's shape (free Brushes, Stage 8): the rect with its two inner corners cut at 45° (`octagon`, its step as the rect's), or a stepped half disc against its wall
+ * (`round`: a top and three rings 0.25 m apart, walked up from any side, no step Ramp).
+ */
+export type DaisShape = 'octagon' | 'round';
 
 /**
  * An Uphill Room (Stage 7f): the whole Hall one Ramp the full width, from a low landing at one end wall to a high landing at the other. The Hall's
@@ -340,6 +354,25 @@ export function onlyLava(tuning: TuningData, shape: LavaShape | 'rect'): TuningD
   const weights = { pit: pit ? 1 : 0, river: shape === 'bend' || shape === 'diagonal' ? 1 : 0, trough: shape === 'curved' ? 1 : 0 };
   const free = { percent: [shape === 'rect' ? 0 : 100], roundPercent: shape === 'round' ? 100 : 0, diagonalPercent: shape === 'diagonal' ? 100 : 0 };
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, lava: { ...f.lava, percent: [100], weights, free } } } };
+}
+
+/**
+ * The checks' look at free daises (free Brushes, Stage 8; `ai-walk` and `camera-check` `--dais`): `tuning` with every Boss and Treasure Hall that may take a dais taking one
+ * (`daisPercent` 100), always of `shape` (a round one that does not fit is an octagon, as a Run's; `rect`: none free). Never a Run's.
+ */
+export function onlyDais(tuning: TuningData, shape: DaisShape | 'rect'): TuningData {
+  const f = tuning.delver.floor;
+  const daisFree = { percent: [shape === 'rect' ? 0 : 100], roundPercent: shape === 'round' ? 100 : 0 };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features: { ...f.features, daisPercent: 100, daisFree } } } };
+}
+
+/**
+ * The checks' look at spiral galleries (free Brushes, Stage 8; `ai-walk` and `camera-check` `--gallery`): `tuning` with every Hall that has room for a gallery taking one
+ * (`galleryPercent` 100), each with a half-turn Ramp where it fits (`spiral`) or none (`straight`). Never a Run's.
+ */
+export function onlyGallery(tuning: TuningData, kind: 'straight' | 'spiral'): TuningData {
+  const f = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, levels: { ...f.levels, galleryPercent: 100 }, galleries: { ...f.galleries, spiralPercent: [kind === 'spiral' ? 100 : 0] } } } };
 }
 
 /**
@@ -494,6 +527,13 @@ export interface DelverGallery {
    * wall, then `side`'s opposite). `decks` is the Deck along each wall, in that order. Absent: the gallery runs along `side` only.
    */
   readonly wrap?: { readonly walls: readonly Side[]; readonly decks: readonly Rect[] };
+  /**
+   * Free Brushes, Stage 8: the Ramp is a half turn round a core instead of a straight Ramp along the wall: `left` and `right` its sides from its foot (beside the strip's floor
+   * left at the Deck's end) to its head (on the Deck's front edge), as a free Ramp keeps them; `core` the core's corners (a Platform at the Deck's height on the Ramp's inner
+   * side); `pier` a Platform at the Deck's height from the wall to the Deck's front, under the Ramp's head and the core's flat side, where the Deck stops (so no face stands
+   * on the Deck's front line, an even metre, through the fields' dots). `ramp` is then the bounds of the Ramp, core and pier. Absent: a straight Ramp.
+   */
+  readonly spiral?: { readonly left: readonly GroundPoint[]; readonly right: readonly GroundPoint[]; readonly core: readonly GroundPoint[]; readonly pier: Rect };
 }
 
 /** The shape of a Passage: straight (one leg), or turning at right angles: an L (one corner), an S or a Z (two corners, its two ends parallel and offset). */

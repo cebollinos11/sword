@@ -85,6 +85,26 @@ export const DAIS_DEPTH = 6;
 /** A dais's step's length (m) from the dais's inner edge, and its half width along the wall. */
 export const DAIS_STEP = 2;
 export const DAIS_STEP_HALF = 3;
+/**
+ * Free Brushes, Stage 8: an octagonal dais's two inner corners are cut this far (m) along both sides, at 45°: its front keeps 8 m (the 6 m step and 1 m each side, so a step's
+ * corner keeps a body's width from the cut), and each cut's line (x + z or x - z on an odd metre) keeps off the fields' 2 m dots.
+ */
+export const DAIS_CHAMFER = 1;
+/**
+ * Free Brushes, Stage 8: a round dais's top's radius (m), a half 12-gon centred on its wall's line (wide enough that the altar's pedestals, 3 m along and 3 m in, stand 1 m
+ * inside it), and the tread (m) each of the three rings under it adds, each 0.25 m lower: 7.75 m out at the lowest, inside the rect dais's and step's 8 m depth.
+ */
+export const ROUND_DAIS = 5.5;
+export const DAIS_TREAD = 0.75;
+/**
+ * Free Brushes, Stage 8: a spiral gallery's core's radius (m) (its Ramp's inner side; the Ramp is `DIAGONAL_PATH` wide outside it), its Deck's depth (m: under
+ * `GALLERY_DEPTH`, so the half turn in front of it keeps `CENTRE_CLEAR` from the centre of a Hall 12 m deep across a half), and the strip it leaves as floor at the Deck's
+ * Ramp end (m: from the core's centre, so that centre is on an odd metre along the wall and off the fields' 2 m dots, which a 4.5 m arc round a dot would graze; the Ramp's
+ * foot and 3.5 m of way in beside it).
+ */
+export const SPIRAL_CORE = 1.5;
+export const SPIRAL_DECK = 3;
+export const SPIRAL_POCKET = 8;
 /** Lava lies this far (m) under its Hall's floor, as the Cavern's river lies under its ledges: more than a Soldier steps down (`levels.drop`, 3), so the Crowd never walks in. */
 export const LAVA_DEPTH = 4;
 /** No marker, drop spot or revive spot comes nearer lava than this (m): a Knockdown's longest Slide (1.5) and 1 m more. */

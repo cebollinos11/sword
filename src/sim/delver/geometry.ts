@@ -333,3 +333,36 @@ export function anticlockwise<P extends { x: number; z: number }>(pts: readonly 
   const twice = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]!; return a + p.x * q.z - q.x * p.z; }, 0);
   return twice < 0 ? [...pts].reverse() : [...pts];
 }
+
+/**
+ * Free Brushes, Stage 8: a 16-sided polygon's corners on the unit circle (every 22.5°, from east, anticlockwise), as exact numbers, as `UNIT_12`'s: a curved Ramp's slices
+ * (16 to a full turn, the slice cap) are cut on them.
+ */
+const UNIT_16: readonly (readonly [number, number])[] = [
+  [1, 0], [0.9238795, 0.3826834], [0.7071068, 0.7071068], [0.3826834, 0.9238795], [0, 1], [-0.3826834, 0.9238795], [-0.7071068, 0.7071068], [-0.9238795, 0.3826834],
+  [-1, 0], [-0.9238795, -0.3826834], [-0.7071068, -0.7071068], [-0.3826834, -0.9238795], [0, -1], [0.3826834, -0.9238795], [0.7071068, -0.7071068], [0.9238795, -0.3826834],
+];
+
+/**
+ * Free Brushes, Stage 8: a Hall's frame against its wall `d` (0 n, 1 e, 2 s, 3 w): the world point `u` along the wall (x for n and s, z for e and w) and `v` in from it.
+ * Negating and swapping only, so a point on the vertex step stays on it.
+ */
+export function wallFrame(r: Rect, d: number): (u: number, v: number) => { x: number; z: number } {
+  return (u, v) => (d === 0 ? { x: u, z: r.z1 - v } : d === 2 ? { x: u, z: r.z0 + v } : d === 1 ? { x: r.x1 - v, z: u } : { x: r.x0 + v, z: u });
+}
+
+/**
+ * Free Brushes, Stage 8: the half of a 12-sided polygon of radius `rad` that stands into a Hall from its wall `d` (frame `at`), centred on the wall's line `m` along
+ * it: its 7 corners from `UNIT_12` (two on the wall's line), on the vertex step, anticlockwise. A round dais's top or ring.
+ */
+export function halfRound(at: (u: number, v: number) => { x: number; z: number }, m: number, rad: number): { x: number; z: number }[] {
+  return anticlockwise(UNIT_12.slice(0, 7).map(([ux, uz]) => at(onStep(m + ux * rad), onStep(uz * rad))));
+}
+
+/**
+ * Free Brushes, Stage 8: the corners of a half turn round (`cu`, `cv`) in a wall frame `at` at radius `rad`, from `u` + `rad` (`flip` 1: `u` - `rad`) round through the
+ * Hall's side (`v` up) to the other side, every 22.5° (`UNIT_16`), on the vertex step: 9 corners, a curved Ramp's side or its core's arc.
+ */
+export function halfTurn(at: (u: number, v: number) => { x: number; z: number }, cu: number, cv: number, rad: number, flip: boolean): { x: number; z: number }[] {
+  return UNIT_16.slice(0, 9).map(([ux, uz]) => at(onStep(cu + (flip ? -ux : ux) * rad), onStep(cv + uz * rad)));
+}

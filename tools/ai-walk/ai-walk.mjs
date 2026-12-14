@@ -4,6 +4,8 @@
  * `--piece cross|uphill|spiral|room` deals each Floor with every Hall rolled for that set piece (docs/plans/delver.md, Stage 7f; `room`, Stage 7g: every bundled drawn room), as the Map Editor's Set piece choice does.
  * `--room <name>` (with `--piece room`) keeps that drawn room only, as the Map Editor's Drawn room choice does (free Brushes, Stage 5).
  * `--pillars octagon|diamond|cover|square` gives every Hall that may take pillars that shape, or cover (free Brushes, Stage 6; the Map Editor link deals the Floor as a Run does).
+ * `--dais rect|octagon|round` gives every Boss and Treasure Hall that may take a dais one of that shape, and `--gallery straight|spiral` every Hall with room a gallery, its Ramp a half
+ * turn round a core where it fits (free Brushes, Stage 8; the Map Editor link deals the Floor as a Run does).
  * `--lava rect|octagon|round|bend|diagonal|curved` gives every Hall that may hold lava lava of that kind and shape (free Brushes, Stage 7; `rect`: the plain kinds, none free; the Map Editor link deals the Floor as a Run does).
  * For each (seed, Floor) it probes the Fighters' navmesh and walks one AI Fighter through the real Simulation to every Hall centre and marker,
  * printing what got stuck, fell, was slow or had no route, with a Map Editor link (on `npm run dev`) that opens the Floor and walks it again.
@@ -29,8 +31,10 @@ const piece = value('--piece');
 const room = value('--room');
 const pillars = value('--pillars');
 const lava = value('--lava');
-if ([...seeds, ...floors].some((n) => !Number.isInteger(n) || n < 0) || (piece !== undefined && !['cross', 'uphill', 'spiral', 'room'].includes(piece)) || (room !== undefined && piece !== 'room') || (pillars !== undefined && !['square', 'octagon', 'diamond', 'cover'].includes(pillars)) || (lava !== undefined && !['rect', 'octagon', 'round', 'bend', 'diagonal', 'curved'].includes(lava))) {
-  console.error('usage: npm run ai-walk -- [--seeds 1-20] [--floors 1,5,9] [--drawn] [--walk-only] [--difficulty Hard] [--quirks Hopper] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--prisoner] [--notes] [--json]');
+const dais = value('--dais');
+const gallery = value('--gallery');
+if ([...seeds, ...floors].some((n) => !Number.isInteger(n) || n < 0) || (piece !== undefined && !['cross', 'uphill', 'spiral', 'room'].includes(piece)) || (room !== undefined && piece !== 'room') || (pillars !== undefined && !['square', 'octagon', 'diamond', 'cover'].includes(pillars)) || (lava !== undefined && !['rect', 'octagon', 'round', 'bend', 'diagonal', 'curved'].includes(lava)) || (dais !== undefined && !['rect', 'octagon', 'round'].includes(dais)) || (gallery !== undefined && !['straight', 'spiral'].includes(gallery))) {
+  console.error('usage: npm run ai-walk -- [--seeds 1-20] [--floors 1,5,9] [--drawn] [--walk-only] [--difficulty Hard] [--quirks Hopper] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--dais rect|octagon|round] [--gallery straight|spiral] [--prisoner] [--notes] [--json]');
   process.exit(2);
 }
 
@@ -47,7 +51,7 @@ try {
     ...(value('--quirks') ? { quirks: value('--quirks').split(',') } : {}),
     notes: args.includes('--notes'),
     ...(piece ? { piece } : {}),
-    ...(room ? { room } : {}), ...(pillars ? { pillars } : {}), ...(lava ? { lava } : {}),
+    ...(room ? { room } : {}), ...(pillars ? { pillars } : {}), ...(lava ? { lava } : {}), ...(dais ? { dais } : {}), ...(gallery ? { gallery } : {}),
     ...(args.includes('--prisoner') ? { prisoner: true } : {}),
   });
   console.log(args.includes('--json') ? JSON.stringify(reports, null, 2) : text);

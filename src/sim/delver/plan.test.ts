@@ -1113,7 +1113,7 @@ describe('wrapped galleries and stairwells (Stage 7c)', () => {
     ]).filter((e) => wallsOf(e.h).includes(e.side));
 
   it('has the shipped 7c values in the data', () => {
-    expect(f7c.galleries).toEqual({ wrapPercent: 40, uPercent: 30, stairPercent: 60 });
+    expect(f7c.galleries).toEqual({ wrapPercent: 40, uPercent: 30, stairPercent: 60, spiralPercent: [20, 45, 70] });
     expect(planned.length).toBeGreaterThan(150);
   });
 
@@ -1596,6 +1596,8 @@ describe('daises (Stage 7c)', () => {
 
   it('cuts each dais and step as the Design draws them: on a side no Passage leaves by, sizes, along the centre, inside, odd edges, clear of lanes and the centre square', () => {
     for (const { p, h, i, d } of daises) {
+      // A round dais (free Brushes, Stage 8) has rings in place of a step: `freeVerticals.test.ts` tests it.
+      if (d.shape === 'round') continue;
       const r = h.rect;
       const alongX = d.side === 'n' || d.side === 's';
       expect(ends(p, i).filter((e) => e.side === d.side)).toEqual([]);
@@ -1619,7 +1621,8 @@ describe('daises (Stage 7c)', () => {
       expect(d.y).toBe(h.y + DAIS_RISE);
       expect([st.lo, st.hi, st.up]).toEqual([h.y, h.y + DAIS_RISE, d.side]);
       expect(st).not.toHaveProperty('rails');
-      expect(Object.keys(d)).toEqual(['kind', 'side', 'rect', 'y', 'steps']);
+      // A free dais (Stage 8) adds its shape and outline (and a round one its rings); `freeVerticals.test.ts` tests those.
+      expect(Object.keys(d).slice(0, 5)).toEqual(['kind', 'side', 'rect', 'y', 'steps']);
     }
   });
 
@@ -2049,7 +2052,7 @@ describe('set pieces (Stage 7f)', () => {
     expect([UPHILL_FOOT, UPHILL_TOP, LEDGE_WIDE, SPIRAL_FOOT, SPIRAL_HALF, CROSS_HALF]).toEqual([6, 10, 4, 4, 9, 11]);
     expect([SALT.setPiece, SALT.setPieceKind, SALT.uphillAxis, SALT.uphillEnd, SALT.spiralBase, SALT.spiralTurn]).toEqual([78, 79, 80, 81, 82, 83]);
     // Stage 7g's roomPick 84 and roomFrame 85 come after them, then the out-and-back patrol route 86, then the Prisoner Hall's 87 to 89 (docs/plans/prisoner.md).
-    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97]);
+    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100]);
     expect([doorSpan(0), doorSpan(1), doorSpan(-4)]).toEqual([[-3, 3], [-1, 3], [-7, -1]]);
     // The shipped values (Stage 7f's switch): tuned so about 1 Hall in 10 holds a set piece on every tier (7 to 13 %), the three weighted alike.
     expect(loadTuningData().delver.floor.setPieces).toEqual({ percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } });

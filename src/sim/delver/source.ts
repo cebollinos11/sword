@@ -4,9 +4,10 @@
  * markers stay in the `FloorPlan`, and the source carries them only for the eye (Objective D at the Entrance, E at the Stairs,
  * and render-only props). The Simulation never reads a marker back from a map file.
  *
- * Pure: whole and half metres only, but a free pillar's corners and a cover piece's top (free Brushes, Stage 6: on the vertex step), every list in the plan's fixed order.
+ * Pure: whole and half metres only, but a free pillar's corners and a cover piece's top (free Brushes, Stage 6), a free lava piece's (Stage 7) and a free dais's and spiral
+ * gallery's corners (Stage 8), on the vertex step; every list in the plan's fixed order.
  */
-import { enclosureTop, withOutline, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type SourceProp } from '../../map/source';
+import { enclosureTop, withOutline, withStrip, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type SourceProp } from '../../map/source';
 import { OCTAGON_CUT } from './dims';
 import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverHallKind, type DelverPassage, type FloorPlan } from './plan';
 
@@ -110,7 +111,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     const f = h.feature;
     if (f?.kind === 'split') for (const t of f.tiers) heights.add(t.y);
     else if (f?.kind === 'pit') heights.add(f.rim);
-    else if (f?.kind === 'dais') heights.add(f.y);
+    else if (f?.kind === 'dais') for (const y of [f.y, ...(f.rings ?? []).map((ring) => ring.y)]) heights.add(y);
     else if (f?.kind === 'spiral') for (const l of f.landings) heights.add(l.y);
     else if (f?.kind === 'room') for (const b of f.brushes) for (const y of brushHeights(b)) heights.add(y);
     if (h.lava) heights.add(h.lava.y);
@@ -129,7 +130,14 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     return [
       { kind: 'deck', id: `${h.id}-deck`, rect: g.deck, y: g.y, material: 'wood' },
       ...(g.wrap?.decks ?? []).map((rect, n): Brush => ({ kind: 'deck', id: `${h.id}-deck${n + 1}`, rect, y: g.y, material: 'wood' })),
-      { kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: 'stone' },
+      // Free Brushes, Stage 8: a spiral gallery's pier and core (Platforms at the Deck's height: from the wall under the Ramp's head, and on the Ramp's inner corners) and its half-turn Ramp.
+      ...(g.spiral
+        ? [
+            { kind: 'platform', id: `${h.id}-pier`, rect: g.spiral.pier, top: g.y, material: 'stone' } as Brush,
+            withOutline({ kind: 'platform', id: `${h.id}-core`, rect: g.ramp, top: g.y, material: 'stone' } as Extract<Brush, { kind: 'platform' }>, g.spiral.core),
+            withStrip({ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: 'stone' }, g.spiral.left, g.spiral.right),
+          ]
+        : [{ kind: 'ramp', id: `${h.id}-ramp`, rect: g.ramp, lo: h.y, hi: g.y, up: g.up, rails: [], material: 'stone' } as Brush]),
     ];
   });
   // Each Hall's feature (Stage 7c) in index order: a split's main tier, a pit's four rims or a dais, then its steps (`<hall>-step<n>`, Ramps on the lower floor).
@@ -156,7 +164,10 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
       };
       return [...f.landings.map((l, n): Brush => ({ kind: 'platform', id: landingId(h, n), rect: under(n), top: l.y, material: 'stone' })), ...steps];
     }
-    return [{ kind: 'platform', id: `${h.id}-dais`, rect: f.rect, top: f.y, material: 'stone' }, ...steps];
+    // Free Brushes, Stage 8: a round dais's rings (lowest first, each cut by the next), then a free dais's top on its outline.
+    const rings = (f.rings ?? []).map((ring, n): Brush => withOutline({ kind: 'platform', id: `${h.id}-dais-ring${n}`, rect: f.rect, top: ring.y, material: 'stone' }, ring.outline));
+    const top: Extract<Brush, { kind: 'platform' }> = { kind: 'platform', id: `${h.id}-dais`, rect: f.rect, top: f.y, material: 'stone' };
+    return [...rings, f.outline ? withOutline(top, f.outline) : top, ...steps];
   });
   // Each lava Hall's lava (Stage 7d) in index order: for each rect n, a Hole in the Hall's floor (`<hall>-hole<n>`, at the Hall's height, which takes the floor away from the Enclosure
   // and the Brushes before it) and then the lava Hazard under it (`<hall>-lava<n>`). Soldiers never drop that far, so no field joins the lava; a Fighter over the edge dies in it.

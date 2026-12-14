@@ -2,9 +2,10 @@
  * `planFloor`'s step 7c' (docs/plans/delver.md, Stage 7c): the daises, a Boss Hall's throne or a Treasure Hall's altar.
  */
 import type { Rect } from '../../../map/source';
-import { CENTRE_CLEAR, DAIS_DEPTH, DAIS_HALF, DAIS_RISE, DAIS_STEP, DAIS_STEP_HALF, DOOR_LANE, DOOR_SIDE } from '../dims';
-import { apartBy, ev } from '../geometry';
+import { CENTRE_CLEAR, DAIS_CHAMFER, DAIS_DEPTH, DAIS_HALF, DAIS_RISE, DAIS_STEP, DAIS_STEP_HALF, DAIS_TREAD, DOOR_LANE, DOOR_SIDE, ROUND_DAIS } from '../dims';
+import { anticlockwise, apartBy, ev, halfRound, wallFrame } from '../geometry';
 import { SIDES } from '../lattice';
+import type { DelverDais } from '../plan';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
 
@@ -13,9 +14,14 @@ import { SALT } from './salt';
  * with `daisPercent`'s chance; sides are tried in turn from a picked one (n, e, s, w, wrapping) and the first that fits takes the dais (the throne or the
  * altar): no Passage leaves by the side, the Hall is deep enough across it, and the dais and its step keep clear of every doorway's lane and of the centre
  * square. None fits: no dais.
+ *
+ * Free Brushes, Stage 8: with `daisFree` (per tier) the dais then may take a free shape (`SALT.daisFree`): round with `roundPercent`'s chance (`SALT.daisRound`) where its
+ * bounds fit as the rect dais's and step's do, else an octagon. With none (or 0) no pick is made.
  */
 export function placeDaises(b: FloorBuilder): void {
-  const { t, halls, kind, galleryOf, featureOf, crossRes, half, pick, hy } = b;
+  const { t, tier, halls, kind, galleryOf, featureOf, crossRes, half, pick, hy } = b;
+  const fr = t.features.daisFree;
+  const freeP = fr ? fr.percent[Math.min(tier, fr.percent.length) - 1]! : 0;
   if (t.features.daisPercent > 0) {
     halls.forEach((hall, h) => {
       if ((kind[h] !== 'Boss' && kind[h] !== 'Treasure') || galleryOf[h] || featureOf[h] || crossRes[h] || pick(h, SALT.dais, 100) >= t.features.daisPercent) return;
@@ -42,14 +48,43 @@ export function placeDaises(b: FloorBuilder): void {
         const [s0, s1] = d === 0 || d === 1 ? [w0 - DAIS_STEP, w0] : [w1, w1 + DAIS_STEP];
         const step = R(m - DAIS_STEP_HALF, m + DAIS_STEP_HALF, s0, s1);
         const inside = (q: Rect) => q.x0 >= r.x0 && q.x1 <= r.x1 && q.z0 >= r.z0 && q.z1 <= r.z1;
-        if (![rect, step].every((q) => inside(q) && lanes.every((ln) => apartBy(q, ln, 0)) && apartBy(q, centre, 0))) continue;
+        const fits = (q: Rect) => inside(q) && lanes.every((ln) => apartBy(q, ln, 0)) && apartBy(q, centre, 0);
+        if (![rect, step].every(fits)) continue;
         const side = SIDES[d]!;
-        featureOf[h] = {
+        const dais: DelverDais = {
           kind: 'dais', side, rect, y: y0 + DAIS_RISE,
           steps: [{ rect: step, lo: y0, hi: y0 + DAIS_RISE, up: side }],
         };
+        if (freeP > 0 && pick(h, SALT.daisFree, 100) < freeP) {
+          const round = pick(h, SALT.daisRound, 100) < fr!.roundPercent;
+          featureOf[h] = (round ? roundDais(dais, r, d, m, fits) : null) ?? octagonDais(dais, r, d, m);
+        } else featureOf[h] = dais;
         break;
       }
     });
   }
 }
+
+/** Free Brushes, Stage 8: dais `dais` against wall `d` of Hall rect `r`, its middle `m` along the wall, with its two inner corners cut `DAIS_CHAMFER` at 45°; its step stays. */
+function octagonDais(dais: DelverDais, r: Rect, d: number, m: number): DelverDais {
+  const at = wallFrame(r, d);
+  const [a, c, deep] = [DAIS_HALF, DAIS_CHAMFER, DAIS_DEPTH];
+  const local: [number, number][] = [[-a, 0], [a, 0], [a, deep - c], [a - c, deep], [-(a - c), deep], [-a, deep - c]];
+  return { ...dais, shape: 'octagon', outline: anticlockwise(local.map(([u, v]) => at(m + u, v))) };
+}
+
+/**
+ * Free Brushes, Stage 8: a round dais in place of `dais` against wall `d` of Hall rect `r`, centred on the wall's line at `m`: its top a half 12-gon of radius `ROUND_DAIS` at
+ * the dais's `y`, and three rings under it, each `DAIS_TREAD` wider and a quarter of `DAIS_RISE` lower, so every rise is under a step and it needs no step Ramp. Null when its
+ * bounds (the lowest ring's) do not fit (`fits`).
+ */
+function roundDais(dais: DelverDais, r: Rect, d: number, m: number, fits: (q: Rect) => boolean): DelverDais | null {
+  const at = wallFrame(r, d);
+  const y0 = dais.y - DAIS_RISE;
+  const rings = [3, 2, 1].map((k) => ({ outline: halfRound(at, m, ROUND_DAIS + k * DAIS_TREAD), y: y0 + ((4 - k) * DAIS_RISE) / 4 }));
+  const outer = rings[0]!.outline;
+  const rect: Rect = { x0: Math.min(...outer.map((p) => p.x)), z0: Math.min(...outer.map((p) => p.z)), x1: Math.max(...outer.map((p) => p.x)), z1: Math.max(...outer.map((p) => p.z)) };
+  if (!fits(rect)) return null;
+  return { kind: 'dais', side: dais.side, rect, y: dais.y, steps: [], shape: 'round', outline: halfRound(at, m, ROUND_DAIS), rings };
+}
+

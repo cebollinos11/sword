@@ -371,19 +371,20 @@ const WEDGE_PROBE = 0.25;
  * refused where they touch at under 90° (an end on the other, two ends together, or crossing), or come within `SHARP_GAP` of each other
  * at under 90° without touching, and a body can stand in the wedge: the point `WEDGE_PROBE` in along its bisector (or halfway across the
  * gap) lies over a Walk Surface both Walls stand over within a body's height (as push-out reads a Wall). A wedge filled by a Platform or a
- * Block has no such floor, and passes. Two Walls on the axes never meet at under 90°, so a map with no slanted Wall is not looked at.
+ * Block has no such floor, and passes; so does a gap another Wall closes (free Brushes, Stage 8: two faces of a small convex solid with one between them). Two Walls on
+ * the axes never meet at under 90°, so a map with no slanted Wall is not looked at.
  * Only `+ − × ÷` and comparisons: no trig.
  */
 function sharpCorners(arena: ArenaGeometry, owner: readonly string[], levels: Pick<BattleTuning['levels'], 'stepUp' | 'height'>): void {
   const walls = arena.walls;
   const slanted = (w: WallSegment) => Math.abs(w.a.x - w.b.x) > EPS && Math.abs(w.a.z - w.b.z) > EPS;
   const near = (p: GroundPoint, q: GroundPoint) => Math.abs(p.x - q.x) < 1e-7 && Math.abs(p.z - q.z) < 1e-7;
-  /** Whether a body can stand at (x, z) between both Walls' heights. */
-  const standable = (x: number, z: number, w: WallSegment, o: WallSegment) =>
+  /** Whether a body can stand at (x, z) between both Walls' heights, with none of `closers` (Walls through that spot) over it there. */
+  const standable = (x: number, z: number, w: WallSegment, o: WallSegment, closers: readonly WallSegment[] = []) =>
     surfacesAt(arena, x, z).some((i) => {
       const y = surfaceHeight(arena, i, x, z);
       const over = (s: WallSegment) => s.bottom < y + levels.height && s.top > y + levels.stepUp;
-      return over(w) && over(o);
+      return over(w) && over(o) && !closers.some(over);
     });
   const refuse = (m: number, n: number, at: { x: number; z: number }, how: string) => {
     // In the order the map lists them (so in paint order).
@@ -429,9 +430,28 @@ function sharpCorners(arena: ArenaGeometry, owner: readonly string[], levels: Pi
       const gap = closest(w, o);
       if (gap.d >= SHARP_GAP) continue;
       const mid = { x: (gap.p.x + gap.q.x) / 2, z: (gap.p.z + gap.q.z) / 2 };
-      if (standable(mid.x, mid.z, w, o)) refuse(i, j, mid, `come within ${SHARP_GAP} m`);
+      // Free Brushes, Stage 8: a gap another Wall closes holds no body: one that crosses the gap's span inside its ends (a Wall that only meets an end, as the next leg
+      // of a polyline, closes nothing), or runs along it (a convex solid's face between two of its others), and stands over the floor there as both do.
+      const span: WallSegment = { ...w, a: gap.p, b: gap.q };
+      const closers = walls.filter((k, n) => {
+        if (n === i || n === j) return false;
+        if (onSegment(mid, k)) return true;
+        const c = crossing(span, k);
+        return c !== null && !near(c, gap.p) && !near(c, gap.q);
+      });
+      if (standable(mid.x, mid.z, w, o, closers)) refuse(i, j, mid, `come within ${SHARP_GAP} m`);
     }
   }
+}
+
+/** Whether point `m` lies on segment `s`, seen from above (within a micrometre). */
+function onSegment(m: GroundPoint, s: WallSegment): boolean {
+  const dx = s.b.x - s.a.x;
+  const dz = s.b.z - s.a.z;
+  const len2 = dx * dx + dz * dz;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((m.x - s.a.x) * dx + (m.z - s.a.z) * dz) / len2));
+  const [px, pz] = [s.a.x + dx * t - m.x, s.a.z + dz * t - m.z];
+  return px * px + pz * pz < 1e-12;
 }
 
 /** Where segments `w` and `o` meet, seen from above (any point both hold; for two on one line, none: they make no wedge), or null. */

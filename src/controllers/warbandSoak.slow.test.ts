@@ -2025,7 +2025,7 @@ function levelWatcher() {
 
 // ------------------------------------------------------------------ vertical Halls (docs/plans/delver.md, Stage 7c, §11)
 
-/** Nobody inside a Platform (Stage 7c): a body's position may not lie inside a tier, rim or dais rect shrunk by `BLOCK_SHRINK` with its feet more than this far (m) under its top. */
+/** Nobody inside a Platform (Stage 7c): a body's position may not lie inside a tier, rim or dais rect (a free dais's outline, free Brushes Stage 8) shrunk by `BLOCK_SHRINK` with its feet more than this far (m) under its top. */
 const PLATFORM_SUNK = 0.2;
 
 /** What a Walk Surface is in a Hall with a feature: its floor (the Enclosure's: a pit's floor, an outer tier), a split's main tier, a pit's rim, a dais or a step. */
@@ -2099,6 +2099,8 @@ function platformWatcher(): {
     readonly id: string;
     readonly rect: { x0: number; z0: number; x1: number; z1: number };
     readonly top: number;
+    /** Free Brushes, Stage 8: a free dais's top or ring is its outline (anticlockwise), not its rect. */
+    readonly outline?: readonly { readonly x: number; readonly z: number }[];
   }
   interface Cache {
     readonly lay: Lay;
@@ -2125,7 +2127,10 @@ function platformWatcher(): {
           platforms.push({ id: `${h.id}-rim${n}`, rect, top: ft.rim }),
         );
         if (ft.depth === 4) pit4.add(k);
-      } else if (ft.kind === "dais") platforms.push({ id: `${h.id}-dais`, rect: ft.rect, top: ft.y });
+      } else if (ft.kind === "dais") {
+        platforms.push({ id: `${h.id}-dais`, rect: ft.rect, top: ft.y, ...(ft.outline ? { outline: ft.outline } : {}) });
+        (ft.rings ?? []).forEach((ring, n) => platforms.push({ id: `${h.id}-dais-ring${n}`, rect: ft.rect, top: ring.y, outline: ring.outline }));
+      }
     });
     cache.set(
       name,
@@ -2154,13 +2159,14 @@ function platformWatcher(): {
       for (const to of [check, platformTotal]) to.bodies++;
       for (const p of x.platforms) {
         const r = p.rect;
-        if (
-          bx > r.x0 + BLOCK_SHRINK &&
-          bx < r.x1 - BLOCK_SHRINK &&
-          bz > r.z0 + BLOCK_SHRINK &&
-          bz < r.z1 - BLOCK_SHRINK &&
-          feet < p.top - PLATFORM_SUNK
-        ) {
+        const o = p.outline;
+        const within = o
+          ? o.every((a, k) => {
+              const e = o[(k + 1) % o.length]!;
+              return ((e.x - a.x) * (bz - a.z) - (e.z - a.z) * (bx - a.x)) / Math.hypot(e.x - a.x, e.z - a.z) > BLOCK_SHRINK;
+            })
+          : bx > r.x0 + BLOCK_SHRINK && bx < r.x1 - BLOCK_SHRINK && bz > r.z0 + BLOCK_SHRINK && bz < r.z1 - BLOCK_SHRINK;
+        if (within && feet < p.top - PLATFORM_SUNK) {
           const line = `${name} Tick ${next.tick}: ${who} at (${f(bx, 2)}, ${f(bz, 2)}) feet ${f(feet, 2)} inside ${p.id} (top ${f(p.top, 2)})`;
           for (const to of [check, platformTotal]) {
             to.count++;

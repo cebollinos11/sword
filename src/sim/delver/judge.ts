@@ -67,10 +67,10 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import { isFree, segmentBounds, type Rect, type Side } from '../../map/source';
+import { isFree, segmentBounds, stripFault, type Rect, type Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;
@@ -322,6 +322,9 @@ const odd = (v: number): boolean => Number.isInteger(v) && Math.abs(v % 2) === 1
 
 /** Whether rect `p` lies inside rect `q`, edges included. */
 const inside = (p: Rect, q: Rect): boolean => p.x0 >= q.x0 && p.z0 >= q.z0 && p.x1 <= q.x1 && p.z1 <= q.z1;
+/** `p` and `q` share a side's stretch: one's edge on the other's, their spans along it overlapping. */
+const touches = (p: Rect, q: Rect): boolean =>
+  ((p.x1 === q.x0 || p.x0 === q.x1) && p.z0 < q.z1 && q.z0 < p.z1) || ((p.z1 === q.z0 || p.z0 === q.z1) && p.x0 < q.x1 && q.x0 < p.x1);
 
 const area = (r: Rect): number => (r.x1 - r.x0) * (r.z1 - r.z0);
 
@@ -538,9 +541,17 @@ function judgeFeatures(plan: FloorPlan): string[] {
       if (!inside(f.rect, r) || !wall) out.push(`features: ${h.id}'s dais is not inside its rect against its ${f.side} wall`);
       if (plan.passages.some((p) => (p.a === k && p.sideA === f.side) || (p.b === k && p.sideB === f.side))) out.push(`features: ${h.id}'s dais stands against a wall a Passage leaves by`);
       if (!eq(f.y, h.y + DAIS_RISE)) out.push(`features: ${h.id}'s dais is at ${m(f.y)}, ${m(h.y + DAIS_RISE)} wanted`);
-      parts.push({ id: `${h.id}-dais`, rect: f.rect });
+      // Free Brushes, Stage 8: a free dais's top (and a round one's rings) by its outline, inside its rect (the bounds every keep-away reads), off the odd-metre rule.
+      if (f.shape) {
+        if (!f.outline) out.push(`features: ${h.id}'s ${f.shape} dais has no outline`);
+        const shapes = [{ id: `${h.id}-dais`, o: f.outline ?? [] }, ...(f.rings ?? []).map((ring, n) => ({ id: `${h.id}-dais-ring${n}`, o: ring.outline }))];
+        for (const { id, o } of shapes) out.push(...outlineIssues('features', id, o, f.rect));
+        const rings = f.rings ?? [];
+        if (f.shape === 'round' ? rings.length !== 3 || rings.some((ring, n) => !eq(ring.y, h.y + ((n + 1) * DAIS_RISE) / 4)) : rings.length > 0)
+          out.push(`features: ${h.id}'s ${f.shape} dais has ${rings.length} rings${f.shape === 'round' ? ', 3 wanted a quarter of its rise apart' : ', none wanted'}`);
+      } else parts.push({ id: `${h.id}-dais`, rect: f.rect });
     }
-    const wanted = f.kind === 'split' ? f.tiers.length - 1 : f.kind === 'pit' ? 2 : 1;
+    const wanted = f.kind === 'split' ? f.tiers.length - 1 : f.kind === 'pit' ? 2 : f.shape === 'round' ? 0 : 1;
     if (f.steps.length !== wanted) out.push(`features: ${h.id} has ${f.steps.length} steps, ${wanted} wanted`);
     f.steps.forEach((s, n) => parts.push({ id: stepId(h, n), rect: s.rect }));
     for (const q of parts) if (![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`features: ${q.id} has a Wall on the field's dots`);
@@ -555,6 +566,31 @@ function judgeFeatures(plan: FloorPlan): string[] {
       const hi = f.kind === 'split' ? h.y : f.kind === 'pit' ? f.rim : f.y;
       if (lo === undefined || !eq(s.lo, lo) || !eq(s.hi, hi)) out.push(`features: ${id} runs from ${m(s.lo)} to ${m(s.hi)}, its floors are ${lo === undefined ? 'none' : m(lo)} and ${m(hi)}`);
     });
+  }
+  // Free Brushes, Stage 8: a spiral gallery's half-turn Ramp and core lie in the Hall (`ramp`, their bounds), clear of the centre square and of every doorway's lane, its Deck
+  // (no wrap) still holding every doorway on its wall; the Ramp is a free Ramp from the Hall's floor to the Deck, the core a convex outline.
+  for (const h of halls) {
+    const g = h.gallery;
+    if (!g?.spiral) continue;
+    const r = h.rect;
+    if (!inside(g.ramp, r)) out.push(`features: ${h.id}'s spiral is not inside it`);
+    if (g.wrap) out.push(`features: ${h.id}'s spiral gallery wraps`);
+    if (overlap(g.ramp, { x0: h.cx - CENTRE_CLEAR, z0: h.cz - CENTRE_CLEAR, x1: h.cx + CENTRE_CLEAR, z1: h.cz + CENTRE_CLEAR })) out.push(`features: ${h.id}'s spiral is within ${CENTRE_CLEAR} m of its centre`);
+    out.push(...outlineIssues('features', `${h.id}-core`, g.spiral.core, g.ramp));
+    if (!inside(g.spiral.pier, g.ramp)) out.push(`features: ${h.id}-pier leaves its bounds`);
+    if (!touches(g.spiral.pier, g.deck)) out.push(`features: ${h.id}-pier does not meet its Deck`);
+    const strip = stripFault(g.spiral.left, g.spiral.right, h.y, g.y);
+    if ('fault' in strip) out.push(`features: ${h.id}-ramp: ${strip.fault}`);
+    else if (strip.left.some((c, n) => c.x !== g.spiral!.left[n]!.x || c.z !== g.spiral!.left[n]!.z)) out.push(`features: ${h.id}-ramp's sides are swapped`);
+    if (![...g.spiral.left, ...g.spiral.right].every((c) => c.x >= g.ramp.x0 && c.x <= g.ramp.x1 && c.z >= g.ramp.z0 && c.z <= g.ramp.z1)) out.push(`features: ${h.id}-ramp leaves its bounds`);
+  }
+  for (const { p, hall, q, side, wall } of endsOf(plan)) {
+    const h = halls[hall];
+    const g = h?.gallery;
+    if (!h || !g?.spiral) continue;
+    if (overlap(doorLane(q.rect, side), g.ramp)) out.push(`features: ${p.id}'s doorway into ${h.id} is blocked by ${h.id}'s spiral`);
+    const along = wall === 'n' || wall === 's' ? [q.rect.x0, q.rect.x1, g.deck.x0, g.deck.x1] : [q.rect.z0, q.rect.z1, g.deck.z0, g.deck.z1];
+    if (wall === g.side && (along[0]! < along[2]! || along[1]! > along[3]!)) out.push(`features: ${p.id}'s doorway into ${h.id} is off its Deck`);
   }
   // Each Passage's door at each end is at its Hall's floor there, and its doorway's lane is clear of the Hall's steps and dais.
   for (const { p, hall, q, side, wall, y } of endsOf(plan)) {
@@ -584,12 +620,41 @@ function judgeFeatures(plan: FloorPlan): string[] {
     if (f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') continue;
     if (f.kind === 'split') [ok, what] = [f.tiers.some((t) => at(t.y) && shrunk(t.rect)), 'tier edge'];
     else if (f.kind === 'pit' && at(h.y)) [ok, what] = [shrunk(f.pit), 'pit edge'];
-    else if (f.kind === 'dais' && at(f.y)) [ok, what] = [shrunk(f.rect), 'dais edge'];
+    else if (f.kind === 'dais' && at(f.y)) [ok, what] = [f.outline ? insetBy(f.outline, mk.x, mk.z, 1) : shrunk(f.rect), 'dais edge'];
     // A marker on the floor of a dais Hall keeps 1 m off the dais: a cell centre under it has the dais's node only, so the floor's field never reaches it.
     else if (f.kind === 'dais') [ok, what] = [ok && rectDistance(f.rect, mk.x, mk.z) >= 1, ok ? 'dais' : what];
     if (!ok) out.push(`features: ${mk.name} stands within 1 m of ${h.id}'s ${what}`);
   }
   return out;
+}
+
+/**
+ * Free Brushes, Stage 8: what is wrong with outline `o` of part `id` (rule `rule`): fewer than 3 corners, a corner off the vertex step or outside `within`, or not convex
+ * (anticlockwise, every corner turning left). [] for none.
+ */
+function outlineIssues(rule: string, id: string, o: readonly { x: number; z: number }[], within: Rect): string[] {
+  const out: string[] = [];
+  if (o.length < 3) return [`${rule}: ${id}'s outline has ${o.length} corners`];
+  if (!o.every((c) => Number.isInteger(c.x * 16) && Number.isInteger(c.z * 16))) out.push(`${rule}: ${id} has a corner off the vertex step`);
+  if (!o.every((c) => c.x >= within.x0 && c.x <= within.x1 && c.z >= within.z0 && c.z <= within.z1)) out.push(`${rule}: ${id}'s outline leaves its rect`);
+  for (let i = 0; i < o.length; i++) {
+    const [p0, p1, p2] = [o[i]!, o[(i + 1) % o.length]!, o[(i + 2) % o.length]!];
+    if ((p1.x - p0.x) * (p2.z - p1.z) - (p1.z - p0.z) * (p2.x - p1.x) <= 0) {
+      out.push(`${rule}: ${id}'s outline is not convex and anticlockwise`);
+      break;
+    }
+  }
+  return out;
+}
+
+/** Free Brushes, Stage 8: whether (x, z) stands at least `d` m inside the anticlockwise convex outline `o` (each edge's line, compared squared: no root). */
+function insetBy(o: readonly { x: number; z: number }[], x: number, z: number, d: number): boolean {
+  return o.every((a, i) => {
+    const b = o[(i + 1) % o.length]!;
+    const [ex, ez] = [b.x - a.x, b.z - a.z];
+    const cr = ex * (z - a.z) - ez * (x - a.x);
+    return cr >= 0 && cr * cr >= d * d * (ex * ex + ez * ez);
+  });
 }
 
 /** The squared metres between rects `p` and `q` seen from above: 0 when they touch or overlap. */

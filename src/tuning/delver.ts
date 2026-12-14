@@ -146,6 +146,11 @@ export interface DelverFeaturesTuning {
   readonly deepPercent: readonly number[];
   /** The chance (in 100) that a Boss or Treasure Hall with room and no other feature gets a dais (a throne or an altar). */
   readonly daisPercent: number;
+  /**
+   * Free Brushes, Stage 8 (docs/plans/free-brushes.md): free daises. `percent` per Run tier (the last for any deeper tier) is the chance (in 100) that a dais takes a free
+   * shape, `roundPercent` the chance a free dais is a stepped round one (where it fits) rather than an octagon. Absent: none, and no pick is made.
+   */
+  readonly daisFree?: { readonly percent: readonly number[]; readonly roundPercent: number };
 }
 
 /** How many Halls take a shape: the chance (in 100) that a Hall that may take one is picked for one, and the weights of L, T, cross and ring (whole, at least 0, summing to at least 1). */
@@ -198,6 +203,11 @@ export interface DelverGalleriesTuning {
   readonly uPercent: number;
   /** The chance that a gallery Hall with a fitting side holding a tree Passage takes its gallery on such a side (a stairwell). */
   readonly stairPercent: number;
+  /**
+   * Free Brushes, Stage 8 (docs/plans/free-brushes.md): per Run tier (the last for any deeper tier), the chance (in 100) that a gallery's Ramp is a half-turn curved Ramp
+   * round a core (where it fits). Absent: none, and no pick is made.
+   */
+  readonly spiralPercent?: readonly number[];
 }
 
 /** A Troop Rarity (docs/plans/delver-troops.md): how often a Delver Prefab is met, commonest first. Not an item's Rarity (`RARITIES`). */
@@ -1000,7 +1010,9 @@ function parseFeatures(f: Record<string, unknown>, w: string, levelMax: number):
   const fe = record(f.features, `${w}.features`);
   const fw = `${w}.features`;
   const deepPercent = tierPercents(fe, 'deepPercent', fw);
-  const features = { percent: percent(fe, 'percent', fw), weights: weights(fe.weights, `${fw}.weights`, ['split', 'pit'] as const), threePercent: percent(fe, 'threePercent', fw), deepPercent, daisPercent: percent(fe, 'daisPercent', fw) };
+  const base = { percent: percent(fe, 'percent', fw), weights: weights(fe.weights, `${fw}.weights`, ['split', 'pit'] as const), threePercent: percent(fe, 'threePercent', fw), deepPercent, daisPercent: percent(fe, 'daisPercent', fw) };
+  const df = fe.daisFree === undefined ? undefined : record(fe.daisFree, `${fw}.daisFree`);
+  const features: DelverFeaturesTuning = df ? { ...base, daisFree: { percent: tierPercents(df, 'percent', `${fw}.daisFree`), roundPercent: percent(df, 'roundPercent', `${fw}.daisFree`) } } : base;
   // A split's main tier stands a level over its outer one and a pit's rim a level over its floor.
   if (features.percent > 0 && levelMax < 1) fail(`${fw}.percent`, '0 when levels.max is 0 (a split\'s main tier stands a level over its outer one, and a pit\'s rim a level over its floor)', features.percent);
   return features;
@@ -1069,7 +1081,10 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const route = parseRoute(f, w);
   const levels = parseLevels(f, w, minPassage);
   const ga = record(f.galleries, `${w}.galleries`);
-  const galleries = { wrapPercent: percent(ga, 'wrapPercent', `${w}.galleries`), uPercent: percent(ga, 'uPercent', `${w}.galleries`), stairPercent: percent(ga, 'stairPercent', `${w}.galleries`) };
+  const galleries: DelverGalleriesTuning = {
+    wrapPercent: percent(ga, 'wrapPercent', `${w}.galleries`), uPercent: percent(ga, 'uPercent', `${w}.galleries`), stairPercent: percent(ga, 'stairPercent', `${w}.galleries`),
+    ...(ga.spiralPercent === undefined ? {} : { spiralPercent: tierPercents(ga, 'spiralPercent', `${w}.galleries`) }),
+  };
   const features = parseFeatures(f, w, levels.max);
   const lava = parseLava(f, w);
   const { setPieces, drawnRooms } = parseSetPieces(f, w, halfSize, passage, levels.max);

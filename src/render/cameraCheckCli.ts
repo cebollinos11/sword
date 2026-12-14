@@ -6,7 +6,7 @@
  */
 import { compileDraft } from '../map/compile';
 import { floorTargets } from '../mapEditor/navProbe';
-import { delverFloor, onlyLava, onlyPillars, onlySetPiece, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
+import { delverFloor, onlyDais, onlyGallery, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
 import { loadTuningData } from '../tuning';
 import { floorCages } from './floorCages';
 import { cameraCheck, cameraIssues, cameraSummary, CLIP_WARNING_DEPTH } from './cameraCheck';
@@ -24,6 +24,10 @@ export interface CameraCheckArgs {
   readonly pillars?: PillarShape | 'cover';
   /** Free Brushes, Stage 7: every Hall that may hold lava holds it, all of this shape (`rect`: none free; `onlyLava`); absent: as a Run deals it. */
   readonly lava?: LavaShape | 'rect';
+  /** Free Brushes, Stage 8: every Boss and Treasure Hall that may take a dais takes one, of this shape (`rect`: none free; `onlyDais`); absent: as a Run deals it. */
+  readonly dais?: DaisShape | 'rect';
+  /** Free Brushes, Stage 8: every Hall with room takes a gallery, with a half-turn Ramp where it fits (`spiral`) or none (`straight`; `onlyGallery`); absent: as a Run deals it. */
+  readonly gallery?: 'straight' | 'spiral';
 }
 
 /** The Map Editor link (on `npm run dev`) that opens Floor `floor` of `seed`. */
@@ -35,7 +39,9 @@ export function cameraCheckFloors(args: CameraCheckArgs): { text: string; warnin
   const base = loadTuningData();
   const pieced = args.piece ? onlySetPiece(base, args.piece, args.room) : base;
   const pillared = args.pillars ? onlyPillars(pieced, args.pillars) : pieced;
-  const tuning = args.lava ? onlyLava(pillared, args.lava) : pillared;
+  const lavad = args.lava ? onlyLava(pillared, args.lava) : pillared;
+  const daised = args.dais ? onlyDais(lavad, args.dais) : lavad;
+  const tuning = args.gallery ? onlyGallery(daised, args.gallery) : daised;
   const last = tuning.delver.tiers * tuning.delver.floorsPerTier;
   const lines: string[] = [];
   let [floors, warnings, views, clipped, places, placesClipped] = [0, 0, 0, 0, 0, 0];

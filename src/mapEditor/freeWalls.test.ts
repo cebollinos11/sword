@@ -111,6 +111,24 @@ describe('the sharp-corner rule', () => {
     expect(near.message).toMatch(/come within 0.7 m at under 90°/);
     expect(() => compileDraft(field(flat, { kind: 'wall', id: 'slant', a: { x: 0, z: 1 }, b: { x: 6, z: 7 }, bottom: -1, top: 3 }), battle)).not.toThrow();
   });
+
+  it('passes two Walls within a body’s width whose gap a third Wall closes (free Brushes, Stage 8: a small round solid’s faces), and still refuses the gap left open', () => {
+    // A bent Wall: legs 0 and 2 come within 0.6 m of each other at 45°, and leg 1 runs along the gap between them.
+    const bent: Brush = { kind: 'wall', id: 'bent', a: { x: 0, z: 0 }, via: [{ x: 0.5, z: 0 }, { x: 0.5, z: 0.6 }], b: { x: 2.5, z: 2.6 }, bottom: -1, top: 3 } as Brush;
+    expect(() => compileDraft(field(bent), battle)).not.toThrow();
+    const open = refusal(field({ kind: 'wall', id: 'a', a: { x: 0, z: 0 }, b: { x: 0.5, z: 0 }, bottom: -1, top: 3 }, { kind: 'wall', id: 'b', a: { x: 0.5, z: 0.6 }, b: { x: 2.5, z: 2.6 }, bottom: -1, top: 3 }));
+    expect(open.message).toMatch(/come within 0.7 m at under 90°/);
+    // A Wall that only meets the gap's end (the next leg of a polyline), a kerb a body steps over and a Wall overhead close nothing.
+    const flat: Brush = { kind: 'wall', id: 'flat', a: { x: -10, z: 0 }, b: { x: 10, z: 0 }, bottom: -1, top: 3 } as Brush;
+    const slant: Brush = { kind: 'wall', id: 'slant', a: { x: 0, z: 0.5 }, b: { x: 6, z: 6.5 }, bottom: -1, top: 3 } as Brush;
+    expect(refusal(field(flat, slant)).message).toMatch(/come within 0.7 m at under 90°/);
+    const leg: Brush = { kind: 'wall', id: 'leg', a: { x: -3, z: 3 }, via: [{ x: 0, z: 0.5 }], b: { x: 6, z: 6.5 }, bottom: -1, top: 3 } as Brush;
+    expect(refusal(field(flat, leg)).message).toMatch(/come within 0.7 m at under 90°/);
+    const kerb: Brush = { kind: 'wall', id: 'kerb', a: { x: -1, z: 0.25 }, b: { x: 1, z: 0.25 }, bottom: -1, top: 0.25 } as Brush;
+    expect(refusal(field(flat, slant, kerb)).message).toMatch(/come within 0.7 m at under 90°/);
+    const overhead: Brush = { kind: 'wall', id: 'overhead', a: { x: -1, z: 0.25 }, b: { x: 1, z: 0.25 }, bottom: 2.9, top: 5 } as Brush;
+    expect(refusal(field(flat, slant, overhead)).message).toMatch(/come within 0.7 m at under 90°/);
+  });
 });
 
 describe('free Walls in the session', () => {
