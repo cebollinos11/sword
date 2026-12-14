@@ -6,7 +6,7 @@
  */
 import { compileDraft } from '../map/compile';
 import { floorTargets } from '../mapEditor/navProbe';
-import { delverFloor, onlySetPiece, type SetPieceKind } from '../sim/delver';
+import { delverFloor, onlyPillars, onlySetPiece, type PillarShape, type SetPieceKind } from '../sim/delver';
 import { loadTuningData } from '../tuning';
 import { floorCages } from './floorCages';
 import { cameraCheck, cameraIssues, cameraSummary, CLIP_WARNING_DEPTH } from './cameraCheck';
@@ -20,6 +20,8 @@ export interface CameraCheckArgs {
   readonly piece?: SetPieceKind;
   /** With `piece` `room`: that drawn room only. */
   readonly room?: string;
+  /** Free Brushes, Stage 6: every Hall that may take pillars takes them, all of this shape or all cover (`onlyPillars`); absent: as a Run deals it. */
+  readonly pillars?: PillarShape | 'cover';
 }
 
 /** The Map Editor link (on `npm run dev`) that opens Floor `floor` of `seed`. */
@@ -29,7 +31,8 @@ const floorLink = (seed: number, floor: number, piece?: SetPieceKind, room?: str
 /** The camera check of each Floor asked for, and the report's text; `warnings`: how many Floors have a clip deeper than `CLIP_WARNING_DEPTH`. */
 export function cameraCheckFloors(args: CameraCheckArgs): { text: string; warnings: number } {
   const base = loadTuningData();
-  const tuning = args.piece ? onlySetPiece(base, args.piece, args.room) : base;
+  const pieced = args.piece ? onlySetPiece(base, args.piece, args.room) : base;
+  const tuning = args.pillars ? onlyPillars(pieced, args.pillars) : pieced;
   const last = tuning.delver.tiers * tuning.delver.floorsPerTier;
   const lines: string[] = [];
   let [floors, warnings, views, clipped, places, placesClipped] = [0, 0, 0, 0, 0, 0];

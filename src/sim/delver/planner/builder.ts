@@ -10,7 +10,7 @@ import type { DrawnRoom } from '../../../tuning/delverRooms';
 import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
 import { apartBy, boundsOf, passagePieces, shapeOf, type Edge, type PassageRoute, type Pt } from '../geometry';
 import { latticeOf, lineOfCell, limX, limZ, offDots, opposite, SIDES, spiralWall, stepCell, type Lattice } from '../lattice';
-import type { DelverFeature, DelverGallery, DelverHallKind, DelverLava, DelverPassage, HallShape, PassagePiece, PillarLayout, SetPieceDrops } from '../plan';
+import type { DelverCover, DelverFeature, DelverGallery, DelverHallKind, DelverLava, DelverPassage, HallShape, PassagePiece, PillarLayout, PillarShape, SetPieceDrops } from '../plan';
 import { attemptSeed, SALT } from './salt';
 
 /** Where a Passage may leave a Hall: a side, the lattice cell it is on, and the centre line it runs on (an x for n or s, a z for e or w). */
@@ -155,6 +155,9 @@ export class FloorBuilder {
   hallSolids: Rect[][] = [];
   hallPillars: Rect[][] = [];
   hallLayout: (PillarLayout | undefined)[] = [];
+  /** Free Brushes, Stage 6: each Hall's pillars' free shape (undefined: square) and its cover pieces (undefined: none). */
+  hallPillarShape: (Exclude<PillarShape, 'square'> | undefined)[] = [];
+  hallCover: (DelverCover[] | undefined)[] = [];
 
   constructor(
     readonly t: DelverFloorTuning,

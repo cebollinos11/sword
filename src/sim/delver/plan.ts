@@ -43,8 +43,18 @@ export interface LevelPoint {
 /** A Hall's shape (docs/plans/delver.md, Stage 7b): its rect, or its rect cut by solid Blocks in its corners (L, T, cross) or its middle (ring). */
 export type HallShape = 'rect' | 'L' | 'T' | 'cross' | 'ring';
 
-/** How a Hall's pillars stand: two rows along its long axis, or a grid. */
-export type PillarLayout = 'colonnade' | 'grid';
+/** How a Hall's pillars stand: two rows along its long axis, or a grid; or (free Brushes, Stage 6) cover pieces on the grid's spots, in place of pillars. */
+export type PillarLayout = 'colonnade' | 'grid' | 'cover';
+
+/** A pillar's shape seen from above (free Brushes, Stage 6), inside its 2 x 2 m square: the square, the square with its corners cut (`OCTAGON_CUT`), or the square turned 45° (its corners on the square's sides' middles). */
+export type PillarShape = 'square' | 'octagon' | 'diamond';
+
+/** A cover piece (free Brushes, Stage 6): a free-standing Wall from `a` to `b` at 45°, on the Hall's floor up to `top` (m). */
+export interface DelverCover {
+  readonly a: GroundPoint;
+  readonly b: GroundPoint;
+  readonly top: number;
+}
 
 export type DelverHallKind = 'Entrance' | 'Stairs' | 'Boss' | 'Rest' | 'Treasure' | 'Prisoner' | 'Fight' | 'Empty';
 
@@ -69,10 +79,14 @@ export interface DelverHall {
   readonly rects: readonly Rect[];
   /** The notches (corner order NE, SE, SW, NW) or the ring's core: Blocks from the floor to the roof; [] for a rect. */
   readonly solids: readonly Rect[];
-  /** 2 x 2 m Blocks standing on its floor, ascending z then x; [] for none. */
+  /** 2 x 2 m Blocks standing on its floor, ascending z then x; [] for none. With a free shape (`pillarShape`) each is its pillar's square; with cover, each piece's square. */
   readonly pillars: readonly Rect[];
   /** How the pillars stand; absent: no pillars. */
   readonly layout?: PillarLayout;
+  /** Free Brushes, Stage 6: the pillars' shape, each a free Platform to the roof; absent: square Blocks. */
+  readonly pillarShape?: Exclude<PillarShape, 'square'>;
+  /** Free Brushes, Stage 6: with layout `cover`, the pieces, one per square of `pillars` and in its order. */
+  readonly cover?: readonly DelverCover[];
   readonly doors: Doors;
   readonly kind: DelverHallKind;
   /** Metres from the Entrance by the Passage graph. */
@@ -287,6 +301,17 @@ export function onlySetPiece(tuning: TuningData, kind: SetPieceKind, room?: stri
   const drawnRooms = room === undefined ? f.drawnRooms : f.drawnRooms.filter((r) => r.name === room);
   if (room !== undefined && (kind !== 'room' || drawnRooms.length === 0)) throw new Error(`onlySetPiece: no drawn room ${JSON.stringify(room)} (it needs the set piece room)`);
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { percent: [100], weights }, drawnRooms } } };
+}
+
+/**
+ * The checks' look at free pillars and cover (free Brushes, Stage 6; `ai-walk` and `camera-check` `--pillars`): `tuning` with every Hall that may take
+ * pillars taking them (`pillars.percent` 100), all of shape `kind`, or all cover. Never a Run's.
+ */
+export function onlyPillars(tuning: TuningData, kind: PillarShape | 'cover'): TuningData {
+  const f = tuning.delver.floor;
+  const w = (k: PillarShape) => [kind === k ? 1 : 0];
+  const pillars = { ...f.pillars, percent: 100, shapes: { square: w('square'), octagon: w('octagon'), diamond: w('diamond') }, cover: { percent: [kind === 'cover' ? 100 : 0], highPercent: f.pillars.cover?.highPercent ?? 50 } };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, pillars } } };
 }
 
 /**

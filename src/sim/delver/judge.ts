@@ -67,8 +67,8 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
-import { highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
+import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
 import { isFree, segmentBounds, type Rect, type Side } from '../../map/source';
 
@@ -325,11 +325,22 @@ const inside = (p: Rect, q: Rect): boolean => p.x0 >= q.x0 && p.z0 >= q.z0 && p.
 
 const area = (r: Rect): number => (r.x1 - r.x0) * (r.z1 - r.z0);
 
-/** A Hall's solids and pillars as named Blocks (the Brush ids `floorSource` writes). */
-const blocksOf = (h: DelverHall): { id: string; rect: Rect; pillar: boolean }[] => [
+/** A Hall's solids and pillars as named Blocks (the Brush ids `floorSource` writes); a cover piece (free Brushes, Stage 6) by its square, with its Wall. */
+const blocksOf = (h: DelverHall): { id: string; rect: Rect; pillar: boolean; cover?: DelverCover }[] => [
   ...h.solids.map((rect, n) => ({ id: solidId(h, n), rect, pillar: false })),
-  ...h.pillars.map((rect, n) => ({ id: pillarId(h, n), rect, pillar: true })),
+  ...h.pillars.map((rect, n) => (h.cover?.[n] ? { id: coverId(h, n), rect, pillar: true, cover: h.cover[n] } : { id: pillarId(h, n), rect, pillar: true })),
 ];
+
+/** Whether the segment a → b passes within 0.5 m of one of the fields' 2 m dots (even metres): a cover piece must not (its line, x - z or x + z odd, keeps 0.7 m off). */
+function nearDots(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  const len2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2;
+  for (let x = 2 * Math.floor(Math.min(a.x, b.x) / 2) - 2; x <= Math.max(a.x, b.x) + 2; x += 2)
+    for (let z = 2 * Math.floor(Math.min(a.z, b.z) / 2) - 2; z <= Math.max(a.z, b.z) + 2; z += 2) {
+      const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / len2));
+      if ((a.x + t * (b.x - a.x) - x) ** 2 + (a.z + t * (b.z - a.z) - z) ** 2 < 0.25) return true;
+    }
+  return false;
+}
 
 /** How far (m) a doorway's lane is carried into its Hall. */
 const DOORWAY_DEPTH = 3;
@@ -360,10 +371,11 @@ function judgeShapes(plan: FloorPlan): string[] {
     const onRect = h.rects.some((r) => h.cx >= r.x0 && h.cx <= r.x1 && h.cz >= r.z0 && h.cz <= r.z1);
     if (!onRect || blocks.some((b) => strictlyIn(b.rect))) out.push(`shapes: ${h.id}'s centre (${m(h.cx)}, ${m(h.cz)}) is not on its floor`);
     for (const b of blocks) {
-      if (![b.rect.x0, b.rect.x1, b.rect.z0, b.rect.z1].every(odd)) out.push(`shapes: ${b.id} has a Wall on the field's dots`);
+      if (b.cover ? nearDots(b.cover.a, b.cover.b) : ![b.rect.x0, b.rect.x1, b.rect.z0, b.rect.z1].every(odd)) out.push(`shapes: ${b.id} has a Wall on the field's dots`);
     }
     for (const b of blocks) {
-      if (b.pillar && (!h.rects.some((r) => inside(b.rect, r)) || h.solids.some((s) => overlap(b.rect, s)))) out.push(`shapes: ${b.id} is not on ${h.id}'s floor`);
+      // A cover piece's square may lie across two of a shaped Hall's band rects: inside the Hall's rect, clear of its solids, it is on its floor.
+      if (b.pillar && (!(b.cover ? inside(b.rect, h.rect) : h.rects.some((r) => inside(b.rect, r))) || h.solids.some((s) => overlap(b.rect, s)))) out.push(`shapes: ${b.id} is not on ${h.id}'s floor`);
     }
   }
   for (const mk of markersOf(plan)) {

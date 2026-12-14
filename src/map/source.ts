@@ -236,6 +236,17 @@ export function enclosureTop(b: Pick<EnclosureBrush, 'y' | 'top'>, levels: reado
   return above === undefined ? null : above;
 }
 
+/**
+ * The Enclosure a Block or Platform stands in to its ceiling (a Hall's pillar or solid notch): the first whose rect holds `b`'s and whose ceiling is
+ * `b`'s top. A Block there stands on its floor with the roof kept over it; a Platform there (a free pillar, free Brushes Stage 6) lays its top as that roof.
+ */
+export function ceilingRoom(brushes: readonly Brush[], levels: readonly number[], b: { readonly rect: Rect; readonly top: number }): EnclosureBrush | undefined {
+  const eps = 1e-9;
+  return brushes.find(
+    (e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + eps && e.rect.z0 <= b.rect.z0 + eps && e.rect.x1 >= b.rect.x1 - eps && e.rect.z1 >= b.rect.z1 - eps && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= eps,
+  ) as EnclosureBrush | undefined;
+}
+
 /** A Rail's height over its floor when the source leaves it out (m), and a Ramp's rail over its top. */
 export const RAIL = 1;
 

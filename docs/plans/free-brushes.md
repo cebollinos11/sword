@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6 done (2026-12-14).
 
 ## Progress
 Part A, the compiler and editor:
@@ -13,7 +13,7 @@ Part A, the compiler and editor:
 
 Part B, free features inside rectangular Halls (Level 1):
 - [x] Stage 5: free Brushes in drawn rooms
-- [ ] Stage 6: angled cover and octagonal pillars
+- [x] Stage 6: angled cover and octagonal pillars
 - [ ] Stage 7: round and winding lava
 - [ ] Stage 8: curved Ramps, ring galleries and round daises in Halls
 
@@ -444,6 +444,34 @@ First in Part B (the user's call, 2026-12-10). For stealth: cover at odd angles 
 - A measure of the effect on stealth: over a set of Floors, how much of each Hall is outside every guard's view cone, before and after.
 - Per-tier weights: few on the first tier, most on the third.
 - **Done**: `ai-walk` 0 problems, the sight measure recorded, the soak passes.
+
+#### Design
+- **Where**: the pillars are picked in `planner/shapes.ts` (step 7c), not `features.ts`; the new options go there. A pillared Hall keeps its layout's spots and squares (2 × 2 m, edges on odd metres), so `WALL_GAP`, `MARKER_KEEP`, the doorway lanes, the judge's `shapes` rule, the clutter and the torches all read the same squares (the bounding rectangle, the safe side).
+- **Pillar shapes**: square (a Block, as now), **octagon** (the square with each corner cut `OCTAGON_CUT` 9/16 m, near a regular octagon) or **diamond** (the square turned 45°: corners on its sides' middles). Picked per Hall by per-tier weights (`pillars.shapes`, `{ square: [6, 3, 2], octagon: [1, 2, 3], diamond: [1, 2, 3] }`); every pillar of a Hall has one shape. `DelverHall.pillarShape` (absent: square).
+- **A free pillar is a free Platform up to its Hall's ceiling** (the plan keeps "a Block stays rect only"). One compiler rule makes it stand as a Block there does: a Platform in an Enclosure to its ceiling (`ceilingRoom`, shared with the Block rule) takes away the floors under its top, leaves the roof whole and lays no top of its own; the faces round it are found from the pieces (`pieceFaces`), from under the floor to its top. Without the rule its top was an island of floor in the roof that `walkCheck` refused, and cutting the roof doubled the pieces (an octagon 18 Walk Surfaces, 10 with the rule).
+- **Cover** in place of pillars (`layout: 'cover'`): `pillars.cover.percent` per tier ([10, 25, 40]) of pillared Halls. On the grid's spots moved 1 m along z (an even x and an odd z), a Wall corner to corner of a 3 × 3 m square (`COVER_HALF` 1.5), so 4.24 m long at 45°, its line (x − z or x + z odd) 0.7 m off every dot. Neighbours lean apart (a checkerboard, turned by a pick). Each is waist high (`COVER_LOW` 1.25 m: it hides a body from the Warbands' sight, which any Wall over a step stops, and the camera looks over it) or tall (`COVER_HIGH` 3 m, a broken wall), `highPercent` 40. A free-standing Wall, as Stage 2 cut the floor for. No Rail: a Rail is drawn see-through but stops sight, which would read as a cheat.
+- **Judge**: a cover piece's square must lie in its Hall's rect clear of the solids (it may cross a shaped Hall's band rects), and its line must keep 0.5 m off the dots (in place of the odd-metre rule).
+- **Byte-identity**: `shapes` and `cover` are optional; absent, or at 0 for the tier, no pick is made, so `noFreePillars` (now inside `noRooms`, so every golden table) gives the old Floors byte for byte. The shipped Tuning moves `DELVER_VERSION` to 28; new pins (`freePillars.test.ts`) on Floors that hold each.
+- **Checks**: `ai-walk` and `camera-check` take `--pillars square|octagon|diamond|cover` (`onlyPillars`: every Hall that may take pillars takes them, of that kind).
+- **The measure** (`cover.measure.test.ts`): for each Fight Hall's guard post, the share of the Hall's floor within `sight` hidden from it by Walls (shadow), and hidden or out of the cone (mean of 8 facings).
+
+### Result
+Done 2026-12-14. `DELVER_VERSION` 28. With `shapes` and `cover` off (`noFreePillars`, inside `noRooms`) every golden table holds byte for byte; `freePillars.test.ts` pins five shipped Floors that hold octagonal, diamond and cover Halls.
+- **The pillar rule in the compiler**: as designed, and found by review, as a Block's it holds whatever the order: a pillar cuts the rect floors of Brushes after it, a free floor laid after it is cut under its top, and floor of another storey under its Hall's floor beneath it is refused (only the abyss may lie there). Cost on a Floor: an octagon adds about 10 Walk Surfaces, a diamond about 1; a cover piece cuts the floor along its line (Stage 2). Floors forced all octagon, all diamond and all cover build and their navmesh builds in the same time as forced square pillars, within the noise (0.8 to 1.0 s mean in this container, a worst of 2.1 to 2.8 s for every mode, the square included, with the machine loaded), and reroll the same Floors.
+- **Cover**: `COVER_LOW` is 1.25 m, not 1.2 (exact in binary, as every height is).
+- **The judge**: as designed. `describeFloor` names the shapes and counts cover pieces apart from pillars.
+- **The sight measure** (`cover.measure.test.ts`, 20 seeds × Floors 1, 2, 4, 5, 7 and 8). Forced on every Hall that may take pillars, over the 29 Fight Halls with a post pillared in every mode:
+
+  | Mode | Shadow (Walls) | Unseen (cone, 8 facings) |
+  |---|---|---|
+  | none | 0.0% | 66.5% |
+  | square | 17.5% | 73.1% |
+  | octagon | 13.5% | 71.6% |
+  | diamond | 14.9% | 72.0% |
+  | cover | 19.9% | 73.8% |
+
+  Cover hides the most (a 4.24 m Wall, waist high or tall, against a 2 m square); octagons and diamonds hide less than squares, being smaller in the same square. Shipped against Stage 6 off, over every Fight Hall with a post: tier 1 shadow 4.3% → 4.2%, tiers 2 and 3 3.8% → 3.8%; the unseen share 68% before and after. Few post Halls are pillared at all (`pillars.percent` 40 of the plain Halls, and 14 of 476 tier 3 post Halls took a free shape or cover over these seeds), so on a Floor the change is in the look, not yet in stealth. **For the playtest**: if cover should matter, raise `pillars.cover.percent` or `pillars.percent` (a Tuning change, a new `DELVER_VERSION`), or let cover stand in Halls that have no pillar pick (a later Stage).
+- **Checks**: `ai-walk` and `camera-check` take `--pillars` (the Map Editor link they print deals the Floor as a Run does, without it). `npm run ai-walk -- --seeds 1-20 --floors 1,5,9` with `--pillars octagon`, `diamond` and `cover`, and shipped: 60 Floors, 0 problems, 1105 legs arrived each. CAMERA. SOAK.
 
 ### Stage 7: round and winding lava
 For knockback fights: an enemy kicked or Slid near a curved bank has no corner to brace against.

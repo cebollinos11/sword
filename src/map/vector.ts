@@ -17,7 +17,7 @@
  *
  * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
  */
-import { enclosureTop, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type EnclosureBrush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
+import { ceilingRoom, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
 import type { WallSegment } from '../tuning';
 import { area2, crosses, hull, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
 import type { CompileWarning } from './compile';
@@ -149,10 +149,6 @@ export function platformSolid(brushes: readonly Brush[], k: number): Pt[][] {
   return solid;
 }
 
-/** The Enclosure a Block stands in to its ceiling (a Hall's pillar), as `paint` finds it. */
-function blockRoom(brushes: readonly Brush[], levels: readonly number[], b: Extract<Brush, { kind: 'block' }>): EnclosureBrush | undefined {
-  return brushes.find((e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + EPS && e.rect.z0 <= b.rect.z0 + EPS && e.rect.x1 >= b.rect.x1 - EPS && e.rect.z1 >= b.rect.z1 - EPS && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= EPS) as EnclosureBrush | undefined;
-}
 
 export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): VectorResult {
   const { brushes, levels, stepUp, height, legs, refuse } = inp;
@@ -169,13 +165,26 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
     const y = platform ? b.top : b.y;
     const l = levelOf(y);
     const out = b.outline;
+    // A pillar (Stage 6: a Platform in an Enclosure to its ceiling) stands as a Block there does: it takes away the floors under its top and
+    // leaves its room's roof whole, laying no top of its own. Its faces stand from the pieces round it (`pieceFaces`).
+    const room = platform ? ceilingRoom(brushes, levels, b) : undefined;
+    const pillar = room !== undefined;
+    // As a Block in an Enclosure: under the Enclosure's floor only deadly ground (the abyss of a Delver Hall) may lie beneath it.
+    if (room)
+      for (const p of pieces) {
+        const o = brushes[p.owner]!;
+        const under = levels[p.l]! < room.y - EPS && o.kind !== 'hazard' ? intersect(p.poly, out) : null;
+        if (under && Math.abs(area2(under)) > 1e-6)
+          refuse(`Platform ${b.id} stands in Enclosure ${room.id} to its ceiling over ${o.id} (at ${levels[p.l]}): only deadly ground may lie under an Enclosure's floor beneath a pillar (move the floor or the Platform)`, [b.id, room.id, o.id]);
+      }
     // A Platform takes away every floor before it at or under its top, but under a later Hole at its top (`platformSolid`): there the
     // piece's part inside it is put back, less the Holes before that one (so two Holes that overlap put it back once).
-    const holes = platform ? laterHoles(brushes, k) : [];
+    const holes = platform && !pillar ? laterHoles(brushes, k) : [];
     let took = false;
     const next: Piece[] = [];
     for (const p of pieces) {
-      if ((platform ? levels[p.l]! > y + EPS : p.l !== l) || p.owner >= k || !intersect(p.poly, out)) {
+      // A pillar cuts whatever the order, as a Block does: the rect Brushes after it too (a free one after it, below).
+      if ((platform ? levels[p.l]! > (pillar ? y - EPS : y + EPS) : p.l !== l) || (p.owner >= k && !pillar) || p.owner === k || !intersect(p.poly, out)) {
         next.push(p);
         continue;
       }
@@ -197,15 +206,19 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
       if (!took) warnings.push({ message: `Hole ${b.id} takes nothing away: no Brush before it lays floor at ${y} under it`, brush: b.id });
       return;
     }
-    // Its outline (a Platform's solid), less what later rect Brushes and every Ramp and Block take from it.
+    if (pillar) return;
+    // Its outline (a Platform's solid), less what later rect Brushes and every Ramp, Block and free pillar (whatever its order, under its top) take from it.
     let own: Pt[][] = platform ? platformSolid(brushes, k) : [[...out]];
+    brushes.forEach((c, m) => {
+      if (m !== k && c.kind === 'platform' && isFree(c) && y < c.top - EPS && ceilingRoom(brushes, levels, c)) own = own.flatMap((o) => subtractRadial(o, c.outline));
+    });
     brushes.forEach((c, m) => {
       // A free Ramp cuts after every free Brush is laid (2b).
       if (isFree(c) || isFreeRamp(c)) return;
       let cuts = false;
       if (c.kind === 'ramp') cuts = y >= c.lo - EPS && y < c.hi - EPS;
       else if (c.kind === 'block') {
-        const room = blockRoom(brushes, levels, c);
+        const room = ceilingRoom(brushes, levels, c);
         cuts = !room || y < c.top - EPS;
       } else if (m > k && c.kind === 'platform' && c.top > y - EPS) {
         // A Platform takes away what is under it but where a later Hole takes its top away (`paint` lays none of it there).
@@ -355,9 +368,11 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
   const { brushes, levels, stepUp } = inp;
   const ramps = brushes.flatMap((b, k) => (b.kind === 'ramp' ? [rampShape(b, k)] : []));
   const blocks = brushes.flatMap((b) => (b.kind === 'block' ? [rectPoly(b.rect)] : []));
+  // The free pillars (Stage 6), which lay no floor: a face stands over every floor beside one, up to its top.
+  const pillars = brushes.flatMap((b, k) => (b.kind === 'platform' && isFree(b) && ceilingRoom(brushes, levels, b) ? [{ k, poly: [...b.outline], top: b.top }] : []));
   // Every edge whose ends cut a stretch.
   const edges: [Pt, Pt][] = [];
-  for (const p of [...all.map((q) => q.poly), ...ramps.flatMap((r) => r.polys), ...blocks]) p.forEach((u, e) => edges.push([u, p[(e + 1) % p.length]!]));
+  for (const p of [...all.map((q) => q.poly), ...ramps.flatMap((r) => r.polys), ...blocks, ...pillars.map((q) => q.poly)]) p.forEach((u, e) => edges.push([u, p[(e + 1) % p.length]!]));
   const edgeBounds = edges.map(([u, v]) => [Math.min(u.x, v.x), Math.max(u.x, v.x), Math.min(u.z, v.z), Math.max(u.z, v.z)] as const);
   const faces: VectorFace[] = [];
   const overNothing = new Set<number>();
@@ -423,7 +438,9 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
         if (h > y && h < top && !roof) [top, owner] = [h, o];
       }
       if (level) continue;
-      if (seen.length === 0 && !blocks.some((b) => inside(b, q))) overNothing.add(from + 1);
+      const pil = pillars.find((pl) => y < pl.top - EPS && inside(pl.poly, q));
+      if (pil) [top, owner] = [pil.top, pil.k + 1];
+      if (seen.length === 0 && !pil && !blocks.some((b) => inside(b, q))) overNothing.add(from + 1);
       if (owner === 0) continue;
       faces.push({ owner: owner - 1, side: faceSide(nx, nz), a: { x: u.x + (v.x - u.x) * t0, z: u.z + (v.z - u.z) * t0 }, b: { x: u.x + (v.x - u.x) * t1, z: u.z + (v.z - u.z) * t1 }, bottom: y - inp.below, top });
     }

@@ -38,7 +38,7 @@ import { TuningDataError } from '../tuning/validate';
 import { blockWalls } from '../sim/battlefield';
 import { surfaceHeight, surfacesAt } from '../sim/ground';
 import { walkCheck, type WalkReach } from '../sim/levels';
-import { DOOR_HEIGHT, enclosureTop, isFree, isFreeRamp, rampHeight, rampSlices, sliceParallel, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RectRamp, type Rect, type Side } from './source';
+import { ceilingRoom, DOOR_HEIGHT, enclosureTop, isFree, isFreeRamp, rampHeight, rampSlices, sliceParallel, RAIL, segmentCorners, SIDES, withOutline, type Brush, type EnclosureBrush, type GroundPoint, type MapSource, type PlatformBrush, type RectRamp, type Rect, type Side } from './source';
 import { brushesTwin, inMirrorOrder } from './mirror';
 import { area2, inside, intersect, subtractRadial } from './pieces';
 import { mergeVectorFaces, piecePoints, platformSolid, rectPoly, vectorPass, type Leg, type Piece, type VectorFace } from './vector';
@@ -599,7 +599,7 @@ function paint(g: Grid, masks: ReadonlyMap<string, Uint8Array>): Painted {
     if (b.kind !== 'block') return;
     // A Block in an Enclosure (a pillar or a solid notch of a Hall): the first Enclosure whose rect holds it and whose ceiling is its top. It stands on that
     // Enclosure's floor: the floors under it below its top (the abyss, the Enclosure's own floor) are cut and the Enclosure's roof over it is kept.
-    const room = brushes.find((e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + EPS && e.rect.z0 <= b.rect.z0 + EPS && e.rect.x1 >= b.rect.x1 - EPS && e.rect.z1 >= b.rect.z1 - EPS && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= EPS) as EnclosureBrush | undefined;
+    const room = ceilingRoom(brushes, levels, b);
     // Otherwise a Block stands on one floor, and nothing stands over it or inside it (a Deck laid across it is refused, whatever the order).
     let lowest = room ? room.y : Infinity;
     if (!room)
@@ -738,7 +738,8 @@ function walkSurfaces(g: Grid, rects: readonly LevelRect[][], pieces: readonly P
             ],
           };
         });
-    if (shapes.length === 0) warnings.push({ message: `${b.id} lays no floor: every cell of it is painted over or taken away`, brush: b.id });
+    // A free pillar (Stage 6) lays no floor: its room's roof stands over it.
+    if (shapes.length === 0 && !(pieces && b.kind === 'platform' && isFree(b) && ceilingRoom(brushes, levels, b))) warnings.push({ message: `${b.id} lays no floor: every cell of it is painted over or taken away`, brush: b.id });
     shapes.forEach(({ l, points }, n) => {
       const y = levels[l]!;
       const id = `WALK_${b.id}_${n}`;
