@@ -3,6 +3,7 @@ import type { CameraCollider } from './cameraCollider';
 import { arenaOf, fighterPose, swingingBlade, type Layout, type SimState, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
+import { closeCameraFade } from './closeCamera';
 import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
@@ -337,8 +338,10 @@ export class Renderer {
     });
     curr.fighters.forEach((f, i) => {
       let slot = this.views[i];
-      const fade = this.fades ? this.fades(i) : 1;
+      let fade = this.fades ? this.fades(i) : 1;
       const pose = poses[i] ?? (fade > 0 ? this.lastPoses[i] : undefined);
+      // The player's own Fighter fades as the camera (placed before this frame is drawn) comes close, so the view never shows its inside.
+      if (pose && i === this.player.fighter && i !== this.firstPerson) fade *= closeCameraFade(this.stage.camera.position, pose, f.size?.height ?? 1);
       if (poses[i]) this.lastPoses[i] = poses[i];
       if (!pose || fade <= 0) {
         if (slot) slot.view.root.visible = false;
