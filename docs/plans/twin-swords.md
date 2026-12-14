@@ -44,7 +44,8 @@ A Weapon held one in each hand: two one-handed swords (`data/weapons/twin-swords
   against the swing (it pushes forward to cover while the swing winds up, then draws back to the hip, its blade trailing behind, as the
   swing lands), the Right Block with the off sword braced across beside the sword hand's, the crossed Overhead (high, above the head)
   and Thrust (before the chest) Blocks,
-  the Idle breathing with the swords drifting (the rear point circling slowly), the Whirlwinds to the Right with the off sword raised, and the cross-draw Sheathe and Draw. All editable in the Motion Editor
+  the Idle breathing with the swords drifting (the rear point circling slowly), the Whirlwinds to the Right with the off sword raised, the cross-draw Sheathe and Draw, and the Fall (both swords held up
+  and out for balance) and hard Land (both swords flung out low). Each sword is held square to its forearm in the Guard, the Fall and the Land. All editable in the Motion Editor
   (the off hand's rotation shows as `off sword rot°` where a key sets one).
 
 - **Walk carry** (`walkCarry` in the Weapon file, `carriedTargets` in `src/sim/pose.ts`): while it plays Idle, the hands ride the
