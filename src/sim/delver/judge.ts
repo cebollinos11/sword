@@ -67,7 +67,7 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { BRIDGE_MIN, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
 import { isFree, segmentBounds, type Rect, type Side } from '../../map/source';
@@ -659,11 +659,35 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     // pool is known by its box: a rect pool with the same rect would hold it, and two pools may not overlap (the overlap below finds it).
     const freeBoxes = drawn && h.feature?.kind === 'room' ? h.feature.brushes.flatMap((b) => (b.kind === 'hazard' && isFree(b) ? [b.rect] : [])) : [];
     const isFreeBox = (q: Rect) => freeBoxes.some((b) => b.x0 === q.x0 && b.z0 === q.z0 && b.x1 === q.x1 && b.z1 === q.z1);
+    // Free Brushes, Stage 7: a free pit, river run or trough has its corners in `outlines` (convex, on the vertex step, its rect their bounds: the box every keep-away reads),
+    // and is of the shape its kind takes. Its box is on odd metres only where the plan says (the grid rule skips it), and its bounds keep the overlap rule.
+    const shaped = (n: number): boolean => (lava.outlines?.[n]?.length ?? 0) > 0;
+    if (lava.shape !== undefined && !(lava.kind === 'pit' ? lava.shape === 'octagon' || lava.shape === 'round' : lava.kind === 'river' ? lava.shape === 'bend' || lava.shape === 'diagonal' : lava.kind === 'trough' && lava.shape === 'curved'))
+      out.push(`lava: ${h.id}'s ${lava.kind} is shaped ${lava.shape}`);
+    if (lava.outlines && lava.outlines.length !== lava.rects.length) out.push(`lava: ${h.id} has ${lava.outlines.length} outlines for ${lava.rects.length} rects`);
+    for (const [n, q] of named.entries()) {
+      const o = lava.outlines?.[n];
+      if (!o || o.length === 0) continue;
+      const xs = o.map((c) => c.x);
+      const zs = o.map((c) => c.z);
+      if (o.length < 3 || Math.min(...xs) !== q.rect.x0 || Math.max(...xs) !== q.rect.x1 || Math.min(...zs) !== q.rect.z0 || Math.max(...zs) !== q.rect.z1) out.push(`lava: ${q.id}'s outline is not a polygon with its rect as bounds`);
+      if (!o.every((c) => Number.isInteger(c.x * 16) && Number.isInteger(c.z * 16))) out.push(`lava: ${q.id} has a corner off the vertex step`);
+      let sign = 0;
+      for (let i = 0; i < o.length; i++) {
+        const [p0, p1, p2] = [o[i]!, o[(i + 1) % o.length]!, o[(i + 2) % o.length]!];
+        const cr = (p1.x - p0.x) * (p2.z - p1.z) - (p1.z - p0.z) * (p2.x - p1.x);
+        if (cr !== 0) {
+          if (sign !== 0 && Math.sign(cr) !== sign) out.push(`lava: ${q.id}'s outline is not convex`);
+          sign = Math.sign(cr);
+        }
+      }
+    }
     for (const [n, q] of named.entries()) {
       const free = isFreeBox(q.rect);
+      const flat = free || shaped(n);
       if (!inside(q.rect, r)) out.push(`lava: ${q.id} is not inside ${h.id}`);
-      if (!free && (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN)) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
-      if (!free && ![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
+      if (!flat && (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN)) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
+      if (!flat && ![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
       if (overlap(q.rect, centre)) out.push(`lava: ${q.id} is within ${dryHalf} m of ${h.id}'s centre`);
       for (const o of named.slice(n + 1)) if (!(free && isFreeBox(o.rect)) && overlap(q.rect, o.rect)) out.push(`lava: ${q.id} overlaps ${o.id}`);
     }
@@ -696,8 +720,12 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
         continue;
       }
       if (e.wall === bank) {
-        const along = (b: Rect): [number, number] => (e.wall === 'n' || e.wall === 's' ? [b.x0, b.x1] : [b.z0, b.z1]);
-        if (!lava.bridges.some((b) => along(b)[0] <= span[0] - 0.5 + 1e-9 && along(b)[1] >= span[1] + 0.5 - 1e-9)) out.push(`lava: ${e.p.id}'s doorway into ${h.id} is not on a bridge`);
+        // A slanted bridge (free Brushes, Stage 7) is crossed where its two edges overlap along the river: its bounds less its slant at each end.
+        const along = (b: Rect, n: number): [number, number] => {
+          const sl = Math.abs(lava.slants?.[n] ?? 0);
+          return e.wall === 'n' || e.wall === 's' ? [b.x0 + sl, b.x1 - sl] : [b.z0 + sl, b.z1 - sl];
+        };
+        if (!lava.bridges.some((b, n) => along(b, n)[0] <= span[0] - 0.5 + 1e-9 && along(b, n)[1] >= span[1] + 0.5 - 1e-9)) out.push(`lava: ${e.p.id}'s doorway into ${h.id} is not on a bridge`);
         continue;
       }
       for (const q of named) if (rectGap2(lane, q.rect) < LAVA_LANE * LAVA_LANE) out.push(`lava: ${e.p.id}'s doorway into ${h.id} is not clear of ${q.id}`);
@@ -732,26 +760,32 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
       const span = (q: Rect): [number, number] => (alongX ? [q.x0, q.x1] : [q.z0, q.z1]);
       const across = (q: Rect): [number, number] => (alongX ? [q.z0, q.z1] : [q.x0, q.x1]);
       const [lo, hi] = span(r);
-      const [b0, b1] = across(lava.rects[0]!);
+      // A free river's runs lie across a wider band than its plain one (a bend's shift): the bounds of them all, which its bridges span.
+      const [b0, b1] = lava.shape ? [Math.min(...lava.rects.map((q) => across(q)[0])), Math.max(...lava.rects.map((q) => across(q)[1]))] as [number, number] : across(lava.rects[0]!);
       const band = [...lava.rects.map((q) => ({ q, lava: true })), ...lava.bridges.map((q) => ({ q, lava: false }))].sort((p, o) => span(p.q)[0] - span(o.q)[0]);
       // The band: every rect and bridge spans the same across; walking from wall to wall they meet end to end, alternating, but for a floor gap at either end (which holds no bank doorway).
       const doorways = ends.filter((e) => e.hall === k && e.wall === d).map((e) => slotLane(h, e.q, e.wall).span);
       const gapHolds = (a: number, b: number) => doorways.some(([d0, d1]) => d0 < b && d1 > a);
-      let tiles = band.every(({ q }) => eq(across(q)[0], b0) && eq(across(q)[1], b1));
+      let tiles = lava.shape ? lava.bridges.every((q) => eq(across(q)[0], b0) && eq(across(q)[1], b1)) : band.every(({ q }) => eq(across(q)[0], b0) && eq(across(q)[1], b1));
       let at = lo;
-      band.forEach(({ q, lava: isLava }, n) => {
+      // A free river's runs and bridges overlap along their bounds (a slant, a bend), so the end-to-end tiling is its plain form's: here the runs alone must not overlap one another (above).
+      if (!lava.shape) band.forEach(({ q, lava: isLava }, n) => {
         const [a, b] = span(q);
         if (n === 0 ? a > at + 1e-6 && gapHolds(at, a) : !eq(a, at)) tiles = false;
         if (n > 0 && band[n - 1]!.lava === isLava) tiles = false;
         at = b;
       });
-      if (band.length > 0 && at < hi - 1e-6 && gapHolds(at, hi)) tiles = false;
-      if (at > hi + 1e-6 || band[0] && span(band[0].q)[0] < lo - 1e-6) tiles = false;
+      if (!lava.shape && band.length > 0 && at < hi - 1e-6 && gapHolds(at, hi)) tiles = false;
+      if (!lava.shape && (at > hi + 1e-6 || (band[0] && span(band[0].q)[0] < lo - 1e-6))) tiles = false;
       if (!tiles) out.push(`lava: ${h.id}'s river's rects and bridges do not tile one band from wall to wall`);
       if (lava.bridges.length === 0) out.push(`lava: ${h.id}'s river has no bridge`);
       lava.bridges.forEach((q, n) => {
-        const w = span(q)[1] - span(q)[0];
+        const sl = Math.abs(lava.slants?.[n] ?? 0);
+        const w = span(q)[1] - span(q)[0] - sl;
         if (w < BRIDGE_MIN - 1e-9) out.push(`lava: ${h.id}'s bridge ${n} is ${m(w)} m wide, ${BRIDGE_MIN} wanted`);
+        // A slanted bridge is crossed on the diagonal: its width across (w over the band's width b over the slant) is at least `DIAGONAL_PATH` (w² b² >= DIAGONAL_PATH² (b² + s²), no root).
+        const band2 = b1 - b0;
+        if (sl > 0 && w * w * band2 * band2 < DIAGONAL_PATH * DIAGONAL_PATH * (band2 * band2 + sl * sl) - 1e-9) out.push(`lava: ${h.id}'s bridge ${n} is under ${DIAGONAL_PATH} m wide on its diagonal`);
       });
       const beyond = d === 'n' ? b0 - (h.cz + LAVA_CENTRE) : d === 'e' ? b0 - (h.cx + LAVA_CENTRE) : d === 's' ? h.cz - LAVA_CENTRE - b1 : h.cx - LAVA_CENTRE - b1;
       if (beyond < -1e-6) out.push(`lava: ${h.id}'s river is not beyond its centre square`);
@@ -1025,8 +1059,10 @@ function judgeLavaWalk(j: FieldJudge): void {
     const lava = h.lava;
     if (!lava) return;
     lava.rects.forEach((q, n) => {
-      const x = (q.x0 + q.x1) / 2;
-      const z = (q.z0 + q.z1) / 2;
+      // A free piece is probed at the mean of its corners (inside, as it is convex): its bounds' middle may be off a bent run.
+      const o = lava.outlines?.[n];
+      const x = o && o.length > 0 ? o.reduce((a, c) => a + c.x, 0) / o.length : (q.x0 + q.x1) / 2;
+      const z = o && o.length > 0 ? o.reduce((a, c) => a + c.z, 0) / o.length : (q.z0 + q.z1) / 2;
       const g = groundBelow(field.arena, x, z, h.y + battle.levels.stepUp);
       if (!g || deadly(field.arena.walk[g.surface]!) !== 'Lava' || Math.abs(g.y - lava.y) > 1e-6) out.push(`lavaWalk: ${lavaId(h, n)} is not lava ${LAVA_DEPTH} m under the floor`);
     });

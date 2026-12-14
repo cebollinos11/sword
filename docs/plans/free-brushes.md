@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6 done (2026-12-14).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6 and 7 done (2026-12-14).
 
 ## Progress
 Part A, the compiler and editor:
@@ -14,7 +14,7 @@ Part A, the compiler and editor:
 Part B, free features inside rectangular Halls (Level 1):
 - [x] Stage 5: free Brushes in drawn rooms
 - [x] Stage 6: angled cover and octagonal pillars
-- [ ] Stage 7: round and winding lava
+- [x] Stage 7: round and winding lava
 - [ ] Stage 8: curved Ramps, ring galleries and round daises in Halls
 
 Part C, free Hall shapes (Level 2):
@@ -479,6 +479,40 @@ For knockback fights: an enemy kicked or Slid near a curved bank has no corner t
 - Bridges and causeways may cross a river on the diagonal (at least the diagonal path width).
 - The judge's lava rules (`LAVA_KEEP`, `LAVA_CENTRE`, aprons, lanes) on the bounding rectangle at first. If that leaves too little lava, test the true outline instead.
 - **Done**: `ai-walk --piece cross` and `--piece lava` (whatever the Stage names it) 0 problems; the share of lava per Hall measured against the rect lava's.
+
+#### Design
+The user was not available; these are the calls made, consistent with the Decisions above.
+- **Where**: all in `planner/lava.ts`'s rolled lava (`hallLava`); the Lava Bridge (`cross`) and a drawn room's pools are untouched. `DelverLava` gains `shape`, `outlines` (one polygon per entry of `rects`, or [] for a plain rect) and `slants` (a diagonal river's bridges). **`rects` stay each piece's bounding rectangle**, so every keep-away (`LAVA_KEEP`, `LAVA_CENTRE`, aprons, lanes, markers, drop and revive spots, clutter, the Warband homes) reads the same boxes as before, the safe side, and the judge's rules on the box come first (the plan's "bounding rectangle at first").
+- **One pick**: `lava.free = { percent: [t1, t2, t3], roundPercent, diagonalPercent }` in `data/delver.json` (shipped `[15, 40, 60]`, 50, 50: free shapes grow with depth). A rolled Hall makes the pick `SALT.lavaFree`; a taken free shape then picks its form with `lavaRound` (a pit: 12-sided round or octagon) or `lavaDiagonal` (a river: diagonal bridges or a bend); a trough has one form. **Absent or 0, no pick is made**, so `noFreeLava` (inside `noRooms`, so every golden table) gives the old Floors byte for byte. A free shape that does not fit falls back to the plain rect shape of the same kind on the same side (so the Floor has the lava it had).
+- **Pits**: the pit's rect (still ringed by `LAVA_BAND` bands) becomes an **octagon** (corners cut 30% of the shorter side, whole metres, so every corner is on the metre grid) or a **round** pit (12 sides from a fixed unit-circle table in `geometry.ts`, scaled by the rect's half extents and snapped to 1/16 m: an ellipse in a non-square rect). Under 6 m across it stays a rect. 8 and 12 sides are the caps of the Decisions.
+- **Bending rivers**: the band keeps its width and lies `RIVER_BEND` (2 m) further from the Hall's centre along every second run: the floor spans (bridges, a wall-end gap) and each wall a run touches are stations, alternately at offset 0 and 2, and a run is the band between two stations, a **parallelogram** (convex, four corners; its bridge ends stay square so every bridge stays straight and a doorway bridge's rule is unchanged). The bank rule is read at the shifted band (`RIVER_BANK` from the bank wall), and so are the lanes' keep-away.
+- **Diagonal bridges**: each free bridge (4 m wide, holding no doorway, not at a wall end) is slanted by half the band's width (1 m over a 2 m band, 2 m over a 4 m one), all one way (`SALT.lavaSlant`), so its runs are **trapezoids** and its floor a parallelogram **3.58 m wide across** (4 m × cos 26.6°), over the diagonal path width of 3 m (`DIAGONAL_PATH`, Stage 0). A bridge stays straight if its run would be left under `LAVA_MIN` along its far edge. A doorway's bridge never slants, so the doorway rule (its span inside one bridge) holds as it is.
+- **Curved troughs**: each trough run's two inner corners are cut (half the trough's depth, 1 m on a short run), a hexagon whose lava edge is one 135° bend at each end instead of two square corners; the lane cuts' ends are what is rounded, and they stay on odd metres at the wall.
+- **Judge** (`lava` rule): each outline is convex, on the vertex step and has its rect as bounds; the shape fits the kind; a free piece skips only the grid rules (odd edges) and keeps `LAVA_MIN`, the overlap rule and every keep-away on its box. A free river's tiling rule becomes: every bridge spans the whole band (its bounds, a bend's shift included), the runs do not overlap, a doorway lies inside a bridge less its slant; and a slanted bridge is at least `DIAGONAL_PATH` wide across, compared squared (no root). `lavaWalk` probes a free piece at its corners' mean (a bent run's box centre may be dry).
+- **Source**: a free piece is a Hole and a lava Hazard on one outline (Stage 2's polygon Hole and Hazard); the compiler is unchanged.
+- **Checks**: `onlyLava` and `--lava rect|octagon|round|bend|diagonal|curved` on `ai-walk` and `camera-check` force every Hall that may hold lava to hold the kind that takes that shape, always free. `freeLava.test.ts` pins shipped Floors that hold each shape; `freeLava.measure.test.ts` measures the lava share (area) per Hall against the rect lava's.
+- **Version**: `DELVER_VERSION` 29; the golden tables run on `noRooms` (now with `noFreeLava`), so they hold.
+- **Left out**: a river that bends on both sides of the Hall's centre line, a free Lava Bridge (`cross`) and free pools in the Lava Bridge's arms; the true outline in the keep-aways (Stage 11a needs it anyway).
+
+### Result
+Done 2026-12-14. `DELVER_VERSION` 29. With `lava.free` absent or at 0 (`noFreeLava`, inside `noRooms`, so every golden table) every Floor is the one before byte for byte (`freeLava.test.ts` asserts it plan by plan); `freeLava.test.ts` pins five shipped Floors, one for each shape.
+- **As designed**, with these calls made on the way: a free piece's outline is wound anticlockwise by the planner (the plan's JSON and the Map Source agree); the bend's shift is 2 m, the diagonal bridge's slant half the band's width (a 4 m bridge then crosses 3.58 m wide, over the 3 m of Stage 0), checked by the judge squared (no root); the lava light and the judge's `lavaWalk` probe a free piece at its corners' mean; the minimap and the Floor Map fill every free pool by its outline (found by review: a rolled free pit was drawn as its box).
+- **Lava share** (`freeLava.measure.test.ts`: seeds 1 to 20, Floors 1, 2, 4, 5, 7, 8, every Hall forced to one kind, free against rects on the same Halls and sides; share of the Hall's rect):
+
+  | Shape | Halls | Free lava | Its boxes (what every keep-away reads) | Rect lava | Free / rect |
+  |---|---|---|---|---|---|
+  | octagonal pit | 76 | 14.7% | 16.0% | 16.0% | 92% |
+  | round pit | 76 | 12.0% | 16.0% | 16.0% | 75% |
+  | bending river | 51 | 5.9% | 10.1% | 5.9% | 100% |
+  | diagonal river | 69 | 6.3% | 6.9% | 6.3% | 100% |
+  | curved trough | 270 | 11.5% | 12.1% | 12.1% | 94% |
+
+  A bending river keeps its lava but its keep-aways read a box 4 m wider, so it holds back more floor than a plain river does (10.1% against 5.9%); an octagon or round pit gives up a quarter of its box at most. The box reading is enough for now; true outlines are Stage 11a's.
+- **Shipped**: `lava.free` percent `[15, 40, 60]`, half of free pits round, half of free rivers diagonal. Over 12 seeds and Floors 1, 4 and 7 about 40% of the rolled pits and 25% of the rolled rivers took a free shape (the rest too small, or short of a free bridge or the bank width: they stay rects).
+- **Checks**: `npm run ai-walk -- --seeds 1-20 --floors 1,5,9` with `--lava octagon`, `round`, `bend`, `diagonal`, `curved` and shipped: 60 Floors each, 0 problems, 1105 legs arrived each. `npm run camera-check` on the same: no clip deeper than 0.1 m in any (`bend`, `diagonal`, `curved` and shipped: 37 shallow views at 6 places; `octagon` and `round`: 45 at 7 places, one more Hall or Passage wall place than shipped, no lava solid among them). `npm run typecheck` clean, `npm test` 4477 passed, `npm run test:slow` 78 passed (27 files).
+- **Found by the slow suite**: `lavaScenes.slow.test.ts`'s "an edge held" took the first pit's and river's rect as the lava's (its distance and its corner were the box's), so an octagonal pit failed it. It now reads each free piece's true outline, and holds an Expert 0.1 m inboard of the longest slanted edge of the first free pit (octagon, round), diagonal river and curved trough for 20 s: all four hold.
+- **Open: a bending river's long edge.** Shoved for 20 s along a bend run's 11° edge, an Expert is walked down it and into the lava at the run's end (after 14 s; plain rivers, the pit, the diagonal river and the curved trough hold). `edgeKeep` reads eight compass directions, which a shallow edge leaves it reading badly while it circles its foe. The test keeps that case apart and expects it to still fail, so the day the AI holds it the test says so. Playtest: if bends feel like AI traps, set `lava.free.diagonalPercent` to 100 (a Tuning change and a new `DELVER_VERSION`) or fix `edgeKeep` (an AI change, Stage 8 or later).
+- **Left**: the Map Editor's links from `ai-walk` and `camera-check` deal the Floor as a Run does, without `--lava`, as `--pillars`'s; a free Lava Bridge and free pools in a drawn room's lava are not part of this Stage.
 
 ### Stage 8: curved Ramps, ring galleries and round daises
 For fights on slopes and rings.

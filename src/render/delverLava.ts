@@ -27,14 +27,20 @@ const LIGHT_OVER = 1;
  * The lava light points of Floor `plan`: one for each lava Hall, 1 m over the centre of its largest lava rect (the first on a tie), at the
  * lava's height + 1. Pure: the same plan gives the same points; none for a Floor with no lava.
  */
-export function lavaPointsOf(plan: { readonly halls: readonly { readonly lava?: Pick<DelverLava, 'rects' | 'y'> }[] }): LavaPoint[] {
+export function lavaPointsOf(plan: { readonly halls: readonly { readonly lava?: Pick<DelverLava, 'rects' | 'y'> & Partial<Pick<DelverLava, 'outlines'>> }[] }): LavaPoint[] {
   const out: LavaPoint[] = [];
   for (const h of plan.halls) {
     if (!h.lava || h.lava.rects.length === 0) continue;
-    let best = h.lava.rects[0]!;
-    const area = (r: typeof best) => (r.x1 - r.x0) * (r.z1 - r.z0);
-    for (const r of h.lava.rects) if (area(r) > area(best)) best = r;
-    out.push({ x: (best.x0 + best.x1) / 2, y: h.lava.y + LIGHT_OVER, z: (best.z0 + best.z1) / 2 });
+    let best = 0;
+    const area = (r: (typeof h.lava.rects)[number]) => (r.x1 - r.x0) * (r.z1 - r.z0);
+    h.lava.rects.forEach((r, k) => {
+      if (area(r) > area(h.lava!.rects[best]!)) best = k;
+    });
+    const r = h.lava.rects[best]!;
+    // A free piece (free Brushes, Stage 7) is lit over the mean of its corners (inside, as it is convex): its bounds' middle may be off a bent run.
+    const o = h.lava.outlines?.[best];
+    const [x, z] = o && o.length > 0 ? [o.reduce((a, c) => a + c.x, 0) / o.length, o.reduce((a, c) => a + c.z, 0) / o.length] : [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
+    out.push({ x, y: h.lava.y + LIGHT_OVER, z });
   }
   return out;
 }

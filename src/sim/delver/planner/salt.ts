@@ -11,6 +11,7 @@ export const SALT = {
   setPiece: 78, setPieceKind: 79, uphillAxis: 80, uphillEnd: 81, spiralBase: 82, spiralTurn: 83, roomPick: 84, roomFrame: 85, route: 86,
   prisoner: 87, prisonerPick: 88, prisonerKeep: 89,
   pillarShape: 90, cover: 91, coverTurn: 92, coverHigh: 93,
+  lavaFree: 94, lavaRound: 95, lavaDiagonal: 96, lavaSlant: 97,
   greatCount: 40, greatAxis: 41, greatLong: 42, great: 43, turn: 44, turnPick: 45,
   shape: 50, shapeKind: 51, shapeTurn: 52, notchX: 53, notchZ: 54, ringX: 55, ringZ: 56, pillars: 57, pillarLayout: 58, colonnadeRow: 59,
 } as const;

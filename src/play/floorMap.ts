@@ -94,8 +94,8 @@ export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fi
   const rects = seen.map((r): DelverMapRect => ({ hall: r.hall, ...(r.kind === undefined ? {} : { kind: r.kind }), x0: bx(r.rect.x1), y0: by(r.rect.z1), x1: bx(r.rect.x0), y1: by(r.rect.z0) }));
   const lava = plan.halls.flatMap((h, i): DelverMapLava[] => {
     if (!isRevealed(revealed, i)) return [];
-    // A drawn room with a free lava Brush: each pool by its shape (`lavaShapesOf`).
-    if (h.feature?.kind === 'room' && h.feature.brushes.some((b) => b.kind === 'hazard' && isFree(b)))
+    // A drawn room with a free lava Brush, or a rolled Hall's free lava (free Brushes, Stage 7): each pool by its shape (`lavaShapesOf`).
+    if ((h.feature?.kind === 'room' && h.feature.brushes.some((b) => b.kind === 'hazard' && isFree(b))) || h.lava?.outlines?.some((o) => o.length > 0))
       return lavaShapesOf(h).map((ps) => {
         const points = ps.map((p) => ({ x: bx(p.x), y: by(p.z) }));
         const xs = points.map((p) => p.x);

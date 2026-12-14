@@ -29,12 +29,18 @@ export function noFreePillars(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, pillars } } };
 }
 
+/** `tuning` without `delver.floor.lava.free` (docs/plans/free-brushes.md, Stage 7): rect lava only, so a Floor is the one before Stage 7 byte for byte. */
+export function noFreeLava(tuning: TuningData): TuningData {
+  const { free: _, ...lava } = tuning.delver.floor.lava;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, lava } } };
+}
+
 /**
  * `tuning` with `delver.floor.setPieces.weights.room` 0 and no drawn rooms (docs/plans/delver.md, Stage 7g), the rest unchanged: no room is picked, so a Floor is 7f's byte for byte whatever room files are committed.
- * Since free Brushes Stage 6 it also takes the free pillars and cover off (`noFreePillars`), so every pin taken on it before holds.
+ * Since free Brushes Stage 6 it also takes the free pillars and cover off (`noFreePillars`), and since Stage 7 the free lava shapes (`noFreeLava`), so every pin taken on it before holds.
  */
 export function noRooms(tuning: TuningData): TuningData {
-  const f = noRoutes(noFreePillars(tuning)).delver.floor;
+  const f = noRoutes(noFreeLava(noFreePillars(tuning))).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { ...f.setPieces, weights: { ...f.setPieces.weights, room: 0 } }, drawnRooms: [] } } };
 }
 

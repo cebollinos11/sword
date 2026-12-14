@@ -124,6 +124,12 @@ export interface DelverLavaTuning {
   readonly weights: { readonly pit: number; readonly river: number; readonly trough: number };
   /** The chance (in 100) that a river wants two bridges (else one), and that a trough Hall tries a second wall. */
   readonly twoPercent: number;
+  /**
+   * Free Brushes, Stage 7 (docs/plans/free-brushes.md): free lava shapes. `percent` per Run tier (the last for any deeper tier) is the chance (in 100) that a rolled pit,
+   * river or trough Hall takes one (an octagonal or round pit, a bending or diagonal-bridged river, a trough with rounded inner ends); `roundPercent` the chance a free pit is
+   * round (12 sides) rather than octagonal, and `diagonalPercent` the chance a free river has diagonal bridges rather than a bend. Absent: none, and no pick is made.
+   */
+  readonly free?: { readonly percent: readonly number[]; readonly roundPercent: number; readonly diagonalPercent: number };
 }
 
 /**
@@ -1005,7 +1011,10 @@ function parseLava(f: Record<string, unknown>, w: string): DelverLavaTuning {
   const la = record(f.lava, `${w}.lava`);
   const lw2 = `${w}.lava`;
   const lavaPercent = tierPercents(la, 'percent', lw2);
-  return { percent: lavaPercent, weights: weights(la.weights, `${lw2}.weights`, ['pit', 'river', 'trough'] as const), twoPercent: percent(la, 'twoPercent', lw2) };
+  const base = { percent: lavaPercent, weights: weights(la.weights, `${lw2}.weights`, ['pit', 'river', 'trough'] as const), twoPercent: percent(la, 'twoPercent', lw2) };
+  if (la.free === undefined) return base;
+  const fr = record(la.free, `${lw2}.free`);
+  return { ...base, free: { percent: tierPercents(fr, 'percent', `${lw2}.free`), roundPercent: percent(fr, 'roundPercent', `${lw2}.free`), diagonalPercent: percent(fr, 'diagonalPercent', `${lw2}.free`) } };
 }
 
 /** Set pieces, and the drawn rooms (parsed against the Halls' half sizes and the doorway width) the `room` kind picks from. */

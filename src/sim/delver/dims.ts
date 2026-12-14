@@ -30,6 +30,14 @@ export const OCTAGON_CUT = 0.5625;
 export const COVER_HALF = 1.5;
 export const COVER_LOW = 1.25;
 export const COVER_HIGH = 3;
+/**
+ * Free Brushes, Stage 7: a free river's bend (m): its lava band is shifted this far across, away from the Hall's centre, along each run between two bridges (so a run is a
+ * parallelogram), and a diagonal river's free bridges slant half the band's width (a 4 m bridge then
+ * crosses 3.58 m wide, at least `DIAGONAL_PATH`).
+ */
+export const RIVER_BEND = 2;
+/** Free Brushes, Stage 7: the least width (m) of a diagonal bridge or causeway across its run (Stage 0's 3 m: a path off the axes holds a connected row of the fields' dots). */
+export const DIAGONAL_PATH = 3;
 /** The least gap (m) between a turning Passage's piece and any Hall or other Passage it does not join, and between a great hall and a Passage (Walls are drawn 0.6 m thick). */
 export const PASSAGE_CLEAR = 1;
 /** An S or Z's shortest end leg (m). */

@@ -188,7 +188,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       tierRooms: [7, 10, 20],
       restEvery: 2,
       traitor: { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 },
-      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 10, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60 }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60 }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 }, shapes: { square: [6, 3, 2], octagon: [1, 2, 3], diamond: [1, 2, 3] }, cover: { percent: [10, 25, 40], highPercent: 40 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
+      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 10, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60 }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60 }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 }, shapes: { square: [6, 3, 2], octagon: [1, 2, 3], diamond: [1, 2, 3] }, cover: { percent: [10, 25, 40], highPercent: 40 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40, free: { percent: [15, 40, 60], roundPercent: 50, diagonalPercent: 50 } }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
     });
     expect(parse(raw(bundled))).toEqual(bundled.delver);
     expect(warbands.map((t) => t.elite)).toEqual([
@@ -297,6 +297,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ['lava.percent entry above 100', withFloor({ lava: { ...LAVA, percent: [25, 101] } }), /^delver\.floor\.lava\.percent\[1\] /],
     ['lava.percent entry negative', withFloor({ lava: { ...LAVA, percent: [-1] } }), /^delver\.floor\.lava\.percent\[0\] /],
     ['lava.percent entry fractional', withFloor({ lava: { ...LAVA, percent: [0.5] } }), /^delver\.floor\.lava\.percent\[0\] /],
+    ['lava.free.percent entry above 100', withFloor({ lava: { ...LAVA, free: { percent: [15, 101], roundPercent: 50, diagonalPercent: 50 } } }), /^delver\.floor\.lava\.free\.percent\[1\] /],
+    ['lava.free.roundPercent missing', withFloor({ lava: { ...LAVA, free: { percent: [15], diagonalPercent: 50 } } }), /^delver\.floor\.lava\.free\.roundPercent /],
     ['lava.weights missing', withFloor({ lava: { percent: [0], twoPercent: 40 } }), /^delver\.floor\.lava\.weights /],
     ['lava.weights key missing', withFloor({ lava: { ...LAVA, weights: { pit: 1, river: 1 } } }), /^delver\.floor\.lava\.weights\.trough /],
     ['lava.weights extra key', withFloor({ lava: { ...LAVA, weights: { ...LAVA.weights, moat: 1 } } }), /^delver\.floor\.lava\.weights\.moat /],
@@ -541,7 +543,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect(parse(withFloor({ lava: { percent: [0, 100], weights: { pit: 0, river: 0, trough: 1 }, twoPercent: 100 } })).floor.lava).toEqual({ percent: [0, 100], weights: { pit: 0, river: 0, trough: 1 }, twoPercent: 100 });
     expect(parse(withFloor({ lava: { ...LAVA, percent: [10] } })).floor.lava.percent).toEqual([10]);
     // The shipped values (Stage 7d's switch): tuned so about 1 in 6, 1 in 4 and 1 in 3 of the Halls that may hold lava do, on tiers 1, 2 and 3.
-    expect(bundled.delver.floor.lava).toEqual({ percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 });
+    expect(bundled.delver.floor.lava).toEqual({ percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40, free: { percent: [15, 40, 60], roundPercent: 50, diagonalPercent: 50 } });
   });
 
   it('takes the 7f set-piece keys: a percent per Run tier and whole weights; a Spiral needs 3 levels and an Uphill 1', () => {

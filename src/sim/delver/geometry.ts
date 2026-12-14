@@ -300,3 +300,36 @@ export function floorRects(rect: Rect, solids: readonly Rect[]): Rect[] {
   }
   return bands.flatMap((b) => b.runs.map(([x0, x1]) => ({ x0, z0: b.z0, x1, z1: b.z1 })));
 }
+
+/**
+ * Free Brushes, Stage 7: a 12-sided polygon's corners on the unit circle (every 30°, from east, anticlockwise), as exact numbers: the planner may not use trig (every peer plans
+ * a Floor from the seed), so a round feature's corners are these scaled by whole or half metres and snapped to the vertex step (1/16 m).
+ */
+const UNIT_12: readonly (readonly [number, number])[] = [
+  [1, 0], [0.8660254, 0.5], [0.5, 0.8660254], [0, 1], [-0.5, 0.8660254], [-0.8660254, 0.5],
+  [-1, 0], [-0.8660254, -0.5], [-0.5, -0.8660254], [0, -1], [0.5, -0.8660254], [0.8660254, -0.5],
+];
+
+/** `v` on the vertex step (1/16 m). */
+const onStep = (v: number): number => Math.round(v * 16) / 16;
+
+/** The 12-sided polygon inscribed in `r` (an ellipse's corners; a circle in a square), on the vertex step, touching the middle of each side of `r`. Anticlockwise. */
+export function roundOutline(r: Rect): { x: number; z: number }[] {
+  const [cx, cz, rx, rz] = [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2];
+  return UNIT_12.map(([ux, uz]) => ({ x: onStep(cx + ux * rx), z: onStep(cz + uz * rz) }));
+}
+
+/** The octagon in `r`: its corners cut `cut` m along both sides (whole metres keep every corner on the metre grid). Anticlockwise from the south. */
+export function octagonOutline(r: Rect, cut: number): { x: number; z: number }[] {
+  const c = cut;
+  return [
+    { x: r.x0 + c, z: r.z0 }, { x: r.x1 - c, z: r.z0 }, { x: r.x1, z: r.z0 + c }, { x: r.x1, z: r.z1 - c },
+    { x: r.x1 - c, z: r.z1 }, { x: r.x0 + c, z: r.z1 }, { x: r.x0, z: r.z1 - c }, { x: r.x0, z: r.z0 + c },
+  ];
+}
+
+/** `pts` wound anticlockwise (x east, z north; as `normalOutline` winds a Brush's outline): reversed when their signed area is negative. */
+export function anticlockwise<P extends { x: number; z: number }>(pts: readonly P[]): P[] {
+  const twice = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]!; return a + p.x * q.z - q.x * p.z; }, 0);
+  return twice < 0 ? [...pts].reverse() : [...pts];
+}

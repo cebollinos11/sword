@@ -161,10 +161,13 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
   // Each lava Hall's lava (Stage 7d) in index order: for each rect n, a Hole in the Hall's floor (`<hall>-hole<n>`, at the Hall's height, which takes the floor away from the Enclosure
   // and the Brushes before it) and then the lava Hazard under it (`<hall>-lava<n>`). Soldiers never drop that far, so no field joins the lava; a Fighter over the edge dies in it.
   const lava: Brush[] = plan.halls.flatMap((h): Brush[] =>
-    (h.lava?.kind === 'room' ? [] : h.lava?.rects ?? []).flatMap((rect, n): Brush[] => [
-      { kind: 'hole', id: holeId(h, n), rect, y: h.y },
-      { kind: 'hazard', id: lavaId(h, n), rect, y: h.lava!.y, hazard: 'lava' },
-    ]),
+    (h.lava?.kind === 'room' ? [] : h.lava?.rects ?? []).flatMap((rect, n): Brush[] => {
+      // Free Brushes, Stage 7: a free pit, river run or trough is a Hole and a Hazard on one outline (its rect is the outline's bounds).
+      const outline = h.lava!.outlines?.[n];
+      const hole: Brush = { kind: 'hole', id: holeId(h, n), rect, y: h.y };
+      const pool: Brush = { kind: 'hazard', id: lavaId(h, n), rect, y: h.lava!.y, hazard: 'lava' };
+      return outline && outline.length > 0 ? [withOutline(hole as Extract<Brush, { kind: 'hole' }>, outline), withOutline(pool as Extract<Brush, { kind: 'hazard' }>, outline)] : [hole, pool];
+    }),
   );
   const slopes: Brush[] = spans.flatMap(({ q, id, lo, hi }): Brush[] =>
     lo === hi ? [] : [{ kind: 'ramp', id: `${id}-ramp`, rect: q.rect, lo, hi, up: q.y1 > q.y0 ? q.to : q.from, rails: [], material: 'stone' }],

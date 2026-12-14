@@ -112,6 +112,12 @@ export interface DelverHall {
 export type LavaKind = 'pit' | 'river' | 'trough' | 'cross' | 'room';
 
 /**
+ * A free lava shape (free Brushes, Stage 7): an octagonal or round (12 sided) pit, a river that bends (each run between two bridges a parallelogram, the band shifted
+ * `RIVER_BEND` across from one bridge to the next), a river with diagonal bridges (each free bridge slanted, its runs trapezoids), or a trough with chamfered inner ends.
+ */
+export type LavaShape = 'octagon' | 'round' | 'bend' | 'diagonal' | 'curved';
+
+/**
  * A Hall's lava (Stage 7d): the kit's `lava` Hazard `LAVA_DEPTH` under the Hall's floor, a Death by Lava for anyone who walks, falls or is knocked
  * over its edge. Each rect is a Hole in the floor with the Hazard under it; the Hall's `rects` (its floor less solids) still hold them.
  */
@@ -129,6 +135,15 @@ export interface DelverLava {
   readonly plaza?: Rect;
   /** A cross's aprons: per arm, in `bridges` order, the dry landing `APRON_DEEP` deep against its wall, its door span wide; absent for every other kind. */
   readonly aprons?: readonly Rect[];
+  /** Free Brushes, Stage 7: the shape of a free pit, river or trough; absent: rects. */
+  readonly shape?: LavaShape;
+  /**
+   * Free Brushes, Stage 7: with `shape`, each lava piece's corners (convex, on the vertex step), one per entry of `rects` and in its order; the rect is the piece's bounding
+   * rectangle, which every keep-away reads (the safe side). A piece that is a plain rect has [].
+   */
+  readonly outlines?: readonly (readonly GroundPoint[])[];
+  /** Free Brushes, Stage 7: with `shape` `diagonal`, each bridge's slant (m, signed): how far its far edge (across the band) lies along the river from its near edge; the bridge's rect is the bounds of its slanted floor. Absent: all 0. */
+  readonly slants?: readonly number[];
 }
 
 /** A feature's Ramp (Stage 7c): on the lower floor, its high end against the higher floor's edge, rising toward `up`. It has no rails: its long sides are open (a step-high skirt only), so a Fighter can walk or be knocked off them. */
@@ -277,7 +292,8 @@ export function lavaShapesOf(hall: Pick<DelverHall, 'feature' | 'lava'>): Ground
   const corners = (r: Rect): GroundPoint[] => [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }];
   if (hall.feature?.kind === 'room' && hall.lava?.kind === 'room')
     return hall.feature.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [isFree(b) ? [...b.outline] : corners(b.rect)] : []));
-  return (hall.lava?.rects ?? []).map(corners);
+  const outlines = hall.lava?.outlines;
+  return (hall.lava?.rects ?? []).map((r, n) => (outlines?.[n]?.length ? [...outlines[n]!] : corners(r)));
 }
 
 export type DelverFeature = DelverSplit | DelverPit | DelverDais | DelverUphill | DelverSpiral | DelverRoom;
@@ -312,6 +328,18 @@ export function onlyPillars(tuning: TuningData, kind: PillarShape | 'cover'): Tu
   const w = (k: PillarShape) => [kind === k ? 1 : 0];
   const pillars = { ...f.pillars, percent: 100, shapes: { square: w('square'), octagon: w('octagon'), diamond: w('diamond') }, cover: { percent: [kind === 'cover' ? 100 : 0], highPercent: f.pillars.cover?.highPercent ?? 50 } };
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, pillars } } };
+}
+
+/**
+ * The checks' look at free lava (free Brushes, Stage 7; `ai-walk` and `camera-check` `--lava`): `tuning` with every Hall that may hold lava holding it (`lava.percent` 100),
+ * of the kind that takes `shape` (octagon and round: pits; bend and diagonal: rivers; curved: troughs), always free; `rect` gives the same kinds with no free shape. Never a Run's.
+ */
+export function onlyLava(tuning: TuningData, shape: LavaShape | 'rect'): TuningData {
+  const f = tuning.delver.floor;
+  const pit = shape === 'octagon' || shape === 'round' || shape === 'rect';
+  const weights = { pit: pit ? 1 : 0, river: shape === 'bend' || shape === 'diagonal' ? 1 : 0, trough: shape === 'curved' ? 1 : 0 };
+  const free = { percent: [shape === 'rect' ? 0 : 100], roundPercent: shape === 'round' ? 100 : 0, diagonalPercent: shape === 'diagonal' ? 100 : 0 };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, lava: { ...f.lava, percent: [100], weights, free } } } };
 }
 
 /**

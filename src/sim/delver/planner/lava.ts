@@ -1,11 +1,11 @@
 /**
  * `planFloor`'s lava (docs/plans/delver.md, Stages 7d, 7f and 7g): a drawn room's lava pools, the Lava Bridges and the lava pits, rivers and troughs.
  */
-import type { Rect } from '../../../map/source';
-import { APRON_DEEP, ARM_WIDE, CROSS_HALF, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, DOOR_LANE, DOOR_SIDE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
-import { floorRects } from '../geometry';
+import type { GroundPoint, Rect } from '../../../map/source';
+import { APRON_DEEP, ARM_WIDE, CROSS_HALF, RIVER_BEND, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, DOOR_LANE, DOOR_SIDE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
+import { anticlockwise, floorRects, octagonOutline, roundOutline } from '../geometry';
 import { opposite, SIDES } from '../lattice';
-import type { DelverLava } from '../plan';
+import type { DelverLava, LavaShape } from '../plan';
 import type { FloorBuilder, WorkHall } from './builder';
 import { SALT } from './salt';
 
@@ -132,6 +132,8 @@ interface LavaHall {
   readonly wide: number;
   readonly two: boolean;
   readonly half: number;
+  /** Free Brushes, Stage 7: a diagonal river's slant sign (1 or -1). */
+  readonly slant: number;
 }
 
 /**
@@ -142,13 +144,23 @@ interface LavaHall {
  * reached by every bridge; a pit's bands are wider than a lane, and the centre moves into the centre band, as a ring's does.
  */
 function hallLava(b: FloorBuilder, hall: WorkHall, h: number): void {
-  const { t, half, pick, byWeight, hy, lavaOf } = b;
+  const { t, tier, half, pick, byWeight, hy, lavaOf } = b;
   const want = (['pit', 'river', 'trough'] as const)[byWeight(h, SALT.lavaKind, [t.lava.weights.pit, t.lava.weights.river, t.lava.weights.trough])]!;
   const r = hall.rect;
   const wide = [2, 4][pick(h, SALT.lavaWide, 2)]!;
   const two = pick(h, SALT.lavaTwo, 100) < t.lava.twoPercent;
   const y = hy(h) - LAVA_DEPTH;
-  const lh: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half };
+  // Free Brushes, Stage 7: the chance (per tier) that this Hall's lava takes a free shape; with none (or 0) no pick is made, so a Floor is the one before byte for byte.
+  const fr = t.lava.free;
+  const freeP = fr ? fr.percent[Math.min(tier, fr.percent.length) - 1]! : 0;
+  const freed = freeP > 0 && pick(h, SALT.lavaFree, 100) < freeP;
+  const free: LavaShape | undefined = !freed
+    ? undefined
+    : want === 'pit' ? (pick(h, SALT.lavaRound, 100) < fr!.roundPercent ? 'round' : 'octagon')
+    : want === 'river' ? (pick(h, SALT.lavaDiagonal, 100) < fr!.diagonalPercent ? 'diagonal' : 'bend')
+    : 'curved';
+  const slant = pick(h, SALT.lavaSlant, 2) === 0 ? 1 : -1;
+  const lh: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half, slant };
 
   const k0 = pick(h, SALT.lavaSide, 4);
   for (let i = 0; i < 4; i++) {
@@ -158,15 +170,28 @@ function hallLava(b: FloorBuilder, hall: WorkHall, h: number): void {
       if (first.length === 0) continue;
       const second = two ? troughs(lh, opposite(d), wide) : [];
       const walls = second.length > 0 ? [SIDES[d]!, SIDES[opposite(d)]!] : [SIDES[d]!];
+      if (free) {
+        const pieces = [
+          ...first.map((q) => ({ q, d })),
+          ...second.map((q) => ({ q, d: opposite(d) })),
+        ]
+          .map(({ q, d: dd }) => ({ q, o: chamfered(q, dd) }))
+          .sort((p, o) => byZX(p.q, o.q));
+        if (pieces.some((p) => p.o.length > 0)) {
+          lavaOf[h] = { kind: 'trough', walls, rects: pieces.map((p) => p.q), y, bridges: [], shape: 'curved', outlines: pieces.map((p) => p.o) };
+          break;
+        }
+      }
       lavaOf[h] = { kind: 'trough', walls, rects: [...first, ...second].sort(byZX), y, bridges: [] };
     } else if (want === 'river') {
-      const rv = river(lh, d);
+      const rv = (free ? river(lh, d, free as 'bend' | 'diagonal') : null) ?? river(lh, d);
       if (!rv) continue;
-      lavaOf[h] = { kind: 'river', walls: [SIDES[d]!], rects: rv.rects, y, bridges: rv.bridges };
+      lavaOf[h] = { kind: 'river', walls: [SIDES[d]!], rects: rv.rects, y, bridges: rv.bridges, ...(rv.shape ? { shape: rv.shape, outlines: rv.outlines!, ...(rv.slants ? { slants: rv.slants } : {}) } : {}) };
     } else {
       const p = pit(r, d);
       if (!p) continue;
-      lavaOf[h] = { kind: 'pit', walls: [SIDES[d]!], rects: [p], y, bridges: [] };
+      const o = free === 'round' || free === 'octagon' ? pitOutline(p, free) : [];
+      lavaOf[h] = { kind: 'pit', walls: [SIDES[d]!], rects: [p], y, bridges: [], ...(o.length > 0 ? { shape: free!, outlines: [o] } : {}) };
       // The centre moves into the centre band's middle, as a ring's does.
       if (d === 0) hall.cz = r.z1 - LAVA_CENTRE;
       else if (d === 2) hall.cz = r.z0 + LAVA_CENTRE;
@@ -175,6 +200,27 @@ function hallLava(b: FloorBuilder, hall: WorkHall, h: number): void {
     }
     break;
   }
+}
+
+/** A free pit's corners (free Brushes, Stage 7): the octagon (corners cut 30% of the shorter side, whole metres) or the 12-sided round in `p`; [] (a rect) when `p` is under 6 m across. */
+function pitOutline(p: Rect, shape: 'octagon' | 'round'): GroundPoint[] {
+  const short = Math.min(p.x1 - p.x0, p.z1 - p.z0);
+  if (short < 6) return [];
+  return shape === 'round' ? roundOutline(p) : octagonOutline(p, Math.round(short * 0.3));
+}
+
+/** A trough rect `q` along wall `d` with its two inner corners chamfered (free Brushes, Stage 7): half its depth, or 1 m when its run is too short for a flat inner edge; [] when it has no room. */
+function chamfered(q: Rect, d: number): GroundPoint[] {
+  const [len, depth] = d % 2 === 0 ? [q.x1 - q.x0, q.z1 - q.z0] : [q.z1 - q.z0, q.x1 - q.x0];
+  let ch = depth / 2;
+  if (len - 2 * ch < 1) ch = 1;
+  if (len - 2 * ch < 1 || depth - ch < 1) return [];
+  const { x0, z0, x1, z1 } = q;
+  const P = (x: number, z: number): GroundPoint => ({ x, z });
+  return anticlockwise(d === 0 ? [P(x0, z1), P(x0, z0 + ch), P(x0 + ch, z0), P(x1 - ch, z0), P(x1, z0 + ch), P(x1, z1)]
+    : d === 2 ? [P(x0, z0), P(x1, z0), P(x1, z1 - ch), P(x1 - ch, z1), P(x0 + ch, z1), P(x0, z1 - ch)]
+    : d === 1 ? [P(x1, z0), P(x1, z1), P(x0 + ch, z1), P(x0, z1 - ch), P(x0, z0 + ch), P(x0 + ch, z0)]
+    : [P(x0, z0), P(x1 - ch, z0), P(x1, z0 + ch), P(x1, z1 - ch), P(x1 - ch, z1), P(x0, z1)]);
 }
 
 /** The lanes of `hall`'s held doorways. */
@@ -243,8 +289,17 @@ function troughs({ hall, r, lanes }: LavaHall, d: number, tt: number): Rect[] {
     .map(([a, b]) => toRect(r, d, a, b, 0, tt));
 }
 
-/** A river with bank wall `d`: its lava rects and bridges, or null when it does not fit. */
-function river({ hall, r, lanes, wide, two, half }: LavaHall, d: number): { rects: Rect[]; bridges: Rect[] } | null {
+/** A river's plan: its lava rects (bounds, when free) and bridges, and (free Brushes, Stage 7) its shape, each rect's corners and each bridge's slant. */
+interface RiverPlan {
+  readonly rects: Rect[];
+  readonly bridges: Rect[];
+  readonly shape?: LavaShape;
+  readonly outlines?: GroundPoint[][];
+  readonly slants?: number[];
+}
+
+/** A river with bank wall `d`: its lava rects and bridges, or null when it does not fit. With `free`, its free form, or null when it does not fit (the caller then lays the plain river). */
+function river({ hall, r, lanes, wide, two, half, slant }: LavaHall, d: number, free?: 'bend' | 'diagonal'): RiverPlan | null {
   const [lo, hi] = along(r, d);
   const wallAt = d === 0 ? r.z1 : d === 2 ? r.z0 : d === 1 ? r.x1 : r.x0;
   const c = d % 2 === 0 ? hall.cz : hall.cx;
@@ -260,7 +315,12 @@ function river({ hall, r, lanes, wide, two, half }: LavaHall, d: number): { rect
     if (b0 - wallAt < RIVER_BANK) return null;
   }
   const band: Rect = d % 2 === 0 ? { x0: r.x0, z0: b0, x1: r.x1, z1: b1 } : { x0: b0, z0: r.z0, x1: b1, z1: r.z1 };
-  if (lanes.some((ln) => ln.d !== d && overlaps(grow1(ln.rect), band))) return null;
+  // Free Brushes, Stage 7: a bending river's band is shifted `RIVER_BEND` more away from the centre along some runs, so its bounds, the lanes' keep-away and the bank are read at that width.
+  const bend = free === 'bend' ? RIVER_BEND : 0;
+  const sgn = d === 0 || d === 1 ? 1 : -1;
+  const bound: Rect = free === 'bend' ? (d % 2 === 0 ? { ...band, z0: sgn < 0 ? band.z0 - bend : band.z0, z1: sgn > 0 ? band.z1 + bend : band.z1 } : { ...band, x0: sgn < 0 ? band.x0 - bend : band.x0, x1: sgn > 0 ? band.x1 + bend : band.x1 }) : band;
+  if (free === 'bend' && (sgn > 0 ? wallAt - (b1 + bend) : b0 - bend - wallAt) < RIVER_BANK) return null;
+  if (lanes.some((ln) => ln.d !== d && overlaps(grow1(ln.rect), bound))) return null;
   // The bridges along the river: a door bridge for each held slot on the bank wall, then free ones up to the wanted count.
   let floor = merged(lanes.filter((ln) => ln.d === d).map((ln): [number, number] => [Math.max(lo, oddDown(ln.line - 2)), Math.min(hi, oddUp(ln.line + 2))]));
   // A floor gap against a wall's end is a bridge only when it holds a bank-wall doorway (a wall-end door bridge); else it is floor.
@@ -281,10 +341,105 @@ function river({ hall, r, lanes, wide, two, half }: LavaHall, d: number): { rect
   const runs = gaps(floor, lo, hi);
   if (runs.length === 0) return null;
   const across = (a: number, b: number): Rect => (d % 2 === 0 ? { x0: a, z0: b0, x1: b, z1: b1 } : { x0: b0, z0: a, x1: b1, z1: b });
-  const bridges = floor.filter(([a, b]) => (a > lo && b < hi) || doorways.some(([d0, d1]) => a <= d0 && b >= d1)).map(([a, b]) => across(a, b)).sort(byZX);
+  const isBridge = ([a, b]: [number, number]) => (a > lo && b < hi) || doorways.some(([d0, d1]) => a <= d0 && b >= d1);
+  const bridges = floor.filter(isBridge).map(([a, b]) => across(a, b)).sort(byZX);
   // Every river has a crossing: with none the Hall stays plain.
   if (bridges.length === 0) return null;
+  if (free) {
+    return freeRiver({ d, lo, hi, b0, b1, floor, runs, isBridge, doorways, bend, sgn, slant, free });
+  }
   return { rects: runs.map(([a, b]) => across(a, b)).sort(byZX), bridges };
+}
+
+/** What `freeRiver` reads of the river `river` has laid out: the bank wall `d`, the wall-to-wall extent, the band's base across span, the floor spans and lava runs along it. */
+interface RiverLayout {
+  readonly d: number;
+  readonly lo: number;
+  readonly hi: number;
+  readonly b0: number;
+  readonly b1: number;
+  readonly floor: readonly [number, number][];
+  readonly runs: readonly [number, number][];
+  readonly isBridge: (sp: [number, number]) => boolean;
+  readonly doorways: readonly [number, number][];
+  readonly bend: number;
+  readonly sgn: number;
+  readonly slant: number;
+  readonly free: 'bend' | 'diagonal';
+}
+
+/**
+ * A river's free form (free Brushes, Stage 7), in the river's own frame (u along it, v across, the bank wall at the far end of v when `sgn` is 1):
+ * - `bend`: the floor spans (bridges, and any gap at a wall's end) and each wall a run touches are stations, alternately at offset 0 and `RIVER_BEND`; each run is the band
+ *   between two stations, its edges sloped from the one's offset to the next's (a parallelogram). The band moves away from the Hall's centre only, and bridges stay straight.
+ * - `diagonal`: each free bridge (4 m wide, not holding a doorway) slants by half the band's width over it, all the same way (`slant`), so its runs are trapezoids; a bridge
+ *   whose neighbours would be left a run under `LAVA_MIN` along their far edge stays straight. A bridge so slanted crosses at least `DIAGONAL_PATH` wide.
+ * Null when no run bends or no bridge slants. Every outline is convex and has its bounds as its rect; the rects' bounds are kept clear of each other (the judge's overlap rule).
+ */
+function freeRiver(rv: RiverLayout): RiverPlan | null {
+  const { d, lo, hi, b0, b1, floor, runs, isBridge, doorways, bend, sgn, slant, free } = rv;
+  const w = b1 - b0;
+  const toXZ = (u: number, v: number): GroundPoint => (d % 2 === 0 ? { x: u, z: v } : { x: v, z: u });
+  const box = (pts: readonly GroundPoint[]): Rect => ({ x0: Math.min(...pts.map((p) => p.x)), z0: Math.min(...pts.map((p) => p.z)), x1: Math.max(...pts.map((p) => p.x)), z1: Math.max(...pts.map((p) => p.z)) });
+  const pieces: { rect: Rect; outline: GroundPoint[] }[] = [];
+  // Every station along the river: its offset and slant, and the u of the run's end on its left side (`out`) and of the one on its right (`inn`).
+  interface Station { a: number; b: number; o: number; s: number }
+  const stations: Station[] = [];
+  const first = runs[0];
+  const last = runs[runs.length - 1];
+  if (!first || !last) return null;
+  if (first[0] <= lo + 1e-9) stations.push({ a: lo, b: lo, o: 0, s: 0 });
+  for (const [a, b] of floor) stations.push({ a, b, o: 0, s: 0 });
+  if (last[1] >= hi - 1e-9) stations.push({ a: hi, b: hi, o: 0, s: 0 });
+  if (stations.length !== runs.length + 1) return null;
+  const slants: number[] = [];
+  if (free === 'bend') {
+    stations.forEach((st, i) => {
+      st.o = (i % 2) * bend;
+    });
+  } else {
+    // Slant the free bridges one by one, left to right: a bridge keeps its slant only if the run before it keeps `LAVA_MIN` along its far edge.
+    const sl = (w / 2) * slant;
+    stations.forEach((st, i) => {
+      if (st.a === st.b || st.a <= lo || st.b >= hi || st.b - st.a !== 4 || doorways.some(([d0, d1]) => d0 < st.b && d1 > st.a)) return;
+      const prev = stations[i - 1]!;
+      const next = stations[i + 1]!;
+      const before = st.a - prev.b + sl - prev.s;
+      const after = next.a + next.s - st.b - sl;
+      if (before < LAVA_MIN || after < LAVA_MIN) return;
+      st.s = sl;
+    });
+    if (stations.every((st) => st.s === 0)) return null;
+  }
+  runs.forEach(([a, b], k) => {
+    const l = stations[k]!;
+    const rr = stations[k + 1]!;
+    const lo0 = b0 + sgn * l.o;
+    const lo1 = b0 + sgn * rr.o;
+    const pts = [toXZ(a, lo0), toXZ(b, lo1), toXZ(b + rr.s, lo1 + w), toXZ(a + l.s, lo0 + w)];
+    // The far (upper) edge runs from the left station's slanted edge to the right's; the lower edge from the run's own ends.
+    pieces.push({ rect: box(pts), outline: anticlockwise(pts) });
+  });
+  // The bridges (floor spans that cross the band): their bounds hold the slanted floor, and the slant is each one's.
+  const bridgeList = floor
+    .map((sp, i) => ({ sp, st: stations[i + (first[0] <= lo + 1e-9 ? 1 : 0)]! }))
+    .filter(({ sp }) => isBridge(sp))
+    .map(({ sp: [a, b], st }) => {
+      const across = free === 'bend' ? [Math.min(b0, b0 + sgn * bend), Math.max(b1, b1 + sgn * bend)] : [b0, b1];
+      const [v0, v1] = [across[0]!, across[1]!];
+      const [u0, u1] = [a + Math.min(0, st.s), b + Math.max(0, st.s)];
+      return { rect: d % 2 === 0 ? { x0: u0, z0: v0, x1: u1, z1: v1 } : { x0: v0, z0: u0, x1: v1, z1: u1 }, slant: st.s };
+    });
+  const sortedPieces = [...pieces].sort((p, q) => byZX(p.rect, q.rect));
+  const sortedBridges = [...bridgeList].sort((p, q) => byZX(p.rect, q.rect));
+  slants.push(...sortedBridges.map((x) => x.slant));
+  return {
+    rects: sortedPieces.map((p) => p.rect),
+    bridges: sortedBridges.map((x) => x.rect),
+    shape: free,
+    outlines: sortedPieces.map((p) => p.outline),
+    ...(free === 'diagonal' ? { slants } : {}),
+  };
 }
 
 /** A pit in `r` with its centre band on side `d`: one rect, the bands `LAVA_BAND` but the centre side's `2 * LAVA_CENTRE`; null when an extent is under `PIT_MIN`. */

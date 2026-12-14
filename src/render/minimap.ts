@@ -176,8 +176,8 @@ export class Minimap {
     // The revealed Halls' lava, orange over their floor (Stage 7d).
     ctx.fillStyle = LAVA_MAP_COLOUR;
     for (const h of plan.halls.filter((_, i) => isRevealed(revealed, i))) {
-      // A drawn room's free pool (free Brushes, Stage 5) by its outline, not its bounds.
-      if (h.feature?.kind === 'room' && h.feature.brushes.some((b) => b.kind === 'hazard' && isFree(b))) {
+      // A free pool (a drawn room's, free Brushes Stage 5; a rolled Hall's free pit, river or trough, Stage 7) by its outline, not its bounds.
+      if ((h.feature?.kind === 'room' && h.feature.brushes.some((b) => b.kind === 'hazard' && isFree(b))) || h.lava?.outlines?.some((o) => o.length > 0)) {
         for (const ps of lavaShapesOf(h)) fillPolygon(ctx, ps.map((p) => at(p.x, p.z)));
         continue;
       }

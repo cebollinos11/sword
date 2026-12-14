@@ -5,7 +5,7 @@
  * walks it again (`?aiwalk=1`), to look at the traces. Pure of the DOM and of clocks: the same arguments print the same report.
  */
 import { loadTuningData } from '../tuning';
-import { delverFloor, onlyPrisoner, onlyPillars, onlySetPiece, type PillarShape, type SetPieceKind } from '../sim/delver';
+import { delverFloor, onlyPrisoner, onlyLava, onlyPillars, onlySetPiece, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
 import { checkMap } from './checks';
 import { floorTargets, navIssues, probeRoutes, type NavIssue } from './navProbe';
 import { walkAll, walkIssues, type AiWalkOptions } from './navWalk';
@@ -22,6 +22,8 @@ export interface AiWalkArgs extends AiWalkOptions {
   readonly room?: string;
   /** Free Brushes, Stage 6: every Hall that may take pillars takes them, all of this shape or all cover (`onlyPillars`); absent: as a Run deals it. */
   readonly pillars?: PillarShape | 'cover';
+  /** Free Brushes, Stage 7: every Hall that may hold lava holds it, all of this shape (`rect`: none free; `onlyLava`); absent: as a Run deals it. */
+  readonly lava?: LavaShape | 'rect';
   /** docs/plans/prisoner.md: deal each Floor that may hold a Prisoner Hall with one rolled (`onlyPrisoner`), as the Map Editor's Prisoner choice does. */
   readonly prisoner?: boolean;
 }
@@ -46,7 +48,8 @@ export const editorLink = (seed: number, floor: number, piece?: SetPieceKind, pr
 export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text: string; problems: number } {
   const base = loadTuningData();
   const pieced0 = args.piece ? onlySetPiece(base, args.piece, args.room) : base;
-  const pieced = args.pillars ? onlyPillars(pieced0, args.pillars) : pieced0;
+  const pieced1 = args.pillars ? onlyPillars(pieced0, args.pillars) : pieced0;
+  const pieced = args.lava ? onlyLava(pieced1, args.lava) : pieced1;
   const tuning = args.prisoner ? onlyPrisoner(pieced) : pieced;
   // The walk check's reach (the Soldiers'), at the Floor's flow cell, so the probe says where the navmesh and the Soldiers part.
   const checkTuning = { ...tuning, battle: { ...tuning.battle, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
