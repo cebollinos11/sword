@@ -110,6 +110,10 @@ What can go wrong, and the decision for each:
 ## How to run each Stage
 As `delver.md`: one fresh chat per Stage. A Stage starts by writing its `#### Design` (with the user's answers of that day) and ends with its `### Result`. `/code-review` at `high` before the commit, then tick it under Progress, push, and stop for a playtest. Opus for Stages 0, 2, 3, 4, 9, 11a and 11c (geometry); Sonnet for the others.
 
+**From Stage 9 on: run the Stages in pairs** (the user's call, 2026-12-15). Stages 7 and 8 took about two hours each, and the usage limit stopped Stage 8 three times. So Stages 9 to 12 go in three pairs: 9 + 10, 11a + 11b, 11c + 12, each Stage still in its own chat and on its own model (above).
+- **Each Stage** (light checks): write its `#### Design`; then `npm run typecheck`, `npm test`, and `ai-walk` and `camera-check` on `--seeds 1-5 --floors 1,5,9` with the Stage's shape forced; then write its `### Result`, tick it and push. No `test:slow`, no full sweep, no `/code-review`.
+- **After each pair** (full checks, on both Stages together): `npm run test:slow` (the soak included); `ai-walk` and `camera-check` on `--seeds 1-20 --floors 1,5,9`, forced and shipped; one `/code-review` at `high` on the pair's diff; fix what they find, add the numbers to the pair's Results, push. Then stop for a playtest.
+
 ## Part A: the compiler and editor
 
 ### Stage 0: spike and the compiler's design
