@@ -60,6 +60,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   renderer.onSplatter = (point, strength) => audio.playCue({ sound: 'Splatter', point, strength, at: point });
   const local = new LocalController();
   local.watchSight(cameraSight(renderer.camera));
+  local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
   const mouseInput = bindLocalInput(local, renderer.canvas);
   const touchInput = isTouchDevice() ? bindTouchInput(local, container) : null;
   /** Gamepad (Standard mapping: DualShock / Xbox): polled each frame into the same Local Controller. */
