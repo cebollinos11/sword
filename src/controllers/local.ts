@@ -45,8 +45,22 @@ export const MAX_LOOK_PITCH = 1.1;
  */
 export const FACE_STEPS = 4096;
 
-/** The key that re-aims a held Attack at the latest mouse gesture (an Attack Feint). */
+/** The key that Feints a held Attack into the opposite Direction (an Attack Feint): Left and Right swap, so do Overhead and Thrust. */
 export const FEINT_KEY = 'KeyQ';
+
+/** The Direction across from `direction`: Left and Right swap, so do Overhead and Thrust (what the Feint key Feints into). */
+export function oppositeDirection(direction: Direction): Direction {
+  switch (direction) {
+    case 'Left':
+      return 'Right';
+    case 'Right':
+      return 'Left';
+    case 'Overhead':
+      return 'Thrust';
+    case 'Thrust':
+      return 'Overhead';
+  }
+}
 
 /**
  * How long (seconds) a Wheel Attack waits for its Fighter to be able to start it (out of a Stagger, a Kick, a Block...)
@@ -100,9 +114,11 @@ function quantiseYaw(yaw: number): number {
  *   (left/right/up/down = Left/Right/Overhead/Thrust); with no gesture since
  *   the last Action the last Direction is kept; Overhead before any gesture.
  * - The Direction is locked while attack is held: turning the camera during a
- *   held Wind-up is NOT a Feint. Feints are deliberate: Q re-aims a held Attack
- *   at the latest gesture (Attack Feint); right mouse during a Wind-up blocks
- *   in the latest gesture's Direction (Block Feint).
+ *   held Wind-up is NOT a Feint. Feints are deliberate: Q Feints a held Attack
+ *   into the opposite Direction, no mouse needed (Attack Feint, `swapFeint`);
+ *   a touch swipe or a gamepad flick re-aims it at the new gesture (`feint`);
+ *   right mouse during a Wind-up blocks in the latest gesture's Direction
+ *   (Block Feint).
  * - Left mouse held = Wind-up, let go = Release; right mouse = Block; WASD
  *   walks relative to the camera; horizontal mouse turns the camera, and the
  *   camera yaw is sent as `face`; vertical mouse tilts it up and down, sent as
@@ -230,7 +246,7 @@ export class LocalController implements Controller {
   keyDown(code: string, shift = false): void {
     const move = MOVE_KEYS[code];
     if (move) this.moving[move] = true;
-    else if (code === FEINT_KEY) this.feint();
+    else if (code === FEINT_KEY) this.swapFeint();
     else if (code === JUMP_KEY) this.buttonDown('jump');
     else if (CROUCH_KEYS.includes(code)) this.buttonDown('crouch');
     else if (code === KICK_KEY) this.buttonDown('kick');
@@ -291,6 +307,14 @@ export class LocalController implements Controller {
    */
   feint(): void {
     if (this.held.attack) this.latched = this.gestured;
+  }
+
+  /**
+   * The Feint key (Q): while attack is held, Feint into the opposite Direction (Left and Right swap, so do Overhead
+   * and Thrust), whatever the mouse did. Pressed again it Feints back. The gesture aim is left as it was.
+   */
+  swapFeint(): void {
+    if (this.held.attack) this.latched = oppositeDirection(this.latched);
   }
 
   /** Let go of every button and key (the window lost focus). */

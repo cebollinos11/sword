@@ -105,7 +105,7 @@ describe('Local Controller', () => {
     expect(next(local).direction).toBe('Left');
   });
 
-  it('the Feint key re-aims a held Attack at the most recent mouse gesture (an Attack Feint)', () => {
+  it('re-aiming a held Attack at the most recent gesture is an Attack Feint (what a touch swipe or gamepad flick does)', () => {
     const local = new LocalController();
     local.buttonDown('attack');
     next(local);
@@ -204,13 +204,35 @@ describe('Local Controller', () => {
       expect(face).toBeLessThanOrEqual(Math.PI);
     });
 
-    it('the Q key is the Attack Feint gesture', () => {
+    it('the Q key Feints a held Attack into the opposite Direction, whatever the mouse did', () => {
       const local = new LocalController();
+      local.mouseMove(-40, 0);
       local.buttonDown('attack');
-      next(local);
+      expect(next(local).direction).toBe('Left');
       local.mouseMove(0, 40);
       local.keyDown('KeyQ');
-      expect(next(local).direction).toBe('Thrust');
+      expect(next(local)).toMatchObject({ attack: true, direction: 'Right' });
+    });
+
+    it('Q swaps Left and Right, and Overhead and Thrust, and pressed again Feints back', () => {
+      for (const [from, to] of [['Left', 'Right'], ['Right', 'Left'], ['Overhead', 'Thrust'], ['Thrust', 'Overhead']] as const) {
+        const local = new LocalController();
+        local.aim(from);
+        local.buttonDown('attack');
+        next(local);
+        local.keyDown('KeyQ');
+        expect(next(local).direction).toBe(to);
+        local.keyDown('KeyQ');
+        expect(next(local).direction).toBe(from);
+      }
+    });
+
+    it('Q does nothing without a held Attack, and leaves the gesture aim alone', () => {
+      const local = new LocalController();
+      local.mouseMove(40, 0);
+      local.keyDown('KeyQ');
+      local.buttonDown('attack');
+      expect(next(local).direction).toBe('Right');
     });
 
     it('lets go of everything when focus is lost', () => {

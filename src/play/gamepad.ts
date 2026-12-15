@@ -96,7 +96,7 @@ export interface GamepadInputOptions {
 /**
  * Feeds a connected Gamepad (Standard mapping) to a Local Controller. Polled each frame: left stick walks,
  * right stick looks and aims Direction (a hard flick), R2/L2 Attack/Block, face buttons Jump / Throw / Kick /
- * Sheathe, L1 Feint, R1 Whirlwind, L3 Crouch, D-pad aims, Options opens the menu.
+ * Sheathe, L1 Feint (into the opposite Direction, as Q), R1 Whirlwind, L3 Crouch, D-pad aims, Options opens the menu.
  */
 export function bindGamepadInput(local: LocalController, options: GamepadInputOptions = {}): GamepadInputBinding {
   let enabled = false;
@@ -180,7 +180,7 @@ export function bindGamepadInput(local: LocalController, options: GamepadInputOp
       }
 
       const feint = buttonPressed(pad.buttons[PAD.feint]);
-      if (feint && !feintDown) local.feint();
+      if (feint && !feintDown) local.swapFeint();
       feintDown = feint;
 
       for (const [index, direction] of Object.entries(DPAD_AIM)) {
