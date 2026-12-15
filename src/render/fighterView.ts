@@ -14,7 +14,7 @@ import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
 import { bodyBloodShader, bodyBloodUniforms, restFrames, setBodyBlood, type BodyMark } from './bodyBlood';
 import { boneFrames, type BodyBone, type BoneFrame } from './bodyRig';
-import { setDitherFade } from './dither';
+import { ditherMaterials } from './dither';
 import { arenaTuning } from '../sim/delver';
 
 export const FIGHTER_COLOURS = [0xf1c40f, 0x2e86c1];
@@ -72,6 +72,12 @@ export class FighterView {
   /** Whether the body is drawn at all (`bodyVisible`), and whether the model was last drawn in pieces. */
   private bodyOn = true;
   private inPieces = false;
+  /**
+   * How much of it shows (`setFade`): the whole view (`view`: the Weapon and shield read it) and the body (`body`: the view's share
+   * times its own, so the body can fade alone). Its materials read them once it has first faded (`fading`).
+   */
+  private readonly fade = { view: { value: 1 }, body: { value: 1 } };
+  private fading = false;
   private readonly built: SkeletonTuning;
   private readonly bones: { mesh: THREE.Mesh; a: JointName; b: JointName }[] = [];
   /** A severed bone's far half on the bare Skeleton (its stump to its second joint), one per severed bone, made as needed. */
@@ -297,10 +303,22 @@ export class FighterView {
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
   }
 
-  /** How much of it shows, 0 (none) to 1 (all): between them it is dithered (`dither.ts`), crossfading with a Soldier's impostor. */
-  setFade(fade: number): void {
-    if (fade >= 1 && this.root.userData.fade === undefined) return;
-    setDitherFade(this.root, fade);
+  /**
+   * How much of it shows, 0 (none) to 1 (all): between them it is dithered (`dither.ts`), crossfading with a Soldier's impostor.
+   * `body`: how much of its body shows besides (the player's own with the camera close in): the Weapon and shield stay as `fade` has them.
+   */
+  setFade(fade: number, body = 1): void {
+    if (fade >= 1 && body >= 1 && !this.fading) return;
+    this.fade.view.value = fade;
+    this.fade.body.value = fade * body;
+    this.fading = true;
+    this.ditherAll();
+  }
+
+  /** Have every material read its fade (`setFade`), the body's first, any made since included (a model loaded, a body cut). */
+  private ditherAll(): void {
+    for (const part of [this.skeleton, this.model?.root, this.cut?.body.root]) if (part) ditherMaterials(part, this.fade.body);
+    ditherMaterials(this.root, this.fade.view);
   }
 
   /** Tint the Weapon as Rarity `r` (steel's glow, and the staff's wood): from the next `update` too, as the look drawn may change. Cheap: nothing is allocated. */
@@ -399,7 +417,7 @@ export class FighterView {
     this.cut = { body, of: pieces, size };
     this.root.add(body.root);
     // Faded with the rest of the view, if it is fading.
-    if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+    if (this.fading) this.ditherAll();
     return body;
   }
 
@@ -431,7 +449,7 @@ export class FighterView {
       this.skeleton.add(mesh);
     }
     // Faded with the rest of the view, if it is fading.
-    if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+    if (this.fading) this.ditherAll();
     return this.caps[k]!;
   }
 
@@ -443,7 +461,7 @@ export class FighterView {
       this.bloodMaterial = bladeBloodMaterial();
       this.owned.push(this.bloodMaterial);
       // Faded with the rest of the view, if it is fading.
-      if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+      if (this.fading) this.ditherAll();
     }
     while (this.bloodMeshes.length < n) {
       const mesh = new THREE.Mesh(this.shapes.box, this.bloodMaterial);
