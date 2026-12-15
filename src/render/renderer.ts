@@ -338,10 +338,11 @@ export class Renderer {
     });
     curr.fighters.forEach((f, i) => {
       let slot = this.views[i];
-      let fade = this.fades ? this.fades(i) : 1;
+      const fade = this.fades ? this.fades(i) : 1;
       const pose = poses[i] ?? (fade > 0 ? this.lastPoses[i] : undefined);
-      // The player's own Fighter fades as the camera (placed before this frame is drawn) comes close, so the view never shows its inside.
-      if (pose && i === this.player.fighter && i !== this.firstPerson) fade *= closeCameraFade(this.stage.camera.position, pose, f.size?.height ?? 1);
+      // The player's own body fades as the camera (placed before this frame is drawn) comes close, so the view never shows its inside;
+      // its Weapon stays, as in first person.
+      const bodyFade = pose && i === this.player.fighter && i !== this.firstPerson ? closeCameraFade(this.stage.camera.position, pose, f.size?.height ?? 1) : 1;
       if (poses[i]) this.lastPoses[i] = poses[i];
       if (!pose || fade <= 0) {
         if (slot) slot.view.root.visible = false;
@@ -361,8 +362,8 @@ export class Renderer {
         this.stage.scene.add(slot.view.root);
       }
       slot.view.root.visible = true;
-      slot.view.bodyVisible = i !== this.firstPerson;
-      slot.view.setFade(fade);
+      slot.view.bodyVisible = i !== this.firstPerson && bodyFade > 0;
+      slot.view.setFade(fade, bodyFade);
       slot.view.setBlood(this.impacts.blades.marksOf(i));
       slot.view.setWounds(this.impacts.bodies.marksOf(i));
       slot.view.setRarity(wieldedRarity(f));

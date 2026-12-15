@@ -35,6 +35,15 @@ const PATCHED = 'ditherFade';
 export function setDitherFade(root: THREE.Object3D, fade: number): void {
   const uniform = (root.userData.fade ??= { value: 1 }) as { value: number };
   uniform.value = fade;
+  ditherMaterials(root, uniform);
+}
+
+/**
+ * Patch every material under `root` not patched yet to drop its pixels by `uniform`'s fade (0 hidden, 1 whole). A material already
+ * patched keeps the fade it reads: patch a part that fades on its own (a Fighter's body, `FighterView.setFade`) before what holds it.
+ * Every patched material compiles to the same shader, whichever fade it reads.
+ */
+export function ditherMaterials(root: THREE.Object3D, uniform: { value: number }): void {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
