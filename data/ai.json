@@ -71,7 +71,7 @@
     },
     "Beginner": {
       "reactionTime": 0.4,
-      "mistakeRate": 0.4,
+      "mistakeRate": 0.5,
       "feintRate": 0.05,
       "aggression": 0.015,
       "kickRate": 0.04,
@@ -107,7 +107,7 @@
     },
     "Skilled": {
       "reactionTime": 0.26,
-      "mistakeRate": 0.18,
+      "mistakeRate": 0.35,
       "feintRate": 0.15,
       "aggression": 0.025,
       "kickRate": 0.1,
@@ -146,7 +146,7 @@
     },
     "Expert": {
       "reactionTime": 0.16,
-      "mistakeRate": 0.04,
+      "mistakeRate": 0.15,
       "feintRate": 0.3,
       "aggression": 0.035,
       "kickRate": 0.15,

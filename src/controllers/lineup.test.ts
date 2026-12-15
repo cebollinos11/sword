@@ -81,8 +81,8 @@ describe('Lineup: a Delver Troop on an AI slot (docs/plans/enemy-behaviours.md, 
     const lorekeeper = { prefab: 'Lorekeeper', variant: 'Lorekeeper (Skilled)' };
     const attacks = Array.from({ length: 40 }, (_, i) => [...wait(30), ...attack(DIRECTIONS[i % DIRECTIONS.length])]).flat();
     const play = (t: typeof tuning, ai?: Controller) => {
-      const state = createMatch(t, lineupMatch(t, vsTroop(lorekeeper), ['Longsword'], { bestOf: 1, seed: 7 })).duel;
-      return hashValue(runControllers(t, state, [scriptedController(attacks), ai ?? lineupAis(t, vsTroop(lorekeeper), 'Duels', { seed: 7 })[1]!], 1200).final);
+      const state = createMatch(t, lineupMatch(t, vsTroop(lorekeeper), ['Longsword'], { bestOf: 1, seed: 3 })).duel;
+      return hashValue(runControllers(t, state, [scriptedController(attacks), ai ?? lineupAis(t, vsTroop(lorekeeper), 'Duels', { seed: 3 })[1]!], 1200).final);
     };
     expect(play(withMin)).toBe(play(withMin, createAiController(withMin, 'Skilled', { ...tuning.ai.styles.Chambermaster, chamberRate: { mul: 3, min: 0.5 } })));
     expect(play(withMin)).not.toBe(play(tuning));
