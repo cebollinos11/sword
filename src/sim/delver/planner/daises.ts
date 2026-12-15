@@ -2,8 +2,8 @@
  * `planFloor`'s step 7c' (docs/plans/delver.md, Stage 7c): the daises, a Boss Hall's throne or a Treasure Hall's altar.
  */
 import type { Rect } from '../../../map/source';
-import { CENTRE_CLEAR, DAIS_CHAMFER, DAIS_DEPTH, DAIS_HALF, DAIS_RISE, DAIS_STEP, DAIS_STEP_HALF, DAIS_TREAD, DOOR_LANE, DOOR_SIDE, ROUND_DAIS } from '../dims';
-import { anticlockwise, apartBy, ev, halfRound, wallFrame } from '../geometry';
+import { CENTRE_CLEAR, DAIS_CHAMFER, DAIS_DEPTH, DAIS_HALF, DAIS_RISE, DAIS_STEP, DAIS_STEP_HALF, DAIS_TREAD, DOOR_LANE, DOOR_SIDE, ROUND_DAIS, ROUND_STEP_DAIS } from '../dims';
+import { anticlockwise, apartBy, ev, halfRound, halfTurn, wallFrame } from '../geometry';
 import { SIDES } from '../lattice';
 import type { DelverDais } from '../plan';
 import type { FloorBuilder } from './builder';
@@ -16,7 +16,8 @@ import { SALT } from './salt';
  * square. None fits: no dais.
  *
  * Free Brushes, Stage 8: with `daisFree` (per tier) the dais then may take a free shape (`SALT.daisFree`): round with `roundPercent`'s chance (`SALT.daisRound`) where its
- * bounds fit as the rect dais's and step's do, else an octagon. With none (or 0) no pick is made.
+ * bounds fit as the rect dais's and step's do, else an octagon. With none (or 0) no pick is made. The remainder of Stage 8: with `daisFree.stepPercent` (per tier) a
+ * round dais may instead be a half disc cut flat for the rect's step (`SALT.daisStep`, `roundStepDais`), where its bounds fit; else an octagon.
  */
 export function placeDaises(b: FloorBuilder): void {
   const { t, tier, halls, kind, galleryOf, featureOf, crossRes, half, pick, hy } = b;
@@ -57,7 +58,10 @@ export function placeDaises(b: FloorBuilder): void {
         };
         if (freeP > 0 && pick(h, SALT.daisFree, 100) < freeP) {
           const round = pick(h, SALT.daisRound, 100) < fr!.roundPercent;
-          featureOf[h] = (round ? roundDais(dais, r, d, m, fits) : null) ?? octagonDais(dais, r, d, m);
+          // The remainder of Stage 8: a round dais may take the straight step instead of the rings, with `stepPercent` (per tier; absent: no pick).
+          const sp = fr!.stepPercent;
+          const straight = round && sp !== undefined && pick(h, SALT.daisStep, 100) < sp[Math.min(tier, sp.length) - 1]!;
+          featureOf[h] = (straight ? roundStepDais(dais, r, d, m, fits) : round ? roundDais(dais, r, d, m, fits) : null) ?? octagonDais(dais, r, d, m);
         } else featureOf[h] = dais;
         break;
       }
@@ -88,3 +92,26 @@ function roundDais(dais: DelverDais, r: Rect, d: number, m: number, fits: (q: Re
   return { kind: 'dais', side: dais.side, rect, y: dais.y, steps: [], shape: 'round', outline: halfRound(at, m, ROUND_DAIS), rings };
 }
 
+/**
+ * Free Brushes, Stage 8 (the remainder): a round dais with a straight step in place of `dais` against wall `d` of Hall rect `r`, its middle `m` along the wall: a half
+ * 16-gon of radius `ROUND_STEP_DAIS` on the wall's line, cut flat at `DAIS_DEPTH` (where the cut meets its sides, on the vertex step), the rect dais's step before its
+ * front. Null when its bounds (wider than the rect dais's, as deep) and the step do not fit (`fits`).
+ */
+function roundStepDais(dais: DelverDais, r: Rect, d: number, m: number, fits: (q: Rect) => boolean): DelverDais | null {
+  const at = wallFrame(r, d);
+  // The half turn's corners in the wall's frame (u along from `m`, v in), from u = +R round to u = -R; those deeper than the cut are dropped, and the cut's two ends added.
+  const arc = halfTurn((u, v) => ({ x: u, z: v }), 0, 0, ROUND_STEP_DAIS, false);
+  const cut: { x: number; z: number }[] = [];
+  arc.forEach((c, k) => {
+    const prev = arc[k - 1];
+    if (prev && (prev.z <= DAIS_DEPTH) !== (c.z <= DAIS_DEPTH)) {
+      const u = prev.x + ((c.x - prev.x) * (DAIS_DEPTH - prev.z)) / (c.z - prev.z);
+      cut.push({ x: Math.round(u * 16) / 16, z: DAIS_DEPTH });
+    }
+    if (c.z <= DAIS_DEPTH) cut.push(c);
+  });
+  const outline = anticlockwise(cut.map((c) => at(m + c.x, c.z)));
+  const rect: Rect = { x0: Math.min(...outline.map((p) => p.x)), z0: Math.min(...outline.map((p) => p.z)), x1: Math.max(...outline.map((p) => p.x)), z1: Math.max(...outline.map((p) => p.z)) };
+  if (!fits(rect) || !fits(dais.steps[0]!.rect)) return null;
+  return { ...dais, rect, shape: 'roundStep', outline };
+}

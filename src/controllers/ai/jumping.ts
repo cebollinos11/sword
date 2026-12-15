@@ -2,7 +2,7 @@
  * Routes and Jumps: following the navmesh and its jump Links (`routeTo`, `approach`, `takeJump`, `flying`), escaping
  * by one (`escapeLink`), meeting a Landing (`meetLanding`), jumping Attacks (`leapAttack`) and hops (`hopStep`).
  */
-import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
+import { battlefieldOf, type Direction, type FighterState, findPath, inDuel, type Intent, JITTER_POS, JUMP_HOLDS, jumpArc, jumpArcFrom, jumpIsSafe, type JumpLink, JUMP_RUNUP, levelJump, mirrorDirection, navMesh, navPolygon, type PathOptions, type SimState, steer, TICK_SECONDS, type Vec2 } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import type { TuningData } from '../../tuning';
@@ -24,8 +24,8 @@ const DROP_HOLD_AT = 1.2;
 /** A Fighter in the air or Staggered below a drop Link, this near (m) its edge, is where a Fighter dropping would land on it. */
 const LANDING_CLEAR = 1.6;
 
-/** A jump Link is run up to from this far (m) behind its takeoff, along its heading. */
-const RUNUP = 0.6;
+/** A jump Link is run up to from this far (m) behind its takeoff, along its heading (a shortcut's run-up point is on its takeoff's Walk Surface: `JUMP_RUNUP`). */
+const RUNUP = JUMP_RUNUP;
 
 /** Lining up for a jump Link, it is at the run-up point once this close (m) to it. */
 const LINED_UP = 0.12;

@@ -1,5 +1,5 @@
 /**
- * The camera check of generated Delver Floors (docs/plans/free-brushes.md, Stage 1b): `npm run camera-check -- [--seeds 1-20] [--floors 1,5,9] [--all] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--dais rect|octagon|round] [--gallery straight|spiral]`.
+ * The camera check of generated Delver Floors (docs/plans/free-brushes.md, Stage 1b): `npm run camera-check -- [--seeds 1-20] [--floors 1,5,9] [--all] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--dais rect|octagon|round|roundStep] [--gallery straight|spiral|ring] [--pit rect|round]`.
  * For each (seed, Floor) the third-person camera is placed along the AI's routes at 16 yaws and 3 pitches and tested against the drawn
  * model (`src/render/cameraCheck.ts`), printing where it clips, with a Map Editor link (on `npm run dev`) that opens the Floor. Exits 1 if
  * any Floor has a clip deeper than 0.1 m. The game's code is TypeScript read through Vite, so this starts Vite's module loader, not a dev
@@ -26,8 +26,9 @@ const pillars = value('--pillars');
 const lava = value('--lava');
 const dais = value('--dais');
 const gallery = value('--gallery');
-if ([...seeds, ...floors].some((n) => !Number.isInteger(n) || n < 0) || (piece !== undefined && !['cross', 'uphill', 'spiral', 'room'].includes(piece)) || (room !== undefined && piece !== 'room') || (pillars !== undefined && !['square', 'octagon', 'diamond', 'cover'].includes(pillars)) || (lava !== undefined && !['rect', 'octagon', 'round', 'bend', 'diagonal', 'curved'].includes(lava)) || (dais !== undefined && !['rect', 'octagon', 'round'].includes(dais)) || (gallery !== undefined && !['straight', 'spiral'].includes(gallery))) {
-  console.error('usage: npm run camera-check -- [--seeds 1-20] [--floors 1,5,9] [--all] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--dais rect|octagon|round] [--gallery straight|spiral]');
+const pit = value('--pit');
+if ([...seeds, ...floors].some((n) => !Number.isInteger(n) || n < 0) || (piece !== undefined && !['cross', 'uphill', 'spiral', 'room'].includes(piece)) || (room !== undefined && piece !== 'room') || (pillars !== undefined && !['square', 'octagon', 'diamond', 'cover'].includes(pillars)) || (lava !== undefined && !['rect', 'octagon', 'round', 'bend', 'diagonal', 'curved'].includes(lava)) || (dais !== undefined && !['rect', 'octagon', 'round', 'roundStep'].includes(dais)) || (gallery !== undefined && !['straight', 'spiral', 'ring'].includes(gallery)) || (pit !== undefined && !['rect', 'round'].includes(pit))) {
+  console.error('usage: npm run camera-check -- [--seeds 1-20] [--floors 1,5,9] [--all] [--piece cross|uphill|spiral|room] [--room <name>] [--pillars square|octagon|diamond|cover] [--lava rect|octagon|round|bend|diagonal|curved] [--dais rect|octagon|round|roundStep] [--gallery straight|spiral|ring] [--pit rect|round]');
   process.exit(2);
 }
 
@@ -35,7 +36,7 @@ const server = await createServer({ appType: 'custom', logLevel: 'error', server
 let code = 0;
 try {
   const { cameraCheckFloors } = await server.ssrLoadModule('/src/render/cameraCheckCli.ts');
-  const { text, warnings } = cameraCheckFloors({ seeds, floors, all: args.includes('--all'), ...(piece ? { piece } : {}), ...(room ? { room } : {}), ...(pillars ? { pillars } : {}), ...(lava ? { lava } : {}), ...(dais ? { dais } : {}), ...(gallery ? { gallery } : {}) });
+  const { text, warnings } = cameraCheckFloors({ seeds, floors, all: args.includes('--all'), ...(piece ? { piece } : {}), ...(room ? { room } : {}), ...(pillars ? { pillars } : {}), ...(lava ? { lava } : {}), ...(dais ? { dais } : {}), ...(gallery ? { gallery } : {}), ...(pit ? { pit } : {}) });
   console.log(text);
   if (warnings) code = 1;
 } catch (e) {

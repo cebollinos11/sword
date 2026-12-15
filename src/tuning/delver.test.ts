@@ -188,7 +188,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       tierRooms: [7, 10, 20],
       restEvery: 2,
       traitor: { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 },
-      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 10, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60, spiralPercent: [20, 45, 70] }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60, daisFree: { percent: [30, 50, 70], roundPercent: 50 } }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 }, shapes: { square: [6, 3, 2], octagon: [1, 2, 3], diamond: [1, 2, 3] }, cover: { percent: [10, 25, 40], highPercent: 40 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40, free: { percent: [15, 40, 60], roundPercent: 50, diagonalPercent: 50 } }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
+      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 10, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60, spiralPercent: [20, 45, 70], ringPercent: [25, 50, 75] }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60, daisFree: { percent: [30, 50, 70], roundPercent: 50, stepPercent: [40, 50, 60] }, pitRound: [25, 50, 75] }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 }, shapes: { square: [6, 3, 2], octagon: [1, 2, 3], diamond: [1, 2, 3] }, cover: { percent: [10, 25, 40], highPercent: 40 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40, free: { percent: [15, 40, 60], roundPercent: 50, diagonalPercent: 50 } }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
     });
     expect(parse(raw(bundled))).toEqual(bundled.delver);
     expect(warbands.map((t) => t.elite)).toEqual([
@@ -527,7 +527,10 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     // Free Brushes, Stage 8: an optional per-tier spiral percent.
     expect(parse(withFloor({ galleries: { ...g, spiralPercent: [0, 50] } })).floor.galleries.spiralPercent).toEqual([0, 50]);
     // The shipped values (Stage 7c's switch).
-    expect(bundled.delver.floor.galleries).toEqual({ wrapPercent: 40, uPercent: 30, stairPercent: 60, spiralPercent: [20, 45, 70] });
+    // The remainder of Stage 8: an optional per-tier ring percent.
+    expect(parse(withFloor({ galleries: { ...g, ringPercent: [10] } })).floor.galleries.ringPercent).toEqual([10]);
+    expect(() => parse(withFloor({ galleries: { ...g, ringPercent: [101] } }))).toThrow();
+    expect(bundled.delver.floor.galleries).toEqual({ wrapPercent: 40, uPercent: 30, stairPercent: 60, spiralPercent: [20, 45, 70], ringPercent: [25, 50, 75] });
   });
 
   it('takes the 7c features keys: a percent, whole weights, a percent for three tiers and one per Run tier for deep pits', () => {
@@ -539,7 +542,10 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect(tuning.delver.floor.features).toEqual(FEATURES);
     // Free Brushes, Stage 8: an optional free dais pick, per tier, and the round share.
     expect(parse(withFloor({ features: { ...fe, daisFree: { percent: [10, 20], roundPercent: 30 } } })).floor.features.daisFree).toEqual({ percent: [10, 20], roundPercent: 30 });
-    expect(bundled.delver.floor.features).toEqual({ percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60, daisFree: { percent: [30, 50, 70], roundPercent: 50 } });
+    // The remainder of Stage 8: an optional per-tier straight-step share of round daises and an optional per-tier round pit percent.
+    expect(parse(withFloor({ features: { ...fe, daisFree: { percent: [10], roundPercent: 30, stepPercent: [5, 6] }, pitRound: [7] } })).floor.features).toMatchObject({ daisFree: { stepPercent: [5, 6] }, pitRound: [7] });
+    expect(() => parse(withFloor({ features: { ...fe, pitRound: [] } }))).toThrow();
+    expect(bundled.delver.floor.features).toEqual({ percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60, daisFree: { percent: [30, 50, 70], roundPercent: 50, stepPercent: [40, 50, 60] }, pitRound: [25, 50, 75] });
   });
 
   it('takes the 7d lava keys: a percent per Run tier, whole weights and a percent', () => {

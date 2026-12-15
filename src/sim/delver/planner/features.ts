@@ -2,11 +2,11 @@
  * `planFloor`'s splits and pits (docs/plans/delver.md, Stage 7c): step 3b' picks them; step 7b' cuts every feature (those and the set pieces:
  * an Uphill, a Spiral, a drawn room) from its Hall's final rect.
  */
-import type { Rect, Side } from '../../../map/source';
-import { LEVEL_RISE, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_WIDE, STEP_WIDTH, TIER_MIN } from '../dims';
-import { floorRects, roomFeature, spiralGeometry, uphillGeometry } from '../geometry';
+import { stripFault, type GroundPoint, type Rect, type Side } from '../../../map/source';
+import { LEVEL_RISE, PIER_LEAN, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_ROUND_MIN, PIT_STEP_WIDE, PIT_WIDE, STEP_WIDTH, TIER_MIN } from '../dims';
+import { anticlockwise, cornerFills, floorRects, onStep, roomFeature, round16, spiralGeometry, uphillGeometry } from '../geometry';
 import { cutsAt, SIDES } from '../lattice';
-import type { DelverFeature, DelverStep, DelverTier } from '../plan';
+import type { DelverFeature, DelverPit, DelverStep, DelverTier } from '../plan';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
 
@@ -122,4 +122,66 @@ export function cutFeatures(b: FloorBuilder): void {
       featureOf[h] = { kind: 'pit', depth: f.depth, pit, rim, rims: floorRects(r, [pit]), steps };
     }
   });
+}
+
+/**
+ * 7c''. Free Brushes, Stage 8 (the remainder): round pits, once the kinds are known. With `features.pitRound` (per tier) each 2 m pit is picked (`SALT.pitRound`) to be round
+ * where its floor is at least `PIT_ROUND_MIN` from its centre on each axis, but in the Entrance, the Stairs Hall and a Treasure Hall (their markers stand off the centre,
+ * where the step runs). Its floor's wall is a 16-gon inscribed in the pit's rect, the corners outside it filled at the rim's height, and its two straight steps give way to
+ * one curved step (`roundPit`) that starts at one of the 16-gon's four corners toward the rect's corners and turns either way (`SALT.pitCurve`). One that cannot be cut stays a
+ * rect pit. With none (or 0) no pick is made.
+ */
+export function roundPits(b: FloorBuilder): void {
+  const { t, tier, halls, kind, featureOf, entrance, stairs, pick } = b;
+  const rp = t.features.pitRound;
+  const percent = rp ? rp[Math.min(tier, rp.length) - 1]! : 0;
+  if (percent <= 0) return;
+  halls.forEach((_, h) => {
+    const f = featureOf[h];
+    if (f?.kind !== 'pit' || pick(h, SALT.pitRound, 100) >= percent) return;
+    if (f.depth !== 2 || h === entrance || h === stairs || kind[h] === 'Treasure') return;
+    const round = roundPit(f, pick(h, SALT.pitCurve, 8));
+    if (round) featureOf[h] = { ...f, steps: [], round };
+  });
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): pit `f` made round, its curved step starting at the 16-gon's corner `4 * (start % 4) + 2` (toward the rect's north-east, north-west,
+ * south-west or south-east corner, so its head and pier end toward the opposite one: a head on a side's middle left the pier joined to the rim only past a corner of
+ * the wall, where walking-only Walk the AI stuck) and climbing anticlockwise (`start` under 4) or clockwise: a half turn of 8 slices, its right side on the pit's wall and its left `PIT_STEP_WIDE` in (the 16-gon
+ * of the pit's half extents less that), each slice rising a quarter of the pit's 2 m (a twisted slice's step). Beyond its head the pier, a Platform at the rim's height
+ * from the head to the wall's next corner, its far face square to the wall's next side (`PIER_LEAN` toward the pier) and `PIT_STEP_WIDE` long: a face along a radius would
+ * meet the wall at 78.75°, which the compiler's sharp-corner rule refuses. The face's direction is the side's normal over its length (`Math.sqrt`, exact in IEEE doubles: no
+ * trig), snapped. Null when the pit is too small or a piece is not convex.
+ */
+function roundPit(f: DelverPit, start: number): NonNullable<DelverPit['round']> | null {
+  const p = f.pit;
+  const [cx, cz, a, b] = [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, (p.x1 - p.x0) / 2, (p.z1 - p.z0) / 2];
+  if (a < PIT_ROUND_MIN || b < PIT_ROUND_MIN) return null;
+  const outline = round16(cx, cz, a, b);
+  const inner = round16(cx, cz, a - PIT_STEP_WIDE, b - PIT_STEP_WIDE);
+  const s = 4 * (start % 4) + 2;
+  const dir = start < 4 ? 1 : -1;
+  const at = (k: number) => (((s + dir * k) % 16) + 16) % 16;
+  const right = Array.from({ length: 9 }, (_, k) => outline[at(k)]!);
+  const left = Array.from({ length: 9 }, (_, k) => inner[at(k)]!);
+  const y = f.rim - f.depth;
+  const strip = stripFault(left, right, y, f.rim);
+  if ('fault' in strip) return null;
+  const [q, n] = [outline[at(9)]!, outline[at(10)]!];
+  const [dx, dz] = [n.x - q.x, n.z - q.z];
+  const len = Math.sqrt(dx * dx + dz * dz);
+  const inward = -dz * (cx - q.x) + dx * (cz - q.z) > 0 ? 1 : -1;
+  const far: GroundPoint = { x: onStep(q.x + (inward * -dz * PIT_STEP_WIDE - dx * PIER_LEAN) / len), z: onStep(q.z + (inward * dx * PIT_STEP_WIDE - dz * PIER_LEAN) / len) };
+  const pier = anticlockwise([left[8]!, right[8]!, q, far]);
+  // The pit floor inside the step is its inner 16-gon with the corner past the pier's head moved to the pier's far inner corner, so the pier's inner face is one of its
+  // sides and no sliver of floor is left between them.
+  const middle = inner.map((c, k) => (k === at(9) ? far : c));
+  const turns = (o: readonly GroundPoint[]) =>
+    o.every((c, k) => {
+      const [c1, c2] = [o[(k + 1) % o.length]!, o[(k + 2) % o.length]!];
+      return (c1.x - c.x) * (c2.z - c1.z) - (c1.z - c.z) * (c2.x - c1.x) > 0;
+    });
+  if (!turns(pier) || !turns(middle)) return null;
+  return { outline, fills: cornerFills(p, outline), left: strip.left, right: strip.right, pier, middle };
 }

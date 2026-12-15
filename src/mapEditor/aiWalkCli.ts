@@ -5,7 +5,7 @@
  * walks it again (`?aiwalk=1`), to look at the traces. Pure of the DOM and of clocks: the same arguments print the same report.
  */
 import { loadTuningData } from '../tuning';
-import { delverFloor, onlyDais, onlyGallery, onlyPrisoner, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
+import { delverFloor, onlyDais, onlyGallery, onlyPit, onlyPrisoner, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
 import { checkMap } from './checks';
 import { floorTargets, navIssues, probeRoutes, type NavIssue } from './navProbe';
 import { walkAll, walkIssues, type AiWalkOptions } from './navWalk';
@@ -26,8 +26,13 @@ export interface AiWalkArgs extends AiWalkOptions {
   readonly lava?: LavaShape | 'rect';
   /** Free Brushes, Stage 8: every Boss and Treasure Hall that may take a dais takes one, of this shape (`rect`: none free; `onlyDais`); absent: as a Run deals it. */
   readonly dais?: DaisShape | 'rect';
-  /** Free Brushes, Stage 8: every Hall with room takes a gallery, with a half-turn Ramp where it fits (`spiral`) or none (`straight`; `onlyGallery`); absent: as a Run deals it. */
-  readonly gallery?: 'straight' | 'spiral';
+  /**
+   * Free Brushes, Stage 8: every Hall with room takes a gallery, with a half-turn Ramp where it fits (`spiral`), wrapped and a ring where that fits (`ring`) or neither
+   * (`straight`; `onlyGallery`); absent: as a Run deals it.
+   */
+  readonly gallery?: 'straight' | 'spiral' | 'ring';
+  /** Free Brushes, Stage 8: every Hall that may take a split or pit takes a 2 m pit, round where it is wide enough (`round`) or never (`rect`; `onlyPit`); absent: as a Run deals it. */
+  readonly pit?: 'rect' | 'round';
   /** docs/plans/prisoner.md: deal each Floor that may hold a Prisoner Hall with one rolled (`onlyPrisoner`), as the Map Editor's Prisoner choice does. */
   readonly prisoner?: boolean;
 }
@@ -55,7 +60,8 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
   const pieced1 = args.pillars ? onlyPillars(pieced0, args.pillars) : pieced0;
   const pieced2 = args.lava ? onlyLava(pieced1, args.lava) : pieced1;
   const pieced3 = args.dais ? onlyDais(pieced2, args.dais) : pieced2;
-  const pieced = args.gallery ? onlyGallery(pieced3, args.gallery) : pieced3;
+  const pieced4 = args.gallery ? onlyGallery(pieced3, args.gallery) : pieced3;
+  const pieced = args.pit ? onlyPit(pieced4, args.pit) : pieced4;
   const tuning = args.prisoner ? onlyPrisoner(pieced) : pieced;
   // The walk check's reach (the Soldiers'), at the Floor's flow cell, so the probe says where the navmesh and the Soldiers part.
   const checkTuning = { ...tuning, battle: { ...tuning.battle, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };

@@ -149,8 +149,15 @@ export interface DelverFeaturesTuning {
   /**
    * Free Brushes, Stage 8 (docs/plans/free-brushes.md): free daises. `percent` per Run tier (the last for any deeper tier) is the chance (in 100) that a dais takes a free
    * shape, `roundPercent` the chance a free dais is a stepped round one (where it fits) rather than an octagon. Absent: none, and no pick is made.
+   * `stepPercent` (the remainder of Stage 8), per Run tier: the chance (in 100) that a round dais is a half disc cut flat for a straight step instead of the stepped one.
+   * Absent: none, and no pick is made.
    */
-  readonly daisFree?: { readonly percent: readonly number[]; readonly roundPercent: number };
+  readonly daisFree?: { readonly percent: readonly number[]; readonly roundPercent: number; readonly stepPercent?: readonly number[] };
+  /**
+   * Free Brushes, Stage 8 (the remainder): per Run tier, the chance (in 100) that a 2 m pit wide enough is round, its corners filled at its rim and one curved step round
+   * its wall in place of its two straight ones. Absent: none, and no pick is made.
+   */
+  readonly pitRound?: readonly number[];
 }
 
 /** How many Halls take a shape: the chance (in 100) that a Hall that may take one is picked for one, and the weights of L, T, cross and ring (whole, at least 0, summing to at least 1). */
@@ -208,6 +215,11 @@ export interface DelverGalleriesTuning {
    * round a core (where it fits). Absent: none, and no pick is made.
    */
   readonly spiralPercent?: readonly number[];
+  /**
+   * Free Brushes, Stage 8 (the remainder): per Run tier, the chance (in 100) that a wrapped gallery is a ring: its Decks fill each corner they turn round (where it fits),
+   * so their open edge runs round the Hall as one curve. Absent: none, and no pick is made.
+   */
+  readonly ringPercent?: readonly number[];
 }
 
 /** A Troop Rarity (docs/plans/delver-troops.md): how often a Delver Prefab is met, commonest first. Not an item's Rarity (`RARITIES`). */
@@ -1012,7 +1024,10 @@ function parseFeatures(f: Record<string, unknown>, w: string, levelMax: number):
   const deepPercent = tierPercents(fe, 'deepPercent', fw);
   const base = { percent: percent(fe, 'percent', fw), weights: weights(fe.weights, `${fw}.weights`, ['split', 'pit'] as const), threePercent: percent(fe, 'threePercent', fw), deepPercent, daisPercent: percent(fe, 'daisPercent', fw) };
   const df = fe.daisFree === undefined ? undefined : record(fe.daisFree, `${fw}.daisFree`);
-  const features: DelverFeaturesTuning = df ? { ...base, daisFree: { percent: tierPercents(df, 'percent', `${fw}.daisFree`), roundPercent: percent(df, 'roundPercent', `${fw}.daisFree`) } } : base;
+  const daisFree = df
+    ? { percent: tierPercents(df, 'percent', `${fw}.daisFree`), roundPercent: percent(df, 'roundPercent', `${fw}.daisFree`), ...(df.stepPercent === undefined ? {} : { stepPercent: tierPercents(df, 'stepPercent', `${fw}.daisFree`) }) }
+    : undefined;
+  const features: DelverFeaturesTuning = { ...base, ...(daisFree ? { daisFree } : {}), ...(fe.pitRound === undefined ? {} : { pitRound: tierPercents(fe, 'pitRound', fw) }) };
   // A split's main tier stands a level over its outer one and a pit's rim a level over its floor.
   if (features.percent > 0 && levelMax < 1) fail(`${fw}.percent`, '0 when levels.max is 0 (a split\'s main tier stands a level over its outer one, and a pit\'s rim a level over its floor)', features.percent);
   return features;
@@ -1084,6 +1099,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const galleries: DelverGalleriesTuning = {
     wrapPercent: percent(ga, 'wrapPercent', `${w}.galleries`), uPercent: percent(ga, 'uPercent', `${w}.galleries`), stairPercent: percent(ga, 'stairPercent', `${w}.galleries`),
     ...(ga.spiralPercent === undefined ? {} : { spiralPercent: tierPercents(ga, 'spiralPercent', `${w}.galleries`) }),
+    ...(ga.ringPercent === undefined ? {} : { ringPercent: tierPercents(ga, 'ringPercent', `${w}.galleries`) }),
   };
   const features = parseFeatures(f, w, levels.max);
   const lava = parseLava(f, w);

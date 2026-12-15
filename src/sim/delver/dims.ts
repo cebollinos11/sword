@@ -105,6 +105,28 @@ export const DAIS_TREAD = 0.75;
 export const SPIRAL_CORE = 1.5;
 export const SPIRAL_DECK = 3;
 export const SPIRAL_POCKET = 8;
+/**
+ * Free Brushes, Stage 8 (the remainder): a round dais with a straight step is a half 16-gon of this radius (m) centred on its wall's line, cut flat at `DAIS_DEPTH`, where
+ * its step stands as the rect dais's: its front keeps 8.6 m, the 6 m step and 1.3 m each side (a body's width from each slanted face, as the octagon's 1 m cut keeps).
+ */
+export const ROUND_STEP_DAIS = 7.5;
+/**
+ * Free Brushes, Stage 8 (the remainder): a ring gallery's Decks fill each corner they turn to a quarter round of this radius (m), so their open edge runs round the corner:
+ * the arc's chords (2.07 m) are long enough for the navmesh's Jump Links up (0.7 m), and its thinnest fill triangle 0.54 m across.
+ */
+export const RING_ROUND = 4;
+/**
+ * Free Brushes, Stage 8 (the remainder): a round pit's least half extent (m) on each axis: its curved step's inner side is `PIT_STEP_WIDE` in from its wall, so at 5 the
+ * step's inner side is 1.5 m from the centre, every slice's inner edge at least 0.58 m long (a twisted slice's 0.25 m rise under `MAX_SLOPE`), and a centre marker 1 m off it.
+ */
+export const PIT_ROUND_MIN = 5;
+/**
+ * Free Brushes, Stage 8 (the remainder): a round pit's curved step's width (m), over `DIAGONAL_PATH`: its outer side is on the pit's wall, whose four points on the rect's
+ * sides are on odd metres, so at 3.5 its inner side's are on half metres, off the fields' 2 m dots (at 3 m they land on one wherever the Hall's centre line is even).
+ */
+export const PIT_STEP_WIDE = 3.5;
+/** Free Brushes, Stage 8 (the remainder): a round pit's pier's far face leans this far (m) toward the pier off square to the wall, so the floor's corner there stays over 90° once snapped. */
+export const PIER_LEAN = 0.25;
 /** Lava lies this far (m) under its Hall's floor, as the Cavern's river lies under its ledges: more than a Soldier steps down (`levels.drop`, 3), so the Crowd never walks in. */
 export const LAVA_DEPTH = 4;
 /** No marker, drop spot or revive spot comes nearer lava than this (m): a Knockdown's longest Slide (1.5) and 1 m more. */

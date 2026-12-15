@@ -311,7 +311,7 @@ const UNIT_12: readonly (readonly [number, number])[] = [
 ];
 
 /** `v` on the vertex step (1/16 m). */
-const onStep = (v: number): number => Math.round(v * 16) / 16;
+export const onStep = (v: number): number => Math.round(v * 16) / 16;
 
 /** The 12-sided polygon inscribed in `r` (an ellipse's corners; a circle in a square), on the vertex step, touching the middle of each side of `r`. Anticlockwise. */
 export function roundOutline(r: Rect): { x: number; z: number }[] {
@@ -365,4 +365,34 @@ export function halfRound(at: (u: number, v: number) => { x: number; z: number }
  */
 export function halfTurn(at: (u: number, v: number) => { x: number; z: number }, cu: number, cv: number, rad: number, flip: boolean): { x: number; z: number }[] {
   return UNIT_16.slice(0, 9).map(([ux, uz]) => at(onStep(cu + (flip ? -ux : ux) * rad), onStep(cv + uz * rad)));
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): the 16-sided polygon inscribed in an ellipse of half extents `a` (x) and `b` (z) round (`cx`, `cz`), its corners from `UNIT_16`
+ * (from east, anticlockwise, one on the middle of each side of its box), on the vertex step. A round pit's wall, or the inner side of its curved step at `a` and `b` less
+ * the step's width.
+ */
+export function round16(cx: number, cz: number, a: number, b: number): { x: number; z: number }[] {
+  return UNIT_16.map(([ux, uz]) => ({ x: onStep(cx + ux * a), z: onStep(cz + uz * b) }));
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): rect `r` less the convex polygon `o` inscribed in it (anticlockwise from east, a corner on the middle of each side of `r`, as
+ * `round16`'s), as convex pieces: in each corner of `r`, the triangles fanned from that corner to each side of `o` that faces it. A round pit's corners at its rim.
+ */
+export function cornerFills(r: Rect, o: readonly { x: number; z: number }[]): { x: number; z: number }[][] {
+  const q = o.length / 4;
+  const corners = [{ x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }, { x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }];
+  return corners.flatMap((k, c) => Array.from({ length: q }, (_, i) => anticlockwise([k, o[c * q + i]!, o[(c * q + i + 1) % o.length]!])));
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): a ring gallery's fill in a corner of its Hall where two Decks meet, its Decks' inner corner at (`px`, `pz`), `sx` and `sz` (each 1 or -1)
+ * the way into the Hall from it: the floor's corner rounded by a quarter of a 12-gon of radius `rad` (`UNIT_12`), centred `rad` further into the Hall
+ * on both axes, as the three triangles fanned from (`px`, `pz`) to it, on the vertex step, each anticlockwise.
+ */
+export function ringFill(px: number, pz: number, sx: number, sz: number, rad: number): { x: number; z: number }[][] {
+  const arc = UNIT_12.slice(0, 4).map(([ux, uz]) => ({ x: onStep(px - sx * rad * (ux - 1)), z: onStep(pz - sz * rad * (uz - 1)) }));
+  // ux - 1 and uz - 1: at 0° the arc's end on the corner's z line (x = px), at 90° its end on its x line (z = pz).
+  return [0, 1, 2].map((k) => anticlockwise([{ x: px, z: pz }, { x: arc[k]!.x, z: arc[k]!.z }, arc[k + 1]!]));
 }

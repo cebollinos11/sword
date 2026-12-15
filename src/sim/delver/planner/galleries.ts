@@ -3,8 +3,8 @@
  * corner; step 7b cuts each from its Hall's final rect, once the kinds are known and the Boss Hall has grown.
  */
 import { stripFault, type GroundPoint, type Rect, type Side } from '../../../map/source';
-import { CENTRE_CLEAR, DECK_MIN, DIAGONAL_PATH, DOOR_LANE, DOOR_SIDE, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, SPIRAL_CORE, SPIRAL_DECK, SPIRAL_POCKET } from '../dims';
-import { anticlockwise, apartBy, halfTurn, wallFrame } from '../geometry';
+import { CENTRE_CLEAR, DECK_MIN, DIAGONAL_PATH, DOOR_LANE, DOOR_SIDE, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, RING_ROUND, SPIRAL_CORE, SPIRAL_DECK, SPIRAL_POCKET } from '../dims';
+import { anticlockwise, apartBy, halfTurn, ringFill, wallFrame } from '../geometry';
 import { endWall, opposite, SIDES } from '../lattice';
 import type { DelverGallery } from '../plan';
 import type { FloorBuilder } from './builder';
@@ -62,12 +62,15 @@ export function pickGalleries(b: FloorBuilder): void {
  * wall into the Deck (from one corner), the Ramp (rising toward the Deck) and an approach of the Hall's own floor.
  *
  * Free Brushes, Stage 8: with `galleries.spiralPercent` (per tier) a gallery may be picked (`SALT.gallerySpiral`) for a half-turn Ramp round a core (`spiralOf`); one that does not
- * fit keeps its straight Ramp. With none (or 0) no pick is made.
+ * fit keeps its straight Ramp. With none (or 0) no pick is made. The remainder of Stage 8: with `galleries.ringPercent` (per tier) a wrapped gallery may be picked
+ * (`SALT.galleryRing`) for a ring, its Decks filling each corner they turn to a quarter round (`ringOf`). With none (or 0) no pick is made.
  */
 export function cutGalleries(b: FloorBuilder): void {
   const { t, tier, pick, halls, gal, level, galWalls, hasOn } = b;
   const sp = t.galleries.spiralPercent;
   const spiralP = sp ? sp[Math.min(tier, sp.length) - 1]! : 0;
+  const rg = t.galleries.ringPercent;
+  const ringP = rg ? rg[Math.min(tier, rg.length) - 1]! : 0;
   const n = halls.length;
   b.galleryOf = new Array<DelverGallery | undefined>(n).fill(undefined);
   const galleryOf = b.galleryOf;
@@ -106,9 +109,11 @@ export function cutGalleries(b: FloorBuilder): void {
     const y = level[h]! * LEVEL_RISE + LEVEL_RISE;
     // A wrapped gallery keeps its straight Ramp: its first Deck must stay `GALLERY_DEPTH` deep to meet the wrap's.
     const spiral = spiralP > 0 && pick(h, SALT.gallerySpiral, 100) < spiralP && !wrap ? spiralOf(b, h, g.d, g.end, y) : null;
+    // The remainder of Stage 8: a wrapped gallery may be a ring, its corners filled round (`ringOf`); one whose fills do not fit keeps square corners.
+    const ring = ringP > 0 && wrap && pick(h, SALT.galleryRing, 100) < ringP ? ringOf(b, h, [g.d, ...g.wraps]) : null;
     galleryOf[h] = {
       side, end: g.end, y, deck: spiral ? spiral.deck : rect(d0, d1), ramp: spiral ? spiral.bounds : rect(r0, r1), up, high: galWalls(h).some((x) => hasOn(h, x)),
-      ...(wrap ? { wrap } : {}), ...(spiral ? { spiral: { left: spiral.left, right: spiral.right, core: spiral.core, pier: spiral.pier } } : {}),
+      ...(wrap ? { wrap } : {}), ...(spiral ? { spiral: { left: spiral.left, right: spiral.right, core: spiral.core, pier: spiral.pier } } : {}), ...(ring ? { ring } : {}),
     };
   });
 }
@@ -159,4 +164,38 @@ function spiralOf(b: FloorBuilder, h: number, d: number, end: 0 | 1, y: number):
   const strip = stripFault(inner, outer, hy(h), y);
   if ('fault' in strip) return null;
   return { deck: box(d0, d1), bounds, left: strip.left, right: strip.right, core: anticlockwise(inner), pier };
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): a ring gallery's fills in Hall `h` whose Decks run along `walls` (its first wall, then its wrap's, in order: a corner between each
+ * two in turn), or null when one does not fit. In each corner the Decks' inner corner is `GALLERY_DEPTH` in from both walls; the fill rounds it by a quarter of radius
+ * `RING_ROUND` (`ringFill`), inside the square from there `RING_ROUND` further in, which must keep off the centre square and every held doorway's lane on a wall the gallery
+ * does not run along (those doorways are at the floor; the gallery's own are on its Decks, which the fill only widens).
+ */
+function ringOf(b: FloorBuilder, h: number, walls: readonly number[]): GroundPoint[][] | null {
+  const { halls, half } = b;
+  const hall = halls[h]!;
+  const r = hall.rect;
+  const lanes: Rect[] = hall.slots
+    .filter((sl) => sl.p !== -1 && !walls.includes(sl.d))
+    .map((sl) => {
+      const [lo, hi] = [sl.line - half - DOOR_SIDE, sl.line + half + DOOR_SIDE];
+      return sl.d === 0 ? { x0: lo, z0: r.z1 - DOOR_LANE, x1: hi, z1: r.z1 } : sl.d === 2 ? { x0: lo, z0: r.z0, x1: hi, z1: r.z0 + DOOR_LANE } : sl.d === 1 ? { x0: r.x1 - DOOR_LANE, z0: lo, x1: r.x1, z1: hi } : { x0: r.x0, z0: lo, x1: r.x0 + DOOR_LANE, z1: hi };
+    });
+  const centre: Rect = { x0: hall.cx - CENTRE_CLEAR, z0: hall.cz - CENTRE_CLEAR, x1: hall.cx + CENTRE_CLEAR, z1: hall.cz + CENTRE_CLEAR };
+  const fills: GroundPoint[][] = [];
+  for (let k = 0; k + 1 < walls.length; k++) {
+    // The corner between two walls in turn: x from the e or w one, z from the n or s one; `sx`, `sz` the way into the Hall.
+    const [ew, ns] = walls[k]! % 2 === 1 ? [walls[k]!, walls[k + 1]!] : [walls[k + 1]!, walls[k]!];
+    const sx = ew === 1 ? -1 : 1;
+    const sz = ns === 0 ? -1 : 1;
+    const px = (ew === 1 ? r.x1 : r.x0) + sx * GALLERY_DEPTH;
+    const pz = (ns === 0 ? r.z1 : r.z0) + sz * GALLERY_DEPTH;
+    const [qx, qz] = [px + sx * RING_ROUND, pz + sz * RING_ROUND];
+    const square: Rect = { x0: Math.min(px, qx), z0: Math.min(pz, qz), x1: Math.max(px, qx), z1: Math.max(pz, qz) };
+    const inside = square.x0 >= r.x0 && square.x1 <= r.x1 && square.z0 >= r.z0 && square.z1 <= r.z1;
+    if (!inside || !apartBy(square, centre, 0) || !lanes.every((ln) => apartBy(square, ln, 0))) return null;
+    fills.push(...ringFill(px, pz, sx, sz, RING_ROUND));
+  }
+  return fills;
 }

@@ -11,11 +11,12 @@ import type { FloorBuilder } from './builder';
 export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]): DelverMarkers {
   const { halls, entrance, stairs, kind, galleryOf, featureOf, cageOf, bossHall, hy } = b;
   const at = (h: number, dx = 0): MarkerPoint => ({ hall: h, x: halls[h]!.cx + dx, y: hy(h), z: halls[h]!.cz });
-  // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall and across it (2 m in from the wall; a spiral gallery's
-  // Deck, free Brushes Stage 8, is shallower: 1.5 m in).
+  // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall and across it (2 m in from the wall). A spiral gallery's
+  // Deck (free Brushes, Stage 8) is 3 m deep, too shallow for a column of Soldiers, whose outer files stood on its wall's line and its open edge (found in the second
+  // session of Stage 8): its post is the Hall's centre.
   const postOf = (h: number): MarkerPoint => {
     const g = galleryOf[h];
-    if (!g) return at(h);
+    if (!g || g.spiral) return at(h);
     const alongX = g.side === 'n' || g.side === 's';
     if ((alongX ? g.deck.x1 - g.deck.x0 : g.deck.z1 - g.deck.z0) < DECK_POST) return at(h);
     const r = halls[h]!.rect;

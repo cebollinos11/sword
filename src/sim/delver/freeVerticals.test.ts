@@ -9,7 +9,7 @@ import { checkMap } from '../../mapEditor/checks';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { DAIS_RISE, DIAGONAL_PATH, JUMP_SHORTCUT_CAP } from './dims';
-import { everyFloorRests, noFreeVerticals, noRooms } from './flat.testdata';
+import { everyFloorRests, noFreeVerticals, noRooms, noRoundRest } from './flat.testdata';
 import { delverFloor, judgeAttempt, onlyDais, onlyGallery, planFloor, type DaisShape, type DelverDais, type FloorPlan } from './index';
 import { floorSource } from './source';
 import { floorTuningOf } from './troops';
@@ -49,7 +49,8 @@ const within = (o: readonly { x: number; z: number }[], r: { x0: number; z0: num
 describe('free daises and spiral galleries in the plan', () => {
   it('makes no pick with the knobs off or at 0: a Floor is the one before byte for byte', () => {
     const off = noFreeVerticals(shipped);
-    const f = shipped.delver.floor;
+    // The remainder of Stage 8 (its own keys) off, so only this Stage's first picks are at 0.
+    const f = noRoundRest(shipped).delver.floor;
     const zero: TuningData = { ...shipped, delver: { ...shipped.delver, floor: { ...f, features: { ...f.features, daisFree: { percent: [0], roundPercent: 50 } }, galleries: { ...f.galleries, spiralPercent: [0] } } } };
     for (const seed of SEEDS.slice(0, 6))
       for (const floor of [1, 3, 5, 9]) {
@@ -185,10 +186,10 @@ describe('free daises and spiral galleries in the Map Source and the compiled ma
   }, 300000);
 });
 
-/** Shipped Floors (drawn rooms off, as every golden pin) that hold a free dais or a spiral gallery, pinned at `DELVER_VERSION` 30. */
+/** Shipped Floors (drawn rooms off, as every golden pin) that hold a free dais or a spiral gallery, pinned at `DELVER_VERSION` 30 (the spirals' plans re-pinned at 31: a spiral's Deck holds no post). */
 const STAGE8_PINS: readonly { seed: number; floor: number; what: 'octagon' | 'round' | 'spiral'; hash: string; plan: string }[] = [
-  { seed: 1, floor: 4, what: 'spiral', hash: '150dbc38', plan: '4d3b5232' },
-  { seed: 1, floor: 7, what: 'spiral', hash: '708401d2', plan: 'b4f241b6' },
+  { seed: 1, floor: 4, what: 'spiral', hash: '150dbc38', plan: 'aefe88e8' },
+  { seed: 1, floor: 7, what: 'spiral', hash: '708401d2', plan: 'f1638d5b' },
   { seed: 1, floor: 8, what: 'round', hash: '32eb345b', plan: 'a8d052dc' },
   { seed: 2, floor: 2, what: 'octagon', hash: '7769d21a', plan: 'ba15c1c4' },
   { seed: 2, floor: 5, what: 'round', hash: 'de3008fa', plan: '19a81198' },
@@ -198,7 +199,7 @@ const STAGE8_PINS: readonly { seed: number; floor: number; what: 'octagon' | 'ro
 describe('golden Delver Floors with free daises and spiral galleries (Stage 8)', () => {
   const base = everyFloorRests(noRooms(shipped));
   const f = shipped.delver.floor;
-  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, features: { ...base.delver.floor.features, daisFree: f.features.daisFree! }, galleries: { ...base.delver.floor.galleries, spiralPercent: f.galleries.spiralPercent! } } } };
+  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, features: { ...base.delver.floor.features, daisFree: { percent: f.features.daisFree!.percent, roundPercent: f.features.daisFree!.roundPercent } }, galleries: { ...base.delver.floor.galleries, spiralPercent: f.galleries.spiralPercent! } } } };
   const holds = (p: FloorPlan, what: string) => p.halls.some((h) => (what === 'spiral' ? !!h.gallery?.spiral : h.feature?.kind === 'dais' && h.feature.shape === what));
   for (const { seed, floor, what, hash, plan: planHash } of STAGE8_PINS) {
     it(`seed ${seed}, Floor ${floor}: a ${what}, passes the judge, map hash ${hash} and plan hash ${planHash}`, () => {

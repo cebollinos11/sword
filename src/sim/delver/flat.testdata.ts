@@ -37,12 +37,25 @@ export function noFreeLava(tuning: TuningData): TuningData {
 
 /**
  * `tuning` without `delver.floor.features.daisFree` and `delver.floor.galleries.spiralPercent` (docs/plans/free-brushes.md, Stage 8): rect daises and straight gallery Ramps
- * only, so a Floor is the one before Stage 8 byte for byte.
+ * only, so a Floor is the one before Stage 8 byte for byte. It takes the remainder of Stage 8 off too (`noRoundRest`).
  */
 export function noFreeVerticals(tuning: TuningData): TuningData {
-  const f = tuning.delver.floor;
+  const f = noRoundRest(tuning).delver.floor;
   const { daisFree: _d, ...features } = f.features;
   const { spiralPercent: _s, ...galleries } = f.galleries;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
+}
+
+/**
+ * `tuning` without the remainder of Stage 8 (docs/plans/free-brushes.md): no `daisFree.stepPercent`, `features.pitRound` or `galleries.ringPercent`, so a Floor is the
+ * one of `DELVER_VERSION` 30 byte for byte (its Stage 8 daises and spirals kept), but for a spiral gallery's Fight Hall: its post is now the Hall's centre
+ * (`markers.ts`'s `postOf`), not the spiral's 3 m Deck. With spirals off too (`noFreeVerticals`) it is.
+ */
+export function noRoundRest(tuning: TuningData): TuningData {
+  const f = tuning.delver.floor;
+  const { pitRound: _p, daisFree, ...rest } = f.features;
+  const features = daisFree ? { ...rest, daisFree: { percent: daisFree.percent, roundPercent: daisFree.roundPercent } } : rest;
+  const { ringPercent: _r, ...galleries } = f.galleries;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
 }
 

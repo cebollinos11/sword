@@ -384,6 +384,8 @@ function keepOuts(h: DelverHall, hi: number, plan: FloorPlan, fireRadius: number
     add(g.deck);
     add(g.ramp);
     for (const d of g.wrap?.decks ?? []) add(d);
+    // A ring gallery's corner fills (free Brushes, Stage 8): Deck past the Decks' inner corners, by their bounds.
+    for (const o of g.ring ?? []) add({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
   }
   const f = h.feature;
   if (f) {

@@ -2025,7 +2025,7 @@ function levelWatcher() {
 
 // ------------------------------------------------------------------ vertical Halls (docs/plans/delver.md, Stage 7c, §11)
 
-/** Nobody inside a Platform (Stage 7c): a body's position may not lie inside a tier, rim or dais rect (a free dais's outline, free Brushes Stage 8) shrunk by `BLOCK_SHRINK` with its feet more than this far (m) under its top. */
+/** Nobody inside a Platform (Stage 7c): a body's position may not lie inside a tier, rim or dais rect (a free dais's outline, a round pit's fills and pier, free Brushes Stage 8) shrunk by `BLOCK_SHRINK` with its feet more than this far (m) under its top. */
 const PLATFORM_SUNK = 0.2;
 
 /** What a Walk Surface is in a Hall with a feature: its floor (the Enclosure's: a pit's floor, an outer tier), a split's main tier, a pit's rim, a dais or a step. */
@@ -2126,6 +2126,9 @@ function platformWatcher(): {
         ft.rims.forEach((rect, n) =>
           platforms.push({ id: `${h.id}-rim${n}`, rect, top: ft.rim }),
         );
+        // Free Brushes, Stage 8 (the remainder): a round pit's corner fills and its pier, by their outlines.
+        ft.round?.fills.forEach((outline, n) => platforms.push({ id: `${h.id}-rimfill${n}`, rect: ft.pit, top: ft.rim, outline }));
+        if (ft.round) platforms.push({ id: `${h.id}-rimpier`, rect: ft.pit, top: ft.rim, outline: ft.round.pier });
         if (ft.depth === 4) pit4.add(k);
       } else if (ft.kind === "dais") {
         platforms.push({ id: `${h.id}-dais`, rect: ft.rect, top: ft.y, ...(ft.outline ? { outline: ft.outline } : {}) });

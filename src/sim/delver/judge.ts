@@ -68,9 +68,10 @@ import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
 import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { anticlockwise } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import { isFree, segmentBounds, stripFault, type Rect, type Side } from '../../map/source';
+import { isFree, rampSlices, segmentBounds, stripFault, type Rect, type Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;
@@ -536,6 +537,18 @@ function judgeFeatures(plan: FloorPlan): string[] {
       if (f.depth !== 2 && f.depth !== 4) out.push(`features: ${h.id}'s pit is ${f.depth} m deep, 2 or 4 wanted`);
       if (!eq(f.rim, h.y + f.depth)) out.push(`features: ${h.id}'s rim is at ${m(f.rim)}, ${m(h.y + f.depth)} wanted`);
       parts.push({ id: `${h.id}-pit`, rect: f.pit }, ...f.rims.map((rect, n) => ({ id: `${h.id}-rim${n}`, rect })));
+      // Free Brushes, Stage 8 (the remainder): a round pit's wall, corner fills and pier inside its rect, convex and on the vertex step; its curved step a free Ramp from
+      // the pit's floor to its rim, every corner inside the rect, a 2 m pit's.
+      if (f.round) {
+        const o = f.round;
+        if (f.depth !== 2) out.push(`features: ${h.id}'s round pit is ${f.depth} m deep, 2 wanted`);
+        out.push(...outlineIssues('features', `${h.id}-pit`, o.outline, f.pit), ...outlineIssues('features', `${h.id}-rimpier`, o.pier, f.pit));
+        o.fills.forEach((fill, n) => out.push(...outlineIssues('features', `${h.id}-rimfill${n}`, fill, f.pit)));
+        out.push(...outlineIssues('features', `${h.id}-pitfloor`, o.middle, f.pit));
+        const strip = stripFault(o.left, o.right, h.y, f.rim);
+        if ('fault' in strip) out.push(`features: ${stepId(h, 0)}: ${strip.fault}`);
+        if (![...o.left, ...o.right].every((c) => c.x >= f.pit.x0 && c.x <= f.pit.x1 && c.z >= f.pit.z0 && c.z <= f.pit.z1)) out.push(`features: ${stepId(h, 0)} leaves ${h.id}'s pit`);
+      }
     } else {
       const wall = f.side === 'n' ? eq(f.rect.z1, r.z1) : f.side === 's' ? eq(f.rect.z0, r.z0) : f.side === 'e' ? eq(f.rect.x1, r.x1) : eq(f.rect.x0, r.x0);
       if (!inside(f.rect, r) || !wall) out.push(`features: ${h.id}'s dais is not inside its rect against its ${f.side} wall`);
@@ -551,7 +564,7 @@ function judgeFeatures(plan: FloorPlan): string[] {
           out.push(`features: ${h.id}'s ${f.shape} dais has ${rings.length} rings${f.shape === 'round' ? ', 3 wanted a quarter of its rise apart' : ', none wanted'}`);
       } else parts.push({ id: `${h.id}-dais`, rect: f.rect });
     }
-    const wanted = f.kind === 'split' ? f.tiers.length - 1 : f.kind === 'pit' ? 2 : f.shape === 'round' ? 0 : 1;
+    const wanted = f.kind === 'split' ? f.tiers.length - 1 : f.kind === 'pit' ? (f.round ? 0 : 2) : f.shape === 'round' ? 0 : 1;
     if (f.steps.length !== wanted) out.push(`features: ${h.id} has ${f.steps.length} steps, ${wanted} wanted`);
     f.steps.forEach((s, n) => parts.push({ id: stepId(h, n), rect: s.rect }));
     for (const q of parts) if (![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`features: ${q.id} has a Wall on the field's dots`);
@@ -584,6 +597,19 @@ function judgeFeatures(plan: FloorPlan): string[] {
     else if (strip.left.some((c, n) => c.x !== g.spiral!.left[n]!.x || c.z !== g.spiral!.left[n]!.z)) out.push(`features: ${h.id}-ramp's sides are swapped`);
     if (![...g.spiral.left, ...g.spiral.right].every((c) => c.x >= g.ramp.x0 && c.x <= g.ramp.x1 && c.z >= g.ramp.z0 && c.z <= g.ramp.z1)) out.push(`features: ${h.id}-ramp leaves its bounds`);
   }
+  // Free Brushes, Stage 8 (the remainder): a ring gallery is a wrapped one; each fill (three a corner it turns) convex, on the vertex step, inside the Hall and clear of the
+  // centre square (by its corners: a triangle in a corner square).
+  for (const h of halls) {
+    const g = h.gallery;
+    if (!g?.ring) continue;
+    if (!g.wrap) out.push(`features: ${h.id}'s ring gallery does not wrap`);
+    if (g.ring.length !== 3 * (g.wrap?.walls.length ?? 0)) out.push(`features: ${h.id}'s ring has ${g.ring.length} fills, 3 a corner wanted`);
+    g.ring.forEach((o, n) => {
+      out.push(...outlineIssues('features', `${h.id}-ring${n}`, o, h.rect));
+      const box: Rect = { x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) };
+      if (overlap(box, { x0: h.cx - CENTRE_CLEAR, z0: h.cz - CENTRE_CLEAR, x1: h.cx + CENTRE_CLEAR, z1: h.cz + CENTRE_CLEAR })) out.push(`features: ${h.id}-ring${n} is within ${CENTRE_CLEAR} m of its centre`);
+    });
+  }
   for (const { p, hall, q, side, wall } of endsOf(plan)) {
     const h = halls[hall];
     const g = h?.gallery;
@@ -614,12 +640,17 @@ function judgeFeatures(plan: FloorPlan): string[] {
     f.steps.forEach((s, n) => {
       if (rectDistance(s.rect, mk.x, mk.z) < 1) out.push(`features: ${mk.name} stands within 1 m of ${stepId(h, n)}`);
     });
+    // Free Brushes, Stage 8 (the remainder): a round pit's curved step (each slice) and its pier by their outlines.
+    if (f.kind === 'pit' && f.round) {
+      const near = [...rampSlices(f.round), f.round.pier].some((o) => polygonGap2(anticlockwise(o), mk.x, mk.z) < 1);
+      if (near) out.push(`features: ${mk.name} stands within 1 m of ${stepId(h, 0)} or ${h.id}-rimpier`);
+    }
     const shrunk = (q: Rect): boolean => mk.x >= q.x0 + 1 && mk.x <= q.x1 - 1 && mk.z >= q.z0 + 1 && mk.z <= q.z1 - 1;
     const at = (y: number) => eq(mk.y, y);
     let [ok, what] = [shrunk(h.rect), 'wall'];
     if (f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') continue;
     if (f.kind === 'split') [ok, what] = [f.tiers.some((t) => at(t.y) && shrunk(t.rect)), 'tier edge'];
-    else if (f.kind === 'pit' && at(h.y)) [ok, what] = [shrunk(f.pit), 'pit edge'];
+    else if (f.kind === 'pit' && at(h.y)) [ok, what] = [f.round ? insetBy(f.round.outline, mk.x, mk.z, 1) : shrunk(f.pit), 'pit edge'];
     else if (f.kind === 'dais' && at(f.y)) [ok, what] = [f.outline ? insetBy(f.outline, mk.x, mk.z, 1) : shrunk(f.rect), 'dais edge'];
     // A marker on the floor of a dais Hall keeps 1 m off the dais: a cell centre under it has the dais's node only, so the floor's field never reaches it.
     else if (f.kind === 'dais') [ok, what] = [ok && rectDistance(f.rect, mk.x, mk.z) >= 1, ok ? 'dais' : what];
@@ -645,6 +676,26 @@ function outlineIssues(rule: string, id: string, o: readonly { x: number; z: num
     }
   }
   return out;
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): the squared distance (m²) from (x, z) to the anticlockwise convex outline `o`: 0 inside it, else to its nearest edge (no root).
+ */
+function polygonGap2(o: readonly { x: number; z: number }[], x: number, z: number): number {
+  const inside = o.every((a, i) => {
+    const b = o[(i + 1) % o.length]!;
+    return (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x) >= 0;
+  });
+  if (inside) return 0;
+  return Math.min(
+    ...o.map((a, i) => {
+      const b = o[(i + 1) % o.length]!;
+      const [ex, ez] = [b.x - a.x, b.z - a.z];
+      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
+      const [dx, dz] = [a.x + t * ex - x, a.z + t * ez - z];
+      return dx * dx + dz * dz;
+    }),
+  );
 }
 
 /** Free Brushes, Stage 8: whether (x, z) stands at least `d` m inside the anticlockwise convex outline `o` (each edge's line, compared squared: no root). */
@@ -1058,15 +1109,20 @@ function judgeGalleries({ field, fields, halls, out, surfaceOf, to, fromEntrance
     const g = h.gallery;
     if (!g) return;
     // The Deck, and each Deck of a wrap, in order.
-    [g.deck, ...(g.wrap?.decks ?? [])].forEach((deck, n) => {
+    // Free Brushes, Stage 8 (the remainder): and each ring fill's, at the mean of its corners: a Walk Surface at the Deck's height, not a roof. A fill is too small to hold
+    // a 2 m dot of its own, so its reach is not read from the fields: it is joined to its Decks at their height, edge to edge.
+    const decks = [g.deck, ...(g.wrap?.decks ?? [])].length;
+    const fills = (g.ring ?? []).map((o) => ({ x0: o.reduce((a, c) => a + c.x, 0) / o.length, z0: o.reduce((a, c) => a + c.z, 0) / o.length }));
+    [g.deck, ...(g.wrap?.decks ?? []), ...fills.map((c) => ({ ...c, x1: c.x0, z1: c.z0 }))].forEach((deck, n) => {
       const x = (deck.x0 + deck.x1) / 2;
       const z = (deck.z0 + deck.z1) / 2;
-      const at = `galleries: ${h.id}'s Deck${n === 0 ? '' : ` ${n}`} (${m(x)}, ${m(z)}) at ${m(g.y)}`;
+      const at = `galleries: ${h.id}'s ${n < decks ? `Deck${n === 0 ? '' : ` ${n}`}` : `ring fill ${n - decks}`} (${m(x)}, ${m(z)}) at ${m(g.y)}`;
       const s = surfaceOf(x, z, g.y);
       const surface = s >= 0 ? field.arena.walk[s]! : null;
       if (!surface) out.push(`${at} stands on no Walk Surface`);
       else if (surface.roof) out.push(`${at} is a roof`);
       else if (Math.abs(surfaceHeight(field.arena, s, x, z) - g.y) > 1e-6) out.push(`${at} is not at that height`);
+      else if (n >= decks) return;
       else if (fieldAt(fields, fromEntrance, x, z, s) < 0) out.push(`${at} is not reached from the Entrance`);
       else if (fieldAt(fields, to(k), x, z, s) < 0) out.push(`${at} does not lead down to ${h.id}'s centre`);
     });
