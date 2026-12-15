@@ -405,6 +405,29 @@ export function onlyPit(tuning: TuningData, shape: 'rect' | 'round'): TuningData
 }
 
 /**
+ * The free Brushes a dev Feature Run forces (the title screen's "Feature Run (dev)"): each one given is forced into every Hall that may take it, as the
+ * checks' `only*` looks do; one left out is dealt as a Run deals it.
+ */
+export interface ForcedFeatures {
+  readonly pillars?: PillarShape | 'cover';
+  readonly lava?: LavaShape;
+  readonly dais?: DaisShape;
+  readonly gallery?: 'spiral' | 'ring';
+  readonly pit?: 'round';
+}
+
+/** `tuning` with every feature `forced` names forced (`onlyPillars`, `onlyLava`, `onlyDais`, `onlyGallery`, `onlyPit`), the rest as they are. Never a shipped Run's. */
+export function forceFeatures(tuning: TuningData, forced: ForcedFeatures): TuningData {
+  let t = tuning;
+  if (forced.pillars) t = onlyPillars(t, forced.pillars);
+  if (forced.lava) t = onlyLava(t, forced.lava);
+  if (forced.pit) t = onlyPit(t, forced.pit);
+  if (forced.dais) t = onlyDais(t, forced.dais);
+  if (forced.gallery) t = onlyGallery(t, forced.gallery);
+  return t;
+}
+
+/**
  * Tests and the editor (docs/plans/prisoner.md): `tuning` with every Floor that may hold a Prisoner Hall rolled for one (`prisoners.percent` [100]).
  * The Run's first Floor and a Boss Floor still hold none.
  */

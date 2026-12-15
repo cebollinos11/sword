@@ -12,7 +12,7 @@ import { BrokerUrlError, hostRoom, joinRoom, parseBrokerUrl, parseRoomInput, Roo
 import { LoadingBar } from './loadingBar';
 import { pickableArenas, randomMap } from './lobbyView';
 import type { RoomInvite } from './menu';
-import { beginDuel } from './duelScreen';
+import { beginDuel, type FeatureRun } from './duelScreen';
 import { beginBattle } from './battleMatch';
 import type { LobbyView, MatchScreen, Shell } from './screen';
 
@@ -97,6 +97,8 @@ export class LobbyFlow implements LobbyView {
   private skirmish: HostLobby | null = null;
   /** Dev mode only: the Set Piece Gallery's solo Lobby while it is in use (`setPieceGallery`); each Run it starts is the gallery's one Floor. */
   private galleryLobby: HostLobby | null = null;
+  /** Dev mode only: the Feature Run's solo Lobby while it is in use (`featureRun`), and its choices; each Run it starts takes them. */
+  private featureLobby: { lobby: HostLobby; run: FeatureRun } | null = null;
   private room: HostedRoom | null = null;
   private roomInvite: RoomInvite | null = null;
   private attempt: Attempt | null = null;
@@ -142,13 +144,25 @@ export class LobbyFlow implements LobbyView {
 
   setPieceGallery(): void {
     if (!devMode()) return;
-    const { menu, tuning } = this.shell;
     this.leave();
-    // A solo Run (no AI ally, no traitor): its seed sizes and turns the Halls; every Run from this Lobby is the gallery's.
+    // Every Run from this Lobby is the gallery's.
+    this.soloRun((l) => (this.galleryLobby = l));
+  }
+
+  /** Dev mode only: a solo Run with `run`'s free Brushes forced into every Hall that may take them, from its start Floor. */
+  featureRun(run: FeatureRun): void {
+    if (!devMode()) return;
+    this.leave();
+    this.soloRun((lobby) => (this.featureLobby = { lobby, run }));
+  }
+
+  /** Start a solo Run (no AI ally, no traitor) in a Lobby of its own: its seed sizes and turns the Halls. `mark` notes the Lobby before it starts. */
+  private soloRun(mark: (l: HostLobby) => void): void {
+    const { menu, tuning } = this.shell;
     const settings = { arena: randomMap(tuning, Math.floor(Math.random() * ARENA_SEED_RANGE)), bestOf: 3, format: 'Gauntlet' as const };
     const l = new HostLobby(tuning, { ...this.lobbyOptions(false), settings });
     l.edit((s) => ({ ...s, teams: s.teams.map((row, team) => (team === 0 ? row : row.map(() => ({ kind: 'Closed' as const })))) }));
-    this.galleryLobby = l;
+    mark(l);
     this.adopt(l);
     const problem = l.start(false);
     if (problem) menu.showLobby(l, null, problem);
@@ -229,6 +243,7 @@ export class LobbyFlow implements LobbyView {
     this.skirmish?.backToLobby();
     this.current = null;
     this.galleryLobby = null;
+    this.featureLobby = null;
     this.setPlayed(null);
     this.room?.cancel();
     this.room = null;
@@ -263,7 +278,7 @@ export class LobbyFlow implements LobbyView {
   /** The Weapon and Map picked last, for the next Lobby. */
   private remember(l: Lobby, s: LobbyState): void {
     // (The Set Piece Gallery's Lobby is not a setup to come back to.)
-    if (l === this.galleryLobby) return;
+    if (l === this.galleryLobby || l === this.featureLobby?.lobby) return;
     const me = s.members.find((m) => m.id === l.me);
     if (me) store(WEAPON_STORAGE_KEY, me.weapon);
     if (me) store(THROWABLE_STORAGE_KEY, me.throwable ?? THROWING_DAGGERS);
@@ -306,7 +321,7 @@ export class LobbyFlow implements LobbyView {
     // The Lobby's Map for its first Match, then (a Random Map) the next seed each Match: the host's Lobby says which.
     const arena = s.matchArena ?? s.settings.arena;
     const begin = () => {
-      const next = beginDuel(this.shell, this, l, s, arena, l === this.galleryLobby);
+      const next = beginDuel(this.shell, this, l, s, arena, l === this.galleryLobby, l === this.featureLobby?.lobby ? this.featureLobby.run : null);
       if (next) this.host.enter(next);
     };
     // The menu never builds the Map (its backdrop is the Library): a Random Map, or a Run's first Floor, is generated here.

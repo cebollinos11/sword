@@ -5,7 +5,7 @@
  * Fighter's HP and the team score, and the last Fighter's fall cuts to the Final Blow Shot. A Run adds its Floor's Crowd and
  * party (`FloorScreen`) and its results screen.
  */
-import { floorOf } from '../sim/delver';
+import { floorOf, forceFeatures, type ForcedFeatures } from '../sim/delver';
 import { inDuel, inventorySees, parseGeneratedName, runSeed, secondsToTicks, traitorOf, TICK_SECONDS, type MatchState, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import { Vector3 } from 'three';
@@ -88,18 +88,27 @@ class DuelWarm {
   }
 }
 
+/** Dev mode only: a Feature Run's choices (the title screen's "Feature Run (dev)"): the free Brushes it forces, and its start Floor (from 1). */
+export interface FeatureRun {
+  readonly forced: ForcedFeatures;
+  readonly start: number;
+}
+
 /**
  * Start Match `s.generation` of Lobby `l` on `arena`, a Match of Duels or a Run: against the AI here, or through a Rollback session with
- * the other players (the host links to every guest; a guest to the host). `gallery`: the Set Piece Gallery's Lobby. Null if a guest
+ * the other players (the host links to every guest; a guest to the host). `gallery`: the Set Piece Gallery's Lobby; `featureRun`: a
+ * dev Feature Run's choices (a solo Run only). Null if a guest
  * has no link to the host.
  */
-export function beginDuel(shell: Shell, flow: LobbyView, l: Lobby, s: LobbyState, arena: string, gallery: boolean): DuelScreen | null {
+export function beginDuel(shell: Shell, flow: LobbyView, l: Lobby, s: LobbyState, arena: string, gallery: boolean, featureRun: FeatureRun | null = null): DuelScreen | null {
   const { lineup, weapons: picks, names: playerNames, bodies: playerBodies, members } = lobbyLineup(s);
   const match = { bestOf: s.settings.bestOf, arena, seed: randomSeed(), ...(s.settings.format === 'Gauntlet' ? { format: 'Gauntlet' as const } : {}) };
-  // Every peer builds a Random Map from its name; the Tuning Data hash then covers the Arena too.
-  const matchTuning = runTuning(shell.arenaWorld(arena).tuning, s.settings);
-  flow.setPlayed(arena);
   const run = match.format === 'Gauntlet';
+  // Every peer builds a Random Map from its name; the Tuning Data hash then covers the Arena too.
+  // A dev Feature Run (solo only) forces its free Brushes into every Hall that may take them.
+  const baseTuning = runTuning(shell.arenaWorld(arena).tuning, s.settings);
+  const matchTuning = run && featureRun ? forceFeatures(baseTuning, featureRun.forced) : baseTuning;
+  flow.setPlayed(arena);
   // A Run warms its shaders behind its own bar, once its Floor's impostors are baked (`FloorScreen.drawCrowd`).
   const warm = run ? null : new DuelWarm(shell, arena);
   const screen = (driver: MatchDriver) => new DuelScreen(shell, flow, driver, matchTuning, playerNames, playerBodies, run, warm);
@@ -108,8 +117,10 @@ export function beginDuel(shell: Shell, flow: LobbyView, l: Lobby, s: LobbyState
     // In dev mode a Run may start deeper in (`?dev=1&delverStart=F`), for tuning: only a Run stepped here, never an online one.
     // ...and the player's Fighter may be on the Delver pilot (`?dev=1&autopilot=1`), to check a Run in a headless browser.
     // ...or be the Set Piece Gallery (the main menu's dev button), one Floor from Floor 1.
+    // ...or be a Feature Run (the main menu's dev button), from the Floor it picked.
     const isGallery = run && gallery;
-    return screen(playerVsAi(matchTuning, { lineup, weapon: picks[0]!, ...match, ...(isGallery ? { delverGallery: true as const, ...devRunRelics() } : run ? { ...devDelverStart(), ...devRunRelics() } : {}), ...(run && devAutopilot() ? { autopilot: true } : {}), ...(run && devImmortal() ? { immortal: true } : {}), ...(run ? devRunXp() : {}) }));
+    const start = run && featureRun ? (featureRun.start > 1 ? { delverStart: featureRun.start } : {}) : devDelverStart();
+    return screen(playerVsAi(matchTuning, { lineup, weapon: picks[0]!, ...match, ...(isGallery ? { delverGallery: true as const, ...devRunRelics() } : run ? { ...start, ...devRunRelics() } : {}), ...(run && devAutopilot() ? { autopilot: true } : {}), ...(run && devImmortal() ? { immortal: true } : {}), ...(run ? devRunXp() : {}) }));
   }
   const me = members.indexOf(l.me!);
   const weapon = picks[me]!;

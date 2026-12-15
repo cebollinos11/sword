@@ -2,7 +2,9 @@ import { clampSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, storedSize, STANDARD_SIZE, ty
 import { BODY_LABELS, BODY_MODELS, type BodyModelName } from '../render/bodyModel';
 import { cleanName, MAX_NAME, member, startProblem, type Lobby } from '../lobby';
 import { devMode } from '../devMode';
-import { button, h, thumb, thumbImage } from './dom';
+import { button, h, select, thumb, thumbImage } from './dom';
+import type { FeatureRun } from './duelScreen';
+import { isBossFloor } from '../sim/delver/troops';
 import { arenaLabel, lobbyBody } from './lobbyView';
 import { ensurePlayStyles } from './styles';
 import { isTouchDevice } from './touch';
@@ -13,6 +15,8 @@ export interface MenuHandlers {
   onSkirmish(): void;
   /** Start the Set Piece Gallery (offered only with ?dev=1): a solo Delver Run of one Floor holding every set piece, one after another. */
   onSetPieceGallery(): void;
+  /** Start a Feature Run (offered only with ?dev=1): a solo Delver Run with the free Brushes picked forced into every Hall that may take them. */
+  onFeatureRun(run: FeatureRun): void;
   onCreateRoom(broker: string): void;
   /** `room`: a Room code or link, as typed or pasted. */
   onJoinRoom(room: string, broker: string): void;
@@ -36,7 +40,7 @@ export interface RoomInvite {
   readonly link: string;
 }
 
-type Screen = 'title' | 'online' | 'settings' | 'controls' | 'connecting' | 'lobby' | 'pause';
+type Screen = 'title' | 'online' | 'settings' | 'controls' | 'connecting' | 'lobby' | 'pause' | 'features';
 
 import { getLookSensitivity, setLookSensitivity, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../controllers/lookSensitivity';
 import { footstepsEnabled, setFootstepsEnabled } from '../audio/footstepsSetting';
@@ -53,6 +57,35 @@ const NAME_STORAGE_KEY = 'sword.name';
 const COLLIDERS_STORAGE_KEY = 'sword.colliders';
 const VIEW_CONES_STORAGE_KEY = 'sword.viewCones';
 const FOOTSTEPS_STORAGE_KEY = 'sword.footsteps';
+const FEATURE_RUN_STORAGE_KEY = 'sword.featureRun';
+
+/** The Feature Run screen's choices (dev mode): each free Brush a Run may force, '' for "as a Run deals it" (value, label), and a note. */
+const FEATURE_CHOICES = [
+  { key: 'pillars', label: 'Pillars', note: 'Every Hall that may take pillars', options: [['octagon', 'Octagon'], ['diamond', 'Diamond'], ['square', 'Square'], ['cover', 'Angled cover']] },
+  { key: 'lava', label: 'Lava', note: 'Every Hall that may hold lava', options: [['octagon', 'Octagonal pit'], ['round', 'Round pit'], ['bend', 'Bending river'], ['diagonal', 'River, diagonal bridge'], ['curved', 'Trough, rounded ends']] },
+  { key: 'pit', label: 'Pit', note: 'Every Hall that may take a pit; round where it is wide enough', options: [['round', 'Round 2 m pit']] },
+  { key: 'dais', label: 'Dais', note: 'Boss and Treasure Halls only (pick a Boss Floor)', options: [['octagon', 'Octagonal'], ['round', 'Round'], ['roundStep', 'Stepped round']] },
+  { key: 'gallery', label: 'Gallery', note: 'Every Hall with room takes a gallery; spiral or ring only where it fits', options: [['spiral', 'Spiral Ramp'], ['ring', 'Ring']] },
+] as const;
+
+/** The Feature Run picked last (dev mode), or nothing forced from Floor 1; anything unknown is left out. */
+function storedFeatureRun(): FeatureRun {
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(stored(FEATURE_RUN_STORAGE_KEY) ?? 'null');
+  } catch {
+    raw = null;
+  }
+  const o = (raw ?? {}) as { forced?: Record<string, unknown>; start?: unknown };
+  const forced: Record<string, string> = {};
+  for (const c of FEATURE_CHOICES) {
+    const v = o.forced?.[c.key];
+    if (typeof v === 'string' && c.options.some(([value]) => value === v)) forced[c.key] = v;
+  }
+  const start = typeof o.start === 'number' && Number.isInteger(o.start) && o.start >= 1 ? o.start : 1;
+  return { forced: forced as FeatureRun['forced'], start };
+}
+
 
 
 function stored(key: string): string | null {
@@ -327,6 +360,8 @@ export class Menu {
         return this.lobbyScreen();
       case 'pause':
         return this.pauseScreen();
+      case 'features':
+        return this.featureRunScreen();
     }
   }
 
@@ -419,6 +454,42 @@ export class Menu {
   private galleryItem(): HTMLButtonElement | null {
     if (!devMode()) return null;
     return this.navItem('Set Piece Gallery (dev)', 'A Delver Floor with every special room, one after another', () => this.handlers.onSetPieceGallery());
+  }
+
+  /** Opens the Feature Run screen: pick free Brushes to force into every Hall of a solo Run. Null without ?dev=1. */
+  private featureRunItem(): HTMLButtonElement | null {
+    if (!devMode()) return null;
+    return this.navItem('Feature Run (dev)', 'A Delver Run with the free Brushes you pick in every Hall', () => this.open('features'));
+  }
+
+  /** Dev mode: the Feature Run's choices, remembered, and its start. */
+  private featureRunScreen(): HTMLElement {
+    const run = storedFeatureRun();
+    const save = (next: FeatureRun) => store(FEATURE_RUN_STORAGE_KEY, JSON.stringify(next));
+    const rows = FEATURE_CHOICES.map((c) => {
+      const value = (run.forced as Record<string, string | undefined>)[c.key] ?? '';
+      const pick = select(c.label, [['', 'As a Run deals it'], ...c.options], value, (v) => {
+        const forced: Record<string, string> = { ...run.forced };
+        if (v) forced[c.key] = v;
+        else delete forced[c.key];
+        Object.assign(run, { forced });
+        save(run);
+      });
+      return h('div', 'lb-row', null, h('span', 'lb-label', c.label), pick, h('span', 'menu-help', c.note));
+    });
+    const { tiers, floorsPerTier } = this.tuning.delver;
+    const floors = Array.from({ length: tiers * floorsPerTier }, (_, i) => i + 1);
+    const start = select('Start Floor', floors.map((f) => [String(f), isBossFloor(this.tuning.delver, f) ? `Floor ${f} (Boss)` : `Floor ${f}`] as const), String(Math.min(run.start, floors.length)), (v) => {
+      Object.assign(run, { start: Number(v) });
+      save(run);
+    });
+    return this.card(
+      'Feature Run',
+      h('p', 'menu-help', 'A solo Delver Run with each free Brush you pick forced into every Hall that may take it; the rest are dealt as a Run deals them.'),
+      ...rows,
+      h('div', 'lb-row', null, h('span', 'lb-label', 'Start'), start),
+      button('cta', 'Start Run', () => this.handlers.onFeatureRun({ forced: { ...run.forced }, start: Math.min(run.start, floors.length) })),
+    );
   }
 
   /** Blood & gore toggle (on by default): blood and Dismemberment, drawn or not from the next frame on; remembered. */
@@ -544,6 +615,7 @@ export class Menu {
       this.battlePlayItem(),
       this.mapEditorItem(),
       this.galleryItem(),
+      this.featureRunItem(),
       this.colliderItem(),
       editor,
     );
