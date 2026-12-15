@@ -108,6 +108,8 @@ export function beginDuel(shell: Shell, flow: LobbyView, l: Lobby, s: LobbyState
   // A dev Feature Run (solo only) forces its free Brushes into every Hall that may take them.
   const baseTuning = runTuning(shell.arenaWorld(arena).tuning, s.settings);
   const matchTuning = run && featureRun ? forceFeatures(baseTuning, featureRun.forced) : baseTuning;
+  // ...and its Floors are drawn as dealt under that, not the game's own Tuning Data.
+  shell.arenaWorld.forRun(run && featureRun ? matchTuning : null);
   flow.setPlayed(arena);
   // A Run warms its shaders behind its own bar, once its Floor's impostors are baked (`FloorScreen.drawCrowd`).
   const warm = run ? null : new DuelWarm(shell, arena);
