@@ -1,0 +1,17 @@
+{
+  "name": "prow",
+  "half": [13,13],
+  "doorways": {"e":0,"s":0,"w":0},
+  "centre": [0,-8],
+  "boss": true,
+  "weight": 4,
+  "brushes": [
+    {"kind":"platform","id":"bow","outline":[{"x":0,"z":-2},{"x":7,"z":5},{"x":7,"z":13},{"x":-7,"z":13},{"x":-7,"z":5}],"top":2,"material":"onyx"},
+    {"kind":"hole","id":"pool-e","outline":[{"x":0,"z":-2},{"x":6,"z":-2},{"x":3,"z":1}],"y":0},
+    {"kind":"hazard","id":"lava-e","outline":[{"x":0,"z":-2},{"x":6,"z":-2},{"x":3,"z":1}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-w","outline":[{"x":-3,"z":1},{"x":-6,"z":-2},{"x":0,"z":-2}],"y":0},
+    {"kind":"hazard","id":"lava-w","outline":[{"x":-3,"z":1},{"x":-6,"z":-2},{"x":0,"z":-2}],"y":-4,"hazard":"lava"},
+    {"kind":"ramp","id":"ramp-e","lo":0,"hi":2,"left":[{"x":6,"z":-2},{"x":3,"z":1}],"right":[{"x":9,"z":1},{"x":6,"z":4}],"material":"stone"},
+    {"kind":"ramp","id":"ramp-w","lo":0,"hi":2,"left":[{"x":-9,"z":1},{"x":-6,"z":4}],"right":[{"x":-6,"z":-2},{"x":-3,"z":1}],"material":"stone"}
+  ]
+}

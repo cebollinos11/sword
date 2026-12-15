@@ -27,7 +27,7 @@ const area = (p: readonly { x: number; z: number }[]) => p.reduce((s, v, k) => s
 
 describe('free Brushes in drawn rooms (free Brushes, Stage 5)', () => {
   it('parses the showcase rooms, their free Brushes off the even metres, and writes them back', () => {
-    for (const name of ['rotunda', 'throne']) {
+    for (const name of ['rotunda', 'throne', 'helix', 'ruin', 'sunken', 'prow']) {
       const room = shipped(name);
       expect(room.brushes.some((b) => isFree(b))).toBe(true);
       expect(room.brushes.some((b) => isFreeRamp(b))).toBe(true);
@@ -49,7 +49,7 @@ describe('free Brushes in drawn rooms (free Brushes, Stage 5)', () => {
 
   // A mirrored free Ramp's twisted slice is split along its other diagonal (its sides swap), so its height there differs, by under half its rise (one tread).
   it('keeps a free Brush whole in all 8 frames: outlines anticlockwise, free Ramps\' slices anticlockwise, the same floor at each turned point', () => {
-    for (const name of ['rotunda', 'throne']) {
+    for (const name of ['rotunda', 'throne', 'helix', 'ruin', 'sunken', 'prow']) {
       const room = shipped(name);
       const [hw, hd] = room.half;
       for (const fr of ROOM_FRAMES) {

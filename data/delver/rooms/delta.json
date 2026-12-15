@@ -1,0 +1,23 @@
+{
+  "name": "delta",
+  "half": [13,13],
+  "doorways": {"e":0,"s":0,"w":0},
+  "centre": [0,-7],
+  "kinds": ["Fight","Empty"],
+  "island": 3,
+  "weight": 6,
+  "brushes": [
+    {"kind":"hole","id":"river-trunk","outline":[{"x":-2,"z":6},{"x":0,"z":4},{"x":2,"z":6},{"x":2,"z":13},{"x":-2,"z":13}],"y":0},
+    {"kind":"hazard","id":"lava-trunk","outline":[{"x":-2,"z":6},{"x":0,"z":4},{"x":2,"z":6},{"x":2,"z":13},{"x":-2,"z":13}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"river-e1","outline":[{"x":6.5,"z":-2.5},{"x":8.5,"z":-0.5},{"x":2,"z":6},{"x":0,"z":4}],"y":0},
+    {"kind":"hazard","id":"lava-e1","outline":[{"x":6.5,"z":-2.5},{"x":8.5,"z":-0.5},{"x":2,"z":6},{"x":0,"z":4}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"river-e2","outline":[{"x":13,"z":-9},{"x":13,"z":-5},{"x":11,"z":-3},{"x":9,"z":-5}],"y":0},
+    {"kind":"hazard","id":"lava-e2","outline":[{"x":13,"z":-9},{"x":13,"z":-5},{"x":11,"z":-3},{"x":9,"z":-5}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"river-w1","outline":[{"x":0,"z":4},{"x":-2,"z":6},{"x":-8.5,"z":-0.5},{"x":-6.5,"z":-2.5}],"y":0},
+    {"kind":"hazard","id":"lava-w1","outline":[{"x":0,"z":4},{"x":-2,"z":6},{"x":-8.5,"z":-0.5},{"x":-6.5,"z":-2.5}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"river-w2","outline":[{"x":-9,"z":-5},{"x":-11,"z":-3},{"x":-13,"z":-5},{"x":-13,"z":-9}],"y":0},
+    {"kind":"hazard","id":"lava-w2","outline":[{"x":-9,"z":-5},{"x":-11,"z":-3},{"x":-13,"z":-5},{"x":-13,"z":-9}],"y":-4,"hazard":"lava"},
+    {"kind":"platform","id":"prow","outline":[{"x":0,"z":4},{"x":-5,"z":-1},{"x":5,"z":-1}],"top":1,"material":"basalt"},
+    {"kind":"ramp","id":"prow-steps","rect":{"x0":-3,"z0":-3,"x1":3,"z1":-1},"lo":0,"hi":1,"up":"n","material":"basalt"}
+  ]
+}
