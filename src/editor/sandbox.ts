@@ -513,6 +513,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   /** Player vs AI: the human's Controller, fed by mouse/keys on the canvas only while a live run is shown. */
   const local = new LocalController();
   local.watchSight(cameraSight(stage.camera));
+  local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
   const input = bindLocalInput(local, stage.canvas);
 
   const script: { name: ScriptName } = { name: 'Exchange' };

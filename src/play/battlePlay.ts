@@ -91,6 +91,7 @@ export async function startBattlePlay(container: HTMLElement, tuning: TuningData
 
   const local = new LocalController();
   local.watchSight(cameraSight(renderer.camera));
+  local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
   const input = bindLocalInput(local, renderer.canvas);
   input.enabled = true;
   release.push(() => {

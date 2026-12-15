@@ -48,6 +48,17 @@ export const FACE_STEPS = 4096;
 /** The key that Feints a held Attack into the opposite Direction (an Attack Feint): Left and Right swap, so do Overhead and Thrust. */
 export const FEINT_KEY = 'KeyQ';
 
+/**
+ * The Direction the Feint key Feints a held Attack in `direction` into: the one across from it, by a Weapon that Attacks
+ * in `attacks` (every Direction when undefined). A Direction the Weapon lacks is swung as an Overhead, and where the one
+ * across is lacking it goes Left instead: a Flail's Overhead (it has no Thrust) Feints into a Left.
+ */
+export function feintDirection(direction: Direction, attacks?: readonly Direction[]): Direction {
+  const has = (d: Direction) => !attacks || attacks.includes(d);
+  const opposite = oppositeDirection(has(direction) ? direction : 'Overhead');
+  return has(opposite) ? opposite : 'Left';
+}
+
 /** The Direction across from `direction`: Left and Right swap, so do Overhead and Thrust (what the Feint key Feints into). */
 export function oppositeDirection(direction: Direction): Direction {
   switch (direction) {
@@ -70,7 +81,7 @@ export function oppositeDirection(direction: Direction): Direction {
 export const WHEEL_QUEUE_SECONDS = 0.5;
 
 /** What the Local Controller needs to see of its own Fighter to start a queued Wheel Attack at the right Tick. */
-export type WheelView = Pick<FighterState, 'action'>;
+export type WheelView = Pick<FighterState, 'action'> & Partial<Pick<FighterState, 'weapon'>>;
 
 const MOVE_KEYS: Readonly<Record<string, 'forward' | 'back' | 'left' | 'right'>> = {
   KeyW: 'forward',
@@ -149,6 +160,10 @@ export class LocalController implements Controller {
   private pitchRadians = 0;
   /** The player's view (`watchSight`). */
   private sightOf: (() => Sight | null) | null = null;
+  /** The Directions a Weapon Attacks in, by its name (`watchWeapons`); undefined for every Direction. */
+  private attacksOf: ((weapon: string) => readonly Direction[] | undefined) | null = null;
+  /** The Weapon the local Fighter wielded at the last sample, if it was given. */
+  private weaponSeen: string | undefined;
   /** The inventory keys pressed since the last sample (`inventoryKeys.ts`), and the item the drop key drops. */
   private equipAsked: InventoryRef | undefined;
   /** The Troop a fallen Player in a Battle asked to come back as (`askTroop`), sent on the next Tick's Intent. */
@@ -311,10 +326,18 @@ export class LocalController implements Controller {
 
   /**
    * The Feint key (Q): while attack is held, Feint into the opposite Direction (Left and Right swap, so do Overhead
-   * and Thrust), whatever the mouse did. Pressed again it Feints back. The gesture aim is left as it was.
+   * and Thrust), whatever the mouse did. Pressed again it Feints back. The gesture aim is left as it was. With a
+   * Weapon that lacks the Direction across (`watchWeapons`: the Flail has no Thrust), it Feints into a Left.
    */
   swapFeint(): void {
-    if (this.held.attack) this.latched = oppositeDirection(this.latched);
+    if (!this.held.attack) return;
+    const attacks = this.weaponSeen === undefined ? undefined : this.attacksOf?.(this.weaponSeen);
+    this.latched = feintDirection(this.latched, attacks);
+  }
+
+  /** How to look up the Directions a Weapon Attacks in by its name (Tuning Data `attacks`), so the Feint key knows a Flail has no Thrust. */
+  watchWeapons(attacksOf: ((weapon: string) => readonly Direction[] | undefined) | null): void {
+    this.attacksOf = attacksOf;
   }
 
   /** Let go of every button and key (the window lost focus). */
@@ -332,6 +355,7 @@ export class LocalController implements Controller {
    * press, which starts an Attack only from Idle.
    */
   sample(self?: WheelView): Intent {
+    this.weaponSeen = self?.weapon;
     const intent = this.sampleButtons();
     const wheel = this.wheelIntent(self);
     const aimed = this.aimed(intent, self);

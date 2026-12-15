@@ -227,6 +227,34 @@ describe('Local Controller', () => {
       }
     });
 
+    it('Q on a Flail (no Thrust) Feints an Overhead into a Left, then swaps Left and Right', () => {
+      const local = new LocalController();
+      local.watchWeapons((weapon) => (weapon === 'Flail' ? ['Overhead', 'Left', 'Right'] : undefined));
+      const flail = { action: { kind: 'Idle' }, weapon: 'Flail' } as const;
+      for (const from of ['Overhead', 'Thrust'] as const) {
+        local.aim(from);
+        local.buttonDown('attack');
+        local.sample(flail);
+        local.keyDown('KeyQ');
+        expect(local.sample(flail).direction).toBe('Left');
+        local.keyDown('KeyQ');
+        expect(local.sample(flail).direction).toBe('Right');
+        local.buttonUp('attack');
+        local.sample(flail);
+      }
+    });
+
+    it('Q on a Weapon with every Direction still swaps Overhead and Thrust', () => {
+      const local = new LocalController();
+      local.watchWeapons(() => undefined);
+      const sword = { action: { kind: 'Idle' }, weapon: 'Longsword' } as const;
+      local.aim('Overhead');
+      local.buttonDown('attack');
+      local.sample(sword);
+      local.keyDown('KeyQ');
+      expect(local.sample(sword).direction).toBe('Thrust');
+    });
+
     it('Q does nothing without a held Attack, and leaves the gesture aim alone', () => {
       const local = new LocalController();
       local.mouseMove(40, 0);
