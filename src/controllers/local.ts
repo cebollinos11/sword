@@ -45,11 +45,21 @@ export const MAX_LOOK_PITCH = 1.1;
  */
 export const FACE_STEPS = 4096;
 
-/** The key that Feints a held Attack into the opposite Direction (an Attack Feint): Left and Right swap, so do Overhead and Thrust. */
+/** The key that Feints a held Attack (an Attack Feint): into the latest mouse gesture's Direction, or the opposite one when that is the swing's own (`keyFeintDirection`). */
 export const FEINT_KEY = 'KeyQ';
 
 /**
- * The Direction the Feint key Feints a held Attack in `direction` into: the one across from it, by a Weapon that Attacks
+ * The Direction the Feint key Feints a held Attack in `swing` into, with the latest mouse gesture `gestured`, by a Weapon that
+ * Attacks in `attacks` (every Direction when undefined): the gesture's, unless the Weapon would swing that the same as it
+ * swings now (a Direction it lacks is swung as an Overhead), when it is the opposite one (`feintDirection`).
+ */
+export function keyFeintDirection(swing: Direction, gestured: Direction, attacks?: readonly Direction[]): Direction {
+  const swungAs = (d: Direction) => (!attacks || attacks.includes(d) ? d : 'Overhead');
+  return swungAs(gestured) === swungAs(swing) ? feintDirection(swing, attacks) : gestured;
+}
+
+/**
+ * The Direction across from a held Attack in `direction`, by a Weapon that Attacks
  * in `attacks` (every Direction when undefined). A Direction the Weapon lacks is swung as an Overhead, and where the one
  * across is lacking it goes Left instead: a Flail's Overhead (it has no Thrust) Feints into a Left.
  */
@@ -59,7 +69,7 @@ export function feintDirection(direction: Direction, attacks?: readonly Directio
   return has(opposite) ? opposite : 'Left';
 }
 
-/** The Direction across from `direction`: Left and Right swap, so do Overhead and Thrust (what the Feint key Feints into). */
+/** The Direction across from `direction`: Left and Right swap, so do Overhead and Thrust. */
 export function oppositeDirection(direction: Direction): Direction {
   switch (direction) {
     case 'Left':
@@ -126,7 +136,8 @@ function quantiseYaw(yaw: number): number {
  *   the last Action the last Direction is kept; Overhead before any gesture.
  * - The Direction is locked while attack is held: turning the camera during a
  *   held Wind-up is NOT a Feint. Feints are deliberate: Q Feints a held Attack
- *   into the opposite Direction, no mouse needed (Attack Feint, `swapFeint`);
+ *   into the latest gesture's Direction, or the opposite one when that is the
+ *   swing's own (Attack Feint, `keyFeint`);
  *   a touch swipe or a gamepad flick re-aims it at the new gesture (`feint`);
  *   right mouse during a Wind-up blocks in the latest gesture's Direction
  *   (Block Feint).
@@ -261,7 +272,7 @@ export class LocalController implements Controller {
   keyDown(code: string, shift = false): void {
     const move = MOVE_KEYS[code];
     if (move) this.moving[move] = true;
-    else if (code === FEINT_KEY) this.swapFeint();
+    else if (code === FEINT_KEY) this.keyFeint();
     else if (code === JUMP_KEY) this.buttonDown('jump');
     else if (CROUCH_KEYS.includes(code)) this.buttonDown('crouch');
     else if (code === KICK_KEY) this.buttonDown('kick');
@@ -325,14 +336,14 @@ export class LocalController implements Controller {
   }
 
   /**
-   * The Feint key (Q): while attack is held, Feint into the opposite Direction (Left and Right swap, so do Overhead
-   * and Thrust), whatever the mouse did. Pressed again it Feints back. The gesture aim is left as it was. With a
-   * Weapon that lacks the Direction across (`watchWeapons`: the Flail has no Thrust), it Feints into a Left.
+   * The Feint key (Q): while attack is held, Feint into the most recent mouse gesture's Direction; when that is the one
+   * the Attack already swings in (nothing to Feint into), into the opposite one instead (Left and Right swap, so do
+   * Overhead and Thrust; a Flail's Overhead, with no Thrust, goes Left). `watchWeapons` says what a Weapon lacks.
    */
-  swapFeint(): void {
+  keyFeint(): void {
     if (!this.held.attack) return;
     const attacks = this.weaponSeen === undefined ? undefined : this.attacksOf?.(this.weaponSeen);
-    this.latched = feintDirection(this.latched, attacks);
+    this.latched = keyFeintDirection(this.latched, this.gestured, attacks);
   }
 
   /** How to look up the Directions a Weapon Attacks in by its name (Tuning Data `attacks`), so the Feint key knows a Flail has no Thrust. */

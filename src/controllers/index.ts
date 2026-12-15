@@ -18,7 +18,7 @@ export { createBattlePilot } from './battlePilot';
 export { createPoolAi, poolControllers, SOLDIER_DIFFICULTY } from './poolAi';
 export { createTraitorPilot, TRAITOR_ENGAGE } from './traitorPilot';
 export { createTestOpponent, dummyController, isTestOpponent, runnerController, TEST_OPPONENTS, wallController, type TestOpponent } from './testOpponents';
-export { FACE_STEPS, FEINT_KEY, feintDirection, GESTURE_PX, gestureDirection, LocalController, LOOK_RADIANS_PER_PX, oppositeDirection, type LocalButton } from './local';
+export { FACE_STEPS, FEINT_KEY, feintDirection, keyFeintDirection, GESTURE_PX, gestureDirection, LocalController, LOOK_RADIANS_PER_PX, oppositeDirection, type LocalButton } from './local';
 export { createRemoteController, type PeerIntentSource } from './remote';
 export {
   checkLineup,

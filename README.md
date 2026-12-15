@@ -17,7 +17,7 @@ Sword dueling game
 | F | Kick |
 | E (hold) | Throw a dagger: hold to draw it back, let go to throw |
 | Left Shift | Sheathe your Weapon to run (you cannot Attack or Block), or Draw it again |
-| Q | Feint, during a Wind-up, into the opposite Direction (left and right swap, so do overhead and thrust) |
+| Q | Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in) |
 | Esc | Menu (frees the mouse) |
 
 Attack or Block while Sheathed Draws the Weapon first.
