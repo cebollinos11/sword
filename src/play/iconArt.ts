@@ -308,11 +308,18 @@ function sword(c: Canvas, s: SwordSpec): void {
   c.part(fpoly(f, [[gripEnd, -s.guardHalf], [s.guard, -s.guardHalf + 1], [s.guard, s.guardHalf - 1], [gripEnd, s.guardHalf]]), s.guardMat ?? GOLD, { depth: 1.5 });
 }
 
-/** The half of the grid on the light side (`v` < 0) of a frame's axis. */
+/** The unit step across a frame's axis towards the light: `v` = -1 or +1, whichever faces the top left. */
+const toLight = (f: Frame): number => {
+  const [ox, oy] = f(0, 0);
+  const [vx, vy] = f(0, -1);
+  return (vx - ox) * LIGHT[0] + (vy - oy) * LIGHT[1] >= 0 ? -1 : 1;
+};
+
+/** The half of the grid on the light side of a frame's axis. */
 const lightSide = (f: Frame): Mask => {
   const [ox, oy] = f(0, 0);
-  const [vx, vy] = f(0, 1);
-  return maskOf((x, y) => (x - ox) * (vx - ox) + (y - oy) * (vy - oy) < 0);
+  const [vx, vy] = f(0, toLight(f));
+  return maskOf((x, y) => (x - ox) * (vx - ox) + (y - oy) * (vy - oy) > 0);
 };
 
 /**
@@ -326,7 +333,7 @@ function blade(c: Canvas, f: Frame, pts: readonly Pt[], from: number, to: number
   // The lit edge: the blade's pixels whose outer neighbour towards the light is ink.
   const lit = mat.ramp[mat.ramp.length - 1]!;
   const [ox, oy] = f(0, 0);
-  const [vx, vy] = f(0, -1);
+  const [vx, vy] = f(0, toLight(f));
   const sx = Math.sign(Math.round(vx - ox));
   const sy = Math.sign(Math.round(vy - oy));
   for (let y = 0; y < N; y++)
@@ -385,10 +392,10 @@ const DIAG = -45;
 
 export const WEAPON_ART: Readonly<Record<string, () => Uint8Array>> = {
   'Arming Sword': draw((c) => sword(c, { at: [10, 54], deg: DIAG, guard: 16, tip: 63, half: 4, halfTip: 3.2, guardHalf: 10, pommel: 3.8, wrap: true })),
-  // A two-hander seen close up at its hilt, the blade running off the icon: a long wrapped grip, a wheel pommel, and a wide
-  // crossguard with drooping quillons and a ricasso over the blade's root.
+  // A two-hander upright, seen close up at its hilt with the blade running down off the icon: a long wrapped grip, a wheel
+  // pommel, and a wide crossguard with quillons curving down to the blade and a ricasso at the blade's root.
   Longsword: draw((c) => {
-    const f = frame(9, 55, DIAG);
+    const f = frame(32, 8, 90);
     c.part(seg(f(3, 0), f(26, 0), 3.4), LEATHER, { shade: 'round', depth: 3 });
     for (let u = 6; u < 25; u += 3.2) c.line(f(u, -3.4), f(u + 1.6, 3.4), W[0]);
     c.part(circle(...f(0, 0), 6.2), GOLD, { shade: 'round', depth: 5 });
