@@ -152,7 +152,7 @@ export const MENU_CSS = `
 .lb-weapon { height: 2.8rem; padding: 0.2rem; border: var(--px) solid var(--panel-2); background: var(--panel); }
 .lb-weapon:hover { background: var(--line); }
 .lb-weapon[aria-pressed="true"] { border-color: var(--gold); background: #4a3a14; }
-.lb-weapon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lb-weapon svg { display: block; width: 100%; height: 100%; }
 .lb-weapon-line { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; font-size: 1.1rem; color: var(--muted); }
 .lb-weapon-name { color: var(--text); }
 .lb-weapon-stats { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.4rem; }
