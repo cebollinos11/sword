@@ -1,0 +1,232 @@
+{
+  "name": "Idle",
+  "duration": 2,
+  "loop": true,
+  "poseKeys": [
+    {
+      "time": 0.0,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.31,
+          "y": 1.2,
+          "z": 0.36
+        },
+        "rotation": {
+          "x": -99,
+          "y": 40,
+          "z": -30
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.17,
+          "y": 1.06,
+          "z": 0.38
+        },
+        "rotation": {
+          "x": -24.0,
+          "y": -10.0,
+          "z": 28
+        }
+      },
+      "torso": {
+        "twist": 14.0,
+        "lean": 3.0
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.92,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.12,
+        "z": 0.12
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.12
+      }
+    },
+    {
+      "time": 0.5,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.32,
+          "y": 1.193,
+          "z": 0.372
+        },
+        "rotation": {
+          "x": -101,
+          "y": 47,
+          "z": -43
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.158,
+          "y": 1.064,
+          "z": 0.365
+        },
+        "rotation": {
+          "x": -28.0,
+          "y": -14.0,
+          "z": 28
+        }
+      },
+      "torso": {
+        "twist": 16.0,
+        "lean": 3.8
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.903,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.12,
+        "z": 0.12
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.12
+      }
+    },
+    {
+      "time": 1.0,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.31,
+          "y": 1.185,
+          "z": 0.36
+        },
+        "rotation": {
+          "x": -110,
+          "y": 52,
+          "z": -58
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.146,
+          "y": 1.048,
+          "z": 0.35
+        },
+        "rotation": {
+          "x": -32.0,
+          "y": -10.0,
+          "z": 28
+        }
+      },
+      "torso": {
+        "twist": 14.0,
+        "lean": 4.5
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.886,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.12,
+        "z": 0.12
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.12
+      }
+    },
+    {
+      "time": 1.5,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.3,
+          "y": 1.193,
+          "z": 0.348
+        },
+        "rotation": {
+          "x": -108,
+          "y": 49,
+          "z": -51
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.158,
+          "y": 1.044,
+          "z": 0.365
+        },
+        "rotation": {
+          "x": -28.0,
+          "y": -6.0,
+          "z": 28
+        }
+      },
+      "torso": {
+        "twist": 12.0,
+        "lean": 3.8
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.903,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.12,
+        "z": 0.12
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.12
+      }
+    },
+    {
+      "time": 2.0,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.31,
+          "y": 1.2,
+          "z": 0.36
+        },
+        "rotation": {
+          "x": -99,
+          "y": 40,
+          "z": -30
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.17,
+          "y": 1.06,
+          "z": 0.38
+        },
+        "rotation": {
+          "x": -24.0,
+          "y": -10.0,
+          "z": 28
+        }
+      },
+      "torso": {
+        "twist": 14.0,
+        "lean": 3.0
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.92,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.12,
+        "z": 0.12
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.12
+      }
+    }
+  ]
+}

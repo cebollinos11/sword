@@ -4,7 +4,7 @@ import { createInitialState, createMatch, fighterPose, IDLE_INTENT, step, stepMa
 
 const tuning = loadTuningData();
 const weapon = Object.keys(tuning.weapons)[0]!;
-const timings = throwTimings(tuning, weapon);
+const timings = throwTimings(tuning, { weapon });
 
 const fresh = (weapons: readonly string[] = []): SimState => createInitialState(tuning, 1, undefined, weapons);
 const tick = (s: SimState, intent: Partial<Intent> = {}): SimState => step(s, [{ ...IDLE_INTENT, ...intent }], tuning);
@@ -193,6 +193,14 @@ describe('Throw Action', () => {
     expect(thrower(tick(walkedOff, { throw: true })).action.kind).not.toBe('Throw');
   });
 
+  it('can Jump while winding up, and the held Throw carries on in the air', () => {
+    let s = ticks(fresh(), 3, { throw: true, throwHeld: true });
+    expect(thrower(s).action.kind).toBe('Throw');
+    s = tick(s, { jump: true, throwHeld: true });
+    expect(thrower(s).air?.jumped).toBe(true);
+    expect(thrower(s).action.kind).toBe('Throw');
+  });
+
   it('is deterministic', () => {
     const a = runThrow(fresh(), { move: { x: 1, z: 0 }, face: 0.4 }).end;
     const b = runThrow(fresh(), { move: { x: 1, z: 0 }, face: 0.4 }).end;
@@ -204,7 +212,9 @@ describe('Throw: the off hand', () => {
   const leftHand = (s: SimState) => fighterPose(thrower(s), tuning).joints.leftHand;
   const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-  for (const name of Object.keys(tuning.weapons)) {
+  // A shield-bearer cannot Throw (docs/plans/sword-and-shield.md): shieldCosts.test.ts. A dual Weapon (the Twin Swords) fills the off
+  // hand: it never Throws (src/sim/twinSwords.test.ts).
+  for (const name of Object.keys(tuning.weapons).filter((w) => !tuning.weapons[w]!.shield && tuning.weapons[w]!.grip !== 'dual')) {
     it(`with the ${name} the left hand leaves its guard and comes back, and the sword hand stays near its guard`, () => {
       let s = ticks(fresh([name]), 30);
       const rest = leftHand(s);

@@ -5,6 +5,7 @@
  * Fighter's HP and the team score, and the last Fighter's fall cuts to the Final Blow Shot. A Run adds its Floor's Crowd and
  * party (`FloorScreen`) and its results screen.
  */
+import { floorOf } from '../sim/delver';
 import { inDuel, inventorySees, parseGeneratedName, runSeed, secondsToTicks, traitorOf, TICK_SECONDS, type MatchState, type SimState } from '../sim';
 import type { TuningData } from '../tuning';
 import { Vector3 } from 'three';
@@ -28,6 +29,7 @@ import { MatchAnnouncer } from './announcer';
 import { LoadingBar, WARM_UP_DETAIL } from './loadingBar';
 import { fighterBodies, fightCentre, lerpPosition } from './framing';
 import { FloorScreen } from './floorScreen';
+import { TraitorChoice } from './traitorChoice';
 import { tickEffects, type Frame, type LobbyView, type MatchScreen, type Shell } from './screen';
 
 /** How long the final result stays on screen before the Lobby returns (seconds, cosmetic). */
@@ -38,6 +40,9 @@ const RUN_RESULT_SECONDS = 6;
 const REMATCH_SECONDS = 5;
 /** How long a Duel's shader warm-up may take before its loading bar goes up (ms): shorter is done before anyone would notice. */
 const DUEL_BAR_DELAY_MS = 150;
+/** A Floor holding a prisoner: its banner's line under the Floor line (flashing 3 times, 1.5 s), and how long the banner stays. */
+const PRISONER_LINE = 'A prisoner is held on this floor';
+const PRISONER_BANNER_SECONDS = 4;
 
 /** How long a message waits on this page's main thread, for the online sessions' pongs (the CPU part of the ping). */
 const lag = () => mainThreadLag.estimate;
@@ -149,6 +154,11 @@ export class DuelScreen implements MatchScreen {
   private readonly warmed = new Set<string>();
   /** A Run's Floor: its Crowd, its party. Null in a Match of Duels. */
   private readonly floor: FloorScreen | null;
+  /** A Delver traitor's choice of what it comes back as, and the view of its next takeover (docs/plans/delver.md, Stage 8a); made on its first frame as one. */
+  private traitorChoice: TraitorChoice | null = null;
+  private readonly onKey = (e: KeyboardEvent): void => {
+    if (!e.repeat) this.traitorChoice?.key(e.code);
+  };
 
   constructor(
     private readonly shell: Shell,
@@ -163,6 +173,7 @@ export class DuelScreen implements MatchScreen {
   ) {
     this.kind = run ? 'floor' : 'duel';
     this.floor = run ? new FloorScreen(shell, tuning, names, driver) : null;
+    if (run) addEventListener('keydown', this.onKey);
   }
 
   start(state: MatchState | null): void {
@@ -243,6 +254,7 @@ export class DuelScreen implements MatchScreen {
         renderer.impacts.onTick(m.tick, m.duel);
       }
       const { camera } = tuning;
+      this.traitorChoice?.hide();
       firstPerson.reset();
       firstPerson.apply(renderer.camera, null, shot.centre, 0, 0);
       renderer.setFirstPerson(-1);
@@ -255,7 +267,14 @@ export class DuelScreen implements MatchScreen {
       const spectating = (fallen || waiting) && curr.duel.duel.status === 'Fighting';
       // In a Run, a watcher follows one living party Fighter, the next once it falls, orbiting it (turned with the mouse).
       const followed = floor ? floor.follow(spectating, curr, me) : -1;
-      if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
+      // A watching traitor: the cards to choose the enemy type it comes back as, then the Soldier it will take, marked, the camera on it.
+      if (traitor && !this.traitorChoice) this.traitorChoice = new TraitorChoice(shell.container, renderer.scene, (troop) => local.askTroop(troop), (prefab) => floor?.portrait(prefab), { open: () => hud.openMap(), close: () => hud.closeMap(), map: hud.map });
+      // A watching traitor picks the very Soldier it takes over next on the Floor Map.
+      if (traitor) hud.map.onSoldier = (soldier) => local.askSoldier(soldier);
+      const onTarget = this.traitorChoice?.update(matchTuning, before, curr, me, alpha, frozen ? 0 : elapsed, renderer.camera, yaw, renderer.collider) ?? false;
+      if (onTarget) {
+        // (The traitor's view placed the camera.)
+      } else if (followed >= 0) placeOrbitCamera(renderer.camera, tuning.camera, lerpPosition(before, curr.duel, followed, alpha), yaw, renderer.collider);
       // Fallen while the team fights on: orbit the fight instead of staring at the floor.
       else if (spectating && fallen) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha), yaw, renderer.collider);
       else if (spectating) placeOrbitCamera(renderer.camera, tuning.camera, fightCentre(before, curr.duel, alpha, 0), yaw, renderer.collider);
@@ -298,6 +317,10 @@ export class DuelScreen implements MatchScreen {
 
   leave(curr: MatchState): void {
     this.stopSteps();
+    removeEventListener('keydown', this.onKey);
+    this.traitorChoice?.dispose();
+    this.traitorChoice = null;
+    this.shell.hud.map.onSoldier = () => undefined;
     this.floor?.leave();
     this.warm?.drop();
     this.driver.close?.();
@@ -378,7 +401,11 @@ export class DuelScreen implements MatchScreen {
       } else if (e.type === 'DuelStart') {
         const seed = parseGeneratedName(match.arena)?.seed;
         if (delver) {
-          hud.announce(`Floor ${delver.floor} / ${delver.floors} · Run seed ${runSeed(match.config.arena)}`, 2.5);
+          // A Floor holding a Prisoner Hall (docs/plans/prisoner.md) says so under the Floor line, flashing, for longer.
+          const prisoner = Boolean(floorOf(this.tuning, match.duel.arena)?.plan.markers.prisoners?.length);
+          const floorLine = `Floor ${delver.floor} / ${delver.floors}`;
+          if (prisoner) hud.announce(floorLine, PRISONER_BANNER_SECONDS, PRISONER_LINE);
+          else hud.announce(floorLine, 2.5);
           this.aimAtDuelStart(match);
           continue;
         }

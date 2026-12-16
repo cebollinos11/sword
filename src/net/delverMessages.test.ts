@@ -34,8 +34,8 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 }
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 45', () => {
-    expect(PROTOCOL_VERSION).toBe(45);
+  it('is protocol 52', () => {
+    expect(PROTOCOL_VERSION).toBe(52);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -409,7 +409,7 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
   });
 
   describe("a Delver Run's traitors (Stage 8a)", () => {
-    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1 } } };
+    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1, lockSeconds: 0.5 } } };
     const traitorLineup: Lineup = [
       { team: 0, pilot: { kind: 'Player', player: 0 } },
       { team: 0, pilot: { kind: 'Player', player: 1 } },
@@ -433,6 +433,9 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
       const run = state.delver!;
       const records = run.traitors!;
       const withRecords = (r: unknown, mirror: unknown = r) => ({ ...state, delver: { ...run, traitors: r }, duel: { ...state.duel, delver: { ...state.duel.delver!, traitors: mirror } } });
+      // A Soldier it chose to take over next.
+      const chose = resync(withRecords([{ ...records[0]!, chosen: 3 }]), ai);
+      expect(parseNetMessage(chose)).toEqual(chose);
       for (const [name, bad] of [
         ['no records', withRecords(undefined)],
         ['two records for one traitor', withRecords([records[0], records[0]])],
@@ -440,6 +443,7 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
         ['a mirror that differs', withRecords(records, [{ ...records[0]!, kills: 3 }])],
         ['a broken count', withRecords([{ ...records[0]!, deaths: -1 }])],
         ['a broken Floor count', withRecords([{ ...records[0]!, floorDeaths: -1 }])],
+        ['a chosen Soldier of -1', withRecords([{ ...records[0]!, chosen: -1 }])],
         ['traitors outside a Gauntlet', { ...state, config: { ...state.config, format: 'Duels' } }],
         ['five traitors', { ...state, config: { ...state.config, traitors: [{}, {}, {}, {}, {}] } }],
       ] as const) {

@@ -346,3 +346,47 @@ describe("Match: a Fighter's own Mods in a Duel (a plain AI Seat's Slow Quirk; d
     expect(() => createMatch(tuning, { ...base, fighterMods: [null, { windUp: 1.35 } as unknown as Mods] })).toThrow(/must name every Mod/);
   });
 });
+
+describe("a Duel's Throwables (docs/plans/throwables.md, Stage 3)", () => {
+  const SPEAR = 'Throwing Spear';
+  const FUMA = 'Fuma Shuriken';
+
+  it('leaves a Match of Throwing Daggers as it always was', () => {
+    for (const throwables of [undefined, [], [null, null], ['Throwing Daggers', undefined]]) {
+      const m = createMatch(tuning, { bestOf: 3, throwables });
+      expect('throwables' in m.config).toBe(false);
+      expect(hashValue(m)).toBe(hashValue(createMatch(tuning, { bestOf: 3 })));
+    }
+  });
+
+  it('gives each Fighter its own Throwable, with a full count, at every Duel start', () => {
+    let m = createMatch(tuning, { arena: 'circle', bestOf: 3, distance: DISTANCE, interDuelTicks: 10, throwables: [SPEAR, FUMA] });
+    expect(m.config.throwables).toEqual([SPEAR, FUMA]);
+    const carried = (s: MatchState) => s.duel.fighters.map((f) => [f.throwable, f.daggers]);
+    const full = [
+      [SPEAR, tuning.throwables[SPEAR]!.count],
+      [FUMA, tuning.throwables[FUMA]!.count],
+    ];
+    expect(carried(m)).toEqual(full);
+    // Spend one, then win the Duel: the next starts full again.
+    m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f) => ({ ...f, daggers: 0 })) } };
+    m = winDuel(m, 0);
+    expect(m.duelNumber).toBe(2);
+    expect(carried(m)).toEqual(full);
+    // It survives a snapshot.
+    expect(hashValue(restore(snapshot(m)))).toBe(hashValue(m));
+  });
+
+  it('keeps a mixed Match: only the Fighter that picked another carries it', () => {
+    const m = createMatch(tuning, { bestOf: 1, teams: [0, 0, 1], throwables: [null, FUMA] });
+    expect(m.config.throwables).toEqual([null, FUMA, null]);
+    expect(m.duel.fighters.map((f) => f.throwable)).toEqual([undefined, FUMA, undefined]);
+    expect(m.duel.fighters[0]!.daggers).toBe(tuning.dagger.count);
+  });
+
+  it('refuses an unknown Throwable, and one picked outside Duels', () => {
+    expect(() => createMatch(tuning, { bestOf: 1, throwables: ['Boomerang'] })).toThrow(/Unknown Throwable/);
+    expect(() => createMatch(tuning, { bestOf: 1, throwables: [SPEAR, SPEAR, SPEAR] })).toThrow(/names 3 Fighters/);
+    expect(() => createMatch(tuning, { bestOf: 1, format: 'Battle', teams: [0], throwables: [SPEAR] })).toThrow(/Only Duels/);
+  });
+});

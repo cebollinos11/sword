@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { arenaOf, BONES, fighterPose, JOINT_NAMES, TICK_SECONDS, type BladeTransform, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, TICK_SECONDS, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Rarity, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
 import { piecesOfFall, severing, type Pieces } from './dismember';
 import { ragdollPose } from './ragdoll';
-import { sheathedBlade } from './sheathed';
+import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
 import { rarityTint } from './rarityColours';
@@ -14,7 +14,7 @@ import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
 import { bodyBloodShader, bodyBloodUniforms, restFrames, setBodyBlood, type BodyMark } from './bodyBlood';
 import { boneFrames, type BodyBone, type BoneFrame } from './bodyRig';
-import { setDitherFade } from './dither';
+import { ditherMaterials } from './dither';
 import { arenaTuning } from '../sim/delver';
 
 export const FIGHTER_COLOURS = [0xf1c40f, 0x2e86c1];
@@ -57,7 +57,7 @@ function boneRadius(a: JointName, b: JointName): number {
  * model whose bones follow the Skeleton, shown in place of the primitives once
  * it has loaded. Its Weapon is drawn to the Weapon's dimensions (a sword:
  * blade, crossguard, grip and pommel; a polearm: shaft, axe blade, spike and
- * back hook over the Head; a hammer: shaft and a rectangular head across the tip; a flail: shaft, chain and a spiked
+ * back hook over the Head; a hammer: shaft, iron langets and a forged octagonal head across the tip, flared and bevelled at its faces and banded; a flail: shaft, chain and a spiked
  * ball, the ball's centre on the Head's). It only reads poses.
  */
 /** The colour of a blow's flash on the body (`setStrike`): white-hot, a touch warm. */
@@ -74,6 +74,12 @@ export class FighterView {
   /** Whether the body is drawn at all (`bodyVisible`), and whether the model was last drawn in pieces. */
   private bodyOn = true;
   private inPieces = false;
+  /**
+   * How much of it shows (`setFade`): the whole view (`view`: the Weapon and shield read it) and the body (`body`: the view's share
+   * times its own, so the body can fade alone). Its materials read them once it has first faded (`fading`).
+   */
+  private readonly fade = { view: { value: 1 }, body: { value: 1 } };
+  private fading = false;
   private readonly built: SkeletonTuning;
   private readonly bones: { mesh: THREE.Mesh; a: JointName; b: JointName }[] = [];
   /** A severed bone's far half on the bare Skeleton (its stump to its second joint), one per severed bone, made as needed. */
@@ -86,11 +92,17 @@ export class FighterView {
   private readonly head: THREE.Mesh;
   private readonly headRadius: number;
   private readonly sword: SwordMeshes;
+  private readonly offSword: SwordMeshes;
   private readonly polearm: PolearmMeshes;
   private readonly hammer: HammerMeshes;
   private readonly staff: StaffMeshes;
-  private readonly dagger: DaggerMeshes;
+  private readonly dagger: CurvedMeshes;
+  /** The Twin Swords' scimitars: one in each hand. */
+  private readonly scimitar: CurvedMeshes;
+  private readonly offScimitar: CurvedMeshes;
   private readonly flail: FlailMeshes;
+  /** A Weapon's shield (`WeaponTuning.shield`), drawn with whatever Weapon has one; its face is painted in the Fighter's colour. */
+  private readonly shield: ShieldMeshes;
   /** Blood on the Weapon (`setBlood`): one mesh per mark, made as needed, sharing `bloodMaterial`. */
   private readonly bloodMeshes: THREE.Mesh[] = [];
   /** Made with the first mark (so a view that never bloodies draws no smear texture). */
@@ -178,6 +190,16 @@ export class FighterView {
       pommel: new THREE.Mesh(sphere, steel),
     };
     this.sword.group.add(this.sword.blade, this.sword.point, this.sword.crossguard, this.sword.grip, this.sword.pommel);
+    // A dual Weapon's (the Twin Swords') second sword, in the left hand.
+    this.offSword = {
+      group: new THREE.Group(),
+      blade: new THREE.Mesh(box, steel),
+      point: new THREE.Mesh(point, steel),
+      crossguard: new THREE.Mesh(box, dark),
+      grip: new THREE.Mesh(cylinder, dark),
+      pommel: new THREE.Mesh(sphere, steel),
+    };
+    this.offSword.group.add(this.offSword.blade, this.offSword.point, this.offSword.crossguard, this.offSword.grip, this.offSword.pommel);
     this.polearm = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
@@ -186,13 +208,18 @@ export class FighterView {
       spike: new THREE.Mesh(cone, steel),
     };
     this.polearm.group.add(this.polearm.shaft, this.polearm.axe, this.polearm.hook, this.polearm.spike);
+    const sledgeBands = sledgeBandsGeometry();
+    this.owned.push(sledgeBands, { dispose: () => this.hammer.head.geometry.dispose() });
     this.hammer = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
-      head: new THREE.Mesh(box, steel),
+      // Built for the Weapon's Head on the first `update` that draws a hammer (`placeHammer`).
+      head: new THREE.Mesh(new THREE.BufferGeometry(), steel),
+      headFor: -1,
+      bands: new THREE.Mesh(sledgeBands, dark),
       collar: new THREE.Mesh(cylinder, dark),
     };
-    this.hammer.group.add(this.hammer.shaft, this.hammer.head, this.hammer.collar);
+    this.hammer.group.add(this.hammer.shaft, this.hammer.head, this.hammer.bands, this.hammer.collar);
     this.staff = {
       group: new THREE.Group(),
       shaft: new THREE.Mesh(cylinder, wood),
@@ -200,14 +227,20 @@ export class FighterView {
       tipCap: new THREE.Mesh(cylinder, dark),
     };
     this.staff.group.add(this.staff.shaft, this.staff.buttCap, this.staff.tipCap);
-    this.dagger = {
-      group: new THREE.Group(),
-      blade: Array.from({ length: DAGGER_SEGMENTS }, (_, i) => new THREE.Mesh(i === DAGGER_SEGMENTS - 1 ? point : box, steel)),
-      guard: new THREE.Mesh(box, dark),
-      grip: new THREE.Mesh(cylinder, dark),
-      pommel: new THREE.Mesh(sphere, steel),
+    const curved = (c: CurvedBlade): CurvedMeshes => {
+      const m = {
+        group: new THREE.Group(),
+        blade: Array.from({ length: c.segments }, (_, i) => new THREE.Mesh(i === c.segments - 1 ? point : box, steel)),
+        guard: new THREE.Mesh(box, dark),
+        grip: new THREE.Mesh(cylinder, dark),
+        pommel: new THREE.Mesh(sphere, steel),
+      };
+      m.group.add(...m.blade, m.guard, m.grip, m.pommel);
+      return m;
     };
-    this.dagger.group.add(...this.dagger.blade, this.dagger.guard, this.dagger.grip, this.dagger.pommel);
+    this.dagger = curved(DAGGER);
+    this.scimitar = curved(SCIMITAR);
+    this.offScimitar = curved(SCIMITAR);
     // Drawn at 240 lines the links are a few pixels each and the ball a dozen across: the chain is one instanced draw and the ball
     // and its spikes one merged mesh, so a flail is four draws (shaft, cap, chain, ball), not two dozen.
     const link = new THREE.TorusGeometry(1, 0.28, 4, 6);
@@ -224,7 +257,15 @@ export class FighterView {
       ball: new THREE.Mesh(spikedBall, steel),
     };
     this.flail.group.add(this.flail.shaft, this.flail.cap, this.flail.links, this.flail.ball);
-    this.root.add(this.sword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.flail.group);
+    const paint = new THREE.MeshLambertMaterial({ color: colour, flatShading: true });
+    const disc = new THREE.CylinderGeometry(1, 1, 1, 24);
+    const rim = new THREE.TorusGeometry(1, SHIELD_RIM, 4, 24);
+    // The torus lies round z; the shield's own frame faces along y, as the disc's axis does.
+    rim.rotateX(Math.PI / 2);
+    this.owned.push(paint, disc, rim);
+    this.shield = { group: new THREE.Group(), face: new THREE.Mesh(disc, paint), rim: new THREE.Mesh(rim, dark), boss: new THREE.Mesh(sphere, steel) };
+    this.shield.group.add(this.shield.face, this.shield.rim, this.shield.boss);
+    this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
   }
 
   /** Free what this view made: the primitives' geometries and materials, a loaded model's own materials (its geometry and textures are the shared template's), and its pieces. */
@@ -265,10 +306,22 @@ export class FighterView {
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
   }
 
-  /** How much of it shows, 0 (none) to 1 (all): between them it is dithered (`dither.ts`), crossfading with a Soldier's impostor. */
-  setFade(fade: number): void {
-    if (fade >= 1 && this.root.userData.fade === undefined) return;
-    setDitherFade(this.root, fade);
+  /**
+   * How much of it shows, 0 (none) to 1 (all): between them it is dithered (`dither.ts`), crossfading with a Soldier's impostor.
+   * `body`: how much of its body shows besides (the player's own with the camera close in): the Weapon and shield stay as `fade` has them.
+   */
+  setFade(fade: number, body = 1): void {
+    if (fade >= 1 && body >= 1 && !this.fading) return;
+    this.fade.view.value = fade;
+    this.fade.body.value = fade * body;
+    this.fading = true;
+    this.ditherAll();
+  }
+
+  /** Have every material read its fade (`setFade`), the body's first, any made since included (a model loaded, a body cut). */
+  private ditherAll(): void {
+    for (const part of [this.skeleton, this.model?.root, this.cut?.body.root]) if (part) ditherMaterials(part, this.fade.body);
+    ditherMaterials(this.root, this.fade.view);
   }
 
   /** Tint the Weapon as Rarity `r` (steel's glow, and the staff's wood): from the next `update` too, as the look drawn may change. Cheap: nothing is allocated. */
@@ -321,7 +374,7 @@ export class FighterView {
       if (this.cut) this.cut.body.root.visible = this.bodyOn && this.inPieces;
       this.model.root.visible = this.bodyOn && !this.inPieces;
       if (cut) cut.pose(pieces!, pose.blade, size);
-      else this.model.rig.pose(p, pose.blade, size);
+      else this.model.rig.pose(p, pose.blade, size, pose.offBlade);
     }
     if ((weapon.look === 'staff') !== this.staffLook) {
       this.staffLook = !this.staffLook;
@@ -332,13 +385,21 @@ export class FighterView {
     this.hammer.group.visible = weapon.look === 'hammer';
     this.staff.group.visible = weapon.look === 'staff';
     this.dagger.group.visible = weapon.look === 'dagger';
+    this.scimitar.group.visible = weapon.look === 'scimitar';
     this.flail.group.visible = weapon.look === 'flail';
     if (weapon.look === 'polearm') placePolearm(this.polearm, pose.blade, weapon);
     else if (weapon.look === 'hammer') placeHammer(this.hammer, pose.blade, weapon);
     else if (weapon.look === 'staff') placeStaff(this.staff, pose.blade, weapon);
-    else if (weapon.look === 'dagger') placeDagger(this.dagger, pose.blade, weapon);
+    else if (weapon.look === 'dagger') placeCurved(this.dagger, DAGGER, pose.blade, weapon);
+    else if (weapon.look === 'scimitar') placeCurved(this.scimitar, SCIMITAR, pose.blade, weapon);
     else if (weapon.look === 'flail') placeFlail(this.flail, pose.blade, weapon, (pose as DrawnPose).flail);
     else placeSword(this.sword, pose.blade, weapon);
+    this.shield.group.visible = weapon.shield !== undefined;
+    if (weapon.shield) placeShield(this.shield, (pose as DrawnPose).shield ?? shieldFrame(p, weapon.shield));
+    this.offSword.group.visible = weapon.look === 'sword' && pose.offBlade !== undefined;
+    if (this.offSword.group.visible) placeSword(this.offSword, pose.offBlade!, weapon);
+    this.offScimitar.group.visible = weapon.look === 'scimitar' && pose.offBlade !== undefined;
+    if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
     // The shader bloodies a model's skin where it stands before its bones move it (the rest pose; in pieces, the pose it was
     // cut in), and the bare Skeleton's primitives where they are drawn.
@@ -359,7 +420,7 @@ export class FighterView {
     this.cut = { body, of: pieces, size };
     this.root.add(body.root);
     // Faded with the rest of the view, if it is fading.
-    if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+    if (this.fading) this.ditherAll();
     return body;
   }
 
@@ -391,7 +452,7 @@ export class FighterView {
       this.skeleton.add(mesh);
     }
     // Faded with the rest of the view, if it is fading.
-    if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+    if (this.fading) this.ditherAll();
     return this.caps[k]!;
   }
 
@@ -403,7 +464,7 @@ export class FighterView {
       this.bloodMaterial = bladeBloodMaterial();
       this.owned.push(this.bloodMaterial);
       // Faded with the rest of the view, if it is fading.
-      if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+      if (this.fading) this.ditherAll();
     }
     while (this.bloodMeshes.length < n) {
       const mesh = new THREE.Mesh(this.shapes.box, this.bloodMaterial);
@@ -450,14 +511,15 @@ export class FighterView {
         const l = Math.min(len + w.gripLength, markLength(m));
         mesh.geometry = this.shapes.box;
         placeInFrame(mesh, clampCentre(at, -w.gripLength, len, l), 0, [0.026 * proud * flipX, l * flipY, 0.026 * proud]);
-      } else if (w.look === 'dagger') {
+      } else if (w.look === 'dagger' || w.look === 'scimitar') {
         // On the curved blade: a smear at `at`, bent out with it and tilted along it.
-        const reach = Math.max(len - DAGGER_GUARD, 0.01);
+        const c = w.look === 'dagger' ? DAGGER : SCIMITAR;
+        const reach = Math.max(len - c.guard, 0.01);
         const l = Math.min(reach * 0.5, markLength(m));
-        const centre = clampCentre(at, DAGGER_GUARD, len, l);
+        const centre = clampCentre(at, c.guard, len, l);
         mesh.geometry = this.shapes.box;
-        placeInFrame(mesh, centre, daggerBend(len, centre), [0.012 * proud * flipX, l * flipY, daggerWidth(len, centre) * 1.02]);
-        mesh.quaternion.multiply(daggerTilt.setFromAxisAngle(tiltAxis, daggerSlope(len, centre)));
+        placeInFrame(mesh, centre, curvedBend(c, len, centre), [(c.thickness + 0.001) * proud * flipX, l * flipY, curvedWidth(c, len, centre) * 1.02]);
+        mesh.quaternion.multiply(curvedTilt.setFromAxisAngle(tiltAxis, curvedSlope(c, len, centre)));
       } else if (w.look === 'hammer') {
         const head = Math.max(w.head, 0.05);
         const l = head * (0.45 + 0.55 * m.strength);
@@ -565,6 +627,29 @@ export function fleshMaterial(): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ color: 0x8e0e14, emissive: 0x3a0000, flatShading: true });
 }
 
+interface ShieldMeshes {
+  readonly group: THREE.Group;
+  readonly face: THREE.Mesh;
+  readonly rim: THREE.Mesh;
+  readonly boss: THREE.Mesh;
+}
+
+/** The rim's tube, as a share of the shield's radius. */
+const SHIELD_RIM = 0.06;
+const shieldTurn = new THREE.Quaternion();
+const shieldNormal = new THREE.Vector3();
+
+/** A round shield on `frame`: a painted disc, an iron rim round it and a steel boss on its face. */
+function placeShield(m: ShieldMeshes, frame: ShieldFrame): void {
+  const { centre, normal, radius, thickness } = frame;
+  m.group.position.set(centre.x, centre.y, centre.z);
+  m.group.quaternion.copy(shieldTurn.setFromUnitVectors(UP, shieldNormal.set(normal.x, normal.y, normal.z)));
+  m.face.scale.set(radius, thickness, radius);
+  m.rim.scale.setScalar(radius);
+  m.boss.position.set(0, thickness / 2, 0);
+  m.boss.scale.set(radius * 0.25, radius * 0.18, radius * 0.25);
+}
+
 interface SwordMeshes {
   readonly group: THREE.Group;
   readonly blade: THREE.Mesh;
@@ -574,7 +659,8 @@ interface SwordMeshes {
   readonly pommel: THREE.Mesh;
 }
 
-interface DaggerMeshes {
+/** A curved-blade Weapon's meshes (the dagger, a scimitar). */
+interface CurvedMeshes {
   readonly group: THREE.Group;
   /** The curved blade's segments, guard to point; the last is the tapered point. */
   readonly blade: THREE.Mesh[];
@@ -602,8 +688,79 @@ interface StaffMeshes {
 interface HammerMeshes {
   readonly group: THREE.Group;
   readonly shaft: THREE.Mesh;
+  /** The forged head and the steel langets down either side of the shaft from it, one mesh (`sledgeHeadGeometry`). */
   readonly head: THREE.Mesh;
+  /** The Head (m) `head`'s geometry was built for: the langets are sized in metres, so a new Head builds it again. */
+  headFor: number;
+  /** The two iron bands round the head, one mesh (`sledgeBandsGeometry`). */
+  readonly bands: THREE.Mesh;
   readonly collar: THREE.Mesh;
+}
+
+/**
+ * A sledge head's cross-section (frame x, y) as shares of the head's size: at the eye (an octagon of radius 1.02, its flats 0.942 out)
+ * the head is the box the blood marks are drawn on, `head * 0.85` thick and `head` tall; the flared faces stand a little proud of it.
+ */
+const SLEDGE_SECTION: readonly [number, number] = [0.451, 0.531];
+/** Where along the head (frame z, as a share of the Head) the body ends, the flare ends and the bevelled face ends. */
+const SLEDGE_BODY = 0.78;
+const SLEDGE_FLARE = 1.02;
+const SLEDGE_FACE = 1.2;
+
+/** An octagonal frustum along z from `z0` to `z1`, its radius going from `r0` to `r1`, flats facing up and to the sides. */
+function octagonAlongZ(z0: number, z1: number, r0: number, r1: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, 8);
+  g.rotateY(Math.PI / 8);
+  g.rotateX(Math.PI / 2);
+  g.translate(0, 0, (z0 + z1) / 2);
+  return g;
+}
+
+/** Merge `parts` into one flat-shaded geometry, the octagons (`sectioned`) scaled to the head's cross-section first. */
+function mergedSledge(sectioned: THREE.BufferGeometry[], what: string, rest: THREE.BufferGeometry[] = []): THREE.BufferGeometry {
+  for (const g of sectioned) g.scale(SLEDGE_SECTION[0], SLEDGE_SECTION[1], 1);
+  const parts = [...sectioned, ...rest];
+  const merged = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+  for (const g of parts) g.dispose();
+  if (!merged) throw new Error(`Could not merge the sledge ${what}`);
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/** A langet (m): how far it runs down the shaft below the head as a share of the Head, how far it reaches up into the head, its thickness and width, and how far its centre stands off the shaft's axis (flush on the shaft's flats). */
+const LANGET_SHARE = 0.9;
+const LANGET_INTO = 0.01;
+const LANGET_SIZE: readonly [number, number] = [0.006, 0.026];
+const LANGET_SIDE = 0.0235;
+
+/**
+ * A sledge hammer's head as one geometry, centred on the head and the Head across (scale it by `head`): a forged octagonal body across
+ * the tip, its long axis along the edge, flaring out to a striking face at each end with a bevel round it, and a langet down each flat
+ * side of the shaft below it (sized in metres for this `head`, so one draw holds all the hammer's steel). The head fills the box the
+ * blood marks are drawn on.
+ */
+function sledgeHeadGeometry(head: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [octagonAlongZ(-SLEDGE_BODY, 0, 0.94, 1.02), octagonAlongZ(0, SLEDGE_BODY, 1.02, 0.94)];
+  for (const side of [1, -1]) {
+    const flare = octagonAlongZ(SLEDGE_BODY, SLEDGE_FLARE, 0.94, 1.12);
+    const bevel = octagonAlongZ(SLEDGE_FLARE, SLEDGE_FACE, 1.12, 0.88);
+    if (side < 0) for (const g of [flare, bevel]) g.rotateY(Math.PI);
+    parts.push(flare, bevel);
+  }
+  // The langets, in the head's units: from LANGET_INTO up inside the head's bottom down to LANGET_SHARE of the Head below it.
+  const reach = (LANGET_SHARE * head + LANGET_INTO) / head;
+  const langets = [1, -1].map((side) => {
+    const g = new THREE.BoxGeometry(LANGET_SIZE[0] / head, reach, LANGET_SIZE[1] / head);
+    g.translate((side * LANGET_SIDE) / head, -0.5 + LANGET_INTO / head - reach / 2, 0);
+    return g;
+  });
+  return mergedSledge(parts, 'head', langets);
+}
+
+/** The two iron bands round the sledge head where its body meets the flares, a little proud of it (scale it by `head`). */
+function sledgeBandsGeometry(): THREE.BufferGeometry {
+  const w = 0.09;
+  return mergedSledge([octagonAlongZ(SLEDGE_BODY - w - 0.04, SLEDGE_BODY - 0.04, 1.07, 1.07), octagonAlongZ(-SLEDGE_BODY + 0.04, -SLEDGE_BODY + w + 0.04, 1.07, 1.07)], 'bands');
 }
 
 interface FlailMeshes {
@@ -723,50 +880,73 @@ function placeSword(m: SwordMeshes, b: BladeTransform, w: WeaponTuning): void {
   placeInFrame(m.pommel, -w.gripLength, 0, [0.028, 0.028, 0.028]);
 }
 
-/** Where the dagger's guard sits, in front of the sword hand (m). */
-const DAGGER_GUARD = 0.04;
-/** How many boxes make up the curved blade. */
-const DAGGER_SEGMENTS = 5;
-/** How far (m) the blade has bent toward the edge side by its tip: a few cm, so the drawing stays close to the Blade Sweep. */
-const DAGGER_CURVE = 0.03;
-const daggerTilt = new THREE.Quaternion();
+/**
+ * A curved blade, drawn as `segments` boxes from the guard to the tip, each turned along the curve; the last is the tapered point.
+ * `curve` is how far (m) the blade has bent sideways by its tip, bending more toward the point: positive toward the edge side (its edge
+ * on the inside of the curve, as a sickle's), negative away from it (the dagger's and a scimitar's, the edge on the outside, the
+ * point sweeping back). A few cm, so the drawing stays close to the Blade Sweep, which is straight.
+ */
+interface CurvedBlade {
+  /** Where the guard sits, in front of the hand (m), and its size (frame x, y, z). */
+  readonly guard: number;
+  readonly guardSize: readonly [number, number, number];
+  readonly segments: number;
+  readonly curve: number;
+  /** The blade's width (m) at the guard, how much of it is gone by the tip, and how late it narrows (1: evenly; higher: near the point). */
+  readonly width: number;
+  readonly taper: number;
+  readonly taperPower: number;
+  /** The blade's thickness (m), flat side to flat side. */
+  readonly thickness: number;
+  /** The pommel's diameter (m). */
+  readonly pommel: number;
+}
+
+/** The dagger: a short blade that curves back away from its edge, as a scimitar's does, as it tapers evenly to the tip. */
+const DAGGER: CurvedBlade = { guard: 0.04, guardSize: [0.026, 0.02, 0.1], segments: 5, curve: -0.03, width: 0.036, taper: 0.85, taperPower: 1, thickness: 0.011, pommel: 0.026 };
+/** A scimitar (each of the Twin Swords): a long blade that sweeps back away from its edge, broad until it narrows near the point. */
+const SCIMITAR: CurvedBlade = { guard: 0.07, guardSize: [0.03, 0.025, 0.15], segments: 9, curve: -0.08, width: 0.042, taper: 0.8, taperPower: 3, thickness: 0.012, pommel: 0.028 };
+
+const curvedTilt = new THREE.Quaternion();
 const tiltAxis = new THREE.Vector3(1, 0, 0);
 
-/** The blade's sideways offset (m) at `along` the Weapon: nothing at the guard, `DAGGER_CURVE` at the tip `len`, bending more toward the point. */
-function daggerBend(len: number, along: number): number {
-  const t = Math.min(1, Math.max(0, (along - DAGGER_GUARD) / Math.max(len - DAGGER_GUARD, 0.01)));
-  return DAGGER_CURVE * t * t;
+/** How far along the blade `along` is, from the guard (0) to the tip `len` (1). */
+function curvedShare(c: CurvedBlade, len: number, along: number): number {
+  return Math.min(1, Math.max(0, (along - c.guard) / Math.max(len - c.guard, 0.01)));
 }
 
-/** The angle (radians) the blade has turned toward the edge side at `along`: the slope of `daggerBend`. */
-function daggerSlope(len: number, along: number): number {
-  const reach = Math.max(len - DAGGER_GUARD, 0.01);
-  const t = Math.min(1, Math.max(0, (along - DAGGER_GUARD) / reach));
-  return Math.atan((2 * DAGGER_CURVE * t) / reach);
+/** The blade's sideways offset (m, toward the edge side) at `along` the Weapon: nothing at the guard, `curve` at the tip `len`. */
+function curvedBend(c: CurvedBlade, len: number, along: number): number {
+  const t = curvedShare(c, len, along);
+  return c.curve * t * t;
 }
 
-/** The blade's width (m) at `along`: broad at the guard, tapering to the point. */
-function daggerWidth(len: number, along: number): number {
-  const t = Math.min(1, Math.max(0, (along - DAGGER_GUARD) / Math.max(len - DAGGER_GUARD, 0.01)));
-  return 0.036 * (1 - 0.85 * t);
+/** The angle (radians) the blade has turned toward the edge side at `along`: the slope of `curvedBend`. */
+function curvedSlope(c: CurvedBlade, len: number, along: number): number {
+  return Math.atan((2 * c.curve * curvedShare(c, len, along)) / Math.max(len - c.guard, 0.01));
 }
 
-/** A dagger: a short blade that curves toward the edge side as it tapers to the tip (`len`), a small guard, a grip and a pommel. */
-function placeDagger(m: DaggerMeshes, b: BladeTransform, w: WeaponTuning): void {
+/** The blade's width (m) at `along`: broad at the guard, narrowing toward the point. */
+function curvedWidth(c: CurvedBlade, len: number, along: number): number {
+  return c.width * (1 - c.taper * curvedShare(c, len, along) ** c.taperPower);
+}
+
+/** A curved-blade Weapon: the blade from the guard to the tip (`len`), a guard, a grip and a pommel. */
+function placeCurved(m: CurvedMeshes, c: CurvedBlade, b: BladeTransform, w: WeaponTuning): void {
   const len = weaponFrame(b);
-  const reach = Math.max(len - DAGGER_GUARD, 0.01);
-  const seg = reach / DAGGER_SEGMENTS;
+  const reach = Math.max(len - c.guard, 0.01);
+  const seg = reach / c.segments;
   m.blade.forEach((mesh, i) => {
-    const centre = DAGGER_GUARD + seg * (i + 0.5);
+    const centre = c.guard + seg * (i + 0.5);
     const last = i === m.blade.length - 1;
     // Each segment is as wide as the blade at its start; the last one is the point, closing on the tip.
-    placeInFrame(mesh, centre, daggerBend(len, centre), [0.011, seg * 1.12, daggerWidth(len, last ? centre - seg / 2 : centre)]);
-    mesh.quaternion.multiply(daggerTilt.setFromAxisAngle(tiltAxis, daggerSlope(len, centre)));
+    placeInFrame(mesh, centre, curvedBend(c, len, centre), [c.thickness, seg * 1.12, curvedWidth(c, len, last ? centre - seg / 2 : centre)]);
+    mesh.quaternion.multiply(curvedTilt.setFromAxisAngle(tiltAxis, curvedSlope(c, len, centre)));
   });
-  placeInFrame(m.guard, DAGGER_GUARD, 0, [0.026, 0.02, 0.1]);
-  const grip = w.gripLength + DAGGER_GUARD;
-  placeInFrame(m.grip, DAGGER_GUARD - grip / 2, 0, [0.016, grip, 0.016]);
-  placeInFrame(m.pommel, -w.gripLength, 0, [0.026, 0.026, 0.026]);
+  placeInFrame(m.guard, c.guard, 0, c.guardSize);
+  const grip = w.gripLength + c.guard;
+  placeInFrame(m.grip, c.guard - grip / 2, 0, [0.016, grip, 0.016]);
+  placeInFrame(m.pommel, -w.gripLength, 0, [c.pommel, c.pommel, c.pommel]);
 }
 
 function placePolearm(m: PolearmMeshes, b: BladeTransform, w: WeaponTuning): void {
@@ -793,11 +973,20 @@ function placeStaff(m: StaffMeshes, b: BladeTransform, w: WeaponTuning): void {
 
 function placeHammer(m: HammerMeshes, b: BladeTransform, w: WeaponTuning): void {
   const len = weaponFrame(b);
-  // The head is a steel block across the tip, its long side along the edge (the faces strike); the shaft runs into it.
+  // The head is forged steel across the tip, its long axis along the edge (the faces strike); the shaft runs into it, held by a
+  // langet down each flat side and an iron collar below them.
   const head = Math.max(w.head, 0.05);
-  placeInFrame(m.shaft, (len - w.gripLength) / 2, 0, [0.02, len + w.gripLength, 0.02]);
-  placeInFrame(m.head, len - head / 2, 0, [head * 0.85, head, head * 2.4]);
-  placeInFrame(m.collar, len - head - 0.04, 0, [0.026, 0.08, 0.026]);
+  // The shaft stops in the middle of the head: the head's top is below the tip, so running on to it would poke out through the top.
+  const top = len - head / 2;
+  placeInFrame(m.shaft, (top - w.gripLength) / 2, 0, [0.02, top + w.gripLength, 0.02]);
+  if (m.headFor !== head) {
+    m.head.geometry.dispose();
+    m.head.geometry = sledgeHeadGeometry(head);
+    m.headFor = head;
+  }
+  placeInFrame(m.head, len - head / 2, 0, [head, head, head]);
+  placeInFrame(m.bands, len - head / 2, 0, [head, head, head]);
+  placeInFrame(m.collar, len - head - LANGET_SHARE * head - 0.02, 0, [0.026, 0.05, 0.026]);
 }
 
 const linkTurn = new THREE.Quaternion();
@@ -857,7 +1046,8 @@ export function lerpPose(a: SkeletonPose, b: SkeletonPose, t: number): SkeletonP
   const l = (u: Vec3, v: Vec3): Vec3 => ({ x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t, z: u.z + (v.z - u.z) * t });
   const joints = {} as Record<JointName, Vec3>;
   for (const n of JOINT_NAMES) joints[n] = l(a.joints[n], b.joints[n]);
-  return { joints, blade: { hilt: l(a.blade.hilt, b.blade.hilt), tip: l(a.blade.tip, b.blade.tip), edge: l(a.blade.edge, b.blade.edge) } };
+  const blade = (u: BladeTransform, v: BladeTransform): BladeTransform => ({ hilt: l(u.hilt, v.hilt), tip: l(u.tip, v.tip), edge: l(u.edge, v.edge) });
+  return { joints, blade: blade(a.blade, b.blade), ...(a.offBlade && b.offBlade && { offBlade: blade(a.offBlade, b.offBlade) }) };
 }
 
 const sameVec = (a: Vec3, b: Vec3): boolean => a.x === b.x && a.y === b.y && a.z === b.z;
@@ -878,6 +1068,8 @@ export interface DrawnPose extends SkeletonPose {
   readonly pieces?: Pieces;
   /** With `pieces`: seconds of Duel time since the Death (its stumps gush for a while, `stumpPulses`). */
   readonly since?: number;
+  /** A shield drawn somewhere other than on the off forearm (on the back while Sheathed; laid out in a thumbnail). Absent: `shieldFrame` of the joints. */
+  readonly shield?: ShieldFrame;
   /** A Weapon drawn as a flail: its loose chain and ball where they are drawn (`flailChainOf`; absent: rigid, as the Simulation has it). */
   readonly flail?: FlailChain;
 }
@@ -903,19 +1095,25 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
     const fall = ragdollPose(fellIn, f.death, ticks * TICK_SECONDS, weapon, sized, arenaOf(arenaTuning(tuning, to.arena), to.arena), f.sheathed, severed);
     // A flail's ball hangs from the falling Weapon onto the floor, or stays on the back with it.
     const flail = weapon.look !== 'flail' ? undefined : f.sheathed ? sheathedFlail(fall.blade, weapon, fall.joints.chest) : flailChainOf(from, to, i, alpha, tuning, fall);
+    // A Sheathed shield stays on the back as it falls; a drawn one is on the falling forearm (`shieldFrame` of its joints).
+    const shield = f.sheathed && weapon.shield ? { shield: sheathedShield(fall, weapon.shield) } : {};
+    // A dual Weapon's off sword stays in the left hand as it falls, or in its slot.
+    const offBlade = weapon.grip !== 'dual' ? undefined : f.sheathed ? sheathedBlade(fall, weapon, true) : offSwordIn(fellIn, fall);
+    const off = offBlade && { offBlade };
     // Whole, or still whole before the Death's own Tick.
-    if (!fall.stumps) return flail ? { ...fall, flail } : fall;
+    if (!fall.stumps) return { ...fall, ...(flail ? { flail } : {}), ...off, ...shield };
     let pieces = piecesCache.get(fall);
     if (!pieces) {
       pieces = piecesOfFall(f.sheathed ? { ...fellIn, blade: sheathedBlade(fellIn, weapon) } : fellIn, fall, severed, sized);
       piecesCache.set(fall, pieces);
     }
-    return { ...fall, pieces, since: ticks * TICK_SECONDS, ...(flail ? { flail } : {}) };
+    return { ...fall, pieces, since: ticks * TICK_SECONDS, ...(flail ? { flail } : {}), ...off, ...shield };
   }
   const pose = lerpPose(fighterPose(from.fighters[i] ?? f, tuning), fighterPose(f, tuning), alpha);
   if (f.sheathed) {
-    const blade = sheathedBlade(pose, weapon);
-    return weapon.look === 'flail' ? { ...pose, blade, flail: sheathedFlail(blade, weapon, pose.joints.chest) } : { ...pose, blade };
+    // Its Weapon (and shield) in its slot.
+    const slotted = sheathedPose(pose, weapon);
+    return weapon.look === 'flail' ? { ...slotted, flail: sheathedFlail(slotted.blade, weapon, pose.joints.chest) } : slotted;
   }
   if (weapon.look !== 'flail') return pose;
   const flail = flailChainOf(from, to, i, alpha, tuning, pose);

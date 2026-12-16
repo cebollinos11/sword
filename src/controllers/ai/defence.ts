@@ -1,9 +1,9 @@
 /**
  * Defence: how it meets an enemy Attack (`planDefence`, `defend`: Block, Duck, Chamber, Outpace, Back, or a Soak while armoured), breaking a
- * held Wind-up (`breakHold`), Kicks (`answersKick`) and thrown daggers (`dodgeThrow`).
+ * held Wind-up (`breakHold`), Kicks (`answersKick`) and Throwables (`dodgeThrow`: a Block, or a sidestep from one only a shield Blocks).
  */
-import { type Action, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, type SimState, TICK_SECONDS } from '../../sim';
-import { attackDirection, weaponByName } from '../../tuning';
+import { type Action, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
 import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, aimedAt, blend, chance, circling, closeStep, pick, random, randomDirection, swingReach, unit } from './context';
@@ -12,6 +12,7 @@ import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
 import { startAttack } from './attack';
 import { ballBand, readSpin, spinUnder } from './spin';
+import { raiseTicks, shieldOf } from './shield';
 
 /** Its own Wind-up Releasing at least this many Ticks before an attacker's is clearly ahead (`pressAhead`): it swings on. */
 const PRESS_AHEAD_LEAD = 10;
@@ -68,9 +69,10 @@ export function answersKick(ctx: AiContext, kicker: number): boolean {
 }
 
 /**
- * An enemy Throw aimed at it, or its dagger still on its way: turn to the thrower and Block. Whether it
- * does is rolled once per throw (`mistakeRate` says no). A Block already up from before the dagger left the hand does
- * not stop it, so once the dagger is out it lets that go for a Tick and raises it again. Null when there is nothing to Block.
+ * An enemy Throw aimed at it, or its Throwable still on its way: turn to the thrower and Block, or, against one only a shield Blocks (a
+ * Spear or a Fuma: `shieldOnly`) and no shield of its own, sidestep out of its path (`sidestep`): it never Blocks one of those without a
+ * shield. Whether it answers at all is rolled once per throw (`defendRate`; `mistakeRate` says no). A Block already up from before the
+ * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer.
  */
 export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent): Intent | null {
   const { throwRange } = ctx.tuning.ai;
@@ -78,7 +80,10 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
   const aimedThrow = aimed && isThrowThreat(aimed.o.action) ? aimed.o.action : null;
   if (aimed && aimedThrow && (ctx.memory.throwPlan?.thrower !== aimed.i || ctx.memory.throwPlan.startTick !== aimedThrow.startTick)) {
     // Whether it defends at all (`defendRate`, drawing nothing at 1), then whether it errs.
-    ctx.memory.throwPlan = { thrower: aimed.i, startTick: aimedThrow.startTick, react: chance(ctx, ctx.skill.defendRate) && !chance(ctx, ctx.skill.mistakeRate) };
+    const react = chance(ctx, ctx.skill.defendRate) && !chance(ctx, ctx.skill.mistakeRate);
+    // One it cannot Block (the thrower's kind, as anyone can see it in the hand): the side it will step to.
+    const dodges = react && throwableTuning(ctx.tuning, aimed.o.throwable).shieldOnly && shieldOf(ctx, self) === undefined;
+    ctx.memory.throwPlan = { thrower: aimed.i, startTick: aimedThrow.startTick, react, ...(dodges && { side: dodgeSide(ctx, self, aimed.o) }) };
   }
   const plan = ctx.memory.throwPlan;
   if (!plan?.react) return null;
@@ -86,13 +91,75 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
     (d) => d.owner === plan.thrower && d.thrownAt >= plan.startTick && (self.position.x - d.position.x) * d.velocity.x + (self.position.z - d.position.z) * d.velocity.z > 0,
   );
   const onItsWay = coming !== undefined;
-  const aimedNow = aimed !== undefined && aimed.i === plan.thrower && aimedThrow?.startTick === plan.startTick;
   const thrower = enemies.find((e) => e.i === plan.thrower);
+  // Its Throw still coming: a sidestep keeps on even once the thrower's aim is seen off it (it may yet turn to lead it).
+  const throwing = thrower !== undefined && isThrowThreat(thrower.o.action) && thrower.o.action.startTick === plan.startTick;
+  const aimedNow = plan.side !== undefined ? throwing : aimed !== undefined && aimed.i === plan.thrower && aimedThrow?.startTick === plan.startTick;
   if (!thrower || !(onItsWay || aimedNow)) return null;
   const own = self.action;
   const base = aimAt(thrower.o, thrower.flat);
+  if (plan.side !== undefined) return sidestep(ctx, state, self, thrower, plan.side, coming, base);
   if (own.kind === 'Block' && coming && state.tick - own.age < coming.thrownAt) return base;
   return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
+}
+
+/** Against a Throwable it cannot Block, it starts its sidestep once the thrower's Release is at most this many Ticks off (as it reads the Wind-up). */
+const DODGE_LEAD = 18;
+
+/** Off a Throwable's path by less than this (m), it keeps to the side it planned rather than read which side of the path it is on. */
+const DODGE_EDGE = 0.1;
+
+/**
+ * The side it plans to sidestep a Throwable it cannot Block (1 its right as it faces `thrower`, -1 its left): the side of the thrower's
+ * aim line it already stands on, or, standing on it, the side it circles.
+ */
+function dodgeSide(ctx: AiContext, self: FighterState, thrower: Sighting): 1 | -1 {
+  const toward = unit({ x: thrower.position.x - self.position.x, z: thrower.position.z - self.position.z });
+  const off = lineSide(self.position, thrower.position, { x: Math.sin(thrower.facing), z: Math.cos(thrower.facing) }, toward);
+  return Math.abs(off) > DODGE_EDGE ? (off > 0 ? 1 : -1) : ctx.memory.strafe.sign >= 0 ? 1 : -1;
+}
+
+/**
+ * How far (m) `at` stands off the line through `from` along `along`, measured across `toward` (positive to the right of one facing along
+ * `toward`: right = (-toward.z, toward.x), as `blend` steps).
+ */
+function lineSide(at: Vec2, from: Vec2, along: Vec2, toward: Vec2): number {
+  const a = unit(along);
+  const wx = at.x - from.x;
+  const wz = at.z - from.z;
+  const k = wx * a.x + wz * a.z;
+  return (wx - a.x * k) * -toward.z + (wz - a.z * k) * toward.x;
+}
+
+/**
+ * Sidestepping a Throwable it cannot Block, facing the thrower: a juke. From DODGE_LEAD Ticks before the Release it reads coming, it walks
+ * across the line to `side`; from the Release (as it reads it) it cuts back the other way, off the line a thrower leading its walk aims at;
+ * once it has seen the Throwable out (Reaction Time after it left the hand), away from the side of its path it stands on (the way it is
+ * already going while it stands on the path). It raises no Block (none stops it). Before all that, Idle, it holds its ground rather than
+ * walk in (the nearer it stands, the shorter the flight it has to clear), unless it can close and land a blow first (`closesFirst`): it
+ * then carries on (null), as it does in any other Action.
+ */
+function sidestep(ctx: AiContext, state: SimState, self: FighterState, thrower: Enemy, side: 1 | -1, coming: DaggerState | undefined, base: Intent): Intent | null {
+  const action = thrower.o.action;
+  const left = action.kind === 'Throw' && action.phase === 'Wind-up' ? throwTimings(ctx.tuning, state.fighters[thrower.i]!).windUpEnd - thrower.o.motionTick - ctx.reactionTicks : 0;
+  if (left > DODGE_LEAD) return closesFirst(ctx, self, thrower.flat, left) || self.action.kind !== 'Idle' ? null : { ...base, move: ZERO };
+  const toward = unit({ x: thrower.o.position.x - self.position.x, z: thrower.o.position.z - self.position.z });
+  let dir = left > 0 ? side : -side;
+  if (coming !== undefined && state.tick - coming.thrownAt >= ctx.reactionTicks) {
+    const off = lineSide(self.position, coming.position, { x: coming.velocity.x, z: coming.velocity.z }, toward);
+    if (Math.abs(off) > DODGE_EDGE) dir = off > 0 ? 1 : -1;
+  }
+  // No Block: let one go that is up (a shield-less Block only slows it).
+  return { ...base, move: self.air ? ZERO : safeMove(ctx, state, self, blend(toward, 0, dir)) };
+}
+
+/**
+ * Whether, `dist` from a thrower whose Release it reads `left` Ticks off, it stands in its swing reach, or could walk into it and Release a
+ * blow before its juke would have to start (DODGE_LEAD before that Release). Further, walking in only shortens the flight it must clear.
+ */
+function closesFirst(ctx: AiContext, self: FighterState, dist: number, left: number): boolean {
+  const walk = Math.ceil(Math.max(0, dist - swingReach(ctx, self)) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS));
+  return walk === 0 || Math.max(ownTimings(ctx, self, 'Overhead').windUpEnd, walk) + DODGE_LEAD <= left;
 }
 
 /**
@@ -101,17 +168,18 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
  */
 function backOut(ctx: AiContext, state: SimState, self: FighterState, seen: Sighting, flat: number, base: Intent, meets: Direction): Intent {
   const own = self.action;
+  const shield = shieldOf(ctx, self) !== undefined;
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   const theirReach = ballBand(ctx, seen, atk.direction).hi;
   const out = SPIN_OUT * (seen.size?.height ?? 1);
   // Its Block stays up until it stands clear of the ball's edge (which the measured band only roughly gives).
   const inReach = flat <= theirReach + out;
-  if (atk.phase === 'Release') return inReach ? guard(own, base, meets) : base;
+  if (atk.phase === 'Release') return inReach ? guard(own, base, meets, shield) : base;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   const radial = Math.max(-1, Math.min(0, (flat - theirReach - 2 * out) * 2.5));
   const move = radial > -0.15 ? ZERO : safeMove(ctx, state, self, { x: toward.x * radial, z: toward.z * radial });
   // In its reach, or with a Wind-up of its own that would Release at nothing out there: its Block (a Block Feint) up.
-  if (inReach || (own.kind === 'Attack' && own.phase === 'Wind-up')) return { ...guard(own, base, meets), move: own.kind === 'Block' && own.direction !== meets ? ZERO : move };
+  if (inReach || (own.kind === 'Attack' && own.phase === 'Wind-up')) return { ...guard(own, base, meets, shield), move: otherBlock(own, meets, shield) ? ZERO : move };
   return { ...base, move: own.kind === 'Block' ? ZERO : move };
 }
 
@@ -147,6 +215,7 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
   }
   if (atk.charge !== undefined) readSpin(ctx, state, self, seen, flat, meets, team);
   const own = self.action;
+  const shield = shieldOf(ctx, self) !== undefined;
   const broken = ctx.memory.defencePlan!.kind === 'Back' ? null : breakHold(ctx, state, self, seen, flat, base, meets);
   if (broken) return broken;
   let plan = ctx.memory.defencePlan!;
@@ -175,23 +244,30 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
       break;
     }
     case 'Block':
-      // A late Block (a human mistake): not raised yet.
-      if (plan.raiseAt !== undefined && state.tick < plan.raiseAt && !(own.kind === 'Block' && own.direction === plan.direction)) return base;
+      // A late Block (a human mistake, or a shield's timing mistake: `planDefence`): not raised yet.
+      if (plan.raiseAt !== undefined && state.tick < plan.raiseAt && !(own.kind === 'Block' && (shield || own.direction === plan.direction))) return base;
       break;
   }
-  const guarded = guard(own, base, plan.direction);
+  const guarded = guard(own, base, plan.direction, shield);
   // Its Block up as it means it: it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
   const side = circling(ctx) * BLOCK_SIDESTEP * closeStep(ctx, team !== null);
-  if (own.kind !== 'Block' || own.direction !== plan.direction || self.air || side === 0) return guarded;
+  if (own.kind !== 'Block' || otherBlock(own, plan.direction, shield) || self.air || side === 0) return guarded;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   return { ...guarded, move: safeMove(ctx, state, self, blend(toward, 0, side)) };
 }
 
-/** Raise (or keep) a Block in `direction`: a Block's Direction is fixed on press, so one in another Direction is dropped for a Tick first. Mid-Wind-up, pressing block Feints into the Block. */
-function guard(own: Action, base: Intent, direction: Direction): Intent {
+/**
+ * Raise (or keep) a Block in `direction`: a Block's Direction is fixed on press, so one in another Direction is dropped for a Tick first. Mid-Wind-up,
+ * pressing block Feints into the Block. A `shield` Block guards every Direction: it keeps whichever it holds (dropping it would start the raise over).
+ */
+function guard(own: Action, base: Intent, direction: Direction, shield: boolean): Intent {
+  if (own.kind === 'Block' && shield) return { ...base, block: true, direction: own.direction };
   if (own.kind === 'Block' && own.direction !== direction) return base;
   return { ...base, block: true, direction };
 }
+
+/** Whether `own` is a Block other than one in `direction` (one it would drop to raise that): never a `shield` Block, which guards every Direction. */
+const otherBlock = (own: Action, direction: Direction, shield: boolean): boolean => own.kind === 'Block' && own.direction !== direction && !shield;
 
 /** Whether `o` is seen looking down far enough that its Left or Right would hit a Crouch (`ai.duckMaxPitch`). */
 function lowLook(ctx: AiContext, o: Sighting): boolean {
@@ -217,6 +293,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   if (!plan.holdBreak) plan = ctx.memory.defencePlan = { ...plan, holdBreak: { go: chance(ctx, ctx.skill.holdBreak), at: state.tick } };
   if (!plan.holdBreak!.go) return null;
   const own = self.action;
+  const shield = shieldOf(ctx, self) !== undefined;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   // Walking after it while holding: let it come on under its Block, and Kick it once in range (a mover is knocked
   // down), letting the Block go for a Tick first.
@@ -229,7 +306,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
       if (own.kind === 'Idle') return { ...base, kick: true };
       if (own.kind === 'Block') return base;
     }
-    return guard(own, base, meets);
+    return guard(own, base, meets, shield);
   }
   const k = state.tick - plan.holdBreak!.at;
   const baiting = k >= BAIT_FIRST && Math.floor((k - BAIT_FIRST) / BAIT_HALF) % 2 === 0;
@@ -237,7 +314,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   const radial = Math.max(-1, Math.min(1, (flat - spacing) * 2.5));
   const move = Math.abs(radial) < 0.15 ? ZERO : safeMove(ctx, state, self, { x: toward.x * radial, z: toward.z * radial });
   // Its Block up while in its reach; out of it, Idle, ready to punish.
-  if (flat <= theirReach + 0.1 || baiting) return { ...guard(own, base, meets), move: own.kind === 'Block' && own.direction !== meets ? ZERO : move };
+  if (flat <= theirReach + 0.1 || baiting) return { ...guard(own, base, meets, shield), move: otherBlock(own, meets, shield) ? ZERO : move };
   return { ...base, move: own.kind === 'Block' ? ZERO : move };
 }
 
@@ -262,7 +339,10 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
   // A human mistake (`humanMistakes`): likelier while shaken; usually a late Block, else one beside the right Direction.
   const human = chance(ctx, ctx.skill.humanMistakes);
   const rate = human && state.tick < ctx.memory.shaken ? Math.min(1, ctx.skill.mistakeRate * LAPSE) : ctx.skill.mistakeRate;
+  const shield = shieldOf(ctx, self);
   if (random(ctx) < rate) {
+    // With a shield no Direction can be wrong: its mistake is the timing, a shield raised too late to count against this blow.
+    if (shield) return { ...plan('Block'), raiseAt: lateShield(ctx, state, seen, raiseTicks(shield)) };
     if (!human) return plan('Block', randomDirection(ctx, meets));
     if (random(ctx) < LATE_SHARE) return { ...plan('Block'), raiseAt: state.tick + LATE_MIN + Math.floor(random(ctx) * (LATE_SPREAD + 1)) };
     return plan('Block', pick(ctx, BESIDE[meets]));
@@ -278,19 +358,34 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
     if (lead >= PRESS_AHEAD_LEAD && chance(ctx, ctx.skill.pressAhead)) return plan('Outpace');
     if (lead > 6 && chance(ctx, ctx.skill.preempt)) return plan('Outpace');
   }
-  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && chance(ctx, ctx.skill.duckRate)) {
+  // A shield guards a Left or Right already: it never Ducks one.
+  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && !shield && chance(ctx, ctx.skill.duckRate)) {
     // Reading the look: never Duck a swing seen coming low (it would hit the Crouch).
     if (!chance(ctx, ctx.skill.lowSwingRead)) return plan('Duck');
     return lowLook(ctx, seen) ? { ...plan('Block'), reads: true } : { ...plan('Duck'), reads: true };
   }
   // Sheathed, its press would only Draw: no Chamber. Nor in a Direction its Weapon lacks (a Flail against a Thrust): the press would Attack Overhead.
-  const canChamber = attackDirection(weaponByName(ctx.tuning, self.weapon), meets) === meets;
+  // A shield-bearer never Chambers (its Attack goes on as a Trade or a Hit).
+  const canChamber = !shield && attackDirection(weaponByName(ctx.tuning, self.weapon), meets) === meets;
   if (atk.phase === 'Wind-up' && seen.motionTick < theirs.windUpEnd && own.kind === 'Idle' && !self.air && !self.sheathed && swings && canChamber && ctx.skill.chamberRate > 0) {
     // Their first Release Tick is seen.tick + (windUpEnd + 1 - motionTick); press so the Chamber lands CHAMBER_AT Ticks into it.
     const pressAt = state.tick - ctx.reactionTicks + theirs.windUpEnd + CHAMBER_AT - 1 - seen.motionTick;
     if (pressAt > state.tick && chance(ctx, ctx.skill.chamberRate)) return plan('Chamber', meets, Math.max(state.tick + 1, pressAt + chamberSlop(ctx)));
   }
   return plan('Block');
+}
+
+/**
+ * A shield's timing mistake: the Tick it (re)raises its shield, late against the Attack `seen` winds up, so that it has been held fewer
+ * than `raise` Ticks (`shield.raiseSeconds`) when the blade arrives, as near as it can tell: a third of the way into the Release, when the
+ * attacker lets go as soon as it can. Anywhere from `raise` Ticks short of that to the moment itself (rolled).
+ */
+function lateShield(ctx: AiContext, state: SimState, seen: Sighting, raise: number): number {
+  const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
+  const { windUpEnd, releaseEnd } = seenTimings(ctx, seen, atk.direction);
+  const release = atk.phase === 'Wind-up' ? Math.max(0, windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
+  const contact = release + Math.ceil((releaseEnd - windUpEnd) / 3);
+  return state.tick + Math.max(1, contact - raise + 1 + Math.floor(random(ctx) * raise));
 }
 
 /** The Chamber timing error (`CHAMBER_SLOP`) for a Chamber just planned, in Ticks: draws only when it can be a whole Tick. */

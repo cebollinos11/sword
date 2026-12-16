@@ -1,4 +1,5 @@
 import { BATTLE_HUD_CSS } from './battleHud';
+import { TROOP_CHOICE_CSS } from './troopChoice';
 import { PLAYER_TAGS_CSS } from './playerTags';
 import { DAMAGE_NUMBERS_CSS } from './damageNumbers';
 import { SPOTTED_MARKS_CSS } from './spottedMarks';
@@ -37,7 +38,15 @@ const CSS = `
 .hud-side-1 .hud-hp { transform: scaleX(-1); }
 .hud-daggers { flex: 0 0 100%; display: flex; align-items: center; gap: 0.2rem; margin-top: calc(var(--px) * 2); padding-left: 5rem; box-sizing: border-box; height: 0.8rem; }
 .hud-dagger { width: 0.3rem; height: 0.75rem; background: #e8ecf0; box-shadow: inset calc(var(--px) * -1) 0 0 #9aa4ae; clip-path: polygon(50% 0, 100% 70%, 100% 100%, 0 100%, 0 70%); }
+.hud-dagger.spear { width: 0.22rem; height: 0.8rem; background: linear-gradient(#e8ecf0 0 28%, #8a5a35 28%); box-shadow: none; clip-path: polygon(50% 0, 100% 22%, 75% 28%, 75% 100%, 25% 100%, 25% 28%, 0 22%); }
+.hud-dagger.fuma { width: 0.75rem; height: 0.75rem; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
 .hud-dagger.spent { opacity: 0.2; }
+.hud-dagger.gained { animation: hud-gained 0.3s steps(3, end); }
+@keyframes hud-gained { 0% { transform: scale(1.8); filter: brightness(2); } 100% { transform: scale(1); filter: none; } }
+.hud-kills { display: none; align-items: center; gap: var(--px); margin-left: 0.35rem; }
+.hud-kills.visible { display: flex; }
+.hud-kill { width: calc(var(--px) * 2); height: calc(var(--px) * 2); background: #e8ecf0; opacity: 0.2; }
+.hud-kill.lit { opacity: 1; }
 .hud-slow { margin-left: 0.4rem; font-size: 0.91rem; line-height: 1; font-weight: 700; color: #ffb060; text-shadow: var(--px) var(--px) 0 #000; opacity: 0; transition: opacity 150ms steps(4, end); }
 .hud-slow.visible { opacity: 1; }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
@@ -50,6 +59,9 @@ const CSS = `
 .hud-banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 #000; opacity: 0; transition: opacity 250ms steps(3, end); }
 .hud-banner.visible { opacity: 1; }
+/* A line under the banner (a Floor's prisoner): flashes 3 times, then stays as long as the banner. */
+.hud-banner-flash { margin-top: 0.4em; font-size: 1.1rem; color: #ffd76a; animation: hud-banner-flash 0.5s linear 3; }
+@keyframes hud-banner-flash { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
 .hud-bar.refill { box-shadow: 0 0 0 var(--px) #fff; border-color: #fff; }
 .hud-bar.refill .hud-fill { transition: none steps(4, end); }
 .hud-results { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 16rem; padding: 1.2rem 1.6rem;
@@ -154,6 +166,6 @@ export function ensurePlayStyles(): void {
   if (injected) return;
   injected = true;
   const style = document.createElement('style');
-  style.textContent = PIXEL_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + RARITY_CSS;
+  style.textContent = PIXEL_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + TROOP_CHOICE_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + RARITY_CSS;
   document.head.append(style);
 }

@@ -7,7 +7,7 @@
  * a channel no key sets stays at the rest pose. A channel a key links to the
  * guard ("idle") takes the guard's value there.
  */
-import { guardKey, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type Motion, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
+import { guardKey, weaponByName, weaponMotion, type BodyTarget, type Ease, type FootPlant, type HandTarget, type HipTarget, type Motion, type OffHandTarget, type PoseKey, type SkeletonTuning, type TorsoTarget, type TuningData, type WeaponTempo } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import type { MotionPlayback } from './state';
 import { authoredSeconds, motionTempo, unshiftedTick } from './tempo';
@@ -16,9 +16,11 @@ import { arcLerp, lerp, vec3, type Vec3 } from './vec';
 /** Every channel resolved: the targets IK solves the Skeleton to reach. */
 export interface PoseTargets {
   readonly rightHand: HandTarget;
-  readonly leftHand: { readonly position: Vec3 };
+  /** The off hand: its rotation only where the Motion or the guard sets one (a dual Weapon's off sword: see `OffHandTarget`). */
+  readonly leftHand: OffHandTarget;
   readonly torso: TorsoTarget;
-  readonly hip: Vec3;
+  /** The pelvis, and its turn where a Motion sets one (see `HipTarget`). */
+  readonly hip: HipTarget;
   readonly leftFoot: FootPlant;
   readonly rightFoot: FootPlant;
   /** The right ankle (Fighter-local, y up) while the Motion owns that foot (a Kick); absent when the Gait has it. */
@@ -65,9 +67,15 @@ const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t:
     position: lerp(a.position, b.position, t),
     rotation: lerp(a.rotation, b.rotation, t),
   }),
-  leftHand: (a: { position: Vec3 }, b: { position: Vec3 }, t: number) => ({ position: lerp(a.position, b.position, t) }),
+  leftHand: (a: OffHandTarget, b: OffHandTarget, t: number): OffHandTarget => {
+    const rotation = a.rotation && b.rotation ? lerp(a.rotation, b.rotation, t) : (b.rotation ?? a.rotation);
+    return rotation ? { position: lerp(a.position, b.position, t), rotation } : { position: lerp(a.position, b.position, t) };
+  },
   torso: (a: TorsoTarget, b: TorsoTarget, t: number): TorsoTarget => ({ twist: num(a.twist, b.twist, t), lean: num(a.lean, b.lean, t) }),
-  hip: (a: Vec3, b: Vec3, t: number): Vec3 => lerp(a, b, t),
+  hip: (a: HipTarget, b: HipTarget, t: number): HipTarget => {
+    const at = lerp(a, b, t);
+    return a.twist === undefined && b.twist === undefined ? at : { ...at, twist: num(a.twist ?? 0, b.twist ?? 0, t) };
+  },
   leftFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
   rightFoot: (a: FootPlant, b: FootPlant, t: number): FootPlant => ({ x: num(a.x, b.x, t), z: num(a.z, b.z, t) }),
   kickFoot: (a: Vec3, b: Vec3, t: number): Vec3 => lerp(a, b, t),
@@ -88,7 +96,16 @@ const chest = (s: SkeletonTuning): Vec3 => vec3(0, s.pelvisHeight + s.spine, 0);
 /** The value Pose Key `k` gives `channel`: its own, the guard's where it links the channel to it, or undefined if it sets neither. */
 function keyValue<C extends keyof PoseTargets>(k: PoseKey, channel: C, guard: PoseKey | undefined): PoseTargets[C] | undefined {
   const own = k.idle?.includes(channel) ? guard : k;
-  return own?.[channel] as PoseTargets[C] | undefined;
+  const v = own?.[channel] as PoseTargets[C] | undefined;
+  // An off hand with no rotation of its own holds its sword as the guard does, where the guard holds one (a dual Weapon's).
+  if (channel === 'leftHand' && v) return withGuardRotation(v as OffHandTarget, guard) as PoseTargets[C];
+  return v;
+}
+
+/** The off hand `h`, with the guard's off-hand rotation if it has none and the guard has one. */
+function withGuardRotation(h: OffHandTarget, guard: PoseKey | undefined): OffHandTarget {
+  const rotation = guard?.leftHand?.rotation;
+  return h.rotation || !rotation ? h : { position: h.position, rotation };
 }
 
 function sampleChannel<C extends keyof PoseTargets>(
@@ -133,7 +150,7 @@ export function sampleMotion(motion: Motion, time: number, skeleton: SkeletonTun
   const k = motion.poseKeys;
   return {
     rightHand: sampleChannel(k, 'rightHand', time, rest.rightHand, guard, skeleton),
-    leftHand: sampleChannel(k, 'leftHand', time, rest.leftHand, guard, skeleton),
+    leftHand: sampleChannel(k, 'leftHand', time, withGuardRotation(rest.leftHand, guard), guard, skeleton),
     torso: sampleChannel(k, 'torso', time, rest.torso, guard, skeleton),
     hip: sampleChannel(k, 'hip', time, rest.hip, guard, skeleton),
     leftFoot: sampleChannel(k, 'leftFoot', time, rest.leftFoot, guard, skeleton),
@@ -179,7 +196,7 @@ export function scaleTargets(targets: PoseTargets, height: number, thick: number
     rightHand: { ...targets.rightHand, position: at(targets.rightHand.position) },
     leftHand: { ...targets.leftHand, position: at(targets.leftHand.position) },
     torso: targets.torso,
-    hip: at(targets.hip),
+    hip: { ...targets.hip, ...at(targets.hip) },
     leftFoot: foot(targets.leftFoot),
     rightFoot: foot(targets.rightFoot),
     ...(kickFoot && { kickFoot: at(kickFoot) }),
@@ -281,5 +298,20 @@ export function followMotion(
   const ticks = freshTicks ?? (carriesOn ? prev.blend!.ticks : undefined);
   if (tick >= (ticks ?? motionBlendTicks(tuning))) return playback;
   const from = carriesOn ? prev.blend!.from : playbackTargets(tuning, weapon, prev);
-  return { ...playback, blend: { from, tick, ...(ticks !== undefined && { ticks }) } };
+  // A Weapon whose hands the steps carry in Idle remembers how much `from` was carried, to fade it out with the blend.
+  const carry = carriesOn ? (prev.blend!.carry ?? 0) : weaponByName(tuning, weapon).walkCarry ? carryShare(prev, tuning) : 0;
+  return { ...playback, blend: { from, tick, ...(ticks !== undefined && { ticks }), ...(carry > 0 && { carry }) } };
+}
+
+/**
+ * How much (0..1) a playback's hands are carried by the Gait's steps (for a Weapon with a `walkCarry`): fully in Idle, not at all in any
+ * other Motion, and across a Motion Blend from the pose it blends from to its own, eased as the blend is (`playbackTargets`), so the
+ * hands never jump as the carry starts or stops.
+ */
+export function carryShare(playback: MotionPlayback, tuning: TuningData): number {
+  const own = playback.name === 'Idle' ? 1 : 0;
+  const blend = playback.blend;
+  if (!blend) return own;
+  const t = ease('easeInOut', Math.min(1, blend.tick / (blend.ticks ?? motionBlendTicks(tuning))));
+  return (blend.carry ?? 0) * (1 - t) + own * t;
 }

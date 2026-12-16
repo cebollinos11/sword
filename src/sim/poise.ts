@@ -1,6 +1,6 @@
 /**
  * Poise (docs/plans/poise.md): an armoured Fighter's armour soaks Hits that would Stagger it. A Fighter with a `poise` Mod of N has N points;
- * a blade or Throwing Dagger Hit that wounds it spends 1 (a Heavy Blow `fighter.poise.heavyCost`). While the Hit leaves points, it is soaked:
+ * a blade or Throwable Hit that wounds it spends 1 (a Heavy Blow, or a Throwable that knocks down, `fighter.poise.heavyCost`). While the Hit leaves points, it is soaked:
  * the Fighter takes the damage but carries on with its Action, and a Heavy Blow does not knock it down. The Hit that spends the last point
  * breaks the Poise: it Staggers (or, a Heavy Blow, knocks down) as any Hit does, and the Poise is full again. It is full again too once
  * `fighter.poise.resetSeconds` pass with no Hit on it. Only these Hits read it: a Kick, a Block Break, a Chamber, a Recoil, a Hit in the air, a

@@ -30,7 +30,61 @@ export interface ImpostorAtlas {
   readonly mask: THREE.Texture;
   readonly layout: AtlasLayout;
   readonly seconds: ClipSeconds;
+  /** Its idle pose seen from the front three-quarters (`PORTRAIT_DIRECTION`), read back for a picture of the Soldier (`portraitImage`). */
+  readonly portrait?: AtlasPortrait;
   dispose(): void;
+}
+
+/** One cell of an atlas read back: its colour and its mask (RGBA, `side` × `side` px, row 0 at the bottom, as WebGL reads them). */
+export interface AtlasPortrait {
+  readonly side: number;
+  readonly colour: Uint8Array;
+  readonly mask: Uint8Array;
+}
+
+/** The direction the portrait is seen from: the Soldier's front, a quarter turn round (`atlasCell`'s directions). */
+const PORTRAIT_DIRECTION = 1;
+/** Pixels of room kept round the figure in a portrait. */
+const PORTRAIT_PAD = 2;
+
+/**
+ * A picture of `portrait` as a PNG data URL: its team-coloured part tinted `tint` (0xRRGGBB), as the impostor's shader does, cropped to the
+ * figure (with a little room round it). Render only.
+ */
+export function portraitImage(portrait: AtlasPortrait, tint: number): string {
+  const { side, colour, mask } = portrait;
+  const tr = (tint >> 16) & 0xff;
+  const tg = (tint >> 8) & 0xff;
+  const tb = tint & 0xff;
+  const out = new Uint8ClampedArray(side * side * 4);
+  let [x0, y0, x1, y1] = [side, side, -1, -1];
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      // WebGL's rows run up from the bottom; the picture's down from the top.
+      const from = ((side - 1 - y) * side + x) * 4;
+      const to = (y * side + x) * 4;
+      const a = colour[from + 3]!;
+      if (a === 0) continue;
+      const m = mask[from]! > 0 ? 1 : 0;
+      out[to] = colour[from]! * (1 - m + (m * tr) / 255);
+      out[to + 1] = colour[from + 1]! * (1 - m + (m * tg) / 255);
+      out[to + 2] = colour[from + 2]! * (1 - m + (m * tb) / 255);
+      out[to + 3] = a;
+      [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    }
+  const canvas = document.createElement('canvas');
+  if (x1 < 0) {
+    canvas.width = canvas.height = 1;
+    return canvas.toDataURL();
+  }
+  x0 = Math.max(0, x0 - PORTRAIT_PAD);
+  y0 = Math.max(0, y0 - PORTRAIT_PAD);
+  x1 = Math.min(side - 1, x1 + PORTRAIT_PAD);
+  y1 = Math.min(side - 1, y1 + PORTRAIT_PAD);
+  canvas.width = x1 - x0 + 1;
+  canvas.height = y1 - y0 + 1;
+  canvas.getContext('2d')!.putImageData(new ImageData(out, side, side), -x0, -y0, x0, y0, canvas.width, canvas.height);
+  return canvas.toDataURL();
 }
 
 const isModel = (body: string): body is BodyModelName => (BODY_MODELS as readonly string[]).includes(body);
@@ -216,6 +270,14 @@ export async function bakeImpostorAtlas(
     }
   for (const [mesh, material] of own) mesh.material = material;
   for (const copy of copies.values()) copy.dispose();
+  // The portrait: one idle cell read back, its colour and its mask.
+  const cell = atlasCell(layout, 'idle', 0, PORTRAIT_DIRECTION);
+  const read = (index: number): Uint8Array => {
+    const buffer = new Uint8Array(side * side * 4);
+    renderer.readRenderTargetPixels(rt, cell.column * side, cell.row * side, side, side, buffer, undefined, index);
+    return buffer;
+  };
+  const portrait: AtlasPortrait = { side, colour: read(0), mask: read(1) };
   // An empty draw into the target, which (with mipmaps on again) generates them once.
   renderer.autoClear = false;
   for (const t of rt.textures) t.generateMipmaps = true;
@@ -233,6 +295,7 @@ export async function bakeImpostorAtlas(
     mask,
     layout,
     seconds: clips.seconds,
+    portrait,
     dispose() {
       rt.dispose();
     },

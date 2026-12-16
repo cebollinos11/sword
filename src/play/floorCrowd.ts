@@ -17,7 +17,7 @@ import { weaponByName, type BattleTuning, type TuningData } from '../tuning';
 import { blobTexture } from '../render/blobShadow';
 import { BubbleSwap } from '../render/bubbleSwap';
 import { CrowdView } from '../render/crowdView';
-import { bakeImpostorAtlas, type ImpostorAtlas, type ImpostorAtlases } from '../render/impostorAtlas';
+import { bakeImpostorAtlas, portraitImage, type ImpostorAtlas, type ImpostorAtlases } from '../render/impostorAtlas';
 import type { Renderer } from '../render/renderer';
 import { soldierClips, type SoldierClips } from '../render/soldierClips';
 import { nextPaint } from './loadingBar';
@@ -136,6 +136,18 @@ export class FloorCrowd {
     const { tiers, floorsPerTier } = this.tuning.delver;
     // (The Set Piece Gallery is one Floor.)
     return f && !f.gallery && f.floor < tiers * floorsPerTier ? floorArenaName(f.seed, f.floor + 1) : null;
+  }
+
+  /** Each Prefab's picture once made (`portrait`), by Prefab and tint: kept for the Run, past its atlas. */
+  private readonly portraits = new Map<string, string>();
+
+  /** A picture of Prefab `prefab`'s Soldier (its atlas's idle portrait, tinted `tint`), once its atlas is baked; undefined before. */
+  portrait(prefab: number, tint: number): string | undefined {
+    const key = `${prefab}|${tint}`;
+    let made = this.portraits.get(key);
+    const from = this.atlases.get(prefab)?.portrait;
+    if (made === undefined && from) this.portraits.set(key, (made = portraitImage(from, tint)));
+    return made;
   }
 
   /** Prefab `prefab`'s atlas: kept, under way, or baked now (`paced`: a few cells a frame, unless something is in a hurry). */

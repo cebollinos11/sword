@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData } from '../../tuning';
+import { loadTuningData, type TuningData } from '../../tuning';
 import { flatRooms } from './flat.testdata';
-import { floorArenaName, floorOf } from './world';
+import { planFloor, type FloorPlan } from './plan';
+import { floorTuningOf, isBossFloor, tierOf } from './troops';
 import { emptyReveal, isRevealed, revealBits, revealPlace, withReveal } from './reveal';
 
 /** The data as shipped (7a's Floors); the cases written before turning Passages run on `tuning`, Stage 6's lattice (`flatRooms`). */
 const bundled = loadTuningData();
 const tuning = flatRooms(bundled);
-const plan = floorOf(tuning, floorArenaName(4242, 1))!.plan;
+/**
+ * The first attempt's plan of Floor `floor` of `seed` under `t`, without building the Floor (milliseconds, not a second): `revealPlace` reads
+ * the plan alone. It is the built Floor's plan whenever that passes the judge first try, as nearly every Floor does.
+ */
+const planOf = (t: TuningData, seed: number, floor: number): FloorPlan =>
+  planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
+
+const plan = planOf(tuning, 4242, 1);
 
 describe('the Reveal bitset', () => {
   it('has a bit per Hall and Passage, in ceil(bits / 32) zero words', () => {
@@ -83,7 +91,7 @@ describe('revealPlace', () => {
 describe('revealPlace on turning Passages', () => {
   const t7 = bundled;
   const inBox = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1;
-  const plans = Array.from({ length: 12 }, (_, i) => floorOf(t7, floorArenaName(i + 1, 1))!.plan);
+  const plans = Array.from({ length: 12 }, (_, i) => planOf(t7, i + 1, 1));
 
   it('reveals a Passage by a point in its corner piece', () => {
     let found = 0;
@@ -122,7 +130,7 @@ describe('revealPlace on turning Passages', () => {
 describe('revealPlace on shaped Halls (Stage 7b)', () => {
   const shaped = bundled;
   const inBox = (r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1;
-  const plans = Array.from({ length: 40 }, (_, i) => floorOf(shaped, floorArenaName(i + 1, 1 + (i % 3)))!.plan);
+  const plans = Array.from({ length: 40 }, (_, i) => planOf(shaped, i + 1, 1 + (i % 3)));
   const halls = (shape: string) => plans.flatMap((p) => p.halls.map((h, i) => ({ p, h, i })).filter((e) => e.h.shape === shape));
 
   it('gives the Hall\'s bit for a point in each band of an L and of a ring', () => {
@@ -176,7 +184,7 @@ describe('revealPlace on a Hall\'s floor parts (Stage 7c)', () => {
     const mid = (r: { x0: number; z0: number; x1: number; z1: number }) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
     for (let seed = 1; seed <= 30; seed++) {
       for (const floor of [1, 2, 4, 5]) {
-        const p = floorOf(real, floorArenaName(seed, floor))!.plan;
+        const p = planOf(real, seed, floor);
         p.halls.forEach((h, i) => {
           const f = h.feature;
           if (!f) return;

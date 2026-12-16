@@ -369,8 +369,8 @@ describe('dropSpots and lava (Stage 7d)', () => {
   // Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
   const shipped = noSetPieces(loadTuningData());
   const KEEP2 = LAVA_KEEP * LAVA_KEEP;
-  /** Found by scanning seeds 1 to 40: Floors with a pit (10, 1), a river with one bridge (16, 1), a river with two (10, 5), a trough on one wall (1, 3) and on two (10, 3). */
-  const FLOORS = [[10, 1, 'pit'], [16, 1, 'river'], [10, 5, 'river'], [1, 3, 'trough'], [10, 3, 'trough']] as const;
+  /** Found by scanning seeds 1 to 40: Floors with a pit (10, 1), a river with one bridge (16, 1), a river with two (8, 4; was 10, 5 before DELVER_VERSION 26), a trough on one wall (1, 3) and on two (10, 3). */
+  const FLOORS = [[10, 1, 'pit'], [16, 1, 'river'], [8, 4, 'river'], [1, 3, 'trough'], [10, 3, 'trough']] as const;
   const loaded = FLOORS.map(([seed, f, kind]) => {
     const name = floorArenaName(seed, f);
     const t = arenaTuning(shipped, name);

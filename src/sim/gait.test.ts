@@ -4,7 +4,7 @@
  * internal Gait state.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, parseArena } from '../tuning';
+import { loadTuningData, parseArena, withWeapon } from '../tuning';
 import {
   attack,
   createInitialState,
@@ -32,7 +32,8 @@ import {
   CROUCHED,
 } from './index';
 
-const tuning = loadTuningData();
+// The Gait alone: the default Weapon without its walk carry (`walkCarry`), so walking never moves the hands or the blade.
+const tuning = withWeapon(loadTuningData(), { walkCarry: undefined });
 const ANKLE = tuning.skeleton.ankleHeight;
 const STEP_TICKS = secondsToTicks(tuning.gait.stepDuration);
 const FEET = ['left', 'right'] as const;

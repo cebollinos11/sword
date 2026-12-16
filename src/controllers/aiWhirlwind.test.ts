@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseArena, type AiDifficulty, type TuningData } from '../tuning';
-import { attack, createInitialState, hold, wait, whirlwindTimings, type Intent, type SimEvent, type SimState, type Track } from '../sim';
+import { attack, createInitialState, hold, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
 import { aiDifficulty, aiStyle, createAiController, runControllers, scriptedController } from './index';
 import { skillOf } from './ai';
 
@@ -355,7 +355,22 @@ describe('AI Whirlwind: answering it', () => {
     expect(run.states.slice(staggered).every((s) => !(s.fighters[1]!.action.kind === 'Whirlwind' && s.fighters[1]!.action.phase === 'Spin'))).toBe(true);
   });
 
-  it('a Spin driving past it, too slow to reach it before a throw lands, gets a dagger; with throwRate 0 (the NoDaggers Quirk) none', () => {
+  it('a Spin driving past it gets a Throwing Spear, whose Knockdown ends the Spin; a Fuma Shuriken it keeps for later', () => {
+    const start = atSpin({ x: 0, z: 3 }, 'Left', [], -Math.PI / 2);
+    const carrying = (kind: string): SimState => ({ ...start, fighters: start.fighters.map((f, i) => (i === 0 ? withThrowable(f, kind, repo) : f)) });
+    const spear = playOn(carrying('Throwing Spear'), reads({ throwRate: 0.04 }), 120);
+    const thrown = events(spear.run, 'DaggerThrown').filter((e) => e.thrower === 0 && e.kind === 'Throwing Spear');
+    expect(thrown).toHaveLength(1);
+    const hit = events(spear.run, 'DaggerHit').find((e) => e.defender === 1);
+    expect(hit).toBeDefined();
+    expect(spear.run.states.some((s) => s.tick > hit!.tick && s.fighters[1]!.action.kind === 'Knockdown')).toBe(true);
+    // The Fuma (it only Staggers, and cuts on through allies) is no answer: no throw begun where the Spear-carrier began its own.
+    const began = [...spear.intents].find(([, i]) => i.throw)![0];
+    const fuma = playOn(carrying('Fuma Shuriken'), reads({ throwRate: 0.04 }), 120);
+    expect([...fuma.intents].some(([t, i]) => i.throw && t <= began + 10)).toBe(false);
+  });
+
+  it('a Spin driving past it, too slow to reach it before a throw lands, gets a dagger; with throwRate 0 (the NoThrow Quirk) none', () => {
     const start = atSpin({ x: 0, z: 3 }, 'Left', [], -Math.PI / 2);
     const throws = playOn(start, reads({ throwRate: 0.04 }), 120);
     expect(events(throws.run, 'DaggerThrown').filter((e) => e.thrower === 0)).toHaveLength(1);

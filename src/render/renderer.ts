@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
-import { arenaOf, fighterPose, type Layout, type SimState, type Vec3 } from '../sim';
-import { sizedTuning, weaponByName, type TroopTuning, type TuningData } from '../tuning';
+import { arenaOf, fighterPose, swingingBlade, type Layout, type SimState, type Vec3 } from '../sim';
+import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
+import { closeCameraFade } from './closeCamera';
 import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
@@ -119,6 +120,11 @@ export class Renderer {
     this.pickupMarks = new PickupMarks(tuning);
     this.impacts = new ImpactEffects(this.stage.scene, tuning);
     this.daggers = new DaggerViews(this.stage.scene);
+    // A Throwable that ran out of Ticks falls on and lodges where it lands (render-only): a Fuma showers sparks there, as one the Simulation stuck does.
+    this.daggers.onLodge = (point, look) => {
+      if (look === 'fuma') this.impacts.spark({ kind: 'Spark', point, strength: 1 });
+      this.lodgeSound?.(point, look, this.arena);
+    };
     this.trails = new SwingTrails(this.stage.scene);
     this.whirls = new WhirlwindEffects(this.stage.scene);
     this.stage.scene.add(this.shadows.root);
@@ -145,6 +151,16 @@ export class Renderer {
    */
   set onDaggerClatter(play: ((point: Vec3, arena: string) => void) | null) {
     this.daggers.onClatter = play && ((point) => play(point, this.arena));
+  }
+
+  private lodgeSound: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null = null;
+
+  /**
+   * Called when a Throwable that ran out of Ticks in mid-air, falling on, lodges at `point` in a Wall or the floor of Arena `arena` (render-only, like
+   * a clatter), with its look.
+   */
+  set onThrowableLodge(play: ((point: Vec3, look: ThrowableLook, arena: string) => void) | null) {
+    this.lodgeSound = play;
   }
 
   /** Called when a Hit's blood spray first strikes the floor or a Wall of Arena `arena`, at `point`, `strength` 0..1 (render-only, like a clatter). */
@@ -188,7 +204,8 @@ export class Renderer {
 
   /**
    * Compile now, behind a loading screen, the shaders Arena `arena` (by default the one last drawn) may come to need (`ShaderWarmUp`): its model once
-   * loaded, every Body whole and dithered in, blood, flesh and the impact effects, so none is compiled mid-play. Resolves once
+   * loaded, every kind of Body whole and dithered in, blood, flesh and the impact effects, so none is compiled mid-play; and wait for the
+   * models of the Fighters already drawn. Resolves once
    * they are ready, and never rejects: a warm-up that fails is logged, and the shaders then compile as they are first drawn.
    * From then on each new Arena drawn (a Run's next Floor) is warmed the same way as it is first drawn.
    */
@@ -198,10 +215,18 @@ export class Renderer {
     this.showArena(arena, false);
     try {
       await this.stage.ready();
+      // The Fighters already drawn (a Duel's, behind its bar) with their models in, so their textures are uploaded with the scene's.
+      // Only theirs: the warm-up itself needs no model loaded (`ShaderWarmUp`).
+      await Promise.all(this.views.map((slot) => slot?.view.ready));
       await warm.compile(this.stage.renderer, this.stage.scene, this.stage.camera);
     } catch (e) {
       console.error('Shader warm-up failed', e);
     }
+  }
+
+  /** Resolves once the Arena last drawn is in (its model loaded), at once for one drawn without a model. */
+  ready(): Promise<void> {
+    return this.stage.ready();
   }
 
   /** Draw the Arena's collision geometry over a see-through model (a developer view), or not. */
@@ -315,6 +340,9 @@ export class Renderer {
       let slot = this.views[i];
       const fade = this.fades ? this.fades(i) : 1;
       const pose = poses[i] ?? (fade > 0 ? this.lastPoses[i] : undefined);
+      // The player's own body fades as the camera (placed before this frame is drawn) comes close, so the view never shows its inside;
+      // its Weapon stays, as in first person.
+      const bodyFade = pose && i === this.player.fighter && i !== this.firstPerson ? closeCameraFade(this.stage.camera.position, pose, f.size?.height ?? 1) : 1;
       if (poses[i]) this.lastPoses[i] = poses[i];
       if (!pose || fade <= 0) {
         if (slot) slot.view.root.visible = false;
@@ -334,8 +362,8 @@ export class Renderer {
         this.stage.scene.add(slot.view.root);
       }
       slot.view.root.visible = true;
-      slot.view.bodyVisible = i !== this.firstPerson;
-      slot.view.setFade(fade);
+      slot.view.bodyVisible = i !== this.firstPerson && bodyFade > 0;
+      slot.view.setFade(fade, bodyFade);
       slot.view.setBlood(this.impacts.blades.marksOf(i));
       slot.view.setWounds(this.impacts.bodies.marksOf(i));
       slot.view.setRarity(wieldedRarity(f));
@@ -350,13 +378,15 @@ export class Renderer {
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);
     this.delverMarks.animate(seconds);
     this.pickupMarks.update(this.pickups, seconds);
-    this.daggers.update(prev, curr, alpha, seconds, poses, arena);
+    this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
-    this.trails.update(prev, curr, poses.map((p) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : p.blade)), seconds);
+    // A dual Weapon's trail and whirl follow the sword that swings.
+    const swung = (i: number) => (curr.fighters[i] ? swingingBlade(poses[i]!, curr.fighters[i]!) : poses[i]!.blade);
+    this.trails.update(prev, curr, poses.map((p, i) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : swung(i))), seconds);
     // A Fighter hidden or faded out (a Battle's slot drawn as its impostor) shows no whirl either.
-    this.whirls.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 ? p?.blade : undefined)), world.tuning);
+    this.whirls.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 && p ? swung(i) : undefined)), world.tuning);
     this.lastDraw = now;
     this.stage.draw();
   }

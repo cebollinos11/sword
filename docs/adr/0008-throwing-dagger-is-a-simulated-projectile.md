@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by ADR 0032 (docs/plans/throwables.md): the dagger is now one of three Throwables, a Fighter carries one kind, and each kind's rules are flags on it. What is decided here still holds for the Throwing Dagger and for every kind's flight; for the Throwing Spear and the Fuma Shuriken only a shield's Block stops them (by this ADR's Block rule), the Spear knocks down rather than Slows, and the Fuma flies on through every Fighter it reaches.
 
 ## Context
 

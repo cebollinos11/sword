@@ -37,7 +37,7 @@ describe('surfaceOf', () => {
 
 describe('the finishes', () => {
   it('give every room-like finish a floor apart from its walls', () => {
-    for (const s of ['stone', 'brick', 'basalt', 'dungeon', 'cobble', 'plaster', 'marble', 'bloodstone', 'wood', 'fortress', 'cavern', 'sandstone'] as const) {
+    for (const s of ['stone', 'brick', 'basalt', 'dungeon', 'cobble', 'plaster', 'marble', 'bloodstone', 'wood', 'fortress', 'cavern', 'sandstone', 'obsidian', 'iron', 'mossy', 'keep', 'onyx'] as const) {
       const f = finishOf(s);
       expect([s, f.floor.tex]).not.toEqual([s, f.wall.tex]);
     }

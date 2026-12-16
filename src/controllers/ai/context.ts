@@ -46,6 +46,11 @@ export interface AiContext {
   readonly reactionTicks: number;
   /** The most Ticks late it may notice an Attack (`reactionJitter`): half its Reaction Time, at most JITTER_MAX, or 0 without the knob. */
   readonly jitterTicks: number;
+  /**
+   * Wary (`AiControllerOptions.wary`): fighting on a Delver Floor, it keeps a Knockdown's Slide from Lava (`edgeKeep`); and it never Kicks an
+   * enemy into a mate behind it (`kicks`, `allyBehind`).
+   */
+  readonly wary: boolean;
   /** This Tick's generator (derived from state each call, never carried between Ticks). */
   rng: RngState;
   /** Observations of every Fighter, oldest first (only the last reactionTicks + jitterTicks + 1 are kept), and its plans. */

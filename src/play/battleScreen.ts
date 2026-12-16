@@ -26,7 +26,7 @@ import { blobTexture } from '../render/blobShadow';
 import { BubbleSwap } from '../render/bubbleSwap';
 import { CrowdView } from '../render/crowdView';
 import { ObjectiveMarks } from '../render/objectiveMarks';
-import { bakeImpostorAtlases, type ImpostorAtlases } from '../render/impostorAtlas';
+import { bakeImpostorAtlases, portraitImage, type ImpostorAtlases } from '../render/impostorAtlas';
 import type { Body } from '../render/bodyModel';
 import type { Renderer } from '../render/renderer';
 import { firstPersonBlocked, type FirstPersonView } from '../render/firstPerson';
@@ -155,6 +155,16 @@ export class BattleScreen {
       }
       loading.set(1, WARM_UP_DETAIL);
       this.atlas = atlas;
+      // The Troop cards show each Troop's Soldier as its impostor is drawn, in the Player's army's colour.
+      const pictures = new Map<string, string>();
+      this.hud.troopImage = (troop) => {
+        const team = this.shown ? (this.shown.duel.fighters[this.shown.me]?.team ?? 0) : 0;
+        const key = `${team}|${troop}`;
+        let made = pictures.get(key);
+        const from = atlas.atlases[atlas.index[team]?.[troop]?.[0] ?? -1]?.portrait;
+        if (made === undefined && from) pictures.set(key, (made = portraitImage(from, tuning.battle.soldier.colours[team] ?? 0xffffff)));
+        return made;
+      };
       this.crowdView = new CrowdView(atlas, tuning.battle, blobTexture());
       renderer.scene.add(this.crowdView.root);
       // `ready` once the first `draw` (which knows the Battlefield, the host's on a guest) has warmed its shaders up (`warmUp`).

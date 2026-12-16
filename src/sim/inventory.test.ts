@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, commonItem, dropItem, holdInventory, inventoryMods, inventorySees, relicMods, startingInventory, useInventory, withStartingRelics, type Inventory, type Item } from './inventory';
+import { addItem, bagOnly, commonItem, holdInventory, inventoryMods, inventorySees, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
+import type { InventoryPlace } from './intent';
 
 const tuning = loadTuningData();
 const sizes = tuning.dungeon.inventory;
 const rare = (name: string): Item => ({ name, rarity: 'Rare' });
-const held = (relics: readonly Item[], equipped: readonly number[]): Inventory => ({ ...startingInventory('Arming Sword'), relics, equipped });
+/** An inventory with `relics` in its Relic slots (the `equipped` ones; the others in the bag). */
+const held = (relics: readonly Item[], equipped: readonly number[]): Inventory => ({
+  ...startingInventory('Arming Sword'),
+  relics: relics.filter((_, k) => equipped.includes(k)),
+  bag: relics.filter((_, k) => !equipped.includes(k)),
+});
 const POTION = tuning.consumables[0]!.name;
 
 describe('inventorySees', () => {
@@ -50,7 +56,7 @@ describe('a Weapon in hand', () => {
     const holding = holdInventory(f, inv, tuning);
     expect(holding.mods).toMatchObject({ daggers: 1, daggerDamage: 1.25, damage: 1, blockImpactTaken: 1 });
     expect(holding.daggers).toBe(dagger + 1);
-    const { fighter: swapped } = useInventory(holding, { equip: { kind: 'weapon', slot: 1 } }, tuning);
+    const { fighter: swapped } = useInventory(holding, { wield: 1 }, tuning);
     expect(swapped.weapon).toBe('Arming Sword');
     expect(swapped.mods).toMatchObject({ daggers: 0, daggerDamage: 1, blockImpactTaken: 0.85 });
     expect(swapped.daggers).toBe(dagger);
@@ -78,25 +84,145 @@ describe('a Weapon in hand', () => {
 describe('withStartingRelics', () => {
   it('holds the names as Common Items', () => {
     expect(withStartingRelics(startingInventory('Halberd'), ['Whetstone'], tuning).relics).toEqual([commonItem('Whetstone')]);
+    const many = withStartingRelics(startingInventory('Halberd'), ['Whetstone', 'Whetstone', 'Whetstone', 'Iron Plate', POTION], tuning);
+    expect(many).toMatchObject({ relics: [commonItem('Whetstone'), commonItem('Whetstone'), commonItem('Whetstone')], bag: [commonItem('Iron Plate')], belt: [commonItem(POTION)] });
   });
 });
 
 describe('addItem', () => {
-  it('refuses a Rare Consumable and accepts a Common one', () => {
+  it('refuses a Rare Consumable and puts a Common one on the belt', () => {
     const inv = startingInventory('Arming Sword');
     expect(addItem(inv, { kind: 'consumable', item: rare(POTION) }, sizes)).toBeNull();
-    expect(addItem(inv, { kind: 'consumable', item: commonItem(POTION) }, sizes)!.relics).toEqual([commonItem(POTION)]);
+    expect(addItem(inv, { kind: 'consumable', item: commonItem(POTION) }, sizes)!.belt).toEqual([commonItem(POTION)]);
   });
 
-  it('takes a Rare Relic as it is', () => {
-    expect(addItem(startingInventory('Arming Sword'), { kind: 'relic', item: rare('Whetstone') }, sizes)!.relics).toEqual([rare('Whetstone')]);
+  it('equips into the first empty slot, then fills the bag, then refuses', () => {
+    let inv: Inventory | null = startingInventory('Arming Sword');
+    for (let k = 0; k < sizes.relics; k++) inv = addItem(inv!, { kind: 'relic', item: rare('Whetstone') }, sizes);
+    expect(inv!.relics).toHaveLength(sizes.relics);
+    expect(inv!.bag).toEqual([]);
+    for (let k = 0; k < sizes.bag; k++) inv = addItem(inv!, { kind: 'relic', item: commonItem('Iron Plate') }, sizes);
+    expect(inv!.bag).toHaveLength(sizes.bag);
+    expect(addItem(inv!, { kind: 'relic', item: commonItem('Iron Plate') }, sizes)).toBeNull();
+  });
+
+  it('puts a second Weapon in the secondary slot, a third in the bag, and anything in the bag when it may not equip', () => {
+    const two = addItem(startingInventory('Arming Sword'), { kind: 'weapon', item: commonItem('Halberd') }, sizes)!;
+    expect(two.weapons).toEqual([commonItem('Arming Sword'), commonItem('Halberd')]);
+    expect(addItem(two, { kind: 'weapon', item: commonItem('Dagger') }, sizes)!.bag).toEqual([commonItem('Dagger')]);
+    expect(addItem(startingInventory('Arming Sword'), { kind: 'relic', item: commonItem('Whetstone') }, sizes, false)).toMatchObject({ relics: [], bag: [commonItem('Whetstone')] });
   });
 });
 
-describe('dropItem', () => {
-  it('returns the Item with its Rarity', () => {
-    const inv: Inventory = { ...held([commonItem('Whetstone'), rare('Iron Plate')], [0]), weapons: [commonItem('Arming Sword'), rare('Halberd')], weapon: 0 };
-    expect(dropItem(inv, { kind: 'relic', slot: 1 })!.item).toEqual(rare('Iron Plate'));
-    expect(dropItem(inv, { kind: 'weapon', slot: 1 })!.item).toEqual(rare('Halberd'));
+describe('placeItem', () => {
+  const kindOf = (name: string) => itemKind(tuning, name);
+  const base: Inventory = { ...startingInventory('Arming Sword'), weapons: [commonItem('Arming Sword'), rare('Halberd')], bag: [commonItem('Whetstone'), null, commonItem(POTION), commonItem('Dagger')] };
+  const place = (inv: Inventory, p: InventoryPlace) => placeItem(inv, p, sizes, kindOf);
+
+  it('moves an item to an empty slot that takes it, and swaps with a full one', () => {
+    const r = place(base, { from: { kind: 'bag', slot: 0 }, to: { kind: 'relic', slot: 1 } })!;
+    expect(r.inventory.relics).toEqual([null, commonItem('Whetstone')]);
+    expect(r.inventory.bag).toEqual([null, null, commonItem(POTION), commonItem('Dagger')]);
+    const swapped = place(base, { from: { kind: 'bag', slot: 3 }, to: { kind: 'weapon', slot: 1 } })!.inventory;
+    expect(swapped.weapons).toEqual([commonItem('Arming Sword'), commonItem('Dagger')]);
+    expect(swapped.bag[3]).toEqual(rare('Halberd'));
+  });
+
+  it('refuses an item a slot does not take, either way of a swap', () => {
+    expect(place(base, { from: { kind: 'bag', slot: 0 }, to: { kind: 'weapon', slot: 1 } })).toBeNull();
+    expect(place(base, { from: { kind: 'bag', slot: 2 }, to: { kind: 'relic', slot: 0 } })).toBeNull();
+    expect(place(base, { from: { kind: 'weapon', slot: 1 }, to: { kind: 'bag', slot: 0 } })).toBeNull();
+    expect(place(base, { from: { kind: 'bag', slot: 2 }, to: { kind: 'belt', slot: 0 } })!.inventory.belt).toEqual([commonItem(POTION)]);
+  });
+
+  it('refuses an empty source, the slot itself, and a slot past its size', () => {
+    expect(place(base, { from: { kind: 'bag', slot: 1 }, to: { kind: 'bag', slot: 0 } })).toBeNull();
+    expect(place(base, { from: { kind: 'bag', slot: 0 }, to: { kind: 'bag', slot: 0 } })).toBeNull();
+    expect(place(base, { from: { kind: 'bag', slot: 0 }, to: { kind: 'bag', slot: sizes.bag } })).toBeNull();
+  });
+
+  it('keeps the wielded Weapon in hand when the two Weapon slots swap', () => {
+    const r = place(base, { from: { kind: 'weapon', slot: 0 }, to: { kind: 'weapon', slot: 1 } })!.inventory;
+    expect(r.weapons).toEqual([rare('Halberd'), commonItem('Arming Sword')]);
+    expect(r.weapons[r.weapon]).toEqual(commonItem('Arming Sword'));
+  });
+
+  it('wields the other Weapon when the wielded one leaves, and refuses to leave none', () => {
+    const r = place(base, { from: { kind: 'weapon', slot: 0 }, to: { kind: 'bag', slot: 1 } })!.inventory;
+    expect(r.weapon).toBe(1);
+    expect(r.weapons).toEqual([null, rare('Halberd')]);
+    expect(place(r, { from: { kind: 'weapon', slot: 1 }, to: 'drop' })).toBeNull();
+    expect(place(startingInventory('Arming Sword'), { from: { kind: 'weapon', slot: 0 }, to: 'destroy' })).toBeNull();
+  });
+
+  it('takes an item out to drop or destroy it, the trailing empty slots cut', () => {
+    const r = place(base, { from: { kind: 'bag', slot: 3 }, to: 'drop' })!;
+    expect(r.removed).toEqual(commonItem('Dagger'));
+    expect(r.inventory.bag).toEqual([commonItem('Whetstone'), null, commonItem(POTION)]);
+  });
+
+  it('swaps a Throwable into the Throwable slot, and takes it out back to the Throwing Daggers', () => {
+    const spear = Object.keys(tuning.throwables).find((n) => itemKind(tuning, n) === 'throwable')!;
+    const inv: Inventory = { ...base, bag: [rare(spear)] };
+    const on = place(inv, { from: { kind: 'bag', slot: 0 }, to: { kind: 'throwable', slot: 0 } })!.inventory;
+    expect(on.throwable).toEqual(rare(spear));
+    expect(on.bag).toEqual([]);
+    expect(place(on, { from: { kind: 'throwable', slot: 0 }, to: { kind: 'bag', slot: 2 } })!.inventory).not.toHaveProperty('throwable');
+  });
+});
+
+describe('wieldSlot and bagOnly', () => {
+  it('wields a filled slot not already wielded', () => {
+    const inv: Inventory = { ...startingInventory('Arming Sword'), weapons: [commonItem('Arming Sword'), commonItem('Halberd')] };
+    expect(wieldSlot(inv, 1)!.weapon).toBe(1);
+    expect(wieldSlot(inv, 0)).toBeNull();
+    expect(wieldSlot(startingInventory('Arming Sword'), 1)).toBeNull();
+  });
+
+  it('says a move stays in the bag only bag to bag or bag to destroy', () => {
+    const bag = { kind: 'bag', slot: 0 } as const;
+    expect(bagOnly({ from: bag, to: { kind: 'bag', slot: 1 } })).toBe(true);
+    expect(bagOnly({ from: bag, to: 'destroy' })).toBe(true);
+    expect(bagOnly({ from: bag, to: 'drop' })).toBe(false);
+    expect(bagOnly({ from: bag, to: { kind: 'relic', slot: 0 } })).toBe(false);
+  });
+});
+
+describe('useInventory', () => {
+  const fighter = () => createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
+
+  it('equips a Relic dragged from the bag: its effects follow', () => {
+    const f = holdInventory(fighter(), { ...startingInventory('Arming Sword'), bag: [rare('Vital Charm')] }, tuning);
+    const { fighter: on } = useInventory(f, { place: { from: { kind: 'bag', slot: 0 }, to: { kind: 'relic', slot: 0 } } }, tuning);
+    expect(on.maxHp).toBeCloseTo(tuning.fighter.maxHp * 1.3, 9);
+  });
+
+  it('destroys an item for its Rarity\'s XP, counted as salvage against the XP spent', () => {
+    const f = holdInventory(fighter(), { ...startingInventory('Arming Sword'), bag: [rare('Whetstone')] }, tuning);
+    const used = useInventory(f, { place: { from: { kind: 'bag', slot: 0 }, to: 'destroy' } }, tuning);
+    expect(used.destroyed).toEqual({ item: rare('Whetstone'), xp: tuning.upgrades.xp.destroy.Rare });
+    expect(used.dropped).toBeNull();
+    expect(used.fighter.inventory!.bag).toEqual([]);
+    expect(xpSpent(tuning, used.fighter.inventory!)).toBe(-tuning.upgrades.xp.destroy.Rare);
+  });
+
+  it('drops an item with its kind; a busy Fighter may still move inside the bag but not equip', () => {
+    const f = holdInventory(fighter(), { ...startingInventory('Arming Sword'), bag: [commonItem('Halberd')] }, tuning);
+    expect(useInventory(f, { place: { from: { kind: 'bag', slot: 0 }, to: 'drop' } }, tuning).dropped).toEqual({ kind: 'weapon', item: commonItem('Halberd') });
+    const busy = { ...f, action: { kind: 'Kick' } } as unknown as typeof f;
+    expect(useInventory(busy, { place: { from: { kind: 'bag', slot: 0 }, to: { kind: 'bag', slot: 3 } } }, tuning).fighter.inventory!.bag).toEqual([null, null, null, commonItem('Halberd')]);
+    expect(useInventory(busy, { place: { from: { kind: 'bag', slot: 0 }, to: { kind: 'weapon', slot: 1 } } }, tuning).fighter).toBe(busy);
+    expect(useInventory(busy, { place: { from: { kind: 'bag', slot: 0 }, to: 'drop' } }, tuning).fighter).toBe(busy);
+  });
+});
+
+describe('spendConsumable', () => {
+  it('spends a belt or bag slot\'s Consumable only', () => {
+    const inv: Inventory = { ...startingInventory('Arming Sword'), belt: [null, commonItem(POTION)], bag: [commonItem(POTION), commonItem('Whetstone')] };
+    expect(spendConsumable(inv, { kind: 'belt', slot: 0 }, tuning)).toBeNull();
+    expect(spendConsumable(inv, { kind: 'belt', slot: 1 }, tuning)).toEqual({ item: commonItem(POTION), inventory: { ...inv, belt: [] } });
+    expect(spendConsumable(inv, { kind: 'bag', slot: 0 }, tuning)).toEqual({ item: commonItem(POTION), inventory: { ...inv, bag: [null, commonItem('Whetstone')] } });
+    expect(spendConsumable(inv, { kind: 'bag', slot: 1 }, tuning)).toBeNull();
+    expect(spendConsumable({ ...inv, relics: [commonItem(POTION)] }, { kind: 'relic', slot: 0 }, tuning)).toBeNull();
   });
 });

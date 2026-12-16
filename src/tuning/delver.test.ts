@@ -49,7 +49,7 @@ const PILLARS = { percent: 0, weights: { colonnade: 1, grid: 1 } };
 const GALLERIES = { wrapPercent: 0, uPercent: 30, stairPercent: 0 };
 const FEATURES = { percent: 0, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 0 };
 const LAVA = { percent: [25, 35, 50], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 };
-const LEVELS = { max: 4, min: 2, changePercent: 35, galleryPercent: 40 };
+const LEVELS = { max: 10, min: 2, changePercent: 35, galleryPercent: 40 };
 const SET_PIECES = { percent: [15, 20, 25], weights: { cross: 1, uphill: 1, spiral: 1, room: 0 } };
 const withFloor = (patch: Record<string, unknown>): Raw => {
   const d = raw();
@@ -81,13 +81,14 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ]);
     expect(prefabsPerFloor).toBe(8);
     expect(sizeHp).toEqual([20, 150]);
-    // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man) join from tier 2 on; the Goblins, the weakest, leave after tier 2.
-    expect(troops.filter((p) => p.minTier !== 1).map((p) => [p.name, p.minTier])).toEqual([['Bruiser', 2], ['Uruk', 2], ['Ork', 2], ['Tin Man', 2], ['Croc', 2]]);
+    // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man, Croc) and the Twin Swords ones (Snowman, Hamster) and the shield-bearing Crusader join from tier 2 on; the Goblins, the weakest, leave after tier 2.
+    expect(troops.filter((p) => p.minTier !== 1).map((p) => [p.name, p.minTier])).toEqual([['Bruiser', 2], ['Uruk', 2], ['Ork', 2], ['Tin Man', 2], ['Croc', 2], ['Snowman', 2], ['Hamster', 2], ['Crusader', 2]]);
     expect(troops.filter((p) => p.maxTier !== 3).map((p) => [p.name, p.maxTier])).toEqual([['Goblin', 2], ['Goblin Halberdier', 2]]);
     expect(troops.map((p) => `${p.name}: ${p.rarity}`)).toEqual([
       'Sellsword: uncommon', 'Bruiser: uncommon', 'Cutthroat: uncommon', 'Acolyte: uncommon', 'Fencer: uncommon', 'Halberdier: uncommon', 'Flagellant: uncommon',
       'Lorekeeper: uncommon', 'Squire: uncommon', 'Revenant: rare', 'Uruk: rare', 'Warden: rare', 'Goblin: common', 'Ork: common', 'Ranger: uncommon', 'Tin Man: rare',
       'Croc: rare', 'Vampiress: rare', 'Goblin Halberdier: common',
+      'Snowman: rare', 'Hamster: rare', 'Crusader: common',
     ]);
     // Troop Rarity by role: a template's rank and file common, its leader (its highest-skill row, when it has more than one) uncommon, an
     // elite's leader rare, and a Boss's guard uncommon. Each Floor draws 3 common, 3 uncommon and 2 rare Prefabs.
@@ -125,6 +126,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Croc', 'croc', 'Halberd'],
       ['Vampiress', 'vampiress', 'Longsword'],
       ['Goblin Halberdier', 'goblin', 'Halberd'],
+      ['Snowman', 'snowman', 'Twin Swords'],
+      ['Hamster', 'hamster', 'Twin Swords'],
+      ['Crusader', 'templar', 'Sword and Shield'],
     ]);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
     expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
@@ -142,13 +146,16 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Revenant', ['Pack Hunter', 'Pack Hunter', 'Pack Hunter']],
       ['Uruk', ['Reckless + Slow', 'Reckless + Slow', 'Reckless + Slow']],
       ['Warden', []],
-      ['Goblin', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
-      ['Ork', ['Aggressive + Dumb + NoDaggers', 'Aggressive + NoDaggers', 'Aggressive + NoDaggers']],
+      ['Goblin', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
+      ['Ork', ['Aggressive + Dumb + NoThrow', 'Aggressive + NoThrow', 'Aggressive + NoThrow']],
       ['Ranger', ['Skirmisher', 'Skirmisher', 'Skirmisher']],
       ['Tin Man', ['Defensive + Slow + Armored', 'Defensive + Slow + Armored', 'Defensive + Slow + Armored']],
       ['Croc', ['Aggressive', 'Aggressive', 'Aggressive']],
       ['Vampiress', ['Showoff', 'Showoff', 'Showoff']],
-      ['Goblin Halberdier', ['Tricky + Dumb + NoDaggers', 'Tricky + NoDaggers', 'Tricky + NoDaggers']],
+      ['Goblin Halberdier', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
+      ['Snowman', ['Reckless', 'Reckless', 'Reckless']],
+      ['Hamster', ['Showoff', 'Showoff', 'Showoff']],
+      ['Crusader', ['Defensive + Dumb + NoThrow', 'Defensive + NoThrow', 'Defensive + NoThrow']],
     ]);
     expect(troops[0]!.variants[0]!.mods).toBe(tuning.battle.soldier.mods);
     expect(troops[5]!.variants[2]!.engageReach).toBe(2.2);
@@ -162,6 +169,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       sight: 16,
       sightCone: 120,
       sense: 3,
+      senseSeconds: 0.75,
       hearing: 20,
       leash: 45,
       forgetSeconds: 8,
@@ -174,12 +182,13 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       postFill: 75,
       patrolFill: 100,
       perPlayerSoldiers: 1,
+      easyPerPlayerSoldiers: 0.5,
       attackSlots: [4, 3, 3, 3],
       tierHp: [0.6, 1, 1.5],
       tierRooms: [7, 10, 20],
       restEvery: 2,
-      traitor: { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30 },
-      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 4, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60 }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60 }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
+      traitor: { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 },
+      floor: { cols: 6, rows: 6, rooms: 20, gaps: [30, 32], halfSize: [7, 14], minPassage: 4, passage: 3, farPercent: 25, loops: [3, 5], rests: [1, 1], treasures: 1, emptyPercent: 30, patrols: 2, routeHalls: [3, 5], patrolsInLine: true, follow: 1.5, maxAttempts: 10, levels: { max: 10, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 40, uPercent: 30, stairPercent: 60 }, features: { percent: 80, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 60 }, turnPercent: 30, great: { count: [1, 2], half: [18, 22] }, shapes: { percent: 50, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 40, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [20, 55, 70], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } }, prisoners: { percent: [80, 40, 33] }, drawnRooms: expect.any(Array) },
     });
     expect(parse(raw(bundled))).toEqual(bundled.delver);
     expect(warbands.map((t) => t.elite)).toEqual([
@@ -190,7 +199,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const boss = (i: number) => warbands[i]!.boss!;
     expect(warbands.map((t) => t.boss?.troop)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
     const variantOf = (b: (typeof warbands)[number]['boss']) => troops[b!.prefab]!.variants[b!.variant]!;
-    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: [], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: [], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     expect(troops[boss(0).prefab]!.body).toBe('uruk');
     expect(troops[boss(1).prefab]!.name).toBe('Fencer');
     expect(variantOf(boss(1))).toMatchObject({ name: 'Duelist', hp: 250, difficulty: 'Expert', style: 'Counter', relics: [] });
@@ -250,9 +259,9 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ['levels missing', withFloor({ levels: undefined }), /^delver\.floor\.levels /],
     ['levels.max fractional', withFloor({ levels: { ...LEVELS, max: 1.5 } }), /^delver\.floor\.levels\.max /],
     ['levels.max negative', withFloor({ levels: { ...LEVELS, max: -1 } }), /^delver\.floor\.levels\.max /],
-    ['levels.max 7', withFloor({ levels: { ...LEVELS, max: 7 } }), /^delver\.floor\.levels\.max /],
+    ['levels.max 13', withFloor({ levels: { ...LEVELS, max: 13 } }), /^delver\.floor\.levels\.max /],
     ['levels.min 0', withFloor({ levels: { ...LEVELS, min: 0 } }), /^delver\.floor\.levels\.min /],
-    ['levels.min above max + 1', withFloor({ levels: { ...LEVELS, min: 6 } }), /^delver\.floor\.levels\.min /],
+    ['levels.min above max + 1', withFloor({ levels: { ...LEVELS, min: 12 } }), /^delver\.floor\.levels\.min /],
     ['levels.changePercent 101', withFloor({ levels: { ...LEVELS, changePercent: 101 } }), /^delver\.floor\.levels\.changePercent /],
     ['levels.changePercent fractional', withFloor({ levels: { ...LEVELS, changePercent: 0.5 } }), /^delver\.floor\.levels\.changePercent /],
     ['levels.galleryPercent negative', withFloor({ levels: { ...LEVELS, galleryPercent: -1 } }), /^delver\.floor\.levels\.galleryPercent /],
@@ -372,6 +381,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ]),
     ['perPlayerSoldiers negative', withKey({ perPlayerSoldiers: -0.5 }), /^delver\.perPlayerSoldiers /],
     ['perPlayerSoldiers missing', withKey({ perPlayerSoldiers: undefined }), /^delver\.perPlayerSoldiers /],
+    ['easyPerPlayerSoldiers negative', withKey({ easyPerPlayerSoldiers: -1 }), /^delver\.easyPerPlayerSoldiers /],
     ['attackSlots too short', withKey({ attackSlots: [4, 3, 3] }), /^delver\.attackSlots /],
     ['attackSlots too long', withKey({ attackSlots: [4, 3, 3, 3, 3] }), /^delver\.attackSlots /],
     ['attackSlots entry 0', withKey({ attackSlots: [4, 0, 3, 3] }), /^delver\.attackSlots\[1\] /],
@@ -447,6 +457,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
   it('accepts a template of exactly squad.size Soldiers and a fractional perPlayerSoldiers', () => {
     expect(parse(withGuard([levy(tuning.battle.squad.size)])).warbands[0]!.guard[0]!.troops[0]!.count).toBe(tuning.battle.squad.size);
     expect(parse(withKey({ perPlayerSoldiers: 0.25 })).perPlayerSoldiers).toBe(0.25);
+    expect(parse(withKey({ perPlayerSoldiers: 0.25, easyPerPlayerSoldiers: undefined })).easyPerPlayerSoldiers).toBe(0.25);
   });
 
   it("takes Quirks on a Prefab and a Variant: a Variant's list replaces its Prefab's ([] drops them), and defaults to it; none parses as before", () => {
@@ -454,8 +465,11 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const [beginner, skilled, expert] = parsed.troops[1]!.variants;
     expect([beginner!.quirks, skilled!.quirks, expert!.quirks]).toEqual([['Dumb'], ['Hopper', 'Dumb'], ['Dumb']]);
     expect(parse(withPrefab(1, { quirks: ['Dumb'] }, 0, { quirks: [] })).troops[1]!.variants[0]).not.toHaveProperty('quirks');
+    // The old name NoDaggers reads as NoThrow, and counts as it for the each-once rule.
+    expect(parse(withPrefab(1, {}, 0, { quirks: ['NoDaggers'] })).troops[1]!.variants[0]!.quirks).toEqual(['NoThrow']);
+    expect(() => parse(withPrefab(1, {}, 0, { quirks: ['NoThrow', 'NoDaggers'] }))).toThrow(/quirks\[1\] .*a Quirk not already in the list/);
     // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6), the armoured ones' and the Bosses' (Juggernaut) have one.
-    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Duelist', 'Flagellant (Beginner)', 'Flagellant (Skilled)', 'Flagellant (Expert)', 'Squire (Skilled)', 'Squire (Expert)', 'Wraith Lord', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Warden', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)']);
+    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Duelist', 'Flagellant (Beginner)', 'Flagellant (Skilled)', 'Flagellant (Expert)', 'Squire (Skilled)', 'Squire (Expert)', 'Wraith Lord', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Warden', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)', 'Crusader (Beginner)', 'Crusader (Skilled)', 'Crusader (Expert)']);
   });
 
   it('takes its own parsed form back in', () => {
@@ -570,14 +584,20 @@ describe('Delver Tuning Data (data/delver.json)', () => {
 
   it('reads a Prefab\'s rarity (absent: common), and refuses one not a Troop Rarity', () => {
     expect(parse(withPrefab(0, { rarity: 'rare' })).troops[0]!.rarity).toBe('rare');
-    expect(parse(withPrefab(0, { rarity: undefined })).troops[0]!.rarity).toBe('common');
+    expect(parse(withPrefab(0, { rarity: undefined, quirks: ['NoThrow'] })).troops[0]!.rarity).toBe('common');
+    // A common Prefab's Soldiers never throw (docs/plans/throwables.md, Stage 5).
+    expect(() => parse(withPrefab(0, { rarity: undefined }))).toThrow(/delver\.troops\[0\]\.variants\[0\]\.quirks must be the NoThrow Quirk/);
     expect(() => parse(withPrefab(0, { rarity: 'Legendary' }))).toThrow(/delver\.troops\[0\]\.rarity must be a Troop Rarity \(common, uncommon, rare\)/);
   });
 
   it('reads a template row\'s rarity (absent: none), and refuses a bad one or one its tier fields no Prefab of', () => {
     const row = (rarity: unknown) => withGuard([{ troops: [{ skill: 'Beginner', count: 2, rarity }], hpScale: 1 }]);
     const d = raw();
-    d.troops = (d.troops as Record<string, unknown>[]).map((p, i) => ({ ...p, rarity: i === 0 ? 'rare' : 'common' }));
+    // Every Prefab but the first made common, with NoThrow (a common Prefab's Soldiers never throw).
+    const noThrow = (q: unknown) => [...new Set([...((q as string[] | undefined) ?? []), 'NoThrow'])];
+    d.troops = (d.troops as Record<string, unknown>[]).map((p, i) =>
+      i === 0 ? { ...p, rarity: 'rare' } : { ...p, rarity: 'common', quirks: noThrow(p.quirks), variants: (p.variants as Record<string, unknown>[]).map((v) => (v.quirks ? { ...v, quirks: noThrow(v.quirks) } : v)) },
+    );
     // Every bundled row's rarity dropped, then tier 1 asks for one rare row (its guard) and no other.
     const plain = (ts: unknown) => (ts as { troops: Record<string, unknown>[] }[]).map((tp) => ({ ...tp, troops: tp.troops.map(({ rarity: _r, ...row }) => row) }));
     d.warbands = (d.warbands as Record<string, unknown>[]).map((t) => ({ ...t, guard: plain(t.guard), patrol: plain(t.patrol), elite: plain(t.elite ?? []), boss: { ...(t.boss as object), guard: plain((t.boss as { guard: unknown }).guard) } }));

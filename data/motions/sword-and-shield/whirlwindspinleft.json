@@ -1,0 +1,111 @@
+{
+  "name": "WhirlwindSpinLeft",
+  "duration": 0.1,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": -0.561,
+          "y": 1.264,
+          "z": 0.34
+        },
+        "rotation": {
+          "x": -7,
+          "y": -90,
+          "z": 90
+        }
+      },
+      "torso": {
+        "twist": -30,
+        "lean": 0
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.92,
+        "z": 0
+      },
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.415,
+          "y": 0.96,
+          "z": 0.199
+        }
+      }
+    },
+    {
+      "time": 0.033,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.415,
+          "y": 0.96,
+          "z": 0.199
+        }
+      }
+    },
+    {
+      "time": 0.067,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.415,
+          "y": 0.96,
+          "z": 0.199
+        }
+      }
+    },
+    {
+      "time": 0.1,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": -0.561,
+          "y": 1.4,
+          "z": 0.34
+        },
+        "rotation": {
+          "x": 0,
+          "y": -90,
+          "z": 90
+        }
+      },
+      "torso": {
+        "twist": -30,
+        "lean": 0
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.92,
+        "z": 0
+      },
+      "leftFoot": {
+        "x": -0.12,
+        "z": 0.12
+      },
+      "rightFoot": {
+        "x": 0.14,
+        "z": -0.12
+      }
+    },
+    {
+      "time": 0.1,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.415,
+          "y": 0.96,
+          "z": 0.199
+        }
+      }
+    }
+  ]
+}

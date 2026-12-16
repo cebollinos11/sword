@@ -229,6 +229,32 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
     expect(stairsCounters(m.config, m.duel.fighters, m.delver!.away)).toContain(1);
   });
 
+  it('has a Bubble of its own once the whole party is down, so the enemies on it promote (a chase at the Stairs it can fight)', () => {
+    const freed = wipeGuard(m0);
+    // A living Soldier of another Warband brought beside the Companion, on the guard's Walk Surface.
+    const crowd = freed.duel.crowd!;
+    const q = prisonerWarband(planOf(freed), crowd);
+    const guard = crowd.squad.indexOf(q);
+    const s = crowd.alive.findIndex((a, i) => a === 1 && crowd.team[i] === 1 && crowd.squad[i] !== q && crowd.slot[i]! < 0);
+    expect(s).toBeGreaterThanOrEqual(0);
+    const c = companionOf(freed);
+    const near = edit(freed, (cr) => ({
+      ...cr,
+      x: cr.x.map((x, i) => (i === s ? c.position.x + 1.5 : x)),
+      z: cr.z.map((z, i) => (i === s ? c.position.z : z)),
+      surface: cr.surface.map((u, i) => (i === s ? cr.surface[guard]! : u)),
+    }));
+    const promotedAfter = (m: MatchState) => {
+      for (let k = 0; k < 10; k++) m = step(m);
+      return m.duel.fighters.some((f) => f.soldier?.index === s);
+    };
+    // The Player standing far off: its Bubble alone, and the Soldier by the Companion stays in the Crowd.
+    const far = planOf(freed).markers.spawns[0]!;
+    expect(promotedAfter(withFighter(near, 0, (f) => ({ ...f, position: { x: far.x, z: far.z }, y: far.y })))).toBe(false);
+    // The Player down: the Companion's Bubble promotes it.
+    expect(promotedAfter(withFighter(near, 0, fell))).toBe(true);
+  });
+
   it('is deterministic: the same Run hashes the same, a snapshot taken before the cage opens re-simulates it, and an AI Takeover leaves it be', () => {
     const play = (m: MatchState, ticks: number) => {
       for (let k = 0; k < ticks; k++) m = step(m);

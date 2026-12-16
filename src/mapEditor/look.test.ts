@@ -104,6 +104,11 @@ describe('the palette', () => {
     metal: null,
     bloodstone: 'bloodstone',
     glow: null,
+    obsidian: 'obsidian',
+    iron: 'iron',
+    mossy: 'mossy',
+    keep: 'keep',
+    onyx: 'onyx',
   };
 
   it('names each material so the game’s texturing gives it the Surface meant', () => {

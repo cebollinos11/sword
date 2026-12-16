@@ -12,7 +12,8 @@
  * slightly-off version of the Jump lands there too (`jumpHolds`), so a Link
  * never hangs on a perfect Jump. Its cost is the walk to its takeoff, its
  * flight and JUMP_COST. No Link leads onto lava, water or an abyss: the AI never paths
- * into what kills it.
+ * into what kills it. On a shortcuts map no jump Link takes off or lands within the Delver's
+ * LAVA_KEEP of lava or flies over it: walking gets there anyway.
  *
  * `findPath` runs A* over Links from the start polygon to the goal's, and
  * `steer` pulls a string through the Links' portals (a funnel) for the next
@@ -26,6 +27,7 @@ import type { ArenaGeometry, TuningData } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import { jumpArc, jumpHolds, ledgeReach, levelJump, type JumpPlan, type JumpResult } from './jumpArc';
 import type { Vec2 } from './state';
+import { LAVA_KEEP } from './delver/dims';
 
 /** What every Link has: a way from one Walk Surface into another, through `left`..`right` (as seen walking through it) on the first's edge. */
 interface LinkBase {
@@ -161,6 +163,19 @@ function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const d3 = o(a, b, c);
   const d4 = o(a, b, d);
   return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0) || d1 === 0 || d2 === 0) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0) || d3 === 0 || d4 === 0);
+}
+
+/** Whether `p` lies inside the polygon `poly` (2D) or within `keep` of its edges. */
+function near(poly: readonly Vec2[], p: Vec2, keep: number): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = [poly[i]!, poly[j]!];
+    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    if ((p.x - a.x - t * dx) ** 2 + (p.z - a.z - t * dz) ** 2 < keep * keep) return true;
+  }
+  return inside;
 }
 
 /** A Wall stands across a → b for a body standing at `y` (the same height test as body collision). */
@@ -342,6 +357,8 @@ interface JumpSearch {
   readonly planOf: (a: Attempt, hold: number) => JumpPlan;
   /** Where a Fighter can stand on `k` at `p` (on it, clear of higher ground and Walls): its height, else null. */
   readonly standing: (k: number, p: Vec2) => number | null;
+  /** On a shortcuts-only map, whether a Jump from `a` to `b` takes off or lands within LAVA_KEEP of lava, or flies over it (never on other maps). */
+  readonly nearLava: (a: Vec2, b: Vec2) => boolean;
   /** Whether a Walk Surface overhead at `p` would stop the head of a Fighter Jumping from `y` before its feet got up to `top`. */
   readonly capped: (p: Vec2, y: number, top: number) => boolean;
   /** The Links found so far. */
@@ -388,8 +405,12 @@ function jumpSearch(arena: ArenaGeometry, tuning: TuningData, links: readonly Na
     return cost;
   };
   const worth = (from: number, p: Vec2, to: number, q: Vec2, jump: number) => !reached(from, to) || walkCost(from, p, to, q) >= jump + SHORTCUT_SAVING;
+  const shortcutsOnly = arena.jumpLinks === 'shortcuts';
+  // A shortcut walking also makes is never worth a Jump beside or over lava (the Delver's LAVA_KEEP: a drawn room's 2 m path over lava, say).
+  const lavas = shortcutsOnly ? arena.walk.filter((s) => s.lava).map((s) => s.points.map((q) => ({ x: q.x, z: q.z }))) : [];
+  const nearLava = (a: Vec2, b: Vec2) => lavas.some((poly) => near(poly, a, LAVA_KEEP) || near(poly, b, LAVA_KEEP) || poly.some((q, i) => segmentsCross(a, b, q, poly[(i + 1) % poly.length]!)));
   const okOnto = (a: Attempt, to: number) => (r: JumpResult) =>
-    r.surface >= 0 && root(r.surface) === root(to) && !r.deadly && r.damage <= DROP_DAMAGE_LIMIT && worth(a.from, a.takeoff, r.surface, r.lands!, jumpTravel(tuning, r.ticks));
+    r.surface >= 0 && root(r.surface) === root(to) && !r.deadly && r.damage <= DROP_DAMAGE_LIMIT && !nearLava(a.takeoff, r.lands!) && worth(a.from, a.takeoff, r.surface, r.lands!, jumpTravel(tuning, r.ticks));
   const planOf = (a: Attempt, hold: number) => ({ at: a.takeoff, y: a.y, heading: a.heading, holdTicks: hold, giveUpBelow: a.giveUpBelow });
   const standing = (k: number, p: Vec2): number | null => {
     const y = surfaceHeight(arena, k, p.x, p.z);
@@ -402,8 +423,7 @@ function jumpSearch(arena: ArenaGeometry, tuning: TuningData, links: readonly Na
       const h = surfaceHeight(arena, k, p.x, p.z);
       return h > y + stepUp && h - tuning.fighter.height < top;
     });
-  const shortcutsOnly = arena.jumpLinks === 'shortcuts';
-  return { arena, tuning, stepUp, maxDown, full, levels, maxUp, inset, allHolds, shortcutsOnly, eligible, reached, worth, okOnto, planOf, standing, capped, out: [] };
+  return { arena, tuning, stepUp, maxDown, full, levels, maxUp, inset, allHolds, shortcutsOnly, eligible, reached, worth, nearLava, okOnto, planOf, standing, capped, out: [] };
 }
 
 /** Search one edge (of `length`), trying `attempts(u)` at each point along it, and add its Links. */

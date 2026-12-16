@@ -90,4 +90,4 @@ export function stepSound(cue: FootstepCue, steps: StepHearing): StepSound | nul
 }
 
 /** The fight's sounds that duck the steps for a moment (`audio.steps.duck`): steel meeting steel or flesh. */
-export const DUCKS_STEPS: ReadonlySet<SoundCue['sound']> = new Set(['Hit', 'Block', 'Chamber', 'WallStrike', 'CrowdBlow']);
+export const DUCKS_STEPS: ReadonlySet<SoundCue['sound']> = new Set(['Hit', 'Block', 'Chamber', 'WallStrike', 'CrowdBlow', 'FumaStrike']);

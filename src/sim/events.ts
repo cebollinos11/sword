@@ -69,7 +69,10 @@ export interface HitEvent {
   readonly whirlwind?: true;
 }
 
-/** A Kick's leg sweep connected: a Knockdown (the victim moved) or a Shove (it gave no movement input, or was already down). Teammates take no damage. */
+/**
+ * A Kick's leg sweep connected: a Knockdown (the victim moved, or bears a shield)
+ * or a Shove (it gave no movement input, or was already down). Teammates take no damage.
+ */
 export interface KickLandedEvent {
   readonly type: 'KickLanded';
   readonly attacker: number;
@@ -96,23 +99,42 @@ export interface ChainKnockdownEvent {
   readonly damage: number;
 }
 
-/** A Throw entered Release: the dagger left the thrower's hand and its count dropped by one. */
+/** A Throw entered Release: the Throwable left the thrower's hand and its count dropped by one. */
 export interface DaggerThrownEvent {
   readonly type: 'DaggerThrown';
   readonly thrower: number;
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
 }
 
-/** A thrown dagger stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
+/** A thrown Throwable stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
 export interface DaggerStuckEvent {
   readonly type: 'DaggerStuck';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
   readonly point: Vec3;
   /** The unit direction it was flying in (for drawing it stuck). */
   readonly direction: Vec3;
 }
 
-/** A thrown dagger Hit a Fighter (not a teammate): damage, a Stagger (unless it lay in Knockdown) and a Slow. */
+/** A thrown Throwable bounced off a Wall or Walk Surface at `point` (its kind's `bounces`), flying on along `direction`. */
+export interface DaggerBouncedEvent {
+  readonly type: 'DaggerBounced';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger (which never bounces). */
+  readonly kind?: string;
+  readonly point: Vec3;
+  /** The unit direction it flies away in. */
+  readonly direction: Vec3;
+}
+
+/**
+ * A thrown Throwable Hit a Fighter (not a teammate, but for a Fuma's `friendlyFire`): damage, and by its kind's `onHit` a Stagger (unless it lay
+ * in Knockdown) and a Slow (a dagger's), a Knockdown (a Spear's) or a Stagger alone (a Fuma's).
+ */
 export interface DaggerHitEvent {
   readonly type: 'DaggerHit';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
   readonly thrower: number;
   readonly defender: number;
   readonly zone: HitZone;
@@ -123,9 +145,11 @@ export interface DaggerHitEvent {
   readonly travel?: Vec3;
 }
 
-/** A thrown dagger reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower): it stops there, nothing else happens. */
+/** A thrown Throwable reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower; a shield, for a kind only a shield Blocks): it stops there, nothing else happens. */
 export interface DaggerBlockedEvent {
   readonly type: 'DaggerBlocked';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
   readonly thrower: number;
   readonly defender: number;
   readonly point: Vec3;
@@ -265,7 +289,7 @@ export interface PoiseEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

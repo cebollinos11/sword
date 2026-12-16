@@ -1,20 +1,26 @@
 /**
- * The inventory screen (docs/plans/dungeon.md, Stage 3): a modal over the HUD, opened by `I` or, on a touch device, its button. It draws
- * `inventoryView` and nothing else: a click or tap on an item's control only hands `(ref, action)` to `onAction`, which sets the Local
- * Controller's `equip`, `drop` or `use` for one Tick (`LocalController.inventoryClick`). It never changes the Match.
+ * The inventory screen (docs/plans/delver.md, "The inventory"): a modal over the HUD, opened by `I`. It draws `inventoryView` and nothing else. Each
+ * slot shows its item's icon and name; hovering an item shows what it is and does next to the cursor. An item is moved by dragging it with the mouse
+ * to another slot (swapping with what is there), to the Drop slot (onto the floor) or to the Destroy slot (gone, for XP): the drag only hands an
+ * `InventoryPlace` to `onPlace`, which sets the Local Controller's `place` for one Tick (`LocalController.inventoryPlace`). A right-click on a Consumable
+ * in the belt or the bag hands its slot to `onUse` (the Local Controller's `use`). It never changes the Match.
+ * While an item is dragged, the slots the Simulation would take it to (`canPlace`) light up and the others dim.
  *
- * DOM (for scripts): `.inv-toggle` the touch button, `.inv-screen` the modal (`hidden` while closed), `.inv-close`, `.inv-status` the reason
- * nothing is available, `.inv-item` each item with `data-kind` (`weapon` or `relic`) and `data-slot`, and in it `.inv-equip` (the item's
- * main control: wield, equip or unequip, or a Consumable's use, with `data-consumable`) and `.inv-drop`. A control not available is `disabled` with its reason in `title`.
+ * DOM (for scripts): `.inv-screen` the modal (`hidden` while closed), `.inv-close`, `.inv-status` the reason nothing equipped can change, `.inv-slot` each
+ * slot with `data-kind` (`weapon`, `relic`, `throwable`, `belt` or `bag`) and `data-slot`, `.filled` when it holds an item (`.inv-item`, with
+ * `data-name`), `.inv-bin` the Drop and Destroy slots (`data-bin`), `.inv-tip` the hover tooltip and `.inv-ghost` the item under the cursor in a drag.
  * The Upgrades tab (docs/plans/delver-xp.md): `.inv-tab` the two tabs (`data-tab` `items` or `upgrades`, the shown one `aria-selected`), `.inv-xp` the XP
  * balance, `.inv-upgrade` each row with `data-upgrade` (its index), and in it `.inv-buy`, which hands the index to `onBuy` (the Local Controller's `buy`).
  */
-import type { FighterState, InventoryRef } from '../sim';
+import type { FighterState, InventoryPlace, InventoryRef, InventoryTarget } from '../sim';
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
-import { inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlace, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 
-export type InventoryScreenAction = 'equip' | 'drop' | 'use';
+/** How far (px) the mouse moves with its button down before a press becomes a drag. */
+const DRAG_PX = 4;
+/** Where the tooltip sits from the cursor (px). */
+const TIP_OFFSET = 16;
 
 /** The screen's tabs: the items held, and the Upgrades bought with XP. */
 export type InventoryTab = 'items' | 'upgrades';
@@ -26,27 +32,49 @@ export const INVENTORY_CSS = `
 @media (pointer: coarse) { .inv-toggle { display: block; } }
 .inv-screen { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center; background: #0d0a14e0; }
 .inv-screen[hidden] { display: none; }
-.inv-panel { box-sizing: border-box; width: min(44rem, 100%); max-height: 100%; overflow-y: auto; padding: 0.8rem 1rem; background: var(--panel); color: #fff;
+.inv-panel { box-sizing: border-box; width: min(52rem, 100%); max-height: 100%; overflow-y: auto; padding: 0.8rem 1rem; background: var(--panel); color: #fff;
   border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2), calc(var(--px) * 3) calc(var(--px) * 3) 0 #000; font: 1.3rem/1.15 var(--font-body); }
 .inv-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .inv-title { margin: 0; font-family: var(--font-display); font-size: 0.9rem; text-transform: uppercase; color: var(--gold-2); }
 .inv-close { min-width: 2.4rem; height: 2.4rem; font-size: 1.3rem; color: #fff; background: var(--panel-2); border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; }
 .inv-status { min-height: 1.3rem; margin: 0.3rem 0; color: #ffb060; font-weight: 700; }
-.inv-section { margin: 0.6rem 0 0.3rem; font-family: var(--font-display); font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem; }
-.inv-slot { display: flex; align-items: stretch; gap: 0.3rem; min-height: 3.6rem; border: var(--px) dashed var(--line); }
-.inv-slot.filled { border: var(--px) solid #000; background: var(--panel-2); }
-.inv-slot.marked { border-color: #ffd56a; background: #4a3a14; }
-.inv-slot .empty { margin: auto; opacity: 0.35; font-size: 1.04rem; }
-.inv-equip { flex: 1; display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem; text-align: left; color: inherit; font: inherit; background: none; border: 0; cursor: pointer; }
-.inv-equip:disabled, .inv-drop:disabled { cursor: not-allowed; opacity: 0.55; }
+.inv-section { margin: 0.5rem 0 0.25rem; font-family: var(--font-display); font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.inv-body { display: flex; gap: 1.2rem; align-items: flex-start; }
+.inv-equipped { flex: none; }
+.inv-carried { flex: 1; min-width: 0; }
+.inv-row { display: grid; grid-template-columns: repeat(3, 5.8rem); gap: 0.4rem; }
+.inv-bag { display: grid; grid-template-columns: repeat(4, 5.8rem); gap: 0.4rem; }
+.inv-cell { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
+.inv-caption { max-width: 5.8rem; font-size: 0.95rem; line-height: 1.1; text-align: center; opacity: 0.6; }
+.inv-caption .inv-hand { color: #ffd56a; }
+.inv-slot { box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
+  width: 5.8rem; height: 5.8rem; padding: 0.25rem; border: calc(var(--px) * 2) solid #000; background: #0d0a14; box-shadow: inset var(--px) var(--px) 0 var(--line-2); user-select: none; }
+.inv-slot.filled { background: var(--panel-2); cursor: grab; }
+.inv-slot.marked { border-color: #ffd56a; }
+.inv-slot .inv-icon { width: 2.4rem; height: 2.4rem; pointer-events: none; }
+.inv-slot .inv-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.05; pointer-events: none; }
+.inv-slot.placeholder .inv-icon, .inv-slot.placeholder .inv-name { opacity: 0.4; }
+.inv-bins { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
+.inv-bin { box-sizing: border-box; flex: 1; height: 3.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; border: calc(var(--px) * 2) dashed var(--line); font-size: 1.15rem; opacity: 0.75; user-select: none; }
+.inv-bin small { font-size: 0.95rem; opacity: 0.8; }
+.inv-bin[data-bin="destroy"] { color: #ff9a8a; }
+.inv-screen.dragging .inv-slot, .inv-screen.dragging .inv-bin { transition: opacity 80ms; }
+.inv-screen.dragging .no-drop { opacity: 0.3; }
+.inv-screen.dragging .can-drop { border-color: #8fe07a; border-style: solid; opacity: 1; }
+.inv-screen.dragging .can-drop.hover { background: #2f5a2a; }
+.inv-slot.source { opacity: 0.35; }
+.inv-ghost { position: fixed; z-index: 30; width: 3rem; height: 3rem; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 0.2rem 0.2rem #000); }
+.inv-tip { position: fixed; z-index: 31; max-width: 22rem; padding: 0.45rem 0.6rem; pointer-events: none; background: var(--panel); color: #fff; font: 1.15rem/1.2 var(--font-body);
+  border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2), calc(var(--px) * 2) calc(var(--px) * 2) 0 #000; }
+.inv-tip[hidden] { display: none; }
+.inv-tip-name { font-size: 1.3rem; }
+.inv-tip-line { opacity: 0.85; }
+.inv-tip-line + .inv-tip-line { margin-top: 0.15rem; }
 .inv-icon { flex: none; width: 2.4rem; height: 2.4rem; }
 .inv-text { display: flex; flex-direction: column; min-width: 0; }
 .inv-name { font-size: 1.35rem; }
-.inv-mark { color: #ffd56a; font-size: 1.1rem; }
 .inv-words, .inv-note { font-size: 1.1rem; opacity: 0.8; }
 .inv-note { color: #ffb060; opacity: 1; }
-.inv-drop { flex: none; width: 3.4rem; font: 1.15rem var(--font-body); color: #ff9a8a; background: #0d0a14; border: 0; border-left: var(--px) solid #000; cursor: pointer; }
 .inv-numbers { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.8rem; padding-top: 0.6rem; border-top: var(--px) solid #fff3; }
 .inv-number b { margin-left: 0.3rem; font-variant-numeric: tabular-nums; }
 .inv-help { margin: 0.6rem 0 0; font-size: 1.05rem; opacity: 0.6; }
@@ -71,13 +99,6 @@ export const INVENTORY_CSS = `
   .inv-close { min-width: 2rem; height: 2rem; }
   .inv-status { min-height: 0; margin: 0.1rem 0; }
   .inv-status:empty { display: none; }
-  .inv-section { margin: 0.3rem 0 0.2rem; font-size: 0.91rem; }
-  .inv-grid { grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
-  .inv-slot { min-height: 2.6rem; }
-  .inv-equip { gap: 0.35rem; padding: 0.2rem 0.35rem; }
-  .inv-icon { width: 1.8rem; height: 1.8rem; }
-  .inv-words, .inv-note, .inv-mark { font-size: 0.88rem; }
-  .inv-drop { width: 2.8rem; font-size: 0.88rem; }
   .inv-numbers { margin-top: 0.4rem; padding-top: 0.3rem; gap: 0.2rem 1rem; }
   .inv-help { display: none; }
   .inv-tab { height: 2rem; font-size: 1rem; }
@@ -103,18 +124,28 @@ export class InventoryScreen {
   private readonly toggle = el('button', 'inv-toggle', 'Items');
   private readonly screen = el('div', 'inv-screen');
   private readonly panel = el('div', 'inv-panel');
+  private readonly tip = el('div', 'inv-tip');
   private shown = '';
   private isOpen = false;
   private tabShown: InventoryTab = 'items';
+  /** What the last `update` drew from: `canPlace` asks it while dragging. */
+  private last: { readonly fighter: FighterState | undefined; readonly tuning: Parameters<typeof canPlace>[1]; readonly delver: DelverContext | undefined } | null = null;
+  /** The items drawn, by slot (`refKey`), for the tooltip and the drag. */
+  private items = new Map<string, ItemView>();
+  /** The item under the cursor, whose tooltip is shown. */
+  private hovered: string | null = null;
+  /** A press on an item that may become a drag, then the drag: its slot, its item, where the press was, and the item drawn under the cursor. */
+  private press: { readonly ref: InventoryRef; readonly item: ItemView; readonly x: number; readonly y: number; ghost: HTMLElement | null } | null = null;
 
   /**
-   * `onAction`: a control was clicked or tapped. `onToggle`: the touch button or the close control was (the game opens or closes the screen). `onBuy`: an
-   * Upgrade's Buy was (its index).
+   * `onPlace`: an item was dragged somewhere the Simulation would take it. `onToggle`: the touch button or the close control was clicked (the game opens or
+   * closes the screen). `onBuy`: an Upgrade's Buy was (its index). `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
    */
   constructor(
-    private readonly onAction: (ref: InventoryRef, action: InventoryScreenAction) => void,
+    private readonly onPlace: (place: InventoryPlace) => void,
     onToggle: () => void,
     private readonly onBuy: (upgrade: number) => void = () => undefined,
+    private readonly onUse: (ref: InventoryRef) => void = () => undefined,
   ) {
     this.toggle.type = 'button';
     this.toggle.title = 'Inventory (I)';
@@ -123,7 +154,8 @@ export class InventoryScreen {
     this.screen.hidden = true;
     this.screen.setAttribute('role', 'dialog');
     this.screen.setAttribute('aria-label', 'Inventory');
-    this.screen.append(this.panel);
+    this.tip.hidden = true;
+    this.screen.append(this.panel, this.tip);
     // A click outside the panel closes it, as on the menu.
     this.screen.addEventListener('click', (e) => {
       if (e.target === this.screen) onToggle();
@@ -134,6 +166,12 @@ export class InventoryScreen {
       const tab = target.closest<HTMLElement>('.inv-tab')?.dataset.tab;
       if (tab === 'items' || tab === 'upgrades') this.tab = tab;
     });
+    this.panel.addEventListener('mousedown', (e) => this.mouseDown(e));
+    this.panel.addEventListener('mouseover', (e) => this.hover(e));
+    this.panel.addEventListener('contextmenu', (e) => this.rightClick(e));
+    this.panel.addEventListener('mouseleave', () => this.hideTip());
+    addEventListener('mousemove', (e) => this.mouseMove(e));
+    addEventListener('mouseup', (e) => this.mouseUp(e));
     this.root.append(this.toggle, this.screen);
   }
 
@@ -145,6 +183,10 @@ export class InventoryScreen {
     this.isOpen = on;
     this.screen.hidden = !on;
     this.shown = '';
+    if (!on) {
+      this.endDrag();
+      this.hideTip();
+    }
   }
 
   /** The tab shown (the items, or the Upgrades); kept while the screen closes and opens again. */
@@ -156,17 +198,31 @@ export class InventoryScreen {
     if (tab === this.tabShown) return;
     this.tabShown = tab;
     this.shown = '';
+    this.endDrag();
+    this.hideTip();
   }
 
-  /** Draw the local Player's inventory (every frame; the DOM is rebuilt only when the view changes, so a press is never lost to a rebuild). */
-  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'weapons' | 'upgrades'>, delver?: DelverContext): void {
+  /** Draw the local Player's inventory (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
+  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>, delver?: DelverContext): void {
     if (!this.isOpen) return;
+    this.last = { fighter, tuning, delver };
     const upgrades = upgradesView(fighter, tuning, delver);
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
     const key = `${this.tabShown}\n${upgrades?.balance ?? ''}\n${this.tabShown === 'items' ? inventoryViewKey(view) : upgradesViewKey(upgrades)}`;
     if (key === this.shown) return;
     this.shown = key;
     this.panel.replaceChildren(...(this.tabShown === 'items' ? this.build(view, upgrades) : this.buildUpgrades(upgrades)));
+    // The item dragged is gone (used, or taken by the Simulation's own move): the drag ends; else its targets are marked afresh.
+    if (this.press?.ghost) {
+      const now = this.items.get(refKey(this.press.ref));
+      if (!now || now.name !== this.press.item.name || now.rarity !== this.press.item.rarity) this.endDrag();
+      else this.markTargets();
+    }
+    if (this.hovered) {
+      const item = this.items.get(this.hovered);
+      if (item) this.fillTip(item);
+      else this.hideTip();
+    }
   }
 
   /** The title, the close control and, in a Run, the two tabs (the Upgrades one with the XP balance). */
@@ -221,58 +277,197 @@ export class InventoryScreen {
 
   private build(view: InventoryView | null, upgrades: UpgradesView | null): HTMLElement[] {
     const head = this.head(upgrades);
+    this.items = new Map();
     if (!view) return [...head, el('p', 'inv-status', 'No inventory outside a Run')];
     const status = el('p', 'inv-status', view.lock ?? '');
-    const weapons = this.grid('Weapons', `${view.weapons.filter((s) => s.item).length} / ${view.weapons.length}`, view.weapons, view.lock);
-    const relics = this.grid('Relics', view.relicsEquipped, view.relics, view.lock);
+    const equipped = el('div', 'inv-equipped');
+    equipped.append(
+      ...this.section('Weapons', [...view.weapons, view.throwable]),
+      ...this.section('Relics', view.relics),
+      ...this.section('Belt', view.belt),
+    );
+    const carried = el('div', 'inv-carried');
+    const bag = el('div', 'inv-bag');
+    bag.append(...view.bag.map((s) => this.slot(s)));
+    const bins = el('div', 'inv-bins');
+    bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp.Common}+ XP`));
+    carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag, bins);
+    const body = el('div', 'inv-body');
+    body.append(equipped, carried);
     const numbers = el('div', 'inv-numbers');
     for (const n of view.numbers) {
       const row = el('span', 'inv-number', n.label);
       row.append(el('b', '', n.value));
       numbers.append(row);
     }
-    const help = el('p', 'inv-help', '1-9 equip, Shift+1-9 select, X drop the selected, click a potion, map or stone to use it, I close');
-    return [...head, status, ...weapons, ...relics, numbers, help];
+    const help = el('p', 'inv-help', 'Drag items between slots · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
+    return [...head, status, body, numbers, help];
   }
 
-  private grid(title: string, count: string, slots: readonly SlotView[], lock: string | null): HTMLElement[] {
-    const grid = el('div', 'inv-grid');
-    grid.append(...slots.map((s) => this.slot(s, lock)));
-    return [el('h3', 'inv-section', `${title} · ${count}`), grid];
+  private section(title: string, slots: readonly SlotView[]): HTMLElement[] {
+    const row = el('div', 'inv-row');
+    row.append(...slots.map((s) => this.slot(s)));
+    return [el('h3', 'inv-section', title), row];
   }
 
-  private slot({ ref, item }: SlotView, lock: string | null): HTMLElement {
-    const slot = el('div', item ? `inv-slot filled${item.marked ? ' marked' : ''}` : 'inv-slot');
-    if (!item) {
-      slot.append(el('span', 'empty', 'Empty'));
-      return slot;
-    }
-    slot.classList.add('inv-item');
-    if (item.rarity !== 'Common') slot.classList.add(rarityClass(item.rarity));
+  /** A slot: its item's icon and name (or its placeholder's, faint), and its caption underneath. */
+  private slot({ ref, item, caption, placeholder }: SlotView): HTMLElement {
+    const shown = item ?? placeholder;
+    const slot = el('div', `inv-slot${item ? ' filled inv-item' : ''}${!item && placeholder ? ' placeholder' : ''}${item?.marked ? ' marked' : ''}`);
     slot.dataset.kind = ref.kind;
     slot.dataset.slot = String(ref.slot);
-    if (item.use) slot.dataset.consumable = '';
-    slot.append(this.equipControl(ref, item, lock));
-    if (item.drop) slot.append(this.control('inv-drop', item.drop, () => this.onAction(ref, 'drop')));
-    return slot;
+    if (shown) {
+      const key = refKey(ref);
+      this.items.set(key, shown);
+      slot.dataset.tip = key;
+      if (item) {
+        slot.dataset.name = item.name;
+        if (item.rarity !== 'Common') slot.classList.add(rarityClass(item.rarity));
+      }
+      const icon = el('span', 'inv-icon');
+      icon.innerHTML = shown.icon;
+      slot.append(icon, el('span', `inv-name ${rarityClass(shown.rarity)}`.trim(), shown.name));
+    }
+    if (!caption) return slot;
+    const cell = el('div', 'inv-cell');
+    const under = el('span', 'inv-caption', caption);
+    // The wielded Weapon's slot says so under it (its border is gold too).
+    if (item?.marked) under.append(el('span', 'inv-hand', ' · In hand'));
+    cell.append(slot, under);
+    return cell;
   }
 
-  /** The item's main control (a Consumable's is its use): icon, name, mark, effects and, when it cannot be used for its own reason, why. */
-  private equipControl(ref: InventoryRef, item: ItemView, lock: string | null): HTMLButtonElement {
-    const icon = el('span', 'inv-icon');
-    icon.innerHTML = item.icon;
-    const text = el('span', 'inv-text');
-    const name = el('span', `inv-name ${rarityClass(item.rarity)}`.trim(), item.label);
-    text.append(name);
-    if (item.marked) text.append(el('span', 'inv-mark', ref.kind === 'weapon' ? 'Wielded' : 'Equipped'));
-    if (item.words) text.append(el('span', 'inv-words', item.words));
-    const main = item.use ?? item.equip;
-    // The screen's status line says why everything is locked; an item's note says only what is its own (every Relic slot taken, already at full HP).
-    if (main && main.reason && main.reason !== lock) text.append(el('span', 'inv-note', main.reason));
-    const button = this.control('inv-equip', main, () => this.onAction(ref, item.use ? 'use' : 'equip'));
-    button.title = main ? (main.available ? main.label : `${main.label}: ${main.reason}`) : 'Wielded';
-    button.prepend(icon, text);
-    return button;
+  private bin(bin: 'drop' | 'destroy', title: string, note: string): HTMLElement {
+    const box = el('div', 'inv-bin', title);
+    box.dataset.bin = bin;
+    box.append(el('small', '', note));
+    return box;
+  }
+
+  /** The target under the cursor at (`x`, `y`): a slot, a bin, or null. */
+  private targetAt(x: number, y: number): { readonly target: InventoryTarget; readonly node: HTMLElement } | null {
+    const node = document.elementFromPoint(x, y)?.closest<HTMLElement>('.inv-slot, .inv-bin');
+    if (!node || !this.panel.contains(node)) return null;
+    const bin = node.dataset.bin;
+    if (bin === 'drop' || bin === 'destroy') return { target: bin, node };
+    return { target: { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) }, node };
+  }
+
+  private mouseDown(e: MouseEvent): void {
+    if (e.button !== 0) return;
+    const node = (e.target as Element).closest<HTMLElement>('.inv-slot.filled');
+    const key = node?.dataset.tip;
+    const item = key ? this.items.get(key) : undefined;
+    if (!node || !item) return;
+    e.preventDefault();
+    this.press = { ref: { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) }, item, x: e.clientX, y: e.clientY, ghost: null };
+  }
+
+  /** A right-click: no browser menu over the panel; on a Consumable in the belt or the bag, its use. */
+  private rightClick(e: MouseEvent): void {
+    e.preventDefault();
+    if (this.press?.ghost) return;
+    const node = (e.target as Element).closest<HTMLElement>('.inv-slot.filled');
+    const kind = node?.dataset.kind;
+    const item = node?.dataset.tip ? this.items.get(node.dataset.tip) : undefined;
+    if (!node || (kind !== 'belt' && kind !== 'bag') || item?.kind !== 'consumable') return;
+    this.onUse({ kind, slot: Number(node.dataset.slot) });
+  }
+
+  private mouseMove(e: MouseEvent): void {
+    if (this.hovered && !this.press?.ghost) this.placeTip(e.clientX, e.clientY);
+    const press = this.press;
+    if (!press) return;
+    if (!press.ghost) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_PX) return;
+      this.hideTip();
+      press.ghost = el('div', 'inv-ghost');
+      press.ghost.innerHTML = press.item.icon;
+      this.screen.append(press.ghost);
+      this.screen.classList.add('dragging');
+      this.markTargets();
+    }
+    press.ghost.style.left = `${e.clientX}px`;
+    press.ghost.style.top = `${e.clientY}px`;
+    const over = this.targetAt(e.clientX, e.clientY)?.node;
+    for (const n of this.panel.querySelectorAll('.hover')) if (n !== over) n.classList.remove('hover');
+    over?.classList.add('hover');
+  }
+
+  private mouseUp(e: MouseEvent): void {
+    const press = this.press;
+    if (!press || e.button !== 0) return;
+    if (press.ghost) {
+      const at = this.targetAt(e.clientX, e.clientY);
+      const place: InventoryPlace | null = at ? { from: press.ref, to: at.target } : null;
+      if (place && this.allowed(place)) this.onPlace(place);
+    }
+    this.endDrag();
+  }
+
+  /** Whether the Simulation would act on `place` now (`canPlace`). */
+  private allowed(place: InventoryPlace): boolean {
+    return this.last !== null && canPlace(this.last.fighter, this.last.tuning, this.last.delver, place);
+  }
+
+  /** Light the slots and bins the dragged item may go to, dim the rest, and say what destroying it gives. */
+  private markTargets(): void {
+    const press = this.press;
+    if (!press) return;
+    for (const node of this.panel.querySelectorAll<HTMLElement>('.inv-slot, .inv-bin')) {
+      const bin = node.dataset.bin;
+      const to: InventoryTarget = bin === 'drop' || bin === 'destroy' ? bin : { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) };
+      const source = typeof to !== 'string' && to.kind === press.ref.kind && to.slot === press.ref.slot;
+      node.classList.toggle('source', source);
+      const ok = !source && this.allowed({ from: press.ref, to });
+      node.classList.toggle('can-drop', ok);
+      node.classList.toggle('no-drop', !ok && !source);
+      if (bin === 'destroy' && this.last) {
+        const xp = this.last.tuning.upgrades.xp.destroy[press.item.rarity];
+        node.querySelector('small')!.textContent = `+${xp} XP`;
+      }
+    }
+  }
+
+  /** End a press or drag: the ghost gone, the slots as they were. */
+  private endDrag(): void {
+    this.press?.ghost?.remove();
+    this.press = null;
+    this.screen.classList.remove('dragging');
+    for (const n of this.panel.querySelectorAll('.can-drop, .no-drop, .source, .hover')) n.classList.remove('can-drop', 'no-drop', 'source', 'hover');
+    const destroy = this.panel.querySelector('.inv-bin[data-bin="destroy"] small');
+    if (destroy && this.last) destroy.textContent = `for ${this.last.tuning.upgrades.xp.destroy.Common}+ XP`;
+  }
+
+  private hover(e: MouseEvent): void {
+    if (this.press?.ghost) return;
+    const key = (e.target as Element).closest<HTMLElement>('[data-tip]')?.dataset.tip ?? null;
+    const item = key ? this.items.get(key) : undefined;
+    if (!key || !item) return this.hideTip();
+    this.hovered = key;
+    this.fillTip(item);
+    this.placeTip(e.clientX, e.clientY);
+  }
+
+  /** The tooltip's text: the item's name in its Rarity's colour, then what it is and does. */
+  private fillTip(item: ItemView): void {
+    this.tip.replaceChildren(el('div', `inv-tip-name ${rarityClass(item.rarity)}`.trim(), item.label), ...item.lines.map((line) => el('div', 'inv-tip-line', line)));
+    this.tip.hidden = false;
+  }
+
+  /** The tooltip next to the cursor, kept inside the window. */
+  private placeTip(x: number, y: number): void {
+    if (this.tip.hidden) return;
+    const { width, height } = this.tip.getBoundingClientRect();
+    const left = x + TIP_OFFSET + width > innerWidth ? x - TIP_OFFSET - width : x + TIP_OFFSET;
+    const top = Math.min(y + TIP_OFFSET, innerHeight - height - 4);
+    this.tip.style.left = `${Math.max(4, left)}px`;
+    this.tip.style.top = `${Math.max(4, top)}px`;
+  }
+
+  private hideTip(): void {
+    this.hovered = null;
+    this.tip.hidden = true;
   }
 
   /** A button for `view` (null: nothing to do, so a plain disabled one); a click acts only when available. */
@@ -286,5 +481,7 @@ export class InventoryScreen {
       if (available) act();
     });
     return button;
-  }
-}
+  }}
+
+/** A slot's key in `InventoryScreen.items`. */
+const refKey = (ref: InventoryRef): string => `${ref.kind}:${ref.slot}`;

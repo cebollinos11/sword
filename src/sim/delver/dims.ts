@@ -100,8 +100,19 @@ export const LEDGE_WIDE = 4;
 export const SPIRAL_FOOT = 4;
 /** A Spiral's least half (m) on each axis: its centre then keeps 5 m from the ledge. */
 export const SPIRAL_HALF = 9;
-/** A Lava Bridge's least half (m) on each axis: the plaza's 6 and at least 4 m of lava past it, odd-snapped. */
+/** A Lava Bridge's least half (m) on each axis. */
 export const CROSS_HALF = 11;
+/**
+ * A Lava Bridge's dry island (2026-12-07, the user's call: much more lava than floor): the Hall's centre +- this (m), odd-snapped, so a post or the Boss
+ * at the centre keeps `LAVA_KEEP` (2.5) from the lava. A Warband's full column does not fit on it: its Soldiers' places over the lava move in (`formationSpot`).
+ */
+export const ISLAND_HALF = 3;
+/** The island's half (m) in the Hall that holds the Stairs zone or the Entrance's spawns: the zone's `STAIRS_HALF` (or a spawn's `SPAWN_OFFSET`) and `LAVA_KEEP`, odd-snapped. */
+export const ISLAND_STAIRS_HALF = 5;
+/** A Lava Bridge's arm's width (m): one field dot wide (`delver.flowCell` 2), the narrowest path the Crowd walks; Formations cross it in single file. */
+export const ARM_WIDE = 2;
+/** The depth (m) of a Lava Bridge's apron, the dry landing inside each held doorway, its door span wide: the doorway +- 0.5 m stays on floor. */
+export const APRON_DEEP = 2;
 /** The span (m) along its wall of a door landing or a Lava Bridge's arm: the doorway and half a metre each side, on odd metres (4 or 6 m). */
 export const doorSpan = (m: number): [number, number] => [oddDown(m - 2), oddUp(m + 2)];
 /** The Stairs zone's half side (m). */

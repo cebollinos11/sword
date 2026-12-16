@@ -420,6 +420,36 @@ describe('AI Controller: a step is safe', () => {
   });
 });
 
+describe('AI Controller: walking to a spot past a Fighter in its way', () => {
+  // A floor strip (z -2..0) with a ramp rising north off its edge (x -4..0), open floor beside the ramp, and the spot to walk to
+  // east of the strip. The soak's full Run, Floor 8: the Delver pilot stood on the strip at the ramp's foot with an ally just off
+  // its line east. Its sidestep away from the ally stepped onto the ramp, its route from the ramp led back down, and so on: it
+  // turned on the spot for ever while the ally waited for it.
+  const foot = parseArena(
+    {
+      name: 'foot',
+      walk: [
+        { id: 'WALK_strip', points: [[-5, 0, -2], [10, 0, -2], [10, 0, 0], [-5, 0, 0]] },
+        { id: 'WALK_north', points: [[0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]] },
+        { id: 'WALK_ramp', points: [[-4, 0, 0], [0, 0, 0], [0, 2, 4], [-4, 2, 4]] },
+        { id: 'WALK_east', points: [[10, 0, -2], [14, 0, -2], [14, 0, 0], [10, 0, 0]] },
+      ],
+      walls: [],
+    },
+    'foot',
+  );
+  const tuning: TuningData = { ...repo, arenas: { ...repo.arenas, foot } };
+
+  it('steps round it on its route, not up the ramp beside it', () => {
+    const ai = createAiController(tuning, 'Hard', undefined, { walk: true });
+    const to = { x: 12, y: 0, z: -1 };
+    const walker = { intent: (s: SimState, i: number) => ai.walkTo(s, i, to, 0.3) };
+    const initial = createInitialState(tuning, 1, [{ position: { x: -0.62, z: -0.02 }, facing: Math.PI / 2 }, { position: { x: 0, z: -0.39 }, facing: 0 }], [], [0, 0], 'foot');
+    const run = runControllers(tuning, initial, [walker, scriptedController(wait(1))], TICK_RATE * 4);
+    expect(run.final.fighters[0]!.position.x, 'it never got past').toBeGreaterThan(5);
+  });
+});
+
 describe('AI Controller: Kick', () => {
   const perfect = { reactionTime: 0.1, mistakeRate: 0, feintRate: 0 };
   const reactionTicks = Math.round(0.1 * TICK_RATE);
@@ -444,6 +474,22 @@ describe('AI Controller: Kick', () => {
     const landed = r.run.events.find((e) => e.type === 'KickLanded');
     expect(landed, 'the Kick never landed').toBeDefined();
     expect(r.run.final.fighters[1]!.action.kind).toBe('Knockdown');
+  });
+
+  it('wary (the party\'s AIs), does not Kick an enemy into a mate behind it: the slide would knock the mate down too', () => {
+    // As in the walking test, with a teammate following the enemy in 0.8 m behind it (pressing it from behind); and, for contrast, the
+    // same teammate walking 2.5 m off to the side, and an AI that is not wary (Easy, Normal and Hard play as recorded: the golden test).
+    const kicked = (mate: { x: number; z: number }, wary = true) => {
+      const ai = createAiController(eager, perfect, undefined, { wary });
+      const intents: Intent[] = [];
+      const recording = { intent: (s: SimState, i: number) => (intents.push(ai.intent(s, i)), intents[intents.length - 1]!) };
+      const initial = createInitialState(eager, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 2 }, facing: Math.PI }, { position: mate, facing: Math.PI }], [], [0, 1, 0]);
+      runControllers(eager, initial, [recording, scriptedController(walk(200, { x: 0, z: -1 })), scriptedController(walk(200, { x: 0, z: -1 }))], 120);
+      return intents.some((i) => i.kick);
+    };
+    expect(kicked({ x: 0, z: 2.8 })).toBe(false);
+    expect(kicked({ x: 2.5, z: 2 })).toBe(true);
+    expect(kicked({ x: 0, z: 2.8 }, false)).toBe(true);
   });
 
   it('does not Kick a dummy that stands still', () => {
@@ -1082,7 +1128,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
 
   it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder', () => {
     for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, ...rest } = aiDifficulty(repo, tier);
+      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, ...rest } = aiDifficulty(repo, tier);
       expect(rest, tier).toEqual(aiDifficulty(repo, old));
       expect(pressAhead, tier).toBe(1);
       expect([lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork], tier).toEqual([knob, knob, knob, knob, knob]);
@@ -1092,7 +1138,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
   it('Easy, Normal and Hard leave every new knob off', () => {
     for (const name of ['Easy', 'Normal', 'Hard']) {
       const skill = skillOf(repo, aiDifficulty(repo, name));
-      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate], name).toEqual([0, 0, 0, 0, 0, 0, 0]);
+      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     }
   });
 
@@ -1679,7 +1725,7 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
     const fighter = { ...aiDifficulty(repo, 'Skilled'), jumpAttackRate: 0, jumpEscapeRate: 0, jumpStep: 1 };
     let total = 0;
     for (const teams of [[0, 1], [0, 1, 1]]) {
-      for (let seed = 1; seed <= 4; seed++) {
+      for (let seed = 1; seed <= 8; seed++) {
         const ais = teams.map(() => createAiController(tough, fighter));
         const run = runControllers(tough, placed(teams.map((_, k) => [k * 1.5 - 1, 2 * (k % 2)] as [number, number]), teams, seed), ais, 1500);
         run.states.forEach((st, t) => {

@@ -37,6 +37,16 @@ export const MATERIAL_LOOKS: Readonly<Record<MapMaterial, MaterialLook>> = {
   // The dungeon's stone stained a deep red: a Boss Hall's.
   bloodstone: { name: 'Map_BloodDungeon', colour: 0x6e2f2a },
   glow: { name: 'Map_LavaGlow', colour: 0xff6a1f, emissive: { colour: 0xff5a14, strength: 1.6 } },
+  // Cooled lava, near black: the lava rooms' stepping stones and banks.
+  obsidian: { name: 'Map_Obsidian', colour: 0x3a3230 },
+  // Iron-banded planks and a rusted grate: a forge's (textured, unlike flat `metal`).
+  iron: { name: 'Map_Iron', colour: 0x6a6460 },
+  // Damp brick and cobbles grown green: a well's, an aqueduct's.
+  mossy: { name: 'Map_MossyStone', colour: 0x7e8670 },
+  // A keep's grey stone blocks.
+  keep: { name: 'Map_Keep', colour: 0x847e76 },
+  // Black veined onyx: a throne hall's.
+  onyx: { name: 'Map_Onyx', colour: 0x403a3c },
 };
 
 /** How a Hazard's floor is drawn, by what it is: lava glows, water is a flat blue, the Abyss is near black. */

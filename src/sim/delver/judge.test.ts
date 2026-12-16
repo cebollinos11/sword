@@ -9,7 +9,7 @@ import { floorNear } from '../levels';
 import { navMesh, SHORTCUT_RISE, type JumpLink } from '../nav';
 import { flatRooms, fullFloors, noSetPieces, plainHalls } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
-import { BRIDGE_MIN, onlySetPiece, setPieceOf, type DelverRoom, type DelverLava, type DelverSpiral, type DelverUphill, type SetPieceKind } from './plan';
+import { ARM_WIDE, BRIDGE_MIN, onlySetPiece, setPieceOf, type DelverRoom, type DelverLava, type DelverSpiral, type DelverUphill, type SetPieceKind } from './plan';
 import { holeId, lavaId, stepId } from './source';
 import { wallSides } from './judge';
 import type { Rect } from '../../map/source';
@@ -53,9 +53,12 @@ beforeAll(() => {
 let withGallery: DelverFloor;
 let withSlope: DelverFloor;
 beforeAll(() => {
-  const found = Array.from({ length: 40 }, (_, k) => delverFloor(tuning, k + 1, 1));
-  withGallery = found.find((f) => f.plan.halls.some((h) => h.gallery))!;
-  withSlope = found.find((f) => f.plan.passages.some((p) => p.ya !== p.yb))!;
+  // The first of seeds 1 to 40 with each, built in seed order until both are found (a Floor takes about a second to build).
+  for (let seed = 1; seed <= 40 && !(withGallery && withSlope); seed++) {
+    const f = delverFloor(tuning, seed, 1);
+    if (!withGallery && f.plan.halls.some((h) => h.gallery)) withGallery = f;
+    if (!withSlope && f.plan.passages.some((p) => p.ya !== p.yb)) withSlope = f;
+  }
 }, 120_000);
 
 const good = () => floors[0]!;
@@ -321,7 +324,7 @@ describe('the judge on a Floor with levels', () => {
     }
     expect(withGallery.plan.halls.some((h) => h.gallery)).toBe(true);
     expect(withSlope.plan.passages.some((p) => p.ya !== p.yb)).toBe(true);
-    expect(describeFloor(withGallery)).toMatch(/levels \d to \d \(\d Hall levels\), \d+ galleries \(\d+ balconies, \d+ stairwells\), \d+ sloped Passages/);
+    expect(describeFloor(withGallery)).toMatch(/levels \d+ to \d+ \(\d+ Hall levels\), \d+ galleries \(\d+ balconies, \d+ stairwells\), \d+ sloped Passages/);
   });
 
   it('levels: refuses a plan flattened to one level, under levels.min', () => {
@@ -468,7 +471,7 @@ describe('the judge on Floors with great halls and turning Passages (Stage 7a)',
     expect(boss7.plan.halls[bossHall]!.great).toBe(true);
     const lone = { ...boss7.plan, halls: boss7.plan.halls.map((h, i) => (i === bossHall ? { ...h, great: false } : h)) };
     const reasons = judgePlan(t7, lone, size);
-    expect(reasons).toContain(`rooms: the Boss Hall hall${bossHall} is not a great hall`);
+    expect(reasons).toContain(`rooms: the Boss Hall hall${bossHall} is neither a great hall nor a Boss room`);
     expect(judgeAttempt(tuning7, lone).built).toBeUndefined();
     // With no great halls wanted (the bundled Tuning), neither line is ever written.
     expect(judgePlan(t, { ...good().plan, halls: good().plan.halls.map((h) => ({ ...h, great: false })) }).some((r) => r.includes('great'))).toBe(false);
@@ -548,22 +551,7 @@ describe('the judge on Floors with shaped and pillared Halls (Stage 7b)', () => 
     throw new Error('no such Hall');
   };
   const withHall = (plan: FloorPlan, k: number, patch: Partial<FloorPlan['halls'][number]>): FloorPlan => ({ ...plan, halls: plan.halls.map((h, i) => (i === k ? { ...h, ...patch } : h)) });
-
-  it('passes 7b Floors first try on 54 plans (seeds 1 to 6 of Floors 1 to 9), with every shape and both layouts among them', () => {
-    const shapes = new Set<string>();
-    const layouts = new Set<string>();
-    for (const plan of plans) {
-      for (const h of plan.halls) {
-        shapes.add(h.shape);
-        if (h.layout) layouts.add(h.layout);
-      }
-      expect(judgePlan(tb, plan, size)).toEqual([]);
-      const { reasons } = judgeAttempt(tuning7b, plan);
-      expect(reasons, `Floor ${plan.floor} of seed ${plan.seed}`).toEqual([]);
-    }
-    expect([...shapes].sort()).toEqual(['L', 'T', 'cross', 'rect', 'ring']);
-    expect([...layouts].sort()).toEqual(['colonnade', 'grid']);
-  }, 600_000);
+  // That these 54 plans pass the whole judge first try is `judge7b.test.ts`: it builds every one, so it has a file (and a worker) of its own.
 
   it('shapes: refuses a pillar moved onto a marker, naming both', () => {
     const { plan, k, h } = hallWith((x) => x.pillars.length > 0);
@@ -619,9 +607,9 @@ describe('the judge on Floors with shaped and pillared Halls (Stage 7b)', () => 
   }, 120_000);
 
   it('sight: a post hidden from every spawn only by a pillar passes, and is refused with that pillar\'s Block removed (hand-built on a found Floor)', () => {
-    // Found by search: the Entrance of Floor 1 of seed 3 is a plain rect. Post0 goes 10 m east of spawn0 in that Hall, and a pillar stands between them. Hand-built: the plan's
+    // Found by search: the Entrance of Floor 1 of seed 6 is a plain rect (seed 3's until DELVER_VERSION 26). Post0 goes 10 m east of spawn0 in that Hall, and a pillar stands between them. Hand-built: the plan's
     // generator never aims a post at a spawn, so no dealt Floor shows the case.
-    const plan = planFloor(tb, 3, 1, 0, false);
+    const plan = planFloor(tb, 6, 1, 0, false);
     const eh = plan.halls[plan.entrance]!;
     const sp = plan.markers.spawns[0]!;
     const cx = 2 * Math.round((sp.x + 5) / 2);
@@ -791,7 +779,8 @@ describe('the judge on Floors with vertical features and wrapped galleries (Stag
   });
 
   it('tiers: a split whose main tier Platform is removed from the source does not compile (the rule is then skipped); a tier whose height is wrong is refused by tiers', () => {
-    const { b, k, h, f } = featureHalls('split')[0]!;
+    // The pool's second split (DELVER_VERSION 26): the first's main tier, removed, leaves a floor its Passages still reach, so it compiles.
+    const { b, k, h, f } = featureHalls('split')[1]!;
     if (f.kind !== 'split') throw new Error('split');
     // The main tier's doors open 2 m over the floor left under it: the walk check refuses the source, so the judge's `compile:` line stands for the rule here.
     const reasons = judgeSource(b, { ...b.source, brushes: b.source.brushes.filter((br) => br.id !== `${h.id}-tier`) });
@@ -932,8 +921,8 @@ describe('the judge on Floors with lava (Stage 7d)', () => {
     expect([...kinds].sort()).toEqual(['pit', 'river', 'trough']);
   });
 
-  // Found by scanning seeds 1 to 40, Floors 1 to 9 on the shipped data: a pit, a river with one bridge, a river with two, a trough Hall on one wall and one on two.
-  const LAVA_FLOORS = [[10, 1, 'pit'], [16, 1, 'river'], [10, 5, 'river'], [1, 3, 'trough'], [10, 3, 'trough']] as const;
+  // Found by scanning seeds 1 to 40, Floors 1 to 9 on the shipped data: a pit, a river with one bridge, a river with two (8, 4 since DELVER_VERSION 26; was 10, 5), a trough Hall on one wall and one on two.
+  const LAVA_FLOORS = [[10, 1, 'pit'], [16, 1, 'river'], [8, 4, 'river'], [1, 3, 'trough'], [10, 3, 'trough']] as const;
   let lavaFloors: DelverFloor[];
   beforeAll(() => {
     lavaFloors = LAVA_FLOORS.map(([seed, floor]) => delverFloor(shipped, seed, floor));
@@ -1116,15 +1105,20 @@ describe('the judge on Floors with set pieces (Stage 7f)', () => {
       for (let seed = 1; seed <= 8; seed++) for (const floor of [1, 4, 7]) expect(setReasons(planOn(kind, seed, floor)), `${kind} ${seed}/${floor}`).toEqual([]);
   });
 
-  it('`setPieces` fires on a Lava Bridge arm moved off its doorway', () => {
+  it('`setPieces` fires on a Lava Bridge apron moved off its doorway, and on an arm made wider than ARM_WIDE', () => {
     const plan = first('cross').plan;
     const k = hallOf(plan, 'cross');
     const h = plan.halls[k]!;
     const lava = h.lava!;
+    const apron = lava.aprons![0]!;
     const arm = lava.bridges[0]!;
-    const moved = arm.x0 === h.rect.x0 || arm.x1 === h.rect.x1 ? { ...arm, z0: arm.z0 + 4, z1: arm.z1 + 4 } : { ...arm, x0: arm.x0 + 4, x1: arm.x1 + 4 };
-    const got = setReasons(withHall(plan, k, { lava: { ...lava, bridges: [moved, ...lava.bridges.slice(1)] } }));
-    expect(got.some((r) => r.startsWith(`setPieces: `) && r.endsWith(`into ${h.id} is not on an arm`))).toBe(true);
+    const alongZ = apron.x0 === h.rect.x0 || apron.x1 === h.rect.x1;
+    const moved = alongZ ? { ...apron, z0: apron.z0 + 4, z1: apron.z1 + 4 } : { ...apron, x0: apron.x0 + 4, x1: apron.x1 + 4 };
+    const got = setReasons(withHall(plan, k, { lava: { ...lava, aprons: [moved, ...lava.aprons!.slice(1)] } }));
+    expect(got.some((r) => r.endsWith(`into ${h.id} is not on an apron`))).toBe(true);
+    const wide = alongZ ? { ...arm, z1: arm.z1 + 2 } : { ...arm, x1: arm.x1 + 2 };
+    const got2 = setReasons(withHall(plan, k, { lava: { ...lava, bridges: [wide, ...lava.bridges.slice(1)] } }));
+    expect(got2).toContain(`setPieces: ${h.id}'s arm 0 is 4 m wide, ${ARM_WIDE} wanted`);
   });
 
   it('`setPieces` fires on a Passage on an Uphill\'s side wall, and on its Ramp made too steep', () => {

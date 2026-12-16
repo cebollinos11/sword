@@ -25,6 +25,8 @@ import {
   type MatchState,
   type Placement,
   type SimState,
+  type Sight,
+  type Vec3,
 } from '../sim';
 import { HIT_ZONES, tuningDataHash, type HitZone, type TuningData } from '../tuning';
 import type { Sandbox } from './sandboxSession';
@@ -362,6 +364,16 @@ function int(x: unknown, path: string, min: number): number {
 }
 const bool = v.bool;
 
+function parseVec3(raw: unknown, path: string): Vec3 {
+  const o = v.object(raw, path);
+  return { x: num(o.x, `${path}.x`), y: num(o.y, `${path}.y`), z: num(o.z, `${path}.z`) };
+}
+
+function parseSight(raw: unknown, path: string): Sight {
+  const o = v.object(raw, path);
+  return { from: parseVec3(o.from, `${path}.from`), dir: parseVec3(o.dir, `${path}.dir`) };
+}
+
 function parseIntent(raw: unknown, path: string): Intent {
   const o = v.object(raw, path);
   const move = v.object(o.move, `${path}.move`);
@@ -374,6 +386,7 @@ function parseIntent(raw: unknown, path: string): Intent {
     block: bool(o.block, `${path}.block`),
     face,
     ...(o.pitch === undefined ? {} : { pitch: num(o.pitch, `${path}.pitch`) }),
+    ...(o.sight === undefined ? {} : { sight: parseSight(o.sight, `${path}.sight`) }),
     ...(o.jump === undefined ? {} : { jump: bool(o.jump, `${path}.jump`) }),
     ...(o.jumpHeld === undefined ? {} : { jumpHeld: bool(o.jumpHeld, `${path}.jumpHeld`) }),
     ...(o.backflip === undefined ? {} : { backflip: bool(o.backflip, `${path}.backflip`) }),
@@ -381,6 +394,9 @@ function parseIntent(raw: unknown, path: string): Intent {
     ...(o.roll === undefined ? {} : { roll: bool(o.roll, `${path}.roll`) }),
     ...(o.kick === undefined ? {} : { kick: bool(o.kick, `${path}.kick`) }),
     ...(o.whirlwind === undefined ? {} : { whirlwind: bool(o.whirlwind, `${path}.whirlwind`) }),
+    ...(o.throw === undefined ? {} : { throw: bool(o.throw, `${path}.throw`) }),
+    ...(o.throwHeld === undefined ? {} : { throwHeld: bool(o.throwHeld, `${path}.throwHeld`) }),
+    ...(o.sheathe === undefined ? {} : { sheathe: bool(o.sheathe, `${path}.sheathe`) }),
   };
 }
 
@@ -388,6 +404,12 @@ function parseIntent(raw: unknown, path: string): Intent {
 function weaponNames(x: unknown, path: string): { weapons?: string[] } {
   if (x === undefined) return {};
   return { weapons: [...v.arrayOf(x, path, (w, p) => v.string(w, p))] };
+}
+
+/** Optional Throwables of a Duel (docs/plans/throwables.md, Stage 3): one per Fighter, a Throwable name or null for the Throwing Daggers. */
+function throwableList(x: unknown, path: string): { throwables?: (string | null)[] } {
+  if (x === undefined) return {};
+  return { throwables: [...v.arrayOf(x, path, (t, p) => v.nullable(t, p, (n, q) => v.string(n, q)))] };
 }
 
 /** Optional teams (0 or 1), one per Fighter. */
@@ -418,6 +440,7 @@ function parseSetup(raw: unknown): ReplaySetup {
         distance: num(c.distance, 'setup.config.distance'),
         interDuelTicks: int(c.interDuelTicks, 'setup.config.interDuelTicks', 1),
         ...weaponNames(c.weapons, 'setup.config.weapons'),
+        ...throwableList(c.throwables, 'setup.config.throwables'),
         ...(c.spacing === undefined ? {} : { spacing: num(c.spacing, 'setup.config.spacing') }),
         ...teamList(c.teams, 'setup.config.teams'),
         arena: c.arena === undefined ? 'circle' : v.string(c.arena, 'setup.config.arena'),

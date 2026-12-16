@@ -3,8 +3,8 @@
  * re-solved:
  *   1. findContacts: each live Blade Sweep (last Tick's blade → this Tick's)
  *      is tested against every other Fighter's Hit Zones, and against its
- *      whole Weapon (pommel or butt to tip) when it Blocks that Attack by rule,
- *      so a Block lands where the blades meet rather than when the Attack
+ *      whole Weapon (pommel or butt to tip), and its shield if it bears one, when it Blocks that Attack by rule,
+ *      so a Block lands where the blades meet (or the blade meets the shield) rather than when the Attack
  *      reaches the body; likewise against a Fighter with a pending Chamber of
  *      it (`src/sim/chamber.ts`), which lands there as the Chamber. A Hit behind the attacker's Head deals less damage.
  *      An Arena Wall (a pillar, a wall, a rail) the sweep reaches first stops
@@ -15,16 +15,17 @@
  *      from a Heavy Blow, knocks it down and pushes it), or a blade stopped by a Wall, which makes the attacker recoil.
  */
 import { wallCrossing } from './ground';
-import { isHeavyBlow, sizedTuning, spinUpSpeed, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
+import { shieldFrame } from './shield';
+import { hasShield, isHeavyBlow, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
-import { attackSweepLive, blocksAttack, guardDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
+import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
-import { fighterTuning, modsOf } from './mods';
+import { daggerCapacity, fighterTuning, kickPushOf, modsOf } from './mods';
 import { armoured, spendPoise } from './poise';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
@@ -32,8 +33,8 @@ import { startSlide } from './slide';
 import type { Airborne, AttackAction, FighterState, StaggerCause, WhirlwindAction } from './state';
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
-import type { DaggerSweep } from './dagger';
-import { lerp, length, normalize, scale, sub, type Vec3 } from './vec';
+import { kindOf, type DaggerSweep } from './dagger';
+import { add, cross, lerp, length, normalize, scale, sub, type Vec3 } from './vec';
 
 /**
  * A live Blade Sweep touching another Fighter this Tick: a Hit Zone, or (only
@@ -89,10 +90,37 @@ export type Contact = BladeContact | KickContact | WallContact;
  * butt (`gripLength` behind the main hand) to the tip, so a blow can meet a shaft between the hands
  * (radius: Tuning Data `block.bladeRadius`).
  */
-function weaponCapsule(f: FighterState, tuning: TuningData): Capsule {
-  const { hilt, tip } = f.blade;
+function weaponCapsule(f: FighterState, tuning: TuningData, blade = f.blade): Capsule {
+  const { hilt, tip } = blade;
   const axis = normalize(sub(tip, hilt));
   return { a: sub(hilt, scale(axis, weaponByName(sizedTuning(tuning, f.size), f.weapon).gripLength)), b: tip, radius: tuning.block.bladeRadius };
+}
+
+/** Every capsule a Blocking (or Chambering) defender's Weapon presents: a dual Weapon's (the Twin Swords') two swords, either Weapon's one. */
+function weaponCapsules(f: FighterState, tuning: TuningData): Capsule[] {
+  return f.offBlade ? [weaponCapsule(f, tuning), weaponCapsule(f, tuning, f.offBlade)] : [weaponCapsule(f, tuning)];
+}
+
+/**
+ * The capsules a Blocking shield-bearer's shield presents to the Blade Sweep (ADR 0031): parallel chords along the forearm across the whole
+ * disc, each as thick as the shield and as close as their thickness, so a blade crossing the face anywhere meets one. Empty without a shield.
+ */
+function shieldCapsules(f: FighterState, tuning: TuningData): Capsule[] {
+  const shield = hasShield(sizedTuning(tuning, f.size), f.weapon);
+  if (!shield) return [];
+  const { centre, normal, up, radius } = shieldFrame(fighterPose(f, tuning).joints, shield);
+  const r = shield.thickness / 2;
+  const side = normalize(cross(normal, up));
+  const n = Math.ceil(radius / r);
+  const spacing = (2 * radius) / n;
+  const chords: Capsule[] = [];
+  for (let k = 0; k < n; k++) {
+    const o = -radius + spacing * (k + 0.5);
+    const mid = add(centre, scale(side, o));
+    const half = scale(up, Math.sqrt(Math.max(0, radius * radius - o * o)));
+    chords.push({ a: sub(mid, half), b: add(mid, half), radius: r });
+  }
+  return chords;
 }
 
 /** Whether a point `along` the blade (0 at the main hand, 1 at the tip) lies on the Weapon's Head (within `head` of the tip). */
@@ -185,8 +213,9 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
       const chambered = !blocked && (chamberedBy?.includes(j) ?? false) && chamberHolds(defender, direction);
       // A body the whole sweep stays clear of cannot be touched (exact: `apart`); its Weapon, where it counts, is tested below.
       if (!blocked && !chambered && apart(sweepBox, body.box, body.maxRadius)) return;
-      // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet.
-      const c = sweepContact(before.blade, attacker.blade, blocked || chambered ? [weaponCapsule(defender, tuning), ...zones] : zones, samples, sweepBox);
+      // Whichever the sweep reaches first lands: a Blocking (or Chambering) blade stops the Attack where the blades meet, a Blocking shield where it meets the shield.
+      const guards = blocked ? [...weaponCapsules(defender, tuning), ...shieldCapsules(defender, tuning)] : chambered ? weaponCapsules(defender, tuning) : [];
+      const c = sweepContact(before.blade, attacker.blade, guards.length > 0 ? [...guards, ...zones] : zones, samples, sweepBox);
       if (!c) return;
       const blade = { hilt: lerp(before.blade.hilt, attacker.blade.hilt, c.s), tip: lerp(before.blade.tip, attacker.blade.tip, c.s) };
       // A contact point that did not move this Tick (the blade already in the body) is taken to travel the way the edge faces.
@@ -243,7 +272,7 @@ function findKickContacts(before: FighterState, kicker: FighterState, i: number,
   if (found) out.push(found.contact);
 }
 
-/** A thrown dagger's path this Tick reaching a living enemy's Hit Zone (ADR 0008): `sweep` indexes `advanceDaggers`' sweeps. */
+/** A thrown Throwable's path this Tick reaching a living Fighter's Hit Zone (ADR 0008): `sweep` indexes `advanceDaggers`' sweeps. */
 export interface DaggerContact {
   readonly sweep: number;
   readonly defender: number;
@@ -252,30 +281,43 @@ export interface DaggerContact {
 }
 
 /**
- * The first living Fighter each dagger's path reaches this Tick: the earliest point along the segment, so a dagger
- * never passes through one Fighter into another. It passes through its thrower and the thrower's teammates, and
- * ignores Weapons. Hit Zones are padded by `dagger.radius`.
+ * Where each Throwable's path reaches a living Fighter this Tick, by its kind (docs/plans/throwables.md). One that does not pierce stops at
+ * the first it reaches: the earliest point along the segment, so it never passes through one Fighter into another. One that pierces (the
+ * Fuma) reaches every Fighter along its path it has not cut before, each at its earliest point, in order along the path. Each passes through
+ * its thrower, and through the thrower's teammates unless its kind has `friendlyFire`; each ignores Weapons. Hit Zones are padded by its kind's `radius`.
  */
 export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: readonly FighterState[], tuning: TuningData): DaggerContact[] {
   if (sweeps.length === 0) return [];
   const zones = fighters.map((f) => (!inDuel(f) || f.hp <= 0 ? null : bodyCapsules(f, tuning)));
   const out: DaggerContact[] = [];
   sweeps.forEach((sweep, k) => {
-    let best: { s: number; depth: number; contact: DaggerContact } | null = null;
+    const d = sweep.dagger;
+    const kind = kindOf(d, tuning);
+    const found: { s: number; contact: DaggerContact }[] = [];
     fighters.forEach((f, j) => {
       const capsules = zones[j];
-      if (!capsules || f.team === sweep.dagger.team || j === sweep.dagger.owner) return;
+      if (!capsules || j === d.owner || (f.team === d.team && !kind.friendlyFire) || d.struck?.includes(j)) return;
+      let best: { s: number; depth: number; contact: DaggerContact } | null = null;
       for (const z of capsules) {
-        const radius = z.radius + tuning.dagger.radius;
+        const radius = z.radius + kind.radius;
         const { s, distance } = closestSegmentSegment(sweep.from, sweep.to, z.a, z.b);
         if (distance > radius) continue;
         const depth = radius - distance;
         if (best && (s > best.s || (s === best.s && depth <= best.depth))) continue;
         best = { s, depth, contact: { sweep: k, defender: j, zone: z.zone, point: lerp(sweep.from, sweep.to, s) } };
       }
+      const hit = best as { s: number; depth: number; contact: DaggerContact } | null;
+      if (!hit) return;
+      // Not piercing, only the earliest Fighter counts (a tie keeps the one met first, as the zones did).
+      if (!kind.pierces) {
+        if (found.length === 0 || hit.s < found[0]!.s) found[0] = hit;
+        return;
+      }
+      found.push(hit);
     });
-    const found = best as { contact: DaggerContact } | null;
-    if (found) out.push(found.contact);
+    // In order along the path (stable: a tie keeps Fighter order).
+    found.sort((p, q) => p.s - q.s);
+    for (const f of found) out.push(f.contact);
   });
   return out;
 }
@@ -283,24 +325,45 @@ export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: rea
 /**
  * The reward for a kill, given when a Hit took `victim` from above zero HP to zero: only the Hit that causes the Death rewards,
  * and a killer already at zero HP (or one who is not in the Duel) gets nothing. `out[killer]` heals by its `mods.healOnKill`
- * (never above its max HP) and gets one Throwing Dagger back (never above its full count, `dagger.count + mods.daggers`).
+ * (never above its max HP) and gets one of its Throwables back (never above its full count, `daggerCapacity`). In a Delve (`delve`)
+ * it takes its kind's `delveKills` kills to get one back: each kill short of that counts toward it (`throwKills`), and a kill while the
+ * count is full counts for nothing.
  */
-function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData): void {
+function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData, delve: boolean): void {
   const k = out[killer]!;
   if (hpBefore <= 0 || hpAfter > 0 || k.hp <= 0) return;
   const m = modsOf(k);
   const hp = Math.min(k.maxHp, k.hp + m.healOnKill);
-  const daggers = Math.max(k.daggers, Math.min(tuning.dagger.count + m.daggers, k.daggers + 1));
-  if (hp !== k.hp || daggers !== k.daggers) out[killer] = { ...k, hp, daggers };
+  const full = k.daggers >= daggerCapacity(tuning, k);
+  const need = delve ? throwableTuning(tuning, k.throwable).delveKills : 1;
+  const kills = full ? (k.throwKills ?? 0) : (k.throwKills ?? 0) + 1;
+  const back = kills >= need;
+  const daggers = back ? k.daggers + 1 : k.daggers;
+  const throwKills = back ? 0 : kills;
+  if (hp === k.hp && daggers === k.daggers && throwKills === (k.throwKills ?? 0)) return;
+  const { throwKills: _old, ...rest } = k;
+  out[killer] = { ...rest, hp, daggers, ...(throwKills > 0 ? { throwKills } : {}) };
+}
+
+/** The unit direction along the ground a Throwable flying `velocity` pushes its victim (away from its thrower if it falls straight down). */
+function flightAlong(velocity: Vec3, thrower: FighterState, defender: FighterState): [number, number] {
+  const flat = Math.hypot(velocity.x, velocity.z);
+  if (flat > 0) return [velocity.x / flat, velocity.z / flat];
+  const { dx, dz } = awayFrom(thrower, defender);
+  return [dx, dz];
 }
 
 /**
- * Apply this Tick's dagger contacts, all judged against the pre-resolution `fighters` (who was Blocking). Blocked by
- * rule (ADR 0008): the defender is in a Block, roughly faces the thrower, and raised that Block on or after the Tick the
- * dagger left the hand (`tick - age >= thrownAt`); nothing else happens but a light Block Impact. Otherwise a Hit:
- * damage x Hit Zone multiplier, a Stagger (not for a Fighter lying in Knockdown; in the air, a Knockdown and a push along the
- * dagger's flight instead: `hitInAir`) and the Slow, restarted if it was already on.
- * Returns the Fighters and the sweeps whose dagger is spent.
+ * Apply this Tick's Throwable contacts, all judged against the pre-resolution `fighters` (who was Blocking), each by its kind's rules
+ * (docs/plans/throwables.md). Blocked by rule (ADR 0008): the defender is in a Block, roughly faces the thrower, and raised that Block on
+ * or after the Tick it left the hand (`tick - age >= thrownAt`), and, for a kind only a shield Blocks (`shieldOnly`), bears a shield;
+ * nothing else happens but a Block Impact (the kind's `blockImpact` share), and the Throwable stops there. Otherwise a Hit: damage x Hit
+ * Zone multiplier, then by `onHit`: `slow`, a Stagger (not for a Fighter lying in Knockdown; in the air, a Knockdown and a push along its
+ * flight instead: `hitInAir`) and the Slow, restarted if it was already on; `knockdown`, a Knockdown pushed along its flight (`knockdownSlide`),
+ * on the ground or in the air (one already down is pushed again); `stagger`, as `slow` without the Slow. One that does not pierce is spent
+ * by its Hit; one that pierces flies on and remembers the Fighter (`struck`). A Hit on the thrower's teammate (a `friendlyFire` kind's)
+ * wounds it as any Hit, but a kill of one rewards nothing.
+ * Returns the Fighters, the sweeps whose Throwable is spent, and for each piercing one that flies on the Fighters it cut this Tick.
  */
 export function resolveDaggers(
   fighters: readonly FighterState[],
@@ -309,36 +372,49 @@ export function resolveDaggers(
   tick: number,
   tuning: TuningData,
   emit: Emit,
-): { fighters: FighterState[]; spent: Set<number> } {
+  delve = false,
+): { fighters: FighterState[]; spent: Set<number>; struck: Map<number, number[]> } {
   const out = fighters.slice();
   const spent = new Set<number>();
+  const struck = new Map<number, number[]>();
   for (const c of contacts) {
+    // A piercing one Blocked by a shield earlier along its path this Tick goes no further.
+    if (spent.has(c.sweep)) continue;
     const { dagger: d } = sweeps[c.sweep]!;
+    const kind = kindOf(d, tuning);
+    const tagged = d.kind === undefined ? {} : { kind: d.kind };
     const thrower = fighters[d.owner]!;
     const defender = fighters[c.defender]!;
-    spent.add(c.sweep);
     const guard = defender.action;
-    if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && tick - guard.age >= d.thrownAt) {
-      emit({ type: 'DaggerBlocked', thrower: d.owner, defender: c.defender, point: c.point });
-      const impact = startBlockImpact(thrower, defender, guard.direction, tuning.dagger.speed, tuning);
-      out[c.defender] = { ...out[c.defender]!, blockImpact: { ...impact, strength: impact.strength * tuning.dagger.blockImpact } };
+    if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && tick - guard.age >= d.thrownAt && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
+      spent.add(c.sweep);
+      emit({ type: 'DaggerBlocked', ...tagged, thrower: d.owner, defender: c.defender, point: c.point });
+      const impact = startBlockImpact(thrower, defender, guard.direction, kind.speed, tuning);
+      out[c.defender] = { ...out[c.defender]!, blockImpact: { ...impact, strength: impact.strength * kind.blockImpact } };
       continue;
     }
-    const damage = tuning.dagger.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * modsOf(defender).damageTaken;
-    emit({ type: 'DaggerHit', thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity });
+    if (kind.pierces) struck.set(c.sweep, [...(struck.get(c.sweep) ?? []), c.defender]);
+    else spent.add(c.sweep);
+    const damage = kind.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * modsOf(defender).damageTaken;
+    emit({ type: 'DaggerHit', ...tagged, thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity });
     const hurt = out[c.defender]!;
-    const hurtNow = { ...hurt, hp: Math.max(0, hurt.hp - damage), slow: { ticks: tuning.dagger.slowTicks } };
-    rewardKill(out, d.owner, hurt.hp, hurtNow.hp, tuning);
-    // An armoured Fighter's Poise may soak it (`spendPoise`): wounded and Slowed, but not Staggered.
-    const poised = soakable(hurtNow, damage) ? spendPoise(hurtNow, c.defender, false, c.point, tick, tuning, emit) : { fighter: hurtNow, soaked: false };
+    const cut = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
+    const hurtNow = kind.onHit === 'slow' ? { ...cut, slow: { ticks: tuning.dagger.slowTicks } } : cut;
+    if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, hurtNow.hp, tuning, delve);
+    // An armoured Fighter's Poise may soak it (`spendPoise`; a Throwable that knocks down spends as a Heavy Blow): wounded (and Slowed), but
+    // neither Staggered nor knocked down.
+    const poised = soakable(hurtNow, damage) ? spendPoise(hurtNow, c.defender, kind.onHit === 'knockdown', c.point, tick, tuning, emit) : { fighter: hurtNow, soaked: false };
     const wounded = poised.fighter;
     if (poised.soaked) {
       out[c.defender] = wounded;
       continue;
     }
-    out[c.defender] = hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit));
+    out[c.defender] =
+      kind.onHit === 'knockdown'
+        ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
+        : (hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit)));
   }
-  return { fighters: out, spent };
+  return { fighters: out, spent, struck };
 }
 
 /**
@@ -354,12 +430,13 @@ export function resolveContacts(
   tuning: TuningData,
   emit: Emit,
   tick: number,
+  delve = false,
 ): FighterState[] {
   const out = fighters.slice();
   for (const c of contacts) {
-    if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit);
+    if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit, delve);
     else if ('wall' in c) resolveWall(out, c, tuning, emit);
-    else resolveContact(fighters, out, c, tuning, emit, tick);
+    else resolveContact(fighters, out, c, tuning, emit, tick, delve);
   }
   return out;
 }
@@ -439,7 +516,7 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * One contact. Chambered (`src/sim/chamber.ts`): no damage, the attacker Staggers (cause Chambered), and the
  * chamberer's Attack carries on. Blocked (by rule, ADR 0002): no damage, the attacker recoils
  * into Stagger and the defender's sword hand absorbs the blow (Block Impact); a Heavy Blow also pushes the defender
- * back (its Weapon's `heavyBlow.blockSlide`), the Block holding, unless the Block Impact reaches the defender's Weapon's `blockImpact.breakAt`:
+ * back (its Weapon's `heavyBlow.blockSlide`, times a shield's `shield.heavyBlockSlide`), the Block holding, unless the Block Impact reaches the defender's Weapon's `blockImpact.breakAt`:
  * the Block Break knocks the defender down (`breakSlide`) instead. Otherwise a hit: the defender takes damage and Staggers,
  * or, in the air, is knocked down and pushed away from the attacker (`hitInAir`). A Heavy Blow knocks it down
  * wherever it is and pushes it away (`heavyBlow.knockdownSlide`).
@@ -448,9 +525,9 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * An armoured defender (a `poise` Mod) on the ground and standing may soak the Hit (`spendPoise`): it takes the damage but neither Staggers
  * nor, from a Heavy Blow, is knocked down; a teammate's blade never Staggers it.
  */
-function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number): void {
+function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number, delve: boolean): void {
   if (c.whirlwind) {
-    resolveWhirlwindContact(before, out, c, tuning, emit);
+    resolveWhirlwindContact(before, out, c, tuning, emit, delve);
     return;
   }
   const attacker = before[c.attacker]!;
@@ -468,7 +545,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   if (c.blocked) {
     const heavy = isHeavyBlow(weapon, c.bladeSpeed, c.onHead);
     // The same Block Impact the defender's hand would take; a Weapon with a Block Break (`blockImpact.breakAt`) gives way when it reaches the bar.
-    const impact = startBlockImpact(attacker, defender, guardDirection(defender)!, c.bladeSpeed, tuning);
+    const impact = startBlockImpact(attacker, defender, impactDirection(defender, c.direction, tuning), c.bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
     const broken = breakAt > 0 && impact.strength >= breakAt;
     emit({ type: 'Block', attacker: c.attacker, defender: c.defender, direction: c.direction, point: c.point, bladeSpeed: c.bladeSpeed, heavy, ...(broken ? { broken } : {}) });
@@ -480,7 +557,9 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     }
     // The blow still lands on the blade: the defender's hand gives and bounces back (Block Impact). Its first Tick moves nothing, so the blade stands.
     const guarded = { ...out[c.defender]!, blockImpact: impact };
-    out[c.defender] = heavy ? push(guarded, dx, dz, weapon.heavyBlow.blockSlide, weapon.heavyBlow.blockSlideTicks) : guarded;
+    // A shield is pushed back further (`shield.heavyBlockSlide`), over the same Ticks.
+    const slide = weapon.heavyBlow.blockSlide * (hasShield(tuning, defender.weapon)?.heavyBlockSlide ?? 1);
+    out[c.defender] = heavy ? push(guarded, dx, dz, slide, weapon.heavyBlow.blockSlideTicks) : guarded;
     return;
   }
   const blow = attacker.team === defender.team ? 0 : hitDamage(tuning, weapon, c.zone, c.bladeSpeed, c.onHead);
@@ -494,7 +573,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   const { attacker: a, defender: d, direction, zone, point, bladeSpeed, onHead: head, blade, travel } = c;
   emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy, damage, blade, travel });
   const hurtNow = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
-  rewardKill(out, c.attacker, hurt.hp, hurtNow.hp, tuning);
+  rewardKill(out, c.attacker, hurt.hp, hurtNow.hp, tuning, delve);
   if (attacker.team === defender.team && armoured(hurt, tuning)) {
     // A teammate's blade never Staggers an armoured Fighter, and spends none of its Poise.
     out[c.defender] = hurtNow;
@@ -538,7 +617,7 @@ function dropChain(f: FighterState): FighterState {
  * already down is pushed again, its Knockdown not restarted); never a Heavy Blow, and the blade is not lodged. Every outcome adds the defender
  * to the spinner's hit set for that turn.
  */
-function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit): void {
+function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, delve: boolean): void {
   const attacker = before[c.attacker]!;
   const defender = before[c.defender]!;
   if (attacker.action.kind !== 'Whirlwind') return;
@@ -547,7 +626,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
   const { dx, dz } = awayFrom(attacker, defender);
   const { attacker: a, defender: d, direction, point, bladeSpeed, blade, travel } = c;
   if (c.blocked) {
-    const impact = startBlockImpact(attacker, defender, guardDirection(defender)!, bladeSpeed, tuning);
+    const impact = startBlockImpact(attacker, defender, impactDirection(defender, direction, tuning), bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
     const broken = breakAt > 0 && impact.strength >= breakAt;
     emit({ type: 'Block', attacker: a, defender: d, direction, point, bladeSpeed, heavy: false, ...(broken ? { broken } : {}), whirlwind: true });
@@ -574,7 +653,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
     emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy: false, damage, blade, travel, whirlwind: true });
     const hurt = out[d]!;
     const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
-    rewardKill(out, a, hurt.hp, wounded.hp, tuning);
+    rewardKill(out, a, hurt.hp, wounded.hp, tuning, delve);
     out[d] = pushDown(wounded, dx, dz, whirlwind.knockdownSlide, whirlwind.knockdownSlideTicks, a, tuning);
   }
   // A Trade may have Staggered the spinner already this Tick: then there is no Whirlwind left to note it in.
@@ -600,10 +679,11 @@ function resolveWall(out: FighterState[], c: WallContact, tuning: TuningData, em
  * A Kick connects (ADR 0007). The outcome is ruled by the defender's movement Intent on this Tick: any
  * movement input is a Knockdown (more damage, a long Slide), none a Shove (little damage, a short Slide,
  * and the defender's Action is untouched, with one exception: a Shove on a Fighter in a Whirlwind's Spin
- * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A teammate is pushed all the same but takes no damage. The
+ * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A shield-bearer is knocked down
+ * moving or not: the shield's cost, and the Kick its counter (docs/plans/sword-and-shield.md). A teammate is pushed all the same but takes no damage. The
  * push goes along the ground from kicker to defender. A Kick lands once: the kicker's Action is marked `landed`.
  */
-function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit): void {
+function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit, delve: boolean): void {
   const attacker = before[c.attacker]!;
   const defender = before[c.defender]!;
   if (attacker.action.kind !== 'Kick' || attacker.action.landed) return;
@@ -612,18 +692,19 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   if (kicker.action.kind === 'Kick') out[c.attacker] = { ...kicker, action: { ...kicker.action, landed: true } };
 
   const { x: mx, z: mz } = defenderIntent.move;
-  // An enemy in the air is knocked down whatever it does; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
-  const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team)) && defender.action.kind !== 'Knockdown';
+  // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
+  const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || hasShield(tuning, defender.weapon) !== undefined) && defender.action.kind !== 'Knockdown';
   const { kick } = tuning;
-  const damage = attacker.team === defender.team ? 0 : (knocked ? kick.knockdownDamage * modsOf(attacker).kickDamage : kick.shoveDamage) * modsOf(defender).damageTaken;
-  const distance = knocked ? kick.knockdownSlide : kick.shoveSlide;
+  const damage = attacker.team === defender.team ? 0 : (knocked ? kick.knockdownDamage : kick.shoveDamage) * modsOf(attacker).kickDamage * modsOf(defender).damageTaken;
+  // Steel Boots' `kickPush` lengthens the Slide over the same Ticks (a faster push); a Chain Knockdown it starts slides as ever.
+  const distance = (knocked ? kick.knockdownSlide : kick.shoveSlide) * kickPushOf(attacker);
   const ticks = knocked ? kick.knockdownSlideTicks : kick.shoveSlideTicks;
 
   const { dx, dz } = awayFrom(attacker, defender);
   const hurt = out[c.defender]!;
   const pushed = push(hurt, dx, dz, distance, ticks);
   const wounded = { ...pushed, hp: Math.max(0, hurt.hp - damage) };
-  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning);
+  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve);
   emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: knocked ? 'Knockdown' : 'Shove', zone: c.zone, point: c.point, damage });
   // A Shove never touches the defender's Action. A Knockdown interrupts it: the defender falls (its Block Impact is dropped, and its pose re-solved lying).
   // A Shove's short push knocks nobody else down: a Fighter lying down and Shoved stops carrying any chain it was in.
@@ -649,7 +730,7 @@ const CHAIN_TOUCH = 0.05;
  * body collision sees them (heights overlapping, the circles touching). Carriers are judged against this Tick's Fighters in index order,
  * so the outcome never depends on anything but the state.
  */
-export function resolveChainKnockdowns(before: readonly FighterState[], fighters: readonly FighterState[], standard: TuningData, emit: Emit): FighterState[] {
+export function resolveChainKnockdowns(before: readonly FighterState[], fighters: readonly FighterState[], standard: TuningData, emit: Emit, delve = false): FighterState[] {
   const out = fighters.slice();
   fighters.forEach((carrier, i) => {
     const source = carrier.knockedBy;
@@ -675,7 +756,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
       const point = { x: carrier.position.x + dx / 2, y: target.y + other.height / 2, z: carrier.position.z + dz / 2 };
       emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage });
       const wounded = { ...target, hp: Math.max(0, target.hp - damage) };
-      rewardKill(out, source, target.hp, wounded.hp, standard);
+      rewardKill(out, source, target.hp, wounded.hp, standard, delve);
       out[j] = pushDown(wounded, ax, az, standard.kick.knockdownSlide, standard.kick.knockdownSlideTicks, source, standard);
     }
   });

@@ -156,6 +156,14 @@ export const MENU_CSS = `
 .lb-weapon-line { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; font-size: 1.1rem; color: var(--muted); }
 .lb-weapon-name { color: var(--text); }
 .lb-weapon-stats { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.4rem; }
+.lb-throwable-pick { margin-top: 0.6rem; }
+.lb-throwables { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; }
+.lb-throwable { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.25rem; border: var(--px) solid var(--panel-2); background: var(--panel); color: var(--muted); font-size: 0.95rem; line-height: 1.1; }
+.lb-throwable:hover { background: var(--line); }
+.lb-throwable[aria-pressed="true"] { border-color: var(--gold); background: #4a3a14; color: var(--text); }
+.lb-throwable-icon { display: block; width: 1.8rem; height: 1.8rem; }
+.lb-throwable-icon svg { display: block; width: 100%; height: 100%; }
+.lb-throwable-line { margin: 0.35rem 0 0; font-size: 1rem; color: var(--muted); }
 /* The Match: map picture with its settings */
 .lb-main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .lb-hero { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 10.5rem; padding: 0.8rem 0.9rem; border: var(--px) solid var(--ink); }

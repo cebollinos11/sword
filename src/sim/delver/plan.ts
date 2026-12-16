@@ -92,7 +92,7 @@ export interface DelverHall {
 
 /**
  * What a Hall's lava is (docs/plans/delver.md, Stage 7d): one rect in its middle ringed by floor, a band from wall to wall cut by bridges, or strips along
- * one or two walls; or (Stage 7f) a Lava Bridge's: all lava but a dry plaza round the centre and an arm from each held doorway to it; or (Stage 7g) a
+ * one or two walls; or (Stage 7f) a Lava Bridge's: all lava but a small dry island round the centre, an apron inside each held doorway and a 2 m arm from each apron to the island; or (Stage 7g) a
  * drawn room's lava pools, as the room drew them.
  */
 export type LavaKind = 'pit' | 'river' | 'trough' | 'cross' | 'room';
@@ -109,10 +109,12 @@ export interface DelverLava {
   readonly rects: readonly Rect[];
   /** Its height (m): the Hall's `y` - `LAVA_DEPTH`. */
   readonly y: number;
-  /** A river's bridges (the floor between its rects, across the whole band), ascending along the river; a cross's arms, ascending z then x; [] for a pit or troughs. */
+  /** A river's bridges (the floor between its rects, across the whole band), ascending along the river; a cross's arms (each from its wall to the plaza, `ARM_WIDE` across), ascending z then x; [] for a pit or troughs. */
   readonly bridges: readonly Rect[];
-  /** A cross's dry plaza round the Hall's centre (Stage 7f); absent for every other kind. */
+  /** A cross's dry island round the Hall's centre (Stage 7f; `ISLAND_HALF` since 2026-12-07); absent for every other kind. */
   readonly plaza?: Rect;
+  /** A cross's aprons: per arm, in `bridges` order, the dry landing `APRON_DEEP` deep against its wall, its door span wide; absent for every other kind. */
+  readonly aprons?: readonly Rect[];
 }
 
 /** A feature's Ramp (Stage 7c): on the lower floor, its high end against the higher floor's edge, rising toward `up`. It has no rails: its long sides are open (a step-high skirt only), so a Fighter can walk or be knocked off them. */
@@ -246,6 +248,8 @@ export interface DelverRoom {
    * along a shifted axis is then 1 m off the room's wall centre, at the Passage's line, and cut by the Passage (as a raised door is).
    */
   readonly shift: readonly [number, number];
+  /** Its room's dry island (m, `DrawnRoom.island`): its lava keeps this far from the centre and out of each doorway's apron only. Absent: 7d's rules. */
+  readonly island?: number;
   /** Its pieces as the source writes them: the room's Brushes in its frame, moved to the Hall's centre (world metres) and up to its `y`, ids `<hall>-<brush id>`, each Block to the Hall's ceiling. */
   readonly brushes: readonly Brush[];
 }
@@ -284,20 +288,37 @@ export function onlyPrisoner(tuning: TuningData): TuningData {
 
 /** The Set Piece Gallery's lattice is at most this many columns wide, snaking back and forth over as many rows as it needs. */
 const GALLERY_COLS = 5;
-const galleryCache = new WeakMap<DelverFloorTuning, DelverFloorTuning>();
+/** The most set pieces one gallery Floor holds: more would snake past the field's edge (5 rows of 36 m), so the rest go on the next Floor. */
+export const GALLERY_FLOOR_PIECES = 5;
+const galleryCache = new WeakMap<DelverFloorTuning, Map<number, DelverFloorTuning>>();
+
+/** Every set piece the Set Piece Gallery shows, in order: a Lava Bridge, an Uphill, a Spiral, then each drawn room in file order. */
+const galleryPieces = (f: DelverFloorTuning): GalleryPiece[] => [{ kind: 'cross' }, { kind: 'uphill' }, { kind: 'spiral' }, ...f.drawnRooms.map((r) => ({ kind: 'room' as const, room: r.name }))];
+
+/** How many Floors the Set Piece Gallery's Run takes: its pieces `GALLERY_FLOOR_PIECES` a Floor, split as evenly as that allows. */
+export const galleryFloors = (f: DelverFloorTuning): number => Math.max(1, Math.ceil(galleryPieces(f).length / GALLERY_FLOOR_PIECES));
 
 /**
- * The Set Piece Gallery (dev only): `f` made into a Floor that holds every set piece, one after another: a Lava Bridge, an Uphill, a Spiral, then each
- * drawn room in file order. The Halls snake over the lattice (left to right, then back), from the Entrance to the Stairs, each joined to the one before
+ * The Set Piece Gallery (dev only): `f` made into Floor `floor` (1-based) of the gallery's Run, holding its share of every set piece (`galleryPieces`,
+ * `galleryFloors` Floors), one after another. The Halls snake over the lattice (left to right, then back), from the Entrance to the Stairs, each joined to the one before
  * by a straight Passage; the Hall after the Entrance and those where the snake turns are plain, so each set piece has its doorways on opposite walls.
  * A Prisoner Hall (docs/plans/prisoner.md) hangs off the first turn, the one leaf off the path, so the cage and its guard can be played in the same go.
  * Each set piece Hall is a Fight (a drawn room that may not be one, Empty) and each plain Hall Empty. No loops, Rests, Treasure, great halls or other features. `planFloor` follows `gallery` instead of rolling; `delverFloor` refuses an
- * attempt where a piece did not fit. The same object for the same `f`.
+ * attempt where a piece did not fit. The same object for the same `f` and `floor`.
  */
-export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
-  const cached = galleryCache.get(f);
+export function galleryFloorTuning(f: DelverFloorTuning, floor = 1): DelverFloorTuning {
+  let byFloor = galleryCache.get(f);
+  if (!byFloor) galleryCache.set(f, (byFloor = new Map()));
+  const cached = byFloor.get(floor);
   if (cached) return cached;
-  const wanted: GalleryPiece[] = [{ kind: 'cross' }, { kind: 'uphill' }, { kind: 'spiral' }, ...f.drawnRooms.map((r) => ({ kind: 'room' as const, room: r.name }))];
+  const all = galleryPieces(f);
+  const floors = galleryFloors(f);
+  if (!Number.isInteger(floor) || floor < 1 || floor > floors) throw new RangeError(`The Set Piece Gallery has Floors 1 to ${floors}, got ${floor}`);
+  // Split evenly: the first Floors take one more piece where they do not divide.
+  const per = Math.floor(all.length / floors);
+  const extra = all.length % floors;
+  const from = (floor - 1) * per + Math.min(floor - 1, extra);
+  const wanted = all.slice(from, from + per + (floor <= extra ? 1 : 0));
   const cols = Math.min(GALLERY_COLS, wanted.length + 2);
   // The Entrance alone on row 0; the snake from the cell north of it, over rows 1 on, one cell at a time: first a plain Hall (the Passage into it turns,
   // so no Warband is in sight of the spawns), then the pieces in order, but where the snake turns: a row's end cell (where it turns north) and the next
@@ -344,7 +365,7 @@ export function galleryFloorTuning(f: DelverFloorTuning): DelverFloorTuning {
     setPieces: { ...f.setPieces, percent: [100] },
     gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
-  galleryCache.set(f, out);
+  byFloor.set(floor, out);
   return out;
 }
 
@@ -548,8 +569,52 @@ export function lavaDry(hall: DelverHall, keep: number): Rect[] {
  * most the gaps allow, unless great halls are wanted: then Hall 0 is a great hall and the Boss Hall), and adds `markers.boss`; with it false the plan has no Boss key anywhere.
  */
 export function planFloor(t: DelverFloorTuning, seed: number, floor: number, attempt: number, boss = false, tier = 1, drops: SetPieceDrops = noDrops()): FloorPlan {
+  // Boss-preferred rooms (2026-12-07). With great halls wanted, a Boss Floor's Boss Hall is Hall 0, a great hall, which no drawn room takes: so
+  // the Floor first tries Hall 0 as an ordinary Hall that takes a Boss-preferred room (`bossRoom`, every great hall placed elsewhere), and keeps
+  // that plan when the room fit. Else (and with no great halls) the Boss Hall is known only at step 7, after the set pieces: the Floor plans once
+  // to learn it, then again with that Hall hinted (`placeSetPieces`), and keeps the second plan when the hinted Hall is still the Boss Hall, else
+  // the first. Only the kept plan's drops are counted. With no Boss-preferred room (or in the gallery), one plan as before.
+  if (!boss || t.gallery || !t.drawnRooms.some((r) => r.boss)) return planOnce(t, seed, floor, attempt, boss, tier, drops, -1, false);
+  const holds = (p: FloorPlan, h: number) => {
+    const f = p.halls[h]?.feature;
+    return p.halls[h]?.kind === 'Boss' && f?.kind === 'room' && t.drawnRooms.some((r) => r.boss && r.name === f.name);
+  };
+  if (t.great.count[1] > 0) {
+    const d0 = noDrops();
+    const tried = planOnce(t, seed, floor, attempt, boss, tier, d0, 0, true);
+    if (tried.stairs === 0 && holds(tried, 0)) {
+      addDrops(drops, d0);
+      return tried;
+    }
+  }
+  const d1 = noDrops();
+  const first = planOnce(t, seed, floor, attempt, boss, tier, d1, -1, false);
+  const hint = first.stairs;
+  let kept = first;
+  let kd = d1;
+  if (first.halls[hint]?.kind === 'Boss' && !first.halls[hint]!.great) {
+    const d2 = noDrops();
+    const second = planOnce(t, seed, floor, attempt, boss, tier, d2, hint, false);
+    if (second.stairs === hint && second.halls[hint]?.kind === 'Boss') {
+      kept = second;
+      kd = d2;
+    }
+  }
+  addDrops(drops, kd);
+  return kept;
+}
+
+/** Adds every count of `from` into `into`. */
+function addDrops(into: SetPieceDrops, from: SetPieceDrops): void {
+  for (const k of Object.keys(from) as (keyof SetPieceDrops)[]) into[k] = (into[k] ?? 0) + (from[k] ?? 0);
+}
+
+/** One plan of `planFloor`; `bossHint` is the Hall that prefers a Boss-preferred drawn room (-1: none); `bossRoom`, a Boss Floor's Hall 0 placed as an ordinary Hall. */
+function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: number, boss: boolean, tier: number, drops: SetPieceDrops, bossHint: number, bossRoom: boolean): FloorPlan {
   // 1 and 2: the lattice, and the Halls' sizes on it (`FloorBuilder`).
   const b = new FloorBuilder(t, seed, floor, attempt, boss, tier, drops);
+  b.bossHint = bossHint;
+  b.bossRoom = bossRoom;
   placeHalls(b); // 3: the Halls and the spanning tree
   reservePrisoner(b); // 3a, docs/plans/prisoner.md
   placeSetPieces(b); // 3a'

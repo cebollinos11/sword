@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
+import { DAGGER_RULES } from './throwables';
+import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, quirkByName, quirkName, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
 
 /** A minimal valid raw Tuning Data set (independent of the repo files). */
 function goodRaw() {
@@ -16,7 +17,7 @@ function goodRaw() {
       legs: { multiplier: 0.6, radius: 0.09 },
     },
     chamber: { windowSeconds: 0.15 },
-    kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3 },
+    kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
     dagger: { count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.6, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 },
     block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15 },
@@ -28,7 +29,7 @@ function goodRaw() {
       restHeal: 0.5,
       perPlayerHp: 0.5,
       depthHp: 0.1,
-      inventory: { weapons: 3, relics: 6, equippedRelics: 3 },
+      inventory: { weapons: 2, relics: 3, belt: 2, bag: 8 },
       loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common'], bossCarriedStep: 1 } },
       floors: [{ rows: [2, 2, 2], weights: { Fight: 1 }, encounters: { Fight: [{ enemies: [{ difficulty: 'Normal', weapon: 'random' }] }] }, boss: { enemies: [{ difficulty: 'Normal', weapon: 'random' }] } }],
     },
@@ -164,19 +165,23 @@ describe('Tuning Data', () => {
 
   it('loads the Dagger Tuning Data and its Throw Motion, and rejects bad Dagger data', () => {
     const t = loadTuningData();
-    expect(t.dagger).toEqual({ count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.05, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 });
+    expect(t.dagger).toEqual({ count: 3, delveKills: 2, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.05, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3, ...DAGGER_RULES });
     expect(t.motions.Throw!.markers.windUpEnd).toBeLessThan(t.motions.Throw!.markers.releaseEnd!);
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, dagger: undefined })).toThrow(/dagger/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, slowTicks: 2.5 } })).toThrow(/dagger\.slowTicks/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, maxTicks: 0 } })).toThrow(/dagger\.maxTicks/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, count: 1.5 } })).toThrow(/dagger\.count/);
+    // `delveKills`: a whole number, 1 or more; absent, 1.
+    expect(parseTuningData(good).dagger.delveKills).toBe(1);
+    expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, delveKills: 0 } })).toThrow(/dagger\.delveKills/);
+    expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, delveKills: 1.5 } })).toThrow(/dagger\.delveKills/);
     expect(() => parseTuningData({ ...good, dagger: { ...good.dagger, speed: 0 } })).toThrow(/dagger\.speed/);
   });
 
   it('loads the Kick Tuning Data and its Motion, and rejects bad Kick data', () => {
     const t = loadTuningData();
-    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3 });
+    expect(t.kick).toEqual({ knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 1.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 30, lungeDistance: 0.5, lungeTicks: 30 });
     expect(t.motions.Kick!.markers.windUpEnd).toBeLessThan(t.motions.Kick!.markers.releaseEnd!);
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, kick: undefined })).toThrow(/kick/);
@@ -287,15 +292,26 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
-  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoDaggers (throwRate and kite 0), Armored (poise 3) and Juggernaut (poise 5)', () => {
+  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3) and Juggernaut (poise 5)', () => {
     const { quirks } = loadTuningData().ai;
-    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoDaggers', 'Armored', 'Juggernaut']);
+    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut']);
     expect(quirks.Armored).toEqual({ body: { poise: 3 } });
     expect(quirks.Juggernaut).toEqual({ body: { poise: 5 } });
-    expect(quirks.NoDaggers).toEqual({ ai: { throwRate: 0, kite: 0 } });
+    expect(quirks.NoThrow).toEqual({ ai: { throwRate: 0, kite: 0 } });
     expect(quirks.Slow).toEqual({ body: { walkSpeed: 0.7, windUp: 1.35 } });
     expect(quirks.Dumb).toEqual({ ai: { defendRate: 0 } });
     expect(quirks.Hopper).toEqual({ ai: { jumpAttackRate: { mul: 4, min: 0.002 }, jumpStep: { mul: 3, min: 0.3 }, jumpEscapeRate: { mul: 2, min: 0.1 }, landingPunish: { mul: 1.5, min: 0.2 }, jumpNav: { min: 10 } } });
+  });
+
+  it('reads the old Quirk name NoDaggers as NoThrow (quirkByName), and refuses it as a name in ai.quirks', () => {
+    const tuning = loadTuningData();
+    expect(quirkName('NoDaggers')).toBe('NoThrow');
+    expect(quirkName('Slow')).toBe('Slow');
+    expect(quirkByName(tuning, 'NoDaggers')).toBe(tuning.ai.quirks.NoThrow);
+    expect(quirkByName(tuning, 'Clumsy')).toBeUndefined();
+    expect(quirkByName(tuning, 'toString')).toBeUndefined();
+    const good = goodRaw();
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, quirks: { NoDaggers: { ai: { throwRate: 0 } } } } })).toThrow(/old name, now "NoThrow"/);
   });
 
   it('parses ai.quirks: an ai part (any difficulty extra, defendRate and jumpNav; a number sets, { mul?, min } adjusts) and a body part (Mods), and refuses the rest', () => {

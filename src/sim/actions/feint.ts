@@ -34,5 +34,6 @@ export const feint: (...args: Parameters<ActionHandler<AttackAction>>) => Action
   if (toBlock) return startBlock(f, intent, ctx);
   // An Attack Feint keeps the Spin-up's charge (the ball keeps turning into the new Direction), and its Tick is a Wind-up Tick
   // like any other: one more. A Block Feint drops it with the Attack.
-  return startAttack(f, intent, ctx, a.charge === undefined ? undefined : windUpCharge(f, a.charge, ctx.tuning));
+  // A dual Weapon's Feint into an Overhead or Thrust keeps the hand it was winding up with (`attackOffHand`).
+  return startAttack(f, intent, ctx, a.charge === undefined ? undefined : windUpCharge(f, a.charge, ctx.tuning), a.offHand === true);
 };

@@ -82,23 +82,12 @@ const BOARD_MARGIN = 0.06;
  * arrow for each living Team 0 Fighter, Fighter `me` marked. Unrevealed space draws nothing. Pure; the Match is never changed.
  */
 export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fighters: readonly FighterState[], me: number, status: DelverMapStatus): DelverMapLayout {
-  const seen: { rect: FloorPlan['halls'][number]['rect']; hall: boolean; kind?: string }[] = [];
-  plan.halls.forEach((h, i) => isRevealed(revealed, i) && h.rects.forEach((rect) => seen.push({ rect, hall: true, kind: h.kind })));
-  plan.passages.forEach((p, i) => isRevealed(revealed, plan.halls.length + i) && p.pieces.forEach((piece) => seen.push({ rect: piece.rect, hall: false })));
-  if (seen.length === 0) return { rects: [], lava: [], doors: [], marks: [], arrows: [] };
+  const seen = revealedRects(plan, revealed);
+  const frame = delverMapFrame(plan, revealed);
+  if (!frame) return { rects: [], lava: [], doors: [], marks: [], arrows: [] };
   const stubs = delverDoorStubs(plan, revealed);
-  // The map's own axes: mx = -x, my = -z. Its bounds (the stubs' too, so none runs off the board), then a scale and offset that centre them on the board.
-  const all = [...seen.map((r) => r.rect), ...stubs.map((d) => d.rect)];
-  const x0 = Math.min(...all.map((r) => -r.x1));
-  const x1 = Math.max(...all.map((r) => -r.x0));
-  const y0 = Math.min(...all.map((r) => -r.z1));
-  const y1 = Math.max(...all.map((r) => -r.z0));
-  const span = Math.max(x1 - x0, y1 - y0, DELVER_MAP_MIN_SPAN);
-  const scale = (1 - 2 * BOARD_MARGIN) / span;
-  const cx = (x0 + x1) / 2;
-  const cy = (y0 + y1) / 2;
-  const bx = (x: number) => 0.5 + (-x - cx) * scale;
-  const by = (z: number) => 0.5 + (-z - cy) * scale;
+  const bx = (x: number) => boardX(frame, x);
+  const by = (z: number) => boardY(frame, z);
   const rects = seen.map((r): DelverMapRect => ({ hall: r.hall, ...(r.kind === undefined ? {} : { kind: r.kind }), x0: bx(r.rect.x1), y0: by(r.rect.z1), x1: bx(r.rect.x0), y1: by(r.rect.z0) }));
   const lava = plan.halls.flatMap((h, i) => (isRevealed(revealed, i) ? (h.lava?.rects ?? []) : [])).map((r): DelverMapLava => ({ x0: bx(r.x1), y0: by(r.z1), x1: bx(r.x0), y1: by(r.z0) }));
   const doors = stubs.map((d): DelverMapDoor => ({ x0: bx(d.rect.x1), y0: by(d.rect.z1), x1: bx(d.rect.x0), y1: by(d.rect.z0), edge: BOARD_EDGE[d.toward] }));
@@ -112,6 +101,42 @@ export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fi
   });
   return { rects, lava, doors, marks, arrows };
 }
+
+/** The revealed Halls' rects and Passages' pieces' rects. */
+function revealedRects(plan: FloorPlan, revealed: readonly number[]): { rect: FloorPlan['halls'][number]['rect']; hall: boolean; kind?: string }[] {
+  const seen: { rect: FloorPlan['halls'][number]['rect']; hall: boolean; kind?: string }[] = [];
+  plan.halls.forEach((h, i) => isRevealed(revealed, i) && h.rects.forEach((rect) => seen.push({ rect, hall: true, kind: h.kind })));
+  plan.passages.forEach((p, i) => isRevealed(revealed, plan.halls.length + i) && p.pieces.forEach((piece) => seen.push({ rect: piece.rect, hall: false })));
+  return seen;
+}
+
+/** Where the Floor Map's board puts the world (`delverMapFrame`): a point (x, z) at (0.5 + (-x - cx) × scale, 0.5 + (-z - cy) × scale). */
+export interface DelverMapFrame {
+  readonly cx: number;
+  readonly cy: number;
+  readonly scale: number;
+}
+
+/**
+ * The frame of `delverMapLayout`'s board for `revealed`: the revealed space (its doorway stubs too, so none runs off the board) centred and scaled
+ * to fit, `DELVER_MAP_MIN_SPAN` metres at the least, in the map's own axes (mx = -x, my = -z). Null with nothing revealed.
+ */
+export function delverMapFrame(plan: FloorPlan, revealed: readonly number[]): DelverMapFrame | null {
+  const seen = revealedRects(plan, revealed);
+  if (seen.length === 0) return null;
+  const all = [...seen.map((r) => r.rect), ...delverDoorStubs(plan, revealed).map((d) => d.rect)];
+  const x0 = Math.min(...all.map((r) => -r.x1));
+  const x1 = Math.max(...all.map((r) => -r.x0));
+  const y0 = Math.min(...all.map((r) => -r.z1));
+  const y1 = Math.max(...all.map((r) => -r.z0));
+  const span = Math.max(x1 - x0, y1 - y0, DELVER_MAP_MIN_SPAN);
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, scale: (1 - 2 * BOARD_MARGIN) / span };
+}
+
+/** The board's x (0 to 1, left to right) of world x in `frame`. */
+export const boardX = (frame: DelverMapFrame, x: number): number => 0.5 + (-x - frame.cx) * frame.scale;
+/** The board's y (0 to 1, top to bottom) of world z in `frame`. */
+export const boardY = (frame: DelverMapFrame, z: number): number => 0.5 + (-z - frame.cy) * frame.scale;
 
 /**
  * The Reveal the local view of a Delver Run shows Fighter `me`: the party's (`RunState.revealed`), or for a traitor (`me` in a traitor's slot,

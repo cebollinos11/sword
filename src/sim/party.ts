@@ -12,7 +12,7 @@ import { secondsToTicks } from './constants';
 /**
  * The Fighters the human Players drive in a Run (`config.players`; absent, as for a Match made before it existed: the
  * first `humans` Fighters of Team 0), fixed for the Run: those who started as Players. Who still counts as one at a Tick is
- * `presentPlayers`. Only they take a fire's heal; AI allies never do (at the Stairs the whole living party counts).
+ * `presentPlayers`. Only they spend a fire (AI allies heal at one only while a Player is there; at the Stairs the whole living party counts).
  */
 export function runPlayers(config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>): readonly number[] {
   return config.players ?? config.teams.flatMap((t, i) => (t === 0 ? [i] : [])).slice(0, config.humans);

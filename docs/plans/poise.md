@@ -6,9 +6,9 @@ fighting, so they feel heavy and cannot be stun-locked, while still giving the p
 ## The rule
 
 - A Fighter's `poise` Mod is how many points of Poise it has (0: none, every Hit Staggers as before).
-- A blade or Throwing Dagger Hit that wounds it, on the ground and standing, spends **1** point. A Heavy Blow spends
+- A blade or Throwable Hit that wounds it, on the ground and standing, spends **1** point (a Throwable that knocks down, the Throwing Spear, spends as a Heavy Blow). A Heavy Blow spends
   `fighter.poise.heavyCost` (**2**).
-- While the Hit leaves at least one point, it is **soaked**: the damage (and a dagger's Slow) lands, but the Fighter carries on with its
+- While the Hit leaves at least one point, it is **soaked**: the damage (and a Throwing Dagger's Slow) lands, but the Fighter carries on with its
   Action, and a Heavy Blow does not knock it down.
 - The Hit that spends the last point **breaks** the Poise: that Hit Staggers (a Heavy Blow knocks down) as any Hit does, and the Poise is
   full again.
@@ -35,7 +35,7 @@ Quirks all reach it. Two sources add up.
   1), so every state without armour hashes and sends as before (`SPARSE_MODS`, `storedMods`).
 - `FighterState.poise` (`{ spent, tick }`) is present only once armour has soaked a Hit; a break removes it. Whether the Poise has come back
   is a closed form of the Tick (`poiseLeft`): nothing steps it, so rollback and replays need nothing more.
-- The rule is `spendPoise` (`src/sim/poise.ts`), called from the blade Hit and the dagger Hit in `src/sim/combat.ts`. It emits a `Poise`
+- The rule is `spendPoise` (`src/sim/poise.ts`), called from the blade Hit and the Throwable Hit in `src/sim/combat.ts`. It emits a `Poise`
   event (`left`, `max`, `broken`, the Hit's `point`) right after the Hit.
 - Tuning Data: `data/fighter.json` `poise: { resetSeconds, heavyCost }`. Absent, there is no Poise rule and every Hit Staggers.
 

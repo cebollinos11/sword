@@ -41,6 +41,17 @@ describe('Death Ragdoll', () => {
     expect(ragdollPose(pose, death, 10, weapon, tuning)).toEqual(ragdollPose(pose, death, 20, weapon, tuning));
   });
 
+  it('keeps its feet on the floor as it starts to fall, never kicking them up', () => {
+    // The toes stand on the floor but fall with some thickness: once, the floor pushed them up so hard on the first step
+    // that the lower legs flew half a metre into the air and the body sat down on them.
+    for (const blow of [death.blow, null])
+      for (const t of [0.05, 0.1, 0.2, 0.3]) {
+        const { joints } = ragdollPose(pose, { ...death, blow }, t, weapon, tuning);
+        for (const n of ['leftAnkle', 'rightAnkle', 'leftToe', 'rightToe'] as const) expect(joints[n].y, `${n} at ${t}s`).toBeLessThan(0.15);
+        for (const n of ['leftKnee', 'rightKnee'] as const) expect(joints[n].y, `${n} at ${t}s`).toBeLessThan(pose.joints[n].y + 0.1);
+      }
+  });
+
   it('keeps the bones whole', () => {
     const lying = ragdollPose(pose, death, 3, weapon, tuning);
     for (const [a, b] of [
@@ -225,6 +236,26 @@ describe('Death Ragdoll in pieces (Dismemberment)', () => {
     // It has come to rest by itself, not only been stopped: nothing is still sliding or turning.
     const before = all(fall(death, 2.8));
     all(lying).forEach((p, i) => expect(d(p, before[i]!)).toBeLessThan(0.03));
+  });
+
+  it('tosses a severed part up only as far as the blade was rising: a downward cut sends it down', () => {
+    const death = cuts.find(([name]) => name === 'forearm')![1];
+    const start = fall(death, 0).joints.rightHand.y;
+    for (let t = 1 / 60; t <= 1; t += 1 / 60) expect(fall(death, t).joints.rightHand.y, `at ${t.toFixed(2)}s`).toBeLessThanOrEqual(start + 1e-6);
+    // A level cut tosses it up.
+    const neck = cuts.find(([name]) => name === 'neck')![1];
+    expect(Math.max(...[0.1, 0.2, 0.3].map((t) => fall(neck, t).joints.head.y))).toBeGreaterThan(pose.joints.head.y + 0.15);
+  });
+
+  it('only topples a severed part standing on the floor: a foot cut off at the shin stays by the body', () => {
+    const death = cuts.find(([name]) => name === 'shin')![1];
+    for (let t = 1 / 30; t <= 3; t += 1 / 30) {
+      const { joints } = fall(death, t);
+      for (const n of ['leftAnkle', 'rightAnkle', 'leftToe', 'rightToe'] as const) {
+        expect(joints[n].y, `${n} at ${t.toFixed(2)}s`).toBeLessThan(0.15);
+        expect(Math.hypot(joints[n].x - pose.joints[n].x, joints[n].z - pose.joints[n].z), `${n} at ${t.toFixed(2)}s`).toBeLessThan(0.6);
+      }
+    }
   });
 
   it.each(cuts)('gains no height from nowhere: nothing but a severed part tossed off goes up, bounces back or floats off the floor: %s', (_, death) => {

@@ -7,7 +7,9 @@
  * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (G: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right then left), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
  * and seed in the "AI vs AI" folder), or Player vs AI (you play yellow with the
  * Local Controller and the game's third-person camera; "Player vs AI" folder).
- * The "Weapons" folder picks each Fighter's Weapon for every script. In dev (`?dev=1`), the "Generated Arena"
+ * Throw (yellow throws its Throwable at blue: standing, walking, Blocking, then aside into the floor) and Throw at a line (yellow
+ * throws once at three in a line, for a Fuma cutting through them all).
+ * The "Weapons" folder picks each Fighter's Weapon and Throwable for every scripted Duel. In dev (`?dev=1`), the "Generated Arena"
  * folder (the Arena Lab, arenaLab.ts) generates an Arena from a seed and fights every script in it instead of the circle.
  *
  * The run is stepped through a `SandboxSession` (sandboxSession.ts), which
@@ -23,6 +25,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pane } from 'tweakpane';
 import {
+  arenaOf,
   attack,
   createInitialState,
   createMatch,
@@ -43,9 +46,17 @@ import {
   type MatchState,
   type SimState,
   type Track,
+  swingingBlade,
+  throwTimings,
+  withThrowable,
+  type FighterState,
+  type Placement,
 } from '../sim';
-import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
-import { drawnPose, FIGHTER_COLOURS, FighterView } from '../render/fighterView';
+import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, throwableNames, THROWING_DAGGERS, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
+import { drawnPose, FighterView, teamColour } from '../render/fighterView';
+import { DaggerViews } from '../render/daggerView';
+import { cameraSight } from '../render/sight';
+import { canThrow } from '../sim/actions/throw';
 import { ImpactEffects } from '../render/impacts';
 import { CameraShake } from '../render/cameraShake';
 import { Stage } from '../render/stage';
@@ -102,13 +113,24 @@ function precompute<S extends object>(sandbox: Sandbox<S>, initial: S, controlle
 const weaponPicks = { red: '', blue: '' };
 const pickedWeapons = (): string[] => [weaponPicks.red, weaponPicks.blue];
 
+/** Each Fighter's Throwable in every scripted Duel (the "Weapons" folder edits these too). */
+const throwablePicks = { red: THROWING_DAGGERS, blue: THROWING_DAGGERS };
+
+/** The most Fighters a script puts in the sandbox (Throw at a line: yellow and three). */
+const MAX_FIGHTERS = 4;
+
+/** Give yellow (Fighter 0) its picked Throwable and every other Fighter blue's. */
+function withThrowables(s: SimState, tuning: TuningData): SimState {
+  return { ...s, fighters: s.fighters.map((f) => withThrowable(f, f.team === 0 ? throwablePicks.red : throwablePicks.blue, tuning)) };
+}
+
 /** Each Fighter's build in every script (the "Sizes" folder edits these; 1 is the standard body). */
 const sizePicks = { redHeight: 1, redThick: 1, blueHeight: 1, blueThick: 1 };
 const pickedSizes = (): Size[] => [clampSize({ height: sizePicks.redHeight, thick: sizePicks.redThick }), clampSize({ height: sizePicks.blueHeight, thick: sizePicks.blueThick })];
 
 /** Two scripted Tracks facing each other `distance` apart (like `runDuel`, but through a session). */
 function scripted(tuning: TuningData, distance: number, a: Track, b: Track, ticks: number): SandboxRun {
-  const initial = createInitialState(tuning, 1, duelPlacements(distance), pickedWeapons(), undefined, undefined, pickedSizes());
+  const initial = withThrowables(createInitialState(tuning, 1, duelPlacements(distance), pickedWeapons(), undefined, undefined, pickedSizes()), tuning);
   return precompute(duelSandbox(tuning), initial, [scriptedController(a), scriptedController(b)], ticks);
 }
 
@@ -181,7 +203,7 @@ const killPicks = { direction: 'Right' as Direction, distance: 1.1 };
  */
 function killDuel(tuning: TuningData): SandboxRun {
   const a: Track = [...wait(20), ...attack(killPicks.direction)];
-  const initial = createInitialState(tuning, 1, duelPlacements(killPicks.distance), pickedWeapons(), undefined, undefined, pickedSizes());
+  const initial = withThrowables(createInitialState(tuning, 1, duelPlacements(killPicks.distance), pickedWeapons(), undefined, undefined, pickedSizes()), tuning);
   const lastHp = { ...initial, fighters: initial.fighters.map((f, i) => (i === 1 ? { ...f, hp: 1 } : f)) };
   return precompute(duelSandbox(tuning), lastHp, [scriptedController(a), scriptedController(wait(1))], a.length + 240);
 }
@@ -266,6 +288,61 @@ function recoveryRollDuel(tuning: TuningData): SandboxRun {
   return scripted(tuning, 1.1, a, b, trackLength(a));
 }
 
+/** How many Throwables yellow carries in the Throw scripts, whatever its kind's count: enough for every throw. */
+const THROW_SCRIPT_COUNT = 9;
+
+/** One Throw: press, let it go at once, then wait out the Motion (and `after` more Ticks), aimed `aim` (a facing and a pitch, turned to first) if given. */
+function throwTrack(f: FighterState, tuning: TuningData, after: number, aim?: { face: number; pitch: number }): Track {
+  const t = throwTimings(tuning, f);
+  const turn: Track = aim ? hold(30, aim) : [];
+  return [...turn, ...hold(1, { throw: true, ...aim }), ...hold(t.end + after, aim ?? {})];
+}
+
+/** Yellow's first Ticks: a Sheathe, waited out, if its Weapon leaves it no free hand to throw with. */
+function readyToThrow(f: FighterState, tuning: TuningData): Track {
+  return canThrow({ ...f, daggers: 1 }, tuning) ? wait(20) : [...hold(1, { sheathe: true }), ...wait(110)];
+}
+
+/**
+ * Throw (docs/plans/throwables.md, Stage 2: pick each Throwable in "Weapons"): yellow, 7 m from blue, throws its Throwable four times:
+ * at blue standing; at blue walking across (to its right); at blue Blocking (raised just after it leaves the hand, so a shield
+ * stops a Spear or a Fuma, any Block a dagger); and, turned 50° aside, wide into the floor (or a Wall).
+ */
+function throwDuel(tuning: TuningData): SandboxRun {
+  const initial = withThrowables(createInitialState(tuning, 1, duelPlacements(7), pickedWeapons(), undefined, undefined, pickedSizes()), tuning);
+  const yellow = { ...initial.fighters[0]!, daggers: THROW_SCRIPT_COUNT };
+  const start = { ...initial, fighters: [yellow, ...initial.fighters.slice(1)] };
+  const t = throwTimings(tuning, yellow);
+  const ready = readyToThrow(yellow, tuning);
+  const gap = 200;
+  const a: Track = [...ready, ...throwTrack(yellow, tuning, gap), ...throwTrack(yellow, tuning, gap), ...throwTrack(yellow, tuning, gap), ...throwTrack(yellow, tuning, gap, { face: -0.6, pitch: -0.45 })];
+  // Each throw takes the press, the Motion and the gap; the third leaves the hand `windUpEnd` (and a Tick) after its press.
+  const each = 1 + t.end + gap;
+  const walkAt = trackLength(ready) + each - 10;
+  const across = t.windUpEnd + 40;
+  const blockAt = trackLength(ready) + 2 * each + t.windUpEnd + 3;
+  const b: Track = [
+    ...wait(walkAt),
+    ...hold(across, { move: { x: 1, z: 0 } }),
+    ...wait(60),
+    ...hold(across, { move: { x: -1, z: 0 } }),
+    ...wait(blockAt - walkAt - 2 * across - 60),
+    ...block('Overhead', 80),
+  ];
+  return precompute(duelSandbox(tuning), start, [scriptedController(a), scriptedController(b)], trackLength(a));
+}
+
+/** Throw at a line: yellow throws once at three blues standing in a line 4, 5.5 and 7 m ahead (a Fuma cuts through all three; anything else stops at the first). */
+function throwLineDuel(tuning: TuningData): SandboxRun {
+  const placements: Placement[] = [{ position: { x: 0, z: -3.5 }, facing: 0 }, ...[0.5, 2, 3.5].map((z) => ({ position: { x: 0, z }, facing: Math.PI }))];
+  const sizes = pickedSizes();
+  const weapons = pickedWeapons();
+  const initial = withThrowables(createInitialState(tuning, 1, placements, [weapons[0]!, weapons[1]!, weapons[1]!, weapons[1]!], [0, 1, 1, 1], undefined, [sizes[0], sizes[1], sizes[1], sizes[1]]), tuning);
+  const yellow = initial.fighters[0]!;
+  const a: Track = [...readyToThrow(yellow, tuning), ...throwTrack(yellow, tuning, 240)];
+  return precompute(duelSandbox(tuning), initial, [scriptedController(a), ...[1, 2, 3].map(() => scriptedController(wait(1)))], trackLength(a));
+}
+
 /**
  * AI vs AI: a best-of-N Match between two AI Controllers. The scrub index is
  * the Match Tick; the Duel shown at each is `match.duel` (each new Duel restarts
@@ -320,6 +397,8 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Whirlwind: whirlwindDuel,
   Backflip: backflipDuel,
   'Recovery Roll': recoveryRollDuel,
+  Throw: throwDuel,
+  'Throw at a line': throwLineDuel,
   'AI vs AI Match': aiVsAiMatch,
   [PLAYER_VS_AI]: playerVsAiMatch,
 };
@@ -433,6 +512,8 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
 
   /** Player vs AI: the human's Controller, fed by mouse/keys on the canvas only while a live run is shown. */
   const local = new LocalController();
+  local.watchSight(cameraSight(stage.camera));
+  local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
   const input = bindLocalInput(local, stage.canvas);
 
   const script: { name: ScriptName } = { name: 'Exchange' };
@@ -446,13 +527,15 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
     if (run.local && f) run.local.setYaw(f.facing);
   };
 
-  const views = [0, 1].map((i) => new FighterView(FIGHTER_COLOURS[i]!, tuning));
-  const trails = [0, 1].map(() => new BladeSweepTrail());
+  const slots = Array.from({ length: MAX_FIGHTERS }, (_, i) => i);
+  const views = slots.map((i) => new FighterView(i === 0 ? teamColour(0, 0) : teamColour(1, i - 1), tuning));
+  const trails = slots.map(() => new BladeSweepTrail());
   const whirls = new WhirlwindEffects(stage.scene);
-  const zones = [0, 1].map(() => new HitZoneOverlay());
+  const daggers = new DaggerViews(stage.scene);
+  const zones = slots.map(() => new HitZoneOverlay());
   const hitMarker = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2d55 }));
   stage.scene.add(...views.map((v) => v.root), ...trails.map((t) => t.root), ...zones.map((z) => z.root), hitMarker);
-  const labels = new ActionLabels(stage.camera, stage.canvas);
+  const labels = new ActionLabels(stage.camera, stage.canvas, MAX_FIGHTERS);
 
   const ui = {
     playing: true,
@@ -575,6 +658,9 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const weaponOptions = Object.fromEntries(session.weaponNames().map((n) => [n, n]));
   weapons.addBinding(weaponPicks, 'red', { label: 'yellow', options: weaponOptions }).on('change', rerun);
   weapons.addBinding(weaponPicks, 'blue', { label: 'blue', options: weaponOptions }).on('change', rerun);
+  const throwableOptions = Object.fromEntries(throwableNames(tuning).map((n) => [n, n]));
+  weapons.addBinding(throwablePicks, 'red', { label: 'yellow throws', options: throwableOptions }).on('change', rerun);
+  weapons.addBinding(throwablePicks, 'blue', { label: 'blue throws', options: throwableOptions }).on('change', rerun);
   const sizes = pane.addFolder({ title: 'Sizes', expanded: false });
   const range = { min: MIN_SIZE, max: MAX_SIZE, step: SIZE_STEP };
   for (const key of ['redHeight', 'redThick', 'blueHeight', 'blueThick'] as const) sizes.addBinding(sizePicks, key, { ...range, label: key.replace(/([A-Z])/g, ' $1').toLowerCase() }).on('change', rerun);
@@ -769,6 +855,12 @@ saved ${file} (${result})`),
     } else controls.update();
 
     const poses = curr.fighters.map((_, i) => drawnPose(from, to, i, alpha, tuning, true));
+    // A script with fewer Fighters than the last: hide the rest.
+    slots.forEach((i) => {
+      const here = i < curr.fighters.length;
+      views[i]!.root.visible = here;
+      if (!here) zones[i]!.root.visible = trails[i]!.root.visible = false;
+    });
     curr.fighters.forEach((f, i) => {
       const pose = poses[i]!;
       views[i]!.setBlood(impacts.blades.marksOf(i));
@@ -816,6 +908,7 @@ saved ${file} (${result})`),
         if (e.type === 'Jump') return `${e.tick} F${e.fighter} Jump`;
         if (e.type === 'DaggerThrown') return `${e.tick} F${e.thrower} throws a dagger`;
         if (e.type === 'DaggerStuck') return `${e.tick} dagger sticks at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
+        if (e.type === 'DaggerBounced') return `${e.tick} dagger bounces at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'DaggerHit') return `${e.tick} dagger ${e.thrower}→${e.defender} ${e.zone} −${e.damage.toFixed(1)}`;
         if (e.type === 'DaggerBlocked') return `${e.tick} Block ${e.defender} stops F${e.thrower}'s dagger`;
         if (e.type === 'Land') return `${e.tick} F${e.fighter} Land ${e.height.toFixed(2)} m${e.damage > 0 ? ` −${e.damage.toFixed(1)}` : ''}`;
@@ -833,7 +926,8 @@ saved ${file} (${result})`),
     if (scrubMax() !== scrubBuiltMax) rebuildScrub(); // a live run outgrew (or a branch shrank) the slider
     pane.refresh();
     const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
-    whirls.update(from, to, alpha, poses.map((p) => p.blade), tuning);
+    whirls.update(from, to, alpha, poses.map((p, i) => swingingBlade(p, to.fighters[i]!)), tuning);
+    daggers.update(from, to, alpha, seconds, poses, arenaOf(tuning, to.arena), tuning);
     // Bloody blades and the stumps of a body in pieces drip, as in the game.
     impacts.drip(poses, seconds);
     impacts.update(seconds);

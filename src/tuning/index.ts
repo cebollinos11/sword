@@ -13,6 +13,7 @@ import chamberJson from '../../data/chamber.json';
 import kickJson from '../../data/kick.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import daggerJson from '../../data/dagger.json';
+import throwablesJson from '../../data/throwables.json';
 import blockJson from '../../data/block.json';
 import matchJson from '../../data/match.json';
 import gaitJson from '../../data/gait.json';
@@ -40,8 +41,11 @@ import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
-import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey } from './motion';
-import { parseWeapon, weaponFileName, type WeaponTuning } from './weapon';
+import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
+import type { Vec3 } from '../sim/vec';
+import { DAGGER_RULES, delveKillCount, parseThrowables, THROWING_DAGGERS, type ThrowableTuning } from './throwables';
+export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
+import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
@@ -52,7 +56,7 @@ export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voic
 export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
-export { PACE_MODS, SPARSE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS } from './relics';
+export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
 export { atLeast, carriedRarity, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
@@ -63,9 +67,9 @@ export type { ArenaGeometry, ArenaPoint, ArenaSelection, SpawnPoint, WalkSurface
 export { parseArena, stairCount, stairHeight, STEP_RISE, surfacePlane } from './arena';
 export type { Connector, Kit, Piece, PieceId, PieceSurface, PieceWall, Side, Skirt } from './kit';
 export { parseKit, PIECE_IDS } from './kit';
-export type { BodyTarget, Ease, FootPlant, HandTarget, Motion, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
+export type { BodyTarget, Ease, FootPlant, HandTarget, HipTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
-export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
+export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponShield, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
 export { attackDirection, isHeavyBlow, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
 
 export interface FighterTuning {
@@ -217,6 +221,14 @@ export interface KickTuning {
   readonly rollDistance: number;
   /** Seconds into the GetUp Motion a Recovery Roll hands over at: the roll's last pose is the Get-up's there, so it rises from where it rolled to. */
   readonly rollRiseFrom: number;
+  /** Share of its walk a Fighter keeps when it starts a Kick on the ground, carried on as a Slide that eases to a stop (0: it stops dead). */
+  readonly carryFactor: number;
+  /** Ticks that carried walk (`carryFactor`) takes to ease to a stop. */
+  readonly carrySlideTicks: number;
+  /** How far (m) a grounded Kick steps its Fighter forward, along its facing, as the leg extends (a Slide from Release's first Tick; 0: none). */
+  readonly lungeDistance: number;
+  /** Ticks that step forward (`lungeDistance`) takes, easing to a stop. */
+  readonly lungeTicks: number;
 }
 
 /**
@@ -256,38 +268,19 @@ export interface WhirlwindTuning {
   readonly unavailableWeapons: readonly string[];
 }
 
-/** The Throwing Dagger (data/dagger.json): ammo, flight, what a Hit does and how long the Slow lasts. Distances in metres, speeds in m/s, times in Ticks, angles in degrees. */
-export interface DaggerTuning {
-  /** Daggers each Fighter carries per Duel. */
-  readonly count: number;
-  /** Launch speed (m/s). */
-  readonly speed: number;
-  /** Gravity on a dagger in flight (m/s²). */
-  readonly gravity: number;
-  /** Upward loft (degrees) added to the thrower's aim. */
-  readonly loft: number;
-  /** Homing: a dagger only turns toward an enemy within this angle (degrees) of its heading... */
-  readonly homingCone: number;
-  /** ...and this distance (m) of it... */
-  readonly homingRange: number;
-  /** ...and by at most this many degrees a second. 0 = it never homes. */
-  readonly homingTurn: number;
-  /** Padding (m) around a dagger's path when it is swept against Hit Zones. */
-  readonly radius: number;
-  /** Ticks in flight before a dagger drops out of the Simulation. */
-  readonly maxTicks: number;
-  /** Damage of a Hit, before the Hit Zone multiplier. */
-  readonly damage: number;
+/**
+ * The Throwing Dagger (data/dagger.json), the default Throwable: its numbers as any Throwable's (its rules are `DAGGER_RULES`), and the
+ * Throw's own settings every Throwable shares (the hold, the walk) and the Slow, which only a dagger leaves.
+ */
+export interface DaggerTuning extends ThrowableTuning {
   /** Share of normal walking speed a Slowed Fighter keeps. */
   readonly slowFactor: number;
   /** Ticks a Slow lasts (a new dagger Hit restarts it). */
   readonly slowTicks: number;
-  /** Share of its walking speed a Fighter keeps while it throws. */
+  /** Share of its walking speed a Fighter keeps while it throws (any Throwable). */
   readonly throwWalkFactor: number;
-  /** Ticks a Throw's Wind-up can be held at its held pose before the dagger leaves the hand by itself. */
+  /** Ticks a Throw's Wind-up can be held at its held pose before it leaves the hand by itself (any Throwable). */
   readonly maxHoldTicks: number;
-  /** How hard a Blocked dagger shakes the defender's sword hand, as a share of a full Block Impact. */
-  readonly blockImpact: number;
 }
 
 /** The coarse regions of the Skeleton a Blade Sweep can hit. */
@@ -673,6 +666,12 @@ export interface AiDifficulty {
    */
   readonly rollRate?: number;
   /**
+   * 0..1: against a shield-bearer (the Sword and Shield): how much of a walk it circles at around a shield seen in a Block (at least its
+   * `footwork`), and, times one half, the chance per Tick that it swings at once at a shield it sees turned away from it (beyond the
+   * Block's arc), in its reach. 0 = it circles a shield as anyone.
+   */
+  readonly shieldFlank?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -681,7 +680,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -730,8 +729,8 @@ export interface AiQuirk {
   readonly body?: RelicEffects;
 }
 
-import { DEFAULT_STYLE } from './style';
-export { DEFAULT_STYLE };
+import { DEFAULT_STYLE, QUIRK_ALIASES, quirkName } from './style';
+export { DEFAULT_STYLE, QUIRK_ALIASES, quirkName };
 
 /** The rule-based AI Controller's behaviour and its difficulty presets. */
 export interface AiTuning {
@@ -778,6 +777,8 @@ export interface TuningData {
   readonly kick: KickTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly dagger: DaggerTuning;
+  /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
+  readonly throwables: Readonly<Record<string, ThrowableTuning>>;
   readonly block: BlockTuning;
   readonly match: MatchTuning;
   /** What a Run keeps across its Floors: the Stairs and the fade, the fires' heal and revive, the Inventory, the loot (docs/plans/delver.md). */
@@ -814,6 +815,17 @@ export interface TuningData {
   readonly size?: { readonly height: number; readonly thick: number; readonly skeleton: SkeletonTuning };
 }
 
+/** A Throwable by name (default: the Throwing Daggers). Throws on an unknown name. */
+export function throwableTuning(tuning: Pick<TuningData, 'dagger' | 'throwables'>, name: string = THROWING_DAGGERS): ThrowableTuning {
+  if (name === THROWING_DAGGERS) return tuning.dagger;
+  const t = tuning.throwables[name];
+  if (!t) throw new Error(`Unknown Throwable "${name}"`);
+  return t;
+}
+
+/** Every Throwable's name: the Throwing Daggers first, then data/throwables.json in file order. */
+export const throwableNames = (tuning: Pick<TuningData, 'throwables'>): string[] => [THROWING_DAGGERS, ...Object.keys(tuning.throwables)];
+
 /** The default Weapon: the first in the roster. */
 export function defaultWeaponName(tuning: Pick<TuningData, 'weapons'>): string {
   return Object.keys(tuning.weapons)[0]!;
@@ -826,6 +838,11 @@ export function weaponByName(tuning: Pick<TuningData, 'weapons'>, name: string):
   return w;
 }
 
+/** The shield a Fighter wielding `weapon` carries (the Sword and Shield's), or undefined: every Shield Block rule asks this (docs/plans/sword-and-shield.md). */
+export function hasShield(tuning: Pick<TuningData, 'weapons'>, weapon: string): WeaponShield | undefined {
+  return weaponByName(tuning, weapon).shield;
+}
+
 /** `tuning` with some fields of one Weapon changed (default: the default Weapon), e.g. for tests and experiments. */
 export function withWeapon(tuning: TuningData, patch: Partial<WeaponTuning>, name = defaultWeaponName(tuning)): TuningData {
   return { ...tuning, weapons: { ...tuning.weapons, [name]: { ...weaponByName(tuning, name), ...patch } } };
@@ -836,7 +853,76 @@ export function withWeapon(tuning: TuningData, patch: Partial<WeaponTuning>, nam
  * if it has one, otherwise the default. Every Motion lookup goes through here.
  */
 export function weaponMotion(tuning: Pick<TuningData, 'motions' | 'motionOverrides'>, weapon: string, name: string): Motion | undefined {
+  if (name.endsWith(MIRROR_SUFFIX)) {
+    const base = weaponMotion(tuning, weapon, name.slice(0, -MIRROR_SUFFIX.length));
+    return base && mirroredMotion(base, guardKey(tuning, weapon));
+  }
   return tuning.motionOverrides[weapon]?.[name] ?? tuning.motions[name];
+}
+
+/**
+ * The suffix that names a Motion's mirror image (`OverheadMirror`): the Motion as `weapon` plays it, left for right, so the off hand
+ * does what the sword hand did. Never a file: made from the Motion it names when asked for (`mirroredMotion`). The Twin Swords' off
+ * hand swings with it (docs/plans/twin-swords.md).
+ */
+export const MIRROR_SUFFIX = 'Mirror';
+
+/** The Motion `name` names: itself, or the Motion it mirrors. */
+export const unmirroredName = (name: string): string => (name.endsWith(MIRROR_SUFFIX) ? name.slice(0, -MIRROR_SUFFIX.length) : name);
+
+/** `name`'s mirror image (`mirror` true), or `name` itself. */
+export const mirrorName = (name: string, mirror: boolean): string => (mirror ? name + MIRROR_SUFFIX : name);
+
+/**
+ * `motion` mirrored left for right, as a Weapon with `guard` plays it: a channel linked to the guard stays linked (a hand's link moving
+ * to the other hand with it), so the mirror starts and ends on the guard itself and a guard need not be its own mirror image; the
+ * rest swap: the hands swap sides, x mirrored (a hand's rotation is written for
+ * the mirror image already: see `OffHandTarget`), the torso twists the other way, the pelvis shifts to the other side and a body rolls the
+ * other way. The feet stay where they are, so a Fighter alternating hands never steps for it. Pure: the same Motion and guard always give
+ * the same mirror (remembered, by the very objects, as Tuning Data is never changed in place).
+ */
+export function mirroredMotion(motion: Motion, guard: PoseKey): Motion {
+  let byGuard = mirrors.get(motion);
+  if (!byGuard) mirrors.set(motion, (byGuard = new WeakMap()));
+  let mirrored = byGuard.get(guard);
+  if (!mirrored) byGuard.set(guard, (mirrored = mirrorMotion(motion, guard)));
+  return mirrored;
+}
+
+const mirrors = new WeakMap<Motion, WeakMap<PoseKey, Motion>>();
+
+function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
+  const flip = (v: Vec3): Vec3 => ({ x: -v.x, y: v.y, z: v.z });
+  const poseKeys = motion.poseKeys.map((k): PoseKey => {
+    // A channel linked to the guard stays linked: the mirror starts and ends on the guard itself, not on its mirror image.
+    const linked = (c: PoseKeyChannel) => k.idle?.includes(c) === true;
+    const own = (c: PoseKeyChannel) => (linked(c) ? undefined : k[c]) as never;
+    const right = own('rightHand') as PoseKey['rightHand'];
+    const left = own('leftHand') as PoseKey['leftHand'];
+    const torso = own('torso') as PoseKey['torso'];
+    const hip = own('hip') as PoseKey['hip'];
+    const body = own('body') as PoseKey['body'];
+    const kickFoot = own('kickFoot') as PoseKey['kickFoot'];
+    const leftRotation = left?.rotation ?? guard.leftHand?.rotation ?? right?.rotation ?? guard.rightHand?.rotation ?? { x: 0, y: 0, z: 0 };
+    // Each hand's link goes with the hand: the hand that plays the other's channel is linked where that one was.
+    const swap: Partial<Record<PoseKeyChannel, PoseKeyChannel>> = { rightHand: 'leftHand', leftHand: 'rightHand' };
+    const idle = k.idle?.map((c) => swap[c] ?? c);
+    return {
+      time: k.time,
+      ease: k.ease,
+      ...(k.path && { path: k.path }),
+      ...(idle && { idle }),
+      ...(left && { rightHand: { position: flip(left.position), rotation: leftRotation } }),
+      ...(right && { leftHand: { position: flip(right.position), rotation: right.rotation } }),
+      ...(torso && { torso: { twist: -torso.twist, lean: torso.lean } }),
+      ...(hip && { hip: { ...flip(hip), ...(hip.twist !== undefined && { twist: -hip.twist }) } }),
+      ...(k.leftFoot && { leftFoot: k.leftFoot }),
+      ...(k.rightFoot && { rightFoot: k.rightFoot }),
+      ...(kickFoot && { kickFoot }),
+      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }) } }),
+    };
+  });
+  return { ...motion, name: motion.name + MIRROR_SUFFIX, poseKeys };
 }
 
 /** The guard of a Fighter wielding `weapon`: the first Pose Key of its Idle (its override, or the default). Linked channels take their value from it. */
@@ -921,6 +1007,10 @@ function parseKick(raw: unknown): KickTuning {
     legRadius: positiveNumber(k, 'legRadius', 'kick'),
     rollDistance: positiveNumber(k, 'rollDistance', 'kick'),
     rollRiseFrom: finiteNumber(k, 'rollRiseFrom', 'kick'),
+    carryFactor: finiteNumber(k, 'carryFactor', 'kick'),
+    carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
+    lungeDistance: nonNegativeNumber(k, 'lungeDistance', 'kick'),
+    lungeTicks: wholeTicks(k, 'lungeTicks', 'kick'),
   };
 }
 
@@ -971,6 +1061,7 @@ function parseDagger(raw: unknown): DaggerTuning {
   const d = record(raw, 'dagger');
   return {
     count: wholeTicks(d, 'count', 'dagger'),
+    delveKills: delveKillCount(d, 'dagger'),
     speed: positiveNumber(d, 'speed', 'dagger'),
     gravity: finiteNumber(d, 'gravity', 'dagger'),
     loft: finiteNumber(d, 'loft', 'dagger'),
@@ -985,6 +1076,7 @@ function parseDagger(raw: unknown): DaggerTuning {
     throwWalkFactor: positiveNumber(d, 'throwWalkFactor', 'dagger'),
     maxHoldTicks: wholeTicks(d, 'maxHoldTicks', 'dagger'),
     blockImpact: finiteNumber(d, 'blockImpact', 'dagger'),
+    ...DAGGER_RULES,
   };
 }
 
@@ -1056,6 +1148,11 @@ function parseAi(raw: unknown): AiTuning {
   };
 }
 
+/** The Quirk named `name` (an old name, `QUIRK_ALIASES`, reads as its new one), or undefined when Tuning Data has none of that name. */
+export function quirkByName(tuning: Pick<TuningData, 'ai'>, name: string): AiQuirk | undefined {
+  return Object.hasOwn(tuning.ai.quirks, quirkName(name)) ? tuning.ai.quirks[quirkName(name)] : undefined;
+}
+
 /** `ai.quirks`: name → `{ ai?, body? }` (`AiQuirk`). */
 function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
   const q = record(raw, 'ai.quirks');
@@ -1063,6 +1160,7 @@ function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
     Object.keys(q).map((name) => {
       const where = `ai.quirks.${name}`;
       if (name === RANDOM_PICK) throw new TuningDataError(`${where}: "${RANDOM_PICK}" is not a Quirk name`);
+      if (name in QUIRK_ALIASES) throw new TuningDataError(`${where}: "${name}" is an old name, now "${QUIRK_ALIASES[name]}"`);
       const m = record(q[name], where);
       for (const k of Object.keys(m)) if (k !== 'ai' && k !== 'body') throw new TuningDataError(`${where}.${k}: a Quirk has only an ai part and a body part`);
       let ai: Partial<Record<AiQuirkKey, AiQuirkEntry>> | undefined;
@@ -1365,8 +1463,17 @@ export function parseTuningData(raw: unknown): TuningData {
   const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });
   const ai = parseAi(root.ai);
-  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS);
-  const delver = parseDelver(root.delver, battle.field.size, battle, { weapons: Object.keys(weapons), difficulties: Object.keys(ai.difficulties), styles: Object.keys(ai.styles), quirks: Object.keys(ai.quirks), relics: relics.map((r) => r.name) });
+  const throwables = parseThrowables(root.throwables, Object.keys(motions));
+  const throwableList = throwableNames({ throwables });
+  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList);
+  const delver = parseDelver(root.delver, battle.field.size, battle, {
+    weapons: Object.keys(weapons),
+    difficulties: Object.keys(ai.difficulties),
+    styles: Object.keys(ai.styles),
+    quirks: Object.keys(ai.quirks),
+    relics: relics.map((r) => r.name),
+    throwables: throwableList,
+  });
   // The Dungeon is parsed before the Delver, so the Rarity's per-tier tables are checked against the tier count here.
   const { odds, carried } = dungeon.loot.rarity;
   if (odds.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.odds must have ${delver.tiers} rows (one per delver tier), got ${odds.length}`);
@@ -1384,6 +1491,7 @@ export function parseTuningData(raw: unknown): TuningData {
     kick: parseKick(root.kick),
     whirlwind: parseWhirlwind(root.whirlwind, Object.keys(weapons)),
     dagger: parseDagger(root.dagger),
+    throwables,
     block: {
       facingHalfAngle,
       bladeRadius: positiveNumber(bl, 'bladeRadius', 'block'),
@@ -1491,6 +1599,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     kick: kickJson,
     whirlwind: whirlwindJson,
     dagger: daggerJson,
+    throwables: throwablesJson,
     block: blockJson,
     match: matchJson,
     dungeon: dungeonJson,

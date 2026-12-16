@@ -105,7 +105,7 @@ describe('Local Controller', () => {
     expect(next(local).direction).toBe('Left');
   });
 
-  it('the Feint key re-aims a held Attack at the most recent mouse gesture (an Attack Feint)', () => {
+  it('re-aiming a held Attack at the most recent gesture is an Attack Feint (what a touch swipe or gamepad flick does)', () => {
     const local = new LocalController();
     local.buttonDown('attack');
     next(local);
@@ -204,13 +204,73 @@ describe('Local Controller', () => {
       expect(face).toBeLessThanOrEqual(Math.PI);
     });
 
-    it('the Q key is the Attack Feint gesture', () => {
+    it('the Q key Feints a held Attack into the most recent mouse gesture', () => {
       const local = new LocalController();
+      local.mouseMove(-40, 0);
       local.buttonDown('attack');
-      next(local);
+      expect(next(local).direction).toBe('Left');
       local.mouseMove(0, 40);
       local.keyDown('KeyQ');
-      expect(next(local).direction).toBe('Thrust');
+      expect(next(local)).toMatchObject({ attack: true, direction: 'Thrust' });
+    });
+
+    it('Q with a gesture the same as the swing Feints into the opposite Direction, and pressed again back into the gesture', () => {
+      for (const [from, to] of [['Left', 'Right'], ['Right', 'Left'], ['Overhead', 'Thrust'], ['Thrust', 'Overhead']] as const) {
+        const local = new LocalController();
+        local.aim(from);
+        local.buttonDown('attack');
+        next(local);
+        local.keyDown('KeyQ');
+        expect(next(local).direction).toBe(to);
+        local.keyDown('KeyQ');
+        expect(next(local).direction).toBe(from);
+      }
+    });
+
+    it('Q on a Flail (no Thrust) with no new gesture Feints its Overhead into a Left', () => {
+      const flail = { action: { kind: 'Idle' }, weapon: 'Flail' } as const;
+      // An Overhead, a Thrust asked for (swung as an Overhead), and an Overhead with Thrust gestured since: each the same swing.
+      for (const [from, gesture] of [['Overhead', 'Overhead'], ['Thrust', 'Thrust'], ['Overhead', 'Thrust']] as const) {
+        const local = new LocalController();
+        local.watchWeapons((weapon) => (weapon === 'Flail' ? ['Overhead', 'Left', 'Right'] : undefined));
+        local.aim(from);
+        local.buttonDown('attack');
+        local.sample(flail);
+        local.aim(gesture);
+        local.keyDown('KeyQ');
+        expect(local.sample(flail).direction).toBe('Left');
+      }
+    });
+
+    it('Q on a Flail still Feints into a gestured side', () => {
+      const local = new LocalController();
+      local.watchWeapons((weapon) => (weapon === 'Flail' ? ['Overhead', 'Left', 'Right'] : undefined));
+      const flail = { action: { kind: 'Idle' }, weapon: 'Flail' } as const;
+      local.aim('Overhead');
+      local.buttonDown('attack');
+      local.sample(flail);
+      local.aim('Right');
+      local.keyDown('KeyQ');
+      expect(local.sample(flail).direction).toBe('Right');
+    });
+
+    it('Q on a Weapon with every Direction swaps a repeated Overhead for a Thrust', () => {
+      const local = new LocalController();
+      local.watchWeapons(() => undefined);
+      const sword = { action: { kind: 'Idle' }, weapon: 'Longsword' } as const;
+      local.aim('Overhead');
+      local.buttonDown('attack');
+      local.sample(sword);
+      local.keyDown('KeyQ');
+      expect(local.sample(sword).direction).toBe('Thrust');
+    });
+
+    it('Q does nothing without a held Attack, and leaves the gesture aim alone', () => {
+      const local = new LocalController();
+      local.mouseMove(40, 0);
+      local.keyDown('KeyQ');
+      local.buttonDown('attack');
+      expect(next(local).direction).toBe('Right');
     });
 
     it('lets go of everything when focus is lost', () => {
@@ -400,24 +460,24 @@ describe('Local Controller: Whirlwind', () => {
 });
 
 describe('Local Controller: Sheathe', () => {
-  it('R Sheathes (or Draws) once per press, on one Tick, however long it is held', () => {
+  it('Left Shift Sheathes (or Draws) once per press, on one Tick, however long it is held', () => {
     const c = new LocalController();
     expect(c.sample().sheathe).toBeUndefined();
-    c.keyDown('KeyR');
+    c.keyDown('ShiftLeft');
     expect(c.sample().sheathe).toBe(true);
     expect(c.sample().sheathe).toBeUndefined();
-    c.keyUp('KeyR');
+    c.keyUp('ShiftLeft');
     expect(c.sample().sheathe).toBeUndefined();
     // A tap shorter than a Tick still Sheathes.
-    c.keyDown('KeyR');
-    c.keyUp('KeyR');
+    c.keyDown('ShiftLeft');
+    c.keyUp('ShiftLeft');
     expect(c.sample().sheathe).toBe(true);
   });
 
   it('a Sheathe does not change the Direction the next Attack takes', () => {
     const c = new LocalController();
     c.mouseMove(-200, 0);
-    c.keyDown('KeyR');
+    c.keyDown('ShiftLeft');
     c.sample();
     c.buttonDown('attack');
     expect(c.sample().direction).toBe('Left');
@@ -453,6 +513,21 @@ describe('Local Controller: Throw', () => {
     const tap = c.sample();
     expect(tap.throw).toBe(true);
     expect(tap.throwHeld).toBeUndefined();
+  });
+
+  it('sends the view it watches as sight while a Throw is pressed, held or winding up, and only then', () => {
+    const c = new LocalController();
+    c.watchSight(() => ({ from: { x: 0.12345, y: 2.4, z: -1.8 }, dir: { x: 0, y: -0.25, z: 0.968245 } }));
+    expect(c.sample().sight).toBeUndefined();
+    c.keyDown('KeyE');
+    expect(c.sample().sight).toEqual({ from: { x: 0.123, y: 2.4, z: -1.8 }, dir: { x: 0, y: -0.25, z: 0.9682 } });
+    expect(c.sample().sight).toBeDefined();
+    c.keyUp('KeyE');
+    expect(c.sample().sight).toBeUndefined();
+    // A tap: the Wind-up that plays on after it still sends the sight, so the throw goes where the crosshair is as it leaves the hand.
+    const windingUp = { action: { kind: 'Throw', phase: 'Wind-up', startTick: 0 } } as const;
+    expect(c.sample(windingUp).sight).toBeDefined();
+    expect(c.sample({ action: { ...windingUp.action, phase: 'Recovery' } }).sight).toBeUndefined();
   });
 
   it('losing focus lets go of E, and a throw does not change the Direction the next Attack takes', () => {

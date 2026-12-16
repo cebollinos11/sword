@@ -22,7 +22,7 @@
  * so a whole Match hashes (`hashValue`) and snapshots (`snapshot`) exactly
  * for Rollback.
  */
-import { defaultWeaponName, isStandardSize, storedSize, weaponByName, type ConsumableEffect, type Size, type TuningData } from '../tuning';
+import { defaultWeaponName, isStandardSize, storedSize, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Size, type TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import type { Intent } from './intent';
 import type { SimState } from './state';
@@ -31,8 +31,8 @@ import { isArenaName, nextArenaName } from './arenaGen/named';
 import { runPlayers, stairsTicksNeeded } from './party';
 import type { Dropped, Item } from './inventory';
 import { placeDrop, type DroppedItem, type PickupAt } from './pickups';
-import { isNoMods, MODS_KEYS, setMods, storedMods, type StoredMods } from './mods';
-import { PACE_MODS, SPARSE_MODS } from '../tuning';
+import { isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
+import { SPARSE_MODS } from '../tuning';
 import { createRng } from './rng';
 import type { Placement } from './skeleton';
 import { createInitialState, step, teamPlacements } from './step';
@@ -42,6 +42,7 @@ import { createCrowd } from './crowd';
 import { unboundSlot } from './bubble';
 import { firstFloor, floorDuel, stepDelver, type RunState } from './delverRun';
 import { arenaTuning } from './delver/world';
+import { galleryFloors } from './delver/plan';
 import { traitorLeaves, traitorOf } from './delverTraitors';
 
 /** Ticks every counted Fighter must stand in a Floor's Stairs zone to take them: `party.ts`'s. */
@@ -88,7 +89,7 @@ export interface MatchConfig {
   readonly arena: string;
   /**
    * How many human Players the Lineup fields (default 1; `lineupMatch` fills it for a Gauntlet, and Duels never read it).
-   * A Run scales its enemies' max HP with it, so it is fixed for the Run: an AI Takeover never changes it. 1 to Team 0's size in a Run.
+   * Fixed for the Run: an AI Takeover never changes it. 1 to Team 0's size in a Run (0 with traitors). Warbands are sized by Team 0's whole size, not by it.
    */
   readonly humans: number;
   /**
@@ -103,8 +104,8 @@ export interface MatchConfig {
    */
   readonly delverStart?: number;
   /**
-   * Dev mode only (the main menu's Set Piece Gallery, solo): the Run is one Floor, the Set Piece Gallery's (`galleryFloorTuning`, Arena
-   * `battle:delver1g<S>`): every set piece one after another. Absent otherwise. Refused outside a Gauntlet, with a start Floor, and online.
+   * Dev mode only (the main menu's Set Piece Gallery, solo): the Run is the Set Piece Gallery's Floors (`galleryFloorTuning`, Arenas
+   * `battle:delver<F>g<S>`): every set piece one after another, `GALLERY_FLOOR_PIECES` a Floor (`galleryFloors`). Absent otherwise. Refused outside a Gauntlet, with a start Floor, and online.
    */
   readonly delverGallery?: true;
   /**
@@ -126,6 +127,12 @@ export interface MatchConfig {
    * Mods, so every other Match's config is as it always was. Duels only. Each entry as a Fighter stores it (`StoredMods`).
    */
   readonly fighterMods?: readonly (StoredMods | null)[];
+  /**
+   * Each Fighter's Throwable in a Duel (docs/plans/throwables.md, Stage 3): a Tuning Data Throwable name, or null for the Throwing Daggers.
+   * Kept across Duels, and laid on its Fighter with a full count at every Duel's start (`initialDuel`). Absent unless some Fighter carries
+   * another than the Throwing Daggers, so every other Match's config is as it always was. Duels only.
+   */
+  readonly throwables?: readonly (string | null)[];
 }
 
 /**
@@ -146,7 +153,9 @@ export interface TraitorSeat {
   readonly size?: Size;
 }
 
-export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troops' | 'fighterMods'>> {
+export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troops' | 'fighterMods' | 'throwables'>> {
+  /** Each Fighter's Throwable in a Duel (a Tuning Data Throwable name; default, null or THROWING_DAGGERS: the Throwing Daggers); Duels only. */
+  readonly throwables?: readonly (string | null | undefined)[];
   /** Each Fighter's Size (default: the standard body). */
   readonly sizes?: readonly (Size | undefined)[];
   /** Each Fighter's Delver Troop in a Duel (default: none); Duels only. Mods equal to NO_MODS may be given, and are dropped. */
@@ -158,7 +167,7 @@ export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troop
   readonly seed?: number;
   /**
    * Dev mode only (`devRunRelics`): the Relics and Consumables (Tuning Data names) every Player's Fighter starts the Run holding, the Relics
-   * equipped in order up to `dungeon.inventory.equippedRelics`, the rest carried. An unknown name, or more than `dungeon.inventory.relics`, throws.
+   * each in the first free slot that equips it, the rest in the bag (`withStartingRelics`). An unknown name, or more than fit, throws.
    */
   readonly relics?: readonly string[];
 }
@@ -201,6 +210,14 @@ export interface RestedEvent {
 /** Player Fighter `fighter` dropped `item` (a Weapon or Relic Item) from its inventory, at `at`: its feet. */
 export interface ItemDroppedEvent extends DroppedItem {
   readonly type: 'ItemDropped';
+}
+
+/** Player Fighter `fighter` destroyed `item` from its inventory, getting `xp` XP back (`upgrades.xp.destroy`). */
+export interface ItemDestroyedEvent {
+  readonly type: 'ItemDestroyed';
+  readonly fighter: number;
+  readonly item: Item;
+  readonly xp: number;
 }
 
 /** Player Fighter `fighter` took up pickup `id` (of `delver.pickups`): the Weapon or Relic Item `item` is in its inventory now. */
@@ -290,6 +307,7 @@ export type MatchEvent =
   | RunEndEvent
   | RestedEvent
   | ItemDroppedEvent
+  | ItemDestroyedEvent
   | ItemTakenEvent
   | ItemUsedEvent
   | StairsTakenEvent
@@ -306,8 +324,8 @@ export type MatchEvent =
 /**
  * THE Takeover seam: an AI has taken over Player Fighter `fighter` of a Run or a Battle (the Rollback session applies it on every peer at the Takeover
  * Tick, before that Tick's Intents). From now on the Fighter is an AI ally of the Run (`RunState.away`, mirrored on `SimDelver.away`): it
- * counts at no Stairs, takes no pickup, no fire and no Reveal, and keeps its inventory and Mods. `config.humans` stays (Warband sizes are fixed
- * for the Run). A traitor who leaves is marked so, and a Soldier it holds becomes an ordinary promoted enemy (`traitorLeaves`). Idempotent;
+ * counts at no Stairs, takes no pickup, no fire and no Reveal, and keeps its inventory and Mods. `config.humans` stays (and Warband sizes, from
+ * the party's size, are fixed for the Run). A traitor who leaves is marked so, and a Soldier it holds becomes an ordinary promoted enemy (`traitorLeaves`). Idempotent;
  * not a Run, or not one of the Run's Players (`config.players`) or traitors: unchanged (the session calls this inside its Rollback loops, where a throw would leave it half-simulated).
  * In a Battle (docs/plans/big-battle.md, Stage 6) the Player's record is marked away (`BattlePlayer.away`): its Fighter, an AI's from now on, is an ally of
  * its Team with no Bubble, and it takes over no Soldier when it falls. Pure.
@@ -419,11 +437,13 @@ function startPlacements(tuning: TuningData, config: MatchConfig, arena: string)
 
 /**
  * A Duel at its start: every Fighter at its place, at full HP. A Fighter with a Delver Troop (`config.troops`) then takes the Troop's HP, max HP
- * and Mods, as a promoted Soldier does on a Floor (`promotedFighter`: its Throwing Daggers are not moved by them).
+ * and Mods, as a promoted Soldier does on a Floor (`promotedFighter`: its Throwing Daggers are not moved by them). A Fighter with a Throwable
+ * of its own (`config.throwables`) carries a full count of it.
  */
 function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, seed: number): SimState {
-  const duel = createInitialState(tuning, seed, startPlacements(tuning, config, arena), config.weapons, config.teams, arena, config.sizes);
-  const { troops, fighterMods } = config;
+  const placed = createInitialState(tuning, seed, startPlacements(tuning, config, arena), config.weapons, config.teams, arena, config.sizes);
+  const { troops, fighterMods, throwables } = config;
+  const duel = throwables ? { ...placed, fighters: placed.fighters.map((f, i) => (throwables[i] ? withThrowable(f, throwables[i], tuning) : f)) } : placed;
   if (!troops && !fighterMods) return duel;
   return {
     ...duel,
@@ -476,7 +496,7 @@ function troopsOf(count: number, given: readonly (DuelTroop | null | undefined)[
 /** Throws unless `mods` name every Mod but the sparse Mods (each optional, as stored) with a finite number. */
 function checkMods(mods: StoredMods, what: string): void {
   if (!MODS_KEYS.every((k) => Number.isFinite(mods[k]) || ((SPARSE_MODS as readonly string[]).includes(k) && mods[k] === undefined))) throw new RangeError(`${what} must name every Mod (${MODS_KEYS.join(', ')}; ${SPARSE_MODS.join(', ')} may be left out)`);
-  for (const k of PACE_MODS) if (mods[k] !== undefined && !(mods[k]! > 0)) throw new RangeError(`${what}: ${k} must be above 0, got ${mods[k]}`);
+  for (const k of SPARSE_MODS) if (k !== 'poise' && mods[k] !== undefined && !(mods[k]! > 0)) throw new RangeError(`${what}: ${k} must be above 0, got ${mods[k]}`);
   if (mods.poise !== undefined && !(Number.isInteger(mods.poise) && mods.poise >= 0)) throw new RangeError(`${what}: poise must be a whole number, at least 0, got ${mods.poise}`);
 }
 
@@ -495,6 +515,17 @@ function fighterModsOf(count: number, given: readonly (StoredMods | null | undef
     return storedMods(m);
   });
   return { fighterMods };
+}
+
+/**
+ * `{ throwables }` for the Fighters' Throwables (a missing one, null or THROWING_DAGGERS: the Throwing Daggers), or nothing when every Fighter
+ * carries the Throwing Daggers (so a Match without others has the config it always had). Throws on an unknown Throwable.
+ */
+function throwablesOf(tuning: TuningData, count: number, given: readonly (string | null | undefined)[] | undefined): { throwables?: (string | null)[] } {
+  const own = (t: string | null | undefined) => (t === undefined || t === null || t === THROWING_DAGGERS ? null : t);
+  if (!given?.some((t) => own(t))) return {};
+  if (given.length > count) throw new RangeError(`throwables names ${given.length} Fighters, the Match has ${count}`);
+  return { throwables: Array.from({ length: count }, (_, i) => { const t = own(given[i]); return t && (throwableTuning(tuning, t), t); }) };
 }
 
 /** A Match at Tick 0: Duel 1 (or a Run's first Floor) about to be fought, score 0–0. Throws on an unknown Weapon name or an invalid lineup. */
@@ -526,8 +557,10 @@ export function createMatch(tuning: TuningData, options: MatchOptions): MatchSta
     ...(options.delverGallery ? { delverGallery: true as const } : {}),
     ...(options.traitors?.length ? { traitors: options.traitors.map((t) => (storedSize(t.size) ? { size: storedSize(t.size)! } : {})) } : {}),
     ...troopsOf(teams.length, options.troops),
+    ...throwablesOf(tuning, teams.length, options.throwables),
   };
   if (config.troops && gauntlet) throw new RangeError('Only Duels field a Delver Troop');
+  if (config.throwables && gauntlet) throw new RangeError("Only Duels pick a Fighter's Throwable (a Run's are its Inventory's)");
   if (gauntlet && options.fighterMods?.some((m) => m && !isNoMods(m))) throw new RangeError("Only Duels give a Fighter its own Mods (a Run's come from its Relics)");
   Object.assign(config, fighterModsOf(teams.length, options.fighterMods, config.troops));
   if (!Number.isInteger(config.humans) || config.humans < 0) throw new RangeError(`humans must be an integer >= 0, got ${config.humans}`);
@@ -556,8 +589,8 @@ export function createMatch(tuning: TuningData, options: MatchOptions): MatchSta
   }
   if (gauntlet) {
     // A Run: Floor 1 of the generated Dungeon (or the dev `delverStart` Floor), built here (behind the menu), Team 0 at its Entrance.
-    // The Set Piece Gallery is one Floor.
-    const floors = config.delverGallery ? 1 : tuning.delver.tiers * tuning.delver.floorsPerTier;
+    // The Set Piece Gallery is as many Floors as its pieces take (`galleryFloors`).
+    const floors = config.delverGallery ? galleryFloors(tuning.delver.floor) : tuning.delver.tiers * tuning.delver.floorsPerTier;
     const floor = config.delverStart ?? 1;
     if (!Number.isInteger(floor) || floor < 1 || floor > floors) throw new RangeError(`delverStart must be a Floor from 1 to ${floors}, got ${floor}`);
     const { run: delver, duel } = firstFloor(tuning, config, floors, floorDuel(tuning, config, floor, null, createRng(seed), options.relics), floor);
@@ -595,6 +628,7 @@ function createBattle(tuning: TuningData, options: MatchOptions): MatchState {
   if (options.delverStart !== undefined || options.delverGallery || options.relics?.length) throw new RangeError('Only a Run has a start Floor, the Set Piece Gallery or Relics');
   if (options.troops?.some((t) => t)) throw new RangeError('Only Duels field a Delver Troop');
   if (options.fighterMods?.some((m) => m && !isNoMods(m))) throw new RangeError('Only Duels give a Fighter its own Mods');
+  if (throwablesOf(tuning, teams.length, options.throwables).throwables) throw new RangeError("Only Duels pick a Fighter's Throwable");
   const seed = options.seed ?? 1;
   const arena = options.arena ?? battleArenaName(seed);
   if (!battlefieldOf(tuning.battle, arena)) throw new RangeError(`A Battle is fought on a Battlefield (battle:<seed> or a map of battle.maps), got "${arena}"`);

@@ -10,6 +10,7 @@
  *  - Knockdown, BodyFall, Land: bodies and feet on the Arena's floor (wood, stone, metal, snow);
  *  - Death: a deep, final boom and a body falling; a hiss in Lava; a splash in Water;
  *  - Throw, Clink, Ricochet, Clatter, Thunk: a spinning dagger, a dagger turned aside and whirring away, landing on the floor, a dagger stuck;
+ *  - Whirr, FumaStrike: a Fuma's spin in flight and spinning up in the hand; its clang and sparks off a Wall or the floor, heavier where it lodges;
  *  - Sheathe, Draw: steel sliding into its slot and seating, and sliding out brighter with a ring;
  *  - WallStrike: a blade knocking on a Wall and ringing;
  *  - DuelStart, DuelEnd, MatchEnd: blades drawn and war drums, a gong, a fanfare;
@@ -39,6 +40,7 @@ import type {
   Surface,
   SwingCue,
   ThunkCue,
+  FumaStrikeCue,
   WallStrikeCue,
   WhirlCue,
   WhirlwindTurnCue,
@@ -260,6 +262,8 @@ export class WebAudioPlayer implements SoundPlayer {
     // A flail's blows carry their own layers over whatever plays for the blow itself: the spikes biting, the chain rattling.
     if (cue.sound === 'Hit' && cue.by === 'Ball') this.spikes(cue.strength);
     if ((cue.sound === 'Block' || cue.sound === 'WallStrike') && cue.chain) this.rattle(cue.strength);
+    // A Fuma's strike carries its own tail over the clang: whirring off a bounce, or the knock and quiver where it lodges.
+    if (cue.sound === 'FumaStrike' && cue.surface !== 'snow') this.fumaStrikeTail(cue);
     if (recorded) return;
     switch (cue.sound) {
       case 'Swing':
@@ -297,19 +301,23 @@ export class WebAudioPlayer implements SoundPlayer {
         if (spoke && (cue.cause === 'Hit' || cue.cause === 'Fall')) return;
         return this.death(cue);
       case 'Throw':
-        return this.throwDagger();
+        return this.throwDagger(cue.look);
+      case 'Whirr':
+        return this.whirr(cue.spinUp);
       case 'Sheathe':
         return this.sheathe(cue);
       case 'Draw':
         return this.draw(cue);
       case 'Clink':
-        return this.clink();
+        return this.clink(cue.look);
       case 'Ricochet':
         return this.ricochet();
       case 'Clatter':
         return this.clatter(cue);
       case 'Thunk':
         return this.thunk(cue);
+      case 'FumaStrike':
+        return this.fumaStrike(cue);
       case 'WallStrike':
         return this.wallStrike(cue);
       case 'DuelStart':
@@ -624,8 +632,12 @@ export class WebAudioPlayer implements SoundPlayer {
     const p = vary(0.08);
     switch (cue.by) {
       case 'Edge':
-      case 'Dagger': {
-        const small = cue.by === 'Dagger' ? 0.75 : 1;
+      case 'Dagger':
+      case 'Fuma':
+      case 'Spear': {
+        const small = cue.by === 'Dagger' ? 0.75 : cue.by === 'Fuma' ? 0.9 : 1;
+        // A Spear's head punches in: a deep blow under the cut.
+        if (cue.by === 'Spear') this.tone(out, { freq: 70 * p, to: 32, dur: 0.32, peak: 0.9, attack: 0.003 });
         // The cut: a wet, tearing slice.
         this.hiss(out, { filter: 'bandpass', freq: 3800 * p, to: 900 * p, q: 1.4, dur: 0.12 * small, peak: 0.8 * small, attack: 0.002 });
         this.hiss(out, { filter: 'bandpass', freq: 650 * p, q: 2.2, at: 0.01, dur: 0.16, peak: 0.55 * s, attack: 0.004, flutter: 38 });
@@ -994,13 +1006,72 @@ export class WebAudioPlayer implements SoundPlayer {
 
   // --- Daggers ------------------------------------------------------------------------------
 
-  private throwDagger(): void {
+  /** A Throwable leaves the hand: a dagger's whoosh fluttering with its spin; a Spear's lower, longer and heavier, with no spin; a Fuma's a broad whirl. */
+  private throwDagger(look?: 'spear' | 'fuma'): void {
+    if (look === 'spear') {
+      const out = this.bus(0.1, 1.5);
+      const p = vary(0.06);
+      this.hiss(out, { filter: 'bandpass', freq: 500 * p, to: 1900 * p, q: 2.2, dur: 0.3, peak: 0.7, attack: 0.08 });
+      this.hiss(out, { filter: 'lowpass', freq: 260, to: 520, q: 0.8, dur: 0.32, peak: 0.45, attack: 0.08 });
+      return;
+    }
+    if (look === 'fuma') {
+      const out = this.bus(0.1, 1.3);
+      this.hiss(out, { filter: 'bandpass', freq: 900 * vary(0.06), to: 2400, q: 3, dur: 0.28, peak: 0.6, attack: 0.06, flutter: 24 });
+      return;
+    }
     const out = this.bus(0.08, 1.2);
     // A whoosh fluttering with the dagger's spin.
     this.hiss(out, { filter: 'bandpass', freq: 1700 * vary(0.08), to: 4800, q: 4, dur: 0.22, peak: 0.6, attack: 0.05, flutter: 26 });
   }
 
-  private clink(): void {
+  /**
+   * A Fuma in flight: one short stretch of its whirr, a fluttering hum as its four blades cut the air (cues come every few Ticks, so it loops while it
+   * flies). `spinUp` (0..1): still spinning up in the hand, the same whirr lower, slower and softer, rising to nearly its flight's as it speeds up.
+   */
+  private whirr(spinUp?: number): void {
+    const up = spinUp ?? 1;
+    const winding = spinUp !== undefined;
+    const pitch = winding ? 0.5 + 0.3 * up : 1;
+    const out = this.bus(0.1, winding ? 0.25 + 0.25 * up : 0.55);
+    // Four blades at the Fuma's spin: a flutter of 16 a second in flight, slower while it spins up.
+    const flutter = 16 * Math.max(0.35, up);
+    this.hiss(out, { filter: 'bandpass', freq: 1300 * pitch * vary(0.04), q: 3.5, dur: 0.13, peak: 0.5, attack: 0.03, flutter });
+    this.hiss(out, { filter: 'lowpass', freq: 420 * pitch, q: 0.8, dur: 0.13, peak: 0.3, attack: 0.03, flutter });
+  }
+
+  /** A Fuma strikes a Wall or the floor (synthesised until the clang has loaded, and always in snow): a crack of steel and its ring; in snow a soft thump. */
+  private fumaStrike(cue: FumaStrikeCue): void {
+    const lodge = !!cue.lodge;
+    const out = this.bus(0.3, lodge ? 1 : 0.75);
+    if (cue.surface === 'snow') {
+      this.hiss(out, { filter: 'lowpass', freq: lodge ? 700 : 1000, q: 0.7, dur: lodge ? 0.14 : 0.09, peak: 0.6, attack: 0.003 });
+      return;
+    }
+    this.hiss(out, { filter: 'highpass', freq: lodge ? 2200 : 3500, q: 0.7, dur: 0.04, peak: 0.8, attack: 0.001 });
+    this.ring(out, { base: (lodge ? 1100 : 1800) * vary(0.06), partials: STEEL.slice(0, 3), peak: lodge ? 0.2 : 0.15, decay: lodge ? 0.6 : 0.4 });
+  }
+
+  /** Under a Fuma's strike: off a bounce, the Ricochet's whirr away; lodged, a deep knock and the star quivering where it stands. */
+  private fumaStrikeTail(cue: FumaStrikeCue): void {
+    if (!cue.lodge) return this.ricochet();
+    const out = this.bus(0.2, 0.9);
+    this.tone(out, { freq: 150 * vary(0.06), to: 55, dur: 0.18, peak: 0.7 });
+    this.hiss(out, { filter: 'bandpass', freq: 650, q: 2.5, dur: 0.07, peak: 0.6, attack: 0.001 });
+    // Quivering: a ring wobbling as the blade shudders, dying away.
+    this.ring(out, { base: (cue.surface === 'metal' ? 1500 : 620) * vary(0.05), partials: STEEL.slice(0, 2), at: 0.02, peak: 0.09, decay: 0.7 });
+    this.hiss(out, { filter: 'bandpass', freq: 900, q: 4, at: 0.02, dur: 0.45, peak: 0.12, attack: 0.01, flutter: 22 });
+  }
+
+  private clink(look?: 'spear' | 'fuma'): void {
+    if (look) {
+      // A Spear or a Fuma on a shield: a heavy clank and the shield's boom.
+      const out = this.bus(0.3, 0.9);
+      this.hiss(out, { filter: 'highpass', freq: 3000, q: 0.7, dur: 0.04, peak: 0.8, attack: 0.001 });
+      this.ring(out, { base: (look === 'spear' ? 900 : 1500) * vary(0.06), partials: STEEL.slice(0, 3), peak: 0.18, decay: 0.5 });
+      this.tone(out, { freq: 170, to: 70, dur: 0.14, peak: 0.6 });
+      return;
+    }
     const out = this.bus(0.3, 0.6);
     this.hiss(out, { filter: 'highpass', freq: 5000, q: 0.7, dur: 0.025, peak: 0.6, attack: 0.001 });
     this.ring(out, { base: 2100 * vary(0.06), partials: STEEL.slice(0, 3), peak: 0.15, decay: 0.35 });
@@ -1032,7 +1103,10 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   private thunk(cue: ThunkCue): void {
-    const out = this.bus(0.15, 0.6);
+    const heavy = cue.look === 'spear';
+    const out = this.bus(0.15, heavy ? 0.85 : 0.6);
+    // A Spear's head driven in: a deeper knock under the dagger's.
+    if (heavy && cue.surface !== 'snow') this.tone(out, { freq: 130 * vary(0.06), to: 55, dur: 0.16, peak: 0.6 });
     if (cue.surface === 'snow') {
       this.hiss(out, { filter: 'lowpass', freq: 900, q: 0.7, dur: 0.1, peak: 0.6, attack: 0.003 });
       return;

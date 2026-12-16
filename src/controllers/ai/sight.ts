@@ -43,6 +43,7 @@ function sightings(prev: Observation | undefined, state: SimState): Observation 
       attackStart,
       airStart,
       sheathed: o.sheathed,
+      ...(o.throwable !== undefined && { throwable: o.throwable }),
     };
   });
   return { tick: state.tick, fighters };

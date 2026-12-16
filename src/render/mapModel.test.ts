@@ -309,10 +309,10 @@ describe('a Wall over lava (Delver, Stage 7d)', () => {
     [10, 1, 'pit'],
     [16, 1, 'river'],
     [3, 1, 'trough'],
-    // A Hall with a roof (Floor 3's Boss Hall, a two-wall trough; Floor 5's river): the roof, a walk surface at the Wall's top, is no floor
-    // for the Wall to stand on, so the Wall still reaches the lava (it once stopped a metre under the Hall's floor, a black slot over the lava).
+    // A Hall with a roof (Floor 3's Boss Hall, a two-wall trough; seed 10's Floor 5 river until DELVER_VERSION 26, now seed 8's Floor 4 river): the roof, a walk
+    // surface at the Wall's top, is no floor for the Wall to stand on, so the Wall still reaches the lava (it once stopped a metre under the Hall's floor, a black slot over the lava).
     [10, 3, 'trough'],
-    [10, 5, 'river'],
+    [8, 4, 'river'],
   ] as const)('draws a Hall Wall down to the lava beside it (seed %i, Floor %i, a %s)', (seed, n, kind) => {
     // Stage 7f's set pieces off (`noSetPieces`): these Floors were found on 7d's data.
     const tuning = noSetPieces(loadTuningData());

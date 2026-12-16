@@ -15,7 +15,7 @@ import {
   DAIS_DEPTH, DAIS_HALF, DAIS_RISE, DAIS_STEP, DAIS_STEP_HALF, type DelverDais,
   hallBase, PIT_LONG, PIT_RIM, PIT_WIDE, SPLIT_CUT, STEP_WIDTH, TIER_MIN, type DelverStep,
   passagePieces, planFloor, SALT, STAIRS_HALF, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece,
-  CROSS_HALF, doorSpan, LEDGE_WIDE, onlySetPiece, SET_PIECE_KINDS, setPieceOf, SPIRAL_FOOT, SPIRAL_HALF, spiralGeometry, spiralOrder, UPHILL_FOOT, UPHILL_TOP, uphillGeometry,
+  APRON_DEEP, ARM_WIDE, CROSS_HALF, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, onlySetPiece, SET_PIECE_KINDS, setPieceOf, SPIRAL_FOOT, SPIRAL_HALF, spiralGeometry, spiralOrder, UPHILL_FOOT, UPHILL_TOP, uphillGeometry,
   type DelverSpiral, type DelverUphill, type SetPieceDrops, type SetPieceKind, noDrops,
 } from './plan';
 
@@ -2171,29 +2171,38 @@ describe('set pieces (Stage 7f)', () => {
     }
   });
 
-  it('a Lava Bridge: the plaza holds the centre square, an arm from each held doorway to it, the rest lava on odd metres, the arms\' walls in n, e, s, w order', () => {
+  it('a Lava Bridge (2026-12-07): a small island holds the centre square, a 2 m arm and an apron for each held doorway, the rest lava on odd metres, the arms\' walls in n, e, s, w order', () => {
     for (const { p, h, i, lava } of crosses()) {
       const r = h.rect;
       const plaza = lava.plaza!;
-      expect(plaza).toEqual(R(oddDown(h.cx - LAVA_CENTRE), oddDown(h.cz - LAVA_CENTRE), oddUp(h.cx + LAVA_CENTRE), oddUp(h.cz + LAVA_CENTRE)));
+      const half = i === p.markers.stairs.hall || i === p.markers.spawns[0]!.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF;
+      expect(within(R(h.cx - half, h.cz - half, h.cx + half, h.cz + half), plaza)).toBe(true);
       expect(Math.min(r.x1 - r.x0, r.z1 - r.z0)).toBeGreaterThanOrEqual(2 * CROSS_HALF);
       expect(lava.y).toBe(h.y - LAVA_DEPTH);
       const ends = endsAt(p, i);
       expect(lava.bridges.length).toBe(ends.length);
+      expect(lava.aprons!.length).toBe(ends.length);
       expect(lava.walls).toEqual((['n', 'e', 's', 'w'] as Side[]).filter((d) => ends.some((e) => e.wall === d)));
       for (const e of ends) {
-        const arm = lava.bridges.find((b) => (e.wall === 'n' ? b.z1 === r.z1 : e.wall === 's' ? b.z0 === r.z0 : e.wall === 'e' ? b.x1 === r.x1 : b.x0 === r.x0))!;
-        expect(arm).toBeDefined();
-        const [a, b] = along(arm, e.wall);
-        expect(a <= e.span[0] - 0.5 && b >= e.span[1] + 0.5).toBe(true);
-        expect(b - a).toBeGreaterThanOrEqual(BRIDGE_MIN);
-        // From its wall to the plaza.
+        const onWall = (q: Rect) => (e.wall === 'n' ? q.z1 === r.z1 : e.wall === 's' ? q.z0 === r.z0 : e.wall === 'e' ? q.x1 === r.x1 : q.x0 === r.x0);
+        // Its apron: on its wall, round the doorway +- 0.5 m (a great hall may hold two doorways on one wall).
+        const n = lava.aprons!.findIndex((q) => onWall(q) && along(q, e.wall)[0] <= e.span[0] - 0.5 && along(q, e.wall)[1] >= e.span[1] + 0.5);
+        expect(n).toBeGreaterThanOrEqual(0);
+        const arm = lava.bridges[n]!;
+        const apron = lava.aprons![n]!;
+        expect(onWall(arm)).toBe(true);
+        const [a, b] = along(apron, e.wall);
+        expect(e.wall === 'n' || e.wall === 's' ? apron.z1 - apron.z0 : apron.x1 - apron.x0).toBe(APRON_DEEP);
+        const [u0, u1] = along(arm, e.wall);
+        expect(u1 - u0).toBe(ARM_WIDE);
+        expect(u0 >= a && u1 <= b).toBe(true);
+        // From its wall to the island.
         expect(e.wall === 'n' ? arm.z0 === plaza.z1 : e.wall === 's' ? arm.z1 === plaza.z0 : e.wall === 'e' ? arm.x0 === plaza.x1 : arm.x1 === plaza.x0).toBe(true);
       }
-      for (const q of [...lava.rects, ...lava.bridges, plaza]) expect(within(q, r) && oddRect(q)).toBe(true);
+      for (const q of [...lava.rects, ...lava.bridges, ...lava.aprons!, plaza]) expect(within(q, r) && oddRect(q)).toBe(true);
       for (const q of lava.rects) {
         expect(Math.min(q.x1 - q.x0, q.z1 - q.z0)).toBeGreaterThanOrEqual(LAVA_MIN);
-        for (const o of [plaza, ...lava.bridges]) expect(q.x0 < o.x1 && o.x0 < q.x1 && q.z0 < o.z1 && o.z0 < q.z1).toBe(false);
+        for (const o of [plaza, ...lava.bridges, ...lava.aprons!]) expect(q.x0 < o.x1 && o.x0 < q.x1 && q.z0 < o.z1 && o.z0 < q.z1).toBe(false);
       }
       expect(lava.rects.length).toBeGreaterThan(0);
     }
@@ -2264,6 +2273,34 @@ describe('set pieces (Stage 7f)', () => {
       expect(big.landings.map((l) => l.y)).toEqual([4, 5, 6, 7, 8]);
       for (const st of big.steps) expect((st.hi - st.lo) / runOf(st)).toBeLessThanOrEqual(MAX_SLOPE);
     });
+  });
+});
+
+describe('Boss-preferred rooms (2026-12-07)', () => {
+  const shipped = loadTuningData();
+  const bossFloors = Array.from({ length: shipped.delver.tiers * shipped.delver.floorsPerTier }, (_, f) => f + 1).filter((f) => isBossFloor(shipped.delver, f));
+  const planOf = (tuning: typeof shipped, seed: number, floor: number) =>
+    planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));
+  const isBossRoom = (tuning: typeof shipped, h: DelverHall) => h.feature?.kind === 'room' && tuning.delver.floor.drawnRooms.find((r) => r.name === (h.feature as { name: string }).name)?.boss === true;
+  const plans = Array.from({ length: 60 }, (_, s) => s + 1).flatMap((seed) => [...bossFloors, 1, 2].map((floor) => ({ seed, floor, p: planOf(shipped, seed, floor) })));
+
+  it('a Boss Hall takes one often, and no other Hall ever does', () => {
+    const boss = plans.filter((x) => isBossFloor(shipped.delver, x.floor));
+    const held = boss.filter((x) => x.p.halls.some((h) => h.kind === 'Boss' && isBossRoom(shipped, h)));
+    expect(held.length).toBeGreaterThan(boss.length / 3);
+    for (const { p } of plans) for (const h of p.halls) if (isBossRoom(shipped, h)) expect(h.kind).toBe('Boss');
+  });
+
+  it('with the fixture marked, it stands only in Boss Halls, in many of them; unmarked, it stands in other Halls too', () => {
+    const marked = withFixtureRoom(shipped, [{ ...FIXTURE_ROOM, boss: true }]);
+    const plain = withFixtureRoom(shipped);
+    const seeds = Array.from({ length: 40 }, (_, s) => s + 1);
+    const on = (tuning: typeof shipped) => seeds.flatMap((seed) => bossFloors.map((floor) => planOf(tuning, seed, floor)));
+    const m = on(marked);
+    const roomed = m.flatMap((p) => p.halls.filter((h) => h.feature?.kind === 'room'));
+    expect(roomed.every((h) => h.kind === 'Boss')).toBe(true);
+    expect(roomed.length).toBeGreaterThan(m.length / 3);
+    expect(on(plain).some((p) => p.halls.some((h) => h.feature?.kind === 'room' && h.kind !== 'Boss'))).toBe(true);
   });
 });
 
@@ -2443,5 +2480,43 @@ describe('out-and-back patrol routes', () => {
       const p = planOf(off, seed, floor);
       expect(p.markers.patrols.every((pt) => isLoop(pt.halls))).toBe(true);
     }
+  });
+});
+
+describe('the Boss Hall lies deep (2026-12-08)', () => {
+  it('is a dead end grown from a lattice corner, about as far from the Entrance as the Stairs are on other Floors', () => {
+    /** Passages walked from the Entrance to the Stairs (or Boss) Hall, over the tree and the loops. */
+    const hops = (p: FloorPlan): number => {
+      const dist = p.halls.map(() => Infinity);
+      dist[p.entrance] = 0;
+      const queue = [p.entrance];
+      for (let q = 0; q < queue.length; q++) {
+        for (const e of p.passages) {
+          const h = queue[q]!;
+          const o = e.a === h ? e.b : e.b === h ? e.a : -1;
+          if (o >= 0 && dist[o] === Infinity) {
+            dist[o] = dist[h]! + 1;
+            queue.push(o);
+          }
+        }
+      }
+      return dist[p.stairs]!;
+    };
+    const mean = (floor: number): number => {
+      const t = floorTuningOf(bundled.delver, floor);
+      const boss = isBossFloor(bundled.delver, floor);
+      let sum = 0;
+      for (const seed of SEEDS) {
+        const p = planFloor(t, seed, floor, 0, boss, tierOf(bundled.delver, floor));
+        if (boss) {
+          expect(p.halls[p.stairs]!.kind).toBe('Boss');
+          expect(p.passages.filter((q) => q.a === p.stairs || q.b === p.stairs).length, `seed ${seed} Floor ${floor}: the Boss Hall is a dead end`).toBe(1);
+        }
+        sum += hops(p);
+      }
+      return sum / SEEDS.length;
+    };
+    // Each Boss Floor against the Floor before it (the same tier, the same number of Halls). Before the fix: Floor 3 2.8 against 4.1.
+    for (const floor of [3, 6, 9]) expect(mean(floor), `Floor ${floor}`).toBeGreaterThanOrEqual(mean(floor - 1) - 0.75);
   });
 });

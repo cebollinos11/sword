@@ -12,7 +12,7 @@
  * A Skirmish uses the same host Lobby offline, with no guests.
  */
 import type { Size, TuningData } from '../tuning';
-import { RANDOM_PICK, storedSize, tuningDataHash } from '../tuning';
+import { quirkByName, RANDOM_PICK, storedSize, THROWING_DAGGERS, tuningDataHash } from '../tuning';
 import { isArenaName } from '../sim';
 import { resolveTroop, type TroopRef } from '../sim/delver';
 import { PROTOCOL_VERSION, splitTransport, type Channels, type Transport } from '../net';
@@ -22,6 +22,7 @@ import {
   leave,
   moveMember,
   newLobby,
+  ownThrowable,
   startMatch,
   startProblem,
   updateMember,
@@ -50,7 +51,7 @@ export const MAX_NAME = 16;
 export type LobbyStatus = 'Joining' | 'Open' | 'Closed';
 
 /** What a player may change about themselves. */
-export type MemberPatch = Partial<Pick<Member, 'name' | 'weapon' | 'body' | 'size' | 'ready'>>;
+export type MemberPatch = Partial<Pick<Member, 'name' | 'weapon' | 'body' | 'size' | 'throwable' | 'ready'>>;
 
 export interface Lobby {
   readonly online: boolean;
@@ -241,13 +242,14 @@ export class HostLobby extends Base implements Lobby {
       if (m.tuningHash !== this.tuningHash) return this.refuse(link, 'TuningDataMismatch');
       const id = this.nextId++;
       const weapon = this.tuning.weapons[m.weapon] ? m.weapon : this.state.members[0]!.weapon;
-      const joined = join(this.state, { id, name: cleanName(m.name), weapon, body: m.body, ...(storedSize(m.size) && { size: storedSize(m.size) }), ready: false });
+      const throwable = knownThrowable(this.tuning, m.throwable) ? ownThrowable(m.throwable) : {};
+      const joined = join(this.state, { id, name: cleanName(m.name), weapon, body: m.body, ...(storedSize(m.size) && { size: storedSize(m.size) }), ...throwable, ready: false });
       if (!joined) return this.refuse(link, 'RoomFull');
       link.id = id;
       return this.set(joined);
     }
     if (m.type !== 'member' || link.id === null || m.seq < link.seq) return;
-    const patch: MemberPatch = { name: cleanName(m.name), body: m.body, size: m.size, ready: m.ready, ...(this.tuning.weapons[m.weapon] ? { weapon: m.weapon } : {}) };
+    const patch: MemberPatch = { name: cleanName(m.name), body: m.body, size: m.size, ready: m.ready, ...(this.tuning.weapons[m.weapon] ? { weapon: m.weapon } : {}), ...(knownThrowable(this.tuning, m.throwable) ? { throwable: m.throwable } : {}) };
     let next = updateMember(this.state, link.id, patch);
     if (m.seq > link.seq) {
       link.seq = m.seq;
@@ -272,7 +274,8 @@ export class GuestLobby extends Base implements Lobby {
   status: LobbyStatus = 'Joining';
   private readonly channels: Channels;
   private readonly tuningHash: string;
-  private mine: { name: string; weapon: string; body: string; size?: Size; ready: boolean };
+  /** `throwable` always present (undefined: the Throwing Daggers), so laying it over the host's state takes it back to the daggers too. */
+  private mine: { name: string; weapon: string; body: string; size?: Size; throwable: string | undefined; ready: boolean };
   private seq = 0;
   private acked = -1;
   private move: { seq: number; to: SeatRef } | null = null;
@@ -285,11 +288,11 @@ export class GuestLobby extends Base implements Lobby {
   constructor(
     transport: Transport,
     private readonly tuning: TuningData,
-    me: { name: string; weapon: string; body: string; size?: Size },
+    me: { name: string; weapon: string; body: string; size?: Size; throwable?: string },
   ) {
     super();
     this.tuningHash = tuningDataHash(tuning);
-    this.mine = { name: cleanName(me.name), weapon: me.weapon, body: me.body, ...(me.size && { size: me.size }), ready: false };
+    this.mine = { name: cleanName(me.name), weapon: me.weapon, body: me.body, ...(me.size && { size: me.size }), throwable: ownThrowable(me.throwable).throwable, ready: false };
     this.channels = splitTransport(transport);
     this.channels.room.onMessage((raw) => this.receive(parseLobbyMessage(raw)));
     this.channels.room.onClose(() => this.closed(this.closing ? null : 'The host closed the Room (disconnected).'));
@@ -329,7 +332,7 @@ export class GuestLobby extends Base implements Lobby {
     if (now - this.heard > LOBBY_TIMEOUT_MS) return this.closed('Lost the connection to the host.');
     if (this.status === 'Joining' && now - this.sentAt >= HEARTBEAT_MS) {
       this.sentAt = now;
-      this.channels.room.send({ type: 'join', protocol: PROTOCOL_VERSION, tuningHash: this.tuningHash, name: this.mine.name, weapon: this.mine.weapon, body: this.mine.body, ...(this.mine.size && { size: this.mine.size }) } satisfies LobbyMessage);
+      this.channels.room.send({ type: 'join', protocol: PROTOCOL_VERSION, tuningHash: this.tuningHash, name: this.mine.name, weapon: this.mine.weapon, body: this.mine.body, ...(this.mine.size && { size: this.mine.size }), ...ownThrowable(this.mine.throwable) } satisfies LobbyMessage);
     } else if (this.status === 'Open' && now - this.sentAt >= HEARTBEAT_MS * 2) this.sendWishes();
   }
 
@@ -342,7 +345,8 @@ export class GuestLobby extends Base implements Lobby {
   private sendWishes(): void {
     if (this.status !== 'Open') return;
     this.sentAt = this.now;
-    this.channels.room.send({ type: 'member', seq: this.seq, ...this.mine, seat: this.move?.to ?? null } satisfies LobbyMessage);
+    const { throwable, ...mine } = this.mine;
+    this.channels.room.send({ type: 'member', seq: this.seq, ...mine, ...ownThrowable(throwable), seat: this.move?.to ?? null } satisfies LobbyMessage);
   }
 
   private receive(m: LobbyMessage | null): void {
@@ -368,7 +372,7 @@ export class GuestLobby extends Base implements Lobby {
     if (joined) {
       // Adopt the Weapon and name the host gave us (it may have refused ours).
       const self = m.state.members.find((x) => x.id === m.you);
-      if (self) this.mine = { ...this.mine, name: self.name, weapon: self.weapon };
+      if (self) this.mine = { ...this.mine, name: self.name, weapon: self.weapon, throwable: self.throwable };
       this.sendWishes();
     }
     this.overlay();
@@ -389,9 +393,9 @@ export class GuestLobby extends Base implements Lobby {
   private valid(s: LobbyState): boolean {
     const t = this.tuning;
     if (!isArenaName(t, s.settings.arena) || (s.matchArena !== null && !isArenaName(t, s.matchArena))) return false;
-    if (!s.members.every((m) => t.weapons[m.weapon])) return false;
+    if (!s.members.every((m) => t.weapons[m.weapon] && knownThrowable(t, m.throwable))) return false;
     return s.teams.flat().every(
-      (seat) => seat.kind !== 'AI' || (t.weapons[seat.weapon] && t.ai.difficulties[seat.difficulty] && (seat.style === undefined || seat.style === RANDOM_PICK || t.ai.styles[seat.style]) && (seat.quirks === undefined || seat.quirks.every((q) => t.ai.quirks[q])) && (seat.troop === undefined || knownTroop(t, seat.troop))),
+      (seat) => seat.kind !== 'AI' || (t.weapons[seat.weapon] && knownThrowable(t, seat.throwable) && t.ai.difficulties[seat.difficulty] && (seat.style === undefined || seat.style === RANDOM_PICK || t.ai.styles[seat.style]) && (seat.quirks === undefined || seat.quirks.every((q) => quirkByName(t, q))) && (seat.troop === undefined || knownTroop(t, seat.troop))),
     );
   }
 
@@ -401,6 +405,11 @@ export class GuestLobby extends Base implements Lobby {
     this.failure = reason;
     this.emit();
   }
+}
+
+/** Whether Tuning Data has Throwable `name` (absent: the Throwing Daggers, which it always has). */
+function knownThrowable(tuning: TuningData, name: string | undefined): boolean {
+  return name === undefined || name === THROWING_DAGGERS || tuning.throwables[name] !== undefined;
 }
 
 /** Whether Tuning Data has the Troop `ref` names (`resolveTroop` does not throw). */

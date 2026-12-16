@@ -1,4 +1,14 @@
 import type { Vec2 } from './state';
+import type { Vec3 } from './vec';
+
+/**
+ * A Player's line of sight: the eye of the camera they look through, and the unit direction through its crosshair (the screen's centre).
+ * A Throw aims at what this line meets first (`sightTarget`), so the throwable lands under the crosshair whatever the camera's offset.
+ */
+export interface Sight {
+  readonly from: Vec3;
+  readonly dir: Vec3;
+}
 
 /** The four attack/block Directions. */
 export const DIRECTIONS = ['Overhead', 'Left', 'Right', 'Thrust'] as const;
@@ -87,41 +97,70 @@ export interface Intent {
    */
   readonly throwHeld?: boolean;
   /**
+   * Where the Player looks (absent = nowhere in particular): sent by a Player's Controller while a Throw is pressed, held or under way. A Throw
+   * keeps the latest one and throws at what it meets (`sightTarget`); a Throw with none (an AI's) flies along the Fighter's facing and pitch.
+   */
+  readonly sight?: Sight;
+  /**
    * Sheathe pressed this Tick (absent = not pressed). An Idle Fighter, on the ground, on the run or in a Jump, starts a Sheathe if its Weapon is
    * drawn and a Draw if it is Sheathed: a committed Action (it can still walk, turn and crouch). Held down, it does not repeat.
    */
   readonly sheathe?: boolean;
   /**
-   * Equip the inventory item in this slot (absent = nothing). A Weapon becomes the one wielded; a Relic is equipped, or unequipped when it already is.
-   * Acted on only in a Run while Exploring, by a Player's Fighter that is Idle on the ground: refused otherwise (`stepDelver`, `src/sim/inventory.ts`).
+   * Wield the Weapon in this Weapon slot (absent = nothing; 0 the main, 1 the secondary). Acted on only in a Run while Exploring, by a Player's Fighter that is
+   * Idle on the ground; refused when the slot is empty or already wielded (`useInventory`, `src/sim/inventory.ts`).
    */
-  readonly equip?: InventoryRef;
-  /** Drop the inventory item in this slot (absent = nothing): it leaves the inventory for a shared pickup at the Fighter's feet. Same conditions as `equip`; the equipped Weapon cannot be dropped. */
-  readonly drop?: InventoryRef;
+  readonly wield?: number;
   /**
-   * Use the Consumable in this Relic slot (absent = nothing; docs/plans/delver.md, Stage 10): its effect at once, and it is gone. Acted on in a Run while
-   * Exploring, after `equip` and `drop`, by a Player's Fighter that still fights and lives, in any Action and in the air; refused when the slot holds no
-   * Consumable or its use would do nothing (`stepDelver`, `src/sim/consumables.ts`).
+   * Move an inventory item (absent = nothing): from a slot to another (swapped with what it holds), or out to be dropped (a shared pickup at the Fighter's
+   * feet) or destroyed (for `upgrades.xp.destroy` XP). Acted on after `wield`, with the same conditions, except that a move inside the bag (or from it to
+   * destroy) is never refused for the Fighter being busy; refused when an item would not fit its slot or no Weapon would be left to wield (`placeItem`).
+   */
+  readonly place?: InventoryPlace;
+  /**
+   * Use the Consumable in this belt or bag slot (absent = nothing; docs/plans/delver.md, Stage 10): its effect at once, and it is gone. Acted on in a Run
+   * while Exploring, after `wield` and `place`, by a Player's Fighter that still fights and lives, in any Action and in the air; refused when the slot is
+   * neither the belt's nor the bag's, holds no Consumable, or its use would do nothing (`useConsumables`, `spendConsumable`).
    */
   readonly use?: InventoryRef;
   /**
    * Buy one rank of the Upgrade at this index of `upgrades.upgrades` (absent = nothing; docs/plans/delver-xp.md). Sent only from the inventory screen's
-   * Upgrades tab. Acted on in a Run while Exploring, after `equip` and `drop` and before `use`, by a present Player's Fighter that may change its inventory
+   * Upgrades tab. Acted on in a Run while Exploring, after `wield` and `place` and before `use`, by a present Player's Fighter that may change its inventory
    * (`canChangeInventory`) and stands at one of the Floor's fires; refused when the Upgrade is maxed or the Player's XP does not cover it (`buyUpgrade`).
    */
   readonly buy?: number;
   /**
    * In a Battle, the Troop (an index into `battle.troops`) a fallen Player chooses to come back as, or -1 for whichever ally is nearest a spawn
    * (absent = no change). Acted on only while the Player's Fighter lies fallen, before `battle.takeover.pickSeconds` (`stepBubbles`); the choice is
-   * kept for later falls. An index with no Troop is ignored.
+   * kept for later falls. An index with no Troop is ignored. In a Delver Run, a traitor's choice of the enemy type it comes back as: a Prefab (an
+   * index into `delver.troops`), or -1 for any; acted on only while it watches, before its next Soldier is locked in (`stepTraitors`), and kept
+   * for later falls and Floors.
    */
   readonly troop?: number;
+  /**
+   * In a Delver Run, the very Soldier (a Crowd index) a watching traitor chooses to take over next, or -1 to clear it (absent = no change): acted
+   * on, after `troop`, only before its next Soldier is locked in, and only for a living non-Boss Warband Soldier (`stepTraitors`); its type
+   * becomes the traitor's `troop` choice. Taken over only while it is out of the party's sight and reach.
+   */
+  readonly soldier?: number;
 }
 
-/** An item of the Player's inventory, named by kind and slot (its index in `Inventory.weapons` or `Inventory.relics`). */
+/** The slots of an inventory (`Inventory`): the Weapon slots, the Relic slots, the Throwable slot (one, slot 0), the belt and the bag. */
+export type SlotArea = 'weapon' | 'relic' | 'throwable' | 'belt' | 'bag';
+
+/** A slot of the Player's inventory, by area and index. */
 export interface InventoryRef {
-  readonly kind: 'weapon' | 'relic';
+  readonly kind: SlotArea;
   readonly slot: number;
+}
+
+/** Where an item placed goes: a slot, or out of the inventory (`drop`: to the floor; `destroy`: gone, for XP). */
+export type InventoryTarget = InventoryRef | 'drop' | 'destroy';
+
+/** An inventory move (Intent `place`): the item in `from` to `to`. */
+export interface InventoryPlace {
+  readonly from: InventoryRef;
+  readonly to: InventoryTarget;
 }
 
 export const IDLE_INTENT: Intent = Object.freeze({

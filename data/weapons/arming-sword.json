@@ -30,6 +30,11 @@
     }
   },
   "look": "sword",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.06,
+    "tilt": 7
+  },
   "loot": {
     "effects": {
       "blockImpactTaken": 0.85

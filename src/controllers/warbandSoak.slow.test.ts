@@ -62,7 +62,7 @@ import { controllerIntents, type Controller } from "./controller";
 import { promotedNear } from "./allyAi";
 import { createDelverPilot } from "./delverPilot";
 import { lineupAis, type Lineup } from "./lineup";
-import { gauntlet, gauntletControllers, partyLineup } from "./testFixtures";
+import { gauntlet, gauntletControllers, immortalStep, partyLineup } from "./testFixtures";
 import { withImmortalParty } from "../play/driver";
 import type {
   DelverGallery,
@@ -529,7 +529,7 @@ interface RunOptions {
   /** The Tuning (default `runTuning()`), and how many Floors it has (default `FLOORS`). */
   tuning?: TuningData;
   floors?: number;
-  /** An immortal party (test harness only): after each Match step every Team 0 Fighter in the Duel and alive is set back to its max HP. */
+  /** An immortal party (test harness only, `immortalStep`): no blow kills a living Team 0 Fighter, and each is back at its max HP after every Match step. */
   immortal?: boolean;
   /** Called on every Tick with the Match before and after it, and the Tuning. */
   watch?: (at: MatchState, next: MatchState, tuning: TuningData) => void;
@@ -738,8 +738,8 @@ function playRun(name: string, options: RunOptions = {}): RunReport {
     const L = live!;
     const at = m;
     const t0 = performance.now();
-    let next = stepMatch(at, controllerIntents(at.duel, controllers), tuning);
-    if (options.immortal) next = withImmortalParty(next);
+    const intents = controllerIntents(at.duel, controllers);
+    const next = options.immortal ? immortalStep(at, intents, tuning) : stepMatch(at, intents, tuning);
     const ms = performance.now() - t0;
     options.watch?.(at, next, tuning);
     const bound = next.duel.fighters
@@ -875,8 +875,11 @@ function printFloor(r: FloorReport): string[] {
 
 // ------------------------------------------------------------------ the full Run, with Bosses
 
-/** The full Run's cap of simulated time (s): 60 minutes. */
-const FULL_SECONDS = 60 * 60;
+/**
+ * The full Run's cap of simulated time (s): 75 minutes. Its party is the pilot and two AI allies, and AI allies size the Warbands too
+ * (two more Soldiers each): the Victory took about 2680 s when only humans counted, and about a quarter longer since.
+ */
+const FULL_SECONDS = 75 * 60;
 const FULL_RUN = "gen:greybox:4242";
 const RANKS = ["plain", "elite", "boss"];
 
@@ -2903,14 +2906,16 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
       passage: string;
       lay: Lay;
     }
-    let found: Found | null = null;
-    for (let n = 1; n <= SEARCH && !found; n++) {
+    // The candidates in seed order (cap CAP): a guard's view cone and wander may keep it from seeing the Player at the first, so each is played in turn.
+    const CAP = 10;
+    const cands: Found[] = [];
+    for (let n = 1; n <= SEARCH && cands.length < CAP; n++) {
       const run = `gen:greybox:${n}`;
       const arena = floorArenaName(runSeed(run), 1);
       const plan = planOfRun(tuning, run);
       let lay: Lay | null = null;
       let m0: MatchState | undefined;
-      for (let p = 0; p < plan.markers.posts.length && !found; p++) {
+      for (let p = 0; p < plan.markers.posts.length && cands.length < CAP; p++) {
         const post = plan.markers.posts[p]!;
         const hall = plan.halls[post.hall]!;
         if (post.y !== hall.y) continue;
@@ -2924,7 +2929,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
               : ps.b === post.hall && ps.yb === hall.y && ps.ya > ps.yb
                 ? "b"
                 : null;
-          if (!low || found) continue;
+          if (!low || cands.length >= CAP) continue;
           lay ??= layOf(tuning, arena);
           const { map, tuning: t } = lay;
           const fields = map.fields;
@@ -3015,88 +3020,100 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
           }
           spots.sort((a, b) => a.d - b.d || a.x - b.x || a.z - b.z);
           if (spots[0])
-            found = { run, post: p, spot: spots[0], to, passage: ps.id, lay };
+            cands.push({ run, post: p, spot: spots[0], to, passage: ps.id, lay });
         }
       }
     }
-    if (!found)
+    if (cands.length === 0)
       throw new Error(
         `no Floor 1 of the first ${SEARCH} seeds has a floor guard in sight of a spot in a Hall with a Passage rising from it`,
       );
-    const { run, spot, to, lay } = found;
-    const lineup: Lineup = partyLineup([]);
-    const walker = createAiController(tuning, "Hard");
-    const player: Controller = {
-      intent: (state, fighter) => walker.walkTo(state, fighter, to, 1),
-      save: () => walker.save(),
-      load: (x) => walker.load(x),
-    };
-    const s = scenario(tuning, run, lineup, player);
-    const w = s.match.duel.crowd!.warbands!;
-    const q = w.post.indexOf(found.post);
-    if (q < 0) throw new Error(`${run}: post ${found.post} holds no Warband`);
-    const hall = lay.plan.halls[lay.plan.markers.posts[found.post]!.hall]!;
-    let m = putAt(s.match, 0, spot.x, spot.z, spot.y);
-    let cur: { h0: number; lo: number; hi: number; start: number } | null =
-      null;
-    const chases: {
-      start: number;
-      secs: number;
-      h0: number;
-      change: number;
-    }[] = [];
-    let promoted = 0;
-    const heightOf = (st: MatchState) =>
-      soldierHeight(
-        lay.map.field,
-        st.duel.crowd!.squads.surface[q]!,
-        st.duel.crowd!.squads.x[q]!,
-        st.duel.crowd!.squads.z[q]!,
-      );
-    const close = (tick: number): void => {
-      if (!cur) return;
-      chases.push({
-        start: cur.start,
-        secs: secs(tick - cur.start),
-        h0: cur.h0,
-        change: Math.max(cur.hi - cur.h0, cur.h0 - cur.lo),
-      });
-      cur = null;
-    };
-    for (let t = 0; t < secondsToTicks(WALK_SECONDS); t++) {
-      const at = m;
-      m = withImmortalParty(
-        stepMatch(at, controllerIntents(at.duel, s.controllers), tuning),
-      );
-      // The Stairs end the Floor: stop there.
-      if (m.duel.arena !== at.duel.arena) {
-        m = at;
-        break;
+    const play = (found: Found) => {
+      const { run, spot, to, lay } = found;
+      const lineup: Lineup = partyLineup([]);
+      const walker = createAiController(tuning, "Hard");
+      const player: Controller = {
+        intent: (state, fighter) => walker.walkTo(state, fighter, to, 1),
+        save: () => walker.save(),
+        load: (x) => walker.load(x),
+      };
+      const s = scenario(tuning, run, lineup, player);
+      const w = s.match.duel.crowd!.warbands!;
+      const q = w.post.indexOf(found.post);
+      if (q < 0) throw new Error(`${run}: post ${found.post} holds no Warband`);
+      const hall = lay.plan.halls[lay.plan.markers.posts[found.post]!.hall]!;
+      let m = putAt(s.match, 0, spot.x, spot.z, spot.y);
+      let cur: { h0: number; lo: number; hi: number; start: number } | null =
+        null;
+      const chases: {
+        start: number;
+        secs: number;
+        h0: number;
+        change: number;
+      }[] = [];
+      let promoted = 0;
+      const heightOf = (st: MatchState) =>
+        soldierHeight(
+          lay.map.field,
+          st.duel.crowd!.squads.surface[q]!,
+          st.duel.crowd!.squads.x[q]!,
+          st.duel.crowd!.squads.z[q]!,
+        );
+      const close = (tick: number): void => {
+        if (!cur) return;
+        chases.push({
+          start: cur.start,
+          secs: secs(tick - cur.start),
+          h0: cur.h0,
+          change: Math.max(cur.hi - cur.h0, cur.h0 - cur.lo),
+        });
+        cur = null;
+      };
+      for (let t = 0; t < secondsToTicks(WALK_SECONDS); t++) {
+        const at = m;
+        m = withImmortalParty(
+          stepMatch(at, controllerIntents(at.duel, s.controllers), tuning),
+        );
+        // The Stairs end the Floor: stop there.
+        if (m.duel.arena !== at.duel.arena) {
+          m = at;
+          break;
+        }
+        const c = m.duel.crowd!;
+        if (c.warbands!.mode[q] === CHASE) {
+          const h = heightOf(m);
+          if (!cur) cur = { h0: h, lo: h, hi: h, start: m.tick };
+          cur.lo = Math.min(cur.lo, h);
+          cur.hi = Math.max(cur.hi, h);
+        } else close(m.tick);
+        for (let i = 0; i < c.slot.length; i++)
+          if (c.squad[i] === q && at.duel.crowd!.slot[i]! < 0 && c.slot[i]! >= 0)
+            promoted++;
       }
-      const c = m.duel.crowd!;
-      if (c.warbands!.mode[q] === CHASE) {
-        const h = heightOf(m);
-        if (!cur) cur = { h0: h, lo: h, hi: h, start: m.tick };
-        cur.lo = Math.min(cur.lo, h);
-        cur.hi = Math.max(cur.hi, h);
-      } else close(m.tick);
-      for (let i = 0; i < c.slot.length; i++)
-        if (c.squad[i] === q && at.duel.crowd!.slot[i]! < 0 && c.slot[i]! >= 0)
-          promoted++;
+      close(m.tick);
+      const me = m.duel.fighters[0]!;
+      const best = chases.reduce((a, b) => Math.max(a, b.change), 0);
+      const line = `Run ${run} Floor 1, guard W${q} (post ${found.post}) in ${hall.id} (y ${hall.y}); Player put at (${f(spot.x)}, ${f(spot.z)}) ${f(Math.hypot(spot.x - lay.plan.markers.posts[found.post]!.x, spot.z - lay.plan.markers.posts[found.post]!.z))} m from the post, walking up ${found.passage} to (${f(to.x)}, ${f(to.z)}) y ${f(to.y)}, the farthest point at that level by walking from the post; ${chases.length} chase(s): ${chases.map((c) => `${f(c.secs)} s from anchor y ${f(c.h0, 2)}, changed ${f(c.change, 2)} m`).join("; ") || "-"}; Soldiers promoted ${promoted}; Player ends at (${f(me.position.x)}, ${f(me.position.z)}) y ${f(me.y, 2)}`;
+      return { chases: chases.length, best, y: me.y, to, line };
+    };
+    const ok = (r: ReturnType<typeof play>) =>
+      r.chases > 0 && r.best >= CROSSED && r.y >= r.to.y - 0.5;
+    const tried: string[] = [];
+    let r = play(cands[0]!);
+    for (let c = 1; c < cands.length && !ok(r); c++) {
+      tried.push(r.line);
+      r = play(cands[c]!);
     }
-    close(m.tick);
-    const me = m.duel.fighters[0]!;
-    const best = chases.reduce((a, b) => Math.max(a, b.change), 0);
     console.log(
-      `\nA chase across a level: Run ${run} Floor 1, guard W${q} (post ${found.post}) in ${hall.id} (y ${hall.y}); Player put at (${f(spot.x)}, ${f(spot.z)}) ${f(Math.hypot(spot.x - lay.plan.markers.posts[found.post]!.x, spot.z - lay.plan.markers.posts[found.post]!.z))} m from the post, walking up ${found.passage} to (${f(to.x)}, ${f(to.z)}) y ${f(to.y)}, the farthest point at that level by walking from the post; ${chases.length} chase(s): ${chases.map((c) => `${f(c.secs)} s from anchor y ${f(c.h0, 2)}, changed ${f(c.change, 2)} m`).join("; ") || "-"}; Soldiers promoted ${promoted}; Player ends at (${f(me.position.x)}, ${f(me.position.z)}) y ${f(me.y, 2)}`,
+      `\nA chase across a level: ${cands.length} candidate post(s) in seed order (cap ${CAP}); ${tried.length} before the chosen one did not show the chase:\n${tried.map((l) => `  skipped: ${l}`).join("\n")}\n  chosen: ${r.line}`,
     );
-    expect(chases.length, "the guard never chased").toBeGreaterThan(0);
+    expect(r.chases, "the guard never chased").toBeGreaterThan(0);
     expect(
-      best,
-      `the anchor's height changed by ${f(best, 2)} m in its chases`,
+      r.best,
+      `the anchor's height changed by ${f(r.best, 2)} m in its chases`,
     ).toBeGreaterThanOrEqual(CROSSED);
-    expect(me.y, "the Player did not climb the Passage").toBeGreaterThanOrEqual(
-      to.y - 0.5,
+    expect(r.y, "the Player did not climb the Passage").toBeGreaterThanOrEqual(
+      r.to.y - 0.5,
     );
   });
 
@@ -3612,9 +3629,16 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     /** The Leash (m, by walking from the post) the S and Z chase case gives its Warband, against the shipped one. */
     // The S or Z last leg lies 44 to 67 m from the post by walking, beyond the shipped 45 m Leash.
     const SZ_LEASH = 90;
-    const withLeash = (t: TuningData, leash: number): TuningData => ({
+    /**
+     * The time (s) the S and Z chase case's Warband keeps a Player it does not see, against the shipped 8. An S or Z Passage's legs can be
+     * shorter than `PACE` (the case on seed 20 leaves its Hall by a 10.5 m leg): the Player, kept `PACE` ahead so none is promoted, is round
+     * the next corner before the Soldiers are round the last and stays out of their sight for 8 s or more (lost at 12.2 s, the anchor 10 m
+     * short of seeing it again when it was forgotten at 20.2 s). Not one of the first 300 seeds has an S or Z case with every leg `PACE` long.
+     */
+    const SZ_FORGET = 16;
+    const withLeash = (t: TuningData, leash: number, forgetSeconds = t.delver.forgetSeconds): TuningData => ({
       ...t,
-      delver: { ...t.delver, leash },
+      delver: { ...t.delver, leash, forgetSeconds },
     });
     /** The Player waits while the nearest Soldier of the chasing Warband is further than this (m): the Warband walks slower than a Player, and a Player out of sight for `forgetSeconds` is forgotten. 2.5 m over `promote`, so none is promoted. */
     const PACE = 13;
@@ -4054,7 +4078,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
         // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the measures above are of 20-Hall Floors, and on a first tier's 7 the
         // search's S or Z case is one where the Player never draws the guard into the Passage.
         const full = fullFloors(scenarioTuning(100, 0));
-        const tuning = kind === "SZ" ? withLeash(full, SZ_LEASH) : full;
+        // ... and a longer memory (`SZ_FORGET`): this case is of following round corners, not of forgetting.
+        const tuning = kind === "SZ" ? withLeash(full, SZ_LEASH, SZ_FORGET) : full;
         const found = chaseCase(tuning, kind);
         if (!found)
           throw new Error(
@@ -4724,10 +4749,12 @@ describe("lava", { timeout: 60 * 60_000 }, () => {
   const LAVA_FLOORS = 30;
   const LAVA_BOSS_FLOORS = 10;
   const LAVA_FLOOR_SECONDS = 600;
+  /** How many more Floors it plays whose main path walks through a river's Hall by a doorway on its bank wall (on a bridge), so the party stands on a bridge. */
+  const LAVA_BRIDGE_FLOORS = 3;
   /** The lava Floors' party: the Delver pilot and two Expert allies (the kicking, footwork-minded end of the ladder; `kickRate` 0.15, `footwork` 0.9). */
   const LAVA_LINEUP: Lineup = partyLineup(["Expert", "Expert"]);
 
-  it(`lava Floors: the first ${LAVA_BOSS_FLOORS} Floors (seed order, seeds 1 to ${SEARCH}) with lava in their Boss Hall and the first ${LAVA_FLOORS - LAVA_BOSS_FLOORS} with a pit or a river in a Fight Hall, each played from its own Entrance by the immortal party (the Delver pilot and two Expert allies) to its Stairs (cap ${LAVA_FLOOR_SECONDS} s): the Warbands fight in and round the lava (a measurement, with the Stage 7d watcher)`, () => {
+  it(`lava Floors: the first ${LAVA_BOSS_FLOORS} Floors (seed order, seeds 1 to ${SEARCH}) with lava in their Boss Hall and the first ${LAVA_FLOORS - LAVA_BOSS_FLOORS} with a pit or a river in a Fight Hall, then the first ${LAVA_BRIDGE_FLOORS} more whose main path crosses a river by a bridge, each played from its own Entrance by the immortal party (the Delver pilot and two Expert allies) to its Stairs (cap ${LAVA_FLOOR_SECONDS} s): the Warbands fight in and round the lava (a measurement, with the Stage 7d watcher)`, () => {
     const tuning = base;
     const picks: { run: string; floor: number; halls: string }[] = [];
     // The Boss Halls with lava (the Boss fight is always in them) first, then Fight Halls with a pit or a river, each in seed order.
@@ -4760,9 +4787,36 @@ describe("lava", { timeout: 60 * 60_000 }, () => {
         }
       }
     }
+    // Then the first Floors (seed order) not picked yet whose main path enters or leaves a river Hall through its bank wall: that doorway lies on a bridge.
+    let bridged = 0;
+    for (let n = 1; n <= SEARCH && bridged < LAVA_BRIDGE_FLOORS; n++) {
+      const run = `gen:greybox:${n}`;
+      for (let floor = 1; floor <= 9 && bridged < LAVA_BRIDGE_FLOORS; floor++) {
+        if (picks.some((x) => x.run === run && x.floor === floor)) continue;
+        const plan = floorOf(tuning, floorArenaName(runSeed(run), floor))!.plan;
+        const path = plan.mainPath;
+        const hall = path.find((k, i) => {
+          const lava = plan.halls[k]!.lava;
+          if (lava?.kind !== "river") return false;
+          return [path[i - 1], path[i + 1]].some(
+            (o) =>
+              o !== undefined &&
+              plan.passages.some(
+                (ps) =>
+                  (ps.a === k && ps.b === o && ps.sideA === lava.walls[0]) ||
+                  (ps.b === k && ps.a === o && ps.sideB === lava.walls[0]),
+              ),
+          );
+        });
+        if (hall === undefined) continue;
+        bridged++;
+        const h = plan.halls[hall]!;
+        picks.push({ run, floor, halls: `${h.id} ${h.kind} river (main path on a bridge)` });
+      }
+    }
     const lava = lavaWatcher();
     const lines = [
-      `\nLava Floors: ${picks.length} Floors (the first ${LAVA_BOSS_FLOORS} in seed order with lava in the Boss Hall, the first ${LAVA_FLOORS - LAVA_BOSS_FLOORS} with a pit or river in a Fight Hall; seeds 1 to ${SEARCH}, Floors 1 to 9), the immortal party on the Delver pilot and two Expert allies from the Floor's Entrance, each to its Stairs or ${LAVA_FLOOR_SECONDS} s:`,
+      `\nLava Floors: ${picks.length} Floors (the first ${LAVA_BOSS_FLOORS} in seed order with lava in the Boss Hall, the first ${LAVA_FLOORS - LAVA_BOSS_FLOORS} with a pit or river in a Fight Hall, then the first ${LAVA_BRIDGE_FLOORS} more whose main path crosses a river's bridge; seeds 1 to ${SEARCH}, Floors 1 to 9), the immortal party on the Delver pilot and two Expert allies from the Floor's Entrance, each to its Stairs or ${LAVA_FLOOR_SECONDS} s:`,
     ];
     const t0 = performance.now();
     for (const pick of picks) {

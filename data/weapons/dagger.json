@@ -33,6 +33,11 @@
     }
   },
   "look": "dagger",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.07,
+    "tilt": 8
+  },
   "loot": {
     "effects": {
       "daggerDamage": 1.25,

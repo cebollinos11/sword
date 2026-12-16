@@ -25,7 +25,7 @@ describe('the Random Map entry', () => {
 describe('drawn rooms on the Map picker', () => {
   it('offers each room flagged duel after the hand-made Arenas, named after the room, each one a Lobby may name', () => {
     const rooms = pickableArenas(tuning).filter((a) => a.startsWith('room:'));
-    expect(rooms).toEqual(['room:bastion', 'room:brink', 'room:chasm', 'room:colonnade', 'room:colosseum', 'room:crucible']);
+    expect(rooms).toEqual(['room:anvil', 'room:aqueduct', 'room:bastion', 'room:brink', 'room:caldera', 'room:cascade', 'room:chasm', 'room:colonnade', 'room:colosseum', 'room:crossing', 'room:crucible', 'room:judgement', 'room:nave', 'room:rafters', 'room:spire', 'room:stones', 'room:summit', 'room:towers', 'room:well']);
     expect(pickableArenas(tuning).slice(-rooms.length)).toEqual(rooms);
     for (const r of rooms) expect(isArenaName(tuning, r)).toBe(true);
     expect(arenaLabel('room:crucible')).toBe('Crucible');
@@ -209,18 +209,18 @@ describe('the Lobby view: an AI Seat fighting as a Delver Troop (docs/plans/enem
   });
 
   it("reads the Troop out in place of the Seat's own settings: Body, Weapon, HP and tier, difficulty and Style, Relics", () => {
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · 80 HP (Floor tier 2) · Beginner Reckless + Slow · no Relics');
-    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 3 })).toBe('uruk · Sledge Hammer · 120 HP (Floor tier 3) · Beginner Reckless + Slow · no Relics');
+    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · Throwing Spear · 80 HP (Floor tier 2) · Beginner Reckless + Slow · no Relics');
+    expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier: 3 })).toBe('uruk · Sledge Hammer · Throwing Spear · 120 HP (Floor tier 3) · Beginner Reckless + Slow · no Relics');
     expect(troopLine(tuning, { prefab: 'Revenant', variant: 'Wraith Lord' })).toBe('wraith · Longsword · 300 HP (Boss) · Expert Aggressive + Juggernaut · Heavy Gauntlet');
     expect(troopLine(tuning, { prefab: 'Uruk', variant: 'Goblin' })).toBe('Unknown Troop Uruk · Goblin');
     expect(troopName(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('Warden · Warden (Boss)');
     // The Warden, a Boss-only Prefab of its own, is an uruk with a Flail, and not Slow as the Uruk is.
-    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail · 250 HP (Boss) · Skilled Aggressive + Juggernaut · no Relics');
+    expect(troopLine(tuning, { prefab: 'Warden', variant: 'Warden' })).toBe('uruk · Flail · Throwing Spear · 250 HP (Boss) · Skilled Aggressive + Juggernaut · no Relics');
   });
 
   it("lists a Troop's Quirks after its Style (Stage 4)", () => {
     const quirky = { ...tuning, delver: { ...tuning.delver, troops: tuning.delver.troops.map((p) => (p.name !== 'Uruk' ? p : { ...p, variants: p.variants.map((v) => ({ ...v, quirks: ['Dumb', 'Hopper'] })) })) } };
-    expect(troopLine(quirky, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · 80 HP (Floor tier 2) · Beginner Reckless + Dumb + Hopper · no Relics');
+    expect(troopLine(quirky, { prefab: 'Uruk', variant: 'Uruk (Beginner)' })).toBe('uruk · Sledge Hammer · Throwing Spear · 80 HP (Floor tier 2) · Beginner Reckless + Dumb + Hopper · no Relics');
   });
 });
 
@@ -232,25 +232,25 @@ describe('the Lobby view: a plain AI Seat\'s Quirks, in dev mode (docs/plans/ene
   });
 
   it('offers no Quirks, then each Quirk, then each combination, every value distinct', () => {
-    const { Dumb, Hopper, Slow, NoDaggers } = tuning.ai.quirks;
-    const choices = quirkChoices({ ...tuning, ai: { ...tuning.ai, quirks: { Dumb: Dumb!, Hopper: Hopper!, Slow: Slow!, NoDaggers: NoDaggers! } } });
+    const { Dumb, Hopper, Slow, NoThrow } = tuning.ai.quirks;
+    const choices = quirkChoices({ ...tuning, ai: { ...tuning.ai, quirks: { Dumb: Dumb!, Hopper: Hopper!, Slow: Slow!, NoThrow: NoThrow! } } });
     expect(choices.map(([value, label, list]) => [value, label, list])).toEqual([
       ['', 'No Quirks', []],
       ['Dumb', 'Dumb', ['Dumb']],
       ['Hopper', 'Hopper', ['Hopper']],
       ['Slow', 'Slow', ['Slow']],
-      ['NoDaggers', 'NoDaggers', ['NoDaggers']],
+      ['NoThrow', 'NoThrow', ['NoThrow']],
       ['Dumb+Hopper', 'Dumb + Hopper', ['Dumb', 'Hopper']],
       ['Dumb+Slow', 'Dumb + Slow', ['Dumb', 'Slow']],
       ['Hopper+Slow', 'Hopper + Slow', ['Hopper', 'Slow']],
-      ['Dumb+NoDaggers', 'Dumb + NoDaggers', ['Dumb', 'NoDaggers']],
-      ['Hopper+NoDaggers', 'Hopper + NoDaggers', ['Hopper', 'NoDaggers']],
-      ['Slow+NoDaggers', 'Slow + NoDaggers', ['Slow', 'NoDaggers']],
+      ['Dumb+NoThrow', 'Dumb + NoThrow', ['Dumb', 'NoThrow']],
+      ['Hopper+NoThrow', 'Hopper + NoThrow', ['Hopper', 'NoThrow']],
+      ['Slow+NoThrow', 'Slow + NoThrow', ['Slow', 'NoThrow']],
       ['Dumb+Hopper+Slow', 'Dumb + Hopper + Slow', ['Dumb', 'Hopper', 'Slow']],
-      ['Dumb+Hopper+NoDaggers', 'Dumb + Hopper + NoDaggers', ['Dumb', 'Hopper', 'NoDaggers']],
-      ['Dumb+Slow+NoDaggers', 'Dumb + Slow + NoDaggers', ['Dumb', 'Slow', 'NoDaggers']],
-      ['Hopper+Slow+NoDaggers', 'Hopper + Slow + NoDaggers', ['Hopper', 'Slow', 'NoDaggers']],
-      ['Dumb+Hopper+Slow+NoDaggers', 'Dumb + Hopper + Slow + NoDaggers', ['Dumb', 'Hopper', 'Slow', 'NoDaggers']],
+      ['Dumb+Hopper+NoThrow', 'Dumb + Hopper + NoThrow', ['Dumb', 'Hopper', 'NoThrow']],
+      ['Dumb+Slow+NoThrow', 'Dumb + Slow + NoThrow', ['Dumb', 'Slow', 'NoThrow']],
+      ['Hopper+Slow+NoThrow', 'Hopper + Slow + NoThrow', ['Hopper', 'Slow', 'NoThrow']],
+      ['Dumb+Hopper+Slow+NoThrow', 'Dumb + Hopper + Slow + NoThrow', ['Dumb', 'Hopper', 'Slow', 'NoThrow']],
     ]);
   });
 });

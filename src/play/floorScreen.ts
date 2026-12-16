@@ -115,6 +115,11 @@ export class FloorScreen {
     return figure;
   }
 
+  /** A picture of an enemy of Prefab `prefab` (its impostor, in the enemies' colour), once its impostor is baked; undefined before. */
+  portrait(prefab: number): string | undefined {
+    return this.crowd?.portrait(prefab, this.tuning.battle.soldier.colours[1] ?? 0xffffff);
+  }
+
   /** The party Fighter a watching Player's camera follows this frame (`spectating`: the local Fighter is out of the fight), or -1. */
   follow(spectating: boolean, curr: MatchState, me: number): number {
     this.followed = spectating && curr.delver ? spectateTarget(curr.config, curr.duel, me, this.followed) : -1;

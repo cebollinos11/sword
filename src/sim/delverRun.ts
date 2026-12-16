@@ -29,7 +29,7 @@ import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWi
 import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
-import { NO_MODS, setMods } from './mods';
+import { daggerCapacity, NO_MODS, setMods } from './mods';
 import { placeDrop, takePickups, type Pickup } from './pickups';
 import type { Placement } from './skeleton';
 import type { FighterState, SimDelver, DelverPhase, SimState } from './state';
@@ -37,7 +37,7 @@ import { createInitialState, standingFighter, step } from './step';
 import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
 import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
 
-/** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Players took its heal. */
+/** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Fighters took its heal (the Players', the AI allies', the Companion's). */
 export interface RestUse {
   readonly revived: boolean;
   /** Fighter indices, ascending. */
@@ -237,10 +237,13 @@ function entranceFacing(plan: FloorPlan): number {
   return 0;
 }
 
+/** `f` with a full count of the Throwable it carries (`daggerCapacity`), as a fresh Fighter has of the Throwing Daggers. */
+const refilled = (f: FighterState, tuning: TuningData): FighterState => ({ ...f, daggers: Math.max(0, daggerCapacity(tuning, f)) });
+
 /**
  * A Delver Run's Duel on Floor `floor`: the party (`config.teams`, all Team 0) in slots 0 to k - 1, the k-th at the Entrance's k-th spawn facing
  * into its Passage, then the Fighter Pool's other slots unbound (`bubble.poolSize` in all), and the Floor's Crowd of Warbands deployed at its posts
- * and loops (`deployWarbands`, sized by `config.humans`). Team 0 keeps its HP, Inventory and Mods from `previous` (the Floor before; null for the first:
+ * and loops (`deployWarbands`, sized by the party, `config.teams`: its Players and AI allies). Team 0 keeps its HP, Inventory and Mods from `previous` (the Floor before; null for the first:
  * full HP, a Player holding `startingInventory` and the dev `relics`), a fallen Fighter back at `dungeon.revive` of its max HP: taking the Stairs
  * revives the fallen, and nobody is healed. Pure.
  */
@@ -266,14 +269,15 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   const fighters = base.fighters.map((f, i) => {
     const before = previous?.fighters[i];
     const inventory = inventories[i];
-    const armed = inventory ? holdInventory(f, inventory, tuning) : setMods(f, NO_MODS, tuning.fighter.maxHp);
+    // A new Floor refills the equipped Throwable's count (docs/plans/throwables.md, Stage 5).
+    const armed = inventory ? refilled(holdInventory(f, inventory, tuning), tuning) : setMods(f, NO_MODS, tuning.fighter.maxHp);
     if (!before) return { ...armed, hp: armed.maxHp };
     return { ...armed, hp: inDuel(before) ? Math.min(armed.maxHp, before.hp) : revive * armed.maxHp };
   });
   const away = previous?.delver?.away;
   const pool = t.battle.bubble.poolSize - fighters.length;
   const unbound = unboundSlot(t, arena);
-  const crowd = deployWarbands(t, plan, floorBuilt.field, runSeed(config.arena), floor, config.humans);
+  const crowd = deployWarbands(t, plan, floorBuilt.field, runSeed(config.arena), floor, config.teams.filter((team) => team === 0).length);
   const all = [...fighters, ...new Array<FighterState>(pool).fill(unbound)];
   // The Companion (docs/plans/prisoner.md) comes down with the party, at the next spawn the party leaves free (else the Entrance's centre), its HP carried.
   const companion = previous?.delver?.companion;
@@ -360,7 +364,7 @@ function reviveFallen(
       j++;
       const weapon = f.inventory ? wieldedWeapon(f.inventory) : f.weapon;
       const fresh = standingFighter(t, arena, { position: at, y: point.y, facing: f.facing }, weapon, 0, f.size);
-      const armed = f.inventory ? holdInventory(fresh, f.inventory, t) : setMods(fresh, NO_MODS, t.fighter.maxHp);
+      const armed = f.inventory ? refilled(holdInventory(fresh, f.inventory, t), t) : setMods(fresh, NO_MODS, t.fighter.maxHp);
       events.push({ type: 'Revived', fighter: i, fire });
       return { ...armed, hp: hpShare * armed.maxHp };
     }),
@@ -380,7 +384,7 @@ function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect
 
 /**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
- * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that Relic slot: its effect at once, the item gone from the slot,
+ * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot,
  * and `ItemUsed`. A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
  * with no Team 0 Fighter fallen. `healFull` heals its user to its max HP; `revealFloor` reveals the whole Floor for the party (`fullReveal`);
  * `reviveFallen` brings every fallen Team 0 Fighter back round its user at `dungeon.revive` of max HP, each kept inside its user's Hall rect or Passage
@@ -400,7 +404,7 @@ export function useConsumables(
   for (let i = 0; i < duel.fighters.length; i++) {
     const ref = intents[i]?.use;
     const f = duel.fighters[i]!;
-    if (!ref || !f.inventory || !canUseConsumable(f)) continue;
+    if (ref === undefined || !f.inventory || !canUseConsumable(f)) continue;
     const spent = spendConsumable(f.inventory, ref, t);
     if (!spent) continue;
     const { effect } = consumableOf(t, spent.item.name)!;
@@ -608,10 +612,12 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   // The traitors first (docs/plans/delver.md, Stage 8a): a fallen one's Soldier dies, a watching one whose wait is over takes over a Soldier.
   let start = match.duel;
   let traitors = run.traitors;
-  if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor));
-  // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are.
+  if (traitors) ({ duel: start, records: traitors } = stepTraitors(start, traitors, config, t0, runSeed(config.arena), run.floor, intents));
+  // The Companion's slot is kept for it all Run (docs/plans/prisoner.md), as the traitors' are. With the whole party down it has the one Bubble,
+  // so the enemies on it still promote and it can fight its way to the Stairs (else a chase it cannot fight keeps them shut for ever).
   const reserved = [...reservedSlots(config, traitors), companionSlot(config)];
-  const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved);
+  const lone = run.companion ? companionSlot(config) : -1;
+  const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved, lone);
   let duel = step(bubbled, intents, t0);
   if (traitors) traitors = countTraitorKills(traitors, duel.events, config);
   const bossBand = bossWarband(bubbled.crowd!);
@@ -753,15 +759,16 @@ function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   events.push({ type: 'PrisonerFreed', fighter: slot, troop, at });
 }
 
-/** The party's items: the Inventory's changes and drops, the Upgrades bought, the Consumables used, then the pickups taken. */
+/** The party's items: the Inventory's wields, moves, drops and destroys, the Upgrades bought, the Consumables used, then the pickups taken. */
 function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   const { intents, tuning, config, events } = s;
   // The Inventory: a Player's Fighter changes what it holds anywhere on the Floor, in a fight too (refused mid-Action); what it drops is the pickups'.
   s.duel = {
     ...s.duel,
     fighters: s.duel.fighters.map((f, i) => {
-      if (!f.inventory || !(intents[i]?.equip || intents[i]?.drop)) return f;
+      if (!f.inventory || (intents[i]?.wield === undefined && !intents[i]?.place)) return f;
       const used = useInventory(f, intents[i]!, t);
+      if (used.destroyed) events.push({ type: 'ItemDestroyed', fighter: i, ...used.destroyed });
       if (used.dropped) {
         const drop = { fighter: i, ...used.dropped, at: { x: f.position.x, y: f.y, z: f.position.z } };
         s.next = placeDrop(s.next, drop);
@@ -792,7 +799,8 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
 
 /**
  * The fires, in plan order: the first Player to arrive while a Team 0 Fighter has fallen revives every fallen one at `restRevive` (once per fire; a Player
- * passing with nobody fallen spends nothing), then each Player at it heals once. A Player it revived has had this fire's heal.
+ * passing with nobody fallen spends nothing), then each Player at it heals once, and while one is, each AI ally and the Companion within twice the radius
+ * heals once too. A Player it revived has had this fire's heal.
  */
 function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   const { tuning, config, events } = s;
@@ -811,11 +819,19 @@ function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       revived = true;
       const fallen = s.duel.fighters.map((f, i) => (i < party && f.team === 0 && f.death !== undefined ? i : -1)).filter((i) => i >= 0);
       s.duel = reviveFallen(s.duel, party, t, arena, point, tuning.dungeon.restRevive, k, events);
-      backNow = presentPlayers(config, s.next.away).filter((i) => fallen.includes(i) && !use.healed.includes(i));
+      backNow = fallen.filter((i) => !use.healed.includes(i));
     }
-    // The Players at it, and the Companion (docs/plans/prisoner.md: it heals as a Player does), each once.
-    const healers = s.next.companion ? [...presentPlayers(config, s.next.away), companionSlot(config)] : presentPlayers(config, s.next.away);
-    const healing = healers.filter((i) => !use.healed.includes(i) && !backNow.includes(i) && present(i));
+    // The Players at it, each once; and while one is, the party's AI allies (a taken-over Player's among them) and the Companion (docs/plans/prisoner.md)
+    // near it, each once: within twice the radius, as an ally follows its Player at a step and would stand just outside the fire's.
+    const players = presentPlayers(config, s.next.away);
+    const near = (i: number) => {
+      const f = s.duel.fighters[i]!;
+      return inDuel(f) && f.hp > 0 && standsWithin(point, 2 * fireRadius, f);
+    };
+    const allies = players.some(present)
+      ? [...s.duel.fighters.flatMap((f, i) => (i < party && f.team === 0 && !players.includes(i) ? [i] : [])), ...(s.next.companion ? [companionSlot(config)] : [])].filter(near)
+      : [];
+    const healing = [...players.filter(present), ...allies].filter((i) => !use.healed.includes(i) && !backNow.includes(i)).sort((a, b) => a - b);
     if (healing.length > 0) {
       s.duel = {
         ...s.duel,

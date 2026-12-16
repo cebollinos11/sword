@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, spinUpChargeTicks, weaponByName, whirlTurns, withWeapon } from '../tuning';
-import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, wait, whirlwindTimings, type Intent, type SimState, type Track } from '../sim';
-import { arenaSurface, matchCues, soundCues, type SoundCue } from './cues';
+import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, wait, whirlwindTimings, withThrowable, type Intent, type SimState, type Track } from '../sim';
+import { arenaSurface, matchCues, soundCues, WHIRR_TICKS, type SoundCue } from './cues';
 import { CHEST } from './spatial';
 import { stockFor } from './stock';
 import { speechFor } from './voices';
@@ -193,6 +193,84 @@ describe('Landing sounds', () => {
     expect(soft).toMatchObject({ sound: 'Land', fighter: 1 });
     expect(hard.sound === 'Land' && soft.sound === 'Land' && hard.strength > soft.strength).toBe(true);
     expect(land(30)[0]).toMatchObject({ strength: 1 });
+  });
+});
+
+describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
+  const point = { x: 1, y: 1, z: 2 };
+  const now = createInitialState(tuning, 1, duelPlacements(3));
+  const cues = (e: Parameters<typeof soundCues>[0][number]) => soundCues([e], now, tuning);
+
+  it('tag the throw, the shield\u2019s Block and the thunk with the look, and a Spear Hit knocks down', () => {
+    expect(cues({ type: 'DaggerThrown', thrower: 1, kind: 'Throwing Spear' })).toEqual([{ sound: 'Throw', fighter: 1, look: 'spear', at: expect.any(Object) }]);
+    expect(cues({ type: 'DaggerThrown', thrower: 1, kind: 'Fuma Shuriken' })[0]).toMatchObject({ sound: 'Throw', look: 'fuma' });
+    const lying = (phase: 'Falling' | 'Down', ticks: number): SimState => ({
+      ...now,
+      fighters: now.fighters.map((f, i) => (i === 1 ? { ...f, action: { kind: 'Knockdown' as const, phase, ticks, guard: null } } : f)),
+    });
+    const spearHit = { type: 'DaggerHit' as const, kind: 'Throwing Spear', thrower: 0, defender: 1, zone: 'torso' as const, point, damage: 20 };
+    const spear = soundCues([spearHit], lying('Falling', 0), tuning);
+    expect(spear.map((c) => c.sound)).toEqual(['Hit', 'Knockdown']);
+    expect(spear[0]).toMatchObject({ by: 'Spear' });
+    // One already lying is pushed again: no second Knockdown thud.
+    expect(soundCues([spearHit], lying('Down', 30), tuning).map((c) => c.sound)).toEqual(['Hit']);
+    expect(cues({ type: 'DaggerHit', kind: 'Fuma Shuriken', thrower: 0, defender: 1, zone: 'torso', point, damage: 15 })).toEqual([
+      { sound: 'Hit', defender: 1, zone: 'torso', strength: expect.any(Number), by: 'Fuma', at: point },
+    ]);
+    expect(cues({ type: 'DaggerBlocked', kind: 'Throwing Spear', thrower: 0, defender: 1, point })[0]).toEqual({ sound: 'Clink', defender: 1, look: 'spear', at: point });
+    // A Fuma clangs off stone with sparks: off a bounce, and heavier where it lodges for good.
+    expect(cues({ type: 'DaggerBounced', kind: 'Fuma Shuriken', point, direction: { x: 0, y: 0, z: 1 } })).toEqual([{ sound: 'FumaStrike', point, surface: 'stone', at: point }]);
+    expect(cues({ type: 'DaggerStuck', kind: 'Fuma Shuriken', point, direction: { x: 0, y: 0, z: 1 } })).toEqual([{ sound: 'FumaStrike', point, surface: 'stone', lodge: true, at: point }]);
+    const bounce = stockFor({ sound: 'FumaStrike', point, surface: 'stone', at: point })!;
+    const lodge = stockFor({ sound: 'FumaStrike', point, surface: 'stone', lodge: true, at: point })!;
+    expect(lodge.rate).toBeLessThan(bounce.rate);
+    expect(lodge.level).toBeGreaterThan(bounce.level);
+    expect(stockFor({ sound: 'FumaStrike', point, surface: 'snow', lodge: true, at: point })).toBeNull();
+    for (const c of [...spear, ...cues({ type: 'DaggerStuck', kind: 'Throwing Spear', point, direction: { x: 0, y: 0, z: 1 } })]) expect(() => stockFor(c)).not.toThrow();
+  });
+
+  it('a Fuma whirrs where it is, every few Ticks of its flight and only while it flies; a dagger and a Spear never do', () => {
+    const throwing = (kind: string): SimState[] => {
+      let s = createInitialState(tuning, 1, duelPlacements(30));
+      s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, kind, tuning) : f)) };
+      const out: SimState[] = [];
+      for (let n = 0; n < 260; n++) {
+        s = step(s, [{ ...IDLE_INTENT, throw: n === 0 }, IDLE_INTENT], tuning);
+        out.push(s);
+      }
+      return out;
+    };
+    const whirrs = (states: SimState[]) =>
+      states.flatMap((s) => soundCues(s.events, s, tuning).filter((c): c is Extract<SoundCue, { sound: 'Whirr' }> => c.sound === 'Whirr' && c.spinUp === undefined).map((c) => ({ tick: s.tick, at: c.at, flying: s.daggers[0] })));
+    const fuma = whirrs(throwing('Fuma Shuriken'));
+    expect(fuma.length).toBeGreaterThan(5);
+    for (const w of fuma) expect(w.at).toEqual(w.flying!.position);
+    for (let k = 1; k < fuma.length; k++) expect(fuma[k]!.tick - fuma[k - 1]!.tick).toBe(WHIRR_TICKS);
+    expect(whirrs(throwing('Throwing Spear'))).toEqual([]);
+    expect(whirrs(throwing('Throwing Daggers'))).toEqual([]);
+  });
+
+  it('a Fuma whirrs in the hand through its Wind-up, lower while it spins up and rising to its flight’s; a dagger and a Spear never do', () => {
+    const winding = (kind: string): { tick: number; spinUp: number }[] => {
+      let s = createInitialState(tuning, 1, duelPlacements(30));
+      s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, kind, tuning) : f)) };
+      const out: { tick: number; spinUp: number }[] = [];
+      for (let n = 0; n < 120 && s.daggers.length === 0; n++) {
+        s = step(s, [{ ...IDLE_INTENT, throw: n === 0 }, IDLE_INTENT], tuning);
+        for (const c of soundCues(s.events, s, tuning)) if (c.sound === 'Whirr' && c.spinUp !== undefined) out.push({ tick: s.tick, spinUp: c.spinUp });
+      }
+      return out;
+    };
+    const fuma = winding('Fuma Shuriken');
+    expect(fuma.length).toBeGreaterThan(1);
+    for (let k = 1; k < fuma.length; k++) {
+      expect(fuma[k]!.tick - fuma[k - 1]!.tick).toBe(WHIRR_TICKS);
+      expect(fuma[k]!.spinUp).toBeGreaterThanOrEqual(fuma[k - 1]!.spinUp);
+    }
+    expect(fuma[0]!.spinUp).toBeGreaterThan(0);
+    expect(fuma[fuma.length - 1]!.spinUp).toBeLessThanOrEqual(1);
+    expect(winding('Throwing Spear')).toEqual([]);
+    expect(winding('Throwing Daggers')).toEqual([]);
   });
 });
 

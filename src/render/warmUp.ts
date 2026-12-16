@@ -7,11 +7,16 @@
  *
  * It keeps a stand-in of each kind of material alive for as long as it lives: three.js deletes a shader once no material
  * uses it, so without them the last view of a Body dropped (a Pool slot rebound to a Soldier wearing another) would compile
- * its shader again the next time that Body is promoted. Render only.
+ * its shader again the next time that Body is promoted.
+ *
+ * A Body model's shader depends on its materials, not on its mesh: Lambert or metal, with a texture or not, one-sided or
+ * two (`bodyMaterial`). So the models are stood in for by one small mesh per such material, made through `bodyMaterial` itself,
+ * and no model need be loaded to warm up for it (a Match waits only for the models it draws). Render only.
  */
 import * as THREE from 'three';
 import type { TuningData } from '../tuning';
-import { BODY_MODELS, type Body } from './bodyModel';
+import { bodyMaterial } from './bodyModel';
+import { bodyBloodShader, bodyBloodUniforms } from './bodyBlood';
 import { setDitherFade } from './dither';
 import { bladeBloodMaterial, fleshMaterial, FighterView } from './fighterView';
 import { ribbonMaterial } from './swingTrail';
@@ -55,19 +60,43 @@ export class ShaderWarmUp {
   }
 
   private async make(): Promise<void> {
-    // Every Body, whole (a party member, a Fighter in full view) and fading (a Soldier being promoted or demoted).
-    const bodies: Body[] = ['skeleton', ...BODY_MODELS];
-    const pairs = bodies.map((body) => [new FighterView(0xffffff, this.tuning, body), new FighterView(0xffffff, this.tuning, body)] as const);
-    for (const v of pairs.flat()) {
+    // A Fighter drawn as its Skeleton, with its Weapons, whole (a party member, a Fighter in full view) and fading (a Soldier
+    // being promoted or demoted).
+    const whole = new FighterView(0xffffff, this.tuning, 'skeleton');
+    const faded = new FighterView(0xffffff, this.tuning, 'skeleton');
+    faded.setFade(FADED);
+    for (const v of [whole, faded]) {
       this.views.push(v);
       this.root.add(v.root);
     }
-    await Promise.all(this.views.map((v) => v.ready));
-    for (const [, faded] of pairs) faded.setFade(FADED);
 
-    // What a view makes only when it is first needed: the blood on its Weapon and the flesh of a cut, whole and fading.
     const box = new THREE.BoxGeometry(1, 1, 1);
     this.owned.push(box);
+
+    // Every kind of material a Body model is drawn with, whole and fading, bloodied as a Fighter's view bloodies it.
+    const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    // As GLTFLoader loads a model's colour texture.
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.flipY = false;
+    texture.needsUpdate = true;
+    this.owned.push(texture);
+    for (const fade of [1, FADED]) {
+      const group = new THREE.Group();
+      for (const metalness of [0, 1])
+        for (const map of [null, texture])
+          for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
+            const from = new THREE.MeshStandardMaterial({ metalness, map, side });
+            const material = bodyMaterial(from, 0xffffff);
+            from.dispose();
+            bodyBloodShader(material, bodyBloodUniforms());
+            this.owned.push(material);
+            group.add(skinnedStandIn(box, material, this.owned));
+          }
+      if (fade < 1) setDitherFade(group, fade);
+      this.root.add(group);
+    }
+
+    // What a view makes only when it is first needed: the blood on its Weapon and the flesh of a cut, whole and fading.
     const lazy = (): THREE.Group => {
       const group = new THREE.Group();
       const blood = bladeBloodMaterial();
@@ -76,7 +105,7 @@ export class ShaderWarmUp {
       group.add(new THREE.Mesh(box, blood), new THREE.Mesh(box, flesh), skinnedStandIn(box, flesh, this.owned));
       return group;
     };
-    const whole = lazy();
+    const wholeLazy = lazy();
     const fading = lazy();
     setDitherFade(fading, FADED);
 
@@ -84,7 +113,7 @@ export class ShaderWarmUp {
     const spark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
     const ribbon = ribbonMaterial();
     this.owned.push(spark, ribbon);
-    this.root.add(whole, fading, new THREE.Mesh(box, spark), new THREE.Mesh(box, ribbon));
+    this.root.add(wholeLazy, fading, new THREE.Mesh(box, spark), new THREE.Mesh(box, ribbon));
   }
 }
 

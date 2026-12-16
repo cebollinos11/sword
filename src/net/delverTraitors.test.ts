@@ -16,7 +16,7 @@ afterEach(() => vi.restoreAllMocks());
 /** One tier of three short flat Floors; a traitor waits 2 s, then 3 s, at most 4 s, so takeovers come soon. */
 const tune = (t: TuningData): TuningData => {
   const f = flatFloors(t);
-  return { ...f, delver: { ...f.delver, tiers: 1, floorsPerTier: 3, tierRooms: [7], traitor: { minDistance: 20, respawnSeconds: 2, respawnStep: 1, respawnMax: 4 } } };
+  return { ...f, delver: { ...f.delver, tiers: 1, floorsPerTier: 3, tierRooms: [7], traitor: { minDistance: 20, respawnSeconds: 2, respawnStep: 1, respawnMax: 4, lockSeconds: 1 } } };
 };
 const DELVER = { tune };
 

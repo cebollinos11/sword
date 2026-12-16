@@ -21,3 +21,7 @@ The pose supports this with two Pose Key channels: `kickFoot` (the Motion owns t
 - Rollback needs the Tick's Intents at contact resolution, and each Fighter's kicking leg recorded in its state, as the blade is.
 - Slides are simulated (decelerating, colliding with bodies and edges), so a Kick can push a Fighter off a ledge (ADR 0006).
 - Tuning the Kick's Motion changes its reach and timing, never the Knockdown/Shove rule.
+
+## Note: a Kick on a raised shield (2026-12, ADR 0031)
+
+~~A shield-bearer that gives no movement input behind a raised shield facing the kicker is **Bashed** (a Stagger).~~ Superseded (2026-12-06, docs/plans/sword-and-shield.md): a Kick on a shield-bearer is always a **Knockdown**, moving or not, raised shield or not. The Bash, its `StaggerCause` and its `KickLanded` outcome are gone. A Kick is still the shield's counter, now a harder one; a shield-bearer answers it by backing out of the Kick's reach, or by hitting the Kick's long Wind-up.

@@ -21,7 +21,7 @@ const ticks = (s: SimState, n: number, intent: Partial<Intent> = {}): SimState =
   return s;
 };
 // The Wind-up plays to its held pose, then (throw let go) Releases on the next Tick.
-const releaseTicks = throwTimings(tuning, Object.keys(tuning.weapons)[0]!).windUpEnd + 1;
+const releaseTicks = throwTimings(tuning, { weapon: Object.keys(tuning.weapons)[0]! }).windUpEnd + 1;
 
 /** Throw from `s`, stopping on the Tick the dagger leaves the hand. */
 function throwNow(s: SimState, intent: Partial<Intent> = {}): SimState {
@@ -132,7 +132,7 @@ describe('Dagger flight', () => {
       return s;
     };
     let s = run(run(fresh(), 60), releaseTicks + 1, { ...away, throw: true });
-    s = run(s, throwTimings(tuning, Object.keys(tuning.weapons)[0]!).end - releaseTicks);
+    s = run(s, throwTimings(tuning, { weapon: Object.keys(tuning.weapons)[0]! }).end - releaseTicks);
     s = run(s, releaseTicks + 1, { ...away, throw: true });
     expect(s.daggers.length).toBe(2);
     expect(s.daggers[0]!.thrownAt).toBeLessThan(s.daggers[1]!.thrownAt);

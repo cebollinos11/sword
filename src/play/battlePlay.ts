@@ -15,6 +15,7 @@ import { CrowdView } from '../render/crowdView';
 import { defaultBody, isBody } from '../render/bodyModel';
 import { bakeImpostorAtlases } from '../render/impostorAtlas';
 import { Renderer } from '../render/renderer';
+import { cameraSight } from '../render/sight';
 import { cameraForHeight, placeOrbitCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { battleBodies } from './battleScreen';
 import { bindLocalInput } from './input';
@@ -89,6 +90,8 @@ export async function startBattlePlay(container: HTMLElement, tuning: TuningData
   const swap = new BubbleSwap();
 
   const local = new LocalController();
+  local.watchSight(cameraSight(renderer.camera));
+  local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
   const input = bindLocalInput(local, renderer.canvas);
   input.enabled = true;
   release.push(() => {

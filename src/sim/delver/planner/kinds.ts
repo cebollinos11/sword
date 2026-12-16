@@ -2,6 +2,7 @@
  * `planFloor`'s kinds (docs/plans/delver.md, Stages 1 and 4): the Entrance, the Stairs (a Boss Floor's Boss Hall, grown) and the main path between
  * them, then, once the galleries and features are cut, the Halls in line with the Entrance, the Rests, the Treasure and the Fight and Empty Halls.
  */
+import { ISLAND_STAIRS_HALF } from '../dims';
 import { dijkstra, type Edge } from '../geometry';
 import type { DelverHallKind } from '../plan';
 import type { FloorBuilder } from './builder';
@@ -27,16 +28,23 @@ export function chooseEnds(b: FloorBuilder): void {
   const leaves = halls.flatMap((_, h) => (passageCount[h] === 1 ? [h] : []));
   const flats = leaves.filter((h) => !halls[h]!.great);
   const notGreat = halls.flatMap((hall, h) => (hall.great ? [] : [h]));
+  // The Entrance's candidates: `plainOf` the first non-empty list, but (2026-12-07) without the drawn rooms whose lava island is too small for the spawns
+  // (under `ISLAND_STAIRS_HALF`); when that leaves none, the next list's the same way (else the first's, and the judge rerolls).
+  const tooSmall = (h: number) => { const f = feat[h]; return f?.kind === 'room' && f.room.island !== undefined && f.room.island < ISLAND_STAIRS_HALF; };
+  const entrancePool = (lists: readonly (readonly number[])[]): number[] => {
+    const tried = lists.filter((l) => l.length > 0).map((l) => plainOf(l));
+    return tried.map((p) => p.filter((h) => !tooSmall(h))).find((p) => p.length > 0) ?? tried[0] ?? [];
+  };
   let entrance: number;
   let stairs: number;
   if (startGreat) {
     const from0 = dijkstra(adj, [0]).dist;
-    const pool = plainOf(flats.length > 0 ? flats : notGreat);
+    const pool = entrancePool([flats, notGreat]);
     entrance = 0;
     for (const h of pool) if (entrance === 0 || from0[h]! > from0[entrance]!) entrance = h;
     stairs = 0;
   } else {
-    const pool = plainOf(flats.length > 0 ? flats : notGreat.length > 0 ? notGreat : leaves.length > 0 ? leaves : halls.map((_, h) => h));
+    const pool = entrancePool([flats, notGreat, leaves, halls.map((_, h) => h)]);
     entrance = gallery ? 0 : pool[pick(0, SALT.entrance, pool.length)]!;
     stairs = entrance;
   }

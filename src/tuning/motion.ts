@@ -49,11 +49,29 @@ export interface HandTarget {
   readonly rotation: Vec3;
 }
 
+/**
+ * The off hand. Its `rotation` matters only to a Weapon held in both hands one each (`grip: 'dual'`): the off sword's
+ * Euler degrees, written as the sword hand's would be for the mirror image (x mirrored), so the same numbers held in the
+ * other hand give the mirrored pose. Absent, it takes the guard's.
+ */
+export interface OffHandTarget {
+  readonly position: Vec3;
+  readonly rotation?: Vec3;
+}
+
 export interface TorsoTarget {
   /** Yaw of the shoulders about the spine, degrees; positive turns toward the Fighter's right. */
   readonly twist: number;
   /** Pitch of the spine, degrees; positive leans forward. */
   readonly lean: number;
+}
+
+/**
+ * The pelvis: its position (Fighter-local), and how far (degrees) it turns about the vertical, + bringing the right hip forward, as a
+ * stride's hip twist turns it (the shoulders follow it back half as far, on top of the torso's own twist); absent, it does not turn.
+ */
+export interface HipTarget extends Vec3 {
+  readonly twist?: number;
 }
 
 /** The whole body laid back, for lying down: tilted about a point under (or at) the pelvis, then lowered. */
@@ -87,10 +105,10 @@ export interface PoseKey {
   readonly path?: Path;
   /** The sword hand. */
   readonly rightHand?: HandTarget;
-  readonly leftHand?: { readonly position: Vec3 };
+  readonly leftHand?: OffHandTarget;
   readonly torso?: TorsoTarget;
-  /** Pelvis position. */
-  readonly hip?: Vec3;
+  /** Pelvis position, and its turn. */
+  readonly hip?: HipTarget;
   readonly leftFoot?: FootPlant;
   readonly rightFoot?: FootPlant;
   /** The right ankle (Fighter-local, y up). While set the Motion owns that foot: the Gait leaves it alone. */
@@ -155,13 +173,19 @@ function poseKey(raw: unknown, where: string, duration: number): PoseKey {
   }
   if (o.leftHand !== undefined) {
     const h = record(o.leftHand, `${where}.leftHand`);
-    key.leftHand = { position: vec3(h.position, `${where}.leftHand.position`) };
+    key.leftHand = {
+      position: vec3(h.position, `${where}.leftHand.position`),
+      ...(h.rotation !== undefined && { rotation: vec3(h.rotation, `${where}.leftHand.rotation`) }),
+    };
   }
   if (o.torso !== undefined) {
     const t = record(o.torso, `${where}.torso`);
     key.torso = { twist: finiteNumber(t, 'twist', `${where}.torso`), lean: finiteNumber(t, 'lean', `${where}.torso`) };
   }
-  if (o.hip !== undefined) key.hip = vec3(o.hip, `${where}.hip`);
+  if (o.hip !== undefined) {
+    const h = record(o.hip, `${where}.hip`);
+    key.hip = { ...vec3(h, `${where}.hip`), ...(h.twist !== undefined && { twist: finiteNumber(h, 'twist', `${where}.hip`) }) };
+  }
   if (o.leftFoot !== undefined) key.leftFoot = foot(o.leftFoot, `${where}.leftFoot`);
   if (o.rightFoot !== undefined) key.rightFoot = foot(o.rightFoot, `${where}.rightFoot`);
   if (o.kickFoot !== undefined) key.kickFoot = vec3(o.kickFoot, `${where}.kickFoot`);

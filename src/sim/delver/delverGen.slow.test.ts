@@ -501,7 +501,13 @@ describe('the Floor generator soak', () => {
     // Stage 7a: great halls and turning Passages are exercised, and rerolls are rare.
     for (const shape of ['L', 'S', 'Z'] as const) expect(shapeCount(passages, shape), `no ${shape} Passage`).toBeGreaterThan(0);
     expect(slopedTurning, 'no sloped turning Passage').toBeGreaterThan(0);
-    for (const d of bossPairs) expect(d.layout!.halls[d.layout!.stairs]!.great, `seed ${d.seed} Floor ${d.floor}: Boss Hall is not great`).toBe(true);
+    // 2026-12-07: a Boss Hall is a great hall, or holds a Boss-preferred drawn room (`planFloor` tries that first).
+    const bossRooms = new Set(tuning.delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name));
+    for (const d of bossPairs) {
+      const h = d.layout!.halls[d.layout!.stairs]!;
+      const room = h.feature?.kind === 'room' && bossRooms.has(h.feature.name);
+      expect(h.great || room, `seed ${d.seed} Floor ${d.floor}: Boss Hall is neither great nor a Boss room`).toBe(true);
+    }
     expect(withGreat(2), 'no Floor with 2 great halls').toBeGreaterThan(0);
     expect(greats.flat().filter((h) => h.kind === 'Treasure').length, 'no Treasure great hall').toBeGreaterThan(0);
     expect(greats.flat().filter((h) => h.kind === 'Fight').length, 'no Fight great hall').toBeGreaterThan(0);
@@ -565,11 +571,11 @@ describe('the Floor generator soak', () => {
     expect(nav.reduce((n, x) => n + x.ontoLava, 0), 'a Link onto or from lava').toBe(0);
     expect(nav.reduce((n, x) => n + x.nearLava, 0), 'a jump Link that takes off or lands near lava or passes over it').toBe(0);
     // Stage 7f: each kind on every tier, the cases the Design asks for, and about 1 Hall in 10 on every tier.
-    // 7g: the shipped room (weights.room 1) counts here as a set piece and lifts the share to about 16 %, so the band is 7 to 20 (7f alone: 7 to 13).
+    // 7g: the shipped room (weights.room 1) counts here as a set piece and lifts the share to about 16 %, so the band was 7 to 20 (7f alone: 7 to 13); with the drawn rooms picked by weight (2026-12-08) tier 1 reached about 24 %, so the band is 7 to 30.
     for (const x of tierPieces) {
       PIECES.forEach((k, i) => expect(x.kinds[i], `no ${k} on tier ${x.tier}`).toBeGreaterThan(0));
       expect((100 * x.has) / x.all, `share of Halls with a set piece, tier ${x.tier}`).toBeGreaterThanOrEqual(7);
-      expect((100 * x.has) / x.all, `share of Halls with a set piece, tier ${x.tier}`).toBeLessThanOrEqual(20);
+      expect((100 * x.has) / x.all, `share of Halls with a set piece, tier ${x.tier}`).toBeLessThanOrEqual(30);
     }
     expect(uphills.filter((f) => f.rise === 2).length, 'no 2-level Uphill').toBeGreaterThan(0);
     expect(crosses.filter((h) => h.lava!.bridges.length === 4).length, 'no 4-arm Lava Bridge').toBeGreaterThan(0);

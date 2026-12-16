@@ -137,7 +137,7 @@ const DELAY_LOWER_AFTER = 3;
 /** Adaptive Input Delay: a Tick of delay is only added past this fraction of a Tick of one-way latency (plus jitter), so a LAN plays with none. */
 const DELAY_DEAD_ZONE = 0.25;
 /** Fields of an Intent that are presses (true only on the Tick a button goes down) or one-off orders: never duplicated, never dropped. */
-const PRESS_FIELDS = ['jump', 'backflip', 'kick', 'throw', 'sheathe', 'equip', 'drop', 'use', 'buy', 'troop'] as const;
+const PRESS_FIELDS = ['jump', 'backflip', 'kick', 'throw', 'sheathe', 'equip', 'drop', 'use', 'buy', 'troop', 'soldier'] as const;
 /** Fields of an Intent that are held buttons: an Intent may be dropped only while they stay as they were. */
 const HELD_FIELDS = ['attack', 'block', 'jumpHeld', 'crouch', 'whirlwind', 'throwHeld', 'roll'] as const;
 
@@ -1031,6 +1031,9 @@ class Session implements RollbackSession, PeerIntentSource {
     // parseNetMessage checked the shape; only Tuning Data can tell whether its Weapons and Motions exist, and only the Lineup who fights.
     if (!state.duel.fighters.every((f) => this.tuning.weapons[f.weapon] && weaponMotion(this.tuning, f.weapon, f.motion.name))) return;
     if (!state.config.weapons.every((w) => this.tuning.weapons[w])) return;
+    // Every Throwable known, and each Fighter's pick as the Lineup made it.
+    if (!state.duel.fighters.every((f) => f.throwable === undefined || this.tuning.throwables[f.throwable])) return;
+    if (JSON.stringify(state.config.throwables ?? null) !== JSON.stringify(this.state!.config.throwables ?? null)) return;
     // (A Run's `teams` are the party only: the Lineup's Team 0 prefix, its Team 1 slots being dropped.)
     const teams = this.lineup!.map((s) => s.team).filter((t) => this.format !== 'Gauntlet' || t === 0);
     if (state.config.teams.length !== teams.length || !state.config.teams.every((t, i) => t === teams[i])) return;

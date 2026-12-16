@@ -41,6 +41,8 @@ describe('EditorSession', () => {
       'StaggerRight',
       'StaggerThrust',
       'Throw',
+      'ThrowFuma',
+      'ThrowSpear',
       'Thrust',
       'WhirlwindHoldLeft',
       'WhirlwindHoldRight',

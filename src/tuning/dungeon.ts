@@ -13,8 +13,11 @@ export const MAX_LOOT_SPOTS = 4;
 
 /** What a Run's loot is (docs/plans/delver.md, Stage 4). */
 export interface DungeonLoot {
-  /** Relative weights of what an item is: a Relic (the usual), a Weapon or a Consumable (0 when the file leaves it out). Not all 0. */
-  readonly weights: { readonly Relic: number; readonly Weapon: number; readonly Consumable: number };
+  /**
+   * Relative weights of what an item is: a Relic (the usual), a Weapon, a Consumable or a Throwable (docs/plans/throwables.md, Stage 5: a Throwing
+   * Spear or a Fuma Shuriken; never the Throwing Daggers). Consumable and Throwable are 0 when the file leaves them out. Not all 0.
+   */
+  readonly weights: { readonly Relic: number; readonly Weapon: number; readonly Consumable: number; readonly Throwable: number };
   /** Items a wiped Warband of that rank drops for each Player (0 to MAX_LOOT_SPOTS). An elite Warband's carried Relics come on top of its count. */
   readonly drops: { readonly Fight: number; readonly Elite: number; readonly Boss: number };
   /** Pedestals each Player has in a Treasure Hall (1 to MAX_LOOT_SPOTS): they take one of them. */
@@ -35,7 +38,8 @@ export interface DungeonTuning {
   /** A Player's Fighter at a fire heals this share of its max HP (once a fire). */
   readonly restHeal: number;
   /** Inventory sizes: Weapons held, Relics held and how many of those are equipped. */
-  readonly inventory: { readonly weapons: number; readonly relics: number; readonly equippedRelics: number };
+  /** Slot counts: the Weapon slots (main and secondary), the Relic slots, the belt's Consumable slots and the bag's. */
+  readonly inventory: { readonly weapons: number; readonly relics: number; readonly belt: number; readonly bag: number };
   /** What wiped Warbands drop and Treasure Halls offer. */
   readonly loot: DungeonLoot;
 }
@@ -57,7 +61,6 @@ export function parseDungeon(raw: unknown): DungeonTuning {
   const d = record(raw, 'dungeon');
   if (d.leftOutWeapons !== undefined) throw new TuningDataError('dungeon.leftOutWeapons is retired: every Weapon is loot (docs/plans/loot-rarity.md)');
   const inv = record(d.inventory, 'dungeon.inventory');
-  const relics = wholeNumber(inv, 'relics', 'dungeon.inventory', 0, 99);
   const loot = record(d.loot, 'dungeon.loot');
   const lootWeights = record(loot.weights, 'dungeon.loot.weights');
   const lootDrops = record(loot.drops, 'dungeon.loot.drops');
@@ -65,8 +68,9 @@ export function parseDungeon(raw: unknown): DungeonTuning {
     Relic: nonNegativeNumber(lootWeights, 'Relic', 'dungeon.loot.weights'),
     Weapon: nonNegativeNumber(lootWeights, 'Weapon', 'dungeon.loot.weights'),
     Consumable: lootWeights.Consumable === undefined ? 0 : nonNegativeNumber(lootWeights, 'Consumable', 'dungeon.loot.weights'),
+    Throwable: lootWeights.Throwable === undefined ? 0 : nonNegativeNumber(lootWeights, 'Throwable', 'dungeon.loot.weights'),
   };
-  if (weights.Relic + weights.Weapon + weights.Consumable <= 0) throw new TuningDataError('dungeon.loot.weights must give Relic, Weapon or Consumable a weight above 0');
+  if (weights.Relic + weights.Weapon + weights.Consumable + weights.Throwable <= 0) throw new TuningDataError('dungeon.loot.weights must give Relic, Weapon, Consumable or Throwable a weight above 0');
 
   return {
     stairsSeconds: positiveNumber(d, 'stairsSeconds', 'dungeon'),
@@ -76,8 +80,9 @@ export function parseDungeon(raw: unknown): DungeonTuning {
     restHeal: share(d, 'restHeal', 'dungeon', 'zero'),
     inventory: {
       weapons: wholeNumber(inv, 'weapons', 'dungeon.inventory', 1, 99),
-      relics,
-      equippedRelics: wholeNumber(inv, 'equippedRelics', 'dungeon.inventory', 0, relics),
+      relics: wholeNumber(inv, 'relics', 'dungeon.inventory', 0, 99),
+      belt: wholeNumber(inv, 'belt', 'dungeon.inventory', 0, 99),
+      bag: wholeNumber(inv, 'bag', 'dungeon.inventory', 0, 99),
     },
     loot: {
       weights,

@@ -1,7 +1,7 @@
 import type { SimEvent } from './events';
 import type { GaitState } from './gait';
 import type { PoseTargets, UpperBody } from './motion';
-import type { Direction } from './intent';
+import type { Direction, Sight } from './intent';
 import type { Inventory } from './inventory';
 import type { Pickup } from './pickups';
 import type { StoredMods } from './mods';
@@ -58,12 +58,19 @@ export interface AttackAction {
    * Blade Speed at contact (`spinUpSpeed`). An Attack Feint carries it on; anything else that ends the Attack drops it.
    */
   readonly charge?: number;
+  /**
+   * True when a dual Weapon's (the Twin Swords') off (left) hand swings it (`attackOffHand`): it plays its Motion's mirror image and its
+   * blade is the off sword. Absent for the sword hand, and for every other Weapon, so their state hashes as it always did.
+   */
+  readonly offHand?: true;
 }
 
 /** A Chain: attack held during Recovery (see AttackAction.chain). */
 export interface AttackChain {
   readonly direction: Direction;
   readonly tick: number;
+  /** The hand the Chained Attack will swing with, as `AttackAction.offHand`. */
+  readonly offHand?: true;
 }
 
 /** Holding a Block in one Direction for as long as block is held. Stops matching Attacks by rule (ADR 0002). */
@@ -74,7 +81,9 @@ export interface BlockAction {
   readonly age: number;
 }
 
-/** Why a Fighter Staggers: it was hit, its Attack was Blocked (the attacker recoils), its Attack was Chambered, or it Landed hard from a fall. */
+/**
+ * Why a Fighter Staggers: it was hit, its Attack was Blocked (the attacker recoils), its Attack was Chambered, or it Landed hard from a fall.
+ */
 export type StaggerCause = 'Hit' | 'Blocked' | 'Chambered' | 'Landed';
 
 /** A short forced Action in which the Fighter cannot act; it lasts as long as the Stagger Motion. */
@@ -148,18 +157,20 @@ export interface ThrowAction {
   readonly startTick: number;
   /** Ticks the Wind-up has been held at its held pose so far; absent until it is held. */
   readonly held?: number;
+  /** The thrower's latest Intent `sight` during this Throw (a Player's), which it is thrown at; absent: along its facing and pitch. */
+  readonly sight?: Sight;
 }
 
 /**
  * A Sheathe: the sword hand puts the Weapon away in its slot (the hip or the back, Weapon `sheathe.slot`), driven by the slot's Sheathe
  * Motion. The Weapon leaves the hand at the Motion's `swap` marker, and from that Tick on the Fighter is Sheathed (`FighterState.sheathed`).
- * Committed: the Fighter can walk (at its drawn speed), turn and crouch, but not Jump, Kick, Throw, Attack, Block or cancel.
+ * Committed: the Fighter can walk (speeding up evenly from its drawn speed to its Sheathed speed, reached as it ends), turn and crouch, but not Jump, Kick, Throw, Attack, Block or cancel.
  */
 export interface SheatheAction {
   readonly kind: 'Sheathe';
 }
 
-/** A Draw: the reverse of a Sheathe, by the slot's Draw Motion. The Weapon is back in the hand from its `swap` marker on. Committed like a Sheathe. */
+/** A Draw: the reverse of a Sheathe, by the slot's Draw Motion. The Weapon is back in the hand from its `swap` marker on. Committed like a Sheathe, but it walks at the drawn speed from its first Tick. */
 export interface DrawAction {
   readonly kind: 'Draw';
 }
@@ -283,17 +294,38 @@ export interface FighterState {
   readonly inventory?: Inventory;
   /** The name of the Weapon it wields (Tuning Data `weapons`), chosen when the Match is created and kept across Duels. */
   readonly weapon: string;
+  /**
+   * The hand a dual Weapon's (the Twin Swords') last Attack was swung by (`AttackAction.offHand`): after the sword hand's, its next Overhead
+   * or Thrust takes the off hand, and after the off hand's the sword hand. Absent until it first Attacks (its first Overhead or Thrust is
+   * the sword hand's), and for every other Weapon.
+   */
+  readonly lastHand?: 'left' | 'right';
   /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
   readonly action: Action;
   /** The Motion animating the current Action and its playhead. */
   readonly motion: MotionPlayback;
-  /** The blade this Tick, solved from the Motion by IK. Last Tick's blade bounds the Blade Sweep. */
+  /**
+   * The blade this Tick, solved from the Motion by IK. Last Tick's blade bounds the Blade Sweep. With a dual Weapon it is the sword that
+   * swings: the off sword while the off hand Attacks or spins a Whirlwind (`swingsOffHand`), the sword hand's otherwise.
+   */
   readonly blade: BladeTransform;
+  /** A dual Weapon's other sword this Tick (the one not swinging), which a Block or Chamber meets as well. Absent for every other Weapon. */
+  readonly offBlade?: BladeTransform;
   /** The kicking (right) leg this Tick, solved from the Skeleton. Last Tick's leg bounds the Kick's sweep, as last Tick's blade bounds the Blade Sweep. */
   readonly kickLeg: KickLeg;
-  /** Throwing Daggers left to throw this Duel; refilled to `dagger.count` when a Duel starts. */
+  /**
+   * The Throwable it carries (Tuning Data `throwables`, docs/plans/throwables.md): absent for the Throwing Daggers, every Fighter's unless
+   * it is given another, so a Fighter with daggers hashes as it always did. Fixed for the Match, or in a Run changed by an equip.
+   */
+  readonly throwable?: string;
+  /** Throwables (of its `throwable` kind) left to throw this Duel; refilled to the kind's `count` (plus its `daggers` Mod) when a Duel starts. */
   readonly daggers: number;
+  /**
+   * In a Delve, the kills made toward the next Throwable back (`delveKills` of its kind give one): absent at 0, so a state without one hashes
+   * as it always did. A kill while the count is full adds nothing; a fresh Fighter (a new Floor, a revive) starts at 0; a swap keeps it.
+   */
+  readonly throwKills?: number;
   /**
    * Whether its Weapon is put away in its slot (Sheathed): it walks faster and cannot Attack or Block. It flips at a Sheathe's or Draw's
    * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts. The sheathed Weapon is render-only (ADR 0017).
@@ -311,6 +343,11 @@ export interface FighterState {
   readonly knockedBy?: number;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */
   readonly slow?: Slow;
+  /**
+   * Present on a shield-bearer whose Block ended lately: the Tick it ended on. No Attack starts until `shield.lowerSeconds` after it
+   * (the shield is lowered first); stripped once that has passed, so a state without one hashes as it always did.
+   */
+  readonly shieldLoweredAt?: number;
   /** Present while a Blocked blow is still shaking the sword hand (Block Impact); absent once it has settled. */
   readonly blockImpact?: BlockImpact;
   /**
@@ -415,8 +452,14 @@ export interface BlockImpact {
   readonly tick: number;
 }
 
-/** A Throwing Dagger in flight (ADR 0008). Ordered in `SimState.daggers` by when it was thrown. */
+/** A thrown Throwable in flight (ADR 0008; any kind, docs/plans/throwables.md). Ordered in `SimState.daggers` by when it was thrown. */
 export interface DaggerState {
+  /** Its kind (Tuning Data `throwables`): absent for a Throwing Dagger, so a dagger hashes as it always did. */
+  readonly kind?: string;
+  /** A piercing one's (the Fuma's): the Fighters it has already cut, each once, in the order it reached them. Absent until it cuts one. */
+  readonly struck?: readonly number[];
+  /** How many times it has bounced off a Wall or a Walk Surface (its kind's `bounces` at most). Absent until it bounces. */
+  readonly bounced?: number;
   /** The Fighter that threw it (it passes through that Fighter). */
   readonly owner: number;
   /** The thrower's team (it passes through the thrower's teammates). */
@@ -464,6 +507,11 @@ export interface MotionBlend {
   readonly tick: number;
   /** The blend's length in Ticks, when it is not the usual Motion Blend (a Chain blends across the rest of Recovery and the next Wind-up). */
   readonly ticks?: number;
+  /**
+   * 0..1: how much the pose it blends from had its hands carried by the Gait's steps (a Weapon's `walkCarry`, `carryShare`), so the carry
+   * fades out with the blend instead of stopping at once. Absent: none (every Weapon without a `walkCarry`).
+   */
+  readonly carry?: number;
 }
 
 /** Whether the Duel is still being fought. `winner` is a team (0 or 1), or null for a draw (the last of both teams fell on the same Tick). */

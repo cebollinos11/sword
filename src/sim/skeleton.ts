@@ -67,7 +67,10 @@ export interface KickLeg {
 /** A solved Skeleton in world space. */
 export interface SkeletonPose {
   readonly joints: Readonly<Record<JointName, Vec3>>;
+  /** The Weapon in the sword (right) hand. */
   readonly blade: BladeTransform;
+  /** A dual Weapon's off sword, in the left hand (`grip: 'dual'`: the Twin Swords); absent for every other Weapon. */
+  readonly offBlade?: BladeTransform;
 }
 
 /** The kicking leg of a solved Skeleton. */
@@ -86,6 +89,27 @@ const TOE_LENGTH = 0.14;
 
 /** Which way the sword arm's elbow bends with a two-handed Weapon (Fighter-local, before the spine turns it); the off arm's is its mirror. */
 export const TWO_HANDED_POLE: Vec3 = { x: 1, y: -0.5, z: 0.3 };
+
+/**
+ * How far up a planted leg's knee is pulled as well as forward (Fighter-local pole y), by the leg's own slope from hip to ankle
+ * (`dy`, -1 straight down): none on a leg pointing more than `KNEE_LIFT_FROM` down, which every standing, walking or crouching
+ * leg does, so those bend straight forward as they always have; rising to 1 by `KNEE_LIFT_FULL`, a leg stretched out in front
+ * (sitting slumped against a Wall). There forward alone lies almost along the leg, leaving only a sideways sliver of it to bend
+ * toward, which turns each knee inward across the other leg's; the up part lifts the knee over its own leg instead.
+ */
+const KNEE_LIFT_FROM = -0.45;
+const KNEE_LIFT_FULL = -0.25;
+function kneeLift(hipY: number, footY: number, reach: number): number {
+  if (reach < 1e-9) return 0;
+  const dy = (footY - hipY) / reach;
+  return Math.min(1, Math.max(0, (dy - KNEE_LIFT_FROM) / (KNEE_LIFT_FULL - KNEE_LIFT_FROM)));
+}
+
+/** A planted leg's IK, hip to ankle, its knee bending forward (and up, by `kneeLift`). */
+function legIk(hx: number, hy: number, hz: number, fx: number, fy: number, fz: number, s: SkeletonTuning): void {
+  const reach = Math.sqrt((fx - hx) * (fx - hx) + (fy - hy) * (fy - hy) + (fz - hz) * (fz - hz));
+  ik(hx, hy, hz, fx, fy, fz, s.thigh, s.shin, 0, kneeLift(hy, fy, reach), 1);
+}
 
 /**
  * Two-bone IK. Returns [middle joint, end joint]. The end reaches `target`
@@ -317,14 +341,16 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const hip = targets.hip;
   // Elbows bend down and back, out of the way of a one-handed sword; both hands on a two-handed grip in front of the body
   // bend them down and out instead, so the forearms reach round the body to the grip rather than through it.
+  // A shield's off arm bends its elbow down and out too, so its forearm lies across the chest with the shield on it.
   const twoHanded = weapon.grip === 'twoHanded';
   const pole = twoHanded ? TWO_HANDED_POLE : ONE_HANDED_POLE;
   spine(pole.x, pole.y, pole.z, cl, sl, ct, st);
   const rightPoleX = outX;
   const rightPoleY = outY;
   const rightPoleZ = outZ;
-  // The off arm's pole is the sword arm's mirrored in x.
-  spine(-pole.x, pole.y, pole.z, cl, sl, ct, st);
+  // The off arm's pole is the sword arm's (or, with a shield, the two-handed one) mirrored in x.
+  const offPole = weapon.shield ? TWO_HANDED_POLE : pole;
+  spine(-offPole.x, offPole.y, offPole.z, cl, sl, ct, st);
   const leftPoleX = outX;
   const leftPoleY = outY;
   const leftPoleZ = outZ;
@@ -442,8 +468,10 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const leftHandX = endX;
   const leftHandY = endY;
   const leftHandZ = endZ;
-  // ...and when the Gait shifts or turns the pelvis, the arms re-bend from the moved shoulders to those same hands.
-  const { sideways, drop, twist = 0 } = gait.hipShift;
+  // ...and when the Gait shifts or turns the pelvis (or the Motion turns it: `HipTarget.twist`, on top of the stride's), the arms re-bend
+  // from the moved shoulders to those same hands.
+  const { sideways, drop } = gait.hipShift;
+  const twist = (gait.hipShift.twist ?? 0) + (targets.hip.twist ?? 0);
   const shifted = sideways !== 0 || drop !== 0 || twist !== 0;
   let pelvisX = hip.x;
   let pelvisY = hip.y;
@@ -497,17 +525,17 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const leftHipX = pelvisX - halfHipX;
   const leftHipY = pelvisY - halfHipY;
   const leftHipZ = pelvisZ - halfHipZ;
-  // A Motion that owns the right foot (a Kick) sets the ankle itself; otherwise it stands on the ground under the foot. The knees bend forward.
+  // A Motion that owns the right foot (a Kick) sets the ankle itself; otherwise it stands on the ground under the foot. The knees bend forward (and up, for a leg stretched out in front: `kneeLift`).
   const kick = targets.kickFoot;
   if (kick) ik(rightHipX, rightHipY, rightHipZ, kick.x, kick.y, kick.z, s.thigh, s.shin, 0, 0, 1);
-  else ik(rightHipX, rightHipY, rightHipZ, targets.rightFoot.x, groundRight + s.ankleHeight + lift.right, targets.rightFoot.z, s.thigh, s.shin, 0, 0, 1);
+  else legIk(rightHipX, rightHipY, rightHipZ, targets.rightFoot.x, groundRight + s.ankleHeight + lift.right, targets.rightFoot.z, s);
   const rightKneeX = midX;
   const rightKneeY = midY;
   const rightKneeZ = midZ;
   const rightAnkleX = endX;
   const rightAnkleY = endY;
   const rightAnkleZ = endZ;
-  ik(leftHipX, leftHipY, leftHipZ, targets.leftFoot.x, groundLeft + s.ankleHeight + lift.left, targets.leftFoot.z, s.thigh, s.shin, 0, 0, 1);
+  legIk(leftHipX, leftHipY, leftHipZ, targets.leftFoot.x, groundLeft + s.ankleHeight + lift.left, targets.leftFoot.z, s);
   const leftKneeX = midX;
   const leftKneeY = midY;
   const leftKneeZ = midZ;
@@ -605,7 +633,21 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightToe: place(rightToeX, rightToeY, rightToeZ),
   };
   const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, tilt !== 0 || roll !== 0);
-  return { joints, blade };
+  if (weapon.grip !== 'dual') return { joints, blade };
+  // A dual Weapon's off sword: the off hand's rotation is written for the mirror image, so its axis and edge are the sword hand's
+  // for that rotation, mirrored in x; then aimed like the sword's.
+  const off = targets.leftHand.rotation ?? rotation;
+  handTurned(0, 0, 1, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
+  if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
+  else outX = -outX;
+  const offBladeX = outX;
+  const offBladeY = outY;
+  const offBladeZ = outZ;
+  handTurned(0, -1, 0, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
+  if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
+  else outX = -outX;
+  const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, tilt !== 0 || roll !== 0);
+  return { joints, blade, offBlade };
 }
 
 /**

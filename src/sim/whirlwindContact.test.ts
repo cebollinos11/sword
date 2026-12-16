@@ -194,6 +194,21 @@ describe('Whirlwind contacts: Blocks', () => {
     expect(r.hits).toEqual([]);
   });
 
+  it('a raised shield Blocks every turn, whatever Direction it is held in, pushed back as any Block (ADR 0031)', () => {
+    const shielded: Who = { x: 1.0, z: 0, weapon: 'Sword and Shield', intent: { block: true, direction: 'Overhead' } };
+    const r = spin([shielded], { tuning: arenaWith([NORTH, EAST]) });
+    expect(r.blocks).toHaveLength(t.spinTicks / t.turnTicks);
+    expect(r.blocks.map((b) => turnOf(r, b))).toEqual([0, 1, 2, 3, 4]);
+    expect(r.hits).toEqual([]);
+    // The Right spin arrives on the shield's left: knocked back as a Left Block would be.
+    const at = r.seen.find((x) => x.state.events.includes(r.blocks[0]!))!.state;
+    expect(at.fighters[1]!.blockImpact?.direction).toBe('Left');
+    const free = spin([shielded], { tuning: arenaWith([NORTH]) });
+    const k = free.seen.findIndex((x) => x.state.events.includes(free.blocks[0]!));
+    const settled = free.seen[k + (base.fighter.hitStop?.block ?? 0) + base.whirlwind.blockSlideTicks + 1]!.state;
+    expect(dist(settled.fighters[1]!.position, { x: 1.0, z: 0 })).toBeGreaterThan(base.whirlwind.blockSlide * 0.8);
+  });
+
   it('a Dagger Blocking a Whirlwind blow strong enough to break it is Block Broken as usual: knocked down, no damage from that blow, the spinner unharmed', () => {
     // A Whirlwind blow counts at the Weapon's reference speed, so its strength is `dealt` × `taken`. A Longsword's (1.56) stays under
     // the Dagger's bar: lower the bar just under it, as the Block Break tests do for a swing, and the rule is the usual one.

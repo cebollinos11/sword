@@ -1,7 +1,7 @@
 import { companionSlot, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
-import { RARITIES, type DelverTuning, type TuningData } from '../tuning';
+import { RARITIES, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
 import type { Ping } from '../net';
 import { fighterColours } from '../render/fighterView';
@@ -10,7 +10,7 @@ import { pickupLabels, type PickupView } from '../render/pickupView';
 import { rarityClass } from '../render/rarityColours';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
-import { itemIconId, relicIcon, upgradeIcon, weaponIcon } from './icons';
+import { itemIcon, upgradeIcon, weaponIcon } from './icons';
 import { pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { statsText } from './statsText';
@@ -240,7 +240,47 @@ function companionLabel(match: MatchState, tuning: TuningData): string {
   return `${(c && floorTroops(tuning.delver).troops[c.troop]?.difficulty) || PRISONER_DIFFICULTY} AI`;
 }
 
+/** The Team whose bars the HUD shows on the left for Fighter `me`: its Team; a Delver traitor's (docs/plans/delver.md, Stage 8a) is Team 1's. */
+export function hudTeam(match: MatchState, me: number): number {
+  const team = match.config.teams[me];
+  if (team !== undefined) return team;
+  return traitorOf(match.config, me) >= 0 ? (match.duel.fighters[me]?.team ?? 1) : 0;
+}
+
+/**
+ * The Fighters with an HP bar for Fighter `me`, `me` first, then in Fighter order; none Benched: the Teams' slots, a Run's Companion
+ * (docs/plans/prisoner.md) while its slot holds it, and a Delver traitor's own slot while it holds a Soldier (its Soldier's HP, its Throwables under it).
+ */
+export function hudBarFighters(match: MatchState, me: number): number[] {
+  const { teams } = match.config;
+  const fighters = match.duel.fighters;
+  const companion = match.delver ? companionSlot(match.config) : -1;
+  const withCompanion = companion >= 0 && fighters[companion]?.team === 0 && !fighters[companion]!.benched;
+  const traitor = traitorOf(match.config, me) >= 0 && fighters[me] !== undefined;
+  return [...teams.map((_, i) => i), ...(withCompanion ? [companion] : []), ...(traitor ? [me] : [])]
+    .filter((i) => !fighters[i]?.benched)
+    .sort((a, b) => Number(b === me) - Number(a === me) || a - b);
+}
+
 const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
+
+/** The look of a Throwable of `kind` (absent: Throwing Daggers); an unknown kind is drawn as a dagger. */
+export function throwableLook(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind: string | undefined): ThrowableLook {
+  return kind === undefined || !(kind in tuning.throwables) ? 'dagger' : throwableTuning(tuning, kind).look;
+}
+
+/**
+ * How many kill dots the HUD shows beside the Throwable pips of a Fighter carrying `kind`: in a Delve (`delve`), the kills that give one back
+ * (`delveKills`); none where every kill does (1, or outside a Delve). An unknown kind shows none.
+ */
+export function killDots(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind: string | undefined, delve: boolean): number {
+  if (!delve || (kind !== undefined && !(kind in tuning.throwables))) return 0;
+  const need = throwableTuning(tuning, kind).delveKills;
+  return need > 1 ? need : 0;
+}
+
+/** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star. */
+export const throwablePipClass = (look: ThrowableLook): string => (look === 'dagger' ? 'hud-dagger' : `hud-dagger ${look}`);
 
 /**
  * The in-match HUD: an HP bar per Fighter, the round score and a centre dot
@@ -252,6 +292,7 @@ const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')
  * announces Duels (or Floors) and the Match result; a Run ends on a results screen.
  * In a Run the screen fades to black between Floors.
  */
+
 export class Hud {
   readonly root = document.createElement('div');
   private readonly top = document.createElement('div');
@@ -290,6 +331,11 @@ export class Hud {
   private bars: { fighter: number; box: HTMLElement; fill: HTMLElement; value: HTMLElement }[] = [];
   /** The local Player's dagger icons (one per dagger the Fighter starts a Duel with, its `mods.daggers` counted; rebuilt when that changes) and Slow tag; empty/null until built. */
   private daggerIcons: HTMLElement[] = [];
+  /** In a Delve, the dots beside them: one per kill that gives one back (`killDots`), lit for the kills made toward it; shown only while one is spent. */
+  private killRow: HTMLElement | null = null;
+  private killIcons: HTMLElement[] = [];
+  /** The local Fighter's count last drawn (null: just built), so a pip that comes back pulses. */
+  private shownDaggers: number | null = null;
   private slowTag: HTMLElement | null = null;
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
@@ -302,7 +348,7 @@ export class Hud {
     container: HTMLElement,
     private readonly tuning: TuningData,
     onMenu: () => void,
-    onMap: () => void = () => undefined,
+    private readonly onMap: () => void = () => undefined,
   ) {
     ensurePlayStyles();
     this.root.className = 'hud';
@@ -366,6 +412,16 @@ export class Hud {
     this.root.hidden = false;
   }
 
+  /** Open the Floor map as its button does (a Delver traitor's line under its cards), unless it is open. */
+  openMap(): void {
+    if (!this.map.open) this.onMap();
+  }
+
+  /** Close the Floor map as its button does (the mouse locked again), if it is open. */
+  closeMap(): void {
+    if (this.map.open) this.onMap();
+  }
+
   /** Show the Floor map, or hide it; it shows only in a Run. Returns whether it is open. */
   setMapOpen(open: boolean): boolean {
     this.map.setOpen(open);
@@ -421,7 +477,7 @@ export class Hud {
       el.append(icon, name);
       return el;
     };
-    const relic = (it: Item, small = false) => item(relicIcon(itemIconId(tuning, it.name)), it, small);
+    const relic = (it: Item, small = false) => item(itemIcon(tuning, it.name), it, small);
     return builds.map((b) => {
       const box = document.createElement('div');
       box.className = 'hud-build';
@@ -430,7 +486,7 @@ export class Hud {
       who.textContent = builds.length > 1 ? b.name : 'Build';
       const row = document.createElement('div');
       row.className = 'hud-build-row';
-      row.append(item(weaponIcon(b.weapon.name), b.weapon), ...b.equipped.map((n) => relic(n)));
+      row.append(item(weaponIcon(b.weapon.name), b.weapon), ...(b.throwable ? [relic(b.throwable)] : []), ...b.equipped.map((n) => relic(n)));
       box.append(who, row);
       if (b.carried.length) {
         const carried = document.createElement('div');
@@ -468,9 +524,15 @@ export class Hud {
     this.root.classList.toggle('hud-cinematic', on);
   }
 
-  /** Show a message in the middle of the screen for `seconds` (wall clock, cosmetic only). */
-  announce(text: string, seconds = 2): void {
+  /** Show a message in the middle of the screen for `seconds` (wall clock, cosmetic only), with `flash` under it, flashing 3 times then held. */
+  announce(text: string, seconds = 2, flash?: string): void {
     this.banner.textContent = text;
+    if (flash) {
+      const line = document.createElement('div');
+      line.className = 'hud-banner-flash';
+      line.textContent = flash;
+      this.banner.append(line);
+    }
     this.banner.classList.add('visible');
     this.bannerUntil = performance.now() + seconds * 1000;
   }
@@ -479,10 +541,12 @@ export class Hud {
     this.matchTuning = view.tuning ?? null;
     const teams = match.config.teams;
     const me = view.localFighter;
-    const myTeam = teams[me] ?? 0;
+    const myTeam = hudTeam(match, me);
     // Who is Benched changes the bars and labels.
     const benched = match.duel.fighters.map((f) => Boolean(f.benched));
-    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me])]);
+    const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
+    const dots = killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
+    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots]);
     if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key);
 
     for (const bar of this.bars) {
@@ -494,7 +558,19 @@ export class Hud {
       bar.box.classList.toggle('fallen', Boolean(f?.death));
     }
     const mine = match.duel.fighters[me];
-    this.daggerIcons.forEach((icon, i) => icon.classList.toggle('spent', i >= (mine?.daggers ?? 0)));
+    const held = mine?.daggers ?? 0;
+    this.daggerIcons.forEach((icon, i) => {
+      icon.classList.toggle('spent', i >= held);
+      // A pip that has just come back pulses once (restarted by a reflow if it was already pulsing).
+      if (this.shownDaggers !== null && i >= this.shownDaggers && i < held) {
+        icon.classList.remove('gained');
+        void icon.offsetWidth;
+        icon.classList.add('gained');
+      }
+    });
+    this.shownDaggers = held;
+    this.killRow?.classList.toggle('visible', held < this.daggerIcons.length);
+    this.killIcons.forEach((dot, i) => dot.classList.toggle('lit', i < (mine?.throwKills ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
     const tuning = this.matchTuning ?? this.tuning;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
@@ -609,15 +685,31 @@ export class Hud {
     });
   }
 
-  /** The local Player's row under their HP bar: a small icon per dagger and a tag shown while a dagger Hit slows them. */
-  private buildDaggers(count: number): HTMLElement {
+  /**
+   * The local Player's row under their HP bar: a small icon per Throwable, drawn as its kind, then (in a Delve) a dot per kill that gives
+   * one back (`dots`), and a tag shown while a dagger Hit slows them.
+   */
+  private buildDaggers(count: number, look: ThrowableLook, dots: number): HTMLElement {
     const row = document.createElement('div');
     row.className = 'hud-daggers';
     for (let i = 0; i < count; i++) {
       const icon = document.createElement('span');
-      icon.className = 'hud-dagger';
+      icon.className = throwablePipClass(look);
+      icon.addEventListener('animationend', () => icon.classList.remove('gained'));
       this.daggerIcons.push(icon);
       row.append(icon);
+    }
+    if (dots > 0) {
+      const kills = document.createElement('span');
+      kills.className = 'hud-kills';
+      for (let i = 0; i < dots; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'hud-kill';
+        this.killIcons.push(dot);
+        kills.append(dot);
+      }
+      this.killRow = kills;
+      row.append(kills);
     }
     const slow = document.createElement('span');
     slow.className = 'hud-slow';
@@ -632,14 +724,13 @@ export class Hud {
     const teams = match.config.teams;
     // A Run's Companion (docs/plans/prisoner.md) has a bar as any AI ally while its slot holds it (standing or fallen).
     const companion = match.delver ? companionSlot(match.config) : -1;
-    const withCompanion = companion >= 0 && match.duel.fighters[companion]?.team === 0 && !match.duel.fighters[companion]!.benched;
     const teamOf = (i: number): number => teams[i] ?? match.duel.fighters[i]?.team ?? 1;
-    const colours = fighterColours(withCompanion ? match.duel.fighters.map((f, i) => teams[i] ?? f.team) : teams);
-    // Left: your team, you first; right: the enemy team. Otherwise in Fighter order. No bar for a Benched slot.
-    const order = [...teams.map((_, i) => i), ...(withCompanion ? [companion] : [])]
-      .filter((i) => !match.duel.fighters[i]?.benched)
-      .sort((a, b) => Number(b === me) - Number(a === me) || a - b);
+    const order = hudBarFighters(match, me);
+    const colours = fighterColours(order.some((i) => i >= teams.length) ? match.duel.fighters.map((f, i) => teams[i] ?? f.team) : teams);
     this.daggerIcons = [];
+    this.killRow = null;
+    this.killIcons = [];
+    this.shownDaggers = null;
     this.slowTag = null;
     this.bars = order.map((fighter) => {
       const box = document.createElement('div');
@@ -657,7 +748,11 @@ export class Hud {
       value.className = 'hud-hp';
       bar.append(fill, value);
       box.append(name, bar);
-      if (fighter === me) box.append(this.buildDaggers(daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me])));
+      if (fighter === me) {
+        const mine = match.duel.fighters[me];
+        const t = this.matchTuning ?? this.tuning;
+        box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), killDots(t, mine?.throwable, Boolean(match.delver))));
+      }
       return { fighter, box, fill, value };
     });
     this.sides.forEach((side, s) => side.replaceChildren(...this.bars.filter((b) => (teamOf(b.fighter) === myTeam) === (s === 0)).map((b) => b.box)));

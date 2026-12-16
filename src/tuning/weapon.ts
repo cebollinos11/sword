@@ -14,11 +14,14 @@ import type { Vec3 } from '../sim/vec';
 import { parseRelicEffects, type RelicEffects } from './relics';
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
-export const WEAPON_GRIPS = ['oneHanded', 'twoHanded'] as const;
-/** One-handed: the off hand follows its Pose Keys. Two-handed: it holds the Off-hand Grip. */
+export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;
+/**
+ * One-handed: the off hand follows its Pose Keys. Two-handed: it holds the Off-hand Grip. Dual: a blade in each hand (the Twin Swords),
+ * the off hand following its Pose Keys with a second blade, the off sword, the same as the first; one swings at a time (`AttackAction.hand`).
+ */
 export type WeaponGrip = (typeof WEAPON_GRIPS)[number];
 
-export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger'] as const;
+export const WEAPON_LOOKS = ['sword', 'polearm', 'hammer', 'flail', 'staff', 'dagger', 'scimitar'] as const;
 /** How the Renderer draws the Weapon. */
 export type WeaponLook = (typeof WEAPON_LOOKS)[number];
 
@@ -103,6 +106,42 @@ export interface WeaponSheathe {
   readonly rotation: Vec3;
 }
 
+/**
+ * A Weapon's shield (the Sword and Shield's; docs/plans/sword-and-shield.md): a round shield strapped to the off forearm, its face
+ * turned forward as far as the forearm lets it; its off arm's elbow bends down and out, as a two-handed Weapon's does. Its place is a pure function of the solved Skeleton (`shieldFrame`, src/sim/shield.ts).
+ */
+export interface WeaponShield {
+  /** Metres from the rim to the centre of the face. */
+  readonly radius: number;
+  /** Metres front to back. */
+  readonly thickness: number;
+  /** Metres from the off hand back along the forearm (toward the elbow) to the shield's centre. */
+  readonly along: number;
+  /** Metres from the forearm out to the back of the shield, along the direction it faces. */
+  readonly standoff: number;
+  /** Seconds a Block must have been held before the shield counts (Shield Block, ADR 0031): it Blocks every Direction once raised, nothing before. */
+  readonly raiseSeconds: number;
+  /** Seconds after a Block ends before an Attack can start (the shield is lowered first). Kick, Jump and the rest are not delayed. */
+  readonly lowerSeconds: number;
+  /** Share of its walk speed a Fighter keeps while its Action is a Block (from the Block's first Tick, raised or not). */
+  readonly blockWalkFactor: number;
+  /** Multiplies an attacker's `heavyBlow.blockSlide` when its Heavy Blow is Blocked by this shield: a shield is pushed back further. */
+  readonly heavyBlockSlide: number;
+}
+
+/**
+ * How a Weapon's hands move with the Gait's steps while the Fighter plays Idle (`walkCarry`, `carriedTargets`): they ride the pelvis's bob
+ * and sway, and swing forward and back against the stride, each blade rocking as its hand swings.
+ */
+export interface WeaponWalkCarry {
+  /** Share (0..1) of the pelvis's bob and sideways sway the hands follow. */
+  readonly bob: number;
+  /** Metres each hand swings forward (and the other back) at a full stride, the hand opposite the leading foot forward. */
+  readonly swing: number;
+  /** Degrees each blade's point dips as its hand swings forward (and rises as it swings back), at a full stride. */
+  readonly tilt: number;
+}
+
 /** Play the Attacks as authored (the default for a Weapon file without a Tempo). */
 export const UNIT_TEMPO: WeaponTempo = { windUp: 1, release: 1, recovery: 1 };
 
@@ -144,6 +183,10 @@ export interface WeaponTuning {
   readonly spinUp?: WeaponSpinUp;
   /** Where it rides while Sheathed. */
   readonly sheathe: WeaponSheathe;
+  /** Its shield, if it has one (only the Sword and Shield; one-handed only): the off hand carries it instead of following an empty guard. */
+  readonly shield?: WeaponShield;
+  /** How its hands move with the Gait's steps while the Fighter plays Idle, if they do (every Weapon in the roster): absent, they stay where Idle puts them. */
+  readonly walkCarry?: WeaponWalkCarry;
   /**
    * The Directions it Attacks in, Overhead always among them (absent: all four). An Attack asked for in another
    * Direction is an Overhead (`attackDirection`), so no press is dead; it still Blocks in all four.
@@ -317,6 +360,23 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
   };
   const sheathe: WeaponSheathe = { slot: oneOf(sh, 'slot', sheatheAt, SHEATHE_SLOTS), offset: vec3('offset'), rotation: vec3('rotation') };
 
+  let shield: WeaponShield | undefined;
+  if (o.shield !== undefined) {
+    const where = `${at}.shield`;
+    if (grip !== 'oneHanded') throw new TuningDataError(`${where} is only for a one-handed Weapon (grip is ${grip}): the off hand carries it`);
+    const sd = record(o.shield, where);
+    shield = {
+      radius: positiveNumber(sd, 'radius', where),
+      thickness: positiveNumber(sd, 'thickness', where),
+      along: nonNegativeNumber(sd, 'along', where),
+      standoff: nonNegativeNumber(sd, 'standoff', where),
+      raiseSeconds: nonNegativeNumber(sd, 'raiseSeconds', where),
+      lowerSeconds: nonNegativeNumber(sd, 'lowerSeconds', where),
+      blockWalkFactor: positiveNumber(sd, 'blockWalkFactor', where),
+      heavyBlockSlide: positiveNumber(sd, 'heavyBlockSlide', where),
+    };
+  }
+
   let attacks: Direction[] | undefined;
   if (o.attacks !== undefined) {
     const list = o.attacks;
@@ -332,6 +392,13 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
   if (o.chain !== undefined) {
     chain = nonNegativeNumber(o, 'chain', at);
     if (chain + head >= length) throw new TuningDataError(`${at}.chain plus head must be shorter than length (${length}), got ${chain} + ${head}`);
+  }
+
+  let walkCarry: WeaponWalkCarry | undefined;
+  if (o.walkCarry !== undefined) {
+    const where = `${at}.walkCarry`;
+    const wc = record(o.walkCarry, where);
+    walkCarry = { bob: nonNegativeNumber(wc, 'bob', where), swing: nonNegativeNumber(wc, 'swing', where), tilt: finiteNumber(wc, 'tilt', where) };
   }
 
   let loot: WeaponLoot | undefined;
@@ -359,9 +426,11 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     tempo,
     ...(spinUp ? { spinUp } : {}),
     sheathe,
+    ...(shield ? { shield } : {}),
     ...(attacks ? { attacks } : {}),
     look,
     ...(chain === undefined ? {} : { chain }),
+    ...(walkCarry ? { walkCarry } : {}),
     ...(loot ? { loot } : {}),
   };
 }
@@ -388,10 +457,14 @@ export function serializeWeapon(w: WeaponTuning): string {
   // Written only for a Weapon that has one (the Flail), so the other Weapon files stay as they are.
   if (w.spinUp) out.spinUp = { seconds: w.spinUp.seconds, from: w.spinUp.from, to: w.spinUp.to };
   out.sheathe = { slot: w.sheathe.slot, offset: { ...w.sheathe.offset }, rotation: { ...w.sheathe.rotation } };
+  // Written only for a Weapon that has one (the Sword and Shield), so the other Weapon files stay as they are.
+  if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds, lowerSeconds: w.shield.lowerSeconds, blockWalkFactor: w.shield.blockWalkFactor, heavyBlockSlide: w.shield.heavyBlockSlide };
   // Written only for a Weapon that lacks a Direction, so the other Weapon files stay as they are.
   if (w.attacks && w.attacks.length < DIRECTIONS.length) out.attacks = [...w.attacks];
   out.look = w.look;
   if (w.chain !== undefined) out.chain = w.chain;
+  // Written only for a Weapon that has one (the Twin Swords), so the other Weapon files stay as they are.
+  if (w.walkCarry) out.walkCarry = { bob: w.walkCarry.bob, swing: w.walkCarry.swing, tilt: w.walkCarry.tilt };
   // Written last, and only for a Weapon with an effect, so a Weapon file without one keeps its bytes.
   if (w.loot && Object.keys(w.loot.effects).length > 0) out.loot = { effects: { ...w.loot.effects } };
   return `${JSON.stringify(out, null, 2)}\n`;

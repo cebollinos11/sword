@@ -7,6 +7,7 @@
   "sight": 16,
   "sightCone": 120,
   "sense": 3,
+  "senseSeconds": 0.75,
   "hearing": 20,
   "leash": 45,
   "forgetSeconds": 8,
@@ -19,11 +20,12 @@
   "postFill": 75,
   "patrolFill": 100,
   "perPlayerSoldiers": 1,
+  "easyPerPlayerSoldiers": 0.5,
   "attackSlots": [4, 3, 3, 3],
   "tierHp": [0.6, 1, 1.5],
   "tierRooms": [7, 10, 20],
   "restEvery": 2,
-  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30 },
+  "traitor": { "minDistance": 20, "respawnSeconds": 8, "respawnStep": 4, "respawnMax": 30, "lockSeconds": 4 },
   "prefabsPerFloor": 8,
   "rarityMix": { "common": 3, "uncommon": 3, "rare": 2 },
   "sizeHp": [20, 150],
@@ -39,7 +41,7 @@
       { "difficulty": "Skilled", "hp": 75 },
       { "difficulty": "Expert", "hp": 90 }
     ] },
-    { "name": "Cutthroat", "body": "snake", "weapon": "Dagger", "rarity": "uncommon", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
+    { "name": "Cutthroat", "body": "snake", "weapon": "Dagger", "rarity": "uncommon", "throwable": "Fuma Shuriken", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
       { "difficulty": "Beginner", "hp": 30 },
       { "difficulty": "Skilled", "hp": 36 },
       { "difficulty": "Expert", "hp": 42, "relics": ["Honed Daggers"] }
@@ -55,7 +57,7 @@
       { "difficulty": "Expert", "hp": 60 },
       { "name": "Duelist", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250, "quirks": ["Juggernaut"] }
     ] },
-    { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "style": "Balanced", "engageReach": 2.2, "variants": [
+    { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "variants": [
       { "difficulty": "Beginner", "hp": 50 },
       { "difficulty": "Skilled", "hp": 60 },
       { "difficulty": "Expert", "hp": 70 }
@@ -81,21 +83,21 @@
       { "difficulty": "Expert", "hp": 70 },
       { "name": "Wraith Lord", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"], "quirks": ["Juggernaut"] }
     ] },
-    { "name": "Uruk", "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
+    { "name": "Uruk", "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "throwable": "Throwing Spear", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
       { "difficulty": "Beginner", "hp": 80 },
       { "difficulty": "Skilled", "hp": 95 },
       { "difficulty": "Expert", "hp": 110 }
     ] },
-    { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "variants": [
+    { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "throwable": "Throwing Spear", "variants": [
       { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "quirks": ["Juggernaut"] }
     ] },
-    { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoDaggers"], "variants": [
-      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
+    { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 32 },
       { "difficulty": "Expert", "hp": 38 }
     ] },
-    { "name": "Ork", "body": "uruk", "weapon": "Arming Sword", "rarity": "common", "minTier": 2, "style": "Aggressive", "quirks": ["NoDaggers"], "variants": [
-      { "difficulty": "Beginner", "hp": 55, "quirks": ["Dumb", "NoDaggers"] },
+    { "name": "Ork", "body": "uruk", "weapon": "Arming Sword", "rarity": "common", "minTier": 2, "style": "Aggressive", "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 55, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 70 },
       { "difficulty": "Expert", "hp": 85 }
     ] },
@@ -119,10 +121,25 @@
       { "difficulty": "Skilled", "hp": 55 },
       { "difficulty": "Expert", "hp": 70 }
     ] },
-    { "name": "Goblin Halberdier", "body": "goblin", "weapon": "Halberd", "rarity": "common", "maxTier": 2, "style": "Tricky", "engageReach": 2.2, "quirks": ["NoDaggers"], "variants": [
-      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoDaggers"] },
+    { "name": "Goblin Halberdier", "body": "goblin", "weapon": "Halberd", "rarity": "common", "maxTier": 2, "style": "Tricky", "engageReach": 2.2, "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 32 },
       { "difficulty": "Expert", "hp": 38 }
+    ] },
+    { "name": "Snowman", "body": "snowman", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Reckless", "variants": [
+      { "difficulty": "Beginner", "hp": 80 },
+      { "difficulty": "Skilled", "hp": 100 },
+      { "difficulty": "Expert", "hp": 120 }
+    ] },
+    { "name": "Hamster", "body": "hamster", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Showoff", "variants": [
+      { "difficulty": "Beginner", "hp": 50 },
+      { "difficulty": "Skilled", "hp": 50 },
+      { "difficulty": "Expert", "hp": 50 }
+    ] },
+    { "name": "Crusader", "body": "templar", "weapon": "Sword and Shield", "rarity": "common", "minTier": 2, "style": "Defensive", "quirks": ["NoThrow"], "variants": [
+      { "difficulty": "Beginner", "hp": 50, "quirks": ["Dumb", "NoThrow"] },
+      { "difficulty": "Skilled", "hp": 65 },
+      { "difficulty": "Expert", "hp": 80, "relics": ["Buckler Rim"] }
     ] }
   ],
   "warbands": [
@@ -206,7 +223,7 @@
     "patrolsInLine": true,
     "follow": 1.5,
     "maxAttempts": 10,
-    "levels": { "max": 4, "min": 2, "changePercent": 35, "galleryPercent": 40 },
+    "levels": { "max": 10, "min": 2, "changePercent": 35, "galleryPercent": 40 },
     "galleries": { "wrapPercent": 40, "uPercent": 30, "stairPercent": 60 },
     "features": { "percent": 80, "weights": { "split": 1, "pit": 1 }, "threePercent": 40, "deepPercent": [25, 40, 55], "daisPercent": 60 },
     "turnPercent": 30,

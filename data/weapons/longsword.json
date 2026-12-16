@@ -35,6 +35,11 @@
     }
   },
   "look": "sword",
+  "walkCarry": {
+    "bob": 1,
+    "swing": 0.04,
+    "tilt": 4
+  },
   "loot": {
     "effects": {
       "damage": 1.1

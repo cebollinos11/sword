@@ -1,6 +1,6 @@
 /**
  * A Floor's Crowd at its start (docs/plans/delver.md, Stage 3): the plan's posts and patrol loops filled by seeded picks, a Warband
- * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, humans): every peer deals
+ * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, party size): every peer deals
  * the same Crowd with nothing sent. The homes the brain walks back to are derived from the plan and cached, never stored in the Simulation.
  */
 import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type TuningData, type WarbandRow } from '../../tuning';
@@ -146,7 +146,7 @@ export function warbandsFit(crowd: CrowdState, plan: FloorPlan, party: number, t
   const home = warbandHomes(plan);
   const squads = crowd.squads.team.length;
   const index = (v: number | undefined, below: number, from: number) => v !== undefined && Number.isInteger(v) && v >= from && v < below;
-  for (const a of [w.mode, w.post, w.patrol, w.leg, w.chased, w.seen, w.size, w.encounter, w.rank]) if (a.length !== squads) return false;
+  for (const a of [w.mode, w.post, w.patrol, w.leg, w.chased, w.seen, w.near, w.size, w.encounter, w.rank]) if (a.length !== squads) return false;
   let bosses = 0;
   const cage = prisonerPost(plan);
   let cageGuards = 0;
@@ -230,10 +230,10 @@ interface PlannedRow {
 /**
  * The Floor's Crowd at its start (pure): the filled posts' guards in post order, then the filled loops' patrols in loop order, Warband q being
  * Squad q. `tuning` is the Floor's `arenaTuning` and `field` its Battlefield. Each Warband stands in a column at its home (a guard at its post
- * facing the way the party comes, a patrol at its loop's start facing its next point), on the floor (never a roof); `humans` makes each
- * bigger by `perPlayerSoldiers` per human beyond the first. With nothing filled (`postFill` and `patrolFill` 0) every array is empty.
+ * facing the way the party comes, a patrol at its loop's start facing its next point), on the floor (never a roof); `party` (the Run's party size at its start:
+ * its Players and the AI allies picked for it, never a freed Prisoner) makes each bigger by `perPlayerSoldiers` per party Fighter beyond the first. With nothing filled (`postFill` and `patrolFill` 0) every array is empty.
  */
-export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battlefield, seed: number, floor: number, humans: number): CrowdState {
+export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battlefield, seed: number, floor: number, party: number): CrowdState {
   const { battle, delver } = tuning;
   const tier = tierOf(delver, floor);
   const pools = delver.warbands[tier - 1]!;
@@ -313,7 +313,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     });
   }
 
-  const extra = delver.perPlayerSoldiers * Math.max(0, humans - 1);
+  const extra = delver.perPlayerSoldiers * Math.max(0, party - 1);
   const whole = Math.floor(extra);
   const out: [number, number] = [0, 0];
   const x: number[] = [];
@@ -331,7 +331,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     team: [] as number[], x: [] as number[], z: [] as number[], heading: [] as number[], aim: [] as number[], speed: [] as number[], shape: [] as number[],
     living: [] as number[], fall: [] as number[], order: [] as number[], target: [] as number[], since: [] as number[], respawnAt: [] as number[], surface: [] as number[],
   };
-  const warbands = { mode: [] as number[], post: [] as number[], patrol: [] as number[], leg: [] as number[], chased: [] as number[], seen: [] as number[], size: [] as number[], encounter: [] as number[], rank: [] as number[] };
+  const warbands = { mode: [] as number[], post: [] as number[], patrol: [] as number[], leg: [] as number[], chased: [] as number[], seen: [] as number[], near: [] as number[], size: [] as number[], encounter: [] as number[], rank: [] as number[] };
 
   // The Floor's Prefabs a row of each Troop Rarity (or none) is filled from.
   const byRarity = new Map<WarbandRow['rarity'], number[]>();
@@ -406,6 +406,7 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
     warbands.leg.push(w.leg);
     warbands.chased.push(-1);
     warbands.seen.push(-1);
+    warbands.near.push(-1);
     warbands.size.push(count);
     warbands.encounter.push(w.encounter);
     warbands.rank.push(w.rank);

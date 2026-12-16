@@ -2,8 +2,8 @@
  * A Fighter's Mods: its equipped Relics, and a Player's wielded Weapon's effects (docs/plans/loot-rarity.md), folded into one record (docs/plans/dungeon.md). Every place that reads one of
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
-import { sizedTuning, type TuningData } from '../tuning';
-import { PACE_MODS, RELIC_ADDITIONS, SPARSE_MODS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects } from '../tuning/relics';
+import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
+import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
 
@@ -15,7 +15,8 @@ import { windUpTuning } from './tempo';
  * `dagger.damage × zone × thrower.daggerDamage × defender.damageTaken`, a Kick's Knockdown `knockdownDamage × kicker.kickDamage ×
  * defender.damageTaken`, max HP `base × (1 + maxHp)`, a Clear's heal `healOnClear × max HP` (HP never rises above max HP). Counts
  * (`daggers`) are whole because the Relic parser only lets a whole number in. Fall damage, Lava and Water are not Hits: no Mod
- * touches them. A Shove's damage is not a Knockdown's: `kickDamage` leaves it alone.
+ * touches them. A Shove's damage is `shoveDamage × kicker.kickDamage × defender.damageTaken`. A Kick's push (its Slide's length, Shove or
+ * Knockdown, over the same Ticks) is `kick.*Slide × kicker.kickPush`; a Chain Knockdown's is not.
  */
 
 /** One number per Relic effect: a multiplier is 1 when unchanged, an addition 0. */
@@ -24,13 +25,14 @@ export type Mods = Readonly<Record<RelicEffect, number>>;
 /** A pace Mod (`PACE_MODS`): `walkSpeed` or `windUp`. */
 export type PaceMod = (typeof PACE_MODS)[number];
 
-/** A Mod stored only while it changes something (`SPARSE_MODS`): a pace Mod, or `poise`. */
+/** A sparse Mod (`SPARSE_MODS`): a pace Mod, `kickPush` or `poise`. */
 export type SparseMod = (typeof SPARSE_MODS)[number];
 
 /**
- * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the sparse ones, and each sparse Mod only while it is not its
- * `NO_MODS` value (a pace Mod 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes and sends
- * exactly the record it did before the sparse Mods existed. Read them with `walkSpeedOf`, `windUpOf` and `poiseOf`.
+ * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the sparse Mods, and each sparse Mod only while it is not its
+ * `NO_MODS` value (a pace Mod and `kickPush` 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes
+ * and sends exactly the record it did before the sparse Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`, `kickPush` with
+ * `kickPushOf`, `poise` with `poiseOf`.
  */
 export type StoredMods = Readonly<Omit<Mods, SparseMod> & Partial<Pick<Mods, SparseMod>>>;
 
@@ -49,6 +51,7 @@ export const NO_MODS: Mods = Object.freeze({
   blockImpactTaken: 1,
   daggerDamage: 1,
   kickDamage: 1,
+  kickPush: 1,
   walkSpeed: 1,
   windUp: 1,
   maxHp: 0,
@@ -95,11 +98,30 @@ export const MODS_KEYS: readonly RelicEffect[] = RELIC_EFFECTS;
 /** A Fighter's Mods: its own `mods`, which is absent (never stored) while they are `NO_MODS`, so a Fighter without Relics hashes as it always did. Its pace Mods are read with `walkSpeedOf` and `windUpOf`. */
 export const modsOf = (f: Pick<FighterState, 'mods'>): StoredMods => f.mods ?? NO_MODS;
 
+/**
+ * How many Throwables a Fighter holds at most, and starts a Duel with: its Throwable's `count` (the Throwing Daggers' `dagger.count`) and its
+ * `mods.daggers` (Bandolier: one more of whatever it carries). A shield-bearer carries them too, though it Throws only while Sheathed (`canThrow`).
+ */
+export const daggerCapacity = (tuning: Pick<TuningData, 'dagger' | 'throwables'>, f: Pick<FighterState, 'mods' | 'throwable'>): number => throwableTuning(tuning, f.throwable).count + modsOf(f).daggers;
+
+/**
+ * `f` carrying Throwable `kind` (a name of Tuning Data's; the Throwing Daggers leave `throwable` absent), with a full count of it
+ * (`daggerCapacity`). For a Fighter made for a Duel or a Floor; a Run's swap keeps the count left instead (docs/plans/throwables.md).
+ */
+export function withThrowable(f: FighterState, kind: string, tuning: Pick<TuningData, 'dagger' | 'throwables'>): FighterState {
+  const { throwable: _old, ...rest } = f;
+  const carried: FighterState = kind === THROWING_DAGGERS ? rest : { ...rest, throwable: throwableTuning(tuning, kind) && kind };
+  return { ...carried, daggers: daggerCapacity(tuning, carried) };
+}
+
 /** The factor a Fighter's ground walk is multiplied by (its `walkSpeed` Mod; 1 without one). */
 export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.walkSpeed ?? 1;
 
 /** The factor a Fighter's Attack Wind-up lasts (its `windUp` Mod; 1 without one), on top of its Weapon's own `tempo.windUp`. */
 export const windUpOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.windUp ?? 1;
+
+/** The factor a Fighter's Kicks push by (its `kickPush` Mod; 1 without one): a Shove's and a Knockdown's Slide, over the same Ticks. */
+export const kickPushOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.kickPush ?? 1;
 
 /** How many Hits a Fighter's armour soaks before one Staggers it (its `poise` Mod; 0, every Hit Staggers, without one). See `src/sim/poise.ts`. */
 export const poiseOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.poise ?? 0;

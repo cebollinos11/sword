@@ -8,10 +8,10 @@
  *   - never mutate an input state
  * The purity test (purity.test.ts) enforces the first two mechanically.
  */
-export { fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, poiseOf, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
+export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, MODS_KEYS, modsOf, NO_MODS, poiseOf, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
-export type { Direction, Intent, InventoryRef } from './intent';
-export { addItem, canChangeInventory, canUseConsumable, consumableOf, commonItem, dropItem, equipItem, holdInventory, inventoryMods, inventorySees, isConsumable, slotKind, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type Item } from './inventory';
+export type { Direction, Intent, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
+export { addItem, areaSize, areaSlots, bagOnly, canChangeInventory, canUseConsumable, consumableOf, commonItem, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, wieldSlot, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
 export { DIRECTIONS, IDLE_INTENT, mirrorDirection } from './intent';
 export type {
   Action,
@@ -53,7 +53,7 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, LandEvent, PoiseEvent, SheathedEvent, SimEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, LandEvent, PoiseEvent, SheathedEvent, SimEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { CROUCHED } from './gait';
@@ -123,7 +123,9 @@ export {
   WHIRLWIND_SPIN_MOTIONS,
   type WhirlwindTimings,
   THROW_MOTION,
+  throwMotionName,
   throwTimings,
+  canThrow,
   type ThrowTimings,
   idleMotionFor,
   offHandFree,
@@ -138,7 +140,7 @@ export {
   STAGGER_MOTION,
   staggerMotionName,
 } from './actions';
-export { advanceDaggers, launchDagger, type DaggerSweep } from './dagger';
+export { advanceDaggers, launchDagger, sightTarget, throwVelocity, type DaggerSweep } from './dagger';
 export { hitDamage } from './combat';
 export { chamberWindowTicks } from './chamber';
 export { HIT_ZONE_BONES, hitZoneCapsules, type HitCapsule } from './hitZones';
@@ -164,7 +166,8 @@ export { inDuel } from './duel';
 export type { Vec3 } from './vec';
 export type { BladeTransform, JointName, KickLeg, Placement, SkeletonPose } from './skeleton';
 export { BONES, JOINT_NAMES, kickLegOf } from './skeleton';
-export { fighterPose, motionPose, playbackPose } from './pose';
+export { shieldFrame, type ShieldFrame } from './shield';
+export { fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';
 export { authoredSeconds, motionTempo, playedSeconds, windUpTuning } from './tempo';
 export { rotateEuler, rotateX, rotateY } from './vec';
@@ -184,6 +187,7 @@ export {
   type DuelTroop,
   type DroppedItem,
   type ItemDroppedEvent,
+  type ItemDestroyedEvent,
   type ItemTakenEvent,
   type ItemUsedEvent,
   placeDrop,
@@ -201,7 +205,7 @@ export {
   type RunEndEvent,
 } from './match';
 export { buyRefusal, descendTicks, enterFloor, fireAt, floorDuel, gateOpen, inStairs, stairsBlocked, stepDelver, type BuyRefusal, type RunState, type RestUse } from './delverRun';
-export { freshTraitors, traitorCandidates, traitorOf, traitorPick, traitorSlot, type TraitorState } from './delverTraitors';
+export { canChooseTraitorPrefab, freshTraitors, soldierPrefab, traitorCandidates, traitorChoosable, traitorFallback, traitorOf, traitorPick, traitorPrefabCounts, traitorPrefabPicks, traitorSlot, traitorTarget, type TraitorState } from './delverTraitors';
 export { cageDrops, cageExit, companionFighter, companionSlot, companionStands, COMPANION_HP, prisonerTroop, PRISONER_DIFFICULTY, type CageState, type CompanionState } from './delverPrisoner';
 export { PICKUP_RADIUS, pickupVisibleTo, rollRarity, takePickups, type LootSource, type Pickup, type PickupAt, type Taken } from './pickups';
 export { runPick, runSeed } from './dungeon';

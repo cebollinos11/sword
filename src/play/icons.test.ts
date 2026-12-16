@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData } from '../tuning';
-import { iconTexture, relicIcon, upgradeIcon, weaponIcon } from './icons';
+import { loadTuningData, THROWABLE_LOOKS } from '../tuning';
+import { PALETTE } from './iconArt';
+import { iconTexture, relicIcon, throwableIcon, upgradeIcon, weaponIcon } from './icons';
 
 const tuning = loadTuningData();
 const relicIds = [...tuning.relics, ...tuning.consumables].map((r) => r.icon);
 const weapons = Object.keys(tuning.weapons);
 
 const wellFormed = (svg: string) => {
-  expect(svg).toMatch(/^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*viewBox="0 0 32 32"[^>]*>/);
+  expect(svg).toMatch(/^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^>]*viewBox="0 0 64 64"[^>]*>/);
   expect(svg.endsWith('</svg>')).toBe(true);
   // Tags balance: every open tag is self-closed or closed, and nothing is left open.
   const stack: string[] = [];
@@ -26,6 +27,12 @@ describe('icons', () => {
     const icons = relicIds.map(relicIcon);
     expect(new Set(icons).size).toBe(relicIds.length);
     for (const i of icons) expect(i).not.toBe(relicIcon('no-such-icon'));
+    icons.forEach(wellFormed);
+  });
+
+  it('draws every Throwable look, each its own', () => {
+    const icons = THROWABLE_LOOKS.map(throwableIcon);
+    expect(new Set(icons).size).toBe(THROWABLE_LOOKS.length);
     icons.forEach(wellFormed);
   });
 
@@ -53,6 +60,12 @@ describe('icons', () => {
     expect(weaponIcon('nope')).toBe(weaponIcon('other'));
     wellFormed(relicIcon('nope'));
     wellFormed(weaponIcon('nope'));
+  });
+
+  it('paints every icon in the one shared palette of at most 32 colours', () => {
+    expect(PALETTE.length).toBeLessThanOrEqual(32);
+    const icons = [...relicIds.map(relicIcon), ...weapons.map(weaponIcon), ...THROWABLE_LOOKS.map(throwableIcon), ...tuning.upgrades.upgrades.map((u) => upgradeIcon(u.name))];
+    for (const icon of icons) for (const m of icon.matchAll(/fill="([^"]+)"/g)) expect(PALETTE).toContain(m[1]);
   });
 
   it('caches a texture by icon and size, and does not need a DOM', () => {

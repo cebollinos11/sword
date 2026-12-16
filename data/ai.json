@@ -141,7 +141,8 @@
       "whirlwindRate": 0.03,
       "whirlwindRead": 0.7,
       "closeFootwork": 0.7,
-      "rollRate": 0.5
+      "rollRate": 0.5,
+      "shieldFlank": 0.7
     },
     "Expert": {
       "reactionTime": 0.16,
@@ -179,7 +180,8 @@
       "whirlwindRate": 0.05,
       "whirlwindRead": 0.9,
       "closeFootwork": 0.9,
-      "rollRate": 0.9
+      "rollRate": 0.9,
+      "shieldFlank": 0.9
     }
   },
   "styles": {
@@ -198,7 +200,7 @@
     "Dumb": { "ai": { "defendRate": 0 } },
     "Hopper": { "ai": { "jumpAttackRate": { "mul": 4, "min": 0.002 }, "jumpStep": { "mul": 3, "min": 0.3 }, "jumpEscapeRate": { "mul": 2, "min": 0.1 }, "landingPunish": { "mul": 1.5, "min": 0.2 }, "jumpNav": { "min": 10 } } },
     "Slow": { "body": { "walkSpeed": 0.7, "windUp": 1.35 } },
-    "NoDaggers": { "ai": { "throwRate": 0, "kite": 0 } },
+    "NoThrow": { "ai": { "throwRate": 0, "kite": 0 } },
     "Armored": { "body": { "poise": 3 } },
     "Juggernaut": { "body": { "poise": 5 } }
   }
