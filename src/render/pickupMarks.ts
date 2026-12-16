@@ -1,23 +1,24 @@
 import * as THREE from 'three';
-import { JOINT_NAMES, type SkeletonPose, type Vec3 } from '../sim';
-import { weaponByName, type Rarity, type TuningData } from '../tuning';
+import type { TuningData } from '../tuning';
 import { iconTexture, itemIcon } from '../play/icons';
 import { RARITY_COLOUR } from './rarityColours';
-import { FighterView } from './fighterView';
 import { CRATE_HEIGHT, ITEM_HEIGHT, PEDESTAL_HEIGHT, type PickupView } from './pickupView';
 
 const PEDESTAL_COLOR = 0x8d8a84;
 const BASE_COLOR = 0x6a645c;
-/** The Relic icon's sprite: its size (m) and texture resolution (px). */
+/** The item icon's sprite: its size (m) and texture resolution (px). */
 const ICON_SIZE = 0.5;
 const ICON_PX = 128;
-/** A Relic's small base when it lies on the bare ground (m), and how high its icon floats over what it stands on. */
+/** An item's small base when it lies on the bare ground (m), and how high its icon floats over what it stands on. */
 const BASE_HEIGHT = 0.05;
 const ICON_FLOAT = 0.35;
-/** A Weapon lies this high (m) over what it lies on, and turns this fast (rad/s). Its longest side is drawn at most WEAPON_SIZE. */
-const WEAPON_LIFT = 0.1;
-const WEAPON_SIZE = 0.6;
-const TURN = 0.8;
+/** The icon bobs up and down this far (m) either side of where it floats, once every BOB_PERIOD seconds. */
+const BOB = 0.06;
+const BOB_PERIOD = 2.2;
+/** Every SHINE_PERIOD seconds the icon shines: a bright additive copy of it flashes up and fades over SHINE_TIME seconds, a little larger (SHINE_SCALE). */
+export const SHINE_PERIOD = 5;
+const SHINE_TIME = 0.45;
+const SHINE_SCALE = 1.25;
 /** The glowing pickups' ring on the ground: its inner and outer radius (m), its lift over the ground (m, against z-fighting), its opacity. */
 const RING_INNER = 0.3;
 const RING_OUTER = 0.45;
@@ -34,28 +35,29 @@ interface Slot {
   readonly pedestal: THREE.Mesh;
   readonly base: THREE.Mesh;
   readonly sprite: THREE.Sprite;
+  /** The icon's shine: an additive copy of it over the sprite, seen only while it flashes. */
+  readonly shine: THREE.Sprite;
   /** The flat ring under a glowing pickup, in its own material (its colour is the Rarity's). */
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-  /** The Weapon's model, made on first need and kept (null: none yet) with the Weapon it shows. */
-  weapon: { readonly view: FighterView; name: string } | null;
 }
 
-/** A Weapon lying along x, its hilt at one end and its edge up, as the Renderer's `FighterView` draws it. The joints are unused (the body is hidden). */
-function lyingPose(length: number): SkeletonPose {
-  const origin: Vec3 = { x: 0, y: 0, z: 0 };
-  const joints = Object.fromEntries(JOINT_NAMES.map((j) => [j, origin])) as SkeletonPose['joints'];
-  return { joints, blade: { hilt: { x: -length / 2, y: 0, z: 0 }, tip: { x: length / 2, y: 0, z: 0 }, edge: { x: 0, y: 1, z: 0 } } };
+/** How bright (0..1) the shine is `t` seconds into its SHINE_PERIOD: a quick rise, then a fade; dark the rest of the period. */
+export function shineAt(t: number): number {
+  const s = (((t % SHINE_PERIOD) + SHINE_PERIOD) % SHINE_PERIOD) / SHINE_TIME;
+  if (s >= 1) return 0;
+  return s < 0.25 ? s / 0.25 : 1 - (s - 0.25) / 0.75;
 }
 
 /**
- * The pickups lying in a Run's Hall (docs/plans/dungeon.md, Stage 3): a Weapon as its model, small and turning slowly (the Renderer's
- * own Weapon meshes, through a body-less `FighterView`: no new model is loaded), a Relic as its icon on a sprite over a small base, and
- * a pedestal under each of a Treasure Hall's. A Rare or Legendary pickup also glows: a ring of its Rarity colour on the ground, a lying Weapon tinted, and the nearest `GLOW_LIGHTS` such pickups lit by a pooled `PointLight` each. Render only; the caller passes `pickupViews` and draws the shown ones, so a taken pickup is
- * simply gone. The turn follows the frames drawn, never the Simulation.
+ * The pickups lying in a Run's Hall (docs/plans/dungeon.md, Stage 3): every item (a Weapon, a Relic, a Consumable or a Throwable) as
+ * its icon on a sprite, over a small base on the bare ground, and a pedestal under each of a Treasure Hall's. The icon bobs gently
+ * and shines every SHINE_PERIOD seconds, each pickup a little out of step with the others. A Rare or Legendary pickup also glows: a
+ * ring of its Rarity colour on the ground, and the nearest `GLOW_LIGHTS` such pickups lit by a pooled `PointLight` each. Render only;
+ * the caller passes `pickupViews` and draws the shown ones, so a taken pickup is simply gone. The motion follows the frames drawn,
+ * never the Simulation.
  *
  * `kit` is the seam for a Kit's pedestal (#62): a node it returns is cloned in place of the fallback cylinder. The marks dispose only
- * what they made (their pedestal, base and sprite materials, and their pooled Weapon `FighterView`s); the icon textures are
- * `iconTexture`'s cache.
+ * what they made (their pedestal, base and sprite materials); the icon textures are `iconTexture`'s cache.
  */
 export class PickupMarks {
   readonly root = new THREE.Group();
@@ -67,7 +69,7 @@ export class PickupMarks {
   private readonly ringGeometry = new THREE.RingGeometry(RING_INNER, RING_OUTER, 32).rotateX(-Math.PI / 2);
   private readonly lights = Array.from({ length: GLOW_LIGHTS }, () => new THREE.PointLight(0xffffff, 0, GLOW_DISTANCE));
   private readonly slots: Slot[] = [];
-  private turn = 0;
+  private time = 0;
 
   constructor(
     private readonly tuning: TuningData,
@@ -78,7 +80,7 @@ export class PickupMarks {
 
   /** Draw each shown view, `seconds` of wall time after the last call. */
   update(views: readonly PickupView[], seconds: number): void {
-    this.turn += seconds * TURN;
+    this.time += seconds;
     const shown = views.filter((v) => v.shown);
     while (this.slots.length < shown.length) this.slots.push(this.makeSlot());
     this.slots.forEach((slot, i) => {
@@ -95,16 +97,20 @@ export class PickupMarks {
       // A Delver Floor's pedestal is a crate prop of the map: the item stands on its top and no cylinder is drawn.
       const floor = v.crate ? (v.crateTop ?? CRATE_HEIGHT) : v.pedestal ? PEDESTAL_HEIGHT : 0;
       slot.pedestal.visible = v.pedestal && !v.crate;
-      slot.base.visible = !v.pedestal && v.form.kind === 'relic';
-      slot.sprite.visible = v.form.kind === 'relic';
-      if (slot.weapon) slot.weapon.view.root.visible = v.form.kind === 'weapon';
-      if (v.form.kind === 'relic') {
-        // A Relic, a Consumable or a Throwable (docs/plans/throwables.md, Stage 5), each by its icon.
-        slot.sprite.material.map = iconTexture(itemIcon(this.tuning, v.form.relic), ICON_PX);
-        slot.sprite.position.y = floor + (v.pedestal ? 0 : BASE_HEIGHT) + ICON_FLOAT;
-      } else {
-        this.showWeapon(slot, v.form.weapon, floor, v.rarity);
-      }
+      slot.base.visible = !v.pedestal;
+      // A Weapon, a Relic, a Consumable or a Throwable (docs/plans/throwables.md, Stage 5), each by its icon.
+      const icon = iconTexture(itemIcon(this.tuning, v.form.kind === 'weapon' ? v.form.weapon : v.form.relic), ICON_PX);
+      slot.sprite.material.map = icon;
+      slot.shine.material.map = icon;
+      // Each pickup bobs and shines a little out of step with its neighbours (by its id), so a Hall's items never move as one.
+      const phase = (v.id * 0.37) % 1;
+      const y = floor + (v.pedestal ? 0 : BASE_HEIGHT) + ICON_FLOAT + BOB * Math.sin(((this.time / BOB_PERIOD + phase) * 2 * Math.PI));
+      slot.sprite.position.y = y;
+      slot.shine.position.y = y;
+      const shine = shineAt(this.time + phase * SHINE_TIME * 2);
+      slot.shine.visible = shine > 0;
+      slot.shine.material.opacity = shine;
+      slot.shine.scale.setScalar(ICON_SIZE * (1 + (SHINE_SCALE - 1) * shine));
       slot.ring.position.y = floor + RING_LIFT;
     });
     this.lightUp(shown);
@@ -138,29 +144,16 @@ export class PickupMarks {
     sprite.scale.setScalar(ICON_SIZE);
     sprite.renderOrder = 2;
     const ring = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: RING_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false }));
-    root.add(pedestal, base, sprite, ring);
+    // The shine: the icon again, added over it so its colours wash towards white while it flashes.
+    const shineMaterial = new THREE.SpriteMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
+    this.spriteMaterials.push(shineMaterial);
+    const shine = new THREE.Sprite(shineMaterial);
+    shine.scale.setScalar(ICON_SIZE);
+    shine.renderOrder = 3;
+    shine.visible = false;
+    root.add(pedestal, base, sprite, ring, shine);
     this.root.add(root);
-    return { root, pedestal, base, sprite, ring, weapon: null };
-  }
-
-  /** Lie the Weapon `name` `floor` m over the slot's ground, turning. */
-  private showWeapon(slot: Slot, name: string, floor: number, rarity: Rarity): void {
-    if (!slot.weapon || slot.weapon.name !== name) {
-      const weapon = weaponByName(this.tuning, name);
-      const view = slot.weapon?.view ?? new FighterView(0xffffff, this.tuning, 'skeleton');
-      if (!slot.weapon) {
-        view.bodyVisible = false;
-        slot.root.add(view.root);
-      }
-      view.update(lyingPose(weapon.length), weapon);
-      view.root.scale.setScalar(Math.min(0.5, WEAPON_SIZE / (weapon.length + weapon.gripLength)));
-      slot.weapon = { view, name };
-    }
-    const { view } = slot.weapon;
-    view.setRarity(rarity);
-    view.root.visible = true;
-    view.root.position.y = floor + WEAPON_LIFT;
-    view.root.rotation.y = this.turn;
+    return { root, pedestal, base, sprite, shine, ring };
   }
 
   /** Free what the marks made. */
@@ -173,6 +166,5 @@ export class PickupMarks {
     for (const slot of this.slots) slot.ring.material.dispose();
     for (const light of this.lights) light.dispose();
     for (const m of this.spriteMaterials) m.dispose();
-    for (const slot of this.slots) slot.weapon?.view.dispose();
   }
 }

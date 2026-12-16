@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { GLOW_LIGHTS, PickupMarks } from './pickupMarks';
-import { RARITY_COLOUR, rarityTint } from './rarityColours';
-import { STEEL_EMISSIVE } from './steel';
+import { GLOW_LIGHTS, PickupMarks, SHINE_PERIOD, shineAt } from './pickupMarks';
+import { RARITY_COLOUR } from './rarityColours';
 import { CRATE_HEIGHT, PEDESTAL_HEIGHT, type PickupView } from './pickupView';
 
 const tuning = loadTuningData();
@@ -18,20 +17,23 @@ const lightsOf = (marks: PickupMarks): THREE.PointLight[] => {
 };
 
 describe('the pickup marks', () => {
-  it('draw a Weapon as its model and a Relic as a sprite, and drop a pickup that is gone', () => {
+  it('draw a Weapon and a Relic each as its icon sprite, and drop a pickup that is gone', () => {
     const marks = new PickupMarks(tuning);
     const [weapon] = Object.keys(tuning.weapons);
     const relic = { kind: 'relic', relic: tuning.relics[0]!.name } as const;
     marks.update([view(0, { kind: 'weapon', weapon: weapon! }, { pedestal: true }), view(1, relic)], 0.1);
     const [a, b] = slotsOf(marks);
     expect(a!.visible && b!.visible).toBe(true);
+    // No 3D model: the Weapon's slot holds only its own meshes and sprites.
+    expect(a!.children.every((c) => c instanceof THREE.Sprite || c instanceof THREE.Mesh)).toBe(true);
+    expect((a!.children[2] as THREE.Sprite).visible).toBe(true);
     marks.update([view(1, relic), view(0, { kind: 'weapon', weapon: weapon! }, { shown: false })], 0.1);
     expect(a!.visible).toBe(true);
     expect(b!.visible).toBe(false);
     marks.dispose();
   });
 
-  it('free the pooled Weapon models too when disposed, each geometry and material once', () => {
+  it('free what they made when disposed, each geometry and material once', () => {
     const disposed = new Map<object, number>();
     const spy = (proto: { dispose(): void }) =>
       vi.spyOn(proto, 'dispose').mockImplementation(function (this: object) {
@@ -50,7 +52,7 @@ describe('the pickup marks', () => {
         for (const material of [m.material].flat()) if (material) owned.add(material);
       });
       marks.dispose();
-      expect(owned.size).toBeGreaterThan(10);
+      expect(owned.size).toBeGreaterThan(5);
       for (const thing of owned) expect(disposed.get(thing), thing.constructor.name).toBe(1);
     } finally {
       for (const s of spies) s.mockRestore();
@@ -124,20 +126,41 @@ describe('a glowing pickup', () => {
     expect(lightsOf(marks).every((l) => l.intensity === 0)).toBe(true);
     marks.dispose();
   });
+});
 
-  it('tints a lying Weapon’s steel, and only that one’s', () => {
+describe('a lying item', () => {
+  const relic = { kind: 'relic', relic: tuning.relics[0]!.name } as const;
+  const parts = (marks: PickupMarks) => {
+    const root = slotsOf(marks)[0] as THREE.Group;
+    return { sprite: root.children[2] as THREE.Sprite, shine: root.children[4] as THREE.Sprite };
+  };
+
+  it('bobs up and down over time', () => {
     const marks = new PickupMarks(tuning);
-    marks.update([glowing(0, 'Legendary'), view(1, sword)], 0.1);
-    const emissives = slotsOf(marks).map((slot) => {
-      const found = new Set<number>();
-      slot.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
-        if (m?.color?.getHex() === 0xeef2f6) found.add(m.emissive.getHex());
-      });
-      return [...found];
-    });
-    expect(emissives[0]).toEqual([rarityTint(STEEL_EMISSIVE, 'Legendary')]);
-    expect(emissives[1]).toEqual([STEEL_EMISSIVE]);
+    const heights = new Set<number>();
+    for (let i = 0; i < 8; i++) {
+      marks.update([view(0, relic)], 0.25);
+      heights.add(Math.round(parts(marks).sprite.position.y * 1000));
+    }
+    const ys = [...heights];
+    expect(ys.length).toBeGreaterThan(2);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(200);
+    marks.dispose();
+  });
+
+  it('shines once every SHINE_PERIOD seconds, briefly', () => {
+    expect(shineAt(0)).toBe(0);
+    expect(shineAt(0.1)).toBeGreaterThan(0.5);
+    expect(shineAt(1)).toBe(0);
+    expect(shineAt(SHINE_PERIOD + 0.1)).toBeCloseTo(shineAt(0.1));
+    const marks = new PickupMarks(tuning);
+    let lit = 0;
+    for (let i = 0; i < SHINE_PERIOD * 20; i++) {
+      marks.update([view(0, relic)], 0.05);
+      if (parts(marks).shine.visible) lit++;
+    }
+    expect(lit).toBeGreaterThan(0);
+    expect(lit).toBeLessThan(SHINE_PERIOD * 20 * 0.2);
     marks.dispose();
   });
 });
