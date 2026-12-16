@@ -20,7 +20,7 @@ describe('partyMarkers', () => {
     expect(marked(m, 0)).toEqual([1, 2]);
     expect(marked(m, 2)).toEqual([0, 1]);
     const f = m.duel.fighters[1]!;
-    expect(partyMarkers(m.config, m.duel, 0)[0]).toEqual({ fighter: 1, team: 0, position: { x: f.position.x, y: f.y, z: f.position.z }, facing: f.facing });
+    expect(partyMarkers(m.config, m.duel, 0)[0]).toEqual({ fighter: 1, team: 0, position: { x: f.position.x, y: f.y, z: f.position.z }, facing: f.facing, hp: 1 });
   });
 
   it('leaves out a Player who left (an AI drives that Fighter now) and one who has fallen', () => {

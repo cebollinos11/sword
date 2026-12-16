@@ -34,6 +34,8 @@ export interface HudView {
   readonly pickups?: readonly PickupView[];
   /** Where a point of the Arena is drawn on screen (CSS px from the top left), or null when it is behind the camera: for the pickup labels. */
   readonly project?: (p: { readonly x: number; readonly y: number; readonly z: number }) => { readonly x: number; readonly y: number } | null;
+  /** The party's other Players carry name tags whose line shows their HP (an online Delver Run): they get no HP bar (`hudBarFighters`). */
+  readonly tagged?: boolean;
 }
 
 /** What the results screen shows at a Run's end. */
@@ -250,15 +252,18 @@ export function hudTeam(match: MatchState, me: number): number {
 /**
  * The Fighters with an HP bar for Fighter `me`, `me` first, then in Fighter order; none Benched: the Teams' slots, a Run's Companion
  * (docs/plans/prisoner.md) while its slot holds it, and a Delver traitor's own slot while it holds a Soldier (its Soldier's HP, its Throwables under it).
+ * `tagged` (an online Delver Run): the party's other present Players have none, their name tags' line shows their HP; a party member (not a
+ * traitor) still sees the AI allies' bars, as they carry no tag.
  */
-export function hudBarFighters(match: MatchState, me: number): number[] {
+export function hudBarFighters(match: MatchState, me: number, tagged = false): number[] {
   const { teams } = match.config;
   const fighters = match.duel.fighters;
   const companion = match.delver ? companionSlot(match.config) : -1;
   const withCompanion = companion >= 0 && fighters[companion]?.team === 0 && !fighters[companion]!.benched;
   const traitor = traitorOf(match.config, me) >= 0 && fighters[me] !== undefined;
+  const untagged = (i: number): boolean => !tagged || !match.delver || traitorOf(match.config, me) >= 0 || i === me || !presentPlayers(match.config, match.delver.away).includes(i);
   return [...teams.map((_, i) => i), ...(withCompanion ? [companion] : []), ...(traitor ? [me] : [])]
-    .filter((i) => !fighters[i]?.benched)
+    .filter((i) => !fighters[i]?.benched && untagged(i))
     .sort((a, b) => Number(b === me) - Number(a === me) || a - b);
 }
 
@@ -574,8 +579,9 @@ export class Hud {
     const benched = match.duel.fighters.map((f) => Boolean(f.benched));
     const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
     const dots = killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
-    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots]);
-    if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key);
+    const tagged = Boolean(view.tagged);
+    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, tagged, match.delver?.away, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots]);
+    if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key, tagged);
 
     for (const bar of this.bars) {
       const f = match.duel.fighters[bar.fighter];
@@ -774,13 +780,13 @@ export class Hud {
     return row;
   }
 
-  private build(match: MatchState, me: number, myTeam: number, lineup: Lineup | null, names: readonly string[] | null | undefined, key: string): void {
+  private build(match: MatchState, me: number, myTeam: number, lineup: Lineup | null, names: readonly string[] | null | undefined, key: string, tagged: boolean): void {
     this.built = key;
     const teams = match.config.teams;
     // A Run's Companion (docs/plans/prisoner.md) has a bar as any AI ally while its slot holds it (standing or fallen).
     const companion = match.delver ? companionSlot(match.config) : -1;
     const teamOf = (i: number): number => teams[i] ?? match.duel.fighters[i]?.team ?? 1;
-    const order = hudBarFighters(match, me);
+    const order = hudBarFighters(match, me, tagged);
     const colours = fighterColours(order.some((i) => i >= teams.length) ? match.duel.fighters.map((f, i) => teams[i] ?? f.team) : teams);
     this.daggerIcons = [];
     this.killRow = null;

@@ -224,6 +224,12 @@ describe("a Delver traitor's HP bar (docs/plans/delver.md, Stage 8a)", { timeout
     // The party sees no bar for it.
     expect(hudBarFighters(m, 0)).toEqual([0, 1]);
   });
+
+  it('drops the other Players’ bars online, where their name tags show their HP; a traitor keeps the party’s', () => {
+    expect(hudBarFighters(start, 0, true)).toEqual([0]);
+    expect(hudBarFighters(start, 1, true)).toEqual([1]);
+    expect(hudBarFighters(start, 2, true)).toEqual([0, 1]);
+  });
 });
 
 describe('the HUD’s belt bar', () => {
