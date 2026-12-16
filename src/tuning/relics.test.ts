@@ -15,7 +15,17 @@ describe('Relic Tuning Data (data/relics.json)', () => {
     }
     expect(tuning.relics.find((r) => r.name === "Thief's Goggles")).toEqual({ name: "Thief's Goggles", icon: 'goggles', effects: {}, sees: ['viewCones'] });
     const used = new Set(tuning.relics.flatMap((r) => Object.keys(r.effects)));
-    expect([...used].sort()).toEqual(RELIC_EFFECTS.filter((e) => !(PACE_MODS as readonly string[]).includes(e)).sort());
+    // `blockImpactTaken` is a Weapon's loot effect only now (the Sword and Shield's, the Arming Sword's): Buckler Rim became `knockdownTaken`.
+    const unused = [...PACE_MODS, 'blockImpactTaken'] as readonly string[];
+    expect([...used].sort()).toEqual(RELIC_EFFECTS.filter((e) => !unused.includes(e)).sort());
+  });
+
+  it('reads `knockdownTaken` as a chance: above 0 and at most 1', () => {
+    const rim = (v: number) => [{ name: 'Rim', icon: 'buckler', effects: { knockdownTaken: v } }];
+    expect(parseRelics(rim(1))[0]!.effects.knockdownTaken).toBe(1);
+    expect(parseRelics(rim(0.5))[0]!.effects.knockdownTaken).toBe(0.5);
+    expect(() => parseRelics(rim(0))).toThrow(/knockdownTaken must be a chance above 0 and at most 1/);
+    expect(() => parseRelics(rim(1.5))).toThrow(/knockdownTaken must be a chance above 0 and at most 1/);
   });
 
   it('accepts its own output', () => {

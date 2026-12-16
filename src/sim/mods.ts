@@ -3,7 +3,7 @@
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
 import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
-import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
+import { PACE_MODS, RELIC_ADDITIONS, RELIC_CHANCES, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
 
@@ -15,7 +15,7 @@ import { windUpTuning } from './tempo';
  * `dagger.damage × zone × thrower.daggerDamage × defender.damageTaken`, a Kick's Knockdown `knockdownDamage × kicker.kickDamage ×
  * defender.damageTaken`, max HP `base × (1 + maxHp)`, a Clear's heal `healOnClear × max HP` (HP never rises above max HP). Counts
  * (`daggers`) are whole because the Relic parser only lets a whole number in. Fall damage, Lava and Water are not Hits: no Mod
- * touches them. A Shove's damage is `shoveDamage × kicker.kickDamage × defender.damageTaken`. A Kick's push (its Slide's length, Shove or
+ * touches them. A blow that would knock a Fighter down does so only with its `knockdownTaken` chance (`knockdownTakenOf`, rolled in `combat.ts`). A Shove's damage is `shoveDamage × kicker.kickDamage × defender.damageTaken`. A Kick's push (its Slide's length, Shove or
  * Knockdown, over the same Ticks) is `kick.*Slide × kicker.kickPush`; a Chain Knockdown's is not.
  */
 
@@ -48,6 +48,7 @@ export const NO_MODS: Mods = Object.freeze({
   heavyDamage: 1,
   damageTaken: 1,
   blockImpactTaken: 1,
+  knockdownTaken: 1,
   daggerDamage: 1,
   kickDamage: 1,
   kickPush: 1,
@@ -72,7 +73,7 @@ export function foldMods(relics: readonly { readonly effects: RelicEffects }[]):
 /**
  * `effects` scaled by a Rarity's multiplier `m` (`dungeon.loot.rarity.multipliers`), a new object with the same keys. A multiplier good above 1 (`f > 1`)
  * becomes `1 + (f - 1) × m`; one good below 1 (`RELIC_GOOD_LOW`, `f < 1`) `1 - (1 - f) × m`; a share (`a > 0`) `a × m`; a count (`RELIC_COUNTS`, `a > 0`)
- * `Math.round(a × m)`, so it stays whole (a half rounds up). A downside (a multiplier on the wrong side of 1) and a factor of 1 stay. At `m = 1` the
+ * `Math.round(a × m)`, so it stays whole (a half rounds up). A chance (`RELIC_CHANCES`) is scaled as a multiplier good below 1, floored at 0. A downside (a multiplier on the wrong side of 1) and a factor of 1 stay. At `m = 1` the
  * values come back bit-for-bit (`1 + (f - 1) × 1` can differ from `f` in the last bit), so a Common item folds exactly as an unscaled Relic. Pure.
  */
 export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
@@ -84,6 +85,7 @@ export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
     if ((RELIC_MULTIPLIERS as readonly string[]).includes(key)) {
       const low = (RELIC_GOOD_LOW as readonly string[]).includes(key);
       scaled[key] = low ? (v < 1 ? 1 - (1 - v) * m : v) : v > 1 ? 1 + (v - 1) * m : v;
+      if ((RELIC_CHANCES as readonly string[]).includes(key)) scaled[key] = Math.max(0, scaled[key]!);
     } else if ((RELIC_COUNTS as readonly string[]).includes(key)) scaled[key] = v > 0 ? Math.round(v * m) : v;
     else scaled[key] = v > 0 ? v * m : v;
   }
@@ -120,6 +122,12 @@ export const windUpOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.windU
 
 /** The factor a Fighter's Kicks push by (its `kickPush` Mod; 1 without one): a Shove's and a Knockdown's Slide, over the same Ticks. */
 export const kickPushOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.kickPush ?? 1;
+
+/**
+ * The chance a blow that would knock a Fighter down does so (its `knockdownTaken` Mod, Buckler Rim's; 1 without one): 0.5 keeps its feet half the
+ * time, 0 always. Stacked Rims multiply (`foldMods`), so two at 0.5 are 0.25.
+ */
+export const knockdownTakenOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.knockdownTaken ?? 1;
 
 /** Whether `mods` change nothing (a sparse Mod left out is 1). */
 export const isNoMods = (mods: StoredMods): boolean => RELIC_EFFECTS.every((key) => (mods[key] ?? NO_MODS[key]) === NO_MODS[key]);

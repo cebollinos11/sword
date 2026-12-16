@@ -40,6 +40,8 @@ const MAX_ROLL = 0.05;
 export function shakeFor(events: readonly SimEvent[], me: number): number[] {
   const impulses: number[] = [];
   let whirlDealt = false;
+  // Kept its feet (a Buckler Rim): the blow shakes as a Hit, not a Knockdown.
+  const steadied = events.some((e) => e.type === 'KnockdownResisted' && e.fighter === me);
   for (const e of events) {
     // A Whirlwind's ally push is its only blow without damage (an enemy Hit dealing 0, from mods, would read as one: accepted).
     if (e.type === 'Hit' && e.whirlwind) {
@@ -57,7 +59,8 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
     else if (e.type === 'Chamber' && e.attacker === me) impulses.push(CHAMBERED);
     else if (e.type === 'Chamber' && e.chamberer === me) impulses.push(CHAMBERING);
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Knockdown') impulses.push(KNOCKED_DOWN);
-    else if (e.type === 'ChainKnockdown' && e.fighter === me) impulses.push(KNOCKED_DOWN);
+    else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Resisted') impulses.push(HIT_TAKEN);
+    else if (e.type === 'ChainKnockdown' && e.fighter === me) impulses.push(steadied ? HIT_TAKEN : KNOCKED_DOWN);
     else if (e.type === 'Land' && e.fighter === me && e.damage > 0) impulses.push(HURT_LANDING);
   }
   return impulses;

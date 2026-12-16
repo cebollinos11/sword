@@ -1,7 +1,7 @@
 import { ATTACK_PHASES, companionSlot, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
-import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, RARITIES, SPARSE_MODS } from '../tuning';
+import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, RARITIES, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
@@ -609,9 +609,13 @@ function soldierBinding(x: unknown, path: string): void {
 /** A sparse factor (a sparse Mod, a Sighting's wind-up): above 0, and never 1 (it is left out then). */
 const paceFactor = (n: unknown, path: string) => v.check(isNum(n) && n > 0 && n !== 1, path, 'a number above 0 other than 1 (absent for 1)', n);
 
+/** A sparse chance (`knockdownTaken`): at least 0 and below 1 (it is left out at 1). */
+const sparseChance = (n: unknown, path: string) => v.check(isNum(n) && n >= 0 && n < 1, path, 'a number from 0 to below 1 (absent for 1)', n);
+
 /**
  * A Fighter's Mods, as stored (`StoredMods`): every key of the Relic vocabulary, a finite number (a factor or a count above zero where it
- * must be, so max HP and damage stay real numbers), except that a sparse Mod (`walkSpeed`, `windUp`, `kickPush`) is there only when it is not 1, and above 0.
+ * must be, so max HP and damage stay real numbers), except that a sparse Mod (`walkSpeed`, `windUp`, `kickPush`, `knockdownTaken`) is there only when it is not 1,
+ * and above 0 (a chance, `knockdownTaken`, from 0 to below 1).
  */
 function mods(x: unknown, path: string): void {
   const o = v.object(x, path);
@@ -619,7 +623,8 @@ function mods(x: unknown, path: string): void {
   for (const key of MODS_KEYS) {
     const m = o[key];
     const at = v.at(path, key);
-    if ((SPARSE_MODS as readonly string[]).includes(key)) v.optional(m, at, paceFactor);
+    if ((RELIC_CHANCES as readonly string[]).includes(key)) v.optional(m, at, sparseChance);
+    else if ((SPARSE_MODS as readonly string[]).includes(key)) v.optional(m, at, paceFactor);
     else if (key === 'maxHp') v.check(isNum(m) && m > -1, at, 'a number above -1', m);
     else v.nonNegative(m, at);
   }

@@ -121,6 +121,15 @@ export interface KnockdownCue extends Placed {
   readonly fighter: number;
 }
 
+/**
+ * A blow that would have knocked a Fighter down did not (Buckler Rim's `KnockdownResisted`): a bright ring of a shield's rim and the boots set
+ * firm, heard over the blow itself. Its Knockdown thud is not played.
+ */
+export interface ResistCue extends Placed {
+  readonly sound: 'Resist';
+  readonly fighter: number;
+}
+
 /** A body hit the floor: flat on its back in a Knockdown, or a fallen Fighter crumpling. */
 export interface BodyFallCue extends Placed {
   readonly sound: 'BodyFall';
@@ -328,6 +337,7 @@ export type SoundCue =
   | WhirlwindCryCue
   | WhirlwindTurnCue
   | HitCue
+  | ResistCue
   | ChamberCue
   | FeintCue
   | KickCue
@@ -416,8 +426,14 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     const f = fighter(i);
     return f && { x: f.position.x, y: f.y + CHEST, z: f.position.z };
   };
+  // Fighters who kept their feet this Tick: the blow that would have felled them sounds, but not as a Knockdown.
+  const resisted = new Set<number>();
+  for (const e of events) if (e.type === 'KnockdownResisted') resisted.add(e.fighter);
   for (const e of events) {
     switch (e.type) {
+      case 'KnockdownResisted':
+        cues.push({ sound: 'Resist', fighter: e.fighter, at: e.point });
+        break;
       case 'AttackPhase':
         if (e.phase === 'Release') cues.push({ sound: 'Swing', fighter: e.fighter, direction: e.direction, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
         break;
@@ -527,6 +543,11 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'DuelEnd', winner: e.winner });
         break;
     }
+  }
+  if (resisted.size > 0) {
+    const kept = cues.filter((c) => c.sound !== 'Knockdown' || !resisted.has(c.fighter));
+    cues.length = 0;
+    cues.push(...kept);
   }
   // (A state made up for the ears alone may carry no flights.)
   if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });

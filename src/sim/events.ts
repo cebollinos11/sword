@@ -77,7 +77,8 @@ export interface KickLandedEvent {
   readonly type: 'KickLanded';
   readonly attacker: number;
   readonly defender: number;
-  readonly outcome: 'Shove' | 'Knockdown';
+  /** `Resisted`: it would have been a Knockdown, but the defender kept its feet (`KnockdownResistedEvent`): the Knockdown's damage, no push. */
+  readonly outcome: 'Shove' | 'Knockdown' | 'Resisted';
   readonly zone: HitZone;
   /** World-space contact point. */
   readonly point: Vec3;
@@ -97,6 +98,19 @@ export interface ChainKnockdownEvent {
   /** World-space point where the two bodies met (between them, at the height of the struck Fighter's waist). */
   readonly point: Vec3;
   readonly damage: number;
+}
+
+/**
+ * A blow that would have knocked Fighter `fighter` down did not: it kept its feet, by the chance its `knockdownTaken` Mod gave it (Buckler Rim's). It
+ * follows the blow's own event (a Hit, a Block, a Kick, a Chain Knockdown or a Throwable's Hit) on the same Tick. The blow's damage is still dealt;
+ * there is no Knockdown and no push. A blade or Throwable Hit Staggers it as any Hit; a Block Break's Block holds; a Kick, a Chain Knockdown and a
+ * Block Break leave its Action alone (a Chain stops at it: its carrier knocks nobody else down).
+ */
+export interface KnockdownResistedEvent {
+  readonly type: 'KnockdownResisted';
+  readonly fighter: number;
+  /** World-space point of the blow. */
+  readonly point: Vec3;
 }
 
 /** A Throw entered Release: the Throwable left the thrower's hand and its count dropped by one. */
@@ -273,7 +287,7 @@ export interface DuelEndEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

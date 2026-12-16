@@ -47,6 +47,7 @@ describe('scaleEffects', () => {
     ['heavyDamage', 1.3, 1.45, 1.6],
     ['damageTaken', 0.9, 0.85, 0.8],
     ['blockImpactTaken', 0.7, 0.55, 0.4],
+    ['knockdownTaken', 0.5, 0.25, 0],
     ['walkSpeed', 1.2, 1.3, 1.4],
     ['windUp', 0.8, 0.7, 0.6],
     ['daggerDamage', 1.4, 1.6, 1.8],
@@ -75,12 +76,17 @@ describe('scaleEffects', () => {
     }
   });
 
+  it('floors a chance at 0 (Buckler Rim at a high enough multiplier is never knocked down)', () => {
+    expect(scaleEffects({ knockdownTaken: 0.5 }, 3).knockdownTaken).toBe(0);
+    expect(scaleEffects({ knockdownTaken: 0.4 }, 2).knockdownTaken).toBe(0);
+  });
+
   it('keeps a factor of exactly 1', () => {
     expect(scaleEffects({ damage: 1, damageTaken: 1 }, 2)).toEqual({ damage: 1, damageTaken: 1 });
   });
 
   it('is the identity at x1, bit for bit, and a new object', () => {
-    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, healOnClear: 0.15 };
+    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, healOnClear: 0.15 };
     const same = scaleEffects(effects, 1);
     expect(same).toEqual(effects);
     expect(same).not.toBe(effects);

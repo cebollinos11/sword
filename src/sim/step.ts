@@ -533,10 +533,10 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? [launchDagger(fighters[e.thrower]!, e.thrower, tick, tuning, fighters, arena)] : []));
   let flying = flight.daggers;
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
-  if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit, delve);
+  if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit, delve, state.rng.seed);
   if (fighting) {
     // Throwables land after blade and Kick contacts, against the post-contact Fighters; one that hit (unless it pierces) or was Blocked is spent.
-    const resolved = resolveDaggers(fighters, findDaggerContacts(flight.sweeps, fighters, tuning), flight.sweeps, tick, tuning, emit, delve);
+    const resolved = resolveDaggers(fighters, findDaggerContacts(flight.sweeps, fighters, tuning), flight.sweeps, tick, tuning, emit, delve, state.rng.seed);
     fighters = resolved.fighters;
     // `flight.daggers` holds a survivor for each sweep that did not end, in order.
     let survivor = 0;
@@ -549,7 +549,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     });
   }
   // A body knocked down and still pushed knocks down whoever it runs into (a Chain Knockdown), after every blow this Tick has landed.
-  if (fighting) fighters = resolveChainKnockdowns(state.fighters, fighters, tuning, emit, delve);
+  if (fighting) fighters = resolveChainKnockdowns(state.fighters, fighters, tuning, emit, delve, state.rng.seed);
   // Every blow landed or Blocked this Tick freezes its attacker and defender (Hit-stop), from next Tick on.
   if (fighting) fighters = applyHitStop(fighters, events, tuning);
   const daggers = [...flying, ...thrown];

@@ -1,6 +1,7 @@
 /**
  * How a blow reads on the struck Fighter's body: a hot flash over its whole body (a Hit) and a shudder of its drawn model along the
- * blow while Hit-stop holds it frozen (a Hit, a Block, a Block Break). Like the other impact effects it lives outside the Simulation and
+ * blow while Hit-stop holds it frozen (a Hit, a Block, a Block Break). A blow that would have knocked it down but did not (Buckler Rim's
+ * `KnockdownResisted`) flashes gold instead of white, and brighter, so its holder sees the Relic work. Like the other impact effects it lives outside the Simulation and
  * only listens to its events (ADR 0001): it never moves a Fighter, only where its model is drawn. Timed in Ticks from the blow, so a
  * replay or a rollback draws it the same; only the shudder's wobble runs on wall time, so it moves while the Fighter is frozen.
  */
@@ -13,6 +14,8 @@ interface Strike {
   readonly freeze: number;
   /** Peak body flash, 0..1+ (0: none, as for a Block). */
   readonly flash: number;
+  /** The flash is gold, not white: a Knockdown resisted. */
+  readonly gold?: boolean;
   /** Peak shudder, metres. */
   readonly shudder: number;
   /** Unit horizontal direction the blow travelled (the shudder's axis). */
@@ -23,14 +26,18 @@ interface Strike {
 /** The struck body's look this frame: how hot its flash is (0: none) and how far its model is drawn off its place. */
 export interface StrikeLook {
   readonly flash: number;
+  /** The flash is gold (a Knockdown resisted), not white. */
+  readonly gold: boolean;
   readonly offset: Vec3;
 }
 
-export const NO_STRIKE: StrikeLook = Object.freeze({ flash: 0, offset: Object.freeze({ x: 0, y: 0, z: 0 }) });
+export const NO_STRIKE: StrikeLook = Object.freeze({ flash: 0, gold: false, offset: Object.freeze({ x: 0, y: 0, z: 0 }) });
 
 /** Body flash at the peak of a Hit, and of a Heavy Blow (or a Block Break). */
 const HIT_FLASH = 0.3;
 const HEAVY_FLASH = 0.5;
+/** Body flash at the peak of a resisted Knockdown (gold): brighter than any blow's, so it reads. */
+const RESISTED_FLASH = 0.8;
 /** Shudder (m) at its start, for a Hit, a Heavy Blow (or a Block Break) and a Block. */
 const HIT_SHUDDER = 0.035;
 const HEAVY_SHUDDER = 0.06;
@@ -59,6 +66,10 @@ export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitSt
       const broken = e.broken === true;
       if (out.has(e.defender)) continue;
       out.set(e.defender, { tick, freeze: (broken ? stop?.heavy : stop?.block) ?? NO_FREEZE, flash: broken ? HEAVY_FLASH * 0.6 : 0, shudder: broken || e.heavy ? HEAVY_SHUDDER : BLOCK_SHUDDER, x: 0, z: 0 });
+    } else if (e.type === 'KnockdownResisted') {
+      // It follows its blow's event: the blow's strike turns gold. A blow that left none (a Kick, a Chain, a Throwable) gets one of its own.
+      const blow = out.get(e.fighter);
+      out.set(e.fighter, blow ? { ...blow, flash: RESISTED_FLASH, gold: true } : { tick, freeze: stop?.hit ?? NO_FREEZE, flash: RESISTED_FLASH, gold: true, shudder: HIT_SHUDDER, x: 0, z: 0 });
     }
   }
   return out;
@@ -82,7 +93,7 @@ export function strikeLook(s: Strike, tick: number, seconds: number): StrikeLook
   // A Block has no blow direction of its own: it rattles sideways and up a little instead.
   const blocky = s.x === 0 && s.z === 0;
   const offset = { x: blocky ? w : s.x * w, y: blocky ? w * 0.3 : 0, z: blocky ? 0 : s.z * w };
-  return flash <= 0 && ring <= 0 ? NO_STRIKE : { flash, offset };
+  return flash <= 0 && ring <= 0 ? NO_STRIKE : { flash, gold: s.gold === true, offset };
 }
 
 /**

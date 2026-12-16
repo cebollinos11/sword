@@ -33,7 +33,7 @@ import { parseDungeon, RANDOM_PICK, type DungeonTuning } from './dungeon';
 import { MAX_FLOOR_TROOPS, parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate } from './delver';
 export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, rarityPrefabs, regularPrefab, TROOP_RARITIES, type TroopRarity, type WarbandRow } from './delver';
 export { parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate };
-import { parseRelicEffects, parseRelics, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
+import { parseRelicEffects, parseRelics, RELIC_CHANCES, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
 import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
@@ -56,7 +56,7 @@ export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voic
 export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
-export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
+export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
 export { atLeast, carriedRarity, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
@@ -1405,9 +1405,11 @@ export function parseTuningData(raw: unknown): TuningData {
   const consumables = root.consumables === undefined ? [] : parseConsumables(root.consumables, relics.map((r) => r.name));
   const dungeon = parseDungeon(root.dungeon);
   // A Legendary Relic scales a good-below-1 factor (less damage taken) further down: it may never reach 0 (no item makes its holder take no damage).
+  // A chance (`RELIC_CHANCES`: Buckler Rim's `knockdownTaken`) may: it is floored at 0, never knocked down.
   const top = dungeon.loot.rarity.multipliers.Legendary;
   const checkScaledAbove0 = (owner: string, effects: RelicEffects) => {
     for (const key of RELIC_GOOD_LOW) {
+      if ((RELIC_CHANCES as readonly string[]).includes(key)) continue;
       const f = effects[key];
       if (f !== undefined && f < 1 && 1 - (1 - f) * top <= 0) throw new TuningDataError(`${owner}.${key} ${f} at Legendary (x${top}) would be ${1 - (1 - f) * top}: scaled, it must stay above 0`);
     }

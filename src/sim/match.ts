@@ -32,7 +32,7 @@ import { runPlayers, stairsTicksNeeded } from './party';
 import type { Dropped, Item } from './inventory';
 import { placeDrop, type DroppedItem, type PickupAt } from './pickups';
 import { isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
-import { SPARSE_MODS } from '../tuning';
+import { RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import { createRng } from './rng';
 import type { Placement } from './skeleton';
 import { createInitialState, step, teamPlacements } from './step';
@@ -496,7 +496,10 @@ function troopsOf(count: number, given: readonly (DuelTroop | null | undefined)[
 /** Throws unless `mods` name every Mod but the sparse Mods (each optional, as stored) with a finite number. */
 function checkMods(mods: StoredMods, what: string): void {
   if (!MODS_KEYS.every((k) => Number.isFinite(mods[k]) || ((SPARSE_MODS as readonly string[]).includes(k) && mods[k] === undefined))) throw new RangeError(`${what} must name every Mod (${MODS_KEYS.join(', ')}; ${SPARSE_MODS.join(', ')} may be left out)`);
-  for (const k of SPARSE_MODS) if (mods[k] !== undefined && !(mods[k]! > 0)) throw new RangeError(`${what}: ${k} must be above 0, got ${mods[k]}`);
+  for (const k of SPARSE_MODS) {
+    const chance = (RELIC_CHANCES as readonly string[]).includes(k);
+    if (mods[k] !== undefined && !(chance ? mods[k]! >= 0 && mods[k]! <= 1 : mods[k]! > 0)) throw new RangeError(`${what}: ${k} must be ${chance ? 'from 0 to 1' : 'above 0'}, got ${mods[k]}`);
+  }
 }
 
 /**

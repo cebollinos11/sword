@@ -13,6 +13,8 @@ const WORDS: Readonly<Record<RelicEffect, (n: number) => string>> = {
   heavyDamage: (n) => `${signed(n)} heavy blow damage`,
   damageTaken: (n) => `${signed(n)} damage taken`,
   blockImpactTaken: (n) => `${signed(n)} block impact taken`,
+  // A chance (`knockdownTaken`: how likely a blow that would knock its holder down does), read as the chance to keep its feet.
+  knockdownTaken: (n) => (n <= 0 ? 'never knocked down' : `${Math.round((1 - n) * 100)}% chance to resist a knockdown`),
   // Any Throwable's, not only the Throwing Daggers' (docs/plans/throwables.md, Decisions).
   daggerDamage: (n) => `${signed(n)} Throwable damage`,
   kickDamage: (n) => `${signed(n)} kick damage`,

@@ -31,7 +31,7 @@ function phases(states: readonly SimState[]) {
 
 describe('Slow: the Quirk, and its Mods', () => {
   it('is walkSpeed 0.7 and windUp 1.35, stored with the other Mods at their identity', () => {
-    const { kickPush: _push, ...identity } = NO_MODS;
+    const { kickPush: _push, knockdownTaken: _rim, ...identity } = NO_MODS;
     expect(SLOW).toEqual({ ...identity, walkSpeed: 0.7, windUp: 1.35 });
   });
 
