@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { deadlyGround, groundBelow } from './ground';
 import { loadTuningData, type TuningData } from '../tuning';
 import { arenaOf, createMatch, IDLE_INTENT, isArenaName, navMesh, stepMatch } from './index';
-import { duelRooms, roomArenaName, roomArenaOf } from './roomArena';
+import { duelRooms, roomArenaName, roomArenaOf, withEveryRoomDuel } from './roomArena';
 
 const tuning = loadTuningData();
 const rooms = duelRooms(tuning);
+/** Dev mode's Tuning Data: every drawn room offered as a Duel map, flagged or not. */
+const devTuning = withEveryRoomDuel(tuning);
 
 /** `tuning` with drawn room `name` no longer offered as a Duel map. */
 const unflagged = (name: string): TuningData => ({
@@ -18,8 +20,16 @@ describe('drawn rooms as Duel maps', () => {
     expect(rooms.map((r) => r.name)).toEqual(['anvil', 'aqueduct', 'bastion', 'brink', 'caldera', 'cascade', 'chasm', 'colonnade', 'colosseum', 'crossing', 'crucible', 'judgement', 'nave', 'rafters', 'spire', 'stones', 'summit', 'towers', 'well']);
   });
 
-  for (const room of rooms) {
+  it('offers every drawn room in dev mode, and changes nothing else', () => {
+    expect(duelRooms(devTuning).map((r) => r.name)).toEqual(tuning.delver.floor.drawnRooms.map((r) => r.name));
+    expect(devTuning.delver.floor.drawnRooms.filter((r) => r.duel).map((r) => r.name)).toEqual(tuning.delver.floor.drawnRooms.map((r) => r.name));
+    expect(duelRooms(tuning)).toEqual(rooms);
+  });
+
+  // Every drawn room, flagged or offered in dev mode only, must build as a Duel map.
+  for (const room of duelRooms(devTuning)) {
     const name = roomArenaName(room.name);
+    const tuning = devTuning;
     describe(name, () => {
       it('builds closed, with every jump Link, and the same Arena each time', () => {
         const built = roomArenaOf(tuning, name)!;

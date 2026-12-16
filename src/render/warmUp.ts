@@ -10,7 +10,7 @@
  * its shader again the next time that Body is promoted.
  *
  * A Body model's shader depends on its materials, not on its mesh: Lambert or metal, with a texture or not, one-sided or
- * two (`bodyMaterial`). So the models are stood in for by one small mesh per such material, made through `bodyMaterial` itself,
+ * two, a ghost's dithered see-through or not (`bodyMaterial`). So the models are stood in for by one small mesh per such material, made through `bodyMaterial` itself,
  * and no model need be loaded to warm up for it (a Match waits only for the models it draws). Render only.
  */
 import * as THREE from 'three';
@@ -84,14 +84,15 @@ export class ShaderWarmUp {
       const group = new THREE.Group();
       for (const metalness of [0, 1])
         for (const map of [null, texture])
-          for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
-            const from = new THREE.MeshStandardMaterial({ metalness, map, side });
-            const material = bodyMaterial(from, 0xffffff);
-            from.dispose();
-            bodyBloodShader(material, bodyBloodUniforms());
-            this.owned.push(material);
-            group.add(skinnedStandIn(box, material, this.owned));
-          }
+          for (const side of [THREE.FrontSide, THREE.DoubleSide])
+            for (const ghost of [false, true]) {
+              const from = new THREE.MeshStandardMaterial({ metalness, map, side });
+              const material = bodyMaterial(from, 0xffffff, ghost);
+              from.dispose();
+              bodyBloodShader(material, bodyBloodUniforms());
+              this.owned.push(material);
+              group.add(skinnedStandIn(box, material, this.owned));
+            }
       if (fade < 1) setDitherFade(group, fade);
       this.root.add(group);
     }

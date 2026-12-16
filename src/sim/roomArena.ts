@@ -54,6 +54,15 @@ export function duelRooms(tuning: Pick<TuningData, 'delver'>): readonly DrawnRoo
   return tuning.delver.floor.drawnRooms.filter((r) => r.duel);
 }
 
+/**
+ * Dev mode only (`?dev=1`, applied as the game loads its Tuning Data): `tuning` with every drawn room offered as a Duel map, flagged or not, so a
+ * room can be tried out in a Duel before it is flagged. A room that cannot be one (no safe spawns) still throws when picked.
+ */
+export function withEveryRoomDuel<T extends Pick<TuningData, 'delver'>>(tuning: T): T {
+  const floor = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...floor, drawnRooms: floor.drawnRooms.map((r) => (r.duel ? r : { ...r, duel: true as const })) } } };
+}
+
 /** The Duel room `name` names, or null: not a `room:` name, no such room, or one not offered as a Duel map. */
 export function duelRoomOf(tuning: Pick<TuningData, 'delver'>, name: string): DrawnRoom | null {
   const room = parseRoomArena(name);

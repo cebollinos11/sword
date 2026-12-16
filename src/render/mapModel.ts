@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { DraftMap } from '../map/compile';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { brushLook, groundOf, HAZARD_LOOKS, MAP_MODEL_ROOT, MATERIAL_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
-import { enclosureTop, type Brush, type EnclosureBrush, type MapSource, type RampBrush } from '../map/source';
+import { enclosureTop, isFree, isFreeRamp, rampHeight, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
 import type { Vec2 } from '../sim';
 import { stairCount, STEP_RISE, type WallSegment } from '../tuning';
 import { MeshBuckets } from './meshBuckets';
@@ -28,6 +28,8 @@ const THICKNESS = { wall: 0.6, rail: 0.22, face: 0.3 };
  * ceiling a head bumps (`ceilingAbove`) and the camera stops at (`CameraCollider`), so neither sinks into the slab.
  */
 export const DECK_SLAB = 0.45;
+/** Walls lower than this (balustrades) do not stop the camera: it looks over and through them (`CameraCollider`). */
+export const MIN_WALL_HEIGHT = 1.5;
 /** A Ramp's wedge, and a Block, reach this far (m) under the floor they stand on, as the compiler's faces do. */
 const BELOW = 1;
 /** How far (m) beyond the field's edge the ground runs on (into the haze). */
@@ -41,7 +43,7 @@ const BANK_PIECE = 0.5;
 const BANK_PROBE = 0.25;
 
 /** A Ramp's four corners at its heights: the foot's two (at `lo`) and the head's two (at `hi`), each pair in the same order along the slope's sides. */
-function rampCorners(r: RampBrush): { foot: [THREE.Vector3, THREE.Vector3]; head: [THREE.Vector3, THREE.Vector3] } {
+function rampCorners(r: RectRamp): { foot: [THREE.Vector3, THREE.Vector3]; head: [THREE.Vector3, THREE.Vector3] } {
   const { x0, z0, x1, z1 } = r.rect;
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   switch (r.up) {
@@ -59,8 +61,11 @@ function rampCorners(r: RampBrush): { foot: [THREE.Vector3, THREE.Vector3]; head
 /** The look of a floor's side: grass shows its dirt there; every other material is its own. */
 const sideLook = (look: MaterialLook): MaterialLook => (look === MATERIAL_LOOKS.grass ? MATERIAL_LOOKS.dirt : look);
 
-/** Whether the Wall `id` (owned by the Ramp `ramp`) is one step of its stepped skirt (`WALL_<ramp>_<side><n>`; its rail has no number). */
-const isSkirt = (id: string, ramp: string): boolean => new RegExp(`^WALL_${ramp}_[nesw]\\d+$`).test(id);
+/**
+ * Whether the Wall `id` (owned by the Ramp `ramp`) is one step of its stepped skirt or a face at its end (`WALL_<ramp>_<side><n>`, `f` off the
+ * axes, a free Ramp's skirt `k<n>`; its rail has no number): its wedge stands there.
+ */
+const isSkirt = (id: string, ramp: string): boolean => new RegExp(`^WALL_${ramp}_[neswfk]\\d+$`).test(id);
 
 /** Whether the Wall `id` is one of an Enclosure's sides (`WALL_<brush>_<side>d<n>`), not a face the compiler stood under a floor's edge. */
 const isEnclosureSide = (id: string): boolean => /_[nesw]d\d+$/.test(id);
@@ -86,6 +91,72 @@ const isSlab = (b: Brush, y: number): boolean => b.kind === 'deck' || (b.kind ==
  * and faces even a centimetre apart fight at range). A lip this small is not seen.
  */
 const DOORWAY_NUDGE = 0.02;
+
+/**
+ * The ends a polyline Rail's or Wall's leg `w` (`WALL_<brush>_<n>`) is drawn between, `thick` thick: each end that is a corner the
+ * polyline turns at (or the start of a closed one) carried on by the mitre's reach, `thick / 2 × tan(turn / 2)`, so the two legs' boxes
+ * close the outer corner. Render only, as `overLava`.
+ */
+export function mitred(b: RailBrush | WallBrush, w: WallSegment, thick: number): [Vec2, Vec2] {
+  const c = segmentCorners(b);
+  const n = Number(w.id.slice(w.id.lastIndexOf('_') + 1));
+  const closed = c[0]!.x === c[c.length - 1]!.x && c[0]!.z === c[c.length - 1]!.z;
+  const last = c.length - 1;
+  /** The corner before `k` and after it, round a closed polyline. */
+  const at = (k: number): Vec2 | null => (k >= 0 && k <= last ? c[k]! : !closed ? null : k < 0 ? c[last + k]! : c[k - last]!);
+  const reach = (p: Vec2 | null, q: Vec2, r: Vec2 | null): number => mitreReach(p, q, r, thick);
+  const p = c[n]!;
+  const q = c[n + 1]!;
+  const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+  const [ux, uz] = [(q.x - p.x) / len, (q.z - p.z) / len];
+  const back = reach(at(n - 1), p, q);
+  const on = reach(p, q, at(n + 2));
+  return [
+    { x: p.x - ux * back, z: p.z - uz * back },
+    { x: q.x + ux * on, z: q.z + uz * on },
+  ];
+}
+
+/** How far (m) a box `thick` thick on the line p → q is carried on past q so it closes the outer corner with one on q → r: `thick / 2 × tan(turn / 2)`. */
+function mitreReach(p: Vec2 | null, q: Vec2, r: Vec2 | null, thick: number): number {
+  if (!p || !r) return 0;
+  const [ux, uz, lu] = [q.x - p.x, q.z - p.z, Math.hypot(q.x - p.x, q.z - p.z)];
+  const [vx, vz, lv] = [r.x - q.x, r.z - q.z, Math.hypot(r.x - q.x, r.z - q.z)];
+  const cos = (ux * vx + uz * vz) / (lu * lv);
+  const sin = Math.abs(ux * vz - uz * vx) / (lu * lv);
+  // tan(turn / 2), held short of a hairpin.
+  return (thick / 2) * Math.min(2, sin / Math.max(1e-3, 1 + cos));
+}
+
+/**
+ * The ends a face `w` (a Platform's side, a raised floor's: free Brushes, Stage 3) is drawn between, `thick` thick: each end where another
+ * of its owner's faces (`faces`) starts or ends, off its line, carried on by the mitre's reach, so two meeting at a slanted corner (an
+ * octagon's) close it outside. Render only, as `mitred`.
+ */
+export function mitreFace(w: WallSegment, faces: readonly WallSegment[], thick: number): [Vec2, Vec2] {
+  const near = (p: Vec2, q: Vec2) => Math.abs(p.x - q.x) < LEVEL_EPS && Math.abs(p.z - q.z) < LEVEL_EPS;
+  const on = (end: Vec2, from: Vec2): number => {
+    let most = 0;
+    for (const o of faces) {
+      if (o === w) continue;
+      const far = near(o.a, end) ? o.b : near(o.b, end) ? o.a : null;
+      if (!far) continue;
+      // In line (the sine of the turn, so a short face of a small circle still turns): no mitre.
+      const cross = (end.x - from.x) * (far.z - end.z) - (end.z - from.z) * (far.x - end.x);
+      if (Math.abs(cross) < 1e-4 * Math.hypot(end.x - from.x, end.z - from.z) * Math.hypot(far.x - end.x, far.z - end.z)) continue;
+      most = Math.max(most, mitreReach(from, end, far, thick));
+    }
+    return most;
+  };
+  const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z) || 1;
+  const [ux, uz] = [(w.b.x - w.a.x) / len, (w.b.z - w.a.z) / len];
+  const back = on(w.a, w.b);
+  const ahead = on(w.b, w.a);
+  return [
+    { x: w.a.x - ux * back, z: w.a.z - uz * back },
+    { x: w.b.x + ux * ahead, z: w.b.z + uz * ahead },
+  ];
+}
 
 /** One box of a Wall as drawn: its line's ends and its heights. */
 interface WallPiece {
@@ -266,6 +337,12 @@ function wedgeBottom(draft: DraftMap, r: RampBrush, p: THREE.Vector3, q: THREE.V
  */
 export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet<string> = new Set()): THREE.Group {
   const buckets = new MeshBuckets();
+  // What the camera stops at (`cameraSolidsOf`), laid beside the meshes.
+  const solid = new MeshBuckets();
+  const both = {
+    polygon: (look: MaterialLook, points: readonly THREE.Vector3Like[]) => (buckets.polygon(look, points), solid.polygon(look, points)),
+    quad: (look: MaterialLook, a: THREE.Vector3Like, b: THREE.Vector3Like, c: THREE.Vector3Like, d: THREE.Vector3Like) => (buckets.quad(look, a, b, c, d), solid.quad(look, a, b, c, d)),
+  };
   const brushes = new Map<string, Brush>(source.brushes.filter((b) => !(b.kind === 'block' && hidden.has(b.id))).map((b) => [b.id, b]));
   const lookOf = (id: string) => {
     const b = brushes.get(id);
@@ -279,24 +356,24 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     const look = w.lava ? HAZARD_LOOKS.lava : w.water ? HAZARD_LOOKS.water : w.abyss ? HAZARD_LOOKS.abyss : lookOf(draft.surfaceBrush[i]!);
     const slab = !!owner && isSlab(owner, w.points[0]!.y);
     // A Ramp's slope is drawn as stairs below, not as a plane.
-    if (!(slab && w.roof) && owner?.kind !== 'ramp') buckets.polygon(look, w.points);
+    if (!(slab && w.roof) && owner?.kind !== 'ramp') both.polygon(look, w.points);
     if (!slab) return;
     if (w.roof) {
       // A roof: its slab stands over it, its underside (the ceiling seen from inside) on the Walk Surface itself.
       const over = w.points.map((p) => ({ x: p.x, y: p.y + DECK_SLAB, z: p.z }));
-      buckets.polygon(look, [...w.points].reverse());
-      buckets.polygon(look, over);
+      both.polygon(look, [...w.points].reverse());
+      both.polygon(look, over);
       w.points.forEach((p, k) => {
         const q = w.points[(k + 1) % w.points.length]!;
-        buckets.quad(look, over[k]!, over[(k + 1) % over.length]!, q, p);
+        both.quad(look, over[k]!, over[(k + 1) % over.length]!, q, p);
       });
       return;
     }
     const under = w.points.map((p) => ({ x: p.x, y: p.y - DECK_SLAB, z: p.z }));
-    buckets.polygon(look, [...under].reverse());
+    both.polygon(look, [...under].reverse());
     w.points.forEach((p, k) => {
       const q = w.points[(k + 1) % w.points.length]!;
-      buckets.quad(look, p, q, under[(k + 1) % under.length]!, under[k]!);
+      both.quad(look, p, q, under[(k + 1) % under.length]!, under[k]!);
     });
   });
 
@@ -321,7 +398,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
         const a = run.from / pieces;
         const b = run.to / pieces;
         const at = (t: number, y: number) => ({ x: p.x + (q.x - p.x) * t, y, z: p.z + (q.z - p.z) * t });
-        buckets.quad(look, at(a, p.y + (q.y - p.y) * a), at(b, p.y + (q.y - p.y) * b), at(b, run.down), at(a, run.down));
+        both.quad(look, at(a, p.y + (q.y - p.y) * a), at(b, p.y + (q.y - p.y) * b), at(b, run.down), at(a, run.down));
         run = null;
       };
       for (let n = 0; n < pieces; n++) {
@@ -357,13 +434,24 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   // Every Wall box as drawn, and each Block's sides, for the shade where they meet floor and ceiling.
   const shaded: ShadedWall[] = [];
   const hasLava = map.walk.some((w) => w.lava);
-  const wall = (look: MaterialLook, a: Vec2, b: Vec2, bottom: number, top: number, thick: number) => {
+  /** A Wall's box; `seeThrough`: one the camera looks through (a Rail, a low Wall). */
+  const wall = (look: MaterialLook, a: Vec2, b: Vec2, bottom: number, top: number, thick: number, seeThrough = false) => {
     // A Wall standing over lava is drawn down to it, in pieces (`overLava`).
     for (const p of (hasLava ? overLava(draft, a, b, bottom, top, thick) : null) ?? [{ a, b, bottom, top }]) {
       buckets.slab(look, p.a, p.b, p.bottom, p.top ?? top, thick);
+      if (!seeThrough) solid.slab(look, p.a, p.b, p.bottom, p.top ?? top, thick);
       shaded.push({ a: p.a, b: p.b, bottom: p.bottom, top: p.top ?? top, thick });
     }
   };
+  // Each Brush's Walls, for the mitre where a free Brush's faces meet (`mitreFace`).
+  const facesOf = new Map<string, WallSegment[]>();
+  const slantedFaces = new Set<string>();
+  map.walls.forEach((w, i) => {
+    if (w.a.x !== w.b.x && w.a.z !== w.b.z) slantedFaces.add(draft.wallBrush[i]!);
+    const list = facesOf.get(draft.wallBrush[i]!);
+    if (list) list.push(w);
+    else facesOf.set(draft.wallBrush[i]!, [w]);
+  });
   map.walls.forEach((w, i) => {
     const id = draft.wallBrush[i]!;
     const owner = brushes.get(id);
@@ -375,16 +463,31 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     const face = owner.kind === 'enclosure' && !isEnclosureSide(w.id);
     if (face && sides.some((e) => holds(e, w))) return;
     const drawn = face ? { ...w, top: w.top - DOORWAY_NUDGE } : w;
+    // The camera looks over and through a Rail and a low Wall (a balustrade), as it always has; a face of any height stops it.
+    const seeThrough = owner.kind === 'rail' || owner.kind === 'ramp' || (owner.kind === 'wall' && w.top - w.bottom < MIN_WALL_HEIGHT);
     if (owner.kind === 'ramp') {
       // A Ramp's rail stops just short of each end, where it meets a Hall's Wall at a sloped Passage's mouth (or a Deck's side at a Gallery's head).
       const len = Math.hypot(w.b.x - w.a.x, w.b.z - w.a.z) || 1;
       const [ux, uz] = [((w.b.x - w.a.x) / len) * DOORWAY_NUDGE, ((w.b.z - w.a.z) / len) * DOORWAY_NUDGE];
-      wall(lookOf(id), { x: w.a.x + ux, z: w.a.z + uz }, { x: w.b.x - ux, z: w.b.z - uz }, w.bottom, w.top, thick);
+      wall(lookOf(id), { x: w.a.x + ux, z: w.a.z + uz }, { x: w.b.x - ux, z: w.b.z - uz }, w.bottom, w.top, thick, seeThrough);
+      return;
+    }
+    if ((owner.kind === 'wall' || owner.kind === 'rail') && owner.via !== undefined) {
+      // A polyline's leg, lengthened at each corner it turns at so the outer corner closes.
+      const [a, b] = mitred(owner, w, thick);
+      wall(lookOf(id), a, b, w.bottom, w.top, thick, seeThrough);
+      return;
+    }
+    if (owner.kind !== 'wall' && owner.kind !== 'rail' && owner.kind !== 'enclosure' && (isFree(owner) || slantedFaces.has(id))) {
+      // A face of a free Brush, or of one with a face off the axes (a rect Platform a free Hole bites): mitred where it meets another of its
+      // owner's faces, both of the two at a corner, so it closes.
+      const [a, b] = mitreFace(w, facesOf.get(id) ?? [], thick);
+      wall(lookOf(id), a, b, w.bottom, w.top, thick, seeThrough);
       return;
     }
     const out = owner.kind === 'enclosure' ? outsideEnclosure(owner, drawn, source, thick) : null;
     if (out) for (const p of out) wall(lookOf(id), p.a, p.b, p.bottom, p.top, thick);
-    else wall(lookOf(id), drawn.a, drawn.b, drawn.bottom, drawn.top, thick);
+    else wall(lookOf(id), drawn.a, drawn.b, drawn.bottom, drawn.top, thick, seeThrough);
   });
 
   for (const b of source.brushes) {
@@ -395,6 +498,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       const { x0, z0, x1, z1 } = b.rect;
       const bottom = Math.min(-BELOW, source.levels[0]! - BELOW);
       buckets.box(look, x0, bottom, z0, x1, b.top, z1);
+      solid.box(look, x0, bottom, z0, x1, b.top, z1);
       const corners = [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x1, z: z1 }, { x: x0, z: z1 }];
       const centre = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
       corners.forEach((a, k) => shaded.push({ a, b: corners[(k + 1) % 4]!, bottom, top: b.top, thick: 0, centre }));
@@ -403,36 +507,50 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
     // A Ramp's wedge: each long side up to the slope, its head's end up to its top and its foot's end up to its foot, each from under the
     // floor beneath it (`wedgeBottom`): a Ramp whose foot stands over a lower floor (a level 1 to 2 Ramp in a room floored at 0) is solid
     // down to it, as the compiler's skirt and foot face are (which are not drawn: this wedge stands in their place).
-    const { foot, head } = rampCorners(b);
+    // Each slice (a rect Ramp is one) between its foot's two corners and its head's, each pair in the same order along its two sides.
+    const slices: { foot: [THREE.Vector3, THREE.Vector3]; head: [THREE.Vector3, THREE.Vector3] }[] = isFreeRamp(b)
+      ? b.left.slice(1).map((_, i) => {
+          const v = (p: { x: number; z: number }, y: number) => new THREE.Vector3(p.x, y, p.z);
+          const [y0, y1] = [rampHeight(b, i), rampHeight(b, i + 1)];
+          return { foot: [v(b.left[i]!, y0), v(b.right[i]!, y0)], head: [v(b.left[i + 1]!, y1), v(b.right[i + 1]!, y1)] };
+        })
+      : [rampCorners(b)];
     const down = (p: THREE.Vector3, y: number) => new THREE.Vector3(p.x, y, p.z);
-    // Drawn as stairs (the walk surface stays a slope for collision and pathing): each step's tread, its riser, and its side from the wedge's bottom.
-    const steps = stairCount(b.lo, b.hi, STEP_RISE);
-    const at = (k: 0 | 1, t: number, y: number) => new THREE.Vector3(foot[k].x + (head[k].x - foot[k].x) * t, y, foot[k].z + (head[k].z - foot[k].z) * t);
-    const yb = [0, 1].map((k) => wedgeBottom(draft, b, foot[k]!, head[k]!)) as [number, number];
-    const run = new THREE.Vector3().subVectors(head[0], foot[0]).setY(0).normalize();
-    const across = new THREE.Vector3().subVectors(foot[1], foot[0]).setY(0).normalize();
-    // A quad a-b-c-d, wound to face `n`.
+    // A quad a-b-c-d, wound to face `n`. The camera meets the stairs as drawn: a tread stands at most a riser (`STEP_RISE`, 0.25 m) over
+    // the slope, under where the camera's pivot is pulled down from (0.3 m over the feet, `placeThirdPersonCamera`).
     const facing = (a: THREE.Vector3, bb: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, n: THREE.Vector3) => {
       const normal = new THREE.Vector3().subVectors(bb, a).cross(new THREE.Vector3().subVectors(c, a));
-      if (normal.dot(n) >= 0) buckets.quad(look, a, bb, c, d);
-      else buckets.quad(look, d, c, bb, a);
+      if (normal.dot(n) >= 0) both.quad(look, a, bb, c, d);
+      else both.quad(look, d, c, bb, a);
     };
     const up = new THREE.Vector3(0, 1, 0);
-    for (let n = 0; n < steps; n++) {
-      const [t0, t1] = [n / steps, (n + 1) / steps];
-      const top = b.lo + ((n + 1) / steps) * (b.hi - b.lo);
-      const prev = b.lo + (n / steps) * (b.hi - b.lo);
-      facing(at(0, t0, top), at(1, t0, top), at(1, t1, top), at(0, t1, top), up);
-      facing(at(0, t0, prev), at(1, t0, prev), at(1, t0, top), at(0, t0, top), run.clone().negate());
-      for (const k of [0, 1] as const) {
-        const out = across.clone().multiplyScalar(k === 0 ? -1 : 1);
-        facing(at(k, t0, yb[k]), at(k, t1, yb[k]), at(k, t1, top), at(k, t0, top), out);
+    slices.forEach(({ foot, head }) => {
+      const [lo, hi] = [foot[0].y, head[0].y];
+      // Drawn as stairs (the walk surface stays a slope for collision and pathing): each step's tread, its riser, and its side from the wedge's bottom.
+      const steps = stairCount(lo, hi, STEP_RISE);
+      const at = (k: 0 | 1, t: number, y: number) => new THREE.Vector3(foot[k].x + (head[k].x - foot[k].x) * t, y, foot[k].z + (head[k].z - foot[k].z) * t);
+      const yb = [0, 1].map((k) => wedgeBottom(draft, b, foot[k]!, head[k]!)) as [number, number];
+      const run = new THREE.Vector3().subVectors(head[0], foot[0]).add(new THREE.Vector3().subVectors(head[1], foot[1])).setY(0).normalize();
+      for (let n = 0; n < steps; n++) {
+        const [t0, t1] = [n / steps, (n + 1) / steps];
+        const top = lo + ((n + 1) / steps) * (hi - lo);
+        const prev = lo + (n / steps) * (hi - lo);
+        facing(at(0, t0, top), at(1, t0, top), at(1, t1, top), at(0, t1, top), up);
+        facing(at(0, t0, prev), at(1, t0, prev), at(1, t0, top), at(0, t0, top), run.clone().negate());
+        for (const k of [0, 1] as const) {
+          // Out of the slice across its side k: away from the other side.
+          const o = k === 0 ? 1 : 0;
+          const out = new THREE.Vector3().subVectors(at(k, (t0 + t1) / 2, 0), at(o, (t0 + t1) / 2, 0)).setY(0).normalize();
+          facing(at(k, t0, yb[k]), at(k, t1, yb[k]), at(k, t1, top), at(k, t0, top), out);
+        }
       }
-    }
+    });
+    const { head } = slices[slices.length - 1]!;
+    const { foot } = slices[0]!;
     const yh = wedgeBottom(draft, b, head[0], head[1]);
-    buckets.quad(look, down(head[0], yh), down(head[1], yh), head[1], head[0]);
+    both.quad(look, down(head[0], yh), down(head[1], yh), head[1], head[0]);
     const yf = wedgeBottom(draft, b, foot[1], foot[0]);
-    buckets.quad(look, down(foot[1], yf), down(foot[0], yf), foot[0], foot[1]);
+    both.quad(look, down(foot[1], yf), down(foot[0], yf), foot[0], foot[1]);
   }
 
   // The ground beyond the field: four strips round it at the ground's height (the first Floor's; else the lowest walkable floor's), in its material.
@@ -473,8 +591,19 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   );
   root.add(...buckets.meshes(), ...(shade ? [shade] : []), ...lights);
   root.userData = { sky: source.look?.sky ?? 'dusk' };
+  solidsOf.set(root, solid.positions());
   return root;
 }
+
+/** Kept off the model's `userData`, which a `.glb` export would write out. */
+const solidsOf = new WeakMap<THREE.Object3D, Float32Array>();
+
+/**
+ * What the camera stops at in a model `mapModel` made (by its root): every face as drawn (floors, slabs, banks, Wall boxes, Blocks, Ramps'
+ * stairs and wedges), less what it looks through (Rails, a Ramp's rail, Walls under `MIN_WALL_HEIGHT`) and what is not a solid (props,
+ * the seam shade, the ground beyond the field). Corners, 9 numbers a triangle. Undefined for any other model (one read from a `.glb`).
+ */
+export const cameraSolidsOf = (model: THREE.Object3D): Float32Array | undefined => solidsOf.get(model);
 
 /** The model as a `.glb` file (binary glTF), what Save writes to `public/models/arenas/battle_<map>.glb`. */
 export async function exportMapModel(model: THREE.Object3D): Promise<ArrayBuffer> {

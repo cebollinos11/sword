@@ -1,4 +1,5 @@
 import { devMode } from './devMode';
+import { withEveryRoomDuel } from './sim/roomArena';
 import { loadTuningData, TuningDataError, type TuningData } from './tuning';
 
 /**
@@ -25,7 +26,9 @@ function showError(title: string, message: string): void {
 
 function load(): TuningData | undefined {
   try {
-    return loadTuningData();
+    const tuning = loadTuningData();
+    // Dev mode: every drawn room is offered as a Duel map (`room:<name>`), flagged `"duel"` or not, to try new rooms out as a Player.
+    return devMode() ? withEveryRoomDuel(tuning) : tuning;
   } catch (e) {
     if (e instanceof TuningDataError) {
       showError('Invalid Tuning Data', `${e.message}\n\nFix the JSON under data/ and reload.`);

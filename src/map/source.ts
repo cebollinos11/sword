@@ -11,11 +11,16 @@
  *  - **Hole**: takes away the floor at one level (`y`) that the Brushes before it laid there; a Hole at a Platform's top takes the Platform
  *    away there (a doorway, a corridor cut into it).
  *  - **Hazard**: deadly floor (`lava`, `water` or `abyss`) at a height, in place of the floor the Brushes before it laid at that height.
- *  - **Rail** and **Wall**: a segment with a bottom and a top (a Rail stands `height` over the floor `y`).
+ *  - **Rail** and **Wall**: a segment with a bottom and a top (a Rail stands `height` over the floor `y`), or a polyline: its ends `a` and
+ *    `b` and the corners between them, `via` (free Brushes, docs/plans/free-brushes.md, Stage 1). Its corners lie on `VERTEX_STEP`.
  *  - **Block**: the one-level solid box of `blocks` (a wall or a tower Soldiers are pushed out of); never under a Deck.
  *  - **Enclosure**: a room: a rectangle of floor at `y`, a walkable roof at the next level up (its ceiling), and a Wall round each side from
  *    floor to ceiling, with a doorway centred in each side `doors` names (its width, m). Two Enclosures edge to edge share one Wall, and a
  *    doorway in either opens through it; an Enclosure with two opposite doorways is a corridor.
+ *
+ * Free Brushes, Stage 2 (docs/plans/free-brushes.md): a Floor, Deck, Hazard or Hole (and a Platform, Stage 3) may carry `outline` in place
+ * of `rect`, a convex polygon whose corners lie on `VERTEX_STEP`; the parsed Brush keeps `rect` too, the outline's bounds, which the file leaves out.
+ * Stage 4: a Ramp may carry `left` and `right` in place of `rect`, `up` and `rails` (`FreeRamp`): a strip of slices, rotated or curved.
  *
  * Stage 5, the look (render-only: none of it reaches the compiled map, nor the Tuning Data hash): each Brush that lays a floor or stands a
  * Wall may name a `material` from the Map Editor's palette (`MAP_MATERIALS`; absent, its kind's own, `look.ts`), and the optional `look`
@@ -31,6 +36,7 @@
  * edges exactly; every height a Brush stands at is one of the source's `levels`. Directions are the compass of the maps: north is +z
  * (toward Team 1), east +x.
  */
+import { STEP_RISE } from '../tuning/arena';
 import { checkSites, MAX_MAP_NAME, parseMapLobby, type BattleMapLobby } from '../tuning/battle';
 import { array, finiteNumber, nonEmptyString, positiveNumber, record, TuningDataError } from '../tuning/validate';
 
@@ -106,20 +112,30 @@ interface BrushBase {
 }
 export interface FloorBrush extends BrushBase {
   readonly kind: 'floor';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
 }
 export interface DeckBrush extends BrushBase {
   readonly kind: 'deck';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
 }
 export interface PlatformBrush extends BrushBase {
   readonly kind: 'platform';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 3): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly top: number;
 }
-export interface RampBrush extends BrushBase {
+/** A Ramp on the grid: a rectangle sloped toward its `up` side. */
+export interface RectRamp extends BrushBase {
   readonly kind: 'ramp';
   readonly rect: Rect;
   readonly lo: number;
@@ -128,15 +144,41 @@ export interface RampBrush extends BrushBase {
   readonly up: Side;
   /** Its long sides that carry a rail (from below its foot to `RAIL` over its top); the others get a stepped skirt. */
   readonly rails: readonly Side[];
+  readonly left?: undefined;
+  readonly right?: undefined;
 }
+/**
+ * A free Ramp (free Brushes, Stage 4): a strip of slices. `left` and `right` are its sides' corners from its foot to its head (seen walking
+ * up), as many each; slice i is the quad left[i], right[i], right[i+1], left[i+1], anticlockwise, and corner pair i stands at
+ * lo + (hi - lo) × i / n. One slice is a rotated Ramp, many a curved one. Its open sides get stepped skirts: it carries no rails.
+ */
+export interface FreeRamp extends BrushBase {
+  readonly kind: 'ramp';
+  /** Its corners' bounds (the file leaves it out). */
+  readonly rect: Rect;
+  readonly lo: number;
+  readonly hi: number;
+  readonly left: readonly GroundPoint[];
+  readonly right: readonly GroundPoint[];
+  /** Always empty. */
+  readonly rails: readonly Side[];
+  readonly up?: undefined;
+}
+export type RampBrush = RectRamp | FreeRamp;
 export interface HoleBrush extends BrushBase {
   readonly kind: 'hole';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
 }
 export interface HazardBrush extends BrushBase {
   readonly kind: 'hazard';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 2): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   readonly y: number;
   readonly hazard: HazardKind;
 }
@@ -144,6 +186,8 @@ export interface RailBrush extends BrushBase {
   readonly kind: 'rail';
   readonly a: GroundPoint;
   readonly b: GroundPoint;
+  /** A polyline's corners between `a` and `b`, in order (absent: the segment `a` to `b`). */
+  readonly via?: readonly GroundPoint[];
   /** The floor it stands on. */
   readonly y: number;
   /** How high it stands over that floor (m). */
@@ -153,6 +197,8 @@ export interface WallBrush extends BrushBase {
   readonly kind: 'wall';
   readonly a: GroundPoint;
   readonly b: GroundPoint;
+  /** A polyline's corners between `a` and `b`, in order (absent: the segment `a` to `b`). */
+  readonly via?: readonly GroundPoint[];
   readonly bottom: number;
   readonly top: number;
 }
@@ -188,6 +234,17 @@ export function enclosureTop(b: Pick<EnclosureBrush, 'y' | 'top'>, levels: reado
   if (b.top !== undefined) return b.top;
   const above = levels.find((v) => v > b.y);
   return above === undefined ? null : above;
+}
+
+/**
+ * The Enclosure a Block or Platform stands in to its ceiling (a Hall's pillar or solid notch): the first whose rect holds `b`'s and whose ceiling is
+ * `b`'s top. A Block there stands on its floor with the roof kept over it; a Platform there (a free pillar, free Brushes Stage 6) lays its top as that roof.
+ */
+export function ceilingRoom(brushes: readonly Brush[], levels: readonly number[], b: { readonly rect: Rect; readonly top: number }): EnclosureBrush | undefined {
+  const eps = 1e-9;
+  return brushes.find(
+    (e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + eps && e.rect.z0 <= b.rect.z0 + eps && e.rect.x1 >= b.rect.x1 - eps && e.rect.z1 >= b.rect.z1 - eps && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= eps,
+  ) as EnclosureBrush | undefined;
 }
 
 /** A Rail's height over its floor when the source leaves it out (m), and a Ramp's rail over its top. */
@@ -234,6 +291,213 @@ export interface MapSource {
   readonly mirror?: true;
   /** Stage 6: the map's navmesh builds shortcut jump Links only (`ArenaGeometry.jumpLinks`): the Delver's Floors. */
   readonly shortcuts?: true;
+}
+
+/**
+ * The fine step (m) a free Brush's corners lie on (docs/plans/free-brushes.md): a Wall's and a Rail's, every one of them. 1/16 m is exact in
+ * binary, so corners stay exact numbers as the grid's do; a corner on the grid's step lies on it too. The Simulation never sees a grid, so the
+ * step costs nothing at run time.
+ */
+export const VERTEX_STEP = 0.0625;
+
+/** A Rail's or Wall's corners in order: `a`, its `via`, `b`. */
+export const segmentCorners = (b: RailBrush | WallBrush): GroundPoint[] => [b.a, ...(b.via ?? []), b.b];
+
+/** A Rail's or Wall's bounding rectangle (it may be flat: a segment along an axis). */
+export function segmentBounds(b: RailBrush | WallBrush): Rect {
+  const c = segmentCorners(b);
+  const xs = c.map((p) => p.x);
+  const zs = c.map((p) => p.z);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+}
+
+/** A Rail or Wall run the other way: `b` to `a` (it stands the same Walls). */
+export function reversedSegment<B extends RailBrush | WallBrush>(b: B): B {
+  return b.via === undefined ? { ...b, a: b.b, b: b.a } : { ...b, a: b.b, b: b.a, via: [...b.via].reverse() };
+}
+
+/** A Rail or Wall through `corners` (at least two): its ends and, with more than two, its `via`. */
+export function withCorners<B extends RailBrush | WallBrush>(b: B, corners: readonly GroundPoint[]): B {
+  const { via: _via, ...rest } = b;
+  const ends = { ...rest, a: corners[0]!, b: corners[corners.length - 1]! } as B;
+  return corners.length > 2 ? { ...ends, via: corners.slice(1, -1) } : ends;
+}
+
+/** The most corners an outline has (free Brushes, Stage 2): the unit-circle table's largest. */
+export const OUTLINE_CAP = 24;
+
+/** The Brushes that may be free (carry an `outline`): a Floor, Deck, Hazard or Hole (Stage 2), a Platform (Stage 3). */
+export type OutlineBrush = FloorBrush | DeckBrush | HazardBrush | HoleBrush | PlatformBrush;
+export const OUTLINE_KINDS: readonly BrushKind[] = ['floor', 'deck', 'hazard', 'hole', 'platform'];
+
+/** Whether `b` is a free Brush shaped by an outline. */
+export const isFree = (b: Brush): b is OutlineBrush & { readonly outline: readonly GroundPoint[] } => (b as { outline?: unknown }).outline !== undefined;
+
+/** The bounding rectangle of `corners`. */
+export function cornersBounds(corners: readonly GroundPoint[]): Rect {
+  const xs = corners.map((p) => p.x);
+  const zs = corners.map((p) => p.z);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+}
+
+/**
+ * `corners` as an outline is stored: anticlockwise (its signed area positive, as `pieces.ts` winds), from its corner of least z (then least
+ * x), so one shape is written one way whatever corner it was drawn from (twins compare equal).
+ */
+export function normalOutline(corners: readonly GroundPoint[]): GroundPoint[] {
+  let a = 0;
+  for (let i = 0; i < corners.length; i++) {
+    const q = corners[(i + 1) % corners.length]!;
+    a += corners[i]!.x * q.z - q.x * corners[i]!.z;
+  }
+  const c = a < 0 ? [...corners].reverse() : [...corners];
+  let s = 0;
+  c.forEach((p, k) => {
+    if (p.z < c[s]!.z || (p.z === c[s]!.z && p.x < c[s]!.x)) s = k;
+  });
+  return [...c.slice(s), ...c.slice(0, s)];
+}
+
+/** Why `corners` is no outline (null when it is one): fewer than 3, a corner on another, or not strictly convex (a corner that does not turn, or turns the other way, or a crossed shape). */
+export function outlineFault(corners: readonly GroundPoint[]): string | null {
+  const n = corners.length;
+  if (n < 3) return 'an outline has at least 3 corners';
+  if (n > OUTLINE_CAP) return `an outline has at most ${OUTLINE_CAP} corners`;
+  const c = normalOutline(corners);
+  // Every other corner strictly on the left of each edge: convex, simple and with no three corners in a line.
+  for (let i = 0; i < n; i++) {
+    const a = c[i]!;
+    const b = c[(i + 1) % n]!;
+    if (a.x === b.x && a.z === b.z) return `corners ${i} and ${(i + 1) % n} are the same point`;
+    for (let k = 0; k < n; k++) {
+      if (k === i || k === (i + 1) % n) continue;
+      const v = c[k]!;
+      if ((b.x - a.x) * (v.z - a.z) - (b.z - a.z) * (v.x - a.x) <= 0) return 'an outline must be convex, every corner turning (no three corners in a line)';
+    }
+  }
+  return null;
+}
+
+/** `b` shaped by `corners` (stored as `normalOutline`), its `rect` their bounds. */
+export function withOutline<B extends OutlineBrush>(b: B, corners: readonly GroundPoint[]): B {
+  const outline = normalOutline(corners);
+  return { ...b, rect: cornersBounds(outline), outline };
+}
+
+/** A Brush's shape seen from above as a polygon, anticlockwise: its outline, or its rectangle's corners from the south-west. */
+export function brushPolygon(b: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }): GroundPoint[] {
+  if (b.outline !== undefined) return [...b.outline];
+  const { x0, z0, x1, z1 } = b.rect;
+  return [
+    { x: x0, z: z0 },
+    { x: x1, z: z0 },
+    { x: x1, z: z1 },
+    { x: x0, z: z1 },
+  ];
+}
+
+/** `b` moved by (dx, dz): a rect, a segment's corners, an outline's or a free Ramp's. */
+export function shiftBrush(b: Brush, dx: number, dz: number): Brush {
+  const move = (p: GroundPoint) => ({ x: p.x + dx, z: p.z + dz });
+  if (b.kind === 'rail' || b.kind === 'wall') return b.via === undefined ? { ...b, a: move(b.a), b: move(b.b) } : { ...b, a: move(b.a), b: move(b.b), via: b.via.map(move) };
+  if (isFree(b)) return withOutline(b, b.outline.map(move));
+  if (isFreeRamp(b)) return withStrip(b, b.left.map(move), b.right.map(move));
+  return { ...b, rect: { x0: b.rect.x0 + dx, z0: b.rect.z0 + dz, x1: b.rect.x1 + dx, z1: b.rect.z1 + dz } } as Brush;
+}
+
+/** The most slices a free Ramp has (Stage 4): a full turn at 22.5° a slice. */
+export const RAMP_SLICE_CAP = 16;
+/** How far (m) a slice of a free Ramp whose head is not parallel to its foot may rise: one step of its stairs (`STEP_RISE`), so its two triangles are one tread. */
+export const TWISTED_RISE = STEP_RISE;
+
+/** Whether `b` is a free Ramp (a strip of slices). */
+export const isFreeRamp = (b: Brush): b is FreeRamp => b.kind === 'ramp' && b.left !== undefined;
+
+/** A free Ramp's slices, each anticlockwise: left[i], right[i], right[i+1], left[i+1]. */
+export function rampSlices(r: Pick<FreeRamp, 'left' | 'right'>): GroundPoint[][] {
+  return r.left.slice(1).map((l, i) => [r.left[i]!, r.right[i]!, r.right[i + 1]!, l]);
+}
+
+/** The height of a free Ramp's corner pair i (of n + 1). */
+export const rampHeight = (r: Pick<FreeRamp, 'lo' | 'hi' | 'left'>, i: number): number => {
+  const n = r.left.length - 1;
+  return i === 0 ? r.lo : i === n ? r.hi : r.lo + ((r.hi - r.lo) * i) / n;
+};
+
+/** Whether slice i's head is parallel to its foot (the slice is one planar quad), exactly: corners on the vertex step multiply exactly. */
+export function sliceParallel(r: Pick<FreeRamp, 'left' | 'right'>, i: number): boolean {
+  const [a, b, c, d] = [r.left[i]!, r.right[i]!, r.right[i + 1]!, r.left[i + 1]!];
+  return (b.x - a.x) * (c.z - d.z) - (b.z - a.z) * (c.x - d.x) === 0;
+}
+
+/** A rect Ramp's sides as a strip of one slice: its foot's corners and its head's, left and right as seen walking up. */
+export function rectStrip(r: RectRamp): { left: GroundPoint[]; right: GroundPoint[] } {
+  const { x0, z0, x1, z1 } = r.rect;
+  const p = (x: number, z: number) => ({ x, z });
+  switch (r.up) {
+    case 'n':
+      return { left: [p(x0, z0), p(x0, z1)], right: [p(x1, z0), p(x1, z1)] };
+    case 's':
+      return { left: [p(x1, z1), p(x1, z0)], right: [p(x0, z1), p(x0, z0)] };
+    case 'e':
+      return { left: [p(x0, z1), p(x1, z1)], right: [p(x0, z0), p(x1, z0)] };
+    case 'w':
+      return { left: [p(x1, z0), p(x0, z0)], right: [p(x1, z1), p(x0, z1)] };
+  }
+}
+
+/** `r` with the strip `left`, `right`, its `rect` their bounds. */
+export function withStrip(r: RampBrush, left: readonly GroundPoint[], right: readonly GroundPoint[]): FreeRamp {
+  const { up: _up, rect: _rect, ...rest } = r;
+  return { ...rest, kind: 'ramp', rect: cornersBounds([...left, ...right]), left: [...left], right: [...right], rails: [] };
+}
+
+/**
+ * Why `left`, `right` (from `lo` to `hi`) make no free Ramp (null when they do), and the two sides in the order a Ramp keeps them (swapped
+ * when every slice winds clockwise). Each slice strictly convex and anticlockwise, no two overlapping, a twisted slice rising one step.
+ */
+export function stripFault(left: readonly GroundPoint[], right: readonly GroundPoint[], lo: number, hi: number): { fault: string } | { left: GroundPoint[]; right: GroundPoint[] } {
+  if (left.length !== right.length) return { fault: 'left and right must hold as many corners each' };
+  const n = left.length - 1;
+  if (n < 1) return { fault: 'a free Ramp has at least 2 corners a side (one slice)' };
+  if (n > RAMP_SLICE_CAP) return { fault: `a free Ramp has at most ${RAMP_SLICE_CAP} slices (${RAMP_SLICE_CAP + 1} corners a side)` };
+  const area = (p: readonly GroundPoint[]) => p.reduce((t, v, k) => t + v.x * p[(k + 1) % p.length]!.z - p[(k + 1) % p.length]!.x * v.z, 0);
+  let [l, r] = [[...left], [...right]];
+  if (area(rampSlices({ left: l, right: r })[0]!) < 0) [l, r] = [r, l];
+  const slices = rampSlices({ left: l, right: r });
+  for (let i = 0; i < n; i++) {
+    const q = slices[i]!;
+    for (let k = 0; k < 4; k++) {
+      const a = q[k]!;
+      const b = q[(k + 1) % 4]!;
+      if (a.x === b.x && a.z === b.z) return { fault: `slice ${i} has two corners on one point` };
+      for (let m = 0; m < 4; m++) {
+        if (m === k || m === (k + 1) % 4) continue;
+        const v = q[m]!;
+        if ((b.x - a.x) * (v.z - a.z) - (b.z - a.z) * (v.x - a.x) <= 0) return { fault: `slice ${i} must be convex and wind as slice 0 does (left and right each side of it, no three corners in a line)` };
+      }
+    }
+    if (!sliceParallel({ left: l, right: r }, i) && (hi - lo) / n > TWISTED_RISE + 1e-9)
+      return { fault: `slice ${i}'s head is not parallel to its foot, so it rises at most ${TWISTED_RISE} m (one step): give the Ramp more slices` };
+  }
+  // No two slices overlap seen from above (neighbours share an edge, on opposite sides of it, as both wind anticlockwise).
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (convexOverlap(slices[i]!, slices[j]!)) return { fault: `slices ${i} and ${j} overlap seen from above` };
+      // Two slices that are not neighbours meeting along an edge: a full turn's head on its foot, which no floor at its foot could reach.
+      if (slices[i]!.filter((u) => slices[j]!.some((v) => u.x === v.x && u.z === v.z)).length >= 2) return { fault: `slices ${i} and ${j} meet along an edge (a full turn's head on its foot): turn it less` };
+    }
+  return { left: l, right: r };
+}
+
+/** Whether two convex anticlockwise polygons overlap with some area (touching along an edge or at a corner is not overlap): no edge of either separates them. */
+function convexOverlap(p: readonly GroundPoint[], q: readonly GroundPoint[]): boolean {
+  const separates = (a: readonly GroundPoint[], b: readonly GroundPoint[]) =>
+    a.some((u, k) => {
+      const v = a[(k + 1) % a.length]!;
+      return b.every((w) => (v.x - u.x) * (w.z - u.z) - (v.z - u.z) * (w.x - u.x) <= 1e-9);
+    });
+  return !separates(p, q) && !separates(q, p);
 }
 
 /** Brush ids: letters, digits and `-`. No `_`, which the compiled ids put between a Brush's id and the rest, so none can collide. */
@@ -311,24 +575,53 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
   const at = `${where} (${id})`;
   const rect = () => parseRect(o.rect, `${at}.rect`, step, half);
   const lv = (key: string) => level(finiteNumber(o, key, at), `${at}.${key}`);
+  /** A Floor's, Deck's, Hazard's, Hole's or Platform's shape: its `rect`, or its `outline` (free Brushes, Stages 2 and 3) and the bounds of it. */
+  const area = (): { rect: Rect; outline?: GroundPoint[] } => {
+    if (o.outline === undefined) return { rect: rect() };
+    const corners = array(o.outline, `${at}.outline`).map((p, k) => parsePoint(p, `${at}.outline[${k}]`, VERTEX_STEP, half));
+    const fault = outlineFault(corners);
+    if (fault) throw new TuningDataError(`${at}.outline: ${fault}`);
+    const outline = normalOutline(corners);
+    const bounds = cornersBounds(outline);
+    // A parsed source parses again: its `rect` is the outline's bounds, which it may carry.
+    if (o.rect !== undefined) {
+      const r = record(o.rect, `${at}.rect`);
+      if (r.x0 !== bounds.x0 || r.z0 !== bounds.z0 || r.x1 !== bounds.x1 || r.z1 !== bounds.z1) throw new TuningDataError(`${at}: a Brush with an outline has no rect of its own (leave rect out)`);
+    }
+    return { rect: bounds, outline };
+  };
   switch (o.kind) {
     case 'floor':
     case 'deck':
     case 'hole':
-      return { kind: o.kind, id, rect: rect(), y: lv('y') };
+      return { kind: o.kind, id, ...area(), y: lv('y') };
     case 'platform':
-    case 'block': {
-      const top = o.kind === 'platform' ? lv('top') : positiveNumber(o, 'top', at);
-      return { kind: o.kind, id, rect: rect(), top };
-    }
+      return { kind: 'platform', id, ...area(), top: lv('top') };
+    case 'block':
+      return { kind: 'block', id, rect: rect(), top: positiveNumber(o, 'top', at) };
     case 'hazard': {
       if (o.hazard !== 'lava' && o.hazard !== 'water' && o.hazard !== 'abyss') throw new TuningDataError(`${at}.hazard must be lava, water or abyss, got ${JSON.stringify(o.hazard)}`);
-      return { kind: 'hazard', id, rect: rect(), y: lv('y'), hazard: o.hazard };
+      return { kind: 'hazard', id, ...area(), y: lv('y'), hazard: o.hazard };
     }
     case 'ramp': {
       const lo = lv('lo');
       const hi = lv('hi');
       if (hi <= lo) throw new TuningDataError(`${at}.hi must be above its lo`);
+      if (o.left !== undefined || o.right !== undefined) {
+        // A free Ramp (Stage 4): its two sides' corners, on the vertex step.
+        const side = (key: 'left' | 'right') => array(o[key], `${at}.${key}`).map((p, k) => parsePoint(p, `${at}.${key}[${k}]`, VERTEX_STEP, half));
+        const [left, right] = [side('left'), side('right')];
+        if (o.up !== undefined) throw new TuningDataError(`${at}: a free Ramp (left and right) has no up: it rises from its first corners to its last`);
+        if (o.rails !== undefined && array(o.rails, `${at}.rails`).length > 0) throw new TuningDataError(`${at}: a free Ramp has no rails (its open sides get skirts)`);
+        const strip = stripFault(left, right, lo, hi);
+        if ('fault' in strip) throw new TuningDataError(`${at}: ${strip.fault}`);
+        const bounds = cornersBounds([...strip.left, ...strip.right]);
+        if (o.rect !== undefined) {
+          const r = record(o.rect, `${at}.rect`);
+          if (r.x0 !== bounds.x0 || r.z0 !== bounds.z0 || r.x1 !== bounds.x1 || r.z1 !== bounds.z1) throw new TuningDataError(`${at}: a free Ramp has no rect of its own (leave rect out)`);
+        }
+        return { kind: 'ramp', id, rect: bounds, lo, hi, left: strip.left, right: strip.right, rails: [] };
+      }
       const up = side(o.up, `${at}.up`);
       const rails = array(o.rails ?? [], `${at}.rails`).map((r, k) => side(r, `${at}.rails[${k}]`));
       const along = up === 'n' || up === 's' ? ['e', 'w'] : ['n', 's'];
@@ -339,14 +632,22 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
     }
     case 'rail':
     case 'wall': {
-      const a = parsePoint(o.a, `${at}.a`, step, half);
-      const b = parsePoint(o.b, `${at}.b`, step, half);
-      if (a.x === b.x && a.z === b.z) throw new TuningDataError(`${at}: a and b must be different points`);
-      if (o.kind === 'rail') return { kind: 'rail', id, a, b, y: lv('y'), height: o.height === undefined ? RAIL : positiveNumber(o, 'height', at) };
+      // Every corner on the vertex step (one on the grid's step is on it too): free Brushes, Stage 1.
+      const a = parsePoint(o.a, `${at}.a`, VERTEX_STEP, half);
+      const b = parsePoint(o.b, `${at}.b`, VERTEX_STEP, half);
+      const via = o.via === undefined ? undefined : array(o.via, `${at}.via`).map((p, k) => parsePoint(p, `${at}.via[${k}]`, VERTEX_STEP, half));
+      if (via !== undefined && via.length === 0) throw new TuningDataError(`${at}.via must hold at least one corner, or be left out`);
+      const corners = [a, ...(via ?? []), b];
+      corners.forEach((p, k) => {
+        const q = corners[k + 1];
+        if (q && p.x === q.x && p.z === q.z) throw new TuningDataError(via === undefined ? `${at}: a and b must be different points` : `${at}: corners ${k} and ${k + 1} are the same point`);
+      });
+      const shape = via === undefined ? { a, b } : { a, b, via };
+      if (o.kind === 'rail') return { kind: 'rail', id, ...shape, y: lv('y'), height: o.height === undefined ? RAIL : positiveNumber(o, 'height', at) };
       const bottom = finiteNumber(o, 'bottom', at);
       const top = finiteNumber(o, 'top', at);
       if (top <= bottom) throw new TuningDataError(`${at}.top must be above its bottom`);
-      return { kind: 'wall', id, a, b, bottom, top };
+      return { kind: 'wall', id, ...shape, bottom, top };
     }
     case 'enclosure': {
       const y = lv('y');

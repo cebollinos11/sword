@@ -11,7 +11,7 @@ import { checkMap } from './checks';
 import { compileMap, mapFileText } from '../map/compile';
 import { fortPortSource } from './fortPort.testdata';
 import { blankSource, MapEditorSession, sourceFileText } from './session';
-import type { Brush, MapSource, RampBrush, SourceProp } from '../map/source';
+import type { Brush, MapSource, RectRamp, SourceProp } from '../map/source';
 
 const tuning = loadTuningData();
 const battle = tuning.battle;
@@ -104,7 +104,7 @@ function authorFort(): MapEditorSession {
   // The west ramp, turned in the panel to rise east (its twin rises west).
   s.level = 0;
   s.addBrush('ramp', { x: -23, z: -5.5 }, { x: -14, z: 5.5 });
-  named('ramp-w', 'ramp-e', (b) => ({ ...(b as RampBrush), up: 'e', rails: ['n', 's'], material: 'cobble' }));
+  named('ramp-w', 'ramp-e', (b) => ({ ...(b as RectRamp), up: 'e', rails: ['n', 's'], material: 'cobble' }));
   // The parapet, a metre over the deck.
   s.level = 4;
   const rails: [string, string, [number, number], [number, number]][] = [

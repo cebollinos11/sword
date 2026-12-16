@@ -10,12 +10,12 @@
  */
 import type { TuningData } from '../../tuning';
 import type { DelverFloorTuning, GalleryPiece } from '../../tuning/delver';
-import type { Brush, Doors, Rect, Side } from '../../map/source';
+import { isFree, type Brush, type Doors, type GroundPoint, type Rect, type Side } from '../../map/source';
 import { LEVEL_RISE } from './dims';
 import { floorRects } from './geometry';
 import { FloorBuilder } from './planner/builder';
 import { placeDaises } from './planner/daises';
-import { cutFeatures, pickFeatures } from './planner/features';
+import { cutFeatures, pickFeatures, roundPits } from './planner/features';
 import { cutGalleries, pickGalleries } from './planner/galleries';
 import { placeHalls } from './planner/grow';
 import { chooseEnds, chooseKinds } from './planner/kinds';
@@ -43,8 +43,18 @@ export interface LevelPoint {
 /** A Hall's shape (docs/plans/delver.md, Stage 7b): its rect, or its rect cut by solid Blocks in its corners (L, T, cross) or its middle (ring). */
 export type HallShape = 'rect' | 'L' | 'T' | 'cross' | 'ring';
 
-/** How a Hall's pillars stand: two rows along its long axis, or a grid. */
-export type PillarLayout = 'colonnade' | 'grid';
+/** How a Hall's pillars stand: two rows along its long axis, or a grid; or (free Brushes, Stage 6) cover pieces on the grid's spots, in place of pillars. */
+export type PillarLayout = 'colonnade' | 'grid' | 'cover';
+
+/** A pillar's shape seen from above (free Brushes, Stage 6), inside its 2 x 2 m square: the square, the square with its corners cut (`OCTAGON_CUT`), or the square turned 45° (its corners on the square's sides' middles). */
+export type PillarShape = 'square' | 'octagon' | 'diamond';
+
+/** A cover piece (free Brushes, Stage 6): a free-standing Wall from `a` to `b` at 45°, on the Hall's floor up to `top` (m). */
+export interface DelverCover {
+  readonly a: GroundPoint;
+  readonly b: GroundPoint;
+  readonly top: number;
+}
 
 export type DelverHallKind = 'Entrance' | 'Stairs' | 'Boss' | 'Rest' | 'Treasure' | 'Prisoner' | 'Fight' | 'Empty';
 
@@ -69,10 +79,14 @@ export interface DelverHall {
   readonly rects: readonly Rect[];
   /** The notches (corner order NE, SE, SW, NW) or the ring's core: Blocks from the floor to the roof; [] for a rect. */
   readonly solids: readonly Rect[];
-  /** 2 x 2 m Blocks standing on its floor, ascending z then x; [] for none. */
+  /** 2 x 2 m Blocks standing on its floor, ascending z then x; [] for none. With a free shape (`pillarShape`) each is its pillar's square; with cover, each piece's square. */
   readonly pillars: readonly Rect[];
   /** How the pillars stand; absent: no pillars. */
   readonly layout?: PillarLayout;
+  /** Free Brushes, Stage 6: the pillars' shape, each a free Platform to the roof; absent: square Blocks. */
+  readonly pillarShape?: Exclude<PillarShape, 'square'>;
+  /** Free Brushes, Stage 6: with layout `cover`, the pieces, one per square of `pillars` and in its order. */
+  readonly cover?: readonly DelverCover[];
   readonly doors: Doors;
   readonly kind: DelverHallKind;
   /** Metres from the Entrance by the Passage graph. */
@@ -98,6 +112,12 @@ export interface DelverHall {
 export type LavaKind = 'pit' | 'river' | 'trough' | 'cross' | 'room';
 
 /**
+ * A free lava shape (free Brushes, Stage 7): an octagonal or round (12 sided) pit, a river that bends (each run between two bridges a parallelogram, the band shifted
+ * `RIVER_BEND` across from one bridge to the next), a river with diagonal bridges (each free bridge slanted, its runs trapezoids), or a trough with chamfered inner ends.
+ */
+export type LavaShape = 'octagon' | 'round' | 'bend' | 'diagonal' | 'curved';
+
+/**
  * A Hall's lava (Stage 7d): the kit's `lava` Hazard `LAVA_DEPTH` under the Hall's floor, a Death by Lava for anyone who walks, falls or is knocked
  * over its edge. Each rect is a Hole in the floor with the Hazard under it; the Hall's `rects` (its floor less solids) still hold them.
  */
@@ -115,6 +135,15 @@ export interface DelverLava {
   readonly plaza?: Rect;
   /** A cross's aprons: per arm, in `bridges` order, the dry landing `APRON_DEEP` deep against its wall, its door span wide; absent for every other kind. */
   readonly aprons?: readonly Rect[];
+  /** Free Brushes, Stage 7: the shape of a free pit, river or trough; absent: rects. */
+  readonly shape?: LavaShape;
+  /**
+   * Free Brushes, Stage 7: with `shape`, each lava piece's corners (convex, on the vertex step), one per entry of `rects` and in its order; the rect is the piece's bounding
+   * rectangle, which every keep-away reads (the safe side). A piece that is a plain rect has [].
+   */
+  readonly outlines?: readonly (readonly GroundPoint[])[];
+  /** Free Brushes, Stage 7: with `shape` `diagonal`, each bridge's slant (m, signed): how far its far edge (across the band) lies along the river from its near edge; the bridge's rect is the bounds of its slanted floor. Absent: all 0. */
+  readonly slants?: readonly number[];
 }
 
 /** A feature's Ramp (Stage 7c): on the lower floor, its high end against the higher floor's edge, rising toward `up`. It has no rails: its long sides are open (a step-high skirt only), so a Fighter can walk or be knocked off them. */
@@ -162,8 +191,24 @@ export interface DelverPit {
   readonly rim: number;
   /** The rim's four rects (`floorRects(rect, [pit])`: south, west, east, north). */
   readonly rims: readonly Rect[];
-  /** Two, on the pit floor. */
+  /** Two, on the pit floor; none for a round pit (free Brushes, Stage 8: its curved step is `round`'s). */
   readonly steps: readonly DelverStep[];
+  /**
+   * Free Brushes, Stage 8 (the remainder): a round pit. `outline` its wall (a 16-gon inscribed in `pit`, anticlockwise from east), `fills` the triangles at the rim's height
+   * that fill `pit`'s corners outside it; its one step a half-turn free Ramp along its wall (`left`, `right`: its sides from its foot on the pit floor to its head at the
+   * rim's height, one on the wall and the other `DIAGONAL_PATH` in, as a free Ramp keeps them), onto `pier`, a Platform at the rim's height beyond its head on the wall, its
+   * far face square to the wall. `middle` is the pit floor inside the step's inner side (the 16-gon of its inner corners, the one past its head moved to the pier's far inner corner), laid again as one free Floor over the
+   * Enclosure's: the step's cut leaves slivers of floor along its inner side that the navmesh never reaches (found by `ai-walk`). `pit` stays the bounds every keep-away
+   * reads. Absent: the rect pit.
+   */
+  readonly round?: {
+    readonly outline: readonly GroundPoint[];
+    readonly fills: readonly (readonly GroundPoint[])[];
+    readonly left: readonly GroundPoint[];
+    readonly right: readonly GroundPoint[];
+    readonly pier: readonly GroundPoint[];
+    readonly middle: readonly GroundPoint[];
+  };
 }
 
 /**
@@ -178,9 +223,24 @@ export interface DelverDais {
   readonly rect: Rect;
   /** Its top (m): the Hall's `y` + `DAIS_RISE`. */
   readonly y: number;
-  /** One: on the floor, `DAIS_STEP` long against the dais's inner edge, rising toward the wall. */
+  /** One: on the floor, `DAIS_STEP` long against the dais's inner edge, rising toward the wall; none for a round dais (free Brushes, Stage 8: it is walked up). */
   readonly steps: readonly DelverStep[];
+  /**
+   * Free Brushes, Stage 8: a free dais's shape; absent: the rect. With it `rect` is the bounds of the whole dais (a round one's lowest ring), which every keep-away reads.
+   */
+  readonly shape?: DaisShape;
+  /** Free Brushes, Stage 8: with `shape`, its top's corners (convex, on the vertex step, anticlockwise), at `y`. */
+  readonly outline?: readonly GroundPoint[];
+  /** Free Brushes, Stage 8: a round dais's rings under its top, lowest (and widest) first, each a half 12-gon 0.25 m under the next; absent for the others. */
+  readonly rings?: readonly { readonly outline: readonly GroundPoint[]; readonly y: number }[];
 }
+
+/**
+ * A free dais's shape (free Brushes, Stage 8): the rect with its two inner corners cut at 45° (`octagon`, its step as the rect's), a stepped half disc against its wall
+ * (`round`: a top and three rings 0.25 m apart, walked up from any side, no step Ramp), or a half disc cut flat at the rect's depth for the rect's straight step
+ * (`roundStep`, the remainder of Stage 8).
+ */
+export type DaisShape = 'octagon' | 'round' | 'roundStep';
 
 /**
  * An Uphill Room (Stage 7f): the whole Hall one Ramp the full width, from a low landing at one end wall to a high landing at the other. The Hall's
@@ -255,6 +315,18 @@ export interface DelverRoom {
 }
 
 /** A Hall's vertical feature besides a gallery. */
+/**
+ * A Hall's lava pools as polygons (world x, z), for the maps: a drawn room's pools as its lava Brushes draw them (a free one by its outline, free
+ * Brushes Stage 5), every other pool by its rect's corners; [] for none.
+ */
+export function lavaShapesOf(hall: Pick<DelverHall, 'feature' | 'lava'>): GroundPoint[][] {
+  const corners = (r: Rect): GroundPoint[] => [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }];
+  if (hall.feature?.kind === 'room' && hall.lava?.kind === 'room')
+    return hall.feature.brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [isFree(b) ? [...b.outline] : corners(b.rect)] : []));
+  const outlines = hall.lava?.outlines;
+  return (hall.lava?.rects ?? []).map((r, n) => (outlines?.[n]?.length ? [...outlines[n]!] : corners(r)));
+}
+
 export type DelverFeature = DelverSplit | DelverPit | DelverDais | DelverUphill | DelverSpiral | DelverRoom;
 
 /** A set piece (Stage 7f): a Lava Bridge (lava kind `cross`), an Uphill Room or a Spiral Stair; or (Stage 7g) a drawn room. */
@@ -274,7 +346,85 @@ export function onlySetPiece(tuning: TuningData, kind: SetPieceKind, room?: stri
   const f = tuning.delver.floor;
   const weights = { cross: 0, uphill: 0, spiral: 0, room: 0, [kind]: 1 };
   const drawnRooms = room === undefined ? f.drawnRooms : f.drawnRooms.filter((r) => r.name === room);
+  if (room !== undefined && (kind !== 'room' || drawnRooms.length === 0)) throw new Error(`onlySetPiece: no drawn room ${JSON.stringify(room)} (it needs the set piece room)`);
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { percent: [100], weights }, drawnRooms } } };
+}
+
+/**
+ * The checks' look at free pillars and cover (free Brushes, Stage 6; `ai-walk` and `camera-check` `--pillars`): `tuning` with every Hall that may take
+ * pillars taking them (`pillars.percent` 100), all of shape `kind`, or all cover. Never a Run's.
+ */
+export function onlyPillars(tuning: TuningData, kind: PillarShape | 'cover'): TuningData {
+  const f = tuning.delver.floor;
+  const w = (k: PillarShape) => [kind === k ? 1 : 0];
+  const pillars = { ...f.pillars, percent: 100, shapes: { square: w('square'), octagon: w('octagon'), diamond: w('diamond') }, cover: { percent: [kind === 'cover' ? 100 : 0], highPercent: f.pillars.cover?.highPercent ?? 50 } };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, pillars } } };
+}
+
+/**
+ * The checks' look at free lava (free Brushes, Stage 7; `ai-walk` and `camera-check` `--lava`): `tuning` with every Hall that may hold lava holding it (`lava.percent` 100),
+ * of the kind that takes `shape` (octagon and round: pits; bend and diagonal: rivers; curved: troughs), always free; `rect` gives the same kinds with no free shape. Never a Run's.
+ */
+export function onlyLava(tuning: TuningData, shape: LavaShape | 'rect'): TuningData {
+  const f = tuning.delver.floor;
+  const pit = shape === 'octagon' || shape === 'round' || shape === 'rect';
+  const weights = { pit: pit ? 1 : 0, river: shape === 'bend' || shape === 'diagonal' ? 1 : 0, trough: shape === 'curved' ? 1 : 0 };
+  const free = { percent: [shape === 'rect' ? 0 : 100], roundPercent: shape === 'round' ? 100 : 0, diagonalPercent: shape === 'diagonal' ? 100 : 0 };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, lava: { ...f.lava, percent: [100], weights, free } } } };
+}
+
+/**
+ * The checks' look at free daises (free Brushes, Stage 8; `ai-walk` and `camera-check` `--dais`): `tuning` with every Boss and Treasure Hall that may take a dais taking one
+ * (`daisPercent` 100), always of `shape` (a round one that does not fit is an octagon, as a Run's; `rect`: none free). Never a Run's.
+ */
+export function onlyDais(tuning: TuningData, shape: DaisShape | 'rect'): TuningData {
+  const f = tuning.delver.floor;
+  const daisFree = { percent: [shape === 'rect' ? 0 : 100], roundPercent: shape === 'round' || shape === 'roundStep' ? 100 : 0, stepPercent: [shape === 'roundStep' ? 100 : 0] };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features: { ...f.features, daisPercent: 100, daisFree } } } };
+}
+
+/**
+ * The checks' look at spiral and ring galleries (free Brushes, Stage 8; `ai-walk` and `camera-check` `--gallery`): `tuning` with every Hall that has room for a gallery
+ * taking one (`galleryPercent` 100), each with a half-turn Ramp where it fits (`spiral`), or wrapped where a wrap fits and a ring where it fits (`ring`), or none
+ * (`straight`). Never a Run's.
+ */
+export function onlyGallery(tuning: TuningData, kind: 'straight' | 'spiral' | 'ring'): TuningData {
+  const f = tuning.delver.floor;
+  const galleries = { ...f.galleries, spiralPercent: [kind === 'spiral' ? 100 : 0], ringPercent: [kind === 'ring' ? 100 : 0], ...(kind === 'ring' ? { wrapPercent: 100 } : {}) };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, levels: { ...f.levels, galleryPercent: 100 }, galleries } } };
+}
+
+/**
+ * The checks' look at round pits (free Brushes, Stage 8, the remainder; `ai-walk` and `camera-check` `--pit`): `tuning` with every Hall that may take a split or pit
+ * taking a pit (`features.percent` 100, the split's weight 0), 2 m deep, round where it is wide enough (`round`) or never (`rect`). Never a Run's.
+ */
+export function onlyPit(tuning: TuningData, shape: 'rect' | 'round'): TuningData {
+  const f = tuning.delver.floor;
+  const features = { ...f.features, percent: 100, weights: { split: 0, pit: 1 }, deepPercent: [0], pitRound: [shape === 'round' ? 100 : 0] };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features } } };
+}
+
+/**
+ * The free Brushes a dev Feature Run forces (the title screen's "Feature Run (dev)"): each one given is forced into every Hall that may take it, as the
+ * checks' `only*` looks do; one left out is dealt as a Run deals it.
+ */
+export interface ForcedFeatures {
+  readonly pillars?: PillarShape | 'cover';
+  readonly lava?: LavaShape;
+  readonly dais?: DaisShape;
+  readonly gallery?: 'spiral' | 'ring';
+  readonly pit?: 'round';
+}
+
+/** `tuning` with every feature `forced` names forced (`onlyPillars`, `onlyLava`, `onlyDais`, `onlyGallery`, `onlyPit`), the rest as they are. Never a shipped Run's. */
+export function forceFeatures(tuning: TuningData, forced: ForcedFeatures): TuningData {
+  let t = tuning;
+  if (forced.pillars) t = onlyPillars(t, forced.pillars);
+  if (forced.lava) t = onlyLava(t, forced.lava);
+  if (forced.pit) t = onlyPit(t, forced.pit);
+  if (forced.dais) t = onlyDais(t, forced.dais);
+  if (forced.gallery) t = onlyGallery(t, forced.gallery);
+  return t;
 }
 
 /**
@@ -429,6 +579,18 @@ export interface DelverGallery {
    * wall, then `side`'s opposite). `decks` is the Deck along each wall, in that order. Absent: the gallery runs along `side` only.
    */
   readonly wrap?: { readonly walls: readonly Side[]; readonly decks: readonly Rect[] };
+  /**
+   * Free Brushes, Stage 8: the Ramp is a half turn round a core instead of a straight Ramp along the wall: `left` and `right` its sides from its foot (beside the strip's floor
+   * left at the Deck's end) to its head (on the Deck's front edge), as a free Ramp keeps them; `core` the core's corners (a Platform at the Deck's height on the Ramp's inner
+   * side); `pier` a Platform at the Deck's height from the wall to the Deck's front, under the Ramp's head and the core's flat side, where the Deck stops (so no face stands
+   * on the Deck's front line, an even metre, through the fields' dots). `ramp` is then the bounds of the Ramp, core and pier. Absent: a straight Ramp.
+   */
+  readonly spiral?: { readonly left: readonly GroundPoint[]; readonly right: readonly GroundPoint[]; readonly core: readonly GroundPoint[]; readonly pier: Rect };
+  /**
+   * Free Brushes, Stage 8 (the remainder): a ring gallery (a wrapped one): in each corner its Decks turn, Decks at its height filling the Hall's floor's corner to a
+   * quarter round (`RING_ROUND`), three triangles a corner (anticlockwise), so the open edge runs round it. Absent: square corners.
+   */
+  readonly ring?: readonly (readonly GroundPoint[])[];
 }
 
 /** The shape of a Passage: straight (one leg), or turning at right angles: an L (one corner), an S or a Z (two corners, its two ends parallel and offset). */
@@ -627,6 +789,7 @@ function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: nu
   cutGalleries(b); // 7b
   cutFeatures(b); // 7b'
   chooseKinds(b); // in line, Rests, Treasure, the Prisoner Hall, Fight and Empty
+  roundPits(b); // 7c'': round pits (free Brushes, Stage 8)
   placeDaises(b); // 7c'
   placeLava(b); // 7d' and 7d''
   shapeHalls(b); // 7c: shapes and pillars

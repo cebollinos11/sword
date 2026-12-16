@@ -184,6 +184,23 @@ const SETTLE = 30;
 const rectGap = (r: Rect, x: number, z: number): number =>
   Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
 
+/** The metres from (x, z) to the polygon `pts` (0 inside it; its corners anticlockwise). */
+const polyGap = (pts: readonly { x: number; z: number }[], x: number, z: number): number => {
+  let inside = true;
+  let best = Infinity;
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % pts.length]!;
+    const [ex, ez] = [b.x - a.x, b.z - a.z];
+    if (ex * (z - a.z) - ez * (x - a.x) < 0) inside = false;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
+    best = Math.min(best, Math.hypot(x - (a.x + t * ex), z - (a.z + t * ez)));
+  });
+  return inside ? 0 : best;
+};
+/** A lava piece: a rect, or (free Brushes, Stage 7) the corners of a free one. */
+type Piece = Rect | readonly { x: number; z: number }[];
+const pieceGap = (q: Piece, x: number, z: number): number => ('x0' in q ? rectGap(q, x, z) : polyGap(q, x, z));
+
 interface Held {
   readonly died: boolean;
   readonly cause: string;
@@ -193,7 +210,7 @@ interface Held {
 }
 
 /** Plays `setup` with the held Fighter on the Expert AI and the other body walking slowly into it, for HOLD_SECONDS. */
-function hold(tuning: TuningData, c: Candidate, setup: Setup, lava: readonly Rect[]): Held {
+function hold(tuning: TuningData, c: Candidate, setup: Setup, lava: readonly Piece[]): Held {
   const s = scene(tuning, c, setup, undefined, "Expert");
   s.controllers[TARGET] = createAiController(tuning, "Expert");
   s.controllers[ATTACKER] = {
@@ -227,7 +244,7 @@ function hold(tuning: TuningData, c: Candidate, setup: Setup, lava: readonly Rec
     if (inDuel(x) && t >= SETTLE)
       nearest = Math.min(
         nearest,
-        ...lava.map((r) => rectGap(r, x.position.x, x.position.z)),
+        ...lava.map((r) => pieceGap(r, x.position.x, x.position.z)),
       );
     const death = m.duel.events.find(
       (e) => e.type === "Death" && e.fighter === TARGET,
@@ -547,12 +564,12 @@ describe("lava scenarios", { timeout: 30 * 60_000 }, () => {
 
   it(`an edge held: on the first Floor (seed order) with a pit and the first with a river, an Expert AI Fighter standing 0.1 m inboard of a lava edge (a pit's side and corner, a bridge's side) with another body walking slowly into it from inboard is never carried into the lava, and its centre never comes within ${EDGE_MIN} m of it after its first half second, for ${HOLD_SECONDS} s`, () => {
     const tuning = empty();
-    const cases: { c: Candidate; setup: Setup; lava: readonly Rect[] }[] = [];
+    const cases: { c: Candidate; setup: Setup; lava: readonly Piece[] }[] = [];
     const inboard = (
       at: Spot,
       out: Spot,
       label: string,
-      lava: readonly Rect[],
+      lava: readonly Piece[],
       c: Omit<Candidate, "setups" | "what">,
       what: string,
     ) => {
@@ -564,13 +581,35 @@ describe("lava scenarios", { timeout: 30 * 60_000 }, () => {
     };
     let pit = false;
     let river = false;
-    for (let n = 1; n <= SEARCH && !(pit && river); n++) {
+    // Free Brushes, Stage 7: the first of each free lava shape too, held at the middle of the longest edge of its first piece that is off the axes, the Fighter 0.1 m inboard of it
+    // (the inward normal of its anticlockwise outline), against its true outline.
+    const freeSeen = new Set<string>();
+    // A known limit of Stage 7 (docs/plans/free-brushes.md, its Result): shoved for 20 s along a bending river's long 11° edge, an Expert is walked down it into the lava at the
+    // run's end (`edgeKeep` reads eight compass directions, which a shallow edge leaves it reading badly while it circles its foe). It is held apart: it must still fail, so the day the
+    // AI holds it this test says so, and the case moves up into `cases`.
+    const known: typeof cases = [];
+    for (let n = 1; n <= SEARCH && !(pit && river && freeSeen.size === 5); n++) {
       const run = `gen:greybox:${n}`;
       for (let floor = 1; floor <= 9; floor++) {
         const plan = floorOf(tuning, floorArenaName(runSeed(run), floor))!.plan;
         for (const hall of plan.halls) {
           const lava = hall.lava;
           const c = { run, floor, hall };
+          if (lava?.shape && !freeSeen.has(lava.shape)) {
+            const outlines = lava.outlines!.filter((o) => o.length > 0);
+            const edges = outlines.flatMap((o) => o.map((a, i) => ({ o, a, b: o[(i + 1) % o.length]! })).filter(({ a, b }) => a.x !== b.x && a.z !== b.z));
+            const longest = edges.sort((p, q) => Math.hypot(q.b.x - q.a.x, q.b.z - q.a.z) - Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z))[0];
+            if (longest) {
+              freeSeen.add(lava.shape);
+              const { a, b } = longest;
+              const len = Math.hypot(b.x - a.x, b.z - a.z);
+              const into = { x: -(b.z - a.z) / len, z: (b.x - a.x) / len };
+              inboard({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, into, `${lava.shape} ${lava.kind} slanted edge`, outlines, { ...c }, lava.kind);
+              if (lava.shape === 'bend') known.push(cases.pop()!);
+            }
+          }
+          // A plain pit and river: the rest of this test's set-ups read rects (a free piece's rect is only its bounds).
+          if (lava?.shape) continue;
           if (lava?.kind === "pit" && !pit) {
             pit = true;
             const r = lava.rects[0]!;
@@ -611,5 +650,9 @@ describe("lava scenarios", { timeout: 30 * 60_000 }, () => {
     }
     console.log(`\nAn edge held (${cases.length} set-ups):\n${lines.map((l) => `  ${l}`).join("\n")}`);
     expect(bad, `the held Fighter went over or too near a lava edge:\n${bad.join("\n")}`).toEqual([]);
+    for (const { c, setup, lava } of known) {
+      const h = hold(tuning, c, setup, lava);
+      expect(h.died || h.nearest < EDGE_MIN, `${setup.label} on ${c.run} Floor ${c.floor} now holds (nearest ${f(h.nearest, 2)} m): move it into the cases above`).toBe(true);
+    }
   });
 });

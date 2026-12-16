@@ -16,7 +16,7 @@
  */
 import * as THREE from 'three';
 import { PROP_LOOKS, type MaterialLook } from '../mapEditor/look';
-import type { Rect } from '../map/source';
+import { isFreeRamp, type Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
 import { PASSAGE_STOREY, type DelverHall, type DelverHallKind, type FloorPlan } from '../sim/delver/plan';
@@ -384,14 +384,16 @@ function keepOuts(h: DelverHall, hi: number, plan: FloorPlan, fireRadius: number
     add(g.deck);
     add(g.ramp);
     for (const d of g.wrap?.decks ?? []) add(d);
+    // A ring gallery's corner fills (free Brushes, Stage 8): Deck past the Decks' inner corners, by their bounds.
+    for (const o of g.ring ?? []) add({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
   }
   const f = h.feature;
   if (f) {
     for (const s of f.steps) add(s.rect);
     if (f.kind === 'pit') add(f.pit);
     if (f.kind === 'dais') add(f.rect);
-    // Stage 7g: a drawn room's Platforms and Blocks (its Ramps are its steps).
-    if (f.kind === 'room') for (const b of f.brushes) if (b.kind === 'platform' || b.kind === 'block') add(b.rect);
+    // Stage 7g: a drawn room's Platforms and Blocks (its rect Ramps are its steps; a free one, free Brushes Stage 5, by its bounds).
+    if (f.kind === 'room') for (const b of f.brushes) if (b.kind === 'platform' || b.kind === 'block' || (b.kind === 'ramp' && isFreeRamp(b))) add(b.rect);
   }
   // Lava (Stage 7d) is a Hole in the floor with the Hazard 4 m under it: nothing stands on or over it, nor within `LAVA_CLEAR` of it.
   for (const q of h.lava?.rects ?? []) add(q, LAVA_CLEAR);

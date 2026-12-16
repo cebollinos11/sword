@@ -3,7 +3,7 @@
  * A set piece's frame and its Uphill, Spiral and drawn-room geometry, a Passage's pieces from its route, a Hall's floor seen from above,
  * and the walking distances the kinds and patrols are chosen by. `plan.ts` re-exports the public ones.
  */
-import type { Brush, Rect, Side } from '../../map/source';
+import { isFree, isFreeRamp, shiftBrush, type Brush, type Rect, type Side } from '../../map/source';
 import { framedRoom, type DrawnRoom } from '../../tuning/delverRooms';
 import { doorSpan, LEDGE_WIDE, LEVEL_RISE, MAX_SLOPE, SPIRAL_FOOT, SPIRAL_HALF, UPHILL_FOOT, UPHILL_TOP } from './dims';
 import { DIRS, opposite, SIDES } from './lattice';
@@ -118,9 +118,25 @@ export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Re
   const oz = (rect.z0 + rect.z1) / 2;
   const top = y + room.top;
   const mv = (q: Rect): Rect => ({ x0: q.x0 + ox, z0: q.z0 + oz, x1: q.x1 + ox, z1: q.z1 + oz });
-  const pt = (p: { x: number; z: number }) => ({ x: p.x + ox, z: p.z + oz });
   const brushes: Brush[] = fr.brushes.map((b): Brush => {
     const bid = `${id}-${b.id}`;
+    // A free Brush (free Brushes, Stage 5) moved corner by corner, then raised as a rect one is.
+    if (isFree(b) || isFreeRamp(b)) {
+      const moved = shiftBrush({ ...b, id: bid }, ox, oz);
+      switch (moved.kind) {
+        case 'platform':
+          return { ...moved, top: moved.top + y };
+        case 'ramp':
+          return { ...moved, lo: moved.lo + y, hi: moved.hi + y };
+        case 'hole':
+        case 'hazard':
+        case 'floor':
+        case 'deck':
+          return { ...moved, y: moved.y + y };
+        default:
+          return moved;
+      }
+    }
     switch (b.kind) {
       case 'platform':
         return { ...b, id: bid, rect: mv(b.rect), top: b.top + y };
@@ -129,9 +145,9 @@ export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Re
       case 'ramp':
         return { ...b, id: bid, rect: mv(b.rect), lo: b.lo + y, hi: b.hi + y };
       case 'rail':
-        return { ...b, id: bid, a: pt(b.a), b: pt(b.b), y: b.y + y };
+        return { ...shiftBrush(b, ox, oz), id: bid, y: b.y + y } as Brush;
       case 'wall':
-        return { ...b, id: bid, a: pt(b.a), b: pt(b.b), bottom: b.bottom + y, top: b.top + y };
+        return { ...shiftBrush(b, ox, oz), id: bid, bottom: b.bottom + y, top: b.top + y } as Brush;
       case 'hole':
       case 'hazard':
       case 'floor':
@@ -141,7 +157,7 @@ export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Re
         return { ...b, id: bid, rect: mv(b.rect), y: b.y + y };
     }
   });
-  const steps: DelverStep[] = brushes.flatMap((b) => (b.kind === 'ramp' ? [{ rect: b.rect, lo: b.lo, hi: b.hi, up: b.up }] : []));
+  const steps: DelverStep[] = brushes.flatMap((b) => (b.kind === 'ramp' && !isFreeRamp(b) ? [{ rect: b.rect, lo: b.lo, hi: b.hi, up: b.up }] : []));
   const lava = brushes.flatMap((b) => (b.kind === 'hazard' && b.hazard === 'lava' ? [b.rect] : []));
   return { kind: 'room', name: room.name, frame, half: fr.half, doorways: fr.doorways, steps, lava, brushes, top: room.top, centre: [ox + fr.centre[0], oz + fr.centre[1]], shift: [0, 0], ...(room.island !== undefined ? { island: room.island } : {}) };
 }
@@ -283,4 +299,100 @@ export function floorRects(rect: Rect, solids: readonly Rect[]): Rect[] {
     else bands.push({ z0, z1, runs });
   }
   return bands.flatMap((b) => b.runs.map(([x0, x1]) => ({ x0, z0: b.z0, x1, z1: b.z1 })));
+}
+
+/**
+ * Free Brushes, Stage 7: a 12-sided polygon's corners on the unit circle (every 30°, from east, anticlockwise), as exact numbers: the planner may not use trig (every peer plans
+ * a Floor from the seed), so a round feature's corners are these scaled by whole or half metres and snapped to the vertex step (1/16 m).
+ */
+const UNIT_12: readonly (readonly [number, number])[] = [
+  [1, 0], [0.8660254, 0.5], [0.5, 0.8660254], [0, 1], [-0.5, 0.8660254], [-0.8660254, 0.5],
+  [-1, 0], [-0.8660254, -0.5], [-0.5, -0.8660254], [0, -1], [0.5, -0.8660254], [0.8660254, -0.5],
+];
+
+/** `v` on the vertex step (1/16 m). */
+export const onStep = (v: number): number => Math.round(v * 16) / 16;
+
+/** The 12-sided polygon inscribed in `r` (an ellipse's corners; a circle in a square), on the vertex step, touching the middle of each side of `r`. Anticlockwise. */
+export function roundOutline(r: Rect): { x: number; z: number }[] {
+  const [cx, cz, rx, rz] = [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2];
+  return UNIT_12.map(([ux, uz]) => ({ x: onStep(cx + ux * rx), z: onStep(cz + uz * rz) }));
+}
+
+/** The octagon in `r`: its corners cut `cut` m along both sides (whole metres keep every corner on the metre grid). Anticlockwise from the south. */
+export function octagonOutline(r: Rect, cut: number): { x: number; z: number }[] {
+  const c = cut;
+  return [
+    { x: r.x0 + c, z: r.z0 }, { x: r.x1 - c, z: r.z0 }, { x: r.x1, z: r.z0 + c }, { x: r.x1, z: r.z1 - c },
+    { x: r.x1 - c, z: r.z1 }, { x: r.x0 + c, z: r.z1 }, { x: r.x0, z: r.z1 - c }, { x: r.x0, z: r.z0 + c },
+  ];
+}
+
+/** `pts` wound anticlockwise (x east, z north; as `normalOutline` winds a Brush's outline): reversed when their signed area is negative. */
+export function anticlockwise<P extends { x: number; z: number }>(pts: readonly P[]): P[] {
+  const twice = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]!; return a + p.x * q.z - q.x * p.z; }, 0);
+  return twice < 0 ? [...pts].reverse() : [...pts];
+}
+
+/**
+ * Free Brushes, Stage 8: a 16-sided polygon's corners on the unit circle (every 22.5°, from east, anticlockwise), as exact numbers, as `UNIT_12`'s: a curved Ramp's slices
+ * (16 to a full turn, the slice cap) are cut on them.
+ */
+const UNIT_16: readonly (readonly [number, number])[] = [
+  [1, 0], [0.9238795, 0.3826834], [0.7071068, 0.7071068], [0.3826834, 0.9238795], [0, 1], [-0.3826834, 0.9238795], [-0.7071068, 0.7071068], [-0.9238795, 0.3826834],
+  [-1, 0], [-0.9238795, -0.3826834], [-0.7071068, -0.7071068], [-0.3826834, -0.9238795], [0, -1], [0.3826834, -0.9238795], [0.7071068, -0.7071068], [0.9238795, -0.3826834],
+];
+
+/**
+ * Free Brushes, Stage 8: a Hall's frame against its wall `d` (0 n, 1 e, 2 s, 3 w): the world point `u` along the wall (x for n and s, z for e and w) and `v` in from it.
+ * Negating and swapping only, so a point on the vertex step stays on it.
+ */
+export function wallFrame(r: Rect, d: number): (u: number, v: number) => { x: number; z: number } {
+  return (u, v) => (d === 0 ? { x: u, z: r.z1 - v } : d === 2 ? { x: u, z: r.z0 + v } : d === 1 ? { x: r.x1 - v, z: u } : { x: r.x0 + v, z: u });
+}
+
+/**
+ * Free Brushes, Stage 8: the half of a 12-sided polygon of radius `rad` that stands into a Hall from its wall `d` (frame `at`), centred on the wall's line `m` along
+ * it: its 7 corners from `UNIT_12` (two on the wall's line), on the vertex step, anticlockwise. A round dais's top or ring.
+ */
+export function halfRound(at: (u: number, v: number) => { x: number; z: number }, m: number, rad: number): { x: number; z: number }[] {
+  return anticlockwise(UNIT_12.slice(0, 7).map(([ux, uz]) => at(onStep(m + ux * rad), onStep(uz * rad))));
+}
+
+/**
+ * Free Brushes, Stage 8: the corners of a half turn round (`cu`, `cv`) in a wall frame `at` at radius `rad`, from `u` + `rad` (`flip` 1: `u` - `rad`) round through the
+ * Hall's side (`v` up) to the other side, every 22.5° (`UNIT_16`), on the vertex step: 9 corners, a curved Ramp's side or its core's arc.
+ */
+export function halfTurn(at: (u: number, v: number) => { x: number; z: number }, cu: number, cv: number, rad: number, flip: boolean): { x: number; z: number }[] {
+  return UNIT_16.slice(0, 9).map(([ux, uz]) => at(onStep(cu + (flip ? -ux : ux) * rad), onStep(cv + uz * rad)));
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): the 16-sided polygon inscribed in an ellipse of half extents `a` (x) and `b` (z) round (`cx`, `cz`), its corners from `UNIT_16`
+ * (from east, anticlockwise, one on the middle of each side of its box), on the vertex step. A round pit's wall, or the inner side of its curved step at `a` and `b` less
+ * the step's width.
+ */
+export function round16(cx: number, cz: number, a: number, b: number): { x: number; z: number }[] {
+  return UNIT_16.map(([ux, uz]) => ({ x: onStep(cx + ux * a), z: onStep(cz + uz * b) }));
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): rect `r` less the convex polygon `o` inscribed in it (anticlockwise from east, a corner on the middle of each side of `r`, as
+ * `round16`'s), as convex pieces: in each corner of `r`, the triangles fanned from that corner to each side of `o` that faces it. A round pit's corners at its rim.
+ */
+export function cornerFills(r: Rect, o: readonly { x: number; z: number }[]): { x: number; z: number }[][] {
+  const q = o.length / 4;
+  const corners = [{ x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }, { x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }];
+  return corners.flatMap((k, c) => Array.from({ length: q }, (_, i) => anticlockwise([k, o[c * q + i]!, o[(c * q + i + 1) % o.length]!])));
+}
+
+/**
+ * Free Brushes, Stage 8 (the remainder): a ring gallery's fill in a corner of its Hall where two Decks meet, its Decks' inner corner at (`px`, `pz`), `sx` and `sz` (each 1 or -1)
+ * the way into the Hall from it: the floor's corner rounded by a quarter of a 12-gon of radius `rad` (`UNIT_12`), centred `rad` further into the Hall
+ * on both axes, as the three triangles fanned from (`px`, `pz`) to it, on the vertex step, each anticlockwise.
+ */
+export function ringFill(px: number, pz: number, sx: number, sz: number, rad: number): { x: number; z: number }[][] {
+  const arc = UNIT_12.slice(0, 4).map(([ux, uz]) => ({ x: onStep(px - sx * rad * (ux - 1)), z: onStep(pz - sz * rad * (uz - 1)) }));
+  // ux - 1 and uz - 1: at 0° the arc's end on the corner's z line (x = px), at 90° its end on its x line (z = pz).
+  return [0, 1, 2].map((k) => anticlockwise([{ x: px, z: pz }, { x: arc[k]!.x, z: arc[k]!.z }, arc[k + 1]!]));
 }

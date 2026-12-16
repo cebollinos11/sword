@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
-import { arenaTuning, floorArenaName, floorOf, parseFloorArena } from '../sim/delver';
+import { arenaTuning, floorArenaName, floorOf, forceFeatures, parseFloorArena } from '../sim/delver';
 import { arenaOf, createMatch, DEFAULT_GEN_PARAMS, generateArena, GREYBOX_KIT, IDLE_INTENT, MAX_TEAM_SIZE, navMesh, runSeed, stepMatch, type MatchState } from '../sim';
 import { arenaToWarm, createArenaWorlds, warmArena } from './arenaWorlds';
 import { flatFloors } from '../sim/delver/flat.testdata';
@@ -96,5 +96,20 @@ describe('the Arena worlds across a Delver Run’s Floor change', () => {
     expect(drawn.tuning).toBe(t);
     expect(floorOf(tuning, next)).toBe(floorOf(t, next));
     expect(navMesh(arenaOf(drawn.tuning, next), drawn.tuning)).toBe(mesh);
+  });
+});
+
+describe('arena worlds in a dev Feature Run', () => {
+  it("read a Floor under the Run's forced Tuning Data, as the Simulation deals it, and under the game's own again after", () => {
+    const tuning = loadTuningData();
+    const name = floorArenaName(11, 1);
+    const worlds = createArenaWorlds(tuning);
+    expect(worlds(name).tuning).toBe(arenaTuning(tuning, name));
+    const forced = forceFeatures(tuning, { pillars: 'octagon' });
+    worlds.forRun(forced);
+    expect(worlds(name).tuning).toBe(arenaTuning(forced, name));
+    expect(worlds('library').tuning).toBe(tuning);
+    worlds.forRun(null);
+    expect(worlds(name).tuning).toBe(arenaTuning(tuning, name));
   });
 });

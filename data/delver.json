@@ -136,6 +136,11 @@
       { "difficulty": "Skilled", "hp": 50 },
       { "difficulty": "Expert", "hp": 50 }
     ] },
+    { "name": "Dancing Swords", "body": "invisible", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Showoff", "variants": [
+      { "difficulty": "Beginner", "hp": 40 },
+      { "difficulty": "Skilled", "hp": 50 },
+      { "difficulty": "Expert", "hp": 60 }
+    ] },
     { "name": "Crusader", "body": "templar", "weapon": "Sword and Shield", "rarity": "common", "minTier": 2, "style": "Defensive", "quirks": ["NoThrow"], "variants": [
       { "difficulty": "Beginner", "hp": 50, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 65 },
@@ -224,13 +229,13 @@
     "follow": 1.5,
     "maxAttempts": 10,
     "levels": { "max": 10, "min": 2, "changePercent": 35, "galleryPercent": 40 },
-    "galleries": { "wrapPercent": 40, "uPercent": 30, "stairPercent": 60 },
-    "features": { "percent": 80, "weights": { "split": 1, "pit": 1 }, "threePercent": 40, "deepPercent": [25, 40, 55], "daisPercent": 60 },
+    "galleries": { "wrapPercent": 40, "uPercent": 30, "stairPercent": 60, "spiralPercent": [20, 45, 70], "ringPercent": [25, 50, 75] },
+    "features": { "percent": 80, "weights": { "split": 1, "pit": 1 }, "threePercent": 40, "deepPercent": [25, 40, 55], "daisPercent": 60, "daisFree": { "percent": [30, 50, 70], "roundPercent": 50, "stepPercent": [40, 50, 60] }, "pitRound": [25, 50, 75] },
     "turnPercent": 30,
     "great": { "count": [1, 2], "half": [18, 22] },
     "shapes": { "percent": 50, "weights": { "L": 3, "T": 2, "cross": 2, "ring": 2 } },
-    "pillars": { "percent": 40, "weights": { "colonnade": 1, "grid": 1 } },
-    "lava": { "percent": [20, 55, 70], "weights": { "pit": 2, "river": 2, "trough": 3 }, "twoPercent": 40 },
+    "pillars": { "percent": 40, "weights": { "colonnade": 1, "grid": 1 }, "shapes": { "square": [6, 3, 2], "octagon": [1, 2, 3], "diamond": [1, 2, 3] }, "cover": { "percent": [10, 25, 40], "highPercent": 40 } },
+    "lava": { "percent": [20, 55, 70], "weights": { "pit": 2, "river": 2, "trough": 3 }, "twoPercent": 40, "free": { "percent": [15, 40, 60], "roundPercent": 50, "diagonalPercent": 50 } },
     "setPieces": { "percent": [60, 60, 50], "weights": { "cross": 1, "uphill": 1, "spiral": 1, "room": 1 } },
     "prisoners": { "percent": [80, 40, 33] }
   }

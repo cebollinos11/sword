@@ -108,6 +108,14 @@ const JUMP_PROBE_STEP = 0.75;
 /** A jump Link's takeoff is tried this much further out (m) from its target's edge each time. */
 const STANDOFF_STEP = 0.25;
 
+/**
+ * A jump Link is run up to from this far (m) behind its takeoff, along its heading (the AI's run-up, `takeJump`). A shortcut's run-up point stands on the
+ * Walk Surface it takes off from, or on ground level with the takeoff (a seam between level floors): one on lower or higher ground (the floor beside a Ramp's
+ * side, past its foot) sends the AI off the takeoff's surface to line up, where it plans the way back onto it, and back and forth (found by Free Brushes,
+ * Stage 8: a round pit's curved step, its slices' sides at a slant to the rim's edges).
+ */
+export const JUMP_RUNUP = 0.6;
+
 const cache = new WeakMap<ArenaGeometry, WeakMap<TuningData, NavMesh>>();
 
 /** The navmesh of `arena` (cached per Arena and Tuning Data). */
@@ -528,6 +536,10 @@ function ontoTargets(js: JumpSearch, edges: readonly (readonly Edge[])[]): void 
             const y = standing(k, takeoff);
             // A shortcut is not looked for over a railed edge, or from under a floor that stops the Jump: most fail, and walking gets there anyway.
             if (y === null || (shortcut && (capped(takeoff, y, top) || walled(arena, tuning, takeoff, inside, top)))) continue;
+            if (shortcut) {
+              const back = groundBelow(arena, takeoff.x - heading.x * JUMP_RUNUP, takeoff.z - heading.z * JUMP_RUNUP, y + stepUp);
+              if (!back || (back.surface !== k && Math.abs(back.y - y) > 1e-6)) continue;
+            }
             if (worth(k, takeoff, j, o, standoff + JUMP_COST)) tries.push({ from: k, takeoff, y, heading, key, onto: j, holds, giveUpBelow: top - stepUp - 0.05 });
           }
         }

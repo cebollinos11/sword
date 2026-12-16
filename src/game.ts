@@ -122,6 +122,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   const menu = new Menu(container, tuning, {
     onSkirmish: () => flow.skirmishLobby(),
     onSetPieceGallery: () => flow.setPieceGallery(),
+    onFeatureRun: (run) => flow.featureRun(run),
     onCreateRoom: (broker) => void flow.createRoom(broker),
     onJoinRoom: (text, broker) => flow.joinRoomText(text, broker),
     onStart: () => flow.start(),

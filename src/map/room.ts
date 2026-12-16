@@ -14,7 +14,7 @@ import { LAVA_DEPTH, LEVEL_RISE, PASSAGE_STOREY } from '../sim/delver/dims';
 import { roomFeature } from '../sim/delver/plan';
 import { framedRoom, frameHalf, parseRoom, ROOM_KINDS, type DrawnRoom, type RoomKind } from '../tuning/delverRooms';
 import { array, record } from '../tuning/validate';
-import { MAP_SOURCE_VERSION, parseBrush, SIDES, type Brush, type Doors, type MapSource, type Rect, type Side } from './source';
+import { MAP_SOURCE_VERSION, parseBrush, shiftBrush, SIDES, type Brush, type Doors, type MapSource, type Rect, type Side } from './source';
 
 /** A room's own settings, edited in the Room folder; its Brushes are the stub map's. */
 export interface RoomMeta {
@@ -125,12 +125,6 @@ export function editSource(meta: RoomMeta, brushes: readonly Brush[], passage: n
   return stubSource(rect, meta.doorways, [ox + meta.centre[0], oz + meta.centre[1]], moved, EDIT_TOP, passage, fieldSize, editLevels());
 }
 
-/** `b` moved by (dx, dz). */
-export function shiftBrush(b: Brush, dx: number, dz: number): Brush {
-  if (b.kind === 'rail' || b.kind === 'wall') return { ...b, a: { x: b.a.x + dx, z: b.a.z + dz }, b: { x: b.b.x + dx, z: b.b.z + dz } };
-  return { ...b, rect: { x0: b.rect.x0 + dx, z0: b.rect.z0 + dz, x1: b.rect.x1 + dx, z1: b.rect.z1 + dz } } as Brush;
-}
-
 /** A new room's meta: `name`, `width` x `depth` m (even), a doorway on its n and s walls at the floor, every kind, its centre in the middle. */
 export function newRoomMeta(name: string, width: number, depth: number): RoomMeta {
   return { name, half: [width / 2, depth / 2], doorways: { n: 0, s: 0 }, centre: [0, 0], kinds: [...ROOM_KINDS] };
@@ -222,3 +216,5 @@ export function parseEditedRoom(raw: unknown, halfSize: readonly [number, number
   if (own) throw new Error(`room (${room.name}): the Brush id ${own.id} is kept for the stub map: rename it`);
   return room;
 }
+
+export { shiftBrush };

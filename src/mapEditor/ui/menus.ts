@@ -5,8 +5,8 @@
  * kind, material, rails, doorways and the Brushes under it; an Objective's spawn, Owner and weight; a prop's kind and turn; and on any ground,
  * paste, a cell of any Brush, an Objective or a prop there).
  */
-import { BRUSH_KINDS, DOOR_WIDTH, MAP_MATERIALS, PROP_KINDS, SIDES, type Brush, type GroundPoint, type PropKind } from '../../map/source';
-import { boundsOf, brushLevels, levelStep, rampLongSides, type Marker } from '../session';
+import { BRUSH_KINDS, isFreeRamp, DOOR_WIDTH, MAP_MATERIALS, PROP_KINDS, SIDES, type Brush, type GroundPoint, type PropKind } from '../../map/source';
+import { boundsOf, brushLevels, handleAt, isSegment, levelStep, rampLongSides, type Marker } from '../session';
 import { materialOf } from '../look';
 import { showMenu, type MenuItem } from './contextMenu';
 import { hazardSwatch, materialSwatch, PROP_ICONS, TOOL_ICONS } from './icons';
@@ -51,6 +51,7 @@ export interface EditorMenus {
 export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFiles, host: MenusHost): EditorMenus {
   const { container, session, view, view3d, ui, say, refreshPane, settingsEdit, withSelection, rebuild } = editor;
   const setTool = (t: Tool) => {
+    if (t !== ui.tool) view.cancelPolygon();
     ui.tool = t;
     refreshPane();
     view.redraw();
@@ -245,7 +246,7 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
   /** A menu item that runs a session edit (refused edits are shown in the status, as the panel's are). */
   const act = (label: string, f: () => void, extra: Partial<Exclude<MenuItem, 'separator'>> = {}): MenuItem => ({ label, action: () => settingsEdit(f), ...extra });
   const levelLabel = (y: number) => `${y} m`;
-  const brushItems = (b: Brush, stack: readonly Brush[]): MenuItem[] => {
+  const brushItems = (b: Brush, stack: readonly Brush[], at: GroundPoint): MenuItem[] => {
     const levels = session.source.levels;
     const items: MenuItem[] = [
       { label: `${b.kind} ${b.id}${b.twin === undefined ? '' : b.twin === b.id ? ' (its own twin)' : ` (twin ${b.twin})`}`, header: true },
@@ -264,6 +265,22 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
         ],
       },
     ];
+    // A Rail's or Wall's corners and turns (free Brushes, Stage 1).
+    if (isSegment(b)) {
+      const corner = handleAt(b, at.x, at.z, view.reachAt());
+      const between = corner !== null && corner !== 'a' && corner !== 'b';
+      items.push(
+        between ? act('Remove this corner', () => session.removeCorner(b.id, corner)) : act('Add a corner here', () => session.addCorner(b.id, at)),
+        {
+          label: 'Turn by',
+          submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnFree(b.id, d))),
+        },
+      );
+    }
+    // A Floor's, Deck's, Hazard's, Hole's, Platform's or Ramp's turn by 15° steps (free Brushes, Stages 2 to 4): a rectangle becomes an
+    // outline, a rect Ramp a strip of one slice.
+    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard' || b.kind === 'platform' || b.kind === 'ramp')
+      items.push({ label: 'Turn by', submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnFree(b.id, d))) });
     // Its level, for the kinds that stand at one.
     if ('y' in b && b.kind !== 'rail' && b.kind !== 'enclosure') items.push({ label: 'Level', submenu: levels.map((y) => act(levelLabel(y), () => session.replaceBrush(b.id, { ...b, y }), { checked: b.y === y })) });
     if (b.kind === 'rail' || b.kind === 'enclosure') items.push({ label: b.kind === 'rail' ? 'Stands on' : 'Floor level', submenu: levels.map((y) => act(levelLabel(y), () => session.replaceBrush(b.id, { ...b, y }), { checked: b.y === y })) });
@@ -274,7 +291,7 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
         label: 'Kind',
         submenu: kinds.map((k) =>
           act(k, () => {
-            const base = { kind: k, id: b.id, rect: b.rect, y: b.y };
+            const base = { kind: k, id: b.id, rect: b.rect, ...(b.outline ? { outline: b.outline } : {}), y: b.y };
             const material = k === 'hole' || k === 'hazard' || b.kind === 'hole' || b.kind === 'hazard' ? {} : b.material ? { material: b.material } : {};
             session.replaceBrush(b.id, (k === 'hazard' ? { ...base, hazard: 'lava' } : { ...base, ...material }) as Brush);
           }, { checked: b.kind === k, icon: TOOL_ICONS[k] }),
@@ -282,7 +299,7 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
       });
     }
     if (b.kind === 'hazard') items.push({ label: 'Hazard', submenu: (['lava', 'water', 'abyss'] as const).map((h) => act(h, () => session.replaceBrush(b.id, { ...b, hazard: h }), { checked: b.hazard === h, icon: hazardSwatch(h) })) });
-    if (b.kind === 'ramp') {
+    if (b.kind === 'ramp' && !isFreeRamp(b)) {
       items.push({
         label: 'Rises toward',
         submenu: SIDES.map((side) =>
@@ -417,7 +434,7 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
     } else if (stack.length > 0) {
       const b = stack.find((v) => v.id === session.selected) ?? stack[0]!;
       session.select(b.id);
-      items = brushItems(b, stack);
+      items = brushItems(b, stack, at);
     } else {
       session.select(null);
       session.selectMarker(null);

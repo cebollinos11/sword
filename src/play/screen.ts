@@ -27,7 +27,7 @@ import type { Renderer } from '../render/renderer';
 import type { CameraShake } from '../render/cameraShake';
 import type { FirstPersonView } from '../render/firstPerson';
 import type { Lobby } from '../lobby';
-import type { ArenaWorld } from './arenaWorlds';
+import type { ArenaWorlds } from './arenaWorlds';
 import type { MatchDriver } from './driver';
 import type { Hud } from './hud';
 import type { Menu } from './menu';
@@ -43,7 +43,7 @@ export interface Shell {
   readonly container: HTMLElement;
   /** The Tuning Data as loaded (a Match plays with its own: `MatchScreen.tuning`). */
   readonly tuning: TuningData;
-  readonly arenaWorld: (name: string) => ArenaWorld;
+  readonly arenaWorld: ArenaWorlds;
   readonly renderer: Renderer;
   readonly audio: SimAudio;
   readonly local: LocalController;

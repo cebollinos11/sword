@@ -5,7 +5,7 @@
  * walks it again (`?aiwalk=1`), to look at the traces. Pure of the DOM and of clocks: the same arguments print the same report.
  */
 import { loadTuningData } from '../tuning';
-import { delverFloor, onlyPrisoner, onlySetPiece, type SetPieceKind } from '../sim/delver';
+import { delverFloor, onlyDais, onlyGallery, onlyPit, onlyPrisoner, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
 import { checkMap } from './checks';
 import { floorTargets, navIssues, probeRoutes, type NavIssue } from './navProbe';
 import { walkAll, walkIssues, type AiWalkOptions } from './navWalk';
@@ -18,6 +18,21 @@ export interface AiWalkArgs extends AiWalkOptions {
   readonly notes?: boolean;
   /** Stage 7f: deal each Floor with every Hall rolled for this set piece (`onlySetPiece`), as the Map Editor's Set piece choice does; absent: as a Run deals it. */
   readonly piece?: SetPieceKind;
+  /** With `piece` `room`: that drawn room only (`onlySetPiece`'s `room`; free Brushes, Stage 5). */
+  readonly room?: string;
+  /** Free Brushes, Stage 6: every Hall that may take pillars takes them, all of this shape or all cover (`onlyPillars`); absent: as a Run deals it. */
+  readonly pillars?: PillarShape | 'cover';
+  /** Free Brushes, Stage 7: every Hall that may hold lava holds it, all of this shape (`rect`: none free; `onlyLava`); absent: as a Run deals it. */
+  readonly lava?: LavaShape | 'rect';
+  /** Free Brushes, Stage 8: every Boss and Treasure Hall that may take a dais takes one, of this shape (`rect`: none free; `onlyDais`); absent: as a Run deals it. */
+  readonly dais?: DaisShape | 'rect';
+  /**
+   * Free Brushes, Stage 8: every Hall with room takes a gallery, with a half-turn Ramp where it fits (`spiral`), wrapped and a ring where that fits (`ring`) or neither
+   * (`straight`; `onlyGallery`); absent: as a Run deals it.
+   */
+  readonly gallery?: 'straight' | 'spiral' | 'ring';
+  /** Free Brushes, Stage 8: every Hall that may take a split or pit takes a 2 m pit, round where it is wide enough (`round`) or never (`rect`; `onlyPit`); absent: as a Run deals it. */
+  readonly pit?: 'rect' | 'round';
   /** docs/plans/prisoner.md: deal each Floor that may hold a Prisoner Hall with one rolled (`onlyPrisoner`), as the Map Editor's Prisoner choice does. */
   readonly prisoner?: boolean;
 }
@@ -35,13 +50,18 @@ export interface FloorAiReport {
 }
 
 /** The Map Editor link (on `npm run dev`) that opens Floor `floor` of `seed` and walks the AI over it. */
-export const editorLink = (seed: number, floor: number, piece?: SetPieceKind, prisoner = false): string =>
-  `http://localhost:5173/sword/#/mapeditor?dev=1&delverSeed=${seed}&delverFloor=${floor}${piece ? `&delverPiece=${piece}` : ''}${prisoner ? '&delverPrisoner=1' : ''}&aiwalk=1`;
+export const editorLink = (seed: number, floor: number, piece?: SetPieceKind, prisoner = false, room?: string): string =>
+  `http://localhost:5173/sword/#/mapeditor?dev=1&delverSeed=${seed}&delverFloor=${floor}${piece ? `&delverPiece=${piece}` : ''}${piece === 'room' && room ? `&delverRoom=${room}` : ''}${prisoner ? '&delverPrisoner=1' : ''}&aiwalk=1`;
 
 /** The AI check of each Floor asked for, and the report's text. */
 export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text: string; problems: number } {
   const base = loadTuningData();
-  const pieced = args.piece ? onlySetPiece(base, args.piece) : base;
+  const pieced0 = args.piece ? onlySetPiece(base, args.piece, args.room) : base;
+  const pieced1 = args.pillars ? onlyPillars(pieced0, args.pillars) : pieced0;
+  const pieced2 = args.lava ? onlyLava(pieced1, args.lava) : pieced1;
+  const pieced3 = args.dais ? onlyDais(pieced2, args.dais) : pieced2;
+  const pieced4 = args.gallery ? onlyGallery(pieced3, args.gallery) : pieced3;
+  const pieced = args.pit ? onlyPit(pieced4, args.pit) : pieced4;
   const tuning = args.prisoner ? onlyPrisoner(pieced) : pieced;
   // The walk check's reach (the Soldiers'), at the Floor's flow cell, so the probe says where the navmesh and the Soldiers part.
   const checkTuning = { ...tuning, battle: { ...tuning.battle, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
@@ -59,7 +79,10 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
       const probe = probeRoutes(arena, tuning, start, targets);
       const legs = walkAll(tuning, arena, start, targets, args);
       const thrown = throwIssues(throwChecks(tuning, arena, start, targets, floorThrowers(tuning, seed >>> 0, floor)), start);
-      const issues = [...navIssues(arena, tuning, probe, checkMap(f.source, checkTuning).reach), ...walkIssues(legs), ...thrown];
+      const checked = checkMap(f.source, checkTuning);
+      // The Warbands-reach check (free Brushes, Stage 5): checkMap runs it only on a Floor the vector pass compiles.
+      const warbands = checked.issues.filter((i) => i.kind === 'warbands').map((i): NavIssue => ({ severity: 'warning', message: i.message, at: i.at ?? start }));
+      const issues = [...navIssues(arena, tuning, probe, checked.reach), ...warbands, ...walkIssues(legs), ...thrown];
       const outcomes: Record<string, number> = {};
       for (const l of legs) {
         outcomes[l.outcome] = (outcomes[l.outcome] ?? 0) + 1;
@@ -67,7 +90,7 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
       }
       const timed = legs.filter((l) => l.outcome === 'arrived' && l.expected >= 3);
       const worstRatio = timed.reduce((m, l) => Math.max(m, l.seconds / l.expected), 0);
-      const report = { seed, floor, legs: legs.length, outcomes, issues, worstRatio, link: editorLink(seed, floor, args.piece, args.prisoner) };
+      const report = { seed, floor, legs: legs.length, outcomes, issues, worstRatio, link: editorLink(seed, floor, args.piece, args.prisoner, args.room) };
       reports.push(report);
       const shown = issues.filter((i) => args.notes || i.severity !== 'note');
       const bad = issues.filter((i) => i.severity !== 'note').length;

@@ -21,6 +21,23 @@ export const COLONNADE_ROW = 6;
 export const COLONNADE_STEP = 6;
 export const GRID_STEP = 8;
 export const PILLARS_MIN = 2;
+/** Free Brushes, Stage 6: an octagonal pillar is its 2 x 2 m square with each corner cut this far (m) along both sides (9/16, near a regular octagon's 0.586, on the vertex step). */
+export const OCTAGON_CUT = 0.5625;
+/**
+ * Free Brushes, Stage 6: a cover piece is a Wall at 45° over a square of this half side (m) round its spot, which is a grid spot moved 1 m along z (an even x
+ * and an odd z), so its line (x - z or x + z odd) keeps off the fields' dots. It stands `COVER_LOW` (waist high: the camera looks over it) or `COVER_HIGH` over the floor.
+ */
+export const COVER_HALF = 1.5;
+export const COVER_LOW = 1.25;
+export const COVER_HIGH = 3;
+/**
+ * Free Brushes, Stage 7: a free river's bend (m): its lava band is shifted this far across, away from the Hall's centre, along each run between two bridges (so a run is a
+ * parallelogram), and a diagonal river's free bridges slant half the band's width (a 4 m bridge then
+ * crosses 3.58 m wide, at least `DIAGONAL_PATH`).
+ */
+export const RIVER_BEND = 2;
+/** Free Brushes, Stage 7: the least width (m) of a diagonal bridge or causeway across its run (Stage 0's 3 m: a path off the axes holds a connected row of the fields' dots). */
+export const DIAGONAL_PATH = 3;
 /** The least gap (m) between a turning Passage's piece and any Hall or other Passage it does not join, and between a great hall and a Passage (Walls are drawn 0.6 m thick). */
 export const PASSAGE_CLEAR = 1;
 /** An S or Z's shortest end leg (m). */
@@ -68,6 +85,48 @@ export const DAIS_DEPTH = 6;
 /** A dais's step's length (m) from the dais's inner edge, and its half width along the wall. */
 export const DAIS_STEP = 2;
 export const DAIS_STEP_HALF = 3;
+/**
+ * Free Brushes, Stage 8: an octagonal dais's two inner corners are cut this far (m) along both sides, at 45°: its front keeps 8 m (the 6 m step and 1 m each side, so a step's
+ * corner keeps a body's width from the cut), and each cut's line (x + z or x - z on an odd metre) keeps off the fields' 2 m dots.
+ */
+export const DAIS_CHAMFER = 1;
+/**
+ * Free Brushes, Stage 8: a round dais's top's radius (m), a half 12-gon centred on its wall's line (wide enough that the altar's pedestals, 3 m along and 3 m in, stand 1 m
+ * inside it), and the tread (m) each of the three rings under it adds, each 0.25 m lower: 7.75 m out at the lowest, inside the rect dais's and step's 8 m depth.
+ */
+export const ROUND_DAIS = 5.5;
+export const DAIS_TREAD = 0.75;
+/**
+ * Free Brushes, Stage 8: a spiral gallery's core's radius (m) (its Ramp's inner side; the Ramp is `DIAGONAL_PATH` wide outside it), its Deck's depth (m: under
+ * `GALLERY_DEPTH`, so the half turn in front of it keeps `CENTRE_CLEAR` from the centre of a Hall 12 m deep across a half), and the strip it leaves as floor at the Deck's
+ * Ramp end (m: from the core's centre, so that centre is on an odd metre along the wall and off the fields' 2 m dots, which a 4.5 m arc round a dot would graze; the Ramp's
+ * foot and 3.5 m of way in beside it).
+ */
+export const SPIRAL_CORE = 1.5;
+export const SPIRAL_DECK = 3;
+export const SPIRAL_POCKET = 8;
+/**
+ * Free Brushes, Stage 8 (the remainder): a round dais with a straight step is a half 16-gon of this radius (m) centred on its wall's line, cut flat at `DAIS_DEPTH`, where
+ * its step stands as the rect dais's: its front keeps 8.6 m, the 6 m step and 1.3 m each side (a body's width from each slanted face, as the octagon's 1 m cut keeps).
+ */
+export const ROUND_STEP_DAIS = 7.5;
+/**
+ * Free Brushes, Stage 8 (the remainder): a ring gallery's Decks fill each corner they turn to a quarter round of this radius (m), so their open edge runs round the corner:
+ * the arc's chords (2.07 m) are long enough for the navmesh's Jump Links up (0.7 m), and its thinnest fill triangle 0.54 m across.
+ */
+export const RING_ROUND = 4;
+/**
+ * Free Brushes, Stage 8 (the remainder): a round pit's least half extent (m) on each axis: its curved step's inner side is `PIT_STEP_WIDE` in from its wall, so at 5 the
+ * step's inner side is 1.5 m from the centre, every slice's inner edge at least 0.58 m long (a twisted slice's 0.25 m rise under `MAX_SLOPE`), and a centre marker 1 m off it.
+ */
+export const PIT_ROUND_MIN = 5;
+/**
+ * Free Brushes, Stage 8 (the remainder): a round pit's curved step's width (m), over `DIAGONAL_PATH`: its outer side is on the pit's wall, whose four points on the rect's
+ * sides are on odd metres, so at 3.5 its inner side's are on half metres, off the fields' 2 m dots (at 3 m they land on one wherever the Hall's centre line is even).
+ */
+export const PIT_STEP_WIDE = 3.5;
+/** Free Brushes, Stage 8 (the remainder): a round pit's pier's far face leans this far (m) toward the pier off square to the wall, so the floor's corner there stays over 90° once snapped. */
+export const PIER_LEAN = 0.25;
 /** Lava lies this far (m) under its Hall's floor, as the Cavern's river lies under its ledges: more than a Soldier steps down (`levels.drop`, 3), so the Crowd never walks in. */
 export const LAVA_DEPTH = 4;
 /** No marker, drop spot or revive spot comes nearer lava than this (m): a Knockdown's longest Slide (1.5) and 1 m more. */

@@ -11,16 +11,19 @@ import type { FloorBuilder } from './builder';
 export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]): DelverMarkers {
   const { halls, entrance, stairs, kind, galleryOf, featureOf, cageOf, bossHall, hy } = b;
   const at = (h: number, dx = 0): MarkerPoint => ({ hall: h, x: halls[h]!.cx + dx, y: hy(h), z: halls[h]!.cz });
-  // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall, 2 m in from the wall.
+  // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall and across it (2 m in from the wall). A spiral gallery's
+  // Deck (free Brushes, Stage 8) is 3 m deep, too shallow for a column of Soldiers, whose outer files stood on its wall's line and its open edge (found in the second
+  // session of Stage 8): its post is the Hall's centre.
   const postOf = (h: number): MarkerPoint => {
     const g = galleryOf[h];
-    if (!g) return at(h);
+    if (!g || g.spiral) return at(h);
     const alongX = g.side === 'n' || g.side === 's';
     if ((alongX ? g.deck.x1 - g.deck.x0 : g.deck.z1 - g.deck.z0) < DECK_POST) return at(h);
     const r = halls[h]!.rect;
     const mid = alongX ? (g.deck.x0 + g.deck.x1) / 2 : (g.deck.z0 + g.deck.z1) / 2;
-    const x = alongX ? mid : g.side === 'e' ? r.x1 - 2 : r.x0 + 2;
-    const z = alongX ? (g.side === 'n' ? r.z1 - 2 : r.z0 + 2) : mid;
+    const inset = (alongX ? g.deck.z1 - g.deck.z0 : g.deck.x1 - g.deck.x0) / 2;
+    const x = alongX ? mid : g.side === 'e' ? r.x1 - inset : r.x0 + inset;
+    const z = alongX ? (g.side === 'n' ? r.z1 - inset : r.z0 + inset) : mid;
     return { hall: h, x, y: g.y, z };
   };
   const ent = halls[entrance]!;
@@ -65,7 +68,7 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
 
 /** The Halls as the plan gives them: each with its doors, kind, depth, level, roof, shape, pillars and what it holds. */
 export function finishHalls(b: FloorBuilder): DelverHall[] {
-  const { halls, doors, kind, depth, level, galleryOf, featureOf, lavaOf, hallShape, hallSolids, hallPillars, hallLayout, hy } = b;
+  const { halls, doors, kind, depth, level, galleryOf, featureOf, lavaOf, hallShape, hallSolids, hallPillars, hallLayout, hallPillarShape, hallCover, hy } = b;
   return halls.map((h, k): DelverHall => {
     const d = doors[k]!;
     const ordered: Record<string, number> = {};
@@ -75,7 +78,7 @@ export function finishHalls(b: FloorBuilder): DelverHall[] {
     const lava = lavaOf[k];
     return {
       id: `hall${k}`, i: h.i, j: h.j, cells: h.cells, great: h.great, cx: h.cx, cz: h.cz, rect: h.rect, shape: hallShape[k]!, rects: floorRects(h.rect, hallSolids[k]!),
-      solids: hallSolids[k]!, pillars: hallPillars[k]!, ...(hallLayout[k] ? { layout: hallLayout[k] } : {}), doors: ordered, kind: kind[k]!, depth: depth[k]!,
+      solids: hallSolids[k]!, pillars: hallPillars[k]!, ...(hallLayout[k] ? { layout: hallLayout[k] } : {}), ...(hallPillarShape[k] ? { pillarShape: hallPillarShape[k] } : {}), ...(hallCover[k] ? { cover: hallCover[k] } : {}), doors: ordered, kind: kind[k]!, depth: depth[k]!,
       level: level[k]!, y: hy(k), top: hy(k) + (gallery ? GALLERY_STOREY : feature?.kind === 'pit' ? feature.depth + HALL_STOREY : feature?.kind === 'spiral' ? 3 * LEVEL_RISE + HALL_STOREY : feature?.kind === 'room' ? feature.top : HALL_STOREY), ...(gallery ? { gallery } : {}),
       ...(feature ? { feature } : {}),
       ...(lava ? { lava } : {}),

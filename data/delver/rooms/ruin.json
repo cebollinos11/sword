@@ -1,0 +1,26 @@
+{
+  "name": "ruin",
+  "half": [13,13],
+  "doorways": {"n":0,"e":0,"s":0,"w":0},
+  "centre": [0,0],
+  "kinds": ["Fight","Empty"],
+  "weight": 6,
+  "brushes": [
+    {"kind":"platform","id":"base","outline":[{"x":9.5,"z":6.25},{"x":11.75,"z":8.5},{"x":9.5,"z":10.75},{"x":7.25,"z":8.5}],"top":2,"material":"stone"},
+    {"kind":"ramp","id":"base-slab","lo":0,"hi":2,"left":[{"x":4.25,"z":5.5},{"x":7.25,"z":8.5}],"right":[{"x":6.5,"z":3.25},{"x":9.5,"z":6.25}],"material":"stone"},
+    {"kind":"wall","id":"broken-ne","a":{"x":4.5,"z":11.5},"b":{"x":5.75,"z":9.25},"via":[{"x":5,"z":10.5}],"bottom":0,"top":3},
+    {"kind":"wall","id":"low-ne","a":{"x":9.5,"z":4},"b":{"x":11.5,"z":5},"via":[{"x":10.5,"z":4.5}],"bottom":0,"top":1},
+    {"kind":"platform","id":"stump-nw","outline":[{"x":-10.125,"z":7},{"x":-7.875,"z":7},{"x":-7,"z":7.875},{"x":-7,"z":10.125},{"x":-7.875,"z":11},{"x":-10.125,"z":11},{"x":-11,"z":10.125},{"x":-11,"z":7.875}],"top":1,"material":"stone"},
+    {"kind":"ramp","id":"stump-nw-slab","lo":0,"hi":1,"left":[{"x":-10.125,"z":5},{"x":-10.125,"z":7}],"right":[{"x":-7.875,"z":5},{"x":-7.875,"z":7}],"material":"stone"},
+    {"kind":"wall","id":"broken-nw","a":{"x":-5.5,"z":11},"b":{"x":-4.5,"z":8.5},"via":[{"x":-5,"z":9.75}],"bottom":0,"top":3},
+    {"kind":"wall","id":"low-nw","a":{"x":-6.5,"z":4.5},"b":{"x":-4,"z":7},"via":[{"x":-5.25,"z":5.75}],"bottom":0,"top":1},
+    {"kind":"platform","id":"stump-se","outline":[{"x":7.875,"z":-9.5},{"x":10.125,"z":-9.5},{"x":11,"z":-8.625},{"x":11,"z":-6.375},{"x":10.125,"z":-5.5},{"x":7.875,"z":-5.5},{"x":7,"z":-6.375},{"x":7,"z":-8.625}],"top":1,"material":"stone"},
+    {"kind":"ramp","id":"stump-se-slab","lo":0,"hi":1,"left":[{"x":10.125,"z":-3.5},{"x":10.125,"z":-5.5}],"right":[{"x":7.875,"z":-3.5},{"x":7.875,"z":-5.5}],"material":"stone"},
+    {"kind":"wall","id":"broken-se","a":{"x":4.5,"z":-6.5},"b":{"x":6,"z":-4},"via":[{"x":5.25,"z":-5.25}],"bottom":0,"top":3},
+    {"kind":"wall","id":"low-se","a":{"x":4.5,"z":-9.5},"b":{"x":6,"z":-11.5},"via":[{"x":5.25,"z":-10.5}],"bottom":0,"top":1},
+    {"kind":"platform","id":"stump-sw","outline":[{"x":-7.5,"z":-11.125},{"x":-5.375,"z":-9},{"x":-7.5,"z":-6.875},{"x":-9.625,"z":-9}],"top":1,"material":"stone"},
+    {"kind":"ramp","id":"stump-sw-slab","lo":0,"hi":1,"left":[{"x":-3.875,"z":-7.5},{"x":-5.375,"z":-9}],"right":[{"x":-6,"z":-5.375},{"x":-7.5,"z":-6.875}],"material":"stone"},
+    {"kind":"wall","id":"broken-sw","a":{"x":-12,"z":-7},"b":{"x":-9.5,"z":-4},"via":[{"x":-10.5,"z":-5.5}],"bottom":0,"top":3},
+    {"kind":"wall","id":"low-sw","a":{"x":-11.5,"z":-9},"b":{"x":-10,"z":-11.5},"via":[{"x":-10.75,"z":-10.25}],"bottom":0,"top":1}
+  ]
+}
