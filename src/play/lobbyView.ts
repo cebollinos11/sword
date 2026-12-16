@@ -34,7 +34,8 @@ import {
   type Seat,
   type SeatRef,
 } from '../lobby';
-import { arenaThumbName, button, h, hex, select, thumb, thumbImage, weaponThumb } from './dom';
+import { arenaThumbName, button, h, hex, select, thumb } from './dom';
+import { weaponIcon } from './icons';
 
 /** How the menu presents each Arena; one missing here shows its file name on a plain card. `hidden` keeps it off the Map picker (it stays the Editor's). */
 export const ARENA_INFO: Readonly<Record<string, { label: string; blurb: string; art: string; hidden?: boolean }>> = {
@@ -1038,7 +1039,8 @@ function loadoutBlock(ctx: LobbyViewContext, state: LobbyState): HTMLElement | n
   grid.setAttribute('aria-label', 'Your Weapon');
   const weapons = Object.values(ctx.tuning.weapons);
   for (const w of weapons) {
-    const b = h('button', 'lb-weapon', null, thumbImage('', 'weapons', weaponThumb(w.name), w.name));
+    const b = h('button', 'lb-weapon');
+    b.innerHTML = weaponIcon(w.name);
     b.title = w.name;
     b.setAttribute('aria-label', w.name);
     b.setAttribute('aria-pressed', String(w.name === mine.weapon));
