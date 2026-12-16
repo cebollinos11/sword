@@ -25,7 +25,7 @@ import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdow
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
-import { daggerCapacity, fighterTuning, modsOf } from './mods';
+import { daggerCapacity, fighterTuning, kickPushOf, modsOf } from './mods';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
@@ -663,8 +663,9 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
   const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || hasShield(tuning, defender.weapon) !== undefined) && defender.action.kind !== 'Knockdown';
   const { kick } = tuning;
-  const damage = attacker.team === defender.team ? 0 : (knocked ? kick.knockdownDamage * modsOf(attacker).kickDamage : kick.shoveDamage) * modsOf(defender).damageTaken;
-  const distance = knocked ? kick.knockdownSlide : kick.shoveSlide;
+  const damage = attacker.team === defender.team ? 0 : (knocked ? kick.knockdownDamage : kick.shoveDamage) * modsOf(attacker).kickDamage * modsOf(defender).damageTaken;
+  // Steel Boots' `kickPush` lengthens the Slide over the same Ticks (a faster push); a Chain Knockdown it starts slides as ever.
+  const distance = (knocked ? kick.knockdownSlide : kick.shoveSlide) * kickPushOf(attacker);
   const ticks = knocked ? kick.knockdownSlideTicks : kick.shoveSlideTicks;
 
   const { dx, dz } = awayFrom(attacker, defender);
