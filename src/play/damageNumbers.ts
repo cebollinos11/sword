@@ -4,9 +4,11 @@
  * Simulation. Every blow that deals damage counts (Hit, Dagger Hit, Kick, Chain Knockdown, a hurting Landing); one dealing
  * none (a Block, a teammate) shows nothing. A Tick is read once however often rollback re-simulates it; `seek` when the loop jumps.
  * A Delver Run's kills float "+N XP" over the fallen the same way (`XpGained`, docs/plans/delver-xp.md), green, whether damage numbers are on or not.
+ * An item combined (`ItemCombined`) floats its new Rarity over its Player ("Rare!", in the Rarity's colour), or "Shattered" when both were lost, the same way.
  */
 import type { MatchEvent, SimEvent, SimState } from '../sim';
 import { damageNumbersEnabled } from '../render/damageNumbers';
+import { rarityClass } from '../render/rarityColours';
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -22,6 +24,10 @@ export const DAMAGE_NUMBERS_CSS = `
 .damage-number { position: absolute; left: 0; top: 0; font-family: var(--font-body); font-size: 2.6rem; line-height: 1; color: #ffd24a; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) var(--px) 0 #000; will-change: transform, opacity; }
 .damage-number.mine { color: #ff4a3d; }
 .damage-number.xp { font-size: 2rem; color: #8df07a; }
+.damage-number.forge { font-size: 2rem; color: #fff; }
+.damage-number.forge.failed { color: #b0a8c0; }
+.damage-number.forge.rarity-rare { color: var(--rarity-rare); }
+.damage-number.forge.rarity-legendary { color: var(--rarity-legendary); }
 `;
 
 export interface DamageNumber {
@@ -58,6 +64,18 @@ export function xpNumbersFor(events: readonly MatchEvent[]): { readonly point: P
   return events.flatMap((e) => (e.type === 'XpGained' && e.amount > 0 ? [{ point: { x: e.at.x, y: e.at.y + XP_HEIGHT, z: e.at.z }, text: `+${Math.round(e.amount)} XP` }] : []));
 }
 
+/** Metres over a combining Player's feet (`ItemCombined.at`) that its float starts. */
+const FORGE_HEIGHT = 2;
+
+/** The floats this Tick's combines call for (`ItemCombined`), in event order: the new Rarity, or "Shattered" when both items were lost. */
+export function forgeFloatsFor(events: readonly MatchEvent[]): { readonly point: Point; readonly text: string; readonly className: string }[] {
+  return events.flatMap((e) =>
+    e.type === 'ItemCombined'
+      ? [{ point: { x: e.at.x, y: e.at.y + FORGE_HEIGHT, z: e.at.z }, text: e.result ? `${e.result.rarity}!` : 'Shattered', className: e.result ? `damage-number forge ${rarityClass(e.result.rarity)}` : 'damage-number forge failed' }]
+      : [],
+  );
+}
+
 interface Live {
   readonly el: HTMLElement;
   readonly point: Point;
@@ -81,6 +99,7 @@ export class DamageNumbers {
     if (tick <= this.lastTick) return;
     this.lastTick = tick;
     for (const n of xpNumbersFor(events)) this.spawn('damage-number xp', n.text, n.point, true);
+    for (const n of forgeFloatsFor(events)) this.spawn(n.className, n.text, n.point, true);
     if (damageNumbersEnabled()) for (const n of damageNumbersFor(duel.events, duel.fighters, me)) this.spawn(n.mine ? 'damage-number mine' : 'damage-number', String(Math.max(1, Math.round(n.amount))), n.point);
     while (this.live.length > MAX_LIVE) this.live.shift()!.el.remove();
   }

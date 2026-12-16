@@ -5,9 +5,9 @@
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { raiseRarity, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
-import type { InventoryPlace, InventoryRef, SlotArea } from './intent';
+import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
 import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
 import { withPose } from './pose';
 import type { FighterState } from './state';
@@ -309,6 +309,59 @@ export const canUseConsumable = (f: FighterState): boolean => f.inventory !== un
  * and is Idle on the ground, never mid-Action.
  */
 export const canChangeInventory = (f: FighterState): boolean => f.inventory !== undefined && inDuel(f) && f.hp > 0 && f.action.kind === 'Idle' && !f.air;
+
+/**
+ * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
+ * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name or Rarity; `consumable`: Consumables have no Rarity;
+ * `equippedWeapon`: one is in a Weapon slot (combining it could leave no Weapon to wield); `legendary`: there is no Rarity above.
+ */
+export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'equippedWeapon' | 'legendary';
+
+export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes: SlotSizes, kindOf: (name: string) => ItemKind): CombineRefusal | null {
+  const { a, b } = combine;
+  if (!isSlot(a, sizes) || !isSlot(b, sizes) || (a.kind === b.kind && a.slot === b.slot)) return 'slot';
+  const x = itemAt(inv, a);
+  const y = itemAt(inv, b);
+  if (!x || !y) return 'slot';
+  if (a.kind === 'weapon' || b.kind === 'weapon') return 'equippedWeapon';
+  if (x.name !== y.name || x.rarity !== y.rarity) return 'different';
+  if (kindOf(x.name) === 'consumable') return 'consumable';
+  if (x.rarity === 'Legendary') return 'legendary';
+  return null;
+}
+
+/**
+ * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and the Item made. Both slots
+ * empty; unless `failed`, the Item one Rarity higher goes to the equipped one of the two (a Relic or the Throwable slot), else to `a`. Failed: both are lost,
+ * and `result` is null. Pure.
+ */
+export function combineItems(inv: Inventory, combine: InventoryCombine, failed: boolean): { readonly inventory: Inventory; readonly item: Item; readonly result: Item | null } {
+  const { a, b } = combine;
+  const item = itemAt(inv, a)!;
+  const emptied = withItem(withItem(inv, a, null), b, null);
+  if (failed) return { inventory: emptied, item, result: null };
+  const result: Item = { name: item.name, rarity: raiseRarity(item.rarity, 1) };
+  const to = a.kind === 'bag' && b.kind !== 'bag' ? b : a;
+  return { inventory: withItem(emptied, to, result), item, result };
+}
+
+/** What `useCombine` did: the Fighter after it, and the Items combined (null when refused). */
+export interface CombineUse {
+  readonly fighter: FighterState;
+  readonly combined: { readonly item: Item; readonly result: Item | null } | null;
+}
+
+/**
+ * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`dungeon.loot.rarity.combineFail`): only when the Fighter may change its
+ * inventory (`canChangeInventory`) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
+ */
+export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData, failed: boolean): CombineUse {
+  if (!combine || !canChangeInventory(f)) return { fighter: f, combined: null };
+  const inv = f.inventory!;
+  if (combineRefusal(inv, combine, slotSizes(tuning, inv), (name) => itemKind(tuning, name)) !== null) return { fighter: f, combined: null };
+  const done = combineItems(inv, combine, failed);
+  return { fighter: holdInventory(f, done.inventory, tuning), combined: { item: done.item, result: done.result } };
+}
 
 /** An item that left a Fighter's inventory by a drop (or lies as a pickup): a Weapon, a Relic, a Consumable or a Throwable. */
 export interface Dropped {

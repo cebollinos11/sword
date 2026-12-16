@@ -26,6 +26,11 @@ export interface RarityTuning {
   readonly carried: readonly Rarity[];
   /** How many Rarities higher a Boss's carried Relic drops than its tier's `carried` (whole, >= 0, capped at Legendary). */
   readonly bossCarriedStep: number;
+  /**
+   * The chance, in whole percent (0 to 100), that combining two identical Items into one a Rarity higher fails and loses both
+   * (`combineItems`, `src/sim/inventory.ts`). Absent in the file: 0, never failing.
+   */
+  readonly combineFail: number;
 }
 
 /** `raw` as a Rarity name at `where`. */
@@ -38,6 +43,13 @@ function rarityName(raw: unknown, where: string): Rarity {
 function step(raw: unknown, where: string): number {
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) throw new TuningDataError(`${where} must be a whole number, 0 or more, got ${JSON.stringify(raw)}`);
   return raw;
+}
+
+/** `raw` as a whole percentage (0 to 100) at `where`. */
+function percent(raw: unknown, where: string): number {
+  const v = step(raw, where);
+  if (v > 100) throw new TuningDataError(`${where} must be at most 100 (a percentage), got ${v}`);
+  return v;
 }
 
 /** `raw` as one odds row at `where`: three whole weights >= 0, not all 0 (`runPick` draws from their whole sum). */
@@ -75,6 +87,7 @@ export function parseRarity(raw: unknown, where: string): RarityTuning {
     pedestalMin: rarityName(r.pedestalMin, `${where}.pedestalMin`),
     carried: array(r.carried, `${where}.carried`).map((c, i) => rarityName(c, `${where}.carried[${i}]`)),
     bossCarriedStep: step(r.bossCarriedStep, `${where}.bossCarriedStep`),
+    combineFail: percent(r.combineFail ?? 0, `${where}.combineFail`),
   };
 }
 
