@@ -24,7 +24,7 @@ fighting, so they feel heavy and cannot be stun-locked, while still giving the p
 |---|---|
 | Armored Quirk (`ai.quirks`): the Tin Man and the Flagellant | 3 |
 | Juggernaut Quirk: every Boss Variant (Warden, Duelist, Wraith Lord) | 5 |
-| Iron Pauldron Relic (`data/relics.json`), for Players | 1 (Rare and Legendary: 2, a count rounded after the Rarity scales it) |
+| Iron Pauldron Relic (`data/relics.json`), for Players | 2 (Rare 3, Legendary 4: a count scaled by the Rarity multiplier and rounded) |
 
 A Quirk's `body` part folds its `poise` into the Fighter's Mods like any Relic effect, so a Variant, an elite's Relics and a Duel AI Seat's
 Quirks all reach it. Two sources add up.

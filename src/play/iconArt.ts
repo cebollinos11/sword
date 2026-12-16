@@ -730,14 +730,26 @@ export const RELIC_ART: Readonly<Record<string, () => Uint8Array>> = {
     for (let x = 24; x < 41; x += 4) c.fill(rect(x, 47, 1, 6), INK);
     c.part(rect(11, 17, 42, 4), GOLD, { depth: 1 });
   }),
-  // A layered steel shoulder plate with gold rivets.
+  // A steel shoulder plate: a domed cop over two narrowing lames, gold-trimmed and riveted.
   pauldron: draw((c) => {
-    c.part(meet(ellipse(32, 44, 28, 36), rect(0, 0, 64, 44)), STEEL, { shade: 'round', depth: 10 });
-    c.part(meet(ellipse(32, 44, 22, 26), rect(0, 0, 64, 44)), STEEL, { shade: 'round', depth: 6, tone: -1 });
-    c.part(meet(ellipse(32, 44, 15, 16), rect(0, 0, 64, 44)), STEEL, { shade: 'round', depth: 4 });
-    c.part(rect(4, 44, 56, 8), IRON, { depth: 2 });
-    for (const x of [12, 32, 52]) c.part(circle(x, 48, 2.2), GOLD, { shade: 'round' });
-    glint(c, 22, 16, 3);
+    // Each plate's lower edge is a sagging arc; the one above laps over the next, so each lame shows as a curved band.
+    const arc = (dy: number) => (x: number) => dy - 12 + 52 * Math.sqrt(Math.max(0, 1 - ((x - 32) / 36) ** 2));
+    const below = (dy: number) => maskOf((x, y) => y <= arc(dy)(x));
+    for (const k of [2, 1]) {
+      const lame = meet(minus(below(9 * k), below(9 * k - 12)), ellipse(32, 30, 28 - 4 * k, 40));
+      c.part(lame, STEEL, { shade: 'round', depth: 3, tone: k === 2 ? -1 : 0 });
+      for (const dx of [-15 + 4 * k, 0, 15 - 4 * k]) c.part(circle(32 + dx, arc(9 * k)(32 + dx) - 4, 1.7), GOLD, { shade: 'round', depth: 2 });
+    }
+    // The strap that buckles it on, over the lames.
+    c.part(seg([44, 30], [57, 60], 3), LEATHER, { depth: 1.5 });
+    c.part(minus(circle(54, 51, 4.6), circle(54, 51, 2.2)), GOLD, { shade: 'round', depth: 2 });
+    const cop = meet(below(0), ellipse(32, 30, 29, 28));
+    c.part(cop, STEEL, { shade: 'round', depth: 12 });
+    c.part(minus(cop, below(-4)), GOLD, { depth: 1.5, outline: false });
+    // A raised ridge over the crown.
+    c.line([32, 3], [32, 34], S[4]);
+    c.line([33, 3], [33, 34], S[1]);
+    glint(c, 19, 14, 3);
   }),
   // A round flask of red potion with a cork.
   potion: draw((c) => {
