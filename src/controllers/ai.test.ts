@@ -1427,13 +1427,15 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
   });
 
   it('no friendly fire: a team of two never Staggers each other in seeded fights against a Skilled enemy', () => {
+    // Recorded with three Throwing Daggers each: pinned, so a change to the shipped count does not reshuffle these seeded fights.
+    const t: TuningData = { ...repo, dagger: { ...repo.dagger, count: 3 } };
     const teammateHits = (teamwork: number) => {
       let n = 0;
       for (let seed = 1; seed <= 8; seed++) {
-        const start = createMatch(repo, { bestOf: 1, seed, arena: 'library', teams: [0, 0, 1] });
-        const skilled = { ...aiDifficulty(repo, 'Skilled'), ...NO_FEEL };
-        const ais = [createAiController(repo, { ...skilled, teamwork }), createAiController(repo, { ...skilled, teamwork }), createAiController(repo, { ...skilled, teamwork: 0 })];
-        for (const m of runMatch(repo, start, ais, 4000).matches) n += m.duel.events.filter((e) => e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2).length;
+        const start = createMatch(t, { bestOf: 1, seed, arena: 'library', teams: [0, 0, 1] });
+        const skilled = { ...aiDifficulty(t, 'Skilled'), ...NO_FEEL };
+        const ais = [createAiController(t, { ...skilled, teamwork }), createAiController(t, { ...skilled, teamwork }), createAiController(t, { ...skilled, teamwork: 0 })];
+        for (const m of runMatch(t, start, ais, 4000).matches) n += m.duel.events.filter((e) => e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2).length;
       }
       return n;
     };

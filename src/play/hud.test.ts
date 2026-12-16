@@ -198,8 +198,8 @@ describe('the Throwable pips under the HP bar (docs/plans/throwables.md, Stage 2
     expect(throwablePipClass('fuma')).toBe('hud-dagger fuma');
   });
 
-  it("show a kill dot per kill that gives one back in a Delve: 2, 4 and 6; none outside a Delve or for an unknown kind", () => {
-    expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, true))).toEqual([2, 4, 6]);
+  it("show a kill dot per kill that gives one back in a Delve: 2 and 6 (none at 1, the Throwing Daggers'); none outside a Delve or for an unknown kind", () => {
+    expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, true))).toEqual([0, 2, 6]);
     expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, false))).toEqual([0, 0, 0]);
     expect(killDots(tuning, 'Boomerang', true)).toBe(0);
   });

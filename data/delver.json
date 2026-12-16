@@ -42,9 +42,9 @@
       { "difficulty": "Expert", "hp": 90 }
     ] },
     { "name": "Cutthroat", "body": "snake", "weapon": "Dagger", "rarity": "uncommon", "throwable": "Fuma Shuriken", "style": "Skirmisher", "mods": { "damage": 0.45 }, "variants": [
-      { "difficulty": "Beginner", "hp": 30 },
-      { "difficulty": "Skilled", "hp": 36 },
-      { "difficulty": "Expert", "hp": 42, "relics": ["Honed Daggers"] }
+      { "difficulty": "Beginner", "hp": 30, "relics": ["Throwable Bandolier"] },
+      { "difficulty": "Skilled", "hp": 36, "relics": ["Throwable Bandolier"] },
+      { "difficulty": "Expert", "hp": 42, "relics": ["Throwable Bandolier", "Honed Daggers"] }
     ] },
     { "name": "Acolyte", "body": "monk", "weapon": "Quarterstaff", "rarity": "uncommon", "style": "Defensive", "variants": [
       { "difficulty": "Beginner", "hp": 45 },
@@ -58,9 +58,9 @@
       { "name": "Duelist", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250, "quirks": ["Juggernaut"] }
     ] },
     { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "variants": [
-      { "difficulty": "Beginner", "hp": 50 },
-      { "difficulty": "Skilled", "hp": 60 },
-      { "difficulty": "Expert", "hp": 70 }
+      { "difficulty": "Beginner", "hp": 50, "relics": ["Throwable Bandolier"] },
+      { "difficulty": "Skilled", "hp": 60, "relics": ["Throwable Bandolier"] },
+      { "difficulty": "Expert", "hp": 70, "relics": ["Throwable Bandolier"] }
     ] },
     { "name": "Flagellant", "body": "templar", "weapon": "Flail", "rarity": "uncommon", "style": "Aggressive", "quirks": ["Armored"], "variants": [
       { "difficulty": "Beginner", "hp": 50 },
@@ -84,12 +84,12 @@
       { "name": "Wraith Lord", "boss": true, "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"], "quirks": ["Juggernaut"] }
     ] },
     { "name": "Uruk", "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "throwable": "Throwing Spear", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.6 }, "variants": [
-      { "difficulty": "Beginner", "hp": 80 },
-      { "difficulty": "Skilled", "hp": 95 },
-      { "difficulty": "Expert", "hp": 110 }
+      { "difficulty": "Beginner", "hp": 80, "relics": ["Throwable Bandolier"] },
+      { "difficulty": "Skilled", "hp": 95, "relics": ["Throwable Bandolier"] },
+      { "difficulty": "Expert", "hp": 110, "relics": ["Throwable Bandolier"] }
     ] },
     { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "throwable": "Throwing Spear", "variants": [
-      { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "quirks": ["Juggernaut"] }
+      { "name": "Warden", "boss": true, "mods": {}, "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "quirks": ["Juggernaut"], "relics": ["Throwable Bandolier"] }
     ] },
     { "name": "Goblin", "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoThrow"], "variants": [
       { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },

@@ -116,7 +116,7 @@ describe('Slow on a Duel Seat: a plain AI Seat and a Duel Troop both walk and wi
     const slow = play(quirky, troopSeat);
     expect(resolveTroop(quirky, uruk).mods).toMatchObject({ damage: 0.6, walkSpeed: 0.7, windUp: 1.35 });
     expect(slow.mods).toMatchObject({ damage: 0.6, walkSpeed: 0.7, windUp: 1.35 });
-    expect(plain.mods).toEqual(storedMods({ ...NO_MODS, damage: 0.6 }));
+    expect(plain.mods).toEqual(storedMods({ ...NO_MODS, damage: 0.6, daggers: 1 }));
     expect('fighterMods' in slow.m.config).toBe(false);
     slow.walked.forEach((d, k) => expect(d / plain.walked[k]!).toBeCloseTo(0.7, 12));
     const weapon = slow.m.duel.fighters[1]!.weapon;

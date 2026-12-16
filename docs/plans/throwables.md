@@ -31,7 +31,7 @@ A Fighter carries exactly one kind. Duels pick it per Fighter, beside the melee 
 - **Battle Soldiers still never throw**: a Battle Troop may name a Throwable (its promoted Soldier carries it, and a Player who takes the Soldier over throws it), but `battle.soldier.style` keeps `throwRate` 0.
 - **Delver Prefabs**: the Cutthroat (snake, uncommon) carries the Fuma; the Spear goes to the uruk-bodied Prefabs that are not common, the Uruk (rare) and the Warden Boss (rare), and to the Halberdier (asturian, uncommon; Claude's pick, as a polearm soldier). **Common Prefabs never throw** (user, 2026-12-08): the Goblin, the Goblin Halberdier and the Ork keep their NoDaggers Quirk (now NoThrow) and their Throwing Daggers, and the parser refuses a common Prefab, or a Variant of one, without NoThrow, so a new common Prefab cannot throw by mistake.
 - **The starting numbers below are accepted** as the values to build with, then tuned in play.
-- **The Throwing Dagger Relics work for any Throwable**: the Dagger Bandolier gives +1 of whatever is carried and Honed Daggers ×1.4 its damage. Their effect keys (`daggers`, `daggerDamage`) become `throwables` and `throwableDamage`, with the old names still read for saves and data.
+- **The Throwing Dagger Relics work for any Throwable**: the Throwable Bandolier gives +1 of whatever is carried and Honed Daggers ×1.4 its damage. Their effect keys (`daggers`, `daggerDamage`) become `throwables` and `throwableDamage`, with the old names still read for saves and data.
 
 ## Proposed rules _(default)_
 

@@ -31,7 +31,7 @@ import { isArenaName, nextArenaName } from './arenaGen/named';
 import { runPlayers, stairsTicksNeeded } from './party';
 import type { Dropped, Item } from './inventory';
 import { placeDrop, type DroppedItem, type PickupAt } from './pickups';
-import { isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
+import { daggerCapacity, isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
 import { RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import { createRng } from './rng';
 import type { Placement } from './skeleton';
@@ -462,7 +462,11 @@ function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, see
     ...duel,
     fighters: duel.fighters.map((f, i) => {
       const t = troops?.[i];
-      if (t) return { ...f, hp: t.maxHp, maxHp: t.maxHp, ...(t.mods ? { mods: storedMods(t.mods) } : {}) };
+      // A Troop holds its full count of Throwables with its Mods (a Bandolier among its Relics adds one), as a promoted Soldier does.
+      if (t) {
+        const troop = { ...f, hp: t.maxHp, maxHp: t.maxHp, ...(t.mods ? { mods: storedMods(t.mods) } : {}) };
+        return { ...troop, daggers: daggerCapacity(tuning, troop) };
+      }
       const mods = fighterMods?.[i];
       if (!mods) return f;
       // As a Hall's start (`setMods`): max HP by any `maxHp` share, at full HP.
