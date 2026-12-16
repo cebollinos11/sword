@@ -201,17 +201,18 @@ describe('a blade Hit', () => {
       const s = armed(createInitialState(tuning, 1, duelPlacements(1.2), ['Arming Sword', 'Arming Sword']), 0, a);
       return runScript(tuning, { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, daggers: held } : { ...f, hp: hp1 })) }, [attack('Overhead'), []]);
     };
-    const kill = felled({}, 1, 1);
+    const kill = felled({}, dagger.count - 1, 1);
     expect(kill.final.fighters[1]!.death).toBeDefined();
-    expect(kill.final.fighters[0]!.daggers).toBe(2);
+    expect(kill.final.fighters[0]!.daggers).toBe(dagger.count);
     expect(felled({}, dagger.count, 1).final.fighters[0]!.daggers).toBe(dagger.count);
     expect(felled({ daggers: 1 }, dagger.count, 1).final.fighters[0]!.daggers).toBe(dagger.count + 1);
     // A Hit that wounds without felling gives nothing back.
-    expect(felled({}, 1, 100).final.fighters[0]!.daggers).toBe(1);
+    expect(felled({}, 0, 100).final.fighters[0]!.daggers).toBe(0);
   });
 
   describe('in a Delve, one back every `delveKills` kills', () => {
     const SPEAR = 'Throwing Spear';
+    const FUMA = 'Fuma Shuriken';
     /** Fighter 0 (holding `held` of `throwable`, `kills` made toward the next) fells Fighter 1 with an Overhead, in a Delve unless `delve` is false. */
     const felled = (held: number, kills: number, opts: { throwable?: string; delve?: boolean; a?: Partial<Record<RelicEffect, number>> } = {}): SimState => {
       const s = armed(createInitialState(tuning, 1, duelPlacements(1.2), ['Arming Sword', 'Arming Sword']), 0, opts.a ?? {});
@@ -225,25 +226,27 @@ describe('a blade Hit', () => {
     };
     const after = (s: SimState) => [s.fighters[0]!.daggers, s.fighters[0]!.throwKills];
 
-    it('reads 2 for the Throwing Daggers, 4 for the Spear, 6 for the Fuma from the shipped data', () => {
-      expect([tuning.dagger.delveKills, tuning.throwables[SPEAR]!.delveKills, tuning.throwables['Fuma Shuriken']!.delveKills]).toEqual([2, 4, 6]);
+    it('reads 1 for the Throwing Daggers, 2 for the Spear, 6 for the Fuma from the shipped data', () => {
+      expect([tuning.dagger.delveKills, tuning.throwables[SPEAR]!.delveKills, tuning.throwables[FUMA]!.delveKills]).toEqual([1, 2, 6]);
     });
 
     it('counts a kill short of `delveKills` toward the next, and gives one back (starting again from 0) on the kill that reaches it', () => {
-      expect(after(felled(1, 0))).toEqual([1, 1]);
-      expect(after(felled(1, 1))).toEqual([2, undefined]);
-      expect(after(felled(0, 2, { throwable: SPEAR }))).toEqual([0, 3]);
-      expect(after(felled(0, 3, { throwable: SPEAR }))).toEqual([1, undefined]);
+      expect(after(felled(0, 0))).toEqual([1, undefined]);
+      expect(after(felled(0, 0, { throwable: SPEAR }))).toEqual([0, 1]);
+      expect(after(felled(0, 1, { throwable: SPEAR }))).toEqual([1, undefined]);
+      expect(after(felled(0, 4, { throwable: FUMA }))).toEqual([0, 5]);
+      expect(after(felled(0, 5, { throwable: FUMA }))).toEqual([1, undefined]);
     });
 
     it('counts nothing for a kill while the count is full (a Bandolier counted)', () => {
-      expect(after(felled(dagger.count, 0))).toEqual([dagger.count, undefined]);
-      expect(after(felled(dagger.count, 0, { a: { daggers: 1 } }))).toEqual([dagger.count, 1]);
-      expect(after(felled(dagger.count + 1, 0, { a: { daggers: 1 } }))).toEqual([dagger.count + 1, undefined]);
+      const spears = tuning.throwables[SPEAR]!.count;
+      expect(after(felled(spears, 0, { throwable: SPEAR }))).toEqual([spears, undefined]);
+      expect(after(felled(spears, 0, { throwable: SPEAR, a: { daggers: 1 } }))).toEqual([spears, 1]);
+      expect(after(felled(spears + 1, 0, { throwable: SPEAR, a: { daggers: 1 } }))).toEqual([spears + 1, undefined]);
     });
 
     it('outside a Delve every kill still gives one back, and counts nothing', () => {
-      expect(after(felled(1, 0, { delve: false }))).toEqual([2, undefined]);
+      expect(after(felled(0, 0, { throwable: FUMA, delve: false }))).toEqual([1, undefined]);
       expect(after(felled(0, 0, { throwable: SPEAR, delve: false }))).toEqual([1, undefined]);
     });
   });

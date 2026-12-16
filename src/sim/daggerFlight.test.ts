@@ -125,13 +125,15 @@ describe('Dagger flight', () => {
   it('keeps daggers in the order they were thrown, and two in the air at once', () => {
     // Away from the Wall, and floating for long enough, so the first is still flying when the second leaves the hand
     // (a whole Throw outlasts a real dagger's flight).
-    const floaty = { ...tuning, dagger: { ...tuning.dagger, gravity: 0, maxTicks: 600 } };
+    const floaty = { ...tuning, dagger: { ...tuning.dagger, count: 2, gravity: 0, maxTicks: 600 } };
     const away = { ...IDLE_INTENT, face: Math.PI };
     const run = (s: SimState, n: number, intent: Intent = away): SimState => {
       for (let i = 0; i < n; i++) s = step(s, [i === 0 ? intent : away], floaty);
       return s;
     };
-    let s = run(run(fresh(), 60), releaseTicks + 1, { ...away, throw: true });
+    // Two to throw, whatever the shipped count.
+    const two = fresh();
+    let s = run(run({ ...two, fighters: two.fighters.map((f) => ({ ...f, daggers: 2 })) }, 60), releaseTicks + 1, { ...away, throw: true });
     s = run(s, throwTimings(tuning, { weapon: Object.keys(tuning.weapons)[0]! }).end - releaseTicks);
     s = run(s, releaseTicks + 1, { ...away, throw: true });
     expect(s.daggers.length).toBe(2);

@@ -16,10 +16,10 @@ const repo = loadTuningData();
 const endless: TuningData = immortal(repo);
 
 describe('Skirmisher: throws at a standing target, keeps out of reach, closes in without daggers', () => {
-  /** An AI (Fighter 0) against a scripted enemy standing still 1.3 m off; `daggers` overrides its own. */
-  const skirmish = (style: string, daggers?: number, seed = 1) => {
+  /** An AI (Fighter 0) against a scripted enemy standing still 1.3 m off, holding `daggers` (3 unless given, whatever the shipped count, so it has a stretch of throws to kite through). */
+  const skirmish = (style: string, daggers = 3, seed = 1) => {
     const initial = createInitialState(endless, seed, duelPlacements(1.3));
-    const fighters = daggers === undefined ? initial.fighters : initial.fighters.map((f, i) => (i === 1 ? { ...f, daggers } : f));
+    const fighters = initial.fighters.map((f, i) => (i === 1 ? { ...f, daggers } : f));
     const placed: SimState = { ...initial, fighters };
     // Fighter 1 is the AI here (Fighter 0 the still target), as vsAi in ai.test.ts.
     return runControllers(endless, placed, [scriptedController(wait(1)), createAiController(endless, 'Expert', style)], TICK_RATE * 20);

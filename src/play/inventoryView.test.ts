@@ -189,7 +189,7 @@ describe('the key that says when to redraw', () => {
     expect(inventoryViewKey(view(fighter({ relics: [null, commonItem('Iron Plate')] })))).not.toBe(key);
     expect(inventoryViewKey(view(fighter(), 'Descending'))).not.toBe(key);
     expect(inventoryViewKey(view(fighter(), undefined))).not.toBe(inventoryViewKey(view(fighter(), 'Descending')));
-    expect(inventoryViewKey(view({ ...fighter(), daggers: 1 }))).not.toBe(key);
+    expect(inventoryViewKey(view({ ...fighter(), daggers: 0 }))).not.toBe(key);
   });
 
   it('leaves out the icons’ SVG text', () => {

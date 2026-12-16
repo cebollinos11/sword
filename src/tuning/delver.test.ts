@@ -161,7 +161,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ]);
     expect(troops[0]!.variants[0]!.mods).toBe(tuning.battle.soldier.mods);
     expect(troops[5]!.variants[2]!.engageReach).toBe(2.2);
-    expect(troops[2]!.variants[2]!.relics).toEqual(['Honed Daggers']);
+    expect(troops[2]!.variants[2]!.relics).toEqual(['Throwable Bandolier', 'Honed Daggers']);
     expect(keys).toEqual({
       tiers: 3,
       floorsPerTier: 3,
@@ -201,7 +201,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const boss = (i: number) => warbands[i]!.boss!;
     expect(warbands.map((t) => t.boss?.troop)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
     const variantOf = (b: (typeof warbands)[number]['boss']) => troops[b!.prefab]!.variants[b!.variant]!;
-    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: [], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: ['Throwable Bandolier'], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     expect(troops[boss(0).prefab]!.body).toBe('uruk');
     expect(troops[boss(1).prefab]!.name).toBe('Fencer');
     expect(variantOf(boss(1))).toMatchObject({ name: 'Duelist', hp: 250, difficulty: 'Expert', style: 'Counter', relics: [] });

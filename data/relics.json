@@ -4,7 +4,7 @@
   { "name": "Iron Plate", "icon": "plate", "effects": { "damageTaken": 0.9 } },
   { "name": "Buckler Rim", "icon": "buckler", "effects": { "knockdownTaken": 0.5 } },
   { "name": "Vital Charm", "icon": "charm", "effects": { "maxHp": 0.2 } },
-  { "name": "Dagger Bandolier", "icon": "bandolier", "effects": { "daggers": 1 } },
+  { "name": "Throwable Bandolier", "icon": "bandolier", "effects": { "daggers": 1 } },
   { "name": "Honed Daggers", "icon": "dagger", "effects": { "daggerDamage": 1.4 } },
   { "name": "Steel Boots", "icon": "boots", "effects": { "kickDamage": 1.5, "kickPush": 2 } },
   { "name": "Bloodthirst Fang", "icon": "fang", "effects": { "healOnKill": 10 } },

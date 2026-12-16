@@ -79,24 +79,27 @@ describe('a Fighter swapping Throwables in a Run', () => {
   const unequip = { place: { from: THROWN, to: BAG0 } } as const;
 
   it('carries the count it has left over, capped to the new kind: never a free refill', () => {
-    // Three Throwing Daggers left: a Spear (2) takes 2; one dagger left: a Spear takes 1.
-    const spear = useInventory(holding(inv([commonItem(SPEAR)])), equip, tuning).fighter;
-    expect([spear.throwable, spear.daggers]).toEqual([SPEAR, 2]);
-    const one = useInventory(holding(inv([commonItem(SPEAR)]), 1), equip, tuning).fighter;
-    expect([one.throwable, one.daggers]).toEqual([SPEAR, 1]);
+    // Three Throwing Daggers left: a Spear takes only its count; none left: a Spear takes none.
+    const spear = useInventory(holding(inv([commonItem(SPEAR)]), 3), equip, tuning).fighter;
+    expect([spear.throwable, spear.daggers]).toEqual([SPEAR, repo.throwables[SPEAR]!.count]);
+    const none = useInventory(holding(inv([commonItem(SPEAR)]), 0), equip, tuning).fighter;
+    expect([none.throwable, none.daggers]).toEqual([SPEAR, 0]);
     // Back to the Throwing Daggers with none left: still none.
     const back = useInventory({ ...spear, daggers: 0 }, unequip, tuning).fighter;
     expect([back.throwable, back.daggers, back.inventory!.bag]).toEqual([undefined, 0, [commonItem(SPEAR)]]);
   });
 
   it('carries the kills made toward the next one back, short of the new kind\'s `delveKills`', () => {
-    // Daggers need 2 kills, the Spear 4, the Fuma 6.
-    const toSpear = useInventory({ ...holding(inv([commonItem(SPEAR)]), 1), throwKills: 1 }, equip, tuning).fighter;
-    expect(toSpear.throwKills).toBe(1);
-    const spear = useInventory({ ...holding(inv([commonItem(FUMA)], [], commonItem(SPEAR)), 0), throwKills: 3 }, equip, tuning).fighter;
-    expect([spear.throwable, spear.throwKills]).toEqual([FUMA, 3]);
-    const daggers = useInventory(spear, { place: { from: THROWN, to: { kind: 'bag', slot: 1 } } }, tuning).fighter;
-    expect([daggers.throwable, daggers.daggers, daggers.throwKills]).toEqual([undefined, 0, 1]);
+    // Daggers need 1 kill, the Spear 2, the Fuma 6.
+    expect([repo.dagger.delveKills, repo.throwables[SPEAR]!.delveKills, repo.throwables[FUMA]!.delveKills]).toEqual([1, 2, 6]);
+    // From the Fuma with 3 toward the next: the Spear keeps 1 (short of its 2), and back to the Fuma that 1 is kept.
+    const spear = useInventory({ ...holding(inv([commonItem(SPEAR)], [], commonItem(FUMA)), 0), throwKills: 3 }, equip, tuning).fighter;
+    expect([spear.throwable, spear.throwKills]).toEqual([SPEAR, 1]);
+    const fuma = useInventory(spear, equip, tuning).fighter;
+    expect([fuma.throwable, fuma.throwKills]).toEqual([FUMA, 1]);
+    // The Throwing Daggers need just 1, so nothing is kept toward it.
+    const daggers = useInventory(fuma, { place: { from: THROWN, to: { kind: 'bag', slot: 1 } } }, tuning).fighter;
+    expect([daggers.throwable, daggers.daggers, daggers.throwKills]).toEqual([undefined, 0, undefined]);
     // A Floor starts again from none.
     const m = run();
     const next = floorDuel(tuning, m.config, 2, { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, throwKills: 1 } : f)) }, m.duel.rng);
@@ -104,7 +107,7 @@ describe('a Fighter swapping Throwables in a Run', () => {
   });
 
   it('a Bandolier adds one of whatever is carried', () => {
-    const f = holding(inv([commonItem(FUMA)], [commonItem('Dagger Bandolier')]));
+    const f = holding(inv([commonItem(FUMA)], [commonItem('Throwable Bandolier')]));
     expect(f.daggers).toBe(repo.dagger.count + 1);
     const fuma = useInventory(f, equip, tuning).fighter;
     expect([fuma.throwable, fuma.daggers, daggerCapacity(tuning, fuma)]).toEqual([FUMA, 2, 2]);
@@ -129,7 +132,7 @@ describe('a Fighter swapping Throwables in a Run', () => {
     const m = run();
     const spent = { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...holdInventory(f, inv([], [], commonItem(SPEAR)), tuning), daggers: 0 } : f)) };
     const next = floorDuel(tuning, m.config, 2, spent, spent.rng);
-    expect([next.fighters[0]!.throwable, next.fighters[0]!.daggers]).toEqual([SPEAR, 2]);
+    expect([next.fighters[0]!.throwable, next.fighters[0]!.daggers]).toEqual([SPEAR, repo.throwables[SPEAR]!.count]);
     expect(next.fighters[1]!.daggers).toBe(repo.dagger.count);
   });
 });
@@ -168,7 +171,12 @@ describe("Troops' Throwables", () => {
     expect(resolveTroop(repo, { prefab: 'Cutthroat', variant: 'Cutthroat (Skilled)' }).throwable).toBe(FUMA);
     expect(resolveTroop(repo, { prefab: 'Goblin', variant: 'Goblin (Skilled)' }).throwable).toBeNull();
     const duel = createMatch(repo, { format: 'Duels', bestOf: 1, seed: 1, teams: [0, 1], throwables: [null, SPEAR] }).duel;
-    expect([duel.fighters[1]!.throwable, duel.fighters[1]!.daggers]).toEqual([SPEAR, 2]);
+    expect([duel.fighters[1]!.throwable, duel.fighters[1]!.daggers]).toEqual([SPEAR, repo.throwables[SPEAR]!.count]);
+    // A Duel Troop wearing a Throwable Bandolier (the Uruk) starts with its extra one.
+    const uruk = resolveTroop(repo, { prefab: 'Uruk', variant: 'Uruk (Beginner)' });
+    expect(uruk.relics).toContain('Throwable Bandolier');
+    const armed = createMatch(repo, { format: 'Duels', bestOf: 1, seed: 1, teams: [0, 1], throwables: [null, SPEAR], troops: [null, { body: uruk.body, maxHp: uruk.maxHp, mods: uruk.mods }] }).duel.fighters[1]!;
+    expect([armed.daggers, daggerCapacity(repo, armed)]).toEqual([repo.throwables[SPEAR]!.count + 1, repo.throwables[SPEAR]!.count + 1]);
 
     const m = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
     const t = arenaTuning(tuning, m.arena);
@@ -179,7 +187,9 @@ describe("Troops' Throwables", () => {
     {
       const f = promotedFighter(t, m.arena, c, s);
       const kind = floorList[c.troop[s]!]!.throwable!;
-      expect([f.throwable, f.daggers]).toEqual([kind, t.throwables[kind]!.count]);
+      // Its full count with its Mods: every Spear or Fuma Troop wears a Throwable Bandolier, one more.
+      expect([f.throwable, f.daggers]).toEqual([kind, t.throwables[kind]!.count + 1]);
+      expect(f.daggers).toBe(daggerCapacity(t, f));
     }
     const k = floorList.findIndex((x) => x.throwable === FUMA);
     const companion = companionFighter(t, m.arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 0 });

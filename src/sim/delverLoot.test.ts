@@ -75,9 +75,11 @@ describe('warbandLoot', () => {
     const bossLoot = warbandLoot(three.t, three.crowd, boss, SEED, 3);
     expect(bossLoot[0]).toEqual({ kind: 'relic', item: { name: (() => { const b = three.t.delver.warbands[2]!.boss!; return three.t.delver.troops[b.prefab]!.variants[b.variant]!.relics[0]!; })(), rarity: 'Legendary' } });
     expect(bossLoot).toHaveLength(1 + drops.Boss);
-    // The Boss of tier 1 carries nothing: only its picks.
+    // The Boss of tier 1 drops its Relic only if it wears one, then its picks.
     const first = floor(1);
-    expect(warbandLoot(first.t, first.crowd, first.crowd.warbands!.rank.indexOf(BOSS), SEED, 1)).toHaveLength(drops.Boss);
+    const firstBoss = first.t.delver.warbands[0]!.boss!;
+    const wears = first.t.delver.troops[firstBoss.prefab]!.variants[firstBoss.variant]!.relics.length > 0 ? 1 : 0;
+    expect(warbandLoot(first.t, first.crowd, first.crowd.warbands!.rank.indexOf(BOSS), SEED, 1)).toHaveLength(wears + drops.Boss);
   });
 });
 

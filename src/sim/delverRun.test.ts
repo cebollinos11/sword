@@ -701,7 +701,8 @@ describe('an enemy never sees a Weapon\'s effects', { timeout: 60_000 }, () => {
     for (const [index, e] of dagger) {
       expect(e.weapon, `Soldier ${index}`).toBe('Dagger');
       expect(e.mods, `Soldier ${index}`).toEqual(own.get(index)!.mods);
-      expect(e.mods?.daggers ?? 0).toBe(0);
+      // Only its Relics' (a Throwable Bandolier), never the Dagger's.
+      expect(e.mods?.daggers ?? 0).toBe(own.get(index)!.mods?.daggers ?? 0);
     }
     // The Prefabs of the Floor really wield other Weapons, so the comparison is not of like with like.
     expect([...own.values()].some((e) => e.weapon !== 'Dagger')).toBe(true);
