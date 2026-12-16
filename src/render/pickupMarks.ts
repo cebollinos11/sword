@@ -130,10 +130,13 @@ export class PickupMarks {
     pedestal.position.y = PEDESTAL_HEIGHT / 2;
     const base = new THREE.Mesh(this.baseGeometry, this.baseMaterial);
     base.position.y = BASE_HEIGHT / 2;
-    const material = new THREE.SpriteMaterial({ transparent: true });
+    // The icon's clear pixels are dropped (no depth written there) and it is drawn after the blood stains and blob shadows
+    // (renderOrder 1): either way its see-through square would hide the stains on the floor behind it.
+    const material = new THREE.SpriteMaterial({ transparent: true, alphaTest: 0.1 });
     this.spriteMaterials.push(material);
     const sprite = new THREE.Sprite(material);
     sprite.scale.setScalar(ICON_SIZE);
+    sprite.renderOrder = 2;
     const ring = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ transparent: true, opacity: RING_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false }));
     root.add(pedestal, base, sprite, ring);
     this.root.add(root);
