@@ -189,7 +189,7 @@ const action = (label: string, reason: string | null): ActionView => ({ label, a
 
 /** The keys of the Weapon slots and the belt (`inventoryKeys.ts`), by slot. */
 const WIELD_KEY_LABELS = ['1', '2'];
-const BELT_KEY_LABELS = ['3', '4'];
+const BELT_KEY_LABELS = ['3', '4', '5'];
 
 /** The kind of Item each equipped area takes (the bag: any). */
 const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', belt: 'consumable', bag: null };

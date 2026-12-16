@@ -152,7 +152,7 @@ function quantiseYaw(yaw: number): number {
  *   G held coils a Whirlwind to the side of the last horizontal gesture (sent as `whirlwind` on every Tick it is held); letting go once armed Spins, letting go sooner cancels.
  *   Left Shift Sheathes the Weapon, or Draws it when Sheathed: one press is one toggle (sent on one Tick), however long it is held.
  *   Mouse wheel up queues a quick Overhead Attack and wheel down a quick Thrust (a Wheel Attack, `wheel`).
- *   1 and 2 wield the main and secondary Weapon, 3 and 4 use the belt's Consumables, once each (`inventoryKeys.ts`); a drag on the inventory screen moves an item (`inventoryPlace`).
+ *   1 and 2 wield the main and secondary Weapon, 3, 4 and 5 use the belt's Consumables, once each (`inventoryKeys.ts`); a drag on the inventory screen moves an item (`inventoryPlace`).
  */
 export class LocalController implements Controller {
   private readonly held = { attack: false, block: false, jump: false, crouch: false, kick: false, throw: false, sheathe: false, whirlwind: false };
@@ -281,7 +281,7 @@ export class LocalController implements Controller {
     else this.inventoryKey(code);
   }
 
-  /** 1 and 2 wield a Weapon slot, 3 and 4 use a belt slot (one Intent, however long it is held). */
+  /** 1 and 2 wield a Weapon slot, 3, 4 and 5 use a belt slot (one Intent, however long it is held). */
   private inventoryKey(code: string): void {
     const key = inventoryKey(code);
     if (key?.wield !== undefined) this.wieldAsked = key.wield;

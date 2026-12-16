@@ -42,7 +42,7 @@ describe('the inventory view', () => {
     const v = inventoryView(fighter(), tuning, EXPLORING)!;
     expect([v.weapons[0]!.accepts, v.relics[0]!.accepts, v.throwable.accepts, v.belt[0]!.accepts, v.bag[0]!.accepts]).toEqual(['weapon', 'relic', 'throwable', 'consumable', null]);
     expect(v.weapons.map((s) => s.caption)).toEqual(['Main · 1', 'Secondary · 2']);
-    expect(v.belt.map((s) => s.caption)).toEqual(['Belt · 3', 'Belt · 4']);
+    expect(v.belt.map((s) => s.caption)).toEqual(['Belt · 3', 'Belt · 4', 'Belt · 5']);
     expect(v.bag[0]!.caption).toBe('');
   });
 

@@ -301,7 +301,7 @@ export class InventoryScreen {
       row.append(el('b', '', n.value));
       numbers.append(row);
     }
-    const help = el('p', 'inv-help', 'Drag items between slots · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 use the belt · I close');
+    const help = el('p', 'inv-help', 'Drag items between slots · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, numbers, help];
   }
 
