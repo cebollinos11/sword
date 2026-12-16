@@ -18,7 +18,7 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = { invisible: 
 const GHOSTS: ReadonlySet<BodyModelName> = new Set(['invisible']);
 
 /** How much of a ghost Body (`GHOSTS`) is drawn: the share of its pixels kept. */
-export const GHOST_OPACITY = 0.05;
+export const GHOST_OPACITY = 0.015;
 
 /** How a Fighter is drawn: the bare Skeleton from primitives, or a skinned model driven by it. */
 export type Body = 'skeleton' | BodyModelName;
