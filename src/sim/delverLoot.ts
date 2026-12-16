@@ -1,8 +1,8 @@
 /**
  * A Delver Run's loot (docs/plans/delver.md, Stage 4): what a wiped Warband drops where its last Soldier fell, and the pedestals a Treasure Hall holds
- * from the Floor's start. What each item is, is a pure pick of (Run seed, Floor, source, index, Player, k) (`lootSlot`, then `pickItemAt`), so every
- * peer agrees with nothing sent; where it lies is a pure function of the Floor's plan and the fall point (`dropSpots`). Each Player has its own
- * copies on the same ground (`pickupVisibleTo`), and the AI allies get none. Everything here is pure; the Run's step lays the results in its pickups.
+ * from the Floor's start. What each item is, is a pure pick of (Run seed, Floor, source, index, k) (`lootSlot`, then `pickItemAt`), so every
+ * peer agrees with nothing sent; where it lies is a pure function of the Floor's plan and the fall point (`dropSpots`). The loot is shared: one copy,
+ * seen by every Player, which any Player may take (the first to stand on it); the AI allies take none. Everything here is pure; the Run's step lays the results in its pickups.
  */
 import { clamp } from '../math';
 import { carriedRarity, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
@@ -17,27 +17,29 @@ import type { MatchConfig } from './match';
 import { pickItemAt, type LootSource, type Pickup, type PickupAt } from './pickups';
 import { BOSS, ELITE } from './warband';
 
-/** The most items of one Player's set from one source (`lootSlot`'s k is below it). */
+/** The most items of one source's set (`lootSlot`'s k is below it). */
 const MAX_SET = 16;
-/** The most Players (`lootSlot`'s player is below it). */
-const MAX_PLAYERS = 4;
+/**
+ * The stride of `lootSlot`'s index: the slots were once per Player (4 of them), and the shared set keeps Player 0's, so a solo Run's loot is the
+ * same as it was.
+ */
+const INDEX_STRIDE = 4 * MAX_SET;
 
 /**
- * The pick slot of item `k` of `player`'s set from one source: `source` 0 is a Warband's drop (`index` the Warband q), 1 a Treasure Hall's pedestal
- * (`index` the Hall's ordinal). Injective over its range, so no two items share a pick. Throws on a `k` or `player` out of range.
+ * The pick slot of item `k` of one source's set: `source` 0 is a Warband's drop (`index` the Warband q), 1 a Treasure Hall's pedestal
+ * (`index` the Hall's ordinal). Injective over its range, so no two items share a pick. Throws on a `k` out of range.
  */
-export function lootSlot(source: 0 | 1, index: number, player: number, k: number): number {
+export function lootSlot(source: 0 | 1, index: number, k: number): number {
   if (!Number.isInteger(k) || k < 0 || k >= MAX_SET) throw new RangeError(`k must be a whole number from 0 to ${MAX_SET - 1}, got ${k}`);
-  if (!Number.isInteger(player) || player < 0 || player >= MAX_PLAYERS) throw new RangeError(`player must be a whole number from 0 to ${MAX_PLAYERS - 1}, got ${player}`);
-  return ((index * MAX_PLAYERS + player) * MAX_SET + k) * 2 + source;
+  return (index * INDEX_STRIDE + k) * 2 + source;
 }
 
 /**
- * What Warband q drops for one Player when it is wiped: the Relic it carried first (an elite template's first, or the Boss Troop's first, when it has
+ * What Warband q drops (for the whole party) when it is wiped: the Relic it carried first (an elite template's first, or the Boss Troop's first, when it has
  * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Rarity odds), each avoiding the items so far. The carried Relic drops at its tier's Rarity (`carriedRarity`; a Boss's one step higher). `tuning` is the
  * Floor's own (`arenaTuning`), so the tier's templates are `tuning.delver.warbands[tierOf - 1]`. Pure.
  */
-export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, player: number, seed: number, floor: number): Dropped[] {
+export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, seed: number, floor: number): Dropped[] {
   const warbands = crowd.warbands!;
   const rank = warbands.rank[q]!;
   const tierNo = tierOf(tuning.delver, floor);
@@ -47,7 +49,7 @@ export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, pl
   const items: Dropped[] = carried === undefined ? [] : [{ kind: 'relic', item: { name: carried, rarity: carriedRarity(rarity, tierNo, rank === BOSS) } }];
   const source: LootSource = { tier: tierNo, rank: rank === BOSS ? 'Boss' : rank === ELITE ? 'Elite' : 'Fight' };
   const count = rank === BOSS ? drops.Boss : rank === ELITE ? drops.Elite : drops.Fight;
-  for (let k = 0; k < count; k++) items.push(pickItemAt(tuning, seed, floor, lootSlot(0, q, player, k), items, source));
+  for (let k = 0; k < count; k++) items.push(pickItemAt(tuning, seed, floor, lootSlot(0, q, k), items, source));
   return items;
 }
 
@@ -191,45 +193,42 @@ export interface WarbandWipe {
 }
 
 /**
- * What wiped Warband q drops where its last Soldier fell (`fall`): for each present Player (`presentPlayers`, ascending; not an away Player, never an AI
- * ally) its `warbandLoot`, item k at `dropSpots` k, `owner` the Player, ids from `firstId` on. Every Player's k-th item lies on the same spot, and each
- * sees only its own. Pure.
+ * What wiped Warband q drops where its last Soldier fell (`fall`): its `warbandLoot`, once for the whole party, item k at `dropSpots` k, shared
+ * (`owner` null: every Player sees it and any may take it), `warband` q, ids from `firstId` on. Nothing when no Player is present (`presentPlayers`:
+ * all away). Pure.
  */
 export function warbandDrops(
   tuning: TuningData,
   config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>,
   { plan, arena, crowd, q, fall, seed, floor, firstId, away }: WarbandWipe,
 ): Pickup[] {
-  const sets = presentPlayers(config, away).map((player) => ({ player, items: warbandLoot(tuning, crowd, q, player, seed, floor) }));
-  const spots = dropSpots(plan, arena, tuning.battle.levels, fall.x, fall.z, fall.y, Math.max(0, ...sets.map((s) => s.items.length)));
-  const pickups: Pickup[] = [];
-  for (const { player, items } of sets)
-    for (const [k, item] of items.entries()) pickups.push({ id: firstId + pickups.length, owner: player, ...item, at: spots[k]!, taken: false });
-  return pickups;
+  if (presentPlayers(config, away).length === 0) return [];
+  const items = warbandLoot(tuning, crowd, q, seed, floor);
+  const spots = dropSpots(plan, arena, tuning.battle.levels, fall.x, fall.z, fall.y, items.length);
+  return items.map((item, k) => ({ id: firstId + k, owner: null, ...item, at: spots[k]!, taken: false, warband: q }));
 }
 
 /** The markers of one Treasure Hall's pedestals. */
 const PEDESTALS = 3;
 
 /**
- * The pedestals a Floor's Treasure Halls hold from its start: Halls in `plan.markers.pedestals` order (three markers each, the Hall's ordinal t), and for each
- * present Player `loot.pedestals` items, the k-th on the Hall's marker k mod 3 (`lootSlot` 1), in one `group` per (Hall, Player): the id of its first pickup.
- * Taking one closes the rest for that Player only. Pure.
+ * The pedestals a Floor's Treasure Halls hold from its start: Halls in `plan.markers.pedestals` order (three markers each, the Hall's ordinal t), each
+ * `loot.pedestals` items for the whole party, the k-th on the Hall's marker k mod 3 (`lootSlot` 1), shared (`owner` null), in one `group` per Hall: the id
+ * of its first pickup. Each is taken on its own: taking one leaves the rest. None when no Player is present (all away). Pure.
  */
 export function treasurePickups(tuning: TuningData, config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>, plan: FloorPlan, seed: number, floor: number, away?: readonly number[]): Pickup[] {
   const pickups: Pickup[] = [];
   const { pedestals } = plan.markers;
   const source: LootSource = { tier: tierOf(tuning.delver, floor), rank: 'Pedestal' };
+  if (presentPlayers(config, away).length === 0) return pickups;
   for (let t = 0; t * PEDESTALS < pedestals.length; t++) {
     const markers = pedestals.slice(t * PEDESTALS, (t + 1) * PEDESTALS);
-    for (const player of presentPlayers(config, away)) {
-      const group = pickups.length;
-      const items: Dropped[] = [];
-      for (let k = 0; k < tuning.dungeon.loot.pedestals; k++) items.push(pickItemAt(tuning, seed, floor, lootSlot(1, t, player, k), items, source));
-      for (const [k, item] of items.entries()) {
-        const m = markers[k % markers.length]!;
-        pickups.push({ id: group + k, owner: player, ...item, at: { x: m.x, y: m.y, z: m.z }, taken: false, group });
-      }
+    const group = pickups.length;
+    const items: Dropped[] = [];
+    for (let k = 0; k < tuning.dungeon.loot.pedestals; k++) items.push(pickItemAt(tuning, seed, floor, lootSlot(1, t, k), items, source));
+    for (const [k, item] of items.entries()) {
+      const m = markers[k % markers.length]!;
+      pickups.push({ id: group + k, owner: null, ...item, at: { x: m.x, y: m.y, z: m.z }, taken: false, group });
     }
   }
   return pickups;

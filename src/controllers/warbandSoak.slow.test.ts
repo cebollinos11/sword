@@ -1078,7 +1078,7 @@ function playBossRun(
           const p = after.find((x) => x.id === e.id);
           if (p === undefined) continue;
           if (p.group !== undefined) b.pedestalsTaken++;
-          else if (p.owner !== null && p.by === undefined) {
+          else if (p.warband !== undefined) {
             b.dropsTaken++;
             if (relicIds.has(p.id)) b.eliteRelicTaken++;
           }

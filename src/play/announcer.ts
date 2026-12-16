@@ -78,8 +78,9 @@ export class MatchAnnouncer {
         out.push({ type: 'BossBeaten', duelNumber: match.duelNumber });
       }
     }
-    // A wipe's drops are the Floor's pickups with an owner and no pedestal group (an inventory drop is shared and has `by`).
-    const loot = delver?.pickups.filter((p) => p.owner === me && p.group === undefined && p.by === undefined).length ?? 0;
+    // A wipe's drops are the Floor's pickups a Warband dropped: shared, so every party Player (Team 0) hears of them.
+    const party = me >= 0 && match.duel.fighters[me]?.team === 0;
+    const loot = (party && delver?.pickups.filter((p) => p.warband !== undefined).length) || 0;
     if (loot > this.loot) {
       this.loot = loot;
       out.push({ type: 'LootDropped', duelNumber: match.duelNumber });

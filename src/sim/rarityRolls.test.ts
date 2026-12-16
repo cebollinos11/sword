@@ -103,11 +103,11 @@ describe('rollRarity', () => {
 describe('pickItemAt', () => {
   const sources = TIERS.flatMap((tier) => RANKS.map((rank): LootSource => ({ tier, rank })));
 
-  it('gives every Player the same Item twice, for every rank and tier', () => {
-    for (let player = 0; player < 4; player++)
+  it('gives the same Item twice, for every rank and tier', () => {
+    for (let index = 0; index < 4; index++)
       for (const source of sources)
         for (let k = 0; k < 6; k++) {
-          const slot = lootSlot(source.rank === 'Pedestal' ? 1 : 0, 2, player, k);
+          const slot = lootSlot(source.rank === 'Pedestal' ? 1 : 0, index, k);
           expect(pickItemAt(tuning, 5, 2, slot, [], source)).toEqual(pickItemAt(tuning, 5, 2, slot, [], source));
         }
   });
@@ -142,16 +142,16 @@ describe('Rarity of real drops', () => {
   it("gives the first Item of an elite and of a Boss its tier's Rarity", () => {
     const one = floor(1);
     const elite = one.crowd.warbands!.rank.indexOf(ELITE);
-    expect(warbandLoot(one.t, one.crowd, elite, 0, SEED, 1)[0]!.item.rarity).toBe('Common');
+    expect(warbandLoot(one.t, one.crowd, elite, SEED, 1)[0]!.item.rarity).toBe('Common');
     const two = floor(2);
     const elite2 = two.crowd.warbands!.rank.indexOf(ELITE);
-    if (elite2 >= 0) expect(warbandLoot(two.t, two.crowd, elite2, 0, SEED, 2)[0]!.item.rarity).toBe('Rare');
+    if (elite2 >= 0) expect(warbandLoot(two.t, two.crowd, elite2, SEED, 2)[0]!.item.rarity).toBe('Rare');
     const three = floor(3);
     const boss = three.crowd.warbands!.rank.indexOf(BOSS);
     expect(boss).toBeGreaterThanOrEqual(0);
-    expect(warbandLoot(three.t, three.crowd, boss, 0, SEED, 3)[0]!.item.rarity).toBe('Legendary');
+    expect(warbandLoot(three.t, three.crowd, boss, SEED, 3)[0]!.item.rarity).toBe('Legendary');
     // Every Boss pick is at least Rare.
-    for (const item of warbandLoot(three.t, three.crowd, boss, 0, SEED, 3).slice(1)) if (item.kind !== 'consumable') expect(item.item.rarity).not.toBe('Common');
+    for (const item of warbandLoot(three.t, three.crowd, boss, SEED, 3).slice(1)) if (item.kind !== 'consumable') expect(item.item.rarity).not.toBe('Common');
   });
 
   it('lays the same drops and pedestals twice, and no Common Weapon or Relic on a pedestal', () => {

@@ -22,15 +22,17 @@ export interface PickupAt {
 
 /**
  * One item lying on a Floor: `kind` and `item` (the Weapon, Relic or Consumable, as an Item) as `Dropped`. `owner` is the Player Fighter (a Team 0 index) whose it
- * is, or null for a shared one (a drop, which any Player may take). `taken` pickups stay in the list, so an `id` (its index in it) is never reused.
+ * is, or null for a shared one, which any Player may take (all a Run lays now: a Warband's drops, the pedestals and an inventory drop). `taken` pickups stay in the list, so an `id` (its index in it) is never reused.
  */
 export interface Pickup extends Dropped {
   readonly id: number;
   readonly owner: number | null;
   readonly at: PickupAt;
   readonly taken: boolean;
-  /** Pedestals only: the `id` of the first of an owner's pedestals, which they all share. Taking one marks the lot `taken`. */
+  /** Pedestals only: the `id` of the first of its Treasure Hall's pedestals, which they all share. Each is taken on its own. */
   readonly group?: number;
+  /** A wiped Warband's drop only: the Warband (q) that dropped it. */
+  readonly warband?: number;
   /** A drop only: the Fighter that dropped it. It may not take it back until it has stepped off it (else the drop would be undone on the same Tick). */
   readonly by?: number;
 }
@@ -66,7 +68,7 @@ export const pickupVisibleTo = (p: Pick<Pickup, 'owner' | 'taken'>, player: numb
 const standsOn = (at: PickupAt, f: Pick<FighterState, 'position' | 'y'>): boolean => standsWithin(at, PICKUP_RADIUS, f);
 
 /**
- * The item for pick slot `slot` of Floor `floor` (the caller's one number for a source, a Player and a k: `delverLoot.ts`'s `lootSlot`): a Relic,
+ * The item for pick slot `slot` of Floor `floor` (the caller's one number for a source, an index and a k: `delverLoot.ts`'s `lootSlot`): a Relic,
  * a Consumable, a Weapon or a Throwable by `dungeon.loot.weights` (that order along the pick, so a Tuning Data without a Consumable or Throwable weight picks as before
  * they were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable but
  * the Throwing Daggers (data/throwables.json order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's or Throwable's Rarity is then `rollRarity` for `source`; a Consumable is always Common and makes no draw. Names in `avoid` (the items already picked for this Player's set)
@@ -122,7 +124,7 @@ const withoutBy = ({ by: _by, ...p }: Pickup): Pickup => p;
 
 /**
  * One Tick of taking: a Player's Fighter (`presentPlayers` less those `away`, never an AI ally or a taken-over Fighter, which keeps its inventory but takes no more) that is alive and standing on a
- * pickup it owns or a shared one takes it if it has room (`addItem`): the item joins its inventory (equipped into an empty slot when it may be, `holdInventory` following), the pickup (and its `group`) is `taken`. Pickups
+ * pickup it owns or a shared one takes it if it has room (`addItem`): the item joins its inventory (equipped into an empty slot when it may be, `holdInventory` following), the pickup is `taken`. Pickups
  * are visited by `id`, the Players ascending, so two on one shared pickup go to the lower Fighter; a full inventory leaves it lying. A dropper's
  * `by` ends once it stands off its drop. Pure; the same pickups and Fighters when nothing happens.
  */
@@ -148,7 +150,7 @@ export function takePickups(
       const inventory = addItem(f.inventory!, p, slotSizes(tuning, f.inventory!), canChangeInventory(f));
       if (!inventory) continue;
       held = held.map((g, k) => (k === i ? holdInventory(g, inventory, tuning) : g));
-      next = next.map((q) => (q.id === p.id || (p.group !== undefined && q.group === p.group) ? { ...q, taken: true } : q));
+      next = next.map((q) => (q.id === p.id ? { ...q, taken: true } : q));
       taken.push({ fighter: i, id: p.id, kind: p.kind, item: p.item });
       break;
     }

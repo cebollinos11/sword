@@ -143,17 +143,17 @@ describe('a Boss Floor’s announcements', () => {
     expect(announcer.update(beaten, 0)).toEqual([]);
   });
 
-  it('announces loot dropped for the local Player only: its own wipe drops, not another Player’s, a shared inventory drop or a pedestal', () => {
+  it('announces loot dropped when a Warband drops its shared loot: not for a shared inventory drop or a pedestal', () => {
     const announcer = new MatchAnnouncer();
     announcer.update(m, 0);
     const lying = (...more: ReturnType<typeof drop>[]) => ({ ...m, delver: { ...m.delver!, pickups: [...m.delver!.pickups, ...more] } });
     const n = m.delver!.pickups.length;
-    expect(announcer.update(lying(drop(n, 1)), 0)).toEqual([]);
-    expect(announcer.update(lying(drop(n, 1), drop(n + 1, null, { by: 0 })), 0)).toEqual([]);
-    expect(announcer.update(lying(drop(n, 1), drop(n + 1, null, { by: 0 }), drop(n + 2, 0, { group: n + 2 })), 0)).toEqual([]);
-    const mine = lying(drop(n, 1), drop(n + 1, 0), drop(n + 2, 0));
-    expect(announcer.update(mine, 0)).toEqual([{ type: 'LootDropped', duelNumber: 1 }]);
-    expect(announcer.update(mine, 0)).toEqual([]);
+    expect(announcer.update(lying(drop(n, null, { by: 0 })), 0)).toEqual([]);
+    expect(announcer.update(lying(drop(n, null, { by: 0 }), drop(n + 1, null, { group: n + 1 })), 0)).toEqual([]);
+    const dropped = lying(drop(n, null, { by: 0 }), drop(n + 1, null, { group: n + 1 }), drop(n + 2, null, { warband: 3 }));
+    expect(announcer.update(dropped, 0)).toEqual([{ type: 'LootDropped', duelNumber: 1 }]);
+    expect(announcer.update(dropped, 0)).toEqual([]);
+    expect(new MatchAnnouncer().update(dropped, -1).some((e) => e.type === 'LootDropped')).toBe(false);
     expect(announcer.update(lying(), -1)).toEqual([]);
   });
 });

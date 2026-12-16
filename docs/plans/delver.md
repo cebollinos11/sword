@@ -53,7 +53,7 @@ Since the Dungeon plan, three things exist that make this possible:
   - **The Inventory changes only at a fire** (within its radius). This stands in for "the Hall is Cleared", since a Floor is never wholly cleared. Picking an item up is allowed anywhere there is room for it. _(Superseded: the Inventory now changes anywhere on the Floor, in a fight too, only never mid-Action, in the air, fallen or while Descending.)_
   - A fire is not a safe zone: Warbands may follow a party into a Rest Hall.
 - **A wiped Warband stays dead for its Floor.** No respawns; a Warband that fell back and still has Soldiers comes back to its post at whatever strength it has.
-- **Loot comes from Warband drops and Treasure Halls.** A wiped Warband drops one item per Player where its last Soldier fell (a pure pick of Run seed, Floor, Warband and Player, weighted by `loot.weights`, more for an elite Warband). A Treasure Hall (about one a Floor, off the path to the Stairs) holds `loot.pedestals` (pick 1 of 3), as a Treasure Hall does now. There are no chests, consumables or Gold yet (Later).
+- **Loot comes from Warband drops and Treasure Halls.** A wiped Warband drops its items where its last Soldier fell (a pure pick of Run seed, Floor and Warband, weighted by `loot.weights`, more for an elite Warband). A Treasure Hall (about one a Floor, off the path to the Stairs) holds `loot.pedestals`. Since 2026-12-16 both are shared by the party, one copy each (see "Shared loot"); they were per Player, and the pedestals pick 1 of 3. There are no chests, consumables or Gold yet (Later).
 - **Fixed depth: three tiers of three Floors, a Boss at the end of each tier** (Tuning Data, `delver.tiers`, `delver.floorsPerTier`). Each tier's third Floor is a Boss Floor: its Stairs stand in the Boss Hall behind a gate that opens when the Boss Warband is wiped. There is a full heal after each Boss, and taking the third Floor's Stairs (open once its Boss is down) wins the Run. That is about 30 to 45 minutes a Run.
 - **A Boss is a Warband like any other, promoted by the Bubble.** Its Encounter names the Boss (a Troop with its own Weapon, Body, Size, difficulty, Style, Relics and HP scale) and its guard. Two rules keep it a boss fight: the Boss Soldier always takes the first free Attack Slot in its Bubble (ahead of nearer guards), and it never demotes while a Player is in the Boss Hall.
 - **Exploration is fog of war, shared by the party.** A Hall or passage is revealed on the minimap and the Floor Map (`M`) once any present Player's Fighter enters it or sees into it. Revealed parts stay revealed for the Floor. The Stairs, fires and Treasure Halls show once revealed. This reverses `dungeon.md`'s "the whole Floor map is shown", which made sense for a route graph but not for a dungeon you explore.
@@ -183,6 +183,16 @@ The user supplied a pack of 64 px textures and asked for 10 new ones, used on th
 - `keep` (`Map_Keep`): grey stone blocks over grey flagstones. Used for spire's column and towers' platforms (towers' ramps stay brick).
 - `onyx` (`Map_Onyx`): veined onyx over black octagon pavers. Used for nave's steps and dais (its ramps stay marble).
 Materials are render-only, but the room files are Tuning Data, so the Tuning Data hash changes. rafters, summit and judgement are unchanged. judgement has no Platforms to dress.
+
+## Shared loot (2026-12-16)
+
+Online, each Player saw a loot set of their own on the same ground, a different one for each Player. Now the loot is shared, as an inventory drop already was. These are the user's answers:
+
+- **A wiped Warband drops one set for the party**: `dungeon.loot.drops` items (1, or 2 for a Boss, plus any carried Relic), whatever the number of humans. The items are shared (`owner: null`) and tagged with the Warband (`Pickup.warband`), so the announcer still calls "loot dropped". Every Player sees them, and the first Player to stand on one takes it (on the same Tick, the lower Player number wins).
+- **A Treasure Hall stands one shared set of `loot.pedestals` (3)**, and each pedestal can be taken once. Taking one no longer closes the rest, so the party, or a solo Player, may take all 3. `group` still marks a Hall's pedestals (crate art, Floor Map marks), but it closes nothing.
+- **The items are picked from Player 0's old slots** (`lootSlot` lost its Player): a solo Run lays the same items as before, but a solo Player may now take every pedestal.
+- Pickup is still automatic, and AI allies take nothing. Nothing is laid while every Player is away.
+- `PROTOCOL_VERSION` is 53.
 
 ## Stages
 Run each Stage with `docs/plans/delver-prompt.md`: an Opus session designs the Stage (a `#### Design` section under it) and Sonnet subagents write the code. A Stage's **Model** line says how much design it needs from the orchestrator. Each Stage is one chat, solo and offline until Stage 8. Determinism tests run from Stage 1: same seed, same bytes; whole Floors hashed in slow tests.
