@@ -14,7 +14,7 @@ import { inside } from '../map/pieces';
 import { CameraCollider } from './cameraCollider';
 import { cameraSolidsOf, mapModel } from './mapModel';
 import { placeThirdPersonCamera } from './thirdPersonCamera';
-import { groundBelow } from '../sim/ground';
+import { groundBelow, surfaceHeight, surfacesAt } from '../sim/ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { probeRoutes, type NavIssue, type NavTarget } from '../mapEditor/navProbe';
 
@@ -71,15 +71,28 @@ export function cameraPlaces(arena: ArenaGeometry, tuning: TuningData, start: Na
         const z = a.z + (b.z - a.z) * u;
         const y0 = a.y + (b.y - a.y) * u;
         // A route's corners are where it turns, so between two the straight line can run under a Ramp it climbs (from a foot to past
-        // its head, say), where nothing lies below: then the floor just above.
-        const g = groundBelow(arena, x, z, y0 + 0.5) ?? groundBelow(arena, x, z, y0 + 1.5);
-        const y = g ? g.y : y0;
+        // its head, say), where nothing lies below: then the lowest floor above. It can lie well above the line: one corner at a Ramp's foot
+        // and the next on the ground past a Platform the route crosses (up the Ramp, over the top, down off its far side) put the line metres
+        // under the top. With no floor at all there, the line cuts through a solid nobody stands in: no place.
+        const g = groundBelow(arena, x, z, y0 + 0.5) ?? floorAbove(arena, x, z, y0 + 0.5);
+        if (!g) continue;
+        const y = g.y;
         const key = `${Math.round(x)},${Math.round(z)},${Math.round(y)}`;
         if (!out.has(key) && standable(arena, radius, x, y, z)) out.set(key, { x, y, z });
       }
     }
   }
   return [...out.values()];
+}
+
+/** The lowest Walk Surface at (x, z) higher than `y`, or null. */
+function floorAbove(arena: ArenaGeometry, x: number, z: number, y: number): { y: number } | null {
+  let best: number | null = null;
+  for (const i of surfacesAt(arena, x, z)) {
+    const h = surfaceHeight(arena, i, x, z);
+    if (h > y && (best === null || h < best)) best = h;
+  }
+  return best === null ? null : { y: best };
 }
 
 /**
