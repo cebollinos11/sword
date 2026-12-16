@@ -121,6 +121,15 @@ export interface KnockdownCue extends Placed {
   readonly fighter: number;
 }
 
+/**
+ * A blow that would have knocked a Fighter down did not (Buckler Rim's `KnockdownResisted`): a bright ring of a shield's rim and the boots set
+ * firm, heard over the blow itself. Its Knockdown thud is not played.
+ */
+export interface ResistCue extends Placed {
+  readonly sound: 'Resist';
+  readonly fighter: number;
+}
+
 /** A body hit the floor: flat on its back in a Knockdown, or a fallen Fighter crumpling. */
 export interface BodyFallCue extends Placed {
   readonly sound: 'BodyFall';
@@ -328,6 +337,7 @@ export type SoundCue =
   | WhirlwindCryCue
   | WhirlwindTurnCue
   | HitCue
+  | ResistCue
   | ChamberCue
   | FeintCue
   | KickCue
@@ -392,6 +402,12 @@ function weaponWeight(fighter: FighterState | undefined): number {
   return clamp((length - LIGHT_LENGTH) / (HEAVY_LENGTH - LIGHT_LENGTH), 0, 1);
 }
 
+/** A soaked Hit clangs at this share of a full Block. */
+const POISE_SOAK_STRENGTH = 0.6;
+
+/** Whether Fighter `i`'s armour soaked a Hit among `events` (a Poise that did not break). */
+const soaked = (events: readonly SimEvent[], i: number): boolean => events.some((e) => e.type === 'Poise' && e.fighter === i && !e.broken);
+
 /**
  * The sounds triggered by one Tick, in event order, then each Spin-up's whirl and each Whirlwind turn's whoosh. `now` is the state the Tick produced: it gives
  * the Weapons and the floor (without it, a middling Weapon on stone). `tuning` tells the Weapons apart by their look (a flail's
@@ -416,8 +432,14 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     const f = fighter(i);
     return f && { x: f.position.x, y: f.y + CHEST, z: f.position.z };
   };
+  // Fighters who kept their feet this Tick: the blow that would have felled them sounds, but not as a Knockdown.
+  const resisted = new Set<number>();
+  for (const e of events) if (e.type === 'KnockdownResisted') resisted.add(e.fighter);
   for (const e of events) {
     switch (e.type) {
+      case 'KnockdownResisted':
+        cues.push({ sound: 'Resist', fighter: e.fighter, at: e.point });
+        break;
       case 'AttackPhase':
         if (e.phase === 'Release') cues.push({ sound: 'Swing', fighter: e.fighter, direction: e.direction, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
         break;
@@ -444,7 +466,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
       case 'Hit':
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: e.head ? (flail(e.attacker) ? 'Ball' : 'Edge') : 'Shaft', at: e.point });
-        if (e.heavy) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        // A Heavy Blow puts the defender on the floor, unless its armour soaked it (Poise).
+        if (e.heavy && !soaked(events, e.defender)) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        break;
+      case 'Poise':
+        // Steel rings off the armour: a soaked Hit clangs like a Block, a broken Poise at full strength.
+        cues.push({ sound: 'Block', defender: e.fighter, strength: e.broken ? 1 : POISE_SOAK_STRENGTH, weight: weaponWeight(fighter(e.fighter)), at: e.point });
         break;
       case 'Chamber':
         cues.push({ sound: 'Chamber', chamberer: e.chamberer, at: e.point });
@@ -527,6 +554,11 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'DuelEnd', winner: e.winner });
         break;
     }
+  }
+  if (resisted.size > 0) {
+    const kept = cues.filter((c) => c.sound !== 'Knockdown' || !resisted.has(c.fighter));
+    cues.length = 0;
+    cues.push(...kept);
   }
   // (A state made up for the ears alone may carry no flights.)
   if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });

@@ -3,7 +3,7 @@
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
 import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
-import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects } from '../tuning/relics';
+import { PACE_MODS, RELIC_ADDITIONS, RELIC_CHANCES, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
 
@@ -15,7 +15,8 @@ import { windUpTuning } from './tempo';
  * `dagger.damage × zone × thrower.daggerDamage × defender.damageTaken`, a Kick's Knockdown `knockdownDamage × kicker.kickDamage ×
  * defender.damageTaken`, max HP `base × (1 + maxHp)`, a Clear's heal `healOnClear × max HP` (HP never rises above max HP). Counts
  * (`daggers`) are whole because the Relic parser only lets a whole number in. Fall damage, Lava and Water are not Hits: no Mod
- * touches them. A Shove's damage is not a Knockdown's: `kickDamage` leaves it alone.
+ * touches them. A blow that would knock a Fighter down does so only with its `knockdownTaken` chance (`knockdownTakenOf`, rolled in `combat.ts`). A Shove's damage is `shoveDamage × kicker.kickDamage × defender.damageTaken`. A Kick's push (its Slide's length, Shove or
+ * Knockdown, over the same Ticks) is `kick.*Slide × kicker.kickPush`; a Chain Knockdown's is not.
  */
 
 /** One number per Relic effect: a multiplier is 1 when unchanged, an addition 0. */
@@ -24,17 +25,21 @@ export type Mods = Readonly<Record<RelicEffect, number>>;
 /** A pace Mod (`PACE_MODS`): `walkSpeed` or `windUp`. */
 export type PaceMod = (typeof PACE_MODS)[number];
 
-/**
- * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the pace Mods, and each pace Mod only while it is not 1
- * (`storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes and sends exactly the record it did before the pace
- * Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`.
- */
-export type StoredMods = Readonly<Omit<Mods, PaceMod> & Partial<Pick<Mods, PaceMod>>>;
+/** A sparse Mod (`SPARSE_MODS`): a pace Mod, `kickPush` or `poise`. */
+export type SparseMod = (typeof SPARSE_MODS)[number];
 
-/** `mods` as stored: each pace Mod at 1 left out (a new object). */
+/**
+ * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the sparse Mods, and each sparse Mod only while it is not its
+ * `NO_MODS` value (a pace Mod and `kickPush` 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes
+ * and sends exactly the record it did before the sparse Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`, `kickPush` with
+ * `kickPushOf`, `poise` with `poiseOf`.
+ */
+export type StoredMods = Readonly<Omit<Mods, SparseMod> & Partial<Pick<Mods, SparseMod>>>;
+
+/** `mods` as stored: each sparse Mod at its `NO_MODS` value left out (a new object). */
 export function storedMods(mods: StoredMods): StoredMods {
   const out: Record<string, number> = { ...mods };
-  for (const key of PACE_MODS) if (out[key] === undefined || out[key] === 1) delete out[key];
+  for (const key of SPARSE_MODS) if (out[key] === undefined || out[key] === NO_MODS[key]) delete out[key];
   return out as unknown as StoredMods;
 }
 
@@ -44,14 +49,17 @@ export const NO_MODS: Mods = Object.freeze({
   heavyDamage: 1,
   damageTaken: 1,
   blockImpactTaken: 1,
+  knockdownTaken: 1,
   daggerDamage: 1,
   kickDamage: 1,
+  kickPush: 1,
   walkSpeed: 1,
   windUp: 1,
   maxHp: 0,
   daggers: 0,
   healOnKill: 0,
   healOnClear: 0,
+  poise: 0,
 });
 
 /** Fold Relics into Mods: multipliers multiply, additions add; a Relic listed twice counts twice. Pure. */
@@ -67,7 +75,7 @@ export function foldMods(relics: readonly { readonly effects: RelicEffects }[]):
 /**
  * `effects` scaled by a Rarity's multiplier `m` (`dungeon.loot.rarity.multipliers`), a new object with the same keys. A multiplier good above 1 (`f > 1`)
  * becomes `1 + (f - 1) × m`; one good below 1 (`RELIC_GOOD_LOW`, `f < 1`) `1 - (1 - f) × m`; a share (`a > 0`) `a × m`; a count (`RELIC_COUNTS`, `a > 0`)
- * `Math.round(a × m)`, so it stays whole (a half rounds up). A downside (a multiplier on the wrong side of 1) and a factor of 1 stay. At `m = 1` the
+ * `Math.round(a × m)`, so it stays whole (a half rounds up). A chance (`RELIC_CHANCES`) is scaled as a multiplier good below 1, floored at 0. A downside (a multiplier on the wrong side of 1) and a factor of 1 stay. At `m = 1` the
  * values come back bit-for-bit (`1 + (f - 1) × 1` can differ from `f` in the last bit), so a Common item folds exactly as an unscaled Relic. Pure.
  */
 export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
@@ -79,6 +87,7 @@ export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
     if ((RELIC_MULTIPLIERS as readonly string[]).includes(key)) {
       const low = (RELIC_GOOD_LOW as readonly string[]).includes(key);
       scaled[key] = low ? (v < 1 ? 1 - (1 - v) * m : v) : v > 1 ? 1 + (v - 1) * m : v;
+      if ((RELIC_CHANCES as readonly string[]).includes(key)) scaled[key] = Math.max(0, scaled[key]!);
     } else if ((RELIC_COUNTS as readonly string[]).includes(key)) scaled[key] = v > 0 ? Math.round(v * m) : v;
     else scaled[key] = v > 0 ? v * m : v;
   }
@@ -113,7 +122,19 @@ export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.wa
 /** The factor a Fighter's Attack Wind-up lasts (its `windUp` Mod; 1 without one), on top of its Weapon's own `tempo.windUp`. */
 export const windUpOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.windUp ?? 1;
 
-/** Whether `mods` change nothing (a pace Mod left out is 1). */
+/** The factor a Fighter's Kicks push by (its `kickPush` Mod; 1 without one): a Shove's and a Knockdown's Slide, over the same Ticks. */
+export const kickPushOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.kickPush ?? 1;
+
+/**
+ * The chance a blow that would knock a Fighter down does so (its `knockdownTaken` Mod, Buckler Rim's; 1 without one): 0.5 keeps its feet half the
+ * time, 0 always. Stacked Rims multiply (`foldMods`), so two at 0.5 are 0.25.
+ */
+export const knockdownTakenOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.knockdownTaken ?? 1;
+
+/** How many Hits a Fighter's armour soaks before one Staggers it (its `poise` Mod; 0, every Hit Staggers, without one). See `src/sim/poise.ts`. */
+export const poiseOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.poise ?? 0;
+
+/** Whether `mods` change nothing (a sparse Mod left out is its `NO_MODS` value). */
 export const isNoMods = (mods: StoredMods): boolean => RELIC_EFFECTS.every((key) => (mods[key] ?? NO_MODS[key]) === NO_MODS[key]);
 
 /**

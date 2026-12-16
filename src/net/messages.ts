@@ -1,12 +1,12 @@
 import { ATTACK_PHASES, companionSlot, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
-import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, PACE_MODS, RARITIES } from '../tuning';
+import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, RARITIES, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
 /** Bumped whenever the wire format changes; peers with different protocols refuse each other. 51: each choosing window preselects a Delver traitor's Soldier (`TraitorState.preselected`). */
-export const PROTOCOL_VERSION = 51;
+export const PROTOCOL_VERSION = 52;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -330,16 +330,21 @@ const lineup = (x: unknown, path: string) => perFighter(x, path, lineupSlot);
 /** The most slots an inventory has on the wire (`dungeon.inventory` allows 99 of each kind); whether a slot holds an item is for the Simulation to say. */
 const MAX_INVENTORY_SLOTS = 99;
 const slot = (x: unknown, path: string) => v.index(x, path, MAX_INVENTORY_SLOTS);
-/** An inventory item named by kind and slot (Intent `equip`, `drop` and `use`). */
+/** An inventory slot named by area and index (Intent `place` and `use`). */
 function inventoryRef(x: unknown, path: string): void {
   const o = v.object(x, path);
-  v.oneOf(['weapon', 'relic', 'throwable'], o.kind, v.at(path, 'kind'));
+  v.oneOf(['weapon', 'relic', 'throwable', 'belt', 'bag'], o.kind, v.at(path, 'kind'));
   slot(o.slot, v.at(path, 'slot'));
 }
+/** An inventory move (Intent `place`): a slot to a slot, to `drop` or to `destroy`. */
+function inventoryPlace(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  inventoryRef(o.from, v.at(path, 'from'));
+  if (o.to !== 'drop' && o.to !== 'destroy') inventoryRef(o.to, v.at(path, 'to'));
+}
 
-/** An Intent's optional flags and its optional inventory refs. */
+/** An Intent's optional flags. */
 const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
-const INTENT_REFS = ['equip', 'drop', 'use'] as const;
 
 /** A Player's line of sight (Intent `sight`, a Throw's `sight`): an eye and a direction. */
 function sight(x: unknown, path: string): void {
@@ -358,7 +363,9 @@ function intent(x: unknown, path: string): Intent {
   v.optional(o.pitch, v.at(path, 'pitch'), v.number);
   v.optional(o.sight, v.at(path, 'sight'), sight);
   for (const key of INTENT_FLAGS) v.optional(o[key], v.at(path, key), v.bool);
-  for (const key of INTENT_REFS) v.optional(o[key], v.at(path, key), inventoryRef);
+  v.optional(o.wield, v.at(path, 'wield'), slot);
+  v.optional(o.place, v.at(path, 'place'), inventoryPlace);
+  v.optional(o.use, v.at(path, 'use'), inventoryRef);
   v.optional(o.buy, v.at(path, 'buy'), slot);
   v.optional(o.troop, v.at(path, 'troop'), (t, p) => v.int(t, p));
   v.optional(o.soldier, v.at(path, 'soldier'), (t, p) => v.int(t, p, -1));
@@ -533,6 +540,13 @@ function slide(x: unknown, path: string): void {
   tick(o.ticks, v.at(path, 'ticks'));
 }
 
+/** What an armoured Fighter's Poise has soaked: whole points spent (at least 1), on a Tick. */
+function poiseSpent(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.check(Number.isInteger(o.spent) && (o.spent as number) >= 1, v.at(path, 'spent'), 'a whole number, at least 1', o.spent);
+  tick(o.tick, v.at(path, 'tick'));
+}
+
 /** A Slow: the Ticks it has left. */
 function slow(x: unknown, path: string): void {
   tick(v.object(x, path).ticks, v.at(path, 'ticks'));
@@ -548,6 +562,7 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.slow, at('slow'), slow);
   v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
+  v.optional(o.poise, at('poise'), poiseSpent);
   v.number(o.facing, at('facing'));
   v.number(o.pitch, at('pitch'));
   v.number(o.crouch, at('crouch'));
@@ -599,12 +614,16 @@ function soldierBinding(x: unknown, path: string): void {
   v.oneOf(SOLDIER_ROLES, o.role, v.at(path, 'role'));
 }
 
-/** A pace factor (a pace Mod, a Sighting's wind-up): above 0, and never 1 (it is left out then). */
+/** A sparse factor (a sparse Mod, a Sighting's wind-up): above 0, and never 1 (it is left out then). */
 const paceFactor = (n: unknown, path: string) => v.check(isNum(n) && n > 0 && n !== 1, path, 'a number above 0 other than 1 (absent for 1)', n);
+
+/** A sparse chance (`knockdownTaken`): at least 0 and below 1 (it is left out at 1). */
+const sparseChance = (n: unknown, path: string) => v.check(isNum(n) && n >= 0 && n < 1, path, 'a number from 0 to below 1 (absent for 1)', n);
 
 /**
  * A Fighter's Mods, as stored (`StoredMods`): every key of the Relic vocabulary, a finite number (a factor or a count above zero where it
- * must be, so max HP and damage stay real numbers), except that a pace Mod (`walkSpeed`, `windUp`) is there only when it is not 1, and above 0.
+ * must be, so max HP and damage stay real numbers), except that a sparse Mod is there only when it changes something: `walkSpeed`, `windUp`
+ * and `kickPush` only when not 1, and above 0; `knockdownTaken` (a chance) only when not 1, from 0 to below 1; `poise` only when not 0, a whole number.
  */
 function mods(x: unknown, path: string): void {
   const o = v.object(x, path);
@@ -612,7 +631,9 @@ function mods(x: unknown, path: string): void {
   for (const key of MODS_KEYS) {
     const m = o[key];
     const at = v.at(path, key);
-    if ((PACE_MODS as readonly string[]).includes(key)) v.optional(m, at, paceFactor);
+    if ((RELIC_CHANCES as readonly string[]).includes(key)) v.optional(m, at, sparseChance);
+    else if (key === 'poise') v.optional(m, at, (n, p) => v.check(Number.isInteger(n) && (n as number) >= 1, p, 'a whole number, at least 1 (absent for 0)', n));
+    else if ((SPARSE_MODS as readonly string[]).includes(key)) v.optional(m, at, paceFactor);
     else if (key === 'maxHp') v.check(isNum(m) && m > -1, at, 'a number above -1', m);
     else v.nonNegative(m, at);
   }
@@ -626,21 +647,28 @@ function item(x: unknown, path: string): Obj {
   return o;
 }
 
-/** An inventory: a Weapon Item or more and its wielded index, the Relic Items and the equipped ones' slots (ascending, distinct, each holding one). Whether the names exist is for Tuning Data to say. */
+/** An inventory's slots: Items or null (empty), the last one not empty. */
+function slots(x: unknown, path: string): readonly unknown[] {
+  const list = v.arrayOf(x, path, (s, p) => (s === null ? s : item(s, p)));
+  v.length(list, path, 0, MAX_INVENTORY_SLOTS);
+  if (list.length > 0 && list[list.length - 1] === null) v.fail(path, 'no empty slot at the end', null);
+  return list;
+}
+
+/** An inventory: its Weapon slots and the one wielded (which holds a Weapon), its Relic, belt and bag slots. Whether the names exist is for Tuning Data to say. */
 function inventory(x: unknown, path: string): void {
   const o = v.object(x, path);
-  const weapons = v.arrayOf(o.weapons, v.at(path, 'weapons'), item);
-  const relics = v.arrayOf(o.relics, v.at(path, 'relics'), item);
+  const weapons = slots(o.weapons, v.at(path, 'weapons'));
+  slots(o.relics, v.at(path, 'relics'));
+  slots(o.belt, v.at(path, 'belt'));
+  slots(o.bag, v.at(path, 'bag'));
   const wielded = v.int(o.weapon, v.at(path, 'weapon'));
-  const equipped = v.arrayOf(o.equipped, v.at(path, 'equipped'), (s, p) => v.int(s, p));
+  v.index(wielded, v.at(path, 'weapon'), weapons.length);
+  if (weapons[wielded] === null) v.fail(v.at(path, 'weapon'), 'a Weapon slot holding a Weapon', wielded);
   // Each Upgrade's rank (docs/plans/delver-xp.md): absent while nothing is bought. Whether a rank is past its max is for Tuning Data to say.
   v.optional(o.upgrades, v.at(path, 'upgrades'), (u, p) => v.length(v.arrayOf(u, p, tick), p, 0, MAX_INVENTORY_SLOTS));
-  v.length(weapons, v.at(path, 'weapons'), 1, MAX_INVENTORY_SLOTS);
-  v.length(relics, v.at(path, 'relics'), 0, MAX_INVENTORY_SLOTS);
-  v.index(wielded, v.at(path, 'weapon'), weapons.length);
-  const equippedAt = v.at(path, 'equipped');
-  equipped.forEach((s, k) => v.index(s, v.at(equippedAt, k), relics.length));
-  v.ascending(equipped, v.at(path, 'equipped'));
+  // XP got back by destroying items.
+  v.optional(o.salvage, v.at(path, 'salvage'), tick);
   // The equipped Throwable (docs/plans/throwables.md, Stage 5): absent for the Throwing Daggers. Whether it names one is for Tuning Data to say.
   v.optional(o.throwable, v.at(path, 'throwable'), item);
 }

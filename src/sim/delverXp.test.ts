@@ -19,12 +19,14 @@ const ARENA = 'gen:greybox:4242';
 
 describe('XP Tuning Data (data/upgrades.json)', () => {
   it('loads the repo file, and parsing its own output gives it back', () => {
-    expect(shipped.upgrades.xp).toEqual({ kill: { Plain: 10, Elite: 25, Boss: 100 }, tier: [1, 2, 3] });
+    expect(shipped.upgrades.xp).toEqual({ kill: { Plain: 10, Elite: 25, Boss: 100 }, tier: [1, 2, 3], destroy: { Common: 8, Rare: 16, Legendary: 32 } });
     expect(parseUpgrades(shipped.upgrades, shipped.delver.tiers)).toEqual(shipped.upgrades);
   });
 
-  it('refuses a bad kill value, a tier list of the wrong length, and a bad tier factor', () => {
-    const xp = (patch: object) => ({ xp: { kill: { Plain: 10, Elite: 25, Boss: 150 }, tier: [1, 2, 3], ...patch }, upgrades: [] });
+  it('refuses a bad kill value, a tier list of the wrong length, a bad tier factor and a bad destroy value', () => {
+    const xp = (patch: object) => ({ xp: { kill: { Plain: 10, Elite: 25, Boss: 150 }, tier: [1, 2, 3], destroy: { Common: 1, Rare: 2, Legendary: 3 }, ...patch }, upgrades: [] });
+    expect(() => parseUpgrades(xp({ destroy: { Common: 1, Rare: 2 } }), 3)).toThrow(/xp\.destroy\.Legendary/);
+    expect(() => parseUpgrades(xp({ destroy: { Common: -1, Rare: 2, Legendary: 3 } }), 3)).toThrow(/xp\.destroy\.Common/);
     expect(() => parseUpgrades(xp({ kill: { Plain: 10, Elite: 25 } }), 3)).toThrow(/xp\.kill\.Boss/);
     expect(() => parseUpgrades(xp({ kill: { Plain: -1, Elite: 25, Boss: 1 } }), 3)).toThrow(/xp\.kill\.Plain/);
     expect(() => parseUpgrades(xp({ kill: { Plain: 1.5, Elite: 25, Boss: 1 } }), 3)).toThrow(/xp\.kill\.Plain/);
@@ -149,8 +151,8 @@ describe('the Upgrades Tuning Data', () => {
 
   it('loads the seven Upgrades in file order', () => {
     expect(shipped.upgrades.upgrades.map((u) => [u.name, u.slot ?? u.effect, u.perRank, u.costs.length])).toEqual([
-      ['Relic Slot', 'equippedRelics', 1, 2],
-      ['Pack Slot', 'relics', 1, 3],
+      ['Relic Slot', 'relics', 1, 2],
+      ['Pack Slot', 'bag', 1, 3],
       ['Strength', 'damage', 0.1, 5],
       ['Toughness', 'damageTaken', 0.1, 4],
       ['Vigour', 'maxHp', 0.1, 5],
@@ -201,9 +203,9 @@ describe("an Upgrade's fold (upgradeEffects, slotSizes, inventoryMods)", () => {
     expect(upgradeEffects(shipped, at('Relic Slot', 2))).toEqual({});
     const base = shipped.dungeon.inventory;
     expect(slotSizes(shipped, at('Relic Slot', 0))).toEqual(base);
-    expect(slotSizes(shipped, at('Relic Slot', 1))).toEqual({ ...base, equippedRelics: base.equippedRelics + 1 });
-    expect(slotSizes(shipped, at('Relic Slot', 2))).toEqual({ ...base, equippedRelics: 5 });
-    expect(slotSizes(shipped, at('Pack Slot', 3))).toEqual({ ...base, relics: 9 });
+    expect(slotSizes(shipped, at('Relic Slot', 1))).toEqual({ ...base, relics: base.relics + 1 });
+    expect(slotSizes(shipped, at('Relic Slot', 2))).toEqual({ ...base, relics: 5 });
+    expect(slotSizes(shipped, at('Pack Slot', 3))).toEqual({ ...base, bag: 11 });
     expect(slotSizes(shipped, startingInventory('Arming Sword'))).toBe(base);
   });
 
@@ -216,7 +218,7 @@ describe("an Upgrade's fold (upgradeEffects, slotSizes, inventoryMods)", () => {
   it('folds an inventory with no Upgrades (or every rank 0) bit-for-bit as before them, and an Upgrade last', () => {
     const inv: Inventory = { ...withStartingRelics(startingInventory('Arming Sword'), [shipped.relics[0]!.name, shipped.relics[1]!.name], shipped), weapons: [{ name: 'Arming Sword', rarity: 'Rare' }] };
     const { multipliers, weaponDamage } = shipped.dungeon.loot.rarity;
-    const before = foldMods([...inv.equipped.map((s) => ({ effects: shipped.relics.find((r) => r.name === inv.relics[s]!.name)!.effects })), { effects: scaleEffects(shipped.weapons['Arming Sword']!.loot?.effects ?? {}, multipliers.Rare) }, { effects: { damage: weaponDamage.Rare } }]);
+    const before = foldMods([...inv.relics.map((item) => ({ effects: shipped.relics.find((r) => r.name === item!.name)!.effects })), { effects: scaleEffects(shipped.weapons['Arming Sword']!.loot?.effects ?? {}, multipliers.Rare) }, { effects: { damage: weaponDamage.Rare } }]);
     expect(inventoryMods(shipped, inv)).toEqual(before);
     expect(hashValue(inventoryMods(shipped, { ...inv, upgrades: names.map(() => 0) }))).toBe(hashValue(before));
     const strong = inventoryMods(shipped, { ...inv, upgrades: names.map((n) => (n === 'Strength' ? 2 : 0)) });
@@ -312,22 +314,25 @@ describe('buying an Upgrade at a fire', { timeout: 60_000 }, () => {
     expect(tick(ready, 0, { buy: K('Dagger Belt') }).duel.fighters[0]!.daggers).toBe(daggers + 1);
   });
 
-  it('Relic Slot lets a 4th Relic equip, and Pack Slot lets a 7th item be taken', () => {
+  it('Relic Slot lets a 4th Relic equip, and Pack Slot lets one more item be taken', () => {
     const relics = tuning.relics.slice(0, 4).map((r) => r.name);
+    const toRelic = { from: { kind: 'bag', slot: 0 }, to: { kind: 'relic', slot: 3 } } as const;
     let m = edit(withXp(ready, 2000), 0, (f) => holdInventory(f, withStartingRelics(f.inventory!, relics, tuning), tuning));
-    expect(m.duel.fighters[0]!.inventory!.equipped).toEqual([0, 1, 2]);
-    m = tick(m, 0, { equip: { kind: 'relic', slot: 3 } });
-    expect(m.duel.fighters[0]!.inventory!.equipped).toEqual([0, 1, 2]);
+    expect(m.duel.fighters[0]!.inventory!.relics).toHaveLength(3);
+    m = tick(m, 0, { place: toRelic });
+    expect(m.duel.fighters[0]!.inventory!.relics).toHaveLength(3);
     m = tick(m, 0, { buy: K('Relic Slot') });
-    m = tick(m, 0, { equip: { kind: 'relic', slot: 3 } });
-    expect(m.duel.fighters[0]!.inventory!.equipped).toEqual([0, 1, 2, 3]);
+    m = tick(m, 0, { place: toRelic });
+    expect(m.duel.fighters[0]!.inventory!.relics).toHaveLength(4);
+    expect(m.duel.fighters[0]!.inventory!.bag).toEqual([]);
 
-    const six = tuning.relics.slice(0, 6).map((r) => r.name);
-    const full = withStartingRelics(startingInventory('Arming Sword'), six, tuning);
-    const seventh = { kind: 'relic', item: { name: tuning.relics[6]?.name ?? six[0]!, rarity: 'Common' } } as const;
-    expect(addItem(full, seventh, slotSizes(tuning, full))).toBeNull();
-    const packed = { ...full, upgrades: names.map((n) => (n === 'Pack Slot' ? 1 : 0)) };
-    expect(addItem(packed, seventh, slotSizes(tuning, packed))?.relics).toHaveLength(7);
+    const { relics: r, bag } = tuning.dungeon.inventory;
+    const names = Array.from({ length: r + bag }, (_, k) => tuning.relics[k % tuning.relics.length]!.name);
+    const full = withStartingRelics(startingInventory('Arming Sword'), names, tuning);
+    const more = { kind: 'relic', item: { name: names[0]!, rarity: 'Common' } } as const;
+    expect(addItem(full, more, slotSizes(tuning, full))).toBeNull();
+    const packed = { ...full, upgrades: tuning.upgrades.upgrades.map((u) => (u.name === 'Pack Slot' ? 1 : 0)) };
+    expect(addItem(packed, more, slotSizes(tuning, packed))?.bag).toHaveLength(bag + 1);
   });
 
   it('keeps its Upgrades on the next Floor', () => {

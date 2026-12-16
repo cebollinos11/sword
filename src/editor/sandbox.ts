@@ -513,6 +513,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   /** Player vs AI: the human's Controller, fed by mouse/keys on the canvas only while a live run is shown. */
   const local = new LocalController();
   local.watchSight(cameraSight(stage.camera));
+  local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
   const input = bindLocalInput(local, stage.canvas);
 
   const script: { name: ScriptName } = { name: 'Exchange' };
@@ -898,6 +899,7 @@ saved ${file} (${result})`),
         if (e.type === 'KnockdownPhase') return `${e.tick} F${e.fighter} Knockdown ${e.phase}`;
         if (e.type === 'Death') return `${e.tick} F${e.fighter} falls (${e.cause})`;
         if (e.type === 'KickLanded') return `${e.tick} Kick ${e.attacker}→${e.defender} ${e.outcome} ${e.zone} −${e.damage.toFixed(1)}`;
+        if (e.type === 'KnockdownResisted') return `${e.tick} F${e.fighter} keeps its feet (Knockdown resisted)`;
         if (e.type === 'ChainKnockdown') return `${e.tick} Chain F${e.by}→F${e.fighter} Knockdown (from F${e.source}) −${e.damage.toFixed(1)}`;
         if (e.type === 'Block') return `${e.tick} Block ${e.defender} stops ${e.attacker} (${e.direction})`;
         if (e.type === 'WallStrike') return `${e.tick} F${e.attacker}'s ${e.direction} strikes a wall`;
@@ -913,6 +915,7 @@ saved ${file} (${result})`),
         if (e.type === 'Land') return `${e.tick} F${e.fighter} Land ${e.height.toFixed(2)} m${e.damage > 0 ? ` −${e.damage.toFixed(1)}` : ''}`;
         if (e.type === 'Sheathed') return `${e.tick} F${e.fighter} Sheathed`;
         if (e.type === 'Drawn') return `${e.tick} F${e.fighter} Drawn`;
+        if (e.type === 'Poise') return `${e.tick} F${e.fighter} Poise ${e.broken ? 'broken' : `soaks (${e.left}/${e.max} left)`}`;
         return `${e.tick} Duel over: ${e.winner === null ? 'draw' : `F${e.winner} wins`}`;
       })
       .join('\n');

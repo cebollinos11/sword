@@ -126,7 +126,7 @@ It coordinates by observation only, reading allies' seen positions and Actions, 
   - Otherwise it starts one only in its own turn window: 60-Tick windows, one per team member by rank, open for their first 30 Ticks. In its window it presses `n` times as often, so the team keeps the pace of one AI.
   - It swings at once at a target seen facing an ally on it and not itself (`aimedAt`). It still punishes openings at once.
 - **No friendly fire** (same roll):
-  - `keepClear`, a last check on every Intent whatever plan pressed the Attack: it never lets a Wind-up go with an ally in its swing line. The line reaches its reach + 0.4 m and spans ±90° for a Left or Right (±135° for an ally within 1 m) or ±30° for an Overhead or Thrust. It holds the Wind-up up to 30 Ticks, until the ally is 0.4 m clearer, then Feints into a Block.
+  - `keepClear`, a last check on every Intent whatever plan pressed the Attack: it never lets a Wind-up go with an ally in its swing line. The line reaches its reach + 0.4 m and spans ±90° for a Left or Right (±135° for an ally within 1 m) or ±30° for an Overhead or Thrust. It holds the same way while an ally on its target is seen Kicking it: the Kicker's leg reaches to the target, under the blade, and once the Kick sends the target flying the blade comes down on the leg. It holds the Wind-up up to 30 Ticks, until the ally is 0.4 m clearer and its Kick is done, then Feints into a Block.
   - With an ally beside its line it picks an Overhead or Thrust.
   - It waits while an ally is in the narrow line.
   - It tries no Chamber or Outpace with an ally near its line.

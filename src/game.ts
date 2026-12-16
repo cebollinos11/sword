@@ -60,6 +60,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   renderer.onSplatter = (point, strength) => audio.playCue({ sound: 'Splatter', point, strength, at: point });
   const local = new LocalController();
   local.watchSight(cameraSight(renderer.camera));
+  local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
   const mouseInput = bindLocalInput(local, renderer.canvas);
   const touchInput = isTouchDevice() ? bindTouchInput(local, container) : null;
   /** Gamepad (Standard mapping: DualShock / Xbox): polled each frame into the same Local Controller. */
@@ -78,7 +79,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   };
   const hud = new Hud(container, tuning, () => openPause(), () => toggleMap());
   /** The inventory screen (`I`, or its touch button): render only, its clicks become the Local Controller's `equip` and `drop`. */
-  const inventoryScreen = new InventoryScreen((ref, action) => local.inventoryClick(ref, action), () => toggleInventory(), (upgrade) => local.buyClick(upgrade));
+  const inventoryScreen = new InventoryScreen((place) => local.inventoryPlace(place), () => toggleInventory(), (upgrade) => local.buyClick(upgrade), (ref) => local.inventoryUse(ref));
   hud.root.append(inventoryScreen.root);
   /** An online Delver Run's name tags over the party's other Players (docs/plans/delver.md, Stage 8), in Team 0's army colour; hidden in any other Match. */
   const partyTags = new PlayerTags(container, tuning.battle.soldier.colours, []);
@@ -237,7 +238,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
 
   /**
    * Open or close the inventory screen. Open, it frees the mouse but never takes the Controller's input: the Fighter keeps its keys (a
-   * Warband may be near), the number keys and X among them. The Simulation runs on; closed, the pointer lock comes back.
+   * Warband may be near), the number keys among them. The Simulation runs on; closed, the pointer lock comes back.
    */
   function toggleInventory(): void {
     if (!match() || menu.visible) return;

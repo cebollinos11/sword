@@ -13,15 +13,19 @@ const WORDS: Readonly<Record<RelicEffect, (n: number) => string>> = {
   heavyDamage: (n) => `${signed(n)} heavy blow damage`,
   damageTaken: (n) => `${signed(n)} damage taken`,
   blockImpactTaken: (n) => `${signed(n)} block impact taken`,
+  // A chance (`knockdownTaken`: how likely a blow that would knock its holder down does), read as the chance to keep its feet.
+  knockdownTaken: (n) => (n <= 0 ? 'never knocked down' : `${Math.round((1 - n) * 100)}% chance to resist a knockdown`),
   // Any Throwable's, not only the Throwing Daggers' (docs/plans/throwables.md, Decisions).
   daggerDamage: (n) => `${signed(n)} Throwable damage`,
   kickDamage: (n) => `${signed(n)} kick damage`,
+  kickPush: (n) => `${signed(n)} kick push`,
   walkSpeed: (n) => `${signed(n)} walk speed`,
   windUp: (n) => `${signed(n)} wind-up time`,
   maxHp: (n) => `+${Math.round(n * 100)}% max HP`,
   daggers: (n) => `+${n} Throwable${n === 1 ? '' : 's'}`,
   healOnKill: (n) => `heal ${n} HP on a kill`,
   healOnClear: (n) => `heal ${Math.round(n * 100)}% max HP on clearing a Hall`,
+  poise: (n) => `soak ${n} hit${n === 1 ? '' : 's'} without staggering`,
 };
 
 /** A Relic's effects in words, in the order of the vocabulary, joined by commas. */

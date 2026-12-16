@@ -33,7 +33,7 @@ import { parseDungeon, RANDOM_PICK, type DungeonTuning } from './dungeon';
 import { MAX_FLOOR_TROOPS, parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate } from './delver';
 export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, rarityPrefabs, regularPrefab, TROOP_RARITIES, type TroopRarity, type WarbandRow } from './delver';
 export { parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate };
-import { parseRelicEffects, parseRelics, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
+import { parseRelicEffects, parseRelics, RELIC_CHANCES, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
 import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
@@ -56,7 +56,7 @@ export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voic
 export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
-export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS } from './relics';
+export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
 export { atLeast, carriedRarity, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
@@ -107,6 +107,16 @@ export interface FighterTuning {
   readonly dismember: DismemberTuning;
   /** Hit-stop: Ticks the attacker and the defender of a blow freeze for. Absent: no Hit-stop. */
   readonly hitStop?: HitStopTuning;
+  /** How an armoured Fighter's Poise (its `poise` Mod) soaks Hits and comes back (`src/sim/poise.ts`). Absent: no Poise, every Hit Staggers. */
+  readonly poise?: PoiseTuning;
+}
+
+/** Poise (data/fighter.json `poise`): how armour soaks Hits that would Stagger. */
+export interface PoiseTuning {
+  /** Seconds with no Hit after which a Fighter's Poise is full again. */
+  readonly resetSeconds: number;
+  /** Poise points a Heavy Blow spends (a plain blade or dagger Hit spends 1). */
+  readonly heavyCost: number;
 }
 
 /** Hit-stop (data/fighter.json `hitStop`): how many Ticks a blow freezes its attacker and defender for. */
@@ -1355,7 +1365,16 @@ function parseFighter(f: Record<string, unknown>): TuningData['fighter'] {
     lyingHitFactor: positiveNumber(f, 'lyingHitFactor', 'fighter'),
     dismember: parseDismember(f.dismember),
     ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
+    ...(f.poise === undefined ? {} : { poise: parsePoise(f.poise) }),
   };
+}
+
+/** The Tuning Data's `fighter.poise`, from its raw value. */
+function parsePoise(raw: unknown): PoiseTuning {
+  const p = record(raw, 'fighter.poise');
+  const heavyCost = p.heavyCost;
+  if (typeof heavyCost !== 'number' || !Number.isInteger(heavyCost) || heavyCost < 1) throw new TuningDataError(`fighter.poise.heavyCost must be a whole number, at least 1, got ${JSON.stringify(heavyCost)}`);
+  return { resetSeconds: positiveNumber(p, 'resetSeconds', 'fighter.poise'), heavyCost };
 }
 
 /** The Tuning Data's `fall` section, from its record. */
@@ -1415,9 +1434,11 @@ export function parseTuningData(raw: unknown): TuningData {
   const consumables = root.consumables === undefined ? [] : parseConsumables(root.consumables, relics.map((r) => r.name));
   const dungeon = parseDungeon(root.dungeon);
   // A Legendary Relic scales a good-below-1 factor (less damage taken) further down: it may never reach 0 (no item makes its holder take no damage).
+  // A chance (`RELIC_CHANCES`: Buckler Rim's `knockdownTaken`) may: it is floored at 0, never knocked down.
   const top = dungeon.loot.rarity.multipliers.Legendary;
   const checkScaledAbove0 = (owner: string, effects: RelicEffects) => {
     for (const key of RELIC_GOOD_LOW) {
+      if ((RELIC_CHANCES as readonly string[]).includes(key)) continue;
       const f = effects[key];
       if (f !== undefined && f < 1 && 1 - (1 - f) * top <= 0) throw new TuningDataError(`${owner}.${key} ${f} at Legendary (x${top}) would be ${1 - (1 - f) * top}: scaled, it must stay above 0`);
     }

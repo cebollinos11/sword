@@ -87,7 +87,8 @@ describe('AI: dodging a Throwable only a shield Blocks', () => {
       expect(expert.hit / expert.thrown).toBeLessThan(0.25);
       expect(beginner.hit / beginner.thrown).toBeGreaterThan(expert.hit / expert.thrown);
       expect(beginner.hit / beginner.thrown).toBeLessThan(dumb.hit / dumb.thrown);
-      expect(dumb.hit / dumb.thrown).toBeGreaterThan(0.8);
+      // Not 1: a Spear's second throw finds the Dumb still lying from the first (longer by its Hit-stop), and may fly over it.
+      expect(dumb.hit / dumb.thrown).toBeGreaterThan(0.7);
       // While a throw is under way nothing else threatens it: a Block raised then would be at the Throwable, which no sword Blocks.
       expect(expert.blocks + beginner.blocks).toBe(0);
     });

@@ -14,7 +14,7 @@ import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
 import { bodyBloodShader, bodyBloodUniforms, restFrames, setBodyBlood, type BodyMark } from './bodyBlood';
 import { boneFrames, type BodyBone, type BoneFrame } from './bodyRig';
-import { setDitherFade } from './dither';
+import { ditherMaterials } from './dither';
 import { arenaTuning } from '../sim/delver';
 
 export const FIGHTER_COLOURS = [0xf1c40f, 0x2e86c1];
@@ -62,6 +62,10 @@ function boneRadius(a: JointName, b: JointName): number {
  */
 /** The colour of a blow's flash on the body (`setStrike`): white-hot, a touch warm. */
 const HIT_FLASH_COLOUR = new THREE.Color(1, 0.9, 0.78);
+/** The colour of a resisted Knockdown's flash (Buckler Rim's): gold. */
+const RESISTED_FLASH_COLOUR = new THREE.Color(1, 0.72, 0.12);
+/** The flash of a Hit armour's Poise soaked: cold steel-blue, so it reads apart from a Hit that Staggers. */
+const SOAK_FLASH_COLOUR = new THREE.Color(0.45, 0.7, 1.25);
 
 export class FighterView {
   readonly root = new THREE.Group();
@@ -72,6 +76,12 @@ export class FighterView {
   /** Whether the body is drawn at all (`bodyVisible`), and whether the model was last drawn in pieces. */
   private bodyOn = true;
   private inPieces = false;
+  /**
+   * How much of it shows (`setFade`): the whole view (`view`: the Weapon and shield read it) and the body (`body`: the view's share
+   * times its own, so the body can fade alone). Its materials read them once it has first faded (`fading`).
+   */
+  private readonly fade = { view: { value: 1 }, body: { value: 1 } };
+  private fading = false;
   private readonly built: SkeletonTuning;
   private readonly bones: { mesh: THREE.Mesh; a: JointName; b: JointName }[] = [];
   /** A severed bone's far half on the bare Skeleton (its stump to its second joint), one per severed bone, made as needed. */
@@ -289,18 +299,31 @@ export class FighterView {
   }
 
   /**
-   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none) over the whole body, and the model, Weapon and all,
+   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none, gold for a resisted Knockdown, else white-hot) over the whole body, and the model, Weapon and all,
    * drawn `look.offset` off its place (the shudder). Drawing only: it never moves the Fighter.
    */
   setStrike(look: StrikeLook): void {
-    this.woundUniforms.uHitFlash.value.setRGB(HIT_FLASH_COLOUR.r * look.flash, HIT_FLASH_COLOUR.g * look.flash, HIT_FLASH_COLOUR.b * look.flash);
+    const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
+    this.woundUniforms.uHitFlash.value.setRGB(c.r * look.flash, c.g * look.flash, c.b * look.flash);
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
   }
 
-  /** How much of it shows, 0 (none) to 1 (all): between them it is dithered (`dither.ts`), crossfading with a Soldier's impostor. */
-  setFade(fade: number): void {
-    if (fade >= 1 && this.root.userData.fade === undefined) return;
-    setDitherFade(this.root, fade);
+  /**
+   * How much of it shows, 0 (none) to 1 (all): between them it is dithered (`dither.ts`), crossfading with a Soldier's impostor.
+   * `body`: how much of its body shows besides (the player's own with the camera close in): the Weapon and shield stay as `fade` has them.
+   */
+  setFade(fade: number, body = 1): void {
+    if (fade >= 1 && body >= 1 && !this.fading) return;
+    this.fade.view.value = fade;
+    this.fade.body.value = fade * body;
+    this.fading = true;
+    this.ditherAll();
+  }
+
+  /** Have every material read its fade (`setFade`), the body's first, any made since included (a model loaded, a body cut). */
+  private ditherAll(): void {
+    for (const part of [this.skeleton, this.model?.root, this.cut?.body.root]) if (part) ditherMaterials(part, this.fade.body);
+    ditherMaterials(this.root, this.fade.view);
   }
 
   /** Tint the Weapon as Rarity `r` (steel's glow, and the staff's wood): from the next `update` too, as the look drawn may change. Cheap: nothing is allocated. */
@@ -399,7 +422,7 @@ export class FighterView {
     this.cut = { body, of: pieces, size };
     this.root.add(body.root);
     // Faded with the rest of the view, if it is fading.
-    if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+    if (this.fading) this.ditherAll();
     return body;
   }
 
@@ -431,7 +454,7 @@ export class FighterView {
       this.skeleton.add(mesh);
     }
     // Faded with the rest of the view, if it is fading.
-    if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+    if (this.fading) this.ditherAll();
     return this.caps[k]!;
   }
 
@@ -443,7 +466,7 @@ export class FighterView {
       this.bloodMaterial = bladeBloodMaterial();
       this.owned.push(this.bloodMaterial);
       // Faded with the rest of the view, if it is fading.
-      if (this.root.userData.fade !== undefined) setDitherFade(this.root, (this.root.userData.fade as { value: number }).value);
+      if (this.fading) this.ditherAll();
     }
     while (this.bloodMeshes.length < n) {
       const mesh = new THREE.Mesh(this.shapes.box, this.bloodMaterial);

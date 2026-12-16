@@ -124,7 +124,7 @@ describe('Shield: no Throw while drawn', () => {
 
   it('taking up a shield from a Run\'s Inventory keeps the daggers', () => {
     const f = me(fresh(SWORD));
-    const inventory = { weapons: [commonItem(SWORD), commonItem(SHIELD)], relics: [], weapon: 1, equipped: [] };
+    const inventory = { weapons: [commonItem(SWORD), commonItem(SHIELD)], relics: [], weapon: 1, belt: [], bag: [] };
     const shielded = holdInventory(f, inventory, tuning);
     expect(shielded.weapon).toBe(SHIELD);
     expect(shielded.daggers).toBe(tuning.dagger.count);

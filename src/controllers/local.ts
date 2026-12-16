@@ -1,8 +1,8 @@
 import { wrapAngle } from '../math';
-import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryRef, type Sight, type SimState } from '../sim';
+import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryPlace, type InventoryRef, type Sight, type SimState } from '../sim';
 import type { Controller } from './controller';
 import { getLookSensitivity } from './lookSensitivity';
-import { inventoryClick, inventoryKey, type InventoryClickAction, type InventoryKey } from './inventoryKeys';
+import { inventoryKey } from './inventoryKeys';
 
 export type LocalButton = 'attack' | 'block' | 'jump' | 'crouch' | 'kick' | 'throw' | 'sheathe' | 'whirlwind';
 
@@ -45,8 +45,43 @@ export const MAX_LOOK_PITCH = 1.1;
  */
 export const FACE_STEPS = 4096;
 
-/** The key that re-aims a held Attack at the latest mouse gesture (an Attack Feint). */
+/** The key that Feints a held Attack (an Attack Feint): into the latest mouse gesture's Direction, or the opposite one when that is the swing's own (`keyFeintDirection`). */
 export const FEINT_KEY = 'KeyQ';
+
+/**
+ * The Direction the Feint key Feints a held Attack in `swing` into, with the latest mouse gesture `gestured`, by a Weapon that
+ * Attacks in `attacks` (every Direction when undefined): the gesture's, unless the Weapon would swing that the same as it
+ * swings now (a Direction it lacks is swung as an Overhead), when it is the opposite one (`feintDirection`).
+ */
+export function keyFeintDirection(swing: Direction, gestured: Direction, attacks?: readonly Direction[]): Direction {
+  const swungAs = (d: Direction) => (!attacks || attacks.includes(d) ? d : 'Overhead');
+  return swungAs(gestured) === swungAs(swing) ? feintDirection(swing, attacks) : gestured;
+}
+
+/**
+ * The Direction across from a held Attack in `direction`, by a Weapon that Attacks
+ * in `attacks` (every Direction when undefined). A Direction the Weapon lacks is swung as an Overhead, and where the one
+ * across is lacking it goes Left instead: a Flail's Overhead (it has no Thrust) Feints into a Left.
+ */
+export function feintDirection(direction: Direction, attacks?: readonly Direction[]): Direction {
+  const has = (d: Direction) => !attacks || attacks.includes(d);
+  const opposite = oppositeDirection(has(direction) ? direction : 'Overhead');
+  return has(opposite) ? opposite : 'Left';
+}
+
+/** The Direction across from `direction`: Left and Right swap, so do Overhead and Thrust. */
+export function oppositeDirection(direction: Direction): Direction {
+  switch (direction) {
+    case 'Left':
+      return 'Right';
+    case 'Right':
+      return 'Left';
+    case 'Overhead':
+      return 'Thrust';
+    case 'Thrust':
+      return 'Overhead';
+  }
+}
 
 /**
  * How long (seconds) a Wheel Attack waits for its Fighter to be able to start it (out of a Stagger, a Kick, a Block...)
@@ -56,7 +91,7 @@ export const FEINT_KEY = 'KeyQ';
 export const WHEEL_QUEUE_SECONDS = 0.5;
 
 /** What the Local Controller needs to see of its own Fighter to start a queued Wheel Attack at the right Tick. */
-export type WheelView = Pick<FighterState, 'action'>;
+export type WheelView = Pick<FighterState, 'action'> & Partial<Pick<FighterState, 'weapon'>>;
 
 const MOVE_KEYS: Readonly<Record<string, 'forward' | 'back' | 'left' | 'right'>> = {
   KeyW: 'forward',
@@ -100,9 +135,12 @@ function quantiseYaw(yaw: number): number {
  *   (left/right/up/down = Left/Right/Overhead/Thrust); with no gesture since
  *   the last Action the last Direction is kept; Overhead before any gesture.
  * - The Direction is locked while attack is held: turning the camera during a
- *   held Wind-up is NOT a Feint. Feints are deliberate: Q re-aims a held Attack
- *   at the latest gesture (Attack Feint); right mouse during a Wind-up blocks
- *   in the latest gesture's Direction (Block Feint).
+ *   held Wind-up is NOT a Feint. Feints are deliberate: Q Feints a held Attack
+ *   into the latest gesture's Direction, or the opposite one when that is the
+ *   swing's own (Attack Feint, `keyFeint`);
+ *   a touch swipe or a gamepad flick re-aims it at the new gesture (`feint`);
+ *   right mouse during a Wind-up blocks in the latest gesture's Direction
+ *   (Block Feint).
  * - Left mouse held = Wind-up, let go = Release; right mouse = Block; WASD
  *   walks relative to the camera; horizontal mouse turns the camera, and the
  *   camera yaw is sent as `face`; vertical mouse tilts it up and down, sent as
@@ -114,7 +152,7 @@ function quantiseYaw(yaw: number): number {
  *   G held coils a Whirlwind to the side of the last horizontal gesture (sent as `whirlwind` on every Tick it is held); letting go once armed Spins, letting go sooner cancels.
  *   Left Shift Sheathes the Weapon, or Draws it when Sheathed: one press is one toggle (sent on one Tick), however long it is held.
  *   Mouse wheel up queues a quick Overhead Attack and wheel down a quick Thrust (a Wheel Attack, `wheel`).
- *   The number keys equip an inventory item (with Shift only select it) and X drops the one selected last, once each (`inventoryKeys.ts`); so does a click on the inventory screen.
+ *   1 and 2 wield the main and secondary Weapon, 3, 4 and 5 use the belt's Consumables, once each (`inventoryKeys.ts`); a drag on the inventory screen moves an item (`inventoryPlace`).
  */
 export class LocalController implements Controller {
   private readonly held = { attack: false, block: false, jump: false, crouch: false, kick: false, throw: false, sheathe: false, whirlwind: false };
@@ -133,17 +171,20 @@ export class LocalController implements Controller {
   private pitchRadians = 0;
   /** The player's view (`watchSight`). */
   private sightOf: (() => Sight | null) | null = null;
-  /** The inventory keys pressed since the last sample (`inventoryKeys.ts`), and the item the drop key drops. */
-  private equipAsked: InventoryRef | undefined;
+  /** The Directions a Weapon Attacks in, by its name (`watchWeapons`); undefined for every Direction. */
+  private attacksOf: ((weapon: string) => readonly Direction[] | undefined) | null = null;
+  /** The Weapon the local Fighter wielded at the last sample, if it was given. */
+  private weaponSeen: string | undefined;
+  /** The inventory keys pressed since the last sample (`inventoryKeys.ts`), and the inventory screen's last drag. */
+  private wieldAsked: number | undefined;
   /** The Troop a fallen Player in a Battle asked to come back as (`askTroop`), sent on the next Tick's Intent. */
   private troopAsked: number | undefined;
   /** The Soldier a watching Delver traitor asked to take over next (`askSoldier`), sent on the next Tick's Intent. */
   private soldierAsked: number | undefined;
   /** An Upgrade the inventory screen's Buy asked for (docs/plans/delver-xp.md), sent on one Tick. */
   private buyAsked: number | undefined;
-  private dropAsked: InventoryRef | undefined;
+  private placeAsked: InventoryPlace | undefined;
   private useAsked: InventoryRef | undefined;
-  private selected: InventoryRef | null = null;
   /** The Wheel Attack waiting to start, and the Ticks it may still wait (`WHEEL_QUEUE_SECONDS`). */
   private wheelQueued: { readonly direction: Direction; ticksLeft: number } | null = null;
   /** The Direction of the Wheel Attack whose Wind-up is playing (attack is let go so it Releases at once), or null. */
@@ -226,36 +267,35 @@ export class LocalController implements Controller {
     this.held[button] = false;
   }
 
-  /** A key went down (`KeyboardEvent.code`, `shift` its Shift state: Shift and a number key selects an inventory item without equipping it). Unknown keys are ignored. */
-  keyDown(code: string, shift = false): void {
+  /** A key went down (`KeyboardEvent.code`). Unknown keys are ignored. */
+  keyDown(code: string): void {
     const move = MOVE_KEYS[code];
     if (move) this.moving[move] = true;
-    else if (code === FEINT_KEY) this.feint();
+    else if (code === FEINT_KEY) this.keyFeint();
     else if (code === JUMP_KEY) this.buttonDown('jump');
     else if (CROUCH_KEYS.includes(code)) this.buttonDown('crouch');
     else if (code === KICK_KEY) this.buttonDown('kick');
     else if (code === THROW_KEY) this.buttonDown('throw');
     else if (code === WHIRLWIND_KEY) this.buttonDown('whirlwind');
     else if (code === SHEATHE_KEY) this.buttonDown('sheathe');
-    else this.inventoryKey(code, shift);
+    else this.inventoryKey(code);
   }
 
-  /** A number key equips and selects an item (with Shift only selects), the drop key drops the selected one (one Intent, however long it is held). */
-  private inventoryKey(code: string, shift: boolean): void {
-    const key = inventoryKey(code, this.selected, shift);
-    if (key) this.ask(key);
+  /** 1 and 2 wield a Weapon slot, 3, 4 and 5 use a belt slot (one Intent, however long it is held). */
+  private inventoryKey(code: string): void {
+    const key = inventoryKey(code);
+    if (key?.wield !== undefined) this.wieldAsked = key.wield;
+    if (key?.use !== undefined) this.useAsked = key.use;
   }
 
-  /** A click or tap on an inventory screen's equip, drop or use control: asked on one Tick, like its key (`inventoryClick`). */
-  inventoryClick(ref: InventoryRef, action: InventoryClickAction): void {
-    this.ask(inventoryClick(ref, action));
+  /** A right-click on a Consumable on the inventory screen: its use (`Intent.use`), asked on one Tick. */
+  inventoryUse(ref: InventoryRef): void {
+    this.useAsked = ref;
   }
 
-  private ask(key: InventoryKey): void {
-    this.selected = key.selected;
-    if (key.equip) this.equipAsked = key.equip;
-    if (key.drop) this.dropAsked = key.drop;
-    if (key.use) this.useAsked = key.use;
+  /** A drag on the inventory screen: the item moved, dropped or destroyed (`Intent.place`), asked on one Tick. */
+  inventoryPlace(place: InventoryPlace): void {
+    this.placeAsked = place;
   }
 
   /** A click or tap on the Upgrades tab's Buy: one rank of Upgrade `upgrade` (its index), asked on one Tick (`Intent.buy`; no key sends it). */
@@ -293,11 +333,27 @@ export class LocalController implements Controller {
     if (this.held.attack) this.latched = this.gestured;
   }
 
+  /**
+   * The Feint key (Q): while attack is held, Feint into the most recent mouse gesture's Direction; when that is the one
+   * the Attack already swings in (nothing to Feint into), into the opposite one instead (Left and Right swap, so do
+   * Overhead and Thrust; a Flail's Overhead, with no Thrust, goes Left). `watchWeapons` says what a Weapon lacks.
+   */
+  keyFeint(): void {
+    if (!this.held.attack) return;
+    const attacks = this.weaponSeen === undefined ? undefined : this.attacksOf?.(this.weaponSeen);
+    this.latched = keyFeintDirection(this.latched, this.gestured, attacks);
+  }
+
+  /** How to look up the Directions a Weapon Attacks in by its name (Tuning Data `attacks`), so the Feint key knows a Flail has no Thrust. */
+  watchWeapons(attacksOf: ((weapon: string) => readonly Direction[] | undefined) | null): void {
+    this.attacksOf = attacksOf;
+  }
+
   /** Let go of every button and key (the window lost focus). */
   releaseAll(): void {
     this.held.attack = this.held.block = this.held.jump = this.held.crouch = this.held.kick = this.held.throw = this.held.sheathe = this.held.whirlwind = false;
     this.moving.forward = this.moving.back = this.moving.left = this.moving.right = false;
-    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.placeAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.wheelQueued = this.wheelFiring = null;
     this.wheelPressed = false;
   }
@@ -308,6 +364,7 @@ export class LocalController implements Controller {
    * press, which starts an Attack only from Idle.
    */
   sample(self?: WheelView): Intent {
+    this.weaponSeen = self?.weapon;
     const intent = this.sampleButtons();
     const wheel = this.wheelIntent(self);
     const aimed = this.aimed(intent, self);
@@ -392,13 +449,13 @@ export class LocalController implements Controller {
     const throwHeld = this.held.throw;
     const sheathe = this.pressed.sheathe;
     const whirlwind = this.held.whirlwind || this.pressed.whirlwind;
-    const equip = this.equipAsked;
-    const drop = this.dropAsked;
+    const wield = this.wieldAsked;
+    const place = this.placeAsked;
     const use = this.useAsked;
     const troop = this.troopAsked;
     const soldier = this.soldierAsked;
     const buy = this.buyAsked;
-    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.placeAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.pressed.attack = false;
     this.pressed.block = false;
     this.pressed.jump = false;
@@ -416,7 +473,7 @@ export class LocalController implements Controller {
     const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(equip && { equip }), ...(drop && { drop }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {
