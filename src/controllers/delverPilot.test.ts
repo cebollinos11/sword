@@ -171,9 +171,10 @@ describe('the Delver pilot', { timeout: 60_000 }, () => {
 
     it('ignores another Player\'s pickup and one it has no room for', () => {
       expect(createDelverPilot(tuning).intent(withPickups([lying(0, 1, 0)]), 0)).toEqual(route);
-      const full: Inventory = { ...self.inventory!, weapons: Array.from({ length: tuning.dungeon.inventory.weapons }, () => commonItem('Halberd')) };
+      const { weapons, bag } = tuning.dungeon.inventory;
+      const full: Inventory = { ...self.inventory!, weapons: Array.from({ length: weapons }, () => commonItem('Halberd')), bag: Array.from({ length: bag }, () => commonItem('Halberd')) };
       expect(createDelverPilot(tuning).intent(withPickups([lying(0, 0, 0, 'weapon')], full), 0)).toEqual(route);
-      // The same pickup with room is walked to, and a Relic it has room for despite the full Weapons.
+      // The same pickup with room is walked to, and a Relic it has a Relic slot for despite the full Weapons and bag.
       expect(createDelverPilot(tuning).intent(withPickups([lying(0, 0, 0, 'weapon')]), 0)).not.toEqual(route);
       expect(createDelverPilot(tuning).intent(withPickups([lying(0, 0, 0, 'relic')], full), 0)).not.toEqual(route);
     });

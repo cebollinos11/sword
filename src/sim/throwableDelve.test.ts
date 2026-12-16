@@ -5,7 +5,7 @@ import { flatFloors } from './delver/flat.testdata';
 import { floorDuel } from './delverRun';
 import { promotedFighter } from './bubble';
 import { companionFighter } from './delverPrisoner';
-import { addItem, commonItem, dropItem, equipItem, holdInventory, inventoryMods, slotKind, startingInventory, useInventory, withStartingRelics, type Inventory, type Item } from './inventory';
+import { addItem, commonItem, holdInventory, inventoryMods, itemKind, placeItem, startingInventory, useInventory, withStartingRelics, type Inventory, type Item } from './inventory';
 import { createMatch, MAX_TEAM_SIZE, type MatchState } from './match';
 import { daggerCapacity } from './mods';
 import { pickItemAt } from './pickups';
@@ -18,8 +18,11 @@ const SPEAR = 'Throwing Spear';
 const FUMA = 'Fuma Shuriken';
 const sizes = repo.dungeon.inventory;
 const rare = (name: string): Item => ({ name, rarity: 'Rare' });
-const kindOf = (name: string) => slotKind(repo, name);
-const inv = (relics: readonly Item[], equipped: readonly number[] = [], throwable?: Item): Inventory => ({ ...startingInventory('Arming Sword'), relics, equipped, ...(throwable ? { throwable } : {}) });
+const kindOf = (name: string) => itemKind(repo, name);
+/** An inventory carrying `bag`, with `relics` in its Relic slots and `throwable` in its Throwable slot. */
+const inv = (bag: readonly Item[], relics: readonly Item[] = [], throwable?: Item): Inventory => ({ ...startingInventory('Arming Sword'), bag, relics, ...(throwable ? { throwable } : {}) });
+const BAG0 = { kind: 'bag', slot: 0 } as const;
+const THROWN = { kind: 'throwable', slot: 0 } as const;
 
 const tuning: TuningData = (() => {
   const base = flatFloors(repo);
@@ -34,69 +37,65 @@ const holding = (inventory: Inventory, daggers?: number): FighterState => {
 };
 
 describe('the Throwable slot of the Inventory', () => {
-  it('equips a Throwable carried in a Relic slot: the slot closes up with the Throwing Daggers equipped, and equipped Relics keep their items', () => {
-    const before = inv([commonItem('Whetstone'), rare(SPEAR), commonItem('Iron Plate')], [0, 2]);
-    const after = equipItem(before, { kind: 'relic', slot: 1 }, sizes, kindOf)!;
+  it('equips a Throwable dragged from the bag: its bag slot empties with the Throwing Daggers equipped', () => {
+    const after = placeItem(inv([commonItem('Whetstone'), rare(SPEAR)]), { from: { kind: 'bag', slot: 1 }, to: THROWN }, sizes, kindOf)!.inventory;
     expect(after.throwable).toEqual(rare(SPEAR));
-    expect(after.relics).toEqual([commonItem('Whetstone'), commonItem('Iron Plate')]);
-    expect(after.equipped).toEqual([0, 1]);
+    expect(after.bag).toEqual([commonItem('Whetstone')]);
   });
 
   it('swaps a Throwable carried with the one equipped, in place', () => {
-    const after = equipItem(inv([commonItem('Whetstone'), commonItem(FUMA)], [0], rare(SPEAR)), { kind: 'relic', slot: 1 }, sizes, kindOf)!;
+    const after = placeItem(inv([commonItem('Whetstone'), commonItem(FUMA)], [], rare(SPEAR)), { from: { kind: 'bag', slot: 1 }, to: THROWN }, sizes, kindOf)!.inventory;
     expect(after.throwable).toEqual(commonItem(FUMA));
-    expect(after.relics).toEqual([commonItem('Whetstone'), rare(SPEAR)]);
-    expect(after.equipped).toEqual([0]);
+    expect(after.bag).toEqual([commonItem('Whetstone'), rare(SPEAR)]);
   });
 
-  it('takes the equipped Throwable off into a free Relic slot, back to the Throwing Daggers; refused with the bag full or the Throwing Daggers equipped', () => {
-    const off = equipItem(inv([], [], rare(SPEAR)), { kind: 'throwable', slot: 0 }, sizes, kindOf)!;
-    expect('throwable' in off).toBe(false);
-    expect(off.relics).toEqual([rare(SPEAR)]);
-    const full = inv(Array.from({ length: sizes.relics }, () => commonItem('Whetstone')), [], rare(SPEAR));
-    expect(equipItem(full, { kind: 'throwable', slot: 0 }, sizes, kindOf)).toBeNull();
-    expect(equipItem(inv([]), { kind: 'throwable', slot: 0 }, sizes, kindOf)).toBeNull();
+  it('refuses a Throwable in a Relic slot and anything else in the Throwable slot', () => {
+    expect(placeItem(inv([rare(SPEAR)]), { from: BAG0, to: { kind: 'relic', slot: 0 } }, sizes, kindOf)).toBeNull();
+    expect(placeItem(inv([commonItem('Whetstone')]), { from: BAG0, to: THROWN }, sizes, kindOf)).toBeNull();
   });
 
-  it('drops the equipped Throwable (back to the Throwing Daggers), never the Throwing Daggers themselves', () => {
-    const left = dropItem(inv([], [], rare(FUMA)), { kind: 'throwable', slot: 0 })!;
-    expect(left.item).toEqual(rare(FUMA));
+  it('drops the equipped Throwable (back to the Throwing Daggers); the empty slot holds nothing to drop', () => {
+    const left = placeItem(inv([], [], rare(FUMA)), { from: THROWN, to: 'drop' }, sizes, kindOf)!;
+    expect(left.removed).toEqual(rare(FUMA));
     expect('throwable' in left.inventory).toBe(false);
-    expect(dropItem(inv([]), { kind: 'throwable', slot: 0 })).toBeNull();
+    expect(placeItem(inv([]), { from: THROWN, to: 'drop' }, sizes, kindOf)).toBeNull();
   });
 
-  it('takes a Throwable pickup into a Relic slot, of any Rarity, never equipped by being taken', () => {
+  it('takes a Throwable pickup of any Rarity into the empty Throwable slot, else into the bag', () => {
     const taken = addItem(inv([]), { kind: 'throwable', item: rare(SPEAR) }, sizes)!;
-    expect(taken.relics).toEqual([rare(SPEAR)]);
-    expect(taken.throwable).toBeUndefined();
+    expect(taken.throwable).toEqual(rare(SPEAR));
+    expect(addItem(taken, { kind: 'throwable', item: commonItem(FUMA) }, sizes)!.bag).toEqual([commonItem(FUMA)]);
   });
 
-  it('names a Throwable leaving a Relic slot as a Throwable, and the dev Relics may hold one, never equipped', () => {
-    expect([slotKind(repo, SPEAR), slotKind(repo, FUMA), slotKind(repo, 'Whetstone'), slotKind(repo, 'Throwing Daggers')]).toEqual(['throwable', 'throwable', 'relic', 'relic']);
+  it('names a Throwable as a Throwable, and the dev Relics may hold one, equipped in the Throwable slot', () => {
+    expect([kindOf(SPEAR), kindOf(FUMA), kindOf('Whetstone'), kindOf('Throwing Daggers')]).toEqual(['throwable', 'throwable', 'relic', 'relic']);
     const dev = withStartingRelics(startingInventory('Arming Sword'), [SPEAR, 'Whetstone'], repo);
-    expect(dev.equipped).toEqual([1]);
+    expect(dev).toMatchObject({ throwable: commonItem(SPEAR), relics: [commonItem('Whetstone')] });
   });
 });
 
 describe('a Fighter swapping Throwables in a Run', () => {
+  const equip = { place: { from: BAG0, to: THROWN } } as const;
+  const unequip = { place: { from: THROWN, to: BAG0 } } as const;
+
   it('carries the count it has left over, capped to the new kind: never a free refill', () => {
     // Three Throwing Daggers left: a Spear (2) takes 2; one dagger left: a Spear takes 1.
-    const spear = useInventory(holding(inv([commonItem(SPEAR)])), { equip: { kind: 'relic', slot: 0 } }, tuning).fighter;
+    const spear = useInventory(holding(inv([commonItem(SPEAR)])), equip, tuning).fighter;
     expect([spear.throwable, spear.daggers]).toEqual([SPEAR, 2]);
-    const one = useInventory(holding(inv([commonItem(SPEAR)]), 1), { equip: { kind: 'relic', slot: 0 } }, tuning).fighter;
+    const one = useInventory(holding(inv([commonItem(SPEAR)]), 1), equip, tuning).fighter;
     expect([one.throwable, one.daggers]).toEqual([SPEAR, 1]);
     // Back to the Throwing Daggers with none left: still none.
-    const back = useInventory({ ...spear, daggers: 0 }, { equip: { kind: 'throwable', slot: 0 } }, tuning).fighter;
-    expect([back.throwable, back.daggers, back.inventory!.relics]).toEqual([undefined, 0, [commonItem(SPEAR)]]);
+    const back = useInventory({ ...spear, daggers: 0 }, unequip, tuning).fighter;
+    expect([back.throwable, back.daggers, back.inventory!.bag]).toEqual([undefined, 0, [commonItem(SPEAR)]]);
   });
 
   it('carries the kills made toward the next one back, short of the new kind\'s `delveKills`', () => {
     // Daggers need 2 kills, the Spear 4, the Fuma 6.
-    const toSpear = useInventory({ ...holding(inv([commonItem(SPEAR)]), 1), throwKills: 1 }, { equip: { kind: 'relic', slot: 0 } }, tuning).fighter;
+    const toSpear = useInventory({ ...holding(inv([commonItem(SPEAR)]), 1), throwKills: 1 }, equip, tuning).fighter;
     expect(toSpear.throwKills).toBe(1);
-    const spear = useInventory({ ...holding(inv([commonItem(FUMA)], [], commonItem(SPEAR)), 0), throwKills: 3 }, { equip: { kind: 'relic', slot: 0 } }, tuning).fighter;
+    const spear = useInventory({ ...holding(inv([commonItem(FUMA)], [], commonItem(SPEAR)), 0), throwKills: 3 }, equip, tuning).fighter;
     expect([spear.throwable, spear.throwKills]).toEqual([FUMA, 3]);
-    const daggers = useInventory(spear, { equip: { kind: 'throwable', slot: 0 } }, tuning).fighter;
+    const daggers = useInventory(spear, { place: { from: THROWN, to: { kind: 'bag', slot: 1 } } }, tuning).fighter;
     expect([daggers.throwable, daggers.daggers, daggers.throwKills]).toEqual([undefined, 0, 1]);
     // A Floor starts again from none.
     const m = run();
@@ -105,16 +104,16 @@ describe('a Fighter swapping Throwables in a Run', () => {
   });
 
   it('a Bandolier adds one of whatever is carried', () => {
-    const f = holding(inv([commonItem('Dagger Bandolier'), commonItem(FUMA)], [0]));
+    const f = holding(inv([commonItem(FUMA)], [commonItem('Dagger Bandolier')]));
     expect(f.daggers).toBe(repo.dagger.count + 1);
-    const fuma = useInventory(f, { equip: { kind: 'relic', slot: 1 } }, tuning).fighter;
+    const fuma = useInventory(f, equip, tuning).fighter;
     expect([fuma.throwable, fuma.daggers, daggerCapacity(tuning, fuma)]).toEqual([FUMA, 2, 2]);
   });
 
-  it('reports a dropped Throwable as a Throwable, from its Relic slot or equipped', () => {
+  it('reports a dropped Throwable as a Throwable, from the bag or equipped', () => {
     const f = holding(inv([commonItem(FUMA)], [], rare(SPEAR)));
-    expect(useInventory(f, { drop: { kind: 'relic', slot: 0 } }, tuning).dropped).toEqual({ kind: 'throwable', item: commonItem(FUMA) });
-    const dropped = useInventory(f, { drop: { kind: 'throwable', slot: 0 } }, tuning);
+    expect(useInventory(f, { place: { from: BAG0, to: 'drop' } }, tuning).dropped).toEqual({ kind: 'throwable', item: commonItem(FUMA) });
+    const dropped = useInventory(f, { place: { from: THROWN, to: 'drop' } }, tuning);
     expect(dropped.dropped).toEqual({ kind: 'throwable', item: rare(SPEAR) });
     expect(dropped.fighter.throwable).toBeUndefined();
   });

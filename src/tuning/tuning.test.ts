@@ -29,7 +29,7 @@ function goodRaw() {
       restHeal: 0.5,
       perPlayerHp: 0.5,
       depthHp: 0.1,
-      inventory: { weapons: 3, relics: 6, equippedRelics: 3 },
+      inventory: { weapons: 2, relics: 3, belt: 2, bag: 8 },
       loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common'], bossCarriedStep: 1 } },
       floors: [{ rows: [2, 2, 2], weights: { Fight: 1 }, encounters: { Fight: [{ enemies: [{ difficulty: 'Normal', weapon: 'random' }] }] }, boss: { enemies: [{ difficulty: 'Normal', weapon: 'random' }] } }],
     },

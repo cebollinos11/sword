@@ -35,4 +35,4 @@ export {
   type Pilot,
   type PlayerNumber,
 } from './lineup';
-export { DROP_KEY, EQUIP_KEYS, INVENTORY_LIST_KEY, inventoryClick, inventoryKey, type InventoryClickAction, type InventoryKey } from './inventoryKeys';
+export { BELT_KEYS, INVENTORY_LIST_KEY, inventoryKey, WIELD_KEYS, type InventoryKey } from './inventoryKeys';

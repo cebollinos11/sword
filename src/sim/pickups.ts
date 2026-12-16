@@ -9,7 +9,7 @@ import { atLeast, type Rarity, type RarityTuning, type TuningData } from '../tun
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
-import { addItem, commonItem, slotSizes, type Dropped } from './inventory';
+import { addItem, canChangeInventory, commonItem, holdInventory, slotSizes, type Dropped } from './inventory';
 import type { MatchConfig } from './match';
 import type { FighterState } from './state';
 
@@ -122,7 +122,7 @@ const withoutBy = ({ by: _by, ...p }: Pickup): Pickup => p;
 
 /**
  * One Tick of taking: a Player's Fighter (`presentPlayers` less those `away`, never an AI ally or a taken-over Fighter, which keeps its inventory but takes no more) that is alive and standing on a
- * pickup it owns or a shared one takes it if it has room (`addItem`): the item joins its inventory, the pickup (and its `group`) is `taken`. Pickups
+ * pickup it owns or a shared one takes it if it has room (`addItem`): the item joins its inventory (equipped into an empty slot when it may be, `holdInventory` following), the pickup (and its `group`) is `taken`. Pickups
  * are visited by `id`, the Players ascending, so two on one shared pickup go to the lower Fighter; a full inventory leaves it lying. A dropper's
  * `by` ends once it stands off its drop. Pure; the same pickups and Fighters when nothing happens.
  */
@@ -144,9 +144,10 @@ export function takePickups(
     for (const i of players) {
       const f = held[i]!;
       if ((p.owner !== null && p.owner !== i) || p.by === i || !standsOn(p.at, f)) continue;
-      const inventory = addItem(f.inventory!, p, slotSizes(tuning, f.inventory!));
+      // Into an empty slot that equips it while the Fighter may change what it has equipped, else into the bag.
+      const inventory = addItem(f.inventory!, p, slotSizes(tuning, f.inventory!), canChangeInventory(f));
       if (!inventory) continue;
-      held = held.map((g, k) => (k === i ? { ...g, inventory } : g));
+      held = held.map((g, k) => (k === i ? holdInventory(g, inventory, tuning) : g));
       next = next.map((q) => (q.id === p.id || (p.group !== undefined && q.group === p.group) ? { ...q, taken: true } : q));
       taken.push({ fighter: i, id: p.id, kind: p.kind, item: p.item });
       break;
