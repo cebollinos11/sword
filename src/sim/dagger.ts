@@ -36,7 +36,15 @@ export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): Throwa
  * flies on the arc that lands on what that sight meets (`sightTarget`), so it goes where the crosshair is; one without (an AI's) flies along
  * the Fighter's `facing` and `pitch` plus its kind's `loft`. The thrower's own velocity is not added.
  */
-export function launchDagger(f: FighterState, index: number, tick: number, tuning: TuningData, fighters: readonly FighterState[] = [], arena?: ArenaGeometry): DaggerState {
+export function launchDagger(
+  f: FighterState,
+  index: number,
+  tick: number,
+  tuning: TuningData,
+  fighters: readonly FighterState[] = [],
+  arena?: ArenaGeometry,
+  soldiers: () => readonly SightBody[] = () => [],
+): DaggerState {
   const kind = throwableTuning(tuning, f.throwable);
   const hand = fighterPose(f, tuning).joints.leftHand;
   const sight = f.action.kind === 'Throw' ? f.action.sight : undefined;
@@ -46,7 +54,7 @@ export function launchDagger(f: FighterState, index: number, tick: number, tunin
     team: f.team,
     thrownAt: tick,
     position: hand,
-    velocity: sight && arena ? throwVelocity(hand, sightTarget(sight, index, fighters, arena, tuning), kind) : aimVelocity(f.facing, f.pitch + kind.loft * DEG, kind.speed),
+    velocity: sight && arena ? throwVelocity(hand, sightTarget(sight, index, fighters, arena, tuning, soldiers()), kind) : aimVelocity(f.facing, f.pitch + kind.loft * DEG, kind.speed),
     ticks: 0,
   };
 }
@@ -62,21 +70,40 @@ const SIGHT_RANGE = 60;
 /** Where a sight that meets nothing within SIGHT_RANGE is aimed: this far (m) along it from the thrower. */
 const SIGHT_OPEN = 20;
 
+/** An upright cylinder a sight meets: a body standing at (x, z) with its feet at `y`. */
+export interface SightBody {
+  readonly x: number;
+  readonly z: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly height: number;
+}
+
 /**
- * The point a Player's `sight` meets first: a Wall, a Walk Surface or another living Fighter (an upright cylinder of its size), searched from
+ * The point a Player's `sight` meets first: a Wall, a Walk Surface, another living Fighter (an upright cylinder of its size) or one of `soldiers` (the
+ * Soldiers still in a Crowd, as `soldierCylinder` has them), searched from
  * level with thrower `index`'s chest (whatever lies between the camera behind it and itself is passed over), for SIGHT_RANGE; meeting
  * nothing, the point SIGHT_OPEN along it from there.
  */
-export function sightTarget(sight: { readonly from: Vec3; readonly dir: Vec3 }, index: number, fighters: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData): Vec3 {
+export function sightTarget(
+  sight: { readonly from: Vec3; readonly dir: Vec3 },
+  index: number,
+  fighters: readonly FighterState[],
+  arena: ArenaGeometry,
+  tuning: TuningData,
+  soldiers: readonly SightBody[] = [],
+): Vec3 {
   const dir = length(sight.dir) > 0 ? normalize(sight.dir) : { x: 0, y: 0, z: 1 };
   const self = fighters[index];
   const start = self ? Math.max(0, dot(sub({ x: self.position.x, y: self.y, z: self.position.z }, sight.from), dir)) : 0;
   const at = (t: number): Vec3 => add(sight.from, scale(dir, t));
-  const bodies = fighters.flatMap((f, j) => {
+  const near = (b: SightBody) => Math.hypot(b.x - sight.from.x, b.z - sight.from.z) <= SIGHT_RANGE + start + b.radius;
+  const bodies: SightBody[] = fighters.flatMap((f, j) => {
     if (j === index || !inDuel(f) || f.hp <= 0) return [];
     const { radius, height } = sizedTuning(tuning, f.size).fighter;
     return [{ x: f.position.x, z: f.position.z, y: f.y, radius, height }];
   });
+  for (const b of soldiers) if (near(b)) bodies.push(b);
   const steps = Math.ceil(SIGHT_RANGE / SAMPLE_SPACING);
   let prev = at(start);
   for (let k = 1; k <= steps; k++) {

@@ -508,6 +508,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         if (look === 'spear' && fresh) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
       }
+      case 'SoldierHit': {
+        // A Soldier in the Crowd has no Fighter to voice its pain.
+        const { look } = looked(e.kind);
+        cues.push({ sound: 'Hit', defender: -1, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : 'Dagger', at: e.point });
+        break;
+      }
       case 'DaggerBlocked':
         cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), at: e.point }, { sound: 'Ricochet', defender: e.defender, at: e.point });
         break;

@@ -55,7 +55,7 @@ More rules _(default)_:
 - **A Spear's Knockdown** is the ordinary Knockdown (a push away, down, the Get-up), pushed along the Spear's flight; it deals the Spear's damage, not the Kick's 5. A Fighter already down is hit normally (pushed again, not restarted).
 - **A Fuma passing through** a Fighter loses no speed. A Fuma Blocked by a shield stops there, like a dagger.
 - **Teammates**: the Spear (like the dagger) passes through the thrower's teammates. Only the Fuma has friendly fire.
-- **A Battle's Crowd** is never hit by any Throwable (only full Fighters are, as for daggers today).
+- **A Battle's Crowd** _(changed, ADR 0033)_: a Throwable Hits a Soldier still in the Crowd by rule (`src/sim/daggerCrowd.ts`): damage only, and a kill of one counts as any kill (the thrower's reward, XP, Run stats, a Battle Player's kills, Tickets, a Warband's wipe). It was first never hit by any Throwable.
 - **Kill refund** gives back one of the Fighter's current kind, up to its count (with Bandolier).
 - **Delve loot**: Spear and Fuma join the Weapon / Relic / Consumable pool as a fourth kind (`loot.weights.Throwable`, small). Swapping carries the count left over (see Decisions); a new Floor or Duel start refills to the equipped kind's count.
 - **Online and Rollback**: the Throwable is part of the Match (the Lineup and the Lobby carry it, like the Weapon) and of the Fighter state, so it is hashed, snapshotted and rolled back like the rest. The thrown objects stay deterministic Simulation state (ADR 0008).

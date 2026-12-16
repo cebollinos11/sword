@@ -133,7 +133,7 @@ export interface BattlePlayer {
   readonly soldier: number;
   /** Soldiers it has taken over. */
   readonly taken: number;
-  /** Enemy full Fighters it has felled (the blow that took their last HP was its). */
+  /** Enemies it has felled: full Fighters (the blow that took their last HP was its) and Soldiers in the Crowd its Throwable killed. */
   readonly kills: number;
   /** The Pool slot its own chosen Fighter lies in once it has taken over a Soldier (to the Battle's end), or -1. */
   readonly corpse: number;

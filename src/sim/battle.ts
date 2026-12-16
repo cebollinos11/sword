@@ -48,14 +48,18 @@ export function killerOf(events: readonly SimEvent[], fighter: number): number {
 
 /**
  * The Players' records with this Tick's kills counted: a Fighter that fell to a Hit, Kick, Throwing Dagger or Chain Knockdown (one the
- * Player's blow started) of a Player's Fighter (one of the first `players` slots) on another Team is that Player's kill, while it plays (not once it has left).
+ * Player's blow started) of a Player's Fighter (one of the first `players` slots) on another Team is that Player's kill, while it plays (not once it has left);
+ * so is a Soldier in the Crowd its Throwable killed (`SoldierHit.killed`; `soldierTeams` the Crowd's `team`).
  */
-function countKills(records: readonly BattlePlayer[], events: readonly SimEvent[], teams: readonly number[], players: number): readonly BattlePlayer[] {
+function countKills(records: readonly BattlePlayer[], events: readonly SimEvent[], teams: readonly number[], players: number, soldierTeams: readonly number[]): readonly BattlePlayer[] {
   let out: BattlePlayer[] | null = null;
   for (const e of events) {
-    if (e.type !== 'Death') continue;
-    const by = killerOf(events, e.fighter);
-    if (by < 0 || by >= players || teams[by] === teams[e.fighter] || !records[by] || records[by]!.away) continue;
+    let by: number;
+    let victim: number;
+    if (e.type === 'Death') [by, victim] = [killerOf(events, e.fighter), teams[e.fighter]!];
+    else if (e.type === 'SoldierHit' && e.killed) [by, victim] = [e.thrower, soldierTeams[e.soldier]!];
+    else continue;
+    if (by < 0 || by >= players || teams[by] === victim || !records[by] || records[by]!.away) continue;
     out ??= records.slice();
     out[by] = { ...out[by]!, kills: out[by]!.kills + 1 };
   }
@@ -64,12 +68,14 @@ function countKills(records: readonly BattlePlayer[], events: readonly SimEvent[
 
 /**
  * The Tickets after this Tick's deaths outside the Crowd's own fights (those it charges itself): a Soldier the Bubbles killed this Tick (a
- * promoted Fighter that fell, or a Player's taken-over Soldier) is a living Soldier of `prev` that is not living in `bubbled`, and a Player's
- * own chosen Fighter that fell this Tick (a Death event of a Pool slot below `players` whose record holds no Soldier). Each costs its Team 1.
+ * promoted Fighter that fell, or a Player's taken-over Soldier) is a living Soldier of `prev` that is not living in `bubbled`, a Soldier a
+ * Throwable killed in the Crowd (`resolveSoldierHits`) one living in `bubbled` that is not in `crowd`, and a Player's own chosen Fighter that
+ * fell this Tick (a Death event of a Pool slot below `players` whose record holds no Soldier). Each costs its Team 1.
  */
 function chargeDeaths(crowd: CrowdState, prev: CrowdState, bubbled: CrowdState, events: readonly SimEvent[], teams: readonly number[], players: number): CrowdState {
   const lost = [0, 0];
   for (let i = 0; i < prev.alive.length; i++) if (prev.alive[i] && !bubbled.alive[i]) lost[prev.team[i]!]!++;
+  for (let i = 0; i < bubbled.alive.length; i++) if (bubbled.alive[i] && !crowd.alive[i]) lost[bubbled.team[i]!]!++;
   for (const e of events) if (e.type === 'Death' && e.fighter < players && crowd.players[e.fighter]!.soldier < 0) lost[teams[e.fighter]!]!++;
   if (lost[0] === 0 && lost[1] === 0) return crowd;
   return { ...crowd, tickets: [Math.max(0, crowd.tickets[0]! - lost[0]!), Math.max(0, crowd.tickets[1]! - lost[1]!)] };
@@ -111,7 +117,7 @@ export function stepBattle(match: MatchState, intents: readonly Intent[], tuning
   const map = battleMapOf(tuning.battle, match.arena);
   const fighters = crowdFighters(duel, bubbled, players, (k) => before.players[k]?.away === true, map.field.layered);
   const stepped: CrowdState = stepCrowd(before, duel.tick, tuning.battle, fighters, map);
-  const tally = countKills(stepped.players, duel.events, duel.fighters.map((f) => f.team), players);
+  const tally = countKills(stepped.players, duel.events, duel.fighters.map((f) => f.team), players, before.team);
   const crowd = tally === stepped.players ? stepped : { ...stepped, players: tally };
   duel = { ...duel, crowd };
   if (!before.rout && crowd.rout) events.push({ type: 'Rout', team: crowd.rout.team });

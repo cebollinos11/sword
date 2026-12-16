@@ -159,6 +159,29 @@ export interface DaggerHitEvent {
   readonly travel?: Vec3;
 }
 
+/**
+ * A thrown Throwable Hit a Soldier still in the Crowd (an impostor; `resolveSoldierHits`): damage only, and `killed` when it took the Soldier's
+ * last HP, a kill like a Fighter's Death.
+ */
+export interface SoldierHitEvent {
+  readonly type: 'SoldierHit';
+  /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
+  readonly kind?: string;
+  readonly thrower: number;
+  /** The Soldier's index in the Crowd. */
+  readonly soldier: number;
+  readonly zone: HitZone;
+  /** World-space contact point. */
+  readonly point: Vec3;
+  readonly damage: number;
+  /** The Throwable's velocity at contact. */
+  readonly travel: Vec3;
+  /** The height of the ground the Soldier stood on. */
+  readonly ground: number;
+  /** Present when the Hit killed the Soldier. */
+  readonly killed?: true;
+}
+
 /** A thrown Throwable reached a Fighter who Blocked it by rule (raised after the throw began, roughly facing the thrower; a shield, for a kind only a shield Blocks): it stops there, nothing else happens. */
 export interface DaggerBlockedEvent {
   readonly type: 'DaggerBlocked';
@@ -303,7 +326,7 @@ export interface PoiseEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;
