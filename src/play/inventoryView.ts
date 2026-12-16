@@ -28,7 +28,7 @@ export interface ItemView {
   readonly label: string;
   /** The item's icon, an inline SVG. */
   readonly icon: string;
-  /** The tooltip's lines under the label: what it is (`pickupInfoLines`), then any note (why a Consumable cannot be used now, the key that uses it). */
+  /** The tooltip's lines under the label: what it is (`pickupInfoLines`), then any note (why a Consumable cannot be used now, or how to use it). */
   readonly lines: readonly string[];
   /** The Weapon wielded. */
   readonly marked: boolean;
@@ -189,7 +189,7 @@ const action = (label: string, reason: string | null): ActionView => ({ label, a
 
 /** The keys of the Weapon slots and the belt (`inventoryKeys.ts`), by slot. */
 const WIELD_KEY_LABELS = ['1', '2'];
-const BELT_KEY_LABELS = ['3', '4'];
+const BELT_KEY_LABELS = ['3', '4', '5'];
 
 /** The kind of Item each equipped area takes (the bag: any). */
 const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', belt: 'consumable', bag: null };
@@ -220,11 +220,12 @@ export function inventoryView(
       if (!item) return { ...base, item: null };
       const k = itemKind(tuning, item.name);
       const notes: string[] = [];
-      if (k === 'consumable' && kind === 'belt') {
+      if (k === 'consumable' && (kind === 'belt' || kind === 'bag')) {
         const consumable = tuning.consumables.find((c) => c.name === item.name)!;
         const why = consumableLock(fighter, consumable.effect, delver);
-        notes.push(why ? `Cannot use now: ${why}` : `Press ${BELT_KEY_LABELS[slot] ?? '?'} to use`);
-      } else if (k === 'consumable') notes.push('Put it on the belt to use it');
+        const key = kind === 'belt' && BELT_KEY_LABELS[slot] ? `Press ${BELT_KEY_LABELS[slot]} or right-click to use` : 'Right-click to use';
+        notes.push(why ? `Cannot use now: ${why}` : key);
+      }
       if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
       return { ...base, item: itemView(tuning, k, item.name, item.rarity, kind === 'weapon' && slot === inv.weapon, notes) };
     });

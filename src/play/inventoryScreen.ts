@@ -2,7 +2,8 @@
  * The inventory screen (docs/plans/delver.md, "The inventory"): a modal over the HUD, opened by `I`. It draws `inventoryView` and nothing else. Each
  * slot shows its item's icon and name; hovering an item shows what it is and does next to the cursor. An item is moved by dragging it with the mouse
  * to another slot (swapping with what is there), to the Drop slot (onto the floor) or to the Destroy slot (gone, for XP): the drag only hands an
- * `InventoryPlace` to `onPlace`, which sets the Local Controller's `place` for one Tick (`LocalController.inventoryPlace`). It never changes the Match.
+ * `InventoryPlace` to `onPlace`, which sets the Local Controller's `place` for one Tick (`LocalController.inventoryPlace`). A right-click on a Consumable
+ * in the belt or the bag hands its slot to `onUse` (the Local Controller's `use`). It never changes the Match.
  * While an item is dragged, the slots the Simulation would take it to (`canPlace`) light up and the others dim.
  *
  * DOM (for scripts): `.inv-screen` the modal (`hidden` while closed), `.inv-close`, `.inv-status` the reason nothing equipped can change, `.inv-slot` each
@@ -41,10 +42,10 @@ export const INVENTORY_CSS = `
 .inv-body { display: flex; gap: 1.2rem; align-items: flex-start; }
 .inv-equipped { flex: none; }
 .inv-carried { flex: 1; min-width: 0; }
-.inv-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.inv-row { display: grid; grid-template-columns: repeat(3, 5.8rem); gap: 0.4rem; }
 .inv-bag { display: grid; grid-template-columns: repeat(4, 5.8rem); gap: 0.4rem; }
 .inv-cell { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
-.inv-caption { font-size: 0.95rem; opacity: 0.6; white-space: nowrap; }
+.inv-caption { max-width: 5.8rem; font-size: 0.95rem; line-height: 1.1; text-align: center; opacity: 0.6; }
 .inv-caption .inv-hand { color: #ffd56a; }
 .inv-slot { box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
   width: 5.8rem; height: 5.8rem; padding: 0.25rem; border: calc(var(--px) * 2) solid #000; background: #0d0a14; box-shadow: inset var(--px) var(--px) 0 var(--line-2); user-select: none; }
@@ -138,12 +139,13 @@ export class InventoryScreen {
 
   /**
    * `onPlace`: an item was dragged somewhere the Simulation would take it. `onToggle`: the touch button or the close control was clicked (the game opens or
-   * closes the screen). `onBuy`: an Upgrade's Buy was (its index).
+   * closes the screen). `onBuy`: an Upgrade's Buy was (its index). `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
    */
   constructor(
     private readonly onPlace: (place: InventoryPlace) => void,
     onToggle: () => void,
     private readonly onBuy: (upgrade: number) => void = () => undefined,
+    private readonly onUse: (ref: InventoryRef) => void = () => undefined,
   ) {
     this.toggle.type = 'button';
     this.toggle.title = 'Inventory (I)';
@@ -166,6 +168,7 @@ export class InventoryScreen {
     });
     this.panel.addEventListener('mousedown', (e) => this.mouseDown(e));
     this.panel.addEventListener('mouseover', (e) => this.hover(e));
+    this.panel.addEventListener('contextmenu', (e) => this.rightClick(e));
     this.panel.addEventListener('mouseleave', () => this.hideTip());
     addEventListener('mousemove', (e) => this.mouseMove(e));
     addEventListener('mouseup', (e) => this.mouseUp(e));
@@ -279,8 +282,7 @@ export class InventoryScreen {
     const status = el('p', 'inv-status', view.lock ?? '');
     const equipped = el('div', 'inv-equipped');
     equipped.append(
-      ...this.section('Weapons', view.weapons),
-      ...this.section('Ranged', [view.throwable]),
+      ...this.section('Weapons', [...view.weapons, view.throwable]),
       ...this.section('Relics', view.relics),
       ...this.section('Belt', view.belt),
     );
@@ -298,7 +300,7 @@ export class InventoryScreen {
       row.append(el('b', '', n.value));
       numbers.append(row);
     }
-    const help = el('p', 'inv-help', 'Drag items between slots · 1 / 2 wield main / secondary · 3 / 4 use the belt · I close');
+    const help = el('p', 'inv-help', 'Drag items between slots · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, numbers, help];
   }
 
@@ -359,6 +361,17 @@ export class InventoryScreen {
     if (!node || !item) return;
     e.preventDefault();
     this.press = { ref: { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) }, item, x: e.clientX, y: e.clientY, ghost: null };
+  }
+
+  /** A right-click: no browser menu over the panel; on a Consumable in the belt or the bag, its use. */
+  private rightClick(e: MouseEvent): void {
+    e.preventDefault();
+    if (this.press?.ghost) return;
+    const node = (e.target as Element).closest<HTMLElement>('.inv-slot.filled');
+    const kind = node?.dataset.kind;
+    const item = node?.dataset.tip ? this.items.get(node.dataset.tip) : undefined;
+    if (!node || (kind !== 'belt' && kind !== 'bag') || item?.kind !== 'consumable') return;
+    this.onUse({ kind, slot: Number(node.dataset.slot) });
   }
 
   private mouseMove(e: MouseEvent): void {
