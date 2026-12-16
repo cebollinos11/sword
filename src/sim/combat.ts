@@ -25,8 +25,9 @@ import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdow
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
-import { daggerCapacity, fighterTuning, kickPushOf, modsOf } from './mods';
+import { daggerCapacity, fighterTuning, kickPushOf, knockdownTakenOf, modsOf } from './mods';
 import { armoured, spendPoise } from './poise';
+import { createRng, nextFloat } from './rng';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
@@ -373,6 +374,7 @@ export function resolveDaggers(
   tuning: TuningData,
   emit: Emit,
   delve = false,
+  seed = 0,
 ): { fighters: FighterState[]; spent: Set<number>; struck: Map<number, number[]> } {
   const out = fighters.slice();
   const spent = new Set<number>();
@@ -409,6 +411,13 @@ export function resolveDaggers(
       out[c.defender] = wounded;
       continue;
     }
+    // A Spear's Hit, or any wounding Hit in the air, would knock it down: a Buckler Rim may keep it on its feet, Staggered as by any Hit.
+    const fells = kind.onHit === 'knockdown' || (wounded.air !== undefined && damage > 0);
+    if (fells && hurt.action.kind !== 'Knockdown' && resists(wounded, c.defender, seed)) {
+      emit({ type: 'KnockdownResisted', fighter: c.defender, point: c.point });
+      out[c.defender] = staggerFighter(wounded, c.defender, 'Hit', tuning, emit);
+      continue;
+    }
     out[c.defender] =
       kind.onHit === 'knockdown'
         ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
@@ -431,12 +440,13 @@ export function resolveContacts(
   emit: Emit,
   tick: number,
   delve = false,
+  seed = 0,
 ): FighterState[] {
   const out = fighters.slice();
   for (const c of contacts) {
-    if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit, delve);
+    if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit, delve, seed);
     else if ('wall' in c) resolveWall(out, c, tuning, emit);
-    else resolveContact(fighters, out, c, tuning, emit, tick, delve);
+    else resolveContact(fighters, out, c, tuning, emit, tick, delve, seed);
   }
   return out;
 }
@@ -470,6 +480,18 @@ function knockDown(f: FighterState, standard: TuningData): FighterState {
   }
   const down = { ...rest, ...(flight ? { air: flight } : {}), action, motion: followMotion(tuning, f.weapon, f.motion, motion) };
   return withPose(down, tuning);
+}
+
+/**
+ * Whether Fighter `index` (`f`, as the blow left it) keeps its feet against a blow that would knock it down this Tick: by the chance its
+ * `knockdownTaken` Mod gives it (Buckler Rim's; without one, never). A Fighter the blow felled (HP 0) is never steadied. The roll is drawn from the
+ * Tick's seed (the Simulation's own generator, `state.rng`) and the Fighter's index, so every peer rolls the same, and a Fighter met by two such
+ * blows in one Tick rolls once for both. Never rolls for a Fighter without the Mod, so a Duel without Buckler Rims plays as it always did.
+ */
+function resists(f: FighterState, index: number, seed: number): boolean {
+  const chance = knockdownTakenOf(f);
+  if (chance >= 1 || f.hp <= 0) return false;
+  return chance <= 0 || nextFloat(createRng((seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0))[0] >= chance;
 }
 
 /** An airborne Fighter pushed along (dx, dz) (any length; none at all pushes nothing): its velocity gains `distance` spread over `ticks`, as the mean speed of that Slide. */
@@ -525,9 +547,9 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * An armoured defender (a `poise` Mod) on the ground and standing may soak the Hit (`spendPoise`): it takes the damage but neither Staggers
  * nor, from a Heavy Blow, is knocked down; a teammate's blade never Staggers it.
  */
-function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number, delve: boolean): void {
+function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number, delve: boolean, seed: number): void {
   if (c.whirlwind) {
-    resolveWhirlwindContact(before, out, c, tuning, emit, delve);
+    resolveWhirlwindContact(before, out, c, tuning, emit, delve, seed);
     return;
   }
   const attacker = before[c.attacker]!;
@@ -547,8 +569,12 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     // The same Block Impact the defender's hand would take; a Weapon with a Block Break (`blockImpact.breakAt`) gives way when it reaches the bar.
     const impact = startBlockImpact(attacker, defender, impactDirection(defender, c.direction, tuning), c.bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
-    const broken = breakAt > 0 && impact.strength >= breakAt;
+    // A Buckler Rim may hold a Block that would break: it holds as any other Block.
+    const breaks = breakAt > 0 && impact.strength >= breakAt;
+    const steadied = breaks && resists(out[c.defender]!, c.defender, seed);
+    const broken = breaks && !steadied;
     emit({ type: 'Block', attacker: c.attacker, defender: c.defender, direction: c.direction, point: c.point, bladeSpeed: c.bladeSpeed, heavy, ...(broken ? { broken } : {}) });
+    if (steadied) emit({ type: 'KnockdownResisted', fighter: c.defender, point: c.point });
     out[c.attacker] = staggerFighter(out[c.attacker]!, c.attacker, 'Blocked', tuning, emit);
     if (broken) {
       // The Block still stopped the blade (no damage, the attacker recoils), but the defender is knocked down, away from the attacker; its hand has no Block Impact left to ring.
@@ -585,6 +611,12 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     out[c.defender] = wounded;
     return;
   }
+  // A Heavy Blow, or a wounding Hit in the air, would knock it down: a Buckler Rim may keep it on its feet, Staggered as by any Hit.
+  if ((heavy || (wounded.air !== undefined && damage > 0)) && hurt.action.kind !== 'Knockdown' && resists(wounded, c.defender, seed)) {
+    emit({ type: 'KnockdownResisted', fighter: c.defender, point: c.point });
+    out[c.defender] = staggerFighter(wounded, c.defender, 'Hit', tuning, emit, mirrorDirection(direction));
+    return;
+  }
   if (heavy) {
     out[c.defender] = pushDown(wounded, dx, dz, weapon.heavyBlow.knockdownSlide, weapon.heavyBlow.knockdownSlideTicks, c.attacker, tuning);
     return;
@@ -617,7 +649,7 @@ function dropChain(f: FighterState): FighterState {
  * already down is pushed again, its Knockdown not restarted); never a Heavy Blow, and the blade is not lodged. Every outcome adds the defender
  * to the spinner's hit set for that turn.
  */
-function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, delve: boolean): void {
+function resolveWhirlwindContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
   const attacker = before[c.attacker]!;
   const defender = before[c.defender]!;
   if (attacker.action.kind !== 'Whirlwind') return;
@@ -628,8 +660,11 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
   if (c.blocked) {
     const impact = startBlockImpact(attacker, defender, impactDirection(defender, direction, tuning), bladeSpeed, tuning);
     const { breakAt, breakSlide, breakSlideTicks } = weaponByName(tuning, defender.weapon).blockImpact;
-    const broken = breakAt > 0 && impact.strength >= breakAt;
+    const breaks = breakAt > 0 && impact.strength >= breakAt;
+    const steadied = breaks && resists(out[d]!, d, seed);
+    const broken = breaks && !steadied;
     emit({ type: 'Block', attacker: a, defender: d, direction, point, bladeSpeed, heavy: false, ...(broken ? { broken } : {}), whirlwind: true });
+    if (steadied) emit({ type: 'KnockdownResisted', fighter: d, point });
     out[d] = broken
       ? pushDown(out[d]!, dx, dz, breakSlide, breakSlideTicks, a, tuning)
       : push({ ...dropChain(out[d]!), blockImpact: impact }, dx, dz, whirlwind.blockSlide, whirlwind.blockSlideTicks);
@@ -654,7 +689,10 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
     const hurt = out[d]!;
     const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
     rewardKill(out, a, hurt.hp, wounded.hp, tuning, delve);
-    out[d] = pushDown(wounded, dx, dz, whirlwind.knockdownSlide, whirlwind.knockdownSlideTicks, a, tuning);
+    if (hurt.action.kind !== 'Knockdown' && resists(wounded, d, seed)) {
+      emit({ type: 'KnockdownResisted', fighter: d, point });
+      out[d] = staggerFighter(wounded, d, 'Hit', tuning, emit, mirrorDirection(direction));
+    } else out[d] = pushDown(wounded, dx, dz, whirlwind.knockdownSlide, whirlwind.knockdownSlideTicks, a, tuning);
   }
   // A Trade may have Staggered the spinner already this Tick: then there is no Whirlwind left to note it in.
   const spinner = out[a]!;
@@ -683,7 +721,7 @@ function resolveWall(out: FighterState[], c: WallContact, tuning: TuningData, em
  * moving or not: the shield's cost, and the Kick its counter (docs/plans/sword-and-shield.md). A teammate is pushed all the same but takes no damage. The
  * push goes along the ground from kicker to defender. A Kick lands once: the kicker's Action is marked `landed`.
  */
-function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit, delve: boolean): void {
+function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
   const attacker = before[c.attacker]!;
   const defender = before[c.defender]!;
   if (attacker.action.kind !== 'Kick' || attacker.action.landed) return;
@@ -702,13 +740,16 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
 
   const { dx, dz } = awayFrom(attacker, defender);
   const hurt = out[c.defender]!;
-  const pushed = push(hurt, dx, dz, distance, ticks);
+  // A Buckler Rim may keep it on its feet: the Knockdown's damage, but no push and its Action untouched (as a Shove's).
+  const steadied = knocked && resists({ ...hurt, hp: Math.max(0, hurt.hp - damage) }, c.defender, seed);
+  const pushed = steadied ? hurt : push(hurt, dx, dz, distance, ticks);
   const wounded = { ...pushed, hp: Math.max(0, hurt.hp - damage) };
   rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve);
-  emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: knocked ? 'Knockdown' : 'Shove', zone: c.zone, point: c.point, damage });
+  emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: steadied ? 'Resisted' : knocked ? 'Knockdown' : 'Shove', zone: c.zone, point: c.point, damage });
+  if (steadied) emit({ type: 'KnockdownResisted', fighter: c.defender, point: c.point });
   // A Shove never touches the defender's Action. A Knockdown interrupts it: the defender falls (its Block Impact is dropped, and its pose re-solved lying).
   // A Shove's short push knocks nobody else down: a Fighter lying down and Shoved stops carrying any chain it was in.
-  if (!knocked) {
+  if (!knocked || steadied) {
     const { knockedBy: _chain, ...shoved } = wounded;
     // Judged on the state this Tick has made, not the one it began with: a Knockdown that landed earlier this Tick is not turned into a Stagger.
     const spinning = shoved.action.kind === 'Whirlwind' && shoved.action.phase === 'Spin';
@@ -730,7 +771,7 @@ const CHAIN_TOUCH = 0.05;
  * body collision sees them (heights overlapping, the circles touching). Carriers are judged against this Tick's Fighters in index order,
  * so the outcome never depends on anything but the state.
  */
-export function resolveChainKnockdowns(before: readonly FighterState[], fighters: readonly FighterState[], standard: TuningData, emit: Emit, delve = false): FighterState[] {
+export function resolveChainKnockdowns(before: readonly FighterState[], fighters: readonly FighterState[], standard: TuningData, emit: Emit, delve = false, seed = 0): FighterState[] {
   const out = fighters.slice();
   fighters.forEach((carrier, i) => {
     const source = carrier.knockedBy;
@@ -757,6 +798,13 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
       emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage });
       const wounded = { ...target, hp: Math.max(0, target.hp - damage) };
       rewardKill(out, source, target.hp, wounded.hp, standard, delve);
+      if (resists(wounded, j, seed)) {
+        // A Buckler Rim kept it on its feet: wounded, not pushed, and the chain stops at it (its carrier knocks nobody else down).
+        emit({ type: 'KnockdownResisted', fighter: j, point });
+        out[j] = wounded;
+        out[i] = dropChain(out[i]!);
+        return;
+      }
       out[j] = pushDown(wounded, ax, az, standard.kick.knockdownSlide, standard.kick.knockdownSlideTicks, source, standard);
     }
   });

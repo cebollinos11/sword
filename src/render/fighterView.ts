@@ -62,6 +62,8 @@ function boneRadius(a: JointName, b: JointName): number {
  */
 /** The colour of a blow's flash on the body (`setStrike`): white-hot, a touch warm. */
 const HIT_FLASH_COLOUR = new THREE.Color(1, 0.9, 0.78);
+/** The colour of a resisted Knockdown's flash (Buckler Rim's): gold. */
+const RESISTED_FLASH_COLOUR = new THREE.Color(1, 0.72, 0.12);
 /** The flash of a Hit armour's Poise soaked: cold steel-blue, so it reads apart from a Hit that Staggers. */
 const SOAK_FLASH_COLOUR = new THREE.Color(0.45, 0.7, 1.25);
 
@@ -297,11 +299,11 @@ export class FighterView {
   }
 
   /**
-   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none) over the whole body, and the model, Weapon and all,
+   * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none, gold for a resisted Knockdown, else white-hot) over the whole body, and the model, Weapon and all,
    * drawn `look.offset` off its place (the shudder). Drawing only: it never moves the Fighter.
    */
   setStrike(look: StrikeLook): void {
-    const c = look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
+    const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
     this.woundUniforms.uHitFlash.value.setRGB(c.r * look.flash, c.g * look.flash, c.b * look.flash);
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
   }

@@ -8,11 +8,17 @@
 import { array, nonEmptyString, record, TuningDataError } from './validate';
 
 /** Effects that multiply a number (written as the factor: 1.1 is +10%, 0.9 is -10%; above 0). */
-export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'daggerDamage', 'kickDamage', 'kickPush', 'walkSpeed', 'windUp'] as const;
+export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'knockdownTaken', 'daggerDamage', 'kickDamage', 'kickPush', 'walkSpeed', 'windUp'] as const;
 /** Effects that add to a number. */
 export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'healOnClear', 'poise'] as const;
 /** The multipliers that are good below 1 (a share of the damage taken, a shorter Wind-up): scaling them pulls the factor further below 1. Every other multiplier is good above 1. */
-export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'windUp'] as const;
+export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'knockdownTaken', 'windUp'] as const;
+/**
+ * The chances: multipliers that are a probability, not a factor on a number. `knockdownTaken` is the chance a blow that would knock its holder
+ * down does so (Buckler Rim's; 1 without one, so always): at most 1 in the data, multiplied together when stacked (two Commons at 0.5 are 0.25),
+ * and, scaled by Rarity, floored at 0 (never knocked down), which a Legendary may reach.
+ */
+export const RELIC_CHANCES = ['knockdownTaken'] as const;
 /**
  * The pace Mods: the multipliers that change how a Fighter moves (its ground walk, its Attack Wind-up). A Fighter's stored Mods
  * (`StoredMods`, `src/sim/mods.ts`) leave each out while it is 1, so every Mods record made before they existed stores and hashes as it did.
@@ -20,10 +26,10 @@ export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'windUp'] as c
 export const PACE_MODS = ['walkSpeed', 'windUp'] as const;
 /**
  * The sparse Mods: the Mods a Fighter's stored Mods leave out while they change nothing (`StoredMods`, `src/sim/mods.ts`), so a Mods record made
- * before they existed stores, hashes and travels as it did. The pace Mods and `kickPush` (how far its Kicks push, Steel Boots'), left out at
- * 1, and `poise` (Poise points, the Iron Pauldron's and the armoured Quirks'), left out at 0.
+ * before they existed stores, hashes and travels as it did. The pace Mods, `kickPush` (how far its Kicks push, Steel Boots') and `knockdownTaken`
+ * (the chance it is knocked down, Buckler Rim's), left out at 1, and `poise` (Poise points, the Iron Pauldron's and the armoured Quirks'), left out at 0.
  */
-export const SPARSE_MODS = [...PACE_MODS, 'kickPush', 'poise'] as const;
+export const SPARSE_MODS = [...PACE_MODS, 'kickPush', 'knockdownTaken', 'poise'] as const;
 /** The additions that are whole counts (rounded after scaling); the other additions are shares. */
 export const RELIC_COUNTS = ['daggers', 'healOnKill', 'poise'] as const;
 /** The whole vocabulary. */
@@ -62,7 +68,9 @@ const ADDITION_RULES: Readonly<Record<(typeof RELIC_ADDITIONS)[number], string>>
 function effectValue(effect: RelicEffect, v: unknown, where: string): number {
   const bad = (rule: string) => new TuningDataError(`${where}.${effect} must be ${rule}, got ${JSON.stringify(v)}`);
   if (typeof v !== 'number' || !Number.isFinite(v)) throw bad((RELIC_MULTIPLIERS as readonly string[]).includes(effect) ? 'a factor above 0' : ADDITION_RULES[effect as keyof typeof ADDITION_RULES]);
-  if ((RELIC_MULTIPLIERS as readonly string[]).includes(effect)) {
+  if ((RELIC_CHANCES as readonly string[]).includes(effect)) {
+    if (v <= 0 || v > 1) throw bad('a chance above 0 and at most 1');
+  } else if ((RELIC_MULTIPLIERS as readonly string[]).includes(effect)) {
     if (v <= 0) throw bad('a factor above 0');
   } else if (v <= 0 || ((RELIC_COUNTS as readonly string[]).includes(effect) && !Number.isInteger(v)) || (effect === 'healOnClear' && v > 1)) {
     throw bad(ADDITION_RULES[effect as keyof typeof ADDITION_RULES]);
