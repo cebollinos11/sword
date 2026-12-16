@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
-import { createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
-import { buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
+import { commonItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
+import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -223,5 +223,28 @@ describe("a Delver traitor's HP bar (docs/plans/delver.md, Stage 8a)", { timeout
     expect(hudBarFighters(m, 2)).toEqual([2, 0, 1]);
     // The party sees no bar for it.
     expect(hudBarFighters(m, 0)).toEqual([0, 1]);
+  });
+});
+
+describe('the HUD’s belt bar', () => {
+  const tuning = loadTuningData();
+  const run = (belt: (string | null)[]): MatchState => {
+    const m = createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
+    const fighters = m.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: belt.map((n) => (n ? commonItem(n) : null)) } } : f));
+    return { ...m, duel: { ...m.duel, fighters } };
+  };
+
+  it('shows each item worn on the belt with the key that uses it, empty slots left out', () => {
+    const items = beltItems(run(['Health Potion', null, 'Map']), tuning, 0);
+    expect(items.map((b) => [b.key, b.name])).toEqual([
+      ['3', 'Health Potion'],
+      ['5', 'Map'],
+    ]);
+    expect(items[0]!.icon).toContain('<svg');
+  });
+
+  it('is empty with nothing on the belt, and for a Fighter with no inventory', () => {
+    expect(beltItems(run([]), tuning, 0)).toEqual([]);
+    expect(beltItems(run(['Map']), tuning, 1)).toEqual([]);
   });
 });

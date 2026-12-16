@@ -1,4 +1,4 @@
-import { companionSlot, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
+import { companionSlot, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
 import { RARITIES, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
@@ -11,7 +11,7 @@ import { rarityClass } from '../render/rarityColours';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
 import { itemIcon, upgradeIcon, weaponIcon } from './icons';
-import { pickupInfoLines } from './inventoryView';
+import { BELT_KEY_LABELS, pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { statsText } from './statsText';
 import { ensurePlayStyles } from './styles';
@@ -279,6 +279,29 @@ export function killDots(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind
   return need > 1 ? need : 0;
 }
 
+/** One item worn on the belt, as the HUD's belt bar shows it: its quick-use key ('' for a slot with none), name, Rarity and icon. */
+export interface BeltItem {
+  readonly key: string;
+  readonly name: string;
+  readonly rarity: Item['rarity'];
+  readonly icon: string;
+}
+
+/**
+ * The items on Fighter `me`'s belt, in slot order (empty slots and slots past the belt's size left out), each with the key that uses it
+ * (`BELT_KEY_LABELS`, the Local Controller's `BELT_KEYS`). Empty outside a Run (no inventory). Pure, render only.
+ */
+export function beltItems(match: MatchState, tuning: TuningData, me: number): BeltItem[] {
+  const inv = match.duel.fighters[me]?.inventory;
+  if (!inv) return [];
+  const size = slotSizes(tuning, inv).belt;
+  const out: BeltItem[] = [];
+  inv.belt.slice(0, size).forEach((it, k) => {
+    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: it.name, rarity: it.rarity, icon: itemIcon(tuning, it.name) });
+  });
+  return out;
+}
+
 /** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star. */
 export const throwablePipClass = (look: ThrowableLook): string => (look === 'dagger' ? 'hud-dagger' : `hud-dagger ${look}`);
 
@@ -327,6 +350,9 @@ export class Hud {
   private readonly delverMap = document.createElement('div');
   /** Under the Floor line: why the Stairs do not count while the local Fighter stands in them (`stairsHint`); hidden otherwise. */
   private readonly stairs = document.createElement('div');
+  /** The bottom left: the items worn on the belt, each with its quick-use key (`beltItems`); hidden when the belt is empty. */
+  private readonly belt = document.createElement('div');
+  private beltKey = '';
   private minimap: Minimap | null = null;
   private bars: { fighter: number; box: HTMLElement; fill: HTMLElement; value: HTMLElement }[] = [];
   /** The local Player's dagger icons (one per dagger the Fighter starts a Duel with, its `mods.daggers` counted; rebuilt when that changes) and Slow tag; empty/null until built. */
@@ -399,9 +425,11 @@ export class Hud {
     this.descent.append(this.descentBody, track);
     this.delverMap.className = 'hud-delver-map';
     this.delverMap.hidden = true;
+    this.belt.className = 'hud-belt';
+    this.belt.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.stats, this.devLine, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.stats, this.devLine, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
@@ -582,6 +610,7 @@ export class Hud {
     this.map.setMe(me);
     this.map.update(match, tuning);
     this.updateDelverMap(match, me, tuning);
+    this.updateBelt(match, me, tuning);
     this.updatePickups(match, view);
     const fade = floorFade(match, tuning);
     this.fade.style.opacity = String(fade);
@@ -630,6 +659,32 @@ export class Hud {
     const total = descendTicks(tuning);
     this.descentFill.style.width = `${Math.round(100 * Math.min(1, Math.max(0, 1 - (match.nextDuelTick! - match.tick) / total)))}%`;
     this.descent.style.opacity = String(fade);
+  }
+
+  /** The belt bar in the bottom left (`beltItems`): an icon per item worn on the belt, its quick-use key on it; rebuilt only when it changes. */
+  private updateBelt(match: MatchState, me: number, tuning: TuningData): void {
+    const items = match.status.status === 'Over' ? [] : beltItems(match, tuning, me);
+    this.belt.hidden = items.length === 0;
+    const key = items.map((b) => `${b.key}|${b.name}|${b.rarity}`).join('\n');
+    if (key === this.beltKey) return;
+    this.beltKey = key;
+    this.belt.replaceChildren(
+      ...items.map((b) => {
+        const slot = document.createElement('div');
+        slot.className = `hud-belt-slot ${rarityClass(b.rarity)}`.trim();
+        slot.title = b.key ? `${b.name} (${b.key})` : b.name;
+        const icon = document.createElement('i');
+        icon.innerHTML = b.icon;
+        slot.append(icon);
+        if (b.key) {
+          const k = document.createElement('span');
+          k.className = 'hud-belt-key';
+          k.textContent = b.key;
+          slot.append(k);
+        }
+        return slot;
+      }),
+    );
   }
 
   /** A Delver Run's minimap in its corner (drawn from the Reveal). */
