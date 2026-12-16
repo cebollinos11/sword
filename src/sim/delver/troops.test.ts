@@ -292,7 +292,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
       const t = resolveTroop(tuning, { prefab: 'Revenant', variant: 'Wraith Lord', ...(tier === undefined ? {} : { tier }) });
       expect(t).toMatchObject({ body: 'wraith', weapon: 'Longsword', difficulty: 'Expert', style: 'Aggressive', relics: ['Heavy Gauntlet'] });
       expect(t.troop.boss).toBe(true);
-      expect(t.mods).toEqual(foldMods([{ effects: v.mods }, relicOf(tuning, 'Heavy Gauntlet')]));
+      expect(t.mods).toEqual(foldMods([{ effects: v.mods }, relicOf(tuning, 'Heavy Gauntlet'), { effects: { poise: 5 } }]));
       expect(t.maxHp).toBe(v.hp * (1 + relicMods(tuning, v.relics).maxHp));
       expect(t.size).toEqual(sizeOfHp(delver, t.maxHp));
     }
@@ -307,10 +307,10 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
 
   it("carries its Variant's Quirks (the roster pass's, Stage 6), and folds their body parts into its Mods after its Relics, as a Floor's promotion does", () => {
     expect(resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' }).quirks).toEqual(['Slow']);
-    expect(resolveTroop(tuning, { prefab: 'Warden', variant: 'Warden' }).quirks).toEqual([]);
+    expect(resolveTroop(tuning, { prefab: 'Warden', variant: 'Warden' }).quirks).toEqual(['Juggernaut']);
     expect(resolveTroop(tuning, { prefab: 'Revenant', variant: 'Revenant (Expert)' }).quirks).toEqual([]);
-    // Only the roster pass's Variants (and the common Goblin's, Ork's and Crusader's NoThrow) carry Quirks, their elites too; no Boss does.
-    expect([...new Set(floorTroops(delver).troops.filter((t) => 'quirks' in t).map((t) => `${t.name.replace(/ \(elite\)$/, '')}: ${t.quirks!.join(' + ')}`))]).toEqual(['Bruiser (Beginner): Dumb', 'Squire (Skilled): Hopper', 'Squire (Expert): Hopper', 'Uruk (Beginner): Slow', 'Uruk (Skilled): Slow', 'Uruk (Expert): Slow', 'Goblin (Beginner): Dumb + NoThrow', 'Goblin (Skilled): NoThrow', 'Goblin (Expert): NoThrow', 'Ork (Beginner): Dumb + NoThrow', 'Ork (Skilled): NoThrow', 'Ork (Expert): NoThrow', 'Tin Man (Beginner): Slow', 'Tin Man (Skilled): Slow', 'Tin Man (Expert): Slow', 'Goblin Halberdier (Beginner): Dumb + NoThrow', 'Goblin Halberdier (Skilled): NoThrow', 'Goblin Halberdier (Expert): NoThrow', 'Crusader (Beginner): Dumb + NoThrow', 'Crusader (Skilled): NoThrow', 'Crusader (Expert): NoThrow']);
+    // Only the roster pass's Variants (and the common Goblin's, Ork's and Crusader's NoThrow, the armoured Flagellant's and Tin Man's Armored) carry Quirks, their elites too; every Boss is a Juggernaut.
+    expect([...new Set(floorTroops(delver).troops.filter((t) => 'quirks' in t).map((t) => `${t.name.replace(/ \(elite\)$/, '')}: ${t.quirks!.join(' + ')}`))]).toEqual(['Bruiser (Beginner): Dumb', 'Duelist: Juggernaut', 'Flagellant (Beginner): Armored', 'Flagellant (Skilled): Armored', 'Flagellant (Expert): Armored', 'Squire (Skilled): Hopper', 'Squire (Expert): Hopper', 'Wraith Lord: Juggernaut', 'Uruk (Beginner): Slow', 'Uruk (Skilled): Slow', 'Uruk (Expert): Slow', 'Warden: Juggernaut', 'Goblin (Beginner): Dumb + NoThrow', 'Goblin (Skilled): NoThrow', 'Goblin (Expert): NoThrow', 'Ork (Beginner): Dumb + NoThrow', 'Ork (Skilled): NoThrow', 'Ork (Expert): NoThrow', 'Tin Man (Beginner): Slow + Armored', 'Tin Man (Skilled): Slow + Armored', 'Tin Man (Expert): Slow + Armored', 'Goblin Halberdier (Beginner): Dumb + NoThrow', 'Goblin Halberdier (Skilled): NoThrow', 'Goblin Halberdier (Expert): NoThrow', 'Crusader (Beginner): Dumb + NoThrow', 'Crusader (Skilled): NoThrow', 'Crusader (Expert): NoThrow']);
     // Every Variant of the Revenant Dumb and Heavy (a body part: more damage, more max HP), elites and the Boss too.
     const heavy = { damage: 1.5, maxHp: 0.25 };
     const quirky: TuningData = {
@@ -330,7 +330,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
       expect(troopMods(quirky, t)).toEqual(foldMods([{ effects: t.mods }, ...(t.relics ?? []).map((r) => relicOf(tuning, r)), { effects: heavy }]));
     }
     // A Quirk Tuning Data lacks is refused, naming the known ones.
-    expect(() => troopMods(tuning, { ...revenants[0]!, quirks: ['Heavy'] })).toThrow(/Unknown Quirk "Heavy" \(have: Dumb, Hopper, Slow, NoThrow\)/);
+    expect(() => troopMods(tuning, { ...revenants[0]!, quirks: ['Heavy'] })).toThrow(/Unknown Quirk "Heavy" \(have: Dumb, Hopper, Slow, NoThrow, Armored, Juggernaut\)/);
   });
 
   it('refuses a Prefab, a Variant or a tier Tuning Data does not have, naming the known ones', () => {

@@ -540,6 +540,13 @@ function slide(x: unknown, path: string): void {
   tick(o.ticks, v.at(path, 'ticks'));
 }
 
+/** What an armoured Fighter's Poise has soaked: whole points spent (at least 1), on a Tick. */
+function poiseSpent(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.check(Number.isInteger(o.spent) && (o.spent as number) >= 1, v.at(path, 'spent'), 'a whole number, at least 1', o.spent);
+  tick(o.tick, v.at(path, 'tick'));
+}
+
 /** A Slow: the Ticks it has left. */
 function slow(x: unknown, path: string): void {
   tick(v.object(x, path).ticks, v.at(path, 'ticks'));
@@ -555,6 +562,7 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.slow, at('slow'), slow);
   v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
+  v.optional(o.poise, at('poise'), poiseSpent);
   v.number(o.facing, at('facing'));
   v.number(o.pitch, at('pitch'));
   v.number(o.crouch, at('crouch'));
@@ -611,7 +619,8 @@ const paceFactor = (n: unknown, path: string) => v.check(isNum(n) && n > 0 && n 
 
 /**
  * A Fighter's Mods, as stored (`StoredMods`): every key of the Relic vocabulary, a finite number (a factor or a count above zero where it
- * must be, so max HP and damage stay real numbers), except that a sparse Mod (`walkSpeed`, `windUp`, `kickPush`) is there only when it is not 1, and above 0.
+ * must be, so max HP and damage stay real numbers), except that a sparse Mod is there only when it changes something: `walkSpeed`, `windUp`
+ * and `kickPush` only when not 1, and above 0; `poise` only when not 0, a whole number.
  */
 function mods(x: unknown, path: string): void {
   const o = v.object(x, path);
@@ -619,7 +628,8 @@ function mods(x: unknown, path: string): void {
   for (const key of MODS_KEYS) {
     const m = o[key];
     const at = v.at(path, key);
-    if ((SPARSE_MODS as readonly string[]).includes(key)) v.optional(m, at, paceFactor);
+    if (key === 'poise') v.optional(m, at, (n, p) => v.check(Number.isInteger(n) && (n as number) >= 1, p, 'a whole number, at least 1 (absent for 0)', n));
+    else if ((SPARSE_MODS as readonly string[]).includes(key)) v.optional(m, at, paceFactor);
     else if (key === 'maxHp') v.check(isNum(m) && m > -1, at, 'a number above -1', m);
     else v.nonNegative(m, at);
   }

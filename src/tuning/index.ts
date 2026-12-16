@@ -107,6 +107,16 @@ export interface FighterTuning {
   readonly dismember: DismemberTuning;
   /** Hit-stop: Ticks the attacker and the defender of a blow freeze for. Absent: no Hit-stop. */
   readonly hitStop?: HitStopTuning;
+  /** How an armoured Fighter's Poise (its `poise` Mod) soaks Hits and comes back (`src/sim/poise.ts`). Absent: no Poise, every Hit Staggers. */
+  readonly poise?: PoiseTuning;
+}
+
+/** Poise (data/fighter.json `poise`): how armour soaks Hits that would Stagger. */
+export interface PoiseTuning {
+  /** Seconds with no Hit after which a Fighter's Poise is full again. */
+  readonly resetSeconds: number;
+  /** Poise points a Heavy Blow spends (a plain blade or dagger Hit spends 1). */
+  readonly heavyCost: number;
 }
 
 /** Hit-stop (data/fighter.json `hitStop`): how many Ticks a blow freezes its attacker and defender for. */
@@ -1351,7 +1361,16 @@ function parseFighter(f: Record<string, unknown>): TuningData['fighter'] {
     lyingHitFactor: positiveNumber(f, 'lyingHitFactor', 'fighter'),
     dismember: parseDismember(f.dismember),
     ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
+    ...(f.poise === undefined ? {} : { poise: parsePoise(f.poise) }),
   };
+}
+
+/** The Tuning Data's `fighter.poise`, from its raw value. */
+function parsePoise(raw: unknown): PoiseTuning {
+  const p = record(raw, 'fighter.poise');
+  const heavyCost = p.heavyCost;
+  if (typeof heavyCost !== 'number' || !Number.isInteger(heavyCost) || heavyCost < 1) throw new TuningDataError(`fighter.poise.heavyCost must be a whole number, at least 1, got ${JSON.stringify(heavyCost)}`);
+  return { resetSeconds: positiveNumber(p, 'resetSeconds', 'fighter.poise'), heavyCost };
 }
 
 /** The Tuning Data's `fall` section, from its record. */

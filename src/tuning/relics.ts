@@ -10,7 +10,7 @@ import { array, nonEmptyString, record, TuningDataError } from './validate';
 /** Effects that multiply a number (written as the factor: 1.1 is +10%, 0.9 is -10%; above 0). */
 export const RELIC_MULTIPLIERS = ['damage', 'heavyDamage', 'damageTaken', 'blockImpactTaken', 'daggerDamage', 'kickDamage', 'kickPush', 'walkSpeed', 'windUp'] as const;
 /** Effects that add to a number. */
-export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'healOnClear'] as const;
+export const RELIC_ADDITIONS = ['maxHp', 'daggers', 'healOnKill', 'healOnClear', 'poise'] as const;
 /** The multipliers that are good below 1 (a share of the damage taken, a shorter Wind-up): scaling them pulls the factor further below 1. Every other multiplier is good above 1. */
 export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'windUp'] as const;
 /**
@@ -19,12 +19,13 @@ export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'windUp'] as c
  */
 export const PACE_MODS = ['walkSpeed', 'windUp'] as const;
 /**
- * The sparse Mods: the multipliers a Fighter's stored Mods leave out while they are 1, so a Mods record made before they existed stores,
- * hashes and travels as it did. The pace Mods, and `kickPush` (how far its Kicks push, Steel Boots').
+ * The sparse Mods: the Mods a Fighter's stored Mods leave out while they change nothing (`StoredMods`, `src/sim/mods.ts`), so a Mods record made
+ * before they existed stores, hashes and travels as it did. The pace Mods and `kickPush` (how far its Kicks push, Steel Boots'), left out at
+ * 1, and `poise` (Poise points, the Iron Pauldron's and the armoured Quirks'), left out at 0.
  */
-export const SPARSE_MODS = [...PACE_MODS, 'kickPush'] as const;
+export const SPARSE_MODS = [...PACE_MODS, 'kickPush', 'poise'] as const;
 /** The additions that are whole counts (rounded after scaling); the other additions are shares. */
-export const RELIC_COUNTS = ['daggers', 'healOnKill'] as const;
+export const RELIC_COUNTS = ['daggers', 'healOnKill', 'poise'] as const;
 /** The whole vocabulary. */
 export const RELIC_EFFECTS = [...RELIC_MULTIPLIERS, ...RELIC_ADDITIONS] as const;
 export type RelicEffect = (typeof RELIC_EFFECTS)[number];
@@ -55,6 +56,7 @@ const ADDITION_RULES: Readonly<Record<(typeof RELIC_ADDITIONS)[number], string>>
   daggers: 'a whole number of Throwing Daggers, at least 1',
   healOnKill: 'a whole number of HP, at least 1',
   healOnClear: 'a share of max HP above 0 and at most 1',
+  poise: 'a whole number of Hits its armour soaks before it Staggers, at least 1',
 };
 
 function effectValue(effect: RelicEffect, v: unknown, where: string): number {

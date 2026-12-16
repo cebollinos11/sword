@@ -36,8 +36,8 @@ const RING_ARRIVE = 0.3;
 
 /**
  * Played as one of a team (its Attack's roll, or for a Chamber its next one's), it never lets a Wind-up go with an ally
- * in its swing line (for the Wind-up's Direction), whichever plan pressed it: it holds the Wind-up for LINE_HOLD Ticks (until the ally stands
- * LINE_SLACK clear beyond the line), then Feints into a Block.
+ * in its swing line (for the Wind-up's Direction), nor while an ally on its target is seen Kicking it, whichever plan pressed it: it holds the
+ * Wind-up for LINE_HOLD Ticks (until the ally stands LINE_SLACK clear beyond the line and its Kick is done), then Feints into a Block.
  */
 export function keepClear(ctx: AiContext, tick: number, self: FighterState, intent: Intent): Intent {
   const a = self.action;
@@ -49,7 +49,9 @@ export function keepClear(ctx: AiContext, tick: number, self: FighterState, inte
   if (!v || self.air || intent.block || !(ctx.memory.attackPlan?.team ?? ctx.memory.turn)) return intent;
   const holding = ctx.memory.lineHold >= 0;
   const reach = swingReach(ctx, self) + (a.direction === 'Thrust' ? THRUST_REACH : 0) + (holding ? LINE_SLACK : 0);
-  if (!allyInLine(ctx, self, v.team, v.toward, reach, a.direction)) return intent;
+  // An ally Kicking its target reaches its leg to it, where this blade comes down, and the Kick may send the target out from under it.
+  const kicking = v.team.allies.some(({ o, i }) => o.action.kind === 'Kick' && v.team.on.includes(i));
+  if (!kicking && !allyInLine(ctx, self, v.team, v.toward, reach, a.direction)) return intent;
   if (!holding) ctx.memory.lineHold = tick + LINE_HOLD;
   return tick < ctx.memory.lineHold ? { ...intent, attack: true, direction: a.direction } : { ...intent, attack: false, block: true, direction: a.direction };
 }

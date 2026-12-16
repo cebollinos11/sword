@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type AiDifficulty, type AiQuirk, type TuningData } from '../tuning';
-import { createInitialState, duelPlacements, hashValue, hold, IDLE_INTENT, TICK_RATE, wait, type Direction, type Intent, type SimState } from '../sim';
+import { createInitialState, duelPlacements, hashValue, hold, IDLE_INTENT, NO_MODS, storedMods, TICK_RATE, wait, type Direction, type Intent, type SimState } from '../sim';
 import { aiDifficulty, createAiController, runControllers, scriptedController, type Controller } from './index';
 import { controllerSkill, quirkSkill, skillOf } from './ai';
 import { isAiMemory } from '../net/messages';
@@ -187,6 +187,49 @@ describe('Dumb: it does not defend', () => {
     const dumb = run(['Dumb']);
     expect(dumb).toContainEqual({ kicker: 0, defend: false });
     expect(dumb.at(-1)).toBeUndefined();
+  });
+});
+
+describe('Armoured (docs/plans/poise.md): it lets its Poise take a Hit it would outlast', () => {
+  /** As in the Dumb test: an Expert standing its ground, only its defence showing; Fighter 1 with `poise` points (0: none). */
+  const still: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), aggression: 0, punish: 0, preempt: 0, landingPunish: 0, kickRate: 0, throwRate: 0, caution: 0, footwork: 0, idleLife: 0, jumpStep: 0, mistakeRate: 0, humanMistakes: 0 };
+  const TICKS = TICK_RATE * 25;
+  const against = (poise: number, seed: number) => {
+    const ai = createAiController(endless, still, 'Balanced');
+    const kinds = new Set<string>();
+    const recording: Controller = {
+      intent: (s, i) => {
+        const intent = ai.intent(s, i);
+        const m = ai.save();
+        expect(isAiMemory(m)).toBe(true);
+        const plan = (m as { defencePlan: { kind: string } | null }).defencePlan;
+        if (plan) kinds.add(plan.kind);
+        return intent;
+      },
+    };
+    const initial = createInitialState(endless, seed, duelPlacements(1.3));
+    const armour = poise > 0 ? { mods: storedMods({ ...NO_MODS, poise }) } : {};
+    const state = { ...initial, fighters: initial.fighters.map((f, i) => (i === 1 ? { ...f, ...armour } : f)) };
+    const run = runControllers(endless, state, [attacker, recording], TICKS);
+    return {
+      kinds,
+      hits: run.events.filter((e) => e.type === 'Hit' && e.attacker === 0).length,
+      defended: run.events.filter((e) => (e.type === 'Block' && e.attacker === 0) || (e.type === 'Chamber' && e.chamberer === 1)).length,
+      broken: run.events.filter((e) => e.type === 'Poise' && e.broken).length,
+    };
+  };
+
+  it('with Poise to spare it plans a Soak and takes the Hit; on its last point it defends again, so its armour rarely breaks', () => {
+    for (const seed of [1, 2, 3]) {
+      const armoured = against(3, seed);
+      expect(armoured.kinds.has('Soak'), `seed ${seed} ${JSON.stringify([...armoured.kinds])}`).toBe(true);
+      expect(armoured.hits, `seed ${seed} ${JSON.stringify(armoured)}`).toBeGreaterThanOrEqual(2);
+      expect(armoured.defended, `seed ${seed}`).toBeGreaterThan(3);
+      expect(armoured.broken, `seed ${seed}`).toBeLessThanOrEqual(1);
+      const plain = against(0, seed);
+      expect(plain.kinds.has('Soak'), `seed ${seed}`).toBe(false);
+      expect(plain.hits, `seed ${seed}`).toBeLessThan(armoured.hits);
+    }
   });
 });
 

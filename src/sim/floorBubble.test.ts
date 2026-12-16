@@ -6,7 +6,7 @@ import { createCrowd, floorRingSpots, ringSpots, stepCrowd, walkDistance, walkFi
 import { arenaTuning, deployWarbands, floorArenaName, floorOf, warbandHomes } from './delver';
 import { battleMapOf, clearanceAt, fieldDistance, fieldToward, inSight, oneField } from './destinations';
 import { stepBubbles, unboundSlot, type BossHold } from './bubble';
-import { foldMods, storedMods } from './mods';
+import { foldMods, NO_MODS, storedMods } from './mods';
 import { BOSS, CHASE, ELITE, GUARD } from './warband';
 import { warbandBrain } from './warband';
 import { hashValue } from './hash';
@@ -356,7 +356,8 @@ describe('the Bubble with elites and a Boss', { timeout: TIMEOUT }, () => {
     const guard = promoted(next).find((f) => f.s === ids[1])!;
     expect(boss).toBeDefined();
     expect(s.battle.troops[s.crowd.troop[ids[0]!]!]!.boss).toBe(true);
-    expect(boss.f.mods).toBeUndefined();
+    // No half-damage Mod: only its Juggernaut Quirk's Poise.
+    expect(boss.f.mods).toEqual({ ...storedMods(NO_MODS), poise: 5 });
     const guardTroop = s.battle.troops[s.crowd.troop[ids[1]!]!]!;
     expect(guard.f.mods!.damage).toBeCloseTo(guardTroop.mods.damage!);
     expect(guardTroop.mods.damage).toBeLessThan(1);

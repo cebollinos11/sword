@@ -292,9 +292,11 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
-  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35) and NoThrow (throwRate and kite 0)', () => {
+  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3) and Juggernaut (poise 5)', () => {
     const { quirks } = loadTuningData().ai;
-    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow']);
+    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut']);
+    expect(quirks.Armored).toEqual({ body: { poise: 3 } });
+    expect(quirks.Juggernaut).toEqual({ body: { poise: 5 } });
     expect(quirks.NoThrow).toEqual({ ai: { throwRate: 0, kite: 0 } });
     expect(quirks.Slow).toEqual({ body: { walkSpeed: 0.7, windUp: 1.35 } });
     expect(quirks.Dumb).toEqual({ ai: { defendRate: 0 } });
