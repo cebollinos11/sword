@@ -32,7 +32,7 @@ import { runPlayers, stairsTicksNeeded } from './party';
 import type { Dropped, Item } from './inventory';
 import { placeDrop, type DroppedItem, type PickupAt } from './pickups';
 import { isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
-import { PACE_MODS } from '../tuning';
+import { RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import { createRng } from './rng';
 import type { Placement } from './skeleton';
 import { createInitialState, step, teamPlacements } from './step';
@@ -167,7 +167,7 @@ export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troop
   readonly seed?: number;
   /**
    * Dev mode only (`devRunRelics`): the Relics and Consumables (Tuning Data names) every Player's Fighter starts the Run holding, the Relics
-   * equipped in order up to `dungeon.inventory.equippedRelics`, the rest carried. An unknown name, or more than `dungeon.inventory.relics`, throws.
+   * each in the first free slot that equips it, the rest in the bag (`withStartingRelics`). An unknown name, or more than fit, throws.
    */
   readonly relics?: readonly string[];
 }
@@ -210,6 +210,14 @@ export interface RestedEvent {
 /** Player Fighter `fighter` dropped `item` (a Weapon or Relic Item) from its inventory, at `at`: its feet. */
 export interface ItemDroppedEvent extends DroppedItem {
   readonly type: 'ItemDropped';
+}
+
+/** Player Fighter `fighter` destroyed `item` from its inventory, getting `xp` XP back (`upgrades.xp.destroy`). */
+export interface ItemDestroyedEvent {
+  readonly type: 'ItemDestroyed';
+  readonly fighter: number;
+  readonly item: Item;
+  readonly xp: number;
 }
 
 /** Player Fighter `fighter` took up pickup `id` (of `delver.pickups`): the Weapon or Relic Item `item` is in its inventory now. */
@@ -299,6 +307,7 @@ export type MatchEvent =
   | RunEndEvent
   | RestedEvent
   | ItemDroppedEvent
+  | ItemDestroyedEvent
   | ItemTakenEvent
   | ItemUsedEvent
   | StairsTakenEvent
@@ -484,10 +493,15 @@ function troopsOf(count: number, given: readonly (DuelTroop | null | undefined)[
   return { troops };
 }
 
-/** Throws unless `mods` name every Mod but the pace Mods (each optional, as stored) with a finite number. */
+/** Throws unless `mods` name every Mod but the sparse Mods (each optional, as stored) with a finite number. */
 function checkMods(mods: StoredMods, what: string): void {
-  if (!MODS_KEYS.every((k) => Number.isFinite(mods[k]) || ((PACE_MODS as readonly string[]).includes(k) && mods[k] === undefined))) throw new RangeError(`${what} must name every Mod (${MODS_KEYS.join(', ')}; ${PACE_MODS.join(' and ')} may be left out)`);
-  for (const k of PACE_MODS) if (mods[k] !== undefined && !(mods[k]! > 0)) throw new RangeError(`${what}: ${k} must be above 0, got ${mods[k]}`);
+  if (!MODS_KEYS.every((k) => Number.isFinite(mods[k]) || ((SPARSE_MODS as readonly string[]).includes(k) && mods[k] === undefined))) throw new RangeError(`${what} must name every Mod (${MODS_KEYS.join(', ')}; ${SPARSE_MODS.join(', ')} may be left out)`);
+  for (const k of SPARSE_MODS) {
+    if (k === 'poise') continue;
+    const chance = (RELIC_CHANCES as readonly string[]).includes(k);
+    if (mods[k] !== undefined && !(chance ? mods[k]! >= 0 && mods[k]! <= 1 : mods[k]! > 0)) throw new RangeError(`${what}: ${k} must be ${chance ? 'from 0 to 1' : 'above 0'}, got ${mods[k]}`);
+  }
+  if (mods.poise !== undefined && !(Number.isInteger(mods.poise) && mods.poise >= 0)) throw new RangeError(`${what}: poise must be a whole number, at least 0, got ${mods.poise}`);
 }
 
 /**

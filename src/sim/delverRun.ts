@@ -384,7 +384,7 @@ function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect
 
 /**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
- * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that Relic slot: its effect at once, the item gone from the slot,
+ * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot,
  * and `ItemUsed`. A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
  * with no Team 0 Fighter fallen. `healFull` heals its user to its max HP; `revealFloor` reveals the whole Floor for the party (`fullReveal`);
  * `reviveFallen` brings every fallen Team 0 Fighter back round its user at `dungeon.revive` of max HP, each kept inside its user's Hall rect or Passage
@@ -404,7 +404,7 @@ export function useConsumables(
   for (let i = 0; i < duel.fighters.length; i++) {
     const ref = intents[i]?.use;
     const f = duel.fighters[i]!;
-    if (!ref || !f.inventory || !canUseConsumable(f)) continue;
+    if (ref === undefined || !f.inventory || !canUseConsumable(f)) continue;
     const spent = spendConsumable(f.inventory, ref, t);
     if (!spent) continue;
     const { effect } = consumableOf(t, spent.item.name)!;
@@ -759,15 +759,16 @@ function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   events.push({ type: 'PrisonerFreed', fighter: slot, troop, at });
 }
 
-/** The party's items: the Inventory's changes and drops, the Upgrades bought, the Consumables used, then the pickups taken. */
+/** The party's items: the Inventory's wields, moves, drops and destroys, the Upgrades bought, the Consumables used, then the pickups taken. */
 function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   const { intents, tuning, config, events } = s;
   // The Inventory: a Player's Fighter changes what it holds anywhere on the Floor, in a fight too (refused mid-Action); what it drops is the pickups'.
   s.duel = {
     ...s.duel,
     fighters: s.duel.fighters.map((f, i) => {
-      if (!f.inventory || !(intents[i]?.equip || intents[i]?.drop)) return f;
+      if (!f.inventory || (intents[i]?.wield === undefined && !intents[i]?.place)) return f;
       const used = useInventory(f, intents[i]!, t);
+      if (used.destroyed) events.push({ type: 'ItemDestroyed', fighter: i, ...used.destroyed });
       if (used.dropped) {
         const drop = { fighter: i, ...used.dropped, at: { x: f.position.x, y: f.y, z: f.position.z } };
         s.next = placeDrop(s.next, drop);

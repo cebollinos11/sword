@@ -29,7 +29,7 @@ function goodRaw() {
       restHeal: 0.5,
       perPlayerHp: 0.5,
       depthHp: 0.1,
-      inventory: { weapons: 3, relics: 6, equippedRelics: 3 },
+      inventory: { weapons: 2, relics: 3, belt: 2, bag: 8 },
       loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common'], bossCarriedStep: 1 } },
       floors: [{ rows: [2, 2, 2], weights: { Fight: 1 }, encounters: { Fight: [{ enemies: [{ difficulty: 'Normal', weapon: 'random' }] }] }, boss: { enemies: [{ difficulty: 'Normal', weapon: 'random' }] } }],
     },
@@ -292,9 +292,11 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
-  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35) and NoThrow (throwRate and kite 0)', () => {
+  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3) and Juggernaut (poise 5)', () => {
     const { quirks } = loadTuningData().ai;
-    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow']);
+    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut']);
+    expect(quirks.Armored).toEqual({ body: { poise: 3 } });
+    expect(quirks.Juggernaut).toEqual({ body: { poise: 5 } });
     expect(quirks.NoThrow).toEqual({ ai: { throwRate: 0, kite: 0 } });
     expect(quirks.Slow).toEqual({ body: { walkSpeed: 0.7, windUp: 1.35 } });
     expect(quirks.Dumb).toEqual({ ai: { defendRate: 0 } });

@@ -17,7 +17,7 @@ describe('runBuilds', () => {
     const [a, b] = [tuning.relics[0]!.name, tuning.relics[1]!.name];
     let m = start();
     const w = m.duel.fighters[0]!.inventory!.weapons[0]!;
-    m = holding(m, 0, { weapons: [w, commonItem('Spear')], relics: [commonItem(a), commonItem(b)], weapon: 1, equipped: [0] });
+    m = holding(m, 0, { weapons: [w, commonItem('Spear')], relics: [commonItem(a)], weapon: 1, belt: [], bag: [commonItem(b)] });
     expect(runBuilds(m, (f) => `#${f}`)).toEqual([
       { fighter: 0, name: '#0', weapon: commonItem('Spear'), equipped: [commonItem(a)], carried: [commonItem(b)] },
       { fighter: 1, name: '#1', weapon: m.duel.fighters[1]!.inventory!.weapons[0], equipped: [], carried: [] },
@@ -78,7 +78,7 @@ describe('every Player’s build, named, on every peer', () => {
     const [a, b] = [tuning.relics[0]!.name, tuning.relics[1]!.name];
     let m = start();
     const w = m.duel.fighters[1]!.inventory!.weapons[0]!;
-    m = holding(m, 1, { weapons: [w], relics: [commonItem(a), commonItem(b)], weapon: 0, equipped: [1] });
+    m = holding(m, 1, { weapons: [w], relics: [null, commonItem(b)], weapon: 0, belt: [], bag: [commonItem(a)] });
     const builds = runBuilds(m, (f) => playerName(lineup, ['Ana', 'Ben'], f));
     expect(builds.map((x) => [x.fighter, x.name])).toEqual([[0, 'Ben'], [1, 'Ana']]);
     expect(builds[1]).toMatchObject({ weapon: w, equipped: [commonItem(b)], carried: [commonItem(a)] });

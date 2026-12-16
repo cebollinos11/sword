@@ -38,7 +38,8 @@ export interface DungeonTuning {
   /** A Player's Fighter at a fire heals this share of its max HP (once a fire). */
   readonly restHeal: number;
   /** Inventory sizes: Weapons held, Relics held and how many of those are equipped. */
-  readonly inventory: { readonly weapons: number; readonly relics: number; readonly equippedRelics: number };
+  /** Slot counts: the Weapon slots (main and secondary), the Relic slots, the belt's Consumable slots and the bag's. */
+  readonly inventory: { readonly weapons: number; readonly relics: number; readonly belt: number; readonly bag: number };
   /** What wiped Warbands drop and Treasure Halls offer. */
   readonly loot: DungeonLoot;
 }
@@ -60,7 +61,6 @@ export function parseDungeon(raw: unknown): DungeonTuning {
   const d = record(raw, 'dungeon');
   if (d.leftOutWeapons !== undefined) throw new TuningDataError('dungeon.leftOutWeapons is retired: every Weapon is loot (docs/plans/loot-rarity.md)');
   const inv = record(d.inventory, 'dungeon.inventory');
-  const relics = wholeNumber(inv, 'relics', 'dungeon.inventory', 0, 99);
   const loot = record(d.loot, 'dungeon.loot');
   const lootWeights = record(loot.weights, 'dungeon.loot.weights');
   const lootDrops = record(loot.drops, 'dungeon.loot.drops');
@@ -80,8 +80,9 @@ export function parseDungeon(raw: unknown): DungeonTuning {
     restHeal: share(d, 'restHeal', 'dungeon', 'zero'),
     inventory: {
       weapons: wholeNumber(inv, 'weapons', 'dungeon.inventory', 1, 99),
-      relics,
-      equippedRelics: wholeNumber(inv, 'equippedRelics', 'dungeon.inventory', 0, relics),
+      relics: wholeNumber(inv, 'relics', 'dungeon.inventory', 0, 99),
+      belt: wholeNumber(inv, 'belt', 'dungeon.inventory', 0, 99),
+      bag: wholeNumber(inv, 'bag', 'dungeon.inventory', 0, 99),
     },
     loot: {
       weights,

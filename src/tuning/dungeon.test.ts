@@ -67,7 +67,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     // Tuning Data from before restRevive: a fire revives at `revive`.
     const { restRevive: _, ...old } = raw() as Record<string, unknown>;
     expect(parse(old).restRevive).toBe(0.25);
-    expect(d.inventory).toEqual({ weapons: 3, relics: 6, equippedRelics: 3 });
+    expect(d.inventory).toEqual({ weapons: 2, relics: 3, belt: 3, bag: 8 });
     expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common', 'Rare', 'Legendary'], bossCarriedStep: 1 } });
     // Parsing its own output gives it back (the Editor reparses loaded Tuning Data).
     expect(parse(d)).toEqual(d);
@@ -83,9 +83,10 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     expect(() => parse({ ...raw(), restHeal: 1.5 })).toThrow(/restHeal/);
     expect(() => parse({ ...raw(), restRevive: 0 })).toThrow(/restRevive/);
     expect(() => parse({ ...raw(), restRevive: 1.5 })).toThrow(/restRevive/);
-    expect(() => parse({ ...raw(), inventory: { weapons: 0, relics: 6, equippedRelics: 3 } })).toThrow(/inventory\.weapons/);
-    expect(() => parse({ ...raw(), inventory: { weapons: 3, relics: 2, equippedRelics: 3 } })).toThrow(/equippedRelics/);
-    expect(() => parse({ ...raw(), inventory: { weapons: 3, relics: 6.5, equippedRelics: 3 } })).toThrow(/inventory\.relics/);
+    expect(() => parse({ ...raw(), inventory: { weapons: 0, relics: 3, belt: 2, bag: 8 } })).toThrow(/inventory\.weapons/);
+    expect(() => parse({ ...raw(), inventory: { weapons: 2, relics: 3, bag: 8 } })).toThrow(/inventory\.belt/);
+    expect(() => parse({ ...raw(), inventory: { weapons: 2, relics: 6.5, belt: 2, bag: 8 } })).toThrow(/inventory\.relics/);
+    expect(() => parse({ ...raw(), inventory: { weapons: 2, relics: 3, belt: 2, bag: -1 } })).toThrow(/inventory\.bag/);
   });
 
   it('refuses a missing or bad loot: weights, drops per rank and pedestals', () => {

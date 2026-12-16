@@ -12,7 +12,7 @@
  * Its memory (the Floor and which fires it has reached) is plain data in `save`, with its AI's, so Rollback and the Editor sandbox
  * give the same Intents again.
  */
-import { IDLE_INTENT, inDuel, pickupVisibleTo, slotSizes, type Dropped, type FighterState, type Intent, type Inventory, type SimState } from '../sim';
+import { addItem, IDLE_INTENT, inDuel, pickupVisibleTo, slotSizes, type Dropped, type FighterState, type Intent, type Inventory, type SimState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { BOSS, CHASE } from '../sim/warband';
 import type { TuningData } from '../tuning';
@@ -29,9 +29,8 @@ const PICKUP_STOP = 0.2;
 /** Where it stops in the Stairs zone (m from its centre). */
 const STAIRS_STOP = 0.3;
 
-/** Whether `inventory` has room for `item`: `addItem`'s rule (fewer Weapons held than `sizes.weapons`, or fewer Relics than `sizes.relics`), by counts. */
-const hasRoom = (inventory: Inventory, item: Dropped, sizes: TuningData['dungeon']['inventory']): boolean =>
-  item.kind === 'weapon' ? inventory.weapons.length < sizes.weapons : inventory.relics.length < sizes.relics;
+/** Whether `inventory` has room for `item`: `addItem`'s own rule. */
+const hasRoom = (inventory: Inventory, item: Dropped, sizes: TuningData['dungeon']['inventory']): boolean => addItem(inventory, item, sizes) !== null;
 
 /** Whether the Floor's Boss Warband (rank BOSS) has a Soldier alive: until it is wiped the Boss Floor's gate stays shut. */
 function bossLives(state: SimState): boolean {

@@ -286,6 +286,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.kick();
       case 'Knockdown':
         return this.knockdown();
+      case 'Resist':
+        return this.resist();
       case 'BodyFall':
         return this.bodyFall(cue);
       case 'Footstep':
@@ -810,6 +812,24 @@ export class WebAudioPlayer implements SoundPlayer {
     // Driven off the feet: a heavy shove and a scuff.
     this.tone(out, { freq: 75, to: 36, dur: 0.35, peak: 0.8, attack: 0.004 });
     this.hiss(out, { filter: 'bandpass', freq: 1200, to: 400, q: 0.9, at: 0.05, dur: 0.3, peak: 0.25, attack: 0.03 });
+  }
+
+  /**
+   * A Knockdown resisted (Buckler Rim): the boots set firm (a short, tight stomp, no scuff or slide) under a bright ring of the shield's rim,
+   * rising a fourth to a gold shimmer, so it reads as the opposite of a Knockdown's heavy shove.
+   */
+  private resist(): void {
+    const out = this.bus(0.35, 1.1);
+    const p = vary(0.03);
+    // The stomp: feet planted.
+    this.tone(out, { freq: 120 * p, to: 70, dur: 0.12, peak: 0.7, attack: 0.002 });
+    this.hiss(out, { filter: 'lowpass', freq: 600, q: 1, dur: 0.06, peak: 0.4, attack: 0.001 });
+    // The rim's ring: a crack of contact, then bright steel.
+    this.hiss(out, { filter: 'highpass', freq: 4200, q: 0.7, dur: 0.03, peak: 0.6, attack: 0.001 });
+    this.ring(out, { base: 1320 * p, partials: STEEL, peak: 0.16, decay: 1.2 });
+    // The shimmer, gliding up a fourth.
+    this.tone(out, { type: 'triangle', freq: 1760 * p, to: 2350 * p, glide: 0.12, at: 0.04, dur: 0.45, peak: 0.1, attack: 0.01 });
+    this.tone(out, { type: 'sine', freq: 2640 * p, to: 3520 * p, glide: 0.12, at: 0.06, dur: 0.4, peak: 0.06, attack: 0.01 });
   }
 
   private bodyFall(cue: BodyFallCue): void {
