@@ -308,7 +308,7 @@ export class DuelScreen implements MatchScreen {
     // A watching traitor is told when it takes over its next Soldier (docs/plans/delver.md, Stage 8a).
     const watching = traitor && !shot ? traitorWatchLine(curr, me) : null;
     if (watching) hud.announce(watching, 0.3);
-    hud.update(curr, { localFighter: me, lineup: driver.lineup, ping: driver.ping ?? null, names: this.names, tuning: matchTuning, project: (p) => renderer.toScreen(p), pickups });
+    hud.update(curr, { localFighter: me, lineup: driver.lineup, ping: driver.ping ?? null, tagged: driver.ping !== undefined && curr.delver !== undefined, names: this.names, tuning: matchTuning, project: (p) => renderer.toScreen(p), pickups });
     damageNumbers.root.hidden = shot !== null;
     damageNumbers.update(frozen ? 0 : elapsed, (p) => renderer.toScreen(p));
     spottedMarks.root.hidden = shot !== null;

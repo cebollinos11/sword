@@ -43,12 +43,17 @@ export function minimapHeading(yaw: number, turned = false): { x: number; y: num
   return turned ? { x: Math.sin(yaw), y: Math.cos(yaw) } : { x: -Math.sin(yaw), y: -Math.cos(yaw) };
 }
 
+/** A Fighter's HP as a share of its max HP, 0 to 1. */
+const hpShare = (f: { readonly hp: number; readonly maxHp: number }): number => (f.maxHp > 0 ? Math.min(1, Math.max(0, f.hp / f.maxHp)) : 0);
+
 /** A Player other than the local one, still fighting: what the minimap and the name tags mark. */
 export interface PlayerMarker {
   readonly fighter: number;
   readonly team: number;
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly facing: number;
+  /** Its HP as a share of its max HP (0 to 1): the name tag's line. */
+  readonly hp: number;
 }
 
 /**
@@ -61,7 +66,7 @@ export function playerMarkers(state: SimState, me: number): PlayerMarker[] {
   state.crowd?.players.forEach((record, k) => {
     const f = state.fighters[k];
     if (k === me || record.away || !f || !inDuel(f)) return;
-    out.push({ fighter: k, team: f.team, position: { x: f.position.x, y: f.y, z: f.position.z }, facing: f.facing });
+    out.push({ fighter: k, team: f.team, position: { x: f.position.x, y: f.y, z: f.position.z }, facing: f.facing, hp: hpShare(f) });
   });
   return out;
 }
@@ -78,7 +83,7 @@ export function partyMarkers(config: Pick<MatchConfig, 'format' | 'teams' | 'hum
   const party = traitorOf(config, me) >= 0 ? [...config.teams.map((_, k) => k), companionSlot(config)] : presentPlayers(config, duel.delver?.away);
   return party.flatMap((k) => {
     const f = duel.fighters[k];
-    return k === me || !f || f.team !== 0 || !inDuel(f) || f.death !== undefined ? [] : [{ fighter: k, team: f.team, position: { x: f.position.x, y: f.y, z: f.position.z }, facing: f.facing }];
+    return k === me || !f || f.team !== 0 || !inDuel(f) || f.death !== undefined ? [] : [{ fighter: k, team: f.team, position: { x: f.position.x, y: f.y, z: f.position.z }, facing: f.facing, hp: hpShare(f) }];
   });
 }
 
