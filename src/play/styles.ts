@@ -8,6 +8,7 @@ import { INVENTORY_CSS } from './inventoryScreen';
 import { MENU_CSS } from './menuStyles';
 import { PIXEL_CSS } from './pixelTheme';
 import { rarityCss } from '../render/rarityColours';
+import { cursor, CURSOR_CSS } from './cursors';
 
 const CSS = `
 .hud, .menu { position: fixed; inset: 0; color: #fff; }
@@ -94,7 +95,7 @@ const CSS = `
 .hud-build-item.carried i { width: 1.1rem; height: 1.1rem; }
 .hud-results-note { margin: 0.8rem 0 0; font-size: 1.17rem; opacity: 0.85; max-width: 18rem; }
 .hud-menu { pointer-events: auto; position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; opacity: 0.85; }
+  width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.85; }
 .hud-menu:hover { opacity: 1; }
 @media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats, .hud-dev { right: 3rem; } }
 .hud-crosshair { position: absolute; top: 50%; left: 50%; width: var(--px); height: var(--px); margin: calc(var(--px) * -0.5) 0 0 calc(var(--px) * -0.5); background: #fff; box-shadow: 0 0 0 var(--px) #000; }
@@ -166,6 +167,6 @@ export function ensurePlayStyles(): void {
   if (injected) return;
   injected = true;
   const style = document.createElement('style');
-  style.textContent = PIXEL_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + TROOP_CHOICE_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + RARITY_CSS;
+  style.textContent = PIXEL_CSS + CURSOR_CSS + CSS + MENU_CSS + FLOOR_MAP_CSS + INVENTORY_CSS + BATTLE_HUD_CSS + TROOP_CHOICE_CSS + PLAYER_TAGS_CSS + DAMAGE_NUMBERS_CSS + SPOTTED_MARKS_CSS + RARITY_CSS;
   document.head.append(style);
 }

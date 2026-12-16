@@ -10,6 +10,7 @@ import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking,
 import { LAVA_MAP_COLOUR } from '../render/delverLava';
 import { markLabel } from '../render/delverMapMarks';
 import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
+import { cursor } from './cursors';
 
 export const FLOOR_MAP_CSS = `
 /* z-index: over the HUD's buttons (menu, map, Items), so a tap anywhere closes it. The board's margin keeps the nodes off the title and hint. */
@@ -23,11 +24,11 @@ export const FLOOR_MAP_CSS = `
 .floor-map-board.delver { width: min(30rem, 88vw, 64vh); height: auto; aspect-ratio: 1; margin: 1.2rem 0; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; }
 .floor-map-board.delver canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .floor-map-hint { font-size: 1.2rem; opacity: 0.7; }
-.floor-map-board.picking { cursor: crosshair; }
+.floor-map-board.picking { ${cursor('target')} }
 .floor-map-status { font-size: 1.3rem; color: #e8c547; text-shadow: var(--px) var(--px) 0 #000; }
 .floor-map-status[hidden], .floor-map-types[hidden] { display: none; }
 .floor-map-types { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; max-width: min(46rem, 94vw); }
-.floor-map-type { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; font-size: 1.05rem; cursor: pointer; padding: 0.1rem 0.45rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
+.floor-map-type { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; font-size: 1.05rem; ${cursor('click')} padding: 0.1rem 0.45rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
 .floor-map-type b { font-weight: 400; opacity: 0.7; }
 .floor-map-type.chosen { border-color: #e8c547; color: #e8c547; }
 .floor-map-type.none { opacity: 0.45; }
@@ -35,7 +36,7 @@ export const FLOOR_MAP_CSS = `
 .floor-map-legend[hidden] { display: none; }
 .floor-map-legend span { display: inline-flex; align-items: center; gap: 0.2rem; }
 .floor-map-dot { display: inline-block; box-sizing: border-box; border: 2px solid; }
-.hud-map { pointer-events: auto; position: absolute; left: calc(50% + 2rem); bottom: max(0.8rem, env(safe-area-inset-bottom)); width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; opacity: 0.85; }
+.hud-map { pointer-events: auto; position: absolute; left: calc(50% + 2rem); bottom: max(0.8rem, env(safe-area-inset-bottom)); width: 2.4rem; height: 2.4rem; font-size: 1.4rem; color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.85; }
 .hud-map[hidden] { display: none; }
 @media (pointer: fine) { .hud-map { display: none; } }
 `;

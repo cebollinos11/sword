@@ -7,6 +7,7 @@
 
 import type { ThrowableLook } from '../tuning';
 import { throwableIcon } from './icons';
+import { cursor } from './cursors';
 
 /**
  * One card of the choice: its key, the value it asks for (Intent `troop`), its name, how many are left (none: dimmed), whether it is the one
@@ -38,7 +39,7 @@ export const TROOP_CHOICE_CSS = `
 .battle-troops[hidden] { display: none; }
 .battle-troops-title { font-size: 1.3rem; }
 .battle-troops-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; max-width: calc(100vw - 2rem); }
-.battle-troop { position: relative; width: 6.5rem; padding: 0.3rem 0.3rem 0.25rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
+.battle-troop { position: relative; width: 6.5rem; padding: 0.3rem 0.3rem 0.25rem; background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; ${cursor('click')} display: flex; flex-direction: column; align-items: center; gap: 0.15rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
 .battle-troop-pic { width: 100%; height: 7rem; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(ellipse at 50% 85%, #ffffff14, transparent 70%); }
 .battle-troop-pic img { max-width: 100%; max-height: 100%; image-rendering: pixelated; }
 .battle-troop-pic.any { align-items: center; font-family: var(--font-display); font-size: 3rem; opacity: 0.7; }
@@ -48,7 +49,7 @@ export const TROOP_CHOICE_CSS = `
 .battle-troop-throwable { display: inline-flex; width: 1.3rem; height: 1.3rem; }
 .battle-troop-throwable svg { width: 100%; height: 100%; }
 .battle-troop-hp { color: #e86a5a; }
-.battle-troops-pick { background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; font-size: 1.1rem; cursor: pointer; padding: 0.15rem 0.7rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
+.battle-troops-pick { background: var(--panel); border: calc(var(--px) * 2) solid #000; color: inherit; font: inherit; font-size: 1.1rem; ${cursor('click')} padding: 0.15rem 0.7rem; box-shadow: inset var(--px) var(--px) 0 var(--line); }
 .battle-troops-pick[hidden] { display: none; }
 .battle-troops-pick.chosen { color: #e8c547; }
 .battle-troops-pick.seen { color: #e86a5a; }
