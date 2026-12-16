@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { commonItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
-import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
+import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, poiseBroke, poiseGauge, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -202,6 +202,31 @@ describe('the Throwable pips under the HP bar (docs/plans/throwables.md, Stage 2
     expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, true))).toEqual([2, 4, 6]);
     expect([undefined, 'Throwing Spear', 'Fuma Shuriken'].map((k) => killDots(tuning, k, false))).toEqual([0, 0, 0]);
     expect(killDots(tuning, 'Boomerang', true)).toBe(0);
+  });
+});
+
+describe('the Poise pips under the HP bar (docs/plans/poise.md)', () => {
+  const tuning = loadTuningData();
+  const reset = secondsToTicks(tuning.fighter.poise!.resetSeconds);
+  const armour = { mods: { poise: 2 } } as const;
+  it('are none without armour', () => {
+    expect(poiseGauge(undefined, 0, tuning)).toBeNull();
+    expect(poiseGauge({ mods: undefined, poise: undefined } as never, 0, tuning)).toBeNull();
+  });
+  it('are full with no refill bar until a Hit is soaked', () => {
+    expect(poiseGauge(armour as never, 100, tuning)).toEqual({ max: 2, left: 2, refill: null });
+  });
+  it('lose one per soaked Hit, the refill bar filling over resetSeconds, then are full again', () => {
+    const hit = { ...armour, poise: { spent: 1, tick: 100 } } as never;
+    expect(poiseGauge(hit, 100, tuning)).toEqual({ max: 2, left: 1, refill: 0 });
+    expect(poiseGauge(hit, 100 + reset / 2, tuning)).toEqual({ max: 2, left: 1, refill: 0.5 });
+    expect(poiseGauge(hit, 100 + reset, tuning)).toEqual({ max: 2, left: 2, refill: null });
+  });
+  it('flash on a break of the local Fighter only', () => {
+    const e = (fighter: number, broken: boolean) => ({ type: 'Poise', fighter, point: { x: 0, y: 0, z: 0 }, left: 0, max: 2, broken }) as never;
+    expect(poiseBroke([e(0, true)], 0)).toBe(true);
+    expect(poiseBroke([e(0, false)], 0)).toBe(false);
+    expect(poiseBroke([e(1, true)], 0)).toBe(false);
   });
 });
 
