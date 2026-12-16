@@ -16,6 +16,7 @@ const WORDS: Readonly<Record<RelicEffect, (n: number) => string>> = {
   // Any Throwable's, not only the Throwing Daggers' (docs/plans/throwables.md, Decisions).
   daggerDamage: (n) => `${signed(n)} Throwable damage`,
   kickDamage: (n) => `${signed(n)} kick damage`,
+  kickPush: (n) => `${signed(n)} kick push`,
   walkSpeed: (n) => `${signed(n)} walk speed`,
   windUp: (n) => `${signed(n)} wind-up time`,
   maxHp: (n) => `+${Math.round(n * 100)}% max HP`,

@@ -321,12 +321,12 @@ describe('a Kick', () => {
   }
   const damageOf = (s: SimState): number => (s.events.find((e) => e.type === 'KickLanded') as { damage: number }).damage;
 
-  it('kickDamage multiplies a Knockdown\'s damage and leaves a Shove\'s alone', () => {
+  it('kickDamage multiplies a Knockdown\'s damage and a Shove\'s', () => {
     expect(damageOf(kicked(facing(), true))).toBe(kick.knockdownDamage);
     const strong = kicked(armed(facing(), 0, { kickDamage: 1.5 }), true);
     expect(damageOf(strong)).toBeCloseTo(kick.knockdownDamage * 1.5, 9);
     expect(strong.fighters[1]!.hp).toBeCloseTo(fighter.maxHp - kick.knockdownDamage * 1.5, 9);
-    expect(damageOf(kicked(armed(facing(), 0, { kickDamage: 1.5 }), false))).toBe(kick.shoveDamage);
+    expect(damageOf(kicked(armed(facing(), 0, { kickDamage: 1.5 }), false))).toBeCloseTo(kick.shoveDamage * 1.5, 9);
     expect(damageOf(kicked(armed(facing(), 1, { kickDamage: 1.5 }), true))).toBe(kick.knockdownDamage);
   });
 
@@ -334,6 +334,18 @@ describe('a Kick', () => {
     expect(damageOf(kicked(armed(facing(), 1, { damageTaken: 0.5 }), true))).toBeCloseTo(kick.knockdownDamage * 0.5, 9);
     expect(damageOf(kicked(armed(facing(), 1, { damageTaken: 0.5 }), false))).toBeCloseTo(kick.shoveDamage * 0.5, 9);
     expect(damageOf(kicked(armed(facing([0, 0]), 0, { kickDamage: 3 }), true))).toBe(0);
+  });
+
+  it('kickPush lengthens a Knockdown\'s and a Shove\'s Slide over the same Ticks, and only the kicker\'s own counts', () => {
+    const slideOf = (s: SimState) => s.fighters[1]!.slide!;
+    for (const moves of [true, false]) {
+      const plain = slideOf(kicked(facing(), moves));
+      const booted = slideOf(kicked(armed(facing(), 0, { kickPush: 2 }), moves));
+      expect(booted.ticks).toBe(plain.ticks);
+      expect(Math.hypot(booted.vx, booted.vz)).toBeCloseTo(Math.hypot(plain.vx, plain.vz) * 2, 9);
+      const worn = slideOf(kicked(armed(facing(), 1, { kickPush: 2 }), moves));
+      expect(Math.hypot(worn.vx, worn.vz)).toBeCloseTo(Math.hypot(plain.vx, plain.vz), 9);
+    }
   });
 
   it('healOnKill heals the kicker when its Kick fells', () => {

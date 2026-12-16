@@ -3,7 +3,7 @@
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
 import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
-import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects } from '../tuning/relics';
+import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
 
@@ -15,7 +15,8 @@ import { windUpTuning } from './tempo';
  * `dagger.damage × zone × thrower.daggerDamage × defender.damageTaken`, a Kick's Knockdown `knockdownDamage × kicker.kickDamage ×
  * defender.damageTaken`, max HP `base × (1 + maxHp)`, a Clear's heal `healOnClear × max HP` (HP never rises above max HP). Counts
  * (`daggers`) are whole because the Relic parser only lets a whole number in. Fall damage, Lava and Water are not Hits: no Mod
- * touches them. A Shove's damage is not a Knockdown's: `kickDamage` leaves it alone.
+ * touches them. A Shove's damage is `shoveDamage × kicker.kickDamage × defender.damageTaken`. A Kick's push (its Slide's length, Shove or
+ * Knockdown, over the same Ticks) is `kick.*Slide × kicker.kickPush`; a Chain Knockdown's is not.
  */
 
 /** One number per Relic effect: a multiplier is 1 when unchanged, an addition 0. */
@@ -24,17 +25,20 @@ export type Mods = Readonly<Record<RelicEffect, number>>;
 /** A pace Mod (`PACE_MODS`): `walkSpeed` or `windUp`. */
 export type PaceMod = (typeof PACE_MODS)[number];
 
-/**
- * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the pace Mods, and each pace Mod only while it is not 1
- * (`storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes and sends exactly the record it did before the pace
- * Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`.
- */
-export type StoredMods = Readonly<Omit<Mods, PaceMod> & Partial<Pick<Mods, PaceMod>>>;
+/** A sparse Mod (`SPARSE_MODS`): a pace Mod or `kickPush`. */
+export type SparseMod = (typeof SPARSE_MODS)[number];
 
-/** `mods` as stored: each pace Mod at 1 left out (a new object). */
+/**
+ * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the sparse Mods, and each sparse Mod only while it is not 1
+ * (`storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes and sends exactly the record it did before the sparse
+ * Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`, `kickPush` with `kickPushOf`.
+ */
+export type StoredMods = Readonly<Omit<Mods, SparseMod> & Partial<Pick<Mods, SparseMod>>>;
+
+/** `mods` as stored: each sparse Mod at 1 left out (a new object). */
 export function storedMods(mods: StoredMods): StoredMods {
   const out: Record<string, number> = { ...mods };
-  for (const key of PACE_MODS) if (out[key] === undefined || out[key] === 1) delete out[key];
+  for (const key of SPARSE_MODS) if (out[key] === undefined || out[key] === 1) delete out[key];
   return out as unknown as StoredMods;
 }
 
@@ -46,6 +50,7 @@ export const NO_MODS: Mods = Object.freeze({
   blockImpactTaken: 1,
   daggerDamage: 1,
   kickDamage: 1,
+  kickPush: 1,
   walkSpeed: 1,
   windUp: 1,
   maxHp: 0,
@@ -113,7 +118,10 @@ export const walkSpeedOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.wa
 /** The factor a Fighter's Attack Wind-up lasts (its `windUp` Mod; 1 without one), on top of its Weapon's own `tempo.windUp`. */
 export const windUpOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.windUp ?? 1;
 
-/** Whether `mods` change nothing (a pace Mod left out is 1). */
+/** The factor a Fighter's Kicks push by (its `kickPush` Mod; 1 without one): a Shove's and a Knockdown's Slide, over the same Ticks. */
+export const kickPushOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.kickPush ?? 1;
+
+/** Whether `mods` change nothing (a sparse Mod left out is 1). */
 export const isNoMods = (mods: StoredMods): boolean => RELIC_EFFECTS.every((key) => (mods[key] ?? NO_MODS[key]) === NO_MODS[key]);
 
 /**
