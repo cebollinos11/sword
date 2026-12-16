@@ -8,7 +8,7 @@
  *   - never mutate an input state
  * The purity test (purity.test.ts) enforces the first two mechanically.
  */
-export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
+export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, poiseOf, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
 export { addItem, areaSize, areaSlots, bagOnly, canChangeInventory, canUseConsumable, consumableOf, commonItem, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, wieldSlot, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
@@ -42,6 +42,7 @@ export type {
   SoldierRole,
   SheatheAction,
   Slide,
+  PoiseSpent,
   Slow,
   StaggerAction,
   StaggerCause,
@@ -52,8 +53,9 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, SheathedEvent, SimEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, SheathedEvent, SimEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
+export { armoured, poiseLeft } from './poise';
 export { CROUCHED } from './gait';
 export { arenaOf } from './arena';
 export { blockedAt, deadlyGround, groundBelow, onSurface, surfaceHeight, surfacesAt, wallCrossing, wallHit, type Ground } from './ground';

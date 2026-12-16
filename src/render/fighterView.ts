@@ -64,6 +64,8 @@ function boneRadius(a: JointName, b: JointName): number {
 const HIT_FLASH_COLOUR = new THREE.Color(1, 0.9, 0.78);
 /** The colour of a resisted Knockdown's flash (Buckler Rim's): gold. */
 const RESISTED_FLASH_COLOUR = new THREE.Color(1, 0.72, 0.12);
+/** The flash of a Hit armour's Poise soaked: cold steel-blue, so it reads apart from a Hit that Staggers. */
+const SOAK_FLASH_COLOUR = new THREE.Color(0.45, 0.7, 1.25);
 
 export class FighterView {
   readonly root = new THREE.Group();
@@ -301,8 +303,8 @@ export class FighterView {
    * drawn `look.offset` off its place (the shudder). Drawing only: it never moves the Fighter.
    */
   setStrike(look: StrikeLook): void {
-    const colour = look.gold ? RESISTED_FLASH_COLOUR : HIT_FLASH_COLOUR;
-    this.woundUniforms.uHitFlash.value.setRGB(colour.r * look.flash, colour.g * look.flash, colour.b * look.flash);
+    const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
+    this.woundUniforms.uHitFlash.value.setRGB(c.r * look.flash, c.g * look.flash, c.b * look.flash);
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
   }
 

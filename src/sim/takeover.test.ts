@@ -300,7 +300,7 @@ function tuningMods() {
  * on Tick `fallAt` (a lethal blow, written into the state), and again `fallAt2` if given. Records every Tick's state, events
  * and every Controller's memory.
  */
-function run(seed: number, fallAt: number, maxTicks = 9000) {
+function run(seed: number, fallAt: number, maxTicks = 20000) {
   const controllers = poolControllers(small, [createBattlePilot(small, 'Hard')]);
   let m = battle(seed);
   const states: MatchState[] = [m];

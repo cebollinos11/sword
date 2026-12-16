@@ -497,9 +497,11 @@ function troopsOf(count: number, given: readonly (DuelTroop | null | undefined)[
 function checkMods(mods: StoredMods, what: string): void {
   if (!MODS_KEYS.every((k) => Number.isFinite(mods[k]) || ((SPARSE_MODS as readonly string[]).includes(k) && mods[k] === undefined))) throw new RangeError(`${what} must name every Mod (${MODS_KEYS.join(', ')}; ${SPARSE_MODS.join(', ')} may be left out)`);
   for (const k of SPARSE_MODS) {
+    if (k === 'poise') continue;
     const chance = (RELIC_CHANCES as readonly string[]).includes(k);
     if (mods[k] !== undefined && !(chance ? mods[k]! >= 0 && mods[k]! <= 1 : mods[k]! > 0)) throw new RangeError(`${what}: ${k} must be ${chance ? 'from 0 to 1' : 'above 0'}, got ${mods[k]}`);
   }
+  if (mods.poise !== undefined && !(Number.isInteger(mods.poise) && mods.poise >= 0)) throw new RangeError(`${what}: poise must be a whole number, at least 0, got ${mods.poise}`);
 }
 
 /**
