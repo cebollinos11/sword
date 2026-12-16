@@ -16,6 +16,7 @@ import type { FighterState, InventoryPlace, InventoryRef, InventoryTarget } from
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
 import { canPlace, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { cursor } from './cursors';
 
 /** How far (px) the mouse moves with its button down before a press becomes a drag. */
 const DRAG_PX = 4;
@@ -28,7 +29,7 @@ export type InventoryTab = 'items' | 'upgrades';
 /** The screen's styles (added with the HUD's, `ensurePlayStyles`). */
 export const INVENTORY_CSS = `
 .inv-toggle { display: none; pointer-events: auto; position: absolute; right: calc(50% + 1.6rem); bottom: max(0.8rem, env(safe-area-inset-bottom));
-  height: 2.4rem; padding: 0 0.8rem; font: 1.3rem var(--font-body); color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; opacity: 0.85; }
+  height: 2.4rem; padding: 0 0.8rem; font: 1.3rem var(--font-body); color: #fff; background: var(--panel-2); border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.85; }
 @media (pointer: coarse) { .inv-toggle { display: block; } }
 .inv-screen { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center; background: #0d0a14e0; }
 .inv-screen[hidden] { display: none; }
@@ -36,7 +37,7 @@ export const INVENTORY_CSS = `
   border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2), calc(var(--px) * 3) calc(var(--px) * 3) 0 #000; font: 1.3rem/1.15 var(--font-body); }
 .inv-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .inv-title { margin: 0; font-family: var(--font-display); font-size: 0.9rem; text-transform: uppercase; color: var(--gold-2); }
-.inv-close { min-width: 2.4rem; height: 2.4rem; font-size: 1.3rem; color: #fff; background: var(--panel-2); border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; }
+.inv-close { min-width: 2.4rem; height: 2.4rem; font-size: 1.3rem; color: #fff; background: var(--panel-2); border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} }
 .inv-status { min-height: 1.3rem; margin: 0.3rem 0; color: #ffb060; font-weight: 700; }
 .inv-section { margin: 0.5rem 0 0.25rem; font-family: var(--font-display); font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .inv-body { display: flex; gap: 1.2rem; align-items: flex-start; }
@@ -49,7 +50,7 @@ export const INVENTORY_CSS = `
 .inv-caption .inv-hand { color: #ffd56a; }
 .inv-slot { box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
   width: 5.8rem; height: 5.8rem; padding: 0.25rem; border: calc(var(--px) * 2) solid #000; background: #0d0a14; box-shadow: inset var(--px) var(--px) 0 var(--line-2); user-select: none; }
-.inv-slot.filled { background: var(--panel-2); cursor: grab; }
+.inv-slot.filled { background: var(--panel-2); ${cursor('grab')} }
 .inv-slot.marked { border-color: #ffd56a; }
 .inv-slot .inv-icon { width: 2.4rem; height: 2.4rem; pointer-events: none; }
 .inv-slot .inv-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.05; pointer-events: none; }
@@ -62,6 +63,10 @@ export const INVENTORY_CSS = `
 .inv-screen.dragging .no-drop { opacity: 0.3; }
 .inv-screen.dragging .can-drop { border-color: #8fe07a; border-style: solid; opacity: 1; }
 .inv-screen.dragging .can-drop.hover { background: #2f5a2a; }
+/* Carrying an item: the fist everywhere, the red sign where it can't go, the fist and cross over the Destroy bin it may go to. */
+.inv-screen.dragging, .inv-screen.dragging * { ${cursor('drag', true)} }
+.inv-screen.dragging .no-drop, .inv-screen.dragging .no-drop * { ${cursor('no', true)} }
+.inv-screen.dragging .inv-bin[data-bin='destroy'].can-drop, .inv-screen.dragging .inv-bin[data-bin='destroy'].can-drop * { ${cursor('destroy', true)} }
 .inv-slot.source { opacity: 0.35; }
 .inv-ghost { position: fixed; z-index: 30; width: 3rem; height: 3rem; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(0 0.2rem 0.2rem #000); }
 .inv-tip { position: fixed; z-index: 31; max-width: 22rem; padding: 0.45rem 0.6rem; pointer-events: none; background: var(--panel); color: #fff; font: 1.15rem/1.2 var(--font-body);
@@ -80,7 +85,7 @@ export const INVENTORY_CSS = `
 .inv-help { margin: 0.6rem 0 0; font-size: 1.05rem; opacity: 0.6; }
 .inv-panel { overscroll-behavior: contain; touch-action: pan-y; }
 .inv-tabs { display: flex; gap: 0.3rem; margin-top: 0.4rem; }
-.inv-tab { flex: 1; height: 2.4rem; font: 1.2rem var(--font-body); color: #fff; background: #0d0a14; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); cursor: pointer; opacity: 0.7; }
+.inv-tab { flex: 1; height: 2.4rem; font: 1.2rem var(--font-body); color: #fff; background: #0d0a14; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2); ${cursor('click')} opacity: 0.7; }
 .inv-tab[aria-selected="true"] { background: var(--panel-2); color: var(--gold-2); opacity: 1; }
 .inv-xp { margin: 0.4rem 0 0.2rem; font-size: 1.5rem; color: var(--gold-2); font-variant-numeric: tabular-nums; }
 .inv-upgrades { display: flex; flex-direction: column; gap: 0.4rem; }
@@ -89,8 +94,8 @@ export const INVENTORY_CSS = `
 .inv-upgrade .inv-text { flex: 1; }
 .inv-rank { margin-left: 0.5rem; color: #ffd56a; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .inv-next { font-size: 1.1rem; }
-.inv-buy { flex: none; min-width: 5.6rem; min-height: 2.6rem; padding: 0.2rem 0.5rem; font: 1.15rem var(--font-body); color: #fff; background: #2f5a2a; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 #fff3; cursor: pointer; }
-.inv-buy:disabled { cursor: not-allowed; background: #0d0a14; opacity: 0.55; }
+.inv-buy { flex: none; min-width: 5.6rem; min-height: 2.6rem; padding: 0.2rem 0.5rem; font: 1.15rem var(--font-body); color: #fff; background: #2f5a2a; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 #fff3; ${cursor('click')} }
+.inv-buy:disabled { ${cursor('no')} background: #0d0a14; opacity: 0.55; }
 .inv-buy small { display: block; font-size: 0.95rem; opacity: 0.85; }
 /* A landscape phone is about 390 px high: a denser panel that fits (three columns, no help line), and it still scrolls if it must. */
 @media (max-height: 480px) {

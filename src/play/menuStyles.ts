@@ -1,3 +1,5 @@
+import { cursor } from './cursors';
+
 /** The menus' styles (title screen, cards, Lobby), drawn over the live 3D scene. Injected with the HUD's by `ensurePlayStyles`. */
 export const MENU_CSS = `
 .menu { --display: var(--font-display);
@@ -11,8 +13,8 @@ export const MENU_CSS = `
 .menu-frame { width: 100%; max-height: 100%; display: flex; justify-content: center; }
 .menu-frame.menu-screen-title { height: 100%; justify-content: flex-start; }
 .menu button, .menu input, .menu select { font: inherit; color: inherit; touch-action: manipulation; }
-.menu button { cursor: pointer; }
-.menu button:disabled { cursor: default; }
+.menu button { ${cursor('click')} }
+.menu button:disabled { ${cursor('no')} }
 .menu :focus-visible { outline: var(--px) solid var(--gold-2); outline-offset: var(--px); }
 
 /* Buttons */
@@ -37,12 +39,12 @@ export const MENU_CSS = `
 .title-hero::before { content: ''; display: block; width: 4.2rem; height: calc(var(--px) * 2); margin-bottom: 1.1rem; background: var(--gold); box-shadow: var(--px) var(--px) 0 #000; }
 .tagline { margin: 0.9rem 0 1.8rem; color: var(--muted); font-size: 1.4rem; letter-spacing: 0.05em; }
 .title-nav { display: flex; flex-direction: column; gap: 0.3rem; }
-.nav-item { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 0.1rem; padding: 0.55rem 1rem 0.55rem 2rem; position: relative; }
+.nav-item { all: unset; box-sizing: border-box; ${cursor('click')} display: flex; flex-direction: column; gap: 0.1rem; padding: 0.55rem 1rem 0.55rem 2rem; position: relative; }
 .nav-item:hover, .nav-item:focus-visible { background: var(--panel-2); box-shadow: inset var(--px) var(--px) 0 var(--line-2), inset calc(var(--px) * -1) calc(var(--px) * -1) 0 var(--ink); }
 .nav-item:hover::before, .nav-item:focus-visible::before { content: ''; position: absolute; left: 0.7rem; top: 50%; margin-top: calc(var(--px) * -2); border: calc(var(--px) * 2) solid transparent; border-left-color: var(--gold-2); border-right-width: 0; }
 .nav-label { font-family: var(--font-display); font-size: 1rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .nav-hint { font-size: 1.1rem; color: var(--muted); }
-.nav-item.sens { cursor: default; }
+.nav-item.sens { ${cursor('pointer')} }
 .nav-item.sens:hover { transform: none; }
 .sens-slider { width: 100%; accent-color: var(--gold); }
 .nav-item.primary .nav-label { color: var(--gold-2); }
@@ -89,7 +91,7 @@ export const MENU_CSS = `
 .join-form { display: flex; gap: 0.5rem; }
 .join-form .cta { padding: 0.6rem 1.1rem; }
 .code-input { font-family: var(--font-body); letter-spacing: 0.08em; }
-.advanced summary { cursor: pointer; color: var(--muted); font-size: 1.15rem; margin-bottom: 0.4rem; }
+.advanced summary { ${cursor('click')} color: var(--muted); font-size: 1.15rem; margin-bottom: 0.4rem; }
 .spinner { width: 2rem; height: 2rem; border: calc(var(--px) * 2) solid var(--line); border-top-color: var(--gold); animation: menu-spin 0.8s steps(4) infinite; margin: 0.6rem; }
 @keyframes menu-spin { to { transform: rotate(360deg); } }
 .room-code { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; letter-spacing: 0.2em; color: var(--gold-2); }
@@ -146,7 +148,7 @@ export const MENU_CSS = `
 .lb-look .body-name { display: none; }
 .lb-look .lb-row { gap: 0.4rem; margin: 0.2rem 0; }
 .lb-look .lb-row .field-label { min-width: 3.4rem; }
-.lb-hero-pickable { cursor: pointer; }
+.lb-hero-pickable { ${cursor('click')} }
 .lb-hero-pickable:hover { border-color: var(--line-2); }
 .lb-weapons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.3rem; }
 .lb-weapon { height: 4rem; padding: 0.1rem; border: var(--px) solid var(--panel-2); background: var(--panel); }
@@ -199,7 +201,7 @@ export const MENU_CSS = `
 .lb-ready.is-ready { color: #8fe0ad; }
 /* More options */
 .lb-more { border-top: var(--px) solid var(--line); padding-top: 0.6rem; }
-.lb-more summary { cursor: pointer; display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; color: var(--muted); font-size: 1.2rem; list-style: none; }
+.lb-more summary { ${cursor('click')} display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; color: var(--muted); font-size: 1.2rem; list-style: none; }
 .lb-more summary::-webkit-details-marker { display: none; }
 .lb-more summary::before { content: '▸'; }
 .lb-more[open] summary::before { content: '▾'; }
