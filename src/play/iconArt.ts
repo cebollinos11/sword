@@ -385,9 +385,25 @@ const DIAG = -45;
 
 export const WEAPON_ART: Readonly<Record<string, () => Uint8Array>> = {
   'Arming Sword': draw((c) => sword(c, { at: [10, 54], deg: DIAG, guard: 16, tip: 63, half: 4, halfTip: 3.2, guardHalf: 10, pommel: 3.8, wrap: true })),
-  Longsword: draw((c) =>
-    sword(c, { at: [7, 57], deg: DIAG, guard: 22, tip: 71, half: 4.8, halfTip: 3.8, guardHalf: 13, guardThick: 4, pommel: 4.2, wrap: true, gripMat: WOOD }),
-  ),
+  // A two-hander seen close up at its hilt, the blade running off the icon: a long wrapped grip, a wheel pommel, and a wide
+  // crossguard with drooping quillons and a ricasso over the blade's root.
+  Longsword: draw((c) => {
+    const f = frame(9, 55, DIAG);
+    c.part(seg(f(3, 0), f(26, 0), 3.4), LEATHER, { shade: 'round', depth: 3 });
+    for (let u = 6; u < 25; u += 3.2) c.line(f(u, -3.4), f(u + 1.6, 3.4), W[0]);
+    c.part(circle(...f(0, 0), 6.2), GOLD, { shade: 'round', depth: 5 });
+    c.part(circle(...f(0, 0), 3), GOLD, { shade: 'flat', tone: -1 });
+    c.part(circle(...f(-1, -1), 1.3), GOLD, { shade: 'flat', tone: 2, outline: false });
+    blade(c, f, [[29, -6.8], [80, -6.8], [80, 6.8], [29, 6.8]], 40, 80);
+    // The ricasso: a blunt, square-shouldered root of the blade above the guard.
+    c.part(fpoly(f, [[29, -4.4], [37, -4.4], [39, -6.8], [39, 6.8], [37, 4.4], [29, 4.4]]), STEEL, { depth: 1.5, tone: -1 });
+    // The crossguard: a straight bar ending in quillons bent towards the blade, each tipped with a knob.
+    c.part(union(bend(f(27, -3), f(27, -16), f(32, -22), 2.6, 2), bend(f(27, 3), f(27, 16), f(32, 22), 2.6, 2)), GOLD, { shade: 'round', depth: 2 });
+    c.part(circle(...f(32.5, -22.5), 2.8), GOLD, { shade: 'round' });
+    c.part(circle(...f(32.5, 22.5), 2.8), GOLD, { shade: 'round' });
+    c.part(fpoly(f, [[24, -5], [32, -5], [32, 5], [24, 5]]), GOLD, { depth: 1.5, tone: -1 });
+    c.part(circle(...f(28, 0), 2), RED, { shade: 'round', outline: true, tone: 1 });
+  }),
   Halberd: draw((c) => {
     const f = frame(6, 58, DIAG);
     c.part(seg(f(0, 0), f(58, 0), 2.2), WOOD, { shade: 'round', depth: 2.5 });
@@ -422,16 +438,37 @@ export const WEAPON_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.dot(43, 13, S[4]);
     c.dot(42, 14, S[4]);
   }),
+  // A curved dagger: a blade sweeping up to a hooked point, on an ivory grip banded in gold, a flared cup for a guard and a
+  // crescent pommel. No crossguard, so it reads apart from the swords.
   Dagger: draw((c) => {
-    const f = frame(9, 55, DIAG);
-    c.part(seg(f(1, 0), f(15, 0), 2.4), LEATHER, { shade: 'round' });
-    for (let u = 3; u < 14; u += 3) c.line(f(u, -2.4), f(u + 1, 2.4), W[0]);
-    c.part(circle(...f(0, 0), 4), IRON, { shade: 'round', depth: 3 });
-    // A broad blade that swells and sweeps to a curved point.
-    blade(c, f, [[17, -5], [36, -6.4], [50, -5], [64, 1], [48, 5.6], [17, 5]], 19, 46);
-    c.part(fpoly(f, [[14, -11], [18, -10], [18, 10], [14, 11]]), IRON, { depth: 1.2 });
-    c.part(circle(...f(16, -11), 2.4), GOLD, { shade: 'round' });
-    c.part(circle(...f(16, 11), 2.4), GOLD, { shade: 'round' });
+    const f = frame(12, 54, -38);
+    // A grip that hooks back at its end, like a bird's head, capped in gold.
+    c.part(union(seg(f(6, 0), f(18, 0), 3.2), bend(f(7, 0), f(1, 0), f(-1, 6), 3.2, 2.6)), BONE, { shade: 'round', depth: 3 });
+    for (const u of [10, 14]) c.part(fpoly(f, [[u, -3.6], [u + 1.6, -3.6], [u + 1.6, 3.6], [u, 3.6]]), GOLD, { shade: 'flat', tone: 1 });
+    c.part(circle(...f(-1, 6.5), 3), GOLD, { shade: 'round' });
+    c.part(circle(...f(4, -1), 1.6), RED, { shade: 'flat', tone: 1 });
+    // The blade, from its root along a curve bending to the light side.
+    const len = 46;
+    const bendBy = 15;
+    const mid = (t: number) => -bendBy * t * t;
+    const half = (t: number) => 6 * (1 - t ** 1.7) + 0.3;
+    const top: Pt[] = [];
+    const bot: Pt[] = [];
+    const ridge: Pt[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      const u = 20 + t * len;
+      top.push(f(u, mid(t) - half(t) * 1.15));
+      bot.push(f(u, mid(t) + half(t) * 0.85));
+      ridge.push(f(u, mid(t) - half(t) * 0.15));
+    }
+    const whole = poly([...top, ...bot.reverse()]);
+    c.part(whole, STEEL, { shade: 'flat', tone: -1 });
+    c.part(meet(whole, poly([...top, ...[...ridge].reverse()])), STEEL, { shade: 'flat', tone: 1, outline: false });
+    for (let i = 0; i < top.length - 1; i++) c.line(top[i]!, top[i + 1]!, S[4]);
+    for (let i = 1; i < 13; i++) c.line(ridge[i]!, ridge[i + 1]!, S[0]);
+    // The guard: a flared gold cup the blade rises from.
+    c.part(fpoly(f, [[16, -5], [20, -8], [23, -7.5], [21, 0], [23, 7], [20, 7.5], [16, 5]]), GOLD, { depth: 1.5 });
   }),
   Quarterstaff: draw((c) => {
     const f = frame(6, 58, DIAG);
