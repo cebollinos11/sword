@@ -16,6 +16,15 @@ const CSS = `
 .hud-delver-map { position: absolute; right: 0.6rem; top: 3rem; overflow: hidden; border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; pointer-events: none; }
 .hud-delver-map[hidden] { display: none; }
 @media (max-width: 640px) { .hud-delver-map canvas { width: 100px !important; height: 100px !important; } }
+.hud-belt { position: absolute; left: max(0.6rem, env(safe-area-inset-left)); bottom: max(0.8rem, env(safe-area-inset-bottom)); display: flex; gap: 0.35rem; pointer-events: none; }
+.hud-belt[hidden] { display: none; }
+.hud-belt-slot { position: relative; width: 2.6rem; height: 2.6rem; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; }
+.hud-belt-slot.rarity-rare { box-shadow: 0 0 0 var(--px) var(--rarity-rare); }
+.hud-belt-slot.rarity-legendary { box-shadow: 0 0 0 var(--px) var(--rarity-legendary); }
+.hud-belt-slot i { display: block; width: 2rem; height: 2rem; }
+.hud-belt-slot i svg { width: 100%; height: 100%; }
+.hud-belt-key { position: absolute; left: 0.1rem; top: -0.1rem; font-size: 0.95rem; line-height: 1; color: #fff; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) calc(var(--px) * -1) 0 #000; }
+.hud-cinematic .hud-belt { display: none; }
 .hud-stats { position: absolute; top: 0.3rem; right: 0.5rem; font-size: 0.85rem; opacity: 0.7; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; }
 .hud-dev { position: absolute; top: 1.5rem; right: 0.5rem; font-size: 0.8rem; opacity: 0.8; text-shadow: var(--px) var(--px) 0 #000; font-variant-numeric: tabular-nums; white-space: pre; text-align: right; }
 .hud-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.6rem; }
