@@ -220,6 +220,18 @@ export interface ItemDestroyedEvent {
   readonly xp: number;
 }
 
+/**
+ * Player Fighter `fighter` combined two copies of `item` (Intent `combine`), standing at `at`: `result` is the one Item a Rarity higher it holds now,
+ * or null when the combine failed and both were lost (`dungeon.loot.rarity.combineFail`).
+ */
+export interface ItemCombinedEvent {
+  readonly type: 'ItemCombined';
+  readonly fighter: number;
+  readonly item: Item;
+  readonly result: Item | null;
+  readonly at: { readonly x: number; readonly y: number; readonly z: number };
+}
+
 /** Player Fighter `fighter` took up pickup `id` (of `delver.pickups`): the Weapon or Relic Item `item` is in its inventory now. */
 export interface ItemTakenEvent extends Dropped {
   readonly type: 'ItemTaken';
@@ -308,6 +320,7 @@ export type MatchEvent =
   | RestedEvent
   | ItemDroppedEvent
   | ItemDestroyedEvent
+  | ItemCombinedEvent
   | ItemTakenEvent
   | ItemUsedEvent
   | StairsTakenEvent

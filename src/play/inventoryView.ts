@@ -3,11 +3,11 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), the Fighter's resulting numbers, and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, buyRefusal, canChangeInventory, canUseConsumable, inDuel, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type FighterState, type InventoryPlace, type InventoryRef, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, inDuel, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
-import { RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
+import { raiseRarity, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
 import { consumableWords, relicWords, sightWords } from './loot';
 import { daggerCapacity } from './runBuilds';
@@ -271,6 +271,52 @@ export function canPlace(
   if (!bagOnly(place) && inventoryLock(fighter, delver) !== null) return false;
   return placeItem(inv, place, slotSizes(tuning, inv), (name) => itemKind(tuning, name)) !== null;
 }
+
+/** Each combine refusal (`combineRefusal`) in words, for the Combine slot. */
+const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
+  slot: 'Put two identical items here',
+  different: 'The two items differ',
+  consumable: "Consumables can't be combined",
+  equippedWeapon: 'Unequip the Weapon first',
+  legendary: 'Already Legendary',
+};
+
+/**
+ * Why the Simulation would not combine the Items in `combine`'s slots now (Intent `combine`), or null when it would: the same rule as `useCombine`
+ * (while Exploring, `canChangeInventory`, then `combineRefusal`). The Fighter's lock comes first, as a player would clear it first.
+ */
+export function combineLock(
+  fighter: FighterState | undefined,
+  tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>,
+  delver: DelverContext | undefined,
+  combine: InventoryCombine,
+): string | null {
+  const inv = fighter?.inventory;
+  if (!fighter || !inv) return 'No inventory';
+  const why = combineRefusal(inv, combine, slotSizes(tuning, inv), (name) => itemKind(tuning, name));
+  // A combine not yet put together says so before anything else.
+  if (why === 'slot') return COMBINE_WORDS.slot;
+  const lock = inventoryLock(fighter, delver);
+  if (lock !== null) return lock;
+  return why === null ? null : COMBINE_WORDS[why];
+}
+
+/**
+ * Whether the item in `ref` may be put in a Combine slot, beside the item in `other` (null: the other Combine slot is empty): it holds a Weapon, Relic or
+ * Throwable that is not Legendary and not in a Weapon slot, and is identical to the other's (and not the same slot). Not whether the Fighter may act now:
+ * the Combine button says that (`combineLock`).
+ */
+export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, ref: InventoryRef, other: InventoryRef | null): boolean {
+  const inv = fighter?.inventory;
+  const item = inv && itemAt(inv, ref);
+  if (!inv || !item || ref.kind === 'weapon' || item.rarity === 'Legendary' || itemKind(tuning, item.name) === 'consumable') return false;
+  if (!other) return true;
+  const twin = itemAt(inv, other);
+  return !(other.kind === ref.kind && other.slot === ref.slot) && twin !== null && twin.name === item.name && twin.rarity === item.rarity;
+}
+
+/** The Rarity a combine of two `rarity` Items makes. */
+export const combinedRarity = (rarity: Rarity): Rarity => raiseRarity(rarity, 1);
 
 /** One row of the Upgrades tab (docs/plans/delver-xp.md, How it works 6). */
 export interface UpgradeView {

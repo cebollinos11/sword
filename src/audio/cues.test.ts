@@ -181,6 +181,10 @@ describe('Match sounds', () => {
   it('a Duel starting and a Match won sound', () => {
     expect(matchCues([{ type: 'DuelStart', duelNumber: 2 }])).toEqual([{ sound: 'DuelStart', duelNumber: 2 }]);
     expect(matchCues([{ type: 'MatchEnd', winner: 1, score: [0, 2] }])).toEqual([{ sound: 'MatchEnd', winner: 1 }]);
+    const at = { x: 1, y: 0, z: 2 };
+    const item = { name: 'Whetstone', rarity: 'Common' } as const;
+    expect(matchCues([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', rarity: 'Rare' }, at }])).toEqual([{ sound: 'Forge', failed: false, at }]);
+    expect(matchCues([{ type: 'ItemCombined', fighter: 0, item, result: null, at }])).toEqual([{ sound: 'Forge', failed: true, at }]);
   });
 });
 

@@ -576,6 +576,24 @@ describe('the Inventory of a Delver Run', { timeout: 60_000 }, () => {
     expect(r.duel.fighters[0]!.inventory!.relics.map((r) => r!.name)).toEqual([relics[0], relics[1]]);
   });
 
+  it('combines two identical Relics a Rarity higher, or loses both by combineFail, rolled the same on every peer', () => {
+    const twins = put(delver({ relics: ['Whetstone', 'Whetstone'] }), 0, off.x, off.z);
+    const combine = { combine: { a: { kind: 'relic' as const, slot: 0 }, b: { kind: 'relic' as const, slot: 1 } } };
+    const withFail = (combineFail: number): TuningData => ({ ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, rarity: { ...tuning.dungeon.loot.rarity, combineFail } } } });
+    const step = (t: TuningData) => stepMatch(twins, twins.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && combine) })), t);
+    const made = step(withFail(0));
+    expect(made.duel.fighters[0]!.inventory!.relics).toEqual([{ name: 'Whetstone', rarity: 'Rare' }]);
+    expect(made.events).toContainEqual({ type: 'ItemCombined', fighter: 0, item: commonItem('Whetstone'), result: { name: 'Whetstone', rarity: 'Rare' }, at: { x: off.x, y: 0, z: off.z } });
+    const lost = step(withFail(100));
+    expect(lost.duel.fighters[0]!.inventory!.relics).toEqual([]);
+    expect(lost.events).toContainEqual(expect.objectContaining({ type: 'ItemCombined', fighter: 0, result: null }));
+    // The roll is a pure pick: the same Tick gives the same outcome twice.
+    expect(hashValue(step(tuning))).toBe(hashValue(step(tuning)));
+    // Refused while Descending, as every inventory change is.
+    const d: MatchState = { ...twins, delver: { ...twins.delver!, phase: 'Descending' }, nextDuelTick: twins.tick + 50 };
+    expect(tick(d, { 0: combine }).duel.fighters[0]!.inventory!.relics).toHaveLength(2);
+  });
+
   it('takes a pickup anywhere, with no fire near', () => {
     const lying = { id: 0, kind: 'relic' as const, item: commonItem(relics[1]!), owner: null, at: { x: off.x, y: 0, z: off.z }, taken: false };
     const r = tick(put({ ...m, delver: { ...m.delver!, pickups: [lying] } }, 0, off.x, off.z));

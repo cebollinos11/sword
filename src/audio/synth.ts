@@ -330,6 +330,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.fanfare(ENDING_DELAY);
       case 'Takeover':
         return this.takeover(cue.seconds);
+      case 'Forge':
+        return this.forge(cue.failed);
       case 'CrowdBlow':
         return this.hit({ sound: 'Hit', defender: -1, zone: 'torso', strength: 0.4, by: 'Edge' });
       case 'CrowdFall':
@@ -1135,6 +1137,24 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'bandpass', freq: 750, q: 3, dur: 0.06, peak: 0.6, attack: 0.001 });
     // The dagger quivering where it stuck.
     this.ring(out, { base: cue.surface === 'metal' ? 1400 : 520, partials: STEEL.slice(0, 2), peak: 0.06, decay: 0.3 });
+  }
+
+  /** Two items combined: a hammer on an anvil, then a shimmer rising (made) or a crack and a falling thud (both lost). */
+  private forge(failed: boolean): void {
+    const out = this.bus(0.35, 0.85);
+    // The hammer's strike: a bright knock and a short anvil ring.
+    this.hiss(out, { filter: 'highpass', freq: 2500, q: 0.7, dur: 0.03, peak: 0.7, attack: 0.001 });
+    this.ring(out, { base: 1250 * vary(0.04), partials: STEEL.slice(0, 3), peak: 0.16, decay: 0.6 });
+    this.tone(out, { freq: 190, to: 90, dur: 0.12, peak: 0.5 });
+    if (failed) {
+      // Cracking apart: a dry burst of noise falling in pitch, then a dull thud.
+      this.hiss(out, { filter: 'bandpass', freq: 2400, to: 500, q: 1.5, at: 0.18, dur: 0.28, peak: 0.6, attack: 0.002, flutter: 30 });
+      this.tone(out, { freq: 120, to: 45, at: 0.34, dur: 0.3, peak: 0.6, attack: 0.004 });
+      return;
+    }
+    // Made: three rising notes of steel, and a shimmer under them.
+    for (const [i, base] of [1568, 1976, 2349].entries()) this.ring(out, { base, partials: STEEL.slice(0, 2), at: 0.2 + i * 0.09, peak: 0.07, decay: 0.7, attack: 0.005 });
+    this.hiss(out, { filter: 'bandpass', freq: 4000, to: 9000, q: 4, at: 0.2, dur: 0.45, peak: 0.2, attack: 0.15 });
   }
 
   // --- The Match ----------------------------------------------------------------------------

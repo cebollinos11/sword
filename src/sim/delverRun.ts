@@ -24,9 +24,10 @@ import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
 import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
+import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useCombine, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { daggerCapacity, NO_MODS, setMods } from './mods';
@@ -770,7 +771,10 @@ function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   events.push({ type: 'PrisonerFreed', fighter: slot, troop, at });
 }
 
-/** The party's items: the Inventory's wields, moves, drops and destroys, the Upgrades bought, the Consumables used, then the pickups taken. */
+/** `runPick` salt of a combine's roll (plus the Fighter's index): above every other pick's. */
+const COMBINE_SALT = 1000;
+
+/** The party's items: the Inventory's wields, moves, drops and destroys, the combines, the Upgrades bought, the Consumables used, then the pickups taken. */
 function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   const { intents, tuning, config, events } = s;
   // The Inventory: a Player's Fighter changes what it holds anywhere on the Floor, in a fight too (refused mid-Action); what it drops is the pickups'.
@@ -785,6 +789,19 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
         s.next = placeDrop(s.next, drop);
         events.push({ type: 'ItemDropped', ...drop });
       }
+      return used.fighter;
+    }),
+  };
+  // The combines: two identical Items become one a Rarity higher, or both are lost by `combineFail`, rolled from the Run seed, Floor, Tick and Fighter.
+  const fail = t.dungeon.loot.rarity.combineFail;
+  s.duel = {
+    ...s.duel,
+    fighters: s.duel.fighters.map((f, i) => {
+      const combine = intents[i]?.combine;
+      if (!f.inventory || !combine) return f;
+      const failed = runPick(runSeed(config.arena), s.next.floor, s.tick, COMBINE_SALT + i, 100) < fail;
+      const used = useCombine(f, combine, t, failed);
+      if (used.combined) events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at: { x: f.position.x, y: f.y, z: f.position.z } });
       return used.fighter;
     }),
   };

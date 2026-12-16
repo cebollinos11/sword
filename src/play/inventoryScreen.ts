@@ -11,11 +11,14 @@
  * `data-name`), `.inv-bin` the Drop and Destroy slots (`data-bin`), `.inv-tip` the hover tooltip and `.inv-ghost` the item under the cursor in a drag.
  * The Upgrades tab (docs/plans/delver-xp.md): `.inv-tab` the two tabs (`data-tab` `items` or `upgrades`, the shown one `aria-selected`), `.inv-xp` the XP
  * balance, `.inv-upgrade` each row with `data-upgrade` (its index), and in it `.inv-buy`, which hands the index to `onBuy` (the Local Controller's `buy`).
+ * The Combine slot: `.inv-combine`, its two `.inv-cslot` (`data-combine` 0 and 1, `.filled` when an item is put there), `.inv-combine-go` the button, which
+ * hands the two slots to `onCombine` (the Local Controller's `combine`), and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
+ * own slot (marked `.staged`); a click on a filled Combine slot empties it.
  */
-import type { FighterState, InventoryPlace, InventoryRef, InventoryTarget } from '../sim';
+import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget } from '../sim';
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
-import { canPlace, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlace, canStageCombine, combinedRarity, combineLock, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { cursor } from './cursors';
 
 /** How far (px) the mouse moves with its button down before a press becomes a drag. */
@@ -59,6 +62,17 @@ export const INVENTORY_CSS = `
 .inv-bin { box-sizing: border-box; flex: 1; height: 3.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; border: calc(var(--px) * 2) dashed var(--line); font-size: 1.15rem; opacity: 0.75; user-select: none; }
 .inv-bin small { font-size: 0.95rem; opacity: 0.8; }
 .inv-bin[data-bin="destroy"] { color: #ff9a8a; }
+.inv-combine { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; padding: 0.4rem; border: calc(var(--px) * 2) dashed var(--line); }
+.inv-combine .inv-plus { font-size: 1.6rem; opacity: 0.7; }
+.inv-cslot { box-sizing: border-box; flex: none; width: 3.8rem; height: 3.8rem; display: flex; align-items: center; justify-content: center; border: calc(var(--px) * 2) solid #000; background: #0d0a14; user-select: none; }
+.inv-cslot.filled { background: var(--panel-2); ${cursor('click')} }
+.inv-cslot .inv-icon { pointer-events: none; }
+.inv-combine-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.inv-combine-go { min-height: 2.4rem; padding: 0.2rem 0.5rem; font: 1.15rem var(--font-body); color: #fff; background: #5a4a1a; border: var(--px) solid #000; box-shadow: inset var(--px) var(--px) 0 #fff3; ${cursor('click')} }
+.inv-combine-go:disabled { ${cursor('no')} background: #0d0a14; opacity: 0.55; }
+.inv-combine-why { font-size: 0.95rem; color: #ffb060; min-height: 1rem; }
+.inv-combine-why.risk { color: var(--muted); }
+.inv-slot.staged { border-color: #ffd56a; border-style: dashed; }
 .inv-screen.dragging .inv-slot, .inv-screen.dragging .inv-bin { transition: opacity 80ms; }
 .inv-screen.dragging .no-drop { opacity: 0.3; }
 .inv-screen.dragging .can-drop { border-color: #8fe07a; border-style: solid; opacity: 1; }
@@ -141,16 +155,20 @@ export class InventoryScreen {
   private hovered: string | null = null;
   /** A press on an item that may become a drag, then the drag: its slot, its item, where the press was, and the item drawn under the cursor. */
   private press: { readonly ref: InventoryRef; readonly item: ItemView; readonly x: number; readonly y: number; ghost: HTMLElement | null } | null = null;
+  /** The slots put in the two Combine slots (null: empty). Screen state only: the items stay where they are until the combine is sent. */
+  private staged: [InventoryRef | null, InventoryRef | null] = [null, null];
 
   /**
    * `onPlace`: an item was dragged somewhere the Simulation would take it. `onToggle`: the touch button or the close control was clicked (the game opens or
    * closes the screen). `onBuy`: an Upgrade's Buy was (its index). `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
+   * `onCombine`: the Combine button was pressed on two identical items the Simulation would combine now.
    */
   constructor(
     private readonly onPlace: (place: InventoryPlace) => void,
     onToggle: () => void,
     private readonly onBuy: (upgrade: number) => void = () => undefined,
     private readonly onUse: (ref: InventoryRef) => void = () => undefined,
+    private readonly onCombine: (combine: InventoryCombine) => void = () => undefined,
   ) {
     this.toggle.type = 'button';
     this.toggle.title = 'Inventory (I)';
@@ -170,6 +188,9 @@ export class InventoryScreen {
       if (target.closest('.inv-close')) onToggle();
       const tab = target.closest<HTMLElement>('.inv-tab')?.dataset.tab;
       if (tab === 'items' || tab === 'upgrades') this.tab = tab;
+      const cslot = target.closest<HTMLElement>('.inv-cslot.filled');
+      if (cslot) this.unstage(Number(cslot.dataset.combine));
+      if (target.closest('.inv-combine-go')) this.combine();
     });
     this.panel.addEventListener('mousedown', (e) => this.mouseDown(e));
     this.panel.addEventListener('mouseover', (e) => this.hover(e));
@@ -189,6 +210,7 @@ export class InventoryScreen {
     this.screen.hidden = !on;
     this.shown = '';
     if (!on) {
+      this.staged = [null, null];
       this.endDrag();
       this.hideTip();
     }
@@ -211,9 +233,10 @@ export class InventoryScreen {
   update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>, delver?: DelverContext): void {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
+    this.keepStaged();
     const upgrades = upgradesView(fighter, tuning, delver);
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
-    const key = `${this.tabShown}\n${upgrades?.balance ?? ''}\n${this.tabShown === 'items' ? inventoryViewKey(view) : upgradesViewKey(upgrades)}`;
+    const key = `${this.tabShown}\n${upgrades?.balance ?? ''}\n${this.tabShown === 'items' ? `${inventoryViewKey(view)}\n${this.combineKey()}` : upgradesViewKey(upgrades)}`;
     if (key === this.shown) return;
     this.shown = key;
     this.panel.replaceChildren(...(this.tabShown === 'items' ? this.build(view, upgrades) : this.buildUpgrades(upgrades)));
@@ -296,7 +319,7 @@ export class InventoryScreen {
     bag.append(...view.bag.map((s) => this.slot(s)));
     const bins = el('div', 'inv-bins');
     bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp.Common}+ XP`));
-    carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag, bins);
+    carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag, bins, this.combineBox());
     const body = el('div', 'inv-body');
     body.append(equipped, carried);
     const numbers = el('div', 'inv-numbers');
@@ -305,7 +328,9 @@ export class InventoryScreen {
       row.append(el('b', '', n.value));
       numbers.append(row);
     }
-    const help = el('p', 'inv-help', 'Drag items between slots · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
+    // An item put in a Combine slot stays in its own slot, marked.
+    for (const ref of this.staged) if (ref) body.querySelector(`.inv-slot[data-kind="${ref.kind}"][data-slot="${ref.slot}"]`)?.classList.add('staged');
+    const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, numbers, help];
   }
 
@@ -353,6 +378,7 @@ export class InventoryScreen {
   private targetAt(x: number, y: number): { readonly target: InventoryTarget; readonly node: HTMLElement } | null {
     const node = document.elementFromPoint(x, y)?.closest<HTMLElement>('.inv-slot, .inv-bin');
     if (!node || !this.panel.contains(node)) return null;
+    // (A Combine slot is not a place target: `combineSlotAt` finds it.)
     const bin = node.dataset.bin;
     if (bin === 'drop' || bin === 'destroy') return { target: bin, node };
     return { target: { kind: node.dataset.kind as InventoryRef['kind'], slot: Number(node.dataset.slot) }, node };
@@ -394,7 +420,8 @@ export class InventoryScreen {
     }
     press.ghost.style.left = `${e.clientX}px`;
     press.ghost.style.top = `${e.clientY}px`;
-    const over = this.targetAt(e.clientX, e.clientY)?.node;
+    const c = this.combineSlotAt(e.clientX, e.clientY);
+    const over = c !== null ? this.panel.querySelector<HTMLElement>(`.inv-cslot[data-combine="${c}"]`) : this.targetAt(e.clientX, e.clientY)?.node;
     for (const n of this.panel.querySelectorAll('.hover')) if (n !== over) n.classList.remove('hover');
     over?.classList.add('hover');
   }
@@ -402,7 +429,10 @@ export class InventoryScreen {
   private mouseUp(e: MouseEvent): void {
     const press = this.press;
     if (!press || e.button !== 0) return;
-    if (press.ghost) {
+    const cslot = press.ghost ? this.combineSlotAt(e.clientX, e.clientY) : null;
+    if (cslot !== null) {
+      if (this.stageable(press.ref, cslot)) this.stage(cslot, press.ref);
+    } else if (press.ghost) {
       const at = this.targetAt(e.clientX, e.clientY);
       const place: InventoryPlace | null = at ? { from: press.ref, to: at.target } : null;
       if (place && this.allowed(place)) this.onPlace(place);
@@ -432,6 +462,90 @@ export class InventoryScreen {
         node.querySelector('small')!.textContent = `+${xp} XP`;
       }
     }
+    for (const node of this.panel.querySelectorAll<HTMLElement>('.inv-cslot')) {
+      const ok = this.stageable(press.ref, Number(node.dataset.combine));
+      node.classList.toggle('can-drop', ok);
+      node.classList.toggle('no-drop', !ok);
+    }
+  }
+
+  /** The Combine slot (0 or 1) under the cursor at (`x`, `y`), or null. */
+  private combineSlotAt(x: number, y: number): number | null {
+    const node = document.elementFromPoint(x, y)?.closest<HTMLElement>('.inv-cslot');
+    return node && this.panel.contains(node) ? Number(node.dataset.combine) : null;
+  }
+
+  /** Whether the item in `ref` may go to Combine slot `k`, beside what the other one holds (`canStageCombine`). */
+  private stageable(ref: InventoryRef, k: number): boolean {
+    const other = this.staged[1 - k] ?? null;
+    return this.last !== null && canStageCombine(this.last.fighter, this.last.tuning, ref, other);
+  }
+
+  private stage(k: number, ref: InventoryRef): void {
+    this.staged[k] = ref;
+    this.shown = '';
+  }
+
+  private unstage(k: number): void {
+    if (k !== 0 && k !== 1) return;
+    this.staged[k] = null;
+    this.shown = '';
+  }
+
+  /** Empty a Combine slot whose item has left its slot or changed (moved, used, combined, dropped): the Combine slot follows the slot, not the item. */
+  private keepStaged(): void {
+    const last = this.last;
+    // The first on its own, the second beside the first (as it stands after this check).
+    if (this.staged[0] && !(last && canStageCombine(last.fighter, last.tuning, this.staged[0], null))) this.unstage(0);
+    if (this.staged[1] && !(last && canStageCombine(last.fighter, last.tuning, this.staged[1], this.staged[0]))) this.unstage(1);
+  }
+
+  /** What the Combine slot draws from, for the view key. */
+  private combineKey(): string {
+    const [a, b] = this.staged;
+    const lock = a && b && this.last ? (combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) ?? '') : '';
+    return `${a ? refKey(a) : ''}+${b ? refKey(b) : ''}|${lock}`;
+  }
+
+  /** The Combine slot: two slots, the button (with the Item it makes) and why it is greyed, or the chance of failing. */
+  private combineBox(): HTMLElement {
+    const box = el('div', 'inv-combine');
+    const slots = this.staged.map((ref, k) => {
+      const cslot = el('div', 'inv-cslot');
+      cslot.dataset.combine = String(k);
+      const item = ref ? this.items.get(refKey(ref)) : undefined;
+      if (ref && item) {
+        cslot.classList.add('filled');
+        if (item.rarity !== 'Common') cslot.classList.add(rarityClass(item.rarity));
+        cslot.title = `${item.label} (click to take it out)`;
+        const icon = el('span', 'inv-icon');
+        icon.innerHTML = item.icon;
+        cslot.append(icon);
+      } else cslot.title = 'Drag an item here';
+      return cslot;
+    });
+    const [a, b] = this.staged;
+    const side = el('div', 'inv-combine-side');
+    const go = el('button', 'inv-combine-go', 'Combine');
+    go.type = 'button';
+    const item = a ? this.items.get(refKey(a)) : undefined;
+    const lock = a && b && this.last ? combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) : 'Put two identical items here';
+    go.disabled = lock !== null;
+    if (item && lock === null) go.textContent = `Combine → ${item.name} · ${combinedRarity(item.rarity)}`;
+    const fail = this.last?.tuning.dungeon.loot.rarity.combineFail ?? 0;
+    const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}`, lock ?? (fail > 0 ? `${fail}% chance both are lost` : ''));
+    side.append(go, why);
+    box.append(slots[0]!, el('span', 'inv-plus', '+'), slots[1]!, side);
+    return box;
+  }
+
+  /** The Combine button: the two Combine slots to `onCombine` when the Simulation would act on them now, then both emptied. */
+  private combine(): void {
+    const [a, b] = this.staged;
+    if (!a || !b || !this.last || combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) !== null) return;
+    this.onCombine({ a, b });
+    this.staged = [null, null];
+    this.shown = '';
   }
 
   /** End a press or drag: the ghost gone, the slots as they were. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchEvent, SimEvent, SimState } from '../sim';
-import { damageNumbersFor, xpNumbersFor } from './damageNumbers';
+import { damageNumbersFor, forgeFloatsFor, xpNumbersFor } from './damageNumbers';
 
 const fighters = [{ position: { x: 1, z: 2 }, y: 0, size: { height: 2 } }, { position: { x: 5, z: 6 }, y: 0, size: { height: 2 } }] as unknown as SimState['fighters'];
 const point = { x: 3, y: 1, z: 4 };
@@ -22,6 +22,17 @@ describe('damageNumbersFor', () => {
   it('puts a landing over the Fighter', () => {
     const events = [{ type: 'Land', fighter: 1, height: 9, damage: 20 }] as unknown as SimEvent[];
     expect(damageNumbersFor(events, fighters, 0)[0]!.point).toEqual({ x: 5, y: 1.6, z: 6 });
+  });
+});
+
+describe('forgeFloatsFor', () => {
+  it('floats the new Rarity in its colour over a combine, or "Shattered" when both were lost', () => {
+    const at = { x: 1, y: 0.5, z: 2 };
+    const item = { name: 'Whetstone', rarity: 'Rare' } as const;
+    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', rarity: 'Legendary' }, at }])).toEqual([
+      { point: { x: 1, y: 2.5, z: 2 }, text: 'Legendary!', className: 'damage-number forge rarity-legendary' },
+    ]);
+    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: null, at }])[0]).toMatchObject({ text: 'Shattered', className: 'damage-number forge failed' });
   });
 });
 

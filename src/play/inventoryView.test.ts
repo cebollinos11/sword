@@ -4,10 +4,11 @@ import { floorOf } from '../sim/delver';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
 import { relicWords } from './loot';
-import { arrowWords, buyRefusalWords, canPlace, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
+import { arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
+const POTION_NAME = tuning.consumables[0]!.name;
 /** Common Items by name. */
 const commons = (...names: string[]) => names.map(commonItem);
 
@@ -111,6 +112,32 @@ describe('the inventory view', () => {
       const accepts = phase === 'Exploring' && canChangeInventory(state) && inDuel(state);
       expect(inventoryLock(state, phase && { phase }) === null, JSON.stringify([phase, state.action, state.hp, state.benched])).toBe(accepts);
     }
+  });
+});
+
+describe('the Combine slot', () => {
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  const twins = () => fighter({ bag: commons('Whetstone', 'Whetstone', POTION_NAME, POTION_NAME, W0) });
+
+  it('takes a Weapon, Relic or Throwable out of any slot but a Weapon slot, beside only its twin', () => {
+    const f = twins();
+    expect(canStageCombine(f, tuning, bag(0), null)).toBe(true);
+    expect(canStageCombine(f, tuning, bag(1), bag(0))).toBe(true);
+    expect(canStageCombine(f, tuning, bag(0), bag(0))).toBe(false);
+    expect(canStageCombine(f, tuning, bag(2), null)).toBe(false);
+    expect(canStageCombine(f, tuning, bag(4), null)).toBe(true);
+    expect(canStageCombine(f, tuning, { kind: 'weapon', slot: 0 }, bag(4))).toBe(false);
+    expect(canStageCombine(f, tuning, { kind: 'relic', slot: 0 }, bag(0))).toBe(false);
+  });
+
+  it('greys the Combine button with the reason the Simulation would refuse it', () => {
+    const f = twins();
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
+    expect(combineLock(f, tuning, DESCENDING, { a: bag(0), b: bag(1) })).toBe('Descending');
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two identical items here');
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(2), b: bag(3) })).toBe("Consumables can't be combined");
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ');
+    expect(combineLock({ ...f, action: { kind: 'Kick' } } as unknown as FighterState, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBe('Finish your move');
   });
 });
 

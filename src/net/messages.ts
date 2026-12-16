@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 53: Delver loot is shared, one set for the party (`Pickup.warband`; a pedestal set has no owner). */
-export const PROTOCOL_VERSION = 53;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). */
+export const PROTOCOL_VERSION = 54;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -343,6 +343,13 @@ function inventoryPlace(x: unknown, path: string): void {
   if (o.to !== 'drop' && o.to !== 'destroy') inventoryRef(o.to, v.at(path, 'to'));
 }
 
+/** An inventory combine (Intent `combine`): two slots. */
+function inventoryCombine(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  inventoryRef(o.a, v.at(path, 'a'));
+  inventoryRef(o.b, v.at(path, 'b'));
+}
+
 /** An Intent's optional flags. */
 const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 
@@ -365,6 +372,7 @@ function intent(x: unknown, path: string): Intent {
   for (const key of INTENT_FLAGS) v.optional(o[key], v.at(path, key), v.bool);
   v.optional(o.wield, v.at(path, 'wield'), slot);
   v.optional(o.place, v.at(path, 'place'), inventoryPlace);
+  v.optional(o.combine, v.at(path, 'combine'), inventoryCombine);
   v.optional(o.use, v.at(path, 'use'), inventoryRef);
   v.optional(o.buy, v.at(path, 'buy'), slot);
   v.optional(o.troop, v.at(path, 'troop'), (t, p) => v.int(t, p));

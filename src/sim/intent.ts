@@ -130,6 +130,12 @@ export interface Intent {
    */
   readonly buy?: number;
   /**
+   * Combine the two identical Items in these slots into one a Rarity higher (absent = nothing): the same name and Rarity, a Weapon, Relic or Throwable,
+   * below Legendary, and neither in a Weapon slot. Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter
+   * that may change its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.rarity.combineFail` (`combineRefusal`, `combineItems`).
+   */
+  readonly combine?: InventoryCombine;
+  /**
    * In a Battle, the Troop (an index into `battle.troops`) a fallen Player chooses to come back as, or -1 for whichever ally is nearest a spawn
    * (absent = no change). Acted on only while the Player's Fighter lies fallen, before `battle.takeover.pickSeconds` (`stepBubbles`); the choice is
    * kept for later falls. An index with no Troop is ignored. In a Delver Run, a traitor's choice of the enemy type it comes back as: a Prefab (an
@@ -161,6 +167,12 @@ export type InventoryTarget = InventoryRef | 'drop' | 'destroy';
 export interface InventoryPlace {
   readonly from: InventoryRef;
   readonly to: InventoryTarget;
+}
+
+/** An inventory combine (Intent `combine`): the two slots whose identical Items become one. The new Item goes to `a`, or to whichever of the two is equipped. */
+export interface InventoryCombine {
+  readonly a: InventoryRef;
+  readonly b: InventoryRef;
 }
 
 export const IDLE_INTENT: Intent = Object.freeze({

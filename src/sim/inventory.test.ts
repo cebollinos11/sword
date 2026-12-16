@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, bagOnly, commonItem, holdInventory, inventoryMods, inventorySees, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
-import type { InventoryPlace } from './intent';
+import { addItem, bagOnly, combineItems, combineRefusal, commonItem, holdInventory, inventoryMods, inventorySees, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
+import type { InventoryCombine, InventoryPlace } from './intent';
 
 const tuning = loadTuningData();
 const sizes = tuning.dungeon.inventory;
@@ -213,6 +213,64 @@ describe('useInventory', () => {
     expect(useInventory(busy, { place: { from: { kind: 'bag', slot: 0 }, to: { kind: 'bag', slot: 3 } } }, tuning).fighter.inventory!.bag).toEqual([null, null, null, commonItem('Halberd')]);
     expect(useInventory(busy, { place: { from: { kind: 'bag', slot: 0 }, to: { kind: 'weapon', slot: 1 } } }, tuning).fighter).toBe(busy);
     expect(useInventory(busy, { place: { from: { kind: 'bag', slot: 0 }, to: 'drop' } }, tuning).fighter).toBe(busy);
+  });
+});
+
+describe('combining two identical Items', () => {
+  const kindOf = (name: string) => itemKind(tuning, name);
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  const legendary = (name: string): Item => ({ name, rarity: 'Legendary' });
+  const inv: Inventory = {
+    ...startingInventory('Arming Sword'),
+    weapons: [commonItem('Arming Sword'), commonItem('Halberd')],
+    relics: [rare('Whetstone')],
+    throwable: commonItem('Throwing Spear'),
+    bag: [commonItem('Whetstone'), commonItem('Whetstone'), rare('Whetstone'), commonItem(POTION), commonItem(POTION), commonItem('Arming Sword'), legendary('Vital Charm'), legendary('Vital Charm')],
+  };
+  const why = (c: InventoryCombine) => combineRefusal(inv, c, { ...sizes, bag: 8 }, kindOf);
+
+  it('accepts two identical Weapons, Relics or Throwables below Legendary, in the bag or one equipped (not a Weapon slot)', () => {
+    expect(why({ a: bag(0), b: bag(1) })).toBeNull();
+    expect(why({ a: bag(2), b: { kind: 'relic', slot: 0 } })).toBeNull();
+    const spears: Inventory = { ...inv, bag: [commonItem('Throwing Spear')] };
+    expect(combineRefusal(spears, { a: bag(0), b: { kind: 'throwable', slot: 0 } }, sizes, kindOf)).toBeNull();
+    const swords: Inventory = { ...inv, bag: [commonItem('Halberd'), commonItem('Halberd')] };
+    expect(combineRefusal(swords, { a: bag(0), b: bag(1) }, sizes, kindOf)).toBeNull();
+  });
+
+  it('refuses differing Items, Consumables, Legendaries, an equipped Weapon, and an empty or repeated slot', () => {
+    expect(why({ a: bag(0), b: bag(2) })).toBe('different');
+    expect(why({ a: bag(3), b: bag(4) })).toBe('consumable');
+    expect(why({ a: bag(6), b: bag(7) })).toBe('legendary');
+    expect(why({ a: bag(5), b: { kind: 'weapon', slot: 0 } })).toBe('equippedWeapon');
+    expect(why({ a: bag(0), b: bag(0) })).toBe('slot');
+    expect(why({ a: bag(0), b: { kind: 'belt', slot: 0 } })).toBe('slot');
+    expect(why({ a: bag(0), b: bag(99) })).toBe('slot');
+  });
+
+  it('makes one Item a Rarity higher in the first slot, or in the equipped one; failing loses both', () => {
+    const made = combineItems(inv, { a: bag(0), b: bag(1) }, false);
+    expect(made.result).toEqual(rare('Whetstone'));
+    expect(made.inventory.bag.slice(0, 2)).toEqual([rare('Whetstone'), null]);
+    const equipped = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, false);
+    expect(equipped.inventory.relics).toEqual([legendary('Whetstone')]);
+    expect(equipped.inventory.bag[2]).toBeNull();
+    const lost = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, true);
+    expect(lost.result).toBeNull();
+    expect(lost.item).toEqual(rare('Whetstone'));
+    expect(lost.inventory.relics).toEqual([]);
+    expect(lost.inventory.bag[2]).toBeNull();
+  });
+
+  it('useCombine: an equipped Relic made Legendary moves the Mods; a busy Fighter is refused', () => {
+    const f = holdInventory(createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!, { ...startingInventory('Arming Sword'), relics: [rare('Vital Charm')], bag: [rare('Vital Charm')] }, tuning);
+    const c: InventoryCombine = { a: bag(0), b: { kind: 'relic', slot: 0 } };
+    const used = useCombine(f, c, tuning, false);
+    expect(used.combined).toEqual({ item: rare('Vital Charm'), result: legendary('Vital Charm') });
+    expect(used.fighter.maxHp).toBeCloseTo(tuning.fighter.maxHp * 1.4, 9);
+    const busy = { ...f, action: { kind: 'Kick' } } as unknown as typeof f;
+    expect(useCombine(busy, c, tuning, false)).toEqual({ fighter: busy, combined: null });
+    expect(useCombine(f, undefined, tuning, false).combined).toBeNull();
   });
 });
 

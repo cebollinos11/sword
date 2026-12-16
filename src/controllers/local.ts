@@ -1,5 +1,5 @@
 import { wrapAngle } from '../math';
-import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryPlace, type InventoryRef, type Sight, type SimState } from '../sim';
+import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryCombine, type InventoryPlace, type InventoryRef, type Sight, type SimState } from '../sim';
 import type { Controller } from './controller';
 import { getLookSensitivity } from './lookSensitivity';
 import { inventoryKey } from './inventoryKeys';
@@ -184,6 +184,7 @@ export class LocalController implements Controller {
   /** An Upgrade the inventory screen's Buy asked for (docs/plans/delver-xp.md), sent on one Tick. */
   private buyAsked: number | undefined;
   private placeAsked: InventoryPlace | undefined;
+  private combineAsked: InventoryCombine | undefined;
   private useAsked: InventoryRef | undefined;
   /** The Wheel Attack waiting to start, and the Ticks it may still wait (`WHEEL_QUEUE_SECONDS`). */
   private wheelQueued: { readonly direction: Direction; ticksLeft: number } | null = null;
@@ -298,6 +299,11 @@ export class LocalController implements Controller {
     this.placeAsked = place;
   }
 
+  /** The inventory screen's Combine: the Items in two slots combined into one a Rarity higher (`Intent.combine`), asked on one Tick. */
+  inventoryCombine(combine: InventoryCombine): void {
+    this.combineAsked = combine;
+  }
+
   /** A click or tap on the Upgrades tab's Buy: one rank of Upgrade `upgrade` (its index), asked on one Tick (`Intent.buy`; no key sends it). */
   buyClick(upgrade: number): void {
     this.buyAsked = upgrade;
@@ -353,7 +359,7 @@ export class LocalController implements Controller {
   releaseAll(): void {
     this.held.attack = this.held.block = this.held.jump = this.held.crouch = this.held.kick = this.held.throw = this.held.sheathe = this.held.whirlwind = false;
     this.moving.forward = this.moving.back = this.moving.left = this.moving.right = false;
-    this.wieldAsked = this.placeAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.wheelQueued = this.wheelFiring = null;
     this.wheelPressed = false;
   }
@@ -451,11 +457,12 @@ export class LocalController implements Controller {
     const whirlwind = this.held.whirlwind || this.pressed.whirlwind;
     const wield = this.wieldAsked;
     const place = this.placeAsked;
+    const combine = this.combineAsked;
     const use = this.useAsked;
     const troop = this.troopAsked;
     const soldier = this.soldierAsked;
     const buy = this.buyAsked;
-    this.wieldAsked = this.placeAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.pressed.attack = false;
     this.pressed.block = false;
     this.pressed.jump = false;
@@ -473,7 +480,7 @@ export class LocalController implements Controller {
     const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

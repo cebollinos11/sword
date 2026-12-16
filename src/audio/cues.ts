@@ -307,6 +307,15 @@ export interface TakeoverCue {
   readonly seconds: number;
 }
 
+/**
+ * A Player combined two identical items (`ItemCombined`) where it stands: a hammer on an anvil and a bright shimmer rising, or with `failed`, the same
+ * strike and the item cracking apart.
+ */
+export interface ForgeCue extends Placed {
+  readonly sound: 'Forge';
+  readonly failed: boolean;
+}
+
 /** A blow landed on a Soldier fighting in the Crowd (its HP fell this Tick): steel on steel or on a body, if near enough to hear apart from the din. */
 export interface CrowdBlowCue extends Placed {
   readonly sound: 'CrowdBlow';
@@ -362,6 +371,7 @@ export type SoundCue =
   | DuelEndCue
   | MatchEndCue
   | TakeoverCue
+  | ForgeCue
   | CrowdBlowCue
   | CrowdFallCue
   | SpottedCue;
@@ -631,12 +641,13 @@ function whirled(now: SimState, i: number, tuning: TuningData): number | undefin
   return Math.min(1, a.charge / Math.max(1, full));
 }
 
-/** The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won. */
+/** The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands). */
 export function matchCues(events: readonly MatchEvent[]): SoundCue[] {
   const cues: SoundCue[] = [];
   for (const e of events) {
     if (e.type === 'DuelStart') cues.push({ sound: 'DuelStart', duelNumber: e.duelNumber });
     else if (e.type === 'MatchEnd') cues.push({ sound: 'MatchEnd', winner: e.winner });
+    else if (e.type === 'ItemCombined') cues.push({ sound: 'Forge', failed: e.result === null, at: e.at });
   }
   return cues;
 }

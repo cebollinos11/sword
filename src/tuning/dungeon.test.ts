@@ -59,6 +59,9 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     expect(() => with_({ eliteTierStep: -1 })).toThrow(/eliteTierStep must be a whole number/);
     expect(() => with_({ bossCarriedStep: 0.5 })).toThrow(/bossCarriedStep must be a whole number/);
     expect(() => with_({ bossCarriedStep: -1 })).toThrow(/bossCarriedStep/);
+    expect(() => with_({ combineFail: 101 })).toThrow(/combineFail must be at most 100/);
+    expect(() => with_({ combineFail: 2.5 })).toThrow(/combineFail must be a whole number/);
+    expect(with_({ combineFail: undefined }).combineFail).toBe(0);
   });
 
   it('loads the repo file: the Run numbers, the inventory sizes and the loot', () => {
@@ -68,7 +71,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     const { restRevive: _, ...old } = raw() as Record<string, unknown>;
     expect(parse(old).restRevive).toBe(0.25);
     expect(d.inventory).toEqual({ weapons: 2, relics: 3, belt: 3, bag: 8 });
-    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common', 'Rare', 'Legendary'], bossCarriedStep: 1 } });
+    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common', 'Rare', 'Legendary'], bossCarriedStep: 1, combineFail: 10 } });
     // Parsing its own output gives it back (the Editor reparses loaded Tuning Data).
     expect(parse(d)).toEqual(d);
     // The retired Hall graph's keys are gone.

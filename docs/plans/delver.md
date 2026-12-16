@@ -3678,3 +3678,21 @@ The user asked for a traditional "drag to slot" inventory in place of click-to-e
 **Intent**: `equip` and `drop` went; `wield` (a Weapon slot), `place` (`{ from, to }`, `to` a slot or `drop` or `destroy`) and `use` (a belt or bag slot) replace them. A Consumable is used from the belt by 3, 4 and 5, or from the belt or the bag by a right-click on the screen (asked for after the first build, 2026-12-16). `PROTOCOL_VERSION` 52. The X drop key, Shift-select, and the number keys 6 to 9 and 0 went.
 
 **The screen** (`inventoryScreen.ts`, `inventoryView.ts`): the equipped slots on the left in rows of 3 (the main and secondary Weapon with the Throwable, the Relics, the belt), the bag, Drop and Destroy on the right, the numbers under them. A slot shows its item's icon and name only; the rest (kind, damage, effects, how to use it) shows in a tooltip next to the cursor. A drag lights the slots the Simulation would take the item to (`canPlace`, `placeItem` itself) and dims the rest; the Destroy slot shows the XP it gives. A rebuild of the panel mid-drag keeps the drag, and ends it if the item is gone.
+
+## Combining items (2026-12-16)
+The user asked to let a Player combine two identical items into one of the same item a Rarity higher.
+
+**Decisions** (asked of the user):
+- Anywhere on a Floor, while the Fighter may change what it has equipped (`canChangeInventory`: Idle, on the ground, alive), never while Descending. Unlike a move inside the bag, a combine inside the bag is not exempt.
+- Weapons, Relics and Throwables: two Items of the same name **and** Rarity. Consumables have no Rarity, so they never combine. Two Legendaries are refused (nothing is higher).
+- An item in a Weapon slot is never combined (it could leave no Weapon to wield); an equipped Relic or Throwable may be, and the new Item takes its slot.
+- No cost but the two items. A fixed chance (`dungeon.loot.rarity.combineFail`, whole percent, 10) fails, and **both** are lost; no XP comes back.
+- A Combine slot on the inventory screen; the combine is seen and heard in the world by every Player.
+
+**Rules** (`combineRefusal`, `combineItems`, `useCombine`, `src/sim/inventory.ts`): both slots empty, then the new Item goes to the equipped one of the two, else to the first. Acted on in `useItems` after the wields, moves, drops and destroys and before the Upgrades. The roll is `runPick(runSeed, floor, tick, 1000 + fighter, 100) < combineFail`, so every peer rolls the same. A Throwable keeps the count it had left (it is the same kind).
+
+**Intent**: `combine` (`{ a, b }`, two `InventoryRef`), sent once by the screen's Combine button. `PROTOCOL_VERSION` 54. `combine` is a press field of the Rollback session (never repeated into a Tick an Input Delay grows by, never dropped); `wield` and `place` were added there too, in place of the stale `equip` and `drop`.
+
+**Event**: `ItemCombined { fighter, item, result, at }` (`result` null: failed). Presentation reads it as it reads `XpGained`: a float over the Player ("Rare!" in the Rarity's colour, or "Shattered", `forgeFloatsFor`) and a `Forge` sound where it stands (a hammer on an anvil, then rising steel, or a crack).
+
+**The screen**: under Drop and Destroy, two Combine slots, a "+" and the Combine button. Dragging an item to a Combine slot puts it there without moving it (its own slot is outlined, `.staged`); a slot lights only for an item it would take (`canStageCombine`). Clicking a filled Combine slot empties it. The button names what it makes ("Combine → Whetstone · Rare") and is greyed with the Simulation's reason (`combineLock`); when it may act, the line under it says the chance both are lost.
