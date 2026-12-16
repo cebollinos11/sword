@@ -231,20 +231,20 @@ describe('the inventory view of a Consumable (Stage 10)', () => {
   const held = () => fighter({ belt: commons('Health Potion', 'Map'), bag: commons('Resurrection Stone') });
   const notes = (f: FighterState, ctx: Parameters<typeof inventoryView>[2]) => items(inventoryView(f, tuning, ctx)!.belt).map((item) => item.lines.at(-1));
 
-  it('sits on the belt with its key, its effect in words and its own icon; in the bag it says to belt it', () => {
+  it('sits on the belt with its key, its effect in words and its own icon; in the bag it says to right-click it', () => {
     const v = inventoryView({ ...held(), hp: 10 }, tuning, { ...EXPLORING, fallen: true })!;
     const [potion, map] = items(v.belt);
-    expect(potion!.lines).toEqual(['Consumable', 'Use once: heal to full HP', 'Press 3 to use']);
-    expect(map!.lines.at(-1)).toBe('Press 4 to use');
+    expect(potion!.lines).toEqual(['Consumable', 'Use once: heal to full HP', 'Press 3 or right-click to use']);
+    expect(map!.lines.at(-1)).toBe('Press 4 or right-click to use');
     for (const item of [potion!, map!]) expect(item.icon).toContain('<svg');
-    expect(items(v.bag)[0]!.lines).toContain('Put it on the belt to use it');
+    expect(items(v.bag)[0]!.lines.at(-1)).toBe('Right-click to use');
   });
 
   it('is usable mid-Action and in the air, where nothing can be equipped', () => {
     const busy = { ...held(), hp: 10, action: { kind: 'Kick' }, air: { vy: 1 } } as unknown as FighterState;
     const v = inventoryView(busy, tuning, { ...EXPLORING, fallen: true })!;
     expect(v.lock).not.toBeNull();
-    expect(notes(busy, { ...EXPLORING, fallen: true })).toEqual(['Press 3 to use', 'Press 4 to use']);
+    expect(notes(busy, { ...EXPLORING, fallen: true })).toEqual(['Press 3 or right-click to use', 'Press 4 or right-click to use']);
   });
 
   it('says why a use would be refused: full HP, the Floor mapped, Descending, fallen', () => {

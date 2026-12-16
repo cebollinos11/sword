@@ -217,9 +217,12 @@ describe('useInventory', () => {
 });
 
 describe('spendConsumable', () => {
-  it('spends a belt slot\'s Consumable only', () => {
-    const inv: Inventory = { ...startingInventory('Arming Sword'), belt: [null, commonItem(POTION)], bag: [commonItem(POTION)] };
-    expect(spendConsumable(inv, 0, tuning)).toBeNull();
-    expect(spendConsumable(inv, 1, tuning)).toEqual({ item: commonItem(POTION), inventory: { ...inv, belt: [] } });
+  it('spends a belt or bag slot\'s Consumable only', () => {
+    const inv: Inventory = { ...startingInventory('Arming Sword'), belt: [null, commonItem(POTION)], bag: [commonItem(POTION), commonItem('Whetstone')] };
+    expect(spendConsumable(inv, { kind: 'belt', slot: 0 }, tuning)).toBeNull();
+    expect(spendConsumable(inv, { kind: 'belt', slot: 1 }, tuning)).toEqual({ item: commonItem(POTION), inventory: { ...inv, belt: [] } });
+    expect(spendConsumable(inv, { kind: 'bag', slot: 0 }, tuning)).toEqual({ item: commonItem(POTION), inventory: { ...inv, bag: [null, commonItem('Whetstone')] } });
+    expect(spendConsumable(inv, { kind: 'bag', slot: 1 }, tuning)).toBeNull();
+    expect(spendConsumable({ ...inv, relics: [commonItem(POTION)] }, { kind: 'relic', slot: 0 }, tuning)).toBeNull();
   });
 });

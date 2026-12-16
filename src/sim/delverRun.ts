@@ -384,7 +384,7 @@ function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect
 
 /**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
- * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt slot: its effect at once, the item gone from the slot,
+ * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot,
  * and `ItemUsed`. A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
  * with no Team 0 Fighter fallen. `healFull` heals its user to its max HP; `revealFloor` reveals the whole Floor for the party (`fullReveal`);
  * `reviveFallen` brings every fallen Team 0 Fighter back round its user at `dungeon.revive` of max HP, each kept inside its user's Hall rect or Passage

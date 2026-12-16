@@ -118,11 +118,11 @@ export interface Intent {
    */
   readonly place?: InventoryPlace;
   /**
-   * Use the Consumable in this belt slot (absent = nothing; docs/plans/delver.md, Stage 10): its effect at once, and it is gone. Acted on in a Run while
-   * Exploring, after `wield` and `place`, by a Player's Fighter that still fights and lives, in any Action and in the air; refused when the slot holds no
-   * Consumable or its use would do nothing (`stepDelver`, `src/sim/consumables.ts`).
+   * Use the Consumable in this belt or bag slot (absent = nothing; docs/plans/delver.md, Stage 10): its effect at once, and it is gone. Acted on in a Run
+   * while Exploring, after `wield` and `place`, by a Player's Fighter that still fights and lives, in any Action and in the air; refused when the slot is
+   * neither the belt's nor the bag's, holds no Consumable, or its use would do nothing (`useConsumables`, `spendConsumable`).
    */
-  readonly use?: number;
+  readonly use?: InventoryRef;
   /**
    * Buy one rank of the Upgrade at this index of `upgrades.upgrades` (absent = nothing; docs/plans/delver-xp.md). Sent only from the inventory screen's
    * Upgrades tab. Acted on in a Run while Exploring, after `wield` and `place` and before `use`, by a present Player's Fighter that may change its inventory

@@ -920,7 +920,7 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
   /** `r` with Player 0 holding `relics` (Relics and Consumables) as `withStartingRelics` places them: the Consumables on the belt. */
   const holding = (r: MatchState, relics: readonly string[]): MatchState =>
     withFighters(r, (f, i) => (i === 0 ? holdInventory(f, withStartingRelics(startingInventory(f.weapon), relics, tuning), tuning) : f));
-  const use = (slot: number): Partial<Intent> => ({ use: slot });
+  const use = (slot: number): Partial<Intent> => ({ use: { kind: 'belt', slot } });
   const belt = (r: MatchState) => r.duel.fighters[0]!.inventory!.belt.map((x) => x?.name ?? null);
   const used = (r: MatchState) => r.events.filter((e) => e.type === 'ItemUsed');
 
@@ -958,14 +958,16 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
     expect(belt(r)).toEqual([]);
   });
 
-  it('never goes to a Relic slot, and is not used from the bag', () => {
+  it('never goes to a Relic slot, and is used from the bag too, but from no other slot', () => {
     let r = tick(holding(m, [POTION]), { 0: { place: { from: { kind: 'belt', slot: 0 }, to: { kind: 'relic', slot: 0 } } } });
     expect(belt(r)).toEqual([POTION]);
-    r = hurt(tick(r, { 0: { place: { from: { kind: 'belt', slot: 0 }, to: { kind: 'bag', slot: 0 } } } }), 0, MAX * 0.5);
-    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([commonItem(POTION)]);
-    r = tick(r, { 0: use(0) });
-    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([commonItem(POTION)]);
-    expect(used(r)).toEqual([]);
+    r = hurt(tick(r, { 0: { place: { from: { kind: 'belt', slot: 0 }, to: { kind: 'bag', slot: 2 } } } }), 0, MAX * 0.5);
+    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([null, null, commonItem(POTION)]);
+    expect(used(tick(r, { 0: { use: { kind: 'relic', slot: 2 } } }))).toEqual([]);
+    r = tick(r, { 0: { use: { kind: 'bag', slot: 2 } } });
+    expect(r.duel.fighters[0]!.hp).toBe(r.duel.fighters[0]!.maxHp);
+    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([]);
+    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: commonItem(POTION), effect: 'healFull' }]);
   });
 
   it('refuses a use on an empty slot or by a fallen user', () => {
@@ -1067,7 +1069,7 @@ describe('a Resurrection Stone and the Inventory beside lava (Stage 7d)', { time
   const usedAt = (m: MatchState, x: number, z: number, y: number): MatchState =>
     step(
       withFighters(holdingStone(m), (f, i) => (i === 0 ? { ...f, position: { x, z }, y } : i === 1 || i === 2 ? fell(f) : f)),
-      { 0: { use: 0 } },
+      { 0: { use: { kind: 'belt', slot: 0 } } },
     );
   const checkRevived = (r: MatchState, hallIndex: number): void => {
     const p = floorOf(lt, r.arena)!.plan;

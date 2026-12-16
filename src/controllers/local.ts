@@ -1,5 +1,5 @@
 import { wrapAngle } from '../math';
-import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryPlace, type Sight, type SimState } from '../sim';
+import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryPlace, type InventoryRef, type Sight, type SimState } from '../sim';
 import type { Controller } from './controller';
 import { getLookSensitivity } from './lookSensitivity';
 import { inventoryKey } from './inventoryKeys';
@@ -184,7 +184,7 @@ export class LocalController implements Controller {
   /** An Upgrade the inventory screen's Buy asked for (docs/plans/delver-xp.md), sent on one Tick. */
   private buyAsked: number | undefined;
   private placeAsked: InventoryPlace | undefined;
-  private useAsked: number | undefined;
+  private useAsked: InventoryRef | undefined;
   /** The Wheel Attack waiting to start, and the Ticks it may still wait (`WHEEL_QUEUE_SECONDS`). */
   private wheelQueued: { readonly direction: Direction; ticksLeft: number } | null = null;
   /** The Direction of the Wheel Attack whose Wind-up is playing (attack is let go so it Releases at once), or null. */
@@ -286,6 +286,11 @@ export class LocalController implements Controller {
     const key = inventoryKey(code);
     if (key?.wield !== undefined) this.wieldAsked = key.wield;
     if (key?.use !== undefined) this.useAsked = key.use;
+  }
+
+  /** A right-click on a Consumable on the inventory screen: its use (`Intent.use`), asked on one Tick. */
+  inventoryUse(ref: InventoryRef): void {
+    this.useAsked = ref;
   }
 
   /** A drag on the inventory screen: the item moved, dropped or destroyed (`Intent.place`), asked on one Tick. */
@@ -468,7 +473,7 @@ export class LocalController implements Controller {
     const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(use !== undefined && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

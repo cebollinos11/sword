@@ -330,7 +330,7 @@ const lineup = (x: unknown, path: string) => perFighter(x, path, lineupSlot);
 /** The most slots an inventory has on the wire (`dungeon.inventory` allows 99 of each kind); whether a slot holds an item is for the Simulation to say. */
 const MAX_INVENTORY_SLOTS = 99;
 const slot = (x: unknown, path: string) => v.index(x, path, MAX_INVENTORY_SLOTS);
-/** An inventory slot named by area and index (Intent `place`). */
+/** An inventory slot named by area and index (Intent `place` and `use`). */
 function inventoryRef(x: unknown, path: string): void {
   const o = v.object(x, path);
   v.oneOf(['weapon', 'relic', 'throwable', 'belt', 'bag'], o.kind, v.at(path, 'kind'));
@@ -365,7 +365,7 @@ function intent(x: unknown, path: string): Intent {
   for (const key of INTENT_FLAGS) v.optional(o[key], v.at(path, key), v.bool);
   v.optional(o.wield, v.at(path, 'wield'), slot);
   v.optional(o.place, v.at(path, 'place'), inventoryPlace);
-  v.optional(o.use, v.at(path, 'use'), slot);
+  v.optional(o.use, v.at(path, 'use'), inventoryRef);
   v.optional(o.buy, v.at(path, 'buy'), slot);
   v.optional(o.troop, v.at(path, 'troop'), (t, p) => v.int(t, p));
   v.optional(o.soldier, v.at(path, 'soldier'), (t, p) => v.int(t, p, -1));

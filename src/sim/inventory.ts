@@ -1,7 +1,7 @@
 /**
  * A Player's inventory in a Run (docs/plans/dungeon.md, docs/plans/delver.md "The inventory"): the Items its Fighter has in fixed slots. Equipped: two Weapon
  * slots (main and secondary, one of them wielded), the Relic slots (whose Relics give their effects), one Throwable slot (empty: the Throwing Daggers) and the
- * belt (Consumables, used by a key). Carried: the bag, whose slots take any Item. It changes only through the Intent's `wield`, `place` and `use`; `wield` and a
+ * belt (Consumables, used by a key). Carried: the bag, whose slots take any Item (a Consumable there is used by a right-click on the screen). It changes only through the Intent's `wield`, `place` and `use`; `wield` and a
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
@@ -291,12 +291,14 @@ function carryThrowable(f: FighterState, kind: string | undefined, tuning: Pick<
 }
 
 /**
- * The inventory after the Consumable in belt slot `slot` leaves it by being used, and the Item, or null when the slot holds no Consumable.
+ * The inventory after the Consumable in `ref`'s slot (a belt or a bag slot) leaves it by being used, and the Item, or null when the slot is neither, or
+ * holds no Consumable.
  */
-export function spendConsumable(inv: Inventory, slot: number, tuning: Pick<TuningData, 'consumables'>): { readonly inventory: Inventory; readonly item: Item } | null {
-  const item = Number.isInteger(slot) && slot >= 0 ? inv.belt[slot] : undefined;
+export function spendConsumable(inv: Inventory, ref: InventoryRef, tuning: Pick<TuningData, 'consumables'>): { readonly inventory: Inventory; readonly item: Item } | null {
+  if ((ref.kind !== 'belt' && ref.kind !== 'bag') || !Number.isInteger(ref.slot) || ref.slot < 0) return null;
+  const item = itemAt(inv, ref);
   if (!item || !isConsumable(tuning, item.name)) return null;
-  return { item, inventory: withItem(inv, { kind: 'belt', slot }, null) };
+  return { item, inventory: withItem(inv, ref, null) };
 }
 
 /** Whether the Fighter may use a Consumable this Tick (the Run's phase is the caller's to say): it has an inventory, still fights and lives. No Action, the air included, stops it. */

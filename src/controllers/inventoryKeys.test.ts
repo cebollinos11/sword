@@ -7,8 +7,8 @@ describe('inventory keys', () => {
   it('1 and 2 wield the main and the secondary Weapon slot, 3 and 4 use the belt', () => {
     expect(inventoryKey('Digit1')).toEqual({ wield: 0 });
     expect(inventoryKey('Digit2')).toEqual({ wield: 1 });
-    expect(inventoryKey('Digit3')).toEqual({ use: 0 });
-    expect(inventoryKey('Digit4')).toEqual({ use: 1 });
+    expect(inventoryKey('Digit3')).toEqual({ use: { kind: 'belt', slot: 0 } });
+    expect(inventoryKey('Digit4')).toEqual({ use: { kind: 'belt', slot: 1 } });
   });
 
   it('other keys are not its, the old Relic and drop keys included', () => {
@@ -28,7 +28,7 @@ describe('inventory keys', () => {
     expect(local.sample().wield).toBeUndefined();
     local.keyDown('Digit3');
     const intent = local.sample();
-    expect(intent.use).toBe(0);
+    expect(intent.use).toEqual({ kind: 'belt', slot: 0 });
     expect(intent.wield).toBeUndefined();
     expect(local.sample().use).toBeUndefined();
     local.keyDown('Digit1');
@@ -44,6 +44,13 @@ describe('inventory keys', () => {
     expect(local.sample().place).toBeUndefined();
     local.inventoryPlace({ from: place.from, to: 'destroy' });
     expect(local.sample().place).toEqual({ from: place.from, to: 'destroy' });
+  });
+
+  it('the Local Controller sends a right-click\'s use on one Tick', () => {
+    const local = new LocalController();
+    local.inventoryUse({ kind: 'bag', slot: 5 });
+    expect(local.sample().use).toEqual({ kind: 'bag', slot: 5 });
+    expect(local.sample().use).toBeUndefined();
   });
 
   it("a Buy on the Upgrades tab asks `buy` for one Tick (Upgrade 0 too), and no key sends one", () => {
