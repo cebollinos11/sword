@@ -37,8 +37,8 @@ import {
   type Seat,
   type SeatRef,
 } from '../lobby';
-import { arenaThumbName, button, h, hex, select, thumb } from './dom';
 import { throwableIcon, weaponIcon } from './icons';
+import { arenaThumbName, button, h, hex, select, thumb } from './dom';
 
 /** How the menu presents each Arena; one missing here shows its file name on a plain card. `hidden` keeps it off the Map picker (it stays the Editor's). */
 export const ARENA_INFO: Readonly<Record<string, { label: string; blurb: string; art: string; hidden?: boolean }>> = {

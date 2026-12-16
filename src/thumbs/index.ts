@@ -5,28 +5,24 @@
  * - arenas/<Arena>.webp: each Arena with two Fighters squaring up at their spawns;
  * - arenas/random.webp: the Random Map's card, the same shot of one greybox Generated Arena (RANDOM_SHOT);
  * - battlemaps/<id>.webp: each Battle map (the open field and every `battle.maps` one), a high three-quarter view over the field;
- * - bodies/<model>.webp: each Body model, full length, on a transparent background;
- * - weapons/<file>.webp: each Weapon on its own, on a transparent background.
+ * - bodies/<model>.webp: each Body model, full length, on a transparent background.
  *
- * Rerun it after adding or changing an Arena, a Body model or a Weapon. `#/thumbs/<path prefix>` saves only the
+ * Rerun it after adding or changing an Arena or a Body model. `#/thumbs/<path prefix>` saves only the
  * pictures under it (e.g. `#/thumbs/arenas/random`).
  */
 import * as THREE from 'three';
 import { createMatch, duelRooms, roomArenaName, roomArenaOf, withGeneratedArena, type Layout, type SimState } from '../sim';
-import { weaponByName, type TuningData, type WeaponTuning } from '../tuning';
+import { weaponByName, type TuningData } from '../tuning';
 import { Stage } from '../render/stage';
 import { bakeSkies } from '../render/sky';
-import { drawnPose, FighterView, teamColour, type DrawnPose } from '../render/fighterView';
+import { drawnPose, FighterView, teamColour } from '../render/fighterView';
 import { BODY_MODELS, preloadBody, type BodyModelName } from '../render/bodyModel';
-import { arenaThumbName, weaponThumb } from '../play/dom';
+import { arenaThumbName } from '../play/dom';
 import { battleMaps } from '../play/lobbyView';
 import { battleNameFor, OPEN_FIELD } from '../sim';
 
 const ARENA_SIZE = { w: 640, h: 360 };
 const BODY_SIZE = { w: 320, h: 420 };
-const WEAPON_SIZE = { w: 480, h: 160 };
-/** How steeply each Weapon is shown rising, left to right (radians). */
-const WEAPON_TILT = 0.2;
 /** Rendered this many times larger, then scaled down: cheap anti-aliasing. */
 const SUPERSAMPLE = 2;
 /** The Bodies the Arena pictures show squaring up. */
@@ -83,13 +79,8 @@ export async function startThumbs(container: HTMLElement, tuning: TuningData): P
   }
   for (const map of battleMaps(tuning)) if (wanted(`battlemaps/${map.id}`)) await save(`battlemaps/${map.id}.webp`, await battleShot(container, tuning, map.id));
   for (const body of BODY_MODELS) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
-  for (const [file, weapon] of weaponFiles(tuning)) if (wanted(`weapons/${file}`)) await save(`weapons/${file}.webp`, weaponShot(tuning, weapon));
   say('done');
   document.title = 'Thumbnails done';
-}
-
-function weaponFiles(tuning: TuningData): [string, WeaponTuning][] {
-  return Object.values(tuning.weapons).map((w) => [weaponThumb(w.name), w]);
 }
 
 /** Let pending loads settle (timers, not animation frames: those stop in a hidden tab). */
@@ -213,44 +204,6 @@ async function bodyShot(tuning: TuningData, body: BodyModelName): Promise<HTMLCa
   camera.lookAt(target);
   renderer.render(scene, camera);
   const out = shrink(renderer.domElement, BODY_SIZE);
-  renderer.dispose();
-  return out;
-}
-
-function weaponShot(tuning: TuningData, weapon: WeaponTuning): HTMLCanvasElement {
-  const { renderer, scene } = studio(WEAPON_SIZE);
-  const state = createMatch(tuning, { bestOf: 1, weapons: [weapon.name, weapon.name] }).duel;
-  const view = new FighterView(NEUTRAL, tuning, 'skeleton');
-  const pose = drawnPose(state, state, 0, 1, tuning);
-  // Lying almost level, rising a little to the right, its flat facing the camera.
-  const up = new THREE.Vector3(Math.cos(WEAPON_TILT), Math.sin(WEAPON_TILT), 0);
-  const length = weapon.length;
-  // The Weapon laid out alone, rigid (no drawn chain: it is posed afresh here).
-  const laid = (x: number, y: number) => ({ hilt: { x, y, z: 0 }, tip: { x: x + up.x * length, y: y + up.y * length, z: 0 }, edge: { x: -up.y, y: up.x, z: 0 } });
-  // A shield stands to the left of the hilt, its face to the camera.
-  const s = weapon.shield;
-  const shield = s && { centre: { x: -(s.radius + weapon.gripLength + 0.04), y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 }, radius: s.radius, thickness: s.thickness };
-  // A dual Weapon's (the Twin Swords') two swords lie side by side, the second a little lower and along.
-  view.update({ joints: pose.joints, blade: laid(0, 0), ...(weapon.grip === 'dual' && { offBlade: laid(0.12, -0.11) }), ...(shield ? { shield } : {}) } as DrawnPose, weapon);
-  view.bodyVisible = false;
-  scene.add(view.root);
-  // Fit an orthographic camera round what shows.
-  const bounds = new THREE.Box3();
-  view.root.updateMatrixWorld(true);
-  view.root.traverseVisible((o) => {
-    if (o instanceof THREE.Mesh) bounds.expandByObject(o);
-  });
-  const centre = bounds.getCenter(new THREE.Vector3());
-  const size = bounds.getSize(new THREE.Vector3());
-  // Every Weapon fills the width, so a short one shows as large as a long one.
-  const aspect = WEAPON_SIZE.w / WEAPON_SIZE.h;
-  const halfW = Math.max(size.x, size.y * aspect) * 0.53;
-  const halfH = halfW / aspect;
-  const camera = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 50);
-  camera.position.set(centre.x, centre.y, centre.z + 10);
-  camera.lookAt(centre);
-  renderer.render(scene, camera);
-  const out = shrink(renderer.domElement, WEAPON_SIZE);
   renderer.dispose();
   return out;
 }

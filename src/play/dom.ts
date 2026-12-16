@@ -35,12 +35,12 @@ export const hex = (colour: number): string => `#${colour.toString(16).padStart(
 /** An Arena's thumbnail file name (no `:`): a Duel room's `room:<room>` is `room-<room>`. */
 export const arenaThumbName = (arena: string): string => arena.replace(':', '-');
 
-export function thumb(folder: 'arenas' | 'battlemaps' | 'bodies' | 'weapons', name: string): string {
+export function thumb(folder: 'arenas' | 'battlemaps' | 'bodies', name: string): string {
   return `${import.meta.env.BASE_URL}thumbs/${folder}/${name}.webp`;
 }
 
 /** An `<img>` of a thumbnail that removes itself if the picture is missing. */
-export function thumbImage(className: string, folder: 'arenas' | 'battlemaps' | 'bodies' | 'weapons', name: string, alt = ''): HTMLImageElement {
+export function thumbImage(className: string, folder: 'arenas' | 'battlemaps' | 'bodies', name: string, alt = ''): HTMLImageElement {
   const img = h('img', className);
   img.src = thumb(folder, name);
   img.alt = alt;
@@ -48,9 +48,4 @@ export function thumbImage(className: string, folder: 'arenas' | 'battlemaps' | 
   img.draggable = false;
   img.addEventListener('error', () => img.remove());
   return img;
-}
-
-/** A Weapon's thumbnail name: its name in kebab case, like its Tuning Data file. */
-export function weaponThumb(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 }
