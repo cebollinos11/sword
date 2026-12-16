@@ -42,10 +42,10 @@ export const INVENTORY_CSS = `
 .inv-body { display: flex; gap: 1.2rem; align-items: flex-start; }
 .inv-equipped { flex: none; }
 .inv-carried { flex: 1; min-width: 0; }
-.inv-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.inv-row { display: grid; grid-template-columns: repeat(3, 5.8rem); gap: 0.4rem; }
 .inv-bag { display: grid; grid-template-columns: repeat(4, 5.8rem); gap: 0.4rem; }
 .inv-cell { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
-.inv-caption { font-size: 0.95rem; opacity: 0.6; white-space: nowrap; }
+.inv-caption { max-width: 5.8rem; font-size: 0.95rem; line-height: 1.1; text-align: center; opacity: 0.6; }
 .inv-caption .inv-hand { color: #ffd56a; }
 .inv-slot { box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
   width: 5.8rem; height: 5.8rem; padding: 0.25rem; border: calc(var(--px) * 2) solid #000; background: #0d0a14; box-shadow: inset var(--px) var(--px) 0 var(--line-2); user-select: none; }
@@ -282,8 +282,7 @@ export class InventoryScreen {
     const status = el('p', 'inv-status', view.lock ?? '');
     const equipped = el('div', 'inv-equipped');
     equipped.append(
-      ...this.section('Weapons', view.weapons),
-      ...this.section('Ranged', [view.throwable]),
+      ...this.section('Weapons', [...view.weapons, view.throwable]),
       ...this.section('Relics', view.relics),
       ...this.section('Belt', view.belt),
     );
