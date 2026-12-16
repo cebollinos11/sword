@@ -912,6 +912,7 @@ saved ${file} (${result})`),
         if (e.type === 'DaggerBounced') return `${e.tick} dagger bounces at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'DaggerHit') return `${e.tick} dagger ${e.thrower}→${e.defender} ${e.zone} −${e.damage.toFixed(1)}`;
         if (e.type === 'DaggerBlocked') return `${e.tick} Block ${e.defender} stops F${e.thrower}'s dagger`;
+        if (e.type === 'SoldierHit') return `${e.tick} dagger ${e.thrower}→Soldier ${e.soldier} ${e.zone} −${e.damage.toFixed(1)}${e.killed ? ' (killed)' : ''}`;
         if (e.type === 'Land') return `${e.tick} F${e.fighter} Land ${e.height.toFixed(2)} m${e.damage > 0 ? ` −${e.damage.toFixed(1)}` : ''}`;
         if (e.type === 'Sheathed') return `${e.tick} F${e.fighter} Sheathed`;
         if (e.type === 'Drawn') return `${e.tick} F${e.fighter} Drawn`;

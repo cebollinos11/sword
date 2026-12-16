@@ -2,7 +2,9 @@ import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize,
 import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
-import { advanceDaggers, launchDagger } from './dagger';
+import { advanceDaggers, kindOf, launchDagger } from './dagger';
+import { findSoldierContacts, resolveSoldierHits, shareAlong, soldierCylinder, strikable } from './daggerCrowd';
+import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff } from './air';
 import { resolveBodies } from './collision';
@@ -533,22 +535,47 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   );
   // Daggers already in flight move first; one thrown this Tick leaves the solved left hand and first moves next Tick.
   const flight = advanceDaggers(state.daggers, fighters, arena, tuning, emit);
-  const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? [launchDagger(fighters[e.thrower]!, e.thrower, tick, tuning, fighters, arena)] : []));
+  // In a Battle or on a Floor, the Soldiers still in the Crowd: a Player's sight meets them, and a thrown one Hits them (`daggerCrowd.ts`).
+  const field = (state.crowd && battlefieldOf(tuning.battle, state.arena)) || undefined;
+  let crowd = state.crowd;
+  const soldierBodies = () => (crowd && field ? crowd.x.flatMap((_, i) => (strikable(crowd!, i) ? [soldierCylinder(crowd!, i, field, tuning)] : [])) : []);
+  const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? [launchDagger(fighters[e.thrower]!, e.thrower, tick, tuning, fighters, arena, soldierBodies)] : []));
   let flying = flight.daggers;
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
   if (fighting) fighters = resolveContacts(fighters, findContacts(state.fighters, fighters, arena, tuning), intents, tuning, emit, tick, delve, state.rng.seed);
   if (fighting) {
     // Throwables land after blade and Kick contacts, against the post-contact Fighters; one that hit (unless it pierces) or was Blocked is spent.
-    const resolved = resolveDaggers(fighters, findDaggerContacts(flight.sweeps, fighters, tuning), flight.sweeps, tick, tuning, emit, delve, state.rng.seed);
+    // A Soldier in the Crowd nearer along a path than any Fighter on it takes a Throwable that does not pierce (`daggerCrowd.ts`).
+    const crowdContacts = crowd && field ? findSoldierContacts(flight.sweeps, crowd, field, tuning) : [];
+    const soldierFirst = new Map<number, number>();
+    for (const c of crowdContacts) if (!soldierFirst.has(c.sweep)) soldierFirst.set(c.sweep, c.s);
+    const fighterContacts = findDaggerContacts(flight.sweeps, fighters, tuning).filter((c) => {
+      const sweep = flight.sweeps[c.sweep]!;
+      const first = soldierFirst.get(c.sweep);
+      return first === undefined || kindOf(sweep.dagger, tuning).pierces || shareAlong(sweep, c.point) <= first;
+    });
+    const resolved = resolveDaggers(fighters, fighterContacts, flight.sweeps, tick, tuning, emit, delve, state.rng.seed);
     fighters = resolved.fighters;
+    // The Soldiers it reaches before it stopped on a Fighter (a Hit, or a Block).
+    const reached = crowdContacts.filter((c) => {
+      const stop = resolved.stopAt.get(c.sweep);
+      return !stop || c.s < shareAlong(flight.sweeps[c.sweep]!, stop);
+    });
+    const crowdHit = crowd && reached.length > 0 ? resolveSoldierHits(crowd, fighters, reached, flight.sweeps, tick, tuning, emit, delve) : undefined;
+    if (crowdHit) {
+      crowd = crowdHit.crowd;
+      fighters = crowdHit.fighters.slice();
+    }
     // `flight.daggers` holds a survivor for each sweep that did not end, in order.
     let survivor = 0;
     flying = flight.sweeps.flatMap((sweep, k) => {
       const next = sweep.ended ? undefined : flight.daggers[survivor++];
-      if (!next || resolved.spent.has(k)) return [];
+      if (!next || resolved.spent.has(k) || crowdHit?.spent.has(k)) return [];
       // A piercing one flies on, remembering whom it cut this Tick.
-      const cut = resolved.struck.get(k);
-      return [cut ? { ...next, struck: [...(next.struck ?? []), ...cut] } : next];
+      const struck = resolved.struck.get(k);
+      const cut = crowdHit?.cut.get(k);
+      if (!struck && !cut) return [next];
+      return [{ ...next, ...(struck ? { struck: [...(next.struck ?? []), ...struck] } : {}), ...(cut ? { cut: [...(next.cut ?? []), ...cut] } : {}) }];
     });
   }
   // A body knocked down and still pushed knocks down whoever it runs into (a Chain Knockdown), after every blow this Tick has landed.
@@ -569,5 +596,5 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const duel = state.crowd && state.delver === undefined ? state.duel : updateDuel(state.duel, fighters, tick, emit, state.delver !== undefined);
 
   // The seeded generator advances every Tick, so whatever draws from it (the AI Controller) sees a fresh value each Tick.
-  return { tick, arena: state.arena, rng: nextFloat(state.rng)[1], fighters, daggers, duel, events, ...(state.delver === undefined ? {} : { delver: state.delver }), ...(state.crowd === undefined ? {} : { crowd: state.crowd }) };
+  return { tick, arena: state.arena, rng: nextFloat(state.rng)[1], fighters, daggers, duel, events, ...(state.delver === undefined ? {} : { delver: state.delver }), ...(crowd === undefined ? {} : { crowd }) };
 }

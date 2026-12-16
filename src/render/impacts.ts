@@ -54,7 +54,7 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
       }
       continue;
     }
-    if (e.type === 'DaggerHit') {
+    if (e.type === 'DaggerHit' || e.type === 'SoldierHit') {
       bursts.push({ kind: 'Hit', point: e.point, strength: Math.min(1, Math.max(0.3, e.damage / DAGGER_FULL_DAMAGE)) });
       continue;
     }

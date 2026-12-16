@@ -49,6 +49,14 @@ const FULL_DAMAGE = 15;
 export function bloodSpurts(duel: Pick<SimState, 'events' | 'fighters'>): BloodSpurt[] {
   const spurts: BloodSpurt[] = [];
   for (const e of duel.events) {
+    if (e.type === 'SoldierHit') {
+      // A Soldier in the Crowd sprays along the Throwable's flight.
+      if (e.damage <= 0) continue;
+      const len = Math.hypot(e.travel.x, e.travel.z);
+      const dir = len < 1e-6 ? { x: 0, z: 1 } : { x: e.travel.x / len, z: e.travel.z / len };
+      spurts.push({ point: e.point, dir, strength: Math.min(1, Math.max(0.3, e.damage / FULL_DAMAGE)), floorY: e.ground, stains: e.killed ? KILL_STAINS : 1 });
+      continue;
+    }
     if (e.type !== 'Hit' && e.type !== 'DaggerHit') continue;
     if (e.damage <= 0) continue;
     const from = duel.fighters[e.type === 'Hit' ? e.attacker : e.thrower];

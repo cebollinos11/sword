@@ -330,7 +330,7 @@ export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: rea
  * it takes its kind's `delveKills` kills to get one back: each kill short of that counts toward it (`throwKills`), and a kill while the
  * count is full counts for nothing.
  */
-function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData, delve: boolean): void {
+export function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData, delve: boolean): void {
   const k = out[killer]!;
   if (hpBefore <= 0 || hpAfter > 0 || k.hp <= 0) return;
   const m = modsOf(k);
@@ -364,7 +364,8 @@ function flightAlong(velocity: Vec3, thrower: FighterState, defender: FighterSta
  * on the ground or in the air (one already down is pushed again); `stagger`, as `slow` without the Slow. One that does not pierce is spent
  * by its Hit; one that pierces flies on and remembers the Fighter (`struck`). A Hit on the thrower's teammate (a `friendlyFire` kind's)
  * wounds it as any Hit, but a kill of one rewards nothing.
- * Returns the Fighters, the sweeps whose Throwable is spent, and for each piercing one that flies on the Fighters it cut this Tick.
+ * Returns the Fighters, the sweeps whose Throwable is spent (with where along its path it stopped, `stopAt`), and for each piercing one that
+ * flies on the Fighters it cut this Tick.
  */
 export function resolveDaggers(
   fighters: readonly FighterState[],
@@ -375,9 +376,10 @@ export function resolveDaggers(
   emit: Emit,
   delve = false,
   seed = 0,
-): { fighters: FighterState[]; spent: Set<number>; struck: Map<number, number[]> } {
+): { fighters: FighterState[]; spent: Set<number>; stopAt: Map<number, Vec3>; struck: Map<number, number[]> } {
   const out = fighters.slice();
   const spent = new Set<number>();
+  const stopAt = new Map<number, Vec3>();
   const struck = new Map<number, number[]>();
   for (const c of contacts) {
     // A piercing one Blocked by a shield earlier along its path this Tick goes no further.
@@ -390,13 +392,17 @@ export function resolveDaggers(
     const guard = defender.action;
     if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && tick - guard.age >= d.thrownAt && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
       spent.add(c.sweep);
+      stopAt.set(c.sweep, c.point);
       emit({ type: 'DaggerBlocked', ...tagged, thrower: d.owner, defender: c.defender, point: c.point });
       const impact = startBlockImpact(thrower, defender, guard.direction, kind.speed, tuning);
       out[c.defender] = { ...out[c.defender]!, blockImpact: { ...impact, strength: impact.strength * kind.blockImpact } };
       continue;
     }
     if (kind.pierces) struck.set(c.sweep, [...(struck.get(c.sweep) ?? []), c.defender]);
-    else spent.add(c.sweep);
+    else {
+      spent.add(c.sweep);
+      stopAt.set(c.sweep, c.point);
+    }
     const damage = kind.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * modsOf(defender).damageTaken;
     emit({ type: 'DaggerHit', ...tagged, thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity });
     const hurt = out[c.defender]!;
@@ -423,7 +429,7 @@ export function resolveDaggers(
         ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
         : (hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit)));
   }
-  return { fighters: out, spent, struck };
+  return { fighters: out, spent, stopAt, struck };
 }
 
 /**

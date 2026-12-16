@@ -49,7 +49,7 @@ export const descendTicks = (tuning: Pick<TuningData, 'dungeon' | 'delver'>): nu
 
 /** One party Fighter's numbers over the whole Run, for the results screen (docs/plans/delver.md, Run stats). */
 export interface RunStats {
-  /** Enemy Fighters (Soldiers, traitors) that fell to its blow (`killerOf`: a Hit, Kick, Throwing Dagger or the Chain Knockdown it started). */
+  /** Enemy Fighters (Soldiers, traitors) that fell to its blow (`killerOf`: a Hit, Kick, Throwing Dagger or the Chain Knockdown it started), and Soldiers in the Crowd its Throwable killed. */
   readonly kills: number;
   /** Of those, Bosses (a Boss Warband's Boss Soldier). */
   readonly bosses: number;
@@ -127,7 +127,7 @@ export interface KillTick {
  * Team 0 (in `before`, the Pool before the step) whose `killerOf` is a Team 0 Fighter earns `xp.kill[rank] × xp.tier[tier]`. The rank is `Boss` for the
  * Boss Soldier (Crowd index `boss`), else its Warband's: `Elite` for an elite Warband's and the Boss Warband's other Soldiers, `Plain` for the rest (and for a
  * Fighter of no Warband). A traitor's Fighter is its Soldier's (`traitors`, its record's Warband). The tier is Floor `floor`'s. `at` is where the fallen lies in
- * `after`. Pure.
+ * `after`. A Soldier a Team 0 Fighter's Throwable killed in the Crowd (`SoldierHit.killed`) earns alike, by its own rank, lying where it stood. Pure.
  */
 export function killXp(
   tuning: Pick<TuningData, 'upgrades' | 'delver'>,
@@ -137,7 +137,14 @@ export function killXp(
   const out: XpGain[] = [];
   const { kill, tier } = tuning.upgrades.xp;
   const factor = tier[tierOf(tuning.delver, floor) - 1] ?? 1;
+  const rankOf = (soldier: number, band: number) => (boss >= 0 && soldier === boss ? 'Boss' : band >= 0 && crowd.warbands && crowd.warbands.rank[band] !== PLAIN ? 'Elite' : 'Plain');
   for (const e of events) {
+    if (e.type === 'SoldierHit') {
+      if (!e.killed || before[e.thrower]?.team !== 0 || crowd.team[e.soldier] === 0) continue;
+      const amount = kill[rankOf(e.soldier, crowd.squad[e.soldier] ?? -1)] * factor;
+      if (amount > 0) out.push({ amount, at: { x: crowd.x[e.soldier]!, y: e.ground, z: crowd.z[e.soldier]! } });
+      continue;
+    }
     if (e.type !== 'Death') continue;
     const f = before[e.fighter];
     if (!f || f.team === 0) continue;
@@ -147,8 +154,7 @@ export function killXp(
     const record = j >= 0 ? traitors?.[j] : undefined;
     const soldier = record ? record.soldier : (f.soldier?.index ?? -1);
     const band = record ? record.warband : soldier >= 0 ? (crowd.squad[soldier] ?? -1) : -1;
-    const rank = boss >= 0 && soldier === boss ? 'Boss' : band >= 0 && crowd.warbands && crowd.warbands.rank[band] !== PLAIN ? 'Elite' : 'Plain';
-    const amount = kill[rank] * factor;
+    const amount = kill[rankOf(soldier, band)] * factor;
     if (amount <= 0) continue;
     const lay = after[e.fighter] ?? f;
     out.push({ amount, at: { x: lay.position.x, y: lay.y, z: lay.position.z } });
@@ -158,10 +164,11 @@ export function killXp(
 
 /**
  * The party's stats with this Tick counted: each Death of an enemy Fighter (not on Team 0) to a party Fighter's blow is its kill, and a Boss kill too when
- * the fallen Fighter was bound (in `before`, the Pool before the step) to `boss`, the Boss Soldier; each Hit or Kick of a party Fighter that landed on
+ * the fallen Fighter was bound (in `before`, the Pool before the step) to `boss`, the Boss Soldier; each enemy Soldier a party Fighter's Throwable killed in
+ * the Crowd (`SoldierHit.killed`, `soldierTeams` the Crowd's `team`) likewise, a Boss kill when it is `boss`; each Hit or Kick of a party Fighter that landed on
  * another Team 0 Fighter (only a Team 0 Fighter counts anything) is a friendly hit; each `Revived` of a party Fighter is a revive. `stats` itself when nothing counts. Pure.
  */
-export function countStats(stats: readonly RunStats[], sim: readonly SimEvent[], match: readonly MatchEvent[], before: readonly FighterState[], boss: number): readonly RunStats[] {
+export function countStats(stats: readonly RunStats[], sim: readonly SimEvent[], match: readonly MatchEvent[], before: readonly FighterState[], boss: number, soldierTeams: readonly number[] = []): readonly RunStats[] {
   let out: RunStats[] | null = null;
   const add = (i: number, key: keyof RunStats) => {
     if (i < 0 || i >= stats.length || before[i]?.team !== 0) return;
@@ -175,6 +182,10 @@ export function countStats(stats: readonly RunStats[], sim: readonly SimEvent[],
       const by = killerOf(sim, e.fighter);
       add(by, 'kills');
       if (boss >= 0 && f.soldier?.index === boss) add(by, 'bosses');
+    } else if (e.type === 'SoldierHit') {
+      if (!e.killed || soldierTeams[e.soldier] === 0) continue;
+      add(e.thrower, 'kills');
+      if (boss >= 0 && e.soldier === boss) add(e.thrower, 'bosses');
     } else if ((e.type === 'Hit' || e.type === 'KickLanded') && e.attacker !== e.defender && before[e.defender]?.team === 0) add(e.attacker, 'friendlyHits');
   }
   for (const e of match) if (e.type === 'Revived') add(e.fighter, 'revived');
@@ -622,7 +633,7 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   if (traitors) traitors = countTraitorKills(traitors, duel.events, config);
   const bossBand = bossWarband(bubbled.crowd!);
   const bossIndex = bossBand >= 0 ? bubbled.crowd!.squad.indexOf(bossBand) : -1;
-  const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex);
+  const counted = countStats(run.stats, duel.events, [], bubbled.fighters, bossIndex, bubbled.crowd!.team);
   // The kills' XP, shared by the party (docs/plans/delver-xp.md).
   let xp = run.xp;
   for (const gain of killXp(tuning, config, { floor: run.floor, events: duel.events, before: bubbled.fighters, after: duel.fighters, crowd: bubbled.crowd!, boss: bossIndex, traitors })) {
