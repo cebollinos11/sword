@@ -59,6 +59,15 @@ const CSS = `
 .hud-kill.lit { opacity: 1; }
 .hud-slow { margin-left: 0.4rem; font-size: 0.91rem; line-height: 1; font-weight: 700; color: #ffb060; text-shadow: var(--px) var(--px) 0 #000; opacity: 0; transition: opacity 150ms steps(4, end); }
 .hud-slow.visible { opacity: 1; }
+/* Poise (docs/plans/poise.md): a steel shield pip per point of armour, dim once spent, and a bar that fills to the refill; red when it breaks. */
+.hud-poise { flex: 0 0 100%; display: flex; align-items: center; gap: 0.2rem; margin-top: calc(var(--px) * 2); padding-left: 5rem; box-sizing: border-box; height: 0.8rem; }
+.hud-poise-pip { width: 0.6rem; height: 0.7rem; background: #a8c8ec; box-shadow: inset calc(var(--px) * -1) calc(var(--px) * -1) 0 #5f7fa4; clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%); }
+.hud-poise-pip.spent { opacity: 0.2; }
+.hud-poise-track { width: 2.4rem; height: calc(var(--px) * 2); margin-left: 0.3rem; background: #0d0a14; box-shadow: 0 0 0 var(--px) #000; visibility: hidden; }
+.hud-poise.refilling .hud-poise-track { visibility: visible; }
+.hud-poise-fill { display: block; height: 100%; width: 0%; background: #a8c8ec; }
+.hud-poise.broken .hud-poise-pip { animation: hud-poise-broken 0.45s steps(3, end); }
+@keyframes hud-poise-broken { 0% { background: #ff5a4a; transform: scale(1.6); } 100% { background: #a8c8ec; transform: scale(1); } }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
 .hud-hint { margin-top: 0.2rem; font-size: 1.1rem; color: var(--gold-2, #ffd56a); }
 .hud-hint[hidden] { display: none; }

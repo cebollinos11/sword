@@ -1,4 +1,4 @@
-import { companionSlot, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type Item, type MatchState } from '../sim';
+import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
 import { RARITIES, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
@@ -307,6 +307,30 @@ export function beltItems(match: MatchState, tuning: TuningData, me: number): Be
   return out;
 }
 
+/**
+ * The local Fighter's Poise as the HUD shows it (docs/plans/poise.md): `max` points of armour, `left` of them now, and `refill`, the part (0 to 1)
+ * of `fighter.poise.resetSeconds` gone by since the last Hit it soaked while some is spent (null when it is full). Null without armour or the rule.
+ * `tick` is the Duel's Tick (`match.duel.tick`), the one a soaked Hit is stamped with.
+ */
+export interface PoiseGauge {
+  readonly max: number;
+  readonly left: number;
+  readonly refill: number | null;
+}
+
+export function poiseGauge(f: Pick<FighterState, 'mods' | 'poise'> | undefined, tick: number, tuning: Pick<TuningData, 'fighter'>): PoiseGauge | null {
+  const rule = tuning.fighter.poise;
+  const max = f ? poiseOf(f) : 0;
+  if (!f || max === 0 || !rule) return null;
+  const left = poiseLeft(f, tick, tuning);
+  const reset = secondsToTicks(rule.resetSeconds);
+  const refill = f.poise && left < max ? Math.min(1, Math.max(0, (tick - f.poise.tick) / reset)) : null;
+  return { max, left, refill };
+}
+
+/** Whether Fighter `me`'s armour broke among `events` (the last Tick's): the HUD's pips flash. */
+export const poiseBroke = (events: readonly SimEvent[], me: number): boolean => events.some((e) => e.type === 'Poise' && e.fighter === me && e.broken);
+
 /** The class of one HUD pip of a Throwable drawn as `look`: a dagger's blade, a Spear's long shaft, a Fuma's star. */
 export const throwablePipClass = (look: ThrowableLook): string => (look === 'dagger' ? 'hud-dagger' : `hud-dagger ${look}`);
 
@@ -368,6 +392,12 @@ export class Hud {
   /** The local Fighter's count last drawn (null: just built), so a pip that comes back pulses. */
   private shownDaggers: number | null = null;
   private slowTag: HTMLElement | null = null;
+  /** The local Player's Poise row (docs/plans/poise.md): a pip per point of armour and the refill bar; null without armour. */
+  private poiseRow: HTMLElement | null = null;
+  private poisePips: HTMLElement[] = [];
+  private poiseFill: HTMLElement | null = null;
+  /** The Duel Tick of the last break flashed, so a frame that steps no Tick does not flash it again. */
+  private poiseFlashTick = -1;
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
   /** The Tuning Data the Match is played with (`HudView.tuning`), for the labels; null: the HUD's own. */
@@ -580,7 +610,7 @@ export class Hud {
     const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
     const dots = killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
     const tagged = Boolean(view.tagged);
-    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, tagged, match.delver?.away, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots]);
+    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, tagged, match.delver?.away, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots, poiseGauge(match.duel.fighters[me], 0, this.matchTuning ?? this.tuning)?.max ?? 0]);
     if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key, tagged);
 
     for (const bar of this.bars) {
@@ -606,6 +636,7 @@ export class Hud {
     this.killRow?.classList.toggle('visible', held < this.daggerIcons.length);
     this.killIcons.forEach((dot, i) => dot.classList.toggle('lit', i < (mine?.throwKills ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
+    this.updatePoise(match, me);
     const tuning = this.matchTuning ?? this.tuning;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);
@@ -746,6 +777,45 @@ export class Hud {
     });
   }
 
+  /** The Poise pips: lit for each point left, the refill bar filling over `resetSeconds` once one is spent, a flash when the armour breaks. */
+  private updatePoise(match: MatchState, me: number): void {
+    if (!this.poiseRow || !this.poiseFill) return;
+    const gauge = poiseGauge(match.duel.fighters[me], match.duel.tick, this.matchTuning ?? this.tuning);
+    if (!gauge) return;
+    this.poisePips.forEach((pip, i) => pip.classList.toggle('spent', i >= gauge.left));
+    this.poiseRow.classList.toggle('refilling', gauge.refill !== null);
+    this.poiseFill.style.width = `${Math.round((gauge.refill ?? 0) * 100)}%`;
+    if (match.duel.tick !== this.poiseFlashTick && poiseBroke(match.duel.events, me)) {
+      this.poiseFlashTick = match.duel.tick;
+      this.poiseRow.classList.remove('broken');
+      void this.poiseRow.offsetWidth;
+      this.poiseRow.classList.add('broken');
+    }
+  }
+
+  /** The local Player's Poise row under the Throwables: a shield pip per point of armour (`max`), then the refill bar. */
+  private buildPoise(max: number): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'hud-poise';
+    row.title = 'Poise: Hits your armour soaks before you Stagger';
+    row.addEventListener('animationend', () => row.classList.remove('broken'));
+    for (let i = 0; i < max; i++) {
+      const pip = document.createElement('span');
+      pip.className = 'hud-poise-pip';
+      this.poisePips.push(pip);
+      row.append(pip);
+    }
+    const track = document.createElement('span');
+    track.className = 'hud-poise-track';
+    const fill = document.createElement('span');
+    fill.className = 'hud-poise-fill';
+    track.append(fill);
+    row.append(track);
+    this.poiseRow = row;
+    this.poiseFill = fill;
+    return row;
+  }
+
   /**
    * The local Player's row under their HP bar: a small icon per Throwable, drawn as its kind, then (in a Delve) a dot per kill that gives
    * one back (`dots`), and a tag shown while a dagger Hit slows them.
@@ -793,6 +863,9 @@ export class Hud {
     this.killIcons = [];
     this.shownDaggers = null;
     this.slowTag = null;
+    this.poiseRow = null;
+    this.poisePips = [];
+    this.poiseFill = null;
     this.bars = order.map((fighter) => {
       const box = document.createElement('div');
       box.className = 'hud-fighter';
@@ -813,6 +886,8 @@ export class Hud {
         const mine = match.duel.fighters[me];
         const t = this.matchTuning ?? this.tuning;
         box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), killDots(t, mine?.throwable, Boolean(match.delver))));
+        const poise = poiseGauge(mine, 0, t);
+        if (poise) box.append(this.buildPoise(poise.max));
       }
       return { fighter, box, fill, value };
     });

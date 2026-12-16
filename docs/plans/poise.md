@@ -45,6 +45,9 @@ Quirks all reach it. Two sources add up.
   (0.6 strength). A break sparks and clangs at full strength.
 - A soaked Heavy Blow plays no Knockdown thud.
 - The Sandbox's event log shows each `Poise`.
+- The HUD (`poiseGauge` in `src/play/hud.ts`): under the local Player's HP bar (none without armour), a steel shield pip per
+  point of Poise, dimmed once spent, and a thin bar that fills over `resetSeconds` from the last soaked Hit while any is spent (all the pips come
+  back together when it is full). A break flashes the pips red; they read full again at once.
 
 ## The armoured AI
 
@@ -64,4 +67,4 @@ against an armoured Defensive), poise 3: it landed 40 Hits (25 without armour, 3
 - A longer, distinct Stagger on a break (needs its own Motion).
 - The AI does not read an enemy's Poise: it still trades into an armoured enemy as if a Hit would interrupt it. A later stage could have it
   read `poiseLeft` (Reaction Time ago) and Block or Chamber instead.
-- A HUD or over-head cue of how much Poise is left.
+- An over-head cue of how much Poise an armoured enemy has left (the local Player's own is on the HUD).
