@@ -420,23 +420,44 @@ export const WEAPON_ART: Readonly<Record<string, () => Uint8Array>> = {
     c.part(fpoly(f, [[40, -3.4], [56, -3.4], [56, 3.4], [40, 3.4]]), IRON, { depth: 1.2 });
     for (const u of [43, 52]) c.part(circle(...f(u, 0), 1.2), STEEL, { shade: 'flat', tone: 2, outline: false });
   }),
+  // A short haft in the top left, its chain swinging down in an S to a spiked ball in the bottom right.
   Flail: draw((c) => {
-    const f = frame(8, 57, DIAG);
-    c.part(seg(f(0, 0), f(24, 0), 2.6), WOOD, { shade: 'round', depth: 2.5 });
-    c.part(seg(f(-1, 0), f(3, 0), 3), IRON, { shade: 'round' });
-    c.part(seg(f(22, 0), f(27, 0), 3.2), IRON, { shade: 'round' });
-    for (let u = 5; u < 21; u += 4) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
-    // The chain hangs out in links to the ball.
-    const links: Pt[] = [[30.5, 31.5], [33, 26.5], [37, 23]];
-    links.forEach(([x, y], i) => {
-      const [rx, ry] = i % 2 ? [3.4, 2.2] : [2.2, 3.4];
-      c.part(minus(ellipse(x, y, rx, ry), ellipse(x, y, rx - 1.6, ry - 1.6)), STEEL, { shade: 'flat', tone: i % 2 ? 1 : 0 });
-    });
-    c.part(spikes(46, 17, 10, 5, 8, Math.PI / 8, 2.6), STEEL, { depth: 1.5 });
-    c.part(circle(46, 17, 10.5), IRON, { shade: 'round', depth: 7 });
-    c.dot(42, 13, S[4]);
-    c.dot(43, 13, S[4]);
-    c.dot(42, 14, S[4]);
+    const f = frame(6, 36, -50);
+    c.part(seg(f(0, 0), f(22, 0), 2.8), WOOD, { shade: 'round', depth: 2.5 });
+    c.part(seg(f(-1, 0), f(3, 0), 3.2), IRON, { shade: 'round' });
+    for (let u = 6; u < 17; u += 3.5) c.line(f(u, -2.8), f(u + 1, 2.8), W[0]);
+    c.part(seg(f(19, 0), f(24, 0), 3.4), IRON, { shade: 'round' });
+    // The chain: links along an S from the haft's cap to the ball.
+    const p0 = f(26, 0);
+    const p1: Pt = [52, 2];
+    const p2: Pt = [10, 44];
+    const p3: Pt = [37, 38];
+    const curve = (t: number): Pt => {
+      const k = 1 - t;
+      return [k ** 3 * p0[0] + 3 * k * k * t * p1[0] + 3 * k * t * t * p2[0] + t ** 3 * p3[0], k ** 3 * p0[1] + 3 * k * k * t * p1[1] + 3 * k * t * t * p2[1] + t ** 3 * p3[1]];
+    };
+    // Links at even steps along the curve, alternately face-on rings and edge-on bars across the run of the chain.
+    const pts: Pt[] = [];
+    for (let i = 0; i <= 200; i++) pts.push(curve(i / 200));
+    let left = 0;
+    let link = 0;
+    for (let i = 1; i < pts.length; i++) {
+      left -= Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+      if (left > 0) continue;
+      left = 4.6;
+      const [x, y] = pts[i]!;
+      const face = link++ % 2 === 0;
+      if (face) c.part(minus(circle(x, y, 2.9), circle(x, y, 1.3)), STEEL, { shade: 'flat', tone: 1 });
+      else {
+        const [px, py] = pts[Math.max(0, i - 3)]!;
+        const a = Math.atan2(y - py, x - px);
+        c.part(seg([x - Math.cos(a) * 2.2, y - Math.sin(a) * 2.2], [x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2], 1.2), STEEL, { shade: 'flat', tone: -1 });
+      }
+    }
+    c.part(spikes(46, 46, 10.5, 5, 8, Math.PI / 8, 2.6), STEEL, { depth: 1.5 });
+    c.part(circle(46, 46, 11), IRON, { shade: 'round', depth: 7 });
+    c.part(circle(39, 37, 2.4), STEEL, { shade: 'round' });
+    for (const [x, y] of [[42, 42], [43, 42], [42, 43]] as Pt[]) c.dot(x, y, S[4]);
   }),
   // A curved dagger: a blade sweeping up to a hooked point, on an ivory grip banded in gold, a flared cup for a guard and a
   // crescent pommel. No crossguard, so it reads apart from the swords.
