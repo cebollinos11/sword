@@ -1,0 +1,790 @@
+/**
+ * The pixel art of the Run's icons (`icons.ts`): every Relic, Consumable, Weapon, Throwable and Upgrade drawn on a 64x64 grid
+ * in one fixed 30-colour palette, in the old-school RPG item-icon style. Every icon is built from the same few parts, so the
+ * set reads as one family:
+ *
+ * - A part is a silhouette (polygons, circles, capsules) in one Material, a ramp of palette colours from dark to light.
+ * - Each part is shaded by the same light, from the top left, off a height field built from its own silhouette ('bevel' for flat
+ *   forged things, 'round' for bars, balls and bottles), quantised to its ramp: no gradients, no dithering.
+ * - Each part is ringed in the dark ink as it is laid, so parts read apart, and the finished icon gets an ink outline all round.
+ * - Weapons lie on the same diagonal, grip at the bottom left and point at the top right; Relics face the viewer.
+ *
+ * Pure: no DOM, no imports. `icons.ts` turns a grid into an SVG and a texture. Render-only (ADR 0001).
+ */
+
+/** The side of an icon's grid, in pixels. */
+export const ICON_SIZE = 64;
+const N = ICON_SIZE;
+
+/** The palette, by index: every icon uses only these colours. 0 is the ink of the outlines. */
+export const PALETTE = [
+  '#140c1c', // 0 ink
+  // 1-5 steel
+  '#2c3347', '#4d5870', '#7b88a1', '#aebbcc', '#e6eef5',
+  // 6-9 gold
+  '#6e3b0e', '#a8641a', '#dda032', '#f8d65a',
+  // 10 cream: the top highlight of gold, bone and parchment
+  '#fff4c4',
+  // 11-14 wood and leather
+  '#3a2016', '#623722', '#8f5a33', '#bb844e',
+  // 15-18 red
+  '#4e1020', '#8e2030', '#cc3a34', '#f07050',
+  // 19-22 green
+  '#183c2a', '#2f6e3a', '#5aa548', '#a8d868',
+  // 23-26 blue
+  '#1a2050', '#2a4a96', '#3f80d0', '#86c0f0',
+  // 27-29 bone and parchment
+  '#7a6650', '#b49a72', '#dccaa0',
+] as const;
+
+const INK = 0;
+const S = [1, 2, 3, 4, 5] as const;
+const G = [6, 7, 8, 9] as const;
+const CREAM = 10;
+const W = [11, 12, 13, 14] as const;
+const R = [15, 16, 17, 18] as const;
+const GR = [19, 20, 21, 22] as const;
+const B = [23, 24, 25, 26] as const;
+const BN = [27, 28, 29] as const;
+
+/** A ramp of palette indices, dark to light, and the step a flat face takes. */
+interface Material {
+  readonly ramp: readonly number[];
+  readonly mid: number;
+}
+
+const STEEL: Material = { ramp: [...S], mid: 2 };
+const IRON: Material = { ramp: [S[0], S[1], S[2], S[3]], mid: 1 };
+const GOLD: Material = { ramp: [...G, CREAM], mid: 2 };
+const WOOD: Material = { ramp: [...W], mid: 2 };
+const LEATHER: Material = { ramp: [...W], mid: 1 };
+const RED: Material = { ramp: [...R], mid: 2 };
+const GREEN: Material = { ramp: [...GR], mid: 2 };
+const BLUE: Material = { ramp: [...B, S[4]], mid: 2 };
+const BONE: Material = { ramp: [...BN, CREAM], mid: 2 };
+const STONE: Material = { ramp: [S[0], S[1], S[2], S[3]], mid: 2 };
+const GLASS: Material = { ramp: [B[1], B[2], B[3], S[4]], mid: 2 };
+
+/** A silhouette: 1 where a pixel is in. */
+type Mask = Uint8Array;
+type Pt = readonly [number, number];
+
+const at = (x: number, y: number) => y * N + x;
+const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N;
+
+/** The pixels whose centres pass `test`. */
+function maskOf(test: (x: number, y: number) => boolean): Mask {
+  const m = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (test(x + 0.5, y + 0.5)) m[at(x, y)] = 1;
+  return m;
+}
+
+function poly(pts: readonly Pt[]): Mask {
+  return maskOf((x, y) => {
+    let inPoly = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i]!;
+      const [xj, yj] = pts[j]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inPoly = !inPoly;
+    }
+    return inPoly;
+  });
+}
+
+const ellipse = (cx: number, cy: number, rx: number, ry: number): Mask => maskOf((x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
+const circle = (cx: number, cy: number, r: number): Mask => ellipse(cx, cy, r, r);
+const rect = (x0: number, y0: number, w: number, h: number): Mask => maskOf((x, y) => x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h);
+
+/** A capsule: every point within `r` of the segment. */
+function seg(a: Pt, b: Pt, r: number): Mask {
+  const [ax, ay] = a;
+  const dx = b[0] - ax;
+  const dy = b[1] - ay;
+  const len2 = dx * dx + dy * dy || 1;
+  return maskOf((x, y) => {
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+    return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= r * r;
+  });
+}
+
+/** A thick quadratic curve from `a` through control `c` to `b`, its radius easing from `r0` to `r1`. */
+function bend(a: Pt, c: Pt, b: Pt, r0: number, r1 = r0): Mask {
+  const out = new Uint8Array(N * N);
+  const steps = 24;
+  let prev: Pt = a;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const p: Pt = [(1 - t) ** 2 * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]];
+    or(out, seg(prev, p, r0 + (r1 - r0) * t));
+    prev = p;
+  }
+  return out;
+}
+
+function or(into: Mask, m: Mask): Mask {
+  for (let i = 0; i < into.length; i++) into[i] = into[i]! | m[i]!;
+  return into;
+}
+const union = (...ms: Mask[]): Mask => ms.reduce((acc, m) => or(acc, m), new Uint8Array(N * N));
+const minus = (a: Mask, b: Mask): Mask => a.map((v, i) => (b[i] ? 0 : v));
+const meet = (a: Mask, b: Mask): Mask => a.map((v, i) => v & b[i]!);
+
+/** A frame along a direction: `(u, v)` is `u` along the angle (degrees, y down) and `v` across it, from the origin. */
+type Frame = (u: number, v: number) => Pt;
+function frame(ox: number, oy: number, deg: number): Frame {
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return (u, v) => [ox + u * c - v * s, oy + u * s + v * c];
+}
+const fpoly = (f: Frame, pts: readonly Pt[]) => poly(pts.map(([u, v]) => f(u, v)));
+
+/** The light: from the top left and in front. */
+const LIGHT = (() => {
+  const v = [-1, -1.1, 1.5];
+  const l = Math.hypot(v[0]!, v[1]!, v[2]!);
+  return v.map((c) => c / l) as [number, number, number];
+})();
+
+interface PartOptions {
+  /** How the part bulges: 'bevel' is flat with sloped rims, 'round' swells to its middle, 'flat' is one colour. */
+  readonly shade?: 'bevel' | 'round' | 'flat';
+  /** How deep, in pixels, the rim or the swell reaches in. */
+  readonly depth?: number;
+  /** Ring the part in ink as it is laid (default true). */
+  readonly outline?: boolean;
+  /** Shift every step of the part darker (negative) or lighter. */
+  readonly tone?: number;
+}
+
+/** An icon being drawn: palette index + 1 per pixel, 0 for clear. */
+class Canvas {
+  readonly g = new Uint8Array(N * N);
+
+  set(x: number, y: number, c: number): void {
+    if (inside(x, y)) this.g[at(x, y)] = c + 1;
+  }
+
+  /** One pixel of colour `c`, only where the icon already has paint. */
+  dot(x: number, y: number, c: number): void {
+    if (inside(x, y) && this.g[at(x, y)]) this.g[at(x, y)] = c + 1;
+  }
+
+  /** A one-pixel line of colour `c` (only over paint unless `bare`). */
+  line(a: Pt, b: Pt, c: number, bare = false): void {
+    let x0 = Math.floor(a[0]);
+    let y0 = Math.floor(a[1]);
+    const x1 = Math.floor(b[0]);
+    const y1 = Math.floor(b[1]);
+    const dx = Math.abs(x1 - x0);
+    const dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      if (bare) this.set(x0, y0, c);
+      else this.dot(x0, y0, c);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        x0 += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        y0 += sy;
+      }
+    }
+  }
+
+  /** Paint a mask in one colour, with no ring. */
+  fill(m: Mask, c: number): void {
+    for (let i = 0; i < m.length; i++) if (m[i]) this.g[i] = c + 1;
+  }
+
+  /** Lay a part: ring it in ink, then shade its silhouette in its Material by the light. */
+  part(m: Mask, mat: Material, o: PartOptions = {}): void {
+    if (o.outline ?? true) this.fill(ring(m), INK);
+    const shade = o.shade ?? 'bevel';
+    const depth = o.depth ?? 2;
+    const tone = o.tone ?? 0;
+    const top = mat.ramp.length - 1;
+    if (shade === 'flat') {
+      this.fill(m, mat.ramp[Math.max(0, Math.min(top, mat.mid + tone))]!);
+      return;
+    }
+    const h = heights(m, depth, shade);
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const i = at(x, y);
+        if (!m[i]) continue;
+        const hx = (hAt(h, x + 1, y) - hAt(h, x - 1, y)) / 2;
+        const hy = (hAt(h, x, y + 1) - hAt(h, x, y - 1)) / 2;
+        const l = Math.hypot(hx, hy, 1);
+        const lit = (-hx * LIGHT[0] - hy * LIGHT[1] + LIGHT[2]) / l - LIGHT[2];
+        const step = lit > 0 ? Math.round(lit * 7) : Math.round(lit * 4.2);
+        this.g[i] = mat.ramp[Math.max(0, Math.min(top, mat.mid + step + tone))]! + 1;
+      }
+  }
+
+  /** Close the icon: ink round everything that is painted. */
+  finish(): Uint8Array {
+    const painted = this.g.map((v) => (v ? 1 : 0));
+    this.fill(ring(painted), INK);
+    return this.g;
+  }
+}
+
+/** The pixels just outside a mask, by its four sides. */
+function ring(m: Mask): Mask {
+  const out = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      if (m[at(x, y)]) continue;
+      if ((x > 0 && m[at(x - 1, y)]) || (x < N - 1 && m[at(x + 1, y)]) || (y > 0 && m[at(x, y - 1)]) || (y < N - 1 && m[at(x, y + 1)])) out[at(x, y)] = 1;
+    }
+  return out;
+}
+
+/** The height of each pixel of a mask over the flat: from how far it lies from the mask's edge. */
+function heights(m: Mask, depth: number, shade: 'bevel' | 'round'): Float32Array {
+  const h = new Float32Array(N * N);
+  const reach = Math.ceil(depth) + 2;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      if (!m[at(x, y)]) continue;
+      let best = reach;
+      for (let dy = -reach; dy <= reach; dy++)
+        for (let dx = -reach; dx <= reach; dx++) {
+          const xx = x + dx;
+          const yy = y + dy;
+          if (inside(xx, yy) && m[at(xx, yy)]) continue;
+          best = Math.min(best, Math.hypot(dx, dy));
+        }
+      const d = Math.min(depth, best - 0.5);
+      h[at(x, y)] = shade === 'bevel' ? d : depth * Math.sqrt(1 - (1 - d / depth) ** 2);
+    }
+  return h;
+}
+const hAt = (h: Float32Array, x: number, y: number) => (inside(x, y) ? h[at(x, y)]! : 0);
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Shared pieces.
+
+interface SwordSpec {
+  /** Where the pommel sits, and the angle the blade points (degrees, y down). */
+  readonly at: Pt;
+  readonly deg: number;
+  /** From the pommel: where the grip ends and the guard starts, and where the tip is. */
+  readonly guard: number;
+  readonly tip: number;
+  /** Half the blade's width at the guard, and near the tip. */
+  readonly half: number;
+  readonly halfTip?: number;
+  /** Half the guard's span, and its thickness. */
+  readonly guardHalf: number;
+  readonly guardThick?: number;
+  readonly pommel?: number;
+  readonly guardMat?: Material;
+  readonly gripMat?: Material;
+  readonly bladeMat?: Material;
+  /** Draw the fuller, the groove down the blade. */
+  readonly fuller?: boolean;
+  /** Wrap the grip in bands. */
+  readonly wrap?: boolean;
+}
+
+/** A straight sword on its frame: grip, pommel, blade, then the guard across them. */
+function sword(c: Canvas, s: SwordSpec): void {
+  const f = frame(s.at[0], s.at[1], s.deg);
+  const gt = s.guardThick ?? 3.5;
+  const halfTip = s.halfTip ?? s.half;
+  const gripEnd = s.guard - gt;
+  c.part(seg(f(1, 0), f(gripEnd, 0), 1.9), s.gripMat ?? LEATHER, { shade: 'round', depth: 2 });
+  if (s.wrap) for (let u = 4; u < gripEnd - 1; u += 3) c.line(f(u, -2), f(u + 1, 2), W[0]);
+  c.part(circle(...f(0, 0), s.pommel ?? 3.4), s.guardMat ?? GOLD, { shade: 'round', depth: 3 });
+  const pt = s.tip - halfTip * 2.4;
+  blade(c, f, [[s.guard - 1, -s.half], [pt, -halfTip], [s.tip, 0], [pt, halfTip], [s.guard - 1, s.half]], s.guard + 1, pt - 3, s.bladeMat ?? STEEL, s.fuller ?? true);
+  c.part(fpoly(f, [[gripEnd, -s.guardHalf], [s.guard, -s.guardHalf + 1], [s.guard, s.guardHalf - 1], [gripEnd, s.guardHalf]]), s.guardMat ?? GOLD, { depth: 1.5 });
+}
+
+/** The half of the grid on the light side (`v` < 0) of a frame's axis. */
+const lightSide = (f: Frame): Mask => {
+  const [ox, oy] = f(0, 0);
+  const [vx, vy] = f(0, 1);
+  return maskOf((x, y) => (x - ox) * (vx - ox) + (y - oy) * (vy - oy) < 0);
+};
+
+/**
+ * A blade along a frame, outline `pts` in (u, v): shaded in two flat halves either side of its ridge, the half towards the light
+ * a step brighter, with a bright edge on the lit side and a dark groove down the ridge from `from` to `to`.
+ */
+function blade(c: Canvas, f: Frame, pts: readonly Pt[], from: number, to: number, mat: Material = STEEL, groove = true): void {
+  const m = fpoly(f, pts);
+  c.part(m, mat, { shade: 'flat', tone: -1 });
+  c.part(meet(m, lightSide(f)), mat, { shade: 'flat', tone: 1, outline: false });
+  // The lit edge: the blade's pixels whose outer neighbour towards the light is ink.
+  const lit = mat.ramp[mat.ramp.length - 1]!;
+  const [ox, oy] = f(0, 0);
+  const [vx, vy] = f(0, -1);
+  const sx = Math.sign(Math.round(vx - ox));
+  const sy = Math.sign(Math.round(vy - oy));
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      if (!m[at(x, y)] || !lightSide(f)[at(x, y)]) continue;
+      const nx = x + sx;
+      const ny = y + sy;
+      if (!inside(nx, ny) || !m[at(nx, ny)]) c.set(x, y, lit);
+    }
+  if (groove) c.line(f(from, 0), f(to, 0), mat.ramp[0]!);
+}
+
+/** A four-pointed glint. */
+function glint(c: Canvas, x: number, y: number, r = 3): void {
+  for (let i = -r; i <= r; i++) {
+    c.set(x + i, y, Math.abs(i) === r ? G[3] : CREAM);
+    c.set(x, y + i, Math.abs(i) === r ? G[3] : CREAM);
+  }
+}
+
+/** A heart: two lobes and a point. */
+const heart = (cx: number, cy: number, s: number): Mask =>
+  union(circle(cx - s * 0.5, cy - s * 0.25, s * 0.56), circle(cx + s * 0.5, cy - s * 0.25, s * 0.56), poly([[cx - s * 1.02, cy - s * 0.05], [cx + s * 1.02, cy - s * 0.05], [cx, cy + s * 1.1]]));
+
+/** A small knife pointing along its frame from the origin (the butt of the grip). */
+function knife(c: Canvas, f: Frame, len: number, half: number, gripMat = LEATHER): void {
+  const grip = len * 0.36;
+  c.part(seg(f(0.5, 0), f(grip, 0), 1.6), gripMat, { shade: 'round' });
+  blade(c, f, [[grip + 1, -half], [len - half * 2.2, -half], [len, 0], [len - half * 2.2, half], [grip + 1, half]], grip + 2, len - half * 2.5, STEEL, half >= 3);
+  c.part(fpoly(f, [[grip - 1, -half - 2.2], [grip + 1.5, -half - 2.2], [grip + 1.5, half + 2.2], [grip - 1, half + 2.2]]), IRON, { depth: 1 });
+}
+
+/** Spikes, as triangles from a circle's rim outward. */
+function spikes(cx: number, cy: number, r: number, len: number, count: number, turn = 0, half = 2.2): Mask {
+  const ms: Mask[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = turn + (i / count) * Math.PI * 2;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    ms.push(poly([[cx + ux * (r - 1) - uy * half, cy + uy * (r - 1) + ux * half], [cx + ux * (r + len), cy + uy * (r + len)], [cx + ux * (r - 1) + uy * half, cy + uy * (r - 1) - ux * half]]));
+  }
+  return union(...ms);
+}
+
+/** Draw an icon. */
+const draw = (body: (c: Canvas) => void) => (): Uint8Array => {
+  const c = new Canvas();
+  body(c);
+  return c.finish();
+};
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Weapons: diagonal, grip at the bottom left, point at the top right.
+
+const DIAG = -45;
+
+export const WEAPON_ART: Readonly<Record<string, () => Uint8Array>> = {
+  'Arming Sword': draw((c) => sword(c, { at: [10, 54], deg: DIAG, guard: 16, tip: 63, half: 4, halfTip: 3.2, guardHalf: 10, pommel: 3.8, wrap: true })),
+  Longsword: draw((c) =>
+    sword(c, { at: [7, 57], deg: DIAG, guard: 22, tip: 71, half: 4.8, halfTip: 3.8, guardHalf: 13, guardThick: 4, pommel: 4.2, wrap: true, gripMat: WOOD }),
+  ),
+  Halberd: draw((c) => {
+    const f = frame(6, 58, DIAG);
+    c.part(seg(f(0, 0), f(58, 0), 2.2), WOOD, { shade: 'round', depth: 2.5 });
+    c.line(f(4, -1), f(56, -1), W[3]);
+    c.part(seg(f(-1, 0), f(4, 0), 2.6), IRON, { shade: 'round' });
+    // The spike on top.
+    blade(c, f, [[54, -2.8], [63, -2], [72, 0], [63, 2], [54, 2.8]], 56, 68, STEEL, false);
+    // The axe blade on the left of the haft, its edge bowed out.
+    c.part(fpoly(f, [[43, -3], [56, -3], [60, -11], [62, -17], [56, -17.5], [50, -18], [44, -17.5], [39, -17], [40, -10]]), STEEL, { depth: 2.5 });
+    c.line(f(42, -15), f(59, -15), S[4]);
+    c.fill(circle(...f(49.5, -9), 1.8), INK);
+    // The back hook.
+    c.part(fpoly(f, [[45, 2], [52, 2], [47, 12], [46, 7]]), STEEL, { depth: 1.5 });
+    c.part(fpoly(f, [[40, -3.4], [56, -3.4], [56, 3.4], [40, 3.4]]), IRON, { depth: 1.2 });
+    for (const u of [43, 52]) c.part(circle(...f(u, 0), 1.2), STEEL, { shade: 'flat', tone: 2, outline: false });
+  }),
+  Flail: draw((c) => {
+    const f = frame(8, 57, DIAG);
+    c.part(seg(f(0, 0), f(24, 0), 2.6), WOOD, { shade: 'round', depth: 2.5 });
+    c.part(seg(f(-1, 0), f(3, 0), 3), IRON, { shade: 'round' });
+    c.part(seg(f(22, 0), f(27, 0), 3.2), IRON, { shade: 'round' });
+    for (let u = 5; u < 21; u += 4) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
+    // The chain hangs out in links to the ball.
+    const links: Pt[] = [[30.5, 31.5], [33, 26.5], [37, 23]];
+    links.forEach(([x, y], i) => {
+      const [rx, ry] = i % 2 ? [3.4, 2.2] : [2.2, 3.4];
+      c.part(minus(ellipse(x, y, rx, ry), ellipse(x, y, rx - 1.6, ry - 1.6)), STEEL, { shade: 'flat', tone: i % 2 ? 1 : 0 });
+    });
+    c.part(spikes(46, 17, 10, 5, 8, Math.PI / 8, 2.6), STEEL, { depth: 1.5 });
+    c.part(circle(46, 17, 10.5), IRON, { shade: 'round', depth: 7 });
+    c.dot(42, 13, S[4]);
+    c.dot(43, 13, S[4]);
+    c.dot(42, 14, S[4]);
+  }),
+  Dagger: draw((c) => {
+    const f = frame(9, 55, DIAG);
+    c.part(seg(f(1, 0), f(15, 0), 2.4), LEATHER, { shade: 'round' });
+    for (let u = 3; u < 14; u += 3) c.line(f(u, -2.4), f(u + 1, 2.4), W[0]);
+    c.part(circle(...f(0, 0), 4), IRON, { shade: 'round', depth: 3 });
+    // A broad blade that swells and sweeps to a curved point.
+    blade(c, f, [[17, -5], [36, -6.4], [50, -5], [64, 1], [48, 5.6], [17, 5]], 19, 46);
+    c.part(fpoly(f, [[14, -11], [18, -10], [18, 10], [14, 11]]), IRON, { depth: 1.2 });
+    c.part(circle(...f(16, -11), 2.4), GOLD, { shade: 'round' });
+    c.part(circle(...f(16, 11), 2.4), GOLD, { shade: 'round' });
+  }),
+  Quarterstaff: draw((c) => {
+    const f = frame(6, 58, DIAG);
+    c.part(seg(f(3, 0), f(70, 0), 3), WOOD, { shade: 'round', depth: 3 });
+    // A grain line along its length.
+    c.line(f(8, -1), f(66, -1), W[3]);
+    c.part(seg(f(0, 0), f(7, 0), 3.4), IRON, { shade: 'round', depth: 3 });
+    c.part(seg(f(66, 0), f(73, 0), 3.4), IRON, { shade: 'round', depth: 3 });
+    c.part(seg(f(31, 0), f(42, 0), 3.4), LEATHER, { shade: 'round', depth: 3 });
+    for (let u = 32; u < 42; u += 3) c.line(f(u, -3), f(u + 1.5, 3), W[0]);
+  }),
+  'Sword and Shield': draw((c) => {
+    sword(c, { at: [17, 47], deg: DIAG, guard: 12, tip: 56, half: 3, halfTip: 2.6, guardHalf: 8, pommel: 3 });
+    c.part(circle(21, 41, 17.5), IRON, { shade: 'round', depth: 4 });
+    c.part(circle(21, 41, 14.5), BLUE, { shade: 'round', depth: 9 });
+    // A gold band crosses the face.
+    c.part(meet(circle(21, 41, 14.5), union(rect(18.5, 24, 5, 34), rect(4, 38.5, 34, 5))), GOLD, { depth: 1.5, outline: false });
+    c.part(circle(21, 41, 5.5), STEEL, { shade: 'round', depth: 5 });
+    for (const [x, y] of [[21, 25], [21, 56], [5, 41], [36, 41], [10, 30], [32, 30], [10, 52], [32, 52]] as Pt[]) c.set(x, y, S[4]);
+  }),
+  'Sledge Hammer': draw((c) => {
+    const f = frame(8, 58, DIAG);
+    c.part(seg(f(0, 0), f(46, 0), 2.6), WOOD, { shade: 'round', depth: 2.5 });
+    c.line(f(4, -1), f(44, -1), W[3]);
+    c.part(seg(f(-1, 0), f(4, 0), 3), IRON, { shade: 'round' });
+    for (let u = 6; u < 18; u += 3) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
+    c.part(fpoly(f, [[32, -3.6], [42, -3.6], [42, 3.6], [32, 3.6]]), STEEL, { depth: 1.5 });
+    // The head across the haft: a forged body with a flared face at each end.
+    c.part(fpoly(f, [[40, -11], [54, -11], [54, 11], [40, 11]]), IRON, { depth: 3 });
+    c.part(fpoly(f, [[38, -17], [56, -17], [54, -11], [40, -11]]), STEEL, { depth: 2 });
+    c.part(fpoly(f, [[40, 11], [54, 11], [56, 17], [38, 17]]), STEEL, { depth: 2 });
+    for (const v of [-6, 0, 6]) c.part(circle(...f(47, v), 1.6), STEEL, { shade: 'flat', tone: 2 });
+  }),
+  'Twin Swords': draw((c) => {
+    sword(c, { at: [53, 57], deg: -135, guard: 13, tip: 64, half: 2.6, halfTip: 2.2, guardHalf: 7, pommel: 3, gripMat: WOOD, guardMat: IRON });
+    sword(c, { at: [11, 57], deg: DIAG, guard: 13, tip: 64, half: 2.6, halfTip: 2.2, guardHalf: 7, pommel: 3, wrap: true });
+  }),
+};
+
+/** The generic Weapon: a plain iron blade with a bar guard. */
+export const GENERIC_WEAPON_ART = draw((c) =>
+  sword(c, { at: [12, 52], deg: DIAG, guard: 14, tip: 58, half: 3.4, guardHalf: 7, bladeMat: IRON, guardMat: IRON, gripMat: WOOD, fuller: false, pommel: 3 }),
+);
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Throwables.
+
+export const THROWABLE_ART = {
+  // Three throwing knives fanned out, points up.
+  dagger: draw((c) => {
+    knife(c, frame(20, 58, -110), 40, 2.6, WOOD);
+    knife(c, frame(44, 58, -70), 40, 2.6, WOOD);
+    knife(c, frame(32, 61, -90), 46, 3, LEATHER);
+  }),
+  // A javelin slanting up to a leaf-shaped head.
+  spear: draw((c) => {
+    const f = frame(5, 59, DIAG);
+    c.part(seg(f(0, 0), f(56, 0), 2), WOOD, { shade: 'round' });
+    c.line(f(3, -1), f(54, -1), W[3]);
+    for (let u = 8; u < 16; u += 2.5) c.line(f(u, -2), f(u + 1, 2), W[0]);
+    blade(c, f, [[54, -6], [72, 0], [54, 6], [50, 0]], 54, 68);
+    c.part(seg(f(46, 0), f(53, 0), 3), IRON, { shade: 'round' });
+  }),
+  // A four-bladed star around a ring, each blade swept back.
+  fuma: draw((c) => {
+    const ms: Mask[] = [];
+    for (let i = 0; i < 4; i++) {
+      const f = frame(32, 32, i * 90 - 45);
+      ms.push(fpoly(f, [[4, -8], [29, -4], [9, 8], [3, 4]]));
+    }
+    c.part(union(...ms), STEEL, { depth: 2.5 });
+    c.part(circle(32, 32, 9.5), IRON, { shade: 'round', depth: 5 });
+    c.part(circle(32, 32, 3.6), IRON, { shade: 'flat', tone: -1 });
+    c.fill(circle(32, 32, 2.2), INK);
+  }),
+} as const;
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Relics and Consumables, by icon id.
+
+export const RELIC_ART: Readonly<Record<string, () => Uint8Array>> = {
+  // A whetstone bar with a spark of edge.
+  whetstone: draw((c) => {
+    // A long block seen from above and in front: its top face, its front face, and its end.
+    c.part(poly([[4, 44], [42, 22], [58, 26], [20, 48]]), STONE, { depth: 2, tone: 1 });
+    c.part(poly([[4, 44], [20, 48], [20, 56], [4, 52]]), STONE, { shade: 'flat', tone: -1 });
+    c.part(poly([[20, 48], [58, 26], [58, 34], [20, 56]]), STONE, { depth: 1.5, tone: -1 });
+    c.line([8, 44], [42, 25], S[4]);
+    for (const [x, y] of [[20, 40], [28, 37], [36, 31], [44, 30], [30, 41], [12, 46]] as Pt[]) c.dot(x, y, S[1]);
+    // A steel edge drawn across it, throwing sparks.
+    glint(c, 50, 12, 6);
+    glint(c, 38, 8, 2);
+    glint(c, 58, 4, 2);
+  }),
+  // A plated gauntlet, fingers curled.
+  gauntlet: draw((c) => {
+    c.part(poly([[16, 46], [46, 46], [48, 61], [14, 61]]), LEATHER, { depth: 2 });
+    c.part(rect(14, 44, 34, 4), GOLD, { depth: 1.5 });
+    c.part(poly([[14, 22], [46, 18], [50, 30], [46, 44], [16, 44]]), STEEL, { depth: 3 });
+    // The fingers, each a plated segment over the knuckle.
+    for (let i = 0; i < 4; i++) c.part(rect(15 + i * 8, 6 + (i === 0 || i === 3 ? 4 : 0), 7, 16), STEEL, { depth: 2 });
+    for (let i = 0; i < 4; i++) c.line([15 + i * 8, 14 + (i === 0 || i === 3 ? 2 : 0)], [22 + i * 8, 14 + (i === 0 || i === 3 ? 2 : 0)], INK);
+    // The thumb across the front.
+    c.part(poly([[44, 26], [56, 20], [60, 26], [50, 36], [44, 36]]), STEEL, { depth: 2 });
+    c.part(circle(30, 33, 3), GOLD, { shade: 'round' });
+  }),
+  // A breastplate with a gold trim, a ridge and shoulder straps.
+  plate: draw((c) => {
+    c.part(union(rect(13, 4, 8, 10), rect(43, 4, 8, 10)), LEATHER, { depth: 1.5 });
+    const shell = poly([[8, 12], [22, 8], [32, 14], [42, 8], [56, 12], [54, 32], [50, 48], [32, 60], [14, 48], [10, 32]]);
+    c.part(shell, STEEL, { shade: 'round', depth: 10 });
+    c.part(minus(shell, poly([[11, 15], [22, 11], [32, 17], [42, 11], [53, 15], [51, 32], [47, 46], [32, 57], [17, 46], [13, 32]])), GOLD, { depth: 1, outline: false });
+    c.line([32, 18], [32, 54], S[4]);
+    c.line([33, 18], [33, 54], S[1]);
+    c.part(circle(32, 30, 4), GOLD, { shade: 'round', depth: 4 });
+    for (const [x, y] of [[16, 14], [48, 14], [20, 44], [44, 44]] as Pt[]) c.set(x, y, S[4]);
+  }),
+  // A round shield: steel rim, blue face, gold boss.
+  buckler: draw((c) => {
+    c.part(circle(32, 32, 28.5), IRON, { shade: 'round', depth: 5 });
+    c.part(circle(32, 32, 23.5), BLUE, { shade: 'round', depth: 14 });
+    c.part(meet(circle(32, 32, 23.5), union(rect(29, 6, 6, 52), rect(6, 29, 52, 6))), GOLD, { depth: 1.5, outline: false });
+    c.part(circle(32, 32, 8), STEEL, { shade: 'round', depth: 8 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      c.set(Math.floor(32 + Math.cos(a) * 26), Math.floor(32 + Math.sin(a) * 26), S[4]);
+    }
+  }),
+  // A heart charm in a gold setting, on a cord.
+  charm: draw((c) => {
+    c.part(bend([10, 4], [32, 24], [54, 4], 1.4), LEATHER, { shade: 'flat', tone: 1 });
+    c.part(circle(32, 17, 4), GOLD, { shade: 'round' });
+    c.fill(circle(32, 17, 1.5), INK);
+    c.part(heart(32, 40, 17), GOLD, { shade: 'round', depth: 6 });
+    c.part(heart(32, 40, 13), RED, { shade: 'round', depth: 9, outline: false });
+    c.part(circle(24, 32, 2.5), RED, { shade: 'flat', tone: 2, outline: false });
+    c.set(23, 31, CREAM);
+  }),
+  // A strap of three daggers tucked in, points up.
+  bandolier: draw((c) => {
+    for (const [x, y, d] of [[14, 50, -100], [32, 56, -90], [50, 50, -80]] as const) knife(c, frame(x, y, d), 44, 3.2, WOOD);
+    c.part(poly([[3, 30], [61, 30], [61, 44], [3, 44]]), LEATHER, { depth: 2 });
+    c.line([4, 33], [60, 33], W[3]);
+    c.line([4, 41], [60, 41], W[0]);
+    for (let x = 6; x < 60; x += 4) c.dot(x, 37, W[3]);
+    c.part(minus(rect(41, 28, 12, 18), rect(45, 32, 4, 10)), GOLD, { depth: 1.5 });
+    c.part(rect(46, 32, 2, 10), STEEL, { shade: 'flat' });
+  }),
+  // A single dagger, pointing up, with a gem in its pommel.
+  dagger: draw((c) => {
+    const f = frame(32, 61, -90);
+    c.part(seg(f(4, 0), f(16, 0), 2.6), LEATHER, { shade: 'round' });
+    for (let u = 6; u < 15; u += 3) c.line(f(u, -2.6), f(u + 1, 2.6), W[0]);
+    blade(c, frame(32, 61, -90), [[19, -6], [46, -4.4], [59, 0], [46, 4.4], [19, 6]], 21, 50);
+    c.part(fpoly(f, [[15.5, -14], [19.5, -12], [19.5, 12], [15.5, 14]]), GOLD, { depth: 1.5 });
+    c.part(circle(...f(3, 0), 4.6), GOLD, { shade: 'round', depth: 4 });
+    c.part(circle(...f(3, 0), 2.2), RED, { shade: 'round', outline: false, tone: 1 });
+  }),
+  // A leather boot with a steel cuff.
+  boots: draw((c) => {
+    c.part(poly([[14, 10], [38, 10], [38, 36], [54, 42], [60, 50], [60, 56], [10, 56], [12, 32]]), LEATHER, { shade: 'round', depth: 6 });
+    c.part(rect(9, 54, 52, 5), WOOD, { depth: 1, tone: -2 });
+    c.part(rect(10, 4, 31, 9), STEEL, { shade: 'round', depth: 4 });
+    c.line([16, 24], [34, 24], W[0]);
+    c.line([16, 25], [34, 25], W[3]);
+    c.part(rect(22, 22, 5, 5), GOLD, { depth: 1 });
+    c.line([38, 37], [52, 43], W[3]);
+  }),
+  // A big curved fang on a cord.
+  fang: draw((c) => {
+    c.part(seg([20, 8], [44, 8], 2), LEATHER, { shade: 'flat', tone: 1 });
+    c.part(union(bend([22, 10], [22, 38], [44, 60], 9, 1.4), poly([[13, 10], [45, 10], [41, 24], [30, 24]])), BONE, { shade: 'round', depth: 8 });
+    c.part(rect(14, 6, 32, 6), GOLD, { depth: 1.5 });
+    c.line([24, 20], [28, 38], CREAM);
+    c.line([36, 38], [42, 52], BN[0]);
+  }),
+  // A laurel wreath tied with a red ribbon.
+  wreath: draw((c) => {
+    const leaves: Mask[] = [];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 2 + side * (0.45 + i * 0.42);
+        const x = 32 + Math.cos(a) * 21;
+        const y = 30 + Math.sin(a) * 23;
+        const f = frame(x, y, (a * 180) / Math.PI + side * 70);
+        leaves.push(fpoly(f, [[-2, 0], [3, -4], [10, 0], [3, 4]]));
+      }
+    }
+    c.part(bend([16, 54], [4, 18], [26, 6], 1.3), WOOD, { shade: 'flat' });
+    c.part(bend([48, 54], [60, 18], [38, 6], 1.3), WOOD, { shade: 'flat' });
+    c.part(union(...leaves), GREEN, { shade: 'round', depth: 3 });
+    c.part(union(poly([[26, 52], [20, 62], [27, 60], [30, 54]]), poly([[38, 52], [44, 62], [37, 60], [34, 54]])), RED, { depth: 1 });
+    c.part(circle(32, 52, 4.4), RED, { shade: 'round' });
+  }),
+  // A cannon on a wooden carriage.
+  cannon: draw((c) => {
+    c.part(poly([[8, 42], [42, 34], [46, 46], [12, 52]]), WOOD, { depth: 2 });
+    const f = frame(10, 34, -14);
+    c.part(fpoly(f, [[0, -7], [40, -5], [40, 5], [0, 7]]), IRON, { shade: 'round', depth: 6 });
+    c.part(fpoly(f, [[38, -7], [45, -7], [45, 7], [38, 7]]), IRON, { shade: 'round', depth: 6 });
+    c.part(circle(...f(-2, 0), 5), IRON, { shade: 'round', depth: 5 });
+    for (const u of [12, 26]) c.part(fpoly(f, [[u, -7], [u + 3, -7], [u + 3, 7], [u, 7]]), GOLD, { depth: 1 });
+    c.fill(ellipse(...f(45, 0), 1.5, 3), INK);
+    for (const x of [18, 40]) {
+      c.part(circle(x, 50, 9), WOOD, { shade: 'round', depth: 3 });
+      c.part(circle(x, 50, 3), IRON, { shade: 'round' });
+      for (let i = 0; i < 4; i++) c.line([x + Math.cos(i * 0.785) * 3.5, 50 + Math.sin(i * 0.785) * 3.5], [x + Math.cos(i * 0.785) * 7, 50 + Math.sin(i * 0.785) * 7], W[0]);
+    }
+    c.part(bend([6, 26], [4, 16], [10, 12], 1), WOOD, { shade: 'flat', tone: 1 });
+    glint(c, 11, 9, 4);
+  }),
+  // A pair of round brass-rimmed lenses on a leather strap.
+  goggles: draw((c) => {
+    c.part(union(seg([4, 30], [12, 30], 3.5), seg([52, 30], [60, 30], 3.5)), LEATHER, { depth: 1.5 });
+    c.part(seg([26, 30], [38, 30], 2.4), GOLD, { shade: 'round' });
+    for (const x of [19, 45]) {
+      c.part(circle(x, 32, 13.5), GOLD, { shade: 'round', depth: 4 });
+      c.part(circle(x, 32, 9), GLASS, { shade: 'round', depth: 9 });
+      c.line([x - 5, 30], [x - 2, 26], S[4]);
+      c.set(x - 5, 29, S[4]);
+    }
+  }),
+  // A horned berserker mask.
+  mask: draw((c) => {
+    c.part(union(bend([14, 26], [4, 18], [6, 2], 5, 1.2), bend([50, 26], [60, 18], [58, 2], 5, 1.2)), BONE, { shade: 'round', depth: 4 });
+    c.part(poly([[12, 18], [52, 18], [54, 38], [44, 56], [32, 62], [20, 56], [10, 38]]), RED, { shade: 'round', depth: 12 });
+    c.fill(poly([[16, 30], [28, 34], [27, 38], [18, 36]]), INK);
+    c.fill(poly([[48, 30], [36, 34], [37, 38], [46, 36]]), INK);
+    c.part(poly([[29, 22], [35, 22], [34, 44], [30, 44]]), RED, { depth: 1, tone: -1 });
+    c.fill(rect(22, 49, 20, 2), INK);
+    for (let x = 24; x < 41; x += 4) c.fill(rect(x, 47, 1, 6), INK);
+    c.part(rect(11, 17, 42, 4), GOLD, { depth: 1 });
+  }),
+  // A round flask of red potion with a cork.
+  potion: draw((c) => {
+    c.part(rect(26, 3, 12, 8), WOOD, { shade: 'round', depth: 3 });
+    const glass = union(rect(25, 10, 14, 12), circle(32, 40, 20));
+    c.part(glass, GLASS, { shade: 'round', depth: 4, tone: 1 });
+    c.part(meet(circle(32, 40, 17.5), rect(0, 32, 64, 32)), RED, { shade: 'round', depth: 9, outline: false });
+    c.line([16, 32], [48, 32], R[3]);
+    c.part(seg([21, 30], [23, 25], 1.4), GLASS, { shade: 'flat', outline: false, tone: 2 });
+    c.part(circle(22, 37, 1.6), GLASS, { shade: 'flat', outline: false, tone: 2 });
+    c.part(rect(24, 10, 16, 3), GLASS, { shade: 'flat', tone: 1 });
+  }),
+  // A parchment map with a dotted route to a red X.
+  map: draw((c) => {
+    const sheet = poly([[6, 12], [22, 6], [42, 12], [58, 6], [58, 52], [42, 58], [22, 52], [6, 58]]);
+    c.part(sheet, BONE, { depth: 2 });
+    c.part(meet(sheet, poly([[22, 0], [42, 6], [42, 64], [22, 64]])), BONE, { depth: 2, tone: -1, outline: false });
+    c.line([22, 7], [22, 52], BN[0]);
+    c.line([42, 12], [42, 57], BN[0]);
+    // A coast in green and the route in red.
+    c.part(union(circle(16, 24, 5), circle(20, 30, 4)), GREEN, { shade: 'flat', outline: false, tone: -1 });
+    const route: Pt[] = [[12, 48], [18, 42], [24, 44], [30, 38], [34, 32], [40, 30], [44, 24]];
+    for (let i = 0; i < route.length - 1; i++) c.line(route[i]!, route[i + 1]!, R[1]);
+    for (let i = 0; i < route.length; i += 2) c.set(...route[i]!, BN[2]);
+    c.part(union(seg([45, 14], [53, 22], 1.3), seg([53, 14], [45, 22], 1.3)), RED, { shade: 'flat' });
+  }),
+  // A grey runestone with a glowing green rune.
+  stone: draw((c) => {
+    c.part(poly([[14, 58], [10, 30], [16, 12], [30, 4], [46, 8], [54, 24], [54, 46], [50, 58]]), STONE, { shade: 'round', depth: 8 });
+    c.part(rect(8, 56, 48, 5), STONE, { depth: 1, tone: -1 });
+    const rune = union(seg([32, 16], [32, 48], 1.8), seg([22, 24], [32, 32], 1.8), seg([42, 24], [32, 32], 1.8), seg([24, 44], [40, 44], 1.8));
+    c.fill(ring(rune), GR[0]);
+    c.part(rune, GREEN, { shade: 'flat', outline: false, tone: 1 });
+    c.fill(meet(rune, union(rect(31, 16, 1, 32), rect(24, 44, 16, 0.5))), GR[3]);
+    for (const [x, y] of [[18, 40], [44, 16], [46, 50], [20, 18]] as Pt[]) c.dot(x, y, S[0]);
+  }),
+};
+
+/** The generic Relic: a faceted blue gem. */
+export const GENERIC_RELIC_ART = draw((c) => {
+  c.part(poly([[16, 12], [48, 12], [58, 26], [32, 58], [6, 26]]), BLUE, { depth: 2 });
+  c.part(poly([[16, 12], [24, 12], [20, 26], [6, 26]]), BLUE, { shade: 'flat', tone: 2, outline: false });
+  c.part(poly([[24, 12], [40, 12], [44, 26], [20, 26]]), BLUE, { shade: 'flat', tone: 1, outline: false });
+  c.part(poly([[6, 26], [20, 26], [32, 58]]), BLUE, { shade: 'flat', tone: 0, outline: false });
+  c.part(poly([[44, 26], [58, 26], [32, 58]]), BLUE, { shade: 'flat', tone: -2, outline: false });
+  c.line([6, 26], [57, 26], B[0], true);
+  glint(c, 22, 18, 3);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Upgrades, by name.
+
+export const UPGRADE_ART: Readonly<Record<string, () => Uint8Array>> = {
+  // A gold ring with a gem: one more Relic worn.
+  'Relic Slot': draw((c) => {
+    c.part(minus(ellipse(32, 40, 20, 18), ellipse(32, 40, 12.5, 10.5)), GOLD, { shade: 'round', depth: 4 });
+    c.part(poly([[24, 14], [40, 14], [44, 22], [32, 30], [20, 22]]), GOLD, { depth: 2 });
+    c.part(poly([[22, 6], [42, 6], [46, 14], [32, 26], [18, 14]]), BLUE, { depth: 2 });
+    c.line([18, 14], [45, 14], B[0], true);
+    glint(c, 26, 9, 2);
+  }),
+  // A satchel with a flap and buckle: one more slot carried.
+  'Pack Slot': draw((c) => {
+    c.part(bend([16, 22], [32, -6], [48, 22], 2.6), LEATHER, { depth: 1.5 });
+    c.part(poly([[8, 22], [56, 22], [58, 56], [54, 60], [10, 60], [6, 56]]), LEATHER, { shade: 'round', depth: 6, tone: 1 });
+    c.part(poly([[6, 20], [58, 20], [56, 38], [32, 44], [8, 38]]), WOOD, { shade: 'round', depth: 4 });
+    c.line([10, 24], [54, 24], W[3]);
+    c.part(rect(28, 36, 8, 10), GOLD, { depth: 1.5 });
+    c.fill(rect(31, 39, 2, 4), INK);
+    c.line([12, 52], [52, 52], W[0]);
+  }),
+  // A raised fist: more damage.
+  Strength: draw((c) => {
+    c.part(poly([[18, 44], [46, 44], [44, 62], [20, 62]]), RED, { shade: 'round', depth: 6 });
+    c.part(poly([[12, 18], [50, 14], [54, 26], [50, 44], [16, 46], [12, 32]]), BONE, { shade: 'round', depth: 8 });
+    for (let i = 0; i < 4; i++) c.part(rect(13 + i * 9, 6 + (i === 0 || i === 3 ? 3 : 0), 8, 14), BONE, { shade: 'round', depth: 4 });
+    c.part(poly([[40, 26], [56, 22], [58, 32], [46, 38], [40, 36]]), BONE, { shade: 'round', depth: 4 });
+    c.line([20, 47], [44, 47], R[0]);
+  }),
+  // A kite shield with a cross: less damage taken.
+  Toughness: draw((c) => {
+    const shield = poly([[6, 6], [58, 6], [58, 28], [50, 46], [32, 62], [14, 46], [6, 28]]);
+    c.part(shield, IRON, { shade: 'round', depth: 4 });
+    const face = poly([[11, 11], [53, 11], [53, 28], [46, 43], [32, 56], [18, 43], [11, 28]]);
+    c.part(face, STEEL, { shade: 'round', depth: 12, outline: false, tone: -1 });
+    c.part(meet(face, union(rect(28, 0, 8, 64), rect(0, 22, 64, 8))), GOLD, { depth: 2 });
+  }),
+  // A heart with a plus: more max HP.
+  Vigour: draw((c) => {
+    c.part(heart(32, 30, 25), RED, { shade: 'round', depth: 12 });
+    const plus = union(rect(28, 18, 8, 22), rect(21, 25, 22, 8));
+    c.part(plus, BONE, { depth: 1.5 });
+    c.part(circle(17, 20, 3), RED, { shade: 'flat', tone: 2, outline: false });
+  }),
+  // A belt with a buckle and two dagger hilts: one more dagger.
+  'Dagger Belt': draw((c) => {
+    for (const x of [16, 48]) {
+      const f = frame(x, 6, 90);
+      c.part(fpoly(f, [[20, -5], [52, -4], [56, 0], [52, 4], [20, 5]]), LEATHER, { depth: 2 });
+      c.part(rect(x - 4.5, 46, 9, 3), GOLD, { depth: 1 });
+      c.part(seg(f(2, 0), f(14, 0), 2.4), WOOD, { shade: 'round' });
+      for (let u = 4; u < 14; u += 3) c.line(f(u, -2.4), f(u + 1, 2.4), W[0]);
+      c.part(circle(...f(1, 0), 3.4), IRON, { shade: 'round', depth: 3 });
+      c.part(fpoly(f, [[14, -10], [18, -10], [18, 10], [14, 10]]), IRON, { depth: 1.2 });
+    }
+    c.part(rect(2, 24, 60, 12), LEATHER, { depth: 2, tone: 1 });
+    c.line([3, 27], [61, 27], W[3]);
+    c.line([3, 33], [61, 33], W[0]);
+    c.part(minus(rect(24, 20, 16, 20), rect(29, 25, 6, 10)), GOLD, { depth: 1.5 });
+    c.part(rect(31, 25, 2, 10), STEEL, { shade: 'flat' });
+  }),
+  // A blood drop: heal on a kill.
+  Bloodthirst: draw((c) => {
+    c.part(union(circle(32, 42, 18), poly([[32, 2], [48, 34], [16, 34]])), RED, { shade: 'round', depth: 14 });
+    c.part(bend([22, 38], [21, 48], [30, 53], 1.6), RED, { shade: 'flat', tone: 2, outline: false });
+    c.set(28, 22, CREAM);
+    c.set(27, 23, R[3]);
+  }),
+};
+
+/** The generic Upgrade: a gold arrow up. */
+export const GENERIC_UPGRADE_ART = draw((c) => {
+  c.part(poly([[32, 4], [58, 32], [44, 32], [44, 60], [20, 60], [20, 32], [6, 32]]), GOLD, { depth: 3 });
+});
