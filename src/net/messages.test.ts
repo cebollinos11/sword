@@ -717,15 +717,15 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
   it('accepts a Fighter with an inventory, and refuses a malformed one', () => {
     const { state, ai } = runResync();
     const item = (name: string, rarity = 'Common') => ({ name, rarity });
-    const inventory = { weapons: [item('Halberd'), item('Longsword', 'Rare')], relics: [item('Whetstone'), item('Iron Plate', 'Legendary'), item('Vital Charm')], weapon: 1, equipped: [0, 2] };
+    const inventory = { weapons: [item('Halberd'), item('Longsword', 'Rare')], relics: [item('Whetstone'), null, item('Vital Charm')], weapon: 1, belt: [null, item('Map')], bag: [item('Iron Plate', 'Legendary')] };
     const stock = (inv: unknown) => ({ ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: inv } : f)) } }) as MatchState;
     const stocked = stock(inventory);
     expect(parseNetMessage(resync(stocked, ai))).toEqual(resync(stocked, ai));
-    // Upgrades bought (docs/plans/delver-xp.md): a rank per Upgrade, each 0 or more.
-    const upgraded = stock({ ...inventory, upgrades: [0, 1, 5, 0] });
+    // Upgrades bought (docs/plans/delver-xp.md): a rank per Upgrade, each 0 or more; and XP got back by destroying.
+    const upgraded = stock({ ...inventory, upgrades: [0, 1, 5, 0], salvage: 24 });
     expect(parseNetMessage(resync(upgraded, ai))).toEqual(resync(upgraded, ai));
-    // An equipped Throwable (docs/plans/throwables.md, Stage 5), and one carried in a Relic slot.
-    const thrown = stock({ ...inventory, relics: [...inventory.relics, item('Fuma Shuriken')], throwable: item('Throwing Spear', 'Rare') });
+    // An equipped Throwable (docs/plans/throwables.md, Stage 5), and one carried in the bag; the wielded Weapon in the secondary slot, the main empty.
+    const thrown = stock({ ...inventory, weapons: [null, item('Longsword')], bag: [...inventory.bag, item('Fuma Shuriken')], throwable: item('Throwing Spear', 'Rare') });
     expect(parseNetMessage(resync(thrown, ai))).toEqual(resync(thrown, ai));
     for (const bad of [
       { ...inventory, throwable: 'Throwing Spear' },
@@ -734,34 +734,42 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       { ...inventory, upgrades: [1.5] },
       { ...inventory, upgrades: 'x' },
       { ...inventory, upgrades: [null] },
+      { ...inventory, salvage: -1 },
       { ...inventory, weapons: [item('Halberd'), item('Longsword', 'Mythic')] },
       { ...inventory, weapons: ['Halberd', 'Longsword'] },
+      { ...inventory, weapons: [item('Halberd'), null] },
+      { ...inventory, weapons: [null, item('Halberd')], weapon: 0 },
       { ...inventory, relics: [item('Whetstone'), 'Iron Plate'] },
       { ...inventory, relics: [item('Whetstone'), { name: 'Iron Plate' }] },
+      { ...inventory, bag: [item('Whetstone'), null] },
+      { ...inventory, belt: undefined },
+      { ...inventory, bag: 'x' },
     ])
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
-  it('accepts an Intent that equips, drops, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 50', () => {
-    expect(PROTOCOL_VERSION).toBe(51);
-    for (const extra of [{ equip: { kind: 'weapon', slot: 2 } }, { drop: { kind: 'relic', slot: 0 } }, { equip: { kind: 'relic', slot: 5 }, drop: { kind: 'weapon', slot: 1 } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'relic', slot: 3 } }, { buy: 0 }, { buy: 6 }, { equip: { kind: 'throwable', slot: 0 } }, { drop: { kind: 'throwable', slot: 0 } }]) {
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 52', () => {
+    expect(PROTOCOL_VERSION).toBe(52);
+    const bag = { kind: 'bag', slot: 0 };
+    for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: 1 }, { buy: 0 }, { buy: 6 }, { wield: 0, place: { from: bag, to: bag }, use: 0 }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
       expect(parseNetMessage(m), JSON.stringify(extra)).toEqual(m);
     }
     for (const bad of [
-      { equip: 'sword' },
-      { equip: null },
-      { equip: { kind: 'sword', slot: 0 } },
-      { equip: { kind: 'weapon' } },
-      { equip: { kind: 'weapon', slot: -1 } },
-      { equip: { kind: 'weapon', slot: 1.5 } },
-      { equip: { kind: 'weapon', slot: 'a' } },
-      { equip: { kind: 'weapon', slot: 99 } },
-      { use: { kind: 'potion', slot: 0 } },
-      { equip: { kind: 'weapon', slot: Number.NaN } },
-      { drop: true },
-      { drop: { kind: 'relic', slot: null } },
-      { drop: [] },
+      { wield: 'sword' },
+      { wield: null },
+      { wield: -1 },
+      { wield: 1.5 },
+      { wield: 99 },
+      { use: { kind: 'belt', slot: 0 } },
+      { use: -1 },
+      { place: { from: bag } },
+      { place: { from: bag, to: 'trash' } },
+      { place: { from: 'drop', to: bag } },
+      { place: { from: { kind: 'sword', slot: 0 }, to: bag } },
+      { place: { from: bag, to: { kind: 'bag', slot: Number.NaN } } },
+      { place: true },
+      { place: [] },
       { troop: 1.5 },
       { troop: 'Brute' },
       { troop: null },
@@ -847,10 +855,10 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
     for (const bad of [Number.POSITIVE_INFINITY, Number.NaN]) refused(withFighters(state, (f, i) => (i === 0 ? { ...f, mods: { ...NO_MODS, damage: bad } } : f)), String(bad));
   });
 
-  it('accepts the last slot of an Intent equip or drop and refuses the one after: the Tuning Data cap (99) is the most a peer can hold', () => {
-    const m = intents([{ ...IDLE_INTENT, equip: { kind: 'relic', slot: 98 }, drop: { kind: 'weapon', slot: 98 } }]);
+  it('accepts the last slot of an Intent place or wield and refuses the one after: the Tuning Data cap (99) is the most a peer can hold', () => {
+    const m = intents([{ ...IDLE_INTENT, wield: 98, place: { from: { kind: 'relic', slot: 98 }, to: { kind: 'bag', slot: 98 } } }]);
     expect(parseNetMessage(m)).toEqual(m);
-    expect(parseNetMessage(intents([{ ...IDLE_INTENT, drop: { kind: 'weapon', slot: 99 } }]))).toBeNull();
+    expect(parseNetMessage(intents([{ ...IDLE_INTENT, place: { from: { kind: 'bag', slot: 99 }, to: 'drop' } }]))).toBeNull();
   });
 });
 

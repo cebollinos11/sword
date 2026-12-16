@@ -167,7 +167,7 @@ export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troop
   readonly seed?: number;
   /**
    * Dev mode only (`devRunRelics`): the Relics and Consumables (Tuning Data names) every Player's Fighter starts the Run holding, the Relics
-   * equipped in order up to `dungeon.inventory.equippedRelics`, the rest carried. An unknown name, or more than `dungeon.inventory.relics`, throws.
+   * each in the first free slot that equips it, the rest in the bag (`withStartingRelics`). An unknown name, or more than fit, throws.
    */
   readonly relics?: readonly string[];
 }
@@ -210,6 +210,14 @@ export interface RestedEvent {
 /** Player Fighter `fighter` dropped `item` (a Weapon or Relic Item) from its inventory, at `at`: its feet. */
 export interface ItemDroppedEvent extends DroppedItem {
   readonly type: 'ItemDropped';
+}
+
+/** Player Fighter `fighter` destroyed `item` from its inventory, getting `xp` XP back (`upgrades.xp.destroy`). */
+export interface ItemDestroyedEvent {
+  readonly type: 'ItemDestroyed';
+  readonly fighter: number;
+  readonly item: Item;
+  readonly xp: number;
 }
 
 /** Player Fighter `fighter` took up pickup `id` (of `delver.pickups`): the Weapon or Relic Item `item` is in its inventory now. */
@@ -299,6 +307,7 @@ export type MatchEvent =
   | RunEndEvent
   | RestedEvent
   | ItemDroppedEvent
+  | ItemDestroyedEvent
   | ItemTakenEvent
   | ItemUsedEvent
   | StairsTakenEvent

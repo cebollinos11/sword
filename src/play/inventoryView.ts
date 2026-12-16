@@ -1,63 +1,63 @@
 /**
- * The inventory screen's view model (docs/plans/dungeon.md, Stage 3): what the Fighter holds in slots, what is wielded or equipped, each Relic's
- * effects in words, a Consumable's (docs/plans/delver.md, Stage 10) in its Relic slot, the Fighter's resulting numbers, and for each action whether
- * the Simulation would act on it now, and if not why. Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a click becomes
- * the Local Controller's `equip`, `drop` or `use`.
+ * The inventory screen's view model (docs/plans/delver.md, "The inventory"): what the Fighter holds, slot by slot (the equipped Weapon, Relic, Throwable
+ * and belt slots, and the bag), what each item is and does in words (shown on hover), the Fighter's resulting numbers, and whether the Simulation would act
+ * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { buyRefusal, canChangeInventory, canUseConsumable, inDuel, modsOf, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type FighterState, type InventoryRef, type MatchState } from '../sim';
+import { bagOnly, buyRefusal, canChangeInventory, canUseConsumable, inDuel, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type FighterState, type InventoryPlace, type InventoryRef, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
 import { RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
-import { relicIcon, throwableIcon, upgradeIcon, weaponIcon } from './icons';
+import { itemIcon, upgradeIcon } from './icons';
 import { consumableWords, relicWords, sightWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
-/** One action on an item: its label, whether the Simulation would act on it now, and the reason when it would not. */
+/** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
 export interface ActionView {
   readonly label: string;
   readonly available: boolean;
   readonly reason: string | null;
 }
 
-/**
- * An item held. `marked`: the Weapon wielded or the Relic equipped. `equip` is null for the wielded Weapon, `drop` too (a Fighter keeps one).
- * `use` is a Consumable's main control (its `equip` is null: it is never equipped); null for a Weapon or Relic.
- */
+/** An item in a slot: what the slot shows (its icon and name), and what the tooltip next to the cursor says. */
 export interface ItemView {
   readonly name: string;
   readonly rarity: Rarity;
+  readonly kind: ItemKind;
   /** The name for a Common item, else `"<name> · <Rarity>"`. */
   readonly label: string;
   /** The item's icon, an inline SVG. */
   readonly icon: string;
-  /** A Relic's (or Consumable's) effects in words, scaled by its Rarity; a Weapon's `loot.effects` scaled, then its Rarity damage (counted only while wielded). */
-  readonly words: string;
+  /** The tooltip's lines under the label: what it is (`pickupInfoLines`), then any note (why a Consumable cannot be used now, the key that uses it). */
+  readonly lines: readonly string[];
+  /** The Weapon wielded. */
   readonly marked: boolean;
-  readonly equip: ActionView | null;
-  readonly drop: ActionView | null;
-  readonly use: ActionView | null;
 }
 
-/** A slot of the inventory: where it is, and what it holds (null: empty). */
+/** A slot of the inventory: where it is, what it holds (null: empty), what it takes (null: anything), and its key or caption. */
 export interface SlotView {
   readonly ref: InventoryRef;
   readonly item: ItemView | null;
+  readonly accepts: ItemKind | null;
+  /** A short caption under the slot: "Main · 1", "Belt · 3"; empty for a bag slot. */
+  readonly caption: string;
+  /** What an empty slot shows faintly: the Throwing Daggers in an empty Throwable slot; else null. */
+  readonly placeholder: ItemView | null;
 }
 
 export interface InventoryView {
+  /** The main and the secondary Weapon slot. */
   readonly weapons: readonly SlotView[];
-  /**
-   * The equipped Throwable (docs/plans/throwables.md, Stage 5), always filled: the Throwing Daggers (never dropped or taken off), or a Throwing
-   * Spear or a Fuma Shuriken, which may be taken off (back to the Throwing Daggers, into a free Relic slot) or dropped.
-   */
-  readonly throwable: SlotView;
   readonly relics: readonly SlotView[];
-  /** How many Relics are equipped of how many may be, as words. */
-  readonly relicsEquipped: string;
-  /** The Fighter's numbers under its Relics. */
+  /** The Throwable slot (docs/plans/throwables.md, Stage 5): empty, the Throwing Daggers (its placeholder). */
+  readonly throwable: SlotView;
+  readonly belt: readonly SlotView[];
+  readonly bag: readonly SlotView[];
+  /** XP destroying an item of each Rarity gives back (`upgrades.xp.destroy`). */
+  readonly destroyXp: Readonly<Record<Rarity, number>>;
+  /** The Fighter's numbers under what it holds. */
   readonly numbers: readonly { readonly label: string; readonly value: string }[];
-  /** Why no action is available right now, or null when they are (the item's own reasons aside). */
+  /** Why nothing equipped can change right now, or null when it can (moves inside the bag always can). */
   readonly lock: string | null;
 }
 
@@ -101,8 +101,8 @@ export function consumableLock(f: FighterState, effect: ConsumableEffect, delver
 }
 
 /**
- * Why the Fighter may not change its inventory now, or null when it may. Mirrors the Simulation's rule (`stepDelver` acts on `equip` and
- * `drop` while Exploring, not while Descending, and `canChangeInventory`: the Fighter has an inventory, still fights, lives, is Idle and on
+ * Why the Fighter may not change what it has equipped now, or null when it may. Mirrors the Simulation's rule (`stepDelver` acts on `wield` and
+ * `place` while Exploring, not while Descending, and `canChangeInventory`: the Fighter has an inventory, still fights, lives, is Idle and on
  * the ground); the order of the reasons is the order a player would clear them in. `delver` is the Run's phase; absent outside a Run.
  */
 export function inventoryLock(f: FighterState, delver?: DelverContext): string | null {
@@ -147,14 +147,14 @@ export interface ItemInfo {
 }
 
 /**
- * What the item `name` of `rarity` is and does: `kind` says whether a pickup or a slot holds it as a Weapon or in a Relic slot (a Relic or a
- * Consumable, told apart by Tuning Data). Pure and render only.
+ * What the item `name` of `rarity` is and does: `kind` says whether it is a Weapon, a Throwable, or else a Relic or a Consumable (told apart by Tuning
+ * Data). Pure and render only.
  */
-export function itemInfo(tuning: ItemTuning, kind: 'weapon' | 'relic' | 'throwable', name: string, rarity: Rarity): ItemInfo {
+export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity): ItemInfo {
   const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
   const label = labelOf(name, rarity);
   // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Rarity damage as a Weapon's.
-  if (kind === 'throwable' || (kind === 'relic' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
+  if (kind === 'throwable' || (kind !== 'weapon' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
     const t = throwableTuning(tuning, name);
     const damage = rarity === 'Common' ? '' : `+${Math.round((weaponDamage[rarity] - 1) * 100)}% damage (${rarity})`;
     return { kind: 'Throwable', label, damage: t.damage, words: [throwableWords(tuning, name), damage].filter(Boolean).join(', ') };
@@ -176,7 +176,7 @@ export function itemInfo(tuning: ItemTuning, kind: 'weapon' | 'relic' | 'throwab
  * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its Rarity when not
  * Common, its kind, a Weapon's base damage), then what it does, when it does anything.
  */
-export function pickupInfoLines(tuning: ItemTuning, kind: 'weapon' | 'relic' | 'throwable', name: string, rarity: Rarity): string[] {
+export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity): string[] {
   const info = itemInfo(tuning, kind, name, rarity);
   const what = [rarity === 'Common' ? info.kind : `${rarity} ${info.kind}`, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
   return info.words ? [what, info.words] : [what];
@@ -187,9 +187,21 @@ const factor = (n: number): string => `×${Number(n.toFixed(2))}`;
 
 const action = (label: string, reason: string | null): ActionView => ({ label, available: reason === null, reason });
 
+/** The keys of the Weapon slots and the belt (`inventoryKeys.ts`), by slot. */
+const WIELD_KEY_LABELS = ['1', '2'];
+const BELT_KEY_LABELS = ['3', '4'];
+
+/** The kind of Item each equipped area takes (the bag: any). */
+const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', belt: 'consumable', bag: null };
+
+/** The view of `name` of `rarity` as `kind`, its tooltip lines with `notes` after. */
+function itemView(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity, marked: boolean, notes: readonly string[]): ItemView {
+  return { name, rarity, kind, label: labelOf(name, rarity), icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, rarity), ...notes], marked };
+}
+
 /**
  * The inventory screen for `fighter` (the local Player's) in a Run (`delver` its phase), or null when it holds no inventory (outside a Run). Slots
- * are sized by `slotSizes` (`dungeon.inventory` and the slot Upgrades); the Weapons and Relics are listed in slot order, which is the order the keys number them.
+ * are sized by `slotSizes` (`dungeon.inventory` and the slot Upgrades), each listed in slot order.
  */
 export function inventoryView(
   fighter: FighterState | undefined,
@@ -200,65 +212,39 @@ export function inventoryView(
   if (!fighter || !inv) return null;
   const sizes = slotSizes(tuning, inv);
   const lock = inventoryLock(fighter, delver);
-  const full = inv.equipped.length >= sizes.equippedRelics;
+  const slots = (kind: SlotArea, held: readonly ({ readonly name: string; readonly rarity: Rarity } | null)[], size: number, caption: (slot: number) => string): SlotView[] =>
+    Array.from({ length: size }, (_, slot) => {
+      const ref: InventoryRef = { kind, slot };
+      const item = held[slot];
+      const base = { ref, accepts: ACCEPTS[kind], caption: caption(slot), placeholder: null };
+      if (!item) return { ...base, item: null };
+      const k = itemKind(tuning, item.name);
+      const notes: string[] = [];
+      if (k === 'consumable' && kind === 'belt') {
+        const consumable = tuning.consumables.find((c) => c.name === item.name)!;
+        const why = consumableLock(fighter, consumable.effect, delver);
+        notes.push(why ? `Cannot use now: ${why}` : `Press ${BELT_KEY_LABELS[slot] ?? '?'} to use`);
+      } else if (k === 'consumable') notes.push('Put it on the belt to use it');
+      if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
+      return { ...base, item: itemView(tuning, k, item.name, item.rarity, kind === 'weapon' && slot === inv.weapon, notes) };
+    });
 
-  const weapons: SlotView[] = Array.from({ length: sizes.weapons }, (_, slot) => {
-    const ref: InventoryRef = { kind: 'weapon', slot };
-    const held = inv.weapons[slot];
-    if (held === undefined) return { ref, item: null };
-    const { name, rarity } = held;
-    const wielded = slot === inv.weapon;
-    const { words } = itemInfo(tuning, 'weapon', name, rarity);
-    return { ref, item: { name, rarity, label: labelOf(name, rarity), icon: weaponIcon(name), words, marked: wielded, equip: wielded ? null : action('Wield', lock), drop: wielded ? null : action('Drop', lock), use: null } };
-  });
-  const relics: SlotView[] = Array.from({ length: sizes.relics }, (_, slot) => {
-    const ref: InventoryRef = { kind: 'relic', slot };
-    const held = inv.relics[slot];
-    if (held === undefined) return { ref, item: null };
-    const { name, rarity } = held;
-    const label = labelOf(name, rarity);
-    const consumable = tuning.consumables.find((c) => c.name === name);
-    if (name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name)) {
-      // A Throwable carried: equipping it swaps it with the one equipped.
-      const icon = throwableIcon(throwableTuning(tuning, name).look);
-      return { ref, item: { name, rarity, label, icon, words: itemInfo(tuning, 'throwable', name, rarity).words, marked: false, equip: action('Equip', lock), drop: action('Drop', lock), use: null } };
-    }
-    if (consumable) {
-      const item: ItemView = { name, rarity, label, icon: relicIcon(consumable.icon), words: itemInfo(tuning, 'relic', name, rarity).words, marked: false, equip: null, drop: action('Drop', lock), use: action('Use', consumableLock(fighter, consumable.effect, delver)) };
-      return { ref, item };
-    }
-    const relic = tuning.relics.find((r) => r.name === name);
-    const on = inv.equipped.includes(slot);
-    const equip = on ? action('Unequip', lock) : action('Equip', lock ?? (full ? `Relic slots full (${sizes.equippedRelics} / ${sizes.equippedRelics})` : null));
-    return { ref, item: { name, rarity, label, icon: relicIcon(relic?.icon ?? ''), words: itemInfo(tuning, 'relic', name, rarity).words, marked: on, equip, drop: action('Drop', lock), use: null } };
-  });
-
-  const thrown = inv.throwable;
-  const throwableRef: InventoryRef = { kind: 'throwable', slot: 0 };
-  const carried = thrown?.name ?? THROWING_DAGGERS;
-  const roomless = inv.relics.length >= sizes.relics ? 'Relic slots full' : null;
-  const throwable: SlotView = {
-    ref: throwableRef,
-    item: {
-      name: carried,
-      rarity: thrown?.rarity ?? 'Common',
-      label: labelOf(carried, thrown?.rarity ?? 'Common'),
-      icon: throwableIcon(throwableTuning(tuning, carried).look),
-      words: itemInfo(tuning, 'throwable', carried, thrown?.rarity ?? 'Common').words,
-      marked: true,
-      // The Throwing Daggers are always there: never taken off or dropped. Taking another off needs a free Relic slot.
-      equip: thrown ? action('Unequip', lock ?? roomless) : null,
-      drop: thrown ? action('Drop', lock) : null,
-      use: null,
-    },
-  };
+  const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${WIELD_KEY_LABELS[k] ? ` · ${WIELD_KEY_LABELS[k]}` : ''}`);
+  const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
+  const daggers = itemView(tuning, 'throwable', THROWING_DAGGERS, 'Common', false, ['Always with you: drag a Throwing Spear or Fuma Shuriken here to swap']);
+  const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
+  const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${BELT_KEY_LABELS[k] ? ` · ${BELT_KEY_LABELS[k]}` : ''}`);
+  const bag = slots('bag', inv.bag, sizes.bag, () => '');
 
   const mods = modsOf(fighter);
+  const carried = inv.throwable?.name ?? THROWING_DAGGERS;
   return {
     weapons,
-    throwable,
     relics,
-    relicsEquipped: `${inv.equipped.length} / ${sizes.equippedRelics} equipped`,
+    throwable,
+    belt,
+    bag,
+    destroyXp: tuning.upgrades.xp.destroy,
     numbers: [
       { label: 'Damage', value: factor(mods.damage) },
       { label: 'Damage taken', value: factor(mods.damageTaken) },
@@ -267,6 +253,22 @@ export function inventoryView(
     ],
     lock,
   };
+}
+
+/**
+ * Whether the Simulation would act on `place` now for `fighter`: the move itself (`placeItem`), and, unless it stays in the bag (`bagOnly`), that the Fighter
+ * may change what it has equipped (`inventoryLock`). The screen lights the slots a dragged item may go to by it. Pure.
+ */
+export function canPlace(
+  fighter: FighterState | undefined,
+  tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>,
+  delver: DelverContext | undefined,
+  place: InventoryPlace,
+): boolean {
+  const inv = fighter?.inventory;
+  if (!fighter || !inv || !delver || delver.phase !== 'Exploring') return false;
+  if (!bagOnly(place) && inventoryLock(fighter, delver) !== null) return false;
+  return placeItem(inv, place, slotSizes(tuning, inv), (name) => itemKind(tuning, name)) !== null;
 }
 
 /** One row of the Upgrades tab (docs/plans/delver-xp.md, How it works 6). */
@@ -297,8 +299,8 @@ export interface UpgradesView {
 
 /** The `slot` Upgrades' totals in words. */
 const SLOT_WORDS: Readonly<Record<NonNullable<UpgradeTuning['slot']>, (n: number) => string>> = {
-  equippedRelics: (n) => `${n} Relic${n === 1 ? '' : 's'} equipped`,
   relics: (n) => `${n} Relic slot${n === 1 ? '' : 's'}`,
+  bag: (n) => `${n} bag slot${n === 1 ? '' : 's'}`,
 };
 
 /** The reasons that grey every Buy alike (they do not depend on the Upgrade): the tab's status line says them once. */
@@ -395,11 +397,12 @@ export function upgradesViewKey(view: UpgradesView | null): string {
 const actionKey = (a: ActionView | null): string => (a ? `${a.label}|${a.available ? 1 : 0}|${a.reason ?? ''}` : '-');
 
 /**
- * A cheap string that differs whenever what the screen draws does, for redrawing only on change: the names, Rarities, marks, actions with their
- * availability and reasons, and the numbers. Not the icons (inline SVGs, fixed by the name) nor the effects in words (fixed by the name).
+ * A cheap string that differs whenever what the screen draws does, for redrawing only on change: each slot's item, Rarity, mark and tooltip lines, the
+ * lock and the numbers. Not the icons (inline SVGs, fixed by the name).
  */
 export function inventoryViewKey(view: InventoryView | null): string {
   if (!view) return 'none';
-  const slot = (s: SlotView) => (s.item ? `${s.item.name}|${s.item.rarity}|${s.item.marked ? 1 : 0}|${actionKey(s.item.equip)}|${actionKey(s.item.drop)}|${actionKey(s.item.use)}` : '_');
-  return [view.lock ?? '', view.relicsEquipped, view.numbers.map((n) => `${n.label}=${n.value}`).join(), view.weapons.map(slot).join(), view.relics.map(slot).join()].join('\n');
+  const slot = (s: SlotView) => (s.item ? `${s.item.name}|${s.item.rarity}|${s.item.marked ? 1 : 0}|${s.item.lines.join('/')}` : '_');
+  const all = [...view.weapons, ...view.relics, view.throwable, ...view.belt, ...view.bag];
+  return [view.lock ?? '', view.numbers.map((n) => `${n.label}=${n.value}`).join(), all.map(slot).join()].join('\n');
 }

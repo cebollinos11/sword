@@ -1,8 +1,8 @@
 import { wrapAngle } from '../math';
-import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryRef, type Sight, type SimState } from '../sim';
+import { secondsToTicks, type Direction, type FighterState, type Intent, type InventoryPlace, type Sight, type SimState } from '../sim';
 import type { Controller } from './controller';
 import { getLookSensitivity } from './lookSensitivity';
-import { inventoryClick, inventoryKey, type InventoryClickAction, type InventoryKey } from './inventoryKeys';
+import { inventoryKey } from './inventoryKeys';
 
 export type LocalButton = 'attack' | 'block' | 'jump' | 'crouch' | 'kick' | 'throw' | 'sheathe' | 'whirlwind';
 
@@ -152,7 +152,7 @@ function quantiseYaw(yaw: number): number {
  *   G held coils a Whirlwind to the side of the last horizontal gesture (sent as `whirlwind` on every Tick it is held); letting go once armed Spins, letting go sooner cancels.
  *   Left Shift Sheathes the Weapon, or Draws it when Sheathed: one press is one toggle (sent on one Tick), however long it is held.
  *   Mouse wheel up queues a quick Overhead Attack and wheel down a quick Thrust (a Wheel Attack, `wheel`).
- *   The number keys equip an inventory item (with Shift only select it) and X drops the one selected last, once each (`inventoryKeys.ts`); so does a click on the inventory screen.
+ *   1 and 2 wield the main and secondary Weapon, 3 and 4 use the belt's Consumables, once each (`inventoryKeys.ts`); a drag on the inventory screen moves an item (`inventoryPlace`).
  */
 export class LocalController implements Controller {
   private readonly held = { attack: false, block: false, jump: false, crouch: false, kick: false, throw: false, sheathe: false, whirlwind: false };
@@ -175,17 +175,16 @@ export class LocalController implements Controller {
   private attacksOf: ((weapon: string) => readonly Direction[] | undefined) | null = null;
   /** The Weapon the local Fighter wielded at the last sample, if it was given. */
   private weaponSeen: string | undefined;
-  /** The inventory keys pressed since the last sample (`inventoryKeys.ts`), and the item the drop key drops. */
-  private equipAsked: InventoryRef | undefined;
+  /** The inventory keys pressed since the last sample (`inventoryKeys.ts`), and the inventory screen's last drag. */
+  private wieldAsked: number | undefined;
   /** The Troop a fallen Player in a Battle asked to come back as (`askTroop`), sent on the next Tick's Intent. */
   private troopAsked: number | undefined;
   /** The Soldier a watching Delver traitor asked to take over next (`askSoldier`), sent on the next Tick's Intent. */
   private soldierAsked: number | undefined;
   /** An Upgrade the inventory screen's Buy asked for (docs/plans/delver-xp.md), sent on one Tick. */
   private buyAsked: number | undefined;
-  private dropAsked: InventoryRef | undefined;
-  private useAsked: InventoryRef | undefined;
-  private selected: InventoryRef | null = null;
+  private placeAsked: InventoryPlace | undefined;
+  private useAsked: number | undefined;
   /** The Wheel Attack waiting to start, and the Ticks it may still wait (`WHEEL_QUEUE_SECONDS`). */
   private wheelQueued: { readonly direction: Direction; ticksLeft: number } | null = null;
   /** The Direction of the Wheel Attack whose Wind-up is playing (attack is let go so it Releases at once), or null. */
@@ -268,8 +267,8 @@ export class LocalController implements Controller {
     this.held[button] = false;
   }
 
-  /** A key went down (`KeyboardEvent.code`, `shift` its Shift state: Shift and a number key selects an inventory item without equipping it). Unknown keys are ignored. */
-  keyDown(code: string, shift = false): void {
+  /** A key went down (`KeyboardEvent.code`). Unknown keys are ignored. */
+  keyDown(code: string): void {
     const move = MOVE_KEYS[code];
     if (move) this.moving[move] = true;
     else if (code === FEINT_KEY) this.keyFeint();
@@ -279,25 +278,19 @@ export class LocalController implements Controller {
     else if (code === THROW_KEY) this.buttonDown('throw');
     else if (code === WHIRLWIND_KEY) this.buttonDown('whirlwind');
     else if (code === SHEATHE_KEY) this.buttonDown('sheathe');
-    else this.inventoryKey(code, shift);
+    else this.inventoryKey(code);
   }
 
-  /** A number key equips and selects an item (with Shift only selects), the drop key drops the selected one (one Intent, however long it is held). */
-  private inventoryKey(code: string, shift: boolean): void {
-    const key = inventoryKey(code, this.selected, shift);
-    if (key) this.ask(key);
+  /** 1 and 2 wield a Weapon slot, 3 and 4 use a belt slot (one Intent, however long it is held). */
+  private inventoryKey(code: string): void {
+    const key = inventoryKey(code);
+    if (key?.wield !== undefined) this.wieldAsked = key.wield;
+    if (key?.use !== undefined) this.useAsked = key.use;
   }
 
-  /** A click or tap on an inventory screen's equip, drop or use control: asked on one Tick, like its key (`inventoryClick`). */
-  inventoryClick(ref: InventoryRef, action: InventoryClickAction): void {
-    this.ask(inventoryClick(ref, action));
-  }
-
-  private ask(key: InventoryKey): void {
-    this.selected = key.selected;
-    if (key.equip) this.equipAsked = key.equip;
-    if (key.drop) this.dropAsked = key.drop;
-    if (key.use) this.useAsked = key.use;
+  /** A drag on the inventory screen: the item moved, dropped or destroyed (`Intent.place`), asked on one Tick. */
+  inventoryPlace(place: InventoryPlace): void {
+    this.placeAsked = place;
   }
 
   /** A click or tap on the Upgrades tab's Buy: one rank of Upgrade `upgrade` (its index), asked on one Tick (`Intent.buy`; no key sends it). */
@@ -355,7 +348,7 @@ export class LocalController implements Controller {
   releaseAll(): void {
     this.held.attack = this.held.block = this.held.jump = this.held.crouch = this.held.kick = this.held.throw = this.held.sheathe = this.held.whirlwind = false;
     this.moving.forward = this.moving.back = this.moving.left = this.moving.right = false;
-    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.placeAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.wheelQueued = this.wheelFiring = null;
     this.wheelPressed = false;
   }
@@ -451,13 +444,13 @@ export class LocalController implements Controller {
     const throwHeld = this.held.throw;
     const sheathe = this.pressed.sheathe;
     const whirlwind = this.held.whirlwind || this.pressed.whirlwind;
-    const equip = this.equipAsked;
-    const drop = this.dropAsked;
+    const wield = this.wieldAsked;
+    const place = this.placeAsked;
     const use = this.useAsked;
     const troop = this.troopAsked;
     const soldier = this.soldierAsked;
     const buy = this.buyAsked;
-    this.equipAsked = this.dropAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
+    this.wieldAsked = this.placeAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.pressed.attack = false;
     this.pressed.block = false;
     this.pressed.jump = false;
@@ -475,7 +468,7 @@ export class LocalController implements Controller {
     const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(equip && { equip }), ...(drop && { drop }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(use !== undefined && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

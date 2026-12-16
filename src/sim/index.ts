@@ -10,8 +10,8 @@
  */
 export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, MODS_KEYS, modsOf, NO_MODS, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
-export type { Direction, Intent, InventoryRef, Sight } from './intent';
-export { addItem, canChangeInventory, canUseConsumable, consumableOf, commonItem, dropItem, equipItem, holdInventory, inventoryMods, inventorySees, isConsumable, slotKind, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type Item } from './inventory';
+export type { Direction, Intent, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
+export { addItem, areaSize, areaSlots, bagOnly, canChangeInventory, canUseConsumable, consumableOf, commonItem, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useInventory, wieldSlot, withStartingRelics, wieldedWeapon, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
 export { DIRECTIONS, IDLE_INTENT, mirrorDirection } from './intent';
 export type {
   Action,
@@ -185,6 +185,7 @@ export {
   type DuelTroop,
   type DroppedItem,
   type ItemDroppedEvent,
+  type ItemDestroyedEvent,
   type ItemTakenEvent,
   type ItemUsedEvent,
   placeDrop,

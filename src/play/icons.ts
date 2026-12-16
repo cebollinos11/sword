@@ -205,13 +205,15 @@ export const itemIconId = (tuning: { readonly relics: readonly { readonly name: 
   (tuning.relics.find((r) => r.name === name) ?? tuning.consumables?.find((c) => c.name === name))?.icon ?? '';
 
 /**
- * The SVG of the item named `name` that a Relic slot or a pickup may hold: a Throwable's (docs/plans/throwables.md, Stage 5) by its look, else
+ * The SVG of the item named `name`: a Weapon's (`weaponIcon`), a Throwable's (docs/plans/throwables.md, Stage 5) by its look, else
  * a Relic's or a Consumable's icon (`itemIconId`, `relicIcon`).
  */
 export function itemIcon(
-  tuning: Parameters<typeof itemIconId>[0] & { readonly throwables?: Readonly<Record<string, { readonly look: ThrowableLook }>> },
+  tuning: Parameters<typeof itemIconId>[0] & { readonly throwables?: Readonly<Record<string, { readonly look: ThrowableLook }>>; readonly weapons?: Readonly<Record<string, unknown>> },
   name: string,
 ): string {
+  // A Weapon carried in the bag.
+  if (tuning.weapons && Object.hasOwn(tuning.weapons, name)) return weaponIcon(name);
   const thrown = tuning.throwables && Object.hasOwn(tuning.throwables, name) ? tuning.throwables[name] : undefined;
   return thrown ? throwableIcon(thrown.look) : relicIcon(itemIconId(tuning, name));
 }
