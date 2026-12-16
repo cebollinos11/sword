@@ -729,16 +729,16 @@ describe('the loot of a Delver Run', { timeout: 60_000 }, () => {
   const fallAt = (m: MatchState) => ({ x: m.duel.crowd!.x[soldiers[0]!]!, y: 0, z: m.duel.crowd!.z[soldiers[0]!]! });
   const firstId = w.delver!.pickups.length;
 
-  it('starts the Floor with the pedestals for each Player, nobody wiped, and the mirror the Run\'s own pickups', () => {
+  it('starts the Floor with the shared pedestals, nobody wiped, and the mirror the Run\'s own pickups', () => {
     expect(w.delver!.wiped).toEqual([]);
     expect(w.delver!.pickups).toEqual(treasurePickups(wt, w.config, wplan, SEED, 1));
-    expect(firstId).toBe(2 * warbanded.dungeon.loot.pedestals * (wplan.markers.pedestals.length / 3));
+    expect(firstId).toBe(warbanded.dungeon.loot.pedestals * (wplan.markers.pedestals.length / 3));
     expect(w.duel.delver!.pickups).toBe(w.delver!.pickups);
     expect(q).toBeGreaterThanOrEqual(0);
     expect(soldiers.length).toBeGreaterThan(0);
   });
 
-  it('lays a wiped Warband\'s drops for each present Player where its last Soldier fell, once', () => {
+  it('lays a wiped Warband\'s shared drops, one set for the party, where its last Soldier fell, once', () => {
     const quiet = wtick(w);
     expect(quiet.delver!.wiped).toEqual([]);
     expect(quiet.events.some((e) => e.type === 'WarbandWiped')).toBe(false);
@@ -750,7 +750,7 @@ describe('the loot of a Delver Run', { timeout: 60_000 }, () => {
     expect(r.delver!.wiped).toEqual([q]);
     expect(r.events).toContainEqual({ type: 'WarbandWiped', warband: q, rank: 0, at: { x: fall.x, y: 0, z: fall.z } });
     expect(r.delver!.pickups.slice(firstId)).toEqual(expected);
-    expect(new Set(expected.map((d) => d.owner))).toEqual(new Set([0, 1]));
+    expect(expected.every((d) => d.owner === null && d.warband === q)).toBe(true);
     expect(r.duel.delver!.pickups).toBe(r.delver!.pickups);
 
     const again = wtick(r);
@@ -760,19 +760,31 @@ describe('the loot of a Delver Run', { timeout: 60_000 }, () => {
     expect(again.duel.delver!.pickups).toBe(again.delver!.pickups);
   });
 
-  it('lets a Player standing on its drop take it that Tick, and leaves another Player\'s on the same spot', () => {
+  it('lets the first Player standing on a shared drop take it that Tick: it is gone for the other Player too', () => {
     const sample = wtick(slain(w));
-    const mine = sample.delver!.pickups.slice(firstId).find((p) => p.owner === 0)!;
-    const theirs = sample.delver!.pickups.slice(firstId).find((p) => p.owner === 1 && p.at.x === mine.at.x && p.at.z === mine.at.z)!;
-    expect(theirs).toBeDefined();
-    const inventory = w.duel.fighters[0]!.inventory!;
-    expect(addItem(inventory, mine, warbanded.dungeon.inventory)).not.toBeNull();
-    const r = wtick(put(slain(w), 0, mine.at.x, mine.at.z));
-    expect(r.events).toContainEqual({ type: 'ItemTaken', fighter: 0, id: mine.id, kind: mine.kind, item: mine.item });
-    expect(r.delver!.pickups[mine.id]!.taken).toBe(true);
-    expect(r.delver!.pickups[theirs.id]!.taken).toBe(false);
-    expect(r.duel.fighters[1]!.inventory).toEqual(inventory);
+    const drop = sample.delver!.pickups[firstId]!;
+    expect(drop.owner).toBeNull();
+    const inventory = w.duel.fighters[1]!.inventory!;
+    expect(addItem(inventory, drop, warbanded.dungeon.inventory)).not.toBeNull();
+    const r = wtick(put(slain(w), 1, drop.at.x, drop.at.z));
+    expect(r.events).toContainEqual({ type: 'ItemTaken', fighter: 1, id: drop.id, kind: drop.kind, item: drop.item });
+    expect(r.delver!.pickups[drop.id]!.taken).toBe(true);
+    expect(r.delver!.pickups.filter((p) => p.id >= firstId && !p.taken)).toHaveLength(sample.delver!.pickups.length - firstId - 1);
+    expect(r.duel.fighters[0]!.inventory).toEqual(w.duel.fighters[0]!.inventory);
+    // Player 0 then stands on the same spot: there is nothing left there to take.
+    const after = wtick(put(r, 0, drop.at.x, drop.at.z));
+    expect(after.events.some((e) => e.type === 'ItemTaken' && e.id === drop.id)).toBe(false);
     expect(r.duel.delver!.pickups).toBe(r.delver!.pickups);
+  });
+
+  it('lets two Players each take a different pedestal of one Treasure Hall', () => {
+    const [a, b] = w.delver!.pickups;
+    expect(a!.group).toBe(0);
+    expect(b!.group).toBe(0);
+    const r = wtick(put(put(w, 0, a!.at.x, a!.at.z), 1, b!.at.x, b!.at.z));
+    expect(r.events).toContainEqual({ type: 'ItemTaken', fighter: 0, id: a!.id, kind: a!.kind, item: a!.item });
+    expect(r.events).toContainEqual({ type: 'ItemTaken', fighter: 1, id: b!.id, kind: b!.kind, item: b!.item });
+    expect(r.delver!.pickups.slice(2, warbanded.dungeon.loot.pedestals).every((p) => !p.taken)).toBe(true);
   });
 
   it('starts the next Floor with only its pedestals and nobody wiped', () => {
@@ -810,15 +822,15 @@ describe('the loot of a Delver Run', { timeout: 60_000 }, () => {
     expect(wipe).toMatchObject({ warband: q, at: { x: at.x, z: at.z } });
     const laid = r.delver!.pickups.slice(firstId);
     expect(laid.length).toBeGreaterThan(0);
-    const spots = dropSpots(wplan, arenaOf(wt, w.arena), wt.battle.levels, at.x, at.z, 0, laid.filter((p) => p.owner === 0).length);
-    expect(laid.filter((p) => p.owner === 0).map((p) => p.at)).toEqual(spots);
+    const spots = dropSpots(wplan, arenaOf(wt, w.arena), wt.battle.levels, at.x, at.z, 0, laid.length);
+    expect(laid.map((p) => p.at)).toEqual(spots);
   });
 
-  it('gives an away Player nothing', () => {
+  it('lays the same shared drops while a Player is away', () => {
     const r = wtick(slain(takeOverFighter(w, 1)));
     const drops = r.delver!.pickups.slice(firstId);
     expect(drops.length).toBeGreaterThan(0);
-    expect(drops.every((p) => p.owner === 0)).toBe(true);
+    expect(drops).toEqual(wtick(slain(w)).delver!.pickups.slice(firstId));
   });
 
   it('is deterministic across a wipe, and re-simulates from a snapshot taken before it', () => {

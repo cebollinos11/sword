@@ -10,6 +10,7 @@ import { arenaTuning, floorArenaName, floorOf } from './delver/world';
 import { withFixtureRoom } from './delver/rooms.testdata';
 import { onlySetPiece, type DelverRoom } from './delver';
 import { DROP_MARGIN, dropSpots, lootSlot, treasurePickups, warbandDrops, warbandLoot } from './delverLoot';
+import { pickupVisibleTo } from './pickups';
 import { floorDuel } from './delverRun';
 import { runSeed } from './dungeon';
 import { createMatch, type MatchState } from './match';
@@ -33,42 +34,37 @@ const floor = (f: number) => {
 };
 
 describe('lootSlot', () => {
-  it('is one number for each (source, index, Player, k) and throws out of range', () => {
+  it('is one number for each (source, index, k), Player 0\'s slot of old, and throws out of range', () => {
     const seen = new Set<number>();
-    for (const source of [0, 1] as const) for (let index = 0; index < 6; index++) for (let player = 0; player < 4; player++) for (let k = 0; k < 16; k++) seen.add(lootSlot(source, index, player, k));
-    expect(seen.size).toBe(2 * 6 * 4 * 16);
-    expect(lootSlot(0, 0, 0, 0)).toBe(0);
-    expect(lootSlot(1, 2, 3, 5)).toBe(((2 * 4 + 3) * 16 + 5) * 2 + 1);
-    expect(() => lootSlot(0, 0, 0, 16)).toThrow(RangeError);
-    expect(() => lootSlot(0, 0, 0, -1)).toThrow(RangeError);
-    expect(() => lootSlot(0, 0, 4, 0)).toThrow(RangeError);
-    expect(() => lootSlot(1, 0, -1, 0)).toThrow(RangeError);
+    for (const source of [0, 1] as const) for (let index = 0; index < 6; index++) for (let k = 0; k < 16; k++) seen.add(lootSlot(source, index, k));
+    expect(seen.size).toBe(2 * 6 * 16);
+    expect(lootSlot(0, 0, 0)).toBe(0);
+    // The slots were once per Player: the shared set keeps Player 0's, so a solo Run's loot is unchanged.
+    expect(lootSlot(1, 2, 5)).toBe(((2 * 4 + 0) * 16 + 5) * 2 + 1);
+    expect(() => lootSlot(0, 0, 16)).toThrow(RangeError);
+    expect(() => lootSlot(0, 0, -1)).toThrow(RangeError);
   });
 });
 
 describe('warbandLoot', () => {
-  it('gives the same items twice, and differs between Players over several Warbands', () => {
+  it('gives the same items twice, and differs between Warbands', () => {
     const { crowd, t } = floor(1);
     const qs = crowd.warbands!.rank.map((_, q) => q);
     expect(qs.length).toBeGreaterThan(2);
-    for (const q of qs) expect(warbandLoot(t, crowd, q, 0, SEED, 1)).toEqual(warbandLoot(t, crowd, q, 0, SEED, 1));
-    const differs = [1, 2, 3].some((f) => {
-      const c = floor(f);
-      return c.crowd.warbands!.rank.some((_, q) => JSON.stringify(warbandLoot(c.t, c.crowd, q, 0, SEED, f)) !== JSON.stringify(warbandLoot(c.t, c.crowd, q, 1, SEED, f)));
-    });
-    expect(differs).toBe(true);
+    for (const q of qs) expect(warbandLoot(t, crowd, q, SEED, 1)).toEqual(warbandLoot(t, crowd, q, SEED, 1));
+    expect(new Set(qs.map((q) => JSON.stringify(warbandLoot(t, crowd, q, SEED, 1)))).size).toBeGreaterThan(1);
   });
 
   it('gives a plain Warband Fight items, an elite its Relic then Elite items, and the Boss its Relic then Boss items', () => {
     const one = floor(1);
     const plain = one.crowd.warbands!.rank.indexOf(PLAIN);
     expect(plain).toBeGreaterThanOrEqual(0);
-    expect(warbandLoot(one.t, one.crowd, plain, 0, SEED, 1)).toHaveLength(drops.Fight);
+    expect(warbandLoot(one.t, one.crowd, plain, SEED, 1)).toHaveLength(drops.Fight);
 
     const elite = one.crowd.warbands!.rank.indexOf(ELITE);
     expect(elite).toBeGreaterThanOrEqual(0);
     const carried = one.t.delver.warbands[0]!.elite![one.crowd.warbands!.encounter[elite]!]!.relics[0]!;
-    const eliteLoot = warbandLoot(one.t, one.crowd, elite, 0, SEED, 1);
+    const eliteLoot = warbandLoot(one.t, one.crowd, elite, SEED, 1);
     // A tier 1 elite's carried Relic drops at the tier's Rarity: Common.
     expect(eliteLoot[0]).toEqual({ kind: 'relic', item: { name: carried, rarity: 'Common' } });
     expect(eliteLoot).toHaveLength(1 + drops.Elite);
@@ -76,12 +72,12 @@ describe('warbandLoot', () => {
     const three = floor(3);
     const boss = three.crowd.warbands!.rank.indexOf(BOSS);
     expect(boss).toBeGreaterThanOrEqual(0);
-    const bossLoot = warbandLoot(three.t, three.crowd, boss, 1, SEED, 3);
+    const bossLoot = warbandLoot(three.t, three.crowd, boss, SEED, 3);
     expect(bossLoot[0]).toEqual({ kind: 'relic', item: { name: (() => { const b = three.t.delver.warbands[2]!.boss!; return three.t.delver.troops[b.prefab]!.variants[b.variant]!.relics[0]!; })(), rarity: 'Legendary' } });
     expect(bossLoot).toHaveLength(1 + drops.Boss);
     // The Boss of tier 1 carries nothing: only its picks.
     const first = floor(1);
-    expect(warbandLoot(first.t, first.crowd, first.crowd.warbands!.rank.indexOf(BOSS), 0, SEED, 1)).toHaveLength(drops.Boss);
+    expect(warbandLoot(first.t, first.crowd, first.crowd.warbands!.rank.indexOf(BOSS), SEED, 1)).toHaveLength(drops.Boss);
   });
 });
 
@@ -223,55 +219,53 @@ describe('warbandDrops', () => {
   const q = crowd.warbands!.rank.indexOf(ELITE);
   const fall = { x: plan.halls[plan.entrance]!.cx, y: 0, z: plan.halls[plan.entrance]!.cz };
 
-  it('lays one set for each present Player, on the same spots, with ids from firstId', () => {
+  it('lays one shared set for the whole party, on its own spots, with ids from firstId', () => {
     const drops = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 5 });
-    const each = warbandLoot(t, crowd, q, 0, SEED, 1).length;
-    expect(drops).toHaveLength(2 * each);
+    const items = warbandLoot(t, crowd, q, SEED, 1);
+    expect(drops.map(({ kind, item }) => ({ kind, item }))).toEqual(items);
     expect(drops.map((d) => d.id)).toEqual(drops.map((_, k) => 5 + k));
-    expect(drops.map((d) => d.owner)).toEqual([...Array<number>(each).fill(0), ...Array<number>(each).fill(1)]);
-    expect(drops.every((d) => !d.taken && d.group === undefined)).toBe(true);
-    for (let k = 0; k < each; k++) expect(drops[each + k]!.at).toEqual(drops[k]!.at);
-    for (const p of [0, 1]) {
-      const items = drops.filter((d) => d.owner === p).map(({ kind, item }) => ({ kind, item }));
-      expect(items).toEqual(warbandLoot(t, crowd, q, p, SEED, 1));
-    }
+    expect(drops.every((d) => d.owner === null && d.warband === q && !d.taken && d.group === undefined && d.by === undefined)).toBe(true);
+    expect(drops.map((d) => d.at)).toEqual(dropSpots(plan, arena, t.battle.levels, fall.x, fall.z, fall.y, items.length));
     expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 5 })).toEqual(drops);
   });
 
-  it('gives an away Player nothing, and an AI ally nothing', () => {
-    const away = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0, away: [1] });
-    expect(away.every((d) => d.owner === 0)).toBe(true);
-    expect(away.length).toBeGreaterThan(0);
+  it('lays the same set whoever is away, and nothing when every Player is', () => {
+    const all = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0 });
+    expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0, away: [0] })).toEqual(all);
+    expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0, away: [1] })).toEqual(all);
     expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0, away: [0, 1] })).toEqual([]);
-    expect(warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: SEED, floor: 1, firstId: 0 }).some((d) => d.owner === 2)).toBe(false);
   });
 });
 
 describe('treasurePickups', () => {
   const { plan } = floor(1);
 
-  it('stands three pedestals for each Player on the Hall\'s three markers, one group each', () => {
+  it("stands one shared set of pedestals per Hall on the Hall's three markers, one group each", () => {
     const halls = plan.markers.pedestals.length / 3;
     expect(halls).toBeGreaterThan(0);
     const all = treasurePickups(tuning, config, plan, SEED, 1);
-    expect(all).toHaveLength(halls * 2 * pedestals);
+    expect(all).toHaveLength(halls * pedestals);
     expect(all.map((p) => p.id)).toEqual(all.map((_, k) => k));
     for (let t = 0; t < halls; t++) {
       const markers = plan.markers.pedestals.slice(3 * t, 3 * t + 3);
-      for (const [n, owner] of [0, 1].entries()) {
-        const mine = all.slice((t * 2 + n) * pedestals, (t * 2 + n + 1) * pedestals);
-        expect(mine.every((p) => p.owner === owner && p.group === mine[0]!.id && !p.taken)).toBe(true);
-        expect(mine.map((p) => p.at)).toEqual(Array.from({ length: pedestals }, (_, k) => ({ x: markers[k % 3]!.x, y: 0, z: markers[k % 3]!.z })));
-      }
+      const set = all.slice(t * pedestals, (t + 1) * pedestals);
+      expect(set.every((p) => p.owner === null && p.group === set[0]!.id && !p.taken)).toBe(true);
+      expect(set.map((p) => p.at)).toEqual(Array.from({ length: pedestals }, (_, k) => ({ x: markers[k % 3]!.x, y: 0, z: markers[k % 3]!.z })));
     }
   });
 
-  it('leaves an away Player\'s out, and is the same every time', () => {
-    const away = treasurePickups(tuning, config, plan, SEED, 1, [1]);
-    expect(away.length).toBeGreaterThan(0);
-    expect(away.every((p) => p.owner === 0)).toBe(true);
-    expect(away.map((p) => p.id)).toEqual(away.map((_, k) => k));
-    expect(treasurePickups(tuning, config, plan, SEED, 1)).toEqual(treasurePickups(tuning, config, plan, SEED, 1));
+  it('is the same whoever is away and every time, and empty when every Player is away', () => {
+    const all = treasurePickups(tuning, config, plan, SEED, 1);
+    expect(treasurePickups(tuning, config, plan, SEED, 1, [1])).toEqual(all);
+    expect(treasurePickups(tuning, config, plan, SEED, 1)).toEqual(all);
+    expect(treasurePickups(tuning, config, plan, SEED, 1, [0, 1])).toEqual([]);
+  });
+
+  it('lets two Players each take one pedestal of the same Hall: taking one leaves the rest', () => {
+    const set = treasurePickups(tuning, config, plan, SEED, 1).slice(0, pedestals);
+    const taken = set.map((p, k) => (k === 0 ? { ...p, taken: true } : p));
+    expect(taken.filter((p) => pickupVisibleTo(p, 0)).length).toBe(pedestals - 1);
+    expect(taken.filter((p) => pickupVisibleTo(p, 1)).length).toBe(pedestals - 1);
   });
 });
 

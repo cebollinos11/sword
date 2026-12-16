@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 51: each choosing window preselects a Delver traitor's Soldier (`TraitorState.preselected`). */
-export const PROTOCOL_VERSION = 52;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 53: Delver loot is shared, one set for the party (`Pickup.warband`; a pedestal set has no owner). */
+export const PROTOCOL_VERSION = 53;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -881,17 +881,19 @@ function pickup(x: unknown, path: string): Obj {
   vec3(o.at, v.at(path, 'at'));
   v.bool(o.taken, v.at(path, 'taken'));
   v.optional(o.group, v.at(path, 'group'), v.count);
+  v.optional(o.warband, v.at(path, 'warband'), (w, p) => v.int(w, p, 0, MAX_WARBANDS - 1));
   v.optional(o.by, v.at(path, 'by'), (b, p) => v.index(b, p, MAX_TEAM_SIZE));
   return o;
 }
 
 /**
- * Whether pickup `p` fits the Run: an owned one belongs to a Player Fighter and may be a pedestal (its `group` the first of its
- * owner's, itself in that group); a shared one lies where a Player dropped it (`by` a Player Fighter) and is no pedestal.
+ * Whether pickup `p` fits the Run: it is at most one of a pedestal (`group`), a Warband's drop (`warband`) and a Player's drop (`by`, a Player Fighter).
+ * An owned one belongs to a Player Fighter and is no drop. A pedestal's `group` is the first of its set, itself in that set, with the same owner.
  */
 function isPickupOf(p: Obj, all: readonly Obj[], players: readonly number[]): boolean {
-  if (p.owner === null) return p.group === undefined && (p.by === undefined || players.includes(p.by as number));
-  if (!players.includes(p.owner as number) || p.by !== undefined) return false;
+  if ([p.group, p.warband, p.by].filter((x) => x !== undefined).length > 1) return false;
+  if (p.by !== undefined && (p.owner !== null || !players.includes(p.by as number))) return false;
+  if (p.owner !== null && (!players.includes(p.owner as number) || p.warband !== undefined)) return false;
   const first = p.group === undefined ? undefined : all[p.group as number];
   return p.group === undefined || (first !== undefined && first.group === p.group && first.owner === p.owner && (p.group as number) <= (p.id as number));
 }
@@ -902,7 +904,7 @@ function pickups(x: unknown, path: string, players: readonly number[]): void {
   v.length(all, path, 0, MAX_PICKUPS);
   all.forEach((p, k) => {
     v.literal(k, p.id, v.at(v.at(path, k), 'id'));
-    if (!isPickupOf(p, all, players)) v.fail(v.at(path, k), `a pickup of the Run's Players (${players.join(', ')}): owned by one, or dropped by one; a pedestal grouped with its owner's first`, p);
+    if (!isPickupOf(p, all, players)) v.fail(v.at(path, k), `a pickup of the Run's Players (${players.join(', ')}): shared or owned by one, dropped by one or a Warband, or a pedestal grouped with its set's first`, p);
   });
 }
 

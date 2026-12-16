@@ -126,7 +126,7 @@ describe('a Delver Run on levelled Floors: spawns, Stairs, fires, pedestals', { 
     plan.markers.pedestals.forEach((p, k) => {
       if (k % 3 >= per) return;
       const t = Math.floor(k / 3);
-      for (const owner of [0, 1]) expect(made[(t * 2 + owner) * per + (k % 3)]!.at).toEqual({ x: p.x, y: p.y, z: p.z });
+      expect(made[t * per + (k % 3)]!.at).toEqual({ x: p.x, y: p.y, z: p.z });
     });
     expect(made.some((p) => p.at.y > 0)).toBe(true);
   });

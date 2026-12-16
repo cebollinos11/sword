@@ -749,7 +749,7 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
   });
 
   it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade or chooses a Troop, refuses malformed ones, and the protocol is 52', () => {
-    expect(PROTOCOL_VERSION).toBe(52);
+    expect(PROTOCOL_VERSION).toBe(53);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
@@ -833,7 +833,13 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
     ok(withPickups(state, [pickup(0, { owner: 0, group: 0 }), pickup(1, { owner: 0, group: 0 })]), 'a pedestal group');
     refused(withPickups(state, [pickup(0, { owner: 0, group: 0 }), pickup(1, { owner: 2, group: 0 })]), "another owner's group");
     refused(withPickups(state, [pickup(0, { owner: 0, group: 1 }), pickup(1, { owner: 0, group: 1 })]), 'a group whose first comes later');
-    refused(withPickups(state, [pickup(0, { group: 0 })]), 'a shared pedestal');
+    ok(withPickups(state, [pickup(0, { group: 0 }), pickup(1, { group: 0 })]), 'a shared pedestal set');
+    refused(withPickups(state, [pickup(0, { group: 0 }), pickup(1, { owner: 0, group: 0 })]), 'an owned pedestal in a shared set');
+    ok(withPickups(state, [pickup(0, { warband: 3 }), pickup(1, { warband: 3 })]), "a Warband's shared drops");
+    refused(withPickups(state, [pickup(0, { owner: 0, warband: 3 })]), "an owned Warband's drop");
+    refused(withPickups(state, [pickup(0, { warband: -1 })]), 'a drop of no Warband');
+    refused(withPickups(state, [pickup(0, { warband: 3, by: 0 })]), 'a drop of a Warband and a Player at once');
+    refused(withPickups(state, [pickup(0, { warband: 3, group: 0 })]), 'a pedestal a Warband dropped');
     // A Throwable lying (docs/plans/throwables.md, Stage 5), of any Rarity; never an unknown kind.
     ok(withPickups(state, [pickup(0, { kind: 'throwable', item: { name: 'Throwing Spear', rarity: 'Legendary' } })]), 'a Throwable');
     refused(withPickups(state, [pickup(0, { kind: 'boomerang' })]), 'an unknown kind');
