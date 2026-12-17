@@ -9,7 +9,7 @@ import { ragdollPose } from './ragdoll';
 import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
-import { EnchantMotes, enchantTint } from './enchantGlow';
+import { EnchantMotes, enchantTextures, enchantTint, MAX_DRAWN_ENCHANTS } from './enchantGlow';
 import { rarityTint } from './rarityColours';
 import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
@@ -342,18 +342,29 @@ export class FighterView {
   }
 
   /**
-   * Draw the Weapon holding `count` enchantments (docs/plans/delver.md, "Enchanting Weapons"; `wieldedEnchants`): a violet glow in its steel on top of its
-   * Rarity tint, and motes round its blade, both growing with the count, their drift at `seconds`. From the next `update`. Cheap: nothing is allocated.
+   * Draw the Weapon holding `count` enchantments (docs/plans/delver.md, "Enchanting Weapons"; `wieldedEnchants`): a violet engraving on its steel (one pattern per
+   * enchantment, over its Rarity tint), and motes round its blade, both growing with the count, their drift at `seconds`. From the next `update`. Cheap: nothing is allocated.
    */
   setEnchants(count: number, seconds: number): void {
     this.enchantSeconds = seconds;
     if (count === this.enchants) return;
+    const was = this.enchants;
     this.enchants = count;
+    this.engrave(was);
     this.tint();
   }
 
+  /** Engrave the steel with the pattern of `this.enchants` (none: bare), lit by the same map so the engraving shows on its shadowed faces too. */
+  private engrave(was: number): void {
+    const level = Math.min(MAX_DRAWN_ENCHANTS, this.enchants);
+    const map = level > 0 ? enchantTextures()[level - 1]! : null;
+    this.steel.map = this.steel.emissiveMap = map;
+    // A material compiles with or without a map: only crossing between none and some needs it again.
+    if ((Math.min(MAX_DRAWN_ENCHANTS, was) > 0) !== (level > 0)) this.steel.needsUpdate = true;
+  }
+
   private tint(): void {
-    this.steel.emissive.setHex(enchantTint(rarityTint(STEEL_EMISSIVE, this.rarity), this.enchants));
+    this.steel.emissive.setHex(rarityTint(STEEL_EMISSIVE, this.rarity));
     this.wood.emissive.setHex(this.staffLook ? enchantTint(rarityTint(WOOD_EMISSIVE, this.rarity), this.enchants) : WOOD_EMISSIVE);
   }
 

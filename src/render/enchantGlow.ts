@@ -81,6 +81,58 @@ export function motePlace(out: THREE.Vector3, k: number, n: number, seconds: num
   return out.set(hilt.x + ax * along + px * c + qx * s, hilt.y + ay * along + py * c + qy * s, hilt.z + az * along + pz * c + qz * s);
 }
 
+/**
+ * The engraving on an enchanted blade, one pattern per enchantment (1 to MAX_DRAWN_ENCHANTS): how much of the violet shows, 0 to 1, at `u` across the
+ * blade (0 to 1) and `v` along it, hilt to tip (0 to 1). Each level keeps the one before and adds to it: a fuller down the middle, then chevron runes up
+ * it, then glowing edges and diamonds. The blade is stretched (a few cm wide, near a metre long), so the shapes are squashed in `v` to read square.
+ */
+export function enchantPattern(level: number, u: number, v: number): number {
+  const x = Math.abs(u - 0.5) * 2; // 0 at the middle, 1 at an edge
+  const spread = 0.045; // how far along the blade (v) one blade-width across (u) spans, for a 45 degree line
+  let a = 0;
+  if (level >= 1 && x < 0.14 && v > 0.06 && v < 0.94) a = 1;
+  if (level >= 2 && x > 0.2 && x < 0.8 && v > 0.1 && v < 0.9) {
+    // Chevrons pointing at the tip, every 0.1 along.
+    const along = (v - x * spread * 2) % 0.1;
+    if (along >= 0 && along < 0.011) a = 1;
+  }
+  if (level >= 3) {
+    if (x > 0.86) a = 1;
+    // Diamonds down the fuller.
+    const d = Math.abs(((v * 4) % 1) - 0.5) / 4 / spread; // along-blade distance, in blade-widths
+    if (x < 0.5 && x + d < 0.5 && v > 0.1 && v < 0.9) a = 1;
+  }
+  return a;
+}
+
+/** The three engraving textures (white steel, violet engraving), one per level, made once: `enchantTextures()[level - 1]`. */
+let engravings: THREE.DataTexture[] | null = null;
+export function enchantTextures(): readonly THREE.DataTexture[] {
+  if (engravings) return engravings;
+  const w = 32;
+  const h = 256;
+  const violet = new THREE.Color(ENCHANT_COLOUR);
+  engravings = [];
+  for (let level = 1; level <= MAX_DRAWN_ENCHANTS; level++) {
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        // A box face's v runs up from its bottom, so row 0 (the first written) is v = 0.
+        const a = enchantPattern(level, (x + 0.5) / w, (y + 0.5) / h);
+        const i = (y * w + x) * 4;
+        data[i] = Math.round(255 * (1 + (violet.r - 1) * a));
+        data[i + 1] = Math.round(255 * (1 + (violet.g - 1) * a));
+        data[i + 2] = Math.round(255 * (1 + (violet.b - 1) * a));
+        data[i + 3] = 255;
+      }
+    const t = new THREE.DataTexture(data, w, h);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    engravings.push(t);
+  }
+  return engravings;
+}
+
 /** A soft round dot, white in the middle, for the motes (made once). */
 let dot: THREE.Texture | null = null;
 function moteTexture(): THREE.Texture {
