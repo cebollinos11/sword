@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CameraCollider } from './cameraCollider';
-import { arenaOf, fighterPose, swingingBlade, type Layout, type SimState, type Vec3 } from '../sim';
+import { arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
 import { closeCameraFade } from './closeCamera';
@@ -8,8 +8,9 @@ import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
 import { wieldedEnchants } from './enchantGlow';
-import { PickupMarks } from './pickupMarks';
-import type { PickupView } from './pickupView';
+import { PickupFlights } from './pickupFlights';
+import { pickupIconHeight, PickupMarks } from './pickupMarks';
+import { ITEM_HEIGHT, type PickupView } from './pickupView';
 import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighterView';
 import { FlailSwing } from './flailSwing';
 import { goreEnabled } from './gore';
@@ -97,6 +98,8 @@ export class Renderer {
   private delver: DelverMarksView | null = null;
   private readonly pickupMarks: PickupMarks;
   private pickups: readonly PickupView[] = [];
+  /** The items flying from where they lay into the Fighters that took them (`takePickups`). */
+  private readonly pickupFlights: PickupFlights;
   /** Each Fighter's share of its model to show (`setFades`); null: all of every one. */
   private fades: ((fighter: number) => number) | null = null;
   /** The pose each Fighter was last drawn in, held for a slot fading out once it is no longer drawn. */
@@ -119,6 +122,7 @@ export class Renderer {
   ) {
     this.stage = new Stage(container, tuning);
     this.pickupMarks = new PickupMarks(tuning);
+    this.pickupFlights = new PickupFlights(tuning);
     this.impacts = new ImpactEffects(this.stage.scene, tuning);
     this.daggers = new DaggerViews(this.stage.scene);
     // A Throwable that ran out of Ticks falls on and lodges where it lands (render-only): a Fuma showers sparks there, as one the Simulation stuck does.
@@ -131,6 +135,7 @@ export class Renderer {
     this.stage.scene.add(this.shadows.root);
     this.stage.scene.add(this.delverMarks.root);
     this.stage.scene.add(this.pickupMarks.root);
+    this.stage.scene.add(this.pickupFlights.root);
     this.stage.scene.add(this.viewCones.root);
     this.stage.scene.add(this.footstepRings.root);
   }
@@ -181,6 +186,7 @@ export class Renderer {
   /** Take the canvas out of the page and let go of the WebGL context (see `Stage.dispose`). */
   dispose(): void {
     this.whirls.dispose();
+    this.pickupFlights.dispose();
     this.warm?.dispose();
     this.stage.dispose();
   }
@@ -238,6 +244,27 @@ export class Renderer {
   /** How the pickups lying on the Floor are drawn (`pickupViews`) from the next frame on; the hidden ones are skipped (none: none drawn). */
   setPickups(views: readonly PickupView[]): void {
     this.pickups = views;
+  }
+
+  /**
+   * A new Tick's takes (`ItemTaken` events): each item's icon flies from where it was last drawn lying (`setPickups`; else over its spot in
+   * `pickups`, the Run's) into the chest of the Fighter that took it, for every Player to see who took what.
+   */
+  takePickups(events: readonly MatchEvent[], pickups: readonly Pickup[]): void {
+    for (const e of events) {
+      if (e.type !== 'ItemTaken') continue;
+      const view = this.pickups.find((v) => v.id === e.id);
+      const at = view?.at ?? pickups[e.id]?.at;
+      if (!at) continue;
+      const from = { x: at.x, y: at.y + (view ? pickupIconHeight(view) : ITEM_HEIGHT), z: at.z };
+      const to = this.chestOf(e.fighter) ?? { x: from.x, y: from.y + 0.6, z: from.z };
+      this.pickupFlights.launch(e.id, e.item.name, e.item.rarity, from, e.fighter, to);
+    }
+  }
+
+  /** Fighter `i`'s chest as it was last drawn, or undefined when it has not been. */
+  private chestOf(i: number): Vec3 | undefined {
+    return this.lastPoses[i]?.joints.chest;
   }
 
   /** A Delver Run's Floor marks (Stairs, fires and their rings) from the next frame on; null outside a Delver Run. */
@@ -309,6 +336,7 @@ export class Renderer {
   private showArena(name: string, rewarm = true): ReturnType<ArenaWorld> {
     const world = this.world(name);
     const fresh = name !== this.arena;
+    if (fresh) this.pickupFlights.clear();
     this.arena = name;
     this.stage.setArena(name, world.tuning, world.layout);
     if (fresh && rewarm && this.warm) void this.warmUp();
@@ -380,6 +408,7 @@ export class Renderer {
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);
     this.delverMarks.animate(seconds);
     this.pickupMarks.update(this.pickups, seconds);
+    this.pickupFlights.update(seconds, (i) => (poses[i] ? this.chestOf(i) : undefined));
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);

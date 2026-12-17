@@ -41,6 +41,12 @@ interface Slot {
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 }
 
+/** The height (m) over its ground at which view `v`'s icon floats, before its bob: over its crate, pedestal or base. */
+export function pickupIconHeight(v: Pick<PickupView, 'crate' | 'crateTop' | 'pedestal'>): number {
+  const floor = v.crate ? (v.crateTop ?? CRATE_HEIGHT) : v.pedestal ? PEDESTAL_HEIGHT : 0;
+  return floor + (v.pedestal ? 0 : BASE_HEIGHT) + ICON_FLOAT;
+}
+
 /** How bright (0..1) the shine is `t` seconds into its SHINE_PERIOD: a quick rise, then a fade; dark the rest of the period. */
 export function shineAt(t: number): number {
   const s = (((t % SHINE_PERIOD) + SHINE_PERIOD) % SHINE_PERIOD) / SHINE_TIME;
@@ -104,7 +110,7 @@ export class PickupMarks {
       slot.shine.material.map = icon;
       // Each pickup bobs and shines a little out of step with its neighbours (by its id), so a Hall's items never move as one.
       const phase = (v.id * 0.37) % 1;
-      const y = floor + (v.pedestal ? 0 : BASE_HEIGHT) + ICON_FLOAT + BOB * Math.sin(((this.time / BOB_PERIOD + phase) * 2 * Math.PI));
+      const y = pickupIconHeight(v) + BOB * Math.sin(((this.time / BOB_PERIOD + phase) * 2 * Math.PI));
       slot.sprite.position.y = y;
       slot.shine.position.y = y;
       const shine = shineAt(this.time + phase * SHINE_TIME * 2);
