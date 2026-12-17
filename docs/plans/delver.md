@@ -194,6 +194,28 @@ Online, each Player saw a loot set of their own on the same ground, a different 
 - Pickup is still automatic, and AI allies take nothing. Nothing is laid while every Player is away.
 - `PROTOCOL_VERSION` is 53.
 
+## Dead ends (2026-12-17)
+
+A dead end (a Hall with one Passage, not the Entrance) could be Empty, so a detour could end in an empty room. Now every dead end holds something. These are the user's answers:
+
+- **What counts as something**: a Fight, Boss, Treasure, Prisoner, Rest or Stairs Hall, or a **cache**. Only an Empty dead end with no cache breaks the rule.
+- **The cache is new loot**: one shared item (`owner: null`, `Pickup.cache`), at a plain Warband's Rarity odds (`LootSource` rank `Fight`), from the Floor's start. It lies on a crate (the pedestals' crate prop, `cache<n>`), and no map marks it (the Floor Map's Treasure Room mark reads `group`, which a cache has none of).
+- **A dead end that would be Empty is a Fight guarding a cache.** The Warband stands at its post (the Hall's centre), the cache beside it.
+- **A dead end in line with the Entrance** (where the `sight` rule keeps Warbands out) stays Empty and holds a cache alone.
+- **A dead end that is a Fight anyway** holds a cache by `delver.floor.cachePercent` (35).
+- **The Empty share stays**: `emptyPercent`'s quota is filled from the free Halls that are not dead ends, in the same seeded order. It falls short only when too few are left (over 900 plans of the shipped Tuning, the Empty and Fight counts came out exactly as before).
+- **Dead end means a leaf**: a Hall with exactly one Passage, loops counted. A branch of several Halls with no way through counts only its last Hall.
+
+**How** (`DELVER_VERSION` 32):
+
+- `chooseKinds` (`planner/kinds.ts`): a leaf in line is Empty with a cache. A free leaf never takes an Empty pick, so it is a Fight. `before` counts the Empty picks the old rule would have made in the same order: a leaf it would have left Empty, or one a drawn room forces Empty, holds a cache; any other leaf Fight holds one when `pick(h, SALT.cache, 100) < cachePercent` (`SALT.cache` 105). The result is `FloorBuilder.cache`.
+- `placeMarkers` (`planner/markers.ts`): `markers.caches`, one `MarkerPoint` a cache in Hall order (absent with none). `cacheSpot` tries the points `CACHE_GAP` (3 m) east, west, north and south of the centre, and takes the first that is on the Hall's floor at its height, 1 m clear of its walls, solids, pillars, steps, dais and gallery (1.5 m of cover), `LAVA_KEEP` from its lava, on a split's main tier, on a pit's floor and on an Uphill Room's high landing 2 m from its ledge. In a Spiral Stair, a Lava Bridge, a drawn room or a Hall whose gallery is a spiral or a ring, and when no point fits, it is the centre, which every Hall keeps walkable. Over 900 plans, 643 caches, 23 of them alone; 202 stood at the centre, all in those Halls.
+- The source writes a crate prop `cache<n>` on each, `navProbe` targets it, and the clutter keeps clear of it.
+- The judge: `deadEnds` (plan-only, with rule 1) refuses an Empty dead end with no cache, and a cache in a Hall with more than one Passage. `markers` judges each cache (`cache<k>`) as it judges a pedestal.
+- The loot (`treasurePickups`): after the pedestals, one item on each cache's marker, `lootSlot(1, CACHE_INDEX + c, 0)` (`CACHE_INDEX` 256, past any Treasure Hall's ordinal, so the pedestals' items stay as they were).
+- The render: `pickupView` stands a cache's item on its crate, as a pedestal's (`crateTops` finds its `cache<n>` prop's stack).
+- Tests: `plan.test.ts` ("dead ends", 450 plans of the shipped Tuning: no empty dead end, every cache in a dead end at the centre or `CACHE_GAP` off it, both kinds exercised, the Empty share kept), `judge.test.ts` (`deadEnds`), `delverLoot.test.ts` (the cache pickups). Every golden plan hash with a dead end moved; no map hash or attempt count did. The Delver pilot's fire-order test clears the Floor's pickups first, as it runs with no Treasure Hall.
+
 ## Stages
 Run each Stage with `docs/plans/delver-prompt.md`: an Opus session designs the Stage (a `#### Design` section under it) and Sonnet subagents write the code. A Stage's **Model** line says how much design it needs from the orchestrator. Each Stage is one chat, solo and offline until Stage 8. Determinism tests run from Stage 1: same seed, same bytes; whole Floors hashed in slow tests.
 

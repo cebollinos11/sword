@@ -2051,8 +2051,8 @@ describe('set pieces (Stage 7f)', () => {
   it('has the constants and salts the Design fixes, and ships set pieces on', () => {
     expect([UPHILL_FOOT, UPHILL_TOP, LEDGE_WIDE, SPIRAL_FOOT, SPIRAL_HALF, CROSS_HALF]).toEqual([6, 10, 4, 4, 9, 11]);
     expect([SALT.setPiece, SALT.setPieceKind, SALT.uphillAxis, SALT.uphillEnd, SALT.spiralBase, SALT.spiralTurn]).toEqual([78, 79, 80, 81, 82, 83]);
-    // Stage 7g's roomPick 84 and roomFrame 85 come after them, then the out-and-back patrol route 86, then the Prisoner Hall's 87 to 89 (docs/plans/prisoner.md).
-    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104]);
+    // Stage 7g's roomPick 84 and roomFrame 85 come after them, then the out-and-back patrol route 86, then the Prisoner Hall's 87 to 89 (docs/plans/prisoner.md); the dead ends' cache 105.
+    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105]);
     expect([doorSpan(0), doorSpan(1), doorSpan(-4)]).toEqual([[-3, 3], [-1, 3], [-7, -1]]);
     // The shipped values (Stage 7f's switch): tuned so about 1 Hall in 10 holds a set piece on every tier (7 to 13 %), the three weighted alike.
     expect(loadTuningData().delver.floor.setPieces).toEqual({ percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } });
@@ -2521,5 +2521,59 @@ describe('the Boss Hall lies deep (2026-12-08)', () => {
     };
     // Each Boss Floor against the Floor before it (the same tier, the same number of Halls). Before the fix: Floor 3 2.8 against 4.1.
     for (const floor of [3, 6, 9]) expect(mean(floor), `Floor ${floor}`).toBeGreaterThanOrEqual(mean(floor - 1) - 0.75);
+  });
+});
+
+describe('dead ends (2026-12-17)', () => {
+  const passagesOf = (p: FloorPlan, h: number) => p.passages.filter((q) => q.a === h || q.b === h).length;
+  const deadPlans = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((floor) => {
+    const ft = floorTuningOf(bundled.delver, floor);
+    return SEEDS.map((seed) => ({ floor, ft, p: planFloor(ft, seed, floor, 0, isBossFloor(bundled.delver, floor), tierOf(bundled.delver, floor)) }));
+  });
+
+  it('leaves no dead end but the Entrance with nothing in it, and puts every cache in a dead end, on its Hall floor', () => {
+    let cached = 0;
+    let fights = 0;
+    let lone = 0;
+    for (const { p, floor } of deadPlans) {
+      const caches = p.markers.caches ?? [];
+      const held = new Set(caches.map((c) => c.hall));
+      expect(held.size, `Floor ${floor} of seed ${p.seed}: one cache a Hall`).toBe(caches.length);
+      expect(caches.map((c) => c.hall), 'in Hall order').toEqual([...held].sort((a, b) => a - b));
+      p.halls.forEach((h, k) => {
+        const deadEnd = passagesOf(p, k) === 1 && k !== p.entrance;
+        if (deadEnd) expect(h.kind !== 'Empty' || held.has(k), `Floor ${floor} of seed ${p.seed}: ${h.id} is an empty dead end`).toBe(true);
+        if (held.has(k)) {
+          expect(deadEnd, `${h.id} holds a cache but is no dead end`).toBe(true);
+          expect(['Fight', 'Empty']).toContain(h.kind);
+          if (h.kind === 'Empty') lone++;
+          else fights++;
+        }
+      });
+      for (const c of caches) {
+        const h = p.halls[c.hall]!;
+        // Its centre, or CACHE_GAP off it on one axis, at the Hall's height.
+        expect(c.y).toBe(h.y);
+        expect([0, 3]).toContain(Math.abs(c.x - h.cx) + Math.abs(c.z - h.cz));
+        expect(c.x === h.cx || c.z === h.cz).toBe(true);
+      }
+      cached += caches.length;
+    }
+    // Both shapes are exercised: a Warband guarding a cache, and a cache alone (in line with the Entrance).
+    expect(cached).toBeGreaterThan(0);
+    expect(fights).toBeGreaterThan(0);
+    expect(lone).toBeGreaterThan(0);
+  });
+
+  it('keeps the Empty share on the Halls that are not dead ends', () => {
+    // emptyPercent's quota is filled from the Halls that are no dead end; it falls short only when too few are left. Over the soak it stays close.
+    let empty = 0;
+    let wanted = 0;
+    for (const { p, ft } of deadPlans) {
+      const named = p.halls.filter((h) => h.kind === 'Fight' || h.kind === 'Empty').length;
+      wanted += Math.floor((named * ft.emptyPercent) / 100);
+      empty += p.halls.filter((h) => h.kind === 'Empty').length;
+    }
+    expect(empty / wanted).toBeGreaterThan(0.85);
   });
 });

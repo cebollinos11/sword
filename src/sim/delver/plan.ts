@@ -682,6 +682,11 @@ export interface DelverMarkers {
   readonly boss?: MarkerPoint;
   /** The Floor's Prisoner Hall's cage (docs/plans/prisoner.md), at most one; absent on a Floor with none. */
   readonly prisoners?: readonly DelverPrisoner[];
+  /**
+   * docs/plans/delver.md, "Dead ends": the caches, one item on a crate each, in Hall order: one in each dead end (a leaf Hall) that would hold nothing else, and in
+   * some others that hold a Warband (`cachePercent`). `CACHE_GAP` m off the Hall's centre where that is clear floor, else at the centre. Absent on a Floor with none.
+   */
+  readonly caches?: readonly MarkerPoint[];
 }
 
 export interface FloorPlan {

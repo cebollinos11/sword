@@ -405,6 +405,7 @@ function keepOuts(h: DelverHall, hi: number, plan: FloorPlan, fireRadius: number
   };
   near(m.fires, fireRadius + FIRE_CLEAR);
   near(m.pedestals, PEDESTAL_CLEAR);
+  near(m.caches ?? [], PEDESTAL_CLEAR);
   near(m.spawns, SPAWN_CLEAR);
   near(m.posts, POST_CLEAR);
   if (m.boss) near([m.boss], BOSS_CLEAR);

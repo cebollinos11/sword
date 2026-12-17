@@ -210,11 +210,17 @@ export function warbandDrops(
 
 /** The markers of one Treasure Hall's pedestals. */
 const PEDESTALS = 3;
+/**
+ * docs/plans/delver.md, "Dead ends": a cache's `lootSlot` index is this plus its ordinal, as a Treasure Hall's pedestal (`source` 1), far past any Treasure
+ * Hall's ordinal, so the Treasure Halls' picks stay as they were.
+ */
+export const CACHE_INDEX = 256;
 
 /**
  * The pedestals a Floor's Treasure Halls hold from its start: Halls in `plan.markers.pedestals` order (three markers each, the Hall's ordinal t), each
  * `loot.pedestals` items for the whole party, the k-th on the Hall's marker k mod 3 (`lootSlot` 1), shared (`owner` null), in one `group` per Hall: the id
- * of its first pickup. Each is taken on its own: taking one leaves the rest. None when no Player is present (all away). Pure.
+ * of its first pickup. Each is taken on its own: taking one leaves the rest. Then (docs/plans/delver.md, "Dead ends") one item on each cache's marker, in
+ * `plan.markers.caches` order (cache c's `lootSlot(1, CACHE_INDEX + c, 0)`, at a plain Warband's Rarity odds), shared, `cache` true. None when no Player is present (all away). Pure.
  */
 export function treasurePickups(tuning: TuningData, config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>, plan: FloorPlan, seed: number, floor: number, away?: readonly number[]): Pickup[] {
   const pickups: Pickup[] = [];
@@ -231,5 +237,10 @@ export function treasurePickups(tuning: TuningData, config: Pick<MatchConfig, 't
       pickups.push({ id: group + k, owner: null, ...item, at: { x: m.x, y: m.y, z: m.z }, taken: false, group });
     }
   }
+  const plain: LootSource = { tier: source.tier, rank: 'Fight' };
+  (plan.markers.caches ?? []).forEach((m, c) => {
+    const item = pickItemAt(tuning, seed, floor, lootSlot(1, CACHE_INDEX + c, 0), [], plain);
+    pickups.push({ id: pickups.length, owner: null, ...item, at: { x: m.x, y: m.y, z: m.z }, taken: false, cache: true });
+  });
   return pickups;
 }

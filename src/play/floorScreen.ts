@@ -83,11 +83,15 @@ export class FloorScreen {
     return true;
   }
 
-  /** The Floor's pedestal items stand on its crate props (`pedestal<n>`, in `plan.markers.pedestals` order): the top of each one's stack. False outside a Run's state. */
+  /**
+   * The Floor's pedestal and cache items stand on its crate props (`pedestal<n>` in `plan.markers.pedestals` order, `cache<n>` in `plan.markers.caches`
+   * order): the top of each one's stack. False outside a Run's state.
+   */
   crateTops(match: MatchState): false | ((p: Pickup) => number) {
     const plan = match.delver && floorOf(this.tuning, match.arena)?.plan;
     if (!plan) return false;
-    return (p) => crateTop(crateStacked(`pedestal${plan.markers.pedestals.findIndex((m) => m.x === p.at.x && m.z === p.at.z)}`));
+    const at = (ms: readonly { x: number; z: number }[], p: Pickup) => ms.findIndex((m) => m.x === p.at.x && m.z === p.at.z);
+    return (p) => crateTop(crateStacked(p.cache ? `cache${at(plan.markers.caches ?? [], p)}` : `pedestal${at(plan.markers.pedestals, p)}`));
   }
 
   /** What the Renderer draws the Floor marks from, or null outside a Run's state. */

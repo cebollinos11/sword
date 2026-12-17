@@ -82,6 +82,7 @@ export function floorTargets(plan: FloorPlan): { start: NavTarget; targets: NavT
   };
   m.fires.forEach((f, k) => add(`fire ${k + 1}`, f));
   m.pedestals.forEach((p, k) => add(`pedestal ${k + 1}`, p));
+  (m.caches ?? []).forEach((p, k) => add(`cache ${k + 1}`, p));
   if (m.boss) add('Boss post', m.boss);
   // docs/plans/prisoner.md: where a freed prisoner steps out of its cage (its guard's post is its Hall's centre, listed already).
   (m.prisoners ?? []).forEach((pr, k) => add(`cage exit ${k + 1}`, pr.exit));

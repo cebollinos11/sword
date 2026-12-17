@@ -178,6 +178,8 @@ export const doorSpan = (m: number): [number, number] => [oddDown(m - 2), oddUp(
 export const STAIRS_HALF = 2;
 /** The metres between a Treasure Hall's three pedestals. */
 export const PEDESTAL_GAP = 3;
+/** How far (m) a cache's crate stands off its Hall's centre (where the Hall's post is), when that floor is clear (docs/plans/delver.md, "Dead ends"). */
+export const CACHE_GAP = 3;
 /** The Entrance spawns' offset from its centre on each axis (m). */
 export const SPAWN_OFFSET = 1.5;
 /** A Prisoner Hall's cage (docs/plans/prisoner.md): its length (m) along the wall it stands against and its depth out from it, both even so its edges are on odd metres. */

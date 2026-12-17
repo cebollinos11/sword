@@ -171,6 +171,10 @@ export function chooseKinds(b: FloorBuilder): void {
   choosePrisoner(b, fromMain);
 
   // Fight / Empty: the Halls left. Those in line are Empty; of the others, a share by a seeded order, a great hall never one of them (it is a Fight).
+  // Dead ends (docs/plans/delver.md, "Dead ends", 2026-12-17): a leaf Hall (one Passage) is never left with nothing. One in line is Empty but holds a cache;
+  // any other is a Fight (a Warband guards a cache there, and a leaf that was a Fight anyway holds one by `cachePercent`), so the Empty share goes to the
+  // Halls that are not leaves (fewer Empty Halls when there are too few of them).
+  const leaf = (h: number) => adj[h]!.length === 1 && h !== entrance;
   const left = halls.map((_, h) => h).filter((h) => kind[h] === null);
   // The Set Piece Gallery's Halls are all in line: there its plain Halls are Empty and its set pieces the others (a set piece is tried with its Warband).
   const leftInLine = left.filter((h) => (gallery ? !gallery.pieces[h] : isInLine[h]));
@@ -179,18 +183,29 @@ export function chooseKinds(b: FloorBuilder): void {
     .map((h) => ({ h, key: pick(h, SALT.order, 0x1_0000_0000) }))
     .sort((a, b) => a.key - b.key || a.h - b.h);
   const empties = Math.max(0, Math.floor((left.length * t.emptyPercent) / 100) - leftInLine.length);
-  for (const h of leftInLine) kind[h] = 'Empty';
+  const cache = new Array<boolean>(n).fill(false);
+  for (const h of leftInLine) {
+    kind[h] = 'Empty';
+    if (leaf(h)) cache[h] = true;
+  }
+  // `before` counts the Empty picks the rule before dead ends made (2026-12-17): a leaf it would have left Empty is a Fight with a cache.
   let emptied = 0;
+  let before = 0;
   for (const f of free) {
     // Stage 7g: a drawn room that may not be Empty is a Fight, and one that may not be a Fight is Empty.
     const rk = roomKinds(f.h);
-    if (rk && !rk.includes('Empty')) kind[f.h] = 'Fight';
-    else if (rk && !rk.includes('Fight')) kind[f.h] = 'Empty';
-    else if (!halls[f.h]!.great && emptied < empties) {
+    const forced = rk && !rk.includes('Empty') ? 'Fight' : rk && !rk.includes('Fight') ? 'Empty' : null;
+    const wasEmpty = forced === null && !halls[f.h]!.great && before < empties;
+    if (wasEmpty) before++;
+    if (forced) kind[f.h] = forced;
+    else if (!halls[f.h]!.great && !leaf(f.h) && emptied < empties) {
       kind[f.h] = 'Empty';
       emptied++;
     } else {
       kind[f.h] = 'Fight';
     }
+    // A dead end holds a cache when it is Empty (a drawn room that may not be a Fight: the cache alone) or was before, else by `cachePercent`.
+    if (leaf(f.h)) cache[f.h] = kind[f.h] === 'Empty' || wasEmpty || pick(f.h, SALT.cache, 100) < (t.cachePercent ?? 0);
   }
+  b.cache = cache;
 }

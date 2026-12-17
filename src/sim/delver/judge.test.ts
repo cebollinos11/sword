@@ -196,6 +196,23 @@ describe('the Delver Floor judge', () => {
     expect(sloped).toBeGreaterThan(0);
   });
 
+  it('deadEnds: refuses a dead end left Empty with no cache, and a cache in a Hall that is no dead end (docs/plans/delver.md, "Dead ends")', () => {
+    const b = good();
+    expect(judgePlan(t, b.plan)).toEqual([]);
+    const passages = (k: number) => b.plan.passages.filter((p) => p.a === k || p.b === k).length;
+    const leaf = b.plan.halls.findIndex((_, k) => k !== b.plan.entrance && passages(k) === 1);
+    const hub = b.plan.halls.findIndex((_, k) => passages(k) > 1);
+    expect(leaf).toBeGreaterThanOrEqual(0);
+    const bare = { ...b.plan, halls: b.plan.halls.map((h, k) => (k === leaf ? { ...h, kind: 'Empty' as const } : h)), markers: { ...b.plan.markers, caches: (b.plan.markers.caches ?? []).filter((c) => c.hall !== leaf) } };
+    expect(judgePlan(t, bare)).toEqual([`deadEnds: ${b.plan.halls[leaf]!.id} is a dead end with nothing in it`]);
+    // An Empty dead end with a cache passes; so does the Entrance, a dead end with nothing.
+    const cached = { ...bare, markers: { ...bare.markers, caches: [...(bare.markers.caches ?? []), { hall: leaf, x: b.plan.halls[leaf]!.cx, y: b.plan.halls[leaf]!.y, z: b.plan.halls[leaf]!.cz }].sort((p, q) => p.hall - q.hall) } };
+    expect(judgePlan(t, cached)).toEqual([]);
+    const h = b.plan.halls[hub]!;
+    const misplaced = { ...b.plan, markers: { ...b.plan.markers, caches: [...(b.plan.markers.caches ?? []), { hall: hub, x: h.cx, y: h.y, z: h.cz }] } };
+    expect(judgePlan(t, misplaced)).toEqual([`deadEnds: ${h.id} holds a cache but is not a dead end`]);
+  });
+
   it('markers: refuses a fire in the abyss, and a post in another Hall', () => {
     const b = good();
     const at = abyssPoint(b);
