@@ -218,8 +218,6 @@ export class Menu {
   /** The broker URL as typed (blank = the public PeerJS broker). */
   broker: string = storedBroker();
 
-  /** The control the mouse is over, so moving within it does not sound again. */
-  private hovered: Element | null = null;
   /** How many were in the online Lobby when it last changed, to sound one joining or leaving. */
   private members = 0;
 
@@ -314,19 +312,12 @@ export class Menu {
   }
 
   /**
-   * The menu's sounds, from what happens in it (so every control has them, the Lobby's too): the mouse coming onto a control, a click on a
+   * The menu's sounds, from what happens in it (so every control has them, the Lobby's too): a click on a
    * button (a Back button, a toggle, a picture card, a main button each sound their own), a picker changed and a slider dragged.
    */
   private listenForSounds(): void {
     const control = (target: EventTarget | null): Element | null =>
       target instanceof Element ? target.closest('button:not(:disabled), a[href], select:not(:disabled), input[type="range"]') : null;
-    this.root.addEventListener('pointerover', (e) => {
-      const over = control(e.target);
-      if (over === this.hovered) return;
-      this.hovered = over;
-      if (over && e.pointerType === 'mouse') this.sound('hover');
-    });
-    this.root.addEventListener('pointerleave', () => (this.hovered = null));
     this.root.addEventListener('click', (e) => {
       const b = control(e.target);
       if (!b || b instanceof HTMLSelectElement || b instanceof HTMLInputElement) return;

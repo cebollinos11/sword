@@ -8,7 +8,6 @@ hash.
 
 | Sound | When | Clip |
 |---|---|---|
-| hover | The mouse comes onto a menu control, or onto an item in the inventory | Kenney rollover |
 | click | Any other button | Kenney click |
 | back | A Back button, or Esc in the menu | The click, lower |
 | toggle | A setting turned on or off, a picker changed, a Body card picked | Kenney switch |
@@ -39,8 +38,7 @@ The `WebAudioPlayer` plays them dry and centred, never slowed by slow motion
 and never synthesised: until a clip has loaded it is silent. They go through
 the Sound Effects volume.
 
-`UiSounds` spaces out the sounds a mouse can fire in a stream (hover, a slider's
-tick, a drag, XP from many kills at once: `UI_GAP`). The game makes one and
+`UiSounds` spaces out the sounds that can fire in a stream (a slider's tick, a drag, XP from many kills at once: `UI_GAP`). The game makes one and
 hands it to the `Menu` (which listens to its own DOM, so every control and the
 Lobby's have them), the `InventoryScreen`, and each Match Tick
 (`matchUiCues`, the local Player's own pickups, uses and Upgrades).
