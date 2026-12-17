@@ -76,7 +76,7 @@ const standsOn = (at: PickupAt, f: Pick<FighterState, 'position' | 'y'>): boolea
  */
 export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot: number, avoid: readonly Dropped[], source: LootSource): Dropped {
   const { Relic, Weapon, Consumable, Throwable } = tuning.dungeon.loot.weights;
-  const pools: readonly (readonly [Dropped['kind'], number, readonly string[]])[] = [
+  const pools: readonly (readonly [Exclude<Dropped['kind'], 'key'>, number, readonly string[]])[] = [
     ['relic', Relic, tuning.relics.map((r) => r.name)],
     ['consumable', Consumable, (tuning.consumables ?? []).map((c) => c.name)],
     ['weapon', Weapon, Object.keys(tuning.weapons)],

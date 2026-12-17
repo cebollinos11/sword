@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import type { ThrowableLook } from '../tuning';
-import { GENERIC_RELIC_ART, GENERIC_UPGRADE_ART, GENERIC_WEAPON_ART, ICON_SIZE, PALETTE, RELIC_ART, THROWABLE_ART, UPGRADE_ART, WEAPON_ART } from './iconArt';
+import { GENERIC_RELIC_ART, GENERIC_UPGRADE_ART, GENERIC_WEAPON_ART, ICON_SIZE, KEY_ART, PALETTE, RELIC_ART, THROWABLE_ART, UPGRADE_ART, WEAPON_ART } from './iconArt';
 
 /** The pixels behind each SVG this module has served, for `iconTexture`. */
 const pixelsOf = new Map<string, Uint8Array>();
@@ -90,13 +90,15 @@ export const itemIconId = (tuning: { readonly relics: readonly { readonly name: 
   (tuning.relics.find((r) => r.name === name) ?? tuning.consumables?.find((c) => c.name === name))?.icon ?? '';
 
 /**
- * The SVG of the item named `name`: a Weapon's (`weaponIcon`), a Throwable's (docs/plans/throwables.md, Stage 5) by its look, else
+ * The SVG of the item named `name`: a Key's, a Weapon's (`weaponIcon`), a Throwable's (docs/plans/throwables.md, Stage 5) by its look, else
  * a Relic's or a Consumable's icon (`itemIconId`, `relicIcon`).
  */
 export function itemIcon(
   tuning: Parameters<typeof itemIconId>[0] & { readonly throwables?: Readonly<Record<string, { readonly look: ThrowableLook }>>; readonly weapons?: Readonly<Record<string, unknown>> },
   name: string,
 ): string {
+  // A Key (docs/plans/keys.md): no Tuning Data's, drawn by name.
+  if (Object.hasOwn(KEY_ART, name)) return iconOf(KEY_ART[name]!);
   // A Weapon carried in the bag.
   if (tuning.weapons && Object.hasOwn(tuning.weapons, name)) return weaponIcon(name);
   const thrown = tuning.throwables && Object.hasOwn(tuning.throwables, name) ? tuning.throwables[name] : undefined;

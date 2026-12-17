@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { IDLE_INTENT, SHEATHED_IDLE_MOTION, type Intent, inDuel, inStairs, secondsToTicks, type FighterState, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
+import { BOSS } from '../sim/warband';
 import { createAllyAi, DRAW_DISTANCE, FOLLOW_DISTANCE, SHEATHE_DISTANCE } from './allyAi';
 import { stepMatchWith, type Controller } from './controller';
 import { lineupAis, type Lineup } from './lineup';
@@ -47,6 +48,28 @@ describe('the AI on a Delver Run Floor', { timeout: 60_000 }, () => {
     expect(taken).toBe(true);
     expect(m.delver!.phase).toBe('Descending');
     expect(m.score[0]).toBe(1);
+  });
+
+  it('with no Player standing on a Boss Floor, an ally fetches the Exit Key the Boss dropped and carries it into the Stairs zone (docs/plans/keys.md)', () => {
+    // A Boss Floor (Floor 1 of two one-Floor tiers), its Boss Warband alone on it, slain at its post.
+    const bossed: TuningData = { ...base, delver: { ...base.delver, tiers: 2, floorsPerTier: 1, postFill: 0, patrolFill: 0 } };
+    let m = gauntlet(bossed, ARENA, LINEUP);
+    const c = m.duel.crowd!;
+    const q = c.warbands!.rank.indexOf(BOSS);
+    const dead = (a: readonly number[]) => a.map((v, k) => (c.squad[k] === q ? 0 : v));
+    m = { ...m, duel: { ...m.duel, crowd: { ...c, alive: dead(c.alive), hp: dead(c.hp) } } };
+    m = edit(m, 0, (f) => ({ ...f, hp: 0, death: { tick: 0, cause: 'Fall', blow: null } }));
+    const cs = gauntletControllers(bossed, LINEUP, { intent: () => IDLE_INTENT });
+    let fetched = -1;
+    for (let t = 0; t < secondsToTicks(120) && !m.delver!.unlocked; t++) {
+      m = stepMatchWith(m, cs, bossed);
+      const took = m.events.find((e) => e.type === 'ItemTaken' && e.kind === 'key');
+      if (took && took.type === 'ItemTaken') fetched = took.fighter;
+    }
+    expect([1, 2]).toContain(fetched);
+    expect(m.delver!.unlocked).toBe(true);
+    expect(m.events).toContainEqual(expect.objectContaining({ type: 'KeyUsed', fighter: fetched }));
+    expect(m.events).toContainEqual({ type: 'Revived', fighter: 0, fire: -1 });
   });
 
   it('with a Player waiting in the Stairs zone, the allies walk into it and the Run takes them', () => {

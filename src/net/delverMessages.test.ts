@@ -34,8 +34,8 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 }
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 55', () => {
-    expect(PROTOCOL_VERSION).toBe(55);
+  it('is protocol 56', () => {
+    expect(PROTOCOL_VERSION).toBe(56);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -276,6 +276,32 @@ describe('Peer message validation: a Delver Run', () => {
     expect(parseNetMessage(resync(run, ai))).not.toBeNull();
     expect(parseNetMessage(resync({ ...run, delver: undefined }, ai))).toBeNull();
     expect(parseNetMessage(resync({ ...run, run: null }, ai))).toBeNull();
+  });
+
+  it('carries the Keys (docs/plans/keys.md): a Key pickup, an AI ally\'s key bag and the unlock, and refuses a malformed one', () => {
+    const { state, ai } = delverResync(10);
+    const key = (name: string, rarity = 'Common') => ({ id: state.delver!.pickups.length, owner: null, kind: 'key', item: { name, rarity }, at: { x: 1, y: 0, z: 1 }, taken: false });
+    const withRun = (patch: object, mirror: object = patch, fighter: object = {}) =>
+      ({
+        ...state,
+        delver: { ...state.delver!, ...patch },
+        duel: { ...state.duel, delver: { ...state.duel.delver!, ...mirror }, fighters: state.duel.fighters.map((f, i) => (i === 2 ? { ...f, ...fighter } : f)) },
+      }) as MatchState;
+    const lying = [...state.delver!.pickups, key('Exit Key')];
+    for (const ok of [withRun({ pickups: lying }), withRun({ unlocked: true }), withRun({}, {}, { keyBag: [{ name: 'Exit Key', rarity: 'Common' }] })]) {
+      const message = resync(ok, ai);
+      expect(parseNetMessage(message)).toEqual(message);
+    }
+    for (const [name, bad] of [
+      ['a Rare Key', withRun({ pickups: [...state.delver!.pickups, key('Exit Key', 'Rare')] })],
+      ['a Key of no name', withRun({ pickups: [...state.delver!.pickups, key('Gate Key')] })],
+      ['an unlock of false', withRun({ unlocked: false })],
+      ['an unlock the mirror lacks', withRun({ unlocked: true }, {})],
+      ['an empty key bag', withRun({}, {}, { keyBag: [] })],
+      ['a Relic in a key bag', withRun({}, {}, { keyBag: [{ name: 'Whetstone', rarity: 'Common' }] })],
+    ] as const) {
+      expect(parseNetMessage(resync(bad, ai)), name).toBeNull();
+    }
   });
 
   it("carries a Delver Run's Floor with Warbands, and refuses a malformed Crowd or Pool", () => {

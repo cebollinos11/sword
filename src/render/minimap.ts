@@ -17,6 +17,7 @@ import type { BattleTuning } from '../tuning';
 import { objectiveLetter } from './objectiveMarks';
 import { LAVA_MAP_COLOUR } from './delverLava';
 import { delverDoorStubs, delverMapMarks, markLabel, type DelverMapStatus } from './delverMapMarks';
+import { paintKeyGlyph } from './keyGlyph';
 import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
 import { isRevealed } from '../sim/delver/reveal';
 import { lavaShapesOf, type FloorPlan } from '../sim/delver/plan';
@@ -204,6 +205,10 @@ export class Minimap {
     });
     for (const m of delverMapMarks(plan, revealed, status, me)) {
       const p = at(m.x, m.z);
+      if (m.type === 'key') {
+        paintKeyGlyph(ctx, p.x, p.y, 1, m.key);
+        continue;
+      }
       const { text, faded } = markLabel(m);
       paintText(ctx, text, p.x, p.y, 1, faded ? INK_FADED : INK);
     }

@@ -1,5 +1,5 @@
 /**
- * The Companion in the Simulation (docs/plans/prisoner.md, Stage 3): the Prisoner's pick, the cage opening once its guard Warband is wiped (anywhere),
+ * The Companion in the Simulation (docs/plans/prisoner.md, Stage 3): the Prisoner's pick, the cage opening once the Cell Key its guard Warband drops (anywhere) is brought to it (docs/plans/keys.md),
  * the loot instead while a Companion lives, the Companion carried down the Stairs, healed at a fire and never revived, a later cage freeing a new one
  * after it falls, its kills' XP, and the Run's determinism with it. On flat Floors with every Floor that may hold a Prisoner Hall holding one.
  */
@@ -19,6 +19,8 @@ import { stairsCounters } from './party';
 import { restore, snapshot } from './snapshot';
 import type { CrowdState } from './crowd';
 import type { FighterState } from './state';
+import { CELL_KEY } from './inventory';
+import { holdsKey } from './delverKeys';
 
 const tuning: TuningData = onlyPrisoner(flatFloors(loadTuningData()));
 /** A Run whose Floors 2 and 4 hold a Prisoner Hall, Floor 2 a fire (Floor 3 is a Boss Floor). */
@@ -50,6 +52,22 @@ function wipeGuard(m: MatchState, out?: { x: number; z: number }): MatchState {
     hp: c.hp.map((h, i) => (them.includes(i) ? 0 : h)),
   }));
   return step(m);
+}
+
+/** Player Fighter `i` at `at`, standing on its ground. */
+const standAt = (m: MatchState, i: number, at: { x: number; y: number; z: number }): MatchState => withFighter(m, i, (f) => ({ ...f, position: { x: at.x, z: at.z }, y: at.y }));
+
+/**
+ * The cage opened (docs/plans/keys.md): its guard wiped (unless it is already), Player `i` stepping onto the Cell Key it dropped (a step), then onto the
+ * cage's exit (a step), which spends the Key. The events are the last step's.
+ */
+function freeCage(m: MatchState, i = 0): MatchState {
+  if (!m.delver!.wiped.includes(prisonerWarband(planOf(m), m.duel.crowd!))) m = wipeGuard(m);
+  const key = m.delver!.pickups.find((p) => p.kind === 'key' && p.item.name === CELL_KEY && !p.taken);
+  expect(key).toBeDefined();
+  m = step(standAt(m, i, key!.at));
+  expect(holdsKey(m.duel.fighters[i]!, CELL_KEY)).toBe(true);
+  return step(standAt(m, i, planOf(m).markers.prisoners![0]!.exit));
 }
 
 /** Down the Stairs at once: the fade is over on the next step. */
@@ -114,11 +132,24 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
     expect(promoted).toBeGreaterThan(0);
   });
 
-  it('frees the Prisoner once its guard is wiped, even when its last Soldier fell out of the Hall: the Companion at the cage exit, once', () => {
+  it('frees the Prisoner once the Cell Key its guard dropped, even out of the Hall, is brought to the cage: the Companion at the cage exit, once', () => {
     // Its guards chased the party into the Passage and all fell there.
     const door = (['n', 'e', 's', 'w'] as const).find((d) => hall.doors[d] !== undefined)!;
     const out = door === 'n' ? { x: hall.cx, z: hall.rect.z1 + 3 } : door === 's' ? { x: hall.cx, z: hall.rect.z0 - 3 } : door === 'e' ? { x: hall.rect.x1 + 3, z: hall.cz } : { x: hall.rect.x0 - 3, z: hall.cz };
-    const m = wipeGuard(m0, out);
+    const wiped = wipeGuard(m0, out);
+    // The wipe frees no one: it drops the Cell Key near where its last Soldier fell.
+    expect(wiped.events.some((e) => e.type === 'PrisonerFreed' || e.type === 'PrisonerKept')).toBe(false);
+    expect(wiped.delver!.cage).toBeUndefined();
+    const key = wiped.delver!.pickups.find((p) => p.kind === 'key');
+    expect(key).toMatchObject({ owner: null, item: { name: CELL_KEY, rarity: 'Common' }, taken: false, warband: prisonerWarband(plan, wiped.duel.crowd!) });
+    expect(Math.hypot(key!.at.x - out.x, key!.at.z - out.z)).toBeLessThan(4);
+    // A few steps with nobody on it: still shut.
+    let shut = wiped;
+    for (let k = 0; k < 5; k++) shut = step(shut);
+    expect(shut.delver!.cage).toBeUndefined();
+    const m = freeCage(wiped);
+    expect(m.events).toContainEqual(expect.objectContaining({ type: 'KeyUsed', fighter: 0, key: CELL_KEY }));
+    expect(holdsKey(m.duel.fighters[0]!, CELL_KEY)).toBe(false);
     const troop = prisonerTroop(tuning, SEED, 2);
     expect(m.events).toContainEqual({ type: 'PrisonerFreed', fighter: 1, troop, at: { x: pr.exit.x, y: pr.exit.y, z: pr.exit.z } });
     expect(m.delver!.companion).toEqual({ troop });
@@ -138,7 +169,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
   });
 
   it('comes down the Stairs with the party, its HP carried, at a spawn the party leaves free', () => {
-    let m = withFighter(wipeGuard(m0), 1, (f) => ({ ...f, hp: 60 }));
+    let m = withFighter(freeCage(m0), 1, (f) => ({ ...f, hp: 60 }));
     m = descend(m);
     expect(m.delver!.floor).toBe(3);
     expect(m.delver!.companion).toEqual({ troop: prisonerTroop(tuning, SEED, 2) });
@@ -150,7 +181,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
   });
 
   it('is gone for the Run once it falls: cleared, not revived by the Stairs, its slot out of play on the next Floor', () => {
-    let m = wipeGuard(m0);
+    let m = freeCage(m0);
     m = step(withFighter(m, 1, fell));
     expect(m.delver!.companion).toBeUndefined();
     expect(m.duel.delver!.companion).toBeUndefined();
@@ -164,7 +195,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
   it('heals at a fire once, as a Player does, and is not revived by it (the fallen Player is)', () => {
     const fire = plan.markers.fires[0]!;
     const atFire = (f: FighterState, dx: number): FighterState => ({ ...f, position: { x: fire.x + dx, z: fire.z }, y: fire.y });
-    let m = wipeGuard(m0);
+    let m = freeCage(m0);
     m = withFighter(withFighter(m, 1, (f) => ({ ...atFire(f, 0.5), hp: 30 })), 0, (f) => atFire(f, -0.5));
     m = step(m);
     const heal = Math.min(COMPANION_HP, 30 + tuning.dungeon.restHeal * COMPANION_HP) - 30;
@@ -175,7 +206,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
     m = step(m);
     expect(m.events.filter((e) => e.type === 'Rested')).toEqual([]);
     // Another Run: the Companion and the Player both fallen, a second Player arrives: only the Player is brought back.
-    let two = wipeGuard(start(2));
+    let two = freeCage(start(2));
     const slot = slotOf(two);
     expect(slot).toBe(2);
     two = withFighter(withFighter(withFighter(two, 0, fell), slot, (f) => fell(atFire(f, 0.5))), 1, (f) => atFire(f, -0.5));
@@ -186,14 +217,14 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
   });
 
   it('keeps the cage shut while a Companion lives: one item per present Player at the exit instead, once', () => {
-    let m = descend(descend(wipeGuard(start(2))));
+    let m = descend(descend(freeCage(start(2))));
     expect(m.delver!.floor).toBe(4);
     const plan4 = planOf(m);
     const pr4 = plan4.markers.prisoners![0]!;
     const before = m.delver!.pickups.length;
     const companion = m.delver!.companion;
     expect(companion).toBeDefined();
-    m = wipeGuard(m);
+    m = freeCage(m);
     const kept = m.events.find((e) => e.type === 'PrisonerKept');
     expect(kept).toEqual({ type: 'PrisonerKept', items: 2, at: { x: pr4.exit.x, y: pr4.exit.y, z: pr4.exit.z } });
     expect(m.events.some((e) => e.type === 'PrisonerFreed')).toBe(false);
@@ -207,10 +238,10 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
   });
 
   it('is freed anew by a later cage after the Companion fell', () => {
-    let m = wipeGuard(m0);
+    let m = freeCage(m0);
     m = descend(descend(step(withFighter(m, 1, fell))));
     expect(m.delver!.floor).toBe(4);
-    m = wipeGuard(m);
+    m = freeCage(m);
     const troop = prisonerTroop(tuning, SEED, 4);
     expect(m.events).toContainEqual(expect.objectContaining({ type: 'PrisonerFreed', fighter: 1, troop }));
     expect(m.delver!.companion).toEqual({ troop });
@@ -218,7 +249,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
   });
 
   it("earns the party XP with its kills, and counts at the Stairs", () => {
-    const m = wipeGuard(m0);
+    const m = freeCage(m0);
     const crowd = { squad: [0], warbands: { rank: [0] } } as unknown as CrowdState;
     const enemy: FighterState = { ...m.duel.fighters[3]!, team: 1, benched: undefined, soldier: { index: 0, since: 0, role: 'Attack' } };
     const before = m.duel.fighters.map((f, i) => (i === 3 ? enemy : f));
@@ -230,7 +261,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
   });
 
   it('has a Bubble of its own once the whole party is down, so the enemies on it promote (a chase at the Stairs it can fight)', () => {
-    const freed = wipeGuard(m0);
+    const freed = freeCage(m0);
     // A living Soldier of another Warband brought beside the Companion, on the guard's Walk Surface.
     const crowd = freed.duel.crowd!;
     const q = prisonerWarband(planOf(freed), crowd);
@@ -260,11 +291,11 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
       for (let k = 0; k < ticks; k++) m = step(m);
       return m;
     };
-    const a = play(wipeGuard(play(m0, 10)), 60);
-    const b = play(wipeGuard(play(start(), 10)), 60);
+    const a = play(freeCage(play(m0, 10)), 60);
+    const b = play(freeCage(play(start(), 10)), 60);
     expect(hashValue(a)).toBe(hashValue(b));
     const saved = snapshot(play(m0, 10));
-    expect(hashValue(play(wipeGuard(restore(saved)), 60))).toBe(hashValue(a));
+    expect(hashValue(play(freeCage(restore(saved)), 60))).toBe(hashValue(a));
     // The Player leaves: the Companion stays, and the Run goes on hashing alike.
     const away = play(takeOverFighter(a, 0), 30);
     expect(away.delver!.companion).toEqual(a.delver!.companion);

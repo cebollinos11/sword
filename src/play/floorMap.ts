@@ -163,5 +163,5 @@ export function viewReveal(match: MatchState, plan: FloorPlan, me: number): read
 /** What a Delver Run's markers depend on, from its Match and the Floor's plan: whether the gate is open, the fires' use and the pickups lying. Pure. */
 export function delverMapStatus(match: MatchState, plan: FloorPlan): DelverMapStatus {
   const run = match.delver!;
-  return { gateOpen: match.duel.crowd ? gateOpen(plan, match.duel.crowd, run.wiped) : true, restUsed: run.restUsed, pickups: run.pickups };
+  return { gateOpen: match.duel.crowd ? gateOpen(plan, match.duel.crowd, run.unlocked) : true, restUsed: run.restUsed, pickups: run.pickups };
 }

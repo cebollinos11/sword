@@ -32,12 +32,12 @@ describe('the Boss Hall’s gate', () => {
   const view = (gate: 'none' | 'closed' | 'open'): DelverMarksView => ({ plan, restUsed: [], me: 0, fireRadius: tuning.delver.fireRadius, gate });
   const barsOf = (marks: DelverMarks) => marks.root.getObjectByName('gate') as THREE.Group | undefined;
 
-  it('reads shut before the Boss Warband is wiped and open after, and none on a Floor without a Boss Hall', () => {
+  it('reads shut until the Exit Key unlocks it and open after, and none on a Floor without a Boss Hall', () => {
     expect(q).toBeGreaterThanOrEqual(0);
-    expect(gateState(plan, crowd, [])).toBe('closed');
-    expect(gateState(plan, crowd, [q])).toBe('open');
+    expect(gateState(plan, crowd, undefined)).toBe('closed');
+    expect(gateState(plan, crowd, true)).toBe('open');
     const plain = floorOf({ ...tuning, delver: { ...tuning.delver, warbands: tuning.delver.warbands.map((t) => ({ ...t, boss: undefined })) } }, boss.arena)!.plan;
-    expect(gateState(plain, crowd, [])).toBe('none');
+    expect(gateState(plain, crowd, undefined)).toBe('none');
   });
 
   it('stands its bars while shut, and sinks them once open', () => {

@@ -13,6 +13,8 @@ import { IDLE_INTENT } from './intent';
 import { BOSS } from './warband';
 import type { FighterState } from './state';
 import { flatFloors } from './delver/flat.testdata';
+import { EXIT_KEY } from './inventory';
+import { holdsKey } from './delverKeys';
 
 const base = flatFloors(loadTuningData());
 /** Two tiers of one Floor each, each with its Boss (the Tuning Data's own), and the Boss Warband alone on its Floor: Floor 1 and the last Floor 2 are Boss Floors. */
@@ -45,6 +47,16 @@ const atStairs = (m: MatchState): MatchState => {
   const c = centre(m);
   return withFighters(m, (f) => (f.team === 0 && !f.death ? { ...f, position: { x: c.x, z: c.z }, y: 0 } : f));
 };
+/** The Exit Key lying untaken, if any. */
+const keyOf = (m: MatchState) => m.delver!.pickups.find((p) => p.kind === 'key' && p.item.name === EXIT_KEY && !p.taken);
+/** The Exit Key the Boss dropped taken by Fighter 0 (a step), then brought into the Stairs zone with the living party (a step), which unlocks them (docs/plans/keys.md). The events are the last step's. */
+const unlock = (m: MatchState): MatchState => {
+  const key = keyOf(m);
+  expect(key).toBeDefined();
+  m = tick(withFighters(m, (f, i) => (i === 0 ? { ...f, position: { x: key!.at.x, z: key!.at.z }, y: key!.at.y } : f)));
+  expect(holdsKey(m.duel.fighters[0]!, EXIT_KEY)).toBe(true);
+  return tick(atStairs(m));
+};
 const times = (m: MatchState, n: number): MatchState => {
   for (let k = 0; k < n; k++) m = tick(m);
   return m;
@@ -57,23 +69,35 @@ describe('a Boss Floor of a Delver Run', { timeout: 60_000 }, () => {
     expect(isBossFloor(tuning.delver, 1)).toBe(true);
     expect(planOf(m).halls[planOf(m).stairs]!.kind).toBe('Boss');
     expect(bossOf(m)).toBeGreaterThanOrEqual(0);
-    expect(gateOpen(planOf(m), m.duel.crowd!, [])).toBe(false);
+    expect(gateOpen(planOf(m), m.duel.crowd!, undefined)).toBe(false);
   });
 
-  it('keeps its Stairs from counting while the Boss Warband lives, then opens them and heals and revives the party when it is wiped', () => {
+  it('keeps its Stairs shut while the Boss Warband lives and after its wipe, until the Exit Key it drops unlocks them: then heals and revives the party', () => {
     let r = atStairs(m);
     r = times(r, NEED + 2);
     expect(r.delver!.stairsTicks).toBe(0);
     expect(r.delver!.phase).toBe('Exploring');
     expect(r.events.some((e) => e.type === 'StairsTaken')).toBe(false);
 
-    // Fighter 1 hurt, Fighter 2 fallen: the wipe heals the first and revives the second in full at the Stairs.
+    // Fighter 1 hurt, Fighter 2 fallen: the Key heals the first and revives the second in full at the Stairs.
     r = withFighters(r, (f, i) => (i === 1 ? { ...f, hp: 10 } : i === 2 ? fell(f) : f));
     r = withFighters(r, (f, i) => (i === 0 ? { ...f, hp: MAX / 2 } : f));
     const q = bossOf(r);
     r = tick(slain(r));
     expect(r.delver!.wiped).toContain(q);
     expect(r.events).toContainEqual({ type: 'BossBeaten', floor: 1 });
+    // The wipe drops the Exit Key (shared, its Warband's) and heals nobody; the gate stays shut, the party in the zone or not.
+    expect(keyOf(r)).toMatchObject({ owner: null, kind: 'key', item: { name: EXIT_KEY, rarity: 'Common' }, warband: q });
+    expect(r.events.filter((e) => e.type === 'Rested' || e.type === 'Revived')).toEqual([]);
+    expect(r.delver!.unlocked).toBeUndefined();
+    r = times(r, NEED + 2);
+    expect(r.delver!.stairsTicks).toBe(0);
+    expect(r.delver!.phase).toBe('Exploring');
+    r = unlock(r);
+    expect(r.events).toContainEqual(expect.objectContaining({ type: 'KeyUsed', fighter: 0, key: EXIT_KEY }));
+    expect(holdsKey(r.duel.fighters[0]!, EXIT_KEY)).toBe(false);
+    expect(r.delver!.unlocked).toBe(true);
+    expect(r.duel.delver!.unlocked).toBe(true);
     expect(r.events).toContainEqual({ type: 'Rested', fighter: 0, healed: expect.any(Number) });
     expect(r.events).toContainEqual({ type: 'Rested', fighter: 1, healed: expect.any(Number) });
     expect(r.events).toContainEqual({ type: 'Revived', fighter: 2, fire: -1 });
@@ -83,10 +107,10 @@ describe('a Boss Floor of a Delver Run', { timeout: 60_000 }, () => {
     const back = r.duel.fighters[2]!;
     expect(back.death).toBeUndefined();
     expect(Math.hypot(back.position.x - c.x, back.position.z - c.z)).toBeLessThan(3);
-    expect(gateOpen(planOf(r), r.duel.crowd!, r.delver!.wiped)).toBe(true);
+    expect(gateOpen(planOf(r), r.duel.crowd!, r.delver!.unlocked)).toBe(true);
 
     // The gate is open: the Stairs count and take the party down.
-    r = times(r, NEED + 1);
+    r = times(atStairs(r), NEED + 1);
     expect(r.delver!.phase).toBe('Descending');
     expect(r.nextDuelTick).not.toBeNull();
     expect(r.score[0]).toBe(1);
@@ -103,10 +127,12 @@ describe('a Boss Floor of a Delver Run', { timeout: 60_000 }, () => {
 describe('the last Boss of a Delver Run', { timeout: 60_000 }, () => {
   const m = delver({ delverStart: 2 });
 
-  it('does not win at its wipe: BossBeaten heals and revives at the Stairs, the Run goes on', () => {
+  it('does not win at its wipe nor at its Key: the Exit Key heals and revives at the Stairs, the Run goes on', () => {
     let r = withFighters(atStairs(m), (f, i) => (i === 1 ? { ...f, hp: 10 } : i === 2 ? fell(f) : f));
     r = tick(slain(r));
     expect(r.events).toContainEqual({ type: 'BossBeaten', floor: 2 });
+    expect(r.events.some((e) => e.type === 'RunEnd')).toBe(false);
+    r = unlock(r);
     expect(r.events).toContainEqual({ type: 'Revived', fighter: 2, fire: -1 });
     expect(r.events.some((e) => e.type === 'RunEnd')).toBe(false);
     expect(r.status.status).toBe('InProgress');
@@ -117,7 +143,7 @@ describe('the last Boss of a Delver Run', { timeout: 60_000 }, () => {
   });
 
   it('is a Victory when the party takes the last Stairs for stairsSeconds: a RunEnd with the Bosses beaten, no fade', () => {
-    let r = tick(slain(atStairs(m)));
+    let r = unlock(tick(slain(atStairs(m))));
     expect(r.status.status).toBe('InProgress');
     for (let k = 0; k < NEED + 2 && r.status.status === 'InProgress'; k++) r = tick(r);
     expect(r.status).toEqual({ status: 'Over', winner: 0, tick: r.tick });
@@ -155,7 +181,7 @@ describe('RunEnd.bosses', { timeout: 60_000 }, () => {
 
   it('counts the Warbands beaten over every Floor: the earlier Floors\' carried in `beaten`', () => {
     const FADE = descendTicks(tuning); // the fade and the dark between Floors
-    let r = tick(slain(atStairs(delver())));
+    let r = unlock(tick(slain(atStairs(delver()))));
     expect(r.delver!.beaten).toBe(0);
     r = times(r, NEED + 1);
     expect(r.delver!.phase).toBe('Descending');
@@ -184,10 +210,10 @@ describe('RunEnd.bosses', { timeout: 60_000 }, () => {
     const p = createMatch(plain, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: ARENA, teams: [0, 1, 1, 1, 1] });
     const plan = floorOf(plain, p.arena)!.plan;
     expect(plan.halls[plan.stairs]!.kind).toBe('Stairs');
-    expect(gateOpen(plan, p.duel.crowd!, [])).toBe(true);
+    expect(gateOpen(plan, p.duel.crowd!, undefined)).toBe(true);
     const b = delver();
-    expect(gateOpen(planOf(b), b.duel.crowd!, [bossOf(b)])).toBe(true);
-    expect(gateOpen(planOf(b), b.duel.crowd!, [])).toBe(false);
+    expect(gateOpen(planOf(b), b.duel.crowd!, true)).toBe(true);
+    expect(gateOpen(planOf(b), b.duel.crowd!, undefined)).toBe(false);
   });
 });
 

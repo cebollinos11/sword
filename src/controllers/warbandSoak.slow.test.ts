@@ -1050,7 +1050,7 @@ function playBossRun(
       if (
         b.gate === null &&
         plan.halls[plan.stairs]!.kind === "Boss" &&
-        gateOpen(plan, c, next.delver!.wiped)
+        gateOpen(plan, c, next.delver!.unlocked)
       )
         b.gate = next.tick;
       const before = at.delver!.pickups;

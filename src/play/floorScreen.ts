@@ -97,7 +97,7 @@ export class FloorScreen {
     if (!run || !plan) return null;
     const pr = plan.markers.prisoners?.[0];
     const cage = pr ? { prisoner: pr, look: cageLook(run.cage), figure: this.prisoner(match, pr) } : undefined;
-    return { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.wiped), ...(cage ? { cage } : {}) };
+    return { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.unlocked), ...(cage ? { cage } : {}) };
   }
 
   /**

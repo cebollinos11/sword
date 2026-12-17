@@ -120,8 +120,20 @@ export function upgradeEffects(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<I
 /** The inventory of a Player's Fighter at the Run's start: the Weapon the Lineup chose, wielded in the main slot, and nothing else. */
 export const startingInventory = (weapon: string): Inventory => ({ weapons: [commonItem(weapon)], weapon: 0, relics: [], belt: [], bag: [] });
 
-/** What kind of Item a name is: a Weapon's, a Consumable's, a Throwable's (one that is an Item) or, else, a Relic's. */
-export type ItemKind = 'weapon' | 'relic' | 'consumable' | 'throwable';
+/** What kind of Item a name is: a Weapon's, a Consumable's, a Throwable's (one that is an Item), a Key's or, else, a Relic's. */
+export type ItemKind = 'weapon' | 'relic' | 'consumable' | 'throwable' | 'key';
+
+/**
+ * The Keys (docs/plans/keys.md): Items that are no Tuning Data, always Common. A Boss Floor's Boss Warband drops the Exit Key, which unlocks its
+ * Stairs; a Prisoner Hall's guard Warband drops the Cell Key, which opens its cage. A Key lives in the bag only, may be dropped but never destroyed or
+ * combined, and is spent when it unlocks.
+ */
+export const EXIT_KEY = 'Exit Key';
+export const CELL_KEY = 'Cell Key';
+/** The names of the Keys. */
+export const KEY_NAMES: readonly string[] = [EXIT_KEY, CELL_KEY];
+/** Whether `name` is a Key's. */
+export const isKey = (name: string): boolean => KEY_NAMES.includes(name);
 
 /** The Consumable of Tuning Data named `name`, or undefined when it names none (a Relic, say). */
 export const consumableOf = (tuning: Pick<TuningData, 'consumables'>, name: string): TuningData['consumables'][number] | undefined => tuning.consumables.find((c) => c.name === name);
@@ -134,13 +146,13 @@ export const isThrowableItem = (tuning: Pick<TuningData, 'throwables'>, name: st
 
 /** The kind of Item `name` is. */
 export const itemKind = (tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, name: string): ItemKind =>
-  Object.hasOwn(tuning.weapons, name) ? 'weapon' : isConsumable(tuning, name) ? 'consumable' : isThrowableItem(tuning, name) ? 'throwable' : 'relic';
+  isKey(name) ? 'key' : Object.hasOwn(tuning.weapons, name) ? 'weapon' : isConsumable(tuning, name) ? 'consumable' : isThrowableItem(tuning, name) ? 'throwable' : 'relic';
 
 /** The kind of Item each equipped slot takes; the bag takes any. */
 const AREA_KIND: Readonly<Record<Exclude<SlotArea, 'bag'>, ItemKind>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', belt: 'consumable' };
 
-/** The equipped slots an Item of each kind goes to. */
-const KIND_AREA: Readonly<Record<ItemKind, Exclude<SlotArea, 'bag'>>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', consumable: 'belt' };
+/** The slots an Item of each kind goes to: its equipped ones, or the bag for a Key, which is never equipped. */
+const KIND_AREA: Readonly<Record<ItemKind, SlotArea>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', consumable: 'belt', key: 'bag' };
 
 /** Whether a slot of `area` takes an Item of `kind`. */
 export const fits = (area: SlotArea, kind: ItemKind): boolean => area === 'bag' || AREA_KIND[area] === kind;
@@ -257,7 +269,7 @@ function keepWielding(inv: Inventory): Inventory | null {
 /**
  * The inventory after `place` (Intent `place`): the item in `from` moved to the slot `to`, swapped with what that holds, or taken out to be dropped or
  * destroyed (`removed`). Null when refused: `from` is empty or no slot, `to` is no slot or `from` itself, an item does not fit the slot it would go to
- * (`fits`, by `kindOf`), or it would leave no Weapon to wield. The Weapon wielded follows its item between the Weapon slots; one moved out leaves the other
+ * (`fits`, by `kindOf`), it would leave no Weapon to wield, or it would destroy a Key (docs/plans/keys.md: a Key may be dropped, never destroyed). The Weapon wielded follows its item between the Weapon slots; one moved out leaves the other
  * wielded.
  */
 export function placeItem(inv: Inventory, place: InventoryPlace, sizes: SlotSizes, kindOf: (name: string) => ItemKind): { readonly inventory: Inventory; readonly removed: Item | null } | null {
@@ -265,6 +277,7 @@ export function placeItem(inv: Inventory, place: InventoryPlace, sizes: SlotSize
   if (!isSlot(from, sizes)) return null;
   const a = itemAt(inv, from);
   if (!a) return null;
+  if (to === 'destroy' && kindOf(a.name) === 'key') return null;
   if (to === 'drop' || to === 'destroy') {
     const left = keepWielding(withItem(inv, from, null));
     return left && { inventory: left, removed: a };
@@ -343,10 +356,10 @@ export function isEnchant(inv: Inventory, combine: InventoryCombine, kindOf: (na
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
  * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name or Rarity; `consumable`: Consumables have no Rarity;
  * `equippedWeapon`: one is in a Weapon slot (combining it could leave no Weapon to wield); `legendary`: there is no Rarity above; `overEnchanted`: the two
- * Weapons' enchantments together are more than the higher Rarity holds (`enchantCap`). An enchant (a Weapon and a Relic, `isEnchant`): `notInBag`: either is
+ * Weapons' enchantments together are more than the higher Rarity holds (`enchantCap`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An enchant (a Weapon and a Relic, `isEnchant`): `notInBag`: either is
  * outside the bag (a failed enchant loses the Weapon, so a Weapon slot's is never risked); `full`: the Weapon holds all the enchantments its Rarity allows.
  */
-export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'equippedWeapon' | 'legendary' | 'overEnchanted' | 'notInBag' | 'full';
+export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'equippedWeapon' | 'legendary' | 'overEnchanted' | 'notInBag' | 'full' | 'key';
 
 export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes: SlotSizes, kindOf: (name: string) => ItemKind): CombineRefusal | null {
   const { a, b } = combine;
@@ -354,6 +367,7 @@ export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes:
   const x = itemAt(inv, a);
   const y = itemAt(inv, b);
   if (!x || !y) return 'slot';
+  if (kindOf(x.name) === 'key' || kindOf(y.name) === 'key') return 'key';
   if (isEnchant(inv, combine, kindOf)) {
     // The Weapon must be in the bag (a failed enchant loses it); the Relic may be equipped too, and leaves its slot as it is used up.
     const [weapon, weaponRef, relicRef] = kindOf(x.name) === 'weapon' ? [x, a, b] : [y, b, a];
@@ -416,19 +430,19 @@ export function useCombine(f: FighterState, combine: InventoryCombine | undefine
   return { fighter: holdInventory(f, inventory, tuning), combined };
 }
 
-/** An item that left a Fighter's inventory by a drop (or lies as a pickup): a Weapon, a Relic, a Consumable or a Throwable. */
+/** An item that left a Fighter's inventory by a drop (or lies as a pickup): a Weapon, a Relic, a Consumable, a Throwable or a Key. */
 export interface Dropped {
   readonly kind: ItemKind;
   readonly item: Item;
 }
 
 /**
- * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Consumable that is not Common (Consumables have no Rarity). With
+ * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Consumable or Key that is not Common (neither has a Rarity). With
  * `equip`, the item goes to the first empty slot that equips it (a Weapon slot, a Relic slot, the Throwable slot, the belt); else, or with none empty,
- * to the first empty bag slot. Pure: the caller holds the inventory (`holdInventory`) so the Mods follow.
+ * to the first empty bag slot. A Key goes to the bag only. Pure: the caller holds the inventory (`holdInventory`) so the Mods follow.
  */
 export function addItem(inv: Inventory, item: Dropped, sizes: SlotSizes, equip = true): Inventory | null {
-  if (item.kind === 'consumable' && item.item.rarity !== 'Common') return null;
+  if ((item.kind === 'consumable' || item.kind === 'key') && item.item.rarity !== 'Common') return null;
   const free = (area: SlotArea): number => {
     const slots = areaSlots(inv, area);
     for (let k = 0; k < areaSize(sizes, area); k++) if (!slots[k]) return k;
@@ -473,3 +487,9 @@ export function useInventory(f: FighterState, intent: { readonly wield?: number;
   fighter = holdInventory(fighter, placed.inventory, tuning);
   return { fighter, dropped: removed ? { kind: itemKind(tuning, removed.name), item: removed } : null, destroyed: null };
 }
+
+/** The bag slot of `inv` holding Key `name` (`EXIT_KEY`, `CELL_KEY`), the first one, or -1 when it holds none. */
+export const keySlot = (inv: Pick<Inventory, 'bag'>, name: string): number => inv.bag.findIndex((s) => s?.name === name);
+
+/** `inv` with bag slot `k` emptied: how a Key is spent. */
+export const withoutBagSlot = (inv: Inventory, k: number): Inventory => withItem(inv, { kind: 'bag', slot: k }, null);

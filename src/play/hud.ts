@@ -1,6 +1,7 @@
 import { itemName } from './loot';
 import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
+import { BOSS } from '../sim/warband';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
 import { RARITIES, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
@@ -190,7 +191,7 @@ export const SPEND_XP_HINT = 'I: spend XP';
 const bossesPart = (r: RunResult): string[] => (r.bosses === undefined || r.bossTotal === undefined ? [] : [`Bosses ${r.bosses} / ${r.bossTotal}`]);
 
 /**
- * Why the Stairs do not count while the local Fighter `me` stands in their zone (docs/plans/delver.md, "Stairs: no cheese"): the Boss gate shut,
+ * Why the Stairs do not count while the local Fighter `me` stands in their zone (docs/plans/delver.md, "Stairs: no cheese"): the Boss gate shut (its Boss standing, or its Exit Key not brought),
  * enemies on the party (`stairsBlocked`), or how many of the living party (`stairsCounters`) stand in it. null when `me` is not in the zone, the
  * Run is not Exploring, or nothing keeps them. Pure; render only.
  */
@@ -201,7 +202,11 @@ export function stairsHint(tuning: TuningData, match: MatchState, me: number): s
   if (!run || !crowd || run.phase !== 'Exploring' || match.status.status !== 'InProgress' || !self || self.team !== 0 || !inDuel(self)) return null;
   const floor = floorOf(tuning, match.arena);
   if (!floor || !inStairs(floor.plan, self)) return null;
-  if (!gateOpen(floor.plan, crowd, run.wiped)) return 'The gate is sealed: beat the Boss';
+  if (!gateOpen(floor.plan, crowd, run.unlocked)) {
+    // Shut: the Boss still stands, or its Exit Key (docs/plans/keys.md) is not with the party in the zone yet.
+    const boss = crowd.warbands?.rank.indexOf(BOSS) ?? -1;
+    return boss >= 0 && !run.wiped.includes(boss) ? 'The gate is sealed: beat the Boss' : 'Locked: the exit key is needed';
+  }
   if (stairsBlocked(floor.plan, crowd, match.duel.fighters, arenaTuning(tuning, match.arena).battle, tuning.delver.stairsClear)) return 'Enemies near: the Stairs wait';
   const counting = stairsCounters(match.config, match.duel.fighters, run.away);
   const there = counting.filter((i) => inStairs(floor.plan, match.duel.fighters[i]!)).length;

@@ -1,13 +1,14 @@
 /**
  * The Ally AI: the Controller of a Run's Team 0 AI slot (docs/plans/delver.md). On a Floor it fights a promoted enemy near it with its own
  * AI, else follows the nearest living Player, so the party goes on together. Once a living Player stands in the Stairs zone, or with no Player
- * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). A Player an AI Takeover has taken (`SimDelver.away`)
+ * alive, it walks into the Stairs zone: the whole living party must stand there to take them (`stairsCounters`). With no Player alive and a Boss Floor's Stairs
+ * locked, the party's AI Fighter nearest the Exit Key lying fetches it first (`keyFetcher`, docs/plans/keys.md), and carries it into the zone. A Player an AI Takeover has taken (`SimDelver.away`)
  * is no Player to it: not followed. It Sheathes to run while no enemy is near, and Draws as one comes near.
  *
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
  * is its AI's memory and Rollback needs nothing more.
  */
-import { IDLE_INTENT, inDuel, inStairs, type Intent, type SimState } from '../sim';
+import { EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, type Intent, type SimState } from '../sim';
 import { floorOf, floorTroops } from '../sim/delver';
 import { DEFAULT_STYLE, type TuningData } from '../tuning';
 import { createAiController, type AiController } from './ai';
@@ -55,6 +56,35 @@ export function nearestEnemy(tuning: TuningData, state: SimState, fighter: numbe
       best = Math.min(best, Math.hypot(c.x[i]! - self.position.x, c.z[i]! - self.position.z));
     }
   return best;
+}
+
+/** Where it stops short of a Key it fetches (m): inside `PICKUP_RADIUS`, so walking to one always takes it. */
+const KEY_STOP = 0.2;
+
+/**
+ * With no Player alive (`players` less `away`, in the Duel), the Exit Key lying untaken on a Boss Floor whose Stairs are locked, and none of the party
+ * holding one: the key and the party's AI Fighter that fetches it, the standing Team 0 Fighter that is no present Player nearest it (flat; the lower
+ * index on a tie). Null otherwise. Reads the state alone, so every ally agrees on one fetcher.
+ */
+export function keyFetcher(tuning: TuningData, state: SimState, players: readonly number[]): { readonly fighter: number; readonly at: { readonly x: number; readonly y: number; readonly z: number } } | null {
+  const run = state.delver;
+  const crowd = state.crowd;
+  if (!run || !crowd || run.phase !== 'Exploring') return null;
+  const away = run.away ?? [];
+  const present = players.filter((i) => !away.includes(i));
+  if (present.some((i) => state.fighters[i] !== undefined && inDuel(state.fighters[i]!))) return null;
+  const { plan } = floorOf(tuning, state.arena)!;
+  if (gateOpen(plan, crowd, run.unlocked) || state.fighters.some((f) => f.team === 0 && inDuel(f) && holdsKey(f, EXIT_KEY))) return null;
+  const key = run.pickups.find((p) => !p.taken && p.kind === 'key' && p.item.name === EXIT_KEY && p.owner === null);
+  if (!key) return null;
+  let best = -1;
+  let bestD = Infinity;
+  state.fighters.forEach((f, i) => {
+    if (f.team !== 0 || present.includes(i) || !inDuel(f) || f.hp <= 0) return;
+    const d = Math.hypot(f.position.x - key.at.x, f.position.z - key.at.z);
+    if (d < bestD) [best, bestD] = [i, d];
+  });
+  return best < 0 ? null : { fighter: best, at: key.at };
 }
 
 /** Where the j-th living Team 0 Fighter stands from the Stairs zone's centre (m) when no Player lives. */
@@ -113,6 +143,9 @@ class AllyAi implements Controller {
     // A Player waits in the Stairs zone: it joins them there, as the Stairs count only with the whole living party in it.
     const waiting = living.some((i) => inStairs(plan, state.fighters[i]!));
     if (nearest && !waiting) return this.ai.walkTo(state, fighter, { x: nearest.p.position.x, y: nearest.p.y, z: nearest.p.position.z }, FOLLOW_DISTANCE);
+    // No Player alive and the Stairs locked: the one nearest the Exit Key fetches it (docs/plans/keys.md); the rest go on to the zone.
+    const fetch = keyFetcher(this.tuning, state, this.players);
+    if (fetch && fetch.fighter === fighter) return this.ai.walkTo(state, fighter, { x: fetch.at.x, y: fetch.at.y, z: fetch.at.z }, KEY_STOP);
     const { zone, y } = plan.markers.stairs;
     // Its rank among the living Team 0 Fighters picks the spot, so the party stands in the zone's four quarters rather than on one point.
     let rank = 0;
