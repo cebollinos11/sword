@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ENCHANT_COLOUR, EnchantMotes, enchantTint, MOTES_PER_ENCHANT, motePlace, wieldedEnchants } from './enchantGlow';
+import { ENCHANT_COLOUR, EnchantMotes, enchantPattern, enchantTextures, enchantTint, motePlace, wieldedEnchants } from './enchantGlow';
 
 describe('the enchanted Weapon look', () => {
   it('counts the wielded Weapon\'s enchantments, at most three, none for an enemy', () => {
@@ -32,9 +32,32 @@ describe('the enchanted Weapon look', () => {
     const motes = new EnchantMotes();
     motes.update(0, hilt, tip, 1);
     expect(motes.points.visible).toBe(false);
-    motes.update(2, hilt, tip, 1);
+    for (let t = 1; t < 2; t += 0.05) motes.update(2, hilt, tip, t);
     expect(motes.points.visible).toBe(true);
-    expect(motes.points.geometry.drawRange.count).toBe(2 * MOTES_PER_ENCHANT);
+    expect(motes.alive(2)).toBeGreaterThan(10);
+    const moved = { x: 5, y: 1, z: 5 };
+    const pos = motes.points.geometry.getAttribute('position');
+    const before = pos.getX(0);
+    for (let t = 2; t < 2.3; t += 0.05) motes.update(2, moved, { x: 5.3, y: 1.8, z: 5.2 }, t);
+    // A mote shed earlier stays near where it was, not carried with the blade.
+    expect(Math.abs(pos.getX(0) - before)).toBeLessThan(1);
+    for (let t = 2.3; t < 4; t += 0.05) motes.update(0, hilt, tip, t);
+    expect(motes.points.visible).toBe(false);
     motes.dispose();
+  });
+
+  it('engraves one more pattern into the blade with each enchantment', () => {
+    const cover = (level: number) => {
+      let n = 0;
+      for (let y = 0; y < 256; y++) for (let x = 0; x < 32; x++) n += enchantPattern(level, (x + 0.5) / 32, (y + 0.5) / 256);
+      return n;
+    };
+    expect(cover(0)).toBe(0);
+    expect(cover(1)).toBeGreaterThan(0);
+    expect(cover(2)).toBeGreaterThan(cover(1));
+    expect(cover(3)).toBeGreaterThan(cover(2));
+    const textures = enchantTextures();
+    expect(textures.length).toBe(3);
+    expect(new Set(textures.map((t) => (t.image.data as Uint8Array).join(','))).size).toBe(3);
   });
 });

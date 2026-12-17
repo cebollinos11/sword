@@ -9,7 +9,7 @@ import { ragdollPose } from './ragdoll';
 import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
-import { EnchantMotes, enchantTint } from './enchantGlow';
+import { EnchantMotes, enchantTextures, enchantTint, MAX_DRAWN_ENCHANTS } from './enchantGlow';
 import { rarityTint } from './rarityColours';
 import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
@@ -272,6 +272,7 @@ export class FighterView {
     this.owned.push(paint, disc, rim);
     this.shield = { group: new THREE.Group(), face: new THREE.Mesh(disc, paint), rim: new THREE.Mesh(rim, dark), boss: new THREE.Mesh(sphere, steel) };
     this.shield.group.add(this.shield.face, this.shield.rim, this.shield.boss);
+    // The motes' positions are the world's (they stay where they were shed), though they hang off the root for its visibility.
     this.root.add(this.motes.points);
     this.owned.push(this.motes);
     this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
@@ -341,18 +342,29 @@ export class FighterView {
   }
 
   /**
-   * Draw the Weapon holding `count` enchantments (docs/plans/delver.md, "Enchanting Weapons"; `wieldedEnchants`): a violet glow in its steel on top of its
-   * Rarity tint, and motes round its blade, both growing with the count, their drift at `seconds`. From the next `update`. Cheap: nothing is allocated.
+   * Draw the Weapon holding `count` enchantments (docs/plans/delver.md, "Enchanting Weapons"; `wieldedEnchants`): a violet engraving on its steel (one pattern per
+   * enchantment, over its Rarity tint), and motes round its blade, both growing with the count, their drift at `seconds`. From the next `update`. Cheap: nothing is allocated.
    */
   setEnchants(count: number, seconds: number): void {
     this.enchantSeconds = seconds;
     if (count === this.enchants) return;
+    const was = this.enchants;
     this.enchants = count;
+    this.engrave(was);
     this.tint();
   }
 
+  /** Engrave the steel with the pattern of `this.enchants` (none: bare), lit by the same map so the engraving shows on its shadowed faces too. */
+  private engrave(was: number): void {
+    const level = Math.min(MAX_DRAWN_ENCHANTS, this.enchants);
+    const map = level > 0 ? enchantTextures()[level - 1]! : null;
+    this.steel.map = this.steel.emissiveMap = map;
+    // A material compiles with or without a map: only crossing between none and some needs it again.
+    if ((Math.min(MAX_DRAWN_ENCHANTS, was) > 0) !== (level > 0)) this.steel.needsUpdate = true;
+  }
+
   private tint(): void {
-    this.steel.emissive.setHex(enchantTint(rarityTint(STEEL_EMISSIVE, this.rarity), this.enchants));
+    this.steel.emissive.setHex(rarityTint(STEEL_EMISSIVE, this.rarity));
     this.wood.emissive.setHex(this.staffLook ? enchantTint(rarityTint(WOOD_EMISSIVE, this.rarity), this.enchants) : WOOD_EMISSIVE);
   }
 
@@ -421,7 +433,7 @@ export class FighterView {
     this.offScimitar.group.visible = weapon.look === 'scimitar' && pose.offBlade !== undefined;
     if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
-    this.motes.update(this.fade.view.value < 1 ? 0 : this.enchants, pose.blade.hilt, pose.blade.tip, this.enchantSeconds);
+    this.motes.update(this.fade.view.value < 1 ? 0 : this.enchants, pose.blade.hilt, pose.blade.tip, this.enchantSeconds, this.root.position);
     // The shader bloodies a model's skin where it stands before its bones move it (the rest pose; in pieces, the pose it was
     // cut in), and the bare Skeleton's primitives where they are drawn.
     if (this.wounds.length === 0) this.woundUniforms.uBloodCount.value = 0;

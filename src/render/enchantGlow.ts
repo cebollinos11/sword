@@ -81,6 +81,58 @@ export function motePlace(out: THREE.Vector3, k: number, n: number, seconds: num
   return out.set(hilt.x + ax * along + px * c + qx * s, hilt.y + ay * along + py * c + qy * s, hilt.z + az * along + pz * c + qz * s);
 }
 
+/**
+ * The engraving on an enchanted blade, one pattern per enchantment (1 to MAX_DRAWN_ENCHANTS): how much of the violet shows, 0 to 1, at `u` across the
+ * blade (0 to 1) and `v` along it, hilt to tip (0 to 1). Each level keeps the one before and adds to it: a fuller down the middle, then chevron runes up
+ * it, then glowing edges and diamonds. The blade is stretched (a few cm wide, near a metre long), so the shapes are squashed in `v` to read square.
+ */
+export function enchantPattern(level: number, u: number, v: number): number {
+  const x = Math.abs(u - 0.5) * 2; // 0 at the middle, 1 at an edge
+  const spread = 0.045; // how far along the blade (v) one blade-width across (u) spans, for a 45 degree line
+  let a = 0;
+  if (level >= 1 && x < 0.14 && v > 0.06 && v < 0.94) a = 1;
+  if (level >= 2 && x > 0.2 && x < 0.8 && v > 0.1 && v < 0.9) {
+    // Chevrons pointing at the tip, every 0.1 along.
+    const along = (v - x * spread * 2) % 0.1;
+    if (along >= 0 && along < 0.011) a = 1;
+  }
+  if (level >= 3) {
+    if (x > 0.86) a = 1;
+    // Diamonds down the fuller.
+    const d = Math.abs(((v * 4) % 1) - 0.5) / 4 / spread; // along-blade distance, in blade-widths
+    if (x < 0.5 && x + d < 0.5 && v > 0.1 && v < 0.9) a = 1;
+  }
+  return a;
+}
+
+/** The three engraving textures (white steel, violet engraving), one per level, made once: `enchantTextures()[level - 1]`. */
+let engravings: THREE.DataTexture[] | null = null;
+export function enchantTextures(): readonly THREE.DataTexture[] {
+  if (engravings) return engravings;
+  const w = 32;
+  const h = 256;
+  const violet = new THREE.Color(ENCHANT_COLOUR);
+  engravings = [];
+  for (let level = 1; level <= MAX_DRAWN_ENCHANTS; level++) {
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        // A box face's v runs up from its bottom, so row 0 (the first written) is v = 0.
+        const a = enchantPattern(level, (x + 0.5) / w, (y + 0.5) / h);
+        const i = (y * w + x) * 4;
+        data[i] = Math.round(255 * (1 + (violet.r - 1) * a));
+        data[i + 1] = Math.round(255 * (1 + (violet.g - 1) * a));
+        data[i + 2] = Math.round(255 * (1 + (violet.b - 1) * a));
+        data[i + 3] = 255;
+      }
+    const t = new THREE.DataTexture(data, w, h);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    engravings.push(t);
+  }
+  return engravings;
+}
+
 /** A soft round dot, white in the middle, for the motes (made once). */
 let dot: THREE.Texture | null = null;
 function moteTexture(): THREE.Texture {
@@ -101,50 +153,105 @@ function moteTexture(): THREE.Texture {
   return dot;
 }
 
-/** The motes round one Fighter's blade: hidden while it holds no enchantment. Add `points` beside the Weapon's meshes (the same frame). */
+/** How long (s) a mote lives once shed from the blade, how many each enchantment sheds a second, and how fast (m/s) they rise and scatter. */
+const MOTE_LIFE = 0.9;
+const MOTES_SHED_PER_ENCHANT = 22;
+const MOTE_RISE = 0.12;
+const MOTE_SCATTER = 0.08;
+/** The most motes alive at once. */
+const MOTE_CAPACITY = Math.ceil(MAX_DRAWN_ENCHANTS * MOTES_SHED_PER_ENCHANT * MOTE_LIFE) + 8;
+
+/**
+ * The motes round one Fighter's blade: hidden while it holds no enchantment. They are shed from the blade and then stay in WORLD space, drifting up and
+ * fading, so a swing leaves them streaming behind it instead of riding with the weapon. Its `points` may hang off the Fighter's root (for its visibility) but
+ * take no transform from it: their positions are world positions.
+ */
 export class EnchantMotes {
   readonly points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
-  private readonly positions: Float32Array;
+  private readonly positions = new Float32Array(MOTE_CAPACITY * 3);
+  private readonly colours = new Float32Array(MOTE_CAPACITY * 3);
+  private readonly velocity = new Float32Array(MOTE_CAPACITY * 3);
+  private readonly born = new Float32Array(MOTE_CAPACITY).fill(-1e9);
   private readonly at = new THREE.Vector3();
+  private readonly base = new THREE.Color(MOTE_COLOUR);
+  private next = 0;
+  private last = -1;
+  private owe = 0;
+  private serial = 0;
 
   constructor() {
-    this.positions = new Float32Array(MAX_DRAWN_ENCHANTS * MOTES_PER_ENCHANT * 3);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setDrawRange(0, 0);
+    geometry.setAttribute('color', new THREE.BufferAttribute(this.colours, 3).setUsage(THREE.DynamicDrawUsage));
     const material = new THREE.PointsMaterial({
-      color: MOTE_COLOUR,
       size: MOTE_SIZE,
       sizeAttenuation: true,
       map: moteTexture(),
+      vertexColors: true,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     this.points = new THREE.Points(geometry, material);
     this.points.visible = false;
-    // Its box changes every frame with the blade: never culled.
+    // Its box changes every frame, and its positions are already the world's: never culled, never moved with a parent.
     this.points.frustumCulled = false;
+    this.points.matrixAutoUpdate = false;
+    this.points.matrixWorldAutoUpdate = false;
   }
 
-  /** Draw `count` enchantments' motes along the blade from `hilt` to `tip` at `seconds`; none hides them. */
-  update(count: number, hilt: Vec3, tip: Vec3, seconds: number): void {
-    const n = Math.min(MAX_DRAWN_ENCHANTS, Math.max(0, count)) * MOTES_PER_ENCHANT;
-    this.points.visible = n > 0 && this.points.parent?.visible !== false;
-    if (n === 0) return;
-    for (let k = 0; k < n; k++) {
-      motePlace(this.at, k, n, seconds, hilt, tip);
-      this.positions[k * 3] = this.at.x;
-      this.positions[k * 3 + 1] = this.at.y;
-      this.positions[k * 3 + 2] = this.at.z;
+  /** How many motes are alive at `seconds`. */
+  alive(seconds: number): number {
+    let n = 0;
+    for (let i = 0; i < MOTE_CAPACITY; i++) if (seconds - this.born[i]! < MOTE_LIFE) n++;
+    return n;
+  }
+
+  /**
+   * Shed `count` enchantments' motes from the blade `hilt` to `tip` (given in the world's frame, plus `origin` if they are drawn offset) at `seconds`,
+   * and move the ones already shed. None sheds nothing: the ones left fade out.
+   */
+  update(count: number, hilt: Vec3, tip: Vec3, seconds: number, origin: Vec3 = ZERO): void {
+    const c = Math.min(MAX_DRAWN_ENCHANTS, Math.max(0, count));
+    const dt = this.last < 0 || seconds < this.last ? 0 : Math.min(0.1, seconds - this.last);
+    this.last = seconds;
+    this.owe += c * MOTES_SHED_PER_ENCHANT * dt;
+    const n = c * MOTES_PER_ENCHANT;
+    for (; this.owe >= 1; this.owe -= 1) {
+      const i = this.next;
+      this.next = (this.next + 1) % MOTE_CAPACITY;
+      // A fresh place along the blade each time, so a sweep sheds a fan of them.
+      const k = this.serial++ % Math.max(1, n);
+      motePlace(this.at, k, Math.max(1, n), seconds, hilt, tip);
+      this.positions[i * 3] = this.at.x + origin.x;
+      this.positions[i * 3 + 1] = this.at.y + origin.y;
+      this.positions[i * 3 + 2] = this.at.z + origin.z;
+      const a = this.serial * 2.399963;
+      this.velocity[i * 3] = Math.cos(a) * MOTE_SCATTER;
+      this.velocity[i * 3 + 1] = MOTE_RISE * (0.6 + 0.4 * Math.sin(a * 3.1));
+      this.velocity[i * 3 + 2] = Math.sin(a) * MOTE_SCATTER;
+      this.born[i] = seconds;
     }
+    if (c === 0) this.owe = 0;
+    let live = false;
+    const pulse = 0.7 + 0.1 * c * (0.75 + 0.25 * Math.sin(seconds * (2 + c)));
+    for (let i = 0; i < MOTE_CAPACITY; i++) {
+      const age = seconds - this.born[i]!;
+      const fade = age < MOTE_LIFE && age >= 0 ? (1 - age / MOTE_LIFE) ** 1.3 * Math.min(1, pulse) : 0;
+      this.positions[i * 3] = this.positions[i * 3]! + this.velocity[i * 3]! * dt;
+      this.positions[i * 3 + 1] = this.positions[i * 3 + 1]! + this.velocity[i * 3 + 1]! * dt;
+      this.positions[i * 3 + 2] = this.positions[i * 3 + 2]! + this.velocity[i * 3 + 2]! * dt;
+      this.colours[i * 3] = this.base.r * fade;
+      this.colours[i * 3 + 1] = this.base.g * fade;
+      this.colours[i * 3 + 2] = this.base.b * fade;
+      if (fade > 0) live = true;
+    }
+    this.points.visible = live;
+    if (!live) return;
     const geometry = this.points.geometry;
-    geometry.setDrawRange(0, n);
     geometry.getAttribute('position').needsUpdate = true;
-    const material = this.points.material;
-    material.size = MOTE_SIZE + MOTE_SIZE_STEP * (Math.min(count, MAX_DRAWN_ENCHANTS) - 1);
-    // A slow pulse, quicker and brighter with more enchantments.
-    material.opacity = 0.7 + 0.1 * Math.min(count, MAX_DRAWN_ENCHANTS) * (0.75 + 0.25 * Math.sin(seconds * (2 + count)));
+    geometry.getAttribute('color').needsUpdate = true;
+    this.points.material.size = MOTE_SIZE + MOTE_SIZE_STEP * (Math.max(1, c) - 1);
   }
 
   dispose(): void {
@@ -152,3 +259,5 @@ export class EnchantMotes {
     this.points.material.dispose();
   }
 }
+
+const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
