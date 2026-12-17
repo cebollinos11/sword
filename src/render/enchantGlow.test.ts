@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ENCHANT_COLOUR, EnchantMotes, enchantTint, MOTES_PER_ENCHANT, motePlace, wieldedEnchants } from './enchantGlow';
+import { ENCHANT_COLOUR, EnchantMotes, enchantTint, motePlace, wieldedEnchants } from './enchantGlow';
 
 describe('the enchanted Weapon look', () => {
   it('counts the wielded Weapon\'s enchantments, at most three, none for an enemy', () => {
@@ -32,9 +32,17 @@ describe('the enchanted Weapon look', () => {
     const motes = new EnchantMotes();
     motes.update(0, hilt, tip, 1);
     expect(motes.points.visible).toBe(false);
-    motes.update(2, hilt, tip, 1);
+    for (let t = 1; t < 2; t += 0.05) motes.update(2, hilt, tip, t);
     expect(motes.points.visible).toBe(true);
-    expect(motes.points.geometry.drawRange.count).toBe(2 * MOTES_PER_ENCHANT);
+    expect(motes.alive(2)).toBeGreaterThan(10);
+    const moved = { x: 5, y: 1, z: 5 };
+    const pos = motes.points.geometry.getAttribute('position');
+    const before = pos.getX(0);
+    for (let t = 2; t < 2.3; t += 0.05) motes.update(2, moved, { x: 5.3, y: 1.8, z: 5.2 }, t);
+    // A mote shed earlier stays near where it was, not carried with the blade.
+    expect(Math.abs(pos.getX(0) - before)).toBeLessThan(1);
+    for (let t = 2.3; t < 4; t += 0.05) motes.update(0, hilt, tip, t);
+    expect(motes.points.visible).toBe(false);
     motes.dispose();
   });
 });

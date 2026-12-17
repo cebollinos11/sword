@@ -272,6 +272,7 @@ export class FighterView {
     this.owned.push(paint, disc, rim);
     this.shield = { group: new THREE.Group(), face: new THREE.Mesh(disc, paint), rim: new THREE.Mesh(rim, dark), boss: new THREE.Mesh(sphere, steel) };
     this.shield.group.add(this.shield.face, this.shield.rim, this.shield.boss);
+    // The motes' positions are the world's (they stay where they were shed), though they hang off the root for its visibility.
     this.root.add(this.motes.points);
     this.owned.push(this.motes);
     this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
@@ -421,7 +422,7 @@ export class FighterView {
     this.offScimitar.group.visible = weapon.look === 'scimitar' && pose.offBlade !== undefined;
     if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
-    this.motes.update(this.fade.view.value < 1 ? 0 : this.enchants, pose.blade.hilt, pose.blade.tip, this.enchantSeconds);
+    this.motes.update(this.fade.view.value < 1 ? 0 : this.enchants, pose.blade.hilt, pose.blade.tip, this.enchantSeconds, this.root.position);
     // The shader bloodies a model's skin where it stands before its bones move it (the rest pose; in pieces, the pose it was
     // cut in), and the bare Skeleton's primitives where they are drawn.
     if (this.wounds.length === 0) this.woundUniforms.uBloodCount.value = 0;
