@@ -45,6 +45,7 @@ type Screen = 'title' | 'online' | 'settings' | 'controls' | 'connecting' | 'lob
 import { getLookSensitivity, setLookSensitivity, SENSITIVITY_MAX, SENSITIVITY_MIN } from '../controllers/lookSensitivity';
 import { footstepsEnabled, setFootstepsEnabled } from '../audio/footstepsSetting';
 import { effectsVolume, musicVolume, type VolumeSetting } from '../audio/volume';
+import type { UiSound } from '../audio/ui';
 import { goreEnabled, setGoreEnabled } from '../render/gore';
 import { damageNumbersEnabled, setDamageNumbersEnabled } from '../render/damageNumbers';
 import { dustEnabled, setDustEnabled } from '../render/dustfall';
@@ -217,12 +218,20 @@ export class Menu {
   /** The broker URL as typed (blank = the public PeerJS broker). */
   broker: string = storedBroker();
 
+  /** The control the mouse is over, so moving within it does not sound again. */
+  private hovered: Element | null = null;
+  /** How many were in the online Lobby when it last changed, to sound one joining or leaving. */
+  private members = 0;
+
+  /** `sound`: plays an interface sound (`audio/ui.ts`) for the menu's buttons, sliders and pickers. */
   constructor(
     container: HTMLElement,
     private readonly tuning: TuningData,
     private readonly handlers: MenuHandlers,
+    private readonly sound: (ui: UiSound) => void = () => undefined,
   ) {
     ensurePlayStyles();
+    this.listenForSounds();
     this.root.append(this.frame);
     container.append(this.root);
     const relabel = () => this.root.querySelectorAll<HTMLButtonElement>('.menu-fullscreen').forEach((b) => this.labelFullscreen(b));
@@ -254,6 +263,8 @@ export class Menu {
 
   /** The online screen (host or join), optionally with a message. */
   showOnline(message?: string): void {
+    // Back here with a message: joining or hosting failed, or the Room closed.
+    if (message) this.sound('error');
     this.setLobby(null);
     this.inGame = false;
     this.history = ['title'];
@@ -298,6 +309,39 @@ export class Menu {
 
   /** Esc in the menu: one screen back, or out of the in-game menu. */
   back(): void {
+    this.sound('back');
+    this.goBack();
+  }
+
+  /**
+   * The menu's sounds, from what happens in it (so every control has them, the Lobby's too): the mouse coming onto a control, a click on a
+   * button (a Back button, a toggle, a picture card, a main button each sound their own), a picker changed and a slider dragged.
+   */
+  private listenForSounds(): void {
+    const control = (target: EventTarget | null): Element | null =>
+      target instanceof Element ? target.closest('button:not(:disabled), a[href], select:not(:disabled), input[type="range"]') : null;
+    this.root.addEventListener('pointerover', (e) => {
+      const over = control(e.target);
+      if (over === this.hovered) return;
+      this.hovered = over;
+      if (over && e.pointerType === 'mouse') this.sound('hover');
+    });
+    this.root.addEventListener('pointerleave', () => (this.hovered = null));
+    this.root.addEventListener('click', (e) => {
+      const b = control(e.target);
+      if (!b || b instanceof HTMLSelectElement || b instanceof HTMLInputElement) return;
+      this.sound(clickSound(b));
+    });
+    this.root.addEventListener('change', (e) => {
+      if (e.target instanceof HTMLSelectElement || (e.target instanceof HTMLInputElement && e.target.type === 'checkbox')) this.sound('toggle');
+    });
+    this.root.addEventListener('input', (e) => {
+      if (e.target instanceof HTMLInputElement && e.target.type === 'range') this.sound('tick');
+    });
+  }
+
+  /** One screen back, or out of the in-game menu (no sound: the caller's). */
+  private goBack(): void {
     if (this.screen === 'pause') return this.handlers.onResume();
     if (this.screen === 'lobby' && !this.inGame) return this.handlers.onLeaveLobby();
     if (this.screen === 'connecting') return this.handlers.onLeaveLobby();
@@ -307,6 +351,7 @@ export class Menu {
 
   private setLobby(lobby: Lobby | null, invite: RoomInvite | null = null): void {
     if (lobby !== this.lobby) {
+      this.members = lobby?.state?.members.length ?? 0;
       this.unsubscribe?.();
       this.unsubscribe = lobby?.onChange(() => this.onLobbyChange()) ?? null;
     }
@@ -316,6 +361,10 @@ export class Menu {
   }
 
   private onLobbyChange(): void {
+    // Someone came into or left the Room.
+    const members = this.lobby?.online ? (this.lobby.state?.members.length ?? 0) : 0;
+    if (this.lobby?.online && members !== this.members) this.sound(members > this.members ? 'join' : 'leave');
+    this.members = members;
     if (this.visible && (this.screen === 'lobby' || this.screen === 'pause')) this.render();
   }
 
@@ -584,7 +633,7 @@ export class Menu {
     return b;
   }
 
-  private backButton(label = 'Back', onClick = () => this.back()): HTMLButtonElement {
+  private backButton(label = 'Back', onClick = () => this.goBack()): HTMLButtonElement {
     return button('back-button ghost', `‹ ${label}`, onClick);
   }
 
@@ -901,4 +950,12 @@ export class Menu {
     const note = h('p', 'menu-help', where + (online ? 'Online Matches keep running while this menu is open.' : 'The Match waits for you.'));
     return h('div', 'menu-card narrow pause', null, h('h2', 'card-title', online ? 'Match menu' : 'Paused'), this.messageLine(), note, nav, this.inviteBlock());
   }
+}
+
+/** The sound a click on button (or link) `b` makes: a Back button's, a toggle's or a picture card's own, a main button's blade drawn, else a click. */
+export function clickSound(b: Element): UiSound {
+  if (b.classList.contains('back-button')) return 'back';
+  if (b.hasAttribute('aria-pressed') || b.classList.contains('body-card')) return 'toggle';
+  if (b.classList.contains('cta') && !b.classList.contains('secondary')) return 'start';
+  return 'click';
 }

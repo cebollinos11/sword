@@ -22,6 +22,7 @@ import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
 import { canPlace, canStageCombine, combineLock, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { cursor } from './cursors';
+import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
 import { FORGE_CSS, ForgeShow, type ForgeEffects, type ForgeEnd } from './forgeShow';
 
 /** How far (px) the mouse moves with its button down before a press becomes a drag. */
@@ -208,6 +209,7 @@ export class InventoryScreen {
     private readonly onUse: (ref: InventoryRef) => void = () => undefined,
     private readonly onCombine: (combine: InventoryCombine) => void = () => undefined,
     private readonly forgeEffects: ForgeEffects = { cue: () => undefined, forged: () => undefined },
+    private readonly sound: (ui: UiSound, item?: ItemSound) => void = () => undefined,
   ) {
     this.toggle.type = 'button';
     this.toggle.title = 'Inventory (I)';
@@ -231,9 +233,15 @@ export class InventoryScreen {
         return;
       }
       const tab = target.closest<HTMLElement>('.inv-tab')?.dataset.tab;
-      if (tab === 'items' || tab === 'upgrades') this.tab = tab;
+      if ((tab === 'items' || tab === 'upgrades') && tab !== this.tab) {
+        this.sound('tab');
+        this.tab = tab;
+      }
       const cslot = target.closest<HTMLElement>('.inv-cslot.filled');
-      if (cslot) this.unstage(Number(cslot.dataset.combine));
+      if (cslot) {
+        this.sound('click');
+        this.unstage(Number(cslot.dataset.combine));
+      }
       if (target.closest('.inv-combine-go')) this.combine();
     });
     this.panel.addEventListener('mousedown', (e) => this.mouseDown(e));
@@ -250,6 +258,7 @@ export class InventoryScreen {
   }
 
   set open(on: boolean) {
+    if (on !== this.isOpen) this.sound(on ? 'open' : 'close');
     this.isOpen = on;
     this.screen.hidden = !on;
     this.shown = '';
@@ -467,6 +476,7 @@ export class InventoryScreen {
     if (!press.ghost) {
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_PX) return;
       this.hideTip();
+      this.sound('grab', this.itemSound(press.item));
       press.ghost = el('div', 'inv-ghost');
       press.ghost.innerHTML = press.item.icon;
       this.screen.append(press.ghost);
@@ -486,12 +496,23 @@ export class InventoryScreen {
     if (!press || e.button !== 0) return;
     const cslot = press.ghost ? this.combineSlotAt(e.clientX, e.clientY) : null;
     if (cslot !== null) {
-      if (this.stageable(press.ref, cslot)) this.stage(cslot, press.ref);
-      else this.reject(cslot);
+      if (this.stageable(press.ref, cslot)) {
+        this.sound('place', this.itemSound(press.item));
+        this.stage(cslot, press.ref);
+      } else {
+        this.sound('error');
+        this.reject(cslot);
+      }
     } else if (press.ghost) {
       const at = this.targetAt(e.clientX, e.clientY);
       const place: InventoryPlace | null = at ? { from: press.ref, to: at.target } : null;
-      if (place && this.allowed(place)) this.onPlace(place);
+      const back = place && typeof place.to !== 'string' && place.to.kind === place.from.kind && place.to.slot === place.from.slot;
+      if (place && !back && this.allowed(place)) {
+        this.sound(place.to === 'drop' ? 'drop' : place.to === 'destroy' ? 'destroy' : 'place', this.itemSound(press.item));
+        this.onPlace(place);
+      } else if (place && !back) this.sound('error');
+      // Let go over nothing, or its own slot: it goes back, set down where it was.
+      else this.sound('place', this.itemSound(press.item));
     }
     this.endDrag();
   }
@@ -681,9 +702,15 @@ export class InventoryScreen {
     const key = (e.target as Element).closest<HTMLElement>('[data-tip]')?.dataset.tip ?? null;
     const item = key ? this.items.get(key) : undefined;
     if (!key || !item) return this.hideTip();
+    if (key !== this.hovered) this.sound('hover');
     this.hovered = key;
     this.fillTip(item);
     this.placeTip(e.clientX, e.clientY);
+  }
+
+  /** What `item` sounds like handled. */
+  private itemSound(item: ItemView): ItemSound {
+    return namedItemSound(this.last?.tuning ?? { consumables: [] }, item.kind, item.name);
   }
 
   /** The tooltip's text: the item's name in its Rarity's colour, then what it is and does. */

@@ -137,3 +137,52 @@ re-encoded as mp3; nothing else was changed. Each set is one Body's footing
 
 An armoured Body's kit jingles over its steps with the `armor` clips above,
 pitched up.
+
+## Interface sounds
+
+The menus' and the Delve inventory's sounds (`src/audio/ui.ts`). Each was
+mixed to mono, trimmed of leading and trailing silence, peak-normalised to
+-1 dBFS and re-encoded as mp3; nothing else was changed.
+
+### Kenney (UI Audio 1.0, RPG Audio 1.0)
+
+https://kenney.nl — © Kenney, **CC0 1.0** (public domain): no conditions,
+credited here anyway. Taken from the packs' copies in
+https://github.com/series-ai/jam-ready-assets (`kenney-ui-audio`,
+`kenney-rpg-audio`, each with Kenney's own `License.txt`).
+
+| Files | Original |
+|---|---|
+| `ui-hover-0`, `ui-hover-1` | UI Audio: rollover2, rollover3 |
+| `ui-click-0`, `ui-click-1` | UI Audio: click1, click3 |
+| `ui-toggle-0`, `ui-toggle-1` | UI Audio: switch2, switch7 |
+| `ui-tick-0` | UI Audio: switch13 |
+| `ui-start-0` | RPG Audio: drawKnife3 |
+| `ui-latch-0` | RPG Audio: metalLatch |
+| `ui-bag-0`, `ui-bag-1` | RPG Audio: handleSmallLeather, handleSmallLeather2 |
+| `ui-page-0`…`ui-page-2` | RPG Audio: bookFlip1–3 |
+| `ui-drop-0` | RPG Audio: dropLeather |
+| `ui-destroy-0` | RPG Audio: chop |
+| `ui-coins-0` | RPG Audio: handleCoins2 |
+
+### Flare (`flare-game`)
+
+https://flarerpg.org/ — © 2012–2021 Clint Bellanger and the Flare
+contributors, **CC BY-SA 3.0** (see above), taken from its Ubuntu 24.04
+package (`mods/fantasycore/soundfx/`).
+
+| Files | Original |
+|---|---|
+| `item-metal-0` | inventory/inventory_metal |
+| `item-gem-0` | inventory/inventory_gem |
+| `item-potion-0` | inventory/inventory_potion |
+| `item-page-0` | inventory/inventory_page |
+| `ui-levelup-0` | level_up |
+| `ui-drink-0` | powers/potion |
+| `ui-revive-0` | powers/heal |
+
+### C-Dogs SDL (`cdogs-sdl-data`)
+
+| Files | Original | Author | Licence |
+|---|---|---|---|
+| `ui-error-0` | menu_error — https://opengameart.org/content/hi-tech-button-sound-pack-i-non-themed | Circlerun | CC0 1.0 |

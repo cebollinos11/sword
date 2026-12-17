@@ -12,6 +12,7 @@ import type { MatchState } from '../sim';
 
 export { arenaSurface, matchCues, soundCues, type SoundCue, type Surface } from './cues';
 export { SimAudio, type Bodies, type SoundPlayer } from './listener';
+export { matchUiCues, namedItemSound, UiSounds, type ItemSound, type UiCue, type UiSound } from './ui';
 export { CHEST, placement, type Ears, type Placement } from './spatial';
 export { footstepHearing } from './footsteps';
 export { footstepsEnabled, setFootstepsEnabled } from './footstepsSetting';

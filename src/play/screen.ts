@@ -22,7 +22,7 @@
 import type { TuningData } from '../tuning';
 import type { MatchState } from '../sim';
 import type { LocalController } from '../controllers';
-import type { SimAudio } from '../audio';
+import { matchUiCues, type SimAudio, type UiSounds } from '../audio';
 import type { Renderer } from '../render/renderer';
 import type { CameraShake } from '../render/cameraShake';
 import type { FirstPersonView } from '../render/firstPerson';
@@ -46,6 +46,8 @@ export interface Shell {
   readonly arenaWorld: ArenaWorlds;
   readonly renderer: Renderer;
   readonly audio: SimAudio;
+  /** The interface's sounds: the menus', the inventory's, and those the Match's events call for (`matchUiCues`). */
+  readonly ui: UiSounds;
   readonly local: LocalController;
   readonly hud: Hud;
   readonly menu: Menu;
@@ -114,6 +116,7 @@ export function tickEffects(shell: Shell, match: MatchState, me: number, tuning:
   const held = match.events.filter((e) => e.type === 'ItemCombined' && shell.inventoryScreen.holdsForge(e, me));
   const curr = held.length > 0 ? { ...match, events: match.events.filter((e) => !held.includes(e)) } : match;
   shell.audio.onMatchTick(curr, tuning);
+  for (const cue of matchUiCues(curr.events, me, tuning)) shell.ui.cue(cue);
   shell.renderer.impacts.onTick(curr.tick, curr.duel);
   shell.shake.onTick(curr.tick, curr.duel.events, me);
   shell.damageNumbers.onTick(curr.tick, curr.duel, me, curr.events);
