@@ -1,0 +1,447 @@
+/**
+ * The forge: what the inventory screen's Combine box shows from the press of Combine (or Enchant) to the result (docs/plans/delver.md, "Enchanting
+ * Weapons"). The Simulation rolls the result on the next Tick (`useCombine`), so the suspense is the view's alone: the screen holds the result back
+ * (`InventoryScreen.holdsForge`) while the two items fly together and take three hammer strikes, each brighter and harder, cracks spreading over them
+ * whatever the result. A breath of stillness, then the reveal: the cracks seal in gold (kintsugi) and the new item bursts out in its Rarity's colour, or
+ * they split and the items shatter. Only then do the result's sound and float play (`ForgeEffects.forged`). Render only: it never touches the Match.
+ *
+ * DOM (for scripts): `.inv-forge` in the Combine box (`.inv-combine.forging`), `.forge-item` the two items, `.forge-cracks`, `.forge-words` its text
+ * (`.forge-title` and `.forge-sub`); `.made` or `.lost` on `.inv-forge` once it is revealed. A click on it skips to the reveal once the result is known.
+ */
+import type { ItemCombinedEvent } from '../sim';
+import type { SoundCue } from '../audio';
+import { rarityCss } from '../render/rarityColours';
+import type { CombineOutcome, ItemView } from './inventoryView';
+import { itemName } from './loot';
+
+/** When each beat of the forge falls (ms from the press). */
+export interface ForgeTiming {
+  /** The two items flying together. */
+  readonly gather: number;
+  /** The hammer strikes, and how hard each is (0 to 1). */
+  readonly strikes: readonly { readonly at: number; readonly power: number }[];
+  /** The earliest reveal: the last strike, then a breath of stillness. */
+  readonly reveal: number;
+  /** How long it waits past `reveal` for a result before giving up (the Simulation refused the combine: the Fighter was hit, say). */
+  readonly wait: number;
+  /** How long the reveal plays before the inventory is drawn again. */
+  readonly made: number;
+  readonly lost: number;
+}
+
+export const FORGE_TIMING: ForgeTiming = {
+  gather: 320,
+  strikes: [
+    { at: 480, power: 0.35 },
+    { at: 900, power: 0.65 },
+    { at: 1320, power: 1 },
+  ],
+  reveal: 1900,
+  wait: 4000,
+  made: 1300,
+  lost: 1400,
+};
+
+/** With reduced motion asked for: one strike and a short breath. */
+export const FORGE_TIMING_REDUCED: ForgeTiming = { gather: 0, strikes: [{ at: 120, power: 1 }], reveal: 500, wait: 4000, made: 900, lost: 900 };
+
+/** The colour a reveal shines in: the made item's Rarity, an enchantment's violet, or none (both lost). */
+export function forgeColour(e: ItemCombinedEvent): string | null {
+  if (!e.result) return null;
+  if (e.enchant) return ENCHANT_COLOUR;
+  return rarityCss(e.result.rarity) ?? '#ffffff';
+}
+
+const ENCHANT_COLOUR = '#c79bff';
+/** The forge's heat while it builds: the same for every result, so it tells nothing. */
+const HEAT_COLOUR = '#ffb347';
+
+/** The reveal's words: the title ("Rare!", "Enchanted!", "Shattered") and what was made, or what was lost. */
+export function forgeWords(e: ItemCombinedEvent): { readonly title: string; readonly sub: string } {
+  if (!e.result) return { title: 'Shattered', sub: e.enchant ? 'The Weapon and the Relic are lost' : 'Both items are lost' };
+  const name = e.result.rarity === 'Common' ? itemName(e.result) : `${itemName(e.result)} · ${e.result.rarity}`;
+  return { title: e.enchant ? 'Enchanted!' : `${e.result.rarity}!`, sub: name };
+}
+
+/** What the forge does outside itself: plays a sound (its strikes), and shows a result everywhere else (its sound and float). */
+export interface ForgeEffects {
+  cue(cue: SoundCue): void;
+  forged(e: ItemCombinedEvent): void;
+}
+
+/** The cracks, in two stages (after the second strike, then the third), on a 100 × 100 box over the items. */
+const CRACKS: readonly (readonly string[])[] = [
+  ['M50 6 L45 28 L56 42 L47 60', 'M45 28 L28 34 L18 30'],
+  ['M47 60 L57 78 L51 96', 'M56 42 L75 49 L90 44', 'M47 60 L27 71 L14 84', 'M57 78 L72 88'],
+];
+
+/** How an item breaks: three shards' outlines (`clip-path`). */
+const SHARDS: readonly string[] = [
+  'polygon(0 0, 55% 0, 45% 45%, 0 60%)',
+  'polygon(55% 0, 100% 0, 100% 55%, 50% 62%, 45% 45%)',
+  'polygon(0 60%, 45% 45%, 50% 62%, 100% 55%, 100% 100%, 0 100%)',
+];
+
+export const FORGE_CSS = `
+.inv-combine.forging { position: relative; border-style: solid; border-color: #6a4a20; background: #120c08; }
+.inv-forge { position: relative; flex: 1; height: 4.2rem; display: flex; align-items: center; --heat: 0; --forge-colour: ${HEAT_COLOUR}; }
+.forge-anvil { position: absolute; left: 0; top: 0; bottom: 0; width: 8.4rem; }
+.forge-heat { position: absolute; left: 50%; top: 50%; width: 7rem; height: 7rem; margin: -3.5rem 0 0 -3.5rem; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, var(--forge-colour) 0%, transparent 62%); opacity: calc(var(--heat) * 0.75); transition: opacity 180ms, background 120ms; }
+.inv-forge.holding .forge-heat { animation: forge-breathe 0.5s ease-in-out infinite alternate; }
+.forge-item { position: absolute; left: 50%; top: 50%; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; filter: drop-shadow(0 0 0.25rem #000); }
+.forge-item .inv-icon { width: 100%; height: 100%; }
+.inv-forge.holding .forge-item { animation: forge-tremble 90ms linear infinite; }
+.forge-cracks { position: absolute; left: 50%; top: 50%; width: 3.4rem; height: 3.4rem; margin: -1.7rem 0 0 -1.7rem; overflow: visible; pointer-events: none; }
+.forge-cracks path { fill: none; stroke: #fff3c4; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 2px ${HEAT_COLOUR}); transition: stroke-dashoffset 160ms ease-out, stroke 200ms, stroke-width 200ms; }
+.forge-cracks path.on { stroke-dashoffset: 0; }
+.inv-forge.made .forge-cracks path { stroke: #ffd56a; stroke-width: 4.5; filter: drop-shadow(0 0 3px #ffd56a); }
+.inv-forge.lost .forge-cracks path { stroke: #ff5a3d; stroke-width: 6; }
+.forge-flash { position: absolute; left: 50%; top: 50%; width: 8rem; height: 8rem; margin: -4rem 0 0 -4rem; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #fff 0%, #fff8 22%, transparent 60%); opacity: 0; }
+.forge-flash.go { animation: forge-flash 220ms ease-out; }
+.forge-flash.big { animation: forge-flash 520ms ease-out; }
+.forge-spark { position: absolute; left: 50%; top: 50%; width: 0.3rem; height: 0.3rem; margin: -0.15rem 0 0 -0.15rem; pointer-events: none; background: var(--spark, #ffe08a);
+  box-shadow: 0 0 0.3rem var(--spark, #ffb347); }
+.forge-ring { position: absolute; left: 50%; top: 50%; width: 3rem; height: 3rem; margin: -1.5rem 0 0 -1.5rem; border: 0.25rem solid var(--forge-colour); border-radius: 50%;
+  pointer-events: none; animation: forge-ring 650ms ease-out forwards; }
+.forge-rays { position: absolute; left: 50%; top: 50%; width: 12rem; height: 12rem; margin: -6rem 0 0 -6rem; pointer-events: none; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, var(--forge-colour) 0deg 6deg, transparent 6deg 24deg);
+  -webkit-mask: radial-gradient(circle, #000 10%, transparent 68%); mask: radial-gradient(circle, #000 10%, transparent 68%); animation: forge-rays 1.3s ease-out forwards; }
+.forge-result { position: absolute; left: 50%; top: 50%; width: 3rem; height: 3rem; margin: -1.5rem 0 0 -1.5rem; filter: drop-shadow(0 0 0.5rem var(--forge-colour));
+  animation: forge-pop 480ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.forge-result .inv-icon { width: 100%; height: 100%; }
+.forge-shard { position: absolute; left: 50%; top: 50%; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; pointer-events: none; filter: grayscale(0.6) brightness(0.8); }
+.forge-shard .inv-icon { width: 100%; height: 100%; }
+.forge-smoke { position: absolute; left: 50%; top: 50%; width: 1.6rem; height: 1.6rem; margin: -0.8rem 0 0 -0.8rem; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #8a8496 0%, transparent 70%); }
+.forge-words { position: relative; margin-left: 8.8rem; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.forge-title { font-size: 1.4rem; color: #ffd9a0; }
+.forge-sub { font-size: 0.95rem; color: var(--muted); }
+.inv-forge.holding .forge-sub.risk { color: #ff9a6a; animation: forge-breathe 0.5s ease-in-out infinite alternate; }
+.inv-forge.made .forge-title, .inv-forge.lost .forge-title { font-size: 1.9rem; animation: forge-title 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.inv-forge.made .forge-title { color: var(--forge-colour); text-shadow: 0 0 0.5rem var(--forge-colour), var(--px) var(--px) 0 #000; }
+.inv-forge.made .forge-sub { color: #fff; }
+.inv-forge.lost .forge-title { color: #b0a8c0; }
+.inv-panel.forging .inv-slot, .inv-panel.forging .inv-bin, .inv-panel.forging .inv-numbers, .inv-panel.forging .inv-section, .inv-panel.forging .inv-help, .inv-panel.forging .inv-tabs {
+  opacity: 0.4; transition: opacity 300ms; }
+.inv-panel.forging .inv-slot.staged { opacity: 0.15; }
+.inv-panel.forge-jolt { animation: forge-jolt 380ms ease-out; }
+@keyframes forge-flash { from { opacity: 0.85; } to { opacity: 0; } }
+@keyframes forge-breathe { from { opacity: calc(var(--heat) * 0.5); } to { opacity: calc(var(--heat) * 0.95); } }
+@keyframes forge-tremble { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(0.06rem, -0.05rem); } 50% { transform: translate(-0.05rem, 0.06rem); } 75% { transform: translate(0.05rem, 0.05rem); } }
+@keyframes forge-ring { from { transform: scale(0.3); opacity: 1; } to { transform: scale(3); opacity: 0; } }
+@keyframes forge-rays { 0% { opacity: 0; transform: rotate(0deg) scale(0.4); } 25% { opacity: 0.8; } 100% { opacity: 0; transform: rotate(50deg) scale(1.1); } }
+@keyframes forge-pop { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes forge-title { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes forge-jolt { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-0.35rem, 0.15rem); } 35% { transform: translate(0.3rem, -0.15rem); } 55% { transform: translate(-0.2rem, 0.1rem); } 75% { transform: translate(0.1rem, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .inv-forge.holding .forge-item, .inv-forge.holding .forge-heat, .inv-forge.holding .forge-sub.risk, .inv-panel.forge-jolt, .forge-rays { animation: none; }
+}
+`;
+
+const el = (className: string, text?: string): HTMLElement => {
+  const node = document.createElement('div');
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+/** An item's icon in a box of `className`. */
+function iconBox(className: string, item: Pick<ItemView, 'icon'>): HTMLElement {
+  const box = el(className);
+  const icon = document.createElement('span');
+  icon.className = 'inv-icon';
+  icon.innerHTML = item.icon;
+  box.append(icon);
+  return box;
+}
+
+/** `node.animate`, where there is one (not in a test's DOM). */
+function animate(node: Element, frames: Keyframe[], options: KeyframeAnimationOptions): void {
+  if (typeof node.animate === 'function') node.animate(frames, options);
+}
+
+/** Replays a CSS animation by class `name` on `node`. */
+function replay(node: HTMLElement, name: string): void {
+  node.classList.remove(name);
+  void node.offsetWidth;
+  node.classList.add(name);
+}
+
+/** What the forge was given: the two items, from where they flew (their Combine slots, on screen), and what pressing made of them. */
+export interface ForgeInput {
+  readonly items: readonly [ItemView, ItemView];
+  /** The Combine slots' rects as the button was pressed, and the box's: the items fly from there. */
+  readonly from: readonly [DOMRect | null, DOMRect | null];
+  readonly outcome: CombineOutcome;
+  readonly reducedMotion: boolean;
+}
+
+/** How a forge ended: with the item made (where the screen marks it new), lost, or given up waiting. */
+export type ForgeEnd = { readonly kind: 'made'; readonly outcome: CombineOutcome; readonly colour: string } | { readonly kind: 'lost' } | { readonly kind: 'cold' };
+
+export class ForgeShow {
+  readonly root = el('inv-forge');
+  /** The result, once the Simulation's event came (`take`). */
+  private result: ItemCombinedEvent | null = null;
+  private revealed = false;
+  private ended = false;
+  private readonly timers: ReturnType<typeof setTimeout>[] = [];
+  private readonly timing: ForgeTiming;
+  private readonly anvil = el('forge-anvil');
+  private readonly heat = el('forge-heat');
+  private readonly flash = el('forge-flash');
+  private readonly title: HTMLElement;
+  private readonly sub: HTMLElement;
+  private readonly cracks: SVGSVGElement;
+  private readonly items: HTMLElement[];
+  private readonly started = performance.now();
+
+  /** `onEnd`: the show is over, and the inventory may be drawn again. */
+  constructor(
+    private readonly input: ForgeInput,
+    private readonly effects: ForgeEffects,
+    private readonly onEnd: (end: ForgeEnd) => void,
+  ) {
+    this.timing = input.reducedMotion ? FORGE_TIMING_REDUCED : FORGE_TIMING;
+    const { outcome } = input;
+    this.items = input.items.map((item) => iconBox('forge-item', item));
+    this.cracks = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.cracks.setAttribute('class', 'forge-cracks');
+    this.cracks.setAttribute('viewBox', '0 0 100 100');
+    CRACKS.forEach((stage, k) =>
+      stage.forEach((d) => {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d);
+        path.setAttribute('pathLength', '1');
+        path.dataset.stage = String(k);
+        this.cracks.append(path);
+      }),
+    );
+    this.anvil.append(this.heat, ...this.items, this.cracks, this.flash);
+    this.title = el('forge-title', outcome.verb === 'Enchant' ? 'Enchanting…' : 'Forging…');
+    this.sub = el('forge-sub', `→ ${outcome.label}`);
+    const words = el('forge-words');
+    words.append(this.title, this.sub);
+    this.root.append(this.anvil, words);
+  }
+
+  /** Starts the show, once `root` is in the page (the items fly from where their Combine slots were). */
+  start(): void {
+    const t = this.timing;
+    this.gather();
+    t.strikes.forEach((s, k) => this.at(s.at, () => this.strike(s.power, k, t.strikes.length)));
+    this.at(t.strikes.at(-1)!.at + 140, () => this.hold());
+    this.at(t.reveal, () => this.tryReveal());
+    this.at(t.reveal + t.wait, () => {
+      if (!this.revealed) this.cold();
+    });
+  }
+
+  /** Whether the show is still waiting for its result. */
+  get waiting(): boolean {
+    return !this.ended && this.result === null;
+  }
+
+  /** The Simulation's result came: kept until the reveal (now, if its time has passed). */
+  take(e: ItemCombinedEvent): void {
+    if (this.ended || this.result) return;
+    this.result = e;
+    if (performance.now() - this.started >= this.timing.reveal) this.reveal();
+  }
+
+  /** A click on the forge: straight to the reveal, once the result is known. */
+  skip(): void {
+    if (this.result && !this.revealed && !this.ended) this.reveal();
+  }
+
+  /** The screen closed: the result, if known and not yet shown, plays its sound and float now; nothing more is drawn. */
+  stop(): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.clear();
+    if (this.result && !this.revealed) this.effects.forged(this.result);
+  }
+
+  private at(ms: number, act: () => void): void {
+    this.timers.push(setTimeout(() => {
+      if (!this.ended) act();
+    }, ms));
+  }
+
+  private clear(): void {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.length = 0;
+  }
+
+  /** The two items fly from their Combine slots to the anvil, side by side and overlapping. */
+  private gather(): void {
+    const centre = this.anvil.getBoundingClientRect();
+    const cx = centre.left + centre.width / 2;
+    const cy = centre.top + centre.height / 2;
+    this.items.forEach((item, k) => {
+      const side = k === 0 ? -1 : 1;
+      const rest = `translate(${side * 0.45}rem, 0) rotate(${side * 8}deg)`;
+      item.style.transform = rest;
+      const from = this.input.from[k];
+      if (!from || this.timing.gather <= 0) return;
+      const dx = from.left + from.width / 2 - cx;
+      const dy = from.top + from.height / 2 - cy;
+      animate(item, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 10}px) rotate(${side * -10}deg)`, offset: 0.6 }, { transform: rest }], {
+        duration: this.timing.gather,
+        easing: 'cubic-bezier(0.5, 0, 0.75, 0)',
+      });
+    });
+  }
+
+  /** A hammer strike: its sound, a flash, sparks, the box jolted, the heat higher, and cracks after the first. */
+  private strike(power: number, k: number, of: number): void {
+    this.effects.cue({ sound: 'ForgeStrike', power });
+    this.root.style.setProperty('--heat', String(0.25 + 0.75 * power));
+    replay(this.flash, 'go');
+    this.sparks(Math.round(5 + 9 * power), HEAT_COLOUR, 1.4 + 1.6 * power);
+    const box = this.root.parentElement ?? this.root;
+    const a = 1 + 3 * power;
+    animate(box, [{ transform: 'translate(0, 0)' }, { transform: `translate(${-a}px, ${a * 0.6}px)` }, { transform: `translate(${a * 0.7}px, ${-a * 0.4}px)` }, { transform: 'translate(0, 0)' }], { duration: 140 + 80 * power });
+    // The items flinch under the hammer.
+    for (const item of this.items) {
+      const rest = item.style.transform;
+      animate(item, [{ transform: `${rest} scale(1, ${1 - 0.18 * power})` }, { transform: rest }], { duration: 160, easing: 'ease-out' });
+    }
+    // The cracks spread with the last strikes (all at once with only one).
+    const stage = of === 1 ? CRACKS.length - 1 : k - (of - CRACKS.length);
+    for (const path of this.cracks.querySelectorAll<SVGPathElement>('path')) if (Number(path.dataset.stage) <= stage) path.classList.add('on');
+  }
+
+  /** The breath before the reveal: all still but a tremble, the heat pulsing, the risk said once more. */
+  private hold(): void {
+    this.root.classList.add('holding');
+    this.title.textContent = '…';
+    const fail = this.input.outcome.fail;
+    if (fail > 0) {
+      this.sub.textContent = `${fail}% chance both are lost`;
+      this.sub.classList.add('risk');
+    }
+  }
+
+  private tryReveal(): void {
+    if (this.result) this.reveal();
+  }
+
+  /** The result shown: made (the cracks sealed in gold, the new item bursting out) or lost (the items shattering). */
+  private reveal(): void {
+    const e = this.result;
+    if (!e || this.revealed || this.ended) return;
+    this.revealed = true;
+    this.clear();
+    this.root.classList.remove('holding');
+    this.sub.classList.remove('risk');
+    this.effects.forged(e);
+    const words = forgeWords(e);
+    this.title.textContent = words.title;
+    this.sub.textContent = words.sub;
+    const colour = forgeColour(e);
+    if (colour) this.made(e, colour);
+    else this.lost();
+  }
+
+  private made(e: ItemCombinedEvent, colour: string): void {
+    this.root.style.setProperty('--forge-colour', colour);
+    this.root.style.setProperty('--heat', '1');
+    this.root.classList.add('made');
+    replay(this.flash, 'big');
+    // The weapon enchanted, or the item a Rarity higher: either way, the first's icon (a Weapon's, when enchanting).
+    const shown = e.enchant ? this.input.items.find((i) => i.kind === 'weapon') ?? this.input.items[0] : this.input.items[0];
+    const result = iconBox('forge-result', shown);
+    const ring = el('forge-ring');
+    this.anvil.append(ring, result);
+    if (e.result?.rarity === 'Legendary' && !e.enchant) {
+      this.anvil.prepend(el('forge-rays'));
+      this.jolt();
+    }
+    for (const item of this.items) animate(item, [{ opacity: 1 }, { opacity: 0, transform: `${item.style.transform} scale(0.4)` }], { duration: 200, fill: 'forwards' });
+    animate(this.cracks, [{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: 700, fill: 'forwards' });
+    this.sparks(22, colour, 4);
+    this.at(this.timing.made, () => this.end({ kind: 'made', outcome: this.input.outcome, colour }));
+  }
+
+  private lost(): void {
+    this.root.classList.add('lost');
+    this.root.style.setProperty('--heat', '0');
+    this.jolt();
+    // A beat for the cracks to split red, then the items fly apart in shards, and smoke.
+    this.timers.push(setTimeout(() => {
+      if (this.ended) return;
+      for (const [k, item] of this.items.entries()) {
+        const view = this.input.items[k]!;
+        const rest = item.style.transform;
+        item.style.visibility = 'hidden';
+        SHARDS.forEach((clip, s) => {
+          const shard = iconBox('forge-shard', view);
+          shard.style.clipPath = clip;
+          shard.style.transform = rest;
+          this.anvil.append(shard);
+          const dx = (k === 0 ? -1 : 1) * (12 + s * 9 + Math.random() * 10);
+          const up = -(10 + Math.random() * 14);
+          const spin = (Math.random() - 0.5) * 140;
+          animate(shard, [{ transform: rest, opacity: 1 }, { transform: `${rest} translate(${dx * 0.6}px, ${up}px) rotate(${spin * 0.5}deg)`, opacity: 1, offset: 0.35 }, { transform: `${rest} translate(${dx}px, 46px) rotate(${spin}deg)`, opacity: 0 }], {
+            duration: 750 + s * 60,
+            easing: 'cubic-bezier(0.3, 0, 0.7, 1)',
+            fill: 'forwards',
+          });
+        });
+      }
+      animate(this.cracks, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+      for (let i = 0; i < 4; i++) {
+        const smoke = el('forge-smoke');
+        this.anvil.append(smoke);
+        const dx = (Math.random() - 0.5) * 40;
+        animate(smoke, [{ transform: 'scale(0.4)', opacity: 0.8 }, { transform: `translate(${dx}px, -26px) scale(${2.4 + Math.random()})`, opacity: 0 }], { duration: 900 + i * 120, easing: 'ease-out', fill: 'forwards' });
+      }
+      this.sparks(8, '#9a92a8', 2);
+    }, 140));
+    this.at(this.timing.lost, () => this.end({ kind: 'lost' }));
+  }
+
+  /** No result came (the Simulation refused the combine): the forge goes cold, the items untouched. */
+  private cold(): void {
+    this.root.classList.remove('holding');
+    this.root.style.setProperty('--heat', '0');
+    this.title.textContent = 'The forge went cold';
+    this.sub.textContent = 'Nothing was combined';
+    this.sub.classList.remove('risk');
+    this.at(900, () => this.end({ kind: 'cold' }));
+  }
+
+  /** The whole panel jolted (a Legendary made, or both lost). */
+  private jolt(): void {
+    const panel = this.root.closest<HTMLElement>('.inv-panel');
+    if (panel && !this.input.reducedMotion) replay(panel, 'forge-jolt');
+  }
+
+  /** `n` sparks flying out of the anvil in `colour`, up to `reach` rem away. */
+  private sparks(n: number, colour: string, reach: number): void {
+    if (this.input.reducedMotion) return;
+    for (let i = 0; i < n; i++) {
+      const spark = el('forge-spark');
+      spark.style.setProperty('--spark', colour);
+      this.anvil.append(spark);
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.6;
+      const dist = (0.5 + Math.random() * 0.5) * reach * 16;
+      const x = Math.cos(angle) * dist;
+      const y = Math.sin(angle) * dist;
+      const duration = 300 + Math.random() * 300;
+      animate(spark, [{ transform: 'translate(0, 0) scale(1)', opacity: 1 }, { transform: `translate(${x}px, ${y + dist * 0.35}px) scale(0.3)`, opacity: 0 }], { duration, easing: 'cubic-bezier(0.1, 0.7, 0.4, 1)', fill: 'forwards' });
+      setTimeout(() => spark.remove(), duration + 50);
+    }
+  }
+
+  private end(end: ForgeEnd): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.clear();
+    this.onEnd(end);
+  }
+}

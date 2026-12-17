@@ -340,11 +340,16 @@ export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<
   return item.rarity !== 'Legendary' && twin.name === item.name && twin.rarity === item.rarity;
 }
 
-/** What the Combine button makes of `combine`'s two items: its verb, the made Item's label, and the chance in whole percent that both are lost. */
+/**
+ * What the Combine button makes of `combine`'s two items: its verb, the made Item's label and Rarity, the chance in whole percent that both are lost,
+ * and the slot the made Item goes to (`combineItems`), where the inventory screen marks it new.
+ */
 export interface CombineOutcome {
   readonly verb: 'Combine' | 'Enchant';
   readonly label: string;
+  readonly rarity: Rarity;
   readonly fail: number;
+  readonly to: InventoryRef;
 }
 
 /**
@@ -360,11 +365,13 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const { combineFail, enchantFail } = tuning.dungeon.loot.rarity;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   if (isEnchant(inv, combine, kindOf)) {
-    const weapon = kindOf(x.name) === 'weapon' ? x : y;
-    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.rarity), fail: enchantFail };
+    const [weapon, to] = kindOf(x.name) === 'weapon' ? [x, combine.a] : [y, combine.b];
+    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.rarity), rarity: weapon.rarity, fail: enchantFail, to };
   }
   const count = enchantsOf(x).length + enchantsOf(y).length;
-  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), raiseRarity(x.rarity, 1)), fail: combineFail };
+  const rarity = raiseRarity(x.rarity, 1);
+  const to = combine.a.kind === 'bag' && combine.b.kind !== 'bag' ? combine.b : combine.a;
+  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), rarity), rarity, fail: combineFail, to };
 }
 
 /** The Rarity a combine of two `rarity` Items makes. */

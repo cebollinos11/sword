@@ -13,13 +13,16 @@
  * balance, `.inv-upgrade` each row with `data-upgrade` (its index), and in it `.inv-buy`, which hands the index to `onBuy` (the Local Controller's `buy`).
  * The Combine slot: `.inv-combine`, its two `.inv-cslot` (`data-combine` 0 and 1, `.filled` when an item is put there), `.inv-combine-go` the button, which
  * hands the two slots to `onCombine` (the Local Controller's `combine`), and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
- * own slot (marked `.staged`); a click on a filled Combine slot empties it.
+ * own slot (marked `.staged`); a click on a filled Combine slot empties it. With both filled and the Simulation willing, the box is `.armed`.
+ * Pressing the button starts the forge in the box (`ForgeShow`, `.inv-combine.forging`): the inventory is not drawn again, so the result does not show,
+ * until the forge has revealed it; the made item's slot is then `.fresh` for a moment.
  */
-import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget } from '../sim';
+import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
 import { canPlace, canStageCombine, combineLock, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { cursor } from './cursors';
+import { FORGE_CSS, ForgeShow, type ForgeEffects, type ForgeEnd } from './forgeShow';
 
 /** How far (px) the mouse moves with its button down before a press becomes a drag. */
 const DRAG_PX = 4;
@@ -75,6 +78,33 @@ export const INVENTORY_CSS = `
 .inv-combine-why.risk { color: var(--muted); }
 .inv-slot.staged { border-color: #ffd56a; border-style: dashed; }
 .inv-screen.dragging .inv-slot, .inv-screen.dragging .inv-bin { transition: opacity 80ms; }
+/* The Combine slot's juice: an item put in pops, one refused shakes, a ready pair sparks and the button shimmers in the made item's colour. */
+.inv-cslot.pop .inv-icon { animation: inv-pop 260ms cubic-bezier(0.2, 1.8, 0.4, 1); }
+.inv-cslot.reject { animation: inv-reject 300ms ease-out; border-color: #ff5a3d; }
+.inv-cslot.filled.rarity-rare { border-color: var(--rarity-rare); }
+.inv-cslot.filled.rarity-legendary { border-color: var(--rarity-legendary); }
+.inv-combine.armed { border-style: solid; border-color: #8a6a2a; }
+.inv-combine.armed .inv-plus { color: #ffd56a; opacity: 1; text-shadow: 0 0 0.4rem #ffb347; animation: inv-spark 0.9s ease-in-out infinite alternate; }
+.inv-combine.armed .inv-combine-go { position: relative; overflow: hidden; background: #7a5a1a; }
+.inv-combine.armed .inv-combine-go.rarity-rare { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem var(--rarity-rare); }
+.inv-combine.armed .inv-combine-go.rarity-legendary { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.5rem var(--rarity-legendary); }
+.inv-combine.armed .inv-combine-go.enchant { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem #c79bff; }
+.inv-combine.armed .inv-combine-go::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, #fff5, transparent); animation: inv-shimmer 2.2s ease-in-out infinite; }
+.inv-combine.armed:has(.inv-combine-go:hover) .inv-cslot .inv-icon { animation: inv-tremble 110ms linear infinite; }
+.inv-slot.fresh { animation: inv-fresh 1.4s ease-out; }
+.inv-slot.fresh .inv-icon { animation: inv-pop 420ms cubic-bezier(0.2, 1.8, 0.4, 1); }
+@keyframes inv-pop { from { transform: scale(0.4); } to { transform: scale(1); } }
+@keyframes inv-reject { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-0.3rem); } 40% { transform: translateX(0.3rem); } 60% { transform: translateX(-0.2rem); } 80% { transform: translateX(0.1rem); } }
+@keyframes inv-spark { from { transform: scale(1) rotate(0deg); } to { transform: scale(1.25) rotate(90deg); } }
+@keyframes inv-shimmer { 0% { left: -40%; } 60%, 100% { left: 130%; } }
+@keyframes inv-tremble { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(0.05rem, -0.05rem); } 50% { transform: translate(-0.05rem, 0.05rem); } 75% { transform: translate(0.05rem, 0.05rem); } }
+@keyframes inv-fresh { 0% { box-shadow: 0 0 0 0 var(--forge-colour, #ffd56a), inset 0 0 1.2rem var(--forge-colour, #ffd56a); }
+  100% { box-shadow: 0 0 0 0.9rem transparent, inset 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .inv-cslot.pop .inv-icon, .inv-cslot.reject, .inv-combine.armed .inv-plus, .inv-combine.armed .inv-combine-go::after, .inv-combine.armed:has(.inv-combine-go:hover) .inv-cslot .inv-icon, .inv-slot.fresh .inv-icon { animation: none; }
+}
+${FORGE_CSS}
 .inv-screen.dragging .no-drop { opacity: 0.3; }
 .inv-screen.dragging .can-drop { border-color: #8fe07a; border-style: solid; opacity: 1; }
 .inv-screen.dragging .can-drop.hover { background: #2f5a2a; }
@@ -158,11 +188,18 @@ export class InventoryScreen {
   private press: { readonly ref: InventoryRef; readonly item: ItemView; readonly x: number; readonly y: number; ghost: HTMLElement | null } | null = null;
   /** The slots put in the two Combine slots (null: empty). Screen state only: the items stay where they are until the combine is sent. */
   private staged: [InventoryRef | null, InventoryRef | null] = [null, null];
+  /** The Combine slot an item was just put in, popped on the next draw. */
+  private popped: number | null = null;
+  /** The forge showing a combine (`ForgeShow`): while it runs, the inventory is not drawn again. */
+  private forge: ForgeShow | null = null;
+  /** The slot an item was just made in (`refKey`) and its colour, marked `.fresh` on the next draw. */
+  private fresh: { readonly key: string; readonly colour: string } | null = null;
 
   /**
    * `onPlace`: an item was dragged somewhere the Simulation would take it. `onToggle`: the touch button or the close control was clicked (the game opens or
    * closes the screen). `onBuy`: an Upgrade's Buy was (its index). `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
-   * `onCombine`: the Combine button was pressed on two identical items the Simulation would combine now.
+   * `onCombine`: the Combine button was pressed on two identical items the Simulation would combine now. `forgeEffects`: the forge's sounds, and the
+   * result's own sound and float once the forge has shown it (`holdsForge`).
    */
   constructor(
     private readonly onPlace: (place: InventoryPlace) => void,
@@ -170,6 +207,7 @@ export class InventoryScreen {
     private readonly onBuy: (upgrade: number) => void = () => undefined,
     private readonly onUse: (ref: InventoryRef) => void = () => undefined,
     private readonly onCombine: (combine: InventoryCombine) => void = () => undefined,
+    private readonly forgeEffects: ForgeEffects = { cue: () => undefined, forged: () => undefined },
   ) {
     this.toggle.type = 'button';
     this.toggle.title = 'Inventory (I)';
@@ -187,6 +225,11 @@ export class InventoryScreen {
     this.panel.addEventListener('click', (e) => {
       const target = e.target as Element;
       if (target.closest('.inv-close')) onToggle();
+      // While the forge runs, a click on it skips to the result, and nothing else answers.
+      if (this.forge) {
+        if (target.closest('.inv-combine')) this.forge.skip();
+        return;
+      }
       const tab = target.closest<HTMLElement>('.inv-tab')?.dataset.tab;
       if (tab === 'items' || tab === 'upgrades') this.tab = tab;
       const cslot = target.closest<HTMLElement>('.inv-cslot.filled');
@@ -211,6 +254,7 @@ export class InventoryScreen {
     this.screen.hidden = !on;
     this.shown = '';
     if (!on) {
+      this.stopForge();
       this.staged = [null, null];
       this.endDrag();
       this.hideTip();
@@ -234,6 +278,8 @@ export class InventoryScreen {
   update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>, delver?: DelverContext): void {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
+    // The forge holds the inventory as it was until it has shown the result.
+    if (this.forge) return;
     this.keepStaged();
     const upgrades = upgradesView(fighter, tuning, delver);
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
@@ -331,6 +377,7 @@ export class InventoryScreen {
     }
     // An item put in a Combine slot stays in its own slot, marked.
     for (const ref of this.staged) if (ref) body.querySelector(`.inv-slot[data-kind="${ref.kind}"][data-slot="${ref.slot}"]`)?.classList.add('staged');
+    this.fresh = null;
     const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items, or a bag Weapon and a bag Relic, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, numbers, help];
   }
@@ -354,6 +401,11 @@ export class InventoryScreen {
       if (item) {
         slot.dataset.name = item.name;
         if (item.rarity !== 'Common') slot.classList.add(rarityClass(item.rarity));
+        // Just made in the forge: it flares in its colour.
+        if (this.fresh?.key === key) {
+          slot.classList.add('fresh');
+          slot.style.setProperty('--forge-colour', this.fresh.colour);
+        }
       }
       const icon = el('span', 'inv-icon');
       icon.innerHTML = shown.icon;
@@ -388,7 +440,7 @@ export class InventoryScreen {
   }
 
   private mouseDown(e: MouseEvent): void {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || this.forge) return;
     const node = (e.target as Element).closest<HTMLElement>('.inv-slot.filled');
     const key = node?.dataset.tip;
     const item = key ? this.items.get(key) : undefined;
@@ -400,7 +452,7 @@ export class InventoryScreen {
   /** A right-click: no browser menu over the panel; on a Consumable in the belt or the bag, its use. */
   private rightClick(e: MouseEvent): void {
     e.preventDefault();
-    if (this.press?.ghost) return;
+    if (this.press?.ghost || this.forge) return;
     const node = (e.target as Element).closest<HTMLElement>('.inv-slot.filled');
     const kind = node?.dataset.kind;
     const item = node?.dataset.tip ? this.items.get(node.dataset.tip) : undefined;
@@ -435,6 +487,7 @@ export class InventoryScreen {
     const cslot = press.ghost ? this.combineSlotAt(e.clientX, e.clientY) : null;
     if (cslot !== null) {
       if (this.stageable(press.ref, cslot)) this.stage(cslot, press.ref);
+      else this.reject(cslot);
     } else if (press.ghost) {
       const at = this.targetAt(e.clientX, e.clientY);
       const place: InventoryPlace | null = at ? { from: press.ref, to: at.target } : null;
@@ -486,7 +539,18 @@ export class InventoryScreen {
 
   private stage(k: number, ref: InventoryRef): void {
     this.staged[k] = ref;
+    this.popped = k;
     this.shown = '';
+  }
+
+  /** An item refused by Combine slot `k`: the slot shakes. */
+  private reject(k: number): void {
+    const node = this.panel.querySelector<HTMLElement>(`.inv-cslot[data-combine="${k}"]`);
+    if (!node) return;
+    node.classList.remove('reject');
+    void node.offsetWidth;
+    node.classList.add('reject');
+    node.addEventListener('animationend', () => node.classList.remove('reject'), { once: true });
   }
 
   private unstage(k: number): void {
@@ -519,6 +583,7 @@ export class InventoryScreen {
       const item = ref ? this.items.get(refKey(ref)) : undefined;
       if (ref && item) {
         cslot.classList.add('filled');
+        if (this.popped === k) cslot.classList.add('pop');
         if (item.rarity !== 'Common') cslot.classList.add(rarityClass(item.rarity));
         cslot.title = `${item.label} (click to take it out)`;
         const icon = el('span', 'inv-icon');
@@ -527,6 +592,7 @@ export class InventoryScreen {
       } else cslot.title = 'Drag an item here';
       return cslot;
     });
+    this.popped = null;
     const [a, b] = this.staged;
     const side = el('div', 'inv-combine-side');
     const outcome = a && b && this.last ? combineOutcome(this.last.fighter, this.last.tuning, { a, b }) : null;
@@ -534,7 +600,11 @@ export class InventoryScreen {
     go.type = 'button';
     const lock = a && b && this.last ? combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) : 'Put two identical items, or a Weapon and a Relic, here';
     go.disabled = lock !== null;
-    if (outcome && lock === null) go.textContent = `${outcome.verb} → ${outcome.label}`;
+    if (outcome && lock === null) {
+      go.textContent = `${outcome.verb} → ${outcome.label}`;
+      box.classList.add('armed');
+      go.classList.add(outcome.verb === 'Enchant' ? 'enchant' : rarityClass(outcome.rarity) || 'common');
+    }
     const fail = outcome?.fail ?? 0;
     const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}`, lock ?? (fail > 0 ? `${fail}% chance both are lost` : ''));
     side.append(go, why);
@@ -542,13 +612,58 @@ export class InventoryScreen {
     return box;
   }
 
-  /** The Combine button: the two Combine slots to `onCombine` when the Simulation would act on them now, then both emptied. */
+  /**
+   * The Combine button: the two Combine slots to `onCombine` when the Simulation would act on them now, then both emptied, and the forge started in
+   * the box, which holds the inventory as it is until it has shown the result.
+   */
   private combine(): void {
     const [a, b] = this.staged;
-    if (!a || !b || !this.last || combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) !== null) return;
+    if (this.forge || !a || !b || !this.last || combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) !== null) return;
+    const outcome = combineOutcome(this.last.fighter, this.last.tuning, { a, b });
+    const items = [this.items.get(refKey(a)), this.items.get(refKey(b))] as const;
+    const box = this.panel.querySelector<HTMLElement>('.inv-combine');
     this.onCombine({ a, b });
     this.staged = [null, null];
+    if (!outcome || !items[0] || !items[1] || !box) {
+      this.shown = '';
+      return;
+    }
+    this.hideTip();
+    const from = [0, 1].map((k) => box.querySelector(`.inv-cslot[data-combine="${k}"]`)?.getBoundingClientRect() ?? null) as [DOMRect | null, DOMRect | null];
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const forge = new ForgeShow({ items: [items[0], items[1]], from, outcome, reducedMotion }, this.forgeEffects, (end) => this.forgeEnded(forge, end));
+    this.forge = forge;
+    box.classList.remove('armed');
+    box.classList.add('forging');
+    box.replaceChildren(forge.root);
+    this.panel.classList.add('forging');
+    forge.start();
+  }
+
+  /**
+   * Whether the inventory screen shows `e` itself, so the game holds back its sound and float (`ForgeEffects.forged` plays them at the reveal): a
+   * combine of the local Player's (`me`) while its forge waits for the result.
+   */
+  holdsForge(e: ItemCombinedEvent, me: number): boolean {
+    if (!this.forge?.waiting || e.fighter !== me) return false;
+    this.forge.take(e);
+    return true;
+  }
+
+  /** The forge is over: the inventory is drawn again, with the made item's slot flaring. */
+  private forgeEnded(forge: ForgeShow, end: ForgeEnd): void {
+    if (this.forge !== forge) return;
+    this.forge = null;
+    this.panel.classList.remove('forging');
+    if (end.kind === 'made') this.fresh = { key: refKey(end.outcome.to), colour: end.colour };
     this.shown = '';
+  }
+
+  /** The screen closed (or the forge was cut short): the forge stops, playing the result's sound and float if it had not yet. */
+  private stopForge(): void {
+    this.forge?.stop();
+    this.forge = null;
+    this.panel.classList.remove('forging', 'forge-jolt');
   }
 
   /** End a press or drag: the ghost gone, the slots as they were. */

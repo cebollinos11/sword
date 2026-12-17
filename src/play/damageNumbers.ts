@@ -6,7 +6,7 @@
  * A Delver Run's kills float "+N XP" over the fallen the same way (`XpGained`, docs/plans/delver-xp.md), green, whether damage numbers are on or not.
  * An item combined (`ItemCombined`) floats its new Rarity over its Player ("Rare!", in the Rarity's colour), or "Shattered" when both were lost, the same way.
  */
-import type { MatchEvent, SimEvent, SimState } from '../sim';
+import type { ItemCombinedEvent, MatchEvent, SimEvent, SimState } from '../sim';
 import { damageNumbersEnabled } from '../render/damageNumbers';
 import { rarityClass } from '../render/rarityColours';
 
@@ -68,13 +68,17 @@ export function xpNumbersFor(events: readonly MatchEvent[]): { readonly point: P
 /** Metres over a combining Player's feet (`ItemCombined.at`) that its float starts. */
 const FORGE_HEIGHT = 2;
 
-/** The floats this Tick's combines call for (`ItemCombined`), in event order: the new Rarity, or "Shattered" when both items were lost. */
+/** The float one combine calls for (`ItemCombined`): the new Rarity ("Rare!", in its colour), "Enchanted!", or "Shattered" when both items were lost. */
+export function forgeFloat(e: ItemCombinedEvent): { readonly point: Point; readonly text: string; readonly className: string } {
+  const point = { x: e.at.x, y: e.at.y + FORGE_HEIGHT, z: e.at.z };
+  if (!e.result) return { point, text: 'Shattered', className: 'damage-number forge failed' };
+  if (e.enchant) return { point, text: 'Enchanted!', className: 'damage-number forge enchanted' };
+  return { point, text: `${e.result.rarity}!`, className: `damage-number forge ${rarityClass(e.result.rarity)}` };
+}
+
+/** The floats this Tick's combines call for (`ItemCombined`), in event order (`forgeFloat`). */
 export function forgeFloatsFor(events: readonly MatchEvent[]): { readonly point: Point; readonly text: string; readonly className: string }[] {
-  return events.flatMap((e) =>
-    e.type === 'ItemCombined'
-      ? [{ point: { x: e.at.x, y: e.at.y + FORGE_HEIGHT, z: e.at.z }, text: e.result ? (e.enchant ? 'Enchanted!' : `${e.result.rarity}!`) : 'Shattered', className: e.result ? (e.enchant ? 'damage-number forge enchanted' : `damage-number forge ${rarityClass(e.result.rarity)}`) : 'damage-number forge failed' }]
-      : [],
-  );
+  return events.flatMap((e) => (e.type === 'ItemCombined' ? [forgeFloat(e)] : []));
 }
 
 interface Live {
@@ -103,6 +107,15 @@ export class DamageNumbers {
     for (const n of forgeFloatsFor(events)) this.spawn(n.className, n.text, n.point, true);
     if (damageNumbersEnabled()) for (const n of damageNumbersFor(duel.events, duel.fighters, me)) this.spawn(n.mine ? 'damage-number mine' : 'damage-number', String(Math.max(1, Math.round(n.amount))), n.point);
     while (this.live.length > MAX_LIVE) this.live.shift()!.el.remove();
+  }
+
+  /**
+   * Floats a combine's result now (`forgeFloat`): the inventory screen holds back the local Player's own until its forge shows the result, so the float
+   * does not tell it first (`InventoryScreen.holdsForge`).
+   */
+  forge(e: ItemCombinedEvent): void {
+    const n = forgeFloat(e);
+    this.spawn(n.className, n.text, n.point, true);
   }
 
   private spawn(className: string, text: string, point: Point, xp = false): void {

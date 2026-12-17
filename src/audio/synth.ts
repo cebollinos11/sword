@@ -332,6 +332,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.takeover(cue.seconds);
       case 'Forge':
         return this.forge(cue.failed);
+      case 'ForgeStrike':
+        return this.forgeStrike(cue.power);
       case 'CrowdBlow':
         return this.hit({ sound: 'Hit', defender: -1, zone: 'torso', strength: 0.4, by: 'Edge' });
       case 'CrowdFall':
@@ -1155,6 +1157,17 @@ export class WebAudioPlayer implements SoundPlayer {
     // Made: three rising notes of steel, and a shimmer under them.
     for (const [i, base] of [1568, 1976, 2349].entries()) this.ring(out, { base, partials: STEEL.slice(0, 2), at: 0.2 + i * 0.09, peak: 0.07, decay: 0.7, attack: 0.005 });
     this.hiss(out, { filter: 'bandpass', freq: 4000, to: 9000, q: 4, at: 0.2, dur: 0.45, peak: 0.2, attack: 0.15 });
+  }
+
+  /** A strike of the forge's build-up: the hammer's knock and the anvil ringing, louder, higher and longer with `power` (0 to 1). */
+  private forgeStrike(power: number): void {
+    const p = Math.max(0, Math.min(1, power));
+    const out = this.bus(0.3 + 0.15 * p, 0.55 + 0.4 * p);
+    this.hiss(out, { filter: 'highpass', freq: 2200 + 800 * p, q: 0.7, dur: 0.03, peak: 0.5 + 0.3 * p, attack: 0.001 });
+    this.ring(out, { base: (980 + 320 * p) * vary(0.03), partials: STEEL.slice(0, 3), peak: 0.1 + 0.08 * p, decay: 0.35 + 0.5 * p });
+    this.tone(out, { freq: 170 + 40 * p, to: 80, dur: 0.1 + 0.06 * p, peak: 0.4 + 0.25 * p });
+    // Sparks off the last, hardest strike.
+    if (p >= 0.9) this.hiss(out, { filter: 'bandpass', freq: 6000, to: 3000, q: 3, at: 0.02, dur: 0.18, peak: 0.15, attack: 0.002, flutter: 40 });
   }
 
   // --- The Match ----------------------------------------------------------------------------

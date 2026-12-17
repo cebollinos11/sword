@@ -139,6 +139,13 @@ describe('the Combine slot', () => {
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ');
     expect(combineLock({ ...f, action: { kind: 'Kick' } } as unknown as FighterState, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBe('Finish your move');
   });
+
+  it('names what a combine makes and the slot it lands in, the equipped one of the two when there is one (as `combineItems` puts it)', () => {
+    const f = fighter({ relics: commons('Whetstone'), bag: commons('Whetstone', 'Whetstone') });
+    const fail = tuning.dungeon.loot.rarity.combineFail;
+    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Combine', label: 'Whetstone · Rare', rarity: 'Rare', fail, to: bag(0) });
+    expect(combineOutcome(f, tuning, { a: bag(1), b: { kind: 'relic', slot: 0 } })).toMatchObject({ to: { kind: 'relic', slot: 0 } });
+  });
 });
 
 describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weapons")', () => {
@@ -156,8 +163,8 @@ describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weap
   });
 
   it('names what it makes and the enchanting risk, and greys a Weapon outside the bag', () => {
-    expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `Enchanted ${W1}`, fail: tuning.dungeon.loot.rarity.enchantFail });
-    expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `Runed ${W1} · Rare`, fail: tuning.dungeon.loot.rarity.enchantFail });
+    expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `Enchanted ${W1}`, rarity: 'Common', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(0) });
+    expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `Runed ${W1} · Rare`, rarity: 'Rare', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(3) });
     expect(combineLock(f(), tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f(), tuning, EXPLORING, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('Put both in the bag to enchant');
   });
