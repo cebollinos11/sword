@@ -59,7 +59,7 @@ const withFloor = (patch: Record<string, unknown>): Raw => {
 
 describe('Delver Tuning Data (data/delver.json)', () => {
   it('the bundled delver parses to the file values', () => {
-    const { warbands, troops, prefabsPerFloor, rarityMix: _rarityMix, sizeHp, skillTints, ...keys } = bundled.delver;
+    const { warbands, troops, prefabsPerFloor, rarityMix: _rarityMix, skillTints, ...keys } = bundled.delver;
     type Row = [string, number] | [string, number, string];
     const template = (...rows: Row[]) => ({ troops: rows.map(([skill, count, rarity]) => ({ skill, count, ...(rarity ? { rarity } : {}) })), hpScale: 1, relics: [] as string[] });
     const elite = (relics: string[], hpScale: number, ...rows: Row[]) => ({ ...template(...rows), hpScale, relics });
@@ -80,7 +80,6 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       },
     ]);
     expect(prefabsPerFloor).toBe(8);
-    expect(sizeHp).toEqual([20, 150]);
     // The heavy Prefabs (Bruiser, Uruk, Ork, Tin Man, Croc) and the Twin Swords ones (Snowman, Hamster, Dancing Swords) and the shield-bearing Crusader join from tier 2 on; the Goblins, the weakest, leave after tier 2.
     expect(troops.filter((p) => p.minTier !== 1).map((p) => [p.name, p.minTier])).toEqual([['Bruiser', 2], ['Uruk', 2], ['Ork', 2], ['Tin Man', 2], ['Croc', 2], ['Snowman', 2], ['Hamster', 2], ['Dancing Swords', 2], ['Crusader', 2]]);
     expect(troops.filter((p) => p.maxTier !== 3).map((p) => [p.name, p.maxTier])).toEqual([['Goblin', 2], ['Goblin Halberdier', 2]]);
@@ -132,7 +131,17 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Crusader', 'templar', 'Sword and Shield'],
     ]);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
-    expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', size: [1, 1], style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    // Each Variant's Size, [height, thick]: the Prefab's, the Bosses' their own; the standard body where none is set.
+    const sized = troops.flatMap((p) => p.variants.filter((v) => v.size[0] !== 1 || v.size[1] !== 1).map((v) => `${v.name} ${v.size.join(' x ')}`));
+    expect(sized).toEqual([
+      'Duelist 1.2 x 1.2', 'Wraith Lord 1.2 x 1.2', 'Uruk (Beginner) 1.1 x 1.1', 'Uruk (Skilled) 1.1 x 1.1', 'Uruk (Expert) 1.1 x 1.1', 'Warden 1.2 x 1.2',
+      'Goblin (Beginner) 0.7 x 0.7', 'Goblin (Skilled) 0.7 x 0.7', 'Goblin (Expert) 0.7 x 0.7', 'Ork (Beginner) 0.9 x 0.9', 'Ork (Skilled) 0.9 x 0.9', 'Ork (Expert) 0.9 x 0.9',
+      'Tin Man (Beginner) 1.1 x 1.1', 'Tin Man (Skilled) 1.1 x 1.1', 'Tin Man (Expert) 1.1 x 1.1',
+      'Goblin Halberdier (Beginner) 0.7 x 0.7', 'Goblin Halberdier (Skilled) 0.7 x 0.7', 'Goblin Halberdier (Expert) 0.7 x 0.7',
+      'Hamster (Beginner) 0.7 x 0.7', 'Hamster (Skilled) 0.7 x 0.7', 'Hamster (Expert) 0.7 x 0.7',
+      'Crusader (Beginner) 0.9 x 0.9', 'Crusader (Skilled) 0.9 x 0.9', 'Crusader (Expert) 0.9 x 0.9',
+    ]);
     // The roster pass (docs/plans/enemy-behaviours.md, Stage 6): each Prefab's plain Variants' Style and Quirks (the armoured Flagellant and Tin Man Armored); the Bosses keep their own Style.
     expect(troops.map((p) => [p.name, p.variants.filter((v) => !v.boss).map((v) => [v.style, ...(v.quirks ?? [])].join(' + '))])).toEqual([
       ['Sellsword', ['Balanced', 'Balanced', 'Balanced']],
@@ -201,7 +210,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const boss = (i: number) => warbands[i]!.boss!;
     expect(warbands.map((t) => t.boss?.troop)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
     const variantOf = (b: (typeof warbands)[number]['boss']) => troops[b!.prefab]!.variants[b!.variant]!;
-    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', style: 'Aggressive', relics: ['Throwable Bandolier'], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', size: [1.2, 1.2], style: 'Aggressive', relics: ['Throwable Bandolier'], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     expect(troops[boss(0).prefab]!.body).toBe('uruk');
     expect(troops[boss(1).prefab]!.name).toBe('Fencer');
     expect(variantOf(boss(1))).toMatchObject({ name: 'Duelist', hp: 250, difficulty: 'Expert', style: 'Counter', relics: [] });
@@ -450,9 +459,10 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     ['no Prefab fills rows', withKey({ troops: [{ name: 'Lone', body: 'uruk', weapon: 'Sledge Hammer', variants: [{ name: 'Warden', boss: true, difficulty: 'Skilled', hp: 250 }] }] }), /^delver\.troops /],
     ['prefabsPerFloor 0', withKey({ prefabsPerFloor: 0 }), /^delver\.prefabsPerFloor /],
     ['prefabsPerFloor fractional', withKey({ prefabsPerFloor: 1.5 }), /^delver\.prefabsPerFloor /],
-    ['sizeHp reversed', withKey({ sizeHp: [150, 30] }), /^delver\.sizeHp /],
-    ['sizeHp equal', withKey({ sizeHp: [30, 30] }), /^delver\.sizeHp /],
-    ['sizeHp from 0', withKey({ sizeHp: [0, 30] }), /^delver\.sizeHp /],
+    ['Prefab size too small', withPrefab(0, { size: [0.5, 1] }), /^delver\.troops\[0\]\.size /],
+    ['Prefab size off the step', withPrefab(0, { size: [1, 1.03] }), /^delver\.troops\[0\]\.size /],
+    ['Variant size of one part', withPrefab(0, {}, 0, { size: [1] }), /^delver\.troops\[0\]\.variants\[0\]\.size /],
+    ['Variant size too big', withPrefab(0, {}, 0, { size: [1, 1.5] }), /^delver\.troops\[0\]\.variants\[0\]\.size /],
     ['skillTints of no difficulty', withKey({ skillTints: { Godlike: '#ffffff' } }), /^delver\.skillTints\.Godlike /],
     ['skillTints not a colour', withKey({ skillTints: { Expert: 'black' } }), /^delver\.skillTints\.Expert /],
     ['boss guard empty', withBossGuard([]), /^delver\.warbands\[2\]\.boss\.guard /],

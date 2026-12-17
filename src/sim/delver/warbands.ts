@@ -14,7 +14,7 @@ import { COLUMN, DEFEND, placeOffset } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
 import type { Rect } from '../../map/source';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './plan';
-import { floorPrefabs, floorTroops, sizeOfHp, soldierHp, tierOf } from './troops';
+import { floorPrefabs, floorTroops, soldierHp, tierOf, troopSize } from './troops';
 
 /** `runPick` salts for the Warbands' picks, apart from the Floor generator's (`SALT`). */
 export const WARBAND_SALT = { postOrder: 20, patrolOrder: 21, guardPick: 22, patrolPick: 23, extra: 24, prefab: 25, variant: 26, elitePick: 28, bossGuard: 29, prisonerElite: 30, prisonerGuard: 31 } as const;
@@ -375,8 +375,8 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
       // Its Troop's HP (a Boss's whole, every other Soldier's scaled by its row's template and its tier), with its Relics' `maxHp` share on top.
       const life = soldierHp(tuning, troop, bossSoldier, row?.hpScale ?? w.template.hpScale, hpOfTier);
       hp.push(life);
-      // Its Size follows that HP (docs/plans/delver-troops.md).
-      const size = sizeOfHp(delver, life);
+      // Its Size is its Troop's (its Variant's `size`), whatever its HP.
+      const size = troopSize(troop);
       sizeHeight.push(size.height);
       sizeThick.push(size.thick);
       troopOf.push(t);

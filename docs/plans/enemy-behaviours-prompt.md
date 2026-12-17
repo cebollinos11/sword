@@ -21,7 +21,7 @@ READ FIRST
   - Match: src/sim/match.ts (createMatch, MatchConfig, how per-Fighter `sizes` are carried and
     kept absent when standard: copy that pattern for HP, Mods and Body).
   - FighterState.maxHp in src/sim/state.ts, and setMods / foldMods in src/sim/mods.ts.
-  - How a promoted Soldier is built: src/sim/delver/troops.ts (troopOf, sizeOfHp),
+  - How a promoted Soldier is built: src/sim/delver/troops.ts (troopOf, troopSize),
     src/sim/delver/warbands.ts (tierHp), src/sim/bubble.ts (foldMods over a Troop's mods and Relics,
     around line 245), src/tuning/delver.ts (DelverPrefab, DelverVariant, parseDelver).
   - Bodies: src/play/floorBodies.ts and wherever a Duel picks each Fighter's Body (an AI has none

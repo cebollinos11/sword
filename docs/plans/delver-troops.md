@@ -15,7 +15,7 @@ A Run baked 10 atlases at its start. Four of them were Team 0 looks (templar and
 ## Decisions (the user's answers, 2026-11-17)
 - **Only what exists now**: the Weapons, Bodies, AI difficulties, Styles, Size and Relics. No new behaviours and no new art.
 - **A Prefab is one Body and one Weapon**, so one atlas. A Prefab has **Variants**, which change everything that is not drawn: HP, AI difficulty, Style, Relics, Mods and the Crowd stats.
-- **Size follows HP.** It is the Soldier's final HP, after its tier, its template and its Relics' `maxHp`. 20 HP or less is the smallest body, 150 or more the biggest, in a line between: height runs 0.6 to 1.3, thickness 0.9 to 1.4 (`delver.sizeHp`).
+- **Size is set per Troop.** A Prefab or a Variant names its Size as `size: [height, thick]` (a Variant's over its Prefab's; absent: the standard body, `[1, 1]`). Every Soldier of it is that size whatever its HP. The Goblins and the Hamster are 0.7, the Ork and Crusader 0.9, the Uruk and Tin Man 1.1, the Bosses 1.2. (It once followed the Soldier's final HP, `delver.sizeHp`; that is gone.)
 - **Tint follows skill** (the AI difficulty): grey for Beginner, red for Skilled, black for Expert (`delver.skillTints`). It is worn on the team-coloured part, by the impostor and by the promoted full model alike.
 - **Mixed pool, a few per Floor.** Each Floor fields `delver.prefabsPerFloor` (8) Prefabs, all different, picked from the Run seed and the Floor. A Prefab may come back on the next Floor. A Boss Floor's Boss's Prefab comes on top.
 - **Low Floors are weaker** (2026-11-17, after review): `delver.tierHp` is `[0.6, 1, 1.5]`, so tier 1's Soldiers have 60% of their Variant's HP. A Prefab may name a `minTier` (default 1): it is fielded in template rows only from that tier on. Bruiser and Uruk, the heaviest, have `minTier` 2. A Prefab's Boss Variant is its tier's Boss whatever its `minTier` (the Warden, tier 1's Boss, is an uruk with a Flail).
@@ -56,14 +56,14 @@ Every Weapon is used: Arming Sword, Dagger, Flail, Halberd, Longsword, Quarterst
 ## How it works
 - **Tuning** (`src/tuning/delver.ts`):
   - `delver.troops` holds the Prefabs and their Variants. An unnamed Variant is called "<Prefab> (<skill>)".
-  - New keys: `prefabsPerFloor`, `sizeHp` and `skillTints`.
+  - New keys: `prefabsPerFloor` and `skillTints`, and a Prefab's or Variant's `size`.
   - A template row is `{ skill, count }`, and a tier's `boss` is `{ troop: <Boss Variant name>, guard }`.
   - The parser refuses two Prefabs of one look, and a Prefab that fills rows but lacks a Variant of a skill some row names. So every row can be filled whichever Prefabs a Floor draws.
 - **Floor Troops** (`src/sim/delver/troops.ts`):
   - `floorTroops(delver)` lists every Variant, Prefab by Prefab. Then, for each distinct elite Relic set, it lists every non-Boss Variant again wearing that set too.
   - The list replaces `battle.troops` in a Floor's Battle Tuning, as before. A Troop carries its `prefab` and `tint`.
   - `MAX_FLOOR_TROOPS` is now 256 (the bundled data needed 102 at first: 36 Variants, and 33 non-Boss Variants for each of 2 elite Relic sets; 138 with the 2026-11-27 Prefabs).
-  - `floorPrefabs` and `floorLooks` say which Prefabs a Floor fields and draws, and `sizeOfHp` gives a Soldier's Size.
+  - `floorPrefabs` and `floorLooks` say which Prefabs a Floor fields and draws, and `troopSize` gives a Soldier's Size (its Troop's).
 - **Deploying** (`src/sim/delver/warbands.ts`):
   - Each Soldier's Prefab and Variant are picked by its Warband and place (`runPick` slot `q × 256 + p`), so an elite Warband of another size never moves the next Warband's picks.
   - Each Soldier's HP is its Variant's, times its template's and tier's scales, times its Relics' `maxHp` share. A Boss's HP is its Variant's own, with its Relics.
@@ -83,8 +83,8 @@ Done 2026-11-17.
 - **The bake at a Run's start fell from 10 looks to 4 or 5:** the Floor's 4 Prefabs, plus the Boss's on a Boss Floor if it is not one of them. Each later Floor's new looks (0 to 5) bake in the background while the one before is played.
 - **Tests:**
   - The fast suite passes.
-  - New tests cover parsing the Prefabs, Variants, `sizeHp` and `skillTints`, and the counts allowed under `MAX_FLOOR_TROOPS`.
+  - New tests cover parsing the Prefabs, Variants, their `size` and `skillTints`, and the counts allowed under `MAX_FLOOR_TROOPS`.
   - They cover `floorTroops`' order and elite copies, and that `floorPrefabs` is distinct, seeded and varies between Floors.
-  - They cover that `floorLooks` adds the Boss, that `sizeOfHp` follows HP, and that Warbands pick by skill from the Floor's Prefabs with a Size by HP.
+  - They cover that `floorLooks` adds the Boss, that each Troop has its Variant's Size, and that Warbands pick by skill from the Floor's Prefabs with their Troop's Size.
   - They cover that `FloorCrowd` bakes paced for the next Floor, swaps views and frees atlases, and that `floorAtlases` indexes by Prefab.
 - **Not measured yet:** the bake time on a real Chromebook GPU, and how the paced background bake feels in play. The pacing budget (`PACE_MS`) is a guess to tune at the first playtest.

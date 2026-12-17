@@ -4,10 +4,10 @@
  * after it falls, its kills' XP, and the Run's determinism with it. On flat Floors with every Floor that may hold a Prisoner Hall holding one.
  */
 import { describe, expect, it } from 'vitest';
-import { fieldedIn, loadTuningData, type TuningData } from '../tuning';
+import { fieldedIn, loadTuningData, storedSize, type TuningData } from '../tuning';
 import { flatFloors } from './delver/flat.testdata';
 import { onlyPrisoner } from './delver/plan';
-import { arenaTuning, floorOf, floorTroops, prisonerWarband, sizeOfHp, tierOf, troopMods } from './delver';
+import { arenaTuning, floorOf, floorTroops, prisonerWarband, tierOf, troopMods, troopSize } from './delver';
 import { killXp } from './delverRun';
 import { cageFacing, companionFighter, companionSlot, COMPANION_HP, prisonerTroop, PRISONER_DIFFICULTY } from './delverPrisoner';
 import { runSeed } from './dungeon';
@@ -92,14 +92,14 @@ describe('the Prisoner (prisonerTroop)', () => {
     expect(seen.size).toBeGreaterThan(4);
   });
 
-  it("makes a Companion's Fighter of its Troop: Team 0, its Weapon, its Mods but max HP, 100 HP and the Size of 100 HP", () => {
+  it("makes a Companion's Fighter of its Troop: Team 0, its Weapon, its Mods but max HP, 100 HP and its Troop's Size", () => {
     const t = arenaTuning(tuning, start().arena);
     for (let seed = 1; seed <= 10; seed++) {
       const k = prisonerTroop(t, seed, 5);
       const troop = floorTroops(t.delver).troops[k]!;
       const f = companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 });
       expect([f.team, f.weapon, f.hp, f.maxHp, f.facing]).toEqual([0, troop.weapon, COMPANION_HP, COMPANION_HP, 1]);
-      expect(f.size).toEqual(sizeOfHp(t.delver, COMPANION_HP));
+      expect(f.size).toEqual(storedSize(troopSize(troop)));
       expect(f.mods ?? {}).toEqual(f.mods === undefined ? {} : storedMods({ ...troopMods(t, troop), maxHp: 0 }));
       expect(companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 }, 40).hp).toBe(40);
     }

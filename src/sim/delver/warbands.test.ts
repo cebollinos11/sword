@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groundOf } from '../battlefield';
 import { GUARD, PATROL } from '../warband';
 import type { DelverPassage, FloorPlan } from './plan';
-import { floorPrefabs, sizeOfHp } from './troops';
+import { floorPrefabs, troopSize } from './troops';
 import { deployWarbands, warbandHomes } from './warbands';
 import { tuning, SEEDS, TIMEOUT, noElites, fractional, deal, planOf, FACINGS, startPoint, startHall, members } from './warbands.testdata';
 
@@ -117,12 +117,12 @@ describe('deployWarbands', { timeout: TIMEOUT }, () => {
     expect(JSON.parse(JSON.stringify(crowd))).toEqual(crowd);
   });
 
-  it('sizes each Soldier by its HP (docs/plans/delver-troops.md), and draws it as its Prefab\'s one look', () => {
+  it("sizes each Soldier as its Troop (its Variant's size), and draws it as its Prefab's one look", () => {
     for (const floor of [1, 3, 7, 9]) {
       const { crowd, t } = deal(7, floor);
       const sizes = new Set<number>();
       for (let i = 0; i < crowd.x.length; i++) {
-        expect({ height: crowd.sizeHeight[i], thick: crowd.sizeThick[i] }).toEqual(sizeOfHp(t.delver, crowd.hp[i]!));
+        expect({ height: crowd.sizeHeight[i], thick: crowd.sizeThick[i] }).toEqual(troopSize(t.battle.troops[crowd.troop[i]!]!));
         expect(crowd.look[i]).toBe(0);
         sizes.add(crowd.sizeHeight[i]!);
       }
