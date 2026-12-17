@@ -41,6 +41,18 @@ describe('Death Ragdoll', () => {
     expect(ragdollPose(pose, death, 10, weapon, tuning)).toEqual(ragdollPose(pose, death, 20, weapon, tuning));
   });
 
+  it('is carried along by a push the blow was still giving (a Kick), not dropped where it stood', () => {
+    const kicked = (push?: { x: number; z: number }): Death => ({ ...death, blow: { point: pose.joints.pelvis, bladeSpeed: 7, direction: 'Thrust', from: { x: 0, z: -1 }, ...(push ? { push } : {}) } });
+    const still = ragdollPose(pose, kicked(), 3, weapon, tuning).joints.pelvis.z;
+    const shoved = ragdollPose(pose, kicked({ x: 0, z: 0.3 }), 3, weapon, tuning).joints.pelvis.z;
+    const knocked = ragdollPose(pose, kicked({ x: 0, z: 1.5 }), 3, weapon, tuning);
+    expect(shoved).toBeGreaterThan(still);
+    expect(knocked.joints.pelvis.z).toBeGreaterThan(pose.joints.pelvis.z + 1.2);
+    expect(knocked.joints.pelvis.z).toBeLessThan(pose.joints.pelvis.z + 2.5);
+    expect(knocked.joints.head.y).toBeLessThan(0.3);
+    expect(lowest(knocked)).toBeGreaterThan(0);
+  });
+
   it('keeps its feet on the floor as it starts to fall, never kicking them up', () => {
     // The toes stand on the floor but fall with some thickness: once, the floor pushed them up so hard on the first step
     // that the lower legs flew half a metre into the air and the body sat down on them.

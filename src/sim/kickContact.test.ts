@@ -131,12 +131,17 @@ describe('Kick contact: Knockdown push', () => {
     expect(slid(at, run(at, SETTLED))).toBeCloseTo(kick.knockdownSlide, 2);
   });
 
-  it('can fell a Fighter: a Death with no blow', () => {
+  it('can fell a Fighter: a Death by the Kick, which records the push still to come', () => {
     const s = facing();
     const weak = { ...s, fighters: [s.fighters[0]!, { ...s.fighters[1]!, hp: 1 }] };
-    const at = runToContact(weak);
+    const at = runToContact(weak, () => ({ move: { x: 0, z: -1 } }));
     expect(at.fighters[1]!.hp).toBe(0);
-    expect(at.fighters[1]!.death).toMatchObject({ cause: 'Hit', blow: null });
+    const death = at.fighters[1]!.death!;
+    expect(death).toMatchObject({ cause: 'Hit', blow: { direction: 'Thrust' } });
+    // Pushed away from the kicker (+z), about as far as the Knockdown's Slide still had to go.
+    expect(death.blow!.push!.x).toBeCloseTo(0, 6);
+    expect(death.blow!.push!.z).toBeGreaterThan(kick.knockdownSlide * 0.8);
+    expect(death.blow!.push!.z).toBeLessThanOrEqual(kick.knockdownSlide + 1e-9);
   });
 });
 

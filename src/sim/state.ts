@@ -419,6 +419,11 @@ export interface DeathBlow {
   /** Where the attacker stood on that Tick (the blow drives the body away from it). */
   readonly from: Vec2;
   /**
+   * How far along the ground the blow was still to carry the whole body as it fell (m, x and z): what was left of its Slide, or of its
+   * knocked-down flight (a Kick, a Chain Knockdown, a Heavy Blow). Absent when it was not pushed, so a Death without one hashes as it always did.
+   */
+  readonly push?: Vec2;
+  /**
    * The cut (Dismemberment): present only when the blow was an Overhead, Left or Right that landed with the Head of a
    * Weapon that `cuts`. The Simulation only records it; which parts it severs is drawn outside the Tick (ADR 0024).
    */
