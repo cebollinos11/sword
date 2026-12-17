@@ -1254,6 +1254,7 @@ function death(x: unknown, path: string): void {
     v.number(blow.bladeSpeed, v.at(p, 'bladeSpeed'));
     direction(blow.direction, v.at(p, 'direction'));
     vec2(blow.from, v.at(p, 'from'));
+    if (blow.push !== undefined) vec2(blow.push, v.at(p, 'push'));
     if (blow.cut !== undefined) {
       v.check(blow.direction !== 'Thrust', v.at(p, 'cut'), 'absent for a Thrust', blow.cut);
       cut(blow.cut, v.at(p, 'cut'));

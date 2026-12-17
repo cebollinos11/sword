@@ -39,6 +39,18 @@ const BLOW_PUSH = 0.22;
 const MAX_PUSH = 3.2;
 /** How far from the contact point the blow still pushes (m). */
 const BLOW_REACH = 0.5;
+/**
+ * A body the blow was still pushing along the ground (a Kick, a Chain Knockdown, a Heavy Blow: `DeathBlow.push`, m) is carried
+ * along this fast per metre of that push, capped (m/s), about as far as the living body would have slid: its feet at `CARRY_FEET` of it,
+ * rising to all of it at the head (`CARRY_TOP` m up from the feet), so it topples back as it goes; and it is lifted this fast per
+ * metre (capped), so it is thrown back rather than dropping where it stood.
+ */
+const CARRY = 2.2;
+const MAX_CARRY = 3.2;
+const CARRY_FEET = 0.45;
+const CARRY_TOP = 1.6;
+const CARRY_LIFT = 0.6;
+const MAX_CARRY_LIFT = 0.9;
 /** Without a known blow, the body still tips backwards this fast (m/s). */
 const SLUMP = 0.6;
 /** The knees buckle forward this fast as the legs give way (m/s). */
@@ -333,6 +345,20 @@ function start(pose: SkeletonPose, death: Death, weapon: WeaponTuning, sheathed:
     vel[3 * i] = push.x * k;
     vel[3 * i + 1] = push.y * k;
     vel[3 * i + 2] = push.z * k;
+  }
+  if (blow?.push) {
+    const far = Math.hypot(blow.push.x, blow.push.z);
+    const carry = Math.min(MAX_CARRY, far * CARRY) / far;
+    const lift = Math.min(MAX_CARRY_LIFT, far * CARRY_LIFT);
+    const floor = Math.min(pose.joints.leftToe.y, pose.joints.rightToe.y);
+    for (let i = 0; i < count; i++) {
+      if (i >= BUTT && i < STUMP) continue;
+      const up = Math.min(1, Math.max(0, (pos[3 * i + 1]! - floor) / CARRY_TOP));
+      const k = carry * (CARRY_FEET + (1 - CARRY_FEET) * up);
+      vel[3 * i] = vel[3 * i]! + blow.push.x * k;
+      vel[3 * i + 1] = vel[3 * i + 1]! + lift;
+      vel[3 * i + 2] = vel[3 * i + 2]! + blow.push.z * k;
+    }
   }
   for (const knee of [J.leftKnee, J.rightKnee]) {
     vel[3 * knee] = vel[3 * knee]! + forward.x * BUCKLE;

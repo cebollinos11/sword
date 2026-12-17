@@ -20,7 +20,7 @@ import { followMotion } from './motion';
 import { bladeAndLeg, motionPose, withPose } from './pose';
 import { createRng, nextFloat } from './rng';
 import type { Placement } from './skeleton';
-import type { Action, Airborne, Death, DeathBlow, FighterState, MotionPlayback, SimState } from './state';
+import type { Action, Airborne, Death, DeathBlow, FighterState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
 
 /** A lone Fighter at the Arena centre, facing +z. */
@@ -485,26 +485,49 @@ function felled(events: readonly SimEvent[], i: number, fighters: readonly Fight
 }
 
 /**
- * The last Hit this Tick on Fighter `defender` (a blade's or a dagger's), as the blow that felled it. A dagger drives the body at its launch speed, along a Thrust.
+ * The last blow this Tick on Fighter `defender` (a blade's, a dagger's, a Kick's or a Chain Knockdown's), as the blow that felled it. A dagger drives the
+ * body at its launch speed, along a Thrust; a Kick or a Chain Knockdown is a Thrust, at the speed it set the body moving (its Slide's, or flight's).
  * A blade's Overhead, Left or Right that landed with the Head of a Weapon that `cuts` records the cut (the blade at contact and its travel). It is decided
- * here, from the Weapon the attacker holds on this Tick, because that Weapon may change later (a Run's Inventory).
+ * here, from the Weapon the attacker holds on this Tick, because that Weapon may change later (a Run's Inventory). A body the blow set
+ * moving (`pushOf`) records that push, so its Death Ragdoll is carried along as the living body would have slid.
  */
 function fellingBlow(events: readonly SimEvent[], defender: number, fighters: readonly FighterState[], tuning: TuningData): DeathBlow | null {
+  const push = pushOf(fighters[defender]!, tuning);
+  const pushed = (blow: DeathBlow): DeathBlow => (push ? { ...blow, push } : blow);
   for (let k = events.length - 1; k >= 0; k--) {
     const e = events[k]!;
     if (e.type === 'DaggerHit' && e.defender === defender) {
       const { x, z } = fighters[e.thrower]!.position;
-      return { point: e.point, bladeSpeed: throwableTuning(tuning, e.kind).speed, direction: 'Thrust', from: { x, z } };
+      return pushed({ point: e.point, bladeSpeed: throwableTuning(tuning, e.kind).speed, direction: 'Thrust', from: { x, z } });
+    }
+    // A Kick's or a Chain Knockdown's blow: the push is the blow, driving the body away from whoever struck it.
+    const by = e.type === 'KickLanded' && e.defender === defender ? e.attacker : e.type === 'ChainKnockdown' && e.fighter === defender ? e.by : -1;
+    if (by >= 0 && (e.type === 'KickLanded' || e.type === 'ChainKnockdown') && e.damage > 0) {
+      const { x, z } = fighters[by]!.position;
+      const v = fighters[defender]!.slide ?? fighters[defender]!.air;
+      return pushed({ point: e.point, bladeSpeed: v ? Math.hypot(v.vx, v.vz) : 0, direction: 'Thrust', from: { x, z } });
     }
     // A teammate's harmless touch (damage 0, as a Whirlwind's blade gives) never felled anyone.
     if (e.type !== 'Hit' || e.defender !== defender || e.damage <= 0) continue;
     const attacker = fighters[e.attacker]!;
     const { x, z } = attacker.position;
-    const blow: DeathBlow = { point: e.point, bladeSpeed: e.bladeSpeed, direction: e.direction, from: { x, z } };
+    const blow: DeathBlow = pushed({ point: e.point, bladeSpeed: e.bladeSpeed, direction: e.direction, from: { x, z } });
     const cuts = e.head && e.direction !== 'Thrust' && e.blade && e.travel && weaponByName(tuning, attacker.weapon).cuts;
     return cuts ? { ...blow, cut: { hilt: e.blade!.hilt, tip: e.blade!.tip, travel: e.travel! } } : blow;
   }
   return null;
+}
+
+/**
+ * How far along the ground a blow was still to carry Fighter `f` (m, x and z): what is left of its Slide, or once knocked down
+ * (`knockedBy`) in the air, its flight's level speed over a Kick's Knockdown Slide's Ticks (the time a push in the air is given over). Undefined if neither.
+ */
+function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
+  const flight = f.knockedBy !== undefined ? f.air : undefined;
+  // A Slide decelerates linearly to a stop: it covers half its speed over its Ticks.
+  const seconds = f.slide ? (f.slide.ticks * TICK_SECONDS) / 2 : tuning.kick.knockdownSlideTicks * TICK_SECONDS;
+  const v = f.slide ?? flight;
+  return v && (v.vx !== 0 || v.vz !== 0) ? { x: v.vx * seconds, z: v.vz * seconds } : undefined;
 }
 
 /**
