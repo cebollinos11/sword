@@ -355,11 +355,22 @@ export function isEnchant(inv: Inventory, combine: InventoryCombine, kindOf: (na
 /**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
  * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name or Rarity; `consumable`: Consumables have no Rarity;
- * `equippedWeapon`: one is in a Weapon slot (combining it could leave no Weapon to wield); `legendary`: there is no Rarity above; `overEnchanted`: the two
- * Weapons' enchantments together are more than the higher Rarity holds (`enchantCap`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An enchant (a Weapon and a Relic, `isEnchant`): `notInBag`: either is
- * outside the bag (a failed enchant loses the Weapon, so a Weapon slot's is never risked); `full`: the Weapon holds all the enchantments its Rarity allows.
+ * `bothWeaponSlots`: both are Weapon slots (the two equipped Weapons are never combined together); `noSpareWeapon`: one is in a Weapon slot and no other
+ * Weapon slot holds a Weapon to fall back on, should it fail (`spareWeapon`); `legendary`: there is no Rarity above; `overEnchanted`: the two
+ * Weapons' enchantments together are more than the higher Rarity holds (`enchantCap`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An
+ * enchant (a Weapon and a Relic, `isEnchant`) takes the Weapon from the bag or a Weapon slot (`noSpareWeapon` as above); `full`: the Weapon holds all the
+ * enchantments its Rarity allows.
  */
-export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'equippedWeapon' | 'legendary' | 'overEnchanted' | 'notInBag' | 'full' | 'key';
+export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'bothWeaponSlots' | 'noSpareWeapon' | 'legendary' | 'overEnchanted' | 'full' | 'key';
+
+/**
+ * Whether a Weapon slot that none of `refs` names holds a Weapon: one the Fighter falls back on when a combine or enchant of a Weapon slot's Weapon fails
+ * (docs/plans/delver.md, "Combining equipped Weapons"). True when none of `refs` is a Weapon slot: nothing equipped is at risk.
+ */
+export function spareWeapon(inv: Inventory, refs: readonly InventoryRef[]): boolean {
+  const used = refs.filter((r) => r.kind === 'weapon').map((r) => r.slot);
+  return used.length === 0 || inv.weapons.some((w, k) => w !== null && !used.includes(k));
+}
 
 export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes: SlotSizes, kindOf: (name: string) => ItemKind): CombineRefusal | null {
   const { a, b } = combine;
@@ -370,23 +381,26 @@ export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes:
   if (kindOf(x.name) === 'key' || kindOf(y.name) === 'key') return 'key';
   if (isEnchant(inv, combine, kindOf)) {
     // The Weapon must be in the bag (a failed enchant loses it); the Relic may be equipped too, and leaves its slot as it is used up.
-    const [weapon, weaponRef, relicRef] = kindOf(x.name) === 'weapon' ? [x, a, b] : [y, b, a];
-    if (weaponRef.kind !== 'bag' || (relicRef.kind !== 'bag' && relicRef.kind !== 'relic')) return 'notInBag';
-    return enchantsOf(weapon).length >= enchantCap(weapon.rarity) ? 'full' : null;
+    // A Weapon slot's Weapon only with another Weapon equipped to fall back on (a failed enchant loses it).
+    const weapon = kindOf(x.name) === 'weapon' ? x : y;
+    if (enchantsOf(weapon).length >= enchantCap(weapon.rarity)) return 'full';
+    return spareWeapon(inv, [a, b]) ? null : 'noSpareWeapon';
   }
-  if (a.kind === 'weapon' || b.kind === 'weapon') return 'equippedWeapon';
   if (x.name !== y.name || x.rarity !== y.rarity) return 'different';
   if (kindOf(x.name) === 'consumable') return 'consumable';
   if (x.rarity === 'Legendary') return 'legendary';
+  if (a.kind === 'weapon' && b.kind === 'weapon') return 'bothWeaponSlots';
+  if (!spareWeapon(inv, [a, b])) return 'noSpareWeapon';
   if (enchantsOf(x).length + enchantsOf(y).length > enchantCap(raiseRarity(x.rarity, 1))) return 'overEnchanted';
   return null;
 }
 
 /**
  * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and the Item made. Both slots
- * empty; unless `failed`, the Item one Rarity higher, keeping both Items' enchantments, goes to the equipped one of the two (a Relic or the Throwable slot),
- * else to `a`. An enchant (`isEnchant`): `item` is the Weapon and `enchant` the Relic, and the Weapon with the Relic added to its enchantments goes to the
- * Weapon's slot. Failed: both are lost, and `result` is null. Pure.
+ * empty; unless `failed`, the Item one Rarity higher, keeping both Items' enchantments, goes to the equipped one of the two (a Weapon slot, a Relic slot
+ * or the Throwable slot), else to `a`. An enchant (`isEnchant`): `item` is the Weapon and `enchant` the Relic, and the Weapon with the Relic added to its
+ * enchantments goes to the Weapon's slot. The Weapon wielded stays wielded when it is made anew. Failed: both are lost, `result` is null, and a wielded
+ * Weapon lost leaves the other Weapon slot's wielded (`keepWielding`). Pure.
  */
 export function combineItems(
   inv: Inventory,
@@ -395,7 +409,9 @@ export function combineItems(
   kindOf: (name: string) => ItemKind,
 ): { readonly inventory: Inventory; readonly item: Item; readonly result: Item | null; readonly enchant?: Item } {
   const { a, b } = combine;
-  const emptied = withItem(withItem(inv, a, null), b, null);
+  const cleared = withItem(withItem(inv, a, null), b, null);
+  // Only a failure keeps a Weapon slot empty: then the Fighter wields what it has left (`combineRefusal` saw to one being there).
+  const emptied = failed ? (keepWielding(cleared) ?? cleared) : cleared;
   if (isEnchant(inv, combine, kindOf)) {
     const [to, from] = kindOf(itemAt(inv, a)!.name) === 'weapon' ? [a, b] : [b, a];
     const item = itemAt(inv, to)!;

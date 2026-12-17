@@ -229,7 +229,7 @@ describe('combining two identical Items', () => {
   };
   const why = (c: InventoryCombine) => combineRefusal(inv, c, { ...sizes, bag: 8 }, kindOf);
 
-  it('accepts two identical Weapons, Relics or Throwables below Legendary, in the bag or one equipped (not a Weapon slot)', () => {
+  it('accepts two identical Weapons, Relics or Throwables below Legendary, in the bag or one equipped', () => {
     expect(why({ a: bag(0), b: bag(1) })).toBeNull();
     expect(why({ a: bag(2), b: { kind: 'relic', slot: 0 } })).toBeNull();
     const spears: Inventory = { ...inv, bag: [commonItem('Throwing Spear')] };
@@ -238,11 +238,10 @@ describe('combining two identical Items', () => {
     expect(combineRefusal(swords, { a: bag(0), b: bag(1) }, sizes, kindOf)).toBeNull();
   });
 
-  it('refuses differing Items, Consumables, Legendaries, an equipped Weapon, and an empty or repeated slot', () => {
+  it('refuses differing Items, Consumables, Legendaries, and an empty or repeated slot', () => {
     expect(why({ a: bag(0), b: bag(2) })).toBe('different');
     expect(why({ a: bag(3), b: bag(4) })).toBe('consumable');
     expect(why({ a: bag(6), b: bag(7) })).toBe('legendary');
-    expect(why({ a: bag(5), b: { kind: 'weapon', slot: 0 } })).toBe('equippedWeapon');
     expect(why({ a: bag(0), b: bag(0) })).toBe('slot');
     expect(why({ a: bag(0), b: { kind: 'belt', slot: 0 } })).toBe('slot');
     expect(why({ a: bag(0), b: bag(99) })).toBe('slot');
@@ -274,6 +273,55 @@ describe('combining two identical Items', () => {
   });
 });
 
+describe('combining an equipped Weapon (docs/plans/delver.md, "Combining equipped Weapons")', () => {
+  const kindOf = (name: string) => itemKind(tuning, name);
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  const main = { kind: 'weapon', slot: 0 } as const;
+  const second = { kind: 'weapon', slot: 1 } as const;
+  const big = { ...sizes, bag: 8 };
+  const both: Inventory = { ...startingInventory('Arming Sword'), weapons: [commonItem('Arming Sword'), commonItem('Halberd')], bag: [commonItem('Arming Sword'), commonItem('Halberd'), rare('Iron Plate')] };
+  const f = () => createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
+
+  it('takes a Weapon slot\'s Weapon, wielded or not, only while the other Weapon slot holds one', () => {
+    expect(combineRefusal(both, { a: bag(0), b: main }, big, kindOf)).toBeNull();
+    expect(combineRefusal(both, { a: second, b: bag(1) }, big, kindOf)).toBeNull();
+    expect(combineRefusal(both, { a: main, b: bag(2) }, big, kindOf)).toBeNull();
+    const alone: Inventory = { ...both, weapons: [commonItem('Arming Sword')] };
+    expect(combineRefusal(alone, { a: bag(0), b: main }, big, kindOf)).toBe('noSpareWeapon');
+    expect(combineRefusal(alone, { a: main, b: bag(2) }, big, kindOf)).toBe('noSpareWeapon');
+  });
+
+  it('never combines the two Weapon slots together', () => {
+    const twins: Inventory = { ...both, weapons: [commonItem('Halberd'), commonItem('Halberd')] };
+    expect(combineRefusal(twins, { a: main, b: second }, big, kindOf)).toBe('bothWeaponSlots');
+  });
+
+  it('keeps the Weapon wielded when it is made anew, and wields the other one when the wielded one is lost', () => {
+    const made = combineItems(both, { a: bag(0), b: main }, false, kindOf);
+    expect(made.inventory.weapons).toEqual([rare('Arming Sword'), commonItem('Halberd')]);
+    expect(made.inventory.weapon).toBe(0);
+    const enchanted = combineItems(both, { a: main, b: bag(2) }, false, kindOf);
+    expect(enchanted.inventory.weapons[0]).toEqual({ ...commonItem('Arming Sword'), enchants: [rare('Iron Plate')] });
+    expect(enchanted.inventory.weapon).toBe(0);
+    const lost = combineItems(both, { a: bag(0), b: main }, true, kindOf);
+    expect(lost.result).toBeNull();
+    expect(lost.inventory.weapons).toEqual([null, commonItem('Halberd')]);
+    expect(lost.inventory.weapon).toBe(1);
+    // The secondary lost: the main stays wielded.
+    const spare = combineItems(both, { a: second, b: bag(1) }, true, kindOf);
+    expect(spare.inventory.weapons).toEqual([commonItem('Arming Sword')]);
+    expect(spare.inventory.weapon).toBe(0);
+  });
+
+  it('useCombine: a failure on the wielded Weapon puts the other in the Fighter\'s hand', () => {
+    const fighter = holdInventory(f(), both, tuning);
+    const used = useCombine(fighter, { a: bag(0), b: main }, tuning, true);
+    expect(used.combined?.result).toBeNull();
+    expect(used.fighter.weapon).toBe('Halberd');
+    expect(useCombine(fighter, { a: bag(0), b: main }, tuning, false).fighter.weapon).toBe('Arming Sword');
+  });
+});
+
 describe('enchanting a Weapon with a Relic', () => {
   const kindOf = (name: string) => itemKind(tuning, name);
   const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
@@ -299,8 +347,8 @@ describe('enchanting a Weapon with a Relic', () => {
     expect(why({ a: bag(0), b: bag(4) })).toBeNull();
   });
 
-  it('refuses a Weapon outside the bag (an equipped Relic is fine), and a Weapon at its cap', () => {
-    expect(why({ a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('notInBag');
+  it('refuses the only equipped Weapon (an equipped Relic is fine), and a Weapon at its cap', () => {
+    expect(why({ a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('noSpareWeapon');
     expect(why({ a: bag(0), b: { kind: 'relic', slot: 0 } })).toBeNull();
     expect(why({ a: bag(2), b: bag(1) })).toBe('full');
   });

@@ -119,15 +119,33 @@ describe('the Combine slot', () => {
   const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
   const twins = () => fighter({ bag: commons('Whetstone', 'Whetstone', POTION_NAME, POTION_NAME, W0) });
 
-  it('takes a Weapon, Relic or Throwable out of any slot but a Weapon slot, beside only its twin', () => {
+  it('takes a Weapon, Relic or Throwable out of any slot, beside only its twin', () => {
     const f = twins();
     expect(canStageCombine(f, tuning, bag(0), null)).toBe(true);
     expect(canStageCombine(f, tuning, bag(1), bag(0))).toBe(true);
     expect(canStageCombine(f, tuning, bag(0), bag(0))).toBe(false);
     expect(canStageCombine(f, tuning, bag(2), null)).toBe(false);
     expect(canStageCombine(f, tuning, bag(4), null)).toBe(true);
-    expect(canStageCombine(f, tuning, { kind: 'weapon', slot: 0 }, bag(4))).toBe(false);
+    // The wielded Weapon beside its twin from the bag, with the secondary to fall back on.
+    expect(canStageCombine(f, tuning, { kind: 'weapon', slot: 0 }, bag(4))).toBe(true);
     expect(canStageCombine(f, tuning, { kind: 'relic', slot: 0 }, bag(0))).toBe(false);
+  });
+
+  it('stages an equipped Weapon only with another Weapon slot filled, never beside the other Weapon slot, and warns of the switch', () => {
+    const main = { kind: 'weapon', slot: 0 } as const;
+    const second = { kind: 'weapon', slot: 1 } as const;
+    const alone = fighter({ weapons: commons(W0), bag: commons(W0) });
+    expect(canStageCombine(alone, tuning, main, null)).toBe(false);
+    expect(stageRefusal(alone, tuning, main, null)).toBe('Equip a second Weapon to fall back on first');
+    expect(combineLock(alone, tuning, EXPLORING, { a: bag(0), b: main })).toBe('Equip a second Weapon to fall back on first');
+    const twins = fighter({ weapons: commons(W0, W0), bag: commons(W0) });
+    expect(canStageCombine(twins, tuning, second, main)).toBe(false);
+    expect(combineLock(twins, tuning, EXPLORING, { a: main, b: second })).toBe('Combine an equipped Weapon with one from the bag');
+    const f = fighter({ bag: commons(W0, W1) });
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: main })).toBeNull();
+    expect(combineOutcome(f, tuning, { a: bag(0), b: main })).toMatchObject({ to: main, fallback: commonItem(W1) });
+    // The secondary at risk: the Weapon in hand is not.
+    expect(combineOutcome(f, tuning, { a: bag(1), b: second })!.fallback).toBeUndefined();
   });
 
   it('greys the Combine button with the reason the Simulation would refuse it', () => {
@@ -154,20 +172,21 @@ describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weap
   const runed: Item = { name: W1, rarity: 'Rare', enchants: [commonItem('Whetstone')] };
   const f = () => fighter({ bag: [commonItem(W1), rare('Iron Plate'), commonItem(POTION_NAME), runed] });
 
-  it('stages a bag Weapon beside a bag Relic, either way round, and an equipped Relic, but not an equipped Weapon', () => {
+  it('stages a Weapon beside a Relic, either way round, an equipped Relic, and an equipped Weapon with a second to fall back on', () => {
     expect(canStageCombine(f(), tuning, bag(0), bag(1))).toBe(true);
     expect(canStageCombine(f(), tuning, bag(1), bag(0))).toBe(true);
     expect(canStageCombine(f(), tuning, bag(1), bag(3))).toBe(true);
     expect(canStageCombine(f(), tuning, bag(2), bag(0))).toBe(false);
     expect(canStageCombine(f(), tuning, { kind: 'relic', slot: 0 }, bag(0))).toBe(true);
-    expect(canStageCombine(f(), tuning, { kind: 'weapon', slot: 0 }, bag(1))).toBe(false);
+    expect(canStageCombine(f(), tuning, { kind: 'weapon', slot: 0 }, bag(1))).toBe(true);
   });
 
-  it('names what it makes and the enchanting risk, and greys a Weapon outside the bag', () => {
+  it('names what it makes and the enchanting risk, and the Weapon a lost one in hand leaves wielded', () => {
     expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `Enchanted ${W1}`, rarity: 'Common', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(0) });
     expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `Runed ${W1} · Rare`, rarity: 'Rare', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(3) });
     expect(combineLock(f(), tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
-    expect(combineLock(f(), tuning, EXPLORING, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('Put the Weapon in the bag to enchant');
+    expect(combineLock(f(), tuning, EXPLORING, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBeNull();
+    expect(combineOutcome(f(), tuning, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toMatchObject({ verb: 'Enchant', to: { kind: 'weapon', slot: 0 }, fallback: commonItem(W1) });
   });
 
   it('reads an enchanted Weapon by its word, lists each enchantment and the room left, and pips its slot', () => {
@@ -556,7 +575,8 @@ describe('refusal messages', () => {
   const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
   it('says why a Weapon cannot join a Combine slot, and a Consumable', () => {
     const f = fighter({ bag: commons('Whetstone', POTION_NAME) });
-    expect(stageRefusal(f, tuning, { kind: 'weapon', slot: 0 }, null)).toMatch(/equipped Weapon/);
+    expect(stageRefusal(f, tuning, { kind: 'weapon', slot: 0 }, null)).toBeNull();
+    expect(stageRefusal(fighter({ weapons: commons(W0) }), tuning, { kind: 'weapon', slot: 0 }, null)).toMatch(/second Weapon/);
     expect(stageRefusal(f, tuning, bag(1), null)).toMatch(/Consumables/);
     expect(stageRefusal(f, tuning, bag(0), null)).toBeNull();
   });

@@ -648,7 +648,9 @@ export class InventoryScreen {
       go.classList.add(outcome.verb === 'Enchant' ? 'enchant' : rarityClass(outcome.rarity) || 'common');
     }
     const fail = outcome?.fail ?? 0;
-    const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}`, lock ?? (fail > 0 ? `${fail}% chance both are lost` : ''));
+    // With the Weapon in hand at stake, it says what the Fighter would be left wielding.
+    const risk = fail > 0 ? `${fail}% chance both are lost${outcome?.fallback ? `: you'd switch to your ${outcome.fallback.name}` : ''}` : '';
+    const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}`, lock ?? risk);
     side.append(go, why);
     box.append(slots[0]!, el('span', 'inv-plus', '+'), slots[1]!, side);
     return box;
