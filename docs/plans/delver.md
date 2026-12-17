@@ -3685,7 +3685,7 @@ The user asked to let a Player combine two identical items into one of the same 
 **Decisions** (asked of the user):
 - Anywhere on a Floor, while the Fighter may change what it has equipped (`canChangeInventory`: Idle, on the ground, alive), never while Descending. Unlike a move inside the bag, a combine inside the bag is not exempt.
 - Weapons, Relics and Throwables: two Items of the same name **and** Rarity. Consumables have no Rarity, so they never combine. Two Legendaries are refused (nothing is higher).
-- An item in a Weapon slot is never combined (it could leave no Weapon to wield); an equipped Relic or Throwable may be, and the new Item takes its slot.
+- An item in a Weapon slot is never combined (it could leave no Weapon to wield); an equipped Relic or Throwable may be, and the new Item takes its slot. (Superseded by "Combining equipped Weapons" below.)
 - No cost but the two items. A fixed chance (`dungeon.loot.rarity.combineFail`, whole percent, 10) fails, and **both** are lost; no XP comes back.
 - A Combine slot on the inventory screen; the combine is seen and heard in the world by every Player.
 
@@ -3704,8 +3704,8 @@ The user asked to extend combining: a Weapon and a Relic combined make the Weapo
 - A Weapon holds up to one enchantment per Rarity step: Common 1, Rare 2, Legendary 3. A full Weapon refuses another. Enchantments are permanent: never taken out, never overwritten.
 - Each enchantment keeps the Relic's own Rarity, and its effects are scaled by it (`scaleEffects`), not by the Weapon's. They fold into `mods` like the Weapon's own `loot.effects`: only while it is wielded.
 - Every Relic may enchant, ones with a downside (Glass Cannon) and the render-only Thief's Goggles (`sees` holds while the Weapon is wielded) included.
-- Both items must be in the bag: a failed enchant loses the Weapon, so a Weapon slot's Weapon is never risked, and a Fighter always keeps one to wield. The Relic must be in the bag too (the same rule for both).
-- Failure: a fixed chance (`dungeon.loot.rarity.enchantFail`, whole percent, **25**) loses **both**, as a failed combine does (which stays 10).
+- Both items must be in the bag: a failed enchant loses the Weapon, so a Weapon slot's Weapon is never risked, and a Fighter always keeps one to wield. The Relic must be in the bag too (the same rule for both). (Superseded by "Combining equipped Weapons" below: the Weapon may be equipped, and the Relic may be in a Relic slot.)
+- Failure: a fixed chance (`dungeon.loot.rarity.enchantFail`, whole percent, **25**, lowered to 10 by "Combining equipped Weapons" below) loses **both**, as a failed combine does (which stays 10).
 - Two copies of one Weapon at one Rarity still combine a Rarity higher; the new Weapon keeps **both** sets of enchantments, within the new Rarity's cap (see "Defaults" below).
 - Enchanted Weapons are also rare loot: some drops come already enchanted.
 
@@ -3743,3 +3743,20 @@ Juice for the Combine box, and suspense before a combine's or an enchant's resul
 - **The forge** (`src/play/forgeShow.ts`, `ForgeShow`): pressing the button turns the box into a forge, and the inventory is not drawn again until the result is shown, so the bag does not give it away. The two items fly in from their Combine slots, then take three hammer strikes (0.48, 0.9, 1.32 s), each harder (a flash, sparks, the box jolted, the heat glow higher, the `ForgeStrike` sound), with cracks spreading after the second and third *whatever the result*. Then a breath of stillness: the items tremble, the heat pulses, and the risk is said once more. The reveal comes at 1.9 s at the earliest, or when the result arrives. Made: the cracks seal in gold, a flash, a ring and sparks in the made colour, the new item pops out with "Rare!", "Legendary!" (with rays and the panel jolted) or "Enchanted!", then its bag slot flares (`.fresh`). Lost: the cracks split red, the panel jolts, both items break into shards that fall away in smoke, "Shattered". A click on the forge skips to the reveal once the result is known. With no result 4 s past the reveal (the Simulation refused), the forge goes cold and nothing changes. Reduced motion: one strike, a short breath, no sparks or jolts.
 - **Held back**: `tickEffects` asks `InventoryScreen.holdsForge` for each `ItemCombined`; the local Player's own combine, while its forge waits, is left out of the sounds and floats, and the forge plays the `Forge` sound and the float (`DamageNumbers.forge`) at its reveal. Closing the screen mid-forge plays them at once (or, with no result yet, lets the event play them as before). Other Players' combines are unchanged.
 - Checked by eye on a throwaway page mounting the real screen (made, Legendary made, lost, enchanted). Tests: `forgeShow.test.ts`, `inventoryView.test.ts` (`combineOutcome`'s `rarity` and `to`).
+
+## Combining equipped Weapons (2026-12-17)
+The user asked to allow combining (and enchanting) a Weapon that is in a Weapon slot, as long as another Weapon is equipped, and to lower the enchant failure chance.
+
+**Decisions** (asked and answered):
+- A Weapon slot's Weapon, wielded or not, may be combined with its twin from the bag, or enchanted with a Relic from the bag or a Relic slot, **only while the other Weapon slot holds a Weapon** (`spareWeapon`). Otherwise it is refused with `noSpareWeapon` ("Equip a second Weapon to fall back on first").
+- The two Weapon slots are never combined together (`bothWeaponSlots`, "Combine an equipped Weapon with one from the bag"), even when they hold twins: that would leave nothing to fall back on.
+- Success: the new Weapon goes to the Weapon slot (as an equipped Relic's does), and whatever was wielded stays wielded.
+- Failure: both are lost. If the lost Weapon was the one in hand, the other Weapon slot's Weapon is wielded (`keepWielding`, as a drop does); if it was the secondary, the main stays wielded.
+- The Combine box warns of the switch when the Weapon in hand is at stake: "10% chance both are lost: you'd switch to your Halberd" (`CombineOutcome.fallback`).
+- `dungeon.loot.rarity.enchantFail` goes from 25 to **10**, the same as `combineFail`.
+
+**Rules** (`src/sim/inventory.ts`): `combineRefusal` drops `equippedWeapon` and `notInBag` for `bothWeaponSlots` and `noSpareWeapon`, checked after `different`, `consumable` and `legendary` so the more useful reason shows first. `combineItems` falls back with `keepWielding` only on a failure. Combining still needs `canChangeInventory` (Idle, on the ground, alive), so a Weapon never changes mid-swing; `holdInventory` re-poses the Fighter for the Weapon it now wields. No Intent, event or message changes, so `PROTOCOL_VERSION` stays as it is; the change to the rules is the Simulation's, so every peer must run the same build.
+
+**Screen** (`inventoryView.ts`, `inventoryScreen.ts`): `canStageCombine` and `stageRefusal` follow the same rule; `combineOutcome` adds `fallback`, the Weapon a failure would leave in hand.
+
+Tests: `inventory.test.ts` ("combining an equipped Weapon"), `inventoryView.test.ts`, `dungeon.test.ts`.
