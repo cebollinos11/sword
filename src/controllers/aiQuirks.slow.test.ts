@@ -48,9 +48,10 @@ function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds
 
 describe('Hopper, against the same AI without it', () => {
   const tiers = ['Beginner', 'Skilled', 'Expert'] as const;
-  // Jumping Attacks 1 v 1 are a handful a seed at most, so over 64 seeds: over seeds 1 to 16 a Skilled AI made 3 with the Quirk and
-  // 3 without, over 1 to 128 it made 44 and 16 (Beginner 107 and 29, Expert 29 and 8).
-  const many = Array.from({ length: 64 }, (_, i) => i + 1);
+  // Jumping Attacks 1 v 1 are a handful a seed at most, so over 128 seeds: over seeds 1 to 16 a Skilled AI made 3 with the Quirk and
+  // 3 without, over 1 to 128 it made 44 and 16 (Beginner 107 and 29, Expert 29 and 8). Over 64 seeds a Skilled AI fell to 15 and 11 by
+  // 2026-12-16 (it had made 21 and 9 there), while over 128 it made 37 and 14 (Beginner 114 and 26, Expert 29 and 8).
+  const many = Array.from({ length: 128 }, (_, i) => i + 1);
   const leaps = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], false, 60, many).leaps, jumps(t, ['Hopper'], false, 60, many).leaps]]));
   const hops = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], true, 30).hops, jumps(t, ['Hopper'], true, 30).hops]]));
 

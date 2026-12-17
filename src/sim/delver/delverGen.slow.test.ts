@@ -180,24 +180,23 @@ function deal(k: number, wantNav: boolean): Dealt {
             landing[m ? (m[1]!.startsWith('deck') ? 'deck' : m[1]!.startsWith('rim') ? 'rim' : (m[1] as 'tier' | 'dais')) : 'other']++;
           }
           // Stage 7d: a jump Link that takes off or lands within LAVA_KEEP of lava, or whose flight passes over it; and any Link onto or from a lava Walk Surface.
-          const lavaRects = plan.halls.flatMap((h) => h.lava?.rects ?? []);
-          const keep2 = LAVA_KEEP * LAVA_KEEP;
-          const gap2 = (r: { x0: number; z0: number; x1: number; z1: number }, x: number, z: number) => Math.max(r.x0 - x, 0, x - r.x1) ** 2 + Math.max(r.z0 - z, 0, z - r.z1) ** 2;
-          /** Whether the segment (ax, az) to (bx, bz) crosses the rect (slab test). */
-          const crosses = (r: { x0: number; z0: number; x1: number; z1: number }, ax: number, az: number, bx: number, bz: number) => {
-            let [lo, hi] = [0, 1];
-            for (const [a, b, r0, r1] of [[ax, bx, r.x0, r.x1], [az, bz, r.z0, r.z1]] as const) {
-              if (Math.abs(b - a) < 1e-12) {
-                if (a < r0 || a > r1) return false;
-                continue;
-              }
-              const [t0, t1] = [(r0 - a) / (b - a), (r1 - a) / (b - a)];
-              lo = Math.max(lo, Math.min(t0, t1));
-              hi = Math.min(hi, Math.max(t0, t1));
-            }
-            return lo <= hi;
+          // Read off the lava Walk Surfaces, the Hazard's true outlines: a free pool's rect in the plan is only its bounds (a drawn room's triangle pools, 2026-12-16).
+          const lavaPolys = built.field.arena.walk.filter((w) => deadly(w) === 'Lava').map((w) => w.points.map((q) => ({ x: q.x, z: q.z })));
+          type P = { x: number; z: number };
+          const segGap = (p: P, a: P, b: P) => {
+            const [dx, dz] = [b.x - a.x, b.z - a.z];
+            const u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+            return Math.hypot(p.x - a.x - u * dx, p.z - a.z - u * dz);
           };
-          const nearLava = jumps.filter((l) => lavaRects.some((r) => gap2(r, l.takeoff.x, l.takeoff.z) < keep2 || gap2(r, l.lands.x, l.lands.z) < keep2 || crosses(r, l.takeoff.x, l.takeoff.z, l.lands.x, l.lands.z))).length;
+          const side = (a: P, b: P, c: P) => Math.sign((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
+          const meets = (a: P, b: P, c: P, d: P) => side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+          const inside = (poly: P[], p: P) => poly.reduce((n, a, i) => {
+            const b = poly[(i + 1) % poly.length]!;
+            return a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x ? !n : n;
+          }, false);
+          const edges = (poly: P[]) => poly.map((a, i) => [a, poly[(i + 1) % poly.length]!] as const);
+          const close = (poly: P[], p: P) => inside(poly, p) || edges(poly).some(([a, b]) => segGap(p, a, b) < LAVA_KEEP);
+          const nearLava = jumps.filter((l) => lavaPolys.some((poly) => close(poly, l.takeoff) || close(poly, l.lands) || edges(poly).some(([a, b]) => meets(l.takeoff, l.lands, a, b)))).length;
           const onLava = (s: number) => deadly(built.field.arena.walk[s]!) === 'Lava';
           const ontoLava = mesh.links.filter((l) => onLava(l.from) || onLava(l.to)).length;
           d.nav = { ms, polygons: mesh.out.length, links: mesh.links.length, jumps: jumps.length, decks, decksLinked, badJumps, fromDeepPit, nearLava, ontoLava, landing };
