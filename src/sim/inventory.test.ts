@@ -299,9 +299,9 @@ describe('enchanting a Weapon with a Relic', () => {
     expect(why({ a: bag(0), b: bag(4) })).toBeNull();
   });
 
-  it('refuses a Weapon or a Relic outside the bag, and a Weapon at its cap', () => {
+  it('refuses a Weapon outside the bag (an equipped Relic is fine), and a Weapon at its cap', () => {
     expect(why({ a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('notInBag');
-    expect(why({ a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('notInBag');
+    expect(why({ a: bag(0), b: { kind: 'relic', slot: 0 } })).toBeNull();
     expect(why({ a: bag(2), b: bag(1) })).toBe('full');
   });
 
