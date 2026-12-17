@@ -310,7 +310,7 @@ export interface DuelEndEvent {
 
 /**
  * An armoured Fighter's Poise took a Hit (`src/sim/poise.ts`), right after that Hit's `Hit` or `DaggerHit`: soaked (`broken` false, `left`
- * points of its `max` remain, and it carries on), or broken (`left` 0: the Hit Staggers or knocks it down as usual, and its Poise is full again).
+ * points of its `max` remain, and it carries on), or broken (`left` 0: the Hit Staggers or knocks it down as usual, and its Poise stays empty until `fighter.poise.resetSeconds` pass).
  */
 export interface PoiseEvent {
   readonly type: 'Poise';

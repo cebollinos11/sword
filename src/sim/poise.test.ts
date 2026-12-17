@@ -1,6 +1,6 @@
 /**
  * Poise (docs/plans/poise.md): an armoured Fighter's armour soaks Hits that would Stagger it, `poise` of them, then breaks; it comes back in
- * full after `fighter.poise.resetSeconds` with no Hit, and when it breaks. A Heavy Blow spends `heavyCost` and knocks down only when it breaks it.
+ * full after `fighter.poise.resetSeconds` with no Hit, and once broken, `resetSeconds` after the break. A Heavy Blow spends `heavyCost` and knocks down only when it breaks it.
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
@@ -46,20 +46,34 @@ describe('Poise', () => {
     expect(run.final.fighters[1]!.poise).toBeUndefined();
   });
 
-  it('soaks Hits while it has points left, and the one that spends the last breaks it: that one Staggers, and it is full again', () => {
-    const run = fight(tuning, 3, swings(4));
+  it('soaks Hits while it has points left, and the one that spends the last breaks it: that one Staggers, and so does every Hit until the reset', () => {
+    const run = fight(tuning, 3, swings(5));
     const h = hits(run);
-    expect(h).toHaveLength(4);
+    expect(h).toHaveLength(5);
     expect(poises(run).map(({ left, max, broken }) => ({ left, max, broken }))).toEqual([
       { left: 2, max: 3, broken: false },
       { left: 1, max: 3, broken: false },
       { left: 0, max: 3, broken: true },
-      { left: 2, max: 3, broken: false },
     ]);
-    // The soaked Hits still wound; only the third Staggers.
-    expect(staggers(run).map((s) => s.tick)).toEqual([h[2]!.tick]);
-    for (const k of [0, 1, 3]) expect(actionAt(run, h[k]!.tick)).not.toBe('Stagger');
+    // The soaked Hits still wound; the third breaks the Poise and Staggers, and so do the two after it, inside the reset time.
+    expect(staggers(run).map((s) => s.tick)).toEqual([h[2]!.tick, h[3]!.tick, h[4]!.tick]);
+    for (const k of [0, 1]) expect(actionAt(run, h[k]!.tick)).not.toBe('Stagger');
     expect(run.final.fighters[1]!.hp).toBeCloseTo(10_000 - h.reduce((n, e) => n + e.damage, 0), 6);
+  });
+
+  it(`once broken, comes back in full ${rule.resetSeconds} s after the break, however it was hit meanwhile`, () => {
+    const reset = secondsToTicks(rule.resetSeconds);
+    // Three quick Hits break it, a fourth lands inside the reset time (Staggers, spends nothing), a fifth after the reset from the break.
+    const track: Track = [...swings(4), ...wait(reset), ...attack('Left'), ...wait(60)];
+    const run = fight(tuning, 3, track);
+    const h = hits(run);
+    expect(h).toHaveLength(5);
+    const brokeAt = h[2]!.tick;
+    expect(h[3]!.tick - brokeAt).toBeLessThan(reset);
+    expect(h[4]!.tick - brokeAt).toBeGreaterThanOrEqual(reset);
+    expect(poises(run).map((p) => p.left)).toEqual([2, 1, 0, 2]);
+    expect(actionAt(run, h[3]!.tick)).toBe('Stagger');
+    expect(actionAt(run, h[4]!.tick)).not.toBe('Stagger');
   });
 
   it('lets an armoured Fighter carry on with its own Attack through a soaked Hit', () => {

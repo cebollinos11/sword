@@ -10,9 +10,10 @@ fighting, so they feel heavy and cannot be stun-locked, while still giving the p
   `fighter.poise.heavyCost` (**2**).
 - While the Hit leaves at least one point, it is **soaked**: the damage (and a Throwing Dagger's Slow) lands, but the Fighter carries on with its
   Action, and a Heavy Blow does not knock it down.
-- The Hit that spends the last point **breaks** the Poise: that Hit Staggers (a Heavy Blow knocks down) as any Hit does, and the Poise is
-  full again.
-- The Poise is also full again after `fighter.poise.resetSeconds` (**8 s**) with no Hit on it. Each Hit restarts that timer, so breaking it
+- The Hit that spends the last point **breaks** the Poise: that Hit Staggers (a Heavy Blow knocks down) as any Hit does, and the Poise
+  stays **empty** until `fighter.poise.resetSeconds` (**8 s**) pass from the break: meanwhile every Hit Staggers as it would without armour,
+  and does not restart the timer.
+- Spent but not broken, the Poise is full again after `resetSeconds` with no Hit on it. Each soaked Hit restarts that timer, so breaking it
   takes a sustained exchange, not hits spread out over a fight.
 - A teammate's blade never Staggers an armoured Fighter and spends nothing (a teammate's Whirlwind still pushes it aside).
 - Unchanged: a Kick, a Block Break, a Chamber, a Recoil (its own Attack Blocked or stopped by a Wall), a Hit in the air or on a Fighter lying
@@ -33,7 +34,8 @@ Quirks all reach it. Two sources add up.
 
 - `poise` is a Relic effect (a count), and a **sparse Mod**: a Fighter stores it only while it is not 0 (as the pace Mods only while not
   1), so every state without armour hashes and sends as before (`SPARSE_MODS`, `storedMods`).
-- `FighterState.poise` (`{ spent, tick }`) is present only once armour has soaked a Hit; a break removes it. Whether the Poise has come back
+- `FighterState.poise` (`{ spent, tick }`) is present only once armour has soaked or broken on a Hit; a break sets it to all spent, on the
+  break's Tick. Whether the Poise has come back
   is a closed form of the Tick (`poiseLeft`): nothing steps it, so rollback and replays need nothing more.
 - The rule is `spendPoise` (`src/sim/poise.ts`), called from the blade Hit and the Throwable Hit in `src/sim/combat.ts`. It emits a `Poise`
   event (`left`, `max`, `broken`, the Hit's `point`) right after the Hit.
@@ -46,8 +48,8 @@ Quirks all reach it. Two sources add up.
 - A soaked Heavy Blow plays no Knockdown thud.
 - The Sandbox's event log shows each `Poise`.
 - The HUD (`poiseGauge` in `src/play/hud.ts`): under the local Player's HP bar (none without armour), a steel shield pip per
-  point of Poise, dimmed once spent, and a thin bar that fills over `resetSeconds` from the last soaked Hit while any is spent (all the pips come
-  back together when it is full). A break flashes the pips red; they read full again at once.
+  point of Poise, dimmed once spent, and a thin bar that fills over `resetSeconds` from the last soaked Hit (or the break) while any is spent
+  (all the pips come back together when it is full). A break flashes the pips red; they stay dimmed until the bar fills.
 
 ## The armoured AI
 

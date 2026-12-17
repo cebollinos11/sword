@@ -2,10 +2,10 @@
  * Poise (docs/plans/poise.md): an armoured Fighter's armour soaks Hits that would Stagger it. A Fighter with a `poise` Mod of N has N points;
  * a blade or Throwable Hit that wounds it spends 1 (a Heavy Blow, or a Throwable that knocks down, `fighter.poise.heavyCost`). While the Hit leaves points, it is soaked:
  * the Fighter takes the damage but carries on with its Action, and a Heavy Blow does not knock it down. The Hit that spends the last point
- * breaks the Poise: it Staggers (or, a Heavy Blow, knocks down) as any Hit does, and the Poise is full again. It is full again too once
- * `fighter.poise.resetSeconds` pass with no Hit on it. Only these Hits read it: a Kick, a Block Break, a Chamber, a Recoil, a Hit in the air, a
- * Whirlwind's Knockdown and a Landing are what they always were, and a teammate's blade (no damage) never Staggers an armoured Fighter and
- * spends nothing.
+ * breaks the Poise: it Staggers (or, a Heavy Blow, knocks down) as any Hit does, and the Poise stays empty (every Hit Staggers as ever)
+ * until `fighter.poise.resetSeconds` pass from the break. Spent but not broken, it is full again once `resetSeconds` pass with no Hit on it.
+ * Only these Hits read it: a Kick, a Block Break, a Chamber, a Recoil, a Hit in the air, a Whirlwind's Knockdown and a Landing are what they
+ * always were, and a teammate's blade (no damage) never Staggers an armoured Fighter and spends nothing.
  *
  * Simulated as a count and a Tick (`FighterState.poise`): whether it has come back is a closed form of the Tick, so nothing steps it.
  */
@@ -41,10 +41,10 @@ export function spendPoise(f: FighterState, index: number, heavy: boolean, point
   const cost = heavy ? tuning.fighter.poise!.heavyCost : 1;
   const max = poiseOf(f);
   if (cost >= left) {
-    // Broken: the Hit Staggers (or knocks down), and the Poise is full again.
-    const { poise: _spent, ...rest } = f;
+    // Broken: the Hit Staggers (or knocks down), and the Poise stays empty until its reset time has passed from this Hit. Hits on it
+    // meanwhile find no Poise (`left` 0 above), so they Stagger as ever and do not restart the timer.
     emit({ type: 'Poise', fighter: index, point, left: 0, max, broken: true });
-    return { fighter: rest, soaked: false };
+    return { fighter: { ...f, poise: { spent: max, tick } }, soaked: false };
   }
   emit({ type: 'Poise', fighter: index, point, left: left - cost, max, broken: false });
   return { fighter: { ...f, poise: { spent: max - left + cost, tick } }, soaked: true };
