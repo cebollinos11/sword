@@ -355,8 +355,9 @@ export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes:
   const y = itemAt(inv, b);
   if (!x || !y) return 'slot';
   if (isEnchant(inv, combine, kindOf)) {
-    if (a.kind !== 'bag' || b.kind !== 'bag') return 'notInBag';
-    const weapon = kindOf(x.name) === 'weapon' ? x : y;
+    // The Weapon must be in the bag (a failed enchant loses it); the Relic may be equipped too, and leaves its slot as it is used up.
+    const [weapon, weaponRef, relicRef] = kindOf(x.name) === 'weapon' ? [x, a, b] : [y, b, a];
+    if (weaponRef.kind !== 'bag' || (relicRef.kind !== 'bag' && relicRef.kind !== 'relic')) return 'notInBag';
     return enchantsOf(weapon).length >= enchantCap(weapon.rarity) ? 'full' : null;
   }
   if (a.kind === 'weapon' || b.kind === 'weapon') return 'equippedWeapon';

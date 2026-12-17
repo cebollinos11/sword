@@ -298,7 +298,7 @@ const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
   equippedWeapon: 'Unequip the Weapon first',
   legendary: 'Already Legendary',
   overEnchanted: 'Too many enchantments between them',
-  notInBag: 'Put both in the bag to enchant',
+  notInBag: 'Put the Weapon in the bag to enchant',
   full: 'The Weapon holds all the enchantments it can',
 };
 
@@ -332,11 +332,11 @@ export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<
   const inv = fighter?.inventory;
   const item = inv && itemAt(inv, ref);
   if (!inv || !item || ref.kind === 'weapon' || itemKind(tuning, item.name) === 'consumable') return false;
-  const enchanting = ref.kind === 'bag' && ['weapon', 'relic'].includes(itemKind(tuning, item.name));
+  const enchanting = (ref.kind === 'bag' && ['weapon', 'relic'].includes(itemKind(tuning, item.name))) || (ref.kind === 'relic' && itemKind(tuning, item.name) === 'relic');
   if (!other) return item.rarity !== 'Legendary' || enchanting;
   const twin = itemAt(inv, other);
   if ((other.kind === ref.kind && other.slot === ref.slot) || twin === null) return false;
-  if (enchanting && other.kind === 'bag' && isEnchant(inv, { a: ref, b: other }, (name) => itemKind(tuning, name))) return true;
+  if (enchanting && isEnchant(inv, { a: ref, b: other }, (name) => itemKind(tuning, name)) && [ref, other].every((r) => itemKind(tuning, itemAt(inv, r)!.name) === 'weapon' ? r.kind === 'bag' : r.kind !== 'weapon')) return true;
   return item.rarity !== 'Legendary' && twin.name === item.name && twin.rarity === item.rarity;
 }
 
