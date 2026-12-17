@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, bagOnly, combineItems, combineRefusal, commonItem, holdInventory, inventoryMods, inventorySees, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
+import { addItem, bagOnly, combineItems, combineRefusal, commonItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
 import type { InventoryCombine, InventoryPlace } from './intent';
 
 const tuning = loadTuningData();
@@ -249,13 +249,13 @@ describe('combining two identical Items', () => {
   });
 
   it('makes one Item a Rarity higher in the first slot, or in the equipped one; failing loses both', () => {
-    const made = combineItems(inv, { a: bag(0), b: bag(1) }, false);
+    const made = combineItems(inv, { a: bag(0), b: bag(1) }, false, kindOf);
     expect(made.result).toEqual(rare('Whetstone'));
     expect(made.inventory.bag.slice(0, 2)).toEqual([rare('Whetstone'), null]);
-    const equipped = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, false);
+    const equipped = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, false, kindOf);
     expect(equipped.inventory.relics).toEqual([legendary('Whetstone')]);
     expect(equipped.inventory.bag[2]).toBeNull();
-    const lost = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, true);
+    const lost = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, true, kindOf);
     expect(lost.result).toBeNull();
     expect(lost.item).toEqual(rare('Whetstone'));
     expect(lost.inventory.relics).toEqual([]);
@@ -271,6 +271,79 @@ describe('combining two identical Items', () => {
     const busy = { ...f, action: { kind: 'Kick' } } as unknown as typeof f;
     expect(useCombine(busy, c, tuning, false)).toEqual({ fighter: busy, combined: null });
     expect(useCombine(f, undefined, tuning, false).combined).toBeNull();
+  });
+});
+
+describe('enchanting a Weapon with a Relic', () => {
+  const kindOf = (name: string) => itemKind(tuning, name);
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  const enchanted = (name: string, rarity: Item['rarity'], ...enchants: Item[]): Item => ({ name, rarity, enchants });
+  const big = { ...sizes, bag: 8 };
+  const inv: Inventory = {
+    ...startingInventory('Arming Sword'),
+    relics: [rare('Whetstone')],
+    bag: [commonItem('Halberd'), rare('Iron Plate'), enchanted('Halberd', 'Common', commonItem('Whetstone')), enchanted('Halberd', 'Rare', commonItem('Whetstone')), commonItem("Thief's Goggles")],
+  };
+  const why = (c: InventoryCombine) => combineRefusal(inv, c, big, kindOf);
+  const f = () => createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
+
+  it('takes a bag Weapon and a bag Relic, either way round, whatever their Rarities', () => {
+    expect(isEnchant(inv, { a: bag(0), b: bag(1) }, kindOf)).toBe(true);
+    expect(isEnchant(inv, { a: bag(1), b: bag(0) }, kindOf)).toBe(true);
+    expect(isEnchant(inv, { a: bag(0), b: bag(2) }, kindOf)).toBe(false);
+    expect(why({ a: bag(0), b: bag(1) })).toBeNull();
+    expect(why({ a: bag(1), b: bag(0) })).toBeNull();
+    // A Rare Weapon holds two: one more fits.
+    expect(why({ a: bag(3), b: bag(1) })).toBeNull();
+    // Every Relic, a render-only one too.
+    expect(why({ a: bag(0), b: bag(4) })).toBeNull();
+  });
+
+  it('refuses a Weapon or a Relic outside the bag, and a Weapon at its cap', () => {
+    expect(why({ a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('notInBag');
+    expect(why({ a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('notInBag');
+    expect(why({ a: bag(2), b: bag(1) })).toBe('full');
+  });
+
+  it('adds the Relic, at its own Rarity, to the Weapon in its slot; failing loses both', () => {
+    const made = combineItems(inv, { a: bag(1), b: bag(0) }, false, kindOf);
+    expect(made.item).toEqual(commonItem('Halberd'));
+    expect(made.enchant).toEqual(rare('Iron Plate'));
+    expect(made.result).toEqual(enchanted('Halberd', 'Common', rare('Iron Plate')));
+    expect(made.inventory.bag.slice(0, 2)).toEqual([enchanted('Halberd', 'Common', rare('Iron Plate')), null]);
+    const more = combineItems(inv, { a: bag(3), b: bag(1) }, false, kindOf);
+    expect(more.result).toEqual(enchanted('Halberd', 'Rare', commonItem('Whetstone'), rare('Iron Plate')));
+    const lost = combineItems(inv, { a: bag(0), b: bag(1) }, true, kindOf);
+    expect(lost.result).toBeNull();
+    expect(lost.inventory.bag.slice(0, 2)).toEqual([null, null]);
+  });
+
+  it('a Rarity combine keeps both Weapons\' enchantments, and is refused past the higher Rarity\'s cap', () => {
+    const two: Inventory = { ...inv, bag: [enchanted('Halberd', 'Common', commonItem('Whetstone')), enchanted('Halberd', 'Common', rare('Iron Plate'))] };
+    expect(combineRefusal(two, { a: bag(0), b: bag(1) }, big, kindOf)).toBeNull();
+    expect(combineItems(two, { a: bag(0), b: bag(1) }, false, kindOf).result).toEqual(enchanted('Halberd', 'Rare', commonItem('Whetstone'), rare('Iron Plate')));
+    const plain: Inventory = { ...inv, bag: [commonItem('Halberd'), commonItem('Halberd')] };
+    expect(combineItems(plain, { a: bag(0), b: bag(1) }, false, kindOf).result).toEqual(rare('Halberd'));
+    const full = enchanted('Halberd', 'Rare', commonItem('Whetstone'), commonItem('Iron Plate'));
+    const over: Inventory = { ...inv, bag: [full, full] };
+    expect(combineRefusal(over, { a: bag(0), b: bag(1) }, big, kindOf)).toBe('overEnchanted');
+  });
+
+  it('folds the wielded Weapon\'s enchantments into its Mods, each at its own Rarity, and only while wielded', () => {
+    const sword = enchanted('Arming Sword', 'Common', rare('Vital Charm'));
+    const held = holdInventory(f(), { ...startingInventory('Arming Sword'), weapons: [sword] }, tuning);
+    expect(held.maxHp).toBeCloseTo(tuning.fighter.maxHp * 1.3, 9);
+    const away = holdInventory(f(), { ...startingInventory('Arming Sword'), weapons: [commonItem('Halberd'), sword], weapon: 0 }, tuning);
+    expect(away.maxHp).toBeCloseTo(tuning.fighter.maxHp, 9);
+    const goggles = { ...startingInventory('Arming Sword'), weapons: [enchanted('Arming Sword', 'Common', commonItem("Thief's Goggles"))] };
+    expect(inventorySees(tuning, goggles, 'viewCones')).toBe(true);
+    expect(inventorySees(tuning, startingInventory('Arming Sword'), 'viewCones')).toBe(false);
+  });
+
+  it('useCombine reports the Relic put in', () => {
+    const start = holdInventory(f(), { ...startingInventory('Arming Sword'), bag: [commonItem('Halberd'), commonItem('Whetstone')] }, tuning);
+    const used = useCombine(start, { a: bag(0), b: bag(1) }, tuning, false);
+    expect(used.combined).toEqual({ item: commonItem('Halberd'), result: enchanted('Halberd', 'Common', commonItem('Whetstone')), enchant: commonItem('Whetstone') });
   });
 });
 

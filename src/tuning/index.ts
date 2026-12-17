@@ -57,7 +57,7 @@ export { allFootingClips, footingOf, type Footing, type FootingTuning } from './
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
 export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
-export { atLeast, carriedRarity, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
+export { atLeast, carriedRarity, enchantCap, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
 export type { UpgradeSlot, UpgradesTuning, UpgradeTuning, XpRank, XpTuning } from './upgrades';

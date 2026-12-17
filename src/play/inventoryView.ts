@@ -3,13 +3,13 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), the Fighter's resulting numbers, and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, inDuel, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
-import { raiseRarity, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
+import { enchantCap, raiseRarity, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
-import { consumableWords, relicWords, sightWords } from './loot';
+import { consumableWords, enchantedName, relicWords, sightWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
 /** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
@@ -24,8 +24,12 @@ export interface ItemView {
   readonly name: string;
   readonly rarity: Rarity;
   readonly kind: ItemKind;
-  /** The name for a Common item, else `"<name> · <Rarity>"`. */
+  /** The name for a Common item, else `"<name> · <Rarity>"`; an enchanted Weapon's with its word ("Runed Longsword · Rare"). */
   readonly label: string;
+  /** The name the slot shows: `name`, an enchanted Weapon's with its word (`enchantedName`). */
+  readonly shownName: string;
+  /** How many enchantments a Weapon holds (docs/plans/delver.md, "Enchanting Weapons"), its slot's pips; 0 for any other item. */
+  readonly enchants: number;
   /** The item's icon, an inline SVG. */
   readonly icon: string;
   /** The tooltip's lines under the label: what it is (`pickupInfoLines`), then any note (why a Consumable cannot be used now, or how to use it). */
@@ -131,6 +135,13 @@ export function throwableWords(tuning: Pick<TuningData, 'dagger' | 'throwables'>
 
 const labelOf = (name: string, rarity: Rarity): string => (rarity === 'Common' ? name : `${name} · ${rarity}`);
 
+/** An enchantment's tooltip line: the Relic's name and Rarity, then its effects in words, scaled by its own Rarity. */
+function enchantLine(tuning: Pick<TuningData, 'relics' | 'dungeon'>, e: Item): string {
+  const relic = tuning.relics.find((r) => r.name === e.name);
+  const words = relic ? [relicWords(scaleEffects(relic.effects, tuning.dungeon.loot.rarity.multipliers[e.rarity])), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
+  return `✦ ${labelOf(e.name, e.rarity)}${words ? `: ${words}` : ''}`;
+}
+
 /** What an item is and does, for the inventory screen and a pickup's label (`itemInfo`). */
 export interface ItemInfo {
   /** Its kind in words: "Weapon", "Relic", "Consumable" or "Throwable". */
@@ -144,42 +155,46 @@ export interface ItemInfo {
    * while wielded). Empty when it has none.
    */
   readonly words: string;
+  /** A Weapon's enchantments, one line each (`✦ Whetstone · Rare: +15% damage`), then how many more it may take; empty for any other item. */
+  readonly enchants: readonly string[];
 }
 
 /**
  * What the item `name` of `rarity` is and does: `kind` says whether it is a Weapon, a Throwable, or else a Relic or a Consumable (told apart by Tuning
  * Data). Pure and render only.
  */
-export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity): ItemInfo {
+export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity, enchants: readonly Item[] = []): ItemInfo {
   const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
-  const label = labelOf(name, rarity);
+  const label = labelOf(enchantedName(name, enchants.length), rarity);
   // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Rarity damage as a Weapon's.
   if (kind === 'throwable' || (kind !== 'weapon' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
     const t = throwableTuning(tuning, name);
     const damage = rarity === 'Common' ? '' : `+${Math.round((weaponDamage[rarity] - 1) * 100)}% damage (${rarity})`;
-    return { kind: 'Throwable', label, damage: t.damage, words: [throwableWords(tuning, name), damage].filter(Boolean).join(', ') };
+    return { kind: 'Throwable', label, damage: t.damage, words: [throwableWords(tuning, name), damage].filter(Boolean).join(', '), enchants: [] };
   }
   if (kind === 'weapon') {
     const weapon = weaponByName(tuning, name);
     const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, multipliers[rarity]));
     const damage = rarity === 'Common' ? '' : `+${Math.round((weaponDamage[rarity] - 1) * 100)}% damage (${rarity})`;
-    return { kind: 'Weapon', label, damage: weapon.damage, words: [effects, damage].filter(Boolean).join(', ') };
+    const room = enchantCap(rarity) - enchants.length;
+    const lines = [...enchants.map((e) => enchantLine(tuning, e)), ...(room > 0 && enchants.length > 0 ? [`Room for ${room} more enchantment${room === 1 ? '' : 's'}`] : [])];
+    return { kind: 'Weapon', label, damage: weapon.damage, words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
-  if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect) };
+  if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect), enchants: [] };
   const relic = tuning.relics.find((r) => r.name === name);
   const words = relic ? [relicWords(scaleEffects(relic.effects, multipliers[rarity])), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
-  return { kind: 'Relic', label, damage: null, words };
+  return { kind: 'Relic', label, damage: null, words, enchants: [] };
 }
 
 /**
  * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its Rarity when not
  * Common, its kind, a Weapon's base damage), then what it does, when it does anything.
  */
-export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity): string[] {
-  const info = itemInfo(tuning, kind, name, rarity);
+export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity, enchants: readonly Item[] = []): string[] {
+  const info = itemInfo(tuning, kind, name, rarity, enchants);
   const what = [rarity === 'Common' ? info.kind : `${rarity} ${info.kind}`, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
-  return info.words ? [what, info.words] : [what];
+  return [what, ...(info.words ? [info.words] : []), ...info.enchants];
 }
 
 /** A factor as `×1.1` (trailing zeros dropped). */
@@ -194,9 +209,12 @@ export const BELT_KEY_LABELS: readonly string[] = ['3', '4', '5'];
 /** The kind of Item each equipped area takes (the bag: any). */
 const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon', relic: 'relic', throwable: 'throwable', belt: 'consumable', bag: null };
 
-/** The view of `name` of `rarity` as `kind`, its tooltip lines with `notes` after. */
-function itemView(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity, marked: boolean, notes: readonly string[]): ItemView {
-  return { name, rarity, kind, label: labelOf(name, rarity), icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, rarity), ...notes], marked };
+/** The view of `item` as `kind`, its tooltip lines with `notes` after. */
+function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolean, notes: readonly string[]): ItemView {
+  const { name, rarity } = item;
+  const enchants = enchantsOf(item);
+  const shownName = enchantedName(name, enchants.length);
+  return { name, rarity, kind, label: labelOf(shownName, rarity), shownName, enchants: enchants.length, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, rarity, enchants), ...notes], marked };
 }
 
 /**
@@ -212,7 +230,7 @@ export function inventoryView(
   if (!fighter || !inv) return null;
   const sizes = slotSizes(tuning, inv);
   const lock = inventoryLock(fighter, delver);
-  const slots = (kind: SlotArea, held: readonly ({ readonly name: string; readonly rarity: Rarity } | null)[], size: number, caption: (slot: number) => string): SlotView[] =>
+  const slots = (kind: SlotArea, held: readonly (Item | null)[], size: number, caption: (slot: number) => string): SlotView[] =>
     Array.from({ length: size }, (_, slot) => {
       const ref: InventoryRef = { kind, slot };
       const item = held[slot];
@@ -227,12 +245,12 @@ export function inventoryView(
         notes.push(why ? `Cannot use now: ${why}` : key);
       }
       if (kind === 'bag' && k !== 'consumable') notes.push('Carried: drag it to an equipped slot to use it');
-      return { ...base, item: itemView(tuning, k, item.name, item.rarity, kind === 'weapon' && slot === inv.weapon, notes) };
+      return { ...base, item: itemView(tuning, k, item, kind === 'weapon' && slot === inv.weapon, notes) };
     });
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${WIELD_KEY_LABELS[k] ? ` · ${WIELD_KEY_LABELS[k]}` : ''}`);
   const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
-  const daggers = itemView(tuning, 'throwable', THROWING_DAGGERS, 'Common', false, ['Always with you: drag a Throwing Spear or Fuma Shuriken here to swap']);
+  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, rarity: 'Common' }, false, ['Always with you: drag a Throwing Spear or Fuma Shuriken here to swap']);
   const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${BELT_KEY_LABELS[k] ? ` · ${BELT_KEY_LABELS[k]}` : ''}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
@@ -274,11 +292,14 @@ export function canPlace(
 
 /** Each combine refusal (`combineRefusal`) in words, for the Combine slot. */
 const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
-  slot: 'Put two identical items here',
+  slot: 'Put two identical items, or a Weapon and a Relic, here',
   different: 'The two items differ',
   consumable: "Consumables can't be combined",
   equippedWeapon: 'Unequip the Weapon first',
   legendary: 'Already Legendary',
+  overEnchanted: 'Too many enchantments between them',
+  notInBag: 'Put both in the bag to enchant',
+  full: 'The Weapon holds all the enchantments it can',
 };
 
 /**
@@ -303,16 +324,47 @@ export function combineLock(
 
 /**
  * Whether the item in `ref` may be put in a Combine slot, beside the item in `other` (null: the other Combine slot is empty): it holds a Weapon, Relic or
- * Throwable that is not Legendary and not in a Weapon slot, and is identical to the other's (and not the same slot). Not whether the Fighter may act now:
- * the Combine button says that (`combineLock`).
+ * Throwable not in a Weapon slot, and is identical to the other's (and not the same slot) and not Legendary; or (an enchant, docs/plans/delver.md,
+ * "Enchanting Weapons") it is a bag Weapon or Relic and the other a bag item of the other of the two kinds. Not whether the Fighter may act now: the
+ * Combine button says that (`combineLock`).
  */
 export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, ref: InventoryRef, other: InventoryRef | null): boolean {
   const inv = fighter?.inventory;
   const item = inv && itemAt(inv, ref);
-  if (!inv || !item || ref.kind === 'weapon' || item.rarity === 'Legendary' || itemKind(tuning, item.name) === 'consumable') return false;
-  if (!other) return true;
+  if (!inv || !item || ref.kind === 'weapon' || itemKind(tuning, item.name) === 'consumable') return false;
+  const enchanting = ref.kind === 'bag' && ['weapon', 'relic'].includes(itemKind(tuning, item.name));
+  if (!other) return item.rarity !== 'Legendary' || enchanting;
   const twin = itemAt(inv, other);
-  return !(other.kind === ref.kind && other.slot === ref.slot) && twin !== null && twin.name === item.name && twin.rarity === item.rarity;
+  if ((other.kind === ref.kind && other.slot === ref.slot) || twin === null) return false;
+  if (enchanting && other.kind === 'bag' && isEnchant(inv, { a: ref, b: other }, (name) => itemKind(tuning, name))) return true;
+  return item.rarity !== 'Legendary' && twin.name === item.name && twin.rarity === item.rarity;
+}
+
+/** What the Combine button makes of `combine`'s two items: its verb, the made Item's label, and the chance in whole percent that both are lost. */
+export interface CombineOutcome {
+  readonly verb: 'Combine' | 'Enchant';
+  readonly label: string;
+  readonly fail: number;
+}
+
+/**
+ * What combining the items in `combine`'s slots would make (`combineItems`), with no check of whether it may (`combineLock`): an enchant
+ * (`isEnchant`) names the Weapon with one more enchantment and `enchantFail`; else the item a Rarity higher, its enchantments kept, and `combineFail`.
+ * Null when a slot is empty. Pure.
+ */
+export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
+  const inv = fighter?.inventory;
+  const x = inv && itemAt(inv, combine.a);
+  const y = inv && itemAt(inv, combine.b);
+  if (!inv || !x || !y) return null;
+  const { combineFail, enchantFail } = tuning.dungeon.loot.rarity;
+  const kindOf = (name: string): ItemKind => itemKind(tuning, name);
+  if (isEnchant(inv, combine, kindOf)) {
+    const weapon = kindOf(x.name) === 'weapon' ? x : y;
+    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.rarity), fail: enchantFail };
+  }
+  const count = enchantsOf(x).length + enchantsOf(y).length;
+  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), raiseRarity(x.rarity, 1)), fail: combineFail };
 }
 
 /** The Rarity a combine of two `rarity` Items makes. */
@@ -449,7 +501,7 @@ const actionKey = (a: ActionView | null): string => (a ? `${a.label}|${a.availab
  */
 export function inventoryViewKey(view: InventoryView | null): string {
   if (!view) return 'none';
-  const slot = (s: SlotView) => (s.item ? `${s.item.name}|${s.item.rarity}|${s.item.marked ? 1 : 0}|${s.item.lines.join('/')}` : '_');
+  const slot = (s: SlotView) => (s.item ? `${s.item.name}|${s.item.rarity}|${s.item.enchants}|${s.item.marked ? 1 : 0}|${s.item.lines.join('/')}` : '_');
   const all = [...view.weapons, ...view.relics, view.throwable, ...view.belt, ...view.bag];
   return [view.lock ?? '', view.numbers.map((n) => `${n.label}=${n.value}`).join(), all.map(slot).join()].join('\n');
 }

@@ -28,6 +28,7 @@ export const DAMAGE_NUMBERS_CSS = `
 .damage-number.forge.failed { color: #b0a8c0; }
 .damage-number.forge.rarity-rare { color: var(--rarity-rare); }
 .damage-number.forge.rarity-legendary { color: var(--rarity-legendary); }
+.damage-number.forge.enchanted { color: #c79bff; }
 `;
 
 export interface DamageNumber {
@@ -71,7 +72,7 @@ const FORGE_HEIGHT = 2;
 export function forgeFloatsFor(events: readonly MatchEvent[]): { readonly point: Point; readonly text: string; readonly className: string }[] {
   return events.flatMap((e) =>
     e.type === 'ItemCombined'
-      ? [{ point: { x: e.at.x, y: e.at.y + FORGE_HEIGHT, z: e.at.z }, text: e.result ? `${e.result.rarity}!` : 'Shattered', className: e.result ? `damage-number forge ${rarityClass(e.result.rarity)}` : 'damage-number forge failed' }]
+      ? [{ point: { x: e.at.x, y: e.at.y + FORGE_HEIGHT, z: e.at.z }, text: e.result ? (e.enchant ? 'Enchanted!' : `${e.result.rarity}!`) : 'Shattered', className: e.result ? (e.enchant ? 'damage-number forge enchanted' : `damage-number forge ${rarityClass(e.result.rarity)}`) : 'damage-number forge failed' }]
       : [],
   );
 }

@@ -9,7 +9,7 @@ import { atLeast, type Rarity, type RarityTuning, type TuningData } from '../tun
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
-import { addItem, canChangeInventory, commonItem, holdInventory, slotSizes, type Dropped } from './inventory';
+import { addItem, canChangeInventory, commonItem, holdInventory, slotSizes, withEnchants, type Dropped, type Item } from './inventory';
 import type { MatchConfig } from './match';
 import type { FighterState } from './state';
 
@@ -41,7 +41,7 @@ export interface Pickup extends Dropped {
 export const PICKUP_RADIUS = 0.5;
 
 /** `runPick` salts of a pickup's item. */
-const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, rarity: 73 } as const;
+const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, rarity: 73, enchanted: 74, enchant: 75, enchantRarity: 76 } as const;
 
 /** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set its Rarity odds (`rollRarity`). */
 export interface LootSource {
@@ -100,7 +100,26 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
   const fresh = names.filter((n) => !avoid.some((a) => a.kind === kind && a.item.name === n));
   const from = fresh.length > 0 ? fresh : names;
   const name = from[runPick(seed, floor, slot, SALT[kind], from.length)]!;
-  return { kind, item: kind === 'consumable' ? commonItem(name) : { name, rarity: rollRarity(tuning.dungeon.loot.rarity, seed, floor, slot, source) } };
+  if (kind === 'consumable') return { kind, item: commonItem(name) };
+  const item: Item = { name, rarity: rollRarity(tuning.dungeon.loot.rarity, seed, floor, slot, source) };
+  return { kind, item: kind === 'weapon' ? withLootEnchant(tuning, seed, floor, slot, source, item) : item };
+}
+
+/**
+ * A dropped Weapon `item`, enchanted with one Relic by chance (docs/plans/delver.md, "Enchanting Weapons"): `dungeon.loot.rarity.enchanted` of its source's
+ * tier (the last row past them; twice that for a Boss or a Pedestal, at most 100) in whole percent, drawn by `runPick` (salt 74); the Relic picked evenly from
+ * every Relic (salt 75), at a Rarity rolled as a drop of the same source (`rollRarity`, on the slot moved by `SALT.enchantRarity` so it is its own draw).
+ * Unchanged when the roll misses, the table is empty or there are no Relics. Pure.
+ */
+function withLootEnchant(tuning: TuningData, seed: number, floor: number, slot: number, source: LootSource, item: Item): Item {
+  const { enchanted } = tuning.dungeon.loot.rarity;
+  if (enchanted.length === 0 || tuning.relics.length === 0) return item;
+  const base = enchanted[Math.min(enchanted.length - 1, source.tier - 1)]!;
+  const chance = Math.min(100, source.rank === 'Boss' || source.rank === 'Pedestal' ? base * 2 : base);
+  if (runPick(seed, floor, slot, SALT.enchanted, 100) >= chance) return item;
+  const relic = tuning.relics[runPick(seed, floor, slot, SALT.enchant, tuning.relics.length)]!;
+  const rarity = rollRarity(tuning.dungeon.loot.rarity, seed, floor, slot + SALT.enchantRarity * 0x1_0000, source);
+  return withEnchants(item, [{ name: relic.name, rarity }]);
 }
 
 /** A shared pickup for an item a Fighter dropped, at its feet, with id `id` (the next free one): the drop seam's work (`placeDrop`). */

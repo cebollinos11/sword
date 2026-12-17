@@ -1,3 +1,4 @@
+import { itemName } from './loot';
 import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
@@ -302,7 +303,7 @@ export function beltItems(match: MatchState, tuning: TuningData, me: number): Be
   const size = slotSizes(tuning, inv).belt;
   const out: BeltItem[] = [];
   inv.belt.slice(0, size).forEach((it, k) => {
-    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: it.name, rarity: it.rarity, icon: itemIcon(tuning, it.name) });
+    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: itemName(it), rarity: it.rarity, icon: itemIcon(tuning, it.name) });
   });
   return out;
 }
@@ -532,12 +533,13 @@ export class Hud {
   /** The results screen's builds: per Player the Weapon wielded and the Relics equipped (icon and name), the Relics carried smaller. */
   private buildRows(builds: readonly RunBuild[]): HTMLElement[] {
     const tuning = this.matchTuning ?? this.tuning;
-    const item = (svg: string, { name, rarity }: Item, small = false) => {
+    const item = (svg: string, it: Item, small = false) => {
+      const { rarity } = it;
       const el = document.createElement('span');
       el.className = `hud-build-item${small ? ' carried' : ''} ${rarityClass(rarity)}`.trim();
       const icon = document.createElement('i');
       icon.innerHTML = svg;
-      el.append(icon, name);
+      el.append(icon, itemName(it));
       return el;
     };
     const relic = (it: Item, small = false) => item(itemIcon(tuning, it.name), it, small);
@@ -759,12 +761,12 @@ export class Hud {
       const at = mark && view.project!(mark.at);
       tag.hidden = !at;
       if (!mark || !at) return;
-      const key = `${mark.kind}|${mark.text}|${mark.rarity}`;
+      const key = `${mark.kind}|${mark.text}|${mark.rarity}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.rarity}`).join(',')}`;
       if (slot.key !== key) {
         slot.key = key;
-        slot.name.textContent = mark.text;
+        slot.name.textContent = itemName({ name: mark.text, enchants: mark.enchants });
         slot.info.replaceChildren(
-          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.rarity).map((line) => {
+          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.rarity, mark.enchants).map((line) => {
             const el = document.createElement('div');
             el.textContent = line;
             return el;

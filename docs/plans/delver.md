@@ -3706,7 +3706,7 @@ The user asked to extend combining: a Weapon and a Relic combined make the Weapo
 - Every Relic may enchant, ones with a downside (Glass Cannon) and the render-only Thief's Goggles (`sees` holds while the Weapon is wielded) included.
 - Both items must be in the bag: a failed enchant loses the Weapon, so a Weapon slot's Weapon is never risked, and a Fighter always keeps one to wield. The Relic must be in the bag too (the same rule for both).
 - Failure: a fixed chance (`dungeon.loot.rarity.enchantFail`, whole percent, **25**) loses **both**, as a failed combine does (which stays 10).
-- Two copies of one Weapon at one Rarity still combine a Rarity higher; the new Weapon keeps **both** sets of enchantments, within the new Rarity's cap (see "Open" below).
+- Two copies of one Weapon at one Rarity still combine a Rarity higher; the new Weapon keeps **both** sets of enchantments, within the new Rarity's cap (see "Defaults" below).
 - Enchanted Weapons are also rare loot: some drops come already enchanted.
 
 **Item**: `Item { name, rarity, enchants? }`, `enchants` a list of Relic Items (name and Rarity), in the order added; absent when none, so every existing Item, hash and message is as it was. Two Weapons combine for Rarity only by name and Rarity; their enchantments need not match.
@@ -3719,7 +3719,20 @@ The user asked to extend combining: a Weapon and a Relic combined make the Weapo
 
 **The screen**: the existing two Combine slots. A bag Weapon and a bag Relic staged there make the button read "Enchant → Enchanted Longsword", greyed with the Simulation's reason (full, not in the bag, ...), and the line under it gives the 25% risk. The `combine` Intent is reused (`{ a, b }`); the Simulation tells a Rarity combine from an enchant by the two items' kinds. `ItemCombined` carries the result as now (null: failed); the float reads "Enchanted!" or "Shattered".
 
-**Open (defaults proposed, to confirm)**:
-- The cap on a Rarity combine: two full Legendaries cannot combine anyway; two full Commons (1 + 1) fit a Rare's 2; two full Rares (2 + 2 = 4) exceed a Legendary's 3. Proposed: refuse that combine (`overEnchanted`) rather than lose one.
-- Loot odds: proposed `dungeon.loot.enchanted`, per tier, the whole-percent chance a dropped Weapon comes with one enchantment (a Relic picked by the loot weights, at the drop's tier Rarity): [0, 5, 12], and a Boss's or Treasure pedestal's Weapon twice that. Never more than one from loot.
-- `PROTOCOL_VERSION` rises: `Item` on the wire gains `enchants`.
+**Defaults** (proposed, then accepted by the user):
+- The cap on a Rarity combine: two full Commons (1 + 1) fit a Rare's 2; two full Rares (2 + 2 = 4) would exceed a Legendary's 3, so that combine is refused (`overEnchanted`) rather than losing one.
+- Loot: `dungeon.loot.rarity.enchanted`, per tier, the whole-percent chance a dropped Weapon comes with one enchantment: [0, 5, 12], and twice that for a Boss's or a Treasure pedestal's Weapon. The Relic is picked evenly from every Relic, its Rarity rolled as a drop of the same source. Never more than one from loot.
+- `PROTOCOL_VERSION` 55: `Item` on the wire gains `enchants`.
+
+### Result
+Done 2026-12-17.
+- **Item** (`src/sim/inventory.ts`): `enchants?`, with `enchantsOf` and `withEnchants`; `enchantCap` (`src/tuning/rarity.ts`) is the Rarity's index plus one.
+- **Rules**: `isEnchant` tells an enchant (a Weapon and a Relic, either way round) from a combine of twins. `combineRefusal` adds `notInBag`, `full` and `overEnchanted`. `combineItems` (now given `kindOf`) puts the Relic, at its own Rarity, last in the Weapon's `enchants`, in the Weapon's slot; a Rarity combine keeps both Weapons' enchantments. `stepDelver` rolls `enchantFail` (25) for an enchant and `combineFail` (10) otherwise, with the same pick.
+- **Mods**: `inventoryMods` folds the wielded Weapon's enchantments after its `loot.effects`, each scaled by its own Rarity; `inventorySees` reads them too (Thief's Goggles in a Weapon shows the view cones while it is wielded).
+- **Loot** (`src/sim/pickups.ts`): `withLootEnchant` (salts 74, 75, 76), only on a Weapon drop, so the first tier's loot (0%) and every other kind's are drawn as before.
+- **Tuning Data**: `dungeon.loot.rarity.enchantFail` 25 and `enchanted` [0, 5, 12] (`data/dungeon.json`; absent in a file: 0 and none).
+- **Wire**: `item` validates `enchants` (1 to `enchantCap` Relic Items of name and Rarity only, none enchanted itself); `PROTOCOL_VERSION` 55.
+- **Event**: `ItemCombined.enchant`, the Relic put in; the float reads "Enchanted!" (violet), or "Shattered".
+- **Screen** (`src/play/inventoryView.ts`, `inventoryScreen.ts`): `canStageCombine` takes a bag Weapon beside a bag Relic; `combineOutcome` names the button ("Enchant → Runed Halberd · Rare") and the risk under it. A slot shows the enchanted name (`enchantedName`, `src/play/loot.ts`: Enchanted, Runed, Mythic) and a ✦ pip per enchantment. The tooltip and the pickup label list each enchantment ("✦ Whetstone · Rare: +15% damage") and the room left. The HUD's results Build reads the enchanted name.
+- **World** (`src/render/enchantGlow.ts`): on a wielded enchanted Weapon, the steel's emissive moves a quarter of the way to violet per enchantment on top of its Rarity tint, and 10 motes per enchantment stream up round the blade, bigger and brighter with more (one `THREE.Points` per Fighter, hidden while the view fades). Checked by eye on a throwaway page at one and three enchantments.
+- Tests: `inventory.test.ts`, `weaponLoot.test.ts`, `dungeon.test.ts`, `delverMessages.test.ts`, `inventoryView.test.ts`, `enchantGlow.test.ts`.

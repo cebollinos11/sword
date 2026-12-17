@@ -18,7 +18,7 @@
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget } from '../sim';
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
-import { canPlace, canStageCombine, combinedRarity, combineLock, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlace, canStageCombine, combineLock, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { cursor } from './cursors';
 
 /** How far (px) the mouse moves with its button down before a press becomes a drag. */
@@ -58,6 +58,7 @@ export const INVENTORY_CSS = `
 .inv-slot .inv-icon { width: 2.4rem; height: 2.4rem; pointer-events: none; }
 .inv-slot .inv-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.05; pointer-events: none; }
 .inv-slot.placeholder .inv-icon, .inv-slot.placeholder .inv-name { opacity: 0.4; }
+.inv-slot .inv-enchants { position: absolute; top: 0.15rem; right: 0.3rem; font-size: 0.8rem; letter-spacing: 0.05rem; color: #c79bff; text-shadow: 0 0 0.3rem #9a5cff; pointer-events: none; }
 .inv-bins { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .inv-bin { box-sizing: border-box; flex: 1; height: 3.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; border: calc(var(--px) * 2) dashed var(--line); font-size: 1.15rem; opacity: 0.75; user-select: none; }
 .inv-bin small { font-size: 0.95rem; opacity: 0.8; }
@@ -330,7 +331,7 @@ export class InventoryScreen {
     }
     // An item put in a Combine slot stays in its own slot, marked.
     for (const ref of this.staged) if (ref) body.querySelector(`.inv-slot[data-kind="${ref.kind}"][data-slot="${ref.slot}"]`)?.classList.add('staged');
-    const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
+    const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items, or a bag Weapon and a bag Relic, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, numbers, help];
   }
 
@@ -356,7 +357,9 @@ export class InventoryScreen {
       }
       const icon = el('span', 'inv-icon');
       icon.innerHTML = shown.icon;
-      slot.append(icon, el('span', `inv-name ${rarityClass(shown.rarity)}`.trim(), shown.name));
+      slot.append(icon, el('span', `inv-name ${rarityClass(shown.rarity)}`.trim(), shown.shownName));
+      // An enchanted Weapon's pips, one per enchantment (docs/plans/delver.md, "Enchanting Weapons").
+      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', '✦'.repeat(shown.enchants)));
     }
     if (!caption) return slot;
     const cell = el('div', 'inv-cell');
@@ -526,13 +529,13 @@ export class InventoryScreen {
     });
     const [a, b] = this.staged;
     const side = el('div', 'inv-combine-side');
-    const go = el('button', 'inv-combine-go', 'Combine');
+    const outcome = a && b && this.last ? combineOutcome(this.last.fighter, this.last.tuning, { a, b }) : null;
+    const go = el('button', 'inv-combine-go', outcome?.verb ?? 'Combine');
     go.type = 'button';
-    const item = a ? this.items.get(refKey(a)) : undefined;
-    const lock = a && b && this.last ? combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) : 'Put two identical items here';
+    const lock = a && b && this.last ? combineLock(this.last.fighter, this.last.tuning, this.last.delver, { a, b }) : 'Put two identical items, or a Weapon and a Relic, here';
     go.disabled = lock !== null;
-    if (item && lock === null) go.textContent = `Combine → ${item.name} · ${combinedRarity(item.rarity)}`;
-    const fail = this.last?.tuning.dungeon.loot.rarity.combineFail ?? 0;
+    if (outcome && lock === null) go.textContent = `${outcome.verb} → ${outcome.label}`;
+    const fail = outcome?.fail ?? 0;
     const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}`, lock ?? (fail > 0 ? `${fail}% chance both are lost` : ''));
     side.append(go, why);
     box.append(slots[0]!, el('span', 'inv-plus', '+'), slots[1]!, side);

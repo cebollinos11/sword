@@ -7,6 +7,7 @@ import { closeCameraFade } from './closeCamera';
 import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
+import { wieldedEnchants } from './enchantGlow';
 import { PickupMarks } from './pickupMarks';
 import type { PickupView } from './pickupView';
 import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighterView';
@@ -367,6 +368,7 @@ export class Renderer {
       slot.view.setBlood(this.impacts.blades.marksOf(i));
       slot.view.setWounds(this.impacts.bodies.marksOf(i));
       slot.view.setRarity(wieldedRarity(f));
+      slot.view.setEnchants(wieldedEnchants(f), now / 1000);
       slot.view.update(pose, weaponByName(sizedTuning(this.tuning, f.size), f.weapon), f.size, pose.pieces);
       slot.view.setStrike(this.impacts.strikes.lookOf(i, tick, now / 1000));
     });

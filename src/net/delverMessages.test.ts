@@ -34,8 +34,8 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 }
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 54', () => {
-    expect(PROTOCOL_VERSION).toBe(54);
+  it('is protocol 55', () => {
+    expect(PROTOCOL_VERSION).toBe(55);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -206,6 +206,25 @@ describe('Peer message validation: a Delver Run', () => {
       lay([], null),
     ]) {
       expect(parseNetMessage(resync(bad, ai)), JSON.stringify([bad.delver!.wiped, bad.duel.delver!.pickups, bad.delver!.pickups])).toBeNull();
+    }
+  });
+
+  it('carries an enchanted Weapon pickup (docs/plans/delver.md, "Enchanting Weapons"), and refuses malformed enchantments', () => {
+    const { state, ai } = delverResync(10);
+    const run = state.delver!;
+    const at = { x: 1, y: 0, z: 2 };
+    const weapon = (item: object) => ({ id: 0, owner: null, kind: 'weapon', item, at, taken: false });
+    const lay = (item: object): MatchState => {
+      const pickups = [weapon(item)];
+      return { ...state, delver: { ...run, pickups }, duel: { ...state.duel, delver: { ...state.duel.delver!, pickups } } } as unknown as MatchState;
+    };
+    const whetstone = { name: 'Whetstone', rarity: 'Rare' };
+    for (const good of [lay({ name: 'Halberd', rarity: 'Common', enchants: [whetstone] }), lay({ name: 'Halberd', rarity: 'Legendary', enchants: [whetstone, whetstone, whetstone] })]) {
+      const message = resync(good, ai);
+      expect(parseNetMessage(message)).toEqual(message);
+    }
+    for (const enchants of [[], [whetstone, whetstone], 'Whetstone', [{ name: 'Whetstone', rarity: 'Mythic' }], [{ ...whetstone, enchants: [whetstone] }]]) {
+      expect(parseNetMessage(resync(lay({ name: 'Halberd', rarity: 'Common', enchants }), ai)), JSON.stringify(enchants)).toBeNull();
     }
   });
 
