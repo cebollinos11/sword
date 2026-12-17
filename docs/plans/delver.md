@@ -3706,7 +3706,7 @@ The user asked to extend combining: a Weapon and a Relic combined make the Weapo
 - Every Relic may enchant, ones with a downside (Glass Cannon) and the render-only Thief's Goggles (`sees` holds while the Weapon is wielded) included.
 - Both items must be in the bag: a failed enchant loses the Weapon, so a Weapon slot's Weapon is never risked, and a Fighter always keeps one to wield. The Relic must be in the bag too (the same rule for both).
 - Failure: a fixed chance (`dungeon.loot.rarity.enchantFail`, whole percent, **25**) loses **both**, as a failed combine does (which stays 10).
-- Two copies of one Weapon at one Rarity still combine a Rarity higher; the new Weapon keeps **both** sets of enchantments (it always fits: n + m ≤ 2 × cap(r) ≥ cap(r + 1) for these caps... see "Open" below).
+- Two copies of one Weapon at one Rarity still combine a Rarity higher; the new Weapon keeps **both** sets of enchantments, within the new Rarity's cap (see "Open" below).
 - Enchanted Weapons are also rare loot: some drops come already enchanted.
 
 **Item**: `Item { name, rarity, enchants? }`, `enchants` a list of Relic Items (name and Rarity), in the order added; absent when none, so every existing Item, hash and message is as it was. Two Weapons combine for Rarity only by name and Rarity; their enchantments need not match.
