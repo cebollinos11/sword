@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), the Fighter's resulting numbers, and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -145,7 +145,7 @@ function enchantLine(tuning: Pick<TuningData, 'relics' | 'dungeon'>, e: Item): s
 /** What an item is and does, for the inventory screen and a pickup's label (`itemInfo`). */
 export interface ItemInfo {
   /** Its kind in words: "Weapon", "Relic", "Consumable" or "Throwable". */
-  readonly kind: 'Weapon' | 'Relic' | 'Consumable' | 'Throwable';
+  readonly kind: 'Weapon' | 'Relic' | 'Consumable' | 'Throwable' | 'Key';
   /** The name for a Common item, else `"<name> · <Rarity>"`. */
   readonly label: string;
   /** A Weapon's or a Throwable's base damage (`damage`, before its Rarity); null for a Relic or Consumable. */
@@ -166,6 +166,8 @@ export interface ItemInfo {
 export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity, enchants: readonly Item[] = []): ItemInfo {
   const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
   const label = labelOf(enchantedName(name, enchants.length), rarity);
+  // A Key (docs/plans/keys.md): what it unlocks.
+  if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, words: name === EXIT_KEY ? 'Unlocks the Stairs past a beaten Boss' : "Opens a Prisoner Hall's cage", enchants: [] };
   // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Rarity damage as a Weapon's.
   if (kind === 'throwable' || (kind !== 'weapon' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
     const t = throwableTuning(tuning, name);
@@ -292,7 +294,7 @@ export function canPlace(
 
 /** Each Slot area's name in a sentence. */
 const AREA_WORDS: Readonly<Record<InventoryRef['kind'], string>> = { weapon: 'Weapon slot', relic: 'Relic slot', throwable: 'Throwable slot', belt: 'belt', bag: 'bag' };
-const KIND_WORDS: Readonly<Record<ItemKind, string>> = { weapon: 'A Weapon', relic: 'A Relic', consumable: 'A Consumable', throwable: 'A Throwable' };
+const KIND_WORDS: Readonly<Record<ItemKind, string>> = { weapon: 'A Weapon', relic: 'A Relic', consumable: 'A Consumable', throwable: 'A Throwable', key: 'A Key' };
 
 /**
  * Why `canPlace` would refuse `place`, in a short sentence, or null when it would not. The same checks, in the order a player would clear them: the
@@ -316,6 +318,7 @@ export function placeRefusal(
   if (placeItem(inv, place, slotSizes(tuning, inv), kindOf) !== null) return null;
   const item = itemAt(inv, place.from);
   if (!item) return null;
+  if (place.to === 'destroy' && kindOf(item.name) === 'key') return COMBINE_WORDS.key.replace('combined', 'destroyed');
   if (typeof place.to === 'string') return 'Keep one Weapon equipped';
   const target = place.to;
   if (!fits(target.kind, kindOf(item.name))) return `${KIND_WORDS[kindOf(item.name)]} doesn't fit the ${AREA_WORDS[target.kind]}`;
@@ -336,6 +339,7 @@ export function stageRefusal(fighter: FighterState | undefined, tuning: Pick<Tun
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   if (ref.kind === 'weapon') return "An equipped Weapon can't be combined: move it to the bag first";
   if (kindOf(item.name) === 'consumable') return COMBINE_WORDS.consumable;
+  if (kindOf(item.name) === 'key') return COMBINE_WORDS.key;
   const twin = other && itemAt(inv, other);
   if (other && twin && isEnchant(inv, { a: ref, b: other }, kindOf)) return COMBINE_WORDS.notInBag;
   if (!other) return COMBINE_WORDS.legendary;
@@ -353,6 +357,7 @@ const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
   overEnchanted: 'Too many enchantments between them',
   notInBag: 'Put the Weapon in the bag to enchant',
   full: 'The Weapon holds all the enchantments it can',
+  key: "Keys can't be combined",
 };
 
 /**
@@ -384,7 +389,7 @@ export function combineLock(
 export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, ref: InventoryRef, other: InventoryRef | null): boolean {
   const inv = fighter?.inventory;
   const item = inv && itemAt(inv, ref);
-  if (!inv || !item || ref.kind === 'weapon' || itemKind(tuning, item.name) === 'consumable') return false;
+  if (!inv || !item || ref.kind === 'weapon' || itemKind(tuning, item.name) === 'consumable' || itemKind(tuning, item.name) === 'key') return false;
   const enchanting = (ref.kind === 'bag' && ['weapon', 'relic'].includes(itemKind(tuning, item.name))) || (ref.kind === 'relic' && itemKind(tuning, item.name) === 'relic');
   if (!other) return item.rarity !== 'Legendary' || enchanting;
   const twin = itemAt(inv, other);

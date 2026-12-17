@@ -273,7 +273,7 @@ export interface WarbandWipedEvent {
   readonly at: PickupAt;
 }
 
-/** A Delver Run's party wiped the Boss Warband of Floor `floor`: the gate is open, and unless it was the last tier's, the party is healed and the fallen revived. */
+/** A Delver Run's party wiped the Boss Warband of Floor `floor`: it dropped the Exit Key (docs/plans/keys.md), which unlocks the gate. */
 export interface BossBeatenEvent {
   readonly type: 'BossBeaten';
   readonly floor: number;
@@ -314,6 +314,17 @@ export interface PrisonerKeptEvent {
   readonly at: PickupAt;
 }
 
+/**
+ * Fighter `fighter` of a Delver Run's party spent Key `key` (docs/plans/keys.md) standing at `at`: the Exit Key unlocked the Stairs (the party healed and the
+ * fallen revived, as `Rested` and `Revived` follow), or the Cell Key opened the cage (`PrisonerFreed` or `PrisonerKept` follows).
+ */
+export interface KeyUsedEvent {
+  readonly type: 'KeyUsed';
+  readonly fighter: number;
+  readonly key: string;
+  readonly at: PickupAt;
+}
+
 /** Match-level events of one Match Tick. Duel events stay on `duel.events`. */
 export type MatchEvent =
   | DuelStartEvent
@@ -333,6 +344,7 @@ export type MatchEvent =
   | BossBeatenEvent
   | PrisonerFreedEvent
   | PrisonerKeptEvent
+  | KeyUsedEvent
   | RoutEvent
   | BattleEndEvent;
 

@@ -88,6 +88,8 @@ export function itemSound(kind: ItemKind, icon?: string): ItemSound {
       return 'metal';
     case 'relic':
       return 'gem';
+    case 'key':
+      return 'metal';
     case 'consumable':
       return icon === 'potion' ? 'potion' : icon === 'map' ? 'page' : 'gem';
   }

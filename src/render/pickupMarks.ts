@@ -24,6 +24,18 @@ const RING_INNER = 0.3;
 const RING_OUTER = 0.45;
 const RING_LIFT = 0.02;
 const RING_OPACITY = 0.8;
+/** A Key's glow (docs/plans/keys.md): its ring's and light's colour, whatever its Rarity, and the beam of light it stands in: its height (m), its radius at the foot and the top (m), its opacity, which pulses by BEAM_PULSE either way every BEAM_PERIOD seconds. */
+export const KEY_COLOUR = 0xffd36a;
+const BEAM_HEIGHT = 6;
+const BEAM_FOOT = 0.18;
+const BEAM_TOP = 0.32;
+const BEAM_OPACITY = 0.32;
+const BEAM_PULSE = 0.12;
+const BEAM_PERIOD = 1.6;
+
+/** The colour pickup `v` glows in: a Key's `KEY_COLOUR`, else its Rarity's when not Common; null when it does not glow. */
+export const glowColour = (v: Pick<PickupView, 'glow' | 'key'>): number | null => (v.key ? KEY_COLOUR : v.glow === null ? null : RARITY_COLOUR[v.glow]);
+
 /** The fixed pool of lights the nearest glowing pickups share (never more or fewer in the scene: no shader recompiles), and each one's intensity and reach (m). */
 export const GLOW_LIGHTS = 4;
 const GLOW_INTENSITY = 6;
@@ -39,6 +51,8 @@ interface Slot {
   readonly shine: THREE.Sprite;
   /** The flat ring under a glowing pickup, in its own material (its colour is the Rarity's). */
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  /** A Key's beam of light, seen only on a Key. */
+  readonly beam: THREE.Mesh;
 }
 
 /** The height (m) over its ground at which view `v`'s icon floats, before its bob: over its crate, pedestal or base. */
@@ -73,6 +87,8 @@ export class PickupMarks {
   private readonly baseMaterial = new THREE.MeshLambertMaterial({ color: BASE_COLOR, flatShading: true });
   private readonly spriteMaterials: THREE.SpriteMaterial[] = [];
   private readonly ringGeometry = new THREE.RingGeometry(RING_INNER, RING_OUTER, 32).rotateX(-Math.PI / 2);
+  private readonly beamGeometry = new THREE.CylinderGeometry(BEAM_TOP, BEAM_FOOT, BEAM_HEIGHT, 16, 1, true);
+  private readonly beamMaterial = new THREE.MeshBasicMaterial({ color: KEY_COLOUR, transparent: true, opacity: BEAM_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private readonly lights = Array.from({ length: GLOW_LIGHTS }, () => new THREE.PointLight(0xffffff, 0, GLOW_DISTANCE));
   private readonly slots: Slot[] = [];
   private time = 0;
@@ -93,8 +109,10 @@ export class PickupMarks {
       const v = shown[i];
       slot.root.visible = v !== undefined;
       slot.ring.visible = false;
+      slot.beam.visible = false;
       if (!v) return;
-      const glow = v.glow === null ? null : RARITY_COLOUR[v.glow];
+      const glow = glowColour(v);
+      if (v.key) slot.beam.visible = true;
       if (glow !== null) {
         slot.ring.visible = true;
         slot.ring.material.color.setHex(glow);
@@ -118,16 +136,19 @@ export class PickupMarks {
       slot.shine.material.opacity = shine;
       slot.shine.scale.setScalar(ICON_SIZE * (1 + (SHINE_SCALE - 1) * shine));
       slot.ring.position.y = floor + RING_LIFT;
+      slot.beam.position.y = floor + BEAM_HEIGHT / 2;
     });
+    this.beamMaterial.opacity = BEAM_OPACITY + BEAM_PULSE * Math.sin((this.time / BEAM_PERIOD) * 2 * Math.PI);
     this.lightUp(shown);
   }
 
   /** Give the pool's lights to the nearest glowing pickups, in their Rarity colours; the rest go dark. */
   private lightUp(shown: readonly PickupView[]): void {
-    const glowing = shown.filter((v) => v.glow !== null).sort((a, b) => a.distance - b.distance);
+    // A Key first, so it is always lit; then the nearest.
+    const glowing = shown.filter((v) => glowColour(v) !== null).sort((a, b) => Number(b.key ?? false) - Number(a.key ?? false) || a.distance - b.distance);
     this.lights.forEach((light, i) => {
       const v = glowing[i];
-      const colour = v?.glow ? RARITY_COLOUR[v.glow] : null;
+      const colour = v ? glowColour(v) : null;
       light.intensity = colour === null ? 0 : GLOW_INTENSITY;
       if (!v || colour === null) return;
       light.color.setHex(colour);
@@ -157,9 +178,12 @@ export class PickupMarks {
     shine.scale.setScalar(ICON_SIZE);
     shine.renderOrder = 3;
     shine.visible = false;
-    root.add(pedestal, base, sprite, ring, shine);
+    const beam = new THREE.Mesh(this.beamGeometry, this.beamMaterial);
+    beam.renderOrder = 3;
+    beam.visible = false;
+    root.add(pedestal, base, sprite, ring, shine, beam);
     this.root.add(root);
-    return { root, pedestal, base, sprite, shine, ring };
+    return { root, pedestal, base, sprite, shine, ring, beam };
   }
 
   /** Free what the marks made. */
@@ -169,6 +193,8 @@ export class PickupMarks {
     this.pedestalMaterial.dispose();
     this.baseMaterial.dispose();
     this.ringGeometry.dispose();
+    this.beamGeometry.dispose();
+    this.beamMaterial.dispose();
     for (const slot of this.slots) slot.ring.material.dispose();
     for (const light of this.lights) light.dispose();
     for (const m of this.spriteMaterials) m.dispose();

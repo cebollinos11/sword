@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { companionSlot, inDuel, runSeed, secondsToTicks, type FighterState, type MatchEvent, type MatchState } from '../sim';
+import { CELL_KEY, commonItem, companionSlot, IDLE_INTENT, inDuel, runSeed, secondsToTicks, type FighterState, type MatchEvent, type MatchState } from '../sim';
 import { killerOf } from '../sim/battle';
 import { delverFloor, floorOf, onlyPrisoner, prisonerWarband } from '../sim/delver';
 import { controllerIntents } from './controller';
@@ -10,7 +10,7 @@ import { gauntlet, gauntletControllers, immortalStep, partyLineup } from './test
 /**
  * The Companion in a whole autopilot Run (docs/plans/prisoner.md, Stage 4): the Player on the Delver pilot with one Hard ally, every Floor rolled
  * for a Prisoner Hall (`onlyPrisoner`), on a Run seed whose Floor 2 has one (`CAGE_SEED`). The pilot never walks to a side Hall, so on Floor 2's first Tick the
- * cage's guard Warband is wiped by hand: the cage opens far from the party, and the Companion's Ally AI must walk to it, follow it to every Stairs
+ * cage is opened by hand (the Player at its exit with a Cell Key for one Tick, then back where it stood: docs/plans/keys.md) and its guard Warband wiped: the cage opens far from the party, and the Companion's Ally AI must walk to it, follow it to every Stairs
  * and fight beside it down to Floor 9. No blow kills the living party (`immortalStep`) so the Run reaches the end on the shipped Tuning; lava still
  * can, so where the Player fell the Companion is measured at the Stairs to the party Fighter it came down with; where the Companion itself fell in
  * lava (a fair death: an enemy Kicks toward it on purpose), it is followed only up to that Floor. Prints each Floor's numbers.
@@ -38,13 +38,26 @@ function seedWithCage(): string {
   }
 }
 
-/** `m` with Floor 2's cage guard Warband wiped (each of its Soldiers dead), so the cage opens on the next Tick. */
+/** `m` with Floor 2's cage guard Warband wiped (each of its Soldiers dead): the cage open already, it drops no Cell Key. */
 function wipeCageGuard(m: MatchState): MatchState {
   const crowd = m.duel.crowd!;
   const q = prisonerWarband(floorOf(tuning, m.duel.arena)!.plan, crowd);
   expect(q).toBeGreaterThanOrEqual(0);
   const guard = (i: number) => crowd.squad[i] === q;
   return { ...m, duel: { ...m.duel, crowd: { ...crowd, alive: crowd.alive.map((a, i) => (guard(i) ? 0 : a)), hp: crowd.hp.map((h, i) => (guard(i) ? 0 : h)) } } };
+}
+
+/** `m` stepped once with Player 0 at Floor 2's cage exit holding a Cell Key, which opens the cage; then Player 0 put back where it stood. */
+function openCageByHand(m: MatchState): MatchState {
+  const pr = floorOf(tuning, m.duel.arena)!.plan.markers.prisoners![0]!;
+  const was = m.duel.fighters[0]!;
+  const bag = [...was.inventory!.bag];
+  const free = bag.indexOf(null);
+  bag[free < 0 ? bag.length : free] = commonItem(CELL_KEY);
+  const at = (f: FighterState, k: number): FighterState => (k === 0 ? { ...f, position: { x: pr.exit.x, z: pr.exit.z }, y: pr.exit.y, inventory: { ...f.inventory!, bag } } : f);
+  const opened = immortalStep({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map(at) } }, m.duel.fighters.map(() => IDLE_INTENT), tuning);
+  expect(opened.delver!.cage).toBe('Opened');
+  return { ...opened, duel: { ...opened.duel, fighters: opened.duel.fighters.map((f, k) => (k === 0 ? { ...f, position: was.position, y: was.y } : f)) } };
 }
 
 interface FloorNumbers {
@@ -77,6 +90,8 @@ describe('the Companion over a whole Run (Stage 4)', () => {
     const events: MatchEvent[] = [];
     for (let t = 0; t < RUN_TICKS && m.status.status !== 'Over'; t++) {
       if (!wiped && m.delver!.floor === 2 && m.delver!.phase === 'Exploring') {
+        m = openCageByHand(m);
+        if (m.events.some((e) => e.type === 'PrisonerFreed')) freedAt = m.tick;
         m = wipeCageGuard(m);
         wiped = true;
       }

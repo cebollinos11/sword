@@ -39,6 +39,8 @@ export interface PickupView {
   readonly glow: Rarity | null;
   /** Whether it stands on a pedestal (a Treasure Hall's). */
   readonly pedestal: boolean;
+  /** A Key (docs/plans/keys.md): it glows in `KEY_COLOUR` and stands in a beam of light, so it shows across a fight. Absent: no Key. */
+  readonly key?: true;
   /** Whether the pedestal is a crate prop of the Floor's map (a Delver Run's Treasure Hall): the item stands on its top, and no cylinder is drawn. Absent: false. */
   readonly crate?: boolean;
   /** With `crate`: the height (m) of the top of its crate stack; absent: `CRATE_HEIGHT`. */
@@ -78,6 +80,7 @@ export function pickupView(p: Pickup, viewer: number, eye: PickupEye, onCrate: b
     ...(p.item.enchants?.length ? { enchants: p.item.enchants } : {}),
     glow: p.item.rarity === 'Common' ? null : p.item.rarity,
     pedestal: p.group !== undefined,
+    ...(p.kind === 'key' ? { key: true as const } : {}),
     ...(crate ? { crate, crateTop: top } : {}),
     shown,
     label: shown && (distance <= LABEL_RANGE || aimCos(p, eye, crate ? top : 0) >= AIM_COS),

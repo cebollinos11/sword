@@ -22,13 +22,13 @@ const GATE_MARGIN = 0.3;
 /** The seconds the bars take to sink into the floor (and to rise again, were the gate shut anew). */
 const GATE_SECONDS = 1.2;
 
-/** A Boss Floor's gate as the Run shows it: none on any other Floor, closed until the Boss Warband is wiped, open after. */
+/** A Boss Floor's gate as the Run shows it: none on any other Floor, closed until the Exit Key unlocks it (docs/plans/keys.md), open after. */
 export type GateState = 'none' | 'closed' | 'open';
 
-/** The gate of the Floor `plan` (`gateOpen`, the rule of the Run: the Stairs count only once the Boss Warband is wiped). Pure; render only. */
-export function gateState(plan: FloorPlan, crowd: CrowdState | undefined, wiped: readonly number[]): GateState {
+/** The gate of the Floor `plan` (`gateOpen`, the rule of the Run: the Stairs count only once the Exit Key has unlocked them, `RunState.unlocked`). Pure; render only. */
+export function gateState(plan: FloorPlan, crowd: CrowdState | undefined, unlocked: boolean | undefined): GateState {
   if (plan.halls[plan.stairs]?.kind !== 'Boss') return 'none';
-  return crowd && gateOpen(plan, crowd, wiped) ? 'open' : 'closed';
+  return crowd && gateOpen(plan, crowd, unlocked) ? 'open' : 'closed';
 }
 
 /** How far down (0 standing, 1 sunk) the bars are `seconds` after they were `sink`, heading for `state`'s end. */

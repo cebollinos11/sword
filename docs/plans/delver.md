@@ -1169,7 +1169,7 @@ export function isBossFloor(delver: DelverTuning, floor: number): boolean; // fl
 - **The Delver pilot** (`delverPilot.ts`) walks, before its fires, to the nearest pickup it sees (`pickupVisibleTo`) and has room for (`addItem` not null). Nearness is a straight line, the lower id on a tie, and it stops 0.2 m short. Its fight rule comes first, as now. Its memory is unchanged. It reads the pickups from `SimState.delver.pickups` (below).
 
 **7. The Boss rules** (`stepDelver`):
-- **The gate is a rule.** On a Boss Floor the Stairs count only once the Boss Warband is in `wiped`. Until then `stairsTicks` stays 0. The Arena, navmesh and fields never change at runtime.
+- **The gate is a rule.** On a Boss Floor the Stairs count only once the Boss Warband is in `wiped` (changed 2026-12-17: only once the Exit Key it drops unlocks them, `RunState.unlocked`, and the heal and revive moved to that moment; `docs/plans/keys.md`). Until then `stairsTicks` stays 0. The Arena, navmesh and fields never change at runtime.
 - **The wipe of a Boss Warband** that is not the last tier's:
   - Every living Team 0 Fighter (Players and AI allies) heals to its max HP (`Rested { fighter, healed }`).
   - Every fallen Team 0 Fighter is revived at the Stairs zone's centre plus the fire's offsets (`REVIVE_DX` and `REVIVE_DZ` by its rank among the revived), at **full** max HP (`Revived { fighter, fire: -1 }`). This shares a `reviveFallen` helper with the fires.

@@ -177,6 +177,18 @@ describe('the Stairs hint', () => {
     expect(stairsHint(tuning, at([0, 1, 2]), 0)).toBeNull();
   });
 
+  it('says a Boss Floor\'s gate is sealed while its Boss stands, and asks for the Exit Key once it is down (docs/plans/keys.md)', () => {
+    const bossed: TuningData = { ...base, delver: { ...base.delver, tiers: 2, floorsPerTier: 1, postFill: 0, patrolFill: 0 } };
+    const b = createMatch(bossed, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
+    const { zone: z } = floorOf(bossed, b.arena)!.plan.markers.stairs;
+    const on: MatchState = { ...b, duel: { ...b.duel, fighters: b.duel.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: (z.x0 + z.x1) / 2, z: (z.z0 + z.z1) / 2 }, y: 0 } : f)) } };
+    expect(stairsHint(bossed, on, 0)).toBe('The gate is sealed: beat the Boss');
+    const q = b.duel.crowd!.warbands!.rank.indexOf(2);
+    const down: MatchState = { ...on, delver: { ...on.delver!, wiped: [q] } };
+    expect(stairsHint(bossed, down, 0)).toBe('Locked: the exit key is needed');
+    expect(stairsHint(bossed, { ...down, delver: { ...down.delver!, unlocked: true } }, 0)).toBeNull();
+  });
+
   it('names an aware enemy near the Stairs before the party', () => {
     const r = at([0]);
     const e = r.duel.fighters.findIndex((f) => f.team === 1);

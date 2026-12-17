@@ -9,6 +9,7 @@ import { delverMapFrame, delverMapLayout, delverMapStatus, viewReveal, type Delv
 import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking, type MapSoldier } from './traitorMap';
 import { LAVA_MAP_COLOUR } from '../render/delverLava';
 import { markLabel } from '../render/delverMapMarks';
+import { paintKeyGlyph } from '../render/keyGlyph';
 import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
 import { cursor } from './cursors';
 
@@ -329,6 +330,10 @@ function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement
   // Over the plan, so each opens its Hall's outline.
   for (const d of layout.doors) paintStub(g, px(d), d.edge);
   for (const m of layout.marks) {
+    if (m.type === 'key') {
+      paintKeyGlyph(g, m.bx * n, m.by * n, 2, m.key);
+      continue;
+    }
     const { text, faded } = markLabel(m);
     paintText(g, text, m.bx * n, m.by * n, 2, faded ? INK_FADED : INK, true);
   }

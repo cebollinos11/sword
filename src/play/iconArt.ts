@@ -800,6 +800,27 @@ export const GENERIC_RELIC_ART = draw((c) => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------
+// Keys (docs/plans/keys.md), by name: an old key lying across the icon, bow at the lower left, bit at the upper right.
+
+/** A key on its diagonal: a ring bow, a shaft and a toothed bit, of `mat`, with `gem` set in the bow. */
+function keyArt(c: Canvas, mat: Material, gem: Material): void {
+  const f = frame(16, 48, DIAG);
+  c.part(circle(16, 48, 12), mat, { shade: 'round', depth: 6 });
+  c.part(circle(16, 48, 5), gem, { shade: 'round', depth: 6, outline: false });
+  c.part(fpoly(f, [[10, -3.5], [50, -3.5], [50, 3.5], [10, 3.5]]), mat, { depth: 2 });
+  c.part(union(fpoly(f, [[36, 3], [42, 3], [42, 13], [36, 13]]), fpoly(f, [[44, 3], [50, 3], [50, 10], [44, 10]])), mat, { depth: 2 });
+  c.part(fpoly(f, [[24, -5.5], [28, -5.5], [28, 5.5], [24, 5.5]]), mat, { depth: 1.5, tone: -1 });
+  glint(c, 12, 44, 2);
+}
+
+export const KEY_ART: Readonly<Record<string, () => Uint8Array>> = {
+  // The Exit Key: gold, with a red stone.
+  'Exit Key': draw((c) => keyArt(c, GOLD, RED)),
+  // The Cell Key: iron, with a green stone.
+  'Cell Key': draw((c) => keyArt(c, IRON, GREEN)),
+};
+
+// ---------------------------------------------------------------------------------------------------------------------------
 // Upgrades, by name.
 
 export const UPGRADE_ART: Readonly<Record<string, () => Uint8Array>> = {

@@ -37,6 +37,9 @@ import type { FighterState, SimDelver, DelverPhase, SimState } from './state';
 import { createInitialState, standingFighter, step } from './step';
 import { countTraitorKills, freshTraitors, heldSoldiers, reservedSlots, stepTraitors, traitorOf, traitorsOnFloor, type TraitorState } from './delverTraitors';
 import { cageDrops, cageExit, companionFighter, companionSlot, companionStands, prisonerTroop, type CageState, type CompanionState } from './delverPrisoner';
+import { aiTakeKeys, atCage, dropFallenKeys, keyHolderAt, keyPickup, spendKey } from './delverKeys';
+import { CELL_KEY, EXIT_KEY } from './inventory';
+import { dropSpots } from './delverLoot';
 
 /** One fire of the current Floor (`plan.markers.fires` order): whether its revive is spent (only by reviving someone), and which Fighters took its heal (the Players', the AI allies', the Companion's). */
 export interface RestUse {
@@ -97,8 +100,13 @@ export interface RunState {
    * cage frees it, cleared on the Tick its Fighter falls, carried down the Stairs). Mirrored on `SimDelver.companion` (the same object).
    */
   readonly companion?: CompanionState;
-  /** What this Floor's Prisoner Hall's cage did once its guard Warband was wiped (`CageState`); absent until then, and on each new Floor. */
+  /** What this Floor's Prisoner Hall's cage did once the Cell Key opened it (`CageState`); absent until then, and on each new Floor. */
   readonly cage?: CageState;
+  /**
+   * Whether this Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md); absent while they are shut, on each new Floor and on every
+   * Floor that is no Boss Floor (its Stairs need no Key). Mirrored on `SimDelver.unlocked`.
+   */
+  readonly unlocked?: true;
 }
 
 /** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
@@ -457,6 +465,7 @@ function mirrored(run: RunState): SimDelver {
     ...(run.away === undefined ? {} : { away: run.away }),
     ...(run.traitors === undefined ? {} : { traitors: run.traitors }),
     ...(run.companion === undefined ? {} : { companion: run.companion }),
+    ...(run.unlocked === undefined ? {} : { unlocked: run.unlocked }),
   };
 }
 
@@ -511,13 +520,13 @@ function bossWarband(crowd: CrowdState): number {
 }
 
 /**
- * Whether the Stairs of the Floor count (docs/plans/delver.md, Stage 4): always on a Floor that is not a Boss Floor; on a Boss Floor (its Stairs Hall
- * is the Boss Hall) only once the Boss Warband is in `wiped`. A rule of the Run, not geometry: the Arena never changes, and render draws the gate from this.
+ * Whether the Stairs of the Floor count (docs/plans/delver.md, Stage 4; docs/plans/keys.md): always on a Floor that is not a Boss Floor; on a Boss Floor
+ * (its Stairs Hall is the Boss Hall) only once the Exit Key the Boss Warband dropped has unlocked them (`RunState.unlocked`), or when it has no Boss
+ * Warband. A rule of the Run, not geometry: the Arena never changes, and render draws the gate from this.
  */
-export function gateOpen(plan: FloorPlan, crowd: CrowdState, wiped: readonly number[]): boolean {
+export function gateOpen(plan: FloorPlan, crowd: CrowdState, unlocked: boolean | undefined): boolean {
   if (plan.halls[plan.stairs]!.kind !== 'Boss') return true;
-  const q = bossWarband(crowd);
-  return q < 0 || wiped.includes(q);
+  return bossWarband(crowd) < 0 || unlocked === true;
 }
 
 /** The Bosses beaten when `run` ends: the Boss Floors before its Floor, plus the current Floor's when its Boss Warband is in `wiped`. Pure. */
@@ -571,7 +580,7 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   if (stats !== next.stats) next = { ...next, stats };
   // The Controllers see the Floor's phase and who has left.
   const view = mirrored(next);
-  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion) duel = { ...duel, delver: view };
+  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion || duel.delver?.unlocked !== view.unlocked) duel = { ...duel, delver: view };
   return { ...match, tick, score: s.score, duel, nextDuelTick: s.nextDuelTick, status: s.status, events, delver: next };
 }
 
@@ -672,7 +681,7 @@ interface ExploredFloor {
   readonly arena: ReturnType<typeof arenaOf>;
 }
 
-/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the items, the fires, the Stairs. */
+/** An Exploring Tick after the Floor's step, in order: the Reveal, the Warbands wiped, the fallen's Keys, the cage, the items, the Stairs' lock, the fires, the Stairs. */
 function explore(s: DelverStep): void {
   const floor = floorOf(s.tuning, s.duel.arena)!;
   const { plan } = floor;
@@ -680,8 +689,10 @@ function explore(s: DelverStep): void {
   const t = arenaTuning(s.tuning, s.duel.arena);
   const at: ExploredFloor = { floor, plan, t, arena: arenaOf(t, s.duel.arena) };
   wipeWarbands(s, at);
+  dropKeys(s, at);
   openCage(s, at);
   useItems(s, at);
+  unlockStairs(s, at);
   restAtFires(s, at);
   climbStairs(s, plan, t);
 }
@@ -698,13 +709,14 @@ function revealAround(s: DelverStep, plan: FloorPlan): void {
 
 /**
  * A Warband wiped: no Soldier of its Squad is alive now. Its drops lie where its last Soldier fell (the lowest-index one alive before this Tick, else its
- * lowest), for each present Player, from the next free id, and the Warband is `wiped`. Before the Tick's taking, so a Player on the spot takes it this Tick.
+ * lowest), for each present Player, from the next free id, and the Warband is `wiped`. The Boss Warband also drops the Exit Key, and the Prisoner Hall's
+ * guard Warband the Cell Key while its cage is shut (docs/plans/keys.md), on the spot after its items', whether or not a Player is present. Before the
+ * Tick's taking, so a Player on the spot takes it this Tick.
  */
 function wipeWarbands(s: DelverStep, { floor, plan, t, arena }: ExploredFloor): void {
   const { config, events } = s;
   const crowd = s.duel.crowd!;
   const before = s.match.duel.crowd!;
-  const stairsAt = { x: (plan.markers.stairs.zone.x0 + plan.markers.stairs.zone.x1) / 2, y: plan.markers.stairs.y, z: (plan.markers.stairs.zone.z0 + plan.markers.stairs.zone.z1) / 2 };
   // One pass over the Crowd: each Squad's living Soldiers, its lowest index and its lowest index alive before the Tick (-1 for none).
   const warbands = crowd.warbands!.rank.length;
   const living = new Array<number>(warbands).fill(0);
@@ -726,35 +738,66 @@ function wipeWarbands(s: DelverStep, { floor, plan, t, arena }: ExploredFloor): 
     // Where it fell, at the height its Soldier stood on the surface it died on (the stepped Crowd's, as its x and z are): the drops lie on the ground near that.
     const fall = { x: crowd.x[last]!, y: soldierHeight(floor.field, crowd.surface[last]!, crowd.x[last]!, crowd.z[last]!), z: crowd.z[last]! };
     const drops = warbandDrops(t, config, { plan, arena, crowd, q, fall, seed: runSeed(config.arena), floor: s.next.floor, firstId: s.next.pickups.length, away: s.next.away });
-    s.next = { ...s.next, wiped: [...s.next.wiped, q].sort((a, b) => a - b), pickups: [...s.next.pickups, ...drops] };
+    // Its Key (docs/plans/keys.md): the Boss's Exit Key, the cage guards' Cell Key (none once the cage has opened, by a Key carried from a Floor before).
+    const boss = crowd.warbands!.rank[q] === BOSS;
+    const key = boss ? EXIT_KEY : q === prisonerWarband(plan, crowd) && s.next.cage === undefined ? CELL_KEY : undefined;
+    const keyDrop = key === undefined ? [] : [keyPickup(s.next.pickups.length + drops.length, key, dropSpots(plan, arena, t.battle.levels, fall.x, fall.z, fall.y, drops.length + 1)[drops.length]!, q)];
+    s.next = { ...s.next, wiped: [...s.next.wiped, q].sort((a, b) => a - b), pickups: [...s.next.pickups, ...drops, ...keyDrop] };
     events.push({ type: 'WarbandWiped', warband: q, rank: crowd.warbands!.rank[q]!, at: { x: fall.x, y: fall.y, z: fall.z } });
-    if (crowd.warbands!.rank[q] !== BOSS) continue;
-    // The Boss Warband wiped, after its drops. Every Boss, the last one too, heals the party in full and brings the fallen back at the Stairs; the Run is won on the last Floor's Stairs.
-    events.push({ type: 'BossBeaten', floor: s.next.floor });
-    s.duel = {
-      ...s.duel,
-      fighters: s.duel.fighters.map((f, i): FighterState => {
-        if (f.team !== 0 || f.death !== undefined || !inDuel(f) || f.hp >= f.maxHp) return f;
-        events.push({ type: 'Rested', fighter: i, healed: f.maxHp - f.hp });
-        return { ...f, hp: f.maxHp };
-      }),
-    };
-    s.duel = reviveFallen(s.duel, config.teams.length, t, arena, stairsAt, 1, BOSS_REVIVE, events);
+    // The Boss Warband wiped, after its drops: the Exit Key lies, and using it heals the party and brings the fallen back (`unlockStairs`).
+    if (boss) events.push({ type: 'BossBeaten', floor: s.next.floor });
   }
 }
 
+/** The Keys of every Team 0 Fighter that fell lie where it fell (`dropFallenKeys`), after the wipes' drops and before the Tick's taking. */
+function dropKeys(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
+  const dropped = dropFallenKeys(s.duel.fighters, s.next.pickups, plan, arena, t, s.events);
+  if (dropped.pickups === s.next.pickups) return;
+  s.duel = { ...s.duel, fighters: dropped.fighters };
+  s.next = { ...s.next, pickups: dropped.pickups };
+}
+
 /**
- * The Prisoner Hall's cage (docs/plans/prisoner.md, Stage 3), once its guard Warband is in `wiped` (wherever its last Soldier fell), once a Floor
- * (`RunState.cage`): with no Companion alive, the Prisoner (`prisonerTroop`) steps out at the cage's exit as the Companion, in its slot, and
- * `PrisonerFreed`; with one, the cage stays shut and drops one item per present Player at its exit (`cageDrops`), and `PrisonerKept`. After the
- * wipe's drops, before the Tick's taking.
+ * The Exit Key unlocks a Boss Floor's Stairs (docs/plans/keys.md): while they are shut, the lowest-index standing Team 0 Fighter holding it that stands in
+ * the Stairs zone spends it, `KeyUsed`, and the Run is `unlocked`. Every Boss, the last one too, then heals the party in full and brings the fallen back
+ * at the Stairs (what its wipe did before Keys); the Run is won on the last Floor's Stairs.
+ */
+function unlockStairs(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
+  if (s.next.unlocked || gateOpen(plan, s.duel.crowd!, false)) return;
+  const i = keyHolderAt(s.duel.fighters, EXIT_KEY, (f) => inStairs(plan, f));
+  if (i < 0) return;
+  const { config, events } = s;
+  const stairsAt = { x: (plan.markers.stairs.zone.x0 + plan.markers.stairs.zone.x1) / 2, y: plan.markers.stairs.y, z: (plan.markers.stairs.zone.z0 + plan.markers.stairs.zone.z1) / 2 };
+  const f = s.duel.fighters[i]!;
+  s.duel = { ...s.duel, fighters: s.duel.fighters.map((g, n) => (n === i ? spendKey(g, EXIT_KEY) : g)) };
+  s.next = { ...s.next, unlocked: true };
+  events.push({ type: 'KeyUsed', fighter: i, key: EXIT_KEY, at: { x: f.position.x, y: f.y, z: f.position.z } });
+  s.duel = {
+    ...s.duel,
+    fighters: s.duel.fighters.map((g, n): FighterState => {
+      if (g.team !== 0 || g.death !== undefined || !inDuel(g) || g.hp >= g.maxHp) return g;
+      events.push({ type: 'Rested', fighter: n, healed: g.maxHp - g.hp });
+      return { ...g, hp: g.maxHp };
+    }),
+  };
+  s.duel = reviveFallen(s.duel, config.teams.length, t, arena, stairsAt, 1, BOSS_REVIVE, events);
+}
+
+/**
+ * The Prisoner Hall's cage (docs/plans/prisoner.md, Stage 3; docs/plans/keys.md), once a Floor (`RunState.cage`), when the lowest-index standing Team 0
+ * Fighter holding the Cell Key that stands at its exit (`atCage`) spends the Key (`KeyUsed`): with no Companion alive, the Prisoner (`prisonerTroop`) steps out at the cage's exit as the Companion, in its slot, and
+ * `PrisonerFreed`; with one, the cage stays shut and drops one item per present Player at its exit (`cageDrops`), and `PrisonerKept`. Its guards need
+ * not be wiped: a Cell Key carried from a Floor before opens it too. After the wipe's drops, before the Tick's taking.
  */
 function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   const pr = plan.markers.prisoners?.[0];
   if (!pr || s.next.cage !== undefined) return;
-  const q = prisonerWarband(plan, s.duel.crowd!);
-  if (q < 0 || !s.next.wiped.includes(q)) return;
+  const holder = keyHolderAt(s.duel.fighters, CELL_KEY, (f) => atCage(pr.exit, f));
+  if (holder < 0) return;
   const { config, events } = s;
+  const user = s.duel.fighters[holder]!;
+  s.duel = { ...s.duel, fighters: s.duel.fighters.map((g, n) => (n === holder ? spendKey(g, CELL_KEY) : g)) };
+  events.push({ type: 'KeyUsed', fighter: holder, key: CELL_KEY, at: { x: user.position.x, y: user.y, z: user.position.z } });
   const slot = companionSlot(config);
   const seed = runSeed(config.arena);
   const at = { x: pr.exit.x, y: pr.exit.y, z: pr.exit.z };
@@ -825,6 +868,12 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
     s.duel = { ...s.duel, fighters: took.fighters };
     for (const x of took.taken) events.push({ type: 'ItemTaken', ...x });
   }
+  // With no Player standing, the party's AI Fighters take the Exit Key (docs/plans/keys.md), so the Run can go on.
+  const ai = aiTakeKeys(s.next.pickups, s.duel.fighters, config, events, s.next.away);
+  if (ai.pickups !== s.next.pickups) {
+    s.next = { ...s.next, pickups: ai.pickups };
+    s.duel = { ...s.duel, fighters: ai.fighters };
+  }
 }
 
 /**
@@ -883,14 +932,14 @@ function restAtFires(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
 }
 
 /**
- * The Stairs: on a Boss Floor only once its Boss is down (`gateOpen`), and never while enemies are on the party (`stairsBlocked`), they count while every
+ * The Stairs: on a Boss Floor only once the Exit Key has unlocked them (`gateOpen`), and never while enemies are on the party (`stairsBlocked`), they count while every
  * Fighter whose standing counts (`stairsCounters`: the whole living party) is in the zone; at `stairsSeconds` the party takes them.
  */
 function climbStairs(s: DelverStep, plan: FloorPlan, t: TuningData): void {
   const { tuning, config, tick, events } = s;
   const counting = stairsCounters(config, s.duel.fighters, s.next.away);
   const fighters = s.duel.fighters;
-  const open = gateOpen(plan, s.duel.crowd!, s.next.wiped) && !stairsBlocked(plan, s.duel.crowd!, fighters, t.battle, tuning.delver.stairsClear);
+  const open = gateOpen(plan, s.duel.crowd!, s.next.unlocked) && !stairsBlocked(plan, s.duel.crowd!, fighters, t.battle, tuning.delver.stairsClear);
   const stairsTicks = open && counting.length > 0 && counting.every((i) => inStairs(plan, fighters[i]!)) ? s.next.stairsTicks + 1 : 0;
   s.next = { ...s.next, stairsTicks };
   if (stairsTicks < stairsTicksNeeded(tuning)) return;

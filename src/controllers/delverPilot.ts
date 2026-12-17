@@ -7,12 +7,13 @@
  * keeps the Stairs from counting (`stairsBlocked`: an ally fights it away from the zone) it goes to the nearest promoted enemy and joins in,
  * rather than wait in the zone for a fight it never sees.
  *
- * Before its fires it walks to the nearest pickup it sees and has room for (a wiped Warband's drop, a pedestal), its fight rule still first.
+ * Before its fires it walks to the nearest pickup it sees and has room for (a wiped Warband's drop, a pedestal, a Key), its fight rule still first: so
+ * on a Boss Floor it takes the Exit Key the Boss drops and carries it into the Stairs zone, which unlocks them (docs/plans/keys.md).
  *
  * Its memory (the Floor and which fires it has reached) is plain data in `save`, with its AI's, so Rollback and the Editor sandbox
  * give the same Intents again.
  */
-import { addItem, IDLE_INTENT, inDuel, pickupVisibleTo, slotSizes, type Dropped, type FighterState, type Intent, type Inventory, type SimState } from '../sim';
+import { addItem, IDLE_INTENT, inDuel, isKey, pickupVisibleTo, slotSizes, type Dropped, type FighterState, type Intent, type Inventory, type SimState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { BOSS, CHASE } from '../sim/warband';
 import type { TuningData } from '../tuning';
@@ -91,6 +92,10 @@ class DelverPilot implements Controller {
       for (const p of run.pickups)
         if (pickupVisibleTo(p, fighter) && hasRoom(inventory, p, slotSizes(this.tuning, inventory)) && (!loot || dist(p.at) < dist(loot.at))) loot = p;
     if (loot) return this.ai.walkTo(state, fighter, { x: loot.at.x, y: loot.at.y, z: loot.at.z }, PICKUP_STOP);
+    // A Key lying that its full bag has no room for (docs/plans/keys.md): it destroys a bag item that is no Key to make room, and goes on.
+    const key = inventory && run.pickups.find((p) => p.kind === 'key' && pickupVisibleTo(p, fighter));
+    const spare = inventory && key ? inventory.bag.findIndex((s) => s !== null && !isKey(s.name)) : -1;
+    if (spare >= 0) return { ...IDLE_INTENT, place: { from: { kind: 'bag', slot: spare }, to: 'destroy' } };
     let target = -1;
     markers.fires.forEach((fire, k) => {
       if (!this.memory.reached.includes(k) && (target < 0 || dist(fire) < dist(markers.fires[target]!))) target = k;

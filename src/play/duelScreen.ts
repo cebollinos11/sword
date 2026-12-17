@@ -411,7 +411,7 @@ export class DuelScreen implements MatchScreen {
       } else if (e.type === 'Revived') {
         hud.announce('Revived', 1.5);
       } else if (e.type === 'BossBeaten') {
-        hud.announce('Boss beaten — the Stairs are open', 2.5);
+        hud.announce('Boss beaten', 2.5);
       } else if (e.type === 'LootDropped') {
         hud.announce('Loot dropped', 1.5);
       } else if (e.type === 'DuelStart') {

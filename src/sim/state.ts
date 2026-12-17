@@ -2,7 +2,7 @@ import type { SimEvent } from './events';
 import type { GaitState } from './gait';
 import type { PoseTargets, UpperBody } from './motion';
 import type { Direction, Sight } from './intent';
-import type { Inventory } from './inventory';
+import type { Inventory, Item } from './inventory';
 import type { Pickup } from './pickups';
 import type { StoredMods } from './mods';
 import type { RngState } from './rng';
@@ -292,6 +292,12 @@ export interface FighterState {
    * `weapon`, and `mods` is the fold of its equipped Relics.
    */
   readonly inventory?: Inventory;
+  /**
+   * The key bag of a Run's AI Fighter (docs/plans/keys.md): an AI ally, a taken-over Player or the Companion, which holds no `inventory` to put a Key
+   * in, carries the Exit Key it fetched here (Common Key Items, `isKey`). Absent while it holds none, so every other state hashes as it always did.
+   * A Fighter that falls drops it; the Key is spent at the lock.
+   */
+  readonly keyBag?: readonly Item[];
   /** The name of the Weapon it wields (Tuning Data `weapons`), chosen when the Match is created and kept across Duels. */
   readonly weapon: string;
   /**
@@ -542,6 +548,8 @@ export interface SimDelver {
   readonly traitors?: readonly TraitorState[];
   /** The Companion (docs/plans/prisoner.md, Stage 3): the Run's `companion`, the very same object; absent while there is none. */
   readonly companion?: CompanionState;
+  /** Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
+  readonly unlocked?: true;
 }
 
 /**

@@ -1,12 +1,12 @@
-import { ATTACK_PHASES, companionSlot, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
+import { ATTACK_PHASES, companionSlot, KEY_NAMES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
 import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, enchantCap, RARITIES, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). */
-export const PROTOCOL_VERSION = 55;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). */
+export const PROTOCOL_VERSION = 56;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -609,6 +609,15 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.maxHp, at('maxHp'), v.positive);
   v.optional(o.mods, at('mods'), mods);
   v.optional(o.inventory, at('inventory'), inventory);
+  // An AI Fighter's key bag (docs/plans/keys.md): Common Keys, at least one while present.
+  v.optional(o.keyBag, at('keyBag'), (b, p) => {
+    const keys = v.arrayOf(b, p, item);
+    v.length(keys, p, 1, KEY_NAMES.length * 2);
+    keys.forEach((k, n) => {
+      v.oneOf(KEY_NAMES, k.name, v.at(v.at(p, n), 'name'));
+      v.literal('Common', k.rarity, v.at(v.at(p, n), 'rarity'));
+    });
+  });
   trueIfThere(o.benched, at('benched'));
   v.optional(o.soldier, at('soldier'), soldierBinding);
 }
@@ -895,14 +904,15 @@ function warbands(x: unknown, path: string, squadsOf: { team: unknown[] }): void
 /** The most pickups a Floor's list may hold (taken ones stay in it): a resync from a peer asking for more is refused. */
 const MAX_PICKUPS = 256;
 
-/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic, Consumable or Throwable Item (a Consumable is Common), an owner Fighter or none (shared), where, and whether taken. */
+/** An item lying on a Floor: its place in the list (checked by the Run), a Weapon, Relic, Consumable, Throwable or Key Item (a Consumable or Key is Common, a Key one of `KEY_NAMES`), an owner Fighter or none (shared), where, and whether taken. */
 function pickup(x: unknown, path: string): Obj {
   const o = v.object(x, path);
   v.count(o.id, v.at(path, 'id'));
   v.nullable(o.owner, v.at(path, 'owner'), (w, p) => v.index(w, p, MAX_TEAM_SIZE));
-  v.oneOf(['weapon', 'relic', 'consumable', 'throwable'], o.kind, v.at(path, 'kind'));
+  v.oneOf(['weapon', 'relic', 'consumable', 'throwable', 'key'], o.kind, v.at(path, 'kind'));
   const it = item(o.item, v.at(path, 'item'));
-  if (o.kind === 'consumable') v.literal('Common', it.rarity, v.at(v.at(path, 'item'), 'rarity'));
+  if (o.kind === 'consumable' || o.kind === 'key') v.literal('Common', it.rarity, v.at(v.at(path, 'item'), 'rarity'));
+  if (o.kind === 'key') v.oneOf(KEY_NAMES, it.name, v.at(v.at(path, 'item'), 'name'));
   vec3(o.at, v.at(path, 'at'));
   v.bool(o.taken, v.at(path, 'taken'));
   v.optional(o.group, v.at(path, 'group'), v.count);
@@ -944,6 +954,7 @@ function simDelver(x: unknown, path: string, players: readonly number[] = ANY_FI
   v.oneOf(DELVER_PHASES, o.phase, v.at(path, 'phase'));
   v.optional(o.away, v.at(path, 'away'), away);
   pickups(o.pickups, v.at(path, 'pickups'), players);
+  v.optional(o.unlocked, v.at(path, 'unlocked'), (u, p) => v.literal(true, u, p));
 }
 
 /** Every Fighter a Player may be (a Duel does not know the Run's `players`): `isDelverFloor` then holds the mirror to the Run's own, which is checked against them. */
@@ -1003,6 +1014,8 @@ function delverRun(x: unknown, path: string, players: readonly number[], compani
     v.int(comp.troop, v.at(p, 'troop'), 0, MAX_FLOOR_TROOPS - 1);
   });
   v.optional(o.cage, at('cage'), (c, p) => v.oneOf(['Opened', 'Kept'] as const, c, p));
+  // Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md).
+  v.optional(o.unlocked, at('unlocked'), (u, p) => v.literal(true, u, p));
   return o;
 }
 
@@ -1020,7 +1033,7 @@ function delverFloor(duel: Obj, run: Obj, path: string): void {
   const d = v.object(duel.delver, v.at(path, 'delver'));
   v.literal(run.floor, d.floor, v.at(v.at(path, 'delver'), 'floor'));
   v.literal(run.phase, d.phase, v.at(v.at(path, 'delver'), 'phase'));
-  for (const key of ['away', 'pickups', 'traitors', 'companion']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
+  for (const key of ['away', 'pickups', 'traitors', 'companion', 'unlocked']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
   wipedInCrowd(duel, run, path);
 }
 

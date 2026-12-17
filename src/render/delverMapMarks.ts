@@ -19,17 +19,19 @@ export type DelverMapMark =
   /** A Treasure Hall's pedestals; `lying` while any item still lies there for the viewer. */
   | { readonly type: 'treasure'; readonly x: number; readonly z: number; readonly lying: boolean }
   /** The Boss Hall's centre, `BOSS_MARK_OFFSET` aside. */
-  | { readonly type: 'boss'; readonly x: number; readonly z: number };
+  | { readonly type: 'boss'; readonly x: number; readonly z: number }
+  /** A Key lying on the Floor (docs/plans/keys.md), wherever it lies, revealed or not: drawn as a key glyph (`paintKeyGlyph`), not a name. */
+  | { readonly type: 'key'; readonly x: number; readonly z: number; readonly key: string };
 
 /** The Run's state the markers depend on. */
 export interface DelverMapStatus {
-  /** `gateOpen` of the Floor: false on a Boss Floor until its Boss Warband is wiped. */
+  /** `gateOpen` of the Floor: false on a Boss Floor until the Exit Key unlocks it. */
   readonly gateOpen: boolean;
   readonly restUsed: readonly RestUse[];
   readonly pickups: readonly Pickup[];
 }
 
-/** The markers of the Halls `revealed` holds, in a fixed order: Stairs, Boss, fires, Treasure Halls. `me`: whose pedestals count as lying (-1: none). */
+/** The markers of the Halls `revealed` holds, in a fixed order: Stairs, Boss, fires, Treasure Halls; then every Key lying, in pickup order. `me`: whose pedestals count as lying (-1: none). */
 export function delverMapMarks(plan: FloorPlan, revealed: readonly number[], status: DelverMapStatus, me: number): DelverMapMark[] {
   const marks: DelverMapMark[] = [];
   const seen = (hall: number): boolean => isRevealed(revealed, hall);
@@ -47,6 +49,7 @@ export function delverMapMarks(plan: FloorPlan, revealed: readonly number[], sta
     const here = lying.some((p) => p.at.x >= x0 && p.at.x < x1 && p.at.z >= z0 && p.at.z < z1);
     marks.push({ type: 'treasure', x: hall.cx, z: hall.cz, lying: here });
   });
+  for (const p of status.pickups) if (p.kind === 'key' && !p.taken) marks.push({ type: 'key', x: p.at.x, z: p.at.z, key: p.item.name });
   return marks;
 }
 
@@ -91,5 +94,6 @@ export function markLabel(m: DelverMapMark): { readonly text: string; readonly f
   if (m.type === 'stairs') return { text: m.open ? 'Exit' : 'Exit (sealed)', faded: !m.open };
   if (m.type === 'fire') return { text: 'Campfire', faded: m.spent };
   if (m.type === 'treasure') return { text: 'Treasure Room', faded: !m.lying };
+  if (m.type === 'key') return { text: m.key, faded: false };
   return { text: 'Boss Room', faded: false };
 }
