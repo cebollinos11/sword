@@ -254,8 +254,8 @@ export interface Slow {
 }
 
 /**
- * What an armoured Fighter's Poise has soaked (`src/sim/poise.ts`): `spent` points of its `poise` Mod, the last on Tick `tick`. It is full again
- * (as if absent) once `fighter.poise.resetSeconds` pass from `tick` with no Hit, and when a Hit breaks it.
+ * What an armoured Fighter's Poise has soaked (`src/sim/poise.ts`): `spent` points of its `poise` Mod, the last on Tick `tick` (all of them
+ * once a Hit broke it, on that Hit's Tick). It is full again (as if absent) once `fighter.poise.resetSeconds` pass from `tick`.
  */
 export interface PoiseSpent {
   readonly spent: number;
