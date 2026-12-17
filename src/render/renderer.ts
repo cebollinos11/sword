@@ -23,6 +23,7 @@ import { ShaderWarmUp } from './warmUp';
 import { arenaTuning } from '../sim/delver';
 import { ViewCones } from './viewCones';
 import { FootstepRings } from './footstepRings';
+import { RestoreEffects } from './restoreEffects';
 
 /** The Tuning Data a Match on Arena `name` is played with (it holds the Arena), and the Arena's Layout if it is generated. */
 export type ArenaWorld = (name: string) => { readonly tuning: TuningData; readonly layout?: Layout };
@@ -95,6 +96,8 @@ export class Renderer {
   readonly viewCones = new ViewCones();
   /** The footsteps the audio played, as rings on the ground (a dev view, `?dev=1`, Show Footsteps). */
   readonly footstepRings = new FootstepRings();
+  /** The glow and rising motes of a Fighter healed, and the pillar of light of one revived (the game loop feeds it each new Match Tick's events). */
+  readonly restores = new RestoreEffects();
   private delver: DelverMarksView | null = null;
   private readonly pickupMarks: PickupMarks;
   private pickups: readonly PickupView[] = [];
@@ -138,6 +141,7 @@ export class Renderer {
     this.stage.scene.add(this.pickupFlights.root);
     this.stage.scene.add(this.viewCones.root);
     this.stage.scene.add(this.footstepRings.root);
+    this.stage.scene.add(this.restores.root);
   }
 
   /**
@@ -412,6 +416,7 @@ export class Renderer {
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);
+    this.restores.update(seconds);
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
     // A dual Weapon's trail and whirl follow the sword that swings.
     const swung = (i: number) => (curr.fighters[i] ? swingingBlade(poses[i]!, curr.fighters[i]!) : poses[i]!.blade);

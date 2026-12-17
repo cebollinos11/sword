@@ -337,6 +337,10 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.forge(cue.failed);
       case 'ForgeStrike':
         return this.forgeStrike(cue.power);
+      case 'Heal':
+        return this.heal();
+      case 'Revive':
+        return this.revive();
       case 'CrowdBlow':
         return this.hit({ sound: 'Hit', defender: -1, zone: 'torso', strength: 0.4, by: 'Edge' });
       case 'CrowdFall':
@@ -1193,6 +1197,33 @@ export class WebAudioPlayer implements SoundPlayer {
     // Made: three rising notes of steel, and a shimmer under them.
     for (const [i, base] of [1568, 1976, 2349].entries()) this.ring(out, { base, partials: STEEL.slice(0, 2), at: 0.2 + i * 0.09, peak: 0.07, decay: 0.7, attack: 0.005 });
     this.hiss(out, { filter: 'bandpass', freq: 4000, to: 9000, q: 4, at: 0.2, dur: 0.45, peak: 0.2, attack: 0.15 });
+  }
+
+  /** A Fighter healed: a soft, warm chime rising in three notes, with a gentle shimmer under it. */
+  private heal(): void {
+    const out = this.bus(0.4, 0.8);
+    // A major triad climbing (C6, E6, G6): sine bells, quiet and round, not steel.
+    for (const [i, base] of [1047, 1319, 1568].entries()) {
+      this.tone(out, { freq: base * vary(0.01), at: i * 0.09, dur: 0.9, peak: 0.14, attack: 0.01 });
+      this.tone(out, { freq: base * 2 * vary(0.01), at: i * 0.09, dur: 0.5, peak: 0.04, attack: 0.01 });
+    }
+    // A warm breath of air rising under the notes.
+    this.hiss(out, { filter: 'bandpass', freq: 1200, to: 4200, q: 3, dur: 0.6, peak: 0.12, attack: 0.25 });
+  }
+
+  /** A Fighter brought back: a low swell, a bright chord blooming over it, and a shimmer rising and falling away. */
+  private revive(): void {
+    const out = this.bus(0.55, 0.95);
+    // The swell: a low note rising, the body of the spell.
+    this.tone(out, { freq: 98, to: 196, dur: 0.9, peak: 0.45, attack: 0.5 });
+    this.hiss(out, { filter: 'lowpass', freq: 300, to: 900, q: 0.8, dur: 0.8, peak: 0.25, attack: 0.5 });
+    // The chord (C5, G5, C6, E6) striking together as the swell peaks, ringing out long.
+    for (const [i, base] of [523, 784, 1047, 1319].entries()) {
+      this.tone(out, { freq: base * vary(0.01), at: 0.5 + i * 0.03, dur: 1.6, peak: 0.13, attack: 0.012 });
+      this.tone(out, { freq: base * 1.006, at: 0.5 + i * 0.03, dur: 1.2, peak: 0.06, attack: 0.012 });
+    }
+    // A shimmer of light rising over the whole thing.
+    this.hiss(out, { filter: 'bandpass', freq: 3000, to: 9000, q: 5, at: 0.3, dur: 1, peak: 0.16, attack: 0.5 });
   }
 
   /** A strike of the forge's build-up: the hammer's knock and the anvil ringing, louder, higher and longer with `power` (0 to 1). */
