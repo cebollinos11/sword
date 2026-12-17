@@ -222,13 +222,15 @@ export interface ItemDestroyedEvent {
 
 /**
  * Player Fighter `fighter` combined two copies of `item` (Intent `combine`), standing at `at`: `result` is the one Item a Rarity higher it holds now,
- * or null when the combine failed and both were lost (`dungeon.loot.rarity.combineFail`).
+ * or null when the combine failed and both were lost (`dungeon.loot.rarity.combineFail`). An enchant (docs/plans/delver.md, "Enchanting Weapons"):
+ * `item` is the Weapon and `enchant` the Relic put into it, `result` the Weapon enchanted, or null when both were lost (`enchantFail`).
  */
 export interface ItemCombinedEvent {
   readonly type: 'ItemCombined';
   readonly fighter: number;
   readonly item: Item;
   readonly result: Item | null;
+  readonly enchant?: Item;
   readonly at: { readonly x: number; readonly y: number; readonly z: number };
 }
 

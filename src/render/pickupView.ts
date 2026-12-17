@@ -1,4 +1,4 @@
-import { pickupVisibleTo, type Pickup, type PickupAt } from '../sim';
+import { pickupVisibleTo, type Item, type Pickup, type PickupAt } from '../sim';
 import type { Rarity } from '../tuning';
 
 /** How near (m, across the ground, from the local Fighter) a pickup is for its label to show. */
@@ -33,6 +33,8 @@ export interface PickupView {
   readonly form: PickupForm;
   /** The item's Rarity. */
   readonly rarity: Rarity;
+  /** A Weapon's enchantments (docs/plans/delver.md, "Enchanting Weapons"); absent when it has none. */
+  readonly enchants?: readonly Item[];
   /** The Rarity the pickup glows as: its Rarity when not Common, else null. */
   readonly glow: Rarity | null;
   /** Whether it stands on a pedestal (a Treasure Hall's). */
@@ -73,6 +75,7 @@ export function pickupView(p: Pickup, viewer: number, eye: PickupEye, onCrate: b
     at: p.at,
     form: p.kind === 'weapon' ? { kind: 'weapon', weapon: p.item.name } : { kind: 'relic', relic: p.item.name },
     rarity: p.item.rarity,
+    ...(p.item.enchants?.length ? { enchants: p.item.enchants } : {}),
     glow: p.item.rarity === 'Common' ? null : p.item.rarity,
     pedestal: p.group !== undefined,
     ...(crate ? { crate, crateTop: top } : {}),
@@ -113,11 +116,13 @@ export interface PickupLabel {
   readonly text: string;
   readonly kind: 'weapon' | 'relic';
   readonly rarity: Rarity;
+  /** A Weapon's enchantments; absent when it has none. */
+  readonly enchants?: readonly Item[];
 }
 
 /** The labels to draw: the item name over each view that is shown and labelled (`pickupViews` allows one), so the 3D mark and the label agree. */
 export function pickupLabels(views: readonly PickupView[]): PickupLabel[] {
   return views
     .filter((v) => v.shown && v.label)
-    .map((v) => ({ id: v.id, at: { x: v.at.x, y: v.at.y + (v.crate ? (v.crateTop ?? CRATE_HEIGHT) : 0) + LABEL_HEIGHT, z: v.at.z }, text: v.form.kind === 'weapon' ? v.form.weapon : v.form.relic, kind: v.form.kind, rarity: v.rarity }));
+    .map((v) => ({ id: v.id, at: { x: v.at.x, y: v.at.y + (v.crate ? (v.crateTop ?? CRATE_HEIGHT) : 0) + LABEL_HEIGHT, z: v.at.z }, text: v.form.kind === 'weapon' ? v.form.weapon : v.form.relic, kind: v.form.kind, rarity: v.rarity, ...(v.enchants ? { enchants: v.enchants } : {}) }));
 }

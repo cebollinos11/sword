@@ -79,7 +79,14 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   };
   const hud = new Hud(container, tuning, () => openPause(), () => toggleMap());
   /** The inventory screen (`I`, or its touch button): render only, its clicks become the Local Controller's `equip` and `drop`. */
-  const inventoryScreen = new InventoryScreen((place) => local.inventoryPlace(place), () => toggleInventory(), (upgrade) => local.buyClick(upgrade), (ref) => local.inventoryUse(ref), (combine) => local.inventoryCombine(combine));
+  const inventoryScreen = new InventoryScreen((place) => local.inventoryPlace(place), () => toggleInventory(), (upgrade) => local.buyClick(upgrade), (ref) => local.inventoryUse(ref), (combine) => local.inventoryCombine(combine), {
+    cue: (cue) => audio.playCue(cue),
+    // The local Player's own combine, held back until the forge showed it: its sound and float now.
+    forged: (e) => {
+      audio.playCue({ sound: 'Forge', failed: e.result === null, at: e.at });
+      damageNumbers.forge(e);
+    },
+  });
   hud.root.append(inventoryScreen.root);
   /** An online Delver Run's name tags over the party's other Players (docs/plans/delver.md, Stage 8), in Team 0's army colour; hidden in any other Match. */
   const partyTags = new PlayerTags(container, tuning.battle.soldier.colours, []);

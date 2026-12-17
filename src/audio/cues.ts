@@ -316,6 +316,15 @@ export interface ForgeCue extends Placed {
   readonly failed: boolean;
 }
 
+/**
+ * A hammer strike in the inventory screen's forge, before a combine's result is shown (`InventoryScreen`, from the view, not the Simulation): a knock and an
+ * anvil ring that tell nothing of the result. `power` (0 to 1) rises strike by strike: louder, higher and longer.
+ */
+export interface ForgeStrikeCue {
+  readonly sound: 'ForgeStrike';
+  readonly power: number;
+}
+
 /** A blow landed on a Soldier fighting in the Crowd (its HP fell this Tick): steel on steel or on a body, if near enough to hear apart from the din. */
 export interface CrowdBlowCue extends Placed {
   readonly sound: 'CrowdBlow';
@@ -372,6 +381,7 @@ export type SoundCue =
   | MatchEndCue
   | TakeoverCue
   | ForgeCue
+  | ForgeStrikeCue
   | CrowdBlowCue
   | CrowdFallCue
   | SpottedCue;

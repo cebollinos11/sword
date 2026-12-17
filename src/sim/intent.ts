@@ -133,6 +133,8 @@ export interface Intent {
    * Combine the two identical Items in these slots into one a Rarity higher (absent = nothing): the same name and Rarity, a Weapon, Relic or Throwable,
    * below Legendary, and neither in a Weapon slot. Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter
    * that may change its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.rarity.combineFail` (`combineRefusal`, `combineItems`).
+   * A bag Weapon and a bag Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting Weapons"; `isEnchant`), up to `enchantCap`
+   * of its Rarity, failing by `enchantFail`.
    */
   readonly combine?: InventoryCombine;
   /**

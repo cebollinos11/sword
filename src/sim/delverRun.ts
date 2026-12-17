@@ -27,7 +27,7 @@ import { runSeed } from './dungeon';
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useCombine, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, isEnchant, itemKind, spendConsumable, startingInventory, upgradeRank, useCombine, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { daggerCapacity, NO_MODS, setMods } from './mods';
@@ -792,13 +792,15 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       return used.fighter;
     }),
   };
-  // The combines: two identical Items become one a Rarity higher, or both are lost by `combineFail`, rolled from the Run seed, Floor, Tick and Fighter.
-  const fail = t.dungeon.loot.rarity.combineFail;
+  // The combines: two identical Items become one a Rarity higher, or both are lost by `combineFail`, rolled from the Run seed, Floor, Tick and Fighter;
+  // a Weapon and a Relic enchant the Weapon, or both are lost by `enchantFail` (docs/plans/delver.md, "Enchanting Weapons").
+  const { combineFail, enchantFail } = t.dungeon.loot.rarity;
   s.duel = {
     ...s.duel,
     fighters: s.duel.fighters.map((f, i) => {
       const combine = intents[i]?.combine;
       if (!f.inventory || !combine) return f;
+      const fail = isEnchant(f.inventory, combine, (name) => itemKind(t, name)) ? enchantFail : combineFail;
       const failed = runPick(runSeed(config.arena), s.next.floor, s.tick, COMBINE_SALT + i, 100) < fail;
       const used = useCombine(f, combine, t, failed);
       if (used.combined) events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at: { x: f.position.x, y: f.y, z: f.position.z } });

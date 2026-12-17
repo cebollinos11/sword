@@ -3,8 +3,8 @@ import { canChangeInventory, commonItem, createMatch, holdInventory, IDLE_INTENT
 import { floorOf } from '../sim/delver';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
-import { relicWords } from './loot';
-import { arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
+import { enchantedName, itemName, relicWords } from './loot';
+import { arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
@@ -134,10 +134,54 @@ describe('the Combine slot', () => {
     const f = twins();
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f, tuning, DESCENDING, { a: bag(0), b: bag(1) })).toBe('Descending');
-    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two identical items here');
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two identical items, or a Weapon and a Relic, here');
     expect(combineLock(f, tuning, EXPLORING, { a: bag(2), b: bag(3) })).toBe("Consumables can't be combined");
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ');
     expect(combineLock({ ...f, action: { kind: 'Kick' } } as unknown as FighterState, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBe('Finish your move');
+  });
+
+  it('names what a combine makes and the slot it lands in, the equipped one of the two when there is one (as `combineItems` puts it)', () => {
+    const f = fighter({ relics: commons('Whetstone'), bag: commons('Whetstone', 'Whetstone') });
+    const fail = tuning.dungeon.loot.rarity.combineFail;
+    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Combine', label: 'Whetstone · Rare', rarity: 'Rare', fail, to: bag(0) });
+    expect(combineOutcome(f, tuning, { a: bag(1), b: { kind: 'relic', slot: 0 } })).toMatchObject({ to: { kind: 'relic', slot: 0 } });
+  });
+});
+
+describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weapons")', () => {
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  const rare = (name: string): Item => ({ name, rarity: 'Rare' });
+  const runed: Item = { name: W1, rarity: 'Rare', enchants: [commonItem('Whetstone')] };
+  const f = () => fighter({ bag: [commonItem(W1), rare('Iron Plate'), commonItem(POTION_NAME), runed] });
+
+  it('stages a bag Weapon beside a bag Relic, either way round, but not an equipped one', () => {
+    expect(canStageCombine(f(), tuning, bag(0), bag(1))).toBe(true);
+    expect(canStageCombine(f(), tuning, bag(1), bag(0))).toBe(true);
+    expect(canStageCombine(f(), tuning, bag(1), bag(3))).toBe(true);
+    expect(canStageCombine(f(), tuning, bag(2), bag(0))).toBe(false);
+    expect(canStageCombine(f(), tuning, { kind: 'relic', slot: 0 }, bag(0))).toBe(false);
+  });
+
+  it('names what it makes and the enchanting risk, and greys a Weapon outside the bag', () => {
+    expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `Enchanted ${W1}`, rarity: 'Common', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(0) });
+    expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `Runed ${W1} · Rare`, rarity: 'Rare', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(3) });
+    expect(combineLock(f(), tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
+    expect(combineLock(f(), tuning, EXPLORING, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('Put both in the bag to enchant');
+  });
+
+  it('reads an enchanted Weapon by its word, lists each enchantment and the room left, and pips its slot', () => {
+    expect(enchantedName('Halberd', 0)).toBe('Halberd');
+    expect(enchantedName('Halberd', 1)).toBe('Enchanted Halberd');
+    expect(enchantedName('Halberd', 2)).toBe('Runed Halberd');
+    expect(enchantedName('Halberd', 3)).toBe('Mythic Halberd');
+    expect(itemName(runed)).toBe(`Enchanted ${W1}`);
+    const info = itemInfo(tuning, 'weapon', W1, 'Rare', [commonItem('Whetstone')]);
+    expect(info.label).toBe(`Enchanted ${W1} · Rare`);
+    expect(info.enchants).toEqual([`✦ Whetstone: ${relicWords({ damage: 1.1 })}`, 'Room for 1 more enchantment']);
+    expect(pickupInfoLines(tuning, 'weapon', W1, 'Rare', [commonItem('Whetstone')])).toContain(`✦ Whetstone: ${relicWords({ damage: 1.1 })}`);
+    const slot = inventoryView(f(), tuning, EXPLORING)!.bag[3]!.item!;
+    expect(slot.shownName).toBe(`Enchanted ${W1}`);
+    expect(slot.enchants).toBe(1);
   });
 });
 

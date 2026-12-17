@@ -5,7 +5,7 @@
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { raiseRarity, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { enchantCap, raiseRarity, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
 import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
@@ -16,6 +16,21 @@ import type { FighterState } from './state';
 export interface Item {
   readonly name: string;
   readonly rarity: Rarity;
+  /**
+   * A Weapon's enchantments (docs/plans/delver.md, "Enchanting Weapons"): the Relics put into it, as Items (name and Rarity, never enchanted
+   * themselves), in the order added, at most `enchantCap` of its Rarity. Their effects fold into `mods` while it is wielded, each scaled by its own
+   * Rarity. Absent when it has none (every other Item), so an Item without any is as it always was.
+   */
+  readonly enchants?: readonly Item[];
+}
+
+/** `item`'s enchantments (none for any Item but an enchanted Weapon). */
+export const enchantsOf = (item: Item): readonly Item[] => item.enchants ?? [];
+
+/** `item` with `enchants` as its enchantments, the field left out when there are none. */
+export function withEnchants(item: Item, enchants: readonly Item[]): Item {
+  const { enchants: _old, ...plain } = item;
+  return enchants.length > 0 ? { ...plain, enchants: enchants.map((e) => ({ name: e.name, rarity: e.rarity })) } : plain;
 }
 
 /** The Common Item named `name`: every drop is Common until Rarity is rolled. */
@@ -204,12 +219,13 @@ export function relicMods(tuning: Pick<TuningData, 'relics'>, names: readonly st
 
 /** Whether a Relic in `inv`'s Relic slots lets its wearer see `sight` (`RelicTuning.sees`). Render only: the Simulation never asks. A Relic Tuning Data lacks sees nothing. */
 export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory, sight: RelicSight): boolean {
-  return equippedRelics(inv).some((item) => (tuning.relics.find((r) => r.name === item.name)?.sees ?? []).includes(sight));
+  return [...equippedRelics(inv), ...enchantsOf(inv.weapons[inv.weapon]!)].some((item) => (tuning.relics.find((r) => r.name === item.name)?.sees ?? []).includes(sight));
 }
 
 /**
  * The Mods of an inventory, folded (`foldMods`) in one fixed order so every peer multiplies the same way: the Relics in slot order, each scaled by
- * its Rarity (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Rarity; then the Weapon's Rarity damage (`weaponDamage`, on `damage` only, so
+ * its Rarity (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Rarity; then its enchantments in the order added, each scaled
+ * by its own Rarity (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Rarity damage (`weaponDamage`, on `damage` only, so
  * a Common Weapon adds exactly 1); then the Throwable's Rarity damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
  * Throws on a Relic or Weapon Tuning Data lacks.
  */
@@ -219,6 +235,7 @@ export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'w
   return foldMods([
     ...equippedRelics(inv).map((item) => ({ effects: scaleEffects(relicOf(tuning, item.name).effects, multipliers[item.rarity]) })),
     { effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, multipliers[weapon.rarity]) },
+    ...enchantsOf(weapon).map((e) => ({ effects: scaleEffects(relicOf(tuning, e.name).effects, multipliers[e.rarity]) })),
     { effects: { damage: weaponDamage[weapon.rarity] } },
     ...(inv.throwable ? [{ effects: { daggerDamage: weaponDamage[inv.throwable.rarity] } }] : []),
     ...(inv.upgrades ? [{ effects: upgradeEffects(tuning, inv) }] : []),
@@ -311,11 +328,25 @@ export const canUseConsumable = (f: FighterState): boolean => f.inventory !== un
 export const canChangeInventory = (f: FighterState): boolean => f.inventory !== undefined && inDuel(f) && f.hp > 0 && f.action.kind === 'Idle' && !f.air;
 
 /**
+ * Whether `combine` names a Weapon and a Relic (either way round): an enchant (docs/plans/delver.md, "Enchanting Weapons") rather than a combine of two
+ * identical Items. False when either slot is empty.
+ */
+export function isEnchant(inv: Inventory, combine: InventoryCombine, kindOf: (name: string) => ItemKind): boolean {
+  const x = itemAt(inv, combine.a);
+  const y = itemAt(inv, combine.b);
+  if (!x || !y) return false;
+  const kinds = [kindOf(x.name), kindOf(y.name)];
+  return kinds.includes('weapon') && kinds.includes('relic');
+}
+
+/**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
  * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name or Rarity; `consumable`: Consumables have no Rarity;
- * `equippedWeapon`: one is in a Weapon slot (combining it could leave no Weapon to wield); `legendary`: there is no Rarity above.
+ * `equippedWeapon`: one is in a Weapon slot (combining it could leave no Weapon to wield); `legendary`: there is no Rarity above; `overEnchanted`: the two
+ * Weapons' enchantments together are more than the higher Rarity holds (`enchantCap`). An enchant (a Weapon and a Relic, `isEnchant`): `notInBag`: either is
+ * outside the bag (a failed enchant loses the Weapon, so a Weapon slot's is never risked); `full`: the Weapon holds all the enchantments its Rarity allows.
  */
-export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'equippedWeapon' | 'legendary';
+export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'equippedWeapon' | 'legendary' | 'overEnchanted' | 'notInBag' | 'full';
 
 export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes: SlotSizes, kindOf: (name: string) => ItemKind): CombineRefusal | null {
   const { a, b } = combine;
@@ -323,44 +354,65 @@ export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes:
   const x = itemAt(inv, a);
   const y = itemAt(inv, b);
   if (!x || !y) return 'slot';
+  if (isEnchant(inv, combine, kindOf)) {
+    if (a.kind !== 'bag' || b.kind !== 'bag') return 'notInBag';
+    const weapon = kindOf(x.name) === 'weapon' ? x : y;
+    return enchantsOf(weapon).length >= enchantCap(weapon.rarity) ? 'full' : null;
+  }
   if (a.kind === 'weapon' || b.kind === 'weapon') return 'equippedWeapon';
   if (x.name !== y.name || x.rarity !== y.rarity) return 'different';
   if (kindOf(x.name) === 'consumable') return 'consumable';
   if (x.rarity === 'Legendary') return 'legendary';
+  if (enchantsOf(x).length + enchantsOf(y).length > enchantCap(raiseRarity(x.rarity, 1))) return 'overEnchanted';
   return null;
 }
 
 /**
  * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and the Item made. Both slots
- * empty; unless `failed`, the Item one Rarity higher goes to the equipped one of the two (a Relic or the Throwable slot), else to `a`. Failed: both are lost,
- * and `result` is null. Pure.
+ * empty; unless `failed`, the Item one Rarity higher, keeping both Items' enchantments, goes to the equipped one of the two (a Relic or the Throwable slot),
+ * else to `a`. An enchant (`isEnchant`): `item` is the Weapon and `enchant` the Relic, and the Weapon with the Relic added to its enchantments goes to the
+ * Weapon's slot. Failed: both are lost, and `result` is null. Pure.
  */
-export function combineItems(inv: Inventory, combine: InventoryCombine, failed: boolean): { readonly inventory: Inventory; readonly item: Item; readonly result: Item | null } {
+export function combineItems(
+  inv: Inventory,
+  combine: InventoryCombine,
+  failed: boolean,
+  kindOf: (name: string) => ItemKind,
+): { readonly inventory: Inventory; readonly item: Item; readonly result: Item | null; readonly enchant?: Item } {
   const { a, b } = combine;
-  const item = itemAt(inv, a)!;
   const emptied = withItem(withItem(inv, a, null), b, null);
+  if (isEnchant(inv, combine, kindOf)) {
+    const [to, from] = kindOf(itemAt(inv, a)!.name) === 'weapon' ? [a, b] : [b, a];
+    const item = itemAt(inv, to)!;
+    const enchant = withEnchants(itemAt(inv, from)!, []);
+    if (failed) return { inventory: emptied, item, result: null, enchant };
+    const result = withEnchants(item, [...enchantsOf(item), enchant]);
+    return { inventory: withItem(emptied, to, result), item, result, enchant };
+  }
+  const item = itemAt(inv, a)!;
   if (failed) return { inventory: emptied, item, result: null };
-  const result: Item = { name: item.name, rarity: raiseRarity(item.rarity, 1) };
+  const result = withEnchants({ name: item.name, rarity: raiseRarity(item.rarity, 1) }, [...enchantsOf(item), ...enchantsOf(itemAt(inv, b)!)]);
   const to = a.kind === 'bag' && b.kind !== 'bag' ? b : a;
   return { inventory: withItem(emptied, to, result), item, result };
 }
 
-/** What `useCombine` did: the Fighter after it, and the Items combined (null when refused). */
+/** What `useCombine` did: the Fighter after it, and the Items combined (null when refused); `enchant` the Relic, for an enchant. */
 export interface CombineUse {
   readonly fighter: FighterState;
-  readonly combined: { readonly item: Item; readonly result: Item | null } | null;
+  readonly combined: { readonly item: Item; readonly result: Item | null; readonly enchant?: Item } | null;
 }
 
 /**
- * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`dungeon.loot.rarity.combineFail`): only when the Fighter may change its
+ * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`dungeon.loot.rarity.combineFail`, or `enchantFail` for an enchant): only when the Fighter may change its
  * inventory (`canChangeInventory`) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData, failed: boolean): CombineUse {
   if (!combine || !canChangeInventory(f)) return { fighter: f, combined: null };
   const inv = f.inventory!;
-  if (combineRefusal(inv, combine, slotSizes(tuning, inv), (name) => itemKind(tuning, name)) !== null) return { fighter: f, combined: null };
-  const done = combineItems(inv, combine, failed);
-  return { fighter: holdInventory(f, done.inventory, tuning), combined: { item: done.item, result: done.result } };
+  const kindOf = (name: string): ItemKind => itemKind(tuning, name);
+  if (combineRefusal(inv, combine, slotSizes(tuning, inv), kindOf) !== null) return { fighter: f, combined: null };
+  const { inventory, ...combined } = combineItems(inv, combine, failed, kindOf);
+  return { fighter: holdInventory(f, inventory, tuning), combined };
 }
 
 /** An item that left a Fighter's inventory by a drop (or lies as a pickup): a Weapon, a Relic, a Consumable or a Throwable. */

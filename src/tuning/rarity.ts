@@ -31,6 +31,16 @@ export interface RarityTuning {
    * (`combineItems`, `src/sim/inventory.ts`). Absent in the file: 0, never failing.
    */
   readonly combineFail: number;
+  /**
+   * The chance, in whole percent (0 to 100), that enchanting a Weapon with a Relic fails and loses both (docs/plans/delver.md, "Enchanting Weapons";
+   * `combineItems`). Absent in the file: 0, never failing.
+   */
+  readonly enchantFail: number;
+  /**
+   * Per tier (`delver.tiers` of them, the last row reused past them): the chance, in whole percent (0 to 100), that a dropped Weapon comes enchanted with one
+   * Relic (`pickItemAt`); a Boss's or a Treasure pedestal's Weapon has twice the chance (at most 100). Absent in the file: none, never.
+   */
+  readonly enchanted: readonly number[];
 }
 
 /** `raw` as a Rarity name at `where`. */
@@ -88,8 +98,13 @@ export function parseRarity(raw: unknown, where: string): RarityTuning {
     carried: array(r.carried, `${where}.carried`).map((c, i) => rarityName(c, `${where}.carried[${i}]`)),
     bossCarriedStep: step(r.bossCarriedStep, `${where}.bossCarriedStep`),
     combineFail: percent(r.combineFail ?? 0, `${where}.combineFail`),
+    enchantFail: percent(r.enchantFail ?? 0, `${where}.enchantFail`),
+    enchanted: r.enchanted === undefined ? [] : array(r.enchanted, `${where}.enchanted`).map((c, i) => percent(c, `${where}.enchanted[${i}]`)),
   };
 }
+
+/** How many Relics a Weapon of Rarity `r` may hold as enchantments: one per Rarity step, Common 1, Rare 2, Legendary 3. */
+export const enchantCap = (r: Rarity): number => RARITIES.indexOf(r) + 1;
 
 /** `r` raised `steps` Rarities, capped at Legendary. */
 export function raiseRarity(r: Rarity, steps: number): Rarity {

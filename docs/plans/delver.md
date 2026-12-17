@@ -3696,3 +3696,50 @@ The user asked to let a Player combine two identical items into one of the same 
 **Event**: `ItemCombined { fighter, item, result, at }` (`result` null: failed). Presentation reads it as it reads `XpGained`: a float over the Player ("Rare!" in the Rarity's colour, or "Shattered", `forgeFloatsFor`) and a `Forge` sound where it stands (a hammer on an anvil, then rising steel, or a crack).
 
 **The screen**: under Drop and Destroy, two Combine slots, a "+" and the Combine button. Dragging an item to a Combine slot puts it there without moving it (its own slot is outlined, `.staged`); a slot lights only for an item it would take (`canStageCombine`). Clicking a filled Combine slot empties it. The button names what it makes ("Combine → Whetstone · Rare") and is greyed with the Simulation's reason (`combineLock`); when it may act, the line under it says the chance both are lost.
+
+## Enchanting Weapons (2026-12-17)
+The user asked to extend combining: a Weapon and a Relic combined make the Weapon **enchanted**, carrying the Relic's effects.
+
+**Decisions** (asked of the user):
+- A Weapon holds up to one enchantment per Rarity step: Common 1, Rare 2, Legendary 3. A full Weapon refuses another. Enchantments are permanent: never taken out, never overwritten.
+- Each enchantment keeps the Relic's own Rarity, and its effects are scaled by it (`scaleEffects`), not by the Weapon's. They fold into `mods` like the Weapon's own `loot.effects`: only while it is wielded.
+- Every Relic may enchant, ones with a downside (Glass Cannon) and the render-only Thief's Goggles (`sees` holds while the Weapon is wielded) included.
+- Both items must be in the bag: a failed enchant loses the Weapon, so a Weapon slot's Weapon is never risked, and a Fighter always keeps one to wield. The Relic must be in the bag too (the same rule for both).
+- Failure: a fixed chance (`dungeon.loot.rarity.enchantFail`, whole percent, **25**) loses **both**, as a failed combine does (which stays 10).
+- Two copies of one Weapon at one Rarity still combine a Rarity higher; the new Weapon keeps **both** sets of enchantments, within the new Rarity's cap (see "Defaults" below).
+- Enchanted Weapons are also rare loot: some drops come already enchanted.
+
+**Item**: `Item { name, rarity, enchants? }`, `enchants` a list of Relic Items (name and Rarity), in the order added; absent when none, so every existing Item, hash and message is as it was. Two Weapons combine for Rarity only by name and Rarity; their enchantments need not match.
+
+**Presentation**:
+- Name: a word by count, "Enchanted" (1), "Runed" (2), "Mythic" (3): "Runed Longsword · Rare", on the inventory screen, the pickup labels, the HUD and the results Build.
+- Tooltip and pickup label list each enchantment: the Relic's icon, name, Rarity and its effects in words.
+- Inventory slot: a badge of pips (or the Relics' small icons), one per enchantment.
+- In the world, on a wielded enchanted Weapon, on top of the Rarity tint: a glow and particles that grow with the count (render only, from the simulated inventory, so every peer sees it).
+
+**The screen**: the existing two Combine slots. A bag Weapon and a bag Relic staged there make the button read "Enchant → Enchanted Longsword", greyed with the Simulation's reason (full, not in the bag, ...), and the line under it gives the 25% risk. The `combine` Intent is reused (`{ a, b }`); the Simulation tells a Rarity combine from an enchant by the two items' kinds. `ItemCombined` carries the result as now (null: failed); the float reads "Enchanted!" or "Shattered".
+
+**Defaults** (proposed, then accepted by the user):
+- The cap on a Rarity combine: two full Commons (1 + 1) fit a Rare's 2; two full Rares (2 + 2 = 4) would exceed a Legendary's 3, so that combine is refused (`overEnchanted`) rather than losing one.
+- Loot: `dungeon.loot.rarity.enchanted`, per tier, the whole-percent chance a dropped Weapon comes with one enchantment: [0, 5, 12], and twice that for a Boss's or a Treasure pedestal's Weapon. The Relic is picked evenly from every Relic, its Rarity rolled as a drop of the same source. Never more than one from loot.
+- `PROTOCOL_VERSION` 55: `Item` on the wire gains `enchants`.
+
+### Result
+Done 2026-12-17.
+- **Item** (`src/sim/inventory.ts`): `enchants?`, with `enchantsOf` and `withEnchants`; `enchantCap` (`src/tuning/rarity.ts`) is the Rarity's index plus one.
+- **Rules**: `isEnchant` tells an enchant (a Weapon and a Relic, either way round) from a combine of twins. `combineRefusal` adds `notInBag`, `full` and `overEnchanted`. `combineItems` (now given `kindOf`) puts the Relic, at its own Rarity, last in the Weapon's `enchants`, in the Weapon's slot; a Rarity combine keeps both Weapons' enchantments. `stepDelver` rolls `enchantFail` (25) for an enchant and `combineFail` (10) otherwise, with the same pick.
+- **Mods**: `inventoryMods` folds the wielded Weapon's enchantments after its `loot.effects`, each scaled by its own Rarity; `inventorySees` reads them too (Thief's Goggles in a Weapon shows the view cones while it is wielded).
+- **Loot** (`src/sim/pickups.ts`): `withLootEnchant` (salts 74, 75, 76), only on a Weapon drop, so the first tier's loot (0%) and every other kind's are drawn as before.
+- **Tuning Data**: `dungeon.loot.rarity.enchantFail` 25 and `enchanted` [0, 5, 12] (`data/dungeon.json`; absent in a file: 0 and none).
+- **Wire**: `item` validates `enchants` (1 to `enchantCap` Relic Items of name and Rarity only, none enchanted itself); `PROTOCOL_VERSION` 55.
+- **Event**: `ItemCombined.enchant`, the Relic put in; the float reads "Enchanted!" (violet), or "Shattered".
+- **Screen** (`src/play/inventoryView.ts`, `inventoryScreen.ts`): `canStageCombine` takes a bag Weapon beside a bag Relic; `combineOutcome` names the button ("Enchant → Runed Halberd · Rare") and the risk under it. A slot shows the enchanted name (`enchantedName`, `src/play/loot.ts`: Enchanted, Runed, Mythic) and a ✦ pip per enchantment. The tooltip and the pickup label list each enchantment ("✦ Whetstone · Rare: +15% damage") and the room left. The HUD's results Build reads the enchanted name.
+- **World** (`src/render/enchantGlow.ts`): on a wielded enchanted Weapon, the steel's emissive moves a quarter of the way to violet per enchantment on top of its Rarity tint, and 10 motes per enchantment stream up round the blade, bigger and brighter with more (one `THREE.Points` per Fighter, hidden while the view fades). Checked by eye on a throwaway page at one and three enchantments.
+- Tests: `inventory.test.ts`, `weaponLoot.test.ts`, `dungeon.test.ts`, `delverMessages.test.ts`, `inventoryView.test.ts`, `enchantGlow.test.ts`.
+
+### The forge (2026-12-17, added after the Result)
+Juice for the Combine box, and suspense before a combine's or an enchant's result. The Simulation still rolls the result on the next Tick; the suspense is the view's alone.
+- **Staging** (`inventoryScreen.ts`): an item put in a Combine slot pops; one refused shakes the slot red. A pair the Simulation would combine makes the box `.armed`: the `+` sparks, the button glows in the made item's Rarity colour (violet for an enchant) with a shimmer sweeping it, and hovering it makes the two items tremble.
+- **The forge** (`src/play/forgeShow.ts`, `ForgeShow`): pressing the button turns the box into a forge, and the inventory is not drawn again until the result is shown, so the bag does not give it away. The two items fly in from their Combine slots, then take three hammer strikes (0.48, 0.9, 1.32 s), each harder (a flash, sparks, the box jolted, the heat glow higher, the `ForgeStrike` sound), with cracks spreading after the second and third *whatever the result*. Then a breath of stillness: the items tremble, the heat pulses, and the risk is said once more. The reveal comes at 1.9 s at the earliest, or when the result arrives. Made: the cracks seal in gold, a flash, a ring and sparks in the made colour, the new item pops out with "Rare!", "Legendary!" (with rays and the panel jolted) or "Enchanted!", then its bag slot flares (`.fresh`). Lost: the cracks split red, the panel jolts, both items break into shards that fall away in smoke, "Shattered". A click on the forge skips to the reveal once the result is known. With no result 4 s past the reveal (the Simulation refused), the forge goes cold and nothing changes. Reduced motion: one strike, a short breath, no sparks or jolts.
+- **Held back**: `tickEffects` asks `InventoryScreen.holdsForge` for each `ItemCombined`; the local Player's own combine, while its forge waits, is left out of the sounds and floats, and the forge plays the `Forge` sound and the float (`DamageNumbers.forge`) at its reveal. Closing the screen mid-forge plays them at once (or, with no result yet, lets the event play them as before). Other Players' combines are unchanged.
+- Checked by eye on a throwaway page mounting the real screen (made, Legendary made, lost, enchanted). Tests: `forgeShow.test.ts`, `inventoryView.test.ts` (`combineOutcome`'s `rarity` and `to`).

@@ -106,8 +106,13 @@ export interface MatchScreen {
 
 export type Screen = { readonly kind: 'menu' } | { readonly kind: 'loading' } | MatchScreen;
 
-/** The sounds, sparks, camera jolts, damage numbers and spotted marks of a new Tick of the live Match. */
-export function tickEffects(shell: Shell, curr: MatchState, me: number, tuning: TuningData): void {
+/**
+ * The sounds, sparks, camera jolts, damage numbers and spotted marks of a new Tick of the live Match. A combine of the local Player's that the
+ * inventory screen's forge is showing (`InventoryScreen.holdsForge`) is left out: the forge plays its sound and float once it has shown the result.
+ */
+export function tickEffects(shell: Shell, match: MatchState, me: number, tuning: TuningData): void {
+  const held = match.events.filter((e) => e.type === 'ItemCombined' && shell.inventoryScreen.holdsForge(e, me));
+  const curr = held.length > 0 ? { ...match, events: match.events.filter((e) => !held.includes(e)) } : match;
   shell.audio.onMatchTick(curr, tuning);
   shell.renderer.impacts.onTick(curr.tick, curr.duel);
   shell.shake.onTick(curr.tick, curr.duel.events, me);

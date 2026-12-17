@@ -1,12 +1,12 @@
 import { ATTACK_PHASES, companionSlot, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
-import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, RARITIES, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
+import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, enchantCap, RARITIES, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
 /** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). */
-export const PROTOCOL_VERSION = 54;
+export const PROTOCOL_VERSION = 55;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -647,11 +647,27 @@ function mods(x: unknown, path: string): void {
   }
 }
 
-/** An Item: a name and one of the Rarities. Whether the name exists is for Tuning Data to say. */
+/** A Weapon's enchantment: a Relic's name and one of the Rarities, never enchanted itself. */
+function enchant(x: unknown, path: string): Obj {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['name', 'rarity']);
+  v.string(o.name, v.at(path, 'name'));
+  v.oneOf(RARITIES, o.rarity, v.at(path, 'rarity'));
+  return o;
+}
+
+/**
+ * An Item: a name, one of the Rarities, and (a Weapon's only) its enchantments, absent when none, at most `enchantCap` of its Rarity
+ * (docs/plans/delver.md, "Enchanting Weapons"). Whether the names exist and name a Weapon and Relics is for Tuning Data to say.
+ */
 function item(x: unknown, path: string): Obj {
   const o = v.object(x, path);
   v.string(o.name, v.at(path, 'name'));
-  v.oneOf(RARITIES, o.rarity, v.at(path, 'rarity'));
+  const rarity = v.oneOf(RARITIES, o.rarity, v.at(path, 'rarity'));
+  v.optional(o.enchants, v.at(path, 'enchants'), (e, p) => {
+    const list = v.arrayOf(e, p, enchant);
+    v.length(list, p, 1, enchantCap(rarity));
+  });
   return o;
 }
 
