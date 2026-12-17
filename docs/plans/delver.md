@@ -3696,3 +3696,30 @@ The user asked to let a Player combine two identical items into one of the same 
 **Event**: `ItemCombined { fighter, item, result, at }` (`result` null: failed). Presentation reads it as it reads `XpGained`: a float over the Player ("Rare!" in the Rarity's colour, or "Shattered", `forgeFloatsFor`) and a `Forge` sound where it stands (a hammer on an anvil, then rising steel, or a crack).
 
 **The screen**: under Drop and Destroy, two Combine slots, a "+" and the Combine button. Dragging an item to a Combine slot puts it there without moving it (its own slot is outlined, `.staged`); a slot lights only for an item it would take (`canStageCombine`). Clicking a filled Combine slot empties it. The button names what it makes ("Combine → Whetstone · Rare") and is greyed with the Simulation's reason (`combineLock`); when it may act, the line under it says the chance both are lost.
+
+## Enchanting Weapons (2026-12-17)
+The user asked to extend combining: a Weapon and a Relic combined make the Weapon **enchanted**, carrying the Relic's effects.
+
+**Decisions** (asked of the user):
+- A Weapon holds up to one enchantment per Rarity step: Common 1, Rare 2, Legendary 3. A full Weapon refuses another. Enchantments are permanent: never taken out, never overwritten.
+- Each enchantment keeps the Relic's own Rarity, and its effects are scaled by it (`scaleEffects`), not by the Weapon's. They fold into `mods` like the Weapon's own `loot.effects`: only while it is wielded.
+- Every Relic may enchant, ones with a downside (Glass Cannon) and the render-only Thief's Goggles (`sees` holds while the Weapon is wielded) included.
+- Both items must be in the bag: a failed enchant loses the Weapon, so a Weapon slot's Weapon is never risked, and a Fighter always keeps one to wield. The Relic must be in the bag too (the same rule for both).
+- Failure: a fixed chance (`dungeon.loot.rarity.enchantFail`, whole percent, **25**) loses **both**, as a failed combine does (which stays 10).
+- Two copies of one Weapon at one Rarity still combine a Rarity higher; the new Weapon keeps **both** sets of enchantments (it always fits: n + m ≤ 2 × cap(r) ≥ cap(r + 1) for these caps... see "Open" below).
+- Enchanted Weapons are also rare loot: some drops come already enchanted.
+
+**Item**: `Item { name, rarity, enchants? }`, `enchants` a list of Relic Items (name and Rarity), in the order added; absent when none, so every existing Item, hash and message is as it was. Two Weapons combine for Rarity only by name and Rarity; their enchantments need not match.
+
+**Presentation**:
+- Name: a word by count, "Enchanted" (1), "Runed" (2), "Mythic" (3): "Runed Longsword · Rare", on the inventory screen, the pickup labels, the HUD and the results Build.
+- Tooltip and pickup label list each enchantment: the Relic's icon, name, Rarity and its effects in words.
+- Inventory slot: a badge of pips (or the Relics' small icons), one per enchantment.
+- In the world, on a wielded enchanted Weapon, on top of the Rarity tint: a glow and particles that grow with the count (render only, from the simulated inventory, so every peer sees it).
+
+**The screen**: the existing two Combine slots. A bag Weapon and a bag Relic staged there make the button read "Enchant → Enchanted Longsword", greyed with the Simulation's reason (full, not in the bag, ...), and the line under it gives the 25% risk. The `combine` Intent is reused (`{ a, b }`); the Simulation tells a Rarity combine from an enchant by the two items' kinds. `ItemCombined` carries the result as now (null: failed); the float reads "Enchanted!" or "Shattered".
+
+**Open (defaults proposed, to confirm)**:
+- The cap on a Rarity combine: two full Legendaries cannot combine anyway; two full Commons (1 + 1) fit a Rare's 2; two full Rares (2 + 2 = 4) exceed a Legendary's 3. Proposed: refuse that combine (`overEnchanted`) rather than lose one.
+- Loot odds: proposed `dungeon.loot.enchanted`, per tier, the whole-percent chance a dropped Weapon comes with one enchantment (a Relic picked by the loot weights, at the drop's tier Rarity): [0, 5, 12], and a Boss's or Treasure pedestal's Weapon twice that. Never more than one from loot.
+- `PROTOCOL_VERSION` rises: `Item` on the wire gains `enchants`.
