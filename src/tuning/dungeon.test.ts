@@ -75,7 +75,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     const { restRevive: _, ...old } = raw() as Record<string, unknown>;
     expect(parse(old).restRevive).toBe(0.25);
     expect(d.inventory).toEqual({ weapons: 2, relics: 3, belt: 3, bag: 8 });
-    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common', 'Rare', 'Legendary'], bossCarriedStep: 1, combineFail: 10, enchantFail: 25, enchanted: [0, 5, 12] } });
+    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 2, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common', 'Rare', 'Legendary'], bossCarriedStep: 1, combineFail: 10, enchantFail: 25, enchanted: [0, 5, 12] } });
     // Parsing its own output gives it back (the Editor reparses loaded Tuning Data).
     expect(parse(d)).toEqual(d);
     // The retired Hall graph's keys are gone.
