@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fieldedIn, loadTuningData, MAX_SIZE, MIN_SIZE, rarityPrefabs, regularPrefab, type TuningData } from '../../tuning';
+import { fieldedIn, loadTuningData, rarityPrefabs, regularPrefab, type TuningData } from '../../tuning';
 import { delverBattle } from './build';
-import { DUEL_TROOP_TIER, floorLooks, floorPrefabs, floorTroops, floorTuningOf, isBossFloor, resolveTroop, sizeOfHp, soldierHp, tierOf, troopLabel, troopMods } from './troops';
+import { DUEL_TROOP_TIER, floorLooks, floorPrefabs, floorTroops, floorTuningOf, isBossFloor, resolveTroop, soldierHp, tierOf, troopLabel, troopMods } from './troops';
 import { relicMods, relicOf } from '../inventory';
 import { foldMods, NO_MODS } from '../mods';
 import { delverFloor } from './generate';
@@ -46,6 +46,7 @@ describe('floorTroops', () => {
       bodies: [p.body],
       weapon: p.weapon,
       difficulty: 'Expert',
+      size: { height: 1, thick: 1 },
       style: v.style,
       relics: v.relics,
       // The Cutthroat's Fuma Shuriken (docs/plans/throwables.md, Stage 5).
@@ -205,17 +206,21 @@ describe('floorPrefabs and floorLooks', () => {
   });
 });
 
-describe('sizeOfHp', () => {
-  it('is the smallest body at sizeHp[0] or less, the biggest at sizeHp[1] or more, in a line between, snapped; height runs 0.7 to 1.3, thickness 0.9 to 1.4', () => {
-    // Its own sizeHp, apart from the file's.
-    const delver = { sizeHp: [30, 150] as const };
-    expect(sizeOfHp(delver, 10)).toEqual({ height: MIN_SIZE, thick: 0.9 });
-    expect(sizeOfHp(delver, 30)).toEqual({ height: MIN_SIZE, thick: 0.9 });
-    expect(sizeOfHp(delver, 90)).toEqual({ height: 1, thick: 1.15 });
-    expect(sizeOfHp(delver, 150)).toEqual({ height: 1.3, thick: MAX_SIZE });
-    expect(sizeOfHp(delver, 400)).toEqual({ height: 1.3, thick: MAX_SIZE });
-    expect(sizeOfHp(delver, 35).height).toBe(0.7);
-    expect(sizeOfHp(delver, 36).height).toBe(0.75);
+describe('troop sizes', () => {
+  it("gives each Floor Troop its Variant's Size, set in the data whatever its HP; the standard body where none is set", () => {
+    const size = (variant: string) => floorTroops(delver).troops.find((t) => t.name === variant)!.size;
+    expect(size('Goblin (Beginner)')).toEqual({ height: 0.7, thick: 0.7 });
+    expect(size('Goblin Halberdier (Expert)')).toEqual({ height: 0.7, thick: 0.7 });
+    expect(size('Hamster (Expert)')).toEqual({ height: 0.7, thick: 0.7 });
+    expect(size('Ork (Skilled)')).toEqual({ height: 0.9, thick: 0.9 });
+    expect(size('Crusader (Beginner)')).toEqual({ height: 0.9, thick: 0.9 });
+    expect(size('Uruk (Expert)')).toEqual({ height: 1.1, thick: 1.1 });
+    expect(size('Tin Man (Beginner)')).toEqual({ height: 1.1, thick: 1.1 });
+    for (const boss of ['Warden', 'Duelist', 'Wraith Lord']) expect(size(boss)).toEqual({ height: 1.2, thick: 1.2 });
+    expect(size('Fencer (Expert)')).toEqual({ height: 1, thick: 1 });
+    expect(size('Flagellant (Expert)')).toEqual({ height: 1, thick: 1 });
+    // An elite Troop is its Variant's Size too.
+    expect(size('Goblin (Expert) (elite)')).toEqual({ height: 0.7, thick: 0.7 });
   });
 });
 
@@ -265,7 +270,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
   const uruk = delver.troops.findIndex((p) => p.name === 'Uruk');
   const revenant = delver.troops.findIndex((p) => p.name === 'Revenant');
 
-  it('fields "Uruk (Beginner)" as a Floor does: its Prefab Body and Weapon, its Variant difficulty and Style, Mods, HP at tier 2 and the Size of that HP', () => {
+  it('fields "Uruk (Beginner)" as a Floor does: its Prefab Body and Weapon, its Variant difficulty and Style, Mods, HP at tier 2 and its Size', () => {
     const t = resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)' });
     const v = delver.troops[uruk]!.variants[t.variant]!;
     expect(t.prefab).toBe(uruk);
@@ -274,7 +279,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
     // Its own damage 0.6, its Throwable Bandolier's one more Spear, then the Slow Quirk's walk and Wind-up (the roster pass, Stage 6).
     expect(t.mods).toEqual({ ...NO_MODS, damage: 0.6, daggers: 1, walkSpeed: 0.7, windUp: 1.35 });
     expect(t.maxHp).toBe(v.hp * delver.tierHp[DUEL_TROOP_TIER - 1]!);
-    expect(t.size).toEqual(sizeOfHp(delver, t.maxHp));
+    expect(t.size).toEqual({ height: 1.1, thick: 1.1 });
   });
 
   it('scales a plain Variant HP by the Floor tier it names', () => {
@@ -282,7 +287,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
       const t = resolveTroop(tuning, { prefab: 'Uruk', variant: 'Uruk (Beginner)', tier });
       expect(t.tier).toBe(tier);
       expect(t.maxHp).toBe(80 * delver.tierHp[tier - 1]!);
-      expect(t.size).toEqual(sizeOfHp(delver, t.maxHp));
+      expect(t.size).toEqual({ height: 1.1, thick: 1.1 });
     }
   });
 
@@ -294,7 +299,7 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
       expect(t.troop.boss).toBe(true);
       expect(t.mods).toEqual(foldMods([{ effects: v.mods }, relicOf(tuning, 'Heavy Gauntlet'), { effects: { poise: 5 } }]));
       expect(t.maxHp).toBe(v.hp * (1 + relicMods(tuning, v.relics).maxHp));
-      expect(t.size).toEqual(sizeOfHp(delver, t.maxHp));
+      expect(t.size).toEqual({ height: 1.2, thick: 1.2 });
     }
   });
 

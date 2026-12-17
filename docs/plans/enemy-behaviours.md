@@ -135,7 +135,7 @@ The test bench for the rest of the plan: fight any Delver enemy one on one, with
   - its Variant's difficulty, Style and (from Stage 4) Quirks;
   - its Mods, folded with its Relics (`foldMods`);
   - its HP;
-  - its Size from that HP (`delver.sizeHp`).
+  - its Size, its Variant's (`size`).
 
   The Seat's own difficulty, Style, Weapon and Size are ignored while a Troop is set.
 - **HP.** By default the Variant's HP is scaled as on a tier 2 Floor (`delver.tierHp`). A **Floor tier** select (1 to 3) beside the Troop picks another tier. A Boss Variant's HP is its whole HP, as on its Floor.
@@ -172,7 +172,7 @@ interface TroopRef { readonly prefab: string; readonly variant: string; readonly
 - **The Troop** is `floorTroops(delver).plain[prefab][variant]`: the same `TroopTuning` a Floor's Crowd indexes (`troopOf` in `build`), so its Body, Weapon, difficulty, Style, Relics and Mods are the Floor's by construction.
 - **The Mods** are `troopMods(tuning, troop)`, new in `troops.ts`: the fold of the Troop's `mods` and its Relics (`foldMods`). `bubble.ts`'s `troopModsOf` now calls it, so a promoted Soldier and a Duel Troop fold the same way.
 - **The HP** is `soldierHp(tuning, troop, scale)`, new in `troops.ts`: a Boss's whole HP, or the Troop's HP times `scale` (template `hpScale` × the tier's `tierHp`), with its Relics' `maxHp` share on top. `deployWarbands` now calls it with the same factors in the same order, so its numbers are bit for bit as before. A Duel passes `scale` = `tierHp[tier - 1]` (a template's `hpScale` is a Warband's, and a Duel has none: 1).
-- **The Size** is `sizeOfHp(delver, maxHp)`, as on a Floor.
+- **The Size** is its Troop's (`troopSize`), as on a Floor.
 - **Quirks (Stage 4).** `resolveTroop` is where they go: the Variant's Quirks returned beside the Style (applied by `lineupAis`), and their `body` parts folded into `mods` with the Relics, inside `troopMods`, so the Floor gets them at the same seam. A comment marks the place; nothing is added now.
 
 **The Match.** `MatchConfig` gains one per-Fighter field, as `sizes` is:

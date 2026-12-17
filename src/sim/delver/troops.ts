@@ -4,7 +4,7 @@
  * object, never state. A Floor's Battle Tuning carries this list as its `troops` (`delverBattle`), so a Floor's Crowd indexes its Troops in
  * it; the Battles' own `battle.troops` are never a Floor's. Which Prefabs a Floor fields is `floorPrefabs`.
  */
-import { clampSize, eliteRelicSets, fieldedIn, MAX_SIZE, MIN_SIZE, quirkByName, TROOP_RARITIES, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
+import { eliteRelicSets, fieldedIn, quirkByName, STANDARD_SIZE, TROOP_RARITIES, type DelverTuning, type RelicEffects, type Size, type TroopTuning, type TuningData } from '../../tuning';
 import type { DelverFloorTuning, DelverPrefab, DelverVariant } from '../../tuning/delver';
 import { runPick } from '../runPick';
 import { relicMods, relicOf } from '../inventory';
@@ -67,6 +67,7 @@ function build(delver: DelverTuning): FloorTroops {
       bodies: [p.body],
       weapon: p.weapon,
       difficulty: v.difficulty,
+      size: { height: v.size[0], thick: v.size[1] },
       style: v.style,
       relics,
       ...(v.quirks ? { quirks: v.quirks } : {}),
@@ -142,23 +143,8 @@ export function floorLooks(delver: DelverTuning, seed: number, floor: number): n
   return looks.sort((a, b) => a - b);
 }
 
-/** A Delver Soldier's height runs MIN_SIZE to this (not MAX_SIZE), and its thickness runs DELVE_MIN_THICK to MAX_SIZE. */
-export const DELVE_MAX_HEIGHT = 1.3;
-export const DELVE_MIN_THICK = 0.9;
-
-/**
- * The Size of a Delver Soldier of `hp` (its final HP, every scale and Relic applied): the smallest body at `delver.sizeHp[0]` HP or less,
- * the biggest at `sizeHp[1]` or more, in a straight line between (snapped, `clampSize`). Height runs MIN_SIZE to DELVE_MAX_HEIGHT (0.6 to
- * 1.3), thickness DELVE_MIN_THICK to MAX_SIZE (0.9 to 1.4).
- */
-export function sizeOfHp(delver: Pick<DelverTuning, 'sizeHp'>, hp: number): Size {
-  const [lo, hi] = delver.sizeHp;
-  const t = (Math.min(hi, Math.max(lo, hp)) - lo) / (hi - lo);
-  return clampSize({
-    height: MIN_SIZE + t * (DELVE_MAX_HEIGHT - MIN_SIZE),
-    thick: DELVE_MIN_THICK + t * (MAX_SIZE - DELVE_MIN_THICK),
-  });
-}
+/** The Size of a Soldier of Delver Floor Troop `troop`: its Variant's `size` (the standard body for a Troop without one). */
+export const troopSize = (troop: Pick<TroopTuning, 'size'>): Size => troop.size ?? STANDARD_SIZE;
 
 /**
  * A Delver Soldier's HP from its Troop (docs/plans/delver-troops.md): a Boss's whole HP (`boss`), every other Soldier's times its Warband
@@ -238,7 +224,7 @@ export interface ResolvedTroop {
   readonly mods: Mods;
   /** Its HP and max HP (`soldierHp`, scaled as on a Floor of `tier`). */
   readonly maxHp: number;
-  /** Its Size, from that HP (`sizeOfHp`). */
+  /** Its Size: its Variant's (`troopSize`). */
   readonly size: Size;
 }
 
@@ -251,7 +237,7 @@ export function troopLabel(p: Pick<DelverPrefab, 'name'>, v: Pick<DelverVariant,
 /**
  * The Duel Troop `ref` names, from Tuning Data (docs/plans/enemy-behaviours.md, Stage 0), built the way a Floor builds its promoted Soldier:
  * the Floor's own Troop for the Variant (`floorTroops`), its HP (`soldierHp`, a Boss's whole, every other at its tier's `tierHp`: a Duel has
- * no Warband template, so no `hpScale`), its Mods (`troopMods`) and its Size from that HP (`sizeOfHp`). Every peer resolves the same ref to the
+ * no Warband template, so no `hpScale`), its Mods (`troopMods`) and its Variant's Size (`troopSize`). Every peer resolves the same ref to the
  * same numbers. Throws a RangeError naming the known ones for a Prefab, a Variant or a tier Tuning Data does not have. Pure.
  * Its Quirks go beside its Style, for the AI to apply after it (`lineupAis`), and their `body` parts into `mods` through `troopMods`, the
  * seam a Floor's promotion shares.
@@ -282,6 +268,6 @@ export function resolveTroop(tuning: Pick<TuningData, 'delver' | 'relics' | 'ai'
     throwable: troop.throwable ?? null,
     mods: troopMods(tuning, troop),
     maxHp,
-    size: sizeOfHp(delver, maxHp),
+    size: troopSize(troop),
   };
 }

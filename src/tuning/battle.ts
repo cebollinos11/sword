@@ -5,7 +5,7 @@
  */
 import { parseArena, type WalkSurface, type WallSegment } from './arena';
 import { RELIC_MULTIPLIERS, type RelicEffects } from './relics';
-import { MAX_SIZE, MIN_SIZE } from './size';
+import { MAX_SIZE, MIN_SIZE, type Size } from './size';
 import { array, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 import { THROWING_DAGGERS } from './throwables';
 
@@ -263,6 +263,8 @@ export interface TroopTuning {
   readonly boss?: true;
   /** A Delver Floor's Troop only (docs/plans/delver-troops.md): its Prefab (an index into `delver.troops`), whose one look it wears. */
   readonly prefab?: number;
+  /** A Delver Floor's Troop only: the Size every Soldier of it is (its Variant's `size`), in place of `height` and `width`. */
+  readonly size?: Size;
   /** A Delver Floor's Troop only: the colour (0xRRGGBB) of its team-coloured part, from its skill (`delver.skillTints`); absent: its Team's. Render-only. */
   readonly tint?: number;
   /** Its HP, in a Fighter's units. */
