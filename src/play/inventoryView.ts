@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), the Fighter's resulting numbers, and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, spareWeapon, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -337,11 +337,11 @@ export function stageRefusal(fighter: FighterState | undefined, tuning: Pick<Tun
   if (!inv || !item) return null;
   if (canStageCombine(fighter, tuning, ref, other)) return null;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
-  if (ref.kind === 'weapon') return "An equipped Weapon can't be combined: move it to the bag first";
   if (kindOf(item.name) === 'consumable') return COMBINE_WORDS.consumable;
   if (kindOf(item.name) === 'key') return COMBINE_WORDS.key;
+  if (ref.kind === 'weapon' && other?.kind === 'weapon') return COMBINE_WORDS.bothWeaponSlots;
+  if (!spareWeapon(inv, other ? [ref, other] : [ref])) return COMBINE_WORDS.noSpareWeapon;
   const twin = other && itemAt(inv, other);
-  if (other && twin && isEnchant(inv, { a: ref, b: other }, kindOf)) return COMBINE_WORDS.notInBag;
   if (!other) return COMBINE_WORDS.legendary;
   if (twin && item.rarity === 'Legendary') return COMBINE_WORDS.legendary;
   return 'Combine two identical items, or put a Weapon beside a Relic';
@@ -352,10 +352,10 @@ const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
   slot: 'Put two identical items, or a Weapon and a Relic, here',
   different: 'The two items differ',
   consumable: "Consumables can't be combined",
-  equippedWeapon: 'Unequip the Weapon first',
+  bothWeaponSlots: 'Combine an equipped Weapon with one from the bag',
+  noSpareWeapon: 'Equip a second Weapon to fall back on first',
   legendary: 'Already Legendary',
   overEnchanted: 'Too many enchantments between them',
-  notInBag: 'Put the Weapon in the bag to enchant',
   full: 'The Weapon holds all the enchantments it can',
   key: "Keys can't be combined",
 };
@@ -382,19 +382,21 @@ export function combineLock(
 
 /**
  * Whether the item in `ref` may be put in a Combine slot, beside the item in `other` (null: the other Combine slot is empty): it holds a Weapon, Relic or
- * Throwable not in a Weapon slot, and is identical to the other's (and not the same slot) and not Legendary; or (an enchant, docs/plans/delver.md,
- * "Enchanting Weapons") it is a bag Weapon or Relic and the other a bag item of the other of the two kinds. Not whether the Fighter may act now: the
- * Combine button says that (`combineLock`).
+ * Throwable, and is identical to the other's (and not the same slot) and not Legendary; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
+ * Weapon or Relic and the other an item of the other of the two kinds. A Weapon slot's item only while another Weapon slot holds a Weapon to fall back on
+ * (`spareWeapon`), and never beside the other Weapon slot. Not whether the Fighter may act now: the Combine button says that (`combineLock`).
  */
 export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, ref: InventoryRef, other: InventoryRef | null): boolean {
   const inv = fighter?.inventory;
   const item = inv && itemAt(inv, ref);
-  if (!inv || !item || ref.kind === 'weapon' || itemKind(tuning, item.name) === 'consumable' || itemKind(tuning, item.name) === 'key') return false;
-  const enchanting = (ref.kind === 'bag' && ['weapon', 'relic'].includes(itemKind(tuning, item.name))) || (ref.kind === 'relic' && itemKind(tuning, item.name) === 'relic');
+  if (!inv || !item || itemKind(tuning, item.name) === 'consumable' || itemKind(tuning, item.name) === 'key') return false;
+  if (ref.kind === 'weapon' && other?.kind === 'weapon') return false;
+  if (!spareWeapon(inv, other ? [ref, other] : [ref])) return false;
+  const enchanting = ['weapon', 'relic'].includes(itemKind(tuning, item.name));
   if (!other) return item.rarity !== 'Legendary' || enchanting;
   const twin = itemAt(inv, other);
   if ((other.kind === ref.kind && other.slot === ref.slot) || twin === null) return false;
-  if (enchanting && isEnchant(inv, { a: ref, b: other }, (name) => itemKind(tuning, name)) && [ref, other].every((r) => itemKind(tuning, itemAt(inv, r)!.name) === 'weapon' ? r.kind === 'bag' : r.kind !== 'weapon')) return true;
+  if (enchanting && isEnchant(inv, { a: ref, b: other }, (name) => itemKind(tuning, name))) return true;
   return item.rarity !== 'Legendary' && twin.name === item.name && twin.rarity === item.rarity;
 }
 
@@ -408,6 +410,11 @@ export interface CombineOutcome {
   readonly rarity: Rarity;
   readonly fail: number;
   readonly to: InventoryRef;
+  /**
+   * The Weapon the Fighter would be left wielding should it fail, when the Weapon in hand is one of the two (docs/plans/delver.md, "Combining equipped
+   * Weapons"); absent when the Weapon in hand is not at risk.
+   */
+  readonly fallback?: Item;
 }
 
 /**
@@ -422,14 +429,18 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   if (!inv || !x || !y) return null;
   const { combineFail, enchantFail } = tuning.dungeon.loot.rarity;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
+  // The Weapon in hand at risk: what a failure leaves wielded, the other filled Weapon slot (as `combineItems` falls back).
+  const wieldedAtRisk = [combine.a, combine.b].some((r) => r.kind === 'weapon' && r.slot === inv.weapon);
+  const spare = wieldedAtRisk ? inv.weapons.find((w, k) => w !== null && k !== inv.weapon) : undefined;
+  const fallback = spare ? { fallback: spare } : {};
   if (isEnchant(inv, combine, kindOf)) {
     const [weapon, to] = kindOf(x.name) === 'weapon' ? [x, combine.a] : [y, combine.b];
-    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.rarity), rarity: weapon.rarity, fail: enchantFail, to };
+    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.rarity), rarity: weapon.rarity, fail: enchantFail, to, ...fallback };
   }
   const count = enchantsOf(x).length + enchantsOf(y).length;
   const rarity = raiseRarity(x.rarity, 1);
   const to = combine.a.kind === 'bag' && combine.b.kind !== 'bag' ? combine.b : combine.a;
-  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), rarity), rarity, fail: combineFail, to };
+  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), rarity), rarity, fail: combineFail, to, ...fallback };
 }
 
 /** The Rarity a combine of two `rarity` Items makes. */
