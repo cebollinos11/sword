@@ -153,7 +153,6 @@ https://github.com/series-ai/jam-ready-assets (`kenney-ui-audio`,
 
 | Files | Original |
 |---|---|
-| `ui-hover-0`, `ui-hover-1` | UI Audio: rollover2, rollover3 |
 | `ui-click-0`, `ui-click-1` | UI Audio: click1, click3 |
 | `ui-toggle-0`, `ui-toggle-1` | UI Audio: switch2, switch7 |
 | `ui-tick-0` | UI Audio: switch13 |

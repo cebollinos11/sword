@@ -702,7 +702,6 @@ export class InventoryScreen {
     const key = (e.target as Element).closest<HTMLElement>('[data-tip]')?.dataset.tip ?? null;
     const item = key ? this.items.get(key) : undefined;
     if (!key || !item) return this.hideTip();
-    if (key !== this.hovered) this.sound('hover');
     this.hovered = key;
     this.fillTip(item);
     this.placeTip(e.clientX, e.clientY);

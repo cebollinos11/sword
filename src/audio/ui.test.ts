@@ -13,7 +13,7 @@ const tuning = {
   ],
 };
 const ui = (sound: UiSound, extra: Partial<UiCue> = {}): UiCue => ({ sound: 'Ui', ui: sound, ...extra });
-const ALL: readonly UiSound[] = ['hover', 'click', 'back', 'toggle', 'tick', 'error', 'start', 'join', 'leave', 'open', 'close', 'tab', 'grab', 'place', 'drop', 'destroy', 'take', 'buy', 'use', 'xp'];
+const ALL: readonly UiSound[] = ['click', 'back', 'toggle', 'tick', 'error', 'start', 'join', 'leave', 'open', 'close', 'tab', 'grab', 'place', 'drop', 'destroy', 'take', 'buy', 'use', 'xp'];
 
 describe('uiClips', () => {
   it('every interface sound plays at least one clip, of a variant its set has', () => {
@@ -80,17 +80,17 @@ describe('matchUiCues', () => {
 });
 
 describe('UiSounds', () => {
-  it('a hover or a slider tick sounds at most once per its gap; a click every time', () => {
+  it('a slider tick sounds at most once per its gap; a click every time', () => {
     let t = 0;
     const heard: UiSound[] = [];
     const sounds = new UiSounds((c) => heard.push(c.ui), () => t);
-    sounds.play('hover');
-    sounds.play('hover');
+    sounds.play('tick');
+    sounds.play('tick');
     sounds.play('click');
     sounds.play('click');
     t = 1;
-    sounds.play('hover');
-    expect(heard).toEqual(['hover', 'click', 'click', 'hover']);
+    sounds.play('tick');
+    expect(heard).toEqual(['tick', 'click', 'click', 'tick']);
   });
 });
 

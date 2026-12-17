@@ -9,7 +9,6 @@ import type { TuningData } from '../tuning';
 /** What happened in the interface. */
 export type UiSound =
   // The menus (and any button).
-  | 'hover'
   | 'click'
   | 'back'
   | 'toggle'
@@ -44,7 +43,6 @@ export interface UiCue {
 
 /** Each interface clip set: how many variants (`sfx/<clip>-<n>.mp3`) and how loud it plays. Credited in public/sfx/CREDITS.md. */
 export const UI_CLIPS = {
-  'ui-hover': { count: 2, level: 0.12 },
   'ui-click': { count: 2, level: 0.45 },
   'ui-toggle': { count: 2, level: 0.35 },
   'ui-tick': { count: 1, level: 0.18 },
@@ -121,8 +119,6 @@ const ITEM_CLIP: Readonly<Record<ItemSound, UiClip>> = { metal: 'item-metal', ge
 export function uiClips(cue: UiCue): UiPlay[] {
   const item = ITEM_CLIP[cue.item ?? 'metal'];
   switch (cue.ui) {
-    case 'hover':
-      return [play('ui-hover')];
     case 'click':
       return [play('ui-click')];
     case 'back':
@@ -187,8 +183,8 @@ export function allUiFiles(): string[] {
   return (Object.entries(UI_CLIPS) as [UiClip, (typeof UI_CLIPS)[UiClip]][]).flatMap(([clip, set]) => Array.from({ length: set.count }, (_, n) => uiFile(clip, n)));
 }
 
-/** Seconds a sound waits after the last of its kind before it plays again: a mouse sweeping over buttons, or a slider dragged, is not a stream. */
-export const UI_GAP: Readonly<Partial<Record<UiSound, number>>> = { hover: 0.05, tick: 0.06, xp: 0.12, grab: 0.05 };
+/** Seconds a sound waits after the last of its kind before it plays again: a slider dragged, or many kills at once, is not a stream. */
+export const UI_GAP: Readonly<Partial<Record<UiSound, number>>> = { tick: 0.06, xp: 0.12, grab: 0.05 };
 
 /**
  * Plays interface sounds through `play`, a sound that a mouse can fire in a stream (`UI_GAP`) at most once per its gap. `now` is the clock, in
