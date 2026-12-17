@@ -6,6 +6,7 @@
  * Most sounds come from a Tick's events; a Duel starting and the Match
  * ending come from the Match's own events.
  */
+import type { UiCue } from './ui';
 import { clamp } from '../math';
 import { CHASE, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
 import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
@@ -384,7 +385,8 @@ export type SoundCue =
   | ForgeStrikeCue
   | CrowdBlowCue
   | CrowdFallCue
-  | SpottedCue;
+  | SpottedCue
+  | UiCue;
 
 /** Damage at which a Hit sound plays at full strength (about a head hit with repo Tuning Data). */
 const FULL_STRENGTH_DAMAGE = 45;

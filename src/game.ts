@@ -6,7 +6,7 @@ import { preloadBodiesInBackground, preloadBody } from './render/bodyModel';
 import { CameraShake } from './render/cameraShake';
 import { cameraSight } from './render/sight';
 import { FIRST_PERSON_KEY, FirstPersonView } from './render/firstPerson';
-import { arenaSurface, CHEST, createBrowserSound, type Ears } from './audio';
+import { arenaSurface, CHEST, createBrowserSound, UiSounds, type Ears } from './audio';
 import { INVENTORY_LIST_KEY, LocalController } from './controllers';
 import { createArenaWorlds } from './play/arenaWorlds';
 import { PlayerTags } from './play/playerTags';
@@ -52,6 +52,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   const arenaWorld = createArenaWorlds(tuning);
   const renderer = new Renderer(container, tuning, arenaWorld);
   const { audio, music } = createBrowserSound(tuning.audio, tuning);
+  /** The interface's sounds (docs/plans/ui-sounds.md): the menus' and the inventory's. */
+  const ui = new UiSounds((cue) => audio.playCue(cue));
   renderer.onDaggerClatter = (point, arena) => audio.playCue({ sound: 'Clatter', point, surface: arenaSurface(arena), at: point });
   renderer.onThrowableLodge = (point, look, arena) => {
     const surface = arenaSurface(arena);
@@ -86,7 +88,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
       audio.playCue({ sound: 'Forge', failed: e.result === null, at: e.at });
       damageNumbers.forge(e);
     },
-  });
+  }, (sound, item) => ui.play(sound, item));
   hud.root.append(inventoryScreen.root);
   /** An online Delver Run's name tags over the party's other Players (docs/plans/delver.md, Stage 8), in Team 0's army colour; hidden in any other Match. */
   const partyTags = new PlayerTags(container, tuning.battle.soldier.colours, []);
@@ -140,10 +142,10 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     onColliders(on) {
       renderer.setColliders(on);
     },
-  });
+  }, (sound) => ui.play(sound));
   renderer.setColliders(menu.colliders);
 
-  const shell: Shell = { container, tuning, arenaWorld, renderer, audio, local, hud, menu, inventoryScreen, partyTags, damageNumbers, spottedMarks, shake, firstPerson, finalBlow, touchInput };
+  const shell: Shell = { container, tuning, arenaWorld, renderer, audio, ui, local, hud, menu, inventoryScreen, partyTags, damageNumbers, spottedMarks, shake, firstPerson, finalBlow, touchInput };
   const flow = new LobbyFlow(shell, {
     inMatch: () => match() !== null,
     enter,

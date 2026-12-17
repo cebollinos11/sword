@@ -56,6 +56,7 @@ import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from
 import { allVoiceClips, speechFor } from './voices';
 import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
 import { allFootingClips } from '../tuning';
+import { allUiFiles, UI_CLIPS, uiClips, uiFile, type UiClip, type UiCue } from './ui';
 
 const MASTER_GAIN = 0.55;
 /** Seconds between updates of the Crowd's din (its war cries). */
@@ -161,6 +162,7 @@ export class WebAudioPlayer implements SoundPlayer {
   /** Loaded stock clips by file, and the variant of each clip set played last (so it is not played twice running). */
   private readonly clips = new Map<string, AudioBuffer>();
   private readonly lastVariant = new Map<StockClip, number>();
+  private readonly lastUi = new Map<UiClip, number>();
   /** How much longer (≥ 1) and deeper (≤ 1) sounds play in slow motion, and how much more of the room is heard. */
   private stretch = 1;
   private deepen = 1;
@@ -256,6 +258,7 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   private sound(cue: SoundCue): void {
+    if (cue.sound === 'Ui') return this.ui(cue);
     const spoke = this.speak(cue);
     const stock = stockFor(cue);
     const recorded = !!stock && this.clip(cue, stock);
@@ -470,6 +473,8 @@ export class WebAudioPlayer implements SoundPlayer {
     if (this.hearing) for (const name of allVoiceClips(this.hearing.voices)) files.add(voiceFile(name));
     // And every footstep pack's.
     if (this.hearing) for (const name of allFootingClips(this.hearing.steps.footing)) files.add(voiceFile(name));
+    // And the interface's.
+    for (const file of allUiFiles()) files.add(file);
     for (const file of files) {
       fetch(`${import.meta.env.BASE_URL}${file}`)
         .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(`${file}: ${res.status}`))))
@@ -501,6 +506,37 @@ export class WebAudioPlayer implements SoundPlayer {
     src.connect(out);
     src.start(ctx.currentTime + s.at * this.stretch);
     return true;
+  }
+
+  /**
+   * An interface sound (`ui.ts`): its clips straight out, dry and centred, at their own pitch whatever the slow motion; silent until they have
+   * loaded (a synthesised click would not pass).
+   */
+  private ui(cue: UiCue): void {
+    const ctx = this.ctx!;
+    for (const s of uiClips(cue)) {
+      const set = UI_CLIPS[s.clip];
+      const variant = s.variant ?? this.uiVariant(s.clip, set.count);
+      const buffer = this.clips.get(uiFile(s.clip, variant));
+      if (!buffer) continue;
+      const g = ctx.createGain();
+      g.gain.value = s.level * set.level;
+      g.connect(this.dry!);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.value = s.rate * vary(0.03);
+      src.connect(g);
+      src.start(ctx.currentTime + s.at);
+    }
+  }
+
+  /** Any variant of an interface clip set but the one it played last. */
+  private uiVariant(clip: UiClip, count: number): number {
+    const last = this.lastUi.get(clip);
+    let n = Math.floor(Math.random() * (count - (last === undefined || count < 2 ? 0 : 1)));
+    if (last !== undefined && count >= 2 && n >= last) n++;
+    this.lastUi.set(clip, n);
+    return n;
   }
 
   /**
