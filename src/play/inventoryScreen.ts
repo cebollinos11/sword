@@ -502,6 +502,7 @@ export class InventoryScreen {
       } else {
         this.sound('error');
         this.reject(cslot);
+        if (press.ref.kind === 'weapon') this.say('An equipped Weapon can\'t be combined: unequip it to the bag first.');
       }
     } else if (press.ghost) {
       const at = this.targetAt(e.clientX, e.clientY);
@@ -572,6 +573,21 @@ export class InventoryScreen {
     void node.offsetWidth;
     node.classList.add('reject');
     node.addEventListener('animationend', () => node.classList.remove('reject'), { once: true });
+  }
+
+  /** A short message in the Combine box's note line, until the box next redraws or a few seconds pass. */
+  private say(text: string): void {
+    const note = this.panel.querySelector<HTMLElement>('.inv-combine-why');
+    if (!note) return;
+    const before = note.textContent;
+    note.textContent = text;
+    note.classList.add('inv-note');
+    window.setTimeout(() => {
+      if (note.isConnected && note.textContent === text) {
+        note.textContent = before;
+        note.classList.remove('inv-note');
+      }
+    }, 3000);
   }
 
   private unstage(k: number): void {
