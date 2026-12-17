@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), the Fighter's resulting numbers, and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -288,6 +288,59 @@ export function canPlace(
   if (!fighter || !inv || !delver || delver.phase !== 'Exploring') return false;
   if (!bagOnly(place) && inventoryLock(fighter, delver) !== null) return false;
   return placeItem(inv, place, slotSizes(tuning, inv), (name) => itemKind(tuning, name)) !== null;
+}
+
+/** Each Slot area's name in a sentence. */
+const AREA_WORDS: Readonly<Record<InventoryRef['kind'], string>> = { weapon: 'Weapon slot', relic: 'Relic slot', throwable: 'Throwable slot', belt: 'belt', bag: 'bag' };
+const KIND_WORDS: Readonly<Record<ItemKind, string>> = { weapon: 'A Weapon', relic: 'A Relic', consumable: 'A Consumable', throwable: 'A Throwable' };
+
+/**
+ * Why `canPlace` would refuse `place`, in a short sentence, or null when it would not. The same checks, in the order a player would clear them: the
+ * Run's phase and the Fighter's lock (unless the move stays in the bag), then the move itself.
+ */
+export function placeRefusal(
+  fighter: FighterState | undefined,
+  tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>,
+  delver: DelverContext | undefined,
+  place: InventoryPlace,
+): string | null {
+  const inv = fighter?.inventory;
+  if (!fighter || !inv) return 'No inventory';
+  if (!delver) return 'Only in a Run';
+  if (delver.phase !== 'Exploring') return "Can't change items now";
+  if (!bagOnly(place)) {
+    const lock = inventoryLock(fighter, delver);
+    if (lock !== null) return `${lock}: can't change equipment now`;
+  }
+  const kindOf = (name: string): ItemKind => itemKind(tuning, name);
+  if (placeItem(inv, place, slotSizes(tuning, inv), kindOf) !== null) return null;
+  const item = itemAt(inv, place.from);
+  if (!item) return null;
+  if (typeof place.to === 'string') return 'Keep one Weapon equipped';
+  const target = place.to;
+  if (!fits(target.kind, kindOf(item.name))) return `${KIND_WORDS[kindOf(item.name)]} doesn't fit the ${AREA_WORDS[target.kind]}`;
+  const other = itemAt(inv, target);
+  if (other && !fits(place.from.kind, kindOf(other.name))) return `Swapping would put ${KIND_WORDS[kindOf(other.name)].toLowerCase()} in the ${AREA_WORDS[place.from.kind]}`;
+  return 'Keep one Weapon equipped';
+}
+
+/**
+ * Why the item in `ref` may not go in a Combine slot beside `other` (null: the other is empty), in a short sentence, or null when it may
+ * (`canStageCombine`).
+ */
+export function stageRefusal(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, ref: InventoryRef, other: InventoryRef | null): string | null {
+  const inv = fighter?.inventory;
+  const item = inv && itemAt(inv, ref);
+  if (!inv || !item) return null;
+  if (canStageCombine(fighter, tuning, ref, other)) return null;
+  const kindOf = (name: string): ItemKind => itemKind(tuning, name);
+  if (ref.kind === 'weapon') return "An equipped Weapon can't be combined: move it to the bag first";
+  if (kindOf(item.name) === 'consumable') return COMBINE_WORDS.consumable;
+  const twin = other && itemAt(inv, other);
+  if (other && twin && isEnchant(inv, { a: ref, b: other }, kindOf)) return COMBINE_WORDS.notInBag;
+  if (!other) return COMBINE_WORDS.legendary;
+  if (twin && item.rarity === 'Legendary') return COMBINE_WORDS.legendary;
+  return 'Combine two identical items, or put a Weapon beside a Relic';
 }
 
 /** Each combine refusal (`combineRefusal`) in words, for the Combine slot. */

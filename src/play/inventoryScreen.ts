@@ -20,7 +20,7 @@
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
-import { canPlace, canStageCombine, combineLock, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlace, canStageCombine, combineLock, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
 import { FORGE_CSS, ForgeShow, type ForgeEffects, type ForgeEnd } from './forgeShow';
@@ -502,7 +502,8 @@ export class InventoryScreen {
       } else {
         this.sound('error');
         this.reject(cslot);
-        if (press.ref.kind === 'weapon') this.say('An equipped Weapon can\'t be combined: unequip it to the bag first.');
+        const why = this.last && stageRefusal(this.last.fighter, this.last.tuning, press.ref, this.staged[1 - cslot] ?? null);
+        if (why) this.say(why);
       }
     } else if (press.ghost) {
       const at = this.targetAt(e.clientX, e.clientY);
@@ -511,7 +512,11 @@ export class InventoryScreen {
       if (place && !back && this.allowed(place)) {
         this.sound(place.to === 'drop' ? 'drop' : place.to === 'destroy' ? 'destroy' : 'place', this.itemSound(press.item));
         this.onPlace(place);
-      } else if (place && !back) this.sound('error');
+      } else if (place && !back) {
+        this.sound('error');
+        const why = this.last && placeRefusal(this.last.fighter, this.last.tuning, this.last.delver, place);
+        if (why) this.say(why);
+      }
       // Let go over nothing, or its own slot: it goes back, set down where it was.
       else this.sound('place', this.itemSound(press.item));
     }

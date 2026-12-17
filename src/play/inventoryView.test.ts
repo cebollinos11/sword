@@ -4,7 +4,7 @@ import { floorOf } from '../sim/delver';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
 import { enchantedName, itemName, relicWords } from './loot';
-import { arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
+import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
@@ -549,5 +549,23 @@ describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)'
     expect(itemInfo(tuning, 'throwable', FUMA, 'Common')).toMatchObject({ kind: 'Throwable', damage: tuning.throwables[FUMA]!.damage });
     expect(itemInfo(tuning, 'relic', FUMA, 'Common')).toMatchObject({ kind: 'Throwable' });
     expect(pickupInfoLines(tuning, 'throwable', SPEAR, 'Legendary')[0]).toBe(`Legendary Throwable · ${tuning.throwables[SPEAR]!.damage} damage`);
+  });
+});
+
+describe('refusal messages', () => {
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  it('says why a Weapon cannot join a Combine slot, and a Consumable', () => {
+    const f = fighter({ bag: commons('Whetstone', POTION_NAME) });
+    expect(stageRefusal(f, tuning, { kind: 'weapon', slot: 0 }, null)).toMatch(/equipped Weapon/);
+    expect(stageRefusal(f, tuning, bag(1), null)).toMatch(/Consumables/);
+    expect(stageRefusal(f, tuning, bag(0), null)).toBeNull();
+  });
+  it('says why a move is refused', () => {
+    const f = fighter({ bag: commons('Whetstone', POTION_NAME) });
+    expect(placeRefusal(f, tuning, EXPLORING, { from: bag(0), to: { kind: 'weapon', slot: 0 } })).toMatch(/doesn't fit/);
+    const lone = fighter({ weapons: [commonItem(W0)] });
+    expect(placeRefusal(lone, tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to: 'drop' })).toMatch(/Weapon equipped/);
+    expect(placeRefusal(f, tuning, { phase: 'Descending' }, { from: bag(0), to: { kind: 'relic', slot: 0 } })).toMatch(/now/);
+    expect(placeRefusal(f, tuning, EXPLORING, { from: bag(0), to: bag(1) })).toBeNull();
   });
 });
