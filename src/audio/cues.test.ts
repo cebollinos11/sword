@@ -188,6 +188,20 @@ describe('Match sounds', () => {
   });
 });
 
+describe('Heal and revive sounds', () => {
+  const fighters = [{ position: { x: 0, z: 0 }, y: 0 }, { position: { x: 3, z: 4 }, y: 1 }];
+  const item = { name: 'Health Potion', rarity: 'Common' } as const;
+  it('a fire heal, a Health Potion and a Revived sound from where the Fighter stands', () => {
+    expect(matchCues([{ type: 'Rested', fighter: 1, healed: 10 }], fighters)).toEqual([{ sound: 'Heal', fighter: 1, at: { x: 3, y: 1, z: 4 } }]);
+    expect(matchCues([{ type: 'ItemUsed', fighter: 0, item, effect: 'healFull' }], fighters)).toEqual([{ sound: 'Heal', fighter: 0, at: { x: 0, y: 0, z: 0 } }]);
+    expect(matchCues([{ type: 'Revived', fighter: 1, fire: 0 }], fighters)).toEqual([{ sound: 'Revive', fighter: 1, at: { x: 3, y: 1, z: 4 } }]);
+  });
+  it('other Consumables are silent here, and an unknown Fighter sounds at the ears', () => {
+    expect(matchCues([{ type: 'ItemUsed', fighter: 0, item, effect: 'revealFloor' }], fighters)).toEqual([]);
+    expect(matchCues([{ type: 'Rested', fighter: 5, healed: 1 }], fighters)).toEqual([{ sound: 'Heal', fighter: 5 }]);
+  });
+});
+
 describe('Landing sounds', () => {
   it('a Landing thuds, harder for a deeper drop; a tiny drop is silent', () => {
     const land = (height: number) => soundCues([{ type: 'Land', fighter: 1, height, damage: 0 }]);

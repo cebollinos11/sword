@@ -118,6 +118,7 @@ export function tickEffects(shell: Shell, match: MatchState, me: number, tuning:
   shell.audio.onMatchTick(curr, tuning);
   for (const cue of matchUiCues(curr.events, me, tuning)) shell.ui.cue(cue);
   shell.renderer.impacts.onTick(curr.tick, curr.duel);
+  shell.renderer.restores.onTick(curr.tick, curr.events, curr.duel.fighters);
   shell.renderer.takePickups(curr.events, curr.delver?.pickups ?? []);
   shell.shake.onTick(curr.tick, curr.duel.events, me);
   shell.damageNumbers.onTick(curr.tick, curr.duel, me, curr.events);

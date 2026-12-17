@@ -326,6 +326,18 @@ export interface ForgeStrikeCue {
   readonly power: number;
 }
 
+/** A Fighter was healed (a fire's Rest, a Health Potion, a beaten Boss): a soft rising chime and a warm shimmer, heard from where it stands. */
+export interface HealCue extends Placed {
+  readonly sound: 'Heal';
+  readonly fighter: number;
+}
+
+/** A fallen Fighter was brought back (a fire, a beaten Boss, a Resurrection Stone): a low swell, a bright rising chord and a shimmer, heard from where it rises. */
+export interface ReviveCue extends Placed {
+  readonly sound: 'Revive';
+  readonly fighter: number;
+}
+
 /** A blow landed on a Soldier fighting in the Crowd (its HP fell this Tick): steel on steel or on a body, if near enough to hear apart from the din. */
 export interface CrowdBlowCue extends Placed {
   readonly sound: 'CrowdBlow';
@@ -383,6 +395,8 @@ export type SoundCue =
   | TakeoverCue
   | ForgeCue
   | ForgeStrikeCue
+  | HealCue
+  | ReviveCue
   | CrowdBlowCue
   | CrowdFallCue
   | SpottedCue
@@ -653,16 +667,24 @@ function whirled(now: SimState, i: number, tuning: TuningData): number | undefin
   return Math.min(1, a.charge / Math.max(1, full));
 }
 
-/** The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands). */
-export function matchCues(events: readonly MatchEvent[]): SoundCue[] {
+/**
+ * The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands), a Fighter healed
+ * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), heard from where it stands in `fighters` (at the ears when it is not known).
+ */
+export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick<FighterState, 'position' | 'y'>[] = []): SoundCue[] {
   const cues: SoundCue[] = [];
   for (const e of events) {
     if (e.type === 'DuelStart') cues.push({ sound: 'DuelStart', duelNumber: e.duelNumber });
     else if (e.type === 'MatchEnd') cues.push({ sound: 'MatchEnd', winner: e.winner });
     else if (e.type === 'ItemCombined') cues.push({ sound: 'Forge', failed: e.result === null, at: e.at });
+    else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'healFull')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
   }
   return cues;
 }
+
+/** `at` for a cue of a Fighter standing at `f`, or nothing when it is not known. */
+const whereStands = (f: Pick<FighterState, 'position' | 'y'> | undefined): { at?: Vec3 } => (f ? { at: { x: f.position.x, y: f.y, z: f.position.z } } : {});
 
 /** Where a Soldier stands, for its sounds: its height is not known here (see `Placed.flat`). */
 const soldierAt = (crowd: CrowdState, i: number): Vec3 => ({ x: crowd.x[i]!, y: 0, z: crowd.z[i]! });

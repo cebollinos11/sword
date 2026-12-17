@@ -209,6 +209,7 @@ export class DuelScreen implements MatchScreen {
       shell.audio.seek(shell.finalBlow.startTick!);
       shell.audio.setSpeed(shell.tuning.camera.finalBlowSpeed);
       shell.renderer.impacts.seek(shell.finalBlow.startTick!);
+      shell.renderer.restores.seek(shell.finalBlow.startTick!);
       shell.shake.seek(curr.tick);
       shell.damageNumbers.seek(curr.tick);
       shell.spottedMarks.seek(curr.tick);
@@ -265,6 +266,7 @@ export class DuelScreen implements MatchScreen {
       for (const m of shot.reached) {
         audio.onMatchTick(m, matchTuning);
         renderer.impacts.onTick(m.tick, m.duel);
+        renderer.restores.onTick(m.tick, m.events, m.duel.fighters);
       }
       const { camera } = tuning;
       this.traitorChoice?.hide();
@@ -359,6 +361,7 @@ export class DuelScreen implements MatchScreen {
     audio.setSpeed(1);
     audio.seek(curr.tick);
     renderer.impacts.seek(curr.tick);
+    renderer.restores.seek(curr.tick);
     shake.seek(curr.tick);
     damageNumbers.seek(curr.tick);
     spottedMarks.seek(curr.tick);
