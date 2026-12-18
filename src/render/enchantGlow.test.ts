@@ -106,4 +106,35 @@ describe('the enchanted Weapon look', () => {
     expect(sum).toBeGreaterThan(1);
     motes.dispose();
   });
+
+  it('adds a spiral from two enchantments, and a swing trail and a tip flare at three', () => {
+    // Swings fast for a second (the trail shows mid-swing), then holds still for three (a flare comes, the trail goes).
+    const run = (styles: readonly MoteStyle[]) => {
+      const motes = new EnchantMotes();
+      const size = motes.points.geometry.getAttribute('aSize');
+      let trail = false;
+      let biggest = 0;
+      for (let t = 0; t < 4; t += 1 / 60) {
+        const x = t < 1 ? Math.sin(t * 8) * 0.8 : 0;
+        motes.update(styles, { x, y: 1, z: 0 }, { x: x * 2, y: 1.8, z: 0 }, t);
+        if (t > 0.5 && t < 1) trail ||= motes.trail.visible;
+        for (let i = 0; i < size.count; i++) biggest = Math.max(biggest, size.getX(i));
+      }
+      // After a second of stillness, the shed motes are gone: only the tier's own look still shows.
+      let lit = 0;
+      for (let i = 0; i < size.count; i++) if (size.getX(i) > 0) lit++;
+      const out = { trail, trailAtRest: motes.trail.visible, biggest, lit };
+      motes.dispose();
+      return out;
+    };
+    const one = run(['arcane']);
+    const two = run(['arcane', 'edge']);
+    const three = run(['arcane', 'edge', 'ward']);
+    expect(two.lit).toBeGreaterThan(one.lit + 10);
+    expect(one.trail).toBe(false);
+    expect(two.trail).toBe(false);
+    expect(three.trail).toBe(true);
+    expect(three.trailAtRest).toBe(false);
+    expect(three.biggest).toBeGreaterThan(two.biggest * 2);
+  });
 });

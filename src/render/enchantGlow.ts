@@ -1,7 +1,7 @@
 /**
  * How an enchanted Weapon looks in a Fighter's hand (docs/plans/delver.md, "Enchanting Weapons"): on top of its Rarity tint, a violet glow in its steel and
  * motes of light shed from the blade, more and bigger with each enchantment, each enchantment's in its own style (`MoteStyle`), more of them as it swings. Render only, read from the simulated inventory, so every peer
- * sees it. Cheap: one `THREE.Points` draw per Fighter, its buffer written in place, nothing allocated a frame.
+ * sees it. Cheap: one `THREE.Points` and one trail draw per Fighter, their buffers written in place, nothing allocated a frame.
  */
 import * as THREE from 'three';
 import type { FighterState, Item, Vec3 } from '../sim';
@@ -341,6 +341,88 @@ const BLADE_JUMP = 1.5;
 const LONGEST_LIFE = Math.max(...MOTE_STYLES.map((s) => LOOKS[s].life));
 const MOTE_CAPACITY = Math.ceil(MAX_DRAWN_ENCHANTS * MOTES_SHED_PER_ENCHANT * (1 + SHED_SWING_MOST) * LONGEST_LIFE * 0.6) + 16;
 
+/**
+ * Each tier adds a look of its own, not just more motes. From two enchantments: a spiral winding up the blade, one strand per enchantment in its
+ * style's colour, riding with the blade (not shed). At three: a glowing trail behind the blade's edge while it swings fast, and a flare at its tip
+ * every few seconds.
+ */
+const SPIRAL_FROM = 2;
+const SPIRAL_PER_STRAND = 9;
+/** How many times a strand goes round the blade, how fast (per s) its motes climb it, how fast (rad/s) it turns, and how far (m) from the blade's axis. */
+const SPIRAL_TURNS = 1.6;
+const SPIRAL_CLIMB = 0.3;
+const SPIRAL_SPIN = 1.4;
+const SPIRAL_RADIUS = 0.05;
+/** How long (s) a tier's own look takes to come in or go. */
+const TIER_FADE = 0.4;
+const TRAIL_FROM = 3;
+/** The trail's samples (one a frame), how long (s) one shows, the tip speeds (m/s) it starts and is full at, and where along the blade (hilt 0, tip 1) it starts. */
+const TRAIL_SAMPLES = 20;
+const TRAIL_TIME = 0.1;
+const TRAIL_SLOW = 3;
+const TRAIL_FAST = 9;
+const TRAIL_INNER = 0.55;
+/** How often (s) the tip flares, how long (s) it lasts, and its size against a mote's. */
+const FLARE_EVERY = 2.6;
+const FLARE_TIME = 0.4;
+const FLARE_SIZE = 3.2;
+/** The motes drawn: the shed ones, then the spiral's, then the flare. */
+const SPIRAL_AT = MOTE_CAPACITY;
+const FLARE_AT = SPIRAL_AT + MAX_DRAWN_ENCHANTS * SPIRAL_PER_STRAND;
+const DRAWN_MOTES = FLARE_AT + 1;
+
+/** The trail's shader: vertex colours added to what is behind, faded by the fog like the motes. */
+const trailVertexShader = /* glsl */ `
+  attribute vec3 color;
+  varying vec3 vColour;
+  #include <fog_pars_vertex>
+  void main() {
+    vColour = color;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const trailFragmentShader = /* glsl */ `
+  varying vec3 vColour;
+  #include <fog_pars_fragment>
+  void main() {
+    float alpha = 1.0;
+    #ifdef USE_FOG
+      #ifdef FOG_EXP2
+        alpha = exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+      #else
+        alpha = 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+      #endif
+    #endif
+    gl_FragColor = vec4(vColour, alpha);
+    #include <colorspace_fragment>
+  }
+`;
+
+/** The blade's axis (unit) and two unit axes across it, written by `bladeAxes` (scratch, so nothing is allocated). */
+const axisU = new THREE.Vector3();
+const axisP = new THREE.Vector3();
+const axisQ = new THREE.Vector3();
+function bladeAxes(hx: number, hy: number, hz: number, tx: number, ty: number, tz: number): number {
+  axisU.set(tx - hx, ty - hy, tz - hz);
+  const len = axisU.length() || 1;
+  axisU.divideScalar(len);
+  // Any line not along the blade, crossed with it.
+  if (Math.abs(axisU.y) < 0.9) axisP.set(-axisU.z, 0, axisU.x);
+  else axisP.set(0, axisU.z, -axisU.y);
+  axisP.normalize();
+  axisQ.crossVectors(axisU, axisP);
+  return len;
+}
+
+/** 0 for `x` at `a` or below, 1 at `b` or above, eased between. */
+function smooth(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
 /** The heartbeat: a double thump, period 0.9 s, its brightness 0.7 to about 1.4. */
 function heartbeat(seconds: number): number {
   const t = seconds % 0.9;
@@ -355,12 +437,12 @@ function heartbeat(seconds: number): number {
  */
 export class EnchantMotes {
   readonly points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly positions = new Float32Array(MOTE_CAPACITY * 3);
-  private readonly colours = new Float32Array(MOTE_CAPACITY * 3);
-  private readonly sizes = new Float32Array(MOTE_CAPACITY);
-  private readonly angles = new Float32Array(MOTE_CAPACITY);
-  private readonly shapes = new Float32Array(MOTE_CAPACITY);
-  private readonly velocity = new Float32Array(MOTE_CAPACITY * 3);
+  private readonly positions = new Float32Array(DRAWN_MOTES * 3);
+  private readonly colours = new Float32Array(DRAWN_MOTES * 3);
+  private readonly sizes = new Float32Array(DRAWN_MOTES);
+  private readonly angles = new Float32Array(DRAWN_MOTES);
+  private readonly shapes = new Float32Array(DRAWN_MOTES);
+  private readonly velocity = new Float32Array(DRAWN_MOTES * 3);
   /** The velocity each mote settles into (its style's drift). */
   private readonly drift = new Float32Array(MOTE_CAPACITY * 3);
   /** Each mote's style (an index into MOTE_STYLES), and its own variety: its size (a factor), its spin (rad/s) and where its twinkle starts. */
@@ -378,6 +460,22 @@ export class EnchantMotes {
   private readonly hiltVelocity = new THREE.Vector3();
   private readonly tipVelocity = new THREE.Vector3();
   private bladeSeen = false;
+  /**
+   * The trail behind the blade's edge (three enchantments): a ribbon from TRAIL_INNER along the blade to its tip, through where it was the last
+   * TRAIL_SAMPLES frames. Like `points`, its positions are the world's.
+   */
+  readonly trail: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly trailPositions = new Float32Array(TRAIL_SAMPLES * 2 * 3);
+  private readonly trailColours = new Float32Array(TRAIL_SAMPLES * 2 * 3);
+  /** The samples, a ring (newest at `trailNext - 1`): inner and tip points, when, and the tip's speed then. */
+  private readonly samples = new Float32Array(TRAIL_SAMPLES * 6);
+  private readonly sampleTime = new Float32Array(TRAIL_SAMPLES).fill(-1e9);
+  private readonly sampleSpeed = new Float32Array(TRAIL_SAMPLES);
+  private trailNext = 0;
+  /** How far in (0 to 1) each tier's own look is: the spiral, and the trail and flare. */
+  private spiralIn = 0;
+  private topIn = 0;
+  private readonly trailColour = new THREE.Color();
   private next = 0;
   private last = -1;
   private owe = 0;
@@ -406,6 +504,30 @@ export class EnchantMotes {
     this.points.frustumCulled = false;
     this.points.matrixAutoUpdate = false;
     this.points.matrixWorldAutoUpdate = false;
+    const trailGeometry = new THREE.BufferGeometry();
+    trailGeometry.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3).setUsage(THREE.DynamicDrawUsage));
+    trailGeometry.setAttribute('color', new THREE.BufferAttribute(this.trailColours, 3).setUsage(THREE.DynamicDrawUsage));
+    // Two triangles between each sample and the next, oldest to newest (the vertices are written in that order each frame).
+    const index: number[] = [];
+    for (let k = 0; k + 1 < TRAIL_SAMPLES; k++) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
+    trailGeometry.setIndex(index);
+    this.trail = new THREE.Mesh(
+      trailGeometry,
+      new THREE.ShaderMaterial({
+        uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        vertexShader: trailVertexShader,
+        fragmentShader: trailFragmentShader,
+        fog: true,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.trail.visible = false;
+    this.trail.frustumCulled = false;
+    this.trail.matrixAutoUpdate = false;
+    this.trail.matrixWorldAutoUpdate = false;
     // Sized in world metres, like PointsMaterial's sizeAttenuation: half the drawing buffer's height in pixels per metre at one metre away.
     this.points.onBeforeRender = (renderer) => {
       renderer.getDrawingBufferSize(this.buffer);
@@ -438,6 +560,7 @@ export class EnchantMotes {
     } else if (jumped) {
       this.hiltVelocity.set(0, 0, 0);
       this.tipVelocity.set(0, 0, 0);
+      this.sampleTime.fill(-1e9);
     }
     this.lastHilt.set(hx, hy, hz);
     this.lastTip.set(tx, ty, tz);
@@ -516,6 +639,13 @@ export class EnchantMotes {
       this.colours[i * 3 + 2] = this.tint.b * fade;
       if (fade > 0) live = true;
     }
+    const ramp = dt / TIER_FADE;
+    this.spiralIn = Math.min(1, Math.max(0, this.spiralIn + (c >= SPIRAL_FROM ? ramp : -ramp)));
+    this.topIn = Math.min(1, Math.max(0, this.topIn + (c >= TRAIL_FROM ? ramp : -ramp)));
+    if (this.spiral(styles, hx, hy, hz, tx, ty, tz, seconds, size)) live = true;
+    if (this.flare(styles, tx, ty, tz, seconds, size)) live = true;
+    if (dt > 0) this.sample(hx, hy, hz, tx, ty, tz, seconds);
+    this.drawTrail(styles, seconds);
     this.points.visible = live;
     if (!live) return;
     const geometry = this.points.geometry;
@@ -523,9 +653,123 @@ export class EnchantMotes {
     if (c > 0) this.points.material.uniforms.uLevel!.value = c;
   }
 
+  /** Place the spiral's motes (two enchantments on: one strand each, in its style's colour) round the blade; whether any shows. */
+  private spiral(styles: readonly MoteStyle[], hx: number, hy: number, hz: number, tx: number, ty: number, tz: number, seconds: number, size: number): boolean {
+    const strands = Math.min(MAX_DRAWN_ENCHANTS, styles.length);
+    const show = this.spiralIn > 0 && strands > 0;
+    if (show) bladeAxes(hx, hy, hz, tx, ty, tz);
+    for (let s = 0; s < MAX_DRAWN_ENCHANTS; s++)
+      for (let j = 0; j < SPIRAL_PER_STRAND; j++) {
+        const i = SPIRAL_AT + s * SPIRAL_PER_STRAND + j;
+        if (!show || s >= strands) {
+          this.sizes[i] = 0;
+          this.colours[i * 3] = this.colours[i * 3 + 1] = this.colours[i * 3 + 2] = 0;
+          continue;
+        }
+        // Climbing the blade, hilt to tip, and turning round it; brightest midway, so a strand comes out of the hilt and goes into the tip.
+        const along = frac(j / SPIRAL_PER_STRAND + seconds * SPIRAL_CLIMB);
+        const turn = along * SPIRAL_TURNS * Math.PI * 2 + (s / strands) * Math.PI * 2 - seconds * SPIRAL_SPIN;
+        const r = SPIRAL_RADIUS * (1 - 0.45 * along);
+        const cr = Math.cos(turn) * r;
+        const sr = Math.sin(turn) * r;
+        this.positions[i * 3] = hx + (tx - hx) * along + axisP.x * cr + axisQ.x * sr;
+        this.positions[i * 3 + 1] = hy + (ty - hy) * along + axisP.y * cr + axisQ.y * sr;
+        this.positions[i * 3 + 2] = hz + (tz - hz) * along + axisP.z * cr + axisQ.z * sr;
+        this.velocity[i * 3] = this.velocity[i * 3 + 1] = this.velocity[i * 3 + 2] = 0;
+        this.shapes[i] = ORB;
+        this.angles[i] = 0;
+        this.sizes[i] = size * 0.42 * (0.7 + 0.3 * Math.sin(Math.PI * along));
+        const look = LOOKS[styles[s]!];
+        const glow = Math.sin(Math.PI * along) ** 0.7 * this.spiralIn * 0.8;
+        this.tint.copy(look.mid).lerp(look.hot, 0.25);
+        this.colours[i * 3] = this.tint.r * glow;
+        this.colours[i * 3 + 1] = this.tint.g * glow;
+        this.colours[i * 3 + 2] = this.tint.b * glow;
+      }
+    return show;
+  }
+
+  /** Flare the tip (three enchantments) every FLARE_EVERY seconds, in each enchantment's colour in turn; whether it shows. */
+  private flare(styles: readonly MoteStyle[], tx: number, ty: number, tz: number, seconds: number, size: number): boolean {
+    const i = FLARE_AT;
+    const t = (seconds % FLARE_EVERY) / FLARE_TIME;
+    const show = this.topIn > 0 && styles.length > 0 && t < 1;
+    if (!show) {
+      this.sizes[i] = 0;
+      this.colours[i * 3] = this.colours[i * 3 + 1] = this.colours[i * 3 + 2] = 0;
+      return false;
+    }
+    const look = LOOKS[styles[Math.floor(seconds / FLARE_EVERY) % styles.length]!];
+    // Swells fast, then dies away, turning as it goes.
+    const swell = t < 0.25 ? t / 0.25 : (1 - (t - 0.25) / 0.75) ** 1.5;
+    this.positions[i * 3] = tx;
+    this.positions[i * 3 + 1] = ty;
+    this.positions[i * 3 + 2] = tz;
+    this.velocity[i * 3] = this.velocity[i * 3 + 1] = this.velocity[i * 3 + 2] = 0;
+    this.shapes[i] = STAR;
+    this.angles[i] = seconds * 1.5;
+    this.sizes[i] = size * FLARE_SIZE * (0.4 + 0.6 * swell);
+    this.tint.copy(look.hot).lerp(look.mid, t);
+    const glow = swell * this.topIn;
+    this.colours[i * 3] = this.tint.r * glow;
+    this.colours[i * 3 + 1] = this.tint.g * glow;
+    this.colours[i * 3 + 2] = this.tint.b * glow;
+    return true;
+  }
+
+  /** Keep where the blade's edge is this frame, for the trail. */
+  private sample(hx: number, hy: number, hz: number, tx: number, ty: number, tz: number, seconds: number): void {
+    const k = this.trailNext;
+    this.trailNext = (this.trailNext + 1) % TRAIL_SAMPLES;
+    this.samples[k * 6] = hx + (tx - hx) * TRAIL_INNER;
+    this.samples[k * 6 + 1] = hy + (ty - hy) * TRAIL_INNER;
+    this.samples[k * 6 + 2] = hz + (tz - hz) * TRAIL_INNER;
+    this.samples[k * 6 + 3] = tx;
+    this.samples[k * 6 + 4] = ty;
+    this.samples[k * 6 + 5] = tz;
+    this.sampleTime[k] = seconds;
+    this.sampleSpeed[k] = this.tipVelocity.length();
+  }
+
+  /**
+   * Write the trail (three enchantments) through the samples, oldest to newest: brightest at the tip and where the blade went fastest, fading with
+   * each sample's age and toward the hilt. In the enchantments' colours, mixed.
+   */
+  private drawTrail(styles: readonly MoteStyle[], seconds: number): void {
+    if (this.topIn <= 0 || styles.length === 0) {
+      this.trail.visible = false;
+      return;
+    }
+    this.trailColour.setRGB(0, 0, 0);
+    for (const s of styles) this.trailColour.add(LOOKS[s].mid);
+    this.trailColour.multiplyScalar(1 / styles.length);
+    // Lightened, so a mix of colours still reads as light, not mud.
+    this.trailColour.lerp(WHITE, 0.3);
+    let any = false;
+    for (let n = 0; n < TRAIL_SAMPLES; n++) {
+      // Oldest first: the ring's next slot is its oldest.
+      const k = (this.trailNext + n) % TRAIL_SAMPLES;
+      const age = seconds - this.sampleTime[k]!;
+      const glow = age >= 0 && age < TRAIL_TIME ? (1 - age / TRAIL_TIME) ** 1.5 * smooth(TRAIL_SLOW, TRAIL_FAST, this.sampleSpeed[k]!) * this.topIn * 0.6 : 0;
+      if (glow > 0) any = true;
+      for (let j = 0; j < 6; j++) this.trailPositions[n * 6 + j] = this.samples[k * 6 + j]!;
+      // The inner edge dark, the tip bright.
+      this.trailColours[n * 6] = this.trailColours[n * 6 + 1] = this.trailColours[n * 6 + 2] = 0;
+      this.trailColours[n * 6 + 3] = this.trailColour.r * glow;
+      this.trailColours[n * 6 + 4] = this.trailColour.g * glow;
+      this.trailColours[n * 6 + 5] = this.trailColour.b * glow;
+    }
+    this.trail.visible = any;
+    if (!any) return;
+    this.trail.geometry.getAttribute('position').needsUpdate = true;
+    this.trail.geometry.getAttribute('color').needsUpdate = true;
+  }
+
   dispose(): void {
     this.points.geometry.dispose();
     this.points.material.dispose();
+    this.trail.geometry.dispose();
+    this.trail.material.dispose();
   }
 }
 
@@ -538,3 +782,4 @@ function frac(x: number): number {
 }
 
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
+const WHITE = new THREE.Color(1, 1, 1);

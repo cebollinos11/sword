@@ -273,8 +273,8 @@ export class FighterView {
     this.owned.push(paint, disc, rim);
     this.shield = { group: new THREE.Group(), face: new THREE.Mesh(disc, paint), rim: new THREE.Mesh(rim, dark), boss: new THREE.Mesh(sphere, steel) };
     this.shield.group.add(this.shield.face, this.shield.rim, this.shield.boss);
-    // The motes' positions are the world's (they stay where they were shed), though they hang off the root for its visibility.
-    this.root.add(this.motes.points);
+    // The motes' and the trail's positions are the world's (they stay where they were shed), though they hang off the root for its visibility.
+    this.root.add(this.motes.points, this.motes.trail);
     this.owned.push(this.motes);
     this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
   }
