@@ -107,6 +107,8 @@ export interface FighterTuning {
   readonly dismember: DismemberTuning;
   /** Hit-stop: Ticks the attacker and the defender of a blow freeze for. Absent: no Hit-stop. */
   readonly hitStop?: HitStopTuning;
+  /** Cleave: a blade's Hit that fells its victim does not end the Attack; the blade carries on through and can hit another Fighter. Absent: off. */
+  readonly cleave?: boolean;
   /** How an armoured Fighter's Poise (its `poise` Mod) soaks Hits and comes back (`src/sim/poise.ts`). Absent: no Poise, every Hit Staggers. */
   readonly poise?: PoiseTuning;
 }
@@ -1361,8 +1363,15 @@ function parseFighter(f: Record<string, unknown>): TuningData['fighter'] {
     lyingHitFactor: positiveNumber(f, 'lyingHitFactor', 'fighter'),
     dismember: parseDismember(f.dismember),
     ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
+    ...(f.cleave === undefined ? {} : { cleave: parseCleave(f.cleave) }),
     ...(f.poise === undefined ? {} : { poise: parsePoise(f.poise) }),
   };
+}
+
+/** The Tuning Data's `fighter.cleave`, from its raw value. */
+function parseCleave(raw: unknown): boolean {
+  if (typeof raw !== 'boolean') throw new TuningDataError(`fighter.cleave must be true or false, got ${JSON.stringify(raw)}`);
+  return raw;
 }
 
 /** The Tuning Data's `fighter.poise`, from its raw value. */
