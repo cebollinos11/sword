@@ -1,10 +1,11 @@
 /**
  * How an enchanted Weapon looks in a Fighter's hand (docs/plans/delver.md, "Enchanting Weapons"): on top of its Rarity tint, a violet glow in its steel and
- * star-glints and embers of light shed from the blade, both growing with how many enchantments it holds. Render only, read from the simulated inventory, so every peer
+ * motes of light shed from the blade, more and bigger with each enchantment, each enchantment's in its own style (`MoteStyle`), more of them as it swings. Render only, read from the simulated inventory, so every peer
  * sees it. Cheap: one `THREE.Points` draw per Fighter, its buffer written in place, nothing allocated a frame.
  */
 import * as THREE from 'three';
-import type { FighterState, Vec3 } from '../sim';
+import type { FighterState, Item, Vec3 } from '../sim';
+import { RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
 
 /** The enchantments' colour: a cold violet, apart from both Rarity colours. */
 export const ENCHANT_COLOUR = 0xb070ff;
@@ -134,27 +135,142 @@ export function enchantTextures(): readonly THREE.DataTexture[] {
 }
 
 /**
- * How a mote is drawn: not a texture but a shape worked out per pixel. Most are four-pointed star glints (a hot core, a soft halo and two thin crossed
- * rays, plus shorter diagonal rays from two enchantments on), turned by their own spin; the rest (`aShape` 1) are small round embers. Additive, so
- * overlapping glints brighten, and faded by the fog like the rest of the Floor (rather than tinted toward its colour, which additive light would make glow).
+ * What an enchantment's motes look like, from what its Relic does, so a Weapon shows what it carries at a glance:
+ * - `edge` (more damage dealt): hot orange sparks streaking off the blade and falling;
+ * - `ward` (less damage or knockdown taken, Poise): slow pale-blue ice shards hanging close to the blade;
+ * - `life` (more HP, healing): crimson drops sinking from the blade, pulsing like a heartbeat;
+ * - `wild` (a trade: a good effect with a bad one, the Glass Cannon's): jittery glints flickering between two colours;
+ * - `arcane` (anything else: daggers carried, sight, pace): the violet star glints.
+ */
+export const MOTE_STYLES = ['arcane', 'edge', 'ward', 'life', 'wild'] as const;
+export type MoteStyle = (typeof MOTE_STYLES)[number];
+
+const EDGE_EFFECTS: readonly RelicEffect[] = ['damage', 'heavyDamage', 'daggerDamage', 'kickDamage', 'kickPush'];
+const WARD_EFFECTS: readonly RelicEffect[] = ['damageTaken', 'blockImpactTaken', 'knockdownTaken', 'poise'];
+const LIFE_EFFECTS: readonly RelicEffect[] = ['maxHp', 'healOnKill', 'healOnClear'];
+
+/** Whether `effect` at `value` is bad for its holder (a multiplier on the wrong side of 1, an addition below 0). */
+function hurts(effect: RelicEffect, value: number): boolean {
+  if ((RELIC_MULTIPLIERS as readonly string[]).includes(effect)) return (RELIC_GOOD_LOW as readonly string[]).includes(effect) ? value > 1 : value < 1;
+  return value < 0;
+}
+
+/** The style of the motes of an enchantment with `effects` (`MOTE_STYLES`): `wild` if any effect is bad, else the first effect's kind. */
+export function enchantStyle(effects: RelicEffects): MoteStyle {
+  const entries = Object.entries(effects) as [RelicEffect, number][];
+  if (entries.some(([e, v]) => hurts(e, v))) return 'wild';
+  for (const [e] of entries) {
+    if (EDGE_EFFECTS.includes(e)) return 'edge';
+    if (WARD_EFFECTS.includes(e)) return 'ward';
+    if (LIFE_EFFECTS.includes(e)) return 'life';
+  }
+  return 'arcane';
+}
+
+/** Each enchantment list's styles, worked out once per list (an inventory keeps its lists until they change). */
+const stylesOf = new WeakMap<readonly Item[], readonly MoteStyle[]>();
+const NO_STYLES: readonly MoteStyle[] = [];
+
+/** The styles of `f`'s wielded Weapon's enchantments (at most MAX_DRAWN_ENCHANTS; none for an enemy), in the order added. A Relic `tuning` lacks is `arcane`. */
+export function wieldedStyles(f: Pick<FighterState, 'inventory'>, tuning: Pick<TuningData, 'relics'>): readonly MoteStyle[] {
+  const inv = f.inventory;
+  const enchants = inv?.weapons[inv.weapon]?.enchants;
+  if (!enchants || enchants.length === 0) return NO_STYLES;
+  let styles = stylesOf.get(enchants);
+  if (!styles) {
+    styles = enchants.slice(0, MAX_DRAWN_ENCHANTS).map((e) => {
+      const relic = tuning.relics.find((r) => r.name === e.name);
+      return relic ? enchantStyle(relic.effects) : 'arcane';
+    });
+    stylesOf.set(enchants, styles);
+  }
+  return styles;
+}
+
+/** A mote's shape, as the shader draws it. */
+const STAR = 0;
+const ORB = 1;
+const STREAK = 2;
+const SHARD = 3;
+
+/** How one style's motes look and move. Velocities in m/s, times in s. */
+interface MoteLook {
+  /** Its colour as it is shed, through the middle of its life, and as it fades; `alt` a second colour it flickers to (`wild`). */
+  readonly hot: THREE.Color;
+  readonly mid: THREE.Color;
+  readonly deep: THREE.Color;
+  readonly alt?: THREE.Color;
+  /** The shapes its motes take, in turn. */
+  readonly shapes: readonly number[];
+  readonly life: number;
+  /** Its size, as a factor on the tier's. */
+  readonly size: number;
+  /** The drift it settles into: up (down if below 0) and out from the blade. */
+  readonly rise: number;
+  readonly scatter: number;
+  /** How much of the blade's own velocity a mote takes as it is shed, and how fast (per s) it loses it to its drift. */
+  readonly inherit: number;
+  readonly drag: number;
+  /** How fast it turns (rad/s, at most), how much it twinkles (0 to 1), and how hard it is knocked about (m/s², `wild`). */
+  readonly spin: number;
+  readonly twinkle: number;
+  readonly jitter: number;
+  /** Whether its brightness beats like a heart (`life`). */
+  readonly heartbeat: boolean;
+}
+
+const look = (hot: number, mid: number, deep: number, rest: Omit<MoteLook, 'hot' | 'mid' | 'deep' | 'alt'> & { alt?: number }): MoteLook => ({
+  ...rest,
+  hot: new THREE.Color(hot),
+  mid: new THREE.Color(mid),
+  deep: new THREE.Color(deep),
+  alt: rest.alt === undefined ? undefined : new THREE.Color(rest.alt),
+});
+
+const LOOKS: Readonly<Record<MoteStyle, MoteLook>> = {
+  arcane: look(0xfbf2ff, MOTE_COLOUR, ENCHANT_COLOUR, { shapes: [STAR, STAR, ORB], life: 1.1, size: 1, rise: 0.12, scatter: 0.08, inherit: 0.35, drag: 3, spin: 1.5, twinkle: 0.35, jitter: 0, heartbeat: false }),
+  edge: look(0xfff4cc, 0xffa040, 0xd03818, { shapes: [STREAK, STREAK, STREAK, STAR], life: 0.75, size: 0.8, rise: -0.5, scatter: 0.45, inherit: 0.8, drag: 2.5, spin: 0, twinkle: 0.5, jitter: 0, heartbeat: false }),
+  ward: look(0xffffff, 0xbfe4ff, 0x5a8cd8, { shapes: [SHARD, SHARD, STAR], life: 1.5, size: 0.8, rise: 0.03, scatter: 0.03, inherit: 0.15, drag: 6, spin: 0.8, twinkle: 0.55, jitter: 0, heartbeat: false }),
+  life: look(0xfff0f0, 0xff5468, 0xa00c28, { shapes: [ORB, ORB, ORB, STAR], life: 1.2, size: 0.85, rise: -0.25, scatter: 0.02, inherit: 0.3, drag: 4, spin: 0.5, twinkle: 0, jitter: 0, heartbeat: true }),
+  wild: look(0xffffff, 0xff3d9a, 0x8a3dff, { alt: 0x3dffb0, shapes: [STAR, STREAK, ORB], life: 0.7, size: 0.9, rise: 0.1, scatter: 0.2, inherit: 0.6, drag: 3, spin: 4, twinkle: 0.6, jitter: 3, heartbeat: false }),
+};
+
+/**
+ * How a mote is drawn: not a texture but a shape worked out per pixel. A star glint (a hot core, a soft halo and two thin crossed rays, plus shorter
+ * diagonal rays from two enchantments on), a round orb, a streak stretched along the way it moves across the screen, or a faceted diamond shard, turned
+ * by its own spin. Additive, so overlapping motes brighten, and faded by the fog like the rest of the Floor (rather than tinted toward its colour, which
+ * additive light would make glow).
  */
 const moteVertexShader = /* glsl */ `
   attribute float aSize;
   attribute float aAngle;
   attribute float aShape;
+  attribute vec3 aVelocity;
   attribute vec3 color;
-  uniform float uScale;
+  uniform vec2 uHalf;
   varying vec3 vColour;
   varying float vAngle;
   varying float vShape;
+  varying float vStretch;
   #include <fog_pars_vertex>
   void main() {
     vColour = color;
     vAngle = aAngle;
     vShape = aShape;
+    vStretch = 1.0;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mvPosition;
-    gl_PointSize = aSize * uScale / max(0.05, -mvPosition.z);
+    float size = aSize * uHalf.y / max(0.05, -mvPosition.z);
+    if (aShape > 1.5 && aShape < 2.5) {
+      // A streak: as long as the way it moves in a twentieth of a second, laid along that way on the screen.
+      vec4 ahead = projectionMatrix * (modelViewMatrix * vec4(position + aVelocity * 0.05, 1.0));
+      vec2 d = (ahead.xy / ahead.w - gl_Position.xy / gl_Position.w) * uHalf;
+      float len = length(d) * 2.0;
+      vAngle = atan(-d.y, d.x);
+      vStretch = clamp(len / max(size, 1.0), 1.0, 5.0);
+      size *= vStretch;
+    }
+    gl_PointSize = size;
     #include <fog_vertex>
   }
 `;
@@ -164,24 +280,40 @@ const moteFragmentShader = /* glsl */ `
   varying vec3 vColour;
   varying float vAngle;
   varying float vShape;
+  varying float vStretch;
   #include <fog_pars_fragment>
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     float c = cos(vAngle);
     float s = sin(vAngle);
-    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    p = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
     float r2 = dot(p, p);
     float core = exp(-r2 * 40.0);
-    float halo = exp(-r2 * 7.0) * 0.3;
-    vec2 a = abs(p);
-    // Two long thin rays, tapering to nothing at the sprite's edge.
-    float rays = exp(-a.y * 30.0) * max(0.0, 1.0 - a.x) + exp(-a.x * 30.0) * max(0.0, 1.0 - a.y);
-    // Two shorter, fainter diagonal ones, from two enchantments on.
-    vec2 q = abs(vec2(p.x + p.y, p.x - p.y)) * 0.7071;
-    float diagonal = (exp(-q.y * 40.0) * max(0.0, 1.0 - q.x * 1.8) + exp(-q.x * 40.0) * max(0.0, 1.0 - q.y * 1.8)) * 0.55 * step(1.5, uLevel);
-    float star = core + halo + (rays * rays + diagonal) * 0.85;
-    float ember = exp(-r2 * 9.0) + core;
-    float alpha = clamp(mix(star, ember, vShape), 0.0, 1.0);
+    float alpha;
+    if (vShape < 0.5) {
+      float halo = exp(-r2 * 7.0) * 0.3;
+      vec2 a = abs(p);
+      // Two long thin rays, tapering to nothing at the sprite's edge.
+      float rays = exp(-a.y * 30.0) * max(0.0, 1.0 - a.x) + exp(-a.x * 30.0) * max(0.0, 1.0 - a.y);
+      // Two shorter, fainter diagonal ones, from two enchantments on.
+      vec2 q = abs(vec2(p.x + p.y, p.x - p.y)) * 0.7071;
+      float diagonal = (exp(-q.y * 40.0) * max(0.0, 1.0 - q.x * 1.8) + exp(-q.x * 40.0) * max(0.0, 1.0 - q.y * 1.8)) * 0.55 * step(1.5, uLevel);
+      alpha = core + halo + (rays * rays + diagonal) * 0.85;
+    } else if (vShape < 1.5) {
+      alpha = exp(-r2 * 9.0) + core;
+    } else if (vShape < 2.5) {
+      // Thin across (its width the sprite's unstretched size), bright at its head (the way it moves), trailing off behind.
+      float across = p.y * vStretch;
+      float along = p.x * 0.5 + 0.5;
+      alpha = exp(-across * across * 25.0) * smoothstep(0.0, 0.85, along) * smoothstep(1.0, 0.9, along) * 1.4;
+      core = exp(-across * across * 25.0) * smoothstep(0.7, 0.9, along) * smoothstep(1.0, 0.9, along);
+    } else {
+      // A long diamond, filled faintly with a bright rim, and a glint at its middle.
+      float d = abs(p.x) * 1.7 + abs(p.y) * 1.0;
+      float inside = 1.0 - smoothstep(0.82, 0.9, d);
+      alpha = inside * (0.35 + 0.65 * smoothstep(0.55, 0.85, d)) + core * 0.8 + exp(-r2 * 6.0) * 0.15;
+    }
+    alpha = clamp(alpha, 0.0, 1.0);
     #ifdef USE_FOG
       #ifdef FOG_EXP2
         alpha *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
@@ -196,24 +328,30 @@ const moteFragmentShader = /* glsl */ `
   }
 `;
 
-/** How long (s) a mote lives once shed from the blade, how many each enchantment sheds a second, and how fast (m/s) they rise and scatter. */
-const MOTE_LIFE = 1.1;
-const MOTES_SHED_PER_ENCHANT = 8;
-const MOTE_RISE = 0.12;
-const MOTE_SCATTER = 0.08;
-/** One mote in this many is a small round ember (rising a little faster) instead of a star glint. */
-const EMBER_EVERY = 3;
-/** The most motes alive at once. */
-const MOTE_CAPACITY = Math.ceil(MAX_DRAWN_ENCHANTS * MOTES_SHED_PER_ENCHANT * MOTE_LIFE) + 8;
+/**
+ * How many motes each enchantment sheds a second: a few while the blade is still, and more the faster it moves (its tip's speed, in m/s, adding
+ * SHED_PER_SPEED of the still rate for each m/s, up to SHED_SWING_MOST more), so a swing throws a burst of them.
+ */
+const MOTES_SHED_PER_ENCHANT = 4;
+const SHED_PER_SPEED = 0.3;
+const SHED_SWING_MOST = 5;
+/** A blade moving further than this (m) in one frame was put somewhere new, not swung: no velocity, no burst. */
+const BLADE_JUMP = 1.5;
+/** The longest any mote lives, and the most alive at once. */
+const LONGEST_LIFE = Math.max(...MOTE_STYLES.map((s) => LOOKS[s].life));
+const MOTE_CAPACITY = Math.ceil(MAX_DRAWN_ENCHANTS * MOTES_SHED_PER_ENCHANT * (1 + SHED_SWING_MOST) * LONGEST_LIFE * 0.6) + 16;
 
-/** A mote's colour through its life: white-hot as it is shed, its own lilac, then the deep enchantment violet as it fades. */
-const MOTE_HOT = new THREE.Color(0xfbf2ff);
-const MOTE_DEEP = new THREE.Color(ENCHANT_COLOUR);
+/** The heartbeat: a double thump, period 0.9 s, its brightness 0.7 to about 1.4. */
+function heartbeat(seconds: number): number {
+  const t = seconds % 0.9;
+  return 0.7 + 0.7 * (Math.exp(-(((t - 0.05) / 0.05) ** 2)) + 0.6 * Math.exp(-(((t - 0.25) / 0.05) ** 2)));
+}
 
 /**
- * The motes round one Fighter's blade: hidden while it holds no enchantment. They are shed from the blade and then stay in WORLD space, drifting up,
- * spinning, twinkling and fading, so a swing leaves them streaming behind it instead of riding with the weapon. Its `points` may hang off the Fighter's root
- * (for its visibility) but take no transform from it: their positions are world positions.
+ * The motes round one Fighter's blade: hidden while it holds no enchantment. Each enchantment sheds its own style (`MoteStyle`). They are shed from
+ * the blade, taking some of its velocity, and then stay in WORLD space, drifting, spinning, twinkling and fading, so a swing throws them off along the
+ * cut instead of riding with the weapon. Its `points` may hang off the Fighter's root (for its visibility) but take no transform from it: their
+ * positions are world positions.
  */
 export class EnchantMotes {
   readonly points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -223,15 +361,23 @@ export class EnchantMotes {
   private readonly angles = new Float32Array(MOTE_CAPACITY);
   private readonly shapes = new Float32Array(MOTE_CAPACITY);
   private readonly velocity = new Float32Array(MOTE_CAPACITY * 3);
-  /** Each mote's own variety: its size (a factor), its spin (rad/s) and where its twinkle starts. */
+  /** The velocity each mote settles into (its style's drift). */
+  private readonly drift = new Float32Array(MOTE_CAPACITY * 3);
+  /** Each mote's style (an index into MOTE_STYLES), and its own variety: its size (a factor), its spin (rad/s) and where its twinkle starts. */
+  private readonly style = new Uint8Array(MOTE_CAPACITY);
   private readonly scale = new Float32Array(MOTE_CAPACITY);
   private readonly spin = new Float32Array(MOTE_CAPACITY);
   private readonly twinkle = new Float32Array(MOTE_CAPACITY);
   private readonly born = new Float32Array(MOTE_CAPACITY).fill(-1e9);
   private readonly at = new THREE.Vector3();
-  private readonly base = new THREE.Color(MOTE_COLOUR);
   private readonly tint = new THREE.Color();
   private readonly buffer = new THREE.Vector2();
+  /** The blade's hilt and tip last frame (world), to know how fast it moves. */
+  private readonly lastHilt = new THREE.Vector3();
+  private readonly lastTip = new THREE.Vector3();
+  private readonly hiltVelocity = new THREE.Vector3();
+  private readonly tipVelocity = new THREE.Vector3();
+  private bladeSeen = false;
   private next = 0;
   private last = -1;
   private owe = 0;
@@ -244,8 +390,9 @@ export class EnchantMotes {
     geometry.setAttribute('aSize', new THREE.BufferAttribute(this.sizes, 1).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('aAngle', new THREE.BufferAttribute(this.angles, 1).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('aShape', new THREE.BufferAttribute(this.shapes, 1).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aVelocity', new THREE.BufferAttribute(this.velocity, 3).setUsage(THREE.DynamicDrawUsage));
     const material = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, uLevel: { value: 1 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHalf: { value: new THREE.Vector2(400, 400) }, uLevel: { value: 1 } }]),
       vertexShader: moteVertexShader,
       fragmentShader: moteFragmentShader,
       fog: true,
@@ -261,66 +408,109 @@ export class EnchantMotes {
     this.points.matrixWorldAutoUpdate = false;
     // Sized in world metres, like PointsMaterial's sizeAttenuation: half the drawing buffer's height in pixels per metre at one metre away.
     this.points.onBeforeRender = (renderer) => {
-      material.uniforms.uScale!.value = renderer.getDrawingBufferSize(this.buffer).y * 0.5;
+      renderer.getDrawingBufferSize(this.buffer);
+      (material.uniforms.uHalf!.value as THREE.Vector2).set(this.buffer.x * 0.5, this.buffer.y * 0.5);
     };
   }
 
   /** How many motes are alive at `seconds`. */
   alive(seconds: number): number {
     let n = 0;
-    for (let i = 0; i < MOTE_CAPACITY; i++) if (seconds - this.born[i]! < MOTE_LIFE) n++;
+    for (let i = 0; i < MOTE_CAPACITY; i++) if (seconds - this.born[i]! < LOOKS[MOTE_STYLES[this.style[i]!]!].life) n++;
     return n;
   }
 
   /**
-   * Shed `count` enchantments' motes from the blade `hilt` to `tip` (given in the world's frame, plus `origin` if they are drawn offset) at `seconds`,
-   * and move the ones already shed. None sheds nothing: the ones left fade out.
+   * Shed motes, one style per enchantment in `styles`, from the blade `hilt` to `tip` (given in the world's frame, plus `origin` if they are drawn
+   * offset) at `seconds`, more the faster it moves, and move the ones already shed. None sheds nothing: the ones left fade out.
    */
-  update(count: number, hilt: Vec3, tip: Vec3, seconds: number, origin: Vec3 = ZERO): void {
-    const c = Math.min(MAX_DRAWN_ENCHANTS, Math.max(0, count));
+  update(styles: readonly MoteStyle[], hilt: Vec3, tip: Vec3, seconds: number, origin: Vec3 = ZERO): void {
+    const c = Math.min(MAX_DRAWN_ENCHANTS, styles.length);
     const dt = this.last < 0 || seconds < this.last ? 0 : Math.min(0.1, seconds - this.last);
     this.last = seconds;
-    this.owe += c * MOTES_SHED_PER_ENCHANT * dt;
+    // The blade's velocity, at its hilt and its tip (none on its first frame, or when it was put somewhere new).
+    const hx = hilt.x + origin.x, hy = hilt.y + origin.y, hz = hilt.z + origin.z;
+    const tx = tip.x + origin.x, ty = tip.y + origin.y, tz = tip.z + origin.z;
+    const jumped = !this.bladeSeen || Math.hypot(tx - this.lastTip.x, ty - this.lastTip.y, tz - this.lastTip.z) > BLADE_JUMP;
+    if (dt > 0 && !jumped) {
+      this.hiltVelocity.set(hx - this.lastHilt.x, hy - this.lastHilt.y, hz - this.lastHilt.z).divideScalar(dt);
+      this.tipVelocity.set(tx - this.lastTip.x, ty - this.lastTip.y, tz - this.lastTip.z).divideScalar(dt);
+    } else if (jumped) {
+      this.hiltVelocity.set(0, 0, 0);
+      this.tipVelocity.set(0, 0, 0);
+    }
+    this.lastHilt.set(hx, hy, hz);
+    this.lastTip.set(tx, ty, tz);
+    this.bladeSeen = true;
+    const swing = Math.min(SHED_SWING_MOST, this.tipVelocity.length() * SHED_PER_SPEED);
+    this.owe += c * MOTES_SHED_PER_ENCHANT * (1 + swing) * dt;
     const n = c * MOTES_PER_ENCHANT;
+    const ax = tx - hx, ay = ty - hy, az = tz - hz;
+    const len2 = ax * ax + ay * ay + az * az || 1;
     for (; this.owe >= 1; this.owe -= 1) {
       const i = this.next;
       this.next = (this.next + 1) % MOTE_CAPACITY;
-      // A fresh place along the blade each time, so a sweep sheds a fan of them.
-      const k = this.serial++ % Math.max(1, n);
-      motePlace(this.at, k, Math.max(1, n), seconds, hilt, tip);
-      this.positions[i * 3] = this.at.x + origin.x;
-      this.positions[i * 3 + 1] = this.at.y + origin.y;
-      this.positions[i * 3 + 2] = this.at.z + origin.z;
-      const a = this.serial * 2.399963;
-      const ember = this.serial % EMBER_EVERY === 0;
-      this.shapes[i] = ember ? 1 : 0;
-      this.scale[i] = (ember ? 0.4 : 1) * (0.75 + 0.5 * frac(Math.sin(a * 12.9898) * 43758.5453));
-      this.spin[i] = (frac(a * 0.618) - 0.5) * 3;
+      const serial = this.serial++;
+      // Each enchantment in turn, and a fresh place along the blade each time, so a sweep sheds a fan of them.
+      const styleName = styles[serial % c]!;
+      const look = LOOKS[styleName];
+      motePlace(this.at, serial % Math.max(1, n), Math.max(1, n), seconds, hilt, tip);
+      const x = this.at.x + origin.x, y = this.at.y + origin.y, z = this.at.z + origin.z;
+      this.positions[i * 3] = x;
+      this.positions[i * 3 + 1] = y;
+      this.positions[i * 3 + 2] = z;
+      const along = Math.min(1, Math.max(0, ((x - hx) * ax + (y - hy) * ay + (z - hz) * az) / len2));
+      const a = serial * 2.399963;
+      const shape = look.shapes[Math.floor(serial / c) % look.shapes.length]!;
+      this.style[i] = MOTE_STYLES.indexOf(styleName);
+      this.shapes[i] = shape;
+      this.scale[i] = look.size * (shape === ORB && styleName === 'arcane' ? 0.4 : 1) * (0.75 + 0.5 * frac(Math.sin(a * 12.9898) * 43758.5453));
+      this.spin[i] = (frac(a * 0.618) - 0.5) * 2 * look.spin;
       this.twinkle[i] = a * 5.3;
       this.angles[i] = a;
-      this.velocity[i * 3] = Math.cos(a) * MOTE_SCATTER;
-      this.velocity[i * 3 + 1] = MOTE_RISE * (ember ? 1.5 : 1) * (0.6 + 0.4 * Math.sin(a * 3.1));
-      this.velocity[i * 3 + 2] = Math.sin(a) * MOTE_SCATTER;
+      const rise = look.rise * (0.6 + 0.4 * Math.sin(a * 3.1));
+      this.drift[i * 3] = Math.cos(a) * look.scatter;
+      this.drift[i * 3 + 1] = rise;
+      this.drift[i * 3 + 2] = Math.sin(a) * look.scatter;
+      // Its drift, plus some of the blade's velocity where it was shed.
+      const k = look.inherit;
+      this.velocity[i * 3] = this.drift[i * 3]! + k * (this.hiltVelocity.x + (this.tipVelocity.x - this.hiltVelocity.x) * along);
+      this.velocity[i * 3 + 1] = rise + k * (this.hiltVelocity.y + (this.tipVelocity.y - this.hiltVelocity.y) * along);
+      this.velocity[i * 3 + 2] = this.drift[i * 3 + 2]! + k * (this.hiltVelocity.z + (this.tipVelocity.z - this.hiltVelocity.z) * along);
       this.born[i] = seconds;
     }
     if (c === 0) this.owe = 0;
     let live = false;
     const size = MOTE_SIZE + MOTE_SIZE_STEP * (Math.max(1, c) - 1);
+    const beat = heartbeat(seconds);
     for (let i = 0; i < MOTE_CAPACITY; i++) {
+      const look = LOOKS[MOTE_STYLES[this.style[i]!]!];
       const age = seconds - this.born[i]!;
-      const t = age / MOTE_LIFE;
-      const on = age < MOTE_LIFE && age >= 0;
-      // Pops in, then fades; twinkling (stars more than embers) as it goes.
-      const sparkle = 0.65 + 0.35 * Math.sin(this.twinkle[i]! + age * (9 + this.spin[i]! * 2));
-      const fade = on ? Math.min(1, t * 10) * (1 - t) ** 1.2 * (this.shapes[i] ? 0.85 : sparkle) : 0;
-      this.positions[i * 3] = this.positions[i * 3]! + this.velocity[i * 3]! * dt;
-      this.positions[i * 3 + 1] = this.positions[i * 3 + 1]! + this.velocity[i * 3 + 1]! * dt;
-      this.positions[i * 3 + 2] = this.positions[i * 3 + 2]! + this.velocity[i * 3 + 2]! * dt;
+      const t = age / look.life;
+      const on = age < look.life && age >= 0;
+      if (!on) {
+        this.sizes[i] = 0;
+        this.colours[i * 3] = this.colours[i * 3 + 1] = this.colours[i * 3 + 2] = 0;
+        continue;
+      }
+      // Pops in, then fades; twinkling as it goes.
+      const sparkle = 1 - look.twinkle + look.twinkle * (0.5 + 0.5 * Math.sin(this.twinkle[i]! + age * (9 + this.spin[i]! * 2)));
+      const fade = Math.min(1, t * 10) * (1 - t) ** 1.2 * sparkle * (look.heartbeat ? beat : 1);
+      // Losing the blade's velocity to its drift, knocked about by its jitter.
+      const settle = 1 - Math.exp(-look.drag * dt);
+      for (let j = 0; j < 3; j++) {
+        const v = i * 3 + j;
+        let vel = this.velocity[v]! + (this.drift[v]! - this.velocity[v]!) * settle;
+        if (look.jitter > 0) vel += (frac(Math.sin((seconds * 60 + i * 7 + j * 13) * 12.9898) * 43758.5453) - 0.5) * 2 * look.jitter * dt;
+        this.velocity[v] = vel;
+        this.positions[v] = this.positions[v]! + vel * dt;
+      }
       this.angles[i] = this.angles[i]! + this.spin[i]! * dt;
       // Grows to full size as it pops in, then shrinks as it fades; flaring a little with its twinkle.
-      this.sizes[i] = on ? size * this.scale[i]! * (0.5 + 0.5 * Math.min(1, t * 6)) * (1 - 0.5 * t) * (0.85 + 0.15 * sparkle) : 0;
-      if (t < 0.35) this.tint.copy(MOTE_HOT).lerp(this.base, t / 0.35);
-      else this.tint.copy(this.base).lerp(MOTE_DEEP, Math.min(1, (t - 0.35) / 0.65));
+      this.sizes[i] = size * this.scale[i]! * (0.5 + 0.5 * Math.min(1, t * 6)) * (1 - 0.5 * t) * (0.85 + 0.15 * sparkle);
+      if (t < 0.35) this.tint.copy(look.hot).lerp(look.mid, t / 0.35);
+      else this.tint.copy(look.mid).lerp(look.deep, Math.min(1, (t - 0.35) / 0.65));
+      if (look.alt && Math.sin(seconds * 23 + this.twinkle[i]!) > 0.2) this.tint.lerp(look.alt, 0.85);
       this.colours[i * 3] = this.tint.r * fade;
       this.colours[i * 3 + 1] = this.tint.g * fade;
       this.colours[i * 3 + 2] = this.tint.b * fade;
@@ -340,7 +530,7 @@ export class EnchantMotes {
 }
 
 /** The motes' attributes, all rewritten every frame. */
-const MOTE_ATTRIBUTES = ['position', 'color', 'aSize', 'aAngle', 'aShape'] as const;
+const MOTE_ATTRIBUTES = ['position', 'color', 'aSize', 'aAngle', 'aShape', 'aVelocity'] as const;
 
 /** `x`'s fractional part, in [0, 1). */
 function frac(x: number): number {

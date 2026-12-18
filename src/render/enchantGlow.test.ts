@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ENCHANT_COLOUR, EnchantMotes, enchantPattern, enchantTextures, enchantTint, motePlace, wieldedEnchants } from './enchantGlow';
+import { readFileSync } from 'node:fs';
+import { ENCHANT_COLOUR, EnchantMotes, enchantPattern, enchantStyle, enchantTextures, enchantTint, motePlace, wieldedEnchants, wieldedStyles, type MoteStyle } from './enchantGlow';
+
+const TWO: readonly MoteStyle[] = ['arcane', 'arcane'];
 
 describe('the enchanted Weapon look', () => {
   it('counts the wielded Weapon\'s enchantments, at most three, none for an enemy', () => {
@@ -30,18 +33,18 @@ describe('the enchanted Weapon look', () => {
       expect(at.clone().sub(line.start).dot(axis)).toBeGreaterThanOrEqual(-1e-9);
     }
     const motes = new EnchantMotes();
-    motes.update(0, hilt, tip, 1);
+    motes.update([], hilt, tip, 1);
     expect(motes.points.visible).toBe(false);
-    for (let t = 1; t < 2; t += 0.05) motes.update(2, hilt, tip, t);
+    for (let t = 1; t < 2; t += 0.05) motes.update(TWO, hilt, tip, t);
     expect(motes.points.visible).toBe(true);
-    expect(motes.alive(2)).toBeGreaterThan(10);
+    expect(motes.alive(2)).toBeGreaterThan(4);
     const moved = { x: 5, y: 1, z: 5 };
     const pos = motes.points.geometry.getAttribute('position');
     const before = pos.getX(0);
-    for (let t = 2; t < 2.3; t += 0.05) motes.update(2, moved, { x: 5.3, y: 1.8, z: 5.2 }, t);
+    for (let t = 2; t < 2.3; t += 0.05) motes.update(TWO, moved, { x: 5.3, y: 1.8, z: 5.2 }, t);
     // A mote shed earlier stays near where it was, not carried with the blade.
     expect(Math.abs(pos.getX(0) - before)).toBeLessThan(1);
-    for (let t = 2.3; t < 4; t += 0.05) motes.update(0, hilt, tip, t);
+    for (let t = 2.3; t < 4; t += 0.05) motes.update([], hilt, tip, t);
     expect(motes.points.visible).toBe(false);
     motes.dispose();
   });
@@ -59,5 +62,48 @@ describe('the enchanted Weapon look', () => {
     const textures = enchantTextures();
     expect(textures.length).toBe(3);
     expect(new Set(textures.map((t) => (t.image.data as Uint8Array).join(','))).size).toBe(3);
+  });
+
+  it('gives each enchantment a style from what its Relic does', () => {
+    const relics = JSON.parse(readFileSync('data/relics.json', 'utf8')) as { name: string; effects: Record<string, number> }[];
+    const style = (name: string) => enchantStyle(relics.find((r) => r.name === name)!.effects);
+    expect(style('Whetstone')).toBe('edge');
+    expect(style('Heavy Gauntlet')).toBe('edge');
+    expect(style('Iron Plate')).toBe('ward');
+    expect(style('Iron Pauldron')).toBe('ward');
+    expect(style('Vital Charm')).toBe('life');
+    expect(style('Bloodthirst Fang')).toBe('life');
+    expect(style('Glass Cannon')).toBe('wild');
+    expect(style('Berserker Mask')).toBe('wild');
+    expect(style("Thief's Goggles")).toBe('arcane');
+    const e = (name: string) => ({ name, rarity: 'Common' }) as const;
+    const inventory = { weapons: [{ name: 'a', rarity: 'Rare' as const, enchants: [e('Whetstone'), e('Vital Charm'), e('Nobody Knows')] }], weapon: 0, relics: [], belt: [], bag: [] };
+    const styles = wieldedStyles({ inventory }, { relics: relics as never });
+    expect(styles).toEqual(['edge', 'life', 'arcane']);
+    // Worked out once for the same list.
+    expect(wieldedStyles({ inventory }, { relics: relics as never })).toBe(styles);
+    expect(wieldedStyles({}, { relics: [] })).toEqual([]);
+  });
+
+  it('sheds more motes from a swinging blade than a still one, thrown along the swing', () => {
+    const shed = (swing: number) => {
+      const motes = new EnchantMotes();
+      for (let t = 0; t < 1; t += 1 / 60) {
+        const x = Math.sin(t * 6) * swing;
+        motes.update(['arcane'], { x, y: 1, z: 0 }, { x: x * 2, y: 1.8, z: 0 }, t);
+      }
+      const n = motes.alive(1);
+      motes.dispose();
+      return n;
+    };
+    expect(shed(0.8)).toBeGreaterThan(shed(0) * 2);
+    // A blade sweeping along x throws its motes along x.
+    const motes = new EnchantMotes();
+    for (let t = 0; t < 0.3; t += 1 / 60) motes.update(['edge'], { x: t * 6, y: 1, z: 0 }, { x: t * 12, y: 1.8, z: 0 }, t);
+    const vel = motes.points.geometry.getAttribute('aVelocity');
+    let sum = 0;
+    for (let i = 0; i < vel.count; i++) sum += vel.getX(i);
+    expect(sum).toBeGreaterThan(1);
+    motes.dispose();
   });
 });
