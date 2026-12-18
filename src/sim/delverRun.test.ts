@@ -751,7 +751,7 @@ describe('the loot of a Delver Run', { timeout: 60_000 }, () => {
   it('starts the Floor with the shared pedestals, nobody wiped, and the mirror the Run\'s own pickups', () => {
     expect(w.delver!.wiped).toEqual([]);
     expect(w.delver!.pickups).toEqual(treasurePickups(wt, w.config, wplan, SEED, 1));
-    expect(firstId).toBe(warbanded.dungeon.loot.pedestals * (wplan.markers.pedestals.length / 3));
+    expect(firstId).toBe(warbanded.dungeon.loot.pedestals * (wplan.markers.pedestals.length / 3) + (wplan.markers.caches?.length ?? 0));
     expect(w.duel.delver!.pickups).toBe(w.delver!.pickups);
     expect(q).toBeGreaterThanOrEqual(0);
     expect(soldiers.length).toBeGreaterThan(0);

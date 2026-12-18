@@ -225,6 +225,8 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
   const props: SourceProp[] = [
     ...m.fires.map((p, n): SourceProp => ({ id: `fire${n}`, kind: 'torch', x: p.x, z: p.z, y: p.y, turn: 0 })),
     ...m.pedestals.map((p, n): SourceProp => ({ id: `pedestal${n}`, kind: 'crate', x: p.x, z: p.z, y: p.y, turn: 0 })),
+    // docs/plans/delver.md, "Dead ends": a cache's crate.
+    ...(m.caches ?? []).map((p, n): SourceProp => ({ id: `cache${n}`, kind: 'crate', x: p.x, z: p.z, y: p.y, turn: 0 })),
   ];
 
   return {

@@ -27,8 +27,10 @@ const controllers = (pilot: Controller): Controller[] => gauntletControllers(tun
 
 describe('the Delver pilot', { timeout: 60_000 }, () => {
   it('visits the nearest fire first, then each other fire, then the Stairs, and the Run descends', () => {
-    // Stage 4: pedestals lie from the Floor's start and the pilot now collects them first, so this fire-order case runs on a Floor with no Treasure Hall.
-    const m0 = gauntlet(noTreasure, ARENA, LINEUP);
+    // Stage 4: pedestals lie from the Floor's start and the pilot now collects them first, so this fire-order case runs on a Floor with no Treasure Hall;
+    // and (docs/plans/delver.md, "Dead ends") with its caches taken away, so nothing lies at the start.
+    const laid = gauntlet(noTreasure, ARENA, LINEUP);
+    const m0: MatchState = { ...laid, delver: { ...laid.delver!, pickups: [] }, duel: { ...laid.duel, delver: { ...laid.duel.delver!, pickups: [] } } };
     const { fires, stairs } = floorOf(noTreasure, m0.arena)!.plan.markers;
     const spawn = m0.duel.fighters[0]!.position;
     const dist = (p: { x: number; z: number }, q: { x: number; z: number }): number => Math.hypot(p.x - q.x, p.z - q.z);

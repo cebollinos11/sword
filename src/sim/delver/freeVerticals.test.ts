@@ -189,11 +189,11 @@ describe('free daises and spiral galleries in the Map Source and the compiled ma
 /** Shipped Floors (drawn rooms off, as every golden pin) that hold a free dais or a spiral gallery, pinned at `DELVER_VERSION` 30 (the spirals' plans re-pinned at 31: a spiral's Deck holds no post). */
 const STAGE8_PINS: readonly { seed: number; floor: number; what: 'octagon' | 'round' | 'spiral'; hash: string; plan: string }[] = [
   { seed: 1, floor: 4, what: 'spiral', hash: '150dbc38', plan: 'aefe88e8' },
-  { seed: 1, floor: 7, what: 'spiral', hash: '708401d2', plan: 'f1638d5b' },
-  { seed: 1, floor: 8, what: 'round', hash: '32eb345b', plan: 'a8d052dc' },
+  { seed: 1, floor: 7, what: 'spiral', hash: '708401d2', plan: 'b5acb895' },
+  { seed: 1, floor: 8, what: 'round', hash: '32eb345b', plan: '426beb13' },
   { seed: 2, floor: 2, what: 'octagon', hash: '7769d21a', plan: 'ba15c1c4' },
-  { seed: 2, floor: 5, what: 'round', hash: 'de3008fa', plan: '19a81198' },
-  { seed: 2, floor: 7, what: 'octagon', hash: '2790c75d', plan: '03a66ab7' },
+  { seed: 2, floor: 5, what: 'round', hash: 'de3008fa', plan: '521a0701' },
+  { seed: 2, floor: 7, what: 'octagon', hash: '2790c75d', plan: '928d2bfd' },
 ];
 
 describe('golden Delver Floors with free daises and spiral galleries (Stage 8)', () => {

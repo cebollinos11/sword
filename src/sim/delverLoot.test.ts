@@ -245,15 +245,35 @@ describe('treasurePickups', () => {
   it("stands one shared set of pedestals per Hall on the Hall's three markers, one group each", () => {
     const halls = plan.markers.pedestals.length / 3;
     expect(halls).toBeGreaterThan(0);
-    const all = treasurePickups(tuning, config, plan, SEED, 1);
+    const laid = treasurePickups(tuning, config, plan, SEED, 1);
+    expect(laid.map((p) => p.id)).toEqual(laid.map((_, k) => k));
+    // The caches follow the pedestals (docs/plans/delver.md, "Dead ends").
+    const all = laid.filter((p) => !p.cache);
     expect(all).toHaveLength(halls * pedestals);
-    expect(all.map((p) => p.id)).toEqual(all.map((_, k) => k));
+    expect(laid.slice(all.length).every((p) => p.cache)).toBe(true);
     for (let t = 0; t < halls; t++) {
       const markers = plan.markers.pedestals.slice(3 * t, 3 * t + 3);
       const set = all.slice(t * pedestals, (t + 1) * pedestals);
       expect(set.every((p) => p.owner === null && p.group === set[0]!.id && !p.taken)).toBe(true);
       expect(set.map((p) => p.at)).toEqual(Array.from({ length: pedestals }, (_, k) => ({ x: markers[k % 3]!.x, y: 0, z: markers[k % 3]!.z })));
     }
+  });
+
+  it("lays one shared item on each dead end's cache, on its marker, after the pedestals (docs/plans/delver.md, \"Dead ends\")", () => {
+    const seeds = [SEED, 2, 3, 4, 5, 6];
+    let seen = 0;
+    for (const s of seeds) {
+      const p = floorOf(tuning, floorArenaName(s, 1))!.plan;
+      const caches = p.markers.caches ?? [];
+      seen += caches.length;
+      const laid = treasurePickups(tuning, config, p, s, 1).filter((q) => q.cache);
+      expect(laid).toHaveLength(caches.length);
+      laid.forEach((q, c) => {
+        expect(q).toMatchObject({ owner: null, taken: false, cache: true, at: { x: caches[c]!.x, y: caches[c]!.y, z: caches[c]!.z } });
+        expect(q.group).toBeUndefined();
+      });
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it('is the same whoever is away and every time, and empty when every Player is away', () => {

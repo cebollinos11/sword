@@ -169,8 +169,8 @@ describe('ring galleries, round pits and round daises in the Map Source and the 
 const PINS: readonly { seed: number; floor: number; what: 'ring' | 'pit' | 'roundStep'; hash: string; plan: string }[] = [
   { seed: 3, floor: 6, what: 'pit', hash: '2e3797f5', plan: 'd42c8f32' },
   { seed: 2, floor: 4, what: 'ring', hash: 'd0592692', plan: '3bd8e61c' },
-  { seed: 2, floor: 5, what: 'roundStep', hash: 'ff6d9201', plan: '53603f3a' },
-  { seed: 2, floor: 7, what: 'ring', hash: '0111cb9e', plan: 'd17ba9cc' },
+  { seed: 2, floor: 5, what: 'roundStep', hash: 'ff6d9201', plan: 'ac804c27' },
+  { seed: 2, floor: 7, what: 'ring', hash: '0111cb9e', plan: '89503c96' },
   { seed: 2, floor: 8, what: 'roundStep', hash: '801e4fa2', plan: '1f22809c' },
   { seed: 10, floor: 4, what: 'pit', hash: 'b300a608', plan: '2ae3bba6' },
 ];

@@ -146,6 +146,8 @@ export class FloorBuilder {
   bossHint = -1;
   inLine: number[] = [];
   isInLine: boolean[] = [];
+  /** docs/plans/delver.md, "Dead ends": the Halls that hold a cache (`chooseKinds`), all dead ends. */
+  cache: boolean[] = [];
 
   // cutGalleries, cutFeatures, placeDaises, placeLava, shapeHalls: each Hall's final geometry.
   galleryOf: (DelverGallery | undefined)[] = [];

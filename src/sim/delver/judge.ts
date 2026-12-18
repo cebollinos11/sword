@@ -6,6 +6,8 @@
  *  1. `rooms`: the plan has the Halls wanted, one Entrance, one Stairs (a Boss Floor: one Boss Hall, the Stairs Hall, and no Stairs kind), Rests within range and a Fight (checkable without a build).
  *     With great halls wanted: as many great halls as `great.count` allows, and a Boss Floor's Boss Hall is one.
  *     And `levels`: at least `levels.min` distinct Hall levels (also plan-only).
+ *     And `deadEnds` (plan-only; docs/plans/delver.md, "Dead ends"): every dead end (a Hall with one Passage) but the Entrance holds something: it is not Empty, or it
+ *     holds a cache; and every cache stands in a dead end.
  *     And `layout` (plan-only): seen from above, no two Halls share interior, no Passage's piece shares interior with another Passage's piece or with any Hall
  *     (its own end Halls, and its own other pieces, it may only touch), and every Hall and piece is inside the field (when the field's size is known).
  *     And `shapes` (plan-only, after `layout`): each Hall's rects and solids tile its rect; its centre is on its floor; every solid and pillar Wall is on an odd metre
@@ -128,6 +130,7 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
   }
   const levels = new Set(plan.halls.map((h) => h.level)).size;
   if (levels < t.levels.min) out.push(`levels: ${levels} Hall level${levels === 1 ? '' : 's'}, at least ${t.levels.min} wanted`);
+  out.push(...judgeDeadEnds(plan));
   out.push(...judgeLayout(plan, fieldSize));
   out.push(...judgeShapes(plan));
   out.push(...judgeFeatures(plan));
@@ -135,6 +138,23 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
   out.push(...judgeSetPieces(plan));
   out.push(...judgeRooms(plan));
   out.push(...judgePrisoners(plan));
+  return out;
+}
+
+/** The `deadEnds` rule (see the module's rule 1): every dead end but the Entrance holds something, and every cache is in a dead end. */
+function judgeDeadEnds(plan: FloorPlan): string[] {
+  const out: string[] = [];
+  const passages = plan.halls.map(() => 0);
+  for (const p of plan.passages) {
+    passages[p.a]!++;
+    passages[p.b]!++;
+  }
+  const caches = new Set((plan.markers.caches ?? []).map((c) => c.hall));
+  plan.halls.forEach((h, k) => {
+    const deadEnd = passages[k] === 1 && k !== plan.entrance;
+    if (deadEnd && h.kind === 'Empty' && !caches.has(k)) out.push(`deadEnds: ${h.id} is a dead end with nothing in it`);
+    if (passages[k]! > 1 && caches.has(k)) out.push(`deadEnds: ${h.id} holds a cache but is not a dead end`);
+  });
   return out;
 }
 
@@ -914,7 +934,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
 
 /** A marker to judge: its kind, its name, its Hall and where it stands. */
 interface Marker {
-  readonly kind: 'spawn' | 'stairs' | 'fire' | 'pedestal' | 'post' | 'patrol' | 'boss' | 'exit';
+  readonly kind: 'spawn' | 'stairs' | 'fire' | 'pedestal' | 'cache' | 'post' | 'patrol' | 'boss' | 'exit';
   readonly name: string;
   readonly hall: number;
   readonly x: number;
@@ -931,6 +951,7 @@ function markersOf(plan: FloorPlan): Marker[] {
     { kind: 'stairs', name: 'stairs', hall: m.stairs.hall, x: (zone.x0 + zone.x1) / 2, y: m.stairs.y, z: (zone.z0 + zone.z1) / 2 },
     ...m.fires.map((p, k): Marker => ({ kind: 'fire', name: `fire${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
     ...m.pedestals.map((p, k): Marker => ({ kind: 'pedestal', name: `pedestal${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
+    ...(m.caches ?? []).map((p, k): Marker => ({ kind: 'cache', name: `cache${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
     ...m.posts.map((p, k): Marker => ({ kind: 'post', name: `post${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
     ...m.patrols.flatMap((patrol, k) => patrol.points.map((p, n): Marker => ({ kind: 'patrol', name: `patrol${k}.${n}`, hall: patrol.halls[n]!, x: p.x, y: p.y, z: p.z }))),
     ...(m.boss ? [{ kind: 'boss', name: 'boss', hall: m.boss.hall, x: m.boss.x, y: m.boss.y, z: m.boss.z } as Marker] : []),

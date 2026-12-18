@@ -37,7 +37,7 @@ export interface PickupView {
   readonly enchants?: readonly Item[];
   /** The Rarity the pickup glows as: its Rarity when not Common, else null. */
   readonly glow: Rarity | null;
-  /** Whether it stands on a pedestal (a Treasure Hall's). */
+  /** Whether it stands on a pedestal (a Treasure Hall's, or a dead end's cache). */
   readonly pedestal: boolean;
   /** A Key (docs/plans/keys.md): it glows in `KEY_COLOUR` and stands in a beam of light, so it shows across a fight. Absent: no Key. */
   readonly key?: true;
@@ -69,7 +69,7 @@ function aimCos(p: Pick<Pickup, 'at'>, eye: PickupEye, lift = 0): number {
  */
 export function pickupView(p: Pickup, viewer: number, eye: PickupEye, onCrate: boolean | ((p: Pickup) => number) = false): PickupView {
   const shown = pickupVisibleTo(p, viewer);
-  const crate = Boolean(onCrate) && p.group !== undefined;
+  const crate = Boolean(onCrate) && (p.group !== undefined || p.cache === true);
   const top = crate && typeof onCrate === 'function' ? onCrate(p) : CRATE_HEIGHT;
   const distance = Math.hypot(p.at.x - eye.near.x, p.at.z - eye.near.z);
   return {
@@ -79,7 +79,7 @@ export function pickupView(p: Pickup, viewer: number, eye: PickupEye, onCrate: b
     rarity: p.item.rarity,
     ...(p.item.enchants?.length ? { enchants: p.item.enchants } : {}),
     glow: p.item.rarity === 'Common' ? null : p.item.rarity,
-    pedestal: p.group !== undefined,
+    pedestal: p.group !== undefined || p.cache === true,
     ...(p.kind === 'key' ? { key: true as const } : {}),
     ...(crate ? { crate, crateTop: top } : {}),
     shown,

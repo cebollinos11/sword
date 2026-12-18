@@ -339,6 +339,14 @@ _Avoid_: Level, act, stage, room (Room is the online connection)
 One room of a Floor, an Enclosure the generator placed, with a kind: Entrance, Fight (a post for a Warband), Rest (a fire), Treasure (pedestals on crates), Stairs, Boss or Empty. A Hall may be a great hall, have a Gallery, a split level, a pit or a dais (an octagonal one, or a stepped round one walked up from any side), or be shaped (an L, T, cross or ring) with pillars (square, octagonal or diamond) or **cover** in their place: short Walls at 45°, waist high or tall, that stop a Warband's sight. Its lava (a pit, a river with bridges or troughs along its walls) may be free: an octagonal or round pit, a river that bends or has diagonal bridges, or a trough with rounded inner ends. Its roof stands 6 m over its floor (`HALL_STOREY`), 8 m with a Gallery, so a full Jump has room; a Passage's 4 m over its higher door. A **fire** is drawn as crossed logs under a flickering flame, which turns to embers once the local Player has taken its heal: each present Player's living Fighter within `delver.fireRadius` heals `dungeon.restHeal` of its max HP, once a fire, and the first to reach it brings back every Player fallen at that moment (once a fire, at `dungeon.restRevive` of max HP, 75%; a Player it brings back takes no heal at that fire).
 _Avoid_: Room (the online connection), chamber (a combat term), cell (the generator's grid), node
 
+**Dead end**:
+A Hall of a Floor with one Passage, other than the Entrance (`docs/plans/delver.md`, "Dead ends"). It never holds nothing: it is a Fight, Treasure, Prisoner, Rest, Stairs or Boss Hall, or it holds a **cache**. A dead end that would have been Empty is a Fight whose Warband guards a cache; one in line with the Entrance, where no Warband may stand, is Empty with a cache alone; and a dead end that is a Fight anyway holds a cache by `delver.floor.cachePercent`. The Empty share (`emptyPercent`) goes to the Halls that are not dead ends.
+_Avoid_: leaf (the generator's word for it), cul-de-sac
+
+**Cache**:
+One shared item on a crate in a dead end, laid from the Floor's start (`plan.markers.caches`, `Pickup.cache`): picked by (Run seed, Floor, cache) at a plain Warband's Rarity odds, `CACHE_GAP` m off its Hall's centre where that floor is clear, else at the centre. Unlike a Treasure Hall's pedestals, no map marks it: it rewards looking down a dead end.
+_Avoid_: chest (none yet), stash
+
 **Door**:
 Retired (docs/plans/delver.md, Stage 9): the exit of a Hall-graph Run's Hall, taken by walking (ADR 0019). A Floor's way down is its Stairs. A Kit still holds its `door` Piece, which no generator places. The doorway in an Enclosure's side (the Map Editor's `doors`) is not one.
 _Avoid_: portal, gate

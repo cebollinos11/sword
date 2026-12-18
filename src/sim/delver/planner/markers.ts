@@ -2,14 +2,15 @@
  * `planFloor`'s last steps (docs/plans/delver.md, Stage 1): 9, the markers (spawns, the Stairs, fires, pedestals, posts and the Boss), and the Halls as
  * the plan gives them.
  */
-import { CAGE_EXIT, DAIS_DEPTH, DECK_POST, GALLERY_STOREY, HALL_STOREY, LEVEL_RISE, PEDESTAL_GAP, SPAWN_OFFSET, STAIRS_HALF } from '../dims';
+import { CACHE_GAP, CAGE_EXIT, DAIS_DEPTH, LAVA_KEEP, DECK_POST, GALLERY_STOREY, HALL_STOREY, LEVEL_RISE, PEDESTAL_GAP, SPAWN_OFFSET, STAIRS_HALF } from '../dims';
 import { floorRects } from '../geometry';
+import type { Rect } from '../../../map/source';
 import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, DelverPrisoner, MarkerPoint } from '../plan';
 import type { FloorBuilder } from './builder';
 
 /** 9. Markers. */
 export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]): DelverMarkers {
-  const { halls, entrance, stairs, kind, galleryOf, featureOf, cageOf, bossHall, hy } = b;
+  const { halls, entrance, stairs, kind, galleryOf, featureOf, cageOf, bossHall, cache, hy } = b;
   const at = (h: number, dx = 0): MarkerPoint => ({ hall: h, x: halls[h]!.cx + dx, y: hy(h), z: halls[h]!.cz });
   // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall and across it (2 m in from the wall). A spiral gallery's
   // Deck (free Brushes, Stage 8) is 3 m deep, too shallow for a column of Soldiers, whose outer files stood on its wall's line and its open edge (found in the second
@@ -63,7 +64,57 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
     patrols,
     ...(bossHall ? { boss: onDais(stairs) ?? at(stairs) } : {}),
     ...(prisoners.length > 0 ? { prisoners } : {}),
+    ...(cache.some(Boolean) ? { caches: halls.flatMap((_, h) => (cache[h] ? [cacheSpot(b, h)] : [])) } : {}),
   };
+}
+
+/** How far (m) a cache's spot keeps from a wall, a solid, a pillar, a step, a dais or a gallery's Deck and Ramp; and from cover, which is a line. */
+const CACHE_CLEAR = 1;
+const CACHE_COVER = 1.5;
+/** How far (m) a cache keeps inside an Uphill Room's high landing: the judge's 2 m from its ledge. */
+const UPHILL_LEDGE = 2;
+
+/**
+ * docs/plans/delver.md, "Dead ends": where Hall h's cache stands. The first of the points `CACHE_GAP` m east, west, north and south of the Hall's centre that stands on
+ * its floor at its height, `CACHE_CLEAR` m clear of its walls, solids, pillars, steps, dais and gallery and `LAVA_KEEP` of its lava (on a split, on its main tier; in a pit,
+ * on its floor; in an Uphill Room, on its high landing); else (and in a Spiral Stair, a Lava Bridge, a drawn room or a Hall whose gallery winds round it) the centre itself, which every Hall keeps walkable. Off the centre, so a
+ * Fight Hall's Warband stands beside its crate, not on it.
+ */
+function cacheSpot(b: FloorBuilder, h: number): MarkerPoint {
+  const { halls, featureOf, galleryOf, lavaOf, hallSolids, hallPillars, hallCover, hy } = b;
+  const hall = halls[h]!;
+  const centre: MarkerPoint = { hall: h, x: hall.cx, y: hy(h), z: hall.cz };
+  const f = featureOf[h];
+  const g = galleryOf[h];
+  if (f?.kind === 'spiral' || f?.kind === 'room' || lavaOf[h]?.kind === 'cross' || g?.spiral || g?.ring) return centre;
+  const near = (r: Rect, x: number, z: number, d: number) => x > r.x0 - d && x < r.x1 + d && z > r.z0 - d && z < r.z1 + d;
+  const inside = (r: Rect, x: number, z: number, d: number) => x >= r.x0 + d && x <= r.x1 - d && z >= r.z0 + d && z <= r.z1 - d;
+  const segGap = (a: { x: number; z: number }, q: { x: number; z: number }, x: number, z: number): number => {
+    const dx = q.x - a.x;
+    const dz = q.z - a.z;
+    const l2 = dx * dx + dz * dz;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2));
+    return Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz));
+  };
+  const blocked: Rect[] = [...hallSolids[h]!, ...hallPillars[h]!];
+  if (f && 'steps' in f) blocked.push(...f.steps.map((st) => st.rect));
+  if (f?.kind === 'dais') blocked.push(f.rect);
+  if (g) blocked.push(g.deck, g.ramp, ...(g.wrap?.decks ?? []));
+  const lava = lavaOf[h]?.rects ?? [];
+  const fits = (x: number, z: number): boolean => {
+    if (!floorRects(hall.rect, hallSolids[h]!).some((r) => inside(r, x, z, CACHE_CLEAR))) return false;
+    // An Uphill Room's: on its high landing (where its centre is), 2 m from its ledge, as the judge keeps every marker.
+    if (f?.kind === 'uphill' && !inside(f.high, x, z, UPHILL_LEDGE)) return false;
+    if (f?.kind === 'split' && !f.tiers.some((tier) => tier.y === centre.y && inside(tier.rect, x, z, CACHE_CLEAR))) return false;
+    if (f?.kind === 'pit' && (!inside(f.pit, x, z, CACHE_CLEAR) || (f.round && Math.hypot(x - (f.pit.x0 + f.pit.x1) / 2, z - (f.pit.z0 + f.pit.z1) / 2) > Math.min(f.pit.x1 - f.pit.x0, f.pit.z1 - f.pit.z0) / 2 - 2 * CACHE_CLEAR))) return false;
+    if (blocked.some((r) => near(r, x, z, CACHE_CLEAR))) return false;
+    if (lava.some((r) => near(r, x, z, LAVA_KEEP))) return false;
+    return !(hallCover[h] ?? []).some((c) => segGap(c.a, c.b, x, z) < CACHE_COVER);
+  };
+  for (const [dx, dz] of [[CACHE_GAP, 0], [-CACHE_GAP, 0], [0, CACHE_GAP], [0, -CACHE_GAP]] as const) {
+    if (fits(hall.cx + dx, hall.cz + dz)) return { ...centre, x: hall.cx + dx, z: hall.cz + dz };
+  }
+  return centre;
 }
 
 /** The Halls as the plan gives them: each with its doors, kind, depth, level, roof, shape, pillars and what it holds. */

@@ -38,6 +38,11 @@ export interface DelverFloorTuning {
   readonly treasures: number;
   /** The share (in 100) of the Halls left after the named kinds that are Empty. */
   readonly emptyPercent: number;
+  /**
+   * The chance (in 100) that a dead end (a leaf Hall, not the Entrance) that is a Fight also holds a cache, one item on a crate (docs/plans/delver.md,
+   * "Dead ends"). A dead end that would be Empty always holds one. Absent: 0.
+   */
+  readonly cachePercent?: number;
   /** Patrol loops at most. */
   readonly patrols: number;
   /**
@@ -966,6 +971,7 @@ function parseRoute(f: Record<string, unknown>, w: string) {
   const rests = range(f, 'rests', w, 1);
   const treasures = whole(f, 'treasures', w, 0);
   const emptyPercent = percent(f, 'emptyPercent', w);
+  const cachePercent = f.cachePercent === undefined ? undefined : percent(f, 'cachePercent', w);
   const patrols = whole(f, 'patrols', w, 0);
   const routeHalls = f.routeHalls === undefined ? undefined : range(f, 'routeHalls', w, 2);
   if (f.patrolsInLine !== undefined && typeof f.patrolsInLine !== 'boolean') fail(`${w}.patrolsInLine`, 'true or false', f.patrolsInLine);
@@ -973,7 +979,7 @@ function parseRoute(f: Record<string, unknown>, w: string) {
   const follow = finiteNumber(f, 'follow', w);
   if (follow < 1) fail(`${w}.follow`, 'a number >= 1', follow);
   const maxAttempts = whole(f, 'maxAttempts', w, 1);
-  return { farPercent, loops, rests, treasures, emptyPercent, patrols, ...(routeHalls ? { routeHalls } : {}), ...(patrolsInLine ? { patrolsInLine } : {}), follow, maxAttempts };
+  return { farPercent, loops, rests, treasures, emptyPercent, ...(cachePercent === undefined ? {} : { cachePercent }), patrols, ...(routeHalls ? { routeHalls } : {}), ...(patrolsInLine ? { patrolsInLine } : {}), follow, maxAttempts };
 }
 
 /** The Floor's levels; a sloped Passage must be long enough to rise one. */

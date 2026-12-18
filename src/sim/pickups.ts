@@ -31,6 +31,8 @@ export interface Pickup extends Dropped {
   readonly taken: boolean;
   /** Pedestals only: the `id` of the first of its Treasure Hall's pedestals, which they all share. Each is taken on its own. */
   readonly group?: number;
+  /** A dead end's cache only (docs/plans/delver.md, "Dead ends"): it lies on a crate, as a pedestal does, but no map marks it. */
+  readonly cache?: true;
   /** A wiped Warband's drop only: the Warband (q) that dropped it. */
   readonly warband?: number;
   /** A drop only: the Fighter that dropped it. It may not take it back until it has stepped off it (else the drop would be undone on the same Tick). */

@@ -139,11 +139,11 @@ describe('free lava in the Map Source and the compiled map', () => {
 
 /** Shipped Floors (drawn rooms off, as every golden pin) that hold a free lava shape, pinned at `DELVER_VERSION` 29. */
 const STAGE7_PINS: readonly { seed: number; floor: number; shape: LavaShape; hash: string; plan: string }[] = [
-  { seed: 11, floor: 7, shape: 'octagon', hash: 'c5c4a89a', plan: '946a6e01' },
-  { seed: 3, floor: 7, shape: 'round', hash: '677073b9', plan: '34d6b002' },
-  { seed: 2, floor: 7, shape: 'bend', hash: 'aafc3e0a', plan: '433067a7' },
-  { seed: 10, floor: 8, shape: 'diagonal', hash: 'fe708005', plan: '19c22a04' },
-  { seed: 1, floor: 7, shape: 'curved', hash: '5832a62d', plan: '6f16c9a7' },
+  { seed: 11, floor: 7, shape: 'octagon', hash: 'c5c4a89a', plan: '1befe0a0' },
+  { seed: 3, floor: 7, shape: 'round', hash: '677073b9', plan: '3be62602' },
+  { seed: 2, floor: 7, shape: 'bend', hash: 'aafc3e0a', plan: 'f2a1ac6d' },
+  { seed: 10, floor: 8, shape: 'diagonal', hash: 'fe708005', plan: '1016678e' },
+  { seed: 1, floor: 7, shape: 'curved', hash: '5832a62d', plan: 'd6aa5089' },
 ];
 
 describe('golden Delver Floors with free lava (Stage 7)', () => {

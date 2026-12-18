@@ -165,10 +165,10 @@ describe('free pillars and cover in the Map Source and the compiled map', () => 
 
 /** Shipped Floors (drawn rooms off, as every golden pin) that hold free pillars or cover, pinned at `DELVER_VERSION` 28. */
 const STAGE6_PINS: readonly { seed: number; floor: number; hash: string; plan: string; holds: [number, number, number] }[] = [
-  { seed: 1, floor: 7, hash: 'd0822f6e', plan: '414ec12d', holds: [0, 1, 0] },
+  { seed: 1, floor: 7, hash: 'd0822f6e', plan: 'c1a7f707', holds: [0, 1, 0] },
   { seed: 9, floor: 1, hash: '658dc072', plan: '9df928c7', holds: [1, 0, 0] },
   { seed: 9, floor: 7, hash: '68cac51b', plan: '3345b15f', holds: [1, 0, 1] },
-  { seed: 13, floor: 8, hash: 'a57e0ea4', plan: '6213dc60', holds: [0, 0, 1] },
+  { seed: 13, floor: 8, hash: 'a57e0ea4', plan: 'daf2ba97', holds: [0, 0, 1] },
   { seed: 21, floor: 1, hash: '9d2998f0', plan: 'c1c3decc', holds: [0, 0, 1] },
 ];
 
