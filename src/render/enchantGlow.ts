@@ -1,6 +1,6 @@
 /**
  * How an enchanted Weapon looks in a Fighter's hand (docs/plans/delver.md, "Enchanting Weapons"): on top of its Rarity tint, a violet glow in its steel and
- * motes of light drifting round the blade, both growing with how many enchantments it holds. Render only, read from the simulated inventory, so every peer
+ * star-glints and embers of light shed from the blade, both growing with how many enchantments it holds. Render only, read from the simulated inventory, so every peer
  * sees it. Cheap: one `THREE.Points` draw per Fighter, its buffer written in place, nothing allocated a frame.
  */
 import * as THREE from 'three';
@@ -22,8 +22,8 @@ export const MAX_DRAWN_ENCHANTS = 3;
 export const MOTES_PER_ENCHANT = 10;
 
 /** A mote's size (m) at one enchantment, and how much bigger each further one makes them. */
-const MOTE_SIZE = 0.09;
-const MOTE_SIZE_STEP = 0.03;
+const MOTE_SIZE = 0.26;
+const MOTE_SIZE_STEP = 0.06;
 
 /** How far (m) a mote drifts out from the blade's axis, and how many times a second it goes round. */
 const ORBIT_RADIUS = 0.07;
@@ -133,47 +133,105 @@ export function enchantTextures(): readonly THREE.DataTexture[] {
   return engravings;
 }
 
-/** A soft round dot, white in the middle, for the motes (made once). */
-let dot: THREE.Texture | null = null;
-function moteTexture(): THREE.Texture {
-  if (dot) return dot;
-  const size = 32;
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const d = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
-      // A bright core and a soft edge.
-      const a = d < 0.35 ? 1 : Math.max(0, (1 - d) / 0.65) ** 1.5;
-      const i = (y * size + x) * 4;
-      data[i] = data[i + 1] = data[i + 2] = 255;
-      data[i + 3] = Math.round(a * 255);
-    }
-  dot = new THREE.DataTexture(data, size, size);
-  dot.needsUpdate = true;
-  return dot;
-}
+/**
+ * How a mote is drawn: not a texture but a shape worked out per pixel. Most are four-pointed star glints (a hot core, a soft halo and two thin crossed
+ * rays, plus shorter diagonal rays from two enchantments on), turned by their own spin; the rest (`aShape` 1) are small round embers. Additive, so
+ * overlapping glints brighten, and faded by the fog like the rest of the Floor (rather than tinted toward its colour, which additive light would make glow).
+ */
+const moteVertexShader = /* glsl */ `
+  attribute float aSize;
+  attribute float aAngle;
+  attribute float aShape;
+  attribute vec3 color;
+  uniform float uScale;
+  varying vec3 vColour;
+  varying float vAngle;
+  varying float vShape;
+  #include <fog_pars_vertex>
+  void main() {
+    vColour = color;
+    vAngle = aAngle;
+    vShape = aShape;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    gl_PointSize = aSize * uScale / max(0.05, -mvPosition.z);
+    #include <fog_vertex>
+  }
+`;
+
+const moteFragmentShader = /* glsl */ `
+  uniform float uLevel;
+  varying vec3 vColour;
+  varying float vAngle;
+  varying float vShape;
+  #include <fog_pars_fragment>
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    float c = cos(vAngle);
+    float s = sin(vAngle);
+    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    float r2 = dot(p, p);
+    float core = exp(-r2 * 40.0);
+    float halo = exp(-r2 * 7.0) * 0.3;
+    vec2 a = abs(p);
+    // Two long thin rays, tapering to nothing at the sprite's edge.
+    float rays = exp(-a.y * 30.0) * max(0.0, 1.0 - a.x) + exp(-a.x * 30.0) * max(0.0, 1.0 - a.y);
+    // Two shorter, fainter diagonal ones, from two enchantments on.
+    vec2 q = abs(vec2(p.x + p.y, p.x - p.y)) * 0.7071;
+    float diagonal = (exp(-q.y * 40.0) * max(0.0, 1.0 - q.x * 1.8) + exp(-q.x * 40.0) * max(0.0, 1.0 - q.y * 1.8)) * 0.55 * step(1.5, uLevel);
+    float star = core + halo + (rays * rays + diagonal) * 0.85;
+    float ember = exp(-r2 * 9.0) + core;
+    float alpha = clamp(mix(star, ember, vShape), 0.0, 1.0);
+    #ifdef USE_FOG
+      #ifdef FOG_EXP2
+        alpha *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+      #else
+        alpha *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+      #endif
+    #endif
+    if (alpha < 0.004) discard;
+    // White-hot where the light is densest, its own colour toward the edges.
+    gl_FragColor = vec4(mix(vColour, vec3(dot(vColour, vec3(0.333))) * 1.6, clamp(core * 0.8, 0.0, 1.0)), alpha);
+    #include <colorspace_fragment>
+  }
+`;
 
 /** How long (s) a mote lives once shed from the blade, how many each enchantment sheds a second, and how fast (m/s) they rise and scatter. */
-const MOTE_LIFE = 0.9;
-const MOTES_SHED_PER_ENCHANT = 22;
+const MOTE_LIFE = 1.1;
+const MOTES_SHED_PER_ENCHANT = 8;
 const MOTE_RISE = 0.12;
 const MOTE_SCATTER = 0.08;
+/** One mote in this many is a small round ember (rising a little faster) instead of a star glint. */
+const EMBER_EVERY = 3;
 /** The most motes alive at once. */
 const MOTE_CAPACITY = Math.ceil(MAX_DRAWN_ENCHANTS * MOTES_SHED_PER_ENCHANT * MOTE_LIFE) + 8;
 
+/** A mote's colour through its life: white-hot as it is shed, its own lilac, then the deep enchantment violet as it fades. */
+const MOTE_HOT = new THREE.Color(0xfbf2ff);
+const MOTE_DEEP = new THREE.Color(ENCHANT_COLOUR);
+
 /**
- * The motes round one Fighter's blade: hidden while it holds no enchantment. They are shed from the blade and then stay in WORLD space, drifting up and
- * fading, so a swing leaves them streaming behind it instead of riding with the weapon. Its `points` may hang off the Fighter's root (for its visibility) but
- * take no transform from it: their positions are world positions.
+ * The motes round one Fighter's blade: hidden while it holds no enchantment. They are shed from the blade and then stay in WORLD space, drifting up,
+ * spinning, twinkling and fading, so a swing leaves them streaming behind it instead of riding with the weapon. Its `points` may hang off the Fighter's root
+ * (for its visibility) but take no transform from it: their positions are world positions.
  */
 export class EnchantMotes {
-  readonly points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+  readonly points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly positions = new Float32Array(MOTE_CAPACITY * 3);
   private readonly colours = new Float32Array(MOTE_CAPACITY * 3);
+  private readonly sizes = new Float32Array(MOTE_CAPACITY);
+  private readonly angles = new Float32Array(MOTE_CAPACITY);
+  private readonly shapes = new Float32Array(MOTE_CAPACITY);
   private readonly velocity = new Float32Array(MOTE_CAPACITY * 3);
+  /** Each mote's own variety: its size (a factor), its spin (rad/s) and where its twinkle starts. */
+  private readonly scale = new Float32Array(MOTE_CAPACITY);
+  private readonly spin = new Float32Array(MOTE_CAPACITY);
+  private readonly twinkle = new Float32Array(MOTE_CAPACITY);
   private readonly born = new Float32Array(MOTE_CAPACITY).fill(-1e9);
   private readonly at = new THREE.Vector3();
   private readonly base = new THREE.Color(MOTE_COLOUR);
+  private readonly tint = new THREE.Color();
+  private readonly buffer = new THREE.Vector2();
   private next = 0;
   private last = -1;
   private owe = 0;
@@ -183,11 +241,14 @@ export class EnchantMotes {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('color', new THREE.BufferAttribute(this.colours, 3).setUsage(THREE.DynamicDrawUsage));
-    const material = new THREE.PointsMaterial({
-      size: MOTE_SIZE,
-      sizeAttenuation: true,
-      map: moteTexture(),
-      vertexColors: true,
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(this.sizes, 1).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aAngle', new THREE.BufferAttribute(this.angles, 1).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('aShape', new THREE.BufferAttribute(this.shapes, 1).setUsage(THREE.DynamicDrawUsage));
+    const material = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, uLevel: { value: 1 } }]),
+      vertexShader: moteVertexShader,
+      fragmentShader: moteFragmentShader,
+      fog: true,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -198,6 +259,10 @@ export class EnchantMotes {
     this.points.frustumCulled = false;
     this.points.matrixAutoUpdate = false;
     this.points.matrixWorldAutoUpdate = false;
+    // Sized in world metres, like PointsMaterial's sizeAttenuation: half the drawing buffer's height in pixels per metre at one metre away.
+    this.points.onBeforeRender = (renderer) => {
+      material.uniforms.uScale!.value = renderer.getDrawingBufferSize(this.buffer).y * 0.5;
+    };
   }
 
   /** How many motes are alive at `seconds`. */
@@ -227,37 +292,59 @@ export class EnchantMotes {
       this.positions[i * 3 + 1] = this.at.y + origin.y;
       this.positions[i * 3 + 2] = this.at.z + origin.z;
       const a = this.serial * 2.399963;
+      const ember = this.serial % EMBER_EVERY === 0;
+      this.shapes[i] = ember ? 1 : 0;
+      this.scale[i] = (ember ? 0.4 : 1) * (0.75 + 0.5 * frac(Math.sin(a * 12.9898) * 43758.5453));
+      this.spin[i] = (frac(a * 0.618) - 0.5) * 3;
+      this.twinkle[i] = a * 5.3;
+      this.angles[i] = a;
       this.velocity[i * 3] = Math.cos(a) * MOTE_SCATTER;
-      this.velocity[i * 3 + 1] = MOTE_RISE * (0.6 + 0.4 * Math.sin(a * 3.1));
+      this.velocity[i * 3 + 1] = MOTE_RISE * (ember ? 1.5 : 1) * (0.6 + 0.4 * Math.sin(a * 3.1));
       this.velocity[i * 3 + 2] = Math.sin(a) * MOTE_SCATTER;
       this.born[i] = seconds;
     }
     if (c === 0) this.owe = 0;
     let live = false;
-    const pulse = 0.7 + 0.1 * c * (0.75 + 0.25 * Math.sin(seconds * (2 + c)));
+    const size = MOTE_SIZE + MOTE_SIZE_STEP * (Math.max(1, c) - 1);
     for (let i = 0; i < MOTE_CAPACITY; i++) {
       const age = seconds - this.born[i]!;
-      const fade = age < MOTE_LIFE && age >= 0 ? (1 - age / MOTE_LIFE) ** 1.3 * Math.min(1, pulse) : 0;
+      const t = age / MOTE_LIFE;
+      const on = age < MOTE_LIFE && age >= 0;
+      // Pops in, then fades; twinkling (stars more than embers) as it goes.
+      const sparkle = 0.65 + 0.35 * Math.sin(this.twinkle[i]! + age * (9 + this.spin[i]! * 2));
+      const fade = on ? Math.min(1, t * 10) * (1 - t) ** 1.2 * (this.shapes[i] ? 0.85 : sparkle) : 0;
       this.positions[i * 3] = this.positions[i * 3]! + this.velocity[i * 3]! * dt;
       this.positions[i * 3 + 1] = this.positions[i * 3 + 1]! + this.velocity[i * 3 + 1]! * dt;
       this.positions[i * 3 + 2] = this.positions[i * 3 + 2]! + this.velocity[i * 3 + 2]! * dt;
-      this.colours[i * 3] = this.base.r * fade;
-      this.colours[i * 3 + 1] = this.base.g * fade;
-      this.colours[i * 3 + 2] = this.base.b * fade;
+      this.angles[i] = this.angles[i]! + this.spin[i]! * dt;
+      // Grows to full size as it pops in, then shrinks as it fades; flaring a little with its twinkle.
+      this.sizes[i] = on ? size * this.scale[i]! * (0.5 + 0.5 * Math.min(1, t * 6)) * (1 - 0.5 * t) * (0.85 + 0.15 * sparkle) : 0;
+      if (t < 0.35) this.tint.copy(MOTE_HOT).lerp(this.base, t / 0.35);
+      else this.tint.copy(this.base).lerp(MOTE_DEEP, Math.min(1, (t - 0.35) / 0.65));
+      this.colours[i * 3] = this.tint.r * fade;
+      this.colours[i * 3 + 1] = this.tint.g * fade;
+      this.colours[i * 3 + 2] = this.tint.b * fade;
       if (fade > 0) live = true;
     }
     this.points.visible = live;
     if (!live) return;
     const geometry = this.points.geometry;
-    geometry.getAttribute('position').needsUpdate = true;
-    geometry.getAttribute('color').needsUpdate = true;
-    this.points.material.size = MOTE_SIZE + MOTE_SIZE_STEP * (Math.max(1, c) - 1);
+    for (const name of MOTE_ATTRIBUTES) geometry.getAttribute(name).needsUpdate = true;
+    if (c > 0) this.points.material.uniforms.uLevel!.value = c;
   }
 
   dispose(): void {
     this.points.geometry.dispose();
     this.points.material.dispose();
   }
+}
+
+/** The motes' attributes, all rewritten every frame. */
+const MOTE_ATTRIBUTES = ['position', 'color', 'aSize', 'aAngle', 'aShape'] as const;
+
+/** `x`'s fractional part, in [0, 1). */
+function frac(x: number): number {
+  return x - Math.floor(x);
 }
 
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
