@@ -367,7 +367,7 @@ const TRAIL_INNER = 0.55;
  * together) a band of light sweeps up the steel from hilt to tip in GLINT_TIME s, in one enchantment's colour (each in turn), and the whole
  * blade glows with it. At three enchantments the tip flares as the glint reaches it.
  */
-const GLINT_EVERY = [6, 4.5, 3.5] as const;
+const GLINT_EVERY = [12, 9, 7] as const;
 const GLINT_TIME = 0.45;
 /** Where the glint is when the tip flares (0 hilt, 1 tip). */
 const FLARE_ALONG = 0.95;

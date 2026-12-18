@@ -160,7 +160,7 @@ describe('the enchanted Weapon look', () => {
     expect(sweeps(0, 0.5).starts).toEqual([]);
     const one = sweeps(1, 0.5);
     const three = sweeps(3, 0.5);
-    expect(one.starts.length).toBeGreaterThanOrEqual(8);
+    expect(one.starts.length).toBeGreaterThanOrEqual(4);
     expect(three.starts.length).toBeGreaterThan(one.starts.length);
     // From below the hilt to past the tip.
     expect(one.lowest).toBeLessThan(0);
