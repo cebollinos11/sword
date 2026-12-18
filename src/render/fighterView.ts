@@ -9,7 +9,8 @@ import { ragdollPose } from './ragdoll';
 import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
-import { EnchantMotes, enchantTextures, enchantTint, MAX_DRAWN_ENCHANTS } from './enchantGlow';
+import { EnchantMotes, enchantTextures, enchantTint, glintUniforms, MAX_DRAWN_ENCHANTS, steelGlintPatch, type MoteStyle } from './enchantGlow';
+import { patchShader } from './shaderPatch';
 import { rarityTint } from './rarityColours';
 import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
@@ -125,10 +126,13 @@ export class FighterView {
   private readonly steel: THREE.MeshLambertMaterial;
   private readonly wood: THREE.MeshLambertMaterial;
   private staffLook = false;
-  /** How many enchantments the Weapon holds (`setEnchants`), which deepen its tint, and the motes round its blade, at `enchantSeconds`. */
+  /** How many enchantments the Weapon holds (`setEnchants`), which deepen its tint, and their motes' styles round its blade, at `enchantSeconds`. */
   private enchants = 0;
+  private enchantStyles: readonly MoteStyle[] = [];
   private enchantSeconds = 0;
   private readonly motes = new EnchantMotes();
+  /** The steel's glint (`steelGlintPatch`), lit from the motes' glint each `update`. */
+  private readonly glint = glintUniforms();
   /** Resolves once its Body is drawn as it will stay: its model in (or failed to load), or at once for the bare Skeleton. */
   readonly ready: Promise<void>;
 
@@ -136,6 +140,7 @@ export class FighterView {
     const body = new THREE.MeshLambertMaterial({ color: colour, flatShading: true });
     const steel = bladeSteel();
     this.steel = steel;
+    patchShader(steel, 'enchantGlint', steelGlintPatch(this.glint));
     const dark = new THREE.MeshLambertMaterial({ color: 0x3a2a1a, flatShading: true });
     const wood = new THREE.MeshLambertMaterial({ color: 0x7a5230, flatShading: true });
     this.wood = wood;
@@ -272,8 +277,8 @@ export class FighterView {
     this.owned.push(paint, disc, rim);
     this.shield = { group: new THREE.Group(), face: new THREE.Mesh(disc, paint), rim: new THREE.Mesh(rim, dark), boss: new THREE.Mesh(sphere, steel) };
     this.shield.group.add(this.shield.face, this.shield.rim, this.shield.boss);
-    // The motes' positions are the world's (they stay where they were shed), though they hang off the root for its visibility.
-    this.root.add(this.motes.points);
+    // The motes' and the trail's positions are the world's (they stay where they were shed), though they hang off the root for its visibility.
+    this.root.add(this.motes.points, this.motes.trail);
     this.owned.push(this.motes);
     this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
   }
@@ -342,11 +347,14 @@ export class FighterView {
   }
 
   /**
-   * Draw the Weapon holding `count` enchantments (docs/plans/delver.md, "Enchanting Weapons"; `wieldedEnchants`): a violet engraving on its steel (one pattern per
-   * enchantment, over its Rarity tint), and motes round its blade, both growing with the count, their drift at `seconds`. From the next `update`. Cheap: nothing is allocated.
+   * Draw the Weapon holding enchantments of `styles` (docs/plans/delver.md, "Enchanting Weapons"; `wieldedStyles`): a violet engraving on its steel (one pattern
+   * per enchantment, over its Rarity tint), and motes round its blade in each enchantment's style, both growing with the count, their drift at `seconds`.
+   * From the next `update`. Cheap: nothing is allocated.
    */
-  setEnchants(count: number, seconds: number): void {
+  setEnchants(styles: readonly MoteStyle[], seconds: number): void {
     this.enchantSeconds = seconds;
+    this.enchantStyles = styles;
+    const count = styles.length;
     if (count === this.enchants) return;
     const was = this.enchants;
     this.enchants = count;
@@ -433,7 +441,14 @@ export class FighterView {
     this.offScimitar.group.visible = weapon.look === 'scimitar' && pose.offBlade !== undefined;
     if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
-    this.motes.update(this.fade.view.value < 1 ? 0 : this.enchants, pose.blade.hilt, pose.blade.tip, this.enchantSeconds, this.root.position);
+    this.motes.update(this.fade.view.value < 1 ? NO_STYLES : this.enchantStyles, pose.blade.hilt, pose.blade.tip, this.enchantSeconds, this.root.position);
+    const { hilt, tip } = pose.blade;
+    const at = this.root.position;
+    this.glint.uGlintHilt.value.set(hilt.x + at.x, hilt.y + at.y, hilt.z + at.z);
+    this.glint.uGlintAxis.value.set(tip.x - hilt.x, tip.y - hilt.y, tip.z - hilt.z);
+    this.glint.uGlintAt.value = this.motes.glint.on ? this.motes.glint.along : -10;
+    this.glint.uGlintColour.value.copy(this.motes.glintColour);
+    this.glint.uGlowColour.value.copy(this.motes.glowColour);
     // The shader bloodies a model's skin where it stands before its bones move it (the rest pose; in pieces, the pose it was
     // cut in), and the bare Skeleton's primitives where they are drawn.
     if (this.wounds.length === 0) this.woundUniforms.uBloodCount.value = 0;
@@ -1152,3 +1167,6 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
   const flail = flailChainOf(from, to, i, alpha, tuning, pose);
   return flail ? { ...pose, flail } : pose;
 }
+
+/** No enchantments' motes (a fading Fighter sheds none). */
+const NO_STYLES: readonly MoteStyle[] = [];
