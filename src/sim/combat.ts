@@ -552,6 +552,7 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * `mods` (`src/sim/mods.ts`, which writes down the order and that nothing is rounded), and a Hit that fells its victim heals its attacker (`healOnKill`) and gives it a Throwing Dagger back (`rewardKill`).
  * An armoured defender (a `poise` Mod) on the ground and standing may soak the Hit (`spendPoise`): it takes the damage but neither Staggers
  * nor, from a Heavy Blow, is knocked down; a teammate's blade never Staggers it.
+ * With `fighter.cleave` on, a Hit that fells its victim does not land the Attack: the blade sweeps on and can hit the next Fighter.
  */
 function resolveContact(before: readonly FighterState[], out: FighterState[], c: BladeContact, tuning: TuningData, emit: Emit, tick: number, delve: boolean, seed: number): void {
   if (c.whirlwind) {
@@ -599,9 +600,12 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   const { damage: dealt, heavyDamage } = modsOf(attacker);
   const damage = blow * dealt * (heavy ? heavyDamage : 1) * modsOf(defender).damageTaken;
   const current = out[c.attacker]!;
-  // A Trade: the attacker may already be Staggered by the other hit this Tick; leave that be.
-  if (current.action.kind === 'Attack') out[c.attacker] = { ...current, action: { ...current.action, landed: true, lodge: LODGE_TICKS } };
   const hurt = out[c.defender]!;
+  // Cleave (`fighter.cleave`): a Hit that fells an enemy leaves the Attack un-landed and unlodged, so its blade sweeps on through and can
+  // hit another Fighter; the felled one, dead from this Tick, is never met again.
+  const cleaves = tuning.fighter.cleave === true && damage > 0 && hurt.hp > 0 && hurt.hp - damage <= 0;
+  // A Trade: the attacker may already be Staggered by the other hit this Tick; leave that be.
+  if (current.action.kind === 'Attack' && !cleaves) out[c.attacker] = { ...current, action: { ...current.action, landed: true, lodge: LODGE_TICKS } };
   const { attacker: a, defender: d, direction, zone, point, bladeSpeed, onHead: head, blade, travel } = c;
   emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy, damage, blade, travel });
   const hurtNow = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
