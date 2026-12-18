@@ -191,21 +191,21 @@
     },
     {
       "guard": [
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "uncommon" }, { "skill": "Beginner", "count": 1, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 3, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "uncommon" }, { "skill": "Skilled", "count": 2, "rarity": "common" }], "hpScale": 1 }
+        { "troops": [{ "skill": "Skilled", "count": 2, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "skill": "Skilled", "count": 3, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 },
+        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 }
       ],
       "patrol": [
-        { "troops": [{ "skill": "Expert", "count": 2, "rarity": "uncommon" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "uncommon" }, { "skill": "Skilled", "count": 2, "rarity": "common" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 },
-        { "troops": [{ "skill": "Expert", "count": 3, "rarity": "common" }], "hpScale": 1 }
+        { "troops": [{ "skill": "Skilled", "count": 4, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "skill": "Skilled", "count": 3, "rarity": "common" }, { "skill": "Beginner", "count": 1, "rarity": "common" }], "hpScale": 1 },
+        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 2, "rarity": "uncommon" }, { "skill": "Beginner", "count": 2, "rarity": "common" }], "hpScale": 1 }
       ],
       "elite": [
-        { "relics": ["Heavy Gauntlet", "Glass Cannon"], "troops": [{ "skill": "Expert", "count": 2, "rarity": "rare" }, { "skill": "Skilled", "count": 1, "rarity": "common" }], "hpScale": 2 }
+        { "relics": ["Heavy Gauntlet", "Glass Cannon"], "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 2, "rarity": "rare" }], "hpScale": 2 }
       ],
       "boss": { "troop": "Wraith Lord", "guard": [
-        { "troops": [{ "skill": "Expert", "count": 2, "rarity": "uncommon" }, { "skill": "Skilled", "count": 1, "rarity": "uncommon" }], "hpScale": 1 }
+        { "troops": [{ "skill": "Expert", "count": 1, "rarity": "rare" }, { "skill": "Skilled", "count": 2, "rarity": "uncommon" }], "hpScale": 1 }
       ] }
     }
   ],
