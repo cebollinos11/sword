@@ -2393,7 +2393,7 @@ interface LavaFloorCache {
 
 /**
  * A `RunOptions.watch` for the Stage 7d checks, on every Tick of a Delver Floor: each Floor's lava by tier and kind; each Death by Lava classified by
- * what pushed the victim in the 3 s before (a Kick, a heavy blow's Slide, a Whirlwind blow, a Chain Knockdown, a Knockdown of unknown start, else it
+ * what pushed the victim in the 3 s before (a Kick, a heavy blow's Slide (a Hit's, or a Block's or a Block Break's), a Whirlwind blow (a Hit or a Block), a Chain Knockdown, a Knockdown of unknown start, else it
  * walked in) and by who died; the ground under every living unpromoted Soldier (never lava) and the Soldier-Ticks in lava Halls; each Pickup added
  * and each Revived spot (never on lava or within `LAVA_KEEP`); and the party's Fighter-Ticks on a bridge, a pit's ring and beside a trough.
  */
@@ -2540,6 +2540,16 @@ function lavaWatcher(): {
           target: e.defender,
           source: e.attacker,
           text: `Hit ${e.attacker}->${e.defender} ${e.whirlwind ? "whirlwind" : e.heavy ? "HEAVY" : "plain"} ${f(e.damage, 0)} dmg`,
+        });
+      // A Block that still pushes: a Heavy Blow's or a Whirlwind's on the blade slides the defender back, a Block Break knocks it down
+      // (a promoted Soldier Blocking a Heavy Blow on a cross's edge slid into the lava with no Hit, 2026-12-18).
+      else if (e.type === "Block" && (e.heavy || e.broken || e.whirlwind))
+        recent.push({
+          tick: next.tick,
+          kind: e.whirlwind ? "whirlwind" : "slide",
+          target: e.defender,
+          source: e.attacker,
+          text: `Block ${e.attacker}->${e.defender} ${e.broken ? "BROKEN" : e.whirlwind ? "whirlwind" : "HEAVY"}`,
         });
       else if (e.type === "ChainKnockdown")
         recent.push({
