@@ -362,14 +362,104 @@ const TRAIL_TIME = 0.1;
 const TRAIL_SLOW = 3;
 const TRAIL_FAST = 9;
 const TRAIL_INNER = 0.55;
-/** How often (s) the tip flares, how long (s) it lasts, and its size against a mote's. */
-const FLARE_EVERY = 2.6;
+/**
+ * The glint: every so often (GLINT_EVERY s, sooner with more enchantments, at a moment of its own in each span, so Fighters do not glint
+ * together) a band of light sweeps up the steel from hilt to tip in GLINT_TIME s, in one enchantment's colour (each in turn), and the whole
+ * blade glows with it. At three enchantments the tip flares as the glint reaches it.
+ */
+const GLINT_EVERY = [6, 4.5, 3.5] as const;
+const GLINT_TIME = 0.45;
+/** Where the glint is when the tip flares (0 hilt, 1 tip). */
+const FLARE_ALONG = 0.95;
+/** How long (s) the tip's flare lasts, and its size against a mote's. */
 const FLARE_TIME = 0.4;
 const FLARE_SIZE = 3.2;
-/** The motes drawn: the shed ones, then the spiral's, then the flare. */
+/** The motes drawn: the shed ones, then the spiral's, then the flare, then the glint's sparkle (a soft halo and a star riding up the blade with it). */
 const SPIRAL_AT = MOTE_CAPACITY;
+/** Where the glint's band starts and ends (along the blade, hilt 0 to tip 1): off the steel at both ends, so it comes in and goes out. */
+const GLINT_FROM = -0.2;
+const GLINT_TO = 1.2;
+
+/**
+ * The glint on the steel, as `glintAt` works it out: how far along it the band is (GLINT_FROM to GLINT_TO), and how far through its sweep (0 to 1),
+ * and which glint this is (counting from 0); `on` false between glints.
+ */
+export interface Glint {
+  on: boolean;
+  along: number;
+  through: number;
+  count: number;
+}
+
+/**
+ * The glint on a blade holding `enchants` enchantments at `seconds`, written into `out`. `seed` (0 to 1) picks this blade's own moments, so no two
+ * Fighters glint together. A pure function of its arguments, so it can be tested.
+ */
+export function glintAt(out: Glint, enchants: number, seconds: number, seed: number): Glint {
+  const c = Math.min(MAX_DRAWN_ENCHANTS, Math.max(0, enchants));
+  out.on = false;
+  if (c === 0) return out;
+  const every = GLINT_EVERY[c - 1]!;
+  const t = seconds + seed * every;
+  const span = Math.floor(t / every);
+  // Somewhere in its span, the same each time it is asked.
+  const start = span * every + frac(Math.sin((span + seed * 97) * 78.233) * 43758.5453) * (every - GLINT_TIME);
+  const through = (t - start) / GLINT_TIME;
+  if (through < 0 || through >= 1) return out;
+  out.on = true;
+  out.through = through;
+  // Easing in and out, so it slows at the ends.
+  out.along = GLINT_FROM + (GLINT_TO - GLINT_FROM) * (through * through * (3 - 2 * through));
+  out.count = span;
+  return out;
+}
+
+/** The steel's glint as a shader patch reads it (`steelGlintPatch`): the blade (world, hilt and hilt to tip), the band's place, and both colours (with their strength). */
+export interface GlintUniforms {
+  readonly uGlintHilt: { value: THREE.Vector3 };
+  readonly uGlintAxis: { value: THREE.Vector3 };
+  readonly uGlintAt: { value: number };
+  readonly uGlintColour: { value: THREE.Color };
+  readonly uGlowColour: { value: THREE.Color };
+}
+
+export const glintUniforms = (): GlintUniforms => ({
+  uGlintHilt: { value: new THREE.Vector3() },
+  uGlintAxis: { value: new THREE.Vector3(0, 1, 0) },
+  uGlintAt: { value: -10 },
+  uGlintColour: { value: new THREE.Color(0, 0, 0) },
+  uGlowColour: { value: new THREE.Color(0, 0, 0) },
+});
+
+/**
+ * Patch a Weapon's steel to glint: add light where the band crosses the blade (and a glow over all of it), only near the blade's line, so the
+ * shield's boss and the pommel stay as they are. World positions, so a blade of many pieces (a scimitar's) glints as one.
+ */
+export function steelGlintPatch(uniforms: GlintUniforms): (shader: Parameters<THREE.Material['onBeforeCompile']>[0]) => void {
+  return (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = `varying vec3 vGlintWorld;\n${shader.vertexShader}`.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n  vGlintWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+    );
+    shader.fragmentShader = `varying vec3 vGlintWorld;\nuniform vec3 uGlintHilt;\nuniform vec3 uGlintAxis;\nuniform float uGlintAt;\nuniform vec3 uGlintColour;\nuniform vec3 uGlowColour;\n${shader.fragmentShader}`.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+  {
+    vec3 rel = vGlintWorld - uGlintHilt;
+    float len2 = max(dot(uGlintAxis, uGlintAxis), 1e-6);
+    float along = dot(rel, uGlintAxis) / len2;
+    float off = length(rel - uGlintAxis * along);
+    float near = smoothstep(0.14, 0.07, off) * step(-0.06, along) * step(along, 1.08);
+    float band = exp(-pow((along - uGlintAt) * 9.0, 2.0));
+    totalEmissiveRadiance += (uGlintColour * band + uGlowColour) * near;
+  }`,
+    );
+  };
+}
 const FLARE_AT = SPIRAL_AT + MAX_DRAWN_ENCHANTS * SPIRAL_PER_STRAND;
-const DRAWN_MOTES = FLARE_AT + 1;
+const GLINT_SPARKLE_AT = FLARE_AT + 1;
+const DRAWN_MOTES = GLINT_SPARKLE_AT + 2;
 
 /** The trail's shader: vertex colours added to what is behind, faded by the fog like the motes. */
 const trailVertexShader = /* glsl */ `
@@ -476,12 +566,19 @@ export class EnchantMotes {
   private spiralIn = 0;
   private topIn = 0;
   private readonly trailColour = new THREE.Color();
+  /** This blade's glint (`glintAt`, from its own `seed`), the colours it lights the steel with (`glintUniforms`), and when its tip last flared. */
+  readonly glint: Glint = { on: false, along: 0, through: 0, count: 0 };
+  readonly glintColour = new THREE.Color(0, 0, 0);
+  readonly glowColour = new THREE.Color(0, 0, 0);
+  private flareAt = -1e9;
+  private flareCount = -1;
   private next = 0;
   private last = -1;
   private owe = 0;
   private serial = 0;
 
-  constructor() {
+  /** `seed` (0 to 1): this blade's own moments to glint, so no two Fighters glint together. */
+  constructor(private readonly seed = Math.random()) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('color', new THREE.BufferAttribute(this.colours, 3).setUsage(THREE.DynamicDrawUsage));
@@ -642,8 +739,10 @@ export class EnchantMotes {
     const ramp = dt / TIER_FADE;
     this.spiralIn = Math.min(1, Math.max(0, this.spiralIn + (c >= SPIRAL_FROM ? ramp : -ramp)));
     this.topIn = Math.min(1, Math.max(0, this.topIn + (c >= TRAIL_FROM ? ramp : -ramp)));
+    this.lightGlint(styles, c, seconds);
     if (this.spiral(styles, hx, hy, hz, tx, ty, tz, seconds, size)) live = true;
     if (this.flare(styles, tx, ty, tz, seconds, size)) live = true;
+    if (this.sparkle(hx, hy, hz, tx, ty, tz, seconds, size)) live = true;
     if (dt > 0) this.sample(hx, hy, hz, tx, ty, tz, seconds);
     this.drawTrail(styles, seconds);
     this.points.visible = live;
@@ -651,6 +750,21 @@ export class EnchantMotes {
     const geometry = this.points.geometry;
     for (const name of MOTE_ATTRIBUTES) geometry.getAttribute(name).needsUpdate = true;
     if (c > 0) this.points.material.uniforms.uLevel!.value = c;
+  }
+
+  /** Work out the glint now, and the colours it lights the steel with: a bright band in one enchantment's colour, and a fainter glow over all of it. */
+  private lightGlint(styles: readonly MoteStyle[], c: number, seconds: number): void {
+    glintAt(this.glint, c, seconds, this.seed);
+    if (!this.glint.on) {
+      this.glintColour.setRGB(0, 0, 0);
+      this.glowColour.setRGB(0, 0, 0);
+      return;
+    }
+    const look = LOOKS[styles[this.glint.count % c]!];
+    // Strongest midway through its sweep, and stronger with more enchantments.
+    const strength = Math.sin(Math.PI * this.glint.through) * (0.8 + 0.25 * (c - 1));
+    this.glintColour.copy(look.hot).lerp(look.mid, 0.35).multiplyScalar(strength * 1.4);
+    this.glowColour.copy(look.mid).multiplyScalar(strength * 0.22);
   }
 
   /** Place the spiral's motes (two enchantments on: one strand each, in its style's colour) round the blade; whether any shows. */
@@ -689,17 +803,22 @@ export class EnchantMotes {
     return show;
   }
 
-  /** Flare the tip (three enchantments) every FLARE_EVERY seconds, in each enchantment's colour in turn; whether it shows. */
+  /** Flare the tip (three enchantments) as the glint reaches it, in that glint's colour; whether it shows. */
   private flare(styles: readonly MoteStyle[], tx: number, ty: number, tz: number, seconds: number, size: number): boolean {
     const i = FLARE_AT;
-    const t = (seconds % FLARE_EVERY) / FLARE_TIME;
-    const show = this.topIn > 0 && styles.length > 0 && t < 1;
+    // When the last glint reached the tip (the glint now, or the one just gone).
+    if (this.glint.on && this.glint.along >= FLARE_ALONG && this.glint.count !== this.flareCount) {
+      this.flareAt = seconds;
+      this.flareCount = this.glint.count;
+    }
+    const t = (seconds - this.flareAt) / FLARE_TIME;
+    const show = this.topIn > 0 && styles.length > 0 && t >= 0 && t < 1;
     if (!show) {
       this.sizes[i] = 0;
       this.colours[i * 3] = this.colours[i * 3 + 1] = this.colours[i * 3 + 2] = 0;
       return false;
     }
-    const look = LOOKS[styles[Math.floor(seconds / FLARE_EVERY) % styles.length]!];
+    const look = LOOKS[styles[Math.max(0, this.flareCount) % styles.length]!];
     // Swells fast, then dies away, turning as it goes.
     const swell = t < 0.25 ? t / 0.25 : (1 - (t - 0.25) / 0.75) ** 1.5;
     this.positions[i * 3] = tx;
@@ -715,6 +834,38 @@ export class EnchantMotes {
     this.colours[i * 3 + 1] = this.tint.g * glow;
     this.colours[i * 3 + 2] = this.tint.b * glow;
     return true;
+  }
+
+  /**
+   * Draw the glint's sparkle where its band crosses the blade: a soft halo and a slowly turning star, in the glint's colour, so it shines past the
+   * steel's edges (the steel is too pale for light added to it alone to show). Whether it shows.
+   */
+  private sparkle(hx: number, hy: number, hz: number, tx: number, ty: number, tz: number, seconds: number, size: number): boolean {
+    const show = this.glint.on && this.glint.along > -0.15 && this.glint.along < 1.1;
+    const along = Math.min(1, Math.max(0, this.glint.along));
+    // Faded as the band comes on and goes off the steel.
+    const on = show ? 1 - Math.min(1, Math.max(0, -this.glint.along, this.glint.along - 1) / 0.15) : 0;
+    for (let n = 0; n < 2; n++) {
+      const i = GLINT_SPARKLE_AT + n;
+      if (on <= 0) {
+        this.sizes[i] = 0;
+        this.colours[i * 3] = this.colours[i * 3 + 1] = this.colours[i * 3 + 2] = 0;
+        continue;
+      }
+      this.positions[i * 3] = hx + (tx - hx) * along;
+      this.positions[i * 3 + 1] = hy + (ty - hy) * along;
+      this.positions[i * 3 + 2] = hz + (tz - hz) * along;
+      this.velocity[i * 3] = this.velocity[i * 3 + 1] = this.velocity[i * 3 + 2] = 0;
+      // The halo, wide and faint; then the star, bright and turning.
+      this.shapes[i] = n === 0 ? ORB : STAR;
+      this.angles[i] = n === 0 ? 0 : seconds * 2.2;
+      this.sizes[i] = size * (n === 0 ? 2.4 : 1.7);
+      const k = on * (n === 0 ? 0.4 : 1);
+      this.colours[i * 3] = this.glintColour.r * k;
+      this.colours[i * 3 + 1] = this.glintColour.g * k;
+      this.colours[i * 3 + 2] = this.glintColour.b * k;
+    }
+    return on > 0;
   }
 
   /** Keep where the blade's edge is this frame, for the trail. */

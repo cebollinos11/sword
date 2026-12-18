@@ -9,7 +9,8 @@ import { ragdollPose } from './ragdoll';
 import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
-import { EnchantMotes, enchantTextures, enchantTint, MAX_DRAWN_ENCHANTS, type MoteStyle } from './enchantGlow';
+import { EnchantMotes, enchantTextures, enchantTint, glintUniforms, MAX_DRAWN_ENCHANTS, steelGlintPatch, type MoteStyle } from './enchantGlow';
+import { patchShader } from './shaderPatch';
 import { rarityTint } from './rarityColours';
 import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
@@ -130,6 +131,8 @@ export class FighterView {
   private enchantStyles: readonly MoteStyle[] = [];
   private enchantSeconds = 0;
   private readonly motes = new EnchantMotes();
+  /** The steel's glint (`steelGlintPatch`), lit from the motes' glint each `update`. */
+  private readonly glint = glintUniforms();
   /** Resolves once its Body is drawn as it will stay: its model in (or failed to load), or at once for the bare Skeleton. */
   readonly ready: Promise<void>;
 
@@ -137,6 +140,7 @@ export class FighterView {
     const body = new THREE.MeshLambertMaterial({ color: colour, flatShading: true });
     const steel = bladeSteel();
     this.steel = steel;
+    patchShader(steel, 'enchantGlint', steelGlintPatch(this.glint));
     const dark = new THREE.MeshLambertMaterial({ color: 0x3a2a1a, flatShading: true });
     const wood = new THREE.MeshLambertMaterial({ color: 0x7a5230, flatShading: true });
     this.wood = wood;
@@ -438,6 +442,13 @@ export class FighterView {
     if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
     this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
     this.motes.update(this.fade.view.value < 1 ? NO_STYLES : this.enchantStyles, pose.blade.hilt, pose.blade.tip, this.enchantSeconds, this.root.position);
+    const { hilt, tip } = pose.blade;
+    const at = this.root.position;
+    this.glint.uGlintHilt.value.set(hilt.x + at.x, hilt.y + at.y, hilt.z + at.z);
+    this.glint.uGlintAxis.value.set(tip.x - hilt.x, tip.y - hilt.y, tip.z - hilt.z);
+    this.glint.uGlintAt.value = this.motes.glint.on ? this.motes.glint.along : -10;
+    this.glint.uGlintColour.value.copy(this.motes.glintColour);
+    this.glint.uGlowColour.value.copy(this.motes.glowColour);
     // The shader bloodies a model's skin where it stands before its bones move it (the rest pose; in pieces, the pose it was
     // cut in), and the bare Skeleton's primitives where they are drawn.
     if (this.wounds.length === 0) this.woundUniforms.uBloodCount.value = 0;

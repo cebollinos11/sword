@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ENCHANT_COLOUR, EnchantMotes, enchantPattern, enchantStyle, enchantTextures, enchantTint, motePlace, wieldedEnchants, wieldedStyles, type MoteStyle } from './enchantGlow';
+import { ENCHANT_COLOUR, EnchantMotes, enchantPattern, glintAt, glintUniforms, steelGlintPatch, type Glint, enchantStyle, enchantTextures, enchantTint, motePlace, wieldedEnchants, wieldedStyles, type MoteStyle } from './enchantGlow';
 
 const TWO: readonly MoteStyle[] = ['arcane', 'arcane'];
 
@@ -110,11 +110,11 @@ describe('the enchanted Weapon look', () => {
   it('adds a spiral from two enchantments, and a swing trail and a tip flare at three', () => {
     // Swings fast for a second (the trail shows mid-swing), then holds still for three (a flare comes, the trail goes).
     const run = (styles: readonly MoteStyle[]) => {
-      const motes = new EnchantMotes();
+      const motes = new EnchantMotes(0.3);
       const size = motes.points.geometry.getAttribute('aSize');
       let trail = false;
       let biggest = 0;
-      for (let t = 0; t < 4; t += 1 / 60) {
+      for (let t = 0; t < 8; t += 1 / 60) {
         const x = t < 1 ? Math.sin(t * 8) * 0.8 : 0;
         motes.update(styles, { x, y: 1, z: 0 }, { x: x * 2, y: 1.8, z: 0 }, t);
         if (t > 0.5 && t < 1) trail ||= motes.trail.visible;
@@ -135,6 +135,43 @@ describe('the enchanted Weapon look', () => {
     expect(two.trail).toBe(false);
     expect(three.trail).toBe(true);
     expect(three.trailAtRest).toBe(false);
-    expect(three.biggest).toBeGreaterThan(two.biggest * 2);
+    // The tip's flare, bigger than anything two enchantments draw (their glint's halo included).
+    expect(three.biggest).toBeGreaterThan(two.biggest * 1.3);
+  });
+
+  it('sweeps a glint up the blade now and then, at each blade\'s own moments, sooner with more enchantments', () => {
+    const g: Glint = { on: false, along: 0, through: 0, count: 0 };
+    const sweeps = (enchants: number, seed: number) => {
+      const starts: number[] = [];
+      let was = false;
+      let lowest = Infinity;
+      let highest = -Infinity;
+      for (let t = 0; t < 60; t += 1 / 60) {
+        glintAt(g, enchants, t, seed);
+        if (g.on && !was) starts.push(t);
+        if (g.on) {
+          lowest = Math.min(lowest, g.along);
+          highest = Math.max(highest, g.along);
+        }
+        was = g.on;
+      }
+      return { starts, lowest, highest };
+    };
+    expect(sweeps(0, 0.5).starts).toEqual([]);
+    const one = sweeps(1, 0.5);
+    const three = sweeps(3, 0.5);
+    expect(one.starts.length).toBeGreaterThanOrEqual(8);
+    expect(three.starts.length).toBeGreaterThan(one.starts.length);
+    // From below the hilt to past the tip.
+    expect(one.lowest).toBeLessThan(0);
+    expect(one.highest).toBeGreaterThan(1);
+    // Another blade glints at other moments.
+    expect(sweeps(1, 0.1).starts.map((t) => t.toFixed(2))).not.toEqual(one.starts.map((t) => t.toFixed(2)));
+    // The steel's shader takes the glint in its emissive light.
+    const shader = { uniforms: {}, vertexShader: '#include <project_vertex>', fragmentShader: '#include <emissivemap_fragment>' } as unknown as Parameters<THREE.Material['onBeforeCompile']>[0];
+    steelGlintPatch(glintUniforms())(shader);
+    expect(shader.fragmentShader).toContain('totalEmissiveRadiance += ');
+    expect(shader.vertexShader).toContain('vGlintWorld = ');
+    expect(Object.keys(shader.uniforms)).toContain('uGlintAt');
   });
 });
