@@ -14,7 +14,8 @@ import { crateStacked } from '../render/mapProps';
 import { gateState, type DelverMarksView } from '../render/delverMarks';
 import { partyMarkers } from '../render/minimap';
 import { playersBySlot } from './battleHud';
-import { LoadingBar, WARM_UP_DETAIL } from './loadingBar';
+import { LoadingBar, nextPaint, WARM_UP_DETAIL } from './loadingBar';
+import { arenaToWarm, warmArena } from './arenaWorlds';
 import { spectateTarget } from './spectateFollow';
 import type { FloorCrowd } from './floorCrowd';
 import type { Lineup } from '../controllers';
@@ -68,19 +69,41 @@ export class FloorScreen {
         const progress = (done: number, total: number) => bar.set(0.15 + 0.75 * (total === 0 ? 1 : done / total), done < total ? `Drawing the enemies ${done + 1} of ${total}…` : WARM_UP_DETAIL);
         const crowd = new FloorCrowd(renderer, this.tuning, match.config.teams.length, duel.arena, undefined, progress);
         this.crowd = crowd;
-        // With the impostors in the scene, compile every shader the Run may come to draw while the bar is still up: else the
-        // impostors as it lifts, the first Soldier promoted and the first Hit's blood each hitch as their shaders compile.
-        void crowd.settled.then(() => (this.crowd === crowd ? renderer.warmUp() : undefined)).then(() => {
-          if (this.crowd !== crowd) return;
-          this.settled = true;
-          if (this.bar === bar) this.bar = null;
-          bar.finish();
-        });
+        // With the impostors in the scene, build the next Floor ahead (`warmArena`) and compile every shader the Run may come to draw
+        // while the bar is still up: else the Floor's first Tick builds the next Floor (`DuelScreen.warmNextArena`, half a second of
+        // generating and judging) just as the bar lifts, and the impostors, the first Soldier promoted and the first Hit's blood each
+        // hitch as their shaders compile. The later `warmNextArena` then only reads the caches.
+        void crowd.settled
+          .then(() => (this.crowd === crowd ? this.buildNext(match, bar) : undefined))
+          .then(() => (this.crowd === crowd ? renderer.warmUp() : undefined))
+          .then(() => {
+            if (this.crowd !== crowd) return;
+            this.settled = true;
+            if (this.bar === bar) this.bar = null;
+            bar.finish();
+          });
       });
       return false;
     }
     this.crowd.update(duel, alpha, seconds, renderer.camera);
     return true;
+  }
+
+  /** Build the Run's next Floor (`arenaToWarm`: none on the last) now, behind `bar`, once the bar has painted that it is doing so. */
+  private async buildNext(match: MatchState, bar: LoadingBar): Promise<void> {
+    const next = arenaToWarm(match);
+    if (next === null) return;
+    bar.set(0.9, 'Building the next Floor…');
+    await nextPaint();
+    // (Left meanwhile.)
+    if (!this.crowd) return;
+    try {
+      warmArena(this.shell.arenaWorld, this.tuning, next);
+    } catch (e) {
+      // Tried again on the Floor's first Tick, as before.
+      console.error('Building the next Floor ahead failed', e);
+    }
+    bar.set(0.95, WARM_UP_DETAIL);
   }
 
   /**
