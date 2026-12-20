@@ -65,6 +65,11 @@ export interface Intent {
    */
   readonly backflip?: boolean;
   /**
+   * Back held this Tick (S, and not W; absent = not): sent by a Player's Controller. An Attack that starts while it is held, with an enemy
+   * behind the Fighter (`rearEnemy`), is a Rear Stab; with none, it is an ordinary Attack. A held value, like `crouch`. The AI never sends it.
+   */
+  readonly back?: boolean;
+  /**
    * Crouch held this Tick (absent = standing). The Fighter's `crouch` amount moves toward 1 while it is held and back to 0 when let go, at
    * `fighter.crouchSpeed`. It is not an Action: a Fighter can crouch while Attacking, Blocking or in the air, and Attack or Block while crouched.
    */

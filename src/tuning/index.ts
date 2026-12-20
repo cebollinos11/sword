@@ -111,6 +111,16 @@ export interface FighterTuning {
   readonly cleave?: boolean;
   /** How an armoured Fighter's Poise (its `poise` Mod) soaks Hits and comes back (`src/sim/poise.ts`). Absent: no Poise, every Hit Staggers. */
   readonly poise?: PoiseTuning;
+  /** When an Attack pressed with back held is a Rear Stab: where an enemy must stand behind the Fighter. Absent: no Rear Stab. */
+  readonly rearStab?: RearStabTuning;
+}
+
+/** The Rear Stab (data/fighter.json `rearStab`): the room behind a Fighter where an enemy turns an Attack with back held into one. */
+export interface RearStabTuning {
+  /** How far (m) past the Weapon's length the near side of an enemy's body may be from the Fighter's centre. */
+  readonly reach: number;
+  /** How far (degrees) off straight behind the Fighter's facing an enemy may stand. */
+  readonly cone: number;
 }
 
 /** Poise (data/fighter.json `poise`): how armour soaks Hits that would Stagger. */
@@ -1365,7 +1375,16 @@ function parseFighter(f: Record<string, unknown>): TuningData['fighter'] {
     ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
     ...(f.cleave === undefined ? {} : { cleave: parseCleave(f.cleave) }),
     ...(f.poise === undefined ? {} : { poise: parsePoise(f.poise) }),
+    ...(f.rearStab === undefined ? {} : { rearStab: parseRearStab(f.rearStab) }),
   };
+}
+
+/** The Tuning Data's `fighter.rearStab`, from its raw value. */
+function parseRearStab(raw: unknown): RearStabTuning {
+  const r = record(raw, 'fighter.rearStab');
+  const cone = positiveNumber(r, 'cone', 'fighter.rearStab');
+  if (cone > 180) throw new TuningDataError(`fighter.rearStab.cone must be at most 180 degrees, got ${cone}`);
+  return { reach: finiteNumber(r, 'reach', 'fighter.rearStab'), cone };
 }
 
 /** The Tuning Data's `fighter.cleave`, from its raw value. */

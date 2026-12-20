@@ -3,7 +3,7 @@
  * Duel run through the real Simulation, with play/pause, step-one-Tick,
  * scrubbing, slow motion and overlays (Hit Zones, Blade Sweep, Action/phase).
  * A dropdown picks the script (`SCRIPTS`): the Exchange (attacks, Blocks, Trade),
- * Movement, a Kill (yellow swings at blue until it falls, to see the Death Ragdoll and Dismemberment; Direction
+ * Movement, the Rear Stab (yellow stabs blue behind it), a Kill (yellow swings at blue until it falls, to see the Death Ragdoll and Dismemberment; Direction
  * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (G: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right then left), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
  * and seed in the "AI vs AI" folder), or Player vs AI (you play yellow with the
  * Local Controller and the game's third-person camera; "Player vs AI" folder).
@@ -275,6 +275,19 @@ function backflipDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
+ * The Rear Stab, to see the blade driven back past the hip: yellow, 1.3 m from blue, turns its back on it, then presses attack with back
+ * held (stepping back), stabbing blue behind it while still facing away. It stabs again, and blue meets that one with a Thrust Block.
+ */
+function rearStabDuel(tuning: TuningData): SandboxRun {
+  const away = { face: Math.PI };
+  // Yellow faces -z once turned, so stepping back toward blue is +z.
+  const stab = hold(1, { ...away, attack: true, back: true, move: { x: 0, z: 1 } });
+  const a: Track = [...hold(40, away), ...stab, ...hold(80, away), ...stab, ...hold(90, away)];
+  const b: Track = [...wait(100), ...block('Thrust', 80), ...wait(40)];
+  return scripted(tuning, 1.3, a, b, trackLength(a));
+}
+
+/**
  * The Recovery Roll: blue walks into yellow's Kick and is knocked down, then holds roll with right (Intent `roll`, `move` to its right) and
  * rolls away as soon as it lies with its push over, rising from the roll. It walks back in, is kicked down again and rolls to its left.
  */
@@ -396,6 +409,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   'Spin-up': spinUpDuel,
   Whirlwind: whirlwindDuel,
   Backflip: backflipDuel,
+  'Rear Stab': rearStabDuel,
   'Recovery Roll': recoveryRollDuel,
   Throw: throwDuel,
   'Throw at a line': throwLineDuel,

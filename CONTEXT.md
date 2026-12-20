@@ -243,6 +243,10 @@ Cancelling an Attack's wind-up into a different Action: an Attack in another Dir
 **Chamber**:
 Countering an incoming Attack by starting an Attack in the Direction a Block would need (mirrored for Left and Right) early in its Release (within the Chamber window, Tuning Data), roughly facing the attacker. That only makes the Chamber pending: it lands where the blades meet, when the incoming Blade Sweep reaches the chamberer's Weapon (or, failing that, its body) while the chamberer is still in that Attack (ADR 0018). The incoming Attack is then cancelled (its attacker Staggers) and the chamberer's own Attack continues. An Attack that reaches nothing (the chamberer out of its reach) is no Chamber: it whiffs. A Flail cannot Chamber a Thrust (it has no Thrust to answer with: its press is an Overhead), so it Blocks it; the AI does not try.
 
+**Rear Stab**:
+An Attack pressed with back held (S, and not W) while an enemy stands behind the Fighter: within `fighter.rearStab.cone` degrees of straight behind its facing, the near side of its body within the Weapon's length plus `fighter.rearStab.reach` (`src/sim/rearStab.ts`). The Fighter keeps facing forward and drives its blade straight back past its right hip (the `RearStab` Motion, the same for every Weapon for now; the Sword and Shield's override only carries the shield). It is a Thrust: a Thrust Block stops it, a Thrust early in its Release Chambers it, and it deals the usual damage by Blade Speed. It is quick and committed: its Wind-up never holds, and it cannot Feint, Chain or Whiff Chain, nor does any Feint or Whiff Chain turn into one. With no enemy behind (a teammate does not count, nor does a Crowd Soldier), the press is an ordinary Attack in the held Direction. Only a Player's Controller asks for one (Intent `back`): the AI never Rear Stabs, though it reads one as it reads any Thrust.
+_Avoid_: Backstab, reverse thrust
+
 **Blade Sweep**:
 The volume the Weapon's blade traces between ticks; whatever it intersects is hit, unless a Wall stops it first. Hits are physical, never abstract.
 _Avoid_: Hitbox, hit check

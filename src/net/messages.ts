@@ -351,7 +351,7 @@ function inventoryCombine(x: unknown, path: string): void {
 }
 
 /** An Intent's optional flags. */
-const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
+const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'back', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 
 /** A Player's line of sight (Intent `sight`, a Throw's `sight`): an eye and a direction. */
 function sight(x: unknown, path: string): void {

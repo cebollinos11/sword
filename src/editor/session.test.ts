@@ -27,6 +27,7 @@ describe('EditorSession', () => {
       'Land',
       'LandSoft',
       'Left',
+      'RearStab',
       'Recoil',
       'RecoveryRollLeft',
       'RecoveryRollRight',

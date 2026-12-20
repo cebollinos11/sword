@@ -11,6 +11,8 @@ export interface ActionContext {
   readonly tick: number;
   readonly tuning: TuningData;
   readonly emit: Emit;
+  /** Whether an enemy stands behind the Fighter, close enough for a Rear Stab (`rearEnemy`); only worked out when its Intent asks for one. */
+  readonly rearEnemy?: boolean;
 }
 
 /** The result of one Tick of an Action: the (possibly new) Action and its Motion playhead. */

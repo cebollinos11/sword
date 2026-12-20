@@ -287,7 +287,7 @@ function breakHold(ctx: AiContext, state: SimState, self: FighterState, seen: Si
   let plan = ctx.memory.defencePlan!;
   const theirReach = swingReach(ctx, seen) + (atk.direction === 'Thrust' ? THRUST_REACH : 0);
   if (atk.phase === 'Release') return plan.holdBreak?.go && flat > theirReach + 0.1 ? base : null;
-  const { windUpEnd } = seenTimings(ctx, seen, atk.direction);
+  const { windUpEnd } = seenTimings(ctx, seen, atk.direction, atk.rear);
   const held = state.tick - ctx.reactionTicks - plan.attackStart - windUpEnd;
   if (atk.phase !== 'Wind-up' || held < HOLD_BREAK_TICKS) return null;
   if (!plan.holdBreak) plan = ctx.memory.defencePlan = { ...plan, holdBreak: { go: chance(ctx, ctx.skill.holdBreak), at: state.tick } };
@@ -348,7 +348,7 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
     return plan('Block', pick(ctx, BESIDE[meets]));
   }
   const own = self.action;
-  const theirs = seenTimings(ctx, seen, atk.direction);
+  const theirs = seenTimings(ctx, seen, atk.direction, atk.rear);
   // How many Ticks until their Release, if they let go as soon as they can (as far as their pose shows).
   const theirRelease = atk.phase === 'Wind-up' ? Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
   if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= swingReach(ctx, self)) {
@@ -382,7 +382,7 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
  */
 function lateShield(ctx: AiContext, state: SimState, seen: Sighting, raise: number): number {
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
-  const { windUpEnd, releaseEnd } = seenTimings(ctx, seen, atk.direction);
+  const { windUpEnd, releaseEnd } = seenTimings(ctx, seen, atk.direction, atk.rear);
   const release = atk.phase === 'Wind-up' ? Math.max(0, windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
   const contact = release + Math.ceil((releaseEnd - windUpEnd) / 3);
   return state.tick + Math.max(1, contact - raise + 1 + Math.floor(random(ctx) * raise));
