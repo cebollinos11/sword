@@ -229,6 +229,28 @@ export class FloorCrowd {
     })();
   }
 
+  /**
+   * Bake now, at full speed, one look a frame, every look Floor `arena` and the Floor after it draw that is not in yet: while the screen is
+   * dark between Floors, `arena` the one the party descends to. Else, once there, the Floor after's bake (`show`) holds a frame here and
+   * there as the party plays on. Kept until a `show` drops them.
+   */
+  async prepare(arena: string): Promise<void> {
+    const next = this.nextOf(arena);
+    const looks = [...new Set([...this.looksOf(arena), ...(next ? this.looksOf(next) : [])])];
+    this.hurry++;
+    try {
+      for (const prefab of looks) {
+        if (this.disposed) return;
+        if (this.atlases.has(prefab)) continue;
+        await this.parts.frame();
+        if (this.disposed) return;
+        await this.atlasOf(prefab, false);
+      }
+    } finally {
+      this.hurry--;
+    }
+  }
+
   /** Make Floor `arena` the one drawn: at once if its looks are in, else once they bake (the last Floor's view drawing meanwhile). */
   private follow(arena: string): void {
     if (arena === this.shown || arena === this.wanted) return;

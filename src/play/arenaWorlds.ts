@@ -64,6 +64,16 @@ function nextFloor(match: MatchState): string | null {
 }
 
 /**
+ * While a Run's party descends (the screen dark between Floors), the Floors to build ahead: the one it descends to (to draw), and the one after
+ * it (the Arena `arenaToWarm` names on that Floor's first Tick), or null for it on the last Floor. Null outside a descent, or once the Run is Over.
+ */
+export function floorsAhead(match: MatchState): { readonly next: string; readonly after: string | null } | null {
+  const run = match.delver;
+  if (!run || run.phase !== 'Descending' || match.nextDuelTick === null || match.status.status === 'Over' || run.floor >= run.floors) return null;
+  return { next: runFloorArena(match.config, run.floor + 1), after: run.floor + 1 < run.floors ? runFloorArena(match.config, run.floor + 2) : null };
+}
+
+/**
  * The Arena the game should build ahead for this Match state, or null for none: in a Run, the next Floor's (from the Floor's first Tick); in
  * Duels, the Rematch's while the result shows (none without a Rematch, or when it is the same hand-made Arena).
  */
