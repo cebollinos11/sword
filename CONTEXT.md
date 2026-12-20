@@ -309,7 +309,7 @@ When the last Fighter of a Team falls, the view cuts to a camera close to the fa
 _Avoid_: Kill cam
 
 **Damage Numbers**:
-The damage a Fighter takes, floated up over where it landed for about a second and fading: red when the hurt Fighter is the local Player's, gold for anyone else. Every blow that deals damage counts (Hit, Throwable Hit, Kick, Chain Knockdown, a hurting Landing); a blow that deals none (a Block, a teammate) shows nothing. The player's **Damage Numbers** setting (in-game and title menu, on by default, remembered) turns them off. Render-only, read from each Tick's events: peers may differ.
+The damage a Fighter takes, floated up over where it landed for about a second and fading: red when the hurt Fighter is the local Player's, gold for anyone else. A Heavy Blow's number ends in "!" ("26!"). Every blow that deals damage counts (Hit, Throwable Hit, Kick, Chain Knockdown, a hurting Landing); a blow that deals none (a Block, a teammate) shows nothing. The player's **Damage Numbers** setting (in-game and title menu, on by default, remembered) turns them off. Render-only, read from each Tick's events: peers may differ.
 _Avoid_: Damage popups, floating text
 
 **Camera Shake**:
