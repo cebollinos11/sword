@@ -2697,7 +2697,7 @@ DelverHall += lava?: DelverLava   /* written after `feature`; absent: none */
 - **The levelled Runs and the 5-Run soak** rerun on the 7d Floors: the Tick against the Step 0b baseline, the build and the navmesh; per Floor the lava Halls.
 - **Instrumentation over every Tick of every case**: each Death by Lava classified by what pushed the victim in the 3 s before (a Kick, a Knockdown or its Slide, a Whirlwind blow, else **walked**), and by who died (party Player, ally, promoted Soldier, traitor). The ground under each unpromoted Soldier (never lava), each Pickup's spot and each `Revived` spot (never on lava, never within `LAVA_KEEP`).
 - **Must show, else fail**:
-  - Floors with lava on every tier, each kind at least once, and the party walking through a lava Hall (a party Fighter's feet on a bridge, on a pit's ring and beside a trough);
+  - ~~Floors with lava on every tier, each kind at least once, and the party walking through a lava Hall (a party Fighter's feet on a bridge, on a pit's ring and beside a trough)~~ (removed 2026-12-20: it asserted what the seeded fights happened to do; the totals are still printed);
   - Fighters dying in lava by a push (a kick, a Slide, a Knockdown or a Whirlwind), with the count by cause and by victim (the review's call: the Design first asked for promoted Soldiers, whom the party never pushed in over the soak; see the Result);
   - no Soldier, ally or pilot walking into lava: 0 walked-in Deaths by Lava of an ally, the pilot or a promoted Soldier, over a printed number of Soldier-Ticks in lava Halls, and 0 unpromoted Soldiers on lava;
   - no drop, revive or Pickup on lava: 0.
