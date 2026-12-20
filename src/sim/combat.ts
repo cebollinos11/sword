@@ -49,6 +49,8 @@ export type BladeContact = {
   readonly direction: Direction;
   readonly point: Vec3;
   readonly bladeSpeed: number;
+  /** The Spin-up's multiplier already in `bladeSpeed` (a Flail's charged Attack; absent: 1), so damage can bound the swing's own speed and keep the Spin-up's on top. */
+  readonly spin?: number;
   /** Whether the contact point is on the attacker's Head (see `onHead`). */
   readonly onHead: boolean;
   /** The blade at the moment of contact (last Tick's blade to this Tick's, at the contact's `s`), and the unit direction the contact point was moving. */
@@ -130,11 +132,19 @@ export function onHead(weapon: WeaponTuning, along: number): boolean {
 }
 
 /**
- * Damage = Weapon damage × (Blade Speed / Weapon reference speed) × Hit Zone multiplier,
- * × the Weapon's `shaftDamage` for a Hit behind the Head (`head` false).
+ * Damage = Weapon damage × speed factor × Spin-up × Hit Zone multiplier, × the Weapon's `shaftDamage` for a Hit behind the Head
+ * (`head` false). The speed factor is the swing's own Blade Speed over the Weapon's reference speed (`bladeSpeed` without its
+ * `spin`), held within Tuning Data `fighter.speedDamage` (ADR 0034), so a slow contact or a Thrust still deals most of the
+ * Weapon's damage; a Flail's Spin-up multiplies on top of it.
  */
-export function hitDamage(tuning: TuningData, weapon: WeaponTuning, zone: HitZone, bladeSpeed: number, head = true): number {
-  return weapon.damage * (bladeSpeed / weapon.speed) * tuning.hitZones[zone].multiplier * (head ? 1 : weapon.shaftDamage);
+export function hitDamage(tuning: TuningData, weapon: WeaponTuning, zone: HitZone, bladeSpeed: number, head = true, spin = 1): number {
+  return weapon.damage * speedFactor(tuning, bladeSpeed / (weapon.speed * spin)) * spin * tuning.hitZones[zone].multiplier * (head ? 1 : weapon.shaftDamage);
+}
+
+/** A swing's speed ratio (Blade Speed over the Weapon's reference speed), held within `fighter.speedDamage` (as it is where that is absent). */
+export function speedFactor(tuning: TuningData, ratio: number): number {
+  const bound = tuning.fighter.speedDamage;
+  return bound ? Math.min(bound.max, Math.max(bound.min, ratio)) : ratio;
 }
 
 /** The Hit Zone capsules a blade or dagger meets on `f`: a Fighter in Knockdown lies flat, so its zones are `fighter.lyingHitFactor` times as thick. */
@@ -221,7 +231,7 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
       const blade = { hilt: lerp(before.blade.hilt, attacker.blade.hilt, c.s), tip: lerp(before.blade.tip, attacker.blade.tip, c.s) };
       // A contact point that did not move this Tick (the blade already in the body) is taken to travel the way the edge faces.
       const travel = normalize(sub(lerp(attacker.blade.hilt, attacker.blade.tip, c.along), lerp(before.blade.hilt, before.blade.tip, c.along)), attacker.blade.edge);
-      const at = { attacker: i, defender: j, direction, point: c.point, bladeSpeed: whirl ? weapon.speed : c.bladeSpeed * spin, onHead: onHead(weapon, c.along), blade, travel, ...(whirl ? { whirlwind: true as const, turn } : {}) };
+      const at = { attacker: i, defender: j, direction, point: c.point, bladeSpeed: whirl ? weapon.speed : c.bladeSpeed * spin, ...(spin === 1 ? {} : { spin }), onHead: onHead(weapon, c.along), blade, travel, ...(whirl ? { whirlwind: true as const, turn } : {}) };
       const contact: BladeContact = blocked
         ? { ...at, blocked }
         : chambered
@@ -595,7 +605,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     out[c.defender] = heavy ? push(guarded, dx, dz, slide, weapon.heavyBlow.blockSlideTicks) : guarded;
     return;
   }
-  const blow = attacker.team === defender.team ? 0 : hitDamage(tuning, weapon, c.zone, c.bladeSpeed, c.onHead);
+  const blow = attacker.team === defender.team ? 0 : hitDamage(tuning, weapon, c.zone, c.bladeSpeed, c.onHead, c.spin);
   const heavy = blow > 0 && isHeavyBlow(weapon, c.bladeSpeed, c.onHead);
   const { damage: dealt, heavyDamage } = modsOf(attacker);
   const damage = blow * dealt * (heavy ? heavyDamage : 1) * modsOf(defender).damageTaken;

@@ -109,11 +109,24 @@ export interface FighterTuning {
   readonly hitStop?: HitStopTuning;
   /** Cleave: a blade's Hit that fells its victim does not end the Attack; the blade carries on through and can hit another Fighter. Absent: off. */
   readonly cleave?: boolean;
+  /**
+   * The bounds a blade's speed ratio (Blade Speed over its Weapon's reference speed, before any Spin-up) is held within for its
+   * damage (ADR 0034): a slow contact deals at least `min` of the Weapon's damage, a fast one at most `max`. Absent: unbounded.
+   */
+  readonly speedDamage?: SpeedDamageTuning;
   /** How an armoured Fighter's Poise (its `poise` Mod) soaks Hits and comes back (`src/sim/poise.ts`). Absent: no Poise, every Hit Staggers. */
   readonly poise?: PoiseTuning;
 }
 
 /** Poise (data/fighter.json `poise`): how armour soaks Hits that would Stagger. */
+/** Tuning Data `fighter.speedDamage`: the bounds of a blade's speed ratio for its damage (ADR 0034). */
+export interface SpeedDamageTuning {
+  /** The least share of its Weapon's damage a slow blade deals (before Hit Zone, shaft and Spin-up). */
+  readonly min: number;
+  /** The most share of its Weapon's damage a fast blade deals (before Hit Zone, shaft and Spin-up). */
+  readonly max: number;
+}
+
 export interface PoiseTuning {
   /** Seconds with no Hit after which a Fighter's Poise is full again. */
   readonly resetSeconds: number;
@@ -1365,7 +1378,17 @@ function parseFighter(f: Record<string, unknown>): TuningData['fighter'] {
     ...(f.hitStop === undefined ? {} : { hitStop: parseHitStop(f.hitStop) }),
     ...(f.cleave === undefined ? {} : { cleave: parseCleave(f.cleave) }),
     ...(f.poise === undefined ? {} : { poise: parsePoise(f.poise) }),
+    ...(f.speedDamage === undefined ? {} : { speedDamage: parseSpeedDamage(f.speedDamage) }),
   };
+}
+
+/** The Tuning Data's `fighter.speedDamage`, from its raw value. */
+function parseSpeedDamage(raw: unknown): SpeedDamageTuning {
+  const r = record(raw, 'fighter.speedDamage');
+  const min = positiveNumber(r, 'min', 'fighter.speedDamage');
+  const max = positiveNumber(r, 'max', 'fighter.speedDamage');
+  if (min > max) throw new TuningDataError(`fighter.speedDamage.min (${min}) must not exceed max (${max})`);
+  return { min, max };
 }
 
 /** The Tuning Data's `fighter.cleave`, from its raw value. */

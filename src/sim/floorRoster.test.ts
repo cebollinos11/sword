@@ -112,10 +112,10 @@ describe('the roster pass on a Floor', { timeout: TIMEOUT }, () => {
         const slot = next.fighters.findIndex((f) => f.soldier?.index === i);
         expect(slot).toBeGreaterThan(0);
         const f = next.fighters[slot]!;
-        // Its Mods: its Variant's (Bruiser's and Uruk's damage 0.6) and its Relics', then a Slow one's walk and Wind-up.
+        // Its Mods: its Variant's (Bruiser's and Uruk's damage 0.53) and its Relics', then a Slow one's walk and Wind-up.
         const mods = troopMods(s.t, troop);
         expect(f.mods ?? {}).toEqual(mods === NO_MODS || Object.keys(storedMods(mods)).length === 0 ? {} : storedMods(mods));
-        if (qs.includes('Slow')) expect(f.mods).toMatchObject({ damage: 0.6, ...SLOW });
+        if (qs.includes('Slow')) expect(f.mods).toMatchObject({ damage: 0.53, ...SLOW });
         else {
           expect(f.mods?.walkSpeed).toBeUndefined();
           expect(f.mods?.windUp).toBeUndefined();

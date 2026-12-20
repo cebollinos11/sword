@@ -2,7 +2,7 @@
   "name": "Twin Swords",
   "grip": "dual",
   "length": 0.9,
-  "damage": 30,
+  "damage": 22,
   "speed": 30,
   "gripLength": 0.12,
   "head": 0.9,

@@ -75,8 +75,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
         patrol: [template(['Beginner', 3], ['Expert', 1]), template(['Skilled', 2], ['Beginner', 2]), template(['Beginner', 3], ['Skilled', 1], ['Expert', 1])],
       },
       {
-        guard: [template(['Expert', 1]), template(['Expert', 1], ['Beginner', 1]), template(['Expert', 3]), template(['Expert', 1], ['Skilled', 2])],
-        patrol: [template(['Expert', 2], ['Beginner', 2]), template(['Expert', 1], ['Skilled', 2], ['Beginner', 2]), template(['Expert', 3])],
+        guard: [template(['Skilled', 2]), template(['Skilled', 3]), template(['Expert', 1], ['Skilled', 1]), template(['Expert', 1], ['Beginner', 2])],
+        patrol: [template(['Skilled', 4]), template(['Skilled', 3], ['Beginner', 1]), template(['Expert', 1], ['Skilled', 2], ['Beginner', 2])],
       },
     ]);
     expect(prefabsPerFloor).toBe(8);
@@ -90,7 +90,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       'Snowman: rare', 'Hamster: rare', 'Dancing Swords: rare', 'Crusader: common',
     ]);
     // Troop Rarity by role: a template's rank and file common, its leader (its highest-skill row, when it has more than one) uncommon, an
-    // elite's leader rare, and a Boss's guard uncommon. Each Floor draws 3 common, 3 uncommon and 2 rare Prefabs.
+    // elite's leader rare, and a Boss's guard uncommon; tier 3 is a Skilled backbone with at most one rare Expert per band. Each Floor draws 3 common, 3 uncommon and 2 rare Prefabs.
     const rarities = (ts: readonly { troops: readonly { rarity?: string }[] }[]) => ts.map((tp) => tp.troops.map((r) => r.rarity ?? '-').join(' '));
     expect(warbands.map((t) => ({ guard: rarities(t.guard), patrol: rarities(t.patrol), elite: rarities(t.elite ?? []), boss: rarities(t.boss?.guard ?? []) }))).toEqual([
       { guard: ['common', 'common', 'common', 'uncommon', 'common uncommon'], patrol: ['common', 'common', 'common', 'common uncommon'], elite: ['rare common'], boss: ['uncommon'] },
@@ -99,8 +99,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
         elite: ['rare common', 'rare common'], boss: ['uncommon uncommon'],
       },
       {
-        guard: ['common', 'uncommon common', 'common', 'uncommon common'], patrol: ['uncommon common', 'uncommon common common', 'common'],
-        elite: ['rare common'], boss: ['uncommon uncommon'],
+        guard: ['common', 'common', 'rare uncommon', 'rare common'], patrol: ['common', 'common common', 'rare uncommon common'],
+        elite: ['rare rare'], boss: ['rare uncommon'],
       },
     ]);
     expect(bundled.delver.rarityMix).toEqual({ common: 3, uncommon: 3, rare: 2 });
@@ -131,7 +131,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Crusader', 'templar', 'Sword and Shield'],
     ]);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
-    expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', size: [1, 1], style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.6 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', size: [1, 1], style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.53 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     // Each Variant's Size, [height, thick]: the Prefab's, the Bosses' their own; the standard body where none is set.
     const sized = troops.flatMap((p) => p.variants.filter((v) => v.size[0] !== 1 || v.size[1] !== 1).map((v) => `${v.name} ${v.size.join(' x ')}`));
     expect(sized).toEqual([
@@ -205,12 +205,12 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect(warbands.map((t) => t.elite)).toEqual([
       [elite(['Whetstone'], 1.5, ['Skilled', 1, 'rare'], ['Beginner', 2, 'common'])],
       [elite(['Whetstone'], 1.5, ['Expert', 1, 'rare'], ['Skilled', 1, 'common']), elite(['Heavy Gauntlet', 'Glass Cannon'], 2, ['Expert', 1, 'rare'], ['Beginner', 2, 'common'])],
-      [elite(['Heavy Gauntlet', 'Glass Cannon'], 2, ['Expert', 2, 'rare'], ['Skilled', 1, 'common'])],
+      [elite(['Heavy Gauntlet', 'Glass Cannon'], 2, ['Expert', 1, 'rare'], ['Skilled', 2, 'rare'])],
     ]);
     const boss = (i: number) => warbands[i]!.boss!;
     expect(warbands.map((t) => t.boss?.troop)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
     const variantOf = (b: (typeof warbands)[number]['boss']) => troops[b!.prefab]!.variants[b!.variant]!;
-    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', size: [1.2, 1.2], style: 'Aggressive', relics: ['Throwable Bandolier'], quirks: ['Juggernaut'], mods: {}, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', size: [1.2, 1.2], style: 'Aggressive', relics: ['Throwable Bandolier'], quirks: ['Juggernaut'], mods: { damage: 0.93 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     expect(troops[boss(0).prefab]!.body).toBe('uruk');
     expect(troops[boss(1).prefab]!.name).toBe('Fencer');
     expect(variantOf(boss(1))).toMatchObject({ name: 'Duelist', hp: 250, difficulty: 'Expert', style: 'Counter', relics: [] });
@@ -218,7 +218,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect(troops[boss(2).prefab]!.body).toBe('wraith');
     expect(boss(0).guard).toEqual([template(['Beginner', 2, 'uncommon'])]);
     expect(boss(1).guard).toEqual([template(['Expert', 1, 'uncommon'], ['Skilled', 1, 'uncommon'])]);
-    expect(boss(2).guard).toEqual([template(['Expert', 2, 'uncommon'], ['Skilled', 1, 'uncommon'])]);
+    expect(boss(2).guard).toEqual([template(['Expert', 1, 'rare'], ['Skilled', 2, 'uncommon'])]);
   });
 
   const bad: [string, Raw, RegExp][] = [

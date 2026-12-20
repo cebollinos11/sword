@@ -2,7 +2,7 @@
  * Damage Numbers: the damage a Fighter takes floats up over where it landed, red when it is the local Player's Fighter that
  * was hurt and gold for anyone else. Render only: it listens to each Tick's events (like `CameraShake`) and never touches the
  * Simulation. Every blow that deals damage counts (Hit, Dagger Hit, Kick, Chain Knockdown, a hurting Landing); one dealing
- * none (a Block, a teammate) shows nothing. A Tick is read once however often rollback re-simulates it; `seek` when the loop jumps.
+ * none (a Block, a teammate) shows nothing. A Heavy Blow's number ends in "!". A Tick is read once however often rollback re-simulates it; `seek` when the loop jumps.
  * A Delver Run's kills float "+N XP" over the fallen the same way (`XpGained`, docs/plans/delver-xp.md), green, whether damage numbers are on or not.
  * An item combined (`ItemCombined`) floats its new Rarity over its Player ("Rare!", in the Rarity's colour), or "Shattered" when both were lost, the same way.
  */
@@ -36,25 +36,33 @@ export interface DamageNumber {
   readonly amount: number;
   /** The hurt Fighter is the local Player's. */
   readonly mine: boolean;
+  /** Present (true) only for a Heavy Blow's Hit: its number is drawn with a "!" ("26!"). */
+  readonly heavy?: true;
 }
 
 /** The numbers this Tick's events call for, in event order: damage above zero only. */
 export function damageNumbersFor(events: readonly SimEvent[], fighters: SimState['fighters'], me: number): DamageNumber[] {
   const out: DamageNumber[] = [];
-  const add = (fighter: number, amount: number, point: Point | undefined): void => {
+  const add = (fighter: number, amount: number, point: Point | undefined, heavy = false): void => {
     if (!(amount > 0)) return;
     const f = fighters[fighter];
     const at = point ?? (f && { x: f.position.x, y: f.y + (f.size?.height ?? 1.8) * 0.8, z: f.position.z });
-    if (at) out.push({ point: at, amount, mine: fighter === me });
+    if (at) out.push({ point: at, amount, mine: fighter === me, ...(heavy && { heavy }) });
   };
   for (const e of events) {
-    if (e.type === 'Hit' || e.type === 'KickLanded') add(e.defender, e.damage, e.point);
+    if (e.type === 'Hit') add(e.defender, e.damage, e.point, e.heavy);
+    else if (e.type === 'KickLanded') add(e.defender, e.damage, e.point);
     else if (e.type === 'DaggerHit') add(e.defender, e.damage, e.point);
     else if (e.type === 'SoldierHit' && e.damage > 0) out.push({ point: e.point, amount: e.damage, mine: false });
     else if (e.type === 'ChainKnockdown') add(e.fighter, e.damage, e.point);
     else if (e.type === 'Land') add(e.fighter, e.damage, undefined);
   }
   return out;
+}
+
+/** A Damage Number's text: the damage rounded (at least 1), with a "!" after a Heavy Blow's. */
+export function damageText(n: Pick<DamageNumber, 'amount' | 'heavy'>): string {
+  return `${Math.max(1, Math.round(n.amount))}${n.heavy ? '!' : ''}`;
 }
 
 /** Metres over where the fallen lay (`XpGained.at`, on the ground) that its "+N XP" starts. */
@@ -105,7 +113,7 @@ export class DamageNumbers {
     this.lastTick = tick;
     for (const n of xpNumbersFor(events)) this.spawn('damage-number xp', n.text, n.point, true);
     for (const n of forgeFloatsFor(events)) this.spawn(n.className, n.text, n.point, true);
-    if (damageNumbersEnabled()) for (const n of damageNumbersFor(duel.events, duel.fighters, me)) this.spawn(n.mine ? 'damage-number mine' : 'damage-number', String(Math.max(1, Math.round(n.amount))), n.point);
+    if (damageNumbersEnabled()) for (const n of damageNumbersFor(duel.events, duel.fighters, me)) this.spawn(n.mine ? 'damage-number mine' : 'damage-number', damageText(n), n.point);
     while (this.live.length > MAX_LIVE) this.live.shift()!.el.remove();
   }
 

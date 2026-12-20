@@ -2,7 +2,7 @@
   "name": "Sledge Hammer",
   "grip": "twoHanded",
   "length": 0.81,
-  "damage": 40,
+  "damage": 26,
   "speed": 30,
   "gripLength": 0.79,
   "offHandGrip": {

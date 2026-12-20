@@ -2,7 +2,7 @@
   "name": "Halberd",
   "grip": "twoHanded",
   "length": 1.5,
-  "damage": 50,
+  "damage": 26,
   "speed": 45,
   "gripLength": 0.8,
   "offHandGrip": {
