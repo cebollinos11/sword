@@ -22,6 +22,7 @@ import { createRng, nextFloat } from './rng';
 import type { Placement } from './skeleton';
 import type { Action, Airborne, Death, DeathBlow, FighterState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
+import { rearEnemy } from './rearStab';
 
 /** A lone Fighter at the Arena centre, facing +z. */
 export const CENTRE_PLACEMENT: Placement = { position: { x: 0, z: 0 }, facing: 0 };
@@ -308,9 +309,11 @@ function kickLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
  * airborne for `fall.fallDelay` (or more) Falls, whatever it was doing, unless it is Staggered.
  */
-function stepFighter(f: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void): FighterState {
+function stepFighter(f: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[]): FighterState {
   let air = f.air;
-  let update = updateAction(f, intent, { fighter: index, tick, tuning, emit });
+  // Whether an enemy stands behind it is only worked out when an Attack could be a Rear Stab (attack and back held).
+  const rear = intent.attack && intent.back === true && rearEnemy(others, index, tuning);
+  let update = updateAction(f, intent, { fighter: index, tick, tuning, emit, ...(rear && { rearEnemy: true }) });
   const driven = drive(f, update.action, tuning);
   if (jumps(f, intent, update.action) && flips(f, intent)) {
     // Whatever Idle would have started this Tick gives way to the Backflip.
@@ -550,7 +553,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const arena = arenaOf(tuning, state.arena);
   let fighters = settleBodies(
     state.fighters,
-    state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit))),
+    state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),
     tuning,
     arena,
     fighting,

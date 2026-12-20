@@ -160,9 +160,9 @@ export function ownTimings(ctx: AiContext, self: FighterState, direction: Direct
   return attackTimings(windUpTuning(ctx.tuning, windUpOf(self)), self.weapon, direction);
 }
 
-/** The phases of a seen Fighter's Attack in `direction`: its Weapon's, its Wind-up stretched by its `windUp` (a Slow enemy's or ally's). */
-export function seenTimings(ctx: AiContext, o: Sighting, direction: Direction): AttackTimings {
-  return attackTimings(windUpTuning(ctx.tuning, o.windUp ?? 1), o.weapon, direction);
+/** The phases of a seen Fighter's Attack in `direction` (a Rear Stab's if `rear`): its Weapon's, its Wind-up stretched by its `windUp` (a Slow enemy's or ally's). */
+export function seenTimings(ctx: AiContext, o: Sighting, direction: Direction, rear?: boolean): AttackTimings {
+  return attackTimings(windUpTuning(ctx.tuning, o.windUp ?? 1), o.weapon, direction, rear);
 }
 
 export function landsInTime(ctx: AiContext, self: FighterState, target: Sighting, dist: number, direction: Direction): boolean {
@@ -174,7 +174,7 @@ export function landsInTime(ctx: AiContext, self: FighterState, target: Sighting
 /** Ticks `o`, as seen, has left of its opening before it can act again, as its playhead shows (a Knockdown: long enough). */
 export function openingLeft(ctx: AiContext, o: Sighting): number {
   const a = o.action;
-  if (a.kind === 'Attack') return seenTimings(ctx, o, a.direction).end - (a.chain?.tick ?? o.motionTick);
+  if (a.kind === 'Attack') return seenTimings(ctx, o, a.direction, a.rear).end - (a.chain?.tick ?? o.motionTick);
   if (a.kind === 'Kick') return kickTimings(ctx.tuning, o.weapon).end - o.motionTick + (a.landed ? 0 : (a.whiff ?? ctx.tuning.kick.whiffRecovery));
   if (a.kind === 'Stagger') {
     const motion = weaponMotion(ctx.tuning, o.weapon, staggerMotionName(ctx.tuning, o.weapon, a.cause, a.from));

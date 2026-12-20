@@ -91,7 +91,7 @@ export function spinUnder(ctx: AiContext, state: SimState, self: FighterState, a
   const atk = seen.action as Extract<Action, { kind: 'Attack' }>;
   if (atk.phase !== 'Wind-up') return null;
   const left = plan.spin - (own.charge ?? 0);
-  const theirs = seenTimings(ctx, seen, atk.direction);
+  const theirs = seenTimings(ctx, seen, atk.direction, atk.rear);
   const theirRelease = Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks);
   const mine = ownTimings(ctx, self, own.direction);
   // Each blow lands about half its Release after it lets go: its own after the spin it has left, theirs after their Release.
@@ -129,7 +129,7 @@ export function readSpin(ctx: AiContext, state: SimState, self: FighterState, se
   };
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   const swings = team === null || !teamRoll(ctx) || !allyInLine(ctx, self, team, toward, swingReach(ctx, self), 'Left');
-  const theirs = seenTimings(ctx, seen, atk.direction);
+  const theirs = seenTimings(ctx, seen, atk.direction, atk.rear);
   const theirRelease = Math.max(0, theirs.windUpEnd - seen.motionTick - ctx.reactionTicks);
   const own = self.action;
   if (swings && own.kind === 'Attack' && own.phase === 'Wind-up' && flat <= swingReach(ctx, self) + (own.direction === 'Thrust' ? THRUST_REACH : 0)) {

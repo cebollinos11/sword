@@ -16,7 +16,7 @@
  *   arm cuts past it, not through it (`ATTACK_SHIELD`).
  * - BlockOverhead, BlockLeft, BlockRight, BlockThrust: one pose for all four (a shield Blocks every Direction, so its Block shows none): the
  *   shield raised over the chest and chin, the sword drawn back beside it, upright and clear of the shield's rim (`BLOCK_*`).
- * - Every other Motion played with the shield on the arm (Kick, Recoil, the Staggers, Jumps and falls, Knockdowns and rolls, the
+ * - Every other Motion played with the shield on the arm (Kick, the Rear Stab, Recoil, the Staggers, Jumps and falls, Knockdowns and rolls, the
  *   Whirlwind): the shield held at the guard in the torso's frame, out further over the knees as the body crouches over (`HELD`), with a
  *   few Motions given keys of their own (`CARRY_SHIELD`). DrawHip and SheatheHip carry it only on the side of their `swap` the shield is
  *   on the arm (it hangs on the back otherwise).
@@ -108,6 +108,8 @@ const CARRIED = {
   Knockdown: 'knockdown', KnockdownWall: 'knockdownwall', GetUp: 'getup', GetUpWall: 'getupwall', RecoveryRollLeft: 'recoveryrollleft',
   RecoveryRollRight: 'recoveryrollright', WhirlwindHoldLeft: 'whirlwindholdleft', WhirlwindHoldRight: 'whirlwindholdright',
   WhirlwindSpinLeft: 'whirlwindspinleft', WhirlwindSpinRight: 'whirlwindspinright', WhirlwindLowLeft: 'whirlwindlowleft', WhirlwindLowRight: 'whirlwindlowright',
+  // The Rear Stab drives the sword back past the right hip: the shield stays up in front, carried round with the torso's twist.
+  RearStab: 'rearstab',
 };
 
 const write = (file, motion) => writeFileSync(motions(`${OUT}/${file}.json`), `${JSON.stringify(motion, null, 2)}\n`);

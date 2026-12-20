@@ -63,6 +63,13 @@ export interface AttackAction {
    * blade is the off sword. Absent for the sword hand, and for every other Weapon, so their state hashes as it always did.
    */
   readonly offHand?: true;
+  /**
+   * True for a Rear Stab: attack pressed with back held and an enemy behind (`rearEnemy`), driving the blade straight back past the ribs
+   * while the Fighter keeps facing forward. It plays the `RearStab` Motion, its Direction is always Thrust (so a Thrust Block stops it and a
+   * Thrust Chambers it), and it is quick and committed: its Wind-up never holds, and it cannot Feint, Chain or Whiff Chain. Absent for
+   * every other Attack, so their state hashes as it always did.
+   */
+  readonly rear?: true;
 }
 
 /** A Chain: attack held during Recovery (see AttackAction.chain). */
