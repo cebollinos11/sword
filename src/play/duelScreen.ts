@@ -19,12 +19,12 @@ import { bossesBeaten } from '../sim/delverRun';
 import { lobbyLineup, runTuning, type Lobby, type LobbyState } from '../lobby';
 import { BATTLE_INPUT_DELAY, BATTLE_MAX_INPUT_DELAY, DUEL_MAX_INPUT_DELAY, createRollbackSession, mainThreadLag } from '../net';
 import { devAutopilot, devDelverStart, devImmortal, devRunRelics, devRunXp } from '../devMode';
-import { warmArena, arenaToWarm } from './arenaWorlds';
+import { warmArena, arenaToWarm, floorsAhead } from './arenaWorlds';
 import { playerVsAi, type MatchDriver } from './driver';
 import { playerVsPlayer } from './online';
 import { delverContextOf } from './inventoryView';
 import { playerName, runBuilds } from './runBuilds';
-import { playerResults, runResultLine, traitorWatchLine, type RunResult } from './hud';
+import { floorFade, playerResults, runResultLine, traitorWatchLine, type RunResult } from './hud';
 import { MatchAnnouncer } from './announcer';
 import { LoadingBar, WARM_UP_DETAIL } from './loadingBar';
 import { fighterBodies, fightCentre, lerpPosition } from './framing';
@@ -165,6 +165,8 @@ export class DuelScreen implements MatchScreen {
   private readonly announcer = new MatchAnnouncer();
   /** The Arenas built ahead for the Match (`warmNextArena`). */
   private readonly warmed = new Set<string>();
+  /** The Floors whose drawn models were built ahead during the descent onto them (`prepareDescent`). */
+  private readonly prepared = new Set<string>();
   /** A Run's Floor: its Crowd, its party. Null in a Match of Duels. */
   private readonly floor: FloorScreen | null;
   /** A Delver traitor's choice of what it comes back as, and the view of its next takeover (docs/plans/delver.md, Stage 8a); made on its first frame as one. */
@@ -219,6 +221,7 @@ export class DuelScreen implements MatchScreen {
     // A Run's Floors are `battle:delver<F>s<S>` names, not Maps a Lobby can move on from: the Run's own Map (its first Arena) is
     // what a restart follows on from (the next seed), else Retry would start a Match on a Floor's name, which Tuning Data does not hold.
     this.flow.setPlayed(curr.delver ? curr.config.arena : curr.arena);
+    this.prepareDescent(curr);
     this.warmNextArena(curr);
   }
 
@@ -379,6 +382,36 @@ export class DuelScreen implements MatchScreen {
     const arenaWorld = this.shell.arenaWorld;
     // After this frame, so the result (or the new Floor) is on screen first.
     setTimeout(() => warmArena(arenaWorld, t, name), 0);
+  }
+
+  /**
+   * While the party descends, once the screen is fully dark behind the card between Floors (its stats and its bar), do what the next
+   * Floor's first frames would otherwise do with the party already on screen: build the next Floor's drawn model (`Renderer.prepareArena`),
+   * then the Floor after it (`warmArena`, what `warmNextArena` would build on the next Floor's first Tick, which then finds it built), then
+   * bake the Soldiers' looks of both not baked yet (`FloorScreen.prepare`). One step a frame, so the card's bar moves between them.
+   */
+  private prepareDescent(match: MatchState): void {
+    const ahead = floorsAhead(match);
+    if (!ahead || this.prepared.has(ahead.next) || floorFade(match, this.tuning) < 1) return;
+    this.prepared.add(ahead.next);
+    const { renderer, arenaWorld } = this.shell;
+    const t = this.tuning;
+    const { after } = ahead;
+    setTimeout(() => {
+      try {
+        renderer.prepareArena(ahead.next);
+      } catch (e) {
+        // Built as before, as the next Floor is first drawn.
+        console.error('Building the next Floor\'s model ahead failed', e);
+      }
+      setTimeout(() => {
+        if (after !== null && !this.warmed.has(after)) {
+          this.warmed.add(after);
+          warmArena(arenaWorld, t, after);
+        }
+        void this.floor?.prepare(ahead.next);
+      }, 0);
+    }, 0);
   }
 
   private aimAtDuelStart(match: MatchState): void {

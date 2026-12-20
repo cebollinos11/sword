@@ -233,6 +233,30 @@ describe('a Delver Run’s Crowd view', () => {
     expect(r.views).toHaveLength(2);
     crowd.dispose();
   });
+
+  it('bakes ahead, at full speed, the looks of the Floor descended to and the one after it, which that Floor then keeps rather than bakes again', async () => {
+    const r = rig();
+    const state = start();
+    const { seed, floor } = parseFloorArena(state.arena)!;
+    const crowd = new FloorCrowd(r.stage, tuning, 1, state.arena, r.parts);
+    r.release();
+    await crowd.settled;
+    await flush();
+    const before = new Set(r.baked.map((b) => b.prefab));
+    const second = floorArenaName(seed, floor + 1);
+    await crowd.prepare(second);
+    const third = floorLooks(tuning.delver, seed, floor + 2);
+    const fresh = [...new Set(third)].filter((p) => !before.has(p));
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(r.baked.slice(before.size)).toEqual(fresh.map((prefab) => ({ prefab, paced: false })));
+    const baked = r.baked.length;
+    crowd.update({ ...state, arena: second }, 0, 0.016, new THREE.PerspectiveCamera());
+    await flush();
+    expect(r.views).toHaveLength(2);
+    expect(r.baked).toHaveLength(baked);
+    for (const a of r.atlases) if (third.includes(a.prefab)) expect(a.dispose).not.toHaveBeenCalled();
+    crowd.dispose();
+  });
 });
 
 describe('the atlases a Delver Run’s Crowd is drawn from', () => {

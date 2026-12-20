@@ -322,6 +322,14 @@ export class Stage {
     this.collider = this.colliderOf(geometry);
   }
 
+  /**
+   * Build ahead the drawn model of Delver Floor Arena `name` (`floorModelOf`, from `tuning`, its world's), without drawing it: the
+   * `setArena` that later puts it on the Stage then takes it from the cache. Nothing for any other Arena.
+   */
+  prepare(name: string, tuning: TuningData): void {
+    if (name !== this.arena) floorModelOf(tuning, name);
+  }
+
   /** The camera's collider for the Arena just built: its drawn solids where `mapModel` drew it in the game (a Delver Floor, a Duel room), else its geometry's proxy. */
   private colliderOf(geometry: ArenaGeometry): CameraCollider {
     const solids = this.drawn && cameraSolidsOf(this.drawn);
@@ -580,9 +588,8 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   if (map === null) return setting;
   /** The sky, lights (and snow) dusk put in, taken out again for another look. */
   const dusk = [...setting.root.children];
-  // A Delver Floor is drawn from its generated source, made ready at once (no file to load).
-  const draft = floor ? Promise.resolve(floor) : draftModels.get(map)?.model;
-  if (!draft && !hasBattleModel(map)) {
+  const draft = draftModels.get(map)?.model;
+  if (!floor && !draft && !hasBattleModel(map)) {
     setting.root.add(battleGreybox(field.arena));
     return setting;
   }
@@ -592,68 +599,72 @@ function battle(name: string, field: Battlefield, current: () => boolean, floor:
   let clutter: THREE.Object3D | undefined;
   /** Whether the map's look has no sky, so its haze hides all past the fog (see `Setting.far`). */
   let skyless = false;
+  const apply = (model: THREE.Object3D): void => {
+    texturedModel(model);
+    if (!current()) return;
+    const sky = skyOf(model);
+    if (sky !== 'dusk') {
+      // The same root, fog and background the Stage holds, made over in the map's look.
+      const look = lookSetting(battleLook(sky));
+      setting.root.remove(...dusk);
+      setting.root.add(...look.root.children);
+      setting.fog.color.copy(look.fog.color);
+      setting.fog.near = look.fog.near;
+      setting.fog.far = look.fog.far;
+      setting.background.copy(look.background);
+      skyless = !battleLook(sky).sky;
+    }
+    setting.root.add(model);
+    clutter = model.getObjectByName(CLUTTER);
+    // A Delver Floor's flames: its fires' static lights give way to the few that follow the camera from flame to flame.
+    const flames = model.userData.flames as readonly Flame[] | undefined;
+    if (flames) {
+      const lit: THREE.Object3D[] = [];
+      model.traverse((o) => {
+        if (o instanceof THREE.PointLight) lit.push(o);
+      });
+      for (const o of lit) o.removeFromParent();
+      torches = new TorchLights(flames);
+      setting.root.add(torches.group);
+    }
+    // A Delver Floor's lava glows: a pair of warm lights that follow the camera over the lava Halls (`delverLava`); a Floor with none keeps the pair, dark,
+    // so the number of lights never changes from Floor to Floor and no shader is recompiled.
+    const lavaPoints = model.userData.lava as readonly LavaPoint[] | undefined;
+    if (lavaPoints) {
+      lava = new LavaLights(lavaPoints);
+      setting.root.add(lava.group);
+    }
+    // The look's dust, if it has any, is lit by the flames: a Delver Floor's that follow the camera, else the map's own torches.
+    const dust = setting.root.children.find((o): o is Dustfall => o instanceof Dustfall);
+    if (dust) {
+      const own: THREE.PointLight[] = [];
+      model.traverse((o) => {
+        if (o instanceof THREE.PointLight) own.push(o);
+      });
+      dust.lights = torches ? torches.flameLights : own;
+    }
+  };
+  const animate = (seconds: number, camera: THREE.Camera): void => {
+    torches?.update(camera, seconds);
+    lava?.update(camera, seconds);
+    animateLava(seconds);
+    if (clutter) clutter.visible = clutterEnabled();
+  };
+  const far = (): number | undefined => (skyless ? setting.fog.far + PAST_FOG : undefined);
+  // A Delver Floor is drawn from its generated source, built already (no file to load): put in at once, so its first frame is lit as every
+  // other (a frame drawn without its lights would compile every shader on screen again for those, as the party arrives on the Floor).
+  if (floor) {
+    apply(floor);
+    return { ...setting, animate, far };
+  }
   const loaded = (draft ?? arenaModel(`battle_${map}`, BATTLE_LAMPS))
-    .then((model) => {
-      texturedModel(model);
-      if (!current()) return;
-      const sky = skyOf(model);
-      if (sky !== 'dusk') {
-        // The same root, fog and background the Stage holds, made over in the map's look.
-        const look = lookSetting(battleLook(sky));
-        setting.root.remove(...dusk);
-        setting.root.add(...look.root.children);
-        setting.fog.color.copy(look.fog.color);
-        setting.fog.near = look.fog.near;
-        setting.fog.far = look.fog.far;
-        setting.background.copy(look.background);
-        skyless = !battleLook(sky).sky;
-      }
-      setting.root.add(model);
-      clutter = model.getObjectByName(CLUTTER);
-      // A Delver Floor's flames: its fires' static lights give way to the few that follow the camera from flame to flame.
-      const flames = model.userData.flames as readonly Flame[] | undefined;
-      if (flames) {
-        const lit: THREE.Object3D[] = [];
-        model.traverse((o) => {
-          if (o instanceof THREE.PointLight) lit.push(o);
-        });
-        for (const o of lit) o.removeFromParent();
-        torches = new TorchLights(flames);
-        setting.root.add(torches.group);
-      }
-      // A Delver Floor's lava glows: a pair of warm lights that follow the camera over the lava Halls (`delverLava`); a Floor with none keeps the pair, dark,
-      // so the number of lights never changes from Floor to Floor and no shader is recompiled.
-      const lavaPoints = model.userData.lava as readonly LavaPoint[] | undefined;
-      if (lavaPoints) {
-        lava = new LavaLights(lavaPoints);
-        setting.root.add(lava.group);
-      }
-      // The look's dust, if it has any, is lit by the flames: a Delver Floor's that follow the camera, else the map's own torches.
-      const dust = setting.root.children.find((o): o is Dustfall => o instanceof Dustfall);
-      if (dust) {
-        const own: THREE.PointLight[] = [];
-        model.traverse((o) => {
-          if (o instanceof THREE.PointLight) own.push(o);
-        });
-        dust.lights = torches ? torches.flameLights : own;
-      }
-    })
+    .then(apply)
     .catch((e: unknown) => {
       console.error(`Battle map model "${map}" failed to load`, e);
       // A map shipped without its model (its .glb not moved into public/ beside its files) is still drawn: from its Walk Surfaces and Walls.
       if (current()) setting.root.add(battleGreybox(field.arena));
     });
-  return {
-    ...setting,
-    loaded,
-    animate: (seconds, camera) => {
-      torches?.update(camera, seconds);
-      lava?.update(camera, seconds);
-      animateLava(seconds);
-      if (clutter) clutter.visible = clutterEnabled();
-    },
-    far: () => (skyless ? setting.fog.far + PAST_FOG : undefined),
-  };
+  return { ...setting, loaded, animate, far };
 }
 
 /** The last few Delver Floors' drawn models, by Arena name (most recently used last): a restart may rebuild a Floor, the model is the same. */
@@ -699,7 +710,8 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     drawn.add(clutterModel(clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[] })));
     model = drawnMapModel(drawn);
     if (floorModels.size >= KEPT_FLOOR_MODELS) {
-      // The oldest goes: never the one just asked for, nor the one still drawn (the latest before it, as the Stage swaps settings in order).
+      // The oldest goes: never the one just asked for, nor the one still drawn (one of the two latest before it: the Stage swaps settings in
+      // order, and builds at most the next Floor's ahead, `prepare`).
       const oldest = floorModels.keys().next().value!;
       disposeModel(floorModels.get(oldest)!);
       floorModels.delete(oldest);

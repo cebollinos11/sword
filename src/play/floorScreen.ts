@@ -89,6 +89,11 @@ export class FloorScreen {
     return true;
   }
 
+  /** Bake ahead the looks of Floor `arena` (the one the party descends to) and of the Floor after it (`FloorCrowd.prepare`). */
+  prepare(arena: string): Promise<void> {
+    return this.crowd?.prepare(arena) ?? Promise.resolve();
+  }
+
   /** Build the Run's next Floor (`arenaToWarm`: none on the last) now, behind `bar`, once the bar has painted that it is doing so. */
   private async buildNext(match: MatchState, bar: LoadingBar): Promise<void> {
     const next = arenaToWarm(match);

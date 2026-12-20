@@ -235,6 +235,14 @@ export class Renderer {
     }
   }
 
+  /**
+   * Build Arena `name`'s drawn model ahead, without drawing it (`Stage.prepare`: a Delver Floor's, the rest are built as they are first
+   * drawn), so the frame that first draws it only takes it from the cache. A Run's next Floor, while the screen between Floors is dark.
+   */
+  prepareArena(name: string): void {
+    this.stage.prepare(name, this.world(name).tuning);
+  }
+
   /** Resolves once the Arena last drawn is in (its model loaded), at once for one drawn without a model. */
   ready(): Promise<void> {
     return this.stage.ready();
