@@ -2,7 +2,7 @@
   "name": "Sword and Shield",
   "grip": "oneHanded",
   "length": 0.8,
-  "damage": 26,
+  "damage": 18,
   "speed": 30,
   "gripLength": 0.12,
   "head": 0.8,

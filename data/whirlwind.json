@@ -5,7 +5,7 @@
   "turnSeconds": 0.3,
   "driveSpeed": 3.0,
   "steerSpeed": 90,
-  "damageFactor": 0.5,
+  "damageFactor": 0.7,
   "knockdownSlide": 1.5,
   "knockdownSlideTicks": 24,
   "blockSlide": 0.4,
