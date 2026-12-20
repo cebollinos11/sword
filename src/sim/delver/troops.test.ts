@@ -276,8 +276,8 @@ describe('resolveTroop: a Delver Troop fought in a Duel (docs/plans/enemy-behavi
     expect(t.prefab).toBe(uruk);
     expect(t.troop).toBe(floorTroops(delver).troops[floorTroops(delver).plain[uruk]![t.variant]!]);
     expect(t).toMatchObject({ body: 'uruk', weapon: 'Sledge Hammer', difficulty: 'Beginner', style: 'Reckless', quirks: ['Slow'], relics: ['Throwable Bandolier'], tier: DUEL_TROOP_TIER });
-    // Its own damage 0.6, its Throwable Bandolier's one more Spear, then the Slow Quirk's walk and Wind-up (the roster pass, Stage 6).
-    expect(t.mods).toEqual({ ...NO_MODS, damage: 0.6, daggers: 1, walkSpeed: 0.7, windUp: 1.35 });
+    // Its own damage 0.53, its Throwable Bandolier's one more Spear, then the Slow Quirk's walk and Wind-up (the roster pass, Stage 6).
+    expect(t.mods).toEqual({ ...NO_MODS, damage: 0.53, daggers: 1, walkSpeed: 0.7, windUp: 1.35 });
     expect(t.maxHp).toBe(v.hp * delver.tierHp[DUEL_TROOP_TIER - 1]!);
     expect(t.size).toEqual({ height: 1.1, thick: 1.1 });
   });

@@ -75,10 +75,10 @@ describe('EditorSession Weapons', () => {
   it('a Weapon draft is independent of the loaded Tuning Data until committed', () => {
     const session = new EditorSession(tuning);
     session.draftWeapon('Arming Sword').damage = 99;
-    expect(session.tuning.weapons['Arming Sword']!.damage).toBe(30);
+    expect(session.tuning.weapons['Arming Sword']!.damage).toBe(22);
     session.commitWeapon('Arming Sword');
     expect(session.tuning.weapons['Arming Sword']!.damage).toBe(99);
-    expect(tuning.weapons['Arming Sword']!.damage).toBe(30);
+    expect(tuning.weapons['Arming Sword']!.damage).toBe(22);
   });
 });
 

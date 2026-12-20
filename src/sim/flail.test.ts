@@ -285,8 +285,8 @@ describe('the Spin-up', () => {
       b: [...wait(20), ...hold(60, { block: true, direction: 'Right' }), ...attack('Thrust')],
     });
     expect(run.events.filter((e) => e.type === 'Hit' || e.type === 'Block')).toHaveLength(2);
-    // Recorded on the code before the Spin-up (3d3fe12b), re-recorded when the Longsword's reference speed was recalibrated 22 → 29, again for Hit-stop, and when the Throwing Daggers' count went 3 → 1.
-    expect(hashState(run.final)).toBe('36471987');
+    // Recorded on the code before the Spin-up (3d3fe12b), re-recorded when the Longsword's reference speed was recalibrated 22 → 29, again for Hit-stop, when the Throwing Daggers' count went 3 → 1, and when damage was bounded by Blade Speed (ADR 0034).
+    expect(hashState(run.final)).toBe('0f6de374');
   });
 
   it('a state saved mid-spin restores and re-simulates to the same hash (Rollback)', () => {

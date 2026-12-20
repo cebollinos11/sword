@@ -356,9 +356,9 @@ describe('the Bubble with elites and a Boss', { timeout: TIMEOUT }, () => {
     const guard = promoted(next).find((f) => f.s === ids[1])!;
     expect(boss).toBeDefined();
     expect(s.battle.troops[s.crowd.troop[ids[0]!]!]!.boss).toBe(true);
-    // No half-damage Mod: only its Juggernaut Quirk's Poise and its Relics' (the Warden's Throwable Bandolier).
+    // No half-damage Mod: only its own damage (the Warden's 0.93, ADR 0034), its Juggernaut Quirk's Poise and its Relics' (the Warden's Throwable Bandolier).
     const bossRelics = s.battle.troops[s.crowd.troop[ids[0]!]!]!.relics ?? [];
-    expect(boss.f.mods).toEqual({ ...storedMods(NO_MODS), poise: 5, daggers: bossRelics.includes('Throwable Bandolier') ? 1 : 0 });
+    expect(boss.f.mods).toEqual({ ...storedMods(NO_MODS), damage: 0.93, poise: 5, daggers: bossRelics.includes('Throwable Bandolier') ? 1 : 0 });
     const guardTroop = s.battle.troops[s.crowd.troop[ids[1]!]!]!;
     expect(guard.f.mods!.damage).toBeCloseTo(guardTroop.mods.damage!);
     expect(guardTroop.mods.damage).toBeLessThan(1);
