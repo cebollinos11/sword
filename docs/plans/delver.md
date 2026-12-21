@@ -3706,7 +3706,7 @@ The user asked to let a Player combine two identical items into one of the same 
 
 **Decisions** (asked of the user):
 - Anywhere on a Floor, while the Fighter may change what it has equipped (`canChangeInventory`: Idle, on the ground, alive), never while Descending. Unlike a move inside the bag, a combine inside the bag is not exempt.
-- Weapons, Relics and Throwables: two Items of the same name **and** Rarity. Consumables have no Rarity, so they never combine. Two Legendaries are refused (nothing is higher).
+- Weapons, Relics and Throwables: two Items of the same name **and** Rarity. Consumables have no Rarity, so they never combine. Two Legendaries are refused (nothing is higher). (Superseded by docs/plans/item-grades.md: any two Grades of one name make the higher + 1, with no cap, and a rising fail curve.)
 - An item in a Weapon slot is never combined (it could leave no Weapon to wield); an equipped Relic or Throwable may be, and the new Item takes its slot. (Superseded by "Combining equipped Weapons" below.)
 - No cost but the two items. A fixed chance (`dungeon.loot.rarity.combineFail`, whole percent, 10) fails, and **both** are lost; no XP comes back.
 - A Combine slot on the inventory screen; the combine is seen and heard in the world by every Player.
@@ -3723,7 +3723,7 @@ The user asked to let a Player combine two identical items into one of the same 
 The user asked to extend combining: a Weapon and a Relic combined make the Weapon **enchanted**, carrying the Relic's effects.
 
 **Decisions** (asked of the user):
-- A Weapon holds up to one enchantment per Rarity step: Common 1, Rare 2, Legendary 3. A full Weapon refuses another. Enchantments are permanent: never taken out, never overwritten.
+- A Weapon holds up to one enchantment per Rarity step: Common 1, Rare 2, Legendary 3. A full Weapon refuses another. Enchantments are permanent: never taken out, never overwritten. (Superseded by docs/plans/item-grades.md: one per Grade with no cap, and, from its Stage 3, a Relic of a name the Weapon already holds is **raised in that socket** (the lowest-Grade one of the name) to the higher Grade + 1 instead, full Weapon or not, by the combine fail curve, and a fail loses the whole Weapon with every Relic in it.)
 - Each enchantment keeps the Relic's own Rarity, and its effects are scaled by it (`scaleEffects`), not by the Weapon's. They fold into `mods` like the Weapon's own `loot.effects`: only while it is wielded.
 - Every Relic may enchant, ones with a downside (Glass Cannon) and the render-only Thief's Goggles (`sees` holds while the Weapon is wielded) included.
 - Both items must be in the bag: a failed enchant loses the Weapon, so a Weapon slot's Weapon is never risked, and a Fighter always keeps one to wield. The Relic must be in the bag too (the same rule for both). (Superseded by "Combining equipped Weapons" below: the Weapon may be equipped, and the Relic may be in a Relic slot.)
@@ -3742,7 +3742,7 @@ The user asked to extend combining: a Weapon and a Relic combined make the Weapo
 **The screen**: the existing two Combine slots. A bag Weapon and a bag Relic staged there make the button read "Enchant → Enchanted Longsword", greyed with the Simulation's reason (full, not in the bag, ...), and the line under it gives the 25% risk. The `combine` Intent is reused (`{ a, b }`); the Simulation tells a Rarity combine from an enchant by the two items' kinds. `ItemCombined` carries the result as now (null: failed); the float reads "Enchanted!" or "Shattered".
 
 **Defaults** (proposed, then accepted by the user):
-- The cap on a Rarity combine: two full Commons (1 + 1) fit a Rare's 2; two full Rares (2 + 2 = 4) would exceed a Legendary's 3, so that combine is refused (`overEnchanted`) rather than losing one.
+- The cap on a Rarity combine: two full Commons (1 + 1) fit a Rare's 2; two full Rares (2 + 2 = 4) would exceed a Legendary's 3, so that combine is refused (`overEnchanted`) rather than losing one. (Superseded by docs/plans/item-grades.md, Stage 3: `overEnchanted` is gone; the main Weapon's Relics are kept first, then the fodder's highest Grade first, and those that do not fit go to the bag, then the floor as shared pickups.)
 - Loot: `dungeon.loot.rarity.enchanted`, per tier, the whole-percent chance a dropped Weapon comes with one enchantment: [0, 5, 12], and twice that for a Boss's or a Treasure pedestal's Weapon. The Relic is picked evenly from every Relic, its Rarity rolled as a drop of the same source. Never more than one from loot.
 - `PROTOCOL_VERSION` 55: `Item` on the wire gains `enchants`.
 

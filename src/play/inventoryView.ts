@@ -3,11 +3,11 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineFailChance, combineRefusal, enchantsOf, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineFailChance, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
-import { combinedGrade, damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
+import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
 import { consumableWords, enchantedName, relicWords, sightWords } from './loot';
 import { gradeWord } from '../render/gradeColours';
@@ -338,7 +338,6 @@ const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
   consumable: "Consumables can't be combined",
   bothWeaponSlots: 'Combine an equipped Weapon with one from the bag',
   noSpareWeapon: 'Equip a second Weapon to fall back on first',
-  overEnchanted: 'Too many enchantments between them',
   full: 'The Weapon holds all the enchantments it can',
   key: "Keys can't be combined",
 };
@@ -388,8 +387,11 @@ export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<
  * and the slot the made Item goes to (`combineItems`), where the inventory screen marks it new.
  */
 export interface CombineOutcome {
-  readonly verb: 'Combine' | 'Enchant';
+  /** `Raise`: a Relic raised in the socket of the Weapon's Relic of its name (docs/plans/item-grades.md, "Weapon Relic sockets"). */
+  readonly verb: 'Combine' | 'Enchant' | 'Raise';
+  /** The made Item's label; for a socket raise, the Relic's as raised. */
   readonly label: string;
+  /** The made Item's Grade; for a socket raise, the Relic's as raised (the Weapon's stays). */
   readonly grade: Grade;
   readonly fail: number;
   readonly to: InventoryRef;
@@ -398,14 +400,17 @@ export interface CombineOutcome {
    * Weapons"); absent when the Weapon in hand is not at risk.
    */
   readonly fallback?: Item;
+  /** A two-Weapon combine: the Relics that would overflow to the bag (`bagged`) and to the floor (`dropped`); each absent when none would. */
+  readonly bagged?: readonly Item[];
+  readonly dropped?: readonly Item[];
 }
 
 /**
- * What combining the items in `combine`'s slots would make (`combineItems`), with no check of whether it may (`combineLock`): an enchant
- * (`isEnchant`) names the Weapon with one more enchantment; else the item at the higher Grade + 1, its enchantments kept; each with its fail chance (`combineFailChance`).
- * Null when a slot is empty. Pure.
+ * What combining the items in `combine`'s slots would make (`combineItems`, as it would succeed), with no check of whether it may (`combineLock`): an
+ * enchant (`isEnchant`) names the Weapon with one more enchantment; a socket raise the Relic raised in its socket; else the item at the higher Grade + 1,
+ * with the Relics a two-Weapon combine would overflow to the bag or floor; each with its fail chance (`combineFailChance`). Null when a slot is empty. Pure.
  */
-export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
+export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
   const inv = fighter?.inventory;
   const x = inv && itemAt(inv, combine.a);
   const y = inv && itemAt(inv, combine.b);
@@ -416,14 +421,35 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const wieldedAtRisk = [combine.a, combine.b].some((r) => r.kind === 'weapon' && r.slot === inv.weapon);
   const spare = wieldedAtRisk ? inv.weapons.find((w, k) => w !== null && k !== inv.weapon) : undefined;
   const fallback = spare ? { fallback: spare } : {};
-  if (isEnchant(inv, combine, kindOf)) {
-    const [weapon, to] = kindOf(x.name) === 'weapon' ? [x, combine.a] : [y, combine.b];
-    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.grade), grade: weapon.grade, fail, to, ...fallback };
+  const made = combineItems(inv, combine, false, kindOf, slotSizes(tuning, inv));
+  const result = made.result!;
+  const parts = enchantParts(inv, combine, kindOf);
+  if (parts && made.socket !== undefined) {
+    const relic = enchantsOf(result)[made.socket]!;
+    return { verb: 'Raise', label: labelOf(relic.name, relic.grade), grade: relic.grade, fail, to: parts.to, ...fallback };
   }
-  const count = enchantsOf(x).length + enchantsOf(y).length;
-  const grade = combinedGrade(x.grade, y.grade);
-  const to = combine.a.kind === 'bag' && combine.b.kind !== 'bag' ? combine.b : combine.a;
-  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), grade), grade, fail, to, ...fallback };
+  if (parts) return { verb: 'Enchant', label: labelOf(enchantedName(result.name, enchantsOf(result).length), result.grade), grade: result.grade, fail, to: parts.to, ...fallback };
+  const overflow = { ...(made.bagged ? { bagged: made.bagged } : {}), ...(made.dropped ? { dropped: made.dropped } : {}) };
+  return { verb: 'Combine', label: labelOf(enchantedName(result.name, enchantsOf(result).length), result.grade), grade: result.grade, fail, to: mainSlot(combine), ...fallback, ...overflow };
+}
+
+/**
+ * The Combine slot's note under the button for `outcome` (`combineOutcome`), when nothing refuses it: the chance of failing and what it loses (for a
+ * socket raise, plainly the whole Weapon and all its Relics), with the Weapon the Fighter would switch to; then the Relics a two-Weapon combine would
+ * overflow to the bag and to the floor. Empty when there is nothing to say.
+ */
+export function combineNote(outcome: CombineOutcome | null): string {
+  if (!outcome) return '';
+  const lost = outcome.verb === 'Raise' ? 'the Weapon and all its Relics are lost' : 'both are lost';
+  const switched = outcome.fallback ? `: you'd switch to your ${outcome.fallback.name}` : '';
+  const names = (items: readonly Item[]): string => items.map((r) => labelOf(r.name, r.grade)).join(', ');
+  return [
+    outcome.fail > 0 ? `${outcome.fail}% chance ${lost}${switched}` : '',
+    outcome.bagged ? `To bag: ${names(outcome.bagged)}` : '',
+    outcome.dropped ? `To floor: ${names(outcome.dropped)}` : '',
+  ]
+    .filter((t) => t !== '')
+    .join(' · ');
 }
 
 /** One row of the Upgrades tab (docs/plans/delver-xp.md, How it works 6). */

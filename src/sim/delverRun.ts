@@ -837,7 +837,8 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   };
   // The combines: two Items of the same name become one at the higher Grade + 1, or both are lost by `combineFail` at that Grade, rolled from the Run
   // seed, Floor, Tick and Fighter; a Weapon and a Relic enchant the Weapon, or both are lost by `enchantFail` at the Weapon's Grade (docs/plans/delver.md,
-  // "Enchanting Weapons"; `combineFailChance`). One draw per attempt, as before the fail curves.
+  // "Enchanting Weapons"; `combineFailChance`); a socket raise by `combineFail` at the Grade raised to, losing the whole Weapon. One draw per attempt,
+  // as before the fail curves; a two-Weapon combine's overflow to the floor draws nothing.
   s.duel = {
     ...s.duel,
     fighters: s.duel.fighters.map((f, i) => {
@@ -846,7 +847,15 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       const fail = combineFailChance(f.inventory, combine, t);
       const failed = runPick(runSeed(config.arena), s.next.floor, s.tick, COMBINE_SALT + i, 100) < fail;
       const used = useCombine(f, combine, t, failed);
-      if (used.combined) events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at: { x: f.position.x, y: f.y, z: f.position.z } });
+      if (!used.combined) return used.fighter;
+      const at = { x: f.position.x, y: f.y, z: f.position.z };
+      events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at });
+      // Relics a two-Weapon combine could not fit in the Weapon or the bag: shared pickups at the Fighter's feet, as for a drop, in order.
+      for (const item of used.combined.dropped ?? []) {
+        const drop = { fighter: i, kind: 'relic' as const, item, at };
+        s.next = placeDrop(s.next, drop);
+        events.push({ type: 'ItemDropped', ...drop });
+      }
       return used.fighter;
     }),
   };

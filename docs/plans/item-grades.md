@@ -1,6 +1,6 @@
 # Item Grades: open-ended item power (replaces the three Rarities)
 
-Status: Stages 1 (Grade in place of Rarity, same behaviour) and 2 (unbounded scaling) done; Stages 3 to 6 not started. Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
+Status: Stages 1 (Grade in place of Rarity, same behaviour), 2 (unbounded scaling) and 3 (sockets) done; Stages 4 to 6 not started. Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
 
 ## Why
 
@@ -161,6 +161,22 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
      are Grade 3's (`TOP_LOOK_GRADE`); the forge show's big finish plays for Grade 3 and above. Everything else was already clamped. Stage 5 replaces
      all of it.
 3. **Sockets.** Raising a Relic in its socket; overflow of a two-Weapon combine to the bag or floor; the combine preview.
+   **Done.** Notes:
+   - **Socket raise** (`raisedSocket`, `enchantParts`): a Relic combined with a Weapon holding a Relic of its name always raises that socket (never a
+     new one), to `max(socket, relic) + 1`, full Weapon or not, by `combineFail` at that Grade (`combineFailChance`). With two or more of the name, the
+     **lowest-Grade** one is raised (the first on a tie): the lowest target Grade, so the lowest fail chance, for the same whole-Weapon stake. A fail
+     loses the Weapon, all its Relics and the fodder Relic, as a failed enchant already did; the slot rules are the enchant's (`noSpareWeapon`).
+   - **Main Weapon** (`mainSlot`): the one whose slot the result goes to, as before: the equipped one of the two, else the first Combine slot (`a`).
+     The fodder is the other. `mergedEnchants`: the main's Relics in order, then the fodder's highest Grade first (ties in the fodder's socket order)
+     while sockets last; `overEnchanted` is gone. Overflow goes to the first free bag slots (the fodder's own bag slot is free by then), then is laid
+     at the Fighter's feet by `placeDrop` as shared pickups with an `ItemDropped` each, after the `ItemCombined`. Only on success. No new draw: the one
+     `runPick` per attempt, same salt. Fold order note: when the main is the second Combine slot (an equipped Weapon), its Relics now come first.
+   - **Events**: `ItemCombined` (now `extends Combined`) gains `socket` (a raise) and `bagged`/`dropped` (overflow), each absent when unused. The float
+     and the forge read "Raised!" and, on a fail, "The Weapon and all its Relics are lost". `PROTOCOL_VERSION` 59 (events and Simulation rules).
+   - **Preview** (`combineOutcome`, `combineNote`, `src/play/inventoryView.ts`): `combineOutcome` runs `combineItems` as a success to name the result:
+     verb `Raise` with the Relic's Grade made, or a merge's `bagged`/`dropped`; `combineNote` is the line under the button: "17% chance the Weapon and
+     all its Relics are lost" (shown in red), "… · To bag: Thief's Goggles · Rare · To floor: Whetstone".
+   - No AI or bot sends `combine` (only the inventory screen does), so nothing there changed.
 4. **Drops.** Base + roll by tier, extending past the table; boss/pedestal/elite/carried rules.
 5. **Visuals.** Colour ramp, clamped intensity, Grade badges, CSS custom property.
 6. **Tuning pass.** AI check and soak tests over a long Run; adjust the step values, the fail curves and the drop rows.

@@ -20,7 +20,7 @@
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import { destroyXp, type TuningData } from '../tuning';
 import { gradeClass } from '../render/gradeColours';
-import { canPlace, canStageCombine, combineLock, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
@@ -78,6 +78,7 @@ export const INVENTORY_CSS = `
 .inv-combine-go:disabled { ${cursor('no')} background: #0d0a14; opacity: 0.55; }
 .inv-combine-why { font-size: 0.95rem; color: #ffb060; min-height: 1rem; }
 .inv-combine-why.risk { color: var(--muted); }
+.inv-combine-why.risk.danger { color: #ff7a5a; }
 .inv-slot.staged { border-color: #ffd56a; border-style: dashed; }
 .inv-screen.dragging .inv-slot, .inv-screen.dragging .inv-bin { transition: opacity 80ms; }
 /* The Combine slot's juice: an item put in pops, one refused shakes, a ready pair sparks and the button shimmers in the made item's colour. */
@@ -677,12 +678,11 @@ export class InventoryScreen {
     if (outcome && lock === null) {
       go.textContent = `${outcome.verb} → ${outcome.label}`;
       box.classList.add('armed');
-      go.classList.add(outcome.verb === 'Enchant' ? 'enchant' : gradeClass(outcome.grade) || 'common');
+      go.classList.add(outcome.verb !== 'Combine' ? 'enchant' : gradeClass(outcome.grade) || 'common');
     }
-    const fail = outcome?.fail ?? 0;
-    // With the Weapon in hand at stake, it says what the Fighter would be left wielding.
-    const risk = fail > 0 ? `${fail}% chance both are lost${outcome?.fallback ? `: you'd switch to your ${outcome.fallback.name}` : ''}` : '';
-    const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}`, lock ?? risk);
+    // The chance of failing and what it loses (a socket raise: the whole Weapon), the Weapon in hand's fallback, and any Relics overflowing.
+    const risk = combineNote(outcome);
+    const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}${lock === null && outcome?.verb === 'Raise' ? ' danger' : ''}`, lock ?? risk);
     side.append(go, why);
     box.append(slots[0]!, el('span', 'inv-plus', '+'), slots[1]!, side);
     return box;

@@ -34,8 +34,8 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 }
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 58', () => {
-    expect(PROTOCOL_VERSION).toBe(58);
+  it('is protocol 59', () => {
+    expect(PROTOCOL_VERSION).toBe(59);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -226,6 +226,23 @@ describe('Peer message validation: a Delver Run', () => {
     for (const enchants of [[], [whetstone, whetstone], 'Whetstone', [{ name: 'Whetstone', grade: 1000 }], [{ ...whetstone, enchants: [whetstone] }]]) {
       expect(parseNetMessage(resync(lay({ name: 'Halberd', grade: 1, enchants }), ai)), JSON.stringify(enchants)).toBeNull();
     }
+  });
+
+  it('carries a socket raise\'s and a two-Weapon overflow\'s events, and the Relics overflowed to the floor as shared pickups (docs/plans/item-grades.md, Stage 3)', () => {
+    const { state, ai } = delverResync(10);
+    const run = state.delver!;
+    const at = { x: 1, y: 0, z: 2 };
+    const whetstone = { name: 'Whetstone', grade: 2 };
+    const events = [
+      { type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 2, enchants: [whetstone] }, result: { name: 'Halberd', grade: 2, enchants: [{ name: 'Whetstone', grade: 3 }] }, enchant: whetstone, socket: 0, at },
+      { type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 2, enchants: [whetstone] }, result: null, enchant: whetstone, socket: 0, at },
+      { type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 3 }, result: { name: 'Halberd', grade: 4 }, bagged: [whetstone], dropped: [whetstone], at },
+      { type: 'ItemDropped', fighter: 0, kind: 'relic', item: whetstone, at },
+    ];
+    const pickups = [{ id: 0, owner: null, by: 0, kind: 'relic', item: whetstone, at, taken: false }];
+    const lay = { ...state, delver: { ...run, pickups }, duel: { ...state.duel, events, delver: { ...state.duel.delver!, pickups } } } as unknown as MatchState;
+    const message = resync(lay, ai);
+    expect(parseNetMessage(message)).toEqual(message);
   });
 
   it("carries a Delver Run's Reveal and beaten count, and refuses malformed ones", () => {

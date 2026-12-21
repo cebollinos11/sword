@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { combinedGrade, enchantCap, failChance, loadTuningData } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, bagOnly, combineFailChance, combineItems, combineRefusal, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
+import { addItem, bagOnly, combineFailChance, combineItems, combineRefusal, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
 import type { InventoryCombine, InventoryPlace } from './intent';
 
 const tuning = loadTuningData();
@@ -249,13 +249,13 @@ describe('combining two identical Items', () => {
   });
 
   it('makes one Item a Grade higher in the first slot, or in the equipped one; failing loses both', () => {
-    const made = combineItems(inv, { a: bag(0), b: bag(1) }, false, kindOf);
+    const made = combineItems(inv, { a: bag(0), b: bag(1) }, false, kindOf, sizes);
     expect(made.result).toEqual(rare('Whetstone'));
     expect(made.inventory.bag.slice(0, 2)).toEqual([rare('Whetstone'), null]);
-    const equipped = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, false, kindOf);
+    const equipped = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, false, kindOf, sizes);
     expect(equipped.inventory.relics).toEqual([legendary('Whetstone')]);
     expect(equipped.inventory.bag[2]).toBeNull();
-    const lost = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, true, kindOf);
+    const lost = combineItems(inv, { a: bag(2), b: { kind: 'relic', slot: 0 } }, true, kindOf, sizes);
     expect(lost.result).toBeNull();
     expect(lost.item).toEqual(rare('Whetstone'));
     expect(lost.inventory.relics).toEqual([]);
@@ -263,7 +263,7 @@ describe('combining two identical Items', () => {
   });
 
   it('combines any two Grades of one name into the higher + 1, with no cap (docs/plans/item-grades.md, Stage 2)', () => {
-    const at = (a: number, b: number) => combineItems({ ...inv, bag: [{ name: 'Whetstone', grade: a }, { name: 'Whetstone', grade: b }] }, { a: bag(0), b: bag(1) }, false, kindOf).result;
+    const at = (a: number, b: number) => combineItems({ ...inv, bag: [{ name: 'Whetstone', grade: a }, { name: 'Whetstone', grade: b }] }, { a: bag(0), b: bag(1) }, false, kindOf, sizes).result;
     expect(at(5, 1)).toEqual({ name: 'Whetstone', grade: 6 });
     expect(at(1, 5)).toEqual({ name: 'Whetstone', grade: 6 });
     expect(at(6, 6)).toEqual({ name: 'Whetstone', grade: 7 });
@@ -274,9 +274,9 @@ describe('combining two identical Items', () => {
     // Weapons and Throwables alike.
     const weapons: Inventory = { ...inv, bag: [{ name: 'Halberd', grade: 7 }, { name: 'Halberd', grade: 2 }] };
     expect(combineRefusal(weapons, { a: bag(0), b: bag(1) }, sizes, kindOf)).toBeNull();
-    expect(combineItems(weapons, { a: bag(0), b: bag(1) }, false, kindOf).result).toEqual({ name: 'Halberd', grade: 8 });
+    expect(combineItems(weapons, { a: bag(0), b: bag(1) }, false, kindOf, sizes).result).toEqual({ name: 'Halberd', grade: 8 });
     const spears: Inventory = { ...inv, bag: [{ name: 'Throwing Spear', grade: 4 }] };
-    expect(combineItems(spears, { a: bag(0), b: { kind: 'throwable', slot: 0 } }, false, kindOf).inventory.throwable).toEqual({ name: 'Throwing Spear', grade: 5 });
+    expect(combineItems(spears, { a: bag(0), b: { kind: 'throwable', slot: 0 } }, false, kindOf, sizes).inventory.throwable).toEqual({ name: 'Throwing Spear', grade: 5 });
   });
 
   it('fails by the combine curve at the Grade made and the enchant curve at the Weapon\'s Grade, each capped', () => {
@@ -330,18 +330,18 @@ describe('combining an equipped Weapon (docs/plans/delver.md, "Combining equippe
   });
 
   it('keeps the Weapon wielded when it is made anew, and wields the other one when the wielded one is lost', () => {
-    const made = combineItems(both, { a: bag(0), b: main }, false, kindOf);
+    const made = combineItems(both, { a: bag(0), b: main }, false, kindOf, sizes);
     expect(made.inventory.weapons).toEqual([rare('Arming Sword'), gradeOneItem('Halberd')]);
     expect(made.inventory.weapon).toBe(0);
-    const enchanted = combineItems(both, { a: main, b: bag(2) }, false, kindOf);
+    const enchanted = combineItems(both, { a: main, b: bag(2) }, false, kindOf, sizes);
     expect(enchanted.inventory.weapons[0]).toEqual({ ...gradeOneItem('Arming Sword'), enchants: [rare('Iron Plate')] });
     expect(enchanted.inventory.weapon).toBe(0);
-    const lost = combineItems(both, { a: bag(0), b: main }, true, kindOf);
+    const lost = combineItems(both, { a: bag(0), b: main }, true, kindOf, sizes);
     expect(lost.result).toBeNull();
     expect(lost.inventory.weapons).toEqual([null, gradeOneItem('Halberd')]);
     expect(lost.inventory.weapon).toBe(1);
     // The secondary lost: the main stays wielded.
-    const spare = combineItems(both, { a: second, b: bag(1) }, true, kindOf);
+    const spare = combineItems(both, { a: second, b: bag(1) }, true, kindOf, sizes);
     expect(spare.inventory.weapons).toEqual([gradeOneItem('Arming Sword')]);
     expect(spare.inventory.weapon).toBe(0);
   });
@@ -387,34 +387,33 @@ describe('enchanting a Weapon with a Relic', () => {
   });
 
   it('adds the Relic, at its own Grade, to the Weapon in its slot; failing loses both', () => {
-    const made = combineItems(inv, { a: bag(1), b: bag(0) }, false, kindOf);
+    const made = combineItems(inv, { a: bag(1), b: bag(0) }, false, kindOf, sizes);
     expect(made.item).toEqual(gradeOneItem('Halberd'));
     expect(made.enchant).toEqual(rare('Iron Plate'));
     expect(made.result).toEqual(enchanted('Halberd', 1, rare('Iron Plate')));
     expect(made.inventory.bag.slice(0, 2)).toEqual([enchanted('Halberd', 1, rare('Iron Plate')), null]);
-    const more = combineItems(inv, { a: bag(3), b: bag(1) }, false, kindOf);
+    const more = combineItems(inv, { a: bag(3), b: bag(1) }, false, kindOf, sizes);
     expect(more.result).toEqual(enchanted('Halberd', 2, gradeOneItem('Whetstone'), rare('Iron Plate')));
-    const lost = combineItems(inv, { a: bag(0), b: bag(1) }, true, kindOf);
+    const lost = combineItems(inv, { a: bag(0), b: bag(1) }, true, kindOf, sizes);
     expect(lost.result).toBeNull();
     expect(lost.inventory.bag.slice(0, 2)).toEqual([null, null]);
   });
 
-  it('a Grade combine keeps both Weapons\' enchantments, and is refused past the higher Grade\'s cap', () => {
+  it('a Grade combine keeps both Weapons\' enchantments while they fit, and never refuses two enchanted Weapons', () => {
     const two: Inventory = { ...inv, bag: [enchanted('Halberd', 1, gradeOneItem('Whetstone')), enchanted('Halberd', 1, rare('Iron Plate'))] };
     expect(combineRefusal(two, { a: bag(0), b: bag(1) }, big, kindOf)).toBeNull();
-    expect(combineItems(two, { a: bag(0), b: bag(1) }, false, kindOf).result).toEqual(enchanted('Halberd', 2, gradeOneItem('Whetstone'), rare('Iron Plate')));
+    const merged = combineItems(two, { a: bag(0), b: bag(1) }, false, kindOf, sizes);
+    expect(merged.result).toEqual(enchanted('Halberd', 2, gradeOneItem('Whetstone'), rare('Iron Plate')));
+    expect(merged.bagged).toBeUndefined();
+    expect(merged.dropped).toBeUndefined();
     const plain: Inventory = { ...inv, bag: [gradeOneItem('Halberd'), gradeOneItem('Halberd')] };
-    expect(combineItems(plain, { a: bag(0), b: bag(1) }, false, kindOf).result).toEqual(rare('Halberd'));
+    expect(combineItems(plain, { a: bag(0), b: bag(1) }, false, kindOf, sizes).result).toEqual(rare('Halberd'));
     const full = enchanted('Halberd', 2, gradeOneItem('Whetstone'), gradeOneItem('Iron Plate'));
-    const over: Inventory = { ...inv, bag: [full, full] };
-    expect(combineRefusal(over, { a: bag(0), b: bag(1) }, big, kindOf)).toBe('overEnchanted');
-    // Unequal Grades: the cap is the Grade made's (max + 1), never more enchantments than it holds.
+    expect(combineRefusal({ ...inv, bag: [full, full] }, { a: bag(0), b: bag(1) }, big, kindOf)).toBeNull();
     const w = (g: number, n: number) => enchanted('Halberd', g, ...Array.from({ length: n }, () => gradeOneItem('Whetstone')));
     const pair = (x: Item, y: Item): Inventory => ({ ...inv, bag: [x, y] });
-    expect(combineRefusal(pair(w(5, 5), w(1, 1)), { a: bag(0), b: bag(1) }, big, kindOf)).toBeNull();
-    expect(combineItems(pair(w(5, 5), w(1, 1)), { a: bag(0), b: bag(1) }, false, kindOf).result!.enchants).toHaveLength(6);
-    expect(combineRefusal(pair(w(5, 5), w(2, 2)), { a: bag(0), b: bag(1) }, big, kindOf)).toBe('overEnchanted');
-    expect(combineRefusal(pair(w(5, 4), w(2, 2)), { a: bag(0), b: bag(1) }, big, kindOf)).toBeNull();
+    expect(combineRefusal(pair(w(5, 5), w(2, 2)), { a: bag(0), b: bag(1) }, big, kindOf)).toBeNull();
+    expect(combineItems(pair(w(5, 5), w(1, 1)), { a: bag(0), b: bag(1) }, false, kindOf, sizes).result!.enchants).toHaveLength(6);
   });
 
   it('holds one enchantment per Grade, with no cap', () => {
@@ -422,7 +421,7 @@ describe('enchanting a Weapon with a Relic', () => {
     const full = enchanted('Halberd', 50, ...Array.from({ length: 50 }, () => gradeOneItem('Whetstone')));
     expect(combineRefusal({ ...inv, bag: [full, gradeOneItem('Iron Plate')] }, { a: bag(0), b: bag(1) }, big, kindOf)).toBe('full');
     const room = enchanted('Halberd', 50, ...Array.from({ length: 49 }, () => gradeOneItem('Whetstone')));
-    expect(combineItems({ ...inv, bag: [room, gradeOneItem('Iron Plate')] }, { a: bag(0), b: bag(1) }, false, kindOf).result!.enchants).toHaveLength(50);
+    expect(combineItems({ ...inv, bag: [room, gradeOneItem('Iron Plate')] }, { a: bag(0), b: bag(1) }, false, kindOf, sizes).result!.enchants).toHaveLength(50);
   });
 
   it('folds the wielded Weapon\'s enchantments into its Mods, each at its own Grade, and only while wielded', () => {
@@ -440,6 +439,91 @@ describe('enchanting a Weapon with a Relic', () => {
     const start = holdInventory(f(), { ...startingInventory('Arming Sword'), bag: [gradeOneItem('Halberd'), gradeOneItem('Whetstone')] }, tuning);
     const used = useCombine(start, { a: bag(0), b: bag(1) }, tuning, false);
     expect(used.combined).toEqual({ item: gradeOneItem('Halberd'), result: enchanted('Halberd', 1, gradeOneItem('Whetstone')), enchant: gradeOneItem('Whetstone') });
+  });
+});
+
+describe('Relic sockets (docs/plans/item-grades.md, "Weapon Relic sockets", Stage 3)', () => {
+  const kindOf = (name: string) => itemKind(tuning, name);
+  const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
+  const main = { kind: 'weapon', slot: 0 } as const;
+  const relic0 = { kind: 'relic', slot: 0 } as const;
+  const w = (name: string, grade: number, ...enchants: [string, number][]): Item => ({ name, grade, enchants: enchants.map(([n, g]) => ({ name: n, grade: g })) });
+  const big = { ...sizes, bag: 8 };
+
+  it('raises a Relic in the socket of its name to the higher Grade + 1, with no new socket, a full Weapon too, by the combine curve', () => {
+    const full = w('Halberd', 2, ['Whetstone', 1], ['Iron Plate', 1]);
+    const inv: Inventory = { ...startingInventory('Arming Sword'), bag: [full, { name: 'Whetstone', grade: 3 }, gradeOneItem('Vital Charm')] };
+    expect(raisedSocket(full, 'Whetstone')).toBe(0);
+    expect(raisedSocket(full, 'Vital Charm')).toBe(-1);
+    expect(combineRefusal(inv, { a: bag(1), b: bag(0) }, big, kindOf)).toBeNull();
+    // A Relic of a new name still needs a free socket.
+    expect(combineRefusal(inv, { a: bag(0), b: bag(2) }, big, kindOf)).toBe('full');
+    const made = combineItems(inv, { a: bag(1), b: bag(0) }, false, kindOf, sizes);
+    expect(made.result).toEqual(w('Halberd', 2, ['Whetstone', 4], ['Iron Plate', 1]));
+    expect(made.socket).toBe(0);
+    expect(made.enchant).toEqual({ name: 'Whetstone', grade: 3 });
+    expect(made.inventory.bag).toEqual([w('Halberd', 2, ['Whetstone', 4], ['Iron Plate', 1]), null, gradeOneItem('Vital Charm')]);
+    // The combine curve at the Grade raised to (4): 5 + 4 × 4; an enchant of a new name keeps the enchant curve at the Weapon's Grade.
+    expect(combineFailChance(inv, { a: bag(1), b: bag(0) }, tuning)).toBe(failChance(tuning.dungeon.loot.grade.combineFail, 4));
+    expect(combineFailChance({ ...inv, bag: [w('Halberd', 2, ['Iron Plate', 1]), gradeOneItem('Whetstone')] }, { a: bag(0), b: bag(1) }, tuning)).toBe(failChance(tuning.dungeon.loot.grade.enchantFail, 2));
+  });
+
+  it('raises the lowest-Grade socket of a name held twice or more (the first on a tie)', () => {
+    const weapon = w('Halberd', 4, ['Whetstone', 3], ['Whetstone', 1], ['Iron Plate', 1], ['Whetstone', 1]);
+    expect(raisedSocket(weapon, 'Whetstone')).toBe(1);
+    const inv: Inventory = { ...startingInventory('Arming Sword'), bag: [weapon, { name: 'Whetstone', grade: 2 }] };
+    expect(combineItems(inv, { a: bag(0), b: bag(1) }, false, kindOf, sizes).result).toEqual(w('Halberd', 4, ['Whetstone', 3], ['Whetstone', 3], ['Iron Plate', 1], ['Whetstone', 1]));
+  });
+
+  it('a failed raise loses the whole Weapon, all its Relics and the Relic, and keeps a Weapon in hand', () => {
+    const inv: Inventory = { ...startingInventory('Halberd'), weapons: [w('Halberd', 2, ['Whetstone', 1], ['Iron Plate', 2]), gradeOneItem('Arming Sword')], relics: [gradeOneItem('Whetstone')] };
+    const lost = combineItems(inv, { a: relic0, b: main }, true, kindOf, sizes);
+    expect(lost.result).toBeNull();
+    expect(lost.socket).toBe(0);
+    expect(lost.inventory.weapons).toEqual([null, gradeOneItem('Arming Sword')]);
+    expect(lost.inventory.weapon).toBe(1);
+    expect(lost.inventory.relics).toEqual([]);
+    // The only Weapon is never risked.
+    expect(combineRefusal({ ...inv, weapons: [inv.weapons[0]!] }, { a: relic0, b: main }, sizes, kindOf)).toBe('noSpareWeapon');
+  });
+
+  it('merges two enchanted Weapons: the main\'s Relics first, then the fodder\'s highest Grade first, the rest to the bag, then the floor', () => {
+    const mainW = w('Halberd', 2, ['Whetstone', 1], ['Vital Charm', 1]);
+    const fodder = w('Halberd', 4, ['Iron Plate', 1], ["Thief's Goggles", 3], ['Vital Charm', 2], ['Whetstone', 3]);
+    expect(mergedEnchants(mainW, fodder, 5)).toEqual({
+      kept: [{ name: 'Whetstone', grade: 1 }, { name: 'Vital Charm', grade: 1 }, { name: "Thief's Goggles", grade: 3 }, { name: 'Whetstone', grade: 3 }, { name: 'Vital Charm', grade: 2 }],
+      overflow: [{ name: 'Iron Plate', grade: 1 }],
+    });
+    expect(mergedEnchants(mainW, fodder, 9).overflow).toEqual([]);
+    // The main is the equipped one of the two, else the first Combine slot (a).
+    expect(mainSlot({ a: bag(0), b: main })).toEqual(main);
+    expect(mainSlot({ a: bag(3), b: bag(0) })).toEqual(bag(3));
+    const inv: Inventory = { ...startingInventory('Arming Sword'), bag: [mainW, fodder] };
+    const made = combineItems(inv, { a: bag(0), b: bag(1) }, false, kindOf, sizes);
+    expect(made.result).toEqual(w('Halberd', 5, ['Whetstone', 1], ['Vital Charm', 1], ["Thief's Goggles", 3], ['Whetstone', 3], ['Vital Charm', 2]));
+    expect(made.bagged).toEqual([{ name: 'Iron Plate', grade: 1 }]);
+    expect(made.dropped).toBeUndefined();
+    expect(made.inventory.bag).toEqual([made.result, { name: 'Iron Plate', grade: 1 }]);
+    // Either way round, the first Combine slot's is the main.
+    expect(combineItems(inv, { a: bag(1), b: bag(0) }, false, kindOf, sizes).result!.enchants!.slice(0, 4)).toEqual(fodder.enchants);
+    // A full bag: the fodder's freed slot takes the first, the rest go to the floor, in order.
+    const three = w('Halberd', 3, ['Whetstone', 1], ['Iron Plate', 1], ['Vital Charm', 1]);
+    const other = w('Halberd', 3, ["Thief's Goggles", 2], ['Whetstone', 1], ['Iron Plate', 3]);
+    const tight: Inventory = { ...startingInventory('Arming Sword'), bag: [three, other] };
+    const spilled = combineItems(tight, { a: bag(0), b: bag(1) }, false, kindOf, { ...sizes, bag: 2 });
+    expect(spilled.result).toEqual(w('Halberd', 4, ['Whetstone', 1], ['Iron Plate', 1], ['Vital Charm', 1], ['Iron Plate', 3]));
+    expect(spilled.bagged).toEqual([{ name: "Thief's Goggles", grade: 2 }]);
+    expect(spilled.dropped).toEqual([{ name: 'Whetstone', grade: 1 }]);
+    expect(spilled.inventory.bag).toEqual([spilled.result, { name: "Thief's Goggles", grade: 2 }]);
+    // A fail overflows nothing: both Weapons and all their Relics are lost.
+    const lost = combineItems(tight, { a: bag(0), b: bag(1) }, true, kindOf, { ...sizes, bag: 2 });
+    expect(lost).toEqual({ inventory: { ...tight, bag: [] }, item: three, result: null });
+  });
+
+  it('useCombine reports a raise\'s socket', () => {
+    const f = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
+    const start = holdInventory(f, { ...startingInventory('Arming Sword'), bag: [w('Halberd', 1, ['Whetstone', 1]), gradeOneItem('Whetstone')] }, tuning);
+    expect(useCombine(start, { a: bag(0), b: bag(1) }, tuning, false).combined).toEqual({ item: w('Halberd', 1, ['Whetstone', 1]), result: w('Halberd', 1, ['Whetstone', 2]), enchant: gradeOneItem('Whetstone'), socket: 0 });
   });
 });
 

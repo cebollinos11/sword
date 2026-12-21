@@ -353,15 +353,66 @@ export function isEnchant(inv: Inventory, combine: InventoryCombine, kindOf: (na
 }
 
 /**
+ * The socket of `weapon` a Relic named `name` is raised in (docs/plans/item-grades.md, "Weapon Relic sockets"): of its enchantments of that name, the
+ * lowest-Grade one (the first of them on a tie): the raise with the lowest fail chance, since a fail loses the whole Weapon whichever socket it was. -1
+ * when it holds none of that name (an enchant then takes a new socket).
+ */
+export function raisedSocket(weapon: Item, name: string): number {
+  const enchants = enchantsOf(weapon);
+  let best = -1;
+  enchants.forEach((e, k) => {
+    if (e.name === name && (best < 0 || e.grade < enchants[best]!.grade)) best = k;
+  });
+  return best;
+}
+
+/**
+ * The two sides of an enchant (`isEnchant`): the Weapon, its slot, the Relic, its slot, and the socket the Relic is raised in (`raisedSocket`: the
+ * Weapon already holds a Relic of its name), or -1 when it takes a new socket. Null when `combine` is no enchant.
+ */
+export function enchantParts(
+  inv: Inventory,
+  combine: InventoryCombine,
+  kindOf: (name: string) => ItemKind,
+): { readonly weapon: Item; readonly to: InventoryRef; readonly relic: Item; readonly from: InventoryRef; readonly socket: number } | null {
+  if (!isEnchant(inv, combine, kindOf)) return null;
+  const [to, from] = kindOf(itemAt(inv, combine.a)!.name) === 'weapon' ? [combine.a, combine.b] : [combine.b, combine.a];
+  const weapon = itemAt(inv, to)!;
+  const relic = itemAt(inv, from)!;
+  return { weapon, to, relic, from, socket: raisedSocket(weapon, relic.name) };
+}
+
+/**
+ * The Relics of two Weapons combined into one holding `cap` (docs/plans/item-grades.md, "Weapon Relic sockets"): the `main` Weapon's first, in their
+ * order, then the fodder's, highest Grade first (a tie in the fodder's socket order), while sockets are free; `overflow` the fodder's that do not fit, in
+ * that same order. The main Weapon's always fit (its Grade is below the Grade made).
+ */
+export function mergedEnchants(main: Item, fodder: Item, cap: number): { readonly kept: readonly Item[]; readonly overflow: readonly Item[] } {
+  const own = enchantsOf(main);
+  const theirs = enchantsOf(fodder)
+    .map((e, k) => ({ e, k }))
+    .sort((p, q) => q.e.grade - p.e.grade || p.k - q.k)
+    .map(({ e }) => e);
+  const room = Math.max(0, cap - own.length);
+  return { kept: [...own, ...theirs.slice(0, room)], overflow: theirs.slice(room) };
+}
+
+/**
+ * Of two Items combined (`combine`, not an enchant), the slot of the main one, the Item being upgraded, where the Item made goes: the equipped one of
+ * the two (a Weapon slot, a Relic slot or the Throwable slot), else `a`, the first Combine slot. The other is the fodder.
+ */
+export const mainSlot = (combine: InventoryCombine): InventoryRef => (combine.a.kind === 'bag' && combine.b.kind !== 'bag' ? combine.b : combine.a);
+
+/**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
  * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name (their Grades may differ: any two combine);
  * `consumable`: Consumables have no Grade to raise; `bothWeaponSlots`: both are Weapon slots (the two equipped Weapons are never combined together);
- * `noSpareWeapon`: one is in a Weapon slot and no other Weapon slot holds a Weapon to fall back on, should it fail (`spareWeapon`); `overEnchanted`: the
- * two Weapons' enchantments together are more than the Grade made holds (`enchantCap` of `combinedGrade`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An
- * enchant (a Weapon and a Relic, `isEnchant`) takes the Weapon from the bag or a Weapon slot (`noSpareWeapon` as above); `full`: the Weapon holds all the
- * enchantments its Grade allows.
+ * `noSpareWeapon`: one is in a Weapon slot and no other Weapon slot holds a Weapon to fall back on, should it fail (`spareWeapon`); `key`: either is a
+ * Key (docs/plans/keys.md: Keys never combine). Two enchanted Weapons always combine: the Relics the Grade made cannot hold overflow to the bag or the
+ * floor (`combineItems`). An enchant (a Weapon and a Relic, `isEnchant`) takes the Weapon from the bag or a Weapon slot (`noSpareWeapon` as above);
+ * `full`: the Weapon holds all the enchantments its Grade allows and none of the Relic's name (one of its name is raised in its socket, full or not).
  */
-export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'bothWeaponSlots' | 'noSpareWeapon' | 'overEnchanted' | 'full' | 'key';
+export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'bothWeaponSlots' | 'noSpareWeapon' | 'full' | 'key';
 
 /**
  * Whether a Weapon slot that none of `refs` names holds a Weapon: one the Fighter falls back on when a combine or enchant of a Weapon slot's Weapon fails
@@ -379,57 +430,85 @@ export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes:
   const y = itemAt(inv, b);
   if (!x || !y) return 'slot';
   if (kindOf(x.name) === 'key' || kindOf(y.name) === 'key') return 'key';
-  if (isEnchant(inv, combine, kindOf)) {
-    // The Weapon must be in the bag (a failed enchant loses it); the Relic may be equipped too, and leaves its slot as it is used up.
-    // A Weapon slot's Weapon only with another Weapon equipped to fall back on (a failed enchant loses it).
-    const weapon = kindOf(x.name) === 'weapon' ? x : y;
-    if (enchantsOf(weapon).length >= enchantCap(weapon.grade)) return 'full';
+  const parts = enchantParts(inv, combine, kindOf);
+  if (parts) {
+    // The Relic may be equipped too, and leaves its slot as it is used up. A Weapon slot's Weapon only with another Weapon equipped to fall back on
+    // (a failed enchant or socket raise loses it). A socket raise uses no new socket, so a full Weapon takes one.
+    if (parts.socket < 0 && enchantsOf(parts.weapon).length >= enchantCap(parts.weapon.grade)) return 'full';
     return spareWeapon(inv, [a, b]) ? null : 'noSpareWeapon';
   }
   if (x.name !== y.name) return 'different';
   if (kindOf(x.name) === 'consumable') return 'consumable';
   if (a.kind === 'weapon' && b.kind === 'weapon') return 'bothWeaponSlots';
   if (!spareWeapon(inv, [a, b])) return 'noSpareWeapon';
-  if (enchantsOf(x).length + enchantsOf(y).length > enchantCap(combinedGrade(x.grade, y.grade))) return 'overEnchanted';
   return null;
 }
 
 /**
- * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and the Item made. Both slots
- * empty; unless `failed`, the Item at the higher of the two Grades + 1 (`combinedGrade`), keeping both Items' enchantments, goes to the equipped one of the two (a Weapon slot, a Relic slot
- * or the Throwable slot), else to `a`. An enchant (`isEnchant`): `item` is the Weapon and `enchant` the Relic, and the Weapon with the Relic added to its
- * enchantments goes to the Weapon's slot. The Weapon wielded stays wielded when it is made anew. Failed: both are lost, `result` is null, and a wielded
- * Weapon lost leaves the other Weapon slot's wielded (`keepWielding`). Pure.
+ * What a combine did (`combineItems`): `item` the Item in slot `a` (an enchant's: the Weapon), `result` the Item made, or null when the combine failed and
+ * both were lost. An enchant: `enchant` the Relic, and `socket` the index of the enchantment it raised (`raisedSocket`), absent when it took a new socket.
+ * Two enchanted Weapons combined: the fodder's Relics that the Grade made cannot hold went to free bag slots (`bagged`), in order, and the rest, with no
+ * bag slot left, to the floor (`dropped`, for the caller to lay down as pickups); each absent when empty.
  */
-export function combineItems(
-  inv: Inventory,
-  combine: InventoryCombine,
-  failed: boolean,
-  kindOf: (name: string) => ItemKind,
-): { readonly inventory: Inventory; readonly item: Item; readonly result: Item | null; readonly enchant?: Item } {
+export interface Combined {
+  readonly item: Item;
+  readonly result: Item | null;
+  readonly enchant?: Item;
+  readonly socket?: number;
+  readonly bagged?: readonly Item[];
+  readonly dropped?: readonly Item[];
+}
+
+/**
+ * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and what it did. Both slots
+ * empty; unless `failed`, the Item at the higher of the two Grades + 1 (`combinedGrade`) goes to the main slot (`mainSlot`: the equipped one of the two,
+ * else `a`). Two Weapons' enchantments merge (`mergedEnchants`): the main Weapon's first, then the fodder's, highest Grade first; those that do not fit
+ * go to the first free bag slots (of `sizes`), then to the floor. An enchant (`isEnchant`): the Weapon with the Relic added to its enchantments goes to
+ * the Weapon's slot; or, when it already holds a Relic of that name (`raisedSocket`), with that socket's Relic at the higher Grade + 1 and no socket
+ * added. The Weapon wielded stays wielded when it is made anew. Failed: both are lost (an enchant or socket raise: the Weapon with every Relic in it, and
+ * the Relic), `result` is null, and a wielded Weapon lost leaves the other Weapon slot's wielded (`keepWielding`). Pure.
+ */
+export function combineItems(inv: Inventory, combine: InventoryCombine, failed: boolean, kindOf: (name: string) => ItemKind, sizes: SlotSizes): { readonly inventory: Inventory } & Combined {
   const { a, b } = combine;
   const cleared = withItem(withItem(inv, a, null), b, null);
   // Only a failure keeps a Weapon slot empty: then the Fighter wields what it has left (`combineRefusal` saw to one being there).
   const emptied = failed ? (keepWielding(cleared) ?? cleared) : cleared;
-  if (isEnchant(inv, combine, kindOf)) {
-    const [to, from] = kindOf(itemAt(inv, a)!.name) === 'weapon' ? [a, b] : [b, a];
-    const item = itemAt(inv, to)!;
-    const enchant = withEnchants(itemAt(inv, from)!, []);
-    if (failed) return { inventory: emptied, item, result: null, enchant };
-    const result = withEnchants(item, [...enchantsOf(item), enchant]);
-    return { inventory: withItem(emptied, to, result), item, result, enchant };
+  const parts = enchantParts(inv, combine, kindOf);
+  if (parts) {
+    const { weapon: item, to, socket } = parts;
+    const enchant = withEnchants(parts.relic, []);
+    const raised = socket >= 0 ? { socket } : {};
+    if (failed) return { inventory: emptied, item, result: null, enchant, ...raised };
+    const enchants = enchantsOf(item);
+    const next = socket >= 0 ? enchants.map((e, k) => (k === socket ? { name: e.name, grade: combinedGrade(e.grade, enchant.grade) } : e)) : [...enchants, enchant];
+    const result = withEnchants(item, next);
+    return { inventory: withItem(emptied, to, result), item, result, enchant, ...raised };
   }
   const item = itemAt(inv, a)!;
   if (failed) return { inventory: emptied, item, result: null };
-  const other = itemAt(inv, b)!;
-  const result = withEnchants({ name: item.name, grade: combinedGrade(item.grade, other.grade) }, [...enchantsOf(item), ...enchantsOf(other)]);
-  const to = a.kind === 'bag' && b.kind !== 'bag' ? b : a;
-  return { inventory: withItem(emptied, to, result), item, result };
+  const to = mainSlot(combine);
+  const main = itemAt(inv, to)!;
+  const fodder = itemAt(inv, to === a ? b : a)!;
+  const grade = combinedGrade(main.grade, fodder.grade);
+  const { kept, overflow } = mergedEnchants(main, fodder, enchantCap(grade));
+  const result = withEnchants({ name: item.name, grade }, kept);
+  let inventory = withItem(emptied, to, result);
+  const bagged: Item[] = [];
+  const dropped: Item[] = [];
+  for (const relic of overflow) {
+    const next = addItem(inventory, { kind: 'relic', item: relic }, sizes, false);
+    if (next) {
+      inventory = next;
+      bagged.push(relic);
+    } else dropped.push(relic);
+  }
+  return { inventory, item, result, ...(bagged.length > 0 ? { bagged } : {}), ...(dropped.length > 0 ? { dropped } : {}) };
 }
 
 /**
  * The chance, in whole percent, that combining the Items in `combine`'s slots fails and loses both (docs/plans/item-grades.md, "Combining"): an enchant
- * (`isEnchant`) by `enchantFail` at the Weapon's Grade, else by `combineFail` at the Grade made (`combinedGrade`). 0 when a slot is no slot or empty
+ * (`isEnchant`) by `enchantFail` at the Weapon's Grade; a socket raise (an enchant whose Weapon holds a Relic of its name, `raisedSocket`) by
+ * `combineFail` at the Grade the socket's Relic is raised to; else by `combineFail` at the Grade made (`combinedGrade`). 0 when a slot is no slot or empty
  * (the combine is refused anyway). Pure; it makes no draw.
  */
 export function combineFailChance(inv: Inventory, combine: InventoryCombine, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>): number {
@@ -437,26 +516,30 @@ export function combineFailChance(inv: Inventory, combine: InventoryCombine, tun
   const y = itemAt(inv, combine.b);
   if (!x || !y) return 0;
   const { combineFail, enchantFail } = tuning.dungeon.loot.grade;
-  if (isEnchant(inv, combine, (name) => itemKind(tuning, name))) return failChance(enchantFail, (itemKind(tuning, x.name) === 'weapon' ? x : y).grade);
+  const parts = enchantParts(inv, combine, (name) => itemKind(tuning, name));
+  if (parts && parts.socket >= 0) return failChance(combineFail, combinedGrade(enchantsOf(parts.weapon)[parts.socket]!.grade, parts.relic.grade));
+  if (parts) return failChance(enchantFail, parts.weapon.grade);
   return failChance(combineFail, combinedGrade(x.grade, y.grade));
 }
 
-/** What `useCombine` did: the Fighter after it, and the Items combined (null when refused); `enchant` the Relic, for an enchant. */
+/** What `useCombine` did: the Fighter after it, and what the combine did (`Combined`; null when refused). */
 export interface CombineUse {
   readonly fighter: FighterState;
-  readonly combined: { readonly item: Item; readonly result: Item | null; readonly enchant?: Item } | null;
+  readonly combined: Combined | null;
 }
 
 /**
  * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`combineFailChance`): only when the Fighter may change its
  * inventory (`canChangeInventory`) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
+ * Relics that overflowed a two-Weapon combine past the bag (`dropped`) are the caller's to lay down at the Fighter's feet, as for a drop.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData, failed: boolean): CombineUse {
   if (!combine || !canChangeInventory(f)) return { fighter: f, combined: null };
   const inv = f.inventory!;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
-  if (combineRefusal(inv, combine, slotSizes(tuning, inv), kindOf) !== null) return { fighter: f, combined: null };
-  const { inventory, ...combined } = combineItems(inv, combine, failed, kindOf);
+  const sizes = slotSizes(tuning, inv);
+  if (combineRefusal(inv, combine, sizes, kindOf) !== null) return { fighter: f, combined: null };
+  const { inventory, ...combined } = combineItems(inv, combine, failed, kindOf, sizes);
   return { fighter: holdInventory(f, inventory, tuning), combined };
 }
 

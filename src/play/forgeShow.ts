@@ -58,7 +58,11 @@ const HEAT_COLOUR = '#ffb347';
 
 /** The reveal's words: the title ("Rare!", "Enchanted!", "Shattered") and what was made, or what was lost. */
 export function forgeWords(e: ItemCombinedEvent): { readonly title: string; readonly sub: string } {
-  if (!e.result) return { title: 'Shattered', sub: e.enchant ? 'The Weapon and the Relic are lost' : 'Both items are lost' };
+  if (!e.result) return { title: 'Shattered', sub: e.socket !== undefined ? 'The Weapon and all its Relics are lost' : e.enchant ? 'The Weapon and the Relic are lost' : 'Both items are lost' };
+  if (e.socket !== undefined) {
+    const relic = e.result.enchants?.[e.socket];
+    if (relic) return { title: 'Raised!', sub: relic.grade === 1 ? relic.name : `${relic.name} · ${gradeWord(relic.grade)}` };
+  }
   const name = e.result.grade === 1 ? itemName(e.result) : `${itemName(e.result)} · ${gradeWord(e.result.grade)}`;
   return { title: e.enchant ? 'Enchanted!' : `${gradeWord(e.result.grade)}!`, sub: name };
 }
@@ -221,7 +225,7 @@ export class ForgeShow {
       }),
     );
     this.anvil.append(this.heat, ...this.items, this.cracks, this.flash);
-    this.title = el('forge-title', outcome.verb === 'Enchant' ? 'Enchanting…' : 'Forging…');
+    this.title = el('forge-title', outcome.verb === 'Enchant' ? 'Enchanting…' : outcome.verb === 'Raise' ? 'Raising…' : 'Forging…');
     this.sub = el('forge-sub', `→ ${outcome.label}`);
     const words = el('forge-words');
     words.append(this.title, this.sub);
@@ -321,7 +325,7 @@ export class ForgeShow {
     this.title.textContent = '…';
     const fail = this.input.outcome.fail;
     if (fail > 0) {
-      this.sub.textContent = `${fail}% chance both are lost`;
+      this.sub.textContent = `${fail}% chance ${this.input.outcome.verb === 'Raise' ? 'the Weapon and all its Relics are lost' : 'both are lost'}`;
       this.sub.classList.add('risk');
     }
   }

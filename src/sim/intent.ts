@@ -135,7 +135,9 @@ export interface Intent {
    * Weapon in hand wields that one). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter that may change
    * its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.grade.combineFail` at the Grade made (`combineFailChance`,
    * `combineRefusal`, `combineItems`). A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting Weapons";
-   * `isEnchant`), up to `enchantCap` of its Grade, failing by `enchantFail` at the Weapon's Grade, the Weapon from a Weapon slot on the same terms.
+   * `isEnchant`), up to `enchantCap` of its Grade, failing by `enchantFail` at the Weapon's Grade, the Weapon from a Weapon slot on the same terms; or,
+   * when the Weapon holds a Relic of that name, raise it in its socket (`raisedSocket`), failing by `combineFail` and losing the whole Weapon. Two
+   * enchanted Weapons' Relics that do not fit overflow to the bag, then the floor (docs/plans/item-grades.md, Stage 3).
    */
   readonly combine?: InventoryCombine;
   /**

@@ -20,6 +20,9 @@ describe('the forge (docs/plans/delver.md, "Enchanting Weapons")', () => {
     expect(forgeWords(combined({ ...sword, enchants: [whetstone] }, whetstone))).toEqual({ title: 'Enchanted!', sub: 'Enchanted Longsword' });
     expect(forgeWords(combined(null))).toEqual({ title: 'Shattered', sub: 'Both items are lost' });
     expect(forgeWords(combined(null, whetstone)).sub).toBe('The Weapon and the Relic are lost');
+    // A socket raise (docs/plans/item-grades.md, Stage 3): the Relic as raised, or the whole Weapon lost.
+    expect(forgeWords({ ...combined({ ...sword, enchants: [{ name: 'Whetstone', grade: 3 }] }, whetstone), socket: 0 })).toEqual({ title: 'Raised!', sub: 'Whetstone · Legendary' });
+    expect(forgeWords({ ...combined(null, whetstone), socket: 0 }).sub).toBe('The Weapon and all its Relics are lost');
   });
 
   it('shines in the made Grade, violet for an enchantment, and not at all when both are lost', () => {

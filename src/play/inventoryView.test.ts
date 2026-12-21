@@ -5,7 +5,7 @@ import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
 import { characterSheet, characterSheetKey } from './characterSheet';
 import { enchantedName, itemName, relicWords } from './loot';
-import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
+import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineNote, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
@@ -200,6 +200,31 @@ describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weap
     expect(combineLock(f(), tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f(), tuning, EXPLORING, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBeNull();
     expect(combineOutcome(f(), tuning, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toMatchObject({ verb: 'Enchant', to: { kind: 'weapon', slot: 0 }, fallback: gradeOneItem(W1) });
+  });
+
+  it('previews a socket raise: the Relic\'s Grade made, the combine curve, and plainly that a fail loses the whole Weapon (docs/plans/item-grades.md, Stage 3)', () => {
+    // The Rare Weapon holds a Whetstone already, so a second Whetstone raises it, though a Rare Weapon with room would take it in a new socket.
+    const raise = combineOutcome(f(), tuning, { a: bag(3), b: bag(1) });
+    expect(combineOutcome(fighter({ bag: [runed, rare('Whetstone')] }), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Raise', label: 'Whetstone · Legendary', grade: 3, fail: 17, to: bag(0) });
+    expect(raise).toMatchObject({ verb: 'Enchant' });
+    expect(combineNote(combineOutcome(fighter({ bag: [runed, rare('Whetstone')] }), tuning, { a: bag(0), b: bag(1) }))).toBe('17% chance the Weapon and all its Relics are lost');
+    expect(combineNote(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) }))).toBe('10% chance both are lost');
+    expect(combineNote(null)).toBe('');
+  });
+
+  it('previews a two-Weapon combine\'s overflow to the bag and the floor (docs/plans/item-grades.md, Stage 3)', () => {
+    const w = (grade: number, ...enchants: Item[]): Item => ({ name: W1, grade, enchants });
+    const both = [w(1, gradeOneItem('Whetstone')), w(1, rare('Iron Plate'))];
+    const fits = combineOutcome(fighter({ bag: both }), tuning, { a: bag(0), b: bag(1) })!;
+    expect(fits.bagged).toBeUndefined();
+    expect(fits.dropped).toBeUndefined();
+    expect(fits).toMatchObject({ verb: 'Combine', grade: 2, to: bag(0) });
+    const three = w(3, gradeOneItem('Whetstone'), gradeOneItem('Iron Plate'), gradeOneItem('Vital Charm'));
+    const other = w(3, rare("Thief's Goggles"), gradeOneItem('Whetstone'), { name: 'Iron Plate', grade: 3 });
+    const filler = Array.from({ length: tuning.dungeon.inventory.bag - 2 }, () => gradeOneItem(POTION_NAME));
+    const spill = combineOutcome(fighter({ bag: [three, other, ...filler] }), tuning, { a: bag(0), b: bag(1) })!;
+    expect(spill).toMatchObject({ grade: 4, bagged: [rare("Thief's Goggles")], dropped: [gradeOneItem('Whetstone')] });
+    expect(combineNote(spill)).toBe(`${spill.fail}% chance both are lost · To bag: Thief's Goggles · Rare · To floor: Whetstone`);
   });
 
   it('reads an enchanted Weapon by its word, lists each enchantment and the room left, and pips its slot', () => {

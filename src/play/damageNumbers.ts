@@ -80,7 +80,7 @@ const FORGE_HEIGHT = 2;
 export function forgeFloat(e: ItemCombinedEvent): { readonly point: Point; readonly text: string; readonly className: string } {
   const point = { x: e.at.x, y: e.at.y + FORGE_HEIGHT, z: e.at.z };
   if (!e.result) return { point, text: 'Shattered', className: 'damage-number forge failed' };
-  if (e.enchant) return { point, text: 'Enchanted!', className: 'damage-number forge enchanted' };
+  if (e.enchant) return { point, text: e.socket !== undefined ? 'Raised!' : 'Enchanted!', className: 'damage-number forge enchanted' };
   return { point, text: `${gradeWord(e.result.grade)}!`, className: `damage-number forge ${gradeClass(e.result.grade)}` };
 }
 

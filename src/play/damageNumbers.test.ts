@@ -42,6 +42,7 @@ describe('forgeFloatsFor', () => {
       { point: { x: 1, y: 2.5, z: 2 }, text: 'Legendary!', className: 'damage-number forge grade-3' },
     ]);
     expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: null, at }])[0]).toMatchObject({ text: 'Shattered', className: 'damage-number forge failed' });
+    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item: { name: 'Halberd', grade: 1, enchants: [item] }, result: { name: 'Halberd', grade: 1, enchants: [{ name: 'Whetstone', grade: 3 }] }, enchant: item, socket: 0, at }])[0]).toMatchObject({ text: 'Raised!' });
   });
 });
 
