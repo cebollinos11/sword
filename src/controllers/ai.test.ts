@@ -1932,7 +1932,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
 
   it('jumpStep: it never hops with an enemy Attack or Kick seen coming in reach, in seeded fights', () => {
     const reactionTicks = Math.round(aiDifficulty(repo, 'Skilled').reactionTime * TICK_RATE);
-    const fighter = { ...aiDifficulty(repo, 'Skilled'), jumpAttackRate: 0, jumpEscapeRate: 0, jumpStep: 1 };
+    // keepInView circles it out of a pincer before it hops: off, so the soak has hops to check.
+    const fighter = { ...aiDifficulty(repo, 'Skilled'), jumpAttackRate: 0, jumpEscapeRate: 0, jumpStep: 1, keepInView: 0 };
     let total = 0;
     for (const teams of [[0, 1], [0, 1, 1]]) {
       for (let seed = 1; seed <= 8; seed++) {
