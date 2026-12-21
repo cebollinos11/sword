@@ -237,6 +237,57 @@ describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
   });
 });
 
+describe('AI Controller: an enemy it cannot see (ai.sight), and a Hit from behind', () => {
+  /** An Expert with the human feel on but never erring, so what it sees is all that decides. */
+  const expert: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0, footwork: 0, caution: 0 };
+  const hard: AiDifficulty = { ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, footwork: 0, caution: 0 };
+  /** How far (radians) the AI (Fighter 0) faces from Fighter 2, in `st`. */
+  const offFoe = (st: SimState) => {
+    const [me, , foe] = st.fighters;
+    const bearing = Math.atan2(foe!.position.x - me!.position.x, foe!.position.z - me!.position.z);
+    return Math.abs(Math.atan2(Math.sin(me!.facing - bearing), Math.cos(me!.facing - bearing)));
+  };
+  /**
+   * The AI (Fighter 0) faces a still foe (Fighter 1) 4 m ahead; a second still foe (Fighter 2) stands `behind` m straight behind it, nearer by more
+   * than SWITCH_MARGIN. Returns the run's states.
+   */
+  const sneaked = (difficulty: AiDifficulty, behind: number) => {
+    const placements = [
+      { position: { x: 0, z: 0 }, facing: 0 },
+      { position: { x: 0, z: 4 }, facing: Math.PI },
+      { position: { x: 0, z: -behind }, facing: 0 },
+    ];
+    const initial = createInitialState(passive, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon], [0, 1, 1]);
+    const run = runControllers(passive, initial, [createAiController(passive, difficulty), scriptedController(wait(1)), scriptedController(wait(1))], 120);
+    return run.states;
+  };
+
+  it('a foe behind it, out of its sight and beyond hearing, it does not turn to, though nearer than its focus', () => {
+    expect(sneaked(expert, 1.6).every((st) => offFoe(st) > Math.PI / 2)).toBe(true);
+    // At Hard (no `humanMistakes`) it sees all round, as before: it turns to the nearer one.
+    expect(offFoe(sneaked(hard, 1.6).at(-1)!)).toBeLessThan(Math.PI / 4);
+  });
+
+  it('one within hearing (HEAR_RANGE) behind it, it turns to', () => {
+    expect(offFoe(sneaked(expert, 1).at(-1)!)).toBeLessThan(Math.PI / 4);
+  });
+
+  it('hit from behind by one it cannot see, it turns to look at the hitter', () => {
+    const placements = [
+      { position: { x: 0, z: 0 }, facing: 0 },
+      { position: { x: 0, z: 1.1 }, facing: Math.PI },
+      { position: { x: 0, z: -1.3 }, facing: 0 },
+    ];
+    const initial = createInitialState(passive, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon], [0, 1, 1]);
+    const run = runControllers(passive, initial, [createAiController(passive, { ...expert, caution: 1 }), scriptedController(wait(1)), scriptedController([...wait(2), ...attack('Overhead')])], 200);
+    const hit = run.events.find((e) => e.type === 'Hit' && e.defender === 0 && e.attacker === 2);
+    expect(hit).toBeDefined();
+    // It saw nothing coming: it faced its foe ahead until the Hit, and the hitter after.
+    expect(run.states.slice(0, hit!.tick).every((st) => offFoe(st) > Math.PI / 2)).toBe(true);
+    expect(offFoe(run.states.at(-1)!)).toBeLessThan(Math.PI / 4);
+  });
+});
+
 describe('AI Controller: Feints', () => {
   /** The AI's own Attack Feints (Attack into another Direction) against an opponent who never attacks. */
   function aiFeints(feintRate: number) {

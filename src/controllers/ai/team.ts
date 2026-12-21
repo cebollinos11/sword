@@ -48,6 +48,15 @@ const AGGRO_TICKS = secondsToTicks(3);
 /** It leaves its focus for another enemy only once that one is this much (m) nearer. */
 const SWITCH_MARGIN = 1.5;
 
+/**
+ * With `humanMistakes`, an enemy outside its sight (`inSight`) it still knows of within this much (m, flat): it hears and feels one
+ * that close. Farther, one it does not see it does not take as a new focus.
+ */
+const HEAR_RANGE = 1.2;
+
+/** Hurt with no enemy it sees to blame, it looks for the hitter this much (m) beyond the hitter's own reach (`swingReach`, `ai.kickRange`): it moved since. */
+const HITTER_MARGIN = 0.5;
+
 const FREE: Turn = Object.freeze({ wait: false, line: false, back: false });
 
 /**
@@ -99,23 +108,34 @@ let spreadFar = new Float64Array(16);
 
 /** Once a Tick: notice being hit, and pick its tactic (and circling side) as the old one runs out. */
 /**
- * The enemy it fights (`enemies` nearest first, never empty): one it sees (`inSight`) swing or Kick at it from within `reach`
+ * The enemy it fights (`all` its enemies, nearest first, never empty): one it sees (`inSight`) swing or Kick at it from within `reach`
  * becomes its focus for AGGRO_TICKS (the nearest such, if several); else it keeps its focus while that enemy is
  * standing and no other is SWITCH_MARGIN nearer, and otherwise takes its nearest. With `allies` and more than one
  * enemy, it rolls as it picks a new one (`teamwork`) to spread out: it takes the enemy its allies leave free
  * (`spreadPick`) instead of the nearest, and keeps it while none is SWITCH_MARGIN nearer than that one. Before that, it rolls
  * to gang up (`gangUp`): it takes the enemy most of its allies fight (`gangPick`) and follows the pack from then on, even
  * while another enemy swings at it.
+ *
+ * With `humanMistakes` it knows only what it sees (`known`): an enemy outside its sight, beyond HEAR_RANGE, it takes as no new
+ * focus and never switches to (its focus it keeps tracking wherever it goes). But hurt with no enemy it sees to blame, it turns to
+ * look: the hitter it guesses (`unseenHitter`) becomes its focus for AGGRO_TICKS, before `think` rolls to Disengage, so it backs
+ * away from that one, not into it.
  */
-export function chooseFocus(ctx: AiContext, state: SimState, self: FighterState, fighter: number, enemies: readonly Enemy[], reach: number, allies: readonly Ally[]): Enemy {
+export function chooseFocus(ctx: AiContext, state: SimState, self: FighterState, fighter: number, all: readonly Enemy[], reach: number, allies: readonly Ally[]): Enemy {
   const tick = state.tick;
   const spread = ctx.memory.focus?.spread ?? false;
-  const attacker = enemies.find(({ o, flat, near }) => near && flat <= reach && (isThreat(o.action) || isKickThreat(o.action)) && aimedAt(o, self) && inSight(ctx, self, o));
+  const attacker = all.find(({ o, flat, near }) => near && flat <= reach && (isThreat(o.action) || isKickThreat(o.action)) && aimedAt(o, self) && inSight(ctx, self, o));
   // Ganging up, it stays on the pack's enemy (it still defends against any Attack that can reach it: `planDefence`).
   if (attacker && !ctx.memory.focus?.gang) {
     ctx.memory.focus = { fighter: attacker.i, until: tick + AGGRO_TICKS, spread };
     return attacker;
   }
+  const hitter = !ctx.memory.focus?.gang ? unseenHitter(ctx, self, all) : undefined;
+  if (hitter) {
+    ctx.memory.focus = { fighter: hitter.i, until: tick + AGGRO_TICKS, spread };
+    return hitter;
+  }
+  const enemies = known(ctx, self, all, ctx.memory.focus?.fighter ?? -1);
   const nearest = enemies[0]!;
   const gang = ctx.memory.focus?.gang ?? false;
   const pick = gang ? gangPick(enemies, allies, ctx.memory.focus!.fighter) : spread ? spreadPick(state, self, fighter, enemies, allies) : nearest;
@@ -137,6 +157,44 @@ export function chooseFocus(ctx: AiContext, state: SimState, self: FighterState,
   const chosen = go ? spreadPick(state, self, fighter, enemies, allies) : nearest;
   ctx.memory.focus = { fighter: chosen.i, until: -1, spread: go };
   return chosen;
+}
+
+/**
+ * The enemies it knows of (`all` in their order): with `humanMistakes`, those it sees (`inSight`), those within HEAR_RANGE and
+ * its focus (`current`); all of them if that leaves none, so it always has one to fight. Without `humanMistakes`, all.
+ */
+function known(ctx: AiContext, self: FighterState, all: readonly Enemy[], current: number): readonly Enemy[] {
+  if (ctx.skill.humanMistakes <= 0) return all;
+  const seen = all.filter((e) => e.i === current || e.flat <= HEAR_RANGE || inSight(ctx, self, e.o));
+  return seen.length > 0 ? seen : all;
+}
+
+/**
+ * With `humanMistakes`, hurt this Tick (its HP below `lastHp`, which `think` updates after this) and no enemy it sees could have
+ * done it: the enemy it guesses hit it, which it turns to. Could have done it: within its own reach (`swingReach`, or `ai.kickRange`
+ * Kicking) and HITTER_MARGIN on its level, or Throwing with its facing on it (`aimedAt`). Of those it does not see, the nearest
+ * swinging, Kicking or Throwing, else the nearest. Undefined when it sees one acting, or sees one standing by and none it does
+ * not see is acting (its other rules answer that), or none could have done it (a fall, Lava). Draws nothing.
+ */
+function unseenHitter(ctx: AiContext, self: FighterState, all: readonly Enemy[]): Enemy | undefined {
+  if (ctx.skill.humanMistakes <= 0 || ctx.memory.lastHp < 0 || self.hp >= ctx.memory.lastHp) return undefined;
+  const acting = (o: Sighting) => o.action.kind === 'Attack' || o.action.kind === 'Kick' || o.action.kind === 'Throw';
+  const could = (e: Enemy) =>
+    (e.o.action.kind === 'Throw' && aimedAt(e.o, self)) ||
+    (e.near && e.flat <= (e.o.action.kind === 'Kick' ? ctx.tuning.ai.kickRange : swingReach(ctx, e.o)) + HITTER_MARGIN);
+  // `all` is nearest first: the nearest unseen one acting, else (with none it sees standing by to blame) the nearest unseen one.
+  let unseenActing: Enemy | undefined;
+  let unseen: Enemy | undefined;
+  let standingBy = false;
+  for (const e of all) {
+    if (!could(e)) continue;
+    if (inSight(ctx, self, e.o)) {
+      if (acting(e.o)) return undefined;
+      standingBy = true;
+    } else if (acting(e.o)) unseenActing ??= e;
+    else unseen ??= e;
+  }
+  return unseenActing ?? (standingBy ? undefined : unseen);
 }
 
 /**
