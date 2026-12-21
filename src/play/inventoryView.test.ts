@@ -66,14 +66,15 @@ describe('the inventory view', () => {
     for (const item of [w0!, w1!, whetstone!, plate!]) expect(item.icon).toContain('<svg');
   });
 
-  it("shows the Fighter's numbers: a Hit's damage, max HP, the Throwable's damage, daggers held of daggers carried, then damage taken as a factor", () => {
+  it("shows the Fighter's numbers: a Hit's damage, max HP, the Throwable's damage, daggers held of daggers carried, a kick's damage, then damage taken as a factor", () => {
     const v = { stats: characterSheet(fighter({ relics: commons('Whetstone', 'Iron Plate') }), tuning) };
     const base = tuning.weapons[W0]!.damage;
-    expect(v.stats.slice(0, 5).map(({ label, value }) => ({ label, value }))).toEqual([
+    expect(v.stats.slice(0, 6).map(({ label, value }) => ({ label, value }))).toEqual([
       { label: 'Damage', value: String(Number((base * 1.1).toFixed(1))) },
       { label: 'Max HP', value: String(Math.round(tuning.fighter.maxHp)) },
       { label: 'Throwing Daggers damage', value: String(tuning.dagger.damage) },
       { label: 'Daggers', value: `${tuning.dagger.count} / ${tuning.dagger.count}` },
+      { label: 'Kick damage', value: String(tuning.kick.knockdownDamage) },
       { label: 'Damage taken', value: '×0.9' },
     ]);
     const bare = { stats: characterSheet(fighter({ relics: [] }), tuning) };
