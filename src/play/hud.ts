@@ -342,7 +342,7 @@ export const throwablePipClass = (look: ThrowableLook): string => (look === 'dag
 
 /**
  * The in-match HUD: an HP bar per Fighter, the round score and a centre dot
- * crosshair (purely visual), nothing else (story 19): no Duel counter, and deliberately no Direction indicator
+ * crosshair (purely visual; a cross while a Throw is wound up or held), nothing else (story 19): no Duel counter, and deliberately no Direction indicator
  * (Directions are read from poses). Your team stands on the left (you first),
  * the enemy team on the right, each bar in its Fighter's colour with a short
  * label, filled to its own max HP; the score reads your team's Duels first (in a
@@ -451,6 +451,12 @@ export class Hud {
     this.devLine.className = 'hud-dev';
     this.devLine.hidden = true;
     this.crosshair.className = 'hud-crosshair';
+    // A cross of four arms around the centre, shown in place of the dot while a Throw is wound up or held (`aiming`).
+    for (const arm of ['l', 'r', 'u', 'd']) {
+      const i = document.createElement('i');
+      i.className = arm;
+      this.crosshair.append(i);
+    }
     const bars = [document.createElement('div'), document.createElement('div')];
     bars.forEach((bar, i) => (bar.className = `hud-letterbox hud-letterbox-${i}`));
     this.results.className = 'hud-results';
@@ -643,6 +649,7 @@ export class Hud {
     this.killRow?.classList.toggle('visible', held < this.daggerIcons.length);
     this.killIcons.forEach((dot, i) => dot.classList.toggle('lit', i < (mine?.throwKills ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
+    this.crosshair.classList.toggle('aiming', mine?.action.kind === 'Throw' && mine.action.phase === 'Wind-up');
     this.updatePoise(match, me);
     const tuning = this.matchTuning ?? this.tuning;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
