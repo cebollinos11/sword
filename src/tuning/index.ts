@@ -57,7 +57,7 @@ export { allFootingClips, footingOf, type Footing, type FootingTuning } from './
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
 export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SCALED_LIMITS, SPARSE_MODS } from './relics';
-export { atLeast, carriedGrade, combinedGrade, damageMultiplier, DROP_MAX_GRADE, effectMultiplier, enchantCap, failChance, gradeAt, isGrade, MAX_WIRE_GRADE, parseGrade, raiseDropGrade, type FailCurve, type Grade, type GradeTuning } from './grade';
+export { atLeast, carriedGrade, combinedGrade, damageMultiplier, dropBase, dropBonusRow, effectMultiplier, enchantCap, failChance, gradeAt, isGrade, MAX_WIRE_GRADE, parseGrade, pastTable, type DropTuning, type FailCurve, type Grade, type GradeTuning } from './grade';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
 export type { UpgradeSlot, UpgradesTuning, UpgradeTuning, XpRank, XpTuning } from './upgrades';
@@ -1514,8 +1514,9 @@ export function parseTuningData(raw: unknown): TuningData {
     throwables: throwableList,
   });
   // The Dungeon is parsed before the Delver, so the Grade's per-tier tables are checked against the tier count here.
-  const { odds, carried } = dungeon.loot.grade;
-  if (odds.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.odds must have ${delver.tiers} rows (one per delver tier), got ${odds.length}`);
+  const { drop, carried } = dungeon.loot.grade;
+  if (drop.base.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.drop.base must have ${delver.tiers} Grades (one per delver tier), got ${drop.base.length}`);
+  if (drop.bonus.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.drop.bonus must have ${delver.tiers} rows (one per delver tier), got ${drop.bonus.length}`);
   if (carried.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.carried must have ${delver.tiers} Grades (one per delver tier), got ${carried.length}`);
 
   return {

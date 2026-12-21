@@ -73,7 +73,8 @@ describe('warbandLoot', () => {
     const boss = three.crowd.warbands!.rank.indexOf(BOSS);
     expect(boss).toBeGreaterThanOrEqual(0);
     const bossLoot = warbandLoot(three.t, three.crowd, boss, SEED, 3);
-    expect(bossLoot[0]).toEqual({ kind: 'relic', item: { name: (() => { const b = three.t.delver.warbands[2]!.boss!; return three.t.delver.troops[b.prefab]!.variants[b.variant]!.relics[0]!; })(), grade: 3 } });
+    // A tier 3 Boss's carried Relic drops at tier 3's Grade + bossCarriedStep, with no cap (docs/plans/item-grades.md, Stage 4): Grade 4.
+    expect(bossLoot[0]).toEqual({ kind: 'relic', item: { name: (() => { const b = three.t.delver.warbands[2]!.boss!; return three.t.delver.troops[b.prefab]!.variants[b.variant]!.relics[0]!; })(), grade: 4 } });
     expect(bossLoot).toHaveLength(1 + drops.Boss);
     // The Boss of tier 1 drops its Relic only if it wears one, then its picks.
     const first = floor(1);

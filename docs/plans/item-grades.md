@@ -1,6 +1,6 @@
 # Item Grades: open-ended item power (replaces the three Rarities)
 
-Status: Stages 1 (Grade in place of Rarity, same behaviour), 2 (unbounded scaling) and 3 (sockets) done; Stages 4 to 6 not started. Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
+Status: Stages 1 (Grade in place of Rarity, same behaviour), 2 (unbounded scaling), 3 (sockets) and 4 (drops) done; Stages 5 and 6 not started. Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
 
 ## Why
 
@@ -14,7 +14,7 @@ Every Weapon, Relic and Throwable (Throwables follow exactly the Weapons' Grade 
 the UI shows the number as "+N" after the name (e.g. "Longsword +7", and a "+7" badge on the icon; Grade 1 shows no suffix, as a Common item
 shows no word today). Power grows **linearly** with Grade. Two Items **of the same name, at any Grades**,
 combine into one at **the higher Grade + 1**. The chance that a combine fails (and loses both) **rises linearly with the target Grade, up to a cap**. A Weapon
-holds **one Relic per Grade**. A Relic set in a Weapon can be raised **in its socket**. Drops come at a **base Grade by depth plus a small roll**. Colour walks a
+holds **one Relic per Grade**. A Relic set in a Weapon can be raised **in its socket**. Drops come at a **base Grade by depth plus a weighted bonus**, climbing past the tier table. Colour walks a
 **ramp** by Grade, and glow strength grows with it, within limits.
 
 ## Glossary
@@ -74,23 +74,35 @@ additive effects (`v·m`) and counts (`round(v·m)`) stay linear. Decide per eff
 
 ### Drops
 
-Replace the `odds` rows (three weights per tier) with a base Grade and a roll per tier:
+Replace the `odds` rows (three weights per tier, Grades 1 to 3 only) with a base Grade and a bonus roll per tier:
 
 ```jsonc
 "drop": {
-  "base":  [1, 2, 3],          // per Dungeon tier (the last reused past the end, so deeper/endless Runs keep climbing:
-  "perTierPast": 1,            //   past the table, base grows by perTierPast per extra tier)
-  "bonus": [70, 22, 8]          // weights of +0, +1, +2 on top of base
+  "base":  [1, 1, 1],          // per Dungeon tier: the lowest Grade a plain drop rolls to
+  "perTierPast": 1,            // past the table, base grows by perTierPast per extra tier (deeper/endless Runs keep climbing)
+  "bonus": [[80, 18, 2], [60, 32, 8], [40, 45, 15]]   // per tier: weights of +0, +1, +2, … on top of base (any length; the last row reused past the table)
 },
-"eliteTierStep": 1,             // as today: an Elite rolls as one tier deeper
-"bossMinBonus": 1,              // a Boss drop is at least base + 1  (replaces bossMin: "Rare")
+"eliteTierStep": 1,             // as before: an Elite rolls as one tier deeper (past the table by the rule above, not clamped)
+"bossMinBonus": 1,              // a Boss drop is at least base + 1  (replaces bossMin)
 "pedestalMinBonus": 1,          // a Treasure pedestal likewise (replaces pedestalMin)
-"carried": [1, 2, 3],           // Grade of the Relic an Elite carries, per tier (same extension rule)
-"bossCarriedStep": 1,           // as today
-"enchanted": [0, 5, 12]         // as today: chance a dropped Weapon comes with one Relic (at the drop's own roll)
+"carried": [1, 2, 3],           // Grade of the Relic an Elite carries, per tier (past the table + perTierPast a tier)
+"bossCarriedStep": 1,           // a Boss's carried Relic is this much higher, with no cap
+"enchanted": [0, 5, 12]         // as before: chance a dropped Weapon comes with one Relic (at the drop's own roll)
 ```
 
-Check against today's odds (tier 1 is 80/18/2 Common/Rare/Legendary): base 1 with bonus 70/22/8 is close to it. Tune both rows together in the AI check.
+A drop's Grade is `base(tier) + bonus`, the bonus one `runPick` draw (salt 73, as before) walked along the tier's bonus row; an Elite's tier is
+`tier + eliteTierStep`; a Boss's is at least `base(tier) + bossMinBonus`, a pedestal's `base(tier) + pedestalMinBonus`; there is no upper bound.
+
+**Why a bonus row per tier, with base [1, 1, 1].** The plan first proposed one bonus row (`[70, 22, 8]`) over `base [1, 2, 3]`. That moves tiers 1 to 3 a
+long way from the old odds (80/18/2, 60/32/8, 40/45/15 over Grades 1/2/3, mean Grade 1.22, 1.48 and 1.75): tier 1 would be 70/22/8 (mean 1.38), tier 2
+never Grade 1 (mean 2.38), tier 3 never below Grade 3 (mean 3.38). Base [1, 1, 2] with one wide row cannot give tier 2 a different split from tier 1, and
+a fractional base needs a second draw or a rounding rule. A bonus row **per tier** (the last reused past the table) keeps one draw and reproduces tiers 1
+to 3 **exactly**: with `base [1, 1, 1]` the rows are the old odds rows, so every plain, Boss and pedestal drop on tiers 1 to 3 rolls the same Grade as
+before for the same seed. Past the table the base climbs and the last row stays, so a drop keeps getting better indefinitely.
+
+The tradeoff: the first tier past the table jumps a whole Grade (tier 3 mean 1.75, tier 4 mean 2.75, then +1 a tier), steeper than the +0.26 a tier inside
+it. With three tiers (`delver.tiers` 3; `tierOf` never goes past it) only an Elite on tier 3 reaches tier 4 today. A Dungeon with more tiers gets its
+own rows (each table is `delver.tiers` long), so the jump only applies past the last one; Stage 6 tunes `perTierPast` and the rows.
 
 ### Visuals (render only, from the simulated inventory, as today)
 
@@ -106,7 +118,7 @@ Check against today's odds (tier 1 is 80/18/2 Common/Rare/Legendary): base 1 wit
 
 | Area | Today | Change |
 |---|---|---|
-| `src/tuning/rarity.ts` | `RARITIES`, `Rarity`, `risingTable`, `oddsRow`, `enchantCap`, `raiseRarity`, `atLeast`, `carriedRarity` | Becomes `grade.ts`: `Grade = number`, `effectMultiplier(g)`, `damageMultiplier(g)`, `combineFail(g)`, `enchantFail(g)`, `enchantCap(g)`, `dropGrade(tier, roll)`, `carriedGrade`. Validators for the new keys. |
+| `src/tuning/rarity.ts` | `RARITIES`, `Rarity`, `risingTable`, `oddsRow`, `enchantCap`, `raiseRarity`, `atLeast`, `carriedRarity` | Becomes `grade.ts`: `Grade = number`, `effectMultiplier(g)`, `damageMultiplier(g)`, `combineFail(g)`, `enchantFail(g)`, `enchantCap(g)`, `dropBase(tier)`, `dropBonusRow(tier)`, `carriedGrade`. Validators for the new keys. |
 | `data/dungeon.json` `loot.rarity` | three-name tables | `loot.grade` as above |
 | `src/sim/mods.ts` `scaleEffects` | linear in `m` for everything | geometric for "good low" effects (see above) |
 | `src/sim/inventory.ts` `combineItems` | identical name + Rarity, not Legendary | same name, any Grade, `max+1`; socket raising; overflow to bag/floor |
@@ -177,7 +189,24 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
      verb `Raise` with the Relic's Grade made, or a merge's `bagged`/`dropped`; `combineNote` is the line under the button: "17% chance the Weapon and
      all its Relics are lost" (shown in red), "… · To bag: Thief's Goggles · Rare · To floor: Whetstone".
    - No AI or bot sends `combine` (only the inventory screen does), so nothing there changed.
-4. **Drops.** Base + roll by tier, extending past the table; boss/pedestal/elite/carried rules.
+4. **Drops.** Base + roll by tier, extending past the table; boss/pedestal/elite/carried rules. **Done.** Notes:
+   - Data shape: see "Drops" (`drop.base` [1, 1, 1], `drop.perTierPast` 1, `drop.bonus` the old odds rows, `bossMinBonus` and `pedestalMinBonus` 1),
+     and why a bonus row per tier rather than one row. `drop.base`, `drop.bonus` and `carried` must each be `delver.tiers` long, as the odds rows and
+     `carried` were (`parseTuningData`); a bonus row is any length from 1, whole weights >= 0, not all 0. `odds`, `bossMin` and `pedestalMin` are
+     refused with a pointer here.
+   - `grade.ts`: `DROP_MAX_GRADE` and `raiseDropGrade` are gone (a carried Grade is plain addition); `pastTable` (a per-tier Grade table, + `perTierPast`
+     a tier past its end), `dropBase`, `dropBonusRow` and `carriedGrade` (no cap) are new or rewritten. `rollGrade` (`src/sim/pickups.ts`) makes the
+     same single draw with the same salt and the same sum (each bonus row sums as its odds row did), so only the mapping from roll to Grade moved.
+   - Shares over 60000 draws per source (`src/sim/gradeDrops.measure.test.ts`, `MEASURE_GRADES=1`), before → after: tiers 1 to 3, every Fight, Boss and
+     pedestal drop **unchanged** (tier 1 Fight 80/18/2, tier 2 60/32/8, tier 3 40/45/15; Boss and pedestal 98/2, 92/8, 85/15 over Grades 2/3); an Elite
+     on tiers 1 and 2 unchanged (the next tier's row); an Elite on **tier 3** now rolls as tier 4: Grades 2/3/4 at 40/45/15 (mean 2.75, was 1.75).
+     Past the table (only reachable by an Elite today): tier 4 Fight 2/3/4 at 40/45/15, tier 5 3/4/5, tier 6 4/5/6; Boss and pedestal one above base
+     (tier 4 Grades 3/4 at 85/15). Carried Relics: tier 1 to 3 Elites 1/2/3 as before; a **tier 3 Boss's is Grade 4** (was capped at 3).
+   - Enchanted drops: unchanged. The one Relic always fits (`enchantCap(g) = g` >= 1), and it rolls as a drop of the same source, so as good as a Relic
+     found beside the Weapon, whatever the Weapon's Grade; a test checks both at every tier and rank.
+   - Pinned rolls (`src/sim/gradeRolls.test.ts`, now written as digits): every one kept but tier 3's Elite, now one Grade higher each. The tier 3 Boss's
+     carried Relic in `delverLoot.test.ts` and `gradeRolls.test.ts` is Grade 4. `PROTOCOL_VERSION` 60, `DELVER_VERSION` 33 (the loot picks changed).
+   - The AI check (`npm run ai-walk`) walks Floors and never reads a drop's Grade, so it was not rerun.
 5. **Visuals.** Colour ramp, clamped intensity, Grade badges, CSS custom property.
 6. **Tuning pass.** AI check and soak tests over a long Run; adjust the step values, the fail curves and the drop rows.
 

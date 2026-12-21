@@ -36,7 +36,7 @@ export function lootSlot(source: 0 | 1, index: number, k: number): number {
 
 /**
  * What Warband q drops (for the whole party) when it is wiped: the Relic it carried first (an elite template's first, or the Boss Troop's first, when it has
- * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Grade odds), each avoiding the items so far. The carried Relic drops at its tier's Grade (`carriedGrade`; a Boss's one step higher). `tuning` is the
+ * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Grade roll), each avoiding the items so far. The carried Relic drops at its tier's Grade (`carriedGrade`; a Boss's one step higher). `tuning` is the
  * Floor's own (`arenaTuning`), so the tier's templates are `tuning.delver.warbands[tierOf - 1]`. Pure.
  */
 export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, seed: number, floor: number): Dropped[] {
@@ -220,7 +220,7 @@ export const CACHE_INDEX = 256;
  * The pedestals a Floor's Treasure Halls hold from its start: Halls in `plan.markers.pedestals` order (three markers each, the Hall's ordinal t), each
  * `loot.pedestals` items for the whole party, the k-th on the Hall's marker k mod 3 (`lootSlot` 1), shared (`owner` null), in one `group` per Hall: the id
  * of its first pickup. Each is taken on its own: taking one leaves the rest. Then (docs/plans/delver.md, "Dead ends") one item on each cache's marker, in
- * `plan.markers.caches` order (cache c's `lootSlot(1, CACHE_INDEX + c, 0)`, at a plain Warband's Grade odds), shared, `cache` true. None when no Player is present (all away). Pure.
+ * `plan.markers.caches` order (cache c's `lootSlot(1, CACHE_INDEX + c, 0)`, at a plain Warband's Grade roll), shared, `cache` true. None when no Player is present (all away). Pure.
  */
 export function treasurePickups(tuning: TuningData, config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>, plan: FloorPlan, seed: number, floor: number, away?: readonly number[]): Pickup[] {
   const pickups: Pickup[] = [];

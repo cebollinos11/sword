@@ -47,24 +47,33 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     expect(() => with_({ enchantFailBase: 0.5 })).toThrow(/enchantFailBase must be a whole number/);
   });
 
-  it('parses grade.odds, the steps, the minimums and carried, and refuses each bad one', () => {
+  it('parses grade.drop, the steps, the minimum bonuses and carried, and refuses each bad one', () => {
     const r = tuning.dungeon.loot.grade;
-    expect([r.odds, r.eliteTierStep, r.bossMin, r.pedestalMin, r.carried, r.bossCarriedStep]).toEqual([[[80, 18, 2], [60, 32, 8], [40, 45, 15]], 1, 2, 2, [1, 2, 3], 1]);
+    expect([r.drop, r.eliteTierStep, r.bossMinBonus, r.pedestalMinBonus, r.carried, r.bossCarriedStep]).toEqual([{ base: [1, 1, 1], perTierPast: 1, bonus: [[80, 18, 2], [60, 32, 8], [40, 45, 15]] }, 1, 1, 1, [1, 2, 3], 1]);
     const with_ = (patch: object) => {
       const d = raw() as unknown as { loot: Record<string, unknown> };
       return parse({ ...d, loot: { ...d.loot, grade: { ...r, ...patch } } }).loot.grade;
     };
-    expect(with_({ odds: [[0, 0, 1]], eliteTierStep: 0, bossMin: 3, carried: [3], bossCarriedStep: 0 })).toMatchObject({ odds: [[0, 0, 1]], eliteTierStep: 0, bossMin: 3 });
-    expect(() => with_({ odds: [[80, -1, 2]] })).toThrow(/odds\[0\]\[1\] must be a whole number, 0 or more/);
-    expect(() => with_({ odds: [[0, 0, 0]] })).toThrow(/odds\[0\] must have a weight above 0/);
-    expect(() => with_({ odds: [[80, 1.5, 2]] })).toThrow(/odds\[0\]\[1\] must be a whole number/);
-    expect(() => with_({ odds: [[80, 20]] })).toThrow(/odds\[0\] must be 3 weights/);
-    expect(() => with_({ odds: undefined })).toThrow(/grade\.odds must be an array/);
-    expect(() => with_({ bossMin: 'Rare' })).toThrow(/bossMin must be a drop's Grade, a whole number from 1 to 3/);
-    expect(() => with_({ bossMin: 4 })).toThrow(/bossMin must be a drop's Grade/);
-    expect(() => with_({ bossMin: 0 })).toThrow(/bossMin must be a drop's Grade/);
-    expect(() => with_({ carried: [1, 4] })).toThrow(/carried\[1\] must be a drop's Grade/);
-    expect(() => with_({ pedestalMin: undefined })).toThrow(/pedestalMin/);
+    const drop = (patch: object) => with_({ drop: { ...r.drop, ...patch } });
+    expect(with_({ drop: { base: [1, 2, 3], perTierPast: 0, bonus: [[70, 22, 8]] }, eliteTierStep: 0, bossMinBonus: 0, pedestalMinBonus: 3, carried: [7], bossCarriedStep: 0 })).toMatchObject({ drop: { base: [1, 2, 3], perTierPast: 0, bonus: [[70, 22, 8]] }, eliteTierStep: 0, bossMinBonus: 0, pedestalMinBonus: 3, carried: [7] });
+    // A bonus row of any length, from one weight.
+    expect(drop({ bonus: [[1], [0, 0, 0, 0, 0, 1]] }).drop.bonus).toEqual([[1], [0, 0, 0, 0, 0, 1]]);
+    expect(() => drop({ bonus: [[80, -1, 2]] })).toThrow(/drop\.bonus\[0\]\[1\] must be a whole number, 0 or more/);
+    expect(() => drop({ bonus: [[0, 0, 0]] })).toThrow(/drop\.bonus\[0\] must have a weight above 0/);
+    expect(() => drop({ bonus: [[80, 1.5, 2]] })).toThrow(/drop\.bonus\[0\]\[1\] must be a whole number/);
+    expect(() => drop({ bonus: [[]] })).toThrow(/drop\.bonus\[0\] must hold at least one weight/);
+    expect(() => drop({ bonus: [] })).toThrow(/drop\.bonus must hold at least one row/);
+    expect(() => drop({ bonus: undefined })).toThrow(/drop\.bonus must be an array/);
+    expect(() => drop({ base: [1, 0] })).toThrow(/drop\.base\[1\] must be a Grade/);
+    expect(() => drop({ base: [1.5] })).toThrow(/drop\.base\[0\] must be a Grade/);
+    expect(() => drop({ base: [] })).toThrow(/drop\.base must hold at least one Grade/);
+    expect(() => drop({ perTierPast: -1 })).toThrow(/drop\.perTierPast must be a whole number, 0 or more/);
+    expect(() => drop({ perTierPast: 0.5 })).toThrow(/drop\.perTierPast must be a whole number/);
+    expect(() => with_({ drop: undefined })).toThrow(/grade\.drop/);
+    expect(() => with_({ bossMinBonus: -1 })).toThrow(/bossMinBonus must be a whole number, 0 or more/);
+    expect(() => with_({ bossMinBonus: 'Rare' })).toThrow(/bossMinBonus must be a whole number/);
+    expect(() => with_({ pedestalMinBonus: undefined })).toThrow(/pedestalMinBonus/);
+    expect(() => with_({ carried: [1, 0] })).toThrow(/carried\[1\] must be a Grade/);
     expect(() => with_({ carried: [1, 1.5] })).toThrow(/carried\[1\]/);
     expect(() => with_({ eliteTierStep: 1.5 })).toThrow(/eliteTierStep must be a whole number/);
     expect(() => with_({ eliteTierStep: -1 })).toThrow(/eliteTierStep must be a whole number/);
@@ -74,6 +83,14 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     expect(with_({ enchanted: undefined }).enchanted).toEqual([]);
   });
 
+  it('refuses the drop keys Stage 4 retired, pointing to the plan', () => {
+    const d = raw() as unknown as { loot: { grade: Record<string, unknown> } };
+    const old = (patch: object) => () => parse({ ...d, loot: { ...d.loot, grade: { ...d.loot.grade, ...patch } } });
+    expect(old({ odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]] })).toThrow(/grade\.odds is retired: .*use drop\.base and drop\.bonus \(docs\/plans\/item-grades\.md, Stage 4/);
+    expect(old({ bossMin: 2 })).toThrow(/grade\.bossMin is retired: .*use bossMinBonus \(docs\/plans\/item-grades\.md, Stage 4/);
+    expect(old({ pedestalMin: 2 })).toThrow(/grade\.pedestalMin is retired: .*use pedestalMinBonus \(docs\/plans\/item-grades\.md, Stage 4/);
+  });
+
   it('loads the repo file: the Run numbers, the inventory sizes and the loot', () => {
     const d = tuning.dungeon;
     expect([d.stairsSeconds, d.fadeSeconds, d.revive, d.restRevive, d.restHeal]).toEqual([1.5, 1, 0.25, 0.75, 1]);
@@ -81,7 +98,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     const { restRevive: _, ...old } = raw() as Record<string, unknown>;
     expect(parse(old).restRevive).toBe(0.25);
     expect(d.inventory).toEqual({ weapons: 2, relics: 3, belt: 3, bag: 8 });
-    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 2, pedestalMin: 2, carried: [1, 2, 3], bossCarriedStep: 1, combineFail: { base: 5, perGrade: 4, cap: 75 }, enchantFail: { base: 6, perGrade: 4, cap: 75 }, enchanted: [0, 5, 12] } });
+    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, drop: { base: [1, 1, 1], perTierPast: 1, bonus: [[80, 18, 2], [60, 32, 8], [40, 45, 15]] }, eliteTierStep: 1, bossMinBonus: 1, pedestalMinBonus: 1, carried: [1, 2, 3], bossCarriedStep: 1, combineFail: { base: 5, perGrade: 4, cap: 75 }, enchantFail: { base: 6, perGrade: 4, cap: 75 }, enchanted: [0, 5, 12] } });
     // Parsing its own output gives it back (the Editor reparses loaded Tuning Data).
     expect(parse(d)).toEqual(d);
     // The retired Hall graph's keys are gone.

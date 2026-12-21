@@ -199,7 +199,7 @@ Online, each Player saw a loot set of their own on the same ground, a different 
 A dead end (a Hall with one Passage, not the Entrance) could be Empty, so a detour could end in an empty room. Now every dead end holds something. These are the user's answers:
 
 - **What counts as something**: a Fight, Boss, Treasure, Prisoner, Rest or Stairs Hall, or a **cache**. Only an Empty dead end with no cache breaks the rule.
-- **The cache is new loot**: one shared item (`owner: null`, `Pickup.cache`), at a plain Warband's Rarity odds (`LootSource` rank `Fight`), from the Floor's start. It lies on a crate (the pedestals' crate prop, `cache<n>`), and no map marks it (the Floor Map's Treasure Room mark reads `group`, which a cache has none of).
+- **The cache is new loot**: one shared item (`owner: null`, `Pickup.cache`), at a plain Warband's Grade roll (`LootSource` rank `Fight`), from the Floor's start. It lies on a crate (the pedestals' crate prop, `cache<n>`), and no map marks it (the Floor Map's Treasure Room mark reads `group`, which a cache has none of).
 - **A dead end that would be Empty is a Fight guarding a cache.** The Warband stands at its post (the Hall's centre), the cache beside it.
 - **A dead end in line with the Entrance** (where the `sight` rule keeps Warbands out) stays Empty and holds a cache alone.
 - **A dead end that is a Fight anyway** holds a cache by `delver.floor.cachePercent` (35).

@@ -2,8 +2,8 @@
  * Grade as Tuning Data (`dungeon.loot.grade`, docs/plans/item-grades.md): how good a found Weapon, Relic or Throwable is, a whole number from 1 with no
  * upper bound (a Consumable and a Key are always Grade 1). Power grows linearly with it: the multiplier a Relic's or Weapon's effects scale by
  * (`scaleEffects`, `src/sim/mods.ts`) and the damage a Weapon's Grade adds to its own Hit; Grades 1 to 3 are the old Common, Rare and Legendary.
- * Combining two Items of the same name makes one at the higher Grade + 1, failing by a curve that rises with that Grade. Drops still roll Grades 1 to
- * `DROP_MAX_GRADE` by depth and source, until Stage 4 of that plan.
+ * Combining two Items of the same name makes one at the higher Grade + 1, failing by a curve that rises with that Grade. A drop rolls a base Grade by
+ * its tier plus a weighted bonus (`drop`), with no upper bound: past the tier table the base keeps climbing.
  */
 import { array, record, TuningDataError } from './validate';
 
@@ -12,13 +12,6 @@ export type Grade = number;
 
 /** The highest Grade a message may carry (docs/plans/item-grades.md, Stage 2): a sanity cap on the wire only, far above any Grade a Run reaches. */
 export const MAX_WIRE_GRADE = 999;
-
-/**
- * The highest Grade a drop rolls to, for now: the odds rows hold one weight per Grade up to it, and `bossMin`, `pedestalMin`, `carried` and a Boss's
- * carried step stay within it, so drops are as they were with three Rarities. Stage 4 of docs/plans/item-grades.md replaces the odds rows with a base by
- * depth and a roll, and drops this cap. A combine has no cap.
- */
-export const DROP_MAX_GRADE = 3;
 
 /** Whether `g` is a Grade an Item may have: a whole number from 1. */
 export const isGrade = (g: unknown): g is Grade => typeof g === 'number' && Number.isInteger(g) && g >= 1;
@@ -30,6 +23,20 @@ export interface FailCurve {
   readonly cap: number;
 }
 
+/**
+ * How a drop's Grade rolls (docs/plans/item-grades.md, "Drops"): the base Grade of its tier plus a bonus drawn by the tier's weights. Each table is per
+ * Dungeon tier (`delver.tiers` long, tier 1 first); past its end (an Elite's tier step past the last tier, say) the base grows by `perTierPast` a tier
+ * and the last bonus row is reused, so a deeper drop keeps climbing (`dropBase`, `bonusRow`).
+ */
+export interface DropTuning {
+  /** Per tier: the lowest Grade a plain drop rolls to (a Grade each). */
+  readonly base: readonly Grade[];
+  /** How much the base grows per tier past the table (whole, >= 0). */
+  readonly perTierPast: number;
+  /** Per tier: the weights (whole, >= 0, a row not all 0, any length from 1) of +0, +1, +2, … on top of the base. */
+  readonly bonus: readonly (readonly number[])[];
+}
+
 export interface GradeTuning {
   /** How much a Relic's or a Weapon's effects grow per Grade above 1 (finite, >= 0): they scale by `1 + effectStep × (g - 1)` (`effectMultiplier`). */
   readonly effectStep: number;
@@ -38,17 +45,17 @@ export interface GradeTuning {
    * `1 + damageStep × (g - 1)` (`damageMultiplier`), never a Kick's.
    */
   readonly damageStep: number;
-  /** Per tier (one row each, `delver.tiers` of them): the weights (whole, >= 0, a row not all 0) of each Grade (1 first, `DROP_MAX_GRADE` of them) a drop rolls by. */
-  readonly odds: readonly (readonly number[])[];
-  /** How many tiers deeper an Elite's drops roll (whole, >= 0): its odds row is the next tier's (the last tier's at most). */
+  /** How a drop's Grade rolls: a base by tier plus a weighted bonus. */
+  readonly drop: DropTuning;
+  /** How many tiers deeper an Elite's drops roll (whole, >= 0), past the table by its extension rule (`dropTier`). */
   readonly eliteTierStep: number;
-  /** The lowest Grade a Boss's drops roll to (at most `DROP_MAX_GRADE`). */
-  readonly bossMin: Grade;
-  /** The lowest Grade a Treasure Hall's pedestal rolls to (at most `DROP_MAX_GRADE`). */
-  readonly pedestalMin: Grade;
-  /** Per tier (`delver.tiers` of them): the Grade of the Relic an Elite carries (and drops), each at most `DROP_MAX_GRADE`. */
+  /** A Boss's drop is at least its tier's base + this (whole, >= 0). */
+  readonly bossMinBonus: number;
+  /** A Treasure Hall's pedestal is at least its tier's base + this (whole, >= 0). */
+  readonly pedestalMinBonus: number;
+  /** Per tier (`delver.tiers` of them): the Grade of the Relic an Elite carries (and drops); past the table it grows by `drop.perTierPast` a tier. */
   readonly carried: readonly Grade[];
-  /** How many Grades higher a Boss's carried Relic drops than its tier's `carried` (whole, >= 0, capped at `DROP_MAX_GRADE`). */
+  /** How many Grades higher a Boss's carried Relic drops than its tier's `carried` (whole, >= 0, no cap). */
   readonly bossCarriedStep: number;
   /**
    * The chance, in whole percent, that combining two Items of the same name fails and loses both (`combineItems`, `src/sim/inventory.ts`), by the
@@ -73,12 +80,6 @@ export function gradeAt(raw: unknown, where: string): Grade {
   return raw;
 }
 
-/** `raw` as a Grade a drop may have at `where` (for now at most `DROP_MAX_GRADE`, as the odds rows go). */
-function dropGradeAt(raw: unknown, where: string): Grade {
-  if (!isGrade(raw) || raw > DROP_MAX_GRADE) throw new TuningDataError(`${where} must be a drop's Grade, a whole number from 1 to ${DROP_MAX_GRADE}, got ${JSON.stringify(raw)}`);
-  return raw;
-}
-
 /** `raw` as a finite number >= 0 at `where`. */
 function gradeStep(raw: unknown, where: string): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) throw new TuningDataError(`${where} must be a finite number, 0 or more, got ${JSON.stringify(raw)}`);
@@ -98,10 +99,10 @@ function percent(raw: unknown, where: string): number {
   return v;
 }
 
-/** `raw` as one odds row at `where`: `DROP_MAX_GRADE` whole weights >= 0 (Grade 1 first), not all 0 (`runPick` draws from their whole sum). */
-function oddsRow(raw: unknown, where: string): number[] {
+/** `raw` as one bonus row at `where`: at least one whole weight >= 0 (+0 first), not all 0 (`runPick` draws from their whole sum). */
+function bonusRow(raw: unknown, where: string): number[] {
   const row = array(raw, where);
-  if (row.length !== DROP_MAX_GRADE) throw new TuningDataError(`${where} must be ${DROP_MAX_GRADE} weights (one per Grade, 1 first), got ${JSON.stringify(raw)}`);
+  if (row.length === 0) throw new TuningDataError(`${where} must hold at least one weight (+0 first), got []`);
   const weights = row.map((w, i) => step(w, `${where}[${i}]`));
   if (weights.every((w) => w === 0)) throw new TuningDataError(`${where} must have a weight above 0, got ${JSON.stringify(raw)}`);
   return weights;
@@ -129,6 +130,23 @@ const RETIRED: Readonly<Record<string, string>> = {
   enchantFail: 'enchantFailBase, enchantFailPerGrade and enchantFailCap',
 };
 
+/** Keys of the Grade tuning that Stage 4 of docs/plans/item-grades.md replaced, and what replaced each. */
+const RETIRED_DROPS: Readonly<Record<string, string>> = {
+  odds: 'drop.base and drop.bonus',
+  bossMin: 'bossMinBonus',
+  pedestalMin: 'pedestalMinBonus',
+};
+
+/** The drop table at `where`. */
+function parseDrop(raw: unknown, where: string): DropTuning {
+  const r = record(raw, where);
+  const base = array(r.base, `${where}.base`).map((g, i) => gradeAt(g, `${where}.base[${i}]`));
+  const bonus = array(r.bonus, `${where}.bonus`).map((row, i) => bonusRow(row, `${where}.bonus[${i}]`));
+  if (base.length === 0) throw new TuningDataError(`${where}.base must hold at least one Grade (one per tier)`);
+  if (bonus.length === 0) throw new TuningDataError(`${where}.bonus must hold at least one row (one per tier)`);
+  return { base, perTierPast: step(r.perTierPast, `${where}.perTierPast`), bonus };
+}
+
 /** Validate the raw Grade tuning at `where`. Accepts its own output. */
 export function parseGrade(raw: unknown, where: string): GradeTuning {
   const r = record(raw, where);
@@ -136,14 +154,17 @@ export function parseGrade(raw: unknown, where: string): GradeTuning {
     // A parsed fail curve (an object) under `combineFail` or `enchantFail` is this parser's own output, not the retired percentage.
     if (r[key] !== undefined && !(typeof r[key] === 'object' && r[key] !== null && !Array.isArray(r[key]))) throw new TuningDataError(`${where}.${key} is retired: Grades are unbounded, use ${now} (docs/plans/item-grades.md, Stage 2)`);
   }
+  for (const [key, now] of Object.entries(RETIRED_DROPS)) {
+    if (r[key] !== undefined) throw new TuningDataError(`${where}.${key} is retired: a drop rolls a base Grade by tier plus a bonus, use ${now} (docs/plans/item-grades.md, Stage 4, "Drops")`);
+  }
   return {
     effectStep: gradeStep(r.effectStep, `${where}.effectStep`),
     damageStep: gradeStep(r.damageStep, `${where}.damageStep`),
-    odds: array(r.odds, `${where}.odds`).map((row, i) => oddsRow(row, `${where}.odds[${i}]`)),
+    drop: parseDrop(r.drop, `${where}.drop`),
     eliteTierStep: step(r.eliteTierStep, `${where}.eliteTierStep`),
-    bossMin: dropGradeAt(r.bossMin, `${where}.bossMin`),
-    pedestalMin: dropGradeAt(r.pedestalMin, `${where}.pedestalMin`),
-    carried: array(r.carried, `${where}.carried`).map((c, i) => dropGradeAt(c, `${where}.carried[${i}]`)),
+    bossMinBonus: step(r.bossMinBonus, `${where}.bossMinBonus`),
+    pedestalMinBonus: step(r.pedestalMinBonus, `${where}.pedestalMinBonus`),
+    carried: array(r.carried, `${where}.carried`).map((c, i) => gradeAt(c, `${where}.carried[${i}]`)),
     bossCarriedStep: step(r.bossCarriedStep, `${where}.bossCarriedStep`),
     combineFail: failCurve(r, 'combineFail', { base: 'failBase', perGrade: 'failPerGrade', cap: 'failCap' }, where),
     enchantFail: failCurve(r, 'enchantFail', { base: 'enchantFailBase', perGrade: 'enchantFailPerGrade', cap: 'enchantFailCap' }, where),
@@ -166,13 +187,22 @@ export const enchantCap = (g: Grade): number => g;
 /** The Grade two Items of the same name at Grades `a` and `b` combine into: the higher one plus 1, with no cap. */
 export const combinedGrade = (a: Grade, b: Grade): Grade => Math.max(a, b) + 1;
 
-/** `g` raised `steps` Grades, for a drop: capped at `DROP_MAX_GRADE` (Stage 4 of docs/plans/item-grades.md drops the cap). */
-export const raiseDropGrade = (g: Grade, steps: number): Grade => Math.min(DROP_MAX_GRADE, g + steps);
-
 /** `g`, or `min` when `g` is below it. */
 export const atLeast = (g: Grade, min: Grade): Grade => Math.max(g, min);
 
-/** The Grade of the Relic an Elite (or, with `boss`, a Boss) of `tier` (1-based) carries and drops. */
+/** Per-tier Grade table `table` at `tier` (1-based): its entry, or past its end the last entry + `perTierPast` per tier beyond it. */
+export function pastTable(table: readonly Grade[], perTierPast: number, tier: number): Grade {
+  const last = table.length;
+  return tier <= last ? table[tier - 1]! : table[last - 1]! + perTierPast * (tier - last);
+}
+
+/** The base Grade of a plain drop at `tier` (1-based): `drop.base`, past the table growing by `drop.perTierPast` a tier. */
+export const dropBase = (grade: Pick<GradeTuning, 'drop'>, tier: number): Grade => pastTable(grade.drop.base, grade.drop.perTierPast, tier);
+
+/** The bonus weights (+0 first) of a drop at `tier` (1-based): `drop.bonus`'s row, the last past the table. */
+export const dropBonusRow = (grade: Pick<GradeTuning, 'drop'>, tier: number): readonly number[] => grade.drop.bonus[Math.min(grade.drop.bonus.length, tier) - 1]!;
+
+/** The Grade of the Relic an Elite (or, with `boss`, a Boss) of `tier` (1-based) carries and drops: `carried` (past the table by `drop.perTierPast`), a Boss's `bossCarriedStep` higher. */
 export function carriedGrade(grade: GradeTuning, tier: number, boss: boolean): Grade {
-  return raiseDropGrade(grade.carried[tier - 1]!, boss ? grade.bossCarriedStep : 0);
+  return pastTable(grade.carried, grade.drop.perTierPast, tier) + (boss ? grade.bossCarriedStep : 0);
 }

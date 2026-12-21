@@ -30,7 +30,7 @@ function goodRaw() {
       perPlayerHp: 0.5,
       depthHp: 0.1,
       inventory: { weapons: 2, relics: 3, belt: 2, bag: 8 },
-      loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, odds: [[80, 18, 2]], eliteTierStep: 1, bossMin: 2, pedestalMin: 2, carried: [1], bossCarriedStep: 1 } },
+      loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, drop: { base: [1], perTierPast: 1, bonus: [[80, 18, 2]] }, eliteTierStep: 1, bossMinBonus: 1, pedestalMinBonus: 1, carried: [1], bossCarriedStep: 1 } },
       floors: [{ rows: [2, 2, 2], weights: { Fight: 1 }, encounters: { Fight: [{ enemies: [{ difficulty: 'Normal', weapon: 'random' }] }] }, boss: { enemies: [{ difficulty: 'Normal', weapon: 'random' }] } }],
     },
     delver: { tiers: 1, floorsPerTier: 1, flowCell: 2, fireRadius: 3, descendSeconds: 4, sight: 16, sightCone: 120, sense: 3, leash: 45, forgetSeconds: 8, chaseSpeed: 1, closeIn: 4, arrive: 3, postFill: 75, patrolFill: 100, perPlayerSoldiers: 1.5, attackSlots: [4, 3, 3, 3], tierHp: [1], prefabsPerFloor: 1, skillTints: {}, troops: [{ name: 'Soldier', body: 'female', weapon: 'Sword', variants: [{ difficulty: 'Normal', hp: 50 }] }], warbands: [{ guard: [{ troops: [{ skill: 'Normal', count: 3 }], hpScale: 1 }], patrol: [{ troops: [{ skill: 'Normal', count: 3 }], hpScale: 1 }] }], floor: { cols: 2, rows: 2, rooms: 2, gaps: [20], halfSize: [4, 6], minPassage: 4, passage: 3, farPercent: 25, loops: [0, 1], rests: [1, 1], treasures: 0, emptyPercent: 30, patrols: 0, follow: 1.5, maxAttempts: 3, levels: { max: 4, min: 2, changePercent: 35, galleryPercent: 40 }, galleries: { wrapPercent: 0, uPercent: 30, stairPercent: 0 }, features: { percent: 0, weights: { split: 1, pit: 1 }, threePercent: 40, deepPercent: [25, 40, 55], daisPercent: 0 }, turnPercent: 0, great: { count: [0, 0], half: [8, 12] }, shapes: { percent: 0, weights: { L: 3, T: 2, cross: 2, ring: 2 } }, pillars: { percent: 0, weights: { colonnade: 1, grid: 1 } }, lava: { percent: [0, 0, 0], weights: { pit: 2, river: 2, trough: 3 }, twoPercent: 40 }, setPieces: { percent: [0, 0, 0], weights: { cross: 1, uphill: 1, spiral: 1, room: 0 } }, prisoners: { percent: [0, 0, 0] } } },
@@ -99,12 +99,13 @@ describe('Tuning Data', () => {
     expect(loadTuningData().relics.length).toBeGreaterThan(0);
   });
 
-  it('refuses a Grade odds or carried table whose length is not delver.tiers', () => {
+  it('refuses a Grade drop base, bonus or carried table whose length is not delver.tiers', () => {
     const good = goodRaw();
     const withGrade = (patch: object) => ({ ...good, dungeon: { ...good.dungeon, loot: { ...good.dungeon.loot, grade: { ...good.dungeon.loot.grade, ...patch } } } });
-    expect(parseTuningData(good).dungeon.loot.grade.odds).toHaveLength(1);
-    expect(() => parseTuningData(withGrade({ odds: [[80, 18, 2], [60, 32, 8]] }))).toThrow(/dungeon\.loot\.grade\.odds must have 1 rows .*got 2/);
-    expect(() => parseTuningData(withGrade({ odds: [] }))).toThrow(/grade\.odds must have 1 rows/);
+    const drop = good.dungeon.loot.grade.drop;
+    expect(parseTuningData(good).dungeon.loot.grade.drop.bonus).toHaveLength(1);
+    expect(() => parseTuningData(withGrade({ drop: { ...drop, bonus: [[80, 18, 2], [60, 32, 8]] } }))).toThrow(/dungeon\.loot\.grade\.drop\.bonus must have 1 rows .*got 2/);
+    expect(() => parseTuningData(withGrade({ drop: { ...drop, base: [1, 2] } }))).toThrow(/dungeon\.loot\.grade\.drop\.base must have 1 Grades .*got 2/);
     expect(() => parseTuningData(withGrade({ carried: [1, 2] }))).toThrow(/dungeon\.loot\.grade\.carried must have 1 Grades .*got 2/);
     expect(() => parseTuningData(withGrade({ carried: [] }))).toThrow(/grade\.carried must have 1 Grades/);
   });

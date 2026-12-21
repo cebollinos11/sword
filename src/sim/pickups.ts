@@ -5,7 +5,7 @@
  * its inventory. What each holds is a pure pick of (Run seed, Floor, slot), so every peer agrees with nothing sent. They are plain data, hashed
  * and snapshotted with the Run, and gone when the Floor changes. The AI allies never take loot: only `runPlayers`' Fighters do.
  */
-import { atLeast, type Grade, type GradeTuning, type TuningData } from '../tuning';
+import { atLeast, dropBase, dropBonusRow, type Grade, type GradeTuning, type TuningData } from '../tuning';
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
@@ -45,27 +45,30 @@ export const PICKUP_RADIUS = 0.5;
 /** `runPick` salts of a pickup's item. */
 const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, grade: 73, enchanted: 74, enchant: 75, enchantGrade: 76 } as const;
 
-/** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set its Grade odds (`rollGrade`). */
+/** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set how its Grade rolls (`rollGrade`). */
 export interface LootSource {
   readonly tier: number;
   readonly rank: 'Fight' | 'Elite' | 'Boss' | 'Pedestal';
 }
 
 /**
- * The Grade of the drop in pick slot `slot` of Floor `floor`: the odds row of the source's tier (an Elite's one tier deeper by `eliteTierStep`, the last row at most)
- * walked by one `runPick` draw (salt 73, unused by every other pick) from its whole sum, Grade 1 first, then raised to `bossMin` for a Boss or `pedestalMin`
- * for a Pedestal. Pure.
+ * The Grade of the drop in pick slot `slot` of Floor `floor` (docs/plans/item-grades.md, "Drops"): the base Grade of the source's tier (`dropBase`; an
+ * Elite's `eliteTierStep` tiers deeper, past the table by its extension rule) plus a bonus, its tier's `drop.bonus` row (the last past the table) walked
+ * by one `runPick` draw (salt 73, unused by every other pick) from its whole sum, +0 first; then a Boss's at least that base + `bossMinBonus`, a
+ * Pedestal's + `pedestalMinBonus`. No upper bound. Pure.
  */
 export function rollGrade(grade: GradeTuning, seed: number, floor: number, slot: number, source: LootSource): Grade {
-  const { odds } = grade;
-  const row = odds[Math.min(odds.length - 1, source.tier - 1 + (source.rank === 'Elite' ? grade.eliteTierStep : 0))]!;
+  const tier = source.tier + (source.rank === 'Elite' ? grade.eliteTierStep : 0);
+  const base = dropBase(grade, tier);
+  const row = dropBonusRow(grade, tier);
   let u = runPick(seed, floor, slot, SALT.grade, row.reduce((sum, w) => sum + w, 0));
-  let rolled: Grade = 1;
-  while (rolled < row.length && u >= row[rolled - 1]!) {
-    u -= row[rolled - 1]!;
-    rolled++;
+  let bonus = 0;
+  while (bonus < row.length - 1 && u >= row[bonus]!) {
+    u -= row[bonus]!;
+    bonus++;
   }
-  return source.rank === 'Boss' ? atLeast(rolled, grade.bossMin) : source.rank === 'Pedestal' ? atLeast(rolled, grade.pedestalMin) : rolled;
+  const rolled = base + bonus;
+  return source.rank === 'Boss' ? atLeast(rolled, base + grade.bossMinBonus) : source.rank === 'Pedestal' ? atLeast(rolled, base + grade.pedestalMinBonus) : rolled;
 }
 
 /** Whether the Player Fighter `player` sees (and may take) the pickup: its own and every shared one, not yet taken. The one rule presentation draws pickups by. */
@@ -115,7 +118,8 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
 /**
  * A dropped Weapon `item`, enchanted with one Relic by chance (docs/plans/delver.md, "Enchanting Weapons"): `dungeon.loot.grade.enchanted` of its source's
  * tier (the last row past them; twice that for a Boss or a Pedestal, at most 100) in whole percent, drawn by `runPick` (salt 74); the Relic picked evenly from
- * every Relic (salt 75), at a Grade rolled as a drop of the same source (`rollGrade`, on the slot moved by `SALT.enchantGrade` so it is its own draw).
+ * every Relic (salt 75), at a Grade rolled as a drop of the same source (`rollGrade`, on the slot moved by `SALT.enchantGrade` so it is its own draw), so
+ * as good as a Relic found beside it, whatever the Weapon's own Grade. One Relic always fits: a Weapon of any Grade holds at least one (`enchantCap`).
  * Unchanged when the roll misses, the table is empty or there are no Relics. Pure.
  */
 function withLootEnchant(tuning: TuningData, seed: number, floor: number, slot: number, source: LootSource, item: Item): Item {
