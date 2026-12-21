@@ -65,17 +65,19 @@ describe('the inventory view', () => {
     for (const item of [w0!, w1!, whetstone!, plate!]) expect(item.icon).toContain('<svg');
   });
 
-  it("shows the Fighter's numbers: damage and damage taken as factors, max HP, daggers held of daggers carried", () => {
+  it("shows the Fighter's numbers: a Hit's damage, max HP, damage taken as a factor, the Throwable's damage, daggers held of daggers carried", () => {
     const v = inventoryView(fighter({ relics: commons('Whetstone', 'Iron Plate') }), tuning, EXPLORING)!;
-    expect(v.numbers).toEqual([
-      { label: 'Damage', value: '×1.1' },
-      { label: 'Damage taken', value: '×0.9' },
+    const base = tuning.weapons[W0]!.damage;
+    expect(v.stats.slice(0, 5).map(({ label, value }) => ({ label, value }))).toEqual([
+      { label: 'Damage', value: String(Number((base * 1.1).toFixed(1))) },
       { label: 'Max HP', value: String(Math.round(tuning.fighter.maxHp)) },
+      { label: 'Damage taken', value: '×0.9' },
+      { label: 'Throwing Daggers damage', value: String(tuning.dagger.damage) },
       { label: 'Daggers', value: `${tuning.dagger.count} / ${tuning.dagger.count}` },
     ]);
     const bare = inventoryView(fighter({ relics: [] }), tuning, EXPLORING)!;
-    expect(bare.numbers[0]!.value).toBe('×1');
-    expect(bare.numbers[1]!.value).toBe('×1');
+    expect(bare.stats[0]!.value).toBe(String(base));
+    expect(bare.stats[2]!.value).toBe('×1');
   });
 
   it('shows the numbers the equipped Relics give: more max HP and more daggers', () => {
@@ -83,8 +85,8 @@ describe('the inventory view', () => {
     const dag = tuning.relics.find((r) => r.effects.daggers)!;
     const f = fighter({ relics: commons(hp.name, dag.name) });
     const v = inventoryView(f, tuning, EXPLORING)!;
-    expect(v.numbers[2]!.value).toBe(String(Math.round(tuning.fighter.maxHp * (1 + hp.effects.maxHp!))));
-    expect(v.numbers[3]!.value).toBe(`${f.daggers} / ${tuning.dagger.count + dag.effects.daggers!}`);
+    expect(v.stats.find((n) => n.key === 'maxHp')!.value).toBe(String(Math.round(tuning.fighter.maxHp * (1 + hp.effects.maxHp!))));
+    expect(v.stats.find((n) => n.key === 'daggers')!.value).toBe(`${f.daggers} / ${tuning.dagger.count + dag.effects.daggers!}`);
   });
 
   it('is locked while the party Descends, the Fighter has fallen, is mid-Action or is in the air', () => {
@@ -550,7 +552,7 @@ describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)'
     expect(v.throwable.ref).toEqual({ kind: 'throwable', slot: 0 });
     expect(v.throwable.item).toBeNull();
     expect(v.throwable.placeholder).toMatchObject({ name: 'Throwing Daggers' });
-    expect(v.numbers.find((n) => n.label === 'Daggers')!.value).toBe(`${tuning.dagger.count} / ${tuning.dagger.count}`);
+    expect(v.stats.find((n) => n.label === 'Daggers')!.value).toBe(`${tuning.dagger.count} / ${tuning.dagger.count}`);
   });
 
   it('shows an equipped Spear with its Rarity damage; a Fuma carried in the bag, which may be swapped in', () => {
@@ -561,7 +563,7 @@ describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)'
     expect(v.bag[0]!.item).toMatchObject({ name: FUMA, kind: 'throwable' });
     expect(v.bag[0]!.item!.lines[1]).toMatch(/cuts through everyone in its path/);
     expect(canPlace(f, tuning, EXPLORING, { from: { kind: 'bag', slot: 0 }, to: { kind: 'throwable', slot: 0 } })).toBe(true);
-    expect(v.numbers.find((n) => n.label === SPEAR)).toBeDefined();
+    expect(v.stats.find((n) => n.label === SPEAR)).toBeDefined();
   });
 
   it("labels a Throwable pickup as a Throwable, with its damage and rules", () => {

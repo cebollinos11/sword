@@ -21,6 +21,7 @@ import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, Inve
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
 import { canPlace, canStageCombine, combineLock, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import type { StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
 import { FORGE_CSS, ForgeShow, type ForgeEffects, type ForgeEnd } from './forgeShow';
@@ -127,6 +128,9 @@ ${FORGE_CSS}
 .inv-words, .inv-note { font-size: 1.1rem; opacity: 0.8; }
 .inv-note { color: #ffb060; opacity: 1; }
 .inv-numbers { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.8rem; padding-top: 0.6rem; border-top: var(--px) solid #fff3; }
+.inv-sheet-title { flex-basis: 100%; margin: 0; }
+.inv-number { border-bottom: var(--px) dotted #fff5; }
+.inv-number:hover { color: var(--gold-2); }
 .inv-number b { margin-left: 0.3rem; font-variant-numeric: tabular-nums; }
 .inv-help { margin: 0.6rem 0 0; font-size: 1.05rem; opacity: 0.6; }
 .inv-panel { overscroll-behavior: contain; touch-action: pan-y; }
@@ -183,7 +187,9 @@ export class InventoryScreen {
   private last: { readonly fighter: FighterState | undefined; readonly tuning: Parameters<typeof canPlace>[1]; readonly delver: DelverContext | undefined } | null = null;
   /** The items drawn, by slot (`refKey`), for the tooltip and the drag. */
   private items = new Map<string, ItemView>();
-  /** The item under the cursor, whose tooltip is shown. */
+  /** The character sheet's numbers drawn, by `stat:<key>`, for their tooltips (how each was reached). */
+  private stats = new Map<string, StatView>();
+  /** The item (or number) under the cursor, whose tooltip is shown. */
   private hovered: string | null = null;
   /** A press on an item that may become a drag, then the drag: its slot, its item, where the press was, and the item drawn under the cursor. */
   private press: { readonly ref: InventoryRef; readonly item: ItemView; readonly x: number; readonly y: number; ghost: HTMLElement | null } | null = null;
@@ -284,7 +290,7 @@ export class InventoryScreen {
   }
 
   /** Draw the local Player's inventory (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
-  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>, delver?: DelverContext): void {
+  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter'>, delver?: DelverContext): void {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
     // The forge holds the inventory as it was until it has shown the result.
@@ -302,11 +308,7 @@ export class InventoryScreen {
       if (!now || now.name !== this.press.item.name || now.rarity !== this.press.item.rarity) this.endDrag();
       else this.markTargets();
     }
-    if (this.hovered) {
-      const item = this.items.get(this.hovered);
-      if (item) this.fillTip(item);
-      else this.hideTip();
-    }
+    if (this.hovered && !this.showTip(this.hovered)) this.hideTip();
   }
 
   /** The title, the close control and, in a Run, the two tabs (the Upgrades one with the XP balance). */
@@ -362,6 +364,7 @@ export class InventoryScreen {
   private build(view: InventoryView | null, upgrades: UpgradesView | null): HTMLElement[] {
     const head = this.head(upgrades);
     this.items = new Map();
+    this.stats = new Map();
     if (!view) return [...head, el('p', 'inv-status', 'No inventory outside a Run')];
     const status = el('p', 'inv-status', view.lock ?? '');
     const equipped = el('div', 'inv-equipped');
@@ -379,9 +382,13 @@ export class InventoryScreen {
     const body = el('div', 'inv-body');
     body.append(equipped, carried);
     const numbers = el('div', 'inv-numbers');
-    for (const n of view.numbers) {
+    numbers.append(el('h3', 'inv-section inv-sheet-title', 'Character'));
+    for (const n of view.stats) {
       const row = el('span', 'inv-number', n.label);
       row.append(el('b', '', n.value));
+      const key = `stat:${n.key}`;
+      this.stats.set(key, n);
+      row.dataset.tip = key;
       numbers.append(row);
     }
     // An item put in a Combine slot stays in its own slot, marked.
@@ -723,11 +730,22 @@ export class InventoryScreen {
   private hover(e: MouseEvent): void {
     if (this.press?.ghost) return;
     const key = (e.target as Element).closest<HTMLElement>('[data-tip]')?.dataset.tip ?? null;
-    const item = key ? this.items.get(key) : undefined;
-    if (!key || !item) return this.hideTip();
+    if (!key || !this.showTip(key)) return this.hideTip();
     this.hovered = key;
-    this.fillTip(item);
     this.placeTip(e.clientX, e.clientY);
+  }
+
+  /** Fill the tooltip for `key` (an item's slot or a number of the sheet); false when nothing drawn has that key. */
+  private showTip(key: string): boolean {
+    const item = this.items.get(key);
+    if (item) {
+      this.fillTip(`inv-tip-name ${rarityClass(item.rarity)}`.trim(), item.label, item.lines);
+      return true;
+    }
+    const stat = this.stats.get(key);
+    if (!stat) return false;
+    this.fillTip('inv-tip-name', `${stat.label}: ${stat.value}`, stat.lines);
+    return true;
   }
 
   /** What `item` sounds like handled. */
@@ -735,9 +753,9 @@ export class InventoryScreen {
     return namedItemSound(this.last?.tuning ?? { consumables: [] }, item.kind, item.name);
   }
 
-  /** The tooltip's text: the item's name in its Rarity's colour, then what it is and does. */
-  private fillTip(item: ItemView): void {
-    this.tip.replaceChildren(el('div', `inv-tip-name ${rarityClass(item.rarity)}`.trim(), item.label), ...item.lines.map((line) => el('div', 'inv-tip-line', line)));
+  /** The tooltip's text: its title (an item's name in its Rarity's colour, or a number and its value), then its lines. */
+  private fillTip(titleClass: string, title: string, lines: readonly string[]): void {
+    this.tip.replaceChildren(el('div', titleClass, title), ...lines.map((line) => el('div', 'inv-tip-line', line)));
     this.tip.hidden = false;
   }
 
