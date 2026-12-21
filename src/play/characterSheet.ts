@@ -168,3 +168,6 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
 
   return [damage, maxHp, taken, throwDamage, throwCount, ...extras];
 }
+
+/** A cheap string that differs whenever the sheet drawn does (its names, values and tooltips), for redrawing only on change. */
+export const characterSheetKey = (sheet: readonly StatView[]): string => sheet.map((n) => `${n.label}=${n.value}=${n.lines.join('/')}`).join('|');

@@ -124,7 +124,7 @@ export const FORGE_CSS = `
 .inv-forge.made .forge-title { color: var(--forge-colour); text-shadow: 0 0 0.5rem var(--forge-colour), var(--px) var(--px) 0 #000; }
 .inv-forge.made .forge-sub { color: #fff; }
 .inv-forge.lost .forge-title { color: #b0a8c0; }
-.inv-panel.forging .inv-slot, .inv-panel.forging .inv-bin, .inv-panel.forging .inv-numbers, .inv-panel.forging .inv-section, .inv-panel.forging .inv-help, .inv-panel.forging .inv-tabs {
+.inv-panel.forging .inv-slot, .inv-panel.forging .inv-bin, .inv-panel.forging .inv-sheet, .inv-panel.forging .inv-section, .inv-panel.forging .inv-help, .inv-panel.forging .inv-tabs {
   opacity: 0.4; transition: opacity 300ms; }
 .inv-panel.forging .inv-slot.staged { opacity: 0.15; }
 .inv-panel.forge-jolt { animation: forge-jolt 380ms ease-out; }
