@@ -288,6 +288,79 @@ describe('AI Controller: an enemy it cannot see (ai.sight), and a Hit from behin
   });
 });
 
+describe('AI Controller: an Attack or a Kick at its ally (humanMistakes)', () => {
+  /** A Skilled or Expert with the human feel on but never erring, always answering a Kick, and never starting anything of its own. */
+  const tier = (name: 'Skilled' | 'Expert'): AiDifficulty => ({ ...aiDifficulty(repo, name), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, defendRate: 1, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0 });
+  /**
+   * The AI (Fighter 0) faces a still foe (Fighter 2) 1.1 m ahead; its ally (Fighter 1, still) stands at `ally`; a second foe (Fighter 3)
+   * at `at`, facing `facing` (default: the ally), swings in `direction` at once. Returns the run, the AI's Intents and whether it raised
+   * a Block during that Attack.
+   */
+  const pair = (difficulty: AiDifficulty, ally: { x: number; z: number }, at: { x: number; z: number }, track: Track, facing = Math.atan2(ally.x - at.x, ally.z - at.z), gap = 1.1) => {
+    const placements = [
+      { position: { x: 0, z: 0 }, facing: 0 },
+      { position: ally, facing: 0 },
+      { position: { x: 0, z: gap }, facing: Math.PI },
+      { position: at, facing },
+    ];
+    const initial = createInitialState(passive, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon, defaultWeapon], [0, 0, 1, 1]);
+    const ai = createAiController(passive, difficulty);
+    const intents: Intent[] = [];
+    const recording = { intent: (s: Parameters<typeof ai.intent>[0], i: number) => (intents.push(ai.intent(s, i)), intents[intents.length - 1]!) };
+    const run = runControllers(passive, initial, [recording, scriptedController(wait(1)), scriptedController(wait(1)), scriptedController(track)], 120);
+    const raised = run.states.some((st) => {
+      const a = st.fighters[3]!.action;
+      return st.fighters[0]!.action.kind === 'Block' && a.kind === 'Attack' && a.phase !== 'Recovery';
+    });
+    return { run, intents, raised };
+  };
+  const swing = (direction: Direction) => [...wait(2), ...attack(direction)];
+
+  it('does not Block an Overhead at its ally beside it; Blocks the same Overhead aimed at it', () => {
+    for (const name of ['Skilled', 'Expert'] as const) {
+      const ally = { x: 1.4, z: 0 };
+      const at = { x: 1.4, z: 1.3 };
+      expect(pair(tier(name), ally, at, swing('Overhead')).raised, `${name}: at its ally`).toBe(false);
+      expect(pair(tier(name), ally, at, swing('Overhead'), Math.atan2(-at.x, -at.z)).raised, `${name}: at it`).toBe(true);
+    }
+  });
+
+  it('Blocks a Left at its ally close beside it, whose sweep could reach it too, but not an Overhead from there', () => {
+    const ally = { x: 0.9, z: 0 };
+    const at = { x: 0.9, z: 1.1 };
+    expect(pair(tier('Expert'), ally, at, swing('Left')).raised).toBe(true);
+    expect(pair(tier('Expert'), ally, at, swing('Overhead')).raised).toBe(false);
+  });
+
+  it('at Hard (no `humanMistakes`) it Blocks the Overhead at its ally, as before', () => {
+    const hard = { ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0 };
+    expect(pair(hard, { x: 1.4, z: 0 }, { x: 1.4, z: 1.3 }, swing('Overhead')).raised).toBe(true);
+  });
+
+  it('does not freeze for a Kick at its ally: it keeps backing off its foe too close; for a Kick at it, it stands still', () => {
+    const reactionTicks = Math.round(aiDifficulty(repo, 'Expert').reactionTime * TICK_RATE);
+    const ally = { x: 0.9, z: -0.6 };
+    const at = { x: 0.9, z: 0.3 };
+    const kick = hold(1, { kick: true });
+    // Its foe 0.8 m ahead, too close: it backs off; the second foe Kicks while it does.
+    const window = (r: ReturnType<typeof pair>) => {
+      const seen = r.run.states.findIndex((s) => s.fighters[3]!.action.kind === 'Kick');
+      // Until the Kick lands (on it or its ally) or misses.
+      const live = r.run.states.findIndex((s, k) => {
+        const a = s.fighters[3]!.action;
+        return k > seen && a.kind === 'Kick' && (a.phase === 'Recovery' || a.landed);
+      });
+      expect(seen).toBeGreaterThan(0);
+      expect(live).toBeGreaterThan(seen);
+      // (Once a landed Kick pushes it back, the kicker as seen is out of reach: that is not this test.)
+      return r.intents.slice(seen + reactionTicks, live + 1);
+    };
+    const still = (i: Intent) => i.move.x === 0 && i.move.z === 0;
+    expect(window(pair(tier('Expert'), ally, at, kick, undefined, 0.8)).some((i) => !still(i))).toBe(true);
+    expect(window(pair(tier('Expert'), ally, at, kick, Math.atan2(-at.x, -at.z), 0.8)).every(still)).toBe(true);
+  });
+});
+
 describe('AI Controller: Feints', () => {
   /** The AI's own Attack Feints (Attack into another Direction) against an opponent who never attacks. */
   function aiFeints(feintRate: number) {

@@ -187,7 +187,7 @@ import { aim, footwork, idleLife, keepClear, waitAtRing } from './ai/footwork';
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
-import { answersKick, defend, dodgeThrow } from './ai/defence';
+import { answersKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
@@ -384,8 +384,9 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
 /** An enemy Attack, a thrown dagger, an enemy Whirlwind or a Kick coming at it: how it meets it, or null when none (or it lets it be). */
 function defence(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, enemies, focused, team, aimAt, threatReach } = m;
-  // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be.
-  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o));
+  // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be. Nor one at its ally (`swingsAt`):
+  // it keeps its own turn, unless the blade could sweep through it too.
+  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o) && swingsAt(ctx, self, o, flat));
   if (threat && isThreat(threat.o.action) && threat.o.attackStart !== null) {
     const feint = ctx.memory.feintPlan;
     ctx.memory.feintPlan = null;
@@ -409,7 +410,8 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
   // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
-  const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o));
+  // A Kick at its ally (`kicksAt`) it does not freeze for.
+  const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o) && kicksAt(ctx, self, o));
   if (kicker && answersKick(ctx, kicker.i)) {
     if (shieldOf(ctx, self)) {
       // With a shield: standing still does not help (a Kick knocks it down anyway), so it lowers it and backs away from the kicker.

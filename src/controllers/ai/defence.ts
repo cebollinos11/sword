@@ -4,12 +4,13 @@
  */
 import { type Action, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
+import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
-import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
+import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
-import { allyInLine, teamRoll } from './team';
+import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll } from './team';
 import { startAttack } from './attack';
 import { ballBand, readSpin, spinUnder } from './spin';
 import { raiseTicks, shieldOf } from './shield';
@@ -66,6 +67,32 @@ export function answersKick(ctx: AiContext, kicker: number): boolean {
   if (ctx.skill.defendRate >= 1) return true;
   if (ctx.memory.kickRead?.kicker !== kicker) ctx.memory.kickRead = { kicker, defend: chance(ctx, ctx.skill.defendRate) };
   return ctx.memory.kickRead.defend;
+}
+
+/**
+ * Whether the enemy Attack of `o`, `flat` (m) away, is meant for it, or its blade could plausibly reach it: aimed at it (`aimedAt`), or
+ * it stands where the blade sweeps, as `allyInLine` reasons about its own (within LINE_MARGIN beyond `o`'s reach, a Thrust's a little
+ * further, and LINE_WIDE of `o`'s facing for a Left or Right, LINE_NARROW for an Overhead or a Thrust; within CROWD, LINE_CLOSE and
+ * LINE_WIDE). It errs toward defending: a Left at the ally beside it sweeps through it too. Part of the human feel, so only with
+ * `humanMistakes` (Easy, Normal and Hard defend against any Attack in reach, as they did): a swing at its ally it lets be, and keeps its turn.
+ */
+export function swingsAt(ctx: AiContext, self: FighterState, o: Sighting, flat: number): boolean {
+  if (ctx.skill.humanMistakes <= 0 || aimedAt(o, self)) return true;
+  if (o.action.kind !== 'Attack') return false;
+  const direction = o.action.direction;
+  if (flat > swingReach(ctx, o) + (direction === 'Thrust' ? THRUST_REACH : 0) + LINE_MARGIN) return false;
+  const sweeps = direction === 'Left' || direction === 'Right';
+  const wide = flat < CROWD ? (sweeps ? LINE_CLOSE : LINE_WIDE) : sweeps ? LINE_WIDE : LINE_NARROW;
+  const off = Math.atan2(self.position.x - o.position.x, self.position.z - o.position.z) - o.facing;
+  return Math.abs(atan2Angle(off)) <= wide;
+}
+
+/**
+ * Whether the enemy Kick of `o` is meant for it (`aimedAt`): a Kick at its ally it does not freeze for. Only with `humanMistakes`
+ * (Easy, Normal and Hard stand still for any Kick in reach, as they did).
+ */
+export function kicksAt(ctx: AiContext, self: FighterState, o: Sighting): boolean {
+  return ctx.skill.humanMistakes <= 0 || aimedAt(o, self);
 }
 
 /**

@@ -16,14 +16,14 @@ const FLANKS: Readonly<Record<number, readonly number[]>> = { 2: [-70 * DEG, 70 
 
 /**
  * An ally is in its swing line within this much (m) beyond its reach, and this far (radians) either side of the line to its
- * target: a Left or Right sweeps wide, an Overhead or a Thrust cuts close along the line.
+ * target: a Left or Right sweeps wide, an Overhead or a Thrust cuts close along the line. An enemy's blade is judged the same way (`swingsAt`).
  */
-const LINE_MARGIN = 0.4;
-const LINE_WIDE = 90 * DEG;
-const LINE_NARROW = 30 * DEG;
+export const LINE_MARGIN = 0.4;
+export const LINE_WIDE = 90 * DEG;
+export const LINE_NARROW = 30 * DEG;
 
 /** ...but a Left or Right sweeps round the body: an ally within CROWD is in its line up to this far (radians) round. */
-const LINE_CLOSE = 135 * DEG;
+export const LINE_CLOSE = 135 * DEG;
 
 /**
  * Taking turns: the Duel's Ticks run in windows of TURN_TICKS, one for each of the team on a target in Fighter-index
