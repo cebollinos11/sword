@@ -9,8 +9,8 @@ import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
-import { consumableWords, enchantedName, relicWords, sightWords } from './loot';
-import { gradeWord } from '../render/gradeColours';
+import { consumableWords, relicCount, relicWords, sightWords } from './loot';
+import { gradedName } from '../render/gradeColours';
 
 /** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
 export interface ActionView {
@@ -24,12 +24,14 @@ export interface ItemView {
   readonly name: string;
   readonly grade: Grade;
   readonly kind: ItemKind;
-  /** The name for a Grade 1 item, else `"<name> · <Grade's word>"` (`gradeWord`); an enchanted Weapon's with its word ("Runed Longsword · Rare"). */
+  /** Its name and Grade, `"Longsword +7"` (plain at Grade 1), an enchanted Weapon's with its sockets used (`itemLabel`: "Longsword +7 · 3/7 Relics"). */
   readonly label: string;
-  /** The name the slot shows: `name`, an enchanted Weapon's with its word (`enchantedName`). */
+  /** The name the slot shows under the icon: `name` (the Grade is the icon's badge, the sockets its pips). */
   readonly shownName: string;
   /** How many enchantments a Weapon holds (docs/plans/delver.md, "Enchanting Weapons"), its slot's pips; 0 for any other item. */
   readonly enchants: number;
+  /** How many a Weapon may hold (`enchantCap`, one per Grade), shown with `enchants` once it holds any ("✦3/7"); 0 for any other item. */
+  readonly sockets: number;
   /** The item's icon, an inline SVG. */
   readonly icon: string;
   /** The tooltip's lines under the label: what it is (`pickupInfoLines`), then any note (why a Consumable cannot be used now, or how to use it). */
@@ -131,8 +133,12 @@ export function throwableWords(tuning: Pick<TuningData, 'dagger' | 'throwables'>
   return [`carry ${t.count}`, hit, ...(t.pierces ? ['cuts through everyone in its path'] : []), blocked].join(', ');
 }
 
-/** `name` for a Grade 1 item, else `"<name> · <Grade's word>"` (`gradeWord`). */
-const labelOf = (name: string, grade: Grade): string => (grade === 1 ? name : `${name} · ${gradeWord(grade)}`);
+/**
+ * An item's label (docs/plans/item-grades.md, "Visuals"): its name and Grade as "+N" (`gradedName`: "Longsword +7", plain at Grade 1), and a Weapon
+ * holding `enchants` Relics its sockets used of its `enchantCap` ("Longsword +7 · 3/7 Relics").
+ */
+export const itemLabel = (name: string, grade: Grade, enchants = 0): string => `${gradedName(name, grade)}${enchants > 0 ? ` · ${relicCount(enchants, enchantCap(grade))}` : ''}`;
+const labelOf = (name: string, grade: Grade): string => gradedName(name, grade);
 
 /** An enchantment's tooltip line: the Relic's name and Grade, then its effects in words, scaled by its own Grade. */
 function enchantLine(tuning: Pick<TuningData, 'relics' | 'dungeon'>, e: Item): string {
@@ -145,7 +151,7 @@ function enchantLine(tuning: Pick<TuningData, 'relics' | 'dungeon'>, e: Item): s
 export interface ItemInfo {
   /** Its kind in words: "Weapon", "Relic", "Consumable" or "Throwable". */
   readonly kind: 'Weapon' | 'Relic' | 'Consumable' | 'Throwable' | 'Key';
-  /** The name for a Grade 1 item, else `"<name> · <Grade's word>"`. */
+  /** Its label (`itemLabel`): "Longsword +7", "Longsword +7 · 3/7 Relics", plain "Longsword" at Grade 1. */
   readonly label: string;
   /** A Weapon's or a Throwable's base damage (`damage`, before its Grade); null for a Relic or Consumable. */
   readonly damage: number | null;
@@ -154,7 +160,7 @@ export interface ItemInfo {
    * while wielded). Empty when it has none.
    */
   readonly words: string;
-  /** A Weapon's enchantments, one line each (`✦ Whetstone · Rare: +15% damage`), then how many more it may take; empty for any other item. */
+  /** A Weapon's enchantments, one line each (`✦ Whetstone +2: +15% damage`), then how many more it may take; empty for any other item. */
   readonly enchants: readonly string[];
 }
 
@@ -164,8 +170,8 @@ export interface ItemInfo {
  */
 export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = []): ItemInfo {
   const grades = tuning.dungeon.loot.grade;
-  const label = labelOf(enchantedName(name, enchants.length), grade);
-  const damage = grade === 1 ? '' : `+${Math.round((damageMultiplier(grades, grade) - 1) * 100)}% damage (${gradeWord(grade)})`;
+  const label = itemLabel(name, grade, enchants.length);
+  const damage = grade === 1 ? '' : `+${Math.round((damageMultiplier(grades, grade) - 1) * 100)}% damage (+${grade})`;
   // A Key (docs/plans/keys.md): what it unlocks.
   if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, words: name === EXIT_KEY ? 'Unlocks the Stairs past a beaten Boss' : "Opens a Prisoner Hall's cage", enchants: [] };
   // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Grade damage as a Weapon's.
@@ -188,12 +194,11 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
 }
 
 /**
- * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its Grade's word when above
- * Grade 1, its kind, a Weapon's base damage), then what it does, when it does anything.
+ * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's base damage), then what it does, when it does anything.
  */
 export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = []): string[] {
   const info = itemInfo(tuning, kind, name, grade, enchants);
-  const what = [grade === 1 ? info.kind : `${gradeWord(grade)} ${info.kind}`, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
+  const what = [info.kind, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
   return [what, ...(info.words ? [info.words] : []), ...info.enchants];
 }
 
@@ -210,8 +215,7 @@ const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon',
 function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolean, notes: readonly string[]): ItemView {
   const { name, grade } = item;
   const enchants = enchantsOf(item);
-  const shownName = enchantedName(name, enchants.length);
-  return { name, grade, kind, label: labelOf(shownName, grade), shownName, enchants: enchants.length, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants), ...notes], marked };
+  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants), ...notes], marked };
 }
 
 /**
@@ -428,9 +432,9 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
     const relic = enchantsOf(result)[made.socket]!;
     return { verb: 'Raise', label: labelOf(relic.name, relic.grade), grade: relic.grade, fail, to: parts.to, ...fallback };
   }
-  if (parts) return { verb: 'Enchant', label: labelOf(enchantedName(result.name, enchantsOf(result).length), result.grade), grade: result.grade, fail, to: parts.to, ...fallback };
+  if (parts) return { verb: 'Enchant', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, fail, to: parts.to, ...fallback };
   const overflow = { ...(made.bagged ? { bagged: made.bagged } : {}), ...(made.dropped ? { dropped: made.dropped } : {}) };
-  return { verb: 'Combine', label: labelOf(enchantedName(result.name, enchantsOf(result).length), result.grade), grade: result.grade, fail, to: mainSlot(combine), ...fallback, ...overflow };
+  return { verb: 'Combine', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, fail, to: mainSlot(combine), ...fallback, ...overflow };
 }
 
 /**

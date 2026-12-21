@@ -9,11 +9,11 @@ import type { Ping } from '../net';
 import { fighterColours } from '../render/fighterView';
 import { Minimap } from '../render/minimap';
 import { pickupLabels, type PickupView } from '../render/pickupView';
-import { gradeClass, TOP_LOOK_GRADE } from '../render/gradeColours';
+import { setGrade } from './gradeLook';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
 import { itemIcon, upgradeIcon, weaponIcon } from './icons';
-import { BELT_KEY_LABELS, pickupInfoLines } from './inventoryView';
+import { BELT_KEY_LABELS, itemLabel, pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { statsText } from './statsText';
 import { ensurePlayStyles } from './styles';
@@ -547,7 +547,8 @@ export class Hud {
     const item = (svg: string, it: Item, small = false) => {
       const { grade } = it;
       const el = document.createElement('span');
-      el.className = `hud-build-item${small ? ' carried' : ''} ${gradeClass(grade)}`.trim();
+      el.className = `hud-build-item${small ? ' carried' : ''}`;
+      setGrade(el, grade);
       const icon = document.createElement('i');
       icon.innerHTML = svg;
       el.append(icon, itemName(it));
@@ -722,7 +723,8 @@ export class Hud {
     this.belt.replaceChildren(
       ...items.map((b) => {
         const slot = document.createElement('div');
-        slot.className = `hud-belt-slot ${gradeClass(b.grade)}`.trim();
+        slot.className = 'hud-belt-slot';
+        setGrade(slot, b.grade);
         slot.title = b.key ? `${b.name} (${b.key})` : b.name;
         const icon = document.createElement('i');
         icon.innerHTML = b.icon;
@@ -776,7 +778,7 @@ export class Hud {
       const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}`;
       if (slot.key !== key) {
         slot.key = key;
-        slot.name.textContent = itemName({ name: mark.text, enchants: mark.enchants });
+        slot.name.textContent = itemLabel(mark.text, mark.grade, mark.enchants?.length ?? 0);
         slot.info.replaceChildren(
           ...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants).map((line) => {
             const el = document.createElement('div');
@@ -786,7 +788,7 @@ export class Hud {
         );
       }
       tag.classList.toggle('relic', mark.kind === 'relic');
-      for (let g = 2; g <= TOP_LOOK_GRADE; g++) tag.classList.toggle(gradeClass(g), gradeClass(g) === gradeClass(mark.grade));
+      setGrade(tag, mark.grade);
       tag.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
   }

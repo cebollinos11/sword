@@ -37,10 +37,10 @@ describe('the character sheet', () => {
     const damage = stat(f, 'damage')!;
     const base = tuning.weapons[W0]!.damage;
     expect(damage.value).toBe(String(Number((base * f.mods!.damage).toFixed(1))));
-    expect(damage.lines[0]).toBe(`Enchanted ${W0}: ${base} base`);
+    expect(damage.lines[0]).toBe(`${W0}: ${base} base`);
     expect(damage.lines).toContain('Glass Cannon: +30% damage');
     expect(damage.lines).toContain('✦ Whetstone (enchantment): +10% damage');
-    expect(damage.lines.some((l) => l.startsWith(`Rare Enchanted ${W0}: +`))).toBe(true);
+    expect(damage.lines.some((l) => l.startsWith(`${W0} +2: +`))).toBe(true);
     expect(damage.lines).toContain(`Strength 1/${tuning.upgrades.upgrades[STRENGTH]!.costs.length} (Upgrade): +10% damage`);
     expect(damage.lines.some((l) => l.startsWith('Multiplied together: ×'))).toBe(true);
   });

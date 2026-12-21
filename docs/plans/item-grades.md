@@ -207,7 +207,24 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
    - Pinned rolls (`src/sim/gradeRolls.test.ts`, now written as digits): every one kept but tier 3's Elite, now one Grade higher each. The tier 3 Boss's
      carried Relic in `delverLoot.test.ts` and `gradeRolls.test.ts` is Grade 4. `PROTOCOL_VERSION` 60, `DELVER_VERSION` 33 (the loot picks changed).
    - The AI check (`npm run ai-walk`) walks Floors and never reads a drop's Grade, so it was not rerun.
-5. **Visuals.** Colour ramp, clamped intensity, Grade badges, CSS custom property.
+5. **Visuals.** Colour ramp, clamped intensity, Grade badges, CSS custom property. **Done.** Notes:
+   - Ramp (`GRADE_STOPS`, `gradeColour`, `src/render/gradeColours.ts`), mixed channel by channel between stops: G1 none, G2 `0x4a9eff` blue and G3
+     `0xff8a1f` orange (exactly the old Rare and Legendary), G5 `0xe84ad8` magenta (a pink violet, kept apart from the enchantments' cold violet
+     `0xb070ff`), G8 `0xff3348` crimson, G12 `0xffd66e` white-gold. Past G12 the hue turns `360 / GRADE_HUE_CYCLE` degrees a Grade at white-gold's
+     saturation and lightness, `GRADE_HUE_CYCLE` = 12, so G24, G36, … are white-gold again. Tested: G2 and G3 exact, a valid 0xRRGGBB for G1 to 1000,
+     the cycle repeats.
+   - Intensity, each flat at Grades 2 and 3 (as before) and growing from Grade 4 to a cap at Grade 13: the Weapon tint (`gradeTintAmount`) 0.55 + 0.025
+     a Grade, at most 0.8; the pickup glow (`gradeGlow`, `glowStrength` in `pickupMarks.ts`: the ring's scale and the light's intensity and reach)
+     ×1 + 0.06 a Grade, at most ×1.6 (light 9.6, reach 6.4 m; still `GLOW_LIGHTS` 4 lights). Enchant motes: the shed rate is 4 a second per Relic set
+     up to `MAX_MOTE_ENCHANTS` (6), each Relic's style in turn (`moteRate`; capacity sized for 6); the engraving, spiral, trail, flare and glint still
+     tell at most `MAX_DRAWN_ENCHANTS` (3) apart.
+   - Labels: "+N" after the name (`gradedName`, `itemName`: "Longsword +7", plain at Grade 1); an enchanted Weapon adds its sockets used of
+     `enchantCap` (`itemLabel`: "Longsword +7 · 3/7 Relics"); "Enchanted/Runed/Mythic" (`enchantedName`) and `gradeWord` are gone. The pickup's
+     info line no longer names the Grade ("Weapon · 22 damage"; the name carries it); Grade damage reads "(+N)". Forge and float titles are the Grade
+     made ("+4!"); the big finish still plays from Grade 3 (`BIG_FINISH_GRADE`). The character sheet lists the Grade damage as "Longsword +7".
+   - Badges and CSS (`src/play/gradeLook.ts`): `setGrade` sets the class `graded` and `--grade-colour` inline (nothing at Grade 1);
+     `gradeBadgeEl` puts a "+N" badge in the top left of an icon (inventory slots, the Combine slots, the forge's items and result). A Weapon slot's
+     pips are "✦3/7" (sockets used of cap) in the top right. The `grade-2`/`grade-3` classes and `--grade-N` tokens are gone.
 6. **Tuning pass.** AI check and soak tests over a long Run; adjust the step values, the fail curves and the drop rows.
 
 ## Decisions

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TuningData } from '../tuning';
 import { iconTexture, itemIcon } from '../play/icons';
-import { gradeColour } from './gradeColours';
+import { gradeColour, gradeGlow } from './gradeColours';
 import { CRATE_HEIGHT, ITEM_HEIGHT, PEDESTAL_HEIGHT, type PickupView } from './pickupView';
 
 const PEDESTAL_COLOR = 0x8d8a84;
@@ -35,6 +35,12 @@ const BEAM_PERIOD = 1.6;
 
 /** The colour pickup `v` glows in: a Key's `KEY_COLOUR`, else its Grade's when not Grade 1; null when it does not glow. */
 export const glowColour = (v: Pick<PickupView, 'glow' | 'key'>): number | null => (v.key ? KEY_COLOUR : v.glow === null ? null : gradeColour(v.glow));
+
+/**
+ * How big and bright pickup `v`'s glow is against a Grade 2's (`gradeGlow`: growing past Grade 3, capped): its ring's scale and its light's intensity
+ * and reach. A Key glows as a Grade 2 does; 0 when it does not glow.
+ */
+export const glowStrength = (v: Pick<PickupView, 'glow' | 'key'>): number => (v.key ? 1 : v.glow === null ? 0 : gradeGlow(v.glow));
 
 /** The fixed pool of lights the nearest glowing pickups share (never more or fewer in the scene: no shader recompiles), and each one's intensity and reach (m). */
 export const GLOW_LIGHTS = 4;
@@ -72,7 +78,8 @@ export function shineAt(t: number): number {
  * The pickups lying in a Run's Hall (docs/plans/dungeon.md, Stage 3): every item (a Weapon, a Relic, a Consumable or a Throwable) as
  * its icon on a sprite, over a small base on the bare ground, and a pedestal under each of a Treasure Hall's. The icon bobs gently
  * and shines every SHINE_PERIOD seconds, each pickup a little out of step with the others. A pickup of Grade 2 or more also glows: a
- * ring of its Grade colour on the ground, and the nearest `GLOW_LIGHTS` such pickups lit by a pooled `PointLight` each. Render only;
+ * ring of its Grade colour on the ground, and the nearest `GLOW_LIGHTS` such pickups lit by a pooled `PointLight` each, both a little bigger and
+ * brighter for a higher Grade, up to a cap (`glowStrength`). Render only;
  * the caller passes `pickupViews` and draws the shown ones, so a taken pickup is simply gone. The motion follows the frames drawn,
  * never the Simulation.
  *
@@ -116,6 +123,7 @@ export class PickupMarks {
       if (glow !== null) {
         slot.ring.visible = true;
         slot.ring.material.color.setHex(glow);
+        slot.ring.scale.setScalar(glowStrength(v));
       }
       slot.root.position.set(v.at.x, v.at.y, v.at.z);
       // A Delver Floor's pedestal is a crate prop of the map: the item stands on its top and no cylinder is drawn.
@@ -149,8 +157,9 @@ export class PickupMarks {
     this.lights.forEach((light, i) => {
       const v = glowing[i];
       const colour = v ? glowColour(v) : null;
-      light.intensity = colour === null ? 0 : GLOW_INTENSITY;
+      light.intensity = colour === null || !v ? 0 : GLOW_INTENSITY * glowStrength(v);
       if (!v || colour === null) return;
+      light.distance = GLOW_DISTANCE * glowStrength(v);
       light.color.setHex(colour);
       light.position.set(v.at.x, v.at.y + ITEM_HEIGHT, v.at.z);
     });

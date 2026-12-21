@@ -7,7 +7,7 @@ import { FLOOR_MAP_CSS } from './floorMapView';
 import { INVENTORY_CSS } from './inventoryScreen';
 import { MENU_CSS } from './menuStyles';
 import { PIXEL_CSS } from './pixelTheme';
-import { GRADE_COLOUR, gradeCss } from '../render/gradeColours';
+import { GRADE_CSS } from './gradeLook';
 import { cursor, CURSOR_CSS } from './cursors';
 
 const CSS = `
@@ -20,8 +20,6 @@ const CSS = `
 .hud-belt { position: absolute; left: max(0.6rem, env(safe-area-inset-left)); bottom: max(0.8rem, env(safe-area-inset-bottom)); display: flex; gap: 0.35rem; pointer-events: none; }
 .hud-belt[hidden] { display: none; }
 .hud-belt-slot { position: relative; width: 2.6rem; height: 2.6rem; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); border: calc(var(--px) * 2) solid #000; box-shadow: 0 0 0 var(--px) #c09c64; }
-.hud-belt-slot.grade-2 { box-shadow: 0 0 0 var(--px) var(--grade-2); }
-.hud-belt-slot.grade-3 { box-shadow: 0 0 0 var(--px) var(--grade-3); }
 .hud-belt-slot i { display: block; width: 2rem; height: 2rem; }
 .hud-belt-slot i svg { width: 100%; height: 100%; }
 .hud-belt-key { position: absolute; left: 0.1rem; top: -0.1rem; font-size: 0.95rem; line-height: 1; color: #fff; text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) calc(var(--px) * -1) 0 #000; }
@@ -174,17 +172,6 @@ const CSS = `
   .touch-throw { right: calc(var(--edge) + var(--pad) + 16px); bottom: calc(var(--base) + var(--pad) * 0.62 + 14px); }
   .touch-sheathe { right: calc(var(--edge) + var(--pad) + 16px); bottom: calc(var(--base) + var(--pad) * 1.24 + 28px); }
 }
-`;
-
-/** The Grades with a colour (every one but Grade 1), each with its `grade-<g>` class and `--grade-<g>` token. */
-const COLOURED_GRADES = GRADE_COLOUR.map((_, i) => i + 1).filter((g) => gradeCss(g) !== null);
-
-/** The Grade colours as tokens and classes, built from `gradeColours.ts` so the 3D marks and the screens share one source (after the rules they override). */
-const GRADE_CSS = `
-:root { ${COLOURED_GRADES.map((g) => `--grade-${g}: ${gradeCss(g)};`).join(' ')} }
-${COLOURED_GRADES.map((g) => `.grade-${g} { color: var(--grade-${g}); }`).join('\n')}
-${COLOURED_GRADES.map((g) => `.inv-slot.grade-${g} { border-color: var(--grade-${g}); }`).join('\n')}
-${COLOURED_GRADES.map((g) => `.hud-pickup.grade-${g} { border-color: var(--grade-${g}); }`).join('\n')}
 `;
 
 let injected = false;

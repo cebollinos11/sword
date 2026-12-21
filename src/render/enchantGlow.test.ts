@@ -1,12 +1,37 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ENCHANT_COLOUR, EnchantMotes, enchantPattern, glintAt, glintUniforms, steelGlintPatch, type Glint, enchantStyle, enchantTextures, enchantTint, motePlace, wieldedEnchants, wieldedStyles, type MoteStyle } from './enchantGlow';
+import { ENCHANT_COLOUR, EnchantMotes, MAX_DRAWN_ENCHANTS, MAX_MOTE_ENCHANTS, moteEnchants, moteRate, enchantPattern, glintAt, glintUniforms, steelGlintPatch, type Glint, enchantStyle, enchantTextures, enchantTint, motePlace, wieldedEnchants, wieldedStyles, type MoteStyle } from './enchantGlow';
 
 const TWO: readonly MoteStyle[] = ['arcane', 'arcane'];
 
 describe('the enchanted Weapon look', () => {
-  it('counts the wielded Weapon\'s enchantments, at most three, none for an enemy', () => {
+  it('sheds motes in proportion to the sockets used, as before up to three, capped at MAX_MOTE_ENCHANTS', () => {
+    expect([0, 1, 2, 3].map(moteRate)).toEqual([0, 4, 8, 12]);
+    expect(moteRate(5)).toBe(20);
+    expect(MAX_MOTE_ENCHANTS).toBeGreaterThan(MAX_DRAWN_ENCHANTS);
+    expect(moteRate(MAX_MOTE_ENCHANTS + 1)).toBe(moteRate(MAX_MOTE_ENCHANTS));
+    expect(moteRate(999)).toBe(moteRate(MAX_MOTE_ENCHANTS));
+    expect(moteEnchants(999)).toBe(MAX_MOTE_ENCHANTS);
+    expect(moteEnchants(-1)).toBe(0);
+  });
+
+  it('keeps a Weapon of many sockets within its mote capacity, shedding every style it holds', () => {
+    const styles: MoteStyle[] = Array.from({ length: 20 }, (_, k) => (['arcane', 'edge', 'ward', 'life', 'wild'] as const)[k % 5]!);
+    const motes = new EnchantMotes(0.3);
+    const capacity = motes.points.geometry.getAttribute('position').count;
+    for (let t = 0; t < 4; t += 1 / 60) {
+      const x = Math.sin(t * 6) * 0.8;
+      motes.update(styles, { x, y: 1, z: 0 }, { x: x * 2, y: 1.8, z: 0 }, t);
+    }
+    expect(motes.alive(4)).toBeGreaterThan(0);
+    expect(motes.alive(4)).toBeLessThanOrEqual(capacity);
+    const positions = motes.points.geometry.getAttribute('position').array as Float32Array;
+    expect([...positions].every(Number.isFinite)).toBe(true);
+    motes.dispose();
+  });
+
+  it('counts the wielded Weapon\'s enchantments, at most MAX_MOTE_ENCHANTS, none for an enemy', () => {
     const e = { name: 'Whetstone', grade: 1 } as const;
     const inventory = { weapons: [{ name: 'a', grade: 2, enchants: [e, e] }, { name: 'b', grade: 1 }], weapon: 0, relics: [], belt: [], bag: [] };
     expect(wieldedEnchants({ inventory })).toBe(2);

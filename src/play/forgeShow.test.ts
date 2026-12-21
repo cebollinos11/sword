@@ -14,14 +14,15 @@ const combined = (result: ItemCombinedEvent['result'], enchant?: ItemCombinedEve
 
 describe('the forge (docs/plans/delver.md, "Enchanting Weapons")', () => {
   it('names the reveal: the new Grade, an enchantment, or both lost', () => {
-    expect(forgeWords(combined({ name: 'Whetstone', grade: 2 }))).toEqual({ title: 'Rare!', sub: 'Whetstone · Rare' });
+    expect(forgeWords(combined({ name: 'Whetstone', grade: 2 }))).toEqual({ title: '+2!', sub: 'Whetstone +2' });
+    expect(forgeWords(combined({ name: 'Longsword', grade: 7, enchants: [{ name: 'Whetstone', grade: 2 }] }))).toEqual({ title: '+7!', sub: 'Longsword +7 · 1/7 Relics' });
     const sword = { name: 'Longsword', grade: 1 } as const;
     const whetstone = { name: 'Whetstone', grade: 2 } as const;
-    expect(forgeWords(combined({ ...sword, enchants: [whetstone] }, whetstone))).toEqual({ title: 'Enchanted!', sub: 'Enchanted Longsword' });
+    expect(forgeWords(combined({ ...sword, enchants: [whetstone] }, whetstone))).toEqual({ title: 'Enchanted!', sub: 'Longsword · 1/1 Relic' });
     expect(forgeWords(combined(null))).toEqual({ title: 'Shattered', sub: 'Both items are lost' });
     expect(forgeWords(combined(null, whetstone)).sub).toBe('The Weapon and the Relic are lost');
     // A socket raise (docs/plans/item-grades.md, Stage 3): the Relic as raised, or the whole Weapon lost.
-    expect(forgeWords({ ...combined({ ...sword, enchants: [{ name: 'Whetstone', grade: 3 }] }, whetstone), socket: 0 })).toEqual({ title: 'Raised!', sub: 'Whetstone · Legendary' });
+    expect(forgeWords({ ...combined({ ...sword, enchants: [{ name: 'Whetstone', grade: 3 }] }, whetstone), socket: 0 })).toEqual({ title: 'Raised!', sub: 'Whetstone +3' });
     expect(forgeWords({ ...combined(null, whetstone), socket: 0 }).sub).toBe('The Weapon and all its Relics are lost');
   });
 

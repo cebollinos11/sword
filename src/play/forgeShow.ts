@@ -9,9 +9,11 @@
  * (`.forge-title` and `.forge-sub`); `.made` or `.lost` on `.inv-forge` once it is revealed. A click on it skips to the reveal once the result is known.
  */
 import type { ItemCombinedEvent } from '../sim';
+import type { Grade } from '../tuning';
 import type { SoundCue } from '../audio';
-import { gradeCss, gradeWord, TOP_LOOK_GRADE } from '../render/gradeColours';
-import type { CombineOutcome, ItemView } from './inventoryView';
+import { gradeBadge, gradeCss } from '../render/gradeColours';
+import { gradeBadgeEl } from './gradeLook';
+import { itemLabel, type CombineOutcome, type ItemView } from './inventoryView';
 import { itemName } from './loot';
 
 /** When each beat of the forge falls (ms from the press). */
@@ -56,15 +58,17 @@ const ENCHANT_COLOUR = '#c79bff';
 /** The forge's heat while it builds: the same for every result, so it tells nothing. */
 const HEAT_COLOUR = '#ffb347';
 
-/** The reveal's words: the title ("Rare!", "Enchanted!", "Shattered") and what was made, or what was lost. */
+/** The Grade from which a made item gets the big finish (rays and a jolt): the old Legendary's. */
+export const BIG_FINISH_GRADE = 3;
+
+/** The reveal's words: the title (the made Grade, "+4!"; "Enchanted!", "Raised!", "Shattered") and what was made ("Longsword +4"), or what was lost. */
 export function forgeWords(e: ItemCombinedEvent): { readonly title: string; readonly sub: string } {
   if (!e.result) return { title: 'Shattered', sub: e.socket !== undefined ? 'The Weapon and all its Relics are lost' : e.enchant ? 'The Weapon and the Relic are lost' : 'Both items are lost' };
   if (e.socket !== undefined) {
     const relic = e.result.enchants?.[e.socket];
-    if (relic) return { title: 'Raised!', sub: relic.grade === 1 ? relic.name : `${relic.name} · ${gradeWord(relic.grade)}` };
+    if (relic) return { title: 'Raised!', sub: itemName(relic) };
   }
-  const name = e.result.grade === 1 ? itemName(e.result) : `${itemName(e.result)} · ${gradeWord(e.result.grade)}`;
-  return { title: e.enchant ? 'Enchanted!' : `${gradeWord(e.result.grade)}!`, sub: name };
+  return { title: e.enchant ? 'Enchanted!' : `${gradeBadge(e.result.grade) ?? 'Made'}!`, sub: itemLabel(e.result.name, e.result.grade, e.result.enchants?.length ?? 0) };
 }
 
 /** What the forge does outside itself: plays a sound (its strikes), and shows a result everywhere else (its sound and float). */
@@ -153,12 +157,15 @@ const el = (className: string, text?: string): HTMLElement => {
 };
 
 /** An item's icon in a box of `className`. */
-function iconBox(className: string, item: Pick<ItemView, 'icon'>): HTMLElement {
+function iconBox(className: string, item: Pick<ItemView, 'icon'>, grade: Grade = 1): HTMLElement {
   const box = el(className);
   const icon = document.createElement('span');
   icon.className = 'inv-icon';
   icon.innerHTML = item.icon;
   box.append(icon);
+  // Its Grade's "+N" badge in the corner (none at Grade 1).
+  const badge = gradeBadgeEl(grade);
+  if (badge) box.append(badge);
   return box;
 }
 
@@ -211,7 +218,7 @@ export class ForgeShow {
   ) {
     this.timing = input.reducedMotion ? FORGE_TIMING_REDUCED : FORGE_TIMING;
     const { outcome } = input;
-    this.items = input.items.map((item) => iconBox('forge-item', item));
+    this.items = input.items.map((item) => iconBox('forge-item', item, item.grade));
     this.cracks = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.cracks.setAttribute('class', 'forge-cracks');
     this.cracks.setAttribute('viewBox', '0 0 100 100');
@@ -358,10 +365,10 @@ export class ForgeShow {
     replay(this.flash, 'big');
     // The weapon enchanted, or the item a Grade higher: either way, the first's icon (a Weapon's, when enchanting).
     const shown = e.enchant ? this.input.items.find((i) => i.kind === 'weapon') ?? this.input.items[0] : this.input.items[0];
-    const result = iconBox('forge-result', shown);
+    const result = iconBox('forge-result', shown, e.result?.grade ?? 1);
     const ring = el('forge-ring');
     this.anvil.append(ring, result);
-    if (e.result && e.result.grade >= TOP_LOOK_GRADE && !e.enchant) {
+    if (e.result && e.result.grade >= BIG_FINISH_GRADE && !e.enchant) {
       this.anvil.prepend(el('forge-rays'));
       this.jolt();
     }

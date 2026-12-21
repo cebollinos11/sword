@@ -7,8 +7,8 @@
 import { enchantsOf, equippedRelics, modsOf, upgradeEffects, upgradeRank, type FighterState, type Inventory, type Item } from '../sim';
 import { scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
-import { gradeWord } from '../render/gradeColours';
-import { enchantedName, relicWords } from './loot';
+import { gradedName } from '../render/gradeColours';
+import { relicWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
 /** What the sheet reads of Tuning Data. */
@@ -29,9 +29,8 @@ export interface StatView {
   readonly lines: readonly string[];
 }
 
-const labelOf = (name: string, grade: Grade): string => (grade === 1 ? name : `${name} · ${gradeWord(grade)}`);
-/** `name` led by Grade `grade`'s word, when it has one (`Rare Longsword`). */
-const gradedName = (grade: Grade, name: string): string => [gradeWord(grade), name].filter(Boolean).join(' ');
+/** An item's name and Grade, "Whetstone +2" (plain at Grade 1). */
+const labelOf = (name: string, grade: Grade): string => gradedName(name, grade);
 const isMultiplier = (key: RelicEffect): boolean => (RELIC_MULTIPLIERS as readonly string[]).includes(key);
 /** A number for the sheet: at most one decimal. */
 const num = (n: number): string => String(Number(n.toFixed(1)));
@@ -49,13 +48,13 @@ export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weap
   const relic = (item: Item): RelicEffects => scaleEffects(tuning.relics.find((r) => r.name === item.name)?.effects ?? {}, effectMultiplier(grade, item.grade));
   const damage = (item: Item): number => damageMultiplier(grade, item.grade);
   const weapon = inv.weapons[inv.weapon]!;
-  const weaponName = enchantedName(weapon.name, enchantsOf(weapon).length);
+  const weaponName = weapon.name;
   const sources: ModSource[] = [
     ...equippedRelics(inv).map((item) => ({ label: labelOf(item.name, item.grade), effects: relic(item) })),
     { label: weaponName, effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
     ...enchantsOf(weapon).map((e) => ({ label: `✦ ${labelOf(e.name, e.grade)} (enchantment)`, effects: relic(e) })),
-    { label: gradedName(weapon.grade, weaponName), effects: damage(weapon) === 1 ? {} : { damage: damage(weapon) } },
-    ...(inv.throwable && damage(inv.throwable) !== 1 ? [{ label: gradedName(inv.throwable.grade, inv.throwable.name), effects: { daggerDamage: damage(inv.throwable) } }] : []),
+    { label: labelOf(weaponName, weapon.grade), effects: damage(weapon) === 1 ? {} : { damage: damage(weapon) } },
+    ...(inv.throwable && damage(inv.throwable) !== 1 ? [{ label: labelOf(inv.throwable.name, inv.throwable.grade), effects: { daggerDamage: damage(inv.throwable) } }] : []),
     ...tuning.upgrades.upgrades.flatMap((u, k) => {
       const rank = upgradeRank(inv, k);
       if (!u.effect || rank === 0) return [];
@@ -66,7 +65,7 @@ export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weap
   return sources.filter((s) => Object.keys(s.effects).length > 0);
 }
 
-/** The tooltip lines of every source that changes `key`, one each: `Whetstone · Rare: +15% damage`. */
+/** The tooltip lines of every source that changes `key`, one each: `Whetstone +2: +15% damage`. */
 function sourceLines(sources: readonly ModSource[], key: RelicEffect): string[] {
   return sources.flatMap((s) => (s.effects[key] === undefined ? [] : [`${s.label}: ${relicWords({ [key]: s.effects[key] })}`]));
 }
@@ -107,7 +106,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
   const none = (key: RelicEffect) => (count(key) === 0 ? ['Nothing you hold changes this'] : []);
 
   const weapon = inv.weapons[inv.weapon]!;
-  const weaponName = enchantedName(weapon.name, enchantsOf(weapon).length);
+  const weaponName = weapon.name;
   const base = weaponByName(tuning, weapon.name).damage;
   const damage: StatView = {
     key: 'damage',

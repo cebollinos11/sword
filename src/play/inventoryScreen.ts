@@ -18,8 +18,8 @@
  * until the forge has revealed it; the made item's slot is then `.fresh` for a moment.
  */
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
-import { destroyXp, type TuningData } from '../tuning';
-import { gradeClass } from '../render/gradeColours';
+import { destroyXp, type Grade, type TuningData } from '../tuning';
+import { gradeBadgeEl, setGrade } from './gradeLook';
 import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
@@ -63,14 +63,14 @@ export const INVENTORY_CSS = `
 .inv-slot .inv-icon { width: 2.4rem; height: 2.4rem; pointer-events: none; }
 .inv-slot .inv-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.05; pointer-events: none; }
 .inv-slot.placeholder .inv-icon, .inv-slot.placeholder .inv-name { opacity: 0.4; }
-.inv-slot .inv-enchants { position: absolute; top: 0.15rem; right: 0.3rem; font-size: 0.8rem; letter-spacing: 0.05rem; color: #c79bff; text-shadow: 0 0 0.3rem #9a5cff; pointer-events: none; }
+.inv-slot .inv-enchants { position: absolute; top: 0.1rem; right: 0.2rem; white-space: nowrap; font-size: 0.8rem; letter-spacing: 0.05rem; color: #c79bff; text-shadow: 0 0 0.3rem #9a5cff; pointer-events: none; }
 .inv-bins { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .inv-bin { box-sizing: border-box; flex: 1; height: 3.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; border: calc(var(--px) * 2) dashed var(--line); font-size: 1.15rem; opacity: 0.75; user-select: none; }
 .inv-bin small { font-size: 0.95rem; opacity: 0.8; }
 .inv-bin[data-bin="destroy"] { color: #ff9a8a; }
 .inv-combine { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; padding: 0.4rem; border: calc(var(--px) * 2) dashed var(--line); }
 .inv-combine .inv-plus { font-size: 1.6rem; opacity: 0.7; }
-.inv-cslot { box-sizing: border-box; flex: none; width: 3.8rem; height: 3.8rem; display: flex; align-items: center; justify-content: center; border: calc(var(--px) * 2) solid #000; background: #0d0a14; user-select: none; }
+.inv-cslot { box-sizing: border-box; position: relative; flex: none; width: 3.8rem; height: 3.8rem; display: flex; align-items: center; justify-content: center; border: calc(var(--px) * 2) solid #000; background: #0d0a14; user-select: none; }
 .inv-cslot.filled { background: var(--panel-2); ${cursor('click')} }
 .inv-cslot .inv-icon { pointer-events: none; }
 .inv-combine-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
@@ -84,13 +84,10 @@ export const INVENTORY_CSS = `
 /* The Combine slot's juice: an item put in pops, one refused shakes, a ready pair sparks and the button shimmers in the made item's colour. */
 .inv-cslot.pop .inv-icon { animation: inv-pop 260ms cubic-bezier(0.2, 1.8, 0.4, 1); }
 .inv-cslot.reject { animation: inv-reject 300ms ease-out; border-color: #ff5a3d; }
-.inv-cslot.filled.grade-2 { border-color: var(--grade-2); }
-.inv-cslot.filled.grade-3 { border-color: var(--grade-3); }
 .inv-combine.armed { border-style: solid; border-color: #8a6a2a; }
 .inv-combine.armed .inv-plus { color: #ffd56a; opacity: 1; text-shadow: 0 0 0.4rem #ffb347; animation: inv-spark 0.9s ease-in-out infinite alternate; }
 .inv-combine.armed .inv-combine-go { position: relative; overflow: hidden; background: #7a5a1a; }
-.inv-combine.armed .inv-combine-go.grade-2 { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem var(--grade-2); }
-.inv-combine.armed .inv-combine-go.grade-3 { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.5rem var(--grade-3); }
+.inv-combine.armed .inv-combine-go.graded { color: #fff; box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.45rem var(--grade-colour); }
 .inv-combine.armed .inv-combine-go.enchant { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem #c79bff; }
 .inv-combine.armed .inv-combine-go::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; pointer-events: none;
   background: linear-gradient(100deg, transparent, #fff5, transparent); animation: inv-shimmer 2.2s ease-in-out infinite; }
@@ -442,7 +439,7 @@ export class InventoryScreen {
       slot.dataset.tip = key;
       if (item) {
         slot.dataset.name = item.name;
-        if (item.grade !== 1) slot.classList.add(gradeClass(item.grade));
+        setGrade(slot, item.grade);
         // Just made in the forge: it flares in its colour.
         if (this.fresh?.key === key) {
           slot.classList.add('fresh');
@@ -451,9 +448,11 @@ export class InventoryScreen {
       }
       const icon = el('span', 'inv-icon');
       icon.innerHTML = shown.icon;
-      slot.append(icon, el('span', `inv-name ${gradeClass(shown.grade)}`.trim(), shown.shownName));
-      // An enchanted Weapon's pips, one per enchantment, past three a count, "✦7" (docs/plans/delver.md, "Enchanting Weapons").
-      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', shown.enchants > 3 ? `✦${shown.enchants}` : '✦'.repeat(shown.enchants)));
+      slot.append(icon, setGrade(el('span', 'inv-name', shown.shownName), shown.grade));
+      // Its Grade as a "+N" badge in the icon's corner (none at Grade 1), and an enchanted Weapon's sockets used of its cap, "✦3/7".
+      const badge = gradeBadgeEl(shown.grade);
+      if (badge) slot.append(badge);
+      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', `✦${shown.enchants}/${shown.sockets}`));
     }
     if (!caption) return slot;
     const cell = el('div', 'inv-cell');
@@ -659,11 +658,13 @@ export class InventoryScreen {
       if (ref && item) {
         cslot.classList.add('filled');
         if (this.popped === k) cslot.classList.add('pop');
-        if (item.grade !== 1) cslot.classList.add(gradeClass(item.grade));
+        setGrade(cslot, item.grade);
         cslot.title = `${item.label} (click to take it out)`;
         const icon = el('span', 'inv-icon');
         icon.innerHTML = item.icon;
         cslot.append(icon);
+        const badge = gradeBadgeEl(item.grade);
+        if (badge) cslot.append(badge);
       } else cslot.title = 'Drag an item here';
       return cslot;
     });
@@ -678,7 +679,8 @@ export class InventoryScreen {
     if (outcome && lock === null) {
       go.textContent = `${outcome.verb} → ${outcome.label}`;
       box.classList.add('armed');
-      go.classList.add(outcome.verb !== 'Combine' ? 'enchant' : gradeClass(outcome.grade) || 'common');
+      if (outcome.verb !== 'Combine') go.classList.add('enchant');
+      else setGrade(go, outcome.grade);
     }
     // The chance of failing and what it loses (a socket raise: the whole Weapon), the Weapon in hand's fallback, and any Relics overflowing.
     const risk = combineNote(outcome);
@@ -764,7 +766,7 @@ export class InventoryScreen {
   private showTip(key: string): boolean {
     const item = this.items.get(key);
     if (item) {
-      this.fillTip(`inv-tip-name ${gradeClass(item.grade)}`.trim(), item.label, item.lines);
+      this.fillTip('inv-tip-name', item.label, item.lines, item.grade);
       return true;
     }
     const stat = this.stats.get(key);
@@ -779,8 +781,8 @@ export class InventoryScreen {
   }
 
   /** The tooltip's text: its title (an item's name in its Grade's colour, or a number and its value), then its lines. */
-  private fillTip(titleClass: string, title: string, lines: readonly string[]): void {
-    this.tip.replaceChildren(el('div', titleClass, title), ...lines.map((line) => el('div', 'inv-tip-line', line)));
+  private fillTip(titleClass: string, title: string, lines: readonly string[], grade: Grade = 1): void {
+    this.tip.replaceChildren(setGrade(el('div', titleClass, title), grade), ...lines.map((line) => el('div', 'inv-tip-line', line)));
     this.tip.hidden = false;
   }
 
