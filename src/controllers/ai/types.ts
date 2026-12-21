@@ -290,7 +290,8 @@ export interface Focus {
 }
 
 /** A difficulty preset with every optional part filled in. */
-export type Skill = Required<AiDifficulty>;
+/** Its difficulty's settings, every optional one filled in, and how far it sees when a Quirk says (`AiQuirk.sight`; absent: `ai.sight`). */
+export type Skill = Required<AiDifficulty> & { readonly sight?: number };
 
 /** An ally (a teammate standing) as the AI sees it this Tick. */
 export interface Ally {

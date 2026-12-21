@@ -26,14 +26,15 @@ export function aiQuirk(tuning: TuningData, name: string): AiQuirk {
 }
 
 /**
- * `skill` with Quirks' `ai` parts applied, in order, after its Style (so a Quirk always wins): a number sets the setting; `{ mul?, min }`
+ * `skill` with Quirks' `ai` parts (and `sight`: the last one naming it) applied, in order, after its Style (so a Quirk always wins): a number sets the setting; `{ mul?, min }`
  * adjusts a chance as a Style entry does (`clamp(max(min, v × mul), 0, 1)`); on `jumpNav`, `{ min }` gives `max(min, jumpNav)`. With no
  * Quirk (or none with an `ai` part) it is `skill` itself.
  */
 export function quirkSkill(skill: Skill, quirks: readonly AiQuirk[]): Skill {
-  if (!quirks.some((q) => q.ai)) return skill;
+  if (!quirks.some((q) => q.ai || q.sight !== undefined)) return skill;
   const out: { -readonly [K in keyof Skill]: Skill[K] } = { ...skill };
   for (const q of quirks) {
+    if (q.sight !== undefined) out.sight = q.sight;
     if (!q.ai) continue;
     for (const k of AI_QUIRK_KEYS) {
       const entry = q.ai[k];

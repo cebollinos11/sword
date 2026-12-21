@@ -737,11 +737,14 @@ export type AiQuirkEntry = AiStyleEntry;
 
 /**
  * A Quirk (docs/plans/enemy-behaviours.md): a hard rule on top of an AI's difficulty and Style. Its `ai` part changes AI settings after
- * the Style (so a Quirk always wins); its `body` part is Mods, folded in after a Troop's Relics. Both optional.
+ * the Style (so a Quirk always wins); its `body` part is Mods, folded in after a Troop's Relics; its `sight` replaces `ai.sight` for its
+ * AI. All optional.
  */
 export interface AiQuirk {
   readonly ai?: Readonly<Partial<Record<AiQuirkKey, AiQuirkEntry>>>;
   readonly body?: RelicEffects;
+  /** How far (degrees, either side of where it faces, above 0 and at most 180) its AI sees, in place of `ai.sight` (the last Quirk naming one wins). */
+  readonly sight?: number;
 }
 
 import { DEFAULT_STYLE, QUIRK_ALIASES, quirkName } from './style';
@@ -1170,10 +1173,10 @@ function parseAi(raw: unknown): AiTuning {
   };
 }
 
-/** `ai.sight`: degrees, above 0 and at most 180. */
-function sight(ai: Record<string, unknown>): number {
-  const v = positiveNumber(ai, 'sight', 'ai');
-  if (v > 180) throw new TuningDataError('ai.sight: at most 180 (degrees either side of its facing)');
+/** A `sight` (`ai.sight`, a Quirk's): degrees, above 0 and at most 180. */
+function sight(m: Record<string, unknown>, where = 'ai'): number {
+  const v = positiveNumber(m, 'sight', where);
+  if (v > 180) throw new TuningDataError(`${where}.sight: at most 180 (degrees either side of its facing)`);
   return v;
 }
 
@@ -1191,7 +1194,7 @@ function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
       if (name === RANDOM_PICK) throw new TuningDataError(`${where}: "${RANDOM_PICK}" is not a Quirk name`);
       if (name in QUIRK_ALIASES) throw new TuningDataError(`${where}: "${name}" is an old name, now "${QUIRK_ALIASES[name]}"`);
       const m = record(q[name], where);
-      for (const k of Object.keys(m)) if (k !== 'ai' && k !== 'body') throw new TuningDataError(`${where}.${k}: a Quirk has only an ai part and a body part`);
+      for (const k of Object.keys(m)) if (k !== 'ai' && k !== 'body' && k !== 'sight') throw new TuningDataError(`${where}.${k}: a Quirk has only an ai part, a body part and a sight`);
       let ai: Partial<Record<AiQuirkKey, AiQuirkEntry>> | undefined;
       if (m.ai !== undefined) {
         const at = `${where}.ai`;
@@ -1200,7 +1203,7 @@ function parseQuirks(raw: unknown): Readonly<Record<string, AiQuirk>> {
         ai = Object.fromEntries(AI_QUIRK_KEYS.filter((k) => a[k] !== undefined).map((k) => [k, k === 'jumpNav' ? parseQuirkJumpNav(a, at) : parseQuirkChance(a, k, at)]));
       }
       const body = m.body === undefined ? undefined : parseRelicEffects(m.body, `${where}.body`);
-      const quirk: AiQuirk = { ...(ai && { ai }), ...(body && { body }) };
+      const quirk: AiQuirk = { ...(ai && { ai }), ...(body && { body }), ...(m.sight !== undefined && { sight: sight(m, where) }) };
       return [name, quirk];
     }),
   );

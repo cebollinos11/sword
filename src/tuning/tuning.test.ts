@@ -292,9 +292,10 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
-  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3) and Juggernaut (poise 5)', () => {
+  it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3), Juggernaut (poise 5) and Watchful (sight 160)', () => {
     const { quirks } = loadTuningData().ai;
-    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut']);
+    expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut', 'Watchful']);
+    expect(quirks.Watchful).toEqual({ sight: 160 });
     expect(quirks.Armored).toEqual({ body: { poise: 3 } });
     expect(quirks.Juggernaut).toEqual({ body: { poise: 5 } });
     expect(quirks.NoThrow).toEqual({ ai: { throwRate: 0, kite: 0 } });
@@ -321,6 +322,7 @@ describe('Tuning Data', () => {
     const q = parseTuningData(withQuirks({ Clumsy: { ai: { defendRate: 0.5, chamberRate: { min: 0.1 }, caution: { mul: 2, min: 0 }, jumpNav: 4 } }, Heavy: { body: { damage: 1.2, maxHp: 0.5 } }, Plain: {} })).ai.quirks;
     expect(q).toEqual({ Clumsy: { ai: { defendRate: 0.5, chamberRate: { min: 0.1 }, caution: { mul: 2, min: 0 }, jumpNav: 4 } }, Heavy: { body: { damage: 1.2, maxHp: 0.5 } }, Plain: {} });
     expect(parseTuningData(withQuirks({ Up: { ai: { jumpNav: { min: 10 } } } })).ai.quirks.Up).toEqual({ ai: { jumpNav: { min: 10 } } });
+    expect(parseTuningData(withQuirks({ Eyes: { sight: 150 } })).ai.quirks.Eyes).toEqual({ sight: 150 });
     const refused: [unknown, RegExp][] = [
       [{ ai: { reactionTime: 0.1 } }, /ai\.quirks\.Q\.ai\.reactionTime: a Quirk changes only .*defendRate, jumpNav/],
       [{ ai: { mistakeRate: 0 } }, /ai\.quirks\.Q\.ai\.mistakeRate: a Quirk changes only/],
@@ -334,7 +336,9 @@ describe('Tuning Data', () => {
       [{ ai: { jumpNav: { min: -1 } } }, /ai\.quirks\.Q\.ai\.jumpNav\.min must be a whole number of Ticks, 0 or more/],
       [{ ai: { jumpNav: { min: 1.5 } } }, /ai\.quirks\.Q\.ai\.jumpNav\.min/],
       [{ body: { luck: 2 } }, /ai\.quirks\.Q\.body: unknown effect "luck"/],
-      [{ mind: {} }, /ai\.quirks\.Q\.mind: a Quirk has only an ai part and a body part/],
+      [{ mind: {} }, /ai\.quirks\.Q\.mind: a Quirk has only an ai part, a body part and a sight/],
+      [{ sight: 0 }, /ai\.quirks\.Q\.sight/],
+      [{ sight: 200 }, /ai\.quirks\.Q\.sight: at most 180/],
     ];
     for (const [entry, error] of refused) expect(() => parseTuningData(withQuirks({ Q: entry })), JSON.stringify(entry)).toThrow(error);
     expect(() => parseTuningData(withQuirks({ random: {} }))).toThrow(/ai\.quirks\.random/);

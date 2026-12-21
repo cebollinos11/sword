@@ -161,14 +161,14 @@ describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
    * at once (before the AI circles far enough to see it).
    * Returns the run and whether the AI raised a Block during that Attack.
    */
-  const flanked = (difficulty: AiDifficulty, at: { x: number; z: number }, tuning: TuningData = passive) => {
+  const flanked = (difficulty: AiDifficulty, at: { x: number; z: number }, tuning: TuningData = passive, quirks: readonly string[] = []) => {
     const placements = [
       { position: { x: 0, z: 0 }, facing: 0 },
       { position: { x: 0, z: 1.1 }, facing: Math.PI },
       { position: at, facing: Math.atan2(-at.x, -at.z) },
     ];
     const initial = createInitialState(tuning, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon], [0, 1, 1]);
-    const run = runControllers(tuning, initial, [createAiController(tuning, difficulty), scriptedController(wait(1)), scriptedController([...wait(2), ...attack('Overhead')])], 200);
+    const run = runControllers(tuning, initial, [createAiController(tuning, difficulty, 'Balanced', { quirks }), scriptedController(wait(1)), scriptedController([...wait(2), ...attack('Overhead')])], 200);
     // Whether it held a Block while Fighter 2's Attack was coming (its Wind-up or Release).
     const raised = run.states.some((st) => {
       const a = st.fighters[2]!.action;
@@ -194,6 +194,13 @@ describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
     const { sight: _, ...ai } = passive.ai;
     expect(flanked(expert, { x: 0, z: -1.3 }, { ...passive, ai }).raised).toBe(true);
     expect(flanked({ ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0 }, { x: 0, z: -1.3 }).raised).toBe(true);
+  });
+
+  it('the Watchful Quirk (sight 160) sees one 130° round, which a plain Expert (100) does not; straight behind, neither does it', () => {
+    const at = { x: 1.3 * Math.sin((130 * Math.PI) / 180), z: 1.3 * Math.cos((130 * Math.PI) / 180) };
+    expect(flanked(expert, at).raised).toBe(false);
+    expect(flanked(expert, at, passive, ['Watchful']).raised).toBe(true);
+    expect(flanked(expert, { x: 0, z: -1.3 }, passive, ['Watchful']).raised).toBe(false);
   });
 });
 

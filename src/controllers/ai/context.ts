@@ -166,12 +166,12 @@ export function swingReach(ctx: AiContext, f: { readonly weapon: string; readonl
 }
 
 /**
- * Whether it sees `o` act: `o` stands within `ai.sight` of where it faces. Part of the human feel, so only with `humanMistakes`
+ * Whether it sees `o` act: `o` stands within `ai.sight` of where it faces (or its Quirk's `sight`: the Watchful Quirk's 160). Part of the human feel, so only with `humanMistakes`
  * (Easy, Normal and Hard see all round, as they did); `ai.sight` absent, it sees all round too. Draws nothing. What it does not see
  * it does not answer: an Attack or a Kick it does not turn to or defend (`defence`, `chooseFocus`), a Throw it does not Block (`dodgeThrow`).
  */
 export function inSight(ctx: AiContext, self: FighterState, o: Sighting): boolean {
-  const sight = ctx.tuning.ai.sight;
+  const sight = ctx.skill.sight ?? ctx.tuning.ai.sight;
   if (ctx.skill.humanMistakes <= 0 || sight === undefined || sight >= 180) return true;
   const dx = o.position.x - self.position.x;
   const dz = o.position.z - self.position.z;
