@@ -21,6 +21,7 @@ import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, Inve
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
 import { canPlace, canStageCombine, combineLock, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
 import { FORGE_CSS, ForgeShow, type ForgeEffects, type ForgeEnd } from './forgeShow';
@@ -40,7 +41,7 @@ export const INVENTORY_CSS = `
 @media (pointer: coarse) { .inv-toggle { display: block; } }
 .inv-screen { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center; background: #0d0a14e0; }
 .inv-screen[hidden] { display: none; }
-.inv-panel { box-sizing: border-box; width: min(52rem, 100%); max-height: 100%; overflow-y: auto; padding: 0.8rem 1rem; background: var(--panel); color: #fff;
+.inv-panel { box-sizing: border-box; width: min(69rem, 100%); max-height: 100%; overflow-y: auto; padding: 0.8rem 1rem; background: var(--panel); color: #fff;
   border: calc(var(--px) * 2) solid #000; box-shadow: inset var(--px) var(--px) 0 var(--line-2), calc(var(--px) * 3) calc(var(--px) * 3) 0 #000; font: 1.3rem/1.15 var(--font-body); }
 .inv-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .inv-title { margin: 0; font-family: var(--font-display); font-size: 0.9rem; text-transform: uppercase; color: var(--gold-2); }
@@ -126,8 +127,20 @@ ${FORGE_CSS}
 .inv-name { font-size: 1.35rem; }
 .inv-words, .inv-note { font-size: 1.1rem; opacity: 0.8; }
 .inv-note { color: #ffb060; opacity: 1; }
-.inv-numbers { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.8rem; padding-top: 0.6rem; border-top: var(--px) solid #fff3; }
-.inv-number b { margin-left: 0.3rem; font-variant-numeric: tabular-nums; }
+.inv-layout { display: flex; flex-wrap: wrap; gap: 1rem 1.2rem; align-items: flex-start; }
+.inv-main { flex: 1 1 44rem; min-width: 0; }
+.inv-sheet { flex: 0 0 15rem; box-sizing: border-box; align-self: stretch; padding: 0 1.1rem 0 0; border-right: var(--px) solid #fff3; }
+.inv-sheet .inv-section { margin-top: 0.2rem; }
+.inv-stat { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; padding: 0.22rem 0.3rem; border-bottom: var(--px) dotted #fff2; }
+.inv-stat:hover { background: var(--panel-2); }
+.inv-stat-name { font-size: 1.15rem; color: var(--muted); }
+.inv-stat-value { flex: none; font-size: 1.4rem; color: var(--gold-2); font-variant-numeric: tabular-nums; text-align: right; }
+.inv-stat:hover .inv-stat-name { color: var(--text); }
+/* Too narrow for the sheet beside the slots (the panel's full width): it goes on top, its rows in as many columns as fit. */
+@media (max-width: 70rem) {
+  .inv-sheet { flex-basis: 100%; align-self: auto; padding: 0 0 0.4rem; border-right: 0; border-bottom: var(--px) solid #fff3; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); column-gap: 1rem; }
+  .inv-sheet .inv-section { grid-column: 1 / -1; }
+}
 .inv-help { margin: 0.6rem 0 0; font-size: 1.05rem; opacity: 0.6; }
 .inv-panel { overscroll-behavior: contain; touch-action: pan-y; }
 .inv-tabs { display: flex; gap: 0.3rem; margin-top: 0.4rem; }
@@ -150,7 +163,9 @@ ${FORGE_CSS}
   .inv-close { min-width: 2rem; height: 2rem; }
   .inv-status { min-height: 0; margin: 0.1rem 0; }
   .inv-status:empty { display: none; }
-  .inv-numbers { margin-top: 0.4rem; padding-top: 0.3rem; gap: 0.2rem 1rem; }
+  .inv-stat { padding: 0.08rem 0.2rem; }
+  .inv-stat-name { font-size: 0.92rem; }
+  .inv-stat-value { font-size: 1.05rem; }
   .inv-help { display: none; }
   .inv-tab { height: 2rem; font-size: 1rem; }
   .inv-xp { margin: 0.2rem 0; font-size: 1.15rem; }
@@ -183,7 +198,9 @@ export class InventoryScreen {
   private last: { readonly fighter: FighterState | undefined; readonly tuning: Parameters<typeof canPlace>[1]; readonly delver: DelverContext | undefined } | null = null;
   /** The items drawn, by slot (`refKey`), for the tooltip and the drag. */
   private items = new Map<string, ItemView>();
-  /** The item under the cursor, whose tooltip is shown. */
+  /** The character sheet's numbers drawn, by `stat:<key>`, for their tooltips (how each was reached). */
+  private stats = new Map<string, StatView>();
+  /** The item (or number) under the cursor, whose tooltip is shown. */
   private hovered: string | null = null;
   /** A press on an item that may become a drag, then the drag: its slot, its item, where the press was, and the item drawn under the cursor. */
   private press: { readonly ref: InventoryRef; readonly item: ItemView; readonly x: number; readonly y: number; ghost: HTMLElement | null } | null = null;
@@ -284,7 +301,7 @@ export class InventoryScreen {
   }
 
   /** Draw the local Player's inventory (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
-  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades'>, delver?: DelverContext): void {
+  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter'>, delver?: DelverContext): void {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
     // The forge holds the inventory as it was until it has shown the result.
@@ -292,21 +309,42 @@ export class InventoryScreen {
     this.keepStaged();
     const upgrades = upgradesView(fighter, tuning, delver);
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
-    const key = `${this.tabShown}\n${upgrades?.balance ?? ''}\n${this.tabShown === 'items' ? `${inventoryViewKey(view)}\n${this.combineKey()}` : upgradesViewKey(upgrades)}`;
+    const sheet = characterSheet(fighter, tuning);
+    const key = `${this.tabShown}\n${upgrades?.balance ?? ''}\n${characterSheetKey(sheet)}\n${this.tabShown === 'items' ? `${inventoryViewKey(view)}\n${this.combineKey()}` : upgradesViewKey(upgrades)}`;
     if (key === this.shown) return;
     this.shown = key;
-    this.panel.replaceChildren(...(this.tabShown === 'items' ? this.build(view, upgrades) : this.buildUpgrades(upgrades)));
+    this.panel.replaceChildren(...this.withSheet(sheet, this.tabShown === 'items' ? this.build(view, upgrades) : this.buildUpgrades(upgrades)));
     // The item dragged is gone (used, or taken by the Simulation's own move): the drag ends; else its targets are marked afresh.
     if (this.press?.ghost) {
       const now = this.items.get(refKey(this.press.ref));
       if (!now || now.name !== this.press.item.name || now.rarity !== this.press.item.rarity) this.endDrag();
       else this.markTargets();
     }
-    if (this.hovered) {
-      const item = this.items.get(this.hovered);
-      if (item) this.fillTip(item);
-      else this.hideTip();
+    if (this.hovered && !this.showTip(this.hovered)) this.hideTip();
+  }
+
+  /**
+   * `content` (a tab) with the character sheet on its left, on either tab: one number a row, its name and its value apart, each showing how it was
+   * reached on hover. `content` alone when there is no sheet (outside a Run).
+   */
+  private withSheet(sheet: readonly StatView[], content: HTMLElement[]): HTMLElement[] {
+    this.stats = new Map();
+    if (sheet.length === 0) return content;
+    const aside = el('aside', 'inv-sheet');
+    aside.append(el('h3', 'inv-section', 'Character'));
+    for (const n of sheet) {
+      const row = el('div', 'inv-stat');
+      row.append(el('span', 'inv-stat-name', n.label), el('span', 'inv-stat-value', n.value));
+      const key = `stat:${n.key}`;
+      this.stats.set(key, n);
+      row.dataset.tip = key;
+      aside.append(row);
     }
+    const main = el('div', 'inv-main');
+    main.append(...content);
+    const layout = el('div', 'inv-layout');
+    layout.append(aside, main);
+    return [layout];
   }
 
   /** The title, the close control and, in a Run, the two tabs (the Upgrades one with the XP balance). */
@@ -378,17 +416,11 @@ export class InventoryScreen {
     carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag, bins, this.combineBox());
     const body = el('div', 'inv-body');
     body.append(equipped, carried);
-    const numbers = el('div', 'inv-numbers');
-    for (const n of view.numbers) {
-      const row = el('span', 'inv-number', n.label);
-      row.append(el('b', '', n.value));
-      numbers.append(row);
-    }
     // An item put in a Combine slot stays in its own slot, marked.
     for (const ref of this.staged) if (ref) body.querySelector(`.inv-slot[data-kind="${ref.kind}"][data-slot="${ref.slot}"]`)?.classList.add('staged');
     this.fresh = null;
     const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items, or a bag Weapon and a bag Relic, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
-    return [...head, status, body, numbers, help];
+    return [...head, status, body, help];
   }
 
   private section(title: string, slots: readonly SlotView[]): HTMLElement[] {
@@ -723,11 +755,22 @@ export class InventoryScreen {
   private hover(e: MouseEvent): void {
     if (this.press?.ghost) return;
     const key = (e.target as Element).closest<HTMLElement>('[data-tip]')?.dataset.tip ?? null;
-    const item = key ? this.items.get(key) : undefined;
-    if (!key || !item) return this.hideTip();
+    if (!key || !this.showTip(key)) return this.hideTip();
     this.hovered = key;
-    this.fillTip(item);
     this.placeTip(e.clientX, e.clientY);
+  }
+
+  /** Fill the tooltip for `key` (an item's slot or a number of the sheet); false when nothing drawn has that key. */
+  private showTip(key: string): boolean {
+    const item = this.items.get(key);
+    if (item) {
+      this.fillTip(`inv-tip-name ${rarityClass(item.rarity)}`.trim(), item.label, item.lines);
+      return true;
+    }
+    const stat = this.stats.get(key);
+    if (!stat) return false;
+    this.fillTip('inv-tip-name', `${stat.label}: ${stat.value}`, stat.lines);
+    return true;
   }
 
   /** What `item` sounds like handled. */
@@ -735,9 +778,9 @@ export class InventoryScreen {
     return namedItemSound(this.last?.tuning ?? { consumables: [] }, item.kind, item.name);
   }
 
-  /** The tooltip's text: the item's name in its Rarity's colour, then what it is and does. */
-  private fillTip(item: ItemView): void {
-    this.tip.replaceChildren(el('div', `inv-tip-name ${rarityClass(item.rarity)}`.trim(), item.label), ...item.lines.map((line) => el('div', 'inv-tip-line', line)));
+  /** The tooltip's text: its title (an item's name in its Rarity's colour, or a number and its value), then its lines. */
+  private fillTip(titleClass: string, title: string, lines: readonly string[]): void {
+    this.tip.replaceChildren(el('div', titleClass, title), ...lines.map((line) => el('div', 'inv-tip-line', line)));
     this.tip.hidden = false;
   }
 

@@ -1,16 +1,15 @@
 /**
  * The inventory screen's view model (docs/plans/delver.md, "The inventory"): what the Fighter holds, slot by slot (the equipped Weapon, Relic, Throwable
- * and belt slots, and the bag), what each item is and does in words (shown on hover), the Fighter's resulting numbers, and whether the Simulation would act
+ * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, spareWeapon, isEnchant, itemAt, itemKind, modsOf, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
 import { enchantCap, raiseRarity, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
 import { consumableWords, enchantedName, relicWords, sightWords } from './loot';
-import { daggerCapacity } from './runBuilds';
 
 /** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
 export interface ActionView {
@@ -59,8 +58,6 @@ export interface InventoryView {
   readonly bag: readonly SlotView[];
   /** XP destroying an item of each Rarity gives back (`upgrades.xp.destroy`). */
   readonly destroyXp: Readonly<Record<Rarity, number>>;
-  /** The Fighter's numbers under what it holds. */
-  readonly numbers: readonly { readonly label: string; readonly value: string }[];
   /** Why nothing equipped can change right now, or null when it can (moves inside the bag always can). */
   readonly lock: string | null;
 }
@@ -199,9 +196,6 @@ export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string
   return [what, ...(info.words ? [info.words] : []), ...info.enchants];
 }
 
-/** A factor as `×1.1` (trailing zeros dropped). */
-const factor = (n: number): string => `×${Number(n.toFixed(2))}`;
-
 const action = (label: string, reason: string | null): ActionView => ({ label, available: reason === null, reason });
 
 /** The keys of the Weapon slots and the belt (`inventoryKeys.ts`), by slot. */
@@ -257,8 +251,6 @@ export function inventoryView(
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${BELT_KEY_LABELS[k] ? ` · ${BELT_KEY_LABELS[k]}` : ''}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
 
-  const mods = modsOf(fighter);
-  const carried = inv.throwable?.name ?? THROWING_DAGGERS;
   return {
     weapons,
     relics,
@@ -266,12 +258,6 @@ export function inventoryView(
     belt,
     bag,
     destroyXp: tuning.upgrades.xp.destroy,
-    numbers: [
-      { label: 'Damage', value: factor(mods.damage) },
-      { label: 'Damage taken', value: factor(mods.damageTaken) },
-      { label: 'Max HP', value: String(Math.round(fighter.maxHp)) },
-      { label: carried === THROWING_DAGGERS ? 'Daggers' : carried, value: `${fighter.daggers} / ${daggerCapacity(tuning, fighter)}` },
-    ],
     lock,
   };
 }
@@ -573,11 +559,11 @@ const actionKey = (a: ActionView | null): string => (a ? `${a.label}|${a.availab
 
 /**
  * A cheap string that differs whenever what the screen draws does, for redrawing only on change: each slot's item, Rarity, mark and tooltip lines, the
- * lock and the numbers. Not the icons (inline SVGs, fixed by the name).
+ * lock (the character sheet has its own key, `characterSheetKey`). Not the icons (inline SVGs, fixed by the name).
  */
 export function inventoryViewKey(view: InventoryView | null): string {
   if (!view) return 'none';
   const slot = (s: SlotView) => (s.item ? `${s.item.name}|${s.item.rarity}|${s.item.enchants}|${s.item.marked ? 1 : 0}|${s.item.lines.join('/')}` : '_');
   const all = [...view.weapons, ...view.relics, view.throwable, ...view.belt, ...view.bag];
-  return [view.lock ?? '', view.numbers.map((n) => `${n.label}=${n.value}`).join(), all.map(slot).join()].join('\n');
+  return [view.lock ?? '', all.map(slot).join()].join('\n');
 }
