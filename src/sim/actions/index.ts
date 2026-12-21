@@ -11,6 +11,7 @@ import type { Intent } from '../intent';
 import type { Action, ActionKind, FighterState, MotionPlayback } from '../state';
 import { updateAttack } from './attack';
 import { updateBackflip } from './backflip';
+import { updateCartwheel } from './cartwheel';
 import { updateBlock } from './block';
 import { updateFall } from './fall';
 import { feint } from './feint';
@@ -62,6 +63,7 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   Fall: updateFall,
   // Committed: its Intent is ignored until the Recovery after its Landing ends.
   Backflip: updateBackflip,
+  Cartwheel: updateCartwheel,
 };
 
 /** Advance a Fighter's Action and Motion playhead by one Tick. */
@@ -78,6 +80,7 @@ export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirl
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, type SheatheKind, type SheatheTimings } from './sheathe';
 export { BACKFLIP_LAND_MOTION, BACKFLIP_MAX_CROUCH, BACKFLIP_MOTION, backflip } from './backflip';
+export { cartwheel, cartwheelSide, CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS } from './cartwheel';
 export { fall, FALL_ACTION, FALL_MOTION } from './fall';
 export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollSide } from './knockdown';
 export { LAND_MOTION, RECOIL_MOTION, STAGGER_MOTION, stagger, staggerMotionName } from './stagger';

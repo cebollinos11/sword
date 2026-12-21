@@ -7,7 +7,7 @@
 import { blockedAt, ceilingAbove, groundBelow } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
-import type { Airborne, Vec2 } from './state';
+import type { Airborne, RollSide, Vec2 } from './state';
 
 /** What these steps need of a body: where it stands, the height of its feet, and its flight while off the ground. */
 export interface AirBody {
@@ -34,6 +34,18 @@ export function flipOff(facing: number, y: number, tuning: TuningData): Airborne
   const back = tuning.fall.backflipBackSpeed;
   return { vx: -Math.sin(facing) * back, vz: -Math.cos(facing) * back, vy: tuning.fall.backflipUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y };
 }
+
+/**
+ * The flight a Cartwheel to `side` starts with, from feet at `y` facing `facing`: straight to that side at `fall.cartwheelSideSpeed` and up
+ * at `fall.cartwheelUpSpeed`, with no boost. It counts as a Jump (it lands unhurt).
+ */
+export function wheelOff(facing: number, side: RollSide, y: number, tuning: TuningData): Airborne {
+  const speed = tuning.fall.cartwheelSideSpeed * (side === 'Right' ? 1 : -1);
+  return { vx: -Math.cos(facing) * speed, vz: Math.sin(facing) * speed, vy: tuning.fall.cartwheelUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y };
+}
+
+/** The Ticks a Cartwheel flies on level ground, from its take-off to the Tick it lands: what the Cartwheel Motion is played over. */
+export const cartwheelFlightTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks((2 * tuning.fall.cartwheelUpSpeed) / tuning.fall.gravity));
 
 /** The Ticks a Backflip flies on level ground, from its take-off to the Tick it lands: what the Backflip Motion is played over. */
 export const backflipFlightTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks((2 * tuning.fall.backflipUpSpeed) / tuning.fall.gravity));

@@ -54,6 +54,8 @@ export interface ThrowPlan {
    * thrower (1 its right as it faces the thrower, -1 its left). Absent when it Blocks.
    */
   readonly side?: 1 | -1;
+  /** The side it would rather Cartwheel to, off the Throwable's path (`cartwheelRate`; as `side`). Absent when it does not, or once it has, or has let the moment go. */
+  readonly wheel?: 1 | -1;
 }
 
 /** What the AI saw of every Fighter on one Tick (its own Fighter included, unused). */

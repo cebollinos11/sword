@@ -570,7 +570,7 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
     const last = seen[seen.length - 1]!;
     expect((last.fighters as Memory[])[0]!.throwable).toBe('Throwing Spear');
     const sighting = (throwable: unknown): Memory => ({ ...good, seen: [...seen.slice(0, -1), { ...last, fighters: (last.fighters as Memory[]).map((f, i) => (i === 0 ? { ...f, throwable } : f)) }] });
-    refuses([{ ...good, throwPlan: { ...plan, side: 0 } }, { ...good, throwPlan: { ...plan, side: '1' } }, sighting(3)]);
+    refuses([{ ...good, throwPlan: { ...plan, side: 0 } }, { ...good, throwPlan: { ...plan, side: '1' } }, { ...good, throwPlan: { ...plan, wheel: 0 } }, sighting(3)]);
   });
 
   it("its own throw's aimError", () => {
@@ -748,8 +748,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 55', () => {
-    expect(PROTOCOL_VERSION).toBe(56);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 57', () => {
+    expect(PROTOCOL_VERSION).toBe(57);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

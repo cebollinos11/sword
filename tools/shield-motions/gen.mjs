@@ -105,6 +105,7 @@ const BLOCKS = { BlockOverhead: 'blockoverhead', BlockLeft: 'blockleft', BlockRi
 const CARRIED = {
   Kick: 'kick', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
   StaggerThrust: 'staggerthrust', Fall: 'fall', Land: 'land', LandSoft: 'landsoft', Backflip: 'backflip', BackflipLand: 'backflipland',
+  CartwheelLeft: 'cartwheelleft', CartwheelRight: 'cartwheelright', CartwheelLand: 'cartwheelland',
   Knockdown: 'knockdown', KnockdownWall: 'knockdownwall', GetUp: 'getup', GetUpWall: 'getupwall', RecoveryRollLeft: 'recoveryrollleft',
   RecoveryRollRight: 'recoveryrollright', WhirlwindHoldLeft: 'whirlwindholdleft', WhirlwindHoldRight: 'whirlwindholdright',
   WhirlwindSpinLeft: 'whirlwindspinleft', WhirlwindSpinRight: 'whirlwindspinright', WhirlwindLowLeft: 'whirlwindlowleft', WhirlwindLowRight: 'whirlwindlowright',

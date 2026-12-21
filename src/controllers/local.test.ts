@@ -17,6 +17,24 @@ describe('Local Controller', () => {
     expect(local.sample().troop).toBe(-1);
   });
 
+  it.each([
+    [['KeyA'], true, false],
+    [['KeyD'], true, false],
+    [['KeyW', 'KeyA'], false, false],
+    [['KeyS', 'KeyA'], false, true],
+    [['KeyS'], false, true],
+    [['KeyA', 'KeyD'], false, false],
+    [[], false, false],
+  ] as const)('Space with %j held asks for a Cartwheel: %s, a Backflip: %s', (keys, cartwheel, backflip) => {
+    const local = new LocalController();
+    for (const k of keys) local.keyDown(k);
+    expect(local.sample()).not.toHaveProperty('cartwheel');
+    local.keyDown('Space');
+    const intent = local.sample();
+    expect([intent.jump, intent.cartwheel ?? false, intent.backflip ?? false]).toEqual([true, cartwheel, backflip]);
+    expect(local.sample()).not.toHaveProperty('cartwheel');
+  });
+
   it('defaults to an Overhead Attack when the mouse has never moved', () => {
     const local = new LocalController();
     local.buttonDown('attack');

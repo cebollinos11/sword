@@ -84,6 +84,7 @@ const LERP: { readonly [C in keyof PoseTargets]-?: (a: Value<C>, b: Value<C>, t:
     drop: num(a.drop, b.drop, t),
     ...((a.pivot !== undefined || b.pivot !== undefined) && { pivot: num(a.pivot ?? 0, b.pivot ?? 0, t) }),
     ...((a.roll !== undefined || b.roll !== undefined) && { roll: num(a.roll ?? 0, b.roll ?? 0, t) }),
+    ...((a.side !== undefined || b.side !== undefined) && { side: num(a.side ?? 0, b.side ?? 0, t) }),
   }),
 };
 

@@ -216,11 +216,26 @@ export interface BackflipAction {
   readonly phase: BackflipPhase;
 }
 
+/** The phases of a Cartwheel, in order: the flight, then the Landing's Recovery. */
+export type CartwheelPhase = 'Wheel' | 'Recovery';
+
+/**
+ * A Cartwheel: Jump pressed with left or right alone held (Intent `cartwheel`), from Idle on the ground. The Fighter leaps straight to that
+ * `side` of its facing at `fall.cartwheelSideSpeed` and up at `fall.cartwheelUpSpeed` (no boost, no air steering) and turns a whole
+ * cartwheel (the CartwheelLeft or CartwheelRight Motion, played over the flight), then lands and Recovers for the CartwheelLand Motion.
+ * Committed throughout, and hit, as a Backflip is: in the flight it is knocked down (ADR 0012), in Recovery it Staggers. It lands unhurt.
+ */
+export interface CartwheelAction {
+  readonly kind: 'Cartwheel';
+  readonly phase: CartwheelPhase;
+  readonly side: RollSide;
+}
+
 /**
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */

@@ -1,12 +1,12 @@
 import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
-import { advanceBlockImpact, backflip, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { advanceBlockImpact, backflip, cartwheel, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger } from './dagger';
 import { findSoldierContacts, resolveSoldierHits, shareAlong, soldierCylinder, strikable } from './daggerCrowd';
 import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
-import { flipOff, flyBody, landing, settleGround, takeOff } from './air';
+import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './air';
 import { resolveBodies } from './collision';
 import { deadlyGround, groundBelow } from './ground';
 import { propAgainstWall } from './knockdownWall';
@@ -125,11 +125,11 @@ export function standingFighter(
 /** Share of `fighter.walkSpeed` a blocked attacker keeps while it recoils (its Stagger is `Blocked`). */
 const RECOIL_WALK_FACTOR = 0.5;
 
-/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping or knocked-down Fighter is committed: it cannot walk (it can still turn, unless kicking or backflipping). */
-const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip';
+/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping, cartwheeling or knocked-down Fighter is committed: it cannot walk (it can still turn, unless kicking, backflipping or cartwheeling). */
+const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel';
 
-/** A Fighter whose Action leaves it no say over its facing, pitch or crouch: Staggered, knocked down or backflipping. */
-const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip';
+/** A Fighter whose Action leaves it no say over its facing, pitch or crouch: Staggered, knocked down, backflipping or cartwheeling. */
+const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel';
 
 /** The share of its speed a Fighter keeps while a dagger Hit's Slow lasts (1 when it is not slowed). It multiplies with crouch and recoil. */
 const slowFactor = (f: FighterState, tuning: TuningData): number => (f.slow ? tuning.dagger.slowFactor : 1);
@@ -218,19 +218,19 @@ function duck(f: FighterState, intent: Intent, tuning: TuningData): number {
 
 /**
  * An airborne Fighter's flight this Tick (`flyBody`): it steers toward where its Intent walks, at its walk speed
- * (slowed by a dagger Hit), unless it is locked. `action` is the Action it has after this Tick (a Backflip flies from its take-off on). A Whirlwind's Spin neither steers nor slows in the air: its flight carries what it took off with.
+ * (slowed by a dagger Hit), unless it is locked. `action` is the Action it has after this Tick (a Backflip or a Cartwheel flies from its take-off on). A Whirlwind's Spin neither steers nor slows in the air: its flight carries what it took off with.
  */
 function fly(f: FighterState, air: Airborne, intent: Intent, tuning: TuningData, action: Action): Pick<FighterState, 'position' | 'y' | 'air'> {
   const speed = Math.hypot(air.vx, air.vz);
-  // A Backflip flies as it took off: no steering (it keeps its speed, not braking to a stop) and no boost.
-  if (action.kind === 'Backflip') return flyBody(f, air, speed > 0 ? { x: air.vx / speed, z: air.vz / speed } : { x: 0, z: 0 }, false, speed, tuning);
+  // A Backflip or a Cartwheel flies as it took off: no steering (it keeps its speed, not braking to a stop) and no boost.
+  if (action.kind === 'Backflip' || action.kind === 'Cartwheel') return flyBody(f, air, speed > 0 ? { x: air.vx / speed, z: air.vz / speed } : { x: 0, z: 0 }, false, speed, tuning);
   if (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin' && speed > 0) return flyBody(f, air, { x: air.vx / speed, z: air.vz / speed }, intent.jumpHeld === true, speed, tuning);
   const move = locked(f) ? { x: 0, z: 0 } : intent.move;
   return flyBody(f, air, move, intent.jumpHeld === true, tuning.fighter.walkSpeed * slowFactor(f, tuning), tuning);
 }
 
 /** What a ledge Fall does not replace: a Fall already, a forced Action (Stagger, Knockdown), a Sheathe or Draw, or a Whirlwind's Spin (and Recovery's entering Tick, which closes the last turn on the heading), which carry on in the air. */
-const keepsOnFalling = (update: ActionUpdate): boolean => ['Fall', 'Stagger', 'Knockdown', 'Sheathe', 'Draw', 'Backflip'].includes(update.action.kind) || (update.action.kind === 'Whirlwind' && (update.action.phase === 'Spin' || (update.action.phase === 'Recovery' && update.action.ticks === 0)));
+const keepsOnFalling = (update: ActionUpdate): boolean => ['Fall', 'Stagger', 'Knockdown', 'Sheathe', 'Draw', 'Backflip', 'Cartwheel'].includes(update.action.kind) || (update.action.kind === 'Whirlwind' && (update.action.phase === 'Spin' || (update.action.phase === 'Recovery' && update.action.ticks === 0)));
 
 /**
  * A playback of the Idle Motion as the Fighter's own Idle plays it (the Sheathed Idle while `sheathed`, or the Sheathed run while it also
@@ -312,10 +312,15 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   let air = f.air;
   let update = updateAction(f, intent, { fighter: index, tick, tuning, emit });
   const driven = drive(f, update.action, tuning);
+  const wheel = cartwheelSide(f, intent);
   if (jumps(f, intent, update.action) && flips(f, intent)) {
     // Whatever Idle would have started this Tick gives way to the Backflip.
     air = flipOff(f.facing, f.y, tuning);
     update = backflip();
+    emit({ type: 'Jump', fighter: index });
+  } else if (wheel && jumps(f, intent, update.action)) {
+    air = wheelOff(f.facing, wheel, f.y, tuning);
+    update = cartwheel(wheel);
     emit({ type: 'Jump', fighter: index });
   } else if (jumps(f, intent, update.action)) {
     air = takeOff(f.position, driven ?? walk(f, intent, tuning, true), f.y, tuning);

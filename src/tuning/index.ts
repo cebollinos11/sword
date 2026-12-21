@@ -200,6 +200,10 @@ export interface FallTuning {
   readonly backflipUpSpeed: number;
   /** Speed (m/s) a Backflip carries the Fighter straight backwards (away from its facing), held for the whole flight: no air steering. */
   readonly backflipBackSpeed: number;
+  /** Upward speed (m/s) a Cartwheel starts with (no boost follows): with `gravity` it sets how long it flies on level ground, and the Cartwheel Motion is played over that time. */
+  readonly cartwheelUpSpeed: number;
+  /** Speed (m/s) a Cartwheel carries the Fighter straight to its side (left or right of its facing), held for the whole flight: no air steering. */
+  readonly cartwheelSideSpeed: number;
 }
 
 /**
@@ -687,6 +691,11 @@ export interface AiDifficulty {
    */
   readonly shieldFlank?: number;
   /**
+   * 0..1: the chance, rolled once per enemy throw it means to answer, that it Cartwheels off the Throwable's path as it leaves the hand,
+   * rather than Block or sidestep it: only from Idle, and to a side with safe, clear ground for the whole of it. 0 = it never Cartwheels.
+   */
+  readonly cartwheelRate?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -695,7 +704,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -943,7 +952,7 @@ function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
       ...(k.leftFoot && { leftFoot: k.leftFoot }),
       ...(k.rightFoot && { rightFoot: k.rightFoot }),
       ...(kickFoot && { kickFoot }),
-      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }) } }),
+      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }), ...(body.side !== undefined && { side: -body.side }) } }),
     };
   });
   return { ...motion, name: motion.name + MIRROR_SUFFIX, poseKeys };
@@ -1439,6 +1448,8 @@ function parseFall(fa: Record<string, unknown>): TuningData['fall'] {
     snapDown: finiteNumber(fa, 'snapDown', 'fall'),
     backflipUpSpeed: positiveNumber(fa, 'backflipUpSpeed', 'fall'),
     backflipBackSpeed: finiteNumber(fa, 'backflipBackSpeed', 'fall'),
+    cartwheelUpSpeed: positiveNumber(fa, 'cartwheelUpSpeed', 'fall'),
+    cartwheelSideSpeed: finiteNumber(fa, 'cartwheelSideSpeed', 'fall'),
   };
 }
 

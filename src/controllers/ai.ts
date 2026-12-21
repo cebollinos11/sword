@@ -93,7 +93,8 @@
  *  - Against a Throw Wind-up or Release aimed at it, it turns to the thrower and raises a Block, and keeps it
  *    raised while that dagger is still on its way. Its Reaction Time means it raises it after the Wind-up began,
  *    which is what a Block needs to stop a dagger (a Block held from before does not: it lets go and raises it
- *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to.
+ *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to. At `cartwheelRate` (rolled once per throw, Skilled and
+ *    Expert only) it Cartwheels off its path as it leaves the hand instead, where there is safe, clear ground to its side.
  *  - Whirlwind (`whirlwindRate`, Skilled and Expert only; `whirlwindRead`, answering one). Using it: an Idle,
  *    grounded, drawn AI level with its focus and with a Weapon that can, begins the hold at `whirlwindRate` per Tick when two or
  *    more enemies stand within its reach + WHIRL_NEAR (or its focus does, down or Staggered, or, at `whirlwindAlone`, standing), no ally within its reach +

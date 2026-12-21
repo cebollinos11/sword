@@ -322,6 +322,15 @@ const jumps = (fwd = 0, up = 0) => [
 ];
 
 /**
+ * The Cartwheel: the body turns sideways in the plane it faces across, so a Weapon held upright would sweep through the ground. Both hands
+ * level it ahead instead, out of that plane, for the middle of the turn. `fwd` pushes the grip forward for a longer Weapon.
+ */
+const cartwheels = (fwd = 0) => {
+  const level = { c: [0.06, 1.12, 0.42 + fwd], d: [0.35, 0.3, 0.9], e: 'guard' };
+  return ['CartwheelLeft', 'CartwheelRight'].map((name) => ({ name, hands: { 0.12: level, 0.38: level } }));
+};
+
+/**
  * A Knockdown and the Get-up from it: both hands keep the Weapon across the front of the body, pointing up and to the right
  * along it (so, lying on the back, it rests along the chest rather than being driven through it). A Get-up starts where
  * a Knockdown ends.
@@ -356,8 +365,8 @@ const whirlwind = (lift = false) => [
   } },
 ];
 
-longsword.patches.push(...jumps(), ...downs(), ...whirlwind());
-hammer.patches.push(...jumps(0.02, 0.04), ...downs(0.02), ...whirlwind());
-halberd.patches.push(...jumps(0.06), ...downs(0.06), ...whirlwind());
-flail.patches = [...longReactions(), ...jumps(0.06), ...downs(0.06), ...whirlwind(true)];
-quarterstaff.patches = [...longReactions(), ...jumps(0.06), ...downs(0.06), ...whirlwind()];
+longsword.patches.push(...jumps(), ...cartwheels(), ...downs(), ...whirlwind());
+hammer.patches.push(...jumps(0.02, 0.04), ...cartwheels(0.02), ...downs(0.02), ...whirlwind());
+halberd.patches.push(...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind());
+flail.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind(true)];
+quarterstaff.patches = [...longReactions(), ...jumps(0.06), ...cartwheels(0.06), ...downs(0.06), ...whirlwind()];
