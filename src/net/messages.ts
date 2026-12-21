@@ -1423,6 +1423,7 @@ export function aiMemory(x: unknown, path: string): void {
   v.bool(st.still, at('strafe.still'));
   v.int(st.pause, at('strafe.pause'));
   v.bool(st.hop, at('strafe.hop'));
+  v.nullable(st.view, at('strafe.view'), v.bool);
   plan('opening', (op, at) => {
     tick(op.fighter, at('fighter'));
     v.int(op.seen, at('seen'));

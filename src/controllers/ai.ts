@@ -139,6 +139,8 @@
  *      flank slot when the walk round is blocked (`hopStep`). A hop is no quicker than a walk and cannot Block, so never
  *      with an enemy Attack or Kick seen coming in reach (as seen Reaction Time ago, jitter or not), and only where
  *      `jumpIsSafe` says it lands safely, its arc out of every enemy's reach.
+ *    - Keeping enemies in view (`keepInView`, rolled once per circling side, as it first sees one): an enemy near it seen wide of its focus, it
+ *      circles away from it (and steps back a little from one ahead) until both are in front (`flanker`, in `footwork`).
  *  - A shield (the Sword and Shield, `ai/shield.ts`): it keeps its shield raised while its focus stands in reach (`guardUp`),
  *    lowering it to swing (attack held through the lowering, `pendingSwing`); it counters as its shield stops a blow (`counterSwing`);
  *    its mistake is a shield raised too late, never a wrong Direction; it never Chambers or Ducks; it meets a Kick by lowering the
@@ -486,7 +488,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const acted = attack(ctx, m, odds) ?? reposition(ctx, m, odds) ?? fromSpacing(ctx, m, odds);
   if (acted) return acted;
   // Footwork; with a shield, its guard up as it goes (`guardUp`).
-  const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team, target) };
+  const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team, target, m.enemies) };
   return guardUp(ctx, self, target, dist, isOpening(target.action) || defenceless(target), stand) ?? stand;
 }
 
@@ -551,7 +553,7 @@ function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggressi
     // Only an opening its own Wind-up Releases inside; else space out, out of the counter.
     const direction = chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
     if (landsInTime(ctx, self, target, dist, direction)) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach, direction });
-    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team, target) };
+    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team, target, m.enemies) };
   }
 
   // A shield seen turned away from it, in its reach (`shieldFlank`): swing at the open flank now.
@@ -676,7 +678,7 @@ function think(ctx: AiContext, tick: number, self: FighterState, target: Sightin
     const sign = random(ctx) < 0.5 ? 1 : -1;
     const until = tick + 40 + Math.floor(random(ctx) * 100);
     const flank = chance(ctx, ctx.skill.teamwork);
-    ctx.memory.strafe = { sign, until, flank, ...idleLife(ctx, tick), hop: chance(ctx, ctx.skill.jumpStep) };
+    ctx.memory.strafe = { sign, until, flank, ...idleLife(ctx, tick), hop: chance(ctx, ctx.skill.jumpStep), view: null };
   }
 }
 

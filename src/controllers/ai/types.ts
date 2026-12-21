@@ -160,6 +160,11 @@ export interface Strafe {
   readonly pause: number;
   /** It rolled to hop to reposition (`jumpStep`): the next hop it finds a reason and a safe way for, it takes (once). */
   readonly hop: boolean;
+  /**
+   * Whether it keeps every enemy near it in front of it (`keepInView`): it circles away from one seen wide of its focus (`flanker`).
+   * Rolled the first time it sees one there while circling this side (null until then), so a lone enemy costs no roll.
+   */
+  readonly view: boolean | null;
 }
 
 /**

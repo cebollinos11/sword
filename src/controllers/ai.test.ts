@@ -154,8 +154,8 @@ describe('AI Controller: Blocking', () => {
 });
 
 describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
-  /** An Expert with the human feel on but never erring, so what it sees is all that decides. */
-  const expert: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0 };
+  /** An Expert with the human feel on but never erring, so what it sees is all that decides (not stepping to keep the second foe in view, `keepInView`). */
+  const expert: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0, keepInView: 0 };
   /**
    * The AI (Fighter 0) faces a still foe (Fighter 1) 1.1 m ahead (its nearest); a second foe (Fighter 2), facing it from `at`, swings an Overhead
    * at once (before the AI circles far enough to see it).
@@ -1179,7 +1179,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
 
   it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder', () => {
     for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, ...rest } = aiDifficulty(repo, tier);
+      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, keepInView: _kv, ...rest } = aiDifficulty(repo, tier);
       expect(rest, tier).toEqual(aiDifficulty(repo, old));
       expect(pressAhead, tier).toBe(1);
       expect([lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork], tier).toEqual([knob, knob, knob, knob, knob]);
@@ -1189,7 +1189,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
   it('Easy, Normal and Hard leave every new knob off', () => {
     for (const name of ['Easy', 'Normal', 'Hard']) {
       const skill = skillOf(repo, aiDifficulty(repo, name));
-      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank, skill.keepInView], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
   });
 

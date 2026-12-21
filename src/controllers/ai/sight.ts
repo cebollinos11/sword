@@ -84,7 +84,7 @@ function observation(prev: Observation | undefined, state: SimState): Observatio
 }
 
 export const NEUTRAL: Tactic = Object.freeze({ mode: 'Neutral', until: -1 });
-export const NO_STRAFE: Strafe = Object.freeze({ sign: 1, until: -1, flank: false, spacing: 0, still: false, pause: -1, hop: false });
+export const NO_STRAFE: Strafe = Object.freeze({ sign: 1, until: -1, flank: false, spacing: 0, still: false, pause: -1, hop: false, view: null });
 
 export function forget(ctx: AiContext): void {
   ctx.memory.defencePlan = null;
