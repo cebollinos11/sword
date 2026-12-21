@@ -56,6 +56,8 @@ describe('the character sheet', () => {
   it('adds a row for another Mod only while something changes it', () => {
     expect(stat(fighter(), 'kickDamage')).toBeUndefined();
     expect(stat(fighter(), 'knockdownTaken')).toBeUndefined();
+    expect(stat(fighter(), 'damageTaken')).toBeUndefined();
+    expect(stat(fighter({ relics: [commonItem('Iron Plate')] }), 'damageTaken')).toMatchObject({ value: '×0.9', lines: ['Iron Plate: -10% damage taken', 'Lower is better'] });
     const f = fighter({ relics: [commonItem('Steel Boots'), commonItem('Buckler Rim'), commonItem('Iron Pauldron')] });
     expect(stat(f, 'kickDamage')).toMatchObject({ value: '+50%', lines: ['Steel Boots: +50% kick damage', 'Higher is better'] });
     expect(stat(f, 'knockdownTaken')).toMatchObject({ label: 'Knockdown resist', value: '50%' });

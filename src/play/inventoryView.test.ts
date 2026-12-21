@@ -66,19 +66,20 @@ describe('the inventory view', () => {
     for (const item of [w0!, w1!, whetstone!, plate!]) expect(item.icon).toContain('<svg');
   });
 
-  it("shows the Fighter's numbers: a Hit's damage, max HP, damage taken as a factor, the Throwable's damage, daggers held of daggers carried", () => {
+  it("shows the Fighter's numbers: a Hit's damage, max HP, the Throwable's damage, daggers held of daggers carried, then damage taken as a factor", () => {
     const v = { stats: characterSheet(fighter({ relics: commons('Whetstone', 'Iron Plate') }), tuning) };
     const base = tuning.weapons[W0]!.damage;
     expect(v.stats.slice(0, 5).map(({ label, value }) => ({ label, value }))).toEqual([
       { label: 'Damage', value: String(Number((base * 1.1).toFixed(1))) },
       { label: 'Max HP', value: String(Math.round(tuning.fighter.maxHp)) },
-      { label: 'Damage taken', value: '×0.9' },
       { label: 'Throwing Daggers damage', value: String(tuning.dagger.damage) },
       { label: 'Daggers', value: `${tuning.dagger.count} / ${tuning.dagger.count}` },
+      { label: 'Damage taken', value: '×0.9' },
     ]);
     const bare = { stats: characterSheet(fighter({ relics: [] }), tuning) };
     expect(bare.stats[0]!.value).toBe(String(base));
-    expect(bare.stats[2]!.value).toBe('×1');
+    // Nothing changes the damage taken: no "×1" row.
+    expect(bare.stats.find((n) => n.key === 'damageTaken')).toBeUndefined();
   });
 
   it('shows the numbers the equipped Relics give: more max HP and more daggers', () => {
