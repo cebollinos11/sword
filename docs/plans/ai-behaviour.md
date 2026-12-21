@@ -235,9 +235,9 @@ Once engaged, the AI used to move only along the line between the two Fighters: 
 - **Backing out of Recovery** (`caution`): it veers off the line the side it circles at `RECOVERY_SIDESTEP` (0.6).
 Each step goes through `safeMove`. It draws no random numbers and keeps no memory, so `save()`/`load()` and the protocol are unchanged.
 
-## Blind spot for Throws (`ai.throwSight`)
+## Blind spot (`ai.sight`)
 
-Players found an Expert too robotic: dueling one Player, it spun 180° to Block a dagger a second Player threw from behind, then turned back. The AI saw all round. Now, with `humanMistakes` (Beginner, Skilled, Expert), it sees an enemy's Throw only from a thrower within `ai.throwSight` (100°, either side of where it faces; `data/ai.json`, an Editor slider in the AI panel). A Throw from further round it does not answer: no turn, no Block, no sidestep. If it turns and sees the Wind-up while still aimed at, it answers it as before (`seesThrower`, `dodgeThrow` in `src/controllers/ai/defence.ts`). It draws nothing, and Easy/Normal/Hard see all round as before (golden test unchanged). Tests: `aiThrowables.test.ts`, "a Throw it cannot see".
+Players found an Expert too robotic: dueling one Player, it spun 180° to Block a dagger a second Player threw from behind, then turned back. The AI saw all round. Now, with `humanMistakes` (Beginner, Skilled, Expert), it sees an enemy act only within `ai.sight` (100° either side of where it faces, a 200° view like a person's; `data/ai.json`, an Editor slider in the AI panel). What it does not see it does not answer: an Attack or a Kick from behind neither turns it (`chooseFocus` takes no aggro from it) nor is defended (`defence` in `ai.ts`), and a Throw from behind it neither Blocks nor sidesteps (`dodgeThrow`). If it turns and sees the Wind-up in time, it answers as before. The check is `inSight` (`src/controllers/ai/context.ts`). It draws nothing, and Easy/Normal/Hard see all round as before (golden test unchanged). Not covered: an enemy Whirlwind, which it still reads all round. Tests: `aiThrowables.test.ts` ("a Throw it cannot see") and `ai.test.ts` ("an Attack it cannot see").
 
 ## Verification (each Stage)
 - Run `npm run typecheck` and `npm test` (vitest), including the golden test proving Easy/Normal/Hard unchanged.

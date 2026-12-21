@@ -165,6 +165,20 @@ export function swingReach(ctx: AiContext, f: { readonly weapon: string; readonl
   return (attackRange + weaponByName(ctx.tuning, f.weapon).length - standard) * (f.size?.height ?? 1);
 }
 
+/**
+ * Whether it sees `o` act: `o` stands within `ai.sight` of where it faces. Part of the human feel, so only with `humanMistakes`
+ * (Easy, Normal and Hard see all round, as they did); `ai.sight` absent, it sees all round too. Draws nothing. What it does not see
+ * it does not answer: an Attack or a Kick it does not turn to or defend (`defence`, `chooseFocus`), a Throw it does not Block (`dodgeThrow`).
+ */
+export function inSight(ctx: AiContext, self: FighterState, o: Sighting): boolean {
+  const sight = ctx.tuning.ai.sight;
+  if (ctx.skill.humanMistakes <= 0 || sight === undefined || sight >= 180) return true;
+  const dx = o.position.x - self.position.x;
+  const dz = o.position.z - self.position.z;
+  if (Math.hypot(dx, dz) < 1e-6) return true;
+  return Math.abs(atan2Angle(Math.atan2(dx, dz) - self.facing)) <= sight * (Math.PI / 180);
+}
+
 /** Whether `o`'s facing carries a dagger (or a blow) within THROW_AIM_MISS of `self`. */
 export function aimedAt(o: Sighting, self: { readonly position: Vec2 }): boolean {
   const dx = self.position.x - o.position.x;

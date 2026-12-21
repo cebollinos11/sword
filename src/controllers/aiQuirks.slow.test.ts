@@ -53,7 +53,10 @@ describe('Hopper, against the same AI without it', () => {
   // 2026-12-16 (it had made 21 and 9 there), while over 128 it made 37 and 14 (Beginner 114 and 26, Expert 29 and 8).
   const many = Array.from({ length: 128 }, (_, i) => i + 1);
   const leaps = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], false, 60, many).leaps, jumps(t, ['Hopper'], false, 60, many).leaps]]));
-  const hops = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], true, 30).hops, jumps(t, ['Hopper'], true, 30).hops]]));
+  // Hops 1 v 2 over 64 seeds: over 16, an Expert's counts are small enough to land either way (2026-12-21, once it no longer saw an Attack
+  // from behind it: 22 without, 20 with over 1 to 16; 56 and 87 over 1 to 64).
+  const hopSeeds = Array.from({ length: 64 }, (_, i) => i + 1);
+  const hops = Object.fromEntries(tiers.map((t) => [t, [jumps(t, [], true, 30, hopSeeds).hops, jumps(t, ['Hopper'], true, 30, hopSeeds).hops]]));
 
   it('jumping Attacks, 1 v 1: at least twice as many at Beginner and Skilled, and no fewer at Expert', () => {
     console.log('Hopper leaps [without, with]', JSON.stringify(leaps));

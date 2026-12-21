@@ -220,14 +220,14 @@ describe('AI: a Throw it cannot see', () => {
     expect(ofType(run, 'DaggerHit').filter((e) => e.defender === 0)).toHaveLength(1);
   });
 
-  it('one thrown from its side, within `throwSight`, it Blocks', () => {
+  it('one thrown from its side, within `ai.sight`, it Blocks', () => {
     const { run, blocks } = third({ x: 6, z: 1 });
     expect(blocks).toBeGreaterThan(0);
     expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
   });
 
-  it('without `throwSight` (it sees all round) it Blocks one from behind too', () => {
-    const { throwSight: _, ...ai } = repo.ai;
+  it('without `ai.sight` (it sees all round) it Blocks one from behind too', () => {
+    const { sight: _, ...ai } = repo.ai;
     const d = recorded(createAiController({ ...repo, ai }, expert()));
     const s = createInitialState(repo, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 1.5 }, facing: Math.PI }, { position: { x: 0.3, z: -6 }, facing: 0 }], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [0, 1, 1]);
     const run = runControllers(repo, s, [d.c, scriptedController(wait(1)), scriptedController([...hold(1, { throw: true }), ...wait(200)])], 160);

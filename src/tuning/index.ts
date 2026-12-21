@@ -768,10 +768,11 @@ export interface AiTuning {
   /** The share (0..1) of a full Spin-up charge, as seen, from which an AI with `spinRespect` reads a spin as a Heavy Blow coming. Absent: 1 (only a full one). */
   readonly spinThreat?: number;
   /**
-   * How far (degrees, either side of where it faces) an AI with `humanMistakes` (Beginner, Skilled, Expert) sees an enemy's Throw coming: a thrower further round, behind it, it does not see
-   * throw, so it neither turns to Block nor sidesteps (it may yet, if it turns and sees the Wind-up in time). Absent: 180 (it sees all round).
+   * How far (degrees, either side of where it faces) an AI with `humanMistakes` (Beginner, Skilled, Expert) sees: an enemy further round,
+   * behind it, it does not see Attack, Kick or Throw, so it neither turns to it nor defends (it may yet, if it turns and sees the Wind-up in
+   * time). Absent: 180 (it sees all round).
    */
-  readonly throwSight?: number;
+  readonly sight?: number;
   /** Difficulty presets by name (e.g. Easy, Normal, Hard), in file order. */
   readonly difficulties: Readonly<Record<string, AiDifficulty>>;
   /** Styles by name, in file order: how an AI fights, chosen apart from its difficulty. DEFAULT_STYLE is the identity. */
@@ -1162,17 +1163,17 @@ function parseAi(raw: unknown): AiTuning {
     aggression: fraction(ai, 'aggression', 'ai'),
     duckMaxPitch: finiteNumber(ai, 'duckMaxPitch', 'ai'),
     ...(ai.spinThreat !== undefined && { spinThreat: fraction(ai, 'spinThreat', 'ai') }),
-    ...(ai.throwSight !== undefined && { throwSight: throwSight(ai) }),
+    ...(ai.sight !== undefined && { sight: sight(ai) }),
     difficulties,
     styles,
     quirks,
   };
 }
 
-/** `ai.throwSight`: degrees, above 0 and at most 180. */
-function throwSight(ai: Record<string, unknown>): number {
-  const v = positiveNumber(ai, 'throwSight', 'ai');
-  if (v > 180) throw new TuningDataError('ai.throwSight: at most 180 (degrees either side of its facing)');
+/** `ai.sight`: degrees, above 0 and at most 180. */
+function sight(ai: Record<string, unknown>): number {
+  const v = positiveNumber(ai, 'sight', 'ai');
+  if (v > 180) throw new TuningDataError('ai.sight: at most 180 (degrees either side of its facing)');
   return v;
 }
 

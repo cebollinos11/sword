@@ -6,7 +6,7 @@ import { type Action, type DaggerState, type Direction, type FighterState, type 
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
 import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, blend, chance, circling, closeStep, pick, random, randomDirection, swingReach, unit } from './context';
+import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
@@ -72,16 +72,16 @@ export function answersKick(ctx: AiContext, kicker: number): boolean {
  * An enemy Throw aimed at it, or its Throwable still on its way: turn to the thrower and Block, or, against one only a shield Blocks (a
  * Spear or a Fuma: `shieldOnly`) and no shield of its own, sidestep out of its path (`sidestep`): it never Blocks one of those without a
  * shield. Whether it answers at all is rolled once per throw (`defendRate`; `mistakeRate` says no). A Block already up from before the
- * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer. With `humanMistakes` it sees a Throw only from a thrower within `ai.throwSight` of where it faces
- * (`seesThrower`): one from behind it lets be, as a person would, unless it turns and sees the Wind-up while it is still aimed at it.
+ * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer. With `humanMistakes` it sees a Throw only from a thrower within `ai.sight` of where it faces
+ * (`inSight`): one from behind it lets be, as a person would, unless it turns and sees the Wind-up while it is still aimed at it.
  */
 export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent): Intent | null {
   const { throwRange } = ctx.tuning.ai;
   const aimed = enemies.find(({ o, flat, near }) => near && flat <= throwRange && isThrowThreat(o.action) && aimedAt(o, self));
   const aimedThrow = aimed && isThrowThreat(aimed.o.action) ? aimed.o.action : null;
   const newThrow = aimed && aimedThrow && (ctx.memory.throwPlan?.thrower !== aimed.i || ctx.memory.throwPlan.startTick !== aimedThrow.startTick);
-  if (newThrow && !seesThrower(ctx, self, aimed.o)) {
-    // A Throw from behind it (beyond `throwSight`): unseen, so nothing to answer. It plans nothing yet (it may turn and see it in time), and
+  if (newThrow && !inSight(ctx, self, aimed.o)) {
+    // A Throw from behind it (beyond `ai.sight`): unseen, so nothing to answer. It plans nothing yet (it may turn and see it in time), and
     // a plan kept for an earlier Throw of the same thrower must not answer this one.
     if (ctx.memory.throwPlan?.thrower === aimed.i) ctx.memory.throwPlan = null;
   } else if (aimed && aimedThrow && newThrow) {
@@ -107,20 +107,6 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
   if (plan.side !== undefined) return sidestep(ctx, state, self, thrower, plan.side, coming, base);
   if (own.kind === 'Block' && coming && state.tick - own.age < coming.thrownAt) return base;
   return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
-}
-
-/**
- * Whether it can see `thrower` throw: it stands within `ai.throwSight` of where it faces. Part of the human feel, so only with
- * `humanMistakes` (Easy, Normal and Hard see all round, as they did); `ai.throwSight` absent, it sees all round too. Draws nothing.
- */
-function seesThrower(ctx: AiContext, self: FighterState, thrower: Sighting): boolean {
-  const sight = ctx.tuning.ai.throwSight;
-  if (ctx.skill.humanMistakes <= 0 || sight === undefined || sight >= 180) return true;
-  const dx = thrower.position.x - self.position.x;
-  const dz = thrower.position.z - self.position.z;
-  if (Math.hypot(dx, dz) < 1e-6) return true;
-  const off = Math.atan2(dx, dz) - self.facing;
-  return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= sight * DEG;
 }
 
 /** Against a Throwable it cannot Block, it starts its sidestep once the thrower's Release is at most this many Ticks off (as it reads the Wind-up). */

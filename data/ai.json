@@ -8,7 +8,7 @@
   "aggression": 0.02,
   "duckMaxPitch": -1,
   "spinThreat": 0.6,
-  "throwSight": 100,
+  "sight": 100,
   "difficulties": {
     "Easy": {
       "reactionTime": 0.4,

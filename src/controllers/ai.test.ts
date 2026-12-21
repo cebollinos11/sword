@@ -153,6 +153,50 @@ describe('AI Controller: Blocking', () => {
   });
 });
 
+describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
+  /** An Expert with the human feel on but never erring, so what it sees is all that decides. */
+  const expert: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0 };
+  /**
+   * The AI (Fighter 0) faces a still foe (Fighter 1) 1.1 m ahead (its nearest); a second foe (Fighter 2), facing it from `at`, swings an Overhead
+   * at once (before the AI circles far enough to see it).
+   * Returns the run and whether the AI raised a Block during that Attack.
+   */
+  const flanked = (difficulty: AiDifficulty, at: { x: number; z: number }, tuning: TuningData = passive) => {
+    const placements = [
+      { position: { x: 0, z: 0 }, facing: 0 },
+      { position: { x: 0, z: 1.1 }, facing: Math.PI },
+      { position: at, facing: Math.atan2(-at.x, -at.z) },
+    ];
+    const initial = createInitialState(tuning, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon], [0, 1, 1]);
+    const run = runControllers(tuning, initial, [createAiController(tuning, difficulty), scriptedController(wait(1)), scriptedController([...wait(2), ...attack('Overhead')])], 200);
+    // Whether it held a Block while Fighter 2's Attack was coming (its Wind-up or Release).
+    const raised = run.states.some((st) => {
+      const a = st.fighters[2]!.action;
+      return st.fighters[0]!.action.kind === 'Block' && a.kind === 'Attack' && a.phase !== 'Recovery';
+    });
+    return { run, raised };
+  };
+  const blocked = (run: ReturnType<typeof runControllers>) => run.events.some((e) => e.type === 'Block' && e.defender === 0 && e.attacker === 2);
+
+  it('an Overhead from behind it, as it faces its foe, it neither turns to nor Blocks', () => {
+    const { run, raised } = flanked(expert, { x: 0, z: -1.3 });
+    expect(raised).toBe(false);
+    expect(blocked(run)).toBe(false);
+  });
+
+  it('one from its side, within `ai.sight`, it turns to and Blocks', () => {
+    const { run, raised } = flanked(expert, { x: 1.3, z: 0 });
+    expect(raised).toBe(true);
+    expect(blocked(run)).toBe(true);
+  });
+
+  it('without `ai.sight`, or at Hard (no `humanMistakes`), it turns round and Blocks one from behind, as before', () => {
+    const { sight: _, ...ai } = passive.ai;
+    expect(flanked(expert, { x: 0, z: -1.3 }, { ...passive, ai }).raised).toBe(true);
+    expect(flanked({ ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0 }, { x: 0, z: -1.3 }).raised).toBe(true);
+  });
+});
+
 describe('AI Controller: Feints', () => {
   /** The AI's own Attack Feints (Attack into another Direction) against an opponent who never attacks. */
   function aiFeints(feintRate: number) {
