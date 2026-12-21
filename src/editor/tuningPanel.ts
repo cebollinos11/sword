@@ -144,6 +144,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     const ai = session.draftSection('ai');
     // The share of a full Spin-up from which an AI with `spinRespect` reads a spin (the Flail's) as a Heavy Blow coming.
     if (ai.spinThreat !== undefined) f.addBinding(ai, 'spinThreat', { min: 0, max: 1, step: 0.01, label: 'spin threat (× full)' }).on('change', () => apply('ai'));
+    if (ai.throwSight !== undefined) f.addBinding(ai, 'throwSight', { min: 1, max: 180, step: 1, label: 'throw sight (° each side)' }).on('change', () => apply('ai'));
     for (const [name, d] of Object.entries(ai.difficulties)) {
       const g = f.addFolder({ title: name });
       g.addBinding(d, 'reactionTime', { min: 0, max: 1, step: 0.01, label: 'Reaction Time (s)' }).on('change', () => apply('ai'));

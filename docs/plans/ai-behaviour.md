@@ -235,6 +235,10 @@ Once engaged, the AI used to move only along the line between the two Fighters: 
 - **Backing out of Recovery** (`caution`): it veers off the line the side it circles at `RECOVERY_SIDESTEP` (0.6).
 Each step goes through `safeMove`. It draws no random numbers and keeps no memory, so `save()`/`load()` and the protocol are unchanged.
 
+## Blind spot for Throws (`ai.throwSight`)
+
+Players found an Expert too robotic: dueling one Player, it spun 180° to Block a dagger a second Player threw from behind, then turned back. The AI saw all round. Now, with `humanMistakes` (Beginner, Skilled, Expert), it sees an enemy's Throw only from a thrower within `ai.throwSight` (100°, either side of where it faces; `data/ai.json`, an Editor slider in the AI panel). A Throw from further round it does not answer: no turn, no Block, no sidestep. If it turns and sees the Wind-up while still aimed at, it answers it as before (`seesThrower`, `dodgeThrow` in `src/controllers/ai/defence.ts`). It draws nothing, and Easy/Normal/Hard see all round as before (golden test unchanged). Tests: `aiThrowables.test.ts`, "a Throw it cannot see".
+
 ## Verification (each Stage)
 - Run `npm run typecheck` and `npm test` (vitest), including the golden test proving Easy/Normal/Hard unchanged.
 - Run the new behaviour tests in `src/controllers/ai.test.ts` (and `floorAi.test.ts` and the lineup and lobby tests where touched).

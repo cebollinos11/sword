@@ -767,6 +767,11 @@ export interface AiTuning {
   readonly duckMaxPitch: number;
   /** The share (0..1) of a full Spin-up charge, as seen, from which an AI with `spinRespect` reads a spin as a Heavy Blow coming. Absent: 1 (only a full one). */
   readonly spinThreat?: number;
+  /**
+   * How far (degrees, either side of where it faces) an AI with `humanMistakes` (Beginner, Skilled, Expert) sees an enemy's Throw coming: a thrower further round, behind it, it does not see
+   * throw, so it neither turns to Block nor sidesteps (it may yet, if it turns and sees the Wind-up in time). Absent: 180 (it sees all round).
+   */
+  readonly throwSight?: number;
   /** Difficulty presets by name (e.g. Easy, Normal, Hard), in file order. */
   readonly difficulties: Readonly<Record<string, AiDifficulty>>;
   /** Styles by name, in file order: how an AI fights, chosen apart from its difficulty. DEFAULT_STYLE is the identity. */
@@ -1157,10 +1162,18 @@ function parseAi(raw: unknown): AiTuning {
     aggression: fraction(ai, 'aggression', 'ai'),
     duckMaxPitch: finiteNumber(ai, 'duckMaxPitch', 'ai'),
     ...(ai.spinThreat !== undefined && { spinThreat: fraction(ai, 'spinThreat', 'ai') }),
+    ...(ai.throwSight !== undefined && { throwSight: throwSight(ai) }),
     difficulties,
     styles,
     quirks,
   };
+}
+
+/** `ai.throwSight`: degrees, above 0 and at most 180. */
+function throwSight(ai: Record<string, unknown>): number {
+  const v = positiveNumber(ai, 'throwSight', 'ai');
+  if (v > 180) throw new TuningDataError('ai.throwSight: at most 180 (degrees either side of its facing)');
+  return v;
 }
 
 /** The Quirk named `name` (an old name, `QUIRK_ALIASES`, reads as its new one), or undefined when Tuning Data has none of that name. */
