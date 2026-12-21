@@ -688,8 +688,9 @@ export interface AiDifficulty {
   readonly shieldFlank?: number;
   /**
    * 0..1: chance, rolled as it picks its circling side, that it keeps every enemy near it in front of it (a skilled fighter is
-   * hard to flank): an enemy on its level within reach (and a little more) seen wide of the line to its focus, it circles away
-   * from it and steps back a little, until both are in front. Never off a flank slot it holds with allies. 0 = it circles as ever.
+   * hard to flank): with an enemy on its level within reach (and a little more) seen wide of the line to its focus, it steps out of the
+   * pincer (back and away from the two) as it circles, Blocks and swings, until both are in front. Never off a flank slot it holds
+   * with allies. 0 = it circles as ever.
    */
   readonly keepInView?: number;
   /**

@@ -14,6 +14,7 @@ import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll }
 import { startAttack } from './attack';
 import { ballBand, readSpin, spinUnder } from './spin';
 import { raiseTicks, shieldOf } from './shield';
+import { unpinch } from './footwork';
 
 /** Its own Wind-up Releasing at least this many Ticks before an attacker's is clearly ahead (`pressAhead`): it swings on. */
 const PRESS_AHEAD_LEAD = 10;
@@ -282,9 +283,15 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
       break;
   }
   const guarded = guard(own, base, plan.direction, shield);
-  // Its Block up as it means it: it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
+  // Its Block up as it means it, or its own Attack's recoil off a Block, in a pincer (`keepInView`): it steps out of it, keeping its distance to its target.
+  const pinch = ctx.pinch;
+  const steps = (own.kind === 'Block' && !otherBlock(own, plan.direction, shield)) || (own.kind === 'Stagger' && own.cause === 'Blocked');
+  const out = pinch && steps && !self.air ? unpinch(ctx, state, self, Math.hypot(pinch.target.position.x - self.position.x, pinch.target.position.z - self.position.z), ctx.skill.footwork) : null;
+  if (out) return { ...guarded, move: out };
+  if (own.kind !== 'Block' || otherBlock(own, plan.direction, shield) || self.air) return guarded;
+  // Else it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
   const side = circling(ctx) * BLOCK_SIDESTEP * closeStep(ctx, team !== null);
-  if (own.kind !== 'Block' || otherBlock(own, plan.direction, shield) || self.air || side === 0) return guarded;
+  if (side === 0) return guarded;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   return { ...guarded, move: safeMove(ctx, state, self, blend(toward, 0, side)) };
 }

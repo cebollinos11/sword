@@ -1,6 +1,7 @@
 /**
  * Keeping enemies in view (`keepInView`, docs/plans/ai-behaviour.md): a Skilled or Expert AI with a second enemy wide of its focus
- * circles away from it until both are in front of it, where one without the knob circles whichever way it rolled.
+ * steps out of the pincer until both are in front of it, where one without the knob circles whichever way it rolled; and against
+ * two enemies fighting it, it keeps both in sight far more of the time, still fighting.
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type AiDifficulty } from '../tuning';
@@ -12,6 +13,8 @@ const repo = loadTuningData();
 const tough = immortal(repo);
 const DEG = Math.PI / 180;
 const TICKS = 120;
+/** How long (Ticks) it fights two enemies who fight back (`pincered`). */
+const FIGHT_TICKS = 1800;
 
 /** The angle (radians) between Fighters `a` and `b` as Fighter 0 sees them. */
 function spread(s: SimState, a: number, b: number): number {
@@ -36,6 +39,46 @@ function flanked(difficulty: AiDifficulty, seed: number): { start: number; wides
   const run = runControllers(tough, initial, [ai, scriptedController(hold(TICKS, { face: Math.PI })), scriptedController(hold(TICKS, { face: Math.PI / 2 }))], TICKS);
   const spreads = run.states.map((s) => spread(s, 1, 2));
   return { start: spreads[0]!, widest: Math.max(...spreads), end: spreads[spreads.length - 1]! };
+}
+
+/** How far (radians) Fighter `i` is seen off the way Fighter 0 faces. */
+function offFacing(s: SimState, i: number): number {
+  const me = s.fighters[0]!;
+  const o = s.fighters[i]!;
+  const b = Math.atan2(o.position.x - me.position.x, o.position.z - me.position.z) - me.facing;
+  return Math.abs(Math.atan2(Math.sin(b), Math.cos(b)));
+}
+
+/**
+ * An Expert AI (Fighter 0) with `keepInView` as given, against two Skilled AIs (Fighters 1 and 2) that fight it for FIGHT_TICKS Ticks:
+ * of the Ticks both stand within 4 m of it, how many it has one of them out of its sight (`ai.sight` off its facing), and how many
+ * Attacks it starts.
+ */
+function pincered(keepInView: number, seed: number): { near: number; unseen: number; attacks: number } {
+  const placements = [
+    { position: { x: 0, z: 0 }, facing: 0 },
+    { position: { x: 0, z: 3 }, facing: Math.PI },
+    { position: { x: 2.5, z: 1.5 }, facing: -Math.PI / 2 },
+  ];
+  const initial = createInitialState(tough, seed, placements, [], [0, 1, 1]);
+  const ai = createAiController(tough, { ...aiDifficulty(repo, 'Expert'), keepInView });
+  const run = runControllers(tough, initial, [ai, createAiController(tough, 'Skilled'), createAiController(tough, 'Skilled')], FIGHT_TICKS);
+  const sight = (tough.ai.sight ?? 180) * DEG;
+  let near = 0;
+  let unseen = 0;
+  let attacks = 0;
+  let before = run.states[0]!;
+  for (const s of run.states) {
+    const a = s.fighters[0]!.action;
+    const was = before.fighters[0]!.action;
+    if (a.kind === 'Attack' && a.phase === 'Wind-up' && !(was.kind === 'Attack' && was.phase === 'Wind-up')) attacks++;
+    before = s;
+    const me = s.fighters[0]!.position;
+    if ([1, 2].some((i) => Math.hypot(s.fighters[i]!.position.x - me.x, s.fighters[i]!.position.z - me.z) > 4)) continue;
+    near++;
+    if (Math.max(offFacing(s, 1), offFacing(s, 2)) > sight) unseen++;
+  }
+  return { near, unseen, attacks };
 }
 
 /** An Expert that circles and never swings, leaps, Kicks, throws, hops or idles, with `keepInView` as given. */
@@ -73,6 +116,18 @@ describe('AI keepInView: a skilled fighter is hard to flank', () => {
       expect(widest, `seed ${seed}`).toBeLessThan(start + 1 * DEG);
       expect(end, `seed ${seed}`).toBeLessThan(30 * DEG);
     }
+  });
+
+  it('fighting two enemies who fight back, it has one out of its sight far less often, and still fights', () => {
+    const sum = (keepInView: number) =>
+      seeds.map((seed) => pincered(keepInView, seed)).reduce((a, b) => ({ near: a.near + b.near, unseen: a.unseen + b.unseen, attacks: a.attacks + b.attacks }));
+    const off = sum(0);
+    const on = sum(aiDifficulty(repo, 'Expert').keepInView ?? 0);
+    // Without it, one of the two is out of its sight about half the time; with it, under a third.
+    expect(off.unseen / off.near).toBeGreaterThan(0.4);
+    expect(on.unseen / on.near).toBeLessThan(0.32);
+    // It still presses its focus as often.
+    expect(on.attacks).toBeGreaterThan(off.attacks * 0.8);
   });
 
   it('without it, it circles whichever way it rolled: on some seeds the second enemy drifts round behind it', () => {

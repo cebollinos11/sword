@@ -141,7 +141,8 @@
  *      with an enemy Attack or Kick seen coming in reach (as seen Reaction Time ago, jitter or not), and only where
  *      `jumpIsSafe` says it lands safely, its arc out of every enemy's reach.
  *    - Keeping enemies in view (`keepInView`, rolled once per circling side, as it first sees one): an enemy near it seen wide of its focus, it
- *      circles away from it (and steps back a little from one ahead) until both are in front (`flanker`, in `footwork`).
+ *      steps out of the pincer, back and away from the two, until both are in front (`pincerOf`, `unpinch`): circling, under a Block,
+ *      in a recoil, swinging in close and in its Recovery.
  *  - A shield (the Sword and Shield, `ai/shield.ts`): it keeps its shield raised while its focus stands in reach (`guardUp`),
  *    lowering it to swing (attack held through the lowering, `pendingSwing`); it counters as its shield stops a blow (`counterSwing`);
  *    its mistake is a shield raised too late, never a wrong Direction; it never Chambers or Ducks; it meets a Kick by lowering the
@@ -178,14 +179,14 @@ import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
-import { DEFEND_LEVEL, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
+import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, chance, defenceless, inSight, isKickThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
 import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
-import { aim, footwork, idleLife, keepClear, waitAtRing } from './ai/footwork';
+import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
@@ -380,6 +381,7 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
   const { o: target, i: targetIndex, flat: dist, level } = focused;
   const toward: Vec2 = dist > 0 ? { x: (target.position.x - self.position.x) / dist, z: (target.position.z - self.position.z) / dist } : ZERO;
   const away: Vec2 = { x: -toward.x, z: -toward.z };
+  ctx.pinch = pincerOf(ctx, self, target, enemies, team);
   return { state, fighter, self, seen, enemies, mates, threatReach, focused, team, aimAt, target, targetIndex, dist, level, base: aimAt(target, dist), toward, away };
 }
 
@@ -449,8 +451,8 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
       // In the air with nothing to swing: keep the line it leapt on.
       return { ...base, move: self.air ? unit({ x: self.air.vx, z: self.air.vz }) : ZERO };
     case 'Stagger':
-      // Its Attack was Blocked: shuffle back out of reach through the recoil, if it is minded to.
-      if (self.action.cause === 'Blocked' && (ctx.skill.caution > 0 || ctx.skill.footwork > 0)) return { ...base, move: safeMove(ctx, state, self, away) };
+      // Its Attack was Blocked: shuffle back out of reach through the recoil, if it is minded to (in a pincer, `keepInView`, out of it too).
+      if (self.action.cause === 'Blocked' && (ctx.skill.caution > 0 || ctx.skill.footwork > 0)) return { ...base, move: unpinch(ctx, state, self, swingReach(ctx, target) + HOVER_MARGIN, 1) ?? safeMove(ctx, state, self, away) };
       return base;
     case 'Idle':
       return null;
@@ -491,7 +493,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const acted = attack(ctx, m, odds) ?? reposition(ctx, m, odds) ?? fromSpacing(ctx, m, odds);
   if (acted) return acted;
   // Footwork; with a shield, its guard up as it goes (`guardUp`).
-  const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team, target, m.enemies) };
+  const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team, target) };
   return guardUp(ctx, self, target, dist, isOpening(target.action) || defenceless(target), stand) ?? stand;
 }
 
@@ -556,7 +558,7 @@ function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggressi
     // Only an opening its own Wind-up Releases inside; else space out, out of the counter.
     const direction = chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
     if (landsInTime(ctx, self, target, dist, direction)) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach, direction });
-    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team, target, m.enemies) };
+    return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team, target) };
   }
 
   // A shield seen turned away from it, in its reach (`shieldFlank`): swing at the open flank now.
@@ -724,7 +726,7 @@ class RuleAi implements AiController {
     const jitterTicks = skill.reactionJitter > 0 ? late : 0;
     const focus = tuning.ai.focusSight;
     const edgeTicks = skill.humanMistakes > 0 && focus !== undefined && focus < (skill.sight ?? tuning.ai.sight ?? 180) ? late : 0;
-    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null };
+    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null };
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
@@ -771,6 +773,7 @@ class RuleAi implements AiController {
     const { ctx } = this;
     ctx.rng = tickRng(state, fighter);
     ctx.view = null;
+    ctx.pinch = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
     return edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true);
@@ -785,6 +788,7 @@ class RuleAi implements AiController {
     const { ctx } = this;
     ctx.rng = tickRng(state, fighter);
     ctx.view = null;
+    ctx.pinch = null;
     observe(ctx, state);
     ctx.memory.defencePlan = null;
     ctx.memory.feintPlan = null;
