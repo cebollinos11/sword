@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TuningData } from '../tuning';
 import { iconTexture, itemIcon } from '../play/icons';
-import { RARITY_COLOUR } from './rarityColours';
+import { gradeColour } from './gradeColours';
 import { CRATE_HEIGHT, ITEM_HEIGHT, PEDESTAL_HEIGHT, type PickupView } from './pickupView';
 
 const PEDESTAL_COLOR = 0x8d8a84;
@@ -24,7 +24,7 @@ const RING_INNER = 0.3;
 const RING_OUTER = 0.45;
 const RING_LIFT = 0.02;
 const RING_OPACITY = 0.8;
-/** A Key's glow (docs/plans/keys.md): its ring's and light's colour, whatever its Rarity, and the beam of light it stands in: its height (m), its radius at the foot and the top (m), its opacity, which pulses by BEAM_PULSE either way every BEAM_PERIOD seconds. */
+/** A Key's glow (docs/plans/keys.md): its ring's and light's colour, whatever its Grade, and the beam of light it stands in: its height (m), its radius at the foot and the top (m), its opacity, which pulses by BEAM_PULSE either way every BEAM_PERIOD seconds. */
 export const KEY_COLOUR = 0xffd36a;
 const BEAM_HEIGHT = 6;
 const BEAM_FOOT = 0.18;
@@ -33,8 +33,8 @@ const BEAM_OPACITY = 0.32;
 const BEAM_PULSE = 0.12;
 const BEAM_PERIOD = 1.6;
 
-/** The colour pickup `v` glows in: a Key's `KEY_COLOUR`, else its Rarity's when not Common; null when it does not glow. */
-export const glowColour = (v: Pick<PickupView, 'glow' | 'key'>): number | null => (v.key ? KEY_COLOUR : v.glow === null ? null : RARITY_COLOUR[v.glow]);
+/** The colour pickup `v` glows in: a Key's `KEY_COLOUR`, else its Grade's when not Grade 1; null when it does not glow. */
+export const glowColour = (v: Pick<PickupView, 'glow' | 'key'>): number | null => (v.key ? KEY_COLOUR : v.glow === null ? null : gradeColour(v.glow));
 
 /** The fixed pool of lights the nearest glowing pickups share (never more or fewer in the scene: no shader recompiles), and each one's intensity and reach (m). */
 export const GLOW_LIGHTS = 4;
@@ -49,7 +49,7 @@ interface Slot {
   readonly sprite: THREE.Sprite;
   /** The icon's shine: an additive copy of it over the sprite, seen only while it flashes. */
   readonly shine: THREE.Sprite;
-  /** The flat ring under a glowing pickup, in its own material (its colour is the Rarity's). */
+  /** The flat ring under a glowing pickup, in its own material (its colour is the Grade's). */
   readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   /** A Key's beam of light, seen only on a Key. */
   readonly beam: THREE.Mesh;
@@ -71,8 +71,8 @@ export function shineAt(t: number): number {
 /**
  * The pickups lying in a Run's Hall (docs/plans/dungeon.md, Stage 3): every item (a Weapon, a Relic, a Consumable or a Throwable) as
  * its icon on a sprite, over a small base on the bare ground, and a pedestal under each of a Treasure Hall's. The icon bobs gently
- * and shines every SHINE_PERIOD seconds, each pickup a little out of step with the others. A Rare or Legendary pickup also glows: a
- * ring of its Rarity colour on the ground, and the nearest `GLOW_LIGHTS` such pickups lit by a pooled `PointLight` each. Render only;
+ * and shines every SHINE_PERIOD seconds, each pickup a little out of step with the others. A pickup of Grade 2 or more also glows: a
+ * ring of its Grade colour on the ground, and the nearest `GLOW_LIGHTS` such pickups lit by a pooled `PointLight` each. Render only;
  * the caller passes `pickupViews` and draws the shown ones, so a taken pickup is simply gone. The motion follows the frames drawn,
  * never the Simulation.
  *
@@ -142,7 +142,7 @@ export class PickupMarks {
     this.lightUp(shown);
   }
 
-  /** Give the pool's lights to the nearest glowing pickups, in their Rarity colours; the rest go dark. */
+  /** Give the pool's lights to the nearest glowing pickups, in their Grade colours; the rest go dark. */
   private lightUp(shown: readonly PickupView[]): void {
     // A Key first, so it is always lit; then the nearest.
     const glowing = shown.filter((v) => glowColour(v) !== null).sort((a, b) => Number(b.key ?? false) - Number(a.key ?? false) || a.distance - b.distance);

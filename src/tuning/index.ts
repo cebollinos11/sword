@@ -35,6 +35,7 @@ export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, rarityPrefabs,
 export { parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate };
 import { parseRelicEffects, parseRelics, RELIC_CHANCES, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
 import { parseConsumables, type ConsumableTuning } from './consumables';
+import { effectMultiplier, MAX_GRADE } from './grade';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseGait, type GaitTuning } from './gait';
@@ -57,7 +58,7 @@ export { allFootingClips, footingOf, type Footing, type FootingTuning } from './
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
 export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
-export { atLeast, carriedRarity, enchantCap, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
+export { atLeast, carriedGrade, damageMultiplier, effectMultiplier, enchantCap, gradeAt, isGrade, MAX_GRADE, parseGrade, raiseGrade, type Grade, type GradeTuning } from './grade';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
 export type { UpgradeSlot, UpgradesTuning, UpgradeTuning, XpRank, XpTuning } from './upgrades';
@@ -1472,14 +1473,14 @@ export function parseTuningData(raw: unknown): TuningData {
   const relics = parseRelics(root.relics);
   const consumables = root.consumables === undefined ? [] : parseConsumables(root.consumables, relics.map((r) => r.name));
   const dungeon = parseDungeon(root.dungeon);
-  // A Legendary Relic scales a good-below-1 factor (less damage taken) further down: it may never reach 0 (no item makes its holder take no damage).
+  // A Relic of the top Grade scales a good-below-1 factor (less damage taken) further down: it may never reach 0 (no item makes its holder take no damage).
   // A chance (`RELIC_CHANCES`: Buckler Rim's `knockdownTaken`) may: it is floored at 0, never knocked down.
-  const top = dungeon.loot.rarity.multipliers.Legendary;
+  const top = effectMultiplier(dungeon.loot.grade, MAX_GRADE);
   const checkScaledAbove0 = (owner: string, effects: RelicEffects) => {
     for (const key of RELIC_GOOD_LOW) {
       if ((RELIC_CHANCES as readonly string[]).includes(key)) continue;
       const f = effects[key];
-      if (f !== undefined && f < 1 && 1 - (1 - f) * top <= 0) throw new TuningDataError(`${owner}.${key} ${f} at Legendary (x${top}) would be ${1 - (1 - f) * top}: scaled, it must stay above 0`);
+      if (f !== undefined && f < 1 && 1 - (1 - f) * top <= 0) throw new TuningDataError(`${owner}.${key} ${f} at Grade ${MAX_GRADE} (x${top}) would be ${1 - (1 - f) * top}: scaled, it must stay above 0`);
     }
   };
   for (const relic of relics) checkScaledAbove0(`relics: "${relic.name}"`, relic.effects);
@@ -1525,10 +1526,10 @@ export function parseTuningData(raw: unknown): TuningData {
     relics: relics.map((r) => r.name),
     throwables: throwableList,
   });
-  // The Dungeon is parsed before the Delver, so the Rarity's per-tier tables are checked against the tier count here.
-  const { odds, carried } = dungeon.loot.rarity;
-  if (odds.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.odds must have ${delver.tiers} rows (one per delver tier), got ${odds.length}`);
-  if (carried.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.carried must have ${delver.tiers} Rarities (one per delver tier), got ${carried.length}`);
+  // The Dungeon is parsed before the Delver, so the Grade's per-tier tables are checked against the tier count here.
+  const { odds, carried } = dungeon.loot.grade;
+  if (odds.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.odds must have ${delver.tiers} rows (one per delver tier), got ${odds.length}`);
+  if (carried.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.carried must have ${delver.tiers} Grades (one per delver tier), got ${carried.length}`);
 
   return {
     fighter: parseFighter(f),

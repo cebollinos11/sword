@@ -73,10 +73,10 @@ export function foldMods(relics: readonly { readonly effects: RelicEffects }[]):
 }
 
 /**
- * `effects` scaled by a Rarity's multiplier `m` (`dungeon.loot.rarity.multipliers`), a new object with the same keys. A multiplier good above 1 (`f > 1`)
+ * `effects` scaled by a Grade's multiplier `m` (`dungeon.loot.grade.multipliers`), a new object with the same keys. A multiplier good above 1 (`f > 1`)
  * becomes `1 + (f - 1) × m`; one good below 1 (`RELIC_GOOD_LOW`, `f < 1`) `1 - (1 - f) × m`; a share (`a > 0`) `a × m`; a count (`RELIC_COUNTS`, `a > 0`)
  * `Math.round(a × m)`, so it stays whole (a half rounds up). A chance (`RELIC_CHANCES`) is scaled as a multiplier good below 1, floored at 0. A downside (a multiplier on the wrong side of 1) and a factor of 1 stay. At `m = 1` the
- * values come back bit-for-bit (`1 + (f - 1) × 1` can differ from `f` in the last bit), so a Common item folds exactly as an unscaled Relic. Pure.
+ * values come back bit-for-bit (`1 + (f - 1) × 1` can differ from `f` in the last bit), so a Grade 1 item folds exactly as an unscaled Relic. Pure.
  */
 export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
   if (m === 1) return { ...effects };

@@ -1,5 +1,5 @@
 /**
- * How an enchanted Weapon looks in a Fighter's hand (docs/plans/delver.md, "Enchanting Weapons"): on top of its Rarity tint, a violet glow in its steel and
+ * How an enchanted Weapon looks in a Fighter's hand (docs/plans/delver.md, "Enchanting Weapons"): on top of its Grade tint, a violet glow in its steel and
  * motes of light shed from the blade, more and bigger with each enchantment, each enchantment's in its own style (`MoteStyle`), more of them as it swings. Render only, read from the simulated inventory, so every peer
  * sees it. Cheap: one `THREE.Points` and one trail draw per Fighter, their buffers written in place, nothing allocated a frame.
  */
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { FighterState, Item, Vec3 } from '../sim';
 import { RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
 
-/** The enchantments' colour: a cold violet, apart from both Rarity colours. */
+/** The enchantments' colour: a cold violet, apart from the Grade colours. */
 export const ENCHANT_COLOUR = 0xb070ff;
 
 /** The motes' colour: ENCHANT_COLOUR lightened, so they read as light against a dark Floor. */
@@ -16,7 +16,7 @@ const MOTE_COLOUR = 0xd9b8ff;
 /** How far each enchantment moves the steel's emissive toward ENCHANT_COLOUR (three: 0.75 of the way). */
 const TINT_PER_ENCHANT = 0.25;
 
-/** The most enchantments drawn apart (a Legendary's cap): more look as this many. */
+/** The most enchantments drawn apart (a Grade 3 Weapon's cap, `MAX_GRADE`): more look as this many. */
 export const MAX_DRAWN_ENCHANTS = 3;
 
 /** Motes round the blade per enchantment. */

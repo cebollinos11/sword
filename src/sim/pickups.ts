@@ -5,11 +5,11 @@
  * its inventory. What each holds is a pure pick of (Run seed, Floor, slot), so every peer agrees with nothing sent. They are plain data, hashed
  * and snapshotted with the Run, and gone when the Floor changes. The AI allies never take loot: only `runPlayers`' Fighters do.
  */
-import { atLeast, type Rarity, type RarityTuning, type TuningData } from '../tuning';
+import { atLeast, type Grade, type GradeTuning, type TuningData } from '../tuning';
 import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { presentPlayers, standsWithin } from './party';
-import { addItem, canChangeInventory, commonItem, holdInventory, slotSizes, withEnchants, type Dropped, type Item } from './inventory';
+import { addItem, canChangeInventory, gradeOneItem, holdInventory, slotSizes, withEnchants, type Dropped, type Item } from './inventory';
 import type { MatchConfig } from './match';
 import type { FighterState } from './state';
 
@@ -43,24 +43,29 @@ export interface Pickup extends Dropped {
 export const PICKUP_RADIUS = 0.5;
 
 /** `runPick` salts of a pickup's item. */
-const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, rarity: 73, enchanted: 74, enchant: 75, enchantRarity: 76 } as const;
+const SALT = { kind: 50, relic: 51, weapon: 52, consumable: 53, throwable: 54, grade: 73, enchanted: 74, enchant: 75, enchantGrade: 76 } as const;
 
-/** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set its Rarity odds (`rollRarity`). */
+/** Where a drop comes from: the tier (1-based) of its Floor and the rank of its source, which set its Grade odds (`rollGrade`). */
 export interface LootSource {
   readonly tier: number;
   readonly rank: 'Fight' | 'Elite' | 'Boss' | 'Pedestal';
 }
 
 /**
- * The Rarity of the drop in pick slot `slot` of Floor `floor`: the odds row of the source's tier (an Elite's one tier deeper by `eliteTierStep`, the last row at most)
- * walked by one `runPick` draw (salt 73, unused by every other pick), then raised to `bossMin` for a Boss or `pedestalMin` for a Pedestal. Pure.
+ * The Grade of the drop in pick slot `slot` of Floor `floor`: the odds row of the source's tier (an Elite's one tier deeper by `eliteTierStep`, the last row at most)
+ * walked by one `runPick` draw (salt 73, unused by every other pick) from its whole sum, Grade 1 first, then raised to `bossMin` for a Boss or `pedestalMin`
+ * for a Pedestal. Pure.
  */
-export function rollRarity(rarity: RarityTuning, seed: number, floor: number, slot: number, source: LootSource): Rarity {
-  const { odds } = rarity;
-  const [w0, w1, w2] = odds[Math.min(odds.length - 1, source.tier - 1 + (source.rank === 'Elite' ? rarity.eliteTierStep : 0))]!;
-  const u = runPick(seed, floor, slot, SALT.rarity, w0 + w1 + w2);
-  const rolled: Rarity = u < w0 ? 'Common' : u < w0 + w1 ? 'Rare' : 'Legendary';
-  return source.rank === 'Boss' ? atLeast(rolled, rarity.bossMin) : source.rank === 'Pedestal' ? atLeast(rolled, rarity.pedestalMin) : rolled;
+export function rollGrade(grade: GradeTuning, seed: number, floor: number, slot: number, source: LootSource): Grade {
+  const { odds } = grade;
+  const row = odds[Math.min(odds.length - 1, source.tier - 1 + (source.rank === 'Elite' ? grade.eliteTierStep : 0))]!;
+  let u = runPick(seed, floor, slot, SALT.grade, row.reduce((sum, w) => sum + w, 0));
+  let rolled: Grade = 1;
+  while (rolled < row.length && u >= row[rolled - 1]!) {
+    u -= row[rolled - 1]!;
+    rolled++;
+  }
+  return source.rank === 'Boss' ? atLeast(rolled, grade.bossMin) : source.rank === 'Pedestal' ? atLeast(rolled, grade.pedestalMin) : rolled;
 }
 
 /** Whether the Player Fighter `player` sees (and may take) the pickup: its own and every shared one, not yet taken. The one rule presentation draws pickups by. */
@@ -73,7 +78,7 @@ const standsOn = (at: PickupAt, f: Pick<FighterState, 'position' | 'y'>): boolea
  * The item for pick slot `slot` of Floor `floor` (the caller's one number for a source, an index and a k: `delverLoot.ts`'s `lootSlot`): a Relic,
  * a Consumable, a Weapon or a Throwable by `dungeon.loot.weights` (that order along the pick, so a Tuning Data without a Consumable or Throwable weight picks as before
  * they were), then a name, both by `runPick` on (Run seed, Floor, slot); every Weapon of the roster (file order) is in the pool, and every Throwable but
- * the Throwing Daggers (data/throwables.json order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's or Throwable's Rarity is then `rollRarity` for `source`; a Consumable is always Common and makes no draw. Names in `avoid` (the items already picked for this Player's set)
+ * the Throwing Daggers (data/throwables.json order; docs/plans/throwables.md, Stage 5). A Weapon's, Relic's or Throwable's Grade is then `rollGrade` for `source`; a Consumable is always Grade 1 and makes no draw. Names in `avoid` (the items already picked for this Player's set)
  * are skipped while others remain. A kind with no names (no Relics, say) is never picked while another has some.
  */
 export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot: number, avoid: readonly Dropped[], source: LootSource): Dropped {
@@ -102,26 +107,26 @@ export function pickItemAt(tuning: TuningData, seed: number, floor: number, slot
   const fresh = names.filter((n) => !avoid.some((a) => a.kind === kind && a.item.name === n));
   const from = fresh.length > 0 ? fresh : names;
   const name = from[runPick(seed, floor, slot, SALT[kind], from.length)]!;
-  if (kind === 'consumable') return { kind, item: commonItem(name) };
-  const item: Item = { name, rarity: rollRarity(tuning.dungeon.loot.rarity, seed, floor, slot, source) };
+  if (kind === 'consumable') return { kind, item: gradeOneItem(name) };
+  const item: Item = { name, grade: rollGrade(tuning.dungeon.loot.grade, seed, floor, slot, source) };
   return { kind, item: kind === 'weapon' ? withLootEnchant(tuning, seed, floor, slot, source, item) : item };
 }
 
 /**
- * A dropped Weapon `item`, enchanted with one Relic by chance (docs/plans/delver.md, "Enchanting Weapons"): `dungeon.loot.rarity.enchanted` of its source's
+ * A dropped Weapon `item`, enchanted with one Relic by chance (docs/plans/delver.md, "Enchanting Weapons"): `dungeon.loot.grade.enchanted` of its source's
  * tier (the last row past them; twice that for a Boss or a Pedestal, at most 100) in whole percent, drawn by `runPick` (salt 74); the Relic picked evenly from
- * every Relic (salt 75), at a Rarity rolled as a drop of the same source (`rollRarity`, on the slot moved by `SALT.enchantRarity` so it is its own draw).
+ * every Relic (salt 75), at a Grade rolled as a drop of the same source (`rollGrade`, on the slot moved by `SALT.enchantGrade` so it is its own draw).
  * Unchanged when the roll misses, the table is empty or there are no Relics. Pure.
  */
 function withLootEnchant(tuning: TuningData, seed: number, floor: number, slot: number, source: LootSource, item: Item): Item {
-  const { enchanted } = tuning.dungeon.loot.rarity;
+  const { enchanted } = tuning.dungeon.loot.grade;
   if (enchanted.length === 0 || tuning.relics.length === 0) return item;
   const base = enchanted[Math.min(enchanted.length - 1, source.tier - 1)]!;
   const chance = Math.min(100, source.rank === 'Boss' || source.rank === 'Pedestal' ? base * 2 : base);
   if (runPick(seed, floor, slot, SALT.enchanted, 100) >= chance) return item;
   const relic = tuning.relics[runPick(seed, floor, slot, SALT.enchant, tuning.relics.length)]!;
-  const rarity = rollRarity(tuning.dungeon.loot.rarity, seed, floor, slot + SALT.enchantRarity * 0x1_0000, source);
-  return withEnchants(item, [{ name: relic.name, rarity }]);
+  const grade = rollGrade(tuning.dungeon.loot.grade, seed, floor, slot + SALT.enchantGrade * 0x1_0000, source);
+  return withEnchants(item, [{ name: relic.name, grade }]);
 }
 
 /** A shared pickup for an item a Fighter dropped, at its feet, with id `id` (the next free one): the drop seam's work (`placeDrop`). */

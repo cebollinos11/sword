@@ -7,8 +7,8 @@ const TWO: readonly MoteStyle[] = ['arcane', 'arcane'];
 
 describe('the enchanted Weapon look', () => {
   it('counts the wielded Weapon\'s enchantments, at most three, none for an enemy', () => {
-    const e = { name: 'Whetstone', rarity: 'Common' } as const;
-    const inventory = { weapons: [{ name: 'a', rarity: 'Rare' as const, enchants: [e, e] }, { name: 'b', rarity: 'Common' as const }], weapon: 0, relics: [], belt: [], bag: [] };
+    const e = { name: 'Whetstone', grade: 1 } as const;
+    const inventory = { weapons: [{ name: 'a', grade: 2, enchants: [e, e] }, { name: 'b', grade: 1 }], weapon: 0, relics: [], belt: [], bag: [] };
     expect(wieldedEnchants({ inventory })).toBe(2);
     expect(wieldedEnchants({ inventory: { ...inventory, weapon: 1 } })).toBe(0);
     expect(wieldedEnchants({})).toBe(0);
@@ -76,8 +76,8 @@ describe('the enchanted Weapon look', () => {
     expect(style('Glass Cannon')).toBe('wild');
     expect(style('Berserker Mask')).toBe('wild');
     expect(style("Thief's Goggles")).toBe('arcane');
-    const e = (name: string) => ({ name, rarity: 'Common' }) as const;
-    const inventory = { weapons: [{ name: 'a', rarity: 'Rare' as const, enchants: [e('Whetstone'), e('Vital Charm'), e('Nobody Knows')] }], weapon: 0, relics: [], belt: [], bag: [] };
+    const e = (name: string) => ({ name, grade: 1 }) as const;
+    const inventory = { weapons: [{ name: 'a', grade: 2, enchants: [e('Whetstone'), e('Vital Charm'), e('Nobody Knows')] }], weapon: 0, relics: [], belt: [], bag: [] };
     const styles = wieldedStyles({ inventory }, { relics: relics as never });
     expect(styles).toEqual(['edge', 'life', 'arcane']);
     // Worked out once for the same list.

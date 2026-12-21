@@ -5,7 +5,7 @@ import { flatFloors } from './delver/flat.testdata';
 import { floorDuel } from './delverRun';
 import { promotedFighter } from './bubble';
 import { companionFighter } from './delverPrisoner';
-import { addItem, commonItem, holdInventory, inventoryMods, itemKind, placeItem, startingInventory, useInventory, withStartingRelics, type Inventory, type Item } from './inventory';
+import { addItem, gradeOneItem, holdInventory, inventoryMods, itemKind, placeItem, startingInventory, useInventory, withStartingRelics, type Inventory, type Item } from './inventory';
 import { createMatch, MAX_TEAM_SIZE, type MatchState } from './match';
 import { daggerCapacity } from './mods';
 import { pickItemAt } from './pickups';
@@ -17,7 +17,7 @@ const repo = loadTuningData();
 const SPEAR = 'Throwing Spear';
 const FUMA = 'Fuma Shuriken';
 const sizes = repo.dungeon.inventory;
-const rare = (name: string): Item => ({ name, rarity: 'Rare' });
+const rare = (name: string): Item => ({ name, grade: 2 });
 const kindOf = (name: string) => itemKind(repo, name);
 /** An inventory carrying `bag`, with `relics` in its Relic slots and `throwable` in its Throwable slot. */
 const inv = (bag: readonly Item[], relics: readonly Item[] = [], throwable?: Item): Inventory => ({ ...startingInventory('Arming Sword'), bag, relics, ...(throwable ? { throwable } : {}) });
@@ -38,20 +38,20 @@ const holding = (inventory: Inventory, daggers?: number): FighterState => {
 
 describe('the Throwable slot of the Inventory', () => {
   it('equips a Throwable dragged from the bag: its bag slot empties with the Throwing Daggers equipped', () => {
-    const after = placeItem(inv([commonItem('Whetstone'), rare(SPEAR)]), { from: { kind: 'bag', slot: 1 }, to: THROWN }, sizes, kindOf)!.inventory;
+    const after = placeItem(inv([gradeOneItem('Whetstone'), rare(SPEAR)]), { from: { kind: 'bag', slot: 1 }, to: THROWN }, sizes, kindOf)!.inventory;
     expect(after.throwable).toEqual(rare(SPEAR));
-    expect(after.bag).toEqual([commonItem('Whetstone')]);
+    expect(after.bag).toEqual([gradeOneItem('Whetstone')]);
   });
 
   it('swaps a Throwable carried with the one equipped, in place', () => {
-    const after = placeItem(inv([commonItem('Whetstone'), commonItem(FUMA)], [], rare(SPEAR)), { from: { kind: 'bag', slot: 1 }, to: THROWN }, sizes, kindOf)!.inventory;
-    expect(after.throwable).toEqual(commonItem(FUMA));
-    expect(after.bag).toEqual([commonItem('Whetstone'), rare(SPEAR)]);
+    const after = placeItem(inv([gradeOneItem('Whetstone'), gradeOneItem(FUMA)], [], rare(SPEAR)), { from: { kind: 'bag', slot: 1 }, to: THROWN }, sizes, kindOf)!.inventory;
+    expect(after.throwable).toEqual(gradeOneItem(FUMA));
+    expect(after.bag).toEqual([gradeOneItem('Whetstone'), rare(SPEAR)]);
   });
 
   it('refuses a Throwable in a Relic slot and anything else in the Throwable slot', () => {
     expect(placeItem(inv([rare(SPEAR)]), { from: BAG0, to: { kind: 'relic', slot: 0 } }, sizes, kindOf)).toBeNull();
-    expect(placeItem(inv([commonItem('Whetstone')]), { from: BAG0, to: THROWN }, sizes, kindOf)).toBeNull();
+    expect(placeItem(inv([gradeOneItem('Whetstone')]), { from: BAG0, to: THROWN }, sizes, kindOf)).toBeNull();
   });
 
   it('drops the equipped Throwable (back to the Throwing Daggers); the empty slot holds nothing to drop', () => {
@@ -61,16 +61,16 @@ describe('the Throwable slot of the Inventory', () => {
     expect(placeItem(inv([]), { from: THROWN, to: 'drop' }, sizes, kindOf)).toBeNull();
   });
 
-  it('takes a Throwable pickup of any Rarity into the empty Throwable slot, else into the bag', () => {
+  it('takes a Throwable pickup of any Grade into the empty Throwable slot, else into the bag', () => {
     const taken = addItem(inv([]), { kind: 'throwable', item: rare(SPEAR) }, sizes)!;
     expect(taken.throwable).toEqual(rare(SPEAR));
-    expect(addItem(taken, { kind: 'throwable', item: commonItem(FUMA) }, sizes)!.bag).toEqual([commonItem(FUMA)]);
+    expect(addItem(taken, { kind: 'throwable', item: gradeOneItem(FUMA) }, sizes)!.bag).toEqual([gradeOneItem(FUMA)]);
   });
 
   it('names a Throwable as a Throwable, and the dev Relics may hold one, equipped in the Throwable slot', () => {
     expect([kindOf(SPEAR), kindOf(FUMA), kindOf('Whetstone'), kindOf('Throwing Daggers')]).toEqual(['throwable', 'throwable', 'relic', 'relic']);
     const dev = withStartingRelics(startingInventory('Arming Sword'), [SPEAR, 'Whetstone'], repo);
-    expect(dev).toMatchObject({ throwable: commonItem(SPEAR), relics: [commonItem('Whetstone')] });
+    expect(dev).toMatchObject({ throwable: gradeOneItem(SPEAR), relics: [gradeOneItem('Whetstone')] });
   });
 });
 
@@ -80,20 +80,20 @@ describe('a Fighter swapping Throwables in a Run', () => {
 
   it('carries the count it has left over, capped to the new kind: never a free refill', () => {
     // Three Throwing Daggers left: a Spear takes only its count; none left: a Spear takes none.
-    const spear = useInventory(holding(inv([commonItem(SPEAR)]), 3), equip, tuning).fighter;
+    const spear = useInventory(holding(inv([gradeOneItem(SPEAR)]), 3), equip, tuning).fighter;
     expect([spear.throwable, spear.daggers]).toEqual([SPEAR, repo.throwables[SPEAR]!.count]);
-    const none = useInventory(holding(inv([commonItem(SPEAR)]), 0), equip, tuning).fighter;
+    const none = useInventory(holding(inv([gradeOneItem(SPEAR)]), 0), equip, tuning).fighter;
     expect([none.throwable, none.daggers]).toEqual([SPEAR, 0]);
     // Back to the Throwing Daggers with none left: still none.
     const back = useInventory({ ...spear, daggers: 0 }, unequip, tuning).fighter;
-    expect([back.throwable, back.daggers, back.inventory!.bag]).toEqual([undefined, 0, [commonItem(SPEAR)]]);
+    expect([back.throwable, back.daggers, back.inventory!.bag]).toEqual([undefined, 0, [gradeOneItem(SPEAR)]]);
   });
 
   it('carries the kills made toward the next one back, short of the new kind\'s `delveKills`', () => {
     // Daggers need 1 kill, the Spear 2, the Fuma 6.
     expect([repo.dagger.delveKills, repo.throwables[SPEAR]!.delveKills, repo.throwables[FUMA]!.delveKills]).toEqual([1, 2, 6]);
     // From the Fuma with 3 toward the next: the Spear keeps 1 (short of its 2), and back to the Fuma that 1 is kept.
-    const spear = useInventory({ ...holding(inv([commonItem(SPEAR)], [], commonItem(FUMA)), 0), throwKills: 3 }, equip, tuning).fighter;
+    const spear = useInventory({ ...holding(inv([gradeOneItem(SPEAR)], [], gradeOneItem(FUMA)), 0), throwKills: 3 }, equip, tuning).fighter;
     expect([spear.throwable, spear.throwKills]).toEqual([SPEAR, 1]);
     const fuma = useInventory(spear, equip, tuning).fighter;
     expect([fuma.throwable, fuma.throwKills]).toEqual([FUMA, 1]);
@@ -107,30 +107,30 @@ describe('a Fighter swapping Throwables in a Run', () => {
   });
 
   it('a Bandolier adds one of whatever is carried', () => {
-    const f = holding(inv([commonItem(FUMA)], [commonItem('Throwable Bandolier')]));
+    const f = holding(inv([gradeOneItem(FUMA)], [gradeOneItem('Throwable Bandolier')]));
     expect(f.daggers).toBe(repo.dagger.count + 1);
     const fuma = useInventory(f, equip, tuning).fighter;
     expect([fuma.throwable, fuma.daggers, daggerCapacity(tuning, fuma)]).toEqual([FUMA, 2, 2]);
   });
 
   it('reports a dropped Throwable as a Throwable, from the bag or equipped', () => {
-    const f = holding(inv([commonItem(FUMA)], [], rare(SPEAR)));
-    expect(useInventory(f, { place: { from: BAG0, to: 'drop' } }, tuning).dropped).toEqual({ kind: 'throwable', item: commonItem(FUMA) });
+    const f = holding(inv([gradeOneItem(FUMA)], [], rare(SPEAR)));
+    expect(useInventory(f, { place: { from: BAG0, to: 'drop' } }, tuning).dropped).toEqual({ kind: 'throwable', item: gradeOneItem(FUMA) });
     const dropped = useInventory(f, { place: { from: THROWN, to: 'drop' } }, tuning);
     expect(dropped.dropped).toEqual({ kind: 'throwable', item: rare(SPEAR) });
     expect(dropped.fighter.throwable).toBeUndefined();
   });
 
-  it("scales the Throwable's damage by its Rarity, as a Weapon's; the Throwing Daggers fold as before", () => {
-    const { weaponDamage } = repo.dungeon.loot.rarity;
-    expect(inventoryMods(repo, inv([], [], rare(SPEAR))).daggerDamage).toBe(weaponDamage.Rare);
-    expect(inventoryMods(repo, inv([], [], commonItem(SPEAR))).daggerDamage).toBe(1);
+  it("scales the Throwable's damage by its Grade, as a Weapon's; the Throwing Daggers fold as before", () => {
+    const { weaponDamage } = repo.dungeon.loot.grade;
+    expect(inventoryMods(repo, inv([], [], rare(SPEAR))).daggerDamage).toBe(weaponDamage[1]!);
+    expect(inventoryMods(repo, inv([], [], gradeOneItem(SPEAR))).daggerDamage).toBe(1);
     expect(inventoryMods(repo, inv([]))).toEqual(inventoryMods(repo, { ...startingInventory('Arming Sword') }));
   });
 
   it("refills the equipped Throwable's count on a new Floor", () => {
     const m = run();
-    const spent = { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...holdInventory(f, inv([], [], commonItem(SPEAR)), tuning), daggers: 0 } : f)) };
+    const spent = { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...holdInventory(f, inv([], [], gradeOneItem(SPEAR)), tuning), daggers: 0 } : f)) };
     const next = floorDuel(tuning, m.config, 2, spent, spent.rng);
     expect([next.fighters[0]!.throwable, next.fighters[0]!.daggers]).toEqual([SPEAR, repo.throwables[SPEAR]!.count]);
     expect(next.fighters[1]!.daggers).toBe(repo.dagger.count);
@@ -138,12 +138,12 @@ describe('a Fighter swapping Throwables in a Run', () => {
 });
 
 describe('Throwables as loot', () => {
-  it('drops a Throwing Spear or a Fuma Shuriken by the Throwable weight, each with a Rarity, never the Throwing Daggers', () => {
+  it('drops a Throwing Spear or a Fuma Shuriken by the Throwable weight, each with a Grade, never the Throwing Daggers', () => {
     const only: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { Relic: 0, Weapon: 0, Consumable: 0, Throwable: 1 } } } };
     const picks = Array.from({ length: 60 }, (_, k) => pickItemAt(only, 7, 3, k, [], { tier: 3, rank: 'Fight' }));
     expect(new Set(picks.map((p) => p.kind))).toEqual(new Set(['throwable']));
     expect(new Set(picks.map((p) => p.item.name))).toEqual(new Set([SPEAR, FUMA]));
-    expect(picks.some((p) => p.item.rarity !== 'Common')).toBe(true);
+    expect(picks.some((p) => p.item.grade !== 1)).toBe(true);
     const none: TuningData = { ...repo, dungeon: { ...repo.dungeon, loot: { ...repo.dungeon.loot, weights: { ...repo.dungeon.loot.weights, Throwable: 0 } } } };
     expect(Array.from({ length: 200 }, (_, k) => pickItemAt(none, 7, 3, k, [], { tier: 1, rank: 'Fight' })).some((p) => p.kind === 'throwable')).toBe(false);
   });

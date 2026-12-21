@@ -1,19 +1,20 @@
 /**
  * The inventory screen's character sheet: the Fighter's numbers under what it holds (its damage, max HP, what it takes, its Throwable, and every other
- * Mod its items change), each with how it was reached, source by source (a Relic, the wielded Weapon, an enchantment, a Rarity, an Upgrade), shown on
+ * Mod its items change), each with how it was reached, source by source (a Relic, the wielded Weapon, an enchantment, a Grade, an Upgrade), shown on
  * hover. The sources are listed in `inventoryMods`'s fold order; the totals are the Fighter's own `mods` and max HP, so the sheet never disagrees with
  * the Simulation. Pure and render only (ADR 0001).
  */
 import { enchantsOf, equippedRelics, modsOf, upgradeEffects, upgradeRank, type FighterState, type Inventory, type Item } from '../sim';
 import { scaleEffects } from '../sim/mods';
-import { RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
+import { damageMultiplier, effectMultiplier, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
+import { gradeWord } from '../render/gradeColours';
 import { enchantedName, relicWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
 /** What the sheet reads of Tuning Data. */
 export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'dagger' | 'throwables' | 'fighter'>;
 
-/** One thing that changes the Fighter's Mods: its name as the sheet says it, and its effects as they fold (scaled by its Rarity). */
+/** One thing that changes the Fighter's Mods: its name as the sheet says it, and its effects as they fold (scaled by its Grade). */
 export interface ModSource {
   readonly label: string;
   readonly effects: RelicEffects;
@@ -28,7 +29,9 @@ export interface StatView {
   readonly lines: readonly string[];
 }
 
-const labelOf = (name: string, rarity: Rarity): string => (rarity === 'Common' ? name : `${name} · ${rarity}`);
+const labelOf = (name: string, grade: Grade): string => (grade === 1 ? name : `${name} · ${gradeWord(grade)}`);
+/** `name` led by Grade `grade`'s word, when it has one (`Rare Longsword`). */
+const gradedName = (grade: Grade, name: string): string => [gradeWord(grade), name].filter(Boolean).join(' ');
 const isMultiplier = (key: RelicEffect): boolean => (RELIC_MULTIPLIERS as readonly string[]).includes(key);
 /** A number for the sheet: at most one decimal. */
 const num = (n: number): string => String(Number(n.toFixed(1)));
@@ -39,19 +42,20 @@ const percent = (f: number): string => `${f >= 1 ? '+' : '-'}${Math.round(Math.a
 
 /**
  * Every source of `inv`'s Mods, in `inventoryMods`'s order: the equipped Relics in slot order, the wielded Weapon's own effects, its enchantments, its
- * Rarity damage, the Throwable's Rarity damage, then each Upgrade bought (one source per Upgrade, so the sheet names it). A source that changes nothing is left out.
+ * Grade damage, the Throwable's Grade damage, then each Upgrade bought (one source per Upgrade, so the sheet names it). A source that changes nothing is left out.
  */
 export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory): ModSource[] {
-  const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
-  const relic = (item: Item): RelicEffects => scaleEffects(tuning.relics.find((r) => r.name === item.name)?.effects ?? {}, multipliers[item.rarity]);
+  const { grade } = tuning.dungeon.loot;
+  const relic = (item: Item): RelicEffects => scaleEffects(tuning.relics.find((r) => r.name === item.name)?.effects ?? {}, effectMultiplier(grade, item.grade));
+  const damage = (item: Item): number => damageMultiplier(grade, item.grade);
   const weapon = inv.weapons[inv.weapon]!;
   const weaponName = enchantedName(weapon.name, enchantsOf(weapon).length);
   const sources: ModSource[] = [
-    ...equippedRelics(inv).map((item) => ({ label: labelOf(item.name, item.rarity), effects: relic(item) })),
-    { label: weaponName, effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, multipliers[weapon.rarity]) },
-    ...enchantsOf(weapon).map((e) => ({ label: `✦ ${labelOf(e.name, e.rarity)} (enchantment)`, effects: relic(e) })),
-    { label: `${weapon.rarity} ${weaponName}`, effects: weaponDamage[weapon.rarity] === 1 ? {} : { damage: weaponDamage[weapon.rarity] } },
-    ...(inv.throwable && weaponDamage[inv.throwable.rarity] !== 1 ? [{ label: `${inv.throwable.rarity} ${inv.throwable.name}`, effects: { daggerDamage: weaponDamage[inv.throwable.rarity] } }] : []),
+    ...equippedRelics(inv).map((item) => ({ label: labelOf(item.name, item.grade), effects: relic(item) })),
+    { label: weaponName, effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
+    ...enchantsOf(weapon).map((e) => ({ label: `✦ ${labelOf(e.name, e.grade)} (enchantment)`, effects: relic(e) })),
+    { label: gradedName(weapon.grade, weaponName), effects: damage(weapon) === 1 ? {} : { damage: damage(weapon) } },
+    ...(inv.throwable && damage(inv.throwable) !== 1 ? [{ label: gradedName(inv.throwable.grade, inv.throwable.name), effects: { daggerDamage: damage(inv.throwable) } }] : []),
     ...tuning.upgrades.upgrades.flatMap((u, k) => {
       const rank = upgradeRank(inv, k);
       if (!u.effect || rank === 0) return [];
@@ -136,7 +140,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
 
   const carried = inv.throwable?.name ?? THROWING_DAGGERS;
   const t = throwableTuning(tuning, carried);
-  const throwName = inv.throwable ? labelOf(inv.throwable.name, inv.throwable.rarity) : THROWING_DAGGERS;
+  const throwName = inv.throwable ? labelOf(inv.throwable.name, inv.throwable.grade) : THROWING_DAGGERS;
   const throwDamage: StatView = {
     key: 'daggerDamage',
     label: `${carried} damage`,

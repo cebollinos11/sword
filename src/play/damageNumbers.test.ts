@@ -35,11 +35,11 @@ describe('damageNumbersFor', () => {
 });
 
 describe('forgeFloatsFor', () => {
-  it('floats the new Rarity in its colour over a combine, or "Shattered" when both were lost', () => {
+  it('floats the new Grade in its colour over a combine, or "Shattered" when both were lost', () => {
     const at = { x: 1, y: 0.5, z: 2 };
-    const item = { name: 'Whetstone', rarity: 'Rare' } as const;
-    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', rarity: 'Legendary' }, at }])).toEqual([
-      { point: { x: 1, y: 2.5, z: 2 }, text: 'Legendary!', className: 'damage-number forge rarity-legendary' },
+    const item = { name: 'Whetstone', grade: 2 } as const;
+    expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', grade: 3 }, at }])).toEqual([
+      { point: { x: 1, y: 2.5, z: 2 }, text: 'Legendary!', className: 'damage-number forge grade-3' },
     ]);
     expect(forgeFloatsFor([{ type: 'ItemCombined', fighter: 0, item, result: null, at }])[0]).toMatchObject({ text: 'Shattered', className: 'damage-number forge failed' });
   });

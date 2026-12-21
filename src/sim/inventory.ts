@@ -5,21 +5,21 @@
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { enchantCap, raiseRarity, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Rarity, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { damageMultiplier, effectMultiplier, enchantCap, MAX_GRADE, raiseGrade, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
 import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
 import { withPose } from './pose';
 import type { FighterState } from './state';
 
-/** One thing held or lying on a Floor (docs/plans/loot-rarity.md): the Tuning Data name of a Weapon, Relic, Consumable or Throwable, and its Rarity. */
+/** One thing held or lying on a Floor (docs/plans/loot-rarity.md): the Tuning Data name of a Weapon, Relic, Consumable or Throwable, and its Grade (docs/plans/item-grades.md). */
 export interface Item {
   readonly name: string;
-  readonly rarity: Rarity;
+  readonly grade: Grade;
   /**
-   * A Weapon's enchantments (docs/plans/delver.md, "Enchanting Weapons"): the Relics put into it, as Items (name and Rarity, never enchanted
-   * themselves), in the order added, at most `enchantCap` of its Rarity. Their effects fold into `mods` while it is wielded, each scaled by its own
-   * Rarity. Absent when it has none (every other Item), so an Item without any is as it always was.
+   * A Weapon's enchantments (docs/plans/delver.md, "Enchanting Weapons"): the Relics put into it, as Items (name and Grade, never enchanted
+   * themselves), in the order added, at most `enchantCap` of its Grade. Their effects fold into `mods` while it is wielded, each scaled by its own
+   * Grade. Absent when it has none (every other Item), so an Item without any is as it always was.
    */
   readonly enchants?: readonly Item[];
 }
@@ -30,11 +30,11 @@ export const enchantsOf = (item: Item): readonly Item[] => item.enchants ?? [];
 /** `item` with `enchants` as its enchantments, the field left out when there are none. */
 export function withEnchants(item: Item, enchants: readonly Item[]): Item {
   const { enchants: _old, ...plain } = item;
-  return enchants.length > 0 ? { ...plain, enchants: enchants.map((e) => ({ name: e.name, rarity: e.rarity })) } : plain;
+  return enchants.length > 0 ? { ...plain, enchants: enchants.map((e) => ({ name: e.name, grade: e.grade })) } : plain;
 }
 
-/** The Common Item named `name`: every drop is Common until Rarity is rolled. */
-export const commonItem = (name: string): Item => ({ name, rarity: 'Common' });
+/** The Grade 1 Item named `name`: every drop is Grade 1 until its Grade is rolled. */
+export const gradeOneItem = (name: string): Item => ({ name, grade: 1 });
 
 /** A slot's content: an Item, or null when it is empty. */
 export type Slot = Item | null;
@@ -50,7 +50,7 @@ export interface Inventory {
   /** The Relic slots: every Relic here gives its effects (`inventoryMods`), in slot order. */
   readonly relics: readonly Slot[];
   /**
-   * The Throwable slot (docs/plans/throwables.md, Stage 5): a Throwing Spear or a Fuma Shuriken, as an Item whose Rarity scales its damage.
+   * The Throwable slot (docs/plans/throwables.md, Stage 5): a Throwing Spear or a Fuma Shuriken, as an Item whose Grade scales its damage.
    * Absent: the Throwing Daggers, which are never an Item.
    */
   readonly throwable?: Item;
@@ -118,7 +118,7 @@ export function upgradeEffects(tuning: Pick<TuningData, 'upgrades'>, inv: Pick<I
 }
 
 /** The inventory of a Player's Fighter at the Run's start: the Weapon the Lineup chose, wielded in the main slot, and nothing else. */
-export const startingInventory = (weapon: string): Inventory => ({ weapons: [commonItem(weapon)], weapon: 0, relics: [], belt: [], bag: [] });
+export const startingInventory = (weapon: string): Inventory => ({ weapons: [gradeOneItem(weapon)], weapon: 0, relics: [], belt: [], bag: [] });
 
 /** What kind of Item a name is: a Weapon's, a Consumable's, a Throwable's (one that is an Item), a Key's or, else, a Relic's. */
 export type ItemKind = 'weapon' | 'relic' | 'consumable' | 'throwable' | 'key';
@@ -207,7 +207,7 @@ export function withStartingRelics(inv: Inventory, names: readonly string[], tun
   for (const name of names) {
     if (!tuning.relics.some((r) => r.name === name) && !isConsumable(tuning, name) && !isThrowableItem(tuning, name))
       throw new RangeError(`Unknown Relic "${name}" (have: ${[...tuning.relics, ...tuning.consumables].map((r) => r.name).concat(Object.keys(tuning.throwables)).join(', ')})`);
-    const next = addItem(out, { kind: itemKind(tuning, name), item: commonItem(name) }, tuning.dungeon.inventory);
+    const next = addItem(out, { kind: itemKind(tuning, name), item: gradeOneItem(name) }, tuning.dungeon.inventory);
     if (!next) throw new RangeError(`No room for "${name}": a Fighter's free slots hold at most ${names.indexOf(name)} of these ${names.length} items`);
     out = next;
   }
@@ -236,20 +236,20 @@ export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory
 
 /**
  * The Mods of an inventory, folded (`foldMods`) in one fixed order so every peer multiplies the same way: the Relics in slot order, each scaled by
- * its Rarity (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Rarity; then its enchantments in the order added, each scaled
- * by its own Rarity (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Rarity damage (`weaponDamage`, on `damage` only, so
- * a Common Weapon adds exactly 1); then the Throwable's Rarity damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
+ * its Grade (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Grade; then its enchantments in the order added, each scaled
+ * by its own Grade (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Grade damage (`weaponDamage`, on `damage` only, so
+ * a Grade 1 Weapon adds exactly 1); then the Throwable's Grade damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
  * Throws on a Relic or Weapon Tuning Data lacks.
  */
 export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory): Mods {
-  const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
+  const { grade } = tuning.dungeon.loot;
   const weapon = inv.weapons[inv.weapon]!;
   return foldMods([
-    ...equippedRelics(inv).map((item) => ({ effects: scaleEffects(relicOf(tuning, item.name).effects, multipliers[item.rarity]) })),
-    { effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, multipliers[weapon.rarity]) },
-    ...enchantsOf(weapon).map((e) => ({ effects: scaleEffects(relicOf(tuning, e.name).effects, multipliers[e.rarity]) })),
-    { effects: { damage: weaponDamage[weapon.rarity] } },
-    ...(inv.throwable ? [{ effects: { daggerDamage: weaponDamage[inv.throwable.rarity] } }] : []),
+    ...equippedRelics(inv).map((item) => ({ effects: scaleEffects(relicOf(tuning, item.name).effects, effectMultiplier(grade, item.grade)) })),
+    { effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
+    ...enchantsOf(weapon).map((e) => ({ effects: scaleEffects(relicOf(tuning, e.name).effects, effectMultiplier(grade, e.grade)) })),
+    { effects: { damage: damageMultiplier(grade, weapon.grade) } },
+    ...(inv.throwable ? [{ effects: { daggerDamage: damageMultiplier(grade, inv.throwable.grade) } }] : []),
     ...(inv.upgrades ? [{ effects: upgradeEffects(tuning, inv) }] : []),
   ]);
 }
@@ -354,14 +354,14 @@ export function isEnchant(inv: Inventory, combine: InventoryCombine, kindOf: (na
 
 /**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
- * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name or Rarity; `consumable`: Consumables have no Rarity;
+ * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name or Grade; `consumable`: Consumables have no Grade to raise;
  * `bothWeaponSlots`: both are Weapon slots (the two equipped Weapons are never combined together); `noSpareWeapon`: one is in a Weapon slot and no other
- * Weapon slot holds a Weapon to fall back on, should it fail (`spareWeapon`); `legendary`: there is no Rarity above; `overEnchanted`: the two
- * Weapons' enchantments together are more than the higher Rarity holds (`enchantCap`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An
+ * Weapon slot holds a Weapon to fall back on, should it fail (`spareWeapon`); `maxGrade`: there is no Grade above (`MAX_GRADE`); `overEnchanted`: the two
+ * Weapons' enchantments together are more than the higher Grade holds (`enchantCap`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An
  * enchant (a Weapon and a Relic, `isEnchant`) takes the Weapon from the bag or a Weapon slot (`noSpareWeapon` as above); `full`: the Weapon holds all the
- * enchantments its Rarity allows.
+ * enchantments its Grade allows.
  */
-export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'bothWeaponSlots' | 'noSpareWeapon' | 'legendary' | 'overEnchanted' | 'full' | 'key';
+export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'bothWeaponSlots' | 'noSpareWeapon' | 'maxGrade' | 'overEnchanted' | 'full' | 'key';
 
 /**
  * Whether a Weapon slot that none of `refs` names holds a Weapon: one the Fighter falls back on when a combine or enchant of a Weapon slot's Weapon fails
@@ -383,21 +383,21 @@ export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes:
     // The Weapon must be in the bag (a failed enchant loses it); the Relic may be equipped too, and leaves its slot as it is used up.
     // A Weapon slot's Weapon only with another Weapon equipped to fall back on (a failed enchant loses it).
     const weapon = kindOf(x.name) === 'weapon' ? x : y;
-    if (enchantsOf(weapon).length >= enchantCap(weapon.rarity)) return 'full';
+    if (enchantsOf(weapon).length >= enchantCap(weapon.grade)) return 'full';
     return spareWeapon(inv, [a, b]) ? null : 'noSpareWeapon';
   }
-  if (x.name !== y.name || x.rarity !== y.rarity) return 'different';
+  if (x.name !== y.name || x.grade !== y.grade) return 'different';
   if (kindOf(x.name) === 'consumable') return 'consumable';
-  if (x.rarity === 'Legendary') return 'legendary';
+  if (x.grade >= MAX_GRADE) return 'maxGrade';
   if (a.kind === 'weapon' && b.kind === 'weapon') return 'bothWeaponSlots';
   if (!spareWeapon(inv, [a, b])) return 'noSpareWeapon';
-  if (enchantsOf(x).length + enchantsOf(y).length > enchantCap(raiseRarity(x.rarity, 1))) return 'overEnchanted';
+  if (enchantsOf(x).length + enchantsOf(y).length > enchantCap(raiseGrade(x.grade, 1))) return 'overEnchanted';
   return null;
 }
 
 /**
  * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and the Item made. Both slots
- * empty; unless `failed`, the Item one Rarity higher, keeping both Items' enchantments, goes to the equipped one of the two (a Weapon slot, a Relic slot
+ * empty; unless `failed`, the Item one Grade higher, keeping both Items' enchantments, goes to the equipped one of the two (a Weapon slot, a Relic slot
  * or the Throwable slot), else to `a`. An enchant (`isEnchant`): `item` is the Weapon and `enchant` the Relic, and the Weapon with the Relic added to its
  * enchantments goes to the Weapon's slot. The Weapon wielded stays wielded when it is made anew. Failed: both are lost, `result` is null, and a wielded
  * Weapon lost leaves the other Weapon slot's wielded (`keepWielding`). Pure.
@@ -422,7 +422,7 @@ export function combineItems(
   }
   const item = itemAt(inv, a)!;
   if (failed) return { inventory: emptied, item, result: null };
-  const result = withEnchants({ name: item.name, rarity: raiseRarity(item.rarity, 1) }, [...enchantsOf(item), ...enchantsOf(itemAt(inv, b)!)]);
+  const result = withEnchants({ name: item.name, grade: raiseGrade(item.grade, 1) }, [...enchantsOf(item), ...enchantsOf(itemAt(inv, b)!)]);
   const to = a.kind === 'bag' && b.kind !== 'bag' ? b : a;
   return { inventory: withItem(emptied, to, result), item, result };
 }
@@ -434,7 +434,7 @@ export interface CombineUse {
 }
 
 /**
- * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`dungeon.loot.rarity.combineFail`, or `enchantFail` for an enchant): only when the Fighter may change its
+ * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`dungeon.loot.grade.combineFail`, or `enchantFail` for an enchant): only when the Fighter may change its
  * inventory (`canChangeInventory`) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData, failed: boolean): CombineUse {
@@ -453,12 +453,12 @@ export interface Dropped {
 }
 
 /**
- * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Consumable or Key that is not Common (neither has a Rarity). With
+ * The inventory after taking `item` up (a pickup), or null when it has no room or it is a Consumable or Key that is not Grade 1 (neither has a Grade above it). With
  * `equip`, the item goes to the first empty slot that equips it (a Weapon slot, a Relic slot, the Throwable slot, the belt); else, or with none empty,
  * to the first empty bag slot. A Key goes to the bag only. Pure: the caller holds the inventory (`holdInventory`) so the Mods follow.
  */
 export function addItem(inv: Inventory, item: Dropped, sizes: SlotSizes, equip = true): Inventory | null {
-  if ((item.kind === 'consumable' || item.kind === 'key') && item.item.rarity !== 'Common') return null;
+  if ((item.kind === 'consumable' || item.kind === 'key') && item.item.grade !== 1) return null;
   const free = (area: SlotArea): number => {
     const slots = areaSlots(inv, area);
     for (let k = 0; k < areaSize(sizes, area); k++) if (!slots[k]) return k;
@@ -496,7 +496,7 @@ export function useInventory(f: FighterState, intent: { readonly wield?: number;
   if (!placed) return { ...none, fighter };
   const { removed } = placed;
   if (removed && place.to === 'destroy') {
-    const xp = tuning.upgrades.xp.destroy[removed.rarity];
+    const xp = tuning.upgrades.xp.destroy[removed.grade - 1]!;
     const salvage = (placed.inventory.salvage ?? 0) + xp;
     return { fighter: holdInventory(fighter, { ...placed.inventory, salvage }, tuning), dropped: null, destroyed: { item: removed, xp } };
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { CELL_KEY, commonItem, companionSlot, IDLE_INTENT, inDuel, runSeed, secondsToTicks, type FighterState, type MatchEvent, type MatchState } from '../sim';
+import { CELL_KEY, gradeOneItem, companionSlot, IDLE_INTENT, inDuel, runSeed, secondsToTicks, type FighterState, type MatchEvent, type MatchState } from '../sim';
 import { killerOf } from '../sim/battle';
 import { delverFloor, floorOf, onlyPrisoner, prisonerWarband } from '../sim/delver';
 import { controllerIntents } from './controller';
@@ -53,7 +53,7 @@ function openCageByHand(m: MatchState): MatchState {
   const was = m.duel.fighters[0]!;
   const bag = [...was.inventory!.bag];
   const free = bag.indexOf(null);
-  bag[free < 0 ? bag.length : free] = commonItem(CELL_KEY);
+  bag[free < 0 ? bag.length : free] = gradeOneItem(CELL_KEY);
   const at = (f: FighterState, k: number): FighterState => (k === 0 ? { ...f, position: { x: pr.exit.x, z: pr.exit.z }, y: pr.exit.y, inventory: { ...f.inventory!, bag } } : f);
   const opened = immortalStep({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map(at) } }, m.duel.fighters.map(() => IDLE_INTENT), tuning);
   expect(opened.delver!.cage).toBe('Opened');

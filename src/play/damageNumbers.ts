@@ -4,11 +4,11 @@
  * Simulation. Every blow that deals damage counts (Hit, Dagger Hit, Kick, Chain Knockdown, a hurting Landing); one dealing
  * none (a Block, a teammate) shows nothing. A Heavy Blow's number ends in "!". A Tick is read once however often rollback re-simulates it; `seek` when the loop jumps.
  * A Delver Run's kills float "+N XP" over the fallen the same way (`XpGained`, docs/plans/delver-xp.md), green, whether damage numbers are on or not.
- * An item combined (`ItemCombined`) floats its new Rarity over its Player ("Rare!", in the Rarity's colour), or "Shattered" when both were lost, the same way.
+ * An item combined (`ItemCombined`) floats its new Grade's word over its Player ("Rare!", in the Grade's colour), or "Shattered" when both were lost, the same way.
  */
 import type { ItemCombinedEvent, MatchEvent, SimEvent, SimState } from '../sim';
 import { damageNumbersEnabled } from '../render/damageNumbers';
-import { rarityClass } from '../render/rarityColours';
+import { gradeClass, gradeWord } from '../render/gradeColours';
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -26,8 +26,8 @@ export const DAMAGE_NUMBERS_CSS = `
 .damage-number.xp { font-size: 2rem; color: #8df07a; }
 .damage-number.forge { font-size: 2rem; color: #fff; }
 .damage-number.forge.failed { color: #b0a8c0; }
-.damage-number.forge.rarity-rare { color: var(--rarity-rare); }
-.damage-number.forge.rarity-legendary { color: var(--rarity-legendary); }
+.damage-number.forge.grade-2 { color: var(--grade-2); }
+.damage-number.forge.grade-3 { color: var(--grade-3); }
 .damage-number.forge.enchanted { color: #c79bff; }
 `;
 
@@ -76,12 +76,12 @@ export function xpNumbersFor(events: readonly MatchEvent[]): { readonly point: P
 /** Metres over a combining Player's feet (`ItemCombined.at`) that its float starts. */
 const FORGE_HEIGHT = 2;
 
-/** The float one combine calls for (`ItemCombined`): the new Rarity ("Rare!", in its colour), "Enchanted!", or "Shattered" when both items were lost. */
+/** The float one combine calls for (`ItemCombined`): the new Grade's word ("Rare!", in its colour), "Enchanted!", or "Shattered" when both items were lost. */
 export function forgeFloat(e: ItemCombinedEvent): { readonly point: Point; readonly text: string; readonly className: string } {
   const point = { x: e.at.x, y: e.at.y + FORGE_HEIGHT, z: e.at.z };
   if (!e.result) return { point, text: 'Shattered', className: 'damage-number forge failed' };
   if (e.enchant) return { point, text: 'Enchanted!', className: 'damage-number forge enchanted' };
-  return { point, text: `${e.result.rarity}!`, className: `damage-number forge ${rarityClass(e.result.rarity)}` };
+  return { point, text: `${gradeWord(e.result.grade)}!`, className: `damage-number forge ${gradeClass(e.result.grade)}` };
 }
 
 /** The floats this Tick's combines call for (`ItemCombined`), in event order (`forgeFloat`). */

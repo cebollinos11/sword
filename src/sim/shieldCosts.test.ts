@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { commonItem, holdInventory } from './inventory';
+import { gradeOneItem, holdInventory } from './inventory';
 import { attack, attackTimings, createInitialState, IDLE_INTENT, runDuel, secondsToTicks, step, wait, type Intent, type ScriptRun, type SimState } from './index';
 
 const tuning = loadTuningData();
@@ -124,7 +124,7 @@ describe('Shield: no Throw while drawn', () => {
 
   it('taking up a shield from a Run\'s Inventory keeps the daggers', () => {
     const f = me(fresh(SWORD));
-    const inventory = { weapons: [commonItem(SWORD), commonItem(SHIELD)], relics: [], weapon: 1, belt: [], bag: [] };
+    const inventory = { weapons: [gradeOneItem(SWORD), gradeOneItem(SHIELD)], relics: [], weapon: 1, belt: [], bag: [] };
     const shielded = holdInventory(f, inventory, tuning);
     expect(shielded.weapon).toBe(SHIELD);
     expect(shielded.daggers).toBe(tuning.dagger.count);

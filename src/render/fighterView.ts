@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, TICK_SECONDS, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
-import { sizedTuning, weaponByName, type Rarity, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
+import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
 import { piecesOfFall, severing, type Pieces } from './dismember';
@@ -11,7 +11,7 @@ import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, re
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
 import { EnchantMotes, enchantTextures, enchantTint, glintUniforms, MAX_DRAWN_ENCHANTS, steelGlintPatch, type MoteStyle } from './enchantGlow';
 import { patchShader } from './shaderPatch';
-import { rarityTint } from './rarityColours';
+import { gradeTint } from './gradeColours';
 import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
 import { bodyBloodShader, bodyBloodUniforms, restFrames, setBodyBlood, type BodyMark } from './bodyBlood';
@@ -38,7 +38,7 @@ export function fighterColours(teams: readonly number[]): number[] {
   return teams.map((team, i) => teamColour(team, teams.slice(0, i).filter((t) => t === team).length));
 }
 
-/** The wood's emissive (none): the base its Rarity tint (the staff's) moves from. */
+/** The wood's emissive (none): the base its Grade tint (the staff's) moves from. */
 const WOOD_EMISSIVE = 0x000000;
 const UP = new THREE.Vector3(0, 1, 0);
 const STANDARD: Size = { height: 1, thick: 1 };
@@ -121,8 +121,8 @@ export class FighterView {
   /** The geometries and materials the primitives share (made in the constructor). */
   private readonly owned: { dispose(): void }[] = [];
   private disposed = false;
-  /** The Weapon's Rarity (`setRarity`), its materials (tinted by it) and whether the Weapon drawn is the staff, whose wood is tinted too. */
-  private rarity: Rarity = 'Common';
+  /** The Weapon's Grade (`setGrade`), its materials (tinted by it) and whether the Weapon drawn is the staff, whose wood is tinted too. */
+  private grade: Grade = 1;
   private readonly steel: THREE.MeshLambertMaterial;
   private readonly wood: THREE.MeshLambertMaterial;
   private staffLook = false;
@@ -339,16 +339,16 @@ export class FighterView {
     ditherMaterials(this.root, this.fade.view);
   }
 
-  /** Tint the Weapon as Rarity `r` (steel's glow, and the staff's wood): from the next `update` too, as the look drawn may change. Cheap: nothing is allocated. */
-  setRarity(r: Rarity): void {
-    if (r === this.rarity) return;
-    this.rarity = r;
+  /** Tint the Weapon as Grade `g` (steel's glow, and the staff's wood): from the next `update` too, as the look drawn may change. Cheap: nothing is allocated. */
+  setGrade(g: Grade): void {
+    if (g === this.grade) return;
+    this.grade = g;
     this.tint();
   }
 
   /**
    * Draw the Weapon holding enchantments of `styles` (docs/plans/delver.md, "Enchanting Weapons"; `wieldedStyles`): a violet engraving on its steel (one pattern
-   * per enchantment, over its Rarity tint), and motes round its blade in each enchantment's style, both growing with the count, their drift at `seconds`.
+   * per enchantment, over its Grade tint), and motes round its blade in each enchantment's style, both growing with the count, their drift at `seconds`.
    * From the next `update`. Cheap: nothing is allocated.
    */
   setEnchants(styles: readonly MoteStyle[], seconds: number): void {
@@ -372,8 +372,8 @@ export class FighterView {
   }
 
   private tint(): void {
-    this.steel.emissive.setHex(rarityTint(STEEL_EMISSIVE, this.rarity));
-    this.wood.emissive.setHex(this.staffLook ? enchantTint(rarityTint(WOOD_EMISSIVE, this.rarity), this.enchants) : WOOD_EMISSIVE);
+    this.steel.emissive.setHex(gradeTint(STEEL_EMISSIVE, this.grade));
+    this.wood.emissive.setHex(this.staffLook ? enchantTint(gradeTint(WOOD_EMISSIVE, this.grade), this.enchants) : WOOD_EMISSIVE);
   }
 
   /**

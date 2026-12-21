@@ -20,13 +20,13 @@ const resisted = (s: SimState | { events: readonly { type: string }[] }) => s.ev
 
 describe('the data', () => {
   const rim = tuning.relics.find((r) => r.name === 'Buckler Rim')!;
-  const { multipliers } = tuning.dungeon.loot.rarity;
+  const { multipliers } = tuning.dungeon.loot.grade;
 
   it('Buckler Rim resists 50% at Common, 75% at Rare and every Knockdown at Legendary', () => {
     expect(rim.effects).toEqual({ knockdownTaken: 0.5 });
-    expect(scaleEffects(rim.effects, multipliers.Common).knockdownTaken).toBe(0.5);
-    expect(scaleEffects(rim.effects, multipliers.Rare).knockdownTaken).toBe(0.25);
-    expect(scaleEffects(rim.effects, multipliers.Legendary).knockdownTaken).toBe(0);
+    expect(scaleEffects(rim.effects, multipliers[0]!).knockdownTaken).toBe(0.5);
+    expect(scaleEffects(rim.effects, multipliers[1]!).knockdownTaken).toBe(0.25);
+    expect(scaleEffects(rim.effects, multipliers[2]!).knockdownTaken).toBe(0);
   });
 
   it('two Rims stack: each must fail for the Knockdown to land', () => {

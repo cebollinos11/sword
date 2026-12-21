@@ -15,7 +15,7 @@ import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighte
 import { FlailSwing } from './flailSwing';
 import { goreEnabled } from './gore';
 import { ImpactEffects } from './impacts';
-import { wieldedRarity } from './rarityColours';
+import { wieldedGrade } from './gradeColours';
 import { Stage } from './stage';
 import { SwingTrails } from './swingTrail';
 import { WhirlwindEffects } from './whirlwindView';
@@ -270,7 +270,7 @@ export class Renderer {
       if (!at) continue;
       const from = { x: at.x, y: at.y + (view ? pickupIconHeight(view) : ITEM_HEIGHT), z: at.z };
       const to = this.chestOf(e.fighter) ?? { x: from.x, y: from.y + 0.6, z: from.z };
-      this.pickupFlights.launch(e.id, e.item.name, e.item.rarity, from, e.fighter, to);
+      this.pickupFlights.launch(e.id, e.item.name, e.item.grade, from, e.fighter, to);
     }
   }
 
@@ -407,7 +407,7 @@ export class Renderer {
       slot.view.setFade(fade, bodyFade);
       slot.view.setBlood(this.impacts.blades.marksOf(i));
       slot.view.setWounds(this.impacts.bodies.marksOf(i));
-      slot.view.setRarity(wieldedRarity(f));
+      slot.view.setGrade(wieldedGrade(f));
       slot.view.setEnchants(wieldedStyles(f, this.tuning), now / 1000);
       slot.view.update(pose, weaponByName(sizedTuning(this.tuning, f.size), f.weapon), f.size, pose.pieces);
       slot.view.setStrike(this.impacts.strikes.lookOf(i, tick, now / 1000));

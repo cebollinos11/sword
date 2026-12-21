@@ -1,6 +1,8 @@
 # Loot Rarity: Rarities, Weapon Effects and the Full Roster as Loot
 
 > Status: done (2026-11-17). Scope agreed with the user the same day; all four Stages built. Tracked in #152 (Stages: #153, #154, #155, #156). Builds on the Delver's loot (`docs/plans/delver.md`, Stage 4: Warband drops, Treasure pedestals, elites' carried Relics), the Inventory and Relics (`docs/plans/dungeon.md`), the Consumables (`docs/plans/delver.md`, Stage 10) and the Delver Troops (`docs/plans/delver-troops.md`). Each Stage ends with a `### Result`, as in the other plans.
+>
+> The three Rarities are now numeric **Grades** (Common 1, Rare 2, Legendary 3; `dungeon.loot.grade`, `src/tuning/grade.ts`): see `docs/plans/item-grades.md`, which supersedes the tier model here.
 
 ## Context
 Delver loot is flat today. Every copy of an item is the same item:

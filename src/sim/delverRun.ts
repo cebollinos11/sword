@@ -835,9 +835,9 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       return used.fighter;
     }),
   };
-  // The combines: two identical Items become one a Rarity higher, or both are lost by `combineFail`, rolled from the Run seed, Floor, Tick and Fighter;
+  // The combines: two identical Items become one a Grade higher, or both are lost by `combineFail`, rolled from the Run seed, Floor, Tick and Fighter;
   // a Weapon and a Relic enchant the Weapon, or both are lost by `enchantFail` (docs/plans/delver.md, "Enchanting Weapons").
-  const { combineFail, enchantFail } = t.dungeon.loot.rarity;
+  const { combineFail, enchantFail } = t.dungeon.loot.grade;
   s.duel = {
     ...s.duel,
     fighters: s.duel.fighters.map((f, i) => {

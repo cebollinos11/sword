@@ -19,7 +19,7 @@
  */
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import type { TuningData } from '../tuning';
-import { rarityClass } from '../render/rarityColours';
+import { gradeClass } from '../render/gradeColours';
 import { canPlace, canStageCombine, combineLock, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
@@ -83,13 +83,13 @@ export const INVENTORY_CSS = `
 /* The Combine slot's juice: an item put in pops, one refused shakes, a ready pair sparks and the button shimmers in the made item's colour. */
 .inv-cslot.pop .inv-icon { animation: inv-pop 260ms cubic-bezier(0.2, 1.8, 0.4, 1); }
 .inv-cslot.reject { animation: inv-reject 300ms ease-out; border-color: #ff5a3d; }
-.inv-cslot.filled.rarity-rare { border-color: var(--rarity-rare); }
-.inv-cslot.filled.rarity-legendary { border-color: var(--rarity-legendary); }
+.inv-cslot.filled.grade-2 { border-color: var(--grade-2); }
+.inv-cslot.filled.grade-3 { border-color: var(--grade-3); }
 .inv-combine.armed { border-style: solid; border-color: #8a6a2a; }
 .inv-combine.armed .inv-plus { color: #ffd56a; opacity: 1; text-shadow: 0 0 0.4rem #ffb347; animation: inv-spark 0.9s ease-in-out infinite alternate; }
 .inv-combine.armed .inv-combine-go { position: relative; overflow: hidden; background: #7a5a1a; }
-.inv-combine.armed .inv-combine-go.rarity-rare { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem var(--rarity-rare); }
-.inv-combine.armed .inv-combine-go.rarity-legendary { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.5rem var(--rarity-legendary); }
+.inv-combine.armed .inv-combine-go.grade-2 { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem var(--grade-2); }
+.inv-combine.armed .inv-combine-go.grade-3 { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.5rem var(--grade-3); }
 .inv-combine.armed .inv-combine-go.enchant { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem #c79bff; }
 .inv-combine.armed .inv-combine-go::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; pointer-events: none;
   background: linear-gradient(100deg, transparent, #fff5, transparent); animation: inv-shimmer 2.2s ease-in-out infinite; }
@@ -317,7 +317,7 @@ export class InventoryScreen {
     // The item dragged is gone (used, or taken by the Simulation's own move): the drag ends; else its targets are marked afresh.
     if (this.press?.ghost) {
       const now = this.items.get(refKey(this.press.ref));
-      if (!now || now.name !== this.press.item.name || now.rarity !== this.press.item.rarity) this.endDrag();
+      if (!now || now.name !== this.press.item.name || now.grade !== this.press.item.grade) this.endDrag();
       else this.markTargets();
     }
     if (this.hovered && !this.showTip(this.hovered)) this.hideTip();
@@ -412,7 +412,7 @@ export class InventoryScreen {
     const bag = el('div', 'inv-bag');
     bag.append(...view.bag.map((s) => this.slot(s)));
     const bins = el('div', 'inv-bins');
-    bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp.Common}+ XP`));
+    bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp[0]}+ XP`));
     carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag, bins, this.combineBox());
     const body = el('div', 'inv-body');
     body.append(equipped, carried);
@@ -441,7 +441,7 @@ export class InventoryScreen {
       slot.dataset.tip = key;
       if (item) {
         slot.dataset.name = item.name;
-        if (item.rarity !== 'Common') slot.classList.add(rarityClass(item.rarity));
+        if (item.grade !== 1) slot.classList.add(gradeClass(item.grade));
         // Just made in the forge: it flares in its colour.
         if (this.fresh?.key === key) {
           slot.classList.add('fresh');
@@ -450,7 +450,7 @@ export class InventoryScreen {
       }
       const icon = el('span', 'inv-icon');
       icon.innerHTML = shown.icon;
-      slot.append(icon, el('span', `inv-name ${rarityClass(shown.rarity)}`.trim(), shown.shownName));
+      slot.append(icon, el('span', `inv-name ${gradeClass(shown.grade)}`.trim(), shown.shownName));
       // An enchanted Weapon's pips, one per enchantment (docs/plans/delver.md, "Enchanting Weapons").
       if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', '✦'.repeat(shown.enchants)));
     }
@@ -573,7 +573,7 @@ export class InventoryScreen {
       node.classList.toggle('can-drop', ok);
       node.classList.toggle('no-drop', !ok && !source);
       if (bin === 'destroy' && this.last) {
-        const xp = this.last.tuning.upgrades.xp.destroy[press.item.rarity];
+        const xp = this.last.tuning.upgrades.xp.destroy[press.item.grade - 1];
         node.querySelector('small')!.textContent = `+${xp} XP`;
       }
     }
@@ -658,7 +658,7 @@ export class InventoryScreen {
       if (ref && item) {
         cslot.classList.add('filled');
         if (this.popped === k) cslot.classList.add('pop');
-        if (item.rarity !== 'Common') cslot.classList.add(rarityClass(item.rarity));
+        if (item.grade !== 1) cslot.classList.add(gradeClass(item.grade));
         cslot.title = `${item.label} (click to take it out)`;
         const icon = el('span', 'inv-icon');
         icon.innerHTML = item.icon;
@@ -677,7 +677,7 @@ export class InventoryScreen {
     if (outcome && lock === null) {
       go.textContent = `${outcome.verb} → ${outcome.label}`;
       box.classList.add('armed');
-      go.classList.add(outcome.verb === 'Enchant' ? 'enchant' : rarityClass(outcome.rarity) || 'common');
+      go.classList.add(outcome.verb === 'Enchant' ? 'enchant' : gradeClass(outcome.grade) || 'common');
     }
     const fail = outcome?.fail ?? 0;
     // With the Weapon in hand at stake, it says what the Fighter would be left wielding.
@@ -749,7 +749,7 @@ export class InventoryScreen {
     this.screen.classList.remove('dragging');
     for (const n of this.panel.querySelectorAll('.can-drop, .no-drop, .source, .hover')) n.classList.remove('can-drop', 'no-drop', 'source', 'hover');
     const destroy = this.panel.querySelector('.inv-bin[data-bin="destroy"] small');
-    if (destroy && this.last) destroy.textContent = `for ${this.last.tuning.upgrades.xp.destroy.Common}+ XP`;
+    if (destroy && this.last) destroy.textContent = `for ${this.last.tuning.upgrades.xp.destroy[0]}+ XP`;
   }
 
   private hover(e: MouseEvent): void {
@@ -764,7 +764,7 @@ export class InventoryScreen {
   private showTip(key: string): boolean {
     const item = this.items.get(key);
     if (item) {
-      this.fillTip(`inv-tip-name ${rarityClass(item.rarity)}`.trim(), item.label, item.lines);
+      this.fillTip(`inv-tip-name ${gradeClass(item.grade)}`.trim(), item.label, item.lines);
       return true;
     }
     const stat = this.stats.get(key);
@@ -778,7 +778,7 @@ export class InventoryScreen {
     return namedItemSound(this.last?.tuning ?? { consumables: [] }, item.kind, item.name);
   }
 
-  /** The tooltip's text: its title (an item's name in its Rarity's colour, or a number and its value), then its lines. */
+  /** The tooltip's text: its title (an item's name in its Grade's colour, or a number and its value), then its lines. */
   private fillTip(titleClass: string, title: string, lines: readonly string[]): void {
     this.tip.replaceChildren(el('div', titleClass, title), ...lines.map((line) => el('div', 'inv-tip-line', line)));
     this.tip.hidden = false;

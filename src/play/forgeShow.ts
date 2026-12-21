@@ -2,7 +2,7 @@
  * The forge: what the inventory screen's Combine box shows from the press of Combine (or Enchant) to the result (docs/plans/delver.md, "Enchanting
  * Weapons"). The Simulation rolls the result on the next Tick (`useCombine`), so the suspense is the view's alone: the screen holds the result back
  * (`InventoryScreen.holdsForge`) while the two items fly together and take three hammer strikes, each brighter and harder, cracks spreading over them
- * whatever the result. A breath of stillness, then the reveal: the cracks seal in gold (kintsugi) and the new item bursts out in its Rarity's colour, or
+ * whatever the result. A breath of stillness, then the reveal: the cracks seal in gold (kintsugi) and the new item bursts out in its Grade's colour, or
  * they split and the items shatter. Only then do the result's sound and float play (`ForgeEffects.forged`). Render only: it never touches the Match.
  *
  * DOM (for scripts): `.inv-forge` in the Combine box (`.inv-combine.forging`), `.forge-item` the two items, `.forge-cracks`, `.forge-words` its text
@@ -10,7 +10,8 @@
  */
 import type { ItemCombinedEvent } from '../sim';
 import type { SoundCue } from '../audio';
-import { rarityCss } from '../render/rarityColours';
+import { MAX_GRADE } from '../tuning';
+import { gradeCss, gradeWord } from '../render/gradeColours';
 import type { CombineOutcome, ItemView } from './inventoryView';
 import { itemName } from './loot';
 
@@ -45,11 +46,11 @@ export const FORGE_TIMING: ForgeTiming = {
 /** With reduced motion asked for: one strike and a short breath. */
 export const FORGE_TIMING_REDUCED: ForgeTiming = { gather: 0, strikes: [{ at: 120, power: 1 }], reveal: 500, wait: 4000, made: 900, lost: 900 };
 
-/** The colour a reveal shines in: the made item's Rarity, an enchantment's violet, or none (both lost). */
+/** The colour a reveal shines in: the made item's Grade, an enchantment's violet, or none (both lost). */
 export function forgeColour(e: ItemCombinedEvent): string | null {
   if (!e.result) return null;
   if (e.enchant) return ENCHANT_COLOUR;
-  return rarityCss(e.result.rarity) ?? '#ffffff';
+  return gradeCss(e.result.grade) ?? '#ffffff';
 }
 
 const ENCHANT_COLOUR = '#c79bff';
@@ -59,8 +60,8 @@ const HEAT_COLOUR = '#ffb347';
 /** The reveal's words: the title ("Rare!", "Enchanted!", "Shattered") and what was made, or what was lost. */
 export function forgeWords(e: ItemCombinedEvent): { readonly title: string; readonly sub: string } {
   if (!e.result) return { title: 'Shattered', sub: e.enchant ? 'The Weapon and the Relic are lost' : 'Both items are lost' };
-  const name = e.result.rarity === 'Common' ? itemName(e.result) : `${itemName(e.result)} · ${e.result.rarity}`;
-  return { title: e.enchant ? 'Enchanted!' : `${e.result.rarity}!`, sub: name };
+  const name = e.result.grade === 1 ? itemName(e.result) : `${itemName(e.result)} · ${gradeWord(e.result.grade)}`;
+  return { title: e.enchant ? 'Enchanted!' : `${gradeWord(e.result.grade)}!`, sub: name };
 }
 
 /** What the forge does outside itself: plays a sound (its strikes), and shows a result everywhere else (its sound and float). */
@@ -352,12 +353,12 @@ export class ForgeShow {
     this.root.style.setProperty('--heat', '1');
     this.root.classList.add('made');
     replay(this.flash, 'big');
-    // The weapon enchanted, or the item a Rarity higher: either way, the first's icon (a Weapon's, when enchanting).
+    // The weapon enchanted, or the item a Grade higher: either way, the first's icon (a Weapon's, when enchanting).
     const shown = e.enchant ? this.input.items.find((i) => i.kind === 'weapon') ?? this.input.items[0] : this.input.items[0];
     const result = iconBox('forge-result', shown);
     const ring = el('forge-ring');
     this.anvil.append(ring, result);
-    if (e.result?.rarity === 'Legendary' && !e.enchant) {
+    if (e.result?.grade === MAX_GRADE && !e.enchant) {
       this.anvil.prepend(el('forge-rays'));
       this.jolt();
     }
@@ -415,7 +416,7 @@ export class ForgeShow {
     this.at(900, () => this.end({ kind: 'cold' }));
   }
 
-  /** The whole panel jolted (a Legendary made, or both lost). */
+  /** The whole panel jolted (an item of the top Grade made, or both lost). */
   private jolt(): void {
     const panel = this.root.closest<HTMLElement>('.inv-panel');
     if (panel && !this.input.reducedMotion) replay(panel, 'forge-jolt');

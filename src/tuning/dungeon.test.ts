@@ -11,50 +11,52 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     expect('leftOutWeapons' in tuning.dungeon).toBe(false);
   });
 
-  it('parses rarity.multipliers, and refuses a missing Rarity, a multiplier below 1 or multipliers that fall', () => {
-    expect(tuning.dungeon.loot.rarity.multipliers).toEqual({ Common: 1, Rare: 1.5, Legendary: 2 });
-    expect(tuning.dungeon.loot.rarity.weaponDamage).toEqual({ Common: 1, Rare: 1.15, Legendary: 1.3 });
-    const rarity = (multipliers: unknown) => {
+  it('parses grade.multipliers, and refuses a missing Grade, a multiplier below 1 or multipliers that fall', () => {
+    expect(tuning.dungeon.loot.grade.multipliers).toEqual([1, 1.5, 2]);
+    expect(tuning.dungeon.loot.grade.weaponDamage).toEqual([1, 1.15, 1.3]);
+    const grade = (multipliers: unknown) => {
       const d = raw() as unknown as { loot: Record<string, unknown> };
-      return parse({ ...d, loot: { ...d.loot, rarity: multipliers === undefined ? undefined : { ...tuning.dungeon.loot.rarity, multipliers } } });
+      return parse({ ...d, loot: { ...d.loot, grade: multipliers === undefined ? undefined : { ...tuning.dungeon.loot.grade, multipliers } } });
     };
-    expect(rarity({ Common: 1, Rare: 1, Legendary: 3 }).loot.rarity.multipliers).toEqual({ Common: 1, Rare: 1, Legendary: 3 });
-    expect(() => rarity(undefined)).toThrow(/dungeon\.loot\.rarity/);
-    expect(() => rarity({ Common: 1, Rare: 1.5 })).toThrow(/multipliers\.Legendary/);
-    expect(() => rarity({ Rare: 1.5, Legendary: 2 })).toThrow(/multipliers\.Common/);
-    expect(() => rarity({ Common: 0.9, Rare: 1.5, Legendary: 2 })).toThrow(/multipliers\.Common must be at least 1/);
-    expect(() => rarity({ Common: 1, Rare: 1.5, Legendary: 1.2 })).toThrow(/multipliers must not fall as the Rarity rises/);
-    expect(() => rarity({ Common: 1, Rare: Infinity, Legendary: 2 })).toThrow(/multipliers\.Rare/);
+    expect(grade([1, 1, 3]).loot.grade.multipliers).toEqual([1, 1, 3]);
+    expect(() => grade(undefined)).toThrow(/dungeon\.loot\.grade/);
+    expect(() => grade([1, 1.5])).toThrow(/multipliers must be 3 numbers/);
+    expect(() => grade({ Common: 1, Rare: 1.5, Legendary: 2 })).toThrow(/multipliers must be an array/);
+    expect(() => grade([0.9, 1.5, 2])).toThrow(/multipliers\[0\] \(Grade 1\) must be at least 1/);
+    expect(() => grade([1, 1.5, 1.2])).toThrow(/multipliers must not fall as the Grade rises/);
+    expect(() => grade([1, Infinity, 2])).toThrow(/multipliers\[1\]/);
   });
 
-  it('parses rarity.weaponDamage, and refuses a missing Rarity, a bonus below 1 or one that falls', () => {
+  it('parses grade.weaponDamage, and refuses a missing Grade, a bonus below 1 or one that falls', () => {
     const bonus = (weaponDamage: unknown) => {
       const d = raw() as unknown as { loot: Record<string, unknown> };
-      return parse({ ...d, loot: { ...d.loot, rarity: { ...tuning.dungeon.loot.rarity, weaponDamage } } });
+      return parse({ ...d, loot: { ...d.loot, grade: { ...tuning.dungeon.loot.grade, weaponDamage } } });
     };
-    expect(bonus({ Common: 1, Rare: 1.2, Legendary: 1.2 }).loot.rarity.weaponDamage).toEqual({ Common: 1, Rare: 1.2, Legendary: 1.2 });
+    expect(bonus([1, 1.2, 1.2]).loot.grade.weaponDamage).toEqual([1, 1.2, 1.2]);
     expect(() => bonus(undefined)).toThrow(/weaponDamage/);
-    expect(() => bonus({ Common: 1, Rare: 1.15 })).toThrow(/weaponDamage\.Legendary/);
-    expect(() => bonus({ Common: 0.9, Rare: 1.15, Legendary: 1.3 })).toThrow(/weaponDamage\.Common must be at least 1/);
-    expect(() => bonus({ Common: 1, Rare: 1.3, Legendary: 1.15 })).toThrow(/weaponDamage must not fall as the Rarity rises/);
+    expect(() => bonus([1, 1.15])).toThrow(/weaponDamage must be 3 numbers/);
+    expect(() => bonus([0.9, 1.15, 1.3])).toThrow(/weaponDamage\[0\] \(Grade 1\) must be at least 1/);
+    expect(() => bonus([1, 1.3, 1.15])).toThrow(/weaponDamage must not fall as the Grade rises/);
   });
 
-  it('parses rarity.odds, the steps, the minimums and carried, and refuses each bad one', () => {
-    const r = tuning.dungeon.loot.rarity;
-    expect([r.odds, r.eliteTierStep, r.bossMin, r.pedestalMin, r.carried, r.bossCarriedStep]).toEqual([[[80, 18, 2], [60, 32, 8], [40, 45, 15]], 1, 'Rare', 'Rare', ['Common', 'Rare', 'Legendary'], 1]);
+  it('parses grade.odds, the steps, the minimums and carried, and refuses each bad one', () => {
+    const r = tuning.dungeon.loot.grade;
+    expect([r.odds, r.eliteTierStep, r.bossMin, r.pedestalMin, r.carried, r.bossCarriedStep]).toEqual([[[80, 18, 2], [60, 32, 8], [40, 45, 15]], 1, 2, 2, [1, 2, 3], 1]);
     const with_ = (patch: object) => {
       const d = raw() as unknown as { loot: Record<string, unknown> };
-      return parse({ ...d, loot: { ...d.loot, rarity: { ...r, ...patch } } }).loot.rarity;
+      return parse({ ...d, loot: { ...d.loot, grade: { ...r, ...patch } } }).loot.grade;
     };
-    expect(with_({ odds: [[0, 0, 1]], eliteTierStep: 0, bossMin: 'Legendary', carried: ['Legendary'], bossCarriedStep: 0 })).toMatchObject({ odds: [[0, 0, 1]], eliteTierStep: 0, bossMin: 'Legendary' });
+    expect(with_({ odds: [[0, 0, 1]], eliteTierStep: 0, bossMin: 3, carried: [3], bossCarriedStep: 0 })).toMatchObject({ odds: [[0, 0, 1]], eliteTierStep: 0, bossMin: 3 });
     expect(() => with_({ odds: [[80, -1, 2]] })).toThrow(/odds\[0\]\[1\] must be a whole number, 0 or more/);
     expect(() => with_({ odds: [[0, 0, 0]] })).toThrow(/odds\[0\] must have a weight above 0/);
     expect(() => with_({ odds: [[80, 1.5, 2]] })).toThrow(/odds\[0\]\[1\] must be a whole number/);
     expect(() => with_({ odds: [[80, 20]] })).toThrow(/odds\[0\] must be 3 weights/);
-    expect(() => with_({ odds: undefined })).toThrow(/rarity\.odds must be an array/);
-    expect(() => with_({ bossMin: 'Epic' })).toThrow(/bossMin must be one of Common, Rare, Legendary/);
+    expect(() => with_({ odds: undefined })).toThrow(/grade\.odds must be an array/);
+    expect(() => with_({ bossMin: 'Rare' })).toThrow(/bossMin must be a Grade, a whole number from 1 to 3/);
+    expect(() => with_({ bossMin: 4 })).toThrow(/bossMin must be a Grade/);
+    expect(() => with_({ bossMin: 0 })).toThrow(/bossMin must be a Grade/);
     expect(() => with_({ pedestalMin: undefined })).toThrow(/pedestalMin/);
-    expect(() => with_({ carried: ['Common', 'Mythic'] })).toThrow(/carried\[1\]/);
+    expect(() => with_({ carried: [1, 1.5] })).toThrow(/carried\[1\]/);
     expect(() => with_({ eliteTierStep: 1.5 })).toThrow(/eliteTierStep must be a whole number/);
     expect(() => with_({ eliteTierStep: -1 })).toThrow(/eliteTierStep must be a whole number/);
     expect(() => with_({ bossCarriedStep: 0.5 })).toThrow(/bossCarriedStep must be a whole number/);
@@ -75,7 +77,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     const { restRevive: _, ...old } = raw() as Record<string, unknown>;
     expect(parse(old).restRevive).toBe(0.25);
     expect(d.inventory).toEqual({ weapons: 2, relics: 3, belt: 3, bag: 8 });
-    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, rarity: { multipliers: { Common: 1, Rare: 1.5, Legendary: 2 }, weaponDamage: { Common: 1, Rare: 1.15, Legendary: 1.3 }, odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 'Rare', pedestalMin: 'Rare', carried: ['Common', 'Rare', 'Legendary'], bossCarriedStep: 1, combineFail: 10, enchantFail: 10, enchanted: [0, 5, 12] } });
+    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, grade: { multipliers: [1, 1.5, 2], weaponDamage: [1, 1.15, 1.3], odds: [[80, 18, 2], [60, 32, 8], [40, 45, 15]], eliteTierStep: 1, bossMin: 2, pedestalMin: 2, carried: [1, 2, 3], bossCarriedStep: 1, combineFail: 10, enchantFail: 10, enchanted: [0, 5, 12] } });
     // Parsing its own output gives it back (the Editor reparses loaded Tuning Data).
     expect(parse(d)).toEqual(d);
     // The retired Hall graph's keys are gone.
@@ -97,7 +99,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
   });
 
   it('refuses a missing or bad loot: weights, drops per rank and pedestals', () => {
-    const loot = (patch: object) => ({ ...raw(), loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, rarity: tuning.dungeon.loot.rarity, ...patch } });
+    const loot = (patch: object) => ({ ...raw(), loot: { weights: { Relic: 4, Weapon: 1 }, drops: { Fight: 1, Elite: 0, Boss: 2 }, pedestals: 3, grade: tuning.dungeon.loot.grade, ...patch } });
     expect(() => parse({ ...raw(), loot: undefined })).toThrow(/dungeon\.loot/);
     expect(() => parse(loot({ weights: { Relic: 0, Weapon: 0 } }))).toThrow(/weights/);
     expect(() => parse(loot({ weights: { Relic: -1, Weapon: 1 } }))).toThrow(/weights\.Relic/);

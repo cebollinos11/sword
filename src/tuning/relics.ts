@@ -16,7 +16,7 @@ export const RELIC_GOOD_LOW = ['damageTaken', 'blockImpactTaken', 'knockdownTake
 /**
  * The chances: multipliers that are a probability, not a factor on a number. `knockdownTaken` is the chance a blow that would knock its holder
  * down does so (Buckler Rim's; 1 without one, so always): at most 1 in the data, multiplied together when stacked (two Commons at 0.5 are 0.25),
- * and, scaled by Rarity, floored at 0 (never knocked down), which a Legendary may reach.
+ * and, scaled by Grade, floored at 0 (never knocked down), which the top Grade may reach.
  */
 export const RELIC_CHANCES = ['knockdownTaken'] as const;
 /**

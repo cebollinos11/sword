@@ -141,7 +141,7 @@ describe('the Companion in a Run (docs/plans/prisoner.md, Stage 3)', { timeout: 
     expect(wiped.events.some((e) => e.type === 'PrisonerFreed' || e.type === 'PrisonerKept')).toBe(false);
     expect(wiped.delver!.cage).toBeUndefined();
     const key = wiped.delver!.pickups.find((p) => p.kind === 'key');
-    expect(key).toMatchObject({ owner: null, item: { name: CELL_KEY, rarity: 'Common' }, taken: false, warband: prisonerWarband(plan, wiped.duel.crowd!) });
+    expect(key).toMatchObject({ owner: null, item: { name: CELL_KEY, grade: 1 }, taken: false, warband: prisonerWarband(plan, wiped.duel.crowd!) });
     expect(Math.hypot(key!.at.x - out.x, key!.at.z - out.z)).toBeLessThan(4);
     // A few steps with nobody on it: still shut.
     let shut = wiped;

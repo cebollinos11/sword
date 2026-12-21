@@ -7,9 +7,10 @@ import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseC
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
-import { enchantCap, raiseRarity, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Rarity, type TuningData, type UpgradeTuning } from '../tuning';
+import { damageMultiplier, effectMultiplier, enchantCap, MAX_GRADE, raiseGrade, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
 import { consumableWords, enchantedName, relicWords, sightWords } from './loot';
+import { gradeWord } from '../render/gradeColours';
 
 /** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
 export interface ActionView {
@@ -21,9 +22,9 @@ export interface ActionView {
 /** An item in a slot: what the slot shows (its icon and name), and what the tooltip next to the cursor says. */
 export interface ItemView {
   readonly name: string;
-  readonly rarity: Rarity;
+  readonly grade: Grade;
   readonly kind: ItemKind;
-  /** The name for a Common item, else `"<name> · <Rarity>"`; an enchanted Weapon's with its word ("Runed Longsword · Rare"). */
+  /** The name for a Grade 1 item, else `"<name> · <Grade's word>"` (`gradeWord`); an enchanted Weapon's with its word ("Runed Longsword · Rare"). */
   readonly label: string;
   /** The name the slot shows: `name`, an enchanted Weapon's with its word (`enchantedName`). */
   readonly shownName: string;
@@ -56,8 +57,8 @@ export interface InventoryView {
   readonly throwable: SlotView;
   readonly belt: readonly SlotView[];
   readonly bag: readonly SlotView[];
-  /** XP destroying an item of each Rarity gives back (`upgrades.xp.destroy`). */
-  readonly destroyXp: Readonly<Record<Rarity, number>>;
+  /** XP destroying an item of each Grade gives back (`upgrades.xp.destroy`, index Grade - 1). */
+  readonly destroyXp: readonly number[];
   /** Why nothing equipped can change right now, or null when it can (moves inside the bag always can). */
   readonly lock: string | null;
 }
@@ -130,25 +131,26 @@ export function throwableWords(tuning: Pick<TuningData, 'dagger' | 'throwables'>
   return [`carry ${t.count}`, hit, ...(t.pierces ? ['cuts through everyone in its path'] : []), blocked].join(', ');
 }
 
-const labelOf = (name: string, rarity: Rarity): string => (rarity === 'Common' ? name : `${name} · ${rarity}`);
+/** `name` for a Grade 1 item, else `"<name> · <Grade's word>"` (`gradeWord`). */
+const labelOf = (name: string, grade: Grade): string => (grade === 1 ? name : `${name} · ${gradeWord(grade)}`);
 
-/** An enchantment's tooltip line: the Relic's name and Rarity, then its effects in words, scaled by its own Rarity. */
+/** An enchantment's tooltip line: the Relic's name and Grade, then its effects in words, scaled by its own Grade. */
 function enchantLine(tuning: Pick<TuningData, 'relics' | 'dungeon'>, e: Item): string {
   const relic = tuning.relics.find((r) => r.name === e.name);
-  const words = relic ? [relicWords(scaleEffects(relic.effects, tuning.dungeon.loot.rarity.multipliers[e.rarity])), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
-  return `✦ ${labelOf(e.name, e.rarity)}${words ? `: ${words}` : ''}`;
+  const words = relic ? [relicWords(scaleEffects(relic.effects, effectMultiplier(tuning.dungeon.loot.grade, e.grade))), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
+  return `✦ ${labelOf(e.name, e.grade)}${words ? `: ${words}` : ''}`;
 }
 
 /** What an item is and does, for the inventory screen and a pickup's label (`itemInfo`). */
 export interface ItemInfo {
   /** Its kind in words: "Weapon", "Relic", "Consumable" or "Throwable". */
   readonly kind: 'Weapon' | 'Relic' | 'Consumable' | 'Throwable' | 'Key';
-  /** The name for a Common item, else `"<name> · <Rarity>"`. */
+  /** The name for a Grade 1 item, else `"<name> · <Grade's word>"`. */
   readonly label: string;
-  /** A Weapon's or a Throwable's base damage (`damage`, before its Rarity); null for a Relic or Consumable. */
+  /** A Weapon's or a Throwable's base damage (`damage`, before its Grade); null for a Relic or Consumable. */
   readonly damage: number | null;
   /**
-   * A Relic's (or Consumable's) effects in words, scaled by its Rarity; a Weapon's `loot.effects` scaled, then its Rarity damage (counted only
+   * A Relic's (or Consumable's) effects in words, scaled by its Grade; a Weapon's `loot.effects` scaled, then its Grade damage (counted only
    * while wielded). Empty when it has none.
    */
   readonly words: string;
@@ -157,42 +159,41 @@ export interface ItemInfo {
 }
 
 /**
- * What the item `name` of `rarity` is and does: `kind` says whether it is a Weapon, a Throwable, or else a Relic or a Consumable (told apart by Tuning
+ * What the item `name` of Grade `grade` is and does: `kind` says whether it is a Weapon, a Throwable, or else a Relic or a Consumable (told apart by Tuning
  * Data). Pure and render only.
  */
-export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity, enchants: readonly Item[] = []): ItemInfo {
-  const { multipliers, weaponDamage } = tuning.dungeon.loot.rarity;
-  const label = labelOf(enchantedName(name, enchants.length), rarity);
+export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = []): ItemInfo {
+  const grades = tuning.dungeon.loot.grade;
+  const label = labelOf(enchantedName(name, enchants.length), grade);
+  const damage = grade === 1 ? '' : `+${Math.round((damageMultiplier(grades, grade) - 1) * 100)}% damage (${gradeWord(grade)})`;
   // A Key (docs/plans/keys.md): what it unlocks.
   if (kind === 'key' || isKey(name)) return { kind: 'Key', label, damage: null, words: name === EXIT_KEY ? 'Unlocks the Stairs past a beaten Boss' : "Opens a Prisoner Hall's cage", enchants: [] };
-  // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Rarity damage as a Weapon's.
+  // A Throwable in a Relic slot, on the floor or equipped (docs/plans/throwables.md, Stage 5): its rules, then its Grade damage as a Weapon's.
   if (kind === 'throwable' || (kind !== 'weapon' && name !== THROWING_DAGGERS && Object.hasOwn(tuning.throwables, name))) {
     const t = throwableTuning(tuning, name);
-    const damage = rarity === 'Common' ? '' : `+${Math.round((weaponDamage[rarity] - 1) * 100)}% damage (${rarity})`;
     return { kind: 'Throwable', label, damage: t.damage, words: [throwableWords(tuning, name), damage].filter(Boolean).join(', '), enchants: [] };
   }
   if (kind === 'weapon') {
     const weapon = weaponByName(tuning, name);
-    const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, multipliers[rarity]));
-    const damage = rarity === 'Common' ? '' : `+${Math.round((weaponDamage[rarity] - 1) * 100)}% damage (${rarity})`;
-    const room = enchantCap(rarity) - enchants.length;
+    const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, effectMultiplier(grades, grade)));
+    const room = enchantCap(grade) - enchants.length;
     const lines = [...enchants.map((e) => enchantLine(tuning, e)), ...(room > 0 && enchants.length > 0 ? [`Room for ${room} more enchantment${room === 1 ? '' : 's'}`] : [])];
     return { kind: 'Weapon', label, damage: weapon.damage, words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
   if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect), enchants: [] };
   const relic = tuning.relics.find((r) => r.name === name);
-  const words = relic ? [relicWords(scaleEffects(relic.effects, multipliers[rarity])), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
+  const words = relic ? [relicWords(scaleEffects(relic.effects, effectMultiplier(grades, grade))), sightWords(relic.sees)].filter(Boolean).join(', ') : '';
   return { kind: 'Relic', label, damage: null, words, enchants: [] };
 }
 
 /**
- * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its Rarity when not
- * Common, its kind, a Weapon's base damage), then what it does, when it does anything.
+ * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its Grade's word when above
+ * Grade 1, its kind, a Weapon's base damage), then what it does, when it does anything.
  */
-export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, rarity: Rarity, enchants: readonly Item[] = []): string[] {
-  const info = itemInfo(tuning, kind, name, rarity, enchants);
-  const what = [rarity === 'Common' ? info.kind : `${rarity} ${info.kind}`, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
+export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = []): string[] {
+  const info = itemInfo(tuning, kind, name, grade, enchants);
+  const what = [grade === 1 ? info.kind : `${gradeWord(grade)} ${info.kind}`, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
   return [what, ...(info.words ? [info.words] : []), ...info.enchants];
 }
 
@@ -207,10 +208,10 @@ const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon',
 
 /** The view of `item` as `kind`, its tooltip lines with `notes` after. */
 function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolean, notes: readonly string[]): ItemView {
-  const { name, rarity } = item;
+  const { name, grade } = item;
   const enchants = enchantsOf(item);
   const shownName = enchantedName(name, enchants.length);
-  return { name, rarity, kind, label: labelOf(shownName, rarity), shownName, enchants: enchants.length, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, rarity, enchants), ...notes], marked };
+  return { name, grade, kind, label: labelOf(shownName, grade), shownName, enchants: enchants.length, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants), ...notes], marked };
 }
 
 /**
@@ -246,7 +247,7 @@ export function inventoryView(
 
   const weapons = slots('weapon', inv.weapons, sizes.weapons, (k) => `${k === 0 ? 'Main' : k === 1 ? 'Secondary' : 'Weapon'}${WIELD_KEY_LABELS[k] ? ` · ${WIELD_KEY_LABELS[k]}` : ''}`);
   const relics = slots('relic', inv.relics, sizes.relics, () => 'Relic');
-  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, rarity: 'Common' }, false, ['Always with you: drag a Throwing Spear or Fuma Shuriken here to swap']);
+  const daggers = itemView(tuning, 'throwable', { name: THROWING_DAGGERS, grade: 1 }, false, ['Always with you: drag a Throwing Spear or Fuma Shuriken here to swap']);
   const throwable: SlotView = { ...slots('throwable', [inv.throwable ?? null], 1, () => 'Ranged')[0]!, placeholder: daggers };
   const belt = slots('belt', inv.belt, sizes.belt, (k) => `Belt${BELT_KEY_LABELS[k] ? ` · ${BELT_KEY_LABELS[k]}` : ''}`);
   const bag = slots('bag', inv.bag, sizes.bag, () => '');
@@ -328,8 +329,8 @@ export function stageRefusal(fighter: FighterState | undefined, tuning: Pick<Tun
   if (ref.kind === 'weapon' && other?.kind === 'weapon') return COMBINE_WORDS.bothWeaponSlots;
   if (!spareWeapon(inv, other ? [ref, other] : [ref])) return COMBINE_WORDS.noSpareWeapon;
   const twin = other && itemAt(inv, other);
-  if (!other) return COMBINE_WORDS.legendary;
-  if (twin && item.rarity === 'Legendary') return COMBINE_WORDS.legendary;
+  if (!other) return COMBINE_WORDS.maxGrade;
+  if (twin && item.grade >= MAX_GRADE) return COMBINE_WORDS.maxGrade;
   return 'Combine two identical items, or put a Weapon beside a Relic';
 }
 
@@ -340,7 +341,7 @@ const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
   consumable: "Consumables can't be combined",
   bothWeaponSlots: 'Combine an equipped Weapon with one from the bag',
   noSpareWeapon: 'Equip a second Weapon to fall back on first',
-  legendary: 'Already Legendary',
+  maxGrade: `Already ${gradeWord(MAX_GRADE)}`,
   overEnchanted: 'Too many enchantments between them',
   full: 'The Weapon holds all the enchantments it can',
   key: "Keys can't be combined",
@@ -368,7 +369,7 @@ export function combineLock(
 
 /**
  * Whether the item in `ref` may be put in a Combine slot, beside the item in `other` (null: the other Combine slot is empty): it holds a Weapon, Relic or
- * Throwable, and is identical to the other's (and not the same slot) and not Legendary; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
+ * Throwable, and is identical to the other's (and not the same slot) and below `MAX_GRADE`; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
  * Weapon or Relic and the other an item of the other of the two kinds. A Weapon slot's item only while another Weapon slot holds a Weapon to fall back on
  * (`spareWeapon`), and never beside the other Weapon slot. Not whether the Fighter may act now: the Combine button says that (`combineLock`).
  */
@@ -379,21 +380,21 @@ export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<
   if (ref.kind === 'weapon' && other?.kind === 'weapon') return false;
   if (!spareWeapon(inv, other ? [ref, other] : [ref])) return false;
   const enchanting = ['weapon', 'relic'].includes(itemKind(tuning, item.name));
-  if (!other) return item.rarity !== 'Legendary' || enchanting;
+  if (!other) return item.grade < MAX_GRADE || enchanting;
   const twin = itemAt(inv, other);
   if ((other.kind === ref.kind && other.slot === ref.slot) || twin === null) return false;
   if (enchanting && isEnchant(inv, { a: ref, b: other }, (name) => itemKind(tuning, name))) return true;
-  return item.rarity !== 'Legendary' && twin.name === item.name && twin.rarity === item.rarity;
+  return item.grade < MAX_GRADE && twin.name === item.name && twin.grade === item.grade;
 }
 
 /**
- * What the Combine button makes of `combine`'s two items: its verb, the made Item's label and Rarity, the chance in whole percent that both are lost,
+ * What the Combine button makes of `combine`'s two items: its verb, the made Item's label and Grade, the chance in whole percent that both are lost,
  * and the slot the made Item goes to (`combineItems`), where the inventory screen marks it new.
  */
 export interface CombineOutcome {
   readonly verb: 'Combine' | 'Enchant';
   readonly label: string;
-  readonly rarity: Rarity;
+  readonly grade: Grade;
   readonly fail: number;
   readonly to: InventoryRef;
   /**
@@ -405,7 +406,7 @@ export interface CombineOutcome {
 
 /**
  * What combining the items in `combine`'s slots would make (`combineItems`), with no check of whether it may (`combineLock`): an enchant
- * (`isEnchant`) names the Weapon with one more enchantment and `enchantFail`; else the item a Rarity higher, its enchantments kept, and `combineFail`.
+ * (`isEnchant`) names the Weapon with one more enchantment and `enchantFail`; else the item a Grade higher, its enchantments kept, and `combineFail`.
  * Null when a slot is empty. Pure.
  */
 export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
@@ -413,7 +414,7 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const x = inv && itemAt(inv, combine.a);
   const y = inv && itemAt(inv, combine.b);
   if (!inv || !x || !y) return null;
-  const { combineFail, enchantFail } = tuning.dungeon.loot.rarity;
+  const { combineFail, enchantFail } = tuning.dungeon.loot.grade;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   // The Weapon in hand at risk: what a failure leaves wielded, the other filled Weapon slot (as `combineItems` falls back).
   const wieldedAtRisk = [combine.a, combine.b].some((r) => r.kind === 'weapon' && r.slot === inv.weapon);
@@ -421,16 +422,16 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const fallback = spare ? { fallback: spare } : {};
   if (isEnchant(inv, combine, kindOf)) {
     const [weapon, to] = kindOf(x.name) === 'weapon' ? [x, combine.a] : [y, combine.b];
-    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.rarity), rarity: weapon.rarity, fail: enchantFail, to, ...fallback };
+    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.grade), grade: weapon.grade, fail: enchantFail, to, ...fallback };
   }
   const count = enchantsOf(x).length + enchantsOf(y).length;
-  const rarity = raiseRarity(x.rarity, 1);
+  const grade = raiseGrade(x.grade, 1);
   const to = combine.a.kind === 'bag' && combine.b.kind !== 'bag' ? combine.b : combine.a;
-  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), rarity), rarity, fail: combineFail, to, ...fallback };
+  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), grade), grade, fail: combineFail, to, ...fallback };
 }
 
-/** The Rarity a combine of two `rarity` Items makes. */
-export const combinedRarity = (rarity: Rarity): Rarity => raiseRarity(rarity, 1);
+/** The Grade a combine of two Items of Grade `grade` makes. */
+export const combinedGrade = (grade: Grade): Grade => raiseGrade(grade, 1);
 
 /** One row of the Upgrades tab (docs/plans/delver-xp.md, How it works 6). */
 export interface UpgradeView {
@@ -558,12 +559,12 @@ export function upgradesViewKey(view: UpgradesView | null): string {
 const actionKey = (a: ActionView | null): string => (a ? `${a.label}|${a.available ? 1 : 0}|${a.reason ?? ''}` : '-');
 
 /**
- * A cheap string that differs whenever what the screen draws does, for redrawing only on change: each slot's item, Rarity, mark and tooltip lines, the
+ * A cheap string that differs whenever what the screen draws does, for redrawing only on change: each slot's item, Grade, mark and tooltip lines, the
  * lock (the character sheet has its own key, `characterSheetKey`). Not the icons (inline SVGs, fixed by the name).
  */
 export function inventoryViewKey(view: InventoryView | null): string {
   if (!view) return 'none';
-  const slot = (s: SlotView) => (s.item ? `${s.item.name}|${s.item.rarity}|${s.item.enchants}|${s.item.marked ? 1 : 0}|${s.item.lines.join('/')}` : '_');
+  const slot = (s: SlotView) => (s.item ? `${s.item.name}|${s.item.grade}|${s.item.enchants}|${s.item.marked ? 1 : 0}|${s.item.lines.join('/')}` : '_');
   const all = [...view.weapons, ...view.relics, view.throwable, ...view.belt, ...view.bag];
   return [view.lock ?? '', all.map(slot).join()].join('\n');
 }

@@ -4,7 +4,7 @@
  * one rank per entry of `costs` (its XP price), so a new Upgrade of a known effect is data, not code.
  */
 import { PACE_MODS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, type RelicEffect } from './relics';
-import { RARITIES, type Rarity } from './rarity';
+import { MAX_GRADE } from './grade';
 import { array, nonEmptyString, record, TuningDataError } from './validate';
 
 /** The ranks a kill earns by (docs/plans/delver-xp.md, How it works 2): a plain Warband's Soldier, an elite's (or a Boss escort's), the Boss. */
@@ -20,8 +20,8 @@ export interface XpTuning {
   readonly kill: Readonly<Record<XpRank, number>>;
   /** Per tier (`delver.tiers` entries, above 0): the factor a kill's XP is multiplied by on that tier's Floors. */
   readonly tier: readonly number[];
-  /** XP a Player gets back for destroying an item of each Rarity (whole, >= 0). */
-  readonly destroy: Readonly<Record<Rarity, number>>;
+  /** XP a Player gets back for destroying an item of each Grade (index Grade - 1, `MAX_GRADE` of them; whole, >= 0). */
+  readonly destroy: readonly number[];
 }
 
 /** One Upgrade: exactly one of `slot` and `effect`. Its max rank is `costs.length`. */
@@ -62,14 +62,11 @@ export function parseUpgrades(raw: unknown, tiers: number): UpgradesTuning {
   });
   if (tier.length !== tiers) throw new TuningDataError(`upgrades.xp.tier must have one factor per tier (${tiers}), got ${tier.length}`);
 
-  const d = record(x.destroy, 'upgrades.xp.destroy');
-  const destroy = Object.fromEntries(
-    RARITIES.map((rarity) => {
-      const v = d[rarity];
-      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) throw new TuningDataError(`upgrades.xp.destroy.${rarity} must be a whole number >= 0, got ${JSON.stringify(v)}`);
-      return [rarity, v];
-    }),
-  ) as Record<Rarity, number>;
+  const destroy = array(x.destroy, 'upgrades.xp.destroy').map((v, n) => {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) throw new TuningDataError(`upgrades.xp.destroy[${n}] must be a whole number >= 0, got ${JSON.stringify(v)}`);
+    return v;
+  });
+  if (destroy.length !== MAX_GRADE) throw new TuningDataError(`upgrades.xp.destroy must have one value per Grade (${MAX_GRADE}), got ${destroy.length}`);
 
   const names = new Set<string>();
   const upgrades = array(root.upgrades, 'upgrades.upgrades').map((rawUp, n): UpgradeTuning => {
@@ -111,4 +108,4 @@ export function parseUpgrades(raw: unknown, tiers: number): UpgradesTuning {
 }
 
 /** XP and Upgrades when Tuning Data has none: kills earn nothing and nothing is for sale. */
-export const noUpgrades = (tiers: number): UpgradesTuning => ({ xp: { kill: { Plain: 0, Elite: 0, Boss: 0 }, tier: new Array<number>(tiers).fill(1), destroy: { Common: 0, Rare: 0, Legendary: 0 } }, upgrades: [] });
+export const noUpgrades = (tiers: number): UpgradesTuning => ({ xp: { kill: { Plain: 0, Elite: 0, Boss: 0 }, tier: new Array<number>(tiers).fill(1), destroy: new Array<number>(MAX_GRADE).fill(0) }, upgrades: [] });
