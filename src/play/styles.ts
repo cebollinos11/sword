@@ -117,6 +117,15 @@ const CSS = `
 .hud-menu:hover { opacity: 1; }
 @media (pointer: fine) { .hud-menu { top: 0.6rem; bottom: auto; left: auto; right: 0.6rem; transform: none; width: 2rem; height: 2rem; font-size: 1.23rem; } .hud-stats, .hud-dev { right: 3rem; } }
 .hud-crosshair { position: absolute; top: 50%; left: 50%; width: var(--px); height: var(--px); margin: calc(var(--px) * -0.5) 0 0 calc(var(--px) * -0.5); background: #fff; box-shadow: 0 0 0 var(--px) #000; }
+.hud-crosshair i { display: none; position: absolute; background: #fff; box-shadow: 0 0 0 var(--px) #000; --gap: calc(var(--px) * 3); --arm: calc(var(--px) * 5); }
+.hud-crosshair.aiming { background: transparent; box-shadow: none; }
+.hud-crosshair.aiming i { display: block; }
+.hud-crosshair .l, .hud-crosshair .r { top: 0; height: 100%; width: var(--arm); }
+.hud-crosshair .u, .hud-crosshair .d { left: 0; width: 100%; height: var(--arm); }
+.hud-crosshair .l { right: calc(100% + var(--gap)); }
+.hud-crosshair .r { left: calc(100% + var(--gap)); }
+.hud-crosshair .u { bottom: calc(100% + var(--gap)); }
+.hud-crosshair .d { top: calc(100% + var(--gap)); }
 .hud-letterbox { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transform: scaleY(0); transition: transform 350ms steps(4, end); }
 .hud-letterbox-0 { top: 0; transform-origin: top; }
 .hud-letterbox-1 { bottom: 0; transform-origin: bottom; }
