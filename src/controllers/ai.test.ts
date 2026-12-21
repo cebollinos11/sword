@@ -202,6 +202,39 @@ describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
     expect(flanked(expert, at, passive, ['Watchful']).raised).toBe(true);
     expect(flanked(expert, { x: 0, z: -1.3 }, passive, ['Watchful']).raised).toBe(false);
   });
+
+  describe('the edge of its sight (ai.focusSight)', () => {
+    /** Fighter 2 `deg` round from where the AI faces, 1.3 m off. */
+    const round = (deg: number) => ({ x: 1.3 * Math.sin((deg * Math.PI) / 180), z: 1.3 * Math.cos((deg * Math.PI) / 180) });
+    /** The first Tick the AI holds a Block while Fighter 2's Attack is coming. */
+    const raisedAt = (difficulty: AiDifficulty, deg: number, tuning: TuningData = passive, quirks: readonly string[] = []) => {
+      const { run } = flanked(difficulty, round(deg), tuning, quirks);
+      return run.states.findIndex((st) => {
+        const a = st.fighters[2]!.action;
+        return st.fighters[0]!.action.kind === 'Block' && a.kind === 'Attack' && a.phase !== 'Recovery';
+      });
+    };
+    const { focusSight: _, ...sharp } = passive.ai;
+    const noEdge: TuningData = { ...passive, ai: sharp };
+
+    it('an Overhead from 90° round it Blocks, but later than with no edge to its sight; Watchful (sight 160) less late', () => {
+      expect(passive.ai.focusSight).toBe(60);
+      const plain = raisedAt(expert, 90, noEdge);
+      expect(plain).toBeGreaterThan(0);
+      // Expert's Reaction Time is 10 Ticks, so at most 5 late at the edge: 90° is 30 of the 40° from 60 to 100, 4 Ticks.
+      expect(raisedAt(expert, 90)).toBe(plain + 4);
+      // Watchful's edge runs from 60 to 160: 90° is 30 of 100, 2 Ticks.
+      expect(raisedAt(expert, 90, passive, ['Watchful'])).toBe(plain + 2);
+    });
+
+    it('one within `ai.focusSight` (30° round) it Blocks as soon as with no edge; at Hard (no `humanMistakes`) nothing changes at 90°', () => {
+      const plain = raisedAt(expert, 30, noEdge);
+      expect(plain).toBeGreaterThan(0);
+      expect(raisedAt(expert, 30)).toBe(plain);
+      const hard: AiDifficulty = { ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0 };
+      expect(raisedAt(hard, 90)).toBe(raisedAt(hard, 90, noEdge));
+    });
+  });
 });
 
 describe('AI Controller: Feints', () => {

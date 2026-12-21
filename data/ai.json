@@ -9,6 +9,7 @@
   "duckMaxPitch": -1,
   "spinThreat": 0.6,
   "sight": 100,
+  "focusSight": 60,
   "difficulties": {
     "Easy": {
       "reactionTime": 0.4,

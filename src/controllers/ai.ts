@@ -132,6 +132,7 @@
  *      now and then as a double threat (step in, swing, Chain).
  *    - Reaction jitter (`reactionJitter`, rolled once per enemy Attack it sees coming): noticed 1 to half its Reaction Time
  *      late (at most JITTER_MAX), it acts on the Tick before it saw it until then (`sight`; it keeps that much more of what it saw).
+ *      With `humanMistakes`, one from the edge of its sight (beyond `ai.focusSight`) is noticed at least as late as it is far round.
  *    - Human mistakes (`humanMistakes`, rolled once per Attack it defends): its mistake is a Block raised a few Ticks late,
  *      or one beside the right Direction, a little likelier just after its own Attack or being hit (`shaken`).
  *    - Idle life (`idleLife`, rolled with its circling side): a spacing of its own, no circling for a while, a short pause.
@@ -201,7 +202,7 @@ const JUMP_FROM = 0.2;
 /** Human mistakes (`humanMistakes`): lapses are likelier for this many Ticks after its own Attack or being hit (`shaken`). */
 const LAPSE_TICKS = 45;
 
-/** A late notice (`reactionJitter`) is at most this many Ticks (0.1 s): more, on a slow Reaction Time, and it Blocks almost nothing in time. */
+/** A late notice (`reactionJitter`, or an Attack in the edge of its sight) is at most this many Ticks (0.1 s): more, on a slow Reaction Time, and it Blocks almost nothing in time. */
 const JITTER_MAX = 6;
 
 /**
@@ -715,8 +716,11 @@ class RuleAi implements AiController {
   constructor(tuning: TuningData, difficulty: AiDifficulty, style?: AiStyle, quirks: readonly AiQuirk[] = [], walk = false, wary = false) {
     const reactionTicks = secondsToTicks(difficulty.reactionTime);
     const skill = controllerSkill(tuning, difficulty, style, quirks, walk);
-    const jitterTicks = skill.reactionJitter > 0 ? Math.min(JITTER_MAX, Math.max(1, Math.ceil(reactionTicks / 2))) : 0;
-    this.ctx = { tuning, skill, reactionTicks, jitterTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null };
+    const late = Math.min(JITTER_MAX, Math.max(1, Math.ceil(reactionTicks / 2)));
+    const jitterTicks = skill.reactionJitter > 0 ? late : 0;
+    const focus = tuning.ai.focusSight;
+    const edgeTicks = skill.humanMistakes > 0 && focus !== undefined && focus < (skill.sight ?? tuning.ai.sight ?? 180) ? late : 0;
+    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null };
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */

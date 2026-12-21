@@ -776,6 +776,12 @@ export interface AiTuning {
    * time). Absent: 180 (it sees all round).
    */
   readonly sight?: number;
+  /**
+   * How far (degrees, either side of where it faces) the same AI sees sharply: an enemy Attack from further round, in the edge of its sight
+   * (up to `ai.sight`, or its Quirk's), it notices late, the later the further round (`sight` in `src/controllers/ai/sight.ts`). Absent, or
+   * at least its sight: no edge, it notices every Attack it sees at once.
+   */
+  readonly focusSight?: number;
   /** Difficulty presets by name (e.g. Easy, Normal, Hard), in file order. */
   readonly difficulties: Readonly<Record<string, AiDifficulty>>;
   /** Styles by name, in file order: how an AI fights, chosen apart from its difficulty. DEFAULT_STYLE is the identity. */
@@ -1167,16 +1173,17 @@ function parseAi(raw: unknown): AiTuning {
     duckMaxPitch: finiteNumber(ai, 'duckMaxPitch', 'ai'),
     ...(ai.spinThreat !== undefined && { spinThreat: fraction(ai, 'spinThreat', 'ai') }),
     ...(ai.sight !== undefined && { sight: sight(ai) }),
+    ...(ai.focusSight !== undefined && { focusSight: sight(ai, 'ai', 'focusSight') }),
     difficulties,
     styles,
     quirks,
   };
 }
 
-/** A `sight` (`ai.sight`, a Quirk's): degrees, above 0 and at most 180. */
-function sight(m: Record<string, unknown>, where = 'ai'): number {
-  const v = positiveNumber(m, 'sight', where);
-  if (v > 180) throw new TuningDataError(`${where}.sight: at most 180 (degrees either side of its facing)`);
+/** A `sight` (`ai.sight`, `ai.focusSight`, a Quirk's): degrees, above 0 and at most 180. */
+function sight(m: Record<string, unknown>, where = 'ai', key = 'sight'): number {
+  const v = positiveNumber(m, key, where);
+  if (v > 180) throw new TuningDataError(`${where}.${key}: at most 180 (degrees either side of its facing)`);
   return v;
 }
 
