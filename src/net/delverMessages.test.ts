@@ -34,8 +34,8 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 }
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 57', () => {
-    expect(PROTOCOL_VERSION).toBe(57);
+  it('is protocol 58', () => {
+    expect(PROTOCOL_VERSION).toBe(58);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -219,11 +219,11 @@ describe('Peer message validation: a Delver Run', () => {
       return { ...state, delver: { ...run, pickups }, duel: { ...state.duel, delver: { ...state.duel.delver!, pickups } } } as unknown as MatchState;
     };
     const whetstone = { name: 'Whetstone', grade: 2 };
-    for (const good of [lay({ name: 'Halberd', grade: 1, enchants: [whetstone] }), lay({ name: 'Halberd', grade: 3, enchants: [whetstone, whetstone, whetstone] })]) {
+    for (const good of [lay({ name: 'Halberd', grade: 1, enchants: [whetstone] }), lay({ name: 'Halberd', grade: 3, enchants: [whetstone, whetstone, whetstone] }), lay({ name: 'Halberd', grade: 7, enchants: Array.from({ length: 7 }, () => ({ name: 'Whetstone', grade: 50 })) })]) {
       const message = resync(good, ai);
       expect(parseNetMessage(message)).toEqual(message);
     }
-    for (const enchants of [[], [whetstone, whetstone], 'Whetstone', [{ name: 'Whetstone', grade: 4 }], [{ ...whetstone, enchants: [whetstone] }]]) {
+    for (const enchants of [[], [whetstone, whetstone], 'Whetstone', [{ name: 'Whetstone', grade: 1000 }], [{ ...whetstone, enchants: [whetstone] }]]) {
       expect(parseNetMessage(resync(lay({ name: 'Halberd', grade: 1, enchants }), ai)), JSON.stringify(enchants)).toBeNull();
     }
   });

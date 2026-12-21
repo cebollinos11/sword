@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, withWeapon, type TuningData } from '../tuning';
+import { loadTuningData, MAX_WIRE_GRADE, withWeapon, type TuningData } from '../tuning';
 import { attack, createInitialState, createMatch, duelPlacements, hold, wait, walk, type SimState, IDLE_INTENT, MAX_TEAM_SIZE, NO_MODS, runDuel, storedMods, stepMatch, throwTimings, withThrowable, type Intent, type MatchState } from '../sim';
 import { aiDifficulty, createAiController, FLOOR_DIFFICULTY, lineupAis, lineupMatch, runControllers, scriptedController, type Controller, type Lineup } from '../controllers';
 import { resolveTroop } from '../sim/delver';
@@ -729,7 +729,7 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     expect(parseNetMessage(resync(thrown, ai))).toEqual(resync(thrown, ai));
     for (const bad of [
       { ...inventory, throwable: 'Throwing Spear' },
-      { ...inventory, throwable: item('Throwing Spear', 4) },
+      { ...inventory, throwable: item('Throwing Spear', 1000) },
       { ...inventory, upgrades: [-1] },
       { ...inventory, upgrades: [1.5] },
       { ...inventory, upgrades: 'x' },
@@ -748,8 +748,17 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
+  it('takes any whole Grade from 1 to MAX_WIRE_GRADE (999), an Item\'s and an enchantment\'s, and refuses 0, 1000 and 2.5 (docs/plans/item-grades.md, Stage 2)', () => {
+    const { state, ai } = runResync();
+    const stock = (inv: unknown) => ({ ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: inv } : f)) } }) as MatchState;
+    const withGrade = (grade: unknown) => stock({ weapons: [{ name: 'Halberd', grade }], relics: [{ name: 'Whetstone', grade }], weapon: 0, belt: [], bag: [{ name: 'Halberd', grade: 7, enchants: [{ name: 'Iron Plate', grade }] }] });
+    expect(MAX_WIRE_GRADE).toBe(999);
+    for (const g of [1, 2, 3, 4, 7, 50, 998, 999]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toEqual(resync(withGrade(g), ai));
+    for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
+  });
+
   it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 55', () => {
-    expect(PROTOCOL_VERSION).toBe(57);
+    expect(PROTOCOL_VERSION).toBe(58);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

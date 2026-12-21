@@ -16,7 +16,7 @@ const MOTE_COLOUR = 0xd9b8ff;
 /** How far each enchantment moves the steel's emissive toward ENCHANT_COLOUR (three: 0.75 of the way). */
 const TINT_PER_ENCHANT = 0.25;
 
-/** The most enchantments drawn apart (a Grade 3 Weapon's cap, `MAX_GRADE`): more look as this many. */
+/** The most enchantments drawn apart (a Grade 3 Weapon's cap): more look as this many, until Stage 5 of docs/plans/item-grades.md. */
 export const MAX_DRAWN_ENCHANTS = 3;
 
 /** Motes round the blade per enchantment. */

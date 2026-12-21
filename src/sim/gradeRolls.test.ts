@@ -2,7 +2,7 @@
  * Grade rolls (docs/plans/loot-rarity.md, Stage 3; docs/plans/item-grades.md): every Weapon and Relic drop gets a seeded Grade by depth (tier) and source, the same on every peer.
  */
 import { describe, expect, it } from 'vitest';
-import { atLeast, carriedGrade, loadTuningData, MAX_GRADE, raiseGrade, type Grade, type TuningData } from '../tuning';
+import { atLeast, carriedGrade, DROP_MAX_GRADE, loadTuningData, raiseDropGrade, type Grade, type TuningData } from '../tuning';
 import { flatFloors } from './delver/flat.testdata';
 import { arenaOf } from './arena';
 import { arenaTuning, floorArenaName, floorOf } from './delver/world';
@@ -39,14 +39,14 @@ const PINNED: Record<string, string> = {
   '3 Pedestal': 'LRRRRLRRRRRLLLRRRLLRRRRL',
 };
 
-describe('raiseGrade and atLeast', () => {
-  it('raises by steps, capped at MAX_GRADE, and lifts to a minimum', () => {
-    expect(raiseGrade(1, 0)).toBe(1);
-    expect(raiseGrade(1, 1)).toBe(2);
-    expect(raiseGrade(1, 2)).toBe(3);
-    expect(raiseGrade(2, 1)).toBe(3);
-    expect(raiseGrade(3, 1)).toBe(3);
-    expect(raiseGrade(1, 9)).toBe(3);
+describe('raiseDropGrade and atLeast', () => {
+  it('raises by steps, capped at DROP_MAX_GRADE, and lifts to a minimum', () => {
+    expect(raiseDropGrade(1, 0)).toBe(1);
+    expect(raiseDropGrade(1, 1)).toBe(2);
+    expect(raiseDropGrade(1, 2)).toBe(3);
+    expect(raiseDropGrade(2, 1)).toBe(3);
+    expect(raiseDropGrade(3, 1)).toBe(3);
+    expect(raiseDropGrade(1, 9)).toBe(3);
     expect(atLeast(1, 2)).toBe(2);
     expect(atLeast(2, 2)).toBe(2);
     expect(atLeast(3, 2)).toBe(3);
@@ -76,7 +76,7 @@ describe('rollGrade', () => {
 
   /** Each Grade's share over 6000 (seed, slot) pairs at `source` must be within 3 points of odds row `row` (1-based). */
   const expectSplit = (source: LootSource, row: number): void => {
-    const counts: number[] = new Array<number>(MAX_GRADE).fill(0);
+    const counts: number[] = new Array<number>(DROP_MAX_GRADE).fill(0);
     const n = 6000;
     for (let i = 0; i < n; i++) counts[rollGrade(grade, 1 + (i % 50), 1 + (i % 7), i, source) - 1]!++;
     const weights = grade.odds[row - 1]!;

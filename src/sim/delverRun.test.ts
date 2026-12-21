@@ -576,10 +576,10 @@ describe('the Inventory of a Delver Run', { timeout: 60_000 }, () => {
     expect(r.duel.fighters[0]!.inventory!.relics.map((r) => r!.name)).toEqual([relics[0], relics[1]]);
   });
 
-  it('combines two identical Relics a Grade higher, or loses both by combineFail, rolled the same on every peer', () => {
+  it('combines two Relics of one name a Grade higher, or loses both by combineFail, rolled the same on every peer', () => {
     const twins = put(delver({ relics: ['Whetstone', 'Whetstone'] }), 0, off.x, off.z);
     const combine = { combine: { a: { kind: 'relic' as const, slot: 0 }, b: { kind: 'relic' as const, slot: 1 } } };
-    const withFail = (combineFail: number): TuningData => ({ ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, grade: { ...tuning.dungeon.loot.grade, combineFail } } } });
+    const withFail = (fail: number): TuningData => ({ ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, grade: { ...tuning.dungeon.loot.grade, combineFail: { base: fail, perGrade: 0, cap: 100 } } } } });
     const step = (t: TuningData) => stepMatch(twins, twins.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && combine) })), t);
     const made = step(withFail(0));
     expect(made.duel.fighters[0]!.inventory!.relics).toEqual([{ name: 'Whetstone', grade: 2 }]);

@@ -130,12 +130,12 @@ export interface Intent {
    */
   readonly buy?: number;
   /**
-   * Combine the two identical Items in these slots into one a Grade higher (absent = nothing): the same name and Grade, a Weapon, Relic or Throwable,
-   * below `MAX_GRADE`, not both Weapon slots, and a Weapon slot's only while the other Weapon slot holds a Weapon (a failure that loses the Weapon in hand
-   * wields that one). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter
-   * that may change its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.grade.combineFail` (`combineRefusal`, `combineItems`).
-   * A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting Weapons"; `isEnchant`), up to `enchantCap`
-   * of its Grade, failing by `enchantFail`, the Weapon from a Weapon slot on the same terms.
+   * Combine the two Items of the same name in these slots, at any Grades, into one at the higher Grade + 1 (absent = nothing; docs/plans/item-grades.md):
+   * a Weapon, Relic or Throwable, not both Weapon slots, and a Weapon slot's only while the other Weapon slot holds a Weapon (a failure that loses the
+   * Weapon in hand wields that one). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter that may change
+   * its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.grade.combineFail` at the Grade made (`combineFailChance`,
+   * `combineRefusal`, `combineItems`). A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting Weapons";
+   * `isEnchant`), up to `enchantCap` of its Grade, failing by `enchantFail` at the Weapon's Grade, the Weapon from a Weapon slot on the same terms.
    */
   readonly combine?: InventoryCombine;
   /**

@@ -1,12 +1,12 @@
 import { ATTACK_PHASES, companionSlot, KEY_NAMES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
-import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, enchantCap, MAX_GRADE, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
+import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, enchantCap, MAX_WIRE_GRADE, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). */
-export const PROTOCOL_VERSION = 57;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). */
+export const PROTOCOL_VERSION = 58;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -656,8 +656,8 @@ function mods(x: unknown, path: string): void {
   }
 }
 
-/** An Item's Grade (docs/plans/item-grades.md): a whole number from 1 to `MAX_GRADE`. */
-const grade = (x: unknown, path: string): number => v.int(x, path, 1, MAX_GRADE);
+/** An Item's Grade (docs/plans/item-grades.md): a whole number from 1, at most `MAX_WIRE_GRADE` (a sanity cap: Grades have no upper bound). */
+const grade = (x: unknown, path: string): number => v.int(x, path, 1, MAX_WIRE_GRADE);
 
 /** A Weapon's enchantment: a Relic's name and its Grade, never enchanted itself. */
 function enchant(x: unknown, path: string): Obj {

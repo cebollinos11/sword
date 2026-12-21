@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, parseTuningData, parseUpgrades, type TuningData } from '../tuning';
+import { destroyXp, loadTuningData, parseTuningData, parseUpgrades, type TuningData } from '../tuning';
 import { flatFloors } from './delver/flat.testdata';
 import { buyRefusal, floorDuel, killXp, type KillTick } from './delverRun';
 import { floorOf } from './delver/world';
@@ -25,7 +25,10 @@ describe('XP Tuning Data (data/upgrades.json)', () => {
 
   it('refuses a bad kill value, a tier list of the wrong length, a bad tier factor and a bad destroy value', () => {
     const xp = (patch: object) => ({ xp: { kill: { Plain: 10, Elite: 25, Boss: 150 }, tier: [1, 2, 3], destroy: [1, 2, 3], ...patch }, upgrades: [] });
-    expect(() => parseUpgrades(xp({ destroy: [1, 2] }), 3)).toThrow(/xp\.destroy must have one value per Grade \(3\)/);
+    expect(() => parseUpgrades(xp({ destroy: [] }), 3)).toThrow(/xp\.destroy must have at least one value/);
+    // Any length: Grades are unbounded, and the last value is reused past the table (`destroyXp`).
+    expect(parseUpgrades(xp({ destroy: [1, 2] }), 3).xp.destroy).toEqual([1, 2]);
+    expect([1, 2, 3, 4, 50].map((g) => destroyXp({ destroy: [8, 16, 32] }, g))).toEqual([8, 16, 32, 32, 32]);
     expect(() => parseUpgrades(xp({ destroy: [-1, 2, 3] }), 3)).toThrow(/xp\.destroy\[0\]/);
     expect(() => parseUpgrades(xp({ kill: { Plain: 10, Elite: 25 } }), 3)).toThrow(/xp\.kill\.Boss/);
     expect(() => parseUpgrades(xp({ kill: { Plain: -1, Elite: 25, Boss: 1 } }), 3)).toThrow(/xp\.kill\.Plain/);
@@ -217,8 +220,8 @@ describe("an Upgrade's fold (upgradeEffects, slotSizes, inventoryMods)", () => {
 
   it('folds an inventory with no Upgrades (or every rank 0) bit-for-bit as before them, and an Upgrade last', () => {
     const inv: Inventory = { ...withStartingRelics(startingInventory('Arming Sword'), [shipped.relics[0]!.name, shipped.relics[1]!.name], shipped), weapons: [{ name: 'Arming Sword', grade: 2 }] };
-    const { multipliers, weaponDamage } = shipped.dungeon.loot.grade;
-    const before = foldMods([...inv.relics.map((item) => ({ effects: shipped.relics.find((r) => r.name === item!.name)!.effects })), { effects: scaleEffects(shipped.weapons['Arming Sword']!.loot?.effects ?? {}, multipliers[1]!) }, { effects: { damage: weaponDamage[1]! } }]);
+    const { effectStep, damageStep } = shipped.dungeon.loot.grade;
+    const before = foldMods([...inv.relics.map((item) => ({ effects: shipped.relics.find((r) => r.name === item!.name)!.effects })), { effects: scaleEffects(shipped.weapons['Arming Sword']!.loot?.effects ?? {}, 1 + effectStep) }, { effects: { damage: 1 + damageStep } }]);
     expect(inventoryMods(shipped, inv)).toEqual(before);
     expect(hashValue(inventoryMods(shipped, { ...inv, upgrades: names.map(() => 0) }))).toBe(hashValue(before));
     const strong = inventoryMods(shipped, { ...inv, upgrades: names.map((n) => (n === 'Strength' ? 2 : 0)) });

@@ -3,13 +3,13 @@ import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gat
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
-import { MAX_GRADE, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
+import { throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
 import type { Ping } from '../net';
 import { fighterColours } from '../render/fighterView';
 import { Minimap } from '../render/minimap';
 import { pickupLabels, type PickupView } from '../render/pickupView';
-import { gradeClass } from '../render/gradeColours';
+import { gradeClass, TOP_LOOK_GRADE } from '../render/gradeColours';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
 import { itemIcon, upgradeIcon, weaponIcon } from './icons';
@@ -786,7 +786,7 @@ export class Hud {
         );
       }
       tag.classList.toggle('relic', mark.kind === 'relic');
-      for (let g = 2; g <= MAX_GRADE; g++) tag.classList.toggle(gradeClass(g), g === mark.grade);
+      for (let g = 2; g <= TOP_LOOK_GRADE; g++) tag.classList.toggle(gradeClass(g), gradeClass(g) === gradeClass(mark.grade));
       tag.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
   }

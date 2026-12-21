@@ -18,7 +18,7 @@
  * until the forge has revealed it; the made item's slot is then `.fresh` for a moment.
  */
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
-import type { TuningData } from '../tuning';
+import { destroyXp, type TuningData } from '../tuning';
 import { gradeClass } from '../render/gradeColours';
 import { canPlace, canStageCombine, combineLock, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
@@ -451,8 +451,8 @@ export class InventoryScreen {
       const icon = el('span', 'inv-icon');
       icon.innerHTML = shown.icon;
       slot.append(icon, el('span', `inv-name ${gradeClass(shown.grade)}`.trim(), shown.shownName));
-      // An enchanted Weapon's pips, one per enchantment (docs/plans/delver.md, "Enchanting Weapons").
-      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', '✦'.repeat(shown.enchants)));
+      // An enchanted Weapon's pips, one per enchantment, past three a count, "✦7" (docs/plans/delver.md, "Enchanting Weapons").
+      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', shown.enchants > 3 ? `✦${shown.enchants}` : '✦'.repeat(shown.enchants)));
     }
     if (!caption) return slot;
     const cell = el('div', 'inv-cell');
@@ -573,7 +573,7 @@ export class InventoryScreen {
       node.classList.toggle('can-drop', ok);
       node.classList.toggle('no-drop', !ok && !source);
       if (bin === 'destroy' && this.last) {
-        const xp = this.last.tuning.upgrades.xp.destroy[press.item.grade - 1];
+        const xp = destroyXp(this.last.tuning.upgrades.xp, press.item.grade);
         node.querySelector('small')!.textContent = `+${xp} XP`;
       }
     }

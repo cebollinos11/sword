@@ -1,6 +1,6 @@
 # Item Grades: open-ended item power (replaces the three Rarities)
 
-Status: Stage 1 done (Grade in place of Rarity, same behaviour); Stages 2 to 6 not started. Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
+Status: Stages 1 (Grade in place of Rarity, same behaviour) and 2 (unbounded scaling) done; Stages 3 to 6 not started. Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
 
 ## Why
 
@@ -134,6 +134,32 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
    - The combine refusal `legendary` is `maxGrade`. Labels keep the old words for now (`gradeWord`: none, "Rare", "Legendary"; "Already Legendary",
      "Legendary!"), and CSS classes are `grade-2` and `grade-3` with `--grade-2` and `--grade-3` tokens; the look and text are unchanged until Stage 5.
 2. **Unbounded scaling.** Remove the cap; any-Grade combine at `max+1`; linear-capped fail curves; `enchantCap = g`; the geometric `scaleEffects` fix.
+   **Done.** Notes:
+   - `MAX_GRADE` is gone: a Grade is any whole number from 1. The wire takes 1 to `MAX_WIRE_GRADE` (999, a sanity cap); `PROTOCOL_VERSION` 58.
+   - `dungeon.loot.grade` has `effectStep` 0.5 and `damageStep` 0.15 (finite, >= 0) in place of `multipliers` and `weaponDamage`, and the fail curves
+     `failBase`/`failPerGrade`/`failCap` (5/4/75) and `enchantFailBase`/`enchantFailPerGrade`/`enchantFailCap` (**6/4/75**: 10% at Grade 1, as the
+     flat 10% before; 14% at Grade 2, 18% at Grade 3, 75% from Grade 18) in place of `combineFail` and `enchantFail`. Each fail key absent means 0 (cap
+     100); the retired keys are refused with a pointer here. The parsed `GradeTuning` keeps `combineFail` and `enchantFail` as `{ base, perGrade, cap }`
+     curves (`failChance`). The Run's roll is unchanged (one `runPick` per attempt, same salt); only the threshold it is compared with now comes from
+     `combineFailChance` (the combine curve at `combinedGrade`, or the enchant curve at the Weapon's Grade). Grades 1 to 3 give exactly the old
+     multipliers (×1/1.5/2, ×1/1.15/1.3).
+   - `scaleEffects`: good-low multipliers (`damageTaken`, `blockImpactTaken`, `knockdownTaken`, `windUp`) scale as `v^m`. This moves Grades 2 and 3 a
+     little (a 0.85 is 0.785 and 0.7225, not 0.775 and 0.70; a Buckler Rim at Grade 3 is 0.25, not immunity). The load-time check that refused a
+     good-low effect reaching 0 at the top Grade is gone (it can no longer happen). The rest of the vocabulary, checked for unbounded `m`:
+     upward factors, `maxHp` and `healOnKill` grow without bound (harmless: heals stop at max HP). Clamped by `SCALED_LIMITS` (`src/tuning/relics.ts`),
+     applied only while scaling and never pulling a data value toward the limit: `windUp` >= 0.5 (a readable Wind-up), `healOnClear` <= 1 (all of
+     max HP), `daggers` <= 10 and `poise` <= 10 (absurd counts; armour still breaks), `kickPush` <= 4 and `walkSpeed` <= 2 (a Slide or walk that fast
+     skips through walls). Grades 1 to 3 of all shipped data are inside every limit.
+   - Combining: two Items of the same name at any Grades make `max(a, b) + 1` (`combinedGrade`); the refusal `maxGrade` is gone, `different` is now
+     only a differing name. Merging two enchanted Weapons whose enchantments together exceed `enchantCap(max + 1)` is still **refused**
+     (`overEnchanted`), as it was; overflow to the bag or floor is Stage 3.
+   - Drops are unchanged: `DROP_MAX_GRADE` (3) bounds the odds rows, `bossMin`, `pedestalMin` and `carried`, and `raiseDropGrade` (was `raiseGrade`,
+     used by `carriedGrade`) caps at it. Stage 4 removes it.
+   - `upgrades.xp.destroy` may have any length (at least 1); past its end the last value is reused (`destroyXp`: 8, 16, 32, 32, …), so combining
+     fodder never makes XP from nothing. Stage 6 may tune it.
+   - Display: `gradeWord` says "Legendary +N" past Grade 3 ("Legendary +2" for Grade 5); colour, CSS class (`grade-3`) and tint of any Grade above 3
+     are Grade 3's (`TOP_LOOK_GRADE`); the forge show's big finish plays for Grade 3 and above. Everything else was already clamped. Stage 5 replaces
+     all of it.
 3. **Sockets.** Raising a Relic in its socket; overflow of a two-Weapon combine to the bag or floor; the combine preview.
 4. **Drops.** Base + roll by tier, extending past the table; boss/pedestal/elite/carried rules.
 5. **Visuals.** Colour ramp, clamped intensity, Grade badges, CSS custom property.

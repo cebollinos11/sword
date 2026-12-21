@@ -155,17 +155,27 @@ describe('the Combine slot', () => {
     const f = twins();
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f, tuning, DESCENDING, { a: bag(0), b: bag(1) })).toBe('Descending');
-    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two identical items, or a Weapon and a Relic, here');
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two items of the same name, or a Weapon and a Relic, here');
     expect(combineLock(f, tuning, EXPLORING, { a: bag(2), b: bag(3) })).toBe("Consumables can't be combined");
-    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ');
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ in name');
     expect(combineLock({ ...f, action: { kind: 'Kick' } } as unknown as FighterState, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBe('Finish your move');
   });
 
   it('names what a combine makes and the slot it lands in, the equipped one of the two when there is one (as `combineItems` puts it)', () => {
     const f = fighter({ relics: commons('Whetstone'), bag: commons('Whetstone', 'Whetstone') });
-    const fail = tuning.dungeon.loot.grade.combineFail;
-    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Combine', label: 'Whetstone · Rare', grade: 2, fail, to: bag(0) });
+    // Grade 2 made: 5 + 4 × 2.
+    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Combine', label: 'Whetstone · Rare', grade: 2, fail: 13, to: bag(0) });
     expect(combineOutcome(f, tuning, { a: bag(1), b: { kind: 'relic', slot: 0 } })).toMatchObject({ to: { kind: 'relic', slot: 0 } });
+  });
+
+  it('combines any two Grades of one name, past Grade 3, and names the Grade made (docs/plans/item-grades.md, Stage 2)', () => {
+    const f = fighter({ bag: [{ name: 'Whetstone', grade: 3 }, { name: 'Whetstone', grade: 3 }, { name: 'Whetstone', grade: 5 }, gradeOneItem('Whetstone')] });
+    expect(canStageCombine(f, tuning, bag(0), null)).toBe(true);
+    expect(canStageCombine(f, tuning, bag(0), bag(1))).toBe(true);
+    expect(canStageCombine(f, tuning, bag(2), bag(3))).toBe(true);
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
+    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toMatchObject({ label: 'Whetstone · Legendary +1', grade: 4, fail: 21 });
+    expect(combineOutcome(f, tuning, { a: bag(2), b: bag(3) })).toMatchObject({ label: 'Whetstone · Legendary +3', grade: 6, fail: 29 });
   });
 });
 
@@ -185,8 +195,8 @@ describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weap
   });
 
   it('names what it makes and the enchanting risk, and the Weapon a lost one in hand leaves wielded', () => {
-    expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `Enchanted ${W1}`, grade: 1, fail: tuning.dungeon.loot.grade.enchantFail, to: bag(0) });
-    expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `Runed ${W1} · Rare`, grade: 2, fail: tuning.dungeon.loot.grade.enchantFail, to: bag(3) });
+    expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `Enchanted ${W1}`, grade: 1, fail: 10, to: bag(0) });
+    expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `Runed ${W1} · Rare`, grade: 2, fail: 14, to: bag(3) });
     expect(combineLock(f(), tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f(), tuning, EXPLORING, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBeNull();
     expect(combineOutcome(f(), tuning, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toMatchObject({ verb: 'Enchant', to: { kind: 'weapon', slot: 0 }, fallback: gradeOneItem(W1) });
@@ -370,7 +380,7 @@ describe('Grade in the inventory view', () => {
 
   it("lists a Weapon's scaled effects, then its Grade damage, apart from the Weapon's own damage effect", () => {
     expect(weaponOf(rare('Longsword')).lines[1]).toBe('+15% damage, +15% damage (Rare)');
-    expect(weaponOf(legendary('Arming Sword')).lines[1]).toBe('-30% block impact taken, +30% damage (Legendary)');
+    expect(weaponOf(legendary('Arming Sword')).lines[1]).toBe('-28% block impact taken, +30% damage (Legendary)');
     expect(weaponOf(gradeOneItem('Arming Sword')).lines[1]).toBe('-15% block impact taken');
   });
 

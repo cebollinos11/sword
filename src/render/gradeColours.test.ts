@@ -23,6 +23,14 @@ describe('the Grade colours', () => {
   it('keeps the old Rarity words on labels for now: none for Grade 1, Rare and Legendary', () => {
     expect([1, 2, 3].map(gradeWord)).toEqual(['', 'Rare', 'Legendary']);
   });
+
+  it('shows a Grade above 3 as Grade 3 does, its steps above it counted, until the colour ramp (docs/plans/item-grades.md, Stage 5)', () => {
+    expect([4, 7, 50, 999].map(gradeWord)).toEqual(['Legendary +1', 'Legendary +4', 'Legendary +47', 'Legendary +996']);
+    expect([4, 50, 999].map(gradeColour)).toEqual([0xff8a1f, 0xff8a1f, 0xff8a1f]);
+    expect([4, 50].map(gradeCss)).toEqual(['#ff8a1f', '#ff8a1f']);
+    expect([4, 50].map(gradeClass)).toEqual(['grade-3', 'grade-3']);
+    expect(gradeTint(0x9aa2ac, 12)).toBe(gradeTint(0x9aa2ac, 3));
+  });
 });
 
 describe('the Grade tint', () => {

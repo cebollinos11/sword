@@ -3,7 +3,7 @@
  * Knockdown and no push, and a `KnockdownResisted` event follows the blow's own.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, type ArenaGeometry, type RelicEffect } from '../tuning';
+import { effectMultiplier, loadTuningData, type ArenaGeometry, type RelicEffect } from '../tuning';
 import { attack, createInitialState, duelPlacements, foldMods, IDLE_INTENT, NO_MODS, runScript, setMods, step, type HitEvent, type Intent, type SimState } from './index';
 import { scaleEffects } from './mods';
 import { relicWords } from '../play/loot';
@@ -20,13 +20,14 @@ const resisted = (s: SimState | { events: readonly { type: string }[] }) => s.ev
 
 describe('the data', () => {
   const rim = tuning.relics.find((r) => r.name === 'Buckler Rim')!;
-  const { multipliers } = tuning.dungeon.loot.grade;
+  const m = (g: number) => effectMultiplier(tuning.dungeon.loot.grade, g);
 
-  it('Buckler Rim resists 50% at Common, 75% at Rare and every Knockdown at Legendary', () => {
+  it('Buckler Rim resists 50% at Grade 1, more at each Grade (geometric: 0.5^m), and never every Knockdown', () => {
     expect(rim.effects).toEqual({ knockdownTaken: 0.5 });
-    expect(scaleEffects(rim.effects, multipliers[0]!).knockdownTaken).toBe(0.5);
-    expect(scaleEffects(rim.effects, multipliers[1]!).knockdownTaken).toBe(0.25);
-    expect(scaleEffects(rim.effects, multipliers[2]!).knockdownTaken).toBe(0);
+    expect(scaleEffects(rim.effects, m(1)).knockdownTaken).toBe(0.5);
+    expect(scaleEffects(rim.effects, m(2)).knockdownTaken).toBeCloseTo(0.5 ** 1.5, 12);
+    expect(scaleEffects(rim.effects, m(3)).knockdownTaken).toBe(0.25);
+    expect(scaleEffects(rim.effects, m(50)).knockdownTaken).toBeGreaterThan(0);
   });
 
   it('two Rims stack: each must fail for the Knockdown to land', () => {

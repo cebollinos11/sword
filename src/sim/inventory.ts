@@ -5,7 +5,7 @@
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { damageMultiplier, effectMultiplier, enchantCap, MAX_GRADE, raiseGrade, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, failChance, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
 import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
@@ -237,7 +237,7 @@ export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory
 /**
  * The Mods of an inventory, folded (`foldMods`) in one fixed order so every peer multiplies the same way: the Relics in slot order, each scaled by
  * its Grade (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Grade; then its enchantments in the order added, each scaled
- * by its own Grade (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Grade damage (`weaponDamage`, on `damage` only, so
+ * by its own Grade (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Grade damage (`damageMultiplier`, on `damage` only, so
  * a Grade 1 Weapon adds exactly 1); then the Throwable's Grade damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
  * Throws on a Relic or Weapon Tuning Data lacks.
  */
@@ -354,14 +354,14 @@ export function isEnchant(inv: Inventory, combine: InventoryCombine, kindOf: (na
 
 /**
  * Why the Items in `combine`'s two slots may not be combined, or null when they may (the Fighter's state aside: `canChangeInventory` is the caller's).
- * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name or Grade; `consumable`: Consumables have no Grade to raise;
- * `bothWeaponSlots`: both are Weapon slots (the two equipped Weapons are never combined together); `noSpareWeapon`: one is in a Weapon slot and no other
- * Weapon slot holds a Weapon to fall back on, should it fail (`spareWeapon`); `maxGrade`: there is no Grade above (`MAX_GRADE`); `overEnchanted`: the two
- * Weapons' enchantments together are more than the higher Grade holds (`enchantCap`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An
+ * `slot`: a slot is no slot or empty, or both name one slot; `different`: the two differ in name (their Grades may differ: any two combine);
+ * `consumable`: Consumables have no Grade to raise; `bothWeaponSlots`: both are Weapon slots (the two equipped Weapons are never combined together);
+ * `noSpareWeapon`: one is in a Weapon slot and no other Weapon slot holds a Weapon to fall back on, should it fail (`spareWeapon`); `overEnchanted`: the
+ * two Weapons' enchantments together are more than the Grade made holds (`enchantCap` of `combinedGrade`); `key`: either is a Key (docs/plans/keys.md: Keys never combine). An
  * enchant (a Weapon and a Relic, `isEnchant`) takes the Weapon from the bag or a Weapon slot (`noSpareWeapon` as above); `full`: the Weapon holds all the
  * enchantments its Grade allows.
  */
-export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'bothWeaponSlots' | 'noSpareWeapon' | 'maxGrade' | 'overEnchanted' | 'full' | 'key';
+export type CombineRefusal = 'slot' | 'different' | 'consumable' | 'bothWeaponSlots' | 'noSpareWeapon' | 'overEnchanted' | 'full' | 'key';
 
 /**
  * Whether a Weapon slot that none of `refs` names holds a Weapon: one the Fighter falls back on when a combine or enchant of a Weapon slot's Weapon fails
@@ -386,18 +386,17 @@ export function combineRefusal(inv: Inventory, combine: InventoryCombine, sizes:
     if (enchantsOf(weapon).length >= enchantCap(weapon.grade)) return 'full';
     return spareWeapon(inv, [a, b]) ? null : 'noSpareWeapon';
   }
-  if (x.name !== y.name || x.grade !== y.grade) return 'different';
+  if (x.name !== y.name) return 'different';
   if (kindOf(x.name) === 'consumable') return 'consumable';
-  if (x.grade >= MAX_GRADE) return 'maxGrade';
   if (a.kind === 'weapon' && b.kind === 'weapon') return 'bothWeaponSlots';
   if (!spareWeapon(inv, [a, b])) return 'noSpareWeapon';
-  if (enchantsOf(x).length + enchantsOf(y).length > enchantCap(raiseGrade(x.grade, 1))) return 'overEnchanted';
+  if (enchantsOf(x).length + enchantsOf(y).length > enchantCap(combinedGrade(x.grade, y.grade))) return 'overEnchanted';
   return null;
 }
 
 /**
  * The inventory after combining the Items in `combine`'s slots (checked by `combineRefusal` first: nothing is checked here), and the Item made. Both slots
- * empty; unless `failed`, the Item one Grade higher, keeping both Items' enchantments, goes to the equipped one of the two (a Weapon slot, a Relic slot
+ * empty; unless `failed`, the Item at the higher of the two Grades + 1 (`combinedGrade`), keeping both Items' enchantments, goes to the equipped one of the two (a Weapon slot, a Relic slot
  * or the Throwable slot), else to `a`. An enchant (`isEnchant`): `item` is the Weapon and `enchant` the Relic, and the Weapon with the Relic added to its
  * enchantments goes to the Weapon's slot. The Weapon wielded stays wielded when it is made anew. Failed: both are lost, `result` is null, and a wielded
  * Weapon lost leaves the other Weapon slot's wielded (`keepWielding`). Pure.
@@ -422,9 +421,24 @@ export function combineItems(
   }
   const item = itemAt(inv, a)!;
   if (failed) return { inventory: emptied, item, result: null };
-  const result = withEnchants({ name: item.name, grade: raiseGrade(item.grade, 1) }, [...enchantsOf(item), ...enchantsOf(itemAt(inv, b)!)]);
+  const other = itemAt(inv, b)!;
+  const result = withEnchants({ name: item.name, grade: combinedGrade(item.grade, other.grade) }, [...enchantsOf(item), ...enchantsOf(other)]);
   const to = a.kind === 'bag' && b.kind !== 'bag' ? b : a;
   return { inventory: withItem(emptied, to, result), item, result };
+}
+
+/**
+ * The chance, in whole percent, that combining the Items in `combine`'s slots fails and loses both (docs/plans/item-grades.md, "Combining"): an enchant
+ * (`isEnchant`) by `enchantFail` at the Weapon's Grade, else by `combineFail` at the Grade made (`combinedGrade`). 0 when a slot is no slot or empty
+ * (the combine is refused anyway). Pure; it makes no draw.
+ */
+export function combineFailChance(inv: Inventory, combine: InventoryCombine, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>): number {
+  const x = itemAt(inv, combine.a);
+  const y = itemAt(inv, combine.b);
+  if (!x || !y) return 0;
+  const { combineFail, enchantFail } = tuning.dungeon.loot.grade;
+  if (isEnchant(inv, combine, (name) => itemKind(tuning, name))) return failChance(enchantFail, (itemKind(tuning, x.name) === 'weapon' ? x : y).grade);
+  return failChance(combineFail, combinedGrade(x.grade, y.grade));
 }
 
 /** What `useCombine` did: the Fighter after it, and the Items combined (null when refused); `enchant` the Relic, for an enchant. */
@@ -434,7 +448,7 @@ export interface CombineUse {
 }
 
 /**
- * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`dungeon.loot.grade.combineFail`, or `enchantFail` for an enchant): only when the Fighter may change its
+ * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`combineFailChance`): only when the Fighter may change its
  * inventory (`canChangeInventory`) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData, failed: boolean): CombineUse {
@@ -496,7 +510,7 @@ export function useInventory(f: FighterState, intent: { readonly wield?: number;
   if (!placed) return { ...none, fighter };
   const { removed } = placed;
   if (removed && place.to === 'destroy') {
-    const xp = tuning.upgrades.xp.destroy[removed.grade - 1]!;
+    const xp = destroyXp(tuning.upgrades.xp, removed.grade);
     const salvage = (placed.inventory.salvage ?? 0) + xp;
     return { fighter: holdInventory(fighter, { ...placed.inventory, salvage }, tuning), dropped: null, destroyed: { item: removed, xp } };
   }

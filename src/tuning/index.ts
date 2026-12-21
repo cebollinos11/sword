@@ -33,9 +33,8 @@ import { parseDungeon, RANDOM_PICK, type DungeonTuning } from './dungeon';
 import { MAX_FLOOR_TROOPS, parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate } from './delver';
 export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, rarityPrefabs, regularPrefab, TROOP_RARITIES, type TroopRarity, type WarbandRow } from './delver';
 export { parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate };
-import { parseRelicEffects, parseRelics, RELIC_CHANCES, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
+import { parseRelicEffects, parseRelics, type RelicEffects, type RelicTuning } from './relics';
 import { parseConsumables, type ConsumableTuning } from './consumables';
-import { effectMultiplier, MAX_GRADE } from './grade';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseGait, type GaitTuning } from './gait';
@@ -57,12 +56,12 @@ export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voic
 export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
-export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
-export { atLeast, carriedGrade, damageMultiplier, effectMultiplier, enchantCap, gradeAt, isGrade, MAX_GRADE, parseGrade, raiseGrade, type Grade, type GradeTuning } from './grade';
+export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SCALED_LIMITS, SPARSE_MODS } from './relics';
+export { atLeast, carriedGrade, combinedGrade, damageMultiplier, DROP_MAX_GRADE, effectMultiplier, enchantCap, failChance, gradeAt, isGrade, MAX_WIRE_GRADE, parseGrade, raiseDropGrade, type FailCurve, type Grade, type GradeTuning } from './grade';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
 export type { UpgradeSlot, UpgradesTuning, UpgradeTuning, XpRank, XpTuning } from './upgrades';
-export { noUpgrades, parseUpgrades, UPGRADE_SLOTS, XP_RANKS } from './upgrades';
+export { destroyXp, noUpgrades, parseUpgrades, UPGRADE_SLOTS, XP_RANKS } from './upgrades';
 export { applyBattleKnobs, armySizeCap, BATTLE_KNOB_KEYS, battleMapPicked, LOBBY_KEYS, parseMapLobby, bubbleSlots, MAX_MAP_NAME, standardArmySize, deployLayout, MAX_OBJECTIVES, MAX_SQUAD_PLACES, maxArmySize, maxEngageReach, MAX_TROOPS, parseBattle, parseBattleMap, parseBattleKnobs, squadSizes, startingTickets, troopBodies, type BattleKnobs, type BattleMapLobby, type BattleMapTuning, type BattleTuning, type BattlefieldTuning, type BubbleSlots, type BubbleTuning, type CommanderTuning, type CrowdTuning, type DeployLayout, type DeployTuning, type LevelsTuning, type ObjectiveSite, type ObjectivesTuning, type RingTuning, type RoutTuning, type SlotsTuning, type SoldierTuning, type SquadTuning, type TicketsTuning, type TroopTuning, type WallBlock } from './battle';
 export type { ArenaGeometry, ArenaPoint, ArenaSelection, SpawnPoint, WalkSurface, WallSegment } from './arena';
 export { parseArena, stairCount, stairHeight, STEP_RISE, surfacePlane } from './arena';
@@ -1473,17 +1472,6 @@ export function parseTuningData(raw: unknown): TuningData {
   const relics = parseRelics(root.relics);
   const consumables = root.consumables === undefined ? [] : parseConsumables(root.consumables, relics.map((r) => r.name));
   const dungeon = parseDungeon(root.dungeon);
-  // A Relic of the top Grade scales a good-below-1 factor (less damage taken) further down: it may never reach 0 (no item makes its holder take no damage).
-  // A chance (`RELIC_CHANCES`: Buckler Rim's `knockdownTaken`) may: it is floored at 0, never knocked down.
-  const top = effectMultiplier(dungeon.loot.grade, MAX_GRADE);
-  const checkScaledAbove0 = (owner: string, effects: RelicEffects) => {
-    for (const key of RELIC_GOOD_LOW) {
-      if ((RELIC_CHANCES as readonly string[]).includes(key)) continue;
-      const f = effects[key];
-      if (f !== undefined && f < 1 && 1 - (1 - f) * top <= 0) throw new TuningDataError(`${owner}.${key} ${f} at Grade ${MAX_GRADE} (x${top}) would be ${1 - (1 - f) * top}: scaled, it must stay above 0`);
-    }
-  };
-  for (const relic of relics) checkScaledAbove0(`relics: "${relic.name}"`, relic.effects);
   const arenas = byName(Array.isArray(root.arenas) ? root.arenas : Object.values(record(root.arenas, 'arenas')), 'arenas', 'Arena', parseArena);
   const kits = root.kits === undefined ? {} : byName(Array.isArray(root.kits) ? root.kits : Object.values(record(root.kits, 'kits')), 'kits', 'Kit', parseKit);
   const fa = record(root.fall, 'fall');
@@ -1510,7 +1498,6 @@ export function parseTuningData(raw: unknown): TuningData {
 
   const weapons = byName(array(root.weapons, 'weapons'), 'weapons', 'Weapon', parseWeapon);
   if (Object.keys(weapons).length === 0) throw new TuningDataError('weapons: the roster must hold at least one Weapon');
-  for (const weapon of Object.values(weapons)) if (weapon.loot) checkScaledAbove0(`weapons: "${weapon.name}".loot.effects`, weapon.loot.effects);
 
   const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });

@@ -3,11 +3,11 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineRefusal, enchantsOf, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineFailChance, combineRefusal, enchantsOf, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
-import { damageMultiplier, effectMultiplier, enchantCap, MAX_GRADE, raiseGrade, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
+import { combinedGrade, damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
 import { consumableWords, enchantedName, relicWords, sightWords } from './loot';
 import { gradeWord } from '../render/gradeColours';
@@ -328,20 +328,16 @@ export function stageRefusal(fighter: FighterState | undefined, tuning: Pick<Tun
   if (kindOf(item.name) === 'key') return COMBINE_WORDS.key;
   if (ref.kind === 'weapon' && other?.kind === 'weapon') return COMBINE_WORDS.bothWeaponSlots;
   if (!spareWeapon(inv, other ? [ref, other] : [ref])) return COMBINE_WORDS.noSpareWeapon;
-  const twin = other && itemAt(inv, other);
-  if (!other) return COMBINE_WORDS.maxGrade;
-  if (twin && item.grade >= MAX_GRADE) return COMBINE_WORDS.maxGrade;
-  return 'Combine two identical items, or put a Weapon beside a Relic';
+  return 'Combine two items of the same name, or put a Weapon beside a Relic';
 }
 
 /** Each combine refusal (`combineRefusal`) in words, for the Combine slot. */
 const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
-  slot: 'Put two identical items, or a Weapon and a Relic, here',
-  different: 'The two items differ',
+  slot: 'Put two items of the same name, or a Weapon and a Relic, here',
+  different: 'The two items differ in name',
   consumable: "Consumables can't be combined",
   bothWeaponSlots: 'Combine an equipped Weapon with one from the bag',
   noSpareWeapon: 'Equip a second Weapon to fall back on first',
-  maxGrade: `Already ${gradeWord(MAX_GRADE)}`,
   overEnchanted: 'Too many enchantments between them',
   full: 'The Weapon holds all the enchantments it can',
   key: "Keys can't be combined",
@@ -369,7 +365,7 @@ export function combineLock(
 
 /**
  * Whether the item in `ref` may be put in a Combine slot, beside the item in `other` (null: the other Combine slot is empty): it holds a Weapon, Relic or
- * Throwable, and is identical to the other's (and not the same slot) and below `MAX_GRADE`; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
+ * Throwable, and has the other's name (and not the same slot), at any Grades; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
  * Weapon or Relic and the other an item of the other of the two kinds. A Weapon slot's item only while another Weapon slot holds a Weapon to fall back on
  * (`spareWeapon`), and never beside the other Weapon slot. Not whether the Fighter may act now: the Combine button says that (`combineLock`).
  */
@@ -380,11 +376,11 @@ export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<
   if (ref.kind === 'weapon' && other?.kind === 'weapon') return false;
   if (!spareWeapon(inv, other ? [ref, other] : [ref])) return false;
   const enchanting = ['weapon', 'relic'].includes(itemKind(tuning, item.name));
-  if (!other) return item.grade < MAX_GRADE || enchanting;
+  if (!other) return true;
   const twin = itemAt(inv, other);
   if ((other.kind === ref.kind && other.slot === ref.slot) || twin === null) return false;
   if (enchanting && isEnchant(inv, { a: ref, b: other }, (name) => itemKind(tuning, name))) return true;
-  return item.grade < MAX_GRADE && twin.name === item.name && twin.grade === item.grade;
+  return twin.name === item.name;
 }
 
 /**
@@ -406,7 +402,7 @@ export interface CombineOutcome {
 
 /**
  * What combining the items in `combine`'s slots would make (`combineItems`), with no check of whether it may (`combineLock`): an enchant
- * (`isEnchant`) names the Weapon with one more enchantment and `enchantFail`; else the item a Grade higher, its enchantments kept, and `combineFail`.
+ * (`isEnchant`) names the Weapon with one more enchantment; else the item at the higher Grade + 1, its enchantments kept; each with its fail chance (`combineFailChance`).
  * Null when a slot is empty. Pure.
  */
 export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
@@ -414,7 +410,7 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const x = inv && itemAt(inv, combine.a);
   const y = inv && itemAt(inv, combine.b);
   if (!inv || !x || !y) return null;
-  const { combineFail, enchantFail } = tuning.dungeon.loot.grade;
+  const fail = combineFailChance(inv, combine, tuning);
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   // The Weapon in hand at risk: what a failure leaves wielded, the other filled Weapon slot (as `combineItems` falls back).
   const wieldedAtRisk = [combine.a, combine.b].some((r) => r.kind === 'weapon' && r.slot === inv.weapon);
@@ -422,16 +418,13 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const fallback = spare ? { fallback: spare } : {};
   if (isEnchant(inv, combine, kindOf)) {
     const [weapon, to] = kindOf(x.name) === 'weapon' ? [x, combine.a] : [y, combine.b];
-    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.grade), grade: weapon.grade, fail: enchantFail, to, ...fallback };
+    return { verb: 'Enchant', label: labelOf(enchantedName(weapon.name, enchantsOf(weapon).length + 1), weapon.grade), grade: weapon.grade, fail, to, ...fallback };
   }
   const count = enchantsOf(x).length + enchantsOf(y).length;
-  const grade = raiseGrade(x.grade, 1);
+  const grade = combinedGrade(x.grade, y.grade);
   const to = combine.a.kind === 'bag' && combine.b.kind !== 'bag' ? combine.b : combine.a;
-  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), grade), grade, fail: combineFail, to, ...fallback };
+  return { verb: 'Combine', label: labelOf(enchantedName(x.name, count), grade), grade, fail, to, ...fallback };
 }
-
-/** The Grade a combine of two Items of Grade `grade` makes. */
-export const combinedGrade = (grade: Grade): Grade => raiseGrade(grade, 1);
 
 /** One row of the Upgrades tab (docs/plans/delver-xp.md, How it works 6). */
 export interface UpgradeView {

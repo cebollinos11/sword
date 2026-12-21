@@ -122,8 +122,8 @@ describe('a Fighter swapping Throwables in a Run', () => {
   });
 
   it("scales the Throwable's damage by its Grade, as a Weapon's; the Throwing Daggers fold as before", () => {
-    const { weaponDamage } = repo.dungeon.loot.grade;
-    expect(inventoryMods(repo, inv([], [], rare(SPEAR))).daggerDamage).toBe(weaponDamage[1]!);
+    const { damageStep } = repo.dungeon.loot.grade;
+    expect(inventoryMods(repo, inv([], [], rare(SPEAR))).daggerDamage).toBe(1 + damageStep);
     expect(inventoryMods(repo, inv([], [], gradeOneItem(SPEAR))).daggerDamage).toBe(1);
     expect(inventoryMods(repo, inv([]))).toEqual(inventoryMods(repo, { ...startingInventory('Arming Sword') }));
   });

@@ -10,8 +10,7 @@
  */
 import type { ItemCombinedEvent } from '../sim';
 import type { SoundCue } from '../audio';
-import { MAX_GRADE } from '../tuning';
-import { gradeCss, gradeWord } from '../render/gradeColours';
+import { gradeCss, gradeWord, TOP_LOOK_GRADE } from '../render/gradeColours';
 import type { CombineOutcome, ItemView } from './inventoryView';
 import { itemName } from './loot';
 
@@ -358,7 +357,7 @@ export class ForgeShow {
     const result = iconBox('forge-result', shown);
     const ring = el('forge-ring');
     this.anvil.append(ring, result);
-    if (e.result?.grade === MAX_GRADE && !e.enchant) {
+    if (e.result && e.result.grade >= TOP_LOOK_GRADE && !e.enchant) {
       this.anvil.prepend(el('forge-rays'));
       this.jolt();
     }
