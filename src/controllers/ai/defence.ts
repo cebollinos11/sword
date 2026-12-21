@@ -6,7 +6,7 @@ import { type Action, type DaggerState, type Direction, type FighterState, type 
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
 import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, blend, chance, circling, closeStep, pick, random, randomDirection, swingReach, unit } from './context';
+import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
@@ -72,13 +72,19 @@ export function answersKick(ctx: AiContext, kicker: number): boolean {
  * An enemy Throw aimed at it, or its Throwable still on its way: turn to the thrower and Block, or, against one only a shield Blocks (a
  * Spear or a Fuma: `shieldOnly`) and no shield of its own, sidestep out of its path (`sidestep`): it never Blocks one of those without a
  * shield. Whether it answers at all is rolled once per throw (`defendRate`; `mistakeRate` says no). A Block already up from before the
- * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer.
+ * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer. With `humanMistakes` it sees a Throw only from a thrower within `ai.sight` of where it faces
+ * (`inSight`): one from behind it lets be, as a person would, unless it turns and sees the Wind-up while it is still aimed at it.
  */
 export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], aimAt: (o: Sighting, flat: number) => Intent): Intent | null {
   const { throwRange } = ctx.tuning.ai;
   const aimed = enemies.find(({ o, flat, near }) => near && flat <= throwRange && isThrowThreat(o.action) && aimedAt(o, self));
   const aimedThrow = aimed && isThrowThreat(aimed.o.action) ? aimed.o.action : null;
-  if (aimed && aimedThrow && (ctx.memory.throwPlan?.thrower !== aimed.i || ctx.memory.throwPlan.startTick !== aimedThrow.startTick)) {
+  const newThrow = aimed && aimedThrow && (ctx.memory.throwPlan?.thrower !== aimed.i || ctx.memory.throwPlan.startTick !== aimedThrow.startTick);
+  if (newThrow && !inSight(ctx, self, aimed.o)) {
+    // A Throw from behind it (beyond `ai.sight`): unseen, so nothing to answer. It plans nothing yet (it may turn and see it in time), and
+    // a plan kept for an earlier Throw of the same thrower must not answer this one.
+    if (ctx.memory.throwPlan?.thrower === aimed.i) ctx.memory.throwPlan = null;
+  } else if (aimed && aimedThrow && newThrow) {
     // Whether it defends at all (`defendRate`, drawing nothing at 1), then whether it errs.
     const react = chance(ctx, ctx.skill.defendRate) && !chance(ctx, ctx.skill.mistakeRate);
     // One it cannot Block (the thrower's kind, as anyone can see it in the hand): the side it will step to.

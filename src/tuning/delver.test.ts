@@ -165,7 +165,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Goblin Halberdier', ['Tricky + Dumb + NoThrow', 'Tricky + NoThrow', 'Tricky + NoThrow']],
       ['Snowman', ['Reckless', 'Reckless', 'Reckless']],
       ['Hamster', ['Showoff', 'Showoff', 'Showoff']],
-      ['Dancing Swords', ['Showoff', 'Showoff', 'Showoff']],
+      ['Dancing Swords', ['Showoff + Watchful', 'Showoff + Watchful', 'Showoff + Watchful']],
       ['Crusader', ['Defensive + Dumb + NoThrow', 'Defensive + NoThrow', 'Defensive + NoThrow']],
     ]);
     expect(troops[0]!.variants[0]!.mods).toBe(tuning.battle.soldier.mods);
@@ -210,7 +210,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const boss = (i: number) => warbands[i]!.boss!;
     expect(warbands.map((t) => t.boss?.troop)).toEqual(['Warden', 'Duelist', 'Wraith Lord']);
     const variantOf = (b: (typeof warbands)[number]['boss']) => troops[b!.prefab]!.variants[b!.variant]!;
-    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', size: [1.2, 1.2], style: 'Aggressive', relics: ['Throwable Bandolier'], quirks: ['Juggernaut'], mods: { damage: 0.93 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
+    expect(variantOf(boss(0))).toEqual({ name: 'Warden', boss: true, throwable: 'Throwing Spear', hp: 250, difficulty: 'Skilled', size: [1.2, 1.2], style: 'Aggressive', relics: ['Throwable Bandolier'], quirks: ['Juggernaut', 'Watchful'], mods: { damage: 0.93 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     expect(troops[boss(0).prefab]!.body).toBe('uruk');
     expect(troops[boss(1).prefab]!.name).toBe('Fencer');
     expect(variantOf(boss(1))).toMatchObject({ name: 'Duelist', hp: 250, difficulty: 'Expert', style: 'Counter', relics: [] });
@@ -487,8 +487,8 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     // The old name NoDaggers reads as NoThrow, and counts as it for the each-once rule.
     expect(parse(withPrefab(1, {}, 0, { quirks: ['NoDaggers'] })).troops[1]!.variants[0]!.quirks).toEqual(['NoThrow']);
     expect(() => parse(withPrefab(1, {}, 0, { quirks: ['NoThrow', 'NoDaggers'] }))).toThrow(/quirks\[1\] .*a Quirk not already in the list/);
-    // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6), the armoured ones' and the Bosses' (Juggernaut) have one.
-    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Duelist', 'Flagellant (Beginner)', 'Flagellant (Skilled)', 'Flagellant (Expert)', 'Squire (Skilled)', 'Squire (Expert)', 'Wraith Lord', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Warden', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)', 'Crusader (Beginner)', 'Crusader (Skilled)', 'Crusader (Expert)']);
+    // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6), the armoured ones', the Bosses' (Juggernaut, Watchful) and the Dancing Swords' (Watchful) have one.
+    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Duelist', 'Flagellant (Beginner)', 'Flagellant (Skilled)', 'Flagellant (Expert)', 'Squire (Skilled)', 'Squire (Expert)', 'Wraith Lord', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Warden', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)', 'Dancing Swords (Beginner)', 'Dancing Swords (Skilled)', 'Dancing Swords (Expert)', 'Crusader (Beginner)', 'Crusader (Skilled)', 'Crusader (Expert)']);
   });
 
   it('takes its own parsed form back in', () => {

@@ -8,6 +8,7 @@
   "aggression": 0.02,
   "duckMaxPitch": -1,
   "spinThreat": 0.6,
+  "sight": 100,
   "difficulties": {
     "Easy": {
       "reactionTime": 0.4,
@@ -202,6 +203,7 @@
     "Slow": { "body": { "walkSpeed": 0.7, "windUp": 1.35 } },
     "NoThrow": { "ai": { "throwRate": 0, "kite": 0 } },
     "Armored": { "body": { "poise": 3 } },
-    "Juggernaut": { "body": { "poise": 5 } }
+    "Juggernaut": { "body": { "poise": 5 } },
+    "Watchful": { "sight": 160 }
   }
 }

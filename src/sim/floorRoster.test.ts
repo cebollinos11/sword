@@ -129,14 +129,14 @@ describe('the roster pass on a Floor', { timeout: TIMEOUT }, () => {
         expect(saved.quirks ?? []).toEqual(qs);
       });
 
-  it('a Boss Variant keeps its own Style and only the Juggernaut Quirk (the Warden is Aggressive, not Slow)', () => {
+  it('a Boss Variant keeps its own Style and only the Juggernaut and Watchful Quirks (the Warden is Aggressive, not Slow)', () => {
     const troops = tuning.delver.troops;
     const boss = (name: string) => troops.flatMap((p) => p.variants).find((v) => v.name === name)!;
     expect(boss('Warden').style).toBe('Aggressive');
-    expect(boss('Warden').quirks).toEqual(['Juggernaut']);
+    expect(boss('Warden').quirks).toEqual(['Juggernaut', 'Watchful']);
     expect(boss('Wraith Lord').style).toBe('Aggressive');
-    expect(boss('Wraith Lord').quirks).toEqual(['Juggernaut']);
-    expect(boss('Duelist').quirks).toEqual(['Juggernaut']);
+    expect(boss('Wraith Lord').quirks).toEqual(['Juggernaut', 'Watchful']);
+    expect(boss('Duelist').quirks).toEqual(['Juggernaut', 'Watchful']);
     expect(boss('Duelist').style).toBe('Counter');
   });
 

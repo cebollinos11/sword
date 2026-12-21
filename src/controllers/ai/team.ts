@@ -6,7 +6,7 @@ import { blockedAt, type Direction, type FighterState, secondsToTicks, type SimS
 import { atan2Angle } from '../../math';
 import type { Ally, Enemy, Observation, Sighting, TeamView, Turn } from './types';
 import { CROWD, DEG } from './constants';
-import { type AiContext, aimedAt, chance, isKickThreat, isThreat, swingReach, world } from './context';
+import { type AiContext, aimedAt, chance, inSight, isKickThreat, isThreat, swingReach, world } from './context';
 
 /** Line of sight is checked at this spacing (m). */
 const SIGHT_SPACING = 0.5;
@@ -99,7 +99,7 @@ let spreadFar = new Float64Array(16);
 
 /** Once a Tick: notice being hit, and pick its tactic (and circling side) as the old one runs out. */
 /**
- * The enemy it fights (`enemies` nearest first, never empty): one that swings or Kicks at it from within `reach`
+ * The enemy it fights (`enemies` nearest first, never empty): one it sees (`inSight`) swing or Kick at it from within `reach`
  * becomes its focus for AGGRO_TICKS (the nearest such, if several); else it keeps its focus while that enemy is
  * standing and no other is SWITCH_MARGIN nearer, and otherwise takes its nearest. With `allies` and more than one
  * enemy, it rolls as it picks a new one (`teamwork`) to spread out: it takes the enemy its allies leave free
@@ -110,7 +110,7 @@ let spreadFar = new Float64Array(16);
 export function chooseFocus(ctx: AiContext, state: SimState, self: FighterState, fighter: number, enemies: readonly Enemy[], reach: number, allies: readonly Ally[]): Enemy {
   const tick = state.tick;
   const spread = ctx.memory.focus?.spread ?? false;
-  const attacker = enemies.find(({ o, flat, near }) => near && flat <= reach && (isThreat(o.action) || isKickThreat(o.action)) && aimedAt(o, self));
+  const attacker = enemies.find(({ o, flat, near }) => near && flat <= reach && (isThreat(o.action) || isKickThreat(o.action)) && aimedAt(o, self) && inSight(ctx, self, o));
   // Ganging up, it stays on the pack's enemy (it still defends against any Attack that can reach it: `planDefence`).
   if (attacker && !ctx.memory.focus?.gang) {
     ctx.memory.focus = { fighter: attacker.i, until: tick + AGGRO_TICKS, spread };

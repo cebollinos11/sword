@@ -177,7 +177,7 @@ import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
-import { type AiContext, chance, defenceless, isKickThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
+import { type AiContext, chance, defenceless, inSight, isKickThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
 import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
@@ -383,7 +383,8 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
 /** An enemy Attack, a thrown dagger, an enemy Whirlwind or a Kick coming at it: how it meets it, or null when none (or it lets it be). */
 function defence(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, enemies, focused, team, aimAt, threatReach } = m;
-  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach));
+  // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be.
+  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o));
   if (threat && isThreat(threat.o.action) && threat.o.attackStart !== null) {
     const feint = ctx.memory.feintPlan;
     ctx.memory.feintPlan = null;
@@ -407,7 +408,7 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
   // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
-  const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach);
+  const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o));
   if (kicker && answersKick(ctx, kicker.i)) {
     if (shieldOf(ctx, self)) {
       // With a shield: standing still does not help (a Kick knocks it down anyway), so it lowers it and backs away from the kicker.

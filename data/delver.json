@@ -54,7 +54,7 @@
       { "difficulty": "Beginner", "hp": 40 },
       { "difficulty": "Skilled", "hp": 50 },
       { "difficulty": "Expert", "hp": 60 },
-      { "name": "Duelist", "boss": true, "size": [1.2, 1.2], "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250, "quirks": ["Juggernaut"] }
+      { "name": "Duelist", "boss": true, "size": [1.2, 1.2], "mods": {}, "difficulty": "Expert", "style": "Counter", "hp": 250, "quirks": ["Juggernaut", "Watchful"] }
     ] },
     { "name": "Halberdier", "body": "asturian", "weapon": "Halberd", "rarity": "uncommon", "throwable": "Throwing Spear", "style": "Balanced", "engageReach": 2.2, "variants": [
       { "difficulty": "Beginner", "hp": 50, "relics": ["Throwable Bandolier"] },
@@ -80,7 +80,7 @@
       { "difficulty": "Beginner", "hp": 45 },
       { "difficulty": "Skilled", "hp": 55 },
       { "difficulty": "Expert", "hp": 70 },
-      { "name": "Wraith Lord", "boss": true, "size": [1.2, 1.2], "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"], "quirks": ["Juggernaut"] }
+      { "name": "Wraith Lord", "boss": true, "size": [1.2, 1.2], "mods": {}, "difficulty": "Expert", "style": "Aggressive", "hp": 300, "relics": ["Heavy Gauntlet"], "quirks": ["Juggernaut", "Watchful"] }
     ] },
     { "name": "Uruk", "size": [1.1, 1.1], "body": "uruk", "weapon": "Sledge Hammer", "rarity": "rare", "throwable": "Throwing Spear", "minTier": 2, "style": "Reckless", "quirks": ["Slow"], "mods": { "damage": 0.53 }, "variants": [
       { "difficulty": "Beginner", "hp": 80, "relics": ["Throwable Bandolier"] },
@@ -88,7 +88,7 @@
       { "difficulty": "Expert", "hp": 110, "relics": ["Throwable Bandolier"] }
     ] },
     { "name": "Warden", "body": "uruk", "weapon": "Flail", "rarity": "rare", "throwable": "Throwing Spear", "variants": [
-      { "name": "Warden", "boss": true, "size": [1.2, 1.2], "mods": { "damage": 0.93 }, "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "quirks": ["Juggernaut"], "relics": ["Throwable Bandolier"] }
+      { "name": "Warden", "boss": true, "size": [1.2, 1.2], "mods": { "damage": 0.93 }, "difficulty": "Skilled", "style": "Aggressive", "hp": 250, "quirks": ["Juggernaut", "Watchful"], "relics": ["Throwable Bandolier"] }
     ] },
     { "name": "Goblin", "size": [0.7, 0.7], "body": "goblin", "weapon": "Arming Sword", "rarity": "common", "maxTier": 2, "style": "Tricky", "quirks": ["NoThrow"], "variants": [
       { "difficulty": "Beginner", "hp": 25, "quirks": ["Dumb", "NoThrow"] },
@@ -135,7 +135,7 @@
       { "difficulty": "Skilled", "hp": 50 },
       { "difficulty": "Expert", "hp": 50 }
     ] },
-    { "name": "Dancing Swords", "body": "invisible", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Showoff", "variants": [
+    { "name": "Dancing Swords", "body": "invisible", "weapon": "Twin Swords", "rarity": "rare", "minTier": 2, "style": "Showoff", "quirks": ["Watchful"], "variants": [
       { "difficulty": "Beginner", "hp": 40 },
       { "difficulty": "Skilled", "hp": 50 },
       { "difficulty": "Expert", "hp": 60 }

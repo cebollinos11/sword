@@ -199,3 +199,44 @@ describe('AI: throwing a Spear and a Fuma', () => {
     }
   });
 });
+
+describe('AI: a Throw it cannot see', () => {
+  /** An Expert with the human feel on (`humanMistakes`) but never erring, so what it sees is all that decides. */
+  const expert = () => calm('Expert', { humanMistakes: 1, mistakeRate: 0 });
+  /** An Expert (Fighter 0) facing a scripted foe 1.5 m ahead, a scripted thrower of the foe's team at `at` throwing a dagger at once. */
+  const third = (at: { x: number; z: number }) => {
+    const d = recorded(createAiController(repo, expert()));
+    const still = scriptedController(wait(1));
+    const throws = scriptedController([...hold(1, { throw: true }), ...wait(200)]);
+    const run = duel(1, [{ x: 0, z: 0 }, { x: 0, z: 1.5 }, at], [0, 1, 1], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [null, null, null], [d.c, still, throws], 160);
+    return { run, blocks: d.throwing.filter((i) => i.block).length };
+  };
+
+  it('a dagger thrown from behind it, as it faces its foe, it neither turns to nor Blocks: it is hit', () => {
+    const { run, blocks } = third({ x: 0.3, z: -6 });
+    expect(ofType(run, 'DaggerThrown')).toHaveLength(1);
+    expect(blocks).toBe(0);
+    expect(ofType(run, 'DaggerBlocked')).toHaveLength(0);
+    expect(ofType(run, 'DaggerHit').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+
+  it('one thrown from its side, within `ai.sight`, it Blocks', () => {
+    const { run, blocks } = third({ x: 6, z: 1 });
+    expect(blocks).toBeGreaterThan(0);
+    expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+
+  it('without `ai.sight` (it sees all round) it Blocks one from behind too', () => {
+    const { sight: _, ...ai } = repo.ai;
+    const d = recorded(createAiController({ ...repo, ai }, expert()));
+    const s = createInitialState(repo, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 1.5 }, facing: Math.PI }, { position: { x: 0.3, z: -6 }, facing: 0 }], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [0, 1, 1]);
+    const run = runControllers(repo, s, [d.c, scriptedController(wait(1)), scriptedController([...hold(1, { throw: true }), ...wait(200)])], 160);
+    expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+
+  it('Easy, Normal and Hard (no `humanMistakes`) still see all round, as they did', () => {
+    const d = recorded(createAiController(repo, calm('Hard', { mistakeRate: 0 })));
+    const run = duel(1, [{ x: 0, z: 0 }, { x: 0, z: 1.5 }, { x: 0.3, z: -6 }], [0, 1, 1], ['Arming Sword', 'Arming Sword', 'Arming Sword'], [null, null, null], [d.c, scriptedController(wait(1)), scriptedController([...hold(1, { throw: true }), ...wait(200)])], 160);
+    expect(ofType(run, 'DaggerBlocked').filter((e) => e.defender === 0)).toHaveLength(1);
+  });
+});
