@@ -111,7 +111,7 @@ describe('AI: attacking out of a Cartwheel', () => {
 
   it('in a pack a Showoff does not wait for its turn: it Cartwheels in more than one that does', { timeout: 60_000 }, () => {
     const count = (cartwheelSolo: number) => {
-      const style: AiStyle = { ...aiStyle(repo, 'Showoff'), cartwheelSolo };
+      const style: AiStyle = { ...aiStyle(repo, 'Showoff'), cartwheelSolo: { min: cartwheelSolo } };
       let begun = 0;
       let mates = 0;
       for (let seed = 1; seed <= 24; seed++) {

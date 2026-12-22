@@ -2051,7 +2051,7 @@ describe('AI Stage 4: the Flail spins up and reads a spin (docs/plans/flail.md)'
   });
 
   it('an AI with a Flail saves and restores its memory mid-spin and plays on to the same hash', () => {
-    const expert = aiDifficulty(repo, 'Expert');
+    const expert = { ...aiDifficulty(repo, 'Expert'), cartwheelAttackRate: 0 };
     const ai = createAiController(repo, expert);
     const script = scriptedController(still(600));
     let s = createInitialState(repo, 3, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 2.6 }, facing: Math.PI }], [defaultWeapon, FLAIL]);

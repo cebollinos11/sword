@@ -702,7 +702,7 @@ export interface AiDifficulty {
   readonly cartwheelAttackRate?: number;
   /**
    * 0..1: the chance, rolled once per Cartwheel Attack it begins, that it does not wait for its team's turns (`teamwork`) to make it (a
-   * Showoff). It still never swings where a teammate stands. 0 = it takes its turn.
+   * Showoff); above 0 it also Cartwheels in at a Staggered target. It still never swings where it sees a teammate. 0 = it takes its turn.
    */
   readonly cartwheelSolo?: number;
   /**

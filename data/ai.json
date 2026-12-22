@@ -145,7 +145,7 @@
       "rollRate": 0.5,
       "shieldFlank": 0.7,
       "cartwheelRate": 0.15,
-      "cartwheelAttackRate": 0.04
+      "cartwheelAttackRate": 0.02
     },
     "Expert": {
       "reactionTime": 0.16,
@@ -186,7 +186,7 @@
       "rollRate": 0.9,
       "shieldFlank": 0.9,
       "cartwheelRate": 0.3,
-      "cartwheelAttackRate": 0.08
+      "cartwheelAttackRate": 0.04
     }
   },
   "styles": {

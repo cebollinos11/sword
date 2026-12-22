@@ -5,7 +5,7 @@
 import { BACKFLIP_MAX_CROUCH, canThrow, cartwheelFlightTicks, type Direction, type FighterState, inDuel, type Intent, mirrorDirection, rightOf, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Ally, Sighting, TeamView } from './types';
-import { DEG, LEVEL, ZERO } from './constants';
+import { CROWD, DEG, LEVEL, ZERO } from './constants';
 import { type AiContext, attacksOf, chance, guardOf, pick, swingReach, unit, world } from './context';
 import { ownTimings } from './sight';
 import { pathIsSafe } from './safety';
@@ -25,11 +25,16 @@ const WHEEL_TURN_SLACK = 4;
  * target's, for WHEEL_CUT Ticks from the middle of the Release (as measured in the Simulation with swords, 1.7 to 3 m off).
  */
 const WHEEL_INSIDE = 0.35;
+/** Once it has turned for it, it goes if the target is still within this much (m) more: it has moved on a little by then. */
+const WHEEL_SLACK = 0.2;
+/** It counts on its target carrying on as seen for at most this many Ticks: a Fighter circling or closing in soon turns or stops. */
+const WHEEL_LEAD_MAX = 25;
 const WHEEL_ABOVE = 0.9;
 const WHEEL_CUT = 4;
 
-/** It never swings from a Cartwheel with a teammate within this much (m) beyond its reach of where it would be. */
+/** It never swings from a Cartwheel with a teammate within this much (m) beyond its reach, up to WHEEL_SWEEP (radians) either side of its target. */
 const WHEEL_ALLY = 0.4;
+const WHEEL_SWEEP = 100 * DEG;
 
 /** Whether a Cartwheel along `dir` (a unit vector) keeps it on safe ground, a body's width past its Landing, with nobody in the way. */
 export function wheelIsClear(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2): boolean {
@@ -58,15 +63,22 @@ function wheelWay(facing: number, side: 1 | -1): Vec2 {
  * will be, carrying on as seen: WHEEL_INSIDE inside its reach across the ground, no more than WHEEL_ABOVE below it, before it lands. Null
  * when none does.
  */
-function wheelRelease(ctx: AiContext, self: FighterState, target: Sighting, dir: Vec2, wait: number, direction: Direction): number | null {
+function wheelRelease(ctx: AiContext, self: FighterState, target: Sighting, dir: Vec2, wait: number, direction: Direction, solo: boolean, slack = 0): number | null {
+  const carriesOn = (max: number) => releaseWithin(ctx, self, target, dir, wait, direction, slack, max);
+  // A Showoff goes on either guess at where the target will be: turning or stopping soon, or walking (or reeling) straight on.
+  return carriesOn(WHEEL_LEAD_MAX) ?? (solo ? carriesOn(Infinity) : null);
+}
+
+/** `wheelRelease`, counting on the target carrying on for at most `leadMax` Ticks. */
+function releaseWithin(ctx: AiContext, self: FighterState, target: Sighting, dir: Vec2, wait: number, direction: Direction, slack: number, leadMax: number): number | null {
   const { windUpEnd, releaseEnd } = ownTimings(ctx, self, direction);
   const { fall } = ctx.tuning;
   const flight = cartwheelFlightTicks(ctx.tuning);
-  const reach = swingReach(ctx, self) - WHEEL_INSIDE;
+  const reach = swingReach(ctx, self) - WHEEL_INSIDE + slack;
   const middle = Math.ceil((releaseEnd - windUpEnd) / 2);
   const inReach = (k: number): boolean => {
     const t = k * TICK_SECONDS;
-    const lead = ctx.reactionTicks + wait + k;
+    const lead = Math.min(leadMax, ctx.reactionTicks + wait + k);
     const x = target.position.x + target.velocity.x * lead - (self.position.x + dir.x * fall.cartwheelSideSpeed * t);
     const z = target.position.z + target.velocity.z * lead - (self.position.z + dir.z * fall.cartwheelSideSpeed * t);
     const up = self.y + fall.cartwheelUpSpeed * t - (fall.gravity * t * t) / 2 - target.y;
@@ -81,19 +93,27 @@ function wheelRelease(ctx: AiContext, self: FighterState, target: Sighting, dir:
 }
 
 /**
- * Whether no teammate (where it was seen, or where it will be, carrying on) stands in reach of its blade as it swings from the Cartwheel
- * along `dir` that takes off in `wait` Ticks and lets go `release` Ticks later: the swing goes all round it, and Hits whoever is there.
+ * Whether no teammate (where it was seen, or where it will be, carrying on) stands in the way of its blade as it swings in `direction` from
+ * the Cartwheel along `dir` that takes off in `wait` Ticks and lets go `release` Ticks later: all through the Release, within WHEEL_ALLY
+ * beyond its reach and WHEEL_SWEEP of the line to `target` (which it turns to face), or, within CROWD, anywhere round it.
  */
-function clearOfMates(ctx: AiContext, self: FighterState, mates: readonly Ally[], dir: Vec2, wait: number, release: number): boolean {
+function clearOfMates(ctx: AiContext, self: FighterState, target: Sighting, mates: readonly Ally[], dir: Vec2, wait: number, release: number, direction: Direction): boolean {
+  if (mates.length === 0) return true;
   const flown = ctx.tuning.fall.cartwheelSideSpeed * TICK_SECONDS;
   const within = swingReach(ctx, self) + WHEEL_ALLY;
-  const land = cartwheelFlightTicks(ctx.tuning);
-  for (const { o } of mates) {
-    for (let k = release; k <= land; k++) {
-      const x = o.position.x - (self.position.x + dir.x * flown * k);
-      const z = o.position.z - (self.position.z + dir.z * flown * k);
-      const lead = ctx.reactionTicks + wait + k;
-      if (Math.hypot(x, z) <= within || Math.hypot(x + o.velocity.x * lead, z + o.velocity.z * lead) <= within) return false;
+  const { windUpEnd, releaseEnd } = ownTimings(ctx, self, direction);
+  for (let k = release; k <= release + releaseEnd - windUpEnd; k++) {
+    const lead = ctx.reactionTicks + wait + k;
+    const at = { x: self.position.x + dir.x * flown * k, z: self.position.z + dir.z * flown * k };
+    const line = unit({ x: target.position.x + target.velocity.x * lead - at.x, z: target.position.z + target.velocity.z * lead - at.z });
+    const struck = (x: number, z: number): boolean => {
+      const d = Math.hypot(x, z);
+      return d <= CROWD || (d <= within && (x * line.x + z * line.z) / d > Math.cos(WHEEL_SWEEP));
+    };
+    for (const { o } of mates) {
+      const x = o.position.x - at.x;
+      const z = o.position.z - at.z;
+      if (struck(x, z) || struck(x + o.velocity.x * lead, z + o.velocity.z * lead)) return false;
     }
   }
   return true;
@@ -133,8 +153,8 @@ export function cartwheelAttack(ctx: AiContext, state: SimState, self: FighterSt
       const face = line + side * (Math.PI / 2 - angle);
       const wait = Math.ceil(Math.abs(atan2Angle(face - self.facing)) / turnStep);
       const dir = wheelWay(face, side);
-      const release = wheelRelease(ctx, self, target, dir, wait, direction);
-      if (release === null || !clearOfMates(ctx, self, mates, dir, wait, release) || !wheelIsClear(ctx, state, self, dir)) continue;
+      const release = wheelRelease(ctx, self, target, dir, wait, direction, solo);
+      if (release === null || !clearOfMates(ctx, self, target, mates, dir, wait, release, direction) || !wheelIsClear(ctx, state, self, dir)) continue;
       ctx.memory.wheelPlan = { side, face, direction, until: state.tick + wait + WHEEL_TURN_SLACK, ...(solo && { solo: true as const }) };
       return { ...base, face, move: ZERO };
     }
@@ -157,8 +177,8 @@ export function cartwheelTurn(ctx: AiContext, state: SimState, self: FighterStat
     return { ...base, face: plan.face, move: ZERO };
   }
   const dir = wheelWay(self.facing, plan.side);
-  const release = wheelRelease(ctx, self, target, dir, 0, plan.direction);
-  if (release === null || !clearOfMates(ctx, self, mates, dir, 0, release) || !wheelIsClear(ctx, state, self, dir)) return null;
+  const release = wheelRelease(ctx, self, target, dir, 0, plan.direction, plan.solo === true, WHEEL_SLACK);
+  if (release === null || !clearOfMates(ctx, self, target, mates, dir, 0, release, plan.direction) || !wheelIsClear(ctx, state, self, dir)) return null;
   ctx.memory.wheelPlan = { ...plan, releaseAt: state.tick + release };
   return { ...base, face: plan.face, move: unit(dir), jump: true, cartwheel: true };
 }
@@ -170,4 +190,16 @@ export function cartwheelSwing(ctx: AiContext, state: SimState, self: FighterSta
   ctx.memory.wheelPlan = null;
   if (state.tick >= plan.releaseAt) return null;
   return startAttack(ctx, state.tick, self, target, dist, base, { direction: plan.direction, timed: true, releaseAt: plan.releaseAt });
+}
+
+/**
+ * About to let go of a swing from a Cartwheel (its Wind-up's `releaseAt` come) with a teammate in its way after all: it pulls it, Feinting
+ * into a Block. Null when none is, or it is doing anything else.
+ */
+export function cartwheelPull(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, base: Intent, mates: readonly Ally[]): Intent | null {
+  const a = self.action;
+  const wheel = self.air?.wheel;
+  if (!self.air || wheel === undefined || a.kind !== 'Attack' || a.phase !== 'Wind-up' || state.tick < (ctx.memory.attackPlan?.releaseAt ?? 0)) return null;
+  const dir = unit({ x: self.air.vx, z: self.air.vz });
+  return clearOfMates(ctx, self, target, mates, dir, 0, 0, a.direction) ? null : { ...base, block: true, direction: a.direction };
 }

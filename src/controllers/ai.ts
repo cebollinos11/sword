@@ -187,7 +187,7 @@ import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, waitAtRing } from './ai/footwork';
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
-import { cartwheelAttack, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
+import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
 import { answersKick, defend, dodgeThrow } from './ai/defence';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
@@ -442,7 +442,7 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
 
   switch (self.action.kind) {
     case 'Attack':
-      return pressOn(ctx, state, self, target, dist, toward, base, m.team);
+      return cartwheelPull(ctx, state, self, target, base, m.mates) ?? pressOn(ctx, state, self, target, dist, toward, base, m.team);
     case 'Cartwheel':
       // One it means to Attack out of: the swing. One off a Throwable's path it flies out.
       return cartwheelSwing(ctx, state, self, target, dist, base) ?? base;
@@ -614,8 +614,9 @@ function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Od
   }
 
   // Now and then, Cartwheel in past it and swing in the flight (a Showoff far more).
-  if (!self.air && notBusy && dist > myReach && (!turn.wait || ctx.skill.cartwheelSolo > 0) && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
-    // A Showoff does not wait for its turn (`cartwheelSolo`).
+  const open = notBusy || (ctx.skill.cartwheelSolo > 0 && target.action.kind === 'Stagger');
+  if (!self.air && open && dist > myReach && (!turn.wait || ctx.skill.cartwheelSolo > 0) && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
+    // A Showoff does not wait for its turn, and joins in on a target its team has Staggered (`cartwheelSolo`).
     const solo = chance(ctx, ctx.skill.cartwheelSolo);
     const wheel = turn.wait && !solo ? null : cartwheelAttack(ctx, state, self, target, toward, base, m.mates, solo);
     if (wheel) return wheel;
