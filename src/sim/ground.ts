@@ -43,6 +43,8 @@ interface ArenaIndex {
   readonly wallCells: Map<number, readonly (readonly number[])[]>;
   /** `[i]` for each surface i, shared, so a lookup that finds one surface allocates nothing. */
   readonly one: readonly (readonly number[])[];
+  /** The height of the lowest point of any Walk Surface. */
+  readonly lowest: number;
 }
 
 /** Grid cell size (m) of the surface lookup. */
@@ -81,9 +83,11 @@ function buildIndex(arena: ArenaGeometry): ArenaIndex {
     const r1 = Math.floor((s.maxZ - z0) / CELL);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) cells[r * cols + c]!.push(i);
   });
+  let lowest = Infinity;
+  for (const w of arena.walk) for (const p of w.points) if (p.y < lowest) lowest = p.y;
   const wallBounds = new Float64Array(arena.walls.length * 4);
   arena.walls.forEach((w, i) => wallBounds.set([Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x), Math.min(w.a.z, w.b.z), Math.max(w.a.z, w.b.z)], i * 4));
-  return { surfaces, x0, z0, cols, rows, cells, last: null, wallBounds, wallCells: new Map(), one: surfaces.map((_, i) => [i]) };
+  return { surfaces, x0, z0, cols, rows, cells, last: null, wallBounds, wallCells: new Map(), one: surfaces.map((_, i) => [i]), lowest };
 }
 
 function indexOf(arena: ArenaGeometry): ArenaIndex {
@@ -153,6 +157,15 @@ export function groundBelow(arena: ArenaGeometry, x: number, z: number, maxY: nu
   }
   return best;
 }
+
+/** The height of the lowest point of any Walk Surface: a body falling below it will never land. */
+export const lowestGround = (arena: ArenaGeometry): number => indexOf(arena).lowest;
+
+/** How far (m) below the Arena's lowest Walk Surface a body is lost: nothing can catch it any more. */
+export const VOID_DEPTH = 5;
+
+/** Whether a body with feet at `y` has fallen out of the Arena (through a gap in it): the safety net that kills it, a Death by Fall. */
+export const outOfArena = (arena: ArenaGeometry, y: number): boolean => y < lowestGround(arena) - VOID_DEPTH;
 
 /** What kills a body standing at `y` at (x, z): the ground under its feet is a `lava`, `water` or `abyss` Walk Surface; null if none. */
 export function deadlyGround(arena: ArenaGeometry, x: number, z: number, y: number): DeadlyGround | null {
