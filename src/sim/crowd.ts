@@ -40,7 +40,7 @@ import { clampSize, maxEngageReach, startingTickets, troopBodies, type BattleTun
 import { battleArenaName, groundOf, pushOutOfBlocks, soldierHeight } from './battlefield';
 import { planOrders } from './commander';
 import { TICK_SECONDS } from './constants';
-import { battleMapOf, clearanceBelow, descend, fieldDistance, fieldToward, inSight, oneField, toward, type BattleMap, type DestinationFields } from './destinations';
+import { battleMapOf, clearanceBelow, descend, fieldDistance, fieldToward, inSight, leadsDown, oneField, toward, type BattleMap, type DestinationFields } from './destinations';
 import { soldierUnaware } from './warbandAware';
 import { captureTicks, createObjectives, drainDue, drainTickets, limitLoser, limitTicks, planTicks, stepObjectives, type ObjectiveState } from './objectives';
 import { sameLevel, trace, walkTo } from './levels';
@@ -1085,13 +1085,11 @@ function moveSoldier(s: CrowdStep, i: number, xi: number, zi: number, own: numbe
   if (layered) {
     const si = crowd.surface[i]!;
     let on = walkTo(field.arena, lv, si, xi, zi, nx, nz, stood, mayDrop);
-    // A step down a destination field: the field leads along a level, and a Soldier only drops off a ledge where the field leads down (the way
-    // left from where it lands is shorter than from where it stands). Else, cutting past a Deck's corner off its node's line, it walks the step
+    // A step down a destination field: the field leads along a level, and a Soldier only drops off a ledge where the field leads down
+    // (`leadsDown`). Else, cutting past a Deck's corner off its node's line, it walks the step
     // without dropping, sliding along the edge.
     if (ledBy !== null && mayDrop && on !== si && soldierHeight(field, on, stood[0], stood[1]) < soldierHeight(field, si, xi, zi) - lv.stepUp) {
-      const here = fieldDistance(ledBy, ledTo, xi, zi, si);
-      const there = fieldDistance(ledBy, ledTo, stood[0], stood[1], on);
-      if (!(there >= 0 && (here < 0 || there < here))) on = walkTo(field.arena, lv, si, xi, zi, nx, nz, stood, false);
+      if (!leadsDown(ledBy, ledTo, xi, zi, si, stood[0], stood[1], on)) on = walkTo(field.arena, lv, si, xi, zi, nx, nz, stood, false);
     }
     surface[i] = on;
     [nx, nz] = stood;

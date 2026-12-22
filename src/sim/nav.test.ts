@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseArena, type TuningData } from '../tuning';
 import { jumpArc } from './jumpArc';
+import { surfaceHeight, surfacesAt } from './ground';
 import { corners, findPath, navMesh, navPolygon, steer, type NavPoint } from './nav';
 
 const tuning = loadTuningData();
@@ -110,6 +111,44 @@ describe('Navmesh', () => {
       expect(c.z).toBeLessThan(2);
       expect(Math.abs(c.x - 4)).toBeLessThanOrEqual(ell.fighter.radius + 0.15 + 1e-9);
     }
+  });
+
+  it('takes the string through every Link of its path, also where the path turns back on itself', () => {
+    // The library's galleries and stairs hold such turns: two of these routes left a portal out, and cut across what lies between.
+    const arena = library;
+    const points = arena.walk.flatMap((w) => w.points);
+    const [x0, x1] = [Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x))];
+    const [z0, z1] = [Math.min(...points.map((p) => p.z)), Math.max(...points.map((p) => p.z))];
+    let seed = 12345;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const place = (): NavPoint => {
+      for (;;) {
+        const [x, z] = [x0 + random() * (x1 - x0), z0 + random() * (z1 - z0)];
+        const on = surfacesAt(arena, x, z).filter((s) => !arena.walk[s]!.roof && !arena.walk[s]!.lava);
+        if (on.length > 0) return { x, z, y: surfaceHeight(arena, on[Math.floor(random() * on.length)]!, x, z) };
+      }
+    };
+    type At = { readonly x: number; readonly z: number };
+    const side = (o: At, a: At, b: At) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+    const { links } = navMesh(arena, tuning);
+    let through = 0;
+    for (let n = 0; n < 1500; n++) {
+      const [from, to] = [place(), place()];
+      const path = findPath(arena, tuning, from, to, { jumps: false });
+      if (!path) continue;
+      const line: At[] = [from, ...corners(arena, tuning, path, from, to)];
+      let k = 0;
+      for (const id of path) {
+        // A hair past its ends: the string bends exactly on them.
+        const { left, right } = links[id]!;
+        const l = { x: left.x + (left.x - right.x) * 0.02, z: left.z + (left.z - right.z) * 0.02 };
+        const r = { x: right.x + (right.x - left.x) * 0.02, z: right.z + (right.z - left.z) * 0.02 };
+        while (k + 1 < line.length && !(side(line[k]!, line[k + 1]!, l) * side(line[k]!, line[k + 1]!, r) <= 1e-9 && side(l, r, line[k]!) * side(l, r, line[k + 1]!) <= 1e-9)) k++;
+        expect(k + 1, `(${from.x}, ${from.z}) to (${to.x}, ${to.z}): Link ${id}`).toBeLessThan(line.length);
+        through++;
+      }
+    }
+    expect(through).toBeGreaterThan(1000);
   });
 
   it('walks across a shared edge on either side of a Wall that stands across its middle, but not through the Wall', () => {

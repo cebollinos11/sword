@@ -38,6 +38,37 @@ export const COVER_HIGH = 3;
 export const RIVER_BEND = 2;
 /** Free Brushes, Stage 7: the least width (m) of a diagonal bridge or causeway across its run (Stage 0's 3 m: a path off the axes holds a connected row of the fields' dots). */
 export const DIAGONAL_PATH = 3;
+/**
+ * Free Brushes, Stage 11a: an octagonal Hall is its rect with each corner cut by the same odd length (m) along both sides, at least this (so each slanted Wall's line,
+ * x + z or x - z on an odd metre, keeps 0.7 m off the fields' dots), and at most `OCTAGON_PART` of its shorter half (a regular octagon's is 0.586).
+ */
+export const OCTAGON_CUT_MIN = 3;
+export const OCTAGON_PART = 0.6;
+/** Free Brushes, Stage 11b: a round Hall's corner radius is one of `ROUND_NUDGE`'s from `ROUND_MIN_PART` of its shorter half (less reads as a square) to `ROUND_PART` of it. */
+export const ROUND_MIN_PART = 0.4;
+export const ROUND_PART = 0.7;
+/**
+ * Free Brushes, Stage 11c: the least flat (m) a cavern Hall keeps on a side with no doorway; a corner is picked among those whose reach along both walls is at least this part
+ * of the largest that fits; and how many walks round its corners are tried before the Hall is left a rect.
+ */
+export const CAVERN_FLAT = 3;
+export const CAVERN_PART = 0.7;
+export const CAVERN_TRIES = 8;
+/** Free Brushes, Stage 11c: how far (m) whatever stands in a cavern keeps from the seams between its pieces (`offSeams`): over the navmesh's least edge, 0.7 m. */
+export const SEAM_KEEP = 1;
+/**
+ * Free Brushes, Stage 12: an angled Passage runs at 45 degrees, its two walls this far either side of its centre line in x + z or x - z (so 4.24 m wide), the line on an even
+ * value: each wall then lies on an odd one, 0.71 m off the fields' dots, as a slanted Wall of a free Hall does.
+ */
+export const ANGLED_HALF = 3;
+/** Free Brushes, Stage 12: a bent Passage's least diagonal, as far (m) along each of its two legs as it cuts the corner short. */
+export const ANGLED_MIN = 4;
+/** Free Brushes, Stage 12: what a diagonal Passage leaves of a Hall's slanted side each way of its walls, in x +- z (`DOOR_SIDE` along the side is 1.41). */
+export const DIAG_SIDE = 1.5;
+/** Free Brushes: the most sides a free Hall has (Decisions: 16). */
+export const HALL_SIDES = 16;
+/** Free Brushes, Stage 11a: how far (m) whatever stands in a Hall with an outline keeps, by its box, from each slanted Wall: a path round it is walked on the diagonal. */
+export const OUTLINE_KEEP = DIAGONAL_PATH;
 /** The least gap (m) between a turning Passage's piece and any Hall or other Passage it does not join, and between a great hall and a Passage (Walls are drawn 0.6 m thick). */
 export const PASSAGE_CLEAR = 1;
 /** An S or Z's shortest end leg (m). */

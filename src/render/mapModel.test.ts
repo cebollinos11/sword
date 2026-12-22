@@ -9,7 +9,7 @@ import { loadTuningData } from '../tuning';
 import { compileDraft } from '../map/compile';
 import { MAP_MODEL_ROOT, MAX_TORCH_LIGHTS, TORCH_LIGHT } from '../mapEditor/look';
 import { dressedSampleSource, GROUND, sampleSource, withBrushes } from '../mapEditor/sample.testdata';
-import type { Brush, EnclosureBrush, MapSource } from '../map/source';
+import { withOutline, type Brush, type EnclosureBrush, type MapSource } from '../map/source';
 import { floorArenaName, floorOf } from '../sim/delver';
 import { noSetPieces } from '../sim/delver/flat.testdata';
 import { delverFloor } from '../sim/delver/generate';
@@ -236,6 +236,21 @@ describe('the model of a Map Editor map', () => {
     const ramp: Brush = { kind: 'ramp', id: 'ramp', rect: { x0: 6, z0: -4, x1: 10, z1: 0 }, lo: 0, hi: 2, up: 'w', rails: ['n', 's'], material: 'marble' };
     const stairwell = modelOf(withBrushes([abyss, hall(0, {}), passage(2), deck, ramp], levels));
     expect(fights(stairwell, [...eyes(2), v(-6, 1, -5), v(8, 1.6, -6), v(8, 2.5, -2), v(0.5, 2.2, -0.2)])).toEqual([]);
+  });
+
+  it('draws a diagonal Passage into an octagonal Hall with no faces fighting for depth, its Walls running a lip into it (free Brushes, Stage 12)', () => {
+    const abyss: Brush = { kind: 'hazard', id: 'abyss', rect: { x0: -100, z0: -100, x1: 100, z1: 100 }, y: -8, hazard: 'abyss' };
+    // The Hall's north-east side is x + z = 14, 6 m each way; the Passage leaves it 3 m each side of x = z.
+    const hall = withOutline({ kind: 'enclosure', id: 'hall', rect: { x0: -10, z0: -10, x1: 10, z1: 10 }, y: 0, doors: {}, material: 'brick' }, [
+      { x: -10, z: -10 }, { x: 10, z: -10 }, { x: 10, z: 4 }, { x: 4, z: 10 }, { x: -10, z: 10 },
+    ]);
+    const floor = [{ x: 8.5, z: 5.5 }, { x: 18.5, z: 15.5 }, { x: 15.5, z: 18.5 }, { x: 5.5, z: 8.5 }];
+    const passage = withOutline({ kind: 'enclosure', id: 'pass', rect: { x0: 5.5, z0: 5.5, x1: 18.5, z1: 18.5 }, outline: floor, y: 0, doors: { '3': 8 }, material: 'stone' }, floor);
+    // Turned an eighth, so that its slanted faces lie on the axes, where `fights` looks.
+    const model = modelOf(withBrushes([abyss, hall, passage], [-8, 0, 4]));
+    for (const m of meshes(model)) m.geometry.rotateY(Math.PI / 4);
+    const eye = (x: number, z: number) => new THREE.Vector3(x, 1.6, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4);
+    expect(fights(model, [eye(0, 0), eye(4, 2), eye(2, 4), eye(6, 6), eye(9, 9), eye(8, 1), eye(1, 8)])).toEqual([]);
   });
 
   it('shades where Walls meet floor and ceiling and each other: wall bases, a roof, a pillar, a Deck’s underside, a Hall’s corners; never a doorway (issue #171)', () => {

@@ -9,7 +9,7 @@ import type * as THREE from 'three';
 import type { TuningData } from '../../tuning';
 import { saveGlbFile, saveJsonFile } from '../../editor/save';
 import { exportMapModel, mapModel } from '../../render/mapModel';
-import { delverFloor, describeFloor, onlyPrisoner, onlySetPiece, type SetPieceKind } from '../../sim/delver';
+import { delverFloor, describeFloor, onlyHall, onlyPassage, onlyPrisoner, onlySetPiece, type SetPieceKind } from '../../sim/delver';
 import { compileDraft, MapCompileError, type DraftMap } from '../../map/compile';
 import { draftTuning, type Draft } from '../playtest';
 import { dressedSampleSource, sampleSource } from '../sample.testdata';
@@ -144,6 +144,8 @@ export function addFiles(editor: EditorUi, checks: EditorChecks): EditorFiles {
   file.addBinding(ui, 'delverFloor', { label: 'Delver floor', step: 1, min: 1, max: tuning.delver.tiers * tuning.delver.floorsPerTier });
   file.addBinding(ui, 'delverPiece', { label: 'Set piece', options: { off: 'off', 'Lava Bridge': 'cross', Uphill: 'uphill', Spiral: 'spiral', 'Drawn room': 'room' } });
   file.addBinding(ui, 'delverPrisoner', { label: 'Prisoner Hall' });
+  file.addBinding(ui, 'delverHall', { label: 'Hall shape', options: { off: 'off', Octagon: 'octagon', Round: 'round', Cavern: 'cavern' } });
+  file.addBinding(ui, 'delverPassage', { label: 'Passages', options: { off: 'off', Angled: 'angled' } });
   file.addBinding(ui, 'delverRoom', { label: 'Drawn room', options: { 'every room': '', ...Object.fromEntries(tuning.delver.floor.drawnRooms.map((r) => [r.name, r.name])) } });
   /**
    * Builds and opens Floor `floor` of `seed`; with a set piece (Stage 7f), dealt on `onlySetPiece`, so that every Hall where it fits holds one (never a Run's
@@ -154,7 +156,9 @@ export function addFiles(editor: EditorUi, checks: EditorChecks): EditorFiles {
     say(`Building Floor ${floor} of seed ${seed}${piece === 'off' ? '' : ` (every Hall a ${piece === 'room' && room ? `drawn room ${room}` : piece} where it fits)`}…`);
     setTimeout(() => {
       try {
-        const pieced = piece === 'off' ? dealt : onlySetPiece(dealt, piece, piece === 'room' && room ? room : undefined);
+        const halled = ui.delverHall === 'off' ? dealt : onlyHall(dealt, ui.delverHall);
+        const shaped = ui.delverPassage === 'off' ? halled : onlyPassage(halled, ui.delverPassage);
+        const pieced = piece === 'off' ? shaped : onlySetPiece(shaped, piece, piece === 'room' && room ? room : undefined);
         // docs/plans/prisoner.md: the Prisoner Hall choice rolls the Floor for one (never the first Floor or a Boss Floor).
         const f = delverFloor(ui.delverPrisoner ? onlyPrisoner(pieced) : pieced, seed >>> 0, floor);
         checks.floorOpened(f);

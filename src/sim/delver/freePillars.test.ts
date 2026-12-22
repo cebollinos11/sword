@@ -9,7 +9,7 @@ import { withOutline, type Brush } from '../../map/source';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { hashValue } from '../hash';
 import { COVER_HALF, COVER_HIGH, COVER_LOW, MARKER_KEEP, OCTAGON_CUT, WALL_GAP } from './dims';
-import { everyFloorRests, noFreePillars, noRooms } from './flat.testdata';
+import { everyFloorRests, noFreeHalls, noFreePillars, noRooms } from './flat.testdata';
 import { delverFloor, judgeAttempt, planFloor } from './index';
 import { coverId, floorSource, pillarId, pillarOutline } from './source';
 import { floorTuningOf } from './troops';
@@ -23,6 +23,7 @@ const forced = (mode: 'square' | 'octagon' | 'diamond' | 'cover', t: TuningData 
   return { ...t, delver: { ...t.delver, floor: { ...t.delver.floor, pillars } } };
 };
 const plan = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, floor % 3 === 0, Math.ceil(floor / 3));
+// Floor 1 of seed 1 holds the pillared Hall the tests below look for, dealt without the octagonal Halls (Stage 11a), whose weight moves the picked shapes.
 const CASES = [[1, 1], [2, 4], [3, 5], [4, 7], [5, 8], [6, 1], [7, 4], [8, 7]] as const;
 
 describe('free pillars and cover in the plan', () => {
@@ -94,7 +95,7 @@ describe('free pillars and cover in the plan', () => {
   });
 
   it('refuses a cover piece on the dots', () => {
-    const t = forced('cover');
+    const t = noFreeHalls(forced('cover'));
     const p = plan(t, 1, 1);
     const h = p.halls.findIndex((x) => x.cover);
     expect(h).toBeGreaterThanOrEqual(0);
@@ -112,7 +113,7 @@ describe('free pillars and cover in the Map Source and the compiled map', () => 
     expect(pillarOutline(q, 'diamond')).toEqual([{ x: 0, z: 3 }, { x: 1, z: 4 }, { x: 0, z: 5 }, { x: -1, z: 4 }]);
     expect(pillarOutline(q, 'octagon')).toEqual([{ x: -1 + c, z: 3 }, { x: 1 - c, z: 3 }, { x: 1, z: 3 + c }, { x: 1, z: 5 - c }, { x: 1 - c, z: 5 }, { x: -1 + c, z: 5 }, { x: -1, z: 5 - c }, { x: -1, z: 3 + c }]);
     for (const mode of ['octagon', 'cover'] as const) {
-      const p = plan(forced(mode), 1, 1);
+      const p = plan(noFreeHalls(forced(mode)), 1, 1);
       const h = p.halls.find((x) => x.pillars.length > 0)!;
       const s = floorSource(p, shipped.battle.field.size);
       h.pillars.forEach((rect, n) => {
@@ -125,7 +126,7 @@ describe('free pillars and cover in the Map Source and the compiled map', () => 
   });
 
   it('cuts a free floor laid after a pillar under its top, whatever the order, and refuses floor under its Hall beneath it, as a Block', () => {
-    const p = plan(forced('octagon'), 1, 1);
+    const p = plan(noFreeHalls(forced('octagon')), 1, 1);
     const h = p.halls.find((x) => x.pillars.length > 0)!;
     const s = floorSource(p, shipped.battle.field.size);
     const q = h.pillars[0]!;
@@ -144,7 +145,7 @@ describe('free pillars and cover in the Map Source and the compiled map', () => 
   });
 
   it('compiles a free pillar as a Block in its Hall: no top of its own, the roof whole over it, faces from under the floor to the roof', () => {
-    const p = plan(forced('octagon'), 1, 1);
+    const p = plan(noFreeHalls(forced('octagon')), 1, 1);
     const h = p.halls.find((x) => x.pillars.length > 0)!;
     const s = floorSource(p, shipped.battle.field.size);
     const d = compileDraft(s, shipped.battle);

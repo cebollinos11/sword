@@ -105,21 +105,67 @@ function snap(r: PixelRect): [number, number, number, number] {
   return [x, y, Math.max(1, Math.round(Math.max(r.x0, r.x1)) - x), Math.max(1, Math.round(Math.max(r.y0, r.y1)) - y)];
 }
 
+/** A shape of the plan in map pixels: a rect, or (free Brushes, Stage 10) a polygon, `outline`, its corners in order, the rect its bounds. */
+export interface PlanShape extends PixelRect {
+  readonly outline?: readonly { readonly x: number; readonly y: number }[];
+}
+
 /**
- * The plan: every Passage and Hall rect outlined in a 1-pixel ink line round its outside, then all filled, Passages first, so where shapes touch
- * (a Passage at its doorway, a shaped Hall's bands) the fills cover the line between them and the plan has one outline, on its outside.
+ * The pixels of the polygon `ps`, as runs [x, y, width] by row: a pixel is inside when its middle is, the edges rounded as `snap` rounds a
+ * rect's, so a polygon and a rect that share an edge meet with no seam. By pixels, not a canvas path, which is smoothed.
  */
-export function paintPlan(g: CanvasRenderingContext2D, passages: readonly PixelRect[], halls: readonly (PixelRect & { readonly kind?: string })[]): void {
-  g.fillStyle = INK;
-  for (const r of [...passages, ...halls]) {
+function polygonRows(ps: readonly { readonly x: number; readonly y: number }[]): [number, number, number][] {
+  const ys = ps.map((p) => p.y);
+  const rows: [number, number, number][] = [];
+  for (let y = Math.round(Math.min(...ys)); y < Math.round(Math.max(...ys)); y++) {
+    const mid = y + 0.5;
+    const cuts: number[] = [];
+    ps.forEach((a, k) => {
+      const b = ps[(k + 1) % ps.length]!;
+      if (a.y <= mid !== b.y <= mid) cuts.push(a.x + ((b.x - a.x) * (mid - a.y)) / (b.y - a.y));
+    });
+    // A run between each two sides it crosses: one in a convex polygon, more where a cavern's rock juts in (free Brushes, Stage 11c).
+    cuts.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < cuts.length; k += 2) {
+      const x = Math.round(cuts[k]!);
+      const w = Math.round(cuts[k + 1]!) - x;
+      if (w > 0) rows.push([x, y, w]);
+    }
+  }
+  return rows;
+}
+
+/** The ink line round `r`'s outside, one pixel wide: a rect's with its corners, a polygon's the pixels beside and above and below its own. */
+function inkShape(g: CanvasRenderingContext2D, r: PlanShape): void {
+  if (!r.outline) {
     const [x, y, w, h] = snap(r);
     g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    return;
   }
+  for (const [x, y, w] of polygonRows(r.outline)) {
+    g.fillRect(x - 1, y, w + 2, 1);
+    g.fillRect(x, y - 1, w, 3);
+  }
+}
+
+/** `r`'s floor in the current fill style. */
+function fillShape(g: CanvasRenderingContext2D, r: PlanShape): void {
+  if (!r.outline) g.fillRect(...snap(r));
+  else for (const [x, y, w] of polygonRows(r.outline)) g.fillRect(x, y, w, 1);
+}
+
+/**
+ * The plan: every Passage and Hall shape outlined in a 1-pixel ink line round its outside, then all filled, Passages first, so where shapes touch
+ * (a Passage at its doorway, a shaped Hall's bands) the fills cover the line between them and the plan has one outline, on its outside.
+ */
+export function paintPlan(g: CanvasRenderingContext2D, passages: readonly PlanShape[], halls: readonly (PlanShape & { readonly kind?: string })[]): void {
+  g.fillStyle = INK;
+  for (const r of [...passages, ...halls]) inkShape(g, r);
   g.fillStyle = PASSAGE;
-  for (const r of passages) g.fillRect(...snap(r));
+  for (const r of passages) fillShape(g, r);
   for (const r of halls) {
     g.fillStyle = hallColour(r.kind);
-    g.fillRect(...snap(r));
+    fillShape(g, r);
   }
 }
 
@@ -142,6 +188,30 @@ export function paintStub(g: CanvasRenderingContext2D, r: PixelRect, from: 'top'
       // The first row is the Hall's outline: always opened (floor) and walled, so the doorway shows however short the stub is drawn.
       if (k > 0 && bayer(px, py) < t) continue;
       g.fillStyle = i < 0 || i === across ? INK : PASSAGE;
+      g.fillRect(px, py, 1, 1);
+    }
+  }
+}
+
+/**
+ * A diagonal doorway's stub (free Brushes, Stage 12): as `paintStub`, at any angle: from the pixel point `from` (the middle of its end on its Hall) to `to`, `half` pixels
+ * each way of that line, its floor between two ink walls, both fading away from `from`.
+ */
+export function paintSlantStub(g: CanvasRenderingContext2D, from: { readonly x: number; readonly y: number }, to: { readonly x: number; readonly y: number }, half: number): void {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return;
+  const reach = half + 1;
+  for (let py = Math.floor(Math.min(from.y, to.y) - reach); py <= Math.ceil(Math.max(from.y, to.y) + reach); py++) {
+    for (let px = Math.floor(Math.min(from.x, to.x) - reach); px <= Math.ceil(Math.max(from.x, to.x) + reach); px++) {
+      const along = ((px + 0.5 - from.x) * dx + (py + 0.5 - from.y) * dy) / length;
+      const across = Math.abs((px + 0.5 - from.x) * dy - (py + 0.5 - from.y) * dx) / length;
+      if (along < -0.5 || along > length || across > reach) continue;
+      const wall = across > half;
+      // The first pixel along is the Hall's outline: always opened, as `paintStub`'s first row. A wall on a diagonal meets only a few of the
+      // dither's cells, and could go whole: it is solid for its first half, then dashed.
+      if (wall ? along > length / 2 && Math.floor(along / 2) % 2 === 1 : along > 0.7 && bayer(px, py) < along / length) continue;
+      g.fillStyle = wall ? INK : PASSAGE;
       g.fillRect(px, py, 1, 1);
     }
   }

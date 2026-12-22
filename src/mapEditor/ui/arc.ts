@@ -51,3 +51,19 @@ export const CIRCLE_SIDES_MIN = 6;
 export function circleCorners(centre: GroundPoint, start: GroundPoint, sides: number): GroundPoint[] {
   return arcCorners(centre, start, 360, sides).slice(0, sides);
 }
+
+/** How many sides the Circle tool gives a room (free Brushes, Stage 9): the nearest of 8, 12 and 16, so a side faces each way along the axes. */
+export const roomSides = (sides: number): number => Math.max(8, Math.min(CIRCLE_SIDES_CAP, Math.round(sides / 4) * 4));
+
+/**
+ * The Circle tool's corners for a room (free Brushes, Stage 9): as `circleCorners`, but `radius` to its flat sides, four of which lie square
+ * across the axes, so a Passage on the grid meets them.
+ */
+export function roomCorners(centre: GroundPoint, radius: number, sides: number): GroundPoint[] {
+  const n = roomSides(sides);
+  const r = radius / Math.cos(Math.PI / n);
+  return Array.from({ length: n }, (_, k) => {
+    const t = ((k + 0.5) * 2 * Math.PI) / n;
+    return { x: centre.x + r * Math.cos(t), z: centre.z + r * Math.sin(t) };
+  });
+}

@@ -712,6 +712,26 @@ function pull(tuning: TuningData, mesh: NavMesh, path: readonly number[], from: 
   let ri = 0;
   for (let k = 0; k < portals.length; k++) {
     const { left: L, right: R } = portals[k]!;
+    // A portal behind the funnel (the path turns back on itself past the last one, as off a Deck's end onto the floor beside the Deck): the tests below, which tell a side by less than
+    // half a turn, would leave it out or turn at the wrong side. Turn at the side with the shorter way round to it.
+    if (!same(apex, left) && !same(apex, right)) {
+      const pastLeft = (p: Vec2) => cross(apex, left, p) > 0;
+      const pastRight = (p: Vec2) => cross(apex, right, p) < 0;
+      const outside = (pastLeft(L) || pastRight(L)) && (pastLeft(R) || pastRight(R));
+      const oneSide = (pastLeft(L) && pastLeft(R) && !pastRight(L) && !pastRight(R)) || (pastRight(L) && pastRight(R) && !pastLeft(L) && !pastLeft(R));
+      // It holds the whole funnel between its ends: ahead, and too wide to tighten anything.
+      const across = cross(apex, R, L) > 0 && cross(apex, R, right) >= 0 && cross(apex, right, L) >= 0;
+      if (outside && !oneSide && !across) {
+        const m = { x: (L.x + R.x) / 2, z: (L.z + R.z) / 2 };
+        const round = (side: Vec2) => dist(apex, side) + dist(side, m);
+        const atRight = round(right) <= round(left);
+        const corner = atRight ? right : left;
+        out.push(corner);
+        apex = left = right = corner;
+        k = li = ri = atRight ? ri : li;
+        continue;
+      }
+    }
     // Tighten the right side: R must not swing past the left.
     if (cross(apex, right, R) >= 0) {
       if (same(apex, right) || cross(apex, left, R) < 0) {

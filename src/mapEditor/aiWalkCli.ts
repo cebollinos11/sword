@@ -5,7 +5,7 @@
  * walks it again (`?aiwalk=1`), to look at the traces. Pure of the DOM and of clocks: the same arguments print the same report.
  */
 import { loadTuningData } from '../tuning';
-import { delverFloor, onlyDais, onlyGallery, onlyPit, onlyPrisoner, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
+import { delverFloor, onlyDais, onlyGallery, onlyHall, onlyPassage, onlyPit, onlyPrisoner, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type FreeHallShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
 import { checkMap } from './checks';
 import { floorTargets, navIssues, probeRoutes, type NavIssue } from './navProbe';
 import { walkAll, walkIssues, type AiWalkOptions } from './navWalk';
@@ -33,6 +33,10 @@ export interface AiWalkArgs extends AiWalkOptions {
   readonly gallery?: 'straight' | 'spiral' | 'ring';
   /** Free Brushes, Stage 8: every Hall that may take a split or pit takes a 2 m pit, round where it is wide enough (`round`) or never (`rect`; `onlyPit`); absent: as a Run deals it. */
   readonly pit?: 'rect' | 'round';
+  /** Free Brushes, Stage 11a: every Hall that may take a shape is a free one of this shape where it fits (`rect`: none shaped; `onlyHall`); absent: as a Run deals it. */
+  readonly hall?: FreeHallShape | 'rect';
+  /** Free Brushes, Stage 12: every L turns angled where it fits and more Passages turn (`angled`), or none does (`rect`; `onlyPassage`); absent: as a Run deals it. */
+  readonly passage?: 'angled' | 'rect';
   /** docs/plans/prisoner.md: deal each Floor that may hold a Prisoner Hall with one rolled (`onlyPrisoner`), as the Map Editor's Prisoner choice does. */
   readonly prisoner?: boolean;
 }
@@ -50,8 +54,8 @@ export interface FloorAiReport {
 }
 
 /** The Map Editor link (on `npm run dev`) that opens Floor `floor` of `seed` and walks the AI over it. */
-export const editorLink = (seed: number, floor: number, piece?: SetPieceKind, prisoner = false, room?: string): string =>
-  `http://localhost:5173/sword/#/mapeditor?dev=1&delverSeed=${seed}&delverFloor=${floor}${piece ? `&delverPiece=${piece}` : ''}${piece === 'room' && room ? `&delverRoom=${room}` : ''}${prisoner ? '&delverPrisoner=1' : ''}&aiwalk=1`;
+export const editorLink = (seed: number, floor: number, piece?: SetPieceKind, prisoner = false, room?: string, hall?: FreeHallShape | 'rect', passage?: 'angled' | 'rect'): string =>
+  `http://localhost:5173/sword/#/mapeditor?dev=1&delverSeed=${seed}&delverFloor=${floor}${piece ? `&delverPiece=${piece}` : ''}${piece === 'room' && room ? `&delverRoom=${room}` : ''}${prisoner ? '&delverPrisoner=1' : ''}${hall && hall !== 'rect' ? `&delverHall=${hall}` : ''}${passage === 'angled' ? '&delverPassage=angled' : ''}&aiwalk=1`;
 
 /** The AI check of each Floor asked for, and the report's text. */
 export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text: string; problems: number } {
@@ -61,7 +65,9 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
   const pieced2 = args.lava ? onlyLava(pieced1, args.lava) : pieced1;
   const pieced3 = args.dais ? onlyDais(pieced2, args.dais) : pieced2;
   const pieced4 = args.gallery ? onlyGallery(pieced3, args.gallery) : pieced3;
-  const pieced = args.pit ? onlyPit(pieced4, args.pit) : pieced4;
+  const pieced5 = args.pit ? onlyPit(pieced4, args.pit) : pieced4;
+  const pieced6 = args.hall ? onlyHall(pieced5, args.hall) : pieced5;
+  const pieced = args.passage ? onlyPassage(pieced6, args.passage) : pieced6;
   const tuning = args.prisoner ? onlyPrisoner(pieced) : pieced;
   // The walk check's reach (the Soldiers'), at the Floor's flow cell, so the probe says where the navmesh and the Soldiers part.
   const checkTuning = { ...tuning, battle: { ...tuning.battle, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
@@ -90,7 +96,7 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
       }
       const timed = legs.filter((l) => l.outcome === 'arrived' && l.expected >= 3);
       const worstRatio = timed.reduce((m, l) => Math.max(m, l.seconds / l.expected), 0);
-      const report = { seed, floor, legs: legs.length, outcomes, issues, worstRatio, link: editorLink(seed, floor, args.piece, args.prisoner, args.room) };
+      const report = { seed, floor, legs: legs.length, outcomes, issues, worstRatio, link: editorLink(seed, floor, args.piece, args.prisoner, args.room, args.hall, args.passage) };
       reports.push(report);
       const shown = issues.filter((i) => args.notes || i.severity !== 'note');
       const bad = issues.filter((i) => i.severity !== 'note').length;

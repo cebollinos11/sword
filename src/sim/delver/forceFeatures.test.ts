@@ -12,7 +12,7 @@ describe('forceFeatures', () => {
   });
 
   it('generates every Floor of a Run with every feature forced at once', { timeout: 120_000 }, () => {
-    const forced = forceFeatures(tuning, { pillars: 'diamond', lava: 'bend', dais: 'roundStep', gallery: 'ring', pit: 'round' });
+    const forced = forceFeatures(tuning, { pillars: 'diamond', lava: 'bend', dais: 'roundStep', gallery: 'ring', pit: 'round', hall: 'octagon' });
     const floors = tuning.delver.tiers * tuning.delver.floorsPerTier;
     for (let floor = 1; floor <= floors; floor++) expect(() => delverFloor(forced, 7, floor)).not.toThrow();
   });

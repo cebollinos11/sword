@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { DraftMap } from '../map/compile';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { brushLook, groundOf, HAZARD_LOOKS, MAP_MODEL_ROOT, MATERIAL_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
-import { enclosureTop, isFree, isFreeRamp, rampHeight, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
+import { brushPolygon, enclosureEdges, enclosureTop, inEnclosure, isFree, isFreeRamp, rampHeight, roomPieces, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
 import type { Vec2 } from '../sim';
 import { stairCount, STEP_RISE, type WallSegment } from '../tuning';
 import { MeshBuckets } from './meshBuckets';
@@ -58,6 +58,14 @@ function rampCorners(r: RectRamp): { foot: [THREE.Vector3, THREE.Vector3]; head:
   }
 }
 
+/** Whether the edge p to q of a floor or roof of `b`, a piece of a room of several (free Brushes, Stage 11c), is its seam with another: one lies on both sides of its middle. */
+function onSeam(brushes: readonly Brush[], b: EnclosureBrush, p: Vec2, q: Vec2): boolean {
+  const [mx, mz, len] = [(p.x + q.x) / 2, (p.z + q.z) / 2, Math.hypot(q.x - p.x, q.z - p.z)];
+  const [nx, nz] = [((q.z - p.z) / len) * 1e-3, (-(q.x - p.x) / len) * 1e-3];
+  const pieces = roomPieces(brushes, b);
+  return [1, -1].every((s) => pieces.some((o) => inEnclosure(o, mx + nx * s, mz + nz * s)));
+}
+
 /** The look of a floor's side: grass shows its dirt there; every other material is its own. */
 const sideLook = (look: MaterialLook): MaterialLook => (look === MATERIAL_LOOKS.grass ? MATERIAL_LOOKS.dirt : look);
 
@@ -67,18 +75,21 @@ const sideLook = (look: MaterialLook): MaterialLook => (look === MATERIAL_LOOKS.
  */
 const isSkirt = (id: string, ramp: string): boolean => new RegExp(`^WALL_${ramp}_[neswfk]\\d+$`).test(id);
 
-/** Whether the Wall `id` is one of an Enclosure's sides (`WALL_<brush>_<side>d<n>`), not a face the compiler stood under a floor's edge. */
-const isEnclosureSide = (id: string): boolean => /_[nesw]d\d+$/.test(id);
+/** Whether the Wall `id` is one of an Enclosure's sides (`WALL_<brush>_<side>d<n>`, `f` for an outline's off the axes), not a face the compiler stood under a floor's edge. */
+const isEnclosureSide = (id: string): boolean => /_[neswf]d\d+$/.test(id);
 
 /** Whether Wall `e` holds Wall `w`: on the same line, over all of `w`'s length and heights. */
 function holds(e: WallSegment, w: WallSegment): boolean {
-  const onX = Math.abs(e.a.x - e.b.x) < LEVEL_EPS;
-  if (onX !== Math.abs(w.a.x - w.b.x) < LEVEL_EPS) return false;
-  if (Math.abs(onX ? e.a.x - w.a.x : e.a.z - w.a.z) > LEVEL_EPS) return false;
-  const span = (s: WallSegment): [number, number] => (onX ? [Math.min(s.a.z, s.b.z), Math.max(s.a.z, s.b.z)] : [Math.min(s.a.x, s.b.x), Math.max(s.a.x, s.b.x)]);
-  const [e0, e1] = span(e);
-  const [w0, w1] = span(w);
-  return e0 <= w0 + LEVEL_EPS && e1 >= w1 - LEVEL_EPS && e.bottom <= w.bottom + LEVEL_EPS && e.top >= w.top - LEVEL_EPS;
+  const len = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
+  if (len < LEVEL_EPS) return false;
+  const [ux, uz] = [(e.b.x - e.a.x) / len, (e.b.z - e.a.z) / len];
+  // Both of `w`'s ends on `e`'s line and between its ends.
+  const on = (p: Vec2) => {
+    const [dx, dz] = [p.x - e.a.x, p.z - e.a.z];
+    const t = dx * ux + dz * uz;
+    return Math.abs(dx * uz - dz * ux) <= LEVEL_EPS && t >= -LEVEL_EPS && t <= len + LEVEL_EPS;
+  };
+  return on(w.a) && on(w.b) && e.bottom <= w.bottom + LEVEL_EPS && e.top >= w.top - LEVEL_EPS;
 }
 
 /** Whether the floor at `y` that Brush `b` lays is drawn as a slab over open space: a Deck's, and an Enclosure's roof. */
@@ -164,14 +175,16 @@ interface WallPiece {
   readonly b: Vec2;
   readonly bottom: number;
   readonly top: number;
+  /** Where the seam shade runs, when not the whole box: an outline's Wall is shaded to its corners, not along what closes them outside. */
+  readonly shade?: { readonly a: Vec2; readonly b: Vec2 };
 }
 
-/** The first Enclosure other than `b` whose rect holds the point (x, z) and passes `ok`, and its Walls' heights (from under its floor to its roof). */
+/** The first Enclosure other than `b` whose shape holds the point (x, z) and whose rect passes `ok`, and its Walls' heights (from under its floor to its roof). */
 function enclosureAt(source: MapSource, b: EnclosureBrush, x: number, z: number, ok: (r: EnclosureBrush['rect']) => boolean): [number, number] | null {
   for (const o of source.brushes) {
     if (o === b || o.kind !== 'enclosure') continue;
     const r = o.rect;
-    if (x <= r.x0 || x >= r.x1 || z <= r.z0 || z >= r.z1 || !ok(r)) continue;
+    if (!inEnclosure(o, x, z) || !ok(r)) continue;
     return [o.y - BELOW, enclosureTop(o, source.levels) ?? o.y];
   }
   return null;
@@ -187,6 +200,7 @@ function enclosureAt(source: MapSource, b: EnclosureBrush, x: number, z: number,
  * other Wall) when another Enclosure stands on the far side of it within its height: the Wall is both rooms', its slab between them.
  */
 function outsideEnclosure(b: EnclosureBrush, w: WallSegment, source: MapSource, thick: number): WallPiece[] | null {
+  if (b.outline !== undefined || b.group !== undefined) return outsideOutline(b, w, source, thick);
   const { x0, z0, x1, z1 } = b.rect;
   const onX = Math.abs(w.a.x - w.b.x) < LEVEL_EPS;
   const line = onX ? w.a.x : w.a.z;
@@ -195,14 +209,7 @@ function outsideEnclosure(b: EnclosureBrush, w: WallSegment, source: MapSource, 
   const sign = Math.abs(line - hi) < Math.abs(line - lo) ? 1 : -1;
   const mid = { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 };
   const probe = onX ? { x: line + sign * LEVEL_EPS, z: mid.z } : { x: mid.x, z: line + sign * LEVEL_EPS };
-  const shared = source.brushes.some((o) => {
-    if (o === b || o.kind !== 'enclosure') return false;
-    const r = o.rect;
-    if (probe.x <= r.x0 || probe.x >= r.x1 || probe.z <= r.z0 || probe.z >= r.z1) return false;
-    const top = enclosureTop(o, source.levels) ?? o.y;
-    return o.y - LEVEL_EPS < w.top && top + LEVEL_EPS > w.bottom;
-  });
-  if (shared) return null;
+  if (roomBeyond(source, b, probe, w)) return null;
   const [along0, along1] = onX ? [z0, z1] : [x0, x1];
   // The side across the rect's corner at along0 and at along1, and how long each is.
   const across = onX ? (['s', 'n'] as const) : (['w', 'e'] as const);
@@ -245,6 +252,115 @@ function outsideEnclosure(b: EnclosureBrush, w: WallSegment, source: MapSource, 
     const y = (bottom + top) / 2;
     const nudge = (e: End) => (e.range !== null && y > e.range[0] && y < e.range[1] ? e.nudge : 0);
     pieces.push({ a: point(ea.at - forward * nudge(ea)), b: point(eb.at + forward * nudge(eb)), bottom, top });
+  }
+  return pieces;
+}
+
+/** Whether another Enclosure than `b` stands at the point `p` within Wall `w`'s height. */
+function roomBeyond(source: MapSource, b: EnclosureBrush, p: Vec2, w: Pick<WallSegment, 'bottom' | 'top'>): boolean {
+  return source.brushes.some((o) => {
+    if (o === b || o.kind !== 'enclosure' || !inEnclosure(o, p.x, p.z)) return false;
+    const top = enclosureTop(o, source.levels) ?? o.y;
+    return o.y - LEVEL_EPS < w.top && top + LEVEL_EPS > w.bottom;
+  });
+}
+
+/**
+ * `outsideEnclosure` for an outline (free Brushes, Stage 9), any edge at any angle, to the same rules: its slab outside its edge, each end on a corner
+ * carried on by the mitre's reach (`thick × tan(turn / 2)`: at a square corner the thickness, as a rect's), so the two sides close it outside. Not where
+ * the edge across the corner has a doorway reaching it, nor where that edge is shared with another room: the end would stand in the doorway,
+ * or in that room. A room of several pieces (Stage 11c, a group) is walled as one: the edge across a corner may be another piece's, never a seam
+ * between two, and at a corner that juts into the room (the turn to the right) nothing is carried on: the two slabs already meet outside. A face inside the room (a Hole's edge) is drawn away from its middle, its ends as they are.
+ */
+function outsideOutline(b: EnclosureBrush, w: WallSegment, source: MapSource, thick: number): WallPiece[] | null {
+  const edges = enclosureEdges(b);
+  const unit = (p: Vec2, q: Vec2): [number, number, number] => {
+    const len = Math.hypot(q.x - p.x, q.z - p.z);
+    return [(q.x - p.x) / len, (q.z - p.z) / len, len];
+  };
+  /** How far along edge `e` the point `p` lies, or null off it. */
+  const along = (e: { readonly a: Vec2; readonly b: Vec2 }, p: Vec2): number | null => {
+    const [ux, uz, len] = unit(e.a, e.b);
+    const [dx, dz] = [p.x - e.a.x, p.z - e.a.z];
+    const t = dx * ux + dz * uz;
+    return Math.abs(dx * uz - dz * ux) < LEVEL_EPS && t > -LEVEL_EPS && t < len + LEVEL_EPS ? t : null;
+  };
+  const k = edges.findIndex((e) => along(e, w.a) !== null && along(e, w.b) !== null);
+  const mid = { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 };
+  if (k < 0) {
+    const [ux, uz] = unit(w.a, w.b);
+    const o = brushPolygon(b);
+    const c = o.reduce((s, p) => ({ x: s.x + p.x / o.length, z: s.z + p.z / o.length }), { x: 0, z: 0 });
+    const off = (((mid.x - c.x) * uz - (mid.z - c.z) * ux >= 0 ? 1 : -1) * thick) / 2;
+    const out = (p: Vec2): Vec2 => ({ x: p.x + uz * off, z: p.z - ux * off });
+    return [{ a: out(w.a), b: out(w.b), bottom: w.bottom, top: w.top }];
+  }
+  const edge = edges[k]!;
+  const [ux, uz, len] = unit(edge.a, edge.b);
+  // Out of an anticlockwise outline: to the right of the edge.
+  const [nx, nz] = [uz, -ux];
+  if (roomBeyond(source, b, { x: mid.x + nx * LEVEL_EPS, z: mid.z + nz * LEVEL_EPS }, w)) return null;
+  const forward = along(edge, w.b)! > along(edge, w.a)! ? 1 : -1;
+  /** In a room of several pieces: the edge that goes on round it from its corner `p`, whichever piece's, or undefined (its Wall goes on from the middle of an edge). */
+  const acrossCorner = (p: Vec2, dir: number): (typeof edges)[number] | undefined =>
+    roomPieces(source.brushes, b)
+      .flatMap((o) => (o === b ? edges : enclosureEdges(o)))
+      .find((e) => {
+        const at = dir < 0 ? e.b : e.a;
+        if (e === edge || Math.abs(at.x - p.x) > LEVEL_EPS || Math.abs(at.z - p.z) > LEVEL_EPS) return false;
+        const [vx, vz, reach] = unit(e.a, e.b);
+        const beside = Math.min(0.25, reach / 2) * dir;
+        const out = { x: p.x + vx * beside + vz * LEVEL_EPS, z: p.z + vz * beside - vx * LEVEL_EPS };
+        return !roomPieces(source.brushes, b).some((o) => inEnclosure(o, out.x, out.z));
+      });
+  /** The end at `p`, `dir` (along the edge) the way out of the Wall there: how far it is carried on, and its nudge over which heights. */
+  const endOf = (p: Vec2, dir: number): { on: number; nudge: number; range: [number, number] | null } => {
+    const t = along(edge, p)!;
+    const corner = dir < 0 ? t < LEVEL_EPS : t > len - LEVEL_EPS;
+    if (!corner) {
+      // A jamb: a Passage beyond it, in the doorway, whose side Wall stands on this end, square to the edge.
+      const probe = { x: p.x + ux * dir * 0.25 + nx * 0.25, z: p.z + uz * dir * 0.25 + nz * 0.25 };
+      for (const o of source.brushes) {
+        if (o === b || o.kind !== 'enclosure' || !inEnclosure(o, probe.x, probe.z)) continue;
+        const square = enclosureEdges(o).some((f) => {
+          const [vx, vz] = unit(f.a, f.b);
+          return Math.abs(vx * ux + vz * uz) < 1e-3 && along(f, p) !== null;
+        });
+        if (square) return { on: 0, nudge: -DOORWAY_NUDGE, range: [o.y - BELOW, enclosureTop(o, source.levels) ?? o.y] };
+      }
+      return { on: 0, nudge: 0, range: null };
+    }
+    const next = b.group === undefined ? edges[(k + (dir < 0 ? edges.length - 1 : 1)) % edges.length]! : acrossCorner(p, dir);
+    if (!next) return { on: 0, nudge: 0, range: null };
+    const [vx, vz, reach] = unit(next.a, next.b);
+    // A rock's corner, in a room of several pieces.
+    if (b.group !== undefined && (ux * vz - uz * vx) * dir <= 0) return { on: 0, nudge: 0, range: null };
+    if ((next.door ?? 0) >= reach - 2 * thick - LEVEL_EPS) {
+      // A Passage's end at a doorway into a Hall (Stage 12: on its slanted side): the Hall's side runs on past this Wall's outer face, so the end is nudged into the Hall, as a rect's.
+      const beyond = { x: p.x + nx * thick, z: p.z + nz * thick };
+      const hall = source.brushes.find(
+        (o): o is EnclosureBrush =>
+          o !== b && o.kind === 'enclosure' && inEnclosure(o, p.x + ux * dir * 0.25 - nx * 0.25, p.z + uz * dir * 0.25 - nz * 0.25) && enclosureEdges(o).some((f) => along(f, p) !== null && along(f, beyond) !== null),
+      );
+      return hall ? { on: 0, nudge: DOORWAY_NUDGE, range: [hall.y - BELOW, enclosureTop(hall, source.levels) ?? hall.y] } : { on: 0, nudge: 0, range: null };
+    }
+    // Just out of the next edge, a little way along it from this corner.
+    const beside = Math.min(0.25, reach / 2) * dir;
+    if (roomBeyond(source, b, { x: p.x + vx * beside + vz * LEVEL_EPS, z: p.z + vz * beside - vx * LEVEL_EPS }, w)) return { on: 0, nudge: 0, range: null };
+    return { on: dir < 0 ? mitreReach(edge.b, edge.a, next.a, 2 * thick) : mitreReach(edge.a, edge.b, next.b, 2 * thick), nudge: 0, range: null };
+  };
+  const ea = endOf(w.a, -forward);
+  const eb = endOf(w.b, forward);
+  const at = (p: Vec2, dir: number, by: number): Vec2 => ({ x: p.x + ux * dir * by + (nx * thick) / 2, z: p.z + uz * dir * by + (nz * thick) / 2 });
+  // Cut the heights at the nudges' ranges, as a rect's.
+  const cuts = [w.bottom, w.top, ...[ea.range, eb.range].flatMap((r) => r ?? [])].filter((y) => y >= w.bottom && y <= w.top).sort((p, q) => p - q);
+  const pieces: WallPiece[] = [];
+  for (let m = 0; m + 1 < cuts.length; m++) {
+    const [bottom, top] = [cuts[m]!, cuts[m + 1]!];
+    if (top - bottom < LEVEL_EPS) continue;
+    const y = (bottom + top) / 2;
+    const by = (e: typeof ea) => e.on + (e.range !== null && y > e.range[0] && y < e.range[1] ? e.nudge : 0);
+    pieces.push({ a: at(w.a, -forward, by(ea)), b: at(w.b, forward, by(eb)), bottom, top, shade: { a: at(w.a, -forward, 0), b: at(w.b, forward, 0) } });
   }
   return pieces;
 }
@@ -365,6 +481,8 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       both.polygon(look, over);
       w.points.forEach((p, k) => {
         const q = w.points[(k + 1) % w.points.length]!;
+        // Nor a side between two pieces of one room (Stage 11c): its edge would show as a line across the ceiling.
+        if (owner.kind === 'enclosure' && owner.group !== undefined && onSeam(source.brushes, owner, p, q)) return;
         both.quad(look, over[k]!, over[(k + 1) % over.length]!, q, p);
       });
       return;
@@ -434,13 +552,14 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
   // Every Wall box as drawn, and each Block's sides, for the shade where they meet floor and ceiling.
   const shaded: ShadedWall[] = [];
   const hasLava = map.walk.some((w) => w.lava);
-  /** A Wall's box; `seeThrough`: one the camera looks through (a Rail, a low Wall). */
-  const wall = (look: MaterialLook, a: Vec2, b: Vec2, bottom: number, top: number, thick: number, seeThrough = false) => {
+  /** A Wall's box; `seeThrough`: one the camera looks through (a Rail, a low Wall); `shade`: the ends its shade stops at (its own). */
+  const wall = (look: MaterialLook, a: Vec2, b: Vec2, bottom: number, top: number, thick: number, seeThrough = false, shade: { readonly a: Vec2; readonly b: Vec2 } = { a, b }) => {
     // A Wall standing over lava is drawn down to it, in pieces (`overLava`).
     for (const p of (hasLava ? overLava(draft, a, b, bottom, top, thick) : null) ?? [{ a, b, bottom, top }]) {
       buckets.slab(look, p.a, p.b, p.bottom, p.top ?? top, thick);
       if (!seeThrough) solid.slab(look, p.a, p.b, p.bottom, p.top ?? top, thick);
-      shaded.push({ a: p.a, b: p.b, bottom: p.bottom, top: p.top ?? top, thick });
+      const same = (u: Vec2, v: Vec2) => u.x === v.x && u.z === v.z;
+      shaded.push({ a: same(p.a, a) ? shade.a : p.a, b: same(p.b, b) ? shade.b : p.b, bottom: p.bottom, top: p.top ?? top, thick });
     }
   };
   // Each Brush's Walls, for the mitre where a free Brush's faces meet (`mitreFace`).
@@ -486,7 +605,7 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       return;
     }
     const out = owner.kind === 'enclosure' ? outsideEnclosure(owner, drawn, source, thick) : null;
-    if (out) for (const p of out) wall(lookOf(id), p.a, p.b, p.bottom, p.top, thick);
+    if (out) for (const p of out) wall(lookOf(id), p.a, p.b, p.bottom, p.top, thick, false, p.shade);
     else wall(lookOf(id), drawn.a, drawn.b, drawn.bottom, drawn.top, thick, seeThrough);
   });
 

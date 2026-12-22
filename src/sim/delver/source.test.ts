@@ -3,7 +3,7 @@ import { enclosureTop, type Brush } from '../../map/source';
 import { loadTuningData } from '../../tuning';
 import { buildFloor, delverFloor, floorName, highId, holeId, isFloorName, landingId, lavaId, onlySetPiece, pieceId, planFloor, floorSource, stepId, type BuiltFloor, type DelverFloor, type DelverHall, type DelverPassage, type SetPieceKind } from './index';
 import { checkMap } from '../../mapEditor/checks';
-import { flatHalls, flatRooms, fullFloors, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
+import { flatHalls, flatRooms, fullFloors, noAngled, noLava, noRooms, noSetPieces, plainHalls } from './flat.testdata';
 import { withFixtureRoom } from './rooms.testdata';
 import { deadly, groundBelow } from '../ground';
 import { floorTuningOf, isBossFloor, tierOf } from './troops';
@@ -25,7 +25,8 @@ describe('isFloorName', () => {
 });
 
 describe('a Floor\'s source with turning Passages (Stage 7a)', () => {
-  const tuning = fullFloors(loadTuningData());
+  // No angled Passages (Stage 12): their pieces are not the width of a doorway (`angledPassages.test.ts` builds them).
+  const tuning = noAngled(fullFloors(loadTuningData()));
   let floors: DelverFloor[];
   beforeAll(() => {
     floors = [1, 2, 3, 4, 5, 6].map((seed) => delverFloor(tuning, seed, 1));

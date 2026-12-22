@@ -27,8 +27,8 @@
 import type { LevelsTuning, ObjectivesTuning } from '../../tuning';
 import type { ClearanceNode, MapChecks } from '../checks';
 import { arcSidesCap, boundsOf, octagonCorners, type OutlineLays, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
-import { isFree, isFreeRamp, RAMP_SLICE_CAP, rampSlices, segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
-import { arcCorners, circleCorners, CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN, CURVE_SLICES_MIN, CURVE_SWEEP_MAX, CURVE_SWEEP_MIN, curvedRampCorners } from './arc';
+import { enclosureEdges, inEnclosure, isFree, isFreeRamp, RAMP_SLICE_CAP, rampSlices, roomPieces, segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
+import { arcCorners, circleCorners, roomCorners, CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN, CURVE_SLICES_MIN, CURVE_SWEEP_MAX, CURVE_SWEEP_MIN, curvedRampCorners } from './arc';
 import { PROP_MARKS } from './icons';
 import { clearanceColour, EDGE_COLOURS, LEG_COLOURS, LINK_COLOURS, REACH_COLOURS, type Overlays } from './overlays';
 import type { NavProbe } from '../navProbe';
@@ -293,6 +293,8 @@ export class TopView {
     const b = { x: s.snap(to.x), z: s.snap(to.z) };
     if (this.tool() === 'octagon') return octagonCorners(a, b, s.step);
     if (a.x === b.x && a.z === b.z) return null;
+    // A room's flat sides, not its corners, lie on the radius, so a Passage on the grid meets them (Stage 9).
+    if (this.shape.lays === 'enclosure') return roomCorners(a, Math.max(s.step, s.snap(Math.hypot(b.x - a.x, b.z - a.z))), this.shape.sides);
     return circleCorners(a, b, Math.max(CIRCLE_SIDES_MIN, Math.min(CIRCLE_SIDES_CAP, Math.round(this.shape.sides))));
   }
 
@@ -1055,24 +1057,19 @@ export class TopView {
       // Its Walls, white and thick, broken where each doorway is (centred along its side).
       ctx.strokeStyle = '#e8e8e8';
       ctx.lineWidth = 4;
-      const s = this.view.scale;
-      const line = (ax: number, ay: number, bx: number, by: number) => {
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-      };
       ctx.beginPath();
-      for (const side of ['n', 'e', 's', 'w'] as const) {
-        const along = side === 'n' || side === 's';
-        const len = along ? w : h;
-        const door = Math.min(len, (b.doors[side] ?? 0) * s);
-        const gap0 = (len - door) / 2;
-        const gap1 = (len + door) / 2;
-        const sy = side === 'n' ? y : y + h;
-        const sx = side === 'e' ? x + w : x;
-        for (const [p0, p1] of door > 0 ? [[0, gap0], [gap1, len]] : [[0, len]]) {
-          if (p1! - p0! <= 0) continue;
-          if (along) line(x + p0!, sy, x + p1!, sy);
-          else line(sx, y + p0!, sx, y + p1!);
+      // A room of several pieces (free Brushes, Stage 11c) has no Wall along a seam between two of them.
+      const others = b.group === undefined ? [] : roomPieces(source.brushes, b).filter((o) => o !== b);
+      for (const { a, b: z, door } of enclosureEdges(b)) {
+        const len = Math.hypot(z.x - a.x, z.z - a.z);
+        const beyond = { x: (a.x + z.x) / 2 + ((z.z - a.z) / len) * 1e-3, z: (a.z + z.z) / 2 - ((z.x - a.x) / len) * 1e-3 };
+        if (others.some((o) => inEnclosure(o, beyond.x, beyond.z))) continue;
+        // The doorway's share of the edge, either side of its middle.
+        const open = Math.min(1, (door ?? 0) / Math.hypot(z.x - a.x, z.z - a.z));
+        for (const [t0, t1] of open > 0 ? [[0, (1 - open) / 2], [(1 + open) / 2, 1]] : [[0, 1]]) {
+          if (t1! - t0! <= 0) continue;
+          ctx.moveTo(this.sx(a.x + (z.x - a.x) * t0!), this.sy(a.z + (z.z - a.z) * t0!));
+          ctx.lineTo(this.sx(a.x + (z.x - a.x) * t1!), this.sy(a.z + (z.z - a.z) * t1!));
         }
       }
       ctx.stroke();

@@ -18,7 +18,7 @@ import { objectiveLetter } from './objectiveMarks';
 import { LAVA_MAP_COLOUR } from './delverLava';
 import { delverDoorStubs, delverMapMarks, markLabel, type DelverMapStatus } from './delverMapMarks';
 import { paintKeyGlyph } from './keyGlyph';
-import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
+import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
 import { isRevealed } from '../sim/delver/reveal';
 import { lavaShapesOf, type FloorPlan } from '../sim/delver/plan';
 import { isFree } from '../map/source';
@@ -142,7 +142,7 @@ export class Minimap {
 
   /**
    * A Delver Run's minimap (docs/plans/delver.md, Stage 5), a pixel-art plan inked on parchment (issue #162, `parchment.ts`): the revealed Halls
-   * (each as its `rects`, so no solid or pillar is drawn, washed by its kind) and Passages of `plan` as floor shapes (an unexplored doorway of a
+   * (each as its `rects`, so no solid or pillar is drawn, or as its `outline`, washed by its kind) and Passages of `plan` as floor shapes (an unexplored doorway of a
    * revealed Hall as a stub dithering away, `delverDoorStubs`) in a window of DELVER_MINIMAP_RADIUS metres round Fighter `me` (turned as the
    * Battle's: up is +z, +x to the left), then the promoted enemies in the window, the revealed Halls' markers written as names (`markLabel`), the
    * party's arrows and `me`'s, big and red. Unrevealed space is bare paper. It is painted at one map pixel to `DELVER_MINIMAP_PIXEL` CSS pixels.
@@ -176,8 +176,15 @@ export class Minimap {
     ctx.clip();
     paintPlan(
       ctx,
-      plan.passages.flatMap((p, i) => (isRevealed(revealed, plan.halls.length + i) ? p.pieces.map((piece) => box(piece.rect)) : [])),
-      plan.halls.flatMap((h, i) => (isRevealed(revealed, i) ? h.rects.map((rect) => ({ ...box(rect), kind: h.kind })) : [])),
+      plan.passages.flatMap((p, i) =>
+        isRevealed(revealed, plan.halls.length + i) ? p.pieces.map((piece) => (piece.outline ? { ...box(piece.rect), outline: piece.outline.map((c) => at(c.x, c.z)) } : box(piece.rect))) : [],
+      ),
+      plan.halls.flatMap((h, i) => {
+        if (!isRevealed(revealed, i)) return [];
+        // A polygon Hall (free Brushes, Stage 10) by its outline.
+        if (h.outline) return [{ ...box(h.rect), kind: h.kind, outline: h.outline.map((p) => at(p.x, p.z)) }];
+        return h.rects.map((rect) => ({ ...box(rect), kind: h.kind }));
+      }),
     );
     // The revealed Halls' lava, orange over their floor (Stage 7d).
     ctx.fillStyle = LAVA_MAP_COLOUR;
@@ -196,7 +203,10 @@ export class Minimap {
     }
     // Over the plan, so each opens its Hall's outline. On the minimap +z is up and +x left, so a stub against its Hall on side n fades downward
     // from its top, on e rightward from its left.
-    for (const d of delverDoorStubs(plan, revealed)) paintStub(ctx, box(d.rect), STUB_EDGE[d.toward]);
+    for (const d of delverDoorStubs(plan, revealed)) {
+      if (d.slant) paintSlantStub(ctx, at(d.slant.from.x, d.slant.from.z), at(d.slant.to.x, d.slant.to.z), d.slant.half * scale);
+      else paintStub(ctx, box(d.rect), STUB_EDGE[d.toward]);
+    }
     ctx.fillStyle = ENEMY;
     fighters.forEach((e, i) => {
       if (e.team === 0 || i === me || !inDuel(e)) return;

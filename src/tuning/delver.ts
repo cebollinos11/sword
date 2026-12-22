@@ -62,6 +62,11 @@ export interface DelverFloorTuning {
   readonly galleries: DelverGalleriesTuning;
   /** The chance (in 100) that a growth step takes a turning candidate (an L, S or Z Passage) when there is one; 0: no Passage ever turns (docs/plans/delver.md, Stage 7a). */
   readonly turnPercent: number;
+  /**
+   * Free Brushes, Stage 12 (docs/plans/free-brushes.md): the chance (in 100), per Run tier (the last for any deeper tier), that an L Passage turns angled (45 degrees:
+   * bent, or end to end between two octagonal Halls). Absent or 0: none does, and no pick is made.
+   */
+  readonly angledPercent?: readonly number[];
   /** The great halls (a Hall over two neighbouring lattice cells). */
   readonly great: DelverGreatTuning;
   /** The splits and pits a Hall may take (docs/plans/delver.md, Stage 7c). */
@@ -169,7 +174,12 @@ export interface DelverFeaturesTuning {
 /** How many Halls take a shape: the chance (in 100) that a Hall that may take one is picked for one, and the weights of L, T, cross and ring (whole, at least 0, summing to at least 1). */
 export interface DelverShapesTuning {
   readonly percent: number;
-  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number };
+  /**
+   * The weights of the shapes. `octagon` (free Brushes, Stage 11a, docs/plans/free-brushes.md): the rect with its four corners cut, one weight per Run tier (the last for
+   * the tiers after it); absent or 0: no octagon. `round` (Stage 11b): the rect with its corners rounded in three sides each, the same way. `cavern` (Stage 11c): the rect
+   * with a rock and a nook in each corner, the same way.
+   */
+  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number; readonly octagon?: readonly number[]; readonly round?: readonly number[]; readonly cavern?: readonly number[] };
 }
 
 /** How many Halls take pillars: the chance (in 100), and the weights of a colonnade and a grid (as `DelverShapesTuning`). */
@@ -1007,6 +1017,29 @@ function tierPercents(obj: Record<string, unknown>, key: string, where: string):
   });
 }
 
+/** The Hall shapes: the chance and the weights, and (free Brushes, Stages 11a to 11c) the optional per-tier weights of the octagon, the round Hall and the cavern. */
+function parseShapes(sh: Record<string, unknown>, w: string): DelverShapesTuning {
+  const { octagon, round, cavern, ...rest } = record(sh.weights, `${w}.weights`);
+  const perTier = (raw: unknown, key: string): number[] => {
+    const where = `${w}.weights.${key}`;
+    const list = array(raw, where).map((d, i) => {
+      if (typeof d !== 'number' || !Number.isInteger(d) || d < 0) fail(`${where}[${i}]`, 'a whole number, at least 0', d);
+      return d;
+    });
+    if (list.length === 0) fail(where, 'a non-empty array of weights (one per Run tier)', raw);
+    return list;
+  };
+  return {
+    percent: percent(sh, 'percent', w),
+    weights: {
+      ...weights(rest, `${w}.weights`, ['L', 'T', 'cross', 'ring'] as const),
+      ...(octagon === undefined ? {} : { octagon: perTier(octagon, 'octagon') }),
+      ...(round === undefined ? {} : { round: perTier(round, 'round') }),
+      ...(cavern === undefined ? {} : { cavern: perTier(cavern, 'cavern') }),
+    },
+  };
+}
+
 /** A Hall's pillars: the chance and layout weights, and (free Brushes, Stage 6) the per-tier pillar shapes and cover, each optional. */
 function parsePillars(pl: Record<string, unknown>, w: string): DelverPillarsTuning {
   const base = { percent: percent(pl, 'percent', w), weights: weights(pl.weights, `${w}.weights`, ['colonnade', 'grid'] as const) };
@@ -1125,9 +1158,10 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const { setPieces, drawnRooms } = parseSetPieces(f, w, halfSize, passage, levels.max);
   const prisoners = { percent: tierPercents(record(f.prisoners, `${w}.prisoners`), 'percent', `${w}.prisoners`) };
   const turnPercent = percent(f, 'turnPercent', w);
+  const angled = f.angledPercent === undefined ? {} : { angledPercent: tierPercents(f, 'angledPercent', w) };
   const great = parseGreat(f, w, lattice);
   const sh = record(f.shapes, `${w}.shapes`);
-  const shapes = { percent: percent(sh, 'percent', `${w}.shapes`), weights: weights(sh.weights, `${w}.shapes.weights`, ['L', 'T', 'cross', 'ring'] as const) };
+  const shapes = parseShapes(sh, `${w}.shapes`);
   const pl = record(f.pillars, `${w}.pillars`);
   const pillars = parsePillars(pl, `${w}.pillars`);
 
@@ -1144,6 +1178,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
   };
 }

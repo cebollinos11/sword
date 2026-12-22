@@ -1,3 +1,5 @@
+import { FREE_HALL_SHAPES, type FreeHallShape } from './sim/delver';
+
 /** The URL's query parameters: the search's, then those after the route (`#/editor/sandbox?dev=1`), which win. */
 function query(search: string, hash: string): URLSearchParams {
   const params = new URLSearchParams(search);
@@ -56,7 +58,7 @@ function whole(params: URLSearchParams, name: string, min: number): number | nul
  * or with either missing or bad. With `delverPiece=cross`, `uphill` or `spiral` too (Stage 7f) the Floor is dealt with every Hall rolled for that set
  * piece (`piece`); any other value is left out.
  */
-export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true } | null {
+export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true; hall?: FreeHallShape; passage?: 'angled' } | null {
   if (!devMode(search, hash)) return null;
   const params = query(search, hash);
   const seed = whole(params, 'delverSeed', 0);
@@ -66,7 +68,11 @@ export function devDelverFloor(search: string = location.search, hash: string = 
   // Stage 7g: `delverPiece=room&delverRoom=<name>` deals every Hall where it fits that drawn room (without `delverRoom`, any of them).
   const room = params.get('delverRoom');
   // docs/plans/prisoner.md: `delverPrisoner=1` rolls the Floor for a Prisoner Hall (never the first Floor or a Boss Floor).
-  const prisoner = params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {};
+  // Free Brushes, Stages 11a to 11c: `delverHall=octagon` (or `round`, `cavern`) deals every Hall that may take a shape that one where it fits.
+  const hall = FREE_HALL_SHAPES.find((v) => v === params.get('delverHall'));
+  // Stage 12: `delverPassage=angled` turns every L Passage angled where it fits.
+  const passage = params.get('delverPassage') === 'angled' ? { passage: 'angled' as const } : {};
+  const prisoner = { ...(params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {}), ...(hall ? { hall } : {}), ...passage };
   if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room, ...prisoner } : { seed, floor, piece, ...prisoner };
   return piece === 'cross' || piece === 'uphill' || piece === 'spiral' ? { seed, floor, piece, ...prisoner } : { seed, floor, ...prisoner };
 }

@@ -21,7 +21,8 @@ import { deployWarbands, prisonerWarband, warbandHomes } from './delver/warbands
 import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
-import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
+import { LAVA_KEEP, lavaDry, type FloorPlan, type PassagePiece } from './delver/plan';
+import { onPiece, pullIn } from './delver/geometry';
 import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { inDuel } from './duel';
@@ -393,12 +394,39 @@ function reviveFallen(
 /** Whether a party Fighter (Team 0, one of the first `party` slots: not the Companion, who is never revived) has fallen. */
 const partyFallen = (fighters: readonly FighterState[], party: number): boolean => fighters.some((f, i) => i < party && f.team === 0 && f.death !== undefined);
 
-/** The Hall rect or Passage piece of `plan` that holds (x, z) and the index of its Hall (-1 for a Passage piece), or undefined (a doorway's seam, a solid). Halls first, as the Reveal finds a place. */
-function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect; readonly hall: number } | undefined {
+/** The Hall rect or Passage piece of `plan` that holds (x, z), the index of its Hall (-1 for a Passage piece) and (free Brushes, Stage 12) an angled piece's outline, or undefined (a doorway's seam, a solid). Halls first, as the Reveal finds a place. */
+function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect; readonly hall: number; readonly outline?: PassagePiece['outline'] } | undefined {
   const holds = (r: Rect) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+  // Free Brushes, Stage 12: an angled piece first: its floor may run through the cut corner of a shaped Hall's rect.
+  for (const pass of plan.passages) for (const piece of pass.pieces) if (piece.outline && onPiece(piece, x, z)) return { rect: piece.rect, hall: -1, outline: piece.outline };
   for (const [k, hall] of plan.halls.entries()) for (const r of hall.rects) if (holds(r)) return { rect: r, hall: k };
-  for (const pass of plan.passages) for (const piece of pass.pieces) if (holds(piece.rect)) return { rect: piece.rect, hall: -1 };
+  for (const pass of plan.passages) for (const piece of pass.pieces) if (!piece.outline && holds(piece.rect)) return { rect: piece.rect, hall: -1 };
   return undefined;
+}
+
+/**
+ * Where a Resurrection Stone used at (x, z) may bring a Fighter back: a spot moved into the user's Hall rect or Passage piece, `REVIVE_MARGIN` from its edges; in a Hall with
+ * lava, into the rect of its floor at least `LAVA_KEEP` from the lava (`lavaDry`) nearest the spot (the first on a tie) instead; and in a free Hall (free Brushes, Stage 11a),
+ * whose rect's corners lie outside its Walls, in off its outline too.
+ */
+export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonly x: number; readonly z: number }) => { readonly x: number; readonly z: number } {
+  const placed = placeRect(plan, x, z);
+  const hall = placed && placed.hall >= 0 ? plan.halls[placed.hall]! : undefined;
+  // Not `math.ts`'s clamp: a range narrower than nothing gives its middle.
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const dry = hall?.lava ? lavaDry(hall, LAVA_KEEP) : null;
+  const gap2 = (b: Rect, px: number, pz: number) => (px - Math.min(b.x1, Math.max(b.x0, px))) ** 2 + (pz - Math.min(b.z1, Math.max(b.z0, pz))) ** 2;
+  return (at) => {
+    let r: Rect | undefined = placed?.rect;
+    if (dry && dry.length > 0) {
+      r = dry[0]!;
+      for (const e of dry) if (gap2(e, at.x, at.z) < gap2(r, at.x, at.z)) r = e;
+    }
+    if (!r) return at;
+    const p = { x: clamp(at.x, r.x0 + REVIVE_MARGIN, r.x1 - REVIVE_MARGIN), z: clamp(at.z, r.z0 + REVIVE_MARGIN, r.z1 - REVIVE_MARGIN) };
+    const outline = hall?.outline ?? placed?.outline;
+    return outline ? pullIn(outline, p.x, p.z, REVIVE_MARGIN) : p;
+  };
 }
 
 /**
@@ -436,19 +464,7 @@ export function useConsumables(
     events.push({ type: 'ItemUsed', fighter: i, item: spent.item, effect });
     if (full) next = { ...next, revealed: full };
     if (effect === 'reviveFallen') {
-      const placed = placeRect(plan, f.position.x, f.position.z);
-      // Not `math.ts`'s clamp: a range narrower than nothing gives its middle.
-      const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
-      const dry = placed && placed.hall >= 0 && plan.halls[placed.hall]!.lava ? lavaDry(plan.halls[placed.hall]!, LAVA_KEEP) : null;
-      const gap2 = (b: Rect, x: number, z: number) => (x - Math.min(b.x1, Math.max(b.x0, x))) ** 2 + (z - Math.min(b.z1, Math.max(b.z0, z))) ** 2;
-      const fit = (at: { readonly x: number; readonly z: number }) => {
-        let r: Rect | undefined = placed?.rect;
-        if (dry && dry.length > 0) {
-          r = dry[0]!;
-          for (const e of dry) if (gap2(e, at.x, at.z) < gap2(r, at.x, at.z)) r = e;
-        }
-        return r ? { x: clamp(at.x, r.x0 + REVIVE_MARGIN, r.x1 - REVIVE_MARGIN), z: clamp(at.z, r.z0 + REVIVE_MARGIN, r.z1 - REVIVE_MARGIN) } : at;
-      };
+      const fit = reviveFit(plan, f.position.x, f.position.z);
       duel = reviveFallen(duel, party, t, arena, { x: f.position.x, y: f.y, z: f.position.z }, t.dungeon.revive, STONE_REVIVE, events, fit);
     }
   }

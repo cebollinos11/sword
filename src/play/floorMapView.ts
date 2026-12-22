@@ -10,7 +10,7 @@ import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking,
 import { LAVA_MAP_COLOUR } from '../render/delverLava';
 import { markLabel } from '../render/delverMapMarks';
 import { paintKeyGlyph } from '../render/keyGlyph';
-import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
+import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet } from '../render/parchment';
 import { cursor } from './cursors';
 
 export const FLOOR_MAP_CSS = `
@@ -301,7 +301,7 @@ function soldierLegend(): HTMLElement {
  * A Delver Floor's layout painted as pixel art on parchment (`parchment.ts`), DELVER_MAP_PIXELS square: the unexplored doorways' stubs, the
  * Passages and Halls in ink, a revealed Hall's lava in orange, the special Halls' names (`markLabel`), then the party's arrows, big, the local one red and last.
  */
-function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement {
+export function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement {
   const n = DELVER_MAP_PIXELS;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n;
@@ -310,10 +310,11 @@ function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement
   g.imageSmoothingEnabled = false;
   g.drawImage(paperSheet(n), 0, 0);
   const px = (r: { x0: number; y0: number; x1: number; y1: number }) => ({ x0: r.x0 * n, y0: r.y0 * n, x1: r.x1 * n, y1: r.y1 * n });
+  const shape = (r: DelverMapLayout['rects'][number]) => ({ ...px(r), ...(r.outline === undefined ? {} : { outline: r.outline.map((p) => ({ x: p.x * n, y: p.y * n })) }) });
   paintPlan(
     g,
-    layout.rects.filter((r) => !r.hall).map(px),
-    layout.rects.filter((r) => r.hall).map((r) => ({ ...px(r), ...(r.kind === undefined ? {} : { kind: r.kind }) })),
+    layout.rects.filter((r) => !r.hall).map(shape),
+    layout.rects.filter((r) => r.hall).map((r) => ({ ...shape(r), ...(r.kind === undefined ? {} : { kind: r.kind }) })),
   );
   // The revealed Halls' lava, orange over their floor (inside the Hall's outline).
   g.fillStyle = LAVA_MAP_COLOUR;
@@ -328,7 +329,11 @@ function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvasElement
     g.fillRect(x, y, Math.max(1, Math.round(Math.max(q.x0, q.x1)) - x), Math.max(1, Math.round(Math.max(q.y0, q.y1)) - y));
   }
   // Over the plan, so each opens its Hall's outline.
-  for (const d of layout.doors) paintStub(g, px(d), d.edge);
+  const dot = (p: { readonly x: number; readonly y: number }) => ({ x: p.x * n, y: p.y * n });
+  for (const d of layout.doors) {
+    if (d.slant) paintSlantStub(g, dot(d.slant.from), dot(d.slant.to), d.slant.half * n);
+    else paintStub(g, px(d), d.edge);
+  }
   for (const m of layout.marks) {
     if (m.type === 'key') {
       paintKeyGlyph(g, m.bx * n, m.by * n, 2, m.key);

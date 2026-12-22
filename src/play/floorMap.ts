@@ -19,7 +19,10 @@ export function mapKeyAction(code: string, open: boolean): 'toggle' | 'close' | 
   return code === 'Escape' && open ? 'close' : null;
 }
 
-/** One revealed Hall or Passage on the Delver Floor Map: a rect in 0 to 1 of a square board (y down). `hall` marks a Hall, `kind` its kind. */
+/**
+ * One revealed Hall or Passage on the Delver Floor Map: a rect in 0 to 1 of a square board (y down). `hall` marks a Hall, `kind` its kind.
+ * With `outline` (free Brushes, Stage 10: a polygon Hall) its corners on the board are drawn in place of the rect, which is their bounds.
+ */
 export interface DelverMapRect {
   readonly hall: boolean;
   readonly kind?: string;
@@ -27,6 +30,7 @@ export interface DelverMapRect {
   readonly y0: number;
   readonly x1: number;
   readonly y1: number;
+  readonly outline?: readonly { readonly x: number; readonly y: number }[];
 }
 
 /** A revealed Hall's lava rect (Stage 7d) on the board, in 0 to 1 as `DelverMapRect`: drawn in lava orange over the Hall's floor. */
@@ -46,6 +50,8 @@ export interface DelverMapDoor {
   readonly x1: number;
   readonly y1: number;
   readonly edge: 'top' | 'bottom' | 'left' | 'right';
+  /** A diagonal Passage's (free Brushes, Stage 12): its line on the board and its half width, the rect then its bounds (`DelverDoorStub.slant`). */
+  readonly slant?: { readonly from: { readonly x: number; readonly y: number }; readonly to: { readonly x: number; readonly y: number }; readonly half: number };
 }
 
 /** The board edge a world side lands on: up is +z, +x to the left. */
@@ -79,7 +85,7 @@ export const DELVER_MAP_MIN_SPAN = 40;
 const BOARD_MARGIN = 0.06;
 
 /**
- * The Delver Floor Map (docs/plans/delver.md, Stage 5): only the Halls and Passages `revealed` holds (a Hall as each of its `rects`, so an L or a ring shows its shape and no solid or pillar, and its lava rects, Stage 7d; a Passage as each of its pieces' rects; an unexplored doorway of a revealed Hall as a stub, `delverDoorStubs`), scaled to fit a square board and centred
+ * The Delver Floor Map (docs/plans/delver.md, Stage 5): only the Halls and Passages `revealed` holds (a Hall as each of its `rects`, so an L or a ring shows its shape and no solid or pillar, or as its `outline`, and its lava rects, Stage 7d; a Passage as each of its pieces' rects; an unexplored doorway of a revealed Hall as a stub, `delverDoorStubs`), scaled to fit a square board and centred
  * (`DELVER_MAP_MIN_SPAN` metres at the least), turned as the Battle's minimap is (up is +z, +x to the left: the way the camera looks at the
  * Floor's start, so the map is the world seen from above, not its mirror). With the markers of the revealed Halls (`delverMapMarks`) and an
  * arrow for each living Team 0 Fighter, Fighter `me` marked. Unrevealed space draws nothing. Pure; the Match is never changed.
@@ -91,7 +97,17 @@ export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fi
   const stubs = delverDoorStubs(plan, revealed);
   const bx = (x: number) => boardX(frame, x);
   const by = (z: number) => boardY(frame, z);
-  const rects = seen.map((r): DelverMapRect => ({ hall: r.hall, ...(r.kind === undefined ? {} : { kind: r.kind }), x0: bx(r.rect.x1), y0: by(r.rect.z1), x1: bx(r.rect.x0), y1: by(r.rect.z0) }));
+  const rects = seen.map(
+    (r): DelverMapRect => ({
+      hall: r.hall,
+      ...(r.kind === undefined ? {} : { kind: r.kind }),
+      x0: bx(r.rect.x1),
+      y0: by(r.rect.z1),
+      x1: bx(r.rect.x0),
+      y1: by(r.rect.z0),
+      ...(r.outline === undefined ? {} : { outline: r.outline.map((p) => ({ x: bx(p.x), y: by(p.z) })) }),
+    }),
+  );
   const lava = plan.halls.flatMap((h, i): DelverMapLava[] => {
     if (!isRevealed(revealed, i)) return [];
     // A drawn room with a free lava Brush, or a rolled Hall's free lava (free Brushes, Stage 7): each pool by its shape (`lavaShapesOf`).
@@ -104,7 +120,8 @@ export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fi
       });
     return (h.lava?.rects ?? []).map((r) => ({ x0: bx(r.x1), y0: by(r.z1), x1: bx(r.x0), y1: by(r.z0) }));
   });
-  const doors = stubs.map((d): DelverMapDoor => ({ x0: bx(d.rect.x1), y0: by(d.rect.z1), x1: bx(d.rect.x0), y1: by(d.rect.z0), edge: BOARD_EDGE[d.toward] }));
+  const board = (p: { readonly x: number; readonly z: number }) => ({ x: bx(p.x), y: by(p.z) });
+  const doors = stubs.map((d): DelverMapDoor => ({ x0: bx(d.rect.x1), y0: by(d.rect.z1), x1: bx(d.rect.x0), y1: by(d.rect.z0), edge: BOARD_EDGE[d.toward], ...(d.slant ? { slant: { from: board(d.slant.from), to: board(d.slant.to), half: d.slant.half * frame.scale } } : {}) }));
   const marks = delverMapMarks(plan, revealed, status, me).map((m): DelverMapPlaced => ({ ...m, bx: bx(m.x), by: by(m.z) }));
   const arrows: DelverMapArrow[] = [];
   fighters.forEach((f, i) => {
@@ -116,11 +133,23 @@ export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fi
   return { rects, lava, doors, marks, arrows };
 }
 
-/** The revealed Halls' rects and Passages' pieces' rects. */
-function revealedRects(plan: FloorPlan, revealed: readonly number[]): { rect: FloorPlan['halls'][number]['rect']; hall: boolean; kind?: string }[] {
-  const seen: { rect: FloorPlan['halls'][number]['rect']; hall: boolean; kind?: string }[] = [];
-  plan.halls.forEach((h, i) => isRevealed(revealed, i) && h.rects.forEach((rect) => seen.push({ rect, hall: true, kind: h.kind })));
-  plan.passages.forEach((p, i) => isRevealed(revealed, plan.halls.length + i) && p.pieces.forEach((piece) => seen.push({ rect: piece.rect, hall: false })));
+/** A revealed place to draw: a rect, or (a polygon Hall) its outline with `rect` its bounds. */
+interface Seen {
+  readonly rect: FloorPlan['halls'][number]['rect'];
+  readonly hall: boolean;
+  readonly kind?: string;
+  readonly outline?: FloorPlan['halls'][number]['outline'];
+}
+
+/** The revealed Halls' rects (a polygon Hall's outline, once) and Passages' pieces' rects. */
+function revealedRects(plan: FloorPlan, revealed: readonly number[]): Seen[] {
+  const seen: Seen[] = [];
+  plan.halls.forEach((h, i) => {
+    if (!isRevealed(revealed, i)) return;
+    if (h.outline) seen.push({ rect: h.rect, hall: true, kind: h.kind, outline: h.outline });
+    else for (const rect of h.rects) seen.push({ rect, hall: true, kind: h.kind });
+  });
+  plan.passages.forEach((p, i) => isRevealed(revealed, plan.halls.length + i) && p.pieces.forEach((piece) => seen.push({ rect: piece.rect, hall: false, ...(piece.outline ? { outline: piece.outline } : {}) })));
   return seen;
 }
 

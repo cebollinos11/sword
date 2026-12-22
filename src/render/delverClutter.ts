@@ -20,7 +20,9 @@ import { isFreeRamp, type Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
 import { PASSAGE_STOREY, type DelverHall, type DelverHallKind, type FloorPlan } from '../sim/delver/plan';
+import { insetBy, onPiece, turnsLeft } from '../sim/delver/geometry';
 import { lerp } from '../sim/vec';
+import { angledSides, outlineSides, type WallSide } from './delverTorches';
 import { MeshBuckets } from './meshBuckets';
 import { vary } from './mapProps';
 
@@ -143,8 +145,8 @@ const EPS = 0.04;
 
 const inside = (r: Rect, x: number, z: number, pad = 0): boolean => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad;
 
-/** The four sides of `r`: each the segment from (ax, az) to (bx, bz), with its inward normal. */
-function sides(r: Rect): { ax: number; az: number; bx: number; bz: number; nx: number; nz: number }[] {
+/** The four sides of `r`. */
+function sides(r: Rect): WallSide[] {
   return [
     { ax: r.x0, az: r.z0, bx: r.x1, bz: r.z0, nx: 0, nz: 1 },
     { ax: r.x0, az: r.z1, bx: r.x1, bz: r.z1, nx: 0, nz: -1 },
@@ -182,7 +184,7 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
   const webs: Web[] = [];
   const cracks: Crack[] = [];
   const flames = context.flames ?? [];
-  const pieces = plan.passages.flatMap((p) => p.pieces.map((q) => q.rect));
+  const pieces = plan.passages.flatMap((p) => p.pieces);
   const key = `${plan.seed}:${plan.floor}`;
 
   const heights = (x: number, z: number): number[] => surfacesAt(arena, x, z).map((j) => surfaceHeight(arena, j, x, z));
@@ -229,14 +231,35 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
     const keep = keepOuts(h, hi, plan, context.fireRadius);
     /** Whether a disc `r` across at (x, z) is clear of everything it keeps off. */
     const clear = (x: number, z: number, r: number): boolean =>
-      !pieces.some((p) => inside(p, x, z, DOOR_CLEAR + r)) &&
+      !pieces.some((q) => onPiece(q, x, z, DOOR_CLEAR + r)) &&
       !h.pillars.some((p) => inside(p, x, z, PILLAR_CLEAR + r)) &&
       !keep.rects.some((k) => inside(k.rect, x, z, k.pad + r)) &&
       !keep.discs.some((d) => Math.hypot(d.x - x, d.z - z) < d.r + r);
 
     h.rects.forEach((r, ri) => {
-      const other = (x: number, z: number) => h.rects.some((o) => o !== r && inside(o, x, z)) || pieces.some((p) => inside(p, x, z));
+      const other = (x: number, z: number) => h.rects.some((o) => o !== r && inside(o, x, z)) || pieces.some((q) => onPiece(q, x, z));
+      // A free Hall's corners (free Brushes, Stage 11a): each heap 1.41 m in along the middle of its corner, as a square one's; no doorway comes within a metre of one.
+      const outline = h.outline;
+      outline?.forEach((c, ci) => {
+        const unit = (p: { x: number; z: number }) => ({ x: (p.x - c.x) / Math.hypot(p.x - c.x, p.z - c.z), z: (p.z - c.z) / Math.hypot(p.x - c.x, p.z - c.z) });
+        const a = unit(outline[(ci + 1) % outline.length]!);
+        const b = unit(outline[(ci + outline.length - 1) % outline.length]!);
+        const mid = Math.hypot(a.x + b.x, a.z + b.z);
+        // The corner of a cavern's rock (free Brushes, Stage 11c) is no nook.
+        if (h.shape === 'cavern' && !turnsLeft(outline, ci)) return;
+        const [dx, dz] = [(a.x + b.x) / mid, (a.z + b.z) / mid];
+        const v = (salt: number) => vary(`${key}:${h.id}:${ri}:c${ci}`, salt);
+        const [hx, hz] = [c.x + dx * Math.SQRT2, c.z + dz * Math.SQRT2];
+        // An obtuse corner is a shallower nook than a square one, and a free Hall has more of them: half the chance.
+        if (v(1) < CHANCE.cornerHeap * density * 0.5 && clear(hx, hz, 0.9) && (h.shape !== 'cavern' || insetBy(outline, hx, hz, 0.9))) {
+          const yy = flatFloor(hx, hz, 0.9, below);
+          if (yy !== null) heaps.push({ x: hx, y: yy, z: hz, r: 0.95 + 0.3 * v(2), dx, dz, bones: v(3) < 0.5 ? 1 + Math.floor(v(4) * 2) : 0, skull: v(5) < 0.25, id: `${h.id}:${ri}:c${ci}` });
+        }
+        const y = floorAt(hx, hz, below);
+        if (y !== null && v(6) < CHANCE.cornerWeb * density * 0.5 && !(h.lava?.rects ?? []).some((q) => inside(q, hx, hz, 0.5))) web(cornerWeb({ x: c.x, y: ceilingAt(hx, hz, y, h.top), z: c.z }, a, b, 1.3 + 1.1 * v(7)));
+      });
       // Its corners: where two walls meet (not the seam with another of the Hall's floor rects, nor a doorway).
+      if (!outline)
       [
         [r.x0, r.z0, 1, 1],
         [r.x1, r.z0, -1, 1],
@@ -259,7 +282,7 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
       });
 
       // Along its walls: heaps at their bases, cracks a little out from them, webs along their tops and chains hanging on them.
-      for (const s of sides(r)) {
+      for (const s of outline ? outlineSides(outline) : sides(r)) {
         const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
         const tx = (s.bx - s.ax) / len;
         const tz = (s.bz - s.az) / len;
@@ -326,7 +349,7 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
       const below = q.y0 + 0.5;
       const v0 = (salt: string) => (n: number) => vary(`${key}:${p.id}:${k}:${salt}`, n);
       const roof = (x: number, z: number) => ceilingAt(x, z, q.y0, q.y0 + PASSAGE_STOREY);
-      if (q.corner) {
+      if (q.corner && !q.outline) {
         // Its walls are the two sides it is neither entered nor left by; they meet in the corner away from the legs it joins.
         const walls = (['n', 'e', 's', 'w'] as const).filter((sd) => sd !== q.from && sd !== q.to);
         const cx = walls.includes('e') ? q.rect.x1 : q.rect.x0;
@@ -343,8 +366,8 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
         }
         return;
       }
-      // Along each long wall, clear of its ends (where it opens into a Hall or a corner).
-      const long = sides(q.rect).filter((s) => (q.axis === 'x' ? s.nx === 0 : s.nz === 0));
+      // Along each long wall, clear of its ends (where it opens into a Hall or a corner). An angled piece's run along its line.
+      const long = q.outline ? angledSides(q) : sides(q.rect).filter((s) => (q.axis === 'x' ? s.nx === 0 : s.nz === 0));
       for (const s of long) {
         const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
         const tx = (s.bx - s.ax) / len;
@@ -385,7 +408,8 @@ function keepOuts(h: DelverHall, hi: number, plan: FloorPlan, fireRadius: number
     add(g.ramp);
     for (const d of g.wrap?.decks ?? []) add(d);
     // A ring gallery's corner fills (free Brushes, Stage 8): Deck past the Decks' inner corners, by their bounds.
-    for (const o of g.ring ?? []) add({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
+    // And (Stage 11b) a round Hall's ring gallery's Deck out to its round wall.
+    for (const o of [...(g.ring ?? []), ...(g.rim ?? [])]) add({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
   }
   const f = h.feature;
   if (f) {
