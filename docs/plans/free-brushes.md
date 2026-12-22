@@ -619,6 +619,17 @@ Done 2026-12-22, as designed but for the three changes below. No existing source
 - Done before any Floor has a polygon Hall, so Stage 11a ships with its map.
 - **Done**: the map draws a hand-built Floor of polygon Halls correctly in every reveal state.
 
+#### Design
+Written 2026-12-22, from the code as it stood. All choices here are decided without the user.
+
+- **The plan says the outline.** `DelverHall.outline?`: the Hall's floor seen from above, a convex polygon (corners in order, either way round, inside `rect`, touching all four of its sides). The maps draw it in place of `rects`. Nothing else reads it in this Stage and the planner sets none: Stage 11a does. `rect` and `rects` stay as they are (for an octagon, the bounds), so `reveal.ts` is untouched: the cut corners count as the Hall, and no body can stand there. A Passage's pieces get none (Stage 12's question); a concave cavern's several pieces are Stage 11c's.
+- **`DelverMapRect.outline?`**: its corners on the board, with `x0`..`y1` its bounds, one map rect for the Hall. A Hall without one is drawn as now, one per `rects` entry. The frame (`delverMapFrame`) goes by the Hall's `rect`.
+- **Painted as pixels, not as a path** (`parchment.ts`): a canvas path is smoothed, which the maps never are. A polygon is filled row by row, a pixel inside when its middle is (the same rounding as a rect's edges, so a Passage meets a flat with no seam and a rect given as four corners fills the rect's pixels). Its ink is the pixel to each side of every row and the rows above and below: a 1-pixel line, stepped on a slant. A rect's ink is unchanged (it also inks its four corner pixels; a polygon does not). Ink first for every shape, then the fills, as now.
+- **Doorway stubs, lava, names and arrows are unchanged.** A polygon Hall's doorways are on its flats, which lie on its bounds, so a stub opens its line as a rect's.
+- **`drawDelverMap` is exported** (`floorMapView.ts`), so a hand-built plan can be painted in the browser.
+- **Test Floor** (`src/play/polygonFloor.testdata.ts`): a hand-built plan of a 16-sided Hall, two octagons and a rect Hall joined by straight and turning Passages, with a lava pool, a campfire, a treasure and the Stairs. No Simulation is made from it.
+- **Tests** (`floorMapOutline.test.ts`): every reveal state of the test Floor (all 2^bits of them): the map's rects, outlines, stubs, lava and marks are those of the places revealed, all on the board; painted into a grid of pixels, a revealed Hall's floor is whole, its cut corners are bare, and no floor pixel borders bare paper (a 1-pixel ink line closes it, open only along a stub). Existing Floors lay out as before. Then browser screenshots of both maps in several reveal states.
+
 ### Stage 11a: octagonal Halls from the planner
 - A new Hall shape in `planner/shapes.ts` beside the rect, notched and ring shapes: the octagon, a rect with its four corners cut by whole metres (every corner stays on the metre grid). Its four straight sides keep their lattice doorways, so Passages and the lattice are unchanged. The cut corners are Walls, so the Hall is one convex Enclosure outline.
 - The judge on outlines: a feature, marker, drop spot or post inside the outline, with keep-aways measured to the outline's edges, not its box. The planner's no-overlap test on outlines.
