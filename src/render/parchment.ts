@@ -195,7 +195,7 @@ export function paintStub(g: CanvasRenderingContext2D, r: PixelRect, from: 'top'
 
 /**
  * A diagonal doorway's stub (free Brushes, Stage 12): as `paintStub`, at any angle: from the pixel point `from` (the middle of its end on its Hall) to `to`, `half` pixels
- * each way of that line, its floor between two ink walls, both dithering away from `from`.
+ * each way of that line, its floor between two ink walls, both fading away from `from`.
  */
 export function paintSlantStub(g: CanvasRenderingContext2D, from: { readonly x: number; readonly y: number }, to: { readonly x: number; readonly y: number }, half: number): void {
   const [dx, dy] = [to.x - from.x, to.y - from.y];
@@ -207,9 +207,11 @@ export function paintSlantStub(g: CanvasRenderingContext2D, from: { readonly x: 
       const along = ((px + 0.5 - from.x) * dx + (py + 0.5 - from.y) * dy) / length;
       const across = Math.abs((px + 0.5 - from.x) * dy - (py + 0.5 - from.y) * dx) / length;
       if (along < -0.5 || along > length || across > reach) continue;
-      // The first pixel along is the Hall's outline: always opened, as `paintStub`'s first row.
-      if (along > 0.7 && bayer(px, py) < along / length) continue;
-      g.fillStyle = across > half ? INK : PASSAGE;
+      const wall = across > half;
+      // The first pixel along is the Hall's outline: always opened, as `paintStub`'s first row. A wall on a diagonal meets only a few of the
+      // dither's cells, and could go whole: it is solid for its first half, then dashed.
+      if (wall ? along > length / 2 && Math.floor(along / 2) % 2 === 1 : along > 0.7 && bayer(px, py) < along / length) continue;
+      g.fillStyle = wall ? INK : PASSAGE;
       g.fillRect(px, py, 1, 1);
     }
   }
