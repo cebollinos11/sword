@@ -496,7 +496,7 @@ describe('Peer message validation: the Flail AI memory (docs/plans/flail.md, Sta
   });
 
   it("accepts a spinning Flail AI's memory (its aim and deadline), and refuses malformed ones", () => {
-    const ai = createAiController(tuning, 'Expert');
+    const ai = createAiController(tuning, { ...aiDifficulty(tuning, 'Expert'), cartwheelAttackRate: 0 });
     let m = createMatch(tuning, { bestOf: 1, seed: 1, distance: 2.8, weapons: ['Arming Sword', 'Flail'] });
     for (let t = 0; t < 200 && (ai.save!() as { attackPlan: { spin?: number } | null }).attackPlan?.spin === undefined; t++) m = stepMatch(m, [IDLE_INTENT, ai.intent(m.duel, 1)], tuning);
     const good = JSON.parse(JSON.stringify(ai.save!())) as Record<string, unknown>;
@@ -584,6 +584,17 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
 
   /** A Normal AI on the summit plateau chasing an enemy up on the containers (it takes a jump Link). */
   const summit = () => createInitialState(tuning, 1, [[0, 2, -8], [3, 2.5, -4.1]].map(([x, y, z]) => ({ position: { x: x!, z: z! }, y: y!, facing: 0 })), [], [0, 1], 'summit');
+
+  it('a Cartwheel Attack it is about (wheelPlan), and the Tick it lets the swing go (attackPlan.releaseAt)', () => {
+    const wheeler = { ...sharp, footwork: 0.5, aggression: 0, cartwheelAttackRate: 1 };
+    const good = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.wheelPlan?.releaseAt !== undefined, 400);
+    expect(accepted(good)).not.toBeNull();
+    const plan = good.wheelPlan as Memory;
+    refuses([{ ...good, wheelPlan: { ...plan, side: 0 } }, { ...good, wheelPlan: { ...plan, face: 'x' } }, { ...good, wheelPlan: { ...plan, direction: 'Up' } }, { ...good, wheelPlan: { ...plan, releaseAt: 1.5 } }, { ...good, wheelPlan: omit(plan, 'until') }]);
+    const swinging = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.attackPlan?.releaseAt !== undefined, 400);
+    expect(accepted(swinging)).not.toBeNull();
+    refuses([{ ...swinging, attackPlan: { ...(swinging.attackPlan as Memory), releaseAt: 'now' } }]);
+  });
 
   it('a jump Link it is carrying out (jumpRun)', () => {
     const good = memoryWhen(tuning, summit(), createAiController(tuning, 'Normal'), [scriptedController(wait(1))], 0, (m) => m.jumpRun !== null, 600);
@@ -749,7 +760,7 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
   });
 
   it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 57', () => {
-    expect(PROTOCOL_VERSION).toBe(57);
+    expect(PROTOCOL_VERSION).toBe(58);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

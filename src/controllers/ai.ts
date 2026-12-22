@@ -57,7 +57,8 @@
  *    Attack already on the way (`preempt`), leaps in with a jumping Overhead (Left or Right too, at `leapSides`)
  *    from out of reach, or down off a ledge (`jumpAttackRate`; held for the
  *    shortest hold up to its `jumpNav` whose arc brings it within reach of where
- *    the opponent will be), Chains a second Attack while
+ *    the opponent will be), now and then Cartwheels in past its side and swings in the flight
+ *    (`cartwheelAttackRate`; Skilled and Expert, and a Showoff at every tier), Chains a second Attack while
  *    its opponent is still in reach (`chainRate`), Feints at `feintRate` (and
  *    Feints away from a Block it sees raised against its Wind-up), and now and
  *    then swings from out of range (the mistake). With `whiffCheck` (rolled
@@ -93,8 +94,8 @@
  *  - Against a Throw Wind-up or Release aimed at it, it turns to the thrower and raises a Block, and keeps it
  *    raised while that dagger is still on its way. Its Reaction Time means it raises it after the Wind-up began,
  *    which is what a Block needs to stop a dagger (a Block held from before does not: it lets go and raises it
- *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to. At `cartwheelRate` (rolled once per throw, Skilled and
- *    Expert only) it Cartwheels off its path as it leaves the hand instead, where there is safe, clear ground to its side.
+ *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to. At `cartwheelRate` (rolled once per throw, Skilled,
+ *    Expert and any Showoff) it Cartwheels off its path as it leaves the hand instead, where there is safe, clear ground to its side.
  *  - Whirlwind (`whirlwindRate`, Skilled and Expert only; `whirlwindRead`, answering one). Using it: an Idle,
  *    grounded, drawn AI level with its focus and with a Weapon that can, begins the hold at `whirlwindRate` per Tick when two or
  *    more enemies stand within its reach + WHIRL_NEAR (or its focus does, down or Staggered, or, at `whirlwindAlone`, standing), no ally within its reach +
@@ -186,6 +187,7 @@ import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, waitAtRing } from './ai/footwork';
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
+import { cartwheelAttack, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
 import { answersKick, defend, dodgeThrow } from './ai/defence';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
@@ -442,8 +444,8 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
     case 'Attack':
       return pressOn(ctx, state, self, target, dist, toward, base, m.team);
     case 'Cartwheel':
-      // Its Cartwheels are for getting out of the way: it does not Attack out of them.
-      return base;
+      // One it means to Attack out of: the swing. One off a Throwable's path it flies out.
+      return cartwheelSwing(ctx, state, self, target, dist, base) ?? base;
     case 'Fall':
       // In the air with nothing to swing: keep the line it leapt on.
       return { ...base, move: self.air ? unit({ x: self.air.vx, z: self.air.vz }) : ZERO };
@@ -477,6 +479,10 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const pending = pendingSwing(ctx, self, base);
   if (pending) return pending;
   ctx.memory.attackPlan = null;
+
+  // A Cartwheel Attack it is turning for.
+  const wheel = cartwheelTurn(ctx, state, self, target, base);
+  if (wheel) return wheel;
 
   const kick = kicks(ctx, state, target, dist, toward, m.mates);
   if (kick) return { ...base, kick: true };
@@ -607,6 +613,12 @@ function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Od
     if (leap) return leap;
   }
 
+  // Now and then, Cartwheel in past it and swing in the flight (a Showoff far more).
+  if (!self.air && notBusy && dist > myReach && !turn.wait && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
+    const wheel = cartwheelAttack(ctx, state, self, target, toward, base);
+    if (wheel) return wheel;
+  }
+
   // Disengaging near a jump Link away from its enemy: take it, onto ground the enemy must Jump after it to.
   if (ctx.memory.tactic.mode === 'Disengage' && !self.air && !ctx.memory.jumpRun && ctx.skill.jumpEscapeRate > 0) {
     const escape = escapeLink(ctx, state, self, target);
@@ -710,6 +722,7 @@ function newMemory(): Memory {
     shaken: -1,
     whirlReads: [],
     kickRead: null,
+    wheelPlan: null,
   };
 }
 
@@ -725,8 +738,8 @@ class RuleAi implements AiController {
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
   save(): AiMemory {
-    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead } = this.ctx.memory;
-    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}) };
+    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, wheelPlan } = this.ctx.memory;
+    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
   }
 
   load(saved: unknown): void {
@@ -755,6 +768,7 @@ class RuleAi implements AiController {
     mem.shaken = m.shaken;
     mem.whirlReads = m.whirlReads ?? [];
     mem.kickRead = m.kickRead ?? null;
+    mem.wheelPlan = m.wheelPlan ?? null;
   }
 
   /**
@@ -786,6 +800,7 @@ class RuleAi implements AiController {
     ctx.memory.feintPlan = null;
     ctx.memory.attackPlan = null;
     ctx.memory.throwPlan = null;
+    ctx.memory.wheelPlan = null;
     ctx.memory.focus = null;
     const self = state.fighters[fighter]!;
     const there = Math.hypot(to.x - self.position.x, to.z - self.position.z) <= stop && Math.abs(to.y - self.y) < LEVEL;

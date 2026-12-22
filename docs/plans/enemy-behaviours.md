@@ -68,7 +68,7 @@ The numbers below are starting values, to be tuned in the Editor's Tuning panel.
 
 | Style | What it does | Settings |
 |---|---|---|
-| **Showoff** | Whirlwinds often, even at a lone enemy, and adds flourishes (Feints). It cares less about safety. | `whirlwindRate` ×3, min 0.03; **new** `whirlwindAlone` min 0.5; `feintRate` ×1.5; `caution` ×0.6 |
+| **Showoff** | Whirlwinds often, even at a lone enemy, and adds flourishes (Feints). It cares less about safety. | `whirlwindRate` ×3, min 0.03; **new** `whirlwindAlone` min 0.5; `feintRate` ×1.5; `caution` ×0.6; added later: `cartwheelRate` ×2, min 0.3, and `cartwheelAttackRate` ×6, min 0.5 (it Cartwheels in past its enemy, swinging in the flight, about every other Duel) |
 | **Chambermaster** | Waits for your swing and Chambers it. Starts fewer Attacks itself. | `chamberRate` ×3, min 0.06; `aggression` ×0.6; `preempt` ×1.3; `punish` ×1.3 |
 | **Skirmisher** | Keeps out of reach and throws daggers, whether you stand or walk off. It closes in when it runs out of daggers. | `throwRate` ×4, min 0.04; **new** `throwStanding` min 0.6; **new** `kite` min 0.7; `caution` ×1.5; `pressure` ×0.4 |
 | **Pack Hunter** | Joins the enemy its allies already fight, flanks it and takes turns. It rarely fights alone if it can help it. | `teamwork` ×2, min 0.8; **new** `gangUp` min 0.8 |

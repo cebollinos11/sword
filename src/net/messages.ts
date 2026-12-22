@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`). */
-export const PROTOCOL_VERSION = 57;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`). 58: the AI's Cartwheel Attack (`wheelPlan`). */
+export const PROTOCOL_VERSION = 58;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -1362,6 +1362,14 @@ export function aiMemory(x: unknown, path: string): void {
     tick(read.kicker, v.at(p, 'kicker'));
     v.bool(read.defend, v.at(p, 'defend'));
   });
+  v.optional(o.wheelPlan, at('wheelPlan'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.check(wheel.side === 1 || wheel.side === -1, v.at(p, 'side'), 'a side, 1 or -1', wheel.side);
+    v.number(wheel.face, v.at(p, 'face'));
+    direction(wheel.direction, v.at(p, 'direction'));
+    tick(wheel.until, v.at(p, 'until'));
+    v.optional(wheel.releaseAt, v.at(p, 'releaseAt'), tick);
+  });
   plan('feintPlan', (f, at) => {
     direction(f.from, at('from'));
     direction(f.into, at('into'));
@@ -1370,6 +1378,7 @@ export function aiMemory(x: unknown, path: string): void {
   plan('attackPlan', (a, at) => {
     direction(a.direction, at('direction'));
     v.int(a.holdUntil, at('holdUntil'));
+    v.optional(a.releaseAt, at('releaseAt'), tick);
     v.bool(a.reFeintRolled, at('reFeintRolled'));
     v.bool(a.chainRolled, at('chainRolled'));
     v.nullable(a.chain, at('chain'), direction);

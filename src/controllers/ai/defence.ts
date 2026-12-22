@@ -3,15 +3,16 @@
  * held Wind-up (`breakHold`), Kicks (`answersKick`) and Throwables (`dodgeThrow`: a Block, a sidestep from one only a shield Blocks, or now
  * and then a Cartwheel).
  */
-import { type Action, BACKFLIP_MAX_CROUCH, cartwheelFlightTicks, type DaggerState, type Direction, type FighterState, inDuel, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { type Action, BACKFLIP_MAX_CROUCH, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
-import { CHAMBER_AT, DEG, HOVER_MARGIN, LEVEL, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit, world } from './context';
+import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
+import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
-import { pathIsSafe, safeMove } from './safety';
+import { safeMove } from './safety';
 import { allyInLine, teamRoll } from './team';
 import { startAttack } from './attack';
+import { wheelIsClear } from './cartwheel';
 import { ballBand, readSpin, spinUnder } from './spin';
 import { raiseTicks, shieldOf } from './shield';
 
@@ -209,21 +210,6 @@ const WHEEL_RANGE = 3;
 
 /** It Cartwheels only facing the thrower to within about 45 degrees (the cosine): the Cartwheel goes to its side as it stands. */
 const WHEEL_FACING = 0.7;
-
-/** Whether a Cartwheel along `dir` (a unit vector) keeps it on safe ground, a body's width past its Landing, with nobody in the way. */
-function wheelIsClear(ctx: AiContext, state: SimState, self: FighterState, dir: Vec2): boolean {
-  const { tuning: tn, arena } = world(ctx, state);
-  const wide = 2 * tn.fighter.radius;
-  const length = tn.fall.cartwheelSideSpeed * cartwheelFlightTicks(tn) * TICK_SECONDS + wide;
-  if (!pathIsSafe(arena, tn, self.position, self.y, dir, length)) return false;
-  return !state.fighters.some((o) => {
-    if (o === self || !inDuel(o) || Math.abs(o.y - self.y) >= LEVEL) return false;
-    const dx = o.position.x - self.position.x;
-    const dz = o.position.z - self.position.z;
-    const along = dx * dir.x + dz * dir.z;
-    return along > 0 && along < length && Math.abs(dx * dir.z - dz * dir.x) < wide;
-  });
-}
 
 /**
  * Whether, `dist` from a thrower whose Release it reads `left` Ticks off, it stands in its swing reach, or could walk into it and Release a
