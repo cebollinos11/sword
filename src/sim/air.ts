@@ -4,7 +4,7 @@
  * Tick (`step.ts`) runs a Fighter through these, and `jumpArc` runs a predicted Jump through the very same ones,
  * so a prediction cannot drift from what the Simulation does. Pure functions of Tuning Data and their arguments.
  */
-import { blockedAt, ceilingAbove, groundBelow } from './ground';
+import { blockedAt, ceilingAbove, groundBelow, type Ground } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import type { Airborne, RollSide, Vec2 } from './state';
@@ -99,6 +99,18 @@ export function bumpHead<T extends AirBody>(prev: AirBody, f: T, arena: ArenaGeo
 }
 
 /**
+ * Whether a body falling over Lava or Water (last Tick `prev`) would pass its edge to come over `g`, an Abyss under it: a pool's
+ * sides are solid, though no Wall is drawn there, so nobody drifts out of a pit under the floor around it.
+ */
+function leavesPool(prev: AirBody, g: Ground, arena: ArenaGeometry): boolean {
+  if (!arena.walk[g.surface]!.abyss) return false;
+  const pool = groundBelow(arena, prev.position.x, prev.position.z, prev.y);
+  if (!pool || pool.y <= g.y) return false;
+  const { lava, water } = arena.walk[pool.surface]!;
+  return lava === true || water === true;
+}
+
+/**
  * Put a body that has settled (`rising`; last Tick `prev`) on the ground, or in the air:
  *   - Standing, it follows the Walk Surface under it up a step (`fall.stepUp`) or down one
  *     (`fall.snapDown`), so ramps walk both ways. Where there is no ground within a step, or
@@ -108,12 +120,19 @@ export function bumpHead<T extends AirBody>(prev: AirBody, f: T, arena: ArenaGeo
  *     ledge (kicks, slides and knockback move it before the push, so they still do): where `own` still stands on the ground within a
  *     step, it stays there, and the other body takes the push.
  *   - Airborne, it lands once its feet reach the ground under them; rising, its head stops under a Walk Surface overhead (`bumpHead`).
+ *     Falling over Lava or Water, it stays over it (`leavesPool`).
  */
 export function settleGround<T extends AirBody>(prev: AirBody, rising: T, arena: ArenaGeometry, tuning: TuningData, own: Vec2 = rising.position): T {
   const { stepUp, snapDown } = tuning.fall;
   const f = bumpHead(prev, rising, arena, tuning);
   const reach = Math.max(prev.y, f.y) + stepUp;
-  const under = (p: Vec2) => (blockedAt(arena, p.x, p.z, f.y, tuning) ? null : groundBelow(arena, p.x, p.z, reach));
+  const under = (p: Vec2): Ground | null => {
+    const g = groundBelow(arena, p.x, p.z, reach);
+    // Ground it fell past this Tick catches it, however fast it falls: it is not inside that ground, it lands on it.
+    const feet = g && f.air && g.y <= prev.y ? Math.max(f.y, g.y) : f.y;
+    if (!g || blockedAt(arena, p.x, p.z, feet, tuning)) return null;
+    return f.air && p !== prev.position && leavesPool(prev, g, arena) ? null : g;
+  };
   let position = f.position;
   let g = under(position);
   if (!g) {

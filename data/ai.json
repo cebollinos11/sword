@@ -9,6 +9,7 @@
   "duckMaxPitch": -1,
   "spinThreat": 0.6,
   "sight": 100,
+  "focusSight": 60,
   "difficulties": {
     "Easy": {
       "reactionTime": 0.4,
@@ -145,7 +146,8 @@
       "rollRate": 0.5,
       "shieldFlank": 0.7,
       "cartwheelRate": 0.15,
-      "cartwheelAttackRate": 0.02
+      "cartwheelAttackRate": 0.02,
+      "keepInView": 0.6
     },
     "Expert": {
       "reactionTime": 0.16,
@@ -186,7 +188,8 @@
       "rollRate": 0.9,
       "shieldFlank": 0.9,
       "cartwheelRate": 0.3,
-      "cartwheelAttackRate": 0.04
+      "cartwheelAttackRate": 0.04,
+      "keepInView": 0.9
     }
   },
   "styles": {

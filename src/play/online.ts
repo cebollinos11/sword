@@ -99,6 +99,8 @@ export function playerVsPlayer(session: RollbackSession, names: readonly string[
       if (session.status !== 'Connecting') return null;
       return session.role === 'host' ? 'Waiting for the other players…' : 'Waiting for the host…';
     },
+    setActivity: (activity) => session.setActivity(activity),
+    activityOf: (fighter) => session.activityOf(fighter),
     takeNotice() {
       return notices.shift() ?? null;
     },

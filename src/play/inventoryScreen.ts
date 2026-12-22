@@ -17,6 +17,7 @@
  * Pressing the button starts the forge in the box (`ForgeShow`, `.inv-combine.forging`): the inventory is not drawn again, so the result does not show,
  * until the forge has revealed it; the made item's slot is then `.fresh` for a moment.
  */
+import type { Activity } from '../net';
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
@@ -287,6 +288,15 @@ export class InventoryScreen {
     }
   }
 
+  /** What the player is doing here, as the other Players' name tags tell it (`PlayerTags`); null while the screen is closed. */
+  get activity(): Activity | null {
+    if (!this.isOpen) return null;
+    if (this.forge) return 'Combining';
+    if (this.tabShown === 'upgrades') return 'Upgrades';
+    if (this.press?.ghost) return 'Moving';
+    return this.staged.some((ref) => ref !== null) ? 'Combining' : 'Items';
+  }
+
   /** The tab shown (the items, or the Upgrades); kept while the screen closes and opens again. */
   get tab(): InventoryTab {
     return this.tabShown;
@@ -301,7 +311,7 @@ export class InventoryScreen {
   }
 
   /** Draw the local Player's inventory (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
-  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter'>, delver?: DelverContext): void {
+  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter' | 'kick'>, delver?: DelverContext): void {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
     // The forge holds the inventory as it was until it has shown the result.

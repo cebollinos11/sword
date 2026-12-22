@@ -5,16 +5,18 @@
  */
 import { type Action, BACKFLIP_MAX_CROUCH, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
+import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
-import { CHAMBER_AT, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
+import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
-import { allyInLine, teamRoll } from './team';
+import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll } from './team';
 import { startAttack } from './attack';
 import { wheelIsClear } from './cartwheel';
 import { ballBand, readSpin, spinUnder } from './spin';
 import { raiseTicks, shieldOf } from './shield';
+import { unpinch } from './footwork';
 
 /** Its own Wind-up Releasing at least this many Ticks before an attacker's is clearly ahead (`pressAhead`): it swings on. */
 const PRESS_AHEAD_LEAD = 10;
@@ -68,6 +70,32 @@ export function answersKick(ctx: AiContext, kicker: number): boolean {
   if (ctx.skill.defendRate >= 1) return true;
   if (ctx.memory.kickRead?.kicker !== kicker) ctx.memory.kickRead = { kicker, defend: chance(ctx, ctx.skill.defendRate) };
   return ctx.memory.kickRead.defend;
+}
+
+/**
+ * Whether the enemy Attack of `o`, `flat` (m) away, is meant for it, or its blade could plausibly reach it: aimed at it (`aimedAt`), or
+ * it stands where the blade sweeps, as `allyInLine` reasons about its own (within LINE_MARGIN beyond `o`'s reach, a Thrust's a little
+ * further, and LINE_WIDE of `o`'s facing for a Left or Right, LINE_NARROW for an Overhead or a Thrust; within CROWD, LINE_CLOSE and
+ * LINE_WIDE). It errs toward defending: a Left at the ally beside it sweeps through it too. Part of the human feel, so only with
+ * `humanMistakes` (Easy, Normal and Hard defend against any Attack in reach, as they did): a swing at its ally it lets be, and keeps its turn.
+ */
+export function swingsAt(ctx: AiContext, self: FighterState, o: Sighting, flat: number): boolean {
+  if (ctx.skill.humanMistakes <= 0 || aimedAt(o, self)) return true;
+  if (o.action.kind !== 'Attack') return false;
+  const direction = o.action.direction;
+  if (flat > swingReach(ctx, o) + (direction === 'Thrust' ? THRUST_REACH : 0) + LINE_MARGIN) return false;
+  const sweeps = direction === 'Left' || direction === 'Right';
+  const wide = flat < CROWD ? (sweeps ? LINE_CLOSE : LINE_WIDE) : sweeps ? LINE_WIDE : LINE_NARROW;
+  const off = Math.atan2(self.position.x - o.position.x, self.position.z - o.position.z) - o.facing;
+  return Math.abs(atan2Angle(off)) <= wide;
+}
+
+/**
+ * Whether the enemy Kick of `o` is meant for it (`aimedAt`): a Kick at its ally it does not freeze for. Only with `humanMistakes`
+ * (Easy, Normal and Hard stand still for any Kick in reach, as they did).
+ */
+export function kicksAt(ctx: AiContext, self: FighterState, o: Sighting): boolean {
+  return ctx.skill.humanMistakes <= 0 || aimedAt(o, self);
 }
 
 /**
@@ -307,9 +335,15 @@ export function defend(ctx: AiContext, state: SimState, self: FighterState, atta
       break;
   }
   const guarded = guard(own, base, plan.direction, shield);
-  // Its Block up as it means it: it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
+  // Its Block up as it means it, or its own Attack's recoil off a Block, in a pincer (`keepInView`): it steps out of it, keeping its distance to its target.
+  const pinch = ctx.pinch;
+  const steps = (own.kind === 'Block' && !otherBlock(own, plan.direction, shield)) || (own.kind === 'Stagger' && own.cause === 'Blocked');
+  const out = pinch && steps && !self.air ? unpinch(ctx, state, self, Math.hypot(pinch.target.position.x - self.position.x, pinch.target.position.z - self.position.z), ctx.skill.footwork) : null;
+  if (out) return { ...guarded, move: out };
+  if (own.kind !== 'Block' || otherBlock(own, plan.direction, shield) || self.air) return guarded;
+  // Else it slips across the line under it, the side it circles (`closeFootwork`, BLOCK_SIDESTEP of it).
   const side = circling(ctx) * BLOCK_SIDESTEP * closeStep(ctx, team !== null);
-  if (own.kind !== 'Block' || otherBlock(own, plan.direction, shield) || self.air || side === 0) return guarded;
+  if (side === 0) return guarded;
   const toward = unit({ x: seen.position.x - self.position.x, z: seen.position.z - self.position.z });
   return { ...guarded, move: safeMove(ctx, state, self, blend(toward, 0, side)) };
 }

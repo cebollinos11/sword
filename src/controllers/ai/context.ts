@@ -8,7 +8,7 @@ import { type Action, arenaOf, createRng, type Direction, DIRECTIONS, type Fight
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import { type ArenaGeometry, defaultWeaponName, type Size, type TuningData, weaponByName } from '../../tuning';
-import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickRead, LandingRoll, Observation, OpeningRoll, Route, Sighting, Skill, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
+import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
 import { ZERO } from './constants';
 
 /** `AiMemory` as `RuleAi` keeps it while it plays: what the parts of the AI read and write. */
@@ -49,13 +49,18 @@ export interface AiContext {
   /** The most Ticks late it may notice an Attack (`reactionJitter`): half its Reaction Time, at most JITTER_MAX, or 0 without the knob. */
   readonly jitterTicks: number;
   /**
+   * The most Ticks late it notices an Attack in the edge of its sight (beyond `ai.focusSight`; `sight`): as many as `jitterTicks` would be,
+   * whether it has `reactionJitter` or not; 0 without `humanMistakes` or with no edge.
+   */
+  readonly edgeTicks: number;
+  /**
    * Wary (`AiControllerOptions.wary`): fighting on a Delver Floor, it keeps a Knockdown's Slide from Lava (`edgeKeep`); and it never Kicks an
    * enemy into a mate behind it (`kicks`, `allyBehind`).
    */
   readonly wary: boolean;
   /** This Tick's generator (derived from state each call, never carried between Ticks). */
   rng: RngState;
-  /** Observations of every Fighter, oldest first (only the last reactionTicks + jitterTicks + 1 are kept), and its plans. */
+  /** Observations of every Fighter, oldest first (only the last reactionTicks + the more of jitterTicks and edgeTicks + 1 are kept), and its plans. */
   readonly memory: Memory;
   /** Worked out once from its Tuning Data and difficulty (never memory): its jumping Attacks' holds and longest carry, and the default Weapon's length. */
   holds: readonly number[] | undefined;
@@ -63,6 +68,8 @@ export interface AiContext {
   standardLength: number | undefined;
   /** This Tick's view of its team around its target and the way to it (`decide` sets it; never carried between Ticks). */
   view: { readonly team: TeamView; readonly toward: Vec2 } | null;
+  /** This Tick's pincer, if it is in one and keeps its enemies in view (`pincerOf`; `decide` sets it; never carried between Ticks). */
+  pinch: Pinch | null;
 }
 
 /** An enemy throw is aimed at the AI when the line it faces passes within this distance (m) of it. */

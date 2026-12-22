@@ -33,7 +33,7 @@ How a Fighter is drawn: the bare Skeleton from primitives, or a skinned model (f
 _Avoid_: Skin, character model, avatar
 
 **Voice**:
-How a Fighter sounds when it cries out: one of three Voice Packs (male, female, monster), each a set of recorded lines (calling out on spotting the party, falling, a groan of pain, the cry letting go into a Whirlwind's Spin), played at the Voice's own pitch and volume. It follows the Body the Fighter is drawn as (a Crowd Soldier its Troop's), by Tuning Data `audio.voices`: a goblin, ork, croc or wraith speaks monster, a female, librarian, brawler or vampiress female, every other Body (and the bare Skeleton) male. A pack with no recording of a line borrows the male pack's, at its own pitch. A Fighter says one line at a time. Audio only: never in the Simulation, nor the Tuning Data hash (docs/plans/voices.md).
+How a Fighter sounds when it cries out: one of three Voice Packs (male, female, monster), each a set of recorded lines (calling out on spotting the party, falling, a groan of pain, the cry letting go into a Whirlwind's Spin, winding up a Fuma Shuriken's Throw, taking up an item, a freed Prisoner's words), played at the Voice's own pitch and volume. It follows the Body the Fighter is drawn as (a Crowd Soldier its Troop's), by Tuning Data `audio.voices`: a goblin, ork, croc or wraith speaks monster, a female, librarian, brawler or vampiress female, every other Body (and the bare Skeleton) male. A pack with no recording of a line borrows the male pack's, at its own pitch. A Fighter says one line at a time. Audio only: never in the Simulation, nor the Tuning Data hash (docs/plans/voices.md).
 _Avoid_: Voice set, sound pack, barks
 
 **Footstep**:
@@ -494,7 +494,7 @@ A floor or ramp of an Arena (or a Battle map) that Fighters, and on a Battle map
 _Avoid_: Floor (for the data), navmesh polygon
 
 **Lava**:
-A Walk Surface marked deadly: a Fighter that comes to stand on it dies there (a Death by Lava), whatever its HP. Falling into it is the danger of the chamber's open edges.
+A Walk Surface marked deadly: a Fighter that comes to stand on it dies there (a Death by Lava), whatever its HP. Falling into it is the danger of the chamber's open edges. A pit's sides are solid though no Wall stands there: a body falling over Lava (or Water) never drifts past its edge to an Abyss below.
 _Avoid_: Kill zone, hazard
 
 **Water**:
@@ -502,7 +502,7 @@ A Walk Surface marked deadly like Lava: a Fighter that comes to stand on it drow
 _Avoid_: Sea (for the data), kill zone
 
 **Abyss**:
-A Walk Surface marked deadly like Lava: ground so far below the fight that a Fighter landing on it dies (a Death by Fall), whatever its HP and however it got there, a Jump included. The summit's valley floor and the ground under the train. The AI never paths onto it or Jumps where it could land on it.
+A Walk Surface marked deadly like Lava: ground so far below the fight that a Fighter landing on it dies (a Death by Fall), whatever its HP and however it got there, a Jump included. The summit's valley floor and the ground under the train. The AI never paths onto it or Jumps where it could land on it. A Fighter that falls out of the Arena altogether, `VOID_DEPTH` (5 m) below its lowest Walk Surface, dies too (a Death by Fall): a safety net for gaps in the geometry.
 _Avoid_: Void, kill zone, pit
 
 **Wall**:

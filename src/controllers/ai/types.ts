@@ -162,6 +162,11 @@ export interface Strafe {
   readonly pause: number;
   /** It rolled to hop to reposition (`jumpStep`): the next hop it finds a reason and a safe way for, it takes (once). */
   readonly hop: boolean;
+  /**
+   * Whether it keeps every enemy near it in front of it (`keepInView`): it steps out of a pincer (`pincerOf`, `unpinch`). Rolled the
+   * first time it is in one while circling this side (null until then), so a lone enemy costs no roll.
+   */
+  readonly view: boolean | null;
 }
 
 /**
@@ -339,6 +344,15 @@ export interface Turn {
 }
 
 /** An enemy as the AI sees it this Tick. */
+/**
+ * A pincer it is in (`keepInView`, `pincerOf`): its `target` and the other enemies near it, at least one of them seen wide of the line to
+ * its target. Worked out each Tick, never carried between Ticks.
+ */
+export interface Pinch {
+  readonly target: Sighting;
+  readonly others: readonly Sighting[];
+}
+
 export interface Enemy {
   readonly o: Sighting;
   readonly i: number;

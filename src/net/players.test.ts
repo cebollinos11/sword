@@ -187,6 +187,24 @@ describe('Rollback session: three and four Players', () => {
     for (let i = 1; i <= 3; i++) expect(s.events[i]).toContainEqual({ type: 'Disconnected', reason: 'Closed' });
   });
 
+  it('every peer learns what each Player does on its inventory screen, relayed by the host, until it closes or they leave', () => {
+    const s = star(THREE_VS_ONE, NETS);
+    for (let i = 0; i < 60; i++) frame(s);
+    const all = [s.host, ...s.guests] as RollbackSession[];
+    // Player 2 drives Fighter 4, Player 3 Fighter 3; Fighters 2 and 5 are AIs.
+    s.guests[1]!.setActivity('Moving');
+    s.host.setActivity('Items');
+    for (let i = 0; i < 40; i++) frame(s);
+    for (const p of all) expect([0, 1, 2, 3, 4, 5].map((f) => p.activityOf(f)), `Player ${p.localPlayer}`).toEqual(['Items', null, null, null, 'Moving', null]);
+    s.host.setActivity(null);
+    for (let i = 0; i < 40; i++) frame(s);
+    for (const p of all) expect([p.activityOf(0), p.activityOf(4)]).toEqual([null, 'Moving']);
+    // Gone with the screen open: the AI has the Fighter now.
+    s.guests[1]!.close();
+    for (let i = 0; i < 40; i++) frame(s);
+    for (const p of playing(s)) expect(p.activityOf(4)).toBeNull();
+  });
+
   it('resyncs a diverged guest to the host state; the other guests never desync', () => {
     const s = star(TWO_VS_TWO, NETS, { drift: 2 });
     const TICKS = 600;

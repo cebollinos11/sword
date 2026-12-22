@@ -8,7 +8,7 @@ import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './air';
 import { resolveBodies } from './collision';
-import { deadlyGround, groundBelow } from './ground';
+import { deadlyGround, groundBelow, outOfArena } from './ground';
 import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -547,7 +547,7 @@ function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
  * `intents[i]` drives `state.fighters[i]`; a missing Intent means Idle.
  *
  * Order within a Tick: Actions and movement → Chambers pressed (pending) → Blade Sweeps (a pending Chamber lands where the blades meet) against Hit Zones
- * → damage → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
+ * → damage → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
  * its team still fighting. Once the Duel is over, Intents are ignored and no
  * more hits land (a Match, #14, starts the next Duel).
  */
@@ -620,7 +620,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const daggers = [...flying, ...thrown];
   if (fighting)
     fighters = fighters.map((f) => {
-      const cause = !inDuel(f) || f.air ? null : deadlyGround(arena, f.position.x, f.position.z, f.y);
+      // In the air only the safety net kills: a body that fell out of the Arena, below any ground it could land on.
+      const cause = !inDuel(f) ? null : f.air ? (outOfArena(arena, f.y) ? 'Fall' : null) : deadlyGround(arena, f.position.x, f.position.z, f.y);
       return cause ? { ...f, hp: 0, death: { tick, cause, blow: null } } : f;
     });
   if (fighting) fighters = fighters.map((f, i) => (f.hp > 0 || !inDuel(f) ? f : { ...f, death: felled(events, i, fighters, tick, tuning) }));
