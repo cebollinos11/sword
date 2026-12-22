@@ -12,13 +12,18 @@ export interface LocalInputBinding {
   dispose(): void;
 }
 
+export interface LocalInputOptions {
+  /** Whether mouse movement turns the camera and gestures now (default always): false while a panel with a cursor of its own is open. Keys still count. */
+  readonly mouseLook?: () => boolean;
+}
+
 /**
  * Feeds browser mouse/key events to a Local Controller. Left mouse = attack,
  * right mouse = block, mouse movement = gesture + camera turn (pointer lock is
  * requested on the first click so the mouse never leaves the window), mouse wheel up / down
  * = queue a quick Overhead / Thrust Attack, WASD walk (knocked down, A or D = Recovery Roll), Q = Attack Feint (into the last gesture, or the opposite Direction if that is the swing's), Space = Jump (with S held: Backflip), F = Kick, E = throw a dagger (held: hold it back, let go to throw), C or Left Ctrl = crouch (held), G = held coils a Whirlwind to the side of the last horizontal gesture (sent on every Tick it is held), letting go once armed Spins, sooner cancels. Losing focus lets go of everything.
  */
-export function bindLocalInput(local: LocalController, canvas: HTMLCanvasElement): LocalInputBinding {
+export function bindLocalInput(local: LocalController, canvas: HTMLCanvasElement, { mouseLook = () => true }: LocalInputOptions = {}): LocalInputBinding {
   const binding: LocalInputBinding = { enabled: false, dispose };
   const button = (b: number) => (b === 0 ? 'attack' : b === 2 ? 'block' : null);
 
@@ -49,7 +54,7 @@ export function bindLocalInput(local: LocalController, canvas: HTMLCanvasElement
     if (b) local.buttonUp(b);
   };
   const onMouseMove = (e: MouseEvent) => {
-    if (binding.enabled) local.mouseMove(e.movementX, e.movementY);
+    if (binding.enabled && mouseLook()) local.mouseMove(e.movementX, e.movementY);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!binding.enabled || e.repeat) return;
