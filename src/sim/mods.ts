@@ -3,7 +3,7 @@
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
 import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
-import { PACE_MODS, RELIC_ADDITIONS, RELIC_CHANCES, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
+import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
 import { windUpTuning } from './tempo';
 
@@ -73,10 +73,12 @@ export function foldMods(relics: readonly { readonly effects: RelicEffects }[]):
 }
 
 /**
- * `effects` scaled by a Rarity's multiplier `m` (`dungeon.loot.rarity.multipliers`), a new object with the same keys. A multiplier good above 1 (`f > 1`)
- * becomes `1 + (f - 1) × m`; one good below 1 (`RELIC_GOOD_LOW`, `f < 1`) `1 - (1 - f) × m`; a share (`a > 0`) `a × m`; a count (`RELIC_COUNTS`, `a > 0`)
- * `Math.round(a × m)`, so it stays whole (a half rounds up). A chance (`RELIC_CHANCES`) is scaled as a multiplier good below 1, floored at 0. A downside (a multiplier on the wrong side of 1) and a factor of 1 stay. At `m = 1` the
- * values come back bit-for-bit (`1 + (f - 1) × 1` can differ from `f` in the last bit), so a Common item folds exactly as an unscaled Relic. Pure.
+ * `effects` scaled by a Grade's multiplier `m` (`effectMultiplier`, `m >= 1`), a new object with the same keys. A multiplier good above 1 (`f > 1`)
+ * becomes `1 + (f - 1) × m`; one good below 1 (`RELIC_GOOD_LOW`, `f < 1`, a chance among them) `f^m`, geometric, so it falls toward 0 but never
+ * reaches it however high the Grade (docs/plans/item-grades.md, Stage 2); a share (`a > 0`) `a × m`; a count (`RELIC_COUNTS`, `a > 0`)
+ * `Math.round(a × m)`, so it stays whole (a half rounds up). Then each is held within its `SCALED_LIMITS` (never past the data's own value), or past a `knee` grows only logarithmically. A downside
+ * (a multiplier on the wrong side of 1) and a factor of 1 stay. At `m = 1` the values come back bit-for-bit, so a Grade 1 item folds exactly as an
+ * unscaled Relic. Pure.
  */
 export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
   if (m === 1) return { ...effects };
@@ -84,12 +86,20 @@ export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
   for (const key of RELIC_EFFECTS) {
     const v = effects[key];
     if (v === undefined) continue;
+    let s: number;
     if ((RELIC_MULTIPLIERS as readonly string[]).includes(key)) {
       const low = (RELIC_GOOD_LOW as readonly string[]).includes(key);
-      scaled[key] = low ? (v < 1 ? 1 - (1 - v) * m : v) : v > 1 ? 1 + (v - 1) * m : v;
-      if ((RELIC_CHANCES as readonly string[]).includes(key)) scaled[key] = Math.max(0, scaled[key]!);
-    } else if ((RELIC_COUNTS as readonly string[]).includes(key)) scaled[key] = v > 0 ? Math.round(v * m) : v;
-    else scaled[key] = v > 0 ? v * m : v;
+      s = low ? (v < 1 ? v ** m : v) : v > 1 ? 1 + (v - 1) * m : v;
+    } else if ((RELIC_COUNTS as readonly string[]).includes(key)) s = v > 0 ? Math.round(v * m) : v;
+    else s = v > 0 ? v * m : v;
+    const limit = SCALED_LIMITS[key];
+    if (limit?.knee !== undefined) {
+      const knee = Math.max(v, limit.knee);
+      if (s > knee) s = knee + Math.log1p(s - knee);
+    }
+    if (limit?.max !== undefined) s = Math.min(s, Math.max(v, limit.max));
+    if (limit?.min !== undefined) s = Math.max(s, Math.min(v, limit.min));
+    scaled[key] = s;
   }
   return scaled;
 }

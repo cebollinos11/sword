@@ -24,10 +24,9 @@ import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
 import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
-import { runPick } from './runPick';
 import { inDuel } from './duel';
 import { stairsCounters, stairsTicksNeeded, presentPlayers, runPlayers, standsWithin, ZONE_HEIGHT } from './party';
-import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, isEnchant, itemKind, spendConsumable, startingInventory, upgradeRank, useCombine, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
+import { canChangeInventory, canUseConsumable, consumableOf, holdInventory, spendConsumable, startingInventory, upgradeRank, useCombine, useInventory, withStartingRelics, wieldedWeapon, xpSpent } from './inventory';
 import type { Intent } from './intent';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
 import { daggerCapacity, NO_MODS, setMods } from './mods';
@@ -814,9 +813,6 @@ function openCage(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   events.push({ type: 'PrisonerFreed', fighter: slot, troop, at });
 }
 
-/** `runPick` salt of a combine's roll (plus the Fighter's index): above every other pick's. */
-const COMBINE_SALT = 1000;
-
 /** The party's items: the Inventory's wields, moves, drops and destroys, the combines, the Upgrades bought, the Consumables used, then the pickups taken. */
 function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
   const { intents, tuning, config, events } = s;
@@ -835,18 +831,24 @@ function useItems(s: DelverStep, { plan, t, arena }: ExploredFloor): void {
       return used.fighter;
     }),
   };
-  // The combines: two identical Items become one a Rarity higher, or both are lost by `combineFail`, rolled from the Run seed, Floor, Tick and Fighter;
-  // a Weapon and a Relic enchant the Weapon, or both are lost by `enchantFail` (docs/plans/delver.md, "Enchanting Weapons").
-  const { combineFail, enchantFail } = t.dungeon.loot.rarity;
+  // The combines: two Items of the same name become one at the higher Grade + 1, a Weapon and a Relic enchant the Weapon or raise its socket; or, the
+  // Player having missed a hammer strike (`missed`, judged on its own screen; docs/plans/item-grades.md, "Hammer strikes"), what was staked is lost.
+  // Nothing is drawn.
   s.duel = {
     ...s.duel,
     fighters: s.duel.fighters.map((f, i) => {
       const combine = intents[i]?.combine;
       if (!f.inventory || !combine) return f;
-      const fail = isEnchant(f.inventory, combine, (name) => itemKind(t, name)) ? enchantFail : combineFail;
-      const failed = runPick(runSeed(config.arena), s.next.floor, s.tick, COMBINE_SALT + i, 100) < fail;
-      const used = useCombine(f, combine, t, failed);
-      if (used.combined) events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at: { x: f.position.x, y: f.y, z: f.position.z } });
+      const used = useCombine(f, combine, t);
+      if (!used.combined) return used.fighter;
+      const at = { x: f.position.x, y: f.y, z: f.position.z };
+      events.push({ type: 'ItemCombined', fighter: i, ...used.combined, at });
+      // Relics a two-Weapon combine could not fit in the Weapon or the bag: shared pickups at the Fighter's feet, as for a drop, in order.
+      for (const item of used.combined.dropped ?? []) {
+        const drop = { fighter: i, kind: 'relic' as const, item, at };
+        s.next = placeDrop(s.next, drop);
+        events.push({ type: 'ItemDropped', ...drop });
+      }
       return used.fighter;
     }),
   };

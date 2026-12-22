@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RELIC_EFFECTS, RELIC_MULTIPLIERS, type RelicEffect } from '../tuning';
+import { effectMultiplier, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, type RelicEffect } from '../tuning';
 import { foldMods, NO_MODS, scaleEffects } from './mods';
 
 const fold = (...effects: Partial<Record<RelicEffect, number>>[]) => foldMods(effects.map((e) => ({ effects: e })));
@@ -45,11 +45,11 @@ describe('scaleEffects', () => {
   const cases: readonly [RelicEffect, number, number, number][] = [
     ['damage', 1.1, 1.15, 1.2],
     ['heavyDamage', 1.3, 1.45, 1.6],
-    ['damageTaken', 0.9, 0.85, 0.8],
-    ['blockImpactTaken', 0.7, 0.55, 0.4],
-    ['knockdownTaken', 0.5, 0.25, 0],
+    ['damageTaken', 0.9, 0.9 ** 1.5, 0.81],
+    ['blockImpactTaken', 0.7, 0.7 ** 1.5, 0.49],
+    ['knockdownTaken', 0.5, 0.5 ** 1.5, 0.25],
     ['walkSpeed', 1.2, 1.3, 1.4],
-    ['windUp', 0.8, 0.7, 0.6],
+    ['windUp', 0.8, 0.8 ** 1.5, 0.64],
     ['daggerDamage', 1.4, 1.6, 1.8],
     ['kickDamage', 1.5, 1.75, 2],
     ['kickPush', 2, 2.5, 3],
@@ -77,9 +77,56 @@ describe('scaleEffects', () => {
     }
   });
 
-  it('floors a chance at 0 (Buckler Rim at a high enough multiplier is never knocked down)', () => {
-    expect(scaleEffects({ knockdownTaken: 0.5 }, 3).knockdownTaken).toBe(0);
-    expect(scaleEffects({ knockdownTaken: 0.4 }, 2).knockdownTaken).toBe(0);
+  it('scales a good-below-1 effect geometrically, so no Grade takes it to 0 or below (Buckler Rim never makes its holder immune)', () => {
+    expect(scaleEffects({ knockdownTaken: 0.5 }, 3).knockdownTaken).toBe(0.125);
+    expect(scaleEffects({ knockdownTaken: 0.4 }, 2).knockdownTaken).toBeCloseTo(0.16, 12);
+  });
+
+  it('at high Grades (to Grade 50, m = 25.5): never takes a good-below-1 effect to 0 or below, every effect monotonic, and each within its limit', () => {
+    const data = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.85, blockImpactTaken: 0.75, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.92, maxHp: 0.2, daggers: 1, healOnKill: 10, healOnClear: 0.15, poise: 2 };
+    const m = (g: number) => effectMultiplier({ effectStep: 0.5 }, g);
+    let before = scaleEffects(data, 1);
+    for (let g = 2; g <= 50; g++) {
+      const now = scaleEffects(data, m(g));
+      for (const key of RELIC_GOOD_LOW) {
+        expect(now[key]!).toBeGreaterThan(0);
+        expect(now[key]!).toBeLessThanOrEqual(before[key]!);
+      }
+      for (const key of RELIC_EFFECTS.filter((k) => !(RELIC_GOOD_LOW as readonly string[]).includes(k))) expect(now[key]!).toBeGreaterThanOrEqual(before[key]!);
+      for (const [key, limit] of Object.entries(SCALED_LIMITS) as [RelicEffect, { min?: number; max?: number }][]) {
+        if (limit.max !== undefined) expect(now[key]!).toBeLessThanOrEqual(limit.max);
+        if (limit.min !== undefined) expect(now[key]!).toBeGreaterThanOrEqual(limit.min);
+      }
+      before = now;
+    }
+    expect(before).toMatchObject({ damageTaken: 0.85 ** 25.5, windUp: 0.5, healOnClear: 1, daggers: 10, poise: 10, walkSpeed: 2, healOnKill: 255 });
+    expect(before.kickPush).toBeCloseTo(3 + Math.log1p(26.5 - 3), 12);
+    expect(before.damage).toBeCloseTo(1 + 0.1 * 25.5, 12);
+    // Grades 1 to 3 of the data are inside every limit: the limits change nothing there.
+    expect(scaleEffects(data, m(3))).toMatchObject({ windUp: 0.92 ** 2, healOnClear: 0.3, daggers: 2, poise: 4, kickPush: 3 });
+    // A value already past its limit in the data is never moved toward it.
+    expect(scaleEffects({ windUp: 0.4, daggers: 12 }, 3)).toEqual({ windUp: 0.4, daggers: 12 });
+  });
+
+  it('grows kickPush ever more slowly past its knee (3): the same to Grade 3, then logarithmic, strictly rising and finite to Grade 999', () => {
+    const m = (g: number) => effectMultiplier({ effectStep: 0.5 }, g);
+    const boots = (g: number) => scaleEffects({ kickDamage: 1.5, kickPush: 2 }, m(g)).kickPush!;
+    expect([1, 2, 3].map(boots)).toEqual([2, 2.5, 3]);
+    expect(boots(5)).toBeCloseTo(3 + Math.log(2), 12);
+    expect(boots(20)).toBeCloseTo(3 + Math.log(9.5), 12);
+    let before = boots(1);
+    for (let g = 2; g <= 999; g++) {
+      const now = boots(g);
+      expect(Number.isFinite(now), `Grade ${g}`).toBe(true);
+      expect(now, `Grade ${g}`).toBeGreaterThan(before);
+      before = now;
+    }
+    expect(before).toBeLessThan(10);
+    // Its kickDamage is no part of it: it keeps growing linearly.
+    expect(scaleEffects({ kickDamage: 1.5, kickPush: 2 }, m(999)).kickDamage).toBeCloseTo(1 + 0.5 * m(999), 9);
+    // A value already past the knee in the data is the knee: it grows from there, never back toward 3.
+    expect(scaleEffects({ kickPush: 5 }, 2).kickPush).toBeCloseTo(5 + Math.log1p(4), 12);
+    expect(Number.isNaN(scaleEffects({ kickPush: 2 }, 1e9).kickPush)).toBe(false);
   });
 
   it('keeps a factor of exactly 1', () => {

@@ -132,7 +132,7 @@ describe('a blade Hit', () => {
   });
 
   it('a Rare Longsword\'s inventory Mods make its Hit 1.3225 times the unmodded Hit', () => {
-    const inventory = { ...startingInventory('Longsword'), weapons: [{ name: 'Longsword', rarity: 'Rare' as const }] };
+    const inventory = { ...startingInventory('Longsword'), weapons: [{ name: 'Longsword', grade: 2 }] };
     const m = inventoryMods(tuning, inventory);
     const plain = run({}, {}, 'Longsword', 'Overhead', 1.2);
     const rare = run(m, {}, 'Longsword', 'Overhead', 1.2);

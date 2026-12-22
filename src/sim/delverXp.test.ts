@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, parseTuningData, parseUpgrades, type TuningData } from '../tuning';
+import { destroyXp, loadTuningData, parseTuningData, parseUpgrades, type TuningData } from '../tuning';
 import { flatFloors } from './delver/flat.testdata';
 import { buyRefusal, floorDuel, killXp, type KillTick } from './delverRun';
 import { floorOf } from './delver/world';
@@ -19,14 +19,17 @@ const ARENA = 'gen:greybox:4242';
 
 describe('XP Tuning Data (data/upgrades.json)', () => {
   it('loads the repo file, and parsing its own output gives it back', () => {
-    expect(shipped.upgrades.xp).toEqual({ kill: { Plain: 10, Elite: 25, Boss: 100 }, tier: [1, 2, 3], destroy: { Common: 8, Rare: 16, Legendary: 32 } });
+    expect(shipped.upgrades.xp).toEqual({ kill: { Plain: 10, Elite: 25, Boss: 100 }, tier: [1, 2, 3], destroy: [8, 16, 32] });
     expect(parseUpgrades(shipped.upgrades, shipped.delver.tiers)).toEqual(shipped.upgrades);
   });
 
   it('refuses a bad kill value, a tier list of the wrong length, a bad tier factor and a bad destroy value', () => {
-    const xp = (patch: object) => ({ xp: { kill: { Plain: 10, Elite: 25, Boss: 150 }, tier: [1, 2, 3], destroy: { Common: 1, Rare: 2, Legendary: 3 }, ...patch }, upgrades: [] });
-    expect(() => parseUpgrades(xp({ destroy: { Common: 1, Rare: 2 } }), 3)).toThrow(/xp\.destroy\.Legendary/);
-    expect(() => parseUpgrades(xp({ destroy: { Common: -1, Rare: 2, Legendary: 3 } }), 3)).toThrow(/xp\.destroy\.Common/);
+    const xp = (patch: object) => ({ xp: { kill: { Plain: 10, Elite: 25, Boss: 150 }, tier: [1, 2, 3], destroy: [1, 2, 3], ...patch }, upgrades: [] });
+    expect(() => parseUpgrades(xp({ destroy: [] }), 3)).toThrow(/xp\.destroy must have at least one value/);
+    // Any length: Grades are unbounded, and the last value is reused past the table (`destroyXp`).
+    expect(parseUpgrades(xp({ destroy: [1, 2] }), 3).xp.destroy).toEqual([1, 2]);
+    expect([1, 2, 3, 4, 50].map((g) => destroyXp({ destroy: [8, 16, 32] }, g))).toEqual([8, 16, 32, 32, 32]);
+    expect(() => parseUpgrades(xp({ destroy: [-1, 2, 3] }), 3)).toThrow(/xp\.destroy\[0\]/);
     expect(() => parseUpgrades(xp({ kill: { Plain: 10, Elite: 25 } }), 3)).toThrow(/xp\.kill\.Boss/);
     expect(() => parseUpgrades(xp({ kill: { Plain: -1, Elite: 25, Boss: 1 } }), 3)).toThrow(/xp\.kill\.Plain/);
     expect(() => parseUpgrades(xp({ kill: { Plain: 1.5, Elite: 25, Boss: 1 } }), 3)).toThrow(/xp\.kill\.Plain/);
@@ -216,9 +219,9 @@ describe("an Upgrade's fold (upgradeEffects, slotSizes, inventoryMods)", () => {
   });
 
   it('folds an inventory with no Upgrades (or every rank 0) bit-for-bit as before them, and an Upgrade last', () => {
-    const inv: Inventory = { ...withStartingRelics(startingInventory('Arming Sword'), [shipped.relics[0]!.name, shipped.relics[1]!.name], shipped), weapons: [{ name: 'Arming Sword', rarity: 'Rare' }] };
-    const { multipliers, weaponDamage } = shipped.dungeon.loot.rarity;
-    const before = foldMods([...inv.relics.map((item) => ({ effects: shipped.relics.find((r) => r.name === item!.name)!.effects })), { effects: scaleEffects(shipped.weapons['Arming Sword']!.loot?.effects ?? {}, multipliers.Rare) }, { effects: { damage: weaponDamage.Rare } }]);
+    const inv: Inventory = { ...withStartingRelics(startingInventory('Arming Sword'), [shipped.relics[0]!.name, shipped.relics[1]!.name], shipped), weapons: [{ name: 'Arming Sword', grade: 2 }] };
+    const { effectStep, damageStep } = shipped.dungeon.loot.grade;
+    const before = foldMods([...inv.relics.map((item) => ({ effects: shipped.relics.find((r) => r.name === item!.name)!.effects })), { effects: scaleEffects(shipped.weapons['Arming Sword']!.loot?.effects ?? {}, 1 + effectStep) }, { effects: { damage: 1 + damageStep } }]);
     expect(inventoryMods(shipped, inv)).toEqual(before);
     expect(hashValue(inventoryMods(shipped, { ...inv, upgrades: names.map(() => 0) }))).toBe(hashValue(before));
     const strong = inventoryMods(shipped, { ...inv, upgrades: names.map((n) => (n === 'Strength' ? 2 : 0)) });
@@ -329,7 +332,7 @@ describe('buying an Upgrade at a fire', { timeout: 60_000 }, () => {
     const { relics: r, bag } = tuning.dungeon.inventory;
     const names = Array.from({ length: r + bag }, (_, k) => tuning.relics[k % tuning.relics.length]!.name);
     const full = withStartingRelics(startingInventory('Arming Sword'), names, tuning);
-    const more = { kind: 'relic', item: { name: names[0]!, rarity: 'Common' } } as const;
+    const more = { kind: 'relic', item: { name: names[0]!, grade: 1 } } as const;
     expect(addItem(full, more, slotSizes(tuning, full))).toBeNull();
     const packed = { ...full, upgrades: tuning.upgrades.upgrades.map((u) => (u.name === 'Pack Slot' ? 1 : 0)) };
     expect(addItem(packed, more, slotSizes(tuning, packed))?.bag).toHaveLength(bag + 1);

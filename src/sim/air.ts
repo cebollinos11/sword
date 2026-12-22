@@ -4,7 +4,7 @@
  * Tick (`step.ts`) runs a Fighter through these, and `jumpArc` runs a predicted Jump through the very same ones,
  * so a prediction cannot drift from what the Simulation does. Pure functions of Tuning Data and their arguments.
  */
-import { blockedAt, ceilingAbove, groundBelow, type Ground } from './ground';
+import { blockedAt, ceilingAbove, groundBelow, sweepOutOfWalls, type Ground } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import type { Airborne, RollSide, Vec2 } from './state';
@@ -136,8 +136,10 @@ export function settleGround<T extends AirBody>(prev: AirBody, rising: T, arena:
   let position = f.position;
   let g = under(position);
   if (!g) {
-    // Nothing to stand on within a step: blocked, so slide along whichever axis still has ground.
-    const tries: Vec2[] = [{ x: position.x, z: prev.position.z }, { x: prev.position.x, z: position.z }, prev.position];
+    // Nothing to stand on within a step: blocked, so slide along whichever axis still has ground, each way stopped at the first Wall
+    // on it from where it stood (a long push's axis could otherwise reach past a Wall: ADR 0035).
+    const along = (p: Vec2): Vec2 => sweepOutOfWalls(prev.position, prev.y, p, f.y, arena, tuning);
+    const tries: Vec2[] = [along({ x: position.x, z: prev.position.z }), along({ x: prev.position.x, z: position.z }), prev.position];
     for (const p of tries) {
       g = under(p);
       if (g) {

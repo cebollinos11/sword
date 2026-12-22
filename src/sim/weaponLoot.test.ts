@@ -1,14 +1,14 @@
 /**
- * A Run's Weapon loot (docs/plans/loot-rarity.md): every Weapon of the roster can drop, each at a rolled Rarity.
+ * A Run's Weapon loot (docs/plans/loot-rarity.md): every Weapon of the roster can drop, each at a rolled Grade.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, RARITIES, type TuningData } from '../tuning';
+import { loadTuningData, type TuningData } from '../tuning';
 import { pickItemAt } from './pickups';
 
 const tuning = loadTuningData();
 
 describe("a Run's Weapon loot", () => {
-  it('drops every Weapon of the roster, the Flail, the Quarterstaff and the Dagger too, and each a Rarity', () => {
+  it('drops every Weapon of the roster, the Flail, the Quarterstaff and the Dagger too, and each a Grade', () => {
     const weaponsOnly: TuningData = { ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, weights: { Relic: 0, Weapon: 1, Consumable: 0, Throwable: 0 } } } };
     const names = new Set<string>();
     for (let seed = 1; seed <= 4; seed++)
@@ -16,7 +16,7 @@ describe("a Run's Weapon loot", () => {
         for (let slot = 0; slot < 64; slot++) {
           const drop = pickItemAt(weaponsOnly, seed, floor, slot, [], { tier: 1, rank: 'Fight' });
           expect(drop.kind).toBe('weapon');
-          expect(RARITIES).toContain(drop.item.rarity);
+          expect([1, 2, 3]).toContain(drop.item.grade);
           names.add(drop.item.name);
         }
     const roster = Object.keys(tuning.weapons);
@@ -36,7 +36,7 @@ describe('enchanted Weapon loot (docs/plans/delver.md, "Enchanting Weapons")', (
   };
 
   it('never on the first tier, about its row\'s percent deeper, twice that from a Boss or a pedestal', () => {
-    const [t1, t2, t3] = tuning.dungeon.loot.rarity.enchanted as [number, number, number];
+    const [t1, t2, t3] = tuning.dungeon.loot.grade.enchanted as [number, number, number];
     expect(enchantedShare({ tier: 1, rank: 'Fight' }).share).toBe(t1 / 100);
     expect(enchantedShare({ tier: 2, rank: 'Fight' }).share).toBeCloseTo(t2 / 100, 1);
     expect(enchantedShare({ tier: 3, rank: 'Fight' }).share).toBeCloseTo(t3 / 100, 1);
@@ -44,19 +44,19 @@ describe('enchanted Weapon loot (docs/plans/delver.md, "Enchanting Weapons")', (
     expect(enchantedShare({ tier: 2, rank: 'Pedestal' }).share).toBeCloseTo((2 * t2) / 100, 1);
   });
 
-  it('one Relic each, a real one at a Rarity, the same on every peer', () => {
+  it('one Relic each, a real one at a Grade, the same on every peer', () => {
     const { enchants } = enchantedShare({ tier: 3, rank: 'Boss' });
     expect(enchants.length).toBeGreaterThan(0);
     for (const e of enchants) {
       expect(e).toHaveLength(1);
       expect(tuning.relics.map((r) => r.name)).toContain(e[0]!.name);
-      expect(RARITIES).toContain(e[0]!.rarity);
+      expect([1, 2, 3]).toContain(e[0]!.grade);
     }
     expect(enchantedShare({ tier: 3, rank: 'Boss' })).toEqual(enchantedShare({ tier: 3, rank: 'Boss' }));
   });
 
   it('none when the table is empty', () => {
-    const none: TuningData = { ...weaponsOnly, dungeon: { ...weaponsOnly.dungeon, loot: { ...weaponsOnly.dungeon.loot, rarity: { ...weaponsOnly.dungeon.loot.rarity, enchanted: [] } } } };
+    const none: TuningData = { ...weaponsOnly, dungeon: { ...weaponsOnly.dungeon, loot: { ...weaponsOnly.dungeon.loot, grade: { ...weaponsOnly.dungeon.loot.grade, enchanted: [] } } } };
     for (let slot = 0; slot < 200; slot++) expect(pickItemAt(none, 3, 2, slot, [], { tier: 3, rank: 'Boss' }).item.enchants).toBeUndefined();
   });
 });

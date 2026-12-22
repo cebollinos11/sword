@@ -8,7 +8,7 @@ import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './air';
 import { resolveBodies } from './collision';
-import { deadlyGround, groundBelow, outOfArena } from './ground';
+import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls } from './ground';
 import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -414,7 +414,8 @@ function land(prev: FighterState, f: FighterState, index: number, fighting: bool
 }
 
 /**
- * Living Fighter capsules push each other apart and stay inside the Arena (the fallen lie where they fell), a knocked-down body
+ * Each Fighter's own move this Tick stops at the first Wall on its way (`sweepOutOfWalls`: no push carries it through one), then
+ * living Fighter capsules push each other apart and stay inside the Arena (the fallen lie where they fell), a knocked-down body
  * is propped up by any Wall behind it, the Gait
  * steps the feet after the bodies' final moves (ADR 0003), then each Skeleton
  * is solved at its final position. Motion is simulation: the Skeleton is
@@ -429,13 +430,20 @@ function settleBodies(
   emit: (e: SimEvent) => void,
 ): FighterState[] {
   const living = fighters.flatMap((f, i) => (inDuel(f) ? [i] : []));
+  // Where each moved itself this Tick (its walk, Slide or flight), stopped at the first Wall on the way however far it went (ADR 0035).
+  const swept = fighters.map((f, i) => {
+    const was = before[i]!;
+    if (!inDuel(f) || was.hitStop) return f;
+    const position = sweepOutOfWalls(was.position, was.y, f.position, f.y, arena, sizedTuning(tuning, f.size));
+    return position === f.position ? f : { ...f, position };
+  });
   const resolved = resolveBodies(
-    living.map((i) => fighters[i]!),
+    living.map((i) => swept[i]!),
     arena,
     tuning,
   );
   const positions = new Map(living.map((i, k) => [i, resolved[k]!]));
-  return fighters.map((f, i) => {
+  return swept.map((f, i) => {
     // A Fighter frozen by Hit-stop holds where it is: pushed by no one, its Gait and pose as they were.
     if (!inDuel(f) || before[i]!.hitStop) return f;
     const own = fighterTuning(tuning, f);

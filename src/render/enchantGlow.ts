@@ -1,5 +1,5 @@
 /**
- * How an enchanted Weapon looks in a Fighter's hand (docs/plans/delver.md, "Enchanting Weapons"): on top of its Rarity tint, a violet glow in its steel and
+ * How an enchanted Weapon looks in a Fighter's hand (docs/plans/delver.md, "Enchanting Weapons"): on top of its Grade tint, a violet glow in its steel and
  * motes of light shed from the blade, more and bigger with each enchantment, each enchantment's in its own style (`MoteStyle`), more of them as it swings. Render only, read from the simulated inventory, so every peer
  * sees it. Cheap: one `THREE.Points` and one trail draw per Fighter, their buffers written in place, nothing allocated a frame.
  */
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { FighterState, Item, Vec3 } from '../sim';
 import { RELIC_GOOD_LOW, RELIC_MULTIPLIERS, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
 
-/** The enchantments' colour: a cold violet, apart from both Rarity colours. */
+/** The enchantments' colour: a cold violet, apart from the Grade colours. */
 export const ENCHANT_COLOUR = 0xb070ff;
 
 /** The motes' colour: ENCHANT_COLOUR lightened, so they read as light against a dark Floor. */
@@ -16,8 +16,20 @@ const MOTE_COLOUR = 0xd9b8ff;
 /** How far each enchantment moves the steel's emissive toward ENCHANT_COLOUR (three: 0.75 of the way). */
 const TINT_PER_ENCHANT = 0.25;
 
-/** The most enchantments drawn apart (a Legendary's cap): more look as this many. */
+/**
+ * The most enchantments the look's tiers tell apart (the engraving, the spiral's strands, the trail and flare, the glint, the motes' size): more look as
+ * this many there. Only the motes shed go on growing with more (`MAX_MOTE_ENCHANTS`).
+ */
 export const MAX_DRAWN_ENCHANTS = 3;
+
+/**
+ * The most enchantments that each add to the motes shed (docs/plans/item-grades.md, "Visuals"): a Weapon holding more sheds as many as this many would,
+ * in all their styles in turn, so a high Grade's many sockets never cost more than twice a three-socket Weapon's motes.
+ */
+export const MAX_MOTE_ENCHANTS = 6;
+
+/** How many of `count` enchantments add to the motes shed: all of them, up to MAX_MOTE_ENCHANTS. */
+export const moteEnchants = (count: number): number => Math.min(MAX_MOTE_ENCHANTS, Math.max(0, Math.floor(count)));
 
 /** Motes round the blade per enchantment. */
 export const MOTES_PER_ENCHANT = 10;
@@ -30,10 +42,10 @@ const MOTE_SIZE_STEP = 0.06;
 const ORBIT_RADIUS = 0.07;
 const ORBIT_TURNS = 0.35;
 
-/** How many enchantments `f`'s wielded Weapon holds (0 without an inventory: an enemy), at most MAX_DRAWN_ENCHANTS. */
+/** How many enchantments `f`'s wielded Weapon holds (0 without an inventory: an enemy), at most MAX_MOTE_ENCHANTS. */
 export function wieldedEnchants(f: Pick<FighterState, 'inventory'>): number {
   const inv = f.inventory;
-  return Math.min(MAX_DRAWN_ENCHANTS, inv?.weapons[inv.weapon]?.enchants?.length ?? 0);
+  return moteEnchants(inv?.weapons[inv.weapon]?.enchants?.length ?? 0);
 }
 
 /** `base` (0xRRGGBB) moved toward ENCHANT_COLOUR by TINT_PER_ENCHANT for each of `count` enchantments; `base` itself for none. */
@@ -171,14 +183,14 @@ export function enchantStyle(effects: RelicEffects): MoteStyle {
 const stylesOf = new WeakMap<readonly Item[], readonly MoteStyle[]>();
 const NO_STYLES: readonly MoteStyle[] = [];
 
-/** The styles of `f`'s wielded Weapon's enchantments (at most MAX_DRAWN_ENCHANTS; none for an enemy), in the order added. A Relic `tuning` lacks is `arcane`. */
+/** The styles of `f`'s wielded Weapon's enchantments (at most MAX_MOTE_ENCHANTS; none for an enemy), in the order added. A Relic `tuning` lacks is `arcane`. */
 export function wieldedStyles(f: Pick<FighterState, 'inventory'>, tuning: Pick<TuningData, 'relics'>): readonly MoteStyle[] {
   const inv = f.inventory;
   const enchants = inv?.weapons[inv.weapon]?.enchants;
   if (!enchants || enchants.length === 0) return NO_STYLES;
   let styles = stylesOf.get(enchants);
   if (!styles) {
-    styles = enchants.slice(0, MAX_DRAWN_ENCHANTS).map((e) => {
+    styles = enchants.slice(0, MAX_MOTE_ENCHANTS).map((e) => {
       const relic = tuning.relics.find((r) => r.name === e.name);
       return relic ? enchantStyle(relic.effects) : 'arcane';
     });
@@ -339,7 +351,9 @@ const SHED_SWING_MOST = 5;
 const BLADE_JUMP = 1.5;
 /** The longest any mote lives, and the most alive at once. */
 const LONGEST_LIFE = Math.max(...MOTE_STYLES.map((s) => LOOKS[s].life));
-const MOTE_CAPACITY = Math.ceil(MAX_DRAWN_ENCHANTS * MOTES_SHED_PER_ENCHANT * (1 + SHED_SWING_MOST) * LONGEST_LIFE * 0.6) + 16;
+/** How many motes a second a still blade holding `count` enchantments sheds (a swing multiplies it): MOTES_SHED_PER_ENCHANT for each, up to MAX_MOTE_ENCHANTS. */
+export const moteRate = (count: number): number => moteEnchants(count) * MOTES_SHED_PER_ENCHANT;
+const MOTE_CAPACITY = Math.ceil(MAX_MOTE_ENCHANTS * MOTES_SHED_PER_ENCHANT * (1 + SHED_SWING_MOST) * LONGEST_LIFE * 0.6) + 16;
 
 /**
  * Each tier adds a look of its own, not just more motes. From two enchantments: a spiral winding up the blade, one strand per enchantment in its
@@ -644,7 +658,9 @@ export class EnchantMotes {
    * offset) at `seconds`, more the faster it moves, and move the ones already shed. None sheds nothing: the ones left fade out.
    */
   update(styles: readonly MoteStyle[], hilt: Vec3, tip: Vec3, seconds: number, origin: Vec3 = ZERO): void {
+    // The tiers of the look go by up to MAX_DRAWN_ENCHANTS; the motes shed by up to MAX_MOTE_ENCHANTS, each in its own style.
     const c = Math.min(MAX_DRAWN_ENCHANTS, styles.length);
+    const shed = moteEnchants(styles.length);
     const dt = this.last < 0 || seconds < this.last ? 0 : Math.min(0.1, seconds - this.last);
     this.last = seconds;
     // The blade's velocity, at its hilt and its tip (none on its first frame, or when it was put somewhere new).
@@ -663,8 +679,8 @@ export class EnchantMotes {
     this.lastTip.set(tx, ty, tz);
     this.bladeSeen = true;
     const swing = Math.min(SHED_SWING_MOST, this.tipVelocity.length() * SHED_PER_SPEED);
-    this.owe += c * MOTES_SHED_PER_ENCHANT * (1 + swing) * dt;
-    const n = c * MOTES_PER_ENCHANT;
+    this.owe += moteRate(shed) * (1 + swing) * dt;
+    const n = shed * MOTES_PER_ENCHANT;
     const ax = tx - hx, ay = ty - hy, az = tz - hz;
     const len2 = ax * ax + ay * ay + az * az || 1;
     for (; this.owe >= 1; this.owe -= 1) {
@@ -672,7 +688,7 @@ export class EnchantMotes {
       this.next = (this.next + 1) % MOTE_CAPACITY;
       const serial = this.serial++;
       // Each enchantment in turn, and a fresh place along the blade each time, so a sweep sheds a fan of them.
-      const styleName = styles[serial % c]!;
+      const styleName = styles[serial % shed]!;
       const look = LOOKS[styleName];
       motePlace(this.at, serial % Math.max(1, n), Math.max(1, n), seconds, hilt, tip);
       const x = this.at.x + origin.x, y = this.at.y + origin.y, z = this.at.z + origin.z;
@@ -681,7 +697,7 @@ export class EnchantMotes {
       this.positions[i * 3 + 2] = z;
       const along = Math.min(1, Math.max(0, ((x - hx) * ax + (y - hy) * ay + (z - hz) * az) / len2));
       const a = serial * 2.399963;
-      const shape = look.shapes[Math.floor(serial / c) % look.shapes.length]!;
+      const shape = look.shapes[Math.floor(serial / shed) % look.shapes.length]!;
       this.style[i] = MOTE_STYLES.indexOf(styleName);
       this.shapes[i] = shape;
       this.scale[i] = look.size * (shape === ORB && styleName === 'arcane' ? 0.4 : 1) * (0.75 + 0.5 * frac(Math.sin(a * 12.9898) * 43758.5453));
@@ -699,7 +715,7 @@ export class EnchantMotes {
       this.velocity[i * 3 + 2] = this.drift[i * 3 + 2]! + k * (this.hiltVelocity.z + (this.tipVelocity.z - this.hiltVelocity.z) * along);
       this.born[i] = seconds;
     }
-    if (c === 0) this.owe = 0;
+    if (shed === 0) this.owe = 0;
     let live = false;
     const size = MOTE_SIZE + MOTE_SIZE_STEP * (Math.max(1, c) - 1);
     const beat = heartbeat(seconds);

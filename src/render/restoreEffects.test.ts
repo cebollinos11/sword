@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LOOKS, moteSeed, pillarLight, restoreBursts, ringAt } from './restoreEffects';
 
 const fighters = [{ position: { x: 1, z: 2 }, y: 0 }, { position: { x: 5, z: 6 }, y: 1 }];
-const item = { name: 'Health Potion', rarity: 'Common' } as const;
+const item = { name: 'Health Potion', grade: 1 } as const;
 
 describe('restoreBursts', () => {
   it('a Rest and a Health Potion heal, a Revived revives, each at its Fighter', () => {

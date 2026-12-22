@@ -14,8 +14,8 @@ export function devMode(search: string = location.search, hash: string = locatio
 }
 
 /**
- * Dev mode only: `relics=a,b,c` (names as in `data/relics.json` or `data/consumables.json`) starts every Player's Fighter with those
- * Relics and Consumables, the Relics equipped in order and the rest carried (`MatchOptions.relics`). The option to add to a Run's: none without `dev=1`
+ * Dev mode only: `relics=a,b,c` (names as in `data/relics.json`, `data/consumables.json` or `data/weapons`; `Whetstone:7` is a Grade 7) starts every
+ * Player's Fighter with those Items, each equipped while a slot is free and the rest carried (`MatchOptions.relics`). The option to add to a Run's: none without `dev=1`
  * or a `relics`. The sim throws on an unknown name.
  */
 export function devRunRelics(search: string = location.search, hash: string = location.hash): { relics?: string[] } {

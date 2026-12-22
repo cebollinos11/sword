@@ -12,16 +12,16 @@
  * The Upgrades tab (docs/plans/delver-xp.md): `.inv-tab` the two tabs (`data-tab` `items` or `upgrades`, the shown one `aria-selected`), `.inv-xp` the XP
  * balance, `.inv-upgrade` each row with `data-upgrade` (its index), and in it `.inv-buy`, which hands the index to `onBuy` (the Local Controller's `buy`).
  * The Combine slot: `.inv-combine`, its two `.inv-cslot` (`data-combine` 0 and 1, `.filled` when an item is put there), `.inv-combine-go` the button, which
- * hands the two slots to `onCombine` (the Local Controller's `combine`), and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
+ * starts the forge, and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
  * own slot (marked `.staged`); a click on a filled Combine slot empties it. With both filled and the Simulation willing, the box is `.armed`.
- * Pressing the button starts the forge in the box (`ForgeShow`, `.inv-combine.forging`): the inventory is not drawn again, so the result does not show,
- * until the forge has revealed it; the made item's slot is then `.fresh` for a moment.
+ * Pressing the button starts the forge over the panel (`ForgeShow`, `.inv-forge-box`): three hammer strikes to time with a click or Space, after which
+ * the slots go to `onCombine` with whether one was missed. The inventory is not drawn again until the forge has revealed the result; the made item's slot is then `.fresh` for a moment.
  */
 import type { Activity } from '../net';
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
-import type { TuningData } from '../tuning';
-import { rarityClass } from '../render/rarityColours';
-import { canPlace, canStageCombine, combineLock, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { destroyXp, type Grade, type TuningData } from '../tuning';
+import { gradeBadgeEl, setGrade } from './gradeLook';
+import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, type CombineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
@@ -64,14 +64,14 @@ export const INVENTORY_CSS = `
 .inv-slot .inv-icon { width: 2.4rem; height: 2.4rem; pointer-events: none; }
 .inv-slot .inv-name { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.05; pointer-events: none; }
 .inv-slot.placeholder .inv-icon, .inv-slot.placeholder .inv-name { opacity: 0.4; }
-.inv-slot .inv-enchants { position: absolute; top: 0.15rem; right: 0.3rem; font-size: 0.8rem; letter-spacing: 0.05rem; color: #c79bff; text-shadow: 0 0 0.3rem #9a5cff; pointer-events: none; }
+.inv-slot .inv-enchants { position: absolute; top: 0.1rem; right: 0.2rem; white-space: nowrap; font-size: 0.8rem; letter-spacing: 0.05rem; color: #c79bff; text-shadow: 0 0 0.3rem #9a5cff; pointer-events: none; }
 .inv-bins { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .inv-bin { box-sizing: border-box; flex: 1; height: 3.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; border: calc(var(--px) * 2) dashed var(--line); font-size: 1.15rem; opacity: 0.75; user-select: none; }
 .inv-bin small { font-size: 0.95rem; opacity: 0.8; }
 .inv-bin[data-bin="destroy"] { color: #ff9a8a; }
 .inv-combine { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; padding: 0.4rem; border: calc(var(--px) * 2) dashed var(--line); }
 .inv-combine .inv-plus { font-size: 1.6rem; opacity: 0.7; }
-.inv-cslot { box-sizing: border-box; flex: none; width: 3.8rem; height: 3.8rem; display: flex; align-items: center; justify-content: center; border: calc(var(--px) * 2) solid #000; background: #0d0a14; user-select: none; }
+.inv-cslot { box-sizing: border-box; position: relative; flex: none; width: 3.8rem; height: 3.8rem; display: flex; align-items: center; justify-content: center; border: calc(var(--px) * 2) solid #000; background: #0d0a14; user-select: none; }
 .inv-cslot.filled { background: var(--panel-2); ${cursor('click')} }
 .inv-cslot .inv-icon { pointer-events: none; }
 .inv-combine-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
@@ -79,18 +79,16 @@ export const INVENTORY_CSS = `
 .inv-combine-go:disabled { ${cursor('no')} background: #0d0a14; opacity: 0.55; }
 .inv-combine-why { font-size: 0.95rem; color: #ffb060; min-height: 1rem; }
 .inv-combine-why.risk { color: var(--muted); }
+.inv-combine-why.risk.danger { color: #ff7a5a; }
 .inv-slot.staged { border-color: #ffd56a; border-style: dashed; }
 .inv-screen.dragging .inv-slot, .inv-screen.dragging .inv-bin { transition: opacity 80ms; }
 /* The Combine slot's juice: an item put in pops, one refused shakes, a ready pair sparks and the button shimmers in the made item's colour. */
 .inv-cslot.pop .inv-icon { animation: inv-pop 260ms cubic-bezier(0.2, 1.8, 0.4, 1); }
 .inv-cslot.reject { animation: inv-reject 300ms ease-out; border-color: #ff5a3d; }
-.inv-cslot.filled.rarity-rare { border-color: var(--rarity-rare); }
-.inv-cslot.filled.rarity-legendary { border-color: var(--rarity-legendary); }
 .inv-combine.armed { border-style: solid; border-color: #8a6a2a; }
 .inv-combine.armed .inv-plus { color: #ffd56a; opacity: 1; text-shadow: 0 0 0.4rem #ffb347; animation: inv-spark 0.9s ease-in-out infinite alternate; }
 .inv-combine.armed .inv-combine-go { position: relative; overflow: hidden; background: #7a5a1a; }
-.inv-combine.armed .inv-combine-go.rarity-rare { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem var(--rarity-rare); }
-.inv-combine.armed .inv-combine-go.rarity-legendary { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.5rem var(--rarity-legendary); }
+.inv-combine.armed .inv-combine-go.graded { color: #fff; box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.45rem var(--grade-colour); }
 .inv-combine.armed .inv-combine-go.enchant { box-shadow: inset var(--px) var(--px) 0 #fff3, 0 0 0.4rem #c79bff; }
 .inv-combine.armed .inv-combine-go::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; pointer-events: none;
   background: linear-gradient(100deg, transparent, #fff5, transparent); animation: inv-shimmer 2.2s ease-in-out infinite; }
@@ -192,6 +190,8 @@ export class InventoryScreen {
   private readonly screen = el('div', 'inv-screen');
   private readonly panel = el('div', 'inv-panel');
   private readonly tip = el('div', 'inv-tip');
+  /** Holds the forge, over the panel, while there is one. */
+  private readonly forgeBox = el('div', 'inv-forge-box');
   private shown = '';
   private isOpen = false;
   private tabShown: InventoryTab = 'items';
@@ -211,13 +211,15 @@ export class InventoryScreen {
   private popped: number | null = null;
   /** The forge showing a combine (`ForgeShow`): while it runs, the inventory is not drawn again. */
   private forge: ForgeShow | null = null;
+  /** What that forge is making, from which slots: should it change while the Player strikes, the forge goes cold (`forgeHolds`). */
+  private forging: { readonly combine: InventoryCombine; readonly outcome: CombineOutcome } | null = null;
   /** The slot an item was just made in (`refKey`) and its colour, marked `.fresh` on the next draw. */
   private fresh: { readonly key: string; readonly colour: string } | null = null;
 
   /**
    * `onPlace`: an item was dragged somewhere the Simulation would take it. `onToggle`: the touch button or the close control was clicked (the game opens or
    * closes the screen). `onBuy`: an Upgrade's Buy was (its index). `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
-   * `onCombine`: the Combine button was pressed on two identical items the Simulation would combine now. `forgeEffects`: the forge's sounds, and the
+   * `onCombine`: the forge's hammer strikes on two items were all landed, or one `missed` (the Local Controller's `combine`). `forgeEffects`: the forge's sounds, and the
    * result's own sound and float once the forge has shown it (`holdsForge`).
    */
   constructor(
@@ -240,16 +242,27 @@ export class InventoryScreen {
     this.screen.append(this.panel, this.tip);
     // A click outside the panel closes it, as on the menu.
     this.screen.addEventListener('click', (e) => {
-      if (e.target === this.screen) onToggle();
+      if (e.target === this.screen && !this.forge) onToggle();
     });
+    // A hammer strike: a press anywhere on the screen but its close control, or Space (which then is no Jump), timed by the press itself.
+    this.screen.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && !(e.target as Element).closest('.inv-close')) this.forge?.press(e.timeStamp);
+    });
+    addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code !== 'Space' || !this.forge) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.forge.press(e.timeStamp);
+      },
+      { capture: true },
+    );
     this.panel.addEventListener('click', (e) => {
       const target = e.target as Element;
       if (target.closest('.inv-close')) onToggle();
-      // While the forge runs, a click on it skips to the result, and nothing else answers.
-      if (this.forge) {
-        if (target.closest('.inv-combine')) this.forge.skip();
-        return;
-      }
+      // While the forge runs, nothing else answers.
+      if (this.forge) return;
       const tab = target.closest<HTMLElement>('.inv-tab')?.dataset.tab;
       if ((tab === 'items' || tab === 'upgrades') && tab !== this.tab) {
         this.sound('tab');
@@ -315,7 +328,10 @@ export class InventoryScreen {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
     // The forge holds the inventory as it was until it has shown the result.
-    if (this.forge) return;
+    if (this.forge) {
+      if (this.forge.striking && !this.forgeHolds()) this.forge.interrupt();
+      return;
+    }
     this.keepStaged();
     const upgrades = upgradesView(fighter, tuning, delver);
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
@@ -327,7 +343,7 @@ export class InventoryScreen {
     // The item dragged is gone (used, or taken by the Simulation's own move): the drag ends; else its targets are marked afresh.
     if (this.press?.ghost) {
       const now = this.items.get(refKey(this.press.ref));
-      if (!now || now.name !== this.press.item.name || now.rarity !== this.press.item.rarity) this.endDrag();
+      if (!now || now.name !== this.press.item.name || now.grade !== this.press.item.grade) this.endDrag();
       else this.markTargets();
     }
     if (this.hovered && !this.showTip(this.hovered)) this.hideTip();
@@ -422,7 +438,7 @@ export class InventoryScreen {
     const bag = el('div', 'inv-bag');
     bag.append(...view.bag.map((s) => this.slot(s)));
     const bins = el('div', 'inv-bins');
-    bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp.Common}+ XP`));
+    bins.append(this.bin('drop', 'Drop', 'onto the floor'), this.bin('destroy', 'Destroy', `for ${view.destroyXp[0]}+ XP`));
     carried.append(el('h3', 'inv-section', `Bag · ${view.bag.filter((s) => s.item).length} / ${view.bag.length}`), bag, bins, this.combineBox());
     const body = el('div', 'inv-body');
     body.append(equipped, carried);
@@ -451,7 +467,7 @@ export class InventoryScreen {
       slot.dataset.tip = key;
       if (item) {
         slot.dataset.name = item.name;
-        if (item.rarity !== 'Common') slot.classList.add(rarityClass(item.rarity));
+        setGrade(slot, item.grade);
         // Just made in the forge: it flares in its colour.
         if (this.fresh?.key === key) {
           slot.classList.add('fresh');
@@ -460,9 +476,11 @@ export class InventoryScreen {
       }
       const icon = el('span', 'inv-icon');
       icon.innerHTML = shown.icon;
-      slot.append(icon, el('span', `inv-name ${rarityClass(shown.rarity)}`.trim(), shown.shownName));
-      // An enchanted Weapon's pips, one per enchantment (docs/plans/delver.md, "Enchanting Weapons").
-      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', '✦'.repeat(shown.enchants)));
+      slot.append(icon, setGrade(el('span', 'inv-name', shown.shownName), shown.grade));
+      // Its Grade as a "+N" badge in the icon's corner (none at Grade 1), and an enchanted Weapon's sockets used of its cap, "✦3/7".
+      const badge = gradeBadgeEl(shown.grade);
+      if (badge) slot.append(badge);
+      if (shown.enchants > 0) slot.append(el('span', 'inv-enchants', `✦${shown.enchants}/${shown.sockets}`));
     }
     if (!caption) return slot;
     const cell = el('div', 'inv-cell');
@@ -583,7 +601,7 @@ export class InventoryScreen {
       node.classList.toggle('can-drop', ok);
       node.classList.toggle('no-drop', !ok && !source);
       if (bin === 'destroy' && this.last) {
-        const xp = this.last.tuning.upgrades.xp.destroy[press.item.rarity];
+        const xp = destroyXp(this.last.tuning.upgrades.xp, press.item.grade);
         node.querySelector('small')!.textContent = `+${xp} XP`;
       }
     }
@@ -658,7 +676,7 @@ export class InventoryScreen {
     return `${a ? refKey(a) : ''}+${b ? refKey(b) : ''}|${lock}`;
   }
 
-  /** The Combine slot: two slots, the button (with the Item it makes) and why it is greyed, or the chance of failing. */
+  /** The Combine slot: two slots, the button (with the Item it makes) and why it is greyed, or how tight its strikes are. */
   private combineBox(): HTMLElement {
     const box = el('div', 'inv-combine');
     const slots = this.staged.map((ref, k) => {
@@ -668,11 +686,13 @@ export class InventoryScreen {
       if (ref && item) {
         cslot.classList.add('filled');
         if (this.popped === k) cslot.classList.add('pop');
-        if (item.rarity !== 'Common') cslot.classList.add(rarityClass(item.rarity));
+        setGrade(cslot, item.grade);
         cslot.title = `${item.label} (click to take it out)`;
         const icon = el('span', 'inv-icon');
         icon.innerHTML = item.icon;
         cslot.append(icon);
+        const badge = gradeBadgeEl(item.grade);
+        if (badge) cslot.append(badge);
       } else cslot.title = 'Drag an item here';
       return cslot;
     });
@@ -687,20 +707,20 @@ export class InventoryScreen {
     if (outcome && lock === null) {
       go.textContent = `${outcome.verb} → ${outcome.label}`;
       box.classList.add('armed');
-      go.classList.add(outcome.verb === 'Enchant' ? 'enchant' : rarityClass(outcome.rarity) || 'common');
+      if (outcome.verb !== 'Combine') go.classList.add('enchant');
+      else setGrade(go, outcome.grade);
     }
-    const fail = outcome?.fail ?? 0;
-    // With the Weapon in hand at stake, it says what the Fighter would be left wielding.
-    const risk = fail > 0 ? `${fail}% chance both are lost${outcome?.fallback ? `: you'd switch to your ${outcome.fallback.name}` : ''}` : '';
-    const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}`, lock ?? risk);
+    // The strikes' window and what a miss loses (a socket raise: the whole Weapon), the Weapon in hand's fallback, and any Relics overflowing.
+    const risk = combineNote(outcome);
+    const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}${lock === null && outcome?.verb === 'Raise' ? ' danger' : ''}`, lock ?? risk);
     side.append(go, why);
     box.append(slots[0]!, el('span', 'inv-plus', '+'), slots[1]!, side);
     return box;
   }
 
   /**
-   * The Combine button: the two Combine slots to `onCombine` when the Simulation would act on them now, then both emptied, and the forge started in
-   * the box, which holds the inventory as it is until it has shown the result.
+   * The Combine button, when the Simulation would act on the two Combine slots now: both are emptied, and the forge started over the panel, which holds the
+   * inventory as it is until it has shown the result. Once its strikes are over it hands the two slots to `onCombine`.
    */
   private combine(): void {
     const [a, b] = this.staged;
@@ -708,7 +728,6 @@ export class InventoryScreen {
     const outcome = combineOutcome(this.last.fighter, this.last.tuning, { a, b });
     const items = [this.items.get(refKey(a)), this.items.get(refKey(b))] as const;
     const box = this.panel.querySelector<HTMLElement>('.inv-combine');
-    this.onCombine({ a, b });
     this.staged = [null, null];
     if (!outcome || !items[0] || !items[1] || !box) {
       this.shown = '';
@@ -717,12 +736,21 @@ export class InventoryScreen {
     this.hideTip();
     const from = [0, 1].map((k) => box.querySelector(`.inv-cslot[data-combine="${k}"]`)?.getBoundingClientRect() ?? null) as [DOMRect | null, DOMRect | null];
     const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const forge = new ForgeShow({ items: [items[0], items[1]], from, outcome, reducedMotion }, this.forgeEffects, (end) => this.forgeEnded(forge, end));
+    const forge = new ForgeShow({ items: [items[0], items[1]], from, outcome, reducedMotion }, this.forgeEffects, (missed) => this.onCombine({ a, b, ...(missed && { missed }) }), (end) => this.forgeEnded(forge, end));
     this.forge = forge;
+    this.forging = { combine: { a, b }, outcome };
     box.classList.remove('armed');
-    box.classList.add('forging');
-    box.replaceChildren(forge.root);
     this.panel.classList.add('forging');
+    // Over the middle 80% of the panel, as shares of the screen so it follows a resize.
+    const [on, over] = [this.screen.getBoundingClientRect(), this.panel.getBoundingClientRect()];
+    const share = (px: number, of: number): string => `${(100 * px) / of}%`;
+    this.forgeBox.style.left = share(over.left - on.left + over.width * 0.1, on.width);
+    this.forgeBox.style.top = share(over.top - on.top + over.height * 0.1, on.height);
+    this.forgeBox.style.width = share(over.width * 0.8, on.width);
+    this.forgeBox.style.height = share(over.height * 0.8, on.height);
+    this.forgeBox.classList.remove('forge-jolt');
+    this.forgeBox.replaceChildren(forge.root);
+    this.screen.append(this.forgeBox);
     forge.start();
   }
 
@@ -736,20 +764,30 @@ export class InventoryScreen {
     return true;
   }
 
+  /** Whether the Simulation would still make of the forge's two slots what it is making: the Fighter was not hit, nor an item moved, since. */
+  private forgeHolds(): boolean {
+    if (!this.last || !this.forging) return false;
+    const { combine, outcome } = this.forging;
+    const now = combineLock(this.last.fighter, this.last.tuning, this.last.delver, combine) === null ? combineOutcome(this.last.fighter, this.last.tuning, combine) : null;
+    return now?.label === outcome.label && now.verb === outcome.verb && now.windowMs === outcome.windowMs;
+  }
+
   /** The forge is over: the inventory is drawn again, with the made item's slot flaring. */
   private forgeEnded(forge: ForgeShow, end: ForgeEnd): void {
     if (this.forge !== forge) return;
-    this.forge = null;
+    this.forge = this.forging = null;
     this.panel.classList.remove('forging');
+    this.forgeBox.remove();
     if (end.kind === 'made') this.fresh = { key: refKey(end.outcome.to), colour: end.colour };
     this.shown = '';
   }
 
-  /** The screen closed (or the forge was cut short): the forge stops, playing the result's sound and float if it had not yet. */
+  /** The screen closed (or the forge was cut short): the forge stops, playing the result's sound and float if it had not yet; past the first strike it is a miss. */
   private stopForge(): void {
     this.forge?.stop();
-    this.forge = null;
-    this.panel.classList.remove('forging', 'forge-jolt');
+    this.forge = this.forging = null;
+    this.panel.classList.remove('forging');
+    this.forgeBox.remove();
   }
 
   /** End a press or drag: the ghost gone, the slots as they were. */
@@ -759,7 +797,7 @@ export class InventoryScreen {
     this.screen.classList.remove('dragging');
     for (const n of this.panel.querySelectorAll('.can-drop, .no-drop, .source, .hover')) n.classList.remove('can-drop', 'no-drop', 'source', 'hover');
     const destroy = this.panel.querySelector('.inv-bin[data-bin="destroy"] small');
-    if (destroy && this.last) destroy.textContent = `for ${this.last.tuning.upgrades.xp.destroy.Common}+ XP`;
+    if (destroy && this.last) destroy.textContent = `for ${this.last.tuning.upgrades.xp.destroy[0]}+ XP`;
   }
 
   private hover(e: MouseEvent): void {
@@ -774,7 +812,7 @@ export class InventoryScreen {
   private showTip(key: string): boolean {
     const item = this.items.get(key);
     if (item) {
-      this.fillTip(`inv-tip-name ${rarityClass(item.rarity)}`.trim(), item.label, item.lines);
+      this.fillTip('inv-tip-name', item.label, item.lines, item.grade);
       return true;
     }
     const stat = this.stats.get(key);
@@ -788,9 +826,9 @@ export class InventoryScreen {
     return namedItemSound(this.last?.tuning ?? { consumables: [] }, item.kind, item.name);
   }
 
-  /** The tooltip's text: its title (an item's name in its Rarity's colour, or a number and its value), then its lines. */
-  private fillTip(titleClass: string, title: string, lines: readonly string[]): void {
-    this.tip.replaceChildren(el('div', titleClass, title), ...lines.map((line) => el('div', 'inv-tip-line', line)));
+  /** The tooltip's text: its title (an item's name in its Grade's colour, or a number and its value), then its lines. */
+  private fillTip(titleClass: string, title: string, lines: readonly string[], grade: Grade = 1): void {
+    this.tip.replaceChildren(setGrade(el('div', titleClass, title), grade), ...lines.map((line) => el('div', 'inv-tip-line', line)));
     this.tip.hidden = false;
   }
 

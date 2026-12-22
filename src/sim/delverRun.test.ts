@@ -17,7 +17,7 @@ import { secondsToTicks } from './constants';
 import { inDuel } from './duel';
 import { createMatch, stairsTicksNeeded, MAX_TEAM_SIZE, stepMatch, takeOverFighter, type MatchOptions, type MatchState } from './match';
 import { IDLE_INTENT, type Intent } from './intent';
-import { addItem, commonItem, holdInventory, inventoryMods, startingInventory, useInventory, withStartingRelics, wieldedWeapon } from './inventory';
+import { addItem, gradeOneItem, holdInventory, type Inventory, inventoryMods, startingInventory, useInventory, withStartingRelics, wieldedWeapon } from './inventory';
 import type { FighterState } from './state';
 import { flatFloors, noSetPieces } from './delver/flat.testdata';
 
@@ -155,7 +155,7 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
 
   it('fades to the next Floor with HP, Inventory and the fallen carried', () => {
     const hurt = withFighters(m, (f, i) => (i === 0 ? { ...f, hp: MAX * 0.5 } : i === 1 ? fell(f) : f));
-    const set: MatchState = { ...hurt, nextDuelTick: hurt.tick + 2, delver: { ...hurt.delver!, pickups: [{ id: 0, kind: 'weapon', item: commonItem('x'), owner: null, at: { x: 0, y: 0, z: 0 }, taken: false }], stairsTicks: 5 } };
+    const set: MatchState = { ...hurt, nextDuelTick: hurt.tick + 2, delver: { ...hurt.delver!, pickups: [{ id: 0, kind: 'weapon', item: gradeOneItem('x'), owner: null, at: { x: 0, y: 0, z: 0 }, taken: false }], stairsTicks: 5 } };
     const mid = stepMatch(set, idle(set), tuning);
     expect(mid.duelNumber).toBe(1);
     const next = stepMatch(mid, idle(mid), tuning);
@@ -560,9 +560,9 @@ describe('the Inventory of a Delver Run', { timeout: 60_000 }, () => {
     // Stage 4: the Floor's pedestals lie first, so the drop is the pickup after them (its id is their count).
     const lying = m.delver!.pickups.length;
     let r = tick(put(m, 0, fire.x, fire.z), { 0: drop });
-    expect(r.events).toContainEqual({ type: 'ItemDropped', fighter: 0, kind: 'relic', item: commonItem(relics[1]!), at: { x: fire.x, y: 0, z: fire.z } });
+    expect(r.events).toContainEqual({ type: 'ItemDropped', fighter: 0, kind: 'relic', item: gradeOneItem(relics[1]!), at: { x: fire.x, y: 0, z: fire.z } });
     expect(r.delver!.pickups).toHaveLength(lying + 1);
-    expect(r.delver!.pickups[lying]).toMatchObject({ id: lying, kind: 'relic', item: commonItem(relics[1]!), owner: null, taken: false });
+    expect(r.delver!.pickups[lying]).toMatchObject({ id: lying, kind: 'relic', item: gradeOneItem(relics[1]!), owner: null, taken: false });
     expect(r.duel.fighters[0]!.inventory!.relics.map((r) => r!.name)).toEqual([relics[0]]);
     // Standing on it does not take it back; stepping off, then on again away from the fire does.
     r = tick(r);
@@ -571,31 +571,73 @@ describe('the Inventory of a Delver Run', { timeout: 60_000 }, () => {
     expect(r.delver!.pickups[lying]!.taken).toBe(false);
     r = tick(put(r, 0, fire.x, fire.z));
     expect(r.delver!.pickups[lying]!.taken).toBe(true);
-    expect(r.events).toContainEqual({ type: 'ItemTaken', fighter: 0, id: lying, kind: 'relic', item: commonItem(relics[1]!) });
+    expect(r.events).toContainEqual({ type: 'ItemTaken', fighter: 0, id: lying, kind: 'relic', item: gradeOneItem(relics[1]!) });
     // Taken back into the empty Relic slot it left.
     expect(r.duel.fighters[0]!.inventory!.relics.map((r) => r!.name)).toEqual([relics[0], relics[1]]);
   });
 
-  it('combines two identical Relics a Rarity higher, or loses both by combineFail, rolled the same on every peer', () => {
+  it('combines two Relics of one name a Grade higher, or loses both when a hammer strike was missed, with no roll', () => {
     const twins = put(delver({ relics: ['Whetstone', 'Whetstone'] }), 0, off.x, off.z);
     const combine = { combine: { a: { kind: 'relic' as const, slot: 0 }, b: { kind: 'relic' as const, slot: 1 } } };
-    const withFail = (combineFail: number): TuningData => ({ ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, rarity: { ...tuning.dungeon.loot.rarity, combineFail } } } });
-    const step = (t: TuningData) => stepMatch(twins, twins.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && combine) })), t);
-    const made = step(withFail(0));
-    expect(made.duel.fighters[0]!.inventory!.relics).toEqual([{ name: 'Whetstone', rarity: 'Rare' }]);
-    expect(made.events).toContainEqual({ type: 'ItemCombined', fighter: 0, item: commonItem('Whetstone'), result: { name: 'Whetstone', rarity: 'Rare' }, at: { x: off.x, y: 0, z: off.z } });
-    const lost = step(withFail(100));
+    const step = (missed: boolean) => stepMatch(twins, twins.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && { combine: { ...combine.combine, ...(missed && { missed }) } }) })), tuning);
+    const made = step(false);
+    expect(made.duel.fighters[0]!.inventory!.relics).toEqual([{ name: 'Whetstone', grade: 2 }]);
+    expect(made.events).toContainEqual({ type: 'ItemCombined', fighter: 0, item: gradeOneItem('Whetstone'), result: { name: 'Whetstone', grade: 2 }, at: { x: off.x, y: 0, z: off.z } });
+    const lost = step(true);
     expect(lost.duel.fighters[0]!.inventory!.relics).toEqual([]);
     expect(lost.events).toContainEqual(expect.objectContaining({ type: 'ItemCombined', fighter: 0, result: null }));
-    // The roll is a pure pick: the same Tick gives the same outcome twice.
-    expect(hashValue(step(tuning))).toBe(hashValue(step(tuning)));
     // Refused while Descending, as every inventory change is.
     const d: MatchState = { ...twins, delver: { ...twins.delver!, phase: 'Descending' }, nextDuelTick: twins.tick + 50 };
     expect(tick(d, { 0: combine }).duel.fighters[0]!.inventory!.relics).toHaveLength(2);
   });
 
+  describe('sockets (docs/plans/item-grades.md, Stage 3)', () => {
+    const holding = (inv: Inventory): MatchState => put(withFighters(m, (f, k) => (k === 0 ? holdInventory(f, inv, tuning) : f)), 0, off.x, off.z);
+    const step = (s: MatchState, combine: Intent['combine']) => stepMatch(s, s.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && { combine }) })), tuning);
+    const w = (name: string, grade: number, ...enchants: [string, number][]) => ({ name, grade, enchants: enchants.map(([n, g]) => ({ name: n, grade: g })) });
+
+    it('raises a Relic in the wielded Weapon\'s socket, and a missed strike loses the whole Weapon, wielding the other', () => {
+      const s = holding({ ...startingInventory('Halberd'), weapons: [w('Halberd', 1, ['Whetstone', 1]), gradeOneItem('Arming Sword')], relics: [gradeOneItem('Whetstone')] });
+      const combine = { a: { kind: 'relic' as const, slot: 0 }, b: { kind: 'weapon' as const, slot: 0 } };
+      const made = step(s, combine);
+      expect(made.duel.fighters[0]!.inventory!.weapons[0]).toEqual(w('Halberd', 1, ['Whetstone', 2]));
+      expect(made.events).toContainEqual(expect.objectContaining({ type: 'ItemCombined', socket: 0, result: w('Halberd', 1, ['Whetstone', 2]) }));
+      const lost = step(s, { ...combine, missed: true });
+      const f = lost.duel.fighters[0]!;
+      expect(f.inventory!.weapons).toEqual([null, gradeOneItem('Arming Sword')]);
+      expect(f.inventory!.relics).toEqual([]);
+      expect(f.weapon).toBe('Arming Sword');
+      expect(lost.events).toContainEqual(expect.objectContaining({ type: 'ItemCombined', socket: 0, result: null }));
+    });
+
+    it('overflows a two-Weapon combine to the bag, then the floor as shared pickups, with no draw of its own', () => {
+      const filler = Array.from({ length: tuning.dungeon.inventory.bag - 1 }, () => gradeOneItem('Iron Plate'));
+      const inv: Inventory = { ...startingInventory('Halberd'), weapons: [w('Halberd', 3, ['Whetstone', 1], ['Iron Plate', 1], ['Vital Charm', 1]), gradeOneItem('Arming Sword')], bag: [w('Halberd', 3, ["Thief's Goggles", 2], ['Whetstone', 1], ['Iron Plate', 3]), ...filler] };
+      const s = holding(inv);
+      const combine = { a: { kind: 'bag' as const, slot: 0 }, b: { kind: 'weapon' as const, slot: 0 } };
+      const lying = s.delver!.pickups.length;
+      const made = step(s, combine);
+      const held = made.duel.fighters[0]!.inventory!;
+      // The main Weapon (the equipped one) keeps its Relics first, then the fodder's highest Grade; the next goes to the bag, the last to the floor.
+      expect(held.weapons[0]).toEqual(w('Halberd', 4, ['Whetstone', 1], ['Iron Plate', 1], ['Vital Charm', 1], ['Iron Plate', 3]));
+      expect(held.bag[0]).toEqual({ name: "Thief's Goggles", grade: 2 });
+      const at = { x: off.x, y: 0, z: off.z };
+      expect(made.events).toContainEqual(expect.objectContaining({ type: 'ItemCombined', bagged: [{ name: "Thief's Goggles", grade: 2 }], dropped: [gradeOneItem('Whetstone')] }));
+      expect(made.events).toContainEqual({ type: 'ItemDropped', fighter: 0, kind: 'relic', item: gradeOneItem('Whetstone'), at });
+      expect(made.delver!.pickups).toHaveLength(lying + 1);
+      expect(made.delver!.pickups[lying]).toMatchObject({ id: lying, kind: 'relic', item: gradeOneItem('Whetstone'), owner: null, taken: false });
+      // A fail loses both Weapons and all their Relics, and lays nothing down.
+      const lost = step(s, { ...combine, missed: true });
+      expect(lost.duel.fighters[0]!.inventory!.weapons).toEqual([null, gradeOneItem('Arming Sword')]);
+      expect(lost.delver!.pickups).toHaveLength(lying);
+      // Deterministic, and the overflow draws nothing: the Simulation's RNG ends as an idle Tick's does.
+      expect(hashValue(step(s, combine))).toBe(hashValue(step(s, combine)));
+      expect(made.duel.rng).toEqual(step(s, undefined).duel.rng);
+    });
+  });
+
   it('takes a pickup anywhere, with no fire near', () => {
-    const lying = { id: 0, kind: 'relic' as const, item: commonItem(relics[1]!), owner: null, at: { x: off.x, y: 0, z: off.z }, taken: false };
+    const lying = { id: 0, kind: 'relic' as const, item: gradeOneItem(relics[1]!), owner: null, at: { x: off.x, y: 0, z: off.z }, taken: false };
     const r = tick(put({ ...m, delver: { ...m.delver!, pickups: [lying] } }, 0, off.x, off.z));
     expect(r.delver!.pickups[0]!.taken).toBe(true);
   });
@@ -667,7 +709,7 @@ describe('a Player equipping another Weapon mid-Floor', { timeout: 60_000 }, () 
   const twoWeapons = (): MatchState => {
     const start = delver();
     const c = centre(planOf(start));
-    const inventory = { ...startingInventory('Dagger'), weapons: [commonItem('Dagger'), commonItem('Arming Sword')] };
+    const inventory = { ...startingInventory('Dagger'), weapons: [gradeOneItem('Dagger'), gradeOneItem('Arming Sword')] };
     return put(withFighters(start, (f, i) => (i === 0 ? holdInventory(f, inventory, tuning) : f)), 0, c.x, c.z);
   };
   const EQUIP_AT = 10;
@@ -970,8 +1012,8 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
     const f = r.duel.fighters[0]!;
     expect(f.hp).toBe(f.maxHp);
     expect(belt(r)).toEqual([MAP]);
-    expect(f.inventory!.relics).toEqual([commonItem('Whetstone')]);
-    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: commonItem(POTION), effect: 'healFull' }]);
+    expect(f.inventory!.relics).toEqual([gradeOneItem('Whetstone')]);
+    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: gradeOneItem(POTION), effect: 'healFull' }]);
   });
 
   it('refuses a Health Potion at full HP, and keeps it', () => {
@@ -993,17 +1035,17 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
     let r = tick(holding(m, [POTION]), { 0: { place: { from: { kind: 'belt', slot: 0 }, to: { kind: 'relic', slot: 0 } } } });
     expect(belt(r)).toEqual([POTION]);
     r = hurt(tick(r, { 0: { place: { from: { kind: 'belt', slot: 0 }, to: { kind: 'bag', slot: 2 } } } }), 0, MAX * 0.5);
-    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([null, null, commonItem(POTION)]);
+    expect(r.duel.fighters[0]!.inventory!.bag).toEqual([null, null, gradeOneItem(POTION)]);
     expect(used(tick(r, { 0: { use: { kind: 'relic', slot: 2 } } }))).toEqual([]);
     r = tick(r, { 0: { use: { kind: 'bag', slot: 2 } } });
     expect(r.duel.fighters[0]!.hp).toBe(r.duel.fighters[0]!.maxHp);
     expect(r.duel.fighters[0]!.inventory!.bag).toEqual([]);
-    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: commonItem(POTION), effect: 'healFull' }]);
+    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: gradeOneItem(POTION), effect: 'healFull' }]);
   });
 
   it('refuses a use on an empty slot or by a fallen user', () => {
     const relic = tick(holding(m, ['Whetstone']), { 0: use(0) });
-    expect(relic.duel.fighters[0]!.inventory!.relics).toEqual([commonItem('Whetstone')]);
+    expect(relic.duel.fighters[0]!.inventory!.relics).toEqual([gradeOneItem('Whetstone')]);
     const empty = tick(holding(m, [MAP]), { 0: use(1) });
     expect(belt(empty)).toEqual([MAP]);
     const dead = tick(withFighters(holding(m, [MAP]), (f, i) => (i === 0 ? fell(f) : f)), { 0: use(0) });
@@ -1036,7 +1078,7 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
       expect(r.events).toContainEqual({ type: 'Revived', fighter: i, fire: STONE_REVIVE });
     }
     expect(belt(r)).toEqual([]);
-    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: commonItem(STONE), effect: 'reviveFallen' }]);
+    expect(used(r)).toEqual([{ type: 'ItemUsed', fighter: 0, item: gradeOneItem(STONE), effect: 'reviveFallen' }]);
   });
 
   it('refuses a Resurrection Stone with nobody fallen', () => {
@@ -1048,15 +1090,15 @@ describe('the Consumables of a Delver Run (Stage 10)', { timeout: 60_000 }, () =
   it('drops as a shared Consumable pickup, which goes to the belt when taken, then the bag', () => {
     const r = tick(holding(m, [MAP]), { 0: { place: { from: { kind: 'belt', slot: 0 }, to: 'drop' } } });
     const dropped = r.delver!.pickups.at(-1)!;
-    expect(dropped).toMatchObject({ kind: 'consumable', item: commonItem(MAP), owner: null });
-    expect(r.events).toContainEqual(expect.objectContaining({ type: 'ItemDropped', kind: 'consumable', item: commonItem(MAP) }));
+    expect(dropped).toMatchObject({ kind: 'consumable', item: gradeOneItem(MAP), owner: null });
+    expect(r.events).toContainEqual(expect.objectContaining({ type: 'ItemDropped', kind: 'consumable', item: gradeOneItem(MAP) }));
     const sizes = tuning.dungeon.inventory;
     const inv = withStartingRelics(startingInventory('Halberd'), ['Whetstone'], tuning);
-    expect(addItem(inv, { kind: 'consumable', item: commonItem(POTION) }, sizes)!.belt).toEqual([commonItem(POTION)]);
+    expect(addItem(inv, { kind: 'consumable', item: gradeOneItem(POTION) }, sizes)!.belt).toEqual([gradeOneItem(POTION)]);
     const full = withStartingRelics(startingInventory('Halberd'), Array<string>(sizes.belt + sizes.bag).fill(POTION), tuning);
     expect(full.belt).toHaveLength(sizes.belt);
     expect(full.bag).toHaveLength(sizes.bag);
-    expect(addItem(full, { kind: 'consumable', item: commonItem(POTION) }, sizes)).toBeNull();
+    expect(addItem(full, { kind: 'consumable', item: gradeOneItem(POTION) }, sizes)).toBeNull();
   });
 
   it('is picked as loot by its weight', () => {

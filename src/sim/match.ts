@@ -29,7 +29,7 @@ import type { SimState } from './state';
 import { arenaOf } from './arena';
 import { isArenaName, nextArenaName } from './arenaGen/named';
 import { runPlayers, stairsTicksNeeded } from './party';
-import type { Dropped, Item } from './inventory';
+import type { Combined, Dropped, Item } from './inventory';
 import { placeDrop, type DroppedItem, type PickupAt } from './pickups';
 import { daggerCapacity, isNoMods, MODS_KEYS, setMods, storedMods, withThrowable, type StoredMods } from './mods';
 import { RELIC_CHANCES, SPARSE_MODS } from '../tuning';
@@ -166,7 +166,7 @@ export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troop
   /** Seeds the Simulation's generator; it carries over from Duel to Duel. */
   readonly seed?: number;
   /**
-   * Dev mode only (`devRunRelics`): the Relics and Consumables (Tuning Data names) every Player's Fighter starts the Run holding, the Relics
+   * Dev mode only (`devRunRelics`): the Relics, Consumables and Weapons (Tuning Data names, `name:N` at Grade N) every Player's Fighter starts the Run holding, the Relics
    * each in the first free slot that equips it, the rest in the bag (`withStartingRelics`). An unknown name, or more than fit, throws.
    */
   readonly relics?: readonly string[];
@@ -221,16 +221,16 @@ export interface ItemDestroyedEvent {
 }
 
 /**
- * Player Fighter `fighter` combined two copies of `item` (Intent `combine`), standing at `at`: `result` is the one Item a Rarity higher it holds now,
- * or null when the combine failed and both were lost (`dungeon.loot.rarity.combineFail`). An enchant (docs/plans/delver.md, "Enchanting Weapons"):
- * `item` is the Weapon and `enchant` the Relic put into it, `result` the Weapon enchanted, or null when both were lost (`enchantFail`).
+ * Player Fighter `fighter` combined `item` with another of its name (Intent `combine`), standing at `at`: `result` is the one Item at the higher Grade + 1
+ * it holds now, or null when a hammer strike was missed and both were lost. An enchant (docs/plans/delver.md, "Enchanting Weapons"):
+ * `item` is the Weapon and `enchant` the Relic put into it, `result` the Weapon enchanted, or null when both were lost. A socket raise
+ * (docs/plans/item-grades.md, "Weapon Relic sockets"): also `socket`, the index of the enchantment raised, and null `result` means the whole Weapon, with
+ * every Relic in it, and the Relic were lost. Two enchanted Weapons combined: `bagged` the Relics that overflowed to the bag, `dropped` those laid on
+ * the floor (each also an `ItemDropped` event, after this one). See `Combined`.
  */
-export interface ItemCombinedEvent {
+export interface ItemCombinedEvent extends Combined {
   readonly type: 'ItemCombined';
   readonly fighter: number;
-  readonly item: Item;
-  readonly result: Item | null;
-  readonly enchant?: Item;
   readonly at: { readonly x: number; readonly y: number; readonly z: number };
 }
 

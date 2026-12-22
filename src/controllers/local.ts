@@ -300,7 +300,7 @@ export class LocalController implements Controller {
     this.placeAsked = place;
   }
 
-  /** The inventory screen's Combine: the Items in two slots combined into one a Rarity higher (`Intent.combine`), asked on one Tick. */
+  /** The inventory screen's Combine: the Items in two slots combined into one a Grade higher (`Intent.combine`), asked on one Tick. */
   inventoryCombine(combine: InventoryCombine): void {
     this.combineAsked = combine;
   }

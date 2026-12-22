@@ -25,8 +25,8 @@ describe('a taken pickup flying to its taker', () => {
   it('flies a take once, follows its taker, and is gone after its burst', () => {
     const flights = new PickupFlights(tuning);
     const name = tuning.relics[0]!.name;
-    flights.launch(3, name, 'Rare', from, 1, to);
-    flights.launch(3, name, 'Rare', from, 1, to);
+    flights.launch(3, name, 2, from, 1, to);
+    flights.launch(3, name, 2, from, 1, to);
     expect(flights.active).toBe(1);
     const moved = { x: -2, y: 1.2, z: 1 };
     flights.update(FLY + 0.01, (i) => (i === 1 ? moved : undefined));
