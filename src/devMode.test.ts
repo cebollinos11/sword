@@ -68,6 +68,8 @@ describe('devAutopilot: the Player Seat on the Delver pilot, only in dev mode', 
 describe('devDelverFloor: the Map Editor opens a generated Delver Floor, only in dev mode', () => {
   it('reads the seed and the Floor, in the search or after the route', () => {
     expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1', '')).toEqual({ seed: 7, floor: 1 });
+    expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1&delverHall=octagon', '')).toEqual({ seed: 7, floor: 1, hall: 'octagon' });
+    expect(devDelverFloor('?dev=1&delverSeed=7&delverFloor=1&delverHall=heptagon', '')).toEqual({ seed: 7, floor: 1 });
     expect(devDelverFloor('', '#/mapeditor?dev=1&delverSeed=0&delverFloor=3')).toEqual({ seed: 0, floor: 3 });
     expect(devDelverFloor('?delverSeed=4294967295', '#/mapeditor?dev=1&delverFloor=9')).toEqual({ seed: 4294967295, floor: 9 });
   });

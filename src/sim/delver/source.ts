@@ -5,7 +5,7 @@
  * and render-only props). The Simulation never reads a marker back from a map file.
  *
  * Pure: whole and half metres only, but a free pillar's corners and a cover piece's top (free Brushes, Stage 6), a free lava piece's (Stage 7) and a free dais's, spiral
- * gallery's, ring gallery's and round pit's corners (Stage 8), on the vertex step; every list in the plan's fixed order.
+ * gallery's, ring gallery's and round pit's corners (Stage 8), on the vertex step; a free Hall's Enclosure is its outline (Stage 11a); every list in the plan's fixed order.
  */
 import { enclosureTop, withOutline, withStrip, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type SourceProp } from '../../map/source';
 import { OCTAGON_CUT } from './dims';
@@ -122,7 +122,11 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
   }
   const levels = [...heights].sort((a, b) => a - b);
   const roof = (y: number, top: number): { top?: number } => (enclosureTop({ y }, levels) === top ? {} : { top });
-  const halls: Brush[] = plan.halls.map((h) => ({ kind: 'enclosure', id: h.id, rect: h.rect, y: hallBase(h), doors: h.doors, ...roof(hallBase(h), h.top), material: HALL_MATERIAL[h.kind] }));
+  const halls: Brush[] = plan.halls.map((h): Brush => {
+    const hall: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id: h.id, rect: h.rect, y: hallBase(h), doors: {}, ...roof(hallBase(h), h.top), material: HALL_MATERIAL[h.kind] };
+    // Free Brushes, Stage 11a: a free Hall's doorways are on the edges that face the axes, keyed by their sides as a rect's are.
+    return { ...(h.outline ? withOutline(hall, h.outline) : hall), doors: h.doors };
+  });
   const passages: Brush[] = spans.map(({ q, id, lo, top, doors }) => ({ kind: 'enclosure', id, rect: q.rect, y: lo, doors, ...roof(lo, top), material: 'stone' }));
   const galleries: Brush[] = plan.halls.flatMap((h): Brush[] => {
     const g = h.gallery;

@@ -169,7 +169,11 @@ export interface DelverFeaturesTuning {
 /** How many Halls take a shape: the chance (in 100) that a Hall that may take one is picked for one, and the weights of L, T, cross and ring (whole, at least 0, summing to at least 1). */
 export interface DelverShapesTuning {
   readonly percent: number;
-  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number };
+  /**
+   * The weights of the shapes. `octagon` (free Brushes, Stage 11a, docs/plans/free-brushes.md): the rect with its four corners cut, one weight per Run tier (the last for
+   * the tiers after it); absent or 0: no octagon, and the pick is the other four's.
+   */
+  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number; readonly octagon?: readonly number[] };
 }
 
 /** How many Halls take pillars: the chance (in 100), and the weights of a colonnade and a grid (as `DelverShapesTuning`). */
@@ -1007,6 +1011,20 @@ function tierPercents(obj: Record<string, unknown>, key: string, where: string):
   });
 }
 
+/** The Hall shapes: the chance and the weights, and (free Brushes, Stage 11a) the optional per-tier weight of the octagon. */
+function parseShapes(sh: Record<string, unknown>, w: string): DelverShapesTuning {
+  const { octagon: raw, ...rest } = record(sh.weights, `${w}.weights`);
+  const base = { percent: percent(sh, 'percent', w), weights: weights(rest, `${w}.weights`, ['L', 'T', 'cross', 'ring'] as const) };
+  if (raw === undefined) return base;
+  const where = `${w}.weights.octagon`;
+  const octagon = array(raw, where).map((d, i) => {
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0) fail(`${where}[${i}]`, 'a whole number, at least 0', d);
+    return d;
+  });
+  if (octagon.length === 0) fail(where, 'a non-empty array of weights (one per Run tier)', raw);
+  return { ...base, weights: { ...base.weights, octagon } };
+}
+
 /** A Hall's pillars: the chance and layout weights, and (free Brushes, Stage 6) the per-tier pillar shapes and cover, each optional. */
 function parsePillars(pl: Record<string, unknown>, w: string): DelverPillarsTuning {
   const base = { percent: percent(pl, 'percent', w), weights: weights(pl.weights, `${w}.weights`, ['colonnade', 'grid'] as const) };
@@ -1127,7 +1145,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const turnPercent = percent(f, 'turnPercent', w);
   const great = parseGreat(f, w, lattice);
   const sh = record(f.shapes, `${w}.shapes`);
-  const shapes = { percent: percent(sh, 'percent', `${w}.shapes`), weights: weights(sh.weights, `${w}.shapes.weights`, ['L', 'T', 'cross', 'ring'] as const) };
+  const shapes = parseShapes(sh, `${w}.shapes`);
   const pl = record(f.pillars, `${w}.pillars`);
   const pillars = parsePillars(pl, `${w}.pillars`);
 

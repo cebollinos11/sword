@@ -9,6 +9,7 @@ import { carriedRarity, type ArenaGeometry, type LevelsTuning, type TuningData }
 import type { CrowdState } from './crowd';
 import { surfaceHeight } from './ground';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
+import { insetBy, pullIn } from './delver/geometry';
 import { floorNear } from './levels';
 import { tierOf } from './delver/troops';
 import { presentPlayers } from './party';
@@ -121,7 +122,7 @@ function rectOf(plan: FloorPlan, x: number, z: number): Chosen {
  * `count` spots near the fall point (x, z, at height y), where a wiped Warband's items lie. R is the rect of a Hall's `rects` holding the point (so a fall in an L's arm lays its spots in that arm), else the rect of the Passage piece (leg or corner) holding it, else
  * the nearest of them; the spots are inside R shrunk by `DROP_MARGIN`, so none lies in a Wall or the abyss. In a Hall with lava, R is instead the rect of the Hall's floor at least `LAVA_KEEP` from its lava (`lavaDry`) nearest the fall point (the first on a tie), so every spot lies at least `LAVA_KEEP` + `DROP_MARGIN` from the lava, and the floor is looked up at the Hall's own height (the fall's `y` is the lava's when a Fighter fell in). A candidate within `DROP_MARGIN` of a pillar of the Hall R belongs to
  * (nearer than it, or inside it) is skipped, as one too near a taken spot is, and so is one within `LAVA_KEEP` of any lava of the Floor (a Passage's doorway can open beside a lava Hall's lava, as at a Lava Bridge's arm); if no candidate is left, the one spot is the candidate clear of pillars farthest from lava (the fall point clamped into R when there is none), so there is always one. The first is the point clamped in; the others
- * move along R's longer side by 0, +1.2, -1.2, +2.4, -2.4 m and so on (`DROP_GAP`), clamped, skipping a candidate within 1.1 m of one taken, so two never
+ * move along R's longer side (in a free Hall, a candidate beyond its outline is skipped) by 0, +1.2, -1.2, +2.4, -2.4 m and so on (`DROP_GAP`), clamped, skipping a candidate within 1.1 m of one taken, so two never
  * share a spot. After 16 candidates the spots found are reused in turn. Each spot lies on the floor nearest the fall's height `y` (`floorNear` of the Floor's `arena`: neither deadly nor a roof, above or below `y`; so a fall on a Deck lies on the Deck, one beside it on the floor, one on a Ramp on the Ramp), at `y` itself where there is none. Pure.
  */
 export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuning, x: number, z: number, y: number, count: number): PickupAt[] {
@@ -144,8 +145,10 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
   const [x0, x1] = span(r.x0, r.x1);
   const [z0, z1] = span(r.z0, r.z1);
   const alongX = r.x1 - r.x0 >= r.z1 - r.z0;
-  const bx = clamp(x, x0, x1);
-  const bz = clamp(z, z0, z1);
+  // A free Hall (free Brushes, Stage 11a): its rect's corners lie outside its Walls, so the fall point is moved in off them too, and no spot is taken beyond them.
+  const outline = h?.outline;
+  const base = { x: clamp(x, x0, x1), z: clamp(z, z0, z1) };
+  const { x: bx, z: bz } = outline ? pullIn(outline, base.x, base.z, DROP_MARGIN) : base;
   // Every lava rect of the Floor: a Passage piece (or a lava-free Hall) can meet a lava Hall's lava at its doorway, e.g. a Lava Bridge's arm.
   const lavaRects: Box[] = plan.halls.flatMap((q) => q.lava?.rects ?? []);
   const lavaGap2 = (sx: number, sz: number): number => lavaRects.reduce((g, q) => Math.min(g, gap2(q, sx, sz)), Infinity);
@@ -156,6 +159,7 @@ export function dropSpots(plan: FloorPlan, arena: ArenaGeometry, _lv: LevelsTuni
     const along = (j % 2 === 1 ? (j + 1) / 2 : -j / 2) * DROP_GAP;
     const sx = alongX ? clamp(bx + along, x0, x1) : bx;
     const sz = alongX ? bz : clamp(bz + along, z0, z1);
+    if (outline && !insetBy(outline, sx, sz, DROP_MARGIN - 1e-3)) continue;
     if (pillars.some((q) => gap2(q, sx, sz) < DROP_MARGIN * DROP_MARGIN)) continue;
     const g = lavaGap2(sx, sz);
     if (!driest || g > driest.g) driest = { x: sx, z: sz, g };

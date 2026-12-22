@@ -892,6 +892,7 @@ describe('Hall shapes and pillars (Stage 7b)', () => {
           expect(c.x0 - h.rect.x0).toBe(h.rect.x1 - c.x1);
           expect(h.rects).toHaveLength(4);
         } else {
+          if (h.shape === 'octagon') throw new Error('no octagon on `plain`: its weights are the four of Stage 7b');
           expect(h.solids).toHaveLength({ L: 1, T: 2, cross: 4 }[h.shape]);
           for (const q of h.solids) {
             expect(corner(q)).toBe(true);
@@ -1583,12 +1584,12 @@ describe('daises (Stage 7c)', () => {
     expect([SALT.dais, SALT.daisSide]).toEqual([71, 72]);
   });
 
-  it('puts a dais only in a Boss or Treasure Hall with no gallery, split or pit, and never on a shaped or pillared Hall', () => {
+  it('puts a dais only in a Boss or Treasure Hall with no gallery, split or pit, and never on a Hall with solids or pillars (an octagonal one, free Brushes Stage 11a, has none)', () => {
     expect(daises.length).toBeGreaterThan(20);
     for (const { h } of daises) {
       expect(['Boss', 'Treasure']).toContain(h.kind);
       expect(h.gallery).toBeUndefined();
-      expect([h.shape, h.solids.length, h.pillars.length]).toEqual(['rect', 0, 0]);
+      expect([h.outline ? 'rect' : h.shape, h.solids.length, h.pillars.length]).toEqual(['rect', 0, 0]);
       expect(h.top).toBe(h.y + HALL_STOREY);
       expect(hallBase(h)).toBe(h.y);
     }
@@ -2051,8 +2052,8 @@ describe('set pieces (Stage 7f)', () => {
   it('has the constants and salts the Design fixes, and ships set pieces on', () => {
     expect([UPHILL_FOOT, UPHILL_TOP, LEDGE_WIDE, SPIRAL_FOOT, SPIRAL_HALF, CROSS_HALF]).toEqual([6, 10, 4, 4, 9, 11]);
     expect([SALT.setPiece, SALT.setPieceKind, SALT.uphillAxis, SALT.uphillEnd, SALT.spiralBase, SALT.spiralTurn]).toEqual([78, 79, 80, 81, 82, 83]);
-    // Stage 7g's roomPick 84 and roomFrame 85 come after them, then the out-and-back patrol route 86, then the Prisoner Hall's 87 to 89 (docs/plans/prisoner.md); the dead ends' cache 105.
-    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105]);
+    // Stage 7g's roomPick 84 and roomFrame 85 come after them, then the out-and-back patrol route 86, then the Prisoner Hall's 87 to 89 (docs/plans/prisoner.md); the dead ends' cache 105; an octagonal Hall's cut 106 (free Brushes, Stage 11a).
+    expect(Object.values(SALT).filter((v) => v >= 78).sort((a, b) => a - b)).toEqual([78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106]);
     expect([doorSpan(0), doorSpan(1), doorSpan(-4)]).toEqual([[-3, 3], [-1, 3], [-7, -1]]);
     // The shipped values (Stage 7f's switch): tuned so about 1 Hall in 10 holds a set piece on every tier (7 to 13 %), the three weighted alike.
     expect(loadTuningData().delver.floor.setPieces).toEqual({ percent: [60, 60, 50], weights: { cross: 1, uphill: 1, spiral: 1, room: 1 } });

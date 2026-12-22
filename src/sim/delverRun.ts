@@ -22,6 +22,7 @@ import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
+import { pullIn } from './delver/geometry';
 import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { runPick } from './runPick';
@@ -403,6 +404,30 @@ function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect
 }
 
 /**
+ * Where a Resurrection Stone used at (x, z) may bring a Fighter back: a spot moved into the user's Hall rect or Passage piece, `REVIVE_MARGIN` from its edges; in a Hall with
+ * lava, into the rect of its floor at least `LAVA_KEEP` from the lava (`lavaDry`) nearest the spot (the first on a tie) instead; and in a free Hall (free Brushes, Stage 11a),
+ * whose rect's corners lie outside its Walls, in off its outline too.
+ */
+export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonly x: number; readonly z: number }) => { readonly x: number; readonly z: number } {
+  const placed = placeRect(plan, x, z);
+  const hall = placed && placed.hall >= 0 ? plan.halls[placed.hall]! : undefined;
+  // Not `math.ts`'s clamp: a range narrower than nothing gives its middle.
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const dry = hall?.lava ? lavaDry(hall, LAVA_KEEP) : null;
+  const gap2 = (b: Rect, px: number, pz: number) => (px - Math.min(b.x1, Math.max(b.x0, px))) ** 2 + (pz - Math.min(b.z1, Math.max(b.z0, pz))) ** 2;
+  return (at) => {
+    let r: Rect | undefined = placed?.rect;
+    if (dry && dry.length > 0) {
+      r = dry[0]!;
+      for (const e of dry) if (gap2(e, at.x, at.z) < gap2(r, at.x, at.z)) r = e;
+    }
+    if (!r) return at;
+    const p = { x: clamp(at.x, r.x0 + REVIVE_MARGIN, r.x1 - REVIVE_MARGIN), z: clamp(at.z, r.z0 + REVIVE_MARGIN, r.z1 - REVIVE_MARGIN) };
+    return hall?.outline ? pullIn(hall.outline, p.x, p.z, REVIVE_MARGIN) : p;
+  };
+}
+
+/**
  * The Consumables used this Tick (docs/plans/delver.md, Stage 10): each Fighter with an inventory whose Intent has `use`, in index order, that still fights
  * and lives (`canUseConsumable`: in any Action, in the air too), uses the Consumable in that belt or bag slot: its effect at once, the item gone from the slot,
  * and `ItemUsed`. A use that would do nothing is refused and keeps the item: a Health Potion at full HP, a Map on a Floor all revealed, a Resurrection Stone
@@ -437,19 +462,7 @@ export function useConsumables(
     events.push({ type: 'ItemUsed', fighter: i, item: spent.item, effect });
     if (full) next = { ...next, revealed: full };
     if (effect === 'reviveFallen') {
-      const placed = placeRect(plan, f.position.x, f.position.z);
-      // Not `math.ts`'s clamp: a range narrower than nothing gives its middle.
-      const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
-      const dry = placed && placed.hall >= 0 && plan.halls[placed.hall]!.lava ? lavaDry(plan.halls[placed.hall]!, LAVA_KEEP) : null;
-      const gap2 = (b: Rect, x: number, z: number) => (x - Math.min(b.x1, Math.max(b.x0, x))) ** 2 + (z - Math.min(b.z1, Math.max(b.z0, z))) ** 2;
-      const fit = (at: { readonly x: number; readonly z: number }) => {
-        let r: Rect | undefined = placed?.rect;
-        if (dry && dry.length > 0) {
-          r = dry[0]!;
-          for (const e of dry) if (gap2(e, at.x, at.z) < gap2(r, at.x, at.z)) r = e;
-        }
-        return r ? { x: clamp(at.x, r.x0 + REVIVE_MARGIN, r.x1 - REVIVE_MARGIN), z: clamp(at.z, r.z0 + REVIVE_MARGIN, r.z1 - REVIVE_MARGIN) } : at;
-      };
+      const fit = reviveFit(plan, f.position.x, f.position.z);
       duel = reviveFallen(duel, party, t, arena, { x: f.position.x, y: f.y, z: f.position.z }, t.dungeon.revive, STONE_REVIVE, events, fit);
     }
   }

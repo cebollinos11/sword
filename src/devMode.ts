@@ -56,7 +56,7 @@ function whole(params: URLSearchParams, name: string, min: number): number | nul
  * or with either missing or bad. With `delverPiece=cross`, `uphill` or `spiral` too (Stage 7f) the Floor is dealt with every Hall rolled for that set
  * piece (`piece`); any other value is left out.
  */
-export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true } | null {
+export function devDelverFloor(search: string = location.search, hash: string = location.hash): { seed: number; floor: number; piece?: 'cross' | 'uphill' | 'spiral' | 'room'; room?: string; prisoner?: true; hall?: 'octagon' } | null {
   if (!devMode(search, hash)) return null;
   const params = query(search, hash);
   const seed = whole(params, 'delverSeed', 0);
@@ -66,7 +66,8 @@ export function devDelverFloor(search: string = location.search, hash: string = 
   // Stage 7g: `delverPiece=room&delverRoom=<name>` deals every Hall where it fits that drawn room (without `delverRoom`, any of them).
   const room = params.get('delverRoom');
   // docs/plans/prisoner.md: `delverPrisoner=1` rolls the Floor for a Prisoner Hall (never the first Floor or a Boss Floor).
-  const prisoner = params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {};
+  // Free Brushes, Stage 11a: `delverHall=octagon` deals every Hall that may take a shape as an octagon where it fits.
+  const prisoner = { ...(params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {}), ...(params.get('delverHall') === 'octagon' ? { hall: 'octagon' as const } : {}) };
   if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room, ...prisoner } : { seed, floor, piece, ...prisoner };
   return piece === 'cross' || piece === 'uphill' || piece === 'spiral' ? { seed, floor, piece, ...prisoner } : { seed, floor, ...prisoner };
 }

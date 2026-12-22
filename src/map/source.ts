@@ -556,7 +556,7 @@ export function stripFault(left: readonly GroundPoint[], right: readonly GroundP
 }
 
 /** Whether two convex anticlockwise polygons overlap with some area (touching along an edge or at a corner is not overlap): no edge of either separates them. */
-function convexOverlap(p: readonly GroundPoint[], q: readonly GroundPoint[]): boolean {
+export function convexOverlap(p: readonly GroundPoint[], q: readonly GroundPoint[]): boolean {
   const separates = (a: readonly GroundPoint[], b: readonly GroundPoint[]) =>
     a.some((u, k) => {
       const v = a[(k + 1) % a.length]!;

@@ -7,7 +7,7 @@
  */
 import type { Pane } from 'tweakpane';
 import type { TuningData } from '../../tuning';
-import type { SetPieceKind } from '../../sim/delver';
+import type { FreeHallShape, SetPieceKind } from '../../sim/delver';
 import type { MapEditorSession } from '../session';
 import type { Side } from '../../map/source';
 import type { Overlays } from './overlays';
@@ -69,6 +69,8 @@ export function panelState(session: MapEditorSession) {
     delverRoom: '',
     /** docs/plans/prisoner.md: deal the Floor rolled for a Prisoner Hall (`onlyPrisoner`), editor only; false deals it as a Run does. */
     delverPrisoner: false,
+    /** Free Brushes, Stage 11a: deal the Floor with every Hall that may take a shape of this one (`onlyHall`), editor only; 'off' deals it as a Run does. */
+    delverHall: 'off' as 'off' | FreeHallShape,
     /** The opened Floor's set pieces, one per line (`setPieceLines`). */
     setPieces: '',
     look3d: true,

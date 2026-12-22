@@ -40,8 +40,13 @@ export interface LevelPoint {
   readonly z: number;
 }
 
-/** A Hall's shape (docs/plans/delver.md, Stage 7b): its rect, or its rect cut by solid Blocks in its corners (L, T, cross) or its middle (ring). */
-export type HallShape = 'rect' | 'L' | 'T' | 'cross' | 'ring';
+/**
+ * A Hall's shape (docs/plans/delver.md, Stage 7b): its rect, or its rect cut by solid Blocks in its corners (L, T, cross) or its middle (ring); or (free Brushes,
+ * Stage 11a) a free shape, whose Enclosure is the Hall's `outline`: its rect with the four corners cut (octagon).
+ */
+export type HallShape = 'rect' | 'L' | 'T' | 'cross' | 'ring' | FreeHallShape;
+export const FREE_HALL_SHAPES = ['octagon'] as const;
+export type FreeHallShape = (typeof FREE_HALL_SHAPES)[number];
 
 /** How a Hall's pillars stand: two rows along its long axis, or a grid; or (free Brushes, Stage 6) cover pieces on the grid's spots, in place of pillars. */
 export type PillarLayout = 'colonnade' | 'grid' | 'cover';
@@ -78,8 +83,9 @@ export interface DelverHall {
   /** Its floor seen from above: the rect less its solids, in band order (`floorRects`); [rect] for a rect. */
   readonly rects: readonly Rect[];
   /**
-   * A polygon Hall's floor seen from above (free Brushes, Stage 10): a convex polygon's corners in order, inside `rect` and touching all four of its
-   * sides. The maps draw it in place of `rects`; nothing else reads it yet. Absent: the Hall is its `rects`.
+   * A free Hall's floor seen from above (free Brushes, Stages 10 and 11a): a convex polygon's corners, anticlockwise, inside `rect` and with an edge on each of its four
+   * sides, which hold the doorways. Its Enclosure is this shape; `rect` stays its bounds and `rects` ([rect]) its place test, though nobody can stand in a cut corner. The
+   * maps draw it in place of `rects`. Such a Hall has no solid, gallery, split, pit, set piece or drawn room. Absent: the Hall is its `rects`.
    */
   readonly outline?: readonly GroundPoint[];
   /** The notches (corner order NE, SE, SW, NW) or the ring's core: Blocks from the floor to the roof; [] for a rect. */
@@ -105,7 +111,7 @@ export interface DelverHall {
   readonly gallery?: DelverGallery;
   /** A split, a pit or a dais (Stage 7c); absent: none. A Hall has at most one of a gallery and a feature. */
   readonly feature?: DelverFeature;
-  /** Lava (Stage 7d): a pit, a river or troughs; absent: none. A Hall with lava has no gallery, feature, shape or pillars. */
+  /** Lava (Stage 7d): a pit, a river or troughs; absent: none. A Hall with lava has no gallery, feature, solid or pillars. */
   readonly lava?: DelverLava;
 }
 
@@ -410,6 +416,16 @@ export function onlyPit(tuning: TuningData, shape: 'rect' | 'round'): TuningData
 }
 
 /**
+ * The checks' look at free Halls (free Brushes, Stage 11a; `ai-walk` and `camera-check` `--hall`): `tuning` with every Hall that may take a shape taking `shape` where it
+ * fits (`shapes.percent` 100, the only weight), or with `rect` none shaped. Never a Run's.
+ */
+export function onlyHall(tuning: TuningData, shape: FreeHallShape | 'rect'): TuningData {
+  const f = tuning.delver.floor;
+  const shapes = shape === 'rect' ? { ...f.shapes, percent: 0 } : { percent: 100, weights: { L: 0, T: 0, cross: 0, ring: 0, [shape]: [1] } };
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, shapes } } };
+}
+
+/**
  * The free Brushes a dev Feature Run forces (the title screen's "Feature Run (dev)"): each one given is forced into every Hall that may take it, as the
  * checks' `only*` looks do; one left out is dealt as a Run deals it.
  */
@@ -419,9 +435,10 @@ export interface ForcedFeatures {
   readonly dais?: DaisShape;
   readonly gallery?: 'spiral' | 'ring';
   readonly pit?: 'round';
+  readonly hall?: FreeHallShape;
 }
 
-/** `tuning` with every feature `forced` names forced (`onlyPillars`, `onlyLava`, `onlyDais`, `onlyGallery`, `onlyPit`), the rest as they are. Never a shipped Run's. */
+/** `tuning` with every feature `forced` names forced (`onlyPillars`, `onlyLava`, `onlyDais`, `onlyGallery`, `onlyPit`, `onlyHall`), the rest as they are. Never a shipped Run's. */
 export function forceFeatures(tuning: TuningData, forced: ForcedFeatures): TuningData {
   let t = tuning;
   if (forced.pillars) t = onlyPillars(t, forced.pillars);
@@ -429,6 +446,7 @@ export function forceFeatures(tuning: TuningData, forced: ForcedFeatures): Tunin
   if (forced.pit) t = onlyPit(t, forced.pit);
   if (forced.dais) t = onlyDais(t, forced.dais);
   if (forced.gallery) t = onlyGallery(t, forced.gallery);
+  if (forced.hall) t = onlyHall(t, forced.hall);
   return t;
 }
 

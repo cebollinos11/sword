@@ -6,7 +6,7 @@
  */
 import { compileDraft } from '../map/compile';
 import { floorTargets } from '../mapEditor/navProbe';
-import { delverFloor, onlyDais, onlyGallery, onlyPit, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
+import { delverFloor, onlyDais, onlyGallery, onlyHall, onlyPit, onlyLava, onlyPillars, onlySetPiece, type DaisShape, type FreeHallShape, type LavaShape, type PillarShape, type SetPieceKind } from '../sim/delver';
 import { loadTuningData } from '../tuning';
 import { floorCages } from './floorCages';
 import { cameraCheck, cameraIssues, cameraSummary, CLIP_WARNING_DEPTH } from './cameraCheck';
@@ -33,11 +33,13 @@ export interface CameraCheckArgs {
   readonly gallery?: 'straight' | 'spiral' | 'ring';
   /** Free Brushes, Stage 8: every Hall that may take a split or pit takes a 2 m pit, round where it is wide enough (`round`) or never (`rect`; `onlyPit`); absent: as a Run deals it. */
   readonly pit?: 'rect' | 'round';
+  /** Free Brushes, Stage 11a: every Hall that may take a shape is a free one of this shape where it fits (`rect`: none shaped; `onlyHall`); absent: as a Run deals it. */
+  readonly hall?: FreeHallShape | 'rect';
 }
 
 /** The Map Editor link (on `npm run dev`) that opens Floor `floor` of `seed`. */
-const floorLink = (seed: number, floor: number, piece?: SetPieceKind, room?: string): string =>
-  `http://localhost:5173/sword/#/mapeditor?dev=1&delverSeed=${seed}&delverFloor=${floor}${piece ? `&delverPiece=${piece}` : ''}${piece === 'room' && room ? `&delverRoom=${room}` : ''}`;
+const floorLink = (seed: number, floor: number, piece?: SetPieceKind, room?: string, hall?: FreeHallShape | 'rect'): string =>
+  `http://localhost:5173/sword/#/mapeditor?dev=1&delverSeed=${seed}&delverFloor=${floor}${piece ? `&delverPiece=${piece}` : ''}${piece === 'room' && room ? `&delverRoom=${room}` : ''}${hall && hall !== 'rect' ? `&delverHall=${hall}` : ''}`;
 
 /** The camera check of each Floor asked for, and the report's text; `warnings`: how many Floors have a clip deeper than `CLIP_WARNING_DEPTH`. */
 export function cameraCheckFloors(args: CameraCheckArgs): { text: string; warnings: number } {
@@ -47,7 +49,8 @@ export function cameraCheckFloors(args: CameraCheckArgs): { text: string; warnin
   const lavad = args.lava ? onlyLava(pillared, args.lava) : pillared;
   const daised = args.dais ? onlyDais(lavad, args.dais) : lavad;
   const galleried = args.gallery ? onlyGallery(daised, args.gallery) : daised;
-  const tuning = args.pit ? onlyPit(galleried, args.pit) : galleried;
+  const pitted = args.pit ? onlyPit(galleried, args.pit) : galleried;
+  const tuning = args.hall ? onlyHall(pitted, args.hall) : pitted;
   const last = tuning.delver.tiers * tuning.delver.floorsPerTier;
   const lines: string[] = [];
   let [floors, warnings, views, clipped, places, placesClipped] = [0, 0, 0, 0, 0, 0];
@@ -69,7 +72,7 @@ export function cameraCheckFloors(args: CameraCheckArgs): { text: string; warnin
       if (bad) warnings++;
       lines.push(`${bad ? '!' : '✓'} seed ${seed} Floor ${floor}: ${cameraSummary(report)}`);
       for (const i of args.all ? issues : issues.slice(0, 5)) lines.push(`    ${i.severity === 'warning' ? '!' : '·'} ${i.message} at (${i.at.x.toFixed(1)}, ${i.y?.toFixed(2)}, ${i.at.z.toFixed(1)})`);
-      if (issues.length) lines.push(`    ${floorLink(seed, floor, args.piece, args.room)}`);
+      if (issues.length) lines.push(`    ${floorLink(seed, floor, args.piece, args.room, args.hall)}`);
     }
   const pct = (a: number, b: number) => `${((100 * a) / Math.max(1, b)).toFixed(3)}%`;
   lines.push(

@@ -3,7 +3,7 @@
  * A set piece's frame and its Uphill, Spiral and drawn-room geometry, a Passage's pieces from its route, a Hall's floor seen from above,
  * and the walking distances the kinds and patrols are chosen by. `plan.ts` re-exports the public ones.
  */
-import { isFree, isFreeRamp, shiftBrush, type Brush, type Rect, type Side } from '../../map/source';
+import { edgeSide, isFree, isFreeRamp, shiftBrush, type Brush, type GroundPoint, type Rect, type Side } from '../../map/source';
 import { framedRoom, type DrawnRoom } from '../../tuning/delverRooms';
 import { doorSpan, LEDGE_WIDE, LEVEL_RISE, MAX_SLOPE, SPIRAL_FOOT, SPIRAL_HALF, UPHILL_FOOT, UPHILL_TOP } from './dims';
 import { DIRS, opposite, SIDES } from './lattice';
@@ -319,7 +319,7 @@ export function roundOutline(r: Rect): { x: number; z: number }[] {
   return UNIT_12.map(([ux, uz]) => ({ x: onStep(cx + ux * rx), z: onStep(cz + uz * rz) }));
 }
 
-/** The octagon in `r`: its corners cut `cut` m along both sides (whole metres keep every corner on the metre grid). Anticlockwise from the south. */
+/** The octagon in `r`: its corners cut `cut` m along both sides (whole metres keep every corner on the metre grid). Anticlockwise from the south. A lava pit's (Stage 7) and an octagonal Hall's (Stage 11a). */
 export function octagonOutline(r: Rect, cut: number): { x: number; z: number }[] {
   const c = cut;
   return [
@@ -395,4 +395,65 @@ export function ringFill(px: number, pz: number, sx: number, sz: number, rad: nu
   const arc = UNIT_12.slice(0, 4).map(([ux, uz]) => ({ x: onStep(px - sx * rad * (ux - 1)), z: onStep(pz - sz * rad * (uz - 1)) }));
   // ux - 1 and uz - 1: at 0° the arc's end on the corner's z line (x = px), at 90° its end on its x line (z = pz).
   return [0, 1, 2].map((k) => anticlockwise([{ x: px, z: pz }, { x: arc[k]!.x, z: arc[k]!.z }, arc[k + 1]!]));
+}
+
+/** Whether (x, z) stands at least `d` m inside the edge a → b's line of an anticlockwise outline (compared squared: no root). */
+function insideEdge(a: GroundPoint, b: GroundPoint, x: number, z: number, d: number): boolean {
+  const [ex, ez] = [b.x - a.x, b.z - a.z];
+  const cr = ex * (z - a.z) - ez * (x - a.x);
+  return cr >= 0 && cr * cr >= d * d * (ex * ex + ez * ez);
+}
+
+/** Whether (x, z) stands at least `d` m inside the anticlockwise convex outline `o`. */
+export const insetBy = (o: readonly GroundPoint[], x: number, z: number, d: number): boolean => o.every((a, i) => insideEdge(a, o[(i + 1) % o.length]!, x, z, d));
+
+/**
+ * Free Brushes, Stage 11a: whether rect `q` lies in the anticlockwise convex outline `o` and at least `d` m from each of its edges off the axes; an edge on the axes it
+ * may touch, as it may a rect Hall's wall. (Inside a convex outline a rect is nearest an edge's line at one of its corners.)
+ */
+export function keepsOff(o: readonly GroundPoint[], q: Rect, d: number): boolean {
+  return o.every((a, i) => {
+    const b = o[(i + 1) % o.length]!;
+    const keep = edgeSide(a, b) === null ? d : 0;
+    return [q.x0, q.x1].every((x) => [q.z0, q.z1].every((z) => insideEdge(a, b, x, z, keep)));
+  });
+}
+
+/** Free Brushes, Stage 11a: the stretch (low, high) along its wall of the edge of the anticlockwise convex outline `o` that faces `side`; null when none does. */
+export function flatOf(o: readonly GroundPoint[], side: Side): [number, number] | null {
+  for (let i = 0; i < o.length; i++) {
+    const [a, b] = [o[i]!, o[(i + 1) % o.length]!];
+    if (edgeSide(a, b) !== side) continue;
+    const [u, v] = side === 'n' || side === 's' ? [a.x, b.x] : [a.z, b.z];
+    return [Math.min(u, v), Math.max(u, v)];
+  }
+  return null;
+}
+
+/** How many times `pullIn` goes round an outline's edges before it settles for a point on the way to the middle. */
+const PULLS = 8;
+/** What `pullIn`'s rounding may leave a point short by (m). */
+const PULL_SLACK = 1e-6;
+
+/**
+ * Free Brushes, Stage 11a: (x, z) moved to stand at least `d` m inside the anticlockwise convex outline `o`: straight in off each edge it is too near, round and round (at
+ * obtuse corners this settles at once), else, in a sharp corner, half way and half way again to the middle of `o`. A point far enough in already is given back as it is. Only
+ * `+ - * /` and a square root, so every peer moves it to the same place.
+ */
+export function pullIn(o: readonly GroundPoint[], x: number, z: number, d: number): GroundPoint {
+  if (insetBy(o, x, z, d)) return { x, z };
+  let p = { x, z };
+  for (let n = 0; n < PULLS; n++) {
+    o.forEach((a, i) => {
+      const b = o[(i + 1) % o.length]!;
+      const [ex, ez] = [b.x - a.x, b.z - a.z];
+      const len = Math.sqrt(ex * ex + ez * ez);
+      const short = d - (ex * (p.z - a.z) - ez * (p.x - a.x)) / len;
+      if (short > 0) p = { x: p.x + (-ez / len) * short, z: p.z + (ex / len) * short };
+    });
+    if (insetBy(o, p.x, p.z, d - PULL_SLACK)) return p;
+  }
+  const mid = { x: o.reduce((s, c) => s + c.x, 0) / o.length, z: o.reduce((s, c) => s + c.z, 0) / o.length };
+  for (let n = 0; n < 2 * PULLS && !insetBy(o, p.x, p.z, d - PULL_SLACK); n++) p = { x: (p.x + mid.x) / 2, z: (p.z + mid.z) / 2 };
+  return p;
 }

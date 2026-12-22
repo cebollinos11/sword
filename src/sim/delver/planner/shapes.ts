@@ -1,10 +1,11 @@
 /**
  * `planFloor`'s step 7c (docs/plans/delver.md, Stage 7b): each plain Hall's shape (notches or a ring's core) and its pillars; free Brushes, Stage 6
- * (docs/plans/free-brushes.md): the pillars' shape (square, octagon or diamond), or cover pieces in their place.
+ * (docs/plans/free-brushes.md): the pillars' shape (square, octagon or diamond), or cover pieces in their place; and Stage 11a: octagonal Halls.
  */
-import type { Rect } from '../../../map/source';
-import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, GRID_STEP, MARKER_KEEP, NOTCH_MIN, PILLARS_MIN, PILLAR_HALF, RING_BAND, WALL_GAP } from '../dims';
-import { apartBy, ev, type Pt } from '../geometry';
+import type { GroundPoint, Rect } from '../../../map/source';
+import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, WALL_GAP } from '../dims';
+import { apartBy, ev, flatOf, insetBy, keepsOff, octagonOutline, type Pt } from '../geometry';
+import { SIDES } from '../lattice';
 import type { DelverCover, HallShape, PillarLayout, PillarShape } from '../plan';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
@@ -12,6 +13,9 @@ import { SALT } from './salt';
 /**
  * 7c. Shapes and pillars (docs/plans/delver.md, Stage 7b), after the kinds so the patrol points and markers read the final centres. A Hall with a
  * gallery, a feature (a split, a pit or a dais) or lava is neither shaped nor pillared. A shape is cut out of the Hall's rect by solids: notches in its corners (L, T, cross) or a core (ring).
+ *
+ * Free Brushes, Stage 11a: with a weight for it on this tier, a Hall may be an octagon instead: no solids, its Enclosure the rect with its corners cut (`cutCorners`). Its one
+ * shape is picked with the others', but a Hall with a dais or with lava (not a Lava Bridge's) may take it too. A Hall where it does not fit stays a rect.
  */
 export function shapeHalls(b: FloorBuilder): void {
   const { t, tier, halls, galleryOf, featureOf, lavaOf, cageOf, half, pick, byWeight, hy } = b;
@@ -20,6 +24,8 @@ export function shapeHalls(b: FloorBuilder): void {
   const hallShape = b.hallShape;
   b.hallSolids = halls.map(() => []);
   const hallSolids = b.hallSolids;
+  b.hallOutline = new Array<GroundPoint[] | undefined>(n).fill(undefined);
+  const hallOutline = b.hallOutline;
   b.hallPillars = halls.map(() => []);
   const hallPillars = b.hallPillars;
   b.hallLayout = new Array<PillarLayout | undefined>(n).fill(undefined);
@@ -36,6 +42,36 @@ export function shapeHalls(b: FloorBuilder): void {
   const T_CORNERS = [[0, 3], [0, 1], [1, 2], [2, 3]] as const;
   const evenDown = (v: number): number => 2 * Math.floor(v / 2);
   const evenUp = (v: number): number => 2 * Math.ceil(v / 2);
+  // Free Brushes, Stage 11a: the octagon's weight on this tier; at 0 it is no choice, and the pick is the other four's.
+  const octagon = t.shapes.weights.octagon ? ofTier(t.shapes.weights.octagon) : 0;
+  const kinds: HallShape[] = ['L', 'T', 'cross', 'ring', ...(octagon > 0 ? (['octagon'] as const) : [])];
+  const kindWeights = [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring, ...(octagon > 0 ? [octagon] : [])];
+  /** The shape Hall `h` is rolled for, or null for none. */
+  const wanted = (h: number): HallShape | null => (pick(h, SALT.shape, 100) < t.shapes.percent ? kinds[byWeight(h, SALT.shapeKind, kindWeights)]! : null);
+  /**
+   * Hall `h` as an octagon round the boxes it holds: its rect with every corner cut by one odd length, the longest that fits or 2 m less (a pick), or undefined when not even
+   * `OCTAGON_CUT_MIN` fits. A cut fits when it is at most `OCTAGON_PART` of the shorter half, leaves on each side a flat as wide as a doorway and `DOOR_SIDE` each side of it, round
+   * every doorway there, keeps the Hall's centre `LAVA_CENTRE` from every side and each box `OUTLINE_KEEP` from each slanted one.
+   */
+  const cutCorners = (h: number, boxes: readonly Rect[]): GroundPoint[] | undefined => {
+    const hall = halls[h]!;
+    const r = hall.rect;
+    const short = Math.min(r.x1 - r.x0, r.z1 - r.z0) / 2;
+    const fits = (cut: number): boolean => {
+      const o = octagonOutline(r, cut);
+      return (
+        SIDES.every((side, d) => {
+          const [lo, hi] = flatOf(o, side)!;
+          return hi - lo >= 2 * (half + DOOR_SIDE) && hall.slots.every((sl) => sl.p === -1 || sl.d !== d || (sl.line - half - DOOR_SIDE >= lo && sl.line + half + DOOR_SIDE <= hi));
+        }) && insetBy(o, hall.cx, hall.cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP))
+      );
+    };
+    let cut = oddDown(OCTAGON_PART * short);
+    while (cut >= OCTAGON_CUT_MIN && !fits(cut)) cut -= 2;
+    if (cut < OCTAGON_CUT_MIN) return undefined;
+    if (cut - 2 >= OCTAGON_CUT_MIN && pick(h, SALT.octagonCut, 2) === 1) cut -= 2;
+    return octagonOutline(r, cut);
+  };
   halls.forEach((hall, h) => {
     // A Prisoner Hall (docs/plans/prisoner.md) is a plain rect whose one solid is its cage: no shape or pillar besides.
     const cage = cageOf[h];
@@ -43,7 +79,15 @@ export function shapeHalls(b: FloorBuilder): void {
       hallSolids[h] = [cage.cage];
       return;
     }
-    if (galleryOf[h] || featureOf[h] || lavaOf[h]) return;
+    const f = featureOf[h];
+    const lava = lavaOf[h];
+    if (galleryOf[h] || f || lava) {
+      // Free Brushes, Stage 11a: a dais Hall or a plain lava Hall takes the octagon or nothing.
+      if (octagon === 0 || galleryOf[h] || (f && f.kind !== 'dais') || lava?.kind === 'cross' || lava?.kind === 'room' || wanted(h) !== 'octagon') return;
+      hallOutline[h] = cutCorners(h, [...(f?.kind === 'dais' ? [f.rect, ...f.steps.map((s) => s.rect)] : []), ...(lava?.rects ?? [])]);
+      if (hallOutline[h]) hallShape[h] = 'octagon';
+      return;
+    }
     const r = hall.rect;
     const hw = (r.x1 - r.x0) / 2;
     const hd = (r.z1 - r.z0) / 2;
@@ -51,10 +95,13 @@ export function shapeHalls(b: FloorBuilder): void {
     const spans = hall.slots.filter((sl) => sl.p !== -1).map((sl) => ({ d: sl.d, lo: sl.line - half - DOOR_SIDE, hi: sl.line + half + DOOR_SIDE }));
     let shape: HallShape = 'rect';
     let solids: Rect[] = [];
-    if (pick(h, SALT.shape, 100) < t.shapes.percent) {
-      const kinds: HallShape[] = ['L', 'T', 'cross', 'ring'];
-      const want = kinds[byWeight(h, SALT.shapeKind, [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring])]!;
-      if (want === 'ring') {
+    let outline: GroundPoint[] | undefined;
+    const want = wanted(h);
+    if (want) {
+      if (want === 'octagon') {
+        outline = cutCorners(h, []);
+        if (outline) shape = 'octagon';
+      } else if (want === 'ring') {
         if (hw >= RING_BAND + 2 && hd >= RING_BAND + 2) {
           const bandX = RING_BAND + 2 * pick(h, SALT.ringX, Math.floor((hw - 2 - RING_BAND) / 2) + 1);
           const bandZ = RING_BAND + 2 * pick(h, SALT.ringZ, Math.floor((hd - 2 - RING_BAND) / 2) + 1);
@@ -111,8 +158,9 @@ export function shapeHalls(b: FloorBuilder): void {
     }
     hallShape[h] = shape;
     hallSolids[h] = solids;
+    hallOutline[h] = outline;
 
-    // Pillars: a Hall of shape rect, L, T or cross.
+    // Pillars: a Hall of any shape but the ring.
     if (shape === 'ring' || pick(h, SALT.pillars, 100) >= t.pillars.percent) return;
     // Cover (Stage 6) stands on the grid's spots in place of pillars; no pick is made when the tier has none.
     const covered = coverPercent > 0 && pick(h, SALT.cover, 100) < coverPercent;
@@ -154,6 +202,8 @@ export function shapeHalls(b: FloorBuilder): void {
       .map((c): Rect => ({ x0: c.x - hs, z0: c.z - hs, x1: c.x + hs, z1: c.z + hs }))
       .filter((q) => q.x0 >= r.x0 + WALL_GAP && q.x1 <= r.x1 - WALL_GAP && q.z0 >= r.z0 + WALL_GAP && q.z1 <= r.z1 - WALL_GAP)
       .filter((q) => solids.every((so) => apartBy(q, so, WALL_GAP)) && apartBy(q, keep, 0) && lanes.every((ln) => apartBy(q, ln, 0)))
+      // Free Brushes, Stage 11a: and `WALL_GAP` from an octagonal Hall's slanted Walls.
+      .filter((q) => !outline || keepsOff(outline, q, WALL_GAP))
       .sort((a, b) => a.z0 - b.z0 || a.x0 - b.x0);
     if (kept.length < PILLARS_MIN) return;
     hallPillars[h] = kept;

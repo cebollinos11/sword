@@ -12,7 +12,10 @@
  *     (its own end Halls, and its own other pieces, it may only touch), and every Hall and piece is inside the field (when the field's size is known).
  *     And `shapes` (plan-only, after `layout`): each Hall's rects and solids tile its rect; its centre is on its floor; every solid and pillar Wall is on an odd metre
  *     (off the fields' dots); every pillar stands on its Hall's floor; every marker keeps 1 m from its Hall's solids and pillars; and each Passage's doorway into a Hall is clear of them.
- *     And `features` (plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall with no gallery, solid or pillar;
+ *     A free Hall (free Brushes, Stage 11a: one with an `outline`) is judged by its outline here and in `layout`, `features`, `lava` and `markers`: convex, on the vertex step, its rect
+ *     its bounds, an edge on each side of it holding every doorway there and `DOOR_SIDE` each side, no slanted Wall near a dot, its centre `LAVA_CENTRE` inside it, no solid, gallery,
+ *     split, pit, set piece or drawn room, and everything it does hold (pillars, cover, a dais, lava) in it by its box and `OUTLINE_KEEP` from each slanted Wall; every marker 1 m in.
+ *     And `features` (plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall (a dais: or a free one) with no gallery, solid or pillar;
  *     a split's tiers tile its rect along its axis (one main tier at the Hall's level holding the centre, each other a level under it, at least `TIER_MIN` deep, each cut at least `SPLIT_CUT`
  *     from the centre); a pit's floor is the rect less `PIT_RIM` and its rims tile the rest (depth 2 or 4, rim at `y + depth`); a dais lies against a wall no Passage leaves by; every tier, rim,
  *     pit, dais and step edge is on an odd metre; each step lies in its Hall, between its two floors, at most `MAX_SLOPE`; each Passage's door height at a Hall is the height of that Hall's floor at
@@ -34,7 +37,7 @@
  *     height that is no roof, reached from the Entrance, and from which the Hall's centre is reached; and a pit's first rim is reached from its floor (the pit is left by walking).
  *     `galleries` also checks each wrap Deck's centre as it does the first Deck's.
  *
- *  9. `lava` (plan-only, after `features`): lava only on a Fight, Empty, Boss or Stairs Hall that is a rect with no gallery, feature, solid or pillar; each lava rect inside its
+ *  9. `lava` (plan-only, after `features`): lava only on a Fight, Empty, Boss or Stairs Hall that is a rect (or a free Hall) with no gallery, feature, solid or pillar; each lava rect inside its
  *     Hall's rect, at least `LAVA_MIN` across, sharing no interior with another, on odd metres, at the Hall's y less `LAVA_DEPTH`, and out of the centre square +- `LAVA_CENTRE` (a Lava Bridge's island and a drawn room's `island` instead, 2026-12-07); every
  *     marker in the Hall (the Stairs zone as a rect) at least `LAVA_KEEP` from every rect (squared distance, no square root); every held slot's lane `LAVA_LANE` from every rect, but a
  *     river's lanes on its bank wall, whose doorway +- 0.5 m lies inside one bridge; by kind, a river's rects, bridges and wall-end floor gaps tile one band from wall to wall (lava and
@@ -68,12 +71,12 @@ import { floorNear } from '../levels';
 import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
-import { APRON_DEEP, ARM_WIDE, CROSS_HALF, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
-import { anticlockwise } from './geometry';
+import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
+import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { anticlockwise, flatOf, insetBy, keepsOff } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
-import { isFree, rampSlices, segmentBounds, stripFault, type Rect, type Side } from '../../map/source';
+import { brushPolygon, convexOverlap, edgeSide, isFree, rampSlices, segmentBounds, stripFault, type GroundPoint, type Rect, type Side } from '../../map/source';
 
 export interface FloorJudgement {
   readonly ok: boolean;
@@ -312,16 +315,21 @@ function judgeSetPieces(plan: FloorPlan): string[] {
   return out;
 }
 
+/** Whether two places seen from above share interior: by their outlines (free Brushes, Stage 11a), a rect being its four corners. */
+function placesOverlap(p: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }, q: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }): boolean {
+  return overlap(p.rect, q.rect) && ((!p.outline && !q.outline) || convexOverlap(brushPolygon(p), brushPolygon(q)));
+}
+
 /** The `layout` rule: nothing overlaps seen from above, and everything is inside the field (when `fieldSize` is given). */
 function judgeLayout(plan: FloorPlan, fieldSize: number | undefined): string[] {
   const out: string[] = [];
   const halls = plan.halls;
   halls.forEach((h, i) => {
-    for (let j = i + 1; j < halls.length; j++) if (overlap(h.rect, halls[j]!.rect)) out.push(`layout: ${h.id} overlaps ${halls[j]!.id}`);
+    for (let j = i + 1; j < halls.length; j++) if (placesOverlap(h, halls[j]!)) out.push(`layout: ${h.id} overlaps ${halls[j]!.id}`);
   });
   const pieces = plan.passages.flatMap((p, n) => p.pieces.map((q, k) => ({ n, id: pieceId(p, k), rect: q.rect })));
   for (const q of pieces) {
-    for (const h of halls) if (overlap(q.rect, h.rect)) out.push(`layout: ${q.id} overlaps ${h.id}`);
+    for (const h of halls) if (placesOverlap(q, h)) out.push(`layout: ${q.id} overlaps ${h.id}`);
   }
   pieces.forEach((q, i) => {
     for (let j = i + 1; j < pieces.length; j++) if (pieces[j]!.n !== q.n && overlap(q.rect, pieces[j]!.rect)) out.push(`layout: ${q.id} overlaps ${pieces[j]!.id}`);
@@ -417,6 +425,44 @@ function judgeShapes(plan: FloorPlan): string[] {
       for (const b of hallBlocks[hall]!) if (overlap(lane, b.rect)) out.push(`shapes: ${p.id}'s doorway into ${h.id} is blocked by ${b.id}`);
     }
   }
+  out.push(...judgeOutlines(plan));
+  return out;
+}
+
+/** The free Halls' part of the `shapes` rule (free Brushes, Stage 11a; see the module's rule 1): what a Hall with an outline must keep, whatever its shape. */
+function judgeOutlines(plan: FloorPlan): string[] {
+  const out: string[] = [];
+  for (const h of plan.halls) {
+    const o = h.outline;
+    if ((FREE_HALL_SHAPES as readonly string[]).includes(h.shape) !== (o !== undefined)) out.push(`shapes: ${h.id}'s shape is ${h.shape} ${o ? 'with' : 'without'} an outline`);
+    if (!o) continue;
+    const r = h.rect;
+    const issues = outlineIssues('shapes', h.id, o, r);
+    out.push(...issues);
+    if (issues.length > 0) continue;
+    if (!SIDE_LIST.every((d) => flatOf(o, d) && o.some((c) => (d === 'n' ? c.z === r.z1 : d === 's' ? c.z === r.z0 : d === 'e' ? c.x === r.x1 : c.x === r.x0)))) out.push(`shapes: ${h.id}'s outline has not an edge on each side of its rect`);
+    if (o.some((a, i) => edgeSide(a, o[(i + 1) % o.length]!) === null && nearDots(a, o[(i + 1) % o.length]!))) out.push(`shapes: ${h.id} has a slanted Wall on the field's dots`);
+    if (h.solids.length > 0 || h.gallery || (h.feature && h.feature.kind !== 'dais') || h.lava?.kind === 'cross' || h.lava?.kind === 'room') out.push(`shapes: ${h.id} holds what only a rect Hall may`);
+    if (!insetBy(o, h.cx, h.cz, LAVA_CENTRE)) out.push(`shapes: ${h.id}'s centre is within ${LAVA_CENTRE} m of its walls`);
+    const f = h.feature;
+    const held = [
+      ...blocksOf(h),
+      ...(f?.kind === 'dais' ? [{ id: `${h.id}-dais`, rect: f.rect }, ...f.steps.map((s, n) => ({ id: stepId(h, n), rect: s.rect }))] : []),
+      ...(h.lava?.rects ?? []).map((rect, n) => ({ id: lavaId(h, n), rect })),
+    ];
+    for (const q of held) if (!keepsOff(o, q.rect, OUTLINE_KEEP)) out.push(`shapes: ${q.id} is not ${OUTLINE_KEEP} m clear of ${h.id}'s slanted Walls`);
+  }
+  for (const { p, hall, q, wall } of endsOf(plan)) {
+    const h = plan.halls[hall];
+    const flat = h?.outline && flatOf(h.outline, wall);
+    if (!h?.outline) continue;
+    const [a, b] = wall === 'n' || wall === 's' ? [q.rect.x0, q.rect.x1] : [q.rect.z0, q.rect.z1];
+    if (!flat || a - DOOR_SIDE < flat[0] || b + DOOR_SIDE > flat[1]) out.push(`shapes: ${p.id}'s doorway into ${h.id} is not on its ${wall} wall between its slanted ones`);
+  }
+  for (const mk of markersOf(plan)) {
+    const h = plan.halls[mk.hall];
+    if (h?.outline && !insetBy(h.outline, mk.x, mk.z, 1)) out.push(`shapes: ${mk.name} is within 1 m of ${h.id}'s walls`);
+  }
   return out;
 }
 
@@ -462,6 +508,7 @@ function endsOf(plan: FloorPlan): { p: DelverPassage; hall: number; q: PassagePi
   });
 }
 
+const SIDE_LIST: readonly Side[] = ['n', 'e', 's', 'w'];
 const OPPOSITE: Readonly<Record<Side, Side>> = { n: 's', s: 'n', e: 'w', w: 'e' };
 
 /**
@@ -508,7 +555,7 @@ function judgeFeatures(plan: FloorPlan): string[] {
     const f = h.feature;
     // An Uphill and a Spiral are set pieces, judged by `setPieces`.
     if (!f || f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') continue;
-    const plain = h.shape === 'rect' && !h.gallery && h.solids.length === 0 && h.pillars.length === 0;
+    const plain = (h.shape === 'rect' || (f.kind === 'dais' && h.outline)) && !h.gallery && h.solids.length === 0 && h.pillars.length === 0;
     if (f.kind === 'dais' ? !plain : !(plain && h.cells.length === 1 && !h.great)) out.push(`features: ${h.id}'s ${f.kind} is not on a ${f.kind === 'dais' ? '' : 'one-cell '}rect Hall without a gallery`);
     // Each part's rect, named, for the odd-metre rule.
     const parts: { id: string; rect: Rect }[] = [];
@@ -718,16 +765,6 @@ function polygonGap2(o: readonly { x: number; z: number }[], x: number, z: numbe
   );
 }
 
-/** Free Brushes, Stage 8: whether (x, z) stands at least `d` m inside the anticlockwise convex outline `o` (each edge's line, compared squared: no root). */
-function insetBy(o: readonly { x: number; z: number }[], x: number, z: number, d: number): boolean {
-  return o.every((a, i) => {
-    const b = o[(i + 1) % o.length]!;
-    const [ex, ez] = [b.x - a.x, b.z - a.z];
-    const cr = ex * (z - a.z) - ez * (x - a.x);
-    return cr >= 0 && cr * cr >= d * d * (ex * ex + ez * ez);
-  });
-}
-
 /** The squared metres between rects `p` and `q` seen from above: 0 when they touch or overlap. */
 const rectGap2 = (p: Rect, q: Rect): number => {
   const dx = Math.max(p.x0 - q.x1, q.x0 - p.x1, 0);
@@ -780,7 +817,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     const may = h.kind === 'Fight' || h.kind === 'Empty' || h.kind === 'Boss' || h.kind === 'Stairs';
     // A drawn room's lava is its own pools, on its Hall whatever its kind (the room's kinds are the `drawnRooms` rule's).
     const drawn = lava.kind === 'room';
-    if (drawn ? h.feature?.kind !== 'room' : !may || h.shape !== 'rect' || h.gallery || h.feature || h.solids.length > 0 || h.pillars.length > 0) {
+    if (drawn ? h.feature?.kind !== 'room' : !may || (h.shape !== 'rect' && !h.outline) || h.gallery || h.feature || h.solids.length > 0 || h.pillars.length > 0) {
       out.push(drawn ? `lava: ${h.id}'s room lava is not in a drawn room` : `lava: ${h.id}'s lava is not on a plain Fight, Empty, Boss or Stairs Hall`);
       continue;
     }
@@ -1099,8 +1136,8 @@ function judgePassageWalk({ t, plan, field, fields, halls, out, fieldFrom }: Fie
 /** Rule 5 (`markers`): each marker stands in its Hall, on a Walk Surface at its own height, off any hazard and no roof, reached from the Entrance. */
 function judgeMarkers({ field, fields, halls, out, surfaceOf, fromEntrance, markers }: FieldJudge): void {
   for (const mk of markers) {
-    const r = halls[mk.hall]!.rect;
-    if (mk.x < r.x0 + 1 || mk.x > r.x1 - 1 || mk.z < r.z0 + 1 || mk.z > r.z1 - 1) {
+    const { rect: r, outline } = halls[mk.hall]!;
+    if (mk.x < r.x0 + 1 || mk.x > r.x1 - 1 || mk.z < r.z0 + 1 || mk.z > r.z1 - 1 || (outline && !insetBy(outline, mk.x, mk.z, 1))) {
       out.push(`markers: ${mk.name} (${m(mk.x)}, ${m(mk.z)}) is not inside ${halls[mk.hall]!.id} shrunk by 1 m`);
       continue;
     }

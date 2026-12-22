@@ -59,13 +59,20 @@ export function noRoundRest(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
 }
 
+/** `tuning` without `delver.floor.shapes.weights.octagon` (docs/plans/free-brushes.md, Stage 11a): no Hall has an outline, so a Floor is the one of `DELVER_VERSION` 32 byte for byte. */
+export function noFreeHalls(tuning: TuningData): TuningData {
+  const f = tuning.delver.floor;
+  const { octagon: _, ...weights } = f.shapes.weights;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...f, shapes: { ...f.shapes, weights } } } };
+}
+
 /**
  * `tuning` with `delver.floor.setPieces.weights.room` 0 and no drawn rooms (docs/plans/delver.md, Stage 7g), the rest unchanged: no room is picked, so a Floor is 7f's byte for byte whatever room files are committed.
  * Since free Brushes Stage 6 it also takes the free pillars and cover off (`noFreePillars`), since Stage 7 the free lava shapes (`noFreeLava`) and since Stage 8 the free daises and
- * spiral galleries (`noFreeVerticals`), so every pin taken on it before holds.
+ * spiral galleries (`noFreeVerticals`) and since Stage 11a the octagonal Halls (`noFreeHalls`), so every pin taken on it before holds.
  */
 export function noRooms(tuning: TuningData): TuningData {
-  const f = noRoutes(noFreeVerticals(noFreeLava(noFreePillars(tuning)))).delver.floor;
+  const f = noRoutes(noFreeHalls(noFreeVerticals(noFreeLava(noFreePillars(tuning))))).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, setPieces: { ...f.setPieces, weights: { ...f.setPieces.weights, room: 0 } }, drawnRooms: [] } } };
 }
 

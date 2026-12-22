@@ -4,7 +4,7 @@
  * the steps before it left and adds its own; `planFloor` runs them in order. A builder lives for one call: nothing in it is kept.
  */
 import type { DelverFloorTuning } from '../../../tuning/delver';
-import type { Rect, Side } from '../../../map/source';
+import type { GroundPoint, Rect, Side } from '../../../map/source';
 import { runPick } from '../../runPick';
 import type { DrawnRoom } from '../../../tuning/delverRooms';
 import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
@@ -155,6 +155,8 @@ export class FloorBuilder {
   lavaOf: (DelverLava | undefined)[] = [];
   hallShape: HallShape[] = [];
   hallSolids: Rect[][] = [];
+  /** Free Brushes, Stage 11a: each free Hall's outline (undefined: its rect less its solids). */
+  hallOutline: (GroundPoint[] | undefined)[] = [];
   hallPillars: Rect[][] = [];
   hallLayout: (PillarLayout | undefined)[] = [];
   /** Free Brushes, Stage 6: each Hall's pillars' free shape (undefined: square) and its cover pieces (undefined: none). */
