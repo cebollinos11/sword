@@ -3,7 +3,7 @@ import { loadTuningData, weaponMotion } from '../tuning';
 import { CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS, cartwheelPlayback, rightOf } from './actions';
 import { cartwheelFlightTicks } from './air';
 import { secondsToTicks, TICK_SECONDS } from './constants';
-import { createInitialState, IDLE_INTENT, motionPose, step, type Intent, type SimState } from './index';
+import { createInitialState, IDLE_INTENT, motionPose, playbackPose, step, type Intent, type SimState } from './index';
 import type { FighterState, RollSide } from './state';
 
 const tuning = loadTuningData();
@@ -83,6 +83,62 @@ describe('Cartwheel', () => {
     expect(me(s).action.kind).toBe('Attack');
     // The turn is over on the ground.
     expect(me(tick(s)).motion.wheel).toBeUndefined();
+  });
+
+  for (const side of ['Left', 'Right'] as const) {
+    it(`${side}, made winding up or holding a swing: the Wind-up carries on through the flight and Releases when let go`, () => {
+      const swing = { attack: true, direction: 'Overhead' } as const;
+      // Three Ticks into the Wind-up, and long held.
+      for (const before of [3, 60]) {
+        let s = lone();
+        for (let n = 0; n < before; n++) s = tick(s, swing);
+        const from = me(s).motion.tick;
+        s = tick(s, { ...swing, ...wheel(side) });
+        expect(me(s).action).toMatchObject({ kind: 'Attack', direction: 'Overhead', phase: 'Wind-up' });
+        expect(me(s).air).toMatchObject({ wheel: side });
+        expect(s.events.some((e) => e.type === 'Jump')).toBe(true);
+        expect(me(s).motion.tick).toBeGreaterThanOrEqual(from);
+        const { vx, vz } = me(s).air!;
+        let flight = 0;
+        for (; flight < 30; flight++) {
+          s = tick(s, { ...swing, move: { x: 0, z: 1 } });
+          expect(me(s).action).toMatchObject({ kind: 'Attack', phase: 'Wind-up' });
+          expect(me(s).air).toMatchObject({ vx, vz, wheel: side });
+          expect(me(s).motion.wheel?.name).toBe(CARTWHEEL_MOTIONS[side]);
+        }
+        s = tick(s, { direction: 'Overhead' });
+        expect(me(s).air).toBeDefined();
+        expect(me(s).action).toMatchObject({ kind: 'Attack', phase: 'Release' });
+        expect(me(s).position.x * (side === 'Right' ? -1 : 1)).toBeGreaterThan(1.5);
+      }
+    });
+  }
+
+  it('taking off and landing in a held swing, no joint jumps: with every Weapon', () => {
+    for (const weapon of Object.keys(tuning.weapons)) {
+      let s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }], [weapon]);
+      const swing = { attack: true, direction: 'Left' } as const;
+      const pose = (f: FighterState) => playbackPose(tuning, f.motion, { position: f.position, facing: f.facing, y: f.y }, f.weapon).joints;
+      for (let n = 0; n < 60; n++) s = tick(s, swing);
+      let was = pose(me(s));
+      for (let n = 0; n < 70; n++) {
+        s = tick(s, { ...swing, ...(n === 0 && wheel('Left')) });
+        const now = pose(me(s));
+        for (const k of ['pelvis', 'head', 'leftAnkle', 'rightAnkle'] as const) {
+          const moved = Math.hypot(now[k].x - was[k].x, now[k].y - was[k].y, now[k].z - was[k].z);
+          expect(moved, `${weapon} ${k} Tick ${n}`).toBeLessThan(0.45);
+        }
+        was = now;
+      }
+    }
+  });
+
+  it('is a plain Jump in a swing already let go', () => {
+    let s = tick(lone(), { attack: true, direction: 'Left' });
+    for (let n = 0; n < 100 && !(me(s).action.kind === 'Attack' && (me(s).action as { phase: string }).phase === 'Release'); n++) s = tick(s);
+    s = tick(s, wheel('Left'));
+    expect(me(s).air).toBeDefined();
+    expect(me(s).air!.wheel).toBeUndefined();
   });
 
   it('is a plain Jump without a side, crouched deep, or from a Block', () => {

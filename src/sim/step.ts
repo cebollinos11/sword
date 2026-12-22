@@ -323,7 +323,8 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     emit({ type: 'Jump', fighter: index });
   } else if (wheel && jumps(f, intent, update.action)) {
     air = wheelOff(f.facing, wheel, f.y, tuning);
-    update = cartwheel(wheel);
+    // A Wind-up carries on in the air, the body turning under it (`wheeling`); whatever Idle would have started gives way to the Cartwheel.
+    if (f.action.kind === 'Idle') update = cartwheel(wheel);
     emit({ type: 'Jump', fighter: index });
   } else if (jumps(f, intent, update.action)) {
     air = takeOff(f.position, driven ?? walk(f, intent, tuning, true), f.y, tuning);
@@ -347,7 +348,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     ? fly(f, air, intent, tuning, update.action)
     : { position: sliding ? { x: walked!.x + sliding.delta.x, z: walked!.z + sliding.delta.z } : walked!, y: f.y };
   const motion = followMotion(tuning, f.weapon, f.motion, idleAs(update.motion, sheathed, update.action.kind === 'Idle' && walked !== undefined && runsForward(f, walked, tuning)), update.blendTicks);
-  // A Cartwheel Attacked out of turns on under the Attack until it lands.
+  // A Cartwheel Attacked out of, or made in a Wind-up, turns on under the Attack until it lands.
   const wheeling = moved.air?.wheel && wheelsOn(update.action) ? cartwheelPlayback(tuning, f.weapon, moved.air.wheel, moved.air.ticks) : undefined;
   const next = {
     ...rest,

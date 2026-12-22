@@ -542,6 +542,7 @@ function airborne(x: unknown, path: string): void {
   v.bool(o.jumped, v.at(path, 'jumped'));
   v.optional(o.boost, v.at(path, 'boost'), tick);
   v.optional(o.launchY, v.at(path, 'launchY'), v.number);
+  v.optional(o.wheel, v.at(path, 'wheel'), (side, p) => v.oneOf(['Left', 'Right'] as const, side, p));
 }
 
 /** A Slide: its velocity and the Ticks it has left. */
@@ -592,6 +593,11 @@ function fighter(x: unknown, path: string): void {
   tick(motion.tick, at('motion.tick'));
   v.optional(motion.blend, at('motion.blend'), motionBlend);
   v.optional(motion.wall, at('motion.wall'), (w, p) => v.check(isNum(w) && w > 0 && w <= 1, p, 'a number above 0, at most 1', w));
+  v.optional(motion.wheel, at('motion.wheel'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.oneOf(['CartwheelLeft', 'CartwheelRight'] as const, wheel.name, v.at(p, 'name'));
+    v.number(wheel.tick, v.at(p, 'tick'));
+  });
   const blade = v.object(o.blade, at('blade'));
   vec3(blade.hilt, at('blade.hilt'));
   vec3(blade.tip, at('blade.tip'));

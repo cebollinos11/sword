@@ -350,6 +350,21 @@ describe('Peer message validation', () => {
   });
 });
 
+describe('Peer message validation: a swing in a Cartwheel', () => {
+  it('accepts a Fighter Cartwheeling with its Wind-up held, and refuses a side, a Motion or a playhead it does not know', () => {
+    const swing: Intent = { ...IDLE_INTENT, attack: true, direction: 'Left' };
+    let m = createMatch(tuning, { bestOf: 1, seed: 1, distance: 4 });
+    const { facing } = m.duel.fighters[0]!;
+    for (let t = 0; t < 40; t++) m = stepMatch(m, [t === 30 ? { ...swing, jump: true, cartwheel: true, move: { x: Math.cos(facing), z: -Math.sin(facing) } } : swing, IDLE_INTENT], tuning);
+    const state = JSON.parse(JSON.stringify(m));
+    const f = state.duel.fighters[0];
+    expect([f.action.phase, f.air.wheel, f.motion.wheel?.name]).toEqual(['Wind-up', expect.any(String), expect.any(String)]);
+    const send = (fighter: unknown) => parseNetMessage(resync({ ...state, duel: { ...state.duel, fighters: [fighter, state.duel.fighters[1]] } }, [null, null]));
+    expect(send(f)).not.toBeNull();
+    for (const bad of [{ ...f, air: { ...f.air, wheel: 'Up' } }, { ...f, motion: { ...f.motion, wheel: { ...f.motion.wheel, name: 'Nope' } } }, { ...f, motion: { ...f.motion, wheel: { name: f.motion.wheel.name, tick: 'x' } } }]) expect(send(bad)).toBeNull();
+  });
+});
+
 describe('Peer message validation: AI memory in a resync', () => {
   /** A real AI Controller's memory after watching 40 Ticks of a 1 v 2, as the host would send it. */
   function aiMemory(): unknown {

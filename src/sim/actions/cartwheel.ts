@@ -29,10 +29,11 @@ function motionTicks(tuning: TuningData, weapon: string, name: string): number {
 
 /**
  * The side a Jump pressed this Tick Cartwheels to, or null when it is a plain Jump: it asks for one (Intent `cartwheel`), leans to a side,
- * and the Fighter is Idle, not crouched past half (as for a Backflip).
+ * and the Fighter is Idle or winding up an Attack (held or not: it keeps the Wind-up through the flight, as in a Jump), not crouched past
+ * half (as for a Backflip).
  */
 export const cartwheelSide = (f: Pick<FighterState, 'action' | 'crouch' | 'facing'>, intent: Intent): RollSide | null =>
-  intent.cartwheel === true && f.action.kind === 'Idle' && f.crouch <= BACKFLIP_MAX_CROUCH ? leanSide(f, intent) : null;
+  intent.cartwheel === true && (f.action.kind === 'Idle' || (f.action.kind === 'Attack' && f.action.phase === 'Wind-up')) && f.crouch <= BACKFLIP_MAX_CROUCH ? leanSide(f, intent) : null;
 
 /** A Cartwheel to `side` from its first Tick (the Tick it takes off). */
 export const cartwheel = (side: RollSide): ActionUpdate => ({ action: { kind: 'Cartwheel', phase: 'Wheel', side }, motion: { name: CARTWHEEL_MOTIONS[side], tick: 0 } });

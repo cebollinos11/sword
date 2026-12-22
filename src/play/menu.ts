@@ -164,7 +164,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['W A S D', 'Walk'],
   ['Space', 'Jump'],
   ['S + Space', 'Backflip: a somersault backwards you cannot act in until it lands; hit in the air, you are knocked down'],
-  ['A or D + Space', 'Cartwheel: a quick leap to that side, to get off the path of a throw; you cannot act in it, and hit in the air, you are knocked down (with W held too: a running Jump)'],
+  ['A or D + Space', 'Cartwheel: a quick leap to that side, to get off the path of a throw. You can attack in it, or take off winding up or holding a swing and let go in the air; you cannot block or steer, and hit in the air, you are knocked down (with W held too: a running Jump)'],
   ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
   ['F', 'Kick'],

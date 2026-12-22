@@ -266,14 +266,20 @@ function samplePlayback(tuning: TuningData, weapon: string, playback: MotionPlay
   return playback.wheel ? wheeled(tuning, weapon, blended, playback.wheel) : blended;
 }
 
+/** How long (Ticks of the Cartwheel Motion) the hips and feet of a Cartwheel take to come in under another Motion, and to go out again. */
+const WHEEL_FADE = 5;
+
 /**
  * `targets` turned by the Cartwheel `wheel`: its body, hips and feet, under the torso and hands of `targets`. The turn is kept within half
- * a turn either way, so a blend out of this pose takes the short way round instead of unwinding the Cartwheel.
+ * a turn either way, so a blend out of this pose takes the short way round instead of unwinding the Cartwheel. Its hips and feet come in over
+ * the first WHEEL_FADE Ticks of the Cartwheel Motion and go out over its last, so the legs leave a Wind-up's stance, and land in the swing's, smoothly.
  */
 function wheeled(tuning: TuningData, weapon: string, targets: PoseTargets, wheel: NonNullable<MotionPlayback['wheel']>): PoseTargets {
   const { body, hip, leftFoot, rightFoot } = motionTargets(tuning, weapon, wheel.name, wheel.tick);
   const side = body?.side ?? 0;
-  return { ...targets, hip, leftFoot, rightFoot, ...(body && { body: { ...body, side: side - 360 * Math.round(side / 360) } }) };
+  const end = secondsToTicks(weaponMotion(tuning, weapon, wheel.name)!.duration);
+  const share = Math.max(0, Math.min(1, wheel.tick / WHEEL_FADE, (end - wheel.tick) / WHEEL_FADE));
+  return { ...lerpTargets(targets, { ...targets, hip, leftFoot, rightFoot }, share, tuning.skeleton.ankleHeight), ...(body && { body: { ...body, side: side - 360 * Math.round(side / 360) } }) };
 }
 
 /** The suffix of a Motion's Wall variant: the pose it takes propped up by a Wall behind it (`MotionPlayback.wall`). */

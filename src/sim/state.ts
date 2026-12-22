@@ -220,7 +220,8 @@ export interface BackflipAction {
 export type CartwheelPhase = 'Wheel' | 'Recovery';
 
 /**
- * A Cartwheel: Jump pressed with left or right alone held (Intent `cartwheel`), from Idle on the ground. The Fighter leaps straight to that
+ * A Cartwheel: Jump pressed with left or right alone held (Intent `cartwheel`), from Idle on the ground (in an Attack's Wind-up the
+ * Fighter flies and turns the same, but the Attack stays its Action: `Airborne.wheel`). The Fighter leaps straight to that
  * `side` of its facing at `fall.cartwheelSideSpeed` and up at `fall.cartwheelUpSpeed` (no boost, no air steering) and turns a whole
  * cartwheel (the CartwheelLeft or CartwheelRight Motion, played over the flight), then lands and Recovers for the CartwheelLand Motion.
  * Committed throughout, and hit, as a Backflip is: in the flight it is knocked down (ADR 0012), in Recovery it Staggers. It lands unhurt.
@@ -255,7 +256,7 @@ export interface Airborne {
   /** The height it jumped from (a Jump only): the drop a Jump's Landing reports is measured from no higher than a plain Jump's top above it (a Jump lands without fall damage anyway). */
   readonly launchY?: number;
   /**
-   * The side of the Cartwheel this flight is. It outlasts the Cartwheel Action, so a Fighter that Attacks out of one flies on unsteered,
+   * The side of the Cartwheel this flight is. It outlasts the Cartwheel Action, so a Fighter that Attacks out of one (or takes off in a Wind-up) flies on unsteered,
    * still turning (`MotionPlayback.wheel`). Absent for every other flight.
    */
   readonly wheel?: RollSide;
