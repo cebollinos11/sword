@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a and 11b done (2026-12-22, the pair's full checks and review included).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a and 11b done (2026-12-22, the pair's full checks and review included), Stage 11c done (2026-12-22, light checks).
 
 ## Progress
 Part A, the compiler and editor:
@@ -22,7 +22,7 @@ Part C, free Hall shapes (Level 2):
 - [x] Stage 10: the Floor Map and minimap draw outlines
 - [x] Stage 11a: octagonal Halls from the planner
 - [x] Stage 11b: round Halls
-- [ ] Stage 11c: irregular (cavern) Halls
+- [x] Stage 11c: irregular (cavern) Halls
 - [ ] Stage 12: angled Passages
 
 ## Context
@@ -761,6 +761,23 @@ Written 2026-12-22, from the code as it stood. All choices here are decided with
 - **The Map Editor** opens, shows and checks one; the top view draws no Wall along a seam. Drawing one with a tool, or a group's panel, is Later.
 - **The weight**: `shapes.weights.cavern`, shipped `[0, 0, 7]` (as the round Hall's on tier 3). At 0 it is no choice, so tiers 1 and 2 are 11b's Floors byte for byte. `DELVER_VERSION` 35. Forcing: `cavern` wherever `round` is.
 - **Tests** (`cavernHalls.test.ts`): the table; off or 0 is byte for byte; planned caverns keep the rules, alone and with what they may hold; the judge refuses broken ones; compiled (no Wall inside, a closed ring of Walls, a pillar over a seam); the field to every floor point; real Warbands and Fighters walked to every nook and back; drops, revives, maps; pins. The group rules in `freeEnclosures.test.ts`, the drawn corners in `mapModel.test.ts`, and a cavern case in `warbandSoak`.
+
+#### Result (2026-12-22)
+- **Landed** as designed: the Enclosure `group` (`source.ts`, `compile.ts`, `vector.ts`), its drawn corners (`mapModel.ts`) and top view; `CAVERN_CORNERS`, `cavernOutline`, `outlinePieces` and the concave helpers (`geometry.ts`); `walkCavern` (`planner/shapes.ts`); the judge's `cavernIssues`; the maps; `cavern` in every `hall` choice (Map Editor, `delverHall`, `ai-walk`, `camera-check`, the Feature Run). `DELVER_VERSION` 35. 16 sides: no cap of its own was needed.
+- **Changed while building**:
+  - *Seams and pillars* (`SEAM_KEEP`). Without it, 5 of 150 Floors forced to caverns had their first layout refused by the compiler ("Soldiers cannot walk the whole map"), for a sliver between a seam and a pillar. With it, of 264 Floors (caverns alone, and with pillars, cover or lava forced too) no first layout was refused that a rect's was not; one sliver warning was left in about 1230 caverns. The price: a cavern seldom has pillars (10 of 537 forced), and then 2 or 3.
+  - *The sliver warning* passes one whose floor goes on across a seam. *The ceiling*: a roof slab's side on a seam showed as a dotted line across the ceiling, so it is not drawn.
+  - Five corners of the first table lay at exactly 0.5 m from a dot, and rounding put them under it in some Halls (386 of 600 plans refused); they were replaced.
+- **How often**: as shipped, tier 3 (60 Floors, seeds 1 to 20, Floors 7 to 9): 30 caverns on 24 Floors, of 1200 Halls (round 50, octagonal 59). Forced, each of the 15 Floors of the checks holds 1 to 8, 51 in all.
+- **Checks**: typecheck clean; `npm test` 4821 passed, 17 skipped, none failed. `ai-walk` and `camera-check`, seeds 1 to 5, Floors 1, 5 and 9, `--hall cavern` and as shipped: 15 Floors each, 0 problems, 293 legs arrived each; 0 clips in 294,816 and 295,296 views. As shipped only 2 of those 15 Floors hold a cavern (4 of them).
+- **`warbandSoak`**, only its two cavern cases: every cavern of seeds 1 to 4, Floors 1, 5 and 9, forced (40), walked by a real Warband from each doorway, out of each nook and into it: 406 walks, 0 stuck; and a patrol walks its whole loop through one. `cavernHalls.test.ts` walks real Warbands and AI Fighters to the nooks, and the fields from every floor point.
+- **Build time** (36 Floors, seeds 1 to 12, Floors 1, 5 and 9, one process, nothing else running; mean / median / max ms): off 591 / 357 / 1752; shipped 603 / 353 / 1823; round forced 659 / 398 / 1898; cavern forced 673 / 456 / 1583. **Judge refusals** are the same three layouts in all four (5/1, 7/1, 8/1, two attempts each).
+- **Seen in the browser**: the Map Editor (seed 5 Floor 9 forced, top view and 3D from above), the Floor Map and minimap of it, two of its caverns' Walls and ceilings from inside (the map's model with plain lights), and a Feature Run's first Hall, a cavern, standing only.
+- **Not run**: `npm run test:slow` whole, the generator soak and its navmesh budget, the 60-Floor walks, `/code-review`: the full checks' part.
+- **For Stage 12**:
+  - A Hall's doorway is centred on its edge; a flat Passage opens the Wall from its own side, and one that slopes down from the Hall cannot, which is why a cavern's flat is centred there. An angled Passage's ends need the same thought, or a doorway placed along its edge.
+  - A slanted doorway needs an edge of 3 m and `DOOR_SIDE` each side. An octagon's and a round Hall's edges are looked at by the judge's `shapes` rule by their axis flats only (`flatOf`), and so are the planner's `fits`, the maps' doorway stubs, sconces and lanes. A cavern's slanted sides are 1.8 m and up, beside rocks: leave its doorways on the flats.
+  - `placesOverlap` in the judge takes any outline by its convex pieces; the planner still tests rects.
 
 ### Stage 12: angled Passages
 - A Passage may run on a diagonal between two Halls whose lattice cells are diagonal neighbours, or bend at an angle other than 90°. It is at least the diagonal path width wide.
