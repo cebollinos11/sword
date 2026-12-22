@@ -614,8 +614,10 @@ function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Od
   }
 
   // Now and then, Cartwheel in past it and swing in the flight (a Showoff far more).
-  if (!self.air && notBusy && dist > myReach && !turn.wait && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
-    const wheel = cartwheelAttack(ctx, state, self, target, toward, base, m.mates);
+  if (!self.air && notBusy && dist > myReach && (!turn.wait || ctx.skill.cartwheelSolo > 0) && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
+    // A Showoff does not wait for its turn (`cartwheelSolo`).
+    const solo = chance(ctx, ctx.skill.cartwheelSolo);
+    const wheel = turn.wait && !solo ? null : cartwheelAttack(ctx, state, self, target, toward, base, m.mates, solo);
     if (wheel) return wheel;
   }
 

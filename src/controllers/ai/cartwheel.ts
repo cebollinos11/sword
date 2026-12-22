@@ -101,10 +101,11 @@ function clearOfMates(ctx: AiContext, self: FighterState, mates: readonly Ally[]
 
 /**
  * The Direction it swings in from a Cartwheel: Left or Right (an Overhead or a Thrust passes beside a target it flies past), around the one
- * the target guards but on a mistake. Null when neither will do: a Crouch lets both pass over, and an ally beside its line would be caught.
+ * the target guards but on a mistake. Null when neither will do: a Crouch lets both pass over, and an ally beside its line would be caught
+ * (`solo`, it goes by `clearOfMates` alone).
  */
-function wheelDirection(ctx: AiContext, self: FighterState, target: Sighting): Direction | null {
-  if (target.crouch > 0.5 || narrowLine(ctx, self)) return null;
+function wheelDirection(ctx: AiContext, self: FighterState, target: Sighting, solo: boolean): Direction | null {
+  if (target.crouch > 0.5 || (!solo && narrowLine(ctx, self))) return null;
   const sides = attacksOf(ctx, self).filter((d) => d === 'Left' || d === 'Right');
   const guard = chance(ctx, ctx.skill.mistakeRate) ? null : guardOf(target.action);
   const open = sides.filter((d) => guard === null || mirrorDirection(d) !== guard);
@@ -115,12 +116,13 @@ function wheelDirection(ctx: AiContext, self: FighterState, target: Sighting): D
  * Begin a Cartwheel Attack at `target` (rolled at `cartwheelAttackRate` by the caller): it plans which shoulder to turn to it, the straightest
  * way in past its side from which its swing meets it in the flight (`wheelRelease`) and no teammate (`clearOfMates`), with safe, clear ground for the whole of it
  * (`wheelIsClear`), and starts turning (`cartwheelTurn`). Null when there is none, or with a Throwable that knocks down left to throw.
+ * `solo`: it leaves its team's turns out of it, and still spares every teammate.
  */
-export function cartwheelAttack(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, toward: Vec2, base: Intent, mates: readonly Ally[]): Intent | null {
+export function cartwheelAttack(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, toward: Vec2, base: Intent, mates: readonly Ally[], solo: boolean): Intent | null {
   if (self.air || self.sheathed || self.action.kind !== 'Idle' || self.crouch > BACKFLIP_MAX_CROUCH) return null;
   // A Spear or a Fuma still in hand is worth more from out here.
   if (canThrow(self, ctx.tuning) && ownThrowable(ctx, self).onHit === 'knockdown') return null;
-  const direction = wheelDirection(ctx, self, target);
+  const direction = wheelDirection(ctx, self, target, solo);
   if (direction === null) return null;
   const turnStep = ctx.tuning.fighter.turnSpeed * DEG * TICK_SECONDS;
   const line = Math.atan2(toward.x, toward.z);
@@ -133,7 +135,7 @@ export function cartwheelAttack(ctx: AiContext, state: SimState, self: FighterSt
       const dir = wheelWay(face, side);
       const release = wheelRelease(ctx, self, target, dir, wait, direction);
       if (release === null || !clearOfMates(ctx, self, mates, dir, wait, release) || !wheelIsClear(ctx, state, self, dir)) continue;
-      ctx.memory.wheelPlan = { side, face, direction, until: state.tick + wait + WHEEL_TURN_SLACK };
+      ctx.memory.wheelPlan = { side, face, direction, until: state.tick + wait + WHEEL_TURN_SLACK, ...(solo && { solo: true as const }) };
       return { ...base, face, move: ZERO };
     }
   }
@@ -142,14 +144,14 @@ export function cartwheelAttack(ctx: AiContext, state: SimState, self: FighterSt
 
 /**
  * Its Cartwheel Attack planned and still on the ground: it turns its shoulder to the target, and once there takes off if its swing would
- * still meet it. Null, the plan dropped, when it would not, it took too long (something else came up), or, playing as one of a team, an
+ * still meet it. Null, the plan dropped, when it would not, it took too long (something else came up), or, playing as one of a team (not `solo`), an
  * ally on its target is seen swinging by now or its turn is over.
  */
 export function cartwheelTurn(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, base: Intent, mates: readonly Ally[], team: TeamView | null): Intent | null {
   const plan = ctx.memory.wheelPlan;
   if (!plan) return null;
   ctx.memory.wheelPlan = null;
-  if (plan.releaseAt !== undefined || state.tick > plan.until || self.air || self.crouch > BACKFLIP_MAX_CROUCH || (ctx.memory.turn === true && team !== null && (team.attacking || !ownWindow(state.tick, team)))) return null;
+  if (plan.releaseAt !== undefined || state.tick > plan.until || self.air || self.crouch > BACKFLIP_MAX_CROUCH || (!plan.solo && ctx.memory.turn === true && team !== null && (team.attacking || !ownWindow(state.tick, team)))) return null;
   if (Math.abs(atan2Angle(plan.face - self.facing)) > WHEEL_FACED) {
     ctx.memory.wheelPlan = plan;
     return { ...base, face: plan.face, move: ZERO };

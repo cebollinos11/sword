@@ -1369,6 +1369,7 @@ export function aiMemory(x: unknown, path: string): void {
     direction(wheel.direction, v.at(p, 'direction'));
     tick(wheel.until, v.at(p, 'until'));
     v.optional(wheel.releaseAt, v.at(p, 'releaseAt'), tick);
+    v.optional(wheel.solo, v.at(p, 'solo'), v.bool);
   });
   plan('feintPlan', (f, at) => {
     direction(f.from, at('from'));

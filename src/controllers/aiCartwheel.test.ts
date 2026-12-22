@@ -94,19 +94,41 @@ describe('AI: attacking out of a Cartwheel', () => {
 
   it('a swing from a Cartwheel never Hits a teammate, whatever its teamwork, in fights of two against one', { timeout: 60_000 }, () => {
     let wheels = 0;
-    for (const teamwork of [0, 1]) {
+    for (const [teamwork, cartwheelSolo] of [[0, 0], [1, 0], [1, 1]] as const) {
       for (let seed = 1; seed <= 20; seed++) {
-        const ais = [wheeler({ aggression: 0.02, teamwork }), wheeler({ aggression: 0.02, teamwork }), aiDifficulty(repo, 'Skilled')].map((d) => createAiController(tough, d));
+        const ais = [wheeler({ aggression: 0.02, teamwork, cartwheelSolo }), wheeler({ aggression: 0.02, teamwork, cartwheelSolo }), aiDifficulty(repo, 'Skilled')].map((d) => createAiController(tough, d));
         let s = createInitialState(tough, seed, [{ position: { x: -1.2, z: 0 }, facing: 0 }, { position: { x: 1.2, z: 0 }, facing: 0 }, { position: { x: 0, z: 4 }, facing: Math.PI }], [], [0, 0, 1]);
         for (let t = 0; t < 1200; t++) {
           const was = s.fighters;
           s = step(s, ais.map((ai, i) => ai.intent(s, i)), tough);
           for (const k of [0, 1]) if (s.fighters[k]!.action.kind === 'Attack' && was[k]!.action.kind === 'Cartwheel') wheels++;
-          for (const e of s.events) if (e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2) expect(was[e.attacker]!.air?.wheel, `teamwork ${teamwork} seed ${seed} Tick ${t}`).toBeUndefined();
+          for (const e of s.events) if (e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2) expect(was[e.attacker]!.air?.wheel, `teamwork ${teamwork} solo ${cartwheelSolo} seed ${seed} Tick ${t}`).toBeUndefined();
         }
       }
     }
     expect(wheels).toBeGreaterThan(5);
+  });
+
+  it('in a pack a Showoff does not wait for its turn: it Cartwheels in more than one that does', { timeout: 60_000 }, () => {
+    const count = (cartwheelSolo: number) => {
+      const style: AiStyle = { ...aiStyle(repo, 'Showoff'), cartwheelSolo };
+      let begun = 0;
+      let mates = 0;
+      for (let seed = 1; seed <= 24; seed++) {
+        const ais = [0, 1, 2].map(() => createAiController(tough, 'Skilled', style)).concat(createAiController(tough, 'Skilled'));
+        let s = createInitialState(tough, seed, [-1.5, 0, 1.5].map((x) => ({ position: { x, z: 0 }, facing: 0 })).concat({ position: { x: 0, z: 5 }, facing: Math.PI }), [], [0, 0, 0, 1]);
+        for (let t = 0; t < 1200; t++) {
+          const was = s.fighters;
+          s = step(s, ais.map((ai, i) => ai.intent(s, i)), tough);
+          for (const k of [0, 1, 2]) if (s.fighters[k]!.action.kind === 'Attack' && was[k]!.action.kind === 'Cartwheel') begun++;
+          mates += s.events.filter((e) => e.type === 'Hit' && e.attacker < 3 && e.defender < 3 && was[e.attacker]!.air?.wheel !== undefined).length;
+        }
+      }
+      return { begun, mates };
+    };
+    const [solo, turns] = [count(1), count(0)];
+    expect(solo.begun).toBeGreaterThan(turns.begun);
+    expect(solo.mates + turns.mates).toBe(0);
   });
 
   it('with a Spear left to throw it does not Cartwheel in', () => {

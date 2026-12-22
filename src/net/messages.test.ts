@@ -590,7 +590,7 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
     const good = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.wheelPlan?.releaseAt !== undefined, 400);
     expect(accepted(good)).not.toBeNull();
     const plan = good.wheelPlan as Memory;
-    refuses([{ ...good, wheelPlan: { ...plan, side: 0 } }, { ...good, wheelPlan: { ...plan, face: 'x' } }, { ...good, wheelPlan: { ...plan, direction: 'Up' } }, { ...good, wheelPlan: { ...plan, releaseAt: 1.5 } }, { ...good, wheelPlan: omit(plan, 'until') }]);
+    refuses([{ ...good, wheelPlan: { ...plan, side: 0 } }, { ...good, wheelPlan: { ...plan, face: 'x' } }, { ...good, wheelPlan: { ...plan, direction: 'Up' } }, { ...good, wheelPlan: { ...plan, releaseAt: 1.5 } }, { ...good, wheelPlan: { ...plan, solo: 1 } }, { ...good, wheelPlan: omit(plan, 'until') }]);
     const swinging = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.attackPlan?.releaseAt !== undefined, 400);
     expect(accepted(swinging)).not.toBeNull();
     refuses([{ ...swinging, attackPlan: { ...(swinging.attackPlan as Memory), releaseAt: 'now' } }]);

@@ -279,6 +279,8 @@ export interface WheelPlan {
   readonly direction: Direction;
   readonly until: number;
   readonly releaseAt?: number;
+  /** It rolled not to wait for its team's turns (`cartwheelSolo`). */
+  readonly solo?: true;
 }
 
 /** The `defendRate` roll for the Kick of `kicker` it sees coming: `defend` is whether it answers it (stands still). */
