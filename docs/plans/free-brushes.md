@@ -737,6 +737,30 @@ Done 2026-12-22.
 - Third tier only at first (the per-tier weight), as depth asks.
 - **Done**: as 11a; Warbands' Formations walk every cavern (`warbandSoak`).
 
+#### Design
+Written 2026-12-22, from the code as it stood. All choices here are decided without the user.
+
+- **How the compiler joins a cavern: an Enclosure group** (`group`, an optional name on an Enclosure). Where the sides of two Enclosures of one group lie on one stretch, facing each other, neither stands a Wall there, so convex pieces laid edge to edge are one room. The others weighed:
+  - *Open sides* (a list of edges that stand no Wall): an index goes stale when an outline is renumbered (Stage 9's doorways), it can be wrong (an open side with nothing beyond it opens on the abyss), and nothing says which pieces are one room, which the roof and pillar rules below must know.
+  - *A concave outline on one Enclosure*: every reader of an outline in the compiler, the editor and the renderer counts on a convex one, and the user's call is that outlines are convex.
+  - *Full-width doorways in both sides*: the lintel over `DOOR_HEIGHT` stays, 3 m of Wall across the room's middle.
+- **What a group changes in the compiler.** No source has one, so every existing source compiles as before (`vectorNeeded` is true for one).
+  - `standEnclosures`: a stretch's joined sides are dropped before its owner and heights are worked out. A stretch one piece has alone stands as ever, so a group cannot open on nothing, and a doorway on a joined stretch is nothing.
+  - "In the room" is in any piece of it: a pillar over a seam stands in the room (`ceilingRoom`, when the pieces cover its shape), and the roof beyond a seam is no ledge for a body on this side of it (`pieceFaces`, `rampSides`, `freeRampSides`): without that, a lava pit's edge on a seam would stand a Wall to the roof.
+  - The pieces of a group have one floor and one ceiling, or it is refused.
+  - The sharp-corner rule is unchanged. A cavern's nooks are over 90 degrees by the table below; a rock jutting in is over 180 seen from inside, and outside it lies only the abyss.
+- **Drawn Walls.** Each piece's Wall is drawn outside its edge as now. At a corner, the edge across it is looked for among all the pieces' (the seams left out). At a rock's corner (over 180 degrees inside) the Wall is not carried on: the two slabs, square at their ends, already overlap outside it, and carried on they would stand in the room.
+- **The shape: 16 sides**, the cap, in 5 pieces. On each side of the Hall's rect a straight flat, on the rect's own line, holds the doorway. Round each corner between two flats: one nook out and one rock in, three sides. `CAVERN_CORNERS` (`geometry.ts`) is a table of 25 such corners (metres from the corner, on half metres, either way round), found by search: no side within 0.5 m of a dot (a Hall's walls are on odd metres, so a corner lies the same way to the dots in every Hall), sides of 1.8 m at least, angles inside of 103 to 242 degrees, a rock and a nook of at least half a metre (0.8 and 0.9 m in the larger corners). No trig, no search at run time.
+- **The walk**: round the four corners, each picked from those of the table that fit (`SALT.cavern`, of the larger ones: reaches at least 0.7 of the largest that fits), given the corner before it. A corner fits when its flats leave each doorway and `DOOR_SIDE` each side of it (a side without one keeps a flat of 3 m) and its rock keeps the centre's 6 m. The whole must then split into convex pieces and keep off everything the Hall holds; up to 8 walks are tried, else the Hall is a rect.
+- **The pieces** are the outline cut between its four rocks: a middle with the rocks for corners, and one piece along each side of the Hall. They follow from the outline (`outlinePieces`), so the plan holds the outline alone (`DelverHall.outline`, now perhaps concave) and the maps, sconces and drops read the true shape.
+- **Doorways off the middle of a flat.** A flat is seldom centred on its side, and an Enclosure's doorway is centred on its edge. A flat Passage opens the Wall from its own side; only a sloped one that ends high at the Hall needs the Hall's own. So a cavern's piece names its doorway only when its flat is centred, and the walk keeps the flat centred where a sloped Passage ends high.
+- **Tests of a place against a concave outline**: `insetBy`, `keepsOff` and `pullIn` take one by its sides as segments; a convex one goes the old way, to the bit. `layout` tests overlap by the pieces. The judge's `shapes` rule for a cavern: the outline simple, anticlockwise and on the vertex step, its pieces convex and tiling it, 16 sides at most, its flats, dots and keep-aways as for the others.
+- **What it may hold**: as an octagon: nothing, pillars, cover, a dais or lava where they keep their distance. No gallery.
+- **The maps**: a concave polygon is painted with as many runs a row as it has.
+- **The Map Editor** opens, shows and checks one; the top view draws no Wall along a seam. Drawing one with a tool, or a group's panel, is Later.
+- **The weight**: `shapes.weights.cavern`, shipped `[0, 0, 7]` (as the round Hall's on tier 3). At 0 it is no choice, so tiers 1 and 2 are 11b's Floors byte for byte. `DELVER_VERSION` 35. Forcing: `cavern` wherever `round` is.
+- **Tests** (`cavernHalls.test.ts`): the table; off or 0 is byte for byte; planned caverns keep the rules, alone and with what they may hold; the judge refuses broken ones; compiled (no Wall inside, a closed ring of Walls, a pillar over a seam); the field to every floor point; real Warbands and Fighters walked to every nook and back; drops, revives, maps; pins. The group rules in `freeEnclosures.test.ts`, the drawn corners in `mapModel.test.ts`, and a cavern case in `warbandSoak`.
+
 ### Stage 12: angled Passages
 - A Passage may run on a diagonal between two Halls whose lattice cells are diagonal neighbours, or bend at an angle other than 90°. It is at least the diagonal path width wide.
 - A Hall then needs a doorway on an angled edge: a round or octagonal Hall's diagonal edges take doorways.
