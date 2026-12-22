@@ -1850,7 +1850,8 @@ function layOf(tuning: TuningData, name: string): Lay {
   const floor = new Map<number, number>();
   plan.halls.forEach((h, k) =>
     arena.walk.forEach((s, i) => {
-      if (s.id.startsWith(`WALK_${h.id}-deck`)) deck.set(i, k);
+      // A gallery's Decks, a ring's corner fills and a round Hall's Deck out to its wall (`rim`, free Brushes Stages 8 and 11b; a pit's `-rim` is a Platform).
+      if (h.gallery && ["deck", "ring", "rim"].some((part) => s.id.startsWith(`WALK_${h.id}-${part}`))) deck.set(i, k);
       else if (s.id === `WALK_${h.id}-ramp`) ramp.set(i, k);
       else if (s.id.startsWith(`WALK_${h.id}_`) && !s.roof) floor.set(i, k);
     }),
@@ -2047,7 +2048,7 @@ function surfaceRoles(
       const id = s.id;
       if (id.startsWith(`WALK_${h.id}-tier_`))
         roles.set(i, { hall: k, kind: "tier" });
-      else if (id.startsWith(`WALK_${h.id}-rim`))
+      else if (h.feature?.kind === "pit" && id.startsWith(`WALK_${h.id}-rim`))
         roles.set(i, { hall: k, kind: "rim" });
       else if (id.startsWith(`WALK_${h.id}-dais`))
         roles.set(i, { hall: k, kind: "dais" });

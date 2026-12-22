@@ -13,7 +13,7 @@ import { sconcesOf } from '../../render/delverTorches';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { DROP_MARGIN, dropSpots } from '../delverLoot';
 import { REVIVE_MARGIN, reviveFit } from '../delverRun';
-import { cellAt, destinationFields, distanceTo, fieldDistance, nodeIn, oneField, steerToward, type DestinationFields } from '../destinations';
+import { cellAt, destinationFields, distanceTo, leadsDown, nodeIn, oneField, steerToward, type DestinationFields } from '../destinations';
 import { surfaceHeight, surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { floorNear, walkTo } from '../levels';
@@ -173,8 +173,7 @@ function arrives(f: DelverFloor, F: DestinationFields, from: { x: number; z: num
     let on = walkTo(f.field.arena, f.battle.levels, s, x, z, x + Math.sin(way) * step, z + Math.cos(way) * step, out);
     // As a Soldier does: off a ledge only where the field leads down.
     if (on !== s && surfaceHeight(f.field.arena, on, out[0], out[1]) < surfaceHeight(f.field.arena, s, x, z) - f.battle.levels.stepUp) {
-      const [here, there] = [fieldDistance(field, 0, x, z, s), fieldDistance(field, 0, out[0], out[1], on)];
-      if (!(there >= 0 && (here < 0 || there < here))) on = walkTo(f.field.arena, f.battle.levels, s, x, z, x + Math.sin(way) * step, z + Math.cos(way) * step, out, false);
+      if (!leadsDown(field, 0, x, z, s, out[0], out[1], on)) on = walkTo(f.field.arena, f.battle.levels, s, x, z, x + Math.sin(way) * step, z + Math.cos(way) * step, out, false);
     }
     s = on;
     [x, z] = out;
@@ -233,12 +232,12 @@ describe('a round Hall, built', () => {
         if (!h.outline) return;
         const at = (x: number, z: number, y: number) => ({ x, z, s: floorNear(f.field.arena, x, z, y) });
         const starts = [at(h.cx, h.cz, h.y)];
-        // A ring gallery's Hall: the Deck out to the round wall, reached from the centre. (Not the way back: down past the ring's inner fills, Stage 8's, this walker sticks in a rect
-        // ring too: see the Stage's Result.)
+        // A ring gallery's Hall: the Deck out to the round wall, reached from the centre, and back (`ringWalk.test.ts` walks it with a real Warband and a real Fighter).
         if (h.gallery) {
           for (const o of h.gallery.rim!) {
             const p = at(o.reduce((a, c) => a + c.x, 0) / 3, o.reduce((a, c) => a + c.z, 0) / 3, h.gallery.y);
             expect(arrives(f, F, starts[0]!, p), `${h.id} rim (${p.x}, ${p.z})`).toBe(true);
+            expect(arrives(f, F, p, starts[0]!), `${h.id} down from rim (${p.x}, ${p.z})`).toBe(true);
           }
           return;
         }

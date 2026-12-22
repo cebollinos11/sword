@@ -237,15 +237,28 @@ export function nodeIn(f: DestinationFields, c: number, s: number): number {
 /** The cell (x, z) lies in. */
 export const cellAt = (f: DestinationFields, x: number, z: number): number => cellOf(z, f.cell, f.side) * f.side + cellOf(x, f.cell, f.side);
 
-/** An arena's Walls off the axes (a room's slanted sides, a cover piece: free Brushes), found once. */
-const slantWalls = new WeakMap<ArenaGeometry, readonly ArenaGeometry['walls'][number][]>();
+/** What of an arena lies off the axes (free Brushes), found once: its Walls (a room's slanted sides, a cover piece), and per Walk Surface whether it has a slanted edge (a ring gallery's fill). */
+interface Slanted {
+  readonly walls: readonly ArenaGeometry['walls'][number][];
+  readonly surface: Uint8Array;
+}
+const slantedOf = new WeakMap<ArenaGeometry, Slanted>();
+
+/** The parts of `arena` off the axes, found the first time they are asked for. */
+function slanted(arena: ArenaGeometry): Slanted {
+  let v = slantedOf.get(arena);
+  if (!v) {
+    const off = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }) => a.x !== b.x && a.z !== b.z;
+    v = { walls: arena.walls.filter((w) => off(w.a, w.b)), surface: Uint8Array.from(arena.walk, ({ points: q }) => (q.some((p, k) => off(p, q[(k + 1) % q.length]!)) ? 1 : 0)) };
+    slantedOf.set(arena, v);
+  }
+  return v;
+}
 
 /** Whether a Wall off the axes of `arena` stands across the step p → q for a Soldier with its feet at `y`, as `walled` counts it. */
 function slantAcross(arena: ArenaGeometry, lv: LevelsTuning, px: number, pz: number, qx: number, qz: number, y: number): boolean {
-  let walls = slantWalls.get(arena);
-  if (!walls) slantWalls.set(arena, (walls = arena.walls.filter((w) => w.a.x !== w.b.x && w.a.z !== w.b.z)));
   const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => Math.sign((bx - ax) * (z - az) - (bz - az) * (x - ax));
-  return walls.some(
+  return slanted(arena).walls.some(
     (w) =>
       w.bottom < y + lv.height &&
       w.top > y + lv.stepUp &&
@@ -255,9 +268,10 @@ function slantAcross(arena: ArenaGeometry, lv: LevelsTuning, px: number, pz: num
 }
 
 /**
- * The node a field leads to for the point (x, z) on Walk Surface `s`: `nodeAt`'s. Beside a slanted Wall a point's cell may have its centre beyond the Wall, and so no node on
- * its level (free Brushes, Stage 11b; a rect room's Walls lie on odd metres, the cells' own sides): then the node of the 8 cells round it nearest the point that a Soldier
- * walks straight to from it (the first in `STEPS` order on a tie), so the field to it is not empty. -1 for none.
+ * The node a field leads to for the point (x, z) on Walk Surface `s`: `nodeAt`'s. By a slanted edge a point's cell may have its centre past the edge, and so no node on its
+ * level (free Brushes, Stage 11b: beyond a slanted Wall, or off the open edge of a ring gallery's fill; a rect room's Walls and Decks end on odd metres, the cells' own
+ * sides): then the node of the 8 cells round it nearest the point that a Soldier walks straight to from it (the first in `STEPS` order on a tie), so the field to it is not
+ * empty. A map with nothing off the axes never comes to it. -1 for none.
  */
 function goalNode(f: DestinationFields, x: number, z: number, s: number): number {
   const at = nodeAt(f, x, z, s);
@@ -266,7 +280,7 @@ function goalNode(f: DestinationFields, x: number, z: number, s: number): number
   const c = cellAt(f, x, z);
   const cx = c % f.side;
   const cz = (c - cx) / f.side;
-  if (!slantAcross(L.arena, L.lv, x, z, centreOf(cx, f.cell, f.side), centreOf(cz, f.cell, f.side), surfaceHeight(L.arena, s, x, z))) return at;
+  if (!slanted(L.arena).surface[s] && !slantAcross(L.arena, L.lv, x, z, centreOf(cx, f.cell, f.side), centreOf(cz, f.cell, f.side), surfaceHeight(L.arena, s, x, z))) return at;
   let best = -1;
   let bestD = Infinity;
   for (const [dx, dz] of STEPS) {
@@ -598,6 +612,17 @@ export function fieldDistance(f: DestinationFields, d: number, x: number, z: num
   const n = f.levels.cell[near]!;
   const diagonal = c % f.side !== n % f.side && Math.floor(c / f.side) !== Math.floor(n / f.side);
   return f.dist[d]![near]! + (diagonal ? f.cell * Math.SQRT2 : f.cell);
+}
+
+/**
+ * Whether destination `d`'s field leads a Soldier off a ledge, from (x, z) on Walk Surface `s` down to (tx, tz) on `ts`: the way left from where it lands is shorter than from
+ * where it stands. A ledge off the axes (a ring gallery's fill: free Brushes, Stage 8) runs through its cells, where the cell's node on the ledge and the one under it are as
+ * far from what lies below: there as short a way will do, or it would stand at the edge for good. A generated Hall's ledges on the axes lie on the cells' own sides (odd metres), so there it changes nothing.
+ */
+export function leadsDown(f: DestinationFields, d: number, x: number, z: number, s: number, tx: number, tz: number, ts: number): boolean {
+  const here = fieldDistance(f, d, x, z, s);
+  const there = fieldDistance(f, d, tx, tz, ts);
+  return there >= 0 && (here < 0 || there < here || (there < here + TIE && cellAt(f, x, z) === cellAt(f, tx, tz)));
 }
 
 /**
