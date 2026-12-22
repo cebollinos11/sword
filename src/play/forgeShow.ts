@@ -383,7 +383,11 @@ export class ForgeShow {
     const now = performance.now();
     if (now - this.lastFrame > LONGEST_FRAME) this.started += now - this.lastFrame;
     this.lastFrame = now;
-    if (now - this.started >= ringGone(STRIKES[this.due]!)) this.round(this.due > 0 ? 'You let a ring by: all the strikes again' : `Land ${STRIKES.length} strikes in a row`);
+    if (now - this.started >= ringGone(STRIKES[this.due]!)) {
+      const lost = this.due > 0;
+      this.effects.cue({ sound: 'ForgeRestart', lost });
+      this.round(lost ? 'You let a ring by: all the strikes again' : `Land ${STRIKES.length} strikes in a row`);
+    }
     const strike = STRIKES[this.due]!;
     const ms = now - this.started;
     // The first ring appears: the announcement gives way to the strike.

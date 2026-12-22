@@ -337,6 +337,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.forge(cue.failed);
       case 'ForgeStrike':
         return this.forgeStrike(cue.power);
+      case 'ForgeRestart':
+        return this.forgeRestart(cue.lost);
       case 'Heal':
         return this.heal();
       case 'Revive':
@@ -1227,6 +1229,17 @@ export class WebAudioPlayer implements SoundPlayer {
     }
     // A shimmer of light rising over the whole thing.
     this.hiss(out, { filter: 'bandpass', freq: 3000, to: 9000, q: 5, at: 0.3, dur: 1, peak: 0.16, attack: 0.5 });
+  }
+
+  /** The forge's round starting over: with strikes `lost`, the metal quenched (steam, and a note sinking); then two light taps on the anvil, rising. */
+  private forgeRestart(lost: boolean): void {
+    const out = this.bus(0.3, 0.7);
+    if (lost) {
+      this.hiss(out, { filter: 'bandpass', freq: 5200, to: 1100, q: 0.9, dur: 0.5, peak: 0.45, attack: 0.02, flutter: 25 });
+      this.tone(out, { freq: 330, to: 130, dur: 0.38, peak: 0.35, attack: 0.01 });
+    }
+    // Over before the first ring appears, so the taps set no beat to strike to.
+    for (const [i, base] of [1175, 1568].entries()) this.ring(out, { base, partials: STEEL.slice(0, 2), at: 0.5 + i * 0.17, peak: 0.09, decay: 0.3 });
   }
 
   /** A strike of the forge's build-up: the hammer's knock and the anvil ringing, louder, higher and longer with `power` (0 to 1). */

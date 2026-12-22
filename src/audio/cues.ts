@@ -326,6 +326,15 @@ export interface ForgeStrikeCue {
   readonly power: number;
 }
 
+/**
+ * The forge's round of strikes starting over because a ring was let by (`ForgeShow`, from the view, not the Simulation): two light taps calling the new
+ * round, and with `lost` (strikes already landed are to be struck again) the hot metal quenched first, its note sinking.
+ */
+export interface ForgeRestartCue {
+  readonly sound: 'ForgeRestart';
+  readonly lost: boolean;
+}
+
 /** A Fighter was healed (a fire's Rest, a Health Potion, a beaten Boss): a soft rising chime and a warm shimmer, heard from where it stands. */
 export interface HealCue extends Placed {
   readonly sound: 'Heal';
@@ -413,6 +422,7 @@ export type SoundCue =
   | TakeoverCue
   | ForgeCue
   | ForgeStrikeCue
+  | ForgeRestartCue
   | HealCue
   | ReviveCue
   | CrowdBlowCue
