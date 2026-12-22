@@ -19,15 +19,15 @@ describe('forceFeatures', () => {
 
   it("deals what it forces: a Run's Halls hold octagon pillars and round lava, and no square pillars or other lava", { timeout: 120_000 }, () => {
     const forced = forceFeatures(tuning, { pillars: 'octagon', lava: 'round' });
-    const halls = [1, 2, 3].flatMap((floor) => delverFloor(forced, 7, floor).plan.halls);
+    const halls = [1, 2, 3].flatMap((floor) => delverFloor(forced, 2, floor).plan.halls);
     expect(halls.some((h) => h.pillarShape === 'octagon')).toBe(true);
     expect(halls.some((h) => h.lava?.shape === 'round')).toBe(true);
     for (const h of halls) if (h.pillars.length > 0 && h.feature?.kind !== 'room') expect(h.pillarShape).toBe('octagon');
     for (const h of halls) if (h.lava && h.lava.kind !== 'room' && h.lava.kind !== 'cross') expect(h.lava.shape).toBe('round');
   });
 
-  it('gives a spiral Ramp to a gallery where one fits (seed 8, Floor 1 has one)', () => {
-    const halls = delverFloor(forceFeatures(tuning, { gallery: 'spiral' }), 8, 1).plan.halls;
+  it('gives a spiral Ramp to a gallery where one fits (seed 7, Floor 1 has one)', () => {
+    const halls = delverFloor(forceFeatures(tuning, { gallery: 'spiral' }), 7, 1).plan.halls;
     expect(halls.some((h) => h.gallery?.spiral !== undefined)).toBe(true);
   });
 });

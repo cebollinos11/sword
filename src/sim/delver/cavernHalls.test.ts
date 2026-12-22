@@ -27,7 +27,7 @@ import { floorWalker } from './walkers.testdata';
 const shipped = loadTuningData();
 const planOf = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
 const judged = (t: TuningData, p: FloorPlan): string[] => judgePlan(floorTuningOf(t.delver, p.floor), p, t.battle.field.size, t.battle);
-const CASES = Array.from({ length: 20 }, (_, k) => [k + 1, (k % 9) + 1] as const);
+const CASES = Array.from({ length: 30 }, (_, k) => [k + 1, (k % 9) + 1] as const);
 const caverns = (p: FloorPlan): DelverHall[] => p.halls.filter((h) => h.shape === 'cavern');
 const forced = onlyHall(shipped, 'cavern');
 /** The points `d` m into each nook of outline `o`, on the middle line of its corner. */
@@ -210,7 +210,7 @@ describe('the judge on a cavern', () => {
 });
 
 describe('a cavern, built', () => {
-  const built: DelverFloor[] = [delverFloor(forced, 1, 1), delverFloor(onlyHall(onlyLava(shipped, 'round'), 'cavern'), 5, 9), delverFloor(onlyHall(onlyPillars(shipped, 'square'), 'cavern'), 14, 2)];
+  const built: DelverFloor[] = [delverFloor(forced, 1, 1), delverFloor(onlyHall(onlyLava(shipped, 'round'), 'cavern'), 5, 9), delverFloor(onlyHall(onlyPillars(shipped, 'square'), 'cavern'), 18, 2)];
 
   it('is five Enclosures of one group, in one ring of Walls: none inside it, none missing, every doorway open', () => {
     let sloped = 0;
