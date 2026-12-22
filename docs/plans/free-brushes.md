@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22; the pair's full checks are still to run).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included).
 
 ## Progress
 Part A, the compiler and editor:
@@ -609,10 +609,14 @@ Done 2026-12-22, as designed but for the three changes below. No existing source
   - A drawn Wall carried on to close a corner is **shaded only to the corner** (`WallPiece.shade`): shaded along all of its box, it left a dark notch at each corner of a 16-sided room (seen in the screenshots).
 - **Where**: `source.ts` (`Doors`, `enclosureEdges`, `inEnclosure`, `edgeSide`), `vector.ts` (step 2 once a height), `compile.ts` (`outlineSides`, `slantedLines`, `doorwayGaps`), `mapModel.ts` (`outsideOutline`, `roomBeyond`, `holds` at any angle), the editor (the Shape tools lay a Room; `roomCorners`, `ui/arc.ts`; the right-click menu's "Doorway in the slanted side here").
 - **The seam shade** up an inner corner is still drawn only where two Walls meet square; the 16-sided room and the octagon look right without it.
-- **Test map** (`freeEnclosures.testdata.ts`): as designed. It passes the checks (but for its 1 m lava pool's own "deadly" drop, as any), the navmesh probe, Walk the AI to every room and from the round room through both Passages, and the camera check along that way (no clip deeper than 0.1 m). `freeEnclosures.test.ts`: 20 tests; a rect given as four corners stands and draws the rect's own Walls.
+- **Test map** (`freeEnclosures.testdata.ts`): as designed. It passes the checks (but for its 1 m lava pool's own "deadly" drop, as any), the navmesh probe, Walk the AI to every room and from the round room through both Passages, and the camera check along that way (no clip deeper than 0.1 m). `freeEnclosures.test.ts`: 20 tests (22 since the full checks); a rect given as four corners stands and draws the rect's own Walls.
 - **Checked in the browser**: rooms drawn with the Circle and Octagon tools, a slanted doorway from the menu, a quarter turn and undo, a move from the panel with its doorways kept, the test map opened from a file; no console errors.
 - **Light checks**: `npm run typecheck` clean; `npm test` 4715 passed; `ai-walk` on seeds 1 to 5, Floors 1, 5 and 9: 15 Floors, 293 legs arrived, 0 problems; `camera-check` on the same: no clip. (No generated Floor holds such a Hall yet, so these show nothing broke.)
-- **For later**: a `roomCorners` radius is to the flats and uses trig, for the editor only: Stage 11b's planner takes its corners from `geometry.ts`'s table. A 16-sided room's flats are short (the Design's numbers). The full checks (`test:slow`, 20 seeds, `/code-review`) come after Stage 10.
+- **For later**: a `roomCorners` radius is to the flats and uses trig, for the editor only: Stage 11b's planner takes its corners from `geometry.ts`'s table. A 16-sided room's flats are short (the Design's numbers).
+- **Full checks** (2026-12-22, on Stages 9 and 10 together, the review's fixes in):
+  - `/code-review` at `high` on the pair's diff: two findings, both in Stage 9, both real, each reproduced by a test and fixed. (1) The refusal of a doorway that stops short of the next room took a room on another storey, passing over the doorway's lintel, for the one it opens on, so a tall free Hall with a Passage running overhead was refused: only a room at the height the doorway is open counts now. (2) `freeRampSides` still read an Enclosure by its bounds, so a free Ramp climbing outside a slanted side got no face from the room's roof there: it reads the outline, a millimetre in from the Ramp's side (on the side itself, rounding broke the face into pieces).
+  - Not taken from the first finding: letting a doorway that already meets one room pass a second room's side a little way off *at its own height*. Those two rooms overlap, and the second's side does stand across the way, so the refusal is right.
+  - `npm run typecheck` clean; `npm test` 4722 passed, 17 skipped; `npm run test:slow` 77 passed (27 files, the soak included). `ai-walk` on seeds 1 to 20, Floors 1, 5 and 9: 60 Floors, 0 problems, 1136 legs arrived. `camera-check` on the same: no clip (23936 places). No forced mode: no generated Floor holds these shapes, so the test maps are the shapes' own coverage. Goldens and `DELVER_VERSION` unchanged.
 
 ### Stage 10: the Floor Map and minimap draw outlines
 - `DelverMapRect` grows an optional outline, and `floorMapView.ts` and `minimap.ts` draw it (rects still draw as now). Reveal is unchanged: one bit per Hall and Passage.
@@ -635,7 +639,8 @@ Done 2026-12-22, as designed. The planner sets no `outline`, so every existing F
 - **Where**: `plan.ts` (`DelverHall.outline`), `floorMap.ts` (`DelverMapRect.outline`), `parchment.ts` (`PlanShape`, a polygon filled and inked by rows), `floorMapView.ts`, `minimap.ts`.
 - **Tests** (`floorMapOutline.test.ts`, 5 tests): the test Floor's 128 reveal states, laid out and painted into a grid of pixels by the Floor Map's own painter, and on the minimap (round the Entrance).
 - **Checked in the browser**: both maps of the test Floor in eight reveal states, no console errors: clean 1-pixel lines, Passages meet the flats with no seam, stubs open the line. Not seen in a Run: no Floor has such a Hall yet.
-- **Light checks**: `npm run typecheck` clean; `npm test` 4720 passed, 17 skipped; `ai-walk` on seeds 1 to 5, Floors 1, 5 and 9: 15 Floors, 293 legs arrived, 0 problems; `camera-check` on the same: no clip. The pair's full checks were not run.
+- **Light checks**: `npm run typecheck` clean; `npm test` 4720 passed, 17 skipped; `ai-walk` on seeds 1 to 5, Floors 1, 5 and 9: 15 Floors, 293 legs arrived, 0 problems; `camera-check` on the same: no clip.
+- **Full checks**: run with Stage 9's, with the numbers in its Result. The review found nothing in this Stage's code.
 - **For Stage 11a**: set `DelverHall.outline` and both maps draw it; keep `rect` its bounds and `rects` as the place test (`revealPlace`). The map draws nothing of a Hall with an outline but the outline and its lava, so a notch or solid would not show as a hole. `PassagePiece` has no outline (Stage 12).
 
 ### Stage 11a: octagonal Halls from the planner
