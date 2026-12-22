@@ -221,7 +221,9 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
    - Labels: "+N" after the name (`gradedName`, `itemName`: "Longsword +7", plain at Grade 1); an enchanted Weapon adds its sockets used of
      `enchantCap` (`itemLabel`: "Longsword +7 · 3/7 Relics"); "Enchanted/Runed/Mythic" (`enchantedName`) and `gradeWord` are gone. The pickup's
      info line no longer names the Grade ("Weapon · 22 damage"; the name carries it); Grade damage reads "(+N)". Forge and float titles are the Grade
-     made ("+4!"); the big finish still plays from Grade 3 (`BIG_FINISH_GRADE`). The character sheet lists the Grade damage as "Longsword +7".
+     made ("+4!"); the big finish still plays from Grade 3 (`BIG_FINISH_GRADE`). The character sheet names the wielded Weapon once, "Longsword +7" (plain at
+     Grade 1), on its base line, with its own effects and its Grade damage as sub-lines under it ("↳ +40% damage", "↳ Grade +7: +90% damage");
+     its enchanted Relics follow by their own names and Grades. A Throwable's Grade damage is a sub-line of its base line the same way.
    - Badges and CSS (`src/play/gradeLook.ts`): `setGrade` sets the class `graded` and `--grade-colour` inline (nothing at Grade 1);
      `gradeBadgeEl` puts a "+N" badge in the top left of an icon (inventory slots, the Combine slots, the forge's items and result). A Weapon slot's
      pips are "✦3/7" (sockets used of cap) in the top right. The `grade-2`/`grade-3` classes and `--grade-N` tokens are gone.

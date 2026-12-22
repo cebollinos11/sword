@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gradeOneItem, createMatch, foldMods, holdInventory, inventoryMods, MAX_TEAM_SIZE, MODS_KEYS, type FighterState, type Inventory } from '../sim';
-import { loadTuningData } from '../tuning';
+import { damageMultiplier, effectMultiplier, loadTuningData } from '../tuning';
 import { characterSheet, modSources } from './characterSheet';
 
 const tuning = loadTuningData();
@@ -37,12 +37,51 @@ describe('the character sheet', () => {
     const damage = stat(f, 'damage')!;
     const base = tuning.weapons[W0]!.damage;
     expect(damage.value).toBe(String(Number((base * f.mods!.damage).toFixed(1))));
-    expect(damage.lines[0]).toBe(`${W0}: ${base} base`);
+    expect(damage.lines[0]).toBe(`${W0} +2: ${base} base`);
     expect(damage.lines).toContain('Glass Cannon: +30% damage');
     expect(damage.lines).toContain('✦ Whetstone (enchantment): +10% damage');
-    expect(damage.lines.some((l) => l.startsWith(`${W0} +2: +`))).toBe(true);
+    expect(damage.lines.some((l) => l.startsWith('↳ Grade +2: +'))).toBe(true);
     expect(damage.lines).toContain(`Strength 1/${tuning.upgrades.upgrades[STRENGTH]!.costs.length} (Upgrade): +10% damage`);
     expect(damage.lines.some((l) => l.startsWith('Multiplied together: ×'))).toBe(true);
+  });
+
+  describe('names the wielded Weapon once, with its Grade', () => {
+    const LONGSWORD = 'Longsword';
+    const own = tuning.weapons[LONGSWORD]!.loot!.effects.damage!;
+    const ownWords = (g: number) => `+${Math.round((1 + (own - 1) * effectMultiplier(tuning.dungeon.loot.grade, g) - 1) * 100)}% damage`;
+    const gradeWords = (g: number) => `+${Math.round((damageMultiplier(tuning.dungeon.loot.grade, g) - 1) * 100)}% damage`;
+    const base = tuning.weapons[LONGSWORD]!.damage;
+    const lines = (inv: Partial<Inventory>) => stat(fighter(inv), 'damage')!.lines;
+
+    it('at Grade 1: its plain name, its own effect under it, no Grade line', () => {
+      const l = lines({ weapons: [gradeOneItem(LONGSWORD)] });
+      expect(l.slice(0, 2)).toEqual([`${LONGSWORD}: ${base} base`, `↳ ${ownWords(1)}`]);
+      expect(l.some((x) => x.includes('Grade'))).toBe(false);
+    });
+
+    it('at Grade 7: "Longsword +7", with its own effect and its Grade damage as sub-lines', () => {
+      const l = lines({ weapons: [{ name: LONGSWORD, grade: 7 }] });
+      expect(l.slice(0, 3)).toEqual([`${LONGSWORD} +7: ${base} base`, `↳ ${ownWords(7)}`, `↳ Grade +7: ${gradeWords(7)}`]);
+      expect(l.filter((x) => x.startsWith(LONGSWORD))).toHaveLength(1);
+    });
+
+    it('enchanted at Grade 7: then each enchanted Relic by its own name and Grade', () => {
+      const f = fighter({ weapons: [{ name: LONGSWORD, grade: 7, enchants: [{ name: 'Whetstone', grade: 3 }, gradeOneItem('Glass Cannon')] }] });
+      const l = stat(f, 'damage')!.lines;
+      expect(l[0]).toBe(`${LONGSWORD} +7: ${base} base`);
+      expect(l[2]).toBe(`↳ Grade +7: ${gradeWords(7)}`);
+      expect(l[3]).toMatch(/^✦ Whetstone \+3 \(enchantment\): \+\d+% damage$/);
+      expect(l[4]).toBe('✦ Glass Cannon (enchantment): +30% damage');
+      expect(l.filter((x) => x.startsWith(LONGSWORD))).toHaveLength(1);
+      expect(stat(f, 'maxHp')!.lines.some((x) => x.startsWith(LONGSWORD))).toBe(false);
+    });
+
+    it('names a Throwable once too, its Grade damage under its base line', () => {
+      const l = stat(fighter({ throwable: { name: 'Throwing Spear', grade: 3 } }), 'daggerDamage')!.lines;
+      expect(l[0]).toMatch(/^Throwing Spear \+3: [\d.]+ base$/);
+      expect(l[1]).toMatch(/^↳ Grade \+3: \+\d+% Throwable damage$/);
+      expect(l.filter((x) => x.startsWith('Throwing Spear'))).toHaveLength(1);
+    });
   });
 
   it('shows max HP from its base and each share', () => {

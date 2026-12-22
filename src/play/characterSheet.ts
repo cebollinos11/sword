@@ -18,6 +18,10 @@ export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'u
 export interface ModSource {
   readonly label: string;
   readonly effects: RelicEffects;
+  /** The held item it belongs to, when it is a part of the wielded Weapon or the Throwable: under that item's base line it reads as a sub-line. */
+  readonly of?: 'weapon' | 'throwable';
+  /** Which part of the item it is, when not the item's own effects: `"Grade +7"` for its Grade damage. */
+  readonly part?: string;
 }
 
 /** One number of the sheet: its name, its value, and the lines of its hover tooltip (how it was reached). */
@@ -31,6 +35,8 @@ export interface StatView {
 
 /** An item's name and Grade, "Whetstone +2" (plain at Grade 1). */
 const labelOf = (name: string, grade: Grade): string => gradedName(name, grade);
+/** The name of an item's Grade damage part: `"Grade +7"`. */
+const gradePart = (grade: Grade): string => gradedName('Grade', grade);
 const isMultiplier = (key: RelicEffect): boolean => (RELIC_MULTIPLIERS as readonly string[]).includes(key);
 /** A number for the sheet: at most one decimal. */
 const num = (n: number): string => String(Number(n.toFixed(1)));
@@ -42,19 +48,21 @@ const percent = (f: number): string => `${f >= 1 ? '+' : '-'}${Math.round(Math.a
 /**
  * Every source of `inv`'s Mods, in `inventoryMods`'s order: the equipped Relics in slot order, the wielded Weapon's own effects, its enchantments, its
  * Grade damage, the Throwable's Grade damage, then each Upgrade bought (one source per Upgrade, so the sheet names it). A source that changes nothing is left out.
+ * The Weapon's own effects and its Grade damage carry one label, the Weapon's name and Grade ("Longsword +7"), so the sheet shows them as one item.
  */
 export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory): ModSource[] {
   const { grade } = tuning.dungeon.loot;
   const relic = (item: Item): RelicEffects => scaleEffects(tuning.relics.find((r) => r.name === item.name)?.effects ?? {}, effectMultiplier(grade, item.grade));
   const damage = (item: Item): number => damageMultiplier(grade, item.grade);
   const weapon = inv.weapons[inv.weapon]!;
-  const weaponName = weapon.name;
+  const weaponLabel = labelOf(weapon.name, weapon.grade);
+  const throwable = inv.throwable;
   const sources: ModSource[] = [
     ...equippedRelics(inv).map((item) => ({ label: labelOf(item.name, item.grade), effects: relic(item) })),
-    { label: weaponName, effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
+    { label: weaponLabel, of: 'weapon', effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
     ...enchantsOf(weapon).map((e) => ({ label: `✦ ${labelOf(e.name, e.grade)} (enchantment)`, effects: relic(e) })),
-    { label: labelOf(weaponName, weapon.grade), effects: damage(weapon) === 1 ? {} : { damage: damage(weapon) } },
-    ...(inv.throwable && damage(inv.throwable) !== 1 ? [{ label: labelOf(inv.throwable.name, inv.throwable.grade), effects: { daggerDamage: damage(inv.throwable) } }] : []),
+    { label: weaponLabel, of: 'weapon', part: gradePart(weapon.grade), effects: damage(weapon) === 1 ? {} : { damage: damage(weapon) } },
+    ...(throwable && damage(throwable) !== 1 ? [{ label: labelOf(throwable.name, throwable.grade), of: 'throwable' as const, part: gradePart(throwable.grade), effects: { daggerDamage: damage(throwable) } }] : []),
     ...tuning.upgrades.upgrades.flatMap((u, k) => {
       const rank = upgradeRank(inv, k);
       if (!u.effect || rank === 0) return [];
@@ -65,9 +73,18 @@ export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weap
   return sources.filter((s) => Object.keys(s.effects).length > 0);
 }
 
-/** The tooltip lines of every source that changes `key`, one each: `Whetstone +2: +15% damage`. */
-function sourceLines(sources: readonly ModSource[], key: RelicEffect): string[] {
-  return sources.flatMap((s) => (s.effects[key] === undefined ? [] : [`${s.label}: ${relicWords({ [key]: s.effects[key] })}`]));
+/**
+ * The tooltip lines of every source that changes `key`, one each: `Whetstone +2: +15% damage`. When the tooltip opens on a held item's base line
+ * (`head`, the wielded Weapon's or the Throwable's), that item's own parts come first, as sub-lines of it (`↳ +10% damage`, `↳ Grade +7: +90% damage`),
+ * so the item reads as one; the other sources follow in fold order. Elsewhere an item's part is named in full: `Longsword +7, Grade +7: +90% damage`.
+ */
+function sourceLines(sources: readonly ModSource[], key: RelicEffect, head?: 'weapon' | 'throwable'): string[] {
+  const changing = sources.filter((s) => s.effects[key] !== undefined);
+  const words = (s: ModSource) => relicWords({ [key]: s.effects[key] });
+  const sub = (s: ModSource) => `↳ ${s.part ? `${s.part}: ` : ''}${words(s)}`;
+  const line = (s: ModSource) => `${s.label}${s.part ? `, ${s.part}` : ''}: ${words(s)}`;
+  const own = head ? changing.filter((s) => s.of === head) : [];
+  return [...own.map(sub), ...changing.filter((s) => !own.includes(s)).map(line)];
 }
 
 /** Whether `key`'s value changes nothing (a multiplier at 1, an addition at 0). */
@@ -106,15 +123,15 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
   const none = (key: RelicEffect) => (count(key) === 0 ? ['Nothing you hold changes this'] : []);
 
   const weapon = inv.weapons[inv.weapon]!;
-  const weaponName = weapon.name;
+  const weaponLabel = labelOf(weapon.name, weapon.grade);
   const base = weaponByName(tuning, weapon.name).damage;
   const damage: StatView = {
     key: 'damage',
     label: 'Damage',
     value: num(base * mods.damage),
     lines: [
-      `${weaponName}: ${num(base)} base`,
-      ...sourceLines(sources, 'damage'),
+      `${weaponLabel}: ${num(base)} base`,
+      ...sourceLines(sources, 'damage', 'weapon'),
       ...combined('damage', count('damage'), mods.damage),
       `${num(base)} ${factor(mods.damage)} = ${num(base * mods.damage)} a Hit`,
       'Then scaled by blade speed and where it lands',
@@ -146,7 +163,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
     value: num(t.damage * mods.daggerDamage),
     lines: [
       `${throwName}: ${num(t.damage)} base`,
-      ...sourceLines(sources, 'daggerDamage'),
+      ...sourceLines(sources, 'daggerDamage', inv.throwable ? 'throwable' : undefined),
       ...combined('daggerDamage', count('daggerDamage'), mods.daggerDamage),
       `${num(t.damage)} ${factor(mods.daggerDamage)} = ${num(t.damage * mods.daggerDamage)} a Hit`,
       'Then scaled by where it lands',
