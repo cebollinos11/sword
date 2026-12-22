@@ -23,6 +23,7 @@ import { placeLava } from './planner/lava';
 import { setLevels } from './planner/levels';
 import { joinLoops } from './planner/loops';
 import { finishHalls, placeMarkers } from './planner/markers';
+import { anglePassages } from './planner/angles';
 import { cutPassages } from './planner/passages';
 import { drawPatrols } from './planner/patrols';
 import { countSetPieceDrops, placeSetPieces } from './planner/setPieces';
@@ -427,6 +428,17 @@ export function onlyHall(tuning: TuningData, shape: FreeHallShape | 'rect'): Tun
 }
 
 /**
+ * The checks' look at angled Passages (free Brushes, Stage 12; `ai-walk` and `camera-check` `--passage`): `tuning` with every L turning angled (`angledPercent` 100) and more
+ * Passages turning (`turnPercent` `ANGLED_TURNS`), so that there are Ls to turn; `rect` turns none. Never a Run's.
+ */
+export function onlyPassage(tuning: TuningData, shape: 'angled' | 'rect'): TuningData {
+  const f = tuning.delver.floor;
+  const floor = shape === 'angled' ? { ...f, angledPercent: [100], turnPercent: ANGLED_TURNS } : { ...f, angledPercent: [0] };
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+const ANGLED_TURNS = 60;
+
+/**
  * The free Brushes a dev Feature Run forces (the title screen's "Feature Run (dev)"): each one given is forced into every Hall that may take it, as the
  * checks' `only*` looks do; one left out is dealt as a Run deals it.
  */
@@ -437,6 +449,7 @@ export interface ForcedFeatures {
   readonly gallery?: 'spiral' | 'ring';
   readonly pit?: 'round';
   readonly hall?: FreeHallShape;
+  readonly passage?: 'angled';
 }
 
 /** `tuning` with every feature `forced` names forced (`onlyPillars`, `onlyLava`, `onlyDais`, `onlyGallery`, `onlyPit`, `onlyHall`), the rest as they are. Never a shipped Run's. */
@@ -448,6 +461,7 @@ export function forceFeatures(tuning: TuningData, forced: ForcedFeatures): Tunin
   if (forced.dais) t = onlyDais(t, forced.dais);
   if (forced.gallery) t = onlyGallery(t, forced.gallery);
   if (forced.hall) t = onlyHall(t, forced.hall);
+  if (forced.passage) t = onlyPassage(t, forced.passage);
   return t;
 }
 
@@ -622,8 +636,11 @@ export interface DelverGallery {
   readonly rim?: readonly (readonly GroundPoint[])[];
 }
 
-/** The shape of a Passage: straight (one leg), or turning at right angles: an L (one corner), an S or a Z (two corners, its two ends parallel and offset). */
-export type PassageShape = 'straight' | 'L' | 'S' | 'Z';
+/**
+ * The shape of a Passage: straight (one leg), or turning at right angles: an L (one corner), an S or a Z (two corners, its two ends parallel and offset); or (free Brushes,
+ * Stage 12) angled: `bent`, an L whose corner is cut by a stretch at 45 degrees, or `diagonal`, at 45 degrees from a slanted side of one Hall to one of the other.
+ */
+export type PassageShape = 'straight' | 'L' | 'S' | 'Z' | 'bent' | 'diagonal';
 
 /** One piece of a Passage: a leg (a stretch `passage` m wide) or a corner (the `passage` x `passage` square two legs meet in). Each is its own Enclosure. */
 export interface PassagePiece {
@@ -637,6 +654,13 @@ export interface PassagePiece {
   /** Its floor's height (m) at its `from` and at its `to` side: equal, but on the Passage's one sloped leg. */
   readonly y0: number;
   readonly y1: number;
+  /**
+   * Free Brushes, Stage 12: a piece that runs on a diagonal: its floor seen from above (a convex polygon, anticlockwise, `rect` its bounds and never a place test), with
+   * `line`, its centre line from `a`'s end to `b`'s, at 45 degrees. A bent Passage's middle piece (`corner`: true; six corners, open on the sides `from` and `to` name), or a
+   * diagonal Passage's one piece (four corners, its ends on a slanted side of each Hall; `axis`, `from` and `to` say nothing). Absent: the piece is its `rect`.
+   */
+  readonly outline?: readonly GroundPoint[];
+  readonly line?: readonly [GroundPoint, GroundPoint];
 }
 
 /** A Passage between two Halls' slots: straight between facing slots, or turning by corners. */
@@ -827,6 +851,7 @@ function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: nu
   placeDaises(b); // 7c'
   placeLava(b); // 7d' and 7d''
   shapeHalls(b); // 7c: shapes and pillars
+  anglePassages(b); // 7f': angled Passages (free Brushes, Stage 12)
   const patrols = drawPatrols(b); // 8
   countSetPieceDrops(b);
   const markers = placeMarkers(b, patrols); // 9

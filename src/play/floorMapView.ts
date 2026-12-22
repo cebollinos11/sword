@@ -10,7 +10,7 @@ import { pickMapSoldier, spreadMapSoldiers, traitorMapSoldiers, type MapPicking,
 import { LAVA_MAP_COLOUR } from '../render/delverLava';
 import { markLabel } from '../render/delverMapMarks';
 import { paintKeyGlyph } from '../render/keyGlyph';
-import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet } from '../render/parchment';
+import { ALLY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet } from '../render/parchment';
 import { cursor } from './cursors';
 
 export const FLOOR_MAP_CSS = `
@@ -329,7 +329,11 @@ export function drawDelverMap(layout: DelverMapLayout, tier: number): HTMLCanvas
     g.fillRect(x, y, Math.max(1, Math.round(Math.max(q.x0, q.x1)) - x), Math.max(1, Math.round(Math.max(q.y0, q.y1)) - y));
   }
   // Over the plan, so each opens its Hall's outline.
-  for (const d of layout.doors) paintStub(g, px(d), d.edge);
+  const dot = (p: { readonly x: number; readonly y: number }) => ({ x: p.x * n, y: p.y * n });
+  for (const d of layout.doors) {
+    if (d.slant) paintSlantStub(g, dot(d.slant.from), dot(d.slant.to), d.slant.half * n);
+    else paintStub(g, px(d), d.edge);
+  }
   for (const m of layout.marks) {
     if (m.type === 'key') {
       paintKeyGlyph(g, m.bx * n, m.by * n, 2, m.key);

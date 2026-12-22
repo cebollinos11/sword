@@ -68,6 +68,7 @@ const FEATURE_CHOICES = [
   { key: 'dais', label: 'Dais', note: 'Boss and Treasure Halls only (pick a Boss Floor)', options: [['octagon', 'Octagonal'], ['round', 'Round'], ['roundStep', 'Stepped round']] },
   { key: 'gallery', label: 'Gallery', note: 'Every Hall with room takes a gallery; spiral or ring only where it fits', options: [['spiral', 'Spiral Ramp'], ['ring', 'Ring']] },
   { key: 'hall', label: 'Hall', note: 'Every Hall that may take a shape, where its corners can be cut', options: [['octagon', 'Octagon'], ['round', 'Round'], ['cavern', 'Cavern']] },
+  { key: 'passage', label: 'Passages', note: 'Every turning Passage that joins diagonal neighbours runs at 45 degrees, and more Passages turn', options: [['angled', 'Angled']] },
 ] as const;
 
 /** The Feature Run picked last (dev mode), or nothing forced from Floor 1; anything unknown is left out. */

@@ -56,6 +56,15 @@ export const CAVERN_PART = 0.7;
 export const CAVERN_TRIES = 8;
 /** Free Brushes, Stage 11c: how far (m) whatever stands in a cavern keeps from the seams between its pieces (`offSeams`): over the navmesh's least edge, 0.7 m. */
 export const SEAM_KEEP = 1;
+/**
+ * Free Brushes, Stage 12: an angled Passage runs at 45 degrees, its two walls this far either side of its centre line in x + z or x - z (so 4.24 m wide), the line on an even
+ * value: each wall then lies on an odd one, 0.71 m off the fields' dots, as a slanted Wall of a free Hall does.
+ */
+export const ANGLED_HALF = 3;
+/** Free Brushes, Stage 12: a bent Passage's least diagonal, as far (m) along each of its two legs as it cuts the corner short. */
+export const ANGLED_MIN = 4;
+/** Free Brushes, Stage 12: what a diagonal Passage leaves of a Hall's slanted side each way of its walls, in x +- z (`DOOR_SIDE` along the side is 1.41). */
+export const DIAG_SIDE = 1.5;
 /** Free Brushes: the most sides a free Hall has (Decisions: 16). */
 export const HALL_SIDES = 16;
 /** Free Brushes, Stage 11a: how far (m) whatever stands in a Hall with an outline keeps, by its box, from each slanted Wall: a path round it is walked on the diagonal. */

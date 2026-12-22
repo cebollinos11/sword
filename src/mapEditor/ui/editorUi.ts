@@ -71,6 +71,8 @@ export function panelState(session: MapEditorSession) {
     delverPrisoner: false,
     /** Free Brushes, Stage 11a: deal the Floor with every Hall that may take a shape of this one (`onlyHall`), editor only; 'off' deals it as a Run does. */
     delverHall: 'off' as 'off' | FreeHallShape,
+    /** Free Brushes, Stage 12: deal the Floor with every L Passage angled where it fits (`onlyPassage`), editor only; 'off' deals it as a Run does. */
+    delverPassage: 'off' as 'off' | 'angled',
     /** The opened Floor's set pieces, one per line (`setPieceLines`). */
     setPieces: '',
     look3d: true,

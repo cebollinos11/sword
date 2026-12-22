@@ -193,6 +193,28 @@ export function paintStub(g: CanvasRenderingContext2D, r: PixelRect, from: 'top'
   }
 }
 
+/**
+ * A diagonal doorway's stub (free Brushes, Stage 12): as `paintStub`, at any angle: from the pixel point `from` (the middle of its end on its Hall) to `to`, `half` pixels
+ * each way of that line, its floor between two ink walls, both dithering away from `from`.
+ */
+export function paintSlantStub(g: CanvasRenderingContext2D, from: { readonly x: number; readonly y: number }, to: { readonly x: number; readonly y: number }, half: number): void {
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return;
+  const reach = half + 1;
+  for (let py = Math.floor(Math.min(from.y, to.y) - reach); py <= Math.ceil(Math.max(from.y, to.y) + reach); py++) {
+    for (let px = Math.floor(Math.min(from.x, to.x) - reach); px <= Math.ceil(Math.max(from.x, to.x) + reach); px++) {
+      const along = ((px + 0.5 - from.x) * dx + (py + 0.5 - from.y) * dy) / length;
+      const across = Math.abs((px + 0.5 - from.x) * dy - (py + 0.5 - from.y) * dx) / length;
+      if (along < -0.5 || along > length || across > reach) continue;
+      // The first pixel along is the Hall's outline: always opened, as `paintStub`'s first row.
+      if (along > 0.7 && bayer(px, py) < along / length) continue;
+      g.fillStyle = across > half ? INK : PASSAGE;
+      g.fillRect(px, py, 1, 1);
+    }
+  }
+}
+
 /** A bitmap font, 5 pixels tall: each glyph its rows, '#' inked. */
 const GLYPHS: Readonly<Record<string, readonly string[]>> = {
   A: ['.#.', '#.#', '###', '#.#', '#.#'],

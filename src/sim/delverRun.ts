@@ -21,8 +21,8 @@ import { deployWarbands, prisonerWarband, warbandHomes } from './delver/warbands
 import { isBossFloor, tierOf } from './delver/troops';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
-import { LAVA_KEEP, lavaDry, type FloorPlan } from './delver/plan';
-import { pullIn } from './delver/geometry';
+import { LAVA_KEEP, lavaDry, type FloorPlan, type PassagePiece } from './delver/plan';
+import { onPiece, pullIn } from './delver/geometry';
 import type { Rect } from '../map/source';
 import { runSeed } from './dungeon';
 import { runPick } from './runPick';
@@ -395,11 +395,13 @@ function reviveFallen(
 /** Whether a party Fighter (Team 0, one of the first `party` slots: not the Companion, who is never revived) has fallen. */
 const partyFallen = (fighters: readonly FighterState[], party: number): boolean => fighters.some((f, i) => i < party && f.team === 0 && f.death !== undefined);
 
-/** The Hall rect or Passage piece of `plan` that holds (x, z) and the index of its Hall (-1 for a Passage piece), or undefined (a doorway's seam, a solid). Halls first, as the Reveal finds a place. */
-function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect; readonly hall: number } | undefined {
+/** The Hall rect or Passage piece of `plan` that holds (x, z), the index of its Hall (-1 for a Passage piece) and (free Brushes, Stage 12) an angled piece's outline, or undefined (a doorway's seam, a solid). Halls first, as the Reveal finds a place. */
+function placeRect(plan: FloorPlan, x: number, z: number): { readonly rect: Rect; readonly hall: number; readonly outline?: PassagePiece['outline'] } | undefined {
   const holds = (r: Rect) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+  // Free Brushes, Stage 12: an angled piece first: its floor may run through the cut corner of a shaped Hall's rect.
+  for (const pass of plan.passages) for (const piece of pass.pieces) if (piece.outline && onPiece(piece, x, z)) return { rect: piece.rect, hall: -1, outline: piece.outline };
   for (const [k, hall] of plan.halls.entries()) for (const r of hall.rects) if (holds(r)) return { rect: r, hall: k };
-  for (const pass of plan.passages) for (const piece of pass.pieces) if (holds(piece.rect)) return { rect: piece.rect, hall: -1 };
+  for (const pass of plan.passages) for (const piece of pass.pieces) if (!piece.outline && holds(piece.rect)) return { rect: piece.rect, hall: -1 };
   return undefined;
 }
 
@@ -423,7 +425,8 @@ export function reviveFit(plan: FloorPlan, x: number, z: number): (at: { readonl
     }
     if (!r) return at;
     const p = { x: clamp(at.x, r.x0 + REVIVE_MARGIN, r.x1 - REVIVE_MARGIN), z: clamp(at.z, r.z0 + REVIVE_MARGIN, r.z1 - REVIVE_MARGIN) };
-    return hall?.outline ? pullIn(hall.outline, p.x, p.z, REVIVE_MARGIN) : p;
+    const outline = hall?.outline ?? placed?.outline;
+    return outline ? pullIn(outline, p.x, p.z, REVIVE_MARGIN) : p;
   };
 }
 

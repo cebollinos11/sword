@@ -637,3 +637,33 @@ export function pullIn(o: readonly GroundPoint[], x: number, z: number, d: numbe
   for (let n = 0; n < 2 * PULLS && !insetBy(o, p.x, p.z, d - PULL_SLACK); n++) p = { x: (p.x + mid.x) / 2, z: (p.z + mid.z) / 2 };
   return p;
 }
+
+/**
+ * Free Brushes, Stage 12: whether (x, z) lies on Passage piece `q` or within `pad` m of it, seen from above: its rect, or (an angled piece) its outline. Without a `pad`, an
+ * angled piece's rim may count either way.
+ */
+export function onPiece(q: Pick<PassagePiece, 'rect' | 'outline'>, x: number, z: number, pad = 0): boolean {
+  const o = q.outline;
+  if (!o) return x >= q.rect.x0 - pad && x <= q.rect.x1 + pad && z >= q.rect.z0 - pad && z <= q.rect.z1 + pad;
+  return inPolygon(o, x, z) || (pad > 0 && o.some((a, i) => apart2(nearestOn(a, o[(i + 1) % o.length]!, x, z), x, z) <= pad * pad));
+}
+
+/** The corners of rect `r`, anticlockwise from the south-west. */
+export const rectCorners = (r: Rect): GroundPoint[] => [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z0 }, { x: r.x1, z: r.z1 }, { x: r.x0, z: r.z1 }];
+
+/**
+ * Free Brushes, Stage 12: whether the convex polygons `a` and `b` lie at least `d` m apart (`d` 0: they share no interior), tested along the normal of every side of both: a
+ * gap on one of them is at most the true distance, so this errs on the near side. Compared squared: no root.
+ */
+export function polygonsApart(a: readonly GroundPoint[], b: readonly GroundPoint[], d: number): boolean {
+  return [a, b].some((o) =>
+    o.some((p, i) => {
+      const q = o[(i + 1) % o.length]!;
+      const [nx, nz] = [q.z - p.z, p.x - q.x];
+      const along = (pts: readonly GroundPoint[]) => pts.map((c) => c.x * nx + c.z * nz);
+      const [s, t] = [along(a), along(b)];
+      const gap = Math.max(Math.min(...t) - Math.max(...s), Math.min(...s) - Math.max(...t));
+      return gap >= 0 && gap * gap >= d * d * (nx * nx + nz * nz);
+    }),
+  );
+}

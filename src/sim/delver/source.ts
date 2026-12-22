@@ -12,6 +12,9 @@ import { OCTAGON_CUT } from './dims';
 import { flatOf, outlinePieces } from './geometry';
 import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverHallKind, type DelverPassage, type FloorPlan } from './plan';
 
+/** A doorway wider than any end edge, so that it is cut to the whole of it (free Brushes, Stage 12). */
+const ANGLED_DOOR = 8;
+
 /** A Floor's Battle map name: `delver<floor>s<seed>`, within `MAX_MAP_NAME`. */
 export const floorName = (seed: number, floor: number, gallery = false): string => `delver${floor}${gallery ? 'g' : 's'}${seed >>> 0}`;
 
@@ -102,7 +105,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
       const hi = Math.max(q.y0, q.y1);
       const width = q.axis === 'x' ? q.rect.z1 - q.rect.z0 : q.rect.x1 - q.rect.x0;
       const doors: Doors = q.y0 === q.y1 ? { [q.from]: width, [q.to]: width } : { [q.y0 < q.y1 ? q.from : q.to]: width };
-      return { q, id: pieceId(p, k), lo, hi, top: hi + PASSAGE_STOREY, doors };
+      return { q, id: pieceId(p, k), lo, hi, top: hi + PASSAGE_STOREY, doors, diagonal: p.shape === 'diagonal' };
     }),
   );
   const heights = new Set<number>([-8, 0, 4]);
@@ -142,7 +145,19 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
       return { ...withOutline({ ...hall, id: caveId(h, n), group: h.id }, o), doors };
     });
   });
-  const passages: Brush[] = spans.map(({ q, id, lo, top, doors }) => ({ kind: 'enclosure', id, rect: q.rect, y: lo, doors, ...roof(lo, top), material: 'stone' }));
+  const passages: Brush[] = spans.map(({ q, id, lo, top, doors, diagonal }) => {
+    const brush: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id, rect: q.rect, y: lo, doors, ...roof(lo, top), material: 'stone' };
+    if (!q.outline) return brush;
+    // Free Brushes, Stage 12: an angled piece is its outline. A bent Passage's middle opens on its legs by the sides they meet; a diagonal one opens both its end
+    // edges (those square to its line), which opens each Hall's slanted Wall with them.
+    if (!diagonal) return withOutline({ ...brush, outline: q.outline }, q.outline);
+    const ends = q.outline.flatMap((a, k): [string, number][] => {
+      const c = q.outline![(k + 1) % q.outline!.length]!;
+      const [from, to] = q.line!;
+      return (c.x - a.x) * (to.x - from.x) + (c.z - a.z) * (to.z - from.z) === 0 ? [[`${k}`, ANGLED_DOOR]] : [];
+    });
+    return withOutline({ ...brush, outline: q.outline, doors: Object.fromEntries(ends) }, q.outline);
+  });
   const galleries: Brush[] = plan.halls.flatMap((h): Brush[] => {
     const g = h.gallery;
     if (!g) return [];

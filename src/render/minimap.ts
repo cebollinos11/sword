@@ -18,7 +18,7 @@ import { objectiveLetter } from './objectiveMarks';
 import { LAVA_MAP_COLOUR } from './delverLava';
 import { delverDoorStubs, delverMapMarks, markLabel, type DelverMapStatus } from './delverMapMarks';
 import { paintKeyGlyph } from './keyGlyph';
-import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
+import { ALLY, ENEMY, fillPolygon, INK, INK_FADED, ME, paintArrow, paintPlan, paintSlantStub, paintStub, paintText, paperSheet, type PixelRect } from './parchment';
 import { isRevealed } from '../sim/delver/reveal';
 import { lavaShapesOf, type FloorPlan } from '../sim/delver/plan';
 import { isFree } from '../map/source';
@@ -176,7 +176,9 @@ export class Minimap {
     ctx.clip();
     paintPlan(
       ctx,
-      plan.passages.flatMap((p, i) => (isRevealed(revealed, plan.halls.length + i) ? p.pieces.map((piece) => box(piece.rect)) : [])),
+      plan.passages.flatMap((p, i) =>
+        isRevealed(revealed, plan.halls.length + i) ? p.pieces.map((piece) => (piece.outline ? { ...box(piece.rect), outline: piece.outline.map((c) => at(c.x, c.z)) } : box(piece.rect))) : [],
+      ),
       plan.halls.flatMap((h, i) => {
         if (!isRevealed(revealed, i)) return [];
         // A polygon Hall (free Brushes, Stage 10) by its outline.
@@ -201,7 +203,10 @@ export class Minimap {
     }
     // Over the plan, so each opens its Hall's outline. On the minimap +z is up and +x left, so a stub against its Hall on side n fades downward
     // from its top, on e rightward from its left.
-    for (const d of delverDoorStubs(plan, revealed)) paintStub(ctx, box(d.rect), STUB_EDGE[d.toward]);
+    for (const d of delverDoorStubs(plan, revealed)) {
+      if (d.slant) paintSlantStub(ctx, at(d.slant.from.x, d.slant.from.z), at(d.slant.to.x, d.slant.to.z), d.slant.half * scale);
+      else paintStub(ctx, box(d.rect), STUB_EDGE[d.toward]);
+    }
     ctx.fillStyle = ENEMY;
     fighters.forEach((e, i) => {
       if (e.team === 0 || i === me || !inDuel(e)) return;

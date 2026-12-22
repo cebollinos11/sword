@@ -50,6 +50,8 @@ export interface DelverMapDoor {
   readonly x1: number;
   readonly y1: number;
   readonly edge: 'top' | 'bottom' | 'left' | 'right';
+  /** A diagonal Passage's (free Brushes, Stage 12): its line on the board and its half width, the rect then its bounds (`DelverDoorStub.slant`). */
+  readonly slant?: { readonly from: { readonly x: number; readonly y: number }; readonly to: { readonly x: number; readonly y: number }; readonly half: number };
 }
 
 /** The board edge a world side lands on: up is +z, +x to the left. */
@@ -118,7 +120,8 @@ export function delverMapLayout(plan: FloorPlan, revealed: readonly number[], fi
       });
     return (h.lava?.rects ?? []).map((r) => ({ x0: bx(r.x1), y0: by(r.z1), x1: bx(r.x0), y1: by(r.z0) }));
   });
-  const doors = stubs.map((d): DelverMapDoor => ({ x0: bx(d.rect.x1), y0: by(d.rect.z1), x1: bx(d.rect.x0), y1: by(d.rect.z0), edge: BOARD_EDGE[d.toward] }));
+  const board = (p: { readonly x: number; readonly z: number }) => ({ x: bx(p.x), y: by(p.z) });
+  const doors = stubs.map((d): DelverMapDoor => ({ x0: bx(d.rect.x1), y0: by(d.rect.z1), x1: bx(d.rect.x0), y1: by(d.rect.z0), edge: BOARD_EDGE[d.toward], ...(d.slant ? { slant: { from: board(d.slant.from), to: board(d.slant.to), half: d.slant.half * frame.scale } } : {}) }));
   const marks = delverMapMarks(plan, revealed, status, me).map((m): DelverMapPlaced => ({ ...m, bx: bx(m.x), by: by(m.z) }));
   const arrows: DelverMapArrow[] = [];
   fighters.forEach((f, i) => {
@@ -146,7 +149,7 @@ function revealedRects(plan: FloorPlan, revealed: readonly number[]): Seen[] {
     if (h.outline) seen.push({ rect: h.rect, hall: true, kind: h.kind, outline: h.outline });
     else for (const rect of h.rects) seen.push({ rect, hall: true, kind: h.kind });
   });
-  plan.passages.forEach((p, i) => isRevealed(revealed, plan.halls.length + i) && p.pieces.forEach((piece) => seen.push({ rect: piece.rect, hall: false })));
+  plan.passages.forEach((p, i) => isRevealed(revealed, plan.halls.length + i) && p.pieces.forEach((piece) => seen.push({ rect: piece.rect, hall: false, ...(piece.outline ? { outline: piece.outline } : {}) })));
   return seen;
 }
 

@@ -217,6 +217,7 @@ export function startMapEditor(container: HTMLElement, tuning: TuningData): void
     ui.delverRoom = asked.room ?? '';
     ui.delverPrisoner = asked.prisoner === true;
     ui.delverHall = asked.hall ?? 'off';
+    ui.delverPassage = asked.passage ?? 'off';
     refreshPane();
     files.openDelverFloor(asked.seed, asked.floor, ui.delverPiece, ui.delverRoom);
   }

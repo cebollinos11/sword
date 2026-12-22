@@ -62,6 +62,11 @@ export interface DelverFloorTuning {
   readonly galleries: DelverGalleriesTuning;
   /** The chance (in 100) that a growth step takes a turning candidate (an L, S or Z Passage) when there is one; 0: no Passage ever turns (docs/plans/delver.md, Stage 7a). */
   readonly turnPercent: number;
+  /**
+   * Free Brushes, Stage 12 (docs/plans/free-brushes.md): the chance (in 100), per Run tier (the last for any deeper tier), that an L Passage turns angled (45 degrees:
+   * bent, or end to end between two octagonal Halls). Absent or 0: none does, and no pick is made.
+   */
+  readonly angledPercent?: readonly number[];
   /** The great halls (a Hall over two neighbouring lattice cells). */
   readonly great: DelverGreatTuning;
   /** The splits and pits a Hall may take (docs/plans/delver.md, Stage 7c). */
@@ -1153,6 +1158,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const { setPieces, drawnRooms } = parseSetPieces(f, w, halfSize, passage, levels.max);
   const prisoners = { percent: tierPercents(record(f.prisoners, `${w}.prisoners`), 'percent', `${w}.prisoners`) };
   const turnPercent = percent(f, 'turnPercent', w);
+  const angled = f.angledPercent === undefined ? {} : { angledPercent: tierPercents(f, 'angledPercent', w) };
   const great = parseGreat(f, w, lattice);
   const sh = record(f.shapes, `${w}.shapes`);
   const shapes = parseShapes(sh, `${w}.shapes`);
@@ -1172,6 +1178,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
   };
 }

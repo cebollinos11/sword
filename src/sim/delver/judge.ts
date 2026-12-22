@@ -27,6 +27,7 @@
  *     solid is its cage, standing against a wall no Passage leaves by, its exit at least 1 m in front of it and its exit and post on the Hall's floor.
  *  2. `compile`: the Map Source did not compile, `walkCheck` included (the other rules are then skipped; a plan rule 1 refused is not built).
  *  3. `halls`: the field from the Entrance's centre reaches every Hall's centre.
+ *     And `angled` (plan-only; free Brushes, Stage 12): what an angled Passage keeps (`judgeAngled`).
  *  4. `passages`, both ways and along every leg of the Passage itself: the checkpoints are the point 1 m inside the first piece, each corner's
  *     centre, and the point 1 m inside the last piece (each on the Walk Surface at its own height); between each two the field is at most `follow` times the leg's length,
  *     and so is the reverse (a sloped leg is climbed and walked down). A straight Passage is one leg.
@@ -74,8 +75,8 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
-import { anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces } from './geometry';
+import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces, polygonsApart, rectCorners } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
 import { area2 } from '../../map/pieces';
@@ -139,6 +140,7 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
   out.push(...judgeDeadEnds(plan));
   out.push(...judgeLayout(plan, fieldSize));
   out.push(...judgeShapes(plan));
+  out.push(...judgeAngled(plan));
   out.push(...judgeFeatures(plan));
   out.push(...judgeLava(plan, battle));
   out.push(...judgeSetPieces(plan));
@@ -331,12 +333,12 @@ function judgeLayout(plan: FloorPlan, fieldSize: number | undefined): string[] {
   halls.forEach((h, i) => {
     for (let j = i + 1; j < halls.length; j++) if (placesOverlap(h, halls[j]!)) out.push(`layout: ${h.id} overlaps ${halls[j]!.id}`);
   });
-  const pieces = plan.passages.flatMap((p, n) => p.pieces.map((q, k) => ({ n, id: pieceId(p, k), rect: q.rect })));
+  const pieces = plan.passages.flatMap((p, n) => p.pieces.map((q, k) => ({ n, id: pieceId(p, k), rect: q.rect, outline: q.outline })));
   for (const q of pieces) {
     for (const h of halls) if (placesOverlap(q, h)) out.push(`layout: ${q.id} overlaps ${h.id}`);
   }
   pieces.forEach((q, i) => {
-    for (let j = i + 1; j < pieces.length; j++) if (pieces[j]!.n !== q.n && overlap(q.rect, pieces[j]!.rect)) out.push(`layout: ${q.id} overlaps ${pieces[j]!.id}`);
+    for (let j = i + 1; j < pieces.length; j++) if (pieces[j]!.n !== q.n && placesOverlap(q, pieces[j]!)) out.push(`layout: ${q.id} overlaps ${pieces[j]!.id}`);
   });
   if (fieldSize !== undefined) {
     const half = fieldSize / 2;
@@ -423,6 +425,7 @@ function judgeShapes(plan: FloorPlan): string[] {
     const first = p.pieces[0]!;
     const last = p.pieces[p.pieces.length - 1]!;
     for (const [hall, q, side] of [[p.a, first, first.from], [p.b, last, last.to]] as const) {
+      if (p.shape === 'diagonal') continue;
       const lane = doorLane(q.rect, side);
       const h = halls[hall];
       if (!h) continue;
@@ -430,6 +433,57 @@ function judgeShapes(plan: FloorPlan): string[] {
     }
   }
   out.push(...judgeOutlines(plan));
+  return out;
+}
+
+/**
+ * The `angled` rule (free Brushes, Stage 12): what an angled Passage must keep. Each angled piece's outline is convex and on the vertex step, its line at 45 degrees, its sides
+ * that run along it at least `DIAGONAL_PATH` apart and none of its slanted sides near a dot, `PASSAGE_CLEAR` from every Hall (a diagonal Passage's own two it must only not
+ * overlap: `layout`) and every other Passage; a diagonal Passage is level, its ends on slanted sides of its two Halls with `DIAG_SIDE` to spare.
+ */
+function judgeAngled(plan: FloorPlan): string[] {
+  const out: string[] = [];
+  plan.passages.forEach((p, n) => {
+    const angled = p.pieces.filter((q) => q.outline);
+    if ((p.shape === 'bent' || p.shape === 'diagonal') !== angled.length > 0) out.push(`angled: ${p.id}'s shape is ${p.shape} ${angled.length > 0 ? 'with' : 'without'} an angled piece`);
+    for (const q of angled) {
+      const o = q.outline!;
+      const issues = outlineIssues('angled', p.id, o, q.rect);
+      out.push(...issues);
+      if (issues.length > 0 || !q.line) continue;
+      const [from, to] = q.line;
+      const [dx, dz] = [to.x - from.x, to.z - from.z];
+      if (Math.abs(dx) !== Math.abs(dz) || dx === 0) out.push(`angled: ${p.id} does not run at 45 degrees`);
+      if (o.some((a, i) => edgeSide(a, o[(i + 1) % o.length]!) === null && nearDots(a, o[(i + 1) % o.length]!))) out.push(`angled: ${p.id} has a slanted Wall on the field's dots`);
+      // How far each side that runs along the line stands off it, times the line's length (one each way): the width, compared squared.
+      const off = o.flatMap((a, i) => {
+        const b = o[(i + 1) % o.length]!;
+        return (b.x - a.x) * dz - (b.z - a.z) * dx === 0 ? [(a.x - from.x) * dz - (a.z - from.z) * dx] : [];
+      });
+      const wide = off.length === 2 ? Math.abs(off[0]! - off[1]!) : 0;
+      if (wide * wide < DIAGONAL_PATH * DIAGONAL_PATH * (dx * dx + dz * dz)) out.push(`angled: ${p.id} is under ${DIAGONAL_PATH} m wide`);
+      const own = p.shape === 'diagonal' ? [p.a, p.b] : [];
+      for (const [k, h] of plan.halls.entries()) if (!own.includes(k) && !polygonsApart(o, h.outline ?? rectCorners(h.rect), PASSAGE_CLEAR)) out.push(`angled: ${p.id} is within ${PASSAGE_CLEAR} m of ${h.id}`);
+      for (const [m, other] of plan.passages.entries()) {
+        if (m !== n && !other.pieces.every((r) => polygonsApart(o, r.outline ?? rectCorners(r.rect), PASSAGE_CLEAR))) out.push(`angled: ${p.id} is within ${PASSAGE_CLEAR} m of ${other.id}`);
+      }
+    }
+    if (p.shape !== 'diagonal' || angled.length === 0) return;
+    if (p.ya !== p.yb) out.push(`angled: ${p.id} is diagonal and not level`);
+    const [from, to] = angled[0]!.line!;
+    const [sx, sz] = [Math.sign(to.x - from.x), Math.sign(to.z - from.z)];
+    const across = (c: GroundPoint) => sx * c.x - sz * c.z;
+    for (const [hall, at, way] of [[p.a, from, 1], [p.b, to, -1]] as const) {
+      const h = plan.halls[hall]!;
+      // The Hall's side the end lies on: at 45 degrees, facing the Passage, holding both walls with `DIAG_SIDE` to spare.
+      const line = (c: GroundPoint) => way * (sx * c.x + sz * c.z);
+      const side = (h.outline ?? []).filter((c) => line(c) === line(at));
+      const [lo, hi] = [Math.min(...side.map(across)), Math.max(...side.map(across))];
+      if (side.length !== 2 || h.outline!.some((c) => line(c) > line(at)) || across(at) - ANGLED_HALF - DIAG_SIDE < lo || across(at) + ANGLED_HALF + DIAG_SIDE > hi)
+        out.push(`angled: ${p.id} is not on a slanted side of ${h.id}`);
+      if (p.ya !== h.y) out.push(`angled: ${p.id}'s door into ${h.id} is at ${m(p.ya)}, its floor at ${m(h.y)}`);
+    }
+  });
   return out;
 }
 
@@ -518,6 +572,8 @@ function endsOf(plan: FloorPlan): { p: DelverPassage; hall: number; q: PassagePi
   return plan.passages.flatMap((p) => {
     const first = p.pieces[0]!;
     const last = p.pieces[p.pieces.length - 1]!;
+    // Free Brushes, Stage 12: a diagonal Passage meets its Halls on slanted sides, by no wall of the axes (the `angled` rule's).
+    if (p.shape === 'diagonal') return [];
     return [
       { p, hall: p.a, q: first, side: first.from, wall: p.sideA, y: p.ya },
       { p, hall: p.b, q: last, side: last.to, wall: p.sideB, y: p.yb },
@@ -1057,14 +1113,25 @@ function onSide(q: PassagePiece, side: Side, inset: number): { x: number; z: num
  * centre, corner centre to corner centre, and the last corner's centre to `b`'s side (the last checkpoint has none: 0).
  */
 function checkpoints(p: DelverPassage): { x: number; z: number; y: number; nominal: number }[] {
+  // A diagonal Passage (free Brushes, Stage 12) has one leg: from 1 m inside one end of its line to 1 m inside the other.
+  if (p.shape === 'diagonal') {
+    const q = p.pieces[0]!;
+    const [from, to] = q.line!;
+    const [sx, sz] = [Math.sign(to.x - from.x) * Math.SQRT1_2, Math.sign(to.z - from.z) * Math.SQRT1_2];
+    return [
+      { x: from.x + sx, z: from.z + sz, y: q.y0, nominal: Math.abs(to.x - from.x) + Math.abs(to.z - from.z) },
+      { x: to.x - sx, z: to.z - sz, y: q.y1, nominal: 0 },
+    ];
+  }
   const first = p.pieces[0]!;
   const last = p.pieces[p.pieces.length - 1]!;
   const edge = (q: PassagePiece, side: Side) => onSide(q, side, 0);
   const pts = [
     { ...onSide(first, first.from, 1), y: first.y0, at: edge(first, first.from) },
-    ...p.pieces.filter((q) => q.corner).map((q) => {
-      const centre = { x: (q.rect.x0 + q.rect.x1) / 2, z: (q.rect.z0 + q.rect.z1) / 2 };
-      return { ...centre, y: q.y0, at: centre };
+    ...p.pieces.filter((q) => q.corner).flatMap((q) => {
+      // A bent Passage's middle (free Brushes, Stage 12) is walked through both its bends, the ends of its line.
+      const centres = q.line ?? [{ x: (q.rect.x0 + q.rect.x1) / 2, z: (q.rect.z0 + q.rect.z1) / 2 }];
+      return centres.map((centre) => ({ ...centre, y: q.y0, at: centre }));
     }),
     { ...onSide(last, last.to, 1), y: last.y1, at: edge(last, last.to) },
   ];

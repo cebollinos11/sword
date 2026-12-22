@@ -13,7 +13,8 @@ import { PROP_LOOKS, type MaterialLook } from '../mapEditor/look';
 import type { Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
-import type { DelverHall, DelverHallKind, FloorPlan } from '../sim/delver/plan';
+import { onPiece } from '../sim/delver/geometry';
+import type { DelverHall, DelverHallKind, FloorPlan, PassagePiece } from '../sim/delver/plan';
 import { MeshBuckets } from './meshBuckets';
 
 /** A flame: where it burns (m) and its light's colour. */
@@ -78,6 +79,13 @@ export const outlineSides = (o: readonly { readonly x: number; readonly z: numbe
     return { ax: a.x, az: a.z, bx: b.x, bz: b.z, nx: -(b.z - a.z) / len, nz: (b.x - a.x) / len };
   });
 
+/** Free Brushes, Stage 12: the two walls of an angled piece: the sides of its outline that run along its centre line, facing into it. */
+export function angledSides(q: Pick<PassagePiece, 'outline' | 'line'>): WallSide[] {
+  const [from, to] = q.line!;
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  return outlineSides(q.outline!).filter((s) => (s.bx - s.ax) * dz - (s.bz - s.az) * dx === 0);
+}
+
 /** The four sides of `r`. */
 function sides(r: Rect): WallSide[] {
   return [
@@ -100,7 +108,7 @@ export interface SconcePlan {
  * stands over the highest floor under its Hall's roof (a gallery's Deck, a split's tier, a Ramp). Pure: the same plan gives the same sconces.
  */
 export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry): Sconce[] {
-  const pieces = plan.passages.flatMap((p) => p.pieces.map((q) => q.rect));
+  const pieces = plan.passages.flatMap((p) => p.pieces);
   const out: Sconce[] = [];
   const floorUnder = (x: number, z: number, below: number): number | null => {
     const ys = surfacesAt(arena, x, z)
@@ -140,7 +148,7 @@ export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry): Sconce[] {
             const px = ox + tx * d;
             const pz = oz + tz * d;
             if (h.rects.some((o) => o !== r && inside(o, px, pz))) return false;
-            if (pieces.some((p) => inside(p, px, pz))) return false;
+            if (pieces.some((q) => (q.outline ? onPiece(q, px, pz) : inside(q.rect, px, pz)))) return false;
           }
           return !h.pillars.some((p) => inside(p, x + s.nx, z + s.nz, CLEAR));
         };
@@ -151,9 +159,10 @@ export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry): Sconce[] {
 
   plan.passages.forEach((p, i) => {
     p.pieces.forEach((q, k) => {
-      if (q.corner) return;
-      // The long sides, across the piece's axis: one of them, turn about along the Passage.
-      const long = sides(q.rect).filter((s) => (q.axis === 'x' ? s.nx === 0 : s.nz === 0));
+      // A bent Passage's middle is a corner too, but a long one: its two slanted walls carry them.
+      if (q.corner && !q.outline) return;
+      // The long sides, across the piece's axis (an angled piece's, those along its line): one of them, turn about along the Passage.
+      const long = q.outline ? angledSides(q) : sides(q.rect).filter((s) => (q.axis === 'x' ? s.nx === 0 : s.nz === 0));
       const s = long[(i + k) % 2]!;
       const top = Math.max(q.y0, q.y1) + 0.5;
       along(s, PASSAGE_SPACING, () => true, (x, z) => place(x, z, s.nx, s.nz, top, WARM));
