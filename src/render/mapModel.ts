@@ -58,6 +58,14 @@ function rampCorners(r: RectRamp): { foot: [THREE.Vector3, THREE.Vector3]; head:
   }
 }
 
+/** Whether the edge p to q of a floor or roof of `b`, a piece of a room of several (free Brushes, Stage 11c), is its seam with another: one lies on both sides of its middle. */
+function onSeam(brushes: readonly Brush[], b: EnclosureBrush, p: Vec2, q: Vec2): boolean {
+  const [mx, mz, len] = [(p.x + q.x) / 2, (p.z + q.z) / 2, Math.hypot(q.x - p.x, q.z - p.z)];
+  const [nx, nz] = [((q.z - p.z) / len) * 1e-3, (-(q.x - p.x) / len) * 1e-3];
+  const pieces = roomPieces(brushes, b);
+  return [1, -1].every((s) => pieces.some((o) => inEnclosure(o, mx + nx * s, mz + nz * s)));
+}
+
 /** The look of a floor's side: grass shows its dirt there; every other material is its own. */
 const sideLook = (look: MaterialLook): MaterialLook => (look === MATERIAL_LOOKS.grass ? MATERIAL_LOOKS.dirt : look);
 
@@ -465,6 +473,8 @@ export function mapModel(source: MapSource, draft: DraftMap, hidden: ReadonlySet
       both.polygon(look, over);
       w.points.forEach((p, k) => {
         const q = w.points[(k + 1) % w.points.length]!;
+        // Nor a side between two pieces of one room (Stage 11c): its edge would show as a line across the ceiling.
+        if (owner.kind === 'enclosure' && owner.group !== undefined && onSeam(source.brushes, owner, p, q)) return;
         both.quad(look, over[k]!, over[(k + 1) % over.length]!, q, p);
       });
       return;

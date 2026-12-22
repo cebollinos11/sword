@@ -403,6 +403,9 @@ describe('a room of several pieces (a group)', () => {
         if (!h || Math.abs(h.t * 40 - out) > 0.03) wrong.push(`${eye.x},${eye.z} at ${n / 2} degrees: ${h ? (h.t * 40).toFixed(2) : 'open'}, the room ends at ${out.toFixed(2)}`);
       }
     expect(wrong).toEqual([]);
+    // Nor an upright face on a seam, over the ceiling: its edge would show as a line across it.
+    const t = cameraSolidsOf(mapModel(s, compileDraft(s, battle)))!;
+    for (let i = 0; i < t.length; i += 9) expect([t[i]!, t[i + 3]!, t[i + 6]!].every((x, _, xs) => Math.abs(Math.abs(x) - 3) < 1e-6 && x === xs[0]) && [t[i + 2]!, t[i + 5]!, t[i + 8]!].every((z) => Math.abs(z) < 3 + 1e-6)).toBe(false);
     // Seen from outside, each nook's corner is closed out past the Walls' thickness.
     for (const p of [...west.slice(0, 2), ...west.slice(4), ...east.slice(0, 2), ...east.slice(4)]) {
       const d = Math.hypot(p.x, p.z);

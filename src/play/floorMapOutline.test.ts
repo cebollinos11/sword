@@ -10,6 +10,9 @@ import { hallColour, INK, paintPlan, PASSAGE } from '../render/parchment';
 import { loadTuningData } from '../tuning';
 import { isRevealed } from '../sim/delver/reveal';
 import type { FloorPlan } from '../sim/delver/plan';
+import { segGap } from '../sim/delver/freeHalls.testdata';
+import { inPolygon, insetBy } from '../sim/delver/geometry';
+import { delverFloor, onlyHall } from '../sim/delver/index';
 import { delverMapFrame, delverMapLayout, boardX, boardY, type DelverMapLayout } from './floorMap';
 import { DELVER_MAP_PIXELS, drawDelverMap } from './floorMapView';
 import { POLYGON_FLOOR as plan, POLYGON_REVEALS, polygonReveal } from './polygonFloor.testdata';
@@ -156,6 +159,35 @@ describe('the maps of a Floor of polygon Halls, in every reveal state', () => {
       expect(shut.get(x, y)).toBe(INK);
       expect(open.get(x, y)).toBe(PASSAGE);
     }
+  });
+
+  it('paints a cavern as it is (Stage 11c): floor in every nook, bare paper behind every rock, closed by its line, as the Floor Map paints it', () => {
+    const cave = delverFloor(onlyHall(loadTuningData(), 'cavern'), 5, 9).plan;
+    const all = Array.from({ length: 32 }, () => -1);
+    const l = delverMapLayout(cave, all, [], -1, status);
+    const frame = delverMapFrame(cave, all)!;
+    const n = DELVER_MAP_PIXELS;
+    const p = painted(l);
+    expect(closed(p, n)).toEqual([]);
+    const pixel = 1 / (frame.scale * n);
+    let [floor, bare] = [0, 0];
+    for (const h of cave.halls) {
+      if (h.shape !== 'cavern') continue;
+      const o = h.outline!;
+      for (let x = h.rect.x0 + 0.25; x < h.rect.x1; x += 0.5)
+        for (let z = h.rect.z0 + 0.25; z < h.rect.z1; z += 0.5) {
+          const c = p.get(Math.floor(boardX(frame, x) * n), Math.floor(boardY(frame, z) * n));
+          if (insetBy(o, x, z, 1.5 * pixel)) {
+            floor++;
+            expect(c, `${h.id} floor (${x}, ${z})`).toBe(hallColour(h.kind));
+          } else if (!inPolygon(o, x, z) && o.every((a, i) => segGap(a, o[(i + 1) % o.length]!, x, z) > 2.5 * pixel)) {
+            bare++;
+            expect(c, `${h.id} rock (${x}, ${z})`).toBe('');
+          }
+        }
+    }
+    expect(floor).toBeGreaterThan(1000);
+    expect(bare).toBeGreaterThan(100);
   });
 
   it('fills a rect given as four corners with the rect’s own pixels', () => {

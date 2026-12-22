@@ -49,7 +49,10 @@ import {
   type LavaKind,
   type WarbandHomes,
 } from "../sim/delver";
+import { turnsLeft } from "../sim/delver/geometry";
+import { onlyHall } from "../sim/delver/index";
 import { isBossFloor, tierOf } from "../sim/delver/troops";
+import { floorWalker, type Spot } from "../sim/delver/walkers.testdata";
 import { gateOpen } from "../sim/delverRun";
 import {
   flatFloors,
@@ -70,7 +73,7 @@ import type {
   DelverHall,
   DelverPassage,
 } from "../sim/delver/plan";
-import type { Rect, Side } from "../map/source";
+import { edgeSide, type Rect, type Side } from "../map/source";
 
 /**
  * The Warband soak (docs/plans/delver.md, Stage 3, "The slow soak"): five Delver Runs of one tier of three Floors with Warbands, AI-driven (the
@@ -3524,16 +3527,19 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     ).toEqual([]);
   });
 
-  it("a patrol through a shaped Hall: with the party standing in the Entrance, the first patrol (seed order) whose loop holds an L, T, cross or ring Hall walks its whole loop, its anchor stands in each such Hall and no Soldier is inside a Block", () => {
-    const tuning = scenarioTuning(0, 100);
-    const SHAPED = ["L", "T", "cross", "ring"];
+  // The second: free Brushes, Stage 11c (docs/plans/free-brushes.md), every Hall that may take one a cavern.
+  for (const [what, SHAPED, tuning] of [
+    ["an L, T, cross or ring Hall", ["L", "T", "cross", "ring"], scenarioTuning(0, 100)],
+    ["a cavern", ["cavern"], onlyHall(scenarioTuning(0, 100), "cavern")],
+  ] as const)
+  it(`a patrol through a shaped Hall: with the party standing in the Entrance, the first patrol (seed order) whose loop holds ${what} walks its whole loop, its anchor stands in each such Hall and no Soldier is inside a Block`, () => {
     let found: { run: string; loop: number; halls: number[] } | null = null;
     for (let n = 1; n <= SEARCH && !found; n++) {
       const run = `gen:greybox:${n}`;
       const plan = planOfRun(tuning, run);
       plan.markers.patrols.forEach((loop, k) => {
         const halls = [...new Set(loop.halls)].filter((h) =>
-          SHAPED.includes(plan.halls[h]!.shape),
+          (SHAPED as readonly string[]).includes(plan.halls[h]!.shape),
         );
         if (!found && halls.length > 0) found = { run, loop: k, halls };
       });
@@ -4212,6 +4218,61 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
 });
 
 // ------------------------------------------------------------------ vertical Halls (docs/plans/delver.md, Stage 7c, §11)
+
+// ---------------------------------------------------------------- caverns (docs/plans/free-brushes.md, Stage 11c)
+
+/** The Floors whose caverns the Warbands walk: every Hall that may take one a cavern. */
+const CAVERN_SEEDS = 4;
+const CAVERN_FLOORS = [1, 5, 9] as const;
+
+describe("caverns", { timeout: 60 * 60_000 }, () => {
+  it(`Warbands walk every cavern of seeds 1 to ${CAVERN_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}: a whole Formation from each of its doorways and out of each of its nooks to the farthest doorway, and into each nook`, () => {
+    const tuning = onlyHall(loadTuningData(), "cavern");
+    let [halls, walks] = [0, 0];
+    const stuck: string[] = [];
+    for (let seed = 1; seed <= CAVERN_SEEDS; seed++)
+      for (const floor of CAVERN_FLOORS) {
+        const w = floorWalker(tuning, seed, floor);
+        const plan = w.built.plan;
+        plan.halls.forEach((h, k) => {
+          if (h.shape !== "cavern") return;
+          halls++;
+          const o = h.outline!;
+          // 1.5 m out in each Passage, on its middle line.
+          const doors = plan.passages.flatMap((p) =>
+            ([["a", p.sideA, p.pieces[0]!], ["b", p.sideB, p.pieces[p.pieces.length - 1]!]] as const).flatMap(([end, side, q]) => {
+              if (p[end] !== k) return [];
+              const [x, z] = [(q.rect.x0 + q.rect.x1) / 2, (q.rect.z0 + q.rect.z1) / 2];
+              return [side === "n" ? w.spot(x, h.rect.z1 + 1.5, h.y) : side === "s" ? w.spot(x, h.rect.z0 - 1.5, h.y) : side === "e" ? w.spot(h.rect.x1 + 1.5, z, h.y) : w.spot(h.rect.x0 - 1.5, z, h.y)];
+            }),
+          );
+          // 0.8 m into the deep nook of each corner (the one between two slanted sides).
+          const nooks = o.flatMap((c, i) => {
+            const [a, b] = [o[(i + 1) % o.length]!, o[(i + o.length - 1) % o.length]!];
+            if (!turnsLeft(o, i) || edgeSide(b, c) !== null || edgeSide(c, a) !== null) return [];
+            const unit = (p: { x: number; z: number }) => ({ x: (p.x - c.x) / Math.hypot(p.x - c.x, p.z - c.z), z: (p.z - c.z) / Math.hypot(p.x - c.x, p.z - c.z) });
+            const [u, v] = [unit(a), unit(b)];
+            const mid = Math.hypot(u.x + v.x, u.z + v.z);
+            return [w.spot(c.x + ((u.x + v.x) / mid) * 0.8, c.z + ((u.z + v.z) / mid) * 0.8, h.y)];
+          });
+          const far = (p: Spot, of: readonly Spot[]) => of.reduce((m, q) => (Math.hypot(q.x - p.x, q.z - p.z) > Math.hypot(m.x - p.x, m.z - p.z) ? q : m));
+          // The anchor stops `closeIn` short, and the last rank stands 2.8 m behind it.
+          const go = (from: Spot, to: Spot) => {
+            walks++;
+            if (!w.chases(from, to, w.t.delver.closeIn + 3)) stuck.push(`seed ${seed} Floor ${floor} ${h.id}: (${from.x}, ${from.z}) to (${to.x}, ${to.z})`);
+          };
+          for (const d of doors) go(d, far(d, doors.length > 1 ? doors : nooks));
+          for (const n of nooks) {
+            go(n, far(n, doors));
+            go(far(n, doors), n);
+          }
+        });
+      }
+    console.log(`\nCaverns: ${halls} walked, ${walks} walks, ${stuck.length} stuck`);
+    expect(halls).toBeGreaterThan(20);
+    expect(stuck).toEqual([]);
+  });
+});
 
 describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
   afterAll(() => {

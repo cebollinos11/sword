@@ -4,7 +4,7 @@ import { checkMap } from '../../mapEditor/checks';
 import { walkAll } from '../../mapEditor/navWalk';
 import type { NavTarget } from '../../mapEditor/navProbe';
 import { area2 } from '../../map/pieces';
-import { compileDraft } from '../../map/compile';
+import { compileDraft, mapFileText } from '../../map/compile';
 import { edgeSide, type EnclosureBrush, type GroundPoint, type Rect } from '../../map/source';
 import { delverMapLayout } from '../../play/floorMap';
 import { clutterOf } from '../../render/delverClutter';
@@ -14,9 +14,10 @@ import { DROP_MARGIN, dropSpots } from '../delverLoot';
 import { REVIVE_MARGIN, reviveFit } from '../delverRun';
 import { cellAt, destinationFields, distanceTo, nodeIn } from '../destinations';
 import { surfaceHeight, surfacesAt } from '../ground';
+import { hashValue } from '../hash';
 import { floorNear } from '../levels';
 import { CAVERN_FLAT, HALL_SIDES, OUTLINE_KEEP } from './dims';
-import { noFreeHalls } from './flat.testdata';
+import { everyFloorRests, noFreeHalls, noRooms } from './flat.testdata';
 import { arrives, floorPoints, segGap, slanted } from './freeHalls.testdata';
 import { cavernOutline, CAVERN_CORNERS, flatOf, inPolygon, insetBy, isConvex, keepsOff, octagonOutline, outlinePieces, pullIn, turnsLeft } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
@@ -354,4 +355,24 @@ describe('a cavern, built', () => {
       }
     }
   });
+});
+
+/** Shipped Floors (drawn rooms off, as every golden pin) that hold caverns (an Entrance's, a Rest's, a Treasure's, the Stairs', one with a lava pit and one with pillars among them), pinned at `DELVER_VERSION` 35. */
+const PINS: readonly { seed: number; floor: number; caverns: number; hash: string; plan: string }[] = [
+  { seed: 5, floor: 9, caverns: 2, hash: '7eba7f49', plan: '90da3727' },
+  { seed: 8, floor: 8, caverns: 2, hash: 'bbb794b7', plan: 'ffea3c7a' },
+  { seed: 10, floor: 7, caverns: 4, hash: '633517bd', plan: '558c423f' },
+  { seed: 16, floor: 9, caverns: 1, hash: 'a03f61dc', plan: 'a61fdf5c' },
+  { seed: 21, floor: 8, caverns: 2, hash: '7a20517f', plan: 'd2e08bc1' },
+];
+
+describe('golden Delver Floors with caverns (Stage 11c)', () => {
+  const base = everyFloorRests(noRooms(shipped));
+  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, shapes: shipped.delver.floor.shapes, galleries: shipped.delver.floor.galleries } } };
+  for (const { seed, floor, caverns: count, hash, plan: planHash } of PINS)
+    it(`seed ${seed}, Floor ${floor}: ${count} caverns, passes the judge, map hash ${hash} and plan hash ${planHash}`, () => {
+      const a = delverFloor(tuning, seed, floor);
+      expect(a.judgement).toEqual({ ok: true, reasons: [] });
+      expect({ caverns: caverns(a.plan).length, hash: hashValue(mapFileText(a.map)), plan: hashValue(JSON.stringify(a.plan)), attempts: a.attempts }).toEqual({ caverns: count, hash, plan: planHash, attempts: 1 });
+    });
 });
