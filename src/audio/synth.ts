@@ -53,7 +53,7 @@ import { TokenBucket } from './stepGate';
 import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { effectsVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
-import { allVoiceClips, speechFor } from './voices';
+import { silencedBy, allVoiceClips, speechFor } from './voices';
 import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
 import { allFootingClips } from '../tuning';
 import { allUiFiles, UI_CLIPS, uiClips, uiFile, type UiClip, type UiCue } from './ui';
@@ -245,6 +245,9 @@ export class WebAudioPlayer implements SoundPlayer {
   play(cue: SoundCue): void {
     const ctx = this.context();
     if (!ctx || ctx.state !== 'running') return;
+    // The dead fall silent, even when their death cry is not played (too far off, or one of too many in the Crowd).
+    const dead = silencedBy(cue);
+    if (dead !== null) this.hush(dead);
     let place = UNPLACED;
     if (this.hearing && cue.sound === 'Footstep') {
       // Its budget (the Crowd's footfalls a second) was spent in front of this player, by the `StepGate`.
@@ -396,10 +399,7 @@ export class WebAudioPlayer implements SoundPlayer {
     const buffer = this.clips.get(voiceFile(name));
     if (!buffer) return false;
     this.lastLine.set(speech.clips, name);
-    if (busy) {
-      saying.level.gain.setTargetAtTime(0, now, VOICE_CUT / 3);
-      saying.src.stop(now + VOICE_CUT);
-    }
+    this.hush(speech.speaker);
     const rate = speech.rate * vary(speech.jitter) * this.deepen;
     const seconds = buffer.duration / rate;
     const out = this.bus(speech.wet, speech.level, 0, seconds);
@@ -414,6 +414,17 @@ export class WebAudioPlayer implements SoundPlayer {
     if (this.speaking.size > 256) for (const [who, s] of this.speaking) if (s.until <= now) this.speaking.delete(who);
     if (this.lastPain.size > 256) for (const [who, t] of this.lastPain) if (now - t >= voices.painGap) this.lastPain.delete(who);
     return true;
+  }
+
+  /** Cuts off what `speaker` is saying, if anything, with a short fade. */
+  private hush(speaker: string): void {
+    const saying = this.speaking.get(speaker);
+    if (!saying) return;
+    this.speaking.delete(speaker);
+    const now = this.ctx!.currentTime;
+    if (saying.until <= now) return;
+    saying.level.gain.setTargetAtTime(0, now, VOICE_CUT / 3);
+    saying.src.stop(now + VOICE_CUT);
   }
 
   // --- The Crowd -------------------------------------------------------------------------------

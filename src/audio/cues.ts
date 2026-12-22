@@ -19,6 +19,8 @@ import { CHEST } from './spatial';
  */
 export interface Voiced {
   readonly body?: string;
+  /** The Crowd Soldier the speaker is, also when it speaks as the Fighter it is promoted into: `SimAudio` fills it in, so it is one speaker either way. */
+  readonly soldier?: number;
 }
 
 /**

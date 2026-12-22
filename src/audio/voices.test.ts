@@ -7,7 +7,7 @@ import { BODY_MODELS } from '../render/bodyModel';
 import type { MatchState } from '../sim';
 import type { SoundCue } from './cues';
 import { SimAudio } from './listener';
-import { allVoiceClips, speechFor } from './voices';
+import { allVoiceClips, silencedBy, speechFor } from './voices';
 
 const tuning = loadTuningData();
 const voices = tuning.audio.voices;
@@ -146,5 +146,32 @@ describe('SimAudio: who speaks', () => {
       { sound: 'Spotted', warband: 0, soldier: -1 },
       { sound: 'Kick', fighter: 1 },
     ]);
+  });
+});
+
+describe('the dead fall silent', () => {
+  it('a death silences whoever speaks any other line, and nothing else does', () => {
+    const lines: SoundCue[] = [
+      { sound: 'FumaCry', fighter: 1, body: 'goblin' },
+      { sound: 'PickUp', fighter: 1, body: 'goblin' },
+      { sound: 'PrisonerFreed', fighter: 1, body: 'goblin' },
+      { sound: 'WhirlwindCry', fighter: 1, body: 'goblin' },
+      { sound: 'Hit', defender: 1, zone: 'torso', strength: 1, by: 'Edge', body: 'goblin' },
+    ];
+    for (const cue of lines) {
+      expect(speechFor(cue, voices)!.speaker, cue.sound).toBe(silencedBy({ sound: 'Death', fighter: 1, cause: 'Hit' }));
+      expect(silencedBy(cue), cue.sound).toBeNull();
+    }
+  });
+
+  it('a Soldier that called out from the Crowd is silenced by its death there, or as the Fighter it was promoted into', () => {
+    const played: SoundCue[] = [];
+    const audio = new SimAudio({ play: (cue) => played.push(cue) });
+    const spotted = speechFor({ sound: 'Spotted', warband: 0, soldier: 40 }, voices)!.speaker;
+    expect(silencedBy({ sound: 'CrowdFall', soldier: 40 })).toBe(spotted);
+    const standing = { position: { x: 0, z: 0 }, y: 0, action: { kind: 'Idle' } };
+    const deaths = [0, 1].map((fighter) => ({ type: 'Death', fighter, cause: 'Hit' }));
+    audio.onMatchTick({ tick: 1, events: [], duel: { events: deaths, fighters: [standing, { ...standing, soldier: { index: 40, since: 0 } }], arena: 'library' } } as unknown as MatchState);
+    expect(played.map(silencedBy)).toEqual(['f0', spotted]);
   });
 });

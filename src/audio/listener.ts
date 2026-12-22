@@ -86,6 +86,8 @@ export class SimAudio {
   private lastCrowd: CrowdState | undefined;
   /** What each speaker is drawn as, for its Voice (null: every one speaks with the default Voice). */
   private bodies: Bodies | null = null;
+  /** The Fighters of the Tick being played, to tell which Soldier each is promoted from (none after a seek). */
+  private fighters: SimState['fighters'] = [];
   /** Where the Player hears from (as last set), and each Crowd Soldier's place in its stride, for the Crowd's footsteps (`crowdSteps`). */
   private ears: Ears | null = null;
   private strides: CrowdStrides | null = null;
@@ -110,6 +112,7 @@ export class SimAudio {
   /** Plays one Tick. `state` (the state it produced) lets the sounds follow the Weapons and the floor; `tuning` overrides the constructor's. */
   onTick(tick: number, events: readonly SimEvent[], state?: SimState, tuning: TuningData | undefined = this.tuning): void {
     if (!this.reach(tick)) return;
+    this.fighters = state?.fighters ?? [];
     const steps = tuning?.audio.steps;
     if (state && steps) this.motion.observe(state.fighters, steps.moving);
     this.play(this.thinSteps(soundCues(events, state, tuning), state, steps, null));
@@ -122,6 +125,7 @@ export class SimAudio {
    */
   onMatchTick(match: MatchState, floorTuning?: TuningData): void {
     if (!this.reach(match.tick)) return;
+    this.fighters = match.duel.fighters;
     const tuning = floorTuning ?? this.tuning;
     const own = this.thinPickUps(matchCues(match.events, match.duel.fighters), tuning?.audio.voices.pickupEvery ?? 1);
     const won = own.filter((c) => c.sound === 'MatchEnd');
@@ -255,6 +259,7 @@ export class SimAudio {
     this.strides = null;
     this.taken.clear();
     this.motion.clear();
+    this.fighters = [];
     for (const i of this.charging) this.player.stopCharge?.(i);
     this.charging.clear();
   }
@@ -275,13 +280,15 @@ export class SimAudio {
     this.player.setEars?.(ears);
   }
 
-  /** `cue` with its speaker's or stepper's Body filled in, if it is voiced or a footstep and the Body is known. */
+  /** `cue` with its speaker's or stepper's Body filled in, if it is voiced or a footstep and the Body is known, and a promoted Fighter's Soldier, if it speaks. */
   private embodied(cue: SoundCue): SoundCue {
-    const who = this.bodies && (cue.sound === 'Footstep' ? stepperOf(cue) : speakerOf(cue));
+    const who = cue.sound === 'Footstep' ? stepperOf(cue) : speakerOf(cue);
     if (!who) return cue;
-    const body = 'fighter' in who ? this.bodies!.fighter(who.fighter) : this.bodies!.soldier(who.soldier);
-    // Only voiced cues and footsteps have one, and each of them takes a `body`.
-    return body === undefined ? cue : ({ ...cue, body } as SoundCue);
+    const body = 'fighter' in who ? this.bodies?.fighter(who.fighter) : this.bodies?.soldier(who.soldier);
+    const soldier = 'fighter' in who && cue.sound !== 'Footstep' ? this.fighters[who.fighter]?.soldier?.index : undefined;
+    if (body === undefined && soldier === undefined) return cue;
+    // Only voiced cues and footsteps have one, and each of them takes a `body` (and a voiced one a `soldier`).
+    return { ...cue, ...(body !== undefined && { body }), ...(soldier !== undefined && { soldier }) } as SoundCue;
   }
 
   /**
