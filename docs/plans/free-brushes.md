@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a done (2026-12-22; its full checks and review run with 11b's).
 
 ## Progress
 Part A, the compiler and editor:
@@ -20,7 +20,7 @@ Part B, free features inside rectangular Halls (Level 1):
 Part C, free Hall shapes (Level 2):
 - [x] Stage 9: polygon Enclosures
 - [x] Stage 10: the Floor Map and minimap draw outlines
-- [ ] Stage 11a: octagonal Halls from the planner
+- [x] Stage 11a: octagonal Halls from the planner
 - [ ] Stage 11b: round Halls
 - [ ] Stage 11c: irregular (cavern) Halls
 - [ ] Stage 12: angled Passages
@@ -671,7 +671,23 @@ Written 2026-12-22, from the code as it stood. All choices here are decided with
 - **Whatever else reads a Hall's rect and could land in a cut corner**: drop spots (`delverLoot.ts`) and a Resurrection Stone's places (`delverRun.ts`), moved in to their margin from the outline, or an item would lie out over the abyss; the cache's crate; sconces and clutter, which stand along Walls. A body cannot be in a corner, so the Reveal and the Boss Hall's hold stay as they are.
 - **The maps** need nothing: the outline and lava are all an octagonal Hall has that a map draws (no solid, ever; pillars, cover and daises are drawn on no Hall).
 - **Forcing**: `onlyHall(tuning, 'octagon' | 'rect')`: every Hall that may take a shape takes it (`rect`: none shaped). `--hall` on `ai-walk` and `camera-check`, a Hall shape choice in the Map Editor's File folder and `delverHall=` in its link (so the checks' links open the forced Floor), and one in the dev Feature Run.
-- **Tests** (`octagonHalls.test.ts`): off or 0 is byte for byte; every octagon planned over many seeds keeps the rules, forced alone, with lava, with daises, with pillars and with cover; the judge refuses each broken rule; the compiled Hall has its eight Walls and no floor in a corner; drop spots and revives from every point of an octagonal Hall; sconces and clutter inside; both maps draw it; pinned shipped Floors, one a tier at least. `DELVER_VERSION` 33.
+- **Tests** (`octagonHalls.test.ts`): off or 0 is byte for byte; every octagon planned over many seeds keeps the rules, forced alone, with lava, with daises, with pillars and with cover; the judge refuses each broken rule; the compiled Hall has its eight Walls and no floor in a corner; drop spots and revives from every point of an octagonal Hall; sconces and clutter inside; the Floor Map draws it; pinned shipped Floors, one a tier at least. `DELVER_VERSION` 33.
+
+### Result
+Done 2026-12-22, as designed. `DELVER_VERSION` 33. No existing pin moved (all run with free Halls off); three tests that searched shipped plans for a pillared Hall now search without octagons.
+- **Where**: `planner/shapes.ts` (`cutCorners`), `geometry.ts` (the outline helpers), `judge.ts` (`placesOverlap`, `judgeOutlines`), `source.ts`, `plan.ts` (`FREE_HALL_SHAPES`, `onlyHall`); `delverLoot.ts` and `delverRun.ts` (`reviveFit`) pull in from the outline; `delverTorches.ts` and `delverClutter.ts` follow it, slanted Walls included.
+- **How many** (plans of seeds 1 to 40, Floors 1, 2, 3, 4, 5, 7, 8 and 9): octagons a Floor, by tier, 0.13, 0.66 and 1.66 as shipped; 2.4, 3.6 and 6.0 forced. So on tier 1 about one Floor in eight has one.
+- **What fits**: every bare or pillared one-cell Hall and every one with a lava pit takes the shape. Great halls seldom do (bare 48 of 143, with a dais 43 of 103), as doorways on their long sides lie near the corners; Halls with lava troughs or a river almost never (2 of 167, 2 of 48). Most cuts are 3 m (1009 of 1297), then 5 m (225) and 7 m (63).
+- **Rerolls**: the shape refuses no layout. On 84 Floors (seeds 1 to 12, seven Floors each) the judge refused 4 first layouts with the weight off, as shipped and forced alike, for the same reasons, and none named an octagonal Hall.
+- **Build time** (24 Floors, seeds 1 to 8 on Floors 1, 5 and 9, `delverFloor`, modes in turn, nothing else of ours running): mean 614 ms with the weight off, 606 shipped, 610 forced; medians 421, 520 and 463, maxima 1388, 1381 and 1308. The difference is within the noise.
+- **Light checks**: `npm run typecheck` clean. `npm test` 4749 passed, 17 skipped (before one small map test was added; `octagonHalls.test.ts` was run again with it: 25 passed). On seeds 1 to 5, Floors 1, 5 and 9 (15 Floors): `ai-walk` 0 problems, every leg arrived (293; 296 with `--dais octagon`), and `camera-check` 0 clips, with `--hall octagon`, as shipped, and with `--hall octagon` beside `--lava round`, `--dais octagon` and `--pillars cover`.
+- **Not run**: `test:slow` (the soak too), the wide sweeps and the review: with 11b, for the pair.
+- **Checked in the browser**: two forced Floors in the Map Editor (seed 13 Floor 7, seed 5 Floor 9), the Floor Map and minimap of two with lava, and the Entrance of a Feature Run on Floor 7: the slanted Walls are textured, hold sconces and have rubble against them. No console errors.
+- **For Stage 11b**:
+  - Add `'round'` to `FREE_HALL_SHAPES` and give it its own `cutCorners`. `keepsOff`, `flatOf`, `pullIn`, the source, the judge, drops, revives, sconces and clutter take any anticlockwise convex outline.
+  - The judge asks that no slanted Wall come within 0.5 m of a dot. Odd 45° cuts hold that by construction; a 16-sided outline's Walls cross dots, so the rule needs a decision (the compiled field, `ai-walk` and the judge's field rules are what it protects).
+  - A 16-sided room's flats are short (3.1 m at radius 8, 4 m at 10), against a doorway and 1 m each side of it. Expect few Halls to fit unless the flats are kept longer.
+  - A gallery is refused on an outlined Hall: a ring gallery in a round Hall needs that opened.
 
 ### Stage 11b: round Halls
 - Round Halls of up to 16 sides (the cap), corners from the unit-circle table. The four sides facing the lattice are kept straight and axis-aligned for the doorways.

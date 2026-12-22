@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileDraft, mapFileText } from '../../map/compile';
 import { brushPolygon, convexOverlap, type GroundPoint, type Rect } from '../../map/source';
+import { delverMapLayout } from '../../play/floorMap';
 import { clutterOf } from '../../render/delverClutter';
 import { sconcesOf } from '../../render/delverTorches';
 import { loadTuningData, type TuningData } from '../../tuning';
@@ -180,6 +181,13 @@ describe('an octagonal Hall, built', () => {
         }
         expect(floors(h.cx, h.cz)).toBeGreaterThan(0);
       }
+  });
+
+  it('is drawn by its outline of eight corners on the Floor Map', () => {
+    for (const f of built) {
+      const { rects } = delverMapLayout(f.plan, Array.from({ length: 32 }, () => -1), [], -1, { gateOpen: true, restUsed: [], pickups: [] });
+      expect(rects.flatMap((h) => (h.outline ? [h.outline.length] : []))).toEqual(free(f.plan).map(() => 8));
+    }
   });
 
   it('keeps every drop and every revive inside its Walls, wherever the fall', () => {
