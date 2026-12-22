@@ -200,6 +200,10 @@ export interface FallTuning {
   readonly backflipUpSpeed: number;
   /** Speed (m/s) a Backflip carries the Fighter straight backwards (away from its facing), held for the whole flight: no air steering. */
   readonly backflipBackSpeed: number;
+  /** Upward speed (m/s) a Cartwheel starts with (no boost follows): with `gravity` it sets how long it flies on level ground, and the Cartwheel Motion is played over that time. */
+  readonly cartwheelUpSpeed: number;
+  /** Speed (m/s) a Cartwheel carries the Fighter straight to its side (left or right of its facing), held for the whole flight: no air steering. */
+  readonly cartwheelSideSpeed: number;
 }
 
 /**
@@ -687,6 +691,21 @@ export interface AiDifficulty {
    */
   readonly shieldFlank?: number;
   /**
+   * 0..1: the chance, rolled once per enemy throw it means to answer, that it Cartwheels off the Throwable's path as it leaves the hand,
+   * rather than Block or sidestep it: only from Idle, and to a side with safe, clear ground for the whole of it. 0 = it never Cartwheels.
+   */
+  readonly cartwheelRate?: number;
+  /**
+   * 0..1: chance per Tick, from its spacing just out of its reach, that it Cartwheels in past its target's side and swings in the flight:
+   * only where the swing would meet the target, on safe, clear ground (such moments are few, mostly as they close in). A fifth of it Disengaging. 0 = it never Attacks out of a Cartwheel.
+   */
+  readonly cartwheelAttackRate?: number;
+  /**
+   * 0..1: the chance, rolled once per Cartwheel Attack it begins, that it does not wait for its team's turns (`teamwork`) to make it (a
+   * Showoff); above 0 it also Cartwheels in at a Staggered target. It still never swings where it sees a teammate. 0 = it takes its turn.
+   */
+  readonly cartwheelSolo?: number;
+  /**
    * 0..1: chance, rolled as it picks its circling side, that it keeps every enemy near it in front of it (a skilled fighter is
    * hard to flank): with an enemy on its level within reach (and a little more) seen wide of the line to its focus, it steps out of the
    * pincer (back and away from the two) as it circles, Blocks and swings, until both are in front. Never off a flank slot it holds
@@ -702,7 +721,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'keepInView'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -956,7 +975,7 @@ function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
       ...(k.leftFoot && { leftFoot: k.leftFoot }),
       ...(k.rightFoot && { rightFoot: k.rightFoot }),
       ...(kickFoot && { kickFoot }),
-      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }) } }),
+      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }), ...(body.side !== undefined && { side: -body.side }) } }),
     };
   });
   return { ...motion, name: motion.name + MIRROR_SUFFIX, poseKeys };
@@ -1453,6 +1472,8 @@ function parseFall(fa: Record<string, unknown>): TuningData['fall'] {
     snapDown: finiteNumber(fa, 'snapDown', 'fall'),
     backflipUpSpeed: positiveNumber(fa, 'backflipUpSpeed', 'fall'),
     backflipBackSpeed: finiteNumber(fa, 'backflipBackSpeed', 'fall'),
+    cartwheelUpSpeed: positiveNumber(fa, 'cartwheelUpSpeed', 'fall'),
+    cartwheelSideSpeed: finiteNumber(fa, 'cartwheelSideSpeed', 'fall'),
   };
 }
 

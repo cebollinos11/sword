@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: `activities` in the Intents message. */
-export const PROTOCOL_VERSION = 57;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`). 58: the AI's Cartwheel Attack (`wheelPlan`). 59: `activities` in the Intents message, alongside the Cartwheel. */
+export const PROTOCOL_VERSION = 59;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -364,7 +364,7 @@ function inventoryCombine(x: unknown, path: string): void {
 }
 
 /** An Intent's optional flags. */
-const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
+const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'cartwheel', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 
 /** A Player's line of sight (Intent `sight`, a Throw's `sight`): an eye and a direction. */
 function sight(x: unknown, path: string): void {
@@ -501,6 +501,10 @@ function action(x: unknown, path: string): void {
     case 'Backflip':
       v.oneOf(['Flip', 'Recovery'], o.phase, at('phase'));
       return;
+    case 'Cartwheel':
+      v.oneOf(['Wheel', 'Recovery'], o.phase, at('phase'));
+      v.oneOf(['Left', 'Right'], o.side, at('side'));
+      return;
     case 'Fall':
     case 'Sheathe':
     case 'Draw':
@@ -557,6 +561,7 @@ function airborne(x: unknown, path: string): void {
   v.bool(o.jumped, v.at(path, 'jumped'));
   v.optional(o.boost, v.at(path, 'boost'), tick);
   v.optional(o.launchY, v.at(path, 'launchY'), v.number);
+  v.optional(o.wheel, v.at(path, 'wheel'), (side, p) => v.oneOf(['Left', 'Right'] as const, side, p));
 }
 
 /** A Slide: its velocity and the Ticks it has left. */
@@ -607,6 +612,11 @@ function fighter(x: unknown, path: string): void {
   tick(motion.tick, at('motion.tick'));
   v.optional(motion.blend, at('motion.blend'), motionBlend);
   v.optional(motion.wall, at('motion.wall'), (w, p) => v.check(isNum(w) && w > 0 && w <= 1, p, 'a number above 0, at most 1', w));
+  v.optional(motion.wheel, at('motion.wheel'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.oneOf(['CartwheelLeft', 'CartwheelRight'] as const, wheel.name, v.at(p, 'name'));
+    v.number(wheel.tick, v.at(p, 'tick'));
+  });
   const blade = v.object(o.blade, at('blade'));
   vec3(blade.hilt, at('blade.hilt'));
   vec3(blade.tip, at('blade.tip'));
@@ -1377,6 +1387,15 @@ export function aiMemory(x: unknown, path: string): void {
     tick(read.kicker, v.at(p, 'kicker'));
     v.bool(read.defend, v.at(p, 'defend'));
   });
+  v.optional(o.wheelPlan, at('wheelPlan'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.check(wheel.side === 1 || wheel.side === -1, v.at(p, 'side'), 'a side, 1 or -1', wheel.side);
+    v.number(wheel.face, v.at(p, 'face'));
+    direction(wheel.direction, v.at(p, 'direction'));
+    tick(wheel.until, v.at(p, 'until'));
+    v.optional(wheel.releaseAt, v.at(p, 'releaseAt'), tick);
+    v.optional(wheel.solo, v.at(p, 'solo'), v.bool);
+  });
   plan('feintPlan', (f, at) => {
     direction(f.from, at('from'));
     direction(f.into, at('into'));
@@ -1385,6 +1404,7 @@ export function aiMemory(x: unknown, path: string): void {
   plan('attackPlan', (a, at) => {
     direction(a.direction, at('direction'));
     v.int(a.holdUntil, at('holdUntil'));
+    v.optional(a.releaseAt, at('releaseAt'), tick);
     v.bool(a.reFeintRolled, at('reFeintRolled'));
     v.bool(a.chainRolled, at('chainRolled'));
     v.nullable(a.chain, at('chain'), direction);
@@ -1405,6 +1425,7 @@ export function aiMemory(x: unknown, path: string): void {
     tick(t.startTick, at('startTick'));
     v.bool(t.react, at('react'));
     v.optional(t.side, at('side'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
+    v.optional(t.wheel, at('wheel'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
   });
   v.number(o.aimError, at('aimError'));
   plan('jumpRun', (r, at) => {

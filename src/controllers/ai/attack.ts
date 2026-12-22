@@ -123,7 +123,7 @@ export function startAttack(ctx: AiContext, tick: number, self: FighterState, ta
   ctx.memory.turn = null;
   const spin = opts.timed ? 0 : spinAim(ctx, self, target);
   const lowering = shieldOf(ctx, self) !== undefined && (self.action.kind === 'Block' || self.shieldLoweredAt !== undefined);
-  const planned = opts.swingIn || ctx.skill.chainRate > 0 || ctx.skill.feintRate > 0 || whiff || team || opts.double || spin > 0 || lowering;
+  const planned = opts.swingIn || ctx.skill.chainRate > 0 || ctx.skill.feintRate > 0 || whiff || team || opts.double || spin > 0 || lowering || opts.releaseAt !== undefined;
   const holdJumpUntil = opts.holdJump === undefined ? -1 : tick + opts.holdJump;
   ctx.memory.attackPlan = planned
     ? {

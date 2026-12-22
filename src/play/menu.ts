@@ -164,6 +164,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['W A S D', 'Walk'],
   ['Space', 'Jump'],
   ['S + Space', 'Backflip: a somersault backwards you cannot act in until it lands; hit in the air, you are knocked down'],
+  ['A or D + Space', 'Cartwheel: a quick leap to that side, to get off the path of a throw. You can attack in it, or take off winding up or holding a swing and let go in the air; you cannot block or steer, and hit in the air, you are knocked down (with W held too: a running Jump)'],
   ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
   ['F', 'Kick'],
@@ -171,7 +172,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['E (hold)', 'Throw a dagger: hold to draw it back, let go to throw'],
   ['Left Shift', 'Sheathe your Weapon to run (you cannot Attack or Block), or Draw it again'],
   ['Q', 'Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in)'],
-  ['P', 'First-person view on or off (it steps back to third person during a Whirlwind, a Backflip or a Knockdown)'],
+  ['P', 'First-person view on or off (it steps back to third person during a Whirlwind, a Backflip, a Cartwheel or a Knockdown)'],
   ['Esc', 'Menu (frees the mouse)'],
 ];
 
@@ -179,7 +180,7 @@ const TOUCH_HELP =
   'Drag the left thumb to walk and drag anywhere else to turn the camera. On the Attack pad, swipe left, right, up (Overhead) ' +
   'or down (Thrust) to wind up in that Direction, and lift to swing. A tap repeats the last Direction. Swipe a new way while ' +
   'holding to feint. The Block pad works the same way. Sheathe puts your Weapon away to walk faster (you cannot Attack or Block); ' +
-  'tap it again (it now reads Draw) to take it back out. Knocked down, push the left thumb left or right to roll away and get up sooner. ☰ opens the menu.';
+  'tap it again (it now reads Draw) to take it back out. Tap Jump with the left thumb straight left or right to cartwheel that way, or straight back to backflip. Knocked down, push the left thumb left or right to roll away and get up sooner. ☰ opens the menu.';
 
 /**
  * The menus, drawn over the live 3D scene: the title screen (Skirmish, Play

@@ -8,7 +8,7 @@ import { type Action, arenaOf, createRng, type Direction, DIRECTIONS, type Fight
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import { type ArenaGeometry, defaultWeaponName, type Size, type TuningData, weaponByName } from '../../tuning';
-import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, Strafe, Tactic, TeamView, ThrowPlan, WhirlRead } from './types';
+import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
 import { ZERO } from './constants';
 
 /** `AiMemory` as `RuleAi` keeps it while it plays: what the parts of the AI read and write. */
@@ -37,6 +37,8 @@ export interface Memory {
   whirlReads: readonly WhirlRead[];
   /** Its `defendRate` roll for the Kick it sees coming (only with `defendRate` below 1), or null. */
   kickRead: KickRead | null;
+  /** The Cartwheel Attack it is about (only with `cartwheelAttackRate`), or null. */
+  wheelPlan: WheelPlan | null;
 }
 
 /** One AI Controller's context: what it plays by, this Tick's generator, and its memory. */

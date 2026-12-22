@@ -1,17 +1,19 @@
 /**
  * Defence: how it meets an enemy Attack (`planDefence`, `defend`: Block, Duck, Chamber, Outpace, Back, or a Soak while armoured), breaking a
- * held Wind-up (`breakHold`), Kicks (`answersKick`) and Throwables (`dodgeThrow`: a Block, or a sidestep from one only a shield Blocks).
+ * held Wind-up (`breakHold`), Kicks (`answersKick`) and Throwables (`dodgeThrow`: a Block, a sidestep from one only a shield Blocks, or now
+ * and then a Cartwheel).
  */
-import { type Action, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { type Action, BACKFLIP_MAX_CROUCH, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
-import type { DefencePlan, Enemy, Sighting, TeamView } from './types';
+import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
 import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll } from './team';
 import { startAttack } from './attack';
+import { wheelIsClear } from './cartwheel';
 import { ballBand, readSpin, spinUnder } from './spin';
 import { raiseTicks, shieldOf } from './shield';
 import { unpinch } from './footwork';
@@ -99,7 +101,7 @@ export function kicksAt(ctx: AiContext, self: FighterState, o: Sighting): boolea
 /**
  * An enemy Throw aimed at it, or its Throwable still on its way: turn to the thrower and Block, or, against one only a shield Blocks (a
  * Spear or a Fuma: `shieldOnly`) and no shield of its own, sidestep out of its path (`sidestep`): it never Blocks one of those without a
- * shield. Whether it answers at all is rolled once per throw (`defendRate`; `mistakeRate` says no). A Block already up from before the
+ * shield. At `cartwheelRate` (rolled once per throw it answers) it Cartwheels off the path of either kind instead (`wheelAway`). Whether it answers at all is rolled once per throw (`defendRate`; `mistakeRate` says no). A Block already up from before the
  * Throwable left the hand does not stop it, so once it is out it lets that go for a Tick and raises it again. Null when there is nothing to answer. With `humanMistakes` it sees a Throw only from a thrower within `ai.sight` of where it faces
  * (`inSight`): one from behind it lets be, as a person would, unless it turns and sees the Wind-up while it is still aimed at it.
  */
@@ -117,7 +119,9 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
     const react = chance(ctx, ctx.skill.defendRate) && !chance(ctx, ctx.skill.mistakeRate);
     // One it cannot Block (the thrower's kind, as anyone can see it in the hand): the side it will step to.
     const dodges = react && throwableTuning(ctx.tuning, aimed.o.throwable).shieldOnly && shieldOf(ctx, self) === undefined;
-    ctx.memory.throwPlan = { thrower: aimed.i, startTick: aimedThrow.startTick, react, ...(dodges && { side: dodgeSide(ctx, self, aimed.o) }) };
+    const wheels = react && chance(ctx, ctx.skill.cartwheelRate);
+    const side = dodges || wheels ? dodgeSide(ctx, self, aimed.o) : undefined;
+    ctx.memory.throwPlan = { thrower: aimed.i, startTick: aimedThrow.startTick, react, ...(dodges && { side }), ...(wheels && { wheel: side }) };
   }
   const plan = ctx.memory.throwPlan;
   if (!plan?.react) return null;
@@ -132,6 +136,10 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
   if (!thrower || !(onItsWay || aimedNow)) return null;
   const own = self.action;
   const base = aimAt(thrower.o, thrower.flat);
+  if (plan.wheel !== undefined) {
+    const wheel = wheelAway(ctx, state, self, thrower, plan, plan.wheel, base);
+    if (wheel !== undefined) return wheel;
+  }
   if (plan.side !== undefined) return sidestep(ctx, state, self, thrower, plan.side, coming, base);
   if (own.kind === 'Block' && coming && state.tick - own.age < coming.thrownAt) return base;
   return { ...base, block: true, direction: own.kind === 'Block' ? own.direction : 'Overhead' };
@@ -139,6 +147,12 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
 
 /** Against a Throwable it cannot Block, it starts its sidestep once the thrower's Release is at most this many Ticks off (as it reads the Wind-up). */
 const DODGE_LEAD = 18;
+
+/**
+ * It Cartwheels off a Throwable's path from this many Ticks before the thrower's Release (as it reads the Wind-up): the thrower's aim is
+ * then all but set, and the Throwable (which turns after its target a little) flies past. Much sooner the thrower turns with it, later it is hit.
+ */
+const WHEEL_LEAD = 5;
 
 /** Off a Throwable's path by less than this (m), it keeps to the side it planned rather than read which side of the path it is on. */
 const DODGE_EDGE = 0.1;
@@ -186,6 +200,44 @@ function sidestep(ctx: AiContext, state: SimState, self: FighterState, thrower: 
   // No Block: let one go that is up (a shield-less Block only slows it).
   return { ...base, move: self.air ? ZERO : safeMove(ctx, state, self, blend(toward, 0, dir)) };
 }
+
+/**
+ * Meaning to Cartwheel off a Throwable's path (`ThrowPlan.wheel`, to `side`, else to the other): until WHEEL_LEAD before the Release it reads
+ * coming it holds its ground as it does before a sidestep (or carries on, null), then it goes. Undefined when it cannot (it is
+ * not Idle, faces away, is too near the thrower, saw the Throwable leave the hand, or has no safe side): it drops the idea, as soon as it
+ * would start a sidestep, and answers as it would without.
+ */
+function wheelAway(ctx: AiContext, state: SimState, self: FighterState, thrower: Enemy, plan: ThrowPlan, side: 1 | -1, base: Intent): Intent | null | undefined {
+  const { wheel: _, ...without } = plan;
+  const action = thrower.o.action;
+  const left = action.kind === 'Throw' && action.phase === 'Wind-up' ? throwTimings(ctx.tuning, state.fighters[thrower.i]!).windUpEnd - thrower.o.motionTick - ctx.reactionTicks : -1;
+  if (left > DODGE_LEAD) return closesFirst(ctx, self, thrower.flat, left) || self.action.kind !== 'Idle' ? null : { ...base, move: ZERO };
+  const room = WHEEL_RANGE + 2 * throwableTuning(ctx.tuning, thrower.o.throwable).radius;
+  if (left >= 0 && self.action.kind === 'Idle' && !self.air && self.crouch <= BACKFLIP_MAX_CROUCH && thrower.flat >= room) {
+    const toward = unit({ x: thrower.o.position.x - self.position.x, z: thrower.o.position.z - self.position.z });
+    const right = rightOf(self.facing);
+    const facing = Math.sin(self.facing) * toward.x + Math.cos(self.facing) * toward.z > WHEEL_FACING;
+    // Still turning to the thrower, it has until WHEEL_LEAD.
+    if (!facing && left > WHEEL_LEAD) return { ...base, move: ZERO };
+    const way = facing ? [side, -side].map((k) => ({ x: right.x * k, z: right.z * k })).find((d) => wheelIsClear(ctx, state, self, d)) : undefined;
+    if (way && left > WHEEL_LEAD) return { ...base, move: ZERO };
+    if (way) {
+      ctx.memory.throwPlan = without;
+      return { ...base, move: way, jump: true, cartwheel: true };
+    }
+  }
+  ctx.memory.throwPlan = without;
+  return undefined;
+}
+
+/**
+ * It Cartwheels only from at least this far (m) from the thrower, and twice the Throwable's own radius more (a Fuma is wide): nearer, the
+ * Throwable is on it before it is clear of the path.
+ */
+const WHEEL_RANGE = 3;
+
+/** It Cartwheels only facing the thrower to within about 45 degrees (the cosine): the Cartwheel goes to its side as it stands. */
+const WHEEL_FACING = 0.7;
 
 /**
  * Whether, `dist` from a thrower whose Release it reads `left` Ticks off, it stands in its swing reach, or could walk into it and Release a

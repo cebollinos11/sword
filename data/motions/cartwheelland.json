@@ -1,0 +1,30 @@
+{
+  "name": "CartwheelLand",
+  "duration": 0.12,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": {
+        "twist": 0,
+        "lean": 10
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.82,
+        "z": -0.02
+      },
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.12,
+      "ease": "easeInOut",
+      "torso": "idle",
+      "hip": "idle"
+    }
+  ]
+}

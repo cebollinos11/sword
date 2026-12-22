@@ -91,6 +91,11 @@ export interface BodyTarget {
    * to the right). Absent, or 0, it does not turn.
    */
   readonly roll?: number;
+  /**
+   * Degrees the whole body turns sideways about its pivot, after `roll` and `tilt`, in the plane it faces across (a Cartwheel): positive
+   * carries the head toward the Fighter's right. Absent, or 0, it does not turn.
+   */
+  readonly side?: number;
 }
 
 /**
@@ -196,6 +201,7 @@ function poseKey(raw: unknown, where: string, duration: number): PoseKey {
       drop: finiteNumber(b, 'drop', `${where}.body`),
       ...(b.pivot !== undefined && { pivot: finiteNumber(b, 'pivot', `${where}.body`) }),
       ...(b.roll !== undefined && { roll: finiteNumber(b, 'roll', `${where}.body`) }),
+      ...(b.side !== undefined && { side: finiteNumber(b, 'side', `${where}.body`) }),
     };
   }
   return key;

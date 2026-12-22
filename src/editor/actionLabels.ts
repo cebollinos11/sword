@@ -24,6 +24,8 @@ export function describeAction(a: Action): string {
       return `Stagger (${a.cause})`;
     case 'Backflip':
       return `Backflip · ${a.phase}`;
+    case 'Cartwheel':
+      return `Cartwheel ${a.side} · ${a.phase}`;
     case 'Idle':
     case 'Fall':
     case 'Sheathe':

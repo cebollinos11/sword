@@ -1,0 +1,84 @@
+{
+  "name": "CartwheelLand",
+  "duration": 0.12,
+  "loop": false,
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "torso": {
+        "twist": 0,
+        "lean": 10
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.82,
+        "z": -0.02
+      },
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.106,
+          "y": 0.964,
+          "z": 0.332
+        }
+      }
+    },
+    {
+      "time": 0.03,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.095,
+          "y": 0.985,
+          "z": 0.321
+        }
+      }
+    },
+    {
+      "time": 0.06,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.081,
+          "y": 1.033,
+          "z": 0.306
+        }
+      }
+    },
+    {
+      "time": 0.09,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.08,
+          "y": 1.086,
+          "z": 0.302
+        }
+      }
+    },
+    {
+      "time": 0.12,
+      "ease": "easeInOut",
+      "torso": "idle",
+      "hip": "idle"
+    },
+    {
+      "time": 0.12,
+      "ease": "linear",
+      "leftHand": {
+        "position": {
+          "x": -0.08,
+          "y": 1.11,
+          "z": 0.3
+        }
+      }
+    }
+  ]
+}
