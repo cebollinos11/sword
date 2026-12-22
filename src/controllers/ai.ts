@@ -481,7 +481,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   ctx.memory.attackPlan = null;
 
   // A Cartwheel Attack it is turning for.
-  const wheel = cartwheelTurn(ctx, state, self, target, base);
+  const wheel = cartwheelTurn(ctx, state, self, target, base, m.mates, team);
   if (wheel) return wheel;
 
   const kick = kicks(ctx, state, target, dist, toward, m.mates);
@@ -615,7 +615,7 @@ function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Od
 
   // Now and then, Cartwheel in past it and swing in the flight (a Showoff far more).
   if (!self.air && notBusy && dist > myReach && !turn.wait && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
-    const wheel = cartwheelAttack(ctx, state, self, target, toward, base);
+    const wheel = cartwheelAttack(ctx, state, self, target, toward, base, m.mates);
     if (wheel) return wheel;
   }
 

@@ -246,9 +246,16 @@ export function teamView(seen: Observation, self: FighterState, fighter: number,
     // More than MAX_TEAM_SIZE on one target (a Big Battle's Fighter Pool): spaced evenly round it.
     slot = mean + (FLANKS[on.length]?.[rank] ?? ((rank + 0.5) / on.length - 0.5) * 2 * Math.PI);
   }
-  const attacking = onIt.some(({ o }) => isThreat(o.action));
+  // An ally in a Cartwheel may be about to swing out of it.
+  const attacking = onIt.some(({ o }) => isThreat(o.action) || (o.action.kind === 'Cartwheel' && o.action.phase === 'Wheel'));
   const exposed = onIt.some(({ o }) => aimedAt(t, o)) && !aimedAt(t, self);
   return { allies, on, rank, slot, attacking, exposed };
+}
+
+/** Whether `tick` is in its own turn window (TURN_TICKS), as one of `team` on its target. */
+export function ownWindow(tick: number, team: TeamView): boolean {
+  const n = team.on.length;
+  return n < 2 || (tick % TURN_TICKS < TURN_OPEN && Math.floor(tick / TURN_TICKS) % n === team.rank);
 }
 
 /**
@@ -260,12 +267,10 @@ export function teamView(seen: Observation, self: FighterState, fighter: number,
 export function turnOf(ctx: AiContext, tick: number, self: FighterState, team: TeamView | null, toward: Vec2, myReach: number): Turn {
   if (!team || !teamRoll(ctx)) return FREE;
   const line = allyInLine(ctx, self, team, toward, myReach);
-  const n = team.on.length;
   if (line) return { wait: true, line: true, back: false };
   if (team.attacking) return { wait: true, line: false, back: false };
   if (team.exposed) return { wait: false, line: false, back: true };
-  const mine = n < 2 || (tick % TURN_TICKS < TURN_OPEN && Math.floor(tick / TURN_TICKS) % n === team.rank);
-  return mine ? FREE : { wait: true, line: false, back: false };
+  return ownWindow(tick, team) ? FREE : { wait: true, line: false, back: false };
 }
 
 /** Played as one of a team with an ally beside its line (where a Left or Right would sweep), it cuts along the line (an Overhead or a Thrust), not across it. */

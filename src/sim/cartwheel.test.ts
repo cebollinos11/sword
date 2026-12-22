@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, weaponMotion } from '../tuning';
-import { CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS, rightOf } from './actions';
+import { CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS, cartwheelPlayback, rightOf } from './actions';
 import { cartwheelFlightTicks } from './air';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { createInitialState, IDLE_INTENT, motionPose, step, type Intent, type SimState } from './index';
@@ -22,7 +22,7 @@ function wheel(side: RollSide, facing = 0): Partial<Intent> {
 
 describe('Cartwheel', () => {
   for (const side of ['Left', 'Right'] as const) {
-    it(`${side}: flies straight to that side of its facing, lands, Recovers, then is Idle, ignoring its Intent`, () => {
+    it(`${side}: flies straight to that side of its facing, lands, Recovers, then is Idle, ignoring its Intent but for an Attack`, () => {
       const facing = 0.7;
       let s = tick(lone(facing), wheel(side, facing));
       expect(me(s).action).toEqual({ kind: 'Cartwheel', phase: 'Wheel', side });
@@ -31,7 +31,7 @@ describe('Cartwheel', () => {
       for (let n = 0; me(s).action.kind === 'Cartwheel'; n++) {
         const a = me(s).action;
         phases.push(a.kind === 'Cartwheel' ? a.phase : '');
-        s = tick(s, { attack: n % 2 === 0, block: true, kick: true, crouch: true, move: { x: 0, z: 1 }, face: 2, jumpHeld: true });
+        s = tick(s, { block: true, kick: true, crouch: true, move: { x: 0, z: 1 }, face: 2, jumpHeld: true });
         if (me(s).action.kind === 'Cartwheel') expect(me(s)).toMatchObject({ facing, crouch: 0 });
         expect(n).toBeLessThan(200);
       }
@@ -55,16 +55,34 @@ describe('Cartwheel', () => {
         for (let t = 0; t <= flight; t++) {
           const at = t * TICK_SECONDS;
           const y = fall.cartwheelUpSpeed * at - (fall.gravity * at * at) / 2;
-          const { joints, blade } = motionPose(tuning, CARTWHEEL_MOTIONS[side], t, { position: { x: 0, z: 0 }, facing: 0, y }, weapon);
+          const { joints, blade } = motionPose(tuning, CARTWHEEL_MOTIONS[side], cartwheelPlayback(tuning, weapon, side, t).tick, { position: { x: 0, z: 0 }, facing: 0, y }, weapon);
           const where = `${weapon} ${side} Tick ${t}`;
           expect(blade.tip.y, where).toBeGreaterThan(-0.1);
           expect(joints.head.y, where).toBeGreaterThan(tuning.skeleton.headRadius);
           // Facing 0, the right is -x: a quarter of the way the head leads.
-          if (t === 7) expect(joints.head.x * (side === 'Right' ? -1 : 1), where).toBeGreaterThan(0.4);
+          if (t === Math.round(flight / 4)) expect(joints.head.x * (side === 'Right' ? -1 : 1), where).toBeGreaterThan(0.4);
           if (t === Math.round(flight / 2)) expect(joints.head.y, where).toBeLessThan(joints.pelvis.y);
         }
       }
     }
+  });
+
+  it('Attacked out of in the flight, it swings, flies on unsteered and turns on under the swing until it lands', () => {
+    let s = tick(lone(), wheel('Right'));
+    const { vx, vz } = me(s).air!;
+    for (let n = 0; n < 5; n++) s = tick(s);
+    s = tick(s, { attack: true, direction: 'Left' });
+    expect(me(s).action).toMatchObject({ kind: 'Attack', direction: 'Left', phase: 'Wind-up' });
+    let turned = 0;
+    for (; me(s).air; s = tick(s, { move: { x: 0, z: 1 } })) {
+      expect(me(s).air).toMatchObject({ vx, vz, wheel: 'Right' });
+      expect(me(s).motion.wheel!.tick).toBeGreaterThanOrEqual(turned);
+      turned = me(s).motion.wheel!.tick;
+    }
+    expect(turned).toBeGreaterThan(0);
+    expect(me(s).action.kind).toBe('Attack');
+    // The turn is over on the ground.
+    expect(me(tick(s)).motion.wheel).toBeUndefined();
   });
 
   it('is a plain Jump without a side, crouched deep, or from a Block', () => {

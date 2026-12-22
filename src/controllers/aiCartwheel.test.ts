@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type AiDifficulty, type AiStyle } from '../tuning';
-import { createInitialState, step, wait, type Intent, type SimEvent, type SimState } from '../sim';
+import { createInitialState, IDLE_INTENT, step, wait, withThrowable, type Intent, type SimEvent, type SimState } from '../sim';
 import { aiDifficulty, aiStyle, createAiController, scriptedController, type Controller } from './index';
 import { skillOf } from './ai';
 
@@ -90,6 +90,41 @@ describe('AI: attacking out of a Cartwheel', () => {
     // Allies either side of the way in: every line past the target's side is taken.
     const r = seeds(4, (seed) => fight(createAiController(tough, wheeler({ footwork: 0.01, teamwork: 0 })), still(), seed, 60, { others: [{ x: 0.9, z: 1.3 }, { x: -0.9, z: 1.3 }] }));
     expect(r.wheels).toBe(0);
+  });
+
+  it('a swing from a Cartwheel never Hits a teammate, whatever its teamwork, in fights of two against one', { timeout: 60_000 }, () => {
+    let wheels = 0;
+    for (const teamwork of [0, 1]) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const ais = [wheeler({ aggression: 0.02, teamwork }), wheeler({ aggression: 0.02, teamwork }), aiDifficulty(repo, 'Skilled')].map((d) => createAiController(tough, d));
+        let s = createInitialState(tough, seed, [{ position: { x: -1.2, z: 0 }, facing: 0 }, { position: { x: 1.2, z: 0 }, facing: 0 }, { position: { x: 0, z: 4 }, facing: Math.PI }], [], [0, 0, 1]);
+        for (let t = 0; t < 1200; t++) {
+          const was = s.fighters;
+          s = step(s, ais.map((ai, i) => ai.intent(s, i)), tough);
+          for (const k of [0, 1]) if (s.fighters[k]!.action.kind === 'Attack' && was[k]!.action.kind === 'Cartwheel') wheels++;
+          for (const e of s.events) if (e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2) expect(was[e.attacker]!.air?.wheel, `teamwork ${teamwork} seed ${seed} Tick ${t}`).toBeUndefined();
+        }
+      }
+    }
+    expect(wheels).toBeGreaterThan(5);
+  });
+
+  it('with a Spear left to throw it does not Cartwheel in', () => {
+    const at = [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 3 }, facing: Math.PI }];
+    const count = (armed: boolean) => {
+      const start = createInitialState(tough, 1, at);
+      let s: SimState = armed ? { ...start, fighters: start.fighters.map((f, i) => (i === 0 ? withThrowable(f, 'Throwing Spear', tough) : f)) } : start;
+      const ai = createAiController(tough, wheeler());
+      let n = 0;
+      for (let t = 0; t < 300; t++) {
+        const it = ai.intent(s, 0);
+        if (it.cartwheel) n++;
+        s = step(s, [it, { ...IDLE_INTENT }], tough);
+      }
+      return n;
+    };
+    expect(count(false)).toBeGreaterThan(0);
+    expect(count(true)).toBe(0);
   });
 
   it('a memory saved at any point and loaded into a fresh Controller plays the same Intents', () => {

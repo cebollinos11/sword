@@ -1430,14 +1430,14 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
   const tough: TuningData = immortal(repo);
   // A spin moves the Fighters these tests measure, so the pair never Whirlwinds (whirlwindRate 0).
   const pair = (teamwork: number) => ({ ...aiDifficulty(repo, 'Skilled'), teamwork, kickRate: 0, throwRate: 0, whirlwindRate: 0 });
-  function onDummy(teamwork: number, seed: number, ticks = 1200) {
+  function onDummy(teamwork: number, seed: number, ticks = 1200, extra: Partial<AiDifficulty> = {}) {
     const placements = [
       { position: { x: 0, z: 0 }, facing: 0 },
       { position: { x: -0.6, z: 3 }, facing: Math.PI },
       { position: { x: 0.6, z: 3 }, facing: Math.PI },
     ];
     const initial = createInitialState(tough, seed, placements, [], [1, 0, 0]);
-    return runControllers(tough, initial, [scriptedController(hold(ticks, { face: 0 })), createAiController(tough, pair(teamwork)), createAiController(tough, pair(teamwork))], ticks);
+    return runControllers(tough, initial, [scriptedController(hold(ticks, { face: 0 })), createAiController(tough, { ...pair(teamwork), ...extra }), createAiController(tough, { ...pair(teamwork), ...extra })], ticks);
   }
   type Run = ReturnType<typeof onDummy>;
   /** The angle (degrees) between Fighters 1 and 2 as seen from Fighter 0. */
@@ -1462,7 +1462,7 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
   it('flank slots: in a 2 v 1 against a dummy, the two end up on opposite sides of it', () => {
     for (let seed = 1; seed <= 6; seed++) expect(apart(onDummy(1, seed).final), `seed ${seed}`).toBeGreaterThan(120);
     // Without teamwork they circle at random, and often end up side by side.
-    expect(Math.min(...[1, 2, 3, 4, 5, 6].map((seed) => apart(onDummy(0, seed).final)))).toBeLessThan(60);
+    expect(Math.min(...[1, 2, 3, 4, 5, 6].map((seed) => apart(onDummy(0, seed, 1200, { cartwheelAttackRate: 0 }).final)))).toBeLessThan(60);
   });
 
   it('turns: only one of them is ever in Wind-up at a time while the target faces them both, and they still land blows', () => {
@@ -1484,7 +1484,8 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
       let n = 0;
       for (let seed = 1; seed <= 8; seed++) {
         const start = createMatch(t, { bestOf: 1, seed, arena: 'library', teams: [0, 0, 1] });
-        const skilled = { ...aiDifficulty(t, 'Skilled'), ...NO_FEEL };
+        // No Cartwheel Attacks: they reshuffle these seeded fights too (that they spare a teammate is in aiCartwheel.test.ts).
+        const skilled = { ...aiDifficulty(t, 'Skilled'), ...NO_FEEL, cartwheelAttackRate: 0 };
         const ais = [createAiController(t, { ...skilled, teamwork }), createAiController(t, { ...skilled, teamwork }), createAiController(t, { ...skilled, teamwork: 0 })];
         for (const m of runMatch(t, start, ais, 4000).matches) n += m.duel.events.filter((e) => e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2).length;
       }
@@ -1817,8 +1818,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
   });
 
   it('its memory round-trips through save() and load() as plain data, mid-plan: a restored Expert with every feel knob on decides exactly as it would have', () => {
-    // Close footwork moves it off the seeded moment this test hunts for.
-    const expert = { ...aiDifficulty(repo, 'Expert'), rhythm: 1, reactionJitter: 1, humanMistakes: 1, idleLife: 1, jumpStep: 1, closeFootwork: 0 };
+    // Close footwork and Cartwheel Attacks move it off the seeded moment this test hunts for.
+    const expert = { ...aiDifficulty(repo, 'Expert'), rhythm: 1, reactionJitter: 1, humanMistakes: 1, idleLife: 1, jumpStep: 1, closeFootwork: 0, cartwheelAttackRate: 0 };
     const ai = createAiController(repo, expert, 'Tricky');
     const script = scriptedController(Array.from({ length: 12 }, () => [...wait(40), ...attack('Left', 20)]).flat());
     // Seed 2: with Hit-stop's pacing, seed 6 no longer brings all three about at once.
@@ -1912,6 +1913,7 @@ describe('AI Stage 4: the Flail spins up and reads a spin (docs/plans/flail.md)'
     feintRate: 0,
     chainRate: 0,
     jumpAttackRate: 0,
+    cartwheelAttackRate: 0,
     kickRate: 0,
     throwRate: 0,
     aggression: 1,
