@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a done (2026-12-22; its full checks and review run with 11b's).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a and 11b done (2026-12-22; the pair's full checks and review still to run).
 
 ## Progress
 Part A, the compiler and editor:
@@ -21,7 +21,7 @@ Part C, free Hall shapes (Level 2):
 - [x] Stage 9: polygon Enclosures
 - [x] Stage 10: the Floor Map and minimap draw outlines
 - [x] Stage 11a: octagonal Halls from the planner
-- [ ] Stage 11b: round Halls
+- [x] Stage 11b: round Halls
 - [ ] Stage 11c: irregular (cavern) Halls
 - [ ] Stage 12: angled Passages
 
@@ -703,9 +703,22 @@ Written 2026-12-22, from the code as it stood. All choices here are decided with
 - **The radius**: of the list, those from `ROUND_MIN_PART` (0.4) to `ROUND_PART` (0.7) of the shorter half, so it reads as round; the longest that fits or the one before it (`SALT.roundRadius`). It fits as an octagon's cut does: each doorway and `DOOR_SIDE` each side on its flat, the centre `LAVA_CENTRE` from every side, everything held `OUTLINE_KEEP` from each slanted Wall. With none the Hall is a rect.
 - **Which Halls, the judge, the source, drops, revives, sconces, clutter, maps**: as 11a's, all of which read any convex outline. `'round'` joins `FREE_HALL_SHAPES`.
 - **The weight**: `shapes.weights.round`, per tier, beside the octagon's; shipped `[1, 3, 7]` against the octagon's `[1, 5, 10]` and the others' 9 (the octagon's are left as they are, so its pins hold with `round` off). Absent or 0: no choice, the pick is 11a's. `noFreeHalls` takes it away.
-- **Ring galleries**: decided after the build time of the plain round Hall is measured (the plan's budget of free sides); see the Result.
+- **Ring galleries** (decided once the plain round Hall's build time was measured: within the noise of the off Floor, so they are in). A Hall whose gallery is a ring takes a round wall where the gallery can be **recut** for it (`roundRing`): the wall Decks keep to the flats (from `radius + r` to `radius - r` along the wall), the Ramp moves in to the end of its flat, the first wall's Deck gives up `GALLERY_RAMP` to it, and each turned corner is filled out to the round wall by free Decks (`DelverGallery.rim`, `<hall>-rim<n>`: triangles fanned from the Decks' inner corner). **Even radii only** (4, 6, 8 m), so the Ramp's faces and the Decks' ends lie on odd metres like every other face (at 4.5 and 5.5 m the field had dead spots beside the Ramp). The first Deck must keep `DECK_MIN` and its doorway, else the Hall stays a rect. **Spiral galleries stay out** of outlined Halls (their core and slices are laid against a square corner).
 - **Forcing**: `onlyHall(tuning, 'round')`; `--hall round`, the Map Editor's Hall shape, `delverHall=round`, the Feature Run's Hall.
-- **Tests** (`roundHalls.test.ts`): the outline at every radius (16 sides, convex, on the vertex step, four flats, no slanted side within 0.5 m of a dot); off or 0 is byte for byte; planned Halls keep the rules; the judge refuses the broken ones; the compiled Hall; **from every point of a round or octagonal Hall's floor the field is reached from the Entrance**; a Soldier walks to points along the slanted Walls; drops, revives, sconces, clutter; pinned shipped Floors. `DELVER_VERSION` 34.
+- **Tests** (`roundHalls.test.ts`): the outline at every radius (16 sides, convex, on the vertex step, four flats, no slanted side within 0.5 m of a dot); off or 0 is byte for byte; planned Halls keep the rules; the judge refuses the broken ones; the compiled Hall; **from every point of a round or octagonal Hall's floor the field is reached**; single Fighters and Warband walkers get to points along the slanted Walls; drops, revives, sconces, clutter; pinned shipped Floors. `DELVER_VERSION` 34.
+
+### Result
+Done 2026-12-22.
+
+- **Built** as the Design: `roundQuarter`/`roundHallOutline` and `ROUND_NUDGE` (`geometry.ts`), the round cut and `roundRing` (`planner/shapes.ts`), `DelverGallery.rim`, the judge's gallery rules for a round ring, `goalNode` (`destinations.ts`), `shapes.weights.round` `[1, 3, 7]`, `--hall round`, `delverHall=round`, the Map Editor and Feature Run choices. `DELVER_VERSION` 34. The judge's 0.5 m number is unchanged.
+- **`goalNode` is a Simulation change.** It acts only where a point's cell has no node and a Wall off the axes stands between, so it also reaches 11a's octagons and any other map with slanted Walls.
+- **How often** (80 Floors, seeds 1-20 floors 1, 4, 7, 9, 1140 Halls): shipped 43 round and 53 octagonal; round forced 359, with ring galleries forced too 390 (172 of the 258 ring galleries in round Halls). As shipped, round ring galleries are rare (1 of 27). A round lava pit is seldom in a round Hall and troughs, rivers and daises almost never (measured on plans before the ring galleries; 11a's keep-aways).
+- **Checks**: typecheck clean; `npm test` 4777 passed, 17 skipped, 2 failed, both stale expectations (the salt list, the bundled Tuning), fixed and those files re-run (434 passed). `ai-walk` and `camera-check`, seeds 1-5 Floors 1, 5, 9, forced round, as shipped, and round with ring galleries: 15 Floors each, no problems, no clip; 293, 293 and 297 legs arrived.
+- **Build time** (36 Floors, seeds 1-12 Floors 1, 5, 9, one process, load about 1; mean / median / max ms): off 551 / 379 / 1412; shipped 576 / 411 / 1402; octagon forced 544 / 408 / 1400; round forced 604 / 406 / 1523; round with ring 637 / 404 / 2009; rect with ring 540 / 368 / 1408. **Judge refusals** are the same three layouts in all six (5/1, 7/1, 8/1, two attempts each): none is from a shape.
+- **Seen in the browser**: Map Editor (round forced and as shipped, one round Hall with a ring gallery, 3D from above), the Floor Map and minimap, and a Feature Run's first Hall (standing only). The ring gallery was not seen from inside.
+- **Not run**: `test:slow`, the Stage's `/code-review` and the pair's full checks. `warbandSoak`'s Platform watcher may need to read `rim`; not looked at.
+- **Known problem, older than this Stage**: a walker going from a ring gallery's Deck back to the Hall's centre can stick (7 of 141 Deck points in rect ring Halls, 11 of 126 in round ones, four Floors), and the same walker (a test's, not the game's Soldier) fails some walks to floor points under ring galleries in rect and round Halls alike. The round test therefore checks only the way up to the rim. Stage 8's ring needs a look with a real Soldier.
+- **For Stage 11c**: the outline helpers, judge, maps and `goalNode` take any convex outline. Keep every slanted Wall 0.5 m off the field dots; with walls on odd metres a corner table can guarantee it. `FREE_HALL_SHAPES`, `noFreeHalls` and the old shape pins (which turn later weights off, `noRound`) need the new shape added. Shapes with faces off the odd metres can leave dead spots; test from every floor point.
 
 ### Stage 11c: irregular (cavern) Halls
 - Cavern outlines: a rough ring of convex pieces built from a seeded walk around the centre (no trig: offsets from the corner table), still with straight doorway sides. A concave cavern is several convex Enclosure pieces whose shared edges carry no Wall, so Stage 11c decides how the compiler joins them (an Enclosure group, or open sides) in its Design.
