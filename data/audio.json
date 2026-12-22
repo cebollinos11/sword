@@ -91,30 +91,43 @@
   "voices": {
     "painGap": 0.7,
     "painMin": 0.1,
+    "pickupEvery": 4,
     "levels": {
       "spotted": 1.2,
       "death": 0.9,
       "pain": 0.8,
-      "cry": 0.9
+      "cry": 0.9,
+      "fuma": 0.9,
+      "pickup": 0.8,
+      "freed": 1
     },
     "packs": {
       "male": {
         "spotted": ["spotted-0", "spotted-1", "spotted-2"],
         "death": ["death-0", "death-1", "death-2", "death-3", "death-4"],
         "pain": [],
-        "cry": ["shout-0", "shout-1", "shout-2", "shout-3", "shout-4", "shout-5"]
+        "cry": ["shout-0", "shout-1", "shout-2", "shout-3", "shout-4", "shout-5"],
+        "fuma": ["voice-male-fuma-0"],
+        "pickup": ["voice-male-pickup-0"],
+        "freed": ["voice-male-freed-0"]
       },
       "female": {
         "spotted": ["voice-female-spotted-0", "voice-female-spotted-1", "voice-female-spotted-2", "voice-female-spotted-3", "voice-female-spotted-4", "voice-female-spotted-5", "voice-female-spotted-6", "voice-female-spotted-7"],
         "death": ["voice-female-death-0", "voice-female-death-1"],
         "pain": ["voice-female-pain-0", "voice-female-pain-1"],
-        "cry": ["voice-female-cry-0"]
+        "cry": ["voice-female-cry-0"],
+        "fuma": ["voice-female-fuma-0"],
+        "pickup": ["voice-female-pickup-0"],
+        "freed": ["voice-female-freed-0"]
       },
       "monster": {
         "spotted": ["voice-monster-spotted-0", "voice-monster-spotted-1", "voice-monster-spotted-2"],
         "death": ["voice-monster-death-0"],
         "pain": ["voice-monster-pain-0", "voice-monster-pain-1", "voice-monster-pain-2", "voice-monster-pain-3"],
-        "cry": ["voice-monster-cry-0", "voice-monster-cry-1"]
+        "cry": ["voice-monster-cry-0", "voice-monster-cry-1"],
+        "fuma": ["voice-monster-fuma-0"],
+        "pickup": ["voice-monster-pickup-0"],
+        "freed": ["voice-monster-freed-0"]
       }
     },
     "bodies": {

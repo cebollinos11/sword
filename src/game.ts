@@ -1,4 +1,4 @@
-import { createMatch, hashValue, soldierBody, TICK_SECONDS, type MatchState, type SimState } from './sim';
+import { companionSlot, createMatch, hashValue, soldierBody, TICK_SECONDS, type MatchState, type SimState } from './sim';
 import type { TuningData } from './tuning';
 import { Vector3, type Camera } from 'three';
 import { Renderer } from './render/renderer';
@@ -19,7 +19,7 @@ import { bindGamepadInput } from './play/gamepad';
 import { InventoryScreen } from './play/inventoryScreen';
 import { bindTouchInput, isTouchDevice } from './play/touch';
 import { mapKeyAction } from './play/floorMap';
-import { floorBodyOf } from './play/floorBodies';
+import { companionBody, floorBodyOf } from './play/floorBodies';
 import { Hud } from './play/hud';
 import { Menu } from './play/menu';
 import { FinalBlowShot } from './play/finalBlow';
@@ -118,7 +118,13 @@ export function startGame(container: HTMLElement, given: TuningData): void {
 
   // Each Fighter speaks in the Voice of the Body it is drawn as, and each Crowd Soldier in its Troop's (docs/plans/voices.md).
   audio.setBodies({
-    fighter: (i) => renderer.bodyOf(i),
+    fighter: (i) => {
+      // The Companion speaks on the Tick it is freed, before it is first drawn: its Body is its Troop's.
+      const on = match();
+      const m = on?.driver.state;
+      if (on && m?.delver?.companion && i === companionSlot(m.config)) return companionBody(on.tuning, m.duel);
+      return renderer.bodyOf(i);
+    },
     soldier: (i) => {
       const on = match();
       const m = on?.driver.state;

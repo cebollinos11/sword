@@ -346,6 +346,9 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'CrowdFall':
       case 'WhirlwindCry':
       case 'Spotted':
+      case 'FumaCry':
+      case 'PickUp':
+      case 'PrisonerFreed':
       case 'Splatter':
         // A cry, or blood landing, is a recording or nothing: a synthesised one would not pass.
         return;

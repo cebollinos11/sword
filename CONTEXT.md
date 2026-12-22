@@ -33,7 +33,7 @@ How a Fighter is drawn: the bare Skeleton from primitives, or a skinned model (f
 _Avoid_: Skin, character model, avatar
 
 **Voice**:
-How a Fighter sounds when it cries out: one of three Voice Packs (male, female, monster), each a set of recorded lines (calling out on spotting the party, falling, a groan of pain, the cry letting go into a Whirlwind's Spin), played at the Voice's own pitch and volume. It follows the Body the Fighter is drawn as (a Crowd Soldier its Troop's), by Tuning Data `audio.voices`: a goblin, ork, croc or wraith speaks monster, a female, librarian, brawler or vampiress female, every other Body (and the bare Skeleton) male. A pack with no recording of a line borrows the male pack's, at its own pitch. A Fighter says one line at a time. Audio only: never in the Simulation, nor the Tuning Data hash (docs/plans/voices.md).
+How a Fighter sounds when it cries out: one of three Voice Packs (male, female, monster), each a set of recorded lines (calling out on spotting the party, falling, a groan of pain, the cry letting go into a Whirlwind's Spin, winding up a Fuma Shuriken's Throw, taking up an item, a freed Prisoner's words), played at the Voice's own pitch and volume. It follows the Body the Fighter is drawn as (a Crowd Soldier its Troop's), by Tuning Data `audio.voices`: a goblin, ork, croc or wraith speaks monster, a female, librarian, brawler or vampiress female, every other Body (and the bare Skeleton) male. A pack with no recording of a line borrows the male pack's, at its own pitch. A Fighter says one line at a time. Audio only: never in the Simulation, nor the Tuning Data hash (docs/plans/voices.md).
 _Avoid_: Voice set, sound pack, barks
 
 **Footstep**:

@@ -29,6 +29,9 @@ const DELIVERY: Readonly<Record<VoiceLine, { wet: number; jitter: number }>> = {
   death: { wet: 0.5, jitter: 0.04 },
   pain: { wet: 0.2, jitter: 0.06 },
   cry: { wet: 0.3, jitter: 0.05 },
+  fuma: { wet: 0.25, jitter: 0.04 },
+  pickup: { wet: 0.2, jitter: 0.03 },
+  freed: { wet: 0.25, jitter: 0.02 },
 };
 /** A Crowd Soldier's death cry: quieter than a Fighter's, and varied more, so a Crowd of them are not all one voice. */
 const CROWD_LEVEL = 0.75;
@@ -50,6 +53,15 @@ export function speechFor(cue: SoundCue, voices: VoiceTuning): Speech | null {
       break;
     case 'WhirlwindCry':
       [line, speaker] = ['cry', `f${cue.fighter}`];
+      break;
+    case 'FumaCry':
+      [line, speaker] = ['fuma', `f${cue.fighter}`];
+      break;
+    case 'PickUp':
+      [line, speaker] = ['pickup', `f${cue.fighter}`];
+      break;
+    case 'PrisonerFreed':
+      [line, speaker] = ['freed', `f${cue.fighter}`];
       break;
     case 'Spotted':
       [line, speaker] = ['spotted', cue.soldier >= 0 ? `s${cue.soldier}` : `w${cue.warband}`];
