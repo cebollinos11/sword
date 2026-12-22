@@ -10,6 +10,7 @@ import { ownTimings } from './sight';
 import { hazardBehind, safeMove } from './safety';
 import { allyBehind, allyInLine, narrowLine } from './team';
 import { ballBand, spinAim, spinOn } from './spin';
+import { unpinch } from './footwork';
 import { SHIELD_KICK_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
 
 /** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
@@ -185,11 +186,11 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
       if (tick < plan.holdUntil) return { ...base, attack: true, direction: a.direction, move: safeMove(ctx, state, self, toward) };
       return { ...base, block: true, direction: a.direction };
     }
-    return { ...base, move: self.air ? toward : safeMove(ctx, state, self, closeIn === ZERO ? swingStep(ctx, a.direction, dist, myReach, toward, team !== null) : closeIn) };
+    return { ...base, move: self.air ? toward : safeMove(ctx, state, self, closeIn === ZERO ? closeStepOf(ctx, state, self, a.direction, dist, myReach, toward, team !== null) : closeIn) };
   }
   // A spin pays only at the ball's reach: it stands its ground through the Release rather than walk on into shaft range.
   const spinning = plan?.spin !== undefined && dist <= ballBand(ctx, self, a.direction).hi;
-  if (a.phase === 'Release') return { ...base, move: self.air ? toward : spinning ? ZERO : safeMove(ctx, state, self, closeIn === ZERO ? swingStep(ctx, a.direction, dist, myReach, toward, team !== null) : closeIn) };
+  if (a.phase === 'Release') return { ...base, move: self.air ? toward : spinning ? ZERO : safeMove(ctx, state, self, closeIn === ZERO ? closeStepOf(ctx, state, self, a.direction, dist, myReach, toward, team !== null) : closeIn) };
   // Recovery.
   if (plan && (ctx.skill.chainRate > 0 || plan.double)) {
     if (!plan.chainRolled) {
@@ -205,11 +206,19 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
     }
     ctx.memory.attackPlan = { ...plan, chainHeld: false };
   }
+  // Not Chaining, in a pincer (`keepInView`): out of it, back out of its target's reach.
+  const out = unpinch(ctx, state, self, Math.max(dist, swingReach(ctx, target) + 0.2), ctx.skill.footwork);
+  if (out) return { ...base, move: out };
   // Not Chaining: step back out of a counter, if it is cautious.
   if (ctx.skill.caution > 0 && (ctx.memory.tactic.mode !== 'Pressure' || !a.landed) && dist < swingReach(ctx, target) + 0.2) {
     return { ...base, move: safeMove(ctx, state, self, blend(toward, -ctx.skill.caution, circling(ctx) * RECOVERY_SIDESTEP * closeStep(ctx, team !== null))) };
   }
   return base;
+}
+
+/** Its step through its own Wind-up and Release in close: out of a pincer (`keepInView`), keeping its target in reach, else `swingStep`. */
+function closeStepOf(ctx: AiContext, state: SimState, self: FighterState, direction: Direction, dist: number, myReach: number, toward: Vec2, flanking: boolean): Vec2 {
+  return unpinch(ctx, state, self, myReach - REACH_KEEP, ctx.skill.closeFootwork) ?? swingStep(ctx, direction, dist, myReach, toward, flanking);
 }
 
 /**

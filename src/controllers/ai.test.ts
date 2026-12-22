@@ -154,8 +154,8 @@ describe('AI Controller: Blocking', () => {
 });
 
 describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
-  /** An Expert with the human feel on but never erring, so what it sees is all that decides. */
-  const expert: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0 };
+  /** An Expert with the human feel on but never erring, so what it sees is all that decides (not stepping to keep the second foe in view, `keepInView`). */
+  const expert: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0, keepInView: 0 };
   /**
    * The AI (Fighter 0) faces a still foe (Fighter 1) 1.1 m ahead (its nearest); a second foe (Fighter 2), facing it from `at`, swings an Overhead
    * at once (before the AI circles far enough to see it).
@@ -201,6 +201,163 @@ describe('AI Controller: an Attack it cannot see (ai.sight)', () => {
     expect(flanked(expert, at).raised).toBe(false);
     expect(flanked(expert, at, passive, ['Watchful']).raised).toBe(true);
     expect(flanked(expert, { x: 0, z: -1.3 }, passive, ['Watchful']).raised).toBe(false);
+  });
+
+  describe('the edge of its sight (ai.focusSight)', () => {
+    /** Fighter 2 `deg` round from where the AI faces, 1.3 m off. */
+    const round = (deg: number) => ({ x: 1.3 * Math.sin((deg * Math.PI) / 180), z: 1.3 * Math.cos((deg * Math.PI) / 180) });
+    /** The first Tick the AI holds a Block while Fighter 2's Attack is coming. */
+    const raisedAt = (difficulty: AiDifficulty, deg: number, tuning: TuningData = passive, quirks: readonly string[] = []) => {
+      const { run } = flanked(difficulty, round(deg), tuning, quirks);
+      return run.states.findIndex((st) => {
+        const a = st.fighters[2]!.action;
+        return st.fighters[0]!.action.kind === 'Block' && a.kind === 'Attack' && a.phase !== 'Recovery';
+      });
+    };
+    const { focusSight: _, ...sharp } = passive.ai;
+    const noEdge: TuningData = { ...passive, ai: sharp };
+
+    it('an Overhead from 90° round it Blocks, but later than with no edge to its sight; Watchful (sight 160) less late', () => {
+      expect(passive.ai.focusSight).toBe(60);
+      const plain = raisedAt(expert, 90, noEdge);
+      expect(plain).toBeGreaterThan(0);
+      // Expert's Reaction Time is 10 Ticks, so at most 5 late at the edge: 90° is 30 of the 40° from 60 to 100, 4 Ticks.
+      expect(raisedAt(expert, 90)).toBe(plain + 4);
+      // Watchful's edge runs from 60 to 160: 90° is 30 of 100, 2 Ticks.
+      expect(raisedAt(expert, 90, passive, ['Watchful'])).toBe(plain + 2);
+    });
+
+    it('one within `ai.focusSight` (30° round) it Blocks as soon as with no edge; at Hard (no `humanMistakes`) nothing changes at 90°', () => {
+      const plain = raisedAt(expert, 30, noEdge);
+      expect(plain).toBeGreaterThan(0);
+      expect(raisedAt(expert, 30)).toBe(plain);
+      const hard: AiDifficulty = { ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0 };
+      expect(raisedAt(hard, 90)).toBe(raisedAt(hard, 90, noEdge));
+    });
+  });
+});
+
+describe('AI Controller: an enemy it cannot see (ai.sight), and a Hit from behind', () => {
+  /** An Expert with the human feel on but never erring, so what it sees is all that decides. */
+  const expert: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0, footwork: 0, caution: 0 };
+  const hard: AiDifficulty = { ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, footwork: 0, caution: 0 };
+  /** How far (radians) the AI (Fighter 0) faces from Fighter 2, in `st`. */
+  const offFoe = (st: SimState) => {
+    const [me, , foe] = st.fighters;
+    const bearing = Math.atan2(foe!.position.x - me!.position.x, foe!.position.z - me!.position.z);
+    return Math.abs(Math.atan2(Math.sin(me!.facing - bearing), Math.cos(me!.facing - bearing)));
+  };
+  /**
+   * The AI (Fighter 0) faces a still foe (Fighter 1) 4 m ahead; a second still foe (Fighter 2) stands `behind` m straight behind it, nearer by more
+   * than SWITCH_MARGIN. Returns the run's states.
+   */
+  const sneaked = (difficulty: AiDifficulty, behind: number) => {
+    const placements = [
+      { position: { x: 0, z: 0 }, facing: 0 },
+      { position: { x: 0, z: 4 }, facing: Math.PI },
+      { position: { x: 0, z: -behind }, facing: 0 },
+    ];
+    const initial = createInitialState(passive, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon], [0, 1, 1]);
+    const run = runControllers(passive, initial, [createAiController(passive, difficulty), scriptedController(wait(1)), scriptedController(wait(1))], 120);
+    return run.states;
+  };
+
+  it('a foe behind it, out of its sight and beyond hearing, it does not turn to, though nearer than its focus', () => {
+    expect(sneaked(expert, 1.6).every((st) => offFoe(st) > Math.PI / 2)).toBe(true);
+    // At Hard (no `humanMistakes`) it sees all round, as before: it turns to the nearer one.
+    expect(offFoe(sneaked(hard, 1.6).at(-1)!)).toBeLessThan(Math.PI / 4);
+  });
+
+  it('one within hearing (HEAR_RANGE) behind it, it turns to', () => {
+    expect(offFoe(sneaked(expert, 1).at(-1)!)).toBeLessThan(Math.PI / 4);
+  });
+
+  it('hit from behind by one it cannot see, it turns to look at the hitter', () => {
+    const placements = [
+      { position: { x: 0, z: 0 }, facing: 0 },
+      { position: { x: 0, z: 1.1 }, facing: Math.PI },
+      { position: { x: 0, z: -1.3 }, facing: 0 },
+    ];
+    const initial = createInitialState(passive, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon], [0, 1, 1]);
+    const run = runControllers(passive, initial, [createAiController(passive, { ...expert, caution: 1 }), scriptedController(wait(1)), scriptedController([...wait(2), ...attack('Overhead')])], 200);
+    const hit = run.events.find((e) => e.type === 'Hit' && e.defender === 0 && e.attacker === 2);
+    expect(hit).toBeDefined();
+    // It saw nothing coming: it faced its foe ahead until the Hit, and the hitter after.
+    expect(run.states.slice(0, hit!.tick).every((st) => offFoe(st) > Math.PI / 2)).toBe(true);
+    expect(offFoe(run.states.at(-1)!)).toBeLessThan(Math.PI / 4);
+  });
+});
+
+describe('AI Controller: an Attack or a Kick at its ally (humanMistakes)', () => {
+  /** A Skilled or Expert with the human feel on but never erring, always answering a Kick, and never starting anything of its own. */
+  const tier = (name: 'Skilled' | 'Expert'): AiDifficulty => ({ ...aiDifficulty(repo, name), ...NO_FEEL, humanMistakes: 1, mistakeRate: 0, defendRate: 1, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0, whirlwindAlone: 0, kite: 0, closeFootwork: 0 });
+  /**
+   * The AI (Fighter 0) faces a still foe (Fighter 2) 1.1 m ahead; its ally (Fighter 1, still) stands at `ally`; a second foe (Fighter 3)
+   * at `at`, facing `facing` (default: the ally), swings in `direction` at once. Returns the run, the AI's Intents and whether it raised
+   * a Block during that Attack.
+   */
+  const pair = (difficulty: AiDifficulty, ally: { x: number; z: number }, at: { x: number; z: number }, track: Track, facing = Math.atan2(ally.x - at.x, ally.z - at.z), gap = 1.1) => {
+    const placements = [
+      { position: { x: 0, z: 0 }, facing: 0 },
+      { position: ally, facing: 0 },
+      { position: { x: 0, z: gap }, facing: Math.PI },
+      { position: at, facing },
+    ];
+    const initial = createInitialState(passive, 1, placements, [defaultWeapon, defaultWeapon, defaultWeapon, defaultWeapon], [0, 0, 1, 1]);
+    const ai = createAiController(passive, difficulty);
+    const intents: Intent[] = [];
+    const recording = { intent: (s: Parameters<typeof ai.intent>[0], i: number) => (intents.push(ai.intent(s, i)), intents[intents.length - 1]!) };
+    const run = runControllers(passive, initial, [recording, scriptedController(wait(1)), scriptedController(wait(1)), scriptedController(track)], 120);
+    const raised = run.states.some((st) => {
+      const a = st.fighters[3]!.action;
+      return st.fighters[0]!.action.kind === 'Block' && a.kind === 'Attack' && a.phase !== 'Recovery';
+    });
+    return { run, intents, raised };
+  };
+  const swing = (direction: Direction) => [...wait(2), ...attack(direction)];
+
+  it('does not Block an Overhead at its ally beside it; Blocks the same Overhead aimed at it', () => {
+    for (const name of ['Skilled', 'Expert'] as const) {
+      const ally = { x: 1.4, z: 0 };
+      const at = { x: 1.4, z: 1.3 };
+      expect(pair(tier(name), ally, at, swing('Overhead')).raised, `${name}: at its ally`).toBe(false);
+      expect(pair(tier(name), ally, at, swing('Overhead'), Math.atan2(-at.x, -at.z)).raised, `${name}: at it`).toBe(true);
+    }
+  });
+
+  it('Blocks a Left at its ally close beside it, whose sweep could reach it too, but not an Overhead from there', () => {
+    const ally = { x: 0.9, z: 0 };
+    const at = { x: 0.9, z: 1.1 };
+    expect(pair(tier('Expert'), ally, at, swing('Left')).raised).toBe(true);
+    expect(pair(tier('Expert'), ally, at, swing('Overhead')).raised).toBe(false);
+  });
+
+  it('at Hard (no `humanMistakes`) it Blocks the Overhead at its ally, as before', () => {
+    const hard = { ...aiDifficulty(repo, 'Hard'), mistakeRate: 0, aggression: 0, kickRate: 0, throwRate: 0, whirlwindRate: 0 };
+    expect(pair(hard, { x: 1.4, z: 0 }, { x: 1.4, z: 1.3 }, swing('Overhead')).raised).toBe(true);
+  });
+
+  it('does not freeze for a Kick at its ally: it keeps backing off its foe too close; for a Kick at it, it stands still', () => {
+    const reactionTicks = Math.round(aiDifficulty(repo, 'Expert').reactionTime * TICK_RATE);
+    const ally = { x: 0.9, z: -0.6 };
+    const at = { x: 0.9, z: 0.3 };
+    const kick = hold(1, { kick: true });
+    // Its foe 0.8 m ahead, too close: it backs off; the second foe Kicks while it does.
+    const window = (r: ReturnType<typeof pair>) => {
+      const seen = r.run.states.findIndex((s) => s.fighters[3]!.action.kind === 'Kick');
+      // Until the Kick lands (on it or its ally) or misses.
+      const live = r.run.states.findIndex((s, k) => {
+        const a = s.fighters[3]!.action;
+        return k > seen && a.kind === 'Kick' && (a.phase === 'Recovery' || a.landed);
+      });
+      expect(seen).toBeGreaterThan(0);
+      expect(live).toBeGreaterThan(seen);
+      // (Once a landed Kick pushes it back, the kicker as seen is out of reach: that is not this test.)
+      return r.intents.slice(seen + reactionTicks, live + 1);
+    };
+    const still = (i: Intent) => i.move.x === 0 && i.move.z === 0;
+    expect(window(pair(tier('Expert'), ally, at, kick, undefined, 0.8)).some((i) => !still(i))).toBe(true);
+    expect(window(pair(tier('Expert'), ally, at, kick, Math.atan2(-at.x, -at.z), 0.8)).every(still)).toBe(true);
   });
 });
 
@@ -1179,7 +1336,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
 
   it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder', () => {
     for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, ...rest } = aiDifficulty(repo, tier);
+      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, keepInView: _kv, ...rest } = aiDifficulty(repo, tier);
       expect(rest, tier).toEqual(aiDifficulty(repo, old));
       expect(pressAhead, tier).toBe(1);
       expect([lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork], tier).toEqual([knob, knob, knob, knob, knob]);
@@ -1189,7 +1346,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
   it('Easy, Normal and Hard leave every new knob off', () => {
     for (const name of ['Easy', 'Normal', 'Hard']) {
       const skill = skillOf(repo, aiDifficulty(repo, name));
-      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank, skill.keepInView], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
   });
 
@@ -1775,7 +1932,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
 
   it('jumpStep: it never hops with an enemy Attack or Kick seen coming in reach, in seeded fights', () => {
     const reactionTicks = Math.round(aiDifficulty(repo, 'Skilled').reactionTime * TICK_RATE);
-    const fighter = { ...aiDifficulty(repo, 'Skilled'), jumpAttackRate: 0, jumpEscapeRate: 0, jumpStep: 1 };
+    // keepInView circles it out of a pincer before it hops: off, so the soak has hops to check.
+    const fighter = { ...aiDifficulty(repo, 'Skilled'), jumpAttackRate: 0, jumpEscapeRate: 0, jumpStep: 1, keepInView: 0 };
     let total = 0;
     for (const teams of [[0, 1], [0, 1, 1]]) {
       for (let seed = 1; seed <= 8; seed++) {

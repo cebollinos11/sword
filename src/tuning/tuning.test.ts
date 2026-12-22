@@ -292,6 +292,15 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
   });
 
+  it('loads ai.sight (100) and ai.focusSight (60) from data/ai.json, and refuses a focusSight of 0 or past 180', () => {
+    const { ai } = loadTuningData();
+    expect([ai.sight, ai.focusSight]).toEqual([100, 60]);
+    const good = goodRaw();
+    expect(parseTuningData({ ...good, ai: { ...good.ai, focusSight: 45 } }).ai.focusSight).toBe(45);
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, focusSight: 0 } })).toThrow(/ai\.focusSight/);
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, focusSight: 200 } })).toThrow(/ai\.focusSight: at most 180/);
+  });
+
   it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3), Juggernaut (poise 5) and Watchful (sight 160)', () => {
     const { quirks } = loadTuningData().ai;
     expect(Object.keys(quirks)).toEqual(['Dumb', 'Hopper', 'Slow', 'NoThrow', 'Armored', 'Juggernaut', 'Watchful']);

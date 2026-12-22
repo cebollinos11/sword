@@ -687,6 +687,13 @@ export interface AiDifficulty {
    */
   readonly shieldFlank?: number;
   /**
+   * 0..1: chance, rolled as it picks its circling side, that it keeps every enemy near it in front of it (a skilled fighter is
+   * hard to flank): with an enemy on its level within reach (and a little more) seen wide of the line to its focus, it steps out of the
+   * pincer (back and away from the two) as it circles, Blocks and swings, until both are in front. Never off a flank slot it holds
+   * with allies. 0 = it circles as ever.
+   */
+  readonly keepInView?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -695,7 +702,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'keepInView'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -776,6 +783,12 @@ export interface AiTuning {
    * time). Absent: 180 (it sees all round).
    */
   readonly sight?: number;
+  /**
+   * How far (degrees, either side of where it faces) the same AI sees sharply: an enemy Attack from further round, in the edge of its sight
+   * (up to `ai.sight`, or its Quirk's), it notices late, the later the further round (`sight` in `src/controllers/ai/sight.ts`). Absent, or
+   * at least its sight: no edge, it notices every Attack it sees at once.
+   */
+  readonly focusSight?: number;
   /** Difficulty presets by name (e.g. Easy, Normal, Hard), in file order. */
   readonly difficulties: Readonly<Record<string, AiDifficulty>>;
   /** Styles by name, in file order: how an AI fights, chosen apart from its difficulty. DEFAULT_STYLE is the identity. */
@@ -1167,16 +1180,17 @@ function parseAi(raw: unknown): AiTuning {
     duckMaxPitch: finiteNumber(ai, 'duckMaxPitch', 'ai'),
     ...(ai.spinThreat !== undefined && { spinThreat: fraction(ai, 'spinThreat', 'ai') }),
     ...(ai.sight !== undefined && { sight: sight(ai) }),
+    ...(ai.focusSight !== undefined && { focusSight: sight(ai, 'ai', 'focusSight') }),
     difficulties,
     styles,
     quirks,
   };
 }
 
-/** A `sight` (`ai.sight`, a Quirk's): degrees, above 0 and at most 180. */
-function sight(m: Record<string, unknown>, where = 'ai'): number {
-  const v = positiveNumber(m, 'sight', where);
-  if (v > 180) throw new TuningDataError(`${where}.sight: at most 180 (degrees either side of its facing)`);
+/** A `sight` (`ai.sight`, `ai.focusSight`, a Quirk's): degrees, above 0 and at most 180. */
+function sight(m: Record<string, unknown>, where = 'ai', key = 'sight'): number {
+  const v = positiveNumber(m, key, where);
+  if (v > 180) throw new TuningDataError(`${where}.${key}: at most 180 (degrees either side of its facing)`);
   return v;
 }
 
