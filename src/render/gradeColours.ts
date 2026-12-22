@@ -2,26 +2,42 @@
  * How each Grade is shown (docs/plans/item-grades.md, "Visuals"): its colour, the one source the HUD's CSS and the 3D marks read, how strongly it glows,
  * and how labels write it. Render only. Grade 1 has no colour, no glow and no suffix: it looks as a Common item always did.
  *
- * The colour walks a ramp of stops (`GRADE_STOPS`), mixed channel by channel between them: Grade 2 blue and Grade 3 orange (the old Rare and
- * Legendary, exactly), Grade 5 magenta, Grade 8 crimson, Grade 12 white-gold. Past the last stop the hue turns on round the colour wheel,
- * `360 / GRADE_HUE_CYCLE` degrees a Grade at the last stop's saturation and lightness, so it comes back to white-gold every `GRADE_HUE_CYCLE` Grades.
+ * The colour walks a ramp of stops (`GRADE_STOPS`, mixed channel by channel between two stops should a Grade fall between): a stop a Grade from
+ * Grade 2 blue and Grade 3 orange (the old Rare and Legendary, exactly) to Grade 12 white-gold, each far enough from every other (docs/plans/item-grades.md,
+ * Stage 6: CIEDE2000 at least 15 between any two). Past the last stop the hue turns on round the colour wheel, `GRADE_HUE_STEP` degrees a Grade, in a
+ * pale band of its own (`GRADE_CYCLE_LIGHTNESS`), so no Grade past the ramp lands on a stop's colour and it repeats only every `GRADE_HUE_CYCLE` Grades.
  * How strongly a Grade shows (the tint on a wielded Weapon, a pickup's ring and light) grows gently past Grade 3 and stops at a cap, so no Grade
  * washes the steel out or floods a Hall with light.
  */
 import type { FighterState } from '../sim';
 import type { Grade } from '../tuning';
 
-/** The colour ramp's stops, by Grade, in rising order: Grade 1 has none (no colour). Every Grade between two stops mixes them. */
+/**
+ * The colour ramp's stops, by Grade, in rising order: Grade 1 has none (no colour). Every Grade between two stops mixes them (none does today: a stop a
+ * Grade, picked so that any two, and every one against the cycle past them and the enchantments' violet `0xb070ff`, stay apart; see `gradeColours.test.ts`).
+ */
 export const GRADE_STOPS: readonly (readonly [Grade, number])[] = [
   [2, 0x4a9eff], // blue: the old Rare
   [3, 0xff8a1f], // orange: the old Legendary
+  [4, 0x3fd46a], // green
   [5, 0xe84ad8], // magenta: a pink violet, kept apart from the enchantments' cold violet
+  [6, 0x22d0d8], // cyan
+  [7, 0xc8e62c], // lime
   [8, 0xff3348], // crimson
+  [9, 0x3a3fd8], // indigo
+  [10, 0xff6694], // rose
+  [11, 0x0e8f5a], // jade
   [12, 0xffd66e], // white-gold
 ];
 
-/** Past the last stop: how many Grades the hue takes to go once round the colour wheel. */
-export const GRADE_HUE_CYCLE = 12;
+/** Past the last stop: how far (degrees) the hue turns a Grade. 80 is 2/9 of the wheel, so Grades 1 to 3 apart differ by 80, 160 and 120 degrees. */
+export const GRADE_HUE_STEP = 80;
+/** Past the last stop: the Grades the hue takes to come back where it was (`GRADE_HUE_STEP` × 9 = two turns). */
+export const GRADE_HUE_CYCLE = 9;
+/** Past the last stop: where the turning hue starts, in degrees past the last stop's, so that none lands on a stop's colour. */
+const GRADE_HUE_OFFSET = 60;
+/** Past the last stop: the HSL lightness of the turning colours (full saturation): a pale band of their own, lighter than every stop but white-gold. */
+export const GRADE_CYCLE_LIGHTNESS = 0.88;
 
 const LAST_STOP = GRADE_STOPS[GRADE_STOPS.length - 1]!;
 
@@ -60,20 +76,20 @@ function fromHsl(h: number, s: number, l: number): number {
   return (byte(f(0)) << 16) | (byte(f(8)) << 8) | byte(f(4));
 }
 
-const LAST_HSL = toHsl(LAST_STOP[1]);
+const LAST_HUE = toHsl(LAST_STOP[1])[0];
 
 /**
  * Grade `g`'s colour as 0xRRGGBB, or null for Grade 1 (and anything below 2): a stop's own colour on a stop, mixed between two stops, and past the last
- * the last stop's colour with its hue turned `(g - last) / GRADE_HUE_CYCLE` of the way round. A Grade that is not whole is taken down to one that is.
+ * the last stop's hue turned `GRADE_HUE_OFFSET` + `GRADE_HUE_STEP` × (g - last) degrees, at full saturation and `GRADE_CYCLE_LIGHTNESS`. A Grade that is
+ * not whole is taken down to one that is.
  */
 export function gradeColour(g: Grade): number | null {
   const grade = Math.floor(g);
   if (!(grade >= GRADE_STOPS[0]![0])) return null;
-  if (grade >= LAST_STOP[0]) {
+  if (grade === LAST_STOP[0]) return LAST_STOP[1];
+  if (grade > LAST_STOP[0]) {
     const turn = (grade - LAST_STOP[0]) % GRADE_HUE_CYCLE;
-    if (turn === 0) return LAST_STOP[1];
-    const [h, s, l] = LAST_HSL;
-    return fromHsl(h + turn / GRADE_HUE_CYCLE, s, l);
+    return fromHsl(LAST_HUE + (GRADE_HUE_OFFSET + GRADE_HUE_STEP * turn) / 360, 1, GRADE_CYCLE_LIGHTNESS);
   }
   const k = GRADE_STOPS.findIndex(([at]) => at > grade);
   const [from, a] = GRADE_STOPS[k - 1]!;

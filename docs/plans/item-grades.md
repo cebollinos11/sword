@@ -1,6 +1,6 @@
 # Item Grades: open-ended item power (replaces the three Rarities)
 
-Status: Stages 1 (Grade in place of Rarity, same behaviour), 2 (unbounded scaling), 3 (sockets) and 4 (drops) done; Stages 5 and 6 not started. Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
+Status: all six Stages done (1 Grade in place of Rarity, 2 unbounded scaling, 3 sockets, 4 drops, 5 visuals, 6 tuning pass; see "Tuning results"). Supersedes the tier model of `docs/plans/loot-rarity.md` (Common / Rare / Legendary).
 
 ## Why
 
@@ -106,9 +106,9 @@ own rows (each table is `delver.tiers` long), so the jump only applies past the 
 
 ### Visuals (render only, from the simulated inventory, as today)
 
-- `RARITY_COLOUR` becomes a **colour ramp** in render data: stops by Grade (e.g. G1 none/steel, G2 blue, G3 orange, G5 violet, G8 crimson, G12 white-gold…),
-  interpolated between stops. Past the last stop the **hue cycles**: each further Grade turns the hue on round the colour wheel (at the last stop's
-  saturation and lightness), so a very high Grade keeps changing colour rather than settling on one.
+- `RARITY_COLOUR` becomes a **colour ramp** in render data: stops by Grade (G1 none/steel, G2 blue, G3 orange, then a stop a Grade up to G12
+  white-gold; Stage 6 replaced the first stops, see "Tuning results"), interpolated between stops. Past the last stop the **hue cycles**: each further
+  Grade turns the hue on round the colour wheel (in a pale band of its own), so a very high Grade keeps changing colour rather than settling on one.
 - **Intensity** grows with Grade and **is clamped**: emissive tint amount (`TINT`, today 0.55), the pickup ring and light radius, and the enchant motes (count ∝
   sockets used, up to a cap). Grade 1 looks as Common does today.
 - CSS: replace the `rarity-rare` and `rarity-legendary` classes with a CSS custom property set inline from the ramp (`--grade-colour`).
@@ -227,7 +227,76 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
    - Badges and CSS (`src/play/gradeLook.ts`): `setGrade` sets the class `graded` and `--grade-colour` inline (nothing at Grade 1);
      `gradeBadgeEl` puts a "+N" badge in the top left of an icon (inventory slots, the Combine slots, the forge's items and result). A Weapon slot's
      pips are "✦3/7" (sockets used of cap) in the top right. The `grade-2`/`grade-3` classes and `--grade-N` tokens are gone.
-6. **Tuning pass.** AI check and soak tests over a long Run; adjust the step values, the fail curves and the drop rows.
+6. **Tuning pass.** AI check and soak tests over a long Run; adjust the step values, the fail curves and the drop rows. **Done.** Measured, not
+   retuned: no gameplay number changed (no drop or roll moved, so no `PROTOCOL_VERSION` or `DELVER_VERSION` bump); only the colour stops did. See
+   "Tuning results" for the numbers, the change and what is left to decide.
+
+## Tuning results (Stage 6)
+
+**How it was measured.** `src/sim/itemEconomy.measure.test.ts` (`MEASURE_ECONOMY=1`): 4000 Runs per row, the real loot code and data (`warbandLoot`,
+`treasurePickups`, `cageDrops`) over Floors the real generator deals for 24 Run seeds (each Run reuses one structure with its own loot seed; loot never
+reads the layout). A Run is 9 Floors (3 tiers of 3); loot is **shared** (one copy for the party), a cage's drops one per Player. The model player always
+combines two plain Items of one name, keeps its 3 highest Relics equipped, enchants the rest into the wielded Weapon, and raises a socket, enchants or
+merges enchanted Weapons (anything staking the whole Weapon) only while the fail chance is at most a risk X (0, 25, 50, 100% reported; 25% below). With
+4 Players a drop goes to whoever holds its name, else round the party. Bag size is not modelled.
+
+**Loot.** About 118 items a Run for the whole party (66 Relics, 20 Weapons, 26 Consumables, 7 Throwables), from 4.5 Warbands on Floor 1 to 12 on
+Floors 7 to 9, plus 3 pedestal items and 0 to 2 caches a Floor. The pool is 9 Weapons, 14 Relics, 2 Throwables: a solo Run sees about 4.7 copies of
+each Relic name, 2.2 of each Weapon and 3.3 of each Throwable, so Relics climb fastest.
+
+**End of a Run** (risk 25%; tier ends in brackets are the mean best Grade at tiers 1/2/3):
+
+| | 1 Player | 4 Players (each) |
+|---|---|---|
+| best Weapon Grade | mean 3.56 (2.08/2.71/3.56): G2 15%, G3 34%, G4 25%, G5 22%, G6+ 2% | mean 2.48 (1.50/1.91/2.48): G1 27%, G2 28%, G3 23%, G4 13%, G5+ 8% |
+| best Relic Grade | mean 5.41: G4 7%, G5 57%, G6 20%, G7 9%, G8+ 5% | mean 4.08: G3 13%, G4 18%, G5 38%, G6+ 13% |
+| combines (failed) | 50.5 (9.9, 19.7%); items lost 33.5 | 12.7 (2.5, 19.9%); items lost 8.6 |
+| socket raises (failed) | 8.5 (1.7) | 3.0 (0.6) |
+| enchanted Weapons lost (raise, enchant or merge) | 4.96 a Run; 97% of Players lose one | 1.52; 81% |
+| sockets used | 3.0 | 1.5 |
+| damage × (median, p90) | 1.81, 3.04 (heavy 2.47) | 1.30, 2.12 |
+| damageTaken / knockdownTaken (p10) | 0.80 / 0.13 | 0.85 / 0.25 |
+
+Never staking the Weapon (risk 0) ends higher on Grade and about level on damage: solo best Weapon 4.67, Relic 6.83, damage ×1.75 (p90 3.28); 4 Players
+3.31, 5.02, ×1.45. Risk 50 or 100 is worse than 25 (solo: Weapon 2.85, 7.5 Weapons lost).
+
+**In fight** (`src/controllers/gradeFight.measure.test.ts`, `MEASURE_GRADE_FIGHT=1`): an Expert AI with a Grade g build (the Weapon and Whetstone, Iron
+Plate and Vital Charm at Grade g) against an Expert with a tier 3 Soldier's ×1.5 HP, 1 on 1, 16 seeds, Longsword / Sledge Hammer / Sword and Shield.
+Win share: no build 25/13/25%; G1 50/44/56%; G3 81/94/69%; G5 94/100/100%; G8 100% each. Duel length falls from 23/77/47 s at G1 to 12/31/21 s at G8,
+and the HP lost in a win from 62–67% to 16–19%. A Delver Fight is a party against a Warband of 3 or more, so this is an upper bound on one Fighter's edge.
+
+**Questions asked of the numbers:**
+- **Fail curves.** The targets reached are G2 to G7, at 13 to 33%; about 20% of combines fail and the 75% cap (G18) never comes into play. Harsh, as
+  decided, but not blocking: Grades still climb every tier. The whole-Weapon stake is what costs most: 97% of solo Players lose an enchanted Weapon. The
+  enchant curve is not the driver: as shipped (6/4/75) solo sockets 3.0 and 4.96 Weapons lost; at 6/2/75 3.6 and 4.37; at the old flat 10% 3.7 and 4.10.
+  Socket raises and enchanted merges (the combine curve) are most of it.
+- **Steps.** Median power stays moderate (solo ×1.8, 4 Players ×1.3 damage); the tail stacks (Weapon Grade × Whetstone × Glass Cannon: solo p90 ×3.0
+  to 3.3). A G8 Weapon is in about 1% of solo Runs.
+- **`SCALED_LIMITS`.** Only `kickPush` binds in practice (Steel Boots from G6; 2 to 10% of Players end a Run holding one past it), and `poise` barely
+  (an Iron Pauldron of G10+, 0.1%). `windUp`, `healOnClear`, `daggers` and `walkSpeed` never do.
+- **The jump past the table** (`perTierPast` 1: a tier 3 Elite's drops at G2 to 4): with `perTierPast` 0 the Run end moves by under 0.1 Grade (solo best
+  Weapon 3.56 → 3.47, Relic 5.41 → 5.40; damage the same). It does not matter in a 3-tier Run.
+- **`upgrades.xp.destroy`** [8, 16, 32] (the last reused): a solo Run earns about 6600 XP from kills (6000 to 7300) and every Upgrade rank costs 5650,
+  so destroying is small change. Reusing the last value keeps combining from making XP (two G3s destroyed: 64; combined into a G4 and destroyed: 32). Sensible.
+
+**Changed: the colour stops** (`src/render/gradeColours.ts`). Grade 10's salmon (CIEDE2000 12.7 from Grade 3's orange), Grade 20 (8.7 from Grade 5),
+and Grades 8 and 9 (6.3 apart) were too alike. Now a stop a Grade: G2 `0x4a9eff` blue and G3 `0xff8a1f` orange (unchanged), G4 `0x3fd46a` green, G5
+`0xe84ad8` magenta, G6 `0x22d0d8` cyan, G7 `0xc8e62c` lime, G8 `0xff3348` crimson, G9 `0x3a3fd8` indigo, G10 `0xff6694` rose, G11 `0x0e8f5a` jade,
+G12 `0xffd66e` white-gold. Past G12 the hue turns 80° a Grade (`GRADE_HUE_STEP`) from white-gold's + 60°, at full saturation in a pale band
+(`GRADE_CYCLE_LIGHTNESS` 0.88), repeating every 9 Grades (`GRADE_HUE_CYCLE`). CIEDE2000, before → after: Grades 1 to 3 apart (2..40) at least 6.3 → 15.0;
+any two stops at least 15.9; every cycle Grade against every stop at least 15.6; every stop against the enchant violet at least 13.3. The test
+(`gradeColours.test.ts`) holds them above 14, 15, 15 and 12.
+
+**Left for the user** (taste, so measured but not changed):
+1. **The whole-Weapon stake.** Never enchanting gives a better Weapon at a Run's end than enchanting at ≤ 25% risk, and almost every Player blows up a
+   build once. If sockets should pay off, a failed socket raise could lose only that socket's Relic (code), or the raise could use a softer curve of its
+   own; softening the enchant curve alone barely helps.
+2. **Shared loot with 4 Players.** Each Player gets about a quarter of the items: best Weapon 2.5 against 3.6 solo, Relics 4.1 against 5.4. Scaling
+   `loot.drops` or `loot.pedestals` by party size would close it.
+3. **Damage tail.** If a solo p90 of ×3 (and a 100% win for a G5 build one on one) is too much, `damageStep` 0.10 (G5 ×1.4, G8 ×1.7) trims the Weapon's part.
+4. **Steel Boots' `kickPush`** stops at ×4 from G6 (its `kickDamage` keeps growing). Fine as a cap; or scale it slower.
+5. **More Relic names** would slow Relic Grades (14 names: about 4.7 copies each a solo Run); more Weapon names would slow Weapons further.
+6. Keep `perTierPast` 1 and `upgrades.xp.destroy` as they are; check the pale cycle colours (G13+) on a blade in game, as no screenshot was retaken.
 
 ## Decisions
 
