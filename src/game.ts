@@ -96,6 +96,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   /** Floating damage over a hurt Fighter (the Damage Numbers setting). */
   const damageNumbers = new DamageNumbers(container);
   const spottedMarks = new SpottedMarks(container);
+  // What floats over the world goes under the HUD, and so under its inventory screen and Floor map.
+  hud.root.before(partyTags.root, damageNumbers.root, spottedMarks.root);
 
   /** The screen being shown: the menus, a Match being built, or a Match. */
   let screen: Screen = MENU;
