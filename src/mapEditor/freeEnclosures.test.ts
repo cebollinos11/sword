@@ -18,6 +18,7 @@ import { mapTargets, navIssues, probeRoutes } from './navProbe';
 import { walkAll, walkIssues } from './navWalk';
 import { blankSource, MapEditorSession, sourceFileText } from './session';
 import { octagon } from './freeFloors.testdata';
+import { freeRamp } from './freeRamps.testdata';
 import { freePlatform } from './freePlatforms.testdata';
 import { freeEnclosuresSource, freeRoom, ring } from './freeEnclosures.testdata';
 import { raisedEdges } from './raisedEdges.testdata';
@@ -191,6 +192,29 @@ describe('a free Enclosure as compiled', () => {
     const short = octagon(0, 0, 10, 10, 3).map((p) => (p.x === 10 ? { ...p, x: 9.9375 } : p));
     const way: Brush = { kind: 'enclosure', id: 'way', rect: { x0: 10, z0: 3.5, x1: 16, z1: 6.5 }, y: 0, doors: { w: 3 } };
     expect(() => compileDraft(field([0, 4], freeRoom('r', short, { e: 3 }), way), battle)).toThrow(/r's doorway at \(9.94, 5\) stops 0.063 m off way's side/);
+  });
+
+  it('takes no room on another storey over a doorway for the one it opens on', () => {
+    // The Hall is 8 m high, its doorway open to 3 m; the Passage it opens on lies on its line.
+    const hall: Brush = { ...freeRoom('r', oct, { e: 3 }), top: 8 };
+    const way: Brush = { kind: 'enclosure', id: 'way', rect: { x0: 10, z0: 3.5, x1: 16, z1: 6.5 }, y: 0, doors: { w: 3 } };
+    const over = (y: number): Brush => ({ kind: 'enclosure', id: 'over', rect: { x0: 10.5, z0: 3.5, x1: 16, z1: 6.5 }, y, doors: {} });
+    expect(() => compileDraft(field([0, 4, 8], hall, way, over(4)), battle)).not.toThrow();
+    // Nothing on the line: still only a room at the doorway's own height counts.
+    expect(() => compileDraft(field([0, 4, 8], hall, over(4)), battle)).not.toThrow();
+    expect(() => compileDraft(field([0, 4, 8], hall, over(0)), battle)).toThrow(/r's doorway at \(10, 5\) stops 0.5 m off over's side/);
+  });
+
+  it('stands its roof’s face the whole way along a free Ramp beside a slanted side, and none along one inside it', () => {
+    const r: Brush = { ...freeRoom('r', octagon(0, 0, 20, 20, 8), { 1: 3 }), top: 4 };
+    // Up 2 m along the south-east side, (12, 0) to (20, 8): outside it, in the corner of its bounds; then inside.
+    const outside = freeRamp('up', 0, 2, [{ x: 13, z: 1 }, { x: 19, z: 7 }], [{ x: 15, z: -1 }, { x: 21, z: 5 }]);
+    const within = freeRamp('up', 0, 2, [{ x: 11, z: 3 }, { x: 17, z: 9 }], [{ x: 13, z: 1 }, { x: 19, z: 7 }]);
+    const faces = (ramp: Brush) => compileDraft(field([0, 2, 4], r, ramp), battle).map.walls.filter((w) => /^WALL_r_f\d+$/.test(w.id));
+    const beside = faces(outside);
+    expect(beside.map((w) => [w.bottom, w.top])).toEqual([[-1, 4]]);
+    expect([beside[0]!.a, beside[0]!.b]).toEqual([{ x: 13, z: 1 }, { x: 19, z: 7 }]);
+    expect(faces(within)).toEqual([]);
   });
 
   it('is the room of a pillar inside its outline, not of one in its bounds beyond a cut corner', () => {

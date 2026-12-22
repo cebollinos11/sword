@@ -528,9 +528,9 @@ function freeRampSides(inp: VectorInput, floorsAt: (x: number, z: number, out: [
             let fTop = Infinity;
             let owner = 0;
             for (const [h, o] of seen) {
-              // An Enclosure's roof over the Ramp inside it is no floor beside its slope.
+              // An Enclosure's roof over the Ramp inside it is no floor beside its slope (a step in from its side, which may lie on the room's edge).
               const e = brushes[o - 1]!;
-              if (e.kind === 'enclosure' && h > e.y && mid.x > e.rect.x0 && mid.x < e.rect.x1 && mid.z > e.rect.z0 && mid.z < e.rect.z1) continue;
+              if (e.kind === 'enclosure' && h > e.y && inEnclosure(e, mid.x - nx * LOOK, mid.z - nz * LOOK)) continue;
               if (h < low) low = h;
               if (h > slope + stepUp + EPS && h < fTop) [fTop, owner] = [h, o];
             }

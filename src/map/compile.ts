@@ -1187,7 +1187,8 @@ function doorwayGaps(brushes: readonly Brush[], levels: readonly number[]): void
       const [ux, uz] = [(e.b.x - e.a.x) / len, (e.b.z - e.a.z) / len];
       const mid = { x: (e.a.x + e.b.x) / 2, z: (e.a.z + e.b.z) / 2 };
       for (const o of rooms) {
-        if (o === r || !(isFree(r.b) || isFree(o.b)) || o.b.y >= r.top - EPS || r.b.y >= o.top - EPS) continue;
+        // Only a room at the height the doorway is open: one passing over its lintel is nothing it opens on.
+        if (o === r || !(isFree(r.b) || isFree(o.b)) || o.b.y >= Math.min(r.b.y + DOOR_HEIGHT, r.top) - EPS || r.b.y >= o.top - EPS) continue;
         for (const f of o.edges) {
           const flen = Math.hypot(f.b.x - f.a.x, f.b.z - f.a.z);
           // Facing it: the other way round, on lines side by side.
