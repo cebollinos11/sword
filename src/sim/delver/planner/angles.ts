@@ -18,7 +18,7 @@ const even = (v: number): boolean => (((v % 2) + 2) % 2) === 0;
 const boundsOfPoints = (o: readonly GroundPoint[]) => ({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
 
 /** Whether angled floor `o` keeps `PASSAGE_CLEAR` from every Hall (but those of `ends`, which it need only not overlap) and every Passage but `n`. */
-function clear(b: FloorBuilder, n: number, o: readonly GroundPoint[], ends: readonly number[]): boolean {
+export function clearOfAll(b: FloorBuilder, n: number, o: readonly GroundPoint[], ends: readonly number[]): boolean {
   const halls = b.halls.every((h, k) => polygonsApart(o, b.hallOutline[k] ?? rectCorners(h.rect), ends.includes(k) ? 0 : PASSAGE_CLEAR));
   return halls && b.plannedPassages.every((p, m) => m === n || p.pieces.every((q) => polygonsApart(o, q.outline ?? rectCorners(q.rect), PASSAGE_CLEAR)));
 }
@@ -54,7 +54,7 @@ function diagonalPieces(b: FloorBuilder, n: number, p: DelverPassage, sx: number
   if (t === undefined || to.s <= from.s) return undefined;
   const at = (s: number, across: number): GroundPoint => ({ x: (sx * (s + across)) / 2, z: (sz * (s - across)) / 2 });
   const outline = anticlockwise([at(from.s, t - ANGLED_HALF), at(to.s, t - ANGLED_HALF), at(to.s, t + ANGLED_HALF), at(from.s, t + ANGLED_HALF)]);
-  if (!clear(b, n, outline, [p.a, p.b])) return undefined;
+  if (!clearOfAll(b, n, outline, [p.a, p.b])) return undefined;
   return [{ rect: boundsOfPoints(outline), corner: false, axis: 'x', from: p.sideA, to: p.sideB, y0: p.ya, y1: p.yb, outline, line: [at(from.s, t), at(to.s, t)] }];
 }
 
@@ -80,7 +80,7 @@ function bentPieces(b: FloorBuilder, n: number, p: DelverPassage): PassagePiece[
     const near = k + ANGLED_HALF - h;
     const far = k - ANGLED_HALF + h;
     const outline = anticlockwise([at(-near, -h), at(-far, -h), at(h, far), at(h, near), at(-h, near), at(-near, h)]);
-    if (!clear(b, n, outline, [])) continue;
+    if (!clearOfAll(b, n, outline, [])) continue;
     /** Leg `q` (of heading `d`) ending `near` m short of the corner point instead of at the corner square. */
     const cut = (q: PassagePiece, atStart: boolean): PassagePiece => {
       const d = atStart ? v : u;

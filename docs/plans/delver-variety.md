@@ -1,6 +1,6 @@
 # Delver variety: Floors that differ from each other
 
-> Status: proposal (2026-12-22). Nothing here is built or agreed. The questions at the end are the user's.
+> Status: part 3 is the user's choice and its main part is built (2026-12-22, `DELVER_VERSION` 38; see its Result). Themes are shelved: the interest now is gameplay. The other parts are proposals.
 
 The user's complaint: many features and drawn rooms, yet the Floors feel samey. This is a design pass over the generator (`src/sim/delver/`), its dressing (`src/render/delver*.ts`) and the Warbands' placing.
 
@@ -72,6 +72,15 @@ Replace the independent rolls with **archetypes**: recipes that pick several fea
 - **Floor shapes**: a seeded growth rule in `placeHalls`: a spine with side rooms, a hub with wings, a ring, or a branching warren. Today there is one rule.
 - **Size contrast**: closets of 8 to 10 m beside great halls. Today the smallest Hall is 14 m.
 - **Views**: a wide opening across lava shows the treasure or the Stairs before the way there is known.
+
+**Result (2026-12-22).** Built in `planner/skeleton.ts` and `planner/grow.ts`, tuned by `delver.floor.skeleton`; without that block a Floor is the old one byte for byte (`noSkeleton`, and every old golden pin holds).
+- **Growth**: a Floor grows as a warren (the old rule), a spine with branches, or a hub with wings (the hub a great hall when the Floor has one to spare), weighted 1, 2, 2. The Set Piece Gallery stays as it was. No separate ring: loops already close rings.
+- **Suites**: 65% of the straight tree Passages between neighbours have both Halls grown toward each other.
+- **Side rooms**: 60% of the dead ends that qualify are 10 to 14 m a side and stand 4 m from their neighbour.
+- **Widths**: 95% of the Archways (at most 6 m long) go as wide as both Halls have room for, up to a picked 5, 7, 9 or 11 m; 40% of the longer straight Passages are 5 m. A gallery's wall, a drawn room, a Spiral, an Uphill and a cavern keep their 3 m doorway, and so does any doorway whose lane would meet lava, a pillar or a feature.
+- **Measured** (Floor 8, 30 seeds each way): Passages at most 6 m long rose from 44 of 660 to 216 of 650; the build time did not move. Floors 1 to 3 reroll more (about 1.2 attempts, was 1.0): a hub on a great hall is often all on one level, since a great hall's long sides are flat, and the `levels` rule refuses it.
+- **Not on a Boss Floor without great halls** (its Boss Hall may still grow): no suites or side rooms there. The shipped Tuning has great halls, so its Boss Floors have them.
+- **Not built**: Halls that share a wall with no Passage at all, Passages with pillars, alcoves or lava in them, and views across lava to a place not yet reached.
 
 ### 4. Fights that use the room
 Each archetype names its **posts** in place of the centre: throwers on the balcony, a line across the far end of the bridge, a pair flanking the door, sleepers in the alcoves. The Crowd, view cones and throwables already support most of this. The `markers`, `sight` and `lava` judge rules check each post as now.

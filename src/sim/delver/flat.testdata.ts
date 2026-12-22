@@ -59,15 +59,21 @@ export function noRoundRest(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
 }
 
-/** `tuning` without `delver.floor.angledPercent` (docs/plans/free-brushes.md, Stage 12): no L turns angled, so a Floor is the one of `DELVER_VERSION` 35 byte for byte. */
+/** `tuning` without `delver.floor.skeleton` (docs/plans/delver-variety.md, part 3): every Floor a warren, no suite, side room or wide Passage, so a Floor is the one of `DELVER_VERSION` 37 byte for byte. */
+export function noSkeleton(tuning: TuningData): TuningData {
+  const { skeleton: _, ...floor } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `tuning` without `delver.floor.angledPercent` (docs/plans/free-brushes.md, Stage 12): no L turns angled, so with `noSkeleton` a Floor is the one of `DELVER_VERSION` 35 byte for byte. */
 export function noAngled(tuning: TuningData): TuningData {
   const { angledPercent: _, ...floor } = tuning.delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor } };
 }
 
-/** `tuning` without `delver.floor.shapes.weights.octagon`, `round` and `cavern` (docs/plans/free-brushes.md, Stages 11a to 11c): no Hall has an outline, so a Floor is the one of `DELVER_VERSION` 32 byte for byte. */
+/** `noSkeleton(tuning)` without `delver.floor.shapes.weights.octagon`, `round` and `cavern` (docs/plans/free-brushes.md, Stages 11a to 11c): no Hall has an outline, so a Floor is the one of `DELVER_VERSION` 32 byte for byte. */
 export function noFreeHalls(tuning: TuningData): TuningData {
-  const f = noAngled(tuning).delver.floor;
+  const f = noAngled(noSkeleton(tuning)).delver.floor;
   const { octagon: _, round: _r, cavern: _c, ...weights } = f.shapes.weights;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, shapes: { ...f.shapes, weights } } } };
 }

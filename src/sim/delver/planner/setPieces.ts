@@ -39,17 +39,19 @@ function roomFits(b: FloorBuilder, h: number, room: DrawnRoom, f: number): { rec
 }
 
 /** Whether every Passage re-cut against Hall `h`'s rect `rect` keeps clear of it (`roomFits`). */
-function roomClear(b: FloorBuilder, h: number, rect: Rect): boolean {
+export function roomClear(b: FloorBuilder, h: number, rect: Rect): boolean {
   const { passages, halls, w } = b;
   for (const p of passages) {
     const at = p.a === h ? 0 : p.b === h ? 1 : -1;
     const pieces = passagePieces(p.a === h ? rect : halls[p.a]!.rect, p.b === h ? rect : halls[p.b]!.rect, p.route, w, 0, 0);
     const meets = at === 0 ? 0 : pieces.length - 1;
+    // A side room stands off its lattice point, so nothing else keeps its archway long enough to slope.
+    const least = b.side[p.a] || b.side[p.b] ? b.t.minPassage : MIN_LEG;
     for (let q = 0; q < pieces.length; q++) {
       const pr = pieces[q]!.rect;
       if (at >= 0 && (pr.x1 - pr.x0 <= 0 || pr.z1 - pr.z0 <= 0)) return false;
       if (at >= 0 && q === meets) {
-        if ((pieces[q]!.axis === 'x' ? pr.x1 - pr.x0 : pr.z1 - pr.z0) < MIN_LEG || !apartBy(pr, rect, 0)) return false;
+        if ((pieces[q]!.axis === 'x' ? pr.x1 - pr.x0 : pr.z1 - pr.z0) < least || !apartBy(pr, rect, 0)) return false;
       } else if (!apartBy(pr, rect, PASSAGE_CLEAR)) return false;
     }
   }
@@ -74,7 +76,7 @@ export function placeSetPieces(b: FloorBuilder): void {
     const sw = t.setPieces.weights;
     halls.forEach((hall, h) => {
       const forced = gallery ? gallery.pieces[h] ?? null : undefined;
-      if (forced === null || b.prisonerRes[h]) return;
+      if (forced === null || b.prisonerRes[h] || b.side[h]) return;
       // 2026-12-07: the hinted Boss Hall takes a Boss-preferred room when one fits (it rolls no percent and no kind), else it is rolled as any Hall.
       if (h === b.bossHint && !hall.great && placeRoom(b, h, (room) => room.boss === true)) return;
       if (forced === undefined && pick(h, SALT.setPiece, 100) >= setP) return;

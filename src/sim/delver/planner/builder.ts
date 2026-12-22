@@ -115,6 +115,8 @@ export class FloorBuilder {
   startGreat = false;
   /** 2026-12-07: a Boss Floor with great halls wanted starts with an ordinary Hall 0 (still the Boss Hall) that tries a Boss-preferred room; every great hall goes elsewhere. */
   bossRoom = false;
+  /** docs/plans/delver-variety.md: the side rooms (`drawTogether`): dead ends off their lattice points, which take no set piece and no loop. */
+  side: boolean[] = [];
   private readonly rectCache: (Rect | undefined)[];
 
   // placeSetPieces, pickGalleries, pickFeatures, setLevels: what each Hall holds, one entry per Hall.
@@ -242,7 +244,7 @@ export class FloorBuilder {
   // The reach rect of a cell: its `cellRect`, but on a Boss Floor that wants no great halls (where Stage 4 may grow the Stairs Hall) the grown rect.
   // The clearance checks test against reach rects, so no later Hall can land on a Passage.
   readonly reachCell = (c: number): Rect => (this.grows ? this.grownRect(c) : this.cellRect(c));
-  readonly reachHall = (h: number): Rect => (this.halls[h]!.great || this.roomAt[h] ? this.halls[h]!.rect : this.reachCell(this.halls[h]!.cells[0]!));
+  readonly reachHall = (h: number): Rect => (this.halls[h]!.great || this.roomAt[h] || !this.grows ? this.halls[h]!.rect : this.reachCell(this.halls[h]!.cells[0]!));
   readonly reachOf = (c: number): Rect => (this.occupied[c]! >= 0 ? this.reachHall(this.occupied[c]!) : this.reachCell(c));
 
   readonly slotAt = (h: number, d: number, cell: number): number => this.halls[h]!.slots.findIndex((sl) => sl.d === d && sl.cell === cell);

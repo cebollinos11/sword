@@ -16,7 +16,7 @@ import { surfaceHeight, surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { floorNear } from '../levels';
 import { ANGLED_HALF } from './dims';
-import { everyFloorRests, noAngled, noRooms } from './flat.testdata';
+import { everyFloorRests, noAngled, noRooms, noSkeleton } from './flat.testdata';
 import { segGap, slanted } from './freeHalls.testdata';
 import { inPolygon, isConvex, onPiece, polygonsApart, rectCorners } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyHall, onlyPassage, planFloor, tierOf, type DelverFloor, type DelverPassage, type FloorPlan } from './index';
@@ -24,7 +24,8 @@ import { emptyReveal, revealPlace, withReveal } from './reveal';
 import { floorTuningOf } from './troops';
 import { floorWalker } from './walkers.testdata';
 
-const shipped = loadTuningData();
+/** Without the skeleton (`skeleton.test.ts`), whose suites leave fewer L Passages: the seeds below were found before it. */
+const shipped = noSkeleton(loadTuningData());
 const planOf = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
 const judged = (t: TuningData, p: FloorPlan): string[] => judgePlan(floorTuningOf(t.delver, p.floor), p, t.battle.field.size, t.battle);
 const CASES = Array.from({ length: 20 }, (_, k) => [k + 1, (k % 9) + 1] as const);

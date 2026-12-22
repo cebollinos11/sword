@@ -28,6 +28,7 @@ import { cutPassages } from './planner/passages';
 import { drawPatrols } from './planner/patrols';
 import { countSetPieceDrops, placeSetPieces } from './planner/setPieces';
 import { shapeHalls } from './planner/shapes';
+import { drawTogether, widenPassages } from './planner/skeleton';
 import { reservePrisoner } from './planner/prisoners';
 
 export { floorRects, passagePieces, roomFeature, spiralGeometry, spiralOrder, uphillGeometry, type PassageRoute } from './geometry';
@@ -837,6 +838,7 @@ function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: nu
   b.bossRoom = bossRoom;
   placeHalls(b); // 3: the Halls and the spanning tree
   reservePrisoner(b); // 3a, docs/plans/prisoner.md
+  drawTogether(b); // docs/plans/delver-variety.md: suites and side rooms
   placeSetPieces(b); // 3a'
   pickGalleries(b); // 3b
   pickFeatures(b); // 3b': splits and pits
@@ -852,6 +854,7 @@ function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: nu
   placeLava(b); // 7d' and 7d''
   shapeHalls(b); // 7c: shapes and pillars
   anglePassages(b); // 7f': angled Passages (free Brushes, Stage 12)
+  widenPassages(b); // docs/plans/delver-variety.md: wide archways and Passages
   const patrols = drawPatrols(b); // 8
   countSetPieceDrops(b);
   const markers = placeMarkers(b, patrols); // 9

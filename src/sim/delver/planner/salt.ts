@@ -13,6 +13,7 @@ export const SALT = {
   pillarShape: 90, cover: 91, coverTurn: 92, coverHigh: 93,
   lavaFree: 94, lavaRound: 95, lavaDiagonal: 96, lavaSlant: 97,
   daisFree: 98, daisRound: 99, gallerySpiral: 100, galleryRing: 101, pitRound: 102, pitCurve: 103, daisStep: 104, cache: 105, octagonCut: 106, roundRadius: 107, cavern: 108, angled: 109,
+  growth: 110, spine: 111, suite: 112, side: 113, sideAlong: 114, sideAcross: 115, wide: 116, width: 117, widthAgain: 118,
   greatCount: 40, greatAxis: 41, greatLong: 42, great: 43, turn: 44, turnPick: 45,
   shape: 50, shapeKind: 51, shapeTurn: 52, notchX: 53, notchZ: 54, ringX: 55, ringZ: 56, pillars: 57, pillarLayout: 58, colonnadeRow: 59,
 } as const;
