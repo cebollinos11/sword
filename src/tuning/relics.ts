@@ -38,17 +38,19 @@ export const RELIC_COUNTS = ['daggers', 'healOnKill', 'poise'] as const;
 /**
  * How far scaling by Grade (`scaleEffects`, `src/sim/mods.ts`) may take an effect, for those that stop making sense unbounded (docs/plans/item-grades.md,
  * Stage 2): `windUp` no shorter than half (a Wind-up stays one the AI and a player can read), `healOnClear` no more than all of max HP, at most 10 more
- * Throwables (`daggers`) and 10 Poise points (`poise`, so armour still breaks), and `kickPush` and `walkSpeed` at most 4 and 2 times (a Slide or a walk
- * that fast skips through walls). Scaling never takes a value past its limit, but never moves one already past it in the data either. Grades 1 to 3
+ * Throwables (`daggers`) and 10 Poise points (`poise`, so armour still breaks), and `walkSpeed` at most 2 times (a walk that fast skips through walls).
+ * Scaling never takes a value past its limit, but never moves one already past it in the data either. A `knee` is a soft limit instead (Stage 6):
+ * past it (or past the data's own value, if higher) a value keeps rising, but only by the logarithm of what it would have gained, `knee + ln(1 + s - knee)`,
+ * so it never stops and never runs away: `kickPush` past 3 times (Steel Boots: 3.69 at Grade 5, 5.25 at Grade 20, 9.2 at Grade 999). Grades 1 to 3
  * of every effect in the data stay inside them. The others grow without bound: damage factors and max HP, a damage-taken share (geometric, above 0),
  * `knockdownTaken` (geometric, above 0), `healOnKill`.
  */
-export const SCALED_LIMITS: Readonly<Partial<Record<RelicEffect, { readonly min?: number; readonly max?: number }>>> = {
+export const SCALED_LIMITS: Readonly<Partial<Record<RelicEffect, { readonly min?: number; readonly max?: number; readonly knee?: number }>>> = {
   windUp: { min: 0.5 },
   healOnClear: { max: 1 },
   daggers: { max: 10 },
   poise: { max: 10 },
-  kickPush: { max: 4 },
+  kickPush: { knee: 3 },
   walkSpeed: { max: 2 },
 };
 /** The whole vocabulary. */

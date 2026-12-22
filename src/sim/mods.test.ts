@@ -99,12 +99,34 @@ describe('scaleEffects', () => {
       }
       before = now;
     }
-    expect(before).toMatchObject({ damageTaken: 0.85 ** 25.5, windUp: 0.5, healOnClear: 1, daggers: 10, poise: 10, kickPush: 4, walkSpeed: 2, healOnKill: 255 });
+    expect(before).toMatchObject({ damageTaken: 0.85 ** 25.5, windUp: 0.5, healOnClear: 1, daggers: 10, poise: 10, walkSpeed: 2, healOnKill: 255 });
+    expect(before.kickPush).toBeCloseTo(3 + Math.log1p(26.5 - 3), 12);
     expect(before.damage).toBeCloseTo(1 + 0.1 * 25.5, 12);
     // Grades 1 to 3 of the data are inside every limit: the limits change nothing there.
     expect(scaleEffects(data, m(3))).toMatchObject({ windUp: 0.92 ** 2, healOnClear: 0.3, daggers: 2, poise: 4, kickPush: 3 });
     // A value already past its limit in the data is never moved toward it.
     expect(scaleEffects({ windUp: 0.4, daggers: 12 }, 3)).toEqual({ windUp: 0.4, daggers: 12 });
+  });
+
+  it('grows kickPush ever more slowly past its knee (3): the same to Grade 3, then logarithmic, strictly rising and finite to Grade 999', () => {
+    const m = (g: number) => effectMultiplier({ effectStep: 0.5 }, g);
+    const boots = (g: number) => scaleEffects({ kickDamage: 1.5, kickPush: 2 }, m(g)).kickPush!;
+    expect([1, 2, 3].map(boots)).toEqual([2, 2.5, 3]);
+    expect(boots(5)).toBeCloseTo(3 + Math.log(2), 12);
+    expect(boots(20)).toBeCloseTo(3 + Math.log(9.5), 12);
+    let before = boots(1);
+    for (let g = 2; g <= 999; g++) {
+      const now = boots(g);
+      expect(Number.isFinite(now), `Grade ${g}`).toBe(true);
+      expect(now, `Grade ${g}`).toBeGreaterThan(before);
+      before = now;
+    }
+    expect(before).toBeLessThan(10);
+    // Its kickDamage is no part of it: it keeps growing linearly.
+    expect(scaleEffects({ kickDamage: 1.5, kickPush: 2 }, m(999)).kickDamage).toBeCloseTo(1 + 0.5 * m(999), 9);
+    // A value already past the knee in the data is the knee: it grows from there, never back toward 3.
+    expect(scaleEffects({ kickPush: 5 }, 2).kickPush).toBeCloseTo(5 + Math.log1p(4), 12);
+    expect(Number.isNaN(scaleEffects({ kickPush: 2 }, 1e9).kickPush)).toBe(false);
   });
 
   it('keeps a factor of exactly 1', () => {

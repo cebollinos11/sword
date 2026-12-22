@@ -161,7 +161,8 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
      upward factors, `maxHp` and `healOnKill` grow without bound (harmless: heals stop at max HP). Clamped by `SCALED_LIMITS` (`src/tuning/relics.ts`),
      applied only while scaling and never pulling a data value toward the limit: `windUp` >= 0.5 (a readable Wind-up), `healOnClear` <= 1 (all of
      max HP), `daggers` <= 10 and `poise` <= 10 (absurd counts; armour still breaks), `kickPush` <= 4 and `walkSpeed` <= 2 (a Slide or walk that fast
-     skips through walls). Grades 1 to 3 of all shipped data are inside every limit.
+     skips through walls). Grades 1 to 3 of all shipped data are inside every limit. (After Stage 6 `kickPush` has a soft `knee` of 3 in place of
+     the cap: see "Tuning results".)
    - Combining: two Items of the same name at any Grades make `max(a, b) + 1` (`combinedGrade`); the refusal `maxGrade` is gone, `different` is now
      only a differing name. Merging two enchanted Weapons whose enchantments together exceed `enchantCap(max + 1)` is still **refused**
      (`overEnchanted`), as it was; overflow to the bag or floor is Stage 3.
@@ -272,7 +273,7 @@ and the HP lost in a win from 62–67% to 16–19%. A Delver Fight is a party ag
   Socket raises and enchanted merges (the combine curve) are most of it.
 - **Steps.** Median power stays moderate (solo ×1.8, 4 Players ×1.3 damage); the tail stacks (Weapon Grade × Whetstone × Glass Cannon: solo p90 ×3.0
   to 3.3). A G8 Weapon is in about 1% of solo Runs.
-- **`SCALED_LIMITS`.** Only `kickPush` binds in practice (Steel Boots from G6; 2 to 10% of Players end a Run holding one past it), and `poise` barely
+- **`SCALED_LIMITS`.** Only `kickPush` binds in practice (Steel Boots from G6; 2 to 10% of Players end a Run holding one past it; now a soft knee, see below), and `poise` barely
   (an Iron Pauldron of G10+, 0.1%). `windUp`, `healOnClear`, `daggers` and `walkSpeed` never do.
 - **The jump past the table** (`perTierPast` 1: a tier 3 Elite's drops at G2 to 4): with `perTierPast` 0 the Run end moves by under 0.1 Grade (solo best
   Weapon 3.56 → 3.47, Relic 5.41 → 5.40; damage the same). It does not matter in a 3-tier Run.
@@ -287,16 +288,29 @@ G12 `0xffd66e` white-gold. Past G12 the hue turns 80° a Grade (`GRADE_HUE_STEP`
 any two stops at least 15.9; every cycle Grade against every stop at least 15.6; every stop against the enchant violet at least 13.3. The test
 (`gradeColours.test.ts`) holds them above 14, 15, 15 and 12.
 
-**Left for the user** (taste, so measured but not changed):
-1. **The whole-Weapon stake.** Never enchanting gives a better Weapon at a Run's end than enchanting at ≤ 25% risk, and almost every Player blows up a
-   build once. If sockets should pay off, a failed socket raise could lose only that socket's Relic (code), or the raise could use a softer curve of its
-   own; softening the enchant curve alone barely helps.
-2. **Shared loot with 4 Players.** Each Player gets about a quarter of the items: best Weapon 2.5 against 3.6 solo, Relics 4.1 against 5.4. Scaling
-   `loot.drops` or `loot.pedestals` by party size would close it.
-3. **Damage tail.** If a solo p90 of ×3 (and a 100% win for a G5 build one on one) is too much, `damageStep` 0.10 (G5 ×1.4, G8 ×1.7) trims the Weapon's part.
-4. **Steel Boots' `kickPush`** stops at ×4 from G6 (its `kickDamage` keeps growing). Fine as a cap; or scale it slower.
-5. **More Relic names** would slow Relic Grades (14 names: about 4.7 copies each a solo Run); more Weapon names would slow Weapons further.
-6. Keep `perTierPast` 1 and `upgrades.xp.destroy` as they are; check the pale cycle colours (G13+) on a blade in game, as no screenshot was retaken.
+**Decided by the user** (after the measurements above):
+1. **The whole-Weapon stake stays.** A failed socket raise still destroys the whole Weapon, with every Relic set in it. The user keeps it harsh,
+   knowing that about 97% of solo Players lose an enchanted Weapon once a Run and that never enchanting ends a Run with a better Weapon.
+2. **Party loot stays shared.** Drops do not scale with party size (each of 4 Players ends with about a quarter of the items).
+3. **`damageStep` stays 0.15** (+15% Weapon damage a Grade), the solo p90 of ×3 included.
+4. **Steel Boots' `kickPush` scales more slowly instead of stopping at ×4.** `SCALED_LIMITS.kickPush` is now a soft limit, `{ knee: 3 }`: up to the
+   knee it scales linearly as before (`1 + (v − 1)·m`), past it only by the logarithm of what it would have gained, `3 + ln(1 + s − 3)` (`s` the
+   linear value; a value already past 3 in the data is its own knee). The curve meets the line at the knee with the same slope, rises strictly with
+   Grade and never stops, but slowly: ×6.2 at G50, ×9.2 at G999, finite at any Grade. Grades 1 to 3 are unchanged; G4 to G6 push a little less than
+   before, G7 and up more. `PROTOCOL_VERSION` 61 (peers on older builds push G4+ Boots differently).
+
+   | Steel Boots Grade | 1 | 2 | 3 | 5 | 8 | 12 | 20 | 50 | 999 |
+   |---|---|---|---|---|---|---|---|---|---|
+   | `kickPush` before | 2 | 2.5 | 3 | 4 | 4 | 4 | 4 | 4 | 4 |
+   | `kickPush` now | 2 | 2.5 | 3 | 3.69 | 4.25 | 4.71 | 5.25 | 6.20 | 9.21 |
+
+   No hard cap is kept. A Slide is moved a Tick at a time and Walls are pushed out of without a swept test, so a long push can carry a Fighter past
+   a thin (single-segment) Wall: checked against a lone Wall, a Knockdown Slide does so from about ×3 (a Grade 3 Boot's) and the old ×4 cap let
+   every start within a metre through; a Shove from about ×4. That is so at Grades already shipped, so a cap would not fix it; a swept Slide would.
+5. **`perTierPast` 1 and `upgrades.xp.destroy` [8, 16, 32] are kept.**
+
+Still open: more Relic names would slow Relic Grades (14 names: about 4.7 copies each a solo Run); the pale cycle colours (G13+) are not yet checked
+on a blade in game, as no screenshot was retaken.
 
 ## Decisions
 
