@@ -144,6 +144,19 @@ The user asked for six new drawn rooms built on 2 m paths (`ARM_WIDE`), with hei
 - The rooms are generated from a script that is not committed. Edit them in the Map Editor as any room.
 - Checked: `npm run room-check -- --all` (no errors); `npm run ai-walk -- --seeds 1-12 --floors 1,5,9 --piece room` (0 problems).
 
+## Ten rooms of free Brushes (2026-12-22)
+The user asked for ten more drawn rooms on the free Brushes (`free-brushes.md`), each its own kind of fight. `tools/rooms/free-rooms.mjs` writes them (its comments give the geometry). None is a Duel map yet. How they look: `delver-rooms/ten-free-rooms.jpg`.
+- **cauldrons** (26 × 26, Fight or Empty): four round lava pools of three sizes, open floor between and behind them. Knocking bodies in, from any side.
+- **pinwheel** (26 × 26, Fight or Empty): four lava blades round a dry island. The four bridges run at 45° and miss the centre, so a Fighter comes in at the island's side.
+- **hourglass** (20 × 26): two lava wedges pinch the room to a 5 m neck. Past it a flared Ramp climbs to a 2 m terrace, with lava under the Ramp's sides and the terrace's front. Doors: north 2 m, south at the floor.
+- **fault** (26 × 26): the north-east half stands 2 m over the south-west one along a jagged cliff, a lava crack at its foot. Two Ramps cross where the crack has closed. Doors: north and east 2 m, south and west at the floor.
+- **gauntlet** (20 × 26): two bent 3 m walls hide the centre from the north and south doors, a lava corner behind each. Ambushes.
+- **labyrinth** (26 × 26): two broken rings of curved walls, the inner one's gaps behind the outer one's arcs. The inner north and south arcs are waist high. Sneaking.
+- **rampart** (26 × 26): a 2 m wall walk with parapets and a 6 m gate, facing the south door. The Ramps up are in the yard behind it. Storming, or holding.
+- **crescent** (26 × 26): one curved Ramp, 4 m wide, from the south door round the west to the north door 4 m up. A running fight on an open slope.
+- **terraces** (26 × 26): two round terraces, 2 m and 4 m, step up into the north-east corner; the Ramp to the top turns off the way up. Doors: north and east 2 m, south and west at the floor.
+- **amphitheatre** (26 × 26, Boss-preferred): the Boss on a stage under two curved tiers of seats, 1 m and 2 m up. A grand Ramp in the middle, and a step up to each end of the lower tier. Doors: north, east and west 2 m, south at the floor.
+
 ## Height rooms and Boss rooms (2026-12-07)
 The user asked for seven more drawn rooms on 2 m paths (`ARM_WIDE`) with height as their theme, and for three of them to be preferred for Boss Halls. All seven are Duel maps and may serve as any of the four kinds. The lava rooms have `"island": 5`. Rails stand on some edges and not on others, so the rooms look like ruins. The rooms are written by a script that is not committed (cell grids to JSON). Edit them in the Map Editor as any room.
 - **cascade** (26 × 26, lava): the north door is 6 m up, on the top terrace. Three terraces, each 2 m deep and the full width, step down at 6, 4 and 2 m. The descent zig-zags: a ramp in the top row at the east end, one in the middle row at the west end, and one in the bottom row at the east end, down to the floor. A causeway then crosses the lava lake to the island and the south door. Each ramp lies in the upper of two rows, so a Fighter who falls off its side lands on the terrace below, not in the lava.

@@ -39,7 +39,7 @@ describe('parseRoom (docs/plans/delver.md, Stage 7g)', () => {
     expect(parse(serializeRoom(boss))).toEqual(boss);
     expect(() => parse({ ...base, boss: false })).toThrow(/boss.*true, or left out/);
     expect(() => parse({ ...base, boss: true, kinds: ['Fight', 'Stairs'] })).toThrow(/boss.*Boss kind/);
-    expect(loadTuningData().delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name)).toEqual(['anvil', 'helix', 'judgement', 'nave', 'prow', 'rotunda']);
+    expect(loadTuningData().delver.floor.drawnRooms.filter((r) => r.boss).map((r) => r.name)).toEqual(['amphitheatre', 'anvil', 'helix', 'judgement', 'nave', 'prow', 'rotunda']);
   });
 
   it('reads and writes a lava island (2026-12-07): from ISLAND_HALF, at least ISLAND_STAIRS_HALF when the room may hold the Stairs zone, under LAVA_CENTRE', () => {
@@ -131,8 +131,8 @@ describe('the shipped room files (data/delver/rooms/)', () => {
       const c = checkRoom(serializeRoom(room), t, { walk: false });
       expect(c.issues, room.name).toEqual([]);
     }
-    // Every room's stub builds a navmesh in both frames: about 20 s for the 26 rooms alone on a desktop (the spiral rooms 3 to 5 s each).
-  }, 60_000);
+    // Every room's stub builds a navmesh in both frames: about 30 s for the 36 rooms alone on a desktop (the spiral rooms 3 to 5 s each).
+  }, 120_000);
 
   it('no Ramp has rails: a ramp\'s sides are open, as on the generator\'s (2026-11-26, the user\'s call)', () => {
     for (const room of loadTuningData().delver.floor.drawnRooms) {

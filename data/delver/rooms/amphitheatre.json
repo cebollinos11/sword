@@ -1,0 +1,28 @@
+{
+  "name": "amphitheatre",
+  "half": [13,13],
+  "doorways": {"n":1,"e":1,"s":0,"w":1},
+  "centre": [0,-6],
+  "boss": true,
+  "weight": 4,
+  "brushes": [
+    {"kind":"platform","id":"upper-0","outline":[{"x":10.75,"z":-8.6875},{"x":13,"z":-9.25},{"x":13,"z":-2.5},{"x":10.75,"z":-3.25}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"lower-0","outline":[{"x":6.75,"z":-7.6875},{"x":10.75,"z":-8.6875},{"x":10.75,"z":-3.25},{"x":6.75,"z":-3.75}],"top":1,"material":"stone"},
+    {"kind":"platform","id":"upper-1","outline":[{"x":10.75,"z":-3.25},{"x":13,"z":-2.5},{"x":13,"z":7},{"x":7.75,"z":3.5}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"lower-1","outline":[{"x":6.75,"z":-3.75},{"x":10.75,"z":-3.25},{"x":7.75,"z":3.5},{"x":4.9375,"z":0}],"top":1,"material":"stone"},
+    {"kind":"platform","id":"upper-2","outline":[{"x":7.75,"z":3.5},{"x":13,"z":7},{"x":13,"z":13},{"x":4.75,"z":13},{"x":2.6875,"z":4.75}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"lower-2","outline":[{"x":4.9375,"z":0},{"x":7.75,"z":3.5},{"x":2.6875,"z":4.75},{"x":1.6875,"z":0.75}],"top":1,"material":"stone"},
+    {"kind":"platform","id":"upper-3","outline":[{"x":2.6875,"z":4.75},{"x":4.75,"z":13},{"x":-4.75,"z":13},{"x":-2.6875,"z":4.75}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"upper-4","outline":[{"x":-2.6875,"z":4.75},{"x":-4.75,"z":13},{"x":-13,"z":13},{"x":-13,"z":7},{"x":-7.75,"z":3.5}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"lower-4","outline":[{"x":-1.6875,"z":0.75},{"x":-2.6875,"z":4.75},{"x":-7.75,"z":3.5},{"x":-4.9375,"z":0}],"top":1,"material":"stone"},
+    {"kind":"platform","id":"upper-5","outline":[{"x":-7.75,"z":3.5},{"x":-13,"z":7},{"x":-13,"z":-2.5},{"x":-10.75,"z":-3.25}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"lower-5","outline":[{"x":-4.9375,"z":0},{"x":-7.75,"z":3.5},{"x":-10.75,"z":-3.25},{"x":-6.75,"z":-3.75}],"top":1,"material":"stone"},
+    {"kind":"platform","id":"upper-6","outline":[{"x":-10.75,"z":-3.25},{"x":-13,"z":-2.5},{"x":-13,"z":-9.25},{"x":-10.75,"z":-8.6875}],"top":2,"material":"marble"},
+    {"kind":"platform","id":"lower-6","outline":[{"x":-6.75,"z":-3.75},{"x":-10.75,"z":-3.25},{"x":-10.75,"z":-8.6875},{"x":-6.75,"z":-7.6875}],"top":1,"material":"stone"},
+    {"kind":"ramp","id":"rise-e","lo":1,"hi":2,"left":[{"x":6.25,"z":0.8125},{"x":8.5,"z":1.8125}],"right":[{"x":7.75,"z":-2.5625},{"x":10,"z":-1.5625}],"material":"stone"},
+    {"kind":"ramp","id":"grand","lo":0,"hi":2,"left":[{"x":-1.625,"z":0.5},{"x":-2.6875,"z":4.75}],"right":[{"x":1.625,"z":0.5},{"x":2.6875,"z":4.75}],"material":"marble"},
+    {"kind":"ramp","id":"rise-w","lo":1,"hi":2,"left":[{"x":-7.75,"z":-2.5625},{"x":-10,"z":-1.5625}],"right":[{"x":-6.25,"z":0.8125},{"x":-8.5,"z":1.8125}],"material":"stone"},
+    {"kind":"ramp","id":"step-e","lo":0,"hi":1,"left":[{"x":6.25,"z":-9.6875},{"x":6.75,"z":-7.6875}],"right":[{"x":10,"z":-10.625},{"x":10.75,"z":-8.6875}],"material":"stone"},
+    {"kind":"ramp","id":"step-w","lo":0,"hi":1,"left":[{"x":-10,"z":-10.625},{"x":-10.75,"z":-8.6875}],"right":[{"x":-6.25,"z":-9.6875},{"x":-6.75,"z":-7.6875}],"material":"stone"}
+  ]
+}

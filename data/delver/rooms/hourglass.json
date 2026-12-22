@@ -1,0 +1,16 @@
+{
+  "name": "hourglass",
+  "half": [10,13],
+  "doorways": {"n":1,"s":0},
+  "centre": [0,-9],
+  "island": 5,
+  "weight": 12,
+  "brushes": [
+    {"kind":"hole","id":"pool-e","outline":[{"x":2.5,"z":0},{"x":10,"z":-4},{"x":10,"z":7},{"x":4,"z":7},{"x":2.5,"z":3}],"y":0},
+    {"kind":"hazard","id":"lava-e","outline":[{"x":2.5,"z":0},{"x":10,"z":-4},{"x":10,"z":7},{"x":4,"z":7},{"x":2.5,"z":3}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-w","outline":[{"x":-2.5,"z":3},{"x":-4,"z":7},{"x":-10,"z":7},{"x":-10,"z":-4},{"x":-2.5,"z":0}],"y":0},
+    {"kind":"hazard","id":"lava-w","outline":[{"x":-2.5,"z":3},{"x":-4,"z":7},{"x":-10,"z":7},{"x":-10,"z":-4},{"x":-2.5,"z":0}],"y":-4,"hazard":"lava"},
+    {"kind":"platform","id":"terrace","rect":{"x0":-10,"z0":7,"x1":10,"z1":13},"top":2,"material":"sand"},
+    {"kind":"ramp","id":"climb","lo":0,"hi":2,"left":[{"x":-2.5,"z":3},{"x":-4,"z":7}],"right":[{"x":2.5,"z":3},{"x":4,"z":7}],"material":"sand"}
+  ]
+}

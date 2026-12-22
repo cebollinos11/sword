@@ -1,0 +1,19 @@
+{
+  "name": "pinwheel",
+  "half": [13,13],
+  "doorways": {"n":0,"e":0,"s":0,"w":0},
+  "centre": [0,0],
+  "kinds": ["Fight","Empty"],
+  "island": 3,
+  "weight": 4,
+  "brushes": [
+    {"kind":"hole","id":"pool-n","outline":[{"x":3,"z":4},{"x":5,"z":4},{"x":10,"z":9},{"x":-2,"z":9}],"y":0},
+    {"kind":"hazard","id":"lava-n","outline":[{"x":3,"z":4},{"x":5,"z":4},{"x":10,"z":9},{"x":-2,"z":9}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-e","outline":[{"x":4,"z":-3},{"x":4,"z":-5},{"x":9,"z":-10},{"x":9,"z":2}],"y":0},
+    {"kind":"hazard","id":"lava-e","outline":[{"x":4,"z":-3},{"x":4,"z":-5},{"x":9,"z":-10},{"x":9,"z":2}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-s","outline":[{"x":-3,"z":-4},{"x":-5,"z":-4},{"x":-10,"z":-9},{"x":2,"z":-9}],"y":0},
+    {"kind":"hazard","id":"lava-s","outline":[{"x":-3,"z":-4},{"x":-5,"z":-4},{"x":-10,"z":-9},{"x":2,"z":-9}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-w","outline":[{"x":-4,"z":3},{"x":-4,"z":5},{"x":-9,"z":10},{"x":-9,"z":-2}],"y":0},
+    {"kind":"hazard","id":"lava-w","outline":[{"x":-4,"z":3},{"x":-4,"z":5},{"x":-9,"z":10},{"x":-9,"z":-2}],"y":-4,"hazard":"lava"}
+  ]
+}
