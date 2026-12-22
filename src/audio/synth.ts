@@ -150,6 +150,9 @@ interface RingSpec {
   readonly attack?: number;
 }
 
+/** Seconds a Whirlwind's charge takes to fade when it is cut off. */
+const CHARGE_FADE = 0.08;
+
 export class WebAudioPlayer implements SoundPlayer {
   private ctx: AudioContext | null = null;
   private dry: GainNode | null = null;
@@ -182,6 +185,8 @@ export class WebAudioPlayer implements SoundPlayer {
   /** What each speaker is saying (its level, to fade it out, and when it ends), and when each last cried out in pain. */
   private readonly speaking = new Map<string, { level: GainNode; src: AudioBufferSourceNode; until: number }>();
   private readonly lastPain = new Map<string, number>();
+  /** Each Fighter's Whirlwind charge still sounding, to cut it off (`stopCharge`). */
+  private readonly charges = new Map<number, { level: GainNode; src: AudioBufferSourceNode }>();
   /** The clip each voice line's clip list played last (so it is not played twice running), by the list. */
   private readonly lastLine = new Map<readonly string[], string>();
 
@@ -207,6 +212,16 @@ export class WebAudioPlayer implements SoundPlayer {
     this.stretch = slow ** 0.6;
     this.deepen = slow ** -0.35;
     this.roomBoost = 1 + (slow - 1) * 0.6;
+  }
+
+  stopCharge(fighter: number): void {
+    const charge = this.charges.get(fighter);
+    if (!charge || !this.ctx) return;
+    this.charges.delete(fighter);
+    // A quick fade, not a click.
+    const now = this.ctx.currentTime;
+    charge.level.gain.setTargetAtTime(0, now, CHARGE_FADE / 3);
+    charge.src.stop(now + CHARGE_FADE * 2);
   }
 
   setEars(ears: Ears | null): void {
@@ -517,6 +532,14 @@ export class WebAudioPlayer implements SoundPlayer {
     src.playbackRate.value = rate;
     src.connect(out);
     src.start(ctx.currentTime + s.at * this.stretch);
+    if (cue.sound === 'WhirlwindCharge') {
+      this.stopCharge(cue.fighter);
+      const charge = { level: out, src };
+      this.charges.set(cue.fighter, charge);
+      src.onended = () => {
+        if (this.charges.get(cue.fighter) === charge) this.charges.delete(cue.fighter);
+      };
+    }
     return true;
   }
 

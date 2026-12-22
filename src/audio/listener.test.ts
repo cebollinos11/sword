@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, withWeapon, type TuningData } from '../tuning';
-import { attack, createCrowd, createMatch, hold, IDLE_INTENT, runDuel, stepMatch, type CrowdState, type MatchState, type SimEvent } from '../sim';
+import { attack, createCrowd, createInitialState, createMatch, hold, IDLE_INTENT, runDuel, step, stepMatch, whirlwindTimings, type CrowdState, type MatchState, type SimEvent, type SimState } from '../sim';
 import type { SoundCue } from './cues';
 import { SimAudio } from './listener';
 
@@ -110,3 +110,40 @@ describe('SimAudio', () => {
   });
 });
 
+
+describe('a Whirlwind’s charge', () => {
+  /** Fighter 0 holds the Whirlwind `held` Ticks, then lets go; what was played and cut off, in order. `spoil` may alter a state before it is heard. */
+  const charge = (held: number, spoil: (s: SimState, i: number) => SimState = (s) => s) => {
+    const log: string[] = [];
+    const audio = new SimAudio({ play: (c) => void (c.sound === 'WhirlwindCharge' && log.push('charge')), stopCharge: (f) => void log.push(`stop ${f}`) }, tuning);
+    let s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }], ['Arming Sword']);
+    for (let i = 0; i < held + 40; i++) {
+      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', whirlwind: i < held }], tuning);
+      const heard = spoil(s, i);
+      audio.onTick(i, heard.events, heard);
+    }
+    return { log, audio };
+  };
+  const { armTicks } = whirlwindTimings(tuning);
+
+  it('is cut off once when the hold is let go before it arms', () => {
+    expect(charge(20).log).toEqual(['charge', 'stop 0']);
+  });
+
+  it('rings on when the hold is let go into a Spin', () => {
+    expect(charge(armTicks + 5).log).toEqual(['charge']);
+  });
+
+  it('is cut off when a blow breaks the hold', () => {
+    const idle = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }], ['Arming Sword']).fighters[0]!.action;
+    const broken = (s: SimState, i: number): SimState => (i < 20 ? s : { ...s, events: [], fighters: [{ ...s.fighters[0]!, action: idle }] });
+    expect(charge(40, broken).log).toEqual(['charge', 'stop 0']);
+  });
+
+  it('is cut off by a seek', () => {
+    const { log, audio } = charge(20, (s, i) => (i < 10 ? s : { ...s, events: [], fighters: [{ ...s.fighters[0]!, action: { kind: 'Whirlwind', phase: 'Wind-up', direction: 'Right', ticks: 10, armed: false, turn: 0 } }] }));
+    expect(log).toEqual(['charge']);
+    audio.seek(0);
+    expect(log).toEqual(['charge', 'stop 0']);
+  });
+});

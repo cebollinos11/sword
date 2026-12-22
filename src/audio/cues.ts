@@ -64,7 +64,7 @@ export interface WhirlCue extends Placed {
   readonly charge: number;
 }
 
-/** A Whirlwind's hold began (its Wind-up): the Fighter starts to charge it. It plays out even if the hold is let go before it arms. */
+/** A Whirlwind's hold began (its Wind-up): the Fighter starts to charge it. `SimAudio` cuts it off if the hold ends without a Spin. */
 export interface WhirlwindChargeCue extends Placed {
   readonly sound: 'WhirlwindCharge';
   readonly fighter: number;
