@@ -78,7 +78,7 @@ describe('the vector pass', () => {
     // Stage 5: a drawn room with free Brushes (the showcase rooms) enters it; every other room does not.
     const free = (b: Brush) => isFree(b) || isFreeRamp(b) || ((b.kind === 'rail' || b.kind === 'wall') && b.via !== undefined);
     for (const room of tuning.delver.floor.drawnRooms) expect(vectorNeeded(roomStub(room, 0, tuning.delver.floor.passage, battle.field.size).source.brushes), room.name).toBe(room.brushes.some(free));
-    expect(tuning.delver.floor.drawnRooms.filter((r) => r.brushes.some(free)).map((r) => r.name)).toEqual(['delta', 'helix', 'prow', 'rotunda', 'ruin', 'sunken', 'throne']);
+    expect(tuning.delver.floor.drawnRooms.filter((r) => r.brushes.some(free)).map((r) => r.name)).toEqual(['amphitheatre', 'cauldrons', 'crescent', 'delta', 'fault', 'gauntlet', 'helix', 'hourglass', 'labyrinth', 'pinwheel', 'prow', 'rampart', 'rotunda', 'ruin', 'sunken', 'terraces', 'throne']);
     expect(vectorNeeded(delverFloor(noRooms(tuning), 1, 1).source.brushes)).toBe(false);
     expect(vectorNeeded(blankSource().brushes)).toBe(false);
   });

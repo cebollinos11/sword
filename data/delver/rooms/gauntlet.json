@@ -1,0 +1,14 @@
+{
+  "name": "gauntlet",
+  "half": [10,13],
+  "doorways": {"n":0,"e":0,"s":0,"w":0},
+  "centre": [0,0],
+  "brushes": [
+    {"kind":"wall","id":"baffle-n","a":{"x":-10,"z":5},"b":{"x":2,"z":7},"via":[{"x":-8,"z":5}],"bottom":0,"top":3},
+    {"kind":"wall","id":"baffle-s","a":{"x":10,"z":-5},"b":{"x":-2,"z":-7},"via":[{"x":8,"z":-5}],"bottom":0,"top":3},
+    {"kind":"hole","id":"pool-nw","outline":[{"x":-10,"z":8},{"x":-6,"z":10},{"x":-5,"z":13},{"x":-10,"z":13}],"y":0},
+    {"kind":"hazard","id":"lava-nw","outline":[{"x":-10,"z":8},{"x":-6,"z":10},{"x":-5,"z":13},{"x":-10,"z":13}],"y":-4,"hazard":"lava"},
+    {"kind":"hole","id":"pool-se","outline":[{"x":10,"z":-8},{"x":6,"z":-10},{"x":5,"z":-13},{"x":10,"z":-13}],"y":0},
+    {"kind":"hazard","id":"lava-se","outline":[{"x":10,"z":-8},{"x":6,"z":-10},{"x":5,"z":-13},{"x":10,"z":-13}],"y":-4,"hazard":"lava"}
+  ]
+}

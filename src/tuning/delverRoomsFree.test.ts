@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { framedRoom, framePoint, parseRoom, ROOM_FRAMES, roomFloorAt, serializeRoom, type DrawnRoom } from './delverRooms';
 import { loadTuningData } from './index';
 import { isFree, isFreeRamp, rampSlices, shiftBrush, stripFault, TWISTED_RISE } from '../map/source';
+import { compileDraft } from '../map/compile';
+import { roomStub } from '../map/room';
+import { probeRoutes } from '../mapEditor/navProbe';
 import { roomFeature } from '../sim/delver/geometry';
 import { delverFloor } from '../sim/delver';
 import { lavaShapesOf, onlySetPiece } from '../sim/delver/plan';
@@ -24,6 +27,9 @@ const patched = (name: string, id: string, patch: Record<string, unknown>) => {
   return { ...r, brushes: r.brushes.map((b) => (b.id === id ? Object.fromEntries(Object.entries({ ...b, ...patch }).filter(([, v]) => v !== undefined)) : b)) };
 };
 const area = (p: readonly { x: number; z: number }[]) => p.reduce((s, v, k) => s + v.x * p[(k + 1) % p.length]!.z - p[(k + 1) % p.length]!.x * v.z, 0);
+
+/** The ten rooms of 2026-12-22 (`tools/rooms/free-rooms.mjs`). */
+const SECOND_SET = ['cauldrons', 'pinwheel', 'hourglass', 'fault', 'gauntlet', 'labyrinth', 'rampart', 'crescent', 'terraces', 'amphitheatre'];
 
 describe('free Brushes in drawn rooms (free Brushes, Stage 5)', () => {
   it('parses the showcase rooms, their free Brushes off the even metres, and writes them back', () => {
@@ -49,7 +55,7 @@ describe('free Brushes in drawn rooms (free Brushes, Stage 5)', () => {
 
   // A mirrored free Ramp's twisted slice is split along its other diagonal (its sides swap), so its height there differs, by under half its rise (one tread).
   it('keeps a free Brush whole in all 8 frames: outlines anticlockwise, free Ramps\' slices anticlockwise, the same floor at each turned point', () => {
-    for (const name of ['rotunda', 'throne', 'helix', 'ruin', 'sunken', 'prow']) {
+    for (const name of ['rotunda', 'throne', 'helix', 'ruin', 'sunken', 'prow', ...SECOND_SET]) {
       const room = shipped(name);
       const [hw, hd] = room.half;
       for (const fr of ROOM_FRAMES) {
@@ -135,18 +141,24 @@ describe('free Brushes in drawn rooms (free Brushes, Stage 5)', () => {
     }
   });
 
-  it('stands on generated Floors: each showcase room placed, the Floor judged sound', () => {
-    for (const name of ['rotunda', 'throne']) {
-      const tuning = onlySetPiece(t, 'room', name);
-      let placed = 0;
-      for (const seed of [1, 2, 3])
-        // A Boss-preferred room stands only in a Boss Floor's Boss Hall.
-        for (const floor of shipped(name).boss ? [3, 6] : [2, 5]) {
-          const fl = delverFloor(tuning, seed, floor);
-          expect(fl.judgement.ok, `${name} seed ${seed} Floor ${floor}: ${fl.judgement.reasons.join('; ')}`).toBe(true);
-          placed += fl.plan.halls.filter((h) => h.feature?.kind === 'room' && h.feature.name === name).length;
-        }
-      expect(placed, name).toBeGreaterThan(0);
-    }
+  // A sliver of floor between two pieces' cuts is walked to by Soldiers but not by the navmesh: Check room does not see one, `ai-walk` does (a slow check).
+  it.each(SECOND_SET)('leaves the navmesh no floor it cannot reach and leave: %s', (name) => {
+    const stub = roomStub(shipped(name), 0, f.passage, t.battle.field.size);
+    const draft = compileDraft(stub.source, t.battle);
+    const probe = probeRoutes(draft.arena, t, { label: 'centre', x: stub.centre[0], z: stub.centre[1], y: 0 }, []);
+    expect(probe.reach.flatMap((r, k) => (r === 'unreached' || r === 'stranded' ? [`${draft.arena.walk[k]!.id} ${r}`] : []))).toEqual([]);
+  });
+
+  it.each(['rotunda', 'throne', ...SECOND_SET])('stands on generated Floors: %s placed, the Floor judged sound', (name) => {
+    const tuning = onlySetPiece(t, 'room', name);
+    let placed = 0;
+    for (const seed of [1, 2, 3])
+      // A Boss-preferred room stands only in a Boss Floor's Boss Hall.
+      for (const floor of shipped(name).boss ? [3, 6] : [2, 5]) {
+        const fl = delverFloor(tuning, seed, floor);
+        expect(fl.judgement.ok, `${name} seed ${seed} Floor ${floor}: ${fl.judgement.reasons.join('; ')}`).toBe(true);
+        placed += fl.plan.halls.filter((h) => h.feature?.kind === 'room' && h.feature.name === name).length;
+      }
+    expect(placed, name).toBeGreaterThan(0);
   });
 });
