@@ -2,12 +2,12 @@
  * The forge: what the inventory screen shows over its panel (80% of it) from the press of Combine (or Enchant) to the result (docs/plans/item-grades.md, "Hammer
  * strikes"). The two items fly together, then take three hammer strikes the Player times: a ring closes on the anvil, and a press while it is inside the
  * gold band lands the strike (`judgeStrike`). Every strike must land: the first press off its time loses what was staked. With no press at all the ring
- * closes to nothing and the same strike's ring comes again (`ringGone`). Either way the outcome goes
+ * closes to nothing (`ringGone`) and the round starts over from the first strike: the three must land in one round. Each round is announced first. Either way the outcome goes
  * out once (`onStruck`, the Intent's `combine.missed`), and the Simulation's `ItemCombined` comes back for the reveal: the cracks seal in gold (kintsugi)
  * and the new item bursts out in its Grade's colour, or they split and the items shatter. Only then do the result's sound and float play
  * (`ForgeEffects.forged`). The strikes are judged here, on the Player's own screen and clock, so no latency or Rollback moves them.
  *
- * DOM (for scripts): `.inv-forge` in `.inv-forge-box` over the panel (`.inv-panel.forging`), `.striking` while the Player strikes with `data-strike` the one due (0 to 2),
+ * DOM (for scripts): `.inv-forge` in `.inv-forge-box` over the panel (`.inv-panel.forging`), `.striking` while the Player strikes (and `.readying` while a round is announced) with `data-strike` the one due (0 to 2),
  * `.forge-item` the two items, `.forge-ring-in` the closing ring and `.forge-band` its band, `.forge-cracks`, `.forge-words` its text (`.forge-title` and
  * `.forge-sub`); `.made` or `.lost` on `.inv-forge` once it is revealed.
  */
@@ -19,18 +19,18 @@ import { gradeBadgeEl } from './gradeLook';
 import { itemLabel, type CombineOutcome, type ItemView } from './inventoryView';
 import { itemName } from './loot';
 
-/** A hammer strike: when it is due (ms from the forge's start), how long before that its ring appears, and how hard it is (0 to 1). */
+/** A hammer strike: when it is due (ms from its round's start), how long before that its ring appears, and how hard it is (0 to 1). */
 export interface Strike {
   readonly at: number;
   readonly lead: number;
   readonly power: number;
 }
 
-/** The three strikes, each ring quicker than the last and each appearing only once the strike before it is over. */
+/** A round's three strikes, after the time its announcement takes (`round`): each ring quicker than the last and each appearing only once the strike before it is over. */
 export const STRIKES: readonly Strike[] = [
-  { at: 1400, lead: 900, power: 0.35 },
-  { at: 2300, lead: 650, power: 0.65 },
-  { at: 3050, lead: 500, power: 1 },
+  { at: 2100, lead: 900, power: 0.35 },
+  { at: 3000, lead: 650, power: 0.65 },
+  { at: 3750, lead: 500, power: 1 },
 ];
 
 /** The rest of the forge's beats, in ms. */
@@ -47,13 +47,11 @@ export const FORGE_TIMING = {
   lost: 1400,
 };
 
-/** The pause before a strike's ring comes again, once it closed to nothing with no press. */
-const RING_AGAIN = 350;
 /** A frame longer than this (a hitch, or the page hidden) holds the strikes' clock instead of running past a ring nobody saw. */
 const LONGEST_FRAME = 200;
 
 /**
- * What a press `ms` after the forge's start does to `strike`, with a window of `windowMs` centred on it: null (its ring has not appeared: no press),
+ * What a press `ms` after the round's start does to `strike`, with a window of `windowMs` centred on it: null (its ring has not appeared: no press),
  * `early` or `late` (missed), or `hit`.
  */
 export function judgeStrike(strike: Strike, ms: number, windowMs: number): 'early' | 'hit' | 'late' | null {
@@ -65,9 +63,9 @@ export function judgeStrike(strike: Strike, ms: number, windowMs: number): 'earl
 /** The band's middle radius and the ring's as it appears, in the ring's SVG units. */
 const BAND_RADIUS = 28;
 const RING_RADIUS = 60;
-/** The ring's radius `ms` after the forge's start: closing evenly from `RING_RADIUS` to `BAND_RADIUS` at the strike, and on past it. */
+/** The ring's radius `ms` after the round's start: closing evenly from `RING_RADIUS` to `BAND_RADIUS` at the strike, and on past it. */
 export const ringRadius = (strike: Strike, ms: number): number => Math.max(1, BAND_RADIUS + ((RING_RADIUS - BAND_RADIUS) * (strike.at - ms)) / strike.lead);
-/** When, in ms after the forge's start, `strike`'s ring has closed to nothing: until then a press is too late, after it the ring comes again. */
+/** When, in ms after the round's start, `strike`'s ring has closed to nothing: until then a press is too late, after it the round starts over. */
 export const ringGone = (strike: Strike): number => strike.at + (strike.lead * BAND_RADIUS) / (RING_RADIUS - BAND_RADIUS);
 /** The band's width: every radius the ring has inside the window. */
 export const bandWidth = (strike: Strike, windowMs: number): number => ((RING_RADIUS - BAND_RADIUS) * windowMs) / strike.lead;
@@ -161,6 +159,7 @@ export const FORGE_CSS = `
 .forge-title { font-size: 2.2rem; color: #ffd9a0; }
 .forge-sub { font-size: 1.3rem; color: var(--muted); }
 .inv-forge.striking .forge-sub { color: #ffe2a8; }
+.inv-forge.readying .forge-title { font-size: 2.8rem; color: #ffd56a; animation: forge-title 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .inv-forge.made .forge-title, .inv-forge.lost .forge-title { font-size: 2.8rem; animation: forge-title 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .inv-forge.made .forge-title { color: var(--forge-colour); text-shadow: 0 0 0.5rem var(--forge-colour), var(--px) var(--px) 0 #000; }
 .inv-forge.made .forge-sub { color: #fff; }
@@ -178,7 +177,7 @@ export const FORGE_CSS = `
 @keyframes forge-title { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes forge-jolt { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-0.35rem, 0.15rem); } 35% { transform: translate(0.3rem, -0.15rem); } 55% { transform: translate(-0.2rem, 0.1rem); } 75% { transform: translate(0.1rem, 0); } }
 @media (prefers-reduced-motion: reduce) {
-  .inv-forge.holding .forge-item, .inv-forge.holding .forge-heat, .forge-jolt, .forge-rays { animation: none; }
+  .inv-forge.readying .forge-title, .inv-forge.holding .forge-item, .inv-forge.holding .forge-heat, .forge-jolt, .forge-rays { animation: none; }
 }
 `;
 
@@ -238,7 +237,7 @@ export class ForgeShow {
   /** How much the anvil is scaled up (`fit`): a distance on screen is this many times one drawn in it. */
   private scale = 1;
   private strikingNow = false;
-  /** When the strikes began, on `performance.now`'s clock (an event's `timeStamp` is on it too), and the last frame drawn. */
+  /** When the round began, on `performance.now`'s clock (an event's `timeStamp` is on it too), and the last frame drawn. */
   private started = 0;
   private lastFrame = 0;
   private frame = 0;
@@ -287,7 +286,7 @@ export class ForgeShow {
     this.timingSvg.append(this.band, this.ring);
     this.anvil.append(this.heat, ...this.items, this.cracks, this.flash, this.timingSvg);
     this.title = el('forge-title', outcome.verb === 'Enchant' ? 'Enchanting…' : outcome.verb === 'Raise' ? 'Raising…' : 'Forging…');
-    this.sub = el('forge-sub', 'Click or Space as the ring meets the gold band');
+    this.sub = el('forge-sub');
     const words = el('forge-words');
     words.append(this.title, this.sub);
     this.root.append(this.anvil, words);
@@ -297,10 +296,10 @@ export class ForgeShow {
   start(): void {
     this.fit();
     this.gather();
-    this.started = this.lastFrame = performance.now();
+    this.lastFrame = performance.now();
     this.strikingNow = true;
     this.root.classList.add('striking');
-    this.ready();
+    this.round(`Land ${STRIKES.length} strikes in a row`);
     this.draw();
   }
 
@@ -334,7 +333,7 @@ export class ForgeShow {
   interrupt(): void {
     if (!this.striking) return;
     this.strikingNow = false;
-    this.root.classList.remove('striking');
+    this.root.classList.remove('striking', 'readying');
     this.cold();
   }
 
@@ -358,24 +357,39 @@ export class ForgeShow {
     if (this.result && !this.revealed) this.effects.forged(this.result);
   }
 
+  /** A round of strikes begins, from the first, announced with `why` until its first ring appears: the items as they were, uncracked and cold. */
+  private round(why: string): void {
+    this.due = 0;
+    this.started = performance.now();
+    this.ready();
+    this.root.classList.add('readying');
+    this.title.textContent = 'Get ready!';
+    this.sub.textContent = why;
+    this.root.style.setProperty('--heat', '0');
+    for (const path of this.cracks.querySelectorAll('path')) path.classList.remove('on');
+  }
+
   /** The strike due, named, its band as wide as its window. */
   private ready(): void {
     this.root.dataset.strike = String(this.due);
     this.title.textContent = `Strike ${this.due + 1} of ${STRIKES.length}`;
+    this.sub.textContent = 'Click or Space as the ring meets the gold band';
     this.band.setAttribute('stroke-width', String(bandWidth(STRIKES[this.due]!, this.input.outcome.windowMs)));
   }
 
-  /** Every frame while the Player strikes: the ring where the clock says, or, closed to nothing with no press, the same strike's ring again. */
+  /** Every frame while the Player strikes: the ring where the clock says, or, closed to nothing with no press, a new round. */
   private draw(): void {
     if (!this.striking) return;
     const now = performance.now();
     if (now - this.lastFrame > LONGEST_FRAME) this.started += now - this.lastFrame;
     this.lastFrame = now;
+    if (now - this.started >= ringGone(STRIKES[this.due]!)) this.round(this.due > 0 ? 'You let a ring by: all the strikes again' : `Land ${STRIKES.length} strikes in a row`);
     const strike = STRIKES[this.due]!;
-    let ms = now - this.started;
-    if (ms >= ringGone(strike)) {
-      ms = strike.at - strike.lead - RING_AGAIN;
-      this.started = now - ms;
+    const ms = now - this.started;
+    // The first ring appears: the announcement gives way to the strike.
+    if (ms >= strike.at - strike.lead && this.root.classList.contains('readying')) {
+      this.root.classList.remove('readying');
+      this.ready();
     }
     this.ring.style.visibility = ms < strike.at - strike.lead ? 'hidden' : 'visible';
     this.ring.setAttribute('r', String(ringRadius(strike, ms)));
@@ -394,7 +408,7 @@ export class ForgeShow {
   /** The strikes are over: the outcome goes out, and the result is shown in `pause` ms at the earliest. */
   private struck(missed: boolean, pause: number): void {
     this.strikingNow = false;
-    this.root.classList.remove('striking');
+    this.root.classList.remove('striking', 'readying');
     this.revealAt = performance.now() + pause;
     this.at(pause, () => this.tryReveal());
     this.at(pause + FORGE_TIMING.wait, () => {

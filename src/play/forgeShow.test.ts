@@ -38,7 +38,7 @@ describe('the forge (docs/plans/delver.md, "Enchanting Weapons")', () => {
     expect(STRIKES[0]!.at - STRIKES[0]!.lead).toBeGreaterThanOrEqual(FORGE_TIMING.gather);
     STRIKES.forEach((s, k) => {
       expect(MAX_STRIKE_WINDOW / 2).toBeLessThan(s.lead);
-      // Let by, the ring is still closing past its window (a press then is too late), and gone before it comes again.
+      // Let by, the ring is still closing past its window (a press then is too late), and gone before the round starts over.
       expect(ringGone(s)).toBeGreaterThan(s.at + MAX_STRIKE_WINDOW / 2);
       expect(judgeStrike(s, ringGone(s) - 1, MAX_STRIKE_WINDOW)).toBe('late');
       expect(ringRadius(s, ringGone(s))).toBe(1);

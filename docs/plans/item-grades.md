@@ -319,18 +319,18 @@ on a blade in game, as no screenshot was retaken.
 A combine, an enchant and a socket raise no longer roll to fail: the Player wins or loses them by timing three hammer strikes in the forge.
 
 - **The strikes** (`src/play/forgeShow.ts`, `STRIKES`): once the two items have flown together, a ring closes on the anvil. A click anywhere on the screen,
-  or Space (which is then no Jump), while the ring is inside the gold band lands the strike. Three strikes, due at 1.4, 2.3 and 3.05 s, each ring quicker.
+  or Space (which is then no Jump), while the ring is inside the gold band lands the strike. Three strikes, due 2.1, 3 and 3.75 s into the round, each ring quicker.
   A press before a ring appears is ignored, so a nervous double click costs nothing.
 - **No misses allowed:** the first press too early or too late loses what a failed combine always lost (both Items; for a socket raise the whole Weapon,
-  its Relics and the fodder). With no press at all nothing is lost: the ring closes to nothing (a press until then is too late), and the same ring comes
-  again.
+  its Relics and the fodder). With no press at all nothing is lost: the ring closes to nothing (a press until then is too late), and the round
+  starts over from the first strike, so the three must land in one round. Each round, the first too, is announced ("Get ready!") before its first ring.
 - **Size:** the forge is drawn over the middle 80% of the inventory panel (`.inv-forge-box`).
 - **Difficulty** (`dungeon.loot.grade.strike`, `strikeWindow`): the whole window is `window × shrink ^ (g − 1)` ms, 300 and 0.91: 273 ms for a Grade 2,
   206 at 5, 128 at 10, 60 at 18, 19 at 30, with no lower limit. `g` is the Grade made, or the Weapon's Grade for an enchant (`combineWindow`). The band is
   drawn exactly as wide as the window. The fail curves' keys (`failBase` and the rest) are retired.
 - **The Simulation** draws nothing: the Player's own screen judges each press by its event time, so no latency or Rollback moves a strike, and the Intent
   goes out once, after the strikes, as `combine: { a, b, missed? }`. It trusts the peer, as a co-operative Run may. `PROTOCOL_VERSION` 63.
-- **Leaving:** closing the screen before the first strike lands costs nothing; after it, it is a miss. If the Fighter is hit, or an item moved, while the
+- **Leaving:** closing the screen before the first strike lands costs nothing; after it, in the same round, it is a miss. If the Fighter is hit, or an item moved, while the
   Player strikes (`forgeHolds`), the forge goes cold and nothing is lost: the Run does not pause for it.
 - A frame over 200 ms (a hitch, a hidden page) holds the strikes' clock. Reduced motion drops the flight, sparks, flash and jolt, but keeps the ring.
 - **Balance** is a model, not a measurement: `itemEconomy.measure.test.ts` takes the presses' error as normal with a guessed spread. At 25 / 40 / 60 ms a
