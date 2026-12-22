@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a and 11b done (2026-12-22, the pair's full checks and review included), Stage 11c done (2026-12-22, light checks).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a and 11b done (2026-12-22, the pair's full checks and review included), Stage 11c and 12 done (2026-12-22, light checks).
 
 ## Progress
 Part A, the compiler and editor:
@@ -23,7 +23,7 @@ Part C, free Hall shapes (Level 2):
 - [x] Stage 11a: octagonal Halls from the planner
 - [x] Stage 11b: round Halls
 - [x] Stage 11c: irregular (cavern) Halls
-- [ ] Stage 12: angled Passages
+- [x] Stage 12: angled Passages
 
 ## Context
 **The goal is better Delver Floors**: rooms that look like places rather than boxes, and fights shaped by the room: knocking enemies into lava, sneaking round cover, fighting on slopes and rings. The Delver is the game's main mode. Battle maps get free Brushes too, but nothing in this plan is done for them alone.
@@ -799,6 +799,18 @@ Written 2026-12-22, from the code as it stood. All choices here are decided with
 - **The weight**: `delver.floor.angledPercent`, per tier, the chance an L turns angled: shipped `[25, 45, 65]`. Absent or 0: no pick is made and every Floor is 35's byte for byte (`noAngled`, inside `noFreeHalls`, so every older pin holds). `DELVER_VERSION` 36.
 - **Forcing**: `onlyPassage(tuning, 'angled')` (`angledPercent` 100 and more turns, so that there are Ls to turn); `--passage angled`, the Map Editor's Passages, `delverPassage=angled`, the Feature Run.
 - **Tests** (`angledPassages.test.ts`): off or 0 is byte for byte; planned Passages keep the rules; the judge refuses broken ones; compiled; reveal, drops, revives, sconces, clutter, maps in every state of a small Floor; real Warbands and Fighters walk each way through every angled Passage; pins. A case in `warbandSoak`.
+
+### Result (2026-12-22)
+- **Landed**: `planner/angles.ts`, `PassagePiece.outline` and `line`, the source, the judge's `angled` rule, the Reveal, revives, drops, sconces, clutter, both maps and their slanted doorway stubs, the Floor's description, `angledPercent`, `--passage angled` (`ai-walk`, `camera-check`), the Map Editor's Passages, `delverPassage=angled`, the Feature Run. `DELVER_VERSION` 36.
+- **Short of the spec**: a round Hall's diagonal side takes no doorway (decided without the user; the reason is in the Design). And the diagonal end-to-end form is rare: as shipped none in 60 Floors (seeds 1 to 20, Floors 1, 5 and 9) or 1000 (seeds 1 to 200, Floors 2, 5, 6, 8 and 9); forced with octagons, 3 in those 1000. Of 248 Ls on 60 such Floors, 221 did not have an octagon at both ends, 19 had too short a slanted side, 6 sloped, 1 was out of line, and 1 took the form. It is built, judged and walked; the bent form is what a player meets.
+- **Changed while building**: a bent Passage's diagonal piece carries sconces (it is marked a corner, but may be 20 m long). The Reveal, revives and drops ask angled pieces before Halls, since a diagonal's floor runs through the cut corner of an octagon's rect. A slanted stub's walls are solid for their first half, then dashed: dithered, one of them vanished from the Floor Map.
+- **How often** (seeds 1 to 20, Floors 1, 5 and 9, first plans): shipped, 35 of 60 Floors hold one (67 bent of 754 Passages); forced, 59 of 60 (219 bent, no square L left).
+- **Judge refusals**: none by the new rule in 300 plans (those 60, shipped and forced with each Hall shape). First layouts refused were for lava or levels: shipped 5/1, 7/1, 8/1; forced 2/5, 5/1, 8/1, 12/1.
+- **Checks**: typecheck clean; `npm test` 4841 passed, 17 skipped, none failed. `ai-walk` and `camera-check`, seeds 1 to 5, Floors 1, 5 and 9, forced, shipped and `--passage rect`: 15 Floors each, 0 problems (272, 293 and 293 legs arrived); 0 clips in 283,872, 286,896 and 295,296 views.
+- **`warbandSoak`**, only its angled case: 42 bent and 2 diagonal Passages, 88 walks, 0 stuck. Its first run had one "stuck", from a target in a lava Hall's lava that the square L failed too; the walk now ends 1.5 m out of the doorway, not 2 m.
+- **Build time** (90 Floors, seeds 1 to 30, Floors 1, 5 and 9, one process, nothing else running; mean / median / max ms): off 606 / 421 / 1811; shipped 612 / 431 / 1585; forced 670 / 488 / 1878.
+- **Seen in the browser**: the Map Editor's top view (seed 2 Floor 9 forced; seed 83 Floor 8 octagons and forced, with a diagonal), the Floor Map and minimap whole and with stubs, and from inside, both forms and their doorways (the map's model and sconces with plain lights). Not seen: the game itself, a Feature Run, or the 3D view of the editor.
+- **Not run**: `npm run test:slow` whole, the generator soak and its navmesh budget, the 60-Floor walks, `/code-review`: the full checks' part, with Stage 11c.
 
 ## Risks
 - **Sharp corners let bodies through Walls.** Stage 0 measures it. The fallback is the compiler rule (no corner under 90°), which no Delver shape needs: a round Hall's corners are obtuse.
