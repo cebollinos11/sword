@@ -611,7 +611,7 @@ Done 2026-12-22, as designed but for the three changes below. No existing source
 - **The seam shade** up an inner corner is still drawn only where two Walls meet square; the 16-sided room and the octagon look right without it.
 - **Test map** (`freeEnclosures.testdata.ts`): as designed. It passes the checks (but for its 1 m lava pool's own "deadly" drop, as any), the navmesh probe, Walk the AI to every room and from the round room through both Passages, and the camera check along that way (no clip deeper than 0.1 m). `freeEnclosures.test.ts`: 20 tests; a rect given as four corners stands and draws the rect's own Walls.
 - **Checked in the browser**: rooms drawn with the Circle and Octagon tools, a slanted doorway from the menu, a quarter turn and undo, a move from the panel with its doorways kept, the test map opened from a file; no console errors.
-- **Light checks**: running at the time of this commit; the numbers follow.
+- **Light checks**: `npm run typecheck` clean; `npm test` 4715 passed; `ai-walk` on seeds 1 to 5, Floors 1, 5 and 9: 15 Floors, 293 legs arrived, 0 problems; `camera-check` on the same: no clip. (No generated Floor holds such a Hall yet, so these show nothing broke.)
 - **For later**: a `roomCorners` radius is to the flats and uses trig, for the editor only: Stage 11b's planner takes its corners from `geometry.ts`'s table. A 16-sided room's flats are short (the Design's numbers). The full checks (`test:slow`, 20 seeds, `/code-review`) come after Stage 10.
 
 ### Stage 10: the Floor Map and minimap draw outlines
