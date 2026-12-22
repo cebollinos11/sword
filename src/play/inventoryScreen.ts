@@ -14,7 +14,7 @@
  * The Combine slot: `.inv-combine`, its two `.inv-cslot` (`data-combine` 0 and 1, `.filled` when an item is put there), `.inv-combine-go` the button, which
  * starts the forge, and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
  * own slot (marked `.staged`); a click on a filled Combine slot empties it. With both filled and the Simulation willing, the box is `.armed`.
- * Pressing the button starts the forge in the box (`ForgeShow`, `.inv-combine.forging`): three hammer strikes to time with a click or Space, after which
+ * Pressing the button starts the forge over the panel (`ForgeShow`, `.inv-forge-box`): three hammer strikes to time with a click or Space, after which
  * the slots go to `onCombine` with whether one was missed. The inventory is not drawn again until the forge has revealed the result; the made item's slot is then `.fresh` for a moment.
  */
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
@@ -189,6 +189,8 @@ export class InventoryScreen {
   private readonly screen = el('div', 'inv-screen');
   private readonly panel = el('div', 'inv-panel');
   private readonly tip = el('div', 'inv-tip');
+  /** Holds the forge, over the panel, while there is one. */
+  private readonly forgeBox = el('div', 'inv-forge-box');
   private shown = '';
   private isOpen = false;
   private tabShown: InventoryTab = 'items';
@@ -707,7 +709,7 @@ export class InventoryScreen {
   }
 
   /**
-   * The Combine button, when the Simulation would act on the two Combine slots now: both are emptied, and the forge started in the box, which holds the
+   * The Combine button, when the Simulation would act on the two Combine slots now: both are emptied, and the forge started over the panel, which holds the
    * inventory as it is until it has shown the result. Once its strikes are over it hands the two slots to `onCombine`.
    */
   private combine(): void {
@@ -728,9 +730,17 @@ export class InventoryScreen {
     this.forge = forge;
     this.forging = { combine: { a, b }, outcome };
     box.classList.remove('armed');
-    box.classList.add('forging');
-    box.replaceChildren(forge.root);
     this.panel.classList.add('forging');
+    // Over the middle 80% of the panel, as shares of the screen so it follows a resize.
+    const [on, over] = [this.screen.getBoundingClientRect(), this.panel.getBoundingClientRect()];
+    const share = (px: number, of: number): string => `${(100 * px) / of}%`;
+    this.forgeBox.style.left = share(over.left - on.left + over.width * 0.1, on.width);
+    this.forgeBox.style.top = share(over.top - on.top + over.height * 0.1, on.height);
+    this.forgeBox.style.width = share(over.width * 0.8, on.width);
+    this.forgeBox.style.height = share(over.height * 0.8, on.height);
+    this.forgeBox.classList.remove('forge-jolt');
+    this.forgeBox.replaceChildren(forge.root);
+    this.screen.append(this.forgeBox);
     forge.start();
   }
 
@@ -757,6 +767,7 @@ export class InventoryScreen {
     if (this.forge !== forge) return;
     this.forge = this.forging = null;
     this.panel.classList.remove('forging');
+    this.forgeBox.remove();
     if (end.kind === 'made') this.fresh = { key: refKey(end.outcome.to), colour: end.colour };
     this.shown = '';
   }
@@ -765,7 +776,8 @@ export class InventoryScreen {
   private stopForge(): void {
     this.forge?.stop();
     this.forge = this.forging = null;
-    this.panel.classList.remove('forging', 'forge-jolt');
+    this.panel.classList.remove('forging');
+    this.forgeBox.remove();
   }
 
   /** End a press or drag: the ghost gone, the slots as they were. */

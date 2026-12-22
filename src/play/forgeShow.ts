@@ -1,12 +1,13 @@
 /**
- * The forge: what the inventory screen's Combine box shows from the press of Combine (or Enchant) to the result (docs/plans/item-grades.md, "Hammer
+ * The forge: what the inventory screen shows over its panel (80% of it) from the press of Combine (or Enchant) to the result (docs/plans/item-grades.md, "Hammer
  * strikes"). The two items fly together, then take three hammer strikes the Player times: a ring closes on the anvil, and a press while it is inside the
- * gold band lands the strike (`judgeStrike`). Every strike must land; the first miss, or a ring let by, loses what was staked. Either way the outcome goes
+ * gold band lands the strike (`judgeStrike`). Every strike must land: the first press off its time loses what was staked. With no press at all the ring
+ * closes to nothing and the same strike's ring comes again (`ringGone`). Either way the outcome goes
  * out once (`onStruck`, the Intent's `combine.missed`), and the Simulation's `ItemCombined` comes back for the reveal: the cracks seal in gold (kintsugi)
  * and the new item bursts out in its Grade's colour, or they split and the items shatter. Only then do the result's sound and float play
  * (`ForgeEffects.forged`). The strikes are judged here, on the Player's own screen and clock, so no latency or Rollback moves them.
  *
- * DOM (for scripts): `.inv-forge` in the Combine box (`.inv-combine.forging`), `.striking` while the Player strikes with `data-strike` the one due (0 to 2),
+ * DOM (for scripts): `.inv-forge` in `.inv-forge-box` over the panel (`.inv-panel.forging`), `.striking` while the Player strikes with `data-strike` the one due (0 to 2),
  * `.forge-item` the two items, `.forge-ring-in` the closing ring and `.forge-band` its band, `.forge-cracks`, `.forge-words` its text (`.forge-title` and
  * `.forge-sub`); `.made` or `.lost` on `.inv-forge` once it is revealed.
  */
@@ -46,8 +47,8 @@ export const FORGE_TIMING = {
   lost: 1400,
 };
 
-/** How long past a strike's window it waits for a press the browser has yet to hand over, before calling it missed. */
-const PRESS_GRACE = 50;
+/** The pause before a strike's ring comes again, once it closed to nothing with no press. */
+const RING_AGAIN = 350;
 /** A frame longer than this (a hitch, or the page hidden) holds the strikes' clock instead of running past a ring nobody saw. */
 const LONGEST_FRAME = 200;
 
@@ -66,6 +67,8 @@ const BAND_RADIUS = 28;
 const RING_RADIUS = 60;
 /** The ring's radius `ms` after the forge's start: closing evenly from `RING_RADIUS` to `BAND_RADIUS` at the strike, and on past it. */
 export const ringRadius = (strike: Strike, ms: number): number => Math.max(1, BAND_RADIUS + ((RING_RADIUS - BAND_RADIUS) * (strike.at - ms)) / strike.lead);
+/** When, in ms after the forge's start, `strike`'s ring has closed to nothing: until then a press is too late, after it the ring comes again. */
+export const ringGone = (strike: Strike): number => strike.at + (strike.lead * BAND_RADIUS) / (RING_RADIUS - BAND_RADIUS);
 /** The band's width: every radius the ring has inside the window. */
 export const bandWidth = (strike: Strike, windowMs: number): number => ((RING_RADIUS - BAND_RADIUS) * windowMs) / strike.lead;
 
@@ -113,9 +116,11 @@ const SHARDS: readonly string[] = [
 ];
 
 export const FORGE_CSS = `
-.inv-combine.forging { position: relative; border-style: solid; border-color: #6a4a20; background: #120c08; }
-.inv-forge { position: relative; flex: 1; height: 7.4rem; display: flex; align-items: center; --heat: 0; --forge-colour: ${HEAT_COLOUR}; }
-.forge-anvil { position: absolute; left: 0; top: 0; bottom: 0; width: 8.4rem; }
+.inv-forge-box { position: absolute; box-sizing: border-box; overflow: hidden; z-index: 2; color: #fff; background: #120c08; border: calc(var(--px) * 2) solid #6a4a20;
+  box-shadow: 0 0 0 calc(var(--px) * 2) #000; font: 1.3rem/1.15 var(--font-body); user-select: none; }
+.inv-forge { position: relative; width: 100%; height: 100%; --heat: 0; --forge-colour: ${HEAT_COLOUR}; }
+/* A point the forge is drawn round, at its own small size, scaled up to fill the box. */
+.forge-anvil { position: absolute; left: 50%; top: 42%; width: 0; height: 0; transform: scale(var(--forge-scale, 1)); }
 .forge-timing { position: absolute; left: 50%; top: 50%; width: 7.2rem; height: 7.2rem; margin: -3.6rem 0 0 -3.6rem; overflow: visible; pointer-events: none; z-index: 1; }
 .inv-forge:not(.striking) .forge-timing:not(.off) { display: none; }
 .forge-timing circle { fill: none; }
@@ -152,18 +157,18 @@ export const FORGE_CSS = `
 .forge-shard .inv-icon { width: 100%; height: 100%; }
 .forge-smoke { position: absolute; left: 50%; top: 50%; width: 1.6rem; height: 1.6rem; margin: -0.8rem 0 0 -0.8rem; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, #8a8496 0%, transparent 70%); }
-.forge-words { position: relative; margin-left: 8.8rem; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
-.forge-title { font-size: 1.4rem; color: #ffd9a0; }
-.forge-sub { font-size: 0.95rem; color: var(--muted); }
+.forge-words { position: absolute; left: 1rem; right: 1rem; top: 84%; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; text-align: center; transform: translateY(-30%); }
+.forge-title { font-size: 2.2rem; color: #ffd9a0; }
+.forge-sub { font-size: 1.3rem; color: var(--muted); }
 .inv-forge.striking .forge-sub { color: #ffe2a8; }
-.inv-forge.made .forge-title, .inv-forge.lost .forge-title { font-size: 1.9rem; animation: forge-title 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.inv-forge.made .forge-title, .inv-forge.lost .forge-title { font-size: 2.8rem; animation: forge-title 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .inv-forge.made .forge-title { color: var(--forge-colour); text-shadow: 0 0 0.5rem var(--forge-colour), var(--px) var(--px) 0 #000; }
 .inv-forge.made .forge-sub { color: #fff; }
 .inv-forge.lost .forge-title { color: #b0a8c0; }
 .inv-panel.forging .inv-slot, .inv-panel.forging .inv-bin, .inv-panel.forging .inv-sheet, .inv-panel.forging .inv-section, .inv-panel.forging .inv-help, .inv-panel.forging .inv-tabs {
   opacity: 0.4; transition: opacity 300ms; }
-.inv-panel.forging .inv-slot.staged { opacity: 0.15; }
-.inv-panel.forge-jolt { animation: forge-jolt 380ms ease-out; }
+.inv-panel.forging .inv-slot.staged, .inv-panel.forging .inv-combine { opacity: 0.15; }
+.forge-jolt { animation: forge-jolt 380ms ease-out; }
 @keyframes forge-flash { from { opacity: 0.85; } to { opacity: 0; } }
 @keyframes forge-breathe { from { opacity: calc(var(--heat) * 0.5); } to { opacity: calc(var(--heat) * 0.95); } }
 @keyframes forge-tremble { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(0.06rem, -0.05rem); } 50% { transform: translate(-0.05rem, 0.06rem); } 75% { transform: translate(0.05rem, 0.05rem); } }
@@ -173,7 +178,7 @@ export const FORGE_CSS = `
 @keyframes forge-title { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes forge-jolt { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-0.35rem, 0.15rem); } 35% { transform: translate(0.3rem, -0.15rem); } 55% { transform: translate(-0.2rem, 0.1rem); } 75% { transform: translate(0.1rem, 0); } }
 @media (prefers-reduced-motion: reduce) {
-  .inv-forge.holding .forge-item, .inv-forge.holding .forge-heat, .inv-panel.forge-jolt, .forge-rays { animation: none; }
+  .inv-forge.holding .forge-item, .inv-forge.holding .forge-heat, .forge-jolt, .forge-rays { animation: none; }
 }
 `;
 
@@ -230,6 +235,8 @@ export class ForgeShow {
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
   /** The strike due (an index into `STRIKES`), while the Player strikes. */
   private due = 0;
+  /** How much the anvil is scaled up (`fit`): a distance on screen is this many times one drawn in it. */
+  private scale = 1;
   private strikingNow = false;
   /** When the strikes began, on `performance.now`'s clock (an event's `timeStamp` is on it too), and the last frame drawn. */
   private started = 0;
@@ -288,6 +295,7 @@ export class ForgeShow {
 
   /** Starts the show, once `root` is in the page (the items fly from where their Combine slots were). */
   start(): void {
+    this.fit();
     this.gather();
     this.started = this.lastFrame = performance.now();
     this.strikingNow = true;
@@ -357,15 +365,18 @@ export class ForgeShow {
     this.band.setAttribute('stroke-width', String(bandWidth(STRIKES[this.due]!, this.input.outcome.windowMs)));
   }
 
-  /** Every frame while the Player strikes: the ring where the clock says, or the strike missed once its window is well past. */
+  /** Every frame while the Player strikes: the ring where the clock says, or, closed to nothing with no press, the same strike's ring again. */
   private draw(): void {
     if (!this.striking) return;
     const now = performance.now();
     if (now - this.lastFrame > LONGEST_FRAME) this.started += now - this.lastFrame;
     this.lastFrame = now;
     const strike = STRIKES[this.due]!;
-    const ms = now - this.started;
-    if (ms > strike.at + this.input.outcome.windowMs / 2 + PRESS_GRACE) return this.miss('late');
+    let ms = now - this.started;
+    if (ms >= ringGone(strike)) {
+      ms = strike.at - strike.lead - RING_AGAIN;
+      this.started = now - ms;
+    }
     this.ring.style.visibility = ms < strike.at - strike.lead ? 'hidden' : 'visible';
     this.ring.setAttribute('r', String(ringRadius(strike, ms)));
     this.frame = requestAnimationFrame(() => this.draw());
@@ -404,6 +415,14 @@ export class ForgeShow {
     this.timers.length = 0;
   }
 
+  /** The forge scaled up to fill its box: a ring as it appears takes most of the room above the words. */
+  private fit(): void {
+    const { width, height } = this.root.getBoundingClientRect();
+    const ring = 7.6 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    this.scale = Math.max(0.5, Math.min(width, height * 0.8) / ring);
+    this.root.style.setProperty('--forge-scale', String(this.scale));
+  }
+
   /** The two items fly from their Combine slots to the anvil, side by side and overlapping. */
   private gather(): void {
     const centre = this.anvil.getBoundingClientRect();
@@ -415,8 +434,8 @@ export class ForgeShow {
       item.style.transform = rest;
       const from = this.input.from[k];
       if (!from || this.input.reducedMotion) return;
-      const dx = from.left + from.width / 2 - cx;
-      const dy = from.top + from.height / 2 - cy;
+      const dx = (from.left + from.width / 2 - cx) / this.scale;
+      const dy = (from.top + from.height / 2 - cy) / this.scale;
       animate(item, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 10}px) rotate(${side * -10}deg)`, offset: 0.6 }, { transform: rest }], {
         duration: FORGE_TIMING.gather,
         easing: 'cubic-bezier(0.5, 0, 0.75, 0)',
@@ -540,10 +559,10 @@ export class ForgeShow {
     this.at(900, () => this.end({ kind: 'cold' }));
   }
 
-  /** The whole panel jolted (an item of the top Grade made, or both lost). */
+  /** The whole forge jolted (an item of the top Grade made, or both lost). */
   private jolt(): void {
-    const panel = this.root.closest<HTMLElement>('.inv-panel');
-    if (panel && !this.input.reducedMotion) replay(panel, 'forge-jolt');
+    const box = this.root.parentElement;
+    if (box && !this.input.reducedMotion) replay(box, 'forge-jolt');
   }
 
   /** `n` sparks flying out of the anvil in `colour`, up to `reach` rem away. */

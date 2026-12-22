@@ -321,8 +321,10 @@ A combine, an enchant and a socket raise no longer roll to fail: the Player wins
 - **The strikes** (`src/play/forgeShow.ts`, `STRIKES`): once the two items have flown together, a ring closes on the anvil. A click anywhere on the screen,
   or Space (which is then no Jump), while the ring is inside the gold band lands the strike. Three strikes, due at 1.4, 2.3 and 3.05 s, each ring quicker.
   A press before a ring appears is ignored, so a nervous double click costs nothing.
-- **No misses allowed:** the first strike early, late or let by loses what a failed combine always lost (both Items; for a socket raise the whole Weapon,
-  its Relics and the fodder).
+- **No misses allowed:** the first press too early or too late loses what a failed combine always lost (both Items; for a socket raise the whole Weapon,
+  its Relics and the fodder). With no press at all nothing is lost: the ring closes to nothing (a press until then is too late), and the same ring comes
+  again.
+- **Size:** the forge is drawn over the middle 80% of the inventory panel (`.inv-forge-box`).
 - **Difficulty** (`dungeon.loot.grade.strike`, `strikeWindow`): the whole window is `window × shrink ^ (g − 1)` ms, 300 and 0.91: 273 ms for a Grade 2,
   206 at 5, 128 at 10, 60 at 18, 19 at 30, with no lower limit. `g` is the Grade made, or the Weapon's Grade for an enchant (`combineWindow`). The band is
   drawn exactly as wide as the window. The fail curves' keys (`failBase` and the rest) are retired.

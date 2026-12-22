@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemCombinedEvent } from '../sim';
 import { MAX_STRIKE_WINDOW } from '../tuning';
-import { bandWidth, FORGE_TIMING, forgeColour, forgeWords, judgeStrike, ringRadius, STRIKES } from './forgeShow';
+import { bandWidth, FORGE_TIMING, forgeColour, forgeWords, judgeStrike, ringGone, ringRadius, STRIKES } from './forgeShow';
 
 const at = { x: 0, y: 0, z: 0 };
 const combined = (result: ItemCombinedEvent['result'], enchant?: ItemCombinedEvent['enchant']): ItemCombinedEvent => ({
@@ -38,6 +38,10 @@ describe('the forge (docs/plans/delver.md, "Enchanting Weapons")', () => {
     expect(STRIKES[0]!.at - STRIKES[0]!.lead).toBeGreaterThanOrEqual(FORGE_TIMING.gather);
     STRIKES.forEach((s, k) => {
       expect(MAX_STRIKE_WINDOW / 2).toBeLessThan(s.lead);
+      // Let by, the ring is still closing past its window (a press then is too late), and gone before it comes again.
+      expect(ringGone(s)).toBeGreaterThan(s.at + MAX_STRIKE_WINDOW / 2);
+      expect(judgeStrike(s, ringGone(s) - 1, MAX_STRIKE_WINDOW)).toBe('late');
+      expect(ringRadius(s, ringGone(s))).toBe(1);
       const last = STRIKES[k - 1];
       if (!last) return;
       expect(s.power).toBeGreaterThan(last.power);
