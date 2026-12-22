@@ -3,10 +3,10 @@
  * (docs/plans/free-brushes.md): the pillars' shape (square, octagon or diamond), or cover pieces in their place; and Stage 11a: octagonal Halls.
  */
 import type { GroundPoint, Rect } from '../../../map/source';
-import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, WALL_GAP } from '../dims';
-import { apartBy, ev, flatOf, insetBy, keepsOff, octagonOutline, type Pt } from '../geometry';
+import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, DECK_MIN, GALLERY_DEPTH, GALLERY_RAMP, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, ROUND_MIN_PART, ROUND_PART, WALL_GAP } from '../dims';
+import { anticlockwise, apartBy, ev, flatOf, insetBy, keepsOff, octagonOutline, roundHallOutline, roundQuarter, ROUND_NUDGE, type Pt } from '../geometry';
 import { SIDES } from '../lattice';
-import type { DelverCover, HallShape, PillarLayout, PillarShape } from '../plan';
+import type { DelverCover, DelverGallery, FreeHallShape, HallShape, PillarLayout, PillarShape } from '../plan';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
 
@@ -16,6 +16,9 @@ import { SALT } from './salt';
  *
  * Free Brushes, Stage 11a: with a weight for it on this tier, a Hall may be an octagon instead: no solids, its Enclosure the rect with its corners cut (`cutCorners`). Its one
  * shape is picked with the others', but a Hall with a dais or with lava (not a Lava Bridge's) may take it too. A Hall where it does not fit stays a rect.
+ *
+ * Free Brushes, Stage 11b: and, with a weight of its own, a round Hall: the corners rounded in three sides each, 16 in all (`roundCorners`), held as the octagon is.
+ * A ring gallery's Hall may be round too, its Decks cut again along the round wall (`roundRing`).
  */
 export function shapeHalls(b: FloorBuilder): void {
   const { t, tier, halls, galleryOf, featureOf, lavaOf, cageOf, half, pick, byWeight, hy } = b;
@@ -44,33 +47,91 @@ export function shapeHalls(b: FloorBuilder): void {
   const evenUp = (v: number): number => 2 * Math.ceil(v / 2);
   // Free Brushes, Stage 11a: the octagon's weight on this tier; at 0 it is no choice, and the pick is the other four's.
   const octagon = t.shapes.weights.octagon ? ofTier(t.shapes.weights.octagon) : 0;
-  const kinds: HallShape[] = ['L', 'T', 'cross', 'ring', ...(octagon > 0 ? (['octagon'] as const) : [])];
-  const kindWeights = [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring, ...(octagon > 0 ? [octagon] : [])];
+  // Free Brushes, Stage 11b: and the round Hall's, the same way.
+  const round = t.shapes.weights.round ? ofTier(t.shapes.weights.round) : 0;
+  const free: readonly (readonly [FreeHallShape, number])[] = [['octagon', octagon], ['round', round]];
+  const kinds: HallShape[] = ['L', 'T', 'cross', 'ring', ...free.filter(([, v]) => v > 0).map(([k]) => k)];
+  const kindWeights = [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring, ...free.map(([, v]) => v).filter((v) => v > 0)];
   /** The shape Hall `h` is rolled for, or null for none. */
   const wanted = (h: number): HallShape | null => (pick(h, SALT.shape, 100) < t.shapes.percent ? kinds[byWeight(h, SALT.shapeKind, kindWeights)]! : null);
   /**
-   * Hall `h` as an octagon round the boxes it holds: its rect with every corner cut by one odd length, the longest that fits or 2 m less (a pick), or undefined when not even
-   * `OCTAGON_CUT_MIN` fits. A cut fits when it is at most `OCTAGON_PART` of the shorter half, leaves on each side a flat as wide as a doorway and `DOOR_SIDE` each side of it, round
-   * every doorway there, keeps the Hall's centre `LAVA_CENTRE` from every side and each box `OUTLINE_KEEP` from each slanted one.
+   * Whether outline `o` holds Hall `h` and the boxes in it: on each side of it a flat as wide as a doorway and `DOOR_SIDE` each side of it, round every doorway there, the Hall's
+   * centre `LAVA_CENTRE` from every side and each box `OUTLINE_KEEP` from each slanted one.
+   */
+  const fits = (h: number, o: readonly GroundPoint[], boxes: readonly Rect[]): boolean => {
+    const hall = halls[h]!;
+    return (
+      SIDES.every((side, d) => {
+        const [lo, hi] = flatOf(o, side)!;
+        return hi - lo >= 2 * (half + DOOR_SIDE) && hall.slots.every((sl) => sl.p === -1 || sl.d !== d || (sl.line - half - DOOR_SIDE >= lo && sl.line + half + DOOR_SIDE <= hi));
+      }) && insetBy(o, hall.cx, hall.cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP))
+    );
+  };
+  /** Half of Hall `h`'s shorter side. */
+  const shortHalf = (h: number): number => Math.min(halls[h]!.rect.x1 - halls[h]!.rect.x0, halls[h]!.rect.z1 - halls[h]!.rect.z0) / 2;
+  /**
+   * Hall `h` as an octagon round the boxes it holds: its rect with every corner cut by one odd length, the longest that fits (`fits`; at most `OCTAGON_PART` of the shorter
+   * half) or 2 m less (a pick), or undefined when not even `OCTAGON_CUT_MIN` fits.
    */
   const cutCorners = (h: number, boxes: readonly Rect[]): GroundPoint[] | undefined => {
-    const hall = halls[h]!;
-    const r = hall.rect;
-    const short = Math.min(r.x1 - r.x0, r.z1 - r.z0) / 2;
-    const fits = (cut: number): boolean => {
-      const o = octagonOutline(r, cut);
-      return (
-        SIDES.every((side, d) => {
-          const [lo, hi] = flatOf(o, side)!;
-          return hi - lo >= 2 * (half + DOOR_SIDE) && hall.slots.every((sl) => sl.p === -1 || sl.d !== d || (sl.line - half - DOOR_SIDE >= lo && sl.line + half + DOOR_SIDE <= hi));
-        }) && insetBy(o, hall.cx, hall.cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP))
-      );
-    };
-    let cut = oddDown(OCTAGON_PART * short);
-    while (cut >= OCTAGON_CUT_MIN && !fits(cut)) cut -= 2;
+    const r = halls[h]!.rect;
+    const ok = (cut: number): boolean => fits(h, octagonOutline(r, cut), boxes);
+    let cut = oddDown(OCTAGON_PART * shortHalf(h));
+    while (cut >= OCTAGON_CUT_MIN && !ok(cut)) cut -= 2;
     if (cut < OCTAGON_CUT_MIN) return undefined;
     if (cut - 2 >= OCTAGON_CUT_MIN && pick(h, SALT.octagonCut, 2) === 1) cut -= 2;
     return octagonOutline(r, cut);
+  };
+  /**
+   * Free Brushes, Stage 11b: Hall `h` as a round Hall round the boxes it holds: of `ROUND_NUDGE`'s radii from `ROUND_MIN_PART` to `ROUND_PART` of the shorter half, the longest
+   * that fits (`fits`) or the one before it (a pick), or undefined when none fits.
+   */
+  const roundCorners = (h: number, boxes: readonly Rect[], also: (radius: number) => boolean = () => true): { corners: GroundPoint[]; radius: number } | undefined => {
+    const [r, short] = [halls[h]!.rect, shortHalf(h)];
+    const radii = [...ROUND_NUDGE.keys()].filter((rad) => rad >= ROUND_MIN_PART * short && rad <= ROUND_PART * short && fits(h, roundHallOutline(r, rad), boxes) && also(rad));
+    if (radii.length === 0) return undefined;
+    const radius = radii[radii.length - (radii.length > 1 && pick(h, SALT.roundRadius, 2) === 1 ? 2 : 1)]!;
+    return { corners: roundHallOutline(r, radius), radius };
+  };
+  /** Hall `h` with the free shape `want` round its boxes, or undefined when it does not fit. */
+  const freeOutline = (want: HallShape | null, h: number, boxes: readonly Rect[]): GroundPoint[] | undefined =>
+    want === 'octagon' ? cutCorners(h, boxes) : want === 'round' ? roundCorners(h, boxes)?.corners : undefined;
+  /**
+   * Free Brushes, Stage 11b: Hall `h`, whose gallery `g` is a ring, as a round Hall of radius `radius`, its gallery cut again along the round wall: every Deck stands along its
+   * wall's flat, the first wall's Ramp and the floor before it moved in to the flat's end, and each corner the Decks turn is Deck out to the wall (`rim`, fanned from the Decks'
+   * inner corner to the round side). The ring's own fills stay. Null when the first Deck would be under `DECK_MIN` or miss a doorway of its wall.
+   */
+  const roundRing = (h: number, g: DelverGallery, radius: number): DelverGallery | null => {
+    const hall = halls[h]!;
+    const r = hall.rect;
+    const walls = [g.side, ...g.wrap!.walls].map((s) => SIDES.indexOf(s));
+    /** The strip `GALLERY_DEPTH` in from wall `d`, from `a` to `z` along it. */
+    const strip = (d: number, a: number, z: number): Rect => {
+      const across = d === 0 ? r.z1 - GALLERY_DEPTH : d === 2 ? r.z0 : d === 1 ? r.x1 - GALLERY_DEPTH : r.x0;
+      return d % 2 === 0 ? { x0: a, z0: across, x1: z, z1: across + GALLERY_DEPTH } : { x0: across, z0: a, x1: across + GALLERY_DEPTH, z1: z };
+    };
+    const span = (d: number): [number, number] => (d % 2 === 0 ? [r.x0 + radius, r.x1 - radius] : [r.z0 + radius, r.z1 - radius]);
+    const [lo, hi] = span(walls[0]!);
+    const [a, z, r0] = g.end === 0 ? [lo, hi - GALLERY_RAMP, hi - GALLERY_RAMP] : [lo + GALLERY_RAMP, hi, lo];
+    if (z - a < DECK_MIN || hall.slots.some((sl) => sl.p !== -1 && sl.d === walls[0] && (sl.line - half - DOOR_SIDE < a || sl.line + half + DOOR_SIDE > z))) return null;
+    const rim: GroundPoint[][] = [];
+    const quarter = roundQuarter(radius);
+    for (let k = 0; k + 1 < walls.length; k++) {
+      // The corner between two walls in turn, and the way into the Hall from it on each axis (as `ringOf`'s).
+      const [ew, ns] = walls[k]! % 2 === 1 ? [walls[k]!, walls[k + 1]!] : [walls[k + 1]!, walls[k]!];
+      const [x, sx] = ew === 1 ? [r.x1, -1] : [r.x0, 1];
+      const [zz, sz] = ns === 0 ? [r.z1, -1] : [r.z0, 1];
+      const at = ([u, v]: readonly [number, number]): GroundPoint => ({ x: x + sx * u, z: zz + sz * v });
+      const inner = at([GALLERY_DEPTH, GALLERY_DEPTH]);
+      // Along the round side, between the two Decks' ends: from the one that ends on the z wall to the one on the x wall.
+      const edge = [at([radius, GALLERY_DEPTH]), ...quarter.map(at), at([GALLERY_DEPTH, radius])];
+      for (let i = 0; i + 1 < edge.length; i++) {
+        const [p, q] = [edge[i]!, edge[i + 1]!];
+        if ((p.x - inner.x) * (q.z - inner.z) !== (q.x - inner.x) * (p.z - inner.z)) rim.push(anticlockwise([inner, p, q]));
+      }
+    }
+    const decks = walls.slice(1).map((d) => strip(d, ...span(d)));
+    return { ...g, deck: strip(walls[0]!, a, z), ramp: strip(walls[0]!, r0, r0 + GALLERY_RAMP), wrap: { walls: g.wrap!.walls, decks }, rim };
   };
   halls.forEach((hall, h) => {
     // A Prisoner Hall (docs/plans/prisoner.md) is a plain rect whose one solid is its cage: no shape or pillar besides.
@@ -81,11 +142,25 @@ export function shapeHalls(b: FloorBuilder): void {
     }
     const f = featureOf[h];
     const lava = lavaOf[h];
-    if (galleryOf[h] || f || lava) {
-      // Free Brushes, Stage 11a: a dais Hall or a plain lava Hall takes the octagon or nothing.
-      if (octagon === 0 || galleryOf[h] || (f && f.kind !== 'dais') || lava?.kind === 'cross' || lava?.kind === 'room' || wanted(h) !== 'octagon') return;
-      hallOutline[h] = cutCorners(h, [...(f?.kind === 'dais' ? [f.rect, ...f.steps.map((s) => s.rect)] : []), ...(lava?.rects ?? [])]);
-      if (hallOutline[h]) hallShape[h] = 'octagon';
+    const g = galleryOf[h];
+    if (g) {
+      // Free Brushes, Stage 11b: a ring gallery's Hall may be a round one, its gallery along the round wall. No other gallery has a free Hall.
+      if (round === 0 || !g.ring || wanted(h) !== 'round') return;
+      // Only an even radius keeps the Ramp's sides and the Decks' ends on odd metres, as a rect Hall's are: the fields' cells' own sides, so no cell has the floor beside the Ramp
+      // and its centre up on it.
+      const outline = roundCorners(h, [], (radius) => radius % 2 === 0 && roundRing(h, g, radius) !== null);
+      if (outline) {
+        galleryOf[h] = roundRing(h, g, outline.radius)!;
+        [hallShape[h], hallOutline[h]] = ['round', outline.corners];
+      }
+      return;
+    }
+    if (f || lava) {
+      // Free Brushes, Stages 11a and 11b: a dais Hall or a plain lava Hall takes a free shape or nothing.
+      if (octagon + round === 0 || (f && f.kind !== 'dais') || lava?.kind === 'cross' || lava?.kind === 'room') return;
+      const want = wanted(h);
+      hallOutline[h] = freeOutline(want, h, [...(f?.kind === 'dais' ? [f.rect, ...f.steps.map((s) => s.rect)] : []), ...(lava?.rects ?? [])]);
+      if (hallOutline[h]) hallShape[h] = want!;
       return;
     }
     const r = hall.rect;
@@ -98,9 +173,9 @@ export function shapeHalls(b: FloorBuilder): void {
     let outline: GroundPoint[] | undefined;
     const want = wanted(h);
     if (want) {
-      if (want === 'octagon') {
-        outline = cutCorners(h, []);
-        if (outline) shape = 'octagon';
+      if (want === 'octagon' || want === 'round') {
+        outline = freeOutline(want, h, []);
+        if (outline) shape = want;
       } else if (want === 'ring') {
         if (hw >= RING_BAND + 2 && hd >= RING_BAND + 2) {
           const bandX = RING_BAND + 2 * pick(h, SALT.ringX, Math.floor((hw - 2 - RING_BAND) / 2) + 1);

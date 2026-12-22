@@ -136,6 +136,8 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
       ...(g.wrap?.decks ?? []).map((rect, n): Brush => ({ kind: 'deck', id: `${h.id}-deck${n + 1}`, rect, y: g.y, material: 'wood' })),
       // Free Brushes, Stage 8 (the remainder): a ring gallery's corner fills, free Decks at its height.
       ...(g.ring ?? []).map((o, n): Brush => withOutline({ kind: 'deck', id: `${h.id}-ring${n}`, rect: g.deck, y: g.y, material: 'wood' } as Extract<Brush, { kind: 'deck' }>, o)),
+      // Free Brushes, Stage 11b: and in a round Hall the Deck out to its round wall in each corner turned.
+      ...(g.rim ?? []).map((o, n): Brush => withOutline({ kind: 'deck', id: `${h.id}-rim${n}`, rect: g.deck, y: g.y, material: 'wood' } as Extract<Brush, { kind: 'deck' }>, o)),
       // Free Brushes, Stage 8: a spiral gallery's pier and core (Platforms at the Deck's height: from the wall under the Ramp's head, and on the Ramp's inner corners) and its half-turn Ramp.
       ...(g.spiral
         ? [

@@ -237,6 +237,54 @@ export function nodeIn(f: DestinationFields, c: number, s: number): number {
 /** The cell (x, z) lies in. */
 export const cellAt = (f: DestinationFields, x: number, z: number): number => cellOf(z, f.cell, f.side) * f.side + cellOf(x, f.cell, f.side);
 
+/** An arena's Walls off the axes (a room's slanted sides, a cover piece: free Brushes), found once. */
+const slantWalls = new WeakMap<ArenaGeometry, readonly ArenaGeometry['walls'][number][]>();
+
+/** Whether a Wall off the axes of `arena` stands across the step p → q for a Soldier with its feet at `y`, as `walled` counts it. */
+function slantAcross(arena: ArenaGeometry, lv: LevelsTuning, px: number, pz: number, qx: number, qz: number, y: number): boolean {
+  let walls = slantWalls.get(arena);
+  if (!walls) slantWalls.set(arena, (walls = arena.walls.filter((w) => w.a.x !== w.b.x && w.a.z !== w.b.z)));
+  const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => Math.sign((bx - ax) * (z - az) - (bz - az) * (x - ax));
+  return walls.some(
+    (w) =>
+      w.bottom < y + lv.height &&
+      w.top > y + lv.stepUp &&
+      side(w.a.x, w.a.z, w.b.x, w.b.z, px, pz) * side(w.a.x, w.a.z, w.b.x, w.b.z, qx, qz) <= 0 &&
+      side(px, pz, qx, qz, w.a.x, w.a.z) * side(px, pz, qx, qz, w.b.x, w.b.z) <= 0,
+  );
+}
+
+/**
+ * The node a field leads to for the point (x, z) on Walk Surface `s`: `nodeAt`'s. Beside a slanted Wall a point's cell may have its centre beyond the Wall, and so no node on
+ * its level (free Brushes, Stage 11b; a rect room's Walls lie on odd metres, the cells' own sides): then the node of the 8 cells round it nearest the point that a Soldier
+ * walks straight to from it (the first in `STEPS` order on a tie), so the field to it is not empty. -1 for none.
+ */
+function goalNode(f: DestinationFields, x: number, z: number, s: number): number {
+  const at = nodeAt(f, x, z, s);
+  const L = f.levels;
+  if (at >= 0 || !L || s < 0) return at;
+  const c = cellAt(f, x, z);
+  const cx = c % f.side;
+  const cz = (c - cx) / f.side;
+  if (!slantAcross(L.arena, L.lv, x, z, centreOf(cx, f.cell, f.side), centreOf(cz, f.cell, f.side), surfaceHeight(L.arena, s, x, z))) return at;
+  let best = -1;
+  let bestD = Infinity;
+  for (const [dx, dz] of STEPS) {
+    const nx = cx + dx;
+    const nz = cz + dz;
+    if (nx < 0 || nz < 0 || nx >= f.side || nz >= f.side) continue;
+    const k = nodeIn(f, nz * f.side + nx, s);
+    if (k < 0) continue;
+    const tx = centreOf(nx, f.cell, f.side);
+    const tz = centreOf(nz, f.cell, f.side);
+    const d = (tx - x) ** 2 + (tz - z) ** 2;
+    if (d >= bestD - TIE) continue;
+    const to = trace(L.arena, L.lv, s, x, z, tx, tz, false);
+    if (to >= 0 && sameLevel(L.arena, L.lv, to, L.surface[k]!, tx, tz)) [best, bestD] = [k, d];
+  }
+  return best;
+}
+
 /** The node a point (x, z) on Walk Surface `s` stands at: its cell's on its level (`nodeIn`); on a one-level map, its cell. -1 for none. */
 function nodeAt(f: DestinationFields, x: number, z: number, s: number): number {
   const c = cellAt(f, x, z);
@@ -372,7 +420,7 @@ function backward(levels: FieldLevels, cell: number, from: number): Float64Array
  * means the cell's highest node, which there is the roof.
  */
 export function distanceTo(f: DestinationFields, x: number, z: number, s = -1): Float64Array {
-  if (f.levels) return backward(f.levels, f.cell, nodeAt(f, x, z, s));
+  if (f.levels) return backward(f.levels, f.cell, goalNode(f, x, z, s));
   return levelField(f.side, f.cell, f.blocked, f.blocks.length > 0, cellAt(f, x, z));
 }
 
@@ -384,13 +432,13 @@ const kept = new WeakMap<DestinationFields, Map<number, Float64Array>>();
 
 /**
  * `distanceTo`, kept: the field to the node of (x, z) on Walk Surface `s`, built once per (`f`, node) and kept (`FIELDS_KEPT`, most recently
- * used last). `distanceTo` depends on the point only through that node (-1 for none: an all -1 field, kept too), so a kept field equals a
+ * used last). `distanceTo` depends on the point only through that node (`goalNode`; -1 for none: an all -1 field, kept too), so a kept field equals a
  * fresh one entry for entry. The caller must not change it.
  */
 export function fieldToward(f: DestinationFields, x: number, z: number, s = -1): Float64Array {
   let fields = kept.get(f);
   if (!fields) kept.set(f, (fields = new Map()));
-  const node = nodeAt(f, x, z, s);
+  const node = goalNode(f, x, z, s);
   let field = fields.get(node);
   if (field) {
     fields.delete(node);

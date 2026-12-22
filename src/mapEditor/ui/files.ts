@@ -144,7 +144,7 @@ export function addFiles(editor: EditorUi, checks: EditorChecks): EditorFiles {
   file.addBinding(ui, 'delverFloor', { label: 'Delver floor', step: 1, min: 1, max: tuning.delver.tiers * tuning.delver.floorsPerTier });
   file.addBinding(ui, 'delverPiece', { label: 'Set piece', options: { off: 'off', 'Lava Bridge': 'cross', Uphill: 'uphill', Spiral: 'spiral', 'Drawn room': 'room' } });
   file.addBinding(ui, 'delverPrisoner', { label: 'Prisoner Hall' });
-  file.addBinding(ui, 'delverHall', { label: 'Hall shape', options: { off: 'off', Octagon: 'octagon' } });
+  file.addBinding(ui, 'delverHall', { label: 'Hall shape', options: { off: 'off', Octagon: 'octagon', Round: 'round' } });
   file.addBinding(ui, 'delverRoom', { label: 'Drawn room', options: { 'every room': '', ...Object.fromEntries(tuning.delver.floor.drawnRooms.map((r) => [r.name, r.name])) } });
   /**
    * Builds and opens Floor `floor` of `seed`; with a set piece (Stage 7f), dealt on `onlySetPiece`, so that every Hall where it fits holds one (never a Run's

@@ -42,10 +42,10 @@ export interface LevelPoint {
 
 /**
  * A Hall's shape (docs/plans/delver.md, Stage 7b): its rect, or its rect cut by solid Blocks in its corners (L, T, cross) or its middle (ring); or (free Brushes,
- * Stage 11a) a free shape, whose Enclosure is the Hall's `outline`: its rect with the four corners cut (octagon).
+ * Stage 11a) a free shape, whose Enclosure is the Hall's `outline`: its rect with the four corners cut (octagon) or (Stage 11b) rounded (round, 16 sides).
  */
 export type HallShape = 'rect' | 'L' | 'T' | 'cross' | 'ring' | FreeHallShape;
-export const FREE_HALL_SHAPES = ['octagon'] as const;
+export const FREE_HALL_SHAPES = ['octagon', 'round'] as const;
 export type FreeHallShape = (typeof FREE_HALL_SHAPES)[number];
 
 /** How a Hall's pillars stand: two rows along its long axis, or a grid; or (free Brushes, Stage 6) cover pieces on the grid's spots, in place of pillars. */
@@ -85,7 +85,7 @@ export interface DelverHall {
   /**
    * A free Hall's floor seen from above (free Brushes, Stages 10 and 11a): a convex polygon's corners, anticlockwise, inside `rect` and with an edge on each of its four
    * sides, which hold the doorways. Its Enclosure is this shape; `rect` stays its bounds and `rects` ([rect]) its place test, though nobody can stand in a cut corner. The
-   * maps draw it in place of `rects`. Such a Hall has no solid, gallery, split, pit, set piece or drawn room. Absent: the Hall is its `rects`.
+   * maps draw it in place of `rects`. Such a Hall has no solid, split, pit, set piece or drawn room, and no gallery but a round Hall's ring. Absent: the Hall is its `rects`.
    */
   readonly outline?: readonly GroundPoint[];
   /** The notches (corner order NE, SE, SW, NW) or the ring's core: Blocks from the floor to the roof; [] for a rect. */
@@ -614,6 +614,11 @@ export interface DelverGallery {
    * quarter round (`RING_ROUND`), three triangles a corner (anticlockwise), so the open edge runs round it. Absent: square corners.
    */
   readonly ring?: readonly (readonly GroundPoint[])[];
+  /**
+   * Free Brushes, Stage 11b: a ring gallery in a round Hall: in each corner its Decks turn, Deck out to the round wall (triangles from the Decks' inner corner, anticlockwise);
+   * its Decks and Ramp stand along the walls' flats. Absent: not in a round Hall.
+   */
+  readonly rim?: readonly (readonly GroundPoint[])[];
 }
 
 /** The shape of a Passage: straight (one leg), or turning at right angles: an L (one corner), an S or a Z (two corners, its two ends parallel and offset). */

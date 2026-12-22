@@ -64,7 +64,7 @@ describe('the outline helpers', () => {
 describe('octagonal Halls in the plan', () => {
   it('makes no pick with the weight off or at 0: a Floor is the one before byte for byte, and forcing none shapes none', () => {
     const f = shipped.delver.floor;
-    const zero = { ...shipped, delver: { ...shipped.delver, floor: { ...f, shapes: { ...f.shapes, weights: { ...f.shapes.weights, octagon: [0] } } } } };
+    const zero = { ...shipped, delver: { ...shipped.delver, floor: { ...f, shapes: { ...f.shapes, weights: { ...f.shapes.weights, octagon: [0], round: [0] } } } } };
     for (const [seed, floor] of CASES) {
       const off = planOf(noFreeHalls(shipped), seed, floor);
       expect(free(off)).toEqual([]);
@@ -223,6 +223,13 @@ describe('an octagonal Hall, built', () => {
   });
 });
 
+/** `t` without the round Hall's weight (Stage 11b): these pins hold with it off. */
+function noRound(t: TuningData): TuningData {
+  const f = t.delver.floor;
+  const { round: _, ...weights } = f.shapes.weights;
+  return { ...t, delver: { ...t.delver, floor: { ...f, shapes: { ...f.shapes, weights } } } };
+}
+
 /** Shipped Floors (drawn rooms off, as every golden pin) that hold octagonal Halls, at least one a tier (pillars, a lava pit, daises, a Boss's among them), pinned at `DELVER_VERSION` 33. */
 const PINS: readonly { seed: number; floor: number; octagons: number; hash: string; plan: string }[] = [
   { seed: 2, floor: 2, octagons: 1, hash: '052030d7', plan: '1011e6e9' },
@@ -234,7 +241,7 @@ const PINS: readonly { seed: number; floor: number; octagons: number; hash: stri
 
 describe('golden Delver Floors with octagonal Halls (Stage 11a)', () => {
   const base = everyFloorRests(noRooms(shipped));
-  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, shapes: shipped.delver.floor.shapes } } };
+  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, shapes: noRound(shipped).delver.floor.shapes } } };
   for (const { seed, floor, octagons, hash, plan: planHash } of PINS)
     it(`seed ${seed}, Floor ${floor}: ${octagons} octagonal, passes the judge, map hash ${hash} and plan hash ${planHash}`, () => {
       const a = delverFloor(tuning, seed, floor);

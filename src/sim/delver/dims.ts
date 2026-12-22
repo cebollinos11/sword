@@ -44,6 +44,9 @@ export const DIAGONAL_PATH = 3;
  */
 export const OCTAGON_CUT_MIN = 3;
 export const OCTAGON_PART = 0.6;
+/** Free Brushes, Stage 11b: a round Hall's corner radius is one of `ROUND_NUDGE`'s from `ROUND_MIN_PART` of its shorter half (less reads as a square) to `ROUND_PART` of it. */
+export const ROUND_MIN_PART = 0.4;
+export const ROUND_PART = 0.7;
 /** Free Brushes, Stage 11a: how far (m) whatever stands in a Hall with an outline keeps, by its box, from each slanted Wall: a path round it is walked on the diagonal. */
 export const OUTLINE_KEEP = DIAGONAL_PATH;
 /** The least gap (m) between a turning Passage's piece and any Hall or other Passage it does not join, and between a great hall and a Passage (Walls are drawn 0.6 m thick). */

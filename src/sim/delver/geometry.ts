@@ -328,6 +328,40 @@ export function octagonOutline(r: Rect, cut: number): { x: number; z: number }[]
   ];
 }
 
+/**
+ * Free Brushes, Stage 11b: the radii (m) a round Hall's corners may take, each with what its two middle corners are nudged from `UNIT_12`'s (sixteenths of a metre: along the
+ * wall a corner lies on, then in from it), found by search so that no side passes within 0.5 m of one of the fields' 2 m dots. A Hall's walls are on odd metres, so every
+ * corner of every such Hall lies the same way to the dots. Over 8 m (and at 7) no small nudge does it.
+ */
+export const ROUND_NUDGE: ReadonlyMap<number, readonly [number, number]> = new Map([[4, [2, 1]], [4.5, [0, 0]], [5, [0, -2]], [5.5, [-2, -3]], [6, [-4, -5]], [8, [2, -7]]]);
+
+/**
+ * Free Brushes, Stage 11b: a round Hall's corner of radius `radius` (one of `ROUND_NUDGE`'s), its four corners as (metres from the one wall, metres from the other): from the
+ * end of the flat on the second wall round to the end of the flat on the first.
+ */
+export function roundQuarter(radius: number): [number, number][] {
+  const [du, dv] = ROUND_NUDGE.get(radius)!;
+  // The second corner: how far along the wall the quarter starts on from the Hall's corner, and how far in. The third is its mirror across the corner's diagonal.
+  const along = onStep(radius * (1 - UNIT_12[1]![1])) + du / 16;
+  const inward = onStep(radius * (1 - UNIT_12[1]![0])) + dv / 16;
+  return [[radius, 0], [along, inward], [inward, along], [0, radius]];
+}
+
+/**
+ * Free Brushes, Stage 11b: the round Hall in `r`: each corner a quarter of radius `radius` (one of `ROUND_NUDGE`'s) in three sides, the four sides left of `r` straight: 16 in
+ * all. Anticlockwise from the south, as `octagonOutline`.
+ */
+export function roundHallOutline(r: Rect, radius: number): { x: number; z: number }[] {
+  const quarter = roundQuarter(radius);
+  const back = [...quarter].reverse();
+  return [
+    ...quarter.map(([u, v]) => ({ x: r.x1 - u, z: r.z0 + v })),
+    ...back.map(([u, v]) => ({ x: r.x1 - u, z: r.z1 - v })),
+    ...quarter.map(([u, v]) => ({ x: r.x0 + u, z: r.z1 - v })),
+    ...back.map(([u, v]) => ({ x: r.x0 + u, z: r.z0 + v })),
+  ];
+}
+
 /** `pts` wound anticlockwise (x east, z north; as `normalOutline` winds a Brush's outline): reversed when their signed area is negative. */
 export function anticlockwise<P extends { x: number; z: number }>(pts: readonly P[]): P[] {
   const twice = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]!; return a + p.x * q.z - q.x * p.z; }, 0);

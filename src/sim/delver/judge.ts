@@ -442,7 +442,8 @@ function judgeOutlines(plan: FloorPlan): string[] {
     if (issues.length > 0) continue;
     if (!SIDE_LIST.every((d) => flatOf(o, d) && o.some((c) => (d === 'n' ? c.z === r.z1 : d === 's' ? c.z === r.z0 : d === 'e' ? c.x === r.x1 : c.x === r.x0)))) out.push(`shapes: ${h.id}'s outline has not an edge on each side of its rect`);
     if (o.some((a, i) => edgeSide(a, o[(i + 1) % o.length]!) === null && nearDots(a, o[(i + 1) % o.length]!))) out.push(`shapes: ${h.id} has a slanted Wall on the field's dots`);
-    if (h.solids.length > 0 || h.gallery || (h.feature && h.feature.kind !== 'dais') || h.lava?.kind === 'cross' || h.lava?.kind === 'room') out.push(`shapes: ${h.id} holds what only a rect Hall may`);
+    const g = h.gallery;
+    if (h.solids.length > 0 || (g && !(h.shape === 'round' && g.ring && g.rim && !g.spiral)) || (h.feature && h.feature.kind !== 'dais') || h.lava?.kind === 'cross' || h.lava?.kind === 'room') out.push(`shapes: ${h.id} holds what only a rect Hall may`);
     if (!insetBy(o, h.cx, h.cz, LAVA_CENTRE)) out.push(`shapes: ${h.id}'s centre is within ${LAVA_CENTRE} m of its walls`);
     const f = h.feature;
     const held = [
@@ -451,6 +452,14 @@ function judgeOutlines(plan: FloorPlan): string[] {
       ...(h.lava?.rects ?? []).map((rect, n) => ({ id: lavaId(h, n), rect })),
     ];
     for (const q of held) if (!keepsOff(o, q.rect, OUTLINE_KEEP)) out.push(`shapes: ${q.id} is not ${OUTLINE_KEEP} m clear of ${h.id}'s slanted Walls`);
+    // A ring gallery (Stage 11b) runs along the walls, so it need only lie inside them: its Decks and Ramp by their rects, its Deck at the corners by its corners.
+    if (g?.rim) {
+      for (const q of [g.deck, g.ramp, ...(g.wrap?.decks ?? [])]) if (!keepsOff(o, q, 0)) out.push(`shapes: ${h.id}'s gallery leaves its outline`);
+      for (const [n, c] of g.rim.entries()) {
+        out.push(...outlineIssues('shapes', `${h.id}-rim${n}`, c, r));
+        if (!c.every((q) => insetBy(o, q.x, q.z, 0))) out.push(`shapes: ${h.id}-rim${n} leaves its Hall's outline`);
+      }
+    }
   }
   for (const { p, hall, q, wall } of endsOf(plan)) {
     const h = plan.halls[hall];
@@ -1170,7 +1179,7 @@ function judgeGalleries({ field, fields, halls, out, surfaceOf, to, fromEntrance
     // Free Brushes, Stage 8 (the remainder): and each ring fill's, at the mean of its corners: a Walk Surface at the Deck's height, not a roof. A fill is too small to hold
     // a 2 m dot of its own, so its reach is not read from the fields: it is joined to its Decks at their height, edge to edge.
     const decks = [g.deck, ...(g.wrap?.decks ?? [])].length;
-    const fills = (g.ring ?? []).map((o) => ({ x0: o.reduce((a, c) => a + c.x, 0) / o.length, z0: o.reduce((a, c) => a + c.z, 0) / o.length }));
+    const fills = [...(g.ring ?? []), ...(g.rim ?? [])].map((o) => ({ x0: o.reduce((a, c) => a + c.x, 0) / o.length, z0: o.reduce((a, c) => a + c.z, 0) / o.length }));
     [g.deck, ...(g.wrap?.decks ?? []), ...fills.map((c) => ({ ...c, x1: c.x0, z1: c.z0 }))].forEach((deck, n) => {
       const x = (deck.x0 + deck.x1) / 2;
       const z = (deck.z0 + deck.z1) / 2;

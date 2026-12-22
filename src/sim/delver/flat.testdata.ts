@@ -59,10 +59,10 @@ export function noRoundRest(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
 }
 
-/** `tuning` without `delver.floor.shapes.weights.octagon` (docs/plans/free-brushes.md, Stage 11a): no Hall has an outline, so a Floor is the one of `DELVER_VERSION` 32 byte for byte. */
+/** `tuning` without `delver.floor.shapes.weights.octagon` and `round` (docs/plans/free-brushes.md, Stages 11a and 11b): no Hall has an outline, so a Floor is the one of `DELVER_VERSION` 32 byte for byte. */
 export function noFreeHalls(tuning: TuningData): TuningData {
   const f = tuning.delver.floor;
-  const { octagon: _, ...weights } = f.shapes.weights;
+  const { octagon: _, round: _r, ...weights } = f.shapes.weights;
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, shapes: { ...f.shapes, weights } } } };
 }
 

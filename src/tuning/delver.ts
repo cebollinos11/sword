@@ -171,9 +171,9 @@ export interface DelverShapesTuning {
   readonly percent: number;
   /**
    * The weights of the shapes. `octagon` (free Brushes, Stage 11a, docs/plans/free-brushes.md): the rect with its four corners cut, one weight per Run tier (the last for
-   * the tiers after it); absent or 0: no octagon, and the pick is the other four's.
+   * the tiers after it); absent or 0: no octagon. `round` (Stage 11b): the rect with its corners rounded in three sides each, the same way.
    */
-  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number; readonly octagon?: readonly number[] };
+  readonly weights: { readonly L: number; readonly T: number; readonly cross: number; readonly ring: number; readonly octagon?: readonly number[]; readonly round?: readonly number[] };
 }
 
 /** How many Halls take pillars: the chance (in 100), and the weights of a colonnade and a grid (as `DelverShapesTuning`). */
@@ -1011,18 +1011,26 @@ function tierPercents(obj: Record<string, unknown>, key: string, where: string):
   });
 }
 
-/** The Hall shapes: the chance and the weights, and (free Brushes, Stage 11a) the optional per-tier weight of the octagon. */
+/** The Hall shapes: the chance and the weights, and (free Brushes, Stages 11a and 11b) the optional per-tier weights of the octagon and the round Hall. */
 function parseShapes(sh: Record<string, unknown>, w: string): DelverShapesTuning {
-  const { octagon: raw, ...rest } = record(sh.weights, `${w}.weights`);
-  const base = { percent: percent(sh, 'percent', w), weights: weights(rest, `${w}.weights`, ['L', 'T', 'cross', 'ring'] as const) };
-  if (raw === undefined) return base;
-  const where = `${w}.weights.octagon`;
-  const octagon = array(raw, where).map((d, i) => {
-    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0) fail(`${where}[${i}]`, 'a whole number, at least 0', d);
-    return d;
-  });
-  if (octagon.length === 0) fail(where, 'a non-empty array of weights (one per Run tier)', raw);
-  return { ...base, weights: { ...base.weights, octagon } };
+  const { octagon, round, ...rest } = record(sh.weights, `${w}.weights`);
+  const perTier = (raw: unknown, key: string): number[] => {
+    const where = `${w}.weights.${key}`;
+    const list = array(raw, where).map((d, i) => {
+      if (typeof d !== 'number' || !Number.isInteger(d) || d < 0) fail(`${where}[${i}]`, 'a whole number, at least 0', d);
+      return d;
+    });
+    if (list.length === 0) fail(where, 'a non-empty array of weights (one per Run tier)', raw);
+    return list;
+  };
+  return {
+    percent: percent(sh, 'percent', w),
+    weights: {
+      ...weights(rest, `${w}.weights`, ['L', 'T', 'cross', 'ring'] as const),
+      ...(octagon === undefined ? {} : { octagon: perTier(octagon, 'octagon') }),
+      ...(round === undefined ? {} : { round: perTier(round, 'round') }),
+    },
+  };
 }
 
 /** A Hall's pillars: the chance and layout weights, and (free Brushes, Stage 6) the per-tier pillar shapes and cover, each optional. */
