@@ -17,7 +17,7 @@ import { checkMap } from './checks';
 import { mapTargets, navIssues, probeRoutes } from './navProbe';
 import { walkAll, walkIssues } from './navWalk';
 import { blankSource, MapEditorSession, sourceFileText } from './session';
-import { octagon } from './freeFloors.testdata';
+import { octagon, pool } from './freeFloors.testdata';
 import { freeRamp } from './freeRamps.testdata';
 import { freePlatform } from './freePlatforms.testdata';
 import { freeEnclosuresSource, freeRoom, ring } from './freeEnclosures.testdata';
@@ -305,6 +305,110 @@ describe('a free Enclosure as drawn', () => {
     const s = field([0, 4], r, way);
     expect(seal(s, r)).toEqual([]);
     expect(seal(s, way)).toEqual([]);
+  });
+});
+
+/** A room of several pieces (Stage 11c): one floor, one roof and one ring of Walls. */
+describe('a room of several pieces (a group)', () => {
+  /** Three convex pieces: two trapezia each side of a middle, the middle narrower: rocks at (-3, 3), (3, 3), (3, -3), (-3, -3). */
+  const west = [{ x: -10, z: -4 }, { x: -7, z: -7 }, { x: -3, z: -3 }, { x: -3, z: 3 }, { x: -7, z: 7 }, { x: -10, z: 4 }];
+  const middle = [{ x: -3, z: -3 }, { x: 3, z: -3 }, { x: 3, z: 3 }, { x: -3, z: 3 }];
+  const east = west.map((p) => ({ x: -p.x, z: -p.z }));
+  const room = (group: string | undefined, doors: Doors = {}): EnclosureBrush[] =>
+    ([['a', west], ['b', middle], ['c', east]] as const).map(([id, o], n) => ({ ...freeRoom(id, o, n === 0 ? doors : {}), ...(group === undefined ? {} : { group }) }));
+  const levels = [0, 4];
+
+  it('parses and writes back, and keeps its group through a half turn', () => {
+    const s = parseMapSource(field(levels, ...room('cave', { w: 2 })));
+    expect(enclosure(s, 'a').group).toBe('cave');
+    expect(parseMapSource(JSON.parse(sourceFileText(s)))).toEqual(s);
+    expect((turnBrush(enclosure(s, 'a')) as EnclosureBrush).group).toBe('cave');
+    expect(() => parseMapSource(field(levels, ...room('a cave')))).toThrow(/group/);
+  });
+
+  it('stands no Wall where two pieces meet, and every other as without a group', () => {
+    const [d, apart] = [room('cave', { w: 2 }), room(undefined, { w: 2 })].map((r) => compileDraft(field(levels, ...r), battle));
+    expect(d!.warnings).toEqual([]);
+    const at = (m: DraftMap, line: number) => m.map.walls.filter((w) => w.a.x === line && w.b.x === line);
+    expect([at(d!, -3), at(d!, 3)]).toEqual([[], []]);
+    expect([at(apart!, -3).length, at(apart!, 3).length]).toEqual([1, 1]);
+    const rest = (m: DraftMap) => m.map.walls.filter((w) => !(Math.abs(w.a.x) === 3 && w.a.x === w.b.x)).map(({ a, b, bottom, top }) => JSON.stringify({ a, b, bottom, top })).sort();
+    expect(rest(d!)).toEqual(rest(apart!));
+    expect(raisedEdges(d!, battle)).toEqual([]);
+  });
+
+  it('still stands one along what only one piece has, opens nothing by a doorway on a seam, and is two rooms where the groups differ', () => {
+    // The east piece's flat seam is 6 m, a rect beside it 4 m: a metre of Wall each side.
+    const beside: EnclosureBrush = { kind: 'enclosure', id: 'd', rect: { x0: 10, z0: -2, x1: 14, z1: 2 }, y: 0, doors: { w: 2 }, group: 'cave' };
+    const on = (g: string | undefined) =>
+      compileDraft(field(levels, ...room('cave'), { ...beside, ...(g === undefined ? { group: undefined } : { group: g }) } as Brush), battle)
+        .map.walls.filter((w) => w.a.x === 10 && w.b.x === 10 && w.bottom < 0 && /d\d+$/.test(w.id))
+        .map((w) => [Math.min(w.a.z, w.b.z), Math.max(w.a.z, w.b.z)]);
+    expect(on('cave')).toEqual([[-4, -2], [2, 4]]);
+    expect(on('other')).toEqual([[-4, -1], [1, 4]]);
+    expect(on(undefined)).toEqual(on('other'));
+  });
+
+  it('refuses pieces whose floors or ceilings differ', () => {
+    const [a, b, c] = room('cave');
+    expect(() => compileDraft(field([0, 2, 4, 8], a!, { ...b!, y: 2 }, c!), battle)).toThrow(/pieces of one room \(group cave\) but their floors or ceilings differ/);
+    expect(() => compileDraft(field([0, 4, 8], a!, { ...b!, top: 8 }, c!), battle)).toThrow(/floors or ceilings differ/);
+  });
+
+  it('is the room of a pillar across a seam, and of a Block, and none of one over a rock', () => {
+    const r = room('cave');
+    const across = freePlatform('in', 4, octagon(-4, -1, -2, 1, 0.5)) as Extract<Brush, { kind: 'platform' }>;
+    const over = freePlatform('out', 4, octagon(-4, 2, -2, 5, 0.5)) as Extract<Brush, { kind: 'platform' }>;
+    expect(ceilingRoom(r, levels, across)?.group).toBe('cave');
+    expect(ceilingRoom(r, levels, over)).toBeUndefined();
+    expect(ceilingRoom(room(undefined), levels, across)).toBeUndefined();
+    const d = compileDraft(field(levels, ...r, across), battle);
+    expect(areaAt(d, 'in', 4)).toBe(0);
+    expect(raisedEdges(d, battle)).toEqual([]);
+    expect(() => compileDraft(field(levels, ...r, { kind: 'block', id: 'x', rect: { x0: -4, z0: -1, x1: -2, z1: 1 }, top: 4 }), battle)).not.toThrow();
+    expect(() => compileDraft(field(levels, ...room(undefined), { kind: 'block', id: 'x', rect: { x0: -4, z0: -1, x1: -2, z1: 1 }, top: 4 }), battle)).toThrow();
+  });
+
+  it('stands no Wall to its roof at a pool, a step or a Ramp that ends on a seam', () => {
+    const seams = (d: DraftMap) => d.map.walls.filter((w) => w.a.x === w.b.x && Math.abs(w.a.x) === 3 && w.top > 0.5);
+    const r = room('cave');
+    const low = [-1, 0, 2, 4];
+    const deep = r.map((b) => ({ ...b, top: 4 }));
+    expect(seams(compileDraft(field(low, ...deep, ...pool('pool', octagon(-3, -1, -1, 1, 0.5))), battle))).toEqual([]);
+    const ramp: Brush = { kind: 'ramp', id: 'up', rect: { x0: -3, z0: -1, x1: 3, z1: 1 }, lo: 0, hi: 2, up: 'e', rails: [] };
+    const top: Brush = { kind: 'platform', id: 'top', rect: { x0: 3, z0: -1, x1: 5, z1: 1 }, top: 2 };
+    expect(seams(compileDraft(field(low, ...deep, ramp, top), battle)).filter((w) => w.top > 2)).toEqual([]);
+    expect(seams(compileDraft(field(low, ...deep, freeRamp('up', 0, 2, [{ x: -3, z: 1 }, { x: 3, z: 1 }], [{ x: -3, z: -1 }, { x: 3, z: -1 }]), top), battle)).filter((w) => w.top > 2)).toEqual([]);
+  });
+
+  it('is drawn closed: from every piece no gap in the ring of Walls, no slab in the room, at a rock as at a nook', () => {
+    const r = room('cave', { w: 2 });
+    const s = field(levels, ...r);
+    const solids = new CameraCollider({ solids: cameraSolidsOf(mapModel(s, compileDraft(s, battle)))! });
+    const inRoomAt = (x: number, z: number, slack: number) => r.some((b) => inEnclosure(b, x, z, slack));
+    const wrong: string[] = [];
+    // From points in each piece, all round: the first thing met is a Wall at the room's own line, seen across the seams.
+    for (const eye of [{ x: -7, z: 0 }, { x: -7, z: 5 }, { x: 0, z: 0 }, { x: 2.5, z: 2.5 }, { x: 7, z: -5 }, { x: 9, z: 0 }])
+      for (let n = 0; n < 720; n++) {
+        const a = (n * Math.PI) / 360 + 0.001;
+        const [dx, dz] = [Math.sin(a), Math.cos(a)];
+        let out = 0;
+        while (inRoomAt(eye.x + dx * out, eye.z + dz * out, 1e-9)) out += 0.005;
+        const [px, pz] = [eye.x + dx * out, eye.z + dz * out];
+        const doorway = Math.abs(px + 10) < 0.02 && Math.abs(pz) < 1.1;
+        const h = solids.firstHit(new THREE.Vector3(eye.x, 1.5, eye.z), new THREE.Vector3(eye.x + dx * 40, 1.5, eye.z + dz * 40));
+        // Nor a ray that grazes a rock's corner.
+        const grazes = middle.some((c) => Math.abs((c.x - eye.x) * dz - (c.z - eye.z) * dx) < 0.02 && (c.x - eye.x) * dx + (c.z - eye.z) * dz > 0);
+        if (doorway || grazes) continue;
+        if (!h || Math.abs(h.t * 40 - out) > 0.03) wrong.push(`${eye.x},${eye.z} at ${n / 2} degrees: ${h ? (h.t * 40).toFixed(2) : 'open'}, the room ends at ${out.toFixed(2)}`);
+      }
+    expect(wrong).toEqual([]);
+    // Seen from outside, each nook's corner is closed out past the Walls' thickness.
+    for (const p of [...west.slice(0, 2), ...west.slice(4), ...east.slice(0, 2), ...east.slice(4)]) {
+      const d = Math.hypot(p.x, p.z);
+      const h = solids.firstHit(new THREE.Vector3(p.x + (p.x / d) * 3, 1.5, p.z + (p.z / d) * 3), new THREE.Vector3(p.x, 1.5, p.z));
+      expect(h && 3 * (1 - h.t), `${p.x},${p.z}`).toBeGreaterThan(0.55);
+    }
   });
 });
 

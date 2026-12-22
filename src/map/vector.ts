@@ -17,7 +17,7 @@
  *
  * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
  */
-import { ceilingRoom, inEnclosure, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
+import { ceilingRoom, inRoom, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
 import type { WallSegment } from '../tuning';
 import { area2, crosses, hull, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
 import type { CompileWarning } from './compile';
@@ -311,15 +311,20 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
   const bounds = all.map((p) => boundsOf(p.poly));
 
   // Slivers, and pieces the navmesh can cross into by no edge.
+  const groupOf = (k: number): string | undefined => {
+    const b = brushes[k]!;
+    return b.kind === 'enclosure' ? b.group : undefined;
+  };
   const at = (p: readonly Pt[]) => {
     const [x0, x1, z0, z1] = boundsOf(p);
     return `(${+((x0 + x1) / 2).toFixed(2)}, ${+((z0 + z1) / 2).toFixed(2)})`;
   };
   all.forEach((p, i) => {
     const id = brushes[p.owner]!.id;
-    if (width(p.poly) < SLIVER) warnings.push({ message: `${id} leaves a sliver under ${SLIVER} m across at ${at(p.poly)}: no body walks it (widen it, or move the Brush that cuts it)`, brush: id });
     let shares = 0;
     let longest = 0;
+    // The longest edge it shares with another piece of its room (a group: Stage 11c), whose floor goes on across it.
+    let seam = 0;
     p.poly.forEach((u, e) => {
       const v = p.poly[(e + 1) % p.poly.length]!;
       if (walled(p.l, u, v)) return;
@@ -330,10 +335,12 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
           if (len > ON_LINE) {
             shares++;
             longest = Math.max(longest, len);
+            if (q.owner !== p.owner && groupOf(p.owner) !== undefined && groupOf(q.owner) === groupOf(p.owner)) seam = Math.max(seam, len);
           }
         });
       });
     });
+    if (width(p.poly) < SLIVER && seam < LINK_EDGE) warnings.push({ message: `${id} leaves a sliver under ${SLIVER} m across at ${at(p.poly)}: no body walks it (widen it, or move the Brush that cuts it)`, brush: id });
     if (shares > 0 && longest < LINK_EDGE) warnings.push({ message: `${id}'s floor at ${at(p.poly)} meets the floor beside it only across edges under ${LINK_EDGE} m: the AI's navmesh cannot cross them`, brush: id });
   });
 
@@ -437,7 +444,7 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
         }
         // An Enclosure's roof is no ledge for a body inside its own rect (`floorFaces`).
         const e = brushes[o - 1]!;
-        const roof = e.kind === 'enclosure' && h > e.y && inEnclosure(e, body.x, body.z);
+        const roof = e.kind === 'enclosure' && h > e.y && inRoom(brushes, e, body.x, body.z);
         if (h > y && h < top && !roof) [top, owner] = [h, o];
       }
       if (level) continue;
@@ -530,7 +537,7 @@ function freeRampSides(inp: VectorInput, floorsAt: (x: number, z: number, out: [
             for (const [h, o] of seen) {
               // An Enclosure's roof over the Ramp inside it is no floor beside its slope (a step in from its side, which may lie on the room's edge).
               const e = brushes[o - 1]!;
-              if (e.kind === 'enclosure' && h > e.y && inEnclosure(e, mid.x - nx * LOOK, mid.z - nz * LOOK)) continue;
+              if (e.kind === 'enclosure' && h > e.y && inRoom(brushes, e, mid.x - nx * LOOK, mid.z - nz * LOOK)) continue;
               if (h < low) low = h;
               if (h > slope + stepUp + EPS && h < fTop) [fTop, owner] = [h, o];
             }

@@ -20,6 +20,7 @@ import { isFreeRamp, type Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
 import { PASSAGE_STOREY, type DelverHall, type DelverHallKind, type FloorPlan } from '../sim/delver/plan';
+import { insetBy, turnsLeft } from '../sim/delver/geometry';
 import { lerp } from '../sim/vec';
 import { outlineSides, type WallSide } from './delverTorches';
 import { MeshBuckets } from './meshBuckets';
@@ -244,11 +245,13 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
         const a = unit(outline[(ci + 1) % outline.length]!);
         const b = unit(outline[(ci + outline.length - 1) % outline.length]!);
         const mid = Math.hypot(a.x + b.x, a.z + b.z);
+        // The corner of a cavern's rock (free Brushes, Stage 11c) is no nook.
+        if (h.shape === 'cavern' && !turnsLeft(outline, ci)) return;
         const [dx, dz] = [(a.x + b.x) / mid, (a.z + b.z) / mid];
         const v = (salt: number) => vary(`${key}:${h.id}:${ri}:c${ci}`, salt);
         const [hx, hz] = [c.x + dx * Math.SQRT2, c.z + dz * Math.SQRT2];
         // An obtuse corner is a shallower nook than a square one, and a free Hall has more of them: half the chance.
-        if (v(1) < CHANCE.cornerHeap * density * 0.5 && clear(hx, hz, 0.9)) {
+        if (v(1) < CHANCE.cornerHeap * density * 0.5 && clear(hx, hz, 0.9) && (h.shape !== 'cavern' || insetBy(outline, hx, hz, 0.9))) {
           const yy = flatFloor(hx, hz, 0.9, below);
           if (yy !== null) heaps.push({ x: hx, y: yy, z: hz, r: 0.95 + 0.3 * v(2), dx, dz, bones: v(3) < 0.5 ? 1 + Math.floor(v(4) * 2) : 0, skull: v(5) < 0.25, id: `${h.id}:${ri}:c${ci}` });
         }

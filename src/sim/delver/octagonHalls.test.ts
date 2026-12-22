@@ -64,7 +64,7 @@ describe('the outline helpers', () => {
 describe('octagonal Halls in the plan', () => {
   it('makes no pick with the weight off or at 0: a Floor is the one before byte for byte, and forcing none shapes none', () => {
     const f = shipped.delver.floor;
-    const zero = { ...shipped, delver: { ...shipped.delver, floor: { ...f, shapes: { ...f.shapes, weights: { ...f.shapes.weights, octagon: [0], round: [0] } } } } };
+    const zero = { ...shipped, delver: { ...shipped.delver, floor: { ...f, shapes: { ...f.shapes, weights: { ...f.shapes.weights, octagon: [0], round: [0], cavern: [0] } } } } };
     for (const [seed, floor] of CASES) {
       const off = planOf(noFreeHalls(shipped), seed, floor);
       expect(free(off)).toEqual([]);
@@ -223,10 +223,10 @@ describe('an octagonal Hall, built', () => {
   });
 });
 
-/** `t` without the round Hall's weight (Stage 11b): these pins hold with it off. */
+/** `t` without the round Hall's weight and the cavern's (Stages 11b and 11c): these pins hold with them off. */
 function noRound(t: TuningData): TuningData {
   const f = t.delver.floor;
-  const { round: _, ...weights } = f.shapes.weights;
+  const { round: _, cavern: _c, ...weights } = f.shapes.weights;
   return { ...t, delver: { ...t.delver, floor: { ...f, shapes: { ...f.shapes, weights } } } };
 }
 

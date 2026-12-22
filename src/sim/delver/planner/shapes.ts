@@ -1,10 +1,10 @@
 /**
  * `planFloor`'s step 7c (docs/plans/delver.md, Stage 7b): each plain Hall's shape (notches or a ring's core) and its pillars; free Brushes, Stage 6
- * (docs/plans/free-brushes.md): the pillars' shape (square, octagon or diamond), or cover pieces in their place; and Stage 11a: octagonal Halls.
+ * (docs/plans/free-brushes.md): the pillars' shape (square, octagon or diamond), or cover pieces in their place; and Stages 11a to 11c: octagonal, round and cavern Halls.
  */
 import type { GroundPoint, Rect } from '../../../map/source';
-import { CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, DECK_MIN, GALLERY_DEPTH, GALLERY_RAMP, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, ROUND_MIN_PART, ROUND_PART, WALL_GAP } from '../dims';
-import { anticlockwise, apartBy, ev, flatOf, insetBy, keepsOff, octagonOutline, roundHallOutline, roundQuarter, ROUND_NUDGE, type Pt } from '../geometry';
+import { CAVERN_FLAT, CAVERN_PART, CAVERN_TRIES, CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, DECK_MIN, GALLERY_DEPTH, GALLERY_RAMP, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, ROUND_MIN_PART, ROUND_PART, WALL_GAP } from '../dims';
+import { anticlockwise, apartBy, cavernOutline, CAVERN_CORNERS, ev, flatOf, insetBy, isConvex, keepsOff, octagonOutline, outlinePieces, roundHallOutline, roundQuarter, ROUND_NUDGE, type CavernCorner, type Pt } from '../geometry';
 import { SIDES } from '../lattice';
 import type { DelverCover, DelverGallery, FreeHallShape, HallShape, PillarLayout, PillarShape } from '../plan';
 import type { FloorBuilder } from './builder';
@@ -19,9 +19,11 @@ import { SALT } from './salt';
  *
  * Free Brushes, Stage 11b: and, with a weight of its own, a round Hall: the corners rounded in three sides each, 16 in all (`roundCorners`), held as the octagon is.
  * A ring gallery's Hall may be round too, its Decks cut again along the round wall (`roundRing`).
+ *
+ * Free Brushes, Stage 11c: and, with a weight of its own, a cavern: a rock and a nook walked into each corner (`walkCavern`), held as the octagon is.
  */
 export function shapeHalls(b: FloorBuilder): void {
-  const { t, tier, halls, galleryOf, featureOf, lavaOf, cageOf, half, pick, byWeight, hy } = b;
+  const { t, tier, halls, galleryOf, featureOf, lavaOf, cageOf, plannedPassages, half, pick, byWeight, hy } = b;
   const n = halls.length;
   b.hallShape = new Array<HallShape>(n).fill('rect');
   const hallShape = b.hallShape;
@@ -49,7 +51,9 @@ export function shapeHalls(b: FloorBuilder): void {
   const octagon = t.shapes.weights.octagon ? ofTier(t.shapes.weights.octagon) : 0;
   // Free Brushes, Stage 11b: and the round Hall's, the same way.
   const round = t.shapes.weights.round ? ofTier(t.shapes.weights.round) : 0;
-  const free: readonly (readonly [FreeHallShape, number])[] = [['octagon', octagon], ['round', round]];
+  // Free Brushes, Stage 11c: and the cavern's.
+  const cavern = t.shapes.weights.cavern ? ofTier(t.shapes.weights.cavern) : 0;
+  const free: readonly (readonly [FreeHallShape, number])[] = [['octagon', octagon], ['round', round], ['cavern', cavern]];
   const kinds: HallShape[] = ['L', 'T', 'cross', 'ring', ...free.filter(([, v]) => v > 0).map(([k]) => k)];
   const kindWeights = [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring, ...free.map(([, v]) => v).filter((v) => v > 0)];
   /** The shape Hall `h` is rolled for, or null for none. */
@@ -93,9 +97,59 @@ export function shapeHalls(b: FloorBuilder): void {
     const radius = radii[radii.length - (radii.length > 1 && pick(h, SALT.roundRadius, 2) === 1 ? 2 : 1)]!;
     return { corners: roundHallOutline(r, radius), radius };
   };
+  /**
+   * Free Brushes, Stage 11c: Hall `h` as a cavern round the boxes it holds: a walk round its four corners (SE, NE, NW, SW), each picked from the larger of `CAVERN_CORNERS`' that
+   * fit there (`CAVERN_PART`) after the ones before it: each side keeps a flat of `CAVERN_FLAT`, round every doorway on it with `DOOR_SIDE` each side, and centred on the
+   * doorway where a Passage slopes down from it (such a one does not open the Hall's Wall itself, and an Enclosure's doorway is centred on its edge); the Hall's centre
+   * stays `LAVA_CENTRE` from the rock. The whole must cut into convex pieces (`outlinePieces`) and keep `OUTLINE_KEEP` off the boxes. Undefined when `CAVERN_TRIES` walks
+   * find none.
+   */
+  const walkCavern = (h: number, boxes: readonly Rect[]): GroundPoint[] | undefined => {
+    const { rect: r, slots, cx, cz } = halls[h]!;
+    // Each side's doorways as (from its low end, from its high end): the most a corner there may take; and whether its flat must be centred.
+    const ends = SIDES.map((_, d) => {
+      const [lo, hi] = d % 2 === 0 ? [r.x0, r.x1] : [r.z0, r.z1];
+      const held = slots.filter((sl) => sl.p !== -1 && sl.d === d);
+      const centred = held.some((sl) => {
+        const p = plannedPassages[sl.p]!;
+        const [first, last] = [p.pieces[0]!, p.pieces[p.pieces.length - 1]!];
+        return p.a === h && p.sideA === SIDES[d] ? first.y0 > first.y1 : last.y1 > last.y0;
+      });
+      return { long: hi - lo, low: Math.min(Infinity, ...held.map((sl) => sl.line - half - DOOR_SIDE - lo)), high: Math.min(Infinity, ...held.map((sl) => hi - sl.line - half - DOOR_SIDE)), centred };
+    });
+    // Each corner's two walls (n or s first, then e or w), and whether it lies at each one's low end.
+    const at = [[2, false, 1, true], [0, false, 1, false], [0, true, 3, false], [2, true, 3, true]] as const;
+    for (let n = 0; n < CAVERN_TRIES; n++) {
+      const corners: CavernCorner[] = [];
+      /** How much of side `d` its other corner (`low`: the low end's) has taken, if walked. */
+      const taken = (d: number, low: boolean): number | undefined => {
+        const k = at.findIndex(([ns, l0, ew, l1]) => (ns === d && l0 === low) || (ew === d && l1 === low));
+        const c = corners[k];
+        return c && (d % 2 === 0 ? c.a : c.b);
+      };
+      const fitsSide = (d: number, low: boolean, reach: number): boolean => {
+        const e = ends[d]!;
+        const other = taken(d, !low);
+        return reach <= (low ? e.low : e.high) && e.long - reach - (other ?? CAVERN_FLAT) >= CAVERN_FLAT && (!e.centred || other === undefined || other === reach);
+      };
+      for (const [ns, l0, ew, l1] of at) {
+        const k = corners.length;
+        const rock = (c: CavernCorner): GroundPoint[] => cavernOutline(r, [0, 1, 2, 3].map(() => c)).slice(4 * k, 4 * k + 4);
+        const fitting = CAVERN_CORNERS.filter((c) => fitsSide(ns, l0, c.a) && fitsSide(ew, l1, c.b) && rock(c).every((p) => (p.x - cx) ** 2 + (p.z - cz) ** 2 >= LAVA_CENTRE ** 2));
+        const most = Math.max(0, ...fitting.map((c) => c.a + c.b));
+        const larger = fitting.filter((c) => c.a + c.b >= CAVERN_PART * most);
+        if (larger.length === 0) break;
+        corners.push(larger[pick(h * 64 + 4 * n + k, SALT.cavern, larger.length)]!);
+      }
+      if (corners.length < 4) continue;
+      const o = cavernOutline(r, corners);
+      if (insetBy(o, cx, cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP)) && outlinePieces(o).every(isConvex)) return o;
+    }
+    return undefined;
+  };
   /** Hall `h` with the free shape `want` round its boxes, or undefined when it does not fit. */
   const freeOutline = (want: HallShape | null, h: number, boxes: readonly Rect[]): GroundPoint[] | undefined =>
-    want === 'octagon' ? cutCorners(h, boxes) : want === 'round' ? roundCorners(h, boxes)?.corners : undefined;
+    want === 'octagon' ? cutCorners(h, boxes) : want === 'round' ? roundCorners(h, boxes)?.corners : want === 'cavern' ? walkCavern(h, boxes) : undefined;
   /**
    * Free Brushes, Stage 11b: Hall `h`, whose gallery `g` is a ring, as a round Hall of radius `radius`, its gallery cut again along the round wall: every Deck stands along its
    * wall's flat, the first wall's Ramp and the floor before it moved in to the flat's end, and each corner the Decks turn is Deck out to the wall (`rim`, fanned from the Decks'
@@ -156,8 +210,8 @@ export function shapeHalls(b: FloorBuilder): void {
       return;
     }
     if (f || lava) {
-      // Free Brushes, Stages 11a and 11b: a dais Hall or a plain lava Hall takes a free shape or nothing.
-      if (octagon + round === 0 || (f && f.kind !== 'dais') || lava?.kind === 'cross' || lava?.kind === 'room') return;
+      // Free Brushes, Stages 11a to 11c: a dais Hall or a plain lava Hall takes a free shape or nothing.
+      if (octagon + round + cavern === 0 || (f && f.kind !== 'dais') || lava?.kind === 'cross' || lava?.kind === 'room') return;
       const want = wanted(h);
       hallOutline[h] = freeOutline(want, h, [...(f?.kind === 'dais' ? [f.rect, ...f.steps.map((s) => s.rect)] : []), ...(lava?.rects ?? [])]);
       if (hallOutline[h]) hallShape[h] = want!;
@@ -173,7 +227,7 @@ export function shapeHalls(b: FloorBuilder): void {
     let outline: GroundPoint[] | undefined;
     const want = wanted(h);
     if (want) {
-      if (want === 'octagon' || want === 'round') {
+      if (want === 'octagon' || want === 'round' || want === 'cavern') {
         outline = freeOutline(want, h, []);
         if (outline) shape = want;
       } else if (want === 'ring') {

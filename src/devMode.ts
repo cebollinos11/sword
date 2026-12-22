@@ -68,7 +68,7 @@ export function devDelverFloor(search: string = location.search, hash: string = 
   // Stage 7g: `delverPiece=room&delverRoom=<name>` deals every Hall where it fits that drawn room (without `delverRoom`, any of them).
   const room = params.get('delverRoom');
   // docs/plans/prisoner.md: `delverPrisoner=1` rolls the Floor for a Prisoner Hall (never the first Floor or a Boss Floor).
-  // Free Brushes, Stages 11a and 11b: `delverHall=octagon` (or `round`) deals every Hall that may take a shape that one where it fits.
+  // Free Brushes, Stages 11a to 11c: `delverHall=octagon` (or `round`, `cavern`) deals every Hall that may take a shape that one where it fits.
   const hall = FREE_HALL_SHAPES.find((v) => v === params.get('delverHall'));
   const prisoner = { ...(params.get('delverPrisoner') === '1' ? { prisoner: true as const } : {}), ...(hall ? { hall } : {}) };
   if (piece === 'room') return room && /^[A-Za-z0-9-]+$/.test(room) ? { seed, floor, piece, room, ...prisoner } : { seed, floor, piece, ...prisoner };

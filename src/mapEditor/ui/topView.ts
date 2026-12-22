@@ -27,7 +27,7 @@
 import type { LevelsTuning, ObjectivesTuning } from '../../tuning';
 import type { ClearanceNode, MapChecks } from '../checks';
 import { arcSidesCap, boundsOf, octagonCorners, type OutlineLays, brushesAt, brushLevels, FRONT_GRIP, handleAt, handlesOf, isSegment, markerAt, propsOf, sameMarker, type Handle, type MapEditorSession, type Marker } from '../session';
-import { enclosureEdges, isFree, isFreeRamp, RAMP_SLICE_CAP, rampSlices, segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
+import { enclosureEdges, inEnclosure, isFree, isFreeRamp, RAMP_SLICE_CAP, rampSlices, roomPieces, segmentCorners, type Brush, type BrushKind, type GroundPoint, type MapSource, type PropKind, type Rect } from '../../map/source';
 import { arcCorners, circleCorners, roomCorners, CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN, CURVE_SLICES_MIN, CURVE_SWEEP_MAX, CURVE_SWEEP_MIN, curvedRampCorners } from './arc';
 import { PROP_MARKS } from './icons';
 import { clearanceColour, EDGE_COLOURS, LEG_COLOURS, LINK_COLOURS, REACH_COLOURS, type Overlays } from './overlays';
@@ -1058,7 +1058,12 @@ export class TopView {
       ctx.strokeStyle = '#e8e8e8';
       ctx.lineWidth = 4;
       ctx.beginPath();
+      // A room of several pieces (free Brushes, Stage 11c) has no Wall along a seam between two of them.
+      const others = b.group === undefined ? [] : roomPieces(source.brushes, b).filter((o) => o !== b);
       for (const { a, b: z, door } of enclosureEdges(b)) {
+        const len = Math.hypot(z.x - a.x, z.z - a.z);
+        const beyond = { x: (a.x + z.x) / 2 + ((z.z - a.z) / len) * 1e-3, z: (a.z + z.z) / 2 - ((z.x - a.x) / len) * 1e-3 };
+        if (others.some((o) => inEnclosure(o, beyond.x, beyond.z))) continue;
         // The doorway's share of the edge, either side of its middle.
         const open = Math.min(1, (door ?? 0) / Math.hypot(z.x - a.x, z.z - a.z));
         for (const [t0, t1] of open > 0 ? [[0, (1 - open) / 2], [(1 + open) / 2, 1]] : [[0, 1]]) {

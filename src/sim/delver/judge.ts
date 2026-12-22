@@ -15,6 +15,8 @@
  *     A free Hall (free Brushes, Stage 11a: one with an `outline`) is judged by its outline here and in `layout`, `features`, `lava` and `markers`: convex, on the vertex step, its rect
  *     its bounds, an edge on each side of it holding every doorway there and `DOOR_SIDE` each side, no slanted Wall near a dot, its centre `LAVA_CENTRE` inside it, no solid, gallery,
  *     split, pit, set piece or drawn room, and everything it does hold (pillars, cover, a dais, lava) in it by its box and `OUTLINE_KEEP` from each slanted Wall; every marker 1 m in.
+ *     A cavern's outline (Stage 11c) is concave: at most `HALL_SIDES` corners, not crossing itself, its pieces (`outlinePieces`, one Enclosure each) convex and tiling it, and its flat
+ *     centred on the doorway of a Passage that slopes down from it.
  *     And `features` (plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall (a dais: or a free one) with no gallery, solid or pillar;
  *     a split's tiers tile its rect along its axis (one main tier at the Hall's level holding the centre, each other a level under it, at least `TIER_MIN` deep, each cut at least `SPLIT_CUT`
  *     from the centre); a pit's floor is the rect less `PIT_RIM` and its rims tile the rest (depth 2 or 4, rim at `y + depth`); a dais lies against a wall no Passage leaves by; every tier, rim,
@@ -72,10 +74,11 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
-import { anticlockwise, flatOf, insetBy, keepsOff } from './geometry';
+import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { anticlockwise, flatOf, insetBy, isConvex, keepsOff, outlinePieces } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
+import { area2 } from '../../map/pieces';
 import { brushPolygon, convexOverlap, edgeSide, isFree, rampSlices, segmentBounds, stripFault, type GroundPoint, type Rect, type Side } from '../../map/source';
 
 export interface FloorJudgement {
@@ -315,10 +318,11 @@ function judgeSetPieces(plan: FloorPlan): string[] {
   return out;
 }
 
-/** Whether two places seen from above share interior: by their outlines (free Brushes, Stage 11a), a rect being its four corners. */
+/** Whether two places seen from above share interior: by their outlines (free Brushes, Stage 11a; a cavern's by its convex pieces, Stage 11c), a rect being its four corners. */
 function placesOverlap(p: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }, q: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }): boolean {
-  return overlap(p.rect, q.rect) && ((!p.outline && !q.outline) || convexOverlap(brushPolygon(p), brushPolygon(q)));
+  return overlap(p.rect, q.rect) && ((!p.outline && !q.outline) || convexParts(p).some((a) => convexParts(q).some((b) => convexOverlap(a, b))));
 }
+const convexParts = (p: { readonly rect: Rect; readonly outline?: readonly GroundPoint[] }): (readonly GroundPoint[])[] => (p.outline ? outlinePieces(p.outline) : [brushPolygon(p)]);
 
 /** The `layout` rule: nothing overlaps seen from above, and everything is inside the field (when `fieldSize` is given). */
 function judgeLayout(plan: FloorPlan, fieldSize: number | undefined): string[] {
@@ -437,7 +441,7 @@ function judgeOutlines(plan: FloorPlan): string[] {
     if ((FREE_HALL_SHAPES as readonly string[]).includes(h.shape) !== (o !== undefined)) out.push(`shapes: ${h.id}'s shape is ${h.shape} ${o ? 'with' : 'without'} an outline`);
     if (!o) continue;
     const r = h.rect;
-    const issues = outlineIssues('shapes', h.id, o, r);
+    const issues = h.shape === 'cavern' ? cavernIssues(h.id, o, r) : outlineIssues('shapes', h.id, o, r);
     out.push(...issues);
     if (issues.length > 0) continue;
     if (!SIDE_LIST.every((d) => flatOf(o, d) && o.some((c) => (d === 'n' ? c.z === r.z1 : d === 's' ? c.z === r.z0 : d === 'e' ? c.x === r.x1 : c.x === r.x0)))) out.push(`shapes: ${h.id}'s outline has not an edge on each side of its rect`);
@@ -467,6 +471,9 @@ function judgeOutlines(plan: FloorPlan): string[] {
     if (!h?.outline) continue;
     const [a, b] = wall === 'n' || wall === 's' ? [q.rect.x0, q.rect.x1] : [q.rect.z0, q.rect.z1];
     if (!flat || a - DOOR_SIDE < flat[0] || b + DOOR_SIDE > flat[1]) out.push(`shapes: ${p.id}'s doorway into ${h.id} is not on its ${wall} wall between its slanted ones`);
+    // Free Brushes, Stage 11c: a Passage that slopes down from a cavern does not open its Wall there, and the Hall's own doorway is centred on its flat (`source.ts`).
+    const down = q === p.pieces[0] && hall === p.a ? q.y0 > q.y1 : q.y1 > q.y0;
+    if (h.shape === 'cavern' && down && flat && a + b !== flat[0] + flat[1]) out.push(`shapes: ${p.id} slopes down from ${h.id} off the middle of its ${wall} flat`);
   }
   for (const mk of markersOf(plan)) {
     const h = plan.halls[mk.hall];
@@ -751,6 +758,32 @@ function outlineIssues(rule: string, id: string, o: readonly { x: number; z: num
       break;
     }
   }
+  return out;
+}
+
+/** Whether the segments a → b and c → d touch. */
+function segmentsTouch(a: GroundPoint, b: GroundPoint, c: GroundPoint, d: GroundPoint): boolean {
+  const side = (p: GroundPoint, q: GroundPoint, r: GroundPoint) => Math.sign((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x));
+  const bounds = Math.max(a.x, b.x) >= Math.min(c.x, d.x) && Math.max(c.x, d.x) >= Math.min(a.x, b.x) && Math.max(a.z, b.z) >= Math.min(c.z, d.z) && Math.max(c.z, d.z) >= Math.min(a.z, b.z);
+  return bounds && side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0;
+}
+
+/**
+ * Free Brushes, Stage 11c: what is wrong with a cavern's outline `o`: over `HALL_SIDES` corners, off the vertex step or outside its rect, crossing itself or clockwise, not
+ * concave at all, or not cut into convex pieces that tile it (its Enclosures).
+ */
+function cavernIssues(id: string, o: readonly GroundPoint[], within: Rect): string[] {
+  if (o.length < 3 || o.length > HALL_SIDES) return [`shapes: ${id}'s outline has ${o.length} corners`];
+  const out: string[] = [];
+  if (!o.every((c) => Number.isInteger(c.x * 16) && Number.isInteger(c.z * 16))) out.push(`shapes: ${id} has a corner off the vertex step`);
+  if (!o.every((c) => c.x >= within.x0 && c.x <= within.x1 && c.z >= within.z0 && c.z <= within.z1)) out.push(`shapes: ${id}'s outline leaves its rect`);
+  const signed = o.reduce((s, a, i) => s + a.x * o[(i + 1) % o.length]!.z - o[(i + 1) % o.length]!.x * a.z, 0);
+  const crossed = o.some((a, i) => o.some((c, j) => j > i + 1 && (j + 1) % o.length !== i && segmentsTouch(a, o[i + 1]!, c, o[(j + 1) % o.length]!)));
+  if (signed <= 0 || crossed) return [...out, `shapes: ${id}'s outline crosses itself or is not anticlockwise`];
+  const pieces = outlinePieces(o);
+  if (pieces.length < 2) out.push(`shapes: ${id} is a cavern of one piece`);
+  else if (!pieces.every((p) => p.length >= 3 && isConvex(p))) out.push(`shapes: ${id}'s pieces are not convex`);
+  else if (pieces.some((p, i) => pieces.some((q, j) => j > i && convexOverlap(p, q))) || Math.abs(pieces.reduce((s, p) => s + area2(p), 0) - area2(o)) > 1e-6) out.push(`shapes: ${id}'s pieces do not tile it`);
   return out;
 }
 

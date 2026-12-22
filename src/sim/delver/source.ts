@@ -7,8 +7,9 @@
  * Pure: whole and half metres only, but a free pillar's corners and a cover piece's top (free Brushes, Stage 6), a free lava piece's (Stage 7) and a free dais's, spiral
  * gallery's, ring gallery's and round pit's corners (Stage 8), on the vertex step; a free Hall's Enclosure is its outline (Stage 11a); every list in the plan's fixed order.
  */
-import { enclosureTop, withOutline, withStrip, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type SourceProp } from '../../map/source';
+import { enclosureTop, withOutline, withStrip, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type Side, type SourceProp } from '../../map/source';
 import { OCTAGON_CUT } from './dims';
+import { flatOf, outlinePieces } from './geometry';
 import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverHallKind, type DelverPassage, type FloorPlan } from './plan';
 
 /** A Floor's Battle map name: `delver<floor>s<seed>`, within `MAX_MAP_NAME`. */
@@ -34,6 +35,8 @@ export function pillarOutline(q: Rect, shape: 'octagon' | 'diamond'): GroundPoin
     { x: q.x1 - c, z: q.z1 }, { x: q.x0 + c, z: q.z1 }, { x: q.x0, z: q.z1 - c }, { x: q.x0, z: q.z0 + c },
   ];
 }
+/** The Brush id of piece `n` of Hall `hall`'s cavern (free Brushes, Stage 11c, from 0 in `outlinePieces`' order): the middle is the Hall's own, the ones round it `<hall>-cave<n>`. */
+export const caveId = (hall: Pick<DelverHall, 'id'>, n: number): string => (n === 0 ? hall.id : `${hall.id}-cave${n}`);
 export const pieceId = (p: Pick<DelverPassage, 'id' | 'pieces'>, k: number): string => (p.pieces.length === 1 ? p.id : `${p.id}-${k}`);
 
 /** The Brush id of Hall `hall`'s step `n` (a split's, a pit's, a dais's, an Uphill's or a Spiral's Ramp, from 0 in the feature's order). */
@@ -122,10 +125,22 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
   }
   const levels = [...heights].sort((a, b) => a - b);
   const roof = (y: number, top: number): { top?: number } => (enclosureTop({ y }, levels) === top ? {} : { top });
-  const halls: Brush[] = plan.halls.map((h): Brush => {
+  const halls: Brush[] = plan.halls.flatMap((h): Brush[] => {
     const hall: Extract<Brush, { kind: 'enclosure' }> = { kind: 'enclosure', id: h.id, rect: h.rect, y: hallBase(h), doors: {}, ...roof(hallBase(h), h.top), material: HALL_MATERIAL[h.kind] };
     // Free Brushes, Stage 11a: a free Hall's doorways are on the edges that face the axes, keyed by their sides as a rect's are.
-    return { ...(h.outline ? withOutline(hall, h.outline) : hall), doors: h.doors };
+    if (h.shape !== 'cavern') return [{ ...(h.outline ? withOutline(hall, h.outline) : hall), doors: h.doors }];
+    // Free Brushes, Stage 11c: a cavern is its convex pieces, one group. A flat off the middle of its side names no doorway (it would open centred on the flat): the Passage
+    // there opens the Wall from its own side, full width. A sloped one that ends high at the Hall cannot, and there the flat is centred (`walkCavern`).
+    return outlinePieces(h.outline!).map((o, n): Brush => {
+      const doors: Partial<Record<Side, number>> = {};
+      for (const side of ['n', 'e', 's', 'w'] as const) {
+        const wall = side === 'n' ? h.rect.z1 : side === 's' ? h.rect.z0 : side === 'e' ? h.rect.x1 : h.rect.x0;
+        const flat = n > 0 && h.doors[side] !== undefined && o.some((c) => (side === 'n' || side === 's' ? c.z : c.x) === wall) ? flatOf(o, side) : null;
+        const [lo, hi] = side === 'n' || side === 's' ? [h.rect.x0, h.rect.x1] : [h.rect.z0, h.rect.z1];
+        if (flat && flat[0] + flat[1] === lo + hi) doors[side] = h.doors[side]!;
+      }
+      return { ...withOutline({ ...hall, id: caveId(h, n), group: h.id }, o), doors };
+    });
   });
   const passages: Brush[] = spans.map(({ q, id, lo, top, doors }) => ({ kind: 'enclosure', id, rect: q.rect, y: lo, doors, ...roof(lo, top), material: 'stone' }));
   const galleries: Brush[] = plan.halls.flatMap((h): Brush[] => {

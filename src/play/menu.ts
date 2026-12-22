@@ -67,7 +67,7 @@ const FEATURE_CHOICES = [
   { key: 'pit', label: 'Pit', note: 'Every Hall that may take a pit; round where it is wide enough', options: [['round', 'Round 2 m pit']] },
   { key: 'dais', label: 'Dais', note: 'Boss and Treasure Halls only (pick a Boss Floor)', options: [['octagon', 'Octagonal'], ['round', 'Round'], ['roundStep', 'Stepped round']] },
   { key: 'gallery', label: 'Gallery', note: 'Every Hall with room takes a gallery; spiral or ring only where it fits', options: [['spiral', 'Spiral Ramp'], ['ring', 'Ring']] },
-  { key: 'hall', label: 'Hall', note: 'Every Hall that may take a shape, where its corners can be cut', options: [['octagon', 'Octagon'], ['round', 'Round']] },
+  { key: 'hall', label: 'Hall', note: 'Every Hall that may take a shape, where its corners can be cut', options: [['octagon', 'Octagon'], ['round', 'Round'], ['cavern', 'Cavern']] },
 ] as const;
 
 /** The Feature Run picked last (dev mode), or nothing forced from Floor 1; anything unknown is left out. */

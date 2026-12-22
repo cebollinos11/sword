@@ -105,13 +105,13 @@ function snap(r: PixelRect): [number, number, number, number] {
   return [x, y, Math.max(1, Math.round(Math.max(r.x0, r.x1)) - x), Math.max(1, Math.round(Math.max(r.y0, r.y1)) - y)];
 }
 
-/** A shape of the plan in map pixels: a rect, or (free Brushes, Stage 10) a convex polygon, `outline`, its corners in order, the rect its bounds. */
+/** A shape of the plan in map pixels: a rect, or (free Brushes, Stage 10) a polygon, `outline`, its corners in order, the rect its bounds. */
 export interface PlanShape extends PixelRect {
   readonly outline?: readonly { readonly x: number; readonly y: number }[];
 }
 
 /**
- * The pixels of the convex polygon `ps`, as a run [x, y, width] a row: a pixel is inside when its middle is, the edges rounded as `snap` rounds a
+ * The pixels of the polygon `ps`, as runs [x, y, width] by row: a pixel is inside when its middle is, the edges rounded as `snap` rounds a
  * rect's, so a polygon and a rect that share an edge meet with no seam. By pixels, not a canvas path, which is smoothed.
  */
 function polygonRows(ps: readonly { readonly x: number; readonly y: number }[]): [number, number, number][] {
@@ -124,10 +124,13 @@ function polygonRows(ps: readonly { readonly x: number; readonly y: number }[]):
       const b = ps[(k + 1) % ps.length]!;
       if (a.y <= mid !== b.y <= mid) cuts.push(a.x + ((b.x - a.x) * (mid - a.y)) / (b.y - a.y));
     });
-    if (cuts.length === 0) continue;
-    const x = Math.round(Math.min(...cuts));
-    const w = Math.round(Math.max(...cuts)) - x;
-    if (w > 0) rows.push([x, y, w]);
+    // A run between each two sides it crosses: one in a convex polygon, more where a cavern's rock juts in (free Brushes, Stage 11c).
+    cuts.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < cuts.length; k += 2) {
+      const x = Math.round(cuts[k]!);
+      const w = Math.round(cuts[k + 1]!) - x;
+      if (w > 0) rows.push([x, y, w]);
+    }
   }
   return rows;
 }

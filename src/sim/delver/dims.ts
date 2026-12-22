@@ -47,6 +47,15 @@ export const OCTAGON_PART = 0.6;
 /** Free Brushes, Stage 11b: a round Hall's corner radius is one of `ROUND_NUDGE`'s from `ROUND_MIN_PART` of its shorter half (less reads as a square) to `ROUND_PART` of it. */
 export const ROUND_MIN_PART = 0.4;
 export const ROUND_PART = 0.7;
+/**
+ * Free Brushes, Stage 11c: the least flat (m) a cavern Hall keeps on a side with no doorway; a corner is picked among those whose reach along both walls is at least this part
+ * of the largest that fits; and how many walks round its corners are tried before the Hall is left a rect.
+ */
+export const CAVERN_FLAT = 3;
+export const CAVERN_PART = 0.7;
+export const CAVERN_TRIES = 8;
+/** Free Brushes: the most sides a free Hall has (Decisions: 16). */
+export const HALL_SIDES = 16;
 /** Free Brushes, Stage 11a: how far (m) whatever stands in a Hall with an outline keeps, by its box, from each slanted Wall: a path round it is walked on the diagonal. */
 export const OUTLINE_KEEP = DIAGONAL_PATH;
 /** The least gap (m) between a turning Passage's piece and any Hall or other Passage it does not join, and between a great hall and a Passage (Walls are drawn 0.6 m thick). */

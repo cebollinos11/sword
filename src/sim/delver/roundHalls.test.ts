@@ -7,18 +7,19 @@ import { checkMap } from '../../mapEditor/checks';
 import { walkAll } from '../../mapEditor/navWalk';
 import type { NavTarget } from '../../mapEditor/navProbe';
 import { compileDraft, mapFileText } from '../../map/compile';
-import { edgeSide, type GroundPoint, type Rect } from '../../map/source';
+import type { Rect } from '../../map/source';
 import { delverMapLayout } from '../../play/floorMap';
 import { sconcesOf } from '../../render/delverTorches';
 import { loadTuningData, type TuningData } from '../../tuning';
 import { DROP_MARGIN, dropSpots } from '../delverLoot';
 import { REVIVE_MARGIN, reviveFit } from '../delverRun';
-import { cellAt, destinationFields, distanceTo, leadsDown, nodeIn, oneField, steerToward, type DestinationFields } from '../destinations';
+import { cellAt, destinationFields, distanceTo, nodeIn } from '../destinations';
 import { surfaceHeight, surfacesAt } from '../ground';
 import { hashValue } from '../hash';
-import { floorNear, walkTo } from '../levels';
+import { floorNear } from '../levels';
 import { ROUND_MIN_PART, ROUND_PART } from './dims';
 import { everyFloorRests, noFreeHalls, noRooms } from './flat.testdata';
+import { arrives, floorPoints, segGap, slanted } from './freeHalls.testdata';
 import { flatOf, insetBy, keepsOff, octagonOutline, roundHallOutline, ROUND_NUDGE } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyGallery, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
 import { floorTuningOf } from './troops';
@@ -31,12 +32,6 @@ const free = (p: FloorPlan): DelverHall[] => p.halls.filter((h) => h.outline);
 const forced = onlyHall(shipped, 'round');
 const ringed = onlyHall(onlyGallery(shipped, 'ring'), 'round');
 const radiusOf = (h: DelverHall): number => Math.max(...[...ROUND_NUDGE.keys()].filter((r) => JSON.stringify(roundHallOutline(h.rect, r)) === JSON.stringify(h.outline)));
-const slanted = (o: readonly GroundPoint[]) => o.map((a, i) => [a, o[(i + 1) % o.length]!] as const).filter(([a, b]) => edgeSide(a, b) === null);
-const segGap = (a: GroundPoint, b: GroundPoint, x: number, z: number): number => {
-  const [ex, ez] = [b.x - a.x, b.z - a.z];
-  const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
-  return Math.hypot(a.x + t * ex - x, a.z + t * ez - z);
-};
 
 describe('the round outline', () => {
   for (const radius of ROUND_NUDGE.keys())
@@ -142,44 +137,6 @@ describe('the judge on a round Hall', () => {
     expect(why({ outline: octagonOutline(r, 2) })).toMatch(/slanted Wall on the field's dots/);
   });
 });
-
-/** The floor points of free Hall `h` a body's centre may stand at: every quarter metre, `inset` m or more inside its outline and from every Wall across it at its height. */
-function floorPoints(f: DelverFloor, h: DelverHall, inset: number): { x: number; z: number; s: number }[] {
-  const out: { x: number; z: number; s: number }[] = [];
-  for (let x = h.rect.x0 + 0.05; x < h.rect.x1; x += 0.25)
-    for (let z = h.rect.z0 + 0.05; z < h.rect.z1; z += 0.25) {
-      if (!insetBy(h.outline!, x, z, inset)) continue;
-      const s = floorNear(f.field.arena, x, z, h.y);
-      if (s < 0) continue;
-      const y = surfaceHeight(f.field.arena, s, x, z);
-      const { height, stepUp } = f.battle.levels;
-      if (f.field.arena.walls.some((w) => w.bottom < y + height && w.top > y + stepUp && segGap(w.a, w.b, x, z) < inset)) continue;
-      if (f.field.blocks.some((b) => x > b.minX - inset && x < b.maxX + inset && z > b.minZ - inset && z < b.maxZ + inset)) continue;
-      out.push({ x, z, s });
-    }
-  return out;
-}
-
-/** A Soldier or an anchor walking from (x, z) on `s` to (tx, tz) on `ts` as a Warband chases: straight when the way is clear, else down the field. Whether it gets within 0.3 m. */
-function arrives(f: DelverFloor, F: DestinationFields, from: { x: number; z: number; s: number }, to: { x: number; z: number; s: number }): boolean {
-  const field = oneField(F, distanceTo(F, to.x, to.z, to.s));
-  let { x, z, s } = from;
-  const out: [number, number] = [0, 0];
-  for (let n = 0; n < 12000; n++) {
-    const d = Math.hypot(to.x - x, to.z - z);
-    if (d < 0.3) return true;
-    const way = steerToward(field, 0, x, z, to.x, to.z, 0, s, to.s);
-    const step = Math.min(0.2, d);
-    let on = walkTo(f.field.arena, f.battle.levels, s, x, z, x + Math.sin(way) * step, z + Math.cos(way) * step, out);
-    // As a Soldier does: off a ledge only where the field leads down.
-    if (on !== s && surfaceHeight(f.field.arena, on, out[0], out[1]) < surfaceHeight(f.field.arena, s, x, z) - f.battle.levels.stepUp) {
-      if (!leadsDown(field, 0, x, z, s, out[0], out[1], on)) on = walkTo(f.field.arena, f.battle.levels, s, x, z, x + Math.sin(way) * step, z + Math.cos(way) * step, out, false);
-    }
-    s = on;
-    [x, z] = out;
-  }
-  return false;
-}
 
 describe('a round Hall, built', () => {
   const built: DelverFloor[] = [delverFloor(forced, 1, 1), delverFloor(onlyHall(onlyLava(shipped, 'round'), 'round'), 5, 9), delverFloor(ringed, 3, 7)];
@@ -305,6 +262,13 @@ describe('a round Hall, built', () => {
   });
 });
 
+/** `t` without the cavern's weight (Stage 11c): these pins hold with it off. */
+function noCavern(t: TuningData): TuningData {
+  const f = t.delver.floor;
+  const { cavern: _, ...weights } = f.shapes.weights;
+  return { ...t, delver: { ...t.delver, floor: { ...f, shapes: { ...f.shapes, weights } } } };
+}
+
 /** Shipped Floors (drawn rooms off, as every golden pin) that hold round Halls, pinned at `DELVER_VERSION` 34. */
 const PINS: readonly { seed: number; floor: number; round: number; rings: number; hash: string; plan: string }[] = [
   { seed: 1, floor: 2, round: 1, rings: 0, hash: 'fd09b1c9', plan: '8e7898bc' },
@@ -317,7 +281,7 @@ const PINS: readonly { seed: number; floor: number; round: number; rings: number
 
 describe('golden Delver Floors with round Halls (Stage 11b)', () => {
   const base = everyFloorRests(noRooms(shipped));
-  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, shapes: shipped.delver.floor.shapes, galleries: shipped.delver.floor.galleries } } };
+  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, shapes: noCavern(shipped).delver.floor.shapes, galleries: shipped.delver.floor.galleries } } };
   for (const { seed, floor, round, rings, hash, plan: planHash } of PINS)
     it(`seed ${seed}, Floor ${floor}: ${round} round (${rings} with a ring gallery), passes the judge, map hash ${hash} and plan hash ${planHash}`, () => {
       const a = delverFloor(tuning, seed, floor);

@@ -40,6 +40,7 @@
 import { STEP_RISE } from '../tuning/arena';
 import { checkSites, MAX_MAP_NAME, parseMapLobby, type BattleMapLobby } from '../tuning/battle';
 import { array, finiteNumber, nonEmptyString, positiveNumber, record, TuningDataError } from '../tuning/validate';
+import { area2, intersect } from './pieces';
 
 /** The format this module reads and writes; a source of another version is refused. */
 export const MAP_SOURCE_VERSION = 1;
@@ -226,6 +227,11 @@ export interface EnclosureBrush extends BrushBase {
   readonly doors: Doors;
   /** Its ceiling's level (one of the source's `levels`, above `y`): a stairwell is taller than the next level up. Absent: the next level up. */
   readonly top?: number;
+  /**
+   * Free Brushes (Stage 11c): the group it is a piece of. Where the sides of two Enclosures of one group face each other on one stretch neither stands a Wall, so convex
+   * pieces edge to edge are one room (a cavern). Its pieces have one floor and one ceiling. Absent: a room by itself.
+   */
+  readonly group?: string;
 }
 
 export type Brush = FloorBrush | DeckBrush | PlatformBrush | RampBrush | HoleBrush | HazardBrush | RailBrush | WallBrush | BlockBrush | EnclosureBrush;
@@ -250,10 +256,29 @@ export function enclosureTop(b: Pick<EnclosureBrush, 'y' | 'top'>, levels: reado
  */
 export function ceilingRoom(brushes: readonly Brush[], levels: readonly number[], b: { readonly rect: Rect; readonly outline?: readonly GroundPoint[]; readonly top: number }): EnclosureBrush | undefined {
   const eps = 1e-9;
-  return brushes.find(
+  const found = brushes.find(
     (e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + eps && e.rect.z0 <= b.rect.z0 + eps && e.rect.x1 >= b.rect.x1 - eps && e.rect.z1 >= b.rect.z1 - eps && (e.outline === undefined || brushPolygon(b).every((p) => inEnclosure(e, p.x, p.z, eps))) && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= eps,
   ) as EnclosureBrush | undefined;
+  if (found) return found;
+  // A room of several pieces (Stage 11c) holds a shape that lies across their seams: the pieces cover all of it.
+  const shape = brushPolygon(b);
+  return brushes.find((e): e is EnclosureBrush => {
+    if (e.kind !== 'enclosure' || e.group === undefined || Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) > eps || !convexOverlap(brushPolygon(e), shape)) return false;
+    const covered = roomPieces(brushes, e).reduce((sum, p) => sum + area2(intersect(brushPolygon(p), shape) ?? []), 0);
+    return covered >= area2(shape) - 1e-6;
+  });
 }
+
+/** The Enclosures that make up `e`'s room: the pieces of its group at its height (Stage 11c), or itself. */
+export const roomPieces = (brushes: readonly Brush[], e: EnclosureBrush): EnclosureBrush[] =>
+  e.group === undefined ? [e] : brushes.filter((o): o is EnclosureBrush => o.kind === 'enclosure' && o.group === e.group && o.y === e.y);
+
+/**
+ * Whether (x, z) lies in `e`'s room seen from above: `inEnclosure`, or in a group (Stage 11c) in any of its pieces, a seam between two of them included (its rim, too, within
+ * a hair: a body there is held by the room's own Walls).
+ */
+export const inRoom = (brushes: readonly Brush[], e: EnclosureBrush, x: number, z: number): boolean =>
+  e.group === undefined ? inEnclosure(e, x, z) : roomPieces(brushes, e).some((p) => inEnclosure(p, x, z, 1e-6));
 
 /** Whether (x, z) lies inside Enclosure `e` seen from above: within its rect, or its outline; on its edge or within `slack` (m) of it counts only with `slack` > 0. */
 export function inEnclosure(e: Pick<EnclosureBrush, 'rect' | 'outline'>, x: number, z: number, slack = 0): boolean {
@@ -747,7 +772,9 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
         top = lv('top');
         if (top <= y) throw new TuningDataError(`${at}.top (${top}) must be above its floor (${y})`);
       }
-      return { kind: 'enclosure', id, ...shape, y, doors: doors as Doors, ...(top === undefined ? {} : { top }) };
+      const group = o.group === undefined ? undefined : nonEmptyString(o, 'group', at);
+      if (group !== undefined && !ID.test(group)) throw new TuningDataError(`${at}.group "${group}" may hold only letters, digits and -`);
+      return { kind: 'enclosure', id, ...shape, y, doors: doors as Doors, ...(top === undefined ? {} : { top }), ...(group === undefined ? {} : { group }) };
     }
     default:
       throw new TuningDataError(`${at}.kind must be one of ${BRUSH_KINDS.join(', ')}, got ${JSON.stringify(o.kind)}`);

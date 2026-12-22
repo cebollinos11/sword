@@ -42,10 +42,11 @@ export interface LevelPoint {
 
 /**
  * A Hall's shape (docs/plans/delver.md, Stage 7b): its rect, or its rect cut by solid Blocks in its corners (L, T, cross) or its middle (ring); or (free Brushes,
- * Stage 11a) a free shape, whose Enclosure is the Hall's `outline`: its rect with the four corners cut (octagon) or (Stage 11b) rounded (round, 16 sides).
+ * Stage 11a) a free shape, whose Enclosure is the Hall's `outline`: its rect with the four corners cut (octagon) or (Stage 11b) rounded (round, 16 sides) or
+ * (Stage 11c) a rock and a nook in each (cavern, 16 sides, concave).
  */
 export type HallShape = 'rect' | 'L' | 'T' | 'cross' | 'ring' | FreeHallShape;
-export const FREE_HALL_SHAPES = ['octagon', 'round'] as const;
+export const FREE_HALL_SHAPES = ['octagon', 'round', 'cavern'] as const;
 export type FreeHallShape = (typeof FREE_HALL_SHAPES)[number];
 
 /** How a Hall's pillars stand: two rows along its long axis, or a grid; or (free Brushes, Stage 6) cover pieces on the grid's spots, in place of pillars. */
@@ -83,8 +84,8 @@ export interface DelverHall {
   /** Its floor seen from above: the rect less its solids, in band order (`floorRects`); [rect] for a rect. */
   readonly rects: readonly Rect[];
   /**
-   * A free Hall's floor seen from above (free Brushes, Stages 10 and 11a): a convex polygon's corners, anticlockwise, inside `rect` and with an edge on each of its four
-   * sides, which hold the doorways. Its Enclosure is this shape; `rect` stays its bounds and `rects` ([rect]) its place test, though nobody can stand in a cut corner. The
+   * A free Hall's floor seen from above (free Brushes, Stages 10 and 11a): a polygon's corners, anticlockwise, inside `rect` and with an edge on each of its four
+   * sides, which hold the doorways. Convex, but a cavern's (Stage 11c). Its Enclosure is this shape (a cavern's are its convex pieces, `outlinePieces`, one group); `rect` stays its bounds and `rects` ([rect]) its place test, though nobody can stand in a cut corner. The
    * maps draw it in place of `rects`. Such a Hall has no solid, split, pit, set piece or drawn room, and no gallery but a round Hall's ring. Absent: the Hall is its `rects`.
    */
   readonly outline?: readonly GroundPoint[];

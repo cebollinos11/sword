@@ -14,7 +14,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { DraftMap } from '../map/compile';
 import { surfaceHeight, surfacesAt } from '../sim';
 import { brushLook, groundOf, HAZARD_LOOKS, MAP_MODEL_ROOT, MATERIAL_LOOKS, materialOf, type MaterialLook } from '../mapEditor/look';
-import { enclosureEdges, enclosureTop, inEnclosure, isFree, isFreeRamp, rampHeight, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
+import { brushPolygon, enclosureEdges, enclosureTop, inEnclosure, isFree, isFreeRamp, rampHeight, roomPieces, segmentCorners, type Brush, type EnclosureBrush, type MapSource, type RailBrush, type RampBrush, type RectRamp, type WallBrush } from '../map/source';
 import type { Vec2 } from '../sim';
 import { stairCount, STEP_RISE, type WallSegment } from '../tuning';
 import { MeshBuckets } from './meshBuckets';
@@ -192,7 +192,7 @@ function enclosureAt(source: MapSource, b: EnclosureBrush, x: number, z: number,
  * other Wall) when another Enclosure stands on the far side of it within its height: the Wall is both rooms', its slab between them.
  */
 function outsideEnclosure(b: EnclosureBrush, w: WallSegment, source: MapSource, thick: number): WallPiece[] | null {
-  if (b.outline !== undefined) return outsideOutline(b, w, source, thick);
+  if (b.outline !== undefined || b.group !== undefined) return outsideOutline(b, w, source, thick);
   const { x0, z0, x1, z1 } = b.rect;
   const onX = Math.abs(w.a.x - w.b.x) < LEVEL_EPS;
   const line = onX ? w.a.x : w.a.z;
@@ -261,7 +261,8 @@ function roomBeyond(source: MapSource, b: EnclosureBrush, p: Vec2, w: Pick<WallS
  * `outsideEnclosure` for an outline (free Brushes, Stage 9), any edge at any angle, to the same rules: its slab outside its edge, each end on a corner
  * carried on by the mitre's reach (`thick × tan(turn / 2)`: at a square corner the thickness, as a rect's), so the two sides close it outside. Not where
  * the edge across the corner has a doorway reaching it, nor where that edge is shared with another room: the end would stand in the doorway,
- * or in that room. A face inside the room (a Hole's edge) is drawn away from its middle, its ends as they are.
+ * or in that room. A room of several pieces (Stage 11c, a group) is walled as one: the edge across a corner may be another piece's, never a seam
+ * between two, and at a corner that juts into the room (the turn to the right) nothing is carried on: the two slabs already meet outside. A face inside the room (a Hole's edge) is drawn away from its middle, its ends as they are.
  */
 function outsideOutline(b: EnclosureBrush, w: WallSegment, source: MapSource, thick: number): WallPiece[] | null {
   const edges = enclosureEdges(b);
@@ -280,7 +281,8 @@ function outsideOutline(b: EnclosureBrush, w: WallSegment, source: MapSource, th
   const mid = { x: (w.a.x + w.b.x) / 2, z: (w.a.z + w.b.z) / 2 };
   if (k < 0) {
     const [ux, uz] = unit(w.a, w.b);
-    const c = b.outline!.reduce((s, p) => ({ x: s.x + p.x / b.outline!.length, z: s.z + p.z / b.outline!.length }), { x: 0, z: 0 });
+    const o = brushPolygon(b);
+    const c = o.reduce((s, p) => ({ x: s.x + p.x / o.length, z: s.z + p.z / o.length }), { x: 0, z: 0 });
     const off = (((mid.x - c.x) * uz - (mid.z - c.z) * ux >= 0 ? 1 : -1) * thick) / 2;
     const out = (p: Vec2): Vec2 => ({ x: p.x + uz * off, z: p.z - ux * off });
     return [{ a: out(w.a), b: out(w.b), bottom: w.bottom, top: w.top }];
@@ -291,6 +293,18 @@ function outsideOutline(b: EnclosureBrush, w: WallSegment, source: MapSource, th
   const [nx, nz] = [uz, -ux];
   if (roomBeyond(source, b, { x: mid.x + nx * LEVEL_EPS, z: mid.z + nz * LEVEL_EPS }, w)) return null;
   const forward = along(edge, w.b)! > along(edge, w.a)! ? 1 : -1;
+  /** In a room of several pieces: the edge that goes on round it from its corner `p`, whichever piece's, or undefined (its Wall goes on from the middle of an edge). */
+  const acrossCorner = (p: Vec2, dir: number): (typeof edges)[number] | undefined =>
+    roomPieces(source.brushes, b)
+      .flatMap((o) => (o === b ? edges : enclosureEdges(o)))
+      .find((e) => {
+        const at = dir < 0 ? e.b : e.a;
+        if (e === edge || Math.abs(at.x - p.x) > LEVEL_EPS || Math.abs(at.z - p.z) > LEVEL_EPS) return false;
+        const [vx, vz, reach] = unit(e.a, e.b);
+        const beside = Math.min(0.25, reach / 2) * dir;
+        const out = { x: p.x + vx * beside + vz * LEVEL_EPS, z: p.z + vz * beside - vx * LEVEL_EPS };
+        return !roomPieces(source.brushes, b).some((o) => inEnclosure(o, out.x, out.z));
+      });
   /** The end at `p`, `dir` (along the edge) the way out of the Wall there: how far it is carried on, and its nudge over which heights. */
   const endOf = (p: Vec2, dir: number): { on: number; nudge: number; range: [number, number] | null } => {
     const t = along(edge, p)!;
@@ -308,8 +322,11 @@ function outsideOutline(b: EnclosureBrush, w: WallSegment, source: MapSource, th
       }
       return { on: 0, nudge: 0, range: null };
     }
-    const next = edges[(k + (dir < 0 ? edges.length - 1 : 1)) % edges.length]!;
+    const next = b.group === undefined ? edges[(k + (dir < 0 ? edges.length - 1 : 1)) % edges.length]! : acrossCorner(p, dir);
+    if (!next) return { on: 0, nudge: 0, range: null };
     const [vx, vz, reach] = unit(next.a, next.b);
+    // A rock's corner, in a room of several pieces.
+    if (b.group !== undefined && (ux * vz - uz * vx) * dir <= 0) return { on: 0, nudge: 0, range: null };
     if ((next.door ?? 0) >= reach - 2 * thick - LEVEL_EPS) return { on: 0, nudge: 0, range: null };
     // Just out of the next edge, a little way along it from this corner.
     const beside = Math.min(0.25, reach / 2) * dir;

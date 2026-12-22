@@ -362,6 +362,66 @@ export function roundHallOutline(r: Rect, radius: number): { x: number; z: numbe
   ];
 }
 
+/** One corner of a cavern Hall (free Brushes, Stage 11c), in metres from the corner of its rect, (along the wall north or south of it, along the one east or west of it). */
+export interface CavernCorner {
+  /** How far along each wall the corner takes: where that wall's flat ends. */
+  readonly a: number;
+  readonly b: number;
+  /** Its two corners between the flats, from the first wall's: a rock that juts in and a nook, or a nook and a rock. */
+  readonly via: readonly [readonly [number, number], readonly [number, number]];
+}
+/**
+ * Free Brushes, Stage 11c: the corners a cavern Hall is walked from, as [a, b, the rock, the nook], and each the other way round. Found by search on half metres, stored as exact
+ * numbers: no side comes within 0.5 m of one of the fields' 2 m dots (a Hall's walls are on odd metres, so a corner of every Hall lies the same way to them), no side is
+ * under 1.8 m or on an axis, and the angles inside are 103 to 242 degrees: none is under 90 (the compiler's sharp-corner rule), and the rock's alone is over 180.
+ */
+export const CAVERN_CORNERS: readonly CavernCorner[] = (
+  [
+    [4.5, 3.5, 3.5, 1.5, 1, 2], [4.5, 4.5, 3.5, 2, 0.5, 2.5], [5, 3.5, 3, 2, 1, 1.5], [5, 4.5, 3.5, 2, 0.5, 2.5], [6.5, 3.5, 5, 2, 1, 1.5],
+    [6.5, 4, 5, 2, 1, 1.5], [7, 3.5, 5.5, 2, 1, 1.5], [4.5, 6.5, 3.5, 3.5, 0.5, 4.5], [6.5, 5.5, 5.5, 2, 2, 2.5], [6.5, 6, 4, 3.5, 0.5, 4],
+    [7, 5.5, 4.5, 2.5, 2.5, 2], [8.5, 4, 7, 2, 1, 1.5], [6.5, 7.5, 5.5, 3.5, 2, 4.5], [8.5, 5.5, 6.5, 2.5, 2.5, 2], [9, 5.5, 7, 2.5, 2.5, 2],
+    [8.5, 6, 5.5, 4, 1, 3.5], [10.5, 4, 8.5, 2.5, 1, 1.5], [8.5, 7.5, 6, 3.5, 2.5, 4], [10.5, 5.5, 8.5, 2.5, 2.5, 2], [9, 7.5, 4.5, 4.5, 2.5, 4],
+    [10.5, 6, 7.5, 4, 1, 3.5], [8.5, 8.5, 3.5, 6, 0.5, 6.5], [10.5, 7.5, 7, 4.5, 2.5, 4], [10.5, 8, 5.5, 6, 1, 5.5], [10.5, 9.5, 5.5, 6, 2, 6.5],
+  ] as const
+).flatMap(([a, b, ru, rv, nu, nv]): CavernCorner[] => [
+  { a, b, via: [[ru, rv], [nu, nv]] },
+  { a: b, b: a, via: [[nv, nu], [rv, ru]] },
+]);
+
+/**
+ * Free Brushes, Stage 11c: the cavern Hall in `r` with these corners, in order SE, NE, NW, SW: 16 sides, a straight one left on each side of `r`. Anticlockwise from the
+ * south, as `roundHallOutline`.
+ */
+export function cavernOutline(r: Rect, corners: readonly CavernCorner[]): { x: number; z: number }[] {
+  return corners.flatMap((c, k) => {
+    const path = [[c.a, 0] as const, ...c.via, [0, c.b] as const].map(([u, v]) => ({ x: k < 2 ? r.x1 - u : r.x0 + u, z: k === 0 || k === 3 ? r.z0 + v : r.z1 - v }));
+    // From the south and the north flat a corner is walked from its first wall, from the east and the west one from its second.
+    return k % 2 === 0 ? path : path.reverse();
+  });
+}
+
+/** Whether the anticlockwise polygon `o` turns left at every corner. */
+export const isConvex = (o: readonly GroundPoint[]): boolean => o.every((_, i) => turnsLeft(o, i));
+/** Whether the anticlockwise polygon `o` turns left at its corner `i` (into a nook; a rock's corner turns right). */
+export function turnsLeft(o: readonly GroundPoint[], i: number): boolean {
+  const [p, q, r] = [o[(i + o.length - 1) % o.length]!, o[i]!, o[(i + 1) % o.length]!];
+  return (q.x - p.x) * (r.z - q.z) - (q.z - p.z) * (r.x - q.x) > 0;
+}
+
+/**
+ * Free Brushes, Stage 11c: the convex pieces a free Hall's Enclosures are: a convex outline itself, or a cavern's cut from each rock (a corner that turns right) to the next:
+ * the middle, the rocks its corners, and then the pieces round it, each from one rock to the next. The outline of a cavern the planner walks gives convex ones (it asks).
+ */
+export function outlinePieces(o: readonly GroundPoint[]): GroundPoint[][] {
+  const rocks = o.flatMap((_, i) => (turnsLeft(o, i) ? [] : [i]));
+  if (rocks.length < 3) return [[...o]];
+  const round = rocks.map((i, k) => {
+    const end = rocks[(k + 1) % rocks.length]!;
+    return Array.from({ length: ((end - i + o.length) % o.length) + 1 }, (_, m) => o[(i + m) % o.length]!);
+  });
+  return [rocks.map((i) => o[i]!), ...round];
+}
+
 /** `pts` wound anticlockwise (x east, z north; as `normalOutline` winds a Brush's outline): reversed when their signed area is negative. */
 export function anticlockwise<P extends { x: number; z: number }>(pts: readonly P[]): P[] {
   const twice = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]!; return a + p.x * q.z - q.x * p.z; }, 0);
@@ -438,22 +498,70 @@ function insideEdge(a: GroundPoint, b: GroundPoint, x: number, z: number, d: num
   return cr >= 0 && cr * cr >= d * d * (ex * ex + ez * ez);
 }
 
-/** Whether (x, z) stands at least `d` m inside the anticlockwise convex outline `o`. */
-export const insetBy = (o: readonly GroundPoint[], x: number, z: number, d: number): boolean => o.every((a, i) => insideEdge(a, o[(i + 1) % o.length]!, x, z, d));
+/** The point of the segment a → b nearest (x, z). */
+function nearestOn(a: GroundPoint, b: GroundPoint, x: number, z: number): GroundPoint {
+  const [ex, ez] = [b.x - a.x, b.z - a.z];
+  const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez)));
+  return { x: a.x + ex * t, z: a.z + ez * t };
+}
+const apart2 = (p: GroundPoint, x: number, z: number): number => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
 
-/**
- * Free Brushes, Stage 11a: whether rect `q` lies in the anticlockwise convex outline `o` and at least `d` m from each of its edges off the axes; an edge on the axes it
- * may touch, as it may a rect Hall's wall. (Inside a convex outline a rect is nearest an edge's line at one of its corners.)
- */
-export function keepsOff(o: readonly GroundPoint[], q: Rect, d: number): boolean {
-  return o.every((a, i) => {
+/** Whether (x, z) lies in polygon `o`, of any shape (a point on a side may count either way). */
+export function inPolygon(o: readonly GroundPoint[], x: number, z: number): boolean {
+  let within = false;
+  o.forEach((a, i) => {
     const b = o[(i + 1) % o.length]!;
-    const keep = edgeSide(a, b) === null ? d : 0;
-    return [q.x0, q.x1].every((x) => [q.z0, q.z1].every((z) => insideEdge(a, b, x, z, keep)));
+    if (a.z > z !== b.z > z && x < a.x + ((b.x - a.x) * (z - a.z)) / (b.z - a.z)) within = !within;
   });
+  return within;
 }
 
-/** Free Brushes, Stage 11a: the stretch (low, high) along its wall of the edge of the anticlockwise convex outline `o` that faces `side`; null when none does. */
+/** Whether (x, z) stands at least `d` m inside the anticlockwise outline `o`: off the line of each of its edges, or, in a concave one (a cavern's), off each edge itself. */
+export function insetBy(o: readonly GroundPoint[], x: number, z: number, d: number): boolean {
+  if (o.every((a, i) => insideEdge(a, o[(i + 1) % o.length]!, x, z, d))) return true;
+  if (isConvex(o)) return false;
+  return o.every((a, i) => apart2(nearestOn(a, o[(i + 1) % o.length]!, x, z), x, z) >= d * d) && (inPolygon(o, x, z) || (d <= 0 && o.some((a, i) => apart2(nearestOn(a, o[(i + 1) % o.length]!, x, z), x, z) === 0)));
+}
+
+/** Whether the segment a → b runs through the inside of rect `q`. */
+function runsThrough(q: Rect, a: GroundPoint, b: GroundPoint): boolean {
+  let [t0, t1] = [0, 1];
+  for (const [p, e, lo, hi] of [[a.x, b.x - a.x, q.x0, q.x1], [a.z, b.z - a.z, q.z0, q.z1]] as const) {
+    if (e === 0) {
+      if (p <= lo || p >= hi) return false;
+      continue;
+    }
+    const [u, v] = e > 0 ? [(lo - p) / e, (hi - p) / e] : [(hi - p) / e, (lo - p) / e];
+    [t0, t1] = [Math.max(t0, u), Math.min(t1, v)];
+  }
+  return t0 < t1;
+}
+
+/**
+ * Free Brushes, Stage 11a: whether rect `q` lies in the anticlockwise outline `o` and at least `d` m from each of its edges off the axes; an edge on the axes it
+ * may touch, as it may a rect Hall's wall. (Inside a convex outline a rect is nearest an edge's line at one of its corners; in a concave one a rock may point at its side.)
+ */
+export function keepsOff(o: readonly GroundPoint[], q: Rect, d: number): boolean {
+  const corners = [q.x0, q.x1].flatMap((x) => [q.z0, q.z1].map((z) => ({ x, z })));
+  const clear = o.every((a, i) => {
+    const b = o[(i + 1) % o.length]!;
+    const keep = edgeSide(a, b) === null ? d : 0;
+    return corners.every((c) => insideEdge(a, b, c.x, c.z, keep));
+  });
+  if (clear || isConvex(o)) return clear;
+  return (
+    inPolygon(o, (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2) &&
+    o.every((a, i) => {
+      const b = o[(i + 1) % o.length]!;
+      if (runsThrough(q, a, b)) return false;
+      if (edgeSide(a, b) !== null) return true;
+      const [dx, dz] = [Math.max(q.x0 - a.x, 0, a.x - q.x1), Math.max(q.z0 - a.z, 0, a.z - q.z1)];
+      return dx * dx + dz * dz >= d * d && corners.every((c) => apart2(nearestOn(a, b, c.x, c.z), c.x, c.z) >= d * d);
+    })
+  );
+}
+
+/** Free Brushes, Stage 11a: the stretch (low, high) along its wall of the edge of the anticlockwise outline `o` that faces `side` (a cavern has one a side too); null when none does. */
 export function flatOf(o: readonly GroundPoint[], side: Side): [number, number] | null {
   for (let i = 0; i < o.length; i++) {
     const [a, b] = [o[i]!, o[(i + 1) % o.length]!];
@@ -470,13 +578,35 @@ const PULLS = 8;
 const PULL_SLACK = 1e-6;
 
 /**
- * Free Brushes, Stage 11a: (x, z) moved to stand at least `d` m inside the anticlockwise convex outline `o`: straight in off each edge it is too near, round and round (at
+ * Free Brushes, Stage 11a: (x, z) moved to stand at least `d` m inside the anticlockwise outline `o`: straight in off each edge it is too near, round and round (at
  * obtuse corners this settles at once), else, in a sharp corner, half way and half way again to the middle of `o`. A point far enough in already is given back as it is. Only
- * `+ - * /` and a square root, so every peer moves it to the same place.
+ * `+ - * /` and a square root, so every peer moves it to the same place. In a concave outline (a cavern, Stage 11c) it is moved off the nearest edge itself each time, and
+ * the middle is the rocks'.
  */
 export function pullIn(o: readonly GroundPoint[], x: number, z: number, d: number): GroundPoint {
   if (insetBy(o, x, z, d)) return { x, z };
   let p = { x, z };
+  if (!isConvex(o)) {
+    for (let n = 0; n < 4 * PULLS; n++) {
+      let [near, gap2, edge] = [p, Infinity, 0];
+      o.forEach((a, i) => {
+        const q = nearestOn(a, o[(i + 1) % o.length]!, p.x, p.z);
+        if (apart2(q, p.x, p.z) < gap2) [near, gap2, edge] = [q, apart2(q, p.x, p.z), i];
+      });
+      const within = inPolygon(o, p.x, p.z);
+      const gap = Math.sqrt(gap2);
+      if (within && gap >= d - PULL_SLACK) return p;
+      const [a, b] = [o[edge]!, o[(edge + 1) % o.length]!];
+      const len = Math.sqrt(apart2(a, b.x, b.z));
+      // Away from the nearest point on that side, on through it from outside; square to the edge when on it.
+      const [ux, uz] = gap < 1e-9 ? [-(b.z - a.z) / len, (b.x - a.x) / len] : within ? [(p.x - near.x) / gap, (p.z - near.z) / gap] : [(near.x - p.x) / gap, (near.z - p.z) / gap];
+      p = { x: near.x + ux * d, z: near.z + uz * d };
+    }
+    const rocks = outlinePieces(o)[0]!;
+    const mid = { x: rocks.reduce((s, c) => s + c.x, 0) / rocks.length, z: rocks.reduce((s, c) => s + c.z, 0) / rocks.length };
+    for (let n = 0; n < 2 * PULLS && !insetBy(o, p.x, p.z, d - PULL_SLACK); n++) p = { x: (p.x + mid.x) / 2, z: (p.z + mid.z) / 2 };
+    return p;
+  }
   for (let n = 0; n < PULLS; n++) {
     o.forEach((a, i) => {
       const b = o[(i + 1) % o.length]!;
