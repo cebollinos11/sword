@@ -650,6 +650,29 @@ Done 2026-12-22, as designed. The planner sets no `outline`, so every existing F
 - Per-tier weight (`shapes.weights`), as Part B's.
 - **Done**: `ai-walk` 0 problems; the soak passes; the build within budget.
 
+#### Design
+Written 2026-12-22, from the code as it stood. All choices here are decided without the user.
+
+- **Picked last, where the other shapes are** (`planner/shapes.ts`, step 7c): every Hall is laid out in its rect first, and its corners are cut after what it holds is known. So no earlier pick, lattice line, Passage or marker moves, and the rect stays the Hall's bounds, its place test (`rects`) and the lattice's reach.
+- **The weight**: `shapes.weights.octagon`, optional, one per Run tier (`[t1, t2, t3]`, the last for deeper ones), beside the whole weights of L, T, cross and ring in the same pick. Absent or 0, the pick is the old one, so a Floor is the one before byte for byte (`noFreeHalls`, inside `noRooms`, for the goldens). Shipped `[1, 5, 10]` against the others' 9.
+- **Which Halls**: the plain ones the other shapes are for, and also a Hall whose one feature is a dais, a lava pit, a river or troughs (they roll the same pick; any other shape leaves them a rect, as now). By count over 280 planned Floors that is about 41% of the Halls. Not a gallery, a split, a sunk pit, a set piece or a drawn room: each is built wall to wall in the rect, and fitting them to an outline is Later. Not the Prisoner Hall (a plain rect by its rule).
+- **The cut**: one length for all four corners, along both sides (45°), an **odd** number of metres, 3 m at least. The Hall's walls are on odd metres, so an odd cut puts each slanted Wall on a line x + z or x - z odd, 0.7 m off the fields' dots, as cover stands. The longest cut that fits is at most 0.6 of the shorter half (a regular octagon's 0.586), and leaves:
+  - each doorway and `DOOR_SIDE` (1 m) each side of it on its flat, and a flat that wide on a side with no Passage;
+  - the Hall's centre `LAVA_CENTRE` (6 m) from each slanted Wall;
+  - everything the Hall holds (a dais and its step, each lava rect) in the outline and `DIAGONAL_PATH` (3 m) from each slanted Wall, by its box.
+  One is picked (`SALT.octagonCut`) from the longest and the one 2 m under it. With none that fits, the Hall is a rect.
+- **"Its inscribed rectangle", read as a test**: a feature's box that lies in a convex outline lies in a rectangle inscribed in it. So instead of moving features to one fixed rectangle, each keeps its place and its box is tested against the outline (`keepsOff`). Pillars and cover stand on the rect's spots, less those within `WALL_GAP` (3 m, as from any Wall) of a slanted Wall.
+- **General by construction**, for Stages 11b and 11c: `geometry.ts` gets helpers for any anticlockwise convex outline: `insetBy` (moved from the judge), `keepsOff` (a box in it and off its slanted edges), `flatOf` (the edge facing a side), `pullIn` (a point moved in to `d` m from every edge: `+ − × ÷` and a square root) and `octagonOutline` (this Stage's own). Only `octagonOutline` and the cut know the shape is an octagon.
+- **The plan**: `shape: 'octagon'` and `outline` (Stage 10's field), no solids, `rects` its rect. **The source** writes the Hall's Enclosure with `withOutline`; its `doors` are by side, as before (Stage 9's axis edges).
+- **The judge**:
+  - `layout`: two Halls, or a Hall and a Passage's piece, overlap by their outlines (`convexOverlap`, a rect being its four corners). The planner keeps testing rects, which is the safe side and equal while the lattice keeps Halls apart by their bounds; Stage 12 is the first to want more.
+  - `shapes`, for a Hall with an outline: convex, anticlockwise, on the vertex step, its rect its bounds; a flat on each side; no slanted Wall within 0.5 m of a dot; none of the features left out above; the centre, the boxes and the doorways as the planner keeps them; and every marker 1 m inside the outline.
+  - `features` and `lava` allow a dais or lava on an outlined Hall. `markers` (built) reads the outline too.
+- **Whatever else reads a Hall's rect and could land in a cut corner**: drop spots (`delverLoot.ts`) and a Resurrection Stone's places (`delverRun.ts`), moved in to their margin from the outline, or an item would lie out over the abyss; the cache's crate; sconces and clutter, which stand along Walls. A body cannot be in a corner, so the Reveal and the Boss Hall's hold stay as they are.
+- **The maps** need nothing: the outline and lava are all an octagonal Hall has that a map draws (no solid, ever; pillars, cover and daises are drawn on no Hall).
+- **Forcing**: `onlyHall(tuning, 'octagon' | 'rect')`: every Hall that may take a shape takes it (`rect`: none shaped). `--hall` on `ai-walk` and `camera-check`, a Hall shape choice in the Map Editor's File folder and `delverHall=` in its link (so the checks' links open the forced Floor), and one in the dev Feature Run.
+- **Tests** (`octagonHalls.test.ts`): off or 0 is byte for byte; every octagon planned over many seeds keeps the rules, forced alone, with lava, with daises, with pillars and with cover; the judge refuses each broken rule; the compiled Hall has its eight Walls and no floor in a corner; drop spots and revives from every point of an octagonal Hall; sconces and clutter inside; both maps draw it; pinned shipped Floors, one a tier at least. `DELVER_VERSION` 33.
+
 ### Stage 11b: round Halls
 - Round Halls of up to 16 sides (the cap), corners from the unit-circle table. The four sides facing the lattice are kept straight and axis-aligned for the doorways.
 - What 11a built on outlines carries over. The ring gallery and spiral Ramp of Stage 8 fit a round Hall's wall.
