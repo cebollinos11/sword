@@ -158,6 +158,8 @@ function roundPit(f: DelverPit, start: number): NonNullable<DelverPit['round']> 
   const p = f.pit;
   const [cx, cz, a, b] = [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, (p.x1 - p.x0) / 2, (p.z1 - p.z0) / 2];
   if (a < PIT_ROUND_MIN || b < PIT_ROUND_MIN) return null;
+  // Squashed under two thirds (16 x 10 m), it leaves 3 m of floor at the step's foot, where walking-only Walk the AI stuck on some ways in.
+  if (3 * Math.min(a, b) < 2 * Math.max(a, b)) return null;
   const outline = round16(cx, cz, a, b);
   const inner = round16(cx, cz, a - PIT_STEP_WIDE, b - PIT_STEP_WIDE);
   const s = 4 * (start % 4) + 2;

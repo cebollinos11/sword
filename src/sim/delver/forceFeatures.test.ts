@@ -26,8 +26,8 @@ describe('forceFeatures', () => {
     for (const h of halls) if (h.lava && h.lava.kind !== 'room' && h.lava.kind !== 'cross') expect(h.lava.shape).toBe('round');
   });
 
-  it('gives a spiral Ramp to a gallery where one fits (seed 7, Floor 1 has one)', () => {
-    const halls = delverFloor(forceFeatures(tuning, { gallery: 'spiral' }), 7, 1).plan.halls;
+  it('gives a spiral Ramp to a gallery where one fits (seed 11, Floor 1 has one)', () => {
+    const halls = delverFloor(forceFeatures(tuning, { gallery: 'spiral' }), 11, 1).plan.halls;
     expect(halls.some((h) => h.gallery?.spiral !== undefined)).toBe(true);
   });
 });

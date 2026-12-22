@@ -79,6 +79,7 @@ Replace the independent rolls with **archetypes**: recipes that pick several fea
 - **Side rooms**: 60% of the dead ends that qualify are 10 to 14 m a side and stand 4 m from their neighbour.
 - **Widths**: 95% of the Archways (at most 6 m long) go as wide as both Halls have room for, up to a picked 5, 7, 9 or 11 m; 40% of the longer straight Passages are 5 m. A gallery's wall, a drawn room, a Spiral, an Uphill and a cavern keep their 3 m doorway, and so does any doorway whose lane would meet lava, a pillar or a feature.
 - **Measured** (Floor 8, 30 seeds each way): Passages at most 6 m long rose from 44 of 660 to 216 of 650; the build time did not move. Floors 1 to 3 reroll more (about 1.2 attempts, was 1.0): a hub on a great hall is often all on one level, since a great hall's long sides are flat, and the `levels` rule refuses it.
+- **Round pits**: the AI check found a Fighter stuck at the foot of a curved step in pits of 16 x 10 m, on 2 of 8 such Floors. A pit squashed under two thirds now stays square, with straight steps.
 - **Not on a Boss Floor without great halls** (its Boss Hall may still grow): no suites or side rooms there. The shipped Tuning has great halls, so its Boss Floors have them.
 - **Not built**: Halls that share a wall with no Passage at all, Passages with pillars, alcoves or lava in them, and views across lava to a place not yet reached.
 
