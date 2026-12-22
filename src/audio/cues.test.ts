@@ -182,15 +182,15 @@ describe('Match sounds', () => {
     expect(matchCues([{ type: 'DuelStart', duelNumber: 2 }])).toEqual([{ sound: 'DuelStart', duelNumber: 2 }]);
     expect(matchCues([{ type: 'MatchEnd', winner: 1, score: [0, 2] }])).toEqual([{ sound: 'MatchEnd', winner: 1 }]);
     const at = { x: 1, y: 0, z: 2 };
-    const item = { name: 'Whetstone', rarity: 'Common' } as const;
-    expect(matchCues([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', rarity: 'Rare' }, at }])).toEqual([{ sound: 'Forge', failed: false, at }]);
+    const item = { name: 'Whetstone', grade: 1 } as const;
+    expect(matchCues([{ type: 'ItemCombined', fighter: 0, item, result: { name: 'Whetstone', grade: 2 }, at }])).toEqual([{ sound: 'Forge', failed: false, at }]);
     expect(matchCues([{ type: 'ItemCombined', fighter: 0, item, result: null, at }])).toEqual([{ sound: 'Forge', failed: true, at }]);
   });
 });
 
 describe('Heal and revive sounds', () => {
   const fighters = [{ position: { x: 0, z: 0 }, y: 0 }, { position: { x: 3, z: 4 }, y: 1 }];
-  const item = { name: 'Health Potion', rarity: 'Common' } as const;
+  const item = { name: 'Health Potion', grade: 1 } as const;
   it('a fire heal, a Health Potion and a Revived sound from where the Fighter stands', () => {
     expect(matchCues([{ type: 'Rested', fighter: 1, healed: 10 }], fighters)).toEqual([{ sound: 'Heal', fighter: 1, at: { x: 3, y: 1, z: 4 } }]);
     expect(matchCues([{ type: 'ItemUsed', fighter: 0, item, effect: 'healFull' }], fighters)).toEqual([{ sound: 'Heal', fighter: 0, at: { x: 0, y: 0, z: 0 } }]);
@@ -289,6 +289,23 @@ describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
     expect(fuma[fuma.length - 1]!.spinUp).toBeLessThanOrEqual(1);
     expect(winding('Throwing Spear')).toEqual([]);
     expect(winding('Throwing Daggers')).toEqual([]);
+  });
+
+  it('a Fuma’s thrower calls out once, on the first Tick of its Wind-up, however long it holds; a dagger’s and a Spear’s never do', () => {
+    const cries = (kind: string): { n: number; fighter: number; phase: string }[] => {
+      let s = createInitialState(tuning, 1, duelPlacements(30));
+      s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, kind, tuning) : f)) };
+      const out: { n: number; fighter: number; phase: string }[] = [];
+      for (let n = 0; n < 260; n++) {
+        s = step(s, [{ ...IDLE_INTENT, throw: n === 3, throwHeld: n >= 3 && n < 90 }, IDLE_INTENT], tuning);
+        const a = s.fighters[0]!.action;
+        for (const c of soundCues(s.events, s, tuning)) if (c.sound === 'FumaCry') out.push({ n, fighter: c.fighter, phase: a.kind === 'Throw' ? a.phase : a.kind });
+      }
+      return out;
+    };
+    expect(cries('Fuma Shuriken')).toEqual([{ n: 3, fighter: 0, phase: 'Wind-up' }]);
+    expect(cries('Throwing Spear')).toEqual([]);
+    expect(cries('Throwing Daggers')).toEqual([]);
   });
 });
 

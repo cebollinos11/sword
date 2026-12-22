@@ -54,6 +54,8 @@ export interface ThrowPlan {
    * thrower (1 its right as it faces the thrower, -1 its left). Absent when it Blocks.
    */
   readonly side?: 1 | -1;
+  /** The side it would rather Cartwheel to, off the Throwable's path (`cartwheelRate`; as `side`). Absent when it does not, or once it has, or has let the moment go. */
+  readonly wheel?: 1 | -1;
 }
 
 /** What the AI saw of every Fighter on one Tick (its own Fighter included, unused). */
@@ -160,6 +162,11 @@ export interface Strafe {
   readonly pause: number;
   /** It rolled to hop to reposition (`jumpStep`): the next hop it finds a reason and a safe way for, it takes (once). */
   readonly hop: boolean;
+  /**
+   * Whether it keeps every enemy near it in front of it (`keepInView`): it steps out of a pincer (`pincerOf`, `unpinch`). Rolled the
+   * first time it is in one while circling this side (null until then), so a lone enemy costs no roll.
+   */
+  readonly view: boolean | null;
 }
 
 /**
@@ -263,6 +270,22 @@ export interface AiMemory {
   readonly whirlReads?: readonly WhirlRead[];
   /** Whether it answers the Kick it sees coming (`defendRate`, only below 1); absent while none, so a memory without one is as it was. */
   readonly kickRead?: KickRead;
+  /** The Cartwheel Attack it is about (`cartwheelAttackRate`); absent while none, so a memory without one is as it was. */
+  readonly wheelPlan?: WheelPlan;
+}
+
+/**
+ * A Cartwheel Attack it means: it turns to `face`, its shoulder to its target, by Tick `until`, Cartwheels to `side` (1 its right, -1 its
+ * left), and swings in `direction` in the flight. `releaseAt`, set as it takes off, is the Tick it lets the swing go.
+ */
+export interface WheelPlan {
+  readonly side: 1 | -1;
+  readonly face: number;
+  readonly direction: Direction;
+  readonly until: number;
+  readonly releaseAt?: number;
+  /** It rolled not to wait for its team's turns (`cartwheelSolo`). */
+  readonly solo?: true;
 }
 
 /** The `defendRate` roll for the Kick of `kicker` it sees coming: `defend` is whether it answers it (stands still). */
@@ -321,6 +344,15 @@ export interface Turn {
 }
 
 /** An enemy as the AI sees it this Tick. */
+/**
+ * A pincer it is in (`keepInView`, `pincerOf`): its `target` and the other enemies near it, at least one of them seen wide of the line to
+ * its target. Worked out each Tick, never carried between Ticks.
+ */
+export interface Pinch {
+  readonly target: Sighting;
+  readonly others: readonly Sighting[];
+}
+
 export interface Enemy {
   readonly o: Sighting;
   readonly i: number;

@@ -65,6 +65,11 @@ export interface Intent {
    */
   readonly backflip?: boolean;
   /**
+   * Left or right alone held as Jump was pressed this Tick (absent = not): sent with `jump`. A Fighter that could start a Cartwheel (Idle or
+   * winding up an Attack, standing on the ground, not crouched past half) does one, to the side `move` leans to from its facing, instead of the Jump; any other Jumps as usual.
+   */
+  readonly cartwheel?: boolean;
+  /**
    * Crouch held this Tick (absent = standing). The Fighter's `crouch` amount moves toward 1 while it is held and back to 0 when let go, at
    * `fighter.crouchSpeed`. It is not an Action: a Fighter can crouch while Attacking, Blocking or in the air, and Attack or Block while crouched.
    */
@@ -130,12 +135,14 @@ export interface Intent {
    */
   readonly buy?: number;
   /**
-   * Combine the two identical Items in these slots into one a Rarity higher (absent = nothing): the same name and Rarity, a Weapon, Relic or Throwable,
-   * below Legendary, not both Weapon slots, and a Weapon slot's only while the other Weapon slot holds a Weapon (a failure that loses the Weapon in hand
-   * wields that one). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter
-   * that may change its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.rarity.combineFail` (`combineRefusal`, `combineItems`).
-   * A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting Weapons"; `isEnchant`), up to `enchantCap`
-   * of its Rarity, failing by `enchantFail`, the Weapon from a Weapon slot on the same terms.
+   * Combine the two Items of the same name in these slots, at any Grades, into one at the higher Grade + 1 (absent = nothing; docs/plans/item-grades.md):
+   * a Weapon, Relic or Throwable, not both Weapon slots, and a Weapon slot's only while the other Weapon slot holds a Weapon (a failure that loses the
+   * Weapon in hand wields that one). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter that may change
+   * its inventory (`canChangeInventory`, `combineRefusal`, `combineItems`); it loses both when the Player `missed` a hammer strike in the forge
+   * (docs/plans/item-grades.md, "Hammer strikes"). A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting
+   * Weapons"; `isEnchant`), up to `enchantCap` of its Grade, the Weapon from a Weapon slot on the same terms; or, when the Weapon holds a Relic of
+   * that name, raise it in its socket (`raisedSocket`), a miss losing the whole Weapon. Two enchanted Weapons' Relics that do not fit overflow to the
+   * bag, then the floor (docs/plans/item-grades.md, Stage 3).
    */
   readonly combine?: InventoryCombine;
   /**
@@ -176,6 +183,8 @@ export interface InventoryPlace {
 export interface InventoryCombine {
   readonly a: InventoryRef;
   readonly b: InventoryRef;
+  /** The Player missed a hammer strike (judged on its own screen, `ForgeShow`): what was staked is lost. Absent: every strike landed. */
+  readonly missed?: boolean;
 }
 
 export const IDLE_INTENT: Intent = Object.freeze({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commonItem, createMatch } from './sim';
+import { gradeOneItem, createMatch } from './sim';
 import { loadTuningData } from './tuning';
 import { devAutopilot, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRunXp } from './devMode';
 
@@ -39,8 +39,8 @@ describe('devRunRelics: a Run starts holding chosen Relics only in dev mode', ()
   it('gives each Player the inventory and the matching mods', () => {
     const f = createMatch(tuning, { ...options, ...devDelverStart('?dev=1&delverStart=2', ''), relics: names }).duel.fighters[0]!;
     const { relics: equippedRelics } = tuning.dungeon.inventory;
-    expect(f.inventory!.relics).toEqual(names.slice(0, equippedRelics).map(commonItem));
-    expect(f.inventory!.bag).toEqual(names.slice(equippedRelics).map(commonItem));
+    expect(f.inventory!.relics).toEqual(names.slice(0, equippedRelics).map(gradeOneItem));
+    expect(f.inventory!.bag).toEqual(names.slice(equippedRelics).map(gradeOneItem));
     const plain = createMatch(tuning, options).duel.fighters[0]!;
     expect(f.mods).not.toEqual(plain.mods);
     expect(f.mods).toEqual(createMatch(tuning, { ...options, relics: names.slice(0, equippedRelics) }).duel.fighters[0]!.mods);

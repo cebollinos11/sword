@@ -10,7 +10,7 @@ import { floorOf, prisonerWarband } from './delver';
 import { onlyPrisoner } from './delver/plan';
 import { aiTakeKeys, dropFallenKeys, holdsKey, keyPickup, keysOf, spendKey } from './delverKeys';
 import { companionSlot } from './delverPrisoner';
-import { addItem, CELL_KEY, combineRefusal, commonItem, EXIT_KEY, itemKind, placeItem, startingInventory, type Inventory } from './inventory';
+import { addItem, CELL_KEY, combineRefusal, gradeOneItem, EXIT_KEY, itemKind, placeItem, startingInventory, type Inventory } from './inventory';
 import { createMatch, MAX_TEAM_SIZE, stepMatch, type MatchEvent, type MatchState } from './match';
 import { IDLE_INTENT } from './intent';
 import { BOSS } from './warband';
@@ -48,38 +48,38 @@ const stairsAt = (m: MatchState) => {
 
 describe('a Key in the inventory', () => {
   const inv: Inventory = startingInventory('Longsword');
-  const key = { kind: 'key' as const, item: commonItem(EXIT_KEY) };
+  const key = { kind: 'key' as const, item: gradeOneItem(EXIT_KEY) };
 
-  it('is a Key by name, goes to the bag only, and is never taken at a Rarity', () => {
+  it('is a Key by name, goes to the bag only, and is never taken at a Grade', () => {
     expect([kindOf(EXIT_KEY), kindOf(CELL_KEY)]).toEqual(['key', 'key']);
     const held = addItem(inv, key, sizes)!;
-    expect(held.bag).toEqual([commonItem(EXIT_KEY)]);
+    expect(held.bag).toEqual([gradeOneItem(EXIT_KEY)]);
     expect([held.relics, held.belt]).toEqual([[], []]);
-    expect(addItem(inv, { kind: 'key', item: { name: EXIT_KEY, rarity: 'Rare' } }, sizes)).toBeNull();
+    expect(addItem(inv, { kind: 'key', item: { name: EXIT_KEY, grade: 2 } }, sizes)).toBeNull();
   });
 
   it('is left lying by a full bag', () => {
-    const full: Inventory = { ...inv, bag: Array.from({ length: sizes.bag }, () => commonItem('Whetstone')) };
+    const full: Inventory = { ...inv, bag: Array.from({ length: sizes.bag }, () => gradeOneItem('Whetstone')) };
     expect(addItem(full, key, sizes)).toBeNull();
   });
 
   it('may be dropped or moved in the bag, never destroyed, equipped or combined', () => {
-    const held: Inventory = { ...inv, bag: [commonItem(CELL_KEY), commonItem(CELL_KEY)] };
+    const held: Inventory = { ...inv, bag: [gradeOneItem(CELL_KEY), gradeOneItem(CELL_KEY)] };
     const from = { kind: 'bag' as const, slot: 0 };
     expect(placeItem(held, { from, to: 'destroy' }, sizes, kindOf)).toBeNull();
-    expect(placeItem(held, { from, to: 'drop' }, sizes, kindOf)?.removed).toEqual(commonItem(CELL_KEY));
+    expect(placeItem(held, { from, to: 'drop' }, sizes, kindOf)?.removed).toEqual(gradeOneItem(CELL_KEY));
     expect(placeItem(held, { from, to: { kind: 'bag', slot: 4 } }, sizes, kindOf)).not.toBeNull();
     expect(placeItem(held, { from, to: { kind: 'relic', slot: 0 } }, sizes, kindOf)).toBeNull();
     expect(combineRefusal(held, { a: from, b: { kind: 'bag', slot: 1 } }, sizes, kindOf)).toBe('key');
   });
 
   it('is held and spent from the bag or the key bag', () => {
-    const player = { ...run().duel.fighters[0]!, inventory: { ...inv, bag: [null, commonItem(CELL_KEY)] } };
+    const player = { ...run().duel.fighters[0]!, inventory: { ...inv, bag: [null, gradeOneItem(CELL_KEY)] } };
     expect(holdsKey(player, CELL_KEY)).toBe(true);
     expect(holdsKey(player, EXIT_KEY)).toBe(false);
     expect(spendKey(player, CELL_KEY).inventory!.bag).toEqual([]);
-    const ally: FighterState = { ...run().duel.fighters[1]!, keyBag: [commonItem(EXIT_KEY)] };
-    expect(keysOf(ally)).toEqual([commonItem(EXIT_KEY)]);
+    const ally: FighterState = { ...run().duel.fighters[1]!, keyBag: [gradeOneItem(EXIT_KEY)] };
+    expect(keysOf(ally)).toEqual([gradeOneItem(EXIT_KEY)]);
     expect(spendKey(ally, EXIT_KEY).keyBag).toBeUndefined();
   });
 });
@@ -90,8 +90,8 @@ describe('a fallen holder', () => {
     const t = arenaTuning(tuning, m.arena);
     const plan = planOf(m);
     const fire = plan.markers.fires[0] ?? plan.markers.spawns[0]!;
-    const holder: FighterState = fell(stand({ ...m.duel.fighters[0]!, inventory: { ...m.duel.fighters[0]!.inventory!, bag: [commonItem('Whetstone'), commonItem(CELL_KEY)] } }, fire));
-    const ally: FighterState = fell(stand({ ...m.duel.fighters[1]!, keyBag: [commonItem(EXIT_KEY)] }, fire));
+    const holder: FighterState = fell(stand({ ...m.duel.fighters[0]!, inventory: { ...m.duel.fighters[0]!.inventory!, bag: [gradeOneItem('Whetstone'), gradeOneItem(CELL_KEY)] } }, fire));
+    const ally: FighterState = fell(stand({ ...m.duel.fighters[1]!, keyBag: [gradeOneItem(EXIT_KEY)] }, fire));
     const events: MatchEvent[] = [];
     const out = dropFallenKeys([holder, ally, m.duel.fighters[2]!], [], plan, arenaOf(t, m.arena), t, events);
     expect(out.pickups.map((p) => [p.id, p.kind, p.item.name, p.owner, p.taken])).toEqual([
@@ -100,7 +100,7 @@ describe('a fallen holder', () => {
     ]);
     for (const p of out.pickups) expect(Math.hypot(p.at.x - fire.x, p.at.z - fire.z)).toBeLessThan(4);
     expect(keysOf(out.fighters[0]!)).toEqual([]);
-    expect(out.fighters[0]!.inventory!.bag).toEqual([commonItem('Whetstone')]);
+    expect(out.fighters[0]!.inventory!.bag).toEqual([gradeOneItem('Whetstone')]);
     expect(out.fighters[1]!.keyBag).toBeUndefined();
     expect(events.map((e) => e.type)).toEqual(['ItemDropped', 'ItemDropped']);
     // In the Run: the Player falls holding the Exit Key, and it lies again.
@@ -125,7 +125,7 @@ describe('the AI and the Exit Key', { timeout: 60_000 }, () => {
     expect(exitKeyOf(r)).toBeDefined();
     // The Player down: the ally takes it into its key bag.
     r = tick(withFighters(onKey, (f, i) => (i === 0 ? fell(f) : f)));
-    expect(r.duel.fighters[1]!.keyBag).toEqual([commonItem(EXIT_KEY)]);
+    expect(r.duel.fighters[1]!.keyBag).toEqual([gradeOneItem(EXIT_KEY)]);
     expect(r.duel.fighters[1]!.inventory).toBeUndefined();
     expect(exitKeyOf(r)).toBeUndefined();
     expect(r.events).toContainEqual(expect.objectContaining({ type: 'ItemTaken', fighter: 1, kind: 'key' }));
@@ -166,7 +166,7 @@ describe('a Cell Key carried down the Stairs', { timeout: 120_000 }, () => {
   it("stays in the bag, and opens the next Floor's cage with its guard alive; that guard's wipe then drops no Key", () => {
     // Floors 2 and 4 hold a Prisoner Hall (delverPrisoner.test.ts's Run).
     let m = createMatch(prisoner, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:1', teams: [0], humans: 1, players: [0], delverStart: 2 });
-    m = withFighters(m, (f) => ({ ...f, inventory: { ...f.inventory!, bag: [commonItem(CELL_KEY)] } }));
+    m = withFighters(m, (f) => ({ ...f, inventory: { ...f.inventory!, bag: [gradeOneItem(CELL_KEY)] } }));
     m = step({ ...m, nextDuelTick: m.tick + 1 });
     m = step({ ...m, nextDuelTick: m.tick + 1 });
     expect(m.delver!.floor).toBe(4);

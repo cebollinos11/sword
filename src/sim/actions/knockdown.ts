@@ -36,7 +36,11 @@ export const rightOf = (facing: number): { readonly x: number; readonly z: numbe
 
 /** The side a Recovery Roll asked for this Tick rolls to: where `move` leans from the Fighter's facing, or null when it asks for none. */
 export function rollSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollSide | null {
-  if (intent.roll !== true) return null;
+  return intent.roll === true ? leanSide(f, intent) : null;
+}
+
+/** The side `intent.move` leans to from the Fighter's facing (by at least `ROLL_MIN_LEAN`), or null when it leans to neither. */
+export function leanSide(f: Pick<FighterState, 'facing'>, intent: Intent): RollSide | null {
   const len = Math.hypot(intent.move.x, intent.move.z);
   if (len === 0) return null;
   const right = rightOf(f.facing);

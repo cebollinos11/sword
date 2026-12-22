@@ -244,8 +244,8 @@ describe('Weapon loot (docs/plans/loot-rarity.md)', () => {
     }
   });
 
-  it('refuses a good-below-1 effect that would reach 0 at Legendary', () => {
+  it('accepts any good-below-1 effect above 0: scaled by Grade it falls geometrically and never reaches 0 (docs/plans/item-grades.md, Stage 2)', () => {
     const armingSword = { ...tuning.weapons['Arming Sword']!, loot: { effects: { blockImpactTaken: 0.4 } } };
-    expect(() => parseTuningData(raw(tuning, { weapons: [armingSword, ...Object.values(tuning.weapons).slice(1)] }))).toThrow(/Arming Sword.*blockImpactTaken 0\.4 at Legendary/);
+    expect(parseTuningData(raw(tuning, { weapons: [armingSword, ...Object.values(tuning.weapons).slice(1)] })).weapons['Arming Sword']!.loot!.effects).toEqual({ blockImpactTaken: 0.4 });
   });
 });

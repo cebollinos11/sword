@@ -13,7 +13,7 @@ import {
 import { floorArenaName, floorOf } from "../sim/delver";
 import type { DelverHall } from "../sim/delver/plan";
 import type { Rect } from "../map/source";
-import { createAiController } from "./ai";
+import { aiDifficulty, createAiController } from "./ai";
 import { controllerIntents, type Controller } from "./controller";
 import type { Lineup } from "./lineup";
 import { gauntletControllers, partyLineup } from "./testFixtures";
@@ -162,7 +162,8 @@ function scene(
     },
   };
   const controllers: Controller[] = gauntletControllers(tuning, LINEUP, { intent: () => IDLE_INTENT });
-  controllers[ATTACKER] = createAiController(tuning, difficulty);
+  // No Cartwheel Attacks: every set-up plays the same seeded fight, and they reshuffle it.
+  controllers[ATTACKER] = createAiController(tuning, { ...aiDifficulty(tuning, difficulty), cartwheelAttackRate: 0 });
   controllers[TARGET] = target;
   return { match, controllers };
 }

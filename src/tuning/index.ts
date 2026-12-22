@@ -33,7 +33,7 @@ import { parseDungeon, RANDOM_PICK, type DungeonTuning } from './dungeon';
 import { MAX_FLOOR_TROOPS, parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate } from './delver';
 export { eliteRelicSets, fieldedIn, floorTroopCount, MAX_PREFABS, rarityPrefabs, regularPrefab, TROOP_RARITIES, type TroopRarity, type WarbandRow } from './delver';
 export { parseDelver, type DelverBoss, type DelverFloorTuning, type DelverNames, type DelverPrefab, type DelverTier, type DelverTuning, type DelverVariant, type TraitorTuning, type WarbandTemplate };
-import { parseRelicEffects, parseRelics, RELIC_CHANCES, RELIC_GOOD_LOW, type RelicEffects, type RelicTuning } from './relics';
+import { parseRelicEffects, parseRelics, type RelicEffects, type RelicTuning } from './relics';
 import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
@@ -56,12 +56,12 @@ export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voic
 export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
-export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SPARSE_MODS } from './relics';
-export { atLeast, carriedRarity, enchantCap, parseRarity, raiseRarity, RARITIES, type Rarity, type RarityTuning } from './rarity';
+export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SCALED_LIMITS, SPARSE_MODS } from './relics';
+export { atLeast, carriedGrade, combinedGrade, damageMultiplier, dropBase, dropBonusRow, effectMultiplier, enchantCap, gradeAt, isGrade, MAX_STRIKE_WINDOW, MAX_WIRE_GRADE, parseGrade, pastTable, strikeWindow, type DropTuning, type Grade, type GradeTuning, type StrikeTuning } from './grade';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
 export type { UpgradeSlot, UpgradesTuning, UpgradeTuning, XpRank, XpTuning } from './upgrades';
-export { noUpgrades, parseUpgrades, UPGRADE_SLOTS, XP_RANKS } from './upgrades';
+export { destroyXp, noUpgrades, parseUpgrades, UPGRADE_SLOTS, XP_RANKS } from './upgrades';
 export { applyBattleKnobs, armySizeCap, BATTLE_KNOB_KEYS, battleMapPicked, LOBBY_KEYS, parseMapLobby, bubbleSlots, MAX_MAP_NAME, standardArmySize, deployLayout, MAX_OBJECTIVES, MAX_SQUAD_PLACES, maxArmySize, maxEngageReach, MAX_TROOPS, parseBattle, parseBattleMap, parseBattleKnobs, squadSizes, startingTickets, troopBodies, type BattleKnobs, type BattleMapLobby, type BattleMapTuning, type BattleTuning, type BattlefieldTuning, type BubbleSlots, type BubbleTuning, type CommanderTuning, type CrowdTuning, type DeployLayout, type DeployTuning, type LevelsTuning, type ObjectiveSite, type ObjectivesTuning, type RingTuning, type RoutTuning, type SlotsTuning, type SoldierTuning, type SquadTuning, type TicketsTuning, type TroopTuning, type WallBlock } from './battle';
 export type { ArenaGeometry, ArenaPoint, ArenaSelection, SpawnPoint, WalkSurface, WallSegment } from './arena';
 export { parseArena, stairCount, stairHeight, STEP_RISE, surfacePlane } from './arena';
@@ -200,6 +200,10 @@ export interface FallTuning {
   readonly backflipUpSpeed: number;
   /** Speed (m/s) a Backflip carries the Fighter straight backwards (away from its facing), held for the whole flight: no air steering. */
   readonly backflipBackSpeed: number;
+  /** Upward speed (m/s) a Cartwheel starts with (no boost follows): with `gravity` it sets how long it flies on level ground, and the Cartwheel Motion is played over that time. */
+  readonly cartwheelUpSpeed: number;
+  /** Speed (m/s) a Cartwheel carries the Fighter straight to its side (left or right of its facing), held for the whole flight: no air steering. */
+  readonly cartwheelSideSpeed: number;
 }
 
 /**
@@ -687,6 +691,28 @@ export interface AiDifficulty {
    */
   readonly shieldFlank?: number;
   /**
+   * 0..1: the chance, rolled once per enemy throw it means to answer, that it Cartwheels off the Throwable's path as it leaves the hand,
+   * rather than Block or sidestep it: only from Idle, and to a side with safe, clear ground for the whole of it. 0 = it never Cartwheels.
+   */
+  readonly cartwheelRate?: number;
+  /**
+   * 0..1: chance per Tick, from its spacing just out of its reach, that it Cartwheels in past its target's side and swings in the flight:
+   * only where the swing would meet the target, on safe, clear ground (such moments are few, mostly as they close in). A fifth of it Disengaging. 0 = it never Attacks out of a Cartwheel.
+   */
+  readonly cartwheelAttackRate?: number;
+  /**
+   * 0..1: the chance, rolled once per Cartwheel Attack it begins, that it does not wait for its team's turns (`teamwork`) to make it (a
+   * Showoff); above 0 it also Cartwheels in at a Staggered target. It still never swings where it sees a teammate. 0 = it takes its turn.
+   */
+  readonly cartwheelSolo?: number;
+  /**
+   * 0..1: chance, rolled as it picks its circling side, that it keeps every enemy near it in front of it (a skilled fighter is
+   * hard to flank): with an enemy on its level within reach (and a little more) seen wide of the line to its focus, it steps out of the
+   * pincer (back and away from the two) as it circles, Blocks and swings, until both are in front. Never off a flank slot it holds
+   * with allies. 0 = it circles as ever.
+   */
+  readonly keepInView?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -695,7 +721,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -776,6 +802,12 @@ export interface AiTuning {
    * time). Absent: 180 (it sees all round).
    */
   readonly sight?: number;
+  /**
+   * How far (degrees, either side of where it faces) the same AI sees sharply: an enemy Attack from further round, in the edge of its sight
+   * (up to `ai.sight`, or its Quirk's), it notices late, the later the further round (`sight` in `src/controllers/ai/sight.ts`). Absent, or
+   * at least its sight: no edge, it notices every Attack it sees at once.
+   */
+  readonly focusSight?: number;
   /** Difficulty presets by name (e.g. Easy, Normal, Hard), in file order. */
   readonly difficulties: Readonly<Record<string, AiDifficulty>>;
   /** Styles by name, in file order: how an AI fights, chosen apart from its difficulty. DEFAULT_STYLE is the identity. */
@@ -943,7 +975,7 @@ function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
       ...(k.leftFoot && { leftFoot: k.leftFoot }),
       ...(k.rightFoot && { rightFoot: k.rightFoot }),
       ...(kickFoot && { kickFoot }),
-      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }) } }),
+      ...(body && { body: { ...body, ...(body.roll !== undefined && { roll: -body.roll }), ...(body.side !== undefined && { side: -body.side }) } }),
     };
   });
   return { ...motion, name: motion.name + MIRROR_SUFFIX, poseKeys };
@@ -1167,16 +1199,17 @@ function parseAi(raw: unknown): AiTuning {
     duckMaxPitch: finiteNumber(ai, 'duckMaxPitch', 'ai'),
     ...(ai.spinThreat !== undefined && { spinThreat: fraction(ai, 'spinThreat', 'ai') }),
     ...(ai.sight !== undefined && { sight: sight(ai) }),
+    ...(ai.focusSight !== undefined && { focusSight: sight(ai, 'ai', 'focusSight') }),
     difficulties,
     styles,
     quirks,
   };
 }
 
-/** A `sight` (`ai.sight`, a Quirk's): degrees, above 0 and at most 180. */
-function sight(m: Record<string, unknown>, where = 'ai'): number {
-  const v = positiveNumber(m, 'sight', where);
-  if (v > 180) throw new TuningDataError(`${where}.sight: at most 180 (degrees either side of its facing)`);
+/** A `sight` (`ai.sight`, `ai.focusSight`, a Quirk's): degrees, above 0 and at most 180. */
+function sight(m: Record<string, unknown>, where = 'ai', key = 'sight'): number {
+  const v = positiveNumber(m, key, where);
+  if (v > 180) throw new TuningDataError(`${where}.${key}: at most 180 (degrees either side of its facing)`);
   return v;
 }
 
@@ -1439,6 +1472,8 @@ function parseFall(fa: Record<string, unknown>): TuningData['fall'] {
     snapDown: finiteNumber(fa, 'snapDown', 'fall'),
     backflipUpSpeed: positiveNumber(fa, 'backflipUpSpeed', 'fall'),
     backflipBackSpeed: finiteNumber(fa, 'backflipBackSpeed', 'fall'),
+    cartwheelUpSpeed: positiveNumber(fa, 'cartwheelUpSpeed', 'fall'),
+    cartwheelSideSpeed: finiteNumber(fa, 'cartwheelSideSpeed', 'fall'),
   };
 }
 
@@ -1472,17 +1507,6 @@ export function parseTuningData(raw: unknown): TuningData {
   const relics = parseRelics(root.relics);
   const consumables = root.consumables === undefined ? [] : parseConsumables(root.consumables, relics.map((r) => r.name));
   const dungeon = parseDungeon(root.dungeon);
-  // A Legendary Relic scales a good-below-1 factor (less damage taken) further down: it may never reach 0 (no item makes its holder take no damage).
-  // A chance (`RELIC_CHANCES`: Buckler Rim's `knockdownTaken`) may: it is floored at 0, never knocked down.
-  const top = dungeon.loot.rarity.multipliers.Legendary;
-  const checkScaledAbove0 = (owner: string, effects: RelicEffects) => {
-    for (const key of RELIC_GOOD_LOW) {
-      if ((RELIC_CHANCES as readonly string[]).includes(key)) continue;
-      const f = effects[key];
-      if (f !== undefined && f < 1 && 1 - (1 - f) * top <= 0) throw new TuningDataError(`${owner}.${key} ${f} at Legendary (x${top}) would be ${1 - (1 - f) * top}: scaled, it must stay above 0`);
-    }
-  };
-  for (const relic of relics) checkScaledAbove0(`relics: "${relic.name}"`, relic.effects);
   const arenas = byName(Array.isArray(root.arenas) ? root.arenas : Object.values(record(root.arenas, 'arenas')), 'arenas', 'Arena', parseArena);
   const kits = root.kits === undefined ? {} : byName(Array.isArray(root.kits) ? root.kits : Object.values(record(root.kits, 'kits')), 'kits', 'Kit', parseKit);
   const fa = record(root.fall, 'fall');
@@ -1509,7 +1533,6 @@ export function parseTuningData(raw: unknown): TuningData {
 
   const weapons = byName(array(root.weapons, 'weapons'), 'weapons', 'Weapon', parseWeapon);
   if (Object.keys(weapons).length === 0) throw new TuningDataError('weapons: the roster must hold at least one Weapon');
-  for (const weapon of Object.values(weapons)) if (weapon.loot) checkScaledAbove0(`weapons: "${weapon.name}".loot.effects`, weapon.loot.effects);
 
   const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });
@@ -1525,10 +1548,11 @@ export function parseTuningData(raw: unknown): TuningData {
     relics: relics.map((r) => r.name),
     throwables: throwableList,
   });
-  // The Dungeon is parsed before the Delver, so the Rarity's per-tier tables are checked against the tier count here.
-  const { odds, carried } = dungeon.loot.rarity;
-  if (odds.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.odds must have ${delver.tiers} rows (one per delver tier), got ${odds.length}`);
-  if (carried.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.rarity.carried must have ${delver.tiers} Rarities (one per delver tier), got ${carried.length}`);
+  // The Dungeon is parsed before the Delver, so the Grade's per-tier tables are checked against the tier count here.
+  const { drop, carried } = dungeon.loot.grade;
+  if (drop.base.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.drop.base must have ${delver.tiers} Grades (one per delver tier), got ${drop.base.length}`);
+  if (drop.bonus.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.drop.bonus must have ${delver.tiers} rows (one per delver tier), got ${drop.bonus.length}`);
+  if (carried.length !== delver.tiers) throw new TuningDataError(`dungeon.loot.grade.carried must have ${delver.tiers} Grades (one per delver tier), got ${carried.length}`);
 
   return {
     fighter: parseFighter(f),

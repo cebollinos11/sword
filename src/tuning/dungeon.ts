@@ -1,8 +1,8 @@
 /**
  * The Dungeon as Tuning Data (data/dungeon.json, hashed): what a Run (docs/plans/delver.md) keeps across its Floors: how long the party
- * stands on the Stairs and fades to the next Floor, how fires heal and revive, the Inventory's sizes, and the loot's weights, counts and Rarity. The Floors themselves are generated (`data/delver.json`, `src/sim/delver/`).
+ * stands on the Stairs and fades to the next Floor, how fires heal and revive, the Inventory's sizes, and the loot's weights, counts and Grades. The Floors themselves are generated (`data/delver.json`, `src/sim/delver/`).
  */
-import { parseRarity, type RarityTuning } from './rarity';
+import { parseGrade, type GradeTuning } from './grade';
 import { nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 /** A Weapon or AI Style written `"random"` is picked by a pure hash of a seed and a slot. */
@@ -22,8 +22,8 @@ export interface DungeonLoot {
   readonly drops: { readonly Fight: number; readonly Elite: number; readonly Boss: number };
   /** Pedestals each Player has in a Treasure Hall (1 to MAX_LOOT_SPOTS): they take one of them. */
   readonly pedestals: number;
-  /** How good an item is (Common, Rare, Legendary): what its effects scale by. */
-  readonly rarity: RarityTuning;
+  /** How good an item is (its Grade, docs/plans/item-grades.md): what its effects scale by, and how drops roll it. */
+  readonly grade: GradeTuning;
 }
 
 export interface DungeonTuning {
@@ -92,7 +92,7 @@ export function parseDungeon(raw: unknown): DungeonTuning {
         Boss: wholeNumber(lootDrops, 'Boss', 'dungeon.loot.drops', 0, MAX_LOOT_SPOTS),
       },
       pedestals: wholeNumber(loot, 'pedestals', 'dungeon.loot', 1, MAX_LOOT_SPOTS),
-      rarity: parseRarity(loot.rarity, 'dungeon.loot.rarity'),
+      grade: parseGrade(loot.grade, 'dungeon.loot.grade'),
     },
   };
 }

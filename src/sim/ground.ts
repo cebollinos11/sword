@@ -43,6 +43,8 @@ interface ArenaIndex {
   readonly wallCells: Map<number, readonly (readonly number[])[]>;
   /** `[i]` for each surface i, shared, so a lookup that finds one surface allocates nothing. */
   readonly one: readonly (readonly number[])[];
+  /** The height of the lowest point of any Walk Surface. */
+  readonly lowest: number;
 }
 
 /** Grid cell size (m) of the surface lookup. */
@@ -81,9 +83,11 @@ function buildIndex(arena: ArenaGeometry): ArenaIndex {
     const r1 = Math.floor((s.maxZ - z0) / CELL);
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) cells[r * cols + c]!.push(i);
   });
+  let lowest = Infinity;
+  for (const w of arena.walk) for (const p of w.points) if (p.y < lowest) lowest = p.y;
   const wallBounds = new Float64Array(arena.walls.length * 4);
   arena.walls.forEach((w, i) => wallBounds.set([Math.min(w.a.x, w.b.x), Math.max(w.a.x, w.b.x), Math.min(w.a.z, w.b.z), Math.max(w.a.z, w.b.z)], i * 4));
-  return { surfaces, x0, z0, cols, rows, cells, last: null, wallBounds, wallCells: new Map(), one: surfaces.map((_, i) => [i]) };
+  return { surfaces, x0, z0, cols, rows, cells, last: null, wallBounds, wallCells: new Map(), one: surfaces.map((_, i) => [i]), lowest };
 }
 
 function indexOf(arena: ArenaGeometry): ArenaIndex {
@@ -153,6 +157,15 @@ export function groundBelow(arena: ArenaGeometry, x: number, z: number, maxY: nu
   }
   return best;
 }
+
+/** The height of the lowest point of any Walk Surface: a body falling below it will never land. */
+export const lowestGround = (arena: ArenaGeometry): number => indexOf(arena).lowest;
+
+/** How far (m) below the Arena's lowest Walk Surface a body is lost: nothing can catch it any more. */
+export const VOID_DEPTH = 5;
+
+/** Whether a body with feet at `y` has fallen out of the Arena (through a gap in it): the safety net that kills it, a Death by Fall. */
+export const outOfArena = (arena: ArenaGeometry, y: number): boolean => y < lowestGround(arena) - VOID_DEPTH;
 
 /** What kills a body standing at `y` at (x, z): the ground under its feet is a `lava`, `water` or `abyss` Walk Surface; null if none. */
 export function deadlyGround(arena: ArenaGeometry, x: number, z: number, y: number): DeadlyGround | null {
@@ -266,6 +279,62 @@ export function pushOutOfWalls(p: Vec2, y: number, arena: ArenaGeometry, tuning:
     if (near.moved < tuning.fighter.radius) return near.at;
   }
   return pushOut(p, y, arena, tuning, null).at;
+}
+
+/**
+ * The longest step, as a share of the body's radius, a body may move between two pushes out of the Walls (`sweepOutOfWalls`). A body pushed
+ * out stands a radius or more from every Wall's line, so a step no longer than this cannot carry its centre across one, however thin.
+ */
+export const SWEEP_STEP = 0.5;
+
+/**
+ * Where a body (a circle of `fighter.radius`, its feet going from `fromY` to `toY`) moving straight from `from` to `to` this Tick ends,
+ * kept out of the Walls all the way (ADR 0035). Pushing a body out of the Walls only where it ends (`pushOutOfWalls`) pushes a centre that
+ * crossed a Wall's line out on the far side: a fast push went through. So a move longer than `SWEEP_STEP` radii whose centre crosses a
+ * Wall it meets at its height is cut into equal steps no longer than that, pushed out of the Walls after each: it stops at the Wall's
+ * face, sliding along it as a body pushed out at the end does. Any other move is `to` itself, untouched (the cheap, usual case: a
+ * walk, a slow push, or a fast one through the open). Deterministic: the steps are fixed by the move alone.
+ */
+export function sweepOutOfWalls(from: Vec2, fromY: number, to: Vec2, toY: number, arena: ArenaGeometry, tuning: TuningData): Vec2 {
+  if (arena.walls.length === 0) return to;
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const most = tuning.fighter.radius * SWEEP_STEP;
+  const len = Math.hypot(dx, dz);
+  // `>` is false for NaN too: nothing to sweep.
+  if (!(len > most) || !crossesWall(from, fromY, to, toY, arena, tuning)) return to;
+  const n = Math.ceil(len / most);
+  const sx = dx / n;
+  const sz = dz / n;
+  let p = from;
+  for (let k = 1; k <= n; k++) p = pushOutOfWalls({ x: p.x + sx, z: p.z + sz }, fromY + ((toY - fromY) * k) / n, arena, tuning);
+  return p;
+}
+
+/** Whether the centre's path `from` → `to` (feet from `fromY` to `toY`) crosses a Wall that stands at the body's height where it crosses. */
+function crossesWall(from: Vec2, fromY: number, to: Vec2, toY: number, arena: ArenaGeometry, tuning: TuningData): boolean {
+  const bounds = indexOf(arena).wallBounds;
+  const { stepUp } = tuning.fall;
+  const { height } = tuning.fighter;
+  const minX = Math.min(from.x, to.x);
+  const maxX = Math.max(from.x, to.x);
+  const minZ = Math.min(from.z, to.z);
+  const maxZ = Math.max(from.z, to.z);
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  for (let k = 0; k < arena.walls.length; k++) {
+    if (maxX < bounds[k * 4]! || minX > bounds[k * 4 + 1]! || maxZ < bounds[k * 4 + 2]! || minZ > bounds[k * 4 + 3]!) continue;
+    const w = arena.walls[k]!;
+    const ex = w.b.x - w.a.x;
+    const ez = w.b.z - w.a.z;
+    const denom = dx * ez - dz * ex;
+    if (Math.abs(denom) < 1e-12) continue;
+    const t = ((w.a.x - from.x) * ez - (w.a.z - from.z) * ex) / denom;
+    const u = ((w.a.x - from.x) * dz - (w.a.z - from.z) * dx) / denom;
+    if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+    if (wallOverlaps(w, fromY + (toY - fromY) * t, stepUp, height)) return true;
+  }
+  return false;
 }
 
 /** Push the circle at `p` out of the Walls `walls` (indices, ascending; null: all of them) in turn: where it ends, and how far it was pushed altogether. */

@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { canChangeInventory, commonItem, createMatch, holdInventory, IDLE_INTENT, inDuel, MAX_TEAM_SIZE, stepMatch, type BuyRefusal, type DelverPhase, type FighterState, type Inventory, type Item, type MatchState } from '../sim';
+import { canChangeInventory, gradeOneItem, createMatch, holdInventory, IDLE_INTENT, inDuel, MAX_TEAM_SIZE, stepMatch, type BuyRefusal, type DelverPhase, type FighterState, type Inventory, type Item, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import { flatFloors } from '../sim/delver/flat.testdata';
 import { loadTuningData, type TuningData } from '../tuning';
 import { characterSheet, characterSheetKey } from './characterSheet';
-import { enchantedName, itemName, relicWords } from './loot';
-import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
+import { itemName, relicCount, relicWords } from './loot';
+import { placeRefusal, stageRefusal, arrowWords, buyRefusalWords, canPlace, canStageCombine, combineLock, combineNote, combineOutcome, delverContextOf, inventoryLock, inventoryView, inventoryViewKey, itemInfo, itemLabel, pickupInfoLines, upgradesView, upgradesViewKey, type DelverContext, type ItemView } from './inventoryView';
 
 const tuning = loadTuningData();
 const [W0, W1, W2] = Object.keys(tuning.weapons) as [string, string, string];
 const POTION_NAME = tuning.consumables[0]!.name;
 /** Common Items by name. */
-const commons = (...names: string[]) => names.map(commonItem);
+const commons = (...names: string[]) => names.map(gradeOneItem);
 
 const newRun = (): MatchState => createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
 
@@ -30,7 +30,7 @@ const names = (list: readonly { item: ItemView | null }[]) => list.map((s) => s.
 
 describe('the inventory view', () => {
   it('has a slot per size in the Tuning Data, each item in its own slot, the rest empty', () => {
-    const v = inventoryView(fighter({ bag: [null, commonItem('Whetstone')] }), tuning, EXPLORING)!;
+    const v = inventoryView(fighter({ bag: [null, gradeOneItem('Whetstone')] }), tuning, EXPLORING)!;
     const sizes = tuning.dungeon.inventory;
     expect([v.weapons.length, v.relics.length, v.belt.length, v.bag.length]).toEqual([sizes.weapons, sizes.relics, sizes.belt, sizes.bag]);
     expect(names(v.weapons)).toEqual([W0, W1]);
@@ -62,23 +62,25 @@ describe('the inventory view', () => {
     expect([w0!.marked, w1!.marked, plate!.marked]).toEqual([true, false, false]);
     expect(plate!.lines).toEqual(['Relic', '-10% damage taken']);
     expect(whetstone!.lines).toEqual(['Relic', '+10% damage', 'Carried: drag it to an equipped slot to use it']);
-    expect(w0!.lines).toEqual(pickupInfoLines(tuning, 'weapon', W0, 'Common'));
+    expect(w0!.lines).toEqual(pickupInfoLines(tuning, 'weapon', W0, 1));
     for (const item of [w0!, w1!, whetstone!, plate!]) expect(item.icon).toContain('<svg');
   });
 
-  it("shows the Fighter's numbers: a Hit's damage, max HP, damage taken as a factor, the Throwable's damage, daggers held of daggers carried", () => {
+  it("shows the Fighter's numbers: a Hit's damage, max HP, the Throwable's damage, daggers held of daggers carried, a kick's damage, then damage taken as a factor", () => {
     const v = { stats: characterSheet(fighter({ relics: commons('Whetstone', 'Iron Plate') }), tuning) };
     const base = tuning.weapons[W0]!.damage;
-    expect(v.stats.slice(0, 5).map(({ label, value }) => ({ label, value }))).toEqual([
+    expect(v.stats.slice(0, 6).map(({ label, value }) => ({ label, value }))).toEqual([
       { label: 'Damage', value: String(Number((base * 1.1).toFixed(1))) },
       { label: 'Max HP', value: String(Math.round(tuning.fighter.maxHp)) },
-      { label: 'Damage taken', value: '×0.9' },
       { label: 'Throwing Daggers damage', value: String(tuning.dagger.damage) },
       { label: 'Daggers', value: `${tuning.dagger.count} / ${tuning.dagger.count}` },
+      { label: 'Kick damage', value: String(tuning.kick.knockdownDamage) },
+      { label: 'Damage taken', value: '×0.9' },
     ]);
     const bare = { stats: characterSheet(fighter({ relics: [] }), tuning) };
     expect(bare.stats[0]!.value).toBe(String(base));
-    expect(bare.stats[2]!.value).toBe('×1');
+    // Nothing changes the damage taken: no "×1" row.
+    expect(bare.stats.find((n) => n.key === 'damageTaken')).toBeUndefined();
   });
 
   it('shows the numbers the equipped Relics give: more max HP and more daggers', () => {
@@ -146,7 +148,7 @@ describe('the Combine slot', () => {
     expect(combineLock(twins, tuning, EXPLORING, { a: main, b: second })).toBe('Combine an equipped Weapon with one from the bag');
     const f = fighter({ bag: commons(W0, W1) });
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: main })).toBeNull();
-    expect(combineOutcome(f, tuning, { a: bag(0), b: main })).toMatchObject({ to: main, fallback: commonItem(W1) });
+    expect(combineOutcome(f, tuning, { a: bag(0), b: main })).toMatchObject({ to: main, fallback: gradeOneItem(W1) });
     // The secondary at risk: the Weapon in hand is not.
     expect(combineOutcome(f, tuning, { a: bag(1), b: second })!.fallback).toBeUndefined();
   });
@@ -155,25 +157,35 @@ describe('the Combine slot', () => {
     const f = twins();
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f, tuning, DESCENDING, { a: bag(0), b: bag(1) })).toBe('Descending');
-    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two identical items, or a Weapon and a Relic, here');
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(9) })).toBe('Put two items of the same name, or a Weapon and a Relic, here');
     expect(combineLock(f, tuning, EXPLORING, { a: bag(2), b: bag(3) })).toBe("Consumables can't be combined");
-    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ');
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: { kind: 'relic', slot: 0 } })).toBe('The two items differ in name');
     expect(combineLock({ ...f, action: { kind: 'Kick' } } as unknown as FighterState, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBe('Finish your move');
   });
 
   it('names what a combine makes and the slot it lands in, the equipped one of the two when there is one (as `combineItems` puts it)', () => {
     const f = fighter({ relics: commons('Whetstone'), bag: commons('Whetstone', 'Whetstone') });
-    const fail = tuning.dungeon.loot.rarity.combineFail;
-    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Combine', label: 'Whetstone · Rare', rarity: 'Rare', fail, to: bag(0) });
+    // Grade 2 made: 5 + 4 × 2.
+    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Combine', label: 'Whetstone +2', grade: 2, windowMs: 273, to: bag(0) });
     expect(combineOutcome(f, tuning, { a: bag(1), b: { kind: 'relic', slot: 0 } })).toMatchObject({ to: { kind: 'relic', slot: 0 } });
+  });
+
+  it('combines any two Grades of one name, past Grade 3, and names the Grade made (docs/plans/item-grades.md, Stage 2)', () => {
+    const f = fighter({ bag: [{ name: 'Whetstone', grade: 3 }, { name: 'Whetstone', grade: 3 }, { name: 'Whetstone', grade: 5 }, gradeOneItem('Whetstone')] });
+    expect(canStageCombine(f, tuning, bag(0), null)).toBe(true);
+    expect(canStageCombine(f, tuning, bag(0), bag(1))).toBe(true);
+    expect(canStageCombine(f, tuning, bag(2), bag(3))).toBe(true);
+    expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
+    expect(combineOutcome(f, tuning, { a: bag(0), b: bag(1) })).toMatchObject({ label: 'Whetstone +4', grade: 4, windowMs: 226 });
+    expect(combineOutcome(f, tuning, { a: bag(2), b: bag(3) })).toMatchObject({ label: 'Whetstone +6', grade: 6, windowMs: 187 });
   });
 });
 
 describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weapons")', () => {
   const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
-  const rare = (name: string): Item => ({ name, rarity: 'Rare' });
-  const runed: Item = { name: W1, rarity: 'Rare', enchants: [commonItem('Whetstone')] };
-  const f = () => fighter({ bag: [commonItem(W1), rare('Iron Plate'), commonItem(POTION_NAME), runed] });
+  const rare = (name: string): Item => ({ name, grade: 2 });
+  const runed: Item = { name: W1, grade: 2, enchants: [gradeOneItem('Whetstone')] };
+  const f = () => fighter({ bag: [gradeOneItem(W1), rare('Iron Plate'), gradeOneItem(POTION_NAME), runed] });
 
   it('stages a Weapon beside a Relic, either way round, an equipped Relic, and an equipped Weapon with a second to fall back on', () => {
     expect(canStageCombine(f(), tuning, bag(0), bag(1))).toBe(true);
@@ -185,26 +197,53 @@ describe('enchanting in the Combine slot (docs/plans/delver.md, "Enchanting Weap
   });
 
   it('names what it makes and the enchanting risk, and the Weapon a lost one in hand leaves wielded', () => {
-    expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `Enchanted ${W1}`, rarity: 'Common', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(0) });
-    expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `Runed ${W1} · Rare`, rarity: 'Rare', fail: tuning.dungeon.loot.rarity.enchantFail, to: bag(3) });
+    expect(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Enchant', label: `${W1} · 1/1 Relic`, grade: 1, windowMs: 300, to: bag(0) });
+    expect(combineOutcome(f(), tuning, { a: bag(1), b: bag(3) })).toEqual({ verb: 'Enchant', label: `${W1} +2 · 2/2 Relics`, grade: 2, windowMs: 273, to: bag(3) });
     expect(combineLock(f(), tuning, EXPLORING, { a: bag(0), b: bag(1) })).toBeNull();
     expect(combineLock(f(), tuning, EXPLORING, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBeNull();
-    expect(combineOutcome(f(), tuning, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toMatchObject({ verb: 'Enchant', to: { kind: 'weapon', slot: 0 }, fallback: commonItem(W1) });
+    expect(combineOutcome(f(), tuning, { a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toMatchObject({ verb: 'Enchant', to: { kind: 'weapon', slot: 0 }, fallback: gradeOneItem(W1) });
   });
 
-  it('reads an enchanted Weapon by its word, lists each enchantment and the room left, and pips its slot', () => {
-    expect(enchantedName('Halberd', 0)).toBe('Halberd');
-    expect(enchantedName('Halberd', 1)).toBe('Enchanted Halberd');
-    expect(enchantedName('Halberd', 2)).toBe('Runed Halberd');
-    expect(enchantedName('Halberd', 3)).toBe('Mythic Halberd');
-    expect(itemName(runed)).toBe(`Enchanted ${W1}`);
-    const info = itemInfo(tuning, 'weapon', W1, 'Rare', [commonItem('Whetstone')]);
-    expect(info.label).toBe(`Enchanted ${W1} · Rare`);
+  it('previews a socket raise: the Relic\'s Grade made, the strikes\' window, and plainly that a miss loses the whole Weapon (docs/plans/item-grades.md, Stage 3)', () => {
+    // The Grade 2 Weapon holds a Whetstone already, so a second Whetstone raises it, though a Grade 2 Weapon with room would take it in a new socket.
+    const raise = combineOutcome(f(), tuning, { a: bag(3), b: bag(1) });
+    expect(combineOutcome(fighter({ bag: [runed, rare('Whetstone')] }), tuning, { a: bag(0), b: bag(1) })).toEqual({ verb: 'Raise', label: 'Whetstone +3', grade: 3, windowMs: 248, to: bag(0) });
+    expect(raise).toMatchObject({ verb: 'Enchant' });
+    expect(combineNote(combineOutcome(fighter({ bag: [runed, rare('Whetstone')] }), tuning, { a: bag(0), b: bag(1) }))).toBe('Strike window 0.25 s · miss one and the Weapon and all its Relics are lost');
+    expect(combineNote(combineOutcome(f(), tuning, { a: bag(0), b: bag(1) }))).toBe('Strike window 0.30 s · miss one and both are lost');
+    expect(combineNote(null)).toBe('');
+  });
+
+  it('previews a two-Weapon combine\'s overflow to the bag and the floor (docs/plans/item-grades.md, Stage 3)', () => {
+    const w = (grade: number, ...enchants: Item[]): Item => ({ name: W1, grade, enchants });
+    const both = [w(1, gradeOneItem('Whetstone')), w(1, rare('Iron Plate'))];
+    const fits = combineOutcome(fighter({ bag: both }), tuning, { a: bag(0), b: bag(1) })!;
+    expect(fits.bagged).toBeUndefined();
+    expect(fits.dropped).toBeUndefined();
+    expect(fits).toMatchObject({ verb: 'Combine', grade: 2, to: bag(0) });
+    const three = w(3, gradeOneItem('Whetstone'), gradeOneItem('Iron Plate'), gradeOneItem('Vital Charm'));
+    const other = w(3, rare("Thief's Goggles"), gradeOneItem('Whetstone'), { name: 'Iron Plate', grade: 3 });
+    const filler = Array.from({ length: tuning.dungeon.inventory.bag - 2 }, () => gradeOneItem(POTION_NAME));
+    const spill = combineOutcome(fighter({ bag: [three, other, ...filler] }), tuning, { a: bag(0), b: bag(1) })!;
+    expect(spill).toMatchObject({ grade: 4, bagged: [rare("Thief's Goggles")], dropped: [gradeOneItem('Whetstone')] });
+    expect(combineNote(spill)).toBe(`Strike window ${(spill.windowMs / 1000).toFixed(2)} s · miss one and both are lost · To bag: Thief's Goggles +2 · To floor: Whetstone`);
+  });
+
+  it('labels an enchanted Weapon with its sockets used, lists each enchantment and the room left, and pips its slot (docs/plans/item-grades.md, "Visuals")', () => {
+    expect(relicCount(3, 7)).toBe('3/7 Relics');
+    expect(relicCount(1, 1)).toBe('1/1 Relic');
+    expect(itemLabel('Halberd', 1)).toBe('Halberd');
+    expect(itemLabel('Halberd', 7)).toBe('Halberd +7');
+    expect(itemLabel('Halberd', 7, 3)).toBe('Halberd +7 · 3/7 Relics');
+    expect(itemName(runed)).toBe(`${W1} +2`);
+    const info = itemInfo(tuning, 'weapon', W1, 2, [gradeOneItem('Whetstone')]);
+    expect(info.label).toBe(`${W1} +2 · 1/2 Relics`);
     expect(info.enchants).toEqual([`✦ Whetstone: ${relicWords({ damage: 1.1 })}`, 'Room for 1 more enchantment']);
-    expect(pickupInfoLines(tuning, 'weapon', W1, 'Rare', [commonItem('Whetstone')])).toContain(`✦ Whetstone: ${relicWords({ damage: 1.1 })}`);
+    expect(pickupInfoLines(tuning, 'weapon', W1, 2, [gradeOneItem('Whetstone')])).toContain(`✦ Whetstone: ${relicWords({ damage: 1.1 })}`);
     const slot = inventoryView(f(), tuning, EXPLORING)!.bag[3]!.item!;
-    expect(slot.shownName).toBe(`Enchanted ${W1}`);
+    expect(slot.shownName).toBe(W1);
     expect(slot.enchants).toBe(1);
+    expect(slot.sockets).toBe(2);
   });
 });
 
@@ -259,8 +298,8 @@ describe('what the view allows is what the Simulation acts on', () => {
     const equip = { from: { kind: 'bag', slot: 0 }, to: { kind: 'relic', slot: 2 } } as const;
     const drop = { from: { kind: 'bag', slot: 1 }, to: 'drop' } as const;
     expect([canPlace(f, tuning, ctx, equip), canPlace(f, tuning, ctx, drop)]).toEqual([true, true]);
-    expect(send(m, { place: equip }).inventory!.relics).toEqual([null, null, commonItem('Whetstone')]);
-    expect(send(m, { place: drop }).inventory!.bag).toEqual([commonItem('Whetstone')]);
+    expect(send(m, { place: equip }).inventory!.relics).toEqual([null, null, gradeOneItem('Whetstone')]);
+    expect(send(m, { place: drop }).inventory!.bag).toEqual([gradeOneItem('Whetstone')]);
     expect(send(m, { wield: 1 }).inventory!.weapon).toBe(1);
   });
 });
@@ -279,8 +318,8 @@ describe('the key that says when to redraw', () => {
     const key = inventoryViewKey(view(fighter()));
     expect(inventoryViewKey(view(fighter({ weapons: commons(W0, W2) })))).not.toBe(key);
     expect(inventoryViewKey(view(fighter({ weapon: 1 })))).not.toBe(key);
-    expect(inventoryViewKey(view(fighter({ bag: [null, commonItem('Whetstone')] })))).not.toBe(key);
-    expect(inventoryViewKey(view(fighter({ relics: [null, commonItem('Iron Plate')] })))).not.toBe(key);
+    expect(inventoryViewKey(view(fighter({ bag: [null, gradeOneItem('Whetstone')] })))).not.toBe(key);
+    expect(inventoryViewKey(view(fighter({ relics: [null, gradeOneItem('Iron Plate')] })))).not.toBe(key);
     expect(inventoryViewKey(view(fighter(), 'Descending'))).not.toBe(key);
     expect(inventoryViewKey(view(fighter(), undefined))).not.toBe(inventoryViewKey(view(fighter(), 'Descending')));
     // The numbers are the character sheet's: its own key changes with them.
@@ -353,62 +392,62 @@ describe('the inventory view of a Consumable (Stage 10)', () => {
   });
 });
 
-describe('Rarity in the inventory view', () => {
-  const rare = (name: string): Item => ({ name, rarity: 'Rare' });
-  const legendary = (name: string): Item => ({ name, rarity: 'Legendary' });
+describe('Grade in the inventory view', () => {
+  const rare = (name: string): Item => ({ name, grade: 2 });
+  const legendary = (name: string): Item => ({ name, grade: 3 });
   const relicOf = (item: Item) => items(inventoryView(fighter({ relics: [item] }), tuning, EXPLORING)!.relics)[0]!;
   const weaponOf = (item: Item) => items(inventoryView(fighter({ weapons: [item], weapon: 0 }), tuning, EXPLORING)!.weapons)[0]!;
 
-  it('scales a Relic\'s words and labels it with its Rarity', () => {
+  it('scales a Relic\'s words and labels it with its Grade', () => {
     const v = relicOf(rare('Whetstone'));
-    expect([v.lines, v.label, v.rarity]).toEqual([['Rare Relic', '+15% damage'], 'Whetstone · Rare', 'Rare']);
+    expect([v.lines, v.label, v.grade]).toEqual([['Relic', '+15% damage'], 'Whetstone +2', 2]);
   });
 
   it('scales an upside and leaves a downside as it is', () => {
     expect(relicOf(legendary('Glass Cannon')).lines[1]).toBe('+60% damage, +25% damage taken');
   });
 
-  it("lists a Weapon's scaled effects, then its Rarity damage, apart from the Weapon's own damage effect", () => {
-    expect(weaponOf(rare('Longsword')).lines[1]).toBe('+15% damage, +15% damage (Rare)');
-    expect(weaponOf(legendary('Arming Sword')).lines[1]).toBe('-30% block impact taken, +30% damage (Legendary)');
-    expect(weaponOf(commonItem('Arming Sword')).lines[1]).toBe('-15% block impact taken');
+  it("lists a Weapon's scaled effects, then its Grade damage, apart from the Weapon's own damage effect", () => {
+    expect(weaponOf(rare('Longsword')).lines[1]).toBe('+15% damage, +15% damage (+2)');
+    expect(weaponOf(legendary('Arming Sword')).lines[1]).toBe('-28% block impact taken, +30% damage (+3)');
+    expect(weaponOf(gradeOneItem('Arming Sword')).lines[1]).toBe('-15% block impact taken');
   });
 
   it('labels a Common item with its bare name', () => {
-    const v = weaponOf(commonItem('Arming Sword'));
-    expect([v.label, v.rarity]).toEqual(['Arming Sword', 'Common']);
-    expect(relicOf(commonItem('Whetstone')).label).toBe('Whetstone');
+    const v = weaponOf(gradeOneItem('Arming Sword'));
+    expect([v.label, v.grade]).toEqual(['Arming Sword', 1]);
+    expect(relicOf(gradeOneItem('Whetstone')).label).toBe('Whetstone');
   });
 
-  it('puts the Rarity in the key', () => {
+  it('puts the Grade in the key', () => {
     const key = (item: Item) => inventoryViewKey(inventoryView(fighter({ relics: [item] }), tuning, EXPLORING));
-    expect(key(commonItem('Whetstone'))).not.toBe(key(rare('Whetstone')));
+    expect(key(gradeOneItem('Whetstone'))).not.toBe(key(rare('Whetstone')));
   });
 });
 
 describe('a pickup\'s info (issue #159: see an item before picking it up)', () => {
-  it('names a Relic\'s kind and its effects scaled by its Rarity, as the inventory screen reads them', () => {
-    expect(pickupInfoLines(tuning, 'relic', 'Whetstone', 'Common')).toEqual(['Relic', '+10% damage']);
-    expect(pickupInfoLines(tuning, 'relic', 'Whetstone', 'Legendary')).toEqual(['Legendary Relic', '+20% damage']);
+  it('names a Relic\'s kind and its effects scaled by its Grade, as the inventory screen reads them', () => {
+    expect(pickupInfoLines(tuning, 'relic', 'Whetstone', 1)).toEqual(['Relic', '+10% damage']);
+    expect(pickupInfoLines(tuning, 'relic', 'Whetstone', 3)).toEqual(['Relic', '+20% damage']);
   });
 
   it('names a Consumable as one, with what it does once used', () => {
-    expect(pickupInfoLines(tuning, 'consumable', 'Health Potion', 'Common')).toEqual(['Consumable', 'Use once: heal to full HP']);
+    expect(pickupInfoLines(tuning, 'consumable', 'Health Potion', 1)).toEqual(['Consumable', 'Use once: heal to full HP']);
   });
 
-  it('gives a Weapon\'s base damage, and its Rarity\'s extra damage', () => {
+  it('gives a Weapon\'s base damage, and its Grade\'s extra damage', () => {
     const weapon = tuning.weapons['Arming Sword']!;
-    const [what, words] = pickupInfoLines(tuning, 'weapon', 'Arming Sword', 'Rare');
-    expect(what).toBe(`Rare Weapon · ${weapon.damage} damage`);
-    expect(words).toContain('+15% damage (Rare)');
+    const [what, words] = pickupInfoLines(tuning, 'weapon', 'Arming Sword', 2);
+    expect(what).toBe(`Weapon · ${weapon.damage} damage`);
+    expect(words).toContain('+15% damage (+2)');
   });
 
   it('says the same as the inventory screen\'s tooltip for the item', () => {
     const v = inventoryView(fighter(), tuning, EXPLORING)!;
     for (const s of [...v.weapons, ...v.relics, ...v.bag]) {
-      if (s.item) expect(s.item.lines.slice(0, 2)).toEqual(pickupInfoLines(tuning, s.item.kind, s.item.name, s.item.rarity));
+      if (s.item) expect(s.item.lines.slice(0, 2)).toEqual(pickupInfoLines(tuning, s.item.kind, s.item.name, s.item.grade));
     }
-    expect(itemInfo(tuning, 'weapon', W0, 'Common').words).toBe(relicWords(tuning.weapons[W0]!.loot?.effects ?? {}));
+    expect(itemInfo(tuning, 'weapon', W0, 1).words).toBe(relicWords(tuning.weapons[W0]!.loot?.effects ?? {}));
   });
 });
 
@@ -557,11 +596,11 @@ describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)'
     expect(characterSheet(fighter(), tuning).find((n) => n.label === 'Daggers')!.value).toBe(`${tuning.dagger.count} / ${tuning.dagger.count}`);
   });
 
-  it('shows an equipped Spear with its Rarity damage; a Fuma carried in the bag, which may be swapped in', () => {
-    const f = fighter({ throwable: { name: SPEAR, rarity: 'Rare' }, bag: commons(FUMA) });
+  it('shows an equipped Spear with its Grade damage; a Fuma carried in the bag, which may be swapped in', () => {
+    const f = fighter({ throwable: { name: SPEAR, grade: 2 }, bag: commons(FUMA) });
     const v = inventoryView(f, tuning, EXPLORING)!;
-    expect(v.throwable.item).toMatchObject({ name: SPEAR, label: `${SPEAR} · Rare`, kind: 'throwable' });
-    expect(v.throwable.item!.lines[1]).toMatch(/knocks down.*only a shield Blocks it.*\+15% damage \(Rare\)/);
+    expect(v.throwable.item).toMatchObject({ name: SPEAR, label: `${SPEAR} +2`, kind: 'throwable' });
+    expect(v.throwable.item!.lines[1]).toMatch(/knocks down.*only a shield Blocks it.*\+15% damage \(\+2\)/);
     expect(v.bag[0]!.item).toMatchObject({ name: FUMA, kind: 'throwable' });
     expect(v.bag[0]!.item!.lines[1]).toMatch(/cuts through everyone in its path/);
     expect(canPlace(f, tuning, EXPLORING, { from: { kind: 'bag', slot: 0 }, to: { kind: 'throwable', slot: 0 } })).toBe(true);
@@ -569,9 +608,9 @@ describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)'
   });
 
   it("labels a Throwable pickup as a Throwable, with its damage and rules", () => {
-    expect(itemInfo(tuning, 'throwable', FUMA, 'Common')).toMatchObject({ kind: 'Throwable', damage: tuning.throwables[FUMA]!.damage });
-    expect(itemInfo(tuning, 'relic', FUMA, 'Common')).toMatchObject({ kind: 'Throwable' });
-    expect(pickupInfoLines(tuning, 'throwable', SPEAR, 'Legendary')[0]).toBe(`Legendary Throwable · ${tuning.throwables[SPEAR]!.damage} damage`);
+    expect(itemInfo(tuning, 'throwable', FUMA, 1)).toMatchObject({ kind: 'Throwable', damage: tuning.throwables[FUMA]!.damage });
+    expect(itemInfo(tuning, 'relic', FUMA, 1)).toMatchObject({ kind: 'Throwable' });
+    expect(pickupInfoLines(tuning, 'throwable', SPEAR, 3)[0]).toBe(`Throwable · ${tuning.throwables[SPEAR]!.damage} damage`);
   });
 });
 
@@ -587,7 +626,7 @@ describe('refusal messages', () => {
   it('says why a move is refused', () => {
     const f = fighter({ bag: commons('Whetstone', POTION_NAME) });
     expect(placeRefusal(f, tuning, EXPLORING, { from: bag(0), to: { kind: 'weapon', slot: 0 } })).toMatch(/doesn't fit/);
-    const lone = fighter({ weapons: [commonItem(W0)] });
+    const lone = fighter({ weapons: [gradeOneItem(W0)] });
     expect(placeRefusal(lone, tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to: 'drop' })).toMatch(/Weapon equipped/);
     expect(placeRefusal(f, tuning, { phase: 'Descending' }, { from: bag(0), to: { kind: 'relic', slot: 0 } })).toMatch(/now/);
     expect(placeRefusal(f, tuning, EXPLORING, { from: bag(0), to: bag(1) })).toBeNull();

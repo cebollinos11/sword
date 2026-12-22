@@ -216,11 +216,27 @@ export interface BackflipAction {
   readonly phase: BackflipPhase;
 }
 
+/** The phases of a Cartwheel, in order: the flight, then the Landing's Recovery. */
+export type CartwheelPhase = 'Wheel' | 'Recovery';
+
+/**
+ * A Cartwheel: Jump pressed with left or right alone held (Intent `cartwheel`), from Idle on the ground (in an Attack's Wind-up the
+ * Fighter flies and turns the same, but the Attack stays its Action: `Airborne.wheel`). The Fighter leaps straight to that
+ * `side` of its facing at `fall.cartwheelSideSpeed` and up at `fall.cartwheelUpSpeed` (no boost, no air steering) and turns a whole
+ * cartwheel (the CartwheelLeft or CartwheelRight Motion, played over the flight), then lands and Recovers for the CartwheelLand Motion.
+ * Committed throughout, and hit, as a Backflip is: in the flight it is knocked down (ADR 0012), in Recovery it Staggers. It lands unhurt.
+ */
+export interface CartwheelAction {
+  readonly kind: 'Cartwheel';
+  readonly phase: CartwheelPhase;
+  readonly side: RollSide;
+}
+
 /**
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */
@@ -239,6 +255,11 @@ export interface Airborne {
   readonly boost?: number;
   /** The height it jumped from (a Jump only): the drop a Jump's Landing reports is measured from no higher than a plain Jump's top above it (a Jump lands without fall damage anyway). */
   readonly launchY?: number;
+  /**
+   * The side of the Cartwheel this flight is. It outlasts the Cartwheel Action, so a Fighter that Attacks out of one (or takes off in a Wind-up) flies on unsteered,
+   * still turning (`MotionPlayback.wheel`). Absent for every other flight.
+   */
+  readonly wheel?: RollSide;
 }
 
 /** A push along the floor, decelerating to a stop: its current velocity (m/s) and the Ticks it has left (see `slide.ts`). */
@@ -512,6 +533,11 @@ export interface MotionPlayback {
    * Set each Tick by `propAgainstWall`. Absent otherwise, and ignored for a Motion with no Wall variant.
    */
   readonly wall?: number;
+  /**
+   * Present while a Cartwheel's turn carries on under another Motion (an Attack made mid-Cartwheel): the Cartwheel Motion and its
+   * playhead, which the body's turn, hips and feet are taken from. The torso and hands stay this Motion's.
+   */
+  readonly wheel?: { readonly name: string; readonly tick: number };
 }
 
 /** A crossfade from a frozen pose into the current Motion. */

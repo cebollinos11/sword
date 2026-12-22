@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, withWeapon, type TuningData } from '../tuning';
+import { loadTuningData, MAX_WIRE_GRADE, withWeapon, type TuningData } from '../tuning';
 import { attack, createInitialState, createMatch, duelPlacements, hold, wait, walk, type SimState, IDLE_INTENT, MAX_TEAM_SIZE, NO_MODS, runDuel, storedMods, stepMatch, throwTimings, withThrowable, type Intent, type MatchState } from '../sim';
 import { aiDifficulty, createAiController, FLOOR_DIFFICULTY, lineupAis, lineupMatch, runControllers, scriptedController, type Controller, type Lineup } from '../controllers';
 import { resolveTroop } from '../sim/delver';
@@ -350,6 +350,21 @@ describe('Peer message validation', () => {
   });
 });
 
+describe('Peer message validation: a swing in a Cartwheel', () => {
+  it('accepts a Fighter Cartwheeling with its Wind-up held, and refuses a side, a Motion or a playhead it does not know', () => {
+    const swing: Intent = { ...IDLE_INTENT, attack: true, direction: 'Left' };
+    let m = createMatch(tuning, { bestOf: 1, seed: 1, distance: 4 });
+    const { facing } = m.duel.fighters[0]!;
+    for (let t = 0; t < 40; t++) m = stepMatch(m, [t === 30 ? { ...swing, jump: true, cartwheel: true, move: { x: Math.cos(facing), z: -Math.sin(facing) } } : swing, IDLE_INTENT], tuning);
+    const state = JSON.parse(JSON.stringify(m));
+    const f = state.duel.fighters[0];
+    expect([f.action.phase, f.air.wheel, f.motion.wheel?.name]).toEqual(['Wind-up', expect.any(String), expect.any(String)]);
+    const send = (fighter: unknown) => parseNetMessage(resync({ ...state, duel: { ...state.duel, fighters: [fighter, state.duel.fighters[1]] } }, [null, null]));
+    expect(send(f)).not.toBeNull();
+    for (const bad of [{ ...f, air: { ...f.air, wheel: 'Up' } }, { ...f, motion: { ...f.motion, wheel: { ...f.motion.wheel, name: 'Nope' } } }, { ...f, motion: { ...f.motion, wheel: { name: f.motion.wheel.name, tick: 'x' } } }]) expect(send(bad)).toBeNull();
+  });
+});
+
 describe('Peer message validation: AI memory in a resync', () => {
   /** A real AI Controller's memory after watching 40 Ticks of a 1 v 2, as the host would send it. */
   function aiMemory(): unknown {
@@ -496,7 +511,7 @@ describe('Peer message validation: the Flail AI memory (docs/plans/flail.md, Sta
   });
 
   it("accepts a spinning Flail AI's memory (its aim and deadline), and refuses malformed ones", () => {
-    const ai = createAiController(tuning, 'Expert');
+    const ai = createAiController(tuning, { ...aiDifficulty(tuning, 'Expert'), cartwheelAttackRate: 0 });
     let m = createMatch(tuning, { bestOf: 1, seed: 1, distance: 2.8, weapons: ['Arming Sword', 'Flail'] });
     for (let t = 0; t < 200 && (ai.save!() as { attackPlan: { spin?: number } | null }).attackPlan?.spin === undefined; t++) m = stepMatch(m, [IDLE_INTENT, ai.intent(m.duel, 1)], tuning);
     const good = JSON.parse(JSON.stringify(ai.save!())) as Record<string, unknown>;
@@ -570,7 +585,7 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
     const last = seen[seen.length - 1]!;
     expect((last.fighters as Memory[])[0]!.throwable).toBe('Throwing Spear');
     const sighting = (throwable: unknown): Memory => ({ ...good, seen: [...seen.slice(0, -1), { ...last, fighters: (last.fighters as Memory[]).map((f, i) => (i === 0 ? { ...f, throwable } : f)) }] });
-    refuses([{ ...good, throwPlan: { ...plan, side: 0 } }, { ...good, throwPlan: { ...plan, side: '1' } }, sighting(3)]);
+    refuses([{ ...good, throwPlan: { ...plan, side: 0 } }, { ...good, throwPlan: { ...plan, side: '1' } }, { ...good, throwPlan: { ...plan, wheel: 0 } }, sighting(3)]);
   });
 
   it("its own throw's aimError", () => {
@@ -584,6 +599,17 @@ describe('Peer message validation: the AI memory load() reads (docs/plans/flail.
 
   /** A Normal AI on the summit plateau chasing an enemy up on the containers (it takes a jump Link). */
   const summit = () => createInitialState(tuning, 1, [[0, 2, -8], [3, 2.5, -4.1]].map(([x, y, z]) => ({ position: { x: x!, z: z! }, y: y!, facing: 0 })), [], [0, 1], 'summit');
+
+  it('a Cartwheel Attack it is about (wheelPlan), and the Tick it lets the swing go (attackPlan.releaseAt)', () => {
+    const wheeler = { ...sharp, footwork: 0.5, aggression: 0, cartwheelAttackRate: 1 };
+    const good = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.wheelPlan?.releaseAt !== undefined, 400);
+    expect(accepted(good)).not.toBeNull();
+    const plan = good.wheelPlan as Memory;
+    refuses([{ ...good, wheelPlan: { ...plan, side: 0 } }, { ...good, wheelPlan: { ...plan, face: 'x' } }, { ...good, wheelPlan: { ...plan, direction: 'Up' } }, { ...good, wheelPlan: { ...plan, releaseAt: 1.5 } }, { ...good, wheelPlan: { ...plan, solo: 1 } }, { ...good, wheelPlan: omit(plan, 'until') }]);
+    const swinging = memoryWhen(tuning, createInitialState(tuning, 3, duelPlacements(3)), createAiController(tuning, wheeler), [scriptedController(wait(1))], 1, (m) => m.attackPlan?.releaseAt !== undefined, 400);
+    expect(accepted(swinging)).not.toBeNull();
+    refuses([{ ...swinging, attackPlan: { ...(swinging.attackPlan as Memory), releaseAt: 'now' } }]);
+  });
 
   it('a jump Link it is carrying out (jumpRun)', () => {
     const good = memoryWhen(tuning, summit(), createAiController(tuning, 'Normal'), [scriptedController(wait(1))], 0, (m) => m.jumpRun !== null, 600);
@@ -716,8 +742,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
 
   it('accepts a Fighter with an inventory, and refuses a malformed one', () => {
     const { state, ai } = runResync();
-    const item = (name: string, rarity = 'Common') => ({ name, rarity });
-    const inventory = { weapons: [item('Halberd'), item('Longsword', 'Rare')], relics: [item('Whetstone'), null, item('Vital Charm')], weapon: 1, belt: [null, item('Map')], bag: [item('Iron Plate', 'Legendary')] };
+    const item = (name: string, grade: unknown = 1) => ({ name, grade });
+    const inventory = { weapons: [item('Halberd'), item('Longsword', 2)], relics: [item('Whetstone'), null, item('Vital Charm')], weapon: 1, belt: [null, item('Map')], bag: [item('Iron Plate', 3)] };
     const stock = (inv: unknown) => ({ ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: inv } : f)) } }) as MatchState;
     const stocked = stock(inventory);
     expect(parseNetMessage(resync(stocked, ai))).toEqual(resync(stocked, ai));
@@ -725,17 +751,17 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     const upgraded = stock({ ...inventory, upgrades: [0, 1, 5, 0], salvage: 24 });
     expect(parseNetMessage(resync(upgraded, ai))).toEqual(resync(upgraded, ai));
     // An equipped Throwable (docs/plans/throwables.md, Stage 5), and one carried in the bag; the wielded Weapon in the secondary slot, the main empty.
-    const thrown = stock({ ...inventory, weapons: [null, item('Longsword')], bag: [...inventory.bag, item('Fuma Shuriken')], throwable: item('Throwing Spear', 'Rare') });
+    const thrown = stock({ ...inventory, weapons: [null, item('Longsword')], bag: [...inventory.bag, item('Fuma Shuriken')], throwable: item('Throwing Spear', 2) });
     expect(parseNetMessage(resync(thrown, ai))).toEqual(resync(thrown, ai));
     for (const bad of [
       { ...inventory, throwable: 'Throwing Spear' },
-      { ...inventory, throwable: item('Throwing Spear', 'Mythic') },
+      { ...inventory, throwable: item('Throwing Spear', 1000) },
       { ...inventory, upgrades: [-1] },
       { ...inventory, upgrades: [1.5] },
       { ...inventory, upgrades: 'x' },
       { ...inventory, upgrades: [null] },
       { ...inventory, salvage: -1 },
-      { ...inventory, weapons: [item('Halberd'), item('Longsword', 'Mythic')] },
+      { ...inventory, weapons: [item('Halberd'), item('Longsword', 0)] },
       { ...inventory, weapons: ['Halberd', 'Longsword'] },
       { ...inventory, weapons: [item('Halberd'), null] },
       { ...inventory, weapons: [null, item('Halberd')], weapon: 0 },
@@ -748,10 +774,19 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       expect(parseNetMessage(resync(stock(bad), ai)), JSON.stringify(bad)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 55', () => {
-    expect(PROTOCOL_VERSION).toBe(56);
+  it('takes any whole Grade from 1 to MAX_WIRE_GRADE (999), an Item\'s and an enchantment\'s, and refuses 0, 1000 and 2.5 (docs/plans/item-grades.md, Stage 2)', () => {
+    const { state, ai } = runResync();
+    const stock = (inv: unknown) => ({ ...state, duel: { ...state.duel, fighters: state.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: inv } : f)) } }) as MatchState;
+    const withGrade = (grade: unknown) => stock({ weapons: [{ name: 'Halberd', grade }], relics: [{ name: 'Whetstone', grade }], weapon: 0, belt: [], bag: [{ name: 'Halberd', grade: 7, enchants: [{ name: 'Iron Plate', grade }] }] });
+    expect(MAX_WIRE_GRADE).toBe(999);
+    for (const g of [1, 2, 3, 4, 7, 50, 998, 999]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toEqual(resync(withGrade(g), ai));
+    for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
+  });
+
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 64', () => {
+    expect(PROTOCOL_VERSION).toBe(64);
     const bag = { kind: 'bag', slot: 0 };
-    for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
+    for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
       expect(parseNetMessage(m), JSON.stringify(extra)).toEqual(m);
     }
@@ -771,6 +806,7 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       { place: { from: bag, to: { kind: 'bag', slot: Number.NaN } } },
       { place: true },
       { combine: { a: bag } },
+      { combine: { a: bag, b: bag, missed: 1 } },
       { combine: { a: bag, b: { kind: 'drop', slot: 0 } } },
       { place: [] },
       { troop: 1.5 },
@@ -820,7 +856,7 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
   /** `s` with these pickups lying, on the Run and its Duel's mirror alike. */
   const withPickups = (s: MatchState, pickups: unknown[]) => ({ ...s, delver: { ...s.delver, pickups }, duel: { ...s.duel, delver: { ...s.duel.delver, pickups } } });
   const at = { x: 0, y: 0, z: 0 };
-  const pickup = (id: number, more: object) => ({ id, kind: 'relic', item: { name: 'Whetstone', rarity: 'Common' }, at, taken: false, owner: null, ...more });
+  const pickup = (id: number, more: object) => ({ id, kind: 'relic', item: { name: 'Whetstone', grade: 1 }, at, taken: false, owner: null, ...more });
 
   it('accepts the Run as it is', () => {
     expect(state.config.players).toEqual([0, 2]);
@@ -842,8 +878,8 @@ describe("Peer message validation: a Run's Players, Inventories, pickups and Mod
     refused(withPickups(state, [pickup(0, { warband: -1 })]), 'a drop of no Warband');
     refused(withPickups(state, [pickup(0, { warband: 3, by: 0 })]), 'a drop of a Warband and a Player at once');
     refused(withPickups(state, [pickup(0, { warband: 3, group: 0 })]), 'a pedestal a Warband dropped');
-    // A Throwable lying (docs/plans/throwables.md, Stage 5), of any Rarity; never an unknown kind.
-    ok(withPickups(state, [pickup(0, { kind: 'throwable', item: { name: 'Throwing Spear', rarity: 'Legendary' } })]), 'a Throwable');
+    // A Throwable lying (docs/plans/throwables.md, Stage 5), of any Grade; never an unknown kind.
+    ok(withPickups(state, [pickup(0, { kind: 'throwable', item: { name: 'Throwing Spear', grade: 3 } })]), 'a Throwable');
     refused(withPickups(state, [pickup(0, { kind: 'boomerang' })]), 'an unknown kind');
   });
 

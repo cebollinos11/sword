@@ -90,7 +90,7 @@ const cageSlot = (player: number): number => -1 - player;
 
 /**
  * What a cage drops when it stays shut (docs/plans/prisoner.md: a Companion was alive): for each present Player (`presentPlayers`, ascending)
- * one item picked by `pickItemAt` at an elite's Rarity odds, owned by that Player, every Player's on the same spot (`dropSpots` at the cage's exit),
+ * one item picked by `pickItemAt` at an elite's Grade roll (one tier deeper), owned by that Player, every Player's on the same spot (`dropSpots` at the cage's exit),
  * ids from `firstId` on. `tuning` is the Floor's. Pure.
  */
 export function cageDrops(

@@ -15,7 +15,7 @@ const repo = loadTuningData();
 const endless: TuningData = immortal(repo);
 const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1);
 
-/** Fighter 0's Jumps over every seed: those with an Attack in the air (jumping Attacks) and those without (hops). */
+/** Fighter 0's Jumps over every seed: those with an Attack in the air (jumping Attacks) and those without (hops). A Cartwheel is neither. */
 function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds: number, seeds = SEEDS): { leaps: number; hops: number } {
   let leaps = 0;
   let hops = 0;
@@ -34,7 +34,7 @@ function jumps(tier: string, quirks: readonly string[], pincer: boolean, seconds
       const was = s.fighters[0]!;
       s = step(s, controllerIntents(s, ais), endless);
       const f = s.fighters[0]!;
-      if (f.air?.jumped && !was.air) [up, swung] = [true, false];
+      if (f.air?.jumped && !f.air.wheel && !was.air) [up, swung] = [true, false];
       if (up && f.action.kind === 'Attack') swung = true;
       if (up && !f.air) {
         up = false;

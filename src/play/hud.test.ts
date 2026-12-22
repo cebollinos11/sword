@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
-import { commonItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
+import { gradeOneItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
 import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, poiseBroke, poiseGauge, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
@@ -273,7 +273,7 @@ describe('the HUD’s belt bar', () => {
   const tuning = loadTuningData();
   const run = (belt: (string | null)[]): MatchState => {
     const m = createMatch(tuning, { format: 'Gauntlet', arena: 'gen:greybox:4242', bestOf: 1, seed: 7, teams: [0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] });
-    const fighters = m.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: belt.map((n) => (n ? commonItem(n) : null)) } } : f));
+    const fighters = m.duel.fighters.map((f, i) => (i === 0 ? { ...f, inventory: { ...f.inventory!, belt: belt.map((n) => (n ? gradeOneItem(n) : null)) } } : f));
     return { ...m, duel: { ...m.duel, fighters } };
   };
 

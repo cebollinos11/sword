@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** The steel's emissive colour (Rarity tints it: `rarityTint`). */
+/** The steel's emissive colour (its Grade tints it: `gradeTint`). */
 export const STEEL_EMISSIVE = 0x9aa2ac;
 
 /**

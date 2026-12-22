@@ -5,7 +5,7 @@
  * uses it to find jump Links, the AI to check its Jumps and to predict where an airborne opponent lands.
  * Pure functions of Tuning Data and their arguments.
  */
-import { deadlyGround, groundBelow } from './ground';
+import { deadlyGround, groundBelow, lowestGround } from './ground';
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { flyBody, landing, settleGround, takeOff, type AirBody } from './air';
 import { resolveBodies } from './collision';
@@ -60,18 +60,6 @@ export interface JumpResult {
 
 /** A predicted flight gives up after this many Ticks (4 s; the longest Jump lasts under 2). */
 export const MAX_AIR_TICKS = 240;
-
-const lowest = new WeakMap<ArenaGeometry, number>();
-
-/** The height of the lowest point of any Walk Surface: a body falling below it will never land. */
-function lowestGround(arena: ArenaGeometry): number {
-  let y = lowest.get(arena);
-  if (y === undefined) {
-    y = Math.min(...arena.walk.flatMap((s) => s.points.map((p) => p.y)));
-    lowest.set(arena, y);
-  }
-  return y;
-}
 
 /** Run a body Tick by Tick from `start` (on the ground about to fly `air`, or already flying it) until it lands. */
 function fly(arena: ArenaGeometry, tuning: TuningData, start: AirBody, air0: Airborne, move: Vec2, holdTicks: number, topSpeed: number, giveUpBelow = -Infinity): JumpResult {

@@ -54,7 +54,7 @@ const CHANNEL_LABELS: Record<PoseKeyChannel, string> = {
   leftFoot: 'left foot',
   rightFoot: 'right foot',
   kickFoot: 'kick foot (right ankle)',
-  body: 'body (tilt/drop/pivot/roll)',
+  body: 'body (tilt/drop/pivot/roll/side)',
 };
 
 export function startEditor(container: HTMLElement, loaded: TuningData): void {
@@ -490,5 +490,6 @@ function buildChannelFields(f: FolderApi, k: MotionDraft['poseKeys'][number], on
     bind(f.addBinding(k.body, 'drop', { label: 'body drop', step: 0.01 }));
     if (k.body.pivot !== undefined) bind(f.addBinding(k.body, 'pivot', { label: 'body pivot', step: 0.01 }));
     if (k.body.roll !== undefined) bind(f.addBinding(k.body, 'roll', { label: 'body roll°', step: 1 }));
+    if (k.body.side !== undefined) bind(f.addBinding(k.body, 'side', { label: 'body side°', step: 1 }));
   }
 }

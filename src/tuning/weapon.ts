@@ -148,7 +148,7 @@ export const UNIT_TEMPO: WeaponTempo = { windUp: 1, release: 1, recovery: 1 };
 /** No Heavy Blow (the default for a Weapon file without one). */
 export const NO_HEAVY_BLOW: WeaponHeavyBlow = { speed: 0, knockdownSlide: 0, knockdownSlideTicks: 1, blockSlide: 0, blockSlideTicks: 1 };
 
-/** What a Weapon gives its wielder in a Run (docs/plans/loot-rarity.md): Relic effects that count only while a Player wields it, scaled by its Rarity. */
+/** What a Weapon gives its wielder in a Run (docs/plans/loot-rarity.md): Relic effects that count only while a Player wields it, scaled by its Grade. */
 export interface WeaponLoot {
   readonly effects: RelicEffects;
 }

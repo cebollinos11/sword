@@ -17,6 +17,8 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   and higher together, so there is no separate speed setting.
 - **v1 lines:** `spotted` (a Delver Warband calling out as it gives chase), `death` (falling), `pain` (being hit) and `cry` (letting go
   into a Whirlwind's Spin).
+- **Lines added since:** `fuma` (starting the Wind-up of a Fuma Shuriken's Throw), `pickup` (taking up an item: only one in every `pickupEvery`, counted per
+  Fighter, its 4th, 8th…) and `freed` (a Prisoner stepping out of its cage, said by the Prisoner). Each has a clip in every pack.
 - **No per-enemy Voices.** An Elite or a Boss sounds like any other Fighter wearing its Body.
 
 ## How it works
@@ -28,9 +30,10 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
     recorded. A line with no clips in any pack (`pain`, until it is recorded) is not heard at all.
   - `bodies.<body>` is `{ pack, pitch?, volume? }`. A Body not listed speaks male at pitch 1.
   - `levels.<line>` is how loud each line plays. `painMin` is the weakest Hit (0 to 1, the Hit sound's strength) that draws a groan.
-    `painGap` is the seconds before the same Fighter can groan again.
+    `painGap` is the seconds before the same Fighter can groan again. `pickupEvery` is how many items a Fighter takes up per `pickup` line.
 - **Who is speaking:** `SimAudio` fills in each voiced cue's `body` from what the game draws (`SimAudio.setBodies`, set in `game.ts`).
   - A Fighter's Body comes from `Renderer.bodyOf`, so an AI's random Body speaks as it looks.
+  - The Companion's comes from its Troop (`companionBody`): it speaks on the Tick it is freed, before it is first drawn.
   - A Crowd Soldier's comes from its Troop (`soldierBody`, or on a Delver Floor `floorBodyOf`).
   - The Simulation knows nothing of this: its events stay the same and every peer hears the same pack.
 - **The Warband's call** comes from the Soldier its Spotted Mark is over (`warbandSpotter`: its Boss while it lives, else its most skilled Soldier, the one nearest

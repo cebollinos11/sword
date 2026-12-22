@@ -4,6 +4,7 @@
  */
 import type { ConsumableEffect, RelicEffect, RelicEffects, RelicSight } from '../tuning';
 import type { Item } from '../sim';
+import { gradedName } from '../render/gradeColours';
 
 const percent = (factor: number): string => `${Math.round(Math.abs(factor - 1) * 100)}%`;
 const signed = (factor: number): string => `${factor >= 1 ? '+' : '-'}${percent(factor)}`;
@@ -55,11 +56,8 @@ const CONSUMABLE_WORDS: Readonly<Record<ConsumableEffect, string>> = {
 /** A Consumable's effect in words, with "once" so it reads apart from a Relic's. */
 export const consumableWords = (effect: ConsumableEffect): string => `Use once: ${CONSUMABLE_WORDS[effect]}`;
 
-/** The word an enchanted Weapon's name takes, by how many enchantments it holds (docs/plans/delver.md, "Enchanting Weapons"): 1, 2, then 3 or more. */
-export const ENCHANT_WORDS: readonly string[] = ['Enchanted', 'Runed', 'Mythic'];
+/** An enchanted Weapon's sockets in words (docs/plans/item-grades.md, "Weapon Relic sockets"): `count` used of `cap` ("3/7 Relics", "1/1 Relic"). */
+export const relicCount = (count: number, cap: number): string => `${count}/${cap} Relic${cap === 1 ? '' : 's'}`;
 
-/** `name` as it reads holding `count` enchantments: itself for none, else its word first ("Runed Longsword"). */
-export const enchantedName = (name: string, count: number): string => (count <= 0 ? name : `${ENCHANT_WORDS[Math.min(count, ENCHANT_WORDS.length) - 1]} ${name}`);
-
-/** An Item's name as a Player reads it: an enchanted Weapon's with its word (`enchantedName`). */
-export const itemName = (item: Pick<Item, 'name' | 'enchants'>): string => enchantedName(item.name, item.enchants?.length ?? 0);
+/** An Item's name as a Player reads it: its name and its Grade as "+N" (`gradedName`: "Longsword +7", plain at Grade 1). */
+export const itemName = (item: Pick<Item, 'name' | 'grade'>): string => gradedName(item.name, item.grade);

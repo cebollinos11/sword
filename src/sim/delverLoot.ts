@@ -5,7 +5,7 @@
  * seen by every Player, which any Player may take (the first to stand on it); the AI allies take none. Everything here is pure; the Run's step lays the results in its pickups.
  */
 import { clamp } from '../math';
-import { carriedRarity, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
+import { carriedGrade, type ArenaGeometry, type LevelsTuning, type TuningData } from '../tuning';
 import type { CrowdState } from './crowd';
 import { surfaceHeight } from './ground';
 import { LAVA_KEEP, lavaDry, type FloorPlan, type PassagePiece } from './delver/plan';
@@ -37,7 +37,7 @@ export function lootSlot(source: 0 | 1, index: number, k: number): number {
 
 /**
  * What Warband q drops (for the whole party) when it is wiped: the Relic it carried first (an elite template's first, or the Boss Troop's first, when it has
- * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Rarity odds), each avoiding the items so far. The carried Relic drops at its tier's Rarity (`carriedRarity`; a Boss's one step higher). `tuning` is the
+ * one: its Boss Variant's), then `dungeon.loot.drops` of its rank (`Fight`, `Elite`, `Boss`) picked by `pickItemAt` (each at its rank's Grade roll), each avoiding the items so far. The carried Relic drops at its tier's Grade (`carriedGrade`; a Boss's one step higher). `tuning` is the
  * Floor's own (`arenaTuning`), so the tier's templates are `tuning.delver.warbands[tierOf - 1]`. Pure.
  */
 export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, seed: number, floor: number): Dropped[] {
@@ -46,8 +46,8 @@ export function warbandLoot(tuning: TuningData, crowd: CrowdState, q: number, se
   const tierNo = tierOf(tuning.delver, floor);
   const tier = tuning.delver.warbands[tierNo - 1]!;
   const carried = rank === BOSS ? (tier.boss && tuning.delver.troops[tier.boss.prefab]?.variants[tier.boss.variant]?.relics[0]) : rank === ELITE ? tier.elite?.[warbands.encounter[q]!]?.relics[0] : undefined;
-  const { drops, rarity } = tuning.dungeon.loot;
-  const items: Dropped[] = carried === undefined ? [] : [{ kind: 'relic', item: { name: carried, rarity: carriedRarity(rarity, tierNo, rank === BOSS) } }];
+  const { drops, grade } = tuning.dungeon.loot;
+  const items: Dropped[] = carried === undefined ? [] : [{ kind: 'relic', item: { name: carried, grade: carriedGrade(grade, tierNo, rank === BOSS) } }];
   const source: LootSource = { tier: tierNo, rank: rank === BOSS ? 'Boss' : rank === ELITE ? 'Elite' : 'Fight' };
   const count = rank === BOSS ? drops.Boss : rank === ELITE ? drops.Elite : drops.Fight;
   for (let k = 0; k < count; k++) items.push(pickItemAt(tuning, seed, floor, lootSlot(0, q, k), items, source));
@@ -236,7 +236,7 @@ export const CACHE_INDEX = 256;
  * The pedestals a Floor's Treasure Halls hold from its start: Halls in `plan.markers.pedestals` order (three markers each, the Hall's ordinal t), each
  * `loot.pedestals` items for the whole party, the k-th on the Hall's marker k mod 3 (`lootSlot` 1), shared (`owner` null), in one `group` per Hall: the id
  * of its first pickup. Each is taken on its own: taking one leaves the rest. Then (docs/plans/delver.md, "Dead ends") one item on each cache's marker, in
- * `plan.markers.caches` order (cache c's `lootSlot(1, CACHE_INDEX + c, 0)`, at a plain Warband's Rarity odds), shared, `cache` true. None when no Player is present (all away). Pure.
+ * `plan.markers.caches` order (cache c's `lootSlot(1, CACHE_INDEX + c, 0)`, at a plain Warband's Grade roll), shared, `cache` true. None when no Player is present (all away). Pure.
  */
 export function treasurePickups(tuning: TuningData, config: Pick<MatchConfig, 'teams' | 'humans' | 'players'>, plan: FloorPlan, seed: number, floor: number, away?: readonly number[]): Pickup[] {
   const pickups: Pickup[] = [];

@@ -1,5 +1,5 @@
 import { pickupVisibleTo, type Item, type Pickup, type PickupAt } from '../sim';
-import type { Rarity } from '../tuning';
+import type { Grade } from '../tuning';
 
 /** How near (m, across the ground, from the local Fighter) a pickup is for its label to show. */
 export const LABEL_RANGE = 3;
@@ -31,12 +31,12 @@ export interface PickupView {
   readonly id: number;
   readonly at: PickupAt;
   readonly form: PickupForm;
-  /** The item's Rarity. */
-  readonly rarity: Rarity;
+  /** The item's Grade. */
+  readonly grade: Grade;
   /** A Weapon's enchantments (docs/plans/delver.md, "Enchanting Weapons"); absent when it has none. */
   readonly enchants?: readonly Item[];
-  /** The Rarity the pickup glows as: its Rarity when not Common, else null. */
-  readonly glow: Rarity | null;
+  /** The Grade the pickup glows as: its Grade when above 1, else null. */
+  readonly glow: Grade | null;
   /** Whether it stands on a pedestal (a Treasure Hall's, or a dead end's cache). */
   readonly pedestal: boolean;
   /** A Key (docs/plans/keys.md): it glows in `KEY_COLOUR` and stands in a beam of light, so it shows across a fight. Absent: no Key. */
@@ -76,9 +76,9 @@ export function pickupView(p: Pickup, viewer: number, eye: PickupEye, onCrate: b
     id: p.id,
     at: p.at,
     form: p.kind === 'weapon' ? { kind: 'weapon', weapon: p.item.name } : { kind: 'relic', relic: p.item.name },
-    rarity: p.item.rarity,
+    grade: p.item.grade,
     ...(p.item.enchants?.length ? { enchants: p.item.enchants } : {}),
-    glow: p.item.rarity === 'Common' ? null : p.item.rarity,
+    glow: p.item.grade === 1 ? null : p.item.grade,
     pedestal: p.group !== undefined || p.cache === true,
     ...(p.kind === 'key' ? { key: true as const } : {}),
     ...(crate ? { crate, crateTop: top } : {}),
@@ -118,7 +118,7 @@ export interface PickupLabel {
   readonly at: PickupAt;
   readonly text: string;
   readonly kind: 'weapon' | 'relic';
-  readonly rarity: Rarity;
+  readonly grade: Grade;
   /** A Weapon's enchantments; absent when it has none. */
   readonly enchants?: readonly Item[];
 }
@@ -127,5 +127,5 @@ export interface PickupLabel {
 export function pickupLabels(views: readonly PickupView[]): PickupLabel[] {
   return views
     .filter((v) => v.shown && v.label)
-    .map((v) => ({ id: v.id, at: { x: v.at.x, y: v.at.y + (v.crate ? (v.crateTop ?? CRATE_HEIGHT) : 0) + LABEL_HEIGHT, z: v.at.z }, text: v.form.kind === 'weapon' ? v.form.weapon : v.form.relic, kind: v.form.kind, rarity: v.rarity, ...(v.enchants ? { enchants: v.enchants } : {}) }));
+    .map((v) => ({ id: v.id, at: { x: v.at.x, y: v.at.y + (v.crate ? (v.crateTop ?? CRATE_HEIGHT) : 0) + LABEL_HEIGHT, z: v.at.z }, text: v.form.kind === 'weapon' ? v.form.weapon : v.form.relic, kind: v.form.kind, grade: v.grade, ...(v.enchants ? { enchants: v.enchants } : {}) }));
 }

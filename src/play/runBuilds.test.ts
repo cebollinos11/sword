@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { commonItem, createMatch, MAX_TEAM_SIZE, modsOf, type MatchState } from '../sim';
+import { gradeOneItem, createMatch, MAX_TEAM_SIZE, modsOf, type MatchState } from '../sim';
 import type { Lineup } from '../controllers';
 import { daggerCapacity, playerName, runBuilds } from './runBuilds';
 
@@ -17,9 +17,9 @@ describe('runBuilds', () => {
     const [a, b] = [tuning.relics[0]!.name, tuning.relics[1]!.name];
     let m = start();
     const w = m.duel.fighters[0]!.inventory!.weapons[0]!;
-    m = holding(m, 0, { weapons: [w, commonItem('Spear')], relics: [commonItem(a)], weapon: 1, belt: [], bag: [commonItem(b)] });
+    m = holding(m, 0, { weapons: [w, gradeOneItem('Spear')], relics: [gradeOneItem(a)], weapon: 1, belt: [], bag: [gradeOneItem(b)] });
     expect(runBuilds(m, (f) => `#${f}`)).toEqual([
-      { fighter: 0, name: '#0', weapon: commonItem('Spear'), equipped: [commonItem(a)], carried: [commonItem(b)] },
+      { fighter: 0, name: '#0', weapon: gradeOneItem('Spear'), equipped: [gradeOneItem(a)], carried: [gradeOneItem(b)] },
       { fighter: 1, name: '#1', weapon: m.duel.fighters[1]!.inventory!.weapons[0], equipped: [], carried: [] },
     ]);
   });
@@ -78,9 +78,9 @@ describe('every Player’s build, named, on every peer', () => {
     const [a, b] = [tuning.relics[0]!.name, tuning.relics[1]!.name];
     let m = start();
     const w = m.duel.fighters[1]!.inventory!.weapons[0]!;
-    m = holding(m, 1, { weapons: [w], relics: [null, commonItem(b)], weapon: 0, belt: [], bag: [commonItem(a)] });
+    m = holding(m, 1, { weapons: [w], relics: [null, gradeOneItem(b)], weapon: 0, belt: [], bag: [gradeOneItem(a)] });
     const builds = runBuilds(m, (f) => playerName(lineup, ['Ana', 'Ben'], f));
     expect(builds.map((x) => [x.fighter, x.name])).toEqual([[0, 'Ben'], [1, 'Ana']]);
-    expect(builds[1]).toMatchObject({ weapon: w, equipped: [commonItem(b)], carried: [commonItem(a)] });
+    expect(builds[1]).toMatchObject({ weapon: w, equipped: [gradeOneItem(b)], carried: [gradeOneItem(a)] });
   });
 });

@@ -3,17 +3,17 @@ import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gat
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
-import { RARITIES, throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
+import { throwableTuning, type DelverTuning, type ThrowableLook, type TuningData } from '../tuning';
 import type { Lineup } from '../controllers';
 import type { Ping } from '../net';
 import { fighterColours } from '../render/fighterView';
 import { Minimap } from '../render/minimap';
 import { pickupLabels, type PickupView } from '../render/pickupView';
-import { rarityClass } from '../render/rarityColours';
+import { setGrade } from './gradeLook';
 import { delverMapStatus, viewReveal } from './floorMap';
 import { FloorMapView } from './floorMapView';
 import { itemIcon, upgradeIcon, weaponIcon } from './icons';
-import { BELT_KEY_LABELS, pickupInfoLines } from './inventoryView';
+import { BELT_KEY_LABELS, itemLabel, pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { statsText } from './statsText';
 import { ensurePlayStyles } from './styles';
@@ -290,11 +290,11 @@ export function killDots(tuning: Pick<TuningData, 'dagger' | 'throwables'>, kind
   return need > 1 ? need : 0;
 }
 
-/** One item worn on the belt, as the HUD's belt bar shows it: its quick-use key ('' for a slot with none), name, Rarity and icon. */
+/** One item worn on the belt, as the HUD's belt bar shows it: its quick-use key ('' for a slot with none), name, Grade and icon. */
 export interface BeltItem {
   readonly key: string;
   readonly name: string;
-  readonly rarity: Item['rarity'];
+  readonly grade: Item['grade'];
   readonly icon: string;
 }
 
@@ -308,7 +308,7 @@ export function beltItems(match: MatchState, tuning: TuningData, me: number): Be
   const size = slotSizes(tuning, inv).belt;
   const out: BeltItem[] = [];
   inv.belt.slice(0, size).forEach((it, k) => {
-    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: itemName(it), rarity: it.rarity, icon: itemIcon(tuning, it.name) });
+    if (it) out.push({ key: BELT_KEY_LABELS[k] ?? '', name: itemName(it), grade: it.grade, icon: itemIcon(tuning, it.name) });
   });
   return out;
 }
@@ -370,7 +370,7 @@ export class Hud {
   private readonly results = document.createElement('div');
   /** A Run's pickup labels (one element per pickup seen, reused). */
   private readonly pickupLayer = document.createElement('div');
-  /** The pickup labels, pooled: each one's box, name and info lines, and what it last showed (`kind|name|rarity`), to redraw only on change. */
+  /** The pickup labels, pooled: each one's box, name and info lines, and what it last showed (`kind|name|grade`), to redraw only on change. */
   private pickupTags: { readonly tag: HTMLElement; readonly name: HTMLElement; readonly info: HTMLElement; key: string }[] = [];
   /** The Floor map screen (`M`, or the map button on touch) and that button. */
   readonly map = new FloorMapView();
@@ -545,9 +545,10 @@ export class Hud {
   private buildRows(builds: readonly RunBuild[]): HTMLElement[] {
     const tuning = this.matchTuning ?? this.tuning;
     const item = (svg: string, it: Item, small = false) => {
-      const { rarity } = it;
+      const { grade } = it;
       const el = document.createElement('span');
-      el.className = `hud-build-item${small ? ' carried' : ''} ${rarityClass(rarity)}`.trim();
+      el.className = `hud-build-item${small ? ' carried' : ''}`;
+      setGrade(el, grade);
       const icon = document.createElement('i');
       icon.innerHTML = svg;
       el.append(icon, itemName(it));
@@ -716,13 +717,14 @@ export class Hud {
   private updateBelt(match: MatchState, me: number, tuning: TuningData): void {
     const items = match.status.status === 'Over' ? [] : beltItems(match, tuning, me);
     this.belt.hidden = items.length === 0;
-    const key = items.map((b) => `${b.key}|${b.name}|${b.rarity}`).join('\n');
+    const key = items.map((b) => `${b.key}|${b.name}|${b.grade}`).join('\n');
     if (key === this.beltKey) return;
     this.beltKey = key;
     this.belt.replaceChildren(
       ...items.map((b) => {
         const slot = document.createElement('div');
-        slot.className = `hud-belt-slot ${rarityClass(b.rarity)}`.trim();
+        slot.className = 'hud-belt-slot';
+        setGrade(slot, b.grade);
         slot.title = b.key ? `${b.name} (${b.key})` : b.name;
         const icon = document.createElement('i');
         icon.innerHTML = b.icon;
@@ -773,12 +775,12 @@ export class Hud {
       const at = mark && view.project!(mark.at);
       tag.hidden = !at;
       if (!mark || !at) return;
-      const key = `${mark.kind}|${mark.text}|${mark.rarity}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.rarity}`).join(',')}`;
+      const key = `${mark.kind}|${mark.text}|${mark.grade}|${(mark.enchants ?? []).map((e) => `${e.name}:${e.grade}`).join(',')}`;
       if (slot.key !== key) {
         slot.key = key;
-        slot.name.textContent = itemName({ name: mark.text, enchants: mark.enchants });
+        slot.name.textContent = itemLabel(mark.text, mark.grade, mark.enchants?.length ?? 0);
         slot.info.replaceChildren(
-          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.rarity, mark.enchants).map((line) => {
+          ...pickupInfoLines(tuning, mark.kind, mark.text, mark.grade, mark.enchants).map((line) => {
             const el = document.createElement('div');
             el.textContent = line;
             return el;
@@ -786,7 +788,7 @@ export class Hud {
         );
       }
       tag.classList.toggle('relic', mark.kind === 'relic');
-      for (const r of RARITIES) if (r !== 'Common') tag.classList.toggle(rarityClass(r), r === mark.rarity);
+      setGrade(tag, mark.grade);
       tag.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
     });
   }

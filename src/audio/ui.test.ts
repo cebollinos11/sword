@@ -58,7 +58,7 @@ describe('itemSound', () => {
 });
 
 describe('matchUiCues', () => {
-  const item = { name: 'Health Potion', rarity: 'Common' as const };
+  const item = { name: 'Health Potion', grade: 1 };
   it("sounds the local Player's own pickups, uses and Upgrades, and the party's XP", () => {
     const events = [
       { type: 'ItemTaken', fighter: 0, id: 1, kind: 'consumable', item },
