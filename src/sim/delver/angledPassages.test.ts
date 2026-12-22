@@ -216,7 +216,7 @@ describe('angled Passages, built', () => {
     for (const [t, seed, floor] of built) {
       const w = floorWalker(t, seed, floor);
       for (const p of angled(w.built.plan)) {
-        const [a, b] = beyond(p, 2).map((s) => w.spot(s.x, s.z, s.y));
+        const [a, b] = beyond(p, 1.5).map((s) => w.spot(s.x, s.z, s.y));
         for (const [from, to] of [[a!, b!], [b!, a!]] as const) {
           walked++;
           expect(w.chases(from, to), `${seed}/${floor} ${p.id} (${p.shape}) from (${from.x}, ${from.z})`).toBe(true);

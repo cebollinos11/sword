@@ -4284,7 +4284,7 @@ const ANGLED_DIAGONAL = [
 ] as const;
 
 describe("angled Passages", { timeout: 60 * 60_000 }, () => {
-  it(`Warbands walk every angled Passage of seeds 1 to ${ANGLED_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}, and of two Floors with a diagonal one: a whole Formation from 2 m inside each end to the other, both ways`, () => {
+  it(`Warbands walk every angled Passage of seeds 1 to ${ANGLED_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}, and of two Floors with a diagonal one: a whole Formation from 1.5 m inside each end to the other, both ways`, () => {
     const forced = onlyPassage(loadTuningData(), "angled");
     const octagons = onlyPassage(onlyHall(loadTuningData(), "octagon"), "angled");
     const cases = [
@@ -4299,11 +4299,11 @@ describe("angled Passages", { timeout: 60 * 60_000 }, () => {
         if (p.shape !== "bent" && p.shape !== "diagonal") continue;
         if (p.shape === "bent") bent++;
         else diagonal++;
-        // 2 m out of each end, on its middle line, in the Hall there.
+        // 1.5 m out of each end, on its middle line, in the Hall there (farther, a lava Hall's lava may be).
         const out = (): Spot[] => {
           if (p.shape === "diagonal") {
             const [a, b] = p.pieces[0]!.line!;
-            const [sx, sz] = [Math.sign(b.x - a.x) * Math.SQRT1_2 * 2, Math.sign(b.z - a.z) * Math.SQRT1_2 * 2];
+            const [sx, sz] = [Math.sign(b.x - a.x) * Math.SQRT1_2 * 1.5, Math.sign(b.z - a.z) * Math.SQRT1_2 * 1.5];
             return [w.spot(a.x - sx, a.z - sz, p.ya), w.spot(b.x + sx, b.z + sz, p.yb)];
           }
           const [first, last] = [p.pieces[0]!, p.pieces[p.pieces.length - 1]!];
@@ -4314,7 +4314,7 @@ describe("angled Passages", { timeout: 60 * 60_000 }, () => {
             ] as const
           ).map(([q, side, y]) => {
             const [x, z] = [(q.rect.x0 + q.rect.x1) / 2, (q.rect.z0 + q.rect.z1) / 2];
-            return side === "w" ? w.spot(q.rect.x0 - 2, z, y) : side === "e" ? w.spot(q.rect.x1 + 2, z, y) : side === "s" ? w.spot(x, q.rect.z0 - 2, y) : w.spot(x, q.rect.z1 + 2, y);
+            return side === "w" ? w.spot(q.rect.x0 - 1.5, z, y) : side === "e" ? w.spot(q.rect.x1 + 1.5, z, y) : side === "s" ? w.spot(x, q.rect.z0 - 1.5, y) : w.spot(x, q.rect.z1 + 1.5, y);
           });
         };
         const [a, b] = out();
