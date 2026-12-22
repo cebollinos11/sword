@@ -94,7 +94,7 @@ interface Chosen {
 
 /**
  * The Hall rect (one of its `rects`: its floor seen from above, in Hall then rect order) or Passage piece rect (a leg or a corner) a fall point belongs to: the first holding it, then the first Passage's piece, else the nearest (Halls first, then Passages and their pieces in order, the lower index on a tie).
- * A Passage piece that is a corner, or a leg shorter than 4 m, is too small for the spots: the longest leg among its chain neighbours stands in (a corner's two neighbouring legs; a short leg's neighbouring legs, or the legs beyond its neighbouring corners), the earlier piece on a tie.
+ * A Passage piece that is a corner, or a leg shorter than 4 m, is too small for the spots: the longest leg among its chain neighbours stands in (a corner's two neighbouring legs; a short leg's neighbouring legs, or the legs beyond its neighbouring corners), the earlier piece on a tie; in a bent Passage its angled piece does.
  */
 function rectOf(plan: FloorPlan, x: number, z: number): Chosen {
   const entries = [
@@ -114,10 +114,13 @@ function rectOf(plan: FloorPlan, x: number, z: number): Chosen {
   // An angled piece is long enough for the spots: they run along its line.
   if (self.outline) return { rect: best.rect, hall: -1, outline: self.outline, line: self.line };
   if (pieces.length < 2 || (!self.corner && lengthOf(self.rect) >= ROOMY_LEG)) return { rect: best.rect, hall: -1 };
+  // Free Brushes, Stage 12: a short leg of a bent Passage has its angled piece beside it, and never the far leg beyond (20 m off or more).
+  const bend = pieces[best.k - 1]?.outline ? pieces[best.k - 1]! : pieces[best.k + 1];
+  if (bend?.outline) return { rect: bend.rect, hall: -1, outline: bend.outline, line: bend.line };
   let pick = -1;
   for (const k of [best.k - 1, best.k + 1, best.k - 2, best.k + 2]) {
     const q = pieces[k];
-    if (!q || q.corner || q.outline) continue;
+    if (!q || q.corner) continue;
     // Beyond a corner only: a leg two pieces away counts when the piece between is a corner.
     if (Math.abs(k - best.k) === 2 && !pieces[(k + best.k) / 2]!.corner) continue;
     if (pick < 0 || lengthOf(q.rect) > lengthOf(pieces[pick]!.rect) || (lengthOf(q.rect) === lengthOf(pieces[pick]!.rect) && k < pick)) pick = k;

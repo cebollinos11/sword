@@ -4284,7 +4284,7 @@ const ANGLED_DIAGONAL = [
 ] as const;
 
 describe("angled Passages", { timeout: 60 * 60_000 }, () => {
-  it(`Warbands walk every angled Passage of seeds 1 to ${ANGLED_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}, and of two Floors with a diagonal one: a whole Formation from 1.5 m inside each end to the other, both ways`, () => {
+  it(`Warbands walk every angled Passage of seeds 1 to ${ANGLED_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}, and of two Floors with a diagonal one: a whole Formation from 1.5 m out of each end to the middle of the Hall at the other`, () => {
     const forced = onlyPassage(loadTuningData(), "angled");
     const octagons = onlyPassage(onlyHall(loadTuningData(), "octagon"), "angled");
     const cases = [
@@ -4317,13 +4317,21 @@ describe("angled Passages", { timeout: 60 * 60_000 }, () => {
             return side === "w" ? w.spot(q.rect.x0 - 1.5, z, y) : side === "e" ? w.spot(q.rect.x1 + 1.5, z, y) : side === "s" ? w.spot(x, q.rect.z0 - 1.5, y) : w.spot(x, q.rect.z1 + 1.5, y);
           });
         };
+        // To the far Hall's middle, which every Hall keeps walkable: a target just out of the Passage is within reach of a Warband still standing in its last leg.
+        const middle = (k: number): Spot => {
+          const h = w.built.plan.halls[k]!;
+          return w.spot(h.cx, h.cz, h.y);
+        };
+        // Once the anchor is `closeIn` from a Fighter in a pit its last rank may stand on the ledge behind it, whose way down is round by the steps: 12 m, still well past the doorway.
+        const pit = (k: number) => w.built.plan.halls[k]!.feature?.kind === "pit";
         const [a, b] = out();
-        for (const [from, to] of [
-          [a!, b!],
-          [b!, a!],
+        for (const [from, k] of [
+          [a!, p.b],
+          [b!, p.a],
         ] as const) {
+          const to = middle(k);
           walks++;
-          if (!w.chases(from, to)) stuck.push(`seed ${seed} Floor ${floor} ${p.id} (${p.shape}): (${from.x}, ${from.z}) to (${to.x}, ${to.z})`);
+          if (!w.chases(from, to, w.t.delver.closeIn + (pit(k) ? 8 : 4))) stuck.push(`seed ${seed} Floor ${floor} ${p.id} (${p.shape}): (${from.x}, ${from.z}) to (${to.x}, ${to.z})`);
         }
       }
     }

@@ -246,6 +246,27 @@ describe('angled Passages, built', () => {
     }
   });
 
+  it('keep a drop in a short end leg by it: on the angled piece beside it, not in the far leg', () => {
+    let short = 0;
+    for (const [f, p] of all) {
+      if (p.shape !== 'bent') continue;
+      const q = p.pieces[1]!;
+      for (const [leg, y] of [[p.pieces[0]!, p.ya], [p.pieces[2]!, p.yb]] as const) {
+        const { x0, z0, x1, z1 } = leg.rect;
+        if (Math.max(x1 - x0, z1 - z0) >= 4) continue;
+        short++;
+        const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+        const spots = dropSpots(f.plan, f.field.arena, f.battle.levels, x, z, y, 5);
+        expect(spots.length).toBe(5);
+        for (const d of spots) {
+          expect(onPiece(q, d.x, d.z), `${p.id} drop (${d.x}, ${d.z})`).toBe(true);
+          expect(Math.hypot(d.x - x, d.z - z), `${p.id} drop (${d.x}, ${d.z})`).toBeLessThan(10);
+        }
+      }
+    }
+    expect(short).toBeGreaterThan(3);
+  });
+
   it('hang their sconces and heaps on their walls, none in the way of a doorway', () => {
     for (const [, , , f] of built) {
       const flames = sconcesOf(f.plan, f.field.arena);

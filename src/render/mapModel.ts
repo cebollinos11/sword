@@ -335,7 +335,15 @@ function outsideOutline(b: EnclosureBrush, w: WallSegment, source: MapSource, th
     const [vx, vz, reach] = unit(next.a, next.b);
     // A rock's corner, in a room of several pieces.
     if (b.group !== undefined && (ux * vz - uz * vx) * dir <= 0) return { on: 0, nudge: 0, range: null };
-    if ((next.door ?? 0) >= reach - 2 * thick - LEVEL_EPS) return { on: 0, nudge: 0, range: null };
+    if ((next.door ?? 0) >= reach - 2 * thick - LEVEL_EPS) {
+      // A Passage's end at a doorway into a Hall (Stage 12: on its slanted side): the Hall's side runs on past this Wall's outer face, so the end is nudged into the Hall, as a rect's.
+      const beyond = { x: p.x + nx * thick, z: p.z + nz * thick };
+      const hall = source.brushes.find(
+        (o): o is EnclosureBrush =>
+          o !== b && o.kind === 'enclosure' && inEnclosure(o, p.x + ux * dir * 0.25 - nx * 0.25, p.z + uz * dir * 0.25 - nz * 0.25) && enclosureEdges(o).some((f) => along(f, p) !== null && along(f, beyond) !== null),
+      );
+      return hall ? { on: 0, nudge: DOORWAY_NUDGE, range: [hall.y - BELOW, enclosureTop(hall, source.levels) ?? hall.y] } : { on: 0, nudge: 0, range: null };
+    }
     // Just out of the next edge, a little way along it from this corner.
     const beside = Math.min(0.25, reach / 2) * dir;
     if (roomBeyond(source, b, { x: p.x + vx * beside + vz * LEVEL_EPS, z: p.z + vz * beside - vx * LEVEL_EPS }, w)) return { on: 0, nudge: 0, range: null };
