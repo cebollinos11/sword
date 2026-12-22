@@ -119,6 +119,21 @@ blood spray strikes the floor or a Wall.
 | `splatter-0` | blood-splatter-122253 | Universfield |
 | `splatter-1` | swing_blood_splatter-88039 | freesound_community |
 
+## Supplied by the game's author
+
+Supplied by the game's author (`sfx.zip`), who gave no source or licence for
+them. Mixed to mono, resampled to 44.1 kHz, trimmed of leading and trailing
+silence with a short fade, peak-normalised to -1 dBFS and re-encoded as mp3;
+nothing else was changed.
+
+| Files | Original | Plays when |
+|---|---|---|
+| `whirlwind-charge-0` | samurai_sfx | a Fighter starts to charge a Whirlwind |
+| `hammer-hit-0` | hammer_hit | a hammer's head lands |
+| `wood-hit-0`, `wood-hit-1` | 2_wood_hits (cut into its two sounds) | a halberd's or hammer's haft, or a quarterstaff, lands |
+| `shield-block-0` | shield_block_hit | a shield Blocks |
+| `environment-hit-0` | hit_environment | a Wall stops a swing |
+
 ## Footsteps
 
 Footstep recordings supplied by the game's author as CC0 1.0 (public domain,

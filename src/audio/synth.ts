@@ -275,6 +275,9 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.block(cue);
       case 'Whirl':
         return this.whirl(cue);
+      case 'WhirlwindCharge':
+        // Recorded only: silent until its clip has loaded.
+        return;
       case 'WhirlwindArmed':
         return this.armed();
       case 'WhirlwindTurn':
@@ -697,11 +700,13 @@ export class WebAudioPlayer implements SoundPlayer {
         break;
       }
       case 'Ball':
-        // A flail's spiked ball: a deep, heavy thud through the body (the spikes' crunch is layered on by `spikes`).
+      case 'Hammer':
+        // A hammer's head, or a flail's spiked ball: a deep, heavy thud through the body (the spikes' crunch is layered on by `spikes`).
         this.hiss(out, { filter: 'lowpass', freq: 700 * p, to: 220, q: 1, dur: 0.12, peak: 0.9, attack: 0.002 });
         this.tone(out, { type: 'triangle', freq: 150 * p, to: 60, dur: 0.16, peak: 0.7 * s });
         this.tone(out, { freq: 78 * p, to: 30, dur: 0.38, peak: 1, attack: 0.003 });
         break;
+      case 'Wood':
       case 'Shaft':
         // A blunt, wooden whack.
         this.hiss(out, { filter: 'bandpass', freq: 900 * p, q: 3, dur: 0.06, peak: 0.8, attack: 0.001 });
