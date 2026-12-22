@@ -262,8 +262,18 @@ const sampledPlaybacks = new WeakMap<MotionPlayback, { readonly tuning: TuningDa
 function samplePlayback(tuning: TuningData, weapon: string, playback: MotionPlayback): PoseTargets {
   const targets = holdUpperBody(proppedTargets(tuning, weapon, playback), playback.hold);
   const blend = playback.blend;
-  if (!blend) return targets;
-  return lerpTargets(blend.from, targets, ease('easeInOut', blend.tick / (blend.ticks ?? motionBlendTicks(tuning))), tuning.skeleton.ankleHeight);
+  const blended = blend ? lerpTargets(blend.from, targets, ease('easeInOut', blend.tick / (blend.ticks ?? motionBlendTicks(tuning))), tuning.skeleton.ankleHeight) : targets;
+  return playback.wheel ? wheeled(tuning, weapon, blended, playback.wheel) : blended;
+}
+
+/**
+ * `targets` turned by the Cartwheel `wheel`: its body, hips and feet, under the torso and hands of `targets`. The turn is kept within half
+ * a turn either way, so a blend out of this pose takes the short way round instead of unwinding the Cartwheel.
+ */
+function wheeled(tuning: TuningData, weapon: string, targets: PoseTargets, wheel: NonNullable<MotionPlayback['wheel']>): PoseTargets {
+  const { body, hip, leftFoot, rightFoot } = motionTargets(tuning, weapon, wheel.name, wheel.tick);
+  const side = body?.side ?? 0;
+  return { ...targets, hip, leftFoot, rightFoot, ...(body && { body: { ...body, side: side - 360 * Math.round(side / 360) } }) };
 }
 
 /** The suffix of a Motion's Wall variant: the pose it takes propped up by a Wall behind it (`MotionPlayback.wall`). */

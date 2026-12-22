@@ -441,6 +441,9 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
   switch (self.action.kind) {
     case 'Attack':
       return pressOn(ctx, state, self, target, dist, toward, base, m.team);
+    case 'Cartwheel':
+      // Its Cartwheels are for getting out of the way: it does not Attack out of them.
+      return base;
     case 'Fall':
       // In the air with nothing to swing: keep the line it leapt on.
       return { ...base, move: self.air ? unit({ x: self.air.vx, z: self.air.vz }) : ZERO };

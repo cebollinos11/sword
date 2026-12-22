@@ -2,11 +2,13 @@
  * The Cartwheel Action: a committed cartwheel to one side, low and quick, to get off a Throwable's path or reposition. As a Backflip, it is
  * started by `stepFighter` (it leaves the ground the way a Jump does) and flies in the Wheel phase, its Motion played over the flight a
  * level-ground Cartwheel takes (`cartwheelFlightTicks`) so the turn closes as it lands, holding its last pose if the flight lasts longer.
- * Once on the ground it Recovers for the CartwheelLand Motion, then is Idle. Its Intent is ignored throughout.
+ * Once on the ground it Recovers for the CartwheelLand Motion, then is Idle. Its Intent is ignored throughout, but for an Attack in the
+ * flight: that takes over as one does in a Jump, the body turning on under it until it lands (`cartwheelPlayback`).
  */
 import { weaponMotion, type TuningData } from '../../tuning';
 import { cartwheelFlightTicks } from '../air';
 import { secondsToTicks } from '../constants';
+import { startAttack } from './attack';
 import type { Intent } from '../intent';
 import type { CartwheelAction, FighterState, RollSide } from '../state';
 import { BACKFLIP_MAX_CROUCH } from './backflip';
@@ -35,15 +37,21 @@ export const cartwheelSide = (f: Pick<FighterState, 'action' | 'crouch' | 'facin
 /** A Cartwheel to `side` from its first Tick (the Tick it takes off). */
 export const cartwheel = (side: RollSide): ActionUpdate => ({ action: { kind: 'Cartwheel', phase: 'Wheel', side }, motion: { name: CARTWHEEL_MOTIONS[side], tick: 0 } });
 
-export const updateCartwheel: ActionHandler<CartwheelAction> = (f, _intent, ctx) => {
+/** The playhead of the Cartwheel to `side` after `airTicks` of flight: it follows the flight, so the turn is whole on the Tick a level-ground Cartwheel lands. */
+export function cartwheelPlayback(tuning: TuningData, weapon: string, side: RollSide, airTicks: number): { readonly name: string; readonly tick: number } {
+  const name = CARTWHEEL_MOTIONS[side];
+  const end = motionTicks(tuning, weapon, name);
+  return { name, tick: Math.min(end, Math.round((airTicks * end) / cartwheelFlightTicks(tuning))) };
+}
+
+export const updateCartwheel: ActionHandler<CartwheelAction> = (f, intent, ctx) => {
   const { tuning } = ctx;
   const { phase, side } = f.action;
   if (phase === 'Wheel') {
     if (f.air) {
-      // The playhead follows the flight, so the turn is whole on the Tick a level-ground Cartwheel lands.
-      const name = CARTWHEEL_MOTIONS[side];
-      const end = motionTicks(tuning, f.weapon, name);
-      const tick = Math.min(end, Math.round(((f.air.ticks + 1) * end) / cartwheelFlightTicks(tuning)));
+      const attack = startAttack(f, intent, ctx);
+      if (attack) return attack;
+      const { name, tick } = cartwheelPlayback(tuning, f.weapon, side, f.air.ticks + 1);
       return { action: f.action, motion: { name, tick: Math.max(tick, f.motion.tick) } };
     }
     // Landed: upright again after a whole turn, so the Recovery takes over without a blend (a blend would unwind the turn).

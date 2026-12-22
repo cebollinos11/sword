@@ -25,7 +25,7 @@ export const FIRST_PERSON_ZOOM = 0.8;
 export function firstPersonBlocked(f: FighterState | undefined): boolean {
   if (!f || f.death || f.benched) return true;
   const a = f.action;
-  if (a.kind === 'Whirlwind' || a.kind === 'Knockdown' || (a.kind === 'Backflip' && a.phase === 'Flip') || (a.kind === 'Cartwheel' && a.phase === 'Wheel')) return true;
+  if (a.kind === 'Whirlwind' || a.kind === 'Knockdown' || (a.kind === 'Backflip' && a.phase === 'Flip') || (a.kind === 'Cartwheel' && a.phase === 'Wheel') || f.motion.wheel) return true;
   return a.kind === 'Stagger' && a.cause === 'Landed';
 }
 

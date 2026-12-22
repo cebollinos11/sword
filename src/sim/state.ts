@@ -254,6 +254,11 @@ export interface Airborne {
   readonly boost?: number;
   /** The height it jumped from (a Jump only): the drop a Jump's Landing reports is measured from no higher than a plain Jump's top above it (a Jump lands without fall damage anyway). */
   readonly launchY?: number;
+  /**
+   * The side of the Cartwheel this flight is. It outlasts the Cartwheel Action, so a Fighter that Attacks out of one flies on unsteered,
+   * still turning (`MotionPlayback.wheel`). Absent for every other flight.
+   */
+  readonly wheel?: RollSide;
 }
 
 /** A push along the floor, decelerating to a stop: its current velocity (m/s) and the Ticks it has left (see `slide.ts`). */
@@ -527,6 +532,11 @@ export interface MotionPlayback {
    * Set each Tick by `propAgainstWall`. Absent otherwise, and ignored for a Motion with no Wall variant.
    */
   readonly wall?: number;
+  /**
+   * Present while a Cartwheel's turn carries on under another Motion (an Attack made mid-Cartwheel): the Cartwheel Motion and its
+   * playhead, which the body's turn, hips and feet are taken from. The torso and hands stay this Motion's.
+   */
+  readonly wheel?: { readonly name: string; readonly tick: number };
 }
 
 /** A crossfade from a frozen pose into the current Motion. */

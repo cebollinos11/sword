@@ -41,7 +41,7 @@ export function flipOff(facing: number, y: number, tuning: TuningData): Airborne
  */
 export function wheelOff(facing: number, side: RollSide, y: number, tuning: TuningData): Airborne {
   const speed = tuning.fall.cartwheelSideSpeed * (side === 'Right' ? 1 : -1);
-  return { vx: -Math.cos(facing) * speed, vz: Math.sin(facing) * speed, vy: tuning.fall.cartwheelUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y };
+  return { vx: -Math.cos(facing) * speed, vz: Math.sin(facing) * speed, vy: tuning.fall.cartwheelUpSpeed, peakY: y, ticks: 0, jumped: true, launchY: y, wheel: side };
 }
 
 /** The Ticks a Cartwheel flies on level ground, from its take-off to the Tick it lands: what the Cartwheel Motion is played over. */
@@ -81,6 +81,7 @@ export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: bool
   const next: { -readonly [K in keyof Airborne]: Airborne[K] } = { vx, vz, vy, peakY: Math.max(air.peakY, y), ticks: air.ticks + 1, jumped: air.jumped };
   if (air.launchY !== undefined) next.launchY = air.launchY;
   if (boost > 0) next.boost = boost;
+  if (air.wheel !== undefined) next.wheel = air.wheel;
   return { position: { x: body.position.x + vx * TICK_SECONDS, z: body.position.z + vz * TICK_SECONDS }, y, air: next };
 }
 
