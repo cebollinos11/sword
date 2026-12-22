@@ -17,6 +17,7 @@
  * Pressing the button starts the forge in the box (`ForgeShow`, `.inv-combine.forging`): the inventory is not drawn again, so the result does not show,
  * until the forge has revealed it; the made item's slot is then `.fresh` for a moment.
  */
+import type { Activity } from '../net';
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import type { TuningData } from '../tuning';
 import { rarityClass } from '../render/rarityColours';
@@ -285,6 +286,15 @@ export class InventoryScreen {
       this.endDrag();
       this.hideTip();
     }
+  }
+
+  /** What the player is doing here, as the other Players' name tags tell it (`PlayerTags`); null while the screen is closed. */
+  get activity(): Activity | null {
+    if (!this.isOpen) return null;
+    if (this.forge) return 'Combining';
+    if (this.tabShown === 'upgrades') return 'Upgrades';
+    if (this.press?.ghost) return 'Moving';
+    return this.staged.some((ref) => ref !== null) ? 'Combining' : 'Items';
   }
 
   /** The tab shown (the items, or the Upgrades); kept while the screen closes and opens again. */

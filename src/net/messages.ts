@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). */
-export const PROTOCOL_VERSION = 56;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: `activities` in the Intents message. */
+export const PROTOCOL_VERSION = 57;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -53,11 +53,22 @@ export interface DroppedPlayer {
   readonly tick: number;
 }
 
+/** What a Player may be doing on its inventory screen: looking at its items, dragging one, combining two, or on the Upgrades tab. */
+export const ACTIVITIES = ['Items', 'Moving', 'Combining', 'Upgrades'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+
+/** Player `player` has its inventory screen open and is doing `activity` there. Cosmetic: for the name tags, never the Simulation. */
+export interface PlayerActivity {
+  readonly player: number;
+  readonly activity: Activity;
+}
+
 /**
  * Intents, in streams: a guest sends its own; the host sends its own and relays every other
  * guest's (each stream from where the peer's ack leaves off, so a lost packet is covered by the
  * next one). `tick` is the sender's current Tick; `acks[p]` the last Tick up to which the sender
  * holds all of Player p's Intents. The host also lists the Players who left (`dropped`).
+ * `activities` says who is on their inventory screen now (a guest: itself; the host: itself and the other guests); a Player not listed is not.
  */
 export interface IntentsMessage {
   readonly type: 'intents';
@@ -65,6 +76,7 @@ export interface IntentsMessage {
   readonly streams: readonly IntentStream[];
   readonly acks: readonly number[];
   readonly dropped?: readonly DroppedPlayer[];
+  readonly activities?: readonly PlayerActivity[];
 }
 
 /** Host → guest: the state hash of a confirmed Tick. */
@@ -145,6 +157,7 @@ function netMessage(m: unknown): NetMessage {
       streams(o.streams, 'intents.streams');
       v.length(v.arrayOf(o.acks, 'intents.acks', tick), 'intents.acks', 0, MAX_PLAYERS);
       v.optional(o.dropped, 'intents.dropped', (d, p) => v.length(v.arrayOf(d, p, dropped), p, 0, MAX_PLAYERS));
+      v.optional(o.activities, 'intents.activities', (a, p) => v.distinct(v.arrayOf(a, p, activity), p, (x) => x.player));
       break;
     case 'checksum':
       tick(o.tick, 'checksum.tick');
@@ -389,6 +402,12 @@ function stream(x: unknown, path: string): { player: number } {
 /** At most one stream per Player. */
 function streams(x: unknown, path: string): void {
   v.distinct(v.arrayOf(x, path, stream), path, (s) => s.player);
+}
+function activity(x: unknown, path: string): { player: number } {
+  const o = v.object(x, path);
+  player(o.player, v.at(path, 'player'));
+  v.oneOf(ACTIVITIES, o.activity, v.at(path, 'activity'));
+  return o as { player: number };
 }
 function dropped(x: unknown, path: string): void {
   const o = v.object(x, path);
