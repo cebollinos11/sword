@@ -349,7 +349,7 @@ describe('a cavern, built', () => {
   it('is drawn by its 16 corners on the Floor Map, keeps every drop and revive inside its Walls, and hangs its sconces and heaps on them', () => {
     for (const f of built) {
       const { rects } = delverMapLayout(f.plan, Array.from({ length: 32 }, () => -1), [], -1, { gateOpen: true, restUsed: [], pickups: [] });
-      expect(rects.flatMap((h) => (h.outline ? [h.outline.length] : []))).toEqual(caverns(f.plan).map(() => 16));
+      expect(rects.flatMap((h) => (h.hall && h.outline ? [h.outline.length] : []))).toEqual(caverns(f.plan).map(() => 16));
       const flames = sconcesOf(f.plan, f.field.arena);
       const { heaps } = clutterOf(f.plan, f.field.arena, { fireRadius: 4, flames });
       for (const h of caverns(f.plan)) {

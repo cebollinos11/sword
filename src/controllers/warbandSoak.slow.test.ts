@@ -50,7 +50,7 @@ import {
   type WarbandHomes,
 } from "../sim/delver";
 import { turnsLeft } from "../sim/delver/geometry";
-import { onlyHall } from "../sim/delver/index";
+import { onlyHall, onlyPassage } from "../sim/delver/index";
 import { isBossFloor, tierOf } from "../sim/delver/troops";
 import { floorWalker, type Spot } from "../sim/delver/walkers.testdata";
 import { gateOpen } from "../sim/delverRun";
@@ -4270,6 +4270,66 @@ describe("caverns", { timeout: 60 * 60_000 }, () => {
       }
     console.log(`\nCaverns: ${halls} walked, ${walks} walks, ${stuck.length} stuck`);
     expect(halls).toBeGreaterThan(20);
+    expect(stuck).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- angled Passages (docs/plans/free-brushes.md, Stage 12)
+
+/** The Floors whose angled Passages the Warbands walk: every L turned at 45 degrees where it fits; and, with octagonal Halls, ones that run Hall to Hall. */
+const ANGLED_SEEDS = 4;
+const ANGLED_DIAGONAL = [
+  [83, 8],
+  [120, 6],
+] as const;
+
+describe("angled Passages", { timeout: 60 * 60_000 }, () => {
+  it(`Warbands walk every angled Passage of seeds 1 to ${ANGLED_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}, and of two Floors with a diagonal one: a whole Formation from 2 m inside each end to the other, both ways`, () => {
+    const forced = onlyPassage(loadTuningData(), "angled");
+    const octagons = onlyPassage(onlyHall(loadTuningData(), "octagon"), "angled");
+    const cases = [
+      ...Array.from({ length: ANGLED_SEEDS }, (_, k) => k + 1).flatMap((seed) => CAVERN_FLOORS.map((floor) => [forced, seed, floor] as const)),
+      ...ANGLED_DIAGONAL.map(([seed, floor]) => [octagons, seed, floor] as const),
+    ];
+    let [bent, diagonal, walks] = [0, 0, 0];
+    const stuck: string[] = [];
+    for (const [tuning, seed, floor] of cases) {
+      const w = floorWalker(tuning, seed, floor);
+      for (const p of w.built.plan.passages) {
+        if (p.shape !== "bent" && p.shape !== "diagonal") continue;
+        if (p.shape === "bent") bent++;
+        else diagonal++;
+        // 2 m out of each end, on its middle line, in the Hall there.
+        const out = (): Spot[] => {
+          if (p.shape === "diagonal") {
+            const [a, b] = p.pieces[0]!.line!;
+            const [sx, sz] = [Math.sign(b.x - a.x) * Math.SQRT1_2 * 2, Math.sign(b.z - a.z) * Math.SQRT1_2 * 2];
+            return [w.spot(a.x - sx, a.z - sz, p.ya), w.spot(b.x + sx, b.z + sz, p.yb)];
+          }
+          const [first, last] = [p.pieces[0]!, p.pieces[p.pieces.length - 1]!];
+          return (
+            [
+              [first, first.from, p.ya],
+              [last, last.to, p.yb],
+            ] as const
+          ).map(([q, side, y]) => {
+            const [x, z] = [(q.rect.x0 + q.rect.x1) / 2, (q.rect.z0 + q.rect.z1) / 2];
+            return side === "w" ? w.spot(q.rect.x0 - 2, z, y) : side === "e" ? w.spot(q.rect.x1 + 2, z, y) : side === "s" ? w.spot(x, q.rect.z0 - 2, y) : w.spot(x, q.rect.z1 + 2, y);
+          });
+        };
+        const [a, b] = out();
+        for (const [from, to] of [
+          [a!, b!],
+          [b!, a!],
+        ] as const) {
+          walks++;
+          if (!w.chases(from, to)) stuck.push(`seed ${seed} Floor ${floor} ${p.id} (${p.shape}): (${from.x}, ${from.z}) to (${to.x}, ${to.z})`);
+        }
+      }
+    }
+    console.log(`\nAngled Passages: ${bent} bent and ${diagonal} diagonal, ${walks} walks, ${stuck.length} stuck`);
+    expect(diagonal).toBeGreaterThanOrEqual(ANGLED_DIAGONAL.length);
+    expect(bent).toBeGreaterThan(30);
     expect(stuck).toEqual([]);
   });
 });

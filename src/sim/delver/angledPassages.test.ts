@@ -163,7 +163,7 @@ describe('the judge on an angled Passage', () => {
     expect(why(octagons, diag, end, (p) => {
       const [a, b] = p.pieces[0]!.line!;
       const [sx, sz] = [Math.sign(b.x - a.x), Math.sign(b.z - a.z)];
-      return middle(p, (q) => ({ line: [{ x: a.x + sx * 4, z: a.z - sz * 4 }, { x: b.x + sx * 4, z: b.z - sz * 4 }] }));
+      return middle(p, () => ({ line: [{ x: a.x + sx * 4, z: a.z - sz * 4 }, { x: b.x + sx * 4, z: b.z - sz * 4 }] }));
     })).toMatch(/is not on a slanted side of/);
   });
 });
@@ -278,4 +278,24 @@ describe('angled Passages, built', () => {
       expect(layout(hall).doors.filter((d) => d.slant).length).toBe(f.plan.passages.filter((w) => w.shape === 'diagonal' && (w.a === p.a || w.b === p.a)).length);
     }
   });
+});
+
+/** Shipped Floors (drawn rooms off, as every golden pin) with angled Passages, pinned at `DELVER_VERSION` 36. */
+const PINS: readonly { seed: number; floor: number; angled: number; hash: string; plan: string }[] = [
+  { seed: 8, floor: 8, angled: 4, hash: '4dfc1599', plan: 'd0efe2d5' },
+  { seed: 16, floor: 7, angled: 5, hash: '9a302770', plan: 'd764008a' },
+  { seed: 34, floor: 7, angled: 5, hash: '6f8535b1', plan: '098f9077' },
+  { seed: 36, floor: 9, angled: 3, hash: 'df03d4c7', plan: '4a3bd951' },
+];
+
+describe('golden Delver Floors with angled Passages (Stage 12)', () => {
+  const base = everyFloorRests(noRooms(shipped));
+  const { angledPercent, shapes, galleries } = shipped.delver.floor;
+  const tuning: TuningData = { ...base, delver: { ...base.delver, floor: { ...base.delver.floor, angledPercent: angledPercent!, shapes, galleries } } };
+  for (const { seed, floor, angled: count, hash, plan: planHash } of PINS)
+    it(`seed ${seed}, Floor ${floor}: ${count} angled Passages, passes the judge, map hash ${hash} and plan hash ${planHash}`, () => {
+      const a = delverFloor(tuning, seed, floor);
+      expect(a.judgement).toEqual({ ok: true, reasons: [] });
+      expect({ angled: angled(a.plan).length, hash: hashValue(mapFileText(a.map)), plan: hashValue(JSON.stringify(a.plan)), attempts: a.attempts }).toEqual({ angled: count, hash, plan: planHash, attempts: 1 });
+    });
 });

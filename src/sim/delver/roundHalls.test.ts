@@ -244,7 +244,7 @@ describe('a round Hall, built', () => {
   it('is drawn by its 16 corners on the Floor Map, keeps every drop and revive inside its Walls and hangs its sconces on it', () => {
     for (const f of built) {
       const { rects } = delverMapLayout(f.plan, Array.from({ length: 32 }, () => -1), [], -1, { gateOpen: true, restUsed: [], pickups: [] });
-      expect(rects.flatMap((h) => (h.outline ? [h.outline.length] : []))).toEqual(free(f.plan).map(() => 16));
+      expect(rects.flatMap((h) => (h.hall && h.outline ? [h.outline.length] : []))).toEqual(free(f.plan).map(() => 16));
       const flames = sconcesOf(f.plan, f.field.arena);
       for (const h of free(f.plan)) {
         const o = h.outline!;

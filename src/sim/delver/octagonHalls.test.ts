@@ -14,7 +14,7 @@ import { REVIVE_MARGIN, reviveFit } from '../delverRun';
 import { surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { LAVA_CENTRE, OCTAGON_CUT_MIN, OUTLINE_KEEP } from './dims';
-import { everyFloorRests, noFreeHalls, noRooms } from './flat.testdata';
+import { everyFloorRests, noAngled, noFreeHalls, noRooms } from './flat.testdata';
 import { flatOf, insetBy, keepsOff, octagonOutline, pullIn } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
 import { floorTuningOf } from './troops';
@@ -68,7 +68,8 @@ describe('octagonal Halls in the plan', () => {
     for (const [seed, floor] of CASES) {
       const off = planOf(noFreeHalls(shipped), seed, floor);
       expect(free(off)).toEqual([]);
-      expect(JSON.stringify(planOf(zero, seed, floor))).toBe(JSON.stringify(off));
+      // Without angled Passages (Stage 12), which `noFreeHalls` switches off too.
+      expect(JSON.stringify(planOf(noAngled(zero), seed, floor))).toBe(JSON.stringify(off));
       expect(planOf(onlyHall(shipped, 'rect'), seed, floor).halls.every((h) => h.shape === 'rect')).toBe(true);
     }
   });
@@ -186,7 +187,7 @@ describe('an octagonal Hall, built', () => {
   it('is drawn by its outline of eight corners on the Floor Map', () => {
     for (const f of built) {
       const { rects } = delverMapLayout(f.plan, Array.from({ length: 32 }, () => -1), [], -1, { gateOpen: true, restUsed: [], pickups: [] });
-      expect(rects.flatMap((h) => (h.outline ? [h.outline.length] : []))).toEqual(free(f.plan).map(() => 8));
+      expect(rects.flatMap((h) => (h.hall && h.outline ? [h.outline.length] : []))).toEqual(free(f.plan).map(() => 8));
     }
   });
 
