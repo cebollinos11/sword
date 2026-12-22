@@ -4,6 +4,7 @@
  * Attacks as seen.
  */
 import { type AttackTimings, attackTimings, type Direction, type FighterState, inDuel, kickTimings, secondsToTicks, type SimState, staggerMotionName, TICK_SECONDS, windUpOf, windUpTuning } from '../../sim';
+import { atan2Angle } from '../../math';
 import { weaponMotion } from '../../tuning';
 import type { Observation, Sighting, Strafe, Tactic } from './types';
 import { DEFEND_LEVEL, THREAT_REACH, ZERO } from './constants';
@@ -84,7 +85,7 @@ function observation(prev: Observation | undefined, state: SimState): Observatio
 }
 
 export const NEUTRAL: Tactic = Object.freeze({ mode: 'Neutral', until: -1 });
-export const NO_STRAFE: Strafe = Object.freeze({ sign: 1, until: -1, flank: false, spacing: 0, still: false, pause: -1, hop: false });
+export const NO_STRAFE: Strafe = Object.freeze({ sign: 1, until: -1, flank: false, spacing: 0, still: false, pause: -1, hop: false, view: null });
 
 export function forget(ctx: AiContext): void {
   ctx.memory.defencePlan = null;
@@ -96,6 +97,7 @@ export function forget(ctx: AiContext): void {
   ctx.memory.landing = null;
   ctx.memory.whirlReads = [];
   ctx.memory.kickRead = null;
+  ctx.memory.wheelPlan = null;
   // A Jump already in the air is carried through.
   if (ctx.memory.jumpRun?.stage !== 'Fly') ctx.memory.jumpRun = null;
 }
@@ -119,16 +121,34 @@ export function observe(ctx: AiContext, state: SimState): void {
   }
   ctx.memory.lastTick = state.tick;
   ctx.memory.seen.push(observation(ctx.memory.seen[ctx.memory.seen.length - 1], state));
-  if (ctx.memory.seen.length > ctx.reactionTicks + ctx.jitterTicks + 1) ctx.memory.seen.shift();
+  if (ctx.memory.seen.length > ctx.reactionTicks + Math.max(ctx.jitterTicks, ctx.edgeTicks) + 1) ctx.memory.seen.shift();
+}
+
+/**
+ * How many Ticks late it notices an Attack by `o`, for where `o` stands round from its facing: none within `ai.focusSight`, then
+ * more the further round, up to `edgeTicks` at the edge of its sight (`ai.sight`, or its Quirk's). None beyond its sight: an Attack it
+ * does not see it does not answer anyway (`inSight`), and should it turn to it, it sees it at once. Draws nothing.
+ */
+function edgeLate(ctx: AiContext, self: FighterState, o: Sighting): number {
+  if (ctx.edgeTicks === 0) return 0;
+  const focus = ctx.tuning.ai.focusSight ?? 180;
+  const edge = ctx.skill.sight ?? ctx.tuning.ai.sight ?? 180;
+  const dx = o.position.x - self.position.x;
+  const dz = o.position.z - self.position.z;
+  if (Math.hypot(dx, dz) < 1e-6) return 0;
+  const off = Math.abs(atan2Angle(Math.atan2(dx, dz) - self.facing)) * (180 / Math.PI);
+  if (off <= focus || off > edge) return 0;
+  return Math.ceil((ctx.edgeTicks * (off - focus)) / (edge - focus));
 }
 
 /**
  * The Observation it acts on this Tick: everyone as seen Reaction Time ago, or null before it has seen that far back. With
  * `reactionJitter`, each enemy Attack it sees coming (newer than any it rolled for) is rolled once to be noticed late, by 1
- * to `jitterTicks` Ticks: until then it acts on what it saw the Tick before it noticed it, as if nothing had changed.
+ * to `jitterTicks` Ticks: until then it acts on what it saw the Tick before it noticed it, as if nothing had changed. With
+ * `humanMistakes`, one in the edge of its sight (`edgeLate`) is noticed at least that late, the roll or not.
  */
 export function sight(ctx: AiContext, state: SimState, fighter: number): Observation | null {
-  if (ctx.jitterTicks === 0) {
+  if (ctx.jitterTicks === 0 && ctx.edgeTicks === 0) {
     const seen = ctx.memory.seen[0];
     return seen && seen.tick === state.tick - ctx.reactionTicks ? seen : null;
   }
@@ -137,13 +157,18 @@ export function sight(ctx: AiContext, state: SimState, fighter: number): Observa
   const self = state.fighters[fighter]!;
   const reach = THREAT_REACH * ctx.tuning.ai.attackRange;
   let newest = -1;
+  // How late it notices the newest Attack for where it stands: of two begun on the same Tick, the one it sees sooner.
+  let edge = 0;
   now.fighters.forEach((o, i) => {
     if (i === fighter || o.fallen || o.team === self.team || !isThreat(o.action) || o.attackStart === null || Math.abs(o.y - self.y) >= DEFEND_LEVEL) return;
-    if (Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= reach) newest = Math.max(newest, o.attackStart);
+    if (Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) > reach) return;
+    const late = edgeLate(ctx, self, o);
+    if (o.attackStart > newest) [newest, edge] = [o.attackStart, late];
+    else if (o.attackStart === newest) edge = Math.min(edge, late);
   });
   if (newest >= 0 && newest > (ctx.memory.jitter?.from ?? -1)) {
-    const late = chance(ctx, ctx.skill.reactionJitter) ? 1 + Math.floor(random(ctx) * ctx.jitterTicks) : 0;
-    ctx.memory.jitter = { from: newest, until: state.tick + late, at: now.tick - 1 };
+    const rolled = chance(ctx, ctx.skill.reactionJitter) ? 1 + Math.floor(random(ctx) * ctx.jitterTicks) : 0;
+    ctx.memory.jitter = { from: newest, until: state.tick + Math.max(rolled, edge), at: now.tick - 1 };
   }
   const j = ctx.memory.jitter;
   if (!j || state.tick >= j.until) return now;

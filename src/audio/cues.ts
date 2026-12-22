@@ -360,6 +360,24 @@ export interface SpottedCue extends Placed, Voiced {
   readonly soldier: number;
 }
 
+/** A Fighter began winding up a Throw of a Fuma Shuriken: it calls out. */
+export interface FumaCryCue extends Placed, Voiced {
+  readonly sound: 'FumaCry';
+  readonly fighter: number;
+}
+
+/** A Fighter took up an item: one in every `audio.voices.pickupEvery` of its takes is spoken of (`SimAudio` drops the rest). */
+export interface PickUpCue extends Placed, Voiced {
+  readonly sound: 'PickUp';
+  readonly fighter: number;
+}
+
+/** A Prisoner stepped out of its cage as the Companion, Fighter `fighter`: it speaks. */
+export interface PrisonerFreedCue extends Placed, Voiced {
+  readonly sound: 'PrisonerFreed';
+  readonly fighter: number;
+}
+
 export type SoundCue =
   | SwingCue
   | BlockCue
@@ -400,6 +418,9 @@ export type SoundCue =
   | CrowdBlowCue
   | CrowdFallCue
   | SpottedCue
+  | FumaCryCue
+  | PickUpCue
+  | PrisonerFreedCue
   | UiCue;
 
 /** Damage at which a Hit sound plays at full strength (about a head hit with repo Tuning Data). */
@@ -605,6 +626,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   // (A state made up for the ears alone may carry no flights.)
   if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
   if (now && tuning) now.fighters.forEach((f, i) => {
+    if (windsFuma(f, tuning) && f.action.kind === 'Throw' && f.action.startTick === now.tick) cues.push({ sound: 'FumaCry', fighter: i, at: body(i) });
     const spinUp = windingFuma(f, now.tick, tuning);
     if (spinUp !== undefined) cues.push({ sound: 'Whirr', spinUp, at: body(i) });
   });
@@ -635,14 +657,19 @@ function whirrs(d: DaggerState, tuning: TuningData): boolean {
 /** How long (s) a Fuma in the hand takes to spin up to its flight's spin (as the Renderer draws it, `FUMA_SPIN_UP_SECONDS`). */
 const FUMA_SPIN_UP_SECONDS = 0.35;
 
+/** Whether Fighter `f` is winding up a Throw of a Fuma. */
+function windsFuma(f: FighterState, tuning: TuningData): boolean {
+  const a = f.action;
+  return !f.death && a.kind === 'Throw' && a.phase === 'Wind-up' && f.throwable !== undefined && f.throwable in tuning.throwables && throwableTuning(tuning, f.throwable).look === 'fuma';
+}
+
 /**
  * Whether Fighter `f`, winding up a Throw of a Fuma, whirrs on Tick `tick` (every `WHIRR_TICKS` of its Wind-up, from the first after it starts),
  * and if so how far it has spun up (0..1). Read from the state alone, as the flight's whirr is.
  */
 function windingFuma(f: FighterState, tick: number, tuning: TuningData): number | undefined {
   const a = f.action;
-  if (f.death || a.kind !== 'Throw' || a.phase !== 'Wind-up' || f.throwable === undefined || !(f.throwable in tuning.throwables)) return undefined;
-  if (throwableTuning(tuning, f.throwable).look !== 'fuma') return undefined;
+  if (a.kind !== 'Throw' || !windsFuma(f, tuning)) return undefined;
   const ticks = tick - a.startTick;
   if (ticks <= 0 || ticks % WHIRR_TICKS !== 0) return undefined;
   return Math.min(1, (ticks * TICK_SECONDS) / FUMA_SPIN_UP_SECONDS);
@@ -669,7 +696,7 @@ function whirled(now: SimState, i: number, tuning: TuningData): number | undefin
 
 /**
  * The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands), a Fighter healed
- * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), heard from where it stands in `fighters` (at the ears when it is not known).
+ * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), heard from where it stands in `fighters` (at the ears when it is not known).
  */
 export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick<FighterState, 'position' | 'y'>[] = []): SoundCue[] {
   const cues: SoundCue[] = [];
@@ -679,6 +706,8 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     else if (e.type === 'ItemCombined') cues.push({ sound: 'Forge', failed: e.result === null, at: e.at });
     else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'healFull')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'PrisonerFreed') cues.push({ sound: 'PrisonerFreed', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
   }
   return cues;
 }

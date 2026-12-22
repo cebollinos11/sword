@@ -290,6 +290,23 @@ describe('Spear and Fuma sounds (docs/plans/throwables.md, Stage 2)', () => {
     expect(winding('Throwing Spear')).toEqual([]);
     expect(winding('Throwing Daggers')).toEqual([]);
   });
+
+  it('a Fuma’s thrower calls out once, on the first Tick of its Wind-up, however long it holds; a dagger’s and a Spear’s never do', () => {
+    const cries = (kind: string): { n: number; fighter: number; phase: string }[] => {
+      let s = createInitialState(tuning, 1, duelPlacements(30));
+      s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? withThrowable(f, kind, tuning) : f)) };
+      const out: { n: number; fighter: number; phase: string }[] = [];
+      for (let n = 0; n < 260; n++) {
+        s = step(s, [{ ...IDLE_INTENT, throw: n === 3, throwHeld: n >= 3 && n < 90 }, IDLE_INTENT], tuning);
+        const a = s.fighters[0]!.action;
+        for (const c of soundCues(s.events, s, tuning)) if (c.sound === 'FumaCry') out.push({ n, fighter: c.fighter, phase: a.kind === 'Throw' ? a.phase : a.kind });
+      }
+      return out;
+    };
+    expect(cries('Fuma Shuriken')).toEqual([{ n: 3, fighter: 0, phase: 'Wind-up' }]);
+    expect(cries('Throwing Spear')).toEqual([]);
+    expect(cries('Throwing Daggers')).toEqual([]);
+  });
 });
 
 describe('Dagger sounds', () => {

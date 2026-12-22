@@ -8,7 +8,7 @@ function goodRaw() {
     fighter: { maxHp: 100, walkSpeed: 2, radius: 0.3, height: 1.8, turnSpeed: 360, motionBlend: 0.15, lookPitchMax: 50, lookLean: 0.45, lookHipShift: 0.3, crouchDepth: 0.4, crouchSpeed: 6, crouchWalkFactor: 0.5, sheathedWalkFactor: 1.6, backwardWalkFactor: 0.6, lyingHitFactor: 2 },
     arena: { match: 'flat', editor: 'flat' },
     arenas: [{ name: 'flat', radius: 8, walk: [{ id: 'WALK_floor', points: [[-8, 0, -8], [8, 0, -8], [8, 0, 8], [-8, 0, 8]] }] }],
-    fall: { gravity: 14, jumpSpeed: 4.8, jumpBoost: 20, jumpBoostDelay: 0.12, jumpBoostTime: 0.35, airControl: 4, fallDelay: 0.2, safeHeight: 1.6, damagePerMetre: 22, knockdownDamageFactor: 2, stepUp: 0.35, snapDown: 0.4, backflipUpSpeed: 4.6, backflipBackSpeed: 3.4 },
+    fall: { gravity: 14, jumpSpeed: 4.8, jumpBoost: 20, jumpBoostDelay: 0.12, jumpBoostTime: 0.35, airControl: 4, fallDelay: 0.2, safeHeight: 1.6, damagePerMetre: 22, knockdownDamageFactor: 2, stepUp: 0.35, snapDown: 0.4, backflipUpSpeed: 4.6, backflipBackSpeed: 3.4, cartwheelUpSpeed: 3.5, cartwheelSideSpeed: 4.4 },
     weapons: [{ name: 'Sword', grip: 'oneHanded', length: 0.9, damage: 30, speed: 10, gripLength: 0.12, sheathe: { slot: 'hip', offset: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } } }],
     hitZones: {
       head: { multiplier: 1.5, radius: 0.11 },
@@ -290,6 +290,15 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData(withStyles({ Balanced: { caution: { min: 0.1 } } }))).toThrow(/ai\.styles\.Balanced/);
     expect(() => parseTuningData(withStyles({ Balanced: {}, Wary: { jumpNav: { min: 10 } } }))).toThrow(/ai\.styles\.Wary\.jumpNav: a Style scales only/);
     expect(() => parseTuningData({ ...good, ai: { ...good.ai, styles: undefined } })).toThrow(/ai\.styles/);
+  });
+
+  it('loads ai.sight (100) and ai.focusSight (60) from data/ai.json, and refuses a focusSight of 0 or past 180', () => {
+    const { ai } = loadTuningData();
+    expect([ai.sight, ai.focusSight]).toEqual([100, 60]);
+    const good = goodRaw();
+    expect(parseTuningData({ ...good, ai: { ...good.ai, focusSight: 45 } }).ai.focusSight).toBe(45);
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, focusSight: 0 } })).toThrow(/ai\.focusSight/);
+    expect(() => parseTuningData({ ...good, ai: { ...good.ai, focusSight: 200 } })).toThrow(/ai\.focusSight: at most 180/);
   });
 
   it('loads the Quirks from data/ai.json: Dumb (defendRate 0), Hopper (its jump chances, and jumpNav at least 10), Slow (walk 0.7, Wind-up 1.35), NoThrow (throwRate and kite 0), Armored (poise 3), Juggernaut (poise 5) and Watchful (sight 160)', () => {

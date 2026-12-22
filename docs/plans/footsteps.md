@@ -315,7 +315,7 @@ The user found too many steps: turning in place stepped, a step came after stopp
 
 What changed (audio only; out of the hash):
 - **A step plays only while its body moves** (`audio.steps.moving`): at least `speed` 0.3 m/s over the last `seconds` 0.1, and in a
-  fighting action (Attack, Block, Stagger, Kick, Throw, Whirlwind, Backflip, Knockdown, Fall) at least `fighting` 1 m/s, so a lunge or a
+  fighting action (Attack, Block, Stagger, Kick, Throw, Whirlwind, Backflip, Cartwheel, Knockdown, Fall) at least `fighting` 1 m/s, so a lunge or a
   stride in is heard and the feet shifting under a blow are not. The Simulation keeps no velocity: `BodyMotion` (`src/audio/bodyMotion.ts`)
   remembers the bodies over the last Ticks played. Turns in place and the step after a stop are now silent; a crouched or backward walk
   keeps every step.

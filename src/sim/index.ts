@@ -93,12 +93,14 @@ export { corners, DROP_DAMAGE_LIMIT, findPath, JUMP_HOLDS, JUMP_RUNUP, navMesh, 
 export type { RngState } from './rng';
 export { createRng, nextFloat } from './rng';
 export { CENTRE_PLACEMENT, createInitialState, defaultTeam, duelPlacements, standingFighter, step, teamPlacements } from './step';
+export { cartwheelFlightTicks } from './air';
 export {
   attackMotionName,
   attackTimings,
   type AttackTimings,
   blockMotionName,
   blocksAttack,
+  BACKFLIP_MAX_CROUCH,
   FALL_MOTION,
   GET_UP_MOTION,
   GUARD_FROM_GET_UP,

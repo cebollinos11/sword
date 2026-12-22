@@ -146,7 +146,8 @@ function quantiseYaw(yaw: number): number {
  *   camera yaw is sent as `face`; vertical mouse tilts it up and down, sent as
  *   `pitch` (the Fighter leans its torso with it). Space Jumps: one press is
  *   one Jump (sent on one Tick), and holding it boosts that Jump higher (sent as `jumpHeld` on every Tick it is held).
- *   Space pressed with S held (and not W) asks for a Backflip (sent as `backflip` with the Jump).
+ *   Space pressed with S held (and not W) asks for a Backflip (sent as `backflip` with the Jump),
+ *   with A or D alone held for a Cartwheel to that side (`cartwheel`).
  *   C held crouches (sent on every Tick it is held). A or D held (not both) is sent as `roll`: knocked down and lying, the Fighter makes a Recovery Roll that way. F Kicks: one press is one Kick (sent on one Tick), however long it is held. E throws a dagger: a press starts one Throw,
  *   and holding E holds its Wind-up (sent as `throwHeld` on every Tick it is held), let go = the dagger leaves the hand.
  *   G held coils a Whirlwind to the side of the last horizontal gesture (sent as `whirlwind` on every Tick it is held); letting go once armed Spins, letting go sooner cancels.
@@ -450,6 +451,8 @@ export class LocalController implements Controller {
     const jumpHeld = this.held.jump;
     // Jump pressed with back held (and not forward) asks for a Backflip; the Simulation Jumps instead where it cannot flip.
     const backflip = jump && this.moving.back && !this.moving.forward;
+    // Left or right held alone asks for a Cartwheel to that side (`move`'s); with forward held too it is a running Jump.
+    const cartwheel = jump && this.moving.left !== this.moving.right && this.moving.forward === this.moving.back;
     const kick = this.pressed.kick;
     const throwing = this.pressed.throw;
     const throwHeld = this.held.throw;
@@ -480,7 +483,7 @@ export class LocalController implements Controller {
     const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(cartwheel && { cartwheel }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

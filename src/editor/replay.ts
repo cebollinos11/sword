@@ -390,6 +390,7 @@ function parseIntent(raw: unknown, path: string): Intent {
     ...(o.jump === undefined ? {} : { jump: bool(o.jump, `${path}.jump`) }),
     ...(o.jumpHeld === undefined ? {} : { jumpHeld: bool(o.jumpHeld, `${path}.jumpHeld`) }),
     ...(o.backflip === undefined ? {} : { backflip: bool(o.backflip, `${path}.backflip`) }),
+    ...(o.cartwheel === undefined ? {} : { cartwheel: bool(o.cartwheel, `${path}.cartwheel`) }),
     ...(o.crouch === undefined ? {} : { crouch: bool(o.crouch, `${path}.crouch`) }),
     ...(o.roll === undefined ? {} : { roll: bool(o.roll, `${path}.roll`) }),
     ...(o.kick === undefined ? {} : { kick: bool(o.kick, `${path}.kick`) }),

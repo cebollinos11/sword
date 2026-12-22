@@ -597,7 +597,9 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   const c = Math.cos(at.facing);
   const sn = Math.sin(at.facing);
   const roll = body?.roll ?? 0;
-  placeLaid = tilt !== 0 || bodyDrop !== 0 || roll !== 0;
+  turnSideways(body?.side ?? 0);
+  const turned = tilt !== 0 || roll !== 0 || placeSided;
+  placeLaid = turned || bodyDrop !== 0;
   placeRolled = roll !== 0;
   placeRollCos = Math.cos(roll * DEG);
   placeRollSin = Math.sin(roll * DEG);
@@ -632,7 +634,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     rightAnkle: place(rightAnkleX, rightAnkleY, rightAnkleZ),
     rightToe: place(rightToeX, rightToeY, rightToeZ),
   };
-  const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, tilt !== 0 || roll !== 0);
+  const blade = placeBlade(joints.rightHand, rightHandX, rightHandY, rightHandZ, bladeX, bladeY, bladeZ, edgeX, edgeY, edgeZ, weapon.length, turned);
   if (weapon.grip !== 'dual') return { joints, blade };
   // A dual Weapon's off sword: the off hand's rotation is written for the mirror image, so its axis and edge are the sword hand's
   // for that rotation, mirrored in x; then aimed like the sword's.
@@ -646,7 +648,7 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   handTurned(0, -1, 0, Math.cos(off.z * DEG), Math.sin(off.z * DEG), Math.cos(off.x * DEG), Math.sin(off.x * DEG), Math.cos(off.y * DEG), Math.sin(off.y * DEG));
   if (aiming) aimed(-outX, outY, outZ, sf, cf, ca, sa);
   else outX = -outX;
-  const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, tilt !== 0 || roll !== 0);
+  const offBlade = placeBlade(joints.leftHand, leftHandX, leftHandY, leftHandZ, offBladeX, offBladeY, offBladeZ, outX, outY, outZ, weapon.length, turned);
   return { joints, blade, offBlade };
 }
 
@@ -693,6 +695,9 @@ let placeTiltSin = 0;
 let placeRolled = false;
 let placeRollCos = 1;
 let placeRollSin = 0;
+let placeSided = false;
+let placeSideCos = 1;
+let placeSideSin = 0;
 let placeDrop = 0;
 let placeCos = 1;
 let placeSin = 0;
@@ -700,7 +705,14 @@ let placeX = 0;
 let placeY = 0;
 let placeZ = 0;
 
-/** A point of a body laid back: rolled about the spine (the vertical through the pivot), swung about the pivot by the tilt, then dropped. Left in `out*`. */
+/** Set how far (degrees) the body `place` lays is turned sideways about its pivot (`BodyTarget.side`). */
+function turnSideways(side: number): void {
+  placeSided = side !== 0;
+  placeSideCos = Math.cos(side * DEG);
+  placeSideSin = Math.sin(side * DEG);
+}
+
+/** A point of a body laid back: rolled about the spine (the vertical through the pivot), swung about the pivot by the tilt, then sideways by the side turn, then dropped. Left in `out*`. */
 function lay(x: number, y: number, z: number): void {
   let dx = x - placePivotX;
   let dz = z - placePivotZ;
@@ -710,12 +722,18 @@ function lay(x: number, y: number, z: number): void {
     dx = rx;
   }
   const dy = y - placePivotY;
+  let up = dy * placeTiltCos - dz * placeTiltSin;
+  if (placeSided) {
+    const sx = dx * placeSideCos + up * placeSideSin;
+    up = up * placeSideCos - dx * placeSideSin;
+    dx = sx;
+  }
   outX = placePivotX + dx;
-  outY = placePivotY + (dy * placeTiltCos - dz * placeTiltSin) - placeDrop;
+  outY = placePivotY + up - placeDrop;
   outZ = placePivotZ + (dy * placeTiltSin + dz * placeTiltCos);
 }
 
-/** A direction (the blade's axis, its edge) of a body laid back: rolled and tilted with it, neither moved nor dropped. Left in `out*`. */
+/** A direction (the blade's axis, its edge) of a body laid back: rolled, tilted and turned sideways with it, neither moved nor dropped. Left in `out*`. */
 function turn(x: number, y: number, z: number): void {
   let dx = x;
   let dz = z;
@@ -723,8 +741,14 @@ function turn(x: number, y: number, z: number): void {
     dx = x * placeRollCos + z * placeRollSin;
     dz = z * placeRollCos - x * placeRollSin;
   }
+  let up = y * placeTiltCos - dz * placeTiltSin;
+  if (placeSided) {
+    const sx = dx * placeSideCos + up * placeSideSin;
+    up = up * placeSideCos - dx * placeSideSin;
+    dx = sx;
+  }
   outX = dx;
-  outY = y * placeTiltCos - dz * placeTiltSin;
+  outY = up;
   outZ = y * placeTiltSin + dz * placeTiltCos;
 }
 

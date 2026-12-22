@@ -132,6 +132,57 @@ describe('AI: dodging a Throwable only a shield Blocks', () => {
   });
 });
 
+describe('AI: Cartwheeling off the path of a throw', () => {
+  /** `dodger` (Fighter 0) against an AI throwing `kind` from 7 m: throws, hits, and Cartwheels started. */
+  const wheeling = (kind: string | null, dodger: AiDifficulty, seeds = 10, others: readonly { x: number; z: number }[] = []) => {
+    const out = { thrown: 0, hit: 0, wheels: 0 };
+    for (let seed = 1; seed <= seeds; seed++) {
+      const d = recorded(createAiController(repo, dodger));
+      const at = [{ x: 0, z: 0 }, { x: 0, z: 7 }, ...others];
+      const run = duel(seed, at, [0, 1, ...others.map(() => 0)], [], [null, kind, ...others.map(() => null)], [d.c, createAiController(repo, thrower()), ...others.map(() => scriptedController(wait(1)))], 160);
+      out.thrown += ofType(run, 'DaggerThrown').length;
+      out.hit += ofType(run, 'DaggerHit').filter((e) => e.defender === 0).length;
+      out.wheels += d.intents.filter((i) => i.cartwheel).length;
+    }
+    return out;
+  };
+
+  it('set to, it Cartwheels once per throw and most miss it, whatever is thrown', () => {
+    for (const kind of [null, SPEAR, FUMA]) {
+      const r = wheeling(kind, calm('Expert', { cartwheelRate: 1, mistakeRate: 0 }));
+      expect(r.thrown, String(kind)).toBeGreaterThanOrEqual(10);
+      expect(r.wheels, String(kind)).toBeGreaterThanOrEqual(r.thrown * 0.8);
+      expect(r.wheels, String(kind)).toBeLessThanOrEqual(r.thrown);
+      expect(r.hit / r.thrown, String(kind)).toBeLessThan(0.25);
+    }
+  });
+
+  it('not from too near the thrower: it Blocks a dagger from there', () => {
+    let hit = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const d = recorded(createAiController(repo, calm('Expert', { cartwheelRate: 1, mistakeRate: 0, footwork: 0 })));
+      const run = duel(seed, [{ x: 0, z: 0 }, { x: 0, z: 2.5 }], [0, 1], [], [], [d.c, createAiController(repo, thrower())], 110);
+      expect(ofType(run, 'DaggerThrown')).toHaveLength(1);
+      expect(d.intents.some((i) => i.cartwheel)).toBe(false);
+      hit += ofType(run, 'DaggerHit').length;
+    }
+    expect(hit).toBe(0);
+  });
+
+  it('sparingly: an Expert at some throws, a Beginner at none', () => {
+    const expert = wheeling(null, calm('Expert'), 30);
+    expect(expert.wheels).toBeGreaterThan(0);
+    expect(expert.wheels / expert.thrown).toBeLessThan(0.5);
+    expect(wheeling(null, calm('Beginner'), 30).wheels).toBe(0);
+  });
+
+  it('never into somebody standing to either side of it: it Blocks instead', () => {
+    const r = wheeling(null, calm('Expert', { cartwheelRate: 1, mistakeRate: 0, footwork: 0 }), 5, [{ x: 1.5, z: 0 }, { x: -1.5, z: 0 }]);
+    expect(r.wheels).toBe(0);
+    expect(r.hit).toBe(0);
+  });
+});
+
 describe('AI: throwing a Spear and a Fuma', () => {
   const still = () => scriptedController(wait(1));
 

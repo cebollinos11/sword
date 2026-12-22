@@ -54,7 +54,8 @@
  * a Duel, and their Fighter then fights as an ally with no Bubble (`takeOverFighter`).
  *
  * It talks only through Transports, and only Intents (plus checksums, the
- * Players who left and the rare resync) cross them. Drive it with
+ * Players who left, what each does on its inventory screen and the rare
+ * resync) cross them. Drive it with
  * `tick(localIntent)` once per Tick.
  */
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
@@ -76,7 +77,7 @@ import {
   type Lineup,
   type PeerIntentSource,
 } from '../controllers';
-import { isCompanionAiMemory, isPoolAiMemory, parseNetMessage, PROTOCOL_VERSION, type DroppedPlayer, type IntentStream, type NetMessage, type RefuseReason } from './messages';
+import { isCompanionAiMemory, isPoolAiMemory, parseNetMessage, PROTOCOL_VERSION, type Activity, type DroppedPlayer, type IntentStream, type NetMessage, type PlayerActivity, type RefuseReason } from './messages';
 import type { Transport } from './transport';
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -137,7 +138,7 @@ const DELAY_LOWER_AFTER = 3;
 /** Adaptive Input Delay: a Tick of delay is only added past this fraction of a Tick of one-way latency (plus jitter), so a LAN plays with none. */
 const DELAY_DEAD_ZONE = 0.25;
 /** Fields of an Intent that are presses (true only on the Tick a button goes down) or one-off orders: never duplicated, never dropped. */
-const PRESS_FIELDS = ['jump', 'backflip', 'kick', 'throw', 'sheathe', 'wield', 'place', 'combine', 'use', 'buy', 'troop', 'soldier'] as const;
+const PRESS_FIELDS = ['jump', 'backflip', 'cartwheel', 'kick', 'throw', 'sheathe', 'wield', 'place', 'combine', 'use', 'buy', 'troop', 'soldier'] as const;
 /** Fields of an Intent that are held buttons: an Intent may be dropped only while they stay as they were. */
 const HELD_FIELDS = ['attack', 'block', 'jumpHeld', 'crouch', 'whirlwind', 'throwHeld', 'roll'] as const;
 
@@ -278,6 +279,10 @@ export interface RollbackSession {
   readonly inputDelay: number;
   /** Advance one Tick with this peer's local Intent (ignored while stalled or not Running). */
   tick(localIntent: Intent): TickResult;
+  /** What this peer's Player does on its inventory screen now (null: it is closed), sent with every Intents message. Cosmetic: never feeds the Simulation. */
+  setActivity(activity: Activity | null): void;
+  /** What the Player driving `fighter` was last said to do on its inventory screen; null when it is closed, or no Player drives that Fighter. */
+  activityOf(fighter: number): Activity | null;
   /** The state hash this peer recorded for a confirmed checksum Tick (a multiple of CHECKSUM_INTERVAL), if any. */
   checksumAt(tick: number): string | undefined;
   onEvent(listener: (event: SessionEvent) => void): void;
@@ -384,6 +389,8 @@ class Session implements RollbackSession, PeerIntentSource {
   private readonly takeover: (number | null)[] = [];
   /** Per Fighter taken over: its AI Controller's fresh memory, loaded on the takeover Tick (so every peer starts it alike). */
   private readonly takeoverMemory: unknown[] = [];
+  /** Per Player: what they do on their inventory screen (`setActivity`; the others' as last heard), or null. */
+  private readonly activities: (Activity | null)[] = [];
   /** Host: the Players who left, sent to every guest. */
   private readonly dropped: DroppedPlayer[] = [];
   /** Each AI Controller's memory after each simulated Tick, from the confirmed Tick on (null where no AI drives the Fighter yet). */
@@ -531,6 +538,15 @@ class Session implements RollbackSession, PeerIntentSource {
 
   onEvent(listener: (event: SessionEvent) => void): void {
     this.listeners.push(listener);
+  }
+
+  setActivity(activity: Activity | null): void {
+    if (this.localPlayer >= 0) this.activities[this.localPlayer] = activity;
+  }
+
+  activityOf(fighter: number): Activity | null {
+    const p = this.playerOf[fighter] ?? -1;
+    return p < 0 || this.takeover[p] != null ? null : (this.activities[p] ?? null);
   }
 
   checksumAt(tick: number): string | undefined {
@@ -887,7 +903,13 @@ class Session implements RollbackSession, PeerIntentSource {
     }
     const acks = Array.from({ length: this.players }, (_, p) => this.have(p));
     const dropped = this.role === 'host' && this.dropped.length > 0 ? { dropped: this.dropped } : {};
-    link.transport.send({ type: 'intents', tick: this.currentTick, streams, acks, ...dropped });
+    const activities: PlayerActivity[] = [];
+    for (let p = 0; p < this.players; p++) {
+      if (p === link.peer || (this.role === 'guest' && p !== this.localPlayer)) continue;
+      const activity = this.activityOf(this.fighterOf[p]!);
+      if (activity) activities.push({ player: p, activity });
+    }
+    link.transport.send({ type: 'intents', tick: this.currentTick, streams, acks, ...dropped, ...(activities.length > 0 && { activities }) });
   }
 
   private handle(link: Link, m: NetMessage): void {
@@ -909,6 +931,11 @@ class Session implements RollbackSession, PeerIntentSource {
         // What it holds of ours runs our Input Delay ahead of the Tick we sent it on.
         this.sampleLead(link, m.tick, Math.min((m.acks[this.localPlayer] ?? 0) - this.inputDelay, this.currentTick));
         if (this.role === 'guest') for (const d of m.dropped ?? []) this.drop(d.player, d.tick);
+        // The host learns only of the guest itself; a guest, of every other Player.
+        for (let p = 0; p < this.players; p++) {
+          if (p === this.localPlayer || (this.role === 'host' && p !== link.peer)) continue;
+          this.activities[p] = m.activities?.find((a) => a.player === p)?.activity ?? null;
+        }
         for (const s of m.streams) {
           // The host takes only a guest's own Intents; a guest any other Player's, relayed by the host.
           if (s.player === this.localPlayer || s.player >= this.players || (this.role === 'host' && s.player !== link.peer)) continue;

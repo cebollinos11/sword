@@ -12,7 +12,7 @@ import { relicWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
 /** What the sheet reads of Tuning Data. */
-export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'dagger' | 'throwables' | 'fighter'>;
+export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'dagger' | 'throwables' | 'fighter' | 'kick'>;
 
 /** One thing that changes the Fighter's Mods: its name as the sheet says it, and its effects as they fold (scaled by its Grade). */
 export interface ModSource {
@@ -92,11 +92,11 @@ const unchanged = (key: RelicEffect, v: number): boolean => (isMultiplier(key) ?
 
 /** The optional rows: shown only while something changes them. Each reads its Mod and says it in the sheet's words. */
 const EXTRA: readonly { readonly key: RelicEffect; readonly label: string; readonly value: (v: number) => string }[] = [
+  { key: 'damageTaken', label: 'Damage taken', value: factor },
   { key: 'heavyDamage', label: 'Heavy blow damage', value: percent },
   { key: 'blockImpactTaken', label: 'Block impact taken', value: factor },
   { key: 'knockdownTaken', label: 'Knockdown resist', value: (v) => `${Math.round(Math.min(1, Math.max(0, 1 - v)) * 100)}%` },
   { key: 'poise', label: 'Poise', value: (v) => `${v} hit${v === 1 ? '' : 's'}` },
-  { key: 'kickDamage', label: 'Kick damage', value: percent },
   { key: 'kickPush', label: 'Kick push', value: percent },
   { key: 'walkSpeed', label: 'Walk speed', value: percent },
   { key: 'windUp', label: 'Wind-up time', value: percent },
@@ -111,8 +111,9 @@ function combined(key: RelicEffect, count: number, total: number): string[] {
 }
 
 /**
- * The character sheet of `fighter` (the local Player's, in a Run), or an empty list when it holds no inventory. Always: Damage, Max HP, Damage taken,
- * the Throwable's damage and count; then every other Mod its items change. Each row's tooltip names its base and every source, in fold order.
+ * The character sheet of `fighter` (the local Player's, in a Run), or an empty list when it holds no inventory. Always the numbers that are
+ * values of their own: Damage, Max HP, the Throwable's damage and count, Kick damage; then each modifier (Damage taken, Kick damage...) only while something it holds
+ * changes it, so no row reads "×1". Each row's tooltip names its base and every source, in fold order.
  */
 export function characterSheet(fighter: FighterState | undefined, tuning: SheetTuning): StatView[] {
   const inv = fighter?.inventory;
@@ -147,13 +148,6 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
     lines: [`Base: ${num(baseHp)}`, ...sourceLines(sources, 'maxHp'), ...(hpShare === 0 ? none('maxHp') : [`${num(baseHp)} × ${num(1 + hpShare)} = ${num(fighter.maxHp)}`])],
   };
 
-  const taken: StatView = {
-    key: 'damageTaken',
-    label: 'Damage taken',
-    value: factor(mods.damageTaken),
-    lines: [...sourceLines(sources, 'damageTaken'), ...combined('damageTaken', count('damageTaken'), mods.damageTaken), ...none('damageTaken'), 'Every Hit on you is multiplied by this'],
-  };
-
   const carried = inv.throwable?.name ?? THROWING_DAGGERS;
   const t = throwableTuning(tuning, carried);
   const throwName = inv.throwable ? labelOf(inv.throwable.name, inv.throwable.grade) : THROWING_DAGGERS;
@@ -178,6 +172,19 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
     lines: [`${throwName}: carry ${t.count}`, ...sourceLines(sources, 'daggers'), `Holding ${fighter.daggers} of ${capacity}`],
   };
 
+  const { knockdownDamage, shoveDamage } = tuning.kick;
+  const kick: StatView = {
+    key: 'kickDamage',
+    label: 'Kick damage',
+    value: num(knockdownDamage * mods.kickDamage),
+    lines: [
+      `Kick: ${num(knockdownDamage)} base on a knockdown, ${num(shoveDamage)} on a shove`,
+      ...sourceLines(sources, 'kickDamage'),
+      ...combined('kickDamage', count('kickDamage'), mods.kickDamage),
+      ...(mods.kickDamage === 1 ? none('kickDamage') : [`${factor(mods.kickDamage)}: ${num(knockdownDamage * mods.kickDamage)} on a knockdown, ${num(shoveDamage * mods.kickDamage)} on a shove`]),
+    ],
+  };
+
   const extras = EXTRA.flatMap(({ key, label, value }): StatView[] => {
     const v = mods[key] ?? (isMultiplier(key) ? 1 : 0);
     if (unchanged(key, v) && count(key) === 0) return [];
@@ -186,7 +193,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
     return [{ key, label, value: value(v), lines: [...sourceLines(sources, key), ...combined(key, count(key), v), ...note] }];
   });
 
-  return [damage, maxHp, taken, throwDamage, throwCount, ...extras];
+  return [damage, maxHp, throwDamage, throwCount, kick, ...extras];
 }
 
 /** A cheap string that differs whenever the sheet drawn does (its names, values and tooltips), for redrawing only on change. */

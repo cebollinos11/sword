@@ -57,7 +57,8 @@
  *    Attack already on the way (`preempt`), leaps in with a jumping Overhead (Left or Right too, at `leapSides`)
  *    from out of reach, or down off a ledge (`jumpAttackRate`; held for the
  *    shortest hold up to its `jumpNav` whose arc brings it within reach of where
- *    the opponent will be), Chains a second Attack while
+ *    the opponent will be), now and then Cartwheels in past its side and swings in the flight
+ *    (`cartwheelAttackRate`; Skilled and Expert, and a Showoff at every tier), Chains a second Attack while
  *    its opponent is still in reach (`chainRate`), Feints at `feintRate` (and
  *    Feints away from a Block it sees raised against its Wind-up), and now and
  *    then swings from out of range (the mistake). With `whiffCheck` (rolled
@@ -93,7 +94,8 @@
  *  - Against a Throw Wind-up or Release aimed at it, it turns to the thrower and raises a Block, and keeps it
  *    raised while that dagger is still on its way. Its Reaction Time means it raises it after the Wind-up began,
  *    which is what a Block needs to stop a dagger (a Block held from before does not: it lets go and raises it
- *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to.
+ *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to. At `cartwheelRate` (rolled once per throw, Skilled,
+ *    Expert and any Showoff) it Cartwheels off its path as it leaves the hand instead, where there is safe, clear ground to its side.
  *  - Whirlwind (`whirlwindRate`, Skilled and Expert only; `whirlwindRead`, answering one). Using it: an Idle,
  *    grounded, drawn AI level with its focus and with a Weapon that can, begins the hold at `whirlwindRate` per Tick when two or
  *    more enemies stand within its reach + WHIRL_NEAR (or its focus does, down or Staggered, or, at `whirlwindAlone`, standing), no ally within its reach +
@@ -132,6 +134,7 @@
  *      now and then as a double threat (step in, swing, Chain).
  *    - Reaction jitter (`reactionJitter`, rolled once per enemy Attack it sees coming): noticed 1 to half its Reaction Time
  *      late (at most JITTER_MAX), it acts on the Tick before it saw it until then (`sight`; it keeps that much more of what it saw).
+ *      With `humanMistakes`, one from the edge of its sight (beyond `ai.focusSight`) is noticed at least as late as it is far round.
  *    - Human mistakes (`humanMistakes`, rolled once per Attack it defends): its mistake is a Block raised a few Ticks late,
  *      or one beside the right Direction, a little likelier just after its own Attack or being hit (`shaken`).
  *    - Idle life (`idleLife`, rolled with its circling side): a spacing of its own, no circling for a while, a short pause.
@@ -139,6 +142,9 @@
  *      flank slot when the walk round is blocked (`hopStep`). A hop is no quicker than a walk and cannot Block, so never
  *      with an enemy Attack or Kick seen coming in reach (as seen Reaction Time ago, jitter or not), and only where
  *      `jumpIsSafe` says it lands safely, its arc out of every enemy's reach.
+ *    - Keeping enemies in view (`keepInView`, rolled once per circling side, as it first sees one): an enemy near it seen wide of its focus, it
+ *      steps out of the pincer, back and away from the two, until both are in front (`pincerOf`, `unpinch`): circling, under a Block,
+ *      in a recoil, swinging in close and in its Recovery.
  *  - A shield (the Sword and Shield, `ai/shield.ts`): it keeps its shield raised while its focus stands in reach (`guardUp`),
  *    lowering it to swing (attack held through the lowering, `pendingSwing`); it counters as its shield stops a blow (`counterSwing`);
  *    its mistake is a shield raised too late, never a wrong Direction; it never Chambers or Ducks; it meets a Kick by lowering the
@@ -175,18 +181,19 @@ import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
-import { DEFEND_LEVEL, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
+import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
 import { type AiContext, chance, defenceless, inSight, isKickThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
 import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
-import { aim, footwork, idleLife, keepClear, waitAtRing } from './ai/footwork';
+import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
+import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
-import { answersKick, defend, dodgeThrow } from './ai/defence';
+import { answersKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
@@ -201,7 +208,7 @@ const JUMP_FROM = 0.2;
 /** Human mistakes (`humanMistakes`): lapses are likelier for this many Ticks after its own Attack or being hit (`shaken`). */
 const LAPSE_TICKS = 45;
 
-/** A late notice (`reactionJitter`) is at most this many Ticks (0.1 s): more, on a slow Reaction Time, and it Blocks almost nothing in time. */
+/** A late notice (`reactionJitter`, or an Attack in the edge of its sight) is at most this many Ticks (0.1 s): more, on a slow Reaction Time, and it Blocks almost nothing in time. */
 const JITTER_MAX = 6;
 
 /**
@@ -377,14 +384,16 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
   const { o: target, i: targetIndex, flat: dist, level } = focused;
   const toward: Vec2 = dist > 0 ? { x: (target.position.x - self.position.x) / dist, z: (target.position.z - self.position.z) / dist } : ZERO;
   const away: Vec2 = { x: -toward.x, z: -toward.z };
+  ctx.pinch = pincerOf(ctx, self, target, enemies, team);
   return { state, fighter, self, seen, enemies, mates, threatReach, focused, team, aimAt, target, targetIndex, dist, level, base: aimAt(target, dist), toward, away };
 }
 
 /** An enemy Attack, a thrown dagger, an enemy Whirlwind or a Kick coming at it: how it meets it, or null when none (or it lets it be). */
 function defence(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, enemies, focused, team, aimAt, threatReach } = m;
-  // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be.
-  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o));
+  // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be. Nor one at its ally (`swingsAt`):
+  // it keeps its own turn, unless the blade could sweep through it too.
+  const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o) && swingsAt(ctx, self, o, flat));
   if (threat && isThreat(threat.o.action) && threat.o.attackStart !== null) {
     const feint = ctx.memory.feintPlan;
     ctx.memory.feintPlan = null;
@@ -408,7 +417,8 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
   // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
-  const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o));
+  // A Kick at its ally (`kicksAt`) it does not freeze for.
+  const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o) && kicksAt(ctx, self, o));
   if (kicker && answersKick(ctx, kicker.i)) {
     if (shieldOf(ctx, self)) {
       // With a shield: standing still does not help (a Kick knocks it down anyway), so it lowers it and backs away from the kicker.
@@ -439,13 +449,16 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
 
   switch (self.action.kind) {
     case 'Attack':
-      return pressOn(ctx, state, self, target, dist, toward, base, m.team);
+      return cartwheelPull(ctx, state, self, target, base, m.mates) ?? pressOn(ctx, state, self, target, dist, toward, base, m.team);
+    case 'Cartwheel':
+      // One it means to Attack out of: the swing. One off a Throwable's path it flies out.
+      return cartwheelSwing(ctx, state, self, target, dist, base) ?? base;
     case 'Fall':
       // In the air with nothing to swing: keep the line it leapt on.
       return { ...base, move: self.air ? unit({ x: self.air.vx, z: self.air.vz }) : ZERO };
     case 'Stagger':
-      // Its Attack was Blocked: shuffle back out of reach through the recoil, if it is minded to.
-      if (self.action.cause === 'Blocked' && (ctx.skill.caution > 0 || ctx.skill.footwork > 0)) return { ...base, move: safeMove(ctx, state, self, away) };
+      // Its Attack was Blocked: shuffle back out of reach through the recoil, if it is minded to (in a pincer, `keepInView`, out of it too).
+      if (self.action.cause === 'Blocked' && (ctx.skill.caution > 0 || ctx.skill.footwork > 0)) return { ...base, move: unpinch(ctx, state, self, swingReach(ctx, target) + HOVER_MARGIN, 1) ?? safeMove(ctx, state, self, away) };
       return base;
     case 'Idle':
       return null;
@@ -473,6 +486,10 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const pending = pendingSwing(ctx, self, base);
   if (pending) return pending;
   ctx.memory.attackPlan = null;
+
+  // A Cartwheel Attack it is turning for.
+  const wheel = cartwheelTurn(ctx, state, self, target, base, m.mates, team);
+  if (wheel) return wheel;
 
   const kick = kicks(ctx, state, target, dist, toward, m.mates);
   if (kick) return { ...base, kick: true };
@@ -603,6 +620,15 @@ function reposition(ctx: AiContext, m: Moment, { myReach, theirReach, turn }: Od
     if (leap) return leap;
   }
 
+  // Now and then, Cartwheel in past it and swing in the flight (a Showoff far more).
+  const open = notBusy || (ctx.skill.cartwheelSolo > 0 && target.action.kind === 'Stagger');
+  if (!self.air && open && dist > myReach && (!turn.wait || ctx.skill.cartwheelSolo > 0) && chance(ctx, ctx.skill.cartwheelAttackRate * (ctx.memory.tactic.mode === 'Disengage' ? 0.2 : 1))) {
+    // A Showoff does not wait for its turn, and joins in on a target its team has Staggered (`cartwheelSolo`).
+    const solo = chance(ctx, ctx.skill.cartwheelSolo);
+    const wheel = turn.wait && !solo ? null : cartwheelAttack(ctx, state, self, target, toward, base, m.mates, solo);
+    if (wheel) return wheel;
+  }
+
   // Disengaging near a jump Link away from its enemy: take it, onto ground the enemy must Jump after it to.
   if (ctx.memory.tactic.mode === 'Disengage' && !self.air && !ctx.memory.jumpRun && ctx.skill.jumpEscapeRate > 0) {
     const escape = escapeLink(ctx, state, self, target);
@@ -676,7 +702,7 @@ function think(ctx: AiContext, tick: number, self: FighterState, target: Sightin
     const sign = random(ctx) < 0.5 ? 1 : -1;
     const until = tick + 40 + Math.floor(random(ctx) * 100);
     const flank = chance(ctx, ctx.skill.teamwork);
-    ctx.memory.strafe = { sign, until, flank, ...idleLife(ctx, tick), hop: chance(ctx, ctx.skill.jumpStep) };
+    ctx.memory.strafe = { sign, until, flank, ...idleLife(ctx, tick), hop: chance(ctx, ctx.skill.jumpStep), view: null };
   }
 }
 
@@ -706,6 +732,7 @@ function newMemory(): Memory {
     shaken: -1,
     whirlReads: [],
     kickRead: null,
+    wheelPlan: null,
   };
 }
 
@@ -715,14 +742,17 @@ class RuleAi implements AiController {
   constructor(tuning: TuningData, difficulty: AiDifficulty, style?: AiStyle, quirks: readonly AiQuirk[] = [], walk = false, wary = false) {
     const reactionTicks = secondsToTicks(difficulty.reactionTime);
     const skill = controllerSkill(tuning, difficulty, style, quirks, walk);
-    const jitterTicks = skill.reactionJitter > 0 ? Math.min(JITTER_MAX, Math.max(1, Math.ceil(reactionTicks / 2))) : 0;
-    this.ctx = { tuning, skill, reactionTicks, jitterTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null };
+    const late = Math.min(JITTER_MAX, Math.max(1, Math.ceil(reactionTicks / 2)));
+    const jitterTicks = skill.reactionJitter > 0 ? late : 0;
+    const focus = tuning.ai.focusSight;
+    const edgeTicks = skill.humanMistakes > 0 && focus !== undefined && focus < (skill.sight ?? tuning.ai.sight ?? 180) ? late : 0;
+    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null };
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
   save(): AiMemory {
-    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead } = this.ctx.memory;
-    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}) };
+    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, wheelPlan } = this.ctx.memory;
+    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
   }
 
   load(saved: unknown): void {
@@ -751,6 +781,7 @@ class RuleAi implements AiController {
     mem.shaken = m.shaken;
     mem.whirlReads = m.whirlReads ?? [];
     mem.kickRead = m.kickRead ?? null;
+    mem.wheelPlan = m.wheelPlan ?? null;
   }
 
   /**
@@ -763,6 +794,7 @@ class RuleAi implements AiController {
     const { ctx } = this;
     ctx.rng = tickRng(state, fighter);
     ctx.view = null;
+    ctx.pinch = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
     return edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true);
@@ -777,11 +809,13 @@ class RuleAi implements AiController {
     const { ctx } = this;
     ctx.rng = tickRng(state, fighter);
     ctx.view = null;
+    ctx.pinch = null;
     observe(ctx, state);
     ctx.memory.defencePlan = null;
     ctx.memory.feintPlan = null;
     ctx.memory.attackPlan = null;
     ctx.memory.throwPlan = null;
+    ctx.memory.wheelPlan = null;
     ctx.memory.focus = null;
     const self = state.fighters[fighter]!;
     const there = Math.hypot(to.x - self.position.x, to.z - self.position.z) <= stop && Math.abs(to.y - self.y) < LEVEL;

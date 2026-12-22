@@ -8,7 +8,7 @@
 import { cageExit, createMatch, inDuel, type Intent, type MatchOptions, type MatchState } from '../sim';
 import { floorOf } from '../sim/delver';
 import type { Size, TuningData } from '../tuning';
-import type { Ping } from '../net';
+import type { Activity, Ping } from '../net';
 import { checkLineup, createDelverPilot, createTraitorPilot, lineupAis, lineupMatch, playerFighter, poolControllers, prepareAi, stepMatchWith, type Controller, type Lineup } from '../controllers';
 
 export interface MatchDriver {
@@ -26,6 +26,10 @@ export interface MatchDriver {
   readonly waiting?: string | null;
   /** Round-trip time, split into network and CPU (online only: a guest's to the host, the host's to its slowest guest; null until measured). */
   readonly ping?: Ping | null;
+  /** Tell the other Players what this one does on its inventory screen (null: it is closed); online only. */
+  setActivity?(activity: Activity | null): void;
+  /** What the Player driving `fighter` does on its inventory screen, or null; online only. */
+  activityOf?(fighter: number): Activity | null;
   /** The oldest notice for the HUD not yet shown (online: a Player left and the AI took over), or null. */
   takeNotice?(): string | null;
   /** The loop is done with this driver (Match over or abandoned): release its connection. */

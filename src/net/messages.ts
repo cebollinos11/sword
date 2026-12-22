@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). */
-export const PROTOCOL_VERSION = 63;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. */
+export const PROTOCOL_VERSION = 64;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -53,11 +53,22 @@ export interface DroppedPlayer {
   readonly tick: number;
 }
 
+/** What a Player may be doing on its inventory screen: looking at its items, dragging one, combining two, or on the Upgrades tab. */
+export const ACTIVITIES = ['Items', 'Moving', 'Combining', 'Upgrades'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+
+/** Player `player` has its inventory screen open and is doing `activity` there. Cosmetic: for the name tags, never the Simulation. */
+export interface PlayerActivity {
+  readonly player: number;
+  readonly activity: Activity;
+}
+
 /**
  * Intents, in streams: a guest sends its own; the host sends its own and relays every other
  * guest's (each stream from where the peer's ack leaves off, so a lost packet is covered by the
  * next one). `tick` is the sender's current Tick; `acks[p]` the last Tick up to which the sender
  * holds all of Player p's Intents. The host also lists the Players who left (`dropped`).
+ * `activities` says who is on their inventory screen now (a guest: itself; the host: itself and the other guests); a Player not listed is not.
  */
 export interface IntentsMessage {
   readonly type: 'intents';
@@ -65,6 +76,7 @@ export interface IntentsMessage {
   readonly streams: readonly IntentStream[];
   readonly acks: readonly number[];
   readonly dropped?: readonly DroppedPlayer[];
+  readonly activities?: readonly PlayerActivity[];
 }
 
 /** Host → guest: the state hash of a confirmed Tick. */
@@ -145,6 +157,7 @@ function netMessage(m: unknown): NetMessage {
       streams(o.streams, 'intents.streams');
       v.length(v.arrayOf(o.acks, 'intents.acks', tick), 'intents.acks', 0, MAX_PLAYERS);
       v.optional(o.dropped, 'intents.dropped', (d, p) => v.length(v.arrayOf(d, p, dropped), p, 0, MAX_PLAYERS));
+      v.optional(o.activities, 'intents.activities', (a, p) => v.distinct(v.arrayOf(a, p, activity), p, (x) => x.player));
       break;
     case 'checksum':
       tick(o.tick, 'checksum.tick');
@@ -352,7 +365,7 @@ function inventoryCombine(x: unknown, path: string): void {
 }
 
 /** An Intent's optional flags. */
-const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
+const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'cartwheel', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 
 /** A Player's line of sight (Intent `sight`, a Throw's `sight`): an eye and a direction. */
 function sight(x: unknown, path: string): void {
@@ -390,6 +403,12 @@ function stream(x: unknown, path: string): { player: number } {
 /** At most one stream per Player. */
 function streams(x: unknown, path: string): void {
   v.distinct(v.arrayOf(x, path, stream), path, (s) => s.player);
+}
+function activity(x: unknown, path: string): { player: number } {
+  const o = v.object(x, path);
+  player(o.player, v.at(path, 'player'));
+  v.oneOf(ACTIVITIES, o.activity, v.at(path, 'activity'));
+  return o as { player: number };
 }
 function dropped(x: unknown, path: string): void {
   const o = v.object(x, path);
@@ -483,6 +502,10 @@ function action(x: unknown, path: string): void {
     case 'Backflip':
       v.oneOf(['Flip', 'Recovery'], o.phase, at('phase'));
       return;
+    case 'Cartwheel':
+      v.oneOf(['Wheel', 'Recovery'], o.phase, at('phase'));
+      v.oneOf(['Left', 'Right'], o.side, at('side'));
+      return;
     case 'Fall':
     case 'Sheathe':
     case 'Draw':
@@ -539,6 +562,7 @@ function airborne(x: unknown, path: string): void {
   v.bool(o.jumped, v.at(path, 'jumped'));
   v.optional(o.boost, v.at(path, 'boost'), tick);
   v.optional(o.launchY, v.at(path, 'launchY'), v.number);
+  v.optional(o.wheel, v.at(path, 'wheel'), (side, p) => v.oneOf(['Left', 'Right'] as const, side, p));
 }
 
 /** A Slide: its velocity and the Ticks it has left. */
@@ -589,6 +613,11 @@ function fighter(x: unknown, path: string): void {
   tick(motion.tick, at('motion.tick'));
   v.optional(motion.blend, at('motion.blend'), motionBlend);
   v.optional(motion.wall, at('motion.wall'), (w, p) => v.check(isNum(w) && w > 0 && w <= 1, p, 'a number above 0, at most 1', w));
+  v.optional(motion.wheel, at('motion.wheel'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.oneOf(['CartwheelLeft', 'CartwheelRight'] as const, wheel.name, v.at(p, 'name'));
+    v.number(wheel.tick, v.at(p, 'tick'));
+  });
   const blade = v.object(o.blade, at('blade'));
   vec3(blade.hilt, at('blade.hilt'));
   vec3(blade.tip, at('blade.tip'));
@@ -1362,6 +1391,15 @@ export function aiMemory(x: unknown, path: string): void {
     tick(read.kicker, v.at(p, 'kicker'));
     v.bool(read.defend, v.at(p, 'defend'));
   });
+  v.optional(o.wheelPlan, at('wheelPlan'), (w, p) => {
+    const wheel = v.object(w, p);
+    v.check(wheel.side === 1 || wheel.side === -1, v.at(p, 'side'), 'a side, 1 or -1', wheel.side);
+    v.number(wheel.face, v.at(p, 'face'));
+    direction(wheel.direction, v.at(p, 'direction'));
+    tick(wheel.until, v.at(p, 'until'));
+    v.optional(wheel.releaseAt, v.at(p, 'releaseAt'), tick);
+    v.optional(wheel.solo, v.at(p, 'solo'), v.bool);
+  });
   plan('feintPlan', (f, at) => {
     direction(f.from, at('from'));
     direction(f.into, at('into'));
@@ -1370,6 +1408,7 @@ export function aiMemory(x: unknown, path: string): void {
   plan('attackPlan', (a, at) => {
     direction(a.direction, at('direction'));
     v.int(a.holdUntil, at('holdUntil'));
+    v.optional(a.releaseAt, at('releaseAt'), tick);
     v.bool(a.reFeintRolled, at('reFeintRolled'));
     v.bool(a.chainRolled, at('chainRolled'));
     v.nullable(a.chain, at('chain'), direction);
@@ -1390,6 +1429,7 @@ export function aiMemory(x: unknown, path: string): void {
     tick(t.startTick, at('startTick'));
     v.bool(t.react, at('react'));
     v.optional(t.side, at('side'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
+    v.optional(t.wheel, at('wheel'), (x, p) => v.check(x === 1 || x === -1, p, 'a side, 1 or -1', x));
   });
   v.number(o.aimError, at('aimError'));
   plan('jumpRun', (r, at) => {
@@ -1427,6 +1467,7 @@ export function aiMemory(x: unknown, path: string): void {
   v.bool(st.still, at('strafe.still'));
   v.int(st.pause, at('strafe.pause'));
   v.bool(st.hop, at('strafe.hop'));
+  v.nullable(st.view, at('strafe.view'), v.bool);
   plan('opening', (op, at) => {
     tick(op.fighter, at('fighter'));
     v.int(op.seen, at('seen'));

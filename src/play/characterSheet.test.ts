@@ -93,12 +93,29 @@ describe('the character sheet', () => {
   });
 
   it('adds a row for another Mod only while something changes it', () => {
-    expect(stat(fighter(), 'kickDamage')).toBeUndefined();
+    expect(stat(fighter(), 'kickPush')).toBeUndefined();
     expect(stat(fighter(), 'knockdownTaken')).toBeUndefined();
+    expect(stat(fighter(), 'damageTaken')).toBeUndefined();
+    expect(stat(fighter({ relics: [gradeOneItem('Iron Plate')] }), 'damageTaken')).toMatchObject({ value: '×0.9', lines: ['Iron Plate: -10% damage taken', 'Lower is better'] });
     const f = fighter({ relics: [gradeOneItem('Steel Boots'), gradeOneItem('Buckler Rim'), gradeOneItem('Iron Pauldron')] });
-    expect(stat(f, 'kickDamage')).toMatchObject({ value: '+50%', lines: ['Steel Boots: +50% kick damage', 'Higher is better'] });
+    expect(stat(f, 'kickPush')).toMatchObject({ value: '+100%', lines: ['Steel Boots: +100% kick push', 'Higher is better'] });
     expect(stat(f, 'knockdownTaken')).toMatchObject({ label: 'Knockdown resist', value: '50%' });
     expect(stat(f, 'poise')).toMatchObject({ value: '2 hits' });
+  });
+
+  it('always shows the kick damage, a knockdown\'s, with a shove\'s in its tooltip', () => {
+    const { knockdownDamage, shoveDamage } = tuning.kick;
+    expect(stat(fighter(), 'kickDamage')).toMatchObject({
+      value: String(knockdownDamage),
+      lines: [`Kick: ${knockdownDamage} base on a knockdown, ${shoveDamage} on a shove`, 'Nothing you hold changes this'],
+    });
+    const boots = stat(fighter({ relics: [gradeOneItem('Steel Boots')] }), 'kickDamage')!;
+    expect(boots.value).toBe(String(knockdownDamage * 1.5));
+    expect(boots.lines).toEqual([
+      `Kick: ${knockdownDamage} base on a knockdown, ${shoveDamage} on a shove`,
+      'Steel Boots: +50% kick damage',
+      `×1.5: ${knockdownDamage * 1.5} on a knockdown, ${shoveDamage * 1.5} on a shove`,
+    ]);
   });
 
   it('is empty for a Fighter with no inventory', () => {

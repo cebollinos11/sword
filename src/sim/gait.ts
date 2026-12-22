@@ -52,7 +52,7 @@
  * A run step under way carries on when the body slows to a walk or stops, and lands like any other.
  *
  * A foot the Motion owns is not stepped: the right foot while the Motion sets `kickFoot`, and
- * both feet while the Motion tilts the body (`body.tilt`, lying down). An owned foot stays planted
+ * both feet while the Motion tilts the body (`body.tilt`, lying down, or `body.side`, a Cartwheel). An owned foot stays planted
  * under the Motion's target: taken over away from it (mid-stride), it closes the gap at a step's pace
  * rather than snapping there. Once released it is where it was left, so it glides or steps home from there.
  *
@@ -160,7 +160,7 @@ export function footHome(tuning: TuningData, weapon: string, motion: MotionPlayb
 /** The feet the Motion owns this Tick, so the Gait leaves them to it: the right one for a Kick, both for a body laid down. */
 export function ownedFeet(tuning: TuningData, weapon: string, motion: MotionPlayback): Record<Foot, boolean> {
   const targets = playbackTargets(tuning, weapon, motion);
-  const lying = (targets.body?.tilt ?? 0) !== 0;
+  const lying = (targets.body?.tilt ?? 0) !== 0 || (targets.body?.side ?? 0) !== 0;
   return { left: lying, right: lying || targets.kickFoot !== undefined };
 }
 

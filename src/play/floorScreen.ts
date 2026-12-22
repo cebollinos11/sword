@@ -158,14 +158,14 @@ export class FloorScreen {
     return this.followed;
   }
 
-  /** Online, the party's other Players carry name tags on a Floor (offline there is nobody else to name); none during the Final Blow Shot. */
+  /** Online, the party's other Players carry name tags on a Floor, with what they do on their inventory screen (offline there is nobody else to name); none during the Final Blow Shot. */
   tags(driver: MatchDriver, curr: MatchState, before: SimState, me: number, alpha: number, shot: boolean): void {
     const { partyTags, renderer } = this.shell;
     const tagged = driver.ping !== undefined && curr.delver !== undefined;
     partyTags.root.hidden = !tagged || shot;
     // A guest's session learns the Lineup from the host's hello, after the Match began: name the tags once it does.
     if (tagged && driver.lineup !== this.taggedLineup) this.tagNames(driver);
-    if (tagged && !shot) partyTags.update(curr.duel, before, me, alpha, (p) => renderer.toScreen(p), partyMarkers(curr.config, curr.duel, me));
+    if (tagged && !shot) partyTags.update(curr.duel, before, me, alpha, (p) => renderer.toScreen(p), partyMarkers(curr.config, curr.duel, me), (fighter) => driver.activityOf?.(fighter) ?? null);
   }
 
   /** Free the Crowd view and its loading bar (the Run is over, or restarted, or the player left). */

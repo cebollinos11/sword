@@ -3784,3 +3784,12 @@ The user asked to allow combining (and enchanting) a Weapon that is in a Weapon 
 **Screen** (`inventoryView.ts`, `inventoryScreen.ts`): `canStageCombine` and `stageRefusal` follow the same rule; `combineOutcome` adds `fallback`, the Weapon a failure would leave in hand.
 
 Tests: `inventory.test.ts` ("combining an equipped Weapon"), `inventoryView.test.ts`, `dungeon.test.ts`.
+
+## The inventory screen in play (2026-12-22)
+The user asked that the mouse stop turning the Fighter while a panel like the inventory is open, and that other Players online see what someone is doing in theirs.
+
+- **The mouse**: while the inventory screen or the Floor map is open, mouse movement neither turns the camera nor makes a Direction gesture (`bindLocalInput`'s `mouseLook`, given by `game.ts`). The keys still work: the Fighter can walk away from a Warband with the screen open.
+- **The label** (`PlayerTags`, `ACTIVITY_LABELS`): above the name tag of a party Player with the inventory open, "In inventory", "Moving an item" (dragging one), "Combining items" (something in a Combine slot, or the forge running) or "Choosing upgrades" (`InventoryScreen.activity`). Shown wherever name tags are: online only, and to a traitor too.
+- **Net**: `activities` in the session's `intents` message, sent with every one (so a lost packet heals itself) and relayed by the host (`RollbackSession.setActivity`, `activityOf`). It is no part of the Intent or the Match: the Simulation and its hashes are unchanged. `PROTOCOL_VERSION` 57.
+
+Tests: `input.test.ts`, `players.test.ts`, `readMessage.test.ts`.

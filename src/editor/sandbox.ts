@@ -274,6 +274,14 @@ function backflipDuel(tuning: TuningData): SandboxRun {
   return scripted(tuning, 2.2, a, wait(1), trackLength(a));
 }
 
+/** The Cartwheel: yellow, 2.2 m from blue, Cartwheels to its right (Jump with right alone held), stands, back to its left, then left again with attack and block pressed throughout (ignored). */
+function cartwheelDuel(tuning: TuningData): SandboxRun {
+  // Yellow faces +z, so its right is -x.
+  const wheel = (x: number): Track => hold(1, { jump: true, cartwheel: true, move: { x, z: 0 } });
+  const a: Track = [...wait(30), ...wheel(-1), ...wait(80), ...wheel(1), ...wait(80), ...wheel(1), ...hold(60, { attack: true, block: true }), ...wait(60)];
+  return scripted(tuning, 2.2, a, wait(1), trackLength(a));
+}
+
 /**
  * The Recovery Roll: blue walks into yellow's Kick and is knocked down, then holds roll with right (Intent `roll`, `move` to its right) and
  * rolls away as soon as it lies with its push over, rising from the roll. It walks back in, is kicked down again and rolls to its left.
@@ -396,6 +404,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   'Spin-up': spinUpDuel,
   Whirlwind: whirlwindDuel,
   Backflip: backflipDuel,
+  Cartwheel: cartwheelDuel,
   'Recovery Roll': recoveryRollDuel,
   Throw: throwDuel,
   'Throw at a line': throwLineDuel,

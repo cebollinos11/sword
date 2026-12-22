@@ -1,4 +1,4 @@
-import { createMatch, hashValue, soldierBody, TICK_SECONDS, type MatchState, type SimState } from './sim';
+import { companionSlot, createMatch, hashValue, soldierBody, TICK_SECONDS, type MatchState, type SimState } from './sim';
 import type { TuningData } from './tuning';
 import { Vector3, type Camera } from 'three';
 import { Renderer } from './render/renderer';
@@ -19,7 +19,7 @@ import { bindGamepadInput } from './play/gamepad';
 import { InventoryScreen } from './play/inventoryScreen';
 import { bindTouchInput, isTouchDevice } from './play/touch';
 import { mapKeyAction } from './play/floorMap';
-import { floorBodyOf } from './play/floorBodies';
+import { companionBody, floorBodyOf } from './play/floorBodies';
 import { Hud } from './play/hud';
 import { Menu } from './play/menu';
 import { FinalBlowShot } from './play/finalBlow';
@@ -63,7 +63,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   const local = new LocalController();
   local.watchSight(cameraSight(renderer.camera));
   local.watchWeapons((weapon) => tuning.weapons[weapon]?.attacks);
-  const mouseInput = bindLocalInput(local, renderer.canvas);
+  const mouseInput = bindLocalInput(local, renderer.canvas, { mouseLook: () => !inventoryScreen.open && !hud.map.open });
   const touchInput = isTouchDevice() ? bindTouchInput(local, container) : null;
   /** Gamepad (Standard mapping: DualShock / Xbox): polled each frame into the same Local Controller. */
   const gamepadInput = bindGamepadInput(local, {
@@ -118,7 +118,13 @@ export function startGame(container: HTMLElement, given: TuningData): void {
 
   // Each Fighter speaks in the Voice of the Body it is drawn as, and each Crowd Soldier in its Troop's (docs/plans/voices.md).
   audio.setBodies({
-    fighter: (i) => renderer.bodyOf(i),
+    fighter: (i) => {
+      // The Companion speaks on the Tick it is freed, before it is first drawn: its Body is its Troop's.
+      const on = match();
+      const m = on?.driver.state;
+      if (on && m?.delver?.companion && i === companionSlot(m.config)) return companionBody(on.tuning, m.duel);
+      return renderer.bodyOf(i);
+    },
     soldier: (i) => {
       const on = match();
       const m = on?.driver.state;
@@ -248,8 +254,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
   }
 
   /**
-   * Open or close the inventory screen. Open, it frees the mouse but never takes the Controller's input: the Fighter keeps its keys (a
-   * Warband may be near), the number keys among them. The Simulation runs on; closed, the pointer lock comes back.
+   * Open or close the inventory screen. Open, it frees the mouse, whose movement no longer turns the Fighter (`mouseLook`), but never takes the
+   * keys: the Fighter keeps them (a Warband may be near), the number keys among them. The Simulation runs on; closed, the pointer lock comes back.
    */
   function toggleInventory(): void {
     if (!match() || menu.visible) return;
@@ -367,6 +373,8 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     music(on?.driver.state ?? null, on?.tuning ?? tuning);
     // Whether the Match waits behind its loading bar before its next Tick (online the Match is already ticking on every peer, so it runs on).
     if (on?.held(lobby?.online ?? false, curr)) accumulator = 0;
+    // What the player does on the inventory screen, for the other players' name tags.
+    on?.driver.setActivity?.(inventoryScreen.activity);
     for (let m = match(); m && !frozen && accumulator >= TICK_SECONDS; m = match()) {
       accumulator -= TICK_SECONDS;
       const d = m.driver;
