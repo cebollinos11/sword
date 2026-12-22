@@ -57,7 +57,7 @@ export { allFootingClips, footingOf, type Footing, type FootingTuning } from './
 export { tuningDataHash } from './hash';
 export type { RelicEffect, RelicEffects, RelicSight, RelicTuning } from './relics';
 export { PACE_MODS, parseRelicEffects, parseRelics, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_CHANCES, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, RELIC_SIGHTS, SCALED_LIMITS, SPARSE_MODS } from './relics';
-export { atLeast, carriedGrade, combinedGrade, damageMultiplier, dropBase, dropBonusRow, effectMultiplier, enchantCap, failChance, gradeAt, isGrade, MAX_WIRE_GRADE, parseGrade, pastTable, type DropTuning, type FailCurve, type Grade, type GradeTuning } from './grade';
+export { atLeast, carriedGrade, combinedGrade, damageMultiplier, dropBase, dropBonusRow, effectMultiplier, enchantCap, gradeAt, isGrade, MAX_STRIKE_WINDOW, MAX_WIRE_GRADE, parseGrade, pastTable, strikeWindow, type DropTuning, type Grade, type GradeTuning, type StrikeTuning } from './grade';
 export type { ConsumableEffect, ConsumableTuning } from './consumables';
 export { CONSUMABLE_EFFECTS, parseConsumables } from './consumables';
 export type { UpgradeSlot, UpgradesTuning, UpgradeTuning, XpRank, XpTuning } from './upgrades';

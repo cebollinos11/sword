@@ -10,7 +10,7 @@ identical copies; Legendary cannot combine). An item stops improving at Legendar
 
 ## The model in one paragraph
 
-Every Weapon, Relic and Throwable (Throwables follow exactly the Weapons' Grade rules: combining, the damage step and the fail curve) has a **Grade**: a whole number from 1 with no upper bound (Consumables and Keys are always Grade 1). There are no tier names;
+Every Weapon, Relic and Throwable (Throwables follow exactly the Weapons' Grade rules: combining, the damage step and the strikes' window) has a **Grade**: a whole number from 1 with no upper bound (Consumables and Keys are always Grade 1). There are no tier names;
 the UI shows the number as "+N" after the name (e.g. "Longsword +7", and a "+7" badge on the icon; Grade 1 shows no suffix, as a Common item
 shows no word today). Power grows **linearly** with Grade. Two Items **of the same name, at any Grades**,
 combine into one at **the higher Grade + 1**. The chance that a combine fails (and loses both) **rises linearly with the target Grade, up to a cap**. A Weapon
@@ -51,7 +51,7 @@ additive effects (`v·m`) and counts (`round(v·m)`) stay linear. Decide per eff
 
 - Two Items of the **same name**, at **any Grades**, combine into one at `max(a, b) + 1`. Consumables and Keys never combine. The existing slot rules stay
   (not both Weapon slots, and so on).
-- **Fail chance** (whole percent, rolled from the Run seed as today):
+- (Superseded by "Hammer strikes" below: a combine is won by timing, not rolled.) **Fail chance** (whole percent, rolled from the Run seed as today):
   `fail(g) = min(failCap, failBase + failPerGrade * g)`, where `g` is the **resulting** Grade.
   Suggested: `failBase 5, failPerGrade 4, failCap 75` → G2 13%, G5 25%, G10 45%, G15 65%, G18+ 75%.
 - On a fail, **both Items are lost** (as today). There is no protection; the rising chance is the brake. Because any same-name copy works as fodder, raising a
@@ -314,12 +314,33 @@ any two stops at least 15.9; every cycle Grade against every stop at least 15.6;
 Still open: more Relic names would slow Relic Grades (14 names: about 4.7 copies each a solo Run); the pale cycle colours (G13+) are not yet checked
 on a blade in game, as no screenshot was retaken.
 
+## Hammer strikes (2026-12-22)
+
+A combine, an enchant and a socket raise no longer roll to fail: the Player wins or loses them by timing three hammer strikes in the forge.
+
+- **The strikes** (`src/play/forgeShow.ts`, `STRIKES`): once the two items have flown together, a ring closes on the anvil. A click anywhere on the screen,
+  or Space (which is then no Jump), while the ring is inside the gold band lands the strike. Three strikes, due at 1.4, 2.3 and 3.05 s, each ring quicker.
+  A press before a ring appears is ignored, so a nervous double click costs nothing.
+- **No misses allowed:** the first strike early, late or let by loses what a failed combine always lost (both Items; for a socket raise the whole Weapon,
+  its Relics and the fodder).
+- **Difficulty** (`dungeon.loot.grade.strike`, `strikeWindow`): the whole window is `window × shrink ^ (g − 1)` ms, 300 and 0.91: 273 ms for a Grade 2,
+  206 at 5, 128 at 10, 60 at 18, 19 at 30, with no lower limit. `g` is the Grade made, or the Weapon's Grade for an enchant (`combineWindow`). The band is
+  drawn exactly as wide as the window. The fail curves' keys (`failBase` and the rest) are retired.
+- **The Simulation** draws nothing: the Player's own screen judges each press by its event time, so no latency or Rollback moves a strike, and the Intent
+  goes out once, after the strikes, as `combine: { a, b, missed? }`. It trusts the peer, as a co-operative Run may. `PROTOCOL_VERSION` 63.
+- **Leaving:** closing the screen before the first strike lands costs nothing; after it, it is a miss. If the Fighter is hit, or an item moved, while the
+  Player strikes (`forgeHolds`), the forge goes cold and nothing is lost: the Run does not pause for it.
+- A frame over 200 ms (a hitch, a hidden page) holds the strikes' clock. Reduced motion drops the flight, sparks, flash and jolt, but keeps the ring.
+- **Balance** is a model, not a measurement: `itemEconomy.measure.test.ts` takes the presses' error as normal with a guessed spread. At 25 / 40 / 60 ms a
+  Player loses 0 / 3 / 24% of Grade 5 combines (25% before), and 1 / 15 / 48% at Grade 8 (37% before). `shrink` is the first number to turn if
+  steady Players find it too easy.
+
 ## Decisions
 
 The plan's open questions, as decided:
 
 1. **A failed socket raise** loses the whole Weapon, with every Relic set in it, and the fodder Relic (see "Weapon Relic sockets"). Harsh on purpose.
 2. **Past the last colour stop** the hue cycles (see "Visuals").
-3. **Throwables** follow the same Grade rules as Weapons: combining, the damage step and the fail curve.
+3. **Throwables** follow the same Grade rules as Weapons: combining, the damage step and the strikes' window.
 4. **UI wording:** "+N" after the name ("Longsword +7"), and a "+N" badge on the icon; Grade 1 shows no suffix.
 5. **Enemy scaling** is out of scope for this plan.

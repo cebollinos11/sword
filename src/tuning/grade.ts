@@ -2,7 +2,8 @@
  * Grade as Tuning Data (`dungeon.loot.grade`, docs/plans/item-grades.md): how good a found Weapon, Relic or Throwable is, a whole number from 1 with no
  * upper bound (a Consumable and a Key are always Grade 1). Power grows linearly with it: the multiplier a Relic's or Weapon's effects scale by
  * (`scaleEffects`, `src/sim/mods.ts`) and the damage a Weapon's Grade adds to its own Hit; Grades 1 to 3 are the old Common, Rare and Legendary.
- * Combining two Items of the same name makes one at the higher Grade + 1, failing by a curve that rises with that Grade. A drop rolls a base Grade by
+ * Combining two Items of the same name makes one at the higher Grade + 1, if the Player lands every hammer strike in the forge,
+ * in a window that shrinks with that Grade (`strike`). A drop rolls a base Grade by
  * its tier plus a weighted bonus (`drop`), with no upper bound: past the tier table the base keeps climbing.
  */
 import { array, record, TuningDataError } from './validate';
@@ -16,12 +17,16 @@ export const MAX_WIRE_GRADE = 999;
 /** Whether `g` is a Grade an Item may have: a whole number from 1. */
 export const isGrade = (g: unknown): g is Grade => typeof g === 'number' && Number.isInteger(g) && g >= 1;
 
-/** A fail curve in whole percent: `min(cap, base + perGrade × g)` (`failChance`). */
-export interface FailCurve {
-  readonly base: number;
-  readonly perGrade: number;
-  readonly cap: number;
+/** How hard the forge's hammer strikes are to time (docs/plans/item-grades.md, "Hammer strikes"): a window of `window × shrink ^ (g - 1)` ms (`strikeWindow`). */
+export interface StrikeTuning {
+  /** The whole window (early and late halves together) at Grade 1, in ms (above 0, at most `MAX_STRIKE_WINDOW`). */
+  readonly window: number;
+  /** What each Grade multiplies the window by (above 0, at most 1). */
+  readonly shrink: number;
 }
+
+/** The widest strike window Tuning Data may ask for, in ms: a wider one would open before the forge's quickest ring shows (`STRIKES`, `src/play/forgeShow.ts`). */
+export const MAX_STRIKE_WINDOW = 400;
 
 /**
  * How a drop's Grade rolls (docs/plans/item-grades.md, "Drops"): the base Grade of its tier plus a bonus drawn by the tier's weights. Each table is per
@@ -58,15 +63,10 @@ export interface GradeTuning {
   /** How many Grades higher a Boss's carried Relic drops than its tier's `carried` (whole, >= 0, no cap). */
   readonly bossCarriedStep: number;
   /**
-   * The chance, in whole percent, that combining two Items of the same name fails and loses both (`combineItems`, `src/sim/inventory.ts`), by the
-   * resulting Grade: `failBase`, `failPerGrade` and `failCap` in the file (each absent: 0, 0 and 100; never failing).
+   * How hard the forge's hammer strikes are to time (`strikeWindow`): by the resulting Grade when combining two Items of the same name, by the
+   * Weapon's Grade when enchanting one. A strike missed loses both (`combineItems`, `src/sim/inventory.ts`).
    */
-  readonly combineFail: FailCurve;
-  /**
-   * The chance, in whole percent, that enchanting a Weapon with a Relic fails and loses both (docs/plans/delver.md, "Enchanting Weapons"), by the
-   * Weapon's Grade: `enchantFailBase`, `enchantFailPerGrade` and `enchantFailCap` in the file (each absent: 0, 0 and 100; never failing).
-   */
-  readonly enchantFail: FailCurve;
+  readonly strike: StrikeTuning;
   /**
    * Per tier (`delver.tiers` of them, the last row reused past them): the chance, in whole percent (0 to 100), that a dropped Weapon comes enchanted with one
    * Relic (`pickItemAt`); a Boss's or a Treasure pedestal's Weapon has twice the chance (at most 100). Absent in the file: none, never.
@@ -108,27 +108,23 @@ function bonusRow(raw: unknown, where: string): number[] {
   return weights;
 }
 
-/**
- * The fail curve at `where` from `r`'s keys `base`, `perGrade` and `cap` (whole percent; absent: 0, 0 and 100), or from `r[own]` when it is one already
- * (a parsed `GradeTuning`'s, so the parser accepts its own output).
- */
-function failCurve(r: Record<string, unknown>, own: string, keys: { base: string; perGrade: string; cap: string }, where: string): FailCurve {
-  const parsed = r[own];
-  if (typeof parsed === 'object' && parsed !== null) return failCurve(record(parsed, `${where}.${own}`), '', { base: 'base', perGrade: 'perGrade', cap: 'cap' }, `${where}.${own}`);
-  return {
-    base: percent(r[keys.base] ?? 0, `${where}.${keys.base}`),
-    perGrade: percent(r[keys.perGrade] ?? 0, `${where}.${keys.perGrade}`),
-    cap: percent(r[keys.cap] ?? 100, `${where}.${keys.cap}`),
-  };
+/** The hammer strikes' tuning at `where`. */
+function parseStrike(raw: unknown, where: string): StrikeTuning {
+  const r = record(raw, where);
+  const { window, shrink } = r;
+  if (typeof window !== 'number' || !(window > 0 && window <= MAX_STRIKE_WINDOW)) throw new TuningDataError(`${where}.window must be a number of ms above 0, at most ${MAX_STRIKE_WINDOW}, got ${JSON.stringify(window)}`);
+  if (typeof shrink !== 'number' || !(shrink > 0 && shrink <= 1)) throw new TuningDataError(`${where}.shrink must be a number above 0, at most 1, got ${JSON.stringify(shrink)}`);
+  return { window, shrink };
 }
 
 /** Keys of the Grade tuning that Stage 2 of docs/plans/item-grades.md replaced, and what replaced each. */
 const RETIRED: Readonly<Record<string, string>> = {
   multipliers: 'effectStep',
   weaponDamage: 'damageStep',
-  combineFail: 'failBase, failPerGrade and failCap',
-  enchantFail: 'enchantFailBase, enchantFailPerGrade and enchantFailCap',
 };
+
+/** Keys of the Grade tuning that the hammer strikes replaced (docs/plans/item-grades.md, "Hammer strikes"): a combine no longer rolls to fail. */
+const RETIRED_FAILS = ['combineFail', 'enchantFail', 'failBase', 'failPerGrade', 'failCap', 'enchantFailBase', 'enchantFailPerGrade', 'enchantFailCap'] as const;
 
 /** Keys of the Grade tuning that Stage 4 of docs/plans/item-grades.md replaced, and what replaced each. */
 const RETIRED_DROPS: Readonly<Record<string, string>> = {
@@ -151,8 +147,10 @@ function parseDrop(raw: unknown, where: string): DropTuning {
 export function parseGrade(raw: unknown, where: string): GradeTuning {
   const r = record(raw, where);
   for (const [key, now] of Object.entries(RETIRED)) {
-    // A parsed fail curve (an object) under `combineFail` or `enchantFail` is this parser's own output, not the retired percentage.
-    if (r[key] !== undefined && !(typeof r[key] === 'object' && r[key] !== null && !Array.isArray(r[key]))) throw new TuningDataError(`${where}.${key} is retired: Grades are unbounded, use ${now} (docs/plans/item-grades.md, Stage 2)`);
+    if (r[key] !== undefined) throw new TuningDataError(`${where}.${key} is retired: Grades are unbounded, use ${now} (docs/plans/item-grades.md, Stage 2)`);
+  }
+  for (const key of RETIRED_FAILS) {
+    if (r[key] !== undefined) throw new TuningDataError(`${where}.${key} is retired: a combine is won by timing, not rolled, use strike (docs/plans/item-grades.md, "Hammer strikes")`);
   }
   for (const [key, now] of Object.entries(RETIRED_DROPS)) {
     if (r[key] !== undefined) throw new TuningDataError(`${where}.${key} is retired: a drop rolls a base Grade by tier plus a bonus, use ${now} (docs/plans/item-grades.md, Stage 4, "Drops")`);
@@ -166,8 +164,7 @@ export function parseGrade(raw: unknown, where: string): GradeTuning {
     pedestalMinBonus: step(r.pedestalMinBonus, `${where}.pedestalMinBonus`),
     carried: array(r.carried, `${where}.carried`).map((c, i) => gradeAt(c, `${where}.carried[${i}]`)),
     bossCarriedStep: step(r.bossCarriedStep, `${where}.bossCarriedStep`),
-    combineFail: failCurve(r, 'combineFail', { base: 'failBase', perGrade: 'failPerGrade', cap: 'failCap' }, where),
-    enchantFail: failCurve(r, 'enchantFail', { base: 'enchantFailBase', perGrade: 'enchantFailPerGrade', cap: 'enchantFailCap' }, where),
+    strike: parseStrike(r.strike, `${where}.strike`),
     enchanted: r.enchanted === undefined ? [] : array(r.enchanted, `${where}.enchanted`).map((c, i) => percent(c, `${where}.enchanted[${i}]`)),
   };
 }
@@ -178,8 +175,8 @@ export const effectMultiplier = (grade: Pick<GradeTuning, 'effectStep'>, g: Grad
 /** What a Weapon (or Throwable) of Grade `g` multiplies its own Hit's damage by: `1 + damageStep × (g - 1)`, exactly 1 at Grade 1. */
 export const damageMultiplier = (grade: Pick<GradeTuning, 'damageStep'>, g: Grade): number => 1 + grade.damageStep * (g - 1);
 
-/** A fail curve's chance, in whole percent, at Grade `g`: `min(cap, base + perGrade × g)`. */
-export const failChance = (curve: FailCurve, g: Grade): number => Math.min(curve.cap, curve.base + curve.perGrade * g);
+/** The whole window of a hammer strike at Grade `g`, in whole ms: `window × shrink ^ (g - 1)`, with no lower limit but 1. */
+export const strikeWindow = (strike: StrikeTuning, g: Grade): number => Math.max(1, Math.round(strike.window * strike.shrink ** (g - 1)));
 
 /** How many Relics a Weapon of Grade `g` may hold as enchantments: one per Grade, with no cap. */
 export const enchantCap = (g: Grade): number => g;

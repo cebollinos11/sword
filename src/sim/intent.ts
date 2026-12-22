@@ -133,11 +133,11 @@ export interface Intent {
    * Combine the two Items of the same name in these slots, at any Grades, into one at the higher Grade + 1 (absent = nothing; docs/plans/item-grades.md):
    * a Weapon, Relic or Throwable, not both Weapon slots, and a Weapon slot's only while the other Weapon slot holds a Weapon (a failure that loses the
    * Weapon in hand wields that one). Acted on in a Run while Exploring, after `wield` and `place` and before `buy`, by a Player's Fighter that may change
-   * its inventory (`canChangeInventory`); it fails, losing both, by `dungeon.loot.grade.combineFail` at the Grade made (`combineFailChance`,
-   * `combineRefusal`, `combineItems`). A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting Weapons";
-   * `isEnchant`), up to `enchantCap` of its Grade, failing by `enchantFail` at the Weapon's Grade, the Weapon from a Weapon slot on the same terms; or,
-   * when the Weapon holds a Relic of that name, raise it in its socket (`raisedSocket`), failing by `combineFail` and losing the whole Weapon. Two
-   * enchanted Weapons' Relics that do not fit overflow to the bag, then the floor (docs/plans/item-grades.md, Stage 3).
+   * its inventory (`canChangeInventory`, `combineRefusal`, `combineItems`); it loses both when the Player `missed` a hammer strike in the forge
+   * (docs/plans/item-grades.md, "Hammer strikes"). A Weapon and a Relic instead enchant the Weapon with the Relic (docs/plans/delver.md, "Enchanting
+   * Weapons"; `isEnchant`), up to `enchantCap` of its Grade, the Weapon from a Weapon slot on the same terms; or, when the Weapon holds a Relic of
+   * that name, raise it in its socket (`raisedSocket`), a miss losing the whole Weapon. Two enchanted Weapons' Relics that do not fit overflow to the
+   * bag, then the floor (docs/plans/item-grades.md, Stage 3).
    */
   readonly combine?: InventoryCombine;
   /**
@@ -178,6 +178,8 @@ export interface InventoryPlace {
 export interface InventoryCombine {
   readonly a: InventoryRef;
   readonly b: InventoryRef;
+  /** The Player missed a hammer strike (judged on its own screen, `ForgeShow`): what was staked is lost. Absent: every strike landed. */
+  readonly missed?: boolean;
 }
 
 export const IDLE_INTENT: Intent = Object.freeze({

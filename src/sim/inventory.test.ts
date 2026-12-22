@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { combinedGrade, enchantCap, failChance, loadTuningData } from '../tuning';
+import { combinedGrade, enchantCap, loadTuningData, strikeWindow } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, bagOnly, combineFailChance, combineItems, combineRefusal, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
+import { addItem, bagOnly, combineItems, combineWindow, combineRefusal, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
 import type { InventoryCombine, InventoryPlace } from './intent';
 
 const tuning = loadTuningData();
@@ -279,30 +279,27 @@ describe('combining two identical Items', () => {
     expect(combineItems(spears, { a: bag(0), b: { kind: 'throwable', slot: 0 } }, false, kindOf, sizes).inventory.throwable).toEqual({ name: 'Throwing Spear', grade: 5 });
   });
 
-  it('fails by the combine curve at the Grade made and the enchant curve at the Weapon\'s Grade, each capped', () => {
-    const curve = { base: 5, perGrade: 4, cap: 75 };
-    expect([1, 2, 5, 10, 15, 17, 18, 19, 100].map((g) => failChance(curve, g))).toEqual([9, 13, 25, 45, 65, 73, 75, 75, 75]);
-    expect([1, 2, 3, 18, 50].map((g) => failChance(tuning.dungeon.loot.grade.enchantFail, g))).toEqual([10, 14, 18, 75, 75]);
-    const chance = (bagItems: Item[], c: InventoryCombine) => combineFailChance({ ...inv, bag: bagItems }, c, tuning);
-    // Combining a Grade 5 and a Grade 1 makes Grade 6: 5 + 4 × 6.
-    expect(chance([{ name: 'Whetstone', grade: 5 }, gradeOneItem('Whetstone')], { a: bag(0), b: bag(1) })).toBe(29);
-    expect(chance([gradeOneItem('Whetstone'), gradeOneItem('Whetstone')], { a: bag(0), b: bag(1) })).toBe(13);
-    expect(chance([{ name: 'Whetstone', grade: 30 }, gradeOneItem('Whetstone')], { a: bag(0), b: bag(1) })).toBe(75);
-    // Enchanting a Grade 1 Weapon: 6 + 4 × 1 = 10, as the flat 10% before.
-    expect(chance([gradeOneItem('Halberd'), { name: 'Whetstone', grade: 9 }], { a: bag(1), b: bag(0) })).toBe(10);
-    expect(chance([{ name: 'Halberd', grade: 4 }, gradeOneItem('Whetstone')], { a: bag(0), b: bag(1) })).toBe(22);
-    expect(chance([], { a: bag(0), b: bag(1) })).toBe(0);
+  it('times the strikes by the Grade made, or the Weapon\'s Grade for an enchant, tighter each Grade with no lower limit', () => {
+    const strike = { window: 300, shrink: 0.91 };
+    expect([1, 2, 5, 10, 18, 30, 999].map((g) => strikeWindow(strike, g))).toEqual([300, 273, 206, 128, 60, 19, 1]);
+    const at = (g: number) => strikeWindow(tuning.dungeon.loot.grade.strike, g);
+    const window = (bagItems: Item[], c: InventoryCombine) => combineWindow({ ...inv, bag: bagItems }, c, tuning);
+    expect(window([{ name: 'Whetstone', grade: 5 }, gradeOneItem('Whetstone')], { a: bag(0), b: bag(1) })).toBe(at(6));
+    expect(window([gradeOneItem('Whetstone'), gradeOneItem('Whetstone')], { a: bag(0), b: bag(1) })).toBe(at(2));
+    expect(window([gradeOneItem('Halberd'), { name: 'Whetstone', grade: 9 }], { a: bag(1), b: bag(0) })).toBe(at(1));
+    expect(window([{ name: 'Halberd', grade: 4 }, gradeOneItem('Whetstone')], { a: bag(0), b: bag(1) })).toBe(at(4));
+    expect(window([], { a: bag(0), b: bag(1) })).toBe(0);
   });
 
   it('useCombine: an equipped Relic made Grade 3 moves the Mods; a busy Fighter is refused', () => {
     const f = holdInventory(createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!, { ...startingInventory('Arming Sword'), relics: [rare('Vital Charm')], bag: [rare('Vital Charm')] }, tuning);
     const c: InventoryCombine = { a: bag(0), b: { kind: 'relic', slot: 0 } };
-    const used = useCombine(f, c, tuning, false);
+    const used = useCombine(f, c, tuning);
     expect(used.combined).toEqual({ item: rare('Vital Charm'), result: legendary('Vital Charm') });
     expect(used.fighter.maxHp).toBeCloseTo(tuning.fighter.maxHp * 1.4, 9);
     const busy = { ...f, action: { kind: 'Kick' } } as unknown as typeof f;
-    expect(useCombine(busy, c, tuning, false)).toEqual({ fighter: busy, combined: null });
-    expect(useCombine(f, undefined, tuning, false).combined).toBeNull();
+    expect(useCombine(busy, c, tuning)).toEqual({ fighter: busy, combined: null });
+    expect(useCombine(f, undefined, tuning).combined).toBeNull();
   });
 });
 
@@ -348,10 +345,10 @@ describe('combining an equipped Weapon (docs/plans/delver.md, "Combining equippe
 
   it('useCombine: a failure on the wielded Weapon puts the other in the Fighter\'s hand', () => {
     const fighter = holdInventory(f(), both, tuning);
-    const used = useCombine(fighter, { a: bag(0), b: main }, tuning, true);
+    const used = useCombine(fighter, { a: bag(0), b: main, missed: true }, tuning);
     expect(used.combined?.result).toBeNull();
     expect(used.fighter.weapon).toBe('Halberd');
-    expect(useCombine(fighter, { a: bag(0), b: main }, tuning, false).fighter.weapon).toBe('Arming Sword');
+    expect(useCombine(fighter, { a: bag(0), b: main }, tuning).fighter.weapon).toBe('Arming Sword');
   });
 });
 
@@ -437,7 +434,7 @@ describe('enchanting a Weapon with a Relic', () => {
 
   it('useCombine reports the Relic put in', () => {
     const start = holdInventory(f(), { ...startingInventory('Arming Sword'), bag: [gradeOneItem('Halberd'), gradeOneItem('Whetstone')] }, tuning);
-    const used = useCombine(start, { a: bag(0), b: bag(1) }, tuning, false);
+    const used = useCombine(start, { a: bag(0), b: bag(1) }, tuning);
     expect(used.combined).toEqual({ item: gradeOneItem('Halberd'), result: enchanted('Halberd', 1, gradeOneItem('Whetstone')), enchant: gradeOneItem('Whetstone') });
   });
 });
@@ -464,8 +461,8 @@ describe('Relic sockets (docs/plans/item-grades.md, "Weapon Relic sockets", Stag
     expect(made.enchant).toEqual({ name: 'Whetstone', grade: 3 });
     expect(made.inventory.bag).toEqual([w('Halberd', 2, ['Whetstone', 4], ['Iron Plate', 1]), null, gradeOneItem('Vital Charm')]);
     // The combine curve at the Grade raised to (4): 5 + 4 × 4; an enchant of a new name keeps the enchant curve at the Weapon's Grade.
-    expect(combineFailChance(inv, { a: bag(1), b: bag(0) }, tuning)).toBe(failChance(tuning.dungeon.loot.grade.combineFail, 4));
-    expect(combineFailChance({ ...inv, bag: [w('Halberd', 2, ['Iron Plate', 1]), gradeOneItem('Whetstone')] }, { a: bag(0), b: bag(1) }, tuning)).toBe(failChance(tuning.dungeon.loot.grade.enchantFail, 2));
+    expect(combineWindow(inv, { a: bag(1), b: bag(0) }, tuning)).toBe(strikeWindow(tuning.dungeon.loot.grade.strike, 4));
+    expect(combineWindow({ ...inv, bag: [w('Halberd', 2, ['Iron Plate', 1]), gradeOneItem('Whetstone')] }, { a: bag(0), b: bag(1) }, tuning)).toBe(strikeWindow(tuning.dungeon.loot.grade.strike, 2));
   });
 
   it('raises the lowest-Grade socket of a name held twice or more (the first on a tie)', () => {
@@ -523,7 +520,7 @@ describe('Relic sockets (docs/plans/item-grades.md, "Weapon Relic sockets", Stag
   it('useCombine reports a raise\'s socket', () => {
     const f = createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
     const start = holdInventory(f, { ...startingInventory('Arming Sword'), bag: [w('Halberd', 1, ['Whetstone', 1]), gradeOneItem('Whetstone')] }, tuning);
-    expect(useCombine(start, { a: bag(0), b: bag(1) }, tuning, false).combined).toEqual({ item: w('Halberd', 1, ['Whetstone', 1]), result: w('Halberd', 1, ['Whetstone', 2]), enchant: gradeOneItem('Whetstone'), socket: 0 });
+    expect(useCombine(start, { a: bag(0), b: bag(1) }, tuning).combined).toEqual({ item: w('Halberd', 1, ['Whetstone', 1]), result: w('Halberd', 1, ['Whetstone', 2]), enchant: gradeOneItem('Whetstone'), socket: 0 });
   });
 });
 

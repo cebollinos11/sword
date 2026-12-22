@@ -576,40 +576,33 @@ describe('the Inventory of a Delver Run', { timeout: 60_000 }, () => {
     expect(r.duel.fighters[0]!.inventory!.relics.map((r) => r!.name)).toEqual([relics[0], relics[1]]);
   });
 
-  it('combines two Relics of one name a Grade higher, or loses both by combineFail, rolled the same on every peer', () => {
+  it('combines two Relics of one name a Grade higher, or loses both when a hammer strike was missed, with no roll', () => {
     const twins = put(delver({ relics: ['Whetstone', 'Whetstone'] }), 0, off.x, off.z);
     const combine = { combine: { a: { kind: 'relic' as const, slot: 0 }, b: { kind: 'relic' as const, slot: 1 } } };
-    const withFail = (fail: number): TuningData => ({ ...tuning, dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, grade: { ...tuning.dungeon.loot.grade, combineFail: { base: fail, perGrade: 0, cap: 100 } } } } });
-    const step = (t: TuningData) => stepMatch(twins, twins.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && combine) })), t);
-    const made = step(withFail(0));
+    const step = (missed: boolean) => stepMatch(twins, twins.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && { combine: { ...combine.combine, ...(missed && { missed }) } }) })), tuning);
+    const made = step(false);
     expect(made.duel.fighters[0]!.inventory!.relics).toEqual([{ name: 'Whetstone', grade: 2 }]);
     expect(made.events).toContainEqual({ type: 'ItemCombined', fighter: 0, item: gradeOneItem('Whetstone'), result: { name: 'Whetstone', grade: 2 }, at: { x: off.x, y: 0, z: off.z } });
-    const lost = step(withFail(100));
+    const lost = step(true);
     expect(lost.duel.fighters[0]!.inventory!.relics).toEqual([]);
     expect(lost.events).toContainEqual(expect.objectContaining({ type: 'ItemCombined', fighter: 0, result: null }));
-    // The roll is a pure pick: the same Tick gives the same outcome twice.
-    expect(hashValue(step(tuning))).toBe(hashValue(step(tuning)));
     // Refused while Descending, as every inventory change is.
     const d: MatchState = { ...twins, delver: { ...twins.delver!, phase: 'Descending' }, nextDuelTick: twins.tick + 50 };
     expect(tick(d, { 0: combine }).duel.fighters[0]!.inventory!.relics).toHaveLength(2);
   });
 
   describe('sockets (docs/plans/item-grades.md, Stage 3)', () => {
-    const withCurves = (combineFail: number, enchantFail: number): TuningData => ({
-      ...tuning,
-      dungeon: { ...tuning.dungeon, loot: { ...tuning.dungeon.loot, grade: { ...tuning.dungeon.loot.grade, combineFail: { base: combineFail, perGrade: 0, cap: 100 }, enchantFail: { base: enchantFail, perGrade: 0, cap: 100 } } } },
-    });
     const holding = (inv: Inventory): MatchState => put(withFighters(m, (f, k) => (k === 0 ? holdInventory(f, inv, tuning) : f)), 0, off.x, off.z);
-    const step = (s: MatchState, combine: Intent['combine'], t: TuningData) => stepMatch(s, s.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && { combine }) })), t);
+    const step = (s: MatchState, combine: Intent['combine']) => stepMatch(s, s.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && { combine }) })), tuning);
     const w = (name: string, grade: number, ...enchants: [string, number][]) => ({ name, grade, enchants: enchants.map(([n, g]) => ({ name: n, grade: g })) });
 
-    it('raises a Relic in the wielded Weapon\'s socket by combineFail, and a fail loses the whole Weapon, wielding the other', () => {
+    it('raises a Relic in the wielded Weapon\'s socket, and a missed strike loses the whole Weapon, wielding the other', () => {
       const s = holding({ ...startingInventory('Halberd'), weapons: [w('Halberd', 1, ['Whetstone', 1]), gradeOneItem('Arming Sword')], relics: [gradeOneItem('Whetstone')] });
       const combine = { a: { kind: 'relic' as const, slot: 0 }, b: { kind: 'weapon' as const, slot: 0 } };
-      const made = step(s, combine, withCurves(0, 100));
+      const made = step(s, combine);
       expect(made.duel.fighters[0]!.inventory!.weapons[0]).toEqual(w('Halberd', 1, ['Whetstone', 2]));
       expect(made.events).toContainEqual(expect.objectContaining({ type: 'ItemCombined', socket: 0, result: w('Halberd', 1, ['Whetstone', 2]) }));
-      const lost = step(s, combine, withCurves(100, 0));
+      const lost = step(s, { ...combine, missed: true });
       const f = lost.duel.fighters[0]!;
       expect(f.inventory!.weapons).toEqual([null, gradeOneItem('Arming Sword')]);
       expect(f.inventory!.relics).toEqual([]);
@@ -623,7 +616,7 @@ describe('the Inventory of a Delver Run', { timeout: 60_000 }, () => {
       const s = holding(inv);
       const combine = { a: { kind: 'bag' as const, slot: 0 }, b: { kind: 'weapon' as const, slot: 0 } };
       const lying = s.delver!.pickups.length;
-      const made = step(s, combine, withCurves(0, 0));
+      const made = step(s, combine);
       const held = made.duel.fighters[0]!.inventory!;
       // The main Weapon (the equipped one) keeps its Relics first, then the fodder's highest Grade; the next goes to the bag, the last to the floor.
       expect(held.weapons[0]).toEqual(w('Halberd', 4, ['Whetstone', 1], ['Iron Plate', 1], ['Vital Charm', 1], ['Iron Plate', 3]));
@@ -634,12 +627,12 @@ describe('the Inventory of a Delver Run', { timeout: 60_000 }, () => {
       expect(made.delver!.pickups).toHaveLength(lying + 1);
       expect(made.delver!.pickups[lying]).toMatchObject({ id: lying, kind: 'relic', item: gradeOneItem('Whetstone'), owner: null, taken: false });
       // A fail loses both Weapons and all their Relics, and lays nothing down.
-      const lost = step(s, combine, withCurves(100, 0));
+      const lost = step(s, { ...combine, missed: true });
       expect(lost.duel.fighters[0]!.inventory!.weapons).toEqual([null, gradeOneItem('Arming Sword')]);
       expect(lost.delver!.pickups).toHaveLength(lying);
       // Deterministic, and the overflow draws nothing: the Simulation's RNG ends as an idle Tick's does.
-      expect(hashValue(step(s, combine, tuning))).toBe(hashValue(step(s, combine, tuning)));
-      expect(made.duel.rng).toEqual(step(s, undefined, tuning).duel.rng);
+      expect(hashValue(step(s, combine))).toBe(hashValue(step(s, combine)));
+      expect(made.duel.rng).toEqual(step(s, undefined).duel.rng);
     });
   });
 

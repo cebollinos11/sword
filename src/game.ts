@@ -163,9 +163,10 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const d = next.driver;
     // Fresh random Bodies for the AIs.
     renderer.recast();
+    // (Closed first: a forge cut short gives the Controller its combine, which this Match must not see.)
+    inventoryScreen.open = false;
     local.releaseAll();
     finalBlow.stop();
-    inventoryScreen.open = false;
     hud.show();
     const start = d.state;
     // An online Match has no state until the peers connect; its first state then sounds.
@@ -219,10 +220,11 @@ export function startGame(container: HTMLElement, given: TuningData): void {
 
   function openPause(): void {
     if (!match() || menu.paused) return;
+    local.releaseAll();
+    // (After the keys: a forge cut short gives the Controller its missed combine, which must still be sent.)
     inventoryScreen.open = false;
     hud.setMapOpen(false);
     input.enabled = false;
-    local.releaseAll();
     if (document.pointerLockElement) document.exitPointerLock();
     menu.showPause(flow.lobby, flow.invite);
   }

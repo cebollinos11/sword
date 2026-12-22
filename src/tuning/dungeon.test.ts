@@ -25,26 +25,22 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     expect(() => with_({ damageStep: '0.15' })).toThrow(/damageStep/);
     expect(() => with_({ multipliers: [1, 1.5, 2] })).toThrow(/multipliers is retired: .*effectStep/);
     expect(() => with_({ weaponDamage: [1, 1.15, 1.3] })).toThrow(/weaponDamage is retired: .*damageStep/);
-    expect(() => with_({ combineFail: 10 })).toThrow(/combineFail is retired: .*failBase/);
-    expect(() => with_({ enchantFail: 10 })).toThrow(/enchantFail is retired: .*enchantFailBase/);
+    expect(() => with_({ combineFail: 10 })).toThrow(/combineFail is retired: .*strike/);
+    expect(() => with_({ enchantFail: 10 })).toThrow(/enchantFail is retired: .*strike/);
   });
 
-  it('parses the fail curves, and refuses a value that is no whole percentage', () => {
+  it('parses the hammer strikes, and refuses a bad window or shrink or a retired fail curve', () => {
     const g = tuning.dungeon.loot.grade;
-    expect(g.combineFail).toEqual({ base: 5, perGrade: 4, cap: 75 });
-    expect(g.enchantFail).toEqual({ base: 6, perGrade: 4, cap: 75 });
+    expect(g.strike).toEqual({ window: 300, shrink: 0.91 });
     const with_ = (patch: object) => {
       const d = raw() as unknown as { loot: Record<string, unknown> };
-      const { combineFail: _c, enchantFail: _e, ...rest } = g;
-      return parse({ ...d, loot: { ...d.loot, grade: { ...rest, failBase: 5, failPerGrade: 4, failCap: 75, ...patch } } }).loot.grade;
+      return parse({ ...d, loot: { ...d.loot, grade: { ...g, ...patch } } }).loot.grade;
     };
-    // Absent: never failing.
-    expect(with_({ failBase: undefined, failPerGrade: undefined, failCap: undefined })).toMatchObject({ combineFail: { base: 0, perGrade: 0, cap: 100 }, enchantFail: { base: 0, perGrade: 0, cap: 100 } });
-    expect(() => with_({ failBase: 101 })).toThrow(/failBase must be at most 100/);
-    expect(() => with_({ failPerGrade: 2.5 })).toThrow(/failPerGrade must be a whole number/);
-    expect(() => with_({ failCap: -1 })).toThrow(/failCap must be a whole number, 0 or more/);
-    expect(() => with_({ enchantFailCap: 120 })).toThrow(/enchantFailCap must be at most 100/);
-    expect(() => with_({ enchantFailBase: 0.5 })).toThrow(/enchantFailBase must be a whole number/);
+    expect(with_({ strike: { window: 400, shrink: 1 } }).strike).toEqual({ window: 400, shrink: 1 });
+    expect(() => with_({ strike: undefined })).toThrow(/strike/);
+    for (const window of [0, -1, 401, '300', undefined]) expect(() => with_({ strike: { window, shrink: 1 } }), String(window)).toThrow(/strike\.window must be/);
+    for (const shrink of [0, 1.1, '1', undefined]) expect(() => with_({ strike: { window: 300, shrink } }), String(shrink)).toThrow(/strike\.shrink must be/);
+    for (const key of ['failBase', 'failPerGrade', 'failCap', 'enchantFailBase', 'enchantFailPerGrade', 'enchantFailCap']) expect(() => with_({ [key]: 5 }), key).toThrow(/is retired: .*strike/);
   });
 
   it('parses grade.drop, the steps, the minimum bonuses and carried, and refuses each bad one', () => {
@@ -98,7 +94,7 @@ describe('Dungeon Tuning Data (data/dungeon.json)', () => {
     const { restRevive: _, ...old } = raw() as Record<string, unknown>;
     expect(parse(old).restRevive).toBe(0.25);
     expect(d.inventory).toEqual({ weapons: 2, relics: 3, belt: 3, bag: 8 });
-    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, drop: { base: [1, 1, 1], perTierPast: 1, bonus: [[80, 18, 2], [60, 32, 8], [40, 45, 15]] }, eliteTierStep: 1, bossMinBonus: 1, pedestalMinBonus: 1, carried: [1, 2, 3], bossCarriedStep: 1, combineFail: { base: 5, perGrade: 4, cap: 75 }, enchantFail: { base: 6, perGrade: 4, cap: 75 }, enchanted: [0, 5, 12] } });
+    expect(d.loot).toEqual({ weights: { Relic: 4, Weapon: 1.5, Consumable: 2, Throwable: 0.5 }, drops: { Fight: 1, Elite: 1, Boss: 2 }, pedestals: 3, grade: { effectStep: 0.5, damageStep: 0.15, drop: { base: [1, 1, 1], perTierPast: 1, bonus: [[80, 18, 2], [60, 32, 8], [40, 45, 15]] }, eliteTierStep: 1, bossMinBonus: 1, pedestalMinBonus: 1, carried: [1, 2, 3], bossCarriedStep: 1, strike: { window: 300, shrink: 0.91 }, enchanted: [0, 5, 12] } });
     // Parsing its own output gives it back (the Editor reparses loaded Tuning Data).
     expect(parse(d)).toEqual(d);
     // The retired Hall graph's keys are gone.

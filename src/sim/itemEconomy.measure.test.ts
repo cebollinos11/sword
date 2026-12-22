@@ -1,5 +1,5 @@
 import { it } from 'vitest';
-import { combinedGrade, destroyXp, effectMultiplier, enchantCap, failChance, loadTuningData, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, type Grade, type RelicEffect, type TuningData } from '../tuning';
+import { combinedGrade, destroyXp, effectMultiplier, enchantCap, loadTuningData, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, strikeWindow, type Grade, type RelicEffect, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
 import { floorDuel } from './delverRun';
 import { cageDrops } from './delverPrisoner';
@@ -105,6 +105,20 @@ interface Stats {
 const noStats = (): Stats => ({ combines: 0, fails: 0, lost: 0, raises: 0, raiseFails: 0, enchants: 0, enchantFails: 0, merges: 0, mergeFails: 0, weaponsLost: 0, blownUp: 0 });
 
 /** One model player's holdings. */
+/**
+ * The chance, in whole percent, that a Player misses one of the forge's three hammer strikes at Grade `g`, its presses off by a normal error of `sd` ms
+ * (a guess at a Player's hand, not measured): nobody plays the forge here, so the economy needs a model of it.
+ */
+type Misses = (g: Grade) => number;
+const missesOf = (sd: number): Misses => (g) => {
+  const x = strikeWindow(grade.strike, g) / 2 / sd;
+  // P(|error| <= x sd): the normal density summed over 200 slices.
+  let p = 0;
+  for (let i = 0; i < 200; i++) p += Math.exp(-((((i + 0.5) * x) / 200) ** 2) / 2);
+  return Math.round(100 * (1 - ((p * x) / 200 * Math.sqrt(2 / Math.PI)) ** 3));
+};
+const STEADY = 40;
+
 class Player {
   weapons: Item[];
   wielded = 0;
@@ -115,7 +129,7 @@ class Player {
     start: string,
     private readonly risk: number,
     private readonly roll: () => number,
-    private readonly curves: Pick<typeof grade, 'combineFail' | 'enchantFail'> = grade,
+    private readonly misses: Misses = missesOf(STEADY),
   ) {
     this.weapons = [{ name: start, grade: 1 }];
   }
@@ -145,7 +159,7 @@ class Player {
     if (k < 0) return [...list, item];
     const g = combinedGrade(list[k]!.grade, item.grade);
     this.s.combines++;
-    if (this.attempt(failChance(this.curves.combineFail, g))) return list.map((x, i) => (i === k ? { ...x, grade: g } : x));
+    if (this.attempt(this.misses(g))) return list.map((x, i) => (i === k ? { ...x, grade: g } : x));
     this.s.fails++;
     this.s.lost += 2;
     return list.filter((_, i) => i !== k);
@@ -177,7 +191,7 @@ class Player {
     const held = this.weapons[k]!;
     const staked = (held.enchants?.length ?? 0) + (item.enchants?.length ?? 0) > 0;
     const g = combinedGrade(held.grade, item.grade);
-    const chance = failChance(this.curves.combineFail, g);
+    const chance = this.misses(g);
     if ((staked && chance > this.risk) || (k === this.wielded && !this.spare())) {
       this.weapons.push(item); // kept beside it, uncombined
       return;
@@ -214,7 +228,7 @@ class Player {
         let s = -1;
         enchants.forEach((e, i) => { if (e.name === r.name && (s < 0 || e.grade < enchants[s]!.grade)) s = i; });
         const g = combinedGrade(enchants[s]!.grade, r.grade);
-        const chance = failChance(this.curves.combineFail, g);
+        const chance = this.misses(g);
         if (chance <= this.risk) {
           this.s.combines++;
           this.s.raises++;
@@ -230,7 +244,7 @@ class Player {
       }
       // A free socket: set the highest-Grade loose Relic whose name is not set yet (equipped or not: set, it still counts while wielded).
       const free = enchantCap(w.grade) - enchants.length;
-      const chance = failChance(this.curves.enchantFail, w.grade);
+      const chance = this.misses(w.grade);
       const loose = this.relics.filter((r) => !enchants.some((e) => e.name === r.name)).sort((a, b) => b.grade - a.grade);
       if (free > 0 && loose.length > 0 && chance <= this.risk) {
         const r = loose[0]!;
@@ -319,14 +333,14 @@ interface Tally {
   relicGrades: Record<string, number>;
 }
 
-function simulate(shapes: FloorShape[][], players: number, risk: number, curves: Pick<typeof grade, 'combineFail' | 'enchantFail'> = grade): Tally {
+function simulate(shapes: FloorShape[][], players: number, risk: number, misses: Misses = missesOf(STEADY)): Tally {
   const config = configOf(players);
   const tally: Tally = { perTier: [[], [], []], stats: noStats(), items: {}, runs: RUNS, binds: {}, relicGrades: {} };
   for (let run = 0; run < RUNS; run++) {
     const seed = (Math.imul(run + 1, 2654435761) ^ 0x5bd1e995) >>> 0;
     const roll = rngOf(seed ^ 0x9e3779b9);
     const shape = shapes[run % shapes.length]!;
-    const party = Array.from({ length: players }, (_, i) => new Player(WEAPONS[(seed >>> (i * 4)) % WEAPONS.length]!, risk, roll, curves));
+    const party = Array.from({ length: players }, (_, i) => new Player(WEAPONS[(seed >>> (i * 4)) % WEAPONS.length]!, risk, roll, misses));
     let freed = false;
     let turn = 0;
     for (let f = 1; f <= FLOORS; f++) {
@@ -432,16 +446,16 @@ it.skipIf(!process.env.MEASURE_ECONOMY)('measure the item economy of a Run', { t
       jump.push(`| ${players} | ${label} | ${mean(end.map((x) => x.bestWeapon)).toFixed(2)} | ${mean(end.map((x) => x.bestRelic)).toFixed(2)} | ${quant(end.map((x) => x.damage), 0.5).toFixed(2)} |`);
     }
   out.push('\nRun end at risk ≤ 25%, with and without the jump past the tier table:\n' + jump.join('\n'));
-  // The enchant fail curve, for the recommendations: as shipped, rising half as fast, and the flat 10% of before Stage 2.
-  const enchantRows = ['| Players | enchant fail (base/perGrade/cap) | sockets used | best Weapon (mean) | damage × (median) | heavy × (median) | enchanted Weapons lost | Players losing one |', '|---|---|---|---|---|---|---|---|'];
+  // How steady the Player's hand is: the error of its presses, in ms.
+  const enchantRows = ['| Players | press error (sd, ms) | sockets used | best Weapon (mean) | damage × (median) | heavy × (median) | enchanted Weapons lost | Players losing one |', '|---|---|---|---|---|---|---|---|'];
   for (const players of [1, 4])
-    for (const enchantFail of [grade.enchantFail, { base: 6, perGrade: 2, cap: 75 }, { base: 10, perGrade: 0, cap: 10 }]) {
-      const t = simulate(shapes, players, 25, { combineFail: grade.combineFail, enchantFail });
+    for (const sd of [25, STEADY, 60]) {
+      const t = simulate(shapes, players, 25, missesOf(sd));
       const end = t.perTier[2]!;
       const s = t.stats;
-      enchantRows.push(`| ${players} | ${enchantFail.base}/${enchantFail.perGrade}/${enchantFail.cap} | ${mean(end.map((x) => x.sockets)).toFixed(2)} | ${mean(end.map((x) => x.bestWeapon)).toFixed(2)} | ${quant(end.map((x) => x.damage), 0.5).toFixed(2)} | ${quant(end.map((x) => x.heavy), 0.5).toFixed(2)} | ${((s.raiseFails + s.enchantFails + s.mergeFails) / (RUNS * players)).toFixed(2)} | ${pct(s.blownUp, RUNS * players)} |`);
+      enchantRows.push(`| ${players} | ${sd} | ${mean(end.map((x) => x.sockets)).toFixed(2)} | ${mean(end.map((x) => x.bestWeapon)).toFixed(2)} | ${quant(end.map((x) => x.damage), 0.5).toFixed(2)} | ${quant(end.map((x) => x.heavy), 0.5).toFixed(2)} | ${((s.raiseFails + s.enchantFails + s.mergeFails) / (RUNS * players)).toFixed(2)} | ${pct(s.blownUp, RUNS * players)} |`);
     }
-  out.push('\nRun end at risk ≤ 25%, by enchant fail curve:\n' + enchantRows.join('\n'));
+  out.push('\nRun end at risk ≤ 25%, by how steady the Player strikes:\n' + enchantRows.join('\n'));
   // XP of a Run (every Soldier killed: Plain 10, an elite Warband's 25, the Boss 100, times the tier factor) against the Upgrades' whole cost.
   const { kill, tier: tierXp } = tuning.upgrades.xp;
   const runXp = shapes.map((run) => run.reduce((sum, sh, i) => {
@@ -453,8 +467,8 @@ it.skipIf(!process.env.MEASURE_ECONOMY)('measure the item economy of a Run', { t
   out.push(`\nXP of a solo Run from kills: mean ${mean(runXp).toFixed(0)} (min ${Math.min(...runXp)}, max ${Math.max(...runXp)}); every Upgrade rank costs ${costs}; destroy XP ${JSON.stringify(tuning.upgrades.xp.destroy)}.`);
   // Values at a Grade, for reading the tables above.
   const at = (name: string, key: RelicEffect, g: Grade) => scaleEffects(tuning.relics.find((r) => r.name === name)!.effects, effectMultiplier(grade, g))[key]!;
-  const vrows = ['| Grade | Weapon damage × | combine fail | enchant fail | Iron Plate damageTaken | Buckler Rim knockdownTaken | Whetstone damage | Steel Boots kickPush | Pauldron poise | Wreath healOnClear | destroy XP |', '|---|---|---|---|---|---|---|---|---|---|---|'];
-  for (const g of [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]) vrows.push(`| ${g} | ${(1 + grade.damageStep * (g - 1)).toFixed(2)} | ${failChance(grade.combineFail, g)}% | ${failChance(grade.enchantFail, g)}% | ${at('Iron Plate', 'damageTaken', g).toFixed(3)} | ${at('Buckler Rim', 'knockdownTaken', g).toFixed(3)} | ${at('Whetstone', 'damage', g).toFixed(2)} | ${at('Steel Boots', 'kickPush', g).toFixed(2)} | ${at('Iron Pauldron', 'poise', g)} | ${at('Victory Wreath', 'healOnClear', g).toFixed(2)} | ${destroyXp(tuning.upgrades.xp, g)} |`);
+  const vrows = ['| Grade | Weapon damage × | strike window (ms) | misses (sd 25 / 40 / 60) | Iron Plate damageTaken | Buckler Rim knockdownTaken | Whetstone damage | Steel Boots kickPush | Pauldron poise | Wreath healOnClear | destroy XP |', '|---|---|---|---|---|---|---|---|---|---|---|'];
+  for (const g of [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]) vrows.push(`| ${g} | ${(1 + grade.damageStep * (g - 1)).toFixed(2)} | ${strikeWindow(grade.strike, g)} | ${[25, STEADY, 60].map((sd) => `${missesOf(sd)(g)}%`).join(' / ')} | ${at('Iron Plate', 'damageTaken', g).toFixed(3)} | ${at('Buckler Rim', 'knockdownTaken', g).toFixed(3)} | ${at('Whetstone', 'damage', g).toFixed(2)} | ${at('Steel Boots', 'kickPush', g).toFixed(2)} | ${at('Iron Pauldron', 'poise', g)} | ${at('Victory Wreath', 'healOnClear', g).toFixed(2)} | ${destroyXp(tuning.upgrades.xp, g)} |`);
   out.push('\n' + vrows.join('\n'));
   console.log(out.join('\n'));
 });

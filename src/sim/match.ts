@@ -222,8 +222,8 @@ export interface ItemDestroyedEvent {
 
 /**
  * Player Fighter `fighter` combined `item` with another of its name (Intent `combine`), standing at `at`: `result` is the one Item at the higher Grade + 1
- * it holds now, or null when the combine failed and both were lost (`dungeon.loot.grade.combineFail`). An enchant (docs/plans/delver.md, "Enchanting Weapons"):
- * `item` is the Weapon and `enchant` the Relic put into it, `result` the Weapon enchanted, or null when both were lost (`enchantFail`). A socket raise
+ * it holds now, or null when a hammer strike was missed and both were lost. An enchant (docs/plans/delver.md, "Enchanting Weapons"):
+ * `item` is the Weapon and `enchant` the Relic put into it, `result` the Weapon enchanted, or null when both were lost. A socket raise
  * (docs/plans/item-grades.md, "Weapon Relic sockets"): also `socket`, the index of the enchantment raised, and null `result` means the whole Weapon, with
  * every Relic in it, and the Relic were lost. Two enchanted Weapons combined: `bagged` the Relics that overflowed to the bag, `dropped` those laid on
  * the floor (each also an `ItemDropped` event, after this one). See `Combined`.

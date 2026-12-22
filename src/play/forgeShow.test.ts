@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemCombinedEvent } from '../sim';
-import { FORGE_TIMING, FORGE_TIMING_REDUCED, forgeColour, forgeWords } from './forgeShow';
+import { MAX_STRIKE_WINDOW } from '../tuning';
+import { bandWidth, FORGE_TIMING, forgeColour, forgeWords, judgeStrike, ringRadius, STRIKES } from './forgeShow';
 
 const at = { x: 0, y: 0, z: 0 };
 const combined = (result: ItemCombinedEvent['result'], enchant?: ItemCombinedEvent['enchant']): ItemCombinedEvent => ({
@@ -32,12 +33,28 @@ describe('the forge (docs/plans/delver.md, "Enchanting Weapons")', () => {
     expect(forgeColour(combined(null))).toBeNull();
   });
 
-  it('strikes harder each time and reveals only after the last strike, reduced motion too', () => {
-    for (const t of [FORGE_TIMING, FORGE_TIMING_REDUCED]) {
-      const last = t.strikes.at(-1)!;
-      expect(t.reveal).toBeGreaterThan(last.at);
-      expect(t.strikes.every((s, k) => k === 0 || (s.at > t.strikes[k - 1]!.at && s.power > t.strikes[k - 1]!.power))).toBe(true);
-      expect(t.strikes[0]!.at).toBeGreaterThanOrEqual(t.gather);
-    }
+  it('strikes harder and quicker each time, each ring appearing only once the strike before is over, at the widest window', () => {
+    expect(STRIKES).toHaveLength(3);
+    expect(STRIKES[0]!.at - STRIKES[0]!.lead).toBeGreaterThanOrEqual(FORGE_TIMING.gather);
+    STRIKES.forEach((s, k) => {
+      expect(MAX_STRIKE_WINDOW / 2).toBeLessThan(s.lead);
+      const last = STRIKES[k - 1];
+      if (!last) return;
+      expect(s.power).toBeGreaterThan(last.power);
+      expect(s.lead).toBeLessThan(last.lead);
+      expect(s.at - s.lead).toBeGreaterThanOrEqual(last.at + MAX_STRIKE_WINDOW / 2);
+    });
+  });
+
+  it('lands a press inside the window alone, and takes none before the ring appears', () => {
+    const s = { at: 1000, lead: 500, power: 1 };
+    expect([499, 500, 899, 900, 1000, 1100, 1101].map((ms) => judgeStrike(s, ms, 200))).toEqual([null, 'early', 'early', 'hit', 'hit', 'hit', 'late']);
+  });
+
+  it('draws the band exactly as wide as the window: the ring is inside it when a press would land', () => {
+    const s = STRIKES[1]!;
+    const middle = ringRadius(s, s.at);
+    expect(ringRadius(s, s.at - 100) - middle).toBeCloseTo(bandWidth(s, 200) / 2);
+    expect(middle - ringRadius(s, s.at + 100)).toBeCloseTo(bandWidth(s, 200) / 2);
   });
 });

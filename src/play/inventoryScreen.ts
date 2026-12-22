@@ -12,15 +12,15 @@
  * The Upgrades tab (docs/plans/delver-xp.md): `.inv-tab` the two tabs (`data-tab` `items` or `upgrades`, the shown one `aria-selected`), `.inv-xp` the XP
  * balance, `.inv-upgrade` each row with `data-upgrade` (its index), and in it `.inv-buy`, which hands the index to `onBuy` (the Local Controller's `buy`).
  * The Combine slot: `.inv-combine`, its two `.inv-cslot` (`data-combine` 0 and 1, `.filled` when an item is put there), `.inv-combine-go` the button, which
- * hands the two slots to `onCombine` (the Local Controller's `combine`), and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
+ * starts the forge, and `.inv-combine-why` why it is greyed. An item dragged to a Combine slot stays in its
  * own slot (marked `.staged`); a click on a filled Combine slot empties it. With both filled and the Simulation willing, the box is `.armed`.
- * Pressing the button starts the forge in the box (`ForgeShow`, `.inv-combine.forging`): the inventory is not drawn again, so the result does not show,
- * until the forge has revealed it; the made item's slot is then `.fresh` for a moment.
+ * Pressing the button starts the forge in the box (`ForgeShow`, `.inv-combine.forging`): three hammer strikes to time with a click or Space, after which
+ * the slots go to `onCombine` with whether one was missed. The inventory is not drawn again until the forge has revealed the result; the made item's slot is then `.fresh` for a moment.
  */
 import type { FighterState, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, ItemCombinedEvent } from '../sim';
 import { destroyXp, type Grade, type TuningData } from '../tuning';
 import { gradeBadgeEl, setGrade } from './gradeLook';
-import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
+import { canPlace, canStageCombine, combineLock, combineNote, placeRefusal, stageRefusal, combineOutcome, type CombineOutcome, inventoryView, inventoryViewKey, upgradesView, upgradesViewKey, type ActionView, type DelverContext, type InventoryView, type ItemView, type SlotView, type UpgradesView, type UpgradeView } from './inventoryView';
 import { characterSheet, characterSheetKey, type StatView } from './characterSheet';
 import { cursor } from './cursors';
 import { namedItemSound, type ItemSound, type UiSound } from '../audio/ui';
@@ -208,13 +208,15 @@ export class InventoryScreen {
   private popped: number | null = null;
   /** The forge showing a combine (`ForgeShow`): while it runs, the inventory is not drawn again. */
   private forge: ForgeShow | null = null;
+  /** What that forge is making, from which slots: should it change while the Player strikes, the forge goes cold (`forgeHolds`). */
+  private forging: { readonly combine: InventoryCombine; readonly outcome: CombineOutcome } | null = null;
   /** The slot an item was just made in (`refKey`) and its colour, marked `.fresh` on the next draw. */
   private fresh: { readonly key: string; readonly colour: string } | null = null;
 
   /**
    * `onPlace`: an item was dragged somewhere the Simulation would take it. `onToggle`: the touch button or the close control was clicked (the game opens or
    * closes the screen). `onBuy`: an Upgrade's Buy was (its index). `onUse`: a Consumable in the belt or the bag was right-clicked (its slot).
-   * `onCombine`: the Combine button was pressed on two identical items the Simulation would combine now. `forgeEffects`: the forge's sounds, and the
+   * `onCombine`: the forge's hammer strikes on two items were all landed, or one `missed` (the Local Controller's `combine`). `forgeEffects`: the forge's sounds, and the
    * result's own sound and float once the forge has shown it (`holdsForge`).
    */
   constructor(
@@ -237,16 +239,27 @@ export class InventoryScreen {
     this.screen.append(this.panel, this.tip);
     // A click outside the panel closes it, as on the menu.
     this.screen.addEventListener('click', (e) => {
-      if (e.target === this.screen) onToggle();
+      if (e.target === this.screen && !this.forge) onToggle();
     });
+    // A hammer strike: a press anywhere on the screen but its close control, or Space (which then is no Jump), timed by the press itself.
+    this.screen.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && !(e.target as Element).closest('.inv-close')) this.forge?.press(e.timeStamp);
+    });
+    addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code !== 'Space' || !this.forge) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.forge.press(e.timeStamp);
+      },
+      { capture: true },
+    );
     this.panel.addEventListener('click', (e) => {
       const target = e.target as Element;
       if (target.closest('.inv-close')) onToggle();
-      // While the forge runs, a click on it skips to the result, and nothing else answers.
-      if (this.forge) {
-        if (target.closest('.inv-combine')) this.forge.skip();
-        return;
-      }
+      // While the forge runs, nothing else answers.
+      if (this.forge) return;
       const tab = target.closest<HTMLElement>('.inv-tab')?.dataset.tab;
       if ((tab === 'items' || tab === 'upgrades') && tab !== this.tab) {
         this.sound('tab');
@@ -303,7 +316,10 @@ export class InventoryScreen {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
     // The forge holds the inventory as it was until it has shown the result.
-    if (this.forge) return;
+    if (this.forge) {
+      if (this.forge.striking && !this.forgeHolds()) this.forge.interrupt();
+      return;
+    }
     this.keepStaged();
     const upgrades = upgradesView(fighter, tuning, delver);
     const view = this.tabShown === 'items' ? inventoryView(fighter, tuning, delver) : null;
@@ -648,7 +664,7 @@ export class InventoryScreen {
     return `${a ? refKey(a) : ''}+${b ? refKey(b) : ''}|${lock}`;
   }
 
-  /** The Combine slot: two slots, the button (with the Item it makes) and why it is greyed, or the chance of failing. */
+  /** The Combine slot: two slots, the button (with the Item it makes) and why it is greyed, or how tight its strikes are. */
   private combineBox(): HTMLElement {
     const box = el('div', 'inv-combine');
     const slots = this.staged.map((ref, k) => {
@@ -682,7 +698,7 @@ export class InventoryScreen {
       if (outcome.verb !== 'Combine') go.classList.add('enchant');
       else setGrade(go, outcome.grade);
     }
-    // The chance of failing and what it loses (a socket raise: the whole Weapon), the Weapon in hand's fallback, and any Relics overflowing.
+    // The strikes' window and what a miss loses (a socket raise: the whole Weapon), the Weapon in hand's fallback, and any Relics overflowing.
     const risk = combineNote(outcome);
     const why = el('span', `inv-combine-why${lock === null ? ' risk' : ''}${lock === null && outcome?.verb === 'Raise' ? ' danger' : ''}`, lock ?? risk);
     side.append(go, why);
@@ -691,8 +707,8 @@ export class InventoryScreen {
   }
 
   /**
-   * The Combine button: the two Combine slots to `onCombine` when the Simulation would act on them now, then both emptied, and the forge started in
-   * the box, which holds the inventory as it is until it has shown the result.
+   * The Combine button, when the Simulation would act on the two Combine slots now: both are emptied, and the forge started in the box, which holds the
+   * inventory as it is until it has shown the result. Once its strikes are over it hands the two slots to `onCombine`.
    */
   private combine(): void {
     const [a, b] = this.staged;
@@ -700,7 +716,6 @@ export class InventoryScreen {
     const outcome = combineOutcome(this.last.fighter, this.last.tuning, { a, b });
     const items = [this.items.get(refKey(a)), this.items.get(refKey(b))] as const;
     const box = this.panel.querySelector<HTMLElement>('.inv-combine');
-    this.onCombine({ a, b });
     this.staged = [null, null];
     if (!outcome || !items[0] || !items[1] || !box) {
       this.shown = '';
@@ -709,8 +724,9 @@ export class InventoryScreen {
     this.hideTip();
     const from = [0, 1].map((k) => box.querySelector(`.inv-cslot[data-combine="${k}"]`)?.getBoundingClientRect() ?? null) as [DOMRect | null, DOMRect | null];
     const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const forge = new ForgeShow({ items: [items[0], items[1]], from, outcome, reducedMotion }, this.forgeEffects, (end) => this.forgeEnded(forge, end));
+    const forge = new ForgeShow({ items: [items[0], items[1]], from, outcome, reducedMotion }, this.forgeEffects, (missed) => this.onCombine({ a, b, ...(missed && { missed }) }), (end) => this.forgeEnded(forge, end));
     this.forge = forge;
+    this.forging = { combine: { a, b }, outcome };
     box.classList.remove('armed');
     box.classList.add('forging');
     box.replaceChildren(forge.root);
@@ -728,19 +744,27 @@ export class InventoryScreen {
     return true;
   }
 
+  /** Whether the Simulation would still make of the forge's two slots what it is making: the Fighter was not hit, nor an item moved, since. */
+  private forgeHolds(): boolean {
+    if (!this.last || !this.forging) return false;
+    const { combine, outcome } = this.forging;
+    const now = combineLock(this.last.fighter, this.last.tuning, this.last.delver, combine) === null ? combineOutcome(this.last.fighter, this.last.tuning, combine) : null;
+    return now?.label === outcome.label && now.verb === outcome.verb && now.windowMs === outcome.windowMs;
+  }
+
   /** The forge is over: the inventory is drawn again, with the made item's slot flaring. */
   private forgeEnded(forge: ForgeShow, end: ForgeEnd): void {
     if (this.forge !== forge) return;
-    this.forge = null;
+    this.forge = this.forging = null;
     this.panel.classList.remove('forging');
     if (end.kind === 'made') this.fresh = { key: refKey(end.outcome.to), colour: end.colour };
     this.shown = '';
   }
 
-  /** The screen closed (or the forge was cut short): the forge stops, playing the result's sound and float if it had not yet. */
+  /** The screen closed (or the forge was cut short): the forge stops, playing the result's sound and float if it had not yet; past the first strike it is a miss. */
   private stopForge(): void {
     this.forge?.stop();
-    this.forge = null;
+    this.forge = this.forging = null;
     this.panel.classList.remove('forging', 'forge-jolt');
   }
 

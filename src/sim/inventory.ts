@@ -5,7 +5,7 @@
  * `place` that touches an equipped slot or drops an item only while its Fighter is Idle on the ground (`canChangeInventory`), so a Weapon swap is never
  * mid-Action, while a `place` inside the bag (or from it to destroy) is never refused for that. Everything here is pure.
  */
-import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, failChance, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
+import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, strikeWindow, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
 import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
@@ -506,20 +506,20 @@ export function combineItems(inv: Inventory, combine: InventoryCombine, failed: 
 }
 
 /**
- * The chance, in whole percent, that combining the Items in `combine`'s slots fails and loses both (docs/plans/item-grades.md, "Combining"): an enchant
- * (`isEnchant`) by `enchantFail` at the Weapon's Grade; a socket raise (an enchant whose Weapon holds a Relic of its name, `raisedSocket`) by
- * `combineFail` at the Grade the socket's Relic is raised to; else by `combineFail` at the Grade made (`combinedGrade`). 0 when a slot is no slot or empty
- * (the combine is refused anyway). Pure; it makes no draw.
+ * How long, in ms, each hammer strike's window is when combining the Items in `combine`'s slots (docs/plans/item-grades.md, "Hammer strikes";
+ * `strikeWindow`): an enchant (`isEnchant`) at the Weapon's Grade; a socket raise (an enchant whose Weapon holds a Relic of its name, `raisedSocket`) at
+ * the Grade the socket's Relic is raised to; else at the Grade made (`combinedGrade`). 0 when a slot is no slot or empty (the combine is refused
+ * anyway). Pure; only the view reads it: the Player's own screen judges the strikes, and the Intent says whether one missed.
  */
-export function combineFailChance(inv: Inventory, combine: InventoryCombine, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>): number {
+export function combineWindow(inv: Inventory, combine: InventoryCombine, tuning: Pick<TuningData, 'dungeon' | 'weapons' | 'consumables' | 'throwables'>): number {
   const x = itemAt(inv, combine.a);
   const y = itemAt(inv, combine.b);
   if (!x || !y) return 0;
-  const { combineFail, enchantFail } = tuning.dungeon.loot.grade;
+  const { strike } = tuning.dungeon.loot.grade;
   const parts = enchantParts(inv, combine, (name) => itemKind(tuning, name));
-  if (parts && parts.socket >= 0) return failChance(combineFail, combinedGrade(enchantsOf(parts.weapon)[parts.socket]!.grade, parts.relic.grade));
-  if (parts) return failChance(enchantFail, parts.weapon.grade);
-  return failChance(combineFail, combinedGrade(x.grade, y.grade));
+  if (parts && parts.socket >= 0) return strikeWindow(strike, combinedGrade(enchantsOf(parts.weapon)[parts.socket]!.grade, parts.relic.grade));
+  if (parts) return strikeWindow(strike, parts.weapon.grade);
+  return strikeWindow(strike, combinedGrade(x.grade, y.grade));
 }
 
 /** What `useCombine` did: the Fighter after it, and what the combine did (`Combined`; null when refused). */
@@ -529,17 +529,17 @@ export interface CombineUse {
 }
 
 /**
- * Act on a Fighter's Intent `combine`, `failed` being the Run's roll for it (`combineFailChance`): only when the Fighter may change its
+ * Act on a Fighter's Intent `combine`, losing both Items when a hammer strike was `missed`: only when the Fighter may change its
  * inventory (`canChangeInventory`) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
  * Relics that overflowed a two-Weapon combine past the bag (`dropped`) are the caller's to lay down at the Fighter's feet, as for a drop.
  */
-export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData, failed: boolean): CombineUse {
+export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData): CombineUse {
   if (!combine || !canChangeInventory(f)) return { fighter: f, combined: null };
   const inv = f.inventory!;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   const sizes = slotSizes(tuning, inv);
   if (combineRefusal(inv, combine, sizes, kindOf) !== null) return { fighter: f, combined: null };
-  const { inventory, ...combined } = combineItems(inv, combine, failed, kindOf, sizes);
+  const { inventory, ...combined } = combineItems(inv, combine, combine.missed === true, kindOf, sizes);
   return { fighter: holdInventory(f, inventory, tuning), combined };
 }
 

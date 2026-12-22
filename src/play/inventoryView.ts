@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineFailChance, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -387,7 +387,7 @@ export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<
 }
 
 /**
- * What the Combine button makes of `combine`'s two items: its verb, the made Item's label and Grade, the chance in whole percent that both are lost,
+ * What the Combine button makes of `combine`'s two items: its verb, the made Item's label and Grade, how tight its hammer strikes are,
  * and the slot the made Item goes to (`combineItems`), where the inventory screen marks it new.
  */
 export interface CombineOutcome {
@@ -397,7 +397,8 @@ export interface CombineOutcome {
   readonly label: string;
   /** The made Item's Grade; for a socket raise, the Relic's as raised (the Weapon's stays). */
   readonly grade: Grade;
-  readonly fail: number;
+  /** How long each hammer strike's window is, in ms (`combineWindow`): the smaller, the harder. */
+  readonly windowMs: number;
   readonly to: InventoryRef;
   /**
    * The Weapon the Fighter would be left wielding should it fail, when the Weapon in hand is one of the two (docs/plans/delver.md, "Combining equipped
@@ -412,14 +413,14 @@ export interface CombineOutcome {
 /**
  * What combining the items in `combine`'s slots would make (`combineItems`, as it would succeed), with no check of whether it may (`combineLock`): an
  * enchant (`isEnchant`) names the Weapon with one more enchantment; a socket raise the Relic raised in its socket; else the item at the higher Grade + 1,
- * with the Relics a two-Weapon combine would overflow to the bag or floor; each with its fail chance (`combineFailChance`). Null when a slot is empty. Pure.
+ * with the Relics a two-Weapon combine would overflow to the bag or floor; each with its strikes' window (`combineWindow`). Null when a slot is empty. Pure.
  */
 export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<TuningData, 'dungeon' | 'upgrades' | 'weapons' | 'consumables' | 'throwables'>, combine: InventoryCombine): CombineOutcome | null {
   const inv = fighter?.inventory;
   const x = inv && itemAt(inv, combine.a);
   const y = inv && itemAt(inv, combine.b);
   if (!inv || !x || !y) return null;
-  const fail = combineFailChance(inv, combine, tuning);
+  const windowMs = combineWindow(inv, combine, tuning);
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   // The Weapon in hand at risk: what a failure leaves wielded, the other filled Weapon slot (as `combineItems` falls back).
   const wieldedAtRisk = [combine.a, combine.b].some((r) => r.kind === 'weapon' && r.slot === inv.weapon);
@@ -430,15 +431,15 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   const parts = enchantParts(inv, combine, kindOf);
   if (parts && made.socket !== undefined) {
     const relic = enchantsOf(result)[made.socket]!;
-    return { verb: 'Raise', label: labelOf(relic.name, relic.grade), grade: relic.grade, fail, to: parts.to, ...fallback };
+    return { verb: 'Raise', label: labelOf(relic.name, relic.grade), grade: relic.grade, windowMs, to: parts.to, ...fallback };
   }
-  if (parts) return { verb: 'Enchant', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, fail, to: parts.to, ...fallback };
+  if (parts) return { verb: 'Enchant', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, windowMs, to: parts.to, ...fallback };
   const overflow = { ...(made.bagged ? { bagged: made.bagged } : {}), ...(made.dropped ? { dropped: made.dropped } : {}) };
-  return { verb: 'Combine', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, fail, to: mainSlot(combine), ...fallback, ...overflow };
+  return { verb: 'Combine', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, windowMs, to: mainSlot(combine), ...fallback, ...overflow };
 }
 
 /**
- * The Combine slot's note under the button for `outcome` (`combineOutcome`), when nothing refuses it: the chance of failing and what it loses (for a
+ * The Combine slot's note under the button for `outcome` (`combineOutcome`), when nothing refuses it: the strikes' window and what a miss loses (for a
  * socket raise, plainly the whole Weapon and all its Relics), with the Weapon the Fighter would switch to; then the Relics a two-Weapon combine would
  * overflow to the bag and to the floor. Empty when there is nothing to say.
  */
@@ -448,7 +449,7 @@ export function combineNote(outcome: CombineOutcome | null): string {
   const switched = outcome.fallback ? `: you'd switch to your ${outcome.fallback.name}` : '';
   const names = (items: readonly Item[]): string => items.map((r) => labelOf(r.name, r.grade)).join(', ');
   return [
-    outcome.fail > 0 ? `${outcome.fail}% chance ${lost}${switched}` : '',
+    `Strike window ${(outcome.windowMs / 1000).toFixed(2)} s · miss one and ${lost}${switched}`,
     outcome.bagged ? `To bag: ${names(outcome.bagged)}` : '',
     outcome.dropped ? `To floor: ${names(outcome.dropped)}` : '',
   ]
