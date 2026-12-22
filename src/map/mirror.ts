@@ -26,7 +26,7 @@ export function turnBrush<B extends Brush>(b: B): B {
   if (b.kind === 'rail' || b.kind === 'wall') return b.via === undefined ? { ...b, a: turnPoint(b.a), b: turnPoint(b.b) } : { ...b, a: turnPoint(b.a), b: turnPoint(b.b), via: b.via.map(turnPoint) };
   if (b.kind === 'ramp' && b.left !== undefined) return withStrip(b, b.left.map(turnPoint), b.right.map(turnPoint)) as B;
   if (b.kind === 'ramp') return { ...b, rect: turnRect(b.rect), up: TURNED[b.up], rails: SIDES.filter((s) => b.rails.includes(TURNED[s])) };
-  if (b.kind === 'enclosure') {
+  if (b.kind === 'enclosure' && b.outline === undefined) {
     // Each doorway to the side it turns to, in the sides' order (so a twin writes the same JSON).
     const doors = Object.fromEntries(SIDES.filter((s) => b.doors[TURNED[s]] !== undefined).map((s) => [s, b.doors[TURNED[s]]!]));
     return { ...b, rect: turnRect(b.rect), doors };

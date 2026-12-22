@@ -5,8 +5,8 @@
  * kind, material, rails, doorways and the Brushes under it; an Objective's spawn, Owner and weight; a prop's kind and turn; and on any ground,
  * paste, a cell of any Brush, an Objective or a prop there).
  */
-import { BRUSH_KINDS, isFreeRamp, DOOR_WIDTH, MAP_MATERIALS, PROP_KINDS, SIDES, type Brush, type GroundPoint, type PropKind } from '../../map/source';
-import { boundsOf, brushLevels, handleAt, isSegment, levelStep, rampLongSides, type Marker } from '../session';
+import { BRUSH_KINDS, enclosureEdges, isFreeRamp, DOOR_WIDTH, MAP_MATERIALS, PROP_KINDS, SIDES, type Brush, type EnclosureBrush, type EnclosureEdge, type GroundPoint, type PropKind } from '../../map/source';
+import { boundsOf, brushLevels, handleAt, isSegment, segmentDistance, levelStep, rampLongSides, type Marker } from '../session';
 import { materialOf } from '../look';
 import { showMenu, type MenuItem } from './contextMenu';
 import { hazardSwatch, materialSwatch, PROP_ICONS, TOOL_ICONS } from './icons';
@@ -246,6 +246,12 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
   /** A menu item that runs a session edit (refused edits are shown in the status, as the panel's are). */
   const act = (label: string, f: () => void, extra: Partial<Exclude<MenuItem, 'separator'>> = {}): MenuItem => ({ label, action: () => settingsEdit(f), ...extra });
   const levelLabel = (y: number) => `${y} m`;
+  const edgeLength = (e: EnclosureEdge) => Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
+  /** Enclosure `b`'s doorway in the edge `key`, `width` m wide (undefined: none). */
+  const setDoor = (b: EnclosureBrush, key: EnclosureEdge['key'], width: number | undefined) => {
+    const doors = Object.fromEntries([...Object.entries(b.doors).filter(([k]) => k !== key), ...(width === undefined ? [] : [[key, width]])]);
+    session.replaceBrush(b.id, { ...b, doors });
+  };
   const brushItems = (b: Brush, stack: readonly Brush[], at: GroundPoint): MenuItem[] => {
     const levels = session.source.levels;
     const items: MenuItem[] = [
@@ -279,7 +285,7 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
     }
     // A Floor's, Deck's, Hazard's, Hole's, Platform's or Ramp's turn by 15° steps (free Brushes, Stages 2 to 4): a rectangle becomes an
     // outline, a rect Ramp a strip of one slice.
-    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard' || b.kind === 'platform' || b.kind === 'ramp')
+    if (b.kind === 'floor' || b.kind === 'deck' || b.kind === 'hole' || b.kind === 'hazard' || b.kind === 'platform' || b.kind === 'enclosure' || b.kind === 'ramp')
       items.push({ label: 'Turn by', submenu: [15, 30, 45, -15, -30, -45].map((d) => act(`${Math.abs(d)}° ${d > 0 ? 'clockwise' : 'anticlockwise'}`, () => session.turnFree(b.id, d))) });
     // Its level, for the kinds that stand at one.
     if ('y' in b && b.kind !== 'rail' && b.kind !== 'enclosure') items.push({ label: 'Level', submenu: levels.map((y) => act(levelLabel(y), () => session.replaceBrush(b.id, { ...b, y }), { checked: b.y === y })) });
@@ -320,16 +326,24 @@ export function addMenus(editor: EditorUi, checks: EditorChecks, files: EditorFi
     if (b.kind === 'enclosure') {
       items.push({
         label: 'Doorways',
-        submenu: SIDES.map((side) =>
-          act(SIDE_LABELS[side], () => {
-            const doors = { ...b.doors };
-            const len = side === 'n' || side === 's' ? b.rect.x1 - b.rect.x0 : b.rect.z1 - b.rect.z0;
-            if (doors[side] !== undefined) delete doors[side];
-            else doors[side] = Math.min(DOOR_WIDTH, len);
-            session.replaceBrush(b.id, { ...b, doors });
-          }, { checked: b.doors[side] !== undefined }),
-        ),
+        // The sides it has: an outline (free Brushes, Stage 9) may have none facing one way.
+        submenu: SIDES.flatMap((side) => {
+          const e = enclosureEdges(b).find((v) => v.key === side);
+          return e ? [act(SIDE_LABELS[side], () => setDoor(b, side, e.door === undefined ? Math.min(DOOR_WIDTH, edgeLength(e)) : undefined), { checked: e.door !== undefined })] : [];
+        }),
       });
+      // An outline's slanted edge under the pointer: its doorway, by its width.
+      const near = enclosureEdges(b).reduce((p, q) => (segmentDistance(q.a, q.b, at.x, at.z) < segmentDistance(p.a, p.b, at.x, at.z) ? q : p));
+      if (!(SIDES as readonly string[]).includes(near.key)) {
+        const len = edgeLength(near);
+        items.push({
+          label: 'Doorway in the slanted side here',
+          submenu: [
+            act('none', () => setDoor(b, near.key, undefined), { checked: near.door === undefined }),
+            ...[...[2, 3, 4].filter((w) => w < len), len].map((w) => act(w === len ? `the whole side (${+len.toFixed(2)} m)` : `${w} m`, () => setDoor(b, near.key, w), { checked: near.door === w })),
+          ],
+        });
+      }
     }
     if (b.kind !== 'hole' && b.kind !== 'hazard') {
       const { material: _m, ...plain } = b;

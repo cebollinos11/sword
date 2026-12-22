@@ -4,7 +4,7 @@
  * comes here, so it compiles to the same bytes as before.
  *
  *  1. Each raster rectangle becomes a **piece**: a convex polygon at a level, owned by its Brush.
- *  2. The free Brushes in paint order: one at place k at level y cuts radially (`subtractRadial`) every piece at y owned by a Brush before
+ *  2. The free Brushes in paint order (an Enclosure once for its floor and once for its roof: Stage 9): one at place k at level y cuts radially (`subtractRadial`) every piece at y owned by a Brush before
  *     it (a Platform every piece at or under its top, but under a later Hole at its top: Stage 3), then lays its outline (a Hole lays
  *     nothing; a Platform its solid, `platformSolid`), itself cut by every later rect Brush that lays floor or a Hole at y or a Platform over
  *     y, and by every Ramp whose wedge holds y and every Block, whatever their order (the raster's `cutBelow`).
@@ -17,7 +17,7 @@
  *
  * Only `+ − × ÷` and comparisons on doubles, no trig, every tie broken by Brush order then piece order: deterministic on every peer.
  */
-import { ceilingRoom, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
+import { ceilingRoom, inEnclosure, isFree, isFreeRamp, rampHeight, rampSlices, SIDES, type Brush, type PlatformBrush, type RampBrush, type Rect, type Side } from './source';
 import type { WallSegment } from '../tuning';
 import { area2, crosses, hull, inside, intersect, joinAll, split, subtractRadial, width, type Pt } from './pieces';
 import type { CompileWarning } from './compile';
@@ -159,10 +159,8 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
   inp.rects.forEach((rs, k) => rs.forEach(({ l, rect }) => pieces.push({ poly: rectPoly(rect), l, owner: k })));
 
   // 2. The free Brushes in paint order.
-  brushes.forEach((b, k) => {
-    if (!isFree(b)) return;
+  const layFree = (b: Extract<Brush, { outline?: unknown }> & { readonly outline: readonly Pt[] }, k: number, y: number) => {
     const platform = b.kind === 'platform';
-    const y = platform ? b.top : b.y;
     const l = levelOf(y);
     const out = b.outline;
     // A pillar (Stage 6: a Platform in an Enclosure to its ceiling) stands as a Block there does: it takes away the floors under its top and
@@ -232,6 +230,11 @@ export function vectorPass(inp: VectorInput, warnings: CompileWarning[]): Vector
       if (r.kind === 'ramp' && !isFreeRamp(r) && y >= r.lo - EPS && y <= r.hi + height + EPS && own.some((p) => intersect(p, rectPoly(r.rect))))
         refuse(`${b.id} lays floor at ${y} in the way of Ramp ${r.id} (${r.lo} to ${r.hi})`, [r.id, b.id]);
     for (const p of own) pieces.push({ poly: p, l, owner: k });
+  };
+  brushes.forEach((b, k) => {
+    if (!isFree(b)) return;
+    // An Enclosure (Stage 9) lays two floors, as it is painted: its own, then its roof, each cutting only what lies at its height.
+    for (const y of b.kind === 'enclosure' ? inp.floorLevels(b) : [b.kind === 'platform' ? b.top : b.y]) layFree(b, k, y);
   });
 
   // 2b. Each free Ramp's wedge, whatever its order (as a rect Ramp's cuts after painting): by the hull of its slices, the floor inside the
@@ -434,7 +437,7 @@ function pieceFaces(inp: VectorInput, all: readonly Piece[], floorsAt: (x: numbe
         }
         // An Enclosure's roof is no ledge for a body inside its own rect (`floorFaces`).
         const e = brushes[o - 1]!;
-        const roof = e.kind === 'enclosure' && h > e.y && body.x > e.rect.x0 && body.x < e.rect.x1 && body.z > e.rect.z0 && body.z < e.rect.z1;
+        const roof = e.kind === 'enclosure' && h > e.y && inEnclosure(e, body.x, body.z);
         if (h > y && h < top && !roof) [top, owner] = [h, o];
       }
       if (level) continue;

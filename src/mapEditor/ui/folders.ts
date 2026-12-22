@@ -10,7 +10,7 @@ import { maxArmySize } from '../../tuning';
 import { battleMapCard } from '../../play/lobbyView';
 import { ARC_SIDES_PER_TURN, arcSidesCap, isSegment, rampLongSides, type OutlineLays } from '../session';
 import { CIRCLE_SIDES_CAP, CIRCLE_SIDES_MIN, CURVE_SLICES_MIN, CURVE_SWEEP_MAX } from './arc';
-import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, cornersBounds, enclosureTop, isFree, isFreeRamp, MAP_MATERIALS, RAMP_SLICE_CAP, withStrip, PROP_KINDS, SIDES, VERTEX_STEP, withOutline, type BattleSky, type Brush, type BrushKind, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../../map/source';
+import { BATTLE_SKIES, BRUSH_KINDS, DOOR_WIDTH, cornersBounds, enclosureEdges, enclosureTop, isFree, isFreeRamp, MAP_MATERIALS, RAMP_SLICE_CAP, withStrip, PROP_KINDS, SIDES, VERTEX_STEP, withOutline, type BattleSky, type Brush, type BrushKind, type Doors, type EnclosureBrush, type GroundPoint, type HazardKind, type MapMaterial, type PropKind, type Side, type SourceLobby, type SourceObjective, type SourceProp } from '../../map/source';
 import { materialOf } from '../look';
 import { hazardSwatch, materialSwatch, pictureGrid, PROP_ICONS, type PictureGrid } from './icons';
 import type { Tool } from './topView';
@@ -48,6 +48,8 @@ interface BrushProps {
   hazard: HazardKind;
   height: number;
   bottom: number;
+  /** An outlined Enclosure's doorways off the axes, by their edges' indices (set by the right-click menu). */
+  slanted?: Doors;
   /** An Enclosure's doorways: whether each side has one, and its width (m). */
   doorN: boolean;
   doorE: boolean;
@@ -78,6 +80,7 @@ function propsOf(b: Brush, into: BrushProps): BrushProps {
   if (b.kind === 'hazard') into.hazard = b.hazard;
   if (b.kind === 'rail') into.height = b.height;
   if (b.kind === 'wall') into.bottom = b.bottom;
+  into.slanted = b.kind === 'enclosure' ? Object.fromEntries(Object.entries(b.doors).filter(([k]) => !(SIDES as readonly string[]).includes(k))) : undefined;
   if (b.kind === 'enclosure')
     for (const s of SIDES) {
       const k = DOOR_KEYS[s];
@@ -134,10 +137,18 @@ function shapeFromProps(kind: BrushKind, p: BrushProps): Brush {
       return { kind, id: p.id, a, b, ...(p.via ? { via: p.via } : {}), y: p.y, height: p.height };
     case 'wall':
       return { kind, id: p.id, a, b, ...(p.via ? { via: p.via } : {}), bottom: p.bottom, top: p.top };
-    case 'enclosure':
-      return { kind, id: p.id, rect, y: p.y, doors: Object.fromEntries(SIDES.filter((s) => p[DOOR_KEYS[s].door]).map((s) => [s, p[DOOR_KEYS[s].width]])), ...(Number.isFinite(p.top) ? { top: p.top } : {}) };
+    case 'enclosure': {
+      const doors = { ...Object.fromEntries(SIDES.filter((s) => p[DOOR_KEYS[s].door]).map((s) => [s, p[DOOR_KEYS[s].width]])), ...p.slanted };
+      const shape = { kind, id: p.id, rect, y: p.y, doors, ...(Number.isFinite(p.top) ? { top: p.top } : {}) };
+      if (!p.outline) return shape;
+      const was = cornersBounds(p.outline);
+      return withOutline({ ...shape, outline: p.outline }, p.outline.map((q) => ({ x: q.x + p.x0 - was.x0, z: q.z + p.z0 - was.z0 })));
+    }
   }
 }
+
+/** The sides an Enclosure has (an outline may have no edge that faces one way). */
+const sidesOf = (b: EnclosureBrush): Side[] => SIDES.filter((s) => enclosureEdges(b).some((e) => e.key === s));
 
 /** The panel's keys for each side's doorway (an Enclosure's). */
 const DOOR_KEYS: Readonly<Record<Side, { door: 'doorN' | 'doorE' | 'doorS' | 'doorW'; width: 'widthN' | 'widthE' | 'widthS' | 'widthW' }>> = {
@@ -241,7 +252,7 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
   const buildBrush = () => {
     const sel = session.selection;
     const levels = session.source.levels;
-    const key = sel ? `${sel.id}|${sel.kind}|${sel.kind === 'ramp' ? sel.up : sel.kind === 'enclosure' ? sel.y : sel.kind === 'hazard' ? sel.hazard : ''}|${levels.join(',')}|${session.source.grid.step}|${sel.twin ?? ''}` : '';
+    const key = sel ? `${sel.id}|${sel.kind}|${sel.kind === 'ramp' ? sel.up : sel.kind === 'enclosure' ? `${sel.y}${sidesOf(sel).join('')}` : sel.kind === 'hazard' ? sel.hazard : ''}|${levels.join(',')}|${session.source.grid.step}|${sel.twin ?? ''}` : '';
     if (key === brushKey && brushFolder) {
       if (sel) propsOf(sel, props);
       materialGrid?.set(props.material);
@@ -315,7 +326,7 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
       case 'enclosure': {
         const top = enclosureTop(sel, levels);
         f.addBinding(props, 'y', { label: `floor level (ceiling ${top === null ? 'none' : `${top} m`})`, ...level });
-        for (const s of SIDES) {
+        for (const s of sidesOf(sel)) {
           f.addBinding(props, DOOR_KEYS[s].door, { label: `doorway ${SIDE_LABELS[s]}` });
           f.addBinding(props, DOOR_KEYS[s].width, { label: `  width (m)`, step, min: step });
         }
@@ -528,7 +539,7 @@ export function addFolders(editor: EditorUi, checks: EditorChecks, menus: Editor
 
   // --- The Polygon, Octagon and Circle tools (free Brushes, Stage 2): what they lay ---
   const shapeFolder = pane.addFolder({ title: 'Shape tools', expanded: false });
-  shapeFolder.addBinding(view.shape, 'lays', { label: 'lays a', options: { Floor: 'floor', Deck: 'deck', 'Hazard (lava)': 'hazard', Hole: 'hole', Platform: 'platform', 'Lava pool': 'lava' } satisfies Record<string, OutlineLays> });
+  shapeFolder.addBinding(view.shape, 'lays', { label: 'lays a', options: { Floor: 'floor', Deck: 'deck', 'Hazard (lava)': 'hazard', Hole: 'hole', Platform: 'platform', 'Room (Enclosure)': 'enclosure', 'Lava pool': 'lava' } satisfies Record<string, OutlineLays> });
   shapeFolder.addBinding(view.shape, 'sides', { label: 'circle sides', min: CIRCLE_SIDES_MIN, max: CIRCLE_SIDES_CAP, step: 1 });
   shapeFolder.addButton({ title: 'Polygon (G: click its corners)' }).on('click', () => setTool('polygon'));
   shapeFolder.addButton({ title: 'Octagon (N: drag out its box)' }).on('click', () => setTool('octagon'));

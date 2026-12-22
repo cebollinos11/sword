@@ -20,6 +20,7 @@
  *
  * Free Brushes, Stage 2 (docs/plans/free-brushes.md): a Floor, Deck, Hazard or Hole (and a Platform, Stage 3) may carry `outline` in place
  * of `rect`, a convex polygon whose corners lie on `VERTEX_STEP`; the parsed Brush keeps `rect` too, the outline's bounds, which the file leaves out.
+ * Stage 9: an Enclosure too; its doorways are then keyed by the side an edge faces, or by the edge's index off the axes (`Doors`).
  * Stage 4: a Ramp may carry `left` and `right` in place of `rect`, `up` and `rails` (`FreeRamp`): a strip of slices, rotated or curved.
  *
  * Stage 5, the look (render-only: none of it reaches the compiled map, nor the Tuning Data hash): each Brush that lays a floor or stands a
@@ -208,11 +209,18 @@ export interface BlockBrush extends BrushBase {
   readonly top: number;
 }
 
-/** An Enclosure's doorways: for each side that has one, its width (m), centred along that side; a side left out is solid Wall. */
-export type Doors = Readonly<Partial<Record<Side, number>>>;
+/**
+ * An Enclosure's doorways: for each side that has one, its width (m), centred along that side; a side left out is solid Wall. On an outline
+ * (free Brushes, Stage 9) a side is the edge that faces that way (at most one does), and an edge off the axes is keyed by its index: `k`
+ * from corner k of the stored outline to the next.
+ */
+export type Doors = Readonly<Partial<Record<Side, number>>> & { readonly [edge: `${number}`]: number };
 export interface EnclosureBrush extends BrushBase {
   readonly kind: 'enclosure';
+  /** Its rectangle; for a free one (`outline`), the outline's bounds. */
   readonly rect: Rect;
+  /** Free Brushes (Stage 9): its corners, a convex polygon anticlockwise (absent: the rectangle `rect`). */
+  readonly outline?: readonly GroundPoint[];
   /** Its floor's level; its ceiling (a walkable roof) is the next level up (`enclosureTop`). */
   readonly y: number;
   readonly doors: Doors;
@@ -237,14 +245,62 @@ export function enclosureTop(b: Pick<EnclosureBrush, 'y' | 'top'>, levels: reado
 }
 
 /**
- * The Enclosure a Block or Platform stands in to its ceiling (a Hall's pillar or solid notch): the first whose rect holds `b`'s and whose ceiling is
+ * The Enclosure a Block or Platform stands in to its ceiling (a Hall's pillar or solid notch): the first whose shape holds `b`'s and whose ceiling is
  * `b`'s top. A Block there stands on its floor with the roof kept over it; a Platform there (a free pillar, free Brushes Stage 6) lays its top as that roof.
  */
-export function ceilingRoom(brushes: readonly Brush[], levels: readonly number[], b: { readonly rect: Rect; readonly top: number }): EnclosureBrush | undefined {
+export function ceilingRoom(brushes: readonly Brush[], levels: readonly number[], b: { readonly rect: Rect; readonly outline?: readonly GroundPoint[]; readonly top: number }): EnclosureBrush | undefined {
   const eps = 1e-9;
   return brushes.find(
-    (e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + eps && e.rect.z0 <= b.rect.z0 + eps && e.rect.x1 >= b.rect.x1 - eps && e.rect.z1 >= b.rect.z1 - eps && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= eps,
+    (e) => e.kind === 'enclosure' && e.rect.x0 <= b.rect.x0 + eps && e.rect.z0 <= b.rect.z0 + eps && e.rect.x1 >= b.rect.x1 - eps && e.rect.z1 >= b.rect.z1 - eps && (e.outline === undefined || brushPolygon(b).every((p) => inEnclosure(e, p.x, p.z, eps))) && Math.abs((enclosureTop(e, levels) ?? NaN) - b.top) <= eps,
   ) as EnclosureBrush | undefined;
+}
+
+/** Whether (x, z) lies inside Enclosure `e` seen from above: within its rect, or its outline; on its edge or within `slack` (m) of it counts only with `slack` > 0. */
+export function inEnclosure(e: Pick<EnclosureBrush, 'rect' | 'outline'>, x: number, z: number, slack = 0): boolean {
+  const over = slack > 0 ? (d: number) => d >= -slack : (d: number) => d > 0;
+  if (e.outline === undefined) return over(x - e.rect.x0) && over(e.rect.x1 - x) && over(z - e.rect.z0) && over(e.rect.z1 - z);
+  return e.outline.every((a, k) => {
+    const b = e.outline![(k + 1) % e.outline!.length]!;
+    return over(((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / Math.hypot(b.x - a.x, b.z - a.z));
+  });
+}
+
+/** The side the edge a → b of an anticlockwise polygon faces (its outside on the right), or null off the axes. */
+export function edgeSide(a: GroundPoint, b: GroundPoint): Side | null {
+  if (a.z === b.z) return b.x > a.x ? 's' : 'n';
+  if (a.x === b.x) return b.z > a.z ? 'e' : 'w';
+  return null;
+}
+
+/** The key in `Doors` of edge `k` of the anticlockwise polygon `c`: the side it faces, or off the axes its index. */
+const edgeKey = (c: readonly GroundPoint[], k: number): Side | `${number}` => edgeSide(c[k]!, c[(k + 1) % c.length]!) ?? `${k}`;
+
+/** An edge of an Enclosure: its ends (anticlockwise), its key in `doors`, and its doorway's width (undefined: solid Wall). */
+export interface EnclosureEdge {
+  readonly a: GroundPoint;
+  readonly b: GroundPoint;
+  readonly key: Side | `${number}`;
+  readonly door: number | undefined;
+}
+
+/** An Enclosure's edges, anticlockwise from its first corner (a rect's from the south-west: s, e, n, w). */
+export function enclosureEdges(e: Pick<EnclosureBrush, 'rect' | 'outline' | 'doors'>): EnclosureEdge[] {
+  const c = brushPolygon(e);
+  return c.map((a, k) => {
+    const key = edgeKey(c, k);
+    return { a, b: c[(k + 1) % c.length]!, key, door: e.doors[key] };
+  });
+}
+
+/** The key edge `k` of `corners` (either way round, from any corner) has once they are stored as an outline (`normalOutline`). */
+function storedEdgeKey(corners: readonly GroundPoint[], stored: readonly GroundPoint[], k: number): Side | `${number}` {
+  const [p, q] = [corners[k]!, corners[(k + 1) % corners.length]!];
+  const at = (v: GroundPoint, w: GroundPoint) => v.x === w.x && v.z === w.z;
+  const n = stored.findIndex((u, m) => {
+    const v = stored[(m + 1) % stored.length]!;
+    return (at(u, p) && at(v, q)) || (at(u, q) && at(v, p));
+  });
+  return edgeKey(stored, n);
 }
 
 /** A Rail's height over its floor when the source leaves it out (m), and a Ramp's rail over its top. */
@@ -326,9 +382,9 @@ export function withCorners<B extends RailBrush | WallBrush>(b: B, corners: read
 /** The most corners an outline has (free Brushes, Stage 2): the unit-circle table's largest. */
 export const OUTLINE_CAP = 24;
 
-/** The Brushes that may be free (carry an `outline`): a Floor, Deck, Hazard or Hole (Stage 2), a Platform (Stage 3). */
-export type OutlineBrush = FloorBrush | DeckBrush | HazardBrush | HoleBrush | PlatformBrush;
-export const OUTLINE_KINDS: readonly BrushKind[] = ['floor', 'deck', 'hazard', 'hole', 'platform'];
+/** The Brushes that may be free (carry an `outline`): a Floor, Deck, Hazard or Hole (Stage 2), a Platform (Stage 3), an Enclosure (Stage 9). */
+export type OutlineBrush = FloorBrush | DeckBrush | HazardBrush | HoleBrush | PlatformBrush | EnclosureBrush;
+export const OUTLINE_KINDS: readonly BrushKind[] = ['floor', 'deck', 'hazard', 'hole', 'platform', 'enclosure'];
 
 /** Whether `b` is a free Brush shaped by an outline. */
 export const isFree = (b: Brush): b is OutlineBrush & { readonly outline: readonly GroundPoint[] } => (b as { outline?: unknown }).outline !== undefined;
@@ -378,9 +434,18 @@ export function outlineFault(corners: readonly GroundPoint[]): string | null {
   return null;
 }
 
-/** `b` shaped by `corners` (stored as `normalOutline`), its `rect` their bounds. */
+/**
+ * `b` shaped by `corners` (stored as `normalOutline`), its `rect` their bounds. An Enclosure's doorways go with their edges: `corners` are its own
+ * (`brushPolygon`), each moved, in their order, and an edge may take another key (a turn, a corner dragged off the axes).
+ */
 export function withOutline<B extends OutlineBrush>(b: B, corners: readonly GroundPoint[]): B {
   const outline = normalOutline(corners);
+  if (b.kind === 'enclosure') {
+    const edges = enclosureEdges(b);
+    if (edges.length !== corners.length && Object.keys(b.doors).length > 0) throw new TuningDataError(`${b.id}: an Enclosure with doorways keeps its number of corners`);
+    const doors = Object.fromEntries(edges.flatMap((e, k) => (e.door === undefined ? [] : [[storedEdgeKey(corners, outline, k), e.door]])));
+    return { ...b, rect: cornersBounds(outline), outline, doors };
+  }
   return { ...b, rect: cornersBounds(outline), outline };
 }
 
@@ -653,15 +718,36 @@ function parseShape(raw: unknown, where: string, step: number, half: number, lev
       const y = lv('y');
       if (!levels.some((v) => v > y)) throw new TuningDataError(`${at}: an Enclosure's ceiling is the level above its floor (${y}): add a level above it`);
       const raw = o.doors === undefined ? {} : record(o.doors, `${at}.doors`);
-      const doors: Partial<Record<Side, number>> = {};
-      for (const k of Object.keys(raw)) side(k, `${at}.doors key`);
-      for (const s of SIDES) if (raw[s] !== undefined) doors[s] = positiveNumber(raw, s, `${at}.doors`);
+      const shape = area();
+      const doors: { [key in Side | `${number}`]?: number } = {};
+      if (shape.outline === undefined) {
+        for (const k of Object.keys(raw)) side(k, `${at}.doors key`);
+        for (const s of SIDES) if (raw[s] !== undefined) doors[s] = positiveNumber(raw, s, `${at}.doors`);
+      } else {
+        // On an outline (free Brushes, Stage 9): a side some edge faces, or an edge's index in the corners as written (stored under its side's letter where it faces one).
+        const outline = shape.outline;
+        const written = array(o.outline, `${at}.outline`).map((p, k) => parsePoint(p, `${at}.outline[${k}]`, VERTEX_STEP, half));
+        const facing = outline.map((p, k) => edgeSide(p, outline[(k + 1) % outline.length]!));
+        for (const k of Object.keys(raw)) {
+          const width = positiveNumber(raw, k, `${at}.doors`);
+          let key: Side | `${number}`;
+          if (/^\d+$/.test(k)) {
+            if (Number(k) >= written.length) throw new TuningDataError(`${at}.doors names edge ${k}, but its outline has ${written.length} edges (0 to ${written.length - 1})`);
+            key = storedEdgeKey(written, outline, Number(k));
+          } else {
+            key = side(k, `${at}.doors key`);
+            if (!facing.includes(key)) throw new TuningDataError(`${at}.doors.${k}: no edge of its outline faces ${k} (name a slanted edge by its index)`);
+          }
+          if (doors[key] !== undefined) throw new TuningDataError(`${at}.doors names one edge twice (${k} and ${key})`);
+          doors[key] = width;
+        }
+      }
       let top: number | undefined;
       if (o.top !== undefined) {
         top = lv('top');
         if (top <= y) throw new TuningDataError(`${at}.top (${top}) must be above its floor (${y})`);
       }
-      return { kind: 'enclosure', id, rect: rect(), y, doors, ...(top === undefined ? {} : { top }) };
+      return { kind: 'enclosure', id, ...shape, y, doors: doors as Doors, ...(top === undefined ? {} : { top }) };
     }
     default:
       throw new TuningDataError(`${at}.kind must be one of ${BRUSH_KINDS.join(', ')}, got ${JSON.stringify(o.kind)}`);

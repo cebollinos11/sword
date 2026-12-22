@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 done (2026-12-22; its pair's full checks wait for Stage 10).
 
 ## Progress
 Part A, the compiler and editor:
@@ -18,7 +18,7 @@ Part B, free features inside rectangular Halls (Level 1):
 - [x] Stage 8: curved Ramps, ring galleries, round daises and round pits in Halls
 
 Part C, free Hall shapes (Level 2):
-- [ ] Stage 9: polygon Enclosures
+- [x] Stage 9: polygon Enclosures
 - [ ] Stage 10: the Floor Map and minimap draw outlines
 - [ ] Stage 11a: octagonal Halls from the planner
 - [ ] Stage 11b: round Halls
@@ -572,7 +572,7 @@ Halls and Passages themselves stop being rectangles. Still no overlap seen from 
 - **Done**: in the Map Editor, a 16-sided room with four doorways and an octagonal room joined to rect Passages pass the checks and Walk the AI.
 
 #### Design
-Written 2026-12-22, from the code as it stands; nothing is built yet. *My call* marks a choice the user has not confirmed.
+Written 2026-12-22, from the code as it stood. *My call* marks a choice of mine, put to the user before the build and not objected to.
 
 - **`outline` beside `rect`**, as on the Stage 2 and 3 kinds: 3 to 24 corners, convex, on `VERTEX_STEP`, stored as `normalOutline`; the file holds no `rect`, the parser fills it with the bounds. `OutlineBrush` and `OUTLINE_KINDS` gain Enclosure, so parsing, writing, moving and the half turn mostly follow. `vectorNeeded` is true for one, so no existing source changes a byte (no Floor, drawn room or Battle map has an Enclosure with an outline).
 - **Doorways: a side's letter on an axis edge, an index on a slanted one** (*my call*, narrowing "keyed by edge index as well as by side").
@@ -600,6 +600,19 @@ Written 2026-12-22, from the code as it stands; nothing is built yet. *My call* 
 - **Test map** (`freeEnclosures.testdata.ts`): a 16-sided room of radius 10 with four doorways, a rect Passage from it to an octagonal room (corners cut on the grid), a second Passage on to a rect Hall; a pillar and a lava pool in the 16-sided room; a slanted doorway from the octagon to the ground outside; an Objective in each room. Walls stand off the Crowd's dots.
 - **Tests** (`freeEnclosures.test.ts`): parse and write back; doorways follow their edges through the half turn, both turns and a drag that renumbers; both heights cut and laid; Walls on every edge, the shared and opened ones against a Passage, two octagons sharing a slanted edge; the 16-sided pair refused on ground and allowed over an abyss; a pillar in a cut corner is not the room's; `raisedEdges`; the checks, the navmesh probe and Walk the AI to every room; existing sources byte for byte. **A rect given as a four-cornered outline** compiles to the rect's Walls and draws the same boxes, which ties the new paths to the old. In `mapModel.test.ts`: no ray from inside a room gets out through a corner, and no drawn Wall stands inside a room or a doorway.
 - **Order of work**: source and doorway keys; the vector pass; the Walls; render; editor; then the light checks (`typecheck`, `npm test`, `ai-walk` and `camera-check` on `--seeds 1-5 --floors 1,5,9`; generated Floors hold no such Hall, so these prove nothing broke) and the camera check and screenshots on the test map.
+
+### Result
+Done 2026-12-22, as designed but for the three changes below. No existing source has an Enclosure with an outline, so every one compiles as before; `DELVER_VERSION` does not move.
+- **Changed from the Design**:
+  - `withOutline` itself carries an Enclosure's doorways with their edges (in place of a helper beside it), so the half turn, both turns, the move and the corner drag took no change of their own. It wants the Enclosure's own corners, moved, in their order.
+  - **A doorway that stops short of the next room is refused**, not warned of: with a Passage beside a slanted side, the sharp-corner rule refused the same slit first, with a message about corners, and the warning was never seen. Only where one of the two is free.
+  - A drawn Wall carried on to close a corner is **shaded only to the corner** (`WallPiece.shade`): shaded along all of its box, it left a dark notch at each corner of a 16-sided room (seen in the screenshots).
+- **Where**: `source.ts` (`Doors`, `enclosureEdges`, `inEnclosure`, `edgeSide`), `vector.ts` (step 2 once a height), `compile.ts` (`outlineSides`, `slantedLines`, `doorwayGaps`), `mapModel.ts` (`outsideOutline`, `roomBeyond`, `holds` at any angle), the editor (the Shape tools lay a Room; `roomCorners`, `ui/arc.ts`; the right-click menu's "Doorway in the slanted side here").
+- **The seam shade** up an inner corner is still drawn only where two Walls meet square; the 16-sided room and the octagon look right without it.
+- **Test map** (`freeEnclosures.testdata.ts`): as designed. It passes the checks (but for its 1 m lava pool's own "deadly" drop, as any), the navmesh probe, Walk the AI to every room and from the round room through both Passages, and the camera check along that way (no clip deeper than 0.1 m). `freeEnclosures.test.ts`: 20 tests; a rect given as four corners stands and draws the rect's own Walls.
+- **Checked in the browser**: rooms drawn with the Circle and Octagon tools, a slanted doorway from the menu, a quarter turn and undo, a move from the panel with its doorways kept, the test map opened from a file; no console errors.
+- **Light checks**: running at the time of this commit; the numbers follow.
+- **For later**: a `roomCorners` radius is to the flats and uses trig, for the editor only: Stage 11b's planner takes its corners from `geometry.ts`'s table. A 16-sided room's flats are short (the Design's numbers). The full checks (`test:slow`, 20 seeds, `/code-review`) come after Stage 10.
 
 ### Stage 10: the Floor Map and minimap draw outlines
 - `DelverMapRect` grows an optional outline, and `floorMapView.ts` and `minimap.ts` draw it (rects still draw as now). Reveal is unchanged: one bit per Hall and Passage.
