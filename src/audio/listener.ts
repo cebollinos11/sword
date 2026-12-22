@@ -45,6 +45,9 @@ function speakerOf(cue: SoundCue): { fighter: number } | { soldier: number } | n
   switch (cue.sound) {
     case 'Death':
     case 'WhirlwindCry':
+    case 'FumaCry':
+    case 'PickUp':
+    case 'PrisonerFreed':
       return { fighter: cue.fighter };
     case 'Hit':
       return cue.defender >= 0 ? { fighter: cue.defender } : null;
@@ -84,6 +87,8 @@ export class SimAudio {
   /** Where the Player hears from (as last set), and each Crowd Soldier's place in its stride, for the Crowd's footsteps (`crowdSteps`). */
   private ears: Ears | null = null;
   private strides: CrowdStrides | null = null;
+  /** How many items each Fighter has taken up since the last seek, to speak of one in every `pickupEvery`. */
+  private readonly taken = new Map<number, number>();
   /** The last Arena's Walls and levels, kept while the Arena and its Tuning Data stay the same. */
   private walls: Walls | null = null;
   /** Where each Fighter's body was over the last Ticks played: a step is heard only while its body moves. */
@@ -112,9 +117,9 @@ export class SimAudio {
    */
   onMatchTick(match: MatchState, floorTuning?: TuningData): void {
     if (!this.reach(match.tick)) return;
-    const own = matchCues(match.events, match.duel.fighters);
-    const won = own.filter((c) => c.sound === 'MatchEnd');
     const tuning = floorTuning ?? this.tuning;
+    const own = this.thinPickUps(matchCues(match.events, match.duel.fighters), tuning?.audio.voices.pickupEvery ?? 1);
+    const won = own.filter((c) => c.sound === 'MatchEnd');
     const walls = this.wallsOf(match.duel.arena, tuning);
     const steps = tuning?.audio.steps;
     if (steps) this.motion.observe(match.duel.fighters, steps.moving);
@@ -124,6 +129,16 @@ export class SimAudio {
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);
     this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : [], walked, walls);
+  }
+
+  /** `cues` with only one in `every` of each Fighter's `PickUp`s kept (its `every`th, twice that, …). */
+  private thinPickUps(cues: readonly SoundCue[], every: number): SoundCue[] {
+    return cues.filter((c) => {
+      if (c.sound !== 'PickUp') return true;
+      const n = (this.taken.get(c.fighter) ?? 0) + 1;
+      this.taken.set(c.fighter, n);
+      return n % every === 0;
+    });
   }
 
   /**
@@ -232,6 +247,7 @@ export class SimAudio {
     this.lastTick = tick;
     this.lastCrowd = undefined;
     this.strides = null;
+    this.taken.clear();
     this.motion.clear();
   }
 
