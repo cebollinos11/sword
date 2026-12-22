@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a and 11b done (2026-12-22, the pair's full checks and review included), Stage 11c and 12 done (2026-12-22, light checks).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22, the pair's full checks included), Stage 11a and 11b done (2026-12-22, the pair's full checks and review included), Stage 11c and 12 done (2026-12-22, the pair's full checks and review included). **All Stages are done; the playtest is pending.**
 
 ## Progress
 Part A, the compiler and editor:
@@ -774,6 +774,7 @@ Written 2026-12-22, from the code as it stood. All choices here are decided with
 - **Build time** (36 Floors, seeds 1 to 12, Floors 1, 5 and 9, one process, nothing else running; mean / median / max ms): off 591 / 357 / 1752; shipped 603 / 353 / 1823; round forced 659 / 398 / 1898; cavern forced 673 / 456 / 1583. **Judge refusals** are the same three layouts in all four (5/1, 7/1, 8/1, two attempts each).
 - **Seen in the browser**: the Map Editor (seed 5 Floor 9 forced, top view and 3D from above), the Floor Map and minimap of it, two of its caverns' Walls and ceilings from inside (the map's model with plain lights), and a Feature Run's first Hall, a cavern, standing only.
 - **Not run**: `npm run test:slow` whole, the generator soak and its navmesh budget, the 60-Floor walks, `/code-review`: the full checks' part.
+- **Full checks**: with Stage 12's, at the end of its Result. A cavern beyond the first Hall was seen in a Feature Run (seed 5, Floor 9, forced): its rocks, nooks, ceiling and doorways draw clean.
 - **For Stage 12**:
   - A Hall's doorway is centred on its edge; a flat Passage opens the Wall from its own side, and one that slopes down from the Hall cannot, which is why a cavern's flat is centred there. An angled Passage's ends need the same thought, or a doorway placed along its edge.
   - A slanted doorway needs an edge of 3 m and `DOOR_SIDE` each side. An octagon's and a round Hall's edges are looked at by the judge's `shapes` rule by their axis flats only (`flatOf`), and so are the planner's `fits`, the maps' doorway stubs, sconces and lanes. A cavern's slanted sides are 1.8 m and up, beside rocks: leave its doorways on the flats.
@@ -811,6 +812,20 @@ Written 2026-12-22, from the code as it stood. All choices here are decided with
 - **Build time** (90 Floors, seeds 1 to 30, Floors 1, 5 and 9, one process, nothing else running; mean / median / max ms): off 606 / 421 / 1811; shipped 612 / 431 / 1585; forced 670 / 488 / 1878.
 - **Seen in the browser**: the Map Editor's top view (seed 2 Floor 9 forced; seed 83 Floor 8 octagons and forced, with a diagonal), the Floor Map and minimap whole and with stubs, and from inside, both forms and their doorways (the map's model and sconces with plain lights). Not seen: the game itself, a Feature Run, or the 3D view of the editor.
 - **Not run**: `npm run test:slow` whole, the generator soak and its navmesh budget, the 60-Floor walks, `/code-review`: the full checks' part, with Stage 11c.
+- **The pair's full checks** (2026-12-22, Stages 11c and 12 together):
+  - **`/code-review` at high** on 5159d1d0..HEAD: one finding, real, fixed; none rejected. Loot dropped in a short end leg of a bent Passage (109 of 125 have one under 4 m) lay 20 to 30 m away, in the far leg: `rectOf` (`delverLoot.ts`) passed over the angled piece beside it. That piece now takes the drops (a test in `angledPassages.test.ts`, which fails without the fix). No `DELVER_VERSION` bump: no plan changes, and 36 has not shipped. Reading the compiler's groups, the judge's concave tests, the angled geometry, overlap, the Reveal and every reader of a Passage's rect or side besides found nothing more.
+  - **The diagonal form effectively does not ship.** Of 1427 Ls on 600 shipped Floors of tiers 2 and 3 (seeds 1 to 100, Floors 4 to 9), 1021 have a Hall at an end that holds something no octagon may (a gallery, split, pit, set piece or drawn room), 223 slope, and 76 have another shape. Of the 107 left, in 97 a Hall cannot cut its corners the 5 m a doorway there needs, for its other doorways or its size, and 6 do not line up. So even if every plain Hall at such an L were turned octagonal and its corners cut to suit, 4 of the 600 Floors' Ls would fit: no contained change makes it appear. It would take larger Halls, narrower Passages or fewer doorways, so it is left as built, reached only by forcing.
+  - **The soak's walk that ended 1.5 m out** is legitimate: the 2 m target of that one walk (seed 4, Floor 1, `pass5`) lay on the edge of a Lava Bridge Hall's lava, and it is the only one of 68 that failed. But a target so near is within a Warband's reach from the Passage's last leg, so the walk could not show sticking there. It now goes to the middle of the far Hall: 88 walks, 0 stuck. (Into a pit the last rank may stand on the ledge once the anchor has stopped, with a square L too, so there it is given 12 m.)
+  - **The navmesh budget** (500 ms mean): 318 ms alone, 401 with four files at once in the full run, and 305 alone before this pair, on the same count of polygons (180 against 179 mean) and Links (370 against 368). The 532 of the last pair was the machine's load. Nothing to cut; budget and test as they were.
+  - **Seen in Feature Runs** (a page that stands the Fighter where asked): a round ring gallery from inside (seed 8, Floor 7, `hall2`), three caverns, a bent Passage and a diagonal one from both ends. One fault, fixed: at a diagonal doorway the ends of the Passage's Walls lay in the Hall's inner face and flickered with it (`outsideOutline` now runs them 2 cm on, as a rect's; a test in `mapModel.test.ts`). At 45 degrees the wall textures are a blend of two projections, so their bricks look a little doubled: left, for the playtest to judge.
+  - **On the final code**: `npm run typecheck` clean; `npm test` 4843 passed, 17 skipped; `npm run test:slow` 80 passed, none failed. `ai-walk` and `camera-check`, seeds 1 to 20, Floors 1, 5 and 9 (60 Floors each), 0 problems and 0 clips in all four modes:
+
+    | Mode | Legs arrived | Camera views |
+    |---|---|---|
+    | Shipped | 1136 | 1,121,520 |
+    | `--hall cavern` | 1136 | 1,126,944 |
+    | `--passage angled` | 1154 | 1,148,592 |
+    | `--hall octagon --passage angled` | 1154 | 1,147,968 |
 
 ## Risks
 - **Sharp corners let bodies through Walls.** Stage 0 measures it. The fallback is the compiler rule (no corner under 90°), which no Delver shape needs: a round Hall's corners are obtuse.
