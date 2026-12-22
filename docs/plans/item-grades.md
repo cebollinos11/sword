@@ -304,9 +304,11 @@ any two stops at least 15.9; every cycle Grade against every stop at least 15.6;
    | `kickPush` before | 2 | 2.5 | 3 | 4 | 4 | 4 | 4 | 4 | 4 |
    | `kickPush` now | 2 | 2.5 | 3 | 3.69 | 4.25 | 4.71 | 5.25 | 6.20 | 9.21 |
 
-   No hard cap is kept. A Slide is moved a Tick at a time and Walls are pushed out of without a swept test, so a long push can carry a Fighter past
-   a thin (single-segment) Wall: checked against a lone Wall, a Knockdown Slide does so from about ×3 (a Grade 3 Boot's) and the old ×4 cap let
-   every start within a metre through; a Shove from about ×4. That is so at Grades already shipped, so a cap would not fix it; a swept Slide would.
+   No hard cap is kept. A Slide was moved a Tick at a time and Walls pushed out of without a swept test, so a long push could carry a Fighter past
+   a thin (single-segment) Wall: checked against a lone Wall, a Knockdown Slide did so from about ×3 (a Grade 3 Boot's) and the old ×4 cap let
+   every start within a metre through; a Shove from about ×4. **Fixed** (ADR 0035): a Fighter's move into a Wall is swept (`sweepOutOfWalls` in
+   `src/sim/ground.ts`, from `settleBodies` in `step.ts`), so no push at any `kickPush` goes through (`src/sim/wallTunnel.test.ts`, ×1 to ×100).
+   `PROTOCOL_VERSION` 62.
 5. **`perTierPast` 1 and `upgrades.xp.destroy` [8, 16, 32] are kept.**
 
 Still open: more Relic names would slow Relic Grades (14 names: about 4.7 copies each a solo Run); the pale cycle colours (G13+) are not yet checked

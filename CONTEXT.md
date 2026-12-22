@@ -234,7 +234,7 @@ A Knockdown's way out to the side: lying on the ground with its push over (no Sl
 _Avoid_: Dodge roll, tech roll, evade
 
 **Slide**:
-A push the simulation gives a Fighter over a few Ticks, decelerating, along the floor away from the Kicker (or from the attacker of a Heavy Blow). Subject to body collision and arena edges, so a Slide can carry a Fighter off a ledge (ADR 0006). Not Knockback, which names nothing in the game.
+A push the simulation gives a Fighter over a few Ticks, decelerating, along the floor away from the Kicker (or from the attacker of a Heavy Blow). Subject to body collision and arena edges, so a Slide can carry a Fighter off a ledge (ADR 0006). However fast, it stops at the first Wall on its way, sliding along it, never through it (ADR 0035). Not Knockback, which names nothing in the game.
 _Avoid_: Knockback, pushback
 
 **Feint**:
@@ -506,7 +506,7 @@ A Walk Surface marked deadly like Lava: ground so far below the fight that a Fig
 _Avoid_: Void, kill zone, pit
 
 **Wall**:
-A vertical stretch of an Arena (a bookcase, a pillar, a balustrade) that no Fighter passes where its height overlaps theirs. A Blade Sweep that reaches one before any Fighter stops there (a Wall Strike): nothing behind it is hit, and the attacker recoils (Stagger, Blocked). A blade already through a Wall when its Release begins strikes it at once: there is no room to swing.
+A vertical stretch of an Arena (a bookcase, a pillar, a balustrade) that no Fighter passes where its height overlaps theirs. A Blade Sweep that reaches one before any Fighter stops there (a Wall Strike): nothing behind it is hit, and the attacker recoils (Stagger, Blocked). A blade already through a Wall when its Release begins strikes it at once: there is no room to swing. No push passes one either: a Slide, a Shove or a flight however fast stops at its face (ADR 0035); only a Whirlwind's blade goes through (ADR 0029).
 
 **Generated Arena**:
 An Arena built at run time from a Kit, a seed and generator settings, rather than read from `data/arenas/`: a Layout assembled into ordinary Walk Surfaces, Walls and spawns, with an Abyss under it all, and judged with the real navmesh (every spawn reaches every enemy spawn by walking and dropping alone, no deadly ground near a spawn), rerolled until it passes (ADR 0014). Its name records how it was made (`gen:greybox:1234`), so the same name always builds the same Arena. To the Simulation, the AI and the camera it is just another Arena. The Lobby's **Random** Map is one: the host picks the first Match's seed, the Map setting carries the name, each new Match (and Rematch) moves on to the next seed by a fixed step while every Duel of a Match keeps its Arena, and every peer builds the Arena from the name alone (with the default generator settings); the generator's version is part of the Tuning Data hash. (The Hall-graph Run's Hall Arenas, named with their Doors as `gen:<kit>:<seed>:d<n>`, are retired: such a name is refused.)
