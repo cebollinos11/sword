@@ -166,7 +166,7 @@ export interface MatchOptions extends Partial<Omit<MatchConfig, 'sizes' | 'troop
   /** Seeds the Simulation's generator; it carries over from Duel to Duel. */
   readonly seed?: number;
   /**
-   * Dev mode only (`devRunRelics`): the Relics and Consumables (Tuning Data names) every Player's Fighter starts the Run holding, the Relics
+   * Dev mode only (`devRunRelics`): the Relics, Consumables and Weapons (Tuning Data names, `name:N` at Grade N) every Player's Fighter starts the Run holding, the Relics
    * each in the first free slot that equips it, the rest in the bag (`withStartingRelics`). An unknown name, or more than fit, throws.
    */
   readonly relics?: readonly string[];

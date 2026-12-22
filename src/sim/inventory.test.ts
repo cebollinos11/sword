@@ -82,6 +82,13 @@ describe('a Weapon in hand', () => {
 });
 
 describe('withStartingRelics', () => {
+  it('gives Weapons too, and any Item at the Grade after its name', () => {
+    const inv = withStartingRelics(startingInventory('Halberd'), ['Whetstone:7', 'Arming Sword:4', 'Arming Sword'], tuning);
+    expect(inv.relics).toEqual([{ name: 'Whetstone', grade: 7 }]);
+    expect(inv.weapons).toEqual([gradeOneItem('Halberd'), { name: 'Arming Sword', grade: 4 }]);
+    expect(inv.bag).toEqual([gradeOneItem('Arming Sword')]);
+  });
+
   it('holds the names as Common Items', () => {
     expect(withStartingRelics(startingInventory('Halberd'), ['Whetstone'], tuning).relics).toEqual([gradeOneItem('Whetstone')]);
     const many = withStartingRelics(startingInventory('Halberd'), ['Whetstone', 'Whetstone', 'Whetstone', 'Iron Plate', POTION], tuning);

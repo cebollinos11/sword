@@ -199,16 +199,17 @@ function withItem(inv: Inventory, ref: InventoryRef, item: Slot): Inventory {
 export const equippedRelics = (inv: Pick<Inventory, 'relics'>): readonly Item[] => inv.relics.filter((r): r is Item => r !== null);
 
 /**
- * `inv` holding `names` (Relics, Consumables or Throwables, by name, held Common), each in the first free slot it is equipped in (a Relic slot, the belt,
- * the Throwable slot), else in the bag. Throws on a name Tuning Data lacks, or when they do not fit.
+ * `inv` holding `names` (Weapons, Relics, Consumables or Throwables, by name, at Grade 1, or at N as `name:N`), each in the first free slot it is equipped
+ * in (a Weapon slot, a Relic slot, the belt, the Throwable slot), else in the bag. Throws on a name Tuning Data lacks, or when they do not fit.
  */
 export function withStartingRelics(inv: Inventory, names: readonly string[], tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'throwables' | 'weapons'>): Inventory {
   let out = inv;
-  for (const name of names) {
-    if (!tuning.relics.some((r) => r.name === name) && !isConsumable(tuning, name) && !isThrowableItem(tuning, name))
-      throw new RangeError(`Unknown Relic "${name}" (have: ${[...tuning.relics, ...tuning.consumables].map((r) => r.name).concat(Object.keys(tuning.throwables)).join(', ')})`);
-    const next = addItem(out, { kind: itemKind(tuning, name), item: gradeOneItem(name) }, tuning.dungeon.inventory);
-    if (!next) throw new RangeError(`No room for "${name}": a Fighter's free slots hold at most ${names.indexOf(name)} of these ${names.length} items`);
+  for (const given of names) {
+    const [, name, grade] = /^(.*?)(?::(\d{1,3}))?$/.exec(given) as unknown as [string, string, string | undefined];
+    if (!tuning.relics.some((r) => r.name === name) && !Object.hasOwn(tuning.weapons, name) && !isConsumable(tuning, name) && !isThrowableItem(tuning, name))
+      throw new RangeError(`Unknown Relic "${name}" (have: ${[...tuning.relics, ...tuning.consumables].map((r) => r.name).concat(Object.keys(tuning.throwables), Object.keys(tuning.weapons)).join(', ')})`);
+    const next = addItem(out, { kind: itemKind(tuning, name), item: { name, grade: Math.max(1, Number(grade ?? 1)) } }, tuning.dungeon.inventory);
+    if (!next) throw new RangeError(`No room for "${name}": a Fighter's free slots hold at most ${names.indexOf(given)} of these ${names.length} items`);
     out = next;
   }
   return out;
