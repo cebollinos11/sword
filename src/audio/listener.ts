@@ -12,6 +12,8 @@ import type { HeardStep } from './stepGate';
 /** Something that can make a sound for a cue (WebAudio in the browser, a recorder in tests). */
 export interface SoundPlayer {
   play(cue: SoundCue): void;
+  /** Cuts off Fighter `fighter`'s Whirlwind charge (`WhirlwindCharge`), if it still sounds. */
+  stopCharge?(fighter: number): void;
   /** How fast time runs (1 = real time, below 1 = slow motion): sounds deepen and stretch to match. Optional. */
   setSpeed?(speed: number): void;
   /** Where the Player hears from, for sounds placed in the world (null: every sound as if at the ears). Optional. */
@@ -84,6 +86,8 @@ export class SimAudio {
   private lastCrowd: CrowdState | undefined;
   /** What each speaker is drawn as, for its Voice (null: every one speaks with the default Voice). */
   private bodies: Bodies | null = null;
+  /** The Fighters of the Tick being played, to tell which Soldier each is promoted from (none after a seek). */
+  private fighters: SimState['fighters'] = [];
   /** Where the Player hears from (as last set), and each Crowd Soldier's place in its stride, for the Crowd's footsteps (`crowdSteps`). */
   private ears: Ears | null = null;
   private strides: CrowdStrides | null = null;
@@ -93,6 +97,8 @@ export class SimAudio {
   private walls: Walls | null = null;
   /** Where each Fighter's body was over the last Ticks played: a step is heard only while its body moves. */
   private readonly motion = new BodyMotion();
+  /** The Fighters holding a Whirlwind whose charge was played, to cut it off if the hold comes to nothing. */
+  private readonly charging = new Set<number>();
 
   /**
    * `tuning`: the Tuning Data the Simulation runs on, so the sounds tell the Weapons apart by their look (a flail's whirl and blows);
@@ -106,9 +112,11 @@ export class SimAudio {
   /** Plays one Tick. `state` (the state it produced) lets the sounds follow the Weapons and the floor; `tuning` overrides the constructor's. */
   onTick(tick: number, events: readonly SimEvent[], state?: SimState, tuning: TuningData | undefined = this.tuning): void {
     if (!this.reach(tick)) return;
+    this.fighters = state?.fighters ?? [];
     const steps = tuning?.audio.steps;
     if (state && steps) this.motion.observe(state.fighters, steps.moving);
     this.play(this.thinSteps(soundCues(events, state, tuning), state, steps, null));
+    if (state) this.endCharges(state);
   }
 
   /**
@@ -117,6 +125,7 @@ export class SimAudio {
    */
   onMatchTick(match: MatchState, floorTuning?: TuningData): void {
     if (!this.reach(match.tick)) return;
+    this.fighters = match.duel.fighters;
     const tuning = floorTuning ?? this.tuning;
     const own = this.thinPickUps(matchCues(match.events, match.duel.fighters), tuning?.audio.voices.pickupEvery ?? 1);
     const won = own.filter((c) => c.sound === 'MatchEnd');
@@ -128,6 +137,7 @@ export class SimAudio {
     // A Match won this Tick plays its fanfare instead of the Duel's gong.
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);
+    this.endCharges(match.duel);
     this.hearCrowd(match.duel.crowd, match.duel.fighters, floorTuning ? arenaTuning(floorTuning, match.duel.arena).battle.troops : [], walked, walls);
   }
 
@@ -249,6 +259,9 @@ export class SimAudio {
     this.strides = null;
     this.taken.clear();
     this.motion.clear();
+    this.fighters = [];
+    for (const i of this.charging) this.player.stopCharge?.(i);
+    this.charging.clear();
   }
 
   /** Tells `watch` of each footstep heard (played, or dropped by the Crowd's budget), for the dev view; null stops. A player with no gate tells nothing. */
@@ -267,13 +280,29 @@ export class SimAudio {
     this.player.setEars?.(ears);
   }
 
-  /** `cue` with its speaker's or stepper's Body filled in, if it is voiced or a footstep and the Body is known. */
+  /** `cue` with its speaker's or stepper's Body filled in, if it is voiced or a footstep and the Body is known, and a promoted Fighter's Soldier, if it speaks. */
   private embodied(cue: SoundCue): SoundCue {
-    const who = this.bodies && (cue.sound === 'Footstep' ? stepperOf(cue) : speakerOf(cue));
+    const who = cue.sound === 'Footstep' ? stepperOf(cue) : speakerOf(cue);
     if (!who) return cue;
-    const body = 'fighter' in who ? this.bodies!.fighter(who.fighter) : this.bodies!.soldier(who.soldier);
-    // Only voiced cues and footsteps have one, and each of them takes a `body`.
-    return body === undefined ? cue : ({ ...cue, body } as SoundCue);
+    const body = 'fighter' in who ? this.bodies?.fighter(who.fighter) : this.bodies?.soldier(who.soldier);
+    const soldier = 'fighter' in who && cue.sound !== 'Footstep' ? this.fighters[who.fighter]?.soldier?.index : undefined;
+    if (body === undefined && soldier === undefined) return cue;
+    // Only voiced cues and footsteps have one, and each of them takes a `body` (and a voiced one a `soldier`).
+    return { ...cue, ...(body !== undefined && { body }), ...(soldier !== undefined && { soldier }) } as SoundCue;
+  }
+
+  /**
+   * Cuts off the charge of each Fighter whose hold ended without a Spin: let go early, or broken by a blow or its Death (which raise no event of
+   * the Whirlwind's, so it is read from the state). One that Spins rings on.
+   */
+  private endCharges(state: SimState): void {
+    for (const i of this.charging) {
+      const f = state.fighters[i];
+      const whirling = f && !f.death && f.action.kind === 'Whirlwind' ? f.action.phase : null;
+      if (whirling === 'Wind-up') continue;
+      this.charging.delete(i);
+      if (whirling === null) this.player.stopCharge?.(i);
+    }
   }
 
   /** Whether `tick` is new (not yet played); if so it becomes the last one played. */
@@ -286,6 +315,9 @@ export class SimAudio {
   private play(cues: readonly SoundCue[]): void {
     if (this.muted) return;
     const steps = footstepsEnabled();
-    for (const cue of cues) if (steps || cue.sound !== 'Footstep') this.player.play(this.embodied(cue));
+    for (const cue of cues) {
+      if (cue.sound === 'WhirlwindCharge') this.charging.add(cue.fighter);
+      if (steps || cue.sound !== 'Footstep') this.player.play(this.embodied(cue));
+    }
   }
 }

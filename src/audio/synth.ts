@@ -53,7 +53,7 @@ import { TokenBucket } from './stepGate';
 import { INAUDIBLE, placement, UNPLACED, type Ears, type Placement } from './spatial';
 import { effectsVolume } from './volume';
 import { STOCK_CLIPS, stockFile, stockFor, type StockClip, type StockPlay } from './stock';
-import { allVoiceClips, speechFor } from './voices';
+import { silencedBy, allVoiceClips, speechFor } from './voices';
 import { DUCKS_STEPS, footstepHearing, stepSound } from './footsteps';
 import { allFootingClips } from '../tuning';
 import { allUiFiles, UI_CLIPS, uiClips, uiFile, type UiClip, type UiCue } from './ui';
@@ -150,6 +150,9 @@ interface RingSpec {
   readonly attack?: number;
 }
 
+/** Seconds a Whirlwind's charge takes to fade when it is cut off. */
+const CHARGE_FADE = 0.08;
+
 export class WebAudioPlayer implements SoundPlayer {
   private ctx: AudioContext | null = null;
   private dry: GainNode | null = null;
@@ -182,6 +185,8 @@ export class WebAudioPlayer implements SoundPlayer {
   /** What each speaker is saying (its level, to fade it out, and when it ends), and when each last cried out in pain. */
   private readonly speaking = new Map<string, { level: GainNode; src: AudioBufferSourceNode; until: number }>();
   private readonly lastPain = new Map<string, number>();
+  /** Each Fighter's Whirlwind charge still sounding, to cut it off (`stopCharge`). */
+  private readonly charges = new Map<number, { level: GainNode; src: AudioBufferSourceNode }>();
   /** The clip each voice line's clip list played last (so it is not played twice running), by the list. */
   private readonly lastLine = new Map<readonly string[], string>();
 
@@ -209,6 +214,16 @@ export class WebAudioPlayer implements SoundPlayer {
     this.roomBoost = 1 + (slow - 1) * 0.6;
   }
 
+  stopCharge(fighter: number): void {
+    const charge = this.charges.get(fighter);
+    if (!charge || !this.ctx) return;
+    this.charges.delete(fighter);
+    // A quick fade, not a click.
+    const now = this.ctx.currentTime;
+    charge.level.gain.setTargetAtTime(0, now, CHARGE_FADE / 3);
+    charge.src.stop(now + CHARGE_FADE * 2);
+  }
+
   setEars(ears: Ears | null): void {
     this.ears = ears;
   }
@@ -230,6 +245,9 @@ export class WebAudioPlayer implements SoundPlayer {
   play(cue: SoundCue): void {
     const ctx = this.context();
     if (!ctx || ctx.state !== 'running') return;
+    // The dead fall silent, even when their death cry is not played (too far off, or one of too many in the Crowd).
+    const dead = silencedBy(cue);
+    if (dead !== null) this.hush(dead);
     let place = UNPLACED;
     if (this.hearing && cue.sound === 'Footstep') {
       // Its budget (the Crowd's footfalls a second) was spent in front of this player, by the `StepGate`.
@@ -275,6 +293,9 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.block(cue);
       case 'Whirl':
         return this.whirl(cue);
+      case 'WhirlwindCharge':
+        // Recorded only: silent until its clip has loaded.
+        return;
       case 'WhirlwindArmed':
         return this.armed();
       case 'WhirlwindTurn':
@@ -378,10 +399,7 @@ export class WebAudioPlayer implements SoundPlayer {
     const buffer = this.clips.get(voiceFile(name));
     if (!buffer) return false;
     this.lastLine.set(speech.clips, name);
-    if (busy) {
-      saying.level.gain.setTargetAtTime(0, now, VOICE_CUT / 3);
-      saying.src.stop(now + VOICE_CUT);
-    }
+    this.hush(speech.speaker);
     const rate = speech.rate * vary(speech.jitter) * this.deepen;
     const seconds = buffer.duration / rate;
     const out = this.bus(speech.wet, speech.level, 0, seconds);
@@ -396,6 +414,17 @@ export class WebAudioPlayer implements SoundPlayer {
     if (this.speaking.size > 256) for (const [who, s] of this.speaking) if (s.until <= now) this.speaking.delete(who);
     if (this.lastPain.size > 256) for (const [who, t] of this.lastPain) if (now - t >= voices.painGap) this.lastPain.delete(who);
     return true;
+  }
+
+  /** Cuts off what `speaker` is saying, if anything, with a short fade. */
+  private hush(speaker: string): void {
+    const saying = this.speaking.get(speaker);
+    if (!saying) return;
+    this.speaking.delete(speaker);
+    const now = this.ctx!.currentTime;
+    if (saying.until <= now) return;
+    saying.level.gain.setTargetAtTime(0, now, VOICE_CUT / 3);
+    saying.src.stop(now + VOICE_CUT);
   }
 
   // --- The Crowd -------------------------------------------------------------------------------
@@ -514,6 +543,14 @@ export class WebAudioPlayer implements SoundPlayer {
     src.playbackRate.value = rate;
     src.connect(out);
     src.start(ctx.currentTime + s.at * this.stretch);
+    if (cue.sound === 'WhirlwindCharge') {
+      this.stopCharge(cue.fighter);
+      const charge = { level: out, src };
+      this.charges.set(cue.fighter, charge);
+      src.onended = () => {
+        if (this.charges.get(cue.fighter) === charge) this.charges.delete(cue.fighter);
+      };
+    }
     return true;
   }
 
@@ -697,11 +734,13 @@ export class WebAudioPlayer implements SoundPlayer {
         break;
       }
       case 'Ball':
-        // A flail's spiked ball: a deep, heavy thud through the body (the spikes' crunch is layered on by `spikes`).
+      case 'Hammer':
+        // A hammer's head, or a flail's spiked ball: a deep, heavy thud through the body (the spikes' crunch is layered on by `spikes`).
         this.hiss(out, { filter: 'lowpass', freq: 700 * p, to: 220, q: 1, dur: 0.12, peak: 0.9, attack: 0.002 });
         this.tone(out, { type: 'triangle', freq: 150 * p, to: 60, dur: 0.16, peak: 0.7 * s });
         this.tone(out, { freq: 78 * p, to: 30, dur: 0.38, peak: 1, attack: 0.003 });
         break;
+      case 'Wood':
       case 'Shaft':
         // A blunt, wooden whack.
         this.hiss(out, { filter: 'bandpass', freq: 900 * p, q: 3, dur: 0.06, peak: 0.8, attack: 0.001 });

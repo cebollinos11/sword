@@ -41,6 +41,8 @@ Every Fighter cried out in the same voice: the goblin, the vampiress and the tem
   stands. The `spottedGap` rule still applies: Warbands spotting together call out once.
 - **One line per speaker at a time** (`WebAudioPlayer.speak`):
   - A new line (a death, a cry) cuts off what the speaker was saying, with a short fade.
+  - A death always cuts off what the dead one was saying, also when its death cry is not played (too far off, or over the Crowd's rate). A Soldier
+    is one speaker in the Crowd and as the Fighter it is promoted into, so killing the Fighter cuts off what it called out from the Crowd.
   - A groan of pain waits its turn: it is not played while the speaker is still saying something, or within `painGap` of its last groan.
 - **Death:** the cry replaces the synthesised boom for a fall from a blow or a height. Lava's hiss and Water's splash play under the cry.
 - **A Crowd Soldier's death cry** plays quieter and varies more in pitch than a Fighter's, so a Battle's falls are not all one voice. The

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, spinUpChargeTicks, weaponByName, whirlTurns, withWeapon } from '../tuning';
-import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, wait, whirlwindTimings, withThrowable, type Intent, type SimState, type Track } from '../sim';
+import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
 import { arenaSurface, matchCues, soundCues, WHIRR_TICKS, type SoundCue } from './cues';
 import { CHEST } from './spatial';
 import { stockFor } from './stock';
@@ -455,8 +455,8 @@ describe('the Flail’s sounds (docs/plans/flail.md, Stage 3)', () => {
     expect(stockFor(ball!)!.rate).toBeLessThan(1);
   });
 
-  it('every other Weapon sounds exactly as before, with the Tuning Data or without', () => {
-    for (const weapon of Object.keys(tuning.weapons).filter((w) => w !== 'Flail')) {
+  it('every bladed Weapon sounds the same, with the Tuning Data or without', () => {
+    for (const weapon of Object.keys(tuning.weapons).filter((w) => !['flail', 'hammer', 'polearm', 'staff'].includes(tuning.weapons[w]!.look))) {
       const runs = [
         runDuel(tuning, { distance: 1.3, weapons: [weapon, 'Arming Sword'], a: [...attack('Overhead', 40), ...wait(40), ...attack('Left', 10)], b: [...wait(70), ...hold(60, { block: true, direction: 'Right' })] }),
         runDuel(tuning, { distance: 1.3, weapons: [weapon, 'Flail'], a: attack('Right', 20), b: [] }),
@@ -468,6 +468,36 @@ describe('the Flail’s sounds (docs/plans/flail.md, Stage 3)', () => {
         expect(plain.some((c) => 'chain' in c || (c.sound === 'Hit' && c.by === 'Ball')), weapon).toBe(false);
       }
     }
+  });
+});
+
+describe('what of a Weapon lands, and what stops it', () => {
+  const point = { x: 0, y: 1, z: 0 };
+  const cueOf = (event: SimEvent, weapons: [string, string]) => soundCues([event], createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 2 }, facing: Math.PI }], weapons), tuning)[0]!;
+  const hit = (weapon: string, head: boolean) =>
+    cueOf({ type: 'Hit', attacker: 0, defender: 1, direction: 'Left', zone: 'torso', point, bladeSpeed: 8, head, heavy: false, damage: 20 }, [weapon, 'Arming Sword']);
+
+  it('a hammer thuds with its head, and the haft of a hammer or halberd and all of a quarterstaff knock as wood', () => {
+    expect(hit('Sledge Hammer', true)).toMatchObject({ by: 'Hammer' });
+    expect(stockFor(hit('Sledge Hammer', true))?.clip).toBe('hammer-hit');
+    expect(hit('Halberd', true)).toMatchObject({ by: 'Edge' });
+    for (const c of [hit('Sledge Hammer', false), hit('Halberd', false), hit('Quarterstaff', true), hit('Quarterstaff', false)]) {
+      expect(c).toMatchObject({ by: 'Wood' });
+      expect(stockFor(c)?.clip).toBe('wood-hit');
+    }
+  });
+
+  it("a shield's Block knocks on the shield, whoever attacks; any other Block clangs", () => {
+    const block = (weapons: [string, string]) => cueOf({ type: 'Block', attacker: 0, defender: 1, direction: 'Left', point, bladeSpeed: 8, heavy: false }, weapons);
+    expect(stockFor(block(['Arming Sword', 'Sword and Shield']))?.clip).toBe('shield-block');
+    expect(stockFor(block(['Sword and Shield', 'Arming Sword']))?.clip).toBe('clang');
+    const thrown = (defender: string) => cueOf({ type: 'DaggerBlocked', thrower: 0, defender: 1, point }, ['Arming Sword', defender]);
+    expect(stockFor(thrown('Sword and Shield'))?.clip).toBe('shield-block');
+    expect(stockFor(thrown('Arming Sword'))?.clip).toBe('armor');
+  });
+
+  it('a swing stopped by a Wall knocks on it', () => {
+    expect(stockFor(cueOf({ type: 'WallStrike', attacker: 0, direction: 'Left', point, bladeSpeed: 8 }, ['Longsword', 'Longsword']))?.clip).toBe('environment-hit');
   });
 });
 
@@ -486,6 +516,15 @@ describe('the Whirlwind’s sounds (docs/plans/whirlwind.md, Stage 4)', () => {
   const cuesOf = (states: readonly SimState[], tun: typeof tuning | undefined = tuning) => states.map((s) => soundCues(s.events, s, tun));
   const turns = (states: readonly SimState[]) =>
     states.flatMap((s, k) => soundCues(s.events, s, tuning).flatMap((c) => (c.sound === 'WhirlwindTurn' ? [{ ...c, k }] : [])));
+
+  it('a hold sounds once as it starts to charge, at the Fighter', () => {
+    const states = run(t.armTicks + 10, 30);
+    const charges = cuesOf(states).flatMap((cs, k) => cs.filter((c) => c.sound === 'WhirlwindCharge').map((c) => ({ ...c, k })));
+    expect(charges).toHaveLength(1);
+    expect(charges[0]).toMatchObject({ fighter: 0, at: expect.any(Object) });
+    expect(charges[0]!.k).toBeLessThan(5);
+    expect(stockFor(charges[0]!)?.clip).toBe('whirlwind-charge');
+  });
 
   it('an armed hold sounds once, on the Tick it arms, at the Fighter', () => {
     const states = run(t.armTicks + 10, 0);

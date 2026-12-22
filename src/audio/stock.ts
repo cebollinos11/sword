@@ -20,6 +20,12 @@ export const STOCK_CLIPS = {
   victory: { count: 1, level: 0.9 },
   shout: { count: 6, level: 0.8 },
   splatter: { count: 2, level: 0.8 },
+  'wood-hit': { count: 2, level: 1.1 },
+  'hammer-hit': { count: 1, level: 1.2 },
+  'shield-block': { count: 1, level: 1.1 },
+  'environment-hit': { count: 1, level: 1 },
+  // A very dense recording: this level sits it with the shouts.
+  'whirlwind-charge': { count: 1, level: 0.6 },
 } as const;
 
 export type StockClip = keyof typeof STOCK_CLIPS;
@@ -65,7 +71,10 @@ export function stockFor(cue: SoundCue): StockPlay | null {
     case 'Swing':
       // Lugaru's low, mid and high whooshes: the heavier the Weapon, the lower.
       return play('swing', 1, { variant: cue.weight > 0.6 ? 0 : cue.weight > 0.25 ? 1 : 2, rate: cue.direction === 'Thrust' ? 1.15 : 1, wet: 0.12 });
+    case 'WhirlwindCharge':
+      return play('whirlwind-charge', 1);
     case 'Block':
+      if (cue.shield) return play('shield-block', 0.55 + 0.45 * cue.strength, { rate: 1.1 - 0.2 * cue.weight, wet: 0.3 });
       return play('clang', 0.55 + 0.45 * cue.strength, { rate: 1.1 - 0.2 * cue.weight, wet: 0.35 });
     case 'Hit':
       switch (cue.by) {
@@ -74,6 +83,10 @@ export function stockFor(cue: SoundCue): StockPlay | null {
         case 'Ball':
           // A flail's spiked ball: the deep blow, pitched down and heavier (the synth adds the spikes' crunch and the chain).
           return play('heavy-hit', 0.8 + 0.4 * cue.strength, { rate: 0.78, wet: 0.22 });
+        case 'Hammer':
+          return play('hammer-hit', 0.6 + 0.4 * cue.strength, { wet: 0.2 });
+        case 'Wood':
+          return play('wood-hit', 0.6 + 0.4 * cue.strength, { wet: 0.18 });
         case 'Dagger':
           return play('hit', 0.45 + 0.3 * cue.strength, { rate: 1.15, wet: 0.18 });
         case 'Fuma':
@@ -95,7 +108,9 @@ export function stockFor(cue: SoundCue): StockPlay | null {
       // The cry is the Fighter's Voice (`speechFor`); a fall into Lava hisses under it.
       return cue.cause === 'Lava' ? play('lava', 1, { wet: 0.3 }) : null;
     case 'Clink':
-      // A Spear or a Fuma on a shield: the same clank, lower and louder.
+      // On a shield: the shield's own knock, lighter than a swing's; a dagger's lightest and highest.
+      if (cue.shield) return play('shield-block', cue.look ? 0.8 : 0.5, { rate: cue.look === 'spear' ? 0.95 : cue.look ? 1.05 : 1.2, wet: 0.3 });
+      // A Spear or a Fuma: the same clank, lower and louder.
       return cue.look ? play('armor', 0.9, { rate: cue.look === 'spear' ? 0.85 : 1, wet: 0.3 }) : play('armor', 0.6, { rate: 1.25, wet: 0.3 });
     case 'Thunk':
       // A Spear's head driven in: deeper and heavier; a Fuma's blade: higher.
@@ -106,7 +121,7 @@ export function stockFor(cue: SoundCue): StockPlay | null {
       if (cue.surface === 'snow') return null;
       return cue.lodge ? play('clang', 1, { rate: 0.82, wet: 0.35 }) : play('clang', 0.75, { rate: 1.3, wet: 0.3 });
     case 'WallStrike':
-      return play('armor', 0.5 + 0.5 * cue.strength, { wet: 0.3 });
+      return play('environment-hit', 0.5 + 0.5 * cue.strength, { wet: 0.3 });
     case 'Splatter':
       // The long, wet one for a strong Hit's spray, the short one for a light Hit's; each a little different in pitch.
       return play('splatter', 0.6 + 0.4 * cue.strength, { variant: cue.strength >= SPLATTER_HEAVY ? 0 : 1, rate: 0.9 + Math.random() * 0.2, wet: 0.2 });

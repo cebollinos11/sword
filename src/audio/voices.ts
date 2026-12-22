@@ -9,7 +9,7 @@ import type { SoundCue } from './cues';
 /** One voice line to say. */
 export interface Speech {
   readonly line: VoiceLine;
-  /** Who says it (`f<fighter>` or `s<soldier>`): one speaker says one line at a time. */
+  /** Who says it (`f<fighter>`, or `s<soldier>` for a Soldier, promoted or not): one speaker says one line at a time. */
   readonly speaker: string;
   /** The clips it may play (file names under `public/sfx/` without `.mp3`), one of them at random. */
   readonly clips: readonly string[];
@@ -37,6 +37,15 @@ const DELIVERY: Readonly<Record<VoiceLine, { wet: number; jitter: number }>> = {
 const CROWD_LEVEL = 0.75;
 const CROWD_JITTER = 0.12;
 
+/** Who Fighter `i` speaks as: the Soldier it is promoted from (one speaker, in the Crowd or out of it), or itself. */
+const fighterSpeaker = (i: number, soldier: number | undefined): string => (soldier !== undefined ? `s${soldier}` : `f${i}`);
+
+/** Who `cue` says has just died, so whatever they were saying stops; null for every other cue. */
+export function silencedBy(cue: SoundCue): string | null {
+  if (cue.sound === 'Death') return fighterSpeaker(cue.fighter, cue.soldier);
+  return cue.sound === 'CrowdFall' ? `s${cue.soldier}` : null;
+}
+
 /** The voice line `cue` is, who says it and how; null if it is not voiced, too light a Hit to hurt, or its pack has no clip for it. */
 export function speechFor(cue: SoundCue, voices: VoiceTuning): Speech | null {
   let line: VoiceLine;
@@ -45,23 +54,23 @@ export function speechFor(cue: SoundCue, voices: VoiceTuning): Speech | null {
   let jitter: number | undefined;
   switch (cue.sound) {
     case 'Death':
-      [line, speaker] = ['death', `f${cue.fighter}`];
+      [line, speaker] = ['death', fighterSpeaker(cue.fighter, cue.soldier)];
       break;
     case 'Hit':
       if (cue.defender < 0 || cue.strength < voices.painMin) return null;
-      [line, speaker] = ['pain', `f${cue.defender}`];
+      [line, speaker] = ['pain', fighterSpeaker(cue.defender, cue.soldier)];
       break;
     case 'WhirlwindCry':
-      [line, speaker] = ['cry', `f${cue.fighter}`];
+      [line, speaker] = ['cry', fighterSpeaker(cue.fighter, cue.soldier)];
       break;
     case 'FumaCry':
-      [line, speaker] = ['fuma', `f${cue.fighter}`];
+      [line, speaker] = ['fuma', fighterSpeaker(cue.fighter, cue.soldier)];
       break;
     case 'PickUp':
-      [line, speaker] = ['pickup', `f${cue.fighter}`];
+      [line, speaker] = ['pickup', fighterSpeaker(cue.fighter, cue.soldier)];
       break;
     case 'PrisonerFreed':
-      [line, speaker] = ['freed', `f${cue.fighter}`];
+      [line, speaker] = ['freed', fighterSpeaker(cue.fighter, cue.soldier)];
       break;
     case 'Spotted':
       [line, speaker] = ['spotted', cue.soldier >= 0 ? `s${cue.soldier}` : `w${cue.warband}`];
