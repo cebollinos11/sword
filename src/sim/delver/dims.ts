@@ -54,6 +54,8 @@ export const ROUND_PART = 0.7;
 export const CAVERN_FLAT = 3;
 export const CAVERN_PART = 0.7;
 export const CAVERN_TRIES = 8;
+/** Free Brushes, Stage 11c: how far (m) whatever stands in a cavern keeps from the seams between its pieces (`offSeams`): over the navmesh's least edge, 0.7 m. */
+export const SEAM_KEEP = 1;
 /** Free Brushes: the most sides a free Hall has (Decisions: 16). */
 export const HALL_SIDES = 16;
 /** Free Brushes, Stage 11a: how far (m) whatever stands in a Hall with an outline keeps, by its box, from each slanted Wall: a path round it is walked on the diagonal. */

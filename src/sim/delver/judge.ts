@@ -15,7 +15,7 @@
  *     A free Hall (free Brushes, Stage 11a: one with an `outline`) is judged by its outline here and in `layout`, `features`, `lava` and `markers`: convex, on the vertex step, its rect
  *     its bounds, an edge on each side of it holding every doorway there and `DOOR_SIDE` each side, no slanted Wall near a dot, its centre `LAVA_CENTRE` inside it, no solid, gallery,
  *     split, pit, set piece or drawn room, and everything it does hold (pillars, cover, a dais, lava) in it by its box and `OUTLINE_KEEP` from each slanted Wall; every marker 1 m in.
- *     A cavern's outline (Stage 11c) is concave: at most `HALL_SIDES` corners, not crossing itself, its pieces (`outlinePieces`, one Enclosure each) convex and tiling it, and its flat
+ *     A cavern's outline (Stage 11c) is concave: at most `HALL_SIDES` corners, not crossing itself, its pieces (`outlinePieces`, one Enclosure each) convex and tiling it, no seam between them within `SEAM_KEEP` of what it holds, and its flat
  *     centred on the doorway of a Passage that slopes down from it.
  *     And `features` (plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall (a dais: or a free one) with no gallery, solid or pillar;
  *     a split's tiers tile its rect along its axis (one main tier at the Hall's level holding the centre, each other a level under it, at least `TIER_MIN` deep, each cut at least `SPLIT_CUT`
@@ -74,8 +74,8 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
-import { anticlockwise, flatOf, insetBy, isConvex, keepsOff, outlinePieces } from './geometry';
+import { BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
 import { area2 } from '../../map/pieces';
@@ -455,6 +455,7 @@ function judgeOutlines(plan: FloorPlan): string[] {
       ...(f?.kind === 'dais' ? [{ id: `${h.id}-dais`, rect: f.rect }, ...f.steps.map((s, n) => ({ id: stepId(h, n), rect: s.rect }))] : []),
       ...(h.lava?.rects ?? []).map((rect, n) => ({ id: lavaId(h, n), rect })),
     ];
+    for (const q of held) if (!offSeams(o, q.rect, SEAM_KEEP)) out.push(`shapes: ${q.id} is not ${SEAM_KEEP} m clear of the seams between ${h.id}'s pieces`);
     for (const q of held) if (!keepsOff(o, q.rect, OUTLINE_KEEP)) out.push(`shapes: ${q.id} is not ${OUTLINE_KEEP} m clear of ${h.id}'s slanted Walls`);
     // A ring gallery (Stage 11b) runs along the walls, so it need only lie inside them: its Decks and Ramp by their rects, its Deck at the corners by its corners.
     if (g?.rim) {

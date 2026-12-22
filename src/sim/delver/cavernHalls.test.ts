@@ -16,10 +16,10 @@ import { cellAt, destinationFields, distanceTo, nodeIn } from '../destinations';
 import { surfaceHeight, surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { floorNear } from '../levels';
-import { CAVERN_FLAT, HALL_SIDES, OUTLINE_KEEP } from './dims';
+import { CAVERN_FLAT, HALL_SIDES, OUTLINE_KEEP, SEAM_KEEP } from './dims';
 import { everyFloorRests, noFreeHalls, noRooms } from './flat.testdata';
 import { arrives, floorPoints, segGap, slanted } from './freeHalls.testdata';
-import { cavernOutline, CAVERN_CORNERS, flatOf, inPolygon, insetBy, isConvex, keepsOff, octagonOutline, outlinePieces, pullIn, turnsLeft } from './geometry';
+import { cavernOutline, CAVERN_CORNERS, flatOf, inPolygon, insetBy, isConvex, keepsOff, octagonOutline, offSeams, outlinePieces, pullIn, turnsLeft } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
 import { floorTuningOf } from './troops';
 import { floorWalker } from './walkers.testdata';
@@ -147,7 +147,7 @@ describe('cavern Halls in the plan', () => {
           mixed += new Set(corners).size > 1 ? 1 : 0;
           const boxes: Rect[] = [...h.pillars, ...(h.lava?.rects ?? []), ...(h.feature?.kind === 'dais' ? [h.feature.rect, ...h.feature.steps.map((s) => s.rect)] : [])];
           held += boxes.length > 0 ? 1 : 0;
-          for (const q of boxes) expect(keepsOff(o, q, OUTLINE_KEEP)).toBe(true);
+          for (const q of boxes) expect([keepsOff(o, q, OUTLINE_KEEP), offSeams(o, q, SEAM_KEEP)]).toEqual([true, true]);
         }
         // No layout refused that would not be with every Hall a rect.
         const plain = judged(shipped, planOf(onlyHall(t, 'rect'), seed, floor));
@@ -186,6 +186,10 @@ describe('the judge on a cavern', () => {
     expect(why(k, () => ({ outline: moved(rock, { x: Math.round((cx + o[rock]!.x) / 2), z: Math.round((cz + o[rock]!.z) / 2) }) }))).toMatch(/centre is within 6 m|not convex/);
     expect(why(k, () => ({ pillars: [{ x0: r.x0 + 0.5, z0: r.z0 + 0.5, x1: r.x0 + 2.5, z1: r.z0 + 2.5 }] }))).toMatch(/m clear of .* slanted Walls/);
     expect(why(k, () => ({ outline: undefined }))).toMatch(/without an outline/);
+    // A pillar on the middle of a seam between two pieces.
+    const [a, b] = outlinePieces(o)[0]!;
+    const [x, z] = [Math.round((a!.x + b!.x) / 2), Math.round((a!.z + b!.z) / 2)];
+    expect(why(k, () => ({ pillars: [{ x0: x - 1, z0: z - 1, x1: x + 1, z1: z + 1 }] }))).toMatch(/m clear of the seams between/);
   });
 
   it('refuses a Passage that slopes down from it off the middle of its flat', () => {
@@ -245,6 +249,14 @@ describe('a cavern, built', () => {
     expect(caverns(built[1]!.plan).some((h) => h.lava?.kind === 'pit')).toBe(true);
     expect(caverns(built[2]!.plan).some((h) => h.pillars.length > 0)).toBe(true);
   });
+
+  it('is refused for no sliver its pieces leave round its pillars: Floors that were, before `SEAM_KEEP`', () => {
+    for (const [seed, floor] of [[3, 4], [11, 9], [12, 7], [17, 2], [23, 4]] as const) {
+      const f = delverFloor(forced, seed, floor, { maxAttempts: 1 });
+      expect(f.judgement).toEqual({ ok: true, reasons: [] });
+      expect(compileDraft(f.source, f.battle).warnings.filter((w) => /sliver|navmesh/.test(w.message) && caverns(f.plan).some((h) => h.id === w.brush?.split('-')[0]))).toEqual([]);
+    }
+  }, 60000);
 
   it('stands on its outline: floor in every nook, none outside a rock', () => {
     for (const f of built)
@@ -362,8 +374,8 @@ const PINS: readonly { seed: number; floor: number; caverns: number; hash: strin
   { seed: 5, floor: 9, caverns: 2, hash: '7eba7f49', plan: '90da3727' },
   { seed: 8, floor: 8, caverns: 2, hash: 'bbb794b7', plan: 'ffea3c7a' },
   { seed: 10, floor: 7, caverns: 4, hash: '633517bd', plan: '558c423f' },
-  { seed: 16, floor: 9, caverns: 1, hash: 'a03f61dc', plan: 'a61fdf5c' },
-  { seed: 21, floor: 8, caverns: 2, hash: '7a20517f', plan: 'd2e08bc1' },
+  { seed: 16, floor: 9, caverns: 1, hash: '3e411977', plan: '35ac825b' },
+  { seed: 21, floor: 8, caverns: 2, hash: 'e23ab41b', plan: '1d965ecc' },
 ];
 
 describe('golden Delver Floors with caverns (Stage 11c)', () => {

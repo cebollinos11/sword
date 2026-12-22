@@ -3,8 +3,8 @@
  * (docs/plans/free-brushes.md): the pillars' shape (square, octagon or diamond), or cover pieces in their place; and Stages 11a to 11c: octagonal, round and cavern Halls.
  */
 import type { GroundPoint, Rect } from '../../../map/source';
-import { CAVERN_FLAT, CAVERN_PART, CAVERN_TRIES, CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, DECK_MIN, GALLERY_DEPTH, GALLERY_RAMP, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, ROUND_MIN_PART, ROUND_PART, WALL_GAP } from '../dims';
-import { anticlockwise, apartBy, cavernOutline, CAVERN_CORNERS, ev, flatOf, insetBy, isConvex, keepsOff, octagonOutline, outlinePieces, roundHallOutline, roundQuarter, ROUND_NUDGE, type CavernCorner, type Pt } from '../geometry';
+import { CAVERN_FLAT, CAVERN_PART, CAVERN_TRIES, CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, DECK_MIN, GALLERY_DEPTH, GALLERY_RAMP, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, ROUND_MIN_PART, ROUND_PART, SEAM_KEEP, WALL_GAP } from '../dims';
+import { anticlockwise, apartBy, cavernOutline, CAVERN_CORNERS, ev, flatOf, insetBy, isConvex, keepsOff, octagonOutline, offSeams, outlinePieces, roundHallOutline, roundQuarter, ROUND_NUDGE, type CavernCorner, type Pt } from '../geometry';
 import { SIDES } from '../lattice';
 import type { DelverCover, DelverGallery, FreeHallShape, HallShape, PillarLayout, PillarShape } from '../plan';
 import type { FloorBuilder } from './builder';
@@ -101,7 +101,7 @@ export function shapeHalls(b: FloorBuilder): void {
    * Free Brushes, Stage 11c: Hall `h` as a cavern round the boxes it holds: a walk round its four corners (SE, NE, NW, SW), each picked from the larger of `CAVERN_CORNERS`' that
    * fit there (`CAVERN_PART`) after the ones before it: each side keeps a flat of `CAVERN_FLAT`, round every doorway on it with `DOOR_SIDE` each side, and centred on the
    * doorway where a Passage slopes down from it (such a one does not open the Hall's Wall itself, and an Enclosure's doorway is centred on its edge); the Hall's centre
-   * stays `LAVA_CENTRE` from the rock. The whole must cut into convex pieces (`outlinePieces`) and keep `OUTLINE_KEEP` off the boxes. Undefined when `CAVERN_TRIES` walks
+   * stays `LAVA_CENTRE` from the rock. The whole must cut into convex pieces (`outlinePieces`), its walls `OUTLINE_KEEP` and its seams `SEAM_KEEP` off the boxes. Undefined when `CAVERN_TRIES` walks
    * find none.
    */
   const walkCavern = (h: number, boxes: readonly Rect[]): GroundPoint[] | undefined => {
@@ -143,7 +143,7 @@ export function shapeHalls(b: FloorBuilder): void {
       }
       if (corners.length < 4) continue;
       const o = cavernOutline(r, corners);
-      if (insetBy(o, cx, cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP)) && outlinePieces(o).every(isConvex)) return o;
+      if (insetBy(o, cx, cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP) && offSeams(o, q, SEAM_KEEP)) && outlinePieces(o).every(isConvex)) return o;
     }
     return undefined;
   };
@@ -332,7 +332,7 @@ export function shapeHalls(b: FloorBuilder): void {
       .filter((q) => q.x0 >= r.x0 + WALL_GAP && q.x1 <= r.x1 - WALL_GAP && q.z0 >= r.z0 + WALL_GAP && q.z1 <= r.z1 - WALL_GAP)
       .filter((q) => solids.every((so) => apartBy(q, so, WALL_GAP)) && apartBy(q, keep, 0) && lanes.every((ln) => apartBy(q, ln, 0)))
       // Free Brushes, Stage 11a: and `WALL_GAP` from an octagonal Hall's slanted Walls.
-      .filter((q) => !outline || keepsOff(outline, q, WALL_GAP))
+      .filter((q) => !outline || (keepsOff(outline, q, WALL_GAP) && offSeams(outline, q, SEAM_KEEP)))
       .sort((a, b) => a.z0 - b.z0 || a.x0 - b.x0);
     if (kept.length < PILLARS_MIN) return;
     hallPillars[h] = kept;

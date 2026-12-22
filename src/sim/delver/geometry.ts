@@ -422,6 +422,22 @@ export function outlinePieces(o: readonly GroundPoint[]): GroundPoint[][] {
   return [rocks.map((i) => o[i]!), ...round];
 }
 
+/**
+ * Whether rect `q` is at least `d` m from every seam between two pieces of outline `o` (`outlinePieces`): the sides of its middle. The floor is cut along them, and cut again round
+ * whatever stands in the Hall, so a pillar's corner beside one leaves a sliver no Soldier is led over. True of a convex outline, which has none.
+ */
+export function offSeams(o: readonly GroundPoint[], q: Rect, d: number): boolean {
+  const pieces = outlinePieces(o);
+  if (pieces.length < 2) return true;
+  const middle = pieces[0]!;
+  return middle.every((a, i) => {
+    const b = middle[(i + 1) % middle.length]!;
+    if (runsThrough(q, a, b)) return false;
+    const [dx, dz] = [Math.max(q.x0 - a.x, 0, a.x - q.x1), Math.max(q.z0 - a.z, 0, a.z - q.z1)];
+    return dx * dx + dz * dz >= d * d && [q.x0, q.x1].every((x) => [q.z0, q.z1].every((z) => apart2(nearestOn(a, b, x, z), x, z) >= d * d));
+  });
+}
+
 /** `pts` wound anticlockwise (x east, z north; as `normalOutline` winds a Brush's outline): reversed when their signed area is negative. */
 export function anticlockwise<P extends { x: number; z: number }>(pts: readonly P[]): P[] {
   const twice = pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]!; return a + p.x * q.z - q.x * p.z; }, 0);
