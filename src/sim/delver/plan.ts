@@ -77,6 +77,11 @@ export interface DelverHall {
   readonly shape: HallShape;
   /** Its floor seen from above: the rect less its solids, in band order (`floorRects`); [rect] for a rect. */
   readonly rects: readonly Rect[];
+  /**
+   * A polygon Hall's floor seen from above (free Brushes, Stage 10): a convex polygon's corners in order, inside `rect` and touching all four of its
+   * sides. The maps draw it in place of `rects`; nothing else reads it yet. Absent: the Hall is its `rects`.
+   */
+  readonly outline?: readonly GroundPoint[];
   /** The notches (corner order NE, SE, SW, NW) or the ring's core: Blocks from the floor to the roof; [] for a rect. */
   readonly solids: readonly Rect[];
   /** 2 x 2 m Blocks standing on its floor, ascending z then x; [] for none. With a free shape (`pillarShape`) each is its pillar's square; with cover, each piece's square. */

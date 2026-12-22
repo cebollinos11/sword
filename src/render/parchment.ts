@@ -105,21 +105,64 @@ function snap(r: PixelRect): [number, number, number, number] {
   return [x, y, Math.max(1, Math.round(Math.max(r.x0, r.x1)) - x), Math.max(1, Math.round(Math.max(r.y0, r.y1)) - y)];
 }
 
+/** A shape of the plan in map pixels: a rect, or (free Brushes, Stage 10) a convex polygon, `outline`, its corners in order, the rect its bounds. */
+export interface PlanShape extends PixelRect {
+  readonly outline?: readonly { readonly x: number; readonly y: number }[];
+}
+
 /**
- * The plan: every Passage and Hall rect outlined in a 1-pixel ink line round its outside, then all filled, Passages first, so where shapes touch
- * (a Passage at its doorway, a shaped Hall's bands) the fills cover the line between them and the plan has one outline, on its outside.
+ * The pixels of the convex polygon `ps`, as a run [x, y, width] a row: a pixel is inside when its middle is, the edges rounded as `snap` rounds a
+ * rect's, so a polygon and a rect that share an edge meet with no seam. By pixels, not a canvas path, which is smoothed.
  */
-export function paintPlan(g: CanvasRenderingContext2D, passages: readonly PixelRect[], halls: readonly (PixelRect & { readonly kind?: string })[]): void {
-  g.fillStyle = INK;
-  for (const r of [...passages, ...halls]) {
+function polygonRows(ps: readonly { readonly x: number; readonly y: number }[]): [number, number, number][] {
+  const ys = ps.map((p) => p.y);
+  const rows: [number, number, number][] = [];
+  for (let y = Math.round(Math.min(...ys)); y < Math.round(Math.max(...ys)); y++) {
+    const mid = y + 0.5;
+    const cuts: number[] = [];
+    ps.forEach((a, k) => {
+      const b = ps[(k + 1) % ps.length]!;
+      if (a.y <= mid !== b.y <= mid) cuts.push(a.x + ((b.x - a.x) * (mid - a.y)) / (b.y - a.y));
+    });
+    if (cuts.length === 0) continue;
+    const x = Math.round(Math.min(...cuts));
+    const w = Math.round(Math.max(...cuts)) - x;
+    if (w > 0) rows.push([x, y, w]);
+  }
+  return rows;
+}
+
+/** The ink line round `r`'s outside, one pixel wide: a rect's with its corners, a polygon's the pixels beside and above and below its own. */
+function inkShape(g: CanvasRenderingContext2D, r: PlanShape): void {
+  if (!r.outline) {
     const [x, y, w, h] = snap(r);
     g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    return;
   }
+  for (const [x, y, w] of polygonRows(r.outline)) {
+    g.fillRect(x - 1, y, w + 2, 1);
+    g.fillRect(x, y - 1, w, 3);
+  }
+}
+
+/** `r`'s floor in the current fill style. */
+function fillShape(g: CanvasRenderingContext2D, r: PlanShape): void {
+  if (!r.outline) g.fillRect(...snap(r));
+  else for (const [x, y, w] of polygonRows(r.outline)) g.fillRect(x, y, w, 1);
+}
+
+/**
+ * The plan: every Passage and Hall shape outlined in a 1-pixel ink line round its outside, then all filled, Passages first, so where shapes touch
+ * (a Passage at its doorway, a shaped Hall's bands) the fills cover the line between them and the plan has one outline, on its outside.
+ */
+export function paintPlan(g: CanvasRenderingContext2D, passages: readonly PlanShape[], halls: readonly (PlanShape & { readonly kind?: string })[]): void {
+  g.fillStyle = INK;
+  for (const r of [...passages, ...halls]) inkShape(g, r);
   g.fillStyle = PASSAGE;
-  for (const r of passages) g.fillRect(...snap(r));
+  for (const r of passages) fillShape(g, r);
   for (const r of halls) {
     g.fillStyle = hallColour(r.kind);
-    g.fillRect(...snap(r));
+    fillShape(g, r);
   }
 }
 

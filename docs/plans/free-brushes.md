@@ -1,6 +1,6 @@
 # Free Brushes: polygon, rotated and curved shapes for Delver Floors
 
-Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 done (2026-12-22; its pair's full checks wait for Stage 10).
+Status: **agreed** (2026-12-10, the user's answers below). Stage 0 done (2026-12-10). Stage 1, 1b, 2, 3 and 4 done (2026-12-10). Stage 5 done (2026-12-10), Stage 6, 7 and 8 done (2026-12-14; Stage 8's ring galleries, round pits and round dais with a step 2026-12-15). Stage 9 and 10 done (2026-12-22; the pair's full checks are still to run).
 
 ## Progress
 Part A, the compiler and editor:
@@ -19,7 +19,7 @@ Part B, free features inside rectangular Halls (Level 1):
 
 Part C, free Hall shapes (Level 2):
 - [x] Stage 9: polygon Enclosures
-- [ ] Stage 10: the Floor Map and minimap draw outlines
+- [x] Stage 10: the Floor Map and minimap draw outlines
 - [ ] Stage 11a: octagonal Halls from the planner
 - [ ] Stage 11b: round Halls
 - [ ] Stage 11c: irregular (cavern) Halls
@@ -629,6 +629,14 @@ Written 2026-12-22, from the code as it stood. All choices here are decided with
 - **`drawDelverMap` is exported** (`floorMapView.ts`), so a hand-built plan can be painted in the browser.
 - **Test Floor** (`src/play/polygonFloor.testdata.ts`): a hand-built plan of a 16-sided Hall, two octagons and a rect Hall joined by straight and turning Passages, with a lava pool, a campfire, a treasure and the Stairs. No Simulation is made from it.
 - **Tests** (`floorMapOutline.test.ts`): every reveal state of the test Floor (all 2^bits of them): the map's rects, outlines, stubs, lava and marks are those of the places revealed, all on the board; painted into a grid of pixels, a revealed Hall's floor is whole, its cut corners are bare, and no floor pixel borders bare paper (a 1-pixel ink line closes it, open only along a stub). Existing Floors lay out as before. Then browser screenshots of both maps in several reveal states.
+
+### Result
+Done 2026-12-22, as designed. The planner sets no `outline`, so every existing Floor's map is laid out and painted as before; `DELVER_VERSION` does not move.
+- **Where**: `plan.ts` (`DelverHall.outline`), `floorMap.ts` (`DelverMapRect.outline`), `parchment.ts` (`PlanShape`, a polygon filled and inked by rows), `floorMapView.ts`, `minimap.ts`.
+- **Tests** (`floorMapOutline.test.ts`, 5 tests): the test Floor's 128 reveal states, laid out and painted into a grid of pixels by the Floor Map's own painter, and on the minimap (round the Entrance).
+- **Checked in the browser**: both maps of the test Floor in eight reveal states, no console errors: clean 1-pixel lines, Passages meet the flats with no seam, stubs open the line. Not seen in a Run: no Floor has such a Hall yet.
+- **Light checks**: `npm run typecheck` clean; `npm test` 4720 passed, 17 skipped; `ai-walk` on seeds 1 to 5, Floors 1, 5 and 9: 15 Floors, 293 legs arrived, 0 problems; `camera-check` on the same: no clip. The pair's full checks were not run.
+- **For Stage 11a**: set `DelverHall.outline` and both maps draw it; keep `rect` its bounds and `rects` as the place test (`revealPlace`). The map draws nothing of a Hall with an outline but the outline and its lava, so a notch or solid would not show as a hole. `PassagePiece` has no outline (Stage 12).
 
 ### Stage 11a: octagonal Halls from the planner
 - A new Hall shape in `planner/shapes.ts` beside the rect, notched and ring shapes: the octagon, a rect with its four corners cut by whole metres (every corner stays on the metre grid). Its four straight sides keep their lattice doorways, so Passages and the lattice are unchanged. The cut corners are Walls, so the Hall is one convex Enclosure outline.

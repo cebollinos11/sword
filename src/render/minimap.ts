@@ -142,7 +142,7 @@ export class Minimap {
 
   /**
    * A Delver Run's minimap (docs/plans/delver.md, Stage 5), a pixel-art plan inked on parchment (issue #162, `parchment.ts`): the revealed Halls
-   * (each as its `rects`, so no solid or pillar is drawn, washed by its kind) and Passages of `plan` as floor shapes (an unexplored doorway of a
+   * (each as its `rects`, so no solid or pillar is drawn, or as its `outline`, washed by its kind) and Passages of `plan` as floor shapes (an unexplored doorway of a
    * revealed Hall as a stub dithering away, `delverDoorStubs`) in a window of DELVER_MINIMAP_RADIUS metres round Fighter `me` (turned as the
    * Battle's: up is +z, +x to the left), then the promoted enemies in the window, the revealed Halls' markers written as names (`markLabel`), the
    * party's arrows and `me`'s, big and red. Unrevealed space is bare paper. It is painted at one map pixel to `DELVER_MINIMAP_PIXEL` CSS pixels.
@@ -177,7 +177,12 @@ export class Minimap {
     paintPlan(
       ctx,
       plan.passages.flatMap((p, i) => (isRevealed(revealed, plan.halls.length + i) ? p.pieces.map((piece) => box(piece.rect)) : [])),
-      plan.halls.flatMap((h, i) => (isRevealed(revealed, i) ? h.rects.map((rect) => ({ ...box(rect), kind: h.kind })) : [])),
+      plan.halls.flatMap((h, i) => {
+        if (!isRevealed(revealed, i)) return [];
+        // A polygon Hall (free Brushes, Stage 10) by its outline.
+        if (h.outline) return [{ ...box(h.rect), kind: h.kind, outline: h.outline.map((p) => at(p.x, p.z)) }];
+        return h.rects.map((rect) => ({ ...box(rect), kind: h.kind }));
+      }),
     );
     // The revealed Halls' lava, orange over their floor (Stage 7d).
     ctx.fillStyle = LAVA_MAP_COLOUR;
