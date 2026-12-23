@@ -15,7 +15,7 @@ import { createRng } from '../rng';
 import { COLUMN, DEFEND, placeOffset, SPOKE_POINTS } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
 import type { Rect } from '../../map/source';
-import { LAVA_KEEP, lavaDry, type FloorPlan, type MarkerPoint } from './plan';
+import { LAVA_KEEP, lavaDry, type FloorPlan, type MarkerPoint, type PostGround } from './plan';
 import { floorPrefabs, floorTroops, soldierHp, tierOf, troopSize } from './troops';
 
 /** `runPick` salts for the Warbands' picks, apart from the Floor generator's (`SALT`). */
@@ -35,7 +35,7 @@ export interface WarbandHomes {
    * `LAVA_KEEP` round its lava; the brain keeps its spots off Walls, pillars and other levels by the fields; a Prisoner Hall's cage is its one solid).
    * [] for the Boss post: the Boss holds it.
    */
-  readonly posts: readonly { readonly x: number; readonly y: number; readonly z: number; readonly facing: number; readonly dry: readonly Rect[] }[];
+  readonly posts: readonly { readonly x: number; readonly y: number; readonly z: number; readonly facing: number; readonly dry: readonly Rect[]; readonly ground?: PostGround }[];
   readonly patrols: readonly (readonly { readonly x: number; readonly y: number; readonly z: number }[])[];
   /** The Entrance spawns: no guard wanders into sight of one. */
   readonly spawns: readonly { readonly x: number; readonly y: number; readonly z: number }[];
@@ -112,7 +112,7 @@ const held = (dry: readonly Rect[], p: MarkerPoint): readonly Rect[] =>
 export function warbandHomes(plan: FloorPlan): WarbandHomes {
   let kept = homes.get(plan);
   if (!kept) {
-    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p.hall, p.y) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p) }));
+    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p.hall, p.y) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p), ...(p.ground ? { ground: p.ground } : {}) }));
     for (const pr of plan.markers.prisoners ?? []) {
       posts.push({ x: pr.post.x, y: pr.post.y, z: pr.post.z, facing: guardFacing(plan, pr.hall), dry: lavaDry(plan.halls[pr.hall]!, LAVA_KEEP) });
     }
