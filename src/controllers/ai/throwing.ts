@@ -25,6 +25,9 @@ const HAND: Readonly<Record<ThrowableLook, { readonly left: number; readonly hei
 /** A Throwable whose Hit knocks down (the Spear) it throws at a standing target too, at least at this share of its throws (`throwStanding`). */
 const KNOCKDOWN_STANDING = 0.5;
 
+/** One that keeps its place on its Warband's ground (`AiController.guard`) throws at a standing or coming target at least at this share of its throws. */
+const POSTED_STANDING = 0.2;
+
 /** A Fuma's line (it cuts through Fighters) is clear of an ally only this far (m) beyond the Fuma's own reach (`radius`): a body's half width and a step. */
 const FUMA_CLEAR = 0.6;
 
@@ -59,9 +62,10 @@ export const ownThrowable = (ctx: AiContext, f: Pick<FighterState, 'throwable'>)
  * least at KNOCKDOWN_STANDING). Not a Spear or a Fuma at a shield raised or not that faces it (`shieldOnly`: the shield Blocks it); a Fuma
  * only down a line no ally stands near (`fumaLine`), FUMA_LINE_BONUS times as readily with another enemy along it. At `throwRate`
  * per Tick, lost at `mistakeRate`. Rolls the aim error for the throw. Draws from the generator only when a throw is possible.
+ * `posted`: it keeps its place on its Warband's ground, and throws at a coming target too (POSTED_STANDING).
  * `enemies` and `mates` (as seen) matter only to a Throwable that cuts on through Fighters (`pierces`).
  */
-export function toss(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, enemies: readonly Enemy[] = [], mates: readonly Ally[] = []): boolean {
+export function toss(ctx: AiContext, state: SimState, self: FighterState, target: Sighting, dist: number, toward: Vec2, enemies: readonly Enemy[] = [], mates: readonly Ally[] = [], posted = false): boolean {
   const { throwRange } = ctx.tuning.ai;
   const { throwRate, mistakeRate } = ctx.skill;
   if (throwRate <= 0 || !canThrow(self, ctx.tuning) || dist <= swingReach(ctx, self) || dist > throwRange) return false;
@@ -73,7 +77,7 @@ export function toss(ctx: AiContext, state: SimState, self: FighterState, target
   const walkingAway = (target.velocity.x * toward.x + target.velocity.z * toward.z) / (ctx.tuning.fighter.walkSpeed * TICK_SECONDS);
   // A target not walking away: only at `throwStanding` (a Skirmisher; a Throwable that knocks down, at least KNOCKDOWN_STANDING), rolled once the throw is.
   const standing = walkingAway < FLEEING;
-  const throwStanding = kind.onHit === 'knockdown' ? Math.max(ctx.skill.throwStanding, KNOCKDOWN_STANDING) : ctx.skill.throwStanding;
+  const throwStanding = Math.max(ctx.skill.throwStanding, kind.onHit === 'knockdown' ? KNOCKDOWN_STANDING : 0, posted ? POSTED_STANDING : 0);
   if ((standing && throwStanding <= 0) || !clearLine(ctx, state, self, target)) return false;
   let rate = throwRate;
   if (kind.pierces) {

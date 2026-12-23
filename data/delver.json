@@ -237,6 +237,7 @@
     "heights": { "ceilingPercent": 70, "changePercent": 60, "dropPercent": 50, "maxDrop": 3 },
     "pairs": { "galleryLava": [20, 45, 60], "galleryPillars": 40, "daisPillars": 60, "lavaPillars": 40, "pitPillars": 60 },
     "edges": { "dry": 4, "wide": [4, 6], "lavaDepth": 1.5, "deepSplit": [20, 65, 80] },
+    "posts": { "percent": 85, "weights": { "brink": 3, "bank": 3, "high": 3, "hidden": 2 }, "hold": { "distance": 6.5, "seconds": 8, "leash": 9, "leashSeconds": 8, "down": 6 } },
     "great": { "count": [1, 2], "half": [18, 22] },
     "shapes": { "percent": 50, "weights": { "L": 3, "T": 2, "cross": 2, "ring": 2, "octagon": [1, 5, 10], "round": [1, 3, 7], "cavern": [0, 0, 7] } },
     "pillars": { "percent": 40, "weights": { "colonnade": 1, "grid": 1 }, "shapes": { "square": [6, 3, 2], "octagon": [1, 2, 3], "diamond": [1, 2, 3] }, "cover": { "percent": [10, 25, 40], "highPercent": 40 } },

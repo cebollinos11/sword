@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../../tuning';
 import type { DelverHeightsTuning, DelverPairsTuning } from '../../tuning/delver';
 import { LAVA_LANE, LEVEL_RISE, MAX_SLOPE } from './dims';
-import { noEdges, noHeights } from './flat.testdata';
+import { noEdges, noHeights, noPosts } from './flat.testdata';
 import { apartBy } from './geometry';
 import { judgeAttempt } from './judge';
 import { planFloor, type DelverHall, type FloorPlan } from './plan';
@@ -23,7 +23,7 @@ const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
 
 describe('the heights', () => {
   it('with every part at nothing is the Floor without them, byte for byte', () => {
-    const none = noEdges(withThem({ ceilingPercent: 0, changePercent: shipped.delver.floor.levels.changePercent, dropPercent: 0, maxDrop: 1 }, NO_PAIRS));
+    const none = noPosts(noEdges(withThem({ ceilingPercent: 0, changePercent: shipped.delver.floor.levels.changePercent, dropPercent: 0, maxDrop: 1 }, NO_PAIRS)));
     for (const floor of [2, 5, 8]) for (const seed of [1, 2, 3, 4]) expect(JSON.stringify(planOf(none, seed, floor))).toBe(JSON.stringify(planOf(noHeights(shipped), seed, floor)));
   });
 

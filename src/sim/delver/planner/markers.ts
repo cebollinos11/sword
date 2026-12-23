@@ -7,6 +7,7 @@ import { floorRects, insetBy } from '../geometry';
 import type { Rect } from '../../../map/source';
 import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, DelverPrisoner, MarkerPoint } from '../plan';
 import type { FloorBuilder, WorkHall } from './builder';
+import { groundPost } from './posts';
 import { SALT } from './salt';
 
 /** 9. Markers. */
@@ -62,7 +63,7 @@ export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]):
     stairs: { hall: stairs, zone: { x0: st.cx - STAIRS_HALF, z0: st.cz - STAIRS_HALF, x1: st.cx + STAIRS_HALF, z1: st.cz + STAIRS_HALF }, y: hy(stairs) },
     fires: hallsOfKind('Rest').map((h) => at(h)),
     pedestals: hallsOfKind('Treasure').flatMap((h) => (onDais(h) ? [onDais(h, -PEDESTAL_GAP)!, onDais(h)!, onDais(h, PEDESTAL_GAP)!] : [at(h, -PEDESTAL_GAP), at(h), at(h, PEDESTAL_GAP)])),
-    posts: hallsOfKind('Fight').map(postOf),
+    posts: hallsOfKind('Fight').map((h) => groundPost(b, h, spawns, cache[h] ? cacheSpot(b, h) : null) ?? postOf(h)),
     patrols,
     ...(bossHall ? { boss: onDais(stairs) ?? at(stairs) } : {}),
     ...(prisoners.length > 0 ? { prisoners } : {}),

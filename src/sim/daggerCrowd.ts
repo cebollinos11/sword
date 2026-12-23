@@ -15,7 +15,7 @@ import { troopMods } from './delver/troops';
 import type { Emit } from './events';
 import { modsOf } from './mods';
 import type { FighterState } from './state';
-import { alertWarband, warbandUnaware } from './warband';
+import { alertWarband, warbandStands, warbandUnaware } from './warband';
 import type { Vec3 } from './vec';
 
 /** Above this share of a Soldier's height the path meets its head; below `LEGS_SHARE`, its legs; between, its torso. */
@@ -202,7 +202,7 @@ export function resolveSoldierHits(
     });
     // A Floor's unaware Warband hears it: it chases the thrower (as when one of its promoted Soldiers is hurt).
     const q = crowd.squad[i] ?? -1;
-    if (warbands && warbandUnaware({ ...crowd, warbands }, tuning.battle, q)) warbands = alertWarband(warbands, q, d.owner, tick);
+    if (warbands && (warbandUnaware({ ...crowd, warbands }, tuning.battle, q) || warbandStands({ warbands }, q, tick))) warbands = alertWarband(warbands, q, d.owner, tick);
     if (!killed) continue;
     alive[i] = 0;
     target[i] = -1;

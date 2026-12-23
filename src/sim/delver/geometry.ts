@@ -212,7 +212,7 @@ export interface PassageRoute {
   readonly corners: readonly Pt[];
 }
 
-const sidePoint = (r: Rect, side: Side, line: number): Pt =>
+export const sidePoint = (r: Rect, side: Side, line: number): Pt =>
   side === 'e' ? { x: r.x1, z: line } : side === 'w' ? { x: r.x0, z: line } : side === 'n' ? { x: line, z: r.z1 } : { x: line, z: r.z0 };
 /** The direction (0 n, 1 e, 2 s, 3 w) from `p` to `q`, which differ on one axis only; `fallback` when they are the same point. */
 const dirOf = (p: Pt, q: Pt, fallback: number): number => (q.z === p.z ? (q.x > p.x ? 1 : q.x < p.x ? 3 : fallback) : q.z > p.z ? 0 : 2);

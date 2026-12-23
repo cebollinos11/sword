@@ -65,9 +65,21 @@ export function noEdges(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor } };
 }
 
-/** `noEdges(tuning)` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
+/** `tuning` without `delver.floor.posts` (docs/plans/delver-feature-audit.md): every guard at its Hall's centre or on its Deck. */
+export function noPosts(tuning: TuningData): TuningData {
+  const { posts: _, ...floor } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `tuning` with its guards on their ground, but chasing at once (no `delver.floor.posts.hold`). */
+export function noHold(tuning: TuningData): TuningData {
+  const { hold: _, ...posts } = tuning.delver.floor.posts!;
+  return { ...tuning, delver: { ...tuning.delver, floor: { ...tuning.delver.floor, posts } } };
+}
+
+/** `noPosts(noEdges(tuning))` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
 export function noHeights(tuning: TuningData): TuningData {
-  const { heights: _, pairs: _p, ...floor } = noEdges(tuning).delver.floor;
+  const { heights: _, pairs: _p, ...floor } = noPosts(noEdges(tuning)).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor } };
 }
 

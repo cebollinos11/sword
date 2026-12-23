@@ -695,7 +695,7 @@ export function lineClear(f: DestinationFields, x: number, z: number, tx: number
  * `margin`, whether a body that wide (m, each side) can walk it: the line keeps that far from every block. With the two heights (`y`, `ty`), on a
  * map of several levels, the map's Walls count too (see below).
  */
-export function inSight(f: DestinationFields, x: number, z: number, tx: number, tz: number, margin = 0, y = NaN, ty = NaN): boolean {
+export function inSight(f: Pick<DestinationFields, 'blocks' | 'levels'>, x: number, z: number, tx: number, tz: number, margin = 0, y = NaN, ty = NaN): boolean {
   for (const b of f.blocks) if (crosses(b, margin, x, z, tx, tz)) return false;
   // On a map of several levels, given the two bodies' heights, no Wall of the map (a ramp's rail, a keep's face) stands across the line at the
   // lower one's height either: an enemy over a rail is not one a Squad can walk to.
