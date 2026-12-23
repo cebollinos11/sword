@@ -585,10 +585,6 @@ describe("lava scenarios", { timeout: 30 * 60_000 }, () => {
     // Free Brushes, Stage 7: the first of each free lava shape too, held at the middle of the longest edge of its first piece that is off the axes, the Fighter 0.1 m inboard of it
     // (the inward normal of its anticlockwise outline), against its true outline.
     const freeSeen = new Set<string>();
-    // A known limit of Stage 7 (docs/plans/free-brushes.md, its Result): shoved for 20 s along a bending river's long 11° edge, an Expert is walked down it into the lava at the
-    // run's end (`edgeKeep` reads eight compass directions, which a shallow edge leaves it reading badly while it circles its foe). It is held apart: it must still fail, so the day the
-    // AI holds it this test says so, and the case moves up into `cases`.
-    const known: typeof cases = [];
     for (let n = 1; n <= SEARCH && !(pit && river && freeSeen.size === 5); n++) {
       const run = `gen:greybox:${n}`;
       for (let floor = 1; floor <= 9; floor++) {
@@ -606,7 +602,6 @@ describe("lava scenarios", { timeout: 30 * 60_000 }, () => {
               const len = Math.hypot(b.x - a.x, b.z - a.z);
               const into = { x: -(b.z - a.z) / len, z: (b.x - a.x) / len };
               inboard({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, into, `${lava.shape} ${lava.kind} slanted edge`, outlines, { ...c }, lava.kind);
-              if (lava.shape === 'bend') known.push(cases.pop()!);
             }
           }
           // A plain pit and river: the rest of this test's set-ups read rects (a free piece's rect is only its bounds).
@@ -651,9 +646,5 @@ describe("lava scenarios", { timeout: 30 * 60_000 }, () => {
     }
     console.log(`\nAn edge held (${cases.length} set-ups):\n${lines.map((l) => `  ${l}`).join("\n")}`);
     expect(bad, `the held Fighter went over or too near a lava edge:\n${bad.join("\n")}`).toEqual([]);
-    for (const { c, setup, lava } of known) {
-      const h = hold(tuning, c, setup, lava);
-      expect(h.died || h.nearest < EDGE_MIN, `${setup.label} on ${c.run} Floor ${c.floor} now holds (nearest ${f(h.nearest, 2)} m): move it into the cases above`).toBe(true);
-    }
   });
 });

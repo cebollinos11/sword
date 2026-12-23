@@ -59,6 +59,7 @@ import {
   flatHalls,
   flatRooms,
   fullFloors,
+  noHold,
 } from "../sim/delver/flat.testdata";
 import { BOSS, ELITE } from "../sim/warband";
 import { createAiController } from "./ai";
@@ -2835,6 +2836,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     const t = runTuning();
     return { ...t, delver: { ...t.delver, postFill, patrolFill } };
   };
+  /** `tuning` with Warbands that see no farther than 1 m: a patrol case's idle party only has to be out of the way, and through a wide doorway a patrol may see into the Entrance. */
+  const sightless = (t: TuningData): TuningData => ({ ...t, delver: { ...t.delver, sight: 1, sense: 0 } });
   const planOfRun = (tuning: TuningData, run: string) =>
     floorOf(tuning, floorArenaName(runSeed(run), 1))!.plan;
   const IDLE: Controller = { intent: () => IDLE_INTENT };
@@ -3529,8 +3532,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
 
   // The second: free Brushes, Stage 11c (docs/plans/free-brushes.md), every Hall that may take one a cavern.
   for (const [what, SHAPED, tuning] of [
-    ["an L, T, cross or ring Hall", ["L", "T", "cross", "ring"], scenarioTuning(0, 100)],
-    ["a cavern", ["cavern"], onlyHall(scenarioTuning(0, 100), "cavern")],
+    ["an L, T, cross or ring Hall", ["L", "T", "cross", "ring"], sightless(scenarioTuning(0, 100))],
+    ["a cavern", ["cavern"], onlyHall(sightless(scenarioTuning(0, 100)), "cavern")],
   ] as const)
   it(`a patrol through a shaped Hall: with the party standing in the Entrance, the first patrol (seed order) whose loop holds ${what} walks its whole loop, its anchor stands in each such Hall and no Soldier is inside a Block`, () => {
     let found: { run: string; loop: number; halls: number[] } | null = null;
@@ -3718,7 +3721,7 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
     };
 
     it(`a patrol round corners: with the party standing in the Entrance, a patrol whose loop holds an L Passage and one whose loop holds an S or Z walk their whole loops; each turning leg takes no more than its walking time + ${TURN_SLACK} s, the anchor stands in every corner and no Soldier is more than ${KEPT_PLACE} m from its place`, () => {
-      const tuning = scenarioTuning(0, 100);
+      const tuning = sightless(scenarioTuning(0, 100));
       const cases = patrolCases(tuning);
       const lines = [
         `\nA patrol round corners: Floor 1 of the first of ${SEARCH} seeds with a patrol loop holding an L Passage between two consecutive loop Halls (L), and one holding an S or Z (S/Z); every loop filled, no guards, party Idle in the Entrance, up to ${PATROL_CAP} s.`,
@@ -4115,7 +4118,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
         // So this case gives the Warband a longer Leash (`SZ_LEASH`, a Tuning Data value of the scenario, as `postFill` is); the L's is the shipped one.
         // Full-length Floors (`fullFloors`, issue #135's tierRooms off): the measures above are of 20-Hall Floors, and on a first tier's 7 the
         // search's S or Z case is one where the Player never draws the guard into the Passage.
-        const full = fullFloors(scenarioTuning(100, 0));
+        // The guard chases at once (`noHold`): one that stands on its ground first lets a Player who only passes by walk off (`warbandHold.test.ts`).
+        const full = fullFloors(noHold(scenarioTuning(100, 0)));
         // ... and a longer memory (`SZ_FORGET`): this case is of following round corners, not of forgetting.
         const tuning = kind === "SZ" ? withLeash(full, SZ_LEASH, SZ_FORGET) : full;
         const found = chaseCase(tuning, kind);
@@ -4279,7 +4283,7 @@ describe("caverns", { timeout: 60 * 60_000 }, () => {
 /** The Floors whose angled Passages the Warbands walk: every L turned at 45 degrees where it fits; and, with octagonal Halls, ones that run Hall to Hall. */
 const ANGLED_SEEDS = 4;
 const ANGLED_DIAGONAL = [
-  [83, 8],
+  [37, 8],
   [120, 6],
 ] as const;
 
