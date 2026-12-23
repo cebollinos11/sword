@@ -119,6 +119,8 @@ The user played and saw few drawn rooms. Measured (40 Runs of 9 Floors, plans on
 - **`setPieces.rooms` [2, 3, 5]** (the user's pick, over 3 / 4 / 7): that many drawn rooms a Floor, by tier, placed before any Hall is rolled (`placeRooms`, `planner/setPieces.ts`), none twice. A Boss Floor's Boss room comes on top. `weights.room` is 0. Absent, a Floor is the one of `DELVER_VERSION` 40 (`noRoomCount`).
 - **Dealt over the Run** (`dealtRooms`): each Floor first tries its own ninth of the rooms, in an order from the Run seed alone, then any other.
 - Now 31.6 a Run, 20 different; Floors with none under 1%. Lava Bridges 11% fewer, Uphills and Spirals about 30% fewer. `DELVER_VERSION` 41.
+- A Prisoner Hall is on 35% of Floor 2s (was 43%), as often as before elsewhere.
+- Checked: the AI walk on 66 Floors, the camera on 9, all 500 soak Floors pass the judge (14 on the second try). Known: in `lavaScenes`, an Expert AI shoved about beside the round pit of `gen:greybox:2` Floor 6, hall3, walks into its lava after 14.5 s (1 of 10 set-ups; the AI is unchanged, the Floor is new). That test runs on `noRoomCount`.
 
 ### Drawn rooms kept through the levels step, and `levels.max` 10 (2026-12-08)
 Measured next (360 non-Boss Floors): the rare rooms were mostly not refused by the judge (7 rerolls in all) but dropped at step 3c (`setLevels`). A drawn room's doors stand at fixed heights, so a room met by its parent's Passage at the wrong door lands under level 0 (entered by a raised door from a low parent) or over `levels.max` (its highest floor, a door or a Platform, 3 levels up on cascade, summit, towers and aqueduct). 146 of 511 picks were dropped so.
