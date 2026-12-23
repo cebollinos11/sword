@@ -2583,8 +2583,8 @@ Battles, Duels and the Hall-graph Run are unchanged. With every 7c knob off (`fl
   - a central pit ringed by floor;
   - a river from wall to wall, crossed by one or two bridges with no rails, at least 4 m wide (the user's call);
   - troughs along one or two walls.
-  - No trough under a Deck's open front or round a dais's edge: they would put lava in a Hall with a gallery or a dais (the user's call: one feature a Hall).
-- **Where**: rect Halls only, one feature a Hall, as 7c's rule: a Hall with lava has no gallery, split, pit, dais, 7b shape or pillars, and lava picks before 7b's shapes and pillars. Fight, Empty, Boss and Stairs Halls and great halls may hold it; the Entrance, a Rest Hall and a Treasure Hall never do (the user's call).
+  - No trough under a Deck's open front or round a dais's edge: they would put lava in a Hall with a gallery or a dais (the user's call: one feature a Hall). Since 2026-12-23 a trough may run under a Deck (`docs/plans/delver-heights.md`).
+- **Where**: rect Halls only, one feature a Hall (but for the pairs of `docs/plans/delver-heights.md`, 2026-12-23), as 7c's rule: a Hall with lava has no gallery, split, pit, dais, 7b shape or pillars, and lava picks before 7b's shapes and pillars. Fight, Empty, Boss and Stairs Halls and great halls may hold it; the Entrance, a Rest Hall and a Treasure Hall never do (the user's call).
 - **Amount** (lowered, the user's call): it grows with the tier, about 1 in 6 of the Halls that may hold it on tier 1, 1 in 4 on tier 2 and 1 in 3 on tier 3 (about 1 Hall in 7 of all on tier 3). So 7b's shapes and pillars stay about as common as now. None in the Entrance, and none on the walk to a Rest Hall's fire (no Rest Hall holds lava).
 - **Who it threatens**: everyone, as the AI already plays it. Enemies and allies kick toward a hazard more readily (`hazardBehind`). Allies, the pilot and Soldiers never step in by choice. A fire still revives a Player who died in it.
 - **The budget** may rise if lava needs it (the user's call): to at most 900 ms build mean and 600 ms navmesh mean in `delverGen.slow.test.ts`; the 2 s cap stays.

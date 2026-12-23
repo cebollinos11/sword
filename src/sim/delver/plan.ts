@@ -552,6 +552,8 @@ export function galleryFloorTuning(f: DelverFloorTuning, floor = 1): DelverFloor
     pillars: { ...f.pillars, percent: 0 },
     lava: { ...f.lava, percent: [0] },
     setPieces: { ...f.setPieces, percent: [100] },
+    heights: undefined,
+    pairs: undefined,
     gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
   byFloor.set(floor, out);
@@ -679,7 +681,7 @@ export interface DelverPassage {
   readonly length: number;
   /** Whether it is one of the extra Passages after the spanning tree. */
   readonly loop: boolean;
-  /** Its door heights (m) at `a`'s and `b`'s end: the Hall's floor, or the Deck's through a gallery's wall. A sloped Passage has them one level apart. */
+  /** Its door heights (m) at `a`'s and `b`'s end: the Hall's floor, or the Deck's through a gallery's wall. A sloped Passage has them one level apart, or with `heights` up to `maxDrop`. */
   readonly ya: number;
   readonly yb: number;
   readonly shape: PassageShape;
@@ -775,7 +777,7 @@ export function lavaDry(hall: DelverHall, keep: number): Rect[] {
  * Floor `floor`'s layout for one attempt, with its levels (docs/plans/delver.md, Stage 6) and its great halls and turning Passages (Stage 7a): galleries
  * picked on the Halls with room (3b; with `galleries.stairPercent` a stairwell's side is preferred, and with `galleries.wrapPercent` a gallery's Deck
  * may turn one corner (an L) or two (a U) onto the next walls), the Halls' levels walked down the tree (3c; a wrapped gallery's Hall keeps a level
- * under `levels.max`, and every gallery wall is a raised door, flat), loops that keep the doors at most a level apart (4), pieces and door
+ * under `levels.max`, and every gallery wall is a raised door, flat), loops that keep the doors at most a level apart (with `heights`, as many as their run allows) (4), pieces and door
  * heights on the Passages (5), each gallery cut from its Hall's final rect (7) and the markers at their floors' heights (9). With `levels.max` and
  * `galleryPercent` 0 nothing of that is picked and the plan is Stage 5's plus the new fields (every `y` 0); with `turnPercent` 0 and `great.count` [0, 0] every
  * decision, candidate and rect is Stage 6's and every Passage is straight; with `galleries.wrapPercent` and `stairPercent` 0 no gallery wraps and none

@@ -59,9 +59,15 @@ export function noRoundRest(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
 }
 
-/** `tuning` without `delver.floor.skeleton` (docs/plans/delver-variety.md, part 3): every Floor a warren, no suite, side room or wide Passage, so a Floor is the one of `DELVER_VERSION` 37 byte for byte. */
+/** `tuning` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
+export function noHeights(tuning: TuningData): TuningData {
+  const { heights: _, pairs: _p, ...floor } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `noHeights(tuning)` without `delver.floor.skeleton` (docs/plans/delver-variety.md, part 3): every Floor a warren, no suite, side room or wide Passage, so a Floor is the one of `DELVER_VERSION` 37 byte for byte. */
 export function noSkeleton(tuning: TuningData): TuningData {
-  const { skeleton: _, ...floor } = tuning.delver.floor;
+  const { skeleton: _, ...floor } = noHeights(tuning).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor } };
 }
 

@@ -106,6 +106,16 @@ function takesDoor(b: FloorBuilder, h: number, d: number, line: number, w: numbe
   const [from, to] = hallOutline[h] ? flatOf(hallOutline[h], SIDES[d]!) ?? [0, 0] : d % 2 === 0 ? [r.x0, r.x1] : [r.z0, r.z1];
   if (lo < from || hi > to) return false;
   const lane = strip(r, d, lo, hi, DOOR_LANE);
+  // Through a river's bank wall, one bridge holds the whole doorway, with 0.5 m each side (the judge's `lava` rule).
+  const lava = lavaOf[h];
+  if (lava?.kind === 'river' && lava.walls[0] === SIDES[d]) {
+    const holds = (q: Rect, k: number): boolean => {
+      const [a, z] = d % 2 === 0 ? [q.x0, q.x1] : [q.z0, q.z1];
+      const slant = Math.abs(lava.slants?.[k] ?? 0);
+      return a + slant <= line - w / 2 - 0.5 && z - slant >= line + w / 2 + 0.5;
+    };
+    if (!lava.bridges.some(holds)) return false;
+  }
   const g = galleryOf[h];
   const held: Rect[] = [...hallSolids[h]!, ...hallPillars[h]!];
   if (g) held.push(g.deck, g.ramp, ...(g.wrap?.decks ?? []));

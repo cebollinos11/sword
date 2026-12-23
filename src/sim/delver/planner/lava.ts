@@ -2,7 +2,7 @@
  * `planFloor`'s lava (docs/plans/delver.md, Stages 7d, 7f and 7g): a drawn room's lava pools, the Lava Bridges and the lava pits, rivers and troughs.
  */
 import type { GroundPoint, Rect } from '../../../map/source';
-import { APRON_DEEP, ARM_WIDE, CROSS_HALF, RIVER_BEND, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, DOOR_LANE, DOOR_SIDE, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
+import { APRON_DEEP, ARM_WIDE, CROSS_HALF, RIVER_BEND, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, DOOR_LANE, DOOR_SIDE, GALLERY_DEPTH, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
 import { anticlockwise, floorRects, octagonOutline, roundOutline } from '../geometry';
 import { opposite, SIDES } from '../lattice';
 import type { DelverLava, LavaShape } from '../plan';
@@ -112,10 +112,49 @@ function rolledLava(b: FloorBuilder): void {
   if (!(lavaP > 0)) return;
   halls.forEach((hall, h) => {
     const hk = kind[h];
-    if ((hk !== 'Fight' && hk !== 'Empty' && hk !== 'Boss' && hk !== 'Stairs') || galleryOf[h] || featureOf[h] || crossRes[h] || pick(h, SALT.lava, 100) >= lavaP) return;
+    if ((hk !== 'Fight' && hk !== 'Empty' && hk !== 'Boss' && hk !== 'Stairs') || featureOf[h] || crossRes[h]) return;
+    if (galleryOf[h]) return galleryLava(b, hall, h);
+    if (pick(h, SALT.lava, 100) >= lavaP) return;
     hallLava(b, hall, h);
   });
 }
+
+/**
+ * docs/plans/delver-heights.md: lava in a Hall with a gallery, by the tier's `pairs.galleryLava`: a trough along the foot of the Deck's open front (so what falls off it burns), or a
+ * river across the far side of the Hall, whichever is picked first and fits. Only a straight gallery on one wall: a wrapped or spiral one leaves no side free.
+ */
+function galleryLava(b: FloorBuilder, hall: WorkHall, h: number): void {
+  const { t, tier, half, pick, hy, lavaOf } = b;
+  const g = b.galleryOf[h]!;
+  const list = t.pairs?.galleryLava;
+  if (!list || g.wrap || g.spiral || pick(h, SALT.pairLava, 100) >= list[Math.min(tier, list.length) - 1]!) return;
+  const r = hall.rect;
+  const d = SIDES.indexOf(g.side);
+  const y = hy(h) - LAVA_DEPTH;
+  const wide = [2, 4][pick(h, SALT.lavaWide, 2)]!;
+  const two = pick(h, SALT.lavaTwo, 100) < t.lava.twoPercent;
+  const lh: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half, slant: 1 };
+  const front = (): boolean => {
+    // Along the Deck, `DECK_FOOT` short of its Ramp, whose side is open too.
+    const [a0, a1] = along(g.deck, d);
+    const span: [number, number] = g.end === 0 ? [a0, a1 - DECK_FOOT] : [a0 + DECK_FOOT, a1];
+    const under = [wide, 2].map((w) => troughs(lh, d, w, GALLERY_DEPTH, span)).find((q) => q.length > 0);
+    if (!under) return false;
+    const far = two ? troughs(lh, opposite(d), wide) : [];
+    lavaOf[h] = { kind: 'trough', walls: far.length > 0 ? [g.side, SIDES[opposite(d)]!] : [g.side], rects: [...under, ...far].sort(byZX), y, bridges: [] };
+    return true;
+  };
+  const across = (): boolean => {
+    const rv = river(lh, opposite(d));
+    if (rv) lavaOf[h] = { kind: 'river', walls: [SIDES[opposite(d)]!], rects: rv.rects, y, bridges: rv.bridges };
+    return rv !== null;
+  };
+  if (pick(h, SALT.lavaKind, 2) === 0) front() || across();
+  else across() || front();
+}
+
+/** How far (m) short of a gallery's Ramp the lava along its Deck's front ends. */
+const DECK_FOOT = 2;
 
 /** A held doorway's lane: the strip (`DOOR_LANE` deep) in from its wall `d` that the walk from the doorway needs clear. */
 interface Lane {
@@ -276,17 +315,17 @@ function gaps(spans: readonly (readonly [number, number])[], lo: number, hi: num
   return out;
 }
 
-/** The troughs along wall `d`, depth `tt`: the strip cut round every lane that comes within `LAVA_LANE` of it, the runs of at least `TROUGH_MIN`. */
-function troughs({ hall, r, lanes }: LavaHall, d: number, tt: number): Rect[] {
-  if (centreIn(hall, r, d) - tt < LAVA_CENTRE) return [];
-  const [lo, hi] = along(r, d);
-  const strip = toRect(r, d, lo, hi, 0, tt);
+/** The troughs along wall `d`, depth `tt` (from `from` m in, along `span` of the wall: a gallery's Deck's front, else the wall itself): the strip cut round every lane that comes within `LAVA_LANE` of it, the runs of at least `TROUGH_MIN`. */
+function troughs({ hall, r, lanes }: LavaHall, d: number, tt: number, from = 0, span: [number, number] = along(r, d)): Rect[] {
+  if (centreIn(hall, r, d) - from - tt < LAVA_CENTRE) return [];
+  const [lo, hi] = span;
+  const strip = toRect(r, d, lo, hi, from, from + tt);
   const cuts = lanes
     .filter((ln) => overlaps(grow1(ln.rect), strip))
     .map((ln): [number, number] => (d % 2 === 0 ? [oddDown(ln.rect.x0 - 1), oddUp(ln.rect.x1 + 1)] : [oddDown(ln.rect.z0 - 1), oddUp(ln.rect.z1 + 1)]));
   return gaps(merged(cuts), lo, hi)
     .filter(([a, b]) => b - a >= TROUGH_MIN)
-    .map(([a, b]) => toRect(r, d, a, b, 0, tt));
+    .map(([a, b]) => toRect(r, d, a, b, from, from + tt));
 }
 
 /** A river's plan: its lava rects (bounds, when free) and bridges, and (free Brushes, Stage 7) its shape, each rect's corners and each bridge's slant. */

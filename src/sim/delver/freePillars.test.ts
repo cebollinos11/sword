@@ -45,7 +45,8 @@ describe('free pillars and cover in the plan', () => {
         const sq = plan(forced('square'), seed, floor);
         const fr = plan(forced(shape), seed, floor);
         expect(fr.halls.map((h) => h.pillars)).toEqual(sq.halls.map((h) => h.pillars));
-        for (const h of fr.halls) expect(h.pillarShape).toBe(h.pillars.length > 0 ? shape : undefined);
+        // A pit's corner columns are part of it, always square.
+        for (const h of fr.halls) expect(h.pillarShape).toBe(h.pillars.length > 0 && h.feature?.kind !== 'pit' ? shape : undefined);
       }
   });
 

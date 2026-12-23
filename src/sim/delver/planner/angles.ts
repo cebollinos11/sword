@@ -7,7 +7,7 @@
  * Every wall off the axes has `x + z` or `x - z` odd, so it keeps 0.71 m off the fields' dots, and every corner lies on the 0.5 m grid.
  */
 import type { GroundPoint, Side } from '../../../map/source';
-import { ANGLED_HALF, ANGLED_MIN, DIAG_SIDE, LEVEL_RISE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
+import { ANGLED_HALF, ANGLED_MIN, DIAG_SIDE, MAX_SLOPE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
 import { anticlockwise, boundsOf, polygonsApart, rectCorners } from '../geometry';
 import { DIRS, SIDES } from '../lattice';
 import type { DelverPassage, PassagePiece } from '../plan';
@@ -60,7 +60,7 @@ function diagonalPieces(b: FloorBuilder, n: number, p: DelverPassage, sx: number
 
 /**
  * An L's pieces bent: its two legs stopped `k` m short of the corner point, and between them the 45 degree stretch with its two mitres, one convex six-cornered floor. The
- * longest `k` that leaves each leg its least length (`MIN_LEG`, the sloped one `2 * LEVEL_RISE`), has the walls on odd values of x +- z and keeps clear of everything, down
+ * longest `k` that leaves each leg its least length (`MIN_LEG`, the sloped one what `MAX_SLOPE` asks), has the walls on odd values of x +- z and keeps clear of everything, down
  * to `ANGLED_MIN`; undefined when none does.
  */
 function bentPieces(b: FloorBuilder, n: number, p: DelverPassage): PassagePiece[] | undefined {
@@ -70,7 +70,7 @@ function bentPieces(b: FloorBuilder, n: number, p: DelverPassage): PassagePiece[
   const u = DIRS[SIDES.indexOf(first.to)]!;
   const v = DIRS[SIDES.indexOf(last.to)]!;
   const lengthOf = (q: PassagePiece) => (q.axis === 'x' ? q.rect.x1 - q.rect.x0 : q.rect.z1 - q.rect.z0);
-  const spare = (q: PassagePiece) => lengthOf(q) + h - (q.y0 === q.y1 ? MIN_LEG : 2 * LEVEL_RISE);
+  const spare = (q: PassagePiece) => lengthOf(q) + h - (q.y0 === q.y1 ? MIN_LEG : Math.abs(q.y1 - q.y0) / MAX_SLOPE);
   /** The point `along` m along the first leg's heading and `across` m along the second's from the corner point. */
   const at = (along: number, across: number): GroundPoint => ({ x: c.x + u.di * along + v.di * across, z: c.z + u.dj * along + v.dj * across });
   const most = Math.floor(Math.min(spare(first), spare(last)) - (ANGLED_HALF - h));

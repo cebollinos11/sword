@@ -22,8 +22,10 @@ describe('forceFeatures', () => {
     const halls = [1, 2, 3].flatMap((floor) => delverFloor(forced, 2, floor).plan.halls);
     expect(halls.some((h) => h.pillarShape === 'octagon')).toBe(true);
     expect(halls.some((h) => h.lava?.shape === 'round')).toBe(true);
-    for (const h of halls) if (h.pillars.length > 0 && h.feature?.kind !== 'room') expect(h.pillarShape).toBe('octagon');
-    for (const h of halls) if (h.lava && h.lava.kind !== 'room' && h.lava.kind !== 'cross') expect(h.lava.shape).toBe('round');
+    // A pit's corner columns are part of it, always square.
+    for (const h of halls) if (h.pillars.length > 0 && h.feature?.kind !== 'room' && h.feature?.kind !== 'pit') expect(h.pillarShape).toBe('octagon');
+    // Lava beside a gallery (docs/plans/delver-heights.md) is a trough or a river.
+    for (const h of halls) if (h.lava && !h.gallery && h.lava.kind !== 'room' && h.lava.kind !== 'cross') expect(h.lava.shape).toBe('round');
   });
 
   it('gives a spiral Ramp to a gallery where one fits (seed 11, Floor 1 has one)', () => {

@@ -158,7 +158,8 @@ function deal(k: number, wantNav: boolean): Dealt {
           let decksLinked = 0;
           for (const h of plan.halls) {
             const g = h.gallery;
-            if (!g) continue;
+            // A Deck with lava along its front (docs/plans/delver-heights.md) has no floor to jump from.
+            if (!g || (h.lava?.kind === 'trough' && h.lava.walls.includes(g.side))) continue;
             decks++;
             const deck = groundOf(built.battle, built.field, (g.deck.x0 + g.deck.x1) / 2, (g.deck.z0 + g.deck.z1) / 2, g.y);
             const onFloor = (j: number) => built.field.arena.walk[j]!.id.startsWith(`WALK_${h.id}_`) && !built.field.arena.walk[j]!.roof;

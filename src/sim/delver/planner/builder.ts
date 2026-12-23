@@ -7,7 +7,7 @@ import type { DelverFloorTuning } from '../../../tuning/delver';
 import type { GroundPoint, Rect, Side } from '../../../map/source';
 import { runPick } from '../../runPick';
 import type { DrawnRoom } from '../../../tuning/delverRooms';
-import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
+import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MAX_SLOPE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
 import { apartBy, boundsOf, passagePieces, shapeOf, type Edge, type PassageRoute, type Pt } from '../geometry';
 import { latticeOf, lineOfCell, limX, limZ, offDots, opposite, SIDES, spiralWall, stepCell, type Lattice } from '../lattice';
 import type { DelverCover, DelverFeature, DelverGallery, DelverHallKind, DelverLava, DelverPassage, HallShape, PassagePiece, PillarLayout, PillarShape, SetPieceDrops } from '../plan';
@@ -431,6 +431,22 @@ export class FloorBuilder {
       id: `pass${n}`, a: p.a, b: p.b, axis: pieces[0]!.axis, rect: boundsOf(pieces), length: Math.abs(ha.cx - hb.cx) + Math.abs(ha.cz - hb.cz), loop: p.loop, ya, yb,
       shape: shapeOf(pieces), sideA: p.route.sideA, sideB: p.route.sideB, pieces,
     };
+  };
+
+  /**
+   * docs/plans/delver-heights.md: whether a Passage from Hall `h`'s slot `hs` to Hall `o`'s slot `os` can climb from door level `lh` to `lo`: at most `heights.maxDrop` levels, and its
+   * one sloped leg (`passagePieces`) long enough to stay within `MAX_SLOPE`. Without `heights`, one level, which `minPassage` always leaves room for.
+   */
+  readonly riseFits = (h: number, hs: number, o: number, os: number, corners: readonly Pt[], lh: number, lo: number): boolean => {
+    const rise = Math.abs(lh - lo);
+    if (rise <= 1) return true;
+    const { t, halls, w, grows } = this;
+    if (!t.heights || grows || rise > t.heights.maxDrop) return false;
+    const [from, to] = [halls[h]!, halls[o]!];
+    const [sh, so] = [from.slots[hs]!, to.slots[os]!];
+    const pieces = passagePieces(from.rect, to.rect, { sideA: SIDES[sh.d]!, lineA: sh.line, sideB: SIDES[so.d]!, lineB: so.line, corners }, w, lh * LEVEL_RISE, lo * LEVEL_RISE);
+    const leg = pieces.find((q) => q.y0 !== q.y1);
+    return leg !== undefined && (leg.axis === 'x' ? leg.rect.x1 - leg.rect.x0 : leg.rect.z1 - leg.rect.z0) * MAX_SLOPE >= rise * LEVEL_RISE;
   };
 
   /** Hall `h`'s floor height (m). */

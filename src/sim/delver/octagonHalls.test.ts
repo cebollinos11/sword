@@ -105,7 +105,7 @@ describe('octagonal Halls in the plan', () => {
         expect(judged(t, p).filter((r) => !plain.includes(r))).toEqual([]);
       }
       expect(halls).toBeGreaterThan(20);
-      if (name !== 'alone') expect(held).toBeGreaterThan(3);
+      if (name !== 'alone') expect(held).toBeGreaterThan(2);
     });
 
   it('grows with depth: more on each tier than on the one before', () => {

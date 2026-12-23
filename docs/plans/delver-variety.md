@@ -118,4 +118,5 @@ Then the real test: shown a screenshot, can the user name the theme?
 ## Questions for the user
 1. **Themes per Floor, or per tier?** I would pick per Floor: nine Floors with no neighbours alike.
 2. **May a Hall hold more than one feature?** Part 2 reverses the calls of 2026-11-14 and 2026-11-23. I would allow named pairs only.
+   Answered 2026-12-23: yes, named pairs (`docs/plans/delver-heights.md`).
 3. **Which themes first?** I would start with Catacomb, Foundry and Cavern, which differ most.

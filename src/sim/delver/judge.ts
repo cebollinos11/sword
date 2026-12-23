@@ -76,7 +76,7 @@ import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
 import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
-import { anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces, polygonsApart, rectCorners } from './geometry';
+import { apartBy, anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces, polygonsApart, rectCorners } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
 import { area2 } from '../../map/pieces';
@@ -333,6 +333,8 @@ function judgeLayout(plan: FloorPlan, fieldSize: number | undefined): string[] {
   halls.forEach((h, i) => {
     for (let j = i + 1; j < halls.length; j++) if (placesOverlap(h, halls[j]!)) out.push(`layout: ${h.id} overlaps ${halls[j]!.id}`);
   });
+  // docs/plans/delver-heights.md: a Passage may climb several levels, never steeper than `MAX_SLOPE`.
+  for (const p of plan.passages) for (const [k, q] of p.pieces.entries()) if (Math.abs(q.y1 - q.y0) > MAX_SLOPE * (q.axis === 'x' ? q.rect.x1 - q.rect.x0 : q.rect.z1 - q.rect.z0) + 1e-9) out.push(`layout: ${pieceId(p, k)} is steeper than ${MAX_SLOPE}`);
   const pieces = plan.passages.flatMap((p, n) => p.pieces.map((q, k) => ({ n, id: pieceId(p, k), rect: q.rect, outline: q.outline })));
   for (const q of pieces) {
     for (const h of halls) if (placesOverlap(q, h)) out.push(`layout: ${q.id} overlaps ${h.id}`);
@@ -628,7 +630,7 @@ function judgeFeatures(plan: FloorPlan): string[] {
     const f = h.feature;
     // An Uphill and a Spiral are set pieces, judged by `setPieces`.
     if (!f || f.kind === 'uphill' || f.kind === 'spiral' || f.kind === 'room') continue;
-    const plain = (h.shape === 'rect' || (f.kind === 'dais' && h.outline)) && !h.gallery && h.solids.length === 0 && h.pillars.length === 0;
+    const plain = (h.shape === 'rect' || (f.kind === 'dais' && h.outline)) && !h.gallery && h.solids.length === 0 && (h.pillars.length === 0 || f.kind === 'dais' || (f.kind === 'pit' && !f.round));
     if (f.kind === 'dais' ? !plain : !(plain && h.cells.length === 1 && !h.great)) out.push(`features: ${h.id}'s ${f.kind} is not on a ${f.kind === 'dais' ? '' : 'one-cell '}rect Hall without a gallery`);
     // Each part's rect, named, for the odd-metre rule.
     const parts: { id: string; rect: Rect }[] = [];
@@ -916,7 +918,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     const may = h.kind === 'Fight' || h.kind === 'Empty' || h.kind === 'Boss' || h.kind === 'Stairs';
     // A drawn room's lava is its own pools, on its Hall whatever its kind (the room's kinds are the `drawnRooms` rule's).
     const drawn = lava.kind === 'room';
-    if (drawn ? h.feature?.kind !== 'room' : !may || (h.shape !== 'rect' && !h.outline) || h.gallery || h.feature || h.solids.length > 0 || h.pillars.length > 0) {
+    if (drawn ? h.feature?.kind !== 'room' : !may || (h.shape !== 'rect' && !h.outline) || h.gallery?.wrap || h.gallery?.spiral || (h.gallery && lava.kind !== 'trough' && lava.kind !== 'river') || h.feature || h.solids.length > 0 || (lava.kind === 'cross' && h.pillars.length > 0)) {
       out.push(drawn ? `lava: ${h.id}'s room lava is not in a drawn room` : `lava: ${h.id}'s lava is not on a plain Fight, Empty, Boss or Stairs Hall`);
       continue;
     }
@@ -960,6 +962,8 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
       if (!inside(q.rect, r)) out.push(`lava: ${q.id} is not inside ${h.id}`);
       if (!flat && (q.rect.x1 - q.rect.x0 < LAVA_MIN || q.rect.z1 - q.rect.z0 < LAVA_MIN)) out.push(`lava: ${q.id} is under ${LAVA_MIN} m across`);
       if (!flat && ![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`lava: ${q.id} has an edge on the field's dots`);
+      if (h.gallery && [h.gallery.deck, h.gallery.ramp].some((g) => overlap(q.rect, g))) out.push(`lava: ${q.id} is under ${h.id}'s gallery`);
+      for (const [n2, o] of h.pillars.entries()) if (!apartBy(q.rect, o, LAVA_LANE)) out.push(`lava: ${q.id} is within ${LAVA_LANE} m of ${pillarId(h, n2)}`);
       if (overlap(q.rect, centre)) out.push(`lava: ${q.id} is within ${dryHalf} m of ${h.id}'s centre`);
       for (const o of named.slice(n + 1)) if (!(free && isFreeBox(o.rect)) && overlap(q.rect, o.rect)) out.push(`lava: ${q.id} overlaps ${o.id}`);
     }
@@ -1019,7 +1023,10 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
       const [w0, w1] = lava.walls;
       const opposite: Record<Side, Side> = { n: 's', s: 'n', e: 'w', w: 'e' };
       if (!w0 || lava.walls.length > 2 || (w1 !== undefined && w1 !== opposite[w0])) out.push(`lava: ${h.id}'s troughs are not along one wall or two opposite ones`);
-      const against = (q: Rect, d: Side) => (d === 'n' ? eq(q.z1, r.z1) : d === 's' ? eq(q.z0, r.z0) : d === 'e' ? eq(q.x1, r.x1) : eq(q.x0, r.x0));
+      // In a gallery's Hall the lava on its wall lies along its Deck's front instead (docs/plans/delver-heights.md).
+      const deck = h.gallery?.deck;
+      const wallOf = (d: Side): Rect => (deck && d === h.gallery!.side ? { x0: deck.x1, z0: deck.z1, x1: deck.x0, z1: deck.z0 } : r);
+      const against = (q: Rect, d: Side) => { const r = wallOf(d); return d === 'n' ? eq(q.z1, r.z1) : d === 's' ? eq(q.z0, r.z0) : d === 'e' ? eq(q.x1, r.x1) : eq(q.x0, r.x0); };
       for (const q of named) if (!lava.walls.some((d) => against(q.rect, d))) out.push(`lava: ${q.id} is not against a wall of ${h.id}'s troughs`);
       if (lava.bridges.length > 0) out.push(`lava: ${h.id}'s troughs have bridges`);
     } else {

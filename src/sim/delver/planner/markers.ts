@@ -6,18 +6,20 @@ import { CACHE_GAP, CAGE_EXIT, DAIS_DEPTH, LAVA_KEEP, DECK_POST, GALLERY_STOREY,
 import { floorRects, insetBy } from '../geometry';
 import type { Rect } from '../../../map/source';
 import type { DelverHall, DelverHallKind, DelverMarkers, DelverPatrol, DelverPrisoner, MarkerPoint } from '../plan';
-import type { FloorBuilder } from './builder';
+import type { FloorBuilder, WorkHall } from './builder';
+import { SALT } from './salt';
 
 /** 9. Markers. */
 export function placeMarkers(b: FloorBuilder, patrols: readonly DelverPatrol[]): DelverMarkers {
-  const { halls, entrance, stairs, kind, galleryOf, featureOf, cageOf, bossHall, cache, hy } = b;
+  const { halls, entrance, stairs, kind, galleryOf, featureOf, cageOf, bossHall, cache, lavaOf, hy } = b;
   const at = (h: number, dx = 0): MarkerPoint => ({ hall: h, x: halls[h]!.cx + dx, y: hy(h), z: halls[h]!.cz });
   // A Fight Hall whose gallery's Deck is long enough has its post on the Deck: at its centre along the wall and across it (2 m in from the wall). A spiral gallery's
   // Deck (free Brushes, Stage 8) is 3 m deep, too shallow for a column of Soldiers, whose outer files stood on its wall's line and its open edge (found in the second
   // session of Stage 8): its post is the Hall's centre.
   const postOf = (h: number): MarkerPoint => {
     const g = galleryOf[h];
-    if (!g || g.spiral) return at(h);
+    // docs/plans/delver-heights.md: beside lava a Warband guards the Hall's centre; on the Deck it would stand over the edge.
+    if (!g || g.spiral || lavaOf[h]) return at(h);
     const alongX = g.side === 'n' || g.side === 's';
     if ((alongX ? g.deck.x1 - g.deck.x0 : g.deck.z1 - g.deck.z0) < DECK_POST) return at(h);
     const r = halls[h]!.rect;
@@ -118,9 +120,21 @@ function cacheSpot(b: FloorBuilder, h: number): MarkerPoint {
   return centre;
 }
 
+/** docs/plans/delver-heights.md: a Hall's ceiling may stand up to `CEILING_STEPS` levels over its least, one for every 1.5 m its shorter half is over `CEILING_FROM` (m), and one more in a great hall. */
+const CEILING_FROM = 6;
+const CEILING_STEPS = 5;
+
 /** The Halls as the plan gives them: each with its doors, kind, depth, level, roof, shape, pillars and what it holds. */
 export function finishHalls(b: FloorBuilder): DelverHall[] {
   const { halls, doors, kind, depth, level, galleryOf, featureOf, lavaOf, hallShape, hallSolids, hallOutline, hallPillars, hallLayout, hallPillarShape, hallCover, hy } = b;
+  // docs/plans/delver-heights.md: how much higher (m) than its least a Hall's ceiling is: a wider Hall may have a higher one, a great hall the highest. A drawn room keeps its own.
+  const raise = (h: WorkHall, k: number): number => {
+    const c = b.t.heights;
+    if (!c || featureOf[k]?.kind === 'room' || b.pick(k, SALT.ceiling, 100) >= c.ceilingPercent) return 0;
+    const short = Math.min(h.rect.x1 - h.rect.x0, h.rect.z1 - h.rect.z0) / 2;
+    const most = Math.min(CEILING_STEPS, Math.max(0, Math.floor((short - CEILING_FROM) / 1.5))) + (h.great ? 1 : 0);
+    return most === 0 ? 0 : LEVEL_RISE * (1 + b.pick(k, SALT.ceilingHigh, most));
+  };
   return halls.map((h, k): DelverHall => {
     const d = doors[k]!;
     const ordered: Record<string, number> = {};
@@ -131,7 +145,7 @@ export function finishHalls(b: FloorBuilder): DelverHall[] {
     return {
       id: `hall${k}`, i: h.i, j: h.j, cells: h.cells, great: h.great, cx: h.cx, cz: h.cz, rect: h.rect, shape: hallShape[k]!, rects: floorRects(h.rect, hallSolids[k]!), ...(hallOutline[k] ? { outline: hallOutline[k] } : {}),
       solids: hallSolids[k]!, pillars: hallPillars[k]!, ...(hallLayout[k] ? { layout: hallLayout[k] } : {}), ...(hallPillarShape[k] ? { pillarShape: hallPillarShape[k] } : {}), ...(hallCover[k] ? { cover: hallCover[k] } : {}), doors: ordered, kind: kind[k]!, depth: depth[k]!,
-      level: level[k]!, y: hy(k), top: hy(k) + (gallery ? GALLERY_STOREY : feature?.kind === 'pit' ? feature.depth + HALL_STOREY : feature?.kind === 'spiral' ? 3 * LEVEL_RISE + HALL_STOREY : feature?.kind === 'room' ? feature.top : HALL_STOREY), ...(gallery ? { gallery } : {}),
+      level: level[k]!, y: hy(k), top: hy(k) + raise(h, k) + (gallery ? GALLERY_STOREY : feature?.kind === 'pit' ? feature.depth + HALL_STOREY : feature?.kind === 'spiral' ? 3 * LEVEL_RISE + HALL_STOREY : feature?.kind === 'room' ? feature.top : HALL_STOREY), ...(gallery ? { gallery } : {}),
       ...(feature ? { feature } : {}),
       ...(lava ? { lava } : {}),
     };

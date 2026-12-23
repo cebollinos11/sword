@@ -59,10 +59,12 @@ export function setLevels(b: FloorBuilder): void {
     const child = p.to;
     const dp = halls[parent]!.slots[p.fs]!.d;
     const dc = halls[child]!.slots[p.ts]!.d;
+    // The route's corners as walked from the parent.
+    const corners = p.a === parent ? p.route.corners : [...p.route.corners].reverse();
     const settle = (options: readonly number[]): boolean => {
       for (const delta of options) {
         const lc = doorLevel(parent, dp) + delta - lift(child, dc);
-        if (lc >= 0 && lc <= lmax && inRange(b, child, lc)) {
+        if (lc >= 0 && lc <= lmax && inRange(b, child, lc) && b.riseFits(parent, p.fs, child, p.ts, corners, doorLevel(parent, dp), doorLevel(parent, dp) + delta)) {
           level[child] = lc;
           return true;
         }
@@ -72,8 +74,11 @@ export function setLevels(b: FloorBuilder): void {
     // The level changes this Passage may make: by `changePercent` one up or down, unless a door it meets is raised or on a long side.
     const optionsNow = (): readonly number[] => {
       const longSide = halls[parent]!.slots[p.fs]!.long || halls[child]!.slots[p.ts]!.long;
-      if (lmax > 0 && !longSide && !raised(parent, dp) && !raised(child, dc) && pick(n, SALT.levelChange, 100) < t.levels.changePercent) {
+      if (lmax > 0 && !longSide && !raised(parent, dp) && !raised(child, dc) && pick(n, SALT.levelChange, 100) < (t.heights?.changePercent ?? t.levels.changePercent)) {
         const up = pick(n, SALT.levelUp, 2) === 1 ? 1 : -1;
+        // docs/plans/delver-heights.md: a taller climb, of up to `maxDrop` levels, then each less.
+        const tall = t.heights && t.heights.maxDrop > 1 && pick(n, SALT.drop, 100) < t.heights.dropPercent ? 2 + pick(n, SALT.dropFar, t.heights.maxDrop - 1) : 1;
+        if (tall > 1) return [...Array.from({ length: tall }, (_, k) => [up * (tall - k), -up * (tall - k)]).flat(), 0];
         return [up, -up, 0];
       }
       return [0];

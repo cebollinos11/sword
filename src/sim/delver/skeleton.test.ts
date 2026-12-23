@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../../tuning';
 import type { DelverSkeletonTuning } from '../../tuning/delver';
-import { noSkeleton } from './flat.testdata';
+import { noHeights, noSkeleton } from './flat.testdata';
 import { apartBy } from './geometry';
 import { judgeAttempt } from './judge';
 import { planFloor, type FloorPlan } from './plan';
@@ -28,7 +28,7 @@ const straights = (t: TuningData, floor: number) => SEEDS.flatMap((s) => planOf(
 
 describe('the skeleton', () => {
   it('with every part at nothing is the Floor without a skeleton, byte for byte', () => {
-    for (const floor of [2, 5, 8]) for (const seed of [1, 2, 3, 4]) expect(JSON.stringify(planOf(withSkeleton(NONE), seed, floor))).toBe(JSON.stringify(planOf(noSkeleton(shipped), seed, floor)));
+    for (const floor of [2, 5, 8]) for (const seed of [1, 2, 3, 4]) expect(JSON.stringify(planOf(noHeights(withSkeleton(NONE)), seed, floor))).toBe(JSON.stringify(planOf(noSkeleton(shipped), seed, floor)));
   });
 
   it('plans the same Floor for the same seed', () => {
