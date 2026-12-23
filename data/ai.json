@@ -109,7 +109,7 @@
     },
     "Skilled": {
       "reactionTime": 0.26,
-      "mistakeRate": 0.18,
+      "mistakeRate": 0.35,
       "feintRate": 0.15,
       "aggression": 0.025,
       "kickRate": 0.1,
@@ -151,7 +151,7 @@
     },
     "Expert": {
       "reactionTime": 0.16,
-      "mistakeRate": 0.04,
+      "mistakeRate": 0.12,
       "feintRate": 0.3,
       "aggression": 0.035,
       "kickRate": 0.15,
