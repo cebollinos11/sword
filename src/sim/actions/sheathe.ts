@@ -43,8 +43,11 @@ export function sheatheTimings(tuning: TuningData, weapon: string, kind: Sheathe
   return { swap: secondsToTicks(swap), end: secondsToTicks(motion.duration) };
 }
 
-/** Whether a Fighter has no Weapon at all, in hand or in its slot (a Player in a Run that unequipped or lost them): it is Sheathed, with nothing to Draw. */
-export const weaponless = (f: Pick<FighterState, 'inventory'>): boolean => f.inventory !== undefined && !f.inventory.weapons[f.inventory.weapon];
+/**
+ * Whether a Fighter has no Weapon at all, in hand or in its slot (a Player in a Run that unequipped or lost them, or an unarmed Troop's
+ * `noWeapon`): it is Sheathed, with nothing to Draw.
+ */
+export const weaponless = (f: Pick<FighterState, 'inventory' | 'noWeapon'>): boolean => f.noWeapon === true || (f.inventory !== undefined && !f.inventory.weapons[f.inventory.weapon]);
 
 const play = (f: FighterState, kind: SheatheKind, tick: number, tuning: TuningData): ActionUpdate => ({
   action: { kind },

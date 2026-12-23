@@ -4,7 +4,9 @@
 
 ## Decisions
 - **Push only** (the user's call): a Door opens by walking into it. No button, and no kicking it in.
-- **It shuts by itself**, `holdSeconds` (3 s) after the last living body left `near` (2.5 m). An aware enemy keeps it open from farther (`fight`, 6 m), so it never shuts in the middle of a fight.
+- **One the party opened stands open** (the user's call) until an enemy shuts it: a patrol on its round or a Warband going home that walks through it takes it as its own, and it shuts behind them. One that chases leaves it open. The AI allies and the Companion count as the party.
+- **One an enemy opened shuts by itself**, `holdSeconds` (3 s) after the last living body left `near` (2.5 m). An aware enemy keeps it open from farther (`fight`, 6 m), so it never shuts in the middle of a fight.
+- **It swings away from whoever opened it** (the user's call), into the Passage or into the Hall. Drawn only. A torch its leaves would meet stands a little farther along the Passage (`sconcesOf`).
 - **Routes run through Doors as if they stood open.** Anyone can open any Door, so no enemy is ever stuck behind one.
 - **A shut Door hides**: view cones and the sense disc stop at it. A Warband's shout (`hearing`) still carries, as it does through Walls.
 
@@ -12,7 +14,7 @@
 - **Patrols and chases** open it as they reach it: an Unaware or fighting promoted Soldier by walking into it, a Soldier of the Crowd by being about to walk through (`stepDoors`' `coming`: no Door stops it, so it must be open in time).
 - **Guards** stroll on their Hall's own floor, and a Door stands in its Passage, so they open none until alerted.
 - **In a fight**, an aware enemy within 2 m of a shut Door opens it when an opponent stands within 4 m on the other side, so nobody swings at a Door for long. The AI allies do the same.
-- **Losing them**: a chasing Warband follows and opens the Door. With a lead long enough for it to shut, the Warband no longer sees its quarry, and gives up `forgetSeconds` later.
+- **Losing them**: a chasing Warband follows and opens the Door. A Door the party ran through stands open, so it breaks no line of sight; only one an enemy opened and that has shut again does.
 
 ## Where they stand (`floorDoors`)
 At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m in from the Hall, never on the Entrance's Passages. A Boss Hall's only way in goes by `percent.boss` alone (100; asked for by the user), its Door at the Boss Hall; it may slope farther on, and be 2.5 m long at that end. The chance is by the Hall it leads to (`delver.doors.percent`): Treasure and Prisoner Halls 100, Rest Halls 70, any other 25. None in the Set Piece Gallery.

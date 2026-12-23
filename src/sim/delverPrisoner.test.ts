@@ -105,6 +105,12 @@ describe('the Prisoner (prisonerTroop)', () => {
     }
   });
 
+  it('makes the Companion of an unarmed Troop one with no Weapon', () => {
+    const t = arenaTuning(tuning, start().arena);
+    const k = floorTroops(t.delver).troops.findIndex((x) => x.unarmed);
+    expect(companionFighter(t, start().arena, k, { position: { x: 0, z: 0 }, y: 0, facing: 1 })).toMatchObject({ noWeapon: true, sheathed: true });
+  });
+
   it('faces out of its cage, away from the wall it stands against', () => {
     expect([cageFacing('n'), cageFacing('s'), cageFacing('e'), cageFacing('w')]).toEqual([Math.PI, 0, -Math.PI / 2, Math.PI / 2]);
   });

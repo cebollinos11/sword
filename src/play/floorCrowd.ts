@@ -99,8 +99,9 @@ export class FloorCrowd {
       bake: (prefab, pace) => {
         const p = tuning.delver.troops[prefab]!;
         const weapon = weaponByName(tuning, p.weapon).name;
-        if (!clips.has(weapon)) clips.set(weapon, soldierClips(tuning, weapon));
-        return bakeImpostorAtlas(stage.gl, tuning, { body: p.body, weapon: p.weapon }, clips.get(weapon), pace);
+        const held = p.unarmed ? '' : weapon;
+        if (!clips.has(held)) clips.set(held, soldierClips(tuning, weapon, p.unarmed));
+        return bakeImpostorAtlas(stage.gl, tuning, { body: p.body, weapon: p.weapon, unarmed: p.unarmed }, clips.get(held), pace);
       },
       view: (atlases) => new CrowdView(atlases, battle, blobTexture()),
       frame: nextPaint,

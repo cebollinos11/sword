@@ -13,6 +13,7 @@ import { pickupIconHeight, PickupMarks } from './pickupMarks';
 import { ITEM_HEIGHT, type PickupView } from './pickupView';
 import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighterView';
 import { FlailSwing } from './flailSwing';
+import { HeadLooks } from './headLook';
 import { goreEnabled } from './gore';
 import { ImpactEffects } from './impacts';
 import { wieldedGrade } from './gradeColours';
@@ -110,6 +111,8 @@ export class Renderer {
   private readonly lastPoses: (DrawnPose | undefined)[] = [];
   /** Each Fighter's flail ball swinging on its chain with the Fighter's inertia (drawing only). */
   private readonly swings: FlailSwing[] = [];
+  /** Each Fighter's head turning toward the enemy it faces (drawing only). */
+  private readonly heads = new HeadLooks();
   /** Compiles ahead what the scene may come to draw (`warmUp`); null until first asked. */
   private warm: ShaderWarmUp | null = null;
   /** Scratch for `toScreen`. */
@@ -335,6 +338,7 @@ export class Renderer {
     this.views.length = 0;
     // Sparse (only Fighters that drew a flail have one); the next Match makes them afresh.
     this.swings.length = 0;
+    this.heads.reset();
   }
 
   /** Take a Fighter's view out of the scene and free what it made (its materials, and the pieces of a cut Body). */
@@ -370,7 +374,8 @@ export class Renderer {
     const tick = prev.tick + (curr.tick - prev.tick) * alpha;
     // Blood & gore off: a fallen body drops whole.
     const dismember = goreEnabled();
-    const poses = curr.fighters.map((f, i) => {
+    const arena = arenaOf(arenaTuning(world.tuning, curr.arena), curr.arena);
+    const solved = curr.fighters.map((f, i): DrawnPose | undefined => {
       if (f.benched) return undefined;
       const pose = drawnPose(prev, curr, i, alpha, world.tuning, dismember);
       if (!pose.flail) {
@@ -380,6 +385,8 @@ export class Renderer {
       const swing = (this.swings[i] ??= new FlailSwing());
       return { ...pose, flail: swing.step(pose.flail, weaponByName(sizedTuning(world.tuning, f.size), f.weapon), seconds, tick) };
     });
+    const looks = this.heads.step(curr, solved, arena, seconds, tick);
+    const poses = solved.map((p, i) => p && { ...p, look: looks[i]! });
     curr.fighters.forEach((f, i) => {
       let slot = this.views[i];
       const fade = this.fades ? this.fades(i) : 1;
@@ -417,7 +424,6 @@ export class Renderer {
     });
     // A smaller Match than the last one: hide the Fighters it does not have.
     for (let i = curr.fighters.length; i < this.views.length; i++) if (this.views[i]) this.views[i]!.view.root.visible = false;
-    const arena = arenaOf(arenaTuning(world.tuning, curr.arena), curr.arena);
     this.delverMarks.update(curr.delver ? this.delver : null);
     // A body in pieces casts its shadow from the piece with the pelvis.
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);

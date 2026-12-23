@@ -6,7 +6,7 @@ import { fireState, RestFire, type FireState } from './restFire';
 import { pedestalRings, StairsStandIn } from './delverStandIns';
 import { PrisonerCage, type CageView } from './prisonerCage';
 import { DoorsView } from './doorView';
-import type { FloorDoor } from '../sim/delver/doors';
+import type { DoorState, FloorDoor } from '../sim/delver/doors';
 
 /** A fire's ring: warm while its heal is waiting for the local Player, dim once taken. */
 const RING_LIT = 0xffb040;
@@ -51,8 +51,8 @@ export interface DelverMarksView {
   readonly fireRadius: number;
   /** The Floor's Prisoner Hall's cage (docs/plans/prisoner.md); absent: none. */
   readonly cage?: CageView;
-  /** The Floor's Doors (docs/plans/doors.md) and the Run's number for each; absent: none. */
-  readonly doors?: { readonly plan: readonly FloorDoor[]; readonly state: readonly number[] };
+  /** The Floor's Doors (docs/plans/doors.md) and the Run's state of each; absent: none. */
+  readonly doors?: { readonly plan: readonly FloorDoor[]; readonly state: readonly DoorState[] };
 }
 
 /** How each fire of the Floor burns for the local Player (plan order): lit until they are among those who took its heal, then embers. Render only. */

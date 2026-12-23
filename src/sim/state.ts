@@ -8,6 +8,7 @@ import type { StoredMods } from './mods';
 import type { RngState } from './rng';
 import type { BladeTransform, KickLeg } from './skeleton';
 import type { CrowdState } from './crowd';
+import type { DoorState } from './delver/doors';
 import type { Size } from '../tuning';
 import type { Vec3 } from './vec';
 import type { TraitorState } from './delverTraitors';
@@ -380,9 +381,15 @@ export interface FighterState {
   /**
    * Whether its Weapon is put away in its slot (Sheathed): it walks faster, Punches instead of Attacking, and cannot Block. It flips at a Sheathe's or Draw's
    * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts, and always true with no Weapon at all (`weaponless`: a
-   * Player in a Run that unequipped or lost its Weapons). The sheathed Weapon is render-only (ADR 0017).
+   * Player in a Run that unequipped or lost its Weapons, or an unarmed Troop). The sheathed Weapon is render-only (ADR 0017).
    */
   readonly sheathed: boolean;
+  /**
+   * Present on a Fighter fielded with no Weapon at all (`disarmed`: a Soldier of an `unarmed` Delver Prefab): `weaponless`, so it is always
+   * Sheathed, Punches and has nothing to Draw. Its `weapon` only names the Motions it plays. A Player that lost its Weapons has an `inventory`
+   * that says so instead. Absent on every other Fighter, so its state hashes as it always did.
+   */
+  readonly noWeapon?: true;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
   readonly gait: GaitState;
   /** Present while a Kick's push is carrying the Fighter along the floor (a Slide); absent otherwise, and while airborne. */
@@ -604,7 +611,7 @@ export interface SimDelver {
   /** Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
   readonly unlocked?: true;
   /** The Floor's Doors (docs/plans/doors.md): the Run's `doors`, the very same array; absent on a Floor with none. */
-  readonly doors?: readonly number[];
+  readonly doors?: readonly DoorState[];
 }
 
 /**

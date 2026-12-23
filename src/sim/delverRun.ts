@@ -19,7 +19,7 @@ import { battleMapOf } from './destinations';
 import { arenaTuning, floorOf, runFloorArena } from './delver/world';
 import { deployWarbands, prisonerWarband, warbandHomes } from './delver/warbands';
 import { isBossFloor, tierOf } from './delver/troops';
-import { floorDoors, shutDoors, stepDoors } from './delver/doors';
+import { floorDoors, SHUT_DOOR, shutDoors, stepDoors, type DoorState } from './delver/doors';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan, type PassagePiece } from './delver/plan';
@@ -109,10 +109,10 @@ export interface RunState {
    */
   readonly unlocked?: true;
   /**
-   * The Floor's Doors (docs/plans/doors.md), one number each in `floorDoors` order: 0 shut, below 0 opening, above 0 the Ticks left open.
+   * The Floor's Doors (docs/plans/doors.md), one state each in `floorDoors` order.
    * Absent on a Floor with none. Mirrored on `SimDelver.doors` (the same array).
    */
-  readonly doors?: readonly number[];
+  readonly doors?: readonly DoorState[];
 }
 
 /** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
@@ -504,7 +504,7 @@ function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState,
   const doors = floorDoors(plan, tuning.delver.doors);
   const start = enterFloor({ ...run, ...(traitors ? { traitors } : {}) }, floor, plan, treasurePickups(arenaTuning(tuning, duel.arena), config, plan, runSeed(config.arena), floor, run.away));
   // Every Door starts shut.
-  const entered = doors.length > 0 ? { ...start, doors: doors.map(() => 0) } : start;
+  const entered = doors.length > 0 ? { ...start, doors: doors.map(() => SHUT_DOOR) } : start;
   return { run: entered, duel: withMirror(duel, entered) };
 }
 
@@ -696,8 +696,8 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
       soldierY: (i) => soldierHeight(map.field, crowd!.surface[i]!, crowd!.x[i]!, crowd!.z[i]!),
     });
     if (moved !== run.doors) next = { ...next, doors: moved };
-    moved.forEach((n, d) => {
-      const was = run.doors![d]!;
+    moved.forEach(({ ticks: n }, d) => {
+      const was = run.doors![d]!.ticks;
       if ((n < 0 && was === 0) || (n === 0 && was > 0)) {
         const { a, b, bottom } = doors[d]!.wall;
         events.push({ type: 'DoorMoved', opens: n < 0, at: { x: (a.x + b.x) / 2, y: bottom, z: (a.z + b.z) / 2 } });

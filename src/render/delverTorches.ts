@@ -14,6 +14,7 @@ import type { Rect } from '../map/source';
 import { surfaceHeight, surfacesAt } from '../sim';
 import type { ArenaGeometry } from '../tuning';
 import { onPiece } from '../sim/delver/geometry';
+import type { FloorDoor } from '../sim/delver/doors';
 import type { DelverHall, DelverHallKind, FloorPlan, PassagePiece } from '../sim/delver/plan';
 import { MeshBuckets } from './meshBuckets';
 
@@ -38,6 +39,8 @@ export const FLAME_OUT = 0.28;
 const HALL_SPACING = 8;
 const PASSAGE_SPACING = 9;
 const MIN_WALL = 3;
+/** A Passage's sconce stands at least this far (m) past a Door, clear of its leaves standing open along the wall. */
+const PAST_DOOR = 1.75;
 /** No sconce within this (m) of a doorway's edge or a pillar. */
 const CLEAR = 0.9;
 
@@ -105,9 +108,10 @@ export interface SconcePlan {
 /**
  * The sconces of Floor `plan` in `arena` (its compiled geometry): evenly along each wall of each Hall's floor (its outer walls and its solids'
  * faces, or a free Hall's outline, never a doorway, nor beside a pillar), then along the long walls of each straight piece of each Passage, on alternate sides. Each
- * stands over the highest floor under its Hall's roof (a gallery's Deck, a split's tier, a Ramp). Pure: the same plan gives the same sconces.
+ * stands over the highest floor under its Hall's roof (a gallery's Deck, a split's tier, a Ramp). One that a Door of `doors` would swing
+ * through stands a little farther along. Pure: the same plan gives the same sconces.
  */
-export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry): Sconce[] {
+export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry, doors: readonly FloorDoor[] = []): Sconce[] {
   const pieces = plan.passages.flatMap((p) => p.pieces);
   const out: Sconce[] = [];
   const floorUnder = (x: number, z: number, below: number): number | null => {
@@ -158,6 +162,12 @@ export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry): Sconce[] {
   }
 
   plan.passages.forEach((p, i) => {
+    const door = doors.find((d) => d.passage === i);
+    /** How far (m) along the Passage from its Door a point must move to stand clear of it. */
+    const clear = (q: PassagePiece, x: number, z: number): number => {
+      if (!door || !inside(q.rect, (door.wall.a.x + door.wall.b.x) / 2, (door.wall.a.z + door.wall.b.z) / 2)) return 0;
+      return Math.max(0, PAST_DOOR - (x - door.wall.a.x) * door.swing.x - (z - door.wall.a.z) * door.swing.z);
+    };
     p.pieces.forEach((q, k) => {
       // A bent Passage's middle is a corner too, but a long one: its two slanted walls carry them.
       if (q.corner && !q.outline) return;
@@ -165,7 +175,10 @@ export function sconcesOf(plan: SconcePlan, arena: ArenaGeometry): Sconce[] {
       const long = q.outline ? angledSides(q) : sides(q.rect).filter((s) => (q.axis === 'x' ? s.nx === 0 : s.nz === 0));
       const s = long[(i + k) % 2]!;
       const top = Math.max(q.y0, q.y1) + 0.5;
-      along(s, PASSAGE_SPACING, () => true, (x, z) => place(x, z, s.nx, s.nz, top, WARM));
+      along(s, PASSAGE_SPACING, () => true, (x, z) => {
+        const on = clear(q, x, z);
+        place(x + (on && on * door!.swing.x), z + (on && on * door!.swing.z), s.nx, s.nz, top, WARM);
+      });
     });
   });
   return out;

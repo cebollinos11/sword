@@ -1,9 +1,9 @@
 /**
- * A Floor's Doors on screen (docs/plans/doors.md): two leaves of iron-banded planks hung from a timber frame, swinging into their Passage while the
- * Door opens and back once it shuts. Render only: to the Simulation a Door is a Wall or nothing (`sim/delver/doors.ts`).
+ * A Floor's Doors on screen (docs/plans/doors.md): two leaves of iron-banded planks hung from a timber frame, swinging away from whoever
+ * opened the Door, into its Passage or its Hall, and back once it shuts. Render only: to the Simulation a Door is a Wall or nothing (`sim/delver/doors.ts`).
  */
 import * as THREE from 'three';
-import { DOOR_TALL, type FloorDoor } from '../sim/delver/doors';
+import { DOOR_TALL, type DoorState, type FloorDoor } from '../sim/delver/doors';
 
 const WOOD = 0x6b4423;
 const FRAME = 0x3f2a18;
@@ -17,19 +17,22 @@ const SWING = (86 * Math.PI) / 180;
 const OPENS = 0.35;
 const SHUTS = 0.6;
 
-/** How far open (0 shut, 1 open) a leaf is `seconds` after it was `open`, its Door's number being `state` (0: shut or shutting). */
-export const leafSwing = (open: number, state: number, seconds: number): number => (state !== 0 ? Math.min(1, open + seconds / OPENS) : Math.max(0, open - seconds / SHUTS));
+/** How far open a leaf is (0 shut, 1 open into the Passage, -1 into the Hall) `seconds` after it was `open`, its Door being in `state` (`ticks` 0: shut or shutting). */
+export function leafSwing(open: number, state: DoorState, seconds: number): number {
+  if (state.ticks === 0) return Math.sign(open) * Math.max(0, Math.abs(open) - seconds / SHUTS);
+  return state.way * Math.min(1, state.way * open + seconds / OPENS);
+}
 
 /** All the Doors of one Floor. Owns its meshes; `dispose` frees them. */
 export class DoorsView {
   readonly root = new THREE.Group();
   private readonly owned: { dispose(): void }[] = [];
-  /** Each Door's two leaves (their hinges, and which way each turns to open), how far open they are and the Door's number. */
-  private readonly doors: { leaves: { hinge: THREE.Group; turn: number }[]; open: number; state: number }[] = [];
+  /** Each Door's two leaves (their hinges, and which way each turns to open), how far open they are (`leafSwing`) and the Door's state. */
+  private readonly doors: { leaves: { hinge: THREE.Group; turn: number }[]; open: number; state: DoorState }[] = [];
 
   constructor(
     readonly plan: readonly FloorDoor[],
-    state: readonly number[],
+    state: readonly DoorState[],
   ) {
     this.root.name = 'doors';
     const box = this.own(new THREE.BoxGeometry(1, 1, 1));
@@ -51,7 +54,7 @@ export class DoorsView {
       for (const s of [-1, 1]) block(way, frame!, [POST, DOOR_TALL, POST * 1.5], [s * (wide / 2 - POST / 2), DOOR_TALL / 2, 0]);
       const over = d.roof - bottom - DOOR_TALL;
       block(way, frame!, [wide, over, POST * 1.5], [0, DOOR_TALL + over / 2, 0]);
-      // The way it swings, in that frame: +z or -z.
+      // The way into its Passage, in that frame: +z or -z.
       const out = Math.sign(-((b.z - a.z) / wide) * d.swing.x + ((b.x - a.x) / wide) * d.swing.z);
       const leaves = [-1, 1].map((s) => {
         const hinge = new THREE.Group();
@@ -66,7 +69,8 @@ export class DoorsView {
         return { hinge, turn: s * out * SWING };
       });
       this.root.add(way);
-      this.doors.push({ leaves, open: (state[k] ?? 0) !== 0 ? 1 : 0, state: state[k] ?? 0 });
+      const now = state[k]!;
+      this.doors.push({ leaves, open: now.ticks !== 0 ? now.way : 0, state: now });
     });
     this.animate(0);
   }
@@ -76,14 +80,14 @@ export class DoorsView {
     return resource;
   }
 
-  setState(state: readonly number[]): void {
-    this.doors.forEach((d, k) => (d.state = state[k] ?? 0));
+  setState(state: readonly DoorState[]): void {
+    this.doors.forEach((d, k) => (d.state = state[k]!));
   }
 
   animate(seconds: number): void {
     for (const d of this.doors) {
       d.open = leafSwing(d.open, d.state, seconds);
-      const eased = d.open * d.open * (3 - 2 * d.open);
+      const eased = Math.sign(d.open) * d.open * d.open * (3 - 2 * Math.abs(d.open));
       for (const { hinge, turn } of d.leaves) hinge.rotation.y = turn * eased;
     }
   }

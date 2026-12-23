@@ -4,7 +4,7 @@
  * module state, so `RuleAi.save` and `load` still copy all it keeps between Ticks (ADR 0005: the AI runs on every peer).
  * Here too: its rolls (`chance`, `random`, `pick`), its reach, and the small helpers on what it sees that every part uses.
  */
-import { type Action, arenaOf, createRng, type Direction, DIRECTIONS, type FighterState, nextFloat, type RngState, type SimState, type Vec2 } from '../../sim';
+import { type Action, arenaOf, createRng, type Direction, DIRECTIONS, type FighterState, nextFloat, type RngState, type SimState, type Vec2, weaponless } from '../../sim';
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import { type ArenaGeometry, defaultWeaponName, type Size, type TuningData, weaponByName } from '../../tuning';
@@ -172,8 +172,18 @@ export function randomAttack(ctx: AiContext, self: FighterState, except?: Direct
   return pick(ctx, attacksOf(ctx, self).filter((d) => d !== except));
 }
 
-/** How far (m) a Fighter reaches with a swing: `ai.attackRange` for the default Weapon, more for a longer one, and in proportion to its height. */
-export function swingReach(ctx: AiContext, f: { readonly weapon: string; readonly size?: Size | undefined }): number {
+/** How far (m) a standing Fighter's Punch reaches. */
+const FIST_REACH = 1.1;
+
+/** What tells whether a Fighter, its own or a seen one, has a Weapon (`weaponless`). */
+type Arms = Pick<FighterState, 'inventory' | 'noWeapon'>;
+
+/**
+ * How far (m) a Fighter reaches with a swing: `ai.attackRange` for the default Weapon, more for a longer one, and in proportion to its height.
+ * One with no Weapon reaches as far as its fist.
+ */
+export function swingReach(ctx: AiContext, f: Arms & { readonly weapon: string; readonly size?: Size | undefined }): number {
+  if (weaponless(f)) return FIST_REACH * (f.size?.height ?? 1);
   const { attackRange } = ctx.tuning.ai;
   const standard = (ctx.standardLength ??= weaponByName(ctx.tuning, defaultWeaponName(ctx.tuning)).length);
   return (attackRange + weaponByName(ctx.tuning, f.weapon).length - standard) * (f.size?.height ?? 1);

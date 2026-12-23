@@ -399,8 +399,10 @@ export interface DelverPrefab {
   readonly name: string;
   /** The Body model (a name from the Body roster, `src/render/bodyModel.ts`). Render-only. */
   readonly body: string;
-  /** The Weapon (a name from the Weapon roster). */
+  /** The Weapon (a name from the Weapon roster). An `unarmed` Prefab names none: its is the roster's first, which only names the Motions it plays. */
   readonly weapon: string;
+  /** Its Soldiers have no Weapon: they fight with their fists (Punches, Kicks and what they throw). Absent: armed. */
+  readonly unarmed?: true;
   /** The first tier (1 to `tiers`) whose Floors may field it in template rows (absent: 1, every tier). Its Boss Variants are a tier's Boss whatever this says. */
   readonly minTier?: number;
   /** The last tier (`minTier` to `tiers`) whose Floors may field it in template rows (absent: `tiers`, every tier from `minTier` on). Its Boss Variants are a tier's Boss whatever this says. */
@@ -839,15 +841,19 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
     if (prefabNames.has(name)) fail(`${where}.name`, 'a name no other Prefab has', name);
     prefabNames.add(name);
     const body = text(p, 'body', where);
-    const weapon = oneOf(p, 'weapon', where, names.weapons, 'one of the Weapons');
+    if (p.unarmed !== undefined && p.unarmed !== true) fail(`${where}.unarmed`, 'true, or absent', p.unarmed);
+    const unarmed = p.unarmed === true;
+    // An unarmed Prefab names no Weapon (or, as parsed data read back, the roster's first).
+    if (unarmed && p.weapon !== undefined && p.weapon !== names.weapons[0]) fail(`${where}.weapon`, 'absent (the Prefab is unarmed)', p.weapon);
+    const weapon = unarmed ? names.weapons[0]! : oneOf(p, 'weapon', where, names.weapons, 'one of the Weapons');
     const minTier = p.minTier === undefined ? 1 : whole(p, 'minTier', where, 1);
     if (minTier > tiers) fail(`${where}.minTier`, `a tier from 1 to ${tiers}`, minTier);
     const maxTier = p.maxTier === undefined ? tiers : whole(p, 'maxTier', where, 1);
     if (maxTier < minTier || maxTier > tiers) fail(`${where}.maxTier`, `a tier from its minTier (${minTier}) to ${tiers}`, maxTier);
     const rarity = oneOf(p, 'rarity', where, TROOP_RARITIES, 'a Troop Rarity', 'common') as TroopRarity;
     // A Prefab is its look: two with the same Body and Weapon would be one atlas, so they are one Prefab with more Variants.
-    const look = `${body}\n${weapon}`;
-    if (looks.has(look)) fail(where, `a Body and Weapon no other Prefab has (${body} with ${weapon})`, { body, weapon });
+    const look = `${body}\n${unarmed ? 'no Weapon' : weapon}`;
+    if (looks.has(look)) fail(where, `a Body and Weapon no other Prefab has (${body} with ${unarmed ? 'no Weapon' : weapon})`, { body, weapon });
     looks.add(look);
     const base = {
       damage: p.damage === undefined ? battle.crowd.damage : pair(p.damage, `${where}.damage`),
@@ -891,7 +897,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         ...(boss ? { boss: true as const } : {}),
       };
     });
-    return { name, body, weapon, minTier, maxTier, rarity, variants };
+    return { name, body, weapon, ...(unarmed ? { unarmed: true as const } : {}), minTier, maxTier, rarity, variants };
   });
 }
 

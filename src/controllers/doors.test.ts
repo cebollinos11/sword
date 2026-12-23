@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
-import { IDLE_INTENT, secondsToTicks, stepMatch, type Intent, type MatchState } from '../sim';
-import { delverFloor, doorBetween, floorDoors, floorOf, shutDoors, stepDoors, type FloorDoor } from '../sim/delver';
+import { CHASE, IDLE_INTENT, PATROL, RETURN, secondsToTicks, stepMatch, type Intent, type MatchState } from '../sim';
+import { delverFloor, doorBetween, floorDoors, floorOf, SHUT_DOOR, shutDoors, stepDoors, type DoorState, type FloorDoor } from '../sim/delver';
 import { arenaOf } from '../sim/arena';
 import { wallHit, withDoors } from '../sim/ground';
 import { arenaTuning } from '../sim/delver/world';
@@ -78,21 +78,21 @@ it('every way into a Boss Hall has a Door at that Hall, by `percent.boss` alone'
 });
 
 describe('a Player at a Door', () => {
-  it('is stopped until it has opened, walks on through, and it shuts behind them; standing or walking by it does nothing', () => {
+  it('is stopped until it has opened, walks on through, and it stands open behind them for good; standing or walking by it does nothing', () => {
     let m = run(empty);
     const doors = doorsOf(empty, m);
-    expect(m.delver!.doors).toEqual(doors.map(() => 0));
+    expect(m.delver!.doors).toEqual(doors.map(() => SHUT_DOOR));
     const d = doors[0]!;
     m = standAt(m, d, -0.6);
     for (let k = 0; k < 30; k++) m = step(m, empty);
     // Along it, and away from it.
     for (let k = 0; k < 5; k++) m = step(m, empty, { move: { x: d.swing.z, z: d.swing.x } });
-    expect(m.delver!.doors![0]).toBe(0);
+    expect(m.delver!.doors![0]).toBe(SHUT_DOOR);
     let opened = 0;
     let shut = 0;
     let through = -1;
     for (let k = 0; k < secondsToTicks(9); k++) {
-      const solid = m.delver!.doors![0]! <= 0;
+      const solid = m.delver!.doors![0]!.ticks <= 0;
       m = step(m, empty, k < secondsToTicks(3) ? { move: d.swing } : {});
       for (const e of m.events) if (e.type === 'DoorMoved') {
         if (e.opens) opened++;
@@ -103,20 +103,30 @@ describe('a Player at a Door', () => {
       expect(m.duel.delver!.doors).toBe(m.delver!.doors);
     }
     expect(through).toBeGreaterThanOrEqual(secondsToTicks(rules.openSeconds));
-    // (Far enough by to let it go.)
     expect(past(m, d)).toBeGreaterThan(rules.near);
-    expect([opened, shut]).toEqual([1, 1]);
-    expect(m.delver!.doors![0]).toBe(0);
+    expect([opened, shut]).toEqual([1, 0]);
+    expect(m.delver!.doors![0]).toEqual({ ticks: secondsToTicks(rules.holdSeconds), way: 1, party: true });
   });
 
-  it('keeps it open as long as they stand in it', () => {
+  it('swings it away from them, whichever side they push from', () => {
+    for (const side of [-1, 1] as const) {
+      let m = run(empty);
+      const d = doorsOf(empty, m)[0]!;
+      m = standAt(m, d, side * 0.6);
+      for (let k = 0; k < 40; k++) m = step(m, empty, { move: { x: -side * d.swing.x, z: -side * d.swing.z } });
+      expect(m.delver!.doors![0]).toMatchObject({ way: -side, party: true });
+      expect(m.delver!.doors![0]!.ticks).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps one an enemy opened open as long as they stand in it', () => {
     let m = run(empty);
     const d = doorsOf(empty, m)[0]!;
     m = standAt(m, d, 0);
-    m = { ...m, delver: { ...m.delver!, doors: m.delver!.doors!.map((_, k) => (k === 0 ? 1 : 0)) } };
+    m = { ...m, delver: { ...m.delver!, doors: m.delver!.doors!.map((_, k) => (k === 0 ? { ticks: 1, way: 1 as const } : SHUT_DOOR)) } };
     m = { ...m, duel: { ...m.duel, delver: { ...m.duel.delver!, doors: m.delver!.doors! } } };
     for (let k = 0; k < secondsToTicks(rules.holdSeconds + 2); k++) m = step(m, empty);
-    expect(m.delver!.doors![0]).toBeGreaterThan(0);
+    expect(m.delver!.doors![0]!.ticks).toBeGreaterThan(0);
   });
 });
 
@@ -128,8 +138,8 @@ it('a shut Door is a Wall to what flies and swings, and hides what is behind it;
   const mid = { x: (d.wall.a.x + d.wall.b.x) / 2, z: (d.wall.a.z + d.wall.b.z) / 2 };
   const y = d.wall.bottom + 1.2;
   const [from, to] = [-1, 1].map((s) => ({ x: mid.x + d.swing.x * s, y, z: mid.z + d.swing.z * s }));
-  const shut = shutDoors(doors, doors.map(() => 0));
-  const open = shutDoors(doors, doors.map((_, k) => (k === 0 ? 5 : 0)));
+  const shut = shutDoors(doors, doors.map(() => SHUT_DOOR));
+  const open = shutDoors(doors, doors.map((_, k) => (k === 0 ? { ticks: 5, way: 1 as const } : SHUT_DOOR)));
   expect(wallHit(from!, to!, withDoors(arena, shut))?.wall).toBe(d.wall);
   expect(wallHit(from!, to!, withDoors(arena, open))).toBeNull();
   expect(wallHit(from!, to!, arena)).toBeNull();
@@ -146,12 +156,35 @@ it("an aware enemy opens a Door between it and the party, an Unaware one standin
   const at = standAt(m, d, -0.8).duel.fighters[0]!;
   const facing = (role: 'Attack' | 'Unaware', off: number) => ({ ...standAt(m, d, off).duel.fighters[0]!, team: 1, soldier: { index: 0, since: 0, role } });
   const tick = (role: 'Attack' | 'Unaware', state: number, off = 1.2, me = at) =>
-    stepDoors(doors, [state], rules, { fighters: [me, facing(role, off)], intents: [], people: [0], crowd: { ...m.duel.crowd!, x: [], z: [] }, radius: 0.35, level: 2, soldierY: () => 0 })[0]!;
+    stepDoors(doors, [{ ticks: state, way: 1 }], rules, { fighters: [me, facing(role, off)], intents: [], people: [0], crowd: { ...m.duel.crowd!, x: [], z: [] }, radius: 0.35, level: 2, soldierY: () => 0 })[0]!.ticks;
   expect(tick('Attack', 0)).toBeLessThan(0);
   expect(tick('Unaware', 0)).toBe(0);
   const far = standAt(m, d, -8).duel.fighters[0]!;
   expect(tick('Attack', 5, 5, far)).toBe(secondsToTicks(rules.holdSeconds));
   expect(tick('Unaware', 5, 5, far)).toBe(4);
+});
+
+it('a Door the party left open is shut behind them by a patrol or a Warband going home that walks through, not by one that chases', () => {
+  const m = run(every);
+  const doors = doorsOf(every, m).slice(0, 1);
+  const d = doors[0]!;
+  const left: DoorState = { ticks: 5, way: -1, party: true };
+  const crowd = m.duel.crowd!;
+  /** The first Soldier alone, `off` m from the Door, its Warband in `mode`; in the Crowd, or promoted. */
+  const after = (mode: number, off: number, promoted = false): DoorState => {
+    const f = standAt(m, d, off).duel.fighters[0]!;
+    const one = (list: readonly number[], v: number) => list.map((_, i) => (i === 0 ? v : 0));
+    const c = { ...crowd, alive: one(crowd.alive, 1), slot: one(crowd.slot, promoted ? 1 : -1), x: one(crowd.x, f.position.x), z: one(crowd.z, f.position.z), warbands: { ...crowd.warbands!, mode: crowd.warbands!.mode.map(() => mode) } };
+    const fighters = promoted ? [{ ...f, team: 1, soldier: { index: 0, since: 0, role: 'Unaware' as const } }] : [];
+    return stepDoors(doors, [left], rules, { fighters, intents: [], people: [], crowd: c, radius: 0.35, level: 2, soldierY: () => d.wall.bottom })[0]!;
+  };
+  const taken = { ticks: secondsToTicks(rules.holdSeconds), way: -1 };
+  for (const promoted of [false, true]) {
+    expect(after(PATROL, 0.2, promoted)).toEqual(taken);
+    expect(after(RETURN, 0.2, promoted)).toEqual(taken);
+    expect(after(CHASE, 0.2, promoted)).toBe(left);
+    expect(after(PATROL, 1.5, promoted)).toBe(left);
+  }
 });
 
 /** Plays `seconds` of `m`, holding that nobody's middle crosses a Door standing shut; counts the Doors opened and those a Soldier of the Crowd walked through. */

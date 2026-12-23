@@ -6,7 +6,7 @@ import { modsOf, storedMods } from './mods';
 import { floorNear } from './levels';
 import { LAVA_KEEP } from './delver/plan';
 import { arenaTuning, floorArenaName, floorOf } from './delver/world';
-import { floorDoors } from './delver/doors';
+import { floorDoors, SHUT_DOOR } from './delver/doors';
 import { emptyReveal, fullReveal, isRevealed, revealBits, withReveal } from './delver/reveal';
 import { dropSpots, treasurePickups, warbandDrops } from './delverLoot';
 import { pickItemAt } from './pickups';
@@ -60,7 +60,7 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
     expect(m.nextDuelTick).toBeNull();
     expect(m.events).toEqual([{ type: 'DuelStart', duelNumber: 1 }]);
     expect(m.delver).toEqual({
-      doors: floorDoors(floorOf(tuning, m.arena)!.plan, tuning.delver.doors).map(() => 0), // docs/plans/doors.md: every Door shut.
+      doors: floorDoors(floorOf(tuning, m.arena)!.plan, tuning.delver.doors).map(() => SHUT_DOOR), // docs/plans/doors.md: every Door shut.
       floor: 1,
       floors: 3,
       phase: 'Exploring',

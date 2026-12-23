@@ -35,6 +35,7 @@ import { daggerCapacity, isNoMods, MODS_KEYS, setMods, storedMods, withThrowable
 import { RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import { createRng } from './rng';
 import type { Placement } from './skeleton';
+import { disarmed } from './pose';
 import { createInitialState, step, teamPlacements } from './step';
 import { stepBattle, type BattleEndEvent, type RoutEvent } from './battle';
 import { battleArenaName, battlefieldOf, battleMapName } from './battlefield';
@@ -146,6 +147,8 @@ export interface DuelTroop {
   readonly maxHp: number;
   /** Its Mods (its Troop's, its Relics' and its Quirks', folded), as a Fighter stores them (`storedMods`); absent when they are NO_MODS. */
   readonly mods?: StoredMods;
+  /** It fights with no Weapon (`disarmed`); absent for an armed Troop. */
+  readonly unarmed?: true;
 }
 
 /** A traitor of a Delver Run (`MatchConfig.traitors`): its own Size (absent: the standard body), which it keeps in every Soldier it takes over. */
@@ -487,7 +490,7 @@ function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, see
       // A Troop holds its full count of Throwables with its Mods (a Bandolier among its Relics adds one), as a promoted Soldier does.
       if (t) {
         const troop = { ...f, hp: t.maxHp, maxHp: t.maxHp, ...(t.mods ? { mods: storedMods(t.mods) } : {}) };
-        return { ...troop, daggers: daggerCapacity(tuning, troop) };
+        return { ...(t.unarmed ? disarmed(troop, tuning) : troop), daggers: daggerCapacity(tuning, troop) };
       }
       const mods = fighterMods?.[i];
       if (!mods) return f;
@@ -527,7 +530,7 @@ function troopsOf(count: number, given: readonly (DuelTroop | null | undefined)[
     if (typeof t.body !== 'string' || t.body.length === 0) throw new RangeError(`Fighter ${i}'s Troop needs a Body, got ${JSON.stringify(t.body)}`);
     if (!Number.isFinite(t.maxHp) || t.maxHp <= 0) throw new RangeError(`Fighter ${i}'s Troop HP must be positive, got ${t.maxHp}`);
     if (t.mods) checkMods(t.mods, `Fighter ${i}'s Troop Mods`);
-    return { body: t.body, maxHp: t.maxHp, ...(t.mods && !isNoMods(t.mods) ? { mods: storedMods(t.mods) } : {}) };
+    return { body: t.body, maxHp: t.maxHp, ...(t.mods && !isNoMods(t.mods) ? { mods: storedMods(t.mods) } : {}), ...(t.unarmed ? { unarmed: true as const } : {}) };
   });
   return { troops };
 }

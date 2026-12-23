@@ -116,6 +116,8 @@ function maskShader(material: THREE.Material, value: 0 | 1): void {
 export interface SoldierLook {
   readonly body: string;
   readonly weapon: string;
+  /** It holds no Weapon (an `unarmed` Delver Prefab). */
+  readonly unarmed?: true | undefined;
 }
 
 /**
@@ -182,7 +184,7 @@ export async function bakeImpostorAtlas(
   renderer: THREE.WebGLRenderer,
   tuning: TuningData,
   soldier: SoldierLook,
-  clips: SoldierClips = soldierClips(tuning, weaponByName(tuning, soldier.weapon).name),
+  clips: SoldierClips = soldierClips(tuning, weaponByName(tuning, soldier.weapon).name, soldier.unarmed),
   pace?: () => Promise<void> | undefined,
 ): Promise<ImpostorAtlas> {
   if (!isModel(soldier.body)) throw new Error(`A Troop's Body "${soldier.body}" is not a Body model (${BODY_MODELS.join(', ')})`);

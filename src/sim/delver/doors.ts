@@ -1,8 +1,6 @@
 /**
  * A Floor's Doors (docs/plans/doors.md, ADR 0037): where they stand, a pure pick from the plan (nothing of the plan, its Map Source or its fields
- * knows of them: every route runs through a Door as if it stood open), and how each opens and shuts, one number a Door in the Run's state.
- *
- * A Door's number: 0 shut; below 0 opening, counting up a Tick at a time (still solid); above 0 open, the Ticks left before it shuts.
+ * knows of them: every route runs through a Door as if it stood open), and how each opens and shuts, one `DoorState` a Door in the Run's state.
  */
 import type { WallSegment } from '../../tuning';
 import type { DelverDoorTuning } from '../../tuning/delver';
@@ -12,6 +10,7 @@ import type { Intent } from '../intent';
 import { runPick } from '../runPick';
 import type { CrowdState } from '../crowd';
 import type { FighterState } from '../state';
+import { CHASE } from '../warbandAware';
 import type { DelverHallKind, FloorPlan } from './plan';
 
 /** How far (m) into its Passage from its Hall a Door stands. */
@@ -32,6 +31,8 @@ const PRESS = 0.2;
 /** How far (m) from a shut Door an AI's Fighter with an enemy just beyond opens it, and how far beyond it that enemy may stand. */
 const BREACH = 2;
 const BREACH_BEYOND = 4;
+/** A calm enemy this near (m) a Door the party left open is walking through it. */
+const TAKES = 0.5;
 /** The farthest ahead (m) a Soldier of the Crowd's walk is followed to the Door it is coming to. */
 const AHEAD = 3;
 
@@ -39,11 +40,23 @@ const AHEAD = 3;
 export interface FloorDoor {
   readonly passage: number;
   readonly wall: WallSegment;
-  /** The unit way it swings: out of its Hall, into its Passage. */
+  /** The unit way out of its Hall, into its Passage: `DoorState.way` 1 swings this way, -1 the other. */
   readonly swing: { readonly x: number; readonly z: number };
   /** The Passage's roof (m). */
   readonly roof: number;
 }
+
+/** One Door's state. */
+export interface DoorState {
+  /** 0 shut; below 0 opening, counting up a Tick at a time (still solid); above 0 open, the Ticks left before it shuts (which `party` holds still). */
+  readonly ticks: number;
+  /** Which way it swings, away from who opened it: 1 into its Passage, -1 into its Hall. */
+  readonly way: 1 | -1;
+  /** A Fighter of the party opened it: it stands open until an enemy shuts it (`stepDoors`). */
+  readonly party?: true;
+}
+
+export const SHUT_DOOR: DoorState = { ticks: 0, way: 1 };
 
 const kept = new WeakMap<FloorPlan, { readonly rules: DelverDoorTuning; readonly doors: readonly FloorDoor[] }>();
 const NONE: readonly FloorDoor[] = [];
@@ -90,7 +103,7 @@ export function floorDoors(plan: FloorPlan, rules: DelverDoorTuning | undefined)
 }
 
 /** The Doors that stand in the way now, as Walls: those shut, or still opening. */
-export const shutDoors = (doors: readonly FloorDoor[], state: readonly number[] | undefined): WallSegment[] => (state ? doors.flatMap((d, k) => ((state[k] ?? 0) <= 0 ? [d.wall] : [])) : []);
+export const shutDoors = (doors: readonly FloorDoor[], state: readonly DoorState[] | undefined): WallSegment[] => (state ? doors.flatMap((d, k) => ((state[k]?.ticks ?? 0) <= 0 ? [d.wall] : [])) : []);
 
 /** What moved on the Floor this Tick, as the Doors feel it. */
 export interface DoorTick {
@@ -131,27 +144,38 @@ export function doorBetween(shut: readonly WallSegment[], x: number, z: number, 
 
 /**
  * The Doors one Tick on. A shut Door starts to open when a Fighter walks into it, when a Soldier of the Crowd (which no Door stops) is about to walk
- * through it, or when an AI's Fighter that is aware has an enemy just the other side. An open one shuts `holdSeconds` after the last living
- * body left `near` (or, of an aware enemy, `fight`), so never on anyone, nor in a fight. The same array when nothing changed. Pure.
+ * through it, or when an AI's Fighter that is aware has an enemy just the other side; it swings away from them. One an enemy opened shuts
+ * `holdSeconds` after the last living body left `near` (or, of an aware enemy, `fight`), so never on anyone, nor in a fight. One the party
+ * opened stands open until an enemy that chases no one (a patrol on its round, a Warband going home) walks through: it then shuts behind them
+ * as one they opened. The same array when nothing changed. Pure.
  */
-export function stepDoors(doors: readonly FloorDoor[], state: readonly number[], rules: DelverDoorTuning, tick: DoorTick): readonly number[] {
+export function stepDoors(doors: readonly FloorDoor[], state: readonly DoorState[], rules: DelverDoorTuning, tick: DoorTick): readonly DoorState[] {
   const { fighters, intents, people, crowd, radius, level } = tick;
   const opening = Math.max(1, secondsToTicks(rules.openSeconds));
   const hold = Math.max(1, secondsToTicks(rules.holdSeconds));
-  const next = doors.map(({ wall }, k): number => {
-    const was = state[k] ?? 0;
-    if (was < -1) return was + 1;
-    if (was === -1) return hold;
+  /** Whether Soldier i of the Crowd belongs to a Warband that chases no one. */
+  const calm = (i: number | undefined): boolean => i !== undefined && crowd.warbands !== undefined && crowd.squad[i]! >= 0 && crowd.warbands.mode[crowd.squad[i]!] !== CHASE;
+  const next = doors.map(({ wall, swing }, k): DoorState => {
+    const door = state[k] ?? SHUT_DOOR;
+    const was = door.ticks;
+    if (was < 0) return { ...door, ticks: was === -1 ? hold : was + 1 };
     const here = (y: number) => Math.abs(y - wall.bottom) < level;
     const standing = fighters.flatMap((f, i) => (inDuel(f) && f.hp > 0 && here(f.y) ? [{ f, i, d: apart(wall, f.position.x, f.position.z) }] : []));
     const aware = (f: FighterState) => f.soldier?.role !== 'Unaware';
+    /** The living Soldiers in the Crowd within `m` of it. */
+    const crowdIn = (m: number): number[] => crowd.x.flatMap((x, i) => (crowd.alive[i] === 1 && crowd.slot[i]! < 0 && apart(wall, x, crowd.z[i]!) < m && here(tick.soldierY(i)) ? [i] : []));
+    if (door.party && was > 0) {
+      const taken = standing.some(({ f, d }) => f.team !== 0 && d < TAKES && calm(f.soldier?.index)) || crowdIn(TAKES).some(calm);
+      return taken ? { ticks: hold, way: door.way } : door;
+    }
     if (was > 0) {
       const held =
         standing.some(({ f, d }) => d < rules.near || (f.team !== 0 && aware(f) && d < rules.fight)) ||
-        crowd.x.some((x, i) => crowd.alive[i] === 1 && crowd.slot[i]! < 0 && apart(wall, x, crowd.z[i]!) < rules.near && here(tick.soldierY(i)));
-      return held ? hold : was - 1;
+        crowdIn(rules.near).length > 0;
+      const ticks = held ? hold : was - 1;
+      return ticks === was ? door : ticks === 0 ? SHUT_DOOR : { ...door, ticks };
     }
-    const pushed = standing.some(({ f, i, d }) => {
+    const pushes = standing.find(({ f, i, d }) => {
       const move = intents[i]?.move;
       if (!move || d > radius * (f.size?.thick ?? 1) + TOUCH) return false;
       // Walking at it: the walk's part square to the Door, from the side it stands on.
@@ -161,11 +185,11 @@ export function stepDoors(doors: readonly FloorDoor[], state: readonly number[],
       const side = Math.sign((f.position.x - wall.a.x) * nx + (f.position.z - wall.a.z) * nz);
       return (-side * (move.x * nx + move.z * nz)) / l > PRESS;
     });
-    const breached = (): boolean =>
-      standing.some(({ f, i, d }) => d < BREACH && !people.includes(i) && aware(f) && standing.some((o) => o.f.team !== f.team && o.d < BREACH_BEYOND && crosses(wall, f.position.x, f.position.z, o.f.position.x, o.f.position.z)));
+    const breaches = () =>
+      standing.find(({ f, i, d }) => d < BREACH && !people.includes(i) && aware(f) && standing.some((o) => o.f.team !== f.team && o.d < BREACH_BEYOND && crosses(wall, f.position.x, f.position.z, o.f.position.x, o.f.position.z)));
     // A Soldier walks through no Door: it is open by the time it gets there.
-    const coming = (): boolean =>
-      crowd.x.some((x, i) => {
+    const coming = (): number =>
+      crowd.x.findIndex((x, i) => {
         if (!crowd.alive[i] || crowd.slot[i]! >= 0) return false;
         const [vx, vz] = [crowd.vx[i]!, crowd.vz[i]!];
         const speed = Math.hypot(vx, vz);
@@ -174,7 +198,15 @@ export function stepDoors(doors: readonly FloorDoor[], state: readonly number[],
         const ahead = Math.min(AHEAD, speed * (rules.openSeconds + 0.5)) / speed;
         return apart(wall, x, z) < AHEAD && crosses(wall, x, z, x + vx * ahead, z + vz * ahead) && here(tick.soldierY(i));
       });
-    return pushed || breached() || coming() ? -opening : 0;
+    /** It opens for whoever stands at (x, z), away from them. */
+    const open = (x: number, z: number, party: boolean): DoorState => {
+      const beyond = (x - (wall.a.x + wall.b.x) / 2) * swing.x + (z - (wall.a.z + wall.b.z) / 2) * swing.z;
+      return { ticks: -opening, way: beyond > 0 ? -1 : 1, ...(party ? { party: true as const } : {}) };
+    };
+    const opener = (pushes ?? breaches())?.f;
+    if (opener) return open(opener.position.x, opener.position.z, opener.team === 0);
+    const i = coming();
+    return i < 0 ? door : open(crowd.x[i]!, crowd.z[i]!, false);
   });
   return next.some((n, k) => n !== state[k]) ? next : state;
 }
