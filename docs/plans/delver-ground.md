@@ -1,0 +1,36 @@
+# The fight and the ground
+
+Date: 2026-12-23. Status: built (`DELVER_VERSION` 40). Items 1 to 3 of `docs/plans/delver-feature-audit.md`, by the user's word ("Do 1, 2 and 3"). The audit found that fights happen in the middle of a Hall while its feature stands along the wall, and that the feature is hard to see.
+
+## 1. Warbands take the ground (`delver.floor.posts`)
+85% (`percent`) of the guard posts whose Hall offers a ground move onto it, picked by weight. The kinds:
+- **brink**: on the upper tier, or by a pit's rim, with the drop near.
+- **bank**: behind a river's bridge or by a pool.
+- **high**: on a gallery's Deck, over the way in.
+- **hidden**: round a corner, out of sight of the likeliest doorway.
+
+About a third of all posts move; a plain Hall offers nothing, and Lava Bridges, drawn rooms and Uphills keep the centre. The Soldiers' places come in from an edge. `planner/posts.ts`; the judge checks each ground.
+
+**They hold it** (`posts.hold`). A guard Warband on such a ground that notices the party forms a line on its post, facing it, and throws what it has. It lets go when a party Fighter comes within 6.5 m (`distance`), when 8 s (`seconds`) pass, or when it is hurt. After a close release it fights near its ground for 8 s more (`leash` 9 m, `leashSeconds`), then chases as any Warband. From a height it sees the party up to 6 m below (`down`), by its ordinary sight and cone. Patrols, centre posts and the Boss are as they were.
+
+## 2. Edges come to the fight (`delver.floor.edges`)
+- **Lava nearer** in Fight and Empty Halls: 4 m from the centre (`dry`), not 6. The other kinds keep 6 m.
+- **Wider**: rivers and troughs 4 or 6 m (`wide`), narrower where the Hall is too small.
+- **Lava 1.5 m down** (`lavaDepth`), not 4, drawn rooms too (their files still say −4; the depth is applied as they are placed).
+- **Splits 4 m high** (`deepSplit`, by tier): their steps turn a corner on a landing at 2 m. A Hall 21 m wide or more, with a tier at least 8 m deep.
+
+Soldiers were kept out of lava by its depth: they drop up to 3 m. On a Floor they now never step onto deadly ground at any depth (`levels.offDeadly`, `src/sim/levels.ts`). Battle maps are unchanged.
+
+## 3. Light the features (`src/render/`)
+- **Braziers** (`delverBraziers.ts`) at bridge ends, pit corners, gallery ends, split edges, landings and both sides of a dais. Drawn only: no body stops at one. Drawn rooms get none.
+- **A baked glow** a Hall (`delverGlow.ts`): every flame and pool lights its whole Hall, and no light passes a Wall. The point lights (9, were 11) go to the flames ahead of the camera.
+- **The haze** of the crypt runs from 12 to 60 m (was 8 to 34).
+
+## The AI, found on the way
+- The Map Editor's AI check did not keep from lava as the AI does on a Floor, so it told of falls that a Run would not have. It does now.
+- An AI walking a route could stand for good by a gap along lava, or while lining up a jump whose run-up lies on the Walk Surface before. Both fixed (`ai/safety.ts`, `ai/jumping.ts`).
+
+Without `posts` and `edges` no pick is made, and a Floor is that of version 39.
+
+## Result
+To be measured on the merged version.

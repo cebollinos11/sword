@@ -54,6 +54,8 @@ Share is of the Halls of Floor 8. Gameplay and looks are judged from the numbers
 | Plain Hall | 23% | none | none | **Cut to about 10%** |
 
 ## What I would do, in order
+Items 1 to 3 were built on 2026-12-23: `docs/plans/delver-ground.md`. Item 4 and the new features below are open.
+
 1. **Warbands take the ground.** Each feature names its posts in place of the centre: on the bridge, on the split's upper tier with their backs to the drop, on the far bank, throwers on the Deck, one round the L's corner. The largest gain for the least: no new geometry.
 2. **Edges come to the fight.** `LAVA_CENTRE` from 6 m to about 4 m in Fight and Empty Halls (the Stairs keep theirs), wider lava, some splits 4 m high. Check: the AI walk, and party deaths to lava.
 3. **Light the features.** Lava about 1.5 m down in place of 4 (its rule needs another way to keep Soldiers out: today the depth does it), a glow on the ceiling over it, a brazier at each feature (bridge ends, Deck corners, dais, pit rim), and a dim fill so that the far wall reads.
