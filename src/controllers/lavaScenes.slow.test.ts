@@ -651,8 +651,11 @@ describe("lava scenarios", { timeout: 30 * 60_000 }, () => {
     }
     console.log(`\nAn edge held (${cases.length} set-ups):\n${lines.map((l) => `  ${l}`).join("\n")}`);
     expect(bad, `the held Fighter went over or too near a lava edge:\n${bad.join("\n")}`).toEqual([]);
+    // At the Expert's `mistakeRate` when this was found (0.04): at 0.12 its other rolls happen to keep it 0.07 m off, though `edgeKeep` reads the edge as badly as before.
+    const { difficulties } = tuning.ai;
+    const asFound = { ...tuning, ai: { ...tuning.ai, difficulties: { ...difficulties, Expert: { ...difficulties.Expert!, mistakeRate: 0.04 } } } };
     for (const { c, setup, lava } of known) {
-      const h = hold(tuning, c, setup, lava);
+      const h = hold(asFound, c, setup, lava);
       expect(h.died || h.nearest < EDGE_MIN, `${setup.label} on ${c.run} Floor ${c.floor} now holds (nearest ${f(h.nearest, 2)} m): move it into the cases above`).toBe(true);
     }
   });

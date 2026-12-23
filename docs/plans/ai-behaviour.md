@@ -259,6 +259,10 @@ Rolled, it steps out of it (`unpinch`): of 16 ways round that are `safe`, the on
 
 An Expert against two Skilled AIs that fight it (1800 Ticks, 12 seeds, the Ticks both stand within 4 m of it) has one of them out of its sight 50% of the time without it and 24% with it (two Experts: 52% and 27%), and starts as many Attacks (about 150 without it, 170 with it) and lands about as many Hits. It draws nothing beyond that one roll. Tests: `aiKeepInView.test.ts`.
 
+## Mistake rates of Skilled and Expert (2026-12-22)
+
+Delver players found fencing too slow and too hard on the last Floors, against enemies that Block and reply too well. So `mistakeRate` went from 0.18 to 0.35 for Skilled and from 0.04 to 0.12 for Expert (the user's numbers). Beginner keeps 0.4. Skilled and Expert no longer share this number with Normal and Hard (0.18 and 0.04), which are unchanged. It holds wherever the tiers play, Duels too, not only on a Floor.
+
 ## Verification (each Stage)
 - Run `npm run typecheck` and `npm test` (vitest), including the golden test proving Easy/Normal/Hard unchanged.
 - Run the new behaviour tests in `src/controllers/ai.test.ts` (and `floorAi.test.ts` and the lineup and lobby tests where touched).

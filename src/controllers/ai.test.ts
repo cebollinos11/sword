@@ -1334,13 +1334,18 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
     ['Hard', 'Expert', 0.9],
   ] as const;
 
-  it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder', () => {
+  it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder (Skilled and Expert err more often)', () => {
     for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, ...rest } = aiDifficulty(repo, tier);
-      expect(rest, tier).toEqual(aiDifficulty(repo, old));
+      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, mistakeRate, ...rest } = aiDifficulty(repo, tier);
+      const { mistakeRate: oldMistakes, ...oldRest } = aiDifficulty(repo, old);
+      expect(rest, tier).toEqual(oldRest);
+      expect(mistakeRate, tier).toBeGreaterThanOrEqual(oldMistakes);
       expect(pressAhead, tier).toBe(1);
       expect([lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork], tier).toEqual([knob, knob, knob, knob, knob]);
     }
+    const [beginner, skilled, expert] = (['Beginner', 'Skilled', 'Expert'] as const).map((t) => aiDifficulty(repo, t).mistakeRate);
+    expect(beginner).toBeGreaterThan(skilled!);
+    expect(skilled).toBeGreaterThan(expert!);
   });
 
   it('Easy, Normal and Hard leave every new knob off', () => {
@@ -1977,8 +1982,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
   });
 
   it('its memory round-trips through save() and load() as plain data, mid-plan: a restored Expert with every feel knob on decides exactly as it would have', () => {
-    // Close footwork and Cartwheel Attacks move it off the seeded moment this test hunts for.
-    const expert = { ...aiDifficulty(repo, 'Expert'), rhythm: 1, reactionJitter: 1, humanMistakes: 1, idleLife: 1, jumpStep: 1, closeFootwork: 0, cartwheelAttackRate: 0 };
+    // Close footwork, Cartwheel Attacks and more mistakes move it off the seeded moment this test hunts for.
+    const expert = { ...aiDifficulty(repo, 'Expert'), mistakeRate: 0.04, rhythm: 1, reactionJitter: 1, humanMistakes: 1, idleLife: 1, jumpStep: 1, closeFootwork: 0, cartwheelAttackRate: 0 };
     const ai = createAiController(repo, expert, 'Tricky');
     const script = scriptedController(Array.from({ length: 12 }, () => [...wait(40), ...attack('Left', 20)]).flat());
     // Seed 2: with Hit-stop's pacing, seed 6 no longer brings all three about at once.
