@@ -8,7 +8,7 @@
 import { combinedGrade, damageMultiplier, destroyXp, effectMultiplier, enchantCap, RELIC_COUNTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, strikeWindow, type Grade, type RelicEffect, type RelicEffects, type RelicSight, type TuningData } from '../tuning';
 import { inDuel } from './duel';
 import type { InventoryCombine, InventoryPlace, InventoryRef, SlotArea } from './intent';
-import { daggerCapacity, foldMods, scaleEffects, setMods, type Mods } from './mods';
+import { daggerCapacity, foldMods, modsOf, scaleEffects, setMods, type Mods, type StoredMods } from './mods';
 import { withPose } from './pose';
 import type { FighterState } from './state';
 
@@ -240,20 +240,28 @@ export function inventorySees(tuning: Pick<TuningData, 'relics'>, inv: Inventory
  * its Grade (`scaleEffects`); then the wielded Weapon's `loot.effects`, scaled by its Grade; then its enchantments in the order added, each scaled
  * by its own Grade (docs/plans/delver.md, "Enchanting Weapons"); then the Weapon's Grade damage (`damageMultiplier`, on `damage` only, so
  * a Grade 1 Weapon adds exactly 1); then the Throwable's Grade damage; then the Upgrades (`upgradeEffects`, docs/plans/delver-xp.md), only when some are bought.
- * Throws on a Relic or Weapon Tuning Data lacks.
+ * Throws on a Relic or Weapon Tuning Data lacks. `bare` leaves out all the wielded Weapon gives (its effects, enchantments and Grade).
  */
-export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory): Mods {
+export function inventoryMods(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, inv: Inventory, bare = false): Mods {
   const { grade } = tuning.dungeon.loot;
   const weapon = inv.weapons[inv.weapon]!;
   return foldMods([
     ...equippedRelics(inv).map((item) => ({ effects: scaleEffects(relicOf(tuning, item.name).effects, effectMultiplier(grade, item.grade)) })),
-    { effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
-    ...enchantsOf(weapon).map((e) => ({ effects: scaleEffects(relicOf(tuning, e.name).effects, effectMultiplier(grade, e.grade)) })),
-    { effects: { damage: damageMultiplier(grade, weapon.grade) } },
+    ...(bare
+      ? []
+      : [
+          { effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
+          ...enchantsOf(weapon).map((e) => ({ effects: scaleEffects(relicOf(tuning, e.name).effects, effectMultiplier(grade, e.grade)) })),
+          { effects: { damage: damageMultiplier(grade, weapon.grade) } },
+        ]),
     ...(inv.throwable ? [{ effects: { daggerDamage: damageMultiplier(grade, inv.throwable.grade) } }] : []),
     ...(inv.upgrades ? [{ effects: upgradeEffects(tuning, inv) }] : []),
   ]);
 }
+
+/** The Mods a Fighter's Punch reads: its own without what the Weapon it is not holding gives. Only a Player's in a Run come from a Weapon; any other Fighter's are its `mods`. */
+export const bareMods = (tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades'>, f: Pick<FighterState, 'inventory' | 'mods'>): StoredMods =>
+  f.inventory ? inventoryMods(tuning, f.inventory, true) : modsOf(f);
 
 /** The inventory wielding Weapon slot `slot`, or null when it is refused: the slot is empty or already wielded. */
 export function wieldSlot(inv: Inventory, slot: number): Inventory | null {

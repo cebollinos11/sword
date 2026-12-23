@@ -16,11 +16,12 @@ Sword dueling game
 | C (hold) | Crouch |
 | F | Kick |
 | E (hold) | Throw a dagger: hold to draw it back, let go to throw |
-| Left Shift | Sheathe your Weapon to run (you cannot Attack or Block), or Draw it again |
+| Left Shift | Sheathe your Weapon to run, or Draw it again |
 | Q | Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in) |
 | Esc | Menu (frees the mouse) |
 
-Attack or Block while Sheathed Draws the Weapon first.
+While Sheathed, Attack throws a Punch: a Left with the left fist, a Right with the right, an Overhead or a Thrust with the other one
+from the last. Nothing Blocks a Punch, but it never interrupts who it hits. Block Draws the Weapon first.
 
 ### Touch
 

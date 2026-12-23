@@ -110,6 +110,24 @@ export interface KickAction {
   readonly whiff?: number;
 }
 
+/** One of a Fighter's hands. */
+export type Hand = 'left' | 'right';
+
+/**
+ * A Punch: a bare fist, thrown by a Fighter with no Weapon in hand (a Sheathed one). Its phases are its Motion's, like an Attack's, and its
+ * Wind-up holds while attack is held; only in Release can it land. No Block or Chamber stops it (ADR 0036).
+ */
+export interface PunchAction {
+  readonly kind: 'Punch';
+  /** The fist it is thrown with; the left plays the Motion's mirror image. */
+  readonly hand: Hand;
+  readonly phase: AttackPhase;
+  /** True once the fist has connected; a Punch lands at most once. */
+  readonly landed: boolean;
+  /** Ticks it has been slowing the Fighter from its run (up to `punch.slowSeconds`); a Punch thrown straight after another carries on from it. */
+  readonly slowed: number;
+}
+
 /** The phases of a Whirlwind, in order: the held coil, the Spin, the Recovery. */
 export const WHIRLWIND_PHASES = ['Wind-up', 'Spin', 'Recovery'] as const;
 export type WhirlwindPhase = (typeof WHIRLWIND_PHASES)[number];
@@ -236,7 +254,7 @@ export interface CartwheelAction {
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */
@@ -324,9 +342,9 @@ export interface FighterState {
   /**
    * The hand a dual Weapon's (the Twin Swords') last Attack was swung by (`AttackAction.offHand`): after the sword hand's, its next Overhead
    * or Thrust takes the off hand, and after the off hand's the sword hand. Absent until it first Attacks (its first Overhead or Thrust is
-   * the sword hand's), and for every other Weapon.
+   * the sword hand's), and for every other Weapon. A Punch sets it too, with any Weapon: the fist it was thrown with (`punchHand`).
    */
-  readonly lastHand?: 'left' | 'right';
+  readonly lastHand?: Hand;
   /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
   readonly action: Action;
@@ -354,7 +372,7 @@ export interface FighterState {
    */
   readonly throwKills?: number;
   /**
-   * Whether its Weapon is put away in its slot (Sheathed): it walks faster and cannot Attack or Block. It flips at a Sheathe's or Draw's
+   * Whether its Weapon is put away in its slot (Sheathed): it walks faster, Punches instead of Attacking, and cannot Block. It flips at a Sheathe's or Draw's
    * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts. The sheathed Weapon is render-only (ADR 0017).
    */
   readonly sheathed: boolean;

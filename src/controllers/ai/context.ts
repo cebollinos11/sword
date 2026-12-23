@@ -83,6 +83,9 @@ export const isThreat = (a: Action): a is Extract<Action, { kind: 'Attack' }> =>
 /** Is this visible Action a Kick whose leg can still land (Wind-up or Release)? */
 export const isKickThreat = (a: Action): boolean => a.kind === 'Kick' && a.phase !== 'Recovery';
 
+/** Is this visible Action a Punch whose fist can still land (Wind-up or Release)? No Block stops one. */
+export const isPunchThreat = (a: Action): boolean => a.kind === 'Punch' && a.phase !== 'Recovery';
+
 /**
  * A Fighter who cannot Block for a while, as anyone can see: Sheathed (its Weapon on its body), or Sheathing or Drawing (committed, its
  * Weapon on the way to or from its slot).

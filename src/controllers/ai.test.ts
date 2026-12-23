@@ -1315,6 +1315,25 @@ describe('AI Controller: Sheathe and Draw', { timeout: 60_000 }, () => {
     }
   });
 
+  it('never Punches, even as it takes over a Sheathed Fighter in reach', () => {
+    for (let seed = 1; seed <= 3; seed++) {
+      const { run } = vsAiAt('Hard', wait(300), 300, { distance: 1.2, sheathed: true, seed });
+      expect(run.states.some((s) => s.fighters[1]!.action.kind === 'Punch'), `seed ${seed}`).toBe(false);
+      expect(run.states.at(-1)!.fighters[1]!.sheathed).toBe(false);
+    }
+  });
+
+  it('steps back from a Punch it sees coming, and never Blocks it', () => {
+    // It never attacks, so all it does about a held Punch is give ground.
+    const passive = { ...aiDifficulty(repo, 'Hard'), aggression: 0, footwork: 0, reactionTime: 0.05 };
+    const initial = createInitialState(repo, 1, duelPlacements(1));
+    const sheathed = { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, sheathed: true } : f)) };
+    const run = runControllers(repo, sheathed, [scriptedController([...wait(5), ...attack('Right', 60)]), createAiController(repo, passive)], 60);
+    const gap = (k: number) => Math.hypot(run.states[k]!.fighters[0]!.position.x - run.states[k]!.fighters[1]!.position.x, run.states[k]!.fighters[0]!.position.z - run.states[k]!.fighters[1]!.position.z);
+    expect(gap(59)).toBeGreaterThan(gap(5) + 0.3);
+    expect(run.states.some((s) => s.fighters[1]!.action.kind === 'Block')).toBe(false);
+  });
+
   it('presses an enemy who is in the middle of Sheathing, before the Weapon is away', () => {
     // An Arming Sword's hip Sheathe takes 0.7 s: from just outside swinging-in range its Attack is on the way before it ends.
     for (let seed = 1; seed <= 6; seed++) {

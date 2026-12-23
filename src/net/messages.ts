@@ -465,6 +465,12 @@ function action(x: unknown, path: string): void {
       v.bool(o.landed, at('landed'));
       v.optional(o.whiff, at('whiff'), tick);
       return;
+    case 'Punch':
+      v.oneOf(['left', 'right'] as const, o.hand, at('hand'));
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      v.bool(o.landed, at('landed'));
+      tick(o.slowed, at('slowed'));
+      return;
     case 'Whirlwind': {
       v.oneOf(WHIRLWIND_PHASES, o.phase, at('phase'));
       v.oneOf(['Left', 'Right'], o.direction, at('direction'));

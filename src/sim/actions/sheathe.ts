@@ -49,13 +49,13 @@ const play = (f: FighterState, kind: SheatheKind, tick: number, tuning: TuningDa
 });
 
 /**
- * Pressing sheathe starts a Sheathe while drawn and a Draw while Sheathed; pressing attack or block while Sheathed also Draws (there is no
- * quick-draw Attack). Tried before every other starter, so nothing else sees an Attack or Block pressed while Sheathed. `startAction`
+ * Pressing sheathe starts a Sheathe while drawn and a Draw while Sheathed; pressing block while Sheathed also Draws (pressing
+ * attack Punches: `startPunch`). Tried before every other starter, so nothing else sees a Block pressed while Sheathed. `startAction`
  * already refuses anything in the air unless the Fighter jumped there.
  */
 export const startSheathe: ActionStarter = (f, intent, ctx) => {
   if (intent.sheathe === true) return play(f, f.sheathed ? 'Draw' : 'Sheathe', 0, ctx.tuning);
-  if (f.sheathed && (intent.attack || intent.block)) return play(f, 'Draw', 0, ctx.tuning);
+  if (f.sheathed && intent.block) return play(f, 'Draw', 0, ctx.tuning);
   return null;
 };
 

@@ -1,5 +1,5 @@
 import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
-import { advanceBlockImpact, backflip, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { advanceBlockImpact, backflip, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger } from './dagger';
@@ -140,11 +140,12 @@ const blockWalkFactor = (f: FighterState, tuning: TuningData): number => (f.acti
 /**
  * How far (0..1) the Fighter's walk has gone from the drawn speed to the Sheathed one (`fighter.sheathedWalkFactor`): all the way while Sheathed,
  * none while Drawing (a Draw walks at the drawn speed from its first Tick), and through a Sheathe it speeds up evenly from its first Tick,
- * reaching the Sheathed speed on its last.
+ * reaching the Sheathed speed on its last. A Punch slows it evenly back to the drawn speed (`punchSlowed`).
  */
 function sheathedPace(f: FighterState, tuning: TuningData): number {
   if (f.action.kind === 'Sheathe') return Math.min(1, (f.motion.tick + 1) / sheatheTimings(tuning, f.weapon, 'Sheathe').end);
-  return f.sheathed && f.action.kind !== 'Draw' ? 1 : 0;
+  if (!f.sheathed || f.action.kind === 'Draw') return 0;
+  return f.action.kind === 'Punch' ? 1 - punchSlowed(f.action, tuning) : 1;
 }
 
 /**
@@ -278,9 +279,9 @@ function runsForward(f: FighterState, to: FighterState['position'], tuning: Tuni
   return forward >= tuning.gait.runSpeed * TICK_SECONDS - 1e-9;
 }
 
-/** Whether the Fighter jumps this Tick: Jump pressed while standing on the ground, Idle, Blocking, Attacking, Throwing, or in a Whirlwind whose Action after this Tick (`updated`) is still a Spin. */
+/** Whether the Fighter jumps this Tick: Jump pressed while standing on the ground, Idle, Blocking, Attacking, Punching, Throwing, or in a Whirlwind whose Action after this Tick (`updated`) is still a Spin. */
 const jumps = (f: FighterState, intent: Intent, updated: Action): boolean =>
-  intent.jump === true && !f.air && (f.action.kind === 'Idle' || f.action.kind === 'Block' || f.action.kind === 'Attack' || f.action.kind === 'Throw' || (f.action.kind === 'Whirlwind' && updated.kind === 'Whirlwind' && updated.phase === 'Spin'));
+  intent.jump === true && !f.air && (f.action.kind === 'Idle' || f.action.kind === 'Block' || f.action.kind === 'Attack' || f.action.kind === 'Punch' || f.action.kind === 'Throw' || (f.action.kind === 'Whirlwind' && updated.kind === 'Whirlwind' && updated.phase === 'Spin'));
 
 /** Whether the Fighter's Jump this Tick is a Backflip: it asked for one (back held), and it is Idle, not crouched past half. */
 const flips = (f: FighterState, intent: Intent): boolean => intent.backflip === true && f.action.kind === 'Idle' && f.crouch <= BACKFLIP_MAX_CROUCH;
@@ -384,8 +385,8 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     action: update.action,
     daggers: released ? f.daggers - 1 : f.daggers,
     sheathed,
-    // A dual Weapon's hand: the last Attack's (`attackOffHand` alternates from it).
-    ...(update.action.kind === 'Attack' && weaponByName(tuning, f.weapon).grip === 'dual' ? { lastHand: update.action.offHand ? ('left' as const) : ('right' as const) } : lastHand && { lastHand }),
+    // The last Punch's fist, or a dual Weapon's last Attack's hand (`punchHand` and `attackOffHand` alternate from it).
+    ...(update.action.kind === 'Punch' ? { lastHand: update.action.hand } : update.action.kind === 'Attack' && weaponByName(tuning, f.weapon).grip === 'dual' ? { lastHand: update.action.offHand ? ('left' as const) : ('right' as const) } : lastHand && { lastHand }),
     motion: wheeling ? { ...motion, wheel: wheeling } : motion,
   };
   // A Recovery Roll carries the body sideways over its Motion, from the Tick it starts.
@@ -529,8 +530,11 @@ function felled(events: readonly SimEvent[], i: number, fighters: readonly Fight
   return { tick, cause: fall ? 'Fall' : 'Hit', blow };
 }
 
+/** The speed (m/s) a felling Punch drives the body at. */
+const PUNCH_DEATH_SPEED = 5;
+
 /**
- * The last blow this Tick on Fighter `defender` (a blade's, a dagger's, a Kick's or a Chain Knockdown's), as the blow that felled it. A dagger drives the
+ * The last blow this Tick on Fighter `defender` (a blade's, a dagger's, a Punch's, a Kick's or a Chain Knockdown's), as the blow that felled it. A dagger drives the
  * body at its launch speed, along a Thrust; a Kick or a Chain Knockdown is a Thrust, at the speed it set the body moving (its Slide's, or flight's).
  * A blade's Overhead, Left or Right that landed with the Head of a Weapon that `cuts` records the cut (the blade at contact and its travel). It is decided
  * here, from the Weapon the attacker holds on this Tick, because that Weapon may change later (a Run's Inventory). A body the blow set
@@ -551,6 +555,10 @@ function fellingBlow(events: readonly SimEvent[], defender: number, fighters: re
       const { x, z } = fighters[by]!.position;
       const v = fighters[defender]!.slide ?? fighters[defender]!.air;
       return pushed({ point: e.point, bladeSpeed: v ? Math.hypot(v.vx, v.vz) : 0, direction: 'Thrust', from: { x, z } });
+    }
+    if (e.type === 'PunchLanded' && e.defender === defender && e.damage > 0) {
+      const { x, z } = fighters[e.attacker]!.position;
+      return pushed({ point: e.point, bladeSpeed: PUNCH_DEATH_SPEED, direction: 'Thrust', from: { x, z } });
     }
     // A teammate's harmless touch (damage 0, as a Whirlwind's blade gives) never felled anyone.
     if (e.type !== 'Hit' || e.defender !== defender || e.damage <= 0) continue;

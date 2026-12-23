@@ -172,7 +172,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['F', 'Kick'],
   ['G (hold)', 'Whirlwind: hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps'],
   ['E (hold)', 'Throw a dagger: hold to draw it back, let go to throw'],
-  ['Left Shift', 'Sheathe your Weapon to run (you cannot Attack or Block), or Draw it again'],
+  ['Left Shift', 'Sheathe your Weapon to run, or Draw it again. Sheathed, attack Punches (nothing Blocks a fist) and block Draws'],
   ['Q', 'Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in)'],
   ['P', 'First-person view on or off (it steps back to third person during a Whirlwind, a Backflip, a Cartwheel or a Knockdown)'],
   ['Esc', 'Menu (frees the mouse)'],
@@ -181,7 +181,7 @@ const KEYS: readonly (readonly [string, string])[] = [
 const TOUCH_HELP =
   'Drag the left thumb to walk and drag anywhere else to turn the camera. On the Attack pad, swipe left, right, up (Overhead) ' +
   'or down (Thrust) to wind up in that Direction, and lift to swing. A tap repeats the last Direction. Swipe a new way while ' +
-  'holding to feint. The Block pad works the same way. Sheathe puts your Weapon away to walk faster (you cannot Attack or Block); ' +
+  'holding to feint. The Block pad works the same way. Sheathe puts your Weapon away to walk faster: Attack then Punches (nothing Blocks a fist) and Block Draws; ' +
   'tap it again (it now reads Draw) to take it back out. Tap Jump with the left thumb straight left or right to cartwheel that way, or straight back to backflip. Knocked down, push the left thumb left or right to roll away and get up sooner. ☰ opens the menu.';
 
 /**

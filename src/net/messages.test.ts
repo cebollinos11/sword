@@ -321,6 +321,8 @@ describe('Peer message validation', () => {
       withFighter({ ...fighter, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, charge: 2.5 } }),
       withFighter({ ...fighter, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, charge: '90' } }),
       withFighter({ ...fighter, action: { kind: 'Stagger', cause: 'Tired' } }),
+      withFighter({ ...fighter, action: { kind: 'Punch', hand: 'both', phase: 'Release', landed: false, slowed: 3 } }),
+      withFighter({ ...fighter, action: { kind: 'Punch', hand: 'left', phase: 'Release', landed: false } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Twirl', landed: false } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Release' } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Recovery', landed: false, whiff: -1 } }),
