@@ -1336,7 +1336,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
 
   it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder (Skilled and Expert err more often)', () => {
     for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, mistakeRate, ...rest } = aiDifficulty(repo, tier);
+      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, kickBrace: _kb, mistakeRate, ...rest } = aiDifficulty(repo, tier);
       const { mistakeRate: oldMistakes, ...oldRest } = aiDifficulty(repo, old);
       expect(rest, tier).toEqual(oldRest);
       expect(mistakeRate, tier).toBeGreaterThanOrEqual(oldMistakes);

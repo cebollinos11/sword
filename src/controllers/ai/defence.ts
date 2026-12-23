@@ -1,14 +1,14 @@
 /**
  * Defence: how it meets an enemy Attack (`planDefence`, `defend`: Block, Duck, Chamber, Outpace, Back, or a Soak while armoured), breaking a
- * held Wind-up (`breakHold`), Kicks (`answersKick`) and Throwables (`dodgeThrow`: a Block, a sidestep from one only a shield Blocks, or now
+ * held Wind-up (`breakHold`), Kicks (`answersKick`, `bracesForKick`) and Throwables (`dodgeThrow`: a Block, a sidestep from one only a shield Blocks, or now
  * and then a Cartwheel).
  */
 import { type Action, BACKFLIP_MAX_CROUCH, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
-import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
-import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, pick, random, randomDirection, swingReach, unit } from './context';
+import { CHAMBER_AT, CROWD, DEG, HOVER_MARGIN, LEVEL, THRUST_REACH, ZERO } from './constants';
+import { type AiContext, aimedAt, blend, chance, circling, closeStep, inSight, isKickThreat, pick, random, randomDirection, swingReach, unit } from './context';
 import { ownTimings, seenTimings } from './sight';
 import { safeMove } from './safety';
 import { allyInLine, LINE_CLOSE, LINE_MARGIN, LINE_NARROW, LINE_WIDE, teamRoll } from './team';
@@ -34,6 +34,12 @@ const BLOCK_SIDESTEP = 0.5;
 
 /** A Wind-up held this many Ticks past its held pose is one it may break (`holdBreak`). */
 const HOLD_BREAK_TICKS = 15;
+
+/** How far (m) a Kick is one to brace for (`kickBrace`): one walked in with reaches a Fighter standing still at about 2.45 m. */
+const KICK_REACH = 2.5;
+
+/** Bracing, it reads a Kick this many Ticks after it began (or its Reaction Time, if sooner): the leg lands 19 Ticks in at the earliest. */
+const KICK_READ_TICKS = 12;
 
 /** Breaking a hold, it backs out for this many Ticks, then baits: this many Ticks stepping in under its Block, as many back out. */
 const BAIT_FIRST = 30;
@@ -70,6 +76,29 @@ export function answersKick(ctx: AiContext, kicker: number): boolean {
   if (ctx.skill.defendRate >= 1) return true;
   if (ctx.memory.kickRead?.kicker !== kicker) ctx.memory.kickRead = { kicker, defend: chance(ctx, ctx.skill.defendRate) };
   return ctx.memory.kickRead.defend;
+}
+
+/**
+ * Whether it braces for an enemy Kick aimed at it (`kickBrace` × `defendRate`, rolled once per Kick and kept while it is coming): it stops
+ * moving, so the Kick only Shoves it. It reads the leg going up KICK_READ_TICKS after the Kick began rather than its Reaction Time (a
+ * Beginner's is longer than the whole Wind-up), and from as far as a Kick reaches, not only within `ai.kickRange`. Drawing nothing and
+ * keeping no roll at 0. Never a shield-bearer: any Kick knocks it down, so it backs away instead (`answerKickWithShield`).
+ */
+export function bracesForKick(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[]): boolean {
+  if (ctx.skill.kickBrace <= 0 || ctx.skill.defendRate <= 0 || shieldOf(ctx, self)) return false;
+  const at = state.tick - Math.min(ctx.reactionTicks, KICK_READ_TICKS);
+  const seen = ctx.memory.seen.find((o) => o.tick === at);
+  const kicker = enemies.find(({ i }) => {
+    const o = seen?.fighters[i];
+    if (!o || o.fallen || !isKickThreat(o.action) || Math.abs(o.y - self.y) >= LEVEL) return false;
+    return Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z) <= KICK_REACH && inSight(ctx, self, o) && kicksAt(ctx, self, o);
+  });
+  if (!kicker) {
+    ctx.memory.kickBrace = null;
+    return false;
+  }
+  if (ctx.memory.kickBrace?.kicker !== kicker.i) ctx.memory.kickBrace = { kicker: kicker.i, brace: chance(ctx, ctx.skill.kickBrace * ctx.skill.defendRate) };
+  return ctx.memory.kickBrace.brace;
 }
 
 /**

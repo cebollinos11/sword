@@ -97,6 +97,7 @@ export function forget(ctx: AiContext): void {
   ctx.memory.landing = null;
   ctx.memory.whirlReads = [];
   ctx.memory.kickRead = null;
+  ctx.memory.kickBrace = null;
   ctx.memory.wheelPlan = null;
   // A Jump already in the air is carried through.
   if (ctx.memory.jumpRun?.stage !== 'Fly') ctx.memory.jumpRun = null;
