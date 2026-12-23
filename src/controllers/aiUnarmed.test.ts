@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { createInitialState, disarmed, duelPlacements, inDuel, step, type SimState } from '../sim';
+import { createInitialState, disarmed, duelPlacements, IDLE_INTENT, inDuel, step, type SimState } from '../sim';
 import { createAiController } from './ai';
 import type { Controller } from './controller';
 
@@ -50,6 +50,36 @@ describe('the AI with no Weapon (ai/unarmed.ts)', { timeout: 120_000 }, () => {
   it.each(['Skilled', 'Expert'])('with its fists alone, holds its own against an armed AI of its own difficulty (%s)', (difficulty) => {
     expect(tally(difficulty, difficulty, 'Arming Sword').won).toBeGreaterThanOrEqual(5);
     expect(tally(difficulty, difficulty, 'Halberd').won).toBeGreaterThanOrEqual(8);
+  });
+
+  // It once Punched where it had last seen its target (its reaction time ago), so one that only kept walking was never hit.
+  it.each(['Beginner', 'Skilled', 'Expert'])('hits a target that never stops walking, backward, sideways or both (%s)', (difficulty) => {
+    for (const [back, side] of [[1, 0], [0, 1], [0, -1], [0.7, 0.7]] as const) {
+      let thrown = 0;
+      let landed = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        let s = bout('Arming Sword', seed);
+        // The walker starts near one edge of the Arena and has it all behind it.
+        const [a, b] = s.fighters as readonly [SimState['fighters'][number], SimState['fighters'][number]];
+        const shift = back === 0 ? 0 : 6 * Math.sign(a.position.z - b.position.z);
+        s = { ...s, fighters: s.fighters.map((f) => ({ ...f, hp: 1e6, maxHp: 1e6, position: { x: f.position.x, z: f.position.z + shift } })) };
+        const ai = createAiController(tuning, difficulty, 'Aggressive', { quirks: ['NoThrow'] });
+        for (let k = 0; k < 900 && s.fighters.every((f) => Math.hypot(f.position.x, f.position.z) < 9.5); k++) {
+          const [me, foe] = s.fighters as readonly [SimState['fighters'][number], SimState['fighters'][number]];
+          const dx = me.position.x - foe.position.x;
+          const dz = me.position.z - foe.position.z;
+          const l = Math.hypot(dx, dz);
+          const walk = { ...IDLE_INTENT, face: Math.atan2(dx, dz), move: { x: (-dx * back + dz * side) / l, z: (-dz * back - dx * side) / l } };
+          s = step(s, [ai.intent(s, 0), walk], tuning);
+          for (const e of s.events) {
+            if (e.type === 'PunchPhase' && e.fighter === 0 && e.phase === 'Release') thrown++;
+            if (e.type === 'PunchLanded' && e.attacker === 0) landed++;
+          }
+        }
+      }
+      expect(thrown, `${back} back, ${side} aside`).toBeGreaterThan(10);
+      expect(landed / thrown, `${back} back, ${side} aside: ${landed} of ${thrown}`).toBeGreaterThan(0.6);
+    }
   });
 
   it('slips more of the swings the better it is', () => {

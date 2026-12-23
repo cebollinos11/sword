@@ -198,7 +198,7 @@ import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jum
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
-import { boxing, fleeWhirlwind, pressFists, slip } from './ai/unarmed';
+import { boxing, fleeWhirlwind, kickAt, pressFists, slip } from './ai/unarmed';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
@@ -532,7 +532,8 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
 /** Idle with no Weapon at all, its target on its level: a Kick, a throw, closing in from far off, or its fists (`boxing`). */
 function fromIdleUnarmed(ctx: AiContext, m: Moment): Intent {
   const { state, self, target, dist, base, toward } = m;
-  if (kicks(ctx, state, target, dist, toward, m.mates)) return { ...base, kick: true };
+  const kick = kickAt(ctx, m);
+  if (kicks(ctx, state, target, kick.dist, kick.toward, m.mates)) return { ...base, kick: true };
   if (toss(ctx, state, self, target, dist, toward, m.enemies, m.mates)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
   const { myReach, theirReach, turn } = oddsOf(ctx, m);
   if (dist > Math.max(myReach, theirReach) + SWING_IN + 1.5) return { ...base, ...approach(ctx, state, self, target) };

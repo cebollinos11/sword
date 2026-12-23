@@ -3,12 +3,13 @@
  * interrupts nothing (ADR 0036), and a blade outreaches it; but no Block stops a fist, and it runs until it Punches. Backing off only gives the
  * blade its distance back (it loses that fight), so it gets in and stays in:
  *  - it runs in and Punches as soon as that run reaches (`boxing`, `strikeReach`), one Punch into the next (`pressFists`);
+ *  - it aims at, and runs to, where a moving target is by now, not where it was seen (`led`);
  *  - an Attack coming it slips: it steps across the swing, still Punching (`slip`);
  *  - now and then it takes a breather (less readily at a higher `chainRate`), circling out of its own reach, which an opening ends (`fistOpening`);
  *  - from a Whirlwind it runs (`fleeWhirlwind`).
  * Its plans are kept in the memory an armed AI uses (`defencePlan`, `attackPlan`), so nothing new is saved.
  */
-import { type Action, type FighterState, IDLE_INTENT, type Intent, mirrorDirection, punchSlowed, punchTimings, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
+import { type Action, type FighterState, IDLE_INTENT, type Intent, kickTimings, mirrorDirection, punchSlowed, punchTimings, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import type { AttackPlan, Enemy, Sighting, TeamView, Turn } from './types';
 import { THRUST_REACH, ZERO } from './constants';
 import { type AiContext, blend, chance, defenceless, random, swingReach, unit } from './context';
@@ -27,6 +28,10 @@ const SLIP_IN = 0.4;
 
 /** Ticks into a Punch's Release at which the fist reaches out in front. */
 const FIST_OUT = 5;
+
+/** It never takes a target to have come nearer than this (m), nor to have gone further round it than this (radians). */
+const TOUCHING = 0.6;
+const MOST_ROUND = 3;
 
 /** It holds a Punch's Wind-up for its target to come into reach at most this many Ticks past its press. */
 const HOLD = 30;
@@ -56,6 +61,23 @@ export interface Bout {
   readonly team: TeamView | null;
 }
 
+/**
+ * `b` with its target led: where it is by now (it is seen `reactionTicks` late), if it went on as it was seen moving, round this Fighter and
+ * toward or away from it. Without it, one that only keeps walking is never where the fist goes.
+ */
+function led(ctx: AiContext, b: Bout): Bout {
+  const { target, toward, dist } = b;
+  const { x, z } = target.velocity;
+  if ((x === 0 && z === 0) || dist < 1e-6) return b;
+  const ticks = ctx.reactionTicks;
+  const out = Math.max(Math.min(dist, TOUCHING), dist + (x * toward.x + z * toward.z) * ticks);
+  const round = Math.max(-MOST_ROUND, Math.min(MOST_ROUND, ((x * toward.z - z * toward.x) * ticks) / Math.max(dist, TOUCHING)));
+  const c = Math.cos(round);
+  const s = Math.sin(round);
+  const to = { x: toward.x * c + toward.z * s, z: toward.z * c - toward.x * s };
+  return { ...b, dist: out, toward: to, base: { ...b.base, face: Math.atan2(to.x, to.z) } };
+}
+
 /** How far (m) it runs in over the next `ticks` Ticks from now, Punching from the first: the Punch slows it as it goes (`punchSlowed`). */
 function runIn(ctx: AiContext, self: FighterState, ticks: number): number {
   const { walkSpeed, sheathedWalkFactor } = ctx.tuning.fighter;
@@ -66,11 +88,20 @@ function runIn(ctx: AiContext, self: FighterState, ticks: number): number {
   return far * walkSpeed * (self.mods?.walkSpeed ?? 1) * TICK_SECONDS;
 }
 
+/** How fast (m per Tick) it was seen to move away. */
+const leavingOf = (b: Bout): number => Math.max(0, b.target.velocity.x * b.toward.x + b.target.velocity.z * b.toward.z);
+
+/** How far off (m) its target will be when a Kick pressed now reaches out, and which way. */
+export function kickAt(ctx: AiContext, b: Bout): { readonly dist: number; readonly toward: Vec2 } {
+  const l = led(ctx, b);
+  return { dist: l.dist + leavingOf(l) * kickTimings(ctx.tuning, b.self.weapon).windUpEnd, toward: l.toward };
+}
+
 /** How far off (m) a target may stand for a Punch pressed now, run in, to reach it, if it goes on moving as it was seen to. */
-function strikeReach(ctx: AiContext, self: FighterState, target: Sighting, toward: Vec2): number {
+function strikeReach(ctx: AiContext, b: Bout): number {
+  const { self } = b;
   const ticks = punchTimings(ctx.tuning, self.weapon).windUpEnd + FIST_OUT;
-  const leaving = target.velocity.x * toward.x + target.velocity.z * toward.z;
-  return swingReach(ctx, self) + runIn(ctx, self, ticks) - Math.max(0, leaving) * (ticks + ctx.reactionTicks);
+  return swingReach(ctx, self) + runIn(ctx, self, ticks) - leavingOf(b) * ticks;
 }
 
 /** How far (m) `o`'s Attack reaches. */
@@ -144,13 +175,14 @@ function strike(ctx: AiContext, b: Bout): Intent {
 const stepIn = (ctx: AiContext, b: Bout): Vec2 => (b.dist > IN_CLOSE ? safeMove(ctx, b.state, b.self, b.toward) : ZERO);
 
 /** Its Punch under way: held while it runs into reach, let go there, and followed by another, or by a breather. */
-export function pressFists(ctx: AiContext, b: Bout): Intent {
+export function pressFists(ctx: AiContext, seen: Bout): Intent {
+  const b = led(ctx, seen);
   const { state, self, dist, base } = b;
   const a = self.action as Extract<Action, { kind: 'Punch' }>;
   let plan = ctx.memory.attackPlan;
   if (a.phase === 'Wind-up') {
     const { windUpEnd } = punchTimings(ctx.tuning, self.weapon);
-    const far = dist > swingReach(ctx, self) + runIn(ctx, self, FIST_OUT);
+    const far = dist > swingReach(ctx, self) + runIn(ctx, self, FIST_OUT) - leavingOf(b) * FIST_OUT;
     const hold = self.motion.tick >= windUpEnd - 1 && far && plan !== null && state.tick < plan.holdUntil;
     return { ...base, attack: hold, direction: 'Overhead', move: stepIn(ctx, b) };
   }
@@ -160,7 +192,7 @@ export function pressFists(ctx: AiContext, b: Bout): Intent {
     const on = !chance(ctx, BREATHERS * (1 - Math.min(1, ctx.skill.chainRate)));
     plan = ctx.memory.attackPlan = { ...plan, chainRolled: true, chain: on ? 'Overhead' : null, holdUntil: on ? plan.holdUntil : state.tick + BREATHER + Math.floor(random(ctx) * BREATHER) };
   }
-  if (self.motion.tick + 1 >= punchTimings(ctx.tuning, self.weapon).end) return boxing(ctx, b, null);
+  if (self.motion.tick + 1 >= punchTimings(ctx.tuning, self.weapon).end) return boxing(ctx, seen, null);
   return { ...base, move: plan?.chain === null ? breathe(ctx, b) : stepIn(ctx, b) };
 }
 
@@ -171,13 +203,14 @@ const breathe = (ctx: AiContext, b: Bout): Vec2 => safeMove(ctx, b.state, b.self
  * Free to act, its target on its level: it closes in at a run and Punches as soon as that reaches, over and over. In a breather it circles instead,
  * until it is over or an opening comes (`fistOpening`). Waiting its turn (`turn`), it keeps its spacing (`footwork`) until there is an opening.
  */
-export function boxing(ctx: AiContext, b: Bout, turn: Turn | null): Intent {
+export function boxing(ctx: AiContext, seen: Bout, turn: Turn | null): Intent {
+  const b = led(ctx, seen);
   const { state, self, target, dist, base, toward } = b;
   const { attackPlan } = ctx.memory;
   const resting = attackPlan !== null && attackPlan.chain === null && state.tick < attackPlan.holdUntil;
   const waits = turn !== null && turn.wait && !turn.line;
   if (ctx.skill.aggression > 0 && ((!resting && !waits) || (fistOpening(ctx, target, dist) && goesFor(ctx, b.targetIndex, b.seen.tick)))) {
-    return dist <= strikeReach(ctx, self, target, toward) ? strike(ctx, b) : { ...base, move: stepIn(ctx, b) };
+    return dist <= strikeReach(ctx, b) ? strike(ctx, b) : { ...base, move: stepIn(ctx, b) };
   }
   if (resting && !waits) return { ...base, move: breathe(ctx, b) };
   return { ...base, move: footwork(ctx, state, self, dist, toward, swingReach(ctx, self), theirReachOf(ctx, target), b.team, target) };
