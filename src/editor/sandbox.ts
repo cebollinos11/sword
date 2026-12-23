@@ -53,6 +53,7 @@ import {
   type Placement,
 } from '../sim';
 import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, throwableNames, THROWING_DAGGERS, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
+import { HeadLooks } from '../render/headLook';
 import { drawnPose, FighterView, teamColour } from '../render/fighterView';
 import { DaggerViews } from '../render/daggerView';
 import { cameraSight } from '../render/sight';
@@ -549,6 +550,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
 
   const slots = Array.from({ length: MAX_FIGHTERS }, (_, i) => i);
   const views = slots.map((i) => new FighterView(i === 0 ? teamColour(0, 0) : teamColour(1, i - 1), tuning));
+  const heads = new HeadLooks();
   const trails = slots.map(() => new BladeSweepTrail());
   const whirls = new WhirlwindEffects(stage.scene);
   const daggers = new DaggerViews(stage.scene);
@@ -874,7 +876,10 @@ saved ${file} (${result})`),
       shake.apply(stage.camera, session.tuning.camera.shake);
     } else controls.update();
 
-    const poses = curr.fighters.map((_, i) => drawnPose(from, to, i, alpha, tuning, true));
+    const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
+    const solved = curr.fighters.map((_, i) => drawnPose(from, to, i, alpha, tuning, true));
+    const looks = heads.step(to, solved, arenaOf(tuning, to.arena), seconds, from.tick + (to.tick - from.tick) * alpha);
+    const poses = solved.map((p, i) => ({ ...p, look: looks[i]! }));
     // A script with fewer Fighters than the last: hide the rest.
     slots.forEach((i) => {
       const here = i < curr.fighters.length;
@@ -951,7 +956,6 @@ saved ${file} (${result})`),
 
     if (scrubMax() !== scrubBuiltMax) rebuildScrub(); // a live run outgrew (or a branch shrank) the slider
     pane.refresh();
-    const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
     whirls.update(from, to, alpha, poses.map((p, i) => swingingBlade(p, to.fighters[i]!)), tuning);
     daggers.update(from, to, alpha, seconds, poses, arenaOf(tuning, to.arena), tuning);
     // Bloody blades and the stumps of a body in pieces drip, as in the game.

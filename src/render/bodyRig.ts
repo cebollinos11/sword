@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BladeTransform, JointName, Vec3 } from '../sim';
 import type { Size, SkeletonTuning } from '../tuning';
+import { headRotation, type HeadTurn } from './headLook';
 
 /**
  * Drives a skinned Body model's bones from a solved Skeleton. The model's
@@ -166,6 +167,7 @@ export function boneFrames(j: Joints, blade?: BladeTransform, offBlade?: BladeTr
 const desired = new THREE.Matrix4();
 const parentInverse = new THREE.Matrix4();
 const scale = new THREE.Vector3();
+const looking = new THREE.Quaternion();
 
 /**
  * How much each bone is stretched in its own frame (x along the bone, y and z across it) for a body `height` times as tall and `thick`
@@ -211,10 +213,11 @@ export class BodyRig {
 
   /**
    * Put every bone where the solved Skeleton's joints are, the hands on `blade` gripping it (the left on `offBlade`, a dual Weapon's off
-   * sword, where there is one), stretched for a body of `size` (default: the standard one).
+   * sword, where there is one), stretched for a body of `size` (default: the standard one), its head turned by `look` (absent: straight ahead).
    */
-  pose(joints: Joints, blade?: BladeTransform, size: Size = { height: 1, thick: 1 }, offBlade?: BladeTransform): void {
+  pose(joints: Joints, blade?: BladeTransform, size: Size = { height: 1, thick: 1 }, offBlade?: BladeTransform, look?: HeadTurn): void {
     const frames = boneFrames(joints, blade, offBlade);
+    if (look) frames.head.rotation.premultiply(headRotation(joints, look, looking));
     this.model.updateMatrixWorld(true);
     for (const { name, bone, turn } of this.bones) {
       const f = frames[name];
