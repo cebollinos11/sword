@@ -175,6 +175,46 @@ describe('Kick contact: the sweep', () => {
   });
 });
 
+describe('Kick contact: aim assist', () => {
+  /** Ticks (0.2 s) the kicker's own aim trails the victim by, as a Player's does. */
+  const LAG = 12;
+  /** Press kick at a victim dead ahead that strafes to `x`; whether it is knocked down. */
+  const kicks = (z: number, x: number, data: TuningData): boolean => {
+    let s = facing(z);
+    const seen: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const [k, v] = [s.fighters[0]!.position, s.fighters[1]!.position];
+      seen.push(Math.atan2(v.x - k.x, v.z - k.z));
+      s = step(s, intents({ kick: i === 0, face: seen[Math.max(0, i - LAG)]! }, { move: { x, z: 0 }, face: Math.PI }), data);
+      if (landedAt(s)) return s.events.some((e) => e.type === 'KickLanded' && e.outcome === 'Knockdown');
+    }
+    return false;
+  };
+
+  it('knocks down a victim strafing either way, which a trailing aim alone misses', () => {
+    const bare: TuningData = { ...tuning, kick: { ...kick, assistAngle: 0 } };
+    for (const x of [1, -1]) {
+      expect(kicks(1.3, x, tuning)).toBe(true);
+      expect(kicks(1.3, x, bare)).toBe(false);
+    }
+  });
+
+  /** The kicker's facing late in the Wind-up of a Kick aimed at yaw 0, with Fighters standing at `at` (team 1 unless said). */
+  const turned = (at: { x: number; z: number; team?: number }[]): number => {
+    let s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, ...at.map(({ x, z }) => ({ position: { x, z }, facing: 0 }))], [], [0, ...at.map((a) => a.team ?? 1)]);
+    for (let i = 0; i < 12; i++) s = step(s, [{ ...IDLE_INTENT, kick: i === 0, face: 0 }, ...at.map(() => IDLE_INTENT)], tuning);
+    return s.fighters[0]!.facing;
+  };
+
+  it('turns onto the nearest enemy near its aim, and leaves everyone else alone', () => {
+    expect(turned([{ x: 0.5, z: 1.2 }])).toBeCloseTo(Math.atan2(0.5, 1.2), 3);
+    expect(turned([{ x: 0.5, z: 1.2 }, { x: -0.6, z: 1.8 }])).toBeCloseTo(Math.atan2(0.5, 1.2), 3);
+    expect(turned([{ x: 1.2, z: 0.8 }])).toBe(0); // well off its aim
+    expect(turned([{ x: 0.5, z: kick.assistRange }])).toBe(0); // too far
+    expect(turned([{ x: 0.5, z: 1.2, team: 0 }])).toBe(0); // a teammate
+  });
+});
+
 describe('Kick contact: ledges', () => {
   it('a Slide off a ledge goes airborne, carrying the push', () => {
     // On the platform's east edge (x = 6), the kicker facing +x, the victim in front of it, close to the edge.

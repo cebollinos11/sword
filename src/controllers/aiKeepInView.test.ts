@@ -120,7 +120,8 @@ describe('AI keepInView: a skilled fighter is hard to flank', () => {
 
   it('fighting two enemies who fight back, it has one out of its sight far less often, and still fights', () => {
     const sum = (keepInView: number) =>
-      seeds.map((seed) => pincered(keepInView, seed)).reduce((a, b) => ({ near: a.near + b.near, unseen: a.unseen + b.unseen, attacks: a.attacks + b.attacks }));
+      // Twice the seeds: over eight, the share swings by a tenth.
+      [...seeds, ...seeds.map((seed) => seed + 8)].map((seed) => pincered(keepInView, seed)).reduce((a, b) => ({ near: a.near + b.near, unseen: a.unseen + b.unseen, attacks: a.attacks + b.attacks }));
     const off = sum(0);
     const on = sum(aiDifficulty(repo, 'Expert').keepInView ?? 0);
     // Without it, one of the two is out of its sight about half the time; with it, under a third.

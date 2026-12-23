@@ -111,6 +111,7 @@
  *    It never Jumps or Crouches against a Whirlwind.
  *  - Against a Kick Wind-up or Release within `kickRange` it stands still (a
  *    Kick only knocks down a mover), and Blocks only if a blade threatens too.
+ *    With `kickBrace` (rolled once per Kick) it does so in time, from anywhere in the Kick's reach (`bracesForKick`).
  *    A Kick in Recovery is an opening, like an Attack's.
  *  - Teamwork (`teamwork`), by what it sees of its allies as it sees everyone, Reaction Time ago (their place, how
  *    they move and their Action; never their plans), so the team shares no memory and every peer agrees:
@@ -193,7 +194,7 @@ import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttac
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
-import { answersKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
+import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
@@ -414,8 +415,14 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   const answer = answerWhirlwind(ctx, state, self, m.seen, enemies, aimAt, team);
   if (answer) return answer;
 
+  // A Kick coming that it braces for (`kickBrace`): it stops moving in time, from anywhere in the Kick's reach.
+  if (bracesForKick(ctx, state, self, enemies)) {
+    ctx.memory.feintPlan = null;
+    return aimAt(focused.o, focused.flat);
+  }
+
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
-  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
+  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), to start backing away sooner.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
   // A Kick at its ally (`kicksAt`) it does not freeze for.
   const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o) && kicksAt(ctx, self, o));
@@ -732,6 +739,7 @@ function newMemory(): Memory {
     shaken: -1,
     whirlReads: [],
     kickRead: null,
+    kickBrace: null,
     wheelPlan: null,
   };
 }
@@ -751,8 +759,8 @@ class RuleAi implements AiController {
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
   save(): AiMemory {
-    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, wheelPlan } = this.ctx.memory;
-    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
+    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, kickBrace, wheelPlan } = this.ctx.memory;
+    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(kickBrace ? { kickBrace } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
   }
 
   load(saved: unknown): void {
@@ -781,6 +789,7 @@ class RuleAi implements AiController {
     mem.shaken = m.shaken;
     mem.whirlReads = m.whirlReads ?? [];
     mem.kickRead = m.kickRead ?? null;
+    mem.kickBrace = m.kickBrace ?? null;
     mem.wheelPlan = m.wheelPlan ?? null;
   }
 

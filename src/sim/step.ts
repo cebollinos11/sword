@@ -125,7 +125,7 @@ export function standingFighter(
 /** Share of `fighter.walkSpeed` a blocked attacker keeps while it recoils (its Stagger is `Blocked`). */
 const RECOIL_WALK_FACTOR = 0.5;
 
-/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping, cartwheeling or knocked-down Fighter is committed: it cannot walk (it can still turn, unless kicking, backflipping or cartwheeling). */
+/** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping, cartwheeling or knocked-down Fighter is committed: it cannot walk (it can still turn, unless backflipping or cartwheeling; a kicking one until its leg has swung: `turn`). */
 const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel';
 
 /** A Fighter whose Action leaves it no say over its facing, pitch or crouch: Staggered, knocked down, backflipping or cartwheeling. */
@@ -179,19 +179,44 @@ function wrapYaw(a: number): number {
  * The Fighter's facing after this Tick: it turns toward `intent.face` the
  * shorter way round, at most `fighter.turnSpeed` degrees per second, and lands
  * exactly on it. A Staggered Fighter cannot act, so it cannot turn either,
- * a kicking Fighter holds the facing it started the Kick with, and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
+ * a kicking Fighter turns only until its leg has swung or landed (`kickAim`), and a Fighter in Knockdown lies (or gets up) facing the way it fell. `action` is the Action it has after this Tick.
  */
-function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action): number {
+function turn(f: FighterState, intent: Intent, tuning: TuningData, action: Action, others: readonly FighterState[]): number {
   // A Whirlwind's Spin turns the body a full turn per turn about its heading (and Recovery's entering Tick closes the last one exactly on it).
   if (action.kind === 'Whirlwind' && action.heading !== undefined && (action.phase === 'Spin' || (action.phase === 'Recovery' && action.ticks === 0))) return spinFacing(action, tuning);
-  // A Kick is aimed when it starts: the body holds its facing from the Kick's first Tick to its last (it can still look up and down).
-  if (action.kind === 'Kick') return f.facing;
-  const face = intent.face ?? null; // tolerate Intents built before `face` existed
-  if (face === null || helpless(f)) return f.facing;
+  // A Kick follows its aim through Wind-up and Release; once it has landed, or in Recovery, the body holds its facing (it can still look up and down).
+  if (action.kind === 'Kick' && (action.phase === 'Recovery' || action.landed)) return f.facing;
+  const aim = intent.face ?? null; // tolerate Intents built before `face` existed
+  if (aim === null || helpless(f)) return f.facing;
+  const face = action.kind === 'Kick' ? kickAim(f, aim, others, tuning) : aim;
   const maxStep = (tuning.fighter.turnSpeed * Math.PI * TICK_SECONDS) / 180;
   const delta = wrapYaw(face - f.facing);
   if (Math.abs(delta) <= maxStep) return wrapYaw(face);
   return wrapYaw(f.facing + Math.sign(delta) * maxStep);
+}
+
+/**
+ * Where a kicking Fighter aiming at yaw `aim` turns to (the Kick's aim assist): at the nearest standing enemy within `kick.assistAngle`
+ * of its aim, `kick.assistRange` and its own height, so a Kick keeps up with a strafing target; with none there, its aim as it is.
+ * `others` are last Tick's Fighters (itself among them), so every Fighter is judged alike whatever its place in the order.
+ */
+function kickAim(f: FighterState, aim: number, others: readonly FighterState[], tuning: TuningData): number {
+  const { assistAngle, assistRange } = tuning.kick;
+  const cone = (assistAngle * Math.PI) / 180;
+  let nearest = Infinity;
+  let face = aim;
+  for (const o of others) {
+    if (o.team === f.team || !inDuel(o) || o.action.kind === 'Knockdown' || Math.abs(o.y - f.y) >= tuning.fighter.height) continue;
+    const dx = o.position.x - f.position.x;
+    const dz = o.position.z - f.position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance === 0 || distance > assistRange || distance >= nearest) continue;
+    const bearing = Math.atan2(dx, dz);
+    if (Math.abs(wrapYaw(bearing - aim)) > cone) continue;
+    nearest = distance;
+    face = bearing;
+  }
+  return face;
 }
 
 /**
@@ -311,7 +336,7 @@ function kickLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
  * airborne for `fall.fallDelay` (or more) Falls, whatever it was doing, unless it is Staggered.
  */
-function stepFighter(f: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void): FighterState {
+function stepFighter(f: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[]): FighterState {
   let air = f.air;
   let update = updateAction(f, intent, { fighter: index, tick, tuning, emit });
   const driven = drive(f, update.action, tuning);
@@ -353,7 +378,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   const next = {
     ...rest,
     ...moved,
-    facing: turn(f, intent, tuning, update.action),
+    facing: turn(f, intent, tuning, update.action, others),
     pitch: tilt(f, intent, tuning),
     crouch: duck(f, intent, tuning),
     action: update.action,
@@ -570,7 +595,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const arena = arenaOf(tuning, state.arena);
   let fighters = settleBodies(
     state.fighters,
-    state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit))),
+    state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),
     tuning,
     arena,
     fighting,

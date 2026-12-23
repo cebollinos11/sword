@@ -739,7 +739,7 @@ function resolveWall(out: FighterState[], c: WallContact, tuning: TuningData, em
  * and the defender's Action is untouched, with one exception: a Shove on a Fighter in a Whirlwind's Spin
  * Staggers it, ending the Spin, as a Hit would; on its Wind-up or Recovery it leaves the Action alone). A shield-bearer is knocked down
  * moving or not: the shield's cost, and the Kick its counter (docs/plans/sword-and-shield.md). A teammate is pushed all the same but takes no damage. The
- * push goes along the ground from kicker to defender. A Kick lands once: the kicker's Action is marked `landed`.
+ * push goes along the ground from kicker to defender. A Kick lands once: the kicker's Action is marked `landed`, and its step forward ends.
  */
 function resolveKick(before: readonly FighterState[], out: FighterState[], c: KickContact, defenderIntent: Intent, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
   const attacker = before[c.attacker]!;
@@ -747,7 +747,11 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   if (attacker.action.kind !== 'Kick' || attacker.action.landed) return;
   // A Trade with a blade may have Staggered the kicker already; the Kick still landed, but there is no Action left to mark.
   const kicker = out[c.attacker]!;
-  if (kicker.action.kind === 'Kick') out[c.attacker] = { ...kicker, action: { ...kicker.action, landed: true } };
+  if (kicker.action.kind === 'Kick') {
+    // Its step forward ends against the body it met, rather than pushing it on past the Kick's own Slide (a push it took this Tick stays).
+    const { slide, ...planted } = kicker;
+    out[c.attacker] = { ...planted, ...(slide && slide !== attacker.slide ? { slide } : {}), action: { ...kicker.action, landed: true } };
+  }
 
   const { x: mx, z: mz } = defenderIntent.move;
   // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice.

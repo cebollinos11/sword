@@ -37,6 +37,29 @@ describe('impactBursts', () => {
   });
 });
 
+describe('impactBursts for a Kick', () => {
+  const point = { x: 0, y: 0.9, z: 0.4 };
+  const fighters = createInitialState(tuning, 1, duelPlacements(1.2)).fighters;
+  const kick = (outcome: 'Knockdown' | 'Resisted' | 'Shove') => ({ fighters, events: [{ type: 'KickLanded', attacker: 0, defender: 1, outcome, zone: 'torso', point, damage: 1 } as const] });
+
+  it('bursts on the front of the victim, at least as high as the leg met it, driven away from the kicker, a Knockdown hardest and a Shove lightest', () => {
+    const [down, resisted, shove] = (['Knockdown', 'Resisted', 'Shove'] as const).map((o) => impactBursts(kick(o), tuning));
+    expect(down).toEqual([{ kind: 'Kick', point: expect.any(Object), strength: 1, push: { x: 0, z: 1 } }]);
+    expect(down![0]!.point.y).toBeGreaterThanOrEqual(point.y);
+    expect(fighters[1]!.position.z - down![0]!.point.z).toBeCloseTo(0.22, 9);
+    expect(resisted![0]!.strength).toBeLessThan(1);
+    expect(shove![0]!.strength).toBeLessThan(resisted![0]!.strength);
+  });
+
+  it("a Knockdown drags its dust along the push; a Shove's stays put", () => {
+    const [down] = dustPuffs(1, kick('Knockdown'));
+    const [shove] = dustPuffs(1, kick('Shove'));
+    expect(down!.kick!.z).toBeGreaterThan(0);
+    expect(shove!.kick).toBeUndefined();
+    expect(down!.strength).toBeGreaterThan(shove!.strength);
+  });
+});
+
 describe('impactBursts for a Chamber', () => {
   const point = { x: 0.1, y: 1.4, z: 0.6 };
   const fighters = createInitialState(tuning, 1, duelPlacements(1.3)).fighters;

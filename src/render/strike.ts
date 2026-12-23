@@ -1,6 +1,6 @@
 /**
  * How a blow reads on the struck Fighter's body: a hot flash over its whole body (a Hit) and a shudder of its drawn model along the
- * blow while Hit-stop holds it frozen (a Hit, a dagger's Hit, a Block, a Block Break). A blow that would have knocked it down but did not (Buckler Rim's
+ * blow while Hit-stop holds it frozen (a Hit, a dagger's Hit, a Block, a Block Break), or as a Kick lands, which freezes no one. A blow that would have knocked it down but did not (Buckler Rim's
  * `KnockdownResisted`) flashes gold instead of white, and brighter, so its holder sees the Relic work. Like the other impact effects it lives outside the Simulation and
  * only listens to its events (ADR 0001): it never moves a Fighter, only where its model is drawn. Timed in Ticks from the blow, so a
  * replay or a rollback draws it the same; only the shudder's wobble runs on wall time, so it moves while the Fighter is frozen.
@@ -46,6 +46,11 @@ const RESISTED_FLASH = 0.8;
 const HIT_SHUDDER = 0.035;
 const HEAVY_SHUDDER = 0.06;
 const BLOCK_SHUDDER = 0.02;
+/** A Kick that wounds: a Knockdown's flash and shudder as strong as a Hit's or more, a Shove's faint. It has no Hit-stop, so it is drawn as if frozen this long (Ticks). */
+const KICK_FLASH = 0.35;
+const SHOVE_FLASH = 0.12;
+const SHOVE_SHUDDER = 0.015;
+const KICK_RINGS = 8;
 /** Ticks the flash holds at its peak before it fades. */
 const FLASH_HOLD = 2;
 /** The flash fades out over the rest of the freeze, but over no fewer Ticks than this (a short freeze). */
@@ -57,8 +62,11 @@ const SHUDDER_HZ = 28;
 /** Freeze (Ticks) a blow is drawn with when the Tuning Data has no Hit-stop. */
 const NO_FREEZE = 0;
 
-/** The strike each Tick's events leave on each struck Fighter (indexed by Fighter). Pure, so it is tested headlessly. */
-export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitStopTuning | undefined): Map<number, Strike> {
+/** The way a Kick by `attacker` drives `defender`: a unit direction along the floor. */
+export type KickPush = (attacker: number, defender: number) => { readonly x: number; readonly z: number };
+
+/** The strike each Tick's events leave on each struck Fighter (indexed by Fighter). `push`: a Kick's direction (none: it rattles like a Block). Pure, so it is tested headlessly. */
+export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitStopTuning | undefined, push?: KickPush): Map<number, Strike> {
   const out = new Map<number, Strike>();
   for (const e of events) {
     if (e.type === 'Hit') {
@@ -73,8 +81,14 @@ export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitSt
       const broken = e.broken === true;
       if (out.has(e.defender)) continue;
       out.set(e.defender, { tick, freeze: (broken ? stop?.heavy : stop?.block) ?? NO_FREEZE, flash: broken ? HEAVY_FLASH * 0.6 : 0, shudder: broken || e.heavy ? HEAVY_SHUDDER : BLOCK_SHUDDER, x: 0, z: 0 });
+    } else if (e.type === 'KickLanded') {
+      // A blade's blow on the same Tick keeps its own, stronger strike.
+      if (e.damage <= 0 || out.has(e.defender)) continue;
+      const shove = e.outcome === 'Shove';
+      const { x, z } = push?.(e.attacker, e.defender) ?? { x: 0, z: 0 };
+      out.set(e.defender, { tick, freeze: KICK_RINGS, flash: shove ? SHOVE_FLASH : KICK_FLASH, shudder: shove ? SHOVE_SHUDDER : HEAVY_SHUDDER, x, z });
     } else if (e.type === 'KnockdownResisted') {
-      // It follows its blow's event: the blow's strike turns gold. A blow that left none (a Kick, a Chain, a Throwable) gets one of its own.
+      // It follows its blow's event: the blow's strike turns gold. A blow that left none (a teammate's Kick, a Chain, a Throwable) gets one of its own.
       const blow = out.get(e.fighter);
       out.set(e.fighter, blow ? { ...blow, flash: RESISTED_FLASH, gold: true } : { tick, freeze: stop?.hit ?? NO_FREEZE, flash: RESISTED_FLASH, gold: true, shudder: HIT_SHUDDER, x: 0, z: 0 });
     } else if (e.type === 'Poise' && !e.broken) {
@@ -114,8 +128,8 @@ export function strikeLook(s: Strike, tick: number, seconds: number): StrikeLook
 export class Strikes {
   private readonly last = new Map<number, Strike>();
 
-  onTick(tick: number, events: readonly SimEvent[], stop: HitStopTuning | undefined): void {
-    for (const [i, s] of strikesOf(tick, events, stop)) this.last.set(i, s);
+  onTick(tick: number, events: readonly SimEvent[], stop: HitStopTuning | undefined, push?: KickPush): void {
+    for (const [i, s] of strikesOf(tick, events, stop, push)) this.last.set(i, s);
   }
 
   seek(): void {
