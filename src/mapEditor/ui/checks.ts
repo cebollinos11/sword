@@ -287,7 +287,7 @@ export function addChecks(editor: EditorUi, host: ChecksHost): EditorChecks {
     if (!c?.ok || !c.draft) return say('The AI walks a map Save accepts: fix the errors first');
     stopWalk();
     const { start, targets } = aiTargets(c);
-    const walk = new AiWalk(tuning, c.draft.arena, start, targets, { sheathed: ui.walkSheathed, walkOnly: ui.walkOnly });
+    const walk = new AiWalk(checkTuning(), c.draft.arena, start, targets, { sheathed: ui.walkSheathed, walkOnly: ui.walkOnly });
     const run = { of: c.source, walk, issues: [] as NavIssue[] };
     walked = run;
     overlays.walk = true;

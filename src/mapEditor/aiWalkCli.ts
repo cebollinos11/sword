@@ -83,7 +83,7 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
       const { start, targets } = floorTargets(f.plan);
       const arena = f.field.arena;
       const probe = probeRoutes(arena, tuning, start, targets);
-      const legs = walkAll(tuning, arena, start, targets, args);
+      const legs = walkAll(checkTuning, arena, start, targets, args);
       const thrown = throwIssues(throwChecks(tuning, arena, start, targets, floorThrowers(tuning, seed >>> 0, floor)), start);
       const checked = checkMap(f.source, checkTuning);
       // The Warbands-reach check (free Brushes, Stage 5): checkMap runs it only on a Floor the vector pass compiles.
