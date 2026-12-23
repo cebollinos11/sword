@@ -9,7 +9,7 @@ import { groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { stepCrowd, walkDistance, walkField, type CrowdFighter, type CrowdState } from './crowd';
 import { battleMapOf, inSight } from './destinations';
-import { noHold } from './delver/flat.testdata';
+import { noHold, noRoomCount } from './delver/flat.testdata';
 import type { PostGround } from './delver/plan';
 import { brainTicks } from './squad';
 import type { SimState } from './state';
@@ -19,7 +19,8 @@ import { alertWarband, CHASE, GUARD, soldierUnaware, warbandBrain, warbandStands
 import { BACK, LEASHED, STAND } from './warbandAware';
 
 /** A guard that takes ground stands on it once it notices the party, then fights on a short leash (`delver.floor.posts.hold`). */
-const shipped = loadTuningData();
+/** Fewer drawn rooms (`noRoomCount`), so the pinned Floors hold what these tests look for. */
+const shipped = noRoomCount(loadTuningData());
 const base: TuningData = { ...shipped, delver: { ...shipped.delver, floor: { ...shipped.delver.floor, posts: { ...shipped.delver.floor.posts!, percent: 100 } } } };
 const hold = base.delver.floor.posts!.hold!;
 const TIMEOUT = 120_000;

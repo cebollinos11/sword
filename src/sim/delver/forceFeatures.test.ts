@@ -1,6 +1,7 @@
 /** The dev Feature Run's tuning (`forceFeatures`): it forces what it names, leaves the rest, and every Floor of a Run still generates with all of it forced. */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../../tuning';
+import { noRoomCount } from './flat.testdata';
 import { delverFloor, forceFeatures, onlyLava, onlyPillars } from './index';
 
 const tuning = loadTuningData();
@@ -29,7 +30,7 @@ describe('forceFeatures', () => {
   });
 
   it('gives a spiral Ramp to a gallery where one fits (seed 11, Floor 1 has one)', () => {
-    const halls = delverFloor(forceFeatures(tuning, { gallery: 'spiral' }), 11, 1).plan.halls;
+    const halls = delverFloor(forceFeatures(noRoomCount(tuning), { gallery: 'spiral' }), 11, 1).plan.halls;
     expect(halls.some((h) => h.gallery?.spiral !== undefined)).toBe(true);
   });
 });

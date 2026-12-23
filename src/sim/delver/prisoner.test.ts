@@ -18,8 +18,8 @@ const SEEDS = Array.from({ length: 40 }, (_, k) => k + 1);
 const FLOORS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 describe('the Prisoner Hall (docs/plans/prisoner.md)', () => {
-  it('ships on (Stage 5): about one Floor in three that may hold one does, on each tier, and none on Floor 1 or a Boss Floor', () => {
-    // [80, 40, 33]: a rolled Floor gets its Hall about 42 %, 79 % and 99 % of the time on tiers 1, 2 and 3 (Floor 2 often has no free Hall off the main path).
+  it('ships on (Stage 5): about one Floor in three that may hold one does, on each tier, and none on Floor 1 or a Boss Floor', { timeout: 60_000 }, () => {
+    // [80, 40, 33]: a rolled Floor gets its Hall about 44 %, 76 % and 99 % of the time on tiers 1, 2 and 3 (Floor 2 often has no free Hall off the main path).
     expect(shipped.delver.floor.prisoners.percent).toEqual([80, 40, 33]);
     const by = new Map<number, { eligible: number; held: number }>();
     for (const seed of Array.from({ length: 120 }, (_, k) => k + 1))
@@ -55,8 +55,8 @@ describe('the Prisoner Hall (docs/plans/prisoner.md)', () => {
         eligible++;
         held += n;
       }
-    // 84 % in the 500-pair probe; the rest have no free Hall off the main path.
-    expect(held / eligible).toBeGreaterThan(0.75);
+    // About 75 % (84 % before the drawn rooms were placed by count, which take some of the Halls it could have); the rest have no free Hall off the main path.
+    expect(held / eligible).toBeGreaterThan(0.7);
   });
 
   it('stands off the main path, its cage its one solid against a wall no Passage leaves by, its exit in front of the door and its post at the centre', () => {

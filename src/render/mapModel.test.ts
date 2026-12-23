@@ -12,7 +12,7 @@ import { dressedSampleSource, GROUND, sampleSource, withBrushes } from '../mapEd
 import { inEnclosure, withOutline, type Brush, type EnclosureBrush, type MapSource } from '../map/source';
 import { floorArenaName, floorOf } from '../sim/delver';
 import { groundBelow, pushOutOfWalls } from '../sim/ground';
-import { noSetPieces } from '../sim/delver/flat.testdata';
+import { noRoomCount, noSetPieces } from '../sim/delver/flat.testdata';
 import { delverFloor } from '../sim/delver/generate';
 import { onlySetPiece } from '../sim/delver/plan';
 import { mapModel } from './mapModel';
@@ -240,7 +240,8 @@ describe('the model of a Map Editor map', () => {
   });
 
   it('draws no Wall where a body can stand: none sticks out into a Passage or beside its doorway, sloped ones too (a stub stopped nobody)', () => {
-    const tuning = loadTuningData();
+    // Fewer drawn rooms, so these seeds hold those corners.
+    const tuning = noRoomCount(loadTuningData());
     const { radius } = tuning.fighter;
     let sloped = 0;
     const stubs: string[] = [];

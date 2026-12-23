@@ -203,6 +203,11 @@ export interface DelverPrisonersTuning {
 export interface DelverSetPiecesTuning {
   /** Per Run tier (the last for any deeper tier): the chance (in 100) that a Hall is rolled for a set piece. Non-empty. */
   readonly percent: readonly number[];
+  /**
+   * Per Run tier (the last for any deeper tier): how many drawn rooms a Floor places, before any Hall is rolled, none twice; a Boss Floor's Boss room comes on top. Fewer when they do
+   * not fit. Then `weights.room` is best 0. Absent: a Hall gets one by its roll alone.
+   */
+  readonly rooms?: readonly number[];
   /** The weights of a Lava Bridge, an Uphill, a Spiral and a drawn room (the rooms picked evenly within it) (whole, at least 0, summing to at least 1). */
   readonly weights: { readonly cross: number; readonly uphill: number; readonly spiral: number; readonly room: number };
 }
@@ -1184,9 +1189,15 @@ function parseSetPieces(f: Record<string, unknown>, w: string, halfSize: readonl
   const sp = record(f.setPieces, `${w}.setPieces`);
   const sw = `${w}.setPieces`;
   const spPercent = tierPercents(sp, 'percent', sw);
-  const setPieces = { percent: spPercent, weights: weights(sp.weights, `${sw}.weights`, ['cross', 'uphill', 'spiral', 'room'] as const) };
+  const rooms = sp.rooms === undefined ? undefined : array(sp.rooms, `${sw}.rooms`).map((n, i) => {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0) fail(`${sw}.rooms[${i}]`, 'a whole number, at least 0', n);
+    return n;
+  });
+  if (rooms?.length === 0) fail(`${sw}.rooms`, 'a non-empty array of counts (one per Run tier)', sp.rooms);
+  const setPieces = { percent: spPercent, ...(rooms ? { rooms } : {}), weights: weights(sp.weights, `${sw}.weights`, ['cross', 'uphill', 'spiral', 'room'] as const) };
   const drawnRooms = parseRooms(f.drawnRooms === undefined ? [] : array(f.drawnRooms, `${w}.drawnRooms`), halfSize, passage);
   if (setPieces.weights.room > 0 && drawnRooms.length === 0) fail(`${sw}.weights.room`, '0 when there is no room file in data/delver/rooms/ (a drawn room needs one to be picked from)', setPieces.weights.room);
+  if (rooms?.some((n) => n > 0) && drawnRooms.length === 0) fail(`${sw}.rooms`, 'all 0 when there is no room file in data/delver/rooms/', sp.rooms);
   // A Spiral's doors stand 0 to 3 levels over its well, an Uphill's high end 1 or 2 over its low end.
   if (spPercent.some((d) => d > 0) && setPieces.weights.spiral > 0 && levelMax < 3) fail(`${sw}.weights.spiral`, '0 when levels.max is under 3 (a Spiral\'s last door stands 3 levels over its well)', setPieces.weights.spiral);
   if (spPercent.some((d) => d > 0) && setPieces.weights.uphill > 0 && levelMax < 1) fail(`${sw}.weights.uphill`, '0 when levels.max is 0 (an Uphill\'s high end stands a level or two over its low end)', setPieces.weights.uphill);

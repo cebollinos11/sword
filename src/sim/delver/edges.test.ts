@@ -117,13 +117,19 @@ describe('lava 1.5 m down', () => {
       const g = groundBelow(arena, at.x, at.z, h.y);
       if (!g || !arena.walk[g.surface]!.lava) continue;
       expect(surfaceHeight(arena, g.surface, at.x, at.z)).toBe(h.y - edges.lavaDepth);
-      // Dropped from under the floor's edge, a step out of its reach, it tries to climb out toward the Hall's centre.
-      const back = Math.hypot(h.cx - at.x, h.cz - at.z);
-      const move = { x: (h.cx - at.x) / back, z: (h.cz - at.z) / back };
-      let s = createInitialState(t, 1, [{ position: at, facing: 0, y: h.y - 0.4 }], [], [], name);
-      for (let k = 0; k < 120 && !s.fighters[0]!.death; k++) s = step(s, [{ ...IDLE_INTENT, move, jump: k % 2 === 0, jumpHeld: true }], t);
-      expect(s.fighters[0]!.death?.cause).toBe('Lava');
-      died++;
+      // From the floor beside it on each side that has some: it walks in, and once it falls it jumps and steers back all the way.
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const from = { x: at.x - dx * ((q.x1 - q.x0) / 2 + 1.2), z: at.z - dz * ((q.z1 - q.z0) / 2 + 1.2) };
+        const floor = groundBelow(arena, from.x, from.z, h.y + 0.1);
+        if (!floor || Math.abs(floor.y - h.y) > 0.01) continue;
+        let s = createInitialState(t, 1, [{ position: from, facing: 0, y: h.y }], [], [], name);
+        for (let k = 0; k < 200 && !s.fighters[0]!.death; k++) {
+          const falls = s.fighters[0]!.y < h.y - 0.05;
+          s = step(s, [{ ...IDLE_INTENT, move: falls ? { x: -dx, z: -dz } : { x: dx, z: dz }, jump: falls && k % 2 === 0, jumpHeld: falls }], t);
+        }
+        expect(s.fighters[0]!.death?.cause).toBe('Lava');
+        died++;
+      }
     }
     expect(died).toBeGreaterThan(0);
   });

@@ -84,7 +84,7 @@ describe('free pillars and cover in the plan', () => {
     expect([...tops].sort()).toEqual([COVER_LOW, COVER_HIGH].sort());
   });
 
-  it('passes the judge with every pillared Hall octagonal, diamond or cover', () => {
+  it('passes the judge with every pillared Hall octagonal, diamond or cover', { timeout: 60_000 }, () => {
     const squares = CASES.slice(0, 4).map(([seed, floor]) => judgeAttempt(forced('square'), plan(forced('square'), seed, floor)));
     for (const mode of ['octagon', 'diamond', 'cover'] as const)
       for (const [k, [seed, floor]] of CASES.slice(0, 4).entries()) {

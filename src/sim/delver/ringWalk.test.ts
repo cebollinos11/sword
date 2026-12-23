@@ -5,10 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { walkAll } from '../../mapEditor/navWalk';
 import { loadTuningData } from '../../tuning';
+import { noRoomCount } from './flat.testdata';
 import { onlyGallery, onlyHall } from './index';
 import { floorWalker } from './walkers.testdata';
 
-const shipped = loadTuningData();
+/** Fewer drawn rooms (`noRoomCount`), so the pinned Floors hold what these tests look for. */
+const shipped = noRoomCount(loadTuningData());
 
 describe('a ring gallery, walked', () => {
   for (const hall of ['rect', 'round'] as const)
