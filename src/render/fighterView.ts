@@ -15,6 +15,7 @@ import { gradeTint } from './gradeColours';
 import { MAX_MARKS, type BladeMark } from './bladeBlood';
 import type { StrikeLook } from './strike';
 import { bodyBloodShader, bodyBloodUniforms, restFrames, setBodyBlood, type BodyMark } from './bodyBlood';
+import type { HeadTurn } from './headLook';
 import { boneFrames, type BodyBone, type BoneFrame } from './bodyRig';
 import { ditherMaterials } from './dither';
 import { arenaTuning } from '../sim/delver';
@@ -414,7 +415,7 @@ export class FighterView {
       if (this.cut) this.cut.body.root.visible = this.bodyOn && this.inPieces;
       this.model.root.visible = this.bodyOn && !this.inPieces;
       if (cut) cut.pose(pieces!, pose.blade, size);
-      else this.model.rig.pose(p, pose.blade, size, pose.offBlade);
+      else this.model.rig.pose(p, pose.blade, size, pose.offBlade, (pose as DrawnPose).look);
     }
     if ((weapon.look === 'staff') !== this.staffLook) {
       this.staffLook = !this.staffLook;
@@ -1122,6 +1123,8 @@ export interface DrawnPose extends SkeletonPose {
   readonly shield?: ShieldFrame;
   /** A Weapon drawn as a flail: its loose chain and ball where they are drawn (`flailChainOf`; absent: rigid, as the Simulation has it). */
   readonly flail?: FlailChain;
+  /** How far its head is turned toward the enemy it faces (`HeadLooks`), on a Body model (the bare Skeleton's head has no face). Absent: straight ahead. */
+  readonly look?: HeadTurn;
   /** The Fighter has no Weapon at all: none is drawn, in hand or in its slot. */
   readonly weaponless?: true;
 }
