@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, type TuningData } from '../tuning';
+import { defaultWeaponName, weaponMotion, loadTuningData, type TuningData } from '../tuning';
 import {
   attack,
   createInitialState,
@@ -30,8 +30,9 @@ const facingOff = (d: number, x = 0) => [
 
 /** The repo Tuning Data with the Overhead Motion's phase markers moved (same swing, different phases). */
 function withOverheadMarkers(markers: { windUpEnd: number; releaseEnd: number }): TuningData {
-  const overhead = tuning.motions.Overhead!;
-  return { ...tuning, motions: { ...tuning.motions, Overhead: { ...overhead, markers } } };
+  const sword = defaultWeaponName(tuning);
+  const overhead = weaponMotion(tuning, sword, 'Overhead')!;
+  return { ...tuning, motionOverrides: { ...tuning.motionOverrides, [sword]: { ...tuning.motionOverrides[sword], Overhead: { ...overhead, markers } } } };
 }
 
 describe('Overhead Attack', () => {

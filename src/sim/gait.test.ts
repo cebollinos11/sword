@@ -4,7 +4,7 @@
  * internal Gait state.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, parseArena, withWeapon } from '../tuning';
+import { defaultWeaponName, loadTuningData, parseArena, weaponMotion, withWeapon } from '../tuning';
 import {
   attack,
   createInitialState,
@@ -333,12 +333,13 @@ function segmentDistance(p: Vec3, a: Vec3, b: Vec3): number {
 describe('Gait and Hit Zones', () => {
   it('a leg hit lands where the stepping leg is drawn, not where the Motion alone would put it', () => {
     // Repo swings never reach below the hips, so pitch the Thrust 45° down to reach the shins.
-    const thrust = tuning.motions.Thrust!;
+    const sword = defaultWeaponName(tuning);
+    const thrust = weaponMotion(tuning, sword, 'Thrust')!;
     const low = {
       ...thrust,
       poseKeys: thrust.poseKeys.map((k) => (k.rightHand ? { ...k, rightHand: { ...k.rightHand, rotation: { ...k.rightHand.rotation, x: 45 } } } : k)),
     };
-    const lowThrust = { ...tuning, motions: { ...tuning.motions, Thrust: low } };
+    const lowThrust = { ...tuning, motionOverrides: { ...tuning.motionOverrides, [sword]: { ...tuning.motionOverrides[sword], Thrust: low } } };
     // Fighter 1 walks into the Thrust and is hit on the leg it is stepping with.
     const run = runDuel(lowThrust, { distance: 2, a: [...wait(2), ...attack('Thrust')], b: walk(60, { x: 0, z: -0.5 }), ticks: 60 });
     const hit = run.events.find((e): e is HitEvent & { tick: number } => e.type === 'Hit')!;
