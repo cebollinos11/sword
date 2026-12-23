@@ -23,6 +23,9 @@ At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m
 - Tuning: `delver.doors` in `data/delver.json`; without it a Floor has no Doors.
 - Tests: `src/controllers/doors.test.ts`.
 
+## Known: a patrol that circles (older than Doors)
+`warbandSoak.slow.test.ts`'s "plays 5 Runs of 3 Floors" fails with Doors: on `gen:greybox:2026` Floor 2, Warband 1's patrol circles near (-48, 24) for the rest of the Floor. No Door is near, and the code before Doors does the same with the party left standing at the Entrance; the soak had not met it because its party used to kill that patrol first. The way to the loop's first point (-45, 16) leads every body on that patch of floor to the same field cell and never out of it, which points at `levelDescend`'s fallback (`src/sim/destinations.ts`) for a cell it cannot walk straight to. Not fixed here: Battles walk by the same code.
+
 ## Later
 - Doors on the minimap and the Floor Map, and in the Map Editor (they are no part of the Map Source, so the editor does not show them).
 - Locked Doors with Keys (needs routes and the judge to know of them, ADR 0037).
