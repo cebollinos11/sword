@@ -300,6 +300,11 @@ export class Stage {
     this.renderer.domElement.remove();
   }
 
+  /** The baked glow the current Floor's model is lit by, for what is drawn apart from it (its Doors); undefined off a Floor. */
+  get glow(): GlowUniforms | undefined {
+    return this.drawn?.userData.glow as GlowUniforms | undefined;
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.renderer.domElement;
   }

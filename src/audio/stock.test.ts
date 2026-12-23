@@ -29,6 +29,13 @@ describe('stockFor', () => {
     expect(splat(1).level).toBeGreaterThan(splat(0.3).level);
   });
 
+  it('a Door latches and creaks at once as it opens, and knocks shut only once its leaves have swung to', () => {
+    const door = (opens: boolean) => stockFor({ sound: 'Door', opens, at: { x: 0, y: 0, z: 0 } })!;
+    expect(door(true)).toMatchObject({ clip: 'door-open', at: 0 });
+    expect(door(false).clip).toBe('door-close');
+    expect(door(false).at).toBeGreaterThan(0);
+  });
+
   it('cues with no fitting clip stay synthesised', () => {
     expect(stockFor({ sound: 'Feint', fighter: 0 })).toBeNull();
     expect(stockFor({ sound: 'Sheathe', fighter: 0, weight: 0 })).toBeNull();

@@ -6,6 +6,7 @@ import { fireState, RestFire, type FireState } from './restFire';
 import { pedestalRings, StairsStandIn } from './delverStandIns';
 import { PrisonerCage, type CageView } from './prisonerCage';
 import { DoorsView } from './doorView';
+import type { GlowUniforms } from './delverGlow';
 import type { DoorState, FloorDoor } from '../sim/delver/doors';
 
 /** A fire's ring: warm while its heal is waiting for the local Player, dim once taken. */
@@ -83,8 +84,8 @@ export class DelverMarks {
   private doors: DoorsView | null = null;
   private readonly owned: { dispose(): void }[] = [];
 
-  /** Draw the marks of `view`'s Floor, or none for `null` (not a Delver Run). */
-  update(view: DelverMarksView | null): void {
+  /** Draw the marks of `view`'s Floor, or none for `null` (not a Delver Run); `glow`: the baked glow its model is lit by, which its Doors take too. */
+  update(view: DelverMarksView | null, glow?: GlowUniforms): void {
     if (!view) {
       if (this.plan) this.clear();
       return;
@@ -97,7 +98,7 @@ export class DelverMarks {
     // (The cage is built on the first view that has one: its Prisoner's Body is the plan's, so it never changes on a Floor.)
     if (view.cage && !this.cage) this.buildCage(view.plan, view.cage);
     if (view.cage) this.cage?.setLook(view.cage.look);
-    if (view.doors && !this.doors) this.root.add((this.doors = new DoorsView(view.doors.plan, view.doors.state)).root);
+    if (view.doors && !this.doors) this.root.add((this.doors = new DoorsView(view.doors.plan, view.doors.state, glow)).root);
     if (view.doors) this.doors?.setState(view.doors.state);
     this.gateState = gate;
     this.stairs?.setOpen(gate !== 'closed');

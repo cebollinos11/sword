@@ -21,7 +21,7 @@ At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m
 
 ## Code
 - `src/sim/delver/doors.ts`: the picks, the rules and `doorBetween`. `withDoors` in `ground.ts`; `floorStep` in `delverRun.ts` steps them after the Crowd; a `DoorMoved` event carries the sound.
-- `src/render/doorView.ts`: the leaves and frame, drawn by `DelverMarks`.
+- `src/render/doorView.ts`: how a Door looks: strapped boards on a timber frame under the Passage's stone, in the Floor's own textures and baked glow; drawn by `DelverMarks` (`triplanar.ts`, its `local` projection, so the texture turns with the leaf). Heard as Kenney's CC0 door recordings (`door-open`, `door-close` in `src/audio/stock.ts`), the closing knock as the leaves meet.
 - Tuning: `delver.doors` in `data/delver.json`; without it a Floor has no Doors.
 - Tests: `src/controllers/doors.test.ts`.
 

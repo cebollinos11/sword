@@ -64,10 +64,11 @@ const TEXTURES = {
 } as const satisfies Record<string, number>;
 export type TextureName = keyof typeof TEXTURES;
 
-/** One slot of a finish: its texture, and a colour it is multiplied by (default white: the material's own colour). */
+/** One slot of a finish: its texture, a colour it is multiplied by (default white: the material's own colour), and its repeats per metre if not the texture's own. */
 interface Slot {
   readonly tex: TextureName;
   readonly tint?: number;
+  readonly scale?: number;
 }
 /** A Surface's finish: the walls' texture, and the floor's and ceiling's (each the wall's when absent). */
 export interface Finish {
@@ -75,6 +76,9 @@ export interface Finish {
   readonly floor?: Slot;
   readonly ceiling?: Slot;
 }
+
+/** How many times a Door leaf's planks repeat per metre: one repeat (three boards) spans the 1.34 m of a leaf. */
+export const DOOR_PLANKS = 1 / 1.34;
 
 /** The finishes, by Surface. A Map Editor material (`look.ts`) and each shipped Battle map's materials (`MAP_RULES`) take one each. */
 export const FINISHES = {
@@ -107,6 +111,9 @@ export const FINISHES = {
   slate: { wall: { tex: 'round_slate_roof_tiles_bright' } },
   timber: { wall: { tex: 'dark_old_wood' } },
   bark: { wall: { tex: 'japanese_camphor_bark_rough' } },
+  // A Door's leaf (`doorView.ts`): the plank walls' boards, three to a leaf; its straps and ring, rusted iron.
+  doorPlanks: { wall: { tex: 'cracked_cabin_planks', scale: DOOR_PLANKS } },
+  rust: { wall: { tex: 'corroded_metal_grid_sharp_2' } },
   // Grass, dirt and sand: the ground on top, earth or sandstone down its banks.
   grass: { wall: { tex: 'earthy_rock_wall_smooth_2', tint: 0x9a8a70 }, floor: { tex: 'dense_green_grass_sharp' } },
   dirt: { wall: { tex: 'earthy_rock_wall_smooth_2' }, floor: { tex: 'dusty_rocky_trail_smooth' } },
@@ -214,14 +221,13 @@ export function surfaceOf(name: string): Surface | null {
 /** The three textures a Surface draws (wall, floor, ceiling), each with its tint. */
 export function finishOf(surface: Surface): { wall: Required<Slot>; floor: Required<Slot>; ceiling: Required<Slot> } {
   const f: Finish = FINISHES[surface];
-  const full = (s: Slot): Required<Slot> => ({ tex: s.tex, tint: s.tint ?? 0xffffff });
+  const full = (s: Slot): Required<Slot> => ({ tex: s.tex, tint: s.tint ?? 0xffffff, scale: s.scale ?? TEXTURES[s.tex] });
   return { wall: full(f.wall), floor: full(f.floor ?? f.wall), ceiling: full(f.ceiling ?? f.wall) };
 }
 
 interface Loaded {
   map: { value: THREE.Texture | null };
   mean: { value: THREE.Vector3 };
-  scale: { value: number };
 }
 const loaded = new Map<TextureName, Loaded>();
 
@@ -229,7 +235,7 @@ const loaded = new Map<TextureName, Loaded>();
 function textureOf(tex: TextureName): Loaded {
   let s = loaded.get(tex);
   if (s) return s;
-  s = { map: { value: null }, mean: { value: new THREE.Vector3(1, 1, 1) }, scale: { value: TEXTURES[tex] } };
+  s = { map: { value: null }, mean: { value: new THREE.Vector3(1, 1, 1) } };
   loaded.set(tex, s);
   const uniforms = s;
   new THREE.TextureLoader().load(textureUrl(tex), (texture) => {
@@ -265,26 +271,31 @@ function averageOf(image: CanvasImageSource & { width: number; height: number })
 
 const SLOTS = ['Wall', 'Floor', 'Ceil'] as const;
 
-/** Texture `material` triplanar as `surface`: it keeps its colour and gains its finish's detail, and its Floor's baked `glow` if it has one (`delverGlow`). Safe to call once per material. */
-export function applyTriplanar(material: THREE.Material, surface: Surface, glow?: GlowUniforms): void {
+/**
+ * Texture `material` triplanar as `surface`: it keeps its colour and gains its finish's detail, and its Floor's baked `glow` if it has one (`delverGlow`). Safe to call once per material.
+ * `local`: projected in the mesh's own space, not the world's, for a thing that moves (a Door's leaf): its texture turns with it, its grain along the mesh's x.
+ */
+export function applyTriplanar(material: THREE.Material, surface: Surface, glow?: GlowUniforms, local = false): void {
   const f = finishOf(surface);
-  const slots = [f.wall, f.floor, f.ceiling].map((s) => ({ t: textureOf(s.tex), tint: { value: new THREE.Color(s.tint) } }));
+  const slots = [f.wall, f.floor, f.ceiling].map((s) => ({ t: textureOf(s.tex), tint: { value: new THREE.Color(s.tint) }, scale: { value: s.scale } }));
+  // Where a texture is read, and the way its face looks: the world's, or the mesh's own.
+  const [at, face] = local ? ['vTpAt', 'vTpFace'] : ['vTpPos', 'vTpNormal'];
   material.onBeforeCompile = (shader) => {
     if (glow) Object.assign(shader.uniforms, glow);
     SLOTS.forEach((name, k) => {
       const s = slots[k]!;
       shader.uniforms[`tp${name}Map`] = s.t.map;
       shader.uniforms[`tp${name}Mean`] = s.t.mean;
-      shader.uniforms[`tp${name}Scale`] = s.t.scale;
+      shader.uniforms[`tp${name}Scale`] = s.scale;
       shader.uniforms[`tp${name}Tint`] = s.tint;
     });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNormal;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNormal;${local ? '\nvarying vec3 vTpAt;\nvarying vec3 vTpFace;' : ''}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vTpPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vTpNormal = mat3(modelMatrix) * objectNormal;`,
+        vTpNormal = mat3(modelMatrix) * objectNormal;${local ? '\nvTpAt = transformed;\nvTpFace = objectNormal;' : ''}`,
       );
     const decl = SLOTS.map((n) => `uniform sampler2D tp${n}Map;\nuniform vec3 tp${n}Mean;\nuniform float tp${n}Scale;\nuniform vec3 tp${n}Tint;`).join('\n');
     shader.fragmentShader = shader.fragmentShader
@@ -293,6 +304,7 @@ export function applyTriplanar(material: THREE.Material, surface: Surface, glow?
         `#include <common>
         varying vec3 vTpPos;
         varying vec3 vTpNormal;
+        ${local ? 'varying vec3 vTpAt;\nvarying vec3 vTpFace;' : ''}
         ${decl}
         ${glow ? GLOW_DECLARE : ''}
         // A texel-snapped sample: the nearest texel's colour, blended with its neighbour only across the pixel-wide edge between them.
@@ -311,21 +323,21 @@ export function applyTriplanar(material: THREE.Material, surface: Surface, glow?
         `#include <color_fragment>
         {
           // The side seen: a double-sided face wound the other way (a Walk Surface's polygon may be) is lit from its back, so is turned round.
-          vec3 n = normalize(vTpNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+          vec3 n = normalize(${face}) * (gl_FrontFacing ? 1.0 : -1.0);
           vec3 w = pow(abs(n), vec3(${SHARPNESS.toFixed(1)}));
           w /= w.x + w.y + w.z;
-          vec3 pw = vTpPos * tpWallScale;
+          vec3 pw = ${at} * tpWallScale;
           vec3 side = (tpSample(tpWallMap, pw.zy) * w.x + tpSample(tpWallMap, pw.xy) * w.z) / tpWallMean * tpWallTint;
           // Both sampled, outside any branch, so their screen derivatives are defined.
-          vec3 floorC = tpSample(tpFloorMap, vTpPos.xz * tpFloorScale) / tpFloorMean * tpFloorTint;
-          vec3 ceilC = tpSample(tpCeilMap, vTpPos.xz * tpCeilScale) / tpCeilMean * tpCeilTint;
+          vec3 floorC = tpSample(tpFloorMap, ${at}.xz * tpFloorScale) / tpFloorMean * tpFloorTint;
+          vec3 ceilC = tpSample(tpCeilMap, ${at}.xz * tpCeilScale) / tpCeilMean * tpCeilTint;
           vec3 top = n.y >= 0.0 ? floorC : ceilC;
           diffuseColor.rgb *= side + top * w.y;
         }`,
       );
     if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GLOW_ADD}`);
   };
-  material.customProgramCacheKey = () => (glow ? 'triplanar4+glow' : 'triplanar4');
+  material.customProgramCacheKey = () => `triplanar4${glow ? '+glow' : ''}${local ? '+local' : ''}`;
   material.needsUpdate = true;
 }
 
