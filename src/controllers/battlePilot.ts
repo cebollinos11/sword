@@ -32,7 +32,9 @@ class BattlePilot implements Controller {
       if (d < bestD) [best, bestD] = [s, d];
     }
     // Keep the AI's clock running, so it is not caught out when an enemy steps up.
-    this.ai.intent(state, fighter);
+    const kept = this.ai.intent(state, fighter);
+    // Disarmed, it takes its Weapon up first.
+    if (self.lost) return kept;
     if (best < 0 || bestD < 1e-6) return IDLE_INTENT;
     const dx = (crowd.x[best]! - self.position.x) / bestD;
     const dz = (crowd.z[best]! - self.position.z) / bestD;

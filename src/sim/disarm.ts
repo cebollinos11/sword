@@ -1,0 +1,186 @@
+/**
+ * Disarming (docs/plans/disarm.md, ADR 0037): a Fighter's whole Weapon struck out of its hand, flying a few metres and lying there until its
+ * owner takes it up again or it comes back by itself. The Lost Weapon lives on its owner (`FighterState.lost`), so only the owner may take it
+ * and it is hashed, snapshotted and rolled back with the Fighter. While it is lost the Fighter is Weaponless (`weaponless`) and Sheathed: it
+ * Punches, runs, cannot Block and has nothing to Draw. Its flight is a closed form of the Tick (`lostWeaponAt`) and touches nobody.
+ *
+ * What Disarms is not decided here but for the early Chamber (`disarmChambered`, whose press `resolveChambers` judged).
+ */
+import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
+import { IDLE_ACTION, IDLE_MOTION, idleMotionFor, weaponless } from './actions';
+import type { Contact } from './combat';
+import { secondsToTicks } from './constants';
+import { inDuel } from './duel';
+import type { Emit } from './events';
+import { blockedAt, deadly, groundBelow, pushOutOfWalls } from './ground';
+import type { Direction } from './intent';
+import { fighterTuning } from './mods';
+import { followMotion } from './motion';
+import { withPose } from './pose';
+import type { Action, FighterState, LostWeapon, Vec2 } from './state';
+import type { Vec3 } from './vec';
+
+/** Whole turns a struck Weapon makes in its flight, so it lies as it left the hand. */
+const FLIGHT_TURNS = 2;
+
+/** How finely (m) the way to the landing spot is walked: well under a body's radius, so no Wall, however thin, is stepped over. */
+const WALK_STEP = 0.1;
+/** How near a Wall the Weapon may lie, as the share of the body's radius a body standing on it may be pushed out by. */
+const WALL_SHARE = 0.5;
+/** How many `WALK_STEP`s it lies back from where the standable ground ends (a ledge, lava), so its owner need not walk the edge for it. */
+const EDGE_STEPS = 3;
+
+/** The blow that Disarms: the Direction it was struck in (it turns the flight), and where it met the Weapon (default: at the owner's hand). */
+export interface DisarmBlow {
+  readonly direction?: Direction;
+  readonly point?: Vec3;
+}
+
+/** Whether `f` has its Weapon in hand, so it can be Disarmed: in the Duel, alive, neither Sheathed nor Weaponless. */
+export const canBeDisarmed = (f: FighterState): boolean => inDuel(f) && f.hp > 0 && !f.sheathed && !weaponless(f);
+
+/** Actions done with the Weapon in hand: one that loses it is Idle at once. */
+const NEEDS_WEAPON: readonly Action['kind'][] = ['Attack', 'Block', 'Whirlwind', 'Sheathe', 'Draw'];
+
+/**
+ * Fighter `i` of `fighters` with its Weapon struck from its hand by Fighter `by` on Tick `tick` (event `Disarmed`): `lost`, Sheathed, its pose
+ * solved again. The same Fighter when its Weapon is not in its hand (`canBeDisarmed`). It carries on with what it was doing (a Stagger plays
+ * on, a Knockdown drops its guard) unless that needs the Weapon, which ends in Idle. `by` may be `i` itself (the dev key): the Weapon then
+ * flies the way it faces. Pure.
+ */
+export function disarmFighter(fighters: readonly FighterState[], i: number, by: number, tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit, blow: DisarmBlow = {}): FighterState {
+  const f = fighters[i]!;
+  if (!canBeDisarmed(f)) return f;
+  const { hilt } = f.blade;
+  const from: Vec3 = { x: hilt.x, y: hilt.y, z: hilt.z };
+  const at = landingSpot(f, flightAlong(fighters[by] ?? f, f, blow.direction), arena, tuning);
+  emit({ type: 'Disarmed', fighter: i, by, point: blow.point ?? from, at });
+  const idle = f.action.kind === 'Idle' || NEEDS_WEAPON.includes(f.action.kind);
+  const action: Action = idle ? IDLE_ACTION : f.action.kind === 'Knockdown' ? { ...f.action, guard: null } : f.action;
+  const motion = idle ? followMotion(fighterTuning(tuning, f), f.weapon, f.motion, { name: idleMotionFor({ sheathed: true }), tick: 0 }) : f.motion;
+  return withPose({ ...f, action, motion, sheathed: true, lost: { from, at, tick } }, tuning);
+}
+
+/**
+ * The unit direction along the ground a struck Weapon flies: away from the striker, and for a Left or Right turned 45 degrees the way the
+ * striker's blade travels (a Left swings from its left to its right, so the Weapon goes off to its right).
+ */
+function flightAlong(striker: FighterState, owner: FighterState, direction: Direction | undefined): Vec2 {
+  const dx = owner.position.x - striker.position.x;
+  const dz = owner.position.z - striker.position.z;
+  const d = Math.hypot(dx, dz);
+  const away = d > 0 ? { x: dx / d, z: dz / d } : { x: Math.sin(striker.facing), z: Math.cos(striker.facing) };
+  const side = direction === 'Left' ? 1 : direction === 'Right' ? -1 : 0;
+  if (side === 0) return away;
+  // The right of (x, z) is (-z, x) (`rightOf`).
+  return { x: (away.x - side * away.z) * Math.SQRT1_2, z: (away.z + side * away.x) * Math.SQRT1_2 };
+}
+
+/**
+ * Where the Weapon struck from `f` along `along` comes to lie: up to `disarm.distance` away, as far as its owner could walk straight there, so
+ * it can always be taken up again. The way is walked in small steps (`WALK_STEP`) and ends at the first Wall (or ground too high to step on)
+ * or where the ground ends, falls away by more than a step, or is deadly (then a little back from that edge, `EDGE_STEPS`); at worst its own
+ * feet. An owner in the air is taken to stand on the ground under it; over none it could stand on, the first such ground along the way counts.
+ */
+function landingSpot(f: FighterState, along: Vec2, arena: ArenaGeometry, tuning: TuningData): Vec3 {
+  const own = sizedTuning(tuning, f.size);
+  const { stepUp } = own.fall;
+  const near = own.fighter.radius * WALL_SHARE;
+  const { x: px, z: pz } = f.position;
+  const standable = (x: number, z: number, maxY: number): number | null => {
+    const g = groundBelow(arena, x, z, maxY);
+    return g && !deadly(arena.walk[g.surface]!) ? g.y : null;
+  };
+  let y = standable(px, pz, f.y + stepUp);
+  const spots: Vec3[] = [{ x: px, y: y ?? f.y, z: pz }];
+  const steps = Math.ceil(tuning.disarm.distance / WALK_STEP);
+  for (let k = 1; k <= steps; k++) {
+    const d = (tuning.disarm.distance * k) / steps;
+    const x = px + along.x * d;
+    const z = pz + along.z * d;
+    const level = y ?? f.y;
+    const next = standable(x, z, level + stepUp);
+    const free = pushOutOfWalls({ x, z }, next ?? level, arena, own);
+    if (blockedAt(arena, x, z, level, own) || Math.hypot(free.x - x, free.z - z) > near) break;
+    if (next !== null && (y === null || y - next <= stepUp + 1e-9)) {
+      // The first ground found by an owner over none: nothing before it counts.
+      if (y === null) spots.length = 0;
+      y = next;
+      spots.push({ x, y, z });
+    } else if (y !== null) return spots[Math.max(0, spots.length - 1 - EDGE_STEPS)]!;
+  }
+  return spots[spots.length - 1]!;
+}
+
+/**
+ * The Disarms of this Tick's early Chambers: every Attack a Chamber landed on (`contacts`, judged against `before`, the Fighters as they were
+ * when it did) whose chamberer pressed within its first `chamber.disarmSeconds` (`AttackAction.chamberedEarly`) loses its attacker's Weapon,
+ * whatever else of the Tick (a Trade) already Staggered it. Of several, the first strikes it away. One felled this Tick keeps its Weapon.
+ */
+export function disarmChambered(before: readonly FighterState[], fighters: readonly FighterState[], contacts: readonly Contact[], tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
+  let out = fighters;
+  for (const c of contacts) {
+    if (!('chambered' in c) || !c.chambered) continue;
+    const { action } = before[c.attacker]!;
+    if (action.kind !== 'Attack' || action.landed || !action.chamberedEarly?.includes(c.defender)) continue;
+    const chamberer = before[c.defender]!.action;
+    const struck = disarmFighter(out, c.attacker, c.defender, tick, arena, tuning, emit, { point: c.point, ...(chamberer.kind === 'Attack' && { direction: chamberer.direction }) });
+    out = out.map((f, i) => (i === c.attacker ? struck : f));
+  }
+  return out;
+}
+
+/** The Ticks a struck Weapon flies before it lies on the ground. */
+const flightTicks = (tuning: TuningData): number => secondsToTicks(tuning.disarm.flightSeconds);
+
+/**
+ * The Lost Weapons that end this Tick (`tick`), after every blow: one that has landed is taken up by its owner standing on the ground within
+ * `disarm.reach` of it and Idle (in hand at once); one lost for `disarm.returnSeconds` is back in its slot, its owner still Sheathed. Event
+ * `WeaponRecovered`. The fallen recover nothing. A Fighter frozen by Hit-stop takes nothing up, but its Weapon still comes back in time (the
+ * clock is the Tick's). The same Fighters when nothing happens.
+ */
+export function recoverWeapons(fighters: readonly FighterState[], tick: number, tuning: TuningData, emit: Emit): readonly FighterState[] {
+  if (fighters.every((f) => f.lost === undefined)) return fighters;
+  const flown = flightTicks(tuning);
+  const back = Math.max(flown, secondsToTicks(tuning.disarm.returnSeconds));
+  return fighters.map((f, i) => {
+    if (!f.lost || !inDuel(f) || f.hp <= 0) return f;
+    const { lost, ...rest } = f;
+    const age = tick - lost.tick;
+    if (age >= flown && takesUp(f, lost, tuning)) {
+      emit({ type: 'WeaponRecovered', fighter: i, returned: false });
+      return withPose({ ...rest, sheathed: false, motion: followMotion(fighterTuning(tuning, f), f.weapon, f.motion, IDLE_MOTION) }, tuning);
+    }
+    if (age < back) return f;
+    emit({ type: 'WeaponRecovered', fighter: i, returned: true });
+    return withPose(rest, tuning);
+  });
+}
+
+/** Whether `f` stands where it takes its lying Weapon up: Idle on the ground, unfrozen, within `disarm.reach` of it and on its level. */
+const takesUp = (f: FighterState, { at }: LostWeapon, tuning: TuningData): boolean =>
+  f.action.kind === 'Idle' && !f.air && !f.hitStop && Math.abs(f.y - at.y) < tuning.fighter.height && Math.hypot(f.position.x - at.x, f.position.z - at.z) <= tuning.disarm.reach;
+
+/** Where a Lost Weapon is at one moment (`lostWeaponAt`). */
+export interface LostWeaponPose {
+  /** Its hilt in the air, the spot it lies on once landed. */
+  readonly position: Vec3;
+  /** How far (radians) it has turned end over end since it left the hand; a whole number of turns once landed. */
+  readonly turn: number;
+  /** How far through its flight it is, 0 to 1. */
+  readonly flown: number;
+  readonly landed: boolean;
+}
+
+/**
+ * Where a Lost Weapon is on Tick `tick` (a fraction of one between two, for the Renderer) and how it has turned: from the hand to where it
+ * lies over `disarm.flightSeconds`, evenly over the ground, in an arc `disarm.arcHeight` above the straight line. A closed form: no state.
+ */
+export function lostWeaponAt(lost: LostWeapon, tick: number, tuning: TuningData): LostWeaponPose {
+  const ticks = flightTicks(tuning);
+  const age = tick - lost.tick;
+  const u = age >= ticks ? 1 : Math.max(0, age / ticks);
+  const { from, at } = lost;
+  const y = from.y + (at.y - from.y) * u + 4 * tuning.disarm.arcHeight * u * (1 - u);
+  return { position: u === 1 ? at : { x: from.x + (at.x - from.x) * u, y, z: from.z + (at.z - from.z) * u }, turn: FLIGHT_TURNS * 2 * Math.PI * u, flown: u, landed: u === 1 };
+}

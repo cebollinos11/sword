@@ -926,6 +926,8 @@ saved ${file} (${result})`),
         if (e.type === 'Block') return `${e.tick} Block ${e.defender} stops ${e.attacker} (${e.direction})`;
         if (e.type === 'WallStrike') return `${e.tick} F${e.attacker}'s ${e.direction} strikes a wall`;
         if (e.type === 'Stagger') return `${e.tick} F${e.fighter} Stagger (${e.cause})`;
+        if (e.type === 'Disarmed') return `${e.tick} F${e.by} Disarms F${e.fighter}`;
+        if (e.type === 'WeaponRecovered') return `${e.tick} F${e.fighter} has its Weapon back${e.returned ? ' (by itself)' : ''}`;
         if (e.type === 'Chamber') return `${e.tick} Chamber: F${e.chamberer} cancels F${e.attacker} (${e.direction})`;
         if (e.type === 'Feint') return `${e.tick} F${e.fighter} Feint ${e.from} → ${e.into.kind} ${e.into.direction}`;
         if (e.type === 'Jump') return `${e.tick} F${e.fighter} Jump`;

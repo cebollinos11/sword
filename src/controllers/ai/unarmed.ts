@@ -7,6 +7,7 @@
  *  - an Attack coming it slips: it steps across the swing, still Punching (`slip`);
  *  - now and then it takes a breather (less readily at a higher `chainRate`), circling out of its own reach, which an opening ends (`fistOpening`);
  *  - from a Whirlwind it runs (`fleeWhirlwind`).
+ * A Disarmed Fighter fights so too, while it does not go for its Weapon (`ai/fetch.ts`).
  * Its plans are kept in the memory an armed AI uses (`defencePlan`, `attackPlan`), so nothing new is saved.
  */
 import { type Action, type FighterState, IDLE_INTENT, type Intent, kickTimings, mirrorDirection, punchSlowed, punchTimings, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
@@ -25,6 +26,9 @@ const IN_CLOSE = 0.85;
 
 /** Slipping an Attack, it still steps in this much for each step across. */
 const SLIP_IN = 0.4;
+
+/** Running off, it outruns an Attack while at least this share of its way leads away from the attacker. */
+const OUTRUNS = 0.3;
 
 /** Ticks into a Punch's Release at which the fist reaches out in front. */
 const FIST_OUT = 5;
@@ -134,9 +138,10 @@ export function fistOpening(ctx: AiContext, target: Sighting, dist: number): boo
 
 /**
  * The Attack of `attacker`, which it cannot Block: it slips it, stepping across as it goes on Punching. Null when it is clear of it, or lets it be
- * (`defendRate`, `mistakeRate`: rolled once per Attack, as a `DefencePlan`: `Back` slips it, `None` stands in it).
+ * (`defendRate`, `mistakeRate`: rolled once per Attack, as a `DefencePlan`: `Back` slips it, `None` stands in it). On its way `going` (a Disarmed one,
+ * to its Weapon: `fetchWeapon`), it runs on if that leads it away from the attacker, and else steps across to the side it was going.
  */
-export function slip(ctx: AiContext, b: Bout, attacker: Enemy, fight: () => Intent): Intent | null {
+export function slip(ctx: AiContext, b: Bout, attacker: Enemy, fight: () => Intent, going: Vec2 | null = null): Intent | null {
   const { o, i, flat } = attacker;
   if (!swinging(o.action) || o.attackStart === null || flat < 1e-6 || flat > theirReachOf(ctx, o) + CLEAR) return null;
   let plan = ctx.memory.defencePlan;
@@ -147,6 +152,11 @@ export function slip(ctx: AiContext, b: Bout, attacker: Enemy, fight: () => Inte
   if (plan.kind === 'None') return null;
   const x = (o.position.x - b.self.position.x) / flat;
   const z = (o.position.z - b.self.position.z) / flat;
+  if (going) {
+    if (going.x * x + going.z * z < -OUTRUNS) return fight();
+    const across = going.x * z - going.z * x >= 0 ? 1 : -1;
+    return { ...fight(), move: safeMove(ctx, b.state, b.self, { x: z * across, z: -x * across }) };
+  }
   // Across it: from a Left to one side, from any other to the other (measured: the sides it is hit least on).
   const side = o.action.direction === 'Left' ? 1 : -1;
   const inward = flat > IN_CLOSE && i === b.targetIndex ? SLIP_IN : 0;

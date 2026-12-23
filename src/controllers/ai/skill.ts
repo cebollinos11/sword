@@ -79,6 +79,7 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     jumpAttackRate: 0,
     duckRate: 0,
     chamberRate: 0,
+    disarmRate: 0,
     landingPunish: 0,
     jumpEscapeRate: 0,
     jumpNav: -1,

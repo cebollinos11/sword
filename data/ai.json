@@ -27,6 +27,7 @@
       "jumpAttackRate": 0.0008,
       "duckRate": 0.05,
       "chamberRate": 0,
+      "disarmRate": 0,
       "landingPunish": 0,
       "jumpEscapeRate": 0,
       "jumpNav": 0
@@ -47,6 +48,7 @@
       "jumpAttackRate": 0.002,
       "duckRate": 0.2,
       "chamberRate": 0.08,
+      "disarmRate": 0.1,
       "landingPunish": 0.3,
       "jumpEscapeRate": 0.1,
       "jumpNav": 20
@@ -67,6 +69,7 @@
       "jumpAttackRate": 0.004,
       "duckRate": 0.35,
       "chamberRate": 0.25,
+      "disarmRate": 0.25,
       "landingPunish": 0.85,
       "jumpEscapeRate": 0.25,
       "jumpNav": 30
@@ -88,6 +91,7 @@
       "leapSides": 1,
       "duckRate": 0.05,
       "chamberRate": 0,
+      "disarmRate": 0,
       "landingPunish": 0,
       "jumpEscapeRate": 0,
       "jumpNav": 0,
@@ -125,6 +129,7 @@
       "leapSides": 1,
       "duckRate": 0.2,
       "chamberRate": 0.08,
+      "disarmRate": 0.1,
       "landingPunish": 0.3,
       "jumpEscapeRate": 0.1,
       "jumpNav": 20,
@@ -168,6 +173,7 @@
       "leapSides": 1,
       "duckRate": 0.35,
       "chamberRate": 0.25,
+      "disarmRate": 0.25,
       "landingPunish": 0.85,
       "jumpEscapeRate": 0.25,
       "jumpNav": 30,

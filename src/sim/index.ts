@@ -11,7 +11,7 @@
 export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, poiseOf, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
-export { addItem, CELL_KEY, EXIT_KEY, isKey, KEY_NAMES, keySlot, areaSize, areaSlots, bagOnly, canChangeInventory, canUseConsumable, combineWindow, combineItems, combineRefusal, consumableOf, gradeOneItem, enchantsOf, isEnchant, enchantParts, mainSlot, mergedEnchants, raisedSocket, withEnchants, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, wieldedItem, wieldedWeapon, type Combined, type CombineRefusal, type CombineUse, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
+export { addItem, CELL_KEY, EXIT_KEY, isKey, KEY_NAMES, keySlot, areaSize, areaSlots, bagOnly, canChangeInventory, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, consumableOf, gradeOneItem, enchantsOf, isEnchant, enchantParts, mainSlot, mergedEnchants, raisedSocket, withEnchants, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, wieldedItem, wieldedWeapon, type Combined, type CombineRefusal, type CombineUse, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
 export { DIRECTIONS, IDLE_INTENT, mirrorDirection } from './intent';
 export type {
   Action,
@@ -34,6 +34,7 @@ export type {
   KickAction,
   PunchAction,
   KnockdownAction,
+  LostWeapon,
   KnockdownPhase,
   RollSide,
   MotionPlayback,
@@ -56,7 +57,7 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DisarmedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { CROUCHED } from './gait';
@@ -153,7 +154,8 @@ export {
 } from './actions';
 export { advanceDaggers, launchDagger, sightTarget, throwVelocity, type DaggerSweep } from './dagger';
 export { hitDamage } from './combat';
-export { chamberWindowTicks } from './chamber';
+export { chamberWindowTicks, disarmTicks } from './chamber';
+export { canBeDisarmed, disarmFighter, lostWeaponAt, type DisarmBlow, type LostWeaponPose } from './disarm';
 export { HIT_ZONE_BONES, hitZoneCapsules, type HitCapsule } from './hitZones';
 export {
   attack,

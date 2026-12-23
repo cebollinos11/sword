@@ -18,7 +18,7 @@ import { Strikes } from './strike';
  * are armour's Poise soaking a Hit or breaking under one; a `Soak` also rings out around the body, centred on `ring`.
  */
 export interface ImpactBurst {
-  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. */
+  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. */
   readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick';
   readonly point: Vec3;
   readonly strength: number;
@@ -75,6 +75,8 @@ const SOAK_RING_COLOUR = 0x9cc8ff;
 
 /** A Fuma bouncing off a Wall or the floor sparks this strongly; lodging in one, at full strength. */
 export const FUMA_BOUNCE_SPARK = 0.75;
+/** A Weapon struck from the hand sparks this strongly. */
+export const DISARM_SPARK = 0.7;
 
 /** The bursts triggered by one Tick's events, in event order (strength: Blade Speed over the attacker's Weapon's reference speed). */
 export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData): ImpactBurst[] {
@@ -85,6 +87,11 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
       if (e.kind !== undefined && e.kind in tuning.throwables && throwableTuning(tuning, e.kind).look === 'fuma') {
         bursts.push({ kind: 'Spark', point: e.point, strength: e.type === 'DaggerStuck' ? 1 : FUMA_BOUNCE_SPARK });
       }
+      continue;
+    }
+    if (e.type === 'Disarmed') {
+      // A Weapon struck from the hand: a hot shower off its steel, over the blow's own burst.
+      bursts.push({ kind: 'Spark', point: e.point, strength: DISARM_SPARK });
       continue;
     }
     if (e.type === 'DaggerHit' || e.type === 'SoldierHit') {

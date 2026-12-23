@@ -151,8 +151,8 @@ describe('Chamber', () => {
 
   it('the Chamber window comes from Tuning Data (chamber.windowSeconds, seconds)', () => {
     const r = releaseStart(tuning);
-    const wide: TuningData = { ...tuning, chamber: { windowSeconds: 0.2 } }; // 12 Ticks
-    const narrow: TuningData = { ...tuning, chamber: { windowSeconds: 0.05 } }; // 3 Ticks
+    const wide: TuningData = { ...tuning, chamber: { ...tuning.chamber, windowSeconds: 0.2 } }; // 12 Ticks
+    const narrow: TuningData = { ...tuning, chamber: { ...tuning.chamber, windowSeconds: 0.05 } }; // 3 Ticks
     const press = r + 5; // 6th Tick of Release
     const withWide = runDuel(wide, { placements: placements(1.3), a: attack('Overhead'), b: counter(press) });
     const withNarrow = runDuel(narrow, { placements: placements(1.3), a: attack('Overhead'), b: counter(press) });

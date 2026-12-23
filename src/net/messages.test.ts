@@ -369,6 +369,30 @@ describe('Peer message validation: a swing in a Cartwheel', () => {
   });
 });
 
+describe('Peer message validation: a Disarmed Fighter', () => {
+  const good = JSON.parse(JSON.stringify(matchState())) as MatchState;
+  const [f, other] = good.duel.fighters as [MatchState['duel']['fighters'][number], MatchState['duel']['fighters'][number]];
+  const send = (fighter: unknown) => parseNetMessage(resync({ ...good, duel: { ...good.duel, fighters: [fighter, other] } } as unknown as MatchState));
+  const lost = { from: { x: 0, y: 1.2, z: 0.4 }, at: { x: 0, y: 0, z: -3 }, tick: 12 };
+
+  it('carries its Lost Weapon, and refuses a malformed one or one of a Fighter that is not Sheathed', () => {
+    const disarmed = { ...f, sheathed: true, lost };
+    expect(send(disarmed)).toMatchObject({ state: { duel: { fighters: [{ lost }, {}] } } });
+    for (const bad of [null, true, {}, { ...lost, tick: -1 }, { ...lost, tick: 1.5 }, { ...lost, at: { x: 0, z: 0 } }, { ...lost, from: undefined }, { ...lost, from: { x: 0, y: '1', z: 0 } }, { ...lost, by: 1 }])
+      expect(send({ ...disarmed, lost: bad }), JSON.stringify(bad)).toBeNull();
+    expect(send({ ...disarmed, sheathed: false })).toBeNull();
+    expect(send({ ...disarmed, noWeapon: true })).toBeNull();
+  });
+
+  it('carries which of the chamberers pressed early, and refuses one that is no chamberer', () => {
+    const swing = (p: object) => send({ ...f, action: { kind: 'Attack', direction: 'Left', phase: 'Release', landed: false, ...p } });
+    expect(swing({ chamberedBy: [1], chamberedEarly: [1] })).not.toBeNull();
+    expect(swing({ chamberedBy: [1] })).not.toBeNull();
+    for (const bad of [{ chamberedEarly: [1] }, { chamberedBy: [1], chamberedEarly: [] }, { chamberedBy: [1], chamberedEarly: [0] }, { chamberedBy: [1], chamberedEarly: 1 }, { chamberedBy: [1], chamberedEarly: ['1'] }])
+      expect(swing(bad), JSON.stringify(bad)).toBeNull();
+  });
+});
+
 describe('Peer message validation: AI memory in a resync', () => {
   /** A real AI Controller's memory after watching 40 Ticks of a 1 v 2, as the host would send it. */
   function aiMemory(): unknown {
@@ -791,8 +815,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 67', () => {
-    expect(PROTOCOL_VERSION).toBe(67);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 68', () => {
+    expect(PROTOCOL_VERSION).toBe(68);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

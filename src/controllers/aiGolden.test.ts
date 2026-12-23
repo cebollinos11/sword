@@ -2,6 +2,9 @@
  * The golden test: Easy, Normal and Hard must never change (docs/plans/ai-behaviour.md). AI vs AI Matches recorded
  * before any AI behaviour Stage, with the hash of the Match state at every Tick, must play out the same Tick for Tick.
  *
+ * Re-recorded once, for the Disarm (docs/plans/disarm.md: a Chamber of theirs is pressed later unless it means to Disarm); with
+ * `chamber.disarmSeconds` 0 they still played out as first recorded.
+ *
  * Re-record (only when the Simulation itself is meant to change, never for an AI change): RECORD_AI_GOLDEN=1 npx vitest run src/controllers/aiGolden.test.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs';

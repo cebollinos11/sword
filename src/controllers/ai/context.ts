@@ -176,7 +176,7 @@ export function randomAttack(ctx: AiContext, self: FighterState, except?: Direct
 const FIST_REACH = 1.1;
 
 /** What tells whether a Fighter, its own or a seen one, has a Weapon (`weaponless`). */
-type Arms = Pick<FighterState, 'inventory' | 'noWeapon'>;
+type Arms = Pick<FighterState, 'inventory' | 'noWeapon' | 'lost'>;
 
 /**
  * How far (m) a Fighter reaches with a swing: `ai.attackRange` for the default Weapon, more for a longer one, and in proportion to its height.

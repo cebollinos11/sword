@@ -11,6 +11,7 @@
  *  - Death: a deep, final boom and a body falling; a hiss in Lava; a splash in Water;
  *  - Throw, Clink, Ricochet, Clatter, Thunk: a spinning dagger, a dagger turned aside and whirring away, landing on the floor, a dagger stuck;
  *  - Whirr, FumaStrike: a Fuma's spin in flight and spinning up in the hand; its clang and sparks off a Wall or the floor, heavier where it lodges;
+ *  - Disarm: a Weapon struck from the hand, a long bright clang and steel whirring off; its landing is a Clatter, fuller than a dagger's;
  *  - Sheathe, Draw: steel sliding into its slot and seating, and sliding out brighter with a ring;
  *  - WallStrike: a blade knocking on a Wall and ringing;
  *  - DuelStart, DuelEnd, MatchEnd: blades drawn and war drums, a gong, a fanfare;
@@ -30,6 +31,7 @@ import type {
   BodyFallCue,
   FootstepCue,
   ClatterCue,
+  DisarmCue,
   DeathCue,
   DrawCue,
   DuelStartCue,
@@ -339,7 +341,9 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'Ricochet':
         return this.ricochet();
       case 'Clatter':
-        return this.clatter(cue);
+        return cue.weight === undefined ? this.clatter(cue) : this.weaponClatter(cue, cue.weight);
+      case 'Disarm':
+        return this.disarm(cue);
       case 'Thunk':
         return this.thunk(cue);
       case 'FumaStrike':
@@ -1208,6 +1212,35 @@ export class WebAudioPlayer implements SoundPlayer {
       this.ring(out, { base: 1900 * vary(0.08), partials: STEEL.slice(0, 2), at, peak: 0.06 * level, decay: 0.18 });
       at += 0.07 * (1 - i * 0.3) * vary(0.2);
     }
+  }
+
+  /** A Weapon coming down: a heavy first knock on the floor, its steel jangling, then a few quicker bounces and a rattle as it settles. */
+  private weaponClatter(cue: ClatterCue, weight: number): void {
+    const out = this.bus(0.3, 0.9);
+    if (cue.surface === 'snow') {
+      this.hiss(out, { filter: 'lowpass', freq: 800, q: 0.7, dur: 0.14, peak: 0.6, attack: 0.004 });
+      this.ring(out, { base: 1100 * vary(0.06), partials: STEEL.slice(0, 2), peak: 0.03, decay: 0.2 });
+      return;
+    }
+    this.knock(out, cue.surface, 0.45 + 0.35 * weight);
+    const base = 1250 * (1 - 0.35 * weight) * vary(0.05);
+    let at = 0;
+    for (const [k, level] of [1, 0.65, 0.42, 0.26, 0.15].entries()) {
+      this.hiss(out, { filter: 'bandpass', freq: 3400 * vary(0.15), q: 1.5, at, dur: 0.03, peak: 0.6 * level, attack: 0.001 });
+      this.ring(out, { base: base * (1 + 0.13 * k) * vary(0.05), partials: STEEL, at, peak: 0.13 * level, decay: k === 0 ? 0.7 : 0.35 });
+      at += [0.13, 0.09, 0.06, 0.045, 0][k]! * vary(0.15);
+    }
+  }
+
+  /** A Weapon struck from the hand: a hard crack, a long bright clang that rings on, and the steel whirring away as it turns. */
+  private disarm(cue: DisarmCue): void {
+    const out = this.bus(0.45, 1.05);
+    const base = 1180 * (1 - 0.3 * cue.weight) * vary(0.04);
+    this.hiss(out, { filter: 'highpass', freq: 3800, q: 0.7, dur: 0.04, peak: 0.9, attack: 0.001 });
+    this.tone(out, { freq: 210, to: 90, dur: 0.1, peak: 0.45, attack: 0.001 });
+    this.ring(out, { base, partials: STEEL, peak: 0.24, decay: 1.9 });
+    this.ring(out, { base: base * 1.5, partials: STEEL.slice(0, 3), at: 0.03, peak: 0.1, decay: 1.5 });
+    this.hiss(out, { filter: 'bandpass', freq: 2400 * vary(0.08), to: 1100, q: 5, at: 0.06, dur: 0.5, peak: 0.35, attack: 0.04, flutter: 9 });
   }
 
   private thunk(cue: ThunkCue): void {

@@ -53,6 +53,11 @@ export interface AttackAction {
    */
   readonly chamberedBy?: readonly number[];
   /**
+   * Those of `chamberedBy` that pressed early enough to Disarm (`chamber.disarmSeconds`), in the order they did: when that Chamber lands, the
+   * attacker also loses its Weapon (`src/sim/disarm.ts`). Absent when none did, so any other Attack hashes as it always did.
+   */
+  readonly chamberedEarly?: readonly number[];
+  /**
    * The Spin-up's charge (whole Ticks), present only for a Weapon with a Spin-up (the Flail): 0 as the Attack starts, one
    * more each Wind-up Tick up to full (`spinUpChargeTicks`), then frozen through Release and Recovery. It scales the
    * Blade Speed at contact (`spinUpSpeed`). An Attack Feint carries it on; anything else that ends the Attack drops it.
@@ -307,6 +312,19 @@ export interface PoiseSpent {
   readonly tick: number;
 }
 
+/**
+ * A Fighter's Weapon struck from its hand (`src/sim/disarm.ts`, ADR 0037), both Twin Swords or a sword's shield with it: flying from where it
+ * left the hand to where it lies, then lying there. Where it is on a Tick is `lostWeaponAt`'s to say.
+ */
+export interface LostWeapon {
+  /** Where it left the hand. */
+  readonly from: Vec3;
+  /** Where on the ground it lies once it has flown. */
+  readonly at: Vec3;
+  /** The Tick (`SimState.tick`) it was struck away. */
+  readonly tick: number;
+}
+
 export interface FighterState {
   /** Position on the ground plane, centre of the Arena is the origin. */
   readonly position: Vec2;
@@ -380,7 +398,7 @@ export interface FighterState {
   /**
    * Whether its Weapon is put away in its slot (Sheathed): it walks faster, Punches instead of Attacking, and cannot Block. It flips at a Sheathe's or Draw's
    * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts, and always true with no Weapon at all (`weaponless`: a
-   * Player in a Run that unequipped or lost its Weapons, or an unarmed Troop). The sheathed Weapon is render-only (ADR 0017).
+   * Player in a Run that unequipped or lost its Weapons, an unarmed Troop, or a Disarmed Fighter). The sheathed Weapon is render-only (ADR 0017).
    */
   readonly sheathed: boolean;
   /**
@@ -389,6 +407,11 @@ export interface FighterState {
    * that says so instead. Absent on every other Fighter, so its state hashes as it always did.
    */
   readonly noWeapon?: true;
+  /**
+   * Present on a Disarmed Fighter: its Weapon lies on the ground (or flies there), until it takes it up or it comes back. It is `weaponless`
+   * and Sheathed meanwhile; its `weapon` stays its own. Absent otherwise, so a state without one hashes as it always did.
+   */
+  readonly lost?: LostWeapon;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
   readonly gait: GaitState;
   /** Present while a Kick's push is carrying the Fighter along the floor (a Slide); absent otherwise, and while airborne. */

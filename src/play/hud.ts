@@ -15,6 +15,7 @@ import { FloorMapView } from './floorMapView';
 import { itemIcon, upgradeIcon, weaponIcon } from './icons';
 import { BELT_KEY_LABELS, itemLabel, pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
+import { disarmedLine, showLine } from './disarmedLine';
 import { statsText } from './statsText';
 import { ensurePlayStyles } from './styles';
 
@@ -385,6 +386,8 @@ export class Hud {
   private readonly delverMap = document.createElement('div');
   /** Under the Floor line: why the Stairs do not count while the local Fighter stands in them (`stairsHint`); hidden otherwise. */
   private readonly stairs = document.createElement('div');
+  /** Over the middle of the screen: the local Fighter's Weapon is lost (`disarmedLine`); hidden otherwise. */
+  private readonly disarmed = document.createElement('div');
   /** The bottom left: the items worn on the belt, each with its quick-use key (`beltItems`); hidden when the belt is empty. */
   private readonly belt = document.createElement('div');
   private beltKey = '';
@@ -443,6 +446,8 @@ export class Hud {
     this.hint.hidden = true;
     this.stairs.className = 'hud-stairs';
     this.stairs.hidden = true;
+    this.disarmed.className = 'hud-disarmed';
+    this.disarmed.hidden = true;
     centre.append(this.score, this.hint, this.stairs);
     this.sides.forEach((side, i) => (side.className = `hud-team hud-side-${i}`));
     this.top.append(this.sides[0]!, centre, this.sides[1]!);
@@ -476,7 +481,7 @@ export class Hud {
     this.belt.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.stats, this.devLine, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.stats, this.devLine, this.disarmed, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
@@ -659,6 +664,7 @@ export class Hud {
     const hint = match.delver ? stairsHint(tuning, match, me) : null;
     this.stairs.hidden = hint === null;
     if (hint !== null && this.stairs.textContent !== hint) this.stairs.textContent = hint;
+    showLine(this.disarmed, disarmedLine(match, me));
     this.map.setMe(me);
     this.map.update(match, tuning);
     this.updateDelverMap(match, me, tuning);

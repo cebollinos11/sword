@@ -44,6 +44,17 @@ export function devBattlePilot(search: string = location.search, hash: string = 
   return query(search, hash).get('battlePilot') || null;
 }
 
+/**
+ * Dev mode only (docs/plans/disarm.md, "Dev"): the keys that strike a Weapon away in a Match stepped here, by `KeyboardEvent.code`. K: the
+ * local Player's own; L: its nearest enemy's. Not one key with Shift: the left Shift Sheathes.
+ */
+const DISARM_KEYS: Readonly<Record<string, 'own' | 'enemy'>> = Object.freeze({ KeyK: 'own', KeyL: 'enemy' });
+
+/** Whose Weapon key `code` strikes away, or null: no such key, or not in dev mode. */
+export function devDisarmKey(code: string, search: string = location.search, hash: string = location.hash): 'own' | 'enemy' | null {
+  return devMode(search, hash) ? (DISARM_KEYS[code] ?? null) : null;
+}
+
 /** A query parameter that is a whole number from `min` up to 4294967295 (digits only), else null. */
 function whole(params: URLSearchParams, name: string, min: number): number | null {
   const raw = params.get(name);

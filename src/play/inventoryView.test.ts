@@ -118,6 +118,16 @@ describe('the inventory view', () => {
       expect(inventoryLock(state, phase && { phase }) === null, JSON.stringify([phase, state.action, state.hp, state.benched])).toBe(accepts);
     }
   });
+
+  it('says "Not now" for a Weapon slot while the Weapon is lost, and for nothing else', () => {
+    const f: FighterState = { ...fighter(), sheathed: true, lost: { from: { x: 0, y: 1, z: 0 }, at: { x: 0, y: 0, z: 2 }, tick: 0 } };
+    const drop = (kind: 'weapon' | 'relic') => ({ from: { kind, slot: 0 }, to: 'drop' }) as const;
+    expect(canPlace(f, tuning, EXPLORING, drop('weapon'))).toBe(false);
+    expect(placeRefusal(f, tuning, EXPLORING, drop('weapon'))).toMatch(/^Not now/);
+    expect(combineLock(f, tuning, EXPLORING, { a: { kind: 'bag', slot: 0 }, b: { kind: 'weapon', slot: 0 } })).toBe('Not now');
+    expect(canPlace(f, tuning, EXPLORING, drop('relic'))).toBe(true);
+    expect(inventoryLock(f, EXPLORING)).toBeNull();
+  });
 });
 
 describe('the Combine slot', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { attack, hold, runDuel, createInitialState, duelPlacements } from '../sim';
-import { dustPuffs, FUMA_BOUNCE_SPARK, impactBursts } from './impacts';
+import { DISARM_SPARK, dustPuffs, FUMA_BOUNCE_SPARK, impactBursts } from './impacts';
 
 const tuning = loadTuningData();
 
@@ -135,5 +135,14 @@ describe('dustPuffs', () => {
     const sliding = fighters.map((f, i) => (i === 1 ? { ...f, slide: { vx: 0, vz: 3, ticks: 10 } } : f));
     expect(dustPuffs(3, { fighters: sliding, events: [] }).map((p) => p.kind)).toEqual(['Scuff']);
     expect(dustPuffs(4, { fighters: sliding, events: [] })).toEqual([]);
+  });
+});
+
+describe('impactBursts for a Disarm', () => {
+  it('a Weapon struck from the hand sparks where it left it; taking it up again does not', () => {
+    const point = { x: 0, y: 1.1, z: 0.4 };
+    const { fighters } = createInitialState(tuning, 1, duelPlacements(1.2));
+    const events = [{ type: 'Disarmed', fighter: 0, by: 1, point, at: { x: 0, y: 0, z: 3 } }, { type: 'WeaponRecovered', fighter: 0, returned: false }] as const;
+    expect(impactBursts({ fighters, events }, tuning)).toEqual([{ kind: 'Spark', point, strength: DISARM_SPARK }]);
   });
 });

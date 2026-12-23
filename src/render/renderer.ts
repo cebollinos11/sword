@@ -8,6 +8,7 @@ import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
 import { wieldedStyles } from './enchantGlow';
+import { LostWeaponMark } from './lostWeaponMark';
 import { PickupFlights } from './pickupFlights';
 import { pickupIconHeight, PickupMarks } from './pickupMarks';
 import { ITEM_HEIGHT, type PickupView } from './pickupView';
@@ -103,6 +104,8 @@ export class Renderer {
   private pickups: readonly PickupView[] = [];
   /** The items flying from where they lay into the Fighters that took them (`takePickups`). */
   private readonly pickupFlights: PickupFlights;
+  /** The mark on the local Player's own Lost Weapon (docs/plans/disarm.md). */
+  private readonly lostMark: LostWeaponMark;
   /** Each Fighter's share of its model to show (`setFades`); null: all of every one. */
   private fades: ((fighter: number) => number) | null = null;
   /** The pose each Fighter was last drawn in, held for a slot fading out once it is no longer drawn. */
@@ -126,6 +129,7 @@ export class Renderer {
     this.stage = new Stage(container, tuning);
     this.pickupMarks = new PickupMarks(tuning);
     this.pickupFlights = new PickupFlights(tuning);
+    this.lostMark = new LostWeaponMark(tuning.disarm.reach);
     this.impacts = new ImpactEffects(this.stage.scene, tuning);
     this.daggers = new DaggerViews(this.stage.scene);
     // A Throwable that ran out of Ticks falls on and lodges where it lands (render-only): a Fuma showers sparks there, as one the Simulation stuck does.
@@ -139,6 +143,7 @@ export class Renderer {
     this.stage.scene.add(this.delverMarks.root);
     this.stage.scene.add(this.pickupMarks.root);
     this.stage.scene.add(this.pickupFlights.root);
+    this.stage.scene.add(this.lostMark.root);
     this.stage.scene.add(this.viewCones.root);
     this.stage.scene.add(this.footstepRings.root);
     this.stage.scene.add(this.restores.root);
@@ -191,6 +196,7 @@ export class Renderer {
   dispose(): void {
     this.whirls.dispose();
     this.pickupFlights.dispose();
+    this.lostMark.dispose();
     this.warm?.dispose();
     this.stage.dispose();
   }
@@ -421,6 +427,8 @@ export class Renderer {
     this.delverMarks.animate(seconds);
     this.pickupMarks.update(this.pickups, seconds);
     this.pickupFlights.update(seconds, (i) => (poses[i] ? this.chestOf(i) : undefined));
+    const mine = curr.fighters[this.player.fighter];
+    this.lostMark.update(mine && mine.hp > 0 ? poses[this.player.fighter]?.lost : undefined, seconds);
     this.daggers.update(prev, curr, alpha, seconds, poses, arena, world.tuning);
     this.impacts.drip(poses, seconds);
     this.impacts.update(seconds);

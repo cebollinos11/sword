@@ -315,6 +315,25 @@ export interface SheathedEvent {
   readonly fighter: number;
 }
 
+/** A Fighter's Weapon was struck from its hand (`src/sim/disarm.ts`): it flies to `at` and lies there. */
+export interface DisarmedEvent {
+  readonly type: 'Disarmed';
+  readonly fighter: number;
+  /** Who struck it away. */
+  readonly by: number;
+  /** World-space point where the blow met the Weapon. */
+  readonly point: Vec3;
+  /** Where on the ground it will lie. */
+  readonly at: Vec3;
+}
+
+/** A Disarmed Fighter has its Weapon again: it took it up (in hand), or it came back by itself (`returned`: in its slot, to be Drawn). */
+export interface WeaponRecoveredEvent {
+  readonly type: 'WeaponRecovered';
+  readonly fighter: number;
+  readonly returned: boolean;
+}
+
 /** A Draw reached its swap: the Weapon left its slot and is back in the hand (steel sliding out). */
 export interface DrawnEvent {
   readonly type: 'Drawn';
@@ -345,7 +364,7 @@ export interface PoiseEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

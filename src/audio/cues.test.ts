@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, spinUpChargeTicks, weaponByName, whirlTurns, withWeapon } from '../tuning';
-import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
+import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, TICK_SECONDS, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
 import { arenaSurface, matchCues, soundCues, WHIRR_TICKS, type SoundCue } from './cues';
 import { CHEST } from './spatial';
 import { stockFor } from './stock';
@@ -588,5 +588,30 @@ describe('the Whirlwind’s sounds (docs/plans/whirlwind.md, Stage 4)', () => {
     const all = r.states.flatMap((s) => soundCues(s.events, s, tuning));
     expect(all.length).toBeGreaterThan(0);
     expect(all.some((c) => c.sound === 'WhirlwindArmed' || c.sound === 'WhirlwindCry' || c.sound === 'WhirlwindTurn')).toBe(false);
+  });
+});
+
+describe('Disarm sounds (docs/plans/disarm.md)', () => {
+  const point = { x: 0, y: 1.1, z: 0 };
+  const at = { x: 0, y: 0, z: 3 };
+
+  it('a struck Weapon clangs where it left the hand, a heavier one heavier, and one taken up again is Drawn', () => {
+    const cue = (weapon: string) => {
+      const s = createInitialState(tuning, 1, undefined, [weapon]);
+      return soundCues([{ type: 'Disarmed', fighter: 0, by: 1, point, at }], s, tuning)[0]!;
+    };
+    expect(cue('Arming Sword')).toEqual({ sound: 'Disarm', fighter: 0, weight: expect.any(Number), at: point });
+    const weight = (c: SoundCue) => (c.sound === 'Disarm' ? c.weight : NaN);
+    expect(weight(cue('Halberd'))).toBeGreaterThan(weight(cue('Arming Sword')));
+    for (const returned of [false, true]) expect(soundCues([{ type: 'WeaponRecovered', fighter: 0, returned }])).toMatchObject([{ sound: 'Draw', fighter: 0 }]);
+  });
+
+  it('it clatters once, on the Tick it lands, where it lands', () => {
+    const s = createInitialState(tuning, 1, undefined, ['Arming Sword']);
+    const away = { ...s, fighters: [{ ...s.fighters[0]!, lost: { from: point, at, tick: 10 } }] };
+    const heard = Array.from({ length: 120 }, (_, k) => 10 + k).filter((tick) => soundCues([], { ...away, tick }, tuning).some((c) => c.sound === 'Clatter'));
+    expect(heard).toHaveLength(1);
+    expect((heard[0]! - 10) * TICK_SECONDS).toBeCloseTo(tuning.disarm.flightSeconds, 1);
+    expect(soundCues([], { ...away, tick: heard[0]! }, tuning)).toMatchObject([{ sound: 'Clatter', point: at, at }]);
   });
 });

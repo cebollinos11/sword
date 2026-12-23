@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gradeOneItem, createMatch } from './sim';
 import { loadTuningData } from './tuning';
-import { devAutopilot, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRunXp } from './devMode';
+import { devAutopilot, devDisarmKey, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRunXp } from './devMode';
 
 describe('devMode: developer options are offered only with ?dev=1', () => {
   it('reads the dev flag from the query string', () => {
@@ -129,5 +129,14 @@ describe('devRunXp: a Run started with XP, at a fire (docs/plans/delver-xp.md, S
     expect(devRunXp('?dev=1&xp=0', '')).toEqual({ xp: 0 });
     expect(devRunXp('?dev=1&xp=-3&atFire=0', '')).toEqual({});
     expect(devRunXp('?xp=500&atFire=1', '')).toEqual({});
+  });
+});
+
+describe('the Disarm keys (docs/plans/disarm.md, "Dev")', () => {
+  it('K strikes the own Weapon away and L the nearest enemy’s, in dev mode only', () => {
+    expect(devDisarmKey('KeyK', '?dev=1', '')).toBe('own');
+    expect(devDisarmKey('KeyL', '?dev=1', '')).toBe('enemy');
+    expect(devDisarmKey('ShiftLeft', '?dev=1', '')).toBeNull();
+    expect(devDisarmKey('KeyK', '', '')).toBeNull();
   });
 });

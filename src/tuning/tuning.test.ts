@@ -16,7 +16,8 @@ function goodRaw() {
       limbs: { multiplier: 0.6, radius: 0.06 },
       legs: { multiplier: 0.6, radius: 0.09 },
     },
-    chamber: { windowSeconds: 0.15 },
+    chamber: { windowSeconds: 0.15, disarmSeconds: 0.05 },
+    disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 3, reach: 0.6, returnSeconds: 10 },
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
     kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
@@ -155,6 +156,12 @@ describe('Tuning Data', () => {
     );
     expect(() => parseTuningData({ ...good, chamber: { windowSeconds: 0 } })).toThrow(/chamber\.windowSeconds/);
     expect(() => parseTuningData({ ...good, chamber: undefined })).toThrow(/chamber/);
+    expect(() => parseTuningData({ ...good, chamber: { windowSeconds: 0.15 } })).toThrow(/chamber\.disarmSeconds/);
+    expect(() => parseTuningData({ ...good, chamber: { windowSeconds: 0.15, disarmSeconds: -0.01 } })).toThrow(/chamber\.disarmSeconds/);
+    expect(parseTuningData({ ...good, chamber: { windowSeconds: 0.15, disarmSeconds: 0 } }).chamber.disarmSeconds).toBe(0);
+    expect(() => parseTuningData({ ...good, disarm: undefined })).toThrow(/disarm/);
+    for (const key of ['flightSeconds', 'reach', 'returnSeconds'] as const) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, [key]: 0 } }), key).toThrow(new RegExp(`disarm\\.${key}`));
+    for (const key of ['arcHeight', 'distance'] as const) expect(() => parseTuningData({ ...good, disarm: { ...good.disarm, [key]: -1 } }), key).toThrow(new RegExp(`disarm\\.${key}`));
     expect(() => parseTuningData({ ...good, skeleton: { ...good.skeleton, forearm: -1 } })).toThrow(/skeleton\.forearm/);
     expect(() => parseTuningData({ ...good, block: undefined })).toThrow(/block/);
     expect(() => parseTuningData({ ...good, block: { ...good.block, facingHalfAngle: 0 } })).toThrow(/block\.facingHalfAngle/);
