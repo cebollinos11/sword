@@ -46,13 +46,13 @@ Fifteen Prefabs (eleven at first; the Goblin, Ranger, Tin Man and Ork since 2026
 | Ork | uruk | Arming Sword | Aggressive | 55/70/85 | Beginner is Dumb; `minTier` 2 |
 | Ranger | ranger | Longsword | Skirmisher | 40/50/60 | Expert has Honed Daggers |
 | Tin Man | tinman | Halberd | Defensive | 70/85/100 | Slow; engage reach 2.2; Expert has Iron Plate; `minTier` 2 |
-| Pugilist | brawler | none (`unarmed`) | Aggressive | 55/70/85 | rare (2026-12-23); damage ×0.6; NoThrow |
+| Pugilist | brawler | none (`unarmed`) | Aggressive | 55/70/85 | rare (2026-12-23); damage ×1.5; NoThrow |
 
 Troop Rarity (2026-11-27): common are Goblin and Ork; uncommon are Sellsword, Bruiser, Cutthroat, Acolyte, Fencer, Halberdier, Flagellant, Lorekeeper, Squire and Ranger; rare are Revenant, Uruk and Tin Man.
 
 The Styles and Quirks (Dumb, Slow, Hopper) are the roster pass of docs/plans/enemy-behaviours.md (Stage 6, 2026-11-26); the Bosses keep their own Style and no Quirks.
 
-**Unarmed Prefabs** (2026-12-23): a Prefab with `unarmed: true` names no Weapon. Its look is its Body with empty hands, so the Pugilist and the Bruiser may share the brawler. Its Soldiers are Weaponless (`FighterState.noWeapon`): always Sheathed, they run, Punch and Kick, never Block, and nothing they do can be Blocked. `weapon` is then the roster's first, which only names the Motions they play. Their AI is `src/controllers/ai/unarmed.ts`. The Pugilist's damage was set by measuring it against a 100 HP Balanced AI, beside the other rare Prefabs: it hurts about as much as a Snowman, and falls faster.
+**Unarmed Prefabs** (2026-12-23): a Prefab with `unarmed: true` names no Weapon. Its look is its Body with empty hands, so the Pugilist and the Bruiser may share the brawler. Its Soldiers are Weaponless (`FighterState.noWeapon`): always Sheathed, they run, Punch and Kick, never Block, and nothing they do can be Blocked. `weapon` is then the roster's first, which only names the Motions they play. Their AI is `src/controllers/ai/unarmed.ts`. The Pugilist's Punch does 15 (`punch.damage` 10 × its damage Mod 1.5; the user's call, 2026-12-23), before the Hit Zone multiplier.
 
 Every Weapon is used: Arming Sword, Dagger, Flail, Halberd, Longsword, Quarterstaff and Sledge Hammer. A Variant's Mods default to its Prefab's, and then to the generic soldier's half damage (`battle.soldier.mods`). The Bosses wear none, as before. The old templates were mapped to skills: Levy to Beginner, Halberdier to Skilled, Swordsman and Brute to Expert.
 
