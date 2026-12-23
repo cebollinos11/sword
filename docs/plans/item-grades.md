@@ -178,7 +178,7 @@ Migration of fixtures and data: Common → 1, Rare → 2, Legendary → 3.
    - **Socket raise** (`raisedSocket`, `enchantParts`): a Relic combined with a Weapon holding a Relic of its name always raises that socket (never a
      new one), to `max(socket, relic) + 1`, full Weapon or not, by `combineFail` at that Grade (`combineFailChance`). With two or more of the name, the
      **lowest-Grade** one is raised (the first on a tie): the lowest target Grade, so the lowest fail chance, for the same whole-Weapon stake. A fail
-     loses the Weapon, all its Relics and the fodder Relic, as a failed enchant already did; the slot rules are the enchant's (`noSpareWeapon`).
+     loses the Weapon, all its Relics and the fodder Relic, as a failed enchant already did; the slot rules are the enchant's (since docs/plans/delver.md, "Weaponless": any equipped Weapon may be risked).
    - **Main Weapon** (`mainSlot`): the one whose slot the result goes to, as before: the equipped one of the two, else the first Combine slot (`a`).
      The fodder is the other. `mergedEnchants`: the main's Relics in order, then the fodder's highest Grade first (ties in the fodder's socket order)
      while sockets last; `overEnchanted` is gone. Overflow goes to the first free bag slots (the fodder's own bag slot is free by then), then is laid

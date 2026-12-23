@@ -324,7 +324,7 @@ export class InventoryScreen {
   }
 
   /** Draw the local Player's inventory (every frame; the DOM is rebuilt only when the view changes, and a drag carries over a rebuild). */
-  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter' | 'kick'>, delver?: DelverContext): void {
+  update(fighter: FighterState | undefined, tuning: Pick<TuningData, 'relics' | 'consumables' | 'dungeon' | 'dagger' | 'throwables' | 'weapons' | 'upgrades' | 'fighter' | 'kick' | 'punch'>, delver?: DelverContext): void {
     if (!this.isOpen) return;
     this.last = { fighter, tuning, delver };
     // The forge holds the inventory as it was until it has shown the result.
@@ -445,7 +445,7 @@ export class InventoryScreen {
     // An item put in a Combine slot stays in its own slot, marked.
     for (const ref of this.staged) if (ref) body.querySelector(`.inv-slot[data-kind="${ref.kind}"][data-slot="${ref.slot}"]`)?.classList.add('staged');
     this.fresh = null;
-    const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items, or a bag Weapon and a bag Relic, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
+    const help = el('p', 'inv-help', 'Drag items between slots · drag two identical items, or a Weapon and a Relic, equipped or not, to Combine · right-click a potion, map or stone to use it · 1 / 2 wield main / secondary · 3 / 4 / 5 use the belt · I close');
     return [...head, status, body, help];
   }
 

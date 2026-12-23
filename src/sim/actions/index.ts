@@ -82,7 +82,7 @@ export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimi
 export { advancePunchSlow, PUNCH_MOTION, punchHand, punchMotionName, punchSlowed, punchSweepLive, punchTimings, unarmed, type PunchTimings } from './punch';
 export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirlwind, whirlwindDirection, lastTick as whirlwindLastTick, whirlwindHoldMotion, whirlwindLowMotion, whirlwindSpinMotion, whirlwindSweepLive, whirlwindTimings, WHIRLWIND_HOLD_MOTIONS, WHIRLWIND_LOW_MOTIONS, WHIRLWIND_SPIN_MOTIONS, type WhirlwindTimings } from './whirlwind';
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
-export { offHandFree, sheatheMotionName, sheatheTimings, type SheatheKind, type SheatheTimings } from './sheathe';
+export { offHandFree, sheatheMotionName, sheatheTimings, weaponless, type SheatheKind, type SheatheTimings } from './sheathe';
 export { BACKFLIP_LAND_MOTION, BACKFLIP_MAX_CROUCH, BACKFLIP_MOTION, backflip } from './backflip';
 export { cartwheel, cartwheelPlayback, cartwheelSide, CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS } from './cartwheel';
 export { fall, FALL_ACTION, FALL_MOTION } from './fall';

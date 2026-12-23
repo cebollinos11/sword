@@ -3708,7 +3708,7 @@ The user asked for a traditional "drag to slot" inventory in place of click-to-e
 - Carried: the bag, 8 slots (the Pack Slot Upgrade adds up to 3) that take any Item, Weapons too. Equipped items take no bag slot.
 - Two more targets on the screen: **Drop** (the item becomes a shared pickup at the Fighter's feet) and **Destroy** (gone, for `upgrades.xp.destroy` XP by Rarity: 8, 16, 32, counted in the inventory's `salvage`, which `xpSpent` subtracts).
 
-**Rules** (`placeItem`, `useInventory`): an item moves to a slot that takes its kind (the bag takes any), swapped with what is there when that fits the slot it leaves. The wielded Weapon follows its item between the two Weapon slots; one moved out leaves the other wielded, and a move that would leave no Weapon is refused. A wield or a move that touches an equipped slot, or a drop, needs the Fighter Idle on the ground and alive (`canChangeInventory`); a move inside the bag, or from it to Destroy, never needs that. A pickup goes to the first empty slot that equips it (when the Fighter may change what it has equipped), else to the first empty bag slot. Every list is stored without trailing empty slots, so one inventory has one form on every peer.
+**Rules** (`placeItem`, `useInventory`): an item moves to a slot that takes its kind (the bag takes any), swapped with what is there when that fits the slot it leaves. The wielded Weapon follows its item between the two Weapon slots; one moved out leaves the other wielded, or none ("Weaponless" below). A wield or a move that touches an equipped slot, or a drop, needs the Fighter Idle on the ground and alive (`canChangeInventory`); a move inside the bag, or from it to Destroy, never needs that. A pickup goes to the first empty slot that equips it (when the Fighter may change what it has equipped), else to the first empty bag slot. Every list is stored without trailing empty slots, so one inventory has one form on every peer.
 
 **Intent**: `equip` and `drop` went; `wield` (a Weapon slot), `place` (`{ from, to }`, `to` a slot or `drop` or `destroy`) and `use` (a belt or bag slot) replace them. A Consumable is used from the belt by 3, 4 and 5, or from the belt or the bag by a right-click on the screen (asked for after the first build, 2026-12-16). `PROTOCOL_VERSION` 52. The X drop key, Shift-select, and the number keys 6 to 9 and 0 went.
 
@@ -3785,7 +3785,7 @@ Juice for the Combine box, and suspense before a combine's or an enchant's resul
 The user asked to allow combining (and enchanting) a Weapon that is in a Weapon slot, as long as another Weapon is equipped, and to lower the enchant failure chance.
 
 **Decisions** (asked and answered):
-- A Weapon slot's Weapon, wielded or not, may be combined with its twin from the bag, or enchanted with a Relic from the bag or a Relic slot, **only while the other Weapon slot holds a Weapon** (`spareWeapon`). Otherwise it is refused with `noSpareWeapon` ("Equip a second Weapon to fall back on first").
+- A Weapon slot's Weapon, wielded or not, may be combined with its twin from the bag, or enchanted with a Relic from the bag or a Relic slot, **only while the other Weapon slot holds a Weapon** (`spareWeapon`; superseded by "Weaponless" below, as is the next rule). Otherwise it is refused with `noSpareWeapon` ("Equip a second Weapon to fall back on first").
 - The two Weapon slots are never combined together (`bothWeaponSlots`, "Combine an equipped Weapon with one from the bag"), even when they hold twins: that would leave nothing to fall back on.
 - Success: the new Weapon goes to the Weapon slot (as an equipped Relic's does), and whatever was wielded stays wielded.
 - Failure: both are lost. If the lost Weapon was the one in hand, the other Weapon slot's Weapon is wielded (`keepWielding`, as a drop does); if it was the secondary, the main stays wielded.
@@ -3797,6 +3797,17 @@ The user asked to allow combining (and enchanting) a Weapon that is in a Weapon 
 **Screen** (`inventoryView.ts`, `inventoryScreen.ts`): `canStageCombine` and `stageRefusal` follow the same rule; `combineOutcome` adds `fallback`, the Weapon a failure would leave in hand.
 
 Tests: `inventory.test.ts` ("combining an equipped Weapon"), `inventoryView.test.ts`, `dungeon.test.ts`.
+
+## Weaponless (2026-12-23)
+
+With the Punch (ADR 0036) a Fighter can fight with no Weapon, so the rules that kept one in hand are gone.
+
+- The last Weapon may be moved to the bag, dropped or destroyed. `Inventory.weapon` is then 0 and that slot empty (`wieldedItem` null).
+- Any equipped Weapon may be combined, enchanted or raised: the only one, or both Weapon slots' twins together (`noSpareWeapon`, `bothWeaponSlots` and `spareWeapon` are gone). A miss that loses the last one leaves the Fighter its fists; the Combine box says so ("you'd have only your fists", `CombineOutcome.fallback` null).
+- A Weaponless Fighter (`weaponless`) is always Sheathed, so it runs, Punches, Kicks and Throws. It has nothing to Draw, so it cannot Block. `FighterState.weapon` stays the last one it held, which only names the Motions it plays; it gives no Mods and is not drawn (`DrawnPose.weaponless`).
+- A Weapon it then equips or picks up is wielded but Sheathed: Block or sheathe Draws it.
+- An AI that takes over such a Player walks up to the nearest enemy and Punches (`AllyAi.brawl`); no other AI Punches.
+- `PROTOCOL_VERSION` 66.
 
 ## The inventory screen in play (2026-12-22)
 The user asked that the mouse stop turning the Fighter while a panel like the inventory is open, and that other Players online see what someone is doing in theirs.

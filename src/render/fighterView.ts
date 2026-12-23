@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, TICK_SECONDS, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
@@ -420,13 +420,14 @@ export class FighterView {
       this.staffLook = !this.staffLook;
       this.tint();
     }
-    this.sword.group.visible = weapon.look === 'sword';
-    this.polearm.group.visible = weapon.look === 'polearm';
-    this.hammer.group.visible = weapon.look === 'hammer';
-    this.staff.group.visible = weapon.look === 'staff';
-    this.dagger.group.visible = weapon.look === 'dagger';
-    this.scimitar.group.visible = weapon.look === 'scimitar';
-    this.flail.group.visible = weapon.look === 'flail';
+    const armed = (pose as DrawnPose).weaponless !== true;
+    this.sword.group.visible = armed && weapon.look === 'sword';
+    this.polearm.group.visible = armed && weapon.look === 'polearm';
+    this.hammer.group.visible = armed && weapon.look === 'hammer';
+    this.staff.group.visible = armed && weapon.look === 'staff';
+    this.dagger.group.visible = armed && weapon.look === 'dagger';
+    this.scimitar.group.visible = armed && weapon.look === 'scimitar';
+    this.flail.group.visible = armed && weapon.look === 'flail';
     if (weapon.look === 'polearm') placePolearm(this.polearm, pose.blade, weapon);
     else if (weapon.look === 'hammer') placeHammer(this.hammer, pose.blade, weapon);
     else if (weapon.look === 'staff') placeStaff(this.staff, pose.blade, weapon);
@@ -434,13 +435,14 @@ export class FighterView {
     else if (weapon.look === 'scimitar') placeCurved(this.scimitar, SCIMITAR, pose.blade, weapon);
     else if (weapon.look === 'flail') placeFlail(this.flail, pose.blade, weapon, (pose as DrawnPose).flail);
     else placeSword(this.sword, pose.blade, weapon);
-    this.shield.group.visible = weapon.shield !== undefined;
+    this.shield.group.visible = armed && weapon.shield !== undefined;
     if (weapon.shield) placeShield(this.shield, (pose as DrawnPose).shield ?? shieldFrame(p, weapon.shield));
-    this.offSword.group.visible = weapon.look === 'sword' && pose.offBlade !== undefined;
+    this.offSword.group.visible = armed && weapon.look === 'sword' && pose.offBlade !== undefined;
     if (this.offSword.group.visible) placeSword(this.offSword, pose.offBlade!, weapon);
-    this.offScimitar.group.visible = weapon.look === 'scimitar' && pose.offBlade !== undefined;
+    this.offScimitar.group.visible = armed && weapon.look === 'scimitar' && pose.offBlade !== undefined;
     if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
-    this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
+    if (armed) this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
+    else for (const mesh of this.bloodMeshes) mesh.visible = false;
     this.motes.update(this.fade.view.value < 1 ? NO_STYLES : this.enchantStyles, pose.blade.hilt, pose.blade.tip, this.enchantSeconds, this.root.position);
     const { hilt, tip } = pose.blade;
     const at = this.root.position;
@@ -1120,6 +1122,8 @@ export interface DrawnPose extends SkeletonPose {
   readonly shield?: ShieldFrame;
   /** A Weapon drawn as a flail: its loose chain and ball where they are drawn (`flailChainOf`; absent: rigid, as the Simulation has it). */
   readonly flail?: FlailChain;
+  /** The Fighter has no Weapon at all: none is drawn, in hand or in its slot. */
+  readonly weaponless?: true;
 }
 
 /** Each Death Ragdoll pose's pieces, so a body lying still is not taken apart again every frame. */
@@ -1133,6 +1137,12 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
  * `FighterView.update`); off (a thumbnail, a Soldier's impostor clip), every Death falls whole.
  */
 export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false): DrawnPose {
+  const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
+  return weaponless(to.fighters[i]!) ? { ...pose, weaponless: true } : pose;
+}
+
+/** `drawnPose`, its Weapon where it would be if the Fighter had one. */
+function poseWithWeapon(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember: boolean): DrawnPose {
   const f = to.fighters[i]!;
   const sized = sizedTuning(tuning, f.size);
   const weapon = weaponByName(sized, f.weapon);

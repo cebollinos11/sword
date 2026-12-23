@@ -563,7 +563,7 @@ export class Hud {
       who.textContent = builds.length > 1 ? b.name : 'Build';
       const row = document.createElement('div');
       row.className = 'hud-build-row';
-      row.append(item(weaponIcon(b.weapon.name), b.weapon), ...(b.throwable ? [relic(b.throwable)] : []), ...b.equipped.map((n) => relic(n)));
+      row.append(...(b.weapon ? [item(weaponIcon(b.weapon.name), b.weapon)] : []), ...(b.throwable ? [relic(b.throwable)] : []), ...b.equipped.map((n) => relic(n)));
       box.append(who, row);
       if (b.carried.length) {
         const carried = document.createElement('div');

@@ -334,7 +334,7 @@ export interface FighterState {
    * What it holds (Weapons and Relics, equipped or carried): present only on a Player's Fighter in a Run (a Team 0 one the Lineup gave to a
    * human), absent on every other Fighter, which holds nothing, so a Duel's state hashes as it always did. Set when a Floor starts and
    * changed by the Intent's `equip`, `drop` and `use` while Exploring (`useInventory`, `useConsumables`); a Fighter that falls keeps it. Its wielded Weapon is
-   * `weapon`, and `mods` is the fold of its equipped Relics.
+   * `weapon` (with none wielded, `weapon` is the last one it held), and `mods` is the fold of its equipped Relics.
    */
   readonly inventory?: Inventory;
   /**
@@ -379,7 +379,8 @@ export interface FighterState {
   readonly throwKills?: number;
   /**
    * Whether its Weapon is put away in its slot (Sheathed): it walks faster, Punches instead of Attacking, and cannot Block. It flips at a Sheathe's or Draw's
-   * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts. The sheathed Weapon is render-only (ADR 0017).
+   * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts, and always true with no Weapon at all (`weaponless`: a
+   * Player in a Run that unequipped or lost its Weapons). The sheathed Weapon is render-only (ADR 0017).
    */
   readonly sheathed: boolean;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */

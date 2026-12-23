@@ -8,7 +8,7 @@
  * It decides from the state alone, and walks with its AI's own navmesh routing (`AiController.walkTo`), so its memory
  * is its AI's memory and Rollback needs nothing more.
  */
-import { EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, type Intent, type SimState } from '../sim';
+import { EXIT_KEY, gateOpen, holdsKey, IDLE_INTENT, inDuel, inStairs, type FighterState, type Intent, type SimState, weaponless } from '../sim';
 import { floorOf, floorTroops } from '../sim/delver';
 import { DEFAULT_STYLE, type TuningData } from '../tuning';
 import { createAiController, type AiController } from './ai';
@@ -87,6 +87,10 @@ export function keyFetcher(tuning: TuningData, state: SimState, players: readonl
   return best < 0 ? null : { fighter: best, at: key.at };
 }
 
+/** How near (m, flat) a Weaponless Ally AI walks up to an enemy, and from how near it Punches. */
+const BRAWL_STOP = 0.8;
+const BRAWL_REACH = 1.2;
+
 /** Where the j-th living Team 0 Fighter stands from the Stairs zone's centre (m) when no Player lives. */
 const STAIRS_DX = [-1, 1, -1, 1];
 const STAIRS_DZ = [-1, -1, 1, 1];
@@ -123,13 +127,28 @@ class AllyAi implements Controller {
     const self = state.fighters[fighter]!;
     if (state.delver!.phase === 'Descending' || !inDuel(self) || self.action.kind !== 'Idle') return false;
     const near = nearestEnemy(this.tuning, state, fighter);
+    if (weaponless(self)) return false;
     if (self.sheathed) return near <= DRAW_DISTANCE || promotedNear(this.tuning, state, fighter);
     return near > SHEATHE_DISTANCE && !promotedNear(this.tuning, state, fighter);
+  }
+
+  /** A Player's Fighter it took over with no Weapon left: it walks up to the nearest enemy Fighter and Punches it, one after another (its AI fights only with a Weapon). */
+  private brawl(state: SimState, fighter: number): Intent {
+    const self = state.fighters[fighter]!;
+    const flat = (o: FighterState) => Math.hypot(o.position.x - self.position.x, o.position.z - self.position.z);
+    const { height } = this.tuning.battle.levels;
+    const foe = state.fighters.filter((o) => o.team === 1 && inDuel(o) && Math.abs(o.y - self.y) < height).reduce((a, b) => (flat(b) < flat(a) ? b : a));
+    const walk = this.ai.walkTo(state, fighter, { x: foe.position.x, y: foe.y, z: foe.position.z }, BRAWL_STOP, true);
+    if (flat(foe) > BRAWL_REACH) return walk;
+    // Attack let go through the Wind-up, so the Punch is thrown as soon as it can be.
+    const attack = !(self.action.kind === 'Punch' && self.action.phase === 'Wind-up');
+    return { ...walk, face: Math.atan2(foe.position.x - self.position.x, foe.position.z - self.position.z), attack };
   }
 
   private floorIntent(state: SimState, fighter: number): Intent {
     const self = state.fighters[fighter]!;
     const run = state.delver!;
+    if (run.phase === 'Exploring' && inDuel(self) && weaponless(self) && promotedNear(this.tuning, state, fighter)) return this.brawl(state, fighter);
     if (run.phase === 'Descending' || !inDuel(self) || promotedNear(this.tuning, state, fighter)) return this.ai.intent(state, fighter);
     const away = run.away ?? [];
     const living = this.players.filter((i) => !away.includes(i) && state.fighters[i] !== undefined && inDuel(state.fighters[i]!));
