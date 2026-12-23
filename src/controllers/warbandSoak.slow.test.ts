@@ -60,6 +60,7 @@ import {
   flatRooms,
   fullFloors,
   noHold,
+  noRoomCount,
 } from "../sim/delver/flat.testdata";
 import { BOSS, ELITE } from "../sim/warband";
 import { createAiController } from "./ai";
@@ -4290,7 +4291,8 @@ const ANGLED_DIAGONAL = [
 describe("angled Passages", { timeout: 60 * 60_000 }, () => {
   it(`Warbands walk every angled Passage of seeds 1 to ${ANGLED_SEEDS}, Floors ${CAVERN_FLOORS.join(", ")}, and of two Floors with a diagonal one: a whole Formation from 1.5 m out of each end to the middle of the Hall at the other`, () => {
     const forced = onlyPassage(loadTuningData(), "angled");
-    const octagons = onlyPassage(onlyHall(loadTuningData(), "octagon"), "angled");
+    // Fewer drawn rooms (`noRoomCount`), so the two pinned Floors keep their diagonal Passages.
+    const octagons = onlyPassage(onlyHall(noRoomCount(loadTuningData()), "octagon"), "angled");
     const cases = [
       ...Array.from({ length: ANGLED_SEEDS }, (_, k) => k + 1).flatMap((seed) => CAVERN_FLOORS.map((floor) => [forced, seed, floor] as const)),
       ...ANGLED_DIAGONAL.map(([seed, floor]) => [octagons, seed, floor] as const),
