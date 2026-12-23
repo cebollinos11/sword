@@ -194,8 +194,8 @@ function enclosureAt(source: MapSource, b: EnclosureBrush, x: number, z: number,
  * Where an Enclosure's Wall `w` is drawn, `thick` thick: wholly outside its rect, its inner face on the Wall's line, so a body (which the
  * Simulation keeps a radius off the line) and the camera stop at the face seen rather than inside a slab centred on the line. Stretched
  * past each end on a corner of the rect by the thickness, so two sides meeting there close the corner outside, unless a doorway on the
- * other side reaches that corner (a Passage's piece, joined full width to the next or to a Hall): stretched, it would stand in the doorway
- * as a stub. Where a Passage meets a Hall at a doorway, each end is nudged (`DOORWAY_NUDGE`) over the heights of the other's Walls, so no
+ * other side reaches that corner (a Passage's piece, joined full width to the next or to a Hall) or another room stands there: stretched, it would
+ * stand in the doorway as a stub, which stops nobody. Where a Passage meets a Hall at a doorway, each end is nudged (`DOORWAY_NUDGE`) over the heights of the other's Walls, so no
  * end face lies in the other's inner face. In pieces by height where the nudges hold over only some of it. Null (centred on its line, as any
  * other Wall) when another Enclosure stands on the far side of it within its height: the Wall is both rooms', its slab between them.
  */
@@ -228,7 +228,9 @@ function outsideEnclosure(b: EnclosureBrush, w: WallSegment, source: MapSource, 
   const endOf = (p: Vec2, dir: number): End => {
     const t = onX ? p.z : p.x;
     const corner = near(t, along0) ? 0 : near(t, along1) ? 1 : null;
-    if (corner !== null && !doorAtCorner(corner)) return { at: t + dir * thick, nudge: 0, range: null };
+    // A sloped Passage's piece names no doorway at its high end (what it joins there does), so the room the stretch would stand in is looked for too.
+    const [bx, bz] = at(t + dir * 0.25, line + sign * LEVEL_EPS);
+    if (corner !== null && !doorAtCorner(corner) && !roomBeyond(source, b, { x: bx, z: bz }, w)) return { at: t + dir * thick, nudge: 0, range: null };
     if (corner !== null) {
       // A Passage's end at a doorway into a Hall: the Hall's side runs on across this line, past it both ways.
       const [x, z] = at(t + dir * 0.25, line - sign * 0.25);

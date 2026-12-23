@@ -9,8 +9,9 @@ import { loadTuningData } from '../tuning';
 import { compileDraft } from '../map/compile';
 import { MAP_MODEL_ROOT, MAX_TORCH_LIGHTS, TORCH_LIGHT } from '../mapEditor/look';
 import { dressedSampleSource, GROUND, sampleSource, withBrushes } from '../mapEditor/sample.testdata';
-import { withOutline, type Brush, type EnclosureBrush, type MapSource } from '../map/source';
+import { inEnclosure, withOutline, type Brush, type EnclosureBrush, type MapSource } from '../map/source';
 import { floorArenaName, floorOf } from '../sim/delver';
+import { groundBelow, pushOutOfWalls } from '../sim/ground';
 import { noSetPieces } from '../sim/delver/flat.testdata';
 import { delverFloor } from '../sim/delver/generate';
 import { onlySetPiece } from '../sim/delver/plan';
@@ -237,6 +238,61 @@ describe('the model of a Map Editor map', () => {
     const stairwell = modelOf(withBrushes([abyss, hall(0, {}), passage(2), deck, ramp], levels));
     expect(fights(stairwell, [...eyes(2), v(-6, 1, -5), v(8, 1.6, -6), v(8, 2.5, -2), v(0.5, 2.2, -0.2)])).toEqual([]);
   });
+
+  it('draws no Wall where a body can stand: none sticks out into a Passage or beside its doorway, sloped ones too (a stub stopped nobody)', () => {
+    const tuning = loadTuningData();
+    const { radius } = tuning.fighter;
+    let sloped = 0;
+    const stubs: string[] = [];
+    // Seeds whose first Floor turns a corner at a sloped piece's high end: at right angles (30, 45, 49, 51, 53, 58), and at 45 degrees (Floor 9, 17).
+    for (const [seed, floor] of [[30, 1], [45, 1], [49, 1], [51, 1], [53, 1], [58, 1], [17, 9]] as const) {
+      const f = delverFloor(tuning, seed, floor);
+      const draft = compileDraft(f.source, tuning.battle);
+      const rooms = f.source.brushes.filter((b): b is EnclosureBrush => b.kind === 'enclosure');
+      // The upright faces, as lines seen from above with the heights they span.
+      const faces: { a: THREE.Vector3; b: THREE.Vector3; lo: number; hi: number }[] = [];
+      for (const m of meshes(mapModel(f.source, draft))) {
+        if (m.name === SEAM_SHADE) continue;
+        const pos = m.geometry.getAttribute('position');
+        for (let i = 0; i + 2 < pos.count; i += 3) {
+          const p = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i + k));
+          const n = new THREE.Vector3().subVectors(p[1]!, p[0]!).cross(new THREE.Vector3().subVectors(p[2]!, p[0]!));
+          if (n.length() < 1e-9 || Math.abs(n.normalize().y) > 0.01) continue;
+          const [u, v] = [-n.z, n.x];
+          p.sort((q, r) => q.x * u + q.z * v - (r.x * u + r.z * v));
+          faces.push({ a: p[0]!, b: p[2]!, lo: Math.min(...p.map((q) => q.y)), hi: Math.max(...p.map((q) => q.y)) });
+        }
+      }
+      for (const p of f.plan.passages) {
+        if (p.pieces.some((q) => q.y0 !== q.y1)) sloped++;
+        for (const q of p.pieces) {
+          const { x0, z0, x1, z1 } = q.rect;
+          const near = faces.filter(({ a, b }) => Math.max(a.x, b.x) > x0 - 1 && Math.min(a.x, b.x) < x1 + 1 && Math.max(a.z, b.z) > z0 - 1 && Math.min(a.z, b.z) < z1 + 1);
+          for (let x = x0 - 0.95; x < x1 + 1; x += 0.2)
+            for (let z = z0 - 0.95; z < z1 + 1; z += 0.2) {
+              if (!rooms.some((e) => inEnclosure(e, x, z))) continue;
+              const ground = groundBelow(draft.arena, x, z, Math.max(q.y0, q.y1) + 0.5);
+              if (!ground || draft.arena.walk[ground.surface]!.roof || ground.y < Math.min(q.y0, q.y1) - 0.5) continue;
+              const { y } = ground;
+              const at = pushOutOfWalls({ x, z }, y, draft.arena, tuning);
+              if (Math.hypot(at.x - x, at.z - z) > 1e-6) continue;
+              // A body's centre keeps its radius from every Wall, so no upright face taller than a step at chest height comes within half of it.
+              for (const { a, b, lo, hi } of near) {
+                if (lo > y + 1.2 || hi < y + 1.2) continue;
+                const [ex, ez] = [b.x - a.x, b.z - a.z];
+                const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1)));
+                if (Math.hypot(a.x + ex * t - x, a.z + ez * t - z) < radius / 2) {
+                  stubs.push(`seed ${seed} Floor ${floor} ${p.id} (${p.shape}): (${x.toFixed(1)}, ${z.toFixed(1)})`);
+                  break;
+                }
+              }
+            }
+        }
+      }
+    }
+    expect(sloped).toBeGreaterThan(10);
+    expect(stubs).toEqual([]);
+  }, 60_000);
 
   it('draws a diagonal Passage into an octagonal Hall with no faces fighting for depth, its Walls running a lip into it (free Brushes, Stage 12)', () => {
     const abyss: Brush = { kind: 'hazard', id: 'abyss', rect: { x0: -100, z0: -100, x1: 100, z1: 100 }, y: -8, hazard: 'abyss' };
