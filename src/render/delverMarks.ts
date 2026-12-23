@@ -5,6 +5,8 @@ import { gateOpen } from '../sim/delverRun';
 import { fireState, RestFire, type FireState } from './restFire';
 import { pedestalRings, StairsStandIn } from './delverStandIns';
 import { PrisonerCage, type CageView } from './prisonerCage';
+import { DoorsView } from './doorView';
+import type { FloorDoor } from '../sim/delver/doors';
 
 /** A fire's ring: warm while its heal is waiting for the local Player, dim once taken. */
 const RING_LIT = 0xffb040;
@@ -49,6 +51,8 @@ export interface DelverMarksView {
   readonly fireRadius: number;
   /** The Floor's Prisoner Hall's cage (docs/plans/prisoner.md); absent: none. */
   readonly cage?: CageView;
+  /** The Floor's Doors (docs/plans/doors.md) and the Run's number for each; absent: none. */
+  readonly doors?: { readonly plan: readonly FloorDoor[]; readonly state: readonly number[] };
 }
 
 /** How each fire of the Floor burns for the local Player (plan order): lit until they are among those who took its heal, then embers. Render only. */
@@ -75,6 +79,8 @@ export class DelverMarks {
   private sink = 0;
   /** The Prisoner Hall's cage (`PrisonerCage`), or null on a Floor with none. */
   private cage: PrisonerCage | null = null;
+  /** The Floor's Doors, or null on a Floor with none. */
+  private doors: DoorsView | null = null;
   private readonly owned: { dispose(): void }[] = [];
 
   /** Draw the marks of `view`'s Floor, or none for `null` (not a Delver Run). */
@@ -91,6 +97,8 @@ export class DelverMarks {
     // (The cage is built on the first view that has one: its Prisoner's Body is the plan's, so it never changes on a Floor.)
     if (view.cage && !this.cage) this.buildCage(view.plan, view.cage);
     if (view.cage) this.cage?.setLook(view.cage.look);
+    if (view.doors && !this.doors) this.root.add((this.doors = new DoorsView(view.doors.plan, view.doors.state)).root);
+    if (view.doors) this.doors?.setState(view.doors.state);
     this.gateState = gate;
     this.stairs?.setOpen(gate !== 'closed');
     this.showGate();
@@ -109,6 +117,7 @@ export class DelverMarks {
     for (const fire of this.fires) fire.animate(seconds);
     this.stairs?.animate(seconds);
     this.cage?.animate(seconds);
+    this.doors?.animate(seconds);
     this.sink = gateSink(this.sink, this.gateState, seconds);
     this.showGate();
   }
@@ -135,6 +144,8 @@ export class DelverMarks {
     this.stairs = null;
     this.cage?.dispose();
     this.cage = null;
+    this.doors?.dispose();
+    this.doors = null;
     this.rings = [];
     for (const child of [...this.root.children]) this.root.remove(child);
     for (const r of this.owned) r.dispose();

@@ -1,0 +1,28 @@
+# Delver: Doors
+
+> Status: design agreed with the user and built, 2026-12-23. Not playtested by a person yet. ADR 0037.
+
+## Decisions
+- **Push only** (the user's call): a Door opens by walking into it. No button, and no kicking it in.
+- **It shuts by itself**, `holdSeconds` (3 s) after the last living body left `near` (2.5 m). An aware enemy keeps it open from farther (`fight`, 6 m), so it never shuts in the middle of a fight.
+- **Routes run through Doors as if they stood open.** Anyone can open any Door, so no enemy is ever stuck behind one.
+- **A shut Door hides**: view cones and the sense disc stop at it. A Warband's shout (`hearing`) still carries, as it does through Walls.
+
+## How each enemy meets a Door
+- **Patrols and chases** open it as they reach it: an Unaware or fighting promoted Soldier by walking into it, a Soldier of the Crowd by being about to walk through (`stepDoors`' `coming`: no Door stops it, so it must be open in time).
+- **Guards** stroll on their Hall's own floor, and a Door stands in its Passage, so they open none until alerted.
+- **In a fight**, an aware enemy within 2 m of a shut Door opens it when an opponent stands within 4 m on the other side, so nobody swings at a Door for long. The AI allies do the same.
+- **Losing them**: a chasing Warband follows and opens the Door. With a lead long enough for it to shut, the Warband no longer sees its quarry, and gives up `forgetSeconds` later.
+
+## Where they stand (`floorDoors`)
+At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m in from the Hall, never on the Entrance's or a Boss Hall's Passages. The chance is by the Hall it leads to (`delver.doors.percent`): Treasure and Prisoner Halls 100, Rest Halls 70, any other 25. None in the Set Piece Gallery.
+
+## Code
+- `src/sim/delver/doors.ts`: the picks, the rules and `doorBetween`. `withDoors` in `ground.ts`; `floorStep` in `delverRun.ts` steps them after the Crowd; a `DoorMoved` event carries the sound.
+- `src/render/doorView.ts`: the leaves and frame, drawn by `DelverMarks`.
+- Tuning: `delver.doors` in `data/delver.json`; without it a Floor has no Doors.
+- Tests: `src/controllers/doors.test.ts`.
+
+## Later
+- Doors on the minimap and the Floor Map, and in the Map Editor (they are no part of the Map Source, so the editor does not show them).
+- Locked Doors with Keys (needs routes and the judge to know of them, ADR 0037).

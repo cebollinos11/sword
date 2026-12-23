@@ -603,6 +603,8 @@ export interface SimDelver {
   readonly companion?: CompanionState;
   /** Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
   readonly unlocked?: true;
+  /** The Floor's Doors (docs/plans/doors.md): the Run's `doors`, the very same array; absent on a Floor with none. */
+  readonly doors?: readonly number[];
 }
 
 /**

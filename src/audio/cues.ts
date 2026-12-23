@@ -400,7 +400,14 @@ export interface PrisonerFreedCue extends Placed, Voiced {
   readonly fighter: number;
 }
 
+/** A Door of a Delver Floor creaks open, or falls shut. */
+export interface DoorCue extends Placed {
+  readonly sound: 'Door';
+  readonly opens: boolean;
+}
+
 export type SoundCue =
+  | DoorCue
   | SwingCue
   | BlockCue
   | WhirlCue
@@ -737,7 +744,7 @@ function whirled(now: SimState, i: number, tuning: TuningData): number | undefin
 
 /**
  * The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands), a Fighter healed
- * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), heard from where it stands in `fighters` (at the ears when it is not known).
+ * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), a Door opening or shutting (`DoorMoved`), heard from where it stands in `fighters` (at the ears when it is not known).
  */
 export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick<FighterState, 'position' | 'y'>[] = []): SoundCue[] {
   const cues: SoundCue[] = [];
@@ -748,6 +755,7 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'healFull')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'DoorMoved') cues.push({ sound: 'Door', opens: e.opens, at: e.at });
     else if (e.type === 'PrisonerFreed') cues.push({ sound: 'PrisonerFreed', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
   }
   return cues;

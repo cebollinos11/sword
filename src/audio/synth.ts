@@ -354,6 +354,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.fanfare(ENDING_DELAY);
       case 'Takeover':
         return this.takeover(cue.seconds);
+      case 'Door':
+        return this.door(cue.opens);
       case 'Forge':
         return this.forge(cue.failed);
       case 'ForgeStrike':
@@ -1223,6 +1225,18 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'bandpass', freq: 750, q: 3, dur: 0.06, peak: 0.6, attack: 0.001 });
     // The dagger quivering where it stuck.
     this.ring(out, { base: cue.surface === 'metal' ? 1400 : 520, partials: STEEL.slice(0, 2), peak: 0.06, decay: 0.3 });
+  }
+
+  /** A Door: the latch and a dry creak of its hinges as it opens, or a heavy wooden thud as it falls shut. */
+  private door(opens: boolean): void {
+    const out = this.bus(0.35, 0.8);
+    if (opens) {
+      this.hiss(out, { filter: 'bandpass', freq: 1900 * vary(0.1), q: 4, dur: 0.03, peak: 0.4, attack: 0.001 });
+      this.hiss(out, { filter: 'bandpass', freq: 520 * vary(0.12), to: 880, q: 9, at: 0.04, dur: 0.4, peak: 0.7, attack: 0.06, flutter: 38 });
+      return;
+    }
+    this.tone(out, { freq: 120 * vary(0.06), to: 48, dur: 0.22, peak: 0.7, attack: 0.002 });
+    this.hiss(out, { filter: 'bandpass', freq: 620, q: 1.5, dur: 0.09, peak: 0.6, attack: 0.001 });
   }
 
   /** Two items combined: a hammer on an anvil, then a shimmer rising (made) or a crack and a falling thud (both lost). */

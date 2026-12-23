@@ -21,6 +21,7 @@ import { SwingTrails } from './swingTrail';
 import { WhirlwindEffects } from './whirlwindView';
 import { ShaderWarmUp } from './warmUp';
 import { arenaTuning } from '../sim/delver';
+import { shutDoors } from '../sim/delver/doors';
 import { ViewCones } from './viewCones';
 import { FootstepRings } from './footstepRings';
 import { RestoreEffects } from './restoreEffects';
@@ -282,6 +283,8 @@ export class Renderer {
   /** A Delver Run's Floor marks (Stairs, fires and their rings) from the next frame on; null outside a Delver Run. */
   setDelver(view: DelverMarksView | null): void {
     this.delver = view;
+    // A Door standing shut stops the camera, as it stops bodies.
+    this.stage.collider.doors = view?.doors ? shutDoors(view.doors.plan, view.doors.state) : [];
   }
 
   /** Keeps the camera inside the Arena last drawn. */
