@@ -43,6 +43,9 @@ export function sheatheTimings(tuning: TuningData, weapon: string, kind: Sheathe
   return { swap: secondsToTicks(swap), end: secondsToTicks(motion.duration) };
 }
 
+/** Whether a Fighter has no Weapon at all, in hand or in its slot (a Player in a Run that unequipped or lost them): it is Sheathed, with nothing to Draw. */
+export const weaponless = (f: Pick<FighterState, 'inventory'>): boolean => f.inventory !== undefined && !f.inventory.weapons[f.inventory.weapon];
+
 const play = (f: FighterState, kind: SheatheKind, tick: number, tuning: TuningData): ActionUpdate => ({
   action: { kind },
   motion: { name: sheatheMotion(tuning, f.weapon, kind).name, tick },
@@ -51,9 +54,10 @@ const play = (f: FighterState, kind: SheatheKind, tick: number, tuning: TuningDa
 /**
  * Pressing sheathe starts a Sheathe while drawn and a Draw while Sheathed; pressing block while Sheathed also Draws (pressing
  * attack Punches: `startPunch`). Tried before every other starter, so nothing else sees a Block pressed while Sheathed. `startAction`
- * already refuses anything in the air unless the Fighter jumped there.
+ * already refuses anything in the air unless the Fighter jumped there. A Weaponless Fighter has nothing to Draw: neither does anything.
  */
 export const startSheathe: ActionStarter = (f, intent, ctx) => {
+  if (weaponless(f)) return null;
   if (intent.sheathe === true) return play(f, f.sheathed ? 'Draw' : 'Sheathe', 0, ctx.tuning);
   if (f.sheathed && intent.block) return play(f, 'Draw', 0, ctx.tuning);
   return null;

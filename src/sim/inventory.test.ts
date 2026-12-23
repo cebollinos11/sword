@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { combinedGrade, enchantCap, loadTuningData, strikeWindow } from '../tuning';
 import { createMatch, MAX_TEAM_SIZE } from './match';
-import { addItem, bagOnly, combineItems, combineWindow, combineRefusal, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
+import { addItem, bagOnly, combineItems, combineWindow, combineRefusal, mainSlot, mergedEnchants, raisedSocket, gradeOneItem, holdInventory, inventoryMods, inventorySees, isEnchant, itemKind, placeItem, relicMods, spendConsumable, startingInventory, useCombine, useInventory, wieldedWeapon, wieldSlot, withStartingRelics, xpSpent, type Inventory, type Item } from './inventory';
 import type { InventoryCombine, InventoryPlace } from './intent';
 
 const tuning = loadTuningData();
@@ -154,12 +154,16 @@ describe('placeItem', () => {
     expect(r.weapons[r.weapon]).toEqual(gradeOneItem('Arming Sword'));
   });
 
-  it('wields the other Weapon when the wielded one leaves, and refuses to leave none', () => {
+  it('wields the other Weapon when the wielded one leaves, and none when both have left', () => {
     const r = place(base, { from: { kind: 'weapon', slot: 0 }, to: { kind: 'bag', slot: 1 } })!.inventory;
     expect(r.weapon).toBe(1);
     expect(r.weapons).toEqual([null, rare('Halberd')]);
-    expect(place(r, { from: { kind: 'weapon', slot: 1 }, to: 'drop' })).toBeNull();
-    expect(place(startingInventory('Arming Sword'), { from: { kind: 'weapon', slot: 0 }, to: 'destroy' })).toBeNull();
+    const none = place(r, { from: { kind: 'weapon', slot: 1 }, to: 'drop' })!.inventory;
+    expect(none).toMatchObject({ weapons: [], weapon: 0 });
+    expect(wieldedWeapon(none)).toBeNull();
+    // A Weapon taken up or placed again is wielded, whichever slot it goes to.
+    expect(place(none, { from: { kind: 'bag', slot: 3 }, to: { kind: 'weapon', slot: 1 } })!.inventory).toMatchObject({ weapons: [null, gradeOneItem('Dagger')], weapon: 1 });
+    expect(addItem(none, { kind: 'weapon', item: rare('Halberd') }, sizes)).toMatchObject({ weapons: [rare('Halberd')], weapon: 0 });
   });
 
   it('takes an item out to drop or destroy it, the trailing empty slots cut', () => {
@@ -319,18 +323,25 @@ describe('combining an equipped Weapon (docs/plans/delver.md, "Combining equippe
   const both: Inventory = { ...startingInventory('Arming Sword'), weapons: [gradeOneItem('Arming Sword'), gradeOneItem('Halberd')], bag: [gradeOneItem('Arming Sword'), gradeOneItem('Halberd'), rare('Iron Plate')] };
   const f = () => createMatch(tuning, { format: 'Gauntlet', bestOf: 1, seed: 7, arena: 'gen:greybox:4242', teams: [0, 0, ...Array<number>(MAX_TEAM_SIZE).fill(1)] }).duel.fighters[0]!;
 
-  it('takes a Weapon slot\'s Weapon, wielded or not, only while the other Weapon slot holds one', () => {
+  it('takes a Weapon slot\'s Weapon, wielded or not, the only one too', () => {
     expect(combineRefusal(both, { a: bag(0), b: main }, big, kindOf)).toBeNull();
     expect(combineRefusal(both, { a: second, b: bag(1) }, big, kindOf)).toBeNull();
     expect(combineRefusal(both, { a: main, b: bag(2) }, big, kindOf)).toBeNull();
     const alone: Inventory = { ...both, weapons: [gradeOneItem('Arming Sword')] };
-    expect(combineRefusal(alone, { a: bag(0), b: main }, big, kindOf)).toBe('noSpareWeapon');
-    expect(combineRefusal(alone, { a: main, b: bag(2) }, big, kindOf)).toBe('noSpareWeapon');
+    expect(combineRefusal(alone, { a: bag(0), b: main }, big, kindOf)).toBeNull();
+    expect(combineRefusal(alone, { a: main, b: bag(2) }, big, kindOf)).toBeNull();
+    expect(combineItems(alone, { a: bag(0), b: main }, false, kindOf, sizes).inventory).toMatchObject({ weapons: [rare('Arming Sword')], weapon: 0 });
+    expect(combineItems(alone, { a: bag(0), b: main }, true, kindOf, sizes).inventory).toMatchObject({ weapons: [], weapon: 0 });
   });
 
-  it('never combines the two Weapon slots together', () => {
+  it('combines the two Weapon slots together, the Weapon made wielded; failing leaves none', () => {
     const twins: Inventory = { ...both, weapons: [gradeOneItem('Halberd'), gradeOneItem('Halberd')] };
-    expect(combineRefusal(twins, { a: main, b: second }, big, kindOf)).toBe('bothWeaponSlots');
+    for (const weapon of [0, 1])
+      for (const [c, weapons, at] of [[{ a: main, b: second }, [rare('Halberd')], 0], [{ a: second, b: main }, [null, rare('Halberd')], 1]] as const) {
+        expect(combineRefusal({ ...twins, weapon }, c, big, kindOf)).toBeNull();
+        expect(combineItems({ ...twins, weapon }, c, false, kindOf, sizes).inventory).toMatchObject({ weapons, weapon: at });
+        expect(combineItems({ ...twins, weapon }, c, true, kindOf, sizes).inventory).toMatchObject({ weapons: [], weapon: 0 });
+      }
   });
 
   it('keeps the Weapon wielded when it is made anew, and wields the other one when the wielded one is lost', () => {
@@ -385,7 +396,7 @@ describe('enchanting a Weapon with a Relic', () => {
   });
 
   it('refuses the only equipped Weapon (an equipped Relic is fine), and a Weapon at its cap', () => {
-    expect(why({ a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBe('noSpareWeapon');
+    expect(why({ a: { kind: 'weapon', slot: 0 }, b: bag(1) })).toBeNull();
     expect(why({ a: bag(0), b: { kind: 'relic', slot: 0 } })).toBeNull();
     expect(why({ a: bag(2), b: bag(1) })).toBe('full');
   });
@@ -487,8 +498,8 @@ describe('Relic sockets (docs/plans/item-grades.md, "Weapon Relic sockets", Stag
     expect(lost.inventory.weapons).toEqual([null, gradeOneItem('Arming Sword')]);
     expect(lost.inventory.weapon).toBe(1);
     expect(lost.inventory.relics).toEqual([]);
-    // The only Weapon is never risked.
-    expect(combineRefusal({ ...inv, weapons: [inv.weapons[0]!] }, { a: relic0, b: main }, sizes, kindOf)).toBe('noSpareWeapon');
+    // The only Weapon may be risked too.
+    expect(combineRefusal({ ...inv, weapons: [inv.weapons[0]!] }, { a: relic0, b: main }, sizes, kindOf)).toBeNull();
   });
 
   it('merges two enchanted Weapons: the main\'s Relics first, then the fodder\'s highest Grade first, the rest to the bag, then the floor', () => {

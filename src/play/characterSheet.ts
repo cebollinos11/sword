@@ -4,7 +4,7 @@
  * hover. The sources are listed in `inventoryMods`'s fold order; the totals are the Fighter's own `mods` and max HP, so the sheet never disagrees with
  * the Simulation. Pure and render only (ADR 0001).
  */
-import { enchantsOf, equippedRelics, modsOf, upgradeEffects, upgradeRank, type FighterState, type Inventory, type Item } from '../sim';
+import { enchantsOf, equippedRelics, modsOf, upgradeEffects, upgradeRank, wieldedItem, type FighterState, type Inventory, type Item } from '../sim';
 import { scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, THROWING_DAGGERS, throwableTuning, weaponByName, type Grade, type RelicEffect, type RelicEffects, type TuningData } from '../tuning';
 import { gradedName } from '../render/gradeColours';
@@ -12,7 +12,7 @@ import { relicWords } from './loot';
 import { daggerCapacity } from './runBuilds';
 
 /** What the sheet reads of Tuning Data. */
-export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'dagger' | 'throwables' | 'fighter' | 'kick'>;
+export type SheetTuning = Pick<TuningData, 'relics' | 'dungeon' | 'weapons' | 'upgrades' | 'dagger' | 'throwables' | 'fighter' | 'kick' | 'punch'>;
 
 /** One thing that changes the Fighter's Mods: its name as the sheet says it, and its effects as they fold (scaled by its Grade). */
 export interface ModSource {
@@ -54,14 +54,18 @@ export function modSources(tuning: Pick<TuningData, 'relics' | 'dungeon' | 'weap
   const { grade } = tuning.dungeon.loot;
   const relic = (item: Item): RelicEffects => scaleEffects(tuning.relics.find((r) => r.name === item.name)?.effects ?? {}, effectMultiplier(grade, item.grade));
   const damage = (item: Item): number => damageMultiplier(grade, item.grade);
-  const weapon = inv.weapons[inv.weapon]!;
-  const weaponLabel = labelOf(weapon.name, weapon.grade);
+  const weapon = wieldedItem(inv);
+  const weaponLabel = weapon ? labelOf(weapon.name, weapon.grade) : '';
   const throwable = inv.throwable;
   const sources: ModSource[] = [
     ...equippedRelics(inv).map((item) => ({ label: labelOf(item.name, item.grade), effects: relic(item) })),
-    { label: weaponLabel, of: 'weapon', effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
-    ...enchantsOf(weapon).map((e) => ({ label: `✦ ${labelOf(e.name, e.grade)} (enchantment)`, effects: relic(e) })),
-    { label: weaponLabel, of: 'weapon', part: gradePart(weapon.grade), effects: damage(weapon) === 1 ? {} : { damage: damage(weapon) } },
+    ...(weapon
+      ? [
+          { label: weaponLabel, of: 'weapon' as const, effects: scaleEffects(weaponByName(tuning, weapon.name).loot?.effects ?? {}, effectMultiplier(grade, weapon.grade)) },
+          ...enchantsOf(weapon).map((e) => ({ label: `✦ ${labelOf(e.name, e.grade)} (enchantment)`, effects: relic(e) })),
+          { label: weaponLabel, of: 'weapon' as const, part: gradePart(weapon.grade), effects: damage(weapon) === 1 ? {} : { damage: damage(weapon) } },
+        ]
+      : []),
     ...(throwable && damage(throwable) !== 1 ? [{ label: labelOf(throwable.name, throwable.grade), of: 'throwable' as const, part: gradePart(throwable.grade), effects: { daggerDamage: damage(throwable) } }] : []),
     ...tuning.upgrades.upgrades.flatMap((u, k) => {
       const rank = upgradeRank(inv, k);
@@ -123,9 +127,10 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
   const count = (key: RelicEffect) => sources.filter((s) => s.effects[key] !== undefined).length;
   const none = (key: RelicEffect) => (count(key) === 0 ? ['Nothing you hold changes this'] : []);
 
-  const weapon = inv.weapons[inv.weapon]!;
-  const weaponLabel = labelOf(weapon.name, weapon.grade);
-  const base = weaponByName(tuning, weapon.name).damage;
+  // With no Weapon, a Punch's damage: its fists.
+  const weapon = wieldedItem(inv);
+  const weaponLabel = weapon ? labelOf(weapon.name, weapon.grade) : 'Fists';
+  const base = weapon ? weaponByName(tuning, weapon.name).damage : tuning.punch.damage;
   const damage: StatView = {
     key: 'damage',
     label: 'Damage',
@@ -135,7 +140,7 @@ export function characterSheet(fighter: FighterState | undefined, tuning: SheetT
       ...sourceLines(sources, 'damage', 'weapon'),
       ...combined('damage', count('damage'), mods.damage),
       `${num(base)} ${factor(mods.damage)} = ${num(base * mods.damage)} a Hit`,
-      'Then scaled by blade speed and where it lands',
+      weapon ? 'Then scaled by blade speed and where it lands' : 'Then scaled by where it lands',
     ],
   };
 

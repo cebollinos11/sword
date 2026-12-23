@@ -18,7 +18,7 @@ export const PUNCH_MOTION = 'Punch';
 /** The Motion a Punch with `hand` plays: the left fist's is the mirror image. */
 export const punchMotionName = (hand: Hand): string => mirrorName(PUNCH_MOTION, hand === 'left');
 
-/** Whether a Fighter has no Weapon in hand, so it Punches rather than Attacks. Today that is a Sheathed one. */
+/** Whether a Fighter has no Weapon in hand, so it Punches rather than Attacks. That is a Sheathed one, as one with no Weapon at all (`weaponless`) always is. */
 export const unarmed = (f: Pick<FighterState, 'sheathed'>): boolean => f.sheathed;
 
 /** Phase boundaries of a Punch, as Motion playhead Ticks. */

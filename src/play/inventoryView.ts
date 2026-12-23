@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, spareWeapon, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -310,12 +310,12 @@ export function placeRefusal(
   const item = itemAt(inv, place.from);
   if (!item) return null;
   if (place.to === 'destroy' && kindOf(item.name) === 'key') return COMBINE_WORDS.key.replace('combined', 'destroyed');
-  if (typeof place.to === 'string') return 'Keep one Weapon equipped';
+  if (typeof place.to === 'string') return null;
   const target = place.to;
   if (!fits(target.kind, kindOf(item.name))) return `${KIND_WORDS[kindOf(item.name)]} doesn't fit the ${AREA_WORDS[target.kind]}`;
   const other = itemAt(inv, target);
   if (other && !fits(place.from.kind, kindOf(other.name))) return `Swapping would put ${KIND_WORDS[kindOf(other.name)].toLowerCase()} in the ${AREA_WORDS[place.from.kind]}`;
-  return 'Keep one Weapon equipped';
+  return null;
 }
 
 /**
@@ -330,8 +330,6 @@ export function stageRefusal(fighter: FighterState | undefined, tuning: Pick<Tun
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   if (kindOf(item.name) === 'consumable') return COMBINE_WORDS.consumable;
   if (kindOf(item.name) === 'key') return COMBINE_WORDS.key;
-  if (ref.kind === 'weapon' && other?.kind === 'weapon') return COMBINE_WORDS.bothWeaponSlots;
-  if (!spareWeapon(inv, other ? [ref, other] : [ref])) return COMBINE_WORDS.noSpareWeapon;
   return 'Combine two items of the same name, or put a Weapon beside a Relic';
 }
 
@@ -340,8 +338,6 @@ const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
   slot: 'Put two items of the same name, or a Weapon and a Relic, here',
   different: 'The two items differ in name',
   consumable: "Consumables can't be combined",
-  bothWeaponSlots: 'Combine an equipped Weapon with one from the bag',
-  noSpareWeapon: 'Equip a second Weapon to fall back on first',
   full: 'The Weapon holds all the enchantments it can',
   key: "Keys can't be combined",
 };
@@ -369,15 +365,12 @@ export function combineLock(
 /**
  * Whether the item in `ref` may be put in a Combine slot, beside the item in `other` (null: the other Combine slot is empty): it holds a Weapon, Relic or
  * Throwable, and has the other's name (and not the same slot), at any Grades; or (an enchant, docs/plans/delver.md, "Enchanting Weapons") it is a
- * Weapon or Relic and the other an item of the other of the two kinds. A Weapon slot's item only while another Weapon slot holds a Weapon to fall back on
- * (`spareWeapon`), and never beside the other Weapon slot. Not whether the Fighter may act now: the Combine button says that (`combineLock`).
+ * Weapon or Relic and the other an item of the other of the two kinds. Not whether the Fighter may act now: the Combine button says that (`combineLock`).
  */
 export function canStageCombine(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons' | 'consumables' | 'throwables'>, ref: InventoryRef, other: InventoryRef | null): boolean {
   const inv = fighter?.inventory;
   const item = inv && itemAt(inv, ref);
   if (!inv || !item || itemKind(tuning, item.name) === 'consumable' || itemKind(tuning, item.name) === 'key') return false;
-  if (ref.kind === 'weapon' && other?.kind === 'weapon') return false;
-  if (!spareWeapon(inv, other ? [ref, other] : [ref])) return false;
   const enchanting = ['weapon', 'relic'].includes(itemKind(tuning, item.name));
   if (!other) return true;
   const twin = itemAt(inv, other);
@@ -402,9 +395,9 @@ export interface CombineOutcome {
   readonly to: InventoryRef;
   /**
    * The Weapon the Fighter would be left wielding should it fail, when the Weapon in hand is one of the two (docs/plans/delver.md, "Combining equipped
-   * Weapons"); absent when the Weapon in hand is not at risk.
+   * Weapons"), or null when it would have none left and fight with its fists; absent when the Weapon in hand is not at risk.
    */
-  readonly fallback?: Item;
+  readonly fallback?: Item | null;
   /** A two-Weapon combine: the Relics that would overflow to the bag (`bagged`) and to the floor (`dropped`); each absent when none would. */
   readonly bagged?: readonly Item[];
   readonly dropped?: readonly Item[];
@@ -422,10 +415,9 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   if (!inv || !x || !y) return null;
   const windowMs = combineWindow(inv, combine, tuning);
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
-  // The Weapon in hand at risk: what a failure leaves wielded, the other filled Weapon slot (as `combineItems` falls back).
+  // The Weapon in hand at risk: what a failure leaves wielded.
   const wieldedAtRisk = [combine.a, combine.b].some((r) => r.kind === 'weapon' && r.slot === inv.weapon);
-  const spare = wieldedAtRisk ? inv.weapons.find((w, k) => w !== null && k !== inv.weapon) : undefined;
-  const fallback = spare ? { fallback: spare } : {};
+  const fallback = wieldedAtRisk ? { fallback: wieldedItem(combineItems(inv, combine, true, kindOf, slotSizes(tuning, inv)).inventory) } : {};
   const made = combineItems(inv, combine, false, kindOf, slotSizes(tuning, inv));
   const result = made.result!;
   const parts = enchantParts(inv, combine, kindOf);
@@ -446,7 +438,7 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
 export function combineNote(outcome: CombineOutcome | null): string {
   if (!outcome) return '';
   const lost = outcome.verb === 'Raise' ? 'the Weapon and all its Relics are lost' : 'both are lost';
-  const switched = outcome.fallback ? `: you'd switch to your ${outcome.fallback.name}` : '';
+  const switched = outcome.fallback ? `: you'd switch to your ${outcome.fallback.name}` : outcome.fallback === null ? ": you'd have only your fists" : '';
   const names = (items: readonly Item[]): string => items.map((r) => labelOf(r.name, r.grade)).join(', ');
   return [
     `Strike window ${(outcome.windowMs / 1000).toFixed(2)} s · miss one and ${lost}${switched}`,

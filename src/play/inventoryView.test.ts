@@ -136,16 +136,19 @@ describe('the Combine slot', () => {
     expect(canStageCombine(f, tuning, { kind: 'relic', slot: 0 }, bag(0))).toBe(false);
   });
 
-  it('stages an equipped Weapon only with another Weapon slot filled, never beside the other Weapon slot, and warns of the switch', () => {
+  it('stages an equipped Weapon, the only one too or both together, and warns of the switch or of having only fists', () => {
     const main = { kind: 'weapon', slot: 0 } as const;
     const second = { kind: 'weapon', slot: 1 } as const;
     const alone = fighter({ weapons: commons(W0), bag: commons(W0) });
-    expect(canStageCombine(alone, tuning, main, null)).toBe(false);
-    expect(stageRefusal(alone, tuning, main, null)).toBe('Equip a second Weapon to fall back on first');
-    expect(combineLock(alone, tuning, EXPLORING, { a: bag(0), b: main })).toBe('Equip a second Weapon to fall back on first');
+    expect(canStageCombine(alone, tuning, main, null)).toBe(true);
+    expect(stageRefusal(alone, tuning, main, null)).toBeNull();
+    expect(combineLock(alone, tuning, EXPLORING, { a: bag(0), b: main })).toBeNull();
+    const risky = combineOutcome(alone, tuning, { a: bag(0), b: main });
+    expect(risky).toMatchObject({ to: main, fallback: null });
+    expect(combineNote(risky)).toContain("both are lost: you'd have only your fists");
     const twins = fighter({ weapons: commons(W0, W0), bag: commons(W0) });
-    expect(canStageCombine(twins, tuning, second, main)).toBe(false);
-    expect(combineLock(twins, tuning, EXPLORING, { a: main, b: second })).toBe('Combine an equipped Weapon with one from the bag');
+    expect(canStageCombine(twins, tuning, second, main)).toBe(true);
+    expect(combineLock(twins, tuning, EXPLORING, { a: main, b: second })).toBeNull();
     const f = fighter({ bag: commons(W0, W1) });
     expect(combineLock(f, tuning, EXPLORING, { a: bag(0), b: main })).toBeNull();
     expect(combineOutcome(f, tuning, { a: bag(0), b: main })).toMatchObject({ to: main, fallback: gradeOneItem(W1) });
@@ -261,9 +264,10 @@ describe('canPlace: the slots a dragged item lights up', () => {
     expect(canPlace(f, tuning, EXPLORING, { from: bag0, to: 'destroy' })).toBe(true);
   });
 
-  it('never leaves no Weapon in hand', () => {
+  it('lets the only Weapon go to the bag, the floor or Destroy', () => {
     const one = fighter({ weapons: commons(W0) });
-    expect(canPlace(one, tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to: { kind: 'bag', slot: 3 } })).toBe(false);
+    expect(canPlace(one, tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to: { kind: 'bag', slot: 3 } })).toBe(true);
+    for (const to of ['drop', 'destroy'] as const) expect(canPlace(one, tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to })).toBe(true);
     expect(canPlace(fighter(), tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to: { kind: 'bag', slot: 3 } })).toBe(true);
   });
 
@@ -616,10 +620,10 @@ describe('inventoryView: the Throwable slot (docs/plans/throwables.md, Stage 5)'
 
 describe('refusal messages', () => {
   const bag = (slot: number) => ({ kind: 'bag', slot }) as const;
-  it('says why a Weapon cannot join a Combine slot, and a Consumable', () => {
+  it('says why a Consumable cannot join a Combine slot, and lets the only Weapon', () => {
     const f = fighter({ bag: commons('Whetstone', POTION_NAME) });
     expect(stageRefusal(f, tuning, { kind: 'weapon', slot: 0 }, null)).toBeNull();
-    expect(stageRefusal(fighter({ weapons: commons(W0) }), tuning, { kind: 'weapon', slot: 0 }, null)).toMatch(/second Weapon/);
+    expect(stageRefusal(fighter({ weapons: commons(W0) }), tuning, { kind: 'weapon', slot: 0 }, null)).toBeNull();
     expect(stageRefusal(f, tuning, bag(1), null)).toMatch(/Consumables/);
     expect(stageRefusal(f, tuning, bag(0), null)).toBeNull();
   });
@@ -627,7 +631,7 @@ describe('refusal messages', () => {
     const f = fighter({ bag: commons('Whetstone', POTION_NAME) });
     expect(placeRefusal(f, tuning, EXPLORING, { from: bag(0), to: { kind: 'weapon', slot: 0 } })).toMatch(/doesn't fit/);
     const lone = fighter({ weapons: [gradeOneItem(W0)] });
-    expect(placeRefusal(lone, tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to: 'drop' })).toMatch(/Weapon equipped/);
+    expect(placeRefusal(lone, tuning, EXPLORING, { from: { kind: 'weapon', slot: 0 }, to: 'drop' })).toBeNull();
     expect(placeRefusal(f, tuning, { phase: 'Descending' }, { from: bag(0), to: { kind: 'relic', slot: 0 } })).toMatch(/now/);
     expect(placeRefusal(f, tuning, EXPLORING, { from: bag(0), to: bag(1) })).toBeNull();
   });
