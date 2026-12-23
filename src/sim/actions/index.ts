@@ -16,6 +16,7 @@ import { updateBlock } from './block';
 import { updateFall } from './fall';
 import { feint } from './feint';
 import { updateKick } from './kick';
+import { updatePunch } from './punch';
 import { IDLE_ACTION, IDLE_MOTION, isIdleMotion, LAND_SOFT_MOTION } from './idleAction';
 import { updateKnockdown } from './knockdown';
 import { updateSheathe } from './sheathe';
@@ -50,6 +51,8 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   Block: updateBlock,
   // Committed: its Intent is ignored until the Motion ends.
   Kick: updateKick,
+  // The bare fist's Attack: its Wind-up holds, and Block pulls it back into a Draw.
+  Punch: updatePunch,
   // Committed except for walking (slowly in the Wind-up, not in the Spin) and turning: its Intent is ignored except the held Whirlwind button.
   Whirlwind: updateWhirlwind,
   // Committed except for walking and turning: its Intent is ignored until the Motion ends.
@@ -76,6 +79,7 @@ export { attackSweepLive, attackTimings, attackMotionName, shieldLowering, type 
 export { advanceBlockImpact, applyBlockImpact, applyGuard, blockMotionName, blocksAttack, guardDirection, guardsAgainst, impactDirection, roughlyFaces, shieldRaised, startBlockImpact } from './block';
 export { IDLE_ACTION, IDLE_MOTION, idleMotionFor, isIdleMotion, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION } from './idleAction';
 export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimings } from './kick';
+export { advancePunchSlow, PUNCH_MOTION, punchHand, punchMotionName, punchSlowed, punchSweepLive, punchTimings, unarmed, type PunchTimings } from './punch';
 export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirlwind, whirlwindDirection, lastTick as whirlwindLastTick, whirlwindHoldMotion, whirlwindLowMotion, whirlwindSpinMotion, whirlwindSweepLive, whirlwindTimings, WHIRLWIND_HOLD_MOTIONS, WHIRLWIND_LOW_MOTIONS, WHIRLWIND_SPIN_MOTIONS, type WhirlwindTimings } from './whirlwind';
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, type SheatheKind, type SheatheTimings } from './sheathe';

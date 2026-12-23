@@ -30,6 +30,8 @@ export interface ImpactBurst {
 
 /** A Kick's burst by its outcome: a Knockdown at full strength, a Shove a light tap, one resisted (a Buckler Rim) between. */
 const KICK_STRENGTH = { Knockdown: 1, Resisted: 0.75, Shove: 0.5 } as const;
+/** A Punch bursts as a light Kick does. */
+const PUNCH_STRENGTH = 0.4;
 /** A Kick's ring: it opens from this radius (m) to `KICK_RING_TO` × its strength over `KICK_RING_LIFE` seconds, fading. */
 const KICK_RING_FROM = 0.1;
 const KICK_RING_TO = 0.85;
@@ -103,6 +105,10 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
       // The leg often meets the body shin first, low and short of it: the burst belongs on the body, as high as the foot ends up.
       const point = kicker && victim ? { x: victim.position.x - push.x * KICK_BODY, y: Math.max(e.point.y, kicker.kickLeg.toe.y) + KICK_RISE, z: victim.position.z - push.z * KICK_BODY } : e.point;
       bursts.push({ kind: 'Kick', point, strength: KICK_STRENGTH[e.outcome], push });
+      continue;
+    }
+    if (e.type === 'PunchLanded') {
+      bursts.push({ kind: 'Kick', point: e.point, strength: PUNCH_STRENGTH, push: kickPush(duel, e.attacker, e.defender) });
       continue;
     }
     if (e.type === 'Poise') {

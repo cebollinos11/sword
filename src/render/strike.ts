@@ -51,6 +51,8 @@ const KICK_FLASH = 0.35;
 const SHOVE_FLASH = 0.12;
 const SHOVE_SHUDDER = 0.015;
 const KICK_RINGS = 8;
+/** A Punch's flash: between a Shove's and a Hit's. */
+const PUNCH_FLASH = 0.2;
 /** Ticks the flash holds at its peak before it fades. */
 const FLASH_HOLD = 2;
 /** The flash fades out over the rest of the freeze, but over no fewer Ticks than this (a short freeze). */
@@ -81,6 +83,10 @@ export function strikesOf(tick: number, events: readonly SimEvent[], stop: HitSt
       const broken = e.broken === true;
       if (out.has(e.defender)) continue;
       out.set(e.defender, { tick, freeze: (broken ? stop?.heavy : stop?.block) ?? NO_FREEZE, flash: broken ? HEAVY_FLASH * 0.6 : 0, shudder: broken || e.heavy ? HEAVY_SHUDDER : BLOCK_SHUDDER, x: 0, z: 0 });
+    } else if (e.type === 'PunchLanded') {
+      // The struck Fighter fights on, so this is its whole flinch: a light flash and a shudder along the blow. A blade's on the same Tick wins.
+      if (e.damage <= 0 || out.has(e.defender)) continue;
+      out.set(e.defender, { tick, freeze: KICK_RINGS, flash: PUNCH_FLASH, shudder: HIT_SHUDDER, ...(push?.(e.attacker, e.defender) ?? { x: 0, z: 0 }) });
     } else if (e.type === 'KickLanded') {
       // A blade's blow on the same Tick keeps its own, stronger strike.
       if (e.damage <= 0 || out.has(e.defender)) continue;

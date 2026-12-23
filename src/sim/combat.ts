@@ -21,17 +21,18 @@ import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
-import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
+import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, punchSweepLive, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
 import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
-import { daggerCapacity, fighterTuning, kickPushOf, knockdownTakenOf, modsOf } from './mods';
+import { bareMods } from './inventory';
+import { daggerCapacity, fighterTuning, kickPushOf, knockdownTakenOf, modsOf, type StoredMods } from './mods';
 import { armoured, spendPoise } from './poise';
 import { createRng, nextFloat } from './rng';
 import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
-import type { Airborne, AttackAction, FighterState, StaggerCause, WhirlwindAction } from './state';
+import type { Airborne, AttackAction, FighterState, Hand, StaggerCause, WhirlwindAction } from './state';
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
 import { kindOf, type DaggerSweep } from './dagger';
@@ -86,7 +87,16 @@ export interface WallContact {
   readonly bladeSpeed: number;
 }
 
-export type Contact = BladeContact | KickContact | WallContact;
+/** A Punch's fist reaching an enemy's Hit Zone this Tick (ADR 0036). It ignores Blocks and Weapons. */
+export interface PunchContact {
+  readonly punch: true;
+  readonly attacker: number;
+  readonly defender: number;
+  readonly zone: HitZone;
+  readonly point: Vec3;
+}
+
+export type Contact = BladeContact | KickContact | PunchContact | WallContact;
 
 /**
  * The capsule a Blocking (or Chambering) defender's Weapon presents to the Blade Sweep: all of it, from the pommel or
@@ -199,6 +209,7 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
   next.forEach((attacker, i) => {
     const before = prev[i];
     if (before && inDuel(attacker) && kickSweepLive(before.action, attacker.action)) findKickContacts(before, attacker, i, next, tuning, contacts);
+    if (before && inDuel(attacker) && punchSweepLive(before.action, attacker.action)) findPunchContact(before, attacker, attacker.action.hand, i, next, arena, tuning, contacts);
     if (!before || !inDuel(attacker)) return;
     // A Whirlwind's blade (never Chambered, never stopped by a Wall) is swept like an Attack's, against whoever it has not met in this turn.
     const whirl = whirlwindSweepLive(before.action, attacker.action) ? attacker.action : null;
@@ -283,6 +294,35 @@ function findKickContacts(before: FighterState, kicker: FighterState, i: number,
   if (found) out.push(found.contact);
 }
 
+/**
+ * The first Hit Zone the punching fist's path (last Tick's hand to this Tick's, `punch.fistRadius` thick) reaches on any enemy; it passes
+ * its teammates by. A Punch lands once, so only the earliest contact counts, and never through a Wall between the shoulder and it.
+ */
+function findPunchContact(before: FighterState, puncher: FighterState, hand: Hand, i: number, next: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData, out: Contact[]): void {
+  const joint = hand === 'left' ? 'leftHand' : 'rightHand';
+  const { joints } = fighterPose(puncher, tuning);
+  const from = fighterPose(before, tuning).joints[joint];
+  const to = joints[joint];
+  const { fistRadius } = tuning.punch;
+  const path = boxOf(from, to, from, to);
+  let best: { s: number; depth: number; contact: PunchContact } | null = null;
+  next.forEach((defender, j) => {
+    if (j === i || !inDuel(defender) || defender.team === puncher.team) return;
+    const body = bodyOf(defender, tuning);
+    if (apart(path, body.box, body.maxRadius + fistRadius)) return;
+    for (const z of body.zones) {
+      const radius = z.radius + fistRadius;
+      const { s, distance } = closestSegmentSegment(from, to, z.a, z.b);
+      if (distance > radius) continue;
+      const depth = radius - distance;
+      if (best && (s > best.s || (s === best.s && depth <= best.depth))) continue;
+      best = { s, depth, contact: { punch: true, attacker: i, defender: j, zone: z.zone, point: lerp(from, to, s) } };
+    }
+  });
+  const found = best as { contact: PunchContact } | null;
+  if (found && !wallCrossing(joints[hand === 'left' ? 'leftShoulder' : 'rightShoulder'], found.contact.point, arena)) out.push(found.contact);
+}
+
 /** A thrown Throwable's path this Tick reaching a living Fighter's Hit Zone (ADR 0008): `sweep` indexes `advanceDaggers`' sweeps. */
 export interface DaggerContact {
   readonly sweep: number;
@@ -338,12 +378,12 @@ export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: rea
  * and a killer already at zero HP (or one who is not in the Duel) gets nothing. `out[killer]` heals by its `mods.healOnKill`
  * (never above its max HP) and gets one of its Throwables back (never above its full count, `daggerCapacity`). In a Delve (`delve`)
  * it takes its kind's `delveKills` kills to get one back: each kill short of that counts toward it (`throwKills`), and a kill while the
- * count is full counts for nothing.
+ * count is full counts for nothing. `mods` are the ones the blow was dealt by (the killer's own; a Punch's leave its Weapon's out).
  */
-export function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData, delve: boolean): void {
+export function rewardKill(out: FighterState[], killer: number, hpBefore: number, hpAfter: number, tuning: TuningData, delve: boolean, mods?: StoredMods): void {
   const k = out[killer]!;
   if (hpBefore <= 0 || hpAfter > 0 || k.hp <= 0) return;
-  const m = modsOf(k);
+  const m = mods ?? modsOf(k);
   const hp = Math.min(k.maxHp, k.hp + m.healOnKill);
   const full = k.daggers >= daggerCapacity(tuning, k);
   const need = delve ? throwableTuning(tuning, k.throwable).delveKills : 1;
@@ -461,6 +501,7 @@ export function resolveContacts(
   const out = fighters.slice();
   for (const c of contacts) {
     if ('kick' in c) resolveKick(fighters, out, c, intents[c.defender] ?? IDLE_INTENT, tuning, emit, delve, seed);
+    else if ('punch' in c) resolvePunch(fighters, out, c, tuning, emit, delve);
     else if ('wall' in c) resolveWall(out, c, tuning, emit);
     else resolveContact(fighters, out, c, tuning, emit, tick, delve, seed);
   }
@@ -781,6 +822,25 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
     return;
   }
   out[c.defender] = knockDown({ ...wounded, knockedBy: c.attacker }, tuning);
+}
+
+/**
+ * A Punch connects (ADR 0036): `punch.damage` × the Hit Zone multiplier, by both Fighters' `mods` (the puncher's without what its put-away
+ * Weapon gives: `bareMods`), and nothing else. The defender's Action, whatever it is, plays on: no Stagger, Knockdown, push or Hit-stop.
+ */
+function resolvePunch(before: readonly FighterState[], out: FighterState[], c: PunchContact, tuning: TuningData, emit: Emit, delve: boolean): void {
+  const attacker = before[c.attacker]!;
+  const defender = before[c.defender]!;
+  // A Trade may have Staggered the puncher already; the Punch still landed, but there is no Action left to mark.
+  const puncher = out[c.attacker]!;
+  if (puncher.action.kind === 'Punch') out[c.attacker] = { ...puncher, action: { ...puncher.action, landed: true } };
+  const mods = bareMods(tuning, attacker);
+  const damage = tuning.punch.damage * tuning.hitZones[c.zone].multiplier * mods.damage * modsOf(defender).damageTaken;
+  const hurt = out[c.defender]!;
+  const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
+  out[c.defender] = wounded;
+  rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve, mods);
+  emit({ type: 'PunchLanded', attacker: c.attacker, defender: c.defender, zone: c.zone, point: c.point, damage });
 }
 
 /** How much further apart than touching (m) two bodies may stand and still count as meeting for a Chain Knockdown: body collision leaves them just touching. */

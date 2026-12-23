@@ -432,7 +432,8 @@ export class LocalController implements Controller {
    */
   private wheelIntent(self: WheelView | undefined): Pick<Intent, 'attack' | 'direction'> | null {
     const action = self?.action;
-    const inWindUp = action?.kind === 'Attack' && action.phase === 'Wind-up';
+    const swing = action?.kind === 'Attack' || action?.kind === 'Punch' ? action : undefined;
+    const inWindUp = swing?.phase === 'Wind-up';
     if (this.wheelFiring) {
       const direction = this.wheelFiring;
       if (inWindUp) return { attack: false, direction };
@@ -455,7 +456,7 @@ export class LocalController implements Controller {
       // Someone else's Wind-up (a left click): let it Release, and wait.
       return this.wheelWait(queued, false, false);
     }
-    const following = action?.kind === 'Attack' && (action.phase === 'Release' || action.phase === 'Recovery');
+    const following = swing !== undefined && !inWindUp;
     const idle = action?.kind === 'Idle' || action?.kind === 'Fall';
     return this.wheelWait(queued, following || idle, true);
   }

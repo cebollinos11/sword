@@ -99,7 +99,7 @@ export interface WhirlwindTurnCue extends Placed {
 /**
  * Something wounded a Fighter. `strength` is 0..1, from the damage dealt. `by` is what landed: a blade's
  * cutting Head, a flail's spiked ball or a hammer's head (its Head), wood (a halberd's or hammer's haft behind the Head, or any of a
- * quarterstaff), any other shaft, a Kick, a Throwing Dagger, a Throwing Spear or a Fuma Shuriken.
+ * quarterstaff), any other shaft, a Kick (or a Punch), a Throwing Dagger, a Throwing Spear or a Fuma Shuriken.
  */
 export interface HitCue extends Placed, Voiced {
   readonly sound: 'Hit';
@@ -121,7 +121,7 @@ export interface FeintCue extends Placed {
   readonly fighter: number;
 }
 
-/** A Kick entered Release: the leg snaps out. */
+/** A Kick or a Punch entered Release: the leg or fist snaps out. */
 export interface KickCue extends Placed {
   readonly sound: 'Kick';
   readonly fighter: number;
@@ -573,6 +573,7 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Feint', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'KickPhase':
+      case 'PunchPhase':
         if (e.phase === 'Release') cues.push({ sound: 'Kick', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'KnockdownPhase':
@@ -580,6 +581,9 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
       case 'Death':
         cues.push({ sound: 'Death', fighter: e.fighter, cause: e.cause, at: body(e.fighter) });
+        break;
+      case 'PunchLanded':
+        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         break;
       case 'KickLanded':
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: 'Kick', at: e.point });

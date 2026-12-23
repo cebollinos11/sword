@@ -11,6 +11,7 @@ import hitZonesJson from '../../data/hitZones.json';
 import aiJson from '../../data/ai.json';
 import chamberJson from '../../data/chamber.json';
 import kickJson from '../../data/kick.json';
+import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import daggerJson from '../../data/dagger.json';
 import throwablesJson from '../../data/throwables.json';
@@ -214,6 +215,18 @@ export interface FallTuning {
 export interface ChamberTuning {
   /** Length of the Chamber window, seconds from the first Tick of the incoming Release. */
   readonly windowSeconds: number;
+}
+
+/** The Punch (data/punch.json): the bare fist's blow, thrown with no Weapon in hand. Its timing is its Motion's. */
+export interface PunchTuning {
+  /** Damage of a Punch, before the Hit Zone multiplier. */
+  readonly damage: number;
+  /** Radius (m) of the fist when its path is swept against Hit Zones. */
+  readonly fistRadius: number;
+  /** Seconds over which a Punch slows a running (Sheathed) Fighter to its drawn walk speed, and back up to its run once it may (`restSeconds`). */
+  readonly slowSeconds: number;
+  /** Seconds without Punching before a Fighter that Punched starts back up to its run. */
+  readonly restSeconds: number;
 }
 
 /** The Kick (data/kick.json): what it does on contact and how long a miss costs. Damage in hp, distances in metres, times in Ticks. */
@@ -841,6 +854,7 @@ export interface TuningData {
   readonly hitZones: Readonly<Record<HitZone, HitZoneTuning>>;
   readonly chamber: ChamberTuning;
   readonly kick: KickTuning;
+  readonly punch: PunchTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly dagger: DaggerTuning;
   /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
@@ -1057,6 +1071,16 @@ function wholeTicks(obj: Record<string, unknown>, key: string, where: string): n
   const v = positiveNumber(obj, key, where);
   if (!Number.isInteger(v)) throw new TuningDataError(`${where}.${key} must be a whole number of Ticks, got ${v}`);
   return v;
+}
+
+function parsePunch(raw: unknown): PunchTuning {
+  const p = record(raw, 'punch');
+  return {
+    damage: nonNegativeNumber(p, 'damage', 'punch'),
+    fistRadius: positiveNumber(p, 'fistRadius', 'punch'),
+    slowSeconds: positiveNumber(p, 'slowSeconds', 'punch'),
+    restSeconds: nonNegativeNumber(p, 'restSeconds', 'punch'),
+  };
 }
 
 function parseKick(raw: unknown): KickTuning {
@@ -1576,6 +1600,7 @@ export function parseTuningData(raw: unknown): TuningData {
     hitZones,
     chamber: { windowSeconds: positiveNumber(ch, 'windowSeconds', 'chamber') },
     kick: parseKick(root.kick),
+    punch: parsePunch(root.punch),
     whirlwind: parseWhirlwind(root.whirlwind, Object.keys(weapons)),
     dagger: parseDagger(root.dagger),
     throwables,
@@ -1684,6 +1709,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     hitZones: hitZonesJson,
     chamber: chamberJson,
     kick: kickJson,
+    punch: punchJson,
     whirlwind: whirlwindJson,
     dagger: daggerJson,
     throwables: throwablesJson,

@@ -335,7 +335,7 @@ describe('Dagger sounds', () => {
 
 describe('Sheathe and Draw sounds', () => {
   const step1 = (s: SimState, intent: Partial<Intent> = {}) => step(s, [{ ...IDLE_INTENT, ...intent }], tuning);
-  /** Every cue of a Fighter who Sheathes, waits, then Draws (by pressing Attack). */
+  /** Every cue of a Fighter who Sheathes, waits, then Draws (by pressing Block). */
   const sheatheThenDraw = (weapon: string) => {
     let s = createInitialState(tuning, 1, undefined, [weapon]);
     const cues: SoundCue[] = [];
@@ -347,7 +347,7 @@ describe('Sheathe and Draw sounds', () => {
     };
     run(120, { sheathe: true });
     expect(s.fighters[0]!.sheathed).toBe(true);
-    run(120, { attack: true, direction: 'Overhead' });
+    run(120, { block: true, direction: 'Overhead' });
     expect(s.fighters[0]!.sheathed).toBe(false);
     return cues;
   };
@@ -366,6 +366,12 @@ describe('Sheathe and Draw sounds', () => {
       return c.sound === 'Sheathe' ? c.weight : NaN;
     };
     expect(weight('Halberd')).toBeGreaterThan(weight('Arming Sword'));
+  });
+
+  it('a Punch snaps out like a Kick and lands like one', () => {
+    const at = { x: 0, y: 1, z: 0 };
+    expect(soundCues([{ type: 'PunchPhase', fighter: 0, hand: 'left', phase: 'Wind-up' }, { type: 'PunchPhase', fighter: 0, hand: 'left', phase: 'Release' }])).toMatchObject([{ sound: 'Kick', fighter: 0 }]);
+    expect(soundCues([{ type: 'PunchLanded', attacker: 0, defender: 1, zone: 'torso', point: at, damage: 10 }])).toMatchObject([{ sound: 'Hit', defender: 1, by: 'Kick', at }]);
   });
 
   it('the Sheathed and Drawn events map to their cues', () => {
