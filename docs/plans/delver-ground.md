@@ -33,4 +33,22 @@ Soldiers were kept out of lava by its depth: they drop up to 3 m. On a Floor the
 Without `posts` and `edges` no pick is made, and a Floor is that of version 39.
 
 ## Result
-To be measured on the merged version.
+The audit's sampling again (AI party, Floors 4, 5, 7 and 8, seeds 4242, 101, 777, 31337). The seeds are the same but the Floors are not, so small differences are noise.
+
+| Enemies within 4 m of the party | Audit | Now | Target |
+|---|---|---|---|
+| near lava | 2.4% | 5.4% | |
+| near a drop | 5.9% | 7.1% | |
+| near either | 8% | 12.5% | 33% |
+| within 6 m of the Hall's centre | 52% | 42% | |
+| 0.8 m or more above or below | 0.5% | 0.3% | 10% |
+| near an edge, in Halls with a river | 7.5% | 21% | |
+| near an edge, in Halls with a gallery | 4% | 15.5% | |
+| killed by the room | 0 of 237 | 2 of 205 | 1 in 10 |
+
+**Better, and well short of the targets.** What holds it back:
+- **Height**: Fighters a level apart cannot trade blows, so a fight always ends on one level. Only throwers can use height, and few Warbands have them.
+- **Deaths by the room**: posts keep 2.5 m from lava and a Knockdown slides 1.5 m. The AI party also seldom Kicks a foe on purpose toward an edge.
+- **Few moved Warbands met**: about a third of the posts move, and patrols and chases fight anywhere.
+
+Checked: the AI walk on over 100 Floors. Known: on seed 107, Floor 7 the AI sticks at a 20 cm gap by the lava of the drawn room `fault` (older than this).

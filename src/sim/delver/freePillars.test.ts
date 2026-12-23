@@ -85,11 +85,12 @@ describe('free pillars and cover in the plan', () => {
   });
 
   it('passes the judge with every pillared Hall octagonal, diamond or cover', () => {
+    const squares = CASES.slice(0, 4).map(([seed, floor]) => judgeAttempt(forced('square'), plan(forced('square'), seed, floor)));
     for (const mode of ['octagon', 'diamond', 'cover'] as const)
-      for (const [seed, floor] of CASES.slice(0, 4)) {
+      for (const [k, [seed, floor]] of CASES.slice(0, 4).entries()) {
         const t = forced(mode);
         const p = plan(t, seed, floor);
-        const sq = judgeAttempt(forced('square'), plan(forced('square'), seed, floor));
+        const sq = squares[k]!;
         // Whatever the judge says of the square Floor, it says of this one (a pillar's shape only narrows it).
         expect(judgeAttempt(t, p).reasons.filter((r) => !sq.reasons.includes(r.replace(/cover/g, 'pillar')))).toEqual([]);
       }

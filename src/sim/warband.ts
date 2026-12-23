@@ -479,6 +479,36 @@ function senseDiscs(step: WarbandStep): void {
   }
 }
 
+/**
+ * A chase from its ground: it stands (STAND) until a party Fighter is `hold.distance` from its post by walking or in reach of its anchor (`ax`, `az`, its feet at `ay`) on its level, then
+ * fights (LEASHED) for `leashSeconds` whoever is within `hold.leash` of it, back on its ground (BACK) while no one is. Its time up, the chase is an ordinary one.
+ */
+function keepGround(step: WarbandStep, q: number, ground: DelverHoldTuning, ax: number, az: number, ay: number): void {
+  const { tick, battle, map, rules, leg, chased, seen, near, party, homeOf, fieldAt } = step;
+  const { field, fields } = map;
+  const lv = battle.levels;
+  if (tick >= near[q]!) {
+    [near[q], leg[q]] = [-1, 0];
+    return;
+  }
+  const home = homeOf(q);
+  const to = fieldAt(home.x, home.z, home.y);
+  let best = -1;
+  let bestD = Infinity;
+  party.forEach(({ f }, e) => {
+    const fy = f.y ?? home.y;
+    let d = walkDistance(to.dest, f.x, f.z, groundOf(battle, field, f.x, f.z, fy));
+    if (Math.hypot(f.x - ax, f.z - az) <= rules.closeIn && Math.abs(fy - ay) < lv.height && inSight(fields, ax, az, f.x, f.z, 0, ay, fy)) d = 0;
+    if (d < bestD) [best, bestD] = [e, d];
+  });
+  if (leg[q] === STAND) {
+    if (bestD > ground.distance) return;
+    near[q] = tick + secondsToTicks(ground.leashSeconds);
+  }
+  leg[q] = bestD <= ground.leash ? LEASHED : BACK;
+  if (leg[q] === LEASHED) [chased[q], seen[q]] = [party[best]!.slot, tick];
+}
+
 /** Warband q, due this Tick, thinks (`stepWarbands`' rules): from `members`, its Soldiers by index, it counts the living, regroups, looks out and moves on by its mode. */
 function thinkWarband(step: WarbandStep, q: number, members: readonly number[]): void {
   const { crowd, tick, battle, map, homes, rules, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace } = step;
@@ -603,33 +633,6 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
     return [best, bestD];
   };
 
-  /**
-   * A chase from its ground: it stands (STAND) until a party Fighter is `hold.distance` from its post by walking or in reach of its anchor on its level, then
-   * fights (LEASHED) for `leashSeconds` whoever is within `hold.leash` of it, back on its ground (BACK) while no one is. Its time up, the chase is an ordinary one.
-   */
-  const keepGround = (ground: DelverHoldTuning): void => {
-    if (tick >= near[q]!) {
-      [near[q], leg[q]] = [-1, 0];
-      return;
-    }
-    const home = homeOf(q);
-    const to = fieldAt(home.x, home.z, home.y);
-    let best = -1;
-    let bestD = Infinity;
-    party.forEach(({ f }, e) => {
-      const fy = f.y ?? home.y;
-      let d = walkDistance(to.dest, f.x, f.z, groundOf(battle, field, f.x, f.z, fy));
-      if (Math.hypot(f.x - ax, f.z - az) <= rules.closeIn && Math.abs(fy - ay) < lv.height && inSight(fields, ax, az, f.x, f.z, 0, ay, fy)) d = 0;
-      if (d < bestD) [best, bestD] = [e, d];
-    });
-    if (leg[q] === STAND) {
-      if (bestD > ground.distance) return;
-      near[q] = tick + secondsToTicks(ground.leashSeconds);
-    }
-    leg[q] = bestD <= ground.leash ? LEASHED : BACK;
-    if (leg[q] === LEASHED) [chased[q], seen[q]] = [party[best]!.slot, tick];
-  };
-
   // GUARD and PATROL: a Warband that is not broken and sees the party chases the nearest it sees.
   if (mode[q] === GUARD || mode[q] === PATROL) {
     const hit = broken ? [] : sees();
@@ -692,7 +695,7 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
         }
         if (tick - seen[q]! >= forget || far > rules.leash) giveUp();
       }
-      if (mode[q] === CHASE && hold && near[q]! >= 0) keepGround(hold);
+      if (mode[q] === CHASE && hold && near[q]! >= 0) keepGround(step, q, hold, ax, az, ay);
       if (mode[q] === CHASE && warbandStands({ warbands: { ...w, mode, leg, near } }, q, tick)) {
         // On its ground, in a line facing its quarry; back to it when it is off it.
         const home = homeOf(q);
