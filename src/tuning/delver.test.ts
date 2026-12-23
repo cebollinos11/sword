@@ -87,7 +87,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       'Sellsword: uncommon', 'Bruiser: uncommon', 'Cutthroat: uncommon', 'Acolyte: uncommon', 'Fencer: uncommon', 'Halberdier: uncommon', 'Flagellant: uncommon',
       'Lorekeeper: uncommon', 'Squire: uncommon', 'Revenant: rare', 'Uruk: rare', 'Warden: rare', 'Goblin: common', 'Ork: common', 'Ranger: uncommon', 'Tin Man: rare',
       'Croc: rare', 'Vampiress: rare', 'Goblin Halberdier: common',
-      'Snowman: rare', 'Hamster: rare', 'Dancing Swords: rare', 'Crusader: common',
+      'Snowman: rare', 'Hamster: rare', 'Dancing Swords: rare', 'Crusader: common', 'Pugilist: rare',
     ]);
     // Troop Rarity by role: a template's rank and file common, its leader (its highest-skill row, when it has more than one) uncommon, an
     // elite's leader rare, and a Boss's guard uncommon; tier 3 is a Skilled backbone with at most one rare Expert per band. Each Floor draws 3 common, 3 uncommon and 2 rare Prefabs.
@@ -129,7 +129,10 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Hamster', 'hamster', 'Twin Swords'],
       ['Dancing Swords', 'invisible', 'Twin Swords'],
       ['Crusader', 'templar', 'Sword and Shield'],
+      // Unarmed: the Weapon roster's first, which it does not hold.
+      ['Pugilist', 'brawler', 'Arming Sword'],
     ]);
+    expect(troops.filter((p) => p.unarmed).map((p) => p.name)).toEqual(['Pugilist']);
     // A Variant left unnamed is named for its Prefab and skill, and takes its Prefab's Style and Mods, else the generic soldier's.
     expect(troops[1]!.variants[0]).toEqual({ name: 'Bruiser (Beginner)', hp: 60, difficulty: 'Beginner', size: [1, 1], style: 'Reckless', quirks: ['Dumb'], relics: [], mods: { damage: 0.53 }, damage: tuning.battle.crowd.damage, hitChance: tuning.battle.crowd.hitChance, engageReach: tuning.battle.crowd.engageReach });
     // Each Variant's Size, [height, thick]: the Prefab's, the Bosses' their own; the standard body where none is set.
@@ -167,6 +170,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       ['Hamster', ['Showoff', 'Showoff', 'Showoff']],
       ['Dancing Swords', ['Showoff + Watchful', 'Showoff + Watchful', 'Showoff + Watchful']],
       ['Crusader', ['Defensive + Dumb + NoThrow', 'Defensive + NoThrow', 'Defensive + NoThrow']],
+      ['Pugilist', ['Aggressive + NoThrow', 'Aggressive + NoThrow', 'Aggressive + NoThrow']],
     ]);
     expect(troops[0]!.variants[0]!.mods).toBe(tuning.battle.soldier.mods);
     expect(troops[5]!.variants[2]!.engageReach).toBe(2.2);
@@ -494,7 +498,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     expect(parse(withPrefab(1, {}, 0, { quirks: ['NoDaggers'] })).troops[1]!.variants[0]!.quirks).toEqual(['NoThrow']);
     expect(() => parse(withPrefab(1, {}, 0, { quirks: ['NoThrow', 'NoDaggers'] }))).toThrow(/quirks\[1\] .*a Quirk not already in the list/);
     // A Variant without Quirks has no key: in the bundled data only the roster pass's (Stage 6), the armoured ones', the Bosses' (Juggernaut, Watchful) and the Dancing Swords' (Watchful) have one.
-    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Duelist', 'Flagellant (Beginner)', 'Flagellant (Skilled)', 'Flagellant (Expert)', 'Squire (Skilled)', 'Squire (Expert)', 'Wraith Lord', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Warden', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)', 'Dancing Swords (Beginner)', 'Dancing Swords (Skilled)', 'Dancing Swords (Expert)', 'Crusader (Beginner)', 'Crusader (Skilled)', 'Crusader (Expert)']);
+    expect(parse(raw()).troops.flatMap((p) => p.variants).filter((v) => 'quirks' in v).map((v) => v.name)).toEqual(['Bruiser (Beginner)', 'Duelist', 'Flagellant (Beginner)', 'Flagellant (Skilled)', 'Flagellant (Expert)', 'Squire (Skilled)', 'Squire (Expert)', 'Wraith Lord', 'Uruk (Beginner)', 'Uruk (Skilled)', 'Uruk (Expert)', 'Warden', 'Goblin (Beginner)', 'Goblin (Skilled)', 'Goblin (Expert)', 'Ork (Beginner)', 'Ork (Skilled)', 'Ork (Expert)', 'Tin Man (Beginner)', 'Tin Man (Skilled)', 'Tin Man (Expert)', 'Goblin Halberdier (Beginner)', 'Goblin Halberdier (Skilled)', 'Goblin Halberdier (Expert)', 'Dancing Swords (Beginner)', 'Dancing Swords (Skilled)', 'Dancing Swords (Expert)', 'Crusader (Beginner)', 'Crusader (Skilled)', 'Crusader (Expert)', 'Pugilist (Beginner)', 'Pugilist (Skilled)', 'Pugilist (Expert)']);
   });
 
   it('takes its own parsed form back in', () => {
@@ -624,6 +628,19 @@ describe('Delver Tuning Data (data/delver.json)', () => {
     const d = raw();
     d.troops = (d.troops as Record<string, unknown>[]).map((p) => ({ ...p, minTier: 1, maxTier: 2 }));
     expect(() => parse(d)).toThrow(/a maxTier of 3 or more \(for tier 3\)/);
+  });
+
+  it('an unarmed Prefab names no Weapon, and its look is its Body with none', () => {
+    const { weapon: _weapon, ...first } = (raw().troops as Raw[])[0]!;
+    const withFirst = (p: Raw): Raw => ({ ...raw(), troops: [p, ...(raw().troops as Raw[]).slice(1)] });
+    const parsed = parse(withFirst({ ...first, unarmed: true }));
+    expect(parsed.troops[0]).toMatchObject({ body: first.body, unarmed: true });
+    // What it parses to parses to the same.
+    expect(parse(parsed as unknown as Raw).troops[0]).toEqual(parsed.troops[0]);
+    expect(() => parse(withFirst({ ...first, unarmed: false }))).toThrow(/unarmed/);
+    expect(() => parse(withFirst({ ...first, unarmed: true, weapon: 'Halberd' }))).toThrow(/absent \(the Prefab is unarmed\)/);
+    // The Pugilist is a brawler with no Weapon: the Bruiser's Body beside its Sledge Hammer is another look, a second bare one is not.
+    expect(() => parse(withFirst({ ...first, body: 'brawler', unarmed: true }))).toThrow(/no Weapon/);
   });
 
   it('reads a Prefab\'s rarity (absent: common), and refuses one not a Troop Rarity', () => {

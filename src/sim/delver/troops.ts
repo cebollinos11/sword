@@ -66,6 +66,7 @@ function build(delver: DelverTuning): FloorTroops {
       weight: 1,
       bodies: [p.body],
       weapon: p.weapon,
+      ...(p.unarmed ? { unarmed: true as const } : {}),
       difficulty: v.difficulty,
       size: { height: v.size[0], thick: v.size[1] },
       style: v.style,
@@ -212,6 +213,8 @@ export interface ResolvedTroop {
   /** Its Prefab's Body (render-only) and Weapon. */
   readonly body: string;
   readonly weapon: string;
+  /** It has no Weapon (its Prefab's `unarmed`): `weapon` only names the Motions it plays. */
+  readonly unarmed: boolean;
   /** Its Variant's AI difficulty, Style and Quirks (`ai.quirks` names; [] for none). */
   readonly difficulty: string;
   readonly style: string;
@@ -261,6 +264,7 @@ export function resolveTroop(tuning: Pick<TuningData, 'delver' | 'relics' | 'ai'
     tier,
     body: troop.bodies[0]!,
     weapon: troop.weapon,
+    unarmed: troop.unarmed === true,
     difficulty: troop.difficulty,
     style: troop.style ?? p.variants[variant]!.style,
     quirks: troop.quirks ?? [],

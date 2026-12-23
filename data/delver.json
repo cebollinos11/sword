@@ -144,6 +144,11 @@
       { "difficulty": "Beginner", "hp": 50, "quirks": ["Dumb", "NoThrow"] },
       { "difficulty": "Skilled", "hp": 65 },
       { "difficulty": "Expert", "hp": 80, "relics": ["Buckler Rim"] }
+    ] },
+    { "name": "Pugilist", "body": "brawler", "unarmed": true, "rarity": "rare", "style": "Aggressive", "quirks": ["NoThrow"], "mods": { "damage": 0.6 }, "variants": [
+      { "difficulty": "Beginner", "hp": 55 },
+      { "difficulty": "Skilled", "hp": 70 },
+      { "difficulty": "Expert", "hp": 85 }
     ] }
   ],
   "warbands": [

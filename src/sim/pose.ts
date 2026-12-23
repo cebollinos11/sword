@@ -1,5 +1,5 @@
 import { defaultWeaponName, hasShield, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
-import { applyBlockImpact, applyGuard, isDual, offHandFree, whirlwindLastTick, whirlwindLowMotion } from './actions';
+import { applyBlockImpact, applyGuard, isDual, offHandFree, SHEATHED_IDLE_MOTION, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
 import { carryShare, lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
 import { kickLegOf, NO_GAIT, solveSkeleton, type HipShift, type Placement, type SkeletonPose } from './skeleton';
@@ -96,6 +96,9 @@ export function withPose(f: FighterState, tuning: TuningData): FighterState {
   solvedPoses.set(posed, { tuning, pose });
   return posed;
 }
+
+/** `f` with no Weapon at all (`FighterState.noWeapon`): Sheathed for good, so it Punches, its hands empty from its first pose. */
+export const disarmed = (f: FighterState, tuning: TuningData): FighterState => withPose({ ...f, sheathed: true, noWeapon: true, motion: { name: SHEATHED_IDLE_MOTION, tick: 0 } }, tuning);
 
 /**
  * Each Fighter's solved Skeleton, by the very state object it was solved from (and the Tuning Data it was solved with).

@@ -157,6 +157,8 @@
  *    Sheathed, Sheathing or Drawing cannot Block (`defenceless`): rolled once at
  *    `punish`, it skips spacing and Feints and closes in to swing. A Punch it does
  *    not swing into it steps back from (`PUNCH_WATCH`), as no Block stops one.
+ *  - With no Weapon at all (`weaponless`: an unarmed Delver Troop, or a Player it took over that lost its Weapons), it fights with its
+ *    fists, in close (`ai/unarmed.ts`).
  *  - In a Battle, as a promoted Soldier (`FighterState.soldier.role`): holding an Attack Slot it chases without giving
  *    up (never Disengages); Waiting (no Attack Slot) it fights only promoted allies, never a Player, and with none on it
  *    walks to its spot on the waiting ring (`waitAtRing`) and stands there facing the Player.
@@ -178,7 +180,7 @@
  * Observation of every Fighter (`observation`), and how near each ally's nearest enemy is (`nearestOf`). Only shortcuts:
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
-import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2 } from '../sim';
+import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
 import type { Controller } from './controller';
@@ -196,6 +198,7 @@ import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jum
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
+import { boxing, fleeWhirlwind, pressFists, slip } from './ai/unarmed';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
@@ -207,8 +210,8 @@ const KICK_WATCH = 0.25;
 /** It steps back from a Punch thrown from within this far (m). */
 const PUNCH_WATCH = 1.6;
 
-/** An AI fights with its Weapon: any Attack it presses while Sheathed (a plan of a Fighter it took over) is a Draw, never a Punch. */
-const drawFirst = (self: FighterState, intent: Intent): Intent => (self.sheathed && intent.attack ? { ...intent, attack: false, sheathe: true } : intent);
+/** An AI with a Weapon fights with it: any Attack it presses while Sheathed (a plan of a Fighter it took over) is a Draw, never a Punch. */
+const drawFirst = (self: FighterState, intent: Intent): Intent => (self.sheathed && intent.attack && !weaponless(self) ? { ...intent, attack: false, sheathe: true } : intent);
 
 /** A jumping Attack at an enemy on its level is launched from at least this far (m) beyond its reach. */
 const JUMP_FROM = 0.2;
@@ -405,7 +408,8 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   if (threat && isThreat(threat.o.action) && threat.o.attackStart !== null) {
     const feint = ctx.memory.feintPlan;
     ctx.memory.feintPlan = null;
-    const defended = defend(ctx, state, self, threat.i, threat.o, threat.flat, aimAt(threat.o, threat.flat), team);
+    const facing = aimAt(threat.o, threat.flat);
+    const defended = weaponless(self) ? slip(ctx, m, threat, () => (self.action.kind === 'Punch' ? pressFists(ctx, m) : self.action.kind === 'Idle' && m.level ? fromIdleUnarmed(ctx, m) : facing)) : defend(ctx, state, self, threat.i, threat.o, threat.flat, facing, team);
     if (defended) return defended;
     // Not defending it (`defendRate`): it keeps its None plan for this Attack, and its own plans.
     ctx.memory.feintPlan = feint;
@@ -419,7 +423,7 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   }
 
   // An enemy Whirlwind (a hold or a Spin) it reads: hit it before it arms, interrupt the Spin, Block it, or step out of its way.
-  const answer = answerWhirlwind(ctx, state, self, m.seen, enemies, aimAt, team);
+  const answer = weaponless(self) ? fleeWhirlwind(ctx, state, self, enemies) : answerWhirlwind(ctx, state, self, m.seen, enemies, aimAt, team);
   if (answer) return answer;
 
   // A Kick coming that it braces for (`kickBrace`): it stops moving in time, from anywhere in the Kick's reach.
@@ -462,6 +466,8 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
   if (feint) return feint;
 
   switch (self.action.kind) {
+    case 'Punch':
+      return pressFists(ctx, m);
     case 'Attack':
       return cartwheelPull(ctx, state, self, target, base, m.mates) ?? pressOn(ctx, state, self, target, dist, toward, base, m.team);
     case 'Cartwheel':
@@ -493,6 +499,8 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const there = getThere(ctx, m);
   if (there) return there;
 
+  if (weaponless(self)) return fromIdleUnarmed(ctx, m);
+
   // A Chain it held through Recovery: the next Attack starts now.
   const chained = ctx.memory.attackPlan;
   if (chained?.chain && chained.chainHeld) return startAttack(ctx, state.tick, self, target, dist, base, { direction: chained.chain });
@@ -521,11 +529,22 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   return guardUp(ctx, self, target, dist, isOpening(target.action) || defenceless(target), stand) ?? stand;
 }
 
+/** Idle with no Weapon at all, its target on its level: a Kick, a throw, closing in from far off, or its fists (`boxing`). */
+function fromIdleUnarmed(ctx: AiContext, m: Moment): Intent {
+  const { state, self, target, dist, base, toward } = m;
+  if (kicks(ctx, state, target, dist, toward, m.mates)) return { ...base, kick: true };
+  if (toss(ctx, state, self, target, dist, toward, m.enemies, m.mates)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
+  const { myReach, theirReach, turn } = oddsOf(ctx, m);
+  if (dist > Math.max(myReach, theirReach) + SWING_IN + 1.5) return { ...base, ...approach(ctx, state, self, target) };
+  return boxing(ctx, m, turn);
+}
+
 /** Its target elsewhere (in the air, on another level, or a Jump on the way): meet its Landing, hold, leap down at it, or find the way there. */
 function getThere(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, target, targetIndex, dist, level, base, toward } = m;
   // An enemy in the air coming down on its level: meet the Landing.
-  const meet = meetLanding(ctx, state, self, target, targetIndex, m.seen.tick, base);
+  const fists = weaponless(self);
+  const meet = fists ? null : meetLanding(ctx, state, self, target, targetIndex, m.seen.tick, base);
   if (meet) return meet;
 
   // Disengaging from an enemy on another level (it got away up there, or the enemy did): hold its ground.
@@ -533,7 +552,7 @@ function getThere(ctx: AiContext, m: Moment): Intent | null {
 
   // An enemy on lower ground in reach of a jumping Attack: leap down at it.
   const below = target.y < self.y - LEVEL && (target.action.kind === 'Idle' || target.action.kind === 'Block');
-  if (below && !ctx.memory.jumpRun && dist <= swingReach(ctx, self) + leapRange(ctx) && chance(ctx, ctx.skill.jumpAttackRate)) {
+  if (below && !fists && !ctx.memory.jumpRun && dist <= swingReach(ctx, self) + leapRange(ctx) && chance(ctx, ctx.skill.jumpAttackRate)) {
     const leap = leapAttack(ctx, state, self, target, dist, toward, base);
     if (leap) return leap;
   }

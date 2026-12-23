@@ -39,6 +39,8 @@ export interface Sighting {
   readonly airStart: number | null;
   /** Its Weapon is in its slot (on its hip or back, for anyone to see). */
   readonly sheathed: boolean;
+  /** It has no Weapon at all (`weaponless`): its hands and its slots are empty for anyone to see. Absent when it has one. */
+  readonly noWeapon?: true;
   /** The Throwable it carries (anyone can see a Spear or a Fuma on it), when it is not the Throwing Daggers. */
   readonly throwable?: string;
 }

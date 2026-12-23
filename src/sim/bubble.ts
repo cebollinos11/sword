@@ -57,6 +57,7 @@ import { groundBelow } from './ground';
 import type { Intent } from './intent';
 import { troopMods } from './delver/troops';
 import { daggerCapacity, isNoMods, storedMods, withThrowable, type StoredMods } from './mods';
+import { disarmed } from './pose';
 import type { FighterState, SimState, SoldierRole } from './state';
 import { standingFighter } from './step';
 import { alertWarband, soldierUnaware, warbandUnaware } from './warband';
@@ -265,11 +266,14 @@ function troopModsOf(tuning: TuningData): readonly { readonly mods?: StoredMods 
 }
 
 /**
- * `f`, a Soldier of `troop` made a Fighter, carrying its Troop's Throwable with a full count of it (docs/plans/throwables.md, Stage 5), before
- * its Troop's Mods: a promoted Soldier is then filled to its count with them (`fullyArmed`), so a Bandolier among its Relics adds one.
- * `f` itself for a Troop of the Throwing Daggers.
+ * `f`, a Soldier of `troop` made a Fighter: with no Weapon if its Troop is `unarmed` (`disarmed`), and carrying its Troop's Throwable with a
+ * full count of it (docs/plans/throwables.md, Stage 5), before its Troop's Mods: a promoted Soldier is then filled to its count with them
+ * (`fullyArmed`), so a Bandolier among its Relics adds one. `f` itself for an armed Troop of the Throwing Daggers.
  */
-const troopThrowable = (f: FighterState, troop: Pick<TroopTuning, 'throwable'>, tuning: TuningData): FighterState => (troop.throwable ? withThrowable(f, troop.throwable, tuning) : f);
+const asTroop = (f: FighterState, troop: Pick<TroopTuning, 'throwable' | 'unarmed'>, tuning: TuningData): FighterState => {
+  const bare = troop.unarmed ? disarmed(f, tuning) : f;
+  return troop.throwable ? withThrowable(bare, troop.throwable, tuning) : bare;
+};
 
 /** `f`, with its Mods, holding its full count of Throwables (`daggerCapacity`: a Bandolier among its Relics included), as a promoted Soldier starts. */
 const fullyArmed = (f: FighterState, tuning: TuningData): FighterState => ({ ...f, daggers: daggerCapacity(tuning, f) });
@@ -283,7 +287,7 @@ export function promotedFighter(tuning: TuningData, arena: string, crowd: CrowdS
   const field = battlefieldOf(tuning.battle, arena)!;
   const at = { x: crowd.x[s]!, z: crowd.z[s]! };
   const troop = troopOf(tuning.battle, crowd, s);
-  const f = troopThrowable(standingFighter(tuning, arenaOf(tuning, arena), { position: at, y: soldierHeight(field, crowd.surface[s]!, at.x, at.z), facing: crowd.heading[s]! }, troop.weapon, crowd.team[s]!, size === undefined ? soldierSize(crowd, s) : (size ?? undefined)), troop, tuning);
+  const f = asTroop(standingFighter(tuning, arenaOf(tuning, arena), { position: at, y: soldierHeight(field, crowd.surface[s]!, at.x, at.z), facing: crowd.heading[s]! }, troop.weapon, crowd.team[s]!, size === undefined ? soldierSize(crowd, s) : (size ?? undefined)), troop, tuning);
   const mods = troopModsOf(tuning);
   return fullyArmed({ ...f, hp: crowd.hp[s]!, maxHp: crowd.maxHp?.[s] ?? troopOf(tuning.battle, crowd, s).hp, ...(mods[crowd.troop[s] ?? 0] ?? mods[0]!) }, tuning);
 }
@@ -427,7 +431,7 @@ function bubbleStep(duel: SimState, before: CrowdState, players: number, lone: n
     const at = { x: c.x[s]!, z: c.z[s]! };
     const geometry = arenaOf(tuning, duel.arena);
     const troop = troopOf(tuning.battle, c, s);
-    const f = troopThrowable(standingFighter(tuning, geometry, { position: at, y: soldierHeight(field, c.surface[s]!, at.x, at.z), facing: c.heading[s]! }, troop.weapon, c.team[s]!, size === undefined ? soldierSize(c, s) : (size ?? undefined)), troop, tuning);
+    const f = asTroop(standingFighter(tuning, geometry, { position: at, y: soldierHeight(field, c.surface[s]!, at.x, at.z), facing: c.heading[s]! }, troop.weapon, c.team[s]!, size === undefined ? soldierSize(c, s) : (size ?? undefined)), troop, tuning);
     return { ...f, hp: c.hp[s]!, maxHp: c.maxHp?.[s] ?? troopOf(tuning.battle, c, s).hp };
   };
   /** Fighter `f` (a promoted ally a Player takes over) re-made at guard where it stands, with its HP, in a body of `size`. */

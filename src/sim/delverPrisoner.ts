@@ -17,6 +17,7 @@ import type { MatchConfig } from './match';
 import { setMods, storedMods, withThrowable } from './mods';
 import { presentPlayers } from './party';
 import { pickItemAt, type Pickup } from './pickups';
+import { disarmed } from './pose';
 import { runPick } from './runPick';
 import type { Placement } from './skeleton';
 import type { FighterState } from './state';
@@ -61,13 +62,14 @@ export function prisonerTroop(tuning: Pick<TuningData, 'delver'>, seed: number, 
 }
 
 /**
- * The Companion's Fighter of Troop `troop` (`prisonerTroop`'s index), standing at `at` on Team 0: its Troop's Weapon, its Troop's Mods (`troopMods`:
+ * The Companion's Fighter of Troop `troop` (`prisonerTroop`'s index), standing at `at` on Team 0: its Troop's Weapon (none for an `unarmed` one), its Troop's Mods (`troopMods`:
  * the Variant's, its Relics' and its Quirks' `body` parts) but for max HP, its Troop's Throwable, COMPANION_HP max HP, `hp` HP (default full, at most the max) and its Troop's
  * Size (`troopSize`). `tuning` is the Floor's (`arenaTuning`). Pure.
  */
 export function companionFighter(tuning: TuningData, arena: string, troop: number, at: Placement, hp = COMPANION_HP): FighterState {
   const t = floorTroops(tuning.delver).troops[troop]!;
-  const made = standingFighter(tuning, arenaOf(tuning, arena), at, t.weapon, 0, troopSize(t));
+  const stood = standingFighter(tuning, arenaOf(tuning, arena), at, t.weapon, 0, troopSize(t));
+  const made = t.unarmed ? disarmed(stood, tuning) : stood;
   // Its Troop's Throwable, if not the Throwing Daggers (docs/plans/throwables.md, Stage 5).
   const fresh = t.throwable ? withThrowable(made, t.throwable, tuning) : made;
   const armed = setMods({ ...fresh, hp: COMPANION_HP }, storedMods({ ...troopMods(tuning, t), maxHp: 0 }), COMPANION_HP);
