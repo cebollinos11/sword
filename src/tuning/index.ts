@@ -11,6 +11,7 @@ import hitZonesJson from '../../data/hitZones.json';
 import aiJson from '../../data/ai.json';
 import chamberJson from '../../data/chamber.json';
 import kickJson from '../../data/kick.json';
+import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import daggerJson from '../../data/dagger.json';
 import throwablesJson from '../../data/throwables.json';
@@ -216,6 +217,18 @@ export interface ChamberTuning {
   readonly windowSeconds: number;
 }
 
+/** The Punch (data/punch.json): the bare fist's blow, thrown with no Weapon in hand. Its timing is its Motion's. */
+export interface PunchTuning {
+  /** Damage of a Punch, before the Hit Zone multiplier. */
+  readonly damage: number;
+  /** Radius (m) of the fist when its path is swept against Hit Zones. */
+  readonly fistRadius: number;
+  /** Seconds over which a Punch slows a running (Sheathed) Fighter to its drawn walk speed, and back up to its run once it may (`restSeconds`). */
+  readonly slowSeconds: number;
+  /** Seconds without Punching before a Fighter that Punched starts back up to its run. */
+  readonly restSeconds: number;
+}
+
 /** The Kick (data/kick.json): what it does on contact and how long a miss costs. Damage in hp, distances in metres, times in Ticks. */
 export interface KickTuning {
   /** Damage of a Knockdown (the defender gave movement input on the contact Tick). */
@@ -248,6 +261,10 @@ export interface KickTuning {
   readonly lungeDistance: number;
   /** Ticks that step forward (`lungeDistance`) takes, easing to a stop. */
   readonly lungeTicks: number;
+  /** Aim assist: a kicking Fighter turns onto the nearest enemy within this many degrees either side of its aim (0: none, it follows its aim alone). */
+  readonly assistAngle: number;
+  /** ...and no further away than this (m, pelvis to pelvis along the ground). */
+  readonly assistRange: number;
 }
 
 /**
@@ -713,6 +730,12 @@ export interface AiDifficulty {
    */
   readonly keepInView?: number;
   /**
+   * 0..1: the chance, rolled once per enemy Kick aimed at it in the Kick's reach, that it braces: it stops moving before the leg arrives, so
+   * the Kick only Shoves it, however slow its Reaction Time. A miss (or 0) = it stands still only for one it sees within `ai.kickRange`, as
+   * late as its Reaction Time makes it. No use to a shield-bearer, which any Kick knocks down.
+   */
+  readonly kickBrace?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -721,7 +744,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -831,6 +854,7 @@ export interface TuningData {
   readonly hitZones: Readonly<Record<HitZone, HitZoneTuning>>;
   readonly chamber: ChamberTuning;
   readonly kick: KickTuning;
+  readonly punch: PunchTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly dagger: DaggerTuning;
   /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
@@ -1049,6 +1073,16 @@ function wholeTicks(obj: Record<string, unknown>, key: string, where: string): n
   return v;
 }
 
+function parsePunch(raw: unknown): PunchTuning {
+  const p = record(raw, 'punch');
+  return {
+    damage: nonNegativeNumber(p, 'damage', 'punch'),
+    fistRadius: positiveNumber(p, 'fistRadius', 'punch'),
+    slowSeconds: positiveNumber(p, 'slowSeconds', 'punch'),
+    restSeconds: nonNegativeNumber(p, 'restSeconds', 'punch'),
+  };
+}
+
 function parseKick(raw: unknown): KickTuning {
   const k = record(raw, 'kick');
   return {
@@ -1067,6 +1101,8 @@ function parseKick(raw: unknown): KickTuning {
     carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
     lungeDistance: nonNegativeNumber(k, 'lungeDistance', 'kick'),
     lungeTicks: wholeTicks(k, 'lungeTicks', 'kick'),
+    assistAngle: nonNegativeNumber(k, 'assistAngle', 'kick'),
+    assistRange: nonNegativeNumber(k, 'assistRange', 'kick'),
   };
 }
 
@@ -1564,6 +1600,7 @@ export function parseTuningData(raw: unknown): TuningData {
     hitZones,
     chamber: { windowSeconds: positiveNumber(ch, 'windowSeconds', 'chamber') },
     kick: parseKick(root.kick),
+    punch: parsePunch(root.punch),
     whirlwind: parseWhirlwind(root.whirlwind, Object.keys(weapons)),
     dagger: parseDagger(root.dagger),
     throwables,
@@ -1672,6 +1709,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     hitZones: hitZonesJson,
     chamber: chamberJson,
     kick: kickJson,
+    punch: punchJson,
     whirlwind: whirlwindJson,
     dagger: daggerJson,
     throwables: throwablesJson,

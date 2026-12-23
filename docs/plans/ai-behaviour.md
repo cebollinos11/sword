@@ -259,6 +259,24 @@ Rolled, it steps out of it (`unpinch`): of 16 ways round that are `safe`, the on
 
 An Expert against two Skilled AIs that fight it (1800 Ticks, 12 seeds, the Ticks both stand within 4 m of it) has one of them out of its sight 50% of the time without it and 24% with it (two Experts: 52% and 27%), and starts as many Attacks (about 150 without it, 170 with it) and lands about as many Hits. It draws nothing beyond that one roll. Tests: `aiKeepInView.test.ts`.
 
+## Mistake rates of Skilled and Expert (2026-12-22)
+
+Delver players found fencing too slow and too hard on the last Floors, against enemies that Block and reply too well. So `mistakeRate` went from 0.18 to 0.35 for Skilled and from 0.04 to 0.12 for Expert (the user's numbers). Beginner keeps 0.4. Skilled and Expert no longer share this number with Normal and Hard (0.18 and 0.04), which are unchanged. It holds wherever the tiers play, Duels too, not only on a Floor.
+
+## Bracing for a Kick (`kickBrace` knob, 2026-12-23)
+
+Once Kicks reached further and followed their target (docs/plans/kick-mechanic.md), enemies were knocked down too easily. Two reasons: the AI saw a Kick coming only within `ai.kickRange` (1 m), when one walked in with reaches 2.45 m; and a Beginner's Reaction Time (24 Ticks) is about as long as a Kick takes to land (19 to 31 Ticks).
+
+`kickBrace` (0..1; Beginner 0.4, Skilled 0.6, Expert 0.8; 0 on Easy, Normal and Hard, so the golden test holds) is rolled once per Kick aimed at it within `KICK_REACH` (2.5 m) that it can see. Rolled, it stops moving once the Kick is `KICK_READ_TICKS` (12, or its Reaction Time if sooner) old, so it is only Shoved (`bracesForKick`; memory `kickBrace`). On a miss it does as before. `defendRate` 0 (Dumb) never braces, nor does a shield-bearer, which any Kick knocks down. Tests: `aiKickBrace.test.ts`.
+
+A kicker that walks in and Kicks an AI with a sword from 1.1, 1.5 or 2 m (12 seeds each) knocks it down with this share of its Kicks:
+
+| | before | with `kickBrace` |
+|---|---|---|
+| Beginner | 88 to 93% | 55 to 66% |
+| Skilled | 26 to 53% | 15 to 20% |
+| Expert | 22 to 45% | 6 to 9% |
+
 ## Verification (each Stage)
 - Run `npm run typecheck` and `npm test` (vitest), including the golden test proving Easy/Normal/Hard unchanged.
 - Run the new behaviour tests in `src/controllers/ai.test.ts` (and `floorAi.test.ts` and the lineup and lobby tests where touched).

@@ -90,8 +90,14 @@ export function oppositeDirection(direction: Direction): Direction {
  */
 export const WHEEL_QUEUE_SECONDS = 0.5;
 
-/** What the Local Controller needs to see of its own Fighter to start a queued Wheel Attack at the right Tick. */
-export type WheelView = Pick<FighterState, 'action'> & Partial<Pick<FighterState, 'weapon'>>;
+/**
+ * How long (seconds) a Kick press that cannot start yet (its Fighter still in a swing's Recovery, a Block, a Stagger...) keeps being asked
+ * for before it is dropped. Hit-stop does not count.
+ */
+export const KICK_QUEUE_SECONDS = 0.25;
+
+/** What the Local Controller needs to see of its own Fighter to start a queued Wheel Attack or Kick at the right Tick. */
+export type WheelView = Pick<FighterState, 'action'> & Partial<Pick<FighterState, 'weapon' | 'hitStop'>>;
 
 const MOVE_KEYS: Readonly<Record<string, 'forward' | 'back' | 'left' | 'right'>> = {
   KeyW: 'forward',
@@ -193,6 +199,10 @@ export class LocalController implements Controller {
   private wheelFiring: Direction | null = null;
   /** The last sample held attack for the queued Wheel Attack from outside a Wind-up: a Wind-up now is that Attack starting. */
   private wheelPressed = false;
+  /** Ticks a pressed Kick that has not started yet is still asked for (`KICK_QUEUE_SECONDS`). */
+  private kickTicksLeft = 0;
+  /** Whether the last sample saw its Fighter in a Kick: one seen now and not then is the queued press starting. */
+  private wasKicking = false;
 
   /** The camera yaw (radians, 0 looks along +z, same convention as Fighter facing). */
   get yaw(): number {
@@ -253,6 +263,8 @@ export class LocalController implements Controller {
     if (this.held[button]) return;
     // Left mouse takes over from any Wheel Attack.
     if (button === 'attack') this.wheelQueued = this.wheelFiring = null;
+    // The latest press wins: a Kick still waiting gives way to another Action.
+    if (button === 'attack' || button === 'block' || button === 'throw' || button === 'whirlwind' || button === 'sheathe') this.kickTicksLeft = 0;
     this.held[button] = true;
     this.pressed[button] = true;
     // A Whirlwind coils to the last horizontal gesture's side, unless attack or block is held (their Direction stays); it leaves the gesture travel alone.
@@ -363,16 +375,18 @@ export class LocalController implements Controller {
     this.wieldAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.wheelQueued = this.wheelFiring = null;
     this.wheelPressed = false;
+    this.kickTicksLeft = 0;
   }
 
   /**
    * The Intent for the coming Tick. Call exactly once per Tick, with the local Fighter as it is now (before this
    * Intent is stepped), so a queued Wheel Attack starts at the right Tick; without it a Wheel Attack is a one-Tick
-   * press, which starts an Attack only from Idle.
+   * press, which starts an Attack only from Idle, and so is a Kick (`kickIntent`).
    */
   sample(self?: WheelView): Intent {
     this.weaponSeen = self?.weapon;
-    const intent = this.sampleButtons();
+    const buttons = this.sampleButtons();
+    const intent = this.kickIntent(buttons.kick === true, self) ? { ...buttons, kick: true } : buttons;
     const wheel = this.wheelIntent(self);
     const aimed = this.aimed(intent, self);
     return wheel ? { ...aimed, ...wheel } : aimed;
@@ -394,6 +408,23 @@ export class LocalController implements Controller {
   }
 
   /**
+   * Whether to ask for a Kick this Tick: on the Tick it is `pressed`, then on until its Fighter is seen starting it or `KICK_QUEUE_SECONDS`
+   * are over, so a press made a moment before the Fighter is free still Kicks. Asking is harmless meanwhile: a Kick only starts from Idle.
+   */
+  private kickIntent(pressed: boolean, self: WheelView | undefined): boolean {
+    const kicking = self?.action.kind === 'Kick';
+    if (!self || (kicking && !this.wasKicking)) this.kickTicksLeft = 0;
+    this.wasKicking = kicking;
+    if (pressed) {
+      if (self) this.kickTicksLeft = secondsToTicks(KICK_QUEUE_SECONDS);
+      return true;
+    }
+    if (this.kickTicksLeft <= 0) return false;
+    if (!self?.hitStop) this.kickTicksLeft--;
+    return true;
+  }
+
+  /**
    * The attack and Direction a Wheel Attack asks for this Tick, or null when none is under way. Holding attack in
    * its Direction starts it from Idle (and from a Fall), Whiff Chains or Chains it from a swing's Release or Recovery,
    * and starts it the Tick a Stagger or the like ends; once its Wind-up is seen, attack is let go so it Releases as
@@ -401,7 +432,8 @@ export class LocalController implements Controller {
    */
   private wheelIntent(self: WheelView | undefined): Pick<Intent, 'attack' | 'direction'> | null {
     const action = self?.action;
-    const inWindUp = action?.kind === 'Attack' && action.phase === 'Wind-up';
+    const swing = action?.kind === 'Attack' || action?.kind === 'Punch' ? action : undefined;
+    const inWindUp = swing?.phase === 'Wind-up';
     if (this.wheelFiring) {
       const direction = this.wheelFiring;
       if (inWindUp) return { attack: false, direction };
@@ -424,7 +456,7 @@ export class LocalController implements Controller {
       // Someone else's Wind-up (a left click): let it Release, and wait.
       return this.wheelWait(queued, false, false);
     }
-    const following = action?.kind === 'Attack' && (action.phase === 'Release' || action.phase === 'Recovery');
+    const following = swing !== undefined && !inWindUp;
     const idle = action?.kind === 'Idle' || action?.kind === 'Fall';
     return this.wheelWait(queued, following || idle, true);
   }

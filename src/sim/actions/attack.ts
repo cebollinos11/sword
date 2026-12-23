@@ -101,7 +101,7 @@ export const windUpCharge = (f: FighterState, charge: number, tuning: TuningData
 export const shieldLowering = (loweredAt: number, tick: number, shield: WeaponShield): boolean => tick <= loweredAt + secondsToTicks(shield.lowerSeconds);
 
 /**
- * Pressing attack starts a Wind-up in the Intent's Direction (as the Weapon has it). Never while Sheathed: that Draws instead (startSheathe).
+ * Pressing attack starts a Wind-up in the Intent's Direction (as the Weapon has it). Never while Sheathed: that Punches instead (startPunch).
  * Nor while a shield-bearer lowers its shield after a Block (`shieldLowering`): attack still held then starts the Attack as that ends.
  * A Weapon with a Spin-up starts it at no charge (so does a Chain or Whiff Chain, which start here); `charge` carries an Attack
  * Feint's on. Every other Weapon's Attack carries no `charge` at all, so its state is as it always was.

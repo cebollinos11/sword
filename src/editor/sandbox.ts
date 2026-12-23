@@ -236,6 +236,16 @@ function spinUpDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
+ * Punches (ADR 0036; any Weapon): yellow, 0.95 m from blue (who Blocks from Tick 100, in vain), Sheathes, then throws a Left, a Right, and
+ * two Overheads (each the other fist from the last), and Draws by pressing Block.
+ */
+function punchDuel(tuning: TuningData): SandboxRun {
+  const punch = (direction: Direction): Track => [...attack(direction), ...wait(60)];
+  const a: Track = [...hold(1, { sheathe: true }), ...wait(120), ...punch('Left'), ...punch('Right'), ...punch('Overhead'), ...punch('Overhead'), ...block('Overhead', 90)];
+  return scripted(tuning, 0.95, a, [...wait(100), ...block('Overhead', 260)], trackLength(a));
+}
+
+/**
  * The Whirlwind, to watch its hold, Spin and Recovery (docs/plans/whirlwind.md, Stages 1-2; any Weapon but the Flail): yellow, 3.0 m
  * from blue (who stands Idle throughout), holds G 75 Ticks (armed at 60) and lets go, four times over:
  *  - a Right Whirlwind (Spin 90 Ticks, then 30 Ticks of Recovery);
@@ -402,6 +412,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Movement: movementDuel,
   Kill: killDuel,
   'Spin-up': spinUpDuel,
+  Punch: punchDuel,
   Whirlwind: whirlwindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,
@@ -905,6 +916,8 @@ saved ${file} (${result})`),
         if (e.type === 'WhirlwindPhase') return `${e.tick} F${e.fighter} Whirlwind ${e.phase}`;
         if (e.type === 'WhirlwindArmed') return `${e.tick} F${e.fighter} Whirlwind armed`;
         if (e.type === 'KickPhase') return `${e.tick} F${e.fighter} Kick ${e.phase}`;
+        if (e.type === 'PunchPhase') return `${e.tick} F${e.fighter} Punch ${e.hand} ${e.phase}`;
+        if (e.type === 'PunchLanded') return `${e.tick} Punch ${e.attacker}→${e.defender} ${e.zone} −${e.damage.toFixed(1)}`;
         if (e.type === 'KnockdownPhase') return `${e.tick} F${e.fighter} Knockdown ${e.phase}`;
         if (e.type === 'Death') return `${e.tick} F${e.fighter} falls (${e.cause})`;
         if (e.type === 'KickLanded') return `${e.tick} Kick ${e.attacker}→${e.defender} ${e.outcome} ${e.zone} −${e.damage.toFixed(1)}`;

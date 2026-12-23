@@ -1,6 +1,6 @@
 import type { HitZone } from '../tuning';
 import type { Direction } from './intent';
-import type { AttackPhase, DeathCause, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
+import type { AttackPhase, DeathCause, Hand, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
 import type { Vec3 } from './vec';
 
 /** A Fighter's Attack entered a phase (Wind-up on press, Release = the swing sound, Recovery). */
@@ -15,6 +15,14 @@ export interface AttackPhaseEvent {
 export interface KickPhaseEvent {
   readonly type: 'KickPhase';
   readonly fighter: number;
+  readonly phase: AttackPhase;
+}
+
+/** A Fighter's Punch entered a phase (Wind-up on press, Release = the fist thrown, Recovery). */
+export interface PunchPhaseEvent {
+  readonly type: 'PunchPhase';
+  readonly fighter: number;
+  readonly hand: Hand;
   readonly phase: AttackPhase;
 }
 
@@ -79,6 +87,17 @@ export interface KickLandedEvent {
   readonly defender: number;
   /** `Resisted`: it would have been a Knockdown, but the defender kept its feet (`KnockdownResistedEvent`): the Knockdown's damage, no push. */
   readonly outcome: 'Shove' | 'Knockdown' | 'Resisted';
+  readonly zone: HitZone;
+  /** World-space contact point. */
+  readonly point: Vec3;
+  readonly damage: number;
+}
+
+/** A Punch's fist connected with an enemy: damage only, its Action untouched. */
+export interface PunchLandedEvent {
+  readonly type: 'PunchLanded';
+  readonly attacker: number;
+  readonly defender: number;
   readonly zone: HitZone;
   /** World-space contact point. */
   readonly point: Vec3;
@@ -326,7 +345,7 @@ export interface PoiseEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

@@ -104,10 +104,10 @@ describe('the AI with a shield', () => {
     expect(countered).toBeGreaterThanOrEqual(4);
   });
 
-  it('answers a Kick by lowering its shield and backing out of the Kick reach', () => {
+  it('answers a Kick by lowering its shield and backing away from the kicker', () => {
     // Kicked as its shield has been up a while, from just inside the Kick's reach.
     const kick: Track = [...wait(22), ...hold(1, { kick: true }), ...wait(100)];
-    let escaped = 0;
+    // It does not get clear: since the Kick's step forward grew (`kick.lungeDistance`), its reach outruns a retreat begun a Reaction Time late.
     for (const seed of SEEDS) {
       const { run, intents } = vsAi(COUNTER, [SWORD, SHIELD], kick, 160, { seed, distance: 0.9 });
       expect(run.states[22]!.fighters[1]!.action.kind, `seed ${seed}`).toBe('Block');
@@ -118,9 +118,7 @@ describe('the AI with a shield', () => {
       const answer = intents.slice(23, 60).find((i) => !i.block);
       expect(answer, `seed ${seed}`).toBeDefined();
       expect(answer!.move.x * away.x + answer!.move.z * away.z, `seed ${seed}`).toBeGreaterThan(0);
-      if (!run.events.some((e) => e.type === 'KickLanded')) escaped++;
     }
-    expect(escaped).toBeGreaterThan(0);
   });
 });
 

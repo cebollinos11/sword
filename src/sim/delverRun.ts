@@ -283,7 +283,7 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
     const held = previous?.fighters[i]?.inventory;
     return held ?? (players.includes(i) ? withStartingRelics(startingInventory(config.weapons[i]!), relics, tuning) : undefined);
   });
-  const weapons = config.weapons.map((w, i) => (inventories[i] ? wieldedWeapon(inventories[i]!) : w));
+  const weapons = config.weapons.map((w, i) => (inventories[i] ? (wieldedWeapon(inventories[i]!) ?? previous?.fighters[i]?.weapon ?? w) : w));
   const base = createInitialState(t, 0, placements, weapons, config.teams, arena, config.sizes);
   const { revive } = tuning.dungeon;
   const fighters = base.fighters.map((f, i) => {
@@ -382,7 +382,7 @@ function reviveFallen(
       if (i >= party || f.team !== 0 || f.death === undefined) return f;
       const at = fit({ x: point.x + REVIVE_DX[j % 4]!, z: point.z + REVIVE_DZ[j % 4]! });
       j++;
-      const weapon = f.inventory ? wieldedWeapon(f.inventory) : f.weapon;
+      const weapon = (f.inventory && wieldedWeapon(f.inventory)) ?? f.weapon;
       const fresh = standingFighter(t, arena, { position: at, y: point.y, facing: f.facing }, weapon, 0, f.size);
       const armed = f.inventory ? refilled(holdInventory(fresh, f.inventory, t), t) : setMods(fresh, NO_MODS, t.fighter.maxHp);
       events.push({ type: 'Revived', fighter: i, fire });

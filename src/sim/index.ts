@@ -11,7 +11,7 @@
 export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, poiseOf, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
-export { addItem, CELL_KEY, EXIT_KEY, isKey, KEY_NAMES, keySlot, areaSize, areaSlots, bagOnly, canChangeInventory, canUseConsumable, combineWindow, combineItems, combineRefusal, consumableOf, gradeOneItem, enchantsOf, isEnchant, enchantParts, mainSlot, mergedEnchants, raisedSocket, withEnchants, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, spareWeapon, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, wieldedWeapon, type Combined, type CombineRefusal, type CombineUse, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
+export { addItem, CELL_KEY, EXIT_KEY, isKey, KEY_NAMES, keySlot, areaSize, areaSlots, bagOnly, canChangeInventory, canUseConsumable, combineWindow, combineItems, combineRefusal, consumableOf, gradeOneItem, enchantsOf, isEnchant, enchantParts, mainSlot, mergedEnchants, raisedSocket, withEnchants, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, wieldedItem, wieldedWeapon, type Combined, type CombineRefusal, type CombineUse, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
 export { DIRECTIONS, IDLE_INTENT, mirrorDirection } from './intent';
 export type {
   Action,
@@ -30,7 +30,9 @@ export type {
   DuelState,
   FighterState,
   IdleAction,
+  Hand,
   KickAction,
+  PunchAction,
   KnockdownAction,
   KnockdownPhase,
   RollSide,
@@ -44,6 +46,7 @@ export type {
   Slide,
   PoiseSpent,
   Slow,
+  PunchSlow,
   StaggerAction,
   StaggerCause,
   ThrowAction,
@@ -53,7 +56,7 @@ export type {
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, SheathedEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { CROUCHED } from './gait';
@@ -105,6 +108,10 @@ export {
   GET_UP_MOTION,
   GUARD_FROM_GET_UP,
   KICK_MOTION,
+  PUNCH_MOTION,
+  punchHand,
+  punchMotionName,
+  punchTimings,
   KNOCKDOWN_MOTION,
   rightOf,
   ROLL_MOTIONS,
@@ -131,6 +138,7 @@ export {
   type ThrowTimings,
   idleMotionFor,
   offHandFree,
+  weaponless,
   SHEATHED_IDLE_MOTION,
   SHEATHED_RUN_MOTION,
   sheatheMotionName,

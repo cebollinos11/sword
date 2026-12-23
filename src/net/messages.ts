@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. */
-export const PROTOCOL_VERSION = 64;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. */
+export const PROTOCOL_VERSION = 66;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -465,6 +465,11 @@ function action(x: unknown, path: string): void {
       v.bool(o.landed, at('landed'));
       v.optional(o.whiff, at('whiff'), tick);
       return;
+    case 'Punch':
+      v.oneOf(['left', 'right'] as const, o.hand, at('hand'));
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      v.bool(o.landed, at('landed'));
+      return;
     case 'Whirlwind': {
       v.oneOf(WHIRLWIND_PHASES, o.phase, at('phase'));
       v.oneOf(['Left', 'Right'], o.direction, at('direction'));
@@ -585,6 +590,12 @@ function slow(x: unknown, path: string): void {
   tick(v.object(x, path).ticks, v.at(path, 'ticks'));
 }
 
+function punchSlow(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  tick(o.slowed, v.at(path, 'slowed'));
+  tick(o.rest, v.at(path, 'rest'));
+}
+
 function fighter(x: unknown, path: string): void {
   const o = v.object(x, path);
   const at = (key: string) => v.at(path, key);
@@ -593,6 +604,7 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.air, at('air'), airborne);
   v.optional(o.slide, at('slide'), slide);
   v.optional(o.slow, at('slow'), slow);
+  v.optional(o.punchSlow, at('punchSlow'), punchSlow);
   v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
   v.optional(o.poise, at('poise'), poiseSpent);
@@ -721,7 +733,7 @@ function slots(x: unknown, path: string): readonly unknown[] {
   return list;
 }
 
-/** An inventory: its Weapon slots and the one wielded (which holds a Weapon), its Relic, belt and bag slots. Whether the names exist is for Tuning Data to say. */
+/** An inventory: its Weapon slots and the one wielded (which holds a Weapon; 0 when no slot does), its Relic, belt and bag slots. Whether the names exist is for Tuning Data to say. */
 function inventory(x: unknown, path: string): void {
   const o = v.object(x, path);
   const weapons = slots(o.weapons, v.at(path, 'weapons'));
@@ -729,7 +741,8 @@ function inventory(x: unknown, path: string): void {
   slots(o.belt, v.at(path, 'belt'));
   slots(o.bag, v.at(path, 'bag'));
   const wielded = v.int(o.weapon, v.at(path, 'weapon'));
-  v.index(wielded, v.at(path, 'weapon'), weapons.length);
+  if (weapons.length === 0) v.literal(0, wielded, v.at(path, 'weapon'));
+  else v.index(wielded, v.at(path, 'weapon'), weapons.length);
   if (weapons[wielded] === null) v.fail(v.at(path, 'weapon'), 'a Weapon slot holding a Weapon', wielded);
   // Each Upgrade's rank (docs/plans/delver-xp.md): absent while nothing is bought. Whether a rank is past its max is for Tuning Data to say.
   v.optional(o.upgrades, v.at(path, 'upgrades'), (u, p) => v.length(v.arrayOf(u, p, tick), p, 0, MAX_INVENTORY_SLOTS));
@@ -1390,6 +1403,11 @@ export function aiMemory(x: unknown, path: string): void {
     const read = v.object(k, p);
     tick(read.kicker, v.at(p, 'kicker'));
     v.bool(read.defend, v.at(p, 'defend'));
+  });
+  v.optional(o.kickBrace, at('kickBrace'), (k, p) => {
+    const roll = v.object(k, p);
+    tick(roll.kicker, v.at(p, 'kicker'));
+    v.bool(roll.brace, v.at(p, 'brace'));
   });
   v.optional(o.wheelPlan, at('wheelPlan'), (w, p) => {
     const wheel = v.object(w, p);

@@ -17,7 +17,7 @@ depending on the Weapon.
 | Actions | `Sheathe` and `Draw` are new Actions. They can start from Idle **on the run and in the air** (in a Jump, the same rule as Throw: `startAction`). While one plays, the Fighter turns and crouches and moves: a Sheathe speeding up evenly from the drawn speed to the Sheathed speed, reached as it ends, a Draw at the drawn speed from its first Tick (at first both walked at the drawn speed). It cannot Jump, Kick, Throw, Attack or Block. A Sheathe/Draw already started carries on through a ledge Fall and through a soft Landing. |
 | Timing | Hip slot 0.7 s and back slot 1.0 s, set by the Motion's duration. Each Motion has a `swap` marker: the Weapon changes between hand and slot there, which is when `sheathed` flips. |
 | Interrupt | A Hit, Kick or hard Landing interrupts it the usual way (Stagger or Knockdown). If that happens before `swap`, nothing changed; after `swap`, the toggle has already happened. |
-| Attack/Block while Sheathed | Pressing either starts a **Draw**, at full cost. No quick-draw attack. |
+| Attack/Block while Sheathed | Pressing either starts a **Draw**, at full cost. No quick-draw attack. _Later: attack Punches, only block Draws (ADR 0036)._ |
 | Sheathed and Hit | No Block, so a Knockdown's guard is none. No extra damage. No Blade Sweep, Block or Chamber is possible. |
 | Weapon collision | A sheathed Weapon is **render-only**. Nothing in the Simulation touches it (ADR). |
 | Duel start | Always drawn. |

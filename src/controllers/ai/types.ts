@@ -270,6 +270,8 @@ export interface AiMemory {
   readonly whirlReads?: readonly WhirlRead[];
   /** Whether it answers the Kick it sees coming (`defendRate`, only below 1); absent while none, so a memory without one is as it was. */
   readonly kickRead?: KickRead;
+  /** Whether it braces for the Kick coming at it (`kickBrace`); absent while none, so a memory without one is as it was. */
+  readonly kickBrace?: KickBrace;
   /** The Cartwheel Attack it is about (`cartwheelAttackRate`); absent while none, so a memory without one is as it was. */
   readonly wheelPlan?: WheelPlan;
 }
@@ -292,6 +294,12 @@ export interface WheelPlan {
 export interface KickRead {
   readonly kicker: number;
   readonly defend: boolean;
+}
+
+/** The `kickBrace` roll for the Kick of `kicker` coming at it: `brace` is whether it stops moving for it. */
+export interface KickBrace {
+  readonly kicker: number;
+  readonly brace: boolean;
 }
 
 /** The roll for one phase of one enemy Whirlwind: `since` (the Tick the phase began, as seen) identifies it; `read` is whether it answers. */

@@ -110,6 +110,30 @@ export interface KickAction {
   readonly whiff?: number;
 }
 
+/** One of a Fighter's hands. */
+export type Hand = 'left' | 'right';
+
+/**
+ * A Punch: a bare fist, thrown by a Fighter with no Weapon in hand (a Sheathed one). Its phases are its Motion's, like an Attack's, and its
+ * Wind-up holds while attack is held; only in Release can it land. No Block or Chamber stops it (ADR 0036).
+ */
+export interface PunchAction {
+  readonly kind: 'Punch';
+  /** The fist it is thrown with; the left plays the Motion's mirror image. */
+  readonly hand: Hand;
+  readonly phase: AttackPhase;
+  /** True once the fist has connected; a Punch lands at most once. */
+  readonly landed: boolean;
+}
+
+/** What Punching does to a Sheathed Fighter's run (`advancePunchSlow`): eased down to the drawn speed, held there, then eased back up. */
+export interface PunchSlow {
+  /** Ticks' worth it is slowed, up to `punch.slowSeconds` (all the way to its drawn speed). */
+  readonly slowed: number;
+  /** Ticks without a Punch still to go (from `punch.restSeconds`) before it speeds up again. */
+  readonly rest: number;
+}
+
 /** The phases of a Whirlwind, in order: the held coil, the Spin, the Recovery. */
 export const WHIRLWIND_PHASES = ['Wind-up', 'Spin', 'Recovery'] as const;
 export type WhirlwindPhase = (typeof WHIRLWIND_PHASES)[number];
@@ -236,7 +260,7 @@ export interface CartwheelAction {
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */
@@ -310,7 +334,7 @@ export interface FighterState {
    * What it holds (Weapons and Relics, equipped or carried): present only on a Player's Fighter in a Run (a Team 0 one the Lineup gave to a
    * human), absent on every other Fighter, which holds nothing, so a Duel's state hashes as it always did. Set when a Floor starts and
    * changed by the Intent's `equip`, `drop` and `use` while Exploring (`useInventory`, `useConsumables`); a Fighter that falls keeps it. Its wielded Weapon is
-   * `weapon`, and `mods` is the fold of its equipped Relics.
+   * `weapon` (with none wielded, `weapon` is the last one it held), and `mods` is the fold of its equipped Relics.
    */
   readonly inventory?: Inventory;
   /**
@@ -324,9 +348,9 @@ export interface FighterState {
   /**
    * The hand a dual Weapon's (the Twin Swords') last Attack was swung by (`AttackAction.offHand`): after the sword hand's, its next Overhead
    * or Thrust takes the off hand, and after the off hand's the sword hand. Absent until it first Attacks (its first Overhead or Thrust is
-   * the sword hand's), and for every other Weapon.
+   * the sword hand's), and for every other Weapon. A Punch sets it too, with any Weapon: the fist it was thrown with (`punchHand`).
    */
-  readonly lastHand?: 'left' | 'right';
+  readonly lastHand?: Hand;
   /** How tall and thick it is, fixed for the Match; absent for the standard body (Tuning Data `sizedTuning` scales everything it affects). */
   readonly size?: Size;
   readonly action: Action;
@@ -354,8 +378,9 @@ export interface FighterState {
    */
   readonly throwKills?: number;
   /**
-   * Whether its Weapon is put away in its slot (Sheathed): it walks faster and cannot Attack or Block. It flips at a Sheathe's or Draw's
-   * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts. The sheathed Weapon is render-only (ADR 0017).
+   * Whether its Weapon is put away in its slot (Sheathed): it walks faster, Punches instead of Attacking, and cannot Block. It flips at a Sheathe's or Draw's
+   * `swap` marker, so an interrupted one keeps whatever already happened. False when a Duel starts, and always true with no Weapon at all (`weaponless`: a
+   * Player in a Run that unequipped or lost its Weapons). The sheathed Weapon is render-only (ADR 0017).
    */
   readonly sheathed: boolean;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
@@ -370,6 +395,8 @@ export interface FighterState {
   readonly knockedBy?: number;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */
   readonly slow?: Slow;
+  /** Present from a Punch until the Fighter can run at full speed again; absent otherwise, so a state without one hashes as it always did. */
+  readonly punchSlow?: PunchSlow;
   /**
    * Present on a shield-bearer whose Block ended lately: the Tick it ended on. No Attack starts until `shield.lowerSeconds` after it
    * (the shield is lowered first); stripped once that has passed, so a state without one hashes as it always did.

@@ -321,6 +321,10 @@ describe('Peer message validation', () => {
       withFighter({ ...fighter, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, charge: 2.5 } }),
       withFighter({ ...fighter, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, charge: '90' } }),
       withFighter({ ...fighter, action: { kind: 'Stagger', cause: 'Tired' } }),
+      withFighter({ ...fighter, action: { kind: 'Punch', hand: 'both', phase: 'Release', landed: false } }),
+      withFighter({ ...fighter, action: { kind: 'Punch', hand: 'left', phase: 'Release' } }),
+      withFighter({ ...fighter, punchSlow: { slowed: 3 } }),
+      withFighter({ ...fighter, punchSlow: { slowed: 3, rest: -1 } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Twirl', landed: false } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Release' } }),
       withFighter({ ...fighter, action: { kind: 'Kick', phase: 'Recovery', landed: false, whiff: -1 } }),
@@ -750,6 +754,9 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     // Upgrades bought (docs/plans/delver-xp.md): a rank per Upgrade, each 0 or more; and XP got back by destroying.
     const upgraded = stock({ ...inventory, upgrades: [0, 1, 5, 0], salvage: 24 });
     expect(parseNetMessage(resync(upgraded, ai))).toEqual(resync(upgraded, ai));
+    // No Weapon at all: slot 0 is the one named.
+    const bare = stock({ ...inventory, weapons: [], weapon: 0 });
+    expect(parseNetMessage(resync(bare, ai))).toEqual(resync(bare, ai));
     // An equipped Throwable (docs/plans/throwables.md, Stage 5), and one carried in the bag; the wielded Weapon in the secondary slot, the main empty.
     const thrown = stock({ ...inventory, weapons: [null, item('Longsword')], bag: [...inventory.bag, item('Fuma Shuriken')], throwable: item('Throwing Spear', 2) });
     expect(parseNetMessage(resync(thrown, ai))).toEqual(resync(thrown, ai));
@@ -765,6 +772,7 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
       { ...inventory, weapons: ['Halberd', 'Longsword'] },
       { ...inventory, weapons: [item('Halberd'), null] },
       { ...inventory, weapons: [null, item('Halberd')], weapon: 0 },
+      { ...inventory, weapons: [], weapon: 1 },
       { ...inventory, relics: [item('Whetstone'), 'Iron Plate'] },
       { ...inventory, relics: [item('Whetstone'), { name: 'Iron Plate' }] },
       { ...inventory, bag: [item('Whetstone'), null] },
@@ -783,8 +791,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 64', () => {
-    expect(PROTOCOL_VERSION).toBe(64);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 66', () => {
+    expect(PROTOCOL_VERSION).toBe(66);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

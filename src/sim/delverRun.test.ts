@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { descendTicks } from './delverRun';
 import { loadTuningData, type TuningData } from '../tuning';
 import { arenaOf } from './arena';
-import { storedMods } from './mods';
+import { modsOf, storedMods } from './mods';
 import { floorNear } from './levels';
 import { LAVA_KEEP } from './delver/plan';
 import { arenaTuning, floorArenaName, floorOf } from './delver/world';
 import { emptyReveal, fullReveal, isRevealed, revealBits, withReveal } from './delver/reveal';
 import { dropSpots, treasurePickups, warbandDrops } from './delverLoot';
 import { pickItemAt } from './pickups';
-import { countStats, fireAt, inStairs, NO_STATS, REVIVE_MARGIN, STONE_REVIVE } from './delverRun';
+import { countStats, fireAt, floorDuel, inStairs, NO_STATS, REVIVE_MARGIN, STONE_REVIVE } from './delverRun';
 import { hashValue } from './hash';
 import { restore, snapshot } from './snapshot';
 import { runSeed } from './dungeon';
@@ -702,6 +702,40 @@ describe('a Delver Run: deterministic, and Rollback across a Floor change', { ti
         expect(hashValue(r)).toBe(hashValue(states[k + 1]!));
       }
     }
+  });
+});
+
+describe('a Player with no Weapon', { timeout: 60_000 }, () => {
+  const main = { kind: 'weapon', slot: 0 } as const;
+  const bag = { kind: 'bag', slot: 0 } as const;
+  const run = (m: MatchState, n: number, a: (t: number) => Partial<Intent>): MatchState[] => {
+    const states: MatchState[] = [];
+    for (let t = 0; t < n; t++) states.push((m = stepMatch(m, m.duel.fighters.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 && a(t)) })), tuning)));
+    return states;
+  };
+  const bare = () => run(delver(), 1, () => ({ place: { from: main, to: bag } })).at(-1)!;
+
+  it('unequips the only one, then Punches, cannot Draw or Block, and Draws again once it equips one', () => {
+    const m = bare();
+    const f = m.duel.fighters[0]!;
+    expect(f.inventory).toMatchObject({ weapons: [], weapon: 0, bag: [gradeOneItem(f.weapon)] });
+    expect(f.sheathed).toBe(true);
+    for (const press of [{ sheathe: true }, { block: true }]) expect(run(m, 5, () => press).every((s) => s.duel.fighters[0]!.action.kind === 'Idle')).toBe(true);
+    expect(run(m, 1, () => ({ attack: true })).at(-1)!.duel.fighters[0]!.action.kind).toBe('Punch');
+    const armed = run(m, 1, () => ({ place: { from: bag, to: main } })).at(-1)!;
+    expect(armed.duel.fighters[0]!).toMatchObject({ sheathed: true, inventory: { weapons: [gradeOneItem(f.weapon)], weapon: 0 } });
+    expect(run(armed, 120, (t) => ({ sheathe: t === 0 })).at(-1)!.duel.fighters[0]!.sheathed).toBe(false);
+  });
+
+  it('gets nothing from a Weapon: its Mods are its Relics and Upgrades', () => {
+    const f = holdInventory(delver().duel.fighters[0]!, { ...startingInventory('Longsword'), weapons: [], bag: [{ name: 'Longsword', grade: 5 }] }, tuning);
+    expect(modsOf(f).damage).toBe(1);
+  });
+
+  it('goes down to the next Floor with none', () => {
+    const m = bare();
+    const next = floorDuel(tuning, m.config, 1, m.duel, m.duel.rng).fighters[0]!;
+    expect(next).toMatchObject({ sheathed: true, weapon: m.duel.fighters[0]!.weapon, inventory: { weapons: [] } });
   });
 });
 

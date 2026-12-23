@@ -111,6 +111,7 @@
  *    It never Jumps or Crouches against a Whirlwind.
  *  - Against a Kick Wind-up or Release within `kickRange` it stands still (a
  *    Kick only knocks down a mover), and Blocks only if a blade threatens too.
+ *    With `kickBrace` (rolled once per Kick) it does so in time, from anywhere in the Kick's reach (`bracesForKick`).
  *    A Kick in Recovery is an opening, like an Attack's.
  *  - Teamwork (`teamwork`), by what it sees of its allies as it sees everyone, Reaction Time ago (their place, how
  *    they move and their Action; never their plans), so the team shares no memory and every peer agrees:
@@ -151,10 +152,11 @@
  *    shield and swinging. Against a shield in a Block it never Feints, Kicks it standing still more readily, spins a Flail all the
  *    way up, and with `shieldFlank` circles harder and swings at a shield turned away.
  *  - Sheathe and Draw: it never Sheathes. Its own Fighter Sheathed (after an AI
- *    Takeover), it Draws (pressing attack Draws) once an enemy on its level is
- *    near, and a Block it means raises once the Draw is done. An enemy it sees
+ *    Takeover), it Draws once an enemy on its level is
+ *    near (it never Punches), and a Block it means raises once the Draw is done. An enemy it sees
  *    Sheathed, Sheathing or Drawing cannot Block (`defenceless`): rolled once at
- *    `punish`, it skips spacing and Feints and closes in to swing.
+ *    `punish`, it skips spacing and Feints and closes in to swing. A Punch it does
+ *    not swing into it steps back from (`PUNCH_WATCH`), as no Block stops one.
  *  - In a Battle, as a promoted Soldier (`FighterState.soldier.role`): holding an Attack Slot it chases without giving
  *    up (never Disengages); Waiting (no Attack Slot) it fights only promoted allies, never a Player, and with none on it
  *    walks to its spot on the waiting ring (`waitAtRing`) and stands there facing the Player.
@@ -183,7 +185,7 @@ import type { Controller } from './controller';
 import type { AiMemory, Ally, Enemy, Mode, Observation, Sighting, TeamView, Turn } from './ai/types';
 import { DEFEND_LEVEL, HOVER_MARGIN, LEVEL, SWING_IN, THREAT_REACH, ZERO } from './ai/constants';
 import { aiDifficulty, aiQuirk, aiStyle, controllerSkill } from './ai/skill';
-import { type AiContext, chance, defenceless, inSight, isKickThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
+import { type AiContext, chance, aimedAt, defenceless, inSight, isKickThreat, isPunchThreat, isThreat, type Memory, random, swingReach, tickRng, unit, world } from './ai/context';
 import { forget, landsInTime, NEUTRAL, NO_STRAFE, observe, sight } from './ai/sight';
 import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
@@ -193,7 +195,7 @@ import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttac
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
-import { answersKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
+import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
 export { aiDifficulty, aiStyle, aiQuirk, quirkSkill, controllerSkill, skillOf } from './ai/skill';
@@ -201,6 +203,12 @@ export { stepIsSafe, pathIsSafe } from './ai/safety';
 
 /** A shield-bearer answers a Kick from this far (m) beyond `ai.kickRange`: a Kick's leg reaches that far. */
 const KICK_WATCH = 0.25;
+
+/** It steps back from a Punch thrown from within this far (m). */
+const PUNCH_WATCH = 1.6;
+
+/** An AI fights with its Weapon: any Attack it presses while Sheathed (a plan of a Fighter it took over) is a Draw, never a Punch. */
+const drawFirst = (self: FighterState, intent: Intent): Intent => (self.sheathed && intent.attack ? { ...intent, attack: false, sheathe: true } : intent);
 
 /** A jumping Attack at an enemy on its level is launched from at least this far (m) beyond its reach. */
 const JUMP_FROM = 0.2;
@@ -419,8 +427,14 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   const answer = answerWhirlwind(ctx, state, self, m.seen, enemies, aimAt, team);
   if (answer) return answer;
 
+  // A Kick coming that it braces for (`kickBrace`): it stops moving in time, from anywhere in the Kick's reach.
+  if (bracesForKick(ctx, state, self, enemies)) {
+    ctx.memory.feintPlan = null;
+    return aimAt(focused.o, focused.flat);
+  }
+
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
-  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
+  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), to start backing away sooner.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
   // A Kick at its ally (`kicksAt`) it does not freeze for.
   const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o) && kicksAt(ctx, self, o));
@@ -563,14 +577,18 @@ function oddsOf(ctx: AiContext, m: Moment): Odds {
 function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggression }: Odds): Intent | null {
   const { state, self, target, targetIndex, dist, level, base, toward } = m;
   if (ctx.skill.aggression > 0 && level) {
-    // Its own Weapon Sheathed (it took over a Sheathed Fighter): Draw it (pressing attack Draws) once the enemy is near.
-    if (self.sheathed && dist <= Math.max(myReach, theirReach) + SWING_IN + 1.5) return { ...base, attack: true, direction: 'Overhead' };
+    // Its own Weapon Sheathed (it took over a Sheathed Fighter): Draw it once the enemy is near. It never Punches (`drawFirst`).
+    if (self.sheathed && dist <= Math.max(myReach, theirReach) + SWING_IN + 1.5) return { ...base, sheathe: true };
     // An enemy who cannot Block: no spacing or Feints, close in and swing (rolled once, like an opening, at `punish`).
     if (defenceless(target) && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
       if (dist <= myReach) return startAttack(ctx, state.tick, self, target, dist, base);
       if (dist <= myReach + SWING_IN) return startAttack(ctx, state.tick, self, target, dist, { ...base, move: toward }, { swingIn: true });
       return { ...base, ...approach(ctx, state, self, target) };
     }
+  }
+  // A Punch coming that it does not swing into: no Block stops it, so it steps back out of the fist's reach.
+  if (ctx.skill.defendRate > 0 && level && !self.air && dist <= PUNCH_WATCH && isPunchThreat(target.action) && aimedAt(target, self)) {
+    return { ...base, move: retreat(ctx, state, self, m.away) };
   }
 
   // An opening, near enough to step in on: punish it (unless the AI never attacks, aggression 0).
@@ -744,6 +762,7 @@ function newMemory(): Memory {
     shaken: -1,
     whirlReads: [],
     kickRead: null,
+    kickBrace: null,
     wheelPlan: null,
   };
 }
@@ -763,8 +782,8 @@ class RuleAi implements AiController {
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
   save(): AiMemory {
-    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, wheelPlan } = this.ctx.memory;
-    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
+    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, kickBrace, wheelPlan } = this.ctx.memory;
+    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(kickBrace ? { kickBrace } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
   }
 
   load(saved: unknown): void {
@@ -793,6 +812,7 @@ class RuleAi implements AiController {
     mem.shaken = m.shaken;
     mem.whirlReads = m.whirlReads ?? [];
     mem.kickRead = m.kickRead ?? null;
+    mem.kickBrace = m.kickBrace ?? null;
     mem.wheelPlan = m.wheelPlan ?? null;
   }
 
@@ -809,7 +829,7 @@ class RuleAi implements AiController {
     ctx.pinch = null;
     observe(ctx, state);
     const self = state.fighters[fighter]!;
-    return edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true);
+    return drawFirst(self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true));
   }
 
   /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
