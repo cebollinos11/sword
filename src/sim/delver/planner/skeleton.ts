@@ -122,6 +122,7 @@ function takesDoor(b: FloorBuilder, h: number, d: number, line: number, w: numbe
   if (f && 'steps' in f) held.push(...f.steps.map((st) => st.rect));
   if (f?.kind === 'dais') held.push(f.rect);
   if (f?.kind === 'pit' && f.round) held.push(f.pit);
+  if (f?.kind === 'split') held.push(...(f.landings ?? []).map((l) => l.rect));
   // A split's lane lies on one tier.
   if (f?.kind === 'split') held.push(...f.tiers.filter((tier) => apartBy(tier.rect, strip(r, d, line, line, 0), 0) && !within(tier.rect, line, d, r)).map((tier) => tier.rect));
   return held.every((q) => apartBy(q, lane, 0)) && (lavaOf[h]?.rects ?? []).every((q) => apartBy(q, lane, LAVA_LANE));

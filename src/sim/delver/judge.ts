@@ -18,7 +18,7 @@
  *     A cavern's outline (Stage 11c) is concave: at most `HALL_SIDES` corners, not crossing itself, its pieces (`outlinePieces`, one Enclosure each) convex and tiling it, no seam between them within `SEAM_KEEP` of what it holds, and its flat
  *     centred on the doorway of a Passage that slopes down from it.
  *     And `features` (plan-only, after `shapes`): a split or pit stands on a one-cell Hall that is no great hall, any feature on a rect Hall (a dais: or a free one) with no gallery, solid or pillar;
- *     a split's tiers tile its rect along its axis (one main tier at the Hall's level holding the centre, each other a level under it, at least `TIER_MIN` deep, each cut at least `SPLIT_CUT`
+ *     a split's tiers tile its rect along its axis (one main tier at the Hall's level holding the centre, each other a level under it (a deep split's two, with a landing on its stairs), at least `TIER_MIN` deep, each cut at least `SPLIT_CUT`
  *     from the centre); a pit's floor is the rect less `PIT_RIM` and its rims tile the rest (depth 2 or 4, rim at `y + depth`); a dais lies against a wall no Passage leaves by; every tier, rim,
  *     pit, dais and step edge is on an odd metre; each step lies in its Hall, between its two floors, at most `MAX_SLOPE`; each Passage's door height at a Hall is the height of that Hall's floor at
  *     that side (a gallery wall's Deck, a split's tier there, a pit's rim, else the Hall's); each doorway's lane is clear of every step and dais; and every marker keeps 1 m from every step and
@@ -41,13 +41,13 @@
  *     `galleries` also checks each wrap Deck's centre as it does the first Deck's.
  *
  *  9. `lava` (plan-only, after `features`): lava only on a Fight, Empty, Boss or Stairs Hall that is a rect (or a free Hall) with no gallery, feature, solid or pillar; each lava rect inside its
- *     Hall's rect, at least `LAVA_MIN` across, sharing no interior with another, on odd metres, at the Hall's y less `LAVA_DEPTH`, and out of the centre square +- `LAVA_CENTRE` (a Lava Bridge's island and a drawn room's `island` instead, 2026-12-07); every
+ *     Hall's rect, at least `LAVA_MIN` across, sharing no interior with another, on odd metres, at the Hall's y less `lavaDepth`, and out of the centre square +- `centreDry` (`edges.ts`; a Lava Bridge's island and a drawn room's `island` instead, 2026-12-07); every
  *     marker in the Hall (the Stairs zone as a rect) at least `LAVA_KEEP` from every rect (squared distance, no square root); every held slot's lane `LAVA_LANE` from every rect, but a
  *     river's lanes on its bank wall, whose doorway +- 0.5 m lies inside one bridge; by kind, a river's rects, bridges and wall-end floor gaps tile one band from wall to wall (lava and
  *     bridge alternating, each bridge at least `BRIDGE_MIN`, the band beyond the centre square and its bank at least `RIVER_BANK`), a pit is one rect with its bands `LAVA_BAND` (its
- *     centre side `2 * LAVA_CENTRE`) and the Hall's centre in that band's middle, each trough lies against one of its (one or two, opposite) walls; and every Warband home (a post and the
+ *     centre side `2 * centreDry`) and the Hall's centre in that band's middle, each trough lies against one of its (one or two, opposite) walls; and every Warband home (a post and the
  *     Boss post) but on an island keeps a full column Squad's reach (its widest place from the post, no trigonometry) and 1 m from every rect (only when the Battle Tuning is given).
- * 10. `lavaWalk` (after `tiers`): at each lava rect's centre the ground under the Hall's floor is lava `LAVA_DEPTH` down (the Hole and the Hazard compiled), and the field to the
+ * 10. `lavaWalk` (after `tiers`): at each lava rect's centre the ground under the Hall's floor is lava `lavaDepth` down (the Hole and the Hazard compiled), and the field to the
  *     Hall's centre reads at the point 1 m inside each doorway and, on a river, at each bridge's centre.
  * 11. `setPieces` (plan-only, after `lava`): an Uphill or a Spiral on no great hall, and on the Entrance or the Treasure Hall only when no other leaf (or Hall off the main path)
  *     could take it; an Uphill's doors on its end walls only, its landings `UPHILL_FOOT` and `UPHILL_TOP` deep against them, its one Ramp from the low landing up to the high one no
@@ -75,7 +75,8 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { centreDry, lavaDepth } from './edges';
+import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
 import { apartBy, anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces, polygonsApart, rectCorners } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
@@ -139,10 +140,10 @@ export function judgePlan(t: DelverFloorTuning, plan: FloorPlan, fieldSize?: num
   if (levels < t.levels.min) out.push(`levels: ${levels} Hall level${levels === 1 ? '' : 's'}, at least ${t.levels.min} wanted`);
   out.push(...judgeDeadEnds(plan));
   out.push(...judgeLayout(plan, fieldSize));
-  out.push(...judgeShapes(plan));
+  out.push(...judgeShapes(t, plan));
   out.push(...judgeAngled(plan));
   out.push(...judgeFeatures(plan));
-  out.push(...judgeLava(plan, battle));
+  out.push(...judgeLava(t, plan, battle));
   out.push(...judgeSetPieces(plan));
   out.push(...judgeRooms(plan));
   out.push(...judgePrisoners(plan));
@@ -398,7 +399,7 @@ function doorLane(r: Rect, side: Side): Rect {
  * its floor (in a rect, in no solid or pillar); every solid and pillar edge is on an odd metre; every pillar stands inside one of its rects, clear of the solids; every marker keeps
  * 1 m from its Hall's solids and pillars; and each Passage's doorway into a Hall, carried 3 m inward, shares no interior with them.
  */
-function judgeShapes(plan: FloorPlan): string[] {
+function judgeShapes(t: DelverFloorTuning, plan: FloorPlan): string[] {
   const out: string[] = [];
   const halls = plan.halls;
   const hallBlocks = halls.map(blocksOf);
@@ -434,7 +435,7 @@ function judgeShapes(plan: FloorPlan): string[] {
       for (const b of hallBlocks[hall]!) if (overlap(lane, b.rect)) out.push(`shapes: ${p.id}'s doorway into ${h.id} is blocked by ${b.id}`);
     }
   }
-  out.push(...judgeOutlines(plan));
+  out.push(...judgeOutlines(t, plan));
   return out;
 }
 
@@ -490,7 +491,7 @@ function judgeAngled(plan: FloorPlan): string[] {
 }
 
 /** The free Halls' part of the `shapes` rule (free Brushes, Stage 11a; see the module's rule 1): what a Hall with an outline must keep, whatever its shape. */
-function judgeOutlines(plan: FloorPlan): string[] {
+function judgeOutlines(t: DelverFloorTuning, plan: FloorPlan): string[] {
   const out: string[] = [];
   for (const h of plan.halls) {
     const o = h.outline;
@@ -504,7 +505,8 @@ function judgeOutlines(plan: FloorPlan): string[] {
     if (o.some((a, i) => edgeSide(a, o[(i + 1) % o.length]!) === null && nearDots(a, o[(i + 1) % o.length]!))) out.push(`shapes: ${h.id} has a slanted Wall on the field's dots`);
     const g = h.gallery;
     if (h.solids.length > 0 || (g && !(h.shape === 'round' && g.ring && g.rim && !g.spiral)) || (h.feature && h.feature.kind !== 'dais') || h.lava?.kind === 'cross' || h.lava?.kind === 'room') out.push(`shapes: ${h.id} holds what only a rect Hall may`);
-    if (!insetBy(o, h.cx, h.cz, LAVA_CENTRE)) out.push(`shapes: ${h.id}'s centre is within ${LAVA_CENTRE} m of its walls`);
+    const inset = h.lava?.kind === 'pit' ? centreDry(t, h.kind) : LAVA_CENTRE;
+    if (!insetBy(o, h.cx, h.cz, inset)) out.push(`shapes: ${h.id}'s centre is within ${inset} m of its walls`);
     const f = h.feature;
     const held = [
       ...blocksOf(h),
@@ -662,7 +664,8 @@ function judgeFeatures(plan: FloorPlan): string[] {
       f.tiers.forEach((t, n) => {
         if (t.level === h.level) return;
         const [p0, p1] = span(t.rect);
-        if (t.level !== h.level - 1 || !eq(t.y, h.y - LEVEL_RISE)) out.push(`features: ${h.id}'s tier ${n} is not a level under its main tier`);
+        const down = f.landings ? 2 : 1;
+        if (t.level !== h.level - down || !eq(t.y, h.y - down * LEVEL_RISE)) out.push(`features: ${h.id}'s tier ${n} is not ${down === 1 ? 'a level' : 'two levels'} under its main tier`);
         if (p1 - p0 < TIER_MIN) out.push(`features: ${h.id}'s tier ${n} is ${m(p1 - p0)} m deep, ${TIER_MIN} wanted`);
       });
       for (const t of f.tiers.slice(1)) {
@@ -706,9 +709,19 @@ function judgeFeatures(plan: FloorPlan): string[] {
           out.push(`features: ${h.id}'s ${f.shape} dais has ${rings.length} rings${f.shape === 'round' ? ', 3 wanted a quarter of its rise apart' : ', none wanted'}`);
       } else parts.push({ id: `${h.id}-dais`, rect: f.rect });
     }
-    const wanted = f.kind === 'split' ? f.tiers.length - 1 : f.kind === 'pit' ? (f.round ? 0 : 2) : f.shape === 'round' ? 0 : 1;
+    const landings = f.kind === 'split' ? f.landings : undefined;
+    const wanted = f.kind === 'split' ? (f.tiers.length - 1) * (landings ? 2 : 1) : f.kind === 'pit' ? (f.round ? 0 : 2) : f.shape === 'round' ? 0 : 1;
     if (f.steps.length !== wanted) out.push(`features: ${h.id} has ${f.steps.length} steps, ${wanted} wanted`);
     f.steps.forEach((s, n) => parts.push({ id: stepId(h, n), rect: s.rect }));
+    if (landings) {
+      if (landings.length !== (f.kind === 'split' ? f.tiers.length - 1 : 0)) out.push(`features: ${h.id} has ${landings.length} landings`);
+      landings.forEach((l, n) => {
+        const id = `${h.id}-landing${n}`;
+        parts.push({ id, rect: l.rect });
+        if (!inside(l.rect, r) || !eq(l.y, h.y - LEVEL_RISE)) out.push(`features: ${id} is not in ${h.id}, a level under its main tier`);
+        for (const s of f.steps.slice(2 * n, 2 * n + 2)) if (overlap(s.rect, l.rect) || !touches(s.rect, l.rect)) out.push(`features: ${id} does not meet its steps`);
+      });
+    }
     for (const q of parts) if (![q.rect.x0, q.rect.x1, q.rect.z0, q.rect.z1].every(odd)) out.push(`features: ${q.id} has a Wall on the field's dots`);
     // Each step: inside its Hall, rising at most `MAX_SLOPE` along `up`, from the lower floor to the higher.
     const outer = f.kind === 'split' ? f.tiers.filter((t) => t.level !== h.level) : [];
@@ -717,8 +730,10 @@ function judgeFeatures(plan: FloorPlan): string[] {
       if (!inside(s.rect, r)) out.push(`features: ${id} is not inside ${h.id}`);
       const length = s.up === 'e' || s.up === 'w' ? s.rect.x1 - s.rect.x0 : s.rect.z1 - s.rect.z0;
       if (!(length > 0) || (s.hi - s.lo) / length > MAX_SLOPE + 1e-9) out.push(`features: ${id} rises ${m(s.hi - s.lo)} m over ${m(length)} m, steeper than ${MAX_SLOPE}`);
-      const lo = f.kind === 'split' ? outer[n]?.y : h.y;
-      const hi = f.kind === 'split' ? h.y : f.kind === 'pit' ? f.rim : f.y;
+      // A deep split's stairs go by a landing: its upper step (the even ones) from the landing to the main tier, its lower one from the outer tier to the landing.
+      const landing = landings?.[n >> 1];
+      const lo = f.kind !== 'split' ? h.y : !landings ? outer[n]?.y : n % 2 === 0 ? landing?.y : outer[n >> 1]?.y;
+      const hi = f.kind === 'split' ? (landings && n % 2 === 1 ? (landing?.y ?? h.y) : h.y) : f.kind === 'pit' ? f.rim : f.y;
       if (lo === undefined || !eq(s.lo, lo) || !eq(s.hi, hi)) out.push(`features: ${id} runs from ${m(s.lo)} to ${m(s.hi)}, its floors are ${lo === undefined ? 'none' : m(lo)} and ${m(hi)}`);
     });
   }
@@ -897,7 +912,7 @@ function slotLane(h: DelverHall, q: PassagePiece, wall: Side): { lane: Rect; spa
  * The `lava` rule (see the module's rule 9): what a plan's lava must keep, one line per failure. Brush ids name the rects (`<hall>-lava<n>`). Nothing here uses a square root
  * or a trigonometric function on a map coordinate: distances are compared squared, and a Warband home's reach is the column's own constants.
  */
-function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefined): string[] {
+function judgeLava(t: DelverFloorTuning, plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefined): string[] {
   const out: string[] = [];
   const halls = plan.halls;
   const keep2 = LAVA_KEEP * LAVA_KEEP;
@@ -923,9 +938,10 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
       continue;
     }
     const named = lava.rects.map((rect, n) => ({ id: lavaId(h, n), rect }));
-    if (!eq(lava.y, h.y - LAVA_DEPTH)) out.push(`lava: ${h.id}'s lava is at ${m(lava.y)}, ${m(h.y - LAVA_DEPTH)} wanted`);
-    // The dry square round the centre: `LAVA_CENTRE`, but a Lava Bridge's island and a lava room's `island` (2026-12-07), which are smaller.
-    const dryHalf = lava.kind === 'cross' ? (k === plan.markers.stairs.hall || k === plan.markers.spawns[0]?.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF) : h.feature?.kind === 'room' && h.feature.island !== undefined ? h.feature.island : LAVA_CENTRE;
+    if (!eq(lava.y, h.y - lavaDepth(t))) out.push(`lava: ${h.id}'s lava is at ${m(lava.y)}, ${m(h.y - lavaDepth(t))} wanted`);
+    // The dry square round the centre: `centreDry` (`edges.ts`), but a Lava Bridge's island and a lava room's `island` (2026-12-07). One under `LAVA_CENTRE` is
+    // `islanded`: a Warband's places over the lava move in, so its home's reach is not held to (its post still keeps `LAVA_KEEP`).
+    const dryHalf = lava.kind === 'cross' ? (k === plan.markers.stairs.hall || k === plan.markers.spawns[0]?.hall ? ISLAND_STAIRS_HALF : ISLAND_HALF) : h.feature?.kind === 'room' && h.feature.island !== undefined ? h.feature.island : drawn ? LAVA_CENTRE : centreDry(t, h.kind);
     const islanded = dryHalf < LAVA_CENTRE;
     const centre: Rect = { x0: h.cx - dryHalf, z0: h.cz - dryHalf, x1: h.cx + dryHalf, z1: h.cz + dryHalf };
     // A drawn room's free pools (free Brushes, Stage 5) are read by their bounding rects for the keep-aways; the grid rules skip them (their boxes
@@ -1012,9 +1028,9 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
       const d = lava.walls[0];
       if (lava.rects.length !== 1 || lava.walls.length !== 1 || !p || !d) out.push(`lava: ${h.id}'s pit is not one rect on one side`);
       else {
-        const want: Rect = { x0: r.x0 + (d === 'w' ? 2 * LAVA_CENTRE : LAVA_BAND), z0: r.z0 + (d === 's' ? 2 * LAVA_CENTRE : LAVA_BAND), x1: r.x1 - (d === 'e' ? 2 * LAVA_CENTRE : LAVA_BAND), z1: r.z1 - (d === 'n' ? 2 * LAVA_CENTRE : LAVA_BAND) };
-        if (!(eq(p.x0, want.x0) && eq(p.z0, want.z0) && eq(p.x1, want.x1) && eq(p.z1, want.z1))) out.push(`lava: ${h.id}'s pit is not ringed by ${LAVA_BAND} m bands (${2 * LAVA_CENTRE} m on its ${d} side)`);
-        const mid = d === 'n' ? [(r.x0 + r.x1) / 2, r.z1 - LAVA_CENTRE] : d === 's' ? [(r.x0 + r.x1) / 2, r.z0 + LAVA_CENTRE] : d === 'e' ? [r.x1 - LAVA_CENTRE, (r.z0 + r.z1) / 2] : [r.x0 + LAVA_CENTRE, (r.z0 + r.z1) / 2];
+        const want: Rect = { x0: r.x0 + (d === 'w' ? 2 * dryHalf : LAVA_BAND), z0: r.z0 + (d === 's' ? 2 * dryHalf : LAVA_BAND), x1: r.x1 - (d === 'e' ? 2 * dryHalf : LAVA_BAND), z1: r.z1 - (d === 'n' ? 2 * dryHalf : LAVA_BAND) };
+        if (!(eq(p.x0, want.x0) && eq(p.z0, want.z0) && eq(p.x1, want.x1) && eq(p.z1, want.z1))) out.push(`lava: ${h.id}'s pit is not ringed by ${LAVA_BAND} m bands (${2 * dryHalf} m on its ${d} side)`);
+        const mid = d === 'n' ? [(r.x0 + r.x1) / 2, r.z1 - dryHalf] : d === 's' ? [(r.x0 + r.x1) / 2, r.z0 + dryHalf] : d === 'e' ? [r.x1 - dryHalf, (r.z0 + r.z1) / 2] : [r.x0 + dryHalf, (r.z0 + r.z1) / 2];
         if (!eq(h.cx, mid[0]!) || !eq(h.cz, mid[1]!)) out.push(`lava: ${h.id}'s centre is not in the middle of its pit's ${d} band`);
       }
     } else if (lava.kind === 'cross' || drawn) {
@@ -1066,7 +1082,7 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
         const band2 = b1 - b0;
         if (sl > 0 && w * w * band2 * band2 < DIAGONAL_PATH * DIAGONAL_PATH * (band2 * band2 + sl * sl) - 1e-9) out.push(`lava: ${h.id}'s bridge ${n} is under ${DIAGONAL_PATH} m wide on its diagonal`);
       });
-      const beyond = d === 'n' ? b0 - (h.cz + LAVA_CENTRE) : d === 'e' ? b0 - (h.cx + LAVA_CENTRE) : d === 's' ? h.cz - LAVA_CENTRE - b1 : h.cx - LAVA_CENTRE - b1;
+      const beyond = d === 'n' ? b0 - (h.cz + dryHalf) : d === 'e' ? b0 - (h.cx + dryHalf) : d === 's' ? h.cz - dryHalf - b1 : h.cx - dryHalf - b1;
       if (beyond < -1e-6) out.push(`lava: ${h.id}'s river is not beyond its centre square`);
       const bankWidth = d === 'n' ? r.z1 - b1 : d === 'e' ? r.x1 - b1 : d === 's' ? b0 - r.z0 : b0 - r.x0;
       if (bankWidth < RIVER_BANK - 1e-9) out.push(`lava: ${h.id}'s river is ${m(bankWidth)} m from its bank wall, ${RIVER_BANK} wanted`);
@@ -1360,7 +1376,7 @@ function judgeLavaWalk(j: FieldJudge): void {
       const x = o && o.length > 0 ? o.reduce((a, c) => a + c.x, 0) / o.length : (q.x0 + q.x1) / 2;
       const z = o && o.length > 0 ? o.reduce((a, c) => a + c.z, 0) / o.length : (q.z0 + q.z1) / 2;
       const g = groundBelow(field.arena, x, z, h.y + battle.levels.stepUp);
-      if (!g || deadly(field.arena.walk[g.surface]!) !== 'Lava' || Math.abs(g.y - lava.y) > 1e-6) out.push(`lavaWalk: ${lavaId(h, n)} is not lava ${LAVA_DEPTH} m under the floor`);
+      if (!g || deadly(field.arena.walk[g.surface]!) !== 'Lava' || Math.abs(g.y - lava.y) > 1e-6) out.push(`lavaWalk: ${lavaId(h, n)} is not lava ${m(h.y - lava.y)} m under the floor`);
     });
     const r = h.rect;
     for (const e of ends) {

@@ -12,11 +12,20 @@ function inRange(b: FloorBuilder, h: number, lv: number): boolean {
   const lmax = t.levels.max;
   const f = feat[h];
   if (gal[h]?.wraps.length && lv + 1 > lmax) return false;
-  if (f?.kind === 'split') return lv >= 1 && lv <= lmax;
+  if (f?.kind === 'split') return lv >= (f.deep ? 2 : 1) && lv <= lmax;
   if (f?.kind === 'pit') return lv + f.depth / 2 <= lmax;
   if (f?.kind === 'uphill') return lv >= f.rise && lv <= lmax;
   if (f?.kind === 'spiral') return lv + 3 <= lmax;
   if (f?.kind === 'room') return lv + f.high <= lmax;
+  return true;
+}
+
+/** Makes Hall `h`'s deep split a level deep; whether it was one. */
+function shallow(b: FloorBuilder, h: number): boolean {
+  const f = b.feat[h];
+  if (f?.kind !== 'split' || !f.deep) return false;
+  const { deep: _, ...rest } = f;
+  b.feat[h] = rest;
   return true;
 }
 
@@ -53,6 +62,7 @@ export function setLevels(b: FloorBuilder): void {
   b.level = new Array<number>(halls.length).fill(0);
   const level = b.level;
   if (lmax > 0) level[0] = pick(0, SALT.levelBase, lmax + 1);
+  if (!inRange(b, 0, level[0]!)) shallow(b, 0);
   if (!inRange(b, 0, level[0]!) && !reframeRoom(b, 0, () => inRange(b, 0, level[0]!))) unwrap(b, 0);
   passages.forEach((p, n) => {
     const parent = p.from;
@@ -86,6 +96,8 @@ export function setLevels(b: FloorBuilder): void {
     const options = optionsNow();
     // 2026-12-08: a drawn room that cannot settle first tries its other frames (`reframeRoom`), so the Passage meets it at another doorway.
     if (!settle(options) && reframeRoom(b, child, () => settle(optionsNow()))) return;
+    // A deep split that cannot settle is made a level deep before it is dropped.
+    if (!settle(options)) shallow(b, child);
     if (!settle(options) && !(unwrap(b, child) && settle(options))) {
       if (isGalWall(parent, dp)) gal[parent] = null;
       else gal[child] = null;

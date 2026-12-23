@@ -132,7 +132,7 @@ export type LavaKind = 'pit' | 'river' | 'trough' | 'cross' | 'room';
 export type LavaShape = 'octagon' | 'round' | 'bend' | 'diagonal' | 'curved';
 
 /**
- * A Hall's lava (Stage 7d): the kit's `lava` Hazard `LAVA_DEPTH` under the Hall's floor, a Death by Lava for anyone who walks, falls or is knocked
+ * A Hall's lava (Stage 7d): the kit's `lava` Hazard `lavaDepth` (`edges.ts`) under the Hall's floor, a Death by Lava for anyone who walks, falls or is knocked
  * over its edge. Each rect is a Hole in the floor with the Hazard under it; the Hall's `rects` (its floor less solids) still hold them.
  */
 export interface DelverLava {
@@ -177,10 +177,16 @@ export interface DelverTier {
   readonly y: number;
 }
 
+/** A landing half way down a deep split's stairs, at height `y` (m). */
+export interface DelverLanding {
+  readonly rect: Rect;
+  readonly y: number;
+}
+
 /**
  * A split (Stage 7c): the Hall's floor in two or three tiers a level apart, one after another along `axis`, joined by step Ramps. The main tier
  * holds the Hall's centre and its side walls' doorways, at the Hall's level; each outer tier is a level under it, its edge open (a 2 m drop down and
- * a Jump shortcut up).
+ * a Jump shortcut up), or two levels under it (a 4 m drop).
  */
 export interface DelverSplit {
   readonly kind: 'split';
@@ -188,8 +194,10 @@ export interface DelverSplit {
   readonly axis: 'x' | 'z';
   /** Two or three, ascending along `axis`; the main tier at the Hall's level. */
   readonly tiers: readonly DelverTier[];
-  /** One per outer tier, in tier order. */
+  /** One per outer tier, in tier order; two for a tier two levels down (`landings`), its upper one first. */
   readonly steps: readonly DelverStep[];
+  /** A split whose outer tiers lie two levels under its main one (`edges.deepSplit`): the landing half way down each one's stairs, in tier order. Absent: one level. */
+  readonly landings?: readonly DelverLanding[];
 }
 
 /**
@@ -554,6 +562,7 @@ export function galleryFloorTuning(f: DelverFloorTuning, floor = 1): DelverFloor
     setPieces: { ...f.setPieces, percent: [100] },
     heights: undefined,
     pairs: undefined,
+    edges: f.edges && { ...f.edges, deepSplit: [0] },
     gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
   byFloor.set(floor, out);

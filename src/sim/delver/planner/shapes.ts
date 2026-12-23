@@ -4,6 +4,7 @@
  */
 import type { GroundPoint, Rect } from '../../../map/source';
 import { CAVERN_FLAT, CAVERN_PART, CAVERN_TRIES, CENTRE_KEEP, COLONNADE_ROW, COLONNADE_STEP, COVER_HALF, COVER_HIGH, COVER_LOW, DOOR_LANE, DOOR_SIDE, DECK_MIN, GALLERY_DEPTH, GALLERY_RAMP, GRID_STEP, LAVA_CENTRE, MARKER_KEEP, NOTCH_MIN, OCTAGON_CUT_MIN, OCTAGON_PART, oddDown, OUTLINE_KEEP, PILLARS_MIN, PILLAR_HALF, RING_BAND, ROUND_MIN_PART, ROUND_PART, SEAM_KEEP, WALL_GAP } from '../dims';
+import { centreDry } from '../edges';
 import { anticlockwise, apartBy, cavernOutline, CAVERN_CORNERS, ev, flatOf, insetBy, isConvex, keepsOff, octagonOutline, offSeams, outlinePieces, roundHallOutline, roundQuarter, ROUND_NUDGE, type CavernCorner, type Pt } from '../geometry';
 import { SIDES } from '../lattice';
 import type { DelverCover, DelverGallery, DelverPit, FreeHallShape, HallShape, PillarLayout, PillarShape } from '../plan';
@@ -58,9 +59,11 @@ export function shapeHalls(b: FloorBuilder): void {
   const kindWeights = [t.shapes.weights.L, t.shapes.weights.T, t.shapes.weights.cross, t.shapes.weights.ring, ...free.map(([, v]) => v).filter((v) => v > 0)];
   /** The shape Hall `h` is rolled for, or null for none. */
   const wanted = (h: number): HallShape | null => (pick(h, SALT.shape, 100) < t.shapes.percent ? kinds[byWeight(h, SALT.shapeKind, kindWeights)]! : null);
+  /** How far (m) Hall `h`'s centre stays from its free walls: `LAVA_CENTRE`, or a lava pit's dry square (`centreDry`), whose side the centre stands that near. */
+  const rockKeep = (h: number): number => (b.lavaOf[h]?.kind === 'pit' ? centreDry(t, b.kind[h]) : LAVA_CENTRE);
   /**
    * Whether outline `o` holds Hall `h` and the boxes in it: on each side of it a flat as wide as a doorway and `DOOR_SIDE` each side of it, round every doorway there, the Hall's
-   * centre `LAVA_CENTRE` from every side and each box `OUTLINE_KEEP` from each slanted one.
+   * centre `rockKeep` from every side and each box `OUTLINE_KEEP` from each slanted one.
    */
   const fits = (h: number, o: readonly GroundPoint[], boxes: readonly Rect[]): boolean => {
     const hall = halls[h]!;
@@ -68,7 +71,7 @@ export function shapeHalls(b: FloorBuilder): void {
       SIDES.every((side, d) => {
         const [lo, hi] = flatOf(o, side)!;
         return hi - lo >= 2 * (half + DOOR_SIDE) && hall.slots.every((sl) => sl.p === -1 || sl.d !== d || (sl.line - half - DOOR_SIDE >= lo && sl.line + half + DOOR_SIDE <= hi));
-      }) && insetBy(o, hall.cx, hall.cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP))
+      }) && insetBy(o, hall.cx, hall.cz, rockKeep(h)) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP))
     );
   };
   /** Half of Hall `h`'s shorter side. */
@@ -101,7 +104,7 @@ export function shapeHalls(b: FloorBuilder): void {
    * Free Brushes, Stage 11c: Hall `h` as a cavern round the boxes it holds: a walk round its four corners (SE, NE, NW, SW), each picked from the larger of `CAVERN_CORNERS`' that
    * fit there (`CAVERN_PART`) after the ones before it: each side keeps a flat of `CAVERN_FLAT`, round every doorway on it with `DOOR_SIDE` each side, and centred on the
    * doorway where a Passage slopes down from it (such a one does not open the Hall's Wall itself, and an Enclosure's doorway is centred on its edge); the Hall's centre
-   * stays `LAVA_CENTRE` from the rock. The whole must cut into convex pieces (`outlinePieces`), its walls `OUTLINE_KEEP` and its seams `SEAM_KEEP` off the boxes. Undefined when `CAVERN_TRIES` walks
+   * stays `rockKeep` from the rock. The whole must cut into convex pieces (`outlinePieces`), its walls `OUTLINE_KEEP` and its seams `SEAM_KEEP` off the boxes. Undefined when `CAVERN_TRIES` walks
    * find none.
    */
   const walkCavern = (h: number, boxes: readonly Rect[]): GroundPoint[] | undefined => {
@@ -135,7 +138,7 @@ export function shapeHalls(b: FloorBuilder): void {
       for (const [ns, l0, ew, l1] of at) {
         const k = corners.length;
         const rock = (c: CavernCorner): GroundPoint[] => cavernOutline(r, [0, 1, 2, 3].map(() => c)).slice(4 * k, 4 * k + 4);
-        const fitting = CAVERN_CORNERS.filter((c) => fitsSide(ns, l0, c.a) && fitsSide(ew, l1, c.b) && rock(c).every((p) => (p.x - cx) ** 2 + (p.z - cz) ** 2 >= LAVA_CENTRE ** 2));
+        const fitting = CAVERN_CORNERS.filter((c) => fitsSide(ns, l0, c.a) && fitsSide(ew, l1, c.b) && rock(c).every((p) => (p.x - cx) ** 2 + (p.z - cz) ** 2 >= rockKeep(h) ** 2));
         const most = Math.max(0, ...fitting.map((c) => c.a + c.b));
         const larger = fitting.filter((c) => c.a + c.b >= CAVERN_PART * most);
         if (larger.length === 0) break;
@@ -143,7 +146,7 @@ export function shapeHalls(b: FloorBuilder): void {
       }
       if (corners.length < 4) continue;
       const o = cavernOutline(r, corners);
-      if (insetBy(o, cx, cz, LAVA_CENTRE) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP) && offSeams(o, q, SEAM_KEEP)) && outlinePieces(o).every(isConvex)) return o;
+      if (insetBy(o, cx, cz, rockKeep(h)) && boxes.every((q) => keepsOff(o, q, OUTLINE_KEEP) && offSeams(o, q, SEAM_KEEP)) && outlinePieces(o).every(isConvex)) return o;
     }
     return undefined;
   };

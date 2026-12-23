@@ -70,10 +70,10 @@ export interface Turn {
 
 /**
  * A feature as picked: a split's axis, whether it has three tiers, the end of its one outer tier (0 low, 1 high) and the side wall its first step stands
- * against (0 low, 1 high); a pit's; an Uphill's axis, high end (a side index) and rise; a Spiral's base wall (a side index) and turn.
+ * against (0 low, 1 high), and whether its outer tiers lie two levels down (`edges.deepSplit`); a pit's; an Uphill's axis, high end (a side index) and rise; a Spiral's base wall (a side index) and turn.
  */
 export type Feat =
-  | { kind: 'split'; axis: 'x' | 'z'; three: boolean; side: 0 | 1; s: 0 | 1 }
+  | { kind: 'split'; axis: 'x' | 'z'; three: boolean; side: 0 | 1; s: 0 | 1; deep?: true }
   | { kind: 'pit'; depth: 2 | 4; turn: 0 | 1; v: 'x' | 'z' }
   | { kind: 'uphill'; axis: 'x' | 'z'; up: number; rise: 1 | 2 }
   | { kind: 'spiral'; base: number; turn: 0 | 1 }
@@ -382,7 +382,7 @@ export class FloorBuilder {
     return f?.kind === 'split' && this.outerEnds(f).includes(d);
   };
 
-  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1, an outer tier's end wall -1, a pit's every wall half its depth. */
+  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1, an outer tier's end wall -1 (a deep one's -2), a pit's every wall half its depth. */
   readonly lift = (h: number, d: number): number => {
     const { isGalWall, feat, isOuterEnd } = this;
     if (isGalWall(h, d)) return 1;
@@ -393,7 +393,7 @@ export class FloorBuilder {
     if (f?.kind === 'spiral') return spiralWall(f.base, f.turn, d);
     // A drawn room's doorway stands at its level (Stage 7g).
     if (f?.kind === 'room') return f.lifts[SIDES[d]!] ?? 0;
-    return isOuterEnd(h, d) ? -1 : 0;
+    return isOuterEnd(h, d) ? (f?.kind === 'split' && f.deep ? -2 : -1) : 0;
   };
   /** Whether a door of Hall `h` on side `d` opens above the Hall's Enclosure floor (a gallery wall, a split's wall but an outer tier's end, every wall of a pit): its Passage is flat and cuts the door itself. */
   readonly raised = (h: number, d: number): boolean => {

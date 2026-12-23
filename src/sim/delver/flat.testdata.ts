@@ -59,9 +59,15 @@ export function noRoundRest(tuning: TuningData): TuningData {
   return { ...tuning, delver: { ...tuning.delver, floor: { ...f, features, galleries } } };
 }
 
-/** `tuning` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
+/** `tuning` without `delver.floor.edges` (docs/plans/delver-feature-audit.md, item 2): lava 4 m down and 6 m from every Hall's centre and splits a level deep, so a Floor is the one of `DELVER_VERSION` 39 byte for byte. */
+export function noEdges(tuning: TuningData): TuningData {
+  const { edges: _, ...floor } = tuning.delver.floor;
+  return { ...tuning, delver: { ...tuning.delver, floor } };
+}
+
+/** `noEdges(tuning)` without `delver.floor.heights` and `pairs` (docs/plans/delver-heights.md): low ceilings, one level a Passage and one feature a Hall, so a Floor is the one of `DELVER_VERSION` 38 byte for byte. */
 export function noHeights(tuning: TuningData): TuningData {
-  const { heights: _, pairs: _p, ...floor } = tuning.delver.floor;
+  const { heights: _, pairs: _p, ...floor } = noEdges(tuning).delver.floor;
   return { ...tuning, delver: { ...tuning.delver, floor } };
 }
 

@@ -61,6 +61,8 @@ export interface LevelsTuning {
   readonly height: number;
   /** A Soldier more than this (m) above or below a Player's Fighter is never promoted into its Bubble, however near across the ground. */
   readonly promote: number;
+  /** A Delver Floor's only (`delverBattle`, never parsed): no Soldier steps or drops onto deadly ground, however little under its feet, so a Floor's lava may lie less than `drop` down. */
+  readonly offDeadly?: true;
 }
 
 export interface RoutTuning {

@@ -2,7 +2,8 @@
  * `planFloor`'s lava (docs/plans/delver.md, Stages 7d, 7f and 7g): a drawn room's lava pools, the Lava Bridges and the lava pits, rivers and troughs.
  */
 import type { GroundPoint, Rect } from '../../../map/source';
-import { APRON_DEEP, ARM_WIDE, CROSS_HALF, RIVER_BEND, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, DOOR_LANE, DOOR_SIDE, GALLERY_DEPTH, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
+import { APRON_DEEP, ARM_WIDE, CROSS_HALF, RIVER_BEND, doorSpan, ISLAND_HALF, ISLAND_STAIRS_HALF, DOOR_LANE, DOOR_SIDE, GALLERY_DEPTH, LAVA_BAND, LAVA_LANE, LAVA_MIN, oddDown, oddUp, PIT_MIN, RIVER_BANK, TROUGH_MIN } from '../dims';
+import { centreDry, lavaDepth, lavaWidths } from '../edges';
 import { anticlockwise, floorRects, octagonOutline, roundOutline } from '../geometry';
 import { opposite, SIDES } from '../lattice';
 import type { DelverLava, LavaShape } from '../plan';
@@ -25,9 +26,9 @@ const byZX = (p: Rect, q: Rect): number => p.z0 - q.z0 || p.x0 - q.x0;
 
 /** A drawn room's lava pools are its Hall's lava (kind `room`, docs/plans/delver.md, Stage 7g), so drops, revives, the render and the AI read them as the rolled lava's. */
 function roomLava(b: FloorBuilder): void {
-  const { featureOf, hy, lavaOf } = b;
+  const { t, featureOf, hy, lavaOf } = b;
   featureOf.forEach((f, h) => {
-    if (f?.kind === 'room' && f.lava.length > 0) lavaOf[h] = { kind: 'room', walls: [], rects: [...f.lava].sort(byZX), y: hy(h) - LAVA_DEPTH, bridges: [] };
+    if (f?.kind === 'room' && f.lava.length > 0) lavaOf[h] = { kind: 'room', walls: [], rects: [...f.lava].sort(byZX), y: hy(h) - lavaDepth(t), bridges: [] };
   });
 }
 
@@ -50,7 +51,7 @@ function lavaBridges(b: FloorBuilder): void {
  * axis. The rest is lava, but a piece thinner than `LAVA_MIN` on either axis, which stays floor.
  */
 function lavaBridge(b: FloorBuilder, h: number): void {
-  const { halls, kind, galleryOf, featureOf, drops, hy, lavaOf } = b;
+  const { t, halls, kind, galleryOf, featureOf, drops, hy, lavaOf } = b;
   const hall = halls[h]!;
   const hk = kind[h];
   if ((hk !== 'Fight' && hk !== 'Empty' && hk !== 'Boss' && hk !== 'Stairs') || galleryOf[h] || featureOf[h]) {
@@ -98,7 +99,7 @@ function lavaBridge(b: FloorBuilder, h: number): void {
   }
   const walls = [0, 1, 2, 3].filter((d) => arms.some((a) => a.d === d)).map((d) => SIDES[d]!);
   const sorted = [...arms].sort((p, q) => byZX(p.rect, q.rect));
-  lavaOf[h] = { kind: 'cross', walls, rects, y: hy(h) - LAVA_DEPTH, bridges: sorted.map((a) => a.rect), plaza, aprons: sorted.map((a) => a.apron) };
+  lavaOf[h] = { kind: 'cross', walls, rects, y: hy(h) - lavaDepth(t), bridges: sorted.map((a) => a.rect), plaza, aprons: sorted.map((a) => a.apron) };
 }
 
 /**
@@ -124,28 +125,29 @@ function rolledLava(b: FloorBuilder): void {
  * river across the far side of the Hall, whichever is picked first and fits. Only a straight gallery on one wall: a wrapped or spiral one leaves no side free.
  */
 function galleryLava(b: FloorBuilder, hall: WorkHall, h: number): void {
-  const { t, tier, half, pick, hy, lavaOf } = b;
+  const { t, tier, half, kind, pick, hy, lavaOf } = b;
   const g = b.galleryOf[h]!;
   const list = t.pairs?.galleryLava;
   if (!list || g.wrap || g.spiral || pick(h, SALT.pairLava, 100) >= list[Math.min(tier, list.length) - 1]!) return;
   const r = hall.rect;
   const d = SIDES.indexOf(g.side);
-  const y = hy(h) - LAVA_DEPTH;
-  const wide = [2, 4][pick(h, SALT.lavaWide, 2)]!;
+  const y = hy(h) - lavaDepth(t);
+  const widths = lavaWidths(t, kind[h], (count) => pick(h, SALT.lavaWide, count));
+  const wide = widths[0]!;
   const two = pick(h, SALT.lavaTwo, 100) < t.lava.twoPercent;
-  const lh: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half, slant: 1 };
+  const lh: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half, slant: 1, dry: centreDry(t, kind[h]) };
   const front = (): boolean => {
     // Along the Deck, `DECK_FOOT` short of its Ramp, whose side is open too.
     const [a0, a1] = along(g.deck, d);
     const span: [number, number] = g.end === 0 ? [a0, a1 - DECK_FOOT] : [a0 + DECK_FOOT, a1];
-    const under = [wide, 2].map((w) => troughs(lh, d, w, GALLERY_DEPTH, span)).find((q) => q.length > 0);
+    const under = [...widths, 2].map((w) => troughs(lh, d, w, GALLERY_DEPTH, span)).find((q) => q.length > 0);
     if (!under) return false;
     const far = two ? troughs(lh, opposite(d), wide) : [];
     lavaOf[h] = { kind: 'trough', walls: far.length > 0 ? [g.side, SIDES[opposite(d)]!] : [g.side], rects: [...under, ...far].sort(byZX), y, bridges: [] };
     return true;
   };
   const across = (): boolean => {
-    const rv = river(lh, opposite(d));
+    const rv = widths.map((w) => river({ ...lh, wide: w }, opposite(d))).find((q) => q !== null) ?? null;
     if (rv) lavaOf[h] = { kind: 'river', walls: [SIDES[opposite(d)]!], rects: rv.rects, y, bridges: rv.bridges };
     return rv !== null;
   };
@@ -173,6 +175,8 @@ interface LavaHall {
   readonly half: number;
   /** Free Brushes, Stage 7: a diagonal river's slant sign (1 or -1). */
   readonly slant: number;
+  /** Half the dry square round the Hall's centre (`centreDry`). */
+  readonly dry: number;
 }
 
 /**
@@ -183,12 +187,13 @@ interface LavaHall {
  * reached by every bridge; a pit's bands are wider than a lane, and the centre moves into the centre band, as a ring's does.
  */
 function hallLava(b: FloorBuilder, hall: WorkHall, h: number): void {
-  const { t, tier, half, pick, byWeight, hy, lavaOf } = b;
+  const { t, tier, half, kind, pick, byWeight, hy, lavaOf } = b;
   const want = (['pit', 'river', 'trough'] as const)[byWeight(h, SALT.lavaKind, [t.lava.weights.pit, t.lava.weights.river, t.lava.weights.trough])]!;
   const r = hall.rect;
-  const wide = [2, 4][pick(h, SALT.lavaWide, 2)]!;
+  const widths = lavaWidths(t, kind[h], (count) => pick(h, SALT.lavaWide, count));
+  const wide = widths[0]!;
   const two = pick(h, SALT.lavaTwo, 100) < t.lava.twoPercent;
-  const y = hy(h) - LAVA_DEPTH;
+  const y = hy(h) - lavaDepth(t);
   // Free Brushes, Stage 7: the chance (per tier) that this Hall's lava takes a free shape; with none (or 0) no pick is made, so a Floor is the one before byte for byte.
   const fr = t.lava.free;
   const freeP = fr ? fr.percent[Math.min(tier, fr.percent.length) - 1]! : 0;
@@ -199,15 +204,17 @@ function hallLava(b: FloorBuilder, hall: WorkHall, h: number): void {
     : want === 'river' ? (pick(h, SALT.lavaDiagonal, 100) < fr!.diagonalPercent ? 'diagonal' : 'bend')
     : 'curved';
   const slant = pick(h, SALT.lavaSlant, 2) === 0 ? 1 : -1;
-  const lh: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half, slant };
+  const dry = centreDry(t, kind[h]);
+  const plain: LavaHall = { hall, r, lanes: lanesOf(hall, half), wide, two, half, slant, dry };
 
   const k0 = pick(h, SALT.lavaSide, 4);
-  for (let i = 0; i < 4; i++) {
-    const d = (k0 + i) % 4;
+  // Every side at the picked width, then at each narrower one (`lavaWidths`; a pit has none).
+  const tries = (want === 'pit' ? [wide] : widths).flatMap((w) => [0, 1, 2, 3].map((i) => ({ d: (k0 + i) % 4, lh: { ...plain, wide: w } })));
+  for (const { d, lh } of tries) {
     if (want === 'trough') {
-      const first = troughs(lh, d, wide);
+      const first = troughs(lh, d, lh.wide);
       if (first.length === 0) continue;
-      const second = two ? troughs(lh, opposite(d), wide) : [];
+      const second = two ? troughs(lh, opposite(d), lh.wide) : [];
       const walls = second.length > 0 ? [SIDES[d]!, SIDES[opposite(d)]!] : [SIDES[d]!];
       if (free) {
         const pieces = [
@@ -227,15 +234,15 @@ function hallLava(b: FloorBuilder, hall: WorkHall, h: number): void {
       if (!rv) continue;
       lavaOf[h] = { kind: 'river', walls: [SIDES[d]!], rects: rv.rects, y, bridges: rv.bridges, ...(rv.shape ? { shape: rv.shape, outlines: rv.outlines!, ...(rv.slants ? { slants: rv.slants } : {}) } : {}) };
     } else {
-      const p = pit(r, d);
+      const p = pit(r, d, dry);
       if (!p) continue;
       const o = free === 'round' || free === 'octagon' ? pitOutline(p, free) : [];
       lavaOf[h] = { kind: 'pit', walls: [SIDES[d]!], rects: [p], y, bridges: [], ...(o.length > 0 ? { shape: free!, outlines: [o] } : {}) };
       // The centre moves into the centre band's middle, as a ring's does.
-      if (d === 0) hall.cz = r.z1 - LAVA_CENTRE;
-      else if (d === 2) hall.cz = r.z0 + LAVA_CENTRE;
-      else if (d === 1) hall.cx = r.x1 - LAVA_CENTRE;
-      else hall.cx = r.x0 + LAVA_CENTRE;
+      if (d === 0) hall.cz = r.z1 - dry;
+      else if (d === 2) hall.cz = r.z0 + dry;
+      else if (d === 1) hall.cx = r.x1 - dry;
+      else hall.cx = r.x0 + dry;
     }
     break;
   }
@@ -248,10 +255,11 @@ function pitOutline(p: Rect, shape: 'octagon' | 'round'): GroundPoint[] {
   return shape === 'round' ? roundOutline(p) : octagonOutline(p, Math.round(short * 0.3));
 }
 
-/** A trough rect `q` along wall `d` with its two inner corners chamfered (free Brushes, Stage 7): half its depth, or 1 m when its run is too short for a flat inner edge; [] when it has no room. */
+/** A trough rect `q` along wall `d` with its two inner corners chamfered (free Brushes, Stage 7): half its depth (2 m at most), or 1 m when its run is too short for a flat inner edge; [] when it has no room. */
 function chamfered(q: Rect, d: number): GroundPoint[] {
   const [len, depth] = d % 2 === 0 ? [q.x1 - q.x0, q.z1 - q.z0] : [q.z1 - q.z0, q.x1 - q.x0];
-  let ch = depth / 2;
+  // At most 2 m: a longer one leaves a sliver of floor by the wall that the navmesh cannot reach.
+  let ch = Math.min(2, depth / 2);
   if (len - 2 * ch < 1) ch = 1;
   if (len - 2 * ch < 1 || depth - ch < 1) return [];
   const { x0, z0, x1, z1 } = q;
@@ -316,8 +324,8 @@ function gaps(spans: readonly (readonly [number, number])[], lo: number, hi: num
 }
 
 /** The troughs along wall `d`, depth `tt` (from `from` m in, along `span` of the wall: a gallery's Deck's front, else the wall itself): the strip cut round every lane that comes within `LAVA_LANE` of it, the runs of at least `TROUGH_MIN`. */
-function troughs({ hall, r, lanes }: LavaHall, d: number, tt: number, from = 0, span: [number, number] = along(r, d)): Rect[] {
-  if (centreIn(hall, r, d) - from - tt < LAVA_CENTRE) return [];
+function troughs({ hall, r, lanes, dry }: LavaHall, d: number, tt: number, from = 0, span: [number, number] = along(r, d)): Rect[] {
+  if (centreIn(hall, r, d) - from - tt < dry) return [];
   const [lo, hi] = span;
   const strip = toRect(r, d, lo, hi, from, from + tt);
   const cuts = lanes
@@ -338,18 +346,18 @@ interface RiverPlan {
 }
 
 /** A river with bank wall `d`: its lava rects and bridges, or null when it does not fit. With `free`, its free form, or null when it does not fit (the caller then lays the plain river). */
-function river({ hall, r, lanes, wide, two, half, slant }: LavaHall, d: number, free?: 'bend' | 'diagonal'): RiverPlan | null {
+function river({ hall, r, lanes, wide, two, half, slant, dry }: LavaHall, d: number, free?: 'bend' | 'diagonal'): RiverPlan | null {
   const [lo, hi] = along(r, d);
   const wallAt = d === 0 ? r.z1 : d === 2 ? r.z0 : d === 1 ? r.x1 : r.x0;
   const c = d % 2 === 0 ? hall.cz : hall.cx;
   let b0: number;
   let b1: number;
   if (d === 0 || d === 1) {
-    b0 = oddUp(c + LAVA_CENTRE);
+    b0 = oddUp(c + dry);
     b1 = b0 + wide;
     if (wallAt - b1 < RIVER_BANK) return null;
   } else {
-    b1 = oddDown(c - LAVA_CENTRE);
+    b1 = oddDown(c - dry);
     b0 = b1 - wide;
     if (b0 - wallAt < RIVER_BANK) return null;
   }
@@ -481,13 +489,13 @@ function freeRiver(rv: RiverLayout): RiverPlan | null {
   };
 }
 
-/** A pit in `r` with its centre band on side `d`: one rect, the bands `LAVA_BAND` but the centre side's `2 * LAVA_CENTRE`; null when an extent is under `PIT_MIN`. */
-function pit(r: Rect, d: number): Rect | null {
+/** A pit in `r` with its centre band on side `d`: one rect, the bands `LAVA_BAND` but the centre side's `2 * dry`; null when an extent is under `PIT_MIN`. */
+function pit(r: Rect, d: number, dry: number): Rect | null {
   const p: Rect = {
-    x0: r.x0 + (d === 3 ? 2 * LAVA_CENTRE : LAVA_BAND),
-    z0: r.z0 + (d === 2 ? 2 * LAVA_CENTRE : LAVA_BAND),
-    x1: r.x1 - (d === 1 ? 2 * LAVA_CENTRE : LAVA_BAND),
-    z1: r.z1 - (d === 0 ? 2 * LAVA_CENTRE : LAVA_BAND),
+    x0: r.x0 + (d === 3 ? 2 * dry : LAVA_BAND),
+    z0: r.z0 + (d === 2 ? 2 * dry : LAVA_BAND),
+    x1: r.x1 - (d === 1 ? 2 * dry : LAVA_BAND),
+    z1: r.z1 - (d === 0 ? 2 * dry : LAVA_BAND),
   };
   return p.x1 - p.x0 >= PIT_MIN && p.z1 - p.z0 >= PIT_MIN ? p : null;
 }

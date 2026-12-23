@@ -109,7 +109,7 @@ describe('round Halls in the plan', () => {
     });
 
   it('grows with depth: more on each tier than on the one before', () => {
-    const per = [1, 4, 7].map((floor) => Array.from({ length: 30 }, (_, k) => planOf(shipped, k + 1, floor).halls.filter((h) => h.shape === 'round').length).reduce((a, b) => a + b, 0));
+    const per = [1, 4, 7].map((floor) => Array.from({ length: 100 }, (_, k) => planOf(shipped, k + 1, floor).halls.filter((h) => h.shape === 'round').length).reduce((a, b) => a + b, 0));
     expect(per[0]).toBeGreaterThan(0);
     expect(per[1]).toBeGreaterThan(per[0]!);
     expect(per[2]).toBeGreaterThan(per[1]!);

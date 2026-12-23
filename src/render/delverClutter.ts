@@ -414,6 +414,7 @@ function keepOuts(h: DelverHall, hi: number, plan: FloorPlan, fireRadius: number
   const f = h.feature;
   if (f) {
     for (const s of f.steps) add(s.rect);
+    if (f.kind === 'split') for (const l of f.landings ?? []) add(l.rect);
     if (f.kind === 'pit') add(f.pit);
     if (f.kind === 'dais') add(f.rect);
     // Stage 7g: a drawn room's Platforms and Blocks (its rect Ramps are its steps; a free one, free Brushes Stage 5, by its bounds).

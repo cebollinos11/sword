@@ -36,6 +36,18 @@ export interface DelverPairsTuning {
   readonly pitPillars: number;
 }
 
+/** How near the fight its edges come (docs/plans/delver-feature-audit.md, item 2). */
+export interface DelverEdgesTuning {
+  /** Half (whole m, 4 to 6) of the square round a Fight or an Empty Hall's centre that rolled lava keeps out of. Every other Hall keeps `LAVA_CENTRE` (6). */
+  readonly dry: number;
+  /** The widths (even whole m, ascending) a river or a trough takes in those Halls; one too wide for its Hall takes the widest that fits, down to 2. */
+  readonly wide: readonly number[];
+  /** How far (half m, 1.5 to 4) under its Hall's floor every pool of lava lies, a drawn room's too. */
+  readonly lavaDepth: number;
+  /** The chance (percent), per Run tier, that a split long and wide enough has its outer tiers two levels (4 m) down. */
+  readonly deepSplit: readonly number[];
+}
+
 /** How a Floor's Halls lie to each other (docs/plans/delver-variety.md, part 3); every percent in 100. */
 export interface DelverSkeletonTuning {
   /** The weights of a Floor's growth: a warren (from any Hall), a spine with branches, or a hub with wings. */
@@ -111,6 +123,8 @@ export interface DelverFloorTuning {
   readonly heights?: DelverHeightsTuning;
   /** What a Hall may hold two of (docs/plans/delver-heights.md). Absent: one feature a Hall, and no pick is made. */
   readonly pairs?: DelverPairsTuning;
+  /** Edges in the fight (docs/plans/delver-feature-audit.md). Absent: lava 4 m down and 6 m from every Hall's centre, splits a level deep, and no pick is made. */
+  readonly edges?: DelverEdgesTuning;
   /** The great halls (a Hall over two neighbouring lattice cells). */
   readonly great: DelverGreatTuning;
   /** The splits and pits a Hall may take (docs/plans/delver.md, Stage 7c). */
@@ -1162,6 +1176,17 @@ function parsePairs(p: Record<string, unknown>, w: string): DelverPairsTuning {
   return { galleryLava: tierPercents(p, 'galleryLava', w), galleryPillars: percent(p, 'galleryPillars', w), daisPillars: percent(p, 'daisPillars', w), lavaPillars: percent(p, 'lavaPillars', w), pitPillars: percent(p, 'pitPillars', w) };
 }
 
+function parseEdges(e: Record<string, unknown>, w: string): DelverEdgesTuning {
+  const dry = whole(e, 'dry', w, 4);
+  if (dry > 6) fail(`${w}.dry`, 'a whole number from 4 to 6', e.dry);
+  const wide = e.wide;
+  if (!Array.isArray(wide) || wide.length === 0 || !wide.every((v, k) => Number.isInteger(v) && v % 2 === 0 && v >= 2 && (k === 0 || v > wide[k - 1])))
+    fail(`${w}.wide`, 'a list of even whole metres, ascending, from 2', wide);
+  const depth = e.lavaDepth;
+  if (typeof depth !== 'number' || !Number.isInteger(depth * 2) || depth < 1.5 || depth > 4) fail(`${w}.lavaDepth`, 'whole half metres from 1.5 to 4', depth);
+  return { dry, wide: wide as number[], lavaDepth: depth as number, deepSplit: tierPercents(e, 'deepSplit', w) };
+}
+
 /** The skeleton (docs/plans/delver-variety.md, part 3): a side room holds a Treasure Hall's pedestals and the judge's margin, and a wide Passage's edges stay on half metres. */
 function parseSkeleton(s: Record<string, unknown>, w: string, halfSize: readonly [number, number], passage: number): DelverSkeletonTuning {
   const g = record(s.growth, `${w}.growth`);
@@ -1237,6 +1262,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const great = parseGreat(f, w, lattice);
   const heights = f.heights === undefined ? {} : { heights: parseHeights(record(f.heights, `${w}.heights`), `${w}.heights`) };
   const pairs = f.pairs === undefined ? {} : { pairs: parsePairs(record(f.pairs, `${w}.pairs`), `${w}.pairs`) };
+  const edges = f.edges === undefined ? {} : { edges: parseEdges(record(f.edges, `${w}.edges`), `${w}.edges`) };
   const sh = record(f.shapes, `${w}.shapes`);
   const shapes = parseShapes(sh, `${w}.shapes`);
   const pl = record(f.pillars, `${w}.pillars`);
@@ -1255,6 +1281,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
   };
 }

@@ -100,6 +100,9 @@ export const SPLIT_CUT = 4;
 export const TIER_MIN = 6;
 /** A step's width (m) across its run: a split's step is a square of it, a pit's step is as wide and `2 * depth` long. */
 export const STEP_WIDTH = 4;
+/** A split two levels deep (`edges.deepSplit`): the least depth (m) of its outer tiers, and the least half width (m) of its Hall across them, that hold its stairs round the corner clear of the end wall's doorway. */
+export const DEEP_TIER = 8;
+export const DEEP_ACROSS = 10.5;
 /** A pit's rim (m): its width on every side. */
 export const PIT_RIM = 4;
 /** The larger half (m) a Hall needs for a pit (the rim's 4, the step's 4 and the centre's 4), and the smaller (the rim's 4 and the centre's 4; it holds a 4 m pit's 8 m step). */
@@ -158,11 +161,11 @@ export const PIT_ROUND_MIN = 5;
 export const PIT_STEP_WIDE = 3.5;
 /** Free Brushes, Stage 8 (the remainder): a round pit's pier's far face leans this far (m) toward the pier off square to the wall, so the floor's corner there stays over 90° once snapped. */
 export const PIER_LEAN = 0.25;
-/** Lava lies this far (m) under its Hall's floor, as the Cavern's river lies under its ledges: more than a Soldier steps down (`levels.drop`, 3), so the Crowd never walks in. */
+/** Lava lies this far (m) under its Hall's floor, as the Cavern's river lies under its ledges: more than a Soldier steps down (`levels.drop`, 3), so the Crowd never walks in. A Floor with `edges` has its own (`lavaDepth`, `edges.ts`), and there a rule keeps the Crowd out (`levels.offDeadly`); a room file's lava is drawn at this one. */
 export const LAVA_DEPTH = 4;
 /** No marker, drop spot or revive spot comes nearer lava than this (m): a Knockdown's longest Slide (1.5) and 1 m more. */
 export const LAVA_KEEP = 2.5;
-/** No lava lies inside the square Hall centre +- this (m): every marker at the centre (at most 3 m off it) then keeps 3 m, more than `LAVA_KEEP`. */
+/** No lava lies inside the square Hall centre +- this (m): every marker at the centre (at most 3 m off it) then keeps 3 m, more than `LAVA_KEEP`. A Fight or an Empty Hall of a Floor with `edges` has a smaller one (`centreDry`). */
 export const LAVA_CENTRE = 6;
 /** Lava keeps this far (m) from every held slot's lane (the lane of `DOOR_LANE` and `DOOR_SIDE`), but a river's lanes on its bank wall, which cross a bridge. */
 export const LAVA_LANE = 1;

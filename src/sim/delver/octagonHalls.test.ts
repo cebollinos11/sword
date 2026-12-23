@@ -13,6 +13,7 @@ import { DROP_MARGIN, dropSpots } from '../delverLoot';
 import { REVIVE_MARGIN, reviveFit } from '../delverRun';
 import { surfacesAt } from '../ground';
 import { hashValue } from '../hash';
+import { centreDry } from './edges';
 import { LAVA_CENTRE, OCTAGON_CUT_MIN, OUTLINE_KEEP } from './dims';
 import { everyFloorRests, noAngled, noFreeHalls, noRooms, noSkeleton } from './flat.testdata';
 import { flatOf, insetBy, keepsOff, octagonOutline, pullIn } from './geometry';
@@ -95,7 +96,7 @@ describe('octagonal Halls in the plan', () => {
           expect(o).toEqual(octagonOutline(h.rect, cut));
           expect(cut).toBeGreaterThanOrEqual(OCTAGON_CUT_MIN);
           expect(cut % 2).toBe(1);
-          expect(insetBy(o, h.cx, h.cz, LAVA_CENTRE)).toBe(true);
+          expect(insetBy(o, h.cx, h.cz, h.lava?.kind === 'pit' ? centreDry(t.delver.floor, h.kind) : LAVA_CENTRE)).toBe(true);
           const boxes: Rect[] = [...h.pillars, ...(h.lava?.rects ?? []), ...(h.feature?.kind === 'dais' ? [h.feature.rect, ...h.feature.steps.map((s) => s.rect)] : [])];
           held += boxes.length > 0 ? 1 : 0;
           for (const q of boxes) expect(keepsOff(o, q, OUTLINE_KEEP)).toBe(true);
