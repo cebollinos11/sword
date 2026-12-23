@@ -32,8 +32,8 @@ export interface Sconce extends Flame {
 }
 
 /** How high (m) a sconce's flame burns over the floor under it, and how far (m) from its wall. */
-const FLAME_HEIGHT = 2.35;
-const FLAME_OUT = 0.28;
+export const FLAME_HEIGHT = 2.35;
+export const FLAME_OUT = 0.28;
 /** The most metres between two sconces along a Hall's wall, and a Passage's; a wall shorter than `MIN_WALL` has none. */
 const HALL_SPACING = 8;
 const PASSAGE_SPACING = 9;
@@ -42,7 +42,7 @@ const MIN_WALL = 3;
 const CLEAR = 0.9;
 
 const WARM = 0xffa050;
-const FLAME_COLOUR: Readonly<Record<DelverHallKind, number>> = {
+export const FLAME_COLOUR: Readonly<Record<DelverHallKind, number>> = {
   Entrance: WARM,
   Fight: WARM,
   Empty: WARM,
@@ -52,7 +52,7 @@ const FLAME_COLOUR: Readonly<Record<DelverHallKind, number>> = {
   Boss: 0xff3020,
   Stairs: 0x6fa8ff,
 };
-const FLAME_LOOK: Readonly<Record<number, MaterialLook>> = {
+export const FLAME_LOOK: Readonly<Record<number, MaterialLook>> = {
   [WARM]: PROP_LOOKS.fire,
   0xffd060: { name: 'Map_FireGold', colour: 0xffe08a, emissive: { colour: 0xffc040, strength: 3 } },
   0xff3020: { name: 'Map_FireBlood', colour: 0xff5a40, emissive: { colour: 0xff2a10, strength: 3 } },
@@ -195,9 +195,11 @@ export function sconceMeshes(sconces: readonly Sconce[]): THREE.Mesh[] {
 }
 
 /** How many flames carry a light at once, and each one's brightness (candela) and reach (m). */
-const POOL = 8;
+const POOL = 6;
 const FLAME_INTENSITY = 7;
 const FLAME_REACH = 12;
+/** How much farther (m) a flame straight behind the camera counts than one ahead: the few lights go to what is seen. Less than the reach, so the flame beside you is still lit. */
+const BEHIND = 5;
 /** Over how many metres the farthest lit flame fades out as the next nearest closes on it. */
 const FADE = 2.5;
 /** The lantern: its colour, brightness, reach, and how far (m) ahead of the camera, and above, it rides. */
@@ -210,7 +212,7 @@ const flicker = (i: number, t: number, depth = 0.22): number => {
 };
 
 /**
- * The lights that follow the camera through a Floor: `POOL` point lights moved each frame to the flames nearest it, and the lantern. The
+ * The lights that follow the camera through a Floor: `POOL` point lights moved each frame to the flames nearest it (those ahead first), and the lantern. The
  * number of lights never changes, so moving them never recompiles a shader.
  */
 export class TorchLights {
@@ -252,7 +254,11 @@ export class TorchLights {
     this.lantern.intensity = LANTERN.intensity * flicker(-1, seconds, 0.08);
 
     const f = this.flames;
-    for (let i = 0; i < f.length; i++) this.dist[i] = (f[i]!.x - c.x) ** 2 + (f[i]!.y - c.y) ** 2 + (f[i]!.z - c.z) ** 2;
+    for (let i = 0; i < f.length; i++) {
+      const [x, z] = [f[i]!.x - c.x, f[i]!.z - c.z];
+      const d = Math.hypot(x, f[i]!.y - c.y, z);
+      this.dist[i] = d + (BEHIND / 2) * (1 - (x * this.ahead.x + z * this.ahead.z) / Math.max(d, 1));
+    }
     // The order is kept frame to frame, so it is nearly sorted and an insertion sort is quick.
     const o = this.order;
     for (let a = 1; a < o.length; a++) {
@@ -265,7 +271,7 @@ export class TorchLights {
       }
       o[b + 1] = v;
     }
-    const next = o.length > POOL ? Math.sqrt(this.dist[o[POOL]!]!) : Infinity;
+    const next = o.length > POOL ? this.dist[o[POOL]!]! : Infinity;
     // Each light stays on its flame while that is among the nearest (it is the same light in the same place, frame to frame); the rest take
     // the nearest flames left over. A light only moves once its flame has faded out, so the dust and embers it lights (`Dustfall`) never jump.
     const nearest = o.slice(0, POOL);
@@ -291,7 +297,7 @@ export class TorchLights {
         return;
       }
       const flame = f[i]!;
-      const fade = Math.min(1, (next - Math.sqrt(this.dist[i]!)) / FADE);
+      const fade = Math.min(1, (next - this.dist[i]!) / FADE);
       light.position.set(flame.x, flame.y + 0.15, flame.z);
       light.color.set(flame.colour);
       light.intensity = FLAME_INTENSITY * fade * flicker(i, seconds);
