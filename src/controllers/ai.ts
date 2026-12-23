@@ -415,7 +415,7 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
   if (answer) return answer;
 
   // A Kick coming: stand still (it only knocks down a mover), and do not start anything else.
-  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), so it has time to back out of the Kick's reach.
+  // With a shield, which any Kick knocks down, it watches a little further (KICK_WATCH), to start backing away sooner.
   const kickReach = ctx.tuning.ai.kickRange + (shieldOf(ctx, self) ? KICK_WATCH : 0);
   // A Kick at its ally (`kicksAt`) it does not freeze for.
   const kicker = enemies.find(({ o, flat, level }) => level && isKickThreat(o.action) && flat <= kickReach && inSight(ctx, self, o) && kicksAt(ctx, self, o));

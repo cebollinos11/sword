@@ -248,6 +248,10 @@ export interface KickTuning {
   readonly lungeDistance: number;
   /** Ticks that step forward (`lungeDistance`) takes, easing to a stop. */
   readonly lungeTicks: number;
+  /** Aim assist: a kicking Fighter turns onto the nearest enemy within this many degrees either side of its aim (0: none, it follows its aim alone). */
+  readonly assistAngle: number;
+  /** ...and no further away than this (m, pelvis to pelvis along the ground). */
+  readonly assistRange: number;
 }
 
 /**
@@ -1067,6 +1071,8 @@ function parseKick(raw: unknown): KickTuning {
     carrySlideTicks: wholeTicks(k, 'carrySlideTicks', 'kick'),
     lungeDistance: nonNegativeNumber(k, 'lungeDistance', 'kick'),
     lungeTicks: wholeTicks(k, 'lungeTicks', 'kick'),
+    assistAngle: nonNegativeNumber(k, 'assistAngle', 'kick'),
+    assistRange: nonNegativeNumber(k, 'assistRange', 'kick'),
   };
 }
 

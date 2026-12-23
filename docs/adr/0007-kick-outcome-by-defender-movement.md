@@ -25,3 +25,7 @@ The pose supports this with two Pose Key channels: `kickFoot` (the Motion owns t
 ## Note: a Kick on a raised shield (2026-12, ADR 0031)
 
 ~~A shield-bearer that gives no movement input behind a raised shield facing the kicker is **Bashed** (a Stagger).~~ Superseded (2026-12-06, docs/plans/sword-and-shield.md): a Kick on a shield-bearer is always a **Knockdown**, moving or not, raised shield or not. The Bash, its `StaggerCause` and its `KickLanded` outcome are gone. A Kick is still the shield's counter, now a harder one; a shield-bearer answers it by backing out of the Kick's reach, or by hitting the Kick's long Wind-up.
+
+## Note: a Kick follows its aim (2026-12)
+
+A Kick used to hold the facing it started with, so one aimed straight at a strafing Fighter never landed: by Release, 0.3 s later, it had strafed about 0.75 m. It now turns with the kicker's aim until the leg has landed or its Release is over, with an aim assist onto the nearest enemy close to that aim (`kick.assistAngle`, `kick.assistRange`; `kickAim` in `step.ts`), and its step forward is longer and quicker. The contact stays the physical leg sweep, and the outcome rule above is unchanged. The assist is a rule of the Simulation, so an AI's Kick has it too.
