@@ -7,6 +7,7 @@
  * keeps its colour (and a vertex colour its tint), times the slot's `tint`. Render-only. Textures are CC0 (public/textures/battle/CREDITS.txt).
  */
 import * as THREE from 'three';
+import { GLOW_ADD, GLOW_DECLARE, type GlowUniforms } from './delverGlow';
 import { applyLava, isLava } from './lavaMaterial';
 
 /** A texture (public/textures/battle/<name>.png) and how many times it repeats per metre. */
@@ -264,11 +265,12 @@ function averageOf(image: CanvasImageSource & { width: number; height: number })
 
 const SLOTS = ['Wall', 'Floor', 'Ceil'] as const;
 
-/** Texture `material` triplanar as `surface`: it keeps its colour and gains its finish's detail. Safe to call once per material. */
-export function applyTriplanar(material: THREE.Material, surface: Surface): void {
+/** Texture `material` triplanar as `surface`: it keeps its colour and gains its finish's detail, and its Floor's baked `glow` if it has one (`delverGlow`). Safe to call once per material. */
+export function applyTriplanar(material: THREE.Material, surface: Surface, glow?: GlowUniforms): void {
   const f = finishOf(surface);
   const slots = [f.wall, f.floor, f.ceiling].map((s) => ({ t: textureOf(s.tex), tint: { value: new THREE.Color(s.tint) } }));
   material.onBeforeCompile = (shader) => {
+    if (glow) Object.assign(shader.uniforms, glow);
     SLOTS.forEach((name, k) => {
       const s = slots[k]!;
       shader.uniforms[`tp${name}Map`] = s.t.map;
@@ -292,6 +294,7 @@ export function applyTriplanar(material: THREE.Material, surface: Surface): void
         varying vec3 vTpPos;
         varying vec3 vTpNormal;
         ${decl}
+        ${glow ? GLOW_DECLARE : ''}
         // A texel-snapped sample: the nearest texel's colour, blended with its neighbour only across the pixel-wide edge between them.
         // The mip is picked from the unsnapped coordinates, so the snapping makes no seams.
         vec3 tpSample(sampler2D map, vec2 uv) {
@@ -320,22 +323,24 @@ export function applyTriplanar(material: THREE.Material, surface: Surface): void
           diffuseColor.rgb *= side + top * w.y;
         }`,
       );
+    if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${GLOW_ADD}`);
   };
-  material.customProgramCacheKey = () => 'triplanar4';
+  material.customProgramCacheKey = () => (glow ? 'triplanar4+glow' : 'triplanar4');
   material.needsUpdate = true;
 }
 
-/** Texture every material under `root` whose name says what it is (`surfaceOf`); a model shared between Matches is done once. */
+/** Texture every material under `root` whose name says what it is (`surfaceOf`), lit by the glow the root holds (`userData.glow`), if any; a model shared between Matches is done once. */
 export function texturedModel(root: THREE.Object3D): void {
   if (root.userData.triplanar) return;
   root.userData.triplanar = true;
+  const glow = root.userData.glow as GlowUniforms | undefined;
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       const name = (m as THREE.Material).name;
       if (isLava(name)) applyLava(m as THREE.Material);
       const surface = surfaceOf(name);
-      if (surface) applyTriplanar(m as THREE.Material, surface);
+      if (surface) applyTriplanar(m as THREE.Material, surface, glow);
     }
   });
 }
