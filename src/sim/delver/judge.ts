@@ -75,7 +75,7 @@ import { groundOf } from '../battlefield';
 import { cellAt, distanceTo, inSight, nodeIn, type DestinationFields } from '../destinations';
 import { buildFloor, type BuiltFloor } from './build';
 import { APRON_DEEP, ARM_WIDE, CROSS_HALF, FREE_HALL_SHAPES, hallBase, ISLAND_HALF, ISLAND_STAIRS_HALF, LEDGE_WIDE, spiralOrder, UPHILL_FOOT, UPHILL_TOP } from './plan';
-import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece } from './plan';
+import { ANGLED_HALF, DIAG_SIDE, PASSAGE_CLEAR, BRIDGE_MIN, CENTRE_CLEAR, DIAGONAL_PATH, DAIS_RISE, DOOR_SIDE, DOOR_LANE, HALL_SIDES, LAVA_BAND, LAVA_CENTRE, LAVA_DEPTH, LAVA_KEEP, LAVA_LANE, LAVA_MIN, LEVEL_RISE, MAX_SLOPE, OUTLINE_KEEP, PIT_RIM, RIVER_BANK, SEAM_KEEP, SPLIT_CUT, TIER_MIN, type DelverCover, type DelverHall, type DelverPassage, type FloorPlan, type PassagePiece, type PostGround } from './plan';
 import { apartBy, anticlockwise, flatOf, insetBy, isConvex, keepsOff, offSeams, outlinePieces, polygonsApart, rectCorners } from './geometry';
 import { coverId, highId, landingId, lavaId, pieceId, pillarId, solidId, stepId } from './source';
 import { floorTuningOf } from './troops';
@@ -281,6 +281,8 @@ function judgeSetPieces(plan: FloorPlan): string[] {
       const ledge = [...f.landings.map((l, n) => ({ id: landingId(h, n), rect: l.rect })), ...f.steps.map((st, n) => ({ id: stepId(h, n), rect: st.rect }))];
       for (const mk of mks) {
         if (mk.hall !== k) continue;
+        // A guard that takes ground may stand on a landing itself, at its height.
+        if (mk.ground && f.landings.some((l) => eq(l.y, mk.y) && inside({ x0: mk.x - 1, z0: mk.z - 1, x1: mk.x + 1, z1: mk.z + 1 }, l.rect))) continue;
         for (const q of ledge) if (rectDistance(q.rect, mk.x, mk.z) < 2) out.push(`setPieces: ${mk.name} stands within 2 m of ${q.id}`);
       }
     }
@@ -970,14 +972,16 @@ function judgeLava(plan: FloorPlan, battle: Pick<BattleTuning, 'squad'> | undefi
     // Every marker standing in the Hall keeps `LAVA_KEEP` from every rect (the Stairs zone as a rect).
     for (const mk of mks) {
       if (mk.hall !== k) continue;
+      // One on a gallery's Deck stands over the lava, not beside it: 1 m from the open edge is the `galleries` part's.
+      if (mk.ground && h.gallery && eq(mk.y, h.gallery.y) && inside({ x0: mk.x - 1, z0: mk.z - 1, x1: mk.x + 1, z1: mk.z + 1 }, h.gallery.deck)) continue;
       const close = (rect: Rect) => (mk.kind === 'stairs' ? rectGap2(rect, plan.markers.stairs.zone) : pointGap2(rect, mk.x, mk.z)) < keep2;
       for (const q of named) if (close(q.rect)) out.push(`lava: ${mk.name} is within ${m(LAVA_KEEP)} m of ${q.id}`);
     }
-    // Every Warband home (a post, the Boss post) keeps its full column's reach and 1 m from every rect; not on an island, which is smaller (its Soldiers' places over the lava move in).
+    // Every Warband home (a post, the Boss post) keeps its full column's reach and 1 m from every rect; not on an island, which is smaller, nor one that takes ground by the lava (its Soldiers' places over the lava move in, `formationSpot`).
     if (battle && !islanded) {
       const home = (1 + reach) * (1 + reach);
       for (const mk of mks) {
-        if (mk.hall !== k || (mk.kind !== 'post' && mk.kind !== 'boss')) continue;
+        if (mk.hall !== k || mk.ground || (mk.kind !== 'post' && mk.kind !== 'boss')) continue;
         for (const q of named) if (pointGap2(q.rect, mk.x, mk.z) < home) out.push(`lava: ${mk.name}'s Formation (reach ${m(reach)} m) comes within 1 m of ${q.id}`);
       }
     }
@@ -1084,6 +1088,8 @@ interface Marker {
   /** The height it stands at (m). */
   readonly y: number;
   readonly z: number;
+  /** A post that takes its Hall's ground (`MarkerPoint.ground`). */
+  readonly ground?: PostGround;
 }
 
 function markersOf(plan: FloorPlan): Marker[] {
@@ -1095,7 +1101,7 @@ function markersOf(plan: FloorPlan): Marker[] {
     ...m.fires.map((p, k): Marker => ({ kind: 'fire', name: `fire${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
     ...m.pedestals.map((p, k): Marker => ({ kind: 'pedestal', name: `pedestal${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
     ...(m.caches ?? []).map((p, k): Marker => ({ kind: 'cache', name: `cache${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
-    ...m.posts.map((p, k): Marker => ({ kind: 'post', name: `post${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z })),
+    ...m.posts.map((p, k): Marker => ({ kind: 'post', name: `post${k}`, hall: p.hall, x: p.x, y: p.y, z: p.z, ...(p.ground ? { ground: p.ground } : {}) })),
     ...m.patrols.flatMap((patrol, k) => patrol.points.map((p, n): Marker => ({ kind: 'patrol', name: `patrol${k}.${n}`, hall: patrol.halls[n]!, x: p.x, y: p.y, z: p.z }))),
     ...(m.boss ? [{ kind: 'boss', name: 'boss', hall: m.boss.hall, x: m.boss.x, y: m.boss.y, z: m.boss.z } as Marker] : []),
     // docs/plans/prisoner.md: a Prisoner Hall's guard post (a post like any, so `sight` keeps it out of the spawns' view) and its cage's exit.

@@ -24,6 +24,14 @@ export interface DelverHeightsTuning {
   readonly maxDrop: number;
 }
 
+/** Where a Fight Hall's guard Warband stands (docs/plans/delver-feature-audit.md, "Warbands take the ground"). */
+export interface DelverPostsTuning {
+  /** The chance in 100 that it takes ground, where its Hall has any; else it stands at the centre, or on a long Deck. */
+  readonly percent: number;
+  /** The weights of the grounds, picked among those its Hall has (`PostGround`): with its back to lava or a drop, past the lava from the way in, over the way in, hidden from it. */
+  readonly weights: { readonly brink: number; readonly bank: number; readonly high: number; readonly hidden: number };
+}
+
 /** What a Hall may hold two of (docs/plans/delver-heights.md); every percent in 100. */
 export interface DelverPairsTuning {
   /** The chance, per Run tier, that a Hall with a gallery along one wall has lava along its Deck's front or a river across the Hall. */
@@ -111,6 +119,8 @@ export interface DelverFloorTuning {
   readonly heights?: DelverHeightsTuning;
   /** What a Hall may hold two of (docs/plans/delver-heights.md). Absent: one feature a Hall, and no pick is made. */
   readonly pairs?: DelverPairsTuning;
+  /** Guards on the ground their Hall's feature makes (docs/plans/delver-feature-audit.md). Absent: at its centre or on its Deck, and no pick is made. */
+  readonly posts?: DelverPostsTuning;
   /** The great halls (a Hall over two neighbouring lattice cells). */
   readonly great: DelverGreatTuning;
   /** The splits and pits a Hall may take (docs/plans/delver.md, Stage 7c). */
@@ -1158,6 +1168,12 @@ function parseHeights(h: Record<string, unknown>, w: string): DelverHeightsTunin
   return { ceilingPercent: percent(h, 'ceilingPercent', w), changePercent: percent(h, 'changePercent', w), dropPercent: percent(h, 'dropPercent', w), maxDrop: whole(h, 'maxDrop', w, 1) };
 }
 
+function parsePosts(p: Record<string, unknown>, w: string): DelverPostsTuning {
+  const g = record(p.weights, `${w}.weights`);
+  const at = (k: string) => whole(g, k, `${w}.weights`, 0);
+  return { percent: percent(p, 'percent', w), weights: { brink: at('brink'), bank: at('bank'), high: at('high'), hidden: at('hidden') } };
+}
+
 function parsePairs(p: Record<string, unknown>, w: string): DelverPairsTuning {
   return { galleryLava: tierPercents(p, 'galleryLava', w), galleryPillars: percent(p, 'galleryPillars', w), daisPillars: percent(p, 'daisPillars', w), lavaPillars: percent(p, 'lavaPillars', w), pitPillars: percent(p, 'pitPillars', w) };
 }
@@ -1236,6 +1252,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const skeleton = f.skeleton === undefined ? {} : { skeleton: parseSkeleton(record(f.skeleton, `${w}.skeleton`), `${w}.skeleton`, halfSize, passage) };
   const great = parseGreat(f, w, lattice);
   const heights = f.heights === undefined ? {} : { heights: parseHeights(record(f.heights, `${w}.heights`), `${w}.heights`) };
+  const posts = f.posts === undefined ? {} : { posts: parsePosts(record(f.posts, `${w}.posts`), `${w}.posts`) };
   const pairs = f.pairs === undefined ? {} : { pairs: parsePairs(record(f.pairs, `${w}.pairs`), `${w}.pairs`) };
   const sh = record(f.shapes, `${w}.shapes`);
   const shapes = parseShapes(sh, `${w}.shapes`);
@@ -1255,6 +1272,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
   };
 }

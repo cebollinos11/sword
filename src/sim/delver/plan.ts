@@ -554,6 +554,7 @@ export function galleryFloorTuning(f: DelverFloorTuning, floor = 1): DelverFloor
     setPieces: { ...f.setPieces, percent: [100] },
     heights: undefined,
     pairs: undefined,
+    posts: undefined,
     gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
   byFloor.set(floor, out);
@@ -698,7 +699,12 @@ export interface MarkerPoint {
   /** The floor it stands on (m): its Hall's, or its Deck's. */
   readonly y: number;
   readonly z: number;
+  /** A Warband post that takes its Hall's ground (`planner/posts.ts`): which kind; absent on every other marker, and on a post at its Hall's centre or its Deck's middle by the old rule. */
+  readonly ground?: PostGround;
 }
+
+/** The ground a Warband post takes: beside lava or a drop with its back to it, past the lava from the way in, over the way in, or hidden from it. */
+export type PostGround = 'brink' | 'bank' | 'high' | 'hidden';
 
 /**
  * A patrol loop: a cycle of Halls (consecutive ones joined, the last to the first) and their centres. An out-and-back route (`routeHalls`) is one
@@ -731,7 +737,7 @@ export interface DelverMarkers {
   readonly stairs: { readonly hall: number; readonly zone: Rect; readonly y: number };
   readonly fires: readonly MarkerPoint[];
   readonly pedestals: readonly MarkerPoint[];
-  /** The Warband posts: one at each Fight Hall's centre. */
+  /** The Warband posts: one in each Fight Hall, at its centre, on its Deck or, with `delver.floor.posts`, on the ground its feature makes. */
   readonly posts: readonly MarkerPoint[];
   readonly patrols: readonly DelverPatrol[];
   /** A Boss Floor only: the Boss Hall's centre, where the Boss Warband stands (Stage 4). Absent on any other Floor. */

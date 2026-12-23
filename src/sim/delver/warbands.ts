@@ -3,17 +3,19 @@
  * (a Squad of Team 1 Soldiers from a tier's template) deployed on each filled one. Pure, from (Run seed, Floor, party size): every peer deals
  * the same Crowd with nothing sent. The homes the brain walks back to are derived from the plan and cached, never stored in the Simulation.
  */
-import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type TuningData, type WarbandRow } from '../../tuning';
+import { MAX_SQUAD_PLACES, rarityPrefabs, type DelverTuning, type BattleTuning, type TuningData, type WarbandRow } from '../../tuning';
 import type { WarbandTemplate } from '../../tuning/delver';
 import { groundOf, type Battlefield } from '../battlefield';
 import type { CrowdState } from '../crowd';
+import { inSight } from '../destinations';
+import { trace } from '../levels';
 import { runPick } from '../runPick';
 import { createObjectives } from '../objectives';
 import { createRng } from '../rng';
-import { COLUMN, DEFEND, placeOffset } from '../squad';
+import { COLUMN, DEFEND, placeOffset, SPOKE_POINTS } from '../squad';
 import { BOSS, ELITE, GUARD, PATROL, PLAIN, RETURN, WANDER_SPOTS } from '../warband';
 import type { Rect } from '../../map/source';
-import { LAVA_KEEP, lavaDry, type FloorPlan } from './plan';
+import { LAVA_KEEP, lavaDry, type FloorPlan, type MarkerPoint } from './plan';
 import { floorPrefabs, floorTroops, soldierHp, tierOf, troopSize } from './troops';
 
 /** `runPick` salts for the Warbands' picks, apart from the Floor generator's (`SALT`). */
@@ -93,6 +95,14 @@ function bossFacing(plan: FloorPlan, hall: number, y: number): number {
 
 const homes = new WeakMap<FloorPlan, WarbandHomes>();
 
+/** How far (m) from its post, on x and on z, a guard that takes ground (`MarkerPoint.ground`) strolls: it keeps to that ground. */
+const GROUND_STROLL = 4;
+/** The parts of the rects `dry` the guard of post `p` strolls over: all of them, or those by the ground it takes. */
+const held = (dry: readonly Rect[], p: MarkerPoint): readonly Rect[] =>
+  !p.ground ? dry : dry
+    .map((r) => ({ x0: Math.max(r.x0, p.x - GROUND_STROLL), z0: Math.max(r.z0, p.z - GROUND_STROLL), x1: Math.min(r.x1, p.x + GROUND_STROLL), z1: Math.min(r.z1, p.z + GROUND_STROLL) }))
+    .filter((r) => r.x1 > r.x0 && r.z1 > r.z0);
+
 /**
  * The plan's homes (each post with its guard facing, each loop's points), derived once per plan and kept. Never state. Past the Fight Halls' posts,
  * at index `plan.markers.posts.length` (`extraPost`), a Floor may have one more post, last: a Boss Floor's Boss post, the Boss Hall's centre (its
@@ -102,7 +112,7 @@ const homes = new WeakMap<FloorPlan, WarbandHomes>();
 export function warbandHomes(plan: FloorPlan): WarbandHomes {
   let kept = homes.get(plan);
   if (!kept) {
-    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p.hall, p.y) ?? guardFacing(plan, p.hall), dry: lavaDry(plan.halls[p.hall]!, LAVA_KEEP) }));
+    const posts = plan.markers.posts.map((p) => ({ x: p.x, y: p.y, z: p.z, facing: deckFacing(plan, p.hall, p.y) ?? guardFacing(plan, p.hall), dry: held(lavaDry(plan.halls[p.hall]!, LAVA_KEEP), p) }));
     for (const pr of plan.markers.prisoners ?? []) {
       posts.push({ x: pr.post.x, y: pr.post.y, z: pr.post.z, facing: guardFacing(plan, pr.hall), dry: lavaDry(plan.halls[pr.hall]!, LAVA_KEEP) });
     }
@@ -225,6 +235,15 @@ interface PlannedRow {
   readonly row: WarbandRow;
   readonly hpScale: number;
   readonly eliteSet: number;
+}
+
+/** How much of the way (in `SPOKE_POINTS` steps) from an anchor at (x, z) on Walk Surface `on` out to its offset (ox, oz) a Soldier walks clear of every block and with no drop. */
+function shareHeld(field: Battlefield, battle: BattleTuning, on: number, x: number, z: number, ox: number, oz: number): number {
+  for (let t = SPOKE_POINTS; t > 0; t--) {
+    const [tx, tz] = [x + (ox * t) / SPOKE_POINTS, z + (oz * t) / SPOKE_POINTS];
+    if (inSight({ blocks: field.blocks, levels: null }, x, z, tx, tz, battle.crowd.separation / 2) && trace(field.arena, battle.levels, on, x, z, tx, tz, false) >= 0) return t / SPOKE_POINTS;
+  }
+  return 0;
 }
 
 /**
@@ -366,8 +385,10 @@ export function deployWarbands(tuning: TuningData, plan: FloorPlan, field: Battl
       const t = row ? troopFor(row, q, p) : indices.boss[tier - 1]!;
       const troop = battle.troops[t]!;
       placeOffset(battle, COLUMN, p, w.facing, out);
-      const px = w.x + out[0];
-      const pz = w.z + out[1];
+      // The guard of a post that takes ground stands on it: a place past its edge, over lava or behind a wall moves in toward the post (as `formationSpot`).
+      const share = posts[w.post]?.ground ? shareHeld(field, battle, anchorSurface, w.x, w.z, out[0], out[1]) : 1;
+      const px = w.x + out[0] * share;
+      const pz = w.z + out[1] * share;
       x.push(px);
       z.push(pz);
       surface.push(groundOf(battle, field, px, pz, w.y));
