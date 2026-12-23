@@ -23,3 +23,10 @@ No slope over 1 in 2, 3 m of clear way for the AI everywhere, and never a jump t
 
 Without `heights` and `pairs` no pick is made, and a Floor is that of version 38 (but for the doorway fix below).
 
+## Result
+- **Heights** (150 seeds a Floor, before and after): the span from the lowest to the highest Hall went from 3.1 to 4.7 m on Floor 2, 5.2 to 6.8 on Floor 5 and 7.8 to 9.6 on Floor 8. Passages that slope went from about 15% to 25%, and about 9% climb 4 or 6 m. Halls at the lowest ceiling went from about 70% to 40%; the highest are 18 to 20 m.
+- **Pairs a Floor**: about 0.25 on Floor 2, 0.65 on Floor 5 and 1.4 on Floor 8, most often a gallery over a trough.
+- **Soak** (500 Floors): all pass, 494 on the first attempt (481 before). The mean of plan, build and judge is 595 ms (569 before).
+- **AI check**: 58 Floors, no problems. Camera check: 4 Floors, no clips.
+- **A fix for part 3**: a doorway on a river's bank wall could be widened past its bridge, which the judge refused and rerolled. Now it keeps to the bridge.
+- **Not checked**: played in a Run.
