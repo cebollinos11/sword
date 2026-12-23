@@ -3,7 +3,7 @@
  * Duel: `observation`), the one it acts on this Tick (`sight`, with a late notice: `reactionJitter`), and the timings of
  * Attacks as seen.
  */
-import { type AttackTimings, attackTimings, type Direction, type FighterState, inDuel, kickTimings, secondsToTicks, type SimState, staggerMotionName, TICK_SECONDS, windUpOf, windUpTuning } from '../../sim';
+import { type AttackTimings, attackTimings, type Direction, type FighterState, inDuel, kickTimings, secondsToTicks, type SimState, staggerMotionName, TICK_SECONDS, weaponless, windUpOf, windUpTuning } from '../../sim';
 import { atan2Angle } from '../../math';
 import { weaponMotion } from '../../tuning';
 import type { Observation, Sighting, Strafe, Tactic } from './types';
@@ -44,6 +44,7 @@ function sightings(prev: Observation | undefined, state: SimState): Observation 
       attackStart,
       airStart,
       sheathed: o.sheathed,
+      ...(weaponless(o) && { noWeapon: true as const }),
       ...(o.throwable !== undefined && { throwable: o.throwable }),
     };
   });

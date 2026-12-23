@@ -247,6 +247,8 @@ export interface TroopTuning {
   readonly width?: readonly [number, number];
   /** The Weapon it wields (a name from the Weapon roster). */
   readonly weapon: string;
+  /** A Delver Floor's Troop only (never parsed from `battle.json`): it has no Weapon and fights with its fists (its Prefab's `unarmed`); `weapon` then only names the Motions it plays. */
+  readonly unarmed?: true;
   /** The AI difficulty a promoted Soldier of it plays (a name from `ai.difficulties`). */
   readonly difficulty: string;
   /** A Delver Floor's Troop only (never parsed from `battle.json`): the AI Style a Pool AI plays it as, instead of `battle.soldier.style`. */

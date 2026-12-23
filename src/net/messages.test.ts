@@ -791,8 +791,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 66', () => {
-    expect(PROTOCOL_VERSION).toBe(66);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 67', () => {
+    expect(PROTOCOL_VERSION).toBe(67);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);
@@ -1015,6 +1015,17 @@ describe('Peer message validation: a Delver Troop in a Duel (docs/plans/enemy-be
       expect(parseNetMessage(resync(state(bad))), JSON.stringify(bad)).toBeNull();
     // Only a Duel fields one.
     expect(parseNetMessage(resync({ ...good, config: { ...good.config, format: 'Gauntlet' } }))).toBeNull();
+  });
+
+  it('a resync carries an unarmed Troop and its Fighter with no Weapon, and refuses either marked with anything but true', () => {
+    const troop = { body: 'brawler', maxHp: 70, unarmed: true as const };
+    const good = JSON.parse(JSON.stringify(createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3, troops: [null, troop] }))) as MatchState;
+    expect(good.duel.fighters.map((f) => f.noWeapon)).toEqual([undefined, true]);
+    expect(parseNetMessage(resync(good))).toEqual(resync(good));
+    for (const bad of [false, 1, null]) {
+      expect(parseNetMessage(resync({ ...good, config: { ...good.config, troops: [null, { ...troop, unarmed: bad }] } } as unknown as MatchState))).toBeNull();
+      expect(parseNetMessage(resync({ ...good, duel: { ...good.duel, fighters: good.duel.fighters.map((f, i) => (i === 1 ? { ...f, noWeapon: bad } : f)) } } as unknown as MatchState))).toBeNull();
+    }
   });
 });
 

@@ -3814,7 +3814,7 @@ With the Punch (ADR 0036) a Fighter can fight with no Weapon, so the rules that 
 - Any equipped Weapon may be combined, enchanted or raised: the only one, or both Weapon slots' twins together (`noSpareWeapon`, `bothWeaponSlots` and `spareWeapon` are gone). A miss that loses the last one leaves the Fighter its fists; the Combine box says so ("you'd have only your fists", `CombineOutcome.fallback` null).
 - A Weaponless Fighter (`weaponless`) is always Sheathed, so it runs, Punches, Kicks and Throws. It has nothing to Draw, so it cannot Block. `FighterState.weapon` stays the last one it held, which only names the Motions it plays; it gives no Mods and is not drawn (`DrawnPose.weaponless`).
 - A Weapon it then equips or picks up is wielded but Sheathed: Block or sheathe Draws it.
-- An AI that takes over such a Player walks up to the nearest enemy and Punches (`AllyAi.brawl`); no other AI Punches.
+- An AI that takes over such a Player fights with its fists (`src/controllers/ai/unarmed.ts`), as an unarmed Troop's does (the Pugilist, `docs/plans/delver-troops.md`); no other AI Punches.
 - `PROTOCOL_VERSION` 66.
 
 ## The inventory screen in play (2026-12-22)

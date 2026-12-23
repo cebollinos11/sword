@@ -110,6 +110,7 @@ export {
   KICK_MOTION,
   PUNCH_MOTION,
   punchHand,
+  punchSlowed,
   punchMotionName,
   punchTimings,
   KNOCKDOWN_MOTION,
@@ -177,7 +178,7 @@ export type { Vec3 } from './vec';
 export type { BladeTransform, JointName, KickLeg, Placement, SkeletonPose } from './skeleton';
 export { BONES, JOINT_NAMES, kickLegOf } from './skeleton';
 export { shieldFrame, type ShieldFrame } from './shield';
-export { fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
+export { disarmed, fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';
 export { authoredSeconds, motionTempo, playedSeconds, windUpTuning } from './tempo';
 export { rotateEuler, rotateX, rotateY } from './vec';

@@ -49,6 +49,16 @@ describe("the soldier's clips for its impostor atlas", () => {
     expect(clips.poses.death[0]!.joints.head.y).toBeGreaterThan(1.3);
   });
 
+  it('with no Weapon it stands with empty hands, and its swing is a Punch', () => {
+    const bare = soldierClips(tuning, tuning.battle.soldier.weapon, true);
+    for (const clip of IMPOSTOR_CLIPS) expect(bare.poses[clip].every((p) => p.weaponless === true)).toBe(true);
+    expect(clips.poses.idle[0]!.weaponless).toBeUndefined();
+    // The fist goes out in front of it, at shoulder height.
+    const idle = bare.poses.idle[0]!.joints;
+    const out = Math.max(...bare.poses.swing.map((p) => Math.max(p.joints.rightHand.z, p.joints.leftHand.z)));
+    expect(out).toBeGreaterThan(Math.max(idle.rightHand.z, idle.leftHand.z) + 0.3);
+  });
+
   it('localPose turns a pose into the Fighter’s own frame', () => {
     const pose = clips.poses.idle[0]!;
     // Placed at (3, 0.5, -2) facing +x, then brought back.

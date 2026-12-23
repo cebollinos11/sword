@@ -3,7 +3,7 @@
  * held Wind-up (`breakHold`), Kicks (`answersKick`, `bracesForKick`) and Throwables (`dodgeThrow`: a Block, a sidestep from one only a shield Blocks, or now
  * and then a Cartwheel).
  */
-import { type Action, BACKFLIP_MAX_CROUCH, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { type Action, BACKFLIP_MAX_CROUCH, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
@@ -146,8 +146,8 @@ export function dodgeThrow(ctx: AiContext, state: SimState, self: FighterState, 
   } else if (aimed && aimedThrow && newThrow) {
     // Whether it defends at all (`defendRate`, drawing nothing at 1), then whether it errs.
     const react = chance(ctx, ctx.skill.defendRate) && !chance(ctx, ctx.skill.mistakeRate);
-    // One it cannot Block (the thrower's kind, as anyone can see it in the hand): the side it will step to.
-    const dodges = react && throwableTuning(ctx.tuning, aimed.o.throwable).shieldOnly && shieldOf(ctx, self) === undefined;
+    // One it cannot Block (the thrower's kind, as anyone can see it in the hand, or any with no Weapon to Block with): the side it will step to.
+    const dodges = react && (weaponless(self) || throwableTuning(ctx.tuning, aimed.o.throwable).shieldOnly) && shieldOf(ctx, self) === undefined;
     const wheels = react && chance(ctx, ctx.skill.cartwheelRate);
     const side = dodges || wheels ? dodgeSide(ctx, self, aimed.o) : undefined;
     ctx.memory.throwPlan = { thrower: aimed.i, startTick: aimedThrow.startTick, react, ...(dodges && { side }), ...(wheels && { wheel: side }) };

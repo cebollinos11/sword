@@ -12,6 +12,7 @@ import { warbandBrain } from './warband';
 import { hashValue } from './hash';
 import { standingFighter } from './step';
 import type { FighterState, SimState } from './state';
+import { weaponless } from './actions/sheathe';
 import { flatFloors } from './delver/flat.testdata';
 
 const tuning = flatFloors(loadTuningData());
@@ -330,6 +331,19 @@ describe('the Bubble with elites and a Boss', { timeout: TIMEOUT }, () => {
     const stand = (boss: number, guard: number): CrowdState => aware({ ...place(s, s.crowd, [ids[0]!, ids[1]!], [{ x: centre.x + boss, z: centre.z }, { x: centre.x + guard, z: centre.z }]), alive: alive.map((a, i) => (i === ids[0] || i === ids[1] ? a : 0)) });
     return { s, ids, hall, centre, stand };
   }
+
+  it('promotes a Soldier of an unarmed Prefab with no Weapon, Sheathed for good', () => {
+    const s = scene(1, 1);
+    const prefab = s.t.delver.troops.findIndex((p) => p.unarmed);
+    const kind = s.battle.troops.findIndex((x) => x.prefab === prefab);
+    const q = s.crowd.warbands!.rank.indexOf(ELITE);
+    const id = s.crowd.squad.indexOf(q);
+    const post = s.homes.posts[s.crowd.warbands!.post[q]!]!;
+    const crowd: CrowdState = { ...s.crowd, alive: s.crowd.alive.map((a, i) => (i === id ? a : 0)), troop: s.crowd.troop.map((k, i) => (i === id ? kind : k)) };
+    const got = promoted(stepBubbles(s.duel([{ x: post.x + 3, z: post.z }], crowd), 1, 1, s.t)).find((f) => f.s === id)!;
+    expect(got.f).toMatchObject({ noWeapon: true, sheathed: true });
+    expect(weaponless(got.f)).toBe(true);
+  });
 
   it('gives a promoted elite its Relics\' Mods on top of its Variant\'s (Whetstone\'s damage folded with its own)', () => {
     const s = scene(1, 1);
