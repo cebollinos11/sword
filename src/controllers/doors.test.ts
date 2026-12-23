@@ -16,7 +16,7 @@ import { createDelverPilot } from './delverPilot';
 const shipped = loadTuningData();
 const rules = shipped.delver.doors!;
 /** A Door on every Passage that can hold one. */
-const every: TuningData = { ...shipped, delver: { ...shipped.delver, doors: { ...rules, percent: { prize: 100, rest: 100, plain: 100 } } } };
+const every: TuningData = { ...shipped, delver: { ...shipped.delver, doors: { ...rules, percent: { boss: 100, prize: 100, rest: 100, plain: 100 } } } };
 const empty: TuningData = { ...every, delver: { ...every.delver, postFill: 0, patrolFill: 0 } };
 const LINEUP = partyLineup([]);
 const run = (t: TuningData): MatchState => gauntlet(t, 'gen:greybox:4242', LINEUP);
@@ -30,7 +30,7 @@ const step = (m: MatchState, t: TuningData, move: Partial<Intent> = {}): MatchSt
 const past = (m: MatchState, d: FloorDoor): number => (m.duel.fighters[0]!.position.x - d.wall.a.x) * d.swing.x + (m.duel.fighters[0]!.position.z - d.wall.a.z) * d.swing.z;
 
 describe('where the Doors stand', () => {
-  it('span a flat 3 m Passage from wall to wall, never into the Entrance or the Boss Hall, and always guard a Treasure Hall that can have one', () => {
+  it('span a flat 3 m Passage from wall to wall, never into the Entrance, and always guard a Treasure Hall that can have one', () => {
     let some = 0;
     for (const [seed, floor] of [[1, 1], [2, 2], [3, 3], [4, 4]] as const) {
       const { plan } = delverFloor(shipped, seed, floor);
@@ -42,8 +42,7 @@ describe('where the Doors stand', () => {
         const p = plan.passages[d.passage]!;
         const kinds = [plan.halls[p.a]!.kind, plan.halls[p.b]!.kind];
         expect(kinds).not.toContain('Entrance');
-        expect(kinds).not.toContain('Boss');
-        expect(p.ya).toBe(p.yb);
+        if (!kinds.includes('Boss')) expect(p.ya).toBe(p.yb);
         expect(Math.hypot(d.wall.b.x - d.wall.a.x, d.wall.b.z - d.wall.a.z)).toBe(3);
         // In its Passage, half a metre off its Hall.
         const [x, z] = [(d.wall.a.x + d.wall.b.x) / 2, (d.wall.a.z + d.wall.b.z) / 2];
@@ -56,6 +55,26 @@ describe('where the Doors stand', () => {
     }
     expect(some).toBeGreaterThan(5);
   });
+});
+
+it('every way into a Boss Hall has a Door at that Hall, by `percent.boss` alone', () => {
+  const none = { ...rules, percent: { boss: 0, prize: 100, rest: 100, plain: 100 } };
+  // Floors whose Boss Passage is straight, slopes farther on (3/2, 9/3), or ends short in an S (3/5, 6/5).
+  for (const [floor, seed] of [[3, 1], [3, 2], [3, 5], [6, 5], [9, 3]] as const) {
+    const { plan } = delverFloor(shipped, seed, floor);
+    const boss = plan.halls.findIndex((h) => h.kind === 'Boss');
+    const ways = plan.passages.flatMap((p, k) => (p.a === boss || p.b === boss ? [k] : []));
+    expect(ways.length).toBeGreaterThan(0);
+    const doors = floorDoors(plan, rules).filter((d) => ways.includes(d.passage));
+    expect(doors.map((d) => d.passage)).toEqual(ways);
+    const { x0, x1, z0, z1 } = plan.halls[boss]!.rect;
+    for (const { wall: { a, b, bottom } } of doors) {
+      const [x, z] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+      expect(Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))).toBe(0.5);
+      expect(bottom).toBe(plan.passages[doors[0]!.passage]![plan.passages[doors[0]!.passage]!.a === boss ? 'ya' : 'yb']);
+    }
+    expect(floorDoors(plan, none).some((d) => ways.includes(d.passage))).toBe(false);
+  }
 });
 
 describe('a Player at a Door', () => {

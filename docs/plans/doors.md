@@ -15,7 +15,7 @@
 - **Losing them**: a chasing Warband follows and opens the Door. With a lead long enough for it to shut, the Warband no longer sees its quarry, and gives up `forgetSeconds` later.
 
 ## Where they stand (`floorDoors`)
-At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m in from the Hall, never on the Entrance's or a Boss Hall's Passages. The chance is by the Hall it leads to (`delver.doors.percent`): Treasure and Prisoner Halls 100, Rest Halls 70, any other 25. None in the Set Piece Gallery.
+At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m in from the Hall, never on the Entrance's Passages. A Boss Hall's only way in goes by `percent.boss` alone (100; asked for by the user), its Door at the Boss Hall; it may slope farther on, and be 2.5 m long at that end. The chance is by the Hall it leads to (`delver.doors.percent`): Treasure and Prisoner Halls 100, Rest Halls 70, any other 25. None in the Set Piece Gallery.
 
 ## Code
 - `src/sim/delver/doors.ts`: the picks, the rules and `doorBetween`. `withDoors` in `ground.ts`; `floorStep` in `delverRun.ts` steps them after the Crowd; a `DoorMoved` event carries the sound.

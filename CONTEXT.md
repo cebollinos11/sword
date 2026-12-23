@@ -356,7 +356,7 @@ One shared item on a crate in a dead end, laid from the Floor's start (`plan.mar
 _Avoid_: chest (none yet), stash
 
 **Door**:
-Two leaves across some of a Delver Floor's flat 3 m Passages, half a metre in from a Hall (`docs/plans/doors.md`, ADR 0037; `floorDoors`): always at a Treasure or Prisoner Hall whose Passage can hold one, often at a Rest Hall, now and then elsewhere. **Shut**, it is a Wall to bodies, blades and Throwables and hides what is behind it from a Warband's eyes; **open**, it is nothing. Anyone opens it by walking into it, and it shuts by itself once nobody is near. Every route runs through it as if it stood open. Its state is a number in `RunState.doors`. Not the retired Door of a Hall-graph Run (ADR 0019), nor a Kit's `door` Piece, which no generator places, nor an Enclosure's `doors` in a Map Source.
+Two leaves across some of a Delver Floor's flat 3 m Passages, half a metre in from a Hall (`docs/plans/doors.md`, ADR 0037; `floorDoors`): always at a Boss Hall, and at a Treasure or Prisoner Hall whose Passage can hold one, often at a Rest Hall, now and then elsewhere. **Shut**, it is a Wall to bodies, blades and Throwables and hides what is behind it from a Warband's eyes; **open**, it is nothing. Anyone opens it by walking into it, and it shuts by itself once nobody is near. Every route runs through it as if it stood open. Its state is a number in `RunState.doors`. Not the retired Door of a Hall-graph Run (ADR 0019), nor a Kit's `door` Piece, which no generator places, nor an Enclosure's `doors` in a Map Source.
 _Avoid_: portal, gate (the Boss Hall's), doorway (an opening in a Hall's Wall, with a Door or without)
 
 **Encounter**:

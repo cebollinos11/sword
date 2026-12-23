@@ -21,6 +21,8 @@ export const DOOR_TALL = 3;
 /** The widest (m) and shortest (m) Passage end that takes a Door: a plain 3 m Passage, with room for the leaves to swing into it. */
 const WIDEST = 3;
 const SHORTEST = 3;
+/** The Boss Hall's only way in may be this short (m) at the Door's end (an S Passage's): the leaves, half as wide as the Door, still swing clear. */
+const SHORTEST_BOSS = 2.5;
 /** The salt of the Doors' picks (`runPick`), apart from every other. */
 const SALT_DOOR = 9001;
 /** A body this near (m) past its own radius from a shut Door touches it. */
@@ -46,16 +48,17 @@ export interface FloorDoor {
 const kept = new WeakMap<FloorPlan, { readonly rules: DelverDoorTuning; readonly doors: readonly FloorDoor[] }>();
 const NONE: readonly FloorDoor[] = [];
 
-/** The percent chance that a Passage to a Hall of this kind has a Door; null: never (the Entrance and the Boss Hall). */
+/** The percent chance that a Passage to a Hall of this kind has a Door; null: never (the Entrance). */
 function chance(kind: DelverHallKind, rules: DelverDoorTuning): number | null {
-  if (kind === 'Entrance' || kind === 'Boss') return null;
+  if (kind === 'Entrance') return null;
+  if (kind === 'Boss') return rules.percent.boss;
   if (kind === 'Treasure' || kind === 'Prisoner') return rules.percent.prize;
   return kind === 'Rest' ? rules.percent.rest : rules.percent.plain;
 }
 
 /**
  * The Doors of Floor `plan`, in Passage order: at most one a Passage, only a flat one 3 m wide at the Door's end, at the end of the Hall likelier to have one
- * (`b`'s on a tie). None without `rules`, or on the Set Piece Gallery's Floors. Kept by plan; never state.
+ * (`b`'s on a tie). The Boss Hall's Passage goes by the Boss Hall's chance alone, its Door at that Hall, and need be flat only there. None without `rules`, or on the Set Piece Gallery's Floors. Kept by plan; never state.
  */
 export function floorDoors(plan: FloorPlan, rules: DelverDoorTuning | undefined): readonly FloorDoor[] {
   if (!rules || plan.gallery) return NONE;
@@ -64,8 +67,11 @@ export function floorDoors(plan: FloorPlan, rules: DelverDoorTuning | undefined)
   const doors = plan.passages.flatMap((p, n): FloorDoor[] => {
     const a = chance(plan.halls[p.a]!.kind, rules);
     const b = chance(plan.halls[p.b]!.kind, rules);
-    if (a === null || b === null || p.ya !== p.yb || runPick(plan.seed, plan.floor, n, SALT_DOOR, 100) >= Math.max(a, b)) return [];
-    const atB = b >= a;
+    if (a === null || b === null) return [];
+    const [bossA, bossB] = [p.a, p.b].map((h) => plan.halls[h]!.kind === 'Boss');
+    const boss = bossA || bossB;
+    if ((!boss && p.ya !== p.yb) || runPick(plan.seed, plan.floor, n, SALT_DOOR, 100) >= (bossA ? a : bossB ? b : Math.max(a, b))) return [];
+    const atB = boss ? !!bossB : b >= a;
     const piece = p.pieces[atB ? p.pieces.length - 1 : 0]!;
     if (piece.corner || piece.outline || piece.y0 !== piece.y1) return [];
     const side = atB ? p.sideB : p.sideA;
@@ -73,7 +79,7 @@ export function floorDoors(plan: FloorPlan, rules: DelverDoorTuning | undefined)
     // `side` is the Hall's side the Passage leaves by: the Passage runs on that way from it.
     const swing = { x: side === 'e' ? 1 : side === 'w' ? -1 : 0, z: side === 'n' ? 1 : side === 's' ? -1 : 0 };
     const [wide, long] = swing.x === 0 ? [x1 - x0, z1 - z0] : [z1 - z0, x1 - x0];
-    if (wide > WIDEST || long < SHORTEST) return [];
+    if (wide > WIDEST || long < (boss ? SHORTEST_BOSS : SHORTEST)) return [];
     const x = swing.x > 0 ? x0 + DOOR_INSET : x1 - DOOR_INSET;
     const z = swing.z > 0 ? z0 + DOOR_INSET : z1 - DOOR_INSET;
     const [from, to] = swing.x === 0 ? [{ x: x0, z }, { x: x1, z }] : [{ x, z: z0 }, { x, z: z1 }];

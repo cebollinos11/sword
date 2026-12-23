@@ -537,8 +537,8 @@ export interface DelverTuning {
 
 /** Where a Floor's Doors stand and how they open and shut (`delver.doors`; docs/plans/doors.md). */
 export interface DelverDoorTuning {
-  /** The chance (whole percent, 0 to 100) of a Door on a Passage that can hold one, by the Hall it leads to: a Treasure or Prisoner Hall (`prize`), a Rest Hall, any other. */
-  readonly percent: { readonly prize: number; readonly rest: number; readonly plain: number };
+  /** The chance (whole percent, 0 to 100) of a Door on a Passage that can hold one, by the Hall it leads to: the Boss Hall (whatever is at the other end), a Treasure or Prisoner Hall (`prize`), a Rest Hall, any other. */
+  readonly percent: { readonly boss: number; readonly prize: number; readonly rest: number; readonly plain: number };
   /** How long (s) a pushed Door takes to open; it stands in the way until then (positive). */
   readonly openSeconds: number;
   /** How long (s) it stays open once nobody keeps it (positive). */
@@ -564,7 +564,7 @@ function parseDoors(v: unknown): DelverDoorTuning | undefined {
   if (near < 1) fail(`${w}.near`, 'a number >= 1', near);
   const fight = finiteNumber(t, 'fight', w);
   if (fight < near) fail(`${w}.fight`, `at least near (${near})`, fight);
-  return { percent: { prize: percent('prize'), rest: percent('rest'), plain: percent('plain') }, openSeconds: positive(t, 'openSeconds', w), holdSeconds: positive(t, 'holdSeconds', w), near, fight };
+  return { percent: { boss: percent('boss'), prize: percent('prize'), rest: percent('rest'), plain: percent('plain') }, openSeconds: positive(t, 'openSeconds', w), holdSeconds: positive(t, 'holdSeconds', w), near, fight };
 }
 
 /** How a guard Warband wanders round its post while it guards (`delver.wander`; docs/plans/delver.md, Stage 3). */
