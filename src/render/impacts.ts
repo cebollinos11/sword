@@ -1,6 +1,6 @@
 /**
  * Placeholder impact effects: a burst where a Hit connects, a Block or a Wall
- * stops a blow, or a Chamber turns one, cold sparks and a ring around the body where armour soaks one and steel shards where it breaks (Poise), and puffs of floor dust when a Fighter jumps, lands, hits the floor or is pushed. Like audio, they live outside the Simulation and only listen to its
+ * stops a blow, or a Chamber turns one, cold sparks and a ring around the body where armour soaks one and steel shards where it breaks (Poise), a ring and a spray thrown the way a Kick drives, and puffs of floor dust when a Fighter jumps, lands, hits the floor or is pushed. Like audio, they live outside the Simulation and only listen to its
  * events (ADR 0001); which burst or puff each event makes is pure, so it is tested headlessly.
  */
 import * as THREE from 'three';
@@ -18,12 +18,43 @@ import { Strikes } from './strike';
  * are armour's Poise soaking a Hit or breaking under one; a `Soak` also rings out around the body, centred on `ring`.
  */
 export interface ImpactBurst {
-  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. */
-  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break';
+  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. */
+  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick';
   readonly point: Vec3;
   readonly strength: number;
   /** Where a `Soak`'s ring is centred: the struck Fighter's axis at the contact's height. */
   readonly ring?: Vec3;
+  /** The way a `Kick` drives its victim (a unit vector along the floor): its spray flies that way, and its ring opens across it. */
+  readonly push?: { readonly x: number; readonly z: number };
+}
+
+/** A Kick's burst by its outcome: a Knockdown at full strength, a Shove a light tap, one resisted (a Buckler Rim) between. */
+const KICK_STRENGTH = { Knockdown: 1, Resisted: 0.75, Shove: 0.5 } as const;
+/** A Kick's ring: it opens from this radius (m) to `KICK_RING_TO` × its strength over `KICK_RING_LIFE` seconds, fading. */
+const KICK_RING_FROM = 0.1;
+const KICK_RING_TO = 0.85;
+const KICK_RING_LIFE = 0.28;
+const KICK_RING_COLOUR = 0xffe2b0;
+/** How fast (m/s, at full strength) a Kick's spray is driven along its push, on top of its spread. */
+const KICK_DRIVE = 3.2;
+/** Its ring and flash travel along the push at this speed (m/s, at full strength), after the victim. */
+const KICK_FOLLOW = 2.4;
+/** A Kick bursts this far (m) in front of its victim's axis, on the body. */
+const KICK_BODY = 0.22;
+/** ...and this far (m) above the foot as it meets the body: the leg is still rising. */
+const KICK_RISE = 0.2;
+/** A Knockdown Kick drags its dust along its push at this speed (m/s). */
+const KICK_DUST = 1.6;
+
+/** The way a Kick by `attacker` drives `defender`: straight away from the kicker, or where it faces if the two stand on one spot. */
+export function kickPush(duel: Pick<SimState, 'fighters'>, attacker: number, defender: number): { x: number; z: number } {
+  const a = duel.fighters[attacker];
+  const d = duel.fighters[defender];
+  if (!a || !d) return { x: 0, z: 1 };
+  const x = d.position.x - a.position.x;
+  const z = d.position.z - a.position.z;
+  const len = Math.hypot(x, z);
+  return len < 1e-6 ? { x: Math.sin(a.facing), z: Math.cos(a.facing) } : { x: x / len, z: z / len };
 }
 
 /** A dagger Hit bursts at full strength at this much damage (a head Hit with repo Tuning Data: 5 x the head multiplier). */
@@ -66,6 +97,14 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
       bursts.push({ kind: 'Chamber', point: e.point, strength: CHAMBER_STRENGTH });
       continue;
     }
+    if (e.type === 'KickLanded') {
+      const push = kickPush(duel, e.attacker, e.defender);
+      const [kicker, victim] = [duel.fighters[e.attacker], duel.fighters[e.defender]];
+      // The leg often meets the body shin first, low and short of it: the burst belongs on the body, as high as the foot ends up.
+      const point = kicker && victim ? { x: victim.position.x - push.x * KICK_BODY, y: Math.max(e.point.y, kicker.kickLeg.toe.y) + KICK_RISE, z: victim.position.z - push.z * KICK_BODY } : e.point;
+      bursts.push({ kind: 'Kick', point, strength: KICK_STRENGTH[e.outcome], push });
+      continue;
+    }
     if (e.type === 'Poise') {
       // On top of the Hit's own burst: cold sparks and a ring around the body as armour soaks it, shards of steel as it breaks.
       if (e.broken) {
@@ -92,7 +131,7 @@ export interface DustPuff {
   readonly kind: 'Jump' | 'Land' | 'Down' | 'Shove' | 'Scuff' | 'Swap';
   readonly point: Vec3;
   readonly strength: number;
-  /** A running Jump's push-off: the floor velocity (m/s) the dust is kicked back along, opposite the way the Fighter leaps. */
+  /** The floor velocity (m/s) the dust is carried along: a running Jump's push-off, opposite the way the Fighter leaps, or a Knockdown Kick's push. */
   readonly kick?: { readonly x: number; readonly z: number };
 }
 
@@ -129,7 +168,10 @@ export function dustPuffs(tick: number, duel: Pick<SimState, 'events' | 'fighter
       if (point) puffs.push({ kind: 'Down', point, strength: 1 });
     } else if (e.type === 'KickLanded') {
       const point = feet(e.defender);
-      if (point) puffs.push({ kind: 'Shove', point, strength: 0.6 });
+      if (!point) continue;
+      // One that knocks it down throws up a full puff, dragged along with it.
+      const push = kickPush(duel, e.attacker, e.defender);
+      puffs.push(e.outcome === 'Knockdown' ? { kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } } : { kind: 'Shove', point, strength: 0.6 });
     } else if (e.type === 'ChainKnockdown') {
       const point = feet(e.fighter);
       if (point) puffs.push({ kind: 'Shove', point, strength: 0.6 });
@@ -235,6 +277,18 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
     flashRadius: 0.55,
     flashLife: 0.18,
   },
+  // A Kick landing: no steel and no blood, a thump of pale dust and warm streaks driven through the victim (its ring is drawn on top, `push`).
+  Kick: {
+    colours: [0xffffff, 0xffe2b0, 0xf0c070, 0xcdbb9c],
+    flashColour: 0xfff0d0,
+    count: 26,
+    speed: 2.6,
+    size: [0.024, 0.11],
+    life: 0.42,
+    gravity: 5,
+    flashRadius: 0.42,
+    flashLife: 0.15,
+  },
   // A Fuma striking stone: a big, hot shower of long streaks, flung hard and arcing down, under a wide flash.
   Spark: {
     colours: [0xffffff, 0xfff2a0, 0xffd040, 0xffa020, 0xff7010],
@@ -271,11 +325,12 @@ interface Particle {
   flashRadius: number | null;
   /** A dust puff swells to this radius and slows as it drifts; null otherwise. */
   puffRadius: number | null;
-  /** A ring grows flat across the floor from the first radius to the second; null otherwise. */
+  /** A ring grows in its own plane from the first radius to the second; null otherwise. */
   ringRadius: readonly [number, number] | null;
 }
 
 const FORWARD = new THREE.Vector3(0, 0, 1);
+const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Draws impact bursts in a scene. Any loop that drives a Simulation calls
@@ -330,7 +385,7 @@ export class ImpactEffects {
       this.bodies.onTick(tick, duel, tuning);
     }
     for (const b of impactBursts(duel, this.tuning)) this.burst(b);
-    this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop);
+    this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
     for (const d of dustPuffs(tick, duel)) this.puff(d);
   }
 
@@ -405,12 +460,14 @@ export class ImpactEffects {
         continue;
       }
       if (p.flashRadius !== null) {
+        p.mesh.position.addScaledVector(p.velocity, dt);
         p.mesh.scale.setScalar(p.flashRadius * (0.4 + 0.6 * t));
         p.mesh.material.opacity = 1 - t;
         continue;
       }
       if (p.ringRadius !== null) {
         const [from, to] = p.ringRadius;
+        p.mesh.position.addScaledVector(p.velocity, dt);
         const ease = 1 - (1 - t) * (1 - t);
         p.mesh.scale.setScalar(from + (to - from) * ease);
         p.mesh.material.opacity = 0.9 * (1 - t);
@@ -430,26 +487,39 @@ export class ImpactEffects {
     }
   }
 
-  private burst({ kind, point, strength, ring }: ImpactBurst): void {
+  private burst({ kind, point, strength, ring, push }: ImpactBurst): void {
     const look = LOOKS[kind];
     const at = new THREE.Vector3(point.x, point.y, point.z);
-    if (ring) {
-      const r = this.spawn(this.ringShape, SOAK_RING_COLOUR, new THREE.Vector3(ring.x, ring.y, ring.z), SOAK_RING_LIFE, 0);
-      r.mesh.material.side = THREE.DoubleSide;
-      r.mesh.material.blending = THREE.AdditiveBlending;
-      r.ringRadius = [SOAK_RING_FROM, SOAK_RING_TO];
-      r.mesh.scale.setScalar(SOAK_RING_FROM);
+    if (ring) this.ring(new THREE.Vector3(ring.x, ring.y, ring.z), SOAK_RING_COLOUR, SOAK_RING_LIFE, SOAK_RING_FROM, SOAK_RING_TO);
+    const drive = push && new THREE.Vector3(push.x, 0, push.z);
+    // Upright across the push, so it opens round the victim as seen from behind the kicker.
+    if (drive) {
+      const r = this.ring(at, KICK_RING_COLOUR, KICK_RING_LIFE, KICK_RING_FROM, KICK_RING_TO * strength);
+      r.mesh.quaternion.setFromUnitVectors(UP, drive);
+      r.velocity.copy(drive).multiplyScalar(KICK_FOLLOW * strength);
     }
     const flash = this.spawn(this.sphere, look.flashColour, at, look.flashLife, 0);
     flash.flashRadius = look.flashRadius * (0.6 + 0.4 * strength);
+    if (drive) flash.velocity.copy(drive).multiplyScalar(KICK_FOLLOW * strength);
     const count = Math.round(look.count * (0.5 + 0.5 * strength));
     const colours = (kind === 'Hit' || kind === 'Heavy') && !goreEnabled() ? CLEAN_COLOURS : look.colours;
     for (let k = 0; k < count; k++) {
       const colour = colours[Math.floor(Math.random() * colours.length)]!;
       const p = this.spawn(this.box, colour, at, look.life * (0.6 + 0.4 * Math.random()), look.gravity);
       p.velocity.randomDirection().multiplyScalar(look.speed * strength * (0.4 + 0.6 * Math.random()));
+      if (drive) p.velocity.addScaledVector(drive, KICK_DRIVE * strength * (0.4 + 0.6 * Math.random()));
       p.mesh.scale.set(look.size[0], look.size[0], look.size[1]);
     }
+  }
+
+  /** A glowing ring opening from radius `from` to `to` (m) over `life` seconds, flat and still unless what it returns is turned or sent off. */
+  private ring(at: THREE.Vector3, colour: number, life: number, from: number, to: number): Particle {
+    const r = this.spawn(this.ringShape, colour, at, life, 0);
+    r.mesh.material.side = THREE.DoubleSide;
+    r.mesh.material.blending = THREE.AdditiveBlending;
+    r.ringRadius = [from, to];
+    r.mesh.scale.setScalar(from);
+    return r;
   }
 
   /** Burst now (one no Tick's events report, e.g. a spent Fuma lodging where it fell, render-only). */

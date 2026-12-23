@@ -1,4 +1,4 @@
-/** A resisted Knockdown (Buckler Rim) flashes its Fighter gold, brighter than a Hit, and gives a Kick (which has no strike of its own) one. */
+/** A resisted Knockdown (Buckler Rim) flashes its Fighter gold, brighter than a Hit, a Kick's too. */
 import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../sim';
 import { soundCues } from '../audio/cues';
@@ -17,9 +17,9 @@ describe('a resisted Knockdown', () => {
     expect(strikeLook(gold, 10, 0).flash).toBeGreaterThan(strikeLook(white, 10, 0).flash);
   });
 
-  it('flashes a Kick\'s victim gold too, though a Kick has no strike of its own', () => {
+  it('turns a Kick\'s flash gold too', () => {
     const kick: SimEvent = { type: 'KickLanded', attacker: 0, defender: 1, outcome: 'Resisted', zone: 'torso', point, damage: 5 };
-    expect(strikesOf(10, [kick], undefined).has(1)).toBe(false);
+    expect(strikeLook(strikesOf(10, [kick], undefined).get(1)!, 10, 0).gold).toBe(false);
     expect(strikeLook(strikesOf(10, [kick, resisted], undefined).get(1)!, 10, 0).gold).toBe(true);
   });
 
