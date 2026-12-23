@@ -9,7 +9,7 @@
  */
 import { enclosureTop, withOutline, withStrip, type BlockBrush, type Brush, type Doors, type GroundPoint, type MapMaterial, type MapSource, type Rect, type Side, type SourceProp } from '../../map/source';
 import { OCTAGON_CUT } from './dims';
-import { flatOf, outlinePieces } from './geometry';
+import { boundsOf, flatOf, outlinePieces } from './geometry';
 import { hallBase, PASSAGE_STOREY, type DelverHall, type DelverHallKind, type DelverPassage, type FloorPlan } from './plan';
 
 /** A doorway wider than any end edge, so that it is cut to the whole of it (free Brushes, Stage 12). */
@@ -115,7 +115,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     heights.add(h.top);
     if (h.gallery) heights.add(h.gallery.y);
     const f = h.feature;
-    if (f?.kind === 'split') for (const t of f.tiers) heights.add(t.y);
+    if (f?.kind === 'split') for (const t of [...f.tiers, ...(f.landings ?? [])]) heights.add(t.y);
     else if (f?.kind === 'pit') heights.add(f.rim);
     else if (f?.kind === 'dais') for (const y of [f.y, ...(f.rings ?? []).map((ring) => ring.y)]) heights.add(y);
     else if (f?.kind === 'spiral') for (const l of f.landings) heights.add(l.y);
@@ -185,7 +185,9 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     const steps = f.steps.map((s, n): Brush => ({ kind: 'ramp', id: stepId(h, n), rect: s.rect, lo: s.lo, hi: s.hi, up: s.up, rails: [], material: 'stone' }));
     if (f.kind === 'split') {
       const main = f.tiers.find((t) => t.level === h.level)!;
-      return [{ kind: 'platform', id: `${h.id}-tier`, rect: main.rect, top: h.y, material: HALL_MATERIAL[h.kind] }, ...steps];
+      // Each landing is laid under its upper step too, so that step, whose foot stands over the tier, is solid down to it.
+      const landings = (f.landings ?? []).map((l, n): Brush => ({ kind: 'platform', id: `${h.id}-landing${n}`, rect: boundsOf([l, f.steps[2 * n]!]), top: l.y, material: 'stone' }));
+      return [{ kind: 'platform', id: `${h.id}-tier`, rect: main.rect, top: h.y, material: HALL_MATERIAL[h.kind] }, ...landings, ...steps];
     }
     if (f.kind === 'pit') {
       const rims = f.rims.map((rect, n): Brush => ({ kind: 'platform', id: `${h.id}-rim${n}`, rect, top: f.rim, material: HALL_MATERIAL[h.kind] }));
@@ -221,7 +223,7 @@ export function floorSource(plan: FloorPlan, fieldSize: number): MapSource {
     return [...rings, f.outline ? withOutline(top, f.outline) : top, ...steps];
   });
   // Each lava Hall's lava (Stage 7d) in index order: for each rect n, a Hole in the Hall's floor (`<hall>-hole<n>`, at the Hall's height, which takes the floor away from the Enclosure
-  // and the Brushes before it) and then the lava Hazard under it (`<hall>-lava<n>`). Soldiers never drop that far, so no field joins the lava; a Fighter over the edge dies in it.
+  // and the Brushes before it) and then the lava Hazard under it (`<hall>-lava<n>`). Soldiers never step onto it (`levels.offDeadly`), so no field joins the lava; a Fighter over the edge dies in it.
   const lava: Brush[] = plan.halls.flatMap((h): Brush[] =>
     (h.lava?.kind === 'room' ? [] : h.lava?.rects ?? []).flatMap((rect, n): Brush[] => {
       // Free Brushes, Stage 7: a free pit, river run or trough is a Hole and a Hazard on one outline (its rect is the outline's bounds).

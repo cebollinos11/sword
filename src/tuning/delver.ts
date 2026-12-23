@@ -13,6 +13,79 @@ import { parseRooms, type DrawnRoom } from './delverRooms';
 /** The most Relics one list names: a Variant's own, or an elite template's set. An elite Soldier wears both (its Variant's, then the set's it lacks), so up to twice this. */
 export const MAX_ENEMY_RELICS = 2;
 
+/** Taller Halls and Passages (docs/plans/delver-heights.md); every percent in 100. */
+export interface DelverHeightsTuning {
+  /** The chance that a Hall wide enough has a ceiling over its least, by a picked height that grows with the Hall. */
+  readonly ceilingPercent: number;
+  /** The chance that a tree Passage climbs or falls, in place of `levels.changePercent`; and that one that does goes more than a level, where it is long enough. */
+  readonly changePercent: number;
+  readonly dropPercent: number;
+  /** The most levels a Passage climbs (whole, >= 1). */
+  readonly maxDrop: number;
+}
+
+/** Where a Fight Hall's guard Warband stands (docs/plans/delver-feature-audit.md, "Warbands take the ground"). */
+export interface DelverPostsTuning {
+  /** The chance in 100 that it takes ground, where its Hall has any; else it stands at the centre, or on a long Deck. */
+  readonly percent: number;
+  /** The weights of the grounds, picked among those its Hall has (`PostGround`): with its back to lava or a drop, past the lava from the way in, over the way in, hidden from it. */
+  readonly weights: { readonly brink: number; readonly bank: number; readonly high: number; readonly hidden: number };
+  /** Such a guard, once it notices the party, stands on its ground before it chases. Absent: it chases at once. */
+  readonly hold?: DelverHoldTuning;
+}
+
+/** How a guard that takes ground stands on it (`warbandStands`). */
+export interface DelverHoldTuning {
+  /** It fights once a party Fighter is this near (m) its ground by walking. */
+  readonly distance: number;
+  /** ...or after this long (s) on it. */
+  readonly seconds: number;
+  /** Then for `leashSeconds` it fights only a party Fighter within this walk (m) of its ground, else stands on it again. */
+  readonly leash: number;
+  readonly leashSeconds: number;
+  /** A guard on `high` ground sees the party this far (m) above or below it, in place of `battle.levels.promote`. */
+  readonly down: number;
+}
+
+/** What a Hall may hold two of (docs/plans/delver-heights.md); every percent in 100. */
+export interface DelverPairsTuning {
+  /** The chance, per Run tier, that a Hall with a gallery along one wall has lava along its Deck's front or a river across the Hall. */
+  readonly galleryLava: readonly number[];
+  /** The chance that a Hall with such a gallery (and no lava), a dais, or lava (a pit, river or troughs) stands pillars or cover too. */
+  readonly galleryPillars: number;
+  readonly daisPillars: number;
+  readonly lavaPillars: number;
+  /** The chance that a square pit wide enough has a column in each corner. */
+  readonly pitPillars: number;
+}
+
+/** How near the fight its edges come (docs/plans/delver-feature-audit.md, item 2). */
+export interface DelverEdgesTuning {
+  /** Half (whole m, 4 to 6) of the square round a Fight or an Empty Hall's centre that rolled lava keeps out of. Every other Hall keeps `LAVA_CENTRE` (6). */
+  readonly dry: number;
+  /** The widths (even whole m, ascending) a river or a trough takes in those Halls; one too wide for its Hall takes the widest that fits, down to 2. */
+  readonly wide: readonly number[];
+  /** How far (half m, 1.5 to 4) under its Hall's floor every pool of lava lies, a drawn room's too. */
+  readonly lavaDepth: number;
+  /** The chance (percent), per Run tier, that a split long and wide enough has its outer tiers two levels (4 m) down. */
+  readonly deepSplit: readonly number[];
+}
+
+/** How a Floor's Halls lie to each other (docs/plans/delver-variety.md, part 3); every percent in 100. */
+export interface DelverSkeletonTuning {
+  /** The weights of a Floor's growth: a warren (from any Hall), a spine with branches, or a hub with wings. */
+  readonly growth: { readonly warren: number; readonly spine: number; readonly hub: number };
+  /** The chance that two neighbours grow toward each other, until `minPassage` or a little more is left between them. */
+  readonly suitePercent: number;
+  /** The chance that a dead end is a small side room against its neighbour, and [min, max] of its half sizes (whole m, min >= 5, max at most `halfSize[1]`). */
+  readonly sideRooms: { readonly percent: number; readonly half: readonly [number, number] };
+  /** The widths (whole odd m, ascending, each over `passage`) an archway may take, and the chance that one does. */
+  readonly widths: readonly number[];
+  readonly archPercent: number;
+  /** The chance that a longer straight Passage takes the first of `widths`. */
+  readonly widePercent: number;
+}
+
 export interface DelverFloorTuning {
   /** Lattice columns (whole, >= 2). */
   readonly cols: number;
@@ -67,6 +140,16 @@ export interface DelverFloorTuning {
    * bent, or end to end between two octagonal Halls). Absent or 0: none does, and no pick is made.
    */
   readonly angledPercent?: readonly number[];
+  /** How a Floor's Halls lie to each other (docs/plans/delver-variety.md, part 3). Absent: Halls grown from any Hall, apart, joined by Passages `passage` wide, and no pick is made. */
+  readonly skeleton?: DelverSkeletonTuning;
+  /** Taller Halls and Passages (docs/plans/delver-heights.md). Absent: a ceiling at its least and a Passage that climbs a level at most, and no pick is made. */
+  readonly heights?: DelverHeightsTuning;
+  /** What a Hall may hold two of (docs/plans/delver-heights.md). Absent: one feature a Hall, and no pick is made. */
+  readonly pairs?: DelverPairsTuning;
+  /** Edges in the fight (docs/plans/delver-feature-audit.md). Absent: lava 4 m down and 6 m from every Hall's centre, splits a level deep, and no pick is made. */
+  readonly edges?: DelverEdgesTuning;
+  /** Guards on the ground their Hall's feature makes (docs/plans/delver-feature-audit.md). Absent: at its centre or on its Deck, and no pick is made. */
+  readonly posts?: DelverPostsTuning;
   /** The great halls (a Hall over two neighbouring lattice cells). */
   readonly great: DelverGreatTuning;
   /** The splits and pits a Hall may take (docs/plans/delver.md, Stage 7c). */
@@ -120,6 +203,11 @@ export interface DelverPrisonersTuning {
 export interface DelverSetPiecesTuning {
   /** Per Run tier (the last for any deeper tier): the chance (in 100) that a Hall is rolled for a set piece. Non-empty. */
   readonly percent: readonly number[];
+  /**
+   * Per Run tier (the last for any deeper tier): how many drawn rooms a Floor places, before any Hall is rolled, none twice; a Boss Floor's Boss room comes on top. Fewer when they do
+   * not fit. Then `weights.room` is best 0. Absent: a Hall gets one by its roll alone.
+   */
+  readonly rooms?: readonly number[];
   /** The weights of a Lava Bridge, an Uphill, a Spiral and a drawn room (the rooms picked evenly within it) (whole, at least 0, summing to at least 1). */
   readonly weights: { readonly cross: number; readonly uphill: number; readonly spiral: number; readonly room: number };
 }
@@ -1101,13 +1189,73 @@ function parseSetPieces(f: Record<string, unknown>, w: string, halfSize: readonl
   const sp = record(f.setPieces, `${w}.setPieces`);
   const sw = `${w}.setPieces`;
   const spPercent = tierPercents(sp, 'percent', sw);
-  const setPieces = { percent: spPercent, weights: weights(sp.weights, `${sw}.weights`, ['cross', 'uphill', 'spiral', 'room'] as const) };
+  const rooms = sp.rooms === undefined ? undefined : array(sp.rooms, `${sw}.rooms`).map((n, i) => {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0) fail(`${sw}.rooms[${i}]`, 'a whole number, at least 0', n);
+    return n;
+  });
+  if (rooms?.length === 0) fail(`${sw}.rooms`, 'a non-empty array of counts (one per Run tier)', sp.rooms);
+  const setPieces = { percent: spPercent, ...(rooms ? { rooms } : {}), weights: weights(sp.weights, `${sw}.weights`, ['cross', 'uphill', 'spiral', 'room'] as const) };
   const drawnRooms = parseRooms(f.drawnRooms === undefined ? [] : array(f.drawnRooms, `${w}.drawnRooms`), halfSize, passage);
   if (setPieces.weights.room > 0 && drawnRooms.length === 0) fail(`${sw}.weights.room`, '0 when there is no room file in data/delver/rooms/ (a drawn room needs one to be picked from)', setPieces.weights.room);
+  if (rooms?.some((n) => n > 0) && drawnRooms.length === 0) fail(`${sw}.rooms`, 'all 0 when there is no room file in data/delver/rooms/', sp.rooms);
   // A Spiral's doors stand 0 to 3 levels over its well, an Uphill's high end 1 or 2 over its low end.
   if (spPercent.some((d) => d > 0) && setPieces.weights.spiral > 0 && levelMax < 3) fail(`${sw}.weights.spiral`, '0 when levels.max is under 3 (a Spiral\'s last door stands 3 levels over its well)', setPieces.weights.spiral);
   if (spPercent.some((d) => d > 0) && setPieces.weights.uphill > 0 && levelMax < 1) fail(`${sw}.weights.uphill`, '0 when levels.max is 0 (an Uphill\'s high end stands a level or two over its low end)', setPieces.weights.uphill);
   return { setPieces, drawnRooms };
+}
+
+function parseHeights(h: Record<string, unknown>, w: string): DelverHeightsTuning {
+  return { ceilingPercent: percent(h, 'ceilingPercent', w), changePercent: percent(h, 'changePercent', w), dropPercent: percent(h, 'dropPercent', w), maxDrop: whole(h, 'maxDrop', w, 1) };
+}
+
+function parsePosts(p: Record<string, unknown>, w: string): DelverPostsTuning {
+  const g = record(p.weights, `${w}.weights`);
+  const at = (k: string) => whole(g, k, `${w}.weights`, 0);
+  return { percent: percent(p, 'percent', w), weights: { brink: at('brink'), bank: at('bank'), high: at('high'), hidden: at('hidden') }, ...(p.hold === undefined ? {} : { hold: parseHold(record(p.hold, `${w}.hold`), `${w}.hold`) }) };
+}
+
+function parseHold(h: Record<string, unknown>, w: string): DelverHoldTuning {
+  const at = (k: string) => positive(h, k, w);
+  const hold = { distance: at('distance'), seconds: at('seconds'), leash: at('leash'), leashSeconds: at('leashSeconds'), down: at('down') };
+  if (hold.leash < hold.distance) throw new Error(`${w}.leash must be at least its distance (${hold.distance}), got ${hold.leash}`);
+  return hold;
+}
+
+function parsePairs(p: Record<string, unknown>, w: string): DelverPairsTuning {
+  return { galleryLava: tierPercents(p, 'galleryLava', w), galleryPillars: percent(p, 'galleryPillars', w), daisPillars: percent(p, 'daisPillars', w), lavaPillars: percent(p, 'lavaPillars', w), pitPillars: percent(p, 'pitPillars', w) };
+}
+
+function parseEdges(e: Record<string, unknown>, w: string): DelverEdgesTuning {
+  const dry = whole(e, 'dry', w, 4);
+  if (dry > 6) fail(`${w}.dry`, 'a whole number from 4 to 6', e.dry);
+  const wide = e.wide;
+  if (!Array.isArray(wide) || wide.length === 0 || !wide.every((v, k) => Number.isInteger(v) && v % 2 === 0 && v >= 2 && (k === 0 || v > wide[k - 1])))
+    fail(`${w}.wide`, 'a list of even whole metres, ascending, from 2', wide);
+  const depth = e.lavaDepth;
+  if (typeof depth !== 'number' || !Number.isInteger(depth * 2) || depth < 1.5 || depth > 4) fail(`${w}.lavaDepth`, 'whole half metres from 1.5 to 4', depth);
+  return { dry, wide: wide as number[], lavaDepth: depth as number, deepSplit: tierPercents(e, 'deepSplit', w) };
+}
+
+/** The skeleton (docs/plans/delver-variety.md, part 3): a side room holds a Treasure Hall's pedestals and the judge's margin, and a wide Passage's edges stay on half metres. */
+function parseSkeleton(s: Record<string, unknown>, w: string, halfSize: readonly [number, number], passage: number): DelverSkeletonTuning {
+  const g = record(s.growth, `${w}.growth`);
+  const growth = { warren: whole(g, 'warren', `${w}.growth`, 0), spine: whole(g, 'spine', `${w}.growth`, 0), hub: whole(g, 'hub', `${w}.growth`, 0) };
+  if (growth.warren + growth.spine + growth.hub === 0) fail(`${w}.growth`, 'at least one weight above 0', g);
+  const r = record(s.sideRooms, `${w}.sideRooms`);
+  const half = r.half;
+  if (!Array.isArray(half) || half.length !== 2 || !half.every((v) => Number.isInteger(v)) || half[0] < 5 || half[1] < half[0] || half[1] > halfSize[1])
+    fail(`${w}.sideRooms.half`, `[min, max] whole metres, 5 <= min <= max <= halfSize[1] (${halfSize[1]})`, half);
+  const widths = s.widths;
+  if (!Array.isArray(widths) || widths.length === 0 || !widths.every((v, k) => Number.isInteger(v) && v % 2 === 1 && v > (k === 0 ? passage : widths[k - 1])))
+    fail(`${w}.widths`, `a list of odd whole metres, ascending, each over passage (${passage})`, widths);
+  return {
+    growth,
+    suitePercent: percent(s, 'suitePercent', w),
+    sideRooms: { percent: percent(r, 'percent', `${w}.sideRooms`), half: half as [number, number] },
+    widths: widths as number[],
+    archPercent: percent(s, 'archPercent', w),
+    widePercent: percent(s, 'widePercent', w),
+  };
 }
 
 /** Great halls: larger than any Hall, yet small enough to keep `minPassage` from the cells beyond. */
@@ -1159,7 +1307,12 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
   const prisoners = { percent: tierPercents(record(f.prisoners, `${w}.prisoners`), 'percent', `${w}.prisoners`) };
   const turnPercent = percent(f, 'turnPercent', w);
   const angled = f.angledPercent === undefined ? {} : { angledPercent: tierPercents(f, 'angledPercent', w) };
+  const skeleton = f.skeleton === undefined ? {} : { skeleton: parseSkeleton(record(f.skeleton, `${w}.skeleton`), `${w}.skeleton`, halfSize, passage) };
   const great = parseGreat(f, w, lattice);
+  const heights = f.heights === undefined ? {} : { heights: parseHeights(record(f.heights, `${w}.heights`), `${w}.heights`) };
+  const posts = f.posts === undefined ? {} : { posts: parsePosts(record(f.posts, `${w}.posts`), `${w}.posts`) };
+  const pairs = f.pairs === undefined ? {} : { pairs: parsePairs(record(f.pairs, `${w}.pairs`), `${w}.pairs`) };
+  const edges = f.edges === undefined ? {} : { edges: parseEdges(record(f.edges, `${w}.edges`), `${w}.edges`) };
   const sh = record(f.shapes, `${w}.shapes`);
   const shapes = parseShapes(sh, `${w}.shapes`);
   const pl = record(f.pillars, `${w}.pillars`);
@@ -1178,6 +1331,6 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
-    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
+    floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
   };
 }

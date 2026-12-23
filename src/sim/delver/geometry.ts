@@ -5,7 +5,7 @@
  */
 import { edgeSide, isFree, isFreeRamp, shiftBrush, type Brush, type GroundPoint, type Rect, type Side } from '../../map/source';
 import { framedRoom, type DrawnRoom } from '../../tuning/delverRooms';
-import { doorSpan, LEDGE_WIDE, LEVEL_RISE, MAX_SLOPE, SPIRAL_FOOT, SPIRAL_HALF, UPHILL_FOOT, UPHILL_TOP } from './dims';
+import { doorSpan, LAVA_DEPTH, LEDGE_WIDE, LEVEL_RISE, MAX_SLOPE, SPIRAL_FOOT, SPIRAL_HALF, UPHILL_FOOT, UPHILL_TOP } from './dims';
 import { DIRS, opposite, SIDES } from './lattice';
 import type { DelverRoom, DelverStep, DelverTier, PassagePiece, PassageShape } from './plan';
 
@@ -112,13 +112,15 @@ export function spiralGeometry(world: Rect, base: number, turn: 0 | 1, y: number
  * A drawn room placed in Hall `id` (Stage 7g): `room` in frame `frame`, moved to `rect`'s centre (the frame's half is the rect's) and up to floor height `y`.
  * Its Brushes keep their order, their ids become `<hall>-<brush id>`, every height is raised by `y` and every Block stands to the Hall's ceiling.
  */
-export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Rect, y: number): DelverRoom {
+export function roomFeature(id: string, room: DrawnRoom, frame: number, rect: Rect, y: number, depth = LAVA_DEPTH): DelverRoom {
   const fr = framedRoom(room, frame);
   const ox = (rect.x0 + rect.x1) / 2;
   const oz = (rect.z0 + rect.z1) / 2;
   const top = y + room.top;
   const mv = (q: Rect): Rect => ({ x0: q.x0 + ox, z0: q.z0 + oz, x1: q.x1 + ox, z1: q.z1 + oz });
-  const brushes: Brush[] = fr.brushes.map((b): Brush => {
+  const brushes: Brush[] = fr.brushes.map((q): Brush => {
+    // A room file's lava lies at `LAVA_DEPTH`; on a Floor it lies at the Floor's own depth.
+    const b: Brush = q.kind === 'hazard' && q.hazard === 'lava' ? { ...q, y: q.y + LAVA_DEPTH - depth } : q;
     const bid = `${id}-${b.id}`;
     // A free Brush (free Brushes, Stage 5) moved corner by corner, then raised as a rect one is.
     if (isFree(b) || isFreeRamp(b)) {
@@ -210,7 +212,7 @@ export interface PassageRoute {
   readonly corners: readonly Pt[];
 }
 
-const sidePoint = (r: Rect, side: Side, line: number): Pt =>
+export const sidePoint = (r: Rect, side: Side, line: number): Pt =>
   side === 'e' ? { x: r.x1, z: line } : side === 'w' ? { x: r.x0, z: line } : side === 'n' ? { x: line, z: r.z1 } : { x: line, z: r.z0 };
 /** The direction (0 n, 1 e, 2 s, 3 w) from `p` to `q`, which differ on one axis only; `fallback` when they are the same point. */
 const dirOf = (p: Pt, q: Pt, fallback: number): number => (q.z === p.z ? (q.x > p.x ? 1 : q.x < p.x ? 3 : fallback) : q.z > p.z ? 0 : 2);
@@ -259,7 +261,7 @@ export function shapeOf(pieces: readonly PassagePiece[]): PassageShape {
   return d1 === (d0 + 1) % 4 ? 'Z' : 'S';
 }
 
-export const boundsOf = (pieces: readonly PassagePiece[]): Rect => ({
+export const boundsOf = (pieces: readonly { readonly rect: Rect }[]): Rect => ({
   x0: Math.min(...pieces.map((q) => q.rect.x0)),
   z0: Math.min(...pieces.map((q) => q.rect.z0)),
   x1: Math.max(...pieces.map((q) => q.rect.x1)),

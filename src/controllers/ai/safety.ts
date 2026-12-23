@@ -26,6 +26,10 @@ const EDGE_KEEP = 0.5;
 const EDGE_NEAR = 0.42;
 const EDGE_NUDGE = 0.6;
 
+/** ...but on a route, when less than this share of its step gets it on, it goes on while there is floor this far (m) ahead of it. */
+const PINCHED = 0.3;
+const PINCH_KEEP = 0.3;
+
 /**
  * A wary AI (`AiContext.wary`: the party's, on a Delver Floor) fighting with an enemy within WARY_ENEMY (m, flat, on its level) keeps a
  * Knockdown's Slide from Lava instead (the generator's `LAVA_KEEP`: a 1.5 m Slide and 1 m more, for a blow's push and its body): no closer
@@ -104,8 +108,10 @@ export function safe(ctx: AiContext, state: SimState, self: FighterState, dir: V
  * Elsewhere (a Battle, a Duel, a Floor with no Lava) the intent is returned as it is: a Duel's edges are the fight.
  */
 export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, intent: Intent, fighting = false): Intent {
-  if (ctx.memory.jumpRun || !parseFloorArena(state.arena)) return intent;
+  if (ctx.memory.jumpRun) return intent;
   const { tuning: tn, arena } = world(ctx, state);
+  // A Floor, or the editor's AI walk over one (its Arena has another name; `levels.offDeadly` is a Floor's rule).
+  if (!parseFloorArena(state.arena) && !tn.battle.levels.offDeadly) return intent;
   if (!hasLava(arena)) return intent;
   if (self.air) return airKeep(arena, tn, self, self.air, intent);
   const { stepUp } = tn.fall;
@@ -161,6 +167,12 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
     z += n.z * EDGE_NUDGE;
   }
   if (x === intent.move.x && z === intent.move.z) return intent;
+  // Walking a route (not fighting) and hardly getting on, its way lies through a gap by the Lava: it takes it while there is floor ahead, or it would stand there for good.
+  const way = intent.move.x * intent.move.x + intent.move.z * intent.move.z;
+  if (!fighting && x * intent.move.x + z * intent.move.z < PINCHED * way) {
+    const step = unit(intent.move);
+    if (!deadlyAt(self.position.x + step.x * PINCH_KEEP, self.position.z + step.z * PINCH_KEEP)) return intent;
+  }
   return { ...intent, move: { x, z } };
 }
 

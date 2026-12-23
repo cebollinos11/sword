@@ -18,13 +18,14 @@ import { surfaceHeight, surfacesAt } from '../ground';
 import { hashValue } from '../hash';
 import { floorNear } from '../levels';
 import { ROUND_MIN_PART, ROUND_PART } from './dims';
-import { everyFloorRests, noFreeHalls, noRooms } from './flat.testdata';
+import { everyFloorRests, noFreeHalls, noRoomCount, noRooms } from './flat.testdata';
 import { arrives, floorPoints, segGap, slanted } from './freeHalls.testdata';
 import { flatOf, insetBy, keepsOff, octagonOutline, roundHallOutline, ROUND_NUDGE } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyGallery, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
 import { floorTuningOf } from './troops';
 
-const shipped = loadTuningData();
+/** Fewer drawn rooms (`noRoomCount`), so the pinned Floors hold what these tests look for. */
+const shipped = noRoomCount(loadTuningData());
 const planOf = (t: TuningData, seed: number, floor: number): FloorPlan => planFloor(floorTuningOf(t.delver, floor), seed, floor, 0, isBossFloor(t.delver, floor), tierOf(t.delver, floor));
 const judged = (t: TuningData, p: FloorPlan): string[] => judgePlan(floorTuningOf(t.delver, p.floor), p, t.battle.field.size, t.battle);
 const CASES = Array.from({ length: 20 }, (_, k) => [k + 1, (k % 9) + 1] as const);
@@ -109,7 +110,7 @@ describe('round Halls in the plan', () => {
     });
 
   it('grows with depth: more on each tier than on the one before', () => {
-    const per = [1, 4, 7].map((floor) => Array.from({ length: 30 }, (_, k) => planOf(shipped, k + 1, floor).halls.filter((h) => h.shape === 'round').length).reduce((a, b) => a + b, 0));
+    const per = [1, 4, 7].map((floor) => Array.from({ length: 100 }, (_, k) => planOf(shipped, k + 1, floor).halls.filter((h) => h.shape === 'round').length).reduce((a, b) => a + b, 0));
     expect(per[0]).toBeGreaterThan(0);
     expect(per[1]).toBeGreaterThan(per[0]!);
     expect(per[2]).toBeGreaterThan(per[1]!);

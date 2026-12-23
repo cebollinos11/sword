@@ -28,6 +28,7 @@ import { cutPassages } from './planner/passages';
 import { drawPatrols } from './planner/patrols';
 import { countSetPieceDrops, placeSetPieces } from './planner/setPieces';
 import { shapeHalls } from './planner/shapes';
+import { drawTogether, widenPassages } from './planner/skeleton';
 import { reservePrisoner } from './planner/prisoners';
 
 export { floorRects, passagePieces, roomFeature, spiralGeometry, spiralOrder, uphillGeometry, type PassageRoute } from './geometry';
@@ -131,7 +132,7 @@ export type LavaKind = 'pit' | 'river' | 'trough' | 'cross' | 'room';
 export type LavaShape = 'octagon' | 'round' | 'bend' | 'diagonal' | 'curved';
 
 /**
- * A Hall's lava (Stage 7d): the kit's `lava` Hazard `LAVA_DEPTH` under the Hall's floor, a Death by Lava for anyone who walks, falls or is knocked
+ * A Hall's lava (Stage 7d): the kit's `lava` Hazard `lavaDepth` (`edges.ts`) under the Hall's floor, a Death by Lava for anyone who walks, falls or is knocked
  * over its edge. Each rect is a Hole in the floor with the Hazard under it; the Hall's `rects` (its floor less solids) still hold them.
  */
 export interface DelverLava {
@@ -176,10 +177,16 @@ export interface DelverTier {
   readonly y: number;
 }
 
+/** A landing half way down a deep split's stairs, at height `y` (m). */
+export interface DelverLanding {
+  readonly rect: Rect;
+  readonly y: number;
+}
+
 /**
  * A split (Stage 7c): the Hall's floor in two or three tiers a level apart, one after another along `axis`, joined by step Ramps. The main tier
  * holds the Hall's centre and its side walls' doorways, at the Hall's level; each outer tier is a level under it, its edge open (a 2 m drop down and
- * a Jump shortcut up).
+ * a Jump shortcut up), or two levels under it (a 4 m drop).
  */
 export interface DelverSplit {
   readonly kind: 'split';
@@ -187,8 +194,10 @@ export interface DelverSplit {
   readonly axis: 'x' | 'z';
   /** Two or three, ascending along `axis`; the main tier at the Hall's level. */
   readonly tiers: readonly DelverTier[];
-  /** One per outer tier, in tier order. */
+  /** One per outer tier, in tier order; two for a tier two levels down (`landings`), its upper one first. */
   readonly steps: readonly DelverStep[];
+  /** A split whose outer tiers lie two levels under its main one (`edges.deepSplit`): the landing half way down each one's stairs, in tier order. Absent: one level. */
+  readonly landings?: readonly DelverLanding[];
 }
 
 /**
@@ -551,6 +560,10 @@ export function galleryFloorTuning(f: DelverFloorTuning, floor = 1): DelverFloor
     pillars: { ...f.pillars, percent: 0 },
     lava: { ...f.lava, percent: [0] },
     setPieces: { ...f.setPieces, percent: [100] },
+    heights: undefined,
+    pairs: undefined,
+    edges: f.edges && { ...f.edges, deepSplit: [0] },
+    posts: undefined,
     gallery: { path, pieces, ...(prisoner ? { prisoner } : {}) },
   };
   byFloor.set(floor, out);
@@ -678,7 +691,7 @@ export interface DelverPassage {
   readonly length: number;
   /** Whether it is one of the extra Passages after the spanning tree. */
   readonly loop: boolean;
-  /** Its door heights (m) at `a`'s and `b`'s end: the Hall's floor, or the Deck's through a gallery's wall. A sloped Passage has them one level apart. */
+  /** Its door heights (m) at `a`'s and `b`'s end: the Hall's floor, or the Deck's through a gallery's wall. A sloped Passage has them one level apart, or with `heights` up to `maxDrop`. */
   readonly ya: number;
   readonly yb: number;
   readonly shape: PassageShape;
@@ -695,7 +708,12 @@ export interface MarkerPoint {
   /** The floor it stands on (m): its Hall's, or its Deck's. */
   readonly y: number;
   readonly z: number;
+  /** A Warband post that takes its Hall's ground (`planner/posts.ts`): which kind; absent on every other marker, and on a post at its Hall's centre or its Deck's middle by the old rule. */
+  readonly ground?: PostGround;
 }
+
+/** The ground a Warband post takes: beside lava or a drop with its back to it, past the lava from the way in, over the way in, or hidden from it. */
+export type PostGround = 'brink' | 'bank' | 'high' | 'hidden';
 
 /**
  * A patrol loop: a cycle of Halls (consecutive ones joined, the last to the first) and their centres. An out-and-back route (`routeHalls`) is one
@@ -728,7 +746,7 @@ export interface DelverMarkers {
   readonly stairs: { readonly hall: number; readonly zone: Rect; readonly y: number };
   readonly fires: readonly MarkerPoint[];
   readonly pedestals: readonly MarkerPoint[];
-  /** The Warband posts: one at each Fight Hall's centre. */
+  /** The Warband posts: one in each Fight Hall, at its centre, on its Deck or, with `delver.floor.posts`, on the ground its feature makes. */
   readonly posts: readonly MarkerPoint[];
   readonly patrols: readonly DelverPatrol[];
   /** A Boss Floor only: the Boss Hall's centre, where the Boss Warband stands (Stage 4). Absent on any other Floor. */
@@ -774,7 +792,7 @@ export function lavaDry(hall: DelverHall, keep: number): Rect[] {
  * Floor `floor`'s layout for one attempt, with its levels (docs/plans/delver.md, Stage 6) and its great halls and turning Passages (Stage 7a): galleries
  * picked on the Halls with room (3b; with `galleries.stairPercent` a stairwell's side is preferred, and with `galleries.wrapPercent` a gallery's Deck
  * may turn one corner (an L) or two (a U) onto the next walls), the Halls' levels walked down the tree (3c; a wrapped gallery's Hall keeps a level
- * under `levels.max`, and every gallery wall is a raised door, flat), loops that keep the doors at most a level apart (4), pieces and door
+ * under `levels.max`, and every gallery wall is a raised door, flat), loops that keep the doors at most a level apart (with `heights`, as many as their run allows) (4), pieces and door
  * heights on the Passages (5), each gallery cut from its Hall's final rect (7) and the markers at their floors' heights (9). With `levels.max` and
  * `galleryPercent` 0 nothing of that is picked and the plan is Stage 5's plus the new fields (every `y` 0); with `turnPercent` 0 and `great.count` [0, 0] every
  * decision, candidate and rect is Stage 6's and every Passage is straight; with `galleries.wrapPercent` and `stairPercent` 0 no gallery wraps and none
@@ -837,6 +855,7 @@ function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: nu
   b.bossRoom = bossRoom;
   placeHalls(b); // 3: the Halls and the spanning tree
   reservePrisoner(b); // 3a, docs/plans/prisoner.md
+  drawTogether(b); // docs/plans/delver-variety.md: suites and side rooms
   placeSetPieces(b); // 3a'
   pickGalleries(b); // 3b
   pickFeatures(b); // 3b': splits and pits
@@ -852,6 +871,7 @@ function planOnce(t: DelverFloorTuning, seed: number, floor: number, attempt: nu
   placeLava(b); // 7d' and 7d''
   shapeHalls(b); // 7c: shapes and pillars
   anglePassages(b); // 7f': angled Passages (free Brushes, Stage 12)
+  widenPassages(b); // docs/plans/delver-variety.md: wide archways and Passages
   const patrols = drawPatrols(b); // 8
   countSetPieceDrops(b);
   const markers = placeMarkers(b, patrols); // 9

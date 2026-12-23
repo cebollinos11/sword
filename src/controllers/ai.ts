@@ -239,6 +239,11 @@ export interface AiController extends Controller {
    * round a Fighter in its way, unless `shove`: then it walks on and the bodies push past each other.
    */
   walkTo(state: SimState, fighter: number, to: { readonly x: number; readonly y: number; readonly z: number }, stop: number, shove?: boolean): Intent;
+  /**
+   * Instead of `intent`: keep a place on its ground, `step` the walk to it (`unawareStep`'s), facing its focus: it meets what comes at it and throws its
+   * Throwable, at an enemy above or below it too, but neither closes in nor steps off.
+   */
+  guard(state: SimState, fighter: number, step: { readonly x: number; readonly z: number; readonly face: number | null }): Intent;
 }
 
 /**
@@ -286,7 +291,7 @@ interface Odds {
  * (`defence`), what it is in the middle of (`inProgress`), and from Idle (`fromIdle`): getting to its target, attacking,
  * and footwork. Each phase is null when it leaves the Tick to the next.
  */
-function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
+function decide(ctx: AiContext, state: SimState, fighter: number, posted = false): Intent {
   const seen = sight(ctx, state, fighter);
   if (!seen) return IDLE_INTENT;
 
@@ -309,7 +314,7 @@ function decide(ctx: AiContext, state: SimState, fighter: number): Intent {
     ctx.memory.attackPlan = null;
     return own;
   }
-  return recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, m) ?? fromIdle(ctx, m);
+  return recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, posted ? { ...m, level: true } : m) ?? (posted ? tossFrom(ctx, m, true) ?? m.base : fromIdle(ctx, m));
 }
 
 /**
@@ -487,6 +492,12 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
   }
 }
 
+/** Its Throwable thrown at its focus from where it stands, when it does (`toss`). */
+function tossFrom(ctx: AiContext, m: Moment, posted = false): Intent | null {
+  const { state, self, target, dist, toward, base } = m;
+  return toss(ctx, state, self, target, dist, toward, m.enemies, m.mates, posted) ? { ...base, ...throwAim(ctx, self, target, dist), throw: true } : null;
+}
+
 /** Idle: get to its target if it is elsewhere, else attack it (`attack`), else footwork around it. */
 function fromIdle(ctx: AiContext, m: Moment): Intent {
   const { state, self, target, dist, base, toward, team } = m;
@@ -508,7 +519,8 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const kick = kicks(ctx, state, target, dist, toward, m.mates);
   if (kick) return { ...base, kick: true };
 
-  if (toss(ctx, state, self, target, dist, toward, m.enemies, m.mates)) return { ...base, ...throwAim(ctx, self, target, dist), throw: true };
+  const thrown = tossFrom(ctx, m);
+  if (thrown) return thrown;
 
   const spin = spinMoment(ctx, state, self, m.focused, m.enemies, m.mates, toward, base);
   if (spin) return spin;
@@ -818,6 +830,21 @@ class RuleAi implements AiController {
     observe(ctx, state);
     const self = state.fighters[fighter]!;
     return drawFirst(self, edgeKeep(ctx, state, self, flying(ctx, state, self, holdingJump(ctx, state.tick, self, keepClear(ctx, state.tick, self, decide(ctx, state, fighter)))), true));
+  }
+
+  /** Instead of `intent` (a Soldier of a guard that stands on its ground): keep its place, on guard. A Recovery Roll keeps its own way; nothing else moves it off. */
+  guard(state: SimState, fighter: number, step: { readonly x: number; readonly z: number; readonly face: number | null }): Intent {
+    const { ctx } = this;
+    ctx.rng = tickRng(state, fighter);
+    ctx.view = null;
+    ctx.pinch = null;
+    observe(ctx, state);
+    const self = state.fighters[fighter]!;
+    const did = decide(ctx, state, fighter, true);
+    const { jump: _, jumpHeld: _h, cartwheel: _c, backflip: _b, ...kept } = did;
+    ctx.memory.jumpRun = null;
+    ctx.memory.route = null;
+    return edgeKeep(ctx, state, self, did.roll ? did : { ...kept, move: { x: step.x, z: step.z }, face: did.face ?? step.face }, true);
   }
 
   /**

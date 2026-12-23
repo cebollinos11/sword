@@ -3,10 +3,11 @@
  * an Uphill, a Spiral, a drawn room) from its Hall's final rect.
  */
 import { stripFault, type GroundPoint, type Rect, type Side } from '../../../map/source';
-import { LEVEL_RISE, PIER_LEAN, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_ROUND_MIN, PIT_STEP_WIDE, PIT_WIDE, STEP_WIDTH, TIER_MIN } from '../dims';
+import { DEEP_ACROSS, DEEP_TIER, LEVEL_RISE, PIER_LEAN, PIT_APPROACH, PIT_LONG, PIT_RIM, PIT_ROUND_MIN, PIT_STEP_WIDE, PIT_WIDE, STEP_WIDTH, TIER_MIN } from '../dims';
+import { lavaDepth } from '../edges';
 import { anticlockwise, cornerFills, floorRects, onStep, roomFeature, round16, spiralGeometry, uphillGeometry } from '../geometry';
 import { cutsAt, SIDES } from '../lattice';
-import type { DelverFeature, DelverPit, DelverStep, DelverTier } from '../plan';
+import type { DelverFeature, DelverLanding, DelverPit, DelverStep, DelverTier } from '../plan';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
 
@@ -33,7 +34,11 @@ export function pickFeatures(b: FloorBuilder): void {
         const axis = fits.length === 1 ? fits[0]! : (['x', 'z'] as const)[pick(h, SALT.splitAxis, 2)]!;
         const three = pick(h, SALT.splitTiers, 100) < t.features.threePercent;
         const side = three ? 0 : (pick(h, SALT.splitSide, 2) as 0 | 1);
-        feat[h] = { kind: 'split', axis, three, side, s: pick(h, SALT.splitStep, 2) as 0 | 1 };
+        // `edges.deepSplit`: outer tiers two levels down, where the Hall is long and wide enough for their stairs round the corner (`cutFeatures`).
+        const e = t.edges?.deepSplit;
+        const [c, hf, wide] = axis === 'x' ? [hall.cx, halfX, halfZ] : [hall.cz, halfZ, halfX];
+        const deep = e !== undefined && pick(h, SALT.splitDeep, 100) < e[Math.min(tier, e.length) - 1]! && hf - (cutsAt(c)[1] - c) >= DEEP_TIER && wide >= DEEP_ACROSS;
+        feat[h] = { kind: 'split', axis, three, side, s: pick(h, SALT.splitStep, 2) as 0 | 1, ...(deep ? { deep } : {}) };
       } else {
         const v: 'x' | 'z' = halfX > halfZ ? 'x' : 'z';
         const [hv, hu] = v === 'x' ? [halfX, halfZ] : [halfZ, halfX];
@@ -48,7 +53,7 @@ export function pickFeatures(b: FloorBuilder): void {
 
 /** 7b'. Each split's and pit's geometry from its Hall's final rect (the Boss Hall's grown), the cuts recomputed from the Hall's centre. */
 export function cutFeatures(b: FloorBuilder): void {
-  const { halls, feat, level, hy, outerEnds } = b;
+  const { t, halls, feat, level, hy, outerEnds } = b;
   const n = halls.length;
   b.featureOf = new Array<DelverFeature | undefined>(n).fill(undefined);
   const featureOf = b.featureOf;
@@ -60,7 +65,7 @@ export function cutFeatures(b: FloorBuilder): void {
     const L = level[h]!;
     if (f.kind === 'room') {
       // Stage 7g: the room in its frame, moved to the Hall's centre and up to its floor; the centre markers stand at its centre point.
-      const placed = { ...roomFeature(`hall${h}`, f.room, f.frame, r, y), shift: f.shift };
+      const placed = { ...roomFeature(`hall${h}`, f.room, f.frame, r, y, lavaDepth(t)), shift: f.shift };
       featureOf[h] = placed;
       [hall.cx, hall.cz] = placed.centre;
       return;
@@ -86,15 +91,34 @@ export function cutFeatures(b: FloorBuilder): void {
       const R = (p0: number, p1: number, q0 = a0, q1 = a1): Rect => (alongX ? { x0: p0, z0: q0, x1: p1, z1: q1 } : { x0: q0, z0: p0, x1: q1, z1: p1 });
       const [cutLo, cutHi] = cutsAt(c);
       const [dLo, dHi] = outerEnds(f);
+      const down = f.deep ? 2 : 1;
       const tiers: DelverTier[] = [];
-      if (dLo >= 0) tiers.push({ rect: R(lo, cutLo), level: L - 1, y: (L - 1) * LEVEL_RISE });
+      if (dLo >= 0) tiers.push({ rect: R(lo, cutLo), level: L - down, y: (L - down) * LEVEL_RISE });
       tiers.push({ rect: R(dLo >= 0 ? cutLo : lo, dHi >= 0 ? cutHi : hi), level: L, y });
-      if (dHi >= 0) tiers.push({ rect: R(cutHi, hi), level: L - 1, y: (L - 1) * LEVEL_RISE });
+      if (dHi >= 0) tiers.push({ rect: R(cutHi, hi), level: L - down, y: (L - down) * LEVEL_RISE });
       // The low-end outer tier's step stands against the low side wall when `s` is 0, else the high one; the high-end outer tier's against the other.
       const lowWall = f.s === 0;
       const across = (atLow: boolean): [number, number] => (atLow ? [a0, a0 + STEP_WIDTH] : [a1 - STEP_WIDTH, a1]);
-      const lowY = (L - 1) * LEVEL_RISE;
+      const lowY = (L - down) * LEVEL_RISE;
       const steps: DelverStep[] = [];
+      if (f.deep) {
+        // A deep tier's stairs turn the corner: a step down along the side wall to a landing half way, then one along the landing's far side toward the Hall's middle, so
+        // they need no more of the tier's length than `DEEP_TIER` and stand clear of the end wall's doorway.
+        const mid = y - LEVEL_RISE;
+        const landings: DelverLanding[] = [];
+        const stair = (cut: number, out: 1 | -1, atLow: boolean): void => {
+          const at = (n: number): [number, number] => (out < 0 ? [cut - (n + 1) * STEP_WIDTH, cut - n * STEP_WIDTH] : [cut + n * STEP_WIDTH, cut + (n + 1) * STEP_WIDTH]);
+          const foot: [number, number] = atLow ? [a0 + STEP_WIDTH, a0 + 2 * STEP_WIDTH] : [a1 - 2 * STEP_WIDTH, a1 - STEP_WIDTH];
+          const [s0, s1] = [at(0), at(1)];
+          steps.push({ rect: R(...s0, ...across(atLow)), lo: mid, hi: y, up: out < 0 ? (alongX ? 'e' : 'n') : alongX ? 'w' : 's' });
+          steps.push({ rect: R(...s1, ...foot), lo: lowY, hi: mid, up: atLow ? (alongX ? 's' : 'w') : alongX ? 'n' : 'e' });
+          landings.push({ rect: R(...s1, ...across(atLow)), y: mid });
+        };
+        if (dLo >= 0) stair(cutLo, -1, lowWall);
+        if (dHi >= 0) stair(cutHi, 1, !lowWall);
+        featureOf[h] = { kind: 'split', axis: f.axis, tiers, steps, landings };
+        return;
+      }
       if (dLo >= 0) steps.push({ rect: R(cutLo - STEP_WIDTH, cutLo, ...across(lowWall)), lo: lowY, hi: y, up: alongX ? 'e' : 'n' });
       if (dHi >= 0) steps.push({ rect: R(cutHi, cutHi + STEP_WIDTH, ...across(!lowWall)), lo: lowY, hi: y, up: alongX ? 'w' : 's' });
       featureOf[h] = { kind: 'split', axis: f.axis, tiers, steps };
@@ -158,6 +182,8 @@ function roundPit(f: DelverPit, start: number): NonNullable<DelverPit['round']> 
   const p = f.pit;
   const [cx, cz, a, b] = [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, (p.x1 - p.x0) / 2, (p.z1 - p.z0) / 2];
   if (a < PIT_ROUND_MIN || b < PIT_ROUND_MIN) return null;
+  // Squashed under two thirds (16 x 10 m), it leaves 3 m of floor at the step's foot, where walking-only Walk the AI stuck on some ways in.
+  if (3 * Math.min(a, b) < 2 * Math.max(a, b)) return null;
   const outline = round16(cx, cz, a, b);
   const inner = round16(cx, cz, a - PIT_STEP_WIDE, b - PIT_STEP_WIDE);
   const s = 4 * (start % 4) + 2;

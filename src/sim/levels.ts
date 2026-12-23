@@ -4,6 +4,7 @@
  * another only as a walk or drop Link of the navmesh does, and never jumps:
  *  - **walking**: past its surface's edge, onto the highest ground there no more than `levels.stepUp` above or below its feet;
  *  - **dropping**: else, off an open ledge onto the highest ground there at most `levels.drop` below its feet;
+ *  - on a Delver Floor (`levels.offDeadly`) neither onto deadly ground, however shallow its lava;
  *  - a Wall standing across the step at its height (from `stepUp` over its feet to `height`) stops either, as no Link goes through one.
  * Anything else (higher ground, a drop too deep, no ground at all) stops it. Where levels overlap (a bridge over a tunnel) a Soldier on the
  * tunnel's floor stays on it: higher ground than a step is never walked onto, so it is not "the highest ground at x, z".
@@ -93,7 +94,7 @@ function stepOff(arena: ArenaGeometry, lv: LevelsTuning, y: number, px: number, 
   let lowY = -Infinity;
   for (const t of surfacesAt(arena, qx, qz)) {
     const h = surfaceHeight(arena, t, qx, qz);
-    if (h > y + lv.stepUp + EPS) continue;
+    if (h > y + lv.stepUp + EPS || (lv.offDeadly && deadly(arena.walk[t]!))) continue;
     if (h >= y - lv.stepUp - EPS) {
       if (h > walkY) [walk, walkY] = [t, h];
     } else if (y - h <= lv.drop + EPS && h > lowY) [low, lowY] = [t, h];

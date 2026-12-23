@@ -92,6 +92,11 @@ export function floorTargets(plan: FloorPlan): { start: NavTarget; targets: NavT
     const f = h.feature;
     const mid = (r: { x0: number; z0: number; x1: number; z1: number }) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
     if (f?.kind === 'spiral') f.landings.forEach((l, n) => add(`${h.id} landing ${n + 1}`, { ...mid(l.rect), y: l.y }));
+    // A deep split's: its outer tiers and the landings of their stairs (docs/plans/delver-feature-audit.md, item 2).
+    if (f?.kind === 'split' && f.landings) {
+      f.landings.forEach((l, n) => add(`${h.id} landing ${n + 1}`, { ...mid(l.rect), y: l.y }));
+      f.tiers.forEach((l, n) => l.level !== h.level && add(`${h.id} tier ${n + 1}`, { ...mid(l.rect), y: l.y }));
+    }
     if (f?.kind === 'uphill') add(`${h.id} low landing`, { ...mid(f.low), y: f.steps[0]!.lo });
     if (h.lava?.kind === 'cross') h.lava.bridges.forEach((b, n) => add(`${h.id} arm ${n + 1}`, { ...mid(b), y: h.y }));
   }

@@ -60,7 +60,7 @@ export function startMapEditor(container: HTMLElement, tuning: TuningData): void
   // A Floor builds its destination fields at delver.flowCell (docs/plans/delver.md), so the checks of an open Floor use that cell;
   // so do a drawn room's (its stub map, free Brushes Stage 5: the Warbands-reach check reads that cell); everything else keeps `tuning`. One object per
   // kind, so caches keyed by object identity keep hitting.
-  const floorTuning: TuningData = { ...tuning, battle: { ...tuning.battle, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
+  const floorTuning: TuningData = { ...tuning, battle: { ...tuning.battle, levels: { ...tuning.battle.levels, offDeadly: true }, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
   const checkTuning = (): TuningData => (isFloorName(session.source.name) || session.source.name === STUB_NAME ? floorTuning : tuning);
   // Dev server only: the session in the console (`mapEditor.source`), to look at or script a map by hand.
   if (import.meta.env.DEV) (window as unknown as { mapEditor: MapEditorSession }).mapEditor = session;

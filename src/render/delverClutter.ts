@@ -104,6 +104,8 @@ export interface Clutter {
 export interface ClutterContext {
   readonly fireRadius: number;
   readonly flames?: readonly P3[];
+  /** Things drawn on its floor (`delverBraziers`), which no heap or crack lies under. */
+  readonly braziers?: readonly { readonly x: number; readonly z: number }[];
 }
 
 /** How much clutter a Hall of each kind holds (a share of the full chances below). */
@@ -136,6 +138,8 @@ const SPAWN_CLEAR = 1.2;
 const POST_CLEAR = 1;
 const BOSS_CLEAR = 2.5;
 const FIRE_CLEAR = 0.8;
+/** Nor within this (m) of a brazier's middle. */
+const BRAZIER_CLEAR = 0.35;
 /** No chain within this (m) of a flame (a sconce's bracket). */
 const FLAME_CLEAR = 2;
 /** No clutter within this (m) of a Hall's lava (Stage 7d), nor a cobweb over it: a heap stands on floor, not on a Hole's rim, and a chain's foot never hangs over lava. */
@@ -234,7 +238,8 @@ export function clutterOf(plan: FloorPlan, arena: ArenaGeometry, context: Clutte
       !pieces.some((q) => onPiece(q, x, z, DOOR_CLEAR + r)) &&
       !h.pillars.some((p) => inside(p, x, z, PILLAR_CLEAR + r)) &&
       !keep.rects.some((k) => inside(k.rect, x, z, k.pad + r)) &&
-      !keep.discs.some((d) => Math.hypot(d.x - x, d.z - z) < d.r + r);
+      !keep.discs.some((d) => Math.hypot(d.x - x, d.z - z) < d.r + r) &&
+      !(context.braziers ?? []).some((b) => Math.hypot(b.x - x, b.z - z) < BRAZIER_CLEAR + r);
 
     h.rects.forEach((r, ri) => {
       const other = (x: number, z: number) => h.rects.some((o) => o !== r && inside(o, x, z)) || pieces.some((q) => onPiece(q, x, z));
@@ -414,6 +419,7 @@ function keepOuts(h: DelverHall, hi: number, plan: FloorPlan, fireRadius: number
   const f = h.feature;
   if (f) {
     for (const s of f.steps) add(s.rect);
+    if (f.kind === 'split') for (const l of f.landings ?? []) add(l.rect);
     if (f.kind === 'pit') add(f.pit);
     if (f.kind === 'dais') add(f.rect);
     // Stage 7g: a drawn room's Platforms and Blocks (its rect Ramps are its steps; a free one, free Brushes Stage 5, by its bounds).

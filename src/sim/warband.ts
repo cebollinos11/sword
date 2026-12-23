@@ -3,16 +3,17 @@
  * see and return home. This file holds their state and modes; they are deployed by `deployWarbands` (`sim/delver/warbands.ts`).
  */
 import type { BattleTuning, DelverTuning } from '../tuning';
+import type { DelverHoldTuning } from '../tuning/delver';
 import { groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { walkDistance, walkField, type CrowdFighter, type CrowdState, type SquadBrain } from './crowd';
 import { clearanceAt, inSight, lineClear, steerToward, type BattleMap, type DestinationFields } from './destinations';
 import type { WarbandHomes } from './delver/warbands';
 import { brainTicks, closeRanks, COLUMN, formationSpot, LINE, LOOSE, squadNarrows, walkAnchors, type SquadState, type SquadStep } from './squad';
-import { CHASE, GUARD, PATROL, RETURN } from './warbandAware';
+import { BACK, CHASE, GUARD, LEASHED, PATROL, RETURN, STAND, warbandStands } from './warbandAware';
 
 /** A Warband's mode: holding its post, walking its loop, following a party Fighter it saw, or walking home (in `warbandAware.ts`). */
-export { CHASE, GUARD, PATROL, RETURN, soldierUnaware, warbandUnaware } from './warbandAware';
+export { CHASE, GUARD, PATROL, RETURN, soldierPosted, soldierUnaware, warbandStands, warbandUnaware } from './warbandAware';
 
 /** A Warband's rank (docs/plans/delver.md, Stage 4): a plain guard or patrol, an elite guard (its Soldiers wear Relics) or the Boss Warband. */
 export const PLAIN = 0;
@@ -35,6 +36,8 @@ export function alertWarband(w: WarbandState, q: number, slot: number, tick: num
   return { ...w, mode, chased, seen, near };
 }
 
+/** A guard's anchor within this (m) of its ground's post stands on it (`warbandStands`). */
+const GROUND_ARRIVE = 0.5;
 /** How near (m) its Formation place an Unaware Fighter stands still (`unawareStep`). */
 const UNAWARE_ARRIVE = 0.4;
 /** Within this (m) of its place an Unaware Fighter slows, in a line down to standing at it. */
@@ -100,7 +103,8 @@ export interface WarbandState {
   readonly seen: readonly number[];
   /**
    * While it is unaware: the Tick a party Fighter came within `sense` of one of its Soldiers (outside the view cones), held while some party
-   * Fighter stays within it; it spots that Fighter `senseSeconds` later. -1 while none is, and while it is aware.
+   * Fighter stays within it; it spots that Fighter `senseSeconds` later. -1 while none is, and while it is aware, but for a guard that chases from its
+   * ground (`warbandStands`): the Tick its stand, or its short leash after it, ends by (its `leg` says which).
    */
   readonly near: readonly number[];
   /** The Soldiers it deployed with (its morale counts from this). */
@@ -219,6 +223,7 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning): SquadBra
  *  - CHASE follows its Fighter by that Fighter's field, halting `closeIn` short of it in a LINE. A broken Warband RETURNS falling back (`fall`, LOOSE).
  *    It keeps its Fighter while it sees it, takes the nearest it sees if it loses it, and RETURNS after `forgetSeconds` unseen, once its walk from
  *    home passes the Leash, or when no one is left to chase. A patrol's home is its nearest point by walking.
+ *    A guard whose post takes ground (`delver.floor.posts.hold`) CHASES from it: it stands there first, then fights on a short leash (`keepGround`).
  *  - RETURN is deaf: it walks home and, within `arrive` of it, GUARDS (a guard, or a broken patrol) or PATROLS again.
  * Pure. The result carries `lead` (the one field each anchor follows, derived from the state again each Tick); a Soldier that cannot walk to its
  * place descends it. While a Warband's Soldiers lag, its lead is the field to its anchor (its point, on its Walk Surface), so a Soldier cut off
@@ -291,6 +296,8 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
     due.forEach((q, d) => thinkWarband(step, q, members[d]!));
   }
 
+  /** Whether Warband q stands on its ground now (`warbandStands`): its anchor's way is home. */
+  const stands = (q: number): boolean => warbandStands({ warbands: { ...w, mode, leg, near } }, q, tick);
   /** The field Warband q's anchor walks by, by its mode: its loop point's, its quarry's, else its home's (null once wiped). */
   const goalOf = (q: number): DestinationFields | null => {
     if (living[q] === 0) return null;
@@ -298,7 +305,7 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
       const pt = homes.patrols[w.patrol[q]!]![leg[q]!]!;
       return fieldAt(pt.x, pt.z, pt.y).dest;
     }
-    if (mode[q] === CHASE) {
+    if (mode[q] === CHASE && !stands(q)) {
       const f = partyOf(chased[q]!);
       if (f) return walkField(battle, map, f.x, f.z, f.y ?? 0);
     }
@@ -405,6 +412,7 @@ function spot(step: WarbandStep, q: number, slot: number): void {
   chased[q] = slot;
   seen[q] = tick;
   near[q] = -1;
+  takeStand(step, q);
   for (let r = 0; r < old.team.length; r++) {
     if (r === q || old.team[r] !== old.team[q] || (mode[r] !== GUARD && mode[r] !== PATROL)) continue;
     if (living[r]! === 0 || living[r]! < battle.squad.moraleThreshold * size[r]!) continue;
@@ -413,7 +421,18 @@ function spot(step: WarbandStep, q: number, slot: number): void {
     chased[r] = slot;
     seen[r] = tick;
     near[r] = -1;
+    takeStand(step, r);
   }
+}
+
+/** A guard whose post takes ground, noticing the party, STANDS on it first (`delver.floor.posts.hold`; none, or any other Warband: it chases at once). */
+function takeStand(step: Pick<WarbandStep, 'crowd' | 'homes' | 'rules' | 'tick' | 'near' | 'leg'>, q: number): void {
+  const { crowd, homes, rules, tick, near, leg } = step;
+  const hold = rules.floor.posts?.hold;
+  const post = crowd.warbands!.post[q]!;
+  if (!hold || post < 0 || !homes.posts[post]?.ground) return;
+  near[q] = tick + secondsToTicks(hold.seconds);
+  leg[q] = STAND;
 }
 
 /**
@@ -451,7 +470,8 @@ function senseDiscs(step: WarbandStep): void {
   }
   for (let q = 0; q < m; q++) {
     if (!unaware(q) || best[q]! < 0) {
-      near[q] = -1;
+      // (A chase from its ground keeps its own Tick in it.)
+      if (mode[q] !== CHASE) near[q] = -1;
       continue;
     }
     if (near[q]! < 0) near[q] = tick;
@@ -459,9 +479,39 @@ function senseDiscs(step: WarbandStep): void {
   }
 }
 
+/**
+ * A chase from its ground: it stands (STAND) until a party Fighter is `hold.distance` from its post by walking or in reach of its anchor (`ax`, `az`, its feet at `ay`) on its level, then
+ * fights (LEASHED) for `leashSeconds` whoever is within `hold.leash` of it, back on its ground (BACK) while no one is. Its time up, the chase is an ordinary one.
+ */
+function keepGround(step: WarbandStep, q: number, ground: DelverHoldTuning, ax: number, az: number, ay: number): void {
+  const { tick, battle, map, rules, leg, chased, seen, near, party, homeOf, fieldAt } = step;
+  const { field, fields } = map;
+  const lv = battle.levels;
+  if (tick >= near[q]!) {
+    [near[q], leg[q]] = [-1, 0];
+    return;
+  }
+  const home = homeOf(q);
+  const to = fieldAt(home.x, home.z, home.y);
+  let best = -1;
+  let bestD = Infinity;
+  party.forEach(({ f }, e) => {
+    const fy = f.y ?? home.y;
+    let d = walkDistance(to.dest, f.x, f.z, groundOf(battle, field, f.x, f.z, fy));
+    if (Math.hypot(f.x - ax, f.z - az) <= rules.closeIn && Math.abs(fy - ay) < lv.height && inSight(fields, ax, az, f.x, f.z, 0, ay, fy)) d = 0;
+    if (d < bestD) [best, bestD] = [e, d];
+  });
+  if (leg[q] === STAND) {
+    if (bestD > ground.distance) return;
+    near[q] = tick + secondsToTicks(ground.leashSeconds);
+  }
+  leg[q] = bestD <= ground.leash ? LEASHED : BACK;
+  if (leg[q] === LEASHED) [chased[q], seen[q]] = [party[best]!.slot, tick];
+}
+
 /** Warband q, due this Tick, thinks (`stepWarbands`' rules): from `members`, its Soldiers by index, it counts the living, regroups, looks out and moves on by its mode. */
 function thinkWarband(step: WarbandStep, q: number, members: readonly number[]): void {
-  const { crowd, tick, battle, map, homes, rules, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, party, partyOf, homeOf, guardGoal, fieldAt, editPlace } = step;
+  const { crowd, tick, battle, map, homes, rules, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace } = step;
   const eye = soldierEye(step);
   const old = crowd.squads;
   const w = crowd.warbands!;
@@ -521,6 +571,9 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
   // An unaware Warband (GUARD, PATROL) sees only inside each Soldier's view cone (its `sense` disc is `senseDiscs`', every Tick); a chasing one looks all about.
   const cone = mode[q] === GUARD || mode[q] === PATROL;
   const looks = cone ? { ...rules, sense: 0 } : rules;
+  // A guard on high ground watches the floor below it, over its own edge (at its own height), until it is off on an ordinary chase.
+  const hold = rules.floor.posts?.hold;
+  const high = hold !== undefined && w.post[q]! >= 0 && homes.posts[w.post[q]!]!.ground === 'high' && (cone || near[q]! >= 0);
   const lookOut = (): number[] => {
     const out: number[] = [];
     party.forEach(({ f }, e) => {
@@ -529,8 +582,8 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
         const at = eye(i);
         if (!at) continue;
         const { sx, sz, sy, facing } = at;
-        if (!inView(looks, sx, sz, facing, f.x, f.z, cone) || (sy === sy && fy === fy && Math.abs(sy - fy) > lv.promote)) continue;
-        if (inSight(fields, sx, sz, f.x, f.z, 0, sy, fy)) {
+        if (!inView(looks, sx, sz, facing, f.x, f.z, cone) || (sy === sy && fy === fy && Math.abs(sy - fy) > (high ? hold.down : lv.promote))) continue;
+        if (inSight(fields, sx, sz, f.x, f.z, 0, sy, high ? Math.max(sy, fy) : fy)) {
           out.push(e);
           break;
         }
@@ -560,9 +613,10 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
     mode[q] = RETURN;
     chased[q] = -1;
     seen[q] = -1;
+    if (near[q]! >= 0) [near[q], leg[q]] = [-1, 0];
     if (w.patrol[q]! >= 0) {
-      const [near] = nearestPoint(q);
-      if (near >= 0) leg[q] = near;
+      const [point] = nearestPoint(q);
+      if (point >= 0) leg[q] = point;
     }
   };
   /** A patrol's nearest point of its loop by walking from its anchor (the lower index on a tie), and that walk; -1 and Infinity where none is reached. */
@@ -641,7 +695,16 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
         }
         if (tick - seen[q]! >= forget || far > rules.leash) giveUp();
       }
-      if (mode[q] === CHASE) {
+      if (mode[q] === CHASE && hold && near[q]! >= 0) keepGround(step, q, hold, ax, az, ay);
+      if (mode[q] === CHASE && warbandStands({ warbands: { ...w, mode, leg, near } }, q, tick)) {
+        // On its ground, in a line facing its quarry; back to it when it is off it.
+        const home = homeOf(q);
+        const to = fieldAt(home.x, home.z, home.y);
+        const f = partyOf(chased[q]!)!;
+        shape[q] = LINE;
+        if (Math.hypot(home.x - ax, home.z - az) <= GROUND_ARRIVE && Math.abs(home.y - ay) < lv.height) aim[q] = Math.atan2(f.x - ax, f.z - az);
+        else walkTo(to.dest, home.x, home.z, to.on, walk * rules.chaseSpeed);
+      } else if (mode[q] === CHASE) {
         const f = partyOf(chased[q]!)!;
         const dest = walkField(battle, map, f.x, f.z, f.y ?? 0);
         if (walkDistance(dest, ax, az, as) <= rules.closeIn) {

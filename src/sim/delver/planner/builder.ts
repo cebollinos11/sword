@@ -7,7 +7,7 @@ import type { DelverFloorTuning } from '../../../tuning/delver';
 import type { GroundPoint, Rect, Side } from '../../../map/source';
 import { runPick } from '../../runPick';
 import type { DrawnRoom } from '../../../tuning/delverRooms';
-import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
+import { CENTRE_CLEAR, DECK_MIN, GALLERY_APPROACH, GALLERY_DEPTH, GALLERY_RAMP, LEVEL_RISE, MAX_SLOPE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
 import { apartBy, boundsOf, passagePieces, shapeOf, type Edge, type PassageRoute, type Pt } from '../geometry';
 import { latticeOf, lineOfCell, limX, limZ, offDots, opposite, SIDES, spiralWall, stepCell, type Lattice } from '../lattice';
 import type { DelverCover, DelverFeature, DelverGallery, DelverHallKind, DelverLava, DelverPassage, HallShape, PassagePiece, PillarLayout, PillarShape, SetPieceDrops } from '../plan';
@@ -70,10 +70,10 @@ export interface Turn {
 
 /**
  * A feature as picked: a split's axis, whether it has three tiers, the end of its one outer tier (0 low, 1 high) and the side wall its first step stands
- * against (0 low, 1 high); a pit's; an Uphill's axis, high end (a side index) and rise; a Spiral's base wall (a side index) and turn.
+ * against (0 low, 1 high), and whether its outer tiers lie two levels down (`edges.deepSplit`); a pit's; an Uphill's axis, high end (a side index) and rise; a Spiral's base wall (a side index) and turn.
  */
 export type Feat =
-  | { kind: 'split'; axis: 'x' | 'z'; three: boolean; side: 0 | 1; s: 0 | 1 }
+  | { kind: 'split'; axis: 'x' | 'z'; three: boolean; side: 0 | 1; s: 0 | 1; deep?: true }
   | { kind: 'pit'; depth: 2 | 4; turn: 0 | 1; v: 'x' | 'z' }
   | { kind: 'uphill'; axis: 'x' | 'z'; up: number; rise: 1 | 2 }
   | { kind: 'spiral'; base: number; turn: 0 | 1 }
@@ -115,6 +115,8 @@ export class FloorBuilder {
   startGreat = false;
   /** 2026-12-07: a Boss Floor with great halls wanted starts with an ordinary Hall 0 (still the Boss Hall) that tries a Boss-preferred room; every great hall goes elsewhere. */
   bossRoom = false;
+  /** docs/plans/delver-variety.md: the side rooms (`drawTogether`): dead ends off their lattice points, which take no set piece and no loop. */
+  side: boolean[] = [];
   private readonly rectCache: (Rect | undefined)[];
 
   // placeSetPieces, pickGalleries, pickFeatures, setLevels: what each Hall holds, one entry per Hall.
@@ -242,7 +244,7 @@ export class FloorBuilder {
   // The reach rect of a cell: its `cellRect`, but on a Boss Floor that wants no great halls (where Stage 4 may grow the Stairs Hall) the grown rect.
   // The clearance checks test against reach rects, so no later Hall can land on a Passage.
   readonly reachCell = (c: number): Rect => (this.grows ? this.grownRect(c) : this.cellRect(c));
-  readonly reachHall = (h: number): Rect => (this.halls[h]!.great || this.roomAt[h] ? this.halls[h]!.rect : this.reachCell(this.halls[h]!.cells[0]!));
+  readonly reachHall = (h: number): Rect => (this.halls[h]!.great || this.roomAt[h] || !this.grows ? this.halls[h]!.rect : this.reachCell(this.halls[h]!.cells[0]!));
   readonly reachOf = (c: number): Rect => (this.occupied[c]! >= 0 ? this.reachHall(this.occupied[c]!) : this.reachCell(c));
 
   readonly slotAt = (h: number, d: number, cell: number): number => this.halls[h]!.slots.findIndex((sl) => sl.d === d && sl.cell === cell);
@@ -380,7 +382,7 @@ export class FloorBuilder {
     return f?.kind === 'split' && this.outerEnds(f).includes(d);
   };
 
-  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1, an outer tier's end wall -1, a pit's every wall half its depth. */
+  /** How many levels a door of Hall `h` on side `d` stands over the Hall's level: a gallery wall +1, an outer tier's end wall -1 (a deep one's -2), a pit's every wall half its depth. */
   readonly lift = (h: number, d: number): number => {
     const { isGalWall, feat, isOuterEnd } = this;
     if (isGalWall(h, d)) return 1;
@@ -391,7 +393,7 @@ export class FloorBuilder {
     if (f?.kind === 'spiral') return spiralWall(f.base, f.turn, d);
     // A drawn room's doorway stands at its level (Stage 7g).
     if (f?.kind === 'room') return f.lifts[SIDES[d]!] ?? 0;
-    return isOuterEnd(h, d) ? -1 : 0;
+    return isOuterEnd(h, d) ? (f?.kind === 'split' && f.deep ? -2 : -1) : 0;
   };
   /** Whether a door of Hall `h` on side `d` opens above the Hall's Enclosure floor (a gallery wall, a split's wall but an outer tier's end, every wall of a pit): its Passage is flat and cuts the door itself. */
   readonly raised = (h: number, d: number): boolean => {
@@ -429,6 +431,22 @@ export class FloorBuilder {
       id: `pass${n}`, a: p.a, b: p.b, axis: pieces[0]!.axis, rect: boundsOf(pieces), length: Math.abs(ha.cx - hb.cx) + Math.abs(ha.cz - hb.cz), loop: p.loop, ya, yb,
       shape: shapeOf(pieces), sideA: p.route.sideA, sideB: p.route.sideB, pieces,
     };
+  };
+
+  /**
+   * docs/plans/delver-heights.md: whether a Passage from Hall `h`'s slot `hs` to Hall `o`'s slot `os` can climb from door level `lh` to `lo`: at most `heights.maxDrop` levels, and its
+   * one sloped leg (`passagePieces`) long enough to stay within `MAX_SLOPE`. Without `heights`, one level, which `minPassage` always leaves room for.
+   */
+  readonly riseFits = (h: number, hs: number, o: number, os: number, corners: readonly Pt[], lh: number, lo: number): boolean => {
+    const rise = Math.abs(lh - lo);
+    if (rise <= 1) return true;
+    const { t, halls, w, grows } = this;
+    if (!t.heights || grows || rise > t.heights.maxDrop) return false;
+    const [from, to] = [halls[h]!, halls[o]!];
+    const [sh, so] = [from.slots[hs]!, to.slots[os]!];
+    const pieces = passagePieces(from.rect, to.rect, { sideA: SIDES[sh.d]!, lineA: sh.line, sideB: SIDES[so.d]!, lineB: so.line, corners }, w, lh * LEVEL_RISE, lo * LEVEL_RISE);
+    const leg = pieces.find((q) => q.y0 !== q.y1);
+    return leg !== undefined && (leg.axis === 'x' ? leg.rect.x1 - leg.rect.x0 : leg.rect.z1 - leg.rect.z0) * MAX_SLOPE >= rise * LEVEL_RISE;
   };
 
   /** Hall `h`'s floor height (m). */

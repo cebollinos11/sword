@@ -12,11 +12,20 @@ function inRange(b: FloorBuilder, h: number, lv: number): boolean {
   const lmax = t.levels.max;
   const f = feat[h];
   if (gal[h]?.wraps.length && lv + 1 > lmax) return false;
-  if (f?.kind === 'split') return lv >= 1 && lv <= lmax;
+  if (f?.kind === 'split') return lv >= (f.deep ? 2 : 1) && lv <= lmax;
   if (f?.kind === 'pit') return lv + f.depth / 2 <= lmax;
   if (f?.kind === 'uphill') return lv >= f.rise && lv <= lmax;
   if (f?.kind === 'spiral') return lv + 3 <= lmax;
   if (f?.kind === 'room') return lv + f.high <= lmax;
+  return true;
+}
+
+/** Makes Hall `h`'s deep split a level deep; whether it was one. */
+function shallow(b: FloorBuilder, h: number): boolean {
+  const f = b.feat[h];
+  if (f?.kind !== 'split' || !f.deep) return false;
+  const { deep: _, ...rest } = f;
+  b.feat[h] = rest;
   return true;
 }
 
@@ -53,16 +62,19 @@ export function setLevels(b: FloorBuilder): void {
   b.level = new Array<number>(halls.length).fill(0);
   const level = b.level;
   if (lmax > 0) level[0] = pick(0, SALT.levelBase, lmax + 1);
+  if (!inRange(b, 0, level[0]!)) shallow(b, 0);
   if (!inRange(b, 0, level[0]!) && !reframeRoom(b, 0, () => inRange(b, 0, level[0]!))) unwrap(b, 0);
   passages.forEach((p, n) => {
     const parent = p.from;
     const child = p.to;
     const dp = halls[parent]!.slots[p.fs]!.d;
     const dc = halls[child]!.slots[p.ts]!.d;
+    // The route's corners as walked from the parent.
+    const corners = p.a === parent ? p.route.corners : [...p.route.corners].reverse();
     const settle = (options: readonly number[]): boolean => {
       for (const delta of options) {
         const lc = doorLevel(parent, dp) + delta - lift(child, dc);
-        if (lc >= 0 && lc <= lmax && inRange(b, child, lc)) {
+        if (lc >= 0 && lc <= lmax && inRange(b, child, lc) && b.riseFits(parent, p.fs, child, p.ts, corners, doorLevel(parent, dp), doorLevel(parent, dp) + delta)) {
           level[child] = lc;
           return true;
         }
@@ -72,8 +84,11 @@ export function setLevels(b: FloorBuilder): void {
     // The level changes this Passage may make: by `changePercent` one up or down, unless a door it meets is raised or on a long side.
     const optionsNow = (): readonly number[] => {
       const longSide = halls[parent]!.slots[p.fs]!.long || halls[child]!.slots[p.ts]!.long;
-      if (lmax > 0 && !longSide && !raised(parent, dp) && !raised(child, dc) && pick(n, SALT.levelChange, 100) < t.levels.changePercent) {
+      if (lmax > 0 && !longSide && !raised(parent, dp) && !raised(child, dc) && pick(n, SALT.levelChange, 100) < (t.heights?.changePercent ?? t.levels.changePercent)) {
         const up = pick(n, SALT.levelUp, 2) === 1 ? 1 : -1;
+        // docs/plans/delver-heights.md: a taller climb, of up to `maxDrop` levels, then each less.
+        const tall = t.heights && t.heights.maxDrop > 1 && pick(n, SALT.drop, 100) < t.heights.dropPercent ? 2 + pick(n, SALT.dropFar, t.heights.maxDrop - 1) : 1;
+        if (tall > 1) return [...Array.from({ length: tall }, (_, k) => [up * (tall - k), -up * (tall - k)]).flat(), 0];
         return [up, -up, 0];
       }
       return [0];
@@ -81,6 +96,8 @@ export function setLevels(b: FloorBuilder): void {
     const options = optionsNow();
     // 2026-12-08: a drawn room that cannot settle first tries its other frames (`reframeRoom`), so the Passage meets it at another doorway.
     if (!settle(options) && reframeRoom(b, child, () => settle(optionsNow()))) return;
+    // A deep split that cannot settle is made a level deep before it is dropped.
+    if (!settle(options)) shallow(b, child);
     if (!settle(options) && !(unwrap(b, child) && settle(options))) {
       if (isGalWall(parent, dp)) gal[parent] = null;
       else gal[child] = null;

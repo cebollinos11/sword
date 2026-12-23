@@ -149,6 +149,8 @@ export function approach(ctx: AiContext, state: SimState, self: FighterState, ta
     }
     return takeJump(ctx, state, self, links![0]!, first);
   }
+  // Lining up it may step back onto the Walk Surface before its takeoff's: it carries on, or the two would swap for good.
+  if (run && run.stage !== 'Fly' && first && links![1] === run.link && !target.airborne) return takeJump(ctx, state, self, run.link, navMesh(arena, tn).links[run.link] as JumpLink);
   if (ctx.memory.jumpRun?.stage !== 'Fly') ctx.memory.jumpRun = null;
   const goal = links ? steer(arena, tn, links, self.position, target.position) : target.position;
   const move = unit({ x: goal.x - self.position.x, z: goal.z - self.position.z });

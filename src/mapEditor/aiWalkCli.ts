@@ -70,7 +70,7 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
   const pieced = args.passage ? onlyPassage(pieced6, args.passage) : pieced6;
   const tuning = args.prisoner ? onlyPrisoner(pieced) : pieced;
   // The walk check's reach (the Soldiers'), at the Floor's flow cell, so the probe says where the navmesh and the Soldiers part.
-  const checkTuning = { ...tuning, battle: { ...tuning.battle, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
+  const checkTuning = { ...tuning, battle: { ...tuning.battle, levels: { ...tuning.battle.levels, offDeadly: true as const }, crowd: { ...tuning.battle.crowd, flowCell: tuning.delver.flowCell } } };
   const last = tuning.delver.tiers * tuning.delver.floorsPerTier;
   const lines: string[] = [];
   const reports: FloorAiReport[] = [];
@@ -83,7 +83,7 @@ export function aiWalkFloors(args: AiWalkArgs): { reports: FloorAiReport[]; text
       const { start, targets } = floorTargets(f.plan);
       const arena = f.field.arena;
       const probe = probeRoutes(arena, tuning, start, targets);
-      const legs = walkAll(tuning, arena, start, targets, args);
+      const legs = walkAll(checkTuning, arena, start, targets, args);
       const thrown = throwIssues(throwChecks(tuning, arena, start, targets, floorThrowers(tuning, seed >>> 0, floor)), start);
       const checked = checkMap(f.source, checkTuning);
       // The Warbands-reach check (free Brushes, Stage 5): checkMap runs it only on a Floor the vector pass compiles.

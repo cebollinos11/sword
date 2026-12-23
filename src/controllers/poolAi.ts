@@ -7,13 +7,15 @@
  * An `Unaware` Soldier (a Delver Floor's, docs/plans/delver.md Stage 3, "Stealth") is not driven by its AI: it walks to its place in its
  * Warband's Formation (`unawareStep`) and fights no one.
  *
+ * One whose Warband has noticed the party but stands on its ground (`warbandStands`) keeps its place too, its AI on guard there (`AiController.guard`).
+ *
  * Its memory is the binding it plays for (the Soldier and its Promotion Tick) and that AI's memory, so a Rollback across
  * a Promotion or a Demotion re-simulates the same Intents.
  */
-import { battleMapOf, IDLE_INTENT, troopOf, unawareStep, type Intent, type SimState, type SoldierBinding } from '../sim';
+import { battleMapOf, IDLE_INTENT, troopOf, unawareStep, warbandStands, type Intent, type SimState, type SoldierBinding } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TuningData } from '../tuning';
-import { createAiController } from './ai';
+import { createAiController, type AiController } from './ai';
 import type { Controller } from './controller';
 
 /** The difficulty a promoted Soldier plays by default (Elites are Later); Tuning Data `battle.troops` says which for each Troop, and `battle.soldier` the Battle-only Style. */
@@ -34,7 +36,7 @@ class PoolAi implements Controller {
   /** The Quirks the bound Soldier's AI plays (its Troop's, `ai.quirks` names; [] for none). */
   private quirks: readonly string[] = [];
   /** One AI per (difficulty, Style, Quirks), made the first time a Troop of it is bound, with its memory as fresh as when it was made: each Promotion starts from it. */
-  private readonly ais = new Map<string, { readonly ai: Controller; readonly fresh: unknown }>();
+  private readonly ais = new Map<string, { readonly ai: AiController; readonly fresh: unknown }>();
 
   constructor(private readonly tuning: TuningData) {}
 
@@ -62,7 +64,7 @@ class PoolAi implements Controller {
     return [this.difficulty, this.style, ...this.quirks].join('\n');
   }
 
-  private get ai(): Controller {
+  private get ai(): AiController {
     return this.ais.get(this.key)!.ai;
   }
 
@@ -78,6 +80,12 @@ class PoolAi implements Controller {
       const battle = arenaTuning(this.tuning, state.arena).battle;
       const troop = state.crowd ? troopOf(battle, state.crowd, b.index) : undefined;
       this.freshAi(troop?.difficulty ?? battle.soldier.difficulty, troop?.style ?? '', troop?.quirks ?? []);
+    }
+    // One whose Warband stands on its ground (`warbandStands`), aware of the party: it keeps its place too, but on guard, and throws.
+    if (state.crowd && warbandStands(state.crowd, state.crowd.squad[b.index] ?? -1, state.tick + 1)) {
+      const battle = arenaTuning(this.tuning, state.arena).battle;
+      const f = state.fighters[fighter]!;
+      return this.ai.guard(state, fighter, unawareStep(battle, battleMapOf(battle, state.arena), state.crowd, b.index, f.position.x, f.position.z, f.y));
     }
     // An Unaware Soldier (a Delver Floor's Warband that has not spotted the party) fights no one: it keeps its place in its Warband's
     // Formation. Its AI is held at fresh memory, so it starts fresh once its Warband is alerted (and a Rollback needs nothing more kept).

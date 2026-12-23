@@ -158,7 +158,8 @@ function deal(k: number, wantNav: boolean): Dealt {
           let decksLinked = 0;
           for (const h of plan.halls) {
             const g = h.gallery;
-            if (!g) continue;
+            // A Deck with lava along its front (docs/plans/delver-heights.md) has no floor to jump from.
+            if (!g || (h.lava?.kind === 'trough' && h.lava.walls.includes(g.side))) continue;
             decks++;
             const deck = groundOf(built.battle, built.field, (g.deck.x0 + g.deck.x1) / 2, (g.deck.z0 + g.deck.z1) / 2, g.y);
             const onFloor = (j: number) => built.field.arena.walk[j]!.id.startsWith(`WALK_${h.id}_`) && !built.field.arena.walk[j]!.roof;
@@ -570,11 +571,11 @@ describe('the Floor generator soak', () => {
     expect(nav.reduce((n, x) => n + x.ontoLava, 0), 'a Link onto or from lava').toBe(0);
     expect(nav.reduce((n, x) => n + x.nearLava, 0), 'a jump Link that takes off or lands near lava or passes over it').toBe(0);
     // Stage 7f: each kind on every tier, the cases the Design asks for, and about 1 Hall in 10 on every tier.
-    // 7g: the shipped room (weights.room 1) counts here as a set piece and lifts the share to about 16 %, so the band was 7 to 20 (7f alone: 7 to 13); with the drawn rooms picked by weight (2026-12-08) tier 1 reached about 24 %, so the band is 7 to 30.
+    // 7g: the shipped room (weights.room 1) counts here as a set piece and lifts the share to about 16 %, so the band was 7 to 20 (7f alone: 7 to 13); with the drawn rooms picked by weight (2026-12-08) tier 1 reached about 24 %, so the band was 7 to 30; with a set number of drawn rooms a Floor (2026-12-23) it is 36 to 39 %, so 25 to 45.
     for (const x of tierPieces) {
       PIECES.forEach((k, i) => expect(x.kinds[i], `no ${k} on tier ${x.tier}`).toBeGreaterThan(0));
-      expect((100 * x.has) / x.all, `share of Halls with a set piece, tier ${x.tier}`).toBeGreaterThanOrEqual(7);
-      expect((100 * x.has) / x.all, `share of Halls with a set piece, tier ${x.tier}`).toBeLessThanOrEqual(30);
+      expect((100 * x.has) / x.all, `share of Halls with a set piece, tier ${x.tier}`).toBeGreaterThanOrEqual(25);
+      expect((100 * x.has) / x.all, `share of Halls with a set piece, tier ${x.tier}`).toBeLessThanOrEqual(45);
     }
     expect(uphills.filter((f) => f.rise === 2).length, 'no 2-level Uphill').toBeGreaterThan(0);
     expect(crosses.filter((h) => h.lava!.bridges.length === 4).length, 'no 4-arm Lava Bridge').toBeGreaterThan(0);

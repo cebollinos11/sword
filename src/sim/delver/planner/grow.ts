@@ -8,6 +8,10 @@ import { apartBy } from '../geometry';
 import { offDots, opposite } from '../lattice';
 import type { FloorBuilder, Slot, Turn } from './builder';
 import { SALT } from './salt';
+import { growthOf } from './skeleton';
+
+/** How often (in 100) a spine's step branches off it instead of carrying it on. */
+const SPINE_BRANCH = 35;
 
 /** Places a one-cell Hall in cell `c`; its index. */
 function place(b: FloorBuilder, c: number): number {
@@ -64,23 +68,55 @@ function placeGreat(b: FloorBuilder, lo: number, k: 'x' | 'z'): number {
  * a dead end the rest of the Floor grows away from (no loop joins it either, `joinLoops`).
  */
 export function placeHalls(b: FloorBuilder): void {
+  let greatPlaced = 0;
   const { t, boss, cols, rows, cells, halls, passages, occupied, reserved, pick, stepCell, join, slotAt, turnsFrom, turnClear } = b;
   const G = t.great.count[1] > 0 ? t.great.count[0] + pick(0, SALT.greatCount, t.great.count[1] - t.great.count[0] + 1) : 0;
   // The Set Piece Gallery (dev only) grows along its path: from its first cell, each Hall joined to the one before.
   const gallery = b.gallery;
   const startGreat = boss && G >= 1;
   const corners = [0, cols - 1, cells - cols, cells - 1];
-  const start = gallery ? gallery.path[0]! : startGreat ? corners[pick(0, SALT.start, 4)]! : pick(0, SALT.start, cells);
+  // docs/plans/delver-variety.md: a hub starts in the middle of the lattice.
+  const growth = growthOf(b);
+  const middle = [0, 1].flatMap((j) => [0, 1].map((i) => (Math.floor((rows - 1) / 2) + (rows > 1 ? j : 0)) * cols + Math.floor((cols - 1) / 2) + (cols > 1 ? i : 0)));
+  const start = gallery ? gallery.path[0]! : startGreat ? corners[pick(0, SALT.start, 4)]! : growth === 'hub' ? middle[pick(0, SALT.start, 4)]! : pick(0, SALT.start, cells);
   b.startGreat = startGreat;
   if (startGreat && !b.bossRoom) {
     const k: 'x' | 'z' = pick(0, SALT.greatAxis, 2) === 0 ? 'x' : 'z';
     const next = k === 'x' ? ((start % cols) + 1 < cols ? start + 1 : start - 1) : Math.floor(start / cols) + 1 < rows ? start + cols : start - cols;
     placeGreat(b, Math.min(start, next), k);
+  } else if (growth === 'hub' && !startGreat && G >= 1) {
+    // The hub is a great hall when the Floor has one.
+    const k: 'x' | 'z' = pick(0, SALT.greatAxis, 2) === 0 ? 'x' : 'z';
+    const next = k === 'x' ? ((start % cols) + 1 < cols ? start + 1 : start - 1) : Math.floor(start / cols) + 1 < rows ? start + cols : start - cols;
+    placeGreat(b, Math.min(start, next), k);
+    greatPlaced = 1;
   } else {
     place(b, start);
   }
+  /**
+   * The Halls the next one is grown from, when any of them can: a hub's own free sides, then the ends of its wings; a spine's end, but for the steps that branch off it
+   * (`SPINE_BRANCH`). A Boss Hall (Hall 0) takes one Passage, so the hub or the spine is Hall 1 on.
+   */
+  const hub = startGreat ? 1 : 0;
+  let tip = 0;
+  const focused = <T extends { readonly h: number }>(list: T[], step: number): T[] => {
+    if (growth === 'warren') return list;
+    const only = (ok: (h: number) => boolean) => list.filter((c) => ok(c.h));
+    if (growth === 'spine') {
+      const branch = pick(step, SALT.spine, 100) < SPINE_BRANCH;
+      const some = only((h) => (h === tip) !== branch);
+      return some.length > 0 ? some : list;
+    }
+    const own = only((h) => h === hub);
+    if (own.length > 0) return own;
+    const ends = only((h) => halls[h]!.slots.filter((sl) => sl.p !== -1).length === 1);
+    return ends.length > 0 ? ends : list;
+  };
+  /** After each Hall is placed, grown from Hall `from`: a spine's end moves on with it. */
+  const placed = (from: number) => {
+    if (from === tip) tip = halls.length - 1;
+  };
   const wanted = startGreat && !b.bossRoom ? G - 1 : G;
-  let greatPlaced = 0;
   for (let step = 1; halls.length < t.rooms; step++) {
     const near: { h: number; s: number; d: number; c1: number }[] = [];
     const far: { h: number; s: number; d: number; c1: number; c2: number }[] = [];
@@ -141,25 +177,30 @@ export function placeHalls(b: FloorBuilder): void {
     // Only turning candidates left: take a turn whatever the pick; nothing at all: the lattice is full.
     if (near.length === 0 && turns.length === 0 && !greatNow) break;
     if (greatNow) {
-      const g = great[pick(step, SALT.great, great.length)]!;
+      const from = focused(great, step);
+      const g = from[pick(step, SALT.great, from.length)]!;
       const o = placeGreat(b, g.lo, g.k);
       join(g.h, g.s, o, slotAt(o, opposite(g.d), g.c1), false, false);
       greatPlaced++;
+      placed(g.h);
       continue;
     }
     if (turns.length > 0) {
-      const tn = turns[pick(step, SALT.turnPick, turns.length)]!;
+      const from = focused(turns, step);
+      const tn = from[pick(step, SALT.turnPick, from.length)]!;
       const o = place(b, tn.t);
       join(tn.h, tn.s, o, tn.sideB, false, false, tn.corners);
       if (tn.kind === 'L') reserved[tn.c1] = true;
+      placed(tn.h);
       continue;
     }
     const useFar = far.length > 0 && pick(step, SALT.far, 100) < t.farPercent;
-    const list = useFar ? far : near;
+    const list = focused(useFar ? far : near, step);
     const chosen = list[pick(step, SALT.grow, list.length)]!;
     const target = useFar ? (chosen as (typeof far)[number]).c2 : chosen.c1;
     const o = place(b, target);
     if (useFar) reserved[chosen.c1] = true;
     join(chosen.h, chosen.s, o, opposite(chosen.d), false, useFar);
+    placed(chosen.h);
   }
 }

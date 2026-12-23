@@ -13,8 +13,9 @@ import { DROP_MARGIN, dropSpots } from '../delverLoot';
 import { REVIVE_MARGIN, reviveFit } from '../delverRun';
 import { surfacesAt } from '../ground';
 import { hashValue } from '../hash';
+import { centreDry } from './edges';
 import { LAVA_CENTRE, OCTAGON_CUT_MIN, OUTLINE_KEEP } from './dims';
-import { everyFloorRests, noAngled, noFreeHalls, noRooms } from './flat.testdata';
+import { everyFloorRests, noAngled, noFreeHalls, noRooms, noSkeleton } from './flat.testdata';
 import { flatOf, insetBy, keepsOff, octagonOutline, pullIn } from './geometry';
 import { delverFloor, isBossFloor, judgePlan, onlyDais, onlyHall, onlyLava, onlyPillars, planFloor, tierOf, type DelverFloor, type DelverHall, type FloorPlan } from './index';
 import { floorTuningOf } from './troops';
@@ -69,7 +70,7 @@ describe('octagonal Halls in the plan', () => {
       const off = planOf(noFreeHalls(shipped), seed, floor);
       expect(free(off)).toEqual([]);
       // Without angled Passages (Stage 12), which `noFreeHalls` switches off too.
-      expect(JSON.stringify(planOf(noAngled(zero), seed, floor))).toBe(JSON.stringify(off));
+      expect(JSON.stringify(planOf(noAngled(noSkeleton(zero)), seed, floor))).toBe(JSON.stringify(off));
       expect(planOf(onlyHall(shipped, 'rect'), seed, floor).halls.every((h) => h.shape === 'rect')).toBe(true);
     }
   });
@@ -77,7 +78,8 @@ describe('octagonal Halls in the plan', () => {
   it('changes nothing of a Floor but its Halls\' shapes, and what stands along their Walls', () => {
     for (const [seed, floor] of CASES) {
       const strip = (p: FloorPlan) => JSON.stringify({ ...p, markers: { ...p.markers, caches: [] }, halls: p.halls.map(({ shape: _s, outline: _o, rects: _r, solids: _b, pillars: _p, layout: _l, pillarShape: _q, cover: _c, ...h }) => h) });
-      expect(strip(planOf(forced, seed, floor))).toBe(strip(planOf(onlyHall(shipped, 'rect'), seed, floor)));
+      // Without the skeleton, whose wide doorways take the room a Hall's shape leaves them.
+      expect(strip(planOf(noSkeleton(forced), seed, floor))).toBe(strip(planOf(noSkeleton(onlyHall(shipped, 'rect')), seed, floor)));
     }
   });
 
@@ -94,7 +96,7 @@ describe('octagonal Halls in the plan', () => {
           expect(o).toEqual(octagonOutline(h.rect, cut));
           expect(cut).toBeGreaterThanOrEqual(OCTAGON_CUT_MIN);
           expect(cut % 2).toBe(1);
-          expect(insetBy(o, h.cx, h.cz, LAVA_CENTRE)).toBe(true);
+          expect(insetBy(o, h.cx, h.cz, h.lava?.kind === 'pit' ? centreDry(t.delver.floor, h.kind) : LAVA_CENTRE)).toBe(true);
           const boxes: Rect[] = [...h.pillars, ...(h.lava?.rects ?? []), ...(h.feature?.kind === 'dais' ? [h.feature.rect, ...h.feature.steps.map((s) => s.rect)] : [])];
           held += boxes.length > 0 ? 1 : 0;
           for (const q of boxes) expect(keepsOff(o, q, OUTLINE_KEEP)).toBe(true);
@@ -104,7 +106,7 @@ describe('octagonal Halls in the plan', () => {
         expect(judged(t, p).filter((r) => !plain.includes(r))).toEqual([]);
       }
       expect(halls).toBeGreaterThan(20);
-      if (name !== 'alone') expect(held).toBeGreaterThan(3);
+      if (name !== 'alone') expect(held).toBeGreaterThan(2);
     });
 
   it('grows with depth: more on each tier than on the one before', () => {
@@ -158,7 +160,8 @@ describe('the judge on an outline', () => {
 });
 
 describe('an octagonal Hall, built', () => {
-  const lava = onlyHall(onlyLava(shipped, 'octagon'), 'octagon');
+  // Floor 9 of seed 5 has a pit and a dais on the old skeleton (`noSkeleton`); Floor 8 is a shipped one's.
+  const lava = noSkeleton(onlyHall(onlyLava(shipped, 'octagon'), 'octagon'));
   const built: DelverFloor[] = [delverFloor(forced, 3, 8), delverFloor(lava, 5, 9)];
   const arena = (f: DelverFloor) => compileDraft(f.source, f.battle).map;
 

@@ -4,6 +4,9 @@ import { arenaOf, battlefieldOf, battleMapName, isBattleName, parseRoomArena, ro
 import { arenaTuning, floorOf, parseFloorArena } from '../sim/delver';
 import { compileDraft } from '../map/compile';
 import { sconceMeshes, sconcesOf, TorchLights, type Flame } from './delverTorches';
+import { braziersOf, brazierMeshes, pillarSconcesOf } from './delverBraziers';
+import { DELVER_LOOK } from './delverLook';
+import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, clutterOf } from './delverClutter';
 import { cameraSolidsOf, mapModel } from './mapModel';
@@ -199,7 +202,7 @@ const BATTLE_LOOKS: Readonly<Record<Exclude<BattleSky, 'dusk'>, BattlefieldLook>
   ember: { lights: ARENA_LOOKS.chamber!.lights, haze: ARENA_LOOKS.chamber!.fog.color, near: 30, far: 240 },
   // Underground (a Delver Floor's): warm stone light from above, a brown bounce off the floors onto the ceilings, and a dark smoky haze, no sky.
   // The room light is kept low: most of the light comes from the torches (a Delver Floor's sconces, `delverTorches`), and a near, dark, smoky
-  // haze shows the room you stand in but swallows a long Passage within a few sconces.
+  // haze shows the room you stand in but swallows the end of a big Hall or a long Passage (`delverLook.ts` sets how far you see).
   crypt: {
     lights: () => [
       new THREE.HemisphereLight(0x8a7c6c, 0x2a2018, 0.7),
@@ -208,8 +211,8 @@ const BATTLE_LOOKS: Readonly<Record<Exclude<BattleSky, 'dusk'>, BattlefieldLook>
       directional(0x7a88b0, 0.12, -6, 8, 7),
     ],
     haze: 0x070504,
-    near: 8,
-    far: 34,
+    near: DELVER_LOOK.hazeNear,
+    far: DELVER_LOOK.hazeFar,
     // Stale air: slow warm-grey motes, seen where a torch lights them, and a few embers rising off each lit flame.
     dust: {
       count: 5000,
@@ -673,6 +676,7 @@ const floorModels = new Map<string, THREE.Object3D>();
 
 /** Frees a dropped model's geometries and materials (its textures are shared and stay). */
 function disposeModel(model: THREE.Object3D): void {
+  (model.userData.glow as GlowUniforms | undefined)?.glowMap.value.dispose();
   model.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.geometry.dispose();
@@ -697,17 +701,19 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     // Its Prisoner Hall's cage (docs/plans/prisoner.md) is drawn as bars (`PrisonerCage`), not as the solid Block it is.
     const cages = floorCages(floor.plan);
     const drawn = mapModel(floor.source, draft, cages);
-    // Its wall sconces, and every flame (theirs and the fires') for the lights that follow the camera.
-    const sconces = sconcesOf(floor.plan, draft.arena);
-    drawn.add(...sconceMeshes(sconces));
+    // Its wall and pillar sconces, the braziers at its features, and every flame (theirs and the fires') for the lights that follow the camera.
+    const sconces = [...sconcesOf(floor.plan, draft.arena), ...pillarSconcesOf(floor.plan, draft.arena)];
+    const braziers = braziersOf(floor.plan, draft.arena, sconces);
+    drawn.add(...sconceMeshes(sconces), ...brazierMeshes(braziers));
     const fires: Flame[] = [];
     drawn.traverse((o) => {
       if (o instanceof THREE.PointLight) fires.push({ x: o.position.x, y: o.position.y, z: o.position.z, colour: o.color.getHex() });
     });
-    drawn.userData.flames = [...sconces, ...fires];
+    drawn.userData.flames = [...sconces, ...braziers, ...fires];
     drawn.userData.lava = lavaPointsOf(floor.plan);
+    drawn.userData.glow = glowUniforms(glowMapOf(floor.plan, drawn.userData.flames as Flame[]));
     // Its clutter (rubble, bones, cobwebs, chains, cracked tiles), its webs lit by those flames.
-    drawn.add(clutterModel(clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[] })));
+    drawn.add(clutterModel(clutterOf(floor.plan, draft.arena, { fireRadius: tuning.delver.fireRadius, flames: drawn.userData.flames as Flame[], braziers })));
     model = drawnMapModel(drawn);
     if (floorModels.size >= KEPT_FLOOR_MODELS) {
       // The oldest goes: never the one just asked for, nor the one still drawn (one of the two latest before it: the Stage swaps settings in
@@ -750,7 +756,9 @@ function roomModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
       if (o instanceof THREE.PointLight) fires.push({ x: o.position.x, y: o.position.y, z: o.position.z, colour: o.color.getHex() });
     });
     drawn.userData.flames = [...sconces, ...fires];
-    drawn.userData.lava = pools.length > 0 ? lavaPointsOf({ halls: [{ lava: { rects: pools.map((b) => b.rect), y: pools[0]!.y } }] }) : [];
+    const poolLava = pools.length > 0 ? { rects: pools.map((b) => b.rect), y: pools[0]!.y } : undefined;
+    drawn.userData.lava = poolLava ? lavaPointsOf({ halls: [{ lava: poolLava }] }) : [];
+    drawn.userData.glow = glowUniforms(glowMapOf({ halls: [{ rect: room.rect, y: room.y, top: built.room.top, lava: poolLava }], passages: [] }, drawn.userData.flames as Flame[]));
     model = drawnMapModel(drawn);
     if (roomModels.size >= KEPT_ROOM_MODELS) {
       const oldest = roomModels.keys().next().value!;

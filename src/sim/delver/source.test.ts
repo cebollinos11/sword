@@ -527,7 +527,7 @@ describe('a Floor\'s source with set pieces (Stage 7f)', () => {
   const planOf = (tuning: typeof bundled, seed: number, floor: number) =>
     planFloor(floorTuningOf(tuning.delver, floor), seed, floor, 0, isBossFloor(tuning.delver, floor), tierOf(tuning.delver, floor));
   // Found by scanning seeds 1 to 6, Floors 1, 4 and 7, each on `onlySetPiece`: Uphills of 1 and 2 levels, Spirals of several bases and turns, Lava Bridges of 1 to 4 arms (one in a great hall).
-  const PAIRS = [['uphill', 1, 7], ['uphill', 3, 7], ['spiral', 1, 7], ['spiral', 4, 7], ['cross', 1, 7], ['cross', 3, 1]] as const;
+  const PAIRS = [['uphill', 1, 7], ['uphill', 3, 7], ['spiral', 1, 7], ['spiral', 4, 7], ['cross', 1, 7], ['cross', 3, 1], ['cross', 3, 4]] as const;
   const floors = PAIRS.map(([kind, seed, floor]) => ({ kind, seed, floor, tuning: onlySetPiece(bundled, kind), plan: planOf(onlySetPiece(bundled, kind), seed, floor) }));
   let built: (BuiltFloor & { kind: SetPieceKind })[];
   beforeAll(() => {

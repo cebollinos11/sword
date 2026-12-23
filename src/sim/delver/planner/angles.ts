@@ -7,7 +7,7 @@
  * Every wall off the axes has `x + z` or `x - z` odd, so it keeps 0.71 m off the fields' dots, and every corner lies on the 0.5 m grid.
  */
 import type { GroundPoint, Side } from '../../../map/source';
-import { ANGLED_HALF, ANGLED_MIN, DIAG_SIDE, LEVEL_RISE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
+import { ANGLED_HALF, ANGLED_MIN, DIAG_SIDE, MAX_SLOPE, MIN_LEG, PASSAGE_CLEAR } from '../dims';
 import { anticlockwise, boundsOf, polygonsApart, rectCorners } from '../geometry';
 import { DIRS, SIDES } from '../lattice';
 import type { DelverPassage, PassagePiece } from '../plan';
@@ -18,7 +18,7 @@ const even = (v: number): boolean => (((v % 2) + 2) % 2) === 0;
 const boundsOfPoints = (o: readonly GroundPoint[]) => ({ x0: Math.min(...o.map((c) => c.x)), z0: Math.min(...o.map((c) => c.z)), x1: Math.max(...o.map((c) => c.x)), z1: Math.max(...o.map((c) => c.z)) });
 
 /** Whether angled floor `o` keeps `PASSAGE_CLEAR` from every Hall (but those of `ends`, which it need only not overlap) and every Passage but `n`. */
-function clear(b: FloorBuilder, n: number, o: readonly GroundPoint[], ends: readonly number[]): boolean {
+export function clearOfAll(b: FloorBuilder, n: number, o: readonly GroundPoint[], ends: readonly number[]): boolean {
   const halls = b.halls.every((h, k) => polygonsApart(o, b.hallOutline[k] ?? rectCorners(h.rect), ends.includes(k) ? 0 : PASSAGE_CLEAR));
   return halls && b.plannedPassages.every((p, m) => m === n || p.pieces.every((q) => polygonsApart(o, q.outline ?? rectCorners(q.rect), PASSAGE_CLEAR)));
 }
@@ -54,13 +54,13 @@ function diagonalPieces(b: FloorBuilder, n: number, p: DelverPassage, sx: number
   if (t === undefined || to.s <= from.s) return undefined;
   const at = (s: number, across: number): GroundPoint => ({ x: (sx * (s + across)) / 2, z: (sz * (s - across)) / 2 });
   const outline = anticlockwise([at(from.s, t - ANGLED_HALF), at(to.s, t - ANGLED_HALF), at(to.s, t + ANGLED_HALF), at(from.s, t + ANGLED_HALF)]);
-  if (!clear(b, n, outline, [p.a, p.b])) return undefined;
+  if (!clearOfAll(b, n, outline, [p.a, p.b])) return undefined;
   return [{ rect: boundsOfPoints(outline), corner: false, axis: 'x', from: p.sideA, to: p.sideB, y0: p.ya, y1: p.yb, outline, line: [at(from.s, t), at(to.s, t)] }];
 }
 
 /**
  * An L's pieces bent: its two legs stopped `k` m short of the corner point, and between them the 45 degree stretch with its two mitres, one convex six-cornered floor. The
- * longest `k` that leaves each leg its least length (`MIN_LEG`, the sloped one `2 * LEVEL_RISE`), has the walls on odd values of x +- z and keeps clear of everything, down
+ * longest `k` that leaves each leg its least length (`MIN_LEG`, the sloped one what `MAX_SLOPE` asks), has the walls on odd values of x +- z and keeps clear of everything, down
  * to `ANGLED_MIN`; undefined when none does.
  */
 function bentPieces(b: FloorBuilder, n: number, p: DelverPassage): PassagePiece[] | undefined {
@@ -70,7 +70,7 @@ function bentPieces(b: FloorBuilder, n: number, p: DelverPassage): PassagePiece[
   const u = DIRS[SIDES.indexOf(first.to)]!;
   const v = DIRS[SIDES.indexOf(last.to)]!;
   const lengthOf = (q: PassagePiece) => (q.axis === 'x' ? q.rect.x1 - q.rect.x0 : q.rect.z1 - q.rect.z0);
-  const spare = (q: PassagePiece) => lengthOf(q) + h - (q.y0 === q.y1 ? MIN_LEG : 2 * LEVEL_RISE);
+  const spare = (q: PassagePiece) => lengthOf(q) + h - (q.y0 === q.y1 ? MIN_LEG : Math.abs(q.y1 - q.y0) / MAX_SLOPE);
   /** The point `along` m along the first leg's heading and `across` m along the second's from the corner point. */
   const at = (along: number, across: number): GroundPoint => ({ x: c.x + u.di * along + v.di * across, z: c.z + u.dj * along + v.dj * across });
   const most = Math.floor(Math.min(spare(first), spare(last)) - (ANGLED_HALF - h));
@@ -80,7 +80,7 @@ function bentPieces(b: FloorBuilder, n: number, p: DelverPassage): PassagePiece[
     const near = k + ANGLED_HALF - h;
     const far = k - ANGLED_HALF + h;
     const outline = anticlockwise([at(-near, -h), at(-far, -h), at(h, far), at(h, near), at(-h, near), at(-near, h)]);
-    if (!clear(b, n, outline, [])) continue;
+    if (!clearOfAll(b, n, outline, [])) continue;
     /** Leg `q` (of heading `d`) ending `near` m short of the corner point instead of at the corner square. */
     const cut = (q: PassagePiece, atStart: boolean): PassagePiece => {
       const d = atStart ? v : u;
