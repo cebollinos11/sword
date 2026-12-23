@@ -4,6 +4,8 @@ import { applyTriplanar } from './triplanar';
 import { GLOW_CELL, glowMapOf, glowUniforms, type GlowPlan } from './delverGlow';
 
 const hall = (x0: number, extra = {}) => ({ rect: { x0, z0: 0, x1: x0 + 20, z1: 20 }, y: 0, top: 6, ...extra });
+/** Torches lighting their room as strongly as they once did. */
+const LIT = { torchGlow: 0.6, lavaGlow: 1.3 };
 const flame = { x: 1, y: 2.4, z: 10, colour: 0xffa050 };
 
 /** The glow's colour at (x, z). */
@@ -17,8 +19,8 @@ afterEach(() => vi.restoreAllMocks());
 describe('glowMapOf', () => {
   it('glows by a flame, less with distance, at the flame\'s height, and not through a wall', () => {
     const plan: GlowPlan = { halls: [hall(0), hall(-30)], passages: [] };
-    const m = glowMapOf(plan, [flame]);
-    expect(glowMapOf(plan, [flame])).toEqual(m);
+    const m = glowMapOf(plan, [flame], LIT);
+    expect(glowMapOf(plan, [flame], LIT)).toEqual(m);
     expect(at(m, 2, 10)[0]).toBeGreaterThan(at(m, 7, 10)[0]!);
     expect(at(m, 7, 10)[0]).toBeGreaterThan(0);
     expect(at(m, 2, 10)[3]).toBeCloseTo(2.4);
@@ -26,10 +28,16 @@ describe('glowMapOf', () => {
   });
 
   it('keeps each flame\'s colour, and stays dim under many', () => {
-    const blue = at(glowMapOf({ halls: [hall(0)], passages: [] }, [{ ...flame, colour: 0x6fa8ff }]), 2, 10);
+    const blue = at(glowMapOf({ halls: [hall(0)], passages: [] }, [{ ...flame, colour: 0x6fa8ff }], LIT), 2, 10);
     expect(blue[2]).toBeGreaterThan(blue[0]! * 2);
     const many = Array.from({ length: 60 }, (_, i) => ({ ...flame, x: 1 + (i % 10), z: 5 + i / 10 }));
-    expect(Math.max(...at(glowMapOf({ halls: [hall(0)], passages: [] }, many), 5, 8).slice(0, 3))).toBeLessThan(1);
+    expect(Math.max(...at(glowMapOf({ halls: [hall(0)], passages: [] }, many, LIT), 5, 8).slice(0, 3))).toBeLessThan(1);
+  });
+
+  it('gives no glow to flames at a torch glow of 0, and lava its own', () => {
+    const m = glowMapOf({ halls: [hall(0), hall(-30, { lava: { rects: [{ x0: -25, z0: 0, x1: -20, z1: 20 }], y: -1.5 } })], passages: [] }, [flame], { torchGlow: 0, lavaGlow: 1.3 });
+    expect(at(m, 2, 10).slice(0, 3)).toEqual([0, 0, 0]);
+    expect(at(m, -22, 10)[0]).toBeGreaterThan(0.5);
   });
 
   it('glows red over lava and its banks, whatever its depth', () => {

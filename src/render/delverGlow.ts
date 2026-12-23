@@ -1,13 +1,14 @@
 /**
  * A Delver Floor's baked glow (render-only, docs/plans/delver-feature-audit.md, item 3): how much light every flame and every pool of lava throws on each square metre of its Hall or
  * Passage, worked out once as the Floor is built and read by its materials with one texture sample a pixel. The lights that follow the camera (`TorchLights`, `LavaLights`) reach a
- * dozen metres and are few; this is the dim rest, so that from the door a Hall's far wall, its ceiling and what stands in it are seen, in the colour of what lights them.
+ * dozen metres and are few; this is the dim rest, in the colour of what lights it. As shipped only lava glows so: a room's torches leave its far end dark (`delverLook.ts` sets both).
  * A place is lit by its own flames alone, so no light comes through a wall. Never in the compiled map, the Tuning Data hash or the Simulation.
  */
 import * as THREE from 'three';
 import type { Rect } from '../map/source';
 import type { FloorPlan } from '../sim/delver/plan';
 import { LAVA_LIGHT_COLOUR } from './delverLava';
+import { DELVER_LOOK } from './delverLook';
 import type { Flame } from './delverTorches';
 
 /** A glow map: `width` x `height` texels, `CELL` m each, the first at (x0, z0); each holds the light's colour (linear) and the height (m) it burns at. */
@@ -28,21 +29,21 @@ export type GlowPlan = {
 /** A texel (m), and how far (m) past a place's walls its light is written, so that the walls' own faces read it. */
 export const GLOW_CELL = 1;
 const PAD = 1;
-/** A flame's glow: its strength beside it, how far it reaches (m), and how sharply it falls. */
-const FLAME = { strength: 0.6, reach: 14, soft: 2.2 } as const;
+/** A flame's glow: its strength beside it (`strengths`), how far it reaches (m), and how sharply it falls. */
+const FLAME = { reach: 14, soft: 2.2 } as const;
 /** Many flames together level off at this (a small Hall with a torch on every wall stays a dungeon). */
 const FLAMES_MOST = 0.7;
 /** Lava's, by the distance from its edge. */
-const LAVA = { strength: 1.3, reach: 12, soft: 3.5 } as const;
+const LAVA = { reach: 12, soft: 3.5 } as const;
 /** The most one texel glows, in its brightest channel: a corner of many flames is no lamp. */
 const MOST = 0.95;
 /** The least height (m) over the lava its light is taken to come from, so a deep trench still lights the Hall over it. */
 const LAVA_OVER = 1.5;
 
-const fall = (d: number, l: { readonly strength: number; readonly reach: number; readonly soft: number }): number => (d >= l.reach ? 0 : (l.strength * (1 - (d / l.reach) ** 2) ** 2) / (1 + (d / l.soft) ** 2));
+const fall = (d: number, strength: number, l: { readonly reach: number; readonly soft: number }): number => (d >= l.reach ? 0 : (strength * (1 - (d / l.reach) ** 2) ** 2) / (1 + (d / l.soft) ** 2));
 
-/** The glow map of `plan` under `flames` (its sconces', braziers' and fires'). Pure: the same plan and flames give the same map. */
-export function glowMapOf(plan: GlowPlan, flames: readonly Flame[]): GlowMap {
+/** The glow map of `plan` under `flames` (its sconces', braziers' and fires'), each kind as strong as `strengths` says (the player's `DELVER_LOOK`). Pure: the same three give the same map. */
+export function glowMapOf(plan: GlowPlan, flames: readonly Flame[], strengths: { readonly torchGlow: number; readonly lavaGlow: number } = DELVER_LOOK): GlowMap {
   const places = [
     ...plan.passages.flatMap((p) => p.pieces.map((q) => ({ rect: q.rect, y: Math.min(q.y0, q.y1), top: Math.max(q.y0, q.y1) + 4, lava: undefined }))),
     ...plan.halls.map((h) => ({ rect: h.rect, y: h.y - 6, top: h.top, lava: h.lava })),
@@ -74,14 +75,14 @@ export function glowMapOf(plan: GlowPlan, flames: readonly Flame[]): GlowMap {
           high += w * y;
         };
         for (const { f, c } of own) {
-          const w = fall(Math.hypot(f.x - x, f.z - z), FLAME);
+          const w = fall(Math.hypot(f.x - x, f.z - z), strengths.torchGlow, FLAME);
           if (w > 0) add(c, w, f.y);
         }
         const crowd = 1 / (1 + Math.max(red, green, blue) / FLAMES_MOST);
         [red, green, blue] = [red * crowd * 1.2, green * crowd * 1.2, blue * crowd * 1.2];
         if (p.lava) {
           const d = Math.min(...p.lava.rects.map((q) => Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1))));
-          const w = fall(d, LAVA);
+          const w = fall(d, strengths.lavaGlow, LAVA);
           if (w > 0) add([lava.r, lava.g, lava.b], w, p.lava.y + LAVA_OVER);
         }
         const k = Math.min(1, MOST / Math.max(red, green, blue, 1e-6));

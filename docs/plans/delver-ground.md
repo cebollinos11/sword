@@ -23,8 +23,9 @@ Soldiers were kept out of lava by its depth: they drop up to 3 m. On a Floor the
 
 ## 3. Light the features (`src/render/`)
 - **Braziers** (`delverBraziers.ts`) at bridge ends, pit corners, gallery ends, split edges, landings and both sides of a dais. Drawn only: no body stops at one. Drawn rooms get none.
-- **A baked glow** a Hall (`delverGlow.ts`): every flame and pool lights its whole Hall, and no light passes a Wall. The point lights (9, were 11) go to the flames ahead of the camera.
-- **The haze** of the crypt runs from 12 to 60 m (was 8 to 34).
+- **A baked glow** a Hall (`delverGlow.ts`), through no Wall: lava lights its whole Hall. Flames did too at first; the user, having played it, wanted the far end of a room or a corridor left dark again, so they no longer do, and the point lights at the nearest flames are back to 11 in all.
+- **The haze** of the crypt is back to 8 to 34 m (12 to 60 m was tried with the flames' glow).
+- **To taste**: `src/render/delverLook.ts` holds `torchGlow`, `lavaGlow`, `hazeNear` and `hazeFar`, and the page's address may set them (`?torchGlow=0.3&hazeFar=45`).
 
 ## The AI, found on the way
 - The Map Editor's AI check did not keep from lava as the AI does on a Floor, so it told of falls that a Run would not have. It does now.

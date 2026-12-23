@@ -195,7 +195,7 @@ export function sconceMeshes(sconces: readonly Sconce[]): THREE.Mesh[] {
 }
 
 /** How many flames carry a light at once, and each one's brightness (candela) and reach (m). */
-const POOL = 6;
+const POOL = 8;
 const FLAME_INTENSITY = 7;
 const FLAME_REACH = 12;
 /** How much farther (m) a flame straight behind the camera counts than one ahead: the few lights go to what is seen. Less than the reach, so the flame beside you is still lit. */

@@ -5,6 +5,7 @@ import { arenaTuning, floorOf, parseFloorArena } from '../sim/delver';
 import { compileDraft } from '../map/compile';
 import { sconceMeshes, sconcesOf, TorchLights, type Flame } from './delverTorches';
 import { braziersOf, brazierMeshes, pillarSconcesOf } from './delverBraziers';
+import { DELVER_LOOK } from './delverLook';
 import { glowMapOf, glowUniforms, type GlowUniforms } from './delverGlow';
 import { LavaLights, lavaPointsOf, type LavaPoint } from './delverLava';
 import { CLUTTER, CLUTTER_SHADE, clutterEnabled, clutterModel, clutterOf } from './delverClutter';
@@ -200,8 +201,8 @@ const BATTLE_LOOKS: Readonly<Record<Exclude<BattleSky, 'dusk'>, BattlefieldLook>
   // The chamber's lava glow from below, cold light above, smoky orange air.
   ember: { lights: ARENA_LOOKS.chamber!.lights, haze: ARENA_LOOKS.chamber!.fog.color, near: 30, far: 240 },
   // Underground (a Delver Floor's): warm stone light from above, a brown bounce off the floors onto the ceilings, and a dark smoky haze, no sky.
-  // The room light is kept low: most of the light comes from the torches (a Delver Floor's sconces, `delverTorches`), and a dark, smoky
-  // haze shows a big Hall to its far wall (lit by its flames' baked glow, `delverGlow`) but darkens a long Passage's end.
+  // The room light is kept low: most of the light comes from the torches (a Delver Floor's sconces, `delverTorches`), and a near, dark, smoky
+  // haze shows the room you stand in but swallows the end of a big Hall or a long Passage (`delverLook.ts` sets how far you see).
   crypt: {
     lights: () => [
       new THREE.HemisphereLight(0x8a7c6c, 0x2a2018, 0.7),
@@ -210,8 +211,8 @@ const BATTLE_LOOKS: Readonly<Record<Exclude<BattleSky, 'dusk'>, BattlefieldLook>
       directional(0x7a88b0, 0.12, -6, 8, 7),
     ],
     haze: 0x070504,
-    near: 12,
-    far: 60,
+    near: DELVER_LOOK.hazeNear,
+    far: DELVER_LOOK.hazeFar,
     // Stale air: slow warm-grey motes, seen where a torch lights them, and a few embers rising off each lit flame.
     dust: {
       count: 5000,
