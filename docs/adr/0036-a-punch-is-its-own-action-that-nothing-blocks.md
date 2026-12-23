@@ -14,8 +14,8 @@ A Sheathed Fighter could only run, Kick and Throw: pressing attack Drew its Weap
 - **No Direction.** The gesture picks the fist (`punchHand`), not a line to defend: a fist cannot be Blocked, Chamber or be Chambered.
 - **Damage only.** No Stagger, Knockdown, push, Hit-stop or Poise spent. Something nobody can Block must not also interrupt, or it would beat every defence.
 - **The Weapon in its slot gives nothing.** The damage reads the Relics and Upgrades but not the Weapon's Grade, effects or enchantments (`bareMods`).
-- **The fist's path is swept** from last Tick's solved hand to this Tick's, against Hit Zones, as a dagger's is. Both hands are solved from state, so nothing new is stored but the Action.
-- **It slows a runner** evenly to the drawn speed (`punch.slowSeconds`), counted in the Action (`slowed`) and carried on by a Punch thrown straight after, so a flurry cannot be thrown at a run.
+- **The fist's path is swept** from last Tick's solved hand to this Tick's, against Hit Zones, as a dagger's is. Both hands are solved from state, so nothing about the fist is stored but the Action.
+- **It slows a runner** evenly to the drawn speed (`punch.slowSeconds`), and holds it there until `punch.restSeconds` (1 s) after its last Punch, then lets it ease back up as evenly. It is kept on the Fighter (`punchSlow`), not in the Action: when it ended with the Punch, sprinting between single Punches was too strong.
 
 ## Consequences
 

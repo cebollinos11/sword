@@ -469,7 +469,6 @@ function action(x: unknown, path: string): void {
       v.oneOf(['left', 'right'] as const, o.hand, at('hand'));
       v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
       v.bool(o.landed, at('landed'));
-      tick(o.slowed, at('slowed'));
       return;
     case 'Whirlwind': {
       v.oneOf(WHIRLWIND_PHASES, o.phase, at('phase'));
@@ -591,6 +590,12 @@ function slow(x: unknown, path: string): void {
   tick(v.object(x, path).ticks, v.at(path, 'ticks'));
 }
 
+function punchSlow(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  tick(o.slowed, v.at(path, 'slowed'));
+  tick(o.rest, v.at(path, 'rest'));
+}
+
 function fighter(x: unknown, path: string): void {
   const o = v.object(x, path);
   const at = (key: string) => v.at(path, key);
@@ -599,6 +604,7 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.air, at('air'), airborne);
   v.optional(o.slide, at('slide'), slide);
   v.optional(o.slow, at('slow'), slow);
+  v.optional(o.punchSlow, at('punchSlow'), punchSlow);
   v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
   v.optional(o.poise, at('poise'), poiseSpent);

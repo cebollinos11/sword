@@ -46,6 +46,7 @@ export type {
   Slide,
   PoiseSpent,
   Slow,
+  PunchSlow,
   StaggerAction,
   StaggerCause,
   ThrowAction,

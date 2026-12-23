@@ -1,5 +1,5 @@
 import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
-import { advanceBlockImpact, backflip, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { advanceBlockImpact, backflip, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
 import { advanceDaggers, kindOf, launchDagger } from './dagger';
@@ -140,12 +140,12 @@ const blockWalkFactor = (f: FighterState, tuning: TuningData): number => (f.acti
 /**
  * How far (0..1) the Fighter's walk has gone from the drawn speed to the Sheathed one (`fighter.sheathedWalkFactor`): all the way while Sheathed,
  * none while Drawing (a Draw walks at the drawn speed from its first Tick), and through a Sheathe it speeds up evenly from its first Tick,
- * reaching the Sheathed speed on its last. A Punch slows it evenly back to the drawn speed (`punchSlowed`).
+ * reaching the Sheathed speed on its last. Punching slows it evenly back to the drawn speed, until it has rested from it (`advancePunchSlow`).
  */
 function sheathedPace(f: FighterState, tuning: TuningData): number {
-  if (f.action.kind === 'Sheathe') return Math.min(1, (f.motion.tick + 1) / sheatheTimings(tuning, f.weapon, 'Sheathe').end);
-  if (!f.sheathed || f.action.kind === 'Draw') return 0;
-  return f.action.kind === 'Punch' ? 1 - punchSlowed(f.action, tuning) : 1;
+  const most = 1 - punchSlowed(f, tuning);
+  if (f.action.kind === 'Sheathe') return Math.min(most, (f.motion.tick + 1) / sheatheTimings(tuning, f.weapon, 'Sheathe').end);
+  return f.sheathed && f.action.kind !== 'Draw' ? most : 0;
 }
 
 /**
@@ -365,7 +365,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   const released = update.action.kind === 'Throw' && update.action.phase === 'Release' && !(f.action.kind === 'Throw' && f.action.phase === 'Release');
   if (released) emit({ type: 'DaggerThrown', thrower: index, ...(f.throwable === undefined ? {} : { kind: f.throwable }) });
   // The Block Impact rings down whatever the Fighter does next, so letting go of the Block never snaps the hand still.
-  const { blockImpact, air: _air, slide: _slide, slow, knockedBy, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
+  const { blockImpact, air: _air, slide: _slide, slow, punchSlow, knockedBy, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
   const impact = blockImpact && advanceBlockImpact(blockImpact, tuning);
   // A Slide carries a grounded Fighter along on top of its walk; once airborne its speed lives in `air` instead.
   const sliding = !air && f.slide ? advanceSlide(f.slide) : undefined;
@@ -398,12 +398,14 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   // A Knockdown's chain (`knockedBy`) lasts while the Fighter is down and its push still moved it this Tick (a Slide, or its flight).
   const chain = knockedBy !== undefined && update.action.kind === 'Knockdown' && (f.slide !== undefined || f.air !== undefined);
   const lowered = shieldLowered(f, update.action, tick, tuning);
+  const punched = advancePunchSlow(punchSlow, update.action, tuning);
   // The Slow counts down every Tick, in Stagger and in the air too; it is stripped, never stored, at zero.
   return {
     ...next,
     ...(impact ? { blockImpact: impact } : {}),
     ...(rolled ? { slide: rolled } : lunge ? { slide: lunge } : carried ? { slide: carried } : sliding?.next ? { slide: sliding.next } : {}),
     ...(slow && slow.ticks > 1 ? { slow: { ticks: slow.ticks - 1 } } : {}),
+    ...(punched ? { punchSlow: punched } : {}),
     ...(chain ? { knockedBy } : {}),
     ...(lowered !== undefined ? { shieldLoweredAt: lowered } : {}),
   };

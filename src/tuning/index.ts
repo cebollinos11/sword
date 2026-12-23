@@ -223,8 +223,10 @@ export interface PunchTuning {
   readonly damage: number;
   /** Radius (m) of the fist when its path is swept against Hit Zones. */
   readonly fistRadius: number;
-  /** Seconds over which a Punch slows a running (Sheathed) Fighter to its drawn walk speed. */
+  /** Seconds over which a Punch slows a running (Sheathed) Fighter to its drawn walk speed, and back up to its run once it may (`restSeconds`). */
   readonly slowSeconds: number;
+  /** Seconds without Punching before a Fighter that Punched starts back up to its run. */
+  readonly restSeconds: number;
 }
 
 /** The Kick (data/kick.json): what it does on contact and how long a miss costs. Damage in hp, distances in metres, times in Ticks. */
@@ -1077,6 +1079,7 @@ function parsePunch(raw: unknown): PunchTuning {
     damage: nonNegativeNumber(p, 'damage', 'punch'),
     fistRadius: positiveNumber(p, 'fistRadius', 'punch'),
     slowSeconds: positiveNumber(p, 'slowSeconds', 'punch'),
+    restSeconds: nonNegativeNumber(p, 'restSeconds', 'punch'),
   };
 }
 

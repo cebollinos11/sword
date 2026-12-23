@@ -7,7 +7,7 @@
 import { mirrorName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import type { Direction } from '../intent';
-import type { Action, AttackPhase, FighterState, Hand, PunchAction } from '../state';
+import type { Action, AttackPhase, FighterState, Hand, PunchAction, PunchSlow } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
 import { startSheathe } from './sheathe';
 import type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from './types';
@@ -47,24 +47,35 @@ export function punchHand(f: Pick<FighterState, 'lastHand'>, direction: Directio
   return f.lastHand === 'right' ? 'left' : 'right';
 }
 
-/** How far (0..1) a Punch has slowed a running Fighter to its drawn speed: evenly over `punch.slowSeconds`. */
-export const punchSlowed = (a: PunchAction, tuning: TuningData): number => Math.min(1, a.slowed / secondsToTicks(tuning.punch.slowSeconds));
+/** How far (0..1) Punching has slowed a running Fighter to its drawn speed. */
+export const punchSlowed = (f: Pick<FighterState, 'punchSlow'>, tuning: TuningData): number => (f.punchSlow ? Math.min(1, f.punchSlow.slowed / secondsToTicks(tuning.punch.slowSeconds)) : 0);
+
+/**
+ * A Fighter's `punchSlow` after a Tick that leaves it in `action`: slowed evenly over `punch.slowSeconds`, from a Punch's first Tick until
+ * `punch.restSeconds` after its last (whatever it does meanwhile), then sped up as evenly. Absent once back to its full run.
+ */
+export function advancePunchSlow(slow: PunchSlow | undefined, action: Action, tuning: TuningData): PunchSlow | undefined {
+  const { slowSeconds, restSeconds } = tuning.punch;
+  const down = Math.min((slow?.slowed ?? 0) + 1, secondsToTicks(slowSeconds));
+  if (action.kind === 'Punch') return { slowed: down, rest: secondsToTicks(restSeconds) };
+  if (!slow) return undefined;
+  if (slow.rest > 0) return { slowed: down, rest: slow.rest - 1 };
+  return slow.slowed > 1 ? { slowed: slow.slowed - 1, rest: 0 } : undefined;
+}
 
 function enter(a: PunchAction, phase: AttackPhase, tick: number, ctx: ActionContext): ActionUpdate {
   if (phase !== a.phase) ctx.emit({ type: 'PunchPhase', fighter: ctx.fighter, hand: a.hand, phase });
-  // Counted no further than the slowing takes.
-  const slowed = Math.min(a.slowed + 1, secondsToTicks(ctx.tuning.punch.slowSeconds));
-  return { action: { ...a, phase, slowed }, motion: { name: punchMotionName(a.hand), tick } };
+  return { action: { ...a, phase }, motion: { name: punchMotionName(a.hand), tick } };
 }
 
-function punch(f: FighterState, direction: Direction, slowed: number, ctx: ActionContext): ActionUpdate {
+function punch(f: FighterState, direction: Direction, ctx: ActionContext): ActionUpdate {
   const hand = punchHand(f, direction);
   ctx.emit({ type: 'PunchPhase', fighter: ctx.fighter, hand, phase: 'Wind-up' });
-  return { action: { kind: 'Punch', hand, phase: 'Wind-up', landed: false, slowed }, motion: { name: punchMotionName(hand), tick: 0 } };
+  return { action: { kind: 'Punch', hand, phase: 'Wind-up', landed: false }, motion: { name: punchMotionName(hand), tick: 0 } };
 }
 
 /** Pressing attack with no Weapon in hand starts a Punch. */
-export const startPunch: ActionStarter = (f, intent, ctx) => (intent.attack && unarmed(f) ? punch(f, intent.direction, 0, ctx) : null);
+export const startPunch: ActionStarter = (f, intent, ctx) => (intent.attack && unarmed(f) ? punch(f, intent.direction, ctx) : null);
 
 export const updatePunch: ActionHandler<PunchAction> = (f, intent, ctx) => {
   const a = f.action;
@@ -82,8 +93,8 @@ export const updatePunch: ActionHandler<PunchAction> = (f, intent, ctx) => {
       return enter(a, tick + 1 >= t.releaseEnd ? 'Recovery' : 'Release', tick + 1, ctx);
     case 'Recovery':
       if (tick + 1 < t.end) return enter(a, 'Recovery', tick + 1, ctx);
-      // Attack held: straight into the next one, as slowed as this one left it, so a flurry never gets back up to a run.
-      return intent.attack && unarmed(f) ? punch(f, intent.direction, a.slowed, ctx) : { action: IDLE_ACTION, motion: IDLE_MOTION };
+      // Attack held: straight into the next one.
+      return intent.attack && unarmed(f) ? punch(f, intent.direction, ctx) : { action: IDLE_ACTION, motion: IDLE_MOTION };
   }
 };
 

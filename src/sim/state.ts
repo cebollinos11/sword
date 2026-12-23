@@ -124,8 +124,14 @@ export interface PunchAction {
   readonly phase: AttackPhase;
   /** True once the fist has connected; a Punch lands at most once. */
   readonly landed: boolean;
-  /** Ticks it has been slowing the Fighter from its run (up to `punch.slowSeconds`); a Punch thrown straight after another carries on from it. */
+}
+
+/** What Punching does to a Sheathed Fighter's run (`advancePunchSlow`): eased down to the drawn speed, held there, then eased back up. */
+export interface PunchSlow {
+  /** Ticks' worth it is slowed, up to `punch.slowSeconds` (all the way to its drawn speed). */
   readonly slowed: number;
+  /** Ticks without a Punch still to go (from `punch.restSeconds`) before it speeds up again. */
+  readonly rest: number;
 }
 
 /** The phases of a Whirlwind, in order: the held coil, the Spin, the Recovery. */
@@ -388,6 +394,8 @@ export interface FighterState {
   readonly knockedBy?: number;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */
   readonly slow?: Slow;
+  /** Present from a Punch until the Fighter can run at full speed again; absent otherwise, so a state without one hashes as it always did. */
+  readonly punchSlow?: PunchSlow;
   /**
    * Present on a shield-bearer whose Block ended lately: the Tick it ended on. No Attack starts until `shield.lowerSeconds` after it
    * (the shield is lowered first); stripped once that has passed, so a state without one hashes as it always did.

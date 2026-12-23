@@ -134,6 +134,31 @@ describe('Punch', () => {
     for (const v of speeds.slice(slow + 2)) expect(v).toBeCloseTo(fighter.walkSpeed, 6);
   });
 
+  it('only gets back up to its run after punch.restSeconds without a Punch', () => {
+    const rest = secondsToTicks(punch.restSeconds);
+    const slow = secondsToTicks(punch.slowSeconds);
+    expect(punch.restSeconds).toBe(1);
+    // Runs sideways to and fro so it stays in the Arena; `again` throws another Punch on that Tick.
+    const speeds = (n: number, again = -1): number[] => {
+      let s = facing(3);
+      return Array.from({ length: n }, (_, t) => {
+        const next = tick(s, { move: { x: t % 40 < 20 ? 1 : -1, z: 0 }, attack: t === 0 || t === again });
+        const v = Math.abs(next.fighters[0]!.position.x - s.fighters[0]!.position.x) / TICK_SECONDS;
+        s = next;
+        return v;
+      });
+    };
+    const run = fighter.walkSpeed * fighter.sheathedWalkFactor;
+    const once = speeds(T.end + rest + slow + 5);
+    for (const v of once.slice(slow + 2, T.end + rest)) expect(v).toBeCloseTo(fighter.walkSpeed, 6);
+    expect(once[T.end + rest + Math.floor(slow / 2)]!).toBeGreaterThan(fighter.walkSpeed * 1.1);
+    expect(once[T.end + rest + Math.floor(slow / 2)]!).toBeLessThan(run);
+    expect(once.at(-1)!).toBeCloseTo(run, 6);
+    // A second Punch late in the rest starts it over.
+    const again = T.end + rest - 5;
+    for (const v of speeds(again + T.end + rest, again).slice(slow + 2)) expect(v).toBeCloseTo(fighter.walkSpeed, 6);
+  });
+
   it("reads the Relics' damage but nothing the Weapon in its slot gives (its Grade)", () => {
     const relic = tuning.relics.find((r) => (r.effects.damage ?? 1) > 1)!;
     const bag = startingInventory('Longsword');
