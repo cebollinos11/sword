@@ -84,6 +84,19 @@ describe('Rage', () => {
     expect(after([hit(0, 1, 0)]).points).toBe(10);
   });
 
+  it('says so when a gain earns the Special, once for each charge', () => {
+    const from = (points: number) => {
+      const fs = withRage(start(), points).duel.fighters;
+      const out: SimEvent[] = [];
+      stepRage(fs, fs, [], [hit(1, 0, 20)], tuning, (e) => void out.push(e));
+      return out;
+    };
+    expect(from(COST - 1)).toEqual([{ type: 'RageReady', fighter: 0, charges: 1 }]);
+    expect(from(COST)).toEqual([]);
+    expect(from(99)).toEqual([{ type: 'RageReady', fighter: 0, charges: 2 }]);
+    expect(from(100)).toEqual([]);
+  });
+
   it('drains once idle for a while, but not while it holds the cost', () => {
     const idle = secondsToTicks(rage.drainAfterSeconds);
     expect(mine(run(withRage(start(), 40), idle - 1, IDLE_INTENT)).rage!.points).toBe(40);
@@ -97,7 +110,7 @@ describe('Rage', () => {
     expect(mine(m).action.kind).toBe('Idle');
     expect(mine(m).rage!.points).toBe(60);
     expect(rageGauge(mine(m), tuning)).toBeNull();
-    expect(rageGauge(mine(withRage(start(), 60)), tuning)).toEqual({ special: 'Whirlwind', fill: 0.6, notch: 0.5, ready: true, denied: false });
+    expect(rageGauge(mine(withRage(start(), 60)), tuning)).toEqual({ special: 'Whirlwind', fill: 0.6, notch: 0.5, ready: true, charges: 1, held: false, denied: false });
     expect(rageGauge(mine(run(withRage(start(), 20), 1, G)), tuning)).toMatchObject({ ready: false, denied: true });
   });
 

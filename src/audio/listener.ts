@@ -122,7 +122,7 @@ export class SimAudio {
   /**
    * For a loop driving a Match: the Match Tick keeps counting across Duels, the Duel's own Tick does not. `floorTuning` (the Tuning Data the
    * Match is played with) gives a Delver Floor's Troops, so a Warband calls out from its Boss or its most skilled Soldier (`warbandSpotter`).
-   * `me` is the local Player's Fighter: only its own `RageDenied` is heard.
+   * `me` is the local Player's Fighter: only its own `RageDenied` and `RageReady` are heard.
    */
   onMatchTick(match: MatchState, floorTuning?: TuningData, me?: number): void {
     if (!this.reach(match.tick)) return;
@@ -135,7 +135,7 @@ export class SimAudio {
     if (steps) this.motion.observe(match.duel.fighters, steps.moving);
     const walked = this.walkCrowd(match.duel, steps, walls);
     let cues = this.thinSteps(soundCues(match.duel.events, match.duel, this.tuning), match.duel, steps, walked).map((c) => this.occluded(c, walls));
-    cues = cues.filter((c) => c.sound !== 'RageDenied' || c.fighter === me);
+    cues = cues.filter((c) => (c.sound !== 'RageDenied' && c.sound !== 'RageReady') || c.fighter === me);
     // A Match won this Tick plays its fanfare instead of the Duel's gong.
     if (won.length > 0) cues = cues.filter((c) => c.sound !== 'DuelEnd');
     this.play([...own.filter((c) => c.sound !== 'MatchEnd'), ...cues, ...won]);

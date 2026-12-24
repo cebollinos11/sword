@@ -98,7 +98,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
 
 /**
  * Every metered Fighter's Rage after a fighting Tick: spent if its Spin began, filled by the Tick's `events`, else drained. Emits `RageDenied` on
- * the Tick its Player presses for a Special it cannot pay for. A fallen Fighter's stands still.
+ * the Tick its Player presses for a Special it cannot pay for, and `RageReady` when a gain earns one. A fallen Fighter's stands still.
  */
 export function stepRage(before: readonly FighterState[], after: readonly FighterState[], intents: readonly Intent[], events: readonly SimEvent[], tuning: TuningData, emit: Emit): FighterState[] {
   const { max, drainAfterSeconds, drainSeconds } = tuning.rage;
@@ -115,7 +115,9 @@ export function stepRage(before: readonly FighterState[], after: readonly Fighte
       if (seen.some((e) => e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin')) points = Math.max(0, points - cost);
       const gain = earned(i, before, after, seen, tuning);
       if (gain > 0) {
+        const charges = Math.floor(points / cost);
         points = Math.min(max, points + gain);
+        if (Math.floor(points / cost) > charges) emit({ type: 'RageReady', fighter: i, charges: Math.floor(points / cost) });
         idle = 0;
       } else {
         // Counted no further than it matters, so a meter at rest stops changing.
