@@ -2,7 +2,7 @@
  * Placeholder presentation of loot (docs/plans/dungeon.md, Stage 2; Stage 3 brings the art): the text the inventory screen shows for a
  * Relic or a Consumable. Everything here is pure and render only.
  */
-import type { ConsumableEffect, RelicEffect, RelicEffects, RelicSight } from '../tuning';
+import type { ConsumableEffect, RelicEffect, RelicEffects, RelicSight, WeaponTuning } from '../tuning';
 import type { Item } from '../sim';
 import { gradedName } from '../render/gradeColours';
 
@@ -45,6 +45,10 @@ const SIGHT_WORDS: Readonly<Record<RelicSight, string>> = {
 
 /** A Relic's sights in words, joined by commas. */
 export const sightWords = (sees: readonly RelicSight[] = []): string => sees.map((s) => SIGHT_WORDS[s]).join(', ');
+
+/** A Weapon's special move in words, shown when it is hovered: the Quarterstaff's leg sweep (`heavyBlow.legSweep`). Empty when it has none. */
+export const weaponTrait = (weapon: Pick<WeaponTuning, 'heavyBlow'>): string =>
+  weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : '';
 
 /** What each Consumable effect does, in words. */
 const CONSUMABLE_WORDS: Readonly<Record<ConsumableEffect, string>> = {

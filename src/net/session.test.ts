@@ -101,7 +101,7 @@ const GUEST_INTENTS = randomIntents(23);
 
 /** The Match both peers should agree on: plain stepMatch with the real Intents, Tick by Tick. */
 function offlineHashes(ticks: number): Map<number, string> {
-  let m = createMatch(tuning, MATCH);
+  let m = createMatch(tuning, { ...MATCH, metered: [0, 1] });
   const hashes = new Map<number, string>();
   for (let t = 1; t <= ticks; t++) {
     m = stepMatch(m, [HOST_INTENTS(t), GUEST_INTENTS(t)], tuning);
@@ -194,7 +194,7 @@ describe('Rollback session: Input Delay', () => {
   const TICKS = 600;
   /** The Match with each peer's Intents played `DELAY` Ticks after the Tick they were made on (idle before the first). */
   function delayedHashes(hostDelay: number, guestDelay: number): Map<number, string> {
-    let m = createMatch(tuning, MATCH);
+    let m = createMatch(tuning, { ...MATCH, metered: [0, 1] });
     const hashes = new Map<number, string>();
     for (let t = 1; t <= TICKS; t++) {
       m = stepMatch(m, [t > hostDelay ? HOST_INTENTS(t - hostDelay) : IDLE_INTENT, t > guestDelay ? GUEST_INTENTS(t - guestDelay) : IDLE_INTENT], tuning);
@@ -463,7 +463,7 @@ describe('Rollback session: a resync sends the host state as it truly was', () =
     pair.advance(TICK_MS);
     const resync = heard.find((m) => (m as { type?: string }).type === 'resync') as { tick: number; state: unknown } | undefined;
     expect(resync, 'the host answered').toBeDefined();
-    let truth = createMatch(tuning, MATCH);
+    let truth = createMatch(tuning, { ...MATCH, metered: [0, 1] });
     for (let t = 1; t <= resync!.tick; t++) truth = stepMatch(truth, [IDLE_INTENT, t <= 10 ? moving : IDLE_INTENT], tuning);
     expect(resync!.tick).toBe(10);
     expect(hashValue(resync!.state)).toBe(hashValue(truth));
@@ -675,7 +675,7 @@ describe('Rollback session: Sheathe and Draw', () => {
   const guestScript = (tick: number): Intent => ({ ...walker(tick), attack: false, block: false });
 
   function offline() {
-    let m = createMatch(tuning, MATCH);
+    let m = createMatch(tuning, { ...MATCH, metered: [0, 1] });
     const hashes = new Map<number, string>();
     const seen: string[] = [];
     for (let t = 1; t <= TICKS; t++) {

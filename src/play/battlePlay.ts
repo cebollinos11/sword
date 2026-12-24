@@ -104,7 +104,7 @@ export async function startBattlePlay(container: HTMLElement, tuning: TuningData
 
   const seedOf = options.seed ?? Number(location.hash.split(/[/?]/)[2]);
   const seed = Number.isInteger(seedOf) && seedOf >= 0 ? seedOf : 1;
-  let match: MatchState = createMatch(tuning, { format: 'Battle', bestOf: 1, seed, ...(options.map ? { arena: battleNameFor(options.map, seed) } : {}), teams: [0], weapons: [defaultWeaponName(tuning)] });
+  let match: MatchState = createMatch(tuning, { format: 'Battle', bestOf: 1, seed, ...(options.map ? { arena: battleNameFor(options.map, seed) } : {}), teams: [0], metered: [0], weapons: [defaultWeaponName(tuning)] });
   const controllers = poolControllers(tuning, [player]);
   const hf: Heightfield = battlefieldOf(tuning.battle, match.arena)!.heights;
   local.setYaw(match.duel.fighters[0]!.facing);

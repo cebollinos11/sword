@@ -26,6 +26,8 @@ export const STOCK_CLIPS = {
   'environment-hit': { count: 1, level: 1 },
   // A very dense recording: this level sits it with the shouts.
   'whirlwind-charge': { count: 1, level: 0.6 },
+  'door-open': { count: 2, level: 1 },
+  'door-close': { count: 4, level: 1 },
 } as const;
 
 export type StockClip = keyof typeof STOCK_CLIPS;
@@ -59,6 +61,9 @@ const play = (clip: StockClip, level: number, opts: Partial<Omit<StockPlay, 'cli
   wet: 0.2,
   ...opts,
 });
+
+/** Seconds a closing Door swings before its clip starts, so its knock lands as the leaves meet (`doorView.ts`'s 0.6 s). */
+const DOOR_FALLS = 0.25;
 
 /** What a Soldier's blow in the Crowd may sound like. */
 export const CROWD_BLOW_CLIPS: readonly StockClip[] = ['clang', 'armor', 'hit', 'hit'];
@@ -130,6 +135,9 @@ export function stockFor(cue: SoundCue): StockPlay | null {
     case 'CrowdBlow':
       // A Soldier's blow rings off steel or lands in a body, a little different every time.
       return play(pickOf(CROWD_BLOW_CLIPS), 0.7, { rate: 0.88 + Math.random() * 0.24, wet: 0.3 });
+    case 'Door':
+      // A cupboard's recordings, played slower and so lower: two tall leaves. Its latch and creak as it opens, its knock as it shuts.
+      return cue.opens ? play('door-open', 1, { rate: 0.85, wet: 0.35 }) : play('door-close', 1, { rate: 0.8, at: DOOR_FALLS, wet: 0.35 });
     default:
       return null;
   }

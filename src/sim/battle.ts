@@ -12,7 +12,7 @@ import { battleMapOf } from './destinations';
 import { inDuel } from './duel';
 import type { Intent } from './intent';
 import type { MatchEvent, MatchState } from './match';
-import type { SimEvent } from './events';
+import { killerOf, type SimEvent } from './events';
 import type { SimState } from './state';
 import { step } from './step';
 
@@ -34,17 +34,6 @@ const TRAVEL_EPSILON = 1e-4;
 
 /** Ticks a routed Team flees before the Battle ends (`battle.rout.seconds`, at least 1). */
 export const routTicks = (tuning: TuningData): number => Math.max(1, secondsToTicks(tuning.battle.rout.seconds));
-
-/** The Fighter whose blow this Tick last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, or the Chain Knockdown its blow started), or -1. */
-export function killerOf(events: readonly SimEvent[], fighter: number): number {
-  let by = -1;
-  for (const b of events) {
-    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded') && b.defender === fighter) by = b.attacker;
-    else if (b.type === 'ChainKnockdown' && b.fighter === fighter) by = b.source;
-    else if (b.type === 'DaggerHit' && b.defender === fighter) by = b.thrower;
-  }
-  return by;
-}
 
 /**
  * The Players' records with this Tick's kills counted: a Fighter that fell to a Hit, Kick, Throwing Dagger or Chain Knockdown (one the

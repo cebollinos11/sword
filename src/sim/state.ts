@@ -8,6 +8,7 @@ import type { StoredMods } from './mods';
 import type { RngState } from './rng';
 import type { BladeTransform, KickLeg } from './skeleton';
 import type { CrowdState } from './crowd';
+import type { DoorState } from './delver/doors';
 import type { Size } from '../tuning';
 import type { Vec3 } from './vec';
 import type { TraitorState } from './delverTraitors';
@@ -325,6 +326,16 @@ export interface LostWeapon {
   readonly tick: number;
 }
 
+/** A Player's Rage (`src/sim/rage.ts`): what it has earned toward its Weapon's Special. */
+export interface RageState {
+  /** From 0 to `rage.max`. */
+  readonly points: number;
+  /** Ticks since it last gained any, counted up to `rage.drainAfterSeconds`. */
+  readonly idle: number;
+  /** Present while its Player holds the Special button, so one press is denied once. */
+  readonly held?: true;
+}
+
 export interface FighterState {
   /** Position on the ground plane, centre of the Arena is the origin. */
   readonly position: Vec2;
@@ -438,6 +449,11 @@ export interface FighterState {
    * Poise is untouched or was broken, and on every Fighter without a `poise` Mod, so a state without armour hashes as it always did.
    */
   readonly poise?: PoiseSpent;
+  /**
+   * Its Rage (`src/sim/rage.ts`), present only on a Player's Fighter (`MatchConfig.metered`): its Special costs it. Absent on an AI's, whose Special
+   * is free, and removed when an AI takes a Player's over.
+   */
+  readonly rage?: RageState;
   /**
    * Present while a Hit or Block it took part in (as attacker or defender) holds it frozen (Hit-stop): the Ticks it still stays
    * frozen. A frozen Fighter is not stepped at all (no Action, movement, Gait or pose), so it holds the pose of the blow. Absent otherwise.
@@ -632,6 +648,8 @@ export interface SimDelver {
   readonly companion?: CompanionState;
   /** Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md): the Run's `unlocked`; absent while shut, and on every other Floor. */
   readonly unlocked?: true;
+  /** The Floor's Doors (docs/plans/doors.md): the Run's `doors`, the very same array; absent on a Floor with none. */
+  readonly doors?: readonly DoorState[];
 }
 
 /**

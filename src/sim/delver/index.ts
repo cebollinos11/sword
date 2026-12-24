@@ -9,3 +9,4 @@ export * from './world';
 export * from './warbands';
 export * from './troops';
 export * from './reveal';
+export * from './doors';

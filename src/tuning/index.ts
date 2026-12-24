@@ -14,6 +14,7 @@ import kickJson from '../../data/kick.json';
 import disarmJson from '../../data/disarm.json';
 import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
+import rageJson from '../../data/rage.json';
 import daggerJson from '../../data/dagger.json';
 import throwablesJson from '../../data/throwables.json';
 import blockJson from '../../data/block.json';
@@ -39,6 +40,8 @@ import { parseRelicEffects, parseRelics, type RelicEffects, type RelicTuning } f
 import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
+import { parseRage, type RageTuning } from './rage';
+export { type RageGains, type RageTuning } from './rage';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
@@ -72,7 +75,7 @@ export { parseKit, PIECE_IDS } from './kit';
 export type { BodyTarget, Ease, FootPlant, HandTarget, HipTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
 export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponShield, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
-export { attackDirection, isHeavyBlow, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
+export { attackDirection, isHeavyBlow, isHeavyHit, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, SPECIALS, type Special, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
 
 export interface FighterTuning {
   /** Starting HP of a Fighter. */
@@ -317,8 +320,6 @@ export interface WhirlwindTuning {
   readonly allySlideTicks: number;
   /** Seconds of Recovery after the last turn. */
   readonly recoverySeconds: number;
-  /** Weapons that cannot start a Whirlwind yet (each a Weapon of the roster). */
-  readonly unavailableWeapons: readonly string[];
 }
 
 /**
@@ -758,6 +759,11 @@ export interface AiDifficulty {
    */
   readonly kickBrace?: number;
   /**
+   * 0..1: the chance, rolled as it picks an Attack's Direction, that with a Weapon that knocks down only by a leg sweep
+   * (`heavyBlow.legSweep`, the Quarterstaff) it picks a Left or a Right; above 0, it swings those at the legs. 0 = it aims at the chest, any Direction as likely.
+   */
+  readonly legSweepRate?: number;
+  /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
    * when it does defend. Only a Quirk sets it (Dumb, 0); a difficulty never does.
@@ -766,7 +772,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -879,6 +885,7 @@ export interface TuningData {
   readonly disarm: DisarmTuning;
   readonly punch: PunchTuning;
   readonly whirlwind: WhirlwindTuning;
+  readonly rage: RageTuning;
   readonly dagger: DaggerTuning;
   /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
   readonly throwables: Readonly<Record<string, ThrowableTuning>>;
@@ -1140,14 +1147,10 @@ function parseKick(raw: unknown): KickTuning {
   };
 }
 
-function parseWhirlwind(raw: unknown, roster: readonly string[]): WhirlwindTuning {
+function parseWhirlwind(raw: unknown): WhirlwindTuning {
   const w = record(raw, 'whirlwind');
   const turns = positiveNumber(w, 'turns', 'whirlwind');
   if (!Number.isInteger(turns)) throw new TuningDataError(`whirlwind.turns must be a whole number, got ${turns}`);
-  const unavailable = array(w.unavailableWeapons, 'whirlwind.unavailableWeapons');
-  unavailable.forEach((name, i) => {
-    if (typeof name !== 'string' || !roster.includes(name)) throw new TuningDataError(`whirlwind.unavailableWeapons[${i}] must name a Weapon of the roster, got ${JSON.stringify(name)}`);
-  });
   // A phase that rounds to no Ticks would never run (armTicks, turnTicks and recoveryTicks are `secondsToTicks` of these).
   const seconds = (key: string): number => {
     const v = positiveNumber(w, key, 'whirlwind');
@@ -1169,17 +1172,16 @@ function parseWhirlwind(raw: unknown, roster: readonly string[]): WhirlwindTunin
     allySlide: nonNegativeNumber(w, 'allySlide', 'whirlwind'),
     allySlideTicks: wholeTicks(w, 'allySlideTicks', 'whirlwind'),
     recoverySeconds: seconds('recoverySeconds'),
-    unavailableWeapons: unavailable as string[],
   };
 }
 
 /**
- * Whether a Fighter wielding `weapon` can start a Whirlwind: it is not in `whirlwind.unavailableWeapons`, and both hold Motions
+ * Whether a Fighter wielding `weapon` can start a Whirlwind: it is the Weapon's Special (`special`), and both hold Motions
  * (WhirlwindHoldLeft and WhirlwindHoldRight), both high Spin Motions (WhirlwindSpinLeft and WhirlwindSpinRight) and both low Spin Motions
  * (WhirlwindLowLeft and WhirlwindLowRight) exist for it (its override, or the default).
  */
-export function canWhirlwind(tuning: Pick<TuningData, 'motions' | 'motionOverrides' | 'whirlwind'>, weapon: string): boolean {
-  if (tuning.whirlwind.unavailableWeapons.includes(weapon)) return false;
+export function canWhirlwind(tuning: Pick<TuningData, 'motions' | 'motionOverrides' | 'weapons'>, weapon: string): boolean {
+  if (tuning.weapons[weapon]?.special !== 'Whirlwind') return false;
   return ['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'].every((name) => weaponMotion(tuning, weapon, name) !== undefined);
 }
 
@@ -1636,7 +1638,8 @@ export function parseTuningData(raw: unknown): TuningData {
     disarm: parseDisarm(root.disarm),
     kick: parseKick(root.kick),
     punch: parsePunch(root.punch),
-    whirlwind: parseWhirlwind(root.whirlwind, Object.keys(weapons)),
+    whirlwind: parseWhirlwind(root.whirlwind),
+    rage: parseRage(root.rage),
     dagger: parseDagger(root.dagger),
     throwables,
     block: {
@@ -1747,6 +1750,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     kick: kickJson,
     punch: punchJson,
     whirlwind: whirlwindJson,
+    rage: rageJson,
     dagger: daggerJson,
     throwables: throwablesJson,
     block: blockJson,

@@ -21,10 +21,11 @@ import {
   type SimState,
   takeoverTroops,
 } from '../sim';
-import { startingTickets, type BattleTuning } from '../tuning';
+import { startingTickets, type BattleTuning, type TuningData } from '../tuning';
 import { Minimap } from '../render/minimap';
 import type { Ping } from '../net';
 import { disarmedLine, showLine } from './disarmedLine';
+import { RageBar } from './rageBar';
 import { statsText } from './statsText';
 import { TroopChoice, type TroopCard } from './troopChoice';
 import { objectiveLetter } from '../render/objectiveMarks';
@@ -232,10 +233,14 @@ export class BattleHud {
   troopImage: (troop: number) => string | undefined = () => undefined;
   private frames = 0;
   private statsAt = 0;
+  /** The local Player's Rage and Special, at the bottom centre. */
+  private readonly rage = new RageBar();
 
   constructor(
     container: HTMLElement,
     private readonly battle: BattleTuning,
+    /** The Tuning Data the Rage bar reads. */
+    private readonly tuning: Pick<TuningData, 'weapons' | 'rage'>,
   ) {
     this.root.className = 'hud battle-hud';
     const strip = document.createElement('div');
@@ -290,7 +295,7 @@ export class BattleHud {
     key.textContent = 'N: map';
     this.stats.className = 'hud-stats';
     this.troops.onPick = (troop) => this.onTroop(troop);
-    this.root.append(strip, me, this.map, key, this.stats, this.disarmed, this.troops.root, this.banner, this.results);
+    this.root.append(strip, me, this.rage.root, this.map, key, this.stats, this.disarmed, this.troops.root, this.banner, this.results);
     container.append(this.root);
   }
 
@@ -330,6 +335,7 @@ export class BattleHud {
     this.plan.textContent = crowd.rout ? '' : `Your army is ${armyPlan(crowd, this.sites.objectives, myTeam)}`;
     showLine(this.disarmed, disarmedLine(match, me));
     const f = duel.fighters[me];
+    this.rage.update(f, this.tuning);
     const record = playerRecord(duel, me);
     const status = playerStatus(duel, me);
     let hp = f && inDuel(f) ? f.hp : 0;

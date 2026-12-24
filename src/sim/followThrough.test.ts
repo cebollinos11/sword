@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, type TuningData } from '../tuning';
+import { loadTuningData, POSE_KEY_CHANNELS, type PoseKey, type TuningData } from '../tuning';
 import { motionTargets } from './motion';
 import { attack, attackTimings, DIRECTIONS, runDuel, wait, type ScriptRun } from './index';
 
 const tuning = loadTuningData();
+
+/**
+ * Whether a Pose Key sets (or links) the off hand and nothing else. A one-handed Attack's off hand swings on across `releaseEnd` on keys of
+ * its own, which are not the follow-through: that carries the blade and the body.
+ */
+const isOffHandKey = (k: PoseKey) => POSE_KEY_CHANNELS.every((c) => (k[c] !== undefined || k.idle?.includes(c) === true) === (c === 'leftHand'));
 
 /** The shipped Tuning Data with every Attack Motion's follow-through (the Pose Keys between `releaseEnd` and the last) taken out. */
 function withoutFollowThrough(t: TuningData): TuningData {
   const motions = { ...t.motions };
   for (const name of DIRECTIONS) {
     const m = motions[name]!;
-    const last = m.poseKeys[m.poseKeys.length - 1]!;
-    motions[name] = { ...m, poseKeys: m.poseKeys.filter((k) => k.time <= m.markers.releaseEnd! || k === last) };
+    const last = m.poseKeys.filter((k) => !isOffHandKey(k)).at(-1)!;
+    motions[name] = { ...m, poseKeys: m.poseKeys.filter((k) => k.time <= m.markers.releaseEnd! || k === last || isOffHandKey(k)) };
   }
   return { ...t, motions };
 }

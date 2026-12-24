@@ -1,4 +1,4 @@
-import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
+import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
 import { advanceBlockImpact, backflip, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
@@ -8,7 +8,7 @@ import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './air';
 import { resolveBodies } from './collision';
-import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls } from './ground';
+import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } from './ground';
 import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -23,6 +23,7 @@ import { createRng, nextFloat } from './rng';
 import type { Placement } from './skeleton';
 import type { Action, Airborne, Death, DeathBlow, FighterState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
+import { stepRage } from './rage';
 
 /** A lone Fighter at the Arena centre, facing +z. */
 export const CENTRE_PLACEMENT: Placement = { position: { x: 0, z: 0 }, facing: 0 };
@@ -593,9 +594,9 @@ function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
  * Order within a Tick: Actions and movement → Chambers pressed (pending) → Blade Sweeps (a pending Chamber lands where the blades meet) against Hit Zones
  * → damage → Disarms (an early Chamber's) → Lost Weapons taken up or back → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
  * its team still fighting. Once the Duel is over, Intents are ignored and no
- * more hits land (a Match, #14, starts the next Duel).
+ * more hits land (a Match, #14, starts the next Duel). `doors` are the Doors standing shut on a Delver Floor (docs/plans/doors.md): Walls for this Tick.
  */
-export function step(state: SimState, intents: readonly Intent[], tuning: TuningData): SimState {
+export function step(state: SimState, intents: readonly Intent[], tuning: TuningData, doors: readonly WallSegment[] = []): SimState {
   const events: SimEvent[] = [];
   const emit = (e: SimEvent) => void events.push(e);
   const fighting = state.duel.status === 'Fighting';
@@ -603,7 +604,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   // In a Delve a kill gives a Throwable back only every `delveKills` kills (`rewardKill`).
   const delve = state.delver !== undefined;
 
-  const arena = arenaOf(tuning, state.arena);
+  const arena = withDoors(arenaOf(tuning, state.arena), doors);
   let fighters: readonly FighterState[] = settleBodies(
     state.fighters,
     state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),
@@ -679,6 +680,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   fighters.forEach((f, i) => {
     if (f.death?.tick === tick) emit({ type: 'Death', fighter: i, cause: f.death.cause });
   });
+  // Last, once every blow and Death of the Tick is known: the Players' Rage.
+  if (fighting) fighters = stepRage(state.fighters, fighters, intents, events, tuning, emit);
   // A Battle's Duel never ends by its Fighters: the Battle ends by a Rout (`stepBattle`). A Floor's does (a wipe of Team 0).
   const duel = state.crowd && state.delver === undefined ? state.duel : updateDuel(state.duel, fighters, tick, emit, state.delver !== undefined);
 

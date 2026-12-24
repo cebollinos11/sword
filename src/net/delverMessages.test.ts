@@ -33,9 +33,12 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
   return JSON.parse(JSON.stringify({ state: m, ai: ais.map((a) => a?.save?.() ?? null) })) as { state: MatchState; ai: unknown[] };
 }
 
+/** Doors shut, opening into the Hall, and left open by the party. */
+const DOORS = [{ ticks: 0, way: 1 }, { ticks: -5, way: -1 }, { ticks: 120, way: 1, party: true }];
+
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 68', () => {
-    expect(PROTOCOL_VERSION).toBe(68);
+  it('is protocol 70', () => {
+    expect(PROTOCOL_VERSION).toBe(70);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -83,6 +86,7 @@ describe('Peer message validation: a Delver Run', () => {
       withRun({ phase: 'Descending', stairsTicks: 30 }, { phase: 'Descending' }),
       { ...withRun({ floor: 2 }, { floor: 2 }), arena: second, duel: { ...withRun({ floor: 2 }, { floor: 2 }).duel, arena: second } } as MatchState,
       withRun({ restUsed: [{ revived: true, healed: [0, 1] }, { revived: false, healed: [] }, { revived: false, healed: [1] }] }),
+      withRun({ doors: DOORS }, { doors: DOORS }), // docs/plans/doors.md
       withRun({ pickups }, { pickups }), // Stage 4: the Duel's mirror must carry the Run's pickups.
     ]) {
       const message = resync(m, ai);
@@ -118,6 +122,9 @@ describe('Peer message validation: a Delver Run', () => {
       { ...state, arena: floorArenaName(runSeed(RUN) + 1, 1) },
       duel({ arena: floorArenaName(runSeed(RUN), 2) }),
       // The progress itself.
+      // Its Doors: none, half a Tick, or not the Duel's.
+      ...[[], [0], [{ ticks: 0.5, way: 1 }], [{ ticks: 5, way: 0 }], [{ ticks: 5 }], [{ ticks: 5, way: 1, party: false }], [{ ticks: 0, way: 1, party: true }]].map((doors) => ({ ...progress({ doors }), duel: { ...state.duel, delver: { ...state.duel.delver, doors } } })),
+      progress({ doors: DOORS }),
       progress({ floor: 0 }),
       progress({ floor: run.floors + 1 }),
       progress({ floors: 0 }),

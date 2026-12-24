@@ -125,6 +125,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(heavy.addBinding(w.heavyBlow, 'knockdownSlideTicks', { min: 1, max: 60, step: 1, label: 'knockdown ticks' }));
     on(heavy.addBinding(w.heavyBlow, 'blockSlide', { min: 0, max: 2, step: 0.05, label: 'block slide (m)' }));
     on(heavy.addBinding(w.heavyBlow, 'blockSlideTicks', { min: 1, max: 60, step: 1, label: 'block ticks' }));
+    if (w.heavyBlow.legSweep !== undefined) on(heavy.addBinding(w.heavyBlow, 'legSweep', { label: 'side swings on legs only' }));
     const tempo = f.addFolder({ title: 'Tempo (× authored phase length)' });
     on(tempo.addBinding(w.tempo, 'windUp', { min: 0.25, max: 4, step: 0.05, label: 'wind-up ×' }));
     on(tempo.addBinding(w.tempo, 'release', { min: 0.25, max: 4, step: 0.05, label: 'release ×' }));

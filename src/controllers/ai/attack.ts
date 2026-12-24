@@ -10,7 +10,7 @@ import { ownTimings } from './sight';
 import { hazardBehind, safeMove } from './safety';
 import { allyBehind, allyInLine, narrowLine } from './team';
 import { ballBand, spinAim, spinOn } from './spin';
-import { unpinch } from './footwork';
+import { sweepsLegs, unpinch } from './footwork';
 import { SHIELD_KICK_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
 
 /** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
@@ -91,7 +91,7 @@ export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: n
 /**
  * The Direction to attack `target` in: around the Direction it guards (a shield guards them all: any), Overhead or Thrust against a Crouch or
  * a Fighter in the air (or `narrow`, with an ally beside its line), often a Thrust (the longest reach) from the edge of
- * its reach; a random one on a mistake.
+ * its reach; a random one on a mistake. With a Weapon that sweeps legs (`sweepsLegs`), at `legSweepRate` a Left or Right it does not guard.
  */
 export function chooseDirection(ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Direction {
   if (chance(ctx, ctx.skill.mistakeRate)) return randomAttack(ctx, self);
@@ -100,6 +100,10 @@ export function chooseDirection(ctx: AiContext, self: FighterState, target: Sigh
   if (narrow || target.crouch > 0.5 || target.airborne || target.action.kind === 'Knockdown') {
     const high = options.filter((d) => d === 'Overhead' || d === 'Thrust');
     if (high.length > 0) options = high;
+  }
+  if (sweepsLegs(ctx, self)) {
+    const sides = options.filter((d) => d === 'Left' || d === 'Right');
+    if (sides.length > 0 && chance(ctx, ctx.skill.legSweepRate)) return pick(ctx, sides);
   }
   if (options.includes('Thrust') && dist > swingReach(ctx, self) - 0.1 && random(ctx) < 0.6) return 'Thrust';
   return pick(ctx, options);

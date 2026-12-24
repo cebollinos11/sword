@@ -447,6 +447,7 @@ function parseSetup(raw: unknown): ReplaySetup {
         arena: c.arena === undefined ? 'circle' : v.string(c.arena, 'setup.config.arena'),
         ...(c.format === undefined ? {} : { format: v.oneOf(['Duels', 'Gauntlet'] as const, c.format, 'setup.config.format') }),
         ...(c.humans === undefined ? {} : { humans: int(c.humans, 'setup.config.humans', 0) }),
+        ...(c.metered === undefined ? {} : { metered: v.array(c.metered, 'setup.config.metered').map((p, i) => int(p, `setup.config.metered[${i}]`, 0)) }),
         ...(c.players === undefined
           ? {}
           : { players: v.array(c.players, 'setup.config.players').map((p, i) => int(p, `setup.config.players[${i}]`, 0)) }),

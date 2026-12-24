@@ -78,6 +78,19 @@ export interface WhirlwindArmedCue extends Placed {
   readonly fighter: number;
 }
 
+/** A Fighter's Rage came to pay for its Special (`charges` times over): a flame catching and a rising ring. Only its own Player hears it. */
+export interface RageReadyCue {
+  readonly sound: 'RageReady';
+  readonly fighter: number;
+  readonly charges: number;
+}
+
+/** A press for a Special the Fighter lacks the Rage for: a dull, dead knock. Only its own Player hears it (`onMatchTick`). */
+export interface RageDeniedCue {
+  readonly sound: 'RageDenied';
+  readonly fighter: number;
+}
+
 /** A Whirlwind's hold was let go and its Spin began: the Fighter's battle cry (one of the Crowd's war cries, at random). */
 export interface WhirlwindCryCue extends Placed, Voiced {
   readonly sound: 'WhirlwindCry';
@@ -412,12 +425,21 @@ export interface PrisonerFreedCue extends Placed, Voiced {
   readonly fighter: number;
 }
 
+/** A Door of a Delver Floor creaks open, or falls shut. */
+export interface DoorCue extends Placed {
+  readonly sound: 'Door';
+  readonly opens: boolean;
+}
+
 export type SoundCue =
+  | DoorCue
   | SwingCue
   | BlockCue
   | WhirlCue
   | WhirlwindChargeCue
   | WhirlwindArmedCue
+  | RageDeniedCue
+  | RageReadyCue
   | WhirlwindCryCue
   | WhirlwindTurnCue
   | HitCue
@@ -669,6 +691,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'WhirlwindArmed':
         cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
         break;
+      case 'RageReady':
+        cues.push({ sound: 'RageReady', fighter: e.fighter, charges: e.charges });
+        break;
+      case 'RageDenied':
+        cues.push({ sound: 'RageDenied', fighter: e.fighter });
+        break;
       case 'WhirlwindPhase':
         if (e.phase === 'Wind-up') cues.push({ sound: 'WhirlwindCharge', fighter: e.fighter, at: body(e.fighter) });
         else if (e.phase === 'Spin') cues.push({ sound: 'WhirlwindCry', fighter: e.fighter, at: body(e.fighter) });
@@ -762,7 +790,7 @@ function whirled(now: SimState, i: number, tuning: TuningData): number | undefin
 
 /**
  * The sounds of a Match's own events in one Match Tick: a Duel starting, the Match won, an item combined (where its Player stands), a Fighter healed
- * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), heard from where it stands in `fighters` (at the ears when it is not known).
+ * (`Rested`, or a Health Potion's `ItemUsed`) or revived (`Revived`), one taking up an item (`ItemTaken`), a Prisoner freed (`PrisonerFreed`), a Door opening or shutting (`DoorMoved`), heard from where it stands in `fighters` (at the ears when it is not known).
  */
 export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick<FighterState, 'position' | 'y'>[] = []): SoundCue[] {
   const cues: SoundCue[] = [];
@@ -773,6 +801,7 @@ export function matchCues(events: readonly MatchEvent[], fighters: readonly Pick
     else if (e.type === 'Rested' || (e.type === 'ItemUsed' && e.effect === 'healFull')) cues.push({ sound: 'Heal', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'Revived') cues.push({ sound: 'Revive', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
     else if (e.type === 'ItemTaken') cues.push({ sound: 'PickUp', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
+    else if (e.type === 'DoorMoved') cues.push({ sound: 'Door', opens: e.opens, at: e.at });
     else if (e.type === 'PrisonerFreed') cues.push({ sound: 'PrisonerFreed', fighter: e.fighter, ...whereStands(fighters[e.fighter]) });
   }
   return cues;

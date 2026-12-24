@@ -157,6 +157,8 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
   const players = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' && (!gauntlet || s.team === 0) ? [i] : []));
   // A Run's Team 1 Players are its traitors (docs/plans/delver.md, Stage 8a): each with its own Size, in Lineup order.
   const traitors = gauntlet ? lineup.filter((s) => s.team === 1 && s.pilot.kind === 'Player').map((s) => (s.size ? { size: s.size } : {})) : [];
+  // Every Player's Special costs Rage, a traitor's too (its Lineup index is its slot).
+  const metered = lineup.flatMap((s, i) => (s.pilot.kind === 'Player' ? [i] : []));
   // The Lineup alone says who carries what: any `throwables` in the options given is dropped.
   const { throwables: _given, ...rest } = options;
   return {
@@ -166,6 +168,7 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
     sizes: lineup.map((s, i) => troops[i]?.size ?? s.size),
     ...(gauntlet ? { humans: players.length, players } : {}),
     ...(traitors.length > 0 ? { traitors } : {}),
+    ...(metered.length > 0 ? { metered } : {}),
     ...(troops.some((t) => t) ? { troops: troops.map((t) => t && { body: t.body, maxHp: t.maxHp, mods: t.mods, ...(t.unarmed ? { unarmed: true as const } : {}) }) } : {}),
     ...(fighterMods.some((m) => m) ? { fighterMods } : {}),
     ...(throwables.some((t) => t !== null && t !== THROWING_DAGGERS) ? { throwables } : {}),

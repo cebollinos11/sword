@@ -42,6 +42,7 @@
       "z": 0
     }
   },
+  "special": "Whirlwind",
   "look": "hammer",
   "walkCarry": {
     "bob": 1,

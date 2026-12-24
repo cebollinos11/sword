@@ -53,9 +53,9 @@ describe('glowMapOf', () => {
   it('is read by a textured material only when given', () => {
     // No textures are loaded here (there is no page).
     vi.spyOn(THREE.TextureLoader.prototype, 'load').mockReturnValue(new THREE.Texture());
-    const shaderOf = (glow?: ReturnType<typeof glowUniforms>) => {
+    const shaderOf = (glow?: ReturnType<typeof glowUniforms>, local = false) => {
       const material = new THREE.MeshLambertMaterial();
-      applyTriplanar(material, 'dungeon', glow);
+      applyTriplanar(material, 'dungeon', glow, local);
       const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
       material.onBeforeCompile(shader as never, undefined as never);
       return { ...shader, key: material.customProgramCacheKey() };
@@ -65,5 +65,11 @@ describe('glowMapOf', () => {
     expect(lit.fragmentShader).toContain('totalEmissiveRadiance += diffuseColor.rgb * glow.rgb');
     expect(shaderOf().fragmentShader).not.toContain('glowMap');
     expect(shaderOf().key).not.toBe(lit.key);
+    // A moving thing's (a Door's leaf): its texture is read in its own space, the glow still where it stands in the world.
+    const moving = shaderOf(glowUniforms(glowMapOf({ halls: [hall(0)], passages: [] }, [flame])), true);
+    expect(moving.fragmentShader).toContain('vec3 pw = vTpAt * tpWallScale');
+    expect(moving.fragmentShader).toContain('textureLod(glowMap, (vTpPos.xz');
+    expect(lit.fragmentShader).not.toContain('vTpAt');
+    expect(moving.key).not.toBe(lit.key);
   });
 });

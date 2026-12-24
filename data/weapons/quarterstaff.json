@@ -22,7 +22,8 @@
     "knockdownSlide": 0.9,
     "knockdownSlideTicks": 24,
     "blockSlide": 0.3,
-    "blockSlideTicks": 6
+    "blockSlideTicks": 6,
+    "legSweep": true
   },
   "tempo": {
     "windUp": 1,
@@ -42,6 +43,7 @@
       "z": 0
     }
   },
+  "special": "Whirlwind",
   "look": "staff",
   "walkCarry": {
     "bob": 1,

@@ -66,6 +66,34 @@ const CSS = `
 .hud-poise-fill { display: block; height: 100%; width: 0%; background: #a8c8ec; }
 .hud-poise.broken .hud-poise-pip { animation: hud-poise-broken 0.45s steps(3, end); }
 @keyframes hud-poise-broken { 0% { background: #ff5a4a; transform: scale(1.6); } 100% { background: #a8c8ec; transform: scale(1); } }
+/* Rage (docs/plans/rage.md): at the bottom centre, the Special and its key over the bar. --rage (0 to 1) heats it: the fill brightens from a dull red, gold once the Special is ready, white-hot when full. */
+.hud-rage { --rage: 0; --w: min(17rem, 48vw); position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); width: var(--w); margin-left: calc(var(--w) / -2); pointer-events: none; }
+.hud-rage[hidden], .hud-cinematic .hud-rage { display: none; }
+.hud-rage-fire { position: absolute; left: 0; bottom: 0.9rem; width: 100%; height: 3.2rem; image-rendering: pixelated; }
+.hud-rage-special { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.45rem; margin-bottom: calc(var(--px) * 4); font-size: 1.17rem; line-height: 1.2; font-weight: 700; color: #a79fb3;
+  text-shadow: var(--px) var(--px) 0 #000, calc(var(--px) * -1) 0 0 #000, var(--px) 0 0 #000, 0 calc(var(--px) * -1) 0 #000, 0 var(--px) 0 #000; }
+.hud-rage-special kbd { padding: 0 0.4rem; font: inherit; text-shadow: none; color: #a79fb3; background: #0d0a14; box-shadow: 0 0 0 var(--px) currentColor, 0 calc(var(--px) * 3) 0 var(--px) #000; }
+.hud-rage-special kbd.held { transform: translateY(calc(var(--px) * 2)); box-shadow: 0 0 0 var(--px) currentColor, 0 var(--px) 0 var(--px) #000; }
+.hud-rage-times { color: #fff6d6; }
+.hud-rage-times:empty { display: none; }
+.hud-rage-track { position: relative; height: 0.9rem; background: #0d0a14; box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #f3e6c8; }
+.hud-rage-fill { position: absolute; inset: 0 auto 0 0; width: 0%; background: linear-gradient(#ffffff59 0 25%, transparent 25% 75%, #00000059 75%) #c8362c; filter: brightness(calc(0.6 + 1.1 * var(--rage))); }
+.hud-rage-change, .hud-rage-missing { position: absolute; top: 0; bottom: 0; opacity: 0; }
+.hud-rage-missing { background: repeating-linear-gradient(135deg, #ff4a3a 0 calc(var(--px) * 3), #5a0f12 calc(var(--px) * 3) calc(var(--px) * 6)); }
+.hud-rage-notch { position: absolute; top: calc(var(--px) * -2); bottom: calc(var(--px) * -2); width: calc(var(--px) * 2); margin-left: calc(var(--px) * -1); background: #f3e6c8; box-shadow: 0 0 0 var(--px) #000; }
+.hud-rage-burst { position: absolute; inset: 0; opacity: 0; box-shadow: 0 0 0 calc(var(--px) * 2) #ffd56a, 0 0 1rem #ffb52e; }
+.hud-rage.ready .hud-rage-special, .hud-rage.ready kbd { color: #ffd56a; }
+.hud-rage.ready kbd:not(.held) { animation: hud-rage-key 0.9s steps(2, end) infinite; }
+.hud-rage.ready .hud-rage-fill { background-color: #ffa31f; filter: none; }
+.hud-rage.ready .hud-rage-track { box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #ffd56a, 0 0 calc(1.1rem * var(--rage)) calc(var(--px) * 2) #ff8a1f; }
+.hud-rage.full .hud-rage-fill { background-color: #ffe08a; animation: hud-rage-full 0.5s steps(3, end) infinite alternate; }
+.hud-rage.full .hud-rage-special, .hud-rage.full kbd { color: #fff6d6; }
+.hud-rage.denied .hud-rage-special, .hud-rage.denied kbd { color: #ff6a58; }
+@keyframes hud-rage-key { 50% { transform: translateY(calc(var(--px) * -2)); } }
+@keyframes hud-rage-full { to { filter: brightness(1.25); } }
+@media (prefers-reduced-motion: reduce) { .hud-rage kbd, .hud-rage-fill { animation: none !important; } }
+/* On a touch screen it stands over the menu buttons, and there is no key. */
+@media (pointer: coarse) { .hud-rage { bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 3rem); } .hud-rage-special kbd { display: none; } }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
 .hud-hint { margin-top: 0.2rem; font-size: 1.1rem; color: var(--gold-2, #ffd56a); }
 .hud-hint[hidden] { display: none; }

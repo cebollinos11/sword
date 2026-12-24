@@ -231,7 +231,7 @@ describe('Whirlwind availability', () => {
   });
 
   it('cannot start with the Flail, and every other Weapon can', () => {
-    expect(tuning.whirlwind.unavailableWeapons).toEqual(['Flail']);
+    expect(tuning.weapons.Flail!.special).toBeUndefined();
     expect(canWhirlwind(tuning, 'Flail')).toBe(false);
     const s = ticks(fresh('Flail'), 5, G);
     expect(me(s).action.kind).toBe('Idle');

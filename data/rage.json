@@ -1,0 +1,14 @@
+{
+  "max": 100,
+  "costs": { "Whirlwind": 50 },
+  "gains": {
+    "kill": 4,
+    "chamber": 2,
+    "hit": 1,
+    "block": 1,
+    "light": 0.5,
+    "damageTaken": 0.2
+  },
+  "drainAfterSeconds": 8,
+  "drainSeconds": 30
+}

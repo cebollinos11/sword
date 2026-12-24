@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { CELL_KEY, gradeOneItem, companionSlot, IDLE_INTENT, inDuel, runSeed, secondsToTicks, type FighterState, type MatchEvent, type MatchState } from '../sim';
-import { killerOf } from '../sim/battle';
+import { killerOf } from '../sim/events';
 import { delverFloor, floorOf, onlyPrisoner, prisonerWarband } from '../sim/delver';
 import { controllerIntents } from './controller';
 import { createDelverPilot } from './delverPilot';

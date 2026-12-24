@@ -16,6 +16,7 @@ import { itemIcon, upgradeIcon, weaponIcon } from './icons';
 import { BELT_KEY_LABELS, itemLabel, pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { disarmedLine, showLine } from './disarmedLine';
+import { RageBar } from './rageBar';
 import { statsText } from './statsText';
 import { ensurePlayStyles } from './styles';
 
@@ -407,6 +408,8 @@ export class Hud {
   private poiseFill: HTMLElement | null = null;
   /** The Duel Tick of the last break flashed, so a frame that steps no Tick does not flash it again. */
   private poiseFlashTick = -1;
+  /** The local Player's Rage and Special, at the bottom centre. */
+  private readonly rage = new RageBar();
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
   /** The Tuning Data the Match is played with (`HudView.tuning`), for the labels; null: the HUD's own. */
@@ -481,7 +484,7 @@ export class Hud {
     this.belt.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.stats, this.devLine, this.disarmed, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.rage.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
@@ -657,6 +660,7 @@ export class Hud {
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
     this.crosshair.classList.toggle('aiming', mine?.action.kind === 'Throw' && mine.action.phase === 'Wind-up');
     this.updatePoise(match, me);
+    this.rage.update(mine, this.matchTuning ?? this.tuning);
     const tuning = this.matchTuning ?? this.tuning;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);

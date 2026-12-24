@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { createMatch, hashValue, IDLE_INTENT, stepMatch, TICK_RATE, type Intent } from '../sim';
+import { createMatch, hashValue, IDLE_INTENT, stepMatch, TICK_RATE, type Intent, takeOverFighter } from '../sim';
 import { createAiController, lineupAis, lineupMatch, type Controller, type Lineup } from '../controllers';
 import { createMemoryTransportPair, type MemoryTransportOptions, type MemoryTransportPair } from './memoryTransport';
 import { CHECKSUM_INTERVAL, createRollbackSession, TAKEOVER_DIFFICULTY, type RollbackSession, type SessionEvent } from './session';
@@ -90,6 +90,10 @@ function offlineHashes(lineup: Lineup, ticks: number, takeovers: Record<number, 
   const ais = lineupAis(tuning, lineup);
   const hashes = new Map<number, string>();
   for (let t = 1; t <= ticks; t++) {
+    // An AI Takeover takes the Fighter's Rage before the Tick's Intents, as in a session.
+    lineup.forEach((s, i) => {
+      if (s.pilot.kind === 'Player' && t === takeovers[s.pilot.player]) m = takeOverFighter(m, i);
+    });
     const intents = lineup.map((s, i) => {
       if (s.pilot.kind === 'AI') return (ais[i] as Controller).intent(m.duel, i);
       const p = s.pilot.player;

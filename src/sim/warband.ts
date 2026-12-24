@@ -2,7 +2,8 @@
  * Warbands (docs/plans/delver.md, Stage 3): the Squads of a Delver Run's Floor, which guard a post or patrol a loop, chase a party Fighter they
  * see and return home. This file holds their state and modes; they are deployed by `deployWarbands` (`sim/delver/warbands.ts`).
  */
-import type { BattleTuning, DelverTuning } from '../tuning';
+import type { BattleTuning, DelverTuning, WallSegment } from '../tuning';
+import { doorBetween } from './delver/doors';
 import type { DelverHoldTuning } from '../tuning/delver';
 import { groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
@@ -201,10 +202,10 @@ const TIE = 1e-9;
 
 /**
  * The Warband brain a Floor's Crowd steps its Squads with (docs/plans/delver.md, Stage 3): `stepWarbands` bound to the Floor's `homes`
- * (derived from its plan, never state) and the Tuning Data's `delver` rules.
+ * (derived from its plan, never state) and the Tuning Data's `delver` rules, with the Doors standing shut (`doors`), which no Soldier sees through.
  */
-export function warbandBrain(homes: WarbandHomes, rules: DelverTuning): SquadBrain {
-  return (crowd, tick, battle, map, fighters) => stepWarbands(crowd, tick, battle, map, fighters, homes, rules);
+export function warbandBrain(homes: WarbandHomes, rules: DelverTuning, doors: readonly WallSegment[] = []): SquadBrain {
+  return (crowd, tick, battle, map, fighters) => stepWarbands(crowd, tick, battle, map, fighters, homes, rules, doors);
 }
 
 /**
@@ -229,7 +230,7 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning): SquadBra
  * place descends it. While a Warband's Soldiers lag, its lead is the field to its anchor (its point, on its Walk Surface), so a Soldier cut off
  * from the rest (dropped off a Deck, left on another level) walks back to it and the Warband regroups; else its home's, its loop point's or its quarry's.
  */
-export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuning, map: BattleMap, fighters: readonly CrowdFighter[], homes: WarbandHomes, rules: DelverTuning): SquadStep & { readonly warbands: WarbandState } {
+export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuning, map: BattleMap, fighters: readonly CrowdFighter[], homes: WarbandHomes, rules: DelverTuning, doors: readonly WallSegment[] = []): SquadStep & { readonly warbands: WarbandState } {
   const old = crowd.squads;
   const w = crowd.warbands!;
   const p = battle.squad;
@@ -276,7 +277,7 @@ export function stepWarbands(crowd: CrowdState, tick: number, battle: BattleTuni
   /** The home field and Walk Surface at (px, pz) on the floor at height py (a home's own `y`). */
   const fieldAt = (px: number, pz: number, py: number) => ({ dest: walkField(battle, map, px, pz, py), on: groundOf(battle, field, px, pz, py) });
 
-  const step: WarbandStep = { crowd, tick, battle, map, fighters, homes, rules, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace };
+  const step: WarbandStep = { crowd, tick, battle, map, fighters, homes, rules, doors, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace };
 
   // The sense discs, every Tick: an unaware Warband spots a party Fighter that has stayed within `sense` of its Soldiers for `senseSeconds`.
   senseDiscs(step);
@@ -359,6 +360,8 @@ interface WarbandStep {
   readonly fighters: readonly CrowdFighter[];
   readonly homes: WarbandHomes;
   readonly rules: DelverTuning;
+  /** The Doors standing shut (docs/plans/doors.md). */
+  readonly doors: readonly WallSegment[];
   readonly x: number[];
   readonly z: number[];
   readonly surface: number[];
@@ -442,7 +445,7 @@ function takeStand(step: Pick<WarbandStep, 'crowd' | 'homes' | 'rules' | 'tick' 
  * nearest any of its Soldiers then (`spot`). With none within, and once it is aware, `near` is -1. Its view cones are its brain's, on its Ticks.
  */
 function senseDiscs(step: WarbandStep): void {
-  const { crowd, tick, battle, map, rules, party, living, mode, near } = step;
+  const { crowd, tick, battle, map, rules, doors, party, living, mode, near } = step;
   const m = crowd.squads.team.length;
   const dwell = secondsToTicks(rules.senseSeconds);
   const r2 = rules.sense * rules.sense;
@@ -462,7 +465,7 @@ function senseDiscs(step: WarbandStep): void {
         if (d2 > r2 || (best[q]! >= 0 && d2 >= bestD[q]!)) return;
         const fy = f.y ?? NaN;
         if (at.sy === at.sy && fy === fy && Math.abs(at.sy - fy) > battle.levels.promote) return;
-        if (!inSight(map.fields, at.sx, at.sz, f.x, f.z, 0, at.sy, fy)) return;
+        if (!inSight(map.fields, at.sx, at.sz, f.x, f.z, 0, at.sy, fy) || doorBetween(doors, at.sx, at.sz, at.sy, f.x, f.z, fy)) return;
         best[q] = e;
         bestD[q] = d2;
       });
@@ -484,7 +487,7 @@ function senseDiscs(step: WarbandStep): void {
  * fights (LEASHED) for `leashSeconds` whoever is within `hold.leash` of it, back on its ground (BACK) while no one is. Its time up, the chase is an ordinary one.
  */
 function keepGround(step: WarbandStep, q: number, ground: DelverHoldTuning, ax: number, az: number, ay: number): void {
-  const { tick, battle, map, rules, leg, chased, seen, near, party, homeOf, fieldAt } = step;
+  const { tick, battle, map, rules, doors, leg, chased, seen, near, party, homeOf, fieldAt } = step;
   const { field, fields } = map;
   const lv = battle.levels;
   if (tick >= near[q]!) {
@@ -498,7 +501,7 @@ function keepGround(step: WarbandStep, q: number, ground: DelverHoldTuning, ax: 
   party.forEach(({ f }, e) => {
     const fy = f.y ?? home.y;
     let d = walkDistance(to.dest, f.x, f.z, groundOf(battle, field, f.x, f.z, fy));
-    if (Math.hypot(f.x - ax, f.z - az) <= rules.closeIn && Math.abs(fy - ay) < lv.height && inSight(fields, ax, az, f.x, f.z, 0, ay, fy)) d = 0;
+    if (Math.hypot(f.x - ax, f.z - az) <= rules.closeIn && Math.abs(fy - ay) < lv.height && inSight(fields, ax, az, f.x, f.z, 0, ay, fy) && !doorBetween(doors, ax, az, ay, f.x, f.z, fy)) d = 0;
     if (d < bestD) [best, bestD] = [e, d];
   });
   if (leg[q] === STAND) {
@@ -511,7 +514,7 @@ function keepGround(step: WarbandStep, q: number, ground: DelverHoldTuning, ax: 
 
 /** Warband q, due this Tick, thinks (`stepWarbands`' rules): from `members`, its Soldiers by index, it counts the living, regroups, looks out and moves on by its mode. */
 function thinkWarband(step: WarbandStep, q: number, members: readonly number[]): void {
-  const { crowd, tick, battle, map, homes, rules, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace } = step;
+  const { crowd, tick, battle, map, homes, rules, doors, x, z, surface, aim, speed, shape, living, fall, mode, leg, chased, seen, near, party, partyOf, homeOf, guardGoal, fieldAt, editPlace } = step;
   const eye = soldierEye(step);
   const old = crowd.squads;
   const w = crowd.warbands!;
@@ -583,7 +586,7 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
         if (!at) continue;
         const { sx, sz, sy, facing } = at;
         if (!inView(looks, sx, sz, facing, f.x, f.z, cone) || (sy === sy && fy === fy && Math.abs(sy - fy) > (high ? hold.down : lv.promote))) continue;
-        if (inSight(fields, sx, sz, f.x, f.z, 0, sy, high ? Math.max(sy, fy) : fy)) {
+        if (inSight(fields, sx, sz, f.x, f.z, 0, sy, high ? Math.max(sy, fy) : fy) && !doorBetween(doors, sx, sz, sy, f.x, f.z, fy)) {
           out.push(e);
           break;
         }

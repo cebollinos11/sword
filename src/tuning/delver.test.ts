@@ -58,6 +58,19 @@ const withFloor = (patch: Record<string, unknown>): Raw => {
 };
 
 describe('Delver Tuning Data (data/delver.json)', () => {
+  it('checks `doors`: absent, a Floor has none', () => {
+    const { doors } = bundled.delver;
+    expect(doors).toBeDefined();
+    const { doors: _doors, ...none } = raw();
+    expect('doors' in parse(none)).toBe(false);
+    for (const [bad, at] of [
+      [{ ...doors, near: 0.5 }, /doors\.near/],
+      [{ ...doors, fight: 1 }, /doors\.fight/],
+      [{ ...doors, openSeconds: 0 }, /doors.*openSeconds/],
+      [{ ...doors, percent: { ...doors!.percent, rest: 101 } }, /percent\.rest/],
+    ] as const) expect(() => parse(withKey({ doors: bad }))).toThrow(at);
+  });
+
   it('the bundled delver parses to the file values', () => {
     const { warbands, troops, prefabsPerFloor, rarityMix: _rarityMix, skillTints, ...keys } = bundled.delver;
     type Row = [string, number] | [string, number, string];
@@ -193,6 +206,7 @@ describe('Delver Tuning Data (data/delver.json)', () => {
       closeIn: 4,
       arrive: 3,
       wander: { radius: 8, seconds: 9, pace: 0.5, stay: 0.3 },
+      doors: { percent: { boss: 100, prize: 100, rest: 100, plain: 70 }, openSeconds: 0.3, holdSeconds: 3, near: 2.5, fight: 6 },
       elitePosts: 1,
       postFill: 75,
       patrolFill: 100,

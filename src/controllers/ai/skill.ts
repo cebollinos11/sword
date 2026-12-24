@@ -111,6 +111,7 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     cartwheelSolo: 0,
     keepInView: 0,
     kickBrace: 0,
+    legSweepRate: 0,
     defendRate: 1,
     ...d,
   };

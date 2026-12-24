@@ -20,6 +20,8 @@ import type { ArenaGeometry, LevelsTuning } from '../tuning';
 const SUB = 0.25;
 /** Heights this close (m) are equal: a shared edge's two sides, summed in another order. */
 const EPS = 1e-9;
+/** How far (m) back along its line a walk looks for a Wall as it leaves a surface (`trace`): more than a surface's edge tolerance. */
+const BACK = 1e-6;
 
 /** Segments a–b and c–d cross (or touch), seen from above (as the navmesh's walk Links test them). */
 function segmentsCross(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): boolean {
@@ -106,7 +108,8 @@ function stepOff(arena: ArenaGeometry, lv: LevelsTuning, y: number, px: number, 
 /**
  * The Walk Surface a Soldier standing on `s` at (x0, z0) ends on walking straight to (x1, z1), stepping across surfaces as the walk rule
  * says (with `drops`, dropping off open ledges too), or -1 when anything on the way stops it. A walk that ends on its own surface stays on it
- * (a Walk Surface is convex, so the whole line lies on it).
+ * (a Walk Surface is convex, so the whole line lies on it). A step may end on the edge the surface shares with a Wall, a rounding error past
+ * both: the sliver just behind it is tested too, else the walk would slip through the Wall.
  */
 export function trace(arena: ArenaGeometry, lv: LevelsTuning, s: number, x0: number, z0: number, x1: number, z1: number, drops: boolean): number {
   if (onSurface(arena, s, x1, z1)) return s;
@@ -119,6 +122,8 @@ export function trace(arena: ArenaGeometry, lv: LevelsTuning, s: number, x0: num
     const qx = k === n ? x1 : x0 + ((x1 - x0) * k) / n;
     const qz = k === n ? z1 : z0 + ((z1 - z0) * k) / n;
     if (!onSurface(arena, cur, qx, qz)) {
+      const back = BACK / Math.hypot(x1 - x0, z1 - z0);
+      if (k > 1 && walled(arena, lv, px - (x1 - x0) * back, pz - (z1 - z0) * back, px, pz, y)) return -1;
       cur = stepOff(arena, lv, y, px, pz, qx, qz, drops);
       if (cur < 0) return -1;
     }

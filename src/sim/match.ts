@@ -25,7 +25,7 @@
 import { defaultWeaponName, isStandardSize, storedSize, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Size, type TuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import type { Intent } from './intent';
-import type { SimState } from './state';
+import type { FighterState, SimState } from './state';
 import { arenaOf } from './arena';
 import { isArenaName, nextArenaName } from './arenaGen/named';
 import { runPlayers, stairsTicksNeeded } from './party';
@@ -36,6 +36,7 @@ import { RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import { createRng } from './rng';
 import type { Placement } from './skeleton';
 import { disarmed } from './pose';
+import { NO_RAGE, unmetered, withRage } from './rage';
 import { createInitialState, step, teamPlacements } from './step';
 import { stepBattle, type BattleEndEvent, type RoutEvent } from './battle';
 import { battleArenaName, battlefieldOf, battleMapName } from './battlefield';
@@ -99,6 +100,11 @@ export interface MatchConfig {
    * Absent in Duels.
    */
   readonly players?: readonly number[];
+  /**
+   * The Fighters whose Specials cost Rage (docs/plans/rage.md), by index, ascending: every human Player's, a Run's traitors' slots among them
+   * (`lineupMatch` fills it). Absent when none is, so every Special is free. An AI Takeover never changes it: it takes the Fighter's `rage`.
+   */
+  readonly metered?: readonly number[];
   /**
    * Dev mode only (`devDelverStart`, solo): a Delver Run starts on this Floor (1 to `floors`) instead of Floor 1, as the Run's start Floor. Absent otherwise.
    * Refused outside a Gauntlet, and online.
@@ -328,6 +334,13 @@ export interface KeyUsedEvent {
   readonly at: PickupAt;
 }
 
+/** A Door of a Delver Run's Floor starts to open, or shuts (docs/plans/doors.md), at `at`, the middle of its doorway. */
+export interface DoorMovedEvent {
+  readonly type: 'DoorMoved';
+  readonly opens: boolean;
+  readonly at: PickupAt;
+}
+
 /** Match-level events of one Match Tick. Duel events stay on `duel.events`. */
 export type MatchEvent =
   | DuelStartEvent
@@ -348,6 +361,7 @@ export type MatchEvent =
   | PrisonerFreedEvent
   | PrisonerKeptEvent
   | KeyUsedEvent
+  | DoorMovedEvent
   | RoutEvent
   | BattleEndEvent;
 
@@ -356,11 +370,15 @@ export type MatchEvent =
  * Tick, before that Tick's Intents). From now on the Fighter is an AI ally of the Run (`RunState.away`, mirrored on `SimDelver.away`): it
  * counts at no Stairs, takes no pickup, no fire and no Reveal, and keeps its inventory and Mods. `config.humans` stays (and Warband sizes, from
  * the party's size, are fixed for the Run). A traitor who leaves is marked so, and a Soldier it holds becomes an ordinary promoted enemy (`traitorLeaves`). Idempotent;
- * not a Run, or not one of the Run's Players (`config.players`) or traitors: unchanged (the session calls this inside its Rollback loops, where a throw would leave it half-simulated).
+ * its Special is free from now on (`unmetered`), in every Format; else, not a Run, or not one of the Run's Players (`config.players`) or traitors: unchanged (the session calls this inside its Rollback loops, where a throw would leave it half-simulated).
  * In a Battle (docs/plans/big-battle.md, Stage 6) the Player's record is marked away (`BattlePlayer.away`): its Fighter, an AI's from now on, is an ally of
  * its Team with no Bubble, and it takes over no Soldier when it falls. Pure.
  */
-export function takeOverFighter(match: MatchState, fighter: number): MatchState {
+export function takeOverFighter(taken: MatchState, fighter: number): MatchState {
+  // An AI's Special is free, in every Format: the Fighter's meter goes (docs/plans/rage.md).
+  const match = taken.duel.fighters[fighter]?.rage
+    ? { ...taken, duel: { ...taken.duel, fighters: taken.duel.fighters.map((f, i) => (i === fighter ? unmetered(f) : f)) } }
+    : taken;
   const crowd = match.duel.crowd;
   // A Floor's Crowd has no Player records (`players` is empty): a Delver Run falls through to its own branch below.
   if (crowd && !match.delver) {
@@ -470,12 +488,13 @@ function startPlacements(tuning: TuningData, config: MatchConfig, arena: string)
  * and Mods, as a promoted Soldier does on a Floor (`promotedFighter`: its Throwing Daggers are not moved by them). A Fighter with a Throwable
  * of its own (`config.throwables`) carries a full count of it.
  */
-function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, seed: number): SimState {
+function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, seed: number, before: readonly FighterState[] | null = null): SimState {
   const placed = createInitialState(tuning, seed, startPlacements(tuning, config, arena), config.weapons, config.teams, arena, config.sizes);
   const { troops, fighterMods, throwables } = config;
+  const metered = (d: SimState): SimState => (config.metered ? { ...d, fighters: withRage(d.fighters, config.metered, before) } : d);
   const duel = throwables ? { ...placed, fighters: placed.fighters.map((f, i) => (throwables[i] ? withThrowable(f, throwables[i], tuning) : f)) } : placed;
-  if (!troops && !fighterMods) return duel;
-  return {
+  if (!troops && !fighterMods) return metered(duel);
+  return metered({
     ...duel,
     fighters: duel.fighters.map((f, i) => {
       const t = troops?.[i];
@@ -490,11 +509,13 @@ function initialDuel(tuning: TuningData, config: MatchConfig, arena: string, see
       const modded = setMods(f, mods, f.maxHp ?? tuning.fighter.maxHp);
       return { ...modded, hp: modded.maxHp! };
     }),
-  };
+  });
 }
 
-function freshDuel(tuning: TuningData, config: MatchConfig, arena: string, rng: SimState['rng']): SimState {
-  return { ...initialDuel(tuning, config, arena, 0), rng };
+/** The next Duel, its generator carried on from `last`; the Players keep their Rage unless `rematch`, which empties it (one an AI took over stays unmetered). */
+function freshDuel(tuning: TuningData, config: MatchConfig, arena: string, last: SimState, rematch = false): SimState {
+  const before = rematch ? last.fighters.map((f) => (f.rage ? { ...f, rage: NO_RAGE } : f)) : last.fighters;
+  return { ...initialDuel(tuning, config, arena, 0, before), rng: last.rng };
 }
 
 /** A Run's first Arena name, checked: it is never built (its seed is the Run seed). */
@@ -566,6 +587,13 @@ function throwablesOf(tuning: TuningData, count: number, given: readonly (string
   return { throwables: Array.from({ length: count }, (_, i) => { const t = own(given[i]); return t && (throwableTuning(tuning, t), t); }) };
 }
 
+/** `{ metered }` for the Fighters whose Specials cost Rage, or nothing when none is (so a Match without a Player has the config it always had). */
+function meteredOf(given: readonly number[] | undefined): { metered?: number[] } {
+  if (!given?.length) return {};
+  if (given.some((i, k) => !Number.isInteger(i) || i < 0 || (k > 0 && i <= given[k - 1]!))) throw new RangeError(`metered must be Fighter indices, ascending, got [${given.join(', ')}]`);
+  return { metered: [...given] };
+}
+
 /** A Match at Tick 0: Duel 1 (or a Run's first Floor) about to be fought, score 0–0. Throws on an unknown Weapon name or an invalid lineup. */
 export function createMatch(tuning: TuningData, options: MatchOptions): MatchState {
   const format = options.format ?? 'Duels';
@@ -596,6 +624,7 @@ export function createMatch(tuning: TuningData, options: MatchOptions): MatchSta
     ...(options.traitors?.length ? { traitors: options.traitors.map((t) => (storedSize(t.size) ? { size: storedSize(t.size)! } : {})) } : {}),
     ...troopsOf(teams.length, options.troops),
     ...throwablesOf(tuning, teams.length, options.throwables),
+    ...meteredOf(options.metered),
   };
   if (config.troops && gauntlet) throw new RangeError('Only Duels field a Delver Troop');
   if (config.throwables && gauntlet) throw new RangeError("Only Duels pick a Fighter's Throwable (a Run's are its Inventory's)");
@@ -685,6 +714,7 @@ function createBattle(tuning: TuningData, options: MatchOptions): MatchState {
     rematchTicks: null,
     arena,
     humans: options.humans ?? teams.length,
+    ...meteredOf(options.metered),
   };
   const { poolSize } = tuning.battle.bubble;
   if (teams.length > poolSize) throw new RangeError(`A Battle's Fighter Pool holds ${poolSize} Fighters, got ${teams.length} Players`);
@@ -729,7 +759,7 @@ export function stepMatch(match: MatchState, intents: readonly Intent[], tuning:
       tick,
       duelNumber: 1,
       score: [0, 0],
-      duel: freshDuel(tuning, match.config, arena, match.duel.rng),
+      duel: freshDuel(tuning, match.config, arena, match.duel, true),
       nextDuelTick: null,
       status: { status: 'InProgress' },
       events,
@@ -739,7 +769,7 @@ export function stepMatch(match: MatchState, intents: readonly Intent[], tuning:
   if (match.nextDuelTick !== null && tick >= match.nextDuelTick) {
     const duelNumber = match.duelNumber + 1;
     events.push({ type: 'DuelStart', duelNumber });
-    return { ...match, tick, duelNumber, duel: freshDuel(tuning, match.config, match.arena, match.duel.rng), nextDuelTick: null, events };
+    return { ...match, tick, duelNumber, duel: freshDuel(tuning, match.config, match.arena, match.duel), nextDuelTick: null, events };
   }
 
   // A Run that is over steps here too: its Duel is over, so it stands still (a Delver Run's under its Floor's Tuning Data).

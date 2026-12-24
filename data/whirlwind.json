@@ -12,6 +12,5 @@
   "blockSlideTicks": 8,
   "allySlide": 0.5,
   "allySlideTicks": 12,
-  "recoverySeconds": 0.5,
-  "unavailableWeapons": ["Flail"]
+  "recoverySeconds": 0.5
 }

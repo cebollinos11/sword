@@ -156,6 +156,22 @@ re-encoded as mp3; nothing else was changed. Each set is one Body's footing
 An armoured Body's kit jingles over its steps with the `armor` clips above,
 pitched up.
 
+## Doors
+
+The Delver Floor's Doors (`src/audio/stock.ts`). Kenney's RPG Audio 1.0,
+https://kenney.nl — © Kenney, **CC0 1.0** (public domain): no conditions,
+credited here anyway. Taken from the pack's Godot port,
+https://github.com/Boyquotes/kenney-rpg-audio-for-godot (CC0 1.0). Each was
+mixed to mono, trimmed of leading and trailing silence, peak-normalised to
+-1 dBFS and re-encoded as mp3, and `door-close-1` and `-3` given a tenth of a
+second of silence first, so every knock falls at the same moment; nothing else
+was changed (the game plays them slower, and so lower).
+
+| Files | Original |
+|---|---|
+| `door-open-0`, `door-open-1` | doorOpen_1, doorOpen_2 |
+| `door-close-0`…`door-close-3` | doorClose_1–4 |
+
 ## Interface sounds
 
 The menus' and the Delve inventory's sounds (`src/audio/ui.ts`). Each was

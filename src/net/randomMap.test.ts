@@ -52,7 +52,7 @@ describe('a Random Map online', () => {
     expect(tuningDataHash(guestTuning)).toBe(tuningDataHash(hostTuning));
 
     // What both should agree on: the Match stepped offline with the same Intents.
-    let m = createMatch(hostTuning, MATCH);
+    let m = createMatch(hostTuning, { ...MATCH, metered: [0, 1] });
     const expected = new Map<number, string>();
     for (let t = 1; t <= TICKS; t++) {
       m = stepMatch(m, [HOST(t), GUEST(t)], hostTuning);
