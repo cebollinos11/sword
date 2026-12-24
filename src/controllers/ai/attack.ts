@@ -11,6 +11,7 @@ import { hazardBehind, safeMove } from './safety';
 import { allyBehind, allyInLine, narrowLine } from './team';
 import { ballBand, spinAim, spinOn } from './spin';
 import { sweepsLegs, unpinch } from './footwork';
+import { answerTo } from './specialSeen';
 import { SHIELD_KICK_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
 
 /** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
@@ -40,6 +41,9 @@ const RECOVERY_SIDESTEP = 0.6;
 /** A Feint switches Direction this many Ticks after the press, plus up to FEINT_DELAY_SPREAD more (rolled). */
 const FEINT_DELAY_MIN = 4;
 const FEINT_DELAY_SPREAD = 10;
+
+/** It Feints at least this share of its Attacks at an enemy with a Primed Blade it has read: a plain swing is what that one wants to Block. */
+const FEINT_PRIMED = 0.5;
 
 /**
  * When its next Attack from its spacing comes (`rhythm`, rolled once per Attack): the pace it needs, bell-shaped about
@@ -118,7 +122,7 @@ export function chooseDirection(ctx: AiContext, self: FighterState, target: Sigh
  */
 export function startAttack(ctx: AiContext, tick: number, self: FighterState, target: Sighting, dist: number, base: Intent, opts: { direction?: Direction; swingIn?: boolean; holdJump?: number; timed?: boolean; double?: boolean; releaseAt?: number } = {}): Intent {
   const direction = opts.direction ?? chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
-  if (!opts.timed && !defenceless(target) && !shieldBlock(ctx, target) && chance(ctx, ctx.skill.feintRate)) {
+  if (!opts.timed && !defenceless(target) && !shieldBlock(ctx, target) && chance(ctx, answerTo(ctx, target)?.feint ? Math.max(FEINT_PRIMED, ctx.skill.feintRate) : ctx.skill.feintRate)) {
     const at = tick + FEINT_DELAY_MIN + Math.floor(random(ctx) * (FEINT_DELAY_SPREAD + 1));
     ctx.memory.feintPlan = { from: direction, into: chooseFeint(ctx, self, target, direction), at };
   }
@@ -171,6 +175,8 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   const closeIn = dist > Math.max(1.0, ctx.tuning.ai.retreatRange + 0.1) ? toward : ZERO;
   const inLine = plan?.team === true && team !== null && allyInLine(ctx, self, team, toward, myReach);
   if (a.phase === 'Wind-up') {
+    // At one it now wastes no blow on (an Aegis raised under its swing): let it go into a Block.
+    if (answerTo(ctx, target)?.spare) return { ...base, block: true, direction: a.direction };
     const guard = guardOf(target.action);
     if (plan && !plan.reFeintRolled && guard === mirrorDirection(a.direction) && !shieldBlock(ctx, target)) {
       const go = chance(ctx, Math.min(1, ctx.skill.feintRate * 2));
@@ -204,7 +210,7 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
       plan = ctx.memory.attackPlan = { ...plan, chainRolled: true, chain };
     }
     const myTurn = !plan.team || team === null || (team.on.length < 2 && !inLine);
-    if (plan.chain && myTurn && dist <= swingReach(ctx, self) + SWING_IN * 0.5 && target.action.kind !== 'Knockdown') {
+    if (plan.chain && myTurn && !answerTo(ctx, target)?.back && dist <= swingReach(ctx, self) + SWING_IN * 0.5 && target.action.kind !== 'Knockdown') {
       ctx.memory.attackPlan = { ...plan, chainHeld: true };
       return { ...base, attack: true, direction: plan.chain, move: safeMove(ctx, state, self, closeIn) };
     }

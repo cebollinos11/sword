@@ -3,11 +3,15 @@
  * Duel: `observation`), the one it acts on this Tick (`sight`, with a late notice: `reactionJitter`), and the timings of
  * Attacks as seen.
  */
-import { type AttackTimings, attackTimings, bindTicks, type Direction, type FighterState, inDuel, kickTimings, type SimState, staggerTicks, TICK_SECONDS, weaponless, effectOn, paceOf, swingTuning, windUpOf } from '../../sim';
+import { type AttackTimings, attackTimings, bindTicks, type Direction, type FighterState, inDuel, kickTimings, type SimState, staggerTicks, secondsToTicks, TICK_SECONDS, weaponless, effectOn, paceOf, swingTuning, windUpOf } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Observation, Sighting, Strafe, Tactic } from './types';
 import { DEFEND_LEVEL, THREAT_REACH, ZERO } from './constants';
+import { committedFor } from './specialSeen';
 import { type AiContext, chance, isThreat, random, swingReach } from './context';
+
+/** An effect's glow flickers for this many Ticks before it ends: its last second. */
+const FLICKER = secondsToTicks(1);
 
 /** What is seen of every Fighter in `state`, by one who saw `prev` the Tick before (nothing, when undefined). */
 function sightings(prev: Observation | undefined, state: SimState): Observation {
@@ -45,6 +49,7 @@ function sightings(prev: Observation | undefined, state: SimState): Observation 
       sheathed: o.sheathed,
       ...(weaponless(o) && { noWeapon: true as const }),
       ...(o.throwable !== undefined && { throwable: o.throwable }),
+      ...(o.special && { special: { name: o.special.name, ...(o.special.until !== undefined && o.special.until - state.tick <= FLICKER && { fading: true as const }) } }),
     };
   });
   return { tick: state.tick, fighters };
@@ -96,6 +101,7 @@ export function forget(ctx: AiContext): void {
   ctx.memory.opening = null;
   ctx.memory.landing = null;
   ctx.memory.whirlReads = [];
+  ctx.memory.specialReads = [];
   ctx.memory.kickRead = null;
   ctx.memory.kickBrace = null;
   ctx.memory.wheelPlan = null;
@@ -119,6 +125,7 @@ export function observe(ctx: AiContext, state: SimState): void {
     ctx.memory.beat = null;
     ctx.memory.jitter = null;
     ctx.memory.shaken = -1;
+    ctx.memory.special = null;
   }
   ctx.memory.lastTick = state.tick;
   ctx.memory.seen.push(observation(ctx.memory.seen[ctx.memory.seen.length - 1], state));
@@ -197,7 +204,7 @@ export function landsInTime(ctx: AiContext, self: FighterState, target: Sighting
   return Math.max(windUpEnd, walk) <= openingLeft(ctx, target);
 }
 
-/** Ticks `o`, as seen, has left of its opening before it can act again, as its playhead shows (a Knockdown: long enough). */
+/** Ticks `o`, as seen, has left of its opening before it can act again, as its playhead shows (a cast's or a hold's too, `committedFor`; a Knockdown: long enough). */
 export function openingLeft(ctx: AiContext, o: Sighting): number {
   const a = o.action;
   if (a.kind === 'Attack') return seenTimings(ctx, o, a.direction).end - (a.chain?.tick ?? o.motionTick);
@@ -207,5 +214,5 @@ export function openingLeft(ctx: AiContext, o: Sighting): number {
     const { lock, wrench, follow } = bindTicks(ctx.tuning);
     return lock + wrench + (a.role === 'Wrench' ? follow : 0) - o.motionTick;
   }
-  return Infinity;
+  return committedFor(ctx, o) ?? Infinity;
 }

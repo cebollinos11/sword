@@ -136,7 +136,8 @@ describe('a Disarmed AI and its Weapon', { timeout: 60_000 }, () => {
       let drawn = -1;
       // It stands there, whatever pushes it.
       let s = start;
-      const c = ai(tier);
+      // (With its fists alone: a Suplex would throw it off its Weapon, and it would be Drawn sooner.)
+      const c = createAiController(tuning, { ...aiDifficulty(tuning, tier), specialRate: 0 });
       let punched = 0;
       for (let k = 0; k < secondsToTicks(14) && drawn < 0; k++) {
         s = edit(step(s, [c.intent(s, 0), IDLE_INTENT], tuning), 1, (f) => ({ ...f, position: { x: 0, z: 2 } }));

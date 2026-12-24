@@ -12,6 +12,7 @@ import { hasLava, safe, safeMove } from './safety';
 import { allyInLine } from './team';
 import { ballBand, spinAim } from './spin';
 import { shieldBlock } from './shield';
+import { keepsBack } from './specialSeen';
 
 /** A Fighter lying in a Knockdown is aimed at this high (m). */
 const LYING_AIM = 0.3;
@@ -108,13 +109,13 @@ export function idleLife(ctx: AiContext, tick: number): Pick<Strafe, 'spacing' |
  * there instead, and it steers clear of any ally within CROWD. Round a `target` holding a shield in a Block, it circles at `shieldFlank`
  * of a walk at least (and even when its idle life stands still). Off a flank slot, in a pincer it keeps its enemies in view in
  * (`pincerOf`, `keepInView`), it steps out of it (`unpinch`) at its full `footwork` (idle life or not), keeping its spacing as it can,
- * until both are in front.
+ * until both are in front. From a `target` whose Special it keeps out of the way of (`keepsBack`), it stands off as it would Disengaging.
  */
 export function footwork(ctx: AiContext, state: SimState, self: FighterState, dist: number, toward: Vec2, myReach: number, theirReach: number, team: TeamView | null = null, target?: Sighting): Vec2 {
   const { mode } = ctx.memory.tactic;
   // Pressing with a spin (`spinHold`), it keeps out of the range where only its shaft lands.
   const floor = spinAim(ctx, self) > 0 ? Math.max(...attacksOf(ctx, self).map((d) => ballBand(ctx, self, d).lo)) : 0;
-  const spacing = spacingOf(ctx, myReach, theirReach, floor);
+  const spacing = target !== undefined && keepsBack(ctx, target) ? Math.max(myReach, theirReach) + DISENGAGE_MARGIN : spacingOf(ctx, myReach, theirReach, floor);
   const flank = team !== null && ctx.memory.strafe.flank;
   const slotted = flank && team.slot !== null;
   let radial = Math.max(-1, Math.min(1, (dist - spacing) * 2.5));

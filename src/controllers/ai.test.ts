@@ -1355,7 +1355,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
 
   it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder (Skilled and Expert err more often)', () => {
     for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, kickBrace: _kb, legSweepRate: _ls2, primeRate: _pr, mistakeRate, ...rest } = aiDifficulty(repo, tier);
+      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, kickBrace: _kb, legSweepRate: _ls2, primeRate: _pr, specialRate: _spr, specialRead: _spd, mistakeRate, ...rest } = aiDifficulty(repo, tier);
       const { mistakeRate: oldMistakes, ...oldRest } = aiDifficulty(repo, old);
       expect(rest, tier).toEqual(oldRest);
       expect(mistakeRate, tier).toBeGreaterThanOrEqual(oldMistakes);
@@ -1370,7 +1370,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
   it('Easy, Normal and Hard leave every new knob off', () => {
     for (const name of ['Easy', 'Normal', 'Hard']) {
       const skill = skillOf(repo, aiDifficulty(repo, name));
-      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank, skill.cartwheelRate, skill.cartwheelAttackRate, skill.keepInView, skill.legSweepRate, skill.primeRate], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank, skill.cartwheelRate, skill.cartwheelAttackRate, skill.keepInView, skill.legSweepRate, skill.primeRate, skill.specialRate, skill.specialRead], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
   });
 
@@ -1665,8 +1665,9 @@ describe('AI Stage 2: team coordination (docs/plans/ai-behaviour.md)', { timeout
       let n = 0;
       for (let seed = 1; seed <= 8; seed++) {
         const start = createMatch(t, { bestOf: 1, seed, arena: 'library', teams: [0, 0, 1] });
-        // No Cartwheel Attacks: they reshuffle these seeded fights too (that they spare a teammate is in aiCartwheel.test.ts).
-        const skilled = { ...aiDifficulty(t, 'Skilled'), ...NO_FEEL, cartwheelAttackRate: 0 };
+        // No Cartwheel Attacks: they reshuffle these seeded fights too (that they spare a teammate is in aiCartwheel.test.ts). Nor a Primed Blade (over 60 seeds a
+        // team Hits its own in 5 fights with it, in 7 without).
+        const skilled = { ...aiDifficulty(t, 'Skilled'), ...NO_FEEL, cartwheelAttackRate: 0, primeRate: 0 };
         const ais = [createAiController(t, { ...skilled, teamwork }), createAiController(t, { ...skilled, teamwork }), createAiController(t, { ...skilled, teamwork: 0 })];
         for (const m of runMatch(t, start, ais, 4000).matches) n += m.duel.events.filter((e) => e.type === 'Hit' && e.defender !== 2 && e.attacker !== 2).length;
       }
@@ -2005,8 +2006,8 @@ describe('AI Stage 3: feel (docs/plans/ai-behaviour.md)', { timeout: 300_000 }, 
     const expert = { ...aiDifficulty(repo, 'Expert'), mistakeRate: 0.04, rhythm: 1, reactionJitter: 1, humanMistakes: 1, idleLife: 1, jumpStep: 1, closeFootwork: 0, cartwheelAttackRate: 0 };
     const ai = createAiController(repo, expert, 'Tricky');
     const script = scriptedController(Array.from({ length: 12 }, () => [...wait(40), ...attack('Left', 20)]).flat());
-    // Seed 2: with Hit-stop's pacing, seed 6 no longer brings all three about at once.
-    let s = createInitialState(repo, 2, duelPlacements(1.8));
+    // Seed 3: resting its Primed Blade (`aiRestSeconds`), seed 2 no longer brings all three about at once.
+    let s = createInitialState(repo, 3, duelPlacements(1.8));
     let saved: unknown = null;
     for (let t = 0; t < 600 && saved === null; t++) {
       s = runControllers(repo, s, [script, ai], 1).final;

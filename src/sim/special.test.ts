@@ -8,7 +8,7 @@ const G: Intent = { ...IDLE_INTENT, special: true };
 /** `weapon` without a Special. */
 const unspecial = ({ special: _special, ...weapon }: WeaponTuning): WeaponTuning => weapon;
 /** Bare hands with a Special of their own, whose cost tells it from the Weapons', and a Flail without one. */
-const bare: TuningData = { ...tuning, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) }, specials: { unarmed: 'Fists', specials: { ...tuning.specials.specials, Fists: { name: 'Fists', kind: 'whirlwind', cost: 20 } } } };
+const bare: TuningData = { ...tuning, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) }, specials: { unarmed: 'Fists', specials: { ...tuning.specials.specials, Fists: { name: 'Fists', kind: 'whirlwind', cost: 20, aiRestSeconds: 0 } } } };
 
 const start = (t: TuningData, weapon: string, rage: number, distance = 9): MatchState => set(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), { rage: { points: rage, idle: 0 } });
 const set = (m: MatchState, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, ...more } : f)) } });

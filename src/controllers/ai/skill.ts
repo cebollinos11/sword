@@ -99,6 +99,8 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     whirlwindRate: 0,
     primeRate: 0,
     whirlwindRead: 0,
+    specialRate: 0,
+    specialRead: 0,
     leapSides: 0,
     whirlwindAlone: 0,
     throwStanding: 0,

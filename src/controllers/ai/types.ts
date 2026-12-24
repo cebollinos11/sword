@@ -43,6 +43,8 @@ export interface Sighting {
   readonly noWeapon?: true;
   /** The Throwable it carries (anyone can see a Spear or a Fuma on it), when it is not the Throwing Daggers. */
   readonly throwable?: string;
+  /** The Special it has switched on (a Primed Blade, or an effect running), by name, as its glow shows anyone; `fading` in an effect's last second, which flickers. Absent without one. */
+  readonly special?: { readonly name: string; readonly fading?: true };
 }
 
 /** An enemy throw the AI means to Block (`react`) or let be, rolled once per throw. */
@@ -270,6 +272,10 @@ export interface AiMemory {
   readonly shaken: number;
   /** Whether it answers each enemy Whirlwind phase it sees (`whirlwindRead`), one entry per spinner, in Fighter order; absent while empty, so a memory that never met one is as it was. */
   readonly whirlReads?: readonly WhirlRead[];
+  /** Whether it answers each enemy Special it sees in use (`specialRead`), one entry per Fighter using one, in Fighter order; absent while empty, so a memory that never met one is as it was. */
+  readonly specialReads?: readonly SpecialRead[];
+  /** Its rest from its own Special (`ai/special.ts`); absent while it uses none, so a memory without one is as it was. */
+  readonly special?: SpecialPlan;
   /** Whether it answers the Kick it sees coming (`defendRate`, only below 1); absent while none, so a memory without one is as it was. */
   readonly kickRead?: KickRead;
   /** Whether it braces for the Kick coming at it (`kickBrace`); absent while none, so a memory without one is as it was. */
@@ -310,6 +316,19 @@ export interface WhirlRead {
   readonly phase: 'Wind-up' | 'Spin';
   readonly since: number;
   readonly read: boolean;
+}
+
+/** The roll for one use of a Special (`name`) by one enemy: `read` is whether it answers it. */
+export interface SpecialRead {
+  readonly fighter: number;
+  readonly name: string;
+  readonly read: boolean;
+}
+
+/** Its rest from its own Special: it uses it no sooner than Tick `rest`. Having pressed for a cast or a hold, it keeps the button down until Tick `press`. */
+export interface SpecialPlan {
+  readonly rest: number;
+  readonly press?: number;
 }
 
 /** The enemy it fights (`fighter`), kept whatever the others do until Tick `until` (-1: only while none is much nearer). */

@@ -400,7 +400,7 @@ describe('casts and the rest of the game', () => {
   });
 
   it('a cast with both a shock and shots does both at its moment', () => {
-    const special: CastSpecial = { name: 'Both', kind: 'cast', cost: 50, motion: 'Earthshaker', walk: 0.5, shock, shots };
+    const special: CastSpecial = { name: 'Both', kind: 'cast', cost: 50, aiRestSeconds: 0, motion: 'Earthshaker', walk: 0.5, shock, shots };
     const t = withWeapon({ ...tuning, specials: { ...tuning.specials, specials: { ...tuning.specials.specials, Both: special } } }, { special: 'Both' }, 'Halberd');
     const run = scene({ t, weapons: ['Halberd', 'Longsword'], ticks: MOMENT });
     expect(of(run, 'Shockwave')).toHaveLength(1);

@@ -8,7 +8,8 @@ import { type Action, arenaOf, createRng, type Direction, DIRECTIONS, type Fight
 import { arenaTuning } from '../../sim/delver';
 import { atan2Angle } from '../../math';
 import { type ArenaGeometry, defaultWeaponName, type Size, type TuningData, weaponByName } from '../../tuning';
-import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickBrace, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
+import type { AttackPlan, Beat, DefencePlan, FailedJump, FeintPlan, Focus, Jitter, JumpRun, KickBrace, KickRead, LandingRoll, Observation, OpeningRoll, Pinch, Route, Sighting, Skill, SpecialPlan, SpecialRead, Strafe, Tactic, TeamView, ThrowPlan, WheelPlan, WhirlRead } from './types';
+import type { Answer } from './specialTable';
 import { ZERO } from './constants';
 
 /** `AiMemory` as `RuleAi` keeps it while it plays: what the parts of the AI read and write. */
@@ -35,6 +36,9 @@ export interface Memory {
   jitter: Jitter | null;
   shaken: number;
   whirlReads: readonly WhirlRead[];
+  specialReads: readonly SpecialRead[];
+  /** Its rest from its own Special (only with a rate to use one at), or null. */
+  special: SpecialPlan | null;
   /** Its `defendRate` roll for the Kick it sees coming (only with `defendRate` below 1), or null. */
   kickRead: KickRead | null;
   /** Its `kickBrace` roll for the Kick coming at it, or null. */
@@ -72,6 +76,8 @@ export interface AiContext {
   view: { readonly team: TeamView; readonly toward: Vec2 } | null;
   /** This Tick's pincer, if it is in one and keeps its enemies in view (`pincerOf`; `decide` sets it; never carried between Ticks). */
   pinch: Pinch | null;
+  /** How it fights each enemy whose Special it has read, this Tick (`readSpecials`; `decide` sets it; never carried between Ticks). */
+  answers: Map<Sighting, Answer> | null;
 }
 
 /** An enemy throw is aimed at the AI when the line it faces passes within this distance (m) of it. */

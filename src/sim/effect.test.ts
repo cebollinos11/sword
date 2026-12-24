@@ -14,7 +14,7 @@ const SECONDS = 8;
 const G: Intent = { ...IDLE_INTENT, special: true };
 /** `weapon` with a Special of these flags, called `Test`, over the standard data. */
 const withEffect = (weapon: string, flags: EffectFlags, base: TuningData = tuning): TuningData =>
-  withWeapon({ ...base, specials: { ...base.specials, specials: { ...base.specials.specials, Test: { name: 'Test', kind: 'effect', cost: 50, seconds: SECONDS, ...flags } } } }, { special: 'Test' }, weapon);
+  withWeapon({ ...base, specials: { ...base.specials, specials: { ...base.specials.specials, Test: { name: 'Test', kind: 'effect', cost: 50, aiRestSeconds: 0, seconds: SECONDS, ...flags } } } }, { special: 'Test' }, weapon);
 /** The state of an effect that has run since Tick 0, for the Fighters `who`. */
 const running = (s: SimState, who: readonly number[], until = SECONDS * 60): SimState => ({ ...s, fighters: s.fighters.map((f, i) => (who.includes(i) ? { ...f, special: { name: 'Test', until, weapon: f.weapon } } : f)) });
 

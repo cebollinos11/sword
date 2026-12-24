@@ -21,7 +21,7 @@ function goodRaw() {
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
     kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
-    specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50 } } },
+    specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 } } },
     rage: { max: 100, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, drainAfterSeconds: 8, drainSeconds: 30 },
     dagger: { count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.6, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 },
     block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15 },
@@ -205,16 +205,16 @@ describe('Tuning Data', () => {
     expect(t.specials).toEqual({
       unarmed: 'Suplex',
       specials: {
-        Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50 },
-        'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50 },
-        Flurry: { name: 'Flurry', kind: 'effect', cost: 50, seconds: 5, swingSpeed: 1.8, noRecovery: true },
-        'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, seconds: 8, lifeSteal: 0.5 },
-        Aegis: { name: 'Aegis', kind: 'effect', cost: 50, seconds: 4, invulnerable: true },
-        Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, seconds: 8, unblockable: true, fullSpinUp: true },
-        Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
-        'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60 } },
-        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, motion: 'Hook', by: 'weapon', reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
-        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
+        Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50, aiRestSeconds: 10 },
+        'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50, aiRestSeconds: 6 },
+        Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 5, swingSpeed: 1.8, noRecovery: true },
+        'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 8, lifeSteal: 0.5 },
+        Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 4, invulnerable: true },
+        Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 8, unblockable: true, fullSpinUp: true },
+        Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, aiRestSeconds: 14, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
+        'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60 } },
+        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
+        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
       },
     });
     expect(Object.fromEntries(Object.values(t.weapons).map((w) => [w.name, w.special]))).toEqual({
@@ -229,10 +229,12 @@ describe('Tuning Data', () => {
       'Twin Swords': 'Flurry',
     });
     const good = goodRaw();
-    const specials = (whirl: object, more: object = {}) => ({ ...good, specials: { ...more, specials: { Whirlwind: { kind: 'whirlwind', cost: 50, ...whirl } } } });
+    const specials = (whirl: object, more: object = {}) => ({ ...good, specials: { ...more, specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10, ...whirl } } } });
     expect(() => parseTuningData({ ...good, specials: undefined })).toThrow(/specials/);
     expect(() => parseTuningData(specials({ cost: 101 }))).toThrow(/specials\.Whirlwind\.cost must be at most rage\.max/);
     expect(() => parseTuningData(specials({ cost: 0 }))).toThrow(/specials\.Whirlwind\.cost/);
+    expect(() => parseTuningData(specials({ aiRestSeconds: undefined }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
+    expect(() => parseTuningData(specials({ aiRestSeconds: -1 }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
     expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, effect, cast, hold/);
     // A name nobody defines, and one whose Motions are missing (this set has none of the Whirlwind's), for a Weapon and for bare hands.
     const armed = (special: string) => ({ ...good, weapons: [{ ...good.weapons[0]!, special }] });
@@ -256,10 +258,10 @@ describe('Tuning Data', () => {
 
   it('rejects a bad cast', () => {
     const t = loadTuningData();
-    const raw = (cast: object, more: object = {}) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, ...more, specials: { specials: { ...t.specials.specials, Test: { kind: 'cast', cost: 50, motion: 'FanThrow', walk: 0.5, ...cast } } } });
+    const raw = (cast: object, more: object = {}) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, ...more, specials: { specials: { ...t.specials.specials, Test: { kind: 'cast', cost: 50, aiRestSeconds: 0, motion: 'FanThrow', walk: 0.5, ...cast } } } });
     const shock = { radius: 4, damage: 0, height: 0.5, slide: 1, slideTicks: 10 };
     const shots = { projectile: 'Fan Knife', count: 3, spread: 0 };
-    expect(parseTuningData(raw({ shock, shots })).specials.specials.Test).toEqual({ name: 'Test', kind: 'cast', cost: 50, motion: 'FanThrow', walk: 0.5, shock, shots });
+    expect(parseTuningData(raw({ shock, shots })).specials.specials.Test).toEqual({ name: 'Test', kind: 'cast', cost: 50, aiRestSeconds: 0, motion: 'FanThrow', walk: 0.5, shock, shots });
     expect(() => parseTuningData(raw({}))).toThrow(/Test must do something: a shock, shots or both/);
     expect(() => parseTuningData(raw({ shock, walk: 1.5 }))).toThrow(/Test\.walk must be at most 1/);
     expect(() => parseTuningData(raw({ shock: { ...shock, height: 0 } }))).toThrow(/Test\.shock\.height/);

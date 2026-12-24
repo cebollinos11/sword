@@ -32,8 +32,8 @@ const WHEEL_LEAD_MAX = 25;
 const WHEEL_ABOVE = 0.9;
 const WHEEL_CUT = 4;
 
-/** It never swings from a Cartwheel with a teammate within this much (m) beyond its reach, up to WHEEL_SWEEP (radians) either side of its target. */
-const WHEEL_ALLY = 0.4;
+/** It never swings from a Cartwheel with a teammate within this much (m) beyond its reach, up to WHEEL_SWEEP (radians) either side of its target: a mate may have stepped in by that since it was seen. */
+const WHEEL_ALLY = 0.7;
 const WHEEL_SWEEP = 100 * DEG;
 
 /** Whether a Cartwheel along `dir` (a unit vector) keeps it on safe ground, a body's width past its Landing, with nobody in the way. */

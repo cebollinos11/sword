@@ -715,11 +715,18 @@ export interface AiDifficulty {
   readonly whirlwindRate?: number;
   /**
    * 0..1: the chance, each Tick it stands Idle near its target with a Weapon that has the Primed Blade and it off, that it switches it on
-   * (docs/plans/primed-blade.md). An AI pays no Rage, so this is what spaces them out. 0 = it never does.
+   * and rested (docs/plans/primed-blade.md; its rest, `aiRestSeconds`, spaces them out). 0 = it never does.
    */
   readonly primeRate?: number;
   /** 0..1: the chance, rolled once per enemy Whirlwind phase it sees (one hold, one Spin), that it answers it. 0 = it answers none. */
   readonly whirlwindRead?: number;
+  /**
+   * 0..1: the chance, each Tick the moment is as right as can be for its Special (`src/controllers/ai/specialTable.ts`) and it is rested (`aiRestSeconds`), that it uses
+   * it: an effect, a cast or a hold (a Whirlwind is `whirlwindRate`'s, a Primed Blade `primeRate`'s). 0 = it uses none.
+   */
+  readonly specialRate?: number;
+  /** 0..1: the chance, rolled once per use it sees of an enemy's effect, cast, hold or Primed Blade, that it plays round it. 0 = it plays on as if it had none. */
+  readonly specialRead?: number;
   /** 0..1: the chance, rolled once per jumping Attack, that it swings Left or Right (or Overhead) in the air instead of always Overhead. 0 = always Overhead. */
   readonly leapSides?: number;
   /**
@@ -799,7 +806,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'specialRate', 'specialRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];

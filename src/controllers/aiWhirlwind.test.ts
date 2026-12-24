@@ -5,7 +5,9 @@ import { attack, createInitialState, hold, wait, whirlwindTimings, withThrowable
 import { aiDifficulty, aiStyle, createAiController, runControllers, scriptedController } from './index';
 import { skillOf } from './ai';
 
-const repo = swordWhirls(loadTuningData());
+const whirls = swordWhirls(loadTuningData());
+/** Without a rest between uses (`aiRestSeconds`, tested in aiSpecials.test.ts): what is tested here is the moment for one, not how they are spaced out. */
+const repo: TuningData = { ...whirls, specials: { ...whirls.specials, specials: { ...whirls.specials.specials, Whirlwind: { ...whirls.specials.specials.Whirlwind!, aiRestSeconds: 0 } } } };
 const timings = whirlwindTimings(repo);
 /** Everything that could distract it from the Whirlwind is off, and its feel knobs too. */
 const calm = (extra: Partial<AiDifficulty> = {}): AiDifficulty => ({

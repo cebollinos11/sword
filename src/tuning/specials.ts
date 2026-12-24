@@ -10,6 +10,11 @@ interface SpecialBase {
   readonly name: string;
   /** What it costs a Player in Rage, above 0 and at most `rage.max` (docs/plans/rage.md). */
   readonly cost: number;
+  /**
+   * How long (s) an AI rests from the end of one use to the next. It pays no Rage, so this is what spaces its uses out; it begins each Duel partly rested
+   * (`src/controllers/ai/special.ts`). A Player's uses are spaced by `cost` alone.
+   */
+  readonly aiRestSeconds: number;
 }
 
 /** The Whirlwind, an Action of its own (`src/sim/actions/whirlwind.ts`); its numbers are data/whirlwind.json's. */
@@ -224,7 +229,7 @@ export function parseSpecials(raw: unknown, maxRage: number): SpecialsTuning {
       if (!Object.hasOwn(KINDS, kind)) throw new TuningDataError(`${where}.kind must be one of ${Object.keys(KINDS).join(', ')}, got ${JSON.stringify(kind)}`);
       const cost = positiveNumber(s, 'cost', where);
       if (cost > maxRage) throw new TuningDataError(`${where}.cost must be at most rage.max (${maxRage}), got ${cost}`);
-      return [name, { name, cost, ...KINDS[kind as SpecialKind](s, where) }];
+      return [name, { name, cost, aiRestSeconds: nonNegativeNumber(s, 'aiRestSeconds', where), ...KINDS[kind as SpecialKind](s, where) }];
     }),
   );
   return { ...(r.unarmed === undefined ? {} : { unarmed: nonEmptyString(r, 'unarmed', 'specials') }), specials };
