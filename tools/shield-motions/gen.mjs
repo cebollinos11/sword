@@ -23,6 +23,7 @@
  *
  * The places were found by measuring, Tick by Tick, how far the shield's disc (`shieldFrame`) stays from the blade, the sword arm and the
  * body's Hit Zone capsules: every Motion here keeps it clear of them (src/sim/shieldMotions.test.ts).
+ *   The two casts' (tools/cast-motions/gen.mjs writes the default Earthshaker first) are among them.
  * - Not overridden: Throw (a shield-bearer cannot Throw), the Back-slot Draw and Sheathe (the sword hangs at the hip) and the Sheathed
  *   Motions (the shield is on the back).
  *
@@ -59,6 +60,9 @@ const BLOCK_SWORD = { position: v(0.1, 1.18, 0.15), rotation: v(-58, -48, 20) };
 
 /** The sword hand partway into a Block: drawn straight back from the guard first, so the blade is out of the rising shield's way. */
 const BLOCK_DRAWN = { time: 0.05, position: v(0.2, 1.04, 0.1) };
+
+/** The sword hand through a FanThrow, `[time, place]`: drawn back out of the way before the turning body brings the shield across, and forward again behind it. */
+const FAN_SWORD = [[0.1, v(0.27, 1.05, 0.12)], [0.42, v(0.29, 1.05, 0.08)]];
 
 /**
  * The shield's keys for each Attack, `[time, place]`, place in the torso's frame (as `GUARD`), eased in and out between keys. Each keeps the
@@ -98,6 +102,10 @@ const CARRY_SHIELD = {
   // In a Bind it is held out to the left, clear of the sword arm that is dragged round across the chest.
   BindWrench: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.3, v(-0.32, 1.17, 0.31)], [0.65, v(-0.32, 1.17, 0.31)]],
   BindCaught: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.4, v(-0.32, 1.17, 0.31)], [0.45, v(-0.32, 1.17, 0.31)]],
+  // Slamming the sword into the ground (an Earthshaker): lifted over the opened chest as the sword goes up, then swung out left as it comes down.
+  Earthshaker: [[0, GUARD], [0.42, v(-0.08, 1.16, 0.32)], [0.55, v(-0.1, 1.16, 0.32)], [0.64, v(-0.24, 1.13, 0.3)], [0.7, v(-0.3, 1.16, 0.34)], [0.92, v(-0.3, 1.16, 0.34)], [1.3, GUARD]],
+  // Flinging a Fan of Knives from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left.
+  FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.56, v(-0.38, 1.24, 0.26)], [0.95, GUARD]],
   // Leaning back on the kick: the shield comes up and out to the left, off the raised thigh.
   Kick: [[0, GUARD], [0.25, v(-0.18, 1.18, 0.27)], [0.33, v(-0.21, 1.2, 0.27)], [0.55, v(-0.21, 1.21, 0.26)], [0.7, v(-0.18, 1.19, 0.28)], [1, GUARD]],
 };
@@ -107,6 +115,7 @@ const BLOCKS = { BlockOverhead: 'blockoverhead', BlockLeft: 'blockleft', BlockRi
 /** Motions carried whole. */
 const CARRIED = {
   BindWrench: 'bindwrench', BindCaught: 'bindcaught',
+  Earthshaker: 'earthshaker',
   Kick: 'kick', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
   StaggerThrust: 'staggerthrust', Fall: 'fall', Land: 'land', LandSoft: 'landsoft', Backflip: 'backflip', BackflipLand: 'backflipland',
   CartwheelLeft: 'cartwheelleft', CartwheelRight: 'cartwheelright', CartwheelLand: 'cartwheelland',
@@ -236,6 +245,11 @@ for (const [name, file] of Object.entries(BLOCKS)) {
     ],
   });
 }
+
+const fan = read('fanthrow.json');
+const swordKeys = FAN_SWORD.map(([time, position]) => ({ time, ease: 'easeInOut', rightHand: { position, rotation: guard.rightHand.rotation } }));
+const fanLast = fan.poseKeys.at(-1);
+write('fanthrow', carry({ ...fan, poseKeys: [...fan.poseKeys.slice(0, -1), ...swordKeys, { ...fanLast, rightHand: 'idle' }].sort((a, b) => a.time - b.time) }, CARRY_SHIELD.FanThrow));
 
 for (const [name, file] of Object.entries(CARRIED)) write(file, carry(read(`${file}.json`), CARRY_SHIELD[name]));
 

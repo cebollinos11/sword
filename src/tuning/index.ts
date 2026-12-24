@@ -18,6 +18,7 @@ import rageJson from '../../data/rage.json';
 import specialsJson from '../../data/specials.json';
 import daggerJson from '../../data/dagger.json';
 import throwablesJson from '../../data/throwables.json';
+import projectilesJson from '../../data/projectiles.json';
 import blockJson from '../../data/block.json';
 import matchJson from '../../data/match.json';
 import gaitJson from '../../data/gait.json';
@@ -42,17 +43,17 @@ import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
-import { parseSpecials, SPECIAL_MOTIONS, type SpecialsTuning, type SpecialTuning } from './specials';
+import { parseSpecials, specialMotions, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
-export { SPECIAL_MOTIONS, type EffectFlags, type EffectSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
+export { specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
-import { DAGGER_RULES, delveKillCount, parseThrowables, THROWING_DAGGERS, type ThrowableTuning } from './throwables';
-export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
+import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_DAGGERS, type ProjectileTuning, type ThrowableTuning } from './throwables';
+export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
@@ -917,6 +918,8 @@ export interface TuningData {
   readonly dagger: DaggerTuning;
   /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
   readonly throwables: Readonly<Record<string, ThrowableTuning>>;
+  /** What is thrown but never carried (data/projectiles.json), keyed by name: a cast's `shots` (docs/plans/specials.md). Read anything in flight with `projectileTuning`. */
+  readonly projectiles: Readonly<Record<string, ProjectileTuning>>;
   readonly block: BlockTuning;
   readonly match: MatchTuning;
   /** What a Run keeps across its Floors: the Stairs and the fade, the fires' heal and revive, the Inventory, the loot (docs/plans/delver.md). */
@@ -959,6 +962,14 @@ export function throwableTuning(tuning: Pick<TuningData, 'dagger' | 'throwables'
   const t = tuning.throwables[name];
   if (!t) throw new Error(`Unknown Throwable "${name}"`);
   return t;
+}
+
+/**
+ * What flies under `name` (default: a Throwing Dagger): a Throwable, or one of `projectiles`, which nobody carries. Whatever asks about something in
+ * flight, or something that flew (an event's `kind`), asks this; whatever asks about what a Fighter carries asks `throwableTuning`. Throws on an unknown name.
+ */
+export function projectileTuning(tuning: Pick<TuningData, 'dagger' | 'throwables' | 'projectiles'>, name?: string): ProjectileTuning {
+  return (name !== undefined && tuning.projectiles[name]) || throwableTuning(tuning, name);
 }
 
 /** Every Throwable's name: the Throwing Daggers first, then data/throwables.json in file order. */
@@ -1100,16 +1111,25 @@ export function specialByName(tuning: Pick<TuningData, 'specials'>, name: string
 
 /**
  * Check that every Special a Weapon names (`special`), and the one of bare hands (`specials.unarmed`), exists, and that whoever has it can play it:
- * each Motion of its kind (`SPECIAL_MOTIONS`) is there for the Weapon, its own override or the default. Throws TuningDataError naming the Weapon.
+ * each Motion it plays (`specialMotions`) is there for the Weapon, its own override or the default. Every cast's Motion (with its markers) and
+ * projectile must exist, had by anyone or not. Throws TuningDataError naming the Weapon.
  */
-export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | 'motionOverrides' | 'specials'>): void {
+export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | 'motionOverrides' | 'specials' | 'projectiles'>): void {
   const { unarmed, specials } = tuning.specials;
   const check = (name: string, weapon: string, at: string) => {
     const special = specials[name];
     if (!special) throw new TuningDataError(`${at} must be one of ${Object.keys(specials).join(', ')}, got ${JSON.stringify(name)}`);
-    const missing = SPECIAL_MOTIONS[special.kind].find((motion) => !weaponMotion(tuning, weapon, motion));
+    const missing = specialMotions(special).find((motion) => !weaponMotion(tuning, weapon, motion));
     if (missing) throw new TuningDataError(`${at}: the ${name} plays the Motion "${missing}", which ${weapon} has not`);
   };
+  for (const special of Object.values(specials)) {
+    if (special.kind !== 'cast') continue;
+    const at = `specials.specials.${special.name}`;
+    const motion = tuning.motions[special.motion];
+    if (!motion) throw new TuningDataError(`${at}.motion: no Motion "${special.motion}" in data/motions/`);
+    for (const marker of ['windUpEnd', 'releaseEnd']) if (motion.markers[marker] === undefined) throw new TuningDataError(`${at}.motion: the Motion "${special.motion}" needs a ${marker} marker`);
+    if (special.shots && !tuning.projectiles[special.shots.projectile]) throw new TuningDataError(`${at}.shots.projectile: no projectile "${special.shots.projectile}" in data/projectiles.json`);
+  }
   for (const [weapon, { special }] of Object.entries(tuning.weapons)) {
     if (special !== undefined) check(special, weapon, `weapons/${weapon}.special`);
     // With no Weapon in hand a Fighter still plays its Weapon's Motions.
@@ -1665,10 +1685,11 @@ export function parseTuningData(raw: unknown): TuningData {
   checkIdleLinks({ weapons, motions, motionOverrides });
   const rage = parseRage(root.rage);
   const specials = parseSpecials(root.specials, rage.max);
-  checkSpecials({ weapons, motions, motionOverrides, specials });
-  const ai = parseAi(root.ai);
   const throwables = parseThrowables(root.throwables, Object.keys(motions));
   const throwableList = throwableNames({ throwables });
+  const projectiles = parseProjectiles(root.projectiles, throwableList);
+  checkSpecials({ weapons, motions, motionOverrides, specials, projectiles });
+  const ai = parseAi(root.ai);
   const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList);
   const delver = parseDelver(root.delver, battle.field.size, battle, {
     weapons: Object.keys(weapons),
@@ -1701,6 +1722,7 @@ export function parseTuningData(raw: unknown): TuningData {
     specials,
     dagger: parseDagger(root.dagger),
     throwables,
+    projectiles,
     block: {
       facingHalfAngle,
       bladeRadius: positiveNumber(bl, 'bladeRadius', 'block'),
@@ -1813,6 +1835,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     specials: specialsJson,
     dagger: daggerJson,
     throwables: throwablesJson,
+    projectiles: projectilesJson,
     block: blockJson,
     match: matchJson,
     dungeon: dungeonJson,

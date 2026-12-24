@@ -5,7 +5,7 @@
  * their inputs, so both peers (and a Rollback re-simulation) see the same dagger.
  */
 import { groundBelow, surfaceHeight, surfacesAt, wallHit } from './ground';
-import { sizedTuning, throwableTuning, type ArenaGeometry, type ThrowableTuning, type TuningData } from '../tuning';
+import { projectileTuning, sizedTuning, throwableTuning, type ArenaGeometry, type CastShots, type ProjectileTuning, type TuningData } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { fighterPose } from './pose';
@@ -28,8 +28,8 @@ export interface DaggerSweep {
   readonly dagger: DaggerState;
 }
 
-/** The Tuning Data of a thrown one's kind. */
-export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): ThrowableTuning => throwableTuning(tuning, d.kind);
+/** The Tuning Data of a thrown one's kind: a Throwable's, or a `projectiles` one's. */
+export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): ProjectileTuning => projectileTuning(tuning, d.kind);
 
 /**
  * The Throwable Fighter `index` throws now, on Tick `tick`, of its own kind, from its solved left hand. A Throw with a `sight` (a Player's)
@@ -45,18 +45,44 @@ export function launchDagger(
   arena?: ArenaGeometry,
   soldiers: () => readonly SightBody[] = () => [],
 ): DaggerState {
-  const kind = throwableTuning(tuning, f.throwable);
-  const hand = fighterPose(f, tuning).joints.leftHand;
-  const sight = f.action.kind === 'Throw' ? f.action.sight : undefined;
   return {
     ...(f.throwable === undefined ? {} : { kind: f.throwable }),
     owner: index,
     team: f.team,
     thrownAt: tick,
-    position: hand,
-    velocity: sight && arena ? throwVelocity(hand, sightTarget(sight, index, fighters, arena, tuning, soldiers()), kind) : aimVelocity(f.facing, f.pitch + kind.loft * DEG, kind.speed),
+    ...leaving(f, index, throwableTuning(tuning, f.throwable), tuning, fighters, arena, soldiers),
     ticks: 0,
   };
+}
+
+/** Where one of `kind` leaves Fighter `index`'s off hand, and how fast: at its Action's `sight`, or along its facing and pitch (see `launchDagger`). */
+function leaving(f: FighterState, index: number, kind: ProjectileTuning, tuning: TuningData, fighters: readonly FighterState[], arena: ArenaGeometry | undefined, soldiers: () => readonly SightBody[]): Pick<DaggerState, 'position' | 'velocity'> {
+  const position = fighterPose(f, tuning).joints.leftHand;
+  const sight = f.action.kind === 'Throw' || f.action.kind === 'Cast' ? f.action.sight : undefined;
+  return { position, velocity: sight && arena ? throwVelocity(position, sightTarget(sight, index, fighters, arena, tuning, soldiers()), kind) : aimVelocity(f.facing, f.pitch + kind.loft * DEG, kind.speed) };
+}
+
+/**
+ * What Fighter `index`'s cast throws at its moment, on Tick `tick` (`CastShots`): `count` of its projectile from the off hand at once, aimed as a Throw is, at even
+ * angles across `spread` about that aim, the leftmost first. A single one flies straight.
+ */
+export function launchShots(
+  shots: CastShots,
+  f: FighterState,
+  index: number,
+  tick: number,
+  tuning: TuningData,
+  fighters: readonly FighterState[] = [],
+  arena?: ArenaGeometry,
+  soldiers: () => readonly SightBody[] = () => [],
+): DaggerState[] {
+  const { position, velocity: v } = leaving(f, index, projectileTuning(tuning, shots.projectile), tuning, fighters, arena, soldiers);
+  return Array.from({ length: shots.count }, (_, shot) => {
+    // + yaw turns to the right (facing 0 looks along +z, +x on its right).
+    const yaw = shots.count === 1 ? 0 : (shot / (shots.count - 1) - 0.5) * shots.spread * DEG;
+    const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+    return { kind: shots.projectile, shot, owner: index, team: f.team, thrownAt: tick, position, velocity: { x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }, ticks: 0 };
+  });
 }
 
 /** A velocity of `speed` along yaw `facing`, raised by `elevation` (radians). */
@@ -120,7 +146,7 @@ export function sightTarget(
  * The launch velocity, at its kind's `speed`, of a throwable leaving `from` that lands on `target` under its kind's `gravity`: the lower of
  * the two arcs that reach it. One out of reach flies at the target with its kind's `loft` on top, as an unaimed throw would.
  */
-export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ThrowableTuning, 'speed' | 'gravity' | 'loft'>): Vec3 {
+export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ProjectileTuning, 'speed' | 'gravity' | 'loft'>): Vec3 {
   const dx = target.x - from.x;
   const dz = target.z - from.z;
   const dy = target.y - from.y;

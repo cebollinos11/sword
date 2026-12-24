@@ -53,16 +53,18 @@ export type {
   StaggerCause,
   ThrowAction,
   Vec2,
+  CastAction,
   WhirlwindAction,
   WhirlwindDirection,
   WhirlwindPhase,
 } from './state';
 export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { hasRageFor, NO_RAGE } from './rage';
 export { effectOn, specialOf, specialOn, withoutSpecial } from './special';
+export { shockGround, shockReaches } from './shock';
 export { absorbs } from './wound';
 export { bindPoint } from './bind';
 export { CROUCHED } from './gait';
@@ -145,6 +147,10 @@ export {
   type ThrowTimings,
   idleMotionFor,
   offHandFree,
+  castOf,
+  castsNow,
+  castTimings,
+  type CastTimings,
   weaponless,
   SHEATHED_IDLE_MOTION,
   SHEATHED_RUN_MOTION,

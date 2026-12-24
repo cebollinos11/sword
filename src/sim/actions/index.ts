@@ -14,6 +14,7 @@ import { updateBackflip } from './backflip';
 import { updateCartwheel } from './cartwheel';
 import { updateBind } from './bind';
 import { updateBlock } from './block';
+import { updateCast } from './cast';
 import { updateFall } from './fall';
 import { feint } from './feint';
 import { updateKick } from './kick';
@@ -56,6 +57,8 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   Punch: updatePunch,
   // Committed except for walking (slowly in the Wind-up, not in the Spin) and turning: its Intent is ignored except the held Whirlwind button.
   Whirlwind: updateWhirlwind,
+  // Committed except for walking slowly and turning: its Intent is ignored until the Motion ends.
+  Cast: updateCast,
   // Committed except for walking and turning: its Intent is ignored until the Motion ends.
   Throw: updateThrow,
   // Committed except for walking, turning and crouching: its Intent is ignored until the Motion ends.
@@ -84,6 +87,7 @@ export { IDLE_ACTION, IDLE_MOTION, idleMotionFor, isIdleMotion, LAND_SOFT_MOTION
 export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimings } from './kick';
 export { advancePunchSlow, PUNCH_MOTION, punchHand, punchMotionName, punchSlowed, punchSweepLive, punchTimings, unarmed, type PunchTimings } from './punch';
 export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirlwind, whirlwindDirection, lastTick as whirlwindLastTick, whirlwindHoldMotion, whirlwindLowMotion, whirlwindSpinMotion, whirlwindSweepLive, whirlwindTimings, WHIRLWIND_HOLD_MOTIONS, WHIRLWIND_LOW_MOTIONS, WHIRLWIND_SPIN_MOTIONS, type WhirlwindTimings } from './whirlwind';
+export { castOf, castsNow, castTimings, type CastTimings } from './cast';
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, weaponless, type SheatheKind, type SheatheTimings } from './sheathe';
 export { BIND_MOTIONS, bindTicks } from './bind';

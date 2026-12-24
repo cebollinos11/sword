@@ -1,8 +1,9 @@
-import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
-import { advanceBlockImpact, backflip, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
+import { defaultWeaponName, hasShield, projectileTuning, sizedTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
+import { advanceBlockImpact, backflip, castOf, castsNow, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
-import { advanceDaggers, kindOf, launchDagger } from './dagger';
+import { advanceDaggers, kindOf, launchDagger, launchShots } from './dagger';
+import { resolveShocks } from './shock';
 import { findSoldierContacts, resolveSoldierHits, shareAlong, soldierCylinder, strikable } from './daggerCrowd';
 import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
@@ -10,7 +11,7 @@ import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './ai
 import { resolveBodies } from './collision';
 import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } from './ground';
 import { propAgainstWall } from './knockdownWall';
-import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
+import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, slowShare, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { bindChambered, holdBinds, resolveBinds } from './bind';
 import { recoverWeapons } from './disarm';
@@ -138,7 +139,10 @@ const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.a
 const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel' || f.action.kind === 'Bind';
 
 /** The share of its speed a Fighter keeps while a dagger Hit's Slow lasts (1 when it is not slowed). It multiplies with crouch and recoil. */
-const slowFactor = (f: FighterState, tuning: TuningData): number => (f.slow ? tuning.dagger.slowFactor : 1);
+const slowFactor = (f: FighterState, tuning: TuningData): number => (f.slow ? slowShare(f.slow, tuning) : 1);
+
+/** Whether `a` is a cast that slams the ground: its wielder stands up to it, and it never aims up or down. */
+const slams = (a: Action, tuning: TuningData): boolean => a.kind === 'Cast' && castOf(a, tuning).shock !== undefined;
 
 /** The share of its speed a shield-bearer keeps while its Action is a Block (`shield.blockWalkFactor`, raised or not); 1 for anyone else. */
 const blockWalkFactor = (f: FighterState, tuning: TuningData): number => (f.action.kind === 'Block' ? (hasShield(tuning, f.weapon)?.blockWalkFactor ?? 1) : 1);
@@ -171,7 +175,7 @@ function walk(f: FighterState, intent: Intent, tuning: TuningData, drawnPace = f
   }
   const backness = Math.max(0, -(mx * Math.sin(f.facing) + mz * Math.cos(f.facing)) / Math.hypot(mx, mz));
   const backward = 1 - (1 - tuning.fighter.backwardWalkFactor) * backness;
-  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * (f.action.kind === 'Throw' ? tuning.dagger.throwWalkFactor : 1) * blockWalkFactor(f, tuning) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
+  const speed = backward * slowFactor(f, tuning) * (drawnPace ? 1 : walkSpeedOf(f)) * (drawnPace ? 1 : 1 + (tuning.fighter.sheathedWalkFactor - 1) * sheathedPace(f, tuning)) * (f.action.kind === 'Stagger' ? RECOIL_WALK_FACTOR : 1) * (f.action.kind === 'Throw' ? tuning.dagger.throwWalkFactor : 1) * blockWalkFactor(f, tuning) * (f.action.kind === 'Whirlwind' && f.action.phase === 'Wind-up' ? tuning.whirlwind.holdWalkFactor : 1) * (f.action.kind === 'Cast' ? castOf(f.action, tuning).walk : 1) * (1 + (tuning.fighter.crouchWalkFactor - 1) * f.crouch);
   const d = tuning.fighter.walkSpeed * TICK_SECONDS * speed;
   return { x: f.position.x + mx * d, z: f.position.z + mz * d };
 }
@@ -240,10 +244,10 @@ function tilt(f: FighterState, intent: Intent, tuning: TuningData): number {
   return f.pitch + Math.sign(delta) * maxStep;
 }
 
-/** The Fighter's crouch amount after this Tick: it moves toward 1 while Intent `crouch` is held, else toward 0, at `fighter.crouchSpeed`. A Staggered Fighter cannot act, so it holds its crouch. */
+/** The Fighter's crouch amount after this Tick: it moves toward 1 while Intent `crouch` is held, else toward 0, at `fighter.crouchSpeed`. A Staggered Fighter cannot act, so it holds its crouch; one slamming the ground stands up to it. */
 function duck(f: FighterState, intent: Intent, tuning: TuningData): number {
   if (helpless(f)) return f.crouch;
-  const target = intent.crouch === true ? 1 : 0;
+  const target = intent.crouch === true && !slams(f.action, tuning) ? 1 : 0;
   const step = tuning.fighter.crouchSpeed * TICK_SECONDS;
   return Math.abs(target - f.crouch) <= step ? target : f.crouch + Math.sign(target - f.crouch) * step;
 }
@@ -370,6 +374,9 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   // The dagger leaves the hand on the first Tick of Release: one fewer to throw.
   const released = update.action.kind === 'Throw' && update.action.phase === 'Release' && !(f.action.kind === 'Throw' && f.action.phase === 'Release');
   if (released) emit({ type: 'DaggerThrown', thrower: index, ...(f.throwable === undefined ? {} : { kind: f.throwable }) });
+  // A cast's shots leave it at the cast's moment, all at once, and cost it no Throwable.
+  const { shots } = castsNow(f.action, update.action) ? castOf(update.action, tuning) : {};
+  if (shots) emit({ type: 'DaggerThrown', thrower: index, kind: shots.projectile, shots: shots.count });
   // The Block Impact rings down whatever the Fighter does next, so letting go of the Block never snaps the hand still.
   const { blockImpact, air: _air, slide: _slide, slow, punchSlow, knockedBy, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
   const impact = blockImpact && advanceBlockImpact(blockImpact, tuning);
@@ -410,7 +417,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     ...next,
     ...(impact ? { blockImpact: impact } : {}),
     ...(rolled ? { slide: rolled } : lunge ? { slide: lunge } : carried ? { slide: carried } : sliding?.next ? { slide: sliding.next } : {}),
-    ...(slow && slow.ticks > 1 ? { slow: { ticks: slow.ticks - 1 } } : {}),
+    ...(slow && slow.ticks > 1 ? { slow: { ...slow, ticks: slow.ticks - 1 } } : {}),
     ...(punched ? { punchSlow: punched } : {}),
     ...(chain ? { knockedBy } : {}),
     ...(lowered !== undefined ? { shieldLoweredAt: lowered } : {}),
@@ -501,7 +508,7 @@ function thaw(f: FighterState): FighterState {
  * Hit-stop: each Hit (`fighter.hitStop.hit`, or `heavy` for a Heavy Blow) and each Block (`block`, or `heavy` for a Block Break) this
  * Tick freezes both its attacker and its defender for that many Ticks, from next Tick on; a longer freeze already running is kept.
  * A teammate's harmless touch freezes no one, and a Whirlwind's blow freezes only the struck (the spinner spins on). A dagger's Hit
- * (`hit`) freezes only the struck too: the thrower is away across the Arena. A Bind freezes both as the blades lock and again as the Weapon tears free (`block`).
+ * (`hit`) and a cast's shock (`hit`) freeze only the struck too: the thrower is away across the Arena, and the shock is the ground's. A Bind freezes both as the blades lock and again as the Weapon tears free (`block`).
  */
 function applyHitStop(fighters: readonly FighterState[], events: readonly SimEvent[], tuning: TuningData): readonly FighterState[] {
   const stop = tuning.fighter.hitStop;
@@ -517,6 +524,8 @@ function applyHitStop(fighters: readonly FighterState[], events: readonly SimEve
       freeze(e.defender, n);
       if (!e.whirlwind) freeze(e.attacker, n);
     } else if (e.type === 'DaggerHit') {
+      if (e.damage > 0) freeze(e.defender, stop.hit);
+    } else if (e.type === 'ShockHit') {
       if (e.damage > 0) freeze(e.defender, stop.hit);
     } else if (e.type === 'Block') {
       const n = e.broken ? stop.heavy : stop.block;
@@ -550,8 +559,8 @@ function felled(events: readonly SimEvent[], i: number, fighters: readonly Fight
 const PUNCH_DEATH_SPEED = 5;
 
 /**
- * The last blow this Tick on Fighter `defender` (a blade's, a dagger's, a Punch's, a Kick's or a Chain Knockdown's), as the blow that felled it. A dagger drives the
- * body at its launch speed, along a Thrust; a Kick or a Chain Knockdown is a Thrust, at the speed it set the body moving (its Slide's, or flight's).
+ * The last blow this Tick on Fighter `defender` (a blade's, a dagger's, a Punch's, a Kick's, a shock's or a Chain Knockdown's), as the blow that felled it. A dagger drives the
+ * body at its launch speed, along a Thrust; a Kick, a shock or a Chain Knockdown is a Thrust, at the speed it set the body moving (its Slide's, or flight's).
  * A blade's Overhead, Left or Right that landed with the Head of a Weapon that `cuts` records the cut (the blade at contact and its travel). It is decided
  * here, from the Weapon the attacker holds on this Tick, because that Weapon may change later (a Run's Inventory). A body the blow set
  * moving (`pushOf`) records that push, so its Death Ragdoll is carried along as the living body would have slid.
@@ -563,11 +572,11 @@ function fellingBlow(events: readonly SimEvent[], defender: number, fighters: re
     const e = events[k]!;
     if (e.type === 'DaggerHit' && e.defender === defender) {
       const { x, z } = fighters[e.thrower]!.position;
-      return pushed({ point: e.point, bladeSpeed: throwableTuning(tuning, e.kind).speed, direction: 'Thrust', from: { x, z } });
+      return pushed({ point: e.point, bladeSpeed: projectileTuning(tuning, e.kind).speed, direction: 'Thrust', from: { x, z } });
     }
-    // A Kick's or a Chain Knockdown's blow: the push is the blow, driving the body away from whoever struck it.
-    const by = e.type === 'KickLanded' && e.defender === defender ? e.attacker : e.type === 'ChainKnockdown' && e.fighter === defender ? e.by : -1;
-    if (by >= 0 && (e.type === 'KickLanded' || e.type === 'ChainKnockdown') && e.damage > 0) {
+    // A Kick's, a shock's or a Chain Knockdown's blow: the push is the blow, driving the body away from whoever struck it.
+    const by = (e.type === 'KickLanded' || e.type === 'ShockHit') && e.defender === defender ? e.attacker : e.type === 'ChainKnockdown' && e.fighter === defender ? e.by : -1;
+    if (by >= 0 && (e.type === 'KickLanded' || e.type === 'ShockHit' || e.type === 'ChainKnockdown') && e.damage > 0) {
       const { x, z } = fighters[by]!.position;
       const v = fighters[defender]!.slide ?? fighters[defender]!.air;
       return pushed({ point: e.point, bladeSpeed: v ? Math.hypot(v.vx, v.vz) : 0, direction: 'Thrust', from: { x, z } });
@@ -599,12 +608,19 @@ function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
   return v && (v.vx !== 0 || v.vz !== 0) ? { x: v.vx * seconds, z: v.vz * seconds } : undefined;
 }
 
+/** What left Fighter `i`'s hand on Tick `tick` (it raised `DaggerThrown`): its Throwable, or its cast's shots. */
+function launched(fighters: readonly FighterState[], i: number, tick: number, tuning: TuningData, arena: ArenaGeometry, soldiers: Parameters<typeof launchDagger>[6]): SimState['daggers'] {
+  const f = fighters[i]!;
+  const shots = f.action.kind === 'Cast' ? castOf(f.action, tuning).shots : undefined;
+  return shots ? launchShots(shots, f, i, tick, tuning, fighters, arena, soldiers) : [launchDagger(f, i, tick, tuning, fighters, arena, soldiers)];
+}
+
 /**
  * Advance the Simulation by exactly one Tick. Pure: never mutates `state`.
  * `intents[i]` drives `state.fighters[i]`; a missing Intent means Idle.
  *
  * Order within a Tick: Actions and movement → Chambers pressed (pending) → Blade Sweeps (a pending Chamber lands where the blades meet) against Hit Zones
- * → damage → Disarms (the Binds of an early Chamber or a Primed Blade) → Lost Weapons taken up or back → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
+ * → damage, then the ground a cast shakes → Disarms (the Binds of an early Chamber or a Primed Blade) → Lost Weapons taken up or back → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
  * its team still fighting. Once the Duel is over, Intents are ignored and no
  * more hits land (a Match, #14, starts the next Duel). `doors` are the Doors standing shut on a Delver Floor (docs/plans/doors.md): Walls for this Tick.
  */
@@ -635,12 +651,13 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const field = (state.crowd && battlefieldOf(tuning.battle, state.arena)) || undefined;
   let crowd = state.crowd;
   const soldierBodies = () => (crowd && field ? crowd.x.flatMap((_, i) => (strikable(crowd!, i) ? [soldierCylinder(crowd!, i, field, tuning)] : [])) : []);
-  const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? [launchDagger(fighters[e.thrower]!, e.thrower, tick, tuning, fighters, arena, soldierBodies)] : []));
+  const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? launched(fighters, e.thrower, tick, tuning, arena, soldierBodies) : []));
   let flying = flight.daggers;
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
   if (fighting) {
     const contacts = findContacts(state.fighters, fighters, arena, tuning);
-    const struck = resolveContacts(fighters, contacts, intents, tuning, emit, tick, delve, state.rng.seed);
+    // Whatever ground a cast shakes this Tick shakes under the same Fighters the blades met.
+    const struck = resolveShocks(state.fighters, fighters, resolveContacts(fighters, contacts, intents, tuning, emit, tick, delve, state.rng.seed), arena, tuning, emit, delve, state.rng.seed);
     // An early Chamber locks onto its attacker's blade, to wrench it away, once every contact has done what it does.
     const met = fighters;
     fighters = bindChambered(met, struck, contacts, tick, arena, tuning, emit);

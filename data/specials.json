@@ -5,6 +5,8 @@
     "Flurry": { "kind": "effect", "cost": 50, "seconds": 5, "swingSpeed": 1.8, "noRecovery": true },
     "Life Link": { "kind": "effect", "cost": 50, "seconds": 8, "lifeSteal": 0.5 },
     "Aegis": { "kind": "effect", "cost": 50, "seconds": 4, "invulnerable": true },
-    "Hellfire": { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true }
+    "Hellfire": { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true },
+    "Earthshaker": { "kind": "cast", "cost": 50, "motion": "Earthshaker", "walk": 0.4, "shock": { "radius": 4, "damage": 10, "height": 0.5, "slide": 1.5, "slideTicks": 24 } },
+    "Fan of Knives": { "kind": "cast", "cost": 50, "motion": "FanThrow", "walk": 0.6, "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60 } }
   }
 }

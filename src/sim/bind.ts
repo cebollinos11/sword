@@ -242,7 +242,7 @@ function released(f: FighterState, tuning: TuningData): FighterState {
 
 /** Whether this Tick's `events` did damage to Fighter `i` (armour may soak it without a Stagger). */
 const hurt = (events: readonly SimEvent[], i: number): boolean =>
-  events.some((e) => (e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'PunchLanded' || e.type === 'KickLanded') && e.defender === i && e.damage > 0);
+  events.some((e) => (e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'PunchLanded' || e.type === 'KickLanded' || e.type === 'ShockHit') && e.defender === i && e.damage > 0);
 
 /**
  * The Binds after this Tick's blows (`events`). One whose circle is done, or whose caught Fighter was struck, tears the Weapon away: it flies

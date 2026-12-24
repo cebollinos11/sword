@@ -67,7 +67,9 @@ export function stepSwitches(fighters: readonly FighterState[], intents: readonl
     const special = specialOf(f, tuning);
     // While bare hands have no Special of their own, the Weapon's needs the Weapon, in hand or in its slot.
     const has = special !== null && !(weaponless(f) && special === weaponSpecial(f, tuning));
-    const held = has && (special.kind === 'primed' || special.kind === 'effect') && intents[i]?.special === true;
+    // A cast starts from the Intent, but a held button must not start the next: it counts as held from the cast on (before, it still waits to start).
+    const once = special?.kind === 'primed' || special?.kind === 'effect' || (special?.kind === 'cast' && (f.specialHeld === true || f.action.kind === 'Cast'));
+    const held = has && once && intents[i]?.special === true;
     const pressed = held && !f.specialHeld && !effectOn(f, tuning);
     const switched = switchPrimed(f, i, pressed && special.kind === 'primed', tuning, emit);
     const next = pressed && special.kind === 'effect' ? startEffect(switched, i, tick, tuning, emit) : switched;

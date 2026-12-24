@@ -400,9 +400,9 @@ export class LocalController implements Controller {
     this.sightOf = sight;
   }
 
-  /** `intent` with the player's sight added while a Throw is pressed, held or winding up, so the Throw goes where the crosshair is. */
+  /** `intent` with the player's sight added while a Throw is pressed, held or winding up, or the Special pressed or its cast under way, so what is thrown goes where the crosshair is. */
   private aimed(intent: Intent, self: WheelView | undefined): Intent {
-    const throwing = intent.throw === true || intent.throwHeld === true || (self?.action.kind === 'Throw' && self.action.phase === 'Wind-up');
+    const throwing = intent.throw === true || intent.throwHeld === true || (self?.action.kind === 'Throw' && self.action.phase === 'Wind-up') || (intent.special === true && self?.action.kind !== 'Whirlwind') || (self?.action.kind === 'Cast' && self.action.phase !== 'Recovery');
     const sight = throwing ? this.sightOf?.() : null;
     return sight ? { ...intent, sight: quantiseSight(sight) } : intent;
   }

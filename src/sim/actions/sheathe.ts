@@ -10,6 +10,7 @@ import { secondsToTicks } from '../constants';
 import { motionBlendTicks } from '../motion';
 import type { DrawAction, FighterState, SheatheAction } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
+import { castOf, castTimings } from './cast';
 import { throwTimings } from './throw';
 import type { ActionHandler, ActionStarter, ActionUpdate } from './types';
 
@@ -80,8 +81,8 @@ export const updateSheathe: ActionHandler<SheatheAction | DrawAction> = (f, _int
 
 /**
  * How far (0..1) a Fighter's off hand has let go of a two-handed Weapon's Off-hand Grip: fully while Sheathed (there is nothing to hold),
- * letting go over the Motion Blend as a Sheathe or a Throw begins (or a Chambered or Disarmed Stagger, once its Weapon is lost), and taking the grip back over the Motion Blend before a Draw or a Throw
- * ends. 0 otherwise.
+ * letting go over the Motion Blend as a Sheathe, a Throw or a cast with shots begins (or a Chambered or Disarmed Stagger, once its Weapon is lost), and taking the grip back over the Motion Blend before a Draw, a Throw or
+ * that cast ends. 0 otherwise.
  */
 export function offHandFree(f: FighterState, tuning: TuningData): number {
   const blend = motionBlendTicks(tuning);
@@ -93,6 +94,11 @@ export function offHandFree(f: FighterState, tuning: TuningData): number {
       return ramp(sheatheTimings(tuning, f.weapon, 'Draw').end - f.motion.tick);
     case 'Throw':
       return f.sheathed ? 1 : ramp(Math.min(f.motion.tick, throwTimings(tuning, f).end - f.motion.tick));
+    case 'Cast': {
+      const cast = castOf(f.action, tuning);
+      if (f.sheathed || !cast.shots) return f.sheathed ? 1 : 0;
+      return ramp(Math.min(f.motion.tick, castTimings(tuning, f.weapon, cast).end - f.motion.tick));
+    }
     case 'Stagger':
       // The Weapon a Chamber or a Bind strikes away leaves the hands as the Stagger starts.
       return f.lost && (f.action.cause === 'Chambered' || f.action.cause === 'Disarmed') ? ramp(f.motion.tick) : f.sheathed ? 1 : 0;

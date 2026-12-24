@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
-import { loadTuningData, parseTuningData, withWeapon, type EffectSpecial, type SpecialKind, type TuningData, type WeaponTuning } from '../tuning';
-import { createMatch, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
+import { loadTuningData, parseTuningData, withWeapon, type CastSpecial, type EffectSpecial, type SpecialKind, type TuningData, type WeaponTuning } from '../tuning';
+import { castTimings, createMatch, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
 
 const tuning = loadTuningData();
 const G: Intent = { ...IDLE_INTENT, special: true };
@@ -109,6 +109,28 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     m = run(t, m, 120, IDLE_INTENT, IDLE_INTENT, seen);
     expect(me(m).action.kind).toBe('Idle');
     expect('special' in me(m)).toBe(false);
+  },
+  // (What a shock and shots do, and what breaks a cast off: cast.test.ts.)
+  cast: (t, weapon, cost) => {
+    const special = specialOf({ weapon, sheathed: false }, t) as CastSpecial;
+    const { releaseEnd, end } = castTimings(t, weapon, special);
+    const seen: SimEvent[] = [];
+    // Held from the press on: one press is one cast.
+    let m = run(t, start(t, weapon, cost, 2.5), releaseEnd, G, IDLE_INTENT, seen);
+    expect(me(m).action).toMatchObject({ kind: 'Cast', name: special.name, phase: 'Release' });
+    expect(me(m).rage!.points).toBe(0);
+    m = run(t, m, 1, G, IDLE_INTENT, seen);
+    expect(me(m).action).toMatchObject({ kind: 'Cast', phase: 'Recovery' });
+    expect(m.duel.daggers).toHaveLength(special.shots?.count ?? 0);
+    m = run(t, m, end - releaseEnd, G, IDLE_INTENT, seen);
+    expect(me(m).action.kind).toBe('Idle');
+    m = run(t, m, 60, G, IDLE_INTENT, seen);
+    expect(me(m).action.kind).toBe('Idle');
+    expect(seen.filter((e) => e.type === 'CastPhase')).toEqual((['Wind-up', 'Release', 'Recovery'] as const).map((phase) => ({ type: 'CastPhase', fighter: 0, name: special.name, phase })));
+    expect(m.duel.fighters[1]!.hp).toBeLessThan(t.fighter.maxHp);
+    expect(seen.some((e) => e.type === 'KnockdownPhase' && e.fighter === 1)).toBe(special.shock !== undefined);
+    expect(me(m).daggers).toBe(t.dagger.count);
+    expect('specialHeld' in me(run(t, m, 1, IDLE_INTENT, IDLE_INTENT, seen))).toBe(false);
   },
 };
 

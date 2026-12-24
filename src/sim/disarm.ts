@@ -45,7 +45,7 @@ export interface DisarmBlow {
 export const canBeDisarmed = (f: FighterState): boolean => inDuel(f) && f.hp > 0 && !f.sheathed && !weaponless(f);
 
 /** Actions done with the Weapon in hand: one that loses it is Idle at once. */
-const NEEDS_WEAPON: readonly Action['kind'][] = ['Attack', 'Block', 'Bind', 'Whirlwind', 'Sheathe', 'Draw'];
+const NEEDS_WEAPON: readonly Action['kind'][] = ['Attack', 'Block', 'Bind', 'Whirlwind', 'Cast', 'Sheathe', 'Draw'];
 
 /**
  * Fighter `i` of `fighters` with its Weapon struck from its hand by Fighter `by` on Tick `tick` (event `Disarmed`): `lost`, Sheathed, its pose

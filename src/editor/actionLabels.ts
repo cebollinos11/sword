@@ -18,6 +18,8 @@ export function describeAction(a: Action): string {
       return `Punch ${a.hand} · ${a.phase}`;
     case 'Whirlwind':
       return `Whirlwind · ${a.phase} · ${a.direction}${a.phase === 'Wind-up' && a.armed ? ' · armed' : ''}`;
+    case 'Cast':
+      return `${a.name} · ${a.phase}`;
     case 'Throw':
       return `Throw · ${a.phase}`;
     case 'Knockdown':

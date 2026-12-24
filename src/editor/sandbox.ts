@@ -954,6 +954,9 @@ saved ${file} (${result})`),
         if (e.type === 'AttackPhase') return `${e.tick} F${e.fighter} ${e.phase}`;
         if (e.type === 'WhirlwindPhase') return `${e.tick} F${e.fighter} Whirlwind ${e.phase}`;
         if (e.type === 'WhirlwindArmed') return `${e.tick} F${e.fighter} Whirlwind armed`;
+        if (e.type === 'CastPhase') return `${e.tick} F${e.fighter} ${e.name} ${e.phase}`;
+        if (e.type === 'Shockwave') return `${e.tick} F${e.fighter} shakes the ground`;
+        if (e.type === 'ShockHit') return `${e.tick} Shock ${e.attacker}→${e.defender} −${e.damage.toFixed(1)}`;
         if (e.type === 'KickPhase') return `${e.tick} F${e.fighter} Kick ${e.phase}`;
         if (e.type === 'PunchPhase') return `${e.tick} F${e.fighter} Punch ${e.hand} ${e.phase}`;
         if (e.type === 'PunchLanded') return `${e.tick} Punch ${e.attacker}→${e.defender} ${e.zone} −${e.damage.toFixed(1)}`;
@@ -970,7 +973,7 @@ saved ${file} (${result})`),
         if (e.type === 'Chamber') return `${e.tick} Chamber: F${e.chamberer} cancels F${e.attacker} (${e.direction})`;
         if (e.type === 'Feint') return `${e.tick} F${e.fighter} Feint ${e.from} → ${e.into.kind} ${e.into.direction}`;
         if (e.type === 'Jump') return `${e.tick} F${e.fighter} Jump`;
-        if (e.type === 'DaggerThrown') return `${e.tick} F${e.thrower} throws a dagger`;
+        if (e.type === 'DaggerThrown') return `${e.tick} F${e.thrower} throws ${e.shots === undefined ? 'a dagger' : `${e.shots} at once`}`;
         if (e.type === 'DaggerStuck') return `${e.tick} dagger sticks at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'DaggerBounced') return `${e.tick} dagger bounces at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'DaggerHit') return `${e.tick} dagger ${e.thrower}→${e.defender} ${e.zone} −${e.damage.toFixed(1)}`;

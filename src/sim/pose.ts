@@ -1,5 +1,5 @@
 import { defaultWeaponName, hasShield, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
-import { applyBlockImpact, applyGuard, isDual, offHandFree, SHEATHED_IDLE_MOTION, whirlwindLastTick, whirlwindLowMotion } from './actions';
+import { applyBlockImpact, applyGuard, castOf, castTimings, isDual, offHandFree, SHEATHED_IDLE_MOTION, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
 import { carryShare, lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
 import { kickLegOf, NO_GAIT, solveSkeleton, type HipShift, type Placement, type SkeletonPose } from './skeleton';
@@ -137,9 +137,23 @@ function aimAzimuth(f: FighterState, targets: PoseTargets, tuning: TuningData): 
   return dx * dx + dz * dz < 1e-4 ? 0 : Math.atan2(dx, dz);
 }
 
+/**
+ * The share (0..1) of its pitch a Fighter's hands, Weapon and torso follow: all of it, except in a cast that slams the ground, which comes straight down
+ * wherever its wielder looks. It gives way over one Motion Blend as the cast starts and comes back over one before it ends.
+ */
+function aimShare(f: FighterState, tuning: TuningData): number {
+  if (f.action.kind !== 'Cast' || f.pitch === 0) return 1;
+  const cast = castOf(f.action, tuning);
+  if (!cast.shock) return 1;
+  const blend = motionBlendTicks(tuning);
+  const { tick } = f.motion;
+  return Math.max(0, 1 - Math.min(tick + 1, castTimings(tuning, f.weapon, cast).end - tick) / blend);
+}
+
 function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
   const tuning = fighterTuning(standard, f);
-  const moving = applyLook(applyCrouch(playedTargets(f, tuning), f.crouch, tuning), f.pitch, tuning);
+  const pitch = f.pitch * aimShare(f, tuning);
+  const moving = applyLook(applyCrouch(playedTargets(f, tuning), f.crouch, tuning), pitch, tuning);
   // A Knockdown holding a guard holds its hands as that Block does, on top of the lying body.
   const guard = f.action.kind === 'Knockdown' ? f.action.guard : null;
   const played = guard ? applyGuard(moving, guard, tuning, f.weapon) : moving;
@@ -156,7 +170,7 @@ function solveFighter(f: FighterState, standard: TuningData): SkeletonPose {
     tuning.skeleton,
     weapon,
     f,
-    { lift: { left: left.lift, right: targets.kickFoot ? 0 : right.lift }, hipShift: shift, aim: f.pitch, aimAzimuth: aimAzimuth(f, targets, tuning), offHandFree: offHandFree(f, tuning), ground: { left: left.y - f.y, right: right.y - f.y }, pitch: { left: footPitch(f.gait.left, f, tuning), right: targets.kickFoot ? 0 : footPitch(f.gait.right, f, tuning) } },
+    { lift: { left: left.lift, right: targets.kickFoot ? 0 : right.lift }, hipShift: shift, aim: pitch, aimAzimuth: aimAzimuth(f, targets, tuning), offHandFree: offHandFree(f, tuning), ground: { left: left.y - f.y, right: right.y - f.y }, pitch: { left: footPitch(f.gait.left, f, tuning), right: targets.kickFoot ? 0 : footPitch(f.gait.right, f, tuning) } },
   );
 }
 

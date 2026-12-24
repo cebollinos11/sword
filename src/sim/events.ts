@@ -39,6 +39,33 @@ export interface WhirlwindPhaseEvent {
   readonly phase: WhirlwindPhase | 'Cancelled';
 }
 
+/** A Fighter's cast (a Special of kind `cast`, by name) entered a phase: the Wind-up on the press, the Release, and the Recovery at its moment (`src/sim/actions/cast.ts`). */
+export interface CastPhaseEvent {
+  readonly type: 'CastPhase';
+  readonly fighter: number;
+  readonly name: string;
+  readonly phase: AttackPhase;
+}
+
+/** A cast shook the ground at `from`, its wielder's feet (`src/sim/shock.ts`): once, whoever it fells. Each it reached has a `ShockHit` after it. */
+export interface ShockwaveEvent {
+  readonly type: 'Shockwave';
+  readonly fighter: number;
+  readonly name: string;
+  readonly from: Vec3;
+}
+
+/** A cast's shock reached an enemy standing on the ground: its damage and a Knockdown (or a Stagger, for one that kept its feet: `KnockdownResistedEvent`). */
+export interface ShockHitEvent {
+  readonly type: 'ShockHit';
+  readonly attacker: number;
+  readonly defender: number;
+  /** World-space point: the ground under the defender. */
+  readonly point: Vec3;
+  readonly damage: number;
+  readonly absorbed?: Absorbed;
+}
+
 /** A Fighter's Whirlwind Wind-up has been held long enough: letting go now Spins. Raised once, on the Tick it arms. */
 export interface WhirlwindArmedEvent {
   readonly type: 'WhirlwindArmed';
@@ -149,6 +176,8 @@ export interface DaggerThrownEvent {
   readonly thrower: number;
   /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
   readonly kind?: string;
+  /** Present for a cast's shots: how many left the hand at once. They are `projectiles`, so no count dropped. */
+  readonly shots?: number;
 }
 
 /** A thrown Throwable stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
@@ -427,18 +456,21 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | CastPhaseEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
-/** The Fighter whose blow this Tick last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, or the Chain Knockdown its blow started), or -1. */
-export function killerOf(events: readonly SimEvent[], fighter: number): number {
-  let by = -1;
+/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
+export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {
+  let last: { by: number; blow: SimEvent } | null = null;
   for (const b of events) {
-    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded') && b.defender === fighter) by = b.attacker;
-    else if (b.type === 'ChainKnockdown' && b.fighter === fighter) by = b.source;
-    else if (b.type === 'DaggerHit' && b.defender === fighter) by = b.thrower;
+    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded' || b.type === 'ShockHit') && b.defender === fighter) last = { by: b.attacker, blow: b };
+    else if (b.type === 'ChainKnockdown' && b.fighter === fighter) last = { by: b.source, blow: b };
+    else if (b.type === 'DaggerHit' && b.defender === fighter) last = { by: b.thrower, blow: b };
   }
-  return by;
+  return last;
 }
+
+/** The Fighter whose blow this Tick last struck Fighter `fighter` (`lastBlow`), or -1. */
+export const killerOf = (events: readonly SimEvent[], fighter: number): number => lastBlow(events, fighter)?.by ?? -1;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

@@ -139,6 +139,38 @@ describe('Rollback session: play', () => {
     expect(s.guestEvents.some((e) => e.type === 'Desync')).toBe(false);
   });
 
+  it('both peers cast, late Intents rolling back over slams and knives, and agree with an offline Match', () => {
+    // Free of Rage, so that every press casts.
+    const free: TuningData = { ...repoTuning, specials: { ...repoTuning.specials, specials: Object.fromEntries(Object.entries(tuning.specials.specials).map(([name, s]) => [name, { ...s, cost: 0 }])) } };
+    const t = withWeapon(withWeapon(free, { special: 'Earthshaker' }), { special: 'Fan of Knives' }, 'Longsword');
+    const match = { ...MATCH, arena: 'circle', weapons: ['Arming Sword', 'Longsword'] };
+    const pair = createMemoryTransportPair({ latencyMs: 60, jitterMs: 40, loss: 0.1, seed: 5 });
+    const s: ReturnType<typeof connect> = {
+      pair,
+      host: createRollbackSession({ role: 'host', transport: pair.a, tuning: t, match }),
+      guest: createRollbackSession({ role: 'guest', transport: pair.b, tuning: t, weapon: 'Longsword' }),
+      hostEvents: [],
+      guestEvents: [],
+    };
+    s.guest.onEvent((e) => s.guestEvents.push(e));
+    // Standing where they are, so that they stay in each other's reach.
+    const casts = (intents: (tick: number) => Intent, at: number) => (tick: number): Intent => ({ ...intents(tick), move: { x: 0, z: 0 }, ...(tick % 110 >= at && tick % 110 < at + 20 && { special: true, attack: false, block: false }) });
+    const [host, guest] = [casts(HOST_INTENTS, 2), casts(GUEST_INTENTS, 60)];
+    for (let i = 0; i < 20_000 && Math.min(s.host.confirmedTick, s.guest.confirmedTick) < TICKS; i++) frame(s, host, guest);
+    let m = createMatch(t, { ...match, metered: [0, 1] });
+    const seen = new Set<string>();
+    for (let n = 1; n <= TICKS; n++) {
+      m = stepMatch(m, [host(n), guest(n)], t);
+      for (const e of m.duel.events) seen.add(e.type);
+      if (n % CHECKSUM_INTERVAL) continue;
+      expect(s.host.checksumAt(n), `host @${n}`).toBe(hashValue(m));
+      expect(s.guest.checksumAt(n), `guest @${n}`).toBe(hashValue(m));
+    }
+    for (const type of ['Shockwave', 'ShockHit', 'DaggerThrown']) expect([...seen]).toContain(type);
+    expect(s.guest.stats.rollbacks + s.host.stats.rollbacks).toBeGreaterThan(0);
+    expect(s.guestEvents.some((e) => e.type === 'Desync')).toBe(false);
+  });
+
   it('never rolls back more than the Rollback window; it stalls instead when the peer falls too far behind', () => {
     const s = connect({ latencyMs: 250, jitterMs: 100, loss: 0.1, seed: 4 });
     const results = playUntilConfirmed(s, 300);

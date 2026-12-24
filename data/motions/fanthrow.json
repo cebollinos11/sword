@@ -1,0 +1,105 @@
+{
+  "name": "FanThrow",
+  "duration": 0.95,
+  "loop": false,
+  "markers": {
+    "windUpEnd": 0.34,
+    "releaseEnd": 0.45
+  },
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": "idle",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle",
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.16,
+      "ease": "easeInOut",
+      "leftHand": {
+        "position": {
+          "x": -0.1,
+          "y": 1.12,
+          "z": 0.42
+        }
+      },
+      "torso": {
+        "twist": 12,
+        "lean": 2
+      }
+    },
+    {
+      "time": 0.34,
+      "ease": "easeOut",
+      "leftHand": {
+        "position": {
+          "x": 0.16,
+          "y": 1.34,
+          "z": 0.34
+        }
+      },
+      "torso": {
+        "twist": 38,
+        "lean": 6
+      },
+      "hip": {
+        "x": 0.03,
+        "y": 0.86,
+        "z": -0.02
+      }
+    },
+    {
+      "time": 0.45,
+      "ease": "easeIn",
+      "path": "arc",
+      "leftHand": {
+        "position": {
+          "x": -0.28,
+          "y": 1.36,
+          "z": 0.58
+        }
+      },
+      "torso": {
+        "twist": -8,
+        "lean": 8
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.86,
+        "z": 0.05
+      }
+    },
+    {
+      "time": 0.56,
+      "ease": "easeOut",
+      "path": "arc",
+      "leftHand": {
+        "position": {
+          "x": -0.72,
+          "y": 1.38,
+          "z": 0.16
+        }
+      },
+      "torso": {
+        "twist": -34,
+        "lean": 5
+      },
+      "hip": {
+        "x": -0.02,
+        "y": 0.87,
+        "z": 0.04
+      }
+    },
+    {
+      "time": 0.95,
+      "ease": "easeInOut",
+      "leftHand": "idle",
+      "torso": "idle",
+      "hip": "idle"
+    }
+  ]
+}

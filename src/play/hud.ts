@@ -658,7 +658,7 @@ export class Hud {
     this.killRow?.classList.toggle('visible', held < this.daggerIcons.length);
     this.killIcons.forEach((dot, i) => dot.classList.toggle('lit', i < (mine?.throwKills ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
-    this.crosshair.classList.toggle('aiming', mine?.action.kind === 'Throw' && mine.action.phase === 'Wind-up');
+    this.crosshair.classList.toggle('aiming', (mine?.action.kind === 'Throw' || mine?.action.kind === 'Cast') && mine.action.phase === 'Wind-up');
     this.updatePoise(match, me);
     this.rage.update(mine, this.matchTuning ?? this.tuning, match.duel.tick);
     const tuning = this.matchTuning ?? this.tuning;

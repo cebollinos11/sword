@@ -16,7 +16,7 @@
  */
 import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
-import { hasShield, isHeavyBlow, isHeavyHit, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
+import { hasShield, isHeavyBlow, isHeavyHit, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
@@ -33,7 +33,7 @@ import { followMotion, playbackTargets, upperBody } from './motion';
 import { fighterPose, withPose } from './pose';
 import { startSlide } from './slide';
 import { effectOn } from './special';
-import type { Airborne, AttackAction, FighterState, Hand, StaggerCause, WhirlwindAction } from './state';
+import type { Airborne, AttackAction, FighterState, Hand, Slow, StaggerCause, WhirlwindAction } from './state';
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
 import { kindOf, type DaggerSweep } from './dagger';
@@ -349,7 +349,7 @@ export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: rea
     const found: { s: number; contact: DaggerContact }[] = [];
     fighters.forEach((f, j) => {
       const capsules = zones[j];
-      if (!capsules || j === d.owner || (f.team === d.team && !kind.friendlyFire) || d.struck?.includes(j)) return;
+      if (!capsules || j === d.owner || (f.team === d.team && !kind.friendlyFire) || (kind.pierces && d.struck?.includes(j))) return;
       let best: { s: number; depth: number; contact: DaggerContact } | null = null;
       for (const z of capsules) {
         const radius = z.radius + kind.radius;
@@ -416,8 +416,9 @@ function flightAlong(velocity: Vec3, thrower: FighterState, defender: FighterSta
  * on the ground or in the air (one already down is pushed again); `stagger`, as `slow` without the Slow. One that does not pierce is spent
  * by its Hit; one that pierces flies on and remembers the Fighter (`struck`). A Hit on the thrower's teammate (a `friendlyFire` kind's)
  * wounds it as any Hit, but a kill of one rewards nothing.
+ * Of a kind thrown several at once, only so many (`perVictim`) of one throw wound the same Fighter or are Blocked by it: the rest stop at its body.
  * Returns the Fighters, the sweeps whose Throwable is spent (with where along its path it stopped, `stopAt`), and for each piercing one that
- * flies on the Fighters it cut this Tick.
+ * flies on the Fighters it cut this Tick (for each still flying of a throw with a `perVictim`, whom the others of it met).
  */
 export function resolveDaggers(
   fighters: readonly FighterState[],
@@ -433,6 +434,7 @@ export function resolveDaggers(
   const spent = new Set<number>();
   const stopAt = new Map<number, Vec3>();
   const struck = new Map<number, number[]>();
+  const note = (sweep: number, defender: number) => struck.set(sweep, [...(struck.get(sweep) ?? []), defender]);
   for (const c of contacts) {
     // A piercing one Blocked by a shield earlier along its path this Tick goes no further.
     if (spent.has(c.sweep)) continue;
@@ -442,6 +444,18 @@ export function resolveDaggers(
     const thrower = fighters[d.owner]!;
     const defender = fighters[c.defender]!;
     const guard = defender.action;
+    if (kind.perVictim !== undefined) {
+      const met = [...(d.struck ?? []), ...(struck.get(c.sweep) ?? [])].filter((j) => j === c.defender).length;
+      if (met >= kind.perVictim) {
+        spent.add(c.sweep);
+        stopAt.set(c.sweep, c.point);
+        continue;
+      }
+      // Every other one of the same throw remembers it, those that reach the Fighter this very Tick too.
+      sweeps.forEach(({ dagger: o }, k) => {
+        if (k !== c.sweep && o.owner === d.owner && o.thrownAt === d.thrownAt && o.kind === d.kind) note(k, c.defender);
+      });
+    }
     if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && tick - guard.age >= d.thrownAt && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
@@ -450,7 +464,7 @@ export function resolveDaggers(
       out[c.defender] = { ...out[c.defender]!, blockImpact: { ...impact, strength: impact.strength * kind.blockImpact } };
       continue;
     }
-    if (kind.pierces) struck.set(c.sweep, [...(struck.get(c.sweep) ?? []), c.defender]);
+    if (kind.pierces) note(c.sweep, c.defender);
     else {
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
@@ -462,7 +476,7 @@ export function resolveDaggers(
     if (absorbed) continue;
     const hurt = out[c.defender]!;
     const cut = wound(hurt, damage, tuning);
-    const hurtNow = kind.onHit === 'slow' ? { ...cut, slow: { ticks: tuning.dagger.slowTicks } } : cut;
+    const hurtNow = kind.onHit === 'slow' ? { ...cut, slow: slowBy(kind, cut.slow, tuning) } : cut;
     if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, hurtNow.hp, tuning, delve);
     // An armoured Fighter's Poise may soak it (`spendPoise`; a Throwable that knocks down spends as a Heavy Blow): wounded (and Slowed), but
     // neither Staggered nor knocked down.
@@ -486,6 +500,18 @@ export function resolveDaggers(
   }
   return { fighters: out, spent, stopAt, struck };
 }
+
+/**
+ * The Slow a Hit of `kind` leaves on a Fighter that has `was` (absent: none): the kind's own (`ProjectileTuning.slow`), or a Throwing Dagger's. It starts afresh;
+ * but a weaker one never frees a Fighter of the stronger it is under.
+ */
+function slowBy(kind: ProjectileTuning, was: Slow | undefined, tuning: TuningData): Slow {
+  const slow: Slow = kind.slow ? { ticks: kind.slow.ticks, factor: kind.slow.factor } : { ticks: tuning.dagger.slowTicks };
+  return was && slowShare(was, tuning) < slowShare(slow, tuning) ? was : slow;
+}
+
+/** The share of its speed a Fighter keeps under `slow`. */
+export const slowShare = (slow: Slow, tuning: Pick<TuningData, 'dagger'>): number => slow.factor ?? tuning.dagger.slowFactor;
 
 /**
  * Apply this Tick's contacts. Each Attack lands at most once. Every contact is
@@ -884,6 +910,31 @@ function resolvePunch(before: readonly FighterState[], out: FighterState[], c: P
   out[c.defender] = wounded;
   rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve, mods);
   emit({ type: 'PunchLanded', attacker: c.attacker, defender: c.defender, zone: c.zone, point: c.point, damage, ...(absorbed && { absorbed }) });
+}
+
+/**
+ * A cast's shock (`src/sim/shock.ts`) fells Fighter `d`, an enemy of its wielder `a` that it reached, both as this Tick's blows met them (`before`): its
+ * damage, by both Fighters' `mods`, and a Knockdown thrown away from the wielder. As for a Whirlwind's blow, Poise does not soak it and a Buckler Rim may
+ * keep its feet (it Staggers); no Block helps, a shield's neither. An invulnerable one (`absorbs`) stands as if nothing had been.
+ */
+export function felledByShock(before: readonly FighterState[], out: FighterState[], a: number, d: number, shock: CastShock, tuning: TuningData, emit: Emit, delve: boolean, seed: number): void {
+  const attacker = before[a]!;
+  const defender = before[d]!;
+  const absorbed = absorbs(defender, tuning);
+  const damage = absorbed ? 0 : shock.damage * modsOf(attacker).damage * modsOf(defender).damageTaken;
+  const point = { x: defender.position.x, y: defender.y, z: defender.position.z };
+  emit({ type: 'ShockHit', attacker: a, defender: d, point, damage, ...(absorbed && { absorbed }) });
+  if (absorbed) return;
+  const hurt = out[d]!;
+  const wounded = wound(hurt, damage, tuning);
+  rewardKill(out, a, hurt.hp, wounded.hp, tuning, delve);
+  if (hurt.action.kind !== 'Knockdown' && resists(wounded, d, seed)) {
+    emit({ type: 'KnockdownResisted', fighter: d, point });
+    out[d] = staggerFighter(wounded, d, 'Hit', tuning, emit);
+    return;
+  }
+  const { dx, dz } = awayFrom(attacker, defender);
+  out[d] = pushDown(wounded, dx, dz, shock.slide, shock.slideTicks, a, tuning);
 }
 
 /** How much further apart than touching (m) two bodies may stand and still count as meeting for a Chain Knockdown: body collision leaves them just touching. */

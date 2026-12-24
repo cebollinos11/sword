@@ -1,0 +1,18 @@
+{
+  "Fan Knife": {
+    "speed": 18,
+    "gravity": 9.8,
+    "loft": 4,
+    "radius": 0.04,
+    "maxTicks": 90,
+    "damage": 8,
+    "blockImpact": 0.3,
+    "onHit": "slow",
+    "slow": { "factor": 0.6, "ticks": 90 },
+    "perVictim": 2,
+    "shieldOnly": false,
+    "pierces": false,
+    "friendlyFire": false,
+    "look": "dagger"
+  }
+}

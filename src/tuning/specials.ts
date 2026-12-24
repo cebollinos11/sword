@@ -3,7 +3,7 @@
  * `unarmed` the one of a Fighter with no Weapon in hand. Its `kind` is the mechanism that plays it, and says which numbers it has: a new Special
  * of a known kind is data, a new kind a member of `SpecialTuning` with its parser here and its rule in the Simulation.
  */
-import { nonEmptyString, positiveNumber, record, TuningDataError } from './validate';
+import { nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 interface SpecialBase {
   /** Its name, the key it stands under: what a Weapon names, and what the Player reads on the Rage bar. */
@@ -47,7 +47,39 @@ export interface EffectSpecial extends SpecialBase, EffectFlags {
   readonly seconds: number;
 }
 
-export type SpecialTuning = WhirlwindSpecial | PrimedSpecial | EffectSpecial;
+/** A cast's shock (`src/sim/shock.ts`): it knocks down every enemy standing within reach over the ground, away from the wielder. */
+export interface CastShock {
+  /** How far it reaches (m), along the ground from the wielder to a Fighter's middle. */
+  readonly radius: number;
+  readonly damage: number;
+  /** It passes under feet at least this high (m) above the ground: a jump over it is safe. */
+  readonly height: number;
+  /** How far (m) and over how many Ticks it throws whom it fells. */
+  readonly slide: number;
+  readonly slideTicks: number;
+}
+
+/** A cast's shots: `count` of `projectile` (data/projectiles.json) at once, at even angles across `spread` degrees about its wielder's aim. */
+export interface CastShots {
+  readonly projectile: string;
+  readonly count: number;
+  readonly spread: number;
+}
+
+/**
+ * A cast (`src/sim/actions/cast.ts`): an Action of its own that plays `motion`, whose `releaseEnd` marker is the moment its `shock` and `shots` happen (either,
+ * or both). It costs its Rage as it starts.
+ */
+export interface CastSpecial extends SpecialBase {
+  readonly kind: 'cast';
+  readonly motion: string;
+  /** The share of its walking speed its wielder keeps while it casts (0: it stands). */
+  readonly walk: number;
+  readonly shock?: CastShock;
+  readonly shots?: CastShots;
+}
+
+export type SpecialTuning = WhirlwindSpecial | PrimedSpecial | EffectSpecial | CastSpecial;
 export type SpecialKind = SpecialTuning['kind'];
 
 export interface SpecialsTuning {
@@ -69,19 +101,54 @@ function effectFlags(s: Record<string, unknown>, where: string): EffectFlags {
   return Object.fromEntries(flags) as EffectFlags;
 }
 
+/** `key` of `obj`, a whole number above 0. */
+function wholeNumber(obj: Record<string, unknown>, key: string, where: string): number {
+  const v = positiveNumber(obj, key, where);
+  if (!Number.isInteger(v)) throw new TuningDataError(`${where}.${key} must be a whole number, got ${v}`);
+  return v;
+}
+
+/** What the cast at `where` does at its moment: a shock, shots or both. */
+function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots'> {
+  if (s.shock === undefined && s.shots === undefined) throw new TuningDataError(`${where} must do something: a shock, shots or both`);
+  const parts: { shock?: CastShock; shots?: CastShots } = {};
+  if (s.shock !== undefined) {
+    const at = `${where}.shock`;
+    const k = record(s.shock, at);
+    parts.shock = { radius: positiveNumber(k, 'radius', at), damage: nonNegativeNumber(k, 'damage', at), height: positiveNumber(k, 'height', at), slide: positiveNumber(k, 'slide', at), slideTicks: wholeNumber(k, 'slideTicks', at) };
+  }
+  if (s.shots !== undefined) {
+    const at = `${where}.shots`;
+    const k = record(s.shots, at);
+    const spread = nonNegativeNumber(k, 'spread', at);
+    if (spread > 360) throw new TuningDataError(`${at}.spread must be at most 360, got ${spread}`);
+    parts.shots = { projectile: nonEmptyString(k, 'projectile', at), count: wholeNumber(k, 'count', at), spread };
+  }
+  return parts;
+}
+
 /** The numbers of its own each kind has, read from its entry at `where`. */
 const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: string) => Omit<Extract<SpecialTuning, { kind: K }>, keyof SpecialBase> } = {
   whirlwind: () => ({ kind: 'whirlwind' }),
   primed: () => ({ kind: 'primed' }),
   effect: (s, where) => ({ kind: 'effect', seconds: positiveNumber(s, 'seconds', where), ...effectFlags(s, where) }),
+  cast: (s, where) => {
+    const walk = nonNegativeNumber(s, 'walk', where);
+    if (walk > 1) throw new TuningDataError(`${where}.walk must be at most 1, got ${walk}`);
+    return { kind: 'cast', motion: nonEmptyString(s, 'motion', where), walk, ...castMoment(s, where) };
+  },
 };
 
-/** The Motions a wielder plays for a Special of each kind: the loader refuses a Weapon that lacks one (`checkSpecials`). */
-export const SPECIAL_MOTIONS: Readonly<Record<SpecialKind, readonly string[]>> = {
+/** The Motions every Special of a kind plays, whatever its name. A cast names its own (`CastSpecial.motion`). */
+const KIND_MOTIONS: Readonly<Record<SpecialKind, readonly string[]>> = {
   whirlwind: ['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'],
   primed: ['BindWrench'],
   effect: [],
+  cast: [],
 };
+
+/** The Motions a wielder plays for `special`: the loader refuses a Weapon that lacks one (`checkSpecials`). */
+export const specialMotions = (special: SpecialTuning): readonly string[] => (special.kind === 'cast' ? [special.motion] : KIND_MOTIONS[special.kind]);
 
 /** The Specials of data/specials.json, none costing more than a full meter (`maxRage`). Who names them is checked apart (`checkSpecials`). */
 export function parseSpecials(raw: unknown, maxRage: number): SpecialsTuning {

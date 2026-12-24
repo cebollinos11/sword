@@ -123,6 +123,7 @@ export function fistOpening(ctx: AiContext, target: Sighting, dist: number): boo
     case 'Punch':
       return a.phase === 'Recovery';
     case 'Whirlwind':
+    case 'Cast':
       return a.phase === 'Recovery';
     case 'Knockdown':
       return a.phase !== 'Rising';

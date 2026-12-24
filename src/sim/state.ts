@@ -203,6 +203,19 @@ export interface ThrowAction {
 }
 
 /**
+ * A cast (`src/sim/actions/cast.ts`): a Special that is a moment, a shock of the ground or a fan of knives, driven by its own Motion's `windUpEnd` / `releaseEnd`
+ * markers. The moment is the first Tick of Recovery. Committed, but for walking slowly and turning.
+ */
+export interface CastAction {
+  readonly kind: 'Cast';
+  readonly phase: AttackPhase;
+  /** The Special being cast, by name (Tuning Data `specials`). */
+  readonly name: string;
+  /** Of a cast with shots: the wielder's latest Intent `sight` (a Player's), which they are thrown at; absent: along its facing and pitch. */
+  readonly sight?: Sight;
+}
+
+/**
  * A Sheathe: the sword hand puts the Weapon away in its slot (the hip or the back, Weapon `sheathe.slot`), driven by the slot's Sheathe
  * Motion. The Weapon leaves the hand at the Motion's `swap` marker, and from that Tick on the Fighter is Sheathed (`FighterState.sheathed`).
  * Committed: the Fighter can walk (speeding up evenly from its drawn speed to its Sheathed speed, reached as it ends), turn and crouch, but not Jump, Kick, Throw, Attack, Block or cancel.
@@ -296,7 +309,7 @@ export interface BindAction {
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction | BindAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | CastAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction | BindAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */
@@ -329,9 +342,11 @@ export interface Slide {
   readonly ticks: number;
 }
 
-/** The Slow a dagger Hit leaves: walking and air steering run at `dagger.slowFactor` for these many more Ticks (never stored as zero). */
+/** The Slow a dagger Hit leaves: walking and air steering run at `dagger.slowFactor` (or its own `factor`) for these many more Ticks (never stored as zero). */
 export interface Slow {
   readonly ticks: number;
+  /** The share of its speed the Fighter keeps, for a projectile with a Slow of its own (`ProjectileTuning.slow`). Absent for a Throwing Dagger's, so it hashes as it always did. */
+  readonly factor?: number;
 }
 
 /**
@@ -470,7 +485,7 @@ export interface FighterState {
    * Blocks, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
    */
   readonly special?: SpecialState;
-  /** Present while a Fighter whose Special is a switch holds the Special button, so one press switches it once. */
+  /** Present while a Fighter whose Special is a switch, or a cast it has begun, holds the Special button, so one press switches or casts once. */
   readonly specialHeld?: true;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
   readonly gait: GaitState;
@@ -607,9 +622,14 @@ export interface BlockImpact {
 
 /** A thrown Throwable in flight (ADR 0008; any kind, docs/plans/throwables.md). Ordered in `SimState.daggers` by when it was thrown. */
 export interface DaggerState {
-  /** Its kind (Tuning Data `throwables`): absent for a Throwing Dagger, so a dagger hashes as it always did. */
+  /** Its kind (Tuning Data `throwables`, or `projectiles` for what is never carried): absent for a Throwing Dagger, so a dagger hashes as it always did. */
   readonly kind?: string;
-  /** A piercing one's (the Fuma's): the Fighters it has already cut, each once, in the order it reached them. Absent until it cuts one. */
+  /** Which it is of several thrown at once (a cast's `shots`), 0 the leftmost. Absent for one thrown alone. */
+  readonly shot?: number;
+  /**
+   * A piercing one's (the Fuma's): the Fighters it has already cut, each once, in the order it reached them. One of several with a `perVictim`: whom the
+   * others of its throw have met, once for each that did. Absent until there is one.
+   */
   readonly struck?: readonly number[];
   /** A piercing one's: the Soldiers in the Crowd it has already cut (`resolveSoldierHits`), each once, in the order it reached them. Absent until it cuts one. */
   readonly cut?: readonly number[];
