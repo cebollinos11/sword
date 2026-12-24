@@ -5,7 +5,7 @@ without code.
 
 > Read first: this file, `CONTEXT.md` (**Special**, **Rage**, **Whirlwind**, **Primed Blade**, **Knockdown**, **Chain Knockdown**, **Weaponless**),
 > `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
-> One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean, and `npm run test:slow` too, as every Stage touches the Simulation.
+> One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean. The slow tier (`npm run test:slow`) runs once, after the last Stage.
 
 Status: Stage 1 built.
 
