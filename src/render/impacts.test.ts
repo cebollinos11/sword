@@ -150,12 +150,12 @@ describe('impactBursts for a Disarm', () => {
 describe('a Bind', () => {
   it('sheds sparks where the blades cross until the Weapon is torn away, then bursts', () => {
     const { fighters } = createInitialState(tuning, 1, duelPlacements(1.5));
-    const at = (tick: number, primed = true) =>
-      impactBursts({ events: [], fighters: [{ ...fighters[0]!, ...(primed && { primed: true as const }), action: { kind: 'Bind', role: 'Wrench', with: 1, direction: 'Left' }, motion: { name: 'BindWrench', tick } }, fighters[1]!] }, tuning).map((b) => b.kind);
+    const at = (tick: number, torn = false) =>
+      impactBursts({ events: [], fighters: [{ ...fighters[0]!, action: { kind: 'Bind', role: 'Wrench', with: 1, direction: 'Left', ...(torn && { torn: true as const }) }, motion: { name: 'BindWrench', tick } }, fighters[1]!] }, tuning).map((b) => b.kind);
     expect(at(10)).toEqual(['Grind']);
     expect(at(11)).toEqual([]);
-    expect(at(30, false)).toEqual([]);
+    expect(at(30, true)).toEqual([]);
     const point = { x: 0, y: 1, z: 0 };
-    expect(impactBursts({ fighters, events: [{ type: 'Disarmed', fighter: 1, by: 0, point, at: point, primed: true }] }, tuning).map((b) => b.kind)).toEqual(['Spark', 'Chamber']);
+    expect(impactBursts({ fighters, events: [{ type: 'Disarmed', fighter: 1, by: 0, point, at: point, wrenched: true }] }, tuning).map((b) => b.kind)).toEqual(['Spark', 'Chamber']);
   });
 });

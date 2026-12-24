@@ -21,13 +21,38 @@ only the lying Weapon was wanted from the Run (agreed with the user).
 
 ## The trigger: an early Chamber
 
-A Chamber pressed in the first `chamber.disarmSeconds` (0.05 s; the Chamber window is 0.15 s) of the Attack's Release Disarms the attacker when
-the blades meet, besides Staggering it as ever. It is decided at the press, and kept on the Attack with the pending Chamber. A later one is a
+A Chamber pressed in the first `chamber.disarmSeconds` (0.05 s; the Chamber window is 0.15 s) of the Attack's Release begins a Bind (below) when
+the blades meet, and wrenches the attacker's Weapon away, 3 m. The chamberer's own Attack ends in it, so it deals no damage. It is decided at the press, and kept on the Attack with the pending Chamber. A later one is a
 Chamber as it always was. 0 turns it off. A Whirlwind and a Throwable are never Chambered, so they never Disarm.
 
 ## The other trigger: a Primed Blade
 
 The Arming Sword's Special (docs/plans/primed-blade.md): switched on, its next Block of a blade begins a Bind that wrenches it away, the Weapon flying `disarm.primedDistance` (5 m).
+
+## The Bind
+
+Both triggers Disarm by the same move, with the same timing (agreed with the user), not by a sword that just flies off. `src/sim/bind.ts`; numbers in
+`data/disarm.json` `bind`.
+
+| Beat | Time | What happens |
+|---|---|---|
+| Impact | 7 Ticks | Both frozen, as by any Block. |
+| Lock | 0.15 s | Both turn to face each other and lean in, their blades crossing between them, grinding. |
+| Wrench | 0.3 s | The crossing point goes round one whole circle (0.25 m), faster and faster, both blades and arms with it. A Left and a Right turn opposite ways. |
+| Fling | 7 Ticks | The Weapon tears free, both frozen again: a burst of sparks, the clang, a camera kick. It flies high (`bind.arcHeight`, 2 m). |
+| After | 0.2 s / 0.55 s | The winner follows through; the loser reels back 0.7 m (`StaggerDisarmed`), empty hand flung up. |
+
+- **Both blades always meet.** The bodies play Motions (`BindWrench`, `BindCaught`), but each Tick the sword hands are solved so that both blades run
+  through the same moving point (`bindPoint`), so it works with every Weapon, Size and distance, and with either of the Twin Swords. They are written
+  as the Motion's `hold`, so the usual Motion Blend carries them in and out.
+- **No way out by pressing.** The mistake was made at the Attack. The Special button does nothing in it either.
+- **Others can break it.** Damage to the winner, or anything that interrupts it, before the Fling frees the other with its Weapon in hand; a Primed Blade stays on
+  and no Rage is spent. Damage to the loser tears its Weapon away at once. Neither is protected from anyone else, and AIs see an opening in both.
+- **It is still at once** for an attacker that another blow sent reeling on the very Tick it was caught: there is nothing left to hold. A chamberer
+  struck on that very Tick holds nothing: a Chamber and no more.
+- State: the Action `Bind { role, with, direction, offHand?, chamber?, torn? }`, its clock the Motion's playhead; `LostWeapon.wrenched` for the high flight.
+
+See it in the Editor's sandbox: the scripts **Bind** (a Primed Blade: set yellow's Weapon to the Arming Sword) and **Bind (early Chamber)**.
 
 ## The AI
 

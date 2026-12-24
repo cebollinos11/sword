@@ -1,3 +1,4 @@
+import { disarmTicks } from './chamber';
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type TuningData } from '../tuning';
 import { attack, attackTimings, hold, mirrorDirection, runDuel, TICK_RATE, wait, type ChamberEvent, type Direction, type HitEvent, type ScriptRun } from './index';
@@ -43,8 +44,8 @@ describe('Chamber', () => {
     expect(run.states[r]!.fighters[0]!.action).toMatchObject({ phase: 'Release' });
   });
 
-  it("pressing attack in the incoming Attack's Direction on the first Tick of its Release chambers it: the incoming Attack is cancelled (its attacker Staggers, cause Chambered), and the chamberer's own Attack continues", () => {
-    const r = releaseStart(tuning);
+  it("pressing attack in the incoming Attack's Direction in its Release, just too late to Disarm (`disarmTicks`), chambers it: the incoming Attack is cancelled (its attacker Staggers, cause Chambered), and the chamberer's own Attack continues", () => {
+    const r = releaseStart(tuning) + disarmTicks(tuning);
     const run = runDuel(tuning, { placements: placements(1.3), a: attack('Overhead'), b: counter(r) });
     const at = chamberLanded(run, r);
     expect(run.states[at]!.fighters[0]!.action).toEqual({ kind: 'Stagger', cause: 'Chambered' });

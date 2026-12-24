@@ -19,29 +19,8 @@ The Arming Sword no longer has the Whirlwind, for Players and AIs alike.
 
 ## The Bind
 
-The Disarm is the Special's showpiece, so it is a move of its own (agreed with the user), not a sword that just flies off. `src/sim/bind.ts`; numbers in
-`data/disarm.json` `bind`.
-
-| Beat | Time | What happens |
-|---|---|---|
-| Impact | 7 Ticks | The Block's own Hit-stop. |
-| Lock | 0.15 s | Both turn to face each other and lean in, their blades crossing between them, grinding. |
-| Wrench | 0.3 s | The crossing point goes round one whole circle (0.25 m), faster and faster, both blades and arms with it. A Left and a Right turn opposite ways. |
-| Fling | 7 Ticks | The Weapon tears free, both frozen again: a burst of sparks, the clang, a camera kick. It flies high (`bind.arcHeight`, 2 m). |
-| After | 0.2 s / 0.55 s | The winner follows through; the loser reels back 0.7 m (`StaggerDisarmed`), empty hand flung up. |
-
-- **Both blades always meet.** The bodies play Motions (`BindWrench`, `BindCaught`), but each Tick the sword hands are solved so that both blades run
-  through the same moving point (`bindPoint`), so it works with every Weapon, Size and distance, and with either of the Twin Swords. They are written
-  as the Motion's `hold`, so the usual Motion Blend carries them in and out.
-- **No way out by pressing.** The mistake was made at the Attack. The Special button does nothing in it either.
-- **Others can break it.** Damage to the winner, or anything that interrupts it, before the Fling frees the other with its Weapon in hand; the Primed Blade stays on
-  and no Rage is spent. Damage to the loser tears its Weapon away at once. Neither is protected from anyone else, and AIs see an opening in both.
-- **It is still at once** for an attacker that another blow sent reeling on the very Tick it was Blocked: there is nothing left to hold.
-- State: the Action `Bind { role, with, direction, offHand? }`, its clock the Motion's playhead; `LostWeapon.wrenched` for the high flight.
-
-See it in the Editor's sandbox: the script **Bind**, with yellow's Weapon set to the Arming Sword.
-
-Next: a short version for the early Chamber (a brief lock, then the chamberer's own swing rips the Weapon out).
+The Block does not just knock the sword away: the blades lock and it is wrenched out, as an early Chamber's is. See docs/plans/disarm.md, "The Bind".
+Broken before the Weapon tears free, the Primed Blade stays on and no Rage is spent.
 
 ## Dev
 

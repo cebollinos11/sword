@@ -264,7 +264,7 @@ export interface CartwheelAction {
 }
 
 /**
- * Two blades locked together by a Primed Blade's Block (`src/sim/bind.ts`): the `Wrench` sweeps its point round to tear the Weapon from the hand of
+ * Two blades locked together by a Primed Blade's Block or an early Chamber (`src/sim/bind.ts`): the `Wrench` sweeps its point round to tear the Weapon from the hand of
  * the `Caught`. Committed for both, each held facing the other; how far along it is, is its Motion's playhead.
  */
 export interface BindAction {
@@ -272,10 +272,14 @@ export interface BindAction {
   readonly role: 'Wrench' | 'Caught';
   /** The other Fighter's index. */
   readonly with: number;
-  /** The Direction of the Block that caught the blade: it sets which way the circle turns and the Weapon flies. */
+  /** The Direction of the Block, or of the chamberer's Attack, that caught the blade: it sets which way the circle turns and the Weapon flies. */
   readonly direction: Direction;
-  /** True when it is a dual Weapon's off sword that is caught, as `AttackAction.offHand`. */
+  /** True when it is a dual Weapon's off sword that is bound, as `AttackAction.offHand`. */
   readonly offHand?: true;
+  /** A Wrench's only: an early Chamber began it, not its Primed Blade, so it spends none. */
+  readonly chamber?: true;
+  /** A Wrench's only: the Weapon is torn away, and it follows through. */
+  readonly torn?: true;
 }
 
 /**

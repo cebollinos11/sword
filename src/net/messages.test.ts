@@ -401,10 +401,10 @@ describe('Peer message validation: a Disarmed Fighter', () => {
   });
 
   it('carries a Bind and a Weapon wrenched away through a resync, and refuses a malformed one', () => {
-    const bind = { kind: 'Bind', role: 'Wrench', with: 1, direction: 'Left' };
+    const bind = { kind: 'Bind', role: 'Wrench', with: 1, direction: 'Left', chamber: true, torn: true };
     expect(send({ ...f, action: bind })).toMatchObject({ state: { duel: { fighters: [{ action: bind }, {}] } } });
     expect(send({ ...f, sheathed: true, lost: { ...lost, wrenched: true } })).not.toBeNull();
-    for (const bad of [{ role: 'Other' }, { with: -1 }, { direction: 'Up' }, { offHand: false }]) expect(send({ ...f, action: { ...bind, ...bad } }), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ role: 'Other' }, { with: -1 }, { direction: 'Up' }, { offHand: false }, { chamber: false }, { role: 'Caught', torn: true }]) expect(send({ ...f, action: { ...bind, ...bad } }), JSON.stringify(bad)).toBeNull();
     expect(send({ ...f, sheathed: true, lost: { ...lost, wrenched: false } })).toBeNull();
   });
 
@@ -844,8 +844,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 71', () => {
-    expect(PROTOCOL_VERSION).toBe(71);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 72', () => {
+    expect(PROTOCOL_VERSION).toBe(72);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

@@ -26,7 +26,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pane } from 'tweakpane';
 import {
   arenaOf,
-  attack,
+  attack, attackTimings,
   createInitialState,
   createMatch,
   duelPlacements,
@@ -307,11 +307,17 @@ function recoveryRollDuel(tuning: TuningData): SandboxRun {
   return scripted(tuning, 1.1, a, b, trackLength(a));
 }
 
-/** The Bind (docs/plans/primed-blade.md): yellow, its Primed Blade on (pick it a Weapon that has it: the Arming Sword), Blocks blue's Left and wrenches its Weapon away. */
+/** The Bind (docs/plans/disarm.md): yellow, its Primed Blade on (pick it a Weapon that has it: the Arming Sword), Blocks blue's Left and wrenches its Weapon away. */
 function bindDuel(tuning: TuningData): SandboxRun {
   const initial = createInitialState(tuning, 1, duelPlacements(1.5), pickedWeapons(), undefined, undefined, pickedSizes());
   const start = { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : f)) };
   return precompute(duelSandbox(tuning), start, [scriptedController([...block('Right', 85), ...wait(1)]), scriptedController([...wait(20), ...attack('Left'), ...wait(1)])], 260);
+}
+
+/** The Bind an early Chamber begins: yellow swings blue's Left back at it on the first Tick of its Release. */
+function chamberBindDuel(tuning: TuningData): SandboxRun {
+  const press = 20 + attackTimings(tuning, weaponPicks.blue, 'Left').windUpEnd + 1;
+  return scripted(tuning, 1.4, [...wait(press), ...attack('Right')], [...wait(20), ...attack('Left')], 260);
 }
 
 /** How many Throwables yellow carries in the Throw scripts, whatever its kind's count: enough for every throw. */
@@ -423,6 +429,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Punch: punchDuel,
   Whirlwind: whirlwindDuel,
   Bind: bindDuel,
+  'Bind (early Chamber)': chamberBindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,
   'Recovery Roll': recoveryRollDuel,

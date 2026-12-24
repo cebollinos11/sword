@@ -6,8 +6,7 @@
  */
 import { weaponByName, type ArenaGeometry, type TuningData } from '../tuning';
 import { weaponless } from './actions';
-import { startBind } from './bind';
-import { canBeDisarmed, disarmFighter } from './disarm';
+import { catchBlade } from './bind';
 import { inDuel } from './duel';
 import type { Emit, SimEvent } from './events';
 import { mirrorDirection, type Intent } from './intent';
@@ -26,7 +25,7 @@ export function unprimed(f: FighterState): FighterState {
 
 /**
  * The Binds this Tick's Blocks begin (`events`): the first blade, an Attack's or a Whirlwind's, that a Fighter with its Primed Blade on Blocked
- * (`before`: as the blows met it; not a teammate's, nor a Block that broke) is caught by it (`startBind`), and wrenched away unless someone breaks
+ * (`before`: as the blows met it; not a teammate's, nor a Block that broke) is caught by it (`catchBlade`), and wrenched away unless someone breaks
  * the Bind. An attacker another blow already sent reeling this Tick cannot be held: its Weapon is struck away there and then, and the Primed Blade
  * spent. A Blocker struck by another this Tick, or a blade already gone, begins nothing: it stays on.
  */
@@ -34,16 +33,13 @@ export function bindBlocked(before: readonly FighterState[], fighters: readonly 
   let out = fighters;
   for (const e of events.slice()) {
     if (e.type !== 'Block' || e.broken || !before[e.defender]!.primed || !out[e.defender]!.primed || before[e.attacker]!.team === before[e.defender]!.team) continue;
-    const [attacker, defender] = [out[e.attacker]!, out[e.defender]!];
-    if (defender.action.kind !== 'Block' || defender.hp <= 0 || !canBeDisarmed(attacker)) continue;
+    const defender = out[e.defender]!;
+    if (defender.action.kind !== 'Block' || defender.hp <= 0) continue;
     // The Block's Direction is the mirror of the Attack's: the Weapon flies off the way the guard throws it.
-    const direction = mirrorDirection(e.direction);
-    if (attacker.action.kind === 'Whirlwind' || (attacker.action.kind === 'Stagger' && attacker.action.cause === 'Blocked')) {
-      out = startBind(out, e.attacker, e.defender, before[e.attacker]!, direction, e.point, tuning, emit);
-      continue;
-    }
-    const struck = disarmFighter(out, e.attacker, e.defender, tick, arena, tuning, emit, { point: e.point, direction, distance: tuning.disarm.primedDistance, primed: true });
-    out = out.map((f, i) => (i === e.attacker ? struck : i === e.defender ? unprimed(f) : f));
+    const caught = catchBlade(out, { attacker: e.attacker, defender: e.defender, swung: before[e.attacker]!, direction: mirrorDirection(e.direction), point: e.point }, tick, arena, tuning, emit);
+    // Struck away at once (the attacker was reeling already), it is spent at once.
+    const atOnce = caught !== out && caught[e.attacker]!.lost !== undefined;
+    out = atOnce ? caught.map((f, i) => (i === e.defender ? unprimed(f) : f)) : caught;
   }
   return out;
 }

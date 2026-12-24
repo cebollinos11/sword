@@ -4,12 +4,10 @@
  * and it is hashed, snapshotted and rolled back with the Fighter. While it is lost the Fighter is Weaponless (`weaponless`) and Sheathed: it
  * Punches, runs, cannot Block and has nothing to Draw. Its flight is a closed form of the Tick (`lostWeaponAt`) and touches nobody.
  *
- * What Disarms is not decided here but for the early Chamber (`disarmChambered`, whose press `resolveChambers` judged); a Primed Blade's Bind is
- * `src/sim/bind.ts`'s.
+ * What Disarms is not decided here: an early Chamber and a Primed Blade's Block both do it by a Bind (`src/sim/bind.ts`).
  */
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { IDLE_ACTION, IDLE_MOTION, idleMotionFor, weaponless } from './actions';
-import type { Contact } from './combat';
 import { secondsToTicks } from './constants';
 import { inDuel } from './duel';
 import type { Emit } from './events';
@@ -61,7 +59,7 @@ export function disarmFighter(fighters: readonly FighterState[], i: number, by: 
   const { hilt } = f.blade;
   const from: Vec3 = { x: hilt.x, y: hilt.y, z: hilt.z };
   const at = landingSpot(f, flightAlong(fighters[by] ?? f, f, blow.direction), blow.distance ?? tuning.disarm.distance, arena, tuning);
-  emit({ type: 'Disarmed', fighter: i, by, point: blow.point ?? from, at, ...(blow.primed && { primed: true as const }) });
+  emit({ type: 'Disarmed', fighter: i, by, point: blow.point ?? from, at, ...(blow.primed && { primed: true as const }), ...(blow.wrenched && { wrenched: true as const }) });
   const idle = f.action.kind === 'Idle' || NEEDS_WEAPON.includes(f.action.kind);
   const action: Action = idle ? IDLE_ACTION : f.action.kind === 'Knockdown' ? { ...f.action, guard: null } : f.action;
   const motion = idle ? followMotion(fighterTuning(tuning, f), f.weapon, f.motion, { name: idleMotionFor({ sheathed: true }), tick: 0 }) : f.motion;
@@ -117,24 +115,6 @@ function landingSpot(f: FighterState, along: Vec2, distance: number, arena: Aren
     } else if (y !== null) return spots[Math.max(0, spots.length - 1 - EDGE_STEPS)]!;
   }
   return spots[spots.length - 1]!;
-}
-
-/**
- * The Disarms of this Tick's early Chambers: every Attack a Chamber landed on (`contacts`, judged against `before`, the Fighters as they were
- * when it did) whose chamberer pressed within its first `chamber.disarmSeconds` (`AttackAction.chamberedEarly`) loses its attacker's Weapon,
- * whatever else of the Tick (a Trade) already Staggered it. Of several, the first strikes it away. One felled this Tick keeps its Weapon.
- */
-export function disarmChambered(before: readonly FighterState[], fighters: readonly FighterState[], contacts: readonly Contact[], tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
-  let out = fighters;
-  for (const c of contacts) {
-    if (!('chambered' in c) || !c.chambered) continue;
-    const { action } = before[c.attacker]!;
-    if (action.kind !== 'Attack' || action.landed || !action.chamberedEarly?.includes(c.defender)) continue;
-    const chamberer = before[c.defender]!.action;
-    const struck = disarmFighter(out, c.attacker, c.defender, tick, arena, tuning, emit, { point: c.point, ...(chamberer.kind === 'Attack' && { direction: chamberer.direction }) });
-    out = out.map((f, i) => (i === c.attacker ? struck : f));
-  }
-  return out;
 }
 
 /** The Ticks a struck Weapon flies before it lies on the ground. */

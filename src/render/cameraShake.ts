@@ -66,8 +66,8 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
     else if (e.type === 'PunchLanded' && e.defender === me) impulses.push(HIT_TAKEN);
     else if (e.type === 'PunchLanded' && e.attacker === me) impulses.push(HIT_DEALT);
     else if (e.type === 'ChainKnockdown' && e.fighter === me) impulses.push(steadied ? HIT_TAKEN : KNOCKED_DOWN);
-    else if (e.type === 'Disarmed' && e.primed && e.fighter === me) impulses.push(TORN_AWAY);
-    else if (e.type === 'Disarmed' && e.primed && e.by === me) impulses.push(TEARING);
+    else if (e.type === 'Disarmed' && e.wrenched && e.fighter === me) impulses.push(TORN_AWAY);
+    else if (e.type === 'Disarmed' && e.wrenched && e.by === me) impulses.push(TEARING);
     else if (e.type === 'Land' && e.fighter === me && e.damage > 0) impulses.push(HURT_LANDING);
   }
   return impulses;

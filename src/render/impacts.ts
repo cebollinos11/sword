@@ -85,7 +85,7 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
   const bursts: ImpactBurst[] = [];
   // Two blades grinding in a Bind shed sparks where they cross.
   for (const f of duel.fighters) {
-    if (f.action.kind !== 'Bind' || f.action.role !== 'Wrench' || !f.primed || f.hitStop || f.motion.tick % BIND_SPARK_EVERY !== 0) continue;
+    if (f.action.kind !== 'Bind' || f.action.role !== 'Wrench' || f.action.torn || f.hitStop || f.motion.tick % BIND_SPARK_EVERY !== 0) continue;
     const caught = duel.fighters[f.action.with];
     if (caught) bursts.push({ kind: 'Grind', point: bindPoint({ ...f, action: f.action }, caught, tuning), strength: 1 });
   }
@@ -99,9 +99,9 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     }
     if (e.type === 'Disarmed') {
       // A Weapon struck from the hand: a hot shower off its steel, over the blow's own burst.
-      bursts.push({ kind: 'Spark', point: e.point, strength: e.primed ? 1 : DISARM_SPARK });
+      bursts.push({ kind: 'Spark', point: e.point, strength: e.wrenched ? 1 : DISARM_SPARK });
       // Wrenched away in a Bind: the flash of a Chamber over it.
-      if (e.primed) bursts.push({ kind: 'Chamber', point: e.point, strength: 1 });
+      if (e.wrenched) bursts.push({ kind: 'Chamber', point: e.point, strength: 1 });
       continue;
     }
     if (e.type === 'DaggerHit' || e.type === 'SoldierHit') {

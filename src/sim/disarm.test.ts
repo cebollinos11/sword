@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseArena, type TuningData, type WallSegment } from '../tuning';
-import { disarmChambered, recoverWeapons } from './disarm';
+import { bindChambered } from './bind';
+import { recoverWeapons } from './disarm';
 import { gradeOneItem, holdInventory, startingInventory, useCombine, useInventory, type Inventory, type Item } from './inventory';
 import { floorDuel } from './delverRun';
 import { takePickups } from './pickups';
@@ -11,6 +12,7 @@ import {
   arenaOf,
   attack,
   attackTimings,
+  bindTicks,
   canBeDisarmed,
   createInitialState,
   createMatch,
@@ -103,23 +105,37 @@ describe('an early Chamber Disarms', () => {
   };
   const events = (run: ScriptRun, type: SimEvent['type']) => run.events.filter((e) => e.type === type);
 
-  it('pressed on any of the first `disarmSeconds` of the Release, the attacker Staggers as ever and its Weapon flies', () => {
+  it('pressed on any of the first `disarmSeconds` of the Release, the blades lock in a Bind that wrenches the Weapon away', () => {
     expect(disarmTicks(tuning)).toBe(3);
+    const { lock, wrench } = bindTicks(tuning);
     for (const n of [1, 2, 3]) {
       const run = chamber(n);
       const [met] = events(run, 'Chamber');
+      expect(events(run, 'Bind')).toEqual([expect.objectContaining({ fighter: 1, caught: 0, tick: met!.tick })]);
       const [lost, ...more] = events(run, 'Disarmed') as (DisarmedEvent & { tick: number })[];
       expect(more).toEqual([]);
-      expect(lost).toMatchObject({ fighter: 0, by: 1, tick: met!.tick, point: (met as unknown as DisarmedEvent).point });
+      // The very timing of a Primed Blade's.
+      expect(lost).toMatchObject({ fighter: 0, by: 1, wrenched: true, tick: met!.tick + tuning.fighter.hitStop!.block + lock + wrench });
+      expect(lost).not.toHaveProperty('primed');
       const f = run.states[lost!.tick]!.fighters[0]!;
-      expect(f).toMatchObject({ action: { kind: 'Stagger', cause: 'Chambered' }, sheathed: true, weapon: 'Arming Sword', lost: { at: lost!.at, tick: lost!.tick } });
+      expect(f).toMatchObject({ action: { kind: 'Stagger', cause: 'Disarmed' }, sheathed: true, weapon: 'Arming Sword', lost: { at: lost!.at, tick: lost!.tick, wrenched: true } });
       // Away from the chamberer, who stands at +z.
-      expect(lost!.at).toEqual({ x: 0, y: 0, z: expect.closeTo(-T.distance, 9) });
-      // The Stagger plays on, Tick for Tick, as that Chamber's does without the rule.
-      const plain = chamber(n, { t: { ...tuning, chamber: { ...tuning.chamber, disarmSeconds: 0 } } });
-      const actions = (r: ScriptRun) => r.states.slice(lost!.tick, lost!.tick + 20).map((s) => [s.fighters[0]!.action, s.fighters[0]!.motion.name, s.fighters[0]!.motion.tick]);
-      expect(actions(run)).toEqual(actions(plain));
+      expect(lost!.at).toEqual({ x: expect.closeTo(0, 9), y: 0, z: expect.closeTo(-T.distance, 9) });
+      // The chamberer's own Attack ended in the Bind: nobody was hit.
+      expect(events(run, 'Hit')).toEqual([]);
     }
+  });
+
+  it('spends no Primed Blade', () => {
+    let s = patch(duel(), 1, { primed: true, weapon: 'Arming Sword', action: { kind: 'Attack', direction: 'Overhead', phase: 'Wind-up', landed: false } });
+    s = patch(s, 0, { action: { kind: 'Attack', direction: 'Overhead', phase: 'Release', landed: false, chamberedBy: [1], chamberedEarly: [1] } });
+    const now = patch(s, 0, { action: { kind: 'Stagger', cause: 'Chambered' } });
+    const at = { x: 0, y: 1, z: 0.6 };
+    const contact: Contact = { attacker: 0, defender: 1, direction: 'Overhead', point: at, bladeSpeed: 5, onHead: true, blade: { hilt: at, tip: at }, travel: at, blocked: false, chambered: true };
+    s = { ...now, fighters: bindChambered(s.fighters, now.fighters, [contact], 1, arenaOf(tuning, 'flat'), tuning, () => undefined) };
+    for (let t = 0; t < 45; t++) s = step(s, [], tuning);
+    expect(s.fighters[0]!.lost).toMatchObject({ wrenched: true });
+    expect(s.fighters[1]!.primed).toBe(true);
   });
 
   it('pressed later in the window it is a Chamber and no more, its Attack carrying no record', () => {
@@ -160,18 +176,26 @@ describe('an early Chamber Disarms', () => {
   describe('resolved after the Tick\'s contacts', () => {
     const at = { x: 0, y: 1, z: 1 };
     const contact = (defender: number): Contact => ({ attacker: 0, defender, direction: 'Overhead', point: at, bladeSpeed: 5, onHead: true, blade: { hilt: at, tip: at }, travel: at, blocked: false, chambered: true });
-    const swinging = (early: number[]): SimState => patch(createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0.5, z: 1.3 }, facing: Math.PI }, { position: { x: -0.5, z: 1.3 }, facing: Math.PI }], [], [0, 1, 1], 'flat'), 0, {
+    const chambering = { action: { kind: 'Attack', direction: 'Overhead', phase: 'Wind-up', landed: false } } as const;
+    const swinging = (early: number[]): SimState => patch(patch(patch(createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0.5, z: 1.3 }, facing: Math.PI }, { position: { x: -0.5, z: 1.3 }, facing: Math.PI }], [], [0, 1, 1], 'flat'), 1, chambering), 2, chambering), 0, {
       action: { kind: 'Attack', direction: 'Overhead', phase: 'Release', landed: false, chamberedBy: [1, 2], ...(early.length > 0 ? { chamberedEarly: early } : {}) },
     });
-    const resolve = (before: SimState, now = before) => {
+    const resolve = (before: SimState, now = patch(before, 0, { action: { kind: 'Stagger', cause: 'Chambered' } })) => {
       const events: SimEvent[] = [];
-      return { out: disarmChambered(before.fighters, now.fighters, [contact(1), contact(2)], 7, arenaOf(tuning, 'flat'), tuning, (e) => events.push(e)), events: ofType(events, 'Disarmed') };
+      return { out: bindChambered(before.fighters, now.fighters, [contact(1), contact(2)], 7, arenaOf(tuning, 'flat'), tuning, (e) => events.push(e)), events: ofType(events, 'Disarmed'), binds: ofType(events, 'Bind') };
     };
 
-    it('of several chamberers, the first early one strikes it away, once', () => {
-      expect(resolve(swinging([1, 2])).events).toEqual([expect.objectContaining({ by: 1 })]);
-      expect(resolve(swinging([2])).events).toEqual([expect.objectContaining({ by: 2 })]);
-      expect(resolve(swinging([])).events).toEqual([]);
+    it('of several chamberers, the first early one catches it, alone', () => {
+      expect(resolve(swinging([1, 2])).binds).toEqual([expect.objectContaining({ fighter: 1, caught: 0 })]);
+      expect(resolve(swinging([1, 2])).events).toEqual([]);
+      expect(resolve(swinging([2])).binds).toEqual([expect.objectContaining({ fighter: 2 })]);
+      expect(resolve(swinging([])).binds).toEqual([]);
+    });
+
+    it('a chamberer struck on that very Tick holds nothing', () => {
+      const before = swinging([1]);
+      const now = patch(patch(before, 0, { action: { kind: 'Stagger', cause: 'Chambered' } }), 1, { action: { kind: 'Stagger', cause: 'Hit' } });
+      expect(resolve(before, now)).toMatchObject({ events: [], binds: [] });
     });
 
     it('a Trade that Staggered the attacker already leaves that Stagger and Disarms it; one that felled it does not', () => {

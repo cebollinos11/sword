@@ -1,6 +1,6 @@
 /**
- * The Bind (docs/plans/primed-blade.md, "The Bind"): how a Primed Blade Disarms. The Block that catches the blade locks the two Weapons together;
- * the Fighter that Blocked (its role: `Wrench`) sweeps its point round in one circle, dragging the caught blade and the arm that holds it
+ * The Bind (docs/plans/disarm.md, "The Bind"): how a Weapon is Disarmed. A Primed Blade's Block (`primed.ts`) or an early Chamber
+ * (`bindChambered`) locks the two Weapons together; the Fighter that caught the blade (its role: `Wrench`) sweeps its point round in one circle, dragging the caught blade and the arm that holds it
  * (`Caught`) along, and at the end of the circle the Weapon is torn from the hand (`disarmFighter`). Both are held in the Action `Bind`, whose
  * playhead is its Motion's: `disarm.bind.lockSeconds`, then `wrenchSeconds`, then for the Wrench alone `followSeconds`.
  *
@@ -14,9 +14,9 @@
 import { weaponByName, type ArenaGeometry, type SkeletonTuning, type TuningData } from '../tuning';
 import { IDLE_ACTION, IDLE_MOTION, isDual } from './actions';
 import { BIND_MOTIONS, bindTicks } from './actions/bind';
-import { staggerFighter } from './combat';
+import { staggerFighter, type Contact } from './combat';
 import { secondsToTicks } from './constants';
-import { canBeDisarmed, disarmFighter } from './disarm';
+import { canBeDisarmed, disarmFighter, type DisarmBlow } from './disarm';
 import { inDuel } from './duel';
 import type { Emit, SimEvent } from './events';
 import { toLocal } from './gait';
@@ -32,9 +32,17 @@ type Bound = FighterState & { readonly action: BindAction };
 
 /** The blades cross this far (m) in front of the Wrench, or halfway between the two when they stand closer than twice that. */
 const CROSS_REACH = 0.95;
+/** How far (m) in front of itself a sword hand is held in a Bind, how far under the crossing, and the share of its blade that may
+ * reach up to it. */
+const HAND_REACH = 0.38;
+const CROSS_RISE = 0.35;
+const BLADE_SHARE = 0.9;
 /** The share of the circle's movement each sword hand makes; the blade's turn makes the rest. The caught arm is dragged further. */
 const HAND_SHARE = { Wrench: 0.35, Caught: 0.7 } as const;
 const TWO_HANDED_SHARE = 0.35;
+/** A blade shorter than this (m: a Dagger) has too little to turn, so the hand goes round with it. */
+const SHORT_BLADE = 0.6;
+const SHORT_SHARE = 0.9;
 /** A two-handed grip is held in toward the middle (`x`) and the chest (`z`) by these factors, so the off hand reaches it. */
 const TWO_HANDED_IN = 0.3;
 const TWO_HANDED_NEAR = 0.85;
@@ -80,7 +88,9 @@ export function bindPoint(w: FighterState & { readonly action: BindAction }, oth
   const dz = other.position.z - w.position.z;
   const d = Math.hypot(dx, dz);
   const ahead = d > 1e-6 ? { x: dx / d, z: dz / d } : { x: Math.sin(w.facing), z: Math.cos(w.facing) };
-  const out = Math.min(CROSS_REACH, d / 2);
+  // Within either blade's own reach, the Wrench's first, so a Dagger touches too.
+  const own = (f: FighterState) => HAND_REACH + Math.sqrt(Math.max(0, (BLADE_SHARE * weaponByName(tuning, f.weapon).length) ** 2 - CROSS_RISE ** 2));
+  const out = Math.min(own(w), Math.max(Math.min(CROSS_REACH, d / 2), d - own(other)));
   const { right, up } = circleAt(w.action.direction, w.motion.tick, tuning);
   const r = tuning.disarm.bind.radius;
   // The right of (x, z) is (-z, x) (`rightOf`).
@@ -109,8 +119,9 @@ function heldThrough(f: Bound, p: Vec3, rest: Vec3, standard: TuningData): Upper
   const own = (v: Vec3) => toMotionFrame(f, v, targets.hip.y, tuning.skeleton, tuning.fighter.crouchDepth);
   const [to, from] = [own(p), own(rest)];
   // Both hands on a two-handed grip reach less far: it is held before the chest, and the blade turns more instead.
-  const twoHanded = weaponByName(tuning, f.weapon).grip === 'twoHanded';
-  const share = twoHanded ? TWO_HANDED_SHARE : HAND_SHARE[f.action.role];
+  const { length, grip } = weaponByName(tuning, f.weapon);
+  const twoHanded = grip === 'twoHanded';
+  const share = length < SHORT_BLADE ? SHORT_SHARE : twoHanded ? TWO_HANDED_SHARE : HAND_SHARE[f.action.role];
   const off = swingsOffHand(f, isDual(tuning, f.weapon));
   const { position: authored } = targets.rightHand;
   const base = twoHanded ? { x: authored.x * TWO_HANDED_IN, y: authored.y, z: authored.z * TWO_HANDED_NEAR } : authored;
@@ -154,29 +165,72 @@ export function holdBinds(before: readonly FighterState[], fighters: readonly Fi
 }
 
 /** `f` begins its side of a Bind with Fighter `other`, its blade coming in from wherever it was over the lock. */
-function bound(f: FighterState, role: BindAction['role'], other: number, direction: Direction, standard: TuningData): FighterState {
+function bound(f: FighterState, role: BindAction['role'], other: number, direction: Direction, standard: TuningData, chamber = false): FighterState {
   const tuning = fighterTuning(standard, f);
   const offHand = swingsOffHand(f, isDual(tuning, f.weapon));
   const { blockImpact: _impact, slide: _slide, ...rest } = f;
-  const action: BindAction = { kind: 'Bind', role, with: other, direction, ...(offHand && { offHand: true as const }) };
+  const action: BindAction = { kind: 'Bind', role, with: other, direction, ...(offHand && { offHand: true as const }), ...(chamber && { chamber: true as const }) };
   const name = BIND_MOTIONS[role];
   const hold = upperBody(motionTargets(tuning, f.weapon, name, 0));
   return withPose({ ...rest, action, motion: followMotion(tuning, f.weapon, f.motion, { name, tick: 0, hold }, bindTicks(tuning).lock) }, standard);
 }
 
+/** The blade a Bind catches: `attacker`'s, by Fighter `defender`'s own (its Block's or Attack's `direction`), where they met. */
+export interface Catch {
+  readonly attacker: number;
+  readonly defender: number;
+  /** The attacker as the blow met it, which knows the hand it swung with. */
+  readonly swung: FighterState;
+  readonly direction: Direction;
+  readonly point: Vec3;
+  /** An early Chamber caught it, rather than a Primed Blade. */
+  readonly chamber?: true;
+}
+
 /**
- * Fighters with `defender`'s Primed Blade, which just Blocked `attacker`'s blade, locked onto it: `direction` is the Block's own. `swung` is the attacker
- * as the blow met it, which knows the hand it swung with. Event `Bind`.
+ * Fighters with the blade of `c` caught: locked in a Bind when its wielder is only stopped by it (`Bind` event). One that another blow already sent
+ * reeling this Tick cannot be held: its Weapon is struck away there and then. The same Fighters when there is nothing to strike away, or it is
+ * already in a Bind.
  */
-export function startBind(fighters: readonly FighterState[], attacker: number, defender: number, swung: FighterState, direction: Direction, point: Vec3, tuning: TuningData, emit: Emit): readonly FighterState[] {
+export function catchBlade(fighters: readonly FighterState[], c: Catch, tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
+  const { attacker, defender, swung, direction, point } = c;
+  const { action } = fighters[attacker]!;
+  if (action.kind === 'Bind' || !canBeDisarmed(fighters[attacker]!)) return fighters;
+  if (action.kind !== 'Whirlwind' && !(action.kind === 'Stagger' && (action.cause === 'Blocked' || action.cause === 'Chambered'))) {
+    const struck = disarmFighter(fighters, attacker, defender, tick, arena, tuning, emit, blowOf(c, point, tuning));
+    return fighters.map((f, i) => (i === attacker ? struck : f));
+  }
   emit({ type: 'Bind', fighter: defender, caught: attacker, point });
   return fighters.map((f, i) => {
-    if (i === defender) return bound(f, 'Wrench', attacker, direction, tuning);
+    if (i === defender) return bound(f, 'Wrench', attacker, direction, tuning, c.chamber);
     if (i !== attacker) return f;
     const caught = bound(f, 'Caught', defender, direction, tuning) as Bound;
     if (!swingsOffHand(swung, isDual(tuning, swung.weapon))) return caught;
     return withPose({ ...caught, action: { ...caught.action, offHand: true } }, tuning);
   });
+}
+
+/** The blow that strikes the Weapon away: a Primed Blade sends it `disarm.primedDistance`, and says so; an early Chamber `disarm.distance`. */
+const blowOf = ({ direction, chamber }: Pick<BindAction, 'direction' | 'chamber'>, point: Vec3, tuning: TuningData): DisarmBlow =>
+  chamber ? { point, direction } : { point, direction, distance: tuning.disarm.primedDistance, primed: true };
+
+/**
+ * The Binds of this Tick's early Chambers: every Attack a Chamber landed on (`contacts`, judged against `before`, the Fighters as they were when
+ * it did) whose chamberer pressed within its first `chamber.disarmSeconds` (`AttackAction.chamberedEarly`) is caught by it (`catchBlade`), the
+ * chamberer's own Attack ending in the Bind. Of several, the first catches it. A chamberer that is itself struck this Tick, or
+ * has caught another, holds nothing: that is a Chamber and no more. One felled this Tick keeps its Weapon.
+ */
+export function bindChambered(before: readonly FighterState[], fighters: readonly FighterState[], contacts: readonly Contact[], tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
+  let out = fighters;
+  for (const c of contacts) {
+    if (!('chambered' in c) || !c.chambered) continue;
+    const swung = before[c.attacker]!;
+    const chamberer = out[c.defender]!;
+    if (swung.action.kind !== 'Attack' || swung.action.landed || !swung.action.chamberedEarly?.includes(c.defender)) continue;
+    if (chamberer.action.kind !== 'Attack' || chamberer.hp <= 0) continue;
+    out = catchBlade(out, { attacker: c.attacker, defender: c.defender, swung, direction: chamberer.action.direction, point: c.point, chamber: true }, tick, arena, tuning, emit);
+  }
+  return out;
 }
 
 /** `f` let go of a Bind: Idle. */
@@ -190,8 +244,8 @@ const hurt = (events: readonly SimEvent[], i: number): boolean =>
 
 /**
  * The Binds after this Tick's blows (`events`). One whose circle is done, or whose caught Fighter was struck, tears the Weapon away: it flies
- * `disarm.primedDistance`, its owner Staggers back (cause Disarmed), and the Primed Blade is spent. One whose Wrench was struck, or fell, is
- * broken: the caught Fighter goes free, Weapon in hand, and the Primed Blade stays on.
+ * off, its owner Staggers back (cause Disarmed), and a Primed Blade that did it is spent. One whose Wrench was struck, or fell, is
+ * broken: the caught Fighter goes free, Weapon in hand, and a Primed Blade stays on.
  */
 export function resolveBinds(fighters: readonly FighterState[], events: readonly SimEvent[], tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
   if (!fighters.some((f) => f.action.kind === 'Bind')) return fighters;
@@ -210,22 +264,22 @@ export function resolveBinds(fighters: readonly FighterState[], events: readonly
   }
   for (let i = 0; i < out.length; i++) {
     const w = out[i]!;
-    if (!isBound(w) || w.action.role !== 'Wrench' || !w.primed) continue;
+    if (!isBound(w) || w.action.role !== 'Wrench' || w.action.torn) continue;
     const c = w.action.with;
     const caught = out[c];
     const held = isBound(caught) && caught.action.with === i;
     if (held && w.motion.tick < lock + wrench) continue;
-    if (!caught || !canBeDisarmed(caught) || (!held && !hurt(blows, c))) {
+    // A Primed Blade that went off half way (its Weapon changed) has nothing left to tear with.
+    if ((!w.action.chamber && !w.primed) || !caught || !canBeDisarmed(caught) || (!held && !hurt(blows, c))) {
       out[i] = released(w, tuning);
       continue;
     }
-    const point = bindPoint(w, caught, tuning);
-    const blow = { point, direction: w.action.direction, distance: tuning.disarm.primedDistance, primed: true, wrenched: true } as const;
+    const blow: DisarmBlow = { ...blowOf(w.action, bindPoint(w, caught, tuning), tuning), wrenched: true };
     const reeling = held ? pushedBack(staggerFighter(caught, c, 'Disarmed', tuning, emit), w, tuning) : caught;
     out[c] = disarmFighter(out.map((f, k) => (k === c ? reeling : f)), c, i, tick, arena, tuning, emit, blow);
-    const { primed: _spent, ...rest } = w;
+    const { primed, ...rest } = w;
     // Torn loose early, the Wrench goes straight to its follow-through.
-    out[i] = { ...rest, motion: { ...w.motion, tick: Math.max(w.motion.tick, lock + wrench) } };
+    out[i] = { ...rest, ...(w.action.chamber && primed && { primed }), action: { ...w.action, torn: true }, motion: { ...w.motion, tick: Math.max(w.motion.tick, lock + wrench) } };
   }
   return out;
 }

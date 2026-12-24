@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
-import { bindPoint, bindTicks, createMatch, fighterPose, hashValue, IDLE_INTENT, mirrorDirection, step, stepMatch, type BindAction, type Direction, type FighterState, type Intent, type MatchState, type SimEvent, type SimState } from './index';
+import { attack, attackTimings, bindPoint, bindTicks, createMatch, fighterPose, hashValue, IDLE_INTENT, mirrorDirection, runDuel, step, stepMatch, wait, type BindAction, type Direction, type FighterState, type Intent, type MatchState, type SimEvent, type SimState } from './index';
 import { resolveBinds } from './bind';
 import { arenaOf } from './index';
 import { bindBlocked } from './primed';
@@ -58,6 +58,20 @@ describe('the Bind of a Primed Blade', () => {
           for (const f of [w, c]) expect(gap(p, f.blade), `${f === w ? 'Wrench' : 'Caught'} at ${w.motion.tick}`).toBeLessThan(0.12);
         }
       });
+
+  // A shield-bearer Chambers nothing (`src/sim/chamber.ts`).
+  for (const weapon of Object.keys(tuning.weapons).filter((w) => !tuning.weapons[w]!.shield))
+    it(`an early Chamber with any Weapon wrenches just the same: ${weapon}`, () => {
+      for (const direction of ['Left', 'Overhead'] as const) {
+        const press = attackTimings(tuning, 'Longsword', direction).windUpEnd + 1;
+        const run = runDuel(tuning, { distance: 1.5, weapons: ['Longsword', weapon], a: attack(direction), b: [...wait(press), ...attack(mirrorDirection(direction)), ...wait(60)] });
+        expect(run.events.filter((e) => e.type === 'Disarmed')).toEqual([expect.objectContaining({ fighter: 0, by: 1, wrenched: true })]);
+        for (const { fighters: [c, w] } of run.states) {
+          if (!isBind(w!) || !isBind(c!) || w.motion.tick < lock) continue;
+          for (const f of [w, c]) expect(gap(bindPoint(w, c, tuning), f.blade), `${f.action.role} at ${w.motion.tick}`).toBeLessThan(0.12);
+        }
+      }
+    });
 
   it('never jumps: each joint moves smoothly through the whole of it', () => {
     let worst = 0;

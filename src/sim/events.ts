@@ -325,11 +325,13 @@ export interface DisarmedEvent {
   readonly point: Vec3;
   /** Where on the ground it will lie. */
   readonly at: Vec3;
-  /** Present when a Primed Blade's Block did it (`src/sim/primed.ts`): its Special, spent. */
+  /** Present when a Primed Blade did it (`src/sim/primed.ts`): its Special, spent. */
   readonly primed?: true;
+  /** Present when it was torn away at the end of a Bind (`src/sim/bind.ts`), rather than struck away at once. */
+  readonly wrenched?: true;
 }
 
-/** A Primed Blade's Block locked onto the blade it stopped (`src/sim/bind.ts`): Fighter `fighter` begins to wrench it from Fighter `caught`'s hand. */
+/** A Primed Blade's Block or an early Chamber locked onto the blade it stopped (`src/sim/bind.ts`): Fighter `fighter` begins to wrench it from Fighter `caught`'s hand. */
 export interface BindEvent {
   readonly type: 'Bind';
   readonly fighter: number;
