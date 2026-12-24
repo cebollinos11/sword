@@ -1,7 +1,7 @@
 # Rage and Specials
 
 The Whirlwind was free and unlimited, which made it too strong in a Player's hands. A Player now earns **Rage** by fighting and spends it on
-the **Special** of the Weapon it wields. For now every Weapon's Special is the Whirlwind; disarms, unblockable blows and so on come later.
+the **Special** of the Weapon it wields. The Arming Sword's is the Primed Blade (docs/plans/primed-blade.md), every other Weapon's the Whirlwind; unblockable blows and so on come later.
 
 ## Rules
 

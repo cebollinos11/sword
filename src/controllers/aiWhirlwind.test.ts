@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseArena, type AiDifficulty, type TuningData } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createInitialState, hold, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
 import { aiDifficulty, aiStyle, createAiController, runControllers, scriptedController } from './index';
 import { skillOf } from './ai';
 
-const repo = loadTuningData();
+const repo = swordWhirls(loadTuningData());
 const timings = whirlwindTimings(repo);
 /** Everything that could distract it from the Whirlwind is off, and its feel knobs too. */
 const calm = (extra: Partial<AiDifficulty> = {}): AiDifficulty => ({

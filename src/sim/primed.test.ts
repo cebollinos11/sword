@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { rageGauge } from '../play/rageBar';
+import { loadTuningData } from '../tuning';
+import { attack, createMatch, disarmFighter, arenaOf, hashValue, IDLE_INTENT, mirrorDirection, runDuel, stepMatch, wait, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
+import { disarmBlocked, stepPrimed } from './primed';
+
+const tuning = loadTuningData();
+const COST = tuning.rage.costs['Primed Blade'];
+const G: Intent = { ...IDLE_INTENT, whirlwind: true };
+
+const start = (rage = COST, weapon = 'Arming Sword', distance = 9): MatchState => set(createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), 0, { rage: { points: rage, idle: 0 } });
+const set = (m: MatchState, i: number, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === i ? { ...f, ...more } : f)) } });
+const me = (m: MatchState): FighterState => m.duel.fighters[0]!;
+function run(m: MatchState, ticks: number, mine: Intent, theirs: Intent = IDLE_INTENT, seen: SimEvent[] = []): MatchState {
+  for (let t = 0; t < ticks; t++) {
+    m = stepMatch(m, [mine, theirs], tuning);
+    seen.push(...m.duel.events);
+  }
+  return m;
+}
+const press = (m: MatchState, seen?: SimEvent[]) => run(run(m, 5, G, IDLE_INTENT, seen), 1, IDLE_INTENT, IDLE_INTENT, seen);
+
+/** Fighter 1 swings a Left at Fighter 0, which holds the Block that meets it (or `guard`). */
+function met(m: MatchState, guard = mirrorDirection('Left')): { m: MatchState; seen: SimEvent[] } {
+  const seen: SimEvent[] = [];
+  const mine: Intent = { ...IDLE_INTENT, block: true, direction: guard };
+  m = run(m, 10, mine, IDLE_INTENT, seen);
+  m = run(m, 40, mine, { ...IDLE_INTENT, attack: true, direction: 'Left' }, seen);
+  return { m: run(m, 40, mine, IDLE_INTENT, seen), seen };
+}
+
+describe('Primed Blade', () => {
+  it('is switched on and off by a press, once however long it is held, for no Rage', () => {
+    const seen: SimEvent[] = [];
+    let m = press(start(), seen);
+    expect(me(m).primed).toBe(true);
+    expect(me(m).rage!.points).toBe(COST);
+    expect(me(m).action.kind).toBe('Idle');
+    m = press(m, seen);
+    expect(me(m).primed).toBeUndefined();
+    expect(me(m).specialHeld).toBeUndefined();
+    expect(seen.flatMap((e) => (e.type === 'Primed' ? [e.on] : []))).toEqual([true, false]);
+  });
+
+  it('needs its cost in hand to come on, and is no Special of another Weapon', () => {
+    const seen: SimEvent[] = [];
+    expect(me(press(start(COST - 1), seen)).primed).toBeUndefined();
+    expect(seen.filter((e) => e.type === 'RageDenied')).toHaveLength(1);
+    expect(me(press(start(COST, 'Longsword'))).primed).toBeUndefined();
+  });
+
+  it('Disarms the first blade it Blocks, spends the Rage then, and goes off', () => {
+    const { m, seen } = met(press(start(COST, 'Arming Sword', 1.6)));
+    const disarmed = seen.filter((e) => e.type === 'Disarmed');
+    expect(disarmed).toHaveLength(1);
+    expect(disarmed[0]).toMatchObject({ fighter: 1, by: 0, primed: true });
+    expect(m.duel.fighters[1]!.lost).toBeDefined();
+    expect(me(m).primed).toBeUndefined();
+    // The Block itself still earned its own.
+    expect(me(m).rage!.points).toBeCloseTo(tuning.rage.gains.block);
+  });
+
+  it('sends the Weapon further than a Chamber does', () => {
+    const { m, seen } = met(press(start(COST, 'Arming Sword', 1.6)));
+    const e = seen.find((x) => x.type === 'Disarmed')!;
+    const owner = m.duel.fighters[1]!.position;
+    expect(e.type === 'Disarmed' && Math.hypot(e.at.x - owner.x, e.at.z - owner.z)).toBeGreaterThan(4);
+  });
+
+  it('off, a Block only Blocks; on, the wrong Block spends nothing', () => {
+    const off = met(start(COST, 'Arming Sword', 1.6));
+    expect(off.seen.some((e) => e.type === 'Block')).toBe(true);
+    expect(off.seen.some((e) => e.type === 'Disarmed')).toBe(false);
+    const wrong = met(press(start(COST, 'Arming Sword', 1.6)), 'Overhead');
+    expect(wrong.seen.some((e) => e.type === 'Hit')).toBe(true);
+    expect(me(wrong.m).primed).toBe(true);
+    expect(me(wrong.m).rage!.points).toBeGreaterThanOrEqual(COST);
+  });
+
+  it('spares a teammate, an attacker already without its Weapon, and is not spent on them; one of several Blocks spends it', () => {
+    const base = press(start(COST, 'Arming Sword', 1.6)).duel;
+    const blow = { type: 'Block', attacker: 1, defender: 0, direction: 'Left', point: { x: 0, y: 1, z: 0 }, bladeSpeed: 20, heavy: false } as const;
+    const arena = arenaOf(tuning, base.arena);
+    const after = (fs: readonly FighterState[], events: SimEvent[], out: SimEvent[] = []) => disarmBlocked(fs, fs, events, 100, arena, tuning, (e) => out.push(e));
+    const mates = base.fighters.map((f) => ({ ...f, team: 0 }));
+    expect(after(mates, [blow])).toBe(mates);
+    const bare = base.fighters.map((f, i) => (i === 1 ? disarmFighter(base.fighters, 1, 0, 90, arena, tuning, () => undefined) : f));
+    expect(after(bare, [blow])).toBe(bare);
+    expect(after(base.fighters, [{ ...blow, broken: true }])).toBe(base.fighters);
+    const out: SimEvent[] = [];
+    const three = [...base.fighters, base.fighters[1]!];
+    const struck = after(three, [blow, { ...blow, attacker: 2 }], out);
+    expect(struck[1]!.lost).toBeDefined();
+    expect(struck[2]!.lost).toBeUndefined();
+    expect(out).toHaveLength(1);
+  });
+
+  it('goes off with the Weapon, and stays on Sheathed', () => {
+    const { fighters, arena } = press(start()).duel;
+    const none = [IDLE_INTENT, IDLE_INTENT];
+    const seen: SimEvent[] = [];
+    const lost = [disarmFighter(fighters, 0, 1, 50, arenaOf(tuning, arena), tuning, () => undefined), fighters[1]!];
+    expect(stepPrimed(lost, none, tuning, (e) => seen.push(e))[0]!.primed).toBeUndefined();
+    expect(seen).toEqual([{ type: 'Primed', fighter: 0, on: false }]);
+    expect(stepPrimed([{ ...fighters[0]!, weapon: 'Longsword' }, fighters[1]!], none, tuning, () => undefined)[0]!.primed).toBeUndefined();
+    expect(stepPrimed([{ ...fighters[0]!, sheathed: true }, fighters[1]!], none, tuning, () => undefined)[0]!.primed).toBe(true);
+  });
+
+  it('is free for an AI, and leaves a Fighter that never presses it as it was', () => {
+    let m = createMatch(tuning, { bestOf: 1, distance: 9, weapons: ['Arming Sword', 'Arming Sword'], metered: [0] });
+    m = stepMatch(m, [IDLE_INTENT, G], tuning);
+    expect(m.duel.fighters[1]!.primed).toBe(true);
+    expect('primed' in me(m) || 'specialHeld' in me(m)).toBe(false);
+  });
+
+  it('plays out the same from the same state', () => {
+    const from = press(start(COST, 'Arming Sword', 1.6));
+    expect(hashValue(met(JSON.parse(JSON.stringify(from)) as MatchState).m)).toBe(hashValue(met(from).m));
+  });
+
+  it("shows on the Rage bar's gauge as a switch", () => {
+    expect(rageGauge(me(press(start())), tuning)).toMatchObject({ special: 'Primed Blade', on: true, ready: true });
+    expect(rageGauge(me(start()), tuning)).toMatchObject({ on: false });
+    expect(rageGauge(me(start(COST, 'Longsword')), tuning)!.on).toBeUndefined();
+  });
+
+  it('is never on in a scripted Duel nobody presses it in', () => {
+    const duel = runDuel(tuning, { distance: 1.6, weapons: ['Arming Sword', 'Arming Sword'], a: [...attack('Left')], b: wait(5) });
+    expect(JSON.stringify(duel).includes('"primed"')).toBe(false);
+  });
+});

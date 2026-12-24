@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canWhirlwind, loadTuningData } from '../tuning';
+import { swordWhirls } from './whirlwindWeapons.testdata';
 import {
   attack,
   createInitialState,
@@ -21,7 +22,7 @@ import {
   type WhirlwindAction,
 } from './index';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 const t = whirlwindTimings(tuning);
 const SWORD = Object.keys(tuning.weapons)[0]!;
 

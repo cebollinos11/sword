@@ -17,11 +17,11 @@ function goodRaw() {
       legs: { multiplier: 0.6, radius: 0.09 },
     },
     chamber: { windowSeconds: 0.15, disarmSeconds: 0.05 },
-    disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 3, reach: 0.6, returnSeconds: 10 },
+    disarm: { flightSeconds: 0.6, arcHeight: 1.2, distance: 3, primedDistance: 5, reach: 0.6, returnSeconds: 10 },
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
     kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
-    rage: { max: 100, costs: { Whirlwind: 50 }, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, drainAfterSeconds: 8, drainSeconds: 30 },
+    rage: { max: 100, costs: { Whirlwind: 50, 'Primed Blade': 50 }, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, drainAfterSeconds: 8, drainSeconds: 30 },
     dagger: { count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.6, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 },
     block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15 },
     match: { duelDistance: 2, interDuelSeconds: 2, lineSpacing: 1.5 },
@@ -202,7 +202,8 @@ describe('Tuning Data', () => {
   it('loads the Rage Tuning Data and every Special, and rejects bad Rage data', () => {
     const t = loadTuningData();
     expect(t.rage).toMatchObject({ max: 100, costs: { Whirlwind: 50 } });
-    expect(Object.values(t.weapons).filter((w) => w.special !== 'Whirlwind').map((w) => w.name)).toEqual(['Flail']);
+    expect(Object.values(t.weapons).filter((w) => w.special !== 'Whirlwind').map((w) => w.name)).toEqual(['Arming Sword', 'Flail']);
+    expect(t.weapons['Arming Sword']!.special).toBe('Primed Blade');
     const good = goodRaw();
     expect(() => parseTuningData({ ...good, rage: { ...good.rage, costs: { Whirlwind: 101 } } })).toThrow(/rage\.costs\.Whirlwind/);
     expect(() => parseTuningData({ ...good, rage: { ...good.rage, gains: { ...good.rage.gains, kill: -1 } } })).toThrow(/rage\.gains\.kill|kill/);

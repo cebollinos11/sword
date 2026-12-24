@@ -4,7 +4,8 @@
  * and it is hashed, snapshotted and rolled back with the Fighter. While it is lost the Fighter is Weaponless (`weaponless`) and Sheathed: it
  * Punches, runs, cannot Block and has nothing to Draw. Its flight is a closed form of the Tick (`lostWeaponAt`) and touches nobody.
  *
- * What Disarms is not decided here but for the early Chamber (`disarmChambered`, whose press `resolveChambers` judged).
+ * What Disarms is not decided here but for the early Chamber (`disarmChambered`, whose press `resolveChambers` judged); a Primed Blade's Block is
+ * `src/sim/primed.ts`'s.
  */
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { IDLE_ACTION, IDLE_MOTION, idleMotionFor, weaponless } from './actions';
@@ -34,6 +35,10 @@ const EDGE_STEPS = 3;
 export interface DisarmBlow {
   readonly direction?: Direction;
   readonly point?: Vec3;
+  /** How far (m) it sends the Weapon (default: `disarm.distance`). */
+  readonly distance?: number;
+  /** A Primed Blade's Block (`src/sim/primed.ts`): the event says so. */
+  readonly primed?: true;
 }
 
 /** Whether `f` has its Weapon in hand, so it can be Disarmed: in the Duel, alive, neither Sheathed nor Weaponless. */
@@ -53,8 +58,8 @@ export function disarmFighter(fighters: readonly FighterState[], i: number, by: 
   if (!canBeDisarmed(f)) return f;
   const { hilt } = f.blade;
   const from: Vec3 = { x: hilt.x, y: hilt.y, z: hilt.z };
-  const at = landingSpot(f, flightAlong(fighters[by] ?? f, f, blow.direction), arena, tuning);
-  emit({ type: 'Disarmed', fighter: i, by, point: blow.point ?? from, at });
+  const at = landingSpot(f, flightAlong(fighters[by] ?? f, f, blow.direction), blow.distance ?? tuning.disarm.distance, arena, tuning);
+  emit({ type: 'Disarmed', fighter: i, by, point: blow.point ?? from, at, ...(blow.primed && { primed: true as const }) });
   const idle = f.action.kind === 'Idle' || NEEDS_WEAPON.includes(f.action.kind);
   const action: Action = idle ? IDLE_ACTION : f.action.kind === 'Knockdown' ? { ...f.action, guard: null } : f.action;
   const motion = idle ? followMotion(fighterTuning(tuning, f), f.weapon, f.motion, { name: idleMotionFor({ sheathed: true }), tick: 0 }) : f.motion;
@@ -77,12 +82,12 @@ function flightAlong(striker: FighterState, owner: FighterState, direction: Dire
 }
 
 /**
- * Where the Weapon struck from `f` along `along` comes to lie: up to `disarm.distance` away, as far as its owner could walk straight there, so
+ * Where the Weapon struck from `f` along `along` comes to lie: up to `distance` away, as far as its owner could walk straight there, so
  * it can always be taken up again. The way is walked in small steps (`WALK_STEP`) and ends at the first Wall (or ground too high to step on)
  * or where the ground ends, falls away by more than a step, or is deadly (then a little back from that edge, `EDGE_STEPS`); at worst its own
  * feet. An owner in the air is taken to stand on the ground under it; over none it could stand on, the first such ground along the way counts.
  */
-function landingSpot(f: FighterState, along: Vec2, arena: ArenaGeometry, tuning: TuningData): Vec3 {
+function landingSpot(f: FighterState, along: Vec2, distance: number, arena: ArenaGeometry, tuning: TuningData): Vec3 {
   const own = sizedTuning(tuning, f.size);
   const { stepUp } = own.fall;
   const near = own.fighter.radius * WALL_SHARE;
@@ -93,9 +98,9 @@ function landingSpot(f: FighterState, along: Vec2, arena: ArenaGeometry, tuning:
   };
   let y = standable(px, pz, f.y + stepUp);
   const spots: Vec3[] = [{ x: px, y: y ?? f.y, z: pz }];
-  const steps = Math.ceil(tuning.disarm.distance / WALK_STEP);
+  const steps = Math.ceil(distance / WALK_STEP);
   for (let k = 1; k <= steps; k++) {
-    const d = (tuning.disarm.distance * k) / steps;
+    const d = (distance * k) / steps;
     const x = px + along.x * d;
     const z = pz + along.z * d;
     const level = y ?? f.y;

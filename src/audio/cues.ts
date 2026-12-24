@@ -72,7 +72,7 @@ export interface WhirlwindChargeCue extends Placed {
   readonly fighter: number;
 }
 
-/** A Whirlwind's hold became armed (letting go now Spins): a bright shimmer of steel. */
+/** A Whirlwind's hold became armed (letting go now Spins), or a Primed Blade was switched on: a bright shimmer of steel. */
 export interface WhirlwindArmedCue extends Placed {
   readonly sound: 'WhirlwindArmed';
   readonly fighter: number;
@@ -687,6 +687,10 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
       case 'WeaponRecovered':
         cues.push({ sound: 'Draw', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
+        break;
+      case 'Primed':
+        // Switched on, the same shimmer of steel as an armed Whirlwind; off, nothing.
+        if (e.on) cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'WhirlwindArmed':
         cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });

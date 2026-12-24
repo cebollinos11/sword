@@ -137,11 +137,13 @@ describe('the dev Disarm (docs/plans/disarm.md, "Dev")', () => {
   it('a key press takes effect with the next Tick, among its events', () => {
     const driver = playerVsAi(tuning, { arena: 'circle', lineup: versus('Normal'), weapon, bestOf: 1, seed: 7 });
     driver.tick(IDLE_INTENT);
+    driver.fillRage!();
     driver.strikeWeapon!('own');
     expect(driver.state!.duel.fighters[0]!.lost).toBeUndefined();
     driver.tick(IDLE_INTENT);
     expect(driver.state!.duel.fighters[0]!.lost).toBeDefined();
     expect(driver.state!.duel.events.filter((e) => e.type === 'Disarmed')).toHaveLength(1);
+    expect(driver.state!.duel.fighters[0]!.rage!.points).toBe(tuning.rage.max);
     driver.tick(IDLE_INTENT);
     expect(driver.state!.duel.events.filter((e) => e.type === 'Disarmed')).toHaveLength(0);
   });

@@ -423,6 +423,13 @@ export interface FighterState {
    * and Sheathed meanwhile; its `weapon` stays its own. Absent otherwise, so a state without one hashes as it always did.
    */
   readonly lost?: LostWeapon;
+  /**
+   * Present while its Primed Blade is on (`src/sim/primed.ts`): the next enemy blade it Blocks is struck from its wielder's hand. Absent
+   * otherwise, so every other state hashes as it always did.
+   */
+  readonly primed?: true;
+  /** Present while a wielder of the Primed Blade holds the Special button, so one press switches it once. */
+  readonly specialHeld?: true;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
   readonly gait: GaitState;
   /** Present while a Kick's push is carrying the Fighter along the floor (a Slide); absent otherwise, and while airborne. */

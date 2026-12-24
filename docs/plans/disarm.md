@@ -25,6 +25,10 @@ A Chamber pressed in the first `chamber.disarmSeconds` (0.05 s; the Chamber wind
 the blades meet, besides Staggering it as ever. It is decided at the press, and kept on the Attack with the pending Chamber. A later one is a
 Chamber as it always was. 0 turns it off. A Whirlwind and a Throwable are never Chambered, so they never Disarm.
 
+## The other trigger: a Primed Blade
+
+The Arming Sword's Special (docs/plans/primed-blade.md): switched on, its next Block of a blade Disarms, the Weapon flying `disarm.primedDistance` (5 m).
+
 ## The AI
 
 **Its own Weapon lost** (`src/controllers/ai/fetch.ts`). It goes for it as soon as it has seen where it flies (its Reaction Time), running: Weaponless it

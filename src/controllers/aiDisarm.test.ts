@@ -266,3 +266,27 @@ describe('disarmRate: how many of its Chambers an AI presses early enough to Dis
     expect([rate('Beginner'), rate('Skilled'), rate('Expert')]).toEqual([0, 0.1, 0.25]);
   });
 });
+
+describe('the Primed Blade (docs/plans/primed-blade.md)', () => {
+  /** The Tick Fighter 0, a `tier` AI with `weapon`, switches it on against a standing enemy it cannot reach to swing at; -1 for never in 60 s. */
+  const primes = (tier: string, weapon: string, foe = { x: 0, z: 4 }): number => {
+    let s = scene('flat', foe);
+    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, weapon } : f)) };
+    const ai = createAiController(tuning, tier);
+    const still = s.fighters;
+    for (let t = 0; t < 3600; t++) {
+      // Held in place, so nothing but the rate decides.
+      s = { ...s, fighters: s.fighters.map((f, i) => ({ ...f, position: still[i]!.position, hp: f.maxHp })) };
+      s = step(s, [ai.intent(s, 0), IDLE_INTENT], tuning);
+      if (s.fighters[0]!.primed) return t;
+    }
+    return -1;
+  };
+  it.each(['Skilled', 'Expert'])('%s switches it on in time, with a Weapon that has it only', (tier) => {
+    expect(primes(tier, 'Arming Sword')).toBeGreaterThan(0);
+    expect(primes(tier, 'Longsword')).toBe(-1);
+  });
+  it.each(['Easy', 'Normal', 'Hard', 'Beginner'])('%s never does', (tier) => {
+    expect(primes(tier, 'Arming Sword')).toBe(-1);
+  });
+});

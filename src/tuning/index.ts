@@ -231,6 +231,8 @@ export interface DisarmTuning {
   readonly arcHeight: number;
   /** How far from its owner it lies, with nothing in the way. */
   readonly distance: number;
+  /** The same, struck away by a Primed Blade's Block (docs/plans/primed-blade.md). */
+  readonly primedDistance: number;
   /** How near its owner must stand to take it up. */
   readonly reach: number;
   /** Seconds after which it is back in its owner's slot by itself. */
@@ -691,6 +693,11 @@ export interface AiDifficulty {
   readonly spinRespect?: number;
   /** 0..1: the chance, each Tick the moment is right (two enemies near, or one down or Staggered), that it begins a Whirlwind hold. 0 = it never Whirlwinds. */
   readonly whirlwindRate?: number;
+  /**
+   * 0..1: the chance, each Tick it stands Idle near its target with a Weapon that has the Primed Blade and it off, that it switches it on
+   * (docs/plans/primed-blade.md). An AI pays no Rage, so this is what spaces them out. 0 = it never does.
+   */
+  readonly primeRate?: number;
   /** 0..1: the chance, rolled once per enemy Whirlwind phase it sees (one hold, one Spin), that it answers it. 0 = it answers none. */
   readonly whirlwindRead?: number;
   /** 0..1: the chance, rolled once per jumping Attack, that it swings Left or Right (or Overhead) in the air instead of always Overhead. 0 = always Overhead. */
@@ -772,7 +779,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -1109,6 +1116,7 @@ function parseDisarm(raw: unknown): DisarmTuning {
     flightSeconds: positiveNumber(d, 'flightSeconds', 'disarm'),
     arcHeight: nonNegativeNumber(d, 'arcHeight', 'disarm'),
     distance: nonNegativeNumber(d, 'distance', 'disarm'),
+    primedDistance: nonNegativeNumber(d, 'primedDistance', 'disarm'),
     reach: positiveNumber(d, 'reach', 'disarm'),
     returnSeconds: positiveNumber(d, 'returnSeconds', 'disarm'),
   };

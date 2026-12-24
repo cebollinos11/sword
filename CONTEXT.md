@@ -153,11 +153,15 @@ An armoured Fighter's armour soaking Hits that would Stagger it (`docs/plans/poi
 _Avoid_: Hyper armor, super armor, stagger resistance
 
 **Special**:
-The move the Special button (G, R1) does, set by the Weapon wielded (Tuning Data `special`): the Whirlwind for every Weapon but the Flail, which has none yet. It costs a Player Rage (`data/rage.json` `costs`); an AI's is free.
+The move the Special button (G, R1) does, set by the Weapon wielded (Tuning Data `special`): the Primed Blade for the Arming Sword, none yet for the Flail, the Whirlwind for every other. It costs a Player Rage (`data/rage.json` `costs`); an AI's is free.
 _Avoid_: Ultimate, ability
 
+**Primed Blade**:
+The Arming Sword's Special (`docs/plans/primed-blade.md`, `src/sim/primed.ts`): a switch, not an Action. A press turns it on or off at any time (`FighterState.primed`), and its steel glows blue for everyone while it is on. The next enemy Attack or Whirlwind turn it Blocks with it on Disarms its wielder, the Weapon flying `disarm.primedDistance` (5 m), and turns it off. Turning it on needs the Rage it costs (50) in hand, but only the Disarm spends it. It goes off with the Weapon; a Throwable, a Kick, a Punch or a teammate's blade never spends it. Skilled and Expert AIs switch it on now and then (`primeRate`), free as any AI's Special.
+_Avoid_: Riposte, parry stance, charged blade
+
 **Rage**:
-What a Player's Fighter earns by fighting and spends on its Special (`docs/plans/rage.md`, `src/sim/rage.ts`), from 0 to 100: it fills on kills, Chambers, Hits, Blocks, Kicks, Punches, Throwable Hits and damage taken from enemies, but not on what the Special itself does. The Special needs its cost in hand to start (the Whirlwind's 50) and spends it as the move begins (the Whirlwind's Spin), not on a cancelled or interrupted hold. After 8 s with no gain it drains, unless it holds the Special's cost. AI Fighters have none.
+What a Player's Fighter earns by fighting and spends on its Special (`docs/plans/rage.md`, `src/sim/rage.ts`), from 0 to 100: it fills on kills, Chambers, Hits, Blocks, Kicks, Punches, Throwable Hits and damage taken from enemies, but not on what the Special itself does. The Special needs its cost in hand to start (the Whirlwind's 50) and spends it as the move begins (the Whirlwind's Spin) or does its work (the Primed Blade's Disarm), not on a cancelled or interrupted hold. After 8 s with no gain it drains, unless it holds the Special's cost. AI Fighters have none.
 _Avoid_: Mana, stamina, energy, special meter
 
 **Trade**:
@@ -207,7 +211,7 @@ An Action (E key) in which the Fighter throws one of its Throwable with its off 
 _Avoid_: Shot, toss
 
 **Whirlwind** (`docs/plans/whirlwind.md`; not yet for the Flail):
-An Action (G key) in which the Fighter spins its Weapon round its body: a move every Fighter has in every mode, as its Weapon's Special: free for an AI, paid for with Rage by a Player. Hold G to coil to Left or Right (the last horizontal mouse movement), walking slowly; once held 1 s it is armed, and letting go spins (letting go earlier cancels). The spin is five full turns, each a real Blade Sweep that can hit each Fighter once, driving forward and steered gently by the mouse; crouching lowers the blade, and it can Jump while spinning. A Hit deals half damage and knocks down; a Block of its mirrored side stops that turn and pushes the defender back without Staggering the spinner; an ally is Staggered and pushed aside. Its blade passes through Walls and hits what is beyond (ADR 0029). Any damaging Hit or Kick on the spinner ends it. It meets full Fighters only, never Crowd Soldiers. Everyone sees and hears it: an armed hold glints and flashes, each turn leaves a whirl trail and a rising whoosh. Skilled and Expert AIs use it (standing, toward two or more enemies or one down, or for a Showoff a lone one standing, never along a drop or through a teammate) and answer it; Beginner and the legacy tiers do neither, except a Beginner Showoff, which uses it.
+An Action (G key) in which the Fighter spins its Weapon round its body: the Special of every Weapon but the Arming Sword and the Flail, in every mode: free for an AI, paid for with Rage by a Player. Hold G to coil to Left or Right (the last horizontal mouse movement), walking slowly; once held 1 s it is armed, and letting go spins (letting go earlier cancels). The spin is five full turns, each a real Blade Sweep that can hit each Fighter once, driving forward and steered gently by the mouse; crouching lowers the blade, and it can Jump while spinning. A Hit deals half damage and knocks down; a Block of its mirrored side stops that turn and pushes the defender back without Staggering the spinner; an ally is Staggered and pushed aside. Its blade passes through Walls and hits what is beyond (ADR 0029). Any damaging Hit or Kick on the spinner ends it. It meets full Fighters only, never Crowd Soldiers. Everyone sees and hears it: an armed hold glints and flashes, each turn leaves a whirl trail and a rising whoosh. Skilled and Expert AIs use it (standing, toward two or more enemies or one down, or for a Showoff a lone one standing, never along a drop or through a teammate) and answer it; Beginner and the legacy tiers do neither, except a Beginner Showoff, which uses it.
 _Avoid_: Spin (the Flail's Spin-up), spin attack, AOE, cleave
 
 **Sheathe**:

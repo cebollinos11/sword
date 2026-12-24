@@ -34,6 +34,8 @@ export interface MatchDriver {
   takeNotice?(): string | null;
   /** Dev mode only (`devDisarmKey`): strike the local Player's own Weapon, or its nearest enemy's, away with the next Tick. A Match stepped here only, never an online one. */
   strikeWeapon?(whose: 'own' | 'enemy'): void;
+  /** Dev mode only (`devRageKey`): fill the local Player's Rage with the next Tick. A Match stepped here only, never an online one. */
+  fillRage?(): void;
   /** The loop is done with this driver (Match over or abandoned): release its connection. */
   close?(): void;
 }
@@ -101,6 +103,13 @@ export function withDisarm(tuning: TuningData, match: MatchState, me: number, wh
   return { ...match, duel: { ...duel, fighters: duel.fighters.map((f, i) => (i === target ? struck : f)), events: [...duel.events, ...events] } };
 }
 
+/** `match` with Fighter `me`'s Rage full; the same Match when it has no meter. Playtest only. */
+export function withFullRage(tuning: TuningData, match: MatchState, me: number): MatchState {
+  const { duel } = match;
+  if (!duel.fighters[me]?.rage) return match;
+  return { ...match, duel: { ...duel, fighters: duel.fighters.map((f, i) => (i === me ? { ...f, rage: { ...f.rage!, points: tuning.rage.max, idle: 0 } } : f)) } };
+}
+
 /**
  * A Player vs AI Match stepped locally: the player drives their slot of the Lineup, an AI Controller every other (in a
  * Gauntlet, the party's Ally AIs and the Pool AIs, `lineupAis`). Throws on an invalid Lineup.
@@ -118,6 +127,7 @@ export function playerVsAi(tuning: TuningData, options: PlayerVsAiOptions): Matc
   let pending: Intent | null = null;
   /** The Weapon the dev key strikes away with the next Tick, whose events are then heard and seen as any Tick's. */
   let strike: 'own' | 'enemy' | null = null;
+  let rage = false;
   /** The Local Controller's Intent, sampled by the game loop and handed to `tick`. */
   const local: Controller = autopilot && format === 'Gauntlet' ? (traitor ? createTraitorPilot(tuning, 'Hard') : createDelverPilot(tuning, 'Hard')) : { intent: () => pending! };
   const controllers = lineupAis(tuning, lineup, format, matchOptions).map((ai, i) => (i === me ? local : ai ?? local));
@@ -132,11 +142,16 @@ export function playerVsAi(tuning: TuningData, options: PlayerVsAiOptions): Matc
       match = stepMatchWith(match, controllers, tuning);
       if (immortal) match = withImmortalParty(match);
       if (strike) match = withDisarm(tuning, match, me, strike);
+      if (rage) match = withFullRage(tuning, match, me);
+      rage = false;
       strike = null;
       return { advanced: true };
     },
     strikeWeapon(whose) {
       strike = whose;
+    },
+    fillRage() {
+      rage = true;
     },
   };
 }
@@ -162,6 +177,7 @@ export function playerInBattle(tuning: TuningData, options: PlayerInBattleOption
   let match = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: options.seed, ...(options.arena ? { arena: options.arena } : {}), teams: [team], metered: [0], weapons: [options.weapon], ...(options.size ? { sizes: [options.size] } : {}) });
   let pending: Intent | null = null;
   let strike: 'own' | 'enemy' | null = null;
+  let rage = false;
   const controllers = poolControllers(tuning, [options.pilot ?? { intent: () => pending! }]);
   return {
     localFighter: 0,
@@ -173,11 +189,16 @@ export function playerInBattle(tuning: TuningData, options: PlayerInBattleOption
       pending = localIntent;
       match = stepMatchWith(match, controllers, tuning);
       if (strike) match = withDisarm(tuning, match, 0, strike);
+      if (rage) match = withFullRage(tuning, match, 0);
+      rage = false;
       strike = null;
       return { advanced: true };
     },
     strikeWeapon(whose) {
       strike = whose;
+    },
+    fillRage() {
+      rage = true;
     },
   };
 }

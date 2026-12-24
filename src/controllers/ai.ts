@@ -201,7 +201,7 @@ import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } fro
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
-import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
+import { answerWhirlwind, ownWhirlwind, spinMoment, primeMoment } from './ai/whirlwind';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
 import { FETCH_STOP, fetchWeapon } from './ai/fetch';
 import { boxing, fleeWhirlwind, kickAt, pressFists, slip } from './ai/unarmed';
@@ -530,6 +530,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   if (there) return there;
 
   if (weaponless(self)) return fromIdleUnarmed(ctx, m);
+  if (primeMoment(ctx, self, m.focused)) return { ...base, whirlwind: true };
 
   // A Chain it held through Recovery: the next Attack starts now.
   const chained = ctx.memory.attackPlan;

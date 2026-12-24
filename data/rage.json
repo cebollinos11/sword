@@ -1,6 +1,6 @@
 {
   "max": 100,
-  "costs": { "Whirlwind": 50 },
+  "costs": { "Whirlwind": 50, "Primed Blade": 50 },
   "gains": {
     "kill": 4,
     "chamber": 2,

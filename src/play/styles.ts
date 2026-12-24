@@ -88,6 +88,9 @@ const CSS = `
 .hud-rage.ready .hud-rage-track { box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #ffd56a, 0 0 calc(1.1rem * var(--rage)) calc(var(--px) * 2) #ff8a1f; }
 .hud-rage.full .hud-rage-fill { background-color: #ffe08a; animation: hud-rage-full 0.5s steps(3, end) infinite alternate; }
 .hud-rage.full .hud-rage-special, .hud-rage.full kbd { color: #fff6d6; }
+.hud-rage.on .hud-rage-special, .hud-rage.on kbd { color: #8fe8ff; }
+.hud-rage.on kbd:not(.held) { animation: none; }
+.hud-rage.on .hud-rage-notch { background: #8fe8ff; }
 .hud-rage.denied .hud-rage-special, .hud-rage.denied kbd { color: #ff6a58; }
 @keyframes hud-rage-key { 50% { transform: translateY(calc(var(--px) * -2)); } }
 @keyframes hud-rage-full { to { filter: brightness(1.25); } }

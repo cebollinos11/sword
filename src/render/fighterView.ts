@@ -40,6 +40,9 @@ export function fighterColours(teams: readonly number[]): number[] {
   return teams.map((team, i) => teamColour(team, teams.slice(0, i).filter((t) => t === team).length));
 }
 
+/** The steel's emissive while its Primed Blade is on (docs/plans/primed-blade.md), over any Grade tint: a cold blue light every Player can read. */
+export const PRIMED_EMISSIVE = 0x2f9fe0;
+
 /** The wood's emissive (none): the base its Grade tint (the staff's) moves from. */
 const WOOD_EMISSIVE = 0x000000;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -137,6 +140,8 @@ export class FighterView {
   private enchantStyles: readonly MoteStyle[] = [];
   private enchantSeconds = 0;
   private readonly motes = new EnchantMotes();
+  /** Whether its Primed Blade is drawn on. */
+  private primed = false;
   /** The steel's glint (`steelGlintPatch`), lit from the motes' glint each `update`. */
   private readonly glint = glintUniforms();
   /** Resolves once its Body is drawn as it will stay: its model in (or failed to load), or at once for the bare Skeleton. */
@@ -381,7 +386,7 @@ export class FighterView {
   }
 
   private tint(): void {
-    this.steel.emissive.setHex(gradeTint(STEEL_EMISSIVE, this.grade));
+    this.steel.emissive.setHex(this.primed ? PRIMED_EMISSIVE : gradeTint(STEEL_EMISSIVE, this.grade));
     this.wood.emissive.setHex(this.staffLook ? enchantTint(gradeTint(WOOD_EMISSIVE, this.grade), this.enchants) : WOOD_EMISSIVE);
   }
 
@@ -427,6 +432,11 @@ export class FighterView {
     }
     if ((weapon.look === 'staff') !== this.staffLook) {
       this.staffLook = !this.staffLook;
+      this.tint();
+    }
+    const primed = (pose as DrawnPose).primed === true;
+    if (primed !== this.primed) {
+      this.primed = primed;
       this.tint();
     }
     // Its Weapon where it flies or lies, if it is lost: the same meshes, so it keeps its Grade, its enchantments and its blood.
@@ -1140,6 +1150,8 @@ export interface DrawnPose extends SkeletonPose {
   readonly look?: HeadTurn;
   /** The Fighter has no Weapon at all: none is drawn, in hand or in its slot. */
   readonly weaponless?: true;
+  /** Its Primed Blade is on, with the Weapon in hand: its steel glows. */
+  readonly primed?: true;
   /** Its Weapon was struck from its hand (`weaponless` too): where it flies or lies, in place of the hand's. */
   readonly lost?: LostWeaponFrame;
 }
@@ -1158,7 +1170,7 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
 export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false): DrawnPose {
   const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
   const f = to.fighters[i]!;
-  if (!weaponless(f)) return pose;
+  if (!weaponless(f)) return f.primed && !f.sheathed && !f.death ? { ...pose, primed: true } : pose;
   if (!f.lost) return { ...pose, weaponless: true };
   const sized = sizedTuning(tuning, f.size);
   const lost = lostWeaponFrame(f.lost, from.tick + (to.tick - from.tick) * alpha, weaponByName(sized, f.weapon), tuning, arenaOf(arenaTuning(tuning, to.arena), to.arena));

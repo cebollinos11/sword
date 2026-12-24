@@ -13,6 +13,7 @@ import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { disarmChambered, recoverWeapons } from './disarm';
+import { disarmBlocked, stepPrimed } from './primed';
 import { DUEL_FIGHTING, inDuel, updateDuel } from './duel';
 import type { SimEvent } from './events';
 import { IDLE_INTENT, type Intent } from './intent';
@@ -592,7 +593,7 @@ function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
  * `intents[i]` drives `state.fighters[i]`; a missing Intent means Idle.
  *
  * Order within a Tick: Actions and movement → Chambers pressed (pending) → Blade Sweeps (a pending Chamber lands where the blades meet) against Hit Zones
- * → damage → Disarms (an early Chamber's) → Lost Weapons taken up or back → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
+ * → damage → Disarms (an early Chamber's, a Primed Blade's Block's) → Lost Weapons taken up or back → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
  * its team still fighting. Once the Duel is over, Intents are ignored and no
  * more hits land (a Match, #14, starts the next Duel). `doors` are the Doors standing shut on a Delver Floor (docs/plans/doors.md): Walls for this Tick.
  */
@@ -626,7 +627,10 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     const contacts = findContacts(state.fighters, fighters, arena, tuning);
     const struck = resolveContacts(fighters, contacts, intents, tuning, emit, tick, delve, state.rng.seed);
     // An early Chamber strikes its attacker's Weapon away, once every contact has done what it does.
-    fighters = disarmChambered(fighters, struck, contacts, tick, arena, tuning, emit);
+    const met = fighters;
+    fighters = disarmChambered(met, struck, contacts, tick, arena, tuning, emit);
+    // A Primed Blade's Block does as much to the blade it stopped.
+    fighters = disarmBlocked(met, fighters, events, tick, arena, tuning, emit);
   }
   if (fighting) {
     // Throwables land after blade and Kick contacts, against the post-contact Fighters; one that hit (unless it pierces) or was Blocked is spent.
@@ -680,8 +684,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   fighters.forEach((f, i) => {
     if (f.death?.tick === tick) emit({ type: 'Death', fighter: i, cause: f.death.cause });
   });
-  // Last, once every blow and Death of the Tick is known: the Players' Rage.
-  if (fighting) fighters = stepRage(state.fighters, fighters, intents, events, tuning, emit);
+  // Last, once every blow and Death of the Tick is known: the Players' Rage, then the Primed Blades switched, on what Rage is left.
+  if (fighting) fighters = stepPrimed(stepRage(state.fighters, fighters, intents, events, tuning, emit), intents, tuning, emit);
   // A Battle's Duel never ends by its Fighters: the Battle ends by a Rout (`stepBattle`). A Floor's does (a wipe of Team 0).
   const duel = state.crowd && state.delver === undefined ? state.duel : updateDuel(state.duel, fighters, tick, emit, state.delver !== undefined);
 

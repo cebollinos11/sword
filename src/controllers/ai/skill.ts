@@ -97,6 +97,7 @@ export function skillOf(tuning: TuningData, d: AiDifficulty, style: AiStyle = {}
     spinHold: 0,
     spinRespect: 0,
     whirlwindRate: 0,
+    primeRate: 0,
     whirlwindRead: 0,
     leapSides: 0,
     whirlwindAlone: 0,

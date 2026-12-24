@@ -55,6 +55,9 @@ export function devDisarmKey(code: string, search: string = location.search, has
   return devMode(search, hash) ? (DISARM_KEYS[code] ?? null) : null;
 }
 
+/** Dev mode only (docs/plans/primed-blade.md): whether key `code` fills the local Player's Rage in a Match stepped here (J, beside the Disarm keys). */
+export const devRageKey = (code: string, search: string = location.search, hash: string = location.hash): boolean => code === 'KeyJ' && devMode(search, hash);
+
 /** A query parameter that is a whole number from `min` up to 4294967295 (digits only), else null. */
 function whole(params: URLSearchParams, name: string, min: number): number | null {
   const raw = params.get(name);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gradeOneItem, createMatch } from './sim';
 import { loadTuningData } from './tuning';
-import { devAutopilot, devDisarmKey, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRunXp } from './devMode';
+import { devAutopilot, devDisarmKey, devDelverFloor, devRoom, devDelverStart, devMode, devRunRelics, devRageKey, devRunXp } from './devMode';
 
 describe('devMode: developer options are offered only with ?dev=1', () => {
   it('reads the dev flag from the query string', () => {
@@ -129,6 +129,14 @@ describe('devRunXp: a Run started with XP, at a fire (docs/plans/delver-xp.md, S
     expect(devRunXp('?dev=1&xp=0', '')).toEqual({ xp: 0 });
     expect(devRunXp('?dev=1&xp=-3&atFire=0', '')).toEqual({});
     expect(devRunXp('?xp=500&atFire=1', '')).toEqual({});
+  });
+});
+
+describe('the Rage key (docs/plans/primed-blade.md)', () => {
+  it('is J, in dev mode only', () => {
+    expect(devRageKey('KeyJ', '?dev=1', '')).toBe(true);
+    expect(devRageKey('KeyJ', '', '')).toBe(false);
+    expect(devRageKey('KeyK', '?dev=1', '')).toBe(false);
   });
 });
 
