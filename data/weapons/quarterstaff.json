@@ -43,6 +43,7 @@
       "z": 0
     }
   },
+  "special": "Whirlwind",
   "look": "staff",
   "walkCarry": {
     "bob": 1,

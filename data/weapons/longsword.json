@@ -34,6 +34,7 @@
       "z": 0
     }
   },
+  "special": "Whirlwind",
   "look": "sword",
   "walkCarry": {
     "bob": 1,

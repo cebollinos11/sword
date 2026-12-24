@@ -267,7 +267,7 @@ export class DuelScreen implements MatchScreen {
     renderer.setChosenBodies(fighterBodies(matchTuning, driver.lineup, this.bodies, curr));
     if (shot) {
       for (const m of shot.reached) {
-        audio.onMatchTick(m, matchTuning);
+        audio.onMatchTick(m, matchTuning, me);
         renderer.impacts.onTick(m.tick, m.duel);
         renderer.restores.onTick(m.tick, m.events, m.duel.fighters);
       }

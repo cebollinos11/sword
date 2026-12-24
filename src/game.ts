@@ -370,7 +370,7 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     const frozen = menu.paused && !lobby?.online;
     const on = match();
     // A Match's first state (Tick 0, with its first DuelStart) is never stepped into: hear it once it exists.
-    if (on?.driver.state && !on.inShot) audio.onMatchTick(on.driver.state, on.tuning);
+    if (on?.driver.state && !on.inShot) audio.onMatchTick(on.driver.state, on.tuning, on.driver.localFighter);
     // A Delver Run's music (docs/plans/music.md): silent outside one.
     music(on?.driver.state ?? null, on?.tuning ?? tuning);
     // Whether the Match waits behind its loading bar before its next Tick (online the Match is already ticking on every peer, so it runs on).

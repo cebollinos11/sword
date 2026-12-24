@@ -1,5 +1,5 @@
 import { itemName } from './loot';
-import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
+import { companionSlot, poiseLeft, poiseOf, slotSizes, descendTicks, fireAt, gateOpen, inDuel, inStairs, presentPlayers, PRISONER_DIFFICULTY, runPlayers, secondsToTicks, specialCost, stairsBlocked, stairsCounters, TICK_SECONDS, traitorOf, upgradeRank, xpSpent, type FighterState, type Item, type MatchState, type SimEvent } from '../sim';
 import { arenaTuning, floorOf, floorTroops } from '../sim/delver';
 import { BOSS } from '../sim/warband';
 import { isBossFloor, tierOf } from '../sim/delver/troops';
@@ -313,6 +313,26 @@ export function beltItems(match: MatchState, tuning: TuningData, me: number): Be
   return out;
 }
 
+/** The local Fighter's Rage as the HUD shows it (docs/plans/rage.md): `fill` and the Special's cost `notch` as parts (0 to 1) of a full bar, and whether it is `ready`. */
+export interface RageGauge {
+  readonly fill: number;
+  readonly notch: number;
+  readonly ready: boolean;
+  /** The Special button is held with too little Rage. */
+  readonly denied: boolean;
+}
+
+/** Null for a Fighter without a meter, or whose Weapon has no Special. */
+export function rageGauge(f: Pick<FighterState, 'weapon' | 'rage' | 'action'> | undefined, tuning: Pick<TuningData, 'weapons' | 'rage'>): RageGauge | null {
+  if (!f?.rage) return null;
+  const cost = specialCost(f, tuning);
+  if (cost === null) return null;
+  const { max } = tuning.rage;
+  const ready = f.rage.points >= cost;
+  // (A Whirlwind under way was paid for.)
+  return { fill: f.rage.points / max, notch: cost / max, ready, denied: f.rage.held === true && !ready && f.action.kind !== 'Whirlwind' };
+}
+
 /**
  * The local Fighter's Poise as the HUD shows it (docs/plans/poise.md): `max` points of armour, `left` of them now, and `refill`, the part (0 to 1)
  * of `fighter.poise.resetSeconds` gone by since the last Hit it soaked while some is spent (null when it is full). Null without armour or the rule.
@@ -404,6 +424,11 @@ export class Hud {
   private poiseFill: HTMLElement | null = null;
   /** The Duel Tick of the last break flashed, so a frame that steps no Tick does not flash it again. */
   private poiseFlashTick = -1;
+  /** The local Player's Rage row (docs/plans/rage.md); null for a Fighter without a meter, or whose Weapon has no Special. */
+  private rageRow: HTMLElement | null = null;
+  private rageFill: HTMLElement | null = null;
+  /** Whether the last frame drawn showed a denied press still held, so one press shakes the bar once. */
+  private rageDenied = false;
   /** What the bars were built for; they are rebuilt when it changes. */
   private built = '';
   /** The Tuning Data the Match is played with (`HudView.tuning`), for the labels; null: the HUD's own. */
@@ -624,7 +649,7 @@ export class Hud {
     const kind = throwableLook(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable);
     const dots = killDots(this.matchTuning ?? this.tuning, match.duel.fighters[me]?.throwable, Boolean(match.delver));
     const tagged = Boolean(view.tagged);
-    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, tagged, match.delver?.away, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots, poiseGauge(match.duel.fighters[me], 0, this.matchTuning ?? this.tuning)?.max ?? 0]);
+    const key = JSON.stringify([teams, me, view.lineup, view.names, benched, tagged, match.delver?.away, daggerCapacity(this.matchTuning ?? this.tuning, match.duel.fighters[me]), kind, dots, poiseGauge(match.duel.fighters[me], 0, this.matchTuning ?? this.tuning)?.max ?? 0, rageGauge(match.duel.fighters[me], this.matchTuning ?? this.tuning)?.notch ?? null]);
     if (key !== this.built) this.build(match, me, myTeam, view.lineup, view.names, key, tagged);
 
     for (const bar of this.bars) {
@@ -652,6 +677,7 @@ export class Hud {
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
     this.crosshair.classList.toggle('aiming', mine?.action.kind === 'Throw' && mine.action.phase === 'Wind-up');
     this.updatePoise(match, me);
+    this.updateRage(match, me);
     const tuning = this.matchTuning ?? this.tuning;
     this.score.textContent = match.delver ? delverScore(tuning.delver, match.delver.floor, match.delver.floors, xpBalance(match, tuning, me)) : `${match.score[myTeam] ?? 0} – ${match.score[1 - myTeam] ?? 0}`;
     this.hint.hidden = match.status.status === 'Over' || !canSpendXp(match, tuning, me);
@@ -809,6 +835,46 @@ export class Hud {
     }
   }
 
+  /** The Rage bar: how full it is, lit while it holds the Special's cost, a shake when a press for the Special was denied. */
+  private updateRage(match: MatchState, me: number): void {
+    if (!this.rageRow || !this.rageFill) return;
+    const gauge = rageGauge(match.duel.fighters[me], this.matchTuning ?? this.tuning);
+    if (!gauge) return;
+    this.rageFill.style.width = `${(100 * gauge.fill).toFixed(1)}%`;
+    this.rageRow.classList.toggle('ready', gauge.ready);
+    // Read off the state, not the Tick's `RageDenied`: a frame that steps several Ticks shows only the last one's events.
+    const denied = gauge.denied && !this.rageDenied;
+    this.rageDenied = gauge.denied;
+    if (denied) {
+      this.rageRow.classList.remove('denied');
+      void this.rageRow.offsetWidth;
+      this.rageRow.classList.add('denied');
+    }
+  }
+
+  /** The local Player's Rage row: its name and a bar with a notch at the Special's cost (`notch`, 0 to 1). */
+  private buildRage(notch: number): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'hud-rage';
+    row.title = 'Rage: fight to fill it; your Special costs the part up to the notch';
+    row.addEventListener('animationend', () => row.classList.remove('denied'));
+    const name = document.createElement('span');
+    name.className = 'hud-rage-name';
+    name.textContent = 'Rage';
+    const track = document.createElement('span');
+    track.className = 'hud-rage-track';
+    const fill = document.createElement('span');
+    fill.className = 'hud-rage-fill';
+    const mark = document.createElement('span');
+    mark.className = 'hud-rage-notch';
+    mark.style.left = `${100 * notch}%`;
+    track.append(fill, mark);
+    row.append(name, track);
+    this.rageRow = row;
+    this.rageFill = fill;
+    return row;
+  }
+
   /** The local Player's Poise row under the Throwables: a shield pip per point of armour (`max`), then the refill bar. */
   private buildPoise(max: number): HTMLElement {
     const row = document.createElement('div');
@@ -882,6 +948,8 @@ export class Hud {
     this.poiseRow = null;
     this.poisePips = [];
     this.poiseFill = null;
+    this.rageRow = null;
+    this.rageFill = null;
     this.bars = order.map((fighter) => {
       const box = document.createElement('div');
       box.className = 'hud-fighter';
@@ -904,6 +972,8 @@ export class Hud {
         box.append(this.buildDaggers(daggerCapacity(t, mine), throwableLook(t, mine?.throwable), killDots(t, mine?.throwable, Boolean(match.delver))));
         const poise = poiseGauge(mine, 0, t);
         if (poise) box.append(this.buildPoise(poise.max));
+        const rage = rageGauge(mine, t);
+        if (rage) box.append(this.buildRage(rage.notch));
       }
       return { fighter, box, fill, value };
     });

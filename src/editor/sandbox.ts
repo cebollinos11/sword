@@ -944,6 +944,7 @@ saved ${file} (${result})`),
         if (e.type === 'Sheathed') return `${e.tick} F${e.fighter} Sheathed`;
         if (e.type === 'Drawn') return `${e.tick} F${e.fighter} Drawn`;
         if (e.type === 'Poise') return `${e.tick} F${e.fighter} Poise ${e.broken ? 'broken' : `soaks (${e.left}/${e.max} left)`}`;
+        if (e.type === 'RageDenied') return `${e.tick} F${e.fighter} has too little Rage`;
         return `${e.tick} Duel over: ${e.winner === null ? 'draw' : `F${e.winner} wins`}`;
       })
       .join('\n');

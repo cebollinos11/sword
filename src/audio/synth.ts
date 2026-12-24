@@ -298,6 +298,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return;
       case 'WhirlwindArmed':
         return this.armed();
+      case 'RageDenied':
+        return this.denied();
       case 'WhirlwindTurn':
         return this.whirlwindTurn(cue);
       case 'Hit':
@@ -780,6 +782,13 @@ export class WebAudioPlayer implements SoundPlayer {
   }
 
   /** A Whirlwind's hold armed: a blade drawn back and a bright steel shimmer rising about a fifth. */
+  /** Too little Rage: two dull, damped knocks, the second lower. */
+  private denied(): void {
+    const out = this.bus(0.05, 0.6);
+    this.tone(out, { type: 'triangle', freq: 170, to: 120, dur: 0.08, peak: 0.4, attack: 0.002 });
+    this.tone(out, { type: 'triangle', freq: 125, to: 85, at: 0.09, dur: 0.1, peak: 0.4, attack: 0.002 });
+  }
+
   private armed(): void {
     const out = this.bus(0.3, 0.85);
     const p = vary(0.04);

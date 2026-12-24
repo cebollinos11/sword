@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). */
-export const PROTOCOL_VERSION = 68;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). */
+export const PROTOCOL_VERSION = 69;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -431,6 +431,8 @@ function matchOptions(x: unknown, path: string): void {
   v.optional(o.arena, v.at(path, 'arena'), filled);
   sessionFormatOnMap(o.format, o.arena, v.at(path, 'format'));
   v.optional(o.humans, v.at(path, 'humans'), (h, p) => partyHumans(h, p, o.format === 'Gauntlet'));
+  // Who is metered comes from the Lineup too.
+  v.absent(o.metered, v.at(path, 'metered'));
   // A Run never starts on a dev start Floor online (`delverStart`: solo, dev mode only).
   v.absent(o.delverStart, v.at(path, 'delverStart'));
   v.absent(o.delverGallery, v.at(path, 'delverGallery'));
@@ -585,6 +587,15 @@ function poiseSpent(x: unknown, path: string): void {
   tick(o.tick, v.at(path, 'tick'));
 }
 
+/** A Player's Rage: its points, the Ticks since it last gained any, and whether its Player holds the Special button. */
+function rage(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['points', 'idle', 'held']);
+  v.check(isFiniteNumber(o.points) && o.points >= 0, v.at(path, 'points'), 'a number, at least 0', o.points);
+  tick(o.idle, v.at(path, 'idle'));
+  v.optional(o.held, v.at(path, 'held'), (h, p) => v.literal(true, h, p));
+}
+
 /** A Slow: the Ticks it has left. */
 function slow(x: unknown, path: string): void {
   tick(v.object(x, path).ticks, v.at(path, 'ticks'));
@@ -608,6 +619,7 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
   v.optional(o.poise, at('poise'), poiseSpent);
+  v.optional(o.rage, at('rage'), rage);
   v.number(o.facing, at('facing'));
   v.number(o.pitch, at('pitch'));
   v.number(o.crouch, at('crouch'));
@@ -1196,6 +1208,9 @@ function matchState(x: unknown, path: string): MatchState {
   if (config.format !== 'Gauntlet') sessionFormatOnMap(config.format, o.arena, c('format'));
   v.optional(config.humans, c('humans'), (h, p) => partyHumans(h, p, config.traitors !== undefined));
   v.optional(config.players, c('players'), (ps, p) => playerList(ps, p).forEach((i, k) => v.check((config.teams as number[])[i] === 0, v.at(p, k), 'a Fighter of Team 0', i)));
+  // The Fighters whose Specials cost Rage, and no other carries any.
+  v.optional(config.metered, c('metered'), (ms, p) => v.check(playerList(ms, p).length > 0, p, 'absent when empty', ms));
+  duel.fighters.forEach((f, i) => f.rage === undefined || (config.metered as number[] | undefined)?.includes(i) || v.fail(v.at(v.at(at('duel.fighters'), i), 'rage'), "absent but for a metered Fighter's", f.rage));
   // Only a Run's Players hold an Inventory.
   duel.fighters.forEach((f, i) => f.inventory === undefined || (config.format === 'Gauntlet' && runPlayers(config as unknown as MatchConfig).includes(i)) || v.fail(v.at(v.at(at('duel.fighters'), i), 'inventory'), "absent but for a Run's Players", f.inventory));
   // A Run, and only a Run, carries its progress (`delver`), and its Duel names its Floor.
