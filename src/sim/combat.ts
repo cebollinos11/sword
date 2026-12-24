@@ -492,7 +492,9 @@ export function resolveDaggers(
     // neither Staggered nor knocked down.
     const poised = soakable(hurtNow, damage) ? spendPoise(hurtNow, c.defender, kind.onHit === 'knockdown', c.point, tick, tuning, emit) : { fighter: hurtNow, soaked: false };
     const wounded = poised.fighter;
-    if (poised.soaked) {
+    // A Block that faces a wave does not stop it, but holds: it cuts, and the blade that sent it still meets the Block.
+    const holds = kind.arc !== undefined && guard.kind === 'Block' && !hurt.air && roughlyFaces(defender, thrower, tuning);
+    if (poised.soaked || holds) {
       out[c.defender] = wounded;
       continue;
     }

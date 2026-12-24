@@ -125,7 +125,10 @@ describe('which swing sends the wave', () => {
     const blocked = scene({ others: [at(0, 1.5)], tracks: [LEFT, hold(60, { block: true, direction: 'Right' })] });
     expect(of(blocked, 'Block').length).toBe(1);
     expect(of(blocked, 'WaveSent').length).toBe(1);
+    // The wave cuts one who Blocks the blade, whose Block holds.
     expect(cut(blocked)).toEqual([1]);
+    expect(lost(blocked)).toBeCloseTo(wave.damage);
+    expect(of(blocked, 'Stagger').map((e) => e.fighter)).toEqual([0]);
     const chambered = scene({ others: [at(0, 1.5)], tracks: [LEFT, seq(wait(LEAVES + 3), attack('Right'))] });
     expect(of(chambered, 'WaveSent').length).toBe(1);
   });
