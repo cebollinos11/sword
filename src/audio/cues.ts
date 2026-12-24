@@ -78,6 +78,19 @@ export interface WhirlwindArmedCue extends Placed {
   readonly fighter: number;
 }
 
+/** A Fighter's Rage came to pay for its Special (`charges` times over): a flame catching and a rising ring. Only its own Player hears it. */
+export interface RageReadyCue {
+  readonly sound: 'RageReady';
+  readonly fighter: number;
+  readonly charges: number;
+}
+
+/** A press for a Special the Fighter lacks the Rage for: a dull, dead knock. Only its own Player hears it (`onMatchTick`). */
+export interface RageDeniedCue {
+  readonly sound: 'RageDenied';
+  readonly fighter: number;
+}
+
 /** A Whirlwind's hold was let go and its Spin began: the Fighter's battle cry (one of the Crowd's war cries, at random). */
 export interface WhirlwindCryCue extends Placed, Voiced {
   readonly sound: 'WhirlwindCry';
@@ -413,6 +426,8 @@ export type SoundCue =
   | WhirlCue
   | WhirlwindChargeCue
   | WhirlwindArmedCue
+  | RageDeniedCue
+  | RageReadyCue
   | WhirlwindCryCue
   | WhirlwindTurnCue
   | HitCue
@@ -656,6 +671,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
       case 'WhirlwindArmed':
         cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
+        break;
+      case 'RageReady':
+        cues.push({ sound: 'RageReady', fighter: e.fighter, charges: e.charges });
+        break;
+      case 'RageDenied':
+        cues.push({ sound: 'RageDenied', fighter: e.fighter });
         break;
       case 'WhirlwindPhase':
         if (e.phase === 'Wind-up') cues.push({ sound: 'WhirlwindCharge', fighter: e.fighter, at: body(e.fighter) });

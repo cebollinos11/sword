@@ -14,7 +14,7 @@
  */
 import type { TuningData } from '../tuning';
 import { promotedFighter, unboundSlot } from './bubble';
-import { killerOf } from './battle';
+import { killerOf } from './events';
 import { groundOf, soldierHeight } from './battlefield';
 import { secondsToTicks } from './constants';
 import { walkDistance, walkField, type CrowdState } from './crowd';
@@ -462,7 +462,8 @@ export function stepTraitors(
           e.fighters[p] = unboundSlot(tuning, duel.arena);
         }
         // The Fighter has the Soldier's own Size (its height and thickness), not the traitor's.
-        e.fighters[k] = promotedFighter(tuning, duel.arena, e.crowd, s);
+        const { rage } = e.fighters[k]!;
+        e.fighters[k] = { ...promotedFighter(tuning, duel.arena, e.crowd, s), ...(rage ? { rage } : {}) };
         if (r.soldier >= 0 && e.crowd.slot[r.soldier] === k) e.crowd.slot[r.soldier] = -1;
         const warband = e.crowd.squad[s]!;
         e.crowd.slot[s] = k;

@@ -137,7 +137,7 @@ export class BattleScreen {
     private readonly firstPerson: FirstPersonView | null = null,
   ) {
     renderer.scene.add(this.mark.root);
-    this.hud = new BattleHud(container, tuning.battle);
+    this.hud = new BattleHud(container, tuning.battle, tuning);
     this.hud.onTroop = (troop) => this.local.askTroop(troop);
     this.tags = new PlayerTags(container, tuning.battle.soldier.colours, names);
     addEventListener('keydown', this.onKey);

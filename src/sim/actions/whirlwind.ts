@@ -4,6 +4,7 @@
  * the Spin comes a Recovery. It is committed: attack, block, kick, throw, sheathe, Feint and Direction changes do nothing.
  */
 import { wrapAngle } from '../../math';
+import { hasRageFor } from '../rage';
 import { canWhirlwind, mirrorName, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks, TICK_SECONDS } from '../constants';
 import type { Direction } from '../intent';
@@ -132,11 +133,12 @@ function playHold(a: WhirlwindAction, tick: number, tuning: TuningData, weapon: 
 }
 
 /**
- * The Whirlwind button held starts a Whirlwind: not while Sheathed (it does not Draw), and only with a Weapon that can (`canWhirlwind`).
+ * The Whirlwind button held starts a Whirlwind: not while Sheathed (it does not Draw), and only with a Weapon that can (`canWhirlwind`),
+ * and for a Player's Fighter with the Rage it costs (`hasRageFor`; spent as it Spins, `stepRage`).
  * Crouching is fine. (`startAction` already refuses anything in the air unless the Fighter jumped there.)
  */
 export const startWhirlwind: ActionStarter = (f, intent, ctx) => {
-  if (intent.whirlwind !== true || f.sheathed || !canWhirlwind(ctx.tuning, f.weapon)) return null;
+  if (intent.whirlwind !== true || f.sheathed || !canWhirlwind(ctx.tuning, f.weapon) || !hasRageFor(f, ctx.tuning)) return null;
   ctx.emit({ type: 'WhirlwindPhase', fighter: ctx.fighter, phase: 'Wind-up' });
   const action: WhirlwindAction = { kind: 'Whirlwind', phase: 'Wind-up', direction: whirlwindDirection(intent.direction), ticks: 0, armed: false, turn: 0 };
   return playHold(action, 0, ctx.tuning, f.weapon);

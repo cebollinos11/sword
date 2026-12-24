@@ -341,11 +341,35 @@ export interface PoiseEvent {
   readonly broken: boolean;
 }
 
+/** A Player asked for its Weapon's Special without the Rage it costs (`src/sim/rage.ts`), once per press: nothing starts. */
+export interface RageDeniedEvent {
+  readonly type: 'RageDenied';
+  readonly fighter: number;
+}
+
+/** A Player's Rage reached the cost of its Weapon's Special (`charges` times over): it can be used now. */
+export interface RageReadyEvent {
+  readonly type: 'RageReady';
+  readonly fighter: number;
+  readonly charges: number;
+}
+
 /**
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+
+/** The Fighter whose blow this Tick last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, or the Chain Knockdown its blow started), or -1. */
+export function killerOf(events: readonly SimEvent[], fighter: number): number {
+  let by = -1;
+  for (const b of events) {
+    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded') && b.defender === fighter) by = b.attacker;
+    else if (b.type === 'ChainKnockdown' && b.fighter === fighter) by = b.source;
+    else if (b.type === 'DaggerHit' && b.defender === fighter) by = b.thrower;
+  }
+  return by;
+}
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

@@ -127,7 +127,7 @@ export interface PlayerInBattleOptions {
  */
 export function playerInBattle(tuning: TuningData, options: PlayerInBattleOptions): MatchDriver {
   const team = options.team ?? 0;
-  let match = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: options.seed, ...(options.arena ? { arena: options.arena } : {}), teams: [team], weapons: [options.weapon], ...(options.size ? { sizes: [options.size] } : {}) });
+  let match = createMatch(tuning, { format: 'Battle', bestOf: 1, seed: options.seed, ...(options.arena ? { arena: options.arena } : {}), teams: [team], metered: [0], weapons: [options.weapon], ...(options.size ? { sizes: [options.size] } : {}) });
   let pending: Intent | null = null;
   const controllers = poolControllers(tuning, [options.pilot ?? { intent: () => pending! }]);
   return {

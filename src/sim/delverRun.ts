@@ -10,7 +10,9 @@ import type { DelverTuning, TuningData } from '../tuning';
 import { arenaOf } from './arena';
 import type { SimEvent } from './events';
 import { secondsToTicks } from './constants';
-import { crowdFighters, killerOf } from './battle';
+import { crowdFighters } from './battle';
+import { killerOf } from './events';
+import { withRage } from './rage';
 import { soldierHeight } from './battlefield';
 import { stepBubbles, unboundSlot, type BossHold } from './bubble';
 import { treasurePickups, warbandDrops } from './delverLoot';
@@ -304,7 +306,8 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   const pool = t.battle.bubble.poolSize - fighters.length;
   const unbound = unboundSlot(t, arena);
   const crowd = deployWarbands(t, plan, floorBuilt.field, runSeed(config.arena), floor, config.teams.filter((team) => team === 0).length);
-  const all = [...fighters, ...new Array<FighterState>(pool).fill(unbound)];
+  // The Players' Rage comes down with them (a traitor's waits in its slot).
+  const all = [...withRage([...fighters, ...new Array<FighterState>(pool).fill(unbound)], config.metered, previous?.fighters ?? null)];
   // The Companion (docs/plans/prisoner.md) comes down with the party, at the next spawn the party leaves free (else the Entrance's centre), its HP carried.
   const companion = previous?.delver?.companion;
   const slot = companionSlot(config);
@@ -392,7 +395,7 @@ function reviveFallen(
       const fresh = standingFighter(t, arena, { position: at, y: point.y, facing: f.facing }, weapon, 0, f.size);
       const armed = f.inventory ? refilled(holdInventory(fresh, f.inventory, t), t) : setMods(fresh, NO_MODS, t.fighter.maxHp);
       events.push({ type: 'Revived', fighter: i, fire });
-      return { ...armed, hp: hpShare * armed.maxHp };
+      return { ...armed, hp: hpShare * armed.maxHp, ...(f.rage ? { rage: f.rage } : {}) };
     }),
   };
 }

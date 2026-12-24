@@ -15,6 +15,10 @@ import type { HitZone } from './index';
 import { parseRelicEffects, type RelicEffects } from './relics';
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
+/** The Specials a Weapon may have: the move the Special button (G) does, which costs a Player Rage (docs/plans/rage.md). */
+export const SPECIALS = ['Whirlwind'] as const;
+export type Special = (typeof SPECIALS)[number];
+
 export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;
 /**
  * One-handed: the off hand follows its Pose Keys. Two-handed: it holds the Off-hand Grip. Dual: a blade in each hand (the Twin Swords),
@@ -196,6 +200,8 @@ export interface WeaponTuning {
    * Direction is an Overhead (`attackDirection`), so no press is dead; it still Blocks in all four.
    */
   readonly attacks?: readonly Direction[];
+  /** Its Special, what the Special button does with it (`rage.costs`). Absent: it has none (the Flail). */
+  readonly special?: Special;
   readonly look: WeaponLook;
   /** Metres of chain between the shaft's end and the ball (the Head), drawn by the flail look only. Render-only: the Simulation's Weapon is rigid. */
   readonly chain?: number;
@@ -399,6 +405,7 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     // In the roster's Direction order, and absent when it is all four, so a file listing them all reads as one that lists none.
     attacks = list.length === DIRECTIONS.length ? undefined : DIRECTIONS.filter((d) => list.includes(d));
   }
+  const special = o.special === undefined ? undefined : oneOf(o, 'special', at, SPECIALS);
   const look = oneOf(o, 'look', at, WEAPON_LOOKS, 'sword');
   let chain: number | undefined;
   if (o.chain !== undefined) {
@@ -440,6 +447,7 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
     sheathe,
     ...(shield ? { shield } : {}),
     ...(attacks ? { attacks } : {}),
+    ...(special ? { special } : {}),
     look,
     ...(chain === undefined ? {} : { chain }),
     ...(walkCarry ? { walkCarry } : {}),
@@ -473,6 +481,8 @@ export function serializeWeapon(w: WeaponTuning): string {
   if (w.shield) out.shield = { radius: w.shield.radius, thickness: w.shield.thickness, along: w.shield.along, standoff: w.shield.standoff, raiseSeconds: w.shield.raiseSeconds, lowerSeconds: w.shield.lowerSeconds, blockWalkFactor: w.shield.blockWalkFactor, heavyBlockSlide: w.shield.heavyBlockSlide };
   // Written only for a Weapon that lacks a Direction, so the other Weapon files stay as they are.
   if (w.attacks && w.attacks.length < DIRECTIONS.length) out.attacks = [...w.attacks];
+  // Written only for a Weapon that has one (all but the Flail).
+  if (w.special) out.special = w.special;
   out.look = w.look;
   if (w.chain !== undefined) out.chain = w.chain;
   // Written only for a Weapon that has one (the Twin Swords), so the other Weapon files stay as they are.

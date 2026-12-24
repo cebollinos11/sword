@@ -170,7 +170,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['A or D (knocked down)', 'Recovery Roll: once you lie on the ground, roll away to that side and get up sooner (you can still be hit)'],
   ['C or Left Ctrl (hold)', 'Crouch'],
   ['F', 'Kick'],
-  ['G (hold)', 'Whirlwind: hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps'],
+  ['G (hold)', 'Special, the Whirlwind with every Weapon but the Flail. It costs half your Rage bar, which fills as you hit, Block, Chamber, kill and take damage. Hold 1 s to coil it to the side you last moved (left or right), let go to spin five turns that hit everyone in reach; the mouse steers, crouch lowers the blade, Space jumps'],
   ['E (hold)', 'Throw a dagger: hold to draw it back, let go to throw'],
   ['Left Shift', 'Sheathe your Weapon to run, or Draw it again. Sheathed, attack Punches (nothing Blocks a fist) and block Draws'],
   ['Q', 'Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in)'],

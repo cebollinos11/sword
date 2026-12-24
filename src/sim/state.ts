@@ -308,6 +308,16 @@ export interface PoiseSpent {
   readonly tick: number;
 }
 
+/** A Player's Rage (`src/sim/rage.ts`): what it has earned toward its Weapon's Special. */
+export interface RageState {
+  /** From 0 to `rage.max`. */
+  readonly points: number;
+  /** Ticks since it last gained any, counted up to `rage.drainAfterSeconds`. */
+  readonly idle: number;
+  /** Present while its Player holds the Special button, so one press is denied once. */
+  readonly held?: true;
+}
+
 export interface FighterState {
   /** Position on the ground plane, centre of the Arena is the origin. */
   readonly position: Vec2;
@@ -416,6 +426,11 @@ export interface FighterState {
    * Poise is untouched or was broken, and on every Fighter without a `poise` Mod, so a state without armour hashes as it always did.
    */
   readonly poise?: PoiseSpent;
+  /**
+   * Its Rage (`src/sim/rage.ts`), present only on a Player's Fighter (`MatchConfig.metered`): its Special costs it. Absent on an AI's, whose Special
+   * is free, and removed when an AI takes a Player's over.
+   */
+  readonly rage?: RageState;
   /**
    * Present while a Hit or Block it took part in (as attacker or defender) holds it frozen (Hit-stop): the Ticks it still stays
    * frozen. A frozen Fighter is not stepped at all (no Action, movement, Gait or pose), so it holds the pose of the blow. Absent otherwise.

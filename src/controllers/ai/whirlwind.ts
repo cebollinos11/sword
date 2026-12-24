@@ -2,7 +2,7 @@
  * The Whirlwind: beginning and steering its own (`spinMoment`, `ownWhirlwind`, `spinSteer`), and answering an
  * enemy's (`answerWhirlwind`).
  */
-import { canThrow, type FighterState, IDLE_INTENT, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
+import { canThrow, type FighterState, hasRageFor, IDLE_INTENT, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
 import { canWhirlwind } from '../../tuning';
 import type { Ally, Enemy, Observation, Sighting, TeamView } from './types';
 import { LEVEL, THRUST_REACH, ZERO } from './constants';
@@ -46,7 +46,7 @@ const WHIRL_WATCH = 2.5;
  * comes, after `whirlwindRate`). No random number is drawn before the last tests, so an AI that never Whirlwinds draws nothing.
  */
 export function spinMoment(ctx: AiContext, state: SimState, self: FighterState, focused: Enemy, enemies: readonly Enemy[], mates: readonly Ally[], toward: Vec2, base: Intent): Intent | null {
-  if (ctx.skill.whirlwindRate <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || !focused.level || !canWhirlwind(ctx.tuning, self.weapon)) return null;
+  if (ctx.skill.whirlwindRate <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || !focused.level || !canWhirlwind(ctx.tuning, self.weapon) || !hasRageFor(self, ctx.tuning)) return null;
   const myReach = swingReach(ctx, self);
   const within = myReach + WHIRL_NEAR;
   const down = focused.flat <= within && (focused.o.action.kind === 'Knockdown' || focused.o.action.kind === 'Stagger');
