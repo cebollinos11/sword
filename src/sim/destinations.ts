@@ -271,7 +271,8 @@ function slantAcross(arena: ArenaGeometry, lv: LevelsTuning, px: number, pz: num
  * The node a field leads to for the point (x, z) on Walk Surface `s`: `nodeAt`'s. By a slanted edge a point's cell may have its centre past the edge, and so no node on its
  * level (free Brushes, Stage 11b: beyond a slanted Wall, or off the open edge of a ring gallery's fill; a rect room's Walls and Decks end on odd metres, the cells' own
  * sides): then the node of the 8 cells round it nearest the point that a Soldier walks straight to from it (the first in `STEPS` order on a tie), so the field to it is not
- * empty. A map with nothing off the axes never comes to it. -1 for none.
+ * empty. So too anywhere on a Delver Floor (`levels.offDeadly`): a Passage's side walls stand off the cells' sides, and a Player close along one would be reached by no one.
+ * A Battle map with nothing off the axes never comes to it. -1 for none.
  */
 function goalNode(f: DestinationFields, x: number, z: number, s: number): number {
   const at = nodeAt(f, x, z, s);
@@ -280,7 +281,7 @@ function goalNode(f: DestinationFields, x: number, z: number, s: number): number
   const c = cellAt(f, x, z);
   const cx = c % f.side;
   const cz = (c - cx) / f.side;
-  if (!slanted(L.arena).surface[s] && !slantAcross(L.arena, L.lv, x, z, centreOf(cx, f.cell, f.side), centreOf(cz, f.cell, f.side), surfaceHeight(L.arena, s, x, z))) return at;
+  if (!L.lv.offDeadly && !slanted(L.arena).surface[s] && !slantAcross(L.arena, L.lv, x, z, centreOf(cx, f.cell, f.side), centreOf(cz, f.cell, f.side), surfaceHeight(L.arena, s, x, z))) return at;
   let best = -1;
   let bestD = Infinity;
   for (const [dx, dz] of STEPS) {
