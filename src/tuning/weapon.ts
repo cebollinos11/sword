@@ -11,6 +11,7 @@
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { DIRECTIONS, type Direction } from '../sim/intent';
 import type { Vec3 } from '../sim/vec';
+import type { HitZone } from './index';
 import { parseRelicEffects, type RelicEffects } from './relics';
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
@@ -52,6 +53,7 @@ export interface WeaponBlockImpact {
  * A Weapon's Heavy Blow: a Head contact at or above `speed` × its reference Blade Speed. A Heavy Hit knocks the
  * victim down and pushes it away (a Slide of `knockdownSlide` over `knockdownSlideTicks`); a Blocked Heavy Blow
  * pushes the defender back (`blockSlide` over `blockSlideTicks`), its Block holding. `speed` 0: the Weapon has none.
+ * With `legSweep` (only the Quarterstaff's) a Hit is a Heavy Blow only from a Left or Right swing that lands on the legs; a Block is not limited.
  */
 export interface WeaponHeavyBlow {
   readonly speed: number;
@@ -59,6 +61,8 @@ export interface WeaponHeavyBlow {
   readonly knockdownSlideTicks: number;
   readonly blockSlide: number;
   readonly blockSlideTicks: number;
+  /** Left out when false. */
+  readonly legSweep?: boolean;
 }
 
 /**
@@ -250,6 +254,12 @@ export function isHeavyBlow(weapon: WeaponTuning, bladeSpeed: number, head: bool
   return head && weapon.heavyBlow.speed > 0 && bladeSpeed >= weapon.heavyBlow.speed * weapon.speed;
 }
 
+/** Whether a Hit in `direction` on `zone` is a Heavy Blow (`isHeavyBlow`), and so knocks down: with `heavyBlow.legSweep`, only a side swing on the legs. */
+export function isHeavyHit(weapon: WeaponTuning, bladeSpeed: number, head: boolean, direction: Direction, zone: HitZone): boolean {
+  if (weapon.heavyBlow.legSweep && !(zone === 'legs' && (direction === 'Left' || direction === 'Right'))) return false;
+  return isHeavyBlow(weapon, bladeSpeed, head);
+}
+
 /** The repo file a Weapon lives in, under `data/weapons/` (its stem also names its Motion override folder). */
 export function weaponFileName(name: string): string {
   return `${name.toLowerCase().trim().replace(/\s+/g, '-')}.json`;
@@ -325,12 +335,14 @@ export function parseWeapon(raw: unknown, where = 'weapon'): WeaponTuning {
       if (!Number.isInteger(v)) throw new TuningDataError(`${where}.${key} must be a whole number of Ticks, got ${v}`);
       return v;
     };
+    if (h.legSweep !== undefined && typeof h.legSweep !== 'boolean') throw new TuningDataError(`${where}.legSweep must be true or false, got ${JSON.stringify(h.legSweep)}`);
     heavyBlow = {
       speed: atLeast('speed', 0),
       knockdownSlide: atLeast('knockdownSlide', 0),
       knockdownSlideTicks: ticks('knockdownSlideTicks'),
       blockSlide: atLeast('blockSlide', 0),
       blockSlideTicks: ticks('blockSlideTicks'),
+      ...(h.legSweep === true ? { legSweep: true } : {}),
     };
   }
 

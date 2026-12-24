@@ -65,6 +65,8 @@
  *    once per Attack) it does not swing at a target it sees backing out of
  *    reach: about to Release, it holds the Wind-up while it may close in, or
  *    Feints into a Block.
+ *  - Sweeping legs (`legSweepRate`): with a Weapon whose Hits knock down only from a side swing on the legs (the Quarterstaff,
+ *    `heavyBlow.legSweep`), it picks a Left or Right that often, and looks down at the legs through its Wind-up and Release (`aim`).
  *  - Reading a low swing (`lowSwingRead`, rolled once per Attack it defends):
  *    a Left or Right from an attacker seen looking down (pitch below
  *    `ai.duckMaxPitch`; the torso leans with the look) hits a Crouch, so it

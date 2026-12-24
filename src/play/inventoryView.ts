@@ -9,7 +9,7 @@ import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
-import { consumableWords, relicCount, relicWords, sightWords } from './loot';
+import { consumableWords, relicCount, relicWords, sightWords, weaponTrait } from './loot';
 import { gradedName } from '../render/gradeColours';
 
 /** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
@@ -155,6 +155,8 @@ export interface ItemInfo {
   readonly label: string;
   /** A Weapon's or a Throwable's base damage (`damage`, before its Grade); null for a Relic or Consumable. */
   readonly damage: number | null;
+  /** A Weapon's special move in words (`weaponTrait`); absent for any other item, empty for a Weapon without one. */
+  readonly trait?: string;
   /**
    * A Relic's (or Consumable's) effects in words, scaled by its Grade; a Weapon's `loot.effects` scaled, then its Grade damage (counted only
    * while wielded). Empty when it has none.
@@ -184,7 +186,7 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
     const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, effectMultiplier(grades, grade)));
     const room = enchantCap(grade) - enchants.length;
     const lines = [...enchants.map((e) => enchantLine(tuning, e)), ...(room > 0 && enchants.length > 0 ? [`Room for ${room} more enchantment${room === 1 ? '' : 's'}`] : [])];
-    return { kind: 'Weapon', label, damage: weapon.damage, words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
+    return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait(weapon), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
   if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect), enchants: [] };
@@ -194,12 +196,12 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
 }
 
 /**
- * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's base damage), then what it does, when it does anything.
+ * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's base damage), a Weapon's special move, then what it does, when it does anything.
  */
 export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = []): string[] {
   const info = itemInfo(tuning, kind, name, grade, enchants);
   const what = [info.kind, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
-  return [what, ...(info.words ? [info.words] : []), ...info.enchants];
+  return [what, ...(info.trait ? [info.trait] : []), ...(info.words ? [info.words] : []), ...info.enchants];
 }
 
 const action = (label: string, reason: string | null): ActionView => ({ label, available: reason === null, reason });
