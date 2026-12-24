@@ -38,6 +38,7 @@ import {
   type SeatRef,
 } from '../lobby';
 import { throwableIcon, weaponIcon } from './icons';
+import { weaponTrait } from './loot';
 import { arenaThumbName, button, h, hex, select, thumb } from './dom';
 
 /** How the menu presents each Arena; one missing here shows its file name on a plain card. `hidden` keeps it off the Map picker (it stays the Editor's). */
@@ -1067,8 +1068,9 @@ function loadoutBlock(ctx: LobbyViewContext, state: LobbyState): HTMLElement | n
   for (const w of weapons) {
     const b = h('button', 'lb-weapon');
     b.innerHTML = weaponIcon(w.name);
-    b.title = w.name;
-    b.setAttribute('aria-label', w.name);
+    const about = [w.name, weaponTrait(w)].filter(Boolean);
+    b.title = about.join('\n');
+    b.setAttribute('aria-label', about.join('. '));
     b.setAttribute('aria-pressed', String(w.name === mine.weapon));
     b.addEventListener('click', () => ctx.lobby.setMine({ weapon: w.name }));
     grid.append(b);

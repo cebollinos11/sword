@@ -441,6 +441,7 @@ describe('a pickup\'s info (issue #159: see an item before picking it up)', () =
 
   it('gives a Weapon\'s base damage, and its Grade\'s extra damage', () => {
     const weapon = tuning.weapons['Arming Sword']!;
+    expect(pickupInfoLines(tuning, 'weapon', 'Quarterstaff', 1).slice(0, 2)).toEqual(['Weapon · 20 damage', 'Leg sweep: a left or right swing to the legs knocks down']);
     const [what, words] = pickupInfoLines(tuning, 'weapon', 'Arming Sword', 2);
     expect(what).toBe(`Weapon · ${weapon.damage} damage`);
     expect(words).toContain('+15% damage (+2)');
