@@ -55,7 +55,10 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
       }
       continue;
     }
-    if (e.type === 'Hit' && e.defender === me) impulses.push(e.heavy ? HEAVY_TAKEN : HIT_TAKEN);
+    // One an invulnerable Fighter absorbs jolts neither: it is no more than a Block to them.
+    if (e.type === 'Hit' && e.absorbed) {
+      if (e.defender === me || e.attacker === me) impulses.push(e.defender === me ? BLOCKING : BLOCKED);
+    } else if (e.type === 'Hit' && e.defender === me) impulses.push(e.heavy ? HEAVY_TAKEN : HIT_TAKEN);
     else if (e.type === 'Hit' && e.attacker === me) impulses.push(e.heavy ? HEAVY_DEALT : HIT_DEALT);
     else if (e.type === 'Block' && e.defender === me) impulses.push(e.broken ? BLOCK_BROKEN : e.heavy ? BLOCKING_HEAVY : BLOCKING);
     else if (e.type === 'Block' && e.attacker === me && !e.whirlwind) impulses.push(BLOCKED);
@@ -65,7 +68,7 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Resisted') impulses.push(HIT_TAKEN);
     else if (e.type === 'PunchLanded' && e.defender === me) impulses.push(HIT_TAKEN);
     else if (e.type === 'PunchLanded' && e.attacker === me) impulses.push(HIT_DEALT);
-    else if (e.type === 'ChainKnockdown' && e.fighter === me) impulses.push(steadied ? HIT_TAKEN : KNOCKED_DOWN);
+    else if (e.type === 'ChainKnockdown' && !e.absorbed && e.fighter === me) impulses.push(steadied ? HIT_TAKEN : KNOCKED_DOWN);
     else if (e.type === 'Disarmed' && e.wrenched && e.fighter === me) impulses.push(TORN_AWAY);
     else if (e.type === 'Disarmed' && e.wrenched && e.by === me) impulses.push(TEARING);
     else if (e.type === 'Land' && e.fighter === me && e.damage > 0) impulses.push(HURT_LANDING);

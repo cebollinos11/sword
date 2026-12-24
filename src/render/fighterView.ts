@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { effectShown, effectSteel } from './effectView';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, specialOn, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
@@ -141,7 +142,7 @@ export class FighterView {
   private enchantSeconds = 0;
   private readonly motes = new EnchantMotes();
   /** Whether its Primed Blade is drawn on. */
-  private primed = false;
+  private steelLight: number | null = null;
   /** The steel's glint (`steelGlintPatch`), lit from the motes' glint each `update`. */
   private readonly glint = glintUniforms();
   /** Resolves once its Body is drawn as it will stay: its model in (or failed to load), or at once for the bare Skeleton. */
@@ -386,7 +387,7 @@ export class FighterView {
   }
 
   private tint(): void {
-    this.steel.emissive.setHex(this.primed ? PRIMED_EMISSIVE : gradeTint(STEEL_EMISSIVE, this.grade));
+    this.steel.emissive.setHex(this.steelLight ?? gradeTint(STEEL_EMISSIVE, this.grade));
     this.wood.emissive.setHex(this.staffLook ? enchantTint(gradeTint(WOOD_EMISSIVE, this.grade), this.enchants) : WOOD_EMISSIVE);
   }
 
@@ -434,9 +435,9 @@ export class FighterView {
       this.staffLook = !this.staffLook;
       this.tint();
     }
-    const primed = (pose as DrawnPose).primed === true;
-    if (primed !== this.primed) {
-      this.primed = primed;
+    const light = (pose as DrawnPose).steelLight ?? null;
+    if (light !== this.steelLight) {
+      this.steelLight = light;
       this.tint();
     }
     // Its Weapon where it flies or lies, if it is lost: the same meshes, so it keeps its Grade, its enchantments and its blood.
@@ -1150,8 +1151,8 @@ export interface DrawnPose extends SkeletonPose {
   readonly look?: HeadTurn;
   /** The Fighter has no Weapon at all: none is drawn, in hand or in its slot. */
   readonly weaponless?: true;
-  /** Its Primed Blade is on, with the Weapon in hand: its steel glows. */
-  readonly primed?: true;
+  /** Its Primed Blade is on or an effect runs, with the Weapon in hand: the light in its steel (0xRRGGBB). */
+  readonly steelLight?: number;
   /** Its Weapon was struck from its hand (`weaponless` too): where it flies or lies, in place of the hand's. */
   readonly lost?: LostWeaponFrame;
 }
@@ -1170,7 +1171,12 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
 export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false): DrawnPose {
   const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
   const f = to.fighters[i]!;
-  if (!weaponless(f)) return specialOn(f, 'primed', tuning) && !f.sheathed && !f.death ? { ...pose, primed: true } : pose;
+  if (!weaponless(f)) {
+    if (!f.special || f.sheathed || f.death) return pose;
+    const effect = effectShown(f, from.tick + (to.tick - from.tick) * alpha, tuning);
+    const light = specialOn(f, 'primed', tuning) ? PRIMED_EMISSIVE : effect && effect.strength === 1 ? effectSteel(effect.effect) : null;
+    return light === null ? pose : { ...pose, steelLight: light };
+  }
   if (!f.lost) return { ...pose, weaponless: true };
   const sized = sizedTuning(tuning, f.size);
   const lost = lostWeaponFrame(f.lost, from.tick + (to.tick - from.tick) * alpha, weaponByName(sized, f.weapon), tuning, arenaOf(arenaTuning(tuning, to.arena), to.arena));

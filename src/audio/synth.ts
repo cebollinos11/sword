@@ -27,6 +27,7 @@
  */
 import type { Direction } from '../sim';
 import type {
+  EffectSound,
   BlockCue,
   BodyFallCue,
   FootstepCue,
@@ -302,6 +303,12 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.armed();
       case 'RageReady':
         return this.rageReady(cue.charges);
+      case 'Effect':
+        return cue.on ? this.effectStart(cue.of) : this.effectEnd();
+      case 'Absorb':
+        return this.absorb();
+      case 'Drain':
+        return this.drain();
       case 'RageDenied':
         return this.denied();
       case 'WhirlwindTurn':
@@ -798,6 +805,51 @@ export class WebAudioPlayer implements SoundPlayer {
     this.tone(out, { type: 'triangle', freq: 330 * p, dur: 0.18, peak: 0.22, attack: 0.005 });
     this.tone(out, { type: 'triangle', freq: 495 * p, at: 0.1, dur: 0.4, peak: 0.26, attack: 0.005 });
     this.ring(out, { base: 990 * p, partials: STEEL.slice(0, 2), at: 0.1, peak: 0.05, decay: 0.5 });
+  }
+
+  /** An effect begins, each in a voice of its own: a shell of gold ringing shut, a Weapon catching fire, a heart taking hold, a rising gust. */
+  private effectStart(of: EffectSound): void {
+    const out = this.bus(0.4, 1);
+    if (of === 'ward') {
+      this.tone(out, { type: 'sine', freq: 196, dur: 0.9, peak: 0.45, attack: 0.02 });
+      for (const [k, freq] of [523, 784, 1046].entries()) this.tone(out, { type: 'triangle', freq, at: 0.05 * k, dur: 0.9, peak: 0.16, attack: 0.01 });
+      this.ring(out, { base: 1046, partials: STEEL.slice(0, 4), at: 0.1, peak: 0.12, decay: 1.4 });
+    } else if (of === 'fire') {
+      this.hiss(out, { filter: 'lowpass', freq: 220, to: 1600, q: 0.8, dur: 0.5, peak: 1, attack: 0.09 });
+      this.hiss(out, { filter: 'bandpass', freq: 700, to: 2600, q: 1.2, dur: 0.9, peak: 0.4, attack: 0.15, flutter: 24 });
+      this.tone(out, { type: 'sine', freq: 90, to: 45, dur: 0.5, peak: 0.7, attack: 0.03 });
+    } else if (of === 'drain') {
+      for (const at of [0, 0.17]) this.tone(out, { type: 'sine', freq: 78, to: 42, at, dur: 0.2, peak: at ? 0.65 : 0.9, attack: 0.006 });
+      this.tone(out, { type: 'sawtooth', freq: 110, to: 147, glide: 0.5, at: 0.1, dur: 0.7, peak: 0.08, attack: 0.2 });
+      this.hiss(out, { filter: 'bandpass', freq: 1400, to: 320, q: 3, dur: 0.55, peak: 0.3, attack: 0.3 });
+    } else {
+      this.hiss(out, { filter: 'bandpass', freq: 500, to: 3800, q: 2, dur: 0.5, peak: 0.6, attack: 0.3 });
+      for (const [k, freq] of [880, 1175, 1568].entries()) this.tone(out, { type: 'triangle', freq, at: 0.08 * k, dur: 0.16, peak: 0.14, attack: 0.004 });
+    }
+  }
+
+  /** An effect is over: a falling sigh and two notes down. */
+  private effectEnd(): void {
+    const out = this.bus(0.25, 0.7);
+    this.hiss(out, { filter: 'bandpass', freq: 1800, to: 260, q: 1.5, dur: 0.5, peak: 0.35, attack: 0.03 });
+    this.tone(out, { type: 'triangle', freq: 587, to: 494, dur: 0.18, peak: 0.16, attack: 0.005 });
+    this.tone(out, { type: 'triangle', freq: 392, to: 294, at: 0.13, dur: 0.36, peak: 0.16, attack: 0.005 });
+  }
+
+  /** A blow on an invulnerable Fighter: a big golden bell, with the thud of what struck it far below. */
+  private absorb(): void {
+    const out = this.bus(0.4, 1);
+    const p = vary(0.05);
+    this.tone(out, { type: 'sine', freq: 130 * p, to: 80, dur: 0.14, peak: 0.6, attack: 0.002 });
+    this.ring(out, { base: 740 * p, partials: STEEL, peak: 0.2, decay: 1.1 });
+    this.tone(out, { type: 'triangle', freq: 1480 * p, dur: 0.6, peak: 0.12, attack: 0.002 });
+  }
+
+  /** HP drawn from a victim: a wet pull inwards, and one heartbeat as it arrives. */
+  private drain(): void {
+    const out = this.bus(0.2, 0.9);
+    this.hiss(out, { filter: 'bandpass', freq: 300, to: 1300 * vary(0.08), q: 4, dur: 0.42, peak: 0.5, attack: 0.34 });
+    this.tone(out, { type: 'sine', freq: 82, to: 44, at: 0.42, dur: 0.18, peak: 0.6, attack: 0.005 });
   }
 
   /** Too little Rage: two dull, damped knocks, the second lower. */

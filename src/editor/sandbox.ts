@@ -63,6 +63,7 @@ import { ImpactEffects } from '../render/impacts';
 import { CameraShake } from '../render/cameraShake';
 import { Stage } from '../render/stage';
 import { WhirlwindEffects } from '../render/whirlwindView';
+import { EffectViews } from '../render/effectView';
 import { BladeSweepTrail } from './trail';
 import { createBrowserAudio } from '../audio';
 import { createAiController, LocalController, lineupStyle, scriptedController, TEST_OPPONENTS, type Controller } from '../controllers';
@@ -316,6 +317,19 @@ function bindDuel(tuning: TuningData): SandboxRun {
   return precompute(duelSandbox(tuning), start, [scriptedController([...block('Right', 85), ...wait(1)]), scriptedController([...wait(20), ...attack('Left'), ...wait(1)])], 260);
 }
 
+/**
+ * A timed effect (docs/plans/specials.md), to see and hear it from its press to its end: yellow, its Weapon's Special an effect (Twin Swords, Dagger, Sword
+ * and Shield, Flail, or any given one in "Tuning Data", Weapons), wounded, presses G, stands, takes two of blue's Attacks standing, then holds a Left on
+ * blue, who first Blocks it and then stands still, until the effect is over.
+ */
+function effectDuel(tuning: TuningData): SandboxRun {
+  const initial = createInitialState(tuning, 1, duelPlacements(1.3), pickedWeapons(), undefined, undefined, pickedSizes());
+  const start = { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, hp: f.maxHp * 0.8 } : f)) };
+  const a: Track = [...wait(20), ...hold(2, { special: true }), ...wait(198), ...hold(200, { attack: true, direction: 'Left' }), ...wait(140)];
+  const b: Track = [...wait(60), ...attack('Left'), ...wait(79), ...attack('Overhead'), ...wait(69), ...block('Right', 70), ...wait(1)];
+  return precompute(duelSandbox(tuning), start, [scriptedController(a), scriptedController(b)], trackLength(a));
+}
+
 /** The Bind an early Chamber begins: yellow swings blue's Left back at it on the first Tick of its Release. */
 function chamberBindDuel(tuning: TuningData): SandboxRun {
   const press = 20 + attackTimings(tuning, weaponPicks.blue, 'Left').windUpEnd + 1;
@@ -431,6 +445,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Punch: punchDuel,
   Whirlwind: whirlwindDuel,
   Bind: bindDuel,
+  Effect: effectDuel,
   'Bind (early Chamber)': chamberBindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,
@@ -570,6 +585,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const heads = new HeadLooks();
   const trails = slots.map(() => new BladeSweepTrail());
   const whirls = new WhirlwindEffects(stage.scene);
+  const effects = new EffectViews(stage.scene);
   const daggers = new DaggerViews(stage.scene);
   const zones = slots.map(() => new HitZoneOverlay());
   const hitMarker = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2d55 }));
@@ -621,6 +637,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   // Sounds and impact effects play for Ticks reached by playing or stepping; scrubbing and restarting are silent.
   const audio = createBrowserAudio();
   const impacts = new ImpactEffects(stage.scene, tuning);
+  impacts.effects = effects;
   // Only a live run's third-person camera shakes, on your Fighter (yellow); the orbit camera stays still.
   const shake = new CameraShake();
   let heard = ui.tick;
@@ -965,6 +982,8 @@ saved ${file} (${result})`),
         if (e.type === 'Poise') return `${e.tick} F${e.fighter} Poise ${e.broken ? 'broken' : `soaks (${e.left}/${e.max} left)`}`;
         if (e.type === 'Bind') return `${e.tick} F${e.fighter} Binds F${e.caught}`;
         if (e.type === 'Primed') return `${e.tick} F${e.fighter} Primed Blade ${e.on ? 'on' : 'off'}`;
+        if (e.type === 'Effect') return `${e.tick} F${e.fighter} ${e.name} ${e.on ? 'on' : 'off'}`;
+        if (e.type === 'LifeSteal') return `${e.tick} F${e.fighter} drew ${e.amount.toFixed(1)} HP from F${e.from}`;
         if (e.type === 'RageDenied') return `${e.tick} F${e.fighter} has too little Rage`;
         if (e.type === 'RageReady') return `${e.tick} F${e.fighter} has the Rage for its Special (×${e.charges})`;
         return `${e.tick} Duel over: ${e.winner === null ? 'draw' : `F${e.winner} wins`}`;
@@ -978,6 +997,7 @@ saved ${file} (${result})`),
     if (scrubMax() !== scrubBuiltMax) rebuildScrub(); // a live run outgrew (or a branch shrank) the slider
     pane.refresh();
     whirls.update(from, to, alpha, poses.map((p, i) => swingingBlade(p, to.fighters[i]!)), tuning);
+    effects.update(from, to, alpha, poses, tuning);
     daggers.update(from, to, alpha, seconds, poses, arenaOf(tuning, to.arena), tuning);
     // Bloody blades and the stumps of a body in pieces drip, as in the game.
     impacts.drip(poses, seconds);

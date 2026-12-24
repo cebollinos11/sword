@@ -9,7 +9,7 @@
 import type { UiCue } from './ui';
 import { clamp } from '../math';
 import { CHASE, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
-import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
+import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
 /**
@@ -83,6 +83,30 @@ export interface RageReadyCue {
   readonly sound: 'RageReady';
   readonly fighter: number;
   readonly charges: number;
+}
+
+/** What a running effect is about, of its flags the one heard: each starts with a sound of its own. */
+export type EffectSound = 'ward' | 'fire' | 'drain' | 'quick';
+const effectSound = ({ invulnerable, unblockable, lifeSteal }: EffectFlags): EffectSound => (invulnerable ? 'ward' : unblockable ? 'fire' : lifeSteal !== undefined ? 'drain' : 'quick');
+
+/** A Fighter's timed effect began (`on`: `of` says how it sounds) or is over: a dying fall. */
+export interface EffectCue extends Placed {
+  readonly sound: 'Effect';
+  readonly fighter: number;
+  readonly on: boolean;
+  readonly of: EffectSound;
+}
+
+/** A blow broke on an invulnerable Fighter: a golden bell, and no cry. */
+export interface AbsorbCue extends Placed {
+  readonly sound: 'Absorb';
+  readonly defender: number;
+}
+
+/** A Hit healed its Fighter (an effect's `lifeSteal`): a wet pull inwards and a heartbeat. */
+export interface DrainCue extends Placed {
+  readonly sound: 'Drain';
+  readonly fighter: number;
 }
 
 /** A press for a Special the Fighter lacks the Rage for: a dull, dead knock. Only its own Player hears it (`onMatchTick`). */
@@ -450,6 +474,9 @@ export type SoundCue =
   | WhirlwindChargeCue
   | WhirlwindArmedCue
   | RageDeniedCue
+  | EffectCue
+  | AbsorbCue
+  | DrainCue
   | RageReadyCue
   | WhirlwindCryCue
   | WhirlwindTurnCue
@@ -605,6 +632,10 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         });
         break;
       case 'Hit':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: landed(e.attacker, e.head), at: e.point });
         // A Heavy Blow puts the defender on the floor, unless its armour soaked it (Poise).
         if (e.heavy && !soaked(events, e.defender)) cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
@@ -630,13 +661,22 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Death', fighter: e.fighter, cause: e.cause, at: body(e.fighter) });
         break;
       case 'PunchLanded':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         break;
       case 'KickLanded':
+        if (e.absorbed) cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         if (e.outcome === 'Knockdown') cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
         break;
       case 'ChainKnockdown':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.fighter, at: e.point });
+          break;
+        }
         cues.push({ sound: 'Hit', defender: e.fighter, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         cues.push({ sound: 'Knockdown', fighter: e.fighter, at: body(e.fighter) });
         break;
@@ -644,6 +684,10 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Throw', fighter: e.thrower, ...looked(e.kind), at: body(e.thrower) });
         break;
       case 'DaggerHit': {
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
         const { look } = looked(e.kind);
         cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : 'Dagger', at: e.point });
         // A Spear knocks its victim down: a new Knockdown thuds (not one already lying, nor the dead, whose fall is their Death).
@@ -703,6 +747,14 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       }
       case 'WeaponRecovered':
         cues.push({ sound: 'Draw', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
+        break;
+      case 'Effect': {
+        const special = tuning?.specials.specials[e.name];
+        cues.push({ sound: 'Effect', fighter: e.fighter, on: e.on, of: special?.kind === 'effect' ? effectSound(special) : 'quick', at: body(e.fighter) });
+        break;
+      }
+      case 'LifeSteal':
+        cues.push({ sound: 'Drain', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'Primed':
         // Switched on, the same shimmer of steel as an armed Whirlwind; off, nothing.

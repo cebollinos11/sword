@@ -9,6 +9,7 @@ import { throwableTuning, weaponByName, type TuningData } from '../tuning';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
 import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
+import type { EffectViews } from './effectView';
 import type { DrawnPose } from './fighterView';
 import { goreEnabled } from './gore';
 import { Strikes } from './strike';
@@ -19,10 +20,10 @@ import { Strikes } from './strike';
  */
 export interface ImpactBurst {
   /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. `Grind`: blades scraping in a Bind. */
-  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick' | 'Grind';
+  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick' | 'Grind' | 'Ward';
   readonly point: Vec3;
   readonly strength: number;
-  /** Where a `Soak`'s ring is centred: the struck Fighter's axis at the contact's height. */
+  /** Where a `Soak`'s or a `Ward`'s ring is centred: the struck Fighter's axis at the contact's height. */
   readonly ring?: Vec3;
   /** The way a `Kick` drives its victim (a unit vector along the floor): its spray flies that way, and its ring opens across it. */
   readonly push?: { readonly x: number; readonly z: number };
@@ -72,6 +73,9 @@ const SOAK_RING_FROM = 0.25;
 const SOAK_RING_TO = 0.85;
 const SOAK_RING_LIFE = 0.32;
 const SOAK_RING_COLOUR = 0x9cc8ff;
+/** A Ward's ring (an invulnerable Fighter's absorbed blow): gold, and as much wider and longer. */
+const WARD_RING_COLOUR = 0xffc23a;
+const WARD_RING_SCALE = 1.7;
 
 /** A Fuma bouncing off a Wall or the floor sparks this strongly; lodging in one, at full strength. */
 export const FUMA_BOUNCE_SPARK = 0.75;
@@ -90,6 +94,12 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     if (caught) bursts.push({ kind: 'Grind', point: bindPoint({ ...f, action: f.action }, caught, tuning), strength: 1 });
   }
   for (const e of duel.events) {
+    if ('absorbed' in e && e.absorbed) {
+      // An invulnerable Fighter: no blood, no thump, but gold sparks where the blow met its shell and a gold ring round it.
+      const f = duel.fighters[e.type === 'ChainKnockdown' ? e.fighter : e.defender];
+      bursts.push({ kind: 'Ward', point: e.point, strength: 1, ring: f ? { x: f.position.x, y: e.point.y, z: f.position.z } : e.point });
+      continue;
+    }
     if (e.type === 'DaggerBounced' || e.type === 'DaggerStuck') {
       // A Fuma's steel showers sparks off stone; a dagger or a Spear just goes in.
       if (e.kind !== undefined && e.kind in tuning.throwables && throwableTuning(tuning, e.kind).look === 'fuma') {
@@ -312,6 +322,18 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
     flashRadius: 0.42,
     flashLife: 0.15,
   },
+  // A blow an invulnerable Fighter absorbs: a shower of gold off its shell (the ring is drawn on top, `ring`).
+  Ward: {
+    colours: [0xffffff, 0xfff0b0, 0xffd050, 0xffa818],
+    flashColour: 0xffdc80,
+    count: 34,
+    speed: 4.6,
+    size: [0.018, 0.13],
+    life: 0.5,
+    gravity: 2,
+    flashRadius: 0.42,
+    flashLife: 0.16,
+  },
   // Steel scraping on steel in a Bind: a few fine sparks a time and hardly a flash, so the blades still show.
   Grind: {
     colours: [0xffffff, 0xfff2a0, 0xffc040],
@@ -387,6 +409,8 @@ export class ImpactEffects {
   readonly bodies: BodyBlood;
   /** Each Fighter's latest blow, for its body's flash and shudder (the Renderer draws them on the body). */
   readonly strikes = new Strikes();
+  /** What draws the running effects, told of each Tick's heals as the strikes are (none: they are not drawn). */
+  effects: EffectViews | null = null;
   private lastTick = -Infinity;
   /** Each body in pieces' time since its Death as last drawn (`DrawnPose.since`), so its stumps gush for the time gone by since. */
   private readonly bled: (number | undefined)[] = [];
@@ -421,6 +445,7 @@ export class ImpactEffects {
     }
     for (const b of impactBursts(duel, this.tuning)) this.burst(b);
     this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
+    this.effects?.onTick(duel);
     for (const d of dustPuffs(tick, duel)) this.puff(d);
   }
 
@@ -431,6 +456,7 @@ export class ImpactEffects {
     this.blades.seek(tick);
     this.bodies.seek(tick);
     this.strikes.seek();
+    this.effects?.seek();
     this.lastTick = tick;
     this.bled.length = 0;
     this.sought = true;
@@ -525,7 +551,8 @@ export class ImpactEffects {
   private burst({ kind, point, strength, ring, push }: ImpactBurst): void {
     const look = LOOKS[kind];
     const at = new THREE.Vector3(point.x, point.y, point.z);
-    if (ring) this.ring(new THREE.Vector3(ring.x, ring.y, ring.z), SOAK_RING_COLOUR, SOAK_RING_LIFE, SOAK_RING_FROM, SOAK_RING_TO);
+    const by = kind === 'Ward' ? WARD_RING_SCALE : 1;
+    if (ring) this.ring(new THREE.Vector3(ring.x, ring.y, ring.z), kind === 'Ward' ? WARD_RING_COLOUR : SOAK_RING_COLOUR, SOAK_RING_LIFE * by, SOAK_RING_FROM * by, SOAK_RING_TO * by);
     const drive = push && new THREE.Vector3(push.x, 0, push.z);
     // Upright across the push, so it opens round the victim as seen from behind the kicker.
     if (drive) {

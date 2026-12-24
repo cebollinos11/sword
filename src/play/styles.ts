@@ -78,6 +78,9 @@ const CSS = `
 .hud-rage-times:empty { display: none; }
 .hud-rage-track { position: relative; height: 0.9rem; background: #0d0a14; box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #f3e6c8; }
 .hud-rage-fill { position: absolute; inset: 0 auto 0 0; width: 0%; background: linear-gradient(#ffffff59 0 25%, transparent 25% 75%, #00000059 75%) #c8362c; filter: brightness(calc(0.6 + 1.1 * var(--rage))); }
+/* The time an effect has left (docs/plans/specials.md), over the Rage there is. */
+.hud-rage-left { position: absolute; inset: 0 auto 38% 0; background: linear-gradient(#ffffff8c 0 30%, transparent 30%) var(--effect); box-shadow: 0 var(--px) 0 #000; }
+.hud-rage-left[hidden] { display: none; }
 .hud-rage-change, .hud-rage-missing { position: absolute; top: 0; bottom: 0; opacity: 0; }
 .hud-rage-missing { background: repeating-linear-gradient(135deg, #ff4a3a 0 calc(var(--px) * 3), #5a0f12 calc(var(--px) * 3) calc(var(--px) * 6)); }
 .hud-rage-notch { position: absolute; top: calc(var(--px) * -2); bottom: calc(var(--px) * -2); width: calc(var(--px) * 2); margin-left: calc(var(--px) * -1); background: #f3e6c8; box-shadow: 0 0 0 var(--px) #000; }
@@ -92,9 +95,15 @@ const CSS = `
 .hud-rage.on kbd:not(.held) { animation: none; }
 .hud-rage.on .hud-rage-notch { background: #8fe8ff; }
 .hud-rage.denied .hud-rage-special, .hud-rage.denied kbd { color: #ff6a58; }
+.hud-rage.running .hud-rage-special, .hud-rage.running kbd { color: var(--effect); }
+.hud-rage.running .hud-rage-track { box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) var(--effect), 0 0 0.8rem var(--effect); }
+.hud-rage.running .hud-rage-notch { visibility: hidden; }
+.hud-rage.running kbd:not(.held) { animation: none; }
+.hud-rage.ending .hud-rage-left { animation: hud-rage-ending 0.17s steps(2, end) infinite; }
+@keyframes hud-rage-ending { 50% { opacity: 0.35; } }
 @keyframes hud-rage-key { 50% { transform: translateY(calc(var(--px) * -2)); } }
 @keyframes hud-rage-full { to { filter: brightness(1.25); } }
-@media (prefers-reduced-motion: reduce) { .hud-rage kbd, .hud-rage-fill { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .hud-rage kbd, .hud-rage-fill, .hud-rage-left { animation: none !important; } }
 /* On a touch screen it stands over the menu buttons, and there is no key. */
 @media (pointer: coarse) { .hud-rage { bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 3rem); } .hud-rage-special kbd { display: none; } }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }

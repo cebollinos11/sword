@@ -2,9 +2,10 @@
  * The local Player's Rage bar (docs/plans/rage.md), at the bottom centre of the screen in every Format: the Special it has, with the
  * key for it, over a bar with a notch at the Special's cost. It heats up as it fills: the fill brightens, and a fire (`rageFire.ts`) climbs along
  * it, to gold once the Special is ready and white-hot when full. A gain flashes, a charge earned bursts, a spend burns off, and a press it cannot
- * pay for shakes it, blinks the missing part and says so. Render only: it reads the Match state each frame.
+ * pay for shakes it, blinks the missing part and says so. While an effect runs, the time it has left drains over it in the effect's colour, with the seconds. Render only: it reads the Match state each frame.
  */
-import { inDuel, specialOf, specialOn, type FighterState } from '../sim';
+import { effectColour } from '../render/effectColours';
+import { effectOn, inDuel, specialOf, specialOn, TICK_SECONDS, type FighterState } from '../sim';
 import { RageFire, fireHeat } from './rageFire';
 import type { TuningData } from '../tuning';
 
@@ -21,22 +22,27 @@ export interface RageGauge {
   readonly charges: number;
   /** The Special is a switch (the Primed Blade): whether it is on. Absent for one that is a move. */
   readonly on?: boolean;
+  /** The effect it has running (`effect.ts`): its name, the seconds it has left, that part of its whole time, and its colour (0xRRGGBB). Absent while none runs. */
+  readonly running?: { readonly name: string; readonly seconds: number; readonly left: number; readonly colour: number };
   /** The Special button is held. */
   readonly held: boolean;
   /** The Special button is held with too little Rage. */
   readonly denied: boolean;
 }
 
-/** Null for a Fighter without a meter, or with no Special (`specialOf`). */
-export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' | 'action' | 'special'> | undefined, tuning: RageTuningData): RageGauge | null {
+/** Null for a Fighter without a meter, or with no Special (`specialOf`). `tick`: the Duel's, for the time an effect has left. */
+export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' | 'action' | 'special'> | undefined, tuning: RageTuningData, tick = 0): RageGauge | null {
   if (!f?.rage) return null;
   const special = specialOf(f, tuning);
   if (!special) return null;
   const { name, cost, kind } = special;
   const { max } = tuning.rage;
   const ready = f.rage.points >= cost;
-  // (A Whirlwind under way was paid for.)
-  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), held: f.rage.held === true, denied: f.rage.held === true && !ready && f.action.kind !== 'Whirlwind' };
+  const effect = effectOn(f, tuning);
+  const seconds = effect ? Math.max(0, f.special!.until! - tick) * TICK_SECONDS : 0;
+  const running = effect && { name: effect.name, seconds, left: seconds / effect.seconds, colour: effectColour(effect) };
+  // (A Whirlwind under way was paid for, and a press while an effect runs does nothing.)
+  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' };
 }
 
 /** A change (a part of a full bar) from which a gain flashes, and a drop is a spend: draining moves far less in a frame. */
@@ -63,6 +69,8 @@ export class RageBar {
   private readonly change = el('hud-rage-change');
   /** The part still missing for the Special, blinking on a denied press. */
   private readonly missing = el('hud-rage-missing');
+  /** The time an effect has left. */
+  private readonly left = el('hud-rage-left');
   private readonly notch = el('hud-rage-notch');
   private readonly burst = el('hud-rage-burst');
   private readonly fire = new RageFire();
@@ -76,13 +84,13 @@ export class RageBar {
     const special = el('hud-rage-special', 'div');
     this.key.textContent = 'G';
     special.append(this.key, this.name, this.times);
-    this.track.append(this.fill, this.change, this.missing, this.notch, this.burst);
+    this.track.append(this.fill, this.change, this.missing, this.left, this.notch, this.burst);
     this.root.append(this.fire.canvas, special, this.track);
   }
 
-  /** Draws Fighter `f`'s Rage at `now` (ms); hidden without a meter or a Special, and while it is fallen. */
-  update(f: FighterState | undefined, tuning: RageTuningData, now = performance.now()): void {
-    const gauge = f && inDuel(f) ? rageGauge(f, tuning) : null;
+  /** Draws Fighter `f`'s Rage at Tick `tick` of its Duel, `now` (ms); hidden without a meter or a Special, and while it is fallen. */
+  update(f: FighterState | undefined, tuning: RageTuningData, tick: number, now = performance.now()): void {
+    const gauge = f && inDuel(f) ? rageGauge(f, tuning, tick) : null;
     const last = this.last;
     this.last = gauge;
     this.root.hidden = gauge === null;
@@ -90,7 +98,15 @@ export class RageBar {
     // Read off the state, not the Tick's events: a frame that steps several Ticks shows only the last one's.
     if (last) this.react(last, gauge, now);
     const denied = now < this.deniedUntil && !gauge.ready;
-    this.name.textContent = denied ? 'Not enough Rage' : `${gauge.special}${gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
+    const { running } = gauge;
+    this.left.hidden = !running;
+    this.root.classList.toggle('running', running !== undefined);
+    this.root.classList.toggle('ending', running !== undefined && running.seconds < 1);
+    if (running) {
+      this.left.style.width = percent(running.left);
+      this.root.style.setProperty('--effect', `#${running.colour.toString(16).padStart(6, '0')}`);
+    }
+    this.name.textContent = running ? `${running.name} ${running.seconds.toFixed(1)}` : denied ? 'Not enough Rage' : `${gauge.special}${gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
     this.times.textContent = gauge.charges > 1 ? `×${gauge.charges}` : '';
     this.fill.style.width = percent(gauge.fill);
     this.notch.style.left = percent(gauge.notch);

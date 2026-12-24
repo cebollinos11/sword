@@ -19,6 +19,7 @@
  */
 import {
   attackTimings,
+  effectOn,
   fighterPose,
   fighterTuning,
   type Action,
@@ -92,6 +93,8 @@ export interface FlailInput {
   /** The state Tick and its Attack's Spin-up charge as drawn (between last Tick's and this one's; no charge: no Spin-up). */
   readonly tick: number;
   readonly charge?: number;
+  /** Its charge was full at once (an effect's `fullSpinUp`): the ball is carried into the whirl by the Motion, twice as fast, not by the charge. */
+  readonly full?: true;
   /** Its Motion playhead this Tick, and the length of the Motion Blend it is in, when not the usual one (`MotionBlend.ticks`). */
   readonly motionTick: number;
   readonly blendTicks?: number;
@@ -264,7 +267,7 @@ function freeHang(weight: number, end: Vec3, reach: number, floor: number, body:
 
 /** The drawn chain for one Fighter (see the module comment). */
 export function flailBall(input: FlailInput): FlailChain {
-  const { blade, weapon: w, action, tick, charge, motionTick, blendTicks, timings, alpha, facing, floor, body, size } = input;
+  const { blade, weapon: w, action, tick, charge, full, motionTick, blendTicks, timings, alpha, facing, floor, body, size } = input;
   const end = shaftEnd(blade, w);
   const reach = reachOf(blade, w);
   const rigid = rigidBall(blade, w);
@@ -279,7 +282,7 @@ export function flailBall(input: FlailInput): FlailChain {
     const spun = keepOut(whirlBall(blade, w, direction, facing, whirlTurns(w, tick, charge ?? 0)), w, floor, body, size);
     const whiffChained = timings !== undefined && blendTicks === timings.windUpEnd + 1;
     const raised = ease((axis(blade).s.y - WHIRL_LOW) / (WHIRL_HIGH - WHIRL_LOW));
-    const into = ease((charge ?? motionTick) / WHIRL_BLEND) * raised;
+    const into = ease((full ? 2 * motionTick : (charge ?? motionTick)) / WHIRL_BLEND) * raised;
     // Hanging, the swinging ball is carried into the whirl as it builds; out of a swing's end it is the whirl's from the start.
     free = whiffChained ? 0 : 1 - into;
     return lerp(whiffChained ? rigid : hang(), spun, into);
@@ -359,6 +362,7 @@ export function flailChainOf(from: SimState, to: SimState, i: number, alpha: num
     action: f.action,
     tick: from.tick + (to.tick - from.tick) * alpha,
     charge,
+    ...(effectOn(f, tuning)?.fullSpinUp && { full: true as const }),
     motionTick: f.motion.tick,
     blendTicks: f.motion.blend?.ticks,
     timings,
