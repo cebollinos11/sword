@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, MAX_WIRE_GRADE, withWeapon, type TuningData } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createInitialState, createMatch, duelPlacements, hold, wait, walk, type SimState, IDLE_INTENT, MAX_TEAM_SIZE, NO_MODS, runDuel, storedMods, stepMatch, throwTimings, withThrowable, type Intent, type MatchState } from '../sim';
 import { aiDifficulty, createAiController, FLOOR_DIFFICULTY, lineupAis, lineupMatch, runControllers, scriptedController, type Controller, type Lineup } from '../controllers';
 import { resolveTroop } from '../sim/delver';
 import { isPoolAiMemory, isQuirkList, MAX_QUIRKS, parseNetMessage, PROTOCOL_VERSION } from './messages';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 
 /** A real, mid-Duel Match state, as a host would send it in a resync. */
 function matchState(): MatchState {
@@ -397,6 +398,11 @@ describe('Peer message validation: a Disarmed Fighter', () => {
       expect(send({ ...disarmed, lost: bad }), JSON.stringify(bad)).toBeNull();
     expect(send({ ...disarmed, sheathed: false })).toBeNull();
     expect(send({ ...disarmed, noWeapon: true })).toBeNull();
+  });
+
+  it('carries a Primed Blade and a held Special button through a resync, and refuses anything but true', () => {
+    expect(send({ ...f, primed: true, specialHeld: true })).toMatchObject({ state: { duel: { fighters: [{ primed: true, specialHeld: true }, {}] } } });
+    for (const key of ['primed', 'specialHeld']) for (const bad of [false, null, 1]) expect(send({ ...f, [key]: bad }), `${key} ${bad}`).toBeNull();
   });
 
   it('carries which of the chamberers pressed early, and refuses one that is no chamberer', () => {

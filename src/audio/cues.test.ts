@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, spinUpChargeTicks, weaponByName, whirlTurns, withWeapon } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, TICK_SECONDS, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
 import { arenaSurface, matchCues, soundCues, WHIRR_TICKS, type SoundCue } from './cues';
 import { CHEST } from './spatial';
 import { stockFor } from './stock';
 import { speechFor } from './voices';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 
 describe('soundCues', () => {
   it('an Attack entering Release plays the swing sound, and a Block plays the Block sound', () => {
@@ -613,5 +614,13 @@ describe('Disarm sounds (docs/plans/disarm.md)', () => {
     expect(heard).toHaveLength(1);
     expect((heard[0]! - 10) * TICK_SECONDS).toBeCloseTo(tuning.disarm.flightSeconds, 1);
     expect(soundCues([], { ...away, tick: heard[0]! }, tuning)).toMatchObject([{ sound: 'Clatter', point: at, at }]);
+  });
+});
+
+describe('the Primed Blade (docs/plans/primed-blade.md)', () => {
+  it('shimmers at the Fighter as it comes on, and is silent as it goes off', () => {
+    const s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }]);
+    expect(soundCues([{ type: 'Primed', fighter: 0, on: true }], s, tuning)).toMatchObject([{ sound: 'WhirlwindArmed', fighter: 0, at: expect.any(Object) }]);
+    expect(soundCues([{ type: 'Primed', fighter: 0, on: false }], s, tuning)).toEqual([]);
   });
 });

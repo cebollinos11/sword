@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type AiDifficulty, type AiStyle } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { createInitialState, IDLE_INTENT, step, wait, withThrowable, type Intent, type SimEvent, type SimState } from '../sim';
 import { aiDifficulty, aiStyle, createAiController, scriptedController, type Controller } from './index';
 import { skillOf } from './ai';
 
 /** The AI's Cartwheel Attacks (`cartwheelAttackRate`): in past its target's side, swinging in the flight. Its Cartwheels off a throw's path are in aiThrowables.test.ts. */
 
-const repo = loadTuningData();
+const repo = swordWhirls(loadTuningData());
 /** Nobody falls, so a long fight counts. */
 const tough = { ...repo, fighter: { ...repo.fighter, maxHp: 1e9 } };
 /** Only Cartwheel Attacks, as often as it can. */

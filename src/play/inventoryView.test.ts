@@ -423,8 +423,10 @@ describe('Grade in the inventory view', () => {
 
   it("lists a Weapon's scaled effects, then its Grade damage, apart from the Weapon's own damage effect", () => {
     expect(weaponOf(rare('Longsword')).lines[1]).toBe('+15% damage, +15% damage (+2)');
-    expect(weaponOf(legendary('Arming Sword')).lines[1]).toBe('-28% block impact taken, +30% damage (+3)');
-    expect(weaponOf(gradeOneItem('Arming Sword')).lines[1]).toBe('-15% block impact taken');
+    // Its Special's line comes before them (`weaponTrait`).
+    expect(weaponOf(legendary('Arming Sword')).lines[1]).toContain('Primed Blade');
+    expect(weaponOf(legendary('Arming Sword')).lines[2]).toBe('-28% block impact taken, +30% damage (+3)');
+    expect(weaponOf(gradeOneItem('Arming Sword')).lines[2]).toBe('-15% block impact taken');
   });
 
   it('labels a Common item with its bare name', () => {
@@ -452,7 +454,8 @@ describe('a pickup\'s info (issue #159: see an item before picking it up)', () =
   it('gives a Weapon\'s base damage, and its Grade\'s extra damage', () => {
     const weapon = tuning.weapons['Arming Sword']!;
     expect(pickupInfoLines(tuning, 'weapon', 'Quarterstaff', 1).slice(0, 2)).toEqual(['Weapon · 20 damage', 'Leg sweep: a left or right swing to the legs knocks down']);
-    const [what, words] = pickupInfoLines(tuning, 'weapon', 'Arming Sword', 2);
+    const [what, trait, words] = pickupInfoLines(tuning, 'weapon', 'Arming Sword', 2);
+    expect(trait).toContain('Primed Blade');
     expect(what).toBe(`Weapon · ${weapon.damage} damage`);
     expect(words).toContain('+15% damage (+2)');
   });
@@ -460,7 +463,9 @@ describe('a pickup\'s info (issue #159: see an item before picking it up)', () =
   it('says the same as the inventory screen\'s tooltip for the item', () => {
     const v = inventoryView(fighter(), tuning, EXPLORING)!;
     for (const s of [...v.weapons, ...v.relics, ...v.bag]) {
-      if (s.item) expect(s.item.lines.slice(0, 2)).toEqual(pickupInfoLines(tuning, s.item.kind, s.item.name, s.item.grade));
+      if (!s.item) continue;
+      const info = pickupInfoLines(tuning, s.item.kind, s.item.name, s.item.grade);
+      expect(s.item.lines.slice(0, info.length)).toEqual(info);
     }
     expect(itemInfo(tuning, 'weapon', W0, 1).words).toBe(relicWords(tuning.weapons[W0]!.loot?.effects ?? {}));
   });
