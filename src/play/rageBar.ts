@@ -4,8 +4,8 @@
  * it, to gold once the Special is ready and white-hot when full. A gain flashes, a charge earned bursts, a spend burns off, and a press it cannot
  * pay for shakes it, blinks the missing part and says so. While an effect runs, the time it has left drains over it in the effect's colour, with the seconds. Render only: it reads the Match state each frame.
  */
-import { effectColour } from '../render/effectColours';
-import { effectOn, inDuel, owedRage, specialOf, specialOn, TICK_SECONDS, type FighterState } from '../sim';
+import { effectColour, WAVE_COLOUR } from '../render/effectColours';
+import { effectOn, inDuel, isSwitch, owedRage, specialOf, specialOn, TICK_SECONDS, type FighterState } from '../sim';
 import { RageFire, fireHeat } from './rageFire';
 import type { TuningData } from '../tuning';
 
@@ -20,8 +20,10 @@ export interface RageGauge {
   readonly ready: boolean;
   /** How many times over it can pay for the Special. */
   readonly charges: number;
-  /** The Special is a switch (the Primed Blade): whether it is on. Absent for one that is a move. */
+  /** The Special is a switch (the Primed Blade, a wave): whether it is on. Absent for one that is a move. */
   readonly on?: boolean;
+  /** The colour (0xRRGGBB) such a one is on in, but for the Primed Blade's blue. */
+  readonly light?: number;
   /** The effect it has running (`effect.ts`): its name, the seconds it has left, that part of its whole time, and its colour (0xRRGGBB). Absent while none runs. */
   readonly running?: { readonly name: string; readonly seconds: number; readonly left: number; readonly colour: number };
   /** The Special button is held. */
@@ -44,7 +46,7 @@ export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' |
   const seconds = effect ? Math.max(0, f.special!.until! - tick) * TICK_SECONDS : 0;
   const running = effect && { name: effect.name, seconds, left: seconds / effect.seconds, colour: effectColour(effect) };
   // (A Whirlwind, a cast or a hold under way was paid for, and a press while an effect runs does nothing.)
-  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(free / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' && f.action.kind !== 'Cast' && f.action.kind !== 'Hold' };
+  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(free / cost), ...(isSwitch(kind) ? { on: specialOn(f, kind, tuning), ...(kind === 'wave' && { light: WAVE_COLOUR }) } : {}), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' && f.action.kind !== 'Cast' && f.action.kind !== 'Hold' };
 }
 
 /** A change (a part of a full bar) from which a gain flashes, and a drop is a spend: draining moves far less in a frame. */
@@ -52,6 +54,8 @@ const GAIN_SHOWN = 0.004;
 const SPEND_SHOWN = 0.08;
 /** How long (ms) the label says a press was denied. */
 const DENIED_MS = 900;
+
+const css = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;
 
 const el = (className: string, tag = 'span'): HTMLElement => {
   const e = document.createElement(tag);
@@ -106,7 +110,7 @@ export class RageBar {
     this.root.classList.toggle('ending', running !== undefined && running.seconds < 1);
     if (running) {
       this.left.style.width = percent(running.left);
-      this.root.style.setProperty('--effect', `#${running.colour.toString(16).padStart(6, '0')}`);
+      this.root.style.setProperty('--effect', css(running.colour));
     }
     this.name.textContent = running ? `${running.name} ${running.seconds.toFixed(1)}` : denied ? 'Not enough Rage' : `${gauge.special}${gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
     this.times.textContent = gauge.charges > 1 ? `×${gauge.charges}` : '';
@@ -117,6 +121,8 @@ export class RageBar {
     this.root.classList.toggle('full', gauge.fill >= 1);
     this.root.classList.toggle('denied', denied);
     this.root.classList.toggle('on', gauge.on === true);
+    if (gauge.light !== undefined) this.root.style.setProperty('--on', css(gauge.light));
+    else this.root.style.removeProperty('--on');
     this.key.classList.toggle('held', gauge.held);
     if (!this.still.matches) this.fire.update(now, gauge.fill, fireHeat(gauge.fill, gauge.ready));
   }

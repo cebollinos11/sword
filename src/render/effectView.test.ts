@@ -27,10 +27,10 @@ describe('how an effect looks', () => {
     const effects = NAMES.map((n) => effectShown(f(n), 30, tuning)!.effect);
     expect(new Set(effects.map(effectSteel)).size).toBe(4);
     expect(new Set(NAMES.map((n) => rageGauge({ ...f(n), rage: { points: 0, idle: 0 } }, tuning, 30)!.running!.colour)).size).toBe(4);
-    expect(new Set(NAMES.filter((n) => n !== 'Aegis').map((n) => effectTrail(f(n), tuning))).size).toBe(3);
+    expect(new Set(NAMES.filter((n) => n !== 'Aegis').map((n) => effectTrail({ fighters: [f(n)], daggers: [] }, 0, tuning))).size).toBe(3);
     const { special: _s, ...plain } = f('Flurry');
     expect(effectShown(plain, 30, tuning)).toBeNull();
-    expect(effectTrail(plain, tuning)).toBe(SWING_STYLE);
+    expect(effectTrail({ fighters: [plain], daggers: [] }, 0, tuning)).toBe(SWING_STYLE);
   });
 
   it('flares as it starts, holds steady, and flickers through its last second', () => {

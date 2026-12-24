@@ -19,8 +19,8 @@ import { Strikes } from './strike';
  * are armour's Poise soaking a Hit or breaking under one; a `Soak` also rings out around the body, centred on `ring`.
  */
 export interface ImpactBurst {
-  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. `Grind`: blades scraping in a Bind. */
-  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick' | 'Grind' | 'Ward';
+  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. `Grind`: blades scraping in a Bind. `Wave`: a wave (a Crescent Wave) cutting, Blocked or broken. */
+  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick' | 'Grind' | 'Ward' | 'Wave';
   readonly point: Vec3;
   readonly strength: number;
   /** Where a `Soak`'s or a `Ward`'s ring is centred: the struck Fighter's axis at the contact's height. */
@@ -114,6 +114,12 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
       if (e.wrenched) bursts.push({ kind: 'Chamber', point: e.point, strength: 1 });
       continue;
     }
+    if (e.type === 'WaveBroken') {
+      bursts.push({ kind: 'Wave', point: e.point, strength: e.ended ? 1 : 0.6 });
+      continue;
+    }
+    // Light where a wave cuts, over the blood, or is Blocked.
+    if ((e.type === 'DaggerHit' || e.type === 'SoldierHit' || e.type === 'DaggerBlocked') && e.kind !== undefined && projectileTuning(tuning, e.kind).arc) bursts.push({ kind: 'Wave', point: e.point, strength: 0.85 });
     if (e.type === 'DaggerHit' || e.type === 'SoldierHit') {
       bursts.push({ kind: 'Hit', point: e.point, strength: Math.min(1, Math.max(0.3, e.damage / DAGGER_FULL_DAMAGE)) });
       continue;
@@ -340,6 +346,18 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
     gravity: 2,
     flashRadius: 0.42,
     flashLife: 0.16,
+  },
+  // Light bursting off a wave: long rose and white streaks that hardly fall, under a wide flash.
+  Wave: {
+    colours: [0xffffff, 0xffd8f2, 0xff8fdc, 0xff4fc8],
+    flashColour: 0xffb8ea,
+    count: 40,
+    speed: 6.5,
+    size: [0.016, 0.17],
+    life: 0.5,
+    gravity: 1.5,
+    flashRadius: 0.55,
+    flashLife: 0.18,
   },
   // Steel scraping on steel in a Bind: a few fine sparks a time and hardly a flash, so the blades still show.
   Grind: {

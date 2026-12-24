@@ -8,8 +8,8 @@
  */
 import type { UiCue } from './ui';
 import { clamp } from '../math';
-import { CHASE, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
-import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type TroopTuning, type TuningData } from '../tuning';
+import { CHASE, lostWeaponAt, switchedOn, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
+import { projectileTuning, spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type EffectFlags, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
 /**
@@ -101,6 +101,17 @@ export interface EffectCue extends Placed {
 export interface AbsorbCue extends Placed {
   readonly sound: 'Absorb';
   readonly defender: number;
+}
+
+/**
+ * A wave (a Special of kind `wave`): switched on in a Weapon (`lit`), humming there while it is on (`hum`, every `HUM_TICKS`), let go by a swing (`sent`),
+ * singing as it flies (`fly`, every `WAVE_SONG_TICKS`), cutting someone (`cut`), and breaking on a Wall or a shield (`broken`).
+ */
+export interface WaveCue extends Placed {
+  readonly sound: 'Wave';
+  readonly of: 'lit' | 'hum' | 'sent' | 'fly' | 'cut' | 'broken';
+  /** A side of it shorn off, the rest flying on: smaller. */
+  readonly small?: true;
 }
 
 /** A Hit healed its Fighter (an effect's `lifeSteal`): a wet pull inwards and a heartbeat. */
@@ -501,6 +512,7 @@ export type SoundCue =
   | WhirlCue
   | CastCue
   | QuakeCue
+  | WaveCue
   | GrabCue
   | HeaveCue
   | WhirlwindChargeCue
@@ -625,6 +637,8 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
     const look = kind !== undefined && tuning && kind in tuning.throwables ? throwableTuning(tuning, kind).look : 'dagger';
     return look === 'dagger' ? {} : { look };
   };
+  /** Whether what flew is a wave. */
+  const waves = (kind: string | undefined): boolean => kind !== undefined && tuning !== undefined && projectileTuning(tuning, kind).arc !== undefined;
   /** Where a Fighter's sounds come from: its chest. */
   const body = (i: number): Vec3 | undefined => {
     const f = fighter(i);
@@ -757,7 +771,8 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
           break;
         }
         const { look } = looked(e.kind);
-        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : 'Dagger', at: e.point });
+        cues.push({ sound: 'Hit', defender: e.defender, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : waves(e.kind) ? 'Edge' : 'Dagger', at: e.point });
+        if (waves(e.kind)) cues.push({ sound: 'Wave', of: 'cut', at: e.point });
         // A Spear knocks its victim down: a new Knockdown thuds (not one already lying, nor the dead, whose fall is their Death).
         const victim = fighter(e.defender);
         const fresh = !victim || (!victim.death && victim.action.kind === 'Knockdown' && victim.action.phase === 'Falling' && victim.action.ticks === 0);
@@ -767,10 +782,21 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'SoldierHit': {
         // A Soldier in the Crowd has no Fighter to voice its pain.
         const { look } = looked(e.kind);
-        cues.push({ sound: 'Hit', defender: -1, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : 'Dagger', at: e.point });
+        cues.push({ sound: 'Hit', defender: -1, zone: e.zone, strength: hitStrength(e.damage), by: look === 'spear' ? 'Spear' : look === 'fuma' ? 'Fuma' : waves(e.kind) ? 'Edge' : 'Dagger', at: e.point });
+        if (waves(e.kind)) cues.push({ sound: 'Wave', of: 'cut', at: e.point });
         break;
       }
+      case 'WaveSent':
+        cues.push({ sound: 'Wave', of: 'sent', at: body(e.fighter) });
+        break;
+      case 'WaveBroken':
+        cues.push({ sound: 'Wave', of: 'broken', ...(!e.ended && { small: true as const }), at: e.point });
+        break;
       case 'DaggerBlocked':
+        if (waves(e.kind)) {
+          cues.push({ sound: 'Clink', defender: e.defender, ...shielded(e.defender), at: e.point }, { sound: 'Wave', of: 'broken', at: e.point });
+          break;
+        }
         cues.push({ sound: 'Clink', defender: e.defender, ...looked(e.kind), ...shielded(e.defender), at: e.point }, { sound: 'Ricochet', defender: e.defender, at: e.point });
         break;
       case 'DaggerStuck':
@@ -826,7 +852,8 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         break;
       case 'Primed':
         // Switched on, the same shimmer of steel as an armed Whirlwind; off, nothing.
-        if (e.on) cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
+        if (e.on && e.wave) cues.push({ sound: 'Wave', of: 'lit', at: body(e.fighter) });
+        else if (e.on) cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
         break;
       case 'WhirlwindArmed':
         cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
@@ -853,6 +880,11 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   }
   // (A state made up for the ears alone may carry no flights.)
   if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
+  // A wave's hum in the Weapon and its song in the air, from the state alone as the whirr is.
+  if (now && tuning) {
+    for (const d of now.daggers ?? []) if (d.wave && d.ticks % WAVE_SONG_TICKS === 1) cues.push({ sound: 'Wave', of: 'fly', at: d.position });
+    if (now.tick % HUM_TICKS === 0) now.fighters.forEach((f, i) => f.special && !f.sheathed && !f.death && switchedOn(f, tuning)?.kind === 'wave' && cues.push({ sound: 'Wave', of: 'hum', at: body(i) }));
+  }
   // A Lost Weapon comes down: read from the state alone, `disarm.flightSeconds` after it was struck away, so a Rollback, a scrub or a replay hears the same.
   if (now && tuning) for (const f of now.fighters) {
     if (f.lost && lostWeaponAt(f.lost, now.tick, tuning).landed && !lostWeaponAt(f.lost, now.tick - 1, tuning).landed) {
@@ -879,6 +911,10 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   }
   return cues;
 }
+
+/** A Weapon with a wave on hums every this many Ticks, each hum running into the next; a wave in flight sings every this many. */
+export const HUM_TICKS = 24;
+export const WAVE_SONG_TICKS = 8;
 
 /** A Fuma in flight whirrs once every this many Ticks of its flight (its first on the Tick after it leaves the hand). */
 export const WHIRR_TICKS = 6;

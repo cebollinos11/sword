@@ -365,6 +365,23 @@ function holdDuel(tuning: TuningData): SandboxRun {
   return precompute(duelSandbox(tuning), start, [scriptedController(a), scriptedController([...wait(20), ...block('Overhead', 60), ...wait(1)]), scriptedController(wait(1))], trackLength(a));
 }
 
+/**
+ * A wave (docs/plans/specials.md, Stage 6): yellow, its Weapon's Special a wave (the Longsword, or any Weapon given one in "Tuning Data", Weapons), switches it on and sends
+ * it with a Left at three blues in a line, then another, crouched, with a Right. The middle blue Ducks the high one and Jumps the low one.
+ */
+function waveDuel(tuning: TuningData): SandboxRun {
+  const placements: Placement[] = [{ position: { x: 0, z: 0 }, facing: 0 }, ...([[0.5, 3], [-0.4, 4.6], [0.2, 6.4]] as const).map(([x, z]) => ({ position: { x, z }, facing: Math.PI }))];
+  const [yellow, blue] = pickedWeapons();
+  const sizes = pickedSizes();
+  const initial = createInitialState(tuning, 1, placements, [yellow!, blue!, blue!, blue!], [0, 1, 1, 1], undefined, [sizes[0], sizes[1], sizes[1], sizes[1]]);
+  const { windUpEnd } = attackTimings(tuning, yellow!, 'Left');
+  const G = hold(2, { special: true });
+  const a: Track = [...wait(20), ...G, ...wait(78), ...attack('Left'), ...wait(119), ...G, ...wait(58), ...hold(20, { crouch: true }), ...hold(1, { crouch: true, attack: true, direction: 'Right' }), ...hold(40, { crouch: true }), ...wait(140)];
+  const [high, low] = [100 + windUpEnd, 300 + windUpEnd];
+  const dodges: Track = [...wait(high), ...hold(50, { crouch: true }), ...wait(low + 7 - high - 50), ...hold(1, { jump: true }), ...wait(1)];
+  return precompute(duelSandbox(tuning), initial, [a, wait(1), dodges, wait(1)].map((t) => scriptedController(t)), trackLength(a));
+}
+
 /** The Bind an early Chamber begins: yellow swings blue's Left back at it on the first Tick of its Release. */
 function chamberBindDuel(tuning: TuningData): SandboxRun {
   const press = 20 + attackTimings(tuning, weaponPicks.blue, 'Left').windUpEnd + 1;
@@ -483,6 +500,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Effect: effectDuel,
   Cast: castDuel,
   Hold: holdDuel,
+  Wave: waveDuel,
   'Bind (early Chamber)': chamberBindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,

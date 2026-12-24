@@ -14,8 +14,9 @@ import * as THREE from 'three';
 import { effectOn, secondsToTicks, swingingBlade, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, EffectSpecial, TuningData } from '../tuning';
 import { CastViews } from './castView';
+import { carriesWave, sendingWave, WaveViews } from './waveView';
 import type { DrawnPose } from './fighterView';
-import { DRAIN_COLOUR, FIRE_COLOUR, QUICK_COLOUR, WARD_COLOUR } from './effectColours';
+import { DRAIN_COLOUR, FIRE_COLOUR, QUICK_COLOUR, WARD_COLOUR, WAVE_COLOUR } from './effectColours';
 import { LIGHT_OVER, Motes, scatter, type Mote } from './motes';
 import { SWING_STYLE, type RibbonStyle } from './swingTrail';
 
@@ -46,8 +47,12 @@ const FIRE_TRAIL = trail(FIRE_COLOUR, 0.26, 0.08, 1.6);
 const QUICK_TRAIL = trail(QUICK_COLOUR, 0.3, 0.35, 1.3);
 const DRAIN_TRAIL = trail(DRAIN_COLOUR, 0.22, 0.3, 1.3);
 
-/** The ribbon Fighter `f`'s swings leave: its effect's, or any swing's. */
-export function effectTrail(f: FighterState | undefined, tuning: TuningData): RibbonStyle {
+const WAVE_TRAIL = trail(WAVE_COLOUR, 0.3, 0.3, 1.5);
+
+/** The ribbon the swings of Fighter `i` leave: its effect's, a wave's that it has on or is sending, or any swing's. */
+export function effectTrail(state: Pick<SimState, 'fighters' | 'daggers'>, i: number, tuning: TuningData): RibbonStyle {
+  const f = state.fighters[i];
+  if (f && (carriesWave(f, tuning) || sendingWave(state, i))) return WAVE_TRAIL;
   const effect = f && effectOn(f, tuning);
   if (!effect) return SWING_STYLE;
   return effect.unblockable ? FIRE_TRAIL : effect.swingSpeed !== undefined ? QUICK_TRAIL : effect.lifeSteal !== undefined ? DRAIN_TRAIL : SWING_STYLE;
@@ -187,6 +192,8 @@ export class EffectViews {
   private readonly shells: Shell[] = [];
   /** The casts, which share the motes. */
   private readonly casts = new CastViews(this.root);
+  /** The waves too. */
+  private readonly waves = new WaveViews(this.root);
   /** The heals still on their way: the Tick they fell on, who drew how much, and where. */
   private heals: { readonly tick: number; readonly by: number; readonly amount: number; readonly point: Vec3 }[] = [];
 
@@ -200,12 +207,14 @@ export class EffectViews {
   onTick(duel: Pick<SimState, 'tick' | 'events'>): void {
     this.heals = this.heals.filter((h) => h.tick > duel.tick - DRAIN_TICKS && h.tick < duel.tick);
     this.casts.onTick(duel);
+    this.waves.onTick(duel);
     for (const e of duel.events) if (e.type === 'LifeSteal') this.heals.push({ tick: duel.tick, by: e.fighter, amount: e.amount, point: e.point });
   }
 
   seek(): void {
     this.heals = [];
     this.casts.seek();
+    this.waves.seek();
   }
 
   /** One pose per Fighter; one not drawn (undefined) shows nothing. `inside`: the Fighter seen from its own eyes, whose shell and wind would fill the view. `arena`: the ground a shock runs over. */
@@ -249,12 +258,14 @@ export class EffectViews {
       if (to && age >= 0 && age < DRAIN_TICKS) this.motes.add(drained(h.point, to, h.amount, age));
     }
     this.motes.add(this.casts.update(prev, curr, alpha, poses, tuning, arena));
+    this.motes.add(this.waves.update(prev, curr, alpha, poses, tuning, arena));
     this.motes.flush();
   }
 
   dispose(): void {
     this.motes.dispose();
     this.casts.dispose();
+    this.waves.dispose();
     for (const s of this.shells) {
       if (!s) continue;
       for (const m of [s.body, s.glow]) {
