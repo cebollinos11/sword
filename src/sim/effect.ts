@@ -21,7 +21,7 @@ import type { Intent } from './intent';
 import { inDuel } from './duel';
 import { switchPrimed } from './primed';
 import { hasRageFor } from './rage';
-import { effectOn, specialOf, specialOn, weaponSpecial, withoutSpecial } from './special';
+import { effectOn, isSwitch, specialOf, switchedOn, weaponSpecial, withoutSpecial } from './special';
 import type { FighterState } from './state';
 
 /** Whether `f`'s running effect still has its Fighter and its Weapon, and Ticks left after Tick `tick`. */
@@ -45,7 +45,8 @@ function startEffect(f: FighterState, i: number, tick: number, tuning: TuningDat
   const special = specialOf(f, tuning);
   if (special?.kind !== 'effect' || f.action.kind === 'Bind' || f.action.kind === 'Hold' || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || !hasRageFor(f, tuning)) return f;
   const { name, seconds, cost, invulnerable } = special;
-  if (specialOn(f, 'primed', tuning)) emit({ type: 'Primed', fighter: i, on: false });
+  const was = switchedOn(f, tuning);
+  if (was) emit({ type: 'Primed', fighter: i, on: false, ...(was.kind === 'wave' && { wave: true as const }) });
   emit({ type: 'Effect', fighter: i, name, on: true });
   const { slow, ...rest } = f;
   return {
@@ -58,7 +59,7 @@ function startEffect(f: FighterState, i: number, tick: number, tuning: TuningDat
 
 /**
  * Every Fighter's switched Special (`FighterState.special`) at the end of fighting Tick `tick`, after its Rage: the effects that are over end, then each
- * press of the Special button (`specialHeld` keeps a held one from repeating) switches a Primed Blade or starts an effect, on the Rage that is left. It counts
+ * press of the Special button (`specialHeld` keeps a held one from repeating) turns a switch (a Primed Blade, a wave) on or off or starts an effect, on the Rage that is left. It counts
  * from the next Tick on. The other kinds are Actions, started from the Intent by `updateAction`.
  */
 export function stepSwitches(fighters: readonly FighterState[], intents: readonly Intent[], tick: number, tuning: TuningData, emit: Emit): readonly FighterState[] {
@@ -68,10 +69,10 @@ export function stepSwitches(fighters: readonly FighterState[], intents: readonl
     // While bare hands have no Special of their own, the Weapon's needs the Weapon, in hand or in its slot.
     const has = special !== null && !(weaponless(f) && special === weaponSpecial(f, tuning));
     // A cast or a hold starts from the Intent, but a held button must not start the next: it counts as held from its start on (before, it still waits to start).
-    const once = special?.kind === 'primed' || special?.kind === 'effect' || ((special?.kind === 'cast' || special?.kind === 'hold') && (f.specialHeld === true || f.action.kind === 'Cast' || f.action.kind === 'Hold'));
+    const once = (special !== null && isSwitch(special.kind)) || special?.kind === 'effect' || ((special?.kind === 'cast' || special?.kind === 'hold') && (f.specialHeld === true || f.action.kind === 'Cast' || f.action.kind === 'Hold'));
     const held = has && once && intents[i]?.special === true;
     const pressed = held && !f.specialHeld && !effectOn(f, tuning);
-    const switched = switchPrimed(f, i, pressed && special.kind === 'primed', tuning, emit);
+    const switched = switchPrimed(f, i, pressed && isSwitch(special.kind), tuning, emit);
     const next = pressed && special.kind === 'effect' ? startEffect(switched, i, tick, tuning, emit) : switched;
     if (held === (f.specialHeld === true)) return next;
     const { specialHeld: _held, ...rest } = next;

@@ -285,7 +285,7 @@ describe('the Primed Blade (docs/plans/primed-blade.md)', () => {
   };
   it.each(['Skilled', 'Expert'])('%s switches it on in time, with a Weapon that has it only', (tier) => {
     expect(primes(tier, 'Arming Sword')).toBeGreaterThan(0);
-    expect(primes(tier, 'Longsword')).toBe(-1);
+    expect(primes(tier, 'Halberd')).toBe(-1);
   });
   it.each(['Easy', 'Normal', 'Hard', 'Beginner'])('%s never does', (tier) => {
     expect(primes(tier, 'Arming Sword')).toBe(-1);

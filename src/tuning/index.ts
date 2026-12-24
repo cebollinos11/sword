@@ -45,7 +45,7 @@ import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
 import { holdMotions, parseSpecials, specialMotions, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
-export { holdMotions, specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
+export { holdMotions, specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
@@ -53,7 +53,7 @@ import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
 import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_DAGGERS, type ProjectileTuning, type ThrowableTuning } from './throwables';
-export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
+export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ArcTuning, type ProjectileLook, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
@@ -1142,6 +1142,7 @@ export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | '
       plays(thrown, ['releaseEnd']);
       for (const name of [lift, heldLift, heldThrow, ...(heldCarry === undefined ? [] : [heldCarry])]) plays(name);
     }
+    if (special.kind === 'wave' && !tuning.projectiles[special.projectile]?.arc) throw new TuningDataError(`${at}.projectile: no projectile "${special.projectile}" with an arc in data/projectiles.json`);
     if (special.kind !== 'cast') continue;
     plays(special.motion, ['windUpEnd', 'releaseEnd']);
     if (special.shots && !tuning.projectiles[special.shots.projectile]) throw new TuningDataError(`${at}.shots.projectile: no projectile "${special.shots.projectile}" in data/projectiles.json`);

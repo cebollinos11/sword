@@ -4,13 +4,15 @@
  * the next one or after its kind's `maxTicks`. Pure functions of
  * their inputs, so both peers (and a Rollback re-simulation) see the same dagger.
  */
-import { groundBelow, surfaceHeight, surfacesAt, wallHit } from './ground';
+import { wallHit } from './ground';
+import { groundCrossing } from './groundCrossing';
 import { projectileTuning, sizedTuning, throwableTuning, type ArenaGeometry, type CastShots, type ProjectileTuning, type TuningData } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { fighterPose } from './pose';
 import { canBeStruck } from './duel';
 import type { DaggerState, FighterState } from './state';
+import { flyWave } from './wave';
 import { add, dot, length, normalize, scale, sub, type Vec3 } from './vec';
 
 /** A dagger's path samples are at most this far apart (m), so a thin Wall or a Walk Surface edge is never stepped over. */
@@ -26,7 +28,15 @@ export interface DaggerSweep {
   readonly ended: boolean;
   /** The dagger as it was when this Tick began. */
   readonly dagger: DaggerState;
+  /** A wave's (`wave.ts`): the way of each of its lines, all alongside `from`→`to`. Absent for what flies as a point. */
+  readonly lines?: readonly SweptLine[];
 }
+
+/** The way one line of a sweep covered. */
+export type SweptLine = Pick<DaggerSweep, 'from' | 'to'>;
+
+/** Every way `sweep` cuts along: a point's one, or each of a wave's. */
+export const sweptLines = (sweep: DaggerSweep): readonly SweptLine[] => sweep.lines ?? [sweep];
 
 /** The Tuning Data of a thrown one's kind: a Throwable's, or a `projectiles` one's. */
 export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): ProjectileTuning => projectileTuning(tuning, d.kind);
@@ -162,37 +172,6 @@ export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ProjectileTun
   return aimVelocity(facing, elevation, v);
 }
 
-/**
- * Where the segment a→b first meets a Walk Surface (the point), and the way back out of it (a unit normal, toward `a`), or null. It meets
- * one by passing down through its plane inside its outline (out: up from the plane), or by running into raised ground sideways that a body
- * could not walk onto (higher than `fall.stepUp`, lower than `fighter.height`, as `blockedAt` counts it; out: back the way it came, level);
- * taller ground has its own Walls.
- */
-function groundCrossing(a: Vec3, b: Vec3, arena: ArenaGeometry, tuning: TuningData): { point: Vec3; normal: Vec3 } | null {
-  for (const i of surfacesAt(arena, b.x, b.z)) {
-    const h = surfaceHeight(arena, i, b.x, b.z);
-    if (b.y >= h) continue;
-    const ha = surfaceHeight(arena, i, a.x, a.z);
-    if (a.y >= ha) {
-      // Passed down through the plane: the point on it, and the plane's upward normal (from its slope along the step).
-      const da = a.y - ha;
-      const t = da / (da + (h - b.y));
-      const x = a.x + (b.x - a.x) * t;
-      const z = a.z + (b.z - a.z) * t;
-      const e = 0.05;
-      const sx = (surfaceHeight(arena, i, x + e, z) - surfaceHeight(arena, i, x - e, z)) / (2 * e);
-      const sz = (surfaceHeight(arena, i, x, z + e) - surfaceHeight(arena, i, x, z - e)) / (2 * e);
-      return { point: { x, y: surfaceHeight(arena, i, x, z), z }, normal: normalize({ x: -sx, y: 1, z: -sz }) };
-    }
-    const under = groundBelow(arena, a.x, a.z, a.y);
-    if (under && h > under.y + tuning.fall.stepUp && h < under.y + tuning.fighter.height) {
-      const back = { x: a.x - b.x, y: 0, z: a.z - b.z };
-      return { point: a, normal: length(back) > 0 ? normalize(back) : { x: 0, y: 1, z: 0 } };
-    }
-  }
-  return null;
-}
-
 /** Where the segment a→b first meets a Wall (the point), and the Wall's level normal on `a`'s side, or null. */
 function wallCrossingNormal(a: Vec3, b: Vec3, arena: ArenaGeometry): { point: Vec3; normal: Vec3 } | null {
   const hit = wallHit(a, b, arena);
@@ -245,9 +224,10 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
 /**
  * Fly the dagger one Tick: Homing, gravity, then a move, swept in short samples; the result is the sweep, and `ended` with it if it stuck or
  * ran out. One with a bounce left (its kind's `bounces`) does not stick: it stops this Tick's move where it met the Wall or Walk Surface,
- * mirrored off it at the same speed, and flies on from there next Tick.
+ * mirrored off it at the same speed, and flies on from there next Tick. A wave flies its own way (`flyWave`).
  */
 function fly(d: DaggerState, fighters: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData, emit: Emit): { next: DaggerState; sweep: DaggerSweep } {
+  if (d.wave) return flyWave(d, arena, tuning, emit);
   const homed = home(d, d.velocity, fighters, tuning);
   const velocity = { x: homed.x, y: homed.y - kindOf(d, tuning).gravity * TICK_SECONDS, z: homed.z };
   const target = add(d.position, scale(velocity, TICK_SECONDS));

@@ -4,7 +4,7 @@
  * Block and step ask it), whom that leaves worth fighting, and how long one is committed for (`committedFor`). What it does as a cast or a hold comes at it
  * is `specialAnswer.ts`'s.
  */
-import { type Action, castOf, castTimings, type FighterState, holdOf, holdTimings } from '../../sim';
+import { type Action, castOf, castTimings, type FighterState, holdOf, holdTimings, type SimState } from '../../sim';
 import type { Enemy, Observation, Sighting } from './types';
 import { type AiContext, chance, inSight } from './context';
 import { type Answer, answerFor } from './specialTable';
@@ -18,18 +18,24 @@ export const reaching = (a: Action): a is Extract<Action, { role: 'Holder' }> =>
 /** The Special `o` is seen in the middle of or to have switched on, by name, or null. */
 const usedBy = (o: Sighting): string | null => (o.action.kind === 'Cast' || (o.action.kind === 'Hold' && o.action.role === 'Holder') ? o.action.name : (o.special?.name ?? null));
 
+/** The Special that sent the wave Fighter `i` has in the air, by name, or null: it is still in use until that is gone. */
+function waveOf(ctx: AiContext, state: SimState, i: number): string | null {
+  const wave = state.daggers.find((d) => d.owner === i && d.wave);
+  return wave ? (Object.values(ctx.tuning.specials.specials).find((s) => s.kind === 'wave' && s.projectile === wave.kind)?.name ?? null) : null;
+}
+
 /**
  * Which of the enemies' Specials it reads (`specialRead` × `defendRate`, rolled once for each use as it first sees it: `SpecialRead`, kept until it is seen
  * to be over), and for one switched on, how that is answered this Tick (`ctx.answers`). An enemy it does not see (`inSight`) it reads nothing of. Draws
  * nothing, and keeps nothing, with none in use or without `specialRead`.
  */
-export function readSpecials(ctx: AiContext, self: FighterState, seen: Observation, enemies: readonly Enemy[]): void {
+export function readSpecials(ctx: AiContext, state: SimState, self: FighterState, seen: Observation, enemies: readonly Enemy[]): void {
   ctx.answers = null;
   if (ctx.skill.specialRead <= 0) return;
   if (ctx.memory.specialReads.length > 0) {
     ctx.memory.specialReads = ctx.memory.specialReads.filter((r) => {
       const o = seen.fighters[r.fighter];
-      return o !== undefined && !o.fallen && usedBy(o) === r.name;
+      return o !== undefined && !o.fallen && (usedBy(o) === r.name || waveOf(ctx, state, r.fighter) === r.name);
     });
   }
   for (const { o, i } of enemies) {

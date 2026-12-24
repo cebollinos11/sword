@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type EffectFlags } from '../../tuning';
-import { answerFor, effectWorth, GOOD_THROW, holdWorth, type Look, shockWorth, shotsWorth, throwScore, USE_RATE } from './specialTable';
+import { answerFor, effectWorth, GOOD_THROW, holdWorth, type Look, shockWorth, shotsWorth, throwScore, USE_RATE, type WaveLook, WAVE_TO, waveWorth } from './specialTable';
 
 const { specials } = loadTuningData().specials;
 /** Facing one standing enemy a step out of reach, unhurt. */
@@ -52,6 +52,21 @@ describe('when a Special is worth using, by its kind and its flags', () => {
     expect(worth({ lifeSteal: 0.5, unblockable: true }, { gap: 0, hp: 0.4 })).toBe(1);
   });
 
+  it('a wave: at several in a line, one that flees or is busy; at a lone one free to dodge it, now and then, and never from too far off', () => {
+    const look = { gap: 2, dist: 4, line: 1, flees: false, busy: false, on: true };
+    const w = (more: Partial<WaveLook> = {}) => waveWorth({ ...look, ...more });
+    expect(w()).toBeGreaterThan(0);
+    expect(w()).toBeLessThan(0.5);
+    for (const more of [{ line: 2 }, { flees: true }, { busy: true }]) expect(w(more)).toBe(1);
+    expect(w({ dist: WAVE_TO - 0.5 })).toBe(0);
+    expect(w({ dist: WAVE_TO - 0.5, flees: true })).toBe(1);
+    expect(w({ dist: WAVE_TO + 0.1, flees: true, line: 3 })).toBe(0);
+    expect(w({ line: 0 })).toBe(0);
+    // In reach it fights on, which sends it anyway; but has it on.
+    expect(w({ gap: -0.2, dist: 1.4 })).toBe(0);
+    expect(w({ gap: -0.2, dist: 1.4, on: false })).toBeGreaterThan(0);
+  });
+
   it('a shock: at several, or at one that is busy; at one free to Jump it, now and then', () => {
     expect(shockWorth(0, false)).toBe(0);
     expect(shockWorth(2, false)).toBe(1);
@@ -93,9 +108,10 @@ describe('how a running Special is answered', () => {
     expect(effect({ lifeSteal: 0.5, unblockable: true })).toEqual({ back: true, noTrade: true, noBlock: true });
   });
 
-  it('a Primed Blade it Feints at; a cast, a hold and a Whirlwind are answered as they come', () => {
+  it('a Primed Blade it Feints at, a wave it Ducks and Chambers rather than Block; a cast, a hold and a Whirlwind are answered as they come', () => {
     for (const special of Object.values(specials)) {
       if (special.kind === 'primed') expect(answerFor(special)).toEqual({ feint: true });
+      else if (special.kind === 'wave') expect(answerFor(special)).toEqual({ through: true });
       else if (special.kind === 'effect') expect(answerFor(special)?.back, special.name).toBe(true);
       else expect(answerFor(special), special.name).toBeNull();
     }

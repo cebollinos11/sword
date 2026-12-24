@@ -212,6 +212,7 @@ import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from '.
 import { answerWhirlwind, ownWhirlwind } from './ai/whirlwind';
 import { beginSpecial, flurry, keepRest, ownCast, ownEffect, shrugsOff, switchOn } from './ai/special';
 import { answerSpecial, shoves } from './ai/specialAnswer';
+import { dodgeWave } from './ai/wave';
 import { answerTo, committedFor, keepsBack, readSpecials, worthFighting } from './ai/specialSeen';
 import { ownHold } from './ai/hold';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
@@ -333,7 +334,7 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
   const role = state.crowd ? self.soldier?.role : undefined;
   const { enemies, allies, mates } = lookAround(ctx, state, seen, fighter, role);
   keepRest(ctx, state.tick, self);
-  readSpecials(ctx, self, seen, enemies);
+  readSpecials(ctx, state, self, seen, enemies);
   // A hold of its own is committed: whom it holds is no enemy to it while it does, so before anything else.
   const holding = ownHold(ctx, state, self, enemies, mates);
   if (holding) {
@@ -460,6 +461,10 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
 /** An enemy Attack, a thrown dagger, an enemy Whirlwind or a Kick coming at it: how it meets it, or null when none (or it lets it be). */
 function defence(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, enemies, focused, team, aimAt, threatReach } = m;
+  // A wave it reads, coming or about to (`ai/wave.ts`): out of its way, before the swing it came off or anyone's blade further off.
+  const wave = dodgeWave(ctx, state, self, enemies, aimAt);
+  if (wave) return wave;
+
   // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be. Nor one at its ally (`swingsAt`):
   // it keeps its own turn, unless the blade could sweep through it too.
   const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o) && swingsAt(ctx, self, o, flat));

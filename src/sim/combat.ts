@@ -26,7 +26,7 @@ import type { Emit } from './events';
 import { hitZoneCapsules, type HitCapsule } from './hitZones';
 import { IDLE_INTENT, mirrorDirection, type Direction, type Intent } from './intent';
 import { bareMods } from './inventory';
-import { daggerCapacity, fighterTuning, kickPushOf, knockdownTakenOf, modsOf, type StoredMods } from './mods';
+import { daggerCapacity, fighterTuning, kickPushOf, knockdownTakenOf, modsOf, type Mods, type StoredMods } from './mods';
 import { armoured, spendPoise } from './poise';
 import { createRng, nextFloat } from './rng';
 import { followMotion, playbackTargets, upperBody } from './motion';
@@ -36,7 +36,7 @@ import { effectOn } from './special';
 import type { Airborne, AttackAction, FighterState, Hand, Slow, StaggerCause, WhirlwindAction } from './state';
 import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
-import { kindOf, type DaggerSweep } from './dagger';
+import { kindOf, sweptLines, type DaggerSweep } from './dagger';
 import { add, cross, lerp, length, normalize, scale, sub, type Vec3 } from './vec';
 import { absorbs, wound } from './wound';
 
@@ -159,12 +159,10 @@ export function speedFactor(tuning: TuningData, ratio: number): number {
   return bound ? Math.min(bound.max, Math.max(bound.min, ratio)) : ratio;
 }
 
-/** The Hit Zone capsules a blade or dagger meets on `f`: a Fighter in Knockdown lies flat, so its zones are `fighter.lyingHitFactor` times as thick. */
-function bodyCapsules(f: FighterState, tuning: TuningData): readonly HitCapsule[] {
-  return bodyOf(f, tuning).zones;
-}
-
-/** A Fighter's Hit Zone capsules with the box around their axes (every joint of its Skeleton) and the thickest one's radius, for `apart`. */
+/**
+ * The Hit Zone capsules a blade or anything thrown meets on a Fighter (one in Knockdown lies flat, so its zones are `fighter.lyingHitFactor` times as thick), with
+ * the box around their axes (every joint of its Skeleton) and the thickest one's radius, for `apart`.
+ */
 interface BodyZones {
   readonly tuning: TuningData;
   readonly zones: readonly HitCapsule[];
@@ -337,27 +335,32 @@ export interface DaggerContact {
  * Where each Throwable's path reaches a living Fighter this Tick, by its kind (docs/plans/throwables.md). One that does not pierce stops at
  * the first it reaches: the earliest point along the segment, so it never passes through one Fighter into another. One that pierces (the
  * Fuma) reaches every Fighter along its path it has not cut before, each at its earliest point, in order along the path. Each passes through
- * its thrower, and through the thrower's teammates unless its kind has `friendlyFire`; each ignores Weapons. Hit Zones are padded by its kind's `radius`.
+ * its thrower (a wave by any of its lines: `sweptLines`), and through the thrower's teammates unless its kind has `friendlyFire`; each ignores Weapons. Hit Zones are padded by its kind's `radius`.
  */
 export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: readonly FighterState[], tuning: TuningData): DaggerContact[] {
   if (sweeps.length === 0) return [];
-  const zones = fighters.map((f) => (!canBeStruck(f) || f.hp <= 0 ? null : bodyCapsules(f, tuning)));
+  const zones = fighters.map((f) => (!canBeStruck(f) || f.hp <= 0 ? null : bodyOf(f, tuning)));
   const out: DaggerContact[] = [];
   sweeps.forEach((sweep, k) => {
     const d = sweep.dagger;
     const kind = kindOf(d, tuning);
     const found: { s: number; contact: DaggerContact }[] = [];
+    const lines = sweptLines(sweep);
     fighters.forEach((f, j) => {
-      const capsules = zones[j];
-      if (!capsules || j === d.owner || (f.team === d.team && !kind.friendlyFire) || (kind.pierces && d.struck?.includes(j))) return;
+      const body = zones[j];
+      if (!body || j === d.owner || (f.team === d.team && !kind.friendlyFire) || (kind.pierces && d.struck?.includes(j))) return;
       let best: { s: number; depth: number; contact: DaggerContact } | null = null;
-      for (const z of capsules) {
-        const radius = z.radius + kind.radius;
-        const { s, distance } = closestSegmentSegment(sweep.from, sweep.to, z.a, z.b);
-        if (distance > radius) continue;
-        const depth = radius - distance;
-        if (best && (s > best.s || (s === best.s && depth <= best.depth))) continue;
-        best = { s, depth, contact: { sweep: k, defender: j, zone: z.zone, point: lerp(sweep.from, sweep.to, s) } };
+      for (const { from, to } of lines) {
+        // (Most of a wave's lines pass clear of any one body.)
+        if (sweep.lines && apart(boxOf(from, to, from, to), body.box, body.maxRadius + kind.radius)) continue;
+        for (const z of body.zones) {
+          const radius = z.radius + kind.radius;
+          const { s, distance } = closestSegmentSegment(from, to, z.a, z.b);
+          if (distance > radius) continue;
+          const depth = radius - distance;
+          if (best && (s > best.s || (s === best.s && depth <= best.depth))) continue;
+          best = { s, depth, contact: { sweep: k, defender: j, zone: z.zone, point: lerp(from, to, s) } };
+        }
       }
       const hit = best as { s: number; depth: number; contact: DaggerContact } | null;
       if (!hit) return;
@@ -407,10 +410,17 @@ function flightAlong(velocity: Vec3, thrower: FighterState, defender: FighterSta
 }
 
 /**
+ * What a Hit of `kind` on a Hit Zone does before its victim's own armour: a Throwable's times the Zone's multiplier and its thrower's `daggerDamage`. A wave is
+ * the swing's (its thrower's `damage`), and does the same wherever it lands: which Zone it met is only its victim's height.
+ */
+export const flightDamage = (kind: ProjectileTuning, zone: HitZone, { damage, daggerDamage }: Pick<Mods, 'damage' | 'daggerDamage'>, tuning: TuningData): number =>
+  kind.damage * (kind.arc ? damage : tuning.hitZones[zone].multiplier * daggerDamage);
+
+/**
  * Apply this Tick's Throwable contacts, all judged against the pre-resolution `fighters` (who was Blocking), each by its kind's rules
  * (docs/plans/throwables.md). Blocked by rule (ADR 0008): the defender is in a Block, roughly faces the thrower, and raised that Block on
  * or after the Tick it left the hand (`tick - age >= thrownAt`), and, for a kind only a shield Blocks (`shieldOnly`), bears a shield;
- * nothing else happens but a Block Impact (the kind's `blockImpact` share), and the Throwable stops there. Otherwise a Hit: damage x Hit
+ * (one up already stops a wave, a swing's blow, as it would the swing) nothing else happens but a Block Impact (the kind's `blockImpact` share), and the Throwable stops there. Otherwise a Hit: damage x Hit
  * Zone multiplier, then by `onHit`: `slow`, a Stagger (not for a Fighter lying in Knockdown; in the air, a Knockdown and a push along its
  * flight instead: `hitInAir`) and the Slow, restarted if it was already on; `knockdown`, a Knockdown pushed along its flight (`knockdownSlide`),
  * on the ground or in the air (one already down is pushed again); `stagger`, as `slow` without the Slow. One that does not pierce is spent
@@ -456,7 +466,7 @@ export function resolveDaggers(
         if (k !== c.sweep && o.owner === d.owner && o.thrownAt === d.thrownAt && o.kind === d.kind) note(k, c.defender);
       });
     }
-    if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && tick - guard.age >= d.thrownAt && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
+    if (guard.kind === 'Block' && roughlyFaces(defender, thrower, tuning) && (kind.arc !== undefined || tick - guard.age >= d.thrownAt) && (!kind.shieldOnly || hasShield(tuning, defender.weapon))) {
       spent.add(c.sweep);
       stopAt.set(c.sweep, c.point);
       emit({ type: 'DaggerBlocked', ...tagged, thrower: d.owner, defender: c.defender, point: c.point });
@@ -470,7 +480,7 @@ export function resolveDaggers(
       stopAt.set(c.sweep, c.point);
     }
     const absorbed = absorbs(defender, tuning);
-    const damage = absorbed ? 0 : kind.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * modsOf(defender).damageTaken;
+    const damage = absorbed ? 0 : flightDamage(kind, c.zone, modsOf(thrower), tuning) * modsOf(defender).damageTaken;
     emit({ type: 'DaggerHit', ...tagged, thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity, ...(absorbed && { absorbed }) });
     // An invulnerable one stops it as any body does, and feels nothing: no Slow, Stagger or Knockdown.
     if (absorbed) continue;
@@ -496,7 +506,7 @@ export function resolveDaggers(
     out[c.defender] =
       kind.onHit === 'knockdown'
         ? pushDown(wounded, ...flightAlong(d.velocity, thrower, defender), kind.knockdownSlide, kind.knockdownSlideTicks, d.owner, tuning)
-        : (hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit)));
+        : (hitInAir(wounded, damage, d.velocity.x, d.velocity.z, d.owner, tuning) ?? (hurt.action.kind === 'Knockdown' ? wounded : staggerFighter(wounded, c.defender, 'Hit', tuning, emit, undefined, kind.arc?.staggerPace)));
   }
   return { fighters: out, spent, stopAt, struck };
 }

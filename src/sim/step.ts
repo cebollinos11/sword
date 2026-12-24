@@ -15,6 +15,7 @@ import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, slowShare, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { bindChambered, holdBinds, resolveBinds } from './bind';
+import { launchWave, waveSent } from './wave';
 import { recoverWeapons } from './disarm';
 import { bindBlocked } from './primed';
 import { endEffects, stepSwitches } from './effect';
@@ -29,6 +30,7 @@ import type { Placement } from './skeleton';
 import type { Action, Airborne, Death, DeathBlow, FighterState, HoldAction, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
 import { stepRage } from './rage';
+import { withoutSpecial } from './special';
 import { absorbs, wound } from './wound';
 
 /** A lone Fighter at the Arena centre, facing +z. */
@@ -363,7 +365,8 @@ function grabLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
  * airborne for `fall.fallDelay` (or more) Falls, whatever it was doing, unless it is Staggered.
  */
-function stepFighter(f: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[]): FighterState {
+function stepFighter(was: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[]): FighterState {
+  let f = was;
   let air = f.air;
   let update = updateAction(f, intent, { fighter: index, tick, tuning, emit });
   const driven = drive(f, update.action, tuning);
@@ -393,6 +396,12 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   // A cast's shots leave it at the cast's moment, all at once, and cost it no Throwable.
   const { shots } = castsNow(f.action, update.action) ? castOf(update.action, tuning) : {};
   if (shots) emit({ type: 'DaggerThrown', thrower: index, kind: shots.projectile, shots: shots.count });
+  // A side swing lets a wave go as its Release begins: spent there and then.
+  const sent = waveSent(f, update.action, tuning);
+  if (sent) {
+    emit({ type: 'WaveSent', fighter: index, ...sent });
+    f = withoutSpecial(f);
+  }
   // The Block Impact rings down whatever the Fighter does next, so letting go of the Block never snaps the hand still.
   const { blockImpact, air: _air, slide: _slide, slow, punchSlow, knockedBy, bowled, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
   const impact = blockImpact && advanceBlockImpact(blockImpact, tuning);
@@ -680,7 +689,10 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const field = (state.crowd && battlefieldOf(tuning.battle, state.arena)) || undefined;
   let crowd = state.crowd;
   const soldierBodies = () => (crowd && field ? crowd.x.flatMap((_, i) => (strikable(crowd!, i) ? [soldierCylinder(crowd!, i, field, tuning)] : [])) : []);
-  const thrown = events.flatMap((e) => (e.type === 'DaggerThrown' ? launched(fighters, e.thrower, tick, tuning, arena, soldierBodies) : []));
+  const thrown = events.flatMap((e) => {
+    if (e.type === 'DaggerThrown') return launched(fighters, e.thrower, tick, tuning, arena, soldierBodies);
+    return e.type === 'WaveSent' ? (launchWave(fighters[e.fighter]!, e.fighter, tick, e, tuning, arena, emit) ?? []) : [];
+  });
   let flying = flight.daggers;
   if (fighting) fighters = resolveChambers(state.fighters, fighters, tuning);
   if (fighting) {

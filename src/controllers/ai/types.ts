@@ -139,6 +139,8 @@ export interface AttackPlan {
   readonly spinUntil?: number;
   /** Pressed from its own shield Block or while lowering it (`shield.lowerSeconds`): it holds attack until the Attack starts (`pendingSwing`). */
   readonly lowering?: true;
+  /** It means this swing to send its wave (`ai/wave.ts`), this high: for a low one it crouches through the Wind-up. */
+  readonly wave?: 'high' | 'low';
 }
 
 /** Its tactics (`Tactic.mode`); the resync validator reads the list too. */

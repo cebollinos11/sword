@@ -6,7 +6,7 @@
 import type { EffectFlags, SpecialKind, SpecialTuning } from '../../tuning';
 
 /** The difficulty's chance per Tick, the moment being right, for a use of each kind (`AiDifficulty`). */
-export const USE_RATE = { whirlwind: 'whirlwindRate', primed: 'primeRate', effect: 'specialRate', cast: 'specialRate', hold: 'specialRate' } as const satisfies Record<SpecialKind, string>;
+export const USE_RATE = { whirlwind: 'whirlwindRate', primed: 'primeRate', wave: 'specialRate', effect: 'specialRate', cast: 'specialRate', hold: 'specialRate' } as const satisfies Record<SpecialKind, string>;
 
 /** What the AI sees of the fight as it judges an effect of its own. */
 export interface Look {
@@ -58,6 +58,26 @@ const SHOTS_LONE = 3.2;
 export const shotsWorth = (dist: number, within: number, flees: boolean): number =>
   dist < SHOTS_FROM || dist > SHOTS_TO || within < 1 ? 0 : flees || within >= 2 ? 1 : dist <= SHOTS_LONE ? 0.3 : 0;
 
+/** A wave is sent no further than this (m): from further off anyone walks out of its way. */
+export const WAVE_TO = 7.5;
+/** At one lone enemy who is free to get out of its way, only from within this (m). */
+const WAVE_LONE = 5;
+
+/** What the AI sees of the fight as it judges a wave of its own: how far (m) its focus is beyond its Weapon's reach, and from it; how many enemies stand in the way of it; whether its focus `flees`, or is `busy` with something it cannot break off. */
+export interface WaveLook {
+  readonly gap: number;
+  readonly dist: number;
+  readonly line: number;
+  readonly flees: boolean;
+  readonly busy: boolean;
+  /** Whether it is on already, to be swung off, or yet to be switched on. */
+  readonly on: boolean;
+}
+
+/** ...for a wave: at several in a line, or one out of reach that flees or cannot get away; at a lone one that can, now and then, for it may Duck, Jump or step off. In reach it only has it on, now and then: whatever it swings next sends it. */
+export const waveWorth = ({ gap, dist, line, flees, busy, on }: WaveLook): number =>
+  dist > WAVE_TO || line < 1 ? 0 : line >= 2 ? 1 : gap <= 0 ? (on ? 0 : 0.3) : flees || busy ? 1 : dist <= WAVE_LONE ? 0.3 : 0;
+
 /** ...for a hold on one in its reach: `busy` with something it cannot break off, or in a Block; or free to step away; and four times as readily with a hazard where it would land (`kills`). */
 export const holdWorth = (busy: boolean, kills: boolean): number => (busy ? 1 : 0.08) * (kills ? 4 : 1);
 
@@ -92,6 +112,8 @@ export interface Answer {
   readonly noTrade?: true;
   /** It Feints: a plain swing is what the enemy wants to Block. */
   readonly feint?: true;
+  /** Its side swing goes on through a Block as something else: it Ducks and Chambers them more readily. */
+  readonly through?: true;
 }
 
 const FLAG_ANSWER: { readonly [F in keyof EffectFlags]-?: Answer } = {
@@ -106,5 +128,6 @@ const FLAG_ANSWER: { readonly [F in keyof EffectFlags]-?: Answer } = {
 /** How a Special that is switched on is answered: all its flags' answers together. Null for one that is none (a cast, a hold and a Whirlwind are answered as they come: `specialAnswer.ts`). */
 export function answerFor(special: SpecialTuning): Answer | null {
   if (special.kind === 'primed') return { feint: true };
+  if (special.kind === 'wave') return { through: true };
   return special.kind === 'effect' ? Object.assign({}, ...flagsOf(special).map((f) => FLAG_ANSWER[f])) : null;
 }

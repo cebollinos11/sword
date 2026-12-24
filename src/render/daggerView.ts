@@ -346,6 +346,8 @@ export class DaggerViews {
       // Each new Tick's `DaggerStuck` events plant a dagger once, however many frames draw that Tick.
       let blocked = 0;
       if (curr.tick > this.lastTick) for (const e of curr.events) {
+        // (A wave is no Throwable: `waveView.ts` draws it, and `impacts.ts` what it cuts.)
+        if ((e.type === 'DaggerHit' || e.type === 'DaggerBlocked') && this.isWave(e.kind)) continue;
         if (e.type === 'DaggerStuck') this.plant(this.lookOf(e.kind), e.point, e.direction);
         else if (e.type === 'DaggerHit') this.hit(this.lookOf(e.kind), e.defender, e.point, this.incoming(prev, curr, e.thrower, e.defender, e.point), curr);
         else if (e.type === 'DaggerBlocked') this.deflect(this.lookOf(e.kind), e.point, this.incoming(prev, curr, e.thrower, e.defender, e.point), deflectRandom(curr.tick, e.thrower, e.defender, blocked++));
@@ -356,6 +358,7 @@ export class DaggerViews {
     const before = new Map(prev.daggers.map((d) => [key(d), d]));
     const seen = new Set<string>();
     for (const d of curr.daggers) {
+      if (d.wave) continue;
       const k = key(d);
       seen.add(k);
       const look = this.lookOf(d.kind);
@@ -575,7 +578,12 @@ export class DaggerViews {
 
   /** The look of a Throwable of `kind` (absent: a dagger). */
   private lookOf(kind: string | undefined): ThrowableLook {
-    return kind === undefined || !this.tuning ? 'dagger' : projectileTuning(this.tuning, kind).look;
+    const look = kind === undefined || !this.tuning ? 'dagger' : projectileTuning(this.tuning, kind).look;
+    return look === 'crescent' ? 'dagger' : look;
+  }
+
+  private isWave(kind: string | undefined): boolean {
+    return kind !== undefined && this.tuning !== undefined && projectileTuning(this.tuning, kind).arc !== undefined;
   }
 
   private meshOf(look: ThrowableLook): THREE.Group {

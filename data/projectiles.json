@@ -14,5 +14,20 @@
     "pierces": false,
     "friendlyFire": false,
     "look": "dagger"
+  },
+  "Crescent": {
+    "speed": 11,
+    "gravity": 0,
+    "loft": 0,
+    "radius": 0.04,
+    "maxTicks": 55,
+    "damage": 20,
+    "blockImpact": 0.8,
+    "onHit": "stagger",
+    "shieldOnly": true,
+    "pierces": true,
+    "friendlyFire": false,
+    "look": "crescent",
+    "arc": { "width": 2.4, "bow": 0.45, "tilt": 5, "high": 1.52, "low": 0.38, "staggerPace": 2 }
   }
 }

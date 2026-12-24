@@ -10,7 +10,7 @@ import { catchBlade } from './bind';
 import type { Emit, SimEvent } from './events';
 import { mirrorDirection } from './intent';
 import { hasRageFor } from './rage';
-import { specialOn, weaponSpecial, withoutSpecial } from './special';
+import { isSwitch, specialOn, switchedOn, weaponSpecial, withoutSpecial } from './special';
 import type { FighterState } from './state';
 
 /**
@@ -35,18 +35,20 @@ export function bindBlocked(before: readonly FighterState[], fighters: readonly 
 }
 
 /**
- * Fighter `i`'s Primed Blade at the end of a fighting Tick (`stepSwitches`, `effect.ts`): a press of the Special button (`pressed`) turns it on, with the
+ * Fighter `i`'s switch, a Primed Blade or a wave (`wave.ts`), at the end of a fighting Tick (`stepSwitches`, `effect.ts`): a press of the Special button (`pressed`) turns it on, with the
  * Rage for it (`hasRageFor`; without, `stepRage` says so), or off. It goes off with the Weapon: lost, put down or changed for one without it. Sheathed it
  * stays as it was, and can be switched still unless bare hands have a Special of their own. Event `Primed`. A press counts from the next Tick's blows, and does nothing in a Bind.
  */
 export function switchPrimed(f: FighterState, i: number, pressed: boolean, tuning: TuningData, emit: Emit): FighterState {
   // Its Weapon's, in the hand or the slot, so Sheathing leaves it on.
   const own = weaponless(f) ? null : weaponSpecial(f, tuning);
-  const name = own?.kind === 'primed' ? own.name : null;
-  const was = specialOn(f, 'primed', tuning);
+  const mine = own && isSwitch(own.kind) ? own : null;
+  const current = switchedOn(f, tuning);
+  const was = current !== null;
   const toggled = pressed && f.action.kind !== 'Bind' && f.action.kind !== 'Hold' && (was || hasRageFor(f, tuning));
-  const on = name !== null && toggled !== was;
+  // (Another Weapon's switch does not carry on the last one's.)
+  const on = mine !== null && toggled !== was && (!was || current.name === mine.name);
   if (on === was) return f;
-  emit({ type: 'Primed', fighter: i, on });
-  return on ? { ...f, special: { name } } : withoutSpecial(f);
+  emit({ type: 'Primed', fighter: i, on, ...((on ? mine! : current!).kind === 'wave' && { wave: true as const }) });
+  return on ? { ...f, special: { name: mine!.name } } : withoutSpecial(f);
 }

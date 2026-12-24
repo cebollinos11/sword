@@ -28,6 +28,15 @@ export interface PrimedSpecial extends SpecialBase {
 }
 
 /**
+ * A switch too: on, the next Left or Right swing sends `projectile` (data/projectiles.json, one with an `arc`) flying from it as its Release begins
+ * (`src/sim/wave.ts`). How wide, high, far and hard it cuts is all the projectile's.
+ */
+export interface WaveSpecial extends SpecialBase {
+  readonly kind: 'wave';
+  readonly projectile: string;
+}
+
+/**
  * What an effect does while it runs (`src/sim/effect.ts`). Any of them mix, with any Weapon, and every rule asks for the one it is about (`effectOn`),
  * never for a Special or a Weapon by name. One that means nothing to a Weapon does nothing (`fullSpinUp` without a Spin-up).
  */
@@ -115,7 +124,7 @@ export interface HoldSpecial extends SpecialBase {
   readonly landDamage: number;
 }
 
-export type SpecialTuning = WhirlwindSpecial | PrimedSpecial | EffectSpecial | CastSpecial | HoldSpecial;
+export type SpecialTuning = WhirlwindSpecial | PrimedSpecial | WaveSpecial | EffectSpecial | CastSpecial | HoldSpecial;
 export type SpecialKind = SpecialTuning['kind'];
 
 export interface SpecialsTuning {
@@ -182,6 +191,7 @@ function startCost(s: Record<string, unknown>, where: string): { readonly startC
 const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: string) => Omit<Extract<SpecialTuning, { kind: K }>, keyof SpecialBase> } = {
   whirlwind: () => ({ kind: 'whirlwind' }),
   primed: () => ({ kind: 'primed' }),
+  wave: (s, where) => ({ kind: 'wave', projectile: nonEmptyString(s, 'projectile', where) }),
   effect: (s, where) => ({ kind: 'effect', seconds: positiveNumber(s, 'seconds', where), ...effectFlags(s, where) }),
   cast: (s, where) => ({ kind: 'cast', ...startCost(s, where), motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
   hold: (s, where) => {
@@ -222,6 +232,7 @@ export const holdMotions = ({ motion, carrySeconds }: Pick<HoldSpecial, 'motion'
 const KIND_MOTIONS: Readonly<Record<SpecialKind, readonly string[]>> = {
   whirlwind: ['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'],
   primed: ['BindWrench'],
+  wave: [],
   effect: [],
   cast: [],
   hold: [],

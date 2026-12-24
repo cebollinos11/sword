@@ -207,6 +207,7 @@ describe('Tuning Data', () => {
       specials: {
         Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50, aiRestSeconds: 10 },
         'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50, aiRestSeconds: 4 },
+        'Crescent Wave': { name: 'Crescent Wave', kind: 'wave', cost: 50, aiRestSeconds: 10, projectile: 'Crescent' },
         Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 22, seconds: 5, swingSpeed: 1.8, noRecovery: true },
         'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 8, lifeSteal: 0.5 },
         Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 4, invulnerable: true },
@@ -222,7 +223,7 @@ describe('Tuning Data', () => {
       Dagger: 'Life Link',
       Flail: 'Hellfire',
       Halberd: 'Hook and Fling',
-      Longsword: 'Whirlwind',
+      Longsword: 'Crescent Wave',
       Quarterstaff: 'Whirlwind',
       'Sledge Hammer': 'Earthshaker',
       'Sword and Shield': 'Aegis',
@@ -235,7 +236,7 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData(specials({ cost: 0 }))).toThrow(/specials\.Whirlwind\.cost/);
     expect(() => parseTuningData(specials({ aiRestSeconds: undefined }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
     expect(() => parseTuningData(specials({ aiRestSeconds: -1 }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
-    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, effect, cast, hold/);
+    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, wave, effect, cast, hold/);
     // A name nobody defines, and one whose Motions are missing (this set has none of the Whirlwind's), for a Weapon and for bare hands.
     const armed = (special: string) => ({ ...good, weapons: [{ ...good.weapons[0]!, special }] });
     expect(() => parseTuningData(armed('Nope'))).toThrow(/weapons\/Sword\.special must be one of Whirlwind, got "Nope"/);
@@ -284,13 +285,26 @@ describe('Tuning Data', () => {
     expect(knife).toMatchObject({ damage: 8, homingTurn: 0, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
     expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken']);
     const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
-    const bad = (more: object) => () => parseTuningData(raw({ 'Fan Knife': { ...knife, ...more } }));
+    const crescent = t.projectiles.Crescent!;
+    const bad = (more: object) => () => parseTuningData(raw({ Crescent: crescent, 'Fan Knife': { ...knife, ...more } }));
     expect(bad({})).not.toThrow();
     expect(bad({ slow: { factor: 1.5, ticks: 9 } })).toThrow(/Fan Knife\.slow\.factor must be at most 1/);
     expect(bad({ onHit: 'stagger' })).toThrow(/Fan Knife\.slow needs onHit "slow"/);
     expect(bad({ pierces: true })).toThrow(/Fan Knife\.perVictim/);
     expect(bad({ perVictim: 0 })).toThrow(/Fan Knife\.perVictim/);
-    expect(() => parseTuningData(raw({ 'Fan Knife': knife, 'Throwing Spear': knife }))).toThrow(/"Throwing Spear" is a Throwable already/);
+    expect(() => parseTuningData(raw({ Crescent: crescent, 'Fan Knife': knife, 'Throwing Spear': knife }))).toThrow(/"Throwing Spear" is a Throwable already/);
+  });
+
+  it('loads a wave: a projectile with an arc, looking like one, that cuts on through and knows nothing of gravity', () => {
+    const t = loadTuningData();
+    const { Crescent: crescent, 'Fan Knife': knife } = t.projectiles;
+    expect(crescent).toMatchObject({ damage: 20, shieldOnly: true, pierces: true, onHit: 'stagger', look: 'crescent', arc: { width: 2.4, bow: 0.45, tilt: 5, high: 1.52, low: 0.38, staggerPace: 2 } });
+    const raw = (more: object, specials: object = t.specials) => () => parseTuningData({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles: { 'Fan Knife': knife, Crescent: { ...crescent, ...more } }, specials });
+    expect(raw({})).not.toThrow();
+    for (const wrong of [{ look: 'dagger' }, { arc: undefined }, { pierces: false }, { gravity: 9 }, { loft: 2 }, { arc: { ...crescent!.arc, width: 0 } }, { arc: { ...crescent!.arc, staggerPace: 0 } }]) expect(raw(wrong), JSON.stringify(wrong)).toThrow(/Crescent/);
+    const wave = (projectile: string) => ({ ...t.specials, specials: { ...t.specials.specials, 'Crescent Wave': { kind: 'wave', cost: 50, aiRestSeconds: 10, projectile } } });
+    expect(raw({}, wave('Crescent'))).not.toThrow();
+    for (const none of ['Fan Knife', 'Fuma Shuriken', 'Nothing']) expect(raw({}, wave(none)), none).toThrow(/arc/);
   });
 
   it('loads the Rage Tuning Data, and rejects bad Rage data', () => {

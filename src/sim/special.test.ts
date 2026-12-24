@@ -28,16 +28,16 @@ describe('specialOf', () => {
   it("is the Weapon's, in hand or not, and null for a Weapon without one, while bare hands have none", () => {
     const none = { ...handless, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) } };
     const of = (weapon: string, sheathed: boolean) => specialOf({ weapon, sheathed }, none)?.name ?? null;
-    expect([of('Longsword', false), of('Arming Sword', false), of('Flail', false)]).toEqual(['Whirlwind', 'Primed Blade', null]);
-    expect([of('Longsword', true), of('Arming Sword', true), of('Flail', true)]).toEqual(['Whirlwind', 'Primed Blade', null]);
+    expect([of('Longsword', false), of('Arming Sword', false), of('Flail', false)]).toEqual(['Crescent Wave', 'Primed Blade', null]);
+    expect([of('Longsword', true), of('Arming Sword', true), of('Flail', true)]).toEqual(['Crescent Wave', 'Primed Blade', null]);
   });
 
   it("is the bare hands' with no Weapon in hand once they have one, with its cost and its meter", () => {
     const of = (weapon: string, sheathed: boolean) => specialOf({ weapon, sheathed }, bare)?.name ?? null;
-    expect([of('Longsword', false), of('Flail', false)]).toEqual(['Whirlwind', null]);
+    expect([of('Longsword', false), of('Flail', false)]).toEqual(['Crescent Wave', null]);
     expect([of('Longsword', true), of('Flail', true)]).toEqual(['Fists', 'Fists']);
     const drawn = me(start(bare, 'Longsword', 30));
-    expect(rageGauge(drawn, bare)).toMatchObject({ special: 'Whirlwind', notch: 0.5, ready: false });
+    expect(rageGauge(drawn, bare)).toMatchObject({ special: 'Crescent Wave', notch: 0.5, ready: false });
     expect(rageGauge({ ...drawn, sheathed: true }, bare)).toMatchObject({ special: 'Fists', notch: 0.2, ready: true });
     // 30 points are kept for a Special of 20, and drain toward one of 50.
     const later = (sheathed: boolean) => me(run(bare, set(start(bare, 'Longsword', 30), { sheathed }), secondsToTicks(tuning.rage.drainAfterSeconds) + 30, IDLE_INTENT, IDLE_INTENT, [])).rage!.points;
@@ -113,6 +113,23 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     m = run(t, m, 120, IDLE_INTENT, IDLE_INTENT, seen);
     expect(me(m).action.kind).toBe('Idle');
     expect('special' in me(m)).toBe(false);
+  },
+  // (Where it flies, what it cuts and what stops it: wave.test.ts.)
+  wave: (t, weapon, cost) => {
+    const seen: SimEvent[] = [];
+    // Out of any Weapon's reach: only the wave gets there.
+    let m = run(t, run(t, start(t, weapon, cost, 6), 3, G, IDLE_INTENT, seen), 1, IDLE_INTENT, IDLE_INTENT, seen);
+    expect(me(m).special).toEqual({ name: t.weapons[weapon]!.special });
+    expect(me(m).rage!.points).toBe(cost);
+    m = run(t, m, 1, { ...IDLE_INTENT, attack: true, direction: 'Left' }, IDLE_INTENT, seen);
+    m = run(t, m, 120, IDLE_INTENT, IDLE_INTENT, seen);
+    expect(seen.filter((e) => e.type === 'WaveSent')).toMatchObject([{ fighter: 0, swing: 'Left', low: false }]);
+    expect(seen.filter((e) => e.type === 'DaggerHit')).toMatchObject([{ thrower: 0, defender: 1 }]);
+    expect(m.duel.fighters[1]!.hp).toBeLessThan(t.fighter.maxHp);
+    expect(me(m).rage!.points).toBe(0);
+    expect(me(m).special).toBeUndefined();
+    expect(me(m).action.kind).toBe('Idle');
+    expect(m.duel.daggers).toEqual([]);
   },
   // (What it catches, what breaks it and where the bodies go: hold.test.ts.)
   hold: (t, weapon, cost) => {

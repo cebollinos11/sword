@@ -59,7 +59,7 @@
  * `tick(localIntent)` once per Tick.
  */
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
-import { battlefieldOf, companionSlot, createMatch, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, type Battlefield, type CrowdState } from '../sim';
+import { battlefieldOf, companionSlot, createMatch, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, waveLineCount, type Battlefield, type CrowdState } from '../sim';
 import type { Intent, MatchFormat, MatchOptions, MatchState, Snapshot } from '../sim';
 import { DEFAULT_STYLE, defaultWeaponName, startingTickets, tuningDataHash, weaponMotion, type BattleTuning, type TuningData } from '../tuning';
 import {
@@ -1064,6 +1064,9 @@ class Session implements RollbackSession, PeerIntentSource {
     if (!state.duel.fighters.every((f) => f.action.kind !== 'Cast' || this.tuning.specials.specials[f.action.name]?.kind === 'cast')) return;
     if (!state.duel.fighters.every((f) => f.action.kind !== 'Hold' || this.tuning.specials.specials[f.action.name]?.kind === 'hold')) return;
     if (!state.duel.daggers.every((d) => d.kind === undefined || Object.hasOwn(this.tuning.throwables, d.kind) || Object.hasOwn(this.tuning.projectiles, d.kind))) return;
+    // A wave where its kind has an arc and nowhere else, of lines that arc has.
+    const arcOf = (kind: string | undefined) => (kind !== undefined && Object.hasOwn(this.tuning.projectiles, kind) ? this.tuning.projectiles[kind]!.arc : undefined);
+    if (!state.duel.daggers.every((d) => (d.wave === undefined) === (arcOf(d.kind) === undefined) && (d.wave?.span === undefined || d.wave.span[1] < waveLineCount(arcOf(d.kind)!)))) return;
     if (JSON.stringify(state.config.throwables ?? null) !== JSON.stringify(this.state!.config.throwables ?? null)) return;
     // (A Run's `teams` are the party only: the Lineup's Team 0 prefix, its Team 1 slots being dropped.)
     const teams = this.lineup!.map((s) => s.team).filter((t) => this.format !== 'Gauntlet' || t === 0);

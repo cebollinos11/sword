@@ -1027,7 +1027,9 @@ saved ${file} (${result})`),
         if (e.type === 'Drawn') return `${e.tick} F${e.fighter} Drawn`;
         if (e.type === 'Poise') return `${e.tick} F${e.fighter} Poise ${e.broken ? 'broken' : `soaks (${e.left}/${e.max} left)`}`;
         if (e.type === 'Bind') return `${e.tick} F${e.fighter} Binds F${e.caught}`;
-        if (e.type === 'Primed') return `${e.tick} F${e.fighter} Primed Blade ${e.on ? 'on' : 'off'}`;
+        if (e.type === 'Primed') return `${e.tick} F${e.fighter} ${e.wave ? 'wave' : 'Primed Blade'} ${e.on ? 'on' : 'off'}`;
+        if (e.type === 'WaveSent') return `${e.tick} F${e.fighter} sends a ${e.low ? 'low' : 'high'} ${e.name} (${e.swing})`;
+        if (e.type === 'WaveBroken') return `${e.tick} wave ${e.ended ? 'ends' : 'loses a side'} at (${e.point.x.toFixed(1)}, ${e.point.y.toFixed(1)}, ${e.point.z.toFixed(1)})`;
         if (e.type === 'Effect') return `${e.tick} F${e.fighter} ${e.name} ${e.on ? 'on' : 'off'}`;
         if (e.type === 'LifeSteal') return `${e.tick} F${e.fighter} drew ${e.amount.toFixed(1)} HP from F${e.from}`;
         if (e.type === 'RageDenied') return `${e.tick} F${e.fighter} has too little Rage`;

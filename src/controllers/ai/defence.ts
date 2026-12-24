@@ -30,7 +30,7 @@ const PRESS_AHEAD_LEAD = 10;
  */
 const CHAMBER_SLOP = 4;
 
-/** A blade no Block stops, it Ducks (a Left or a Right) at least this often; that one, and one without Recovery, it Chambers at least this often. */
+/** A blade no Block stops, or not all of (a wave's), it Ducks (a Left or a Right) at least this often; that one, and one without Recovery, it Chambers at least this often. */
 const NO_BLOCK_DUCK = 0.5;
 const NO_BLOCK_CHAMBER = 0.3;
 
@@ -500,10 +500,11 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
   }
   // Against a blade no Block stops it Ducks and Chambers more readily (NO_BLOCK_DUCK, NO_BLOCK_CHAMBER), and else steps out of its reach.
   const noBlock = answerTo(ctx, seen)?.noBlock === true;
+  const eager = noBlock || (answerTo(ctx, seen)?.through === true && (atk.direction === 'Left' || atk.direction === 'Right'));
   // One that swings on without Recovery it Chambers more readily too: there is no other opening.
-  const chamberRate = noBlock || answerTo(ctx, seen)?.noOpening ? Math.max(NO_BLOCK_CHAMBER, ctx.skill.chamberRate) : ctx.skill.chamberRate;
+  const chamberRate = eager || answerTo(ctx, seen)?.noOpening ? Math.max(NO_BLOCK_CHAMBER, ctx.skill.chamberRate) : ctx.skill.chamberRate;
   // A shield guards a Left or Right already: it never Ducks one.
-  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && (!shield || noBlock) && chance(ctx, noBlock ? Math.max(NO_BLOCK_DUCK, ctx.skill.duckRate) : ctx.skill.duckRate)) {
+  if ((atk.direction === 'Left' || atk.direction === 'Right') && !self.air && (!shield || noBlock) && chance(ctx, eager ? Math.max(NO_BLOCK_DUCK, ctx.skill.duckRate) : ctx.skill.duckRate)) {
     // Reading the look: never Duck a swing seen coming low (it would hit the Crouch).
     if (!chance(ctx, ctx.skill.lowSwingRead)) return plan('Duck');
     return lowLook(ctx, seen) ? { ...plan('Block'), reads: true } : { ...plan('Duck'), reads: true };

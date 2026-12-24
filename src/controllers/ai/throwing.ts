@@ -4,8 +4,8 @@
  * Fuma (only a shield Blocks them) never at a shield facing it; a Fuma (it cuts through everyone, allies too) only down a line clear of
  * allies, the readier the more enemies stand along it.
  */
-import { canThrow, type FighterState, type Intent, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
-import { type ProjectileTuning, throwableTuning, type ThrowableLook, type ThrowableTuning } from '../../tuning';
+import { canThrow, type FighterState, type Intent, type SimState, switchedOn, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { projectileTuning, type ProjectileTuning, throwableTuning, type ProjectileLook, type ThrowableTuning } from '../../tuning';
 import type { Ally, Enemy, Sighting } from './types';
 import { AIM_HEIGHT, DEG, DISENGAGE_MARGIN } from './constants';
 import { aimedAt, type AiContext, chance, random, swingReach } from './context';
@@ -16,10 +16,12 @@ import { shieldOf } from './shield';
  * Where each look leaves the hand at Release (the left hand, as its Throw Motion poses it: docs/plans/throwables.md, Stage 2): this far (m)
  * left of the thrower's centreline, and this high (m) above its feet. Each flies parallel to its facing.
  */
-const HAND: Readonly<Record<ThrowableLook, { readonly left: number; readonly height: number }>> = {
+const HAND: Readonly<Record<ProjectileLook, { readonly left: number; readonly height: number }>> = {
   dagger: { left: 0.12, height: 1.65 },
   spear: { left: 0.27, height: 1.55 },
   fuma: { left: 0.24, height: 1.87 },
+  // (A wave leaves the swing, before its Fighter: `ai/wave.ts`.)
+  crescent: { left: 0, height: 1.5 },
 };
 
 /** A Throwable whose Hit knocks down (the Spear) it throws at a standing target too, at least at this share of its throws (`throwStanding`). */
@@ -139,4 +141,15 @@ export function aimShots(ctx: AiContext, self: FighterState, target: Sighting, d
   const crouchDrop = ctx.tuning.fighter.crouchDepth / ctx.tuning.fighter.height;
   const rise = target.y + AIM_HEIGHT * (target.size?.height ?? 1) * (1 - crouchDrop * target.crouch) - (self.y + hand.height * (self.size?.height ?? 1)) + 0.5 * gravity * flight * flight;
   return { face: Math.atan2(x - hx, z - hz) + ctx.memory.aimError, pitch: Math.atan2(rise, flat) - loft * DEG };
+}
+
+/** A wave's middle leaves a swing about this far (m) before the swinger. */
+export const WAVE_LEAVES = 0.55;
+
+/** The facing that puts its wave on `target`, `left` Ticks before it leaves: where the target will be, going on as it was seen to. */
+export function waveAim(ctx: AiContext, self: FighterState, target: Sighting, dist: number, left: number): number {
+  const special = switchedOn(self, ctx.tuning);
+  const speed = special?.kind === 'wave' ? projectileTuning(ctx.tuning, special.projectile).speed : Infinity;
+  const ticks = ctx.reactionTicks + Math.max(0, left) + Math.max(0, dist - WAVE_LEAVES) / speed / TICK_SECONDS;
+  return Math.atan2(target.position.x + target.velocity.x * ticks - self.position.x, target.position.z + target.velocity.z * ticks - self.position.z);
 }

@@ -7,7 +7,7 @@ import { applyCrouch, fighterPose } from './pose';
 import { motionTargets, playbackTargets } from './motion';
 import { solveSkeleton, NO_GAIT } from './skeleton';
 
-const tuning = swordWhirls(loadTuningData(), 'Halberd');
+const tuning = swordWhirls(loadTuningData(), 'Longsword', 'Halberd');
 const t = whirlwindTimings(tuning);
 const WEAPONS = ['Arming Sword', 'Longsword', 'Halberd'];
 const fresh = (weapon: string): SimState => createInitialState(tuning, 1, undefined, [weapon]);

@@ -1,10 +1,10 @@
 /**
  * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on the Special it has (`specialOf`: the Whirlwind, the Primed Blade). A Fighter with
  * `FighterState.rage` is metered: its Special starts only with the Special's cost in hand, and the cost is spent on the Tick the Spin begins,
- * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms, an effect's (`effect.ts`) as it starts.
+ * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms, a wave's (`wave.ts`) by the swing that sends it, an effect's (`effect.ts`) as it starts.
  * A cast (`actions/cast.ts`) and a hold (`hold.ts`) take a part as they start and the rest as they come off (`startCostOf`), kept if they do not. One without `rage` (every AI's) uses its Special freely.
  *
- * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing, nor do a cast's. With no gain for
+ * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing, nor do a cast's or a wave's. With no gain for
  * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With no
  * Special, or an effect running (which so never pays for its own next use), it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
  */
@@ -48,7 +48,7 @@ function paid(before: FighterState, i: number, events: readonly SimEvent[], tuni
   const shook = events.some((e) => e.type === 'Shockwave' && e.fighter === i);
   let sum = 0;
   for (const e of events) {
-    if (had && ((e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed))) sum += had.cost;
+    if (had && ((e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed) || (e.type === 'WaveSent' && e.fighter === i))) sum += had.cost;
     else if (had && (e.type === 'CastPhase' || e.type === 'HoldPhase') && e.fighter === i && e.phase === 'Wind-up') sum += startCostOf(had);
     // A cast comes off at its moment, felling someone or not (a shock that never ran, off a ledge, did not); a hold as it catches someone.
     else if (begun && ((e.type === 'CastPhase' && e.fighter === i && e.phase === 'Recovery' && (begun.kind !== 'cast' || !begun.shock || shook)) || (e.type === 'Grab' && e.fighter === i))) sum += begun.cost - startCostOf(begun);
@@ -84,7 +84,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
   const { gains } = tuning.rage;
   const team = after[i]!.team;
   const enemy = (k: number) => after[k] !== undefined && after[k]!.team !== team;
-  // What it deals while its Special runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not). So is what its cast threw, or whom its hold threw, whenever it lands.
+  // What it deals while its Special runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not). So is what its cast or its swing sent flying, or whom its hold threw, whenever it lands.
   const special = usingSpecial(before[i]!) || usingSpecial(after[i]!);
   const cast = (e: SimEvent) => e.type === 'ShockHit' || e.type === 'Slam' || (e.type === 'ChainKnockdown' && e.thrown === true) || (e.type === 'DaggerHit' && e.kind !== undefined && e.kind in tuning.projectiles);
   let sum = 0;

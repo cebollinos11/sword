@@ -513,7 +513,7 @@ export interface FighterState {
   readonly lost?: LostWeapon;
   /**
    * Present while it has a Special switched on (`src/sim/special.ts`): a Primed Blade (`src/sim/primed.ts`), waiting for the next enemy blade it
-   * Blocks, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
+   * Blocks, a wave (`src/sim/wave.ts`), waiting for its next side swing, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
    */
   readonly special?: SpecialState;
   /** Present while a Fighter whose Special is a switch, or a cast or hold it has begun, holds the Special button, so one press switches or casts once. */
@@ -692,6 +692,18 @@ export interface DaggerState {
   readonly velocity: Vec3;
   /** Ticks it has flown. */
   readonly ticks: number;
+  /** A wave's (one of a kind with an `arc`: `src/sim/wave.ts`), whose `position` is its middle. Absent for anything thrown. */
+  readonly wave?: WaveState;
+}
+
+/** What a wave in flight has beside its place and speed. */
+export interface WaveState {
+  /** How high (m) over the ground its middle flies (its kind's `arc.high` or `arc.low`). */
+  readonly height: number;
+  /** The swing that sent it, which way it leans. */
+  readonly swing: 'Left' | 'Right';
+  /** The first and the last of its lines (`waveLines`, from its thrower's left) still flying, once a Wall or the ground has cut some off. Absent while it is whole. */
+  readonly span?: readonly [number, number];
 }
 
 export interface MotionPlayback {

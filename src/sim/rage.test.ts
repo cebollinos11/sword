@@ -9,8 +9,9 @@ import { createMatch, stepMatch, takeOverFighter, type MatchState } from './matc
 import { hashValue, restore, snapshot } from './index';
 import { stepRage } from './rage';
 import type { FighterState, RageState } from './state';
+import { swordWhirls } from './whirlwindWeapons.testdata';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData(), 'Longsword');
 const { rage } = tuning;
 const COST = tuning.specials.specials.Whirlwind!.cost;
 const G: Intent = { ...IDLE_INTENT, special: true };
