@@ -16,14 +16,14 @@ Status: Stages 1 to 5 built.
 - [x] Stage 3: casts (Earthshaker, Fan of Knives)
 - [x] Stage 4: holds (Suplex, Hook and Fling)
 - [x] Stage 5: the AI uses and answers them
-- [ ] Stage 6: Crescent Wave (only if wanted: see Open questions)
+- [ ] Stage 6: Crescent Wave, for the Longsword
 
 ## The roster (chosen by the user)
 
 | Wielding | Special | What it does | Family |
 |---|---|---|---|
 | Arming Sword | Primed Blade | The next Block catches the blade in a Bind and Disarms (built) | next blow |
-| Longsword | Crescent Wave (undecided) | The next side swing sends a flying arc through everyone in line; ducked or jumped | next blow |
+| Longsword | Crescent Wave | The next side swing sends a flying arc through everyone in line; ducked or jumped | next blow |
 | Twin Swords | Flurry | X s of much faster swings with no Recovery between them | timed effect |
 | Dagger | Fan of Knives | 5 knives thrown in an arc | cast |
 | Dagger | Life Link | X s in which the damage its blade does heals its wielder | timed effect |
@@ -85,7 +85,7 @@ Sketch (numbers are first guesses):
 | # | Decision (a default unless the user chose it) |
 |---|---|
 | No Weapon in hand | Weaponless, Disarmed and Sheathed all count. So Sheathing swaps a Player's Special for the Suplex, from the same Rage. |
-| Rage spent | An effect: as it starts. Primed: when it triggers. A cast: as it starts. A hold: when it catches someone, so a miss costs its Recovery but no Rage. |
+| Rage spent | An effect: as it starts. Primed: when it triggers. A cast (Fan of Knives): as it starts. Earthshaker, Hook and Fling and Suplex: 10 as they start (`startCost`), 40 more as they come off (the slam lands, felling someone or not; the hold catches someone), so a miss or an interruption costs the 10 (the user's rule, 2026-12-24). |
 | Rage earned | None from what a cast, a hold or a Whirlwind does itself. An effect's ordinary swings earn as ever, except that no effect can pay for its own next use: nothing is earned while one runs. |
 | Pressed again | Ignored while an effect runs. |
 | An effect ends | At its time, on death, at a new Duel or Floor, or when its Weapon is lost or changed. Sheathing keeps it running. It is counted by the Tick, so Hit-stop does not stretch it. |
@@ -209,7 +209,7 @@ Result:
   `CastPhase` events tell its phases. The shock is resolved with the Tick's contacts (`resolveShocks`, `src/sim/shock.ts`), the shots launched where Throwables are (`src/sim/dagger.ts`, `DaggerState.shot`).
 - **Starting one** (the plan was silent; as the Whirlwind): from Idle, with the Weapon in hand. Shots may also leave in a Jump; a shock needs the ground. One press is one cast. It cannot be Feinted or
   cancelled and nothing else starts meanwhile; its wielder turns, and walks at `walk`.
-- **Rage is paid as it starts** and not given back, so a caster stopped in its Wind-up has lost it. (This plan first said "at its moment".)
+- **Rage is paid as it starts** and not given back, so a caster stopped in its Wind-up has lost it. (Since Stage 5 the Earthshaker takes 10 so, and 40 as it lands: Decisions, "Rage spent".) (This plan first said "at its moment".)
 - **What stops it:** a Stagger, a Knockdown, a Bind, losing the Weapon, walking off a ledge. Not a Shove, nor a Hit its Poise soaks or its Aegis absorbs.
 - **The shock** fells every enemy within `radius` whose feet are under `height`: Blocks, shields and Poise are no help. Aegis absorbs it; a Buckler Rim that keeps its feet Staggers. Fighters lying down, teammates and
   the dead are left alone. It runs along the ground (`shockRay`): a Wall, a shut Door, a gap, or a ledge higher than a step stops it, so it never reaches another storey. (Unlike the Whirlwind's
@@ -241,7 +241,7 @@ Result (the why is in ADR 0039):
   the press beats the hands. A Kick stops one that walks in; one that stands is only Shoved, and reaches on.
 - **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is in the air, down, in a Bind or in a hold (this plan first let a hold break a Bind). One that
   swings, casts, reaches out or is Staggered can be caught, which ends what it did. Soldiers in the Crowd cannot. Two that reach for each other on the same Ticks both miss, and one that two reach for goes to the nearer.
-- **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, no Rage spent.
+- **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, and no more Rage than its start cost.
 - **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). G again, or
   attack, throws at once. Nothing else does anything.
 - **The Held:** no struggling free, no being struck, no cover for its Holder. In a Duel it is up to 3 s of waiting and 20 HP, which half a Rage bar and a miss's risk are the price of.
@@ -287,7 +287,8 @@ Result:
 - **Modes:** whoever fights by the rule AI has it, by its difficulty and Style as the Whirlwind did: Duels, Teams, the party's AIs, and any Troop of Skilled or better, or a Showoff. A Troop posted on its ground uses none (it did not Whirlwind either),
   nor does the Battle pilot (Hard). A Holder never throws at its own side, so an Ally does not throw at the party.
 - **The AI golden test passed as recorded:** it plays Easy, Normal and Hard, whose two knobs are 0 and draw no random number, so nothing was re-recorded.
-- **Balance** (`MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
+- **To answer or use a new kind** (the Crescent Wave), add a member to `Answer` and `USE_RATE` and its worth to `specialTable.ts`: `shotsWorth` already judges a spread of shots by who stands in it, and `answerSpecial` (`ai/specialAnswer.ts`) is where one in flight is met.
+- **Balance** (a full table comes after Stage 6; `MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
   answered, and with them. A share is good to about 4 points. The Weapons were far apart before any Special; the Specials move them by 13 points at most. Flurry gains most, the Arming Sword loses most (a Primed Blade pays only
   when it Blocks), and nobody else moves by 10. Flurry and Hellfire first gained 20 and 13: their rests were raised (14 s to 22 and 20), the Primed Blade's and Earthshaker's cut (6 to 4, 14 to 12). An Expert sees most grabs coming: one in six catches.
 
@@ -303,13 +304,12 @@ Result:
 | Sword and Shield | Aegis | 36% | 35% | -1 | 0.93 |
 | Twin Swords | Flurry | 60% | 73% | +13 | 1.05 |
 
-**6. Crescent Wave**, if wanted. The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
+**6. Crescent Wave**, for the Longsword (decided). The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
 
 ## Open questions
 
-1. **Dagger:** Fan of Knives or Life Link? Both get built; one button means one at a time. Default: Life Link, since a Dagger wielder already throws knives. Both are built; Fan of Knives is on no Weapon until this is
-   decided (the sandbox gives it to any).
-2. **Longsword:** Crescent Wave was marked "?". Until it is decided the Longsword keeps the Whirlwind.
+1. **Dagger:** decided by the user (2026-12-24): it keeps Life Link. Fan of Knives stays built, on no Weapon.
+2. **Longsword:** decided by the user (2026-12-24): Crescent Wave (Stage 6). Until that is built it has the Whirlwind.
 3. **Aegis and Kicks:** may a Kick still push an invulnerable Fighter? Default: yes.
 
 ## Watch for

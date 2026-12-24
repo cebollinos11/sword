@@ -73,10 +73,12 @@ export interface CastShots {
 
 /**
  * A cast (`src/sim/actions/cast.ts`): an Action of its own that plays `motion`, whose `releaseEnd` marker is the moment its `shock` and `shots` happen (either,
- * or both). It costs its Rage as it starts.
+ * or both). It costs its Rage as it starts, or a part of it (`startCost`) and the rest at that moment.
  */
 export interface CastSpecial extends SpecialBase {
   readonly kind: 'cast';
+  /** What of its `cost` it takes as it starts, gone if it is broken off; the rest at its moment. Absent: all of it. */
+  readonly startCost?: number;
   readonly motion: string;
   /** The share of its walking speed its wielder keeps while it casts (0: it stands). */
   readonly walk: number;
@@ -86,10 +88,12 @@ export interface CastSpecial extends SpecialBase {
 
 /**
  * A hold (`src/sim/hold.ts`): its wielder reaches out, and the enemy it catches is lifted, carried or not, and thrown. It costs its Rage as it catches someone,
- * so a miss costs only its Recovery.
+ * so a miss costs only its Recovery, and what it took as it started (`startCost`).
  */
 export interface HoldSpecial extends SpecialBase {
   readonly kind: 'hold';
+  /** What of its `cost` it takes as it starts, gone if it misses or is broken off; the rest as it catches someone. Absent: none. */
+  readonly startCost?: number;
   /** What its Motions' names start with (`holdMotions`). */
   readonly motion: string;
   /** What the victim is held by: the wielder's two hands, or its Weapon's Head (with none in hand, the hands after all). */
@@ -166,18 +170,27 @@ function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial
   return parts;
 }
 
+/** The `startCost` of the cast or hold at `where`, from 0 to its `cost`; left out when it has none. */
+function startCost(s: Record<string, unknown>, where: string): { readonly startCost?: number } {
+  if (s.startCost === undefined) return {};
+  const v = nonNegativeNumber(s, 'startCost', where);
+  if (v > (s.cost as number)) throw new TuningDataError(`${where}.startCost must be at most its cost (${s.cost}), got ${v}`);
+  return { startCost: v };
+}
+
 /** The numbers of its own each kind has, read from its entry at `where`. */
 const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: string) => Omit<Extract<SpecialTuning, { kind: K }>, keyof SpecialBase> } = {
   whirlwind: () => ({ kind: 'whirlwind' }),
   primed: () => ({ kind: 'primed' }),
   effect: (s, where) => ({ kind: 'effect', seconds: positiveNumber(s, 'seconds', where), ...effectFlags(s, where) }),
-  cast: (s, where) => ({ kind: 'cast', motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
+  cast: (s, where) => ({ kind: 'cast', ...startCost(s, where), motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
   hold: (s, where) => {
     if (s.by !== 'hands' && s.by !== 'weapon') throw new TuningDataError(`${where}.by must be "hands" or "weapon", got ${JSON.stringify(s.by)}`);
     const arc = positiveNumber(s, 'arc', where);
     if (arc > 180) throw new TuningDataError(`${where}.arc must be at most 180, got ${arc}`);
     return {
       kind: 'hold',
+      ...startCost(s, where),
       motion: nonEmptyString(s, 'motion', where),
       by: s.by,
       reach: positiveNumber(s, 'reach', where),
@@ -229,6 +242,7 @@ export function parseSpecials(raw: unknown, maxRage: number): SpecialsTuning {
       if (!Object.hasOwn(KINDS, kind)) throw new TuningDataError(`${where}.kind must be one of ${Object.keys(KINDS).join(', ')}, got ${JSON.stringify(kind)}`);
       const cost = positiveNumber(s, 'cost', where);
       if (cost > maxRage) throw new TuningDataError(`${where}.cost must be at most rage.max (${maxRage}), got ${cost}`);
+      if (s.startCost !== undefined && kind !== 'cast' && kind !== 'hold') throw new TuningDataError(`${where}.startCost is only for a cast or a hold`);
       return [name, { name, cost, aiRestSeconds: nonNegativeNumber(s, 'aiRestSeconds', where), ...KINDS[kind as SpecialKind](s, where) }];
     }),
   );

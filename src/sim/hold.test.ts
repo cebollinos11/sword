@@ -186,14 +186,14 @@ describe('what a hold catches', () => {
     expect(caught(two(1.6, 1.6))).toEqual([]);
   });
 
-  it('armour with Poise left spends it in place of being lifted; an Aegis and a Buckler Rim hold their ground, and the miss costs no Rage', () => {
+  it('armour with Poise left spends it in place of being lifted; an Aegis and a Buckler Rim hold their ground, and the miss costs no more Rage than its start', () => {
     const metered = (f: FighterState, i: number) => (i === 0 ? { ...f, rage: { points: 60, idle: 0 } } : f);
     const worn = (poise: number) => hook({ ticks: CATCH.hook + 20, change: (f, i) => (i === 1 ? { ...f, mods: storedMods({ ...NO_MODS, poise }) } : metered(f, i)) });
     const armour = worn(9);
     expect(caught(armour)).toEqual([]);
     expect(of(armour, 'Poise')).toMatchObject([{ fighter: 1, broken: false }]);
     expect(phases(armour)).toEqual(['Wind-up', 'Release', 'Recovery']);
-    expect(armour.final.fighters[0]!.rage!.points).toBeCloseTo(60, 0);
+    expect(armour.final.fighters[0]!.rage!.points).toBeCloseTo(50, 0);
     expect(caught(worn(1))).toEqual([[0, 1]]);
     const rim = hook({ change: (f, i) => (i === 1 ? { ...f, mods: storedMods({ ...NO_MODS, knockdownTaken: 0 }) } : f) });
     expect(of(rim, 'KnockdownResisted')).toHaveLength(1);
@@ -446,13 +446,13 @@ describe('its Rage', () => {
     }
     return m;
   };
-  it('is spent as it catches: a miss costs none, and too little starts nothing', () => {
+  it('is spent in part as it starts and the rest as it catches: a miss costs the start alone, and too little starts nothing', () => {
     const points = (m: MatchState) => m.duel.fighters[0]!.rage!.points;
     const m = play(start(80, 1.8), CATCH.hook - 1);
-    expect(points(m)).toBeCloseTo(80, 1);
+    expect(points(m)).toBeCloseTo(70, 1);
     expect(points(play(start(80, 1.8), CATCH.hook))).toBeCloseTo(30, 1);
     const miss = play(start(80, 4), 100);
-    expect(points(miss)).toBeGreaterThanOrEqual(80 - 1e-9);
+    expect(points(miss)).toBe(70);
     const seen: SimEvent[] = [];
     expect(play(start(49, 1.8), 1, seen).duel.fighters[0]!.action.kind).toBe('Idle');
     expect(seen.some((e) => e.type === 'RageDenied')).toBe(true);

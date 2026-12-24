@@ -62,7 +62,7 @@ export { ATTACK_PHASES, HOLD_PHASES, WHIRLWIND_PHASES } from './state';
 export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
-export { hasRageFor, NO_RAGE } from './rage';
+export { hasRageFor, NO_RAGE, owedRage } from './rage';
 export { effectOn, specialOf, specialOn, withoutSpecial } from './special';
 export { canBeStruck } from './duel';
 export { catchable, gripOf, holdPoint, holdReach, throwDistance } from './hold';

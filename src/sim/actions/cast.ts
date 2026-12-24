@@ -7,7 +7,7 @@
  * press is one cast (`specialHeld`), and a button already held starts it as soon as it can. It is committed: attack, block, kick, throw, sheathe, jump and
  * Feint do nothing until it is over, and letting go of the button does not cancel it. The Fighter walks on slowly (`walk`), and turns.
  *
- * Its Rage is paid as it starts (`stepRage`) and gone if it is broken off: by a Stagger, a Knockdown, a Bind or a Disarm, or by walking off a ledge. What Staggers
+ * Its Rage is paid as it starts (`stepRage`), or a part of it (`startCost`) and the rest at its moment; what is paid is gone if it is broken off: by a Stagger, a Knockdown, a Bind or a Disarm, or by walking off a ledge. What Staggers
  * nobody does not break it: a Shove, a Punch, a Hit that Poise soaks or an invulnerable effect takes.
  */
 import { weaponMotion, type CastSpecial, type TuningData } from '../../tuning';

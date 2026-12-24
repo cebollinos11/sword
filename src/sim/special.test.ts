@@ -144,9 +144,10 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     // Held from the press on: one press is one cast.
     let m = run(t, start(t, weapon, cost, 2.5), releaseEnd, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Cast', name: special.name, phase: 'Release' });
-    expect(me(m).rage!.points).toBe(0);
+    expect(me(m).rage!.points).toBe(cost - (special.startCost ?? cost));
     m = run(t, m, 1, G, IDLE_INTENT, seen);
     expect(me(m).action).toMatchObject({ kind: 'Cast', phase: 'Recovery' });
+    expect(me(m).rage!.points).toBe(0);
     expect(m.duel.daggers).toHaveLength(special.shots?.count ?? 0);
     m = run(t, m, end - releaseEnd, G, IDLE_INTENT, seen);
     expect(me(m).action.kind).toBe('Idle');

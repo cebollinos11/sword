@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { lineupMatch } from '../controllers';
 import { rageGauge } from '../play/rageBar';
-import { loadTuningData } from '../tuning';
+import { loadTuningData, withWeapon } from '../tuning';
 import { secondsToTicks } from './constants';
 import type { SimEvent } from './events';
 import { IDLE_INTENT, type Intent } from './intent';
 import { createMatch, stepMatch, takeOverFighter, type MatchState } from './match';
+import { hashValue, restore, snapshot } from './index';
 import { stepRage } from './rage';
 import type { FighterState, RageState } from './state';
 
@@ -138,5 +139,98 @@ describe('Rage', () => {
     for (let t = 0; m.matchNumber === 1 && t < 100; t++) m = stepMatch(m, [], tuning);
     expect(m.matchNumber).toBe(2);
     expect(mine(m).rage!.points).toBe(0);
+  });
+});
+
+describe('a Special with a start cost (`startCost`)', () => {
+  const SLAM = tuning.specials.specials.Earthshaker!;
+  const START = 'startCost' in SLAM ? SLAM.startCost! : NaN;
+  const REST = SLAM.cost - START;
+  const points = (m: MatchState) => mine(m).rage!.points;
+  const drained = secondsToTicks(rage.drainAfterSeconds);
+  /** Fighter 0 with `weapon` at `rage` Rage, `idle` Ticks since it earned any, 9 m from the other unless said. */
+  const armed = (weapon: string, rage: number, idle = 0, distance = 9): MatchState => withRage(createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), rage, idle);
+  /** Every Tick's Match from a press on the first, for `ticks`; `change` alters the Match before a Tick. */
+  const press = (m: MatchState, ticks: number, change: (m: MatchState, t: number) => MatchState = (x) => x, t = tuning): MatchState[] =>
+    Array.from({ length: ticks }, (_, k) => (m = stepMatch(change(m, k), [k === 0 ? G : IDLE_INTENT, IDLE_INTENT], t)));
+  const tickOf = (ms: MatchState[], is: (e: SimEvent) => boolean) => ms.findIndex((m) => m.duel.events.some(is));
+
+  it('is the user\'s: 10 to start an Earthshaker, a Hook and Fling or a Suplex, 40 more as it comes off; the Fan of Knives costs all of its 50 at once', () => {
+    for (const name of ['Earthshaker', 'Hook and Fling', 'Suplex']) expect(tuning.specials.specials[name]).toMatchObject({ cost: 50, startCost: 10 });
+    expect(tuning.specials.specials['Fan of Knives']).not.toHaveProperty('startCost');
+    const fan = withWeapon(tuning, { special: 'Fan of Knives' }, 'Longsword');
+    expect(points(press(armed('Longsword', 60), 1, undefined, fan)[0]!)).toBe(10);
+  });
+
+  it('a slam pays the rest as it lands, though it fells nobody', () => {
+    const ms = press(armed('Sledge Hammer', SLAM.cost), 60);
+    const slam = tickOf(ms, (e) => e.type === 'Shockwave');
+    expect(slam).toBeGreaterThan(5);
+    expect(ms.slice(0, slam).every((m) => points(m) === REST)).toBe(true);
+    expect(points(ms[slam]!)).toBe(0);
+  });
+
+  it('a hold pays the rest as it catches, and a miss leaves it', () => {
+    const caught = press(armed('Halberd', SLAM.cost, 0, 1.8), 60);
+    const grab = tickOf(caught, (e) => e.type === 'Grab');
+    expect(points(caught[grab - 1]!)).toBe(REST);
+    expect(points(caught[grab]!)).toBe(0);
+    const missed = press(armed('Halberd', SLAM.cost), 100);
+    expect(mine(missed[99]!).action.kind).toBe('Idle');
+    expect(points(missed[99]!)).toBe(REST);
+  });
+
+  it.each([['Sledge Hammer', 9], ['Halberd', 1.8]] as const)('the drain takes nothing of what is owed: %s, started at exactly the cost after a long while idle', (weapon, distance) => {
+    const ms = press(armed(weapon, SLAM.cost, drained, distance), 80);
+    const off = tickOf(ms, (e) => e.type === 'Shockwave' || e.type === 'Grab');
+    expect(ms.slice(0, off).every((m) => points(m) === REST)).toBe(true);
+    expect(points(ms[off]!)).toBe(0);
+  });
+
+  it.each(['Sledge Hammer', 'Halberd'])('broken off, or its wielder dead, it has cost the start alone: %s', (weapon) => {
+    // A Stagger as a blow leaves it, and a Death by a fall's end: neither earns it any Rage.
+    const reel = (m: MatchState, k: number) => (k === 5 ? withFighter(m, 0, { action: { kind: 'Stagger', cause: 'Hit', from: 'Left' }, motion: { name: 'StaggerLeft', tick: 0 } } as Partial<FighterState>) : m);
+    const stopped = press(armed(weapon, SLAM.cost, drained), 60, reel);
+    expect(tickOf(stopped, (e) => e.type === 'Shockwave' || e.type === 'Grab')).toBe(-1);
+    expect(points(stopped[59]!)).toBe(REST);
+    const dead = press(armed(weapon, SLAM.cost), 60, (m, k) => (k === 5 ? withFighter(m, 0, { hp: 0 }) : m));
+    expect(mine(dead[59]!).death).toBeDefined();
+    expect(points(dead[59]!)).toBe(REST);
+  });
+
+  it('dead on the very Tick the slam lands, it still pays for it', () => {
+    const slam = tickOf(press(armed('Sledge Hammer', SLAM.cost), 60), (e) => e.type === 'Shockwave');
+    const ms = press(armed('Sledge Hammer', SLAM.cost), slam + 1, (m, k) => (k === slam ? withFighter(m, 0, { hp: 0 }) : m));
+    if (ms[slam]!.duel.events.some((e) => e.type === 'Shockwave')) expect(points(ms[slam]!)).toBe(0);
+    else expect(points(ms[slam]!)).toBe(REST);
+  });
+
+  it('what is owed is no charge: the bar says so, and no charge is announced until it is free', () => {
+    const ms = press(armed('Sledge Hammer', 95), 60);
+    const slam = tickOf(ms, (e) => e.type === 'Shockwave');
+    // 85 in the meter, 40 of it owed.
+    expect(rageGauge(mine(ms[3]!), tuning)).toMatchObject({ fill: 0.85, ready: false, charges: 0, denied: false });
+    expect(rageGauge(mine(ms[slam]!), tuning)).toMatchObject({ fill: 0.45, ready: false, charges: 0 });
+    expect(ms.some((m) => m.duel.events.some((e) => e.type === 'RageReady'))).toBe(false);
+    // Broken off by a blow at 85 and a little it earns, the 40 are its own again: one charge.
+    const freed: SimEvent[] = [];
+    let m = armed('Sledge Hammer', 95, 0, 1.5);
+    for (let k = 0; k < 45; k++) {
+      m = stepMatch(m, [k === 3 ? G : IDLE_INTENT, k === 0 ? { ...IDLE_INTENT, attack: true, direction: 'Left' } : IDLE_INTENT], tuning);
+      freed.push(...m.duel.events);
+    }
+    expect(freed.some((e) => e.type === 'Hit' && e.defender === 0)).toBe(true);
+    expect(freed.some((e) => e.type === 'Shockwave')).toBe(false);
+    expect(freed.filter((e) => e.type === 'RageReady')).toEqual([{ type: 'RageReady', fighter: 0, charges: 1 }]);
+  });
+
+  it('comes out the same from a snapshot taken between the start and the rest', () => {
+    for (const weapon of ['Sledge Hammer', 'Halberd']) {
+      const ms = press(armed(weapon, SLAM.cost, drained, 1.8), 70);
+      let m = restore(snapshot(ms[8]!));
+      for (let k = 9; k < 70; k++) m = stepMatch(m, [IDLE_INTENT, IDLE_INTENT], tuning);
+      expect(hashValue(m), weapon).toBe(hashValue(ms[69]!));
+      expect(points(m), weapon).toBe(0);
+    }
   });
 });

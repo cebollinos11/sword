@@ -13,8 +13,10 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
   (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored. A cast
-  (Earthshaker, Fan of Knives) is paid as its Wind-up starts, and lost if it is stopped. A hold (Hook and Fling, Suplex) is paid as it catches
-  someone: a miss, or one stopped before, costs none.
+  is paid as its Wind-up starts, and lost if it is stopped (Fan of Knives). A cast or a hold with a `startCost` (`data/specials.json`; Earthshaker, Hook and Fling
+  and Suplex: 10 of their 50) takes only that as it starts, and the rest as it comes off: a slam as it lands, felling someone or not, a hold as it catches someone. Missed,
+  or stopped before (a blow, a Death), the rest is kept. It starts only with the whole cost in hand, and what it is still owed neither drains
+  nor counts as a charge. A hold without a `startCost` would be paid whole as it catches.
 - **Drain:** after 8 s with no gain it drains (a full meter in 30 s), but only while it is below the Special's cost: a Special earned is never lost.
 - **Reset:** empty in a new Match, Run or Rematch. Carried over Duels, Floors, revives and the Soldiers a Player takes over.
 
@@ -34,6 +36,7 @@ Whirlwind's and a cast's own Hits and kills give nothing.
 
 - `MatchConfig.metered` lists the Players' Fighters (`lineupMatch`). They, and only they, carry `FighterState.rage` (`{ points, idle, held? }`); a Special
   asks only whether the Fighter has it (`hasRageFor`, by the Special it has: `specialOf`), so the Simulation never asks who is human. `takeOverFighter` removes it.
+- What a Special under way is owed is read off its Action (`owedRage`), so it needs no state of its own.
 - `stepRage` (`src/sim/rage.ts`) runs last in `step`, from the Tick's events. It emits `RageDenied` once per press and `RageReady` when a gain earns a charge.
 
 ## Feedback

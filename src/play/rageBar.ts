@@ -5,7 +5,7 @@
  * pay for shakes it, blinks the missing part and says so. While an effect runs, the time it has left drains over it in the effect's colour, with the seconds. Render only: it reads the Match state each frame.
  */
 import { effectColour } from '../render/effectColours';
-import { effectOn, inDuel, specialOf, specialOn, TICK_SECONDS, type FighterState } from '../sim';
+import { effectOn, inDuel, owedRage, specialOf, specialOn, TICK_SECONDS, type FighterState } from '../sim';
 import { RageFire, fireHeat } from './rageFire';
 import type { TuningData } from '../tuning';
 
@@ -37,17 +37,19 @@ export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' |
   if (!special) return null;
   const { name, cost, kind } = special;
   const { max } = tuning.rage;
-  const ready = f.rage.points >= cost;
+  // What a cast or hold under way is owed is not there to spend again.
+  const free = Math.max(0, f.rage.points - owedRage(f, tuning));
+  const ready = free >= cost;
   const effect = effectOn(f, tuning);
   const seconds = effect ? Math.max(0, f.special!.until! - tick) * TICK_SECONDS : 0;
   const running = effect && { name: effect.name, seconds, left: seconds / effect.seconds, colour: effectColour(effect) };
   // (A Whirlwind, a cast or a hold under way was paid for, and a press while an effect runs does nothing.)
-  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' && f.action.kind !== 'Cast' && f.action.kind !== 'Hold' };
+  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(free / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' && f.action.kind !== 'Cast' && f.action.kind !== 'Hold' };
 }
 
 /** A change (a part of a full bar) from which a gain flashes, and a drop is a spend: draining moves far less in a frame. */
 const GAIN_SHOWN = 0.004;
-const SPEND_SHOWN = 0.1;
+const SPEND_SHOWN = 0.08;
 /** How long (ms) the label says a press was denied. */
 const DENIED_MS = 900;
 

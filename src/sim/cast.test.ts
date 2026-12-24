@@ -74,16 +74,18 @@ function run(t: TuningData, m: MatchState, ticks: number, mine: Partial<Intent>,
 }
 
 describe('a cast', () => {
-  it('pays as it starts, and is spent though it is broken off', () => {
+  it('pays its start cost as it starts, which is spent though it is broken off', () => {
     const m = run(tuning, match(tuning, 'Sledge Hammer', 60), 1, G);
     expect(me(m).action).toEqual({ kind: 'Cast', phase: 'Wind-up', name: 'Earthshaker' });
-    expect(me(m).rage!.points).toBe(10);
+    expect(me(m).rage!.points).toBe(60 - QUAKE.startCost!);
     const seen: SimEvent[] = [];
     const started = run(tuning, run(tuning, match(tuning, 'Sledge Hammer', 60, 1.5), 3, {}, { attack: true, direction: 'Left' }), 1, G);
     const hit = run(tuning, started, 90, {}, {}, seen);
     expect(seen.some((e) => e.type === 'Stagger' && e.fighter === 0)).toBe(true);
     expect(seen.some((e) => e.type === 'Shockwave')).toBe(false);
-    expect(me(hit).rage!.points).toBeLessThan(60 - QUAKE.cost + 10);
+    // (Being hit earns it some.)
+    expect(me(hit).rage!.points).toBeGreaterThanOrEqual(60 - QUAKE.startCost!);
+    expect(me(hit).rage!.points).toBeLessThan(60 - QUAKE.startCost! + 10);
   });
 
   it('does not start without the Rage, and says so once', () => {
