@@ -6,12 +6,14 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 ## Rules
 
 - **Who:** human Players only, in every Format (traitors too). An AI's Special is free, as is that of an AI that takes over from a Player who left.
-- **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). With a Weapon that names none, G does nothing, the meter is hidden, and
+- **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). With no Weapon in hand it does the Suplex (`unarmed`), from the
+  same Rage. With a Weapon that names none, G does nothing, the meter is hidden, and
   Rage neither fills nor drains while it is wielded.
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
   (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored. A cast
-  (Earthshaker, Fan of Knives) is paid as its Wind-up starts, and lost if it is stopped.
+  (Earthshaker, Fan of Knives) is paid as its Wind-up starts, and lost if it is stopped. A hold (Hook and Fling, Suplex) is paid as it catches
+  someone: a miss, or one stopped before, costs none.
 - **Drain:** after 8 s with no gain it drains (a full meter in 30 s), but only while it is below the Special's cost: a Special earned is never lost.
 - **Reset:** empty in a new Match, Run or Rematch. Carried over Duels, Floors, revives and the Soldiers a Player takes over.
 

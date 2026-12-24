@@ -7,14 +7,14 @@ without code.
 > `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
 > One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean. The slow tier (`npm run test:slow`) runs once, after the last Stage.
 
-Status: Stages 1 to 3 built.
+Status: Stages 1 to 4 built.
 
 ## Progress
 
 - [x] Stage 1: the generic base, with today's two Specials moved onto it
 - [x] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
 - [x] Stage 3: casts (Earthshaker, Fan of Knives)
-- [ ] Stage 4: holds (Suplex, Hook and Fling)
+- [x] Stage 4: holds (Suplex, Hook and Fling)
 - [ ] Stage 5: the AI uses and answers them
 - [ ] Stage 6: Crescent Wave (only if wanted: see Open questions)
 
@@ -74,8 +74,8 @@ Sketch (numbers are first guesses):
     "Hellfire":       { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true },
     "Earthshaker":    { "kind": "cast", "cost": 50, "motion": "Earthshaker", "shock": { "radius": 4, "damage": 10, "height": 0.5 } },
     "Fan of Knives":  { "kind": "cast", "cost": 50, "motion": "FanThrow", "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60 } },
-    "Suplex":         { "kind": "hold", "cost": 50, "reach": 1.1, "carrySeconds": 3, "walk": 0.6, "throwForward": 5, "throwUp": 3, "landDamage": 20 },
-    "Hook and Fling": { "kind": "hold", "cost": 50, "reach": 2.2, "carrySeconds": 0, "throwForward": -4, "throwUp": 4, "landDamage": 25 }
+    "Suplex":         { "kind": "hold", "cost": 50, "motion": "Suplex", "by": "hands", "reach": 1.1, "arc": 45, "lunge": 0.5, "walk": 0.35, "carrySeconds": 3, "throwForward": 5, "throwUp": 3, "landDamage": 20 },
+    "Hook and Fling": { "kind": "hold", "cost": 50, "motion": "Hook", "by": "weapon", "reach": 2.2, "arc": 35, "lunge": 0, "walk": 0.4, "carrySeconds": 0, "throwForward": -4, "throwUp": 2, "landDamage": 25 }
   }
 }
 ```
@@ -229,6 +229,37 @@ Result:
 
 **4. Holds.** Hook and Fling before the Suplex: it has no carrying, so it proves the link first. Then carrying, dropping, throwing. *The Halberd and bare hands change
 over.*
+
+Result (the why is in ADR 0039):
+
+- **The kind:** `HoldSpecial { motion, by, reach, arc, lunge, walk, carrySeconds, throwForward, throwUp, landDamage }`. `by` is `hands` or `weapon`: what the body hangs from. `motion` names a set of Motions
+  (`holdMotions`: `HookReach`, `HookLift`, `HookThrow` and the victim's `HookHeldLift`, `HookHeldThrow`; one that carries has a `HeldCarry` too), from `npm run motions:holds`. One set serves every Weapon and Size, as
+  the Simulation puts the body where the hands or the Head are. All nine Weapons play both; no list.
+- **Where:** the clocks in `src/sim/actions/hold.ts`, all between the two in `src/sim/hold.ts` (`resolveGrabs`, `placeHeld`, `resolveSlams`, `resolveHolds`). Events `HoldPhase`, `Grab`, `HoldEnd` (`dropped` or not), `Slam`.
+- **Seeing it come, in Ticks:** the hook catches from 29 to 36 Ticks after the press (0.48 s of Wind-up), the hands from 22 to 30 (0.36 s). A miss is open for 36 more, with either.
+- **Avoiding it:** no Block helps. A Jump at any time before the catch clears it, first and last Tick of the Wind-up alike. Walking straight back 15 Ticks after the press escapes the hook from 1.9 m on and the hands from 1.25 m on (standing,
+  they catch to 2.2 m and 1.55 m, lunge included); stepping aside gains little. Any Hit stops it, but most swings started at the press land just too late: a Thrust begun within 5 Ticks beats the hook, nothing begun after
+  the press beats the hands. A Kick stops one that walks in; one that stands is only Shoved, and reaches on.
+- **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is in the air, down, in a Bind or in a hold (this plan first let a hold break a Bind). One that
+  swings, casts, reaches out or is Staggered can be caught, which ends what it did. Soldiers in the Crowd cannot. Two that reach for each other on the same Ticks both miss, and one that two reach for goes to the nearer.
+- **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, no Rage spent.
+- **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). G again, or
+  attack, throws at once. Nothing else does anything.
+- **The Held:** no struggling free, no being struck, no cover for its Holder. In a Duel it is up to 3 s of waiting and 20 HP, which half a Rage bar and a miss's risk are the price of.
+- **It is dropped**, upright and unhurt, by any wound of the Holder (one its armour soaked the Stagger of too), its Knockdown, Disarm, Death, or a walk off a ledge. A blow its Aegis absorbs does not, nor a Shove. The Special it began as
+  runs to its end whatever effect ends meanwhile.
+- **The throw:** 25 (hook) or 20 (Suplex) HP on level ground, no more: the fall counts from the ground the thrower stands on, so only a drop below it adds fall damage (at most 10). Lava, water and an Abyss kill, for the thrower.
+  A Wall, a shut Door and an Arena's edge stop the flight. The thrower's own body lets it pass. Its Chain Knockdowns are the thrower's; neither the Landing nor whom it bowls over
+  in the air earns Rage.
+- **Deviation:** `throwUp` of the hook is 2, not 4: it lets go at 2 m up, and with 4 the body hung in the air. It lands about 3.5 m behind.
+- **Cameras:** the follow camera of one held or thrown stays on its Holder's ground (`followHeight`), so its Player sees both; a body swung past the camera fades (`inHoldWith`). The Holder of a hook does not see the Landing, which is behind it: it hears
+  and feels it.
+- **Motions with a shield** come from `tools/shield-motions/gen.mjs`, run after. The Flail's ball is on the simulated tip while a body hangs from it.
+- **Look and sound:** `castView.ts` draws the Landing's cracks and dust as a small shock; `tools/hold-motions/gen.mjs` the Motions; cues `Grab`, `Heave` and a small `Quake`. First person steps out while a hold lasts, for both. Sandbox script "Hold".
+- **For Stage 5:** an AI neither holds nor answers one, so a Halberd AI and a bare-handed one have no Special. To use one: `holdReach`, `holdTimings`, `catchable`, `throwDistance` (to aim at lava, or at a friend of the victim's). To answer:
+  leave `holdReach` or Jump by `windUpEnd`; strike or shoot a Holder with a friend up (`HolderAction.with`). A Held enemy is still among an AI's targets, which nothing can hit: skip it by `canBeStruck`. `openingLeft` takes a miss's Recovery for an
+  opening of unknown length.
+- Protocol 76. A Halberd in a Whirlwind test pins it (`src/sim/whirlwindWeapons.testdata.ts`).
 
 **5. The AI.** One table of when to use and how to answer each kind: back off from an effect, jump a shock, keep away from a grab, hit a carrier to free an ally.
 An AI pays no Rage, so each Special needs a rest between uses (`aiRestSeconds`, in the AI's memory) or enemies would be invulnerable half the time. Beginner does

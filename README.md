@@ -44,7 +44,7 @@ from the last. Nothing Blocks a Punch, but it never interrupts who it hits. Bloc
 | ○ / B | Throw (hold) |
 | △ / Y | Sheathe / Draw |
 | L1 / LB | Feint |
-| R1 / RB | Special: the Whirlwind (hold to coil), with the Arming Sword the Primed Blade (press to switch on or off), or with the Twin Swords, the Dagger, the Sword and Shield and the Flail an effect that runs for some seconds from the press, or with the Sledge Hammer the Earthshaker (press: a slam that knocks down everyone standing near), once you have the Rage for it |
+| R1 / RB | Special: the Whirlwind (hold to coil), with the Arming Sword the Primed Blade (press to switch on or off), or with the Twin Swords, the Dagger, the Sword and Shield and the Flail an effect that runs for some seconds from the press, or with the Sledge Hammer the Earthshaker (press: a slam that knocks down everyone standing near), with the Halberd Hook and Fling (press: hook the enemy in front and heave them over your head), or with your Weapon away the Suplex (press: grab, carry, press again to throw), once you have the Rage for it |
 | L3 | Crouch |
 | D-pad | Aim Direction |
 | Options / Start | Pause menu |
