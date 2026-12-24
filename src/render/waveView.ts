@@ -32,9 +32,9 @@ const COLUMNS = 48;
 const SHEETS = [{ rows: 5 }, { rows: 4 }, { rows: 8 }, { rows: 4 }] as const;
 const VERTICES = SHEETS.reduce((n, { rows }) => n + (COLUMNS + 1) * (rows + 1), 0);
 /** How far back (m) the crescent is deep at its middle, how high its light stands there, and how long its wake is at most. */
-const DEPTH = 0.62;
-const STANDS = 0.3;
-const WAKE = 2.1;
+const DEPTH = 0.7;
+const STANDS = 0.46;
+const WAKE = 2.6;
 
 /** Where wave `d` is `back` Ticks before the Tick it is of: straight back along its way. */
 const before = (d: DaggerState, back: number): Vec3 => ({ x: d.position.x - d.velocity.x * back * TICK_SECONDS, y: d.position.y, z: d.position.z - d.velocity.z * back * TICK_SECONDS });
@@ -150,12 +150,12 @@ const waveMaterial = (): THREE.ShaderMaterial =>
         } else if (sheet < 1.5) {
           // Standing: a bright thread, and its glow.
           float d = abs(v);
-          white = 1.0 - smoothstep(0.05, 0.3, d);
-          light = 0.75 * pow(1.0 - d, 2.4) + white * 0.7;
+          white = 1.0 - smoothstep(0.03, 0.24, d);
+          light = 0.85 * pow(1.0 - d, 2.0) + white * 0.7;
         } else if (sheet < 2.5) {
           // The wake: strands that stream back and part.
           float strand = noise(vec2(vPlace.x * 16.0, flown * 1.3 - v * 1.6)) * noise(vec2(vPlace.x * 5.0 + 7.0, flown * 0.8 - v));
-          light = 1.5 * strand * pow(1.0 - v, 1.4) * ends;
+          light = 3.2 * strand * pow(1.0 - v, 1.2) * ends;
         } else light = 0.42 * pow(1.0 - abs(v), 2.0) * ends;
         light *= strength * (1.0 + 0.8 * burst);
         vec3 c = mix(colour, vec3(1.0, 0.97, 1.0), clamp(white * 0.95 + burst * 0.3, 0.0, 1.0));

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { effectShown, effectSteel } from './effectView';
-import { carriesWave } from './waveView';
+import { carriesWave, sendingWave } from './waveView';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, specialOn, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
@@ -1175,6 +1175,8 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
   const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
   const f = to.fighters[i]!;
   if (!weaponless(f)) {
+    // A swing keeps its wave's light as the wave leaves it.
+    if (sendingWave(to, i)) return { ...pose, steelLight: WAVE_EMISSIVE };
     if (!f.special || f.sheathed || f.death) return pose;
     const effect = effectShown(f, from.tick + (to.tick - from.tick) * alpha, tuning);
     const light = specialOn(f, 'primed', tuning) ? PRIMED_EMISSIVE : carriesWave(f, tuning) ? WAVE_EMISSIVE : effect && effect.strength === 1 ? effectSteel(effect.effect) : null;
