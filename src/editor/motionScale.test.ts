@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { loadTuningData } from '../tuning';
+import { loadTuningData, type TuningData } from '../tuning';
 import { scaleMotion } from './motionEdit';
 import { EditorSession } from './session';
 
-const tuning = loadTuningData();
+const shipped = loadTuningData();
+const overhead = shipped.motions.Overhead!;
+/** The Overhead with only the keys that set the sword hand: one plain row of Pose Keys (0, 0.35, 0.6, 0.72, 1.1 s) to edit, without the off hand's own. */
+const plainOverhead = { ...overhead, poseKeys: overhead.poseKeys.filter((k) => k.rightHand || k.idle?.includes('rightHand')) };
+const tuning: TuningData = { ...shipped, motions: { ...shipped.motions, Overhead: plainOverhead } };
 
 describe('scaling a Motion timeline', () => {
   it('stretches the duration, Pose Keys and markers by one factor', () => {
