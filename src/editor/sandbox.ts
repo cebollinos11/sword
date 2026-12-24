@@ -26,7 +26,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pane } from 'tweakpane';
 import {
   arenaOf,
-  attack,
+  attack, attackTimings,
   createInitialState,
   createMatch,
   duelPlacements,
@@ -307,6 +307,19 @@ function recoveryRollDuel(tuning: TuningData): SandboxRun {
   return scripted(tuning, 1.1, a, b, trackLength(a));
 }
 
+/** The Bind (docs/plans/disarm.md): yellow, its Primed Blade on (pick it a Weapon that has it: the Arming Sword), Blocks blue's Left and wrenches its Weapon away. */
+function bindDuel(tuning: TuningData): SandboxRun {
+  const initial = createInitialState(tuning, 1, duelPlacements(1.5), pickedWeapons(), undefined, undefined, pickedSizes());
+  const start = { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : f)) };
+  return precompute(duelSandbox(tuning), start, [scriptedController([...block('Right', 85), ...wait(1)]), scriptedController([...wait(20), ...attack('Left'), ...wait(1)])], 260);
+}
+
+/** The Bind an early Chamber begins: yellow swings blue's Left back at it on the first Tick of its Release. */
+function chamberBindDuel(tuning: TuningData): SandboxRun {
+  const press = 20 + attackTimings(tuning, weaponPicks.blue, 'Left').windUpEnd + 1;
+  return scripted(tuning, 1.4, [...wait(press), ...attack('Right')], [...wait(20), ...attack('Left')], 260);
+}
+
 /** How many Throwables yellow carries in the Throw scripts, whatever its kind's count: enough for every throw. */
 const THROW_SCRIPT_COUNT = 9;
 
@@ -415,6 +428,8 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   'Spin-up': spinUpDuel,
   Punch: punchDuel,
   Whirlwind: whirlwindDuel,
+  Bind: bindDuel,
+  'Bind (early Chamber)': chamberBindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,
   'Recovery Roll': recoveryRollDuel,
@@ -931,6 +946,8 @@ saved ${file} (${result})`),
         if (e.type === 'Block') return `${e.tick} Block ${e.defender} stops ${e.attacker} (${e.direction})`;
         if (e.type === 'WallStrike') return `${e.tick} F${e.attacker}'s ${e.direction} strikes a wall`;
         if (e.type === 'Stagger') return `${e.tick} F${e.fighter} Stagger (${e.cause})`;
+        if (e.type === 'Disarmed') return `${e.tick} F${e.by} Disarms F${e.fighter}`;
+        if (e.type === 'WeaponRecovered') return `${e.tick} F${e.fighter} has its Weapon back${e.returned ? ' (by itself)' : ''}`;
         if (e.type === 'Chamber') return `${e.tick} Chamber: F${e.chamberer} cancels F${e.attacker} (${e.direction})`;
         if (e.type === 'Feint') return `${e.tick} F${e.fighter} Feint ${e.from} → ${e.into.kind} ${e.into.direction}`;
         if (e.type === 'Jump') return `${e.tick} F${e.fighter} Jump`;
@@ -944,6 +961,8 @@ saved ${file} (${result})`),
         if (e.type === 'Sheathed') return `${e.tick} F${e.fighter} Sheathed`;
         if (e.type === 'Drawn') return `${e.tick} F${e.fighter} Drawn`;
         if (e.type === 'Poise') return `${e.tick} F${e.fighter} Poise ${e.broken ? 'broken' : `soaks (${e.left}/${e.max} left)`}`;
+        if (e.type === 'Bind') return `${e.tick} F${e.fighter} Binds F${e.caught}`;
+        if (e.type === 'Primed') return `${e.tick} F${e.fighter} Primed Blade ${e.on ? 'on' : 'off'}`;
         if (e.type === 'RageDenied') return `${e.tick} F${e.fighter} has too little Rage`;
         if (e.type === 'RageReady') return `${e.tick} F${e.fighter} has the Rage for its Special (×${e.charges})`;
         return `${e.tick} Duel over: ${e.winner === null ? 'draw' : `F${e.winner} wins`}`;

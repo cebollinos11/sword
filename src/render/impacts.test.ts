@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData } from '../tuning';
 import { attack, hold, runDuel, createInitialState, duelPlacements } from '../sim';
-import { dustPuffs, FUMA_BOUNCE_SPARK, impactBursts } from './impacts';
+import { DISARM_SPARK, dustPuffs, FUMA_BOUNCE_SPARK, impactBursts } from './impacts';
 
 const tuning = loadTuningData();
 
@@ -135,5 +135,27 @@ describe('dustPuffs', () => {
     const sliding = fighters.map((f, i) => (i === 1 ? { ...f, slide: { vx: 0, vz: 3, ticks: 10 } } : f));
     expect(dustPuffs(3, { fighters: sliding, events: [] }).map((p) => p.kind)).toEqual(['Scuff']);
     expect(dustPuffs(4, { fighters: sliding, events: [] })).toEqual([]);
+  });
+});
+
+describe('impactBursts for a Disarm', () => {
+  it('a Weapon struck from the hand sparks where it left it; taking it up again does not', () => {
+    const point = { x: 0, y: 1.1, z: 0.4 };
+    const { fighters } = createInitialState(tuning, 1, duelPlacements(1.2));
+    const events = [{ type: 'Disarmed', fighter: 0, by: 1, point, at: { x: 0, y: 0, z: 3 } }, { type: 'WeaponRecovered', fighter: 0, returned: false }] as const;
+    expect(impactBursts({ fighters, events }, tuning)).toEqual([{ kind: 'Spark', point, strength: DISARM_SPARK }]);
+  });
+});
+
+describe('a Bind', () => {
+  it('sheds sparks where the blades cross until the Weapon is torn away, then bursts', () => {
+    const { fighters } = createInitialState(tuning, 1, duelPlacements(1.5));
+    const at = (tick: number, torn = false) =>
+      impactBursts({ events: [], fighters: [{ ...fighters[0]!, action: { kind: 'Bind', role: 'Wrench', with: 1, direction: 'Left', ...(torn && { torn: true as const }) }, motion: { name: 'BindWrench', tick } }, fighters[1]!] }, tuning).map((b) => b.kind);
+    expect(at(10)).toEqual(['Grind']);
+    expect(at(11)).toEqual([]);
+    expect(at(30, true)).toEqual([]);
+    const point = { x: 0, y: 1, z: 0 };
+    expect(impactBursts({ fighters, events: [{ type: 'Disarmed', fighter: 1, by: 0, point, at: point, wrenched: true }] }, tuning).map((b) => b.kind)).toEqual(['Spark', 'Chamber']);
   });
 });

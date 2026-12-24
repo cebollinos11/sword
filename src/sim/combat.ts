@@ -796,7 +796,7 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
 
   const { x: mx, z: mz } = defenderIntent.move;
   // An enemy in the air is knocked down whatever it does, and so is a shield-bearer standing still; a defender already in Knockdown is only Shoved: nobody is knocked down twice.
-  const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || hasShield(tuning, defender.weapon) !== undefined) && defender.action.kind !== 'Knockdown';
+  const knocked = (mx !== 0 || mz !== 0 || (defender.air !== undefined && attacker.team !== defender.team) || (hasShield(tuning, defender.weapon) !== undefined && !defender.lost)) && defender.action.kind !== 'Knockdown';
   const { kick } = tuning;
   const damage = attacker.team === defender.team ? 0 : (knocked ? kick.knockdownDamage : kick.shoveDamage) * modsOf(attacker).kickDamage * modsOf(defender).damageTaken;
   // Steel Boots' `kickPush` lengthens the Slide over the same Ticks (a faster push); a Chain Knockdown it starts slides as ever.

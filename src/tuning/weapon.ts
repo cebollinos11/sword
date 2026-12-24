@@ -16,7 +16,7 @@ import { parseRelicEffects, type RelicEffects } from './relics';
 import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 /** The Specials a Weapon may have: the move the Special button (G) does, which costs a Player Rage (docs/plans/rage.md). */
-export const SPECIALS = ['Whirlwind'] as const;
+export const SPECIALS = ['Whirlwind', 'Primed Blade'] as const;
 export type Special = (typeof SPECIALS)[number];
 
 export const WEAPON_GRIPS = ['oneHanded', 'twoHanded', 'dual'] as const;

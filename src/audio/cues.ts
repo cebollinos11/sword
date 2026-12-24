@@ -8,7 +8,7 @@
  */
 import type { UiCue } from './ui';
 import { clamp } from '../math';
-import { CHASE, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
+import { CHASE, lostWeaponAt, TICK_SECONDS, whirlwindTimings, type CrowdState, type DaggerState, type DeathCause, type Direction, type FighterState, type MatchEvent, type SimEvent, type SimState, type StepPace, type Vec3 } from '../sim';
 import { spinUpChargeTicks, throwableTuning, weaponByName, whirlTurns, type HitZone, type TroopTuning, type TuningData } from '../tuning';
 import { CHEST } from './spatial';
 
@@ -72,7 +72,7 @@ export interface WhirlwindChargeCue extends Placed {
   readonly fighter: number;
 }
 
-/** A Whirlwind's hold became armed (letting go now Spins): a bright shimmer of steel. */
+/** A Whirlwind's hold became armed (letting go now Spins), or a Primed Blade was switched on: a bright shimmer of steel. */
 export interface WhirlwindArmedCue extends Placed {
   readonly sound: 'WhirlwindArmed';
   readonly fighter: number;
@@ -241,7 +241,7 @@ export interface SheatheCue extends Placed {
   readonly weight: number;
 }
 
-/** A Draw reached its swap: steel sliding out of its slot, brighter than a Sheathe, ending in a ring. */
+/** A Draw reached its swap (or a Disarmed Fighter has its Weapon back): steel sliding out of its slot, brighter than a Sheathe, ending in a ring. */
 export interface DrawCue extends Placed {
   readonly sound: 'Draw';
   readonly fighter: number;
@@ -275,11 +275,34 @@ export interface RicochetCue extends Placed {
   readonly defender: number;
 }
 
-/** A Blocked dagger landed on the floor at `point`: a light clatter of steel. Render-only (the Simulation has dropped it), so the Renderer sends it. */
+/**
+ * A Blocked dagger landed on the floor at `point`: a light clatter of steel. Render-only (the Simulation has dropped it), so the Renderer sends it.
+ * Or, with a `weight`, a Weapon struck from the hand landed there (read from the state, `soundCues`).
+ */
 export interface ClatterCue extends Placed {
   readonly sound: 'Clatter';
   readonly point: Vec3;
   readonly surface: Surface;
+  /** A whole Weapon's clatter, longer and fuller: its weight (0 light … 1 heavy), as for a Swing. Absent for a dagger. */
+  readonly weight?: number;
+}
+
+/** A Weapon was struck from its Fighter's hand (Disarmed): a ringing clang of steel sent flying. `weight` is the Weapon's (0 light … 1 heavy), as for a Swing. */
+export interface DisarmCue extends Placed {
+  readonly sound: 'Disarm';
+  readonly fighter: number;
+  readonly weight: number;
+}
+
+/** How long a Bind grinds when no Tuning Data is given to say. */
+const BIND_SECONDS = 0.45;
+
+/** Two blades locked in a Bind: steel grinding on steel, rising as one is wrenched round the other, for `seconds`. */
+export interface BindCue extends Placed {
+  readonly sound: 'Bind';
+  readonly fighter: number;
+  readonly weight: number;
+  readonly seconds: number;
 }
 
 /** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk; a Spear's (`look`) deeper and heavier, a Fuma's ringing. */
@@ -449,6 +472,8 @@ export type SoundCue =
   | RicochetCue
   | FumaStrikeCue
   | ClatterCue
+  | DisarmCue
+  | BindCue
   | ThunkCue
   | WallStrikeCue
   | SplatterCue
@@ -669,6 +694,20 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'Drawn':
         cues.push({ sound: 'Draw', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
         break;
+      case 'Disarmed':
+        cues.push({ sound: 'Disarm', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: e.point });
+        break;
+      case 'Bind': {
+        cues.push({ sound: 'Bind', fighter: e.fighter, weight: weaponWeight(fighter(e.caught)), seconds: tuning ? tuning.disarm.bind.lockSeconds + tuning.disarm.bind.wrenchSeconds : BIND_SECONDS, at: e.point });
+        break;
+      }
+      case 'WeaponRecovered':
+        cues.push({ sound: 'Draw', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
+        break;
+      case 'Primed':
+        // Switched on, the same shimmer of steel as an armed Whirlwind; off, nothing.
+        if (e.on) cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
+        break;
       case 'WhirlwindArmed':
         cues.push({ sound: 'WhirlwindArmed', fighter: e.fighter, at: body(e.fighter) });
         break;
@@ -694,6 +733,12 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
   }
   // (A state made up for the ears alone may carry no flights.)
   if (now && tuning) for (const d of now.daggers ?? []) if (whirrs(d, tuning)) cues.push({ sound: 'Whirr', at: d.position });
+  // A Lost Weapon comes down: read from the state alone, `disarm.flightSeconds` after it was struck away, so a Rollback, a scrub or a replay hears the same.
+  if (now && tuning) for (const f of now.fighters) {
+    if (f.lost && lostWeaponAt(f.lost, now.tick, tuning).landed && !lostWeaponAt(f.lost, now.tick - 1, tuning).landed) {
+      cues.push({ sound: 'Clatter', point: f.lost.at, surface, weight: weaponWeight(f), at: f.lost.at });
+    }
+  }
   if (now && tuning) now.fighters.forEach((f, i) => {
     if (windsFuma(f, tuning) && f.action.kind === 'Throw' && f.action.startTick === now.tick) cues.push({ sound: 'FumaCry', fighter: i, at: body(i) });
     const spinUp = windingFuma(f, now.tick, tuning);

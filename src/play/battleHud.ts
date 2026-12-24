@@ -24,6 +24,7 @@ import {
 import { startingTickets, type BattleTuning, type TuningData } from '../tuning';
 import { Minimap } from '../render/minimap';
 import type { Ping } from '../net';
+import { disarmedLine, showLine } from './disarmedLine';
 import { RageBar } from './rageBar';
 import { statsText } from './statsText';
 import { TroopChoice, type TroopCard } from './troopChoice';
@@ -215,6 +216,8 @@ export class BattleHud {
   private readonly hpText = document.createElement('div');
   private readonly banner = document.createElement('div');
   private readonly results = document.createElement('div');
+  /** The Player's Weapon is lost (`disarmedLine`); hidden otherwise. */
+  private readonly disarmed = document.createElement('div');
   private readonly map = document.createElement('div');
   private readonly minimap: Minimap;
   private bannerUntil = 0;
@@ -282,6 +285,8 @@ export class BattleHud {
     this.banner.className = 'hud-banner';
     this.results.className = 'hud-results';
     this.results.hidden = true;
+    this.disarmed.className = 'hud-disarmed';
+    this.disarmed.hidden = true;
     this.minimap = new Minimap(battle);
     this.map.className = 'battle-map';
     this.map.append(this.minimap.canvas);
@@ -290,7 +295,7 @@ export class BattleHud {
     key.textContent = 'N: map';
     this.stats.className = 'hud-stats';
     this.troops.onPick = (troop) => this.onTroop(troop);
-    this.root.append(strip, me, this.rage.root, this.map, key, this.stats, this.troops.root, this.banner, this.results);
+    this.root.append(strip, me, this.rage.root, this.map, key, this.stats, this.disarmed, this.troops.root, this.banner, this.results);
     container.append(this.root);
   }
 
@@ -328,6 +333,7 @@ export class BattleHud {
     });
     if (this.sites?.arena !== match.arena) this.sites = { arena: match.arena, objectives: battlefieldOf(this.battle, match.arena)?.objectives ?? [] };
     this.plan.textContent = crowd.rout ? '' : `Your army is ${armyPlan(crowd, this.sites.objectives, myTeam)}`;
+    showLine(this.disarmed, disarmedLine(match, me));
     const f = duel.fighters[me];
     this.rage.update(f, this.tuning);
     const record = playerRecord(duel, me);

@@ -3,7 +3,7 @@
  * `pathIsSafe`), a move turned aside onto safe ground (`safeMove`), keeping off Lava's edge (`edgeKeep`), and stepping
  * round a Fighter in its way (`sidestep`).
  */
-import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2 } from '../../sim';
+import { type Airborne, blockedAt, deadlyGround, type FighterState, groundBelow, inDuel, type Intent, jumpArcFrom, navMesh, navPolygon, type SimState, type Vec2, type Vec3 } from '../../sim';
 import { parseFloorArena } from '../../sim/delver';
 import type { ArenaGeometry, TuningData } from '../../tuning';
 import type { Sighting } from './types';
@@ -174,6 +174,23 @@ export function edgeKeep(ctx: AiContext, state: SimState, self: FighterState, in
     if (!deadlyAt(self.position.x + step.x * PINCH_KEEP, self.position.z + step.z * PINCH_KEEP)) return intent;
   }
   return { ...intent, move: { x, z } };
+}
+
+/**
+ * Whether it leaves its Lost Weapon lying at `at` (docs/plans/disarm.md) until it comes back by itself: wary, with an enemy within WARY_ENEMY, and
+ * Lava within WARY_KEEP of it, where `edgeKeep` would not let it go anyway.
+ */
+export function keepsOffFor(ctx: AiContext, state: SimState, self: FighterState, at: Vec3): boolean {
+  if (!ctx.wary) return false;
+  const { tuning: tn, arena } = world(ctx, state);
+  if ((!parseFloorArena(state.arena) && !tn.battle.levels.offDeadly) || !hasLava(arena) || !enemyWithin(ctx, self, WARY_ENEMY)) return false;
+  for (let r = EDGE_KEEP; r <= WARY_KEEP + 1e-9; r += 0.5) {
+    for (const [dx, dz] of EDGE_DIRS) {
+      const g = groundBelow(arena, at.x + dx * r, at.z + dz * r, at.y + tn.fall.stepUp);
+      if (g && deadlyGround(arena, at.x + dx * r, at.z + dz * r, g.y) === 'Lava') return true;
+    }
+  }
+  return false;
 }
 
 /** The nearest Fighter of another Team in the Duel within `r` (m, flat) of `self` on its level, as it saw them (its oldest Observation kept), or null. */

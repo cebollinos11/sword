@@ -6,6 +6,7 @@ import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
 import { piecesOfFall, severing, type Pieces } from './dismember';
 import { ragdollPose } from './ragdoll';
+import { lostWeaponFrame, type LostWeaponFrame } from './lostWeapon';
 import { offSwordIn, sheathedBlade, sheathedPose, sheathedShield } from './sheathed';
 import { chainLinks, FLAIL_LINKS, flailBallRadius, flailChainOf, linkSpacing, reachOf, rigidBall, sheathedFlail, shaftEnd, shaftLength, type FlailChain } from './flailChain';
 import { bladeSteel, STEEL_EMISSIVE } from './steel';
@@ -38,6 +39,9 @@ export function teamColour(team: number, k: number): number {
 export function fighterColours(teams: readonly number[]): number[] {
   return teams.map((team, i) => teamColour(team, teams.slice(0, i).filter((t) => t === team).length));
 }
+
+/** The steel's emissive while its Primed Blade is on (docs/plans/primed-blade.md), over any Grade tint: a cold blue light every Player can read. */
+export const PRIMED_EMISSIVE = 0x2f9fe0;
 
 /** The wood's emissive (none): the base its Grade tint (the staff's) moves from. */
 const WOOD_EMISSIVE = 0x000000;
@@ -73,6 +77,10 @@ const SOAK_FLASH_COLOUR = new THREE.Color(0.45, 0.7, 1.25);
 export class FighterView {
   readonly root = new THREE.Group();
   private readonly skeleton = new THREE.Group();
+  /** The Weapon's meshes and its blood: apart from the body, so a Lost Weapon does not shudder with it (`setStrike`). */
+  private readonly armory = new THREE.Group();
+  /** The Weapon was last drawn lost (`DrawnPose.lost`): flying off or lying, not in the hand. */
+  private lost = false;
   private model: BodyModel | undefined;
   /** The model in pieces (Dismemberment), kept for as long as it is asked for the same cut: scrubbing over a Death cuts it once. */
   private cut: { readonly body: BodyCut; readonly of: Pieces; readonly size: Size } | undefined;
@@ -132,6 +140,8 @@ export class FighterView {
   private enchantStyles: readonly MoteStyle[] = [];
   private enchantSeconds = 0;
   private readonly motes = new EnchantMotes();
+  /** Whether its Primed Blade is drawn on. */
+  private primed = false;
   /** The steel's glint (`steelGlintPatch`), lit from the motes' glint each `update`. */
   private readonly glint = glintUniforms();
   /** Resolves once its Body is drawn as it will stay: its model in (or failed to load), or at once for the bare Skeleton. */
@@ -281,7 +291,8 @@ export class FighterView {
     // The motes' and the trail's positions are the world's (they stay where they were shed), though they hang off the root for its visibility.
     this.root.add(this.motes.points, this.motes.trail);
     this.owned.push(this.motes);
-    this.root.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
+    this.root.add(this.armory);
+    this.armory.add(this.sword.group, this.offSword.group, this.polearm.group, this.hammer.group, this.staff.group, this.dagger.group, this.scimitar.group, this.offScimitar.group, this.flail.group, this.shield.group);
   }
 
   /** Free what this view made: the primitives' geometries and materials, a loaded model's own materials (its geometry and textures are the shared template's), and its pieces. */
@@ -314,12 +325,14 @@ export class FighterView {
 
   /**
    * A blow's look on the body (`strike.ts`): a flash of `look.flash` (0: none, gold for a resisted Knockdown, else white-hot) over the whole body, and the model, Weapon and all,
-   * drawn `look.offset` off its place (the shudder). Drawing only: it never moves the Fighter.
+   * drawn `look.offset` off its place (the shudder), but for a Weapon that is lost. Drawing only: it never moves the Fighter.
    */
   setStrike(look: StrikeLook): void {
     const c = look.gold ? RESISTED_FLASH_COLOUR : look.soaked ? SOAK_FLASH_COLOUR : HIT_FLASH_COLOUR;
     this.woundUniforms.uHitFlash.value.setRGB(c.r * look.flash, c.g * look.flash, c.b * look.flash);
     this.root.position.set(look.offset.x, look.offset.y, look.offset.z);
+    if (this.lost) this.armory.position.copy(this.root.position).negate();
+    else this.armory.position.set(0, 0, 0);
   }
 
   /**
@@ -373,7 +386,7 @@ export class FighterView {
   }
 
   private tint(): void {
-    this.steel.emissive.setHex(gradeTint(STEEL_EMISSIVE, this.grade));
+    this.steel.emissive.setHex(this.primed ? PRIMED_EMISSIVE : gradeTint(STEEL_EMISSIVE, this.grade));
     this.wood.emissive.setHex(this.staffLook ? enchantTint(gradeTint(WOOD_EMISSIVE, this.grade), this.enchants) : WOOD_EMISSIVE);
   }
 
@@ -421,7 +434,17 @@ export class FighterView {
       this.staffLook = !this.staffLook;
       this.tint();
     }
-    const armed = (pose as DrawnPose).weaponless !== true;
+    const primed = (pose as DrawnPose).primed === true;
+    if (primed !== this.primed) {
+      this.primed = primed;
+      this.tint();
+    }
+    // Its Weapon where it flies or lies, if it is lost: the same meshes, so it keeps its Grade, its enchantments and its blood.
+    const lost = (pose as DrawnPose).lost;
+    this.lost = lost !== undefined;
+    const armed = lost !== undefined || (pose as DrawnPose).weaponless !== true;
+    const { blade: held, offBlade } = lost ?? pose;
+    const { flail, shield } = lost ?? (pose as DrawnPose);
     this.sword.group.visible = armed && weapon.look === 'sword';
     this.polearm.group.visible = armed && weapon.look === 'polearm';
     this.hammer.group.visible = armed && weapon.look === 'hammer';
@@ -429,24 +452,24 @@ export class FighterView {
     this.dagger.group.visible = armed && weapon.look === 'dagger';
     this.scimitar.group.visible = armed && weapon.look === 'scimitar';
     this.flail.group.visible = armed && weapon.look === 'flail';
-    if (weapon.look === 'polearm') placePolearm(this.polearm, pose.blade, weapon);
-    else if (weapon.look === 'hammer') placeHammer(this.hammer, pose.blade, weapon);
-    else if (weapon.look === 'staff') placeStaff(this.staff, pose.blade, weapon);
-    else if (weapon.look === 'dagger') placeCurved(this.dagger, DAGGER, pose.blade, weapon);
-    else if (weapon.look === 'scimitar') placeCurved(this.scimitar, SCIMITAR, pose.blade, weapon);
-    else if (weapon.look === 'flail') placeFlail(this.flail, pose.blade, weapon, (pose as DrawnPose).flail);
-    else placeSword(this.sword, pose.blade, weapon);
+    if (weapon.look === 'polearm') placePolearm(this.polearm, held, weapon);
+    else if (weapon.look === 'hammer') placeHammer(this.hammer, held, weapon);
+    else if (weapon.look === 'staff') placeStaff(this.staff, held, weapon);
+    else if (weapon.look === 'dagger') placeCurved(this.dagger, DAGGER, held, weapon);
+    else if (weapon.look === 'scimitar') placeCurved(this.scimitar, SCIMITAR, held, weapon);
+    else if (weapon.look === 'flail') placeFlail(this.flail, held, weapon, flail);
+    else placeSword(this.sword, held, weapon);
     this.shield.group.visible = armed && weapon.shield !== undefined;
-    if (weapon.shield) placeShield(this.shield, (pose as DrawnPose).shield ?? shieldFrame(p, weapon.shield));
-    this.offSword.group.visible = armed && weapon.look === 'sword' && pose.offBlade !== undefined;
-    if (this.offSword.group.visible) placeSword(this.offSword, pose.offBlade!, weapon);
-    this.offScimitar.group.visible = armed && weapon.look === 'scimitar' && pose.offBlade !== undefined;
-    if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, pose.offBlade!, weapon);
-    if (armed) this.placeBlood(pose.blade, weapon, (pose as DrawnPose).flail);
+    if (weapon.shield) placeShield(this.shield, shield ?? shieldFrame(p, weapon.shield));
+    this.offSword.group.visible = armed && weapon.look === 'sword' && offBlade !== undefined;
+    if (this.offSword.group.visible) placeSword(this.offSword, offBlade!, weapon);
+    this.offScimitar.group.visible = armed && weapon.look === 'scimitar' && offBlade !== undefined;
+    if (this.offScimitar.group.visible) placeCurved(this.offScimitar, SCIMITAR, offBlade!, weapon);
+    if (armed) this.placeBlood(held, weapon, flail);
     else for (const mesh of this.bloodMeshes) mesh.visible = false;
-    this.motes.update(this.fade.view.value < 1 ? NO_STYLES : this.enchantStyles, pose.blade.hilt, pose.blade.tip, this.enchantSeconds, this.root.position);
-    const { hilt, tip } = pose.blade;
-    const at = this.root.position;
+    this.motes.update(this.fade.view.value < 1 ? NO_STYLES : this.enchantStyles, held.hilt, held.tip, this.enchantSeconds, lost ? STILL : this.root.position);
+    const { hilt, tip } = held;
+    const at = lost ? STILL : this.root.position;
     this.glint.uGlintHilt.value.set(hilt.x + at.x, hilt.y + at.y, hilt.z + at.z);
     this.glint.uGlintAxis.value.set(tip.x - hilt.x, tip.y - hilt.y, tip.z - hilt.z);
     this.glint.uGlintAt.value = this.motes.glint.on ? this.motes.glint.along : -10;
@@ -520,7 +543,7 @@ export class FighterView {
     while (this.bloodMeshes.length < n) {
       const mesh = new THREE.Mesh(this.shapes.box, this.bloodMaterial);
       this.bloodMeshes.push(mesh);
-      this.root.add(mesh);
+      this.armory.add(mesh);
     }
     for (let k = 0; k < this.bloodMeshes.length; k++) this.bloodMeshes[k]!.visible = k < n;
     if (n === 0) return;
@@ -1127,6 +1150,10 @@ export interface DrawnPose extends SkeletonPose {
   readonly look?: HeadTurn;
   /** The Fighter has no Weapon at all: none is drawn, in hand or in its slot. */
   readonly weaponless?: true;
+  /** Its Primed Blade is on, with the Weapon in hand: its steel glows. */
+  readonly primed?: true;
+  /** Its Weapon was struck from its hand (`weaponless` too): where it flies or lies, in place of the hand's. */
+  readonly lost?: LostWeaponFrame;
 }
 
 /** Each Death Ragdoll pose's pieces, so a body lying still is not taken apart again every frame. */
@@ -1135,13 +1162,21 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
 /**
  * The pose to draw for Fighter `i` a share `alpha` of the way from Tick `from` to Tick `to` (the same Duel):
  * its solved Skeletons interpolated, or once it has fallen, its Death Ragdoll at that moment. While it is Sheathed (as of `to`),
- * the Weapon is in its slot on the body, not in the hand (ADR 0017: only drawing moves it there).
+ * the Weapon is in its slot on the body, not in the hand (ADR 0017: only drawing moves it there). While it is lost (ADR 0037) it is
+ * where it flies or lies (`lost`), also once its Fighter has fallen.
  * `dismember`: a Death whose cut severs bones falls in pieces, and the pose has its `pieces` (pass them on to
  * `FighterView.update`); off (a thumbnail, a Soldier's impostor clip), every Death falls whole.
  */
 export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false): DrawnPose {
   const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
-  return weaponless(to.fighters[i]!) ? { ...pose, weaponless: true } : pose;
+  const f = to.fighters[i]!;
+  if (!weaponless(f)) return f.primed && !f.sheathed && !f.death ? { ...pose, primed: true } : pose;
+  if (!f.lost) return { ...pose, weaponless: true };
+  const sized = sizedTuning(tuning, f.size);
+  const lost = lostWeaponFrame(f.lost, from.tick + (to.tick - from.tick) * alpha, weaponByName(sized, f.weapon), tuning, arenaOf(arenaTuning(tuning, to.arena), to.arena));
+  // (A flail's chain goes with it: none hangs from the slot on the back.)
+  const { flail: _, ...rest } = pose;
+  return { ...rest, weaponless: true, lost };
 }
 
 /** `drawnPose`, its Weapon where it would be if the Fighter had one. */
@@ -1181,5 +1216,7 @@ function poseWithWeapon(from: SimState, to: SimState, i: number, alpha: number, 
   return flail ? { ...pose, flail } : pose;
 }
 
+/** Where a Lost Weapon's own effects are drawn from: it does not shudder with the body. */
+const STILL = new THREE.Vector3();
 /** No enchantments' motes (a fading Fighter sheds none). */
 const NO_STYLES: readonly MoteStyle[] = [];

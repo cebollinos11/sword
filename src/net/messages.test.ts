@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, MAX_WIRE_GRADE, withWeapon, type TuningData } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createInitialState, createMatch, duelPlacements, hold, wait, walk, type SimState, IDLE_INTENT, MAX_TEAM_SIZE, NO_MODS, runDuel, storedMods, stepMatch, throwTimings, withThrowable, type Intent, type MatchState } from '../sim';
 import { aiDifficulty, createAiController, FLOOR_DIFFICULTY, lineupAis, lineupMatch, runControllers, scriptedController, type Controller, type Lineup } from '../controllers';
 import { resolveTroop } from '../sim/delver';
 import { isPoolAiMemory, isQuirkList, MAX_QUIRKS, parseNetMessage, PROTOCOL_VERSION } from './messages';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 
 /** A real, mid-Duel Match state, as a host would send it in a resync. */
 function matchState(): MatchState {
@@ -381,6 +382,43 @@ describe('Peer message validation: a swing in a Cartwheel', () => {
     const send = (fighter: unknown) => parseNetMessage(resync({ ...state, duel: { ...state.duel, fighters: [fighter, state.duel.fighters[1]] } }, [null, null]));
     expect(send(f)).not.toBeNull();
     for (const bad of [{ ...f, air: { ...f.air, wheel: 'Up' } }, { ...f, motion: { ...f.motion, wheel: { ...f.motion.wheel, name: 'Nope' } } }, { ...f, motion: { ...f.motion, wheel: { name: f.motion.wheel.name, tick: 'x' } } }]) expect(send(bad)).toBeNull();
+  });
+});
+
+describe('Peer message validation: a Disarmed Fighter', () => {
+  const good = JSON.parse(JSON.stringify(matchState())) as MatchState;
+  const [f, other] = good.duel.fighters as [MatchState['duel']['fighters'][number], MatchState['duel']['fighters'][number]];
+  const send = (fighter: unknown) => parseNetMessage(resync({ ...good, duel: { ...good.duel, fighters: [fighter, other] } } as unknown as MatchState));
+  const lost = { from: { x: 0, y: 1.2, z: 0.4 }, at: { x: 0, y: 0, z: -3 }, tick: 12 };
+
+  it('carries its Lost Weapon, and refuses a malformed one or one of a Fighter that is not Sheathed', () => {
+    const disarmed = { ...f, sheathed: true, lost };
+    expect(send(disarmed)).toMatchObject({ state: { duel: { fighters: [{ lost }, {}] } } });
+    for (const bad of [null, true, {}, { ...lost, tick: -1 }, { ...lost, tick: 1.5 }, { ...lost, at: { x: 0, z: 0 } }, { ...lost, from: undefined }, { ...lost, from: { x: 0, y: '1', z: 0 } }, { ...lost, by: 1 }])
+      expect(send({ ...disarmed, lost: bad }), JSON.stringify(bad)).toBeNull();
+    expect(send({ ...disarmed, sheathed: false })).toBeNull();
+    expect(send({ ...disarmed, noWeapon: true })).toBeNull();
+  });
+
+  it('carries a Bind and a Weapon wrenched away through a resync, and refuses a malformed one', () => {
+    const bind = { kind: 'Bind', role: 'Wrench', with: 1, direction: 'Left', chamber: true, torn: true };
+    expect(send({ ...f, action: bind })).toMatchObject({ state: { duel: { fighters: [{ action: bind }, {}] } } });
+    expect(send({ ...f, sheathed: true, lost: { ...lost, wrenched: true } })).not.toBeNull();
+    for (const bad of [{ role: 'Other' }, { with: -1 }, { direction: 'Up' }, { offHand: false }, { chamber: false }, { role: 'Caught', torn: true }]) expect(send({ ...f, action: { ...bind, ...bad } }), JSON.stringify(bad)).toBeNull();
+    expect(send({ ...f, sheathed: true, lost: { ...lost, wrenched: false } })).toBeNull();
+  });
+
+  it('carries a Primed Blade and a held Special button through a resync, and refuses anything but true', () => {
+    expect(send({ ...f, primed: true, specialHeld: true })).toMatchObject({ state: { duel: { fighters: [{ primed: true, specialHeld: true }, {}] } } });
+    for (const key of ['primed', 'specialHeld']) for (const bad of [false, null, 1]) expect(send({ ...f, [key]: bad }), `${key} ${bad}`).toBeNull();
+  });
+
+  it('carries which of the chamberers pressed early, and refuses one that is no chamberer', () => {
+    const swing = (p: object) => send({ ...f, action: { kind: 'Attack', direction: 'Left', phase: 'Release', landed: false, ...p } });
+    expect(swing({ chamberedBy: [1], chamberedEarly: [1] })).not.toBeNull();
+    expect(swing({ chamberedBy: [1] })).not.toBeNull();
+    for (const bad of [{ chamberedEarly: [1] }, { chamberedBy: [1], chamberedEarly: [] }, { chamberedBy: [1], chamberedEarly: [0] }, { chamberedBy: [1], chamberedEarly: 1 }, { chamberedBy: [1], chamberedEarly: ['1'] }])
+      expect(swing(bad), JSON.stringify(bad)).toBeNull();
   });
 });
 
@@ -806,8 +844,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 69', () => {
-    expect(PROTOCOL_VERSION).toBe(69);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 72', () => {
+    expect(PROTOCOL_VERSION).toBe(72);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

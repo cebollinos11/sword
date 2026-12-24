@@ -3,6 +3,7 @@ import { loadTuningData, type TuningData } from '../tuning';
 import { floorOf } from '../sim/delver';
 import { gradeOneItem, createMatch, IDLE_INTENT, MAX_TEAM_SIZE, secondsToTicks, stepMatch, type MatchState } from '../sim';
 import { beltItems, buildXpLine, canSpendXp, delverScore, floorFade, hpText, hudBarFighters, hudTeam, killDots, poiseBroke, poiseGauge, runResultLine, runTime, stairsHint, statsText, throwableLook, throwablePipClass, xpBalance } from './hud';
+import { disarmedLine } from './disarmedLine';
 import { flatFloors } from '../sim/delver/flat.testdata';
 
 describe('the Run’s HUD text', () => {
@@ -289,5 +290,20 @@ describe('the HUD’s belt bar', () => {
   it('is empty with nothing on the belt, and for a Fighter with no inventory', () => {
     expect(beltItems(run([]), tuning, 0)).toEqual([]);
     expect(beltItems(run(['Map']), tuning, 1)).toEqual([]);
+  });
+});
+
+describe('the Disarmed line (docs/plans/disarm.md)', () => {
+  const tuning = loadTuningData();
+  const m = createMatch(tuning, { bestOf: 1, seed: 1, arena: 'circle', teams: [0, 1] });
+  const lost = { from: { x: 0, y: 1, z: 0 }, at: { x: 0, y: 0, z: 3 }, tick: 0 };
+  const having = (extra: object): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, ...extra } : f)) } });
+
+  it('tells the local Player alone, while its Weapon is lost and it stands', () => {
+    expect(disarmedLine(m, 0)).toBeNull();
+    expect(disarmedLine(having({ lost }), 0)).toBe('Disarmed! Get your weapon');
+    expect(disarmedLine(having({ lost }), 1)).toBeNull();
+    expect(disarmedLine(having({ lost, hp: 0 }), 0)).toBeNull();
+    expect(disarmedLine({ ...having({ lost }), status: { status: 'Over', winner: 1 } as MatchState['status'] }, 0)).toBeNull();
   });
 });

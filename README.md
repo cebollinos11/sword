@@ -44,7 +44,7 @@ from the last. Nothing Blocks a Punch, but it never interrupts who it hits. Bloc
 | ○ / B | Throw (hold) |
 | △ / Y | Sheathe / Draw |
 | L1 / LB | Feint |
-| R1 / RB | Special: the Whirlwind (hold to coil), once you have the Rage for it |
+| R1 / RB | Special: the Whirlwind (hold to coil), or with the Arming Sword the Primed Blade (press to switch on or off), once you have the Rage for it |
 | L3 | Crouch |
 | D-pad | Aim Direction |
 | Options / Start | Pause menu |

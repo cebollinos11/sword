@@ -136,7 +136,7 @@ export class BladeBlood {
    * Let `seconds` of wall time pass: the blood dries a little, and each Weapon still very wet now and then drips, `drip` being
    * called with where the drop leaves the blade and the floor under its Fighter. `poses` are as drawn this frame (none: not drawn).
    */
-  drip(poses: readonly ((SkeletonPose & { readonly flail?: FlailChain }) | undefined)[], seconds: number, drip: (point: Vec3, floorY: number) => void): void {
+  drip(poses: readonly ((SkeletonPose & { readonly flail?: FlailChain; readonly lost?: unknown }) | undefined)[], seconds: number, drip: (point: Vec3, floorY: number) => void): void {
     const dt = Math.min(0.1, Math.max(0, seconds));
     if (dt <= 0) return;
     const dry = Math.exp(-dt / DRY_SECONDS);
@@ -149,7 +149,8 @@ export class BladeBlood {
         wet += m.strength * m.wet;
       }
       const pose = poses[i];
-      if (!pose || wet <= DRIP_THRESHOLD) {
+      // (One struck from the hand bleeds out where it lies: nothing drips.)
+      if (!pose || pose.lost || wet <= DRIP_THRESHOLD) {
         this.owed[i] = 0;
         continue;
       }

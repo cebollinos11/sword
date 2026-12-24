@@ -12,7 +12,7 @@ import { createArenaWorlds } from './play/arenaWorlds';
 import { PlayerTags } from './play/playerTags';
 import { DamageNumbers } from './play/damageNumbers';
 import { SpottedMarks } from './play/spottedMarks';
-import { devMode, devPrisoner, devSpeed } from './devMode';
+import { devDisarmKey, devMode, devPrisoner, devRageKey, devSpeed } from './devMode';
 import { onlyPrisoner } from './sim/delver';
 import { bindLocalInput } from './play/input';
 import { bindGamepadInput } from './play/gamepad';
@@ -274,6 +274,11 @@ export function startGame(container: HTMLElement, given: TuningData): void {
     if (e.code === INVENTORY_LIST_KEY && !e.repeat) toggleInventory();
     // Only in play, so typing a P into the menu (a name, a Room code) does not flip it.
     if (e.code === FIRST_PERSON_KEY && !e.repeat && match() && !menu.visible) firstPerson.toggle();
+    // Dev mode only (docs/plans/disarm.md): strike a Weapon away, in a Match stepped here (an online driver has no `strikeWeapon`).
+    const disarm = e.repeat || menu.visible || flow.lobby?.online ? null : devDisarmKey(e.code);
+    if (disarm) match()?.driver.strikeWeapon?.(disarm);
+    // And fill the Player's Rage, to try a Special (docs/plans/primed-blade.md).
+    if (!e.repeat && !menu.visible && !flow.lobby?.online && devRageKey(e.code)) match()?.driver.fillRage?.();
     const mapAction = mapKeyAction(e.code, hud.map.open);
     if (mapAction && !e.repeat) {
       if (mapAction === 'toggle') toggleMap();

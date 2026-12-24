@@ -11,6 +11,7 @@ import hitZonesJson from '../../data/hitZones.json';
 import aiJson from '../../data/ai.json';
 import chamberJson from '../../data/chamber.json';
 import kickJson from '../../data/kick.json';
+import disarmJson from '../../data/disarm.json';
 import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import rageJson from '../../data/rage.json';
@@ -218,6 +219,40 @@ export interface FallTuning {
 export interface ChamberTuning {
   /** Length of the Chamber window, seconds from the first Tick of the incoming Release. */
   readonly windowSeconds: number;
+  /** A Chamber pressed within this many seconds from the same Tick also Disarms the attacker (docs/plans/disarm.md). 0: none does. */
+  readonly disarmSeconds: number;
+}
+
+/** Losing the Weapon (data/disarm.json, docs/plans/disarm.md): how it flies, and how it is had back. Distances in metres. */
+export interface DisarmTuning {
+  /** Seconds a struck Weapon flies before it lies on the ground. */
+  readonly flightSeconds: number;
+  /** How high its flight arcs above the straight line from the hand to where it lies. */
+  readonly arcHeight: number;
+  /** How far from its owner it lies, with nothing in the way. */
+  readonly distance: number;
+  /** The same, wrenched away by a Primed Blade (docs/plans/primed-blade.md). */
+  readonly primedDistance: number;
+  /** The Bind a Primed Blade's Block begins (`src/sim/bind.ts`). */
+  readonly bind: {
+    /** How long the blades stay locked where they met. */
+    readonly lockSeconds: number;
+    /** How long the circle that tears the Weapon away takes. */
+    readonly wrenchSeconds: number;
+    /** How long the winner's blade follows through before it can act again. */
+    readonly followSeconds: number;
+    /** The circle's radius (m), where the blades cross. */
+    readonly radius: number;
+    /** How high (m) the Weapon torn away flies. */
+    readonly arcHeight: number;
+    /** How far (m), and over how long, the Disarmed Fighter stumbles back. */
+    readonly pushDistance: number;
+    readonly pushSeconds: number;
+  };
+  /** How near its owner must stand to take it up. */
+  readonly reach: number;
+  /** Seconds after which it is back in its owner's slot by itself. */
+  readonly returnSeconds: number;
 }
 
 /** The Punch (data/punch.json): the bare fist's blow, thrown with no Weapon in hand. Its timing is its Motion's. */
@@ -601,6 +636,11 @@ export interface AiDifficulty {
   readonly duckRate?: number;
   /** 0..1: chance it tries to Chamber an Attack (attacking into it, timed to its Release) rather than Blocking it. */
   readonly chamberRate?: number;
+  /**
+   * 0..1: the share of its Chambers it presses early, within `chamber.disarmSeconds` of the Release, so they Disarm (docs/plans/disarm.md).
+   * The rest it presses just after that, still inside the Chamber window. 0 = it never means to Disarm.
+   */
+  readonly disarmRate?: number;
   /** 0..1: chance, rolled once per Jump an enemy makes, that it meets the Landing: it predicts where the enemy comes down, stands in reach of it and times an Attack to it. */
   readonly landingPunish?: number;
   /** 0..1: chance per Tick, Disengaging near a jump Link away from its enemy, that it takes it (onto ground its enemy must Jump after it to). */
@@ -669,6 +709,11 @@ export interface AiDifficulty {
   readonly spinRespect?: number;
   /** 0..1: the chance, each Tick the moment is right (two enemies near, or one down or Staggered), that it begins a Whirlwind hold. 0 = it never Whirlwinds. */
   readonly whirlwindRate?: number;
+  /**
+   * 0..1: the chance, each Tick it stands Idle near its target with a Weapon that has the Primed Blade and it off, that it switches it on
+   * (docs/plans/primed-blade.md). An AI pays no Rage, so this is what spaces them out. 0 = it never does.
+   */
+  readonly primeRate?: number;
   /** 0..1: the chance, rolled once per enemy Whirlwind phase it sees (one hold, one Spin), that it answers it. 0 = it answers none. */
   readonly whirlwindRead?: number;
   /** 0..1: the chance, rolled once per jumping Attack, that it swings Left or Right (or Overhead) in the air instead of always Overhead. 0 = always Overhead. */
@@ -750,7 +795,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -860,6 +905,7 @@ export interface TuningData {
   readonly hitZones: Readonly<Record<HitZone, HitZoneTuning>>;
   readonly chamber: ChamberTuning;
   readonly kick: KickTuning;
+  readonly disarm: DisarmTuning;
   readonly punch: PunchTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly rage: RageTuning;
@@ -1078,6 +1124,28 @@ function wholeTicks(obj: Record<string, unknown>, key: string, where: string): n
   const v = positiveNumber(obj, key, where);
   if (!Number.isInteger(v)) throw new TuningDataError(`${where}.${key} must be a whole number of Ticks, got ${v}`);
   return v;
+}
+
+function parseDisarm(raw: unknown): DisarmTuning {
+  const d = record(raw, 'disarm');
+  const b = record(d.bind, 'disarm.bind');
+  return {
+    flightSeconds: positiveNumber(d, 'flightSeconds', 'disarm'),
+    arcHeight: nonNegativeNumber(d, 'arcHeight', 'disarm'),
+    distance: nonNegativeNumber(d, 'distance', 'disarm'),
+    primedDistance: nonNegativeNumber(d, 'primedDistance', 'disarm'),
+    bind: {
+      lockSeconds: positiveNumber(b, 'lockSeconds', 'disarm.bind'),
+      wrenchSeconds: positiveNumber(b, 'wrenchSeconds', 'disarm.bind'),
+      followSeconds: positiveNumber(b, 'followSeconds', 'disarm.bind'),
+      radius: nonNegativeNumber(b, 'radius', 'disarm.bind'),
+      arcHeight: nonNegativeNumber(b, 'arcHeight', 'disarm.bind'),
+      pushDistance: nonNegativeNumber(b, 'pushDistance', 'disarm.bind'),
+      pushSeconds: positiveNumber(b, 'pushSeconds', 'disarm.bind'),
+    },
+    reach: positiveNumber(d, 'reach', 'disarm'),
+    returnSeconds: positiveNumber(d, 'returnSeconds', 'disarm'),
+  };
 }
 
 function parsePunch(raw: unknown): PunchTuning {
@@ -1600,7 +1668,8 @@ export function parseTuningData(raw: unknown): TuningData {
     fall: parseFall(fa),
     weapons,
     hitZones,
-    chamber: { windowSeconds: positiveNumber(ch, 'windowSeconds', 'chamber') },
+    chamber: { windowSeconds: positiveNumber(ch, 'windowSeconds', 'chamber'), disarmSeconds: nonNegativeNumber(ch, 'disarmSeconds', 'chamber') },
+    disarm: parseDisarm(root.disarm),
     kick: parseKick(root.kick),
     punch: parsePunch(root.punch),
     whirlwind: parseWhirlwind(root.whirlwind),
@@ -1711,6 +1780,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     weapons,
     hitZones: hitZonesJson,
     chamber: chamberJson,
+    disarm: disarmJson,
     kick: kickJson,
     punch: punchJson,
     whirlwind: whirlwindJson,

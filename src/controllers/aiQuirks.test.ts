@@ -4,13 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type AiDifficulty, type AiQuirk, type TuningData } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { createInitialState, duelPlacements, hashValue, hold, IDLE_INTENT, NO_MODS, storedMods, TICK_RATE, wait, type Direction, type Intent, type SimState } from '../sim';
 import { aiDifficulty, createAiController, runControllers, scriptedController, type Controller } from './index';
 import { controllerSkill, quirkSkill, skillOf } from './ai';
 import { isAiMemory } from '../net/messages';
 import { immortal } from './testFixtures';
 
-const repo = loadTuningData();
+const repo = swordWhirls(loadTuningData());
 const endless: TuningData = immortal(repo);
 const quirk = (name: string): AiQuirk => repo.ai.quirks[name]!;
 const TIERS = ['Beginner', 'Skilled', 'Expert'] as const;
@@ -92,8 +93,8 @@ const attacker: Controller = {
 };
 
 describe('Dumb: it does not defend', () => {
-  /** An Expert that stands its ground and never starts anything (no spacing, no backing off, no offence): only its defence shows. */
-  const still: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), aggression: 0, punish: 0, preempt: 0, landingPunish: 0, kickRate: 0, throwRate: 0, caution: 0, footwork: 0, idleLife: 0, jumpStep: 0 };
+  /** An Expert that stands its ground and never starts anything (no spacing, no backing off, no offence): only its defence shows. (No Disarms: the attacker must go on attacking.) */
+  const still: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), aggression: 0, punish: 0, preempt: 0, landingPunish: 0, kickRate: 0, throwRate: 0, caution: 0, footwork: 0, idleLife: 0, jumpStep: 0, disarmRate: 0 };
   const TICKS = TICK_RATE * 25;
   const against = (difficulty: AiDifficulty | string, quirks: readonly string[], seed: number) => {
     const ai = createAiController(endless, difficulty, 'Balanced', { quirks });
@@ -192,7 +193,7 @@ describe('Dumb: it does not defend', () => {
 
 describe('Armoured (docs/plans/poise.md): it lets its Poise take a Hit it would outlast', () => {
   /** As in the Dumb test: an Expert standing its ground, only its defence showing; Fighter 1 with `poise` points (0: none). */
-  const still: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), aggression: 0, punish: 0, preempt: 0, landingPunish: 0, kickRate: 0, throwRate: 0, caution: 0, footwork: 0, idleLife: 0, jumpStep: 0, mistakeRate: 0, humanMistakes: 0 };
+  const still: AiDifficulty = { ...aiDifficulty(repo, 'Expert'), aggression: 0, punish: 0, preempt: 0, landingPunish: 0, kickRate: 0, throwRate: 0, caution: 0, footwork: 0, idleLife: 0, jumpStep: 0, disarmRate: 0, mistakeRate: 0, humanMistakes: 0 };
   const TICKS = TICK_RATE * 25;
   const against = (poise: number, seed: number) => {
     const ai = createAiController(endless, still, 'Balanced');

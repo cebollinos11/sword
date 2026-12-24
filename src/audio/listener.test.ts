@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, withWeapon, type TuningData } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createCrowd, createInitialState, createMatch, hold, IDLE_INTENT, runDuel, step, stepMatch, whirlwindTimings, type CrowdState, type MatchState, type SimEvent, type SimState } from '../sim';
 import type { SoundCue } from './cues';
 import { SimAudio } from './listener';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 
 /** A SoundPlayer that records what it was asked to play. */
 function recorder() {

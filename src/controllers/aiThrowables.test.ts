@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type AiDifficulty } from '../tuning';
+import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { createInitialState, hold, wait, withThrowable, type Intent, type SimEvent, type SimState } from '../sim';
 import { aiDifficulty, createAiController, runControllers, scriptedController, type Controller } from './index';
 
 /** The AI with a Throwing Spear and a Fuma Shuriken (docs/plans/throwables.md, Stage 4): throwing each by its rules, and dodging each. */
 
-const repo = loadTuningData();
+const repo = swordWhirls(loadTuningData());
 const SPEAR = 'Throwing Spear';
 const FUMA = 'Fuma Shuriken';
 const SHIELD = 'Sword and Shield';

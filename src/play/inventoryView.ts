@@ -3,7 +3,7 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeInventory, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
@@ -106,17 +106,18 @@ export function consumableLock(f: FighterState, effect: ConsumableEffect, delver
 
 /**
  * Why the Fighter may not change what it has equipped now, or null when it may. Mirrors the Simulation's rule (`stepDelver` acts on `wield` and
- * `place` while Exploring, not while Descending, and `canChangeInventory`: the Fighter has an inventory, still fights, lives, is Idle and on
+ * `place` while Exploring, not while Descending, and `canChangeSlots`: the Fighter has an inventory, still fights, lives, is Idle and on
  * the ground); the order of the reasons is the order a player would clear them in. `delver` is the Run's phase; absent outside a Run.
+ * `slots` are the ones it would change, if any are named: with its Weapon lost, not a Weapon slot (`canChangeSlots`).
  */
-export function inventoryLock(f: FighterState, delver?: DelverContext): string | null {
+export function inventoryLock(f: FighterState, delver?: DelverContext, slots: Parameters<typeof canChangeSlots>[1] = []): string | null {
   if (!delver) return 'Only in a Run';
   if (delver.phase === 'Descending') return 'Descending';
   if (!inDuel(f) || f.hp <= 0) return 'You have fallen';
   if (f.action.kind !== 'Idle') return 'Finish your move';
   if (f.air) return 'Land first';
   // The rule itself, should it grow a condition this list does not name yet.
-  return canChangeInventory(f) ? null : 'Not now';
+  return canChangeSlots(f, slots) ? null : 'Not now';
 }
 
 /** What `itemInfo` reads of Tuning Data. */
@@ -281,7 +282,7 @@ export function canPlace(
 ): boolean {
   const inv = fighter?.inventory;
   if (!fighter || !inv || !delver || delver.phase !== 'Exploring') return false;
-  if (!bagOnly(place) && inventoryLock(fighter, delver) !== null) return false;
+  if (!bagOnly(place) && inventoryLock(fighter, delver, [place.from, place.to]) !== null) return false;
   return placeItem(inv, place, slotSizes(tuning, inv), (name) => itemKind(tuning, name)) !== null;
 }
 
@@ -304,7 +305,7 @@ export function placeRefusal(
   if (!delver) return 'Only in a Run';
   if (delver.phase !== 'Exploring') return "Can't change items now";
   if (!bagOnly(place)) {
-    const lock = inventoryLock(fighter, delver);
+    const lock = inventoryLock(fighter, delver, [place.from, place.to]);
     if (lock !== null) return `${lock}: can't change equipment now`;
   }
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
@@ -346,7 +347,7 @@ const COMBINE_WORDS: Readonly<Record<CombineRefusal, string>> = {
 
 /**
  * Why the Simulation would not combine the Items in `combine`'s slots now (Intent `combine`), or null when it would: the same rule as `useCombine`
- * (while Exploring, `canChangeInventory`, then `combineRefusal`). The Fighter's lock comes first, as a player would clear it first.
+ * (while Exploring, `canChangeSlots`, then `combineRefusal`). The Fighter's lock comes first, as a player would clear it first.
  */
 export function combineLock(
   fighter: FighterState | undefined,
@@ -359,7 +360,7 @@ export function combineLock(
   const why = combineRefusal(inv, combine, slotSizes(tuning, inv), (name) => itemKind(tuning, name));
   // A combine not yet put together says so before anything else.
   if (why === 'slot') return COMBINE_WORDS.slot;
-  const lock = inventoryLock(fighter, delver);
+  const lock = inventoryLock(fighter, delver, [combine.a, combine.b]);
   if (lock !== null) return lock;
   return why === null ? null : COMBINE_WORDS[why];
 }
