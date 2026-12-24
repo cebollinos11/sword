@@ -5,7 +5,7 @@
  * A dropdown picks the script (`SCRIPTS`): the Exchange (attacks, Blocks, Trade),
  * Movement, a Kill (yellow swings at blue until it falls, to see the Death Ragdoll and Dismemberment; Direction
  * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (G: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right then left), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
- * and seed in the "AI vs AI" folder), or Player vs AI (you play yellow with the
+ * and seed in the "AI vs AI" folder), a Hold (yellow Suplexes blue, or does the hold its Weapon has: Blocked in vain, then carried and thrown), or Player vs AI (you play yellow with the
  * Local Controller and the game's third-person camera; "Player vs AI" folder).
  * Throw (yellow throws its Throwable at blue: standing, walking, Blocking, then aside into the floor) and Throw at a line (yellow
  * throws once at three in a line, for a Fuma cutting through them all).
