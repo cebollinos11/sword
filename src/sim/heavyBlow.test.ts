@@ -3,7 +3,7 @@
  * defender down and pushes it away; Blocked, it pushes the defender back and the Block holds.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, withWeapon, type TuningData } from '../tuning';
+import { isHeavyHit, loadTuningData, withWeapon, type TuningData } from '../tuning';
 import { attack, hold, mirrorDirection, runDuel, type BlockEvent, type Direction, type HitEvent, type ScriptRun } from './index';
 
 const tuning = loadTuningData();
@@ -70,30 +70,50 @@ describe('Heavy Hit', () => {
   });
 });
 
-describe('Quarterstaff Heavy Blow', () => {
+describe('Quarterstaff Heavy Blow (`legSweep`)', () => {
   const staff = tuning.weapons.Quarterstaff!;
 
-  it('a swing at normal range, in each swinging Direction, knocks the defender down and pushes it away', () => {
-    for (const d of ['Overhead', 'Left', 'Right'] as Direction[]) {
-      const run = swing(tuning, 'Quarterstaff', d, 1.4);
-      const [hit] = events<HitEvent>(run, 'Hit');
-      expect(hit, d).toMatchObject({ head: true, heavy: true });
-      expect(hit!.bladeSpeed, d).toBeGreaterThanOrEqual(staff.heavyBlow.speed * staff.speed);
-      expect(run.states.find((s) => s.events.includes(hit!))!.fighters[1]!.action.kind, d).toBe('Knockdown');
+  /** A Quarterstaff Attack in `d` from 1.8 m, looking `pitch` up (+) or down (-), at an idle Arming Sword: its first Hit, and what it did. */
+  const staffHit = (d: Direction, pitch: number) => {
+    const a = [...hold(40, { pitch }), ...hold(1, { attack: true, direction: d, pitch })];
+    const run = runDuel(tuning, { distance: 1.8, weapons: ['Quarterstaff', 'Arming Sword'], a, b: [] });
+    const hit = events<HitEvent>(run, 'Hit')[0]!;
+    return { run, hit, action: run.states.find((s) => s.events.includes(hit))!.fighters[1]!.action.kind };
+  };
+
+  it('a Left or Right swing that hits the legs knocks the defender down and pushes it away', () => {
+    for (const d of ['Left', 'Right'] as Direction[]) {
+      const { run, hit, action } = staffHit(d, -0.6);
+      expect(hit, d).toMatchObject({ zone: 'legs', head: true, heavy: true });
+      expect(action, d).toBe('Knockdown');
       expect(moved(run), d).toBeCloseTo(staff.heavyBlow.knockdownSlide, 1);
     }
   });
 
-  it('a near-hand Overhead and a Thrust only Stagger', () => {
-    for (const [d, distance] of [['Overhead', 0.5], ['Thrust', 1.4]] as const) {
-      const run = swing(tuning, 'Quarterstaff', d, distance);
-      const [hit] = events<HitEvent>(run, 'Hit');
+  it('a swing as fast that hits above the legs only Staggers, from any side', () => {
+    for (const d of ['Overhead', 'Left', 'Right'] as Direction[]) {
+      const { run, hit, action } = staffHit(d, 0);
+      expect(hit.zone, d).not.toBe('legs');
       expect(hit, d).toMatchObject({ head: true, heavy: false });
-      expect(hit!.bladeSpeed, d).toBeLessThan(staff.heavyBlow.speed * staff.speed);
-      expect(run.states.find((s) => s.events.includes(hit!))!.fighters[1]!.action.kind, d).toBe('Stagger');
-      // A Stagger recoils a little; a Knockdown's Slide is `knockdownSlide`.
+      expect(hit.bladeSpeed, d).toBeGreaterThanOrEqual(staff.heavyBlow.speed * staff.speed);
+      expect(action, d).toBe('Stagger');
       expect(moved(run), d).toBeLessThan(staff.heavyBlow.knockdownSlide / 4);
     }
+  });
+
+  it('an Overhead or a Thrust on the legs is never one, however fast; nor is a side swing below the bar', () => {
+    const fast = 2 * staff.speed;
+    for (const d of ['Overhead', 'Thrust'] as Direction[]) expect(isHeavyHit(staff, fast, true, d, 'legs'), d).toBe(false);
+    for (const d of ['Left', 'Right'] as Direction[]) {
+      expect(isHeavyHit(staff, fast, true, d, 'legs'), d).toBe(true);
+      expect(isHeavyHit(staff, staff.heavyBlow.speed * staff.speed * 0.9, true, d, 'legs'), d).toBe(false);
+    }
+  });
+
+  it('Blocked, a fast swing still pushes the defender back', () => {
+    const run = blocked(tuning, 'Quarterstaff', 'Left', 1.5);
+    expect(events<BlockEvent>(run, 'Block')[0]).toMatchObject({ heavy: true });
+    expect(moved(run)).toBeCloseTo(staff.heavyBlow.blockSlide, 2);
   });
 });
 

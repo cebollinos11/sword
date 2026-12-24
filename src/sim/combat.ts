@@ -16,7 +16,7 @@
  */
 import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
-import { hasShield, isHeavyBlow, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
+import { hasShield, isHeavyBlow, isHeavyHit, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type HitZone, type TuningData, type WeaponTuning } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import { inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
@@ -598,7 +598,7 @@ function awayFrom(attacker: FighterState, defender: FighterState): { dx: number;
  * back (its Weapon's `heavyBlow.blockSlide`, times a shield's `shield.heavyBlockSlide`), the Block holding, unless the Block Impact reaches the defender's Weapon's `blockImpact.breakAt`:
  * the Block Break knocks the defender down (`breakSlide`) instead. Otherwise a hit: the defender takes damage and Staggers,
  * or, in the air, is knocked down and pushed away from the attacker (`hitInAir`). A Heavy Blow knocks it down
- * wherever it is and pushes it away (`heavyBlow.knockdownSlide`).
+ * wherever it is and pushes it away (`heavyBlow.knockdownSlide`); the Quarterstaff's only when a side swing lands on the legs (`heavyBlow.legSweep`).
  * A hit on a teammate Staggers it all the same but deals no damage (and is never a Heavy Blow). The damage is scaled by the Fighters'
  * `mods` (`src/sim/mods.ts`, which writes down the order and that nothing is rounded), and a Hit that fells its victim heals its attacker (`healOnKill`) and gives it a Throwing Dagger back (`rewardKill`).
  * An armoured defender (a `poise` Mod) on the ground and standing may soak the Hit (`spendPoise`): it takes the damage but neither Staggers
@@ -647,7 +647,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
     return;
   }
   const blow = attacker.team === defender.team ? 0 : hitDamage(tuning, weapon, c.zone, c.bladeSpeed, c.onHead, c.spin);
-  const heavy = blow > 0 && isHeavyBlow(weapon, c.bladeSpeed, c.onHead);
+  const heavy = blow > 0 && isHeavyHit(weapon, c.bladeSpeed, c.onHead, c.direction, c.zone);
   const { damage: dealt, heavyDamage } = modsOf(attacker);
   const damage = blow * dealt * (heavy ? heavyDamage : 1) * modsOf(defender).damageTaken;
   const current = out[c.attacker]!;
