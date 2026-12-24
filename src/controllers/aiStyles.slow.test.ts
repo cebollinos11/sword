@@ -3,9 +3,9 @@
  * the Editor's flat Arena, counting its signature move. Counts over a fixed set of seeds, not exact sequences.
  */
 import { describe, expect, it } from 'vitest';
-import { loadTuningData, type TuningData } from '../tuning';
+import { loadTuningData, type AiDifficulty, type TuningData } from '../tuning';
 import { createInitialState, duelPlacements, step, TICK_RATE, type Action, type SimState } from '../sim';
-import { createAiController, type AiController } from './index';
+import { aiDifficulty, createAiController, type AiController } from './index';
 import { controllerIntents } from './controller';
 import { immortal } from './testFixtures';
 
@@ -30,15 +30,16 @@ interface Counts {
 
 const chaining = (a: Action): boolean => a.kind === 'Attack' && (a.chain !== undefined || a.whiffChain !== undefined);
 
-/** Fighter 0 plays `style`, Fighter 1 a Balanced AI of the same tier; Fighter 0's counts over every seed. */
-function duel(tier: string, style: string, seeds = SEEDS): Counts {
+/** Fighter 0 plays `style`, Fighter 1 a Balanced AI of the same tier (both with `knobs` changed); Fighter 0's counts over every seed. */
+function duel(tier: string, style: string, seeds = SEEDS, knobs: Partial<AiDifficulty> = {}): Counts {
+  const skill = { ...aiDifficulty(endless, tier), ...knobs };
   let planned = 0;
   let landed = 0;
   let chambers = 0;
   let chains = 0;
   let recoveries = 0;
   for (const seed of seeds) {
-    const ais: AiController[] = [createAiController(endless, tier, style), createAiController(endless, tier, 'Balanced')];
+    const ais: AiController[] = [createAiController(endless, skill, style), createAiController(endless, skill, 'Balanced')];
     const plans = new Set<string>();
     const hits = new Set<string>();
     let s: SimState = createInitialState(endless, seed, duelPlacements(2.5));
@@ -82,9 +83,11 @@ describe('the data-only Styles, against a Balanced AI of the same tier', () => {
     // show as fewer landed in Duels: over 256 seeds both landed 0.86, before the walk carry for every Weapon (289 of 336, 374 of 435) and
     // after it (297 of 346, 375 of 437); over 64 seeds the Skilled rate came out 0.07 above the Expert's. So over 256 seeds (a rate
     // moves by about 0.025 with the draw), the Skilled rate is held to the Expert's, plus noise.
+    // No Primed Blade, which is not what this measures: with it an Expert lands 308 of 431 (0.71), without it 294 of 384 (0.77), as it did before AIs
+    // switched it on more than now and then (docs/plans/specials.md, Stage 5).
     const many = Array.from({ length: 256 }, (_, i) => i + 1);
-    const skilled = duel('Skilled', 'Chambermaster', many);
-    const expert = duel('Expert', 'Chambermaster', many);
+    const skilled = duel('Skilled', 'Chambermaster', many, { primeRate: 0 });
+    const expert = duel('Expert', 'Chambermaster', many, { primeRate: 0 });
     const rate = (c: Counts) => c.landed / c.planned;
     expect(rate(expert), JSON.stringify(expert)).toBeGreaterThan(0.75);
     expect(rate(skilled), `${JSON.stringify(skilled)} vs ${JSON.stringify(expert)}`).toBeLessThan(rate(expert) + 0.06);
