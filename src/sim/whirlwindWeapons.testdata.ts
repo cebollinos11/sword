@@ -1,7 +1,7 @@
-/** `tuning` with the Whirlwind for the Arming Sword's Special, as it was before the Primed Blade: the Whirlwind's tests are written with that sword. */
+/** `tuning` with the Whirlwind for the Special of the Arming Sword, which its tests are written with, and of `others`: as they were before Specials of their own. */
 import type { TuningData } from '../tuning';
 
-export const swordWhirls = (tuning: TuningData): TuningData => ({
+export const swordWhirls = (tuning: TuningData, ...others: readonly string[]): TuningData => ({
   ...tuning,
-  weapons: { ...tuning.weapons, 'Arming Sword': { ...tuning.weapons['Arming Sword']!, special: 'Whirlwind' } },
+  weapons: { ...tuning.weapons, ...Object.fromEntries(['Arming Sword', ...others].map((name) => [name, { ...tuning.weapons[name]!, special: 'Whirlwind' }])) },
 });

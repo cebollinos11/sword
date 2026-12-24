@@ -8,7 +8,7 @@ import { swordWhirls } from './whirlwindWeapons.testdata';
 import { resolveContacts, type BladeContact, type KickContact } from './combat';
 import { createInitialState, hashState, IDLE_INTENT, step, teamPlacements, whirlwindTimings, type FighterState, type Intent, type Placement, type SimEvent, type SimState } from './index';
 
-const base = swordWhirls(loadTuningData());
+const base = swordWhirls(loadTuningData(), 'Dagger');
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const flat: ArenaGeometry = { name: 'pen', walk: [{ id: 'floor', points: [corner(-20, -20), corner(-20, 20), corner(20, 20), corner(20, -20)] }], walls: [], spawns: [] };

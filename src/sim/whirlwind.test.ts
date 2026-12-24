@@ -231,15 +231,12 @@ describe('Whirlwind availability', () => {
     expect(me(s).sheathed).toBe(true);
   });
 
-  it('cannot start with the Flail, and every other Weapon can', () => {
-    expect(tuning.weapons.Flail!.special).toBeUndefined();
+  it('cannot start with a Weapon whose Special is another, and every Weapon can that has it', () => {
     const s = ticks(fresh('Flail'), 5, G);
     expect(me(s).action.kind).toBe('Idle');
     expect(whirlEvents(s)).toEqual([]);
-    for (const weapon of Object.keys(tuning.weapons)) {
-      if (weapon === 'Flail') continue;
-      expect(me(tick(fresh(weapon), G)).action.kind, weapon).toBe('Whirlwind');
-    }
+    const all = swordWhirls(tuning, ...Object.keys(tuning.weapons));
+    for (const weapon of Object.keys(all.weapons)) expect(me(step(fresh(weapon), [{ ...IDLE_INTENT, ...G }], all)).action.kind, weapon).toBe('Whirlwind');
   });
 
   it.each(['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'])('is refused to a Weapon when %s is missing', (name) => {
