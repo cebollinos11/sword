@@ -106,6 +106,7 @@
       "spinRespect": 0.4,
       "closeFootwork": 0.4,
       "kickBrace": 0.4,
+      "legSweepRate": 0.5,
       "rollRate": 0.05
     },
     "Skilled": {
@@ -145,6 +146,7 @@
       "whirlwindRead": 0.7,
       "closeFootwork": 0.7,
       "kickBrace": 0.6,
+      "legSweepRate": 0.65,
       "rollRate": 0.5,
       "shieldFlank": 0.7,
       "cartwheelRate": 0.15,
@@ -188,6 +190,7 @@
       "whirlwindRead": 0.9,
       "closeFootwork": 0.9,
       "kickBrace": 0.8,
+      "legSweepRate": 0.8,
       "rollRate": 0.9,
       "shieldFlank": 0.9,
       "cartwheelRate": 0.3,

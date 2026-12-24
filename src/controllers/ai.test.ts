@@ -1355,7 +1355,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
 
   it('Beginner, Skilled and Expert play Easy, Normal and Hard with every new knob on, climbing the same ladder (Skilled and Expert err more often)', () => {
     for (const [old, tier, knob] of ladder) {
-      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, kickBrace: _kb, mistakeRate, ...rest } = aiDifficulty(repo, tier);
+      const { lowSwingRead, holdBreak, whiffCheck, punishFits, teamwork, rhythm: _r, reactionJitter: _j, humanMistakes: _h, idleLife: _i, jumpStep: _s, pressAhead, spinHold: _sh, spinRespect: _sr, whirlwindRate: _wr, whirlwindRead: _wd, leapSides: _ls, closeFootwork: _cf, rollRate: _rr, shieldFlank: _sf, cartwheelRate: _cw, cartwheelAttackRate: _ca, keepInView: _kv, kickBrace: _kb, legSweepRate: _ls2, mistakeRate, ...rest } = aiDifficulty(repo, tier);
       const { mistakeRate: oldMistakes, ...oldRest } = aiDifficulty(repo, old);
       expect(rest, tier).toEqual(oldRest);
       expect(mistakeRate, tier).toBeGreaterThanOrEqual(oldMistakes);
@@ -1370,7 +1370,7 @@ describe('AI Stage 1: new tiers and Styles (docs/plans/ai-behaviour.md)', () => 
   it('Easy, Normal and Hard leave every new knob off', () => {
     for (const name of ['Easy', 'Normal', 'Hard']) {
       const skill = skillOf(repo, aiDifficulty(repo, name));
-      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank, skill.cartwheelRate, skill.cartwheelAttackRate, skill.keepInView], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      expect([skill.lowSwingRead, skill.holdBreak, skill.whiffCheck, skill.punishFits, skill.teamwork, skill.pressAhead, skill.rollRate, skill.shieldFlank, skill.cartwheelRate, skill.cartwheelAttackRate, skill.keepInView, skill.legSweepRate], name).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
   });
 

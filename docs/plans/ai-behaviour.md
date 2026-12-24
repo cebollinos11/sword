@@ -277,6 +277,20 @@ A kicker that walks in and Kicks an AI with a sword from 1.1, 1.5 or 2 m (12 see
 | Skilled | 26 to 53% | 15 to 20% |
 | Expert | 22 to 45% | 6 to 9% |
 
+## Sweeping legs (`legSweepRate` knob, 2026-12-24)
+
+The Quarterstaff's Hits knock down only from a Left or Right swing on the legs (`heavyBlow.legSweep`), and the AI aims at the chest, so it all but never knocked anyone down. `legSweepRate` (0..1; Beginner 0.5, Skilled 0.65, Expert 0.8; 0 on Easy, Normal and Hard, so the golden test holds) is rolled as it picks an Attack's Direction (`chooseDirection`): rolled, it picks a Left or a Right the target does not guard. Above 0, every Left or Right it swings from the ground at a standing Fighter looks down at the legs through Wind-up and Release (`aim`, `sweeping`; no memory), but for a Chamber, which must meet the blade. With an ally beside its line it still picks an Overhead or a Thrust. Tests: `aiLegSweep.test.ts`.
+
+A Quarterstaff AI against an Arming Sword AI of its own tier, 40 seeds of 40 s, both immortal, without the knob and at 0.8:
+
+| | Hits | Knockdowns | damage dealt | damage taken |
+|---|---|---|---|---|
+| Beginner | 312 → 350 | 2 → 146 | 4874 → 4130 | 3551 → 3354 |
+| Skilled | 324 → 419 | 5 → 138 | 4923 → 4913 | 4164 → 3445 |
+| Expert | 282 → 238 | 1 → 103 | 5168 → 2784 | 5059 → 5295 |
+
+An Expert deals less to an Expert: that one likely reads the low look and Blocks where it would have Ducked into a head Hit (`lowSwingRead`). A rate of 0.4 costs as much, so a lower rate does not win it back.
+
 ## Verification (each Stage)
 - Run `npm run typecheck` and `npm test` (vitest), including the golden test proving Easy/Normal/Hard unchanged.
 - Run the new behaviour tests in `src/controllers/ai.test.ts` (and `floorAi.test.ts` and the lineup and lobby tests where touched).
