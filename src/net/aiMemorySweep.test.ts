@@ -133,6 +133,29 @@ describe('Every AI memory a real AI reaches passes the resync validator (docs/pl
     }
   });
 
+  it('every Special used and answered, on foot and bare-handed', () => {
+    const t: TuningData = { ...tuning, fighter: { ...tuning.fighter, maxHp: 1e5 } };
+    const weapons = Object.keys(t.weapons);
+    const at = weapons.map((_, i) => ({ position: { x: Math.floor(i / 2) * 1.6 - 3.2, z: i % 2 === 0 ? -1.4 : 1.4 }, facing: i % 2 === 0 ? 0 : Math.PI }));
+    const ais = weapons.map((_, i) => createAiController(t, i % 2 === 0 ? 'Expert' : 'Skilled', i % 3 === 0 ? 'Showoff' : undefined));
+    const placed = createInitialState(t, 9, at, weapons, weapons.map((_, i) => i % 2));
+    // Fighter 0 has only its hands.
+    const initial = { ...placed, fighters: placed.fighters.map((f, i) => (i === 0 ? { ...f, noWeapon: true as const, sheathed: true } : { ...f, hp: 0.3 * f.maxHp })) };
+    let used = 0;
+    let read = 0;
+    const last = ais.map(() => ({ rest: 0 }));
+    sweep('Specials', t, initial, ais.map((ai, i) => ({ intent: (s: SimState, k: number) => {
+      const intent = ai.intent(s, k);
+      const m = ai.save() as Memory;
+      if (m.specialReads) read++;
+      if (m.special && m.special.rest !== last[i]!.rest) used++;
+      last[i] = m.special ?? last[i]!;
+      return intent;
+    } })), ais, 1500);
+    expect(used).toBeGreaterThan(weapons.length);
+    expect(read).toBeGreaterThan(0);
+  });
+
   it('a Gauntlet Run: its Ally AI and Pool AIs', () => {
     const lineup: Lineup = [
       { team: 0, pilot: { kind: 'Player', player: 0 } },

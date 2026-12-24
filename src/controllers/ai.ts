@@ -111,6 +111,14 @@
  *    spinner's reach + WHIRL_CLEAR; seeing a Spin, it interrupts it with a Thrust or a thrown dagger when that lands before the
  *    blade can reach it, else Blocks the mirrored side facing the spinner once the blade is within WHIRL_BLOCK, else steps away.
  *    It never Jumps or Crouches against a Whirlwind.
+ *  - Specials (docs/plans/specials.md, Stage 5): whichever it has, by one table of kinds and flags, never by name (`ai/specialTable.ts`).
+ *    Using it (`ai/special.ts`: `specialRate` for an effect, a cast or a hold, `whirlwindRate` and `primeRate` for the other two; Skilled and Expert, and any
+ *    Showoff): at the chance per Tick its rate makes of how right the moment is, once it has rested (`aiRestSeconds`, partly over as a Duel begins). Under an effect
+ *    of its own it presses; without Recovery it swings on and on (`flurry`); invulnerable it answers no blow. With someone in its hold (`ai/hold.ts`) it looks
+ *    for a hazard or the victim's friends to throw at, and carries it there.
+ *    Answering one (`specialRead`, rolled once per use it sees, Reaction Time late): off an effect until its last second (`standOff`), no Block for a blade none
+ *    stops, no blow for one it would not hurt; a cast or a hold it hits first, Jumps, steps out of or Blocks (`ai/specialAnswer.ts`); a Holder with a friend up it
+ *    goes for. One in a hold it never fights.
  *  - Against a Kick Wind-up or Release within `kickRange` it stands still (a
  *    Kick only knocks down a mover), and Blocks only if a blade threatens too.
  *    With `kickBrace` (rolled once per Kick) it does so in time, from anywhere in the Kick's reach (`bracesForKick`).

@@ -1073,6 +1073,32 @@ describe('Peer message validation: the AI memory of an answered Whirlwind (docs/
   });
 });
 
+describe('Peer message validation: the AI memory of the Specials (docs/plans/specials.md, Stage 5)', () => {
+  function memory(): Record<string, unknown> {
+    const ai = createAiController(tuning, 'Skilled');
+    let m = createMatch(tuning, { bestOf: 1, teams: [0, 1], seed: 3 });
+    for (let t = 0; t < 40; t++) m = stepMatch(m, [IDLE_INTENT, ai.intent(m.duel, 1)], tuning);
+    return JSON.parse(JSON.stringify(ai.save!()));
+  }
+  const accepted = (m: unknown) => parseNetMessage(resync(matchState(), [null, m])) !== null;
+
+  it('accepts its rest, its reads and the Special it sees on a Fighter, and refuses malformed ones', () => {
+    const good = memory();
+    expect('specialReads' in good).toBe(false);
+    // It is resting: it began partly rested.
+    expect(good.special).toEqual({ rest: expect.any(Number) });
+    const read = { fighter: 0, name: 'Aegis', read: true };
+    for (const specialReads of [[], [read], [read, { ...read, fighter: 1, read: false }]]) expect(accepted({ ...good, specialReads })).toBe(true);
+    for (const bad of [[read, read], [{ ...read, name: 5 }], [{ ...read, read: 1 }], [{ ...read, fighter: -1 }], [null], read, null]) expect(accepted({ ...good, specialReads: bad }), JSON.stringify(bad)).toBe(false);
+    expect(accepted({ ...good, special: { rest: 90, press: 100 } })).toBe(true);
+    for (const bad of [{ rest: 1.5 }, {}, { rest: 5, press: 'x' }, 5, null]) expect(accepted({ ...good, special: bad }), JSON.stringify(bad)).toBe(false);
+    const seen = good.seen as { fighters: Record<string, unknown>[] }[];
+    const sees = (special: unknown) => ({ ...good, seen: seen.map((o) => ({ ...o, fighters: o.fighters.map((f) => ({ ...f, special })) })) });
+    for (const special of [{ name: 'Aegis' }, { name: 'Aegis', fading: true }]) expect(accepted(sees(special))).toBe(true);
+    for (const bad of [{ name: 5 }, {}, { name: 'Aegis', fading: false }, null]) expect(accepted(sees(bad)), JSON.stringify(bad)).toBe(false);
+  });
+});
+
 describe('Peer message validation: Quirks (docs/plans/enemy-behaviours.md, Stage 4)', () => {
   function memory(): Record<string, unknown> {
     const ai = createAiController(tuning, 'Skilled');

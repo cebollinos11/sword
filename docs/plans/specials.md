@@ -7,7 +7,7 @@ without code.
 > `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
 > One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean. The slow tier (`npm run test:slow`) runs once, after the last Stage.
 
-Status: Stages 1 to 4 built.
+Status: Stages 1 to 5 built.
 
 ## Progress
 
@@ -15,7 +15,7 @@ Status: Stages 1 to 4 built.
 - [x] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
 - [x] Stage 3: casts (Earthshaker, Fan of Knives)
 - [x] Stage 4: holds (Suplex, Hook and Fling)
-- [ ] Stage 5: the AI uses and answers them
+- [x] Stage 5: the AI uses and answers them
 - [ ] Stage 6: Crescent Wave (only if wanted: see Open questions)
 
 ## The roster (chosen by the user)
@@ -196,7 +196,7 @@ Result:
 - **Hellfire:** most of its swings are Heavy Blows, so it knocks down, through Blocks, for 8 s. The strongest of the four on paper; watch it.
 - **Look:** `src/render/effectView.ts`, by flag, pure in the state and the drawn Tick; colours in `effectColours.ts` (the Rage bar's too). Fire is drawn light, not a real one: another light in
   the scene would have every shader compiled again. The sandbox script "Effect" plays the picked Weapon's from start to end.
-- **AI:** neither uses nor answers one. It reads a quickened swing's timings rightly, but takes its Recovery, which never comes, for an opening (`openingLeft`): for Stage 5.
+- **AI:** Stage 5.
 - Protocol 74.
 
 **3. Casts.** The `Cast` Action, Earthshaker, Fan of Knives, their Motions. *The Sledge Hammer changes over.*
@@ -224,7 +224,6 @@ Result:
 - **Look:** `src/render/castView.ts`, by what the cast does: the warning ring and the wave end exactly at the radius that fells and follow the same `shockRay`. Its marks come from the `Shockwave` event, so a scrub in the sandbox
   feeds the last `MARK_TICKS` again. The sandbox script "Cast" plays the picked Weapon's. `CameraShake.apply` now does nothing for a Player whose system asks for reduced motion, for every shake.
 - **For Stage 4:** a hold's victim falls as a shock's does: `wound`, `absorbs`, then `knockdown` with `knockedBy`. A hold on a caster should break its cast; ask `action.kind === 'Cast'`.
-- **For Stage 5:** the AI neither uses a cast nor answers one: a Hammer AI has no Special, and stands in the ring. To answer, `castTimings` gives the Ticks left and `shockReaches` who is in reach. The AI golden test passed as recorded.
 - Protocol 75. Whirlwind tests that used the Hammer pin it (`src/sim/whirlwindWeapons.testdata.ts`).
 
 **4. Holds.** Hook and Fling before the Suplex: it has no carrying, so it proves the link first. Then carrying, dropping, throwing. *The Halberd and bare hands change
@@ -256,19 +255,55 @@ Result (the why is in ADR 0039):
   and feels it.
 - **Motions with a shield** come from `tools/shield-motions/gen.mjs`, run after. The Flail's ball is on the simulated tip while a body hangs from it.
 - **Look and sound:** `castView.ts` draws the Landing's cracks and dust as a small shock; `tools/hold-motions/gen.mjs` the Motions; cues `Grab`, `Heave` and a small `Quake`. First person steps out while a hold lasts, for both. Sandbox script "Hold".
-- **For Stage 5:** an AI neither holds nor answers one, so a Halberd AI and a bare-handed one have no Special. To use one: `holdReach`, `holdTimings`, `catchable`, `throwDistance` (to aim at lava, or at a friend of the victim's). To answer:
-  leave `holdReach` or Jump by `windUpEnd`; strike or shoot a Holder with a friend up (`HolderAction.with`). A Held enemy is still among an AI's targets, which nothing can hit: skip it by `canBeStruck`. `openingLeft` takes a miss's Recovery for an
-  opening of unknown length.
 - Protocol 76. A Halberd in a Whirlwind test pins it (`src/sim/whirlwindWeapons.testdata.ts`).
 
 **5. The AI.** One table of when to use and how to answer each kind: back off from an effect, jump a shock, keep away from a grab, hit a carrier to free an ally.
 An AI pays no Rage, so each Special needs a rest between uses (`aiRestSeconds`, in the AI's memory) or enemies would be invulnerable half the time. Beginner does
 neither. Re-record the AI golden test.
 
-**6. Crescent Wave**, if wanted. The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
+Result:
 
-**Between Stages 2 and 5** enemies with a changed Weapon have no Special at all, as they lose the Whirlwind and cannot yet use the new one, and they do not
-know how to answer a Player's. Styles that lean on the Whirlwind (Showoff) are duller meanwhile.
+- **The table** (`src/controllers/ai/specialTable.ts`, pure) goes by `kind` and by what the entry's data says, so a mix of flags on any Weapon plays:
+
+| What it does | Used | Answered |
+|---|---|---|
+| `swingSpeed`, `noRecovery` | someone in reach; then attack held, blow into blow | keep out of reach (or throw); Chamber it; its Recovery is no opening |
+| `lifeSteal` | below 65% HP, about to fight | keep out of reach, go in only on an opening, no Trade on armour |
+| `invulnerable` | below 35% HP with someone near; a big blow coming; two or more on it | no blow wasted; keep away, Kick it into a hazard; fight another meanwhile |
+| `unblockable`, `fullSpinUp` | at one that Blocks, or closing in | Duck, Chamber or step out, never Block |
+| `shock` | two or more in the ring, or one busy or Blocking | hit first; else walk out of the ring, or Jump it; then punish |
+| `shots` | two or more in the spread, or one that flees, 1.8 to 6 m off | Block as the knives leave the hand, or step across |
+| a hold | on one that is busy or Blocks, the more so with a hazard to throw it into | hit first; else step back out of its reach, or Jump; then punish a miss |
+| a hold with someone up | aim at lava, water or an Abyss, then at the victim's friends, never at its own; carry it there | a Holder with a friend of its own up is whom it fights |
+| `whirlwind`, `primed` | as before (`whirlwindRate`, `primeRate`) | as before (`whirlwindRead`); a Primed Blade is Feinted at |
+
+  An effect is kept away from until its last second, when its flicker shows. A Held enemy is no enemy to anyone until it is thrown.
+- **Knobs** (`AiDifficulty`): `specialRate`, the chance per Tick at the best moment (Skilled 0.03, Expert 0.08), and `specialRead`, rolled once per use it sees (0.55, 0.85). Both 0 for Beginner, Easy, Normal and Hard.
+  Aggressive uses it more, Defensive less, and a Showoff often at every level, as it did the Whirlwind.
+- **Rest:** `aiRestSeconds` on every Special (4 to 22 s), counted from the end of a use, for the Whirlwind and the Primed Blade too. Half of it is still to go as a Duel begins. As the rest now spaces them, `primeRate` went up
+  (0.001 to 0.008, 0.002 to 0.02).
+- **Fair:** all of it is from what it saw a Reaction Time ago (`Sighting.special`, the Action). It knows how long a cast's Wind-up lasts, as a person does, and reads no Intent. An Expert is still caught now and then.
+- **Memory:** `special` (its rest) and `specialReads`, both absent while unused. Protocol 77.
+- **Modes:** whoever fights by the rule AI has it, by its difficulty and Style as the Whirlwind did: Duels, Teams, the party's AIs, and any Troop of Skilled or better, or a Showoff. A Troop posted on its ground uses none (it did not Whirlwind either),
+  nor does the Battle pilot (Hard). A Holder never throws at its own side, so an Ally does not throw at the party.
+- **The AI golden test passed as recorded:** it plays Easy, Normal and Hard, whose two knobs are 0 and draw no random number, so nothing was re-recorded.
+- **Balance** (`MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
+  answered, and with them. A share is good to about 4 points. The Weapons were far apart before any Special; the Specials move them by 13 points at most. Flurry gains most, the Arming Sword loses most (a Primed Blade pays only
+  when it Blocks), and nobody else moves by 10. Flurry and Hellfire first gained 20 and 13: their rests were raised (14 s to 22 and 20), the Primed Blade's and Earthshaker's cut (6 to 4, 14 to 12). An Expert sees most grabs coming: one in six catches.
+
+| Weapon | Special | Wins without | Wins with | Change | Uses a Duel |
+|---|---|---|---|---|---|
+| Arming Sword | Primed Blade | 66% | 57% | -9 | 0.81 |
+| Dagger | Life Link | 70% | 77% | +6 | 0.69 |
+| Flail | Hellfire | 70% | 77% | +8 | 1.10 |
+| Halberd | Hook and Fling | 14% | 18% | +4 | 1.30 |
+| Longsword | Whirlwind | 80% | 74% | -5 | 0.13 |
+| Quarterstaff | Whirlwind | 20% | 16% | -3 | 0.18 |
+| Sledge Hammer | Earthshaker | 23% | 24% | +2 | 0.59 |
+| Sword and Shield | Aegis | 36% | 35% | -1 | 0.93 |
+| Twin Swords | Flurry | 60% | 73% | +13 | 1.05 |
+
+**6. Crescent Wave**, if wanted. The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
 
 ## Open questions
 

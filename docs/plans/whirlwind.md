@@ -313,6 +313,7 @@ Settled here; a subagent makes no judgement call on these. Only `src/controllers
 
 **Tuning Data** (`data/ai.json`, `AiDifficulty`, both optional, both in `AI_DIFFICULTY_EXTRAS` so a Style may scale them; `Skill` defaults both to 0 in `skillOf`):
 - `whirlwindRate` (fraction): the chance, each Tick the moment is right (below), that it begins a Whirlwind hold. **Skilled 0.03, Expert 0.05.** Absent (0) for Beginner, Easy, Normal and Hard.
+  (Since the Specials, an AI also rests between two, `aiRestSeconds`: docs/plans/specials.md, Stage 5.)
 - `whirlwindRead` (fraction): the chance, rolled once per enemy Whirlwind phase it sees (one hold, one Spin), that it answers it. **Skilled 0.7, Expert 0.9.** Absent (0) for Beginner, Easy, Normal and Hard.
 - Styles: Aggressive `whirlwindRate: 1.6`, Defensive `whirlwindRate: 0.4`. (Off stays off: a Style multiplies.)
 - So the legacy tiers and Beginner draw no new random number (`chance(0)` never draws), and `aiGolden.test.ts` does not move: **the AI golden is not re-recorded** (it pins Easy, Normal and Hard only, which are frozen).

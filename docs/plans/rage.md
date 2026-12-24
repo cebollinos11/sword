@@ -5,7 +5,8 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 
 ## Rules
 
-- **Who:** human Players only, in every Format (traitors too). An AI's Special is free, as is that of an AI that takes over from a Player who left.
+- **Who:** human Players only, in every Format (traitors too). An AI's Special is free, as is that of an AI that takes over from a Player who left:
+  it rests between uses instead (`aiRestSeconds` of `data/specials.json`; docs/plans/specials.md, Stage 5).
 - **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). With no Weapon in hand it does the Suplex (`unarmed`), from the
   same Rage. With a Weapon that names none, G does nothing, the meter is hidden, and
   Rage neither fills nor drains while it is wielded.

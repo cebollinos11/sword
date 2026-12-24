@@ -2,12 +2,12 @@
   "unarmed": "Suplex",
   "specials": {
     "Whirlwind": { "kind": "whirlwind", "cost": 50, "aiRestSeconds": 10 },
-    "Primed Blade": { "kind": "primed", "cost": 50, "aiRestSeconds": 6 },
-    "Flurry": { "kind": "effect", "cost": 50, "aiRestSeconds": 14, "seconds": 5, "swingSpeed": 1.8, "noRecovery": true },
+    "Primed Blade": { "kind": "primed", "cost": 50, "aiRestSeconds": 4 },
+    "Flurry": { "kind": "effect", "cost": 50, "aiRestSeconds": 22, "seconds": 5, "swingSpeed": 1.8, "noRecovery": true },
     "Life Link": { "kind": "effect", "cost": 50, "aiRestSeconds": 14, "seconds": 8, "lifeSteal": 0.5 },
     "Aegis": { "kind": "effect", "cost": 50, "aiRestSeconds": 16, "seconds": 4, "invulnerable": true },
-    "Hellfire": { "kind": "effect", "cost": 50, "aiRestSeconds": 14, "seconds": 8, "unblockable": true, "fullSpinUp": true },
-    "Earthshaker": { "kind": "cast", "cost": 50, "aiRestSeconds": 14, "motion": "Earthshaker", "walk": 0.4, "shock": { "radius": 4, "damage": 10, "height": 0.5, "slide": 1.5, "slideTicks": 24 } },
+    "Hellfire": { "kind": "effect", "cost": 50, "aiRestSeconds": 20, "seconds": 8, "unblockable": true, "fullSpinUp": true },
+    "Earthshaker": { "kind": "cast", "cost": 50, "aiRestSeconds": 12, "motion": "Earthshaker", "walk": 0.4, "shock": { "radius": 4, "damage": 10, "height": 0.5, "slide": 1.5, "slideTicks": 24 } },
     "Fan of Knives": { "kind": "cast", "cost": 50, "aiRestSeconds": 12, "motion": "FanThrow", "walk": 0.6, "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60 } },
     "Hook and Fling": { "kind": "hold", "cost": 50, "aiRestSeconds": 12, "motion": "Hook", "by": "weapon", "reach": 2.2, "arc": 35, "lunge": 0, "walk": 0.4, "carrySeconds": 0, "throwForward": -4, "throwUp": 2, "landDamage": 25 },
     "Suplex": { "kind": "hold", "cost": 50, "aiRestSeconds": 12, "motion": "Suplex", "by": "hands", "reach": 1.1, "arc": 45, "lunge": 0.5, "walk": 0.35, "carrySeconds": 3, "throwForward": 5, "throwUp": 3, "landDamage": 20 }
