@@ -5,8 +5,8 @@ import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS,
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). */
-export const PROTOCOL_VERSION = 67;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). */
+export const PROTOCOL_VERSION = 68;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -1002,6 +1002,25 @@ function simDelver(x: unknown, path: string, players: readonly number[] = ANY_FI
   v.optional(o.away, v.at(path, 'away'), away);
   pickups(o.pickups, v.at(path, 'pickups'), players);
   v.optional(o.unlocked, v.at(path, 'unlocked'), (u, p) => v.literal(true, u, p));
+  v.optional(o.doors, v.at(path, 'doors'), floorDoorStates);
+}
+
+/** The most Doors a Floor may have (one a Passage at most), and the most Ticks one counts, opening or open: sane bounds. */
+const MAX_DOORS = 128;
+const MAX_DOOR_TICKS = 36_000;
+
+/** A Floor's Doors (docs/plans/doors.md), at least one. */
+function floorDoorStates(x: unknown, path: string): void {
+  v.length(v.arrayOf(x, path, floorDoorState), path, 1, MAX_DOORS);
+}
+
+/** One Door: its Ticks, the way it swings, and `party` only on one not shut. */
+function floorDoorState(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  if (!intIn(-MAX_DOOR_TICKS, MAX_DOOR_TICKS)(o.ticks)) v.fail(v.at(path, 'ticks'), "a Door's Ticks", o.ticks);
+  v.oneOf([1, -1] as const, o.way, v.at(path, 'way'));
+  v.optional(o.party, v.at(path, 'party'), (p, at) => v.literal(true, p, at));
+  if (o.party !== undefined && o.ticks === 0) v.absent(o.party, v.at(path, 'party'));
 }
 
 /** Every Fighter a Player may be (a Duel does not know the Run's `players`): `isDelverFloor` then holds the mirror to the Run's own, which is checked against them. */
@@ -1063,6 +1082,7 @@ function delverRun(x: unknown, path: string, players: readonly number[], compani
   v.optional(o.cage, at('cage'), (c, p) => v.oneOf(['Opened', 'Kept'] as const, c, p));
   // Whether a Boss Floor's Stairs were unlocked with the Exit Key (docs/plans/keys.md).
   v.optional(o.unlocked, at('unlocked'), (u, p) => v.literal(true, u, p));
+  v.optional(o.doors, at('doors'), floorDoorStates);
   return o;
 }
 
@@ -1080,7 +1100,7 @@ function delverFloor(duel: Obj, run: Obj, path: string): void {
   const d = v.object(duel.delver, v.at(path, 'delver'));
   v.literal(run.floor, d.floor, v.at(v.at(path, 'delver'), 'floor'));
   v.literal(run.phase, d.phase, v.at(v.at(path, 'delver'), 'phase'));
-  for (const key of ['away', 'pickups', 'traitors', 'companion', 'unlocked']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
+  for (const key of ['away', 'pickups', 'traitors', 'companion', 'unlocked', 'doors']) if (JSON.stringify(d[key]) !== JSON.stringify(run[key])) v.fail(v.at(v.at(path, 'delver'), key), `the Run's own (${v.show(run[key])})`, d[key]);
   wipedInCrowd(duel, run, path);
 }
 

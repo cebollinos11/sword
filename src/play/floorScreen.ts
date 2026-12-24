@@ -11,6 +11,7 @@ import { teamColour } from '../render/fighterView';
 import { prisonerFighter, type CageLook, type PrisonerFigure } from '../render/prisonerCage';
 import { crateTop } from '../render/pickupView';
 import { crateStacked } from '../render/mapProps';
+import { floorDoors } from '../sim/delver/doors';
 import { gateState, type DelverMarksView } from '../render/delverMarks';
 import { partyMarkers } from '../render/minimap';
 import { playersBySlot } from './battleHud';
@@ -129,7 +130,8 @@ export class FloorScreen {
     if (!run || !plan) return null;
     const pr = plan.markers.prisoners?.[0];
     const cage = pr ? { prisoner: pr, look: cageLook(run.cage), figure: this.prisoner(match, pr) } : undefined;
-    return { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.unlocked), ...(cage ? { cage } : {}) };
+    const doors = run.doors && { plan: floorDoors(plan, this.tuning.delver.doors), state: run.doors };
+    return { plan, restUsed: run.restUsed, me, fireRadius: this.tuning.delver.fireRadius, gate: gateState(plan, match.duel.crowd, run.unlocked), ...(cage ? { cage } : {}), ...(doors ? { doors } : {}) };
   }
 
   /**

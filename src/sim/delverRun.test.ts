@@ -6,6 +6,7 @@ import { modsOf, storedMods } from './mods';
 import { floorNear } from './levels';
 import { LAVA_KEEP } from './delver/plan';
 import { arenaTuning, floorArenaName, floorOf } from './delver/world';
+import { floorDoors, SHUT_DOOR } from './delver/doors';
 import { emptyReveal, fullReveal, isRevealed, revealBits, withReveal } from './delver/reveal';
 import { dropSpots, treasurePickups, warbandDrops } from './delverLoot';
 import { pickItemAt } from './pickups';
@@ -59,6 +60,7 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
     expect(m.nextDuelTick).toBeNull();
     expect(m.events).toEqual([{ type: 'DuelStart', duelNumber: 1 }]);
     expect(m.delver).toEqual({
+      doors: floorDoors(floorOf(tuning, m.arena)!.plan, tuning.delver.doors).map(() => SHUT_DOOR), // docs/plans/doors.md: every Door shut.
       floor: 1,
       floors: 3,
       phase: 'Exploring',
@@ -72,7 +74,7 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
       stats: m.config.teams.map(() => NO_STATS), // Run stats: nothing counted yet.
       xp: 0, // docs/plans/delver-xp.md: no XP earned yet.
     });
-    expect(m.duel.delver).toEqual({ floor: 1, phase: 'Exploring', pickups: m.delver!.pickups }); // Stage 4: the mirror carries the Run's pickups.
+    expect(m.duel.delver).toEqual({ floor: 1, phase: 'Exploring', pickups: m.delver!.pickups, doors: m.delver!.doors }); // Stage 4: the mirror carries the Run's pickups.
     expect('hall' in m.duel).toBe(false);
   });
 
@@ -173,7 +175,7 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
     expect(next.delver!.pickups).toEqual(floorPedestals(next)); // Stage 4: the new Floor starts with its own pedestals only.
     expect(next.delver!.stairsTicks).toBe(0);
     expect(next.delver!.restUsed).toHaveLength(plan2.markers.fires.length);
-    expect(next.duel.delver).toEqual({ floor: 2, phase: 'Exploring', pickups: next.delver!.pickups }); // Stage 4: the mirror carries the Run's pickups.
+    expect(next.duel.delver).toEqual({ floor: 2, phase: 'Exploring', pickups: next.delver!.pickups, doors: next.delver!.doors }); // Stage 4: the mirror carries the Run's pickups.
     expect(wieldedWeapon(next.duel.fighters[0]!.inventory!)).toBe(next.duel.fighters[0]!.weapon);
   });
 
@@ -216,7 +218,7 @@ describe('a Delver Run', { timeout: 60_000 }, () => {
   it('keeps the phase and the Floor on the Duel each Tick', () => {
     const next = stepMatch(m, idle(m), tuning);
     expect(next.tick).toBe(1);
-    expect(next.duel.delver).toEqual({ floor: 1, phase: 'Exploring', pickups: next.delver!.pickups }); // Stage 4: the mirror carries the Run's pickups.
+    expect(next.duel.delver).toEqual({ floor: 1, phase: 'Exploring', pickups: next.delver!.pickups, doors: next.delver!.doors }); // Stage 4: the mirror carries the Run's pickups.
     expect(next.delver!.phase).toBe('Exploring');
     expect(secondsToTicks(tuning.dungeon.fadeSeconds)).toBeGreaterThan(0);
   });

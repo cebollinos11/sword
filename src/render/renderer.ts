@@ -22,6 +22,7 @@ import { SwingTrails } from './swingTrail';
 import { WhirlwindEffects } from './whirlwindView';
 import { ShaderWarmUp } from './warmUp';
 import { arenaTuning } from '../sim/delver';
+import { shutDoors } from '../sim/delver/doors';
 import { ViewCones } from './viewCones';
 import { FootstepRings } from './footstepRings';
 import { RestoreEffects } from './restoreEffects';
@@ -285,6 +286,8 @@ export class Renderer {
   /** A Delver Run's Floor marks (Stairs, fires and their rings) from the next frame on; null outside a Delver Run. */
   setDelver(view: DelverMarksView | null): void {
     this.delver = view;
+    // A Door standing shut stops the camera, as it stops bodies.
+    this.stage.collider.doors = view?.doors ? shutDoors(view.doors.plan, view.doors.state) : [];
   }
 
   /** Keeps the camera inside the Arena last drawn. */
@@ -421,7 +424,7 @@ export class Renderer {
     });
     // A smaller Match than the last one: hide the Fighters it does not have.
     for (let i = curr.fighters.length; i < this.views.length; i++) if (this.views[i]) this.views[i]!.view.root.visible = false;
-    this.delverMarks.update(curr.delver ? this.delver : null);
+    this.delverMarks.update(curr.delver ? this.delver : null, this.stage.glow);
     // A body in pieces casts its shadow from the piece with the pelvis.
     this.shadows.update(poses.map((p) => p?.pieces?.poses[0] ?? p), arena);
     this.delverMarks.animate(seconds);

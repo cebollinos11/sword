@@ -1,0 +1,169 @@
+/**
+ * A Floor's Doors on screen (docs/plans/doors.md): two leaves of iron-strapped boards hung from a timber frame under
+ * the Passage's own stone, textured and lit as the Floor round them is, swinging away from whoever
+ * opened the Door, into its Passage or its Hall, and back once it shuts. Render only: to the Simulation a Door is a Wall or nothing (`sim/delver/doors.ts`).
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MATERIAL_LOOKS } from '../mapEditor/look';
+import { DOOR_TALL, type DoorState, type FloorDoor } from '../sim/delver/doors';
+import type { GlowUniforms } from './delverGlow';
+import { applyTriplanar, DOOR_PLANKS, type Surface } from './triplanar';
+
+/** The colours the textures are tinted with (as the maps' materials are, `MATERIAL_LOOKS`): the leaves' boards, the frame's darker timbers, their iron. */
+const WOOD = 0x5a4532;
+const FRAME = 0x4a3a2a;
+const IRON = 0x2c2d30;
+/** A leaf's thickness, the frame's posts (across the doorway, and through it) and its beam's height (m). */
+const THICK = 0.1;
+const POST = 0.16;
+const DEEP = 0.3;
+const BEAM = 0.24;
+/** A leaf's boards, one to each of its texture's, every other one standing this much (m) back; and the gap (m) round a leaf. */
+const BOARDS = 3;
+const SET_BACK = 0.012;
+const GAP = 0.02;
+/** The straps' heights up a leaf (m), and how tall each is. */
+const STRAPS = [0.5, 1.5, 2.5] as const;
+const STRAP = 0.13;
+/** The pull ring's height (m), and how far (m) from the leaf's free edge. */
+const RING_Y = 1.12;
+const RING_IN = 0.2;
+/** How far (radians) a leaf swings: just short of flat along the Passage's wall. */
+const SWING = (86 * Math.PI) / 180;
+/** The seconds a leaf takes to swing open, and to fall shut. */
+const OPENS = 0.35;
+const SHUTS = 0.6;
+
+/** How far open a leaf is (0 shut, 1 open into the Passage, -1 into the Hall) `seconds` after it was `open`, its Door being in `state` (`ticks` 0: shut or shutting). */
+export function leafSwing(open: number, state: DoorState, seconds: number): number {
+  if (state.ticks === 0) return Math.sign(open) * Math.max(0, Math.abs(open) - seconds / SHUTS);
+  return state.way * Math.min(1, state.way * open + seconds / OPENS);
+}
+
+/** All the Doors of one Floor. Owns its meshes; `dispose` frees them. */
+export class DoorsView {
+  readonly root = new THREE.Group();
+  private readonly owned: { dispose(): void }[] = [];
+  /** Each Door's two leaves (their hinges, and which way each turns to open), how far open they are (`leafSwing`) and the Door's state. */
+  private readonly doors: { leaves: { hinge: THREE.Group; turn: number }[]; open: number; state: DoorState }[] = [];
+
+  /** `glow`: the Floor's baked torchlight (`delverGlow`), as its walls have; absent, only the scene's lights fall on the Doors. */
+  constructor(
+    readonly plan: readonly FloorDoor[],
+    state: readonly DoorState[],
+    glow?: GlowUniforms,
+  ) {
+    this.root.name = 'doors';
+    const material = (color: number, surface: Surface, local: boolean) => {
+      const m = this.own(new THREE.MeshLambertMaterial({ color }));
+      applyTriplanar(m, surface, glow, local);
+      return m;
+    };
+    // What swings, and the frame's timbers (their grain along each), carry their texture with them; the stone over them runs on from the walls'.
+    const wood = material(WOOD, 'doorPlanks', true);
+    const iron = material(IRON, 'rust', true);
+    const frame = material(FRAME, 'timber', true);
+    const stone = material(MATERIAL_LOOKS.stone.colour, 'stone', false);
+    const shapes = new Map<string, THREE.BufferGeometry>();
+    /** One shape, made once for every Door that has it. */
+    const shape = (key: string, make: () => THREE.BufferGeometry) => {
+      let g = shapes.get(key);
+      if (!g) shapes.set(key, (g = this.own(make())));
+      return g;
+    };
+    const add = (into: THREE.Object3D, geometry: THREE.BufferGeometry, m: THREE.Material, at: readonly [number, number, number]) => {
+      const mesh = new THREE.Mesh(geometry, m);
+      mesh.position.set(...at);
+      into.add(mesh);
+      return mesh;
+    };
+    plan.forEach((d, k) => {
+      const { a, b, bottom } = d.wall;
+      const wide = Math.hypot(b.x - a.x, b.z - a.z);
+      const half = wide / 2 - POST;
+      // The doorway's own frame: x from jamb a to jamb b, y up, its origin the middle of the sill.
+      const way = new THREE.Group();
+      way.position.set((a.x + b.x) / 2, bottom, (a.z + b.z) / 2);
+      way.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+      // A post is a timber laid along x, stood up.
+      const post = shape('post', () => new THREE.BoxGeometry(DOOR_TALL, POST, DEEP));
+      for (const s of [-1, 1]) add(way, post, frame, [s * (wide / 2 - POST / 2), DOOR_TALL / 2, 0]).rotation.z = (s * Math.PI) / 2;
+      add(way, shape(`beam ${wide}`, () => new THREE.BoxGeometry(wide, BEAM, DEEP + 0.06)), frame, [0, DOOR_TALL + BEAM / 2, 0]);
+      const over = d.roof - bottom - DOOR_TALL - BEAM;
+      if (over > 0) add(way, shape(`over ${wide} ${over}`, () => new THREE.BoxGeometry(wide, over, DEEP - 0.04)), stone, [0, DOOR_TALL + BEAM + over / 2, 0]);
+      // The way into its Passage, in that frame: +z or -z.
+      const out = Math.sign(-((b.z - a.z) / wide) * d.swing.x + ((b.x - a.x) / wide) * d.swing.z);
+      const leaves = [-1, 1].map((s) => {
+        const hinge = new THREE.Group();
+        hinge.position.set(s * half, 0, 0);
+        add(hinge, shape(`boards ${half} ${s}`, () => boards(half, s)), wood, [0, 0, 0]);
+        add(hinge, shape(`iron ${half} ${s}`, () => ironwork(half, s)), iron, [0, 0, 0]);
+        way.add(hinge);
+        return { hinge, turn: s * out * SWING };
+      });
+      this.root.add(way);
+      const now = state[k]!;
+      this.doors.push({ leaves, open: now.ticks !== 0 ? now.way : 0, state: now });
+    });
+    this.animate(0);
+  }
+
+  private own<T extends { dispose(): void }>(resource: T): T {
+    this.owned.push(resource);
+    return resource;
+  }
+
+  setState(state: readonly DoorState[]): void {
+    this.doors.forEach((d, k) => (d.state = state[k]!));
+  }
+
+  animate(seconds: number): void {
+    for (const d of this.doors) {
+      d.open = leafSwing(d.open, d.state, seconds);
+      const eased = Math.sign(d.open) * d.open * d.open * (3 - 2 * Math.abs(d.open));
+      for (const { hinge, turn } of d.leaves) hinge.rotation.y = turn * eased;
+    }
+  }
+
+  dispose(): void {
+    this.root.removeFromParent();
+    for (const r of this.owned) r.dispose();
+  }
+}
+
+/** Several geometries as one. */
+function joined(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const all = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return all;
+}
+
+const boxAt = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+
+/** The boards of a leaf `wide` wide, hinged at x 0 and reaching to -`side`·`wide`, each cut where its texture's boards are. */
+function boards(wide: number, side: number): THREE.BufferGeometry {
+  const each = 1 / DOOR_PLANKS / BOARDS;
+  const parts: THREE.BufferGeometry[] = [];
+  for (let n = 0; n < BOARDS; n++) {
+    const from = n * each;
+    const to = n === BOARDS - 1 ? wide - GAP / 2 : from + each;
+    const thick = THICK - (n % 2 ? 2 * SET_BACK : 0);
+    parts.push(boxAt(to - from, DOOR_TALL - 2 * GAP, thick, (-side * (from + to)) / 2, DOOR_TALL / 2, 0));
+  }
+  return joined(parts);
+}
+
+/** A leaf's iron, on both faces: its straps, narrowing towards the free edge, a stud through each board, and a ring to pull it by. */
+function ironwork(wide: number, side: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const x = (from: number) => -side * from;
+  for (const y of STRAPS) {
+    parts.push(boxAt(wide * 0.62, STRAP, THICK + 0.03, x(wide * 0.31), y, 0));
+    parts.push(boxAt(wide * 0.26, STRAP * 0.6, THICK + 0.03, x(wide * 0.75), y, 0));
+    for (let n = 0; n < BOARDS; n++) parts.push(boxAt(0.05, 0.05, THICK + 0.07, x((wide * (n + 0.5)) / BOARDS), y, 0));
+  }
+  parts.push(boxAt(0.12, 0.16, THICK + 0.03, x(wide - RING_IN), RING_Y + 0.1, 0));
+  for (const z of [-1, 1]) parts.push(new THREE.TorusGeometry(0.1, 0.016, 5, 10).translate(x(wide - RING_IN), RING_Y, z * (THICK / 2 + 0.035)));
+  return joined(parts);
+}

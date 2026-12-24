@@ -356,8 +356,8 @@ One shared item on a crate in a dead end, laid from the Floor's start (`plan.mar
 _Avoid_: chest (none yet), stash
 
 **Door**:
-Retired (docs/plans/delver.md, Stage 9): the exit of a Hall-graph Run's Hall, taken by walking (ADR 0019). A Floor's way down is its Stairs. A Kit still holds its `door` Piece, which no generator places. The doorway in an Enclosure's side (the Map Editor's `doors`) is not one.
-_Avoid_: portal, gate
+Two leaves across some of a Delver Floor's flat 3 m Passages, half a metre in from a Hall (`docs/plans/doors.md`, ADR 0037; `floorDoors`): always at a Boss Hall, and at a Treasure or Prisoner Hall whose Passage can hold one, often at a Rest Hall, now and then elsewhere. **Shut**, it is a Wall to bodies, blades and Throwables and hides what is behind it from a Warband's eyes; **open**, it is nothing. Anyone opens it by walking into it, and it swings away from them. One an enemy opened shuts by itself once nobody is near; one the party opened stands open until an enemy that chases no one walks through. Every route runs through it as if it stood open. Its state is a `DoorState` in `RunState.doors`. Not the retired Door of a Hall-graph Run (ADR 0019), nor a Kit's `door` Piece, which no generator places, nor an Enclosure's `doors` in a Map Source.
+_Avoid_: portal, gate (the Boss Hall's), doorway (an opening in a Hall's Wall, with a Door or without)
 
 **Encounter**:
 A Run's Warband template (`delver.warbands`, per tier): a guard pool, a patrol pool, an elite pool whose templates name Relics, and the tier's Boss Encounter (its Boss Variant and its guard); see Warband. Each template row names a skill (an AI difficulty) and a count, filled from the Floor's Prefabs. The Hall-graph Run's hand-written Encounters of 1 to 4 enemies went with it (docs/plans/delver.md, Stage 9).

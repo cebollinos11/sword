@@ -6,6 +6,7 @@
  * it. Render only: it reads the Simulation's state and never touches it.
  */
 import * as THREE from 'three';
+import { doorBetween, floorDoors, floorOf, shutDoors } from '../sim/delver';
 import { battleMapOf, inSight, soldierHeight, warbandUnaware, type SimState } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TuningData } from '../tuning';
@@ -85,17 +86,20 @@ export class ViewCones {
     near.sort((a, b) => a.d - b.d);
     near.length = Math.min(near.length, MAX_SOLDIERS);
 
+    const shut = shutDoors(floorDoors(floorOf(tuning, duel.arena)!.plan, rules.doors), duel.delver?.doors);
+    const sees = (x: number, z: number, y: number, tx: number, tz: number) => inSight(map.fields, x, z, tx, tz, 0, y, y) && !doorBetween(shut, x, z, y, tx, tz, y);
+
     this.tris = 0;
-    /** How far (m, at most `reach`) a ray from (x, z) at yaw `a` goes before a Wall. */
+    /** How far (m, at most `reach`) a ray from (x, z) at yaw `a` goes before a Wall or a shut Door. */
     const ray = (x: number, z: number, y: number, a: number, reach: number): number => {
       const sx = Math.sin(a);
       const sz = Math.cos(a);
-      if (inSight(map.fields, x, z, x + sx * reach, z + sz * reach, 0, y, y)) return reach;
+      if (sees(x, z, y, x + sx * reach, z + sz * reach)) return reach;
       let lo = 0;
       let hi = reach;
       for (let k = 0; k < CLIP_STEPS; k++) {
         const mid = (lo + hi) / 2;
-        if (inSight(map.fields, x, z, x + sx * mid, z + sz * mid, 0, y, y)) lo = mid;
+        if (sees(x, z, y, x + sx * mid, z + sz * mid)) lo = mid;
         else hi = mid;
       }
       return lo;

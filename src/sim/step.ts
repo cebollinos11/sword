@@ -1,4 +1,4 @@
-import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData } from '../tuning';
+import { defaultWeaponName, hasShield, sizedTuning, throwableTuning, storedSize, weaponByName, weaponMotion, type ArenaGeometry, type Size, type TuningData, type WallSegment } from '../tuning';
 import { advanceBlockImpact, backflip, cartwheel, cartwheelPlayback, cartwheelSide, rightOf, BACKFLIP_MAX_CROUCH, fall, spinFacing, IDLE_MOTION, IDLE_ACTION, idleMotionFor, LAND_SOFT_MOTION, SHEATHED_IDLE_MOTION, SHEATHED_RUN_MOTION, updateAction, advancePunchSlow, punchSlowed, ROLL_MOTIONS, shieldLowering, sheatheTimings, type ActionUpdate } from './actions';
 import { advanceSlide, startSlide } from './slide';
 import { resolveChambers } from './chamber';
@@ -8,7 +8,7 @@ import { battlefieldOf } from './battlefield';
 import { arenaOf } from './arena';
 import { flipOff, flyBody, landing, settleGround, takeOff, wheelOff } from './air';
 import { resolveBodies } from './collision';
-import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls } from './ground';
+import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } from './ground';
 import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -592,9 +592,9 @@ function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
  * Order within a Tick: Actions and movement → Chambers pressed (pending) → Blade Sweeps (a pending Chamber lands where the blades meet) against Hit Zones
  * → damage → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
  * its team still fighting. Once the Duel is over, Intents are ignored and no
- * more hits land (a Match, #14, starts the next Duel).
+ * more hits land (a Match, #14, starts the next Duel). `doors` are the Doors standing shut on a Delver Floor (docs/plans/doors.md): Walls for this Tick.
  */
-export function step(state: SimState, intents: readonly Intent[], tuning: TuningData): SimState {
+export function step(state: SimState, intents: readonly Intent[], tuning: TuningData, doors: readonly WallSegment[] = []): SimState {
   const events: SimEvent[] = [];
   const emit = (e: SimEvent) => void events.push(e);
   const fighting = state.duel.status === 'Fighting';
@@ -602,7 +602,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   // In a Delve a kill gives a Throwable back only every `delveKills` kills (`rewardKill`).
   const delve = state.delver !== undefined;
 
-  const arena = arenaOf(tuning, state.arena);
+  const arena = withDoors(arenaOf(tuning, state.arena), doors);
   let fighters = settleBodies(
     state.fighters,
     state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),

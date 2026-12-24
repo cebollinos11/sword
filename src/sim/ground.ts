@@ -99,6 +99,14 @@ function indexOf(arena: ArenaGeometry): ArenaIndex {
   return index;
 }
 
+/** `arena` with `doors` standing shut in it this Tick (ADR 0037): every Wall test meets them too. It shares `arena`'s index, so it costs nothing to make. */
+export function withDoors(arena: ArenaGeometry, doors: readonly WallSegment[]): ArenaGeometry {
+  if (doors.length === 0) return arena;
+  const shut = { ...arena, doors };
+  indexes.set(shut, indexOf(arena));
+  return shut;
+}
+
 function inside(s: IndexedSurface, x: number, z: number): boolean {
   if (x < s.minX - EDGE_EPS || x > s.maxX + EDGE_EPS || z < s.minZ - EDGE_EPS || z > s.maxZ + EDGE_EPS) return false;
   const pts = s.surface.points;
@@ -214,17 +222,19 @@ export function ceilingAbove(arena: ArenaGeometry, x: number, z: number, fromY: 
  * Where the segment a→b first crosses a Wall (its vertical face, between `bottom` and `top`): `t` along the
  * segment (0 at a) and the point, or null. Ties go to the Wall earlier in the file.
  */
-export function wallCrossing(a: Vec3, b: Vec3, arena: ArenaGeometry): { t: number; point: Vec3 } | null {
+export function wallCrossing(a: Vec3, b: Vec3, arena: Pick<ArenaGeometry, 'walls' | 'doors'>): { t: number; point: Vec3 } | null {
   const hit = wallHit(a, b, arena);
   return hit && { t: hit.t, point: hit.point };
 }
 
 /** `wallCrossing`, also naming the Wall crossed (for a render-only effect that needs its face's direction). */
-export function wallHit(a: Vec3, b: Vec3, arena: ArenaGeometry): { t: number; point: Vec3; wall: WallSegment } | null {
+export function wallHit(a: Vec3, b: Vec3, arena: Pick<ArenaGeometry, 'walls' | 'doors'>): { t: number; point: Vec3; wall: WallSegment } | null {
   let best: { t: number; point: Vec3; wall: WallSegment } | null = null;
   const dx = b.x - a.x;
   const dz = b.z - a.z;
-  for (const w of arena.walls) {
+  const count = arena.walls.length + (arena.doors?.length ?? 0);
+  for (let k = 0; k < count; k++) {
+    const w = arena.walls[k] ?? arena.doors![k - arena.walls.length]!;
     const ex = w.b.x - w.a.x;
     const ez = w.b.z - w.a.z;
     const denom = dx * ez - dz * ex;
@@ -322,9 +332,11 @@ function crossesWall(from: Vec2, fromY: number, to: Vec2, toY: number, arena: Ar
   const maxZ = Math.max(from.z, to.z);
   const dx = to.x - from.x;
   const dz = to.z - from.z;
-  for (let k = 0; k < arena.walls.length; k++) {
+  const count = arena.walls.length + (arena.doors?.length ?? 0);
+  for (let k = 0; k < count; k++) {
+    // (A Door has no bounds in the index: a comparison with none is false.)
     if (maxX < bounds[k * 4]! || minX > bounds[k * 4 + 1]! || maxZ < bounds[k * 4 + 2]! || minZ > bounds[k * 4 + 3]!) continue;
-    const w = arena.walls[k]!;
+    const w = arena.walls[k] ?? arena.doors![k - arena.walls.length]!;
     const ex = w.b.x - w.a.x;
     const ez = w.b.z - w.a.z;
     const denom = dx * ez - dz * ex;
@@ -346,9 +358,11 @@ function pushOut(p: Vec2, y: number, arena: ArenaGeometry, tuning: TuningData, w
   let { x, z } = p;
   let moved = 0;
   const count = walls ? walls.length : arena.walls.length;
-  for (let n = 0; n < count; n++) {
-    const k = walls ? walls[n]! : n;
-    const w = arena.walls[k]!;
+  // The Doors standing shut come after the Walls, all of them every time (they are few, and have no bounds in the index).
+  const all = count + (arena.doors?.length ?? 0);
+  for (let n = 0; n < all; n++) {
+    const k = n >= count ? arena.walls.length + n - count : walls ? walls[n]! : n;
+    const w = arena.walls[k] ?? arena.doors![n - count]!;
     if (x < bounds[k * 4]! - far || x > bounds[k * 4 + 1]! + far || z < bounds[k * 4 + 2]! - far || z > bounds[k * 4 + 3]! + far) continue;
     if (!wallOverlaps(w, y, tuning.fall.stepUp, height)) continue;
     const ex = w.b.x - w.a.x;

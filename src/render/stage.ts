@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { arenaOf, battlefieldOf, battleMapName, isBattleName, parseRoomArena, roomArenaOf, type Battlefield, type Layout } from '../sim';
 import { arenaTuning, floorOf, parseFloorArena } from '../sim/delver';
 import { compileDraft } from '../map/compile';
+import { floorDoors } from '../sim/delver/doors';
 import { sconceMeshes, sconcesOf, TorchLights, type Flame } from './delverTorches';
 import { braziersOf, brazierMeshes, pillarSconcesOf } from './delverBraziers';
 import { DELVER_LOOK } from './delverLook';
@@ -297,6 +298,11 @@ export class Stage {
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
+  }
+
+  /** The baked glow the current Floor's model is lit by, for what is drawn apart from it (its Doors); undefined off a Floor. */
+  get glow(): GlowUniforms | undefined {
+    return this.drawn?.userData.glow as GlowUniforms | undefined;
   }
 
   get canvas(): HTMLCanvasElement {
@@ -702,7 +708,7 @@ function floorModelOf(tuning: TuningData, name: string): THREE.Object3D | null {
     const cages = floorCages(floor.plan);
     const drawn = mapModel(floor.source, draft, cages);
     // Its wall and pillar sconces, the braziers at its features, and every flame (theirs and the fires') for the lights that follow the camera.
-    const sconces = [...sconcesOf(floor.plan, draft.arena), ...pillarSconcesOf(floor.plan, draft.arena)];
+    const sconces = [...sconcesOf(floor.plan, draft.arena, floorDoors(floor.plan, tuning.delver.doors)), ...pillarSconcesOf(floor.plan, draft.arena)];
     const braziers = braziersOf(floor.plan, draft.arena, sconces);
     drawn.add(...sconceMeshes(sconces), ...brazierMeshes(braziers));
     const fires: Flame[] = [];

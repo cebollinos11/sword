@@ -328,6 +328,13 @@ export interface KeyUsedEvent {
   readonly at: PickupAt;
 }
 
+/** A Door of a Delver Run's Floor starts to open, or shuts (docs/plans/doors.md), at `at`, the middle of its doorway. */
+export interface DoorMovedEvent {
+  readonly type: 'DoorMoved';
+  readonly opens: boolean;
+  readonly at: PickupAt;
+}
+
 /** Match-level events of one Match Tick. Duel events stay on `duel.events`. */
 export type MatchEvent =
   | DuelStartEvent
@@ -348,6 +355,7 @@ export type MatchEvent =
   | PrisonerFreedEvent
   | PrisonerKeptEvent
   | KeyUsedEvent
+  | DoorMovedEvent
   | RoutEvent
   | BattleEndEvent;
 

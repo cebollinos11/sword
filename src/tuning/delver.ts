@@ -532,7 +532,41 @@ export interface DelverTuning {
   readonly traitor: TraitorTuning;
   /** How a guard strolls round its post while it sees no one (`delver.wander`). */
   readonly wander: WanderTuning;
+  /** The Doors of a Floor's Passages (docs/plans/doors.md). Absent: none. */
+  readonly doors?: DelverDoorTuning;
   readonly floor: DelverFloorTuning;
+}
+
+/** Where a Floor's Doors stand and how they open and shut (`delver.doors`; docs/plans/doors.md). */
+export interface DelverDoorTuning {
+  /** The chance (whole percent, 0 to 100) of a Door on a Passage that can hold one, by the Hall it leads to: the Boss Hall (whatever is at the other end), a Treasure or Prisoner Hall (`prize`), a Rest Hall, any other. */
+  readonly percent: { readonly boss: number; readonly prize: number; readonly rest: number; readonly plain: number };
+  /** How long (s) a pushed Door takes to open; it stands in the way until then (positive). */
+  readonly openSeconds: number;
+  /** How long (s) it stays open once nobody keeps it (positive). */
+  readonly holdSeconds: number;
+  /** A living body this near (m) keeps it open (at least 1). */
+  readonly near: number;
+  /** An aware enemy Fighter this near (m) keeps it open (at least `near`). */
+  readonly fight: number;
+}
+
+/** `delver.doors`, checked (absent: undefined, no Doors). */
+function parseDoors(v: unknown): DelverDoorTuning | undefined {
+  if (v === undefined) return undefined;
+  const w = 'delver.doors';
+  const t = record(v, w);
+  const p = record(t.percent, `${w}.percent`);
+  const percent = (key: string): number => {
+    const n = finiteNumber(p, key, `${w}.percent`);
+    if (!Number.isInteger(n) || n < 0 || n > 100) fail(`${w}.percent.${key}`, 'a whole percent from 0 to 100', n);
+    return n;
+  };
+  const near = finiteNumber(t, 'near', w);
+  if (near < 1) fail(`${w}.near`, 'a number >= 1', near);
+  const fight = finiteNumber(t, 'fight', w);
+  if (fight < near) fail(`${w}.fight`, `at least near (${near})`, fight);
+  return { percent: { boss: percent('boss'), prize: percent('prize'), rest: percent('rest'), plain: percent('plain') }, openSeconds: positive(t, 'openSeconds', w), holdSeconds: positive(t, 'holdSeconds', w), near, fight };
 }
 
 /** How a guard Warband wanders round its post while it guards (`delver.wander`; docs/plans/delver.md, Stage 3). */
@@ -1337,6 +1371,7 @@ export function parseDelver(raw: unknown, fieldSize: number, battle: Pick<Battle
     skillTints,
     traitor: parseTraitor(root.traitor),
     wander: parseWander(root.wander),
+    ...(root.doors === undefined ? {} : { doors: parseDoors(root.doors)! }),
     floor: { cols, rows, rooms, gaps, halfSize, minPassage, passage, ...route, levels, galleries, features, turnPercent, ...angled, ...skeleton, ...heights, ...pairs, ...edges, ...posts, great, shapes, pillars, lava, setPieces, prisoners, drawnRooms },
   };
 }

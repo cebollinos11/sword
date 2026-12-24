@@ -19,6 +19,7 @@ import { battleMapOf } from './destinations';
 import { arenaTuning, floorOf, runFloorArena } from './delver/world';
 import { deployWarbands, prisonerWarband, warbandHomes } from './delver/warbands';
 import { isBossFloor, tierOf } from './delver/troops';
+import { floorDoors, SHUT_DOOR, shutDoors, stepDoors, type DoorState } from './delver/doors';
 import { emptyReveal, fullReveal, revealPlace, withReveal } from './delver/reveal';
 import { BOSS, CHASE, PLAIN, soldierUnaware, warbandBrain } from './warband';
 import { LAVA_KEEP, lavaDry, type FloorPlan, type PassagePiece } from './delver/plan';
@@ -107,6 +108,11 @@ export interface RunState {
    * Floor that is no Boss Floor (its Stairs need no Key). Mirrored on `SimDelver.unlocked`.
    */
   readonly unlocked?: true;
+  /**
+   * The Floor's Doors (docs/plans/doors.md), one state each in `floorDoors` order.
+   * Absent on a Floor with none. Mirrored on `SimDelver.doors` (the same array).
+   */
+  readonly doors?: readonly DoorState[];
 }
 
 /** One kill's XP (`killXp`): what it earned and where the fallen Fighter lay. */
@@ -481,6 +487,7 @@ function mirrored(run: RunState): SimDelver {
     ...(run.traitors === undefined ? {} : { traitors: run.traitors }),
     ...(run.companion === undefined ? {} : { companion: run.companion }),
     ...(run.unlocked === undefined ? {} : { unlocked: run.unlocked }),
+    ...(run.doors === undefined ? {} : { doors: run.doors }),
   };
 }
 
@@ -494,7 +501,10 @@ function startFloor(tuning: TuningData, config: MatchConfig, run: Pick<RunState,
   const plan = floorOf(tuning, duel.arena)!.plan;
   // The traitors watch their current delay on each new Floor: their Soldiers went with the old one.
   const traitors = run.traitors ? traitorsOnFloor(tuning, run.traitors) : undefined;
-  const entered = enterFloor({ ...run, ...(traitors ? { traitors } : {}) }, floor, plan, treasurePickups(arenaTuning(tuning, duel.arena), config, plan, runSeed(config.arena), floor, run.away));
+  const doors = floorDoors(plan, tuning.delver.doors);
+  const start = enterFloor({ ...run, ...(traitors ? { traitors } : {}) }, floor, plan, treasurePickups(arenaTuning(tuning, duel.arena), config, plan, runSeed(config.arena), floor, run.away));
+  // Every Door starts shut.
+  const entered = doors.length > 0 ? { ...start, doors: doors.map(() => SHUT_DOOR) } : start;
   return { run: entered, duel: withMirror(duel, entered) };
 }
 
@@ -595,7 +605,7 @@ export function stepDelver(match: MatchState, run: RunState, intents: readonly I
   if (stats !== next.stats) next = { ...next, stats };
   // The Controllers see the Floor's phase and who has left.
   const view = mirrored(next);
-  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion || duel.delver?.unlocked !== view.unlocked) duel = { ...duel, delver: view };
+  if (duel.delver?.phase !== view.phase || duel.delver?.away?.join() !== view.away?.join() || duel.delver?.pickups !== view.pickups || duel.delver?.traitors !== view.traitors || duel.delver?.companion !== view.companion || duel.delver?.unlocked !== view.unlocked || duel.delver?.doors !== view.doors) duel = { ...duel, delver: view };
   return { ...match, tick, score: s.score, duel, nextDuelTick: s.nextDuelTick, status: s.status, events, delver: next };
 }
 
@@ -654,7 +664,11 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
   const reserved = [...reservedSlots(config, traitors), companionSlot(config)];
   const lone = run.companion ? companionSlot(config) : -1;
   const bubbled = stepBubbles(start, k, start.tick + 1, t0, intents, bossHold(floorOf(tuning, start.arena)!.plan, start.crowd!, start.fighters, config, run.away), reserved, lone);
-  let duel = step(bubbled, intents, t0);
+  // The Doors as the last Tick left them: those shut are Walls to bodies, blades, Throwables and the Warbands' eyes.
+  const { plan } = floorOf(tuning, start.arena)!;
+  const doors = floorDoors(plan, tuning.delver.doors);
+  const shut = shutDoors(doors, run.doors);
+  let duel = step(bubbled, intents, t0, shut);
   if (traitors) traitors = countTraitorKills(traitors, duel.events, config);
   const bossBand = bossWarband(bubbled.crowd!);
   const bossIndex = bossBand >= 0 ? bubbled.crowd!.squad.indexOf(bossBand) : -1;
@@ -666,10 +680,30 @@ function floorStep(match: MatchState, run: RunState, intents: readonly Intent[],
     events.push({ type: 'XpGained', amount: gain.amount, total: xp, at: gain.at });
   }
   const map = battleMapOf(t0.battle, duel.arena);
-  const homes = warbandHomes(floorOf(tuning, duel.arena)!.plan);
-  duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered), map, warbandBrain(homes, tuning.delver)) };
+  const homes = warbandHomes(plan);
+  duel = { ...duel, crowd: stepCrowd(duel.crowd!, duel.tick, t0.battle, crowdFighters(duel, bubbled, k, () => false, map.field.layered), map, warbandBrain(homes, tuning.delver, shut)) };
   const { score, nextDuelTick, status } = match;
   let next: RunState = traitors === run.traitors && counted === run.stats && xp === run.xp ? run : { ...run, ...(traitors ? { traitors } : {}), stats: counted, xp };
+  if (run.doors) {
+    const { crowd, fighters } = duel;
+    const moved = stepDoors(doors, run.doors, tuning.delver.doors!, {
+      fighters,
+      intents,
+      people: [...presentPlayers(config, run.away), ...reservedSlots(config, traitors)],
+      crowd: crowd!,
+      radius: t0.fighter.radius,
+      level: t0.battle.levels.height,
+      soldierY: (i) => soldierHeight(map.field, crowd!.surface[i]!, crowd!.x[i]!, crowd!.z[i]!),
+    });
+    if (moved !== run.doors) next = { ...next, doors: moved };
+    moved.forEach(({ ticks: n }, d) => {
+      const was = run.doors![d]!.ticks;
+      if ((n < 0 && was === 0) || (n === 0 && was > 0)) {
+        const { a, b, bottom } = doors[d]!.wall;
+        events.push({ type: 'DoorMoved', opens: n < 0, at: { x: (a.x + b.x) / 2, y: bottom, z: (a.z + b.z) / 2 } });
+      }
+    });
+  }
   // A Companion that fell is gone for the Run (docs/plans/prisoner.md): never revived.
   if (next.companion && !companionStands(duel.fighters[companionSlot(config)])) {
     const { companion: _gone, ...left } = next;
