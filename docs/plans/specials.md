@@ -1,0 +1,184 @@
+# Specials: one for every Weapon, any for any Weapon
+
+Every Weapon gets its own Special (G / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
+without code.
+
+> Read first: this file, `CONTEXT.md` (**Special**, **Rage**, **Whirlwind**, **Primed Blade**, **Knockdown**, **Chain Knockdown**, **Weaponless**),
+> `docs/plans/rage.md`, `docs/plans/primed-blade.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Disarm ADR.
+> One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean, and `npm run test:slow` too, as every Stage touches the Simulation.
+
+Status: planned, nothing built.
+
+## Progress
+
+- [ ] Stage 1: the generic base, with today's two Specials moved onto it
+- [ ] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
+- [ ] Stage 3: casts (Earthshaker, Fan of Knives)
+- [ ] Stage 4: holds (Suplex, Hook and Fling)
+- [ ] Stage 5: the AI uses and answers them
+- [ ] Stage 6: Crescent Wave (only if wanted: see Open questions)
+
+## The roster (chosen by the user)
+
+| Wielding | Special | What it does | Family |
+|---|---|---|---|
+| Arming Sword | Primed Blade | The next Block Disarms (built, on its own branch) | next blow |
+| Longsword | Crescent Wave (undecided) | The next side swing sends a flying arc through everyone in line; ducked or jumped | next blow |
+| Twin Swords | Flurry | X s of much faster swings with no Recovery between them | timed effect |
+| Dagger | Fan of Knives | 5 knives thrown in an arc | cast |
+| Dagger | Life Link | X s in which the damage its blade does heals its wielder | timed effect |
+| Sword and Shield | Aegis | X s in which nothing normal harms it; lava, water and an abyss still kill | timed effect |
+| Sledge Hammer | Earthshaker | Slams the ground: everyone standing within 4 m falls; jumped | cast |
+| Quarterstaff | Whirlwind | As it is | its own Action |
+| Halberd | Hook and Fling | Hooks an enemy and heaves it over its head to land behind; it is hurt as it lands | hold |
+| Flail | Hellfire | X s with the ball on fire: unblockable, full Spin-up from the first Tick, never lost on a Chain | timed effect |
+| No Weapon in hand | Suplex | Grabs an enemy, carries it up to X s, throws it: hurt as it lands, bowling over whoever it meets. Hit while carrying, it drops it | hold |
+
+"Aegis" and "Hellfire" are working names.
+
+## How any Weapon can have any Special
+
+1. **One table.** `data/specials.json` holds every Special by name: its `cost` (moved from `rage.costs`), its `kind` and its numbers. A Weapon file names one
+   (`special`), and `unarmed` in the same table names the one for a Fighter with no Weapon in hand.
+2. **One question.** `specialOf(f, tuning)` says which Special a Fighter has now: its Weapon's with it in hand, else `unarmed`. Everything (the Actions, Rage,
+   the Rage bar, the AI) asks it. No rule ever asks for a Weapon by name.
+3. **A few mechanisms, not ten.** Four `kind`s cover the roster. Most new ideas become a new entry with other numbers.
+
+| Kind | What the press does | Specials |
+|---|---|---|
+| `effect` | Turns on a set of flags for `seconds`. No Action, so it can be pressed mid-swing | Flurry, Life Link, Aegis, Hellfire |
+| `primed` | Switches on; the next fitting blow triggers it | Primed Blade, Crescent Wave |
+| `cast` | An Action: Wind-up, one moment where it happens, Recovery | Earthshaker, Fan of Knives |
+| `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex |
+
+   The Whirlwind stays the Action it is, as a fifth kind.
+
+4. **Effects are flags that mix.** An `effect` lists any of `swingSpeed`, `noRecovery`, `lifeSteal`, `invulnerable`, `unblockable`, `fullSpinUp`. A burning,
+   life-stealing Dagger is one line of data. A flag that means nothing to a Weapon does nothing (`fullSpinUp` without a Spin-up).
+5. **Motions have defaults.** Each cast and hold plays a default Motion that a Weapon may override, as the Whirlwind does. The loader refuses a Weapon that names a
+   Special whose Motions it cannot play.
+6. **A test holds us to it.** One test plays every Special with every Weapon from press to end. The Flail may be left out of casts and holds by a list in that
+   test; effects must work with it.
+
+Sketch (numbers are first guesses):
+
+```json
+{
+  "unarmed": "Suplex",
+  "specials": {
+    "Whirlwind":      { "kind": "whirlwind", "cost": 50 },
+    "Primed Blade":   { "kind": "primed", "cost": 50 },
+    "Flurry":         { "kind": "effect", "cost": 50, "seconds": 5, "swingSpeed": 1.8, "noRecovery": true },
+    "Life Link":      { "kind": "effect", "cost": 50, "seconds": 8, "lifeSteal": 0.5 },
+    "Aegis":          { "kind": "effect", "cost": 50, "seconds": 4, "invulnerable": true },
+    "Hellfire":       { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true },
+    "Earthshaker":    { "kind": "cast", "cost": 50, "motion": "Earthshaker", "shock": { "radius": 4, "damage": 10, "height": 0.5 } },
+    "Fan of Knives":  { "kind": "cast", "cost": 50, "motion": "FanThrow", "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60 } },
+    "Suplex":         { "kind": "hold", "cost": 50, "reach": 1.1, "carrySeconds": 3, "walk": 0.6, "throwForward": 5, "throwUp": 3, "landDamage": 20 },
+    "Hook and Fling": { "kind": "hold", "cost": 50, "reach": 2.2, "carrySeconds": 0, "throwForward": -4, "throwUp": 4, "landDamage": 25 }
+  }
+}
+```
+
+## Rules for all of them
+
+| # | Decision (a default unless the user chose it) |
+|---|---|
+| No Weapon in hand | Weaponless, Disarmed and Sheathed all count. So Sheathing swaps a Player's Special for the Suplex, from the same Rage. |
+| Rage spent | An effect: as it starts. Primed: when it triggers. A cast: at its moment. A hold: when it catches someone, so a miss costs its Recovery but no Rage. |
+| Rage earned | None from what a cast, a hold or a Whirlwind does itself. An effect's ordinary swings earn as ever, except that no effect can pay for its own next use: nothing is earned while one runs. |
+| Pressed again | Ignored while an effect runs. |
+| An effect ends | At its time, on death, at a new Duel or Floor, or when its Weapon is lost or changed. Sheathing keeps it running. It is counted by the Tick, so Hit-stop does not stretch it. |
+| Seen by all | Every effect shows on the Fighter for everyone, and its last second flickers. The Rage bar shows the time left to its Player. |
+| Soldiers in the Crowd | Only knives and the Crescent Wave reach them, as Throwables do. The rest meets full Fighters only, as the Whirlwind. |
+
+## Each Special
+
+**Flurry.** Wind-up and Release play faster. While attack is held it swings again and again in the Direction last aimed, going straight from Release into the
+next Wind-up, Hit or miss. A Block still Staggers it: that is the answer to it. The pace is fixed as each swing starts (kept on the Attack), or the
+playhead would jump when the effect ends. Damage follows Blade Speed only within bounds (ADR 0034), so it cannot run away.
+
+**Life Link.** Heals `lifeSteal` of the HP its Weapon's Hits really took from enemies (never overkill), up to max HP. Kicks, Punches and Throwables do not count.
+
+**Aegis.** No damage, Stagger, Knockdown, Slow, Disarm, Block Break or hold. An Attack on it lands with a ring of gold and does nothing. Fall damage counts as a
+normal source: none. **Kicks still push it**, so an enemy's answer is to kick it into the lava.
+
+**Hellfire.** No Block stops it, a shield's included. A Chamber, ducking, distance and hitting first still work. Every swing starts at full Spin-up.
+
+**Earthshaker.** The Weapon comes down at the end of a Wind-up of about 0.7 s. Every enemy within the radius with its feet on the ground, near the same height
+and with no Wall between is knocked down, away from the wielder. In the air on that Tick, it is safe. A Block does not help. Teammates are untouched.
+
+**Fan of Knives.** Five projectiles at even angles across the spread, thrown like Throwing Daggers but not taken from the Fighter's own. They are a kind of
+their own ("Fan Knife"), never offered as a Throwable: no Homing, or all five would turn onto one enemy, and their own damage and Slow (a dagger's nearly
+stops its victim for 3 s, too much for five enemies at once).
+
+**Suplex.** A short lunge catches the nearest enemy in front. It ignores Blocks, as a Kick does; dodge it, jump or hit first. The victim lies across the
+shoulders; its carrier walks slowly and turns. G or attack throws at once, else it throws when the time is up. Any wounding blow on the carrier drops the
+victim, which lands on its feet unhurt.
+
+**Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind.
+
+**Both holds.** The victim leaves the hold in a Knockdown in the air, marked as pushed by its thrower. So today's rules already make it bowl over whoever it
+meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in lava.
+
+- **Landing damage is the Special's own `landDamage`**, on top of the fall's. Fall damage alone is capped at 10 of 100 HP (`MAX_FALL_DAMAGE`), too little for a
+  full Special. It is dealt once, at the first Landing, and credits the thrower with the kill, which a fall does not do today.
+- **Armour:** a Fighter with Poise left cannot be lifted. The attempt spends what a Heavy Blow does. A Buckler Rim resists by its chance. A Boss (Juggernaut) can so
+  be thrown only once its Poise is broken.
+- A Fighter that is down, held, or holding someone cannot be caught.
+
+**Crescent Wave.** Switched on, the next Left or Right swing sends it. It flies at the height of the swing: high when standing (duck), low when crouched
+(jump). It cuts each enemy once and only a shield Blocks it, as the Fuma.
+
+## In the code
+
+Line references are to the Disarm branch.
+
+- **State:** `FighterState.special?: { name, until? }` replaces `primed`; `specialHeld` stays. Absent otherwise, so other states hash as they always did.
+- **Intent:** `whirlwind` becomes `special`. It is the same button on the wire; bump `PROTOCOL_VERSION`, since the state changes too.
+- **Invulnerable** needs one gate. HP is lowered in about eight places (`combat.ts`, `step.ts`), each followed by its own Stagger or Knockdown. First move
+  them behind one `wound(...)` helper with no change in behaviour, then add the rule there. A Hit of 0 damage already means a teammate's touch, so events need
+  an `absorbed` flag of their own.
+- **Flurry** builds on the Slow Quirk's per-Fighter Tempo (`fighterTuning`, `windUpTuning`), and on the Whiff Chain, which already skips Recovery after a miss.
+- **Hellfire:** `blocksAttack` is false for an unblockable attacker; `startAttack` begins at `spinUpChargeTicks`.
+- **Casts:** one `Cast` Action modelled on the Kick and the Throw, whose `releaseEnd` marker is the moment. Its shock is resolved with the Tick's contacts, its shots
+  launched where Throwables are. Projectiles that are not Throwables live in their own table, looked up by the same `kindOf`.
+- **Holds:** the one really new thing, as nothing links two Fighters today. A `Hold` Action (who, and the phase) on the holder and a `Held` Action (by whom) on the
+  victim. Each Tick, once bodies have moved, the victim is put where the holder's pose says: a pure function, no physics. A held Fighter does not walk, collide or
+  stand on ground. It needs an ADR, and these cases tested: two Fighters grabbing each other, two grabbing one, either dying, a holder over a ledge, a Door or low
+  ceiling, a Player leaving online, the Duel ending. A blow between two teammates never touches the held one.
+- **Rage bar:** labels and on/off come from the table; add the time left.
+
+## Stages
+
+**1. The base.** Merge the Disarm branch first (it merges cleanly today). Table, `specialOf`, Intent and state renamed, Whirlwind and Primed Blade moved over, the
+every-Special-with-every-Weapon test, and in the Editor's sandbox a choice of Special for any Weapon. *Done when nothing plays differently, and the sandbox can
+give a Halberd the Primed Blade.*
+
+**2. Timed effects.** The `wound` helper alone in its own commit, then the four effects with looks and sounds. *Twin Swords, Sword and Shield, Flail and Dagger
+change over.*
+
+**3. Casts.** The `Cast` Action, Earthshaker, Fan of Knives, their Motions. *The Sledge Hammer changes over.*
+
+**4. Holds.** Hook and Fling before the Suplex: it has no carrying, so it proves the link first. Then carrying, dropping, throwing. *The Halberd and bare hands change
+over.*
+
+**5. The AI.** One table of when to use and how to answer each kind: back off from an effect, jump a shock, keep away from a grab, hit a carrier to free an ally.
+An AI pays no Rage, so each Special needs a rest between uses (`aiRestSeconds`, in the AI's memory) or enemies would be invulnerable half the time. Beginner does
+neither. Re-record the AI golden test.
+
+**6. Crescent Wave**, if wanted. The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
+
+**Between Stages 2 and 5** enemies with a changed Weapon have no Special at all, as they lose the Whirlwind and cannot yet use the new one, and they do not
+know how to answer a Player's. Styles that lean on the Whirlwind (Showoff) are duller meanwhile.
+
+## Open questions
+
+1. **Dagger:** Fan of Knives or Life Link? Both get built; one button means one at a time. Default: Life Link, since a Dagger wielder already throws knives.
+2. **Longsword:** Crescent Wave was marked "?". Until it is decided the Longsword keeps the Whirlwind.
+3. **Aegis and Kicks:** may a Kick still push an invulnerable Fighter? Default: yes.
+
+## Watch for
+
+- `docs/adr/` has two 0037s once the Disarm branch is merged: renumber the later one.
+- The open Rear Stab pull request (388) also changes how an Attack starts: whichever lands second must re-check the other.
