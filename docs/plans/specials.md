@@ -4,7 +4,7 @@ Every Weapon gets its own Special (G / R1, paid for with Rage: docs/plans/rage.m
 without code.
 
 > Read first: this file, `CONTEXT.md` (**Special**, **Rage**, **Whirlwind**, **Primed Blade**, **Knockdown**, **Chain Knockdown**, **Weaponless**),
-> `docs/plans/rage.md`, `docs/plans/primed-blade.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Disarm ADR.
+> `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
 > One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean, and `npm run test:slow` too, as every Stage touches the Simulation.
 
 Status: planned, nothing built.
@@ -22,7 +22,7 @@ Status: planned, nothing built.
 
 | Wielding | Special | What it does | Family |
 |---|---|---|---|
-| Arming Sword | Primed Blade | The next Block Disarms (built, on its own branch) | next blow |
+| Arming Sword | Primed Blade | The next Block catches the blade in a Bind and Disarms (built) | next blow |
 | Longsword | Crescent Wave (undecided) | The next side swing sends a flying arc through everyone in line; ducked or jumped | next blow |
 | Twin Swords | Flurry | X s of much faster swings with no Recovery between them | timed effect |
 | Dagger | Fan of Knives | 5 knives thrown in an arc | cast |
@@ -132,9 +132,8 @@ meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in la
 
 ## In the code
 
-Line references are to the Disarm branch.
-
-- **State:** `FighterState.special?: { name, until? }` replaces `primed`; `specialHeld` stays. Absent otherwise, so other states hash as they always did.
+- **State:** `FighterState.special?: { name, until? }` replaces `primed`; `specialHeld` stays. Absent otherwise, so other states hash as they always did. `bind.ts`
+  reads and clears `primed` too (`resolveBinds`: a Primed Blade that went off half way tears nothing; an early Chamber's Bind leaves it on).
 - **Intent:** `whirlwind` becomes `special`. It is the same button on the wire; bump `PROTOCOL_VERSION`, since the state changes too.
 - **Invulnerable** needs one gate. HP is lowered in about eight places (`combat.ts`, `step.ts`), each followed by its own Stagger or Knockdown. First move
   them behind one `wound(...)` helper with no change in behaviour, then add the rule there. A Hit of 0 damage already means a teammate's touch, so events need
@@ -143,15 +142,18 @@ Line references are to the Disarm branch.
 - **Hellfire:** `blocksAttack` is false for an unblockable attacker; `startAttack` begins at `spinUpChargeTicks`.
 - **Casts:** one `Cast` Action modelled on the Kick and the Throw, whose `releaseEnd` marker is the moment. Its shock is resolved with the Tick's contacts, its shots
   launched where Throwables are. Projectiles that are not Throwables live in their own table, looked up by the same `kindOf`.
-- **Holds:** the one really new thing, as nothing links two Fighters today. A `Hold` Action (who, and the phase) on the holder and a `Held` Action (by whom) on the
-  victim. Each Tick, once bodies have moved, the victim is put where the holder's pose says: a pure function, no physics. A held Fighter does not walk, collide or
-  stand on ground. It needs an ADR, and these cases tested: two Fighters grabbing each other, two grabbing one, either dying, a holder over a ledge, a Door or low
-  ceiling, a Player leaving online, the Duel ending. A blow between two teammates never touches the held one.
+- **Holds** follow the Bind (`src/sim/bind.ts`), which already links two Fighters: one Action with a `role` and `with`, placed after the Actions and before the
+  Skeletons are solved (`holdBinds`), ended after the Tick's blows (`resolveBinds`), checked over the wire. A `Hold` Action does the same with the roles
+  `Holder` and `Held`. What the Bind does not do, and is new here: it moves a body. Each Tick the victim is put where the holder's pose says, a pure function;
+  held, it does not walk, collide or stand on ground. That needs an ADR, and these cases tested: two Fighters grabbing each other, two grabbing one,
+  either dying, a holder over a ledge, a Door or low ceiling, a Player leaving online, the Duel ending. A teammate's blow never touches the held one.
+- **With the Bind:** a Fighter in a Bind can be caught by a hold: the Bind breaks, no Weapon lost, no Rage spent. A Fighter with Aegis on is never caught in a
+  Bind. An unblockable blade is not Blocked, so a Primed Blade does not catch it; an early Chamber still does. The Special button does nothing in a Bind.
 - **Rage bar:** labels and on/off come from the table; add the time left.
 
 ## Stages
 
-**1. The base.** Merge the Disarm branch first (it merges cleanly today). Table, `specialOf`, Intent and state renamed, Whirlwind and Primed Blade moved over, the
+**1. The base.** Table, `specialOf`, Intent and state renamed, Whirlwind and Primed Blade moved over, the
 every-Special-with-every-Weapon test, and in the Editor's sandbox a choice of Special for any Weapon. *Done when nothing plays differently, and the sandbox can
 give a Halberd the Primed Blade.*
 
@@ -180,5 +182,5 @@ know how to answer a Player's. Styles that lean on the Whirlwind (Showoff) are d
 
 ## Watch for
 
-- `docs/adr/` has two 0037s once the Disarm branch is merged: renumber the later one.
+- `docs/adr/` has two 0037s (Doors, and the Lost Weapon): renumber the Lost Weapon's to 0038, with every reference to it.
 - The open Rear Stab pull request (388) also changes how an Attack starts: whichever lands second must re-check the other.
