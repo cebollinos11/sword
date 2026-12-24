@@ -464,6 +464,28 @@ describe('its Rage', () => {
     expect(m.duel.fighters[0]!.rage!.points).toBe(0);
     expect(m.duel.fighters[1]!.rage!.points).toBeGreaterThan(0);
   });
+  it.each(['in the air', 'skidding after its Landing', 'bowled over by it'])('is not earned by a kill of the thrown body\'s: %s', (how) => {
+    // The body leaves at 5 m/s ahead of its thrower, and skids on from where it lands. A tail of three stands where the case has it met.
+    const spots = how === 'in the air' ? [3.2] : how === 'skidding after its Landing' ? [4.6] : [4.6, 6];
+    const t = withWeapon(tuning, { special: 'Suplex' }, 'Longsword');
+    const places = [at(0, 0, 0), at(0, 1), ...spots.map((z) => at(0, z))];
+    const s0 = createInitialState(t, 1, places, places.map(() => 'Longsword'), places.map((_, i) => (i === 0 ? 0 : 1)), 'open');
+    const last = places.length - 1;
+    let s: SimState = { ...s0, fighters: s0.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: 50, idle: 0 } } : i === last ? { ...f, hp: 1 } : f)) };
+    const seen: SimEvent[] = [];
+    let landed = false;
+    let metLanded = false;
+    for (let k = 0; k < 420; k++) {
+      s = step(s, places.map((_, i) => (i === 0 && k === 0 ? { ...IDLE_INTENT, special: true } : IDLE_INTENT)), t);
+      if (s.events.some((e) => e.type === 'ChainKnockdown')) metLanded ||= landed;
+      landed ||= s.events.some((e) => e.type === 'Slam');
+      seen.push(...s.events);
+    }
+    expect(seen.filter((e) => e.type === 'ChainKnockdown').map((e) => [e.source, e.fighter])).toEqual(spots.map((_, k) => [0, k + 2]));
+    expect(metLanded).toBe(how !== 'in the air');
+    expect(s.fighters[last]!.death).toBeDefined();
+    expect(s.fighters[0]!.rage!.points).toBe(0);
+  });
 });
 
 describe('on any ground, whatever anybody does', () => {

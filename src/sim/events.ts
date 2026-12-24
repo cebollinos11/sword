@@ -190,7 +190,7 @@ export interface ChainKnockdownEvent {
   /** World-space point where the two bodies met (between them, at the height of the struck Fighter's waist). */
   readonly point: Vec3;
   readonly damage: number;
-  /** The pushed body (`by`) was thrown by a hold. */
+  /** The pushed body (`by`) was thrown by a hold, or bowled over by one that was (`FighterState.bowled`). */
   readonly thrown?: true;
   /** The pushed body ran into an invulnerable Fighter: that one stands, and the chain stops at it. */
   readonly absorbed?: Absorbed;

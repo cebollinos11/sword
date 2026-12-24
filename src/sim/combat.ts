@@ -632,7 +632,7 @@ function hitInAir(wounded: FighterState, damage: number, dx: number, dz: number,
  * while it lasts, `f` knocks down whoever else it runs into (a Chain Knockdown, `resolveChainKnockdowns`).
  */
 function pushDown(f: FighterState, dx: number, dz: number, distance: number, ticks: number, by: number, tuning: TuningData): FighterState {
-  const pushed = { ...push(f, dx, dz, distance, ticks), knockedBy: by };
+  const pushed = { ...push(dropChain(f), dx, dz, distance, ticks), knockedBy: by };
   return pushed.action.kind === 'Knockdown' ? pushed : knockDown(pushed, tuning);
 }
 
@@ -760,7 +760,7 @@ function soakable(wounded: FighterState, damage: number): boolean {
 
 /** `f` without the chain it carries: a Fighter lying down and pushed by a short push knocks nobody else down. */
 function dropChain(f: FighterState): FighterState {
-  const { knockedBy: _chain, ...rest } = f;
+  const { knockedBy: _chain, bowled: _bowled, ...rest } = f;
   return rest;
 }
 
@@ -883,13 +883,13 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   // A Shove never touches the defender's Action. A Knockdown interrupts it: the defender falls (its Block Impact is dropped, and its pose re-solved lying).
   // A Shove's short push knocks nobody else down: a Fighter lying down and Shoved stops carrying any chain it was in.
   if (!fells || steadied) {
-    const { knockedBy: _chain, ...shoved } = wounded;
+    const { knockedBy: _chain, bowled: _bowled, ...shoved } = wounded;
     // Judged on the state this Tick has made, not the one it began with: a Knockdown that landed earlier this Tick is not turned into a Stagger.
     const spinning = !absorbed && shoved.action.kind === 'Whirlwind' && shoved.action.phase === 'Spin';
     out[c.defender] = spinning ? staggerFighter(shoved, c.defender, 'Hit', tuning, emit) : shoved;
     return;
   }
-  out[c.defender] = knockDown({ ...wounded, knockedBy: c.attacker }, tuning);
+  out[c.defender] = knockDown({ ...dropChain(wounded), knockedBy: c.attacker }, tuning);
 }
 
 /**
@@ -974,7 +974,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
       const damage = starter.team === target.team || absorbed ? 0 : standard.kick.knockdownDamage * modsOf(starter).kickDamage * modsOf(target).damageTaken;
       const { dx: ax, dz: az } = awayFrom(carrier, target);
       const point = { x: carrier.position.x + dx / 2, y: target.y + other.height / 2, z: carrier.position.z + dz / 2 };
-      emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage, ...(was.thrown && { thrown: true as const }), ...(absorbed && { absorbed }) });
+      emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage, ...(carrier.bowled && { thrown: true as const }), ...(absorbed && { absorbed }) });
       if (absorbed) {
         // It stands like a post: the chain stops at it, as at a Buckler Rim that held.
         out[i] = dropChain(out[i]!);
@@ -989,7 +989,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
         out[i] = dropChain(out[i]!);
         return;
       }
-      out[j] = pushDown(wounded, ax, az, standard.kick.knockdownSlide, standard.kick.knockdownSlideTicks, source, standard);
+      out[j] = { ...pushDown(wounded, ax, az, standard.kick.knockdownSlide, standard.kick.knockdownSlideTicks, source, standard), ...(carrier.bowled && { bowled: true as const }) };
     }
   });
   return out;

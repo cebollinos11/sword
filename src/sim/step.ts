@@ -394,7 +394,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
   const { shots } = castsNow(f.action, update.action) ? castOf(update.action, tuning) : {};
   if (shots) emit({ type: 'DaggerThrown', thrower: index, kind: shots.projectile, shots: shots.count });
   // The Block Impact rings down whatever the Fighter does next, so letting go of the Block never snaps the hand still.
-  const { blockImpact, air: _air, slide: _slide, slow, punchSlow, knockedBy, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
+  const { blockImpact, air: _air, slide: _slide, slow, punchSlow, knockedBy, bowled, shieldLoweredAt: _lowered, lastHand, ...rest } = f;
   const impact = blockImpact && advanceBlockImpact(blockImpact, tuning);
   // A Slide carries a grounded Fighter along on top of its walk; once airborne its speed lives in `air` instead.
   const sliding = !air && f.slide ? advanceSlide(f.slide) : undefined;
@@ -435,7 +435,7 @@ function stepFighter(f: FighterState, index: number, tick: number, intent: Inten
     ...(rolled ? { slide: rolled } : lunge ? { slide: lunge } : carried ? { slide: carried } : sliding?.next ? { slide: sliding.next } : {}),
     ...(slow && slow.ticks > 1 ? { slow: { ...slow, ticks: slow.ticks - 1 } } : {}),
     ...(punched ? { punchSlow: punched } : {}),
-    ...(chain ? { knockedBy } : {}),
+    ...(chain ? { knockedBy, ...(bowled && { bowled }) } : {}),
     ...(lowered !== undefined ? { shieldLoweredAt: lowered } : {}),
   };
 }

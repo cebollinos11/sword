@@ -528,6 +528,8 @@ export interface FighterState {
    * that one it runs into while pushed is knocked down too (a Chain Knockdown). Absent otherwise, so a state without one hashes as it always did.
    */
   readonly knockedBy?: number;
+  /** Present beside `knockedBy` while the push goes back to a hold's throw: the thrown body in the air and as it skids on, and whomever it bowls over (their `ChainKnockdown` says `thrown`, and earns no Rage). */
+  readonly bowled?: true;
   /** Present on a Fighter thrown by a hold until it lands (`src/sim/hold.ts`): whose throw it is, and what the Landing costs it on top of the fall. Absent otherwise. */
   readonly thrown?: Thrown;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */

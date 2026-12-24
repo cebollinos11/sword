@@ -147,7 +147,7 @@ export function resolveGrabs(fighters: readonly FighterState[], tick: number, ar
     emit({ type: 'HoldPhase', fighter: r.by, name: r.special.name, phase: 'Lift' });
     const names = holdMotions(r.special);
     const begin = (o: FighterState, action: HolderAction | HeldAction, name: string): FighterState => {
-      const { slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, ...rest } = o;
+      const { slide: _slide, blockImpact: _impact, hitStop: _stop, knockedBy: _chain, bowled: _bowled, ...rest } = o;
       return withPose({ ...rest, action, motion: followMotion(fighterTuning(tuning, o), o.weapon, o.motion, { name, tick: 0 }) }, tuning);
     };
     out[r.by] = begin(h, { kind: 'Hold', role: 'Holder', name: r.special.name, phase: 'Lift', with: r.caught }, names.lift);
@@ -247,6 +247,7 @@ function thrown(h: FighterState, by: number, f: FighterState, special: HoldSpeci
     action: { kind: 'Knockdown', phase: 'Down', ticks: 0, guard: null },
     motion: letGoInto(f, KNOCKDOWN_MOTION, lyingTick(own, f.weapon), 90, TUMBLE_TICKS, own),
     knockedBy: by,
+    bowled: true,
     thrown: { by, damage: landDamage * mods.damage, from: h.y },
   };
 }
