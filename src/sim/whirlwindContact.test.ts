@@ -9,7 +9,7 @@ import { createInitialState, hashState, IDLE_INTENT, step, whirlwindTimings, typ
 import { hitDamage, resolveContacts, type BladeContact } from './combat';
 import { startBlockImpact } from './actions';
 
-const base = swordWhirls(loadTuningData(), 'Sledge Hammer');
+const base = swordWhirls(loadTuningData(), 'Sledge Hammer', 'Halberd');
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const point3 = (x: number, y: number, z: number) => ({ x, y, z });

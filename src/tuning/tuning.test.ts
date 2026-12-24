@@ -203,6 +203,7 @@ describe('Tuning Data', () => {
   it('loads every Special and who has it, and rejects a bad one', () => {
     const t = loadTuningData();
     expect(t.specials).toEqual({
+      unarmed: 'Suplex',
       specials: {
         Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50 },
         'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50 },
@@ -212,13 +213,15 @@ describe('Tuning Data', () => {
         Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, seconds: 8, unblockable: true, fullSpinUp: true },
         Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
         'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60 } },
+        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, motion: 'Hook', by: 'weapon', reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
+        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
       },
     });
     expect(Object.fromEntries(Object.values(t.weapons).map((w) => [w.name, w.special]))).toEqual({
       'Arming Sword': 'Primed Blade',
       Dagger: 'Life Link',
       Flail: 'Hellfire',
-      Halberd: 'Whirlwind',
+      Halberd: 'Hook and Fling',
       Longsword: 'Whirlwind',
       Quarterstaff: 'Whirlwind',
       'Sledge Hammer': 'Earthshaker',
@@ -230,13 +233,25 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, specials: undefined })).toThrow(/specials/);
     expect(() => parseTuningData(specials({ cost: 101 }))).toThrow(/specials\.Whirlwind\.cost must be at most rage\.max/);
     expect(() => parseTuningData(specials({ cost: 0 }))).toThrow(/specials\.Whirlwind\.cost/);
-    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, effect, cast/);
+    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, effect, cast, hold/);
     // A name nobody defines, and one whose Motions are missing (this set has none of the Whirlwind's), for a Weapon and for bare hands.
     const armed = (special: string) => ({ ...good, weapons: [{ ...good.weapons[0]!, special }] });
     expect(() => parseTuningData(armed('Nope'))).toThrow(/weapons\/Sword\.special must be one of Whirlwind, got "Nope"/);
     expect(() => parseTuningData(armed('Whirlwind'))).toThrow(/weapons\/Sword\.special: the Whirlwind plays the Motion "WhirlwindHoldLeft"/);
     expect(() => parseTuningData(specials({}, { unarmed: 'Nope' }))).toThrow(/specials\.unarmed must be one of Whirlwind, got "Nope"/);
     expect(() => parseTuningData(specials({}, { unarmed: 'Whirlwind' }))).toThrow(/specials\.unarmed: the Whirlwind plays the Motion/);
+  });
+
+  it('rejects a bad hold', () => {
+    const t = loadTuningData();
+    const suplex = t.specials.specials.Suplex!;
+    const raw = (hold: object, motions = Object.values(t.motions)) => ({ ...t, weapons: Object.values(t.weapons), motions, motionOverrides: {}, specials: { specials: { ...t.specials.specials, Test: { ...suplex, ...hold } } } });
+    expect(parseTuningData(raw({})).specials.specials.Test).toEqual({ ...suplex, name: 'Test' });
+    for (const [key, value] of [['by', 'feet'], ['reach', 0], ['arc', -1], ['lunge', -1], ['walk', 'slow'], ['carrySeconds', -1], ['throwForward', '5'], ['throwUp', -1], ['landDamage', -1], ['motion', 'Nope']] as const)
+      expect(() => parseTuningData(raw({ [key]: value })), key).toThrow(/Test/);
+    // One that carries needs the Motion of being carried.
+    const without = Object.values(t.motions).filter((m) => m.name !== 'SuplexHeldCarry');
+    expect(() => parseTuningData(raw({}, without))).toThrow(/SuplexHeldCarry/);
   });
 
   it('rejects a bad cast', () => {

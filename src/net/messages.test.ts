@@ -147,6 +147,42 @@ describe('Peer message validation', () => {
     for (const factor of [0, 1.1, -1, '0.5', null]) expect(bad(slowed, (s) => (s.duel.fighters[1]!.slow = { ticks: 5, factor })), `factor ${factor}`).toBeNull();
   });
 
+  it('carries both sides of a hold and a thrown body through a resync, and refuses half a hold or a malformed one', () => {
+    const t: TuningData = withWeapon(tuning, { special: 'Suplex' });
+    let m = createMatch(t, { bestOf: 3, distance: 1, seed: 3, arena: 'circle' });
+    const caught = (kept: (m: MatchState) => boolean): MatchState => {
+      for (let n = 0; n < 400 && !kept(m); n++) m = stepMatch(m, [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], t);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const phase = (s: MatchState, p: string) => s.duel.fighters[0]!.action.kind === 'Hold' && 'phase' in s.duel.fighters[0]!.action && s.duel.fighters[0]!.action.phase === p;
+    const [reaching, lifting, carrying, throwing] = ['Wind-up', 'Lift', 'Carry', 'Throw'].map((p) => caught((s) => phase(s, p))) as [MatchState, MatchState, MatchState, MatchState];
+    const flying = caught((s) => s.duel.fighters[1]!.thrown !== undefined);
+    for (const state of [reaching, lifting, carrying, throwing, flying]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    expect(flying.duel.fighters[1]!.thrown).toEqual({ by: 0, damage: 20, from: 0 });
+    const bad = (state: MatchState, i: number, more: object) => {
+      const copy = JSON.parse(JSON.stringify(state)) as { duel: { fighters: { action: object }[] } };
+      Object.assign(copy.duel.fighters[i]!.action, more);
+      return parseNetMessage(resync(copy));
+    };
+    // The Holder's: a name, a phase, someone just while it has them, a count just while it carries.
+    for (const more of [{ name: '' }, { role: 'Both' }, { phase: 'Spin' }, { with: undefined }, { with: 1.5 }, { with: 0 }, { with: 7 }, { with: '1' }, { carried: undefined }, { carried: -1 }, { phase: 'Lift' }, { stray: 1 }]) expect(bad(carrying, 0, more), JSON.stringify(more)).toBeNull();
+    expect(bad(reaching, 0, { with: 1 })).toBeNull();
+    expect(bad(reaching, 0, { carried: 1 })).toBeNull();
+    // The held one's, and one that does not answer the other.
+    for (const more of [{ with: 1 }, { with: undefined }, { phase: 'Lift' }, { name: 'Hook and Fling' }, { role: 'Holder', phase: 'Lift' }]) expect(bad(carrying, 1, more), JSON.stringify(more)).toBeNull();
+    for (const i of [0, 1]) {
+      const half = JSON.parse(JSON.stringify(carrying)) as { duel: { fighters: { action: object }[] } };
+      half.duel.fighters[i]!.action = { kind: 'Idle' };
+      expect(parseNetMessage(resync(half)), `without Fighter ${i}'s side`).toBeNull();
+    }
+    for (const thrown of [{ by: 1, damage: 1, from: 0 }, { by: 5, damage: 1, from: 0 }, { by: 0, damage: -1, from: 0 }, { by: 0, damage: 1 }, { by: 0, damage: 1, from: 0, more: 1 }, null]) {
+      const copy = JSON.parse(JSON.stringify(flying)) as { duel: { fighters: { thrown?: unknown }[] } };
+      copy.duel.fighters[1]!.thrown = thrown;
+      expect(parseNetMessage(resync(copy)), JSON.stringify(thrown)).toBeNull();
+    }
+  });
+
   it("carries a Player's Rage through a resync, and refuses it malformed or on a Fighter that is not metered", () => {
     const m = stepMatch(createMatch(tuning, { bestOf: 3, seed: 3, metered: [0] }), [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], tuning);
     const state = () => JSON.parse(JSON.stringify(m)) as { config: { metered?: number[] }; duel: { fighters: { rage?: unknown }[] } };
@@ -883,8 +919,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 75', () => {
-    expect(PROTOCOL_VERSION).toBe(75);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 76', () => {
+    expect(PROTOCOL_VERSION).toBe(76);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

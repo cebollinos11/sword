@@ -7,7 +7,7 @@ import { CHEST } from './spatial';
 import { stockFor } from './stock';
 import { speechFor } from './voices';
 
-const tuning = swordWhirls(loadTuningData());
+const tuning = swordWhirls(loadTuningData(), 'Halberd');
 
 describe('soundCues', () => {
   it('an Attack entering Release plays the swing sound, and a Block plays the Block sound', () => {

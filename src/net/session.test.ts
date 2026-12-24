@@ -171,6 +171,41 @@ describe('Rollback session: play', () => {
     expect(s.guestEvents.some((e) => e.type === 'Desync')).toBe(false);
   });
 
+  it('both peers hook, carry and throw each other, late Intents rolling back over the holds, and agree with an offline Match', () => {
+    const free: TuningData = { ...repoTuning, specials: { ...repoTuning.specials, specials: Object.fromEntries(Object.entries(tuning.specials.specials).map(([name, s]) => [name, { ...s, cost: 0 }])) } };
+    const t = withWeapon(withWeapon(free, { special: 'Hook and Fling' }), { special: 'Suplex' }, 'Longsword');
+    const match = { ...MATCH, arena: 'circle', distance: 1.2, weapons: ['Arming Sword', 'Longsword'] };
+    const pair = createMemoryTransportPair({ latencyMs: 60, jitterMs: 40, loss: 0.1, seed: 5 });
+    const s: ReturnType<typeof connect> = {
+      pair,
+      host: createRollbackSession({ role: 'host', transport: pair.a, tuning: t, match }),
+      guest: createRollbackSession({ role: 'guest', transport: pair.b, tuning: t, weapon: 'Longsword' }),
+      hostEvents: [],
+      guestEvents: [],
+    };
+    s.guest.onEvent((e) => s.guestEvents.push(e));
+    // Walking at each other between presses, whoever threw or was thrown.
+    const grabs = (at: number, toward: number) => (tick: number): Intent => {
+      const k = (tick + at) % 330;
+      return { ...IDLE_INTENT, face: toward, ...(k < 40 ? { special: true } : k > 200 ? { move: { x: Math.sin(toward), z: Math.cos(toward) } } : {}) };
+    };
+    const [host, guest] = [grabs(328, 0), grabs(160, Math.PI)];
+    const ticks = TICKS;
+    for (let i = 0; i < 20_000 && Math.min(s.host.confirmedTick, s.guest.confirmedTick) < ticks; i++) frame(s, host, guest);
+    let m = createMatch(t, { ...match, metered: [0, 1] });
+    const seen = new Set<string>();
+    for (let n = 1; n <= ticks; n++) {
+      m = stepMatch(m, [host(n), guest(n)], t);
+      for (const e of m.duel.events) seen.add(e.type);
+      if (n % CHECKSUM_INTERVAL) continue;
+      expect(s.host.checksumAt(n), `host @${n}`).toBe(hashValue(m));
+      expect(s.guest.checksumAt(n), `guest @${n}`).toBe(hashValue(m));
+    }
+    for (const type of ['Grab', 'HoldEnd', 'Slam']) expect([...seen]).toContain(type);
+    expect(s.guest.stats.rollbacks + s.host.stats.rollbacks).toBeGreaterThan(0);
+    expect(s.guestEvents.some((e) => e.type === 'Desync')).toBe(false);
+  });
+
   it('never rolls back more than the Rollback window; it stalls instead when the peer falls too far behind', () => {
     const s = connect({ latencyMs: 250, jitterMs: 100, loss: 0.1, seed: 4 });
     const results = playUntilConfirmed(s, 300);

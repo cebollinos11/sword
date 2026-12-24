@@ -4,8 +4,8 @@
  * Release, it hangs straight down under gravity otherwise, and the whirl turns the way its Direction swings.
  */
 import { describe, expect, it } from 'vitest';
-import { attack, attackTimings, fighterPose, hold, runDuel, wait, type ScriptRun, type SimState, type Vec3 } from '../sim';
-import { loadTuningData, sizedTuning, spinUpChargeTicks, weaponByName, whirlTurns, type Size } from '../tuning';
+import { attack, attackTimings, createInitialState, fighterPose, hold, runDuel, runScript, wait, type ScriptRun, type SimState, type Vec3 } from '../sim';
+import { loadTuningData, sizedTuning, spinUpChargeTicks, weaponByName, whirlTurns, withWeapon, type Size } from '../tuning';
 import { flailChainOf, rigidBall, shaftEnd, type FlailChain } from './flailChain';
 
 const tuning = loadTuningData();
@@ -98,6 +98,27 @@ describe('flailChainOf', () => {
     const { ball } = chainAt(run, k, 1);
     expect(len(sub(ball, rigidBall(run.states[k]!.fighters[0]!.blade, flail)))).toBeLessThan(1e-9);
     expect(len(sub(ball, hit.type === 'Hit' ? hit.point : ball))).toBeLessThan(0.4);
+  });
+
+  it('keeps the ball on the tip a hooked body hangs from, from the catch until it is flung, and never lets it jump', () => {
+    const hooks = withWeapon(tuning, { special: 'Hook and Fling' }, FLAIL);
+    for (const far of [1.4, 6]) {
+      const start = createInitialState(hooks, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: far }, facing: Math.PI }], [FLAIL, 'Longsword'], [0, 1], 'circle');
+      const { states } = runScript(hooks, start, [hold(1, { special: true })], 150);
+      let held = 0;
+      let before: Vec3 | undefined;
+      for (let k = 1; k < states.length; k++) {
+        const f = states[k]!.fighters[0]!;
+        const { ball } = flailChainOf(states[k - 1]!, states[k]!, 0, 1, hooks)!;
+        if (f.action.kind === 'Hold' && f.action.with !== undefined) {
+          held++;
+          expect(len(sub(ball, rigidBall(fighterPose(f, hooks).blade, flail))), `Tick ${k}`).toBeLessThan(1e-9);
+        }
+        if (before) expect(len(sub(ball, before)), `Tick ${k}`).toBeLessThan(0.45);
+        before = ball;
+      }
+      expect(held > 30).toBe(far < 2);
+    }
   });
 
   it('hangs the ball straight down from the shaft’s end at Idle and in a Block, above the floor', () => {

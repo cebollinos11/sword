@@ -227,7 +227,8 @@ describe('Whirlwind availability', () => {
     for (let i = 0; i < 200 && me(s).action.kind !== 'Idle'; i++) s = tick(s);
     expect(me(s).sheathed).toBe(true);
     s = ticks(s, 5, G);
-    expect(me(s).action.kind).toBe('Idle');
+    // (The press goes to the bare hands' own Special.)
+    expect(me(s).action).toMatchObject({ kind: 'Hold', name: 'Suplex' });
     expect(me(s).sheathed).toBe(true);
   });
 

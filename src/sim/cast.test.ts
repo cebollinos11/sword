@@ -125,7 +125,7 @@ describe('a cast', () => {
   });
 
   it('does not start Sheathed, unless bare hands have it, nor while a Block or a Stagger holds the Fighter', () => {
-    expect(scene({ tracks: [hold(5, G)], change: (f) => ({ ...f, sheathed: true }), ticks: 5 }).final.fighters[0]!.action.kind).toBe('Idle');
+    expect(scene({ tracks: [hold(5, G)], change: (f) => ({ ...f, sheathed: true }), ticks: 5 }).final.fighters[0]!.action).toMatchObject({ kind: 'Hold', name: 'Suplex' });
     const bare: TuningData = { ...tuning, specials: { ...tuning.specials, unarmed: 'Fan of Knives' } };
     expect(scene({ t: bare, tracks: [hold(5, G)], change: (f) => ({ ...f, sheathed: true }), ticks: 5 }).final.fighters[0]!.action).toMatchObject({ kind: 'Cast', name: 'Fan of Knives' });
     expect(scene({ tracks: [[...hold(5, { block: true }), ...hold(5, { block: true, ...G })]], ticks: 10 }).final.fighters[0]!.action.kind).toBe('Block');

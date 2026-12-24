@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
-import { loadTuningData, parseTuningData, withWeapon, type CastSpecial, type EffectSpecial, type SpecialKind, type TuningData, type WeaponTuning } from '../tuning';
-import { castTimings, createMatch, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
+import { loadTuningData, parseTuningData, withWeapon, type CastSpecial, type EffectSpecial, type HoldSpecial, type SpecialKind, type TuningData, type WeaponTuning } from '../tuning';
+import { castTimings, createMatch, holdTimings, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
 
 const tuning = loadTuningData();
 const G: Intent = { ...IDLE_INTENT, special: true };
@@ -21,9 +21,12 @@ function run(t: TuningData, m: MatchState, ticks: number, mine: Intent, theirs: 
   return m;
 }
 
+/** The repo's Tuning Data with no Special for bare hands. */
+const handless: TuningData = { ...tuning, specials: { specials: tuning.specials.specials } };
+
 describe('specialOf', () => {
   it("is the Weapon's, in hand or not, and null for a Weapon without one, while bare hands have none", () => {
-    const none = { ...tuning, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) } };
+    const none = { ...handless, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) } };
     const of = (weapon: string, sheathed: boolean) => specialOf({ weapon, sheathed }, none)?.name ?? null;
     expect([of('Longsword', false), of('Arming Sword', false), of('Flail', false)]).toEqual(['Whirlwind', 'Primed Blade', null]);
     expect([of('Longsword', true), of('Arming Sword', true), of('Flail', true)]).toEqual(['Whirlwind', 'Primed Blade', null]);
@@ -47,13 +50,14 @@ describe('specialOf', () => {
     const m = run(bare, on, 5, G, IDLE_INTENT, []);
     expect(me(m).special).toEqual({ name: 'Primed Blade' });
     // While bare hands have none, the press still switches it.
-    expect(me(run(tuning, set(start(tuning, 'Arming Sword', 100), { sheathed: true, special: { name: 'Primed Blade' } }), 5, G, IDLE_INTENT, [])).special).toBeUndefined();
+    expect(me(run(handless, set(start(handless, 'Arming Sword', 100), { sheathed: true, special: { name: 'Primed Blade' } }), 5, G, IDLE_INTENT, [])).special).toBeUndefined();
   });
 
   it('is named in the data: `unarmed` is read, checked and kept', () => {
     const raw = { ...tuning, weapons: Object.values(tuning.weapons), motions: Object.values(tuning.motions), motionOverrides: Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, m]) => [w, Object.values(m)])) };
     expect(parseTuningData({ ...raw, specials: { ...tuning.specials, unarmed: 'Primed Blade' } }).specials.unarmed).toBe('Primed Blade');
-    expect('unarmed' in parseTuningData(raw).specials).toBe(false);
+    expect(parseTuningData(raw).specials.unarmed).toBe('Suplex');
+    expect('unarmed' in parseTuningData({ ...raw, specials: handless.specials }).specials).toBe(false);
   });
 });
 
@@ -109,6 +113,28 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     m = run(t, m, 120, IDLE_INTENT, IDLE_INTENT, seen);
     expect(me(m).action.kind).toBe('Idle');
     expect('special' in me(m)).toBe(false);
+  },
+  // (What it catches, what breaks it and where the bodies go: hold.test.ts.)
+  hold: (t, weapon, cost) => {
+    const special = t.specials.specials[t.weapons[weapon]!.special!] as HoldSpecial;
+    const { windUpEnd, liftEnd, carry, letGo } = holdTimings(t, weapon, special);
+    const seen: SimEvent[] = [];
+    // Held from the press on: one press is one hold, and does not throw at once either.
+    let m = run(t, start(t, weapon, cost, 1), windUpEnd + 1, G, IDLE_INTENT, seen);
+    expect(me(m).action).toMatchObject({ kind: 'Hold', role: 'Holder', name: special.name, phase: 'Lift', with: 1 });
+    expect(m.duel.fighters[1]!.action).toEqual({ kind: 'Hold', role: 'Held', name: special.name, with: 0 });
+    expect(me(m).rage!.points).toBe(0);
+    m = run(t, m, t.fighter.hitStop!.block + liftEnd + carry + letGo, G, IDLE_INTENT, seen);
+    expect(me(m).action).toMatchObject({ kind: 'Hold', phase: 'Recovery' });
+    m = run(t, m, 300, G, IDLE_INTENT, seen);
+    expect(seen.filter((e) => e.type === 'HoldPhase').map((e) => e.phase)).toEqual(['Wind-up', 'Release', 'Lift', ...(carry > 0 ? ['Carry'] : []), 'Throw', 'Recovery']);
+    expect(seen.filter((e) => e.type === 'HoldEnd')).toEqual([{ type: 'HoldEnd', fighter: 0, released: 1, dropped: false }]);
+    expect(seen.filter((e) => e.type === 'Slam')).toMatchObject([{ attacker: 0, defender: 1, damage: expect.closeTo(special.landDamage, 5) as number }]);
+    expect(m.duel.fighters[1]!.hp).toBeCloseTo(t.fighter.maxHp - special.landDamage, 5);
+    expect(m.duel.fighters.map((f) => f.action.kind)).toEqual(['Idle', 'Idle']);
+    expect(me(m).rage!.points).toBe(0);
+    expect('thrown' in m.duel.fighters[1]!).toBe(false);
+    expect('specialHeld' in me(run(t, m, 1, IDLE_INTENT, IDLE_INTENT, seen))).toBe(false);
   },
   // (What a shock and shots do, and what breaks a cast off: cast.test.ts.)
   cast: (t, weapon, cost) => {
