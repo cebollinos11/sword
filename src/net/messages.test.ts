@@ -121,6 +121,26 @@ describe('Peer message validation', () => {
     expect(parseNetMessage(resync(state))).toEqual(resync(state));
   });
 
+  it('carries a wave switched on and one in flight through a resync, and refuses malformed ones', () => {
+    const t = withWeapon(tuning, { special: 'Crescent Wave' });
+    let m = createMatch(t, { bestOf: 3, distance: 6, seed: 3 });
+    const caught = (intent: Partial<Intent>, kept: (m: MatchState) => boolean): MatchState => {
+      for (let n = 0; n < 90 && !kept(m); n++) m = stepMatch(m, [n % 2 === 0 ? { ...IDLE_INTENT, ...intent } : IDLE_INTENT, IDLE_INTENT], t);
+      expect(kept(m)).toBe(true);
+      return JSON.parse(JSON.stringify(m)) as MatchState;
+    };
+    const on = caught({ special: true }, (s) => s.duel.fighters[0]!.special !== undefined);
+    const flying = caught({ attack: true, direction: 'Left' }, (s) => s.duel.daggers.length === 1);
+    for (const state of [on, flying]) expect(parseNetMessage(resync(state))).toEqual(resync(state));
+    const but = (more: object) => {
+      const copy = JSON.parse(JSON.stringify(flying)) as { duel: { daggers: { wave: object }[] } };
+      Object.assign(copy.duel.daggers[0]!.wave, more);
+      return parseNetMessage(resync(copy));
+    };
+    expect(but({ span: [0, 3] })).not.toBeNull();
+    for (const more of [{ height: '1' }, { height: undefined }, { swing: 'Overhead' }, { span: [3, 1] }, { span: [0] }, { span: [0, 1, 2] }, { span: [-1, 2] }, { span: [0, 1.5] }]) expect(but(more), JSON.stringify(more)).toBeNull();
+  });
+
   it('carries a cast, its knives in flight and their own Slow through a resync, and refuses malformed ones', () => {
     const t = withWeapon(tuning, { special: 'Fan of Knives' });
     let m = createMatch(t, { bestOf: 3, distance: 6, seed: 3 });

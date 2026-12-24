@@ -220,6 +220,19 @@ describe('how it flies', () => {
     expect(of(close, 'WaveBroken').some((e) => e.ended)).toBe(true);
   });
 
+  it('dies on a shut Door, and flies through once it is open', () => {
+    const cuts = (shut: boolean): boolean => {
+      let s = scene({ others: [at(0, 4)], ticks: 1 }).states[0]!;
+      let hit = false;
+      for (let k = 0; k < 90; k++) {
+        s = step(s, [{ ...IDLE_INTENT, attack: k === 0, direction: 'Left' }, IDLE_INTENT], tuning, shut ? [wall('door', -2, 3, 2, 3)] : []);
+        hit ||= s.events.some((e) => e.type === 'DaggerHit');
+      }
+      return hit;
+    };
+    expect([cuts(true), cuts(false)]).toEqual([false, true]);
+  });
+
   it('is shorn of the side a Wall meets, and flies on with the rest', () => {
     const run = scene({ arena: 'corner', others: [at(-0.9, 5), at(0.5, 5)] });
     expect(cut(run)).toEqual([2]);

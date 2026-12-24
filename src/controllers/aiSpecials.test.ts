@@ -16,6 +16,8 @@ const tuning: TuningData = {
   arenas: {
     ...base.arenas,
     flat: parseArena({ name: 'flat', walk: [floor('WALK_floor', -12, -12, 12, 12)], walls: [], spawns: [] }, 'flat'),
+    // A corridor 1.6 m wide: no room to step aside in.
+    lane: parseArena({ name: 'lane', walk: [floor('WALK_floor', -0.8, -12, 0.8, 12)], walls: [], spawns: [] }, 'lane'),
     // Lava along the east side, from x 3 on.
     shore: parseArena({ name: 'shore', walk: [floor('WALK_floor', -12, -12, 3, 12), floor('WALK_lava', 3, -12, 12, 12, { lava: true })], walls: [], spawns: [] }, 'shore'),
   },
@@ -282,6 +284,88 @@ describe('an AI answers the Specials it sees', () => {
       st = step(st, [uses(20).intent(st, 0), IDLE_INTENT, intent], t);
     }
     expect(pressed).toBe(0);
+  });
+});
+
+describe('the wave (Stage 6)', () => {
+  const t = armed('Crescent Wave');
+  type Sent = Extract<SimEvent, { type: 'WaveSent' }> & { tick: number };
+  /** What an AI with one does over ten seconds against `others`, doing what `foe` does: its waves, over some seeds. */
+  const sends = (others: readonly Spot[], foe: Controller = idle, ticks = 600, extra: Partial<AiDifficulty> = {}): Sent[] =>
+    [1, 2, 3, 4].flatMap((seed) => runControllers(t, scene(t, others.map((o) => ({ ...o, f: { hp: 1e6, maxHp: 1e6, ...o.f } })), { seed }), [createAiController(t, calm(extra)), ...others.map(() => foe)], ticks).events.filter((e): e is Sent => e.type === 'WaveSent' && e.fighter === 0));
+
+  it('is sent at several in a line and at one who flees out of its reach, now high, now low; never at one too far off', () => {
+    const line = sends([{ x: 0.3, z: 4 }, { x: -0.3, z: 5.5 }]);
+    expect(line.length).toBeGreaterThan(4);
+    expect(new Set(line.map((e) => e.low)).size).toBe(2);
+    expect(new Set(line.map((e) => e.swing)).size).toBe(2);
+    const flees: Controller = { intent: (s, i) => ({ ...uses(1e9, 0).intent(s, i), move: { x: 0, z: -0.7 } }) };
+    expect(sends([{ x: 0, z: 3 }], flees, 200).length).toBeGreaterThan(1);
+    expect(sends([{ x: 0, z: 11 }], always({ move: { x: 0, z: -1 } }), 60)).toEqual([]);
+  });
+
+  it('goes low under a crouch, and at one too short for a high one to meet', () => {
+    for (const [others, foe] of [[[{ x: 0.3, z: 4 }, { x: -0.3, z: 5.5 }], always({ crouch: true })], [[{ x: 0.3, z: 4, f: { size: { height: 0.7, thick: 0.8 } } }, { x: -0.3, z: 5.5, f: { size: { height: 0.7, thick: 0.8 } } }], idle]] as const) {
+      // (Once it has seen them crouched, and before it stands near enough to swing its blade at them as well.)
+      const waves = sends(others, foe, 260).filter((e) => e.tick > 60);
+      expect(waves.length).toBeGreaterThan(2);
+      expect(waves.every((e) => e.low)).toBe(true);
+    }
+  });
+
+  it('is not sent at a shield held up to it', () => {
+    const shield = { weapon: 'Sword and Shield' };
+    expect(sends([{ x: 0.3, z: 4, ...shield }, { x: -0.3, z: 5.5, ...shield }], uses(1e9, 0, 1e9, () => ({ block: true, direction: 'Overhead' }))).filter((e) => e.tick > 60)).toEqual([]);
+  });
+
+  /** Fighter 0 sends a wave, low or not, at the AI (Fighter 1) `dist` m off, over some seeds: how often it is cut, and what the AI did about it. */
+  const met = (read: number, low: boolean, dist: number, opts: { weapon?: string; walled?: boolean; tier?: AiDifficulty } = {}) => {
+    const sender: Controller = { intent: (s, i) => ({ ...uses(20).intent(s, i), ...(low && s.tick > 40 && s.tick < 130 && { crouch: true }), ...(s.tick === 80 && { attack: true, direction: 'Left' }) }) };
+    let sent = 0;
+    let [cut, ducked, jumped, aside, blocked] = [0, 0, 0, 0, 0];
+    for (let seed = 1; seed <= 16; seed++) {
+      const s = scene(t, [{ x: 0, z: dist, ...(opts.weapon && { weapon: opts.weapon }) }], { seed, ...(opts.walled && { arena: 'lane' }) });
+      const run = runControllers(t, s, [sender, createAiController(t, { ...(opts.tier ?? calm()), specialRate: 0, specialRead: read })], 170);
+      // (An Expert left to itself may strike first.)
+      if (!run.events.some((e) => e.type === 'WaveSent' && e.low === low)) continue;
+      sent++;
+      if (run.events.some((e) => e.type === 'DaggerHit')) cut++;
+      if (run.events.some((e) => e.type === 'DaggerBlocked')) blocked++;
+      const after = run.states.slice(80);
+      if (after.some((st) => st.fighters[1]!.crouch > 0.8)) ducked++;
+      if (after.some((st) => st.fighters[1]!.air)) jumped++;
+      if (after.some((st) => Math.abs(st.fighters[1]!.position.x) > 1.2)) aside++;
+    }
+    return { sent, cut, ducked, jumped, aside, blocked };
+  };
+
+  it('is stepped out of the way of, or Ducked high and Jumped low where there is no room to', () => {
+    for (const low of [false, true]) {
+      // (From near enough for a blade to reach, the blade is what it answers.)
+      expect(met(0, low, 6).cut, `blind, ${low}`).toBeGreaterThan(9);
+      const open = met(1, low, 6);
+      expect(open.cut, `open, ${low}`).toBeLessThan(5);
+      const lane = met(1, low, 6, { walled: true });
+      expect(lane.cut, `lane, ${low}`).toBeLessThan(5);
+      expect(low ? lane.jumped : lane.ducked).toBeGreaterThan(8);
+      expect(low ? lane.ducked : lane.jumped).toBe(0);
+    }
+  });
+
+  it('is Blocked by a shield, high or low', () => {
+    for (const low of [false, true]) {
+      const lane = met(1, low, 6, { walled: true, weapon: 'Sword and Shield' });
+      expect(lane.blocked).toBeGreaterThan(12);
+      expect(lane.cut).toBeLessThan(3);
+    }
+  });
+
+  it('but still catches an Expert now and then', () => {
+    const tier = { ...aiDifficulty(tuning, 'Expert'), throwRate: 0 };
+    const all = [false, true].map((low) => met(tier.specialRead!, low, 6, { tier }));
+    const [sent, cut] = [all.reduce((n, r) => n + r.sent, 0), all.reduce((n, r) => n + r.cut, 0)];
+    expect(cut).toBeGreaterThan(0);
+    expect(cut).toBeLessThan(sent * 0.8);
   });
 });
 

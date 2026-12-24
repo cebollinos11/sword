@@ -4,7 +4,7 @@
  */
 import { type FighterState, type Intent, type SimState, switchedOn, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
-import { projectileTuning, type WaveSpecial } from '../../tuning';
+import { projectileTuning, sizedTuning, type WaveSpecial } from '../../tuning';
 import type { Enemy, Sighting } from './types';
 import { DEG, ZERO } from './constants';
 import { type AiContext, aimedAt, blend, chance, random, swingReach, unit } from './context';
@@ -56,10 +56,12 @@ export function waveMoment(ctx: AiContext, state: SimState, self: FighterState, 
   return waveWorth({ gap: flat - swingReach(ctx, self), dist: flat, line: line.length, flees: (o.velocity.x * toward.x + o.velocity.z * toward.z) / walk >= FLEEING, busy, on });
 }
 
-/** Its own on, the moment as right as `worth`: the swing that sends it, high or low (low under a crouched enemy's guard, else either). Null: not now. */
+/** Its own on, the moment as right as `worth`: the swing that sends it, high or low (low at one crouched, or too short for a high one to meet; else either). Null: not now. */
 export function sendWave(ctx: AiContext, state: SimState, self: FighterState, focused: Enemy, worth: number, base: Intent): Intent | null {
   if (worth <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || weaponless(self) || !chance(ctx, SEND_RATE * worth)) return null;
-  const low = focused.o.crouch > 0.5 || random(ctx) < 0.5;
+  const on = switchedOn(self, ctx.tuning);
+  const short = on?.kind === 'wave' && sizedTuning(ctx.tuning, focused.o.size).fighter.height < projectileTuning(ctx.tuning, on.projectile).arc!.high;
+  const low = focused.o.crouch > 0.5 || short || random(ctx) < 0.5;
   return startAttack(ctx, state.tick, self, focused.o, focused.flat, { ...base, ...(low && { crouch: true }) }, { direction: random(ctx) < 0.5 ? 'Left' : 'Right', timed: true, wave: low ? 'low' : 'high' });
 }
 
