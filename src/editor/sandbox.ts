@@ -47,6 +47,7 @@ import {
   type SimState,
   type Track,
   swingingBlade,
+  specialOf,
   throwTimings,
   withThrowable,
   type FighterState,
@@ -247,7 +248,7 @@ function punchDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
- * The Whirlwind, to watch its hold, Spin and Recovery (docs/plans/whirlwind.md, Stages 1-2; any Weapon but the Flail): yellow, 3.0 m
+ * The Whirlwind, to watch its hold, Spin and Recovery (docs/plans/whirlwind.md, Stages 1-2; any Weapon with it for its Special): yellow, 3.0 m
  * from blue (who stands Idle throughout), holds G 75 Ticks (armed at 60) and lets go, four times over:
  *  - a Right Whirlwind (Spin 90 Ticks, then 30 Ticks of Recovery);
  *  - a Left one held crouched from the release through the Spin: a low Whirlwind;
@@ -255,7 +256,7 @@ function punchDuel(tuning: TuningData): SandboxRun {
  *  - a Right one steered 90° to the left of its starting facing during the Spin, to show the steer arc.
  */
 function whirlwindDuel(tuning: TuningData): SandboxRun {
-  const gust = (direction: Direction): Track => hold(75, { whirlwind: true, direction });
+  const gust = (direction: Direction): Track => hold(75, { special: true, direction });
   const a: Track = [
     ...wait(30),
     ...gust('Right'),
@@ -307,10 +308,11 @@ function recoveryRollDuel(tuning: TuningData): SandboxRun {
   return scripted(tuning, 1.1, a, b, trackLength(a));
 }
 
-/** The Bind (docs/plans/disarm.md): yellow, its Primed Blade on (pick it a Weapon that has it: the Arming Sword), Blocks blue's Left and wrenches its Weapon away. */
+/** The Bind (docs/plans/disarm.md): yellow, its Primed Blade on (pick it a Weapon that has it: the Arming Sword, or one given it in "Tuning Data", Weapons), Blocks blue's Left and wrenches its Weapon away. */
 function bindDuel(tuning: TuningData): SandboxRun {
   const initial = createInitialState(tuning, 1, duelPlacements(1.5), pickedWeapons(), undefined, undefined, pickedSizes());
-  const start = { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : f)) };
+  const own = specialOf(initial.fighters[0]!, tuning);
+  const start = { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 && own?.kind === 'primed' ? { ...f, special: { name: own.name } } : f)) };
   return precompute(duelSandbox(tuning), start, [scriptedController([...block('Right', 85), ...wait(1)]), scriptedController([...wait(20), ...attack('Left'), ...wait(1)])], 260);
 }
 

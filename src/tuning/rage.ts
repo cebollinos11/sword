@@ -1,12 +1,9 @@
-/** Rage (data/rage.json; docs/plans/rage.md): what fills a Player's Rage, what its Weapon's Special costs, and how it drains. */
-import { TuningDataError, nonNegativeNumber, positiveNumber, record } from './validate';
-import { SPECIALS, type Special } from './weapon';
+/** Rage (data/rage.json; docs/plans/rage.md): what fills a Player's Rage and how it drains. What a Special costs is its own (`specials.ts`). */
+import { nonNegativeNumber, positiveNumber, record } from './validate';
 
 export interface RageTuning {
   /** A full meter. */
   readonly max: number;
-  /** What each Special costs, above 0 and at most `max`. */
-  readonly costs: Readonly<Record<Special, number>>;
   readonly gains: RageGains;
   /** Seconds with no gain before the Rage starts to drain. */
   readonly drainAfterSeconds: number;
@@ -33,19 +30,10 @@ export interface RageGains {
 export function parseRage(raw: unknown): RageTuning {
   const r = record(raw, 'rage');
   const max = positiveNumber(r, 'max', 'rage');
-  const c = record(r.costs, 'rage.costs');
-  const costs = Object.fromEntries(
-    SPECIALS.map((s) => {
-      const cost = positiveNumber(c, s, 'rage.costs');
-      if (cost > max) throw new TuningDataError(`rage.costs.${s} must be at most rage.max (${max}), got ${cost}`);
-      return [s, cost];
-    }),
-  ) as Record<Special, number>;
   const g = record(r.gains, 'rage.gains');
   const gain = (key: keyof RageGains) => nonNegativeNumber(g, key, 'rage.gains');
   return {
     max,
-    costs,
     gains: { kill: gain('kill'), chamber: gain('chamber'), hit: gain('hit'), block: gain('block'), light: gain('light'), damageTaken: gain('damageTaken') },
     drainAfterSeconds: nonNegativeNumber(r, 'drainAfterSeconds', 'rage'),
     drainSeconds: positiveNumber(r, 'drainSeconds', 'rage'),

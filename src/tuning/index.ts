@@ -15,6 +15,7 @@ import disarmJson from '../../data/disarm.json';
 import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import rageJson from '../../data/rage.json';
+import specialsJson from '../../data/specials.json';
 import daggerJson from '../../data/dagger.json';
 import throwablesJson from '../../data/throwables.json';
 import blockJson from '../../data/block.json';
@@ -41,7 +42,9 @@ import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
+import { parseSpecials, SPECIAL_MOTIONS, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
+export { SPECIAL_MOTIONS, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
@@ -75,7 +78,7 @@ export { parseKit, PIECE_IDS } from './kit';
 export type { BodyTarget, Ease, FootPlant, HandTarget, HipTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
 export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponShield, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
-export { attackDirection, isHeavyBlow, isHeavyHit, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, SPECIALS, type Special, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
+export { attackDirection, isHeavyBlow, isHeavyHit, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
 
 export interface FighterTuning {
   /** Starting HP of a Fighter. */
@@ -909,6 +912,8 @@ export interface TuningData {
   readonly punch: PunchTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly rage: RageTuning;
+  /** Every Special, and who has it with no Weapon in hand (data/specials.json): docs/plans/specials.md. */
+  readonly specials: SpecialsTuning;
   readonly dagger: DaggerTuning;
   /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
   readonly throwables: Readonly<Record<string, ThrowableTuning>>;
@@ -1086,6 +1091,32 @@ export function checkIdleLinks(tuning: Pick<TuningData, 'weapons' | 'motions' | 
   }
 }
 
+/** The Special `name`. Throws on an unknown name. */
+export function specialByName(tuning: Pick<TuningData, 'specials'>, name: string): SpecialTuning {
+  const special = tuning.specials.specials[name];
+  if (!special) throw new Error(`Unknown Special "${name}"`);
+  return special;
+}
+
+/**
+ * Check that every Special a Weapon names (`special`), and the one of bare hands (`specials.unarmed`), exists, and that whoever has it can play it:
+ * each Motion of its kind (`SPECIAL_MOTIONS`) is there for the Weapon, its own override or the default. Throws TuningDataError naming the Weapon.
+ */
+export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | 'motionOverrides' | 'specials'>): void {
+  const { unarmed, specials } = tuning.specials;
+  const check = (name: string, weapon: string, at: string) => {
+    const special = specials[name];
+    if (!special) throw new TuningDataError(`${at} must be one of ${Object.keys(specials).join(', ')}, got ${JSON.stringify(name)}`);
+    const missing = SPECIAL_MOTIONS[special.kind].find((motion) => !weaponMotion(tuning, weapon, motion));
+    if (missing) throw new TuningDataError(`${at}: the ${name} plays the Motion "${missing}", which ${weapon} has not`);
+  };
+  for (const [weapon, { special }] of Object.entries(tuning.weapons)) {
+    if (special !== undefined) check(special, weapon, `weapons/${weapon}.special`);
+    // With no Weapon in hand a Fighter still plays its Weapon's Motions.
+    if (unarmed !== undefined) check(unarmed, weapon, 'specials.unarmed');
+  }
+}
+
 /**
  * Check a Motion override against the default it replaces: it must have the
  * same name as an existing default and keep every marker the default has (the
@@ -1207,16 +1238,6 @@ function parseWhirlwind(raw: unknown): WhirlwindTuning {
     allySlideTicks: wholeTicks(w, 'allySlideTicks', 'whirlwind'),
     recoverySeconds: seconds('recoverySeconds'),
   };
-}
-
-/**
- * Whether a Fighter wielding `weapon` can start a Whirlwind: it is the Weapon's Special (`special`), and both hold Motions
- * (WhirlwindHoldLeft and WhirlwindHoldRight), both high Spin Motions (WhirlwindSpinLeft and WhirlwindSpinRight) and both low Spin Motions
- * (WhirlwindLowLeft and WhirlwindLowRight) exist for it (its override, or the default).
- */
-export function canWhirlwind(tuning: Pick<TuningData, 'motions' | 'motionOverrides' | 'weapons'>, weapon: string): boolean {
-  if (tuning.weapons[weapon]?.special !== 'Whirlwind') return false;
-  return ['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'].every((name) => weaponMotion(tuning, weapon, name) !== undefined);
 }
 
 function parseDagger(raw: unknown): DaggerTuning {
@@ -1642,6 +1663,9 @@ export function parseTuningData(raw: unknown): TuningData {
 
   const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });
+  const rage = parseRage(root.rage);
+  const specials = parseSpecials(root.specials, rage.max);
+  checkSpecials({ weapons, motions, motionOverrides, specials });
   const ai = parseAi(root.ai);
   const throwables = parseThrowables(root.throwables, Object.keys(motions));
   const throwableList = throwableNames({ throwables });
@@ -1673,7 +1697,8 @@ export function parseTuningData(raw: unknown): TuningData {
     kick: parseKick(root.kick),
     punch: parsePunch(root.punch),
     whirlwind: parseWhirlwind(root.whirlwind),
-    rage: parseRage(root.rage),
+    rage,
+    specials,
     dagger: parseDagger(root.dagger),
     throwables,
     block: {
@@ -1785,6 +1810,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     punch: punchJson,
     whirlwind: whirlwindJson,
     rage: rageJson,
+    specials: specialsJson,
     dagger: daggerJson,
     throwables: throwablesJson,
     block: blockJson,

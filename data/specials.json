@@ -1,0 +1,6 @@
+{
+  "specials": {
+    "Whirlwind": { "kind": "whirlwind", "cost": 50 },
+    "Primed Blade": { "kind": "primed", "cost": 50 }
+  }
+}

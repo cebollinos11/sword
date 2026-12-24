@@ -58,7 +58,7 @@ const ledge = parseArena(
 const onLedge: TuningData = { ...repo, arenas: { ...repo.arenas, whirlLedge: ledge } };
 
 const two = [{ x: -0.6, z: 1.1, team: 1 }, { x: 0.6, z: 1.1, team: 1 }];
-const begins = (intents: readonly Intent[]) => intents.some((i) => i.whirlwind);
+const begins = (intents: readonly Intent[]) => intents.some((i) => i.special);
 
 /**
  * What an AI (Fighter 0, no teamwork) sends on the Tick it sees itself in a Whirlwind Wind-up as `action` says, facing `yaw`, with two
@@ -97,10 +97,10 @@ describe('AI Whirlwind: knobs', () => {
 describe('AI Whirlwind: using it', () => {
   it('against two still enemies in reach it holds G until armed, lets go and Spins, never crouching or jumping', () => {
     const { run, intents } = play(repo, calm(), two, 200);
-    const first = intents.findIndex((i) => i.whirlwind);
+    const first = intents.findIndex((i) => i.special);
     expect(first).toBeGreaterThanOrEqual(0);
     let held = 0;
-    while (intents[first + held]?.whirlwind) held++;
+    while (intents[first + held]?.special) held++;
     expect(held).toBe(timings.armTicks + 1);
     expect(run.events.some((e) => e.type === 'WhirlwindPhase' && e.fighter === 0 && e.phase === 'Spin')).toBe(true);
     let spinning = 0;
@@ -185,29 +185,29 @@ describe('AI Whirlwind: when it will not', () => {
   it('unarmed, it judges the drive toward its focus (where it is turning), not the bearings it sweeps past: a teammate there cancels it', () => {
     // Its enemies are behind it (-z), on clear ground; the Abyss is 2 m ahead (+z).
     const intentAt = (yaw: number, mates: readonly { x: number; z: number }[] = []) => holdIntent({ armed: false, ticks: 10 }, yaw, mates, onLedge, 'whirlLedge');
-    expect(intentAt(0).whirlwind).toBe(true); // still facing the Abyss, but turning to its focus: it holds on
-    expect(intentAt(Math.PI).whirlwind).toBe(true);
-    expect(intentAt(Math.PI, [{ x: 0, z: -3 }]).whirlwind).toBeFalsy(); // a teammate on the drive toward its focus: it lets go unarmed
+    expect(intentAt(0).special).toBe(true); // still facing the Abyss, but turning to its focus: it holds on
+    expect(intentAt(Math.PI).special).toBe(true);
+    expect(intentAt(Math.PI, [{ x: 0, z: -3 }]).special).toBeFalsy(); // a teammate on the drive toward its focus: it lets go unarmed
   });
 
   it('armed and turned toward a teammate it keeps holding and turns away; once clear it lets go', () => {
     // Enemies behind it (-z); a teammate at x -3.2, z -2.5 stands on the drive along its facing toward them (yaw ~ -2.64).
     const mate = [{ x: -3.2, z: -2.5 }];
     const blocked = holdIntent({ armed: true, ticks: timings.armTicks }, -2.64, mate);
-    expect(blocked.whirlwind).toBe(true);
+    expect(blocked.special).toBe(true);
     expect(blocked.face).toBeDefined();
     expect(Math.abs(Math.atan2(Math.sin(blocked.face! + 2.64), Math.cos(blocked.face! + 2.64)))).toBeGreaterThan(0.5);
     // Facing the way it turned (+90° from the enemies' bearing, away from the mate), the drive is clear: it lets go.
-    expect(holdIntent({ armed: true, ticks: timings.armTicks }, blocked.face!, mate).whirlwind).toBeFalsy();
+    expect(holdIntent({ armed: true, ticks: timings.armTicks }, blocked.face!, mate).special).toBeFalsy();
     // Held SPIN_WAIT Ticks armed with the way still blocked, it lets go anyway (a teammate all round it).
     const boxed = [{ x: -3.2, z: -2.5 }, { x: 3.2, z: 2.5 }, { x: 3.2, z: -2.5 }, { x: -3.2, z: 2.5 }, { x: 0, z: -3 }, { x: 0, z: 3 }, { x: 3, z: 0 }, { x: -3, z: 0 }];
-    expect(holdIntent({ armed: true, ticks: timings.armTicks }, -2.64, boxed).whirlwind).toBe(true);
-    expect(holdIntent({ armed: true, ticks: timings.armTicks + 60 }, -2.64, boxed).whirlwind).toBeFalsy();
+    expect(holdIntent({ armed: true, ticks: timings.armTicks }, -2.64, boxed).special).toBe(true);
+    expect(holdIntent({ armed: true, ticks: timings.armTicks + 60 }, -2.64, boxed).special).toBeFalsy();
   });
 
   it('a Flail AI never sends whirlwind', () => {
     const { intents } = play(repo, calm(), two, 200, undefined, ['Flail', 'Flail', 'Flail']);
-    expect(intents.some((i) => i.whirlwind)).toBe(false);
+    expect(intents.some((i) => i.special)).toBe(false);
   });
 
   it('with whirlwindRate 0 its Intents are those of the same AI without the key (no new draw)', () => {
@@ -258,7 +258,7 @@ describe('AI Whirlwind: answering it', () => {
   /** An Expert that answers every Whirlwind it sees, with nothing else on its mind. */
   const reads = (extra: Partial<AiDifficulty> = {}) => calm({ whirlwindRate: 0, whirlwindRead: 1, ...extra });
   const standingReach = repo.ai.attackRange;
-  const heldG = (direction: 'Left' | 'Right', face?: number): Track => hold(timings.armTicks + 1, { whirlwind: true, direction, ...(face === undefined ? {} : { face }) });
+  const heldG = (direction: 'Left' | 'Right', face?: number): Track => hold(timings.armTicks + 1, { special: true, direction, ...(face === undefined ? {} : { face }) });
   const events = <T extends SimEvent['type']>(run: { events: readonly (SimEvent & { tick: number })[] }, type: T) => run.events.filter((e): e is Extract<SimEvent, { type: T }> & { tick: number } => e.type === type);
   const spinStart = (states: readonly SimState[]) => states.findIndex((s) => s.fighters[1]!.action.kind === 'Whirlwind' && s.fighters[1]!.action.phase === 'Spin');
 

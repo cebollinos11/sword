@@ -54,7 +54,7 @@ function spin(others: Who[], opts: { tuning?: TuningData; crouch?: boolean; weap
     const theirs = others.map((o) => intent(typeof o.intent === 'function' ? o.intent(at) : (o.intent ?? {})));
     s = step(s, [intent({ direction: 'Right', crouch, ...a }), ...theirs], tuning);
   };
-  for (let i = 0; i < t.armTicks + 1 + (crouch ? 20 : 0); i++) go({ whirlwind: true }, -1);
+  for (let i = 0; i < t.armTicks + 1 + (crouch ? 20 : 0); i++) go({ special: true }, -1);
   go({}, -1);
   expect(s.fighters[0]!.action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
   if (opts.setup) s = opts.setup(s);

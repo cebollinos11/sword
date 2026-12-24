@@ -20,7 +20,7 @@ const me = (s: SimState): FighterState => s.fighters[0]!;
 
 /** Hold G (and C, if `crouch`) until armed, then let go of G (keeping C): the Tick the Spin begins. */
 function spinning(weapon: string, direction: 'Left' | 'Right', crouch: boolean): SimState {
-  const g: Partial<Intent> = { whirlwind: true, direction, crouch };
+  const g: Partial<Intent> = { special: true, direction, crouch };
   let s = ticks(fresh(weapon), t.armTicks + 1 + (crouch ? 20 : 0), g);
   s = tick(s, { direction, crouch });
   expect(me(s).action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
@@ -140,7 +140,7 @@ const isSpin = (s: SimState): boolean => me(s).action.kind === 'Whirlwind' && (m
 
 describe('Whirlwind crouched pose continuity', () => {
   it.each(WEAPONS)('with crouch held the sword hand moves at most 0.15 m a Tick from just before release through 15 Recovery Ticks (%s)', (weapon) => {
-    const g: Partial<Intent> = { whirlwind: true, direction: 'Right', crouch: true };
+    const g: Partial<Intent> = { special: true, direction: 'Right', crouch: true };
     let s = ticks(fresh(weapon), t.armTicks + 1 + 20, g);
     const ys: number[] = [me(s).blade.hilt.y];
     s = tick(s, { direction: 'Right', crouch: true });
@@ -171,7 +171,7 @@ describe('Whirlwind Spin turning', () => {
   });
 
   it('is entered with the heading on the facing, absent in the Wind-up, kept through Recovery', () => {
-    let s = ticks(fresh(WEAPONS[0]!), t.armTicks + 1, { whirlwind: true, face: 0.5 });
+    let s = ticks(fresh(WEAPONS[0]!), t.armTicks + 1, { special: true, face: 0.5 });
     expect(spinOf(s)).not.toHaveProperty('heading');
     const f0 = me(s).facing;
     s = tick(s, { face: f0 });
@@ -226,7 +226,7 @@ describe('Whirlwind Spin turning', () => {
 
 describe('Whirlwind Spin drive', () => {
   it('covers driveSpeed x spinTicks x TICK_SECONDS along the heading, ignoring move, with no sideways drift', () => {
-    let s = ticks(fresh(WEAPONS[0]!), t.armTicks + 1, { whirlwind: true, direction: 'Right' });
+    let s = ticks(fresh(WEAPONS[0]!), t.armTicks + 1, { special: true, direction: 'Right' });
     const start = { ...me(s).position };
     s = tick(s, { direction: 'Right', move: { x: 1, z: 0 } }); // the Spin's entering Tick drives too
     const h = heading(s);
@@ -281,9 +281,9 @@ const stepWith = (tn: TuningData, s: SimState, intent: Partial<Intent> = {}): Si
 describe('Whirlwind Spin in the air and at edges', () => {
   it('armed and released in a held Jump, it spins in the air, lands still spinning, and drives again', () => {
     let s = createInitialState(tuning, 1, undefined, [WEAPONS[0]!]);
-    const hold: Partial<Intent> = { whirlwind: true, jump: true, jumpHeld: true };
+    const hold: Partial<Intent> = { special: true, jump: true, jumpHeld: true };
     s = tick(s, hold);
-    for (let n = 0; n < t.armTicks; n++) s = tick(s, { whirlwind: true, jumpHeld: true });
+    for (let n = 0; n < t.armTicks; n++) s = tick(s, { special: true, jumpHeld: true });
     s = tick(s, { jumpHeld: true });
     expect(me(s).air).toBeDefined();
     expect(spinOf(s).phase).toBe('Spin');
@@ -330,7 +330,7 @@ describe('Whirlwind Spin in the air and at edges', () => {
     let found = 0;
     for (let z = -3.2; z > -4.4 && found === 0; z -= 0.05) {
       let s = start(tn, 0, z, 1);
-      for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { whirlwind: true });
+      for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { special: true });
       for (let n = 0; n <= t.spinTicks; n++) {
         s = stepWith(tn, s);
         if (spinOf(s).phase === 'Recovery') break;
@@ -348,7 +348,7 @@ describe('Whirlwind Spin in the air and at edges', () => {
     const tn = withArena([floorAt(0), floorAt(1, -3, 3, -3, 0)]);
     let s = start(tn, 0, -2.5, 1);
     s = ticks(s, 0);
-    for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { whirlwind: true });
+    for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { special: true });
     s = stepWith(tn, s);
     let sawAir = false;
     let landed = false;
@@ -367,7 +367,7 @@ describe('Whirlwind Spin in the air and at edges', () => {
   it('driving onto an Abyss is a Death', () => {
     const tn = withArena([floorAt(0, -10, 10, -3, 0), { ...floorAt(-1, -10, 10, 0, 20), abyss: true } as never]);
     let s = start(tn, 0, -2.5);
-    for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { whirlwind: true });
+    for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { special: true });
     for (let n = 0; n < t.spinTicks + 60 && !me(s).death; n++) s = stepWith(tn, s);
     expect(me(s).death).toBeDefined();
   });
@@ -375,7 +375,7 @@ describe('Whirlwind Spin in the air and at edges', () => {
   it('driving into a Wall stops the body', () => {
     const tn = withArena([floorAt(0)], [{ id: 'w', a: { x: -5, z: 2 }, b: { x: 5, z: 2 }, bottom: 0, top: 3 }]);
     let s = start(tn, 0, 0);
-    for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { whirlwind: true });
+    for (let n = 0; n < t.armTicks + 1; n++) s = stepWith(tn, s, { special: true });
     let maxZ = -Infinity;
     for (let n = 0; n < t.spinTicks; n++) {
       s = stepWith(tn, s);

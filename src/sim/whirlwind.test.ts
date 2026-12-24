@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canWhirlwind, loadTuningData } from '../tuning';
+import { checkSpecials, loadTuningData } from '../tuning';
 import { swordWhirls } from './whirlwindWeapons.testdata';
 import {
   attack,
@@ -38,7 +38,7 @@ const spin = (s: SimState): WhirlwindAction => {
   if (a.kind !== 'Whirlwind') throw new Error(`expected a Whirlwind, got ${a.kind}`);
   return a;
 };
-const G: Partial<Intent> = { whirlwind: true, direction: 'Right' };
+const G: Partial<Intent> = { special: true, direction: 'Right' };
 const whirlEvents = (s: SimState): SimEvent[] => s.events.filter((e) => e.type === 'WhirlwindPhase' || e.type === 'WhirlwindArmed');
 
 /** Press G on Tick S (the first Tick returned) and hold it `n` more Ticks, returning the state after each Tick. */
@@ -74,7 +74,7 @@ describe('Whirlwind hold', () => {
     expect(whirlEvents(s)).toEqual([{ type: 'WhirlwindPhase', fighter: 0, phase: 'Wind-up' }]);
     expect(spin(s)).toEqual({ kind: 'Whirlwind', phase: 'Wind-up', direction: 'Right', ticks: 0, armed: false, turn: 0 });
     expect(me(s).motion.name).toBe('WhirlwindHoldRight');
-    expect(me(tick(fresh(), { whirlwind: true, direction: 'Left' })).motion.name).toBe('WhirlwindHoldLeft');
+    expect(me(tick(fresh(), { special: true, direction: 'Left' })).motion.name).toBe('WhirlwindHoldLeft');
   });
 
   it('letting go on Tick S + armTicks - 1 cancels: Idle, a Cancelled event, no Spin', () => {
@@ -208,14 +208,14 @@ describe('Whirlwind Direction', () => {
     const want: Record<Direction, string> = { Left: 'Left', Right: 'Right', Overhead: 'Right', Thrust: 'Right' };
     for (const d of Object.keys(want) as Direction[]) {
       expect(whirlwindDirection(d)).toBe(want[d]);
-      const s = tick(fresh(), { whirlwind: true, direction: d });
+      const s = tick(fresh(), { special: true, direction: d });
       expect(spin(s).direction).toBe(want[d]);
       expect(me(s).motion.name).toBe(whirlwindHoldMotion(spin(s).direction));
     }
   });
 
   it('is fixed when the hold starts', () => {
-    const s = ticks(tick(fresh(), { whirlwind: true, direction: 'Left' }), 5, { whirlwind: true, direction: 'Right' });
+    const s = ticks(tick(fresh(), { special: true, direction: 'Left' }), 5, { special: true, direction: 'Right' });
     expect(spin(s).direction).toBe('Left');
   });
 });
@@ -233,25 +233,19 @@ describe('Whirlwind availability', () => {
 
   it('cannot start with the Flail, and every other Weapon can', () => {
     expect(tuning.weapons.Flail!.special).toBeUndefined();
-    expect(canWhirlwind(tuning, 'Flail')).toBe(false);
     const s = ticks(fresh('Flail'), 5, G);
     expect(me(s).action.kind).toBe('Idle');
     expect(whirlEvents(s)).toEqual([]);
     for (const weapon of Object.keys(tuning.weapons)) {
       if (weapon === 'Flail') continue;
-      expect(canWhirlwind(tuning, weapon), weapon).toBe(true);
       expect(me(tick(fresh(weapon), G)).action.kind, weapon).toBe('Whirlwind');
     }
   });
 
-  it('is refused when a hold Motion is missing', () => {
-    const { WhirlwindHoldLeft: _left, ...motions } = tuning.motions;
-    expect(canWhirlwind({ ...tuning, motions }, SWORD)).toBe(false);
-  });
-
-  it.each(['WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'])('is refused when %s is missing', (name) => {
+  it.each(['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'])('is refused to a Weapon when %s is missing', (name) => {
     const { [name]: _gone, ...motions } = tuning.motions;
-    expect(canWhirlwind({ ...tuning, motions }, SWORD)).toBe(false);
+    // The Arming Sword, first in the roster, has no override of any.
+    expect(() => checkSpecials({ ...tuning, motions })).toThrow(new RegExp(`weapons/${SWORD}\\.special: the Whirlwind plays the Motion "${name}"`));
   });
 
   it('starts crouched', () => {
@@ -310,10 +304,10 @@ describe('Whirlwind Rollback', () => {
 });
 
 describe('Intents without the Whirlwind', () => {
-  it('a Duel where nobody presses G hashes the same whether Intents omit whirlwind or send false', () => {
+  it('a Duel where nobody presses G hashes the same whether Intents omit special or send false', () => {
     const script = (extra: Partial<Intent>) => ({ distance: 1.3, a: [...attack('Overhead'), ...wait(30)].map((s) => ({ ...s, intent: { ...s.intent, ...extra } })), b: [{ ticks: 60, intent: { move: { x: 0, z: 1 }, ...extra } }], ticks: 150 });
     const omitted = runDuel(tuning, script({}));
-    const sentFalse = runDuel(tuning, script({ whirlwind: false }));
+    const sentFalse = runDuel(tuning, script({ special: false }));
     expect(hashState(sentFalse.final)).toBe(hashState(omitted.final));
     expect(sentFalse.events).toEqual(omitted.events);
   });

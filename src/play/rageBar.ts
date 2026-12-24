@@ -1,21 +1,19 @@
 /**
- * The local Player's Rage bar (docs/plans/rage.md), at the bottom centre of the screen in every Format: the Special its Weapon does, with the
+ * The local Player's Rage bar (docs/plans/rage.md), at the bottom centre of the screen in every Format: the Special it has, with the
  * key for it, over a bar with a notch at the Special's cost. It heats up as it fills: the fill brightens, and a fire (`rageFire.ts`) climbs along
  * it, to gold once the Special is ready and white-hot when full. A gain flashes, a charge earned bursts, a spend burns off, and a press it cannot
  * pay for shakes it, blinks the missing part and says so. Render only: it reads the Match state each frame.
  */
-import { inDuel, specialCost, type FighterState } from '../sim';
+import { inDuel, specialOf, specialOn, type FighterState } from '../sim';
 import { RageFire, fireHeat } from './rageFire';
-import { weaponByName, type Special, type TuningData } from '../tuning';
+import type { TuningData } from '../tuning';
 
-/** A Special's name as the Player reads it. */
-export const SPECIAL_LABELS: Readonly<Record<Special, string>> = { Whirlwind: 'Whirlwind', 'Primed Blade': 'Primed Blade' };
-
-type RageTuningData = Pick<TuningData, 'weapons' | 'rage'>;
+type RageTuningData = Pick<TuningData, 'weapons' | 'rage' | 'specials'>;
 
 /** The local Fighter's Rage as drawn: `fill` and the Special's cost `notch` as parts (0 to 1) of a full bar, and whether it is `ready`. */
 export interface RageGauge {
-  readonly special: Special;
+  /** The Special's name, as the Player reads it. */
+  readonly special: string;
   readonly fill: number;
   readonly notch: number;
   readonly ready: boolean;
@@ -29,16 +27,16 @@ export interface RageGauge {
   readonly denied: boolean;
 }
 
-/** Null for a Fighter without a meter, or whose Weapon has no Special. */
-export function rageGauge(f: Pick<FighterState, 'weapon' | 'rage' | 'action' | 'primed'> | undefined, tuning: RageTuningData): RageGauge | null {
+/** Null for a Fighter without a meter, or with no Special (`specialOf`). */
+export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' | 'action' | 'special'> | undefined, tuning: RageTuningData): RageGauge | null {
   if (!f?.rage) return null;
-  const { special } = weaponByName(tuning, f.weapon);
-  const cost = specialCost(f, tuning);
-  if (!special || cost === null) return null;
+  const special = specialOf(f, tuning);
+  if (!special) return null;
+  const { name, cost, kind } = special;
   const { max } = tuning.rage;
   const ready = f.rage.points >= cost;
   // (A Whirlwind under way was paid for.)
-  return { special, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(special === 'Primed Blade' ? { on: f.primed === true } : {}), held: f.rage.held === true, denied: f.rage.held === true && !ready && f.action.kind !== 'Whirlwind' };
+  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), held: f.rage.held === true, denied: f.rage.held === true && !ready && f.action.kind !== 'Whirlwind' };
 }
 
 /** A change (a part of a full bar) from which a gain flashes, and a drop is a spend: draining moves far less in a frame. */
@@ -92,7 +90,7 @@ export class RageBar {
     // Read off the state, not the Tick's events: a frame that steps several Ticks shows only the last one's.
     if (last) this.react(last, gauge, now);
     const denied = now < this.deniedUntil && !gauge.ready;
-    this.name.textContent = denied ? 'Not enough Rage' : `${SPECIAL_LABELS[gauge.special]}${gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
+    this.name.textContent = denied ? 'Not enough Rage' : `${gauge.special}${gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
     this.times.textContent = gauge.charges > 1 ? `×${gauge.charges}` : '';
     this.fill.style.width = percent(gauge.fill);
     this.notch.style.left = percent(gauge.notch);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, specialOn, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
@@ -1162,7 +1162,7 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
 /**
  * The pose to draw for Fighter `i` a share `alpha` of the way from Tick `from` to Tick `to` (the same Duel):
  * its solved Skeletons interpolated, or once it has fallen, its Death Ragdoll at that moment. While it is Sheathed (as of `to`),
- * the Weapon is in its slot on the body, not in the hand (ADR 0017: only drawing moves it there). While it is lost (ADR 0037) it is
+ * the Weapon is in its slot on the body, not in the hand (ADR 0017: only drawing moves it there). While it is lost (ADR 0038) it is
  * where it flies or lies (`lost`), also once its Fighter has fallen.
  * `dismember`: a Death whose cut severs bones falls in pieces, and the pose has its `pieces` (pass them on to
  * `FighterView.update`); off (a thumbnail, a Soldier's impostor clip), every Death falls whole.
@@ -1170,7 +1170,7 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
 export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false): DrawnPose {
   const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
   const f = to.fighters[i]!;
-  if (!weaponless(f)) return f.primed && !f.sheathed && !f.death ? { ...pose, primed: true } : pose;
+  if (!weaponless(f)) return specialOn(f, 'primed', tuning) && !f.sheathed && !f.death ? { ...pose, primed: true } : pose;
   if (!f.lost) return { ...pose, weaponless: true };
   const sized = sizedTuning(tuning, f.size);
   const lost = lostWeaponFrame(f.lost, from.tick + (to.tick - from.tick) * alpha, weaponByName(sized, f.weapon), tuning, arenaOf(arenaTuning(tuning, to.arena), to.arena));

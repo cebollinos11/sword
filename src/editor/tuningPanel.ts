@@ -1,6 +1,6 @@
 /**
  * Tuning panels for the Duel sandbox: Weapons (pick one from the roster; every field,
- * the Off-hand Grip included, and the Attack Directions and Spin-up of a Weapon that has them), Hit Zone
+ * the Off-hand Grip and its Special included, and the Attack Directions and Spin-up of a Weapon that has them), Hit Zone
  * multipliers, AI difficulty (Reaction Time, mistake rate and the rest of each preset's repertoire, and each Style's multipliers and minimums) and the
  * Gait (every `gait` value, bound from GAIT_FIELDS so new fields appear here) and
  * Block (the facing rule and the Block Impact's give and bounce) and Fall (gravity, the Jump, Landing damage, steps) and Camera (where the
@@ -85,6 +85,13 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(w, 'head', { min: 0.01, max: 2.5, step: 0.01, label: 'head (m)' }));
     on(f.addBinding(w, 'shaftDamage', { min: 0, max: 1, step: 0.05, label: 'shaft damage ×' }));
     on(f.addBinding(w, 'cuts', { label: 'cuts (Dismemberment)' }));
+    // Any Special for any Weapon (docs/plans/specials.md); none leaves the field out of the file.
+    const own = { special: w.special ?? '' };
+    f.addBinding(own, 'special', { label: 'Special (G)', options: { none: '', ...Object.fromEntries(Object.keys(session.tuning.specials.specials).map((s) => [s, s])) } }).on('change', () => {
+      if (own.special) w.special = own.special;
+      else delete w.special;
+      applyWeapon();
+    });
     if (w.look === 'flail' || w.chain !== undefined) {
       (w as { chain: number }).chain ??= 0;
       on(f.addBinding(w as { chain: number }, 'chain', { min: 0, max: 1, step: 0.01, label: 'chain (m, flail look)' }));

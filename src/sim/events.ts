@@ -380,13 +380,13 @@ export interface PoiseEvent {
   readonly broken: boolean;
 }
 
-/** A Player asked for its Weapon's Special without the Rage it costs (`src/sim/rage.ts`), once per press: nothing starts. */
+/** A Player asked for its Special without the Rage it costs (`src/sim/rage.ts`), once per press: nothing starts. */
 export interface RageDeniedEvent {
   readonly type: 'RageDenied';
   readonly fighter: number;
 }
 
-/** A Player's Rage reached the cost of its Weapon's Special (`charges` times over): it can be used now. */
+/** A Player's Rage reached the cost of its Special (`charges` times over): it can be used now. */
 export interface RageReadyEvent {
   readonly type: 'RageReady';
   readonly fighter: number;

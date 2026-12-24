@@ -11,8 +11,8 @@ import type { FighterState, RageState } from './state';
 
 const tuning = loadTuningData();
 const { rage } = tuning;
-const COST = rage.costs.Whirlwind;
-const G: Intent = { ...IDLE_INTENT, whirlwind: true };
+const COST = tuning.specials.specials.Whirlwind!.cost;
+const G: Intent = { ...IDLE_INTENT, special: true };
 const ARM = secondsToTicks(tuning.whirlwind.armSeconds);
 
 const start = (weapon = 'Longsword', bestOf = 3): MatchState => createMatch(tuning, { bestOf, distance: 9, weapons: [weapon, weapon], metered: [0] });

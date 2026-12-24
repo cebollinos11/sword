@@ -14,7 +14,7 @@ export const PAD = {
   kick: 2,
   sheathe: 3,
   feint: 4,
-  whirlwind: 5,
+  special: 5,
   block: 6,
   attack: 7,
   menu: 9,
@@ -53,7 +53,7 @@ const HOLD_BUTTONS: ReadonlyArray<{ index: number; button: LocalButton }> = [
   { index: PAD.kick, button: 'kick' },
   { index: PAD.throw, button: 'throw' },
   { index: PAD.sheathe, button: 'sheathe' },
-  { index: PAD.whirlwind, button: 'whirlwind' },
+  { index: PAD.special, button: 'special' },
   { index: PAD.crouch, button: 'crouch' },
 ];
 
@@ -96,7 +96,7 @@ export interface GamepadInputOptions {
 /**
  * Feeds a connected Gamepad (Standard mapping) to a Local Controller. Polled each frame: left stick walks,
  * right stick looks and aims Direction (a hard flick), R2/L2 Attack/Block, face buttons Jump / Throw / Kick /
- * Sheathe, L1 Feint (as Q), R1 Whirlwind, L3 Crouch, D-pad aims, Options opens the menu.
+ * Sheathe, L1 Feint (as Q), R1 Special, L3 Crouch, D-pad aims, Options opens the menu.
  */
 export function bindGamepadInput(local: LocalController, options: GamepadInputOptions = {}): GamepadInputBinding {
   let enabled = false;

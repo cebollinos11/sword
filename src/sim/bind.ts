@@ -25,6 +25,7 @@ import { fighterTuning } from './mods';
 import { followMotion, motionTargets, upperBody, type UpperBody } from './motion';
 import { swingsOffHand, withPose } from './pose';
 import { startSlide } from './slide';
+import { specialOn, withoutSpecial } from './special';
 import type { BindAction, FighterState } from './state';
 import type { Vec3 } from './vec';
 
@@ -270,16 +271,15 @@ export function resolveBinds(fighters: readonly FighterState[], events: readonly
     const held = isBound(caught) && caught.action.with === i;
     if (held && w.motion.tick < lock + wrench) continue;
     // A Primed Blade that went off half way (its Weapon changed) has nothing left to tear with.
-    if ((!w.action.chamber && !w.primed) || !caught || !canBeDisarmed(caught) || (!held && !hurt(blows, c))) {
+    if ((!w.action.chamber && !specialOn(w, 'primed', tuning)) || !caught || !canBeDisarmed(caught) || (!held && !hurt(blows, c))) {
       out[i] = released(w, tuning);
       continue;
     }
     const blow: DisarmBlow = { ...blowOf(w.action, bindPoint(w, caught, tuning), tuning), wrenched: true };
     const reeling = held ? pushedBack(staggerFighter(caught, c, 'Disarmed', tuning, emit), w, tuning) : caught;
     out[c] = disarmFighter(out.map((f, k) => (k === c ? reeling : f)), c, i, tick, arena, tuning, emit, blow);
-    const { primed, ...rest } = w;
     // Torn loose early, the Wrench goes straight to its follow-through.
-    out[i] = { ...rest, ...(w.action.chamber && primed && { primed }), action: { ...w.action, torn: true }, motion: { ...w.motion, tick: Math.max(w.motion.tick, lock + wrench) } };
+    out[i] = { ...(w.action.chamber ? w : withoutSpecial(w)), action: { ...w.action, torn: true }, motion: { ...w.motion, tick: Math.max(w.motion.tick, lock + wrench) } };
   }
   return out;
 }

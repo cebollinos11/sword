@@ -515,7 +515,7 @@ describe('the Whirlwind’s sounds (docs/plans/whirlwind.md, Stage 4)', () => {
     let s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }], [weapon]);
     const states: SimState[] = [];
     for (let i = 0; i < held + after; i++) {
-      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', whirlwind: i < held }], tuning);
+      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', special: i < held }], tuning);
       states.push(s);
     }
     return states;

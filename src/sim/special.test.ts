@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { rageGauge } from '../play/rageBar';
+import { loadTuningData, parseTuningData, withWeapon, type SpecialKind, type TuningData } from '../tuning';
+import { createMatch, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
+
+const tuning = loadTuningData();
+const G: Intent = { ...IDLE_INTENT, special: true };
+/** Bare hands with a Special of their own, whose cost tells it from the Weapons'. */
+const bare: TuningData = { ...tuning, specials: { unarmed: 'Fists', specials: { ...tuning.specials.specials, Fists: { name: 'Fists', kind: 'whirlwind', cost: 20 } } } };
+
+const start = (t: TuningData, weapon: string, rage: number, distance = 9): MatchState => set(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), { rage: { points: rage, idle: 0 } });
+const set = (m: MatchState, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, ...more } : f)) } });
+const me = (m: MatchState): FighterState => m.duel.fighters[0]!;
+function run(t: TuningData, m: MatchState, ticks: number, mine: Intent, theirs: Intent, seen: SimEvent[]): MatchState {
+  for (let n = 0; n < ticks; n++) {
+    m = stepMatch(m, [mine, theirs], t);
+    seen.push(...m.duel.events);
+  }
+  return m;
+}
+
+describe('specialOf', () => {
+  it("is the Weapon's, in hand or not, and null for a Weapon without one, while bare hands have none", () => {
+    const of = (weapon: string, sheathed: boolean) => specialOf({ weapon, sheathed }, tuning)?.name ?? null;
+    expect([of('Longsword', false), of('Arming Sword', false), of('Flail', false)]).toEqual(['Whirlwind', 'Primed Blade', null]);
+    expect([of('Longsword', true), of('Arming Sword', true), of('Flail', true)]).toEqual(['Whirlwind', 'Primed Blade', null]);
+  });
+
+  it("is the bare hands' with no Weapon in hand once they have one, with its cost and its meter", () => {
+    const of = (weapon: string, sheathed: boolean) => specialOf({ weapon, sheathed }, bare)?.name ?? null;
+    expect([of('Longsword', false), of('Flail', false)]).toEqual(['Whirlwind', null]);
+    expect([of('Longsword', true), of('Flail', true)]).toEqual(['Fists', 'Fists']);
+    const drawn = me(start(bare, 'Longsword', 30));
+    expect(rageGauge(drawn, bare)).toMatchObject({ special: 'Whirlwind', notch: 0.5, ready: false });
+    expect(rageGauge({ ...drawn, sheathed: true }, bare)).toMatchObject({ special: 'Fists', notch: 0.2, ready: true });
+    // 30 points are kept for a Special of 20, and drain toward one of 50.
+    const later = (sheathed: boolean) => me(run(bare, set(start(bare, 'Longsword', 30), { sheathed }), secondsToTicks(tuning.rage.drainAfterSeconds) + 30, IDLE_INTENT, IDLE_INTENT, [])).rage!.points;
+    expect(later(true)).toBe(30);
+    expect(later(false)).toBeLessThan(30);
+  });
+
+  it('leaves a Primed Blade on while Sheathed, where a press then goes to the bare hands', () => {
+    const on = set(start(bare, 'Arming Sword', 100), { sheathed: true, special: { name: 'Primed Blade' } });
+    const m = run(bare, on, 5, G, IDLE_INTENT, []);
+    expect(me(m).special).toEqual({ name: 'Primed Blade' });
+    // While bare hands have none, the press still switches it.
+    expect(me(run(tuning, set(start(tuning, 'Arming Sword', 100), { sheathed: true, special: { name: 'Primed Blade' } }), 5, G, IDLE_INTENT, [])).special).toBeUndefined();
+  });
+
+  it('is named in the data: `unarmed` is read, checked and kept', () => {
+    const raw = { ...tuning, weapons: Object.values(tuning.weapons), motions: Object.values(tuning.motions), motionOverrides: Object.fromEntries(Object.entries(tuning.motionOverrides).map(([w, m]) => [w, Object.values(m)])) };
+    expect(parseTuningData({ ...raw, specials: { ...tuning.specials, unarmed: 'Primed Blade' } }).specials.unarmed).toBe('Primed Blade');
+    expect('unarmed' in parseTuningData(raw).specials).toBe(false);
+  });
+});
+
+/**
+ * How each kind of Special is played from the press to its end, and seen to do what it does, by Fighter 0 with `weapon` against a Longsword. A new
+ * kind needs its own here before anything compiles.
+ */
+const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: number) => void>> = {
+  whirlwind: (t, weapon, cost) => {
+    const { armTicks, spinTicks, recoveryTicks } = whirlwindTimings(t);
+    const seen: SimEvent[] = [];
+    let m = run(t, start(t, weapon, cost, 1.6), armTicks + 2, { ...G, direction: 'Right' }, IDLE_INTENT, seen);
+    expect(me(m).action).toMatchObject({ kind: 'Whirlwind', phase: 'Wind-up', armed: true });
+    m = run(t, m, 1, IDLE_INTENT, IDLE_INTENT, seen);
+    expect(me(m).action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
+    expect(me(m).rage!.points).toBe(0);
+    m = run(t, m, spinTicks + recoveryTicks + 1, IDLE_INTENT, IDLE_INTENT, seen);
+    const hits = seen.filter((e) => e.type === 'Hit' && e.attacker === 0 && e.defender === 1 && e.whirlwind && e.damage > 0);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(m.duel.fighters[1]!.hp).toBeLessThan(m.duel.fighters[1]!.maxHp ?? t.fighter.maxHp);
+    expect(seen.some((e) => e.type === 'KnockdownPhase' && e.fighter === 1)).toBe(true);
+    expect(me(m).action.kind).toBe('Idle');
+  },
+  primed: (t, weapon, cost) => {
+    const seen: SimEvent[] = [];
+    let m = run(t, run(t, start(t, weapon, cost, 1.5), 3, G, IDLE_INTENT, seen), 1, IDLE_INTENT, IDLE_INTENT, seen);
+    expect(me(m).special).toEqual({ name: t.weapons[weapon]!.special });
+    const guard: Intent = { ...IDLE_INTENT, block: true, direction: mirrorDirection('Left') };
+    m = run(t, m, 20, guard, IDLE_INTENT, seen);
+    m = run(t, m, 40, guard, { ...IDLE_INTENT, attack: true, direction: 'Left' }, seen);
+    m = run(t, m, 80, guard, IDLE_INTENT, seen);
+    expect(seen.filter((e) => e.type === 'Bind')).toMatchObject([{ fighter: 0, caught: 1 }]);
+    expect(seen.filter((e) => e.type === 'Disarmed')).toMatchObject([{ fighter: 1, by: 0, primed: true, wrenched: true }]);
+    expect(m.duel.fighters[1]!.lost).toBeDefined();
+    expect(me(m).special).toBeUndefined();
+    expect(me(m).rage!.points).toBeCloseTo(t.rage.gains.block);
+    m = run(t, m, 60, IDLE_INTENT, IDLE_INTENT, seen);
+    expect(me(m).action.kind).toBe('Idle');
+  },
+};
+
+describe('every Special with every Weapon, from the press to its end', () => {
+  const cases = Object.values(tuning.specials.specials).flatMap((special) => Object.keys(tuning.weapons).map((weapon) => ({ special, weapon })));
+  it.each(cases)('$special.name with the $weapon', ({ special, weapon }) => {
+    const { kind, name, cost } = special;
+    PLAYS[kind](withWeapon(tuning, { special: name }, weapon), weapon, cost);
+  });
+});

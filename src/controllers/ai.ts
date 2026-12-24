@@ -99,7 +99,7 @@
  *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to. At `cartwheelRate` (rolled once per throw, Skilled,
  *    Expert and any Showoff) it Cartwheels off its path as it leaves the hand instead, where there is safe, clear ground to its side.
  *  - Whirlwind (`whirlwindRate`, Skilled and Expert only; `whirlwindRead`, answering one). Using it: an Idle,
- *    grounded, drawn AI level with its focus and with a Weapon that can, begins the hold at `whirlwindRate` per Tick when two or
+ *    grounded, drawn AI level with its focus and with the Whirlwind for its Special, begins the hold at `whirlwindRate` per Tick when two or
  *    more enemies stand within its reach + WHIRL_NEAR (or its focus does, down or Staggered, or, at `whirlwindAlone`, standing), no ally within its reach +
  *    WHIRL_ALLY of any point of its drive, and the whole drive toward its focus is safe ground (`pathIsSafe`: no drop, Lava, Water or Wall). It holds
  *    until armed and lets go (a Spin), always standing: never a Crouch or a Jump in its own Whirlwind. In the Spin it steers
@@ -530,7 +530,7 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   if (there) return there;
 
   if (weaponless(self)) return fromIdleUnarmed(ctx, m);
-  if (primeMoment(ctx, self, m.focused)) return { ...base, whirlwind: true };
+  if (primeMoment(ctx, self, m.focused)) return { ...base, special: true };
 
   // A Chain it held through Recovery: the next Attack starts now.
   const chained = ctx.memory.attackPlan;

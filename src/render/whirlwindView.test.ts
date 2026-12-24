@@ -16,7 +16,7 @@ const fresh = (): SimState => createInitialState(tuning, 1, undefined, ['Arming 
 const DEG = Math.PI / 180;
 
 /** Hold the Whirlwind `n` Ticks toward `direction`. */
-const held = (direction: 'Left' | 'Right', n: number): SimState => ticks(fresh(), n, { whirlwind: true, direction });
+const held = (direction: 'Left' | 'Right', n: number): SimState => ticks(fresh(), n, { special: true, direction });
 /** The Tick the Spin begins (Spin ticks 0). */
 const spinStart = (direction: 'Left' | 'Right'): SimState => tick(held(direction, t.armTicks + 1), { direction });
 

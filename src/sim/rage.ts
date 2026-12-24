@@ -1,32 +1,26 @@
 /**
- * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on its Weapon's Special (the Whirlwind, the Primed Blade). A Fighter with
+ * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on the Special it has (`specialOf`: the Whirlwind, the Primed Blade). A Fighter with
  * `FighterState.rage` is metered: its Special starts only with the Special's cost in hand, and the cost is spent on the Tick the Spin begins,
  * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms. One without `rage` (every AI's) uses its Special freely.
  *
  * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing. With no gain for
- * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With a
- * Weapon that has no Special it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
+ * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With no
+ * Special it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
  */
 import type { TuningData } from '../tuning';
-import { weaponByName } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import { inDuel } from './duel';
 import { killerOf, type Emit, type SimEvent } from './events';
 import type { Intent } from './intent';
+import { specialOf } from './special';
 import type { FighterState, RageState } from './state';
 
 /** An empty meter. */
 export const NO_RAGE: RageState = { points: 0, idle: 0 };
 
-/** What `f`'s Weapon's Special costs, or null when the Weapon has none. */
-export function specialCost(f: Pick<FighterState, 'weapon'>, tuning: Pick<TuningData, 'weapons' | 'rage'>): number | null {
-  const { special } = weaponByName(tuning, f.weapon);
-  return special ? tuning.rage.costs[special] : null;
-}
-
-/** Whether `f` may start its Weapon's Special: it is not metered, or holds the Special's cost. (Whether the Weapon has one is the Special's own rule.) */
-export function hasRageFor(f: Pick<FighterState, 'weapon' | 'rage'>, tuning: Pick<TuningData, 'weapons' | 'rage'>): boolean {
-  return f.rage === undefined || f.rage.points >= (specialCost(f, tuning) ?? 0);
+/** Whether `f` may start its Special (`specialOf`): it is not metered, or holds the Special's cost. (Whether it has one is the Special's own rule.) */
+export function hasRageFor(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage'>, tuning: Pick<TuningData, 'weapons' | 'specials'>): boolean {
+  return f.rage === undefined || f.rage.points >= (specialOf(f, tuning)?.cost ?? 0);
 }
 
 /** `f` without a meter (an AI has taken it over): its Special is free from now on. */
@@ -107,12 +101,13 @@ export function stepRage(before: readonly FighterState[], after: readonly Fighte
   return after.map((f, i) => {
     const { rage } = f;
     if (!rage || !inDuel(f)) return f;
-    const cost = specialCost(f, tuning);
-    const held = intents[i]?.whirlwind === true;
+    const cost = specialOf(f, tuning)?.cost ?? null;
+    const held = intents[i]?.special === true;
     if (held && !rage.held && cost !== null && rage.points < cost) emit({ type: 'RageDenied', fighter: i });
     let { points, idle } = rage;
     if (cost !== null) {
-      if (seen.some((e) => (e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed))) points = Math.max(0, points - cost);
+      // What was used is the Special it had: it may have lost its Weapon by the same Tick.
+      if (seen.some((e) => (e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed))) points = Math.max(0, points - (specialOf(before[i]!, tuning)?.cost ?? cost));
       const gain = earned(i, before, after, seen, tuning);
       if (gain > 0) {
         const charges = Math.floor(points / cost);

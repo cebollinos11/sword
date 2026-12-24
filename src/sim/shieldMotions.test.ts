@@ -10,6 +10,7 @@ import { motionTime } from './motion';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from './vec';
 
 const tuning = loadTuningData();
+const PRIMED = { name: 'Primed Blade' };
 const WEAPON = 'Sword and Shield';
 const shield = tuning.weapons[WEAPON]!.shield!;
 
@@ -99,7 +100,7 @@ describe('the Sword and Shield\'s Motions keep the shield clear', () => {
 
   it('also as it is caught in a real Bind, its sword hand solved each Tick', () => {
     let s = createInitialState(tuning, 1, duelPlacements(1.4), ['Arming Sword', WEAPON]);
-    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : f)) };
+    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, special: PRIMED } : f)) };
     let ticks = 0;
     for (let t = 0; t < 130; t++) {
       s = step(s, [{ ...IDLE_INTENT, block: true, direction: 'Right' }, { ...IDLE_INTENT, attack: t < 40, direction: 'Left' }], tuning);

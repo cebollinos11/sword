@@ -26,7 +26,7 @@ function kickingMatchState(): MatchState {
 function whirlingMatchState(): MatchState {
   let m = createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 });
   const held = Math.ceil(tuning.whirlwind.armSeconds * 60) + 4;
-  for (let t = 0; t < held; t++) m = stepMatch(m, [{ ...IDLE_INTENT, whirlwind: true }, IDLE_INTENT], tuning);
+  for (let t = 0; t < held; t++) m = stepMatch(m, [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], tuning);
   return JSON.parse(JSON.stringify(m)) as MatchState;
 }
 
@@ -108,9 +108,9 @@ describe('Peer message validation', () => {
     expect(parseNetMessage(resync(state))).toEqual(resync(state));
   });
 
-  it('refuses an Intent whose whirlwind is not a boolean, and accepts one that Whirlwinds', () => {
-    expect(parseNetMessage(intents([{ ...IDLE_INTENT, whirlwind: 1 }]))).toBeNull();
-    expect(parseNetMessage(intents([{ ...IDLE_INTENT, whirlwind: true }]))).toEqual(intents([{ ...IDLE_INTENT, whirlwind: true }]));
+  it('refuses an Intent whose special is not a boolean, and accepts one that holds the Special button', () => {
+    expect(parseNetMessage(intents([{ ...IDLE_INTENT, special: 1 }]))).toBeNull();
+    expect(parseNetMessage(intents([{ ...IDLE_INTENT, special: true }]))).toEqual(intents([{ ...IDLE_INTENT, special: true }]));
   });
 
   it('carries a Whirlwind Action held until armed through a resync', () => {
@@ -122,7 +122,7 @@ describe('Peer message validation', () => {
   });
 
   it("carries a Player's Rage through a resync, and refuses it malformed or on a Fighter that is not metered", () => {
-    const m = stepMatch(createMatch(tuning, { bestOf: 3, seed: 3, metered: [0] }), [{ ...IDLE_INTENT, whirlwind: true }, IDLE_INTENT], tuning);
+    const m = stepMatch(createMatch(tuning, { bestOf: 3, seed: 3, metered: [0] }), [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], tuning);
     const state = () => JSON.parse(JSON.stringify(m)) as { config: { metered?: number[] }; duel: { fighters: { rage?: unknown }[] } };
     expect(state().duel.fighters[0]!.rage).toEqual({ points: 0, idle: 1, held: true });
     expect(parseNetMessage(resync(state()))).toEqual(resync(state()));
@@ -139,7 +139,7 @@ describe('Peer message validation', () => {
   it('carries a Whirlwind Spin with its heading through a resync, and refuses a Spin or Recovery without one', () => {
     let m = createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 });
     const held = Math.ceil(tuning.whirlwind.armSeconds * 60) + 2;
-    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, whirlwind: t < held }, IDLE_INTENT], tuning);
+    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, special: t < held }, IDLE_INTENT], tuning);
     const state = JSON.parse(JSON.stringify(m)) as MatchState;
     const action = state.duel.fighters[0]!.action;
     expect(action.kind === 'Whirlwind' && action.phase).toBe('Spin');
@@ -156,7 +156,7 @@ describe('Peer message validation', () => {
   it('carries a Whirlwind\'s hit set through a resync, and refuses a malformed one', () => {
     let m = createMatch(tuning, { bestOf: 3, distance: 1.3, seed: 3 });
     const held = Math.ceil(tuning.whirlwind.armSeconds * 60) + 2;
-    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, whirlwind: t < held }, IDLE_INTENT], tuning);
+    for (let t = 0; t < held + 10; t++) m = stepMatch(m, [{ ...IDLE_INTENT, special: t < held }, IDLE_INTENT], tuning);
     const state = JSON.parse(JSON.stringify(m)) as MatchState;
     expect(state.duel.fighters[0]!.action.kind === 'Whirlwind' && state.duel.fighters[0]!.action.phase).toBe('Spin');
     // The Simulation's own hit set is checked in whirlwindContact.test.ts; here only that the wire carries one (and only a sound one).
@@ -408,9 +408,11 @@ describe('Peer message validation: a Disarmed Fighter', () => {
     expect(send({ ...f, sheathed: true, lost: { ...lost, wrenched: false } })).toBeNull();
   });
 
-  it('carries a Primed Blade and a held Special button through a resync, and refuses anything but true', () => {
-    expect(send({ ...f, primed: true, specialHeld: true })).toMatchObject({ state: { duel: { fighters: [{ primed: true, specialHeld: true }, {}] } } });
-    for (const key of ['primed', 'specialHeld']) for (const bad of [false, null, 1]) expect(send({ ...f, [key]: bad }), `${key} ${bad}`).toBeNull();
+  it('carries a Primed Blade and a held Special button through a resync, and refuses either malformed', () => {
+    const special = { name: 'Primed Blade' };
+    expect(send({ ...f, special, specialHeld: true })).toMatchObject({ state: { duel: { fighters: [{ special, specialHeld: true }, {}] } } });
+    for (const bad of [false, null, 1]) expect(send({ ...f, specialHeld: bad }), `specialHeld ${bad}`).toBeNull();
+    for (const bad of [true, null, 'Primed Blade', {}, { name: 1 }, { name: '' }, { ...special, on: true }]) expect(send({ ...f, special: bad }), JSON.stringify(bad)).toBeNull();
   });
 
   it('carries which of the chamberers pressed early, and refuses one that is no chamberer', () => {
@@ -844,8 +846,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 72', () => {
-    expect(PROTOCOL_VERSION).toBe(72);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 73', () => {
+    expect(PROTOCOL_VERSION).toBe(73);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

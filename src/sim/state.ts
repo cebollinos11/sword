@@ -148,7 +148,7 @@ export type WhirlwindPhase = (typeof WHIRLWIND_PHASES)[number];
 export type WhirlwindDirection = 'Left' | 'Right';
 
 /**
- * A Whirlwind: the Fighter holds the Whirlwind button to coil (the Wind-up, armed after `whirlwind.armSeconds`), letting go armed Spins it
+ * A Whirlwind: the Fighter holds the Special button to coil (the Wind-up, armed after `whirlwind.armSeconds`), letting go armed Spins it
  * for `whirlwind.turns` turns and then Recovers; letting go earlier cancels. Committed: it ignores attack, block, kick, throw, sheathe and
  * Direction changes; the Wind-up walks slowly, the Spin cannot walk, and all three can turn.
  */
@@ -334,7 +334,7 @@ export interface PoiseSpent {
 }
 
 /**
- * A Fighter's Weapon struck from its hand (`src/sim/disarm.ts`, ADR 0037), both Twin Swords or a sword's shield with it: flying from where it
+ * A Fighter's Weapon struck from its hand (`src/sim/disarm.ts`, ADR 0038), both Twin Swords or a sword's shield with it: flying from where it
  * left the hand to where it lies, then lying there. Where it is on a Tick is `lostWeaponAt`'s to say.
  */
 export interface LostWeapon {
@@ -348,7 +348,7 @@ export interface LostWeapon {
   readonly wrenched?: true;
 }
 
-/** A Player's Rage (`src/sim/rage.ts`): what it has earned toward its Weapon's Special. */
+/** A Player's Rage (`src/sim/rage.ts`): what it has earned toward its Special (`specialOf`). */
 export interface RageState {
   /** From 0 to `rage.max`. */
   readonly points: number;
@@ -356,6 +356,12 @@ export interface RageState {
   readonly idle: number;
   /** Present while its Player holds the Special button, so one press is denied once. */
   readonly held?: true;
+}
+
+/** A Special a Fighter has switched on. */
+export interface SpecialState {
+  /** Its name in the Tuning Data (`specials`). */
+  readonly name: string;
 }
 
 export interface FighterState {
@@ -446,11 +452,11 @@ export interface FighterState {
    */
   readonly lost?: LostWeapon;
   /**
-   * Present while its Primed Blade is on (`src/sim/primed.ts`): the next enemy blade it Blocks is struck from its wielder's hand. Absent
-   * otherwise, so every other state hashes as it always did.
+   * Present while it has a Special switched on (`src/sim/special.ts`): a Primed Blade (`src/sim/primed.ts`), waiting for the next enemy blade it
+   * Blocks. Absent otherwise, so every other state hashes as it always did.
    */
-  readonly primed?: true;
-  /** Present while a wielder of the Primed Blade holds the Special button, so one press switches it once. */
+  readonly special?: SpecialState;
+  /** Present while a Fighter whose Special is a switch holds the Special button, so one press switches it once. */
   readonly specialHeld?: true;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
   readonly gait: GaitState;

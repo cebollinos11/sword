@@ -7,11 +7,11 @@ without code.
 > `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
 > One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean, and `npm run test:slow` too, as every Stage touches the Simulation.
 
-Status: planned, nothing built.
+Status: Stage 1 built.
 
 ## Progress
 
-- [ ] Stage 1: the generic base, with today's two Specials moved onto it
+- [x] Stage 1: the generic base, with today's two Specials moved onto it
 - [ ] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
 - [ ] Stage 3: casts (Earthshaker, Fan of Knives)
 - [ ] Stage 4: holds (Suplex, Hook and Fling)
@@ -157,6 +157,22 @@ meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in la
 every-Special-with-every-Weapon test, and in the Editor's sandbox a choice of Special for any Weapon. *Done when nothing plays differently, and the sandbox can
 give a Halberd the Primed Blade.*
 
+Result:
+
+- `src/tuning/specials.ts` is the table: `SpecialTuning` is a union on `kind` (`whirlwind`, `primed`). A new kind is a member, an entry in `KINDS` (its parser) and in
+  `SPECIAL_MOTIONS` (what its wielder must have; `checkSpecials` refuses a Weapon without, or a name nobody defines). The compiler asks for the first two and for a
+  play-through in `src/sim/special.test.ts`. The Whirlwind's and the Bind's own numbers stay in `data/whirlwind.json` and `data/disarm.json`.
+- `src/sim/special.ts`: `specialOf(f, tuning)` returns the Special itself (`name`, `kind`, `cost`) or null. No Weapon in hand is `f.sheathed`, which a Weaponless and a
+  Disarmed Fighter always is. **While `unarmed` is absent, bare hands go by the Weapon's Special**, as before: its cost, its bar. `unarmed` in the data turns that off by itself
+  (Stage 4), and gives the Flail's wielder a meter while Sheathed.
+- `weaponSpecial(f, tuning)` is the Weapon's, in hand or not: what keeps a Primed Blade on while Sheathed. `specialOn(f, kind, tuning)` asks what is switched on. An
+  effect that Sheathing keeps running (Stage 2) asks these, never `specialOf`.
+- State `FighterState.special: { name }`; its wire check (`specialState`, `src/net/messages.ts`) refuses other keys, so an end Tick needs adding there. `stepPrimed` touches only Specials
+  of its own kind; `resolveBinds` switches off (`withoutSpecial`) only what tore.
+- What was used is paid by the Special the Fighter had as the Tick began (`stepRage`), as it may have been Disarmed by its end.
+- The Flail is on no list: it plays both Specials well. It just names none.
+- Replays are version 3 (`whirlwind` in older ones is read as `special`), the protocol 73. The AI golden test passed as recorded.
+
 **2. Timed effects.** The `wound` helper alone in its own commit, then the four effects with looks and sounds. *Twin Swords, Sword and Shield, Flail and Dagger
 change over.*
 
@@ -182,5 +198,4 @@ know how to answer a Player's. Styles that lean on the Whirlwind (Showoff) are d
 
 ## Watch for
 
-- `docs/adr/` has two 0037s (Doors, and the Lost Weapon): renumber the Lost Weapon's to 0038, with every reference to it.
 - The open Rear Stab pull request (388) also changes how an Attack starts: whichever lands second must re-check the other.

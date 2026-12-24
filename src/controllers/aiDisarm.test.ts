@@ -278,7 +278,7 @@ describe('the Primed Blade (docs/plans/primed-blade.md)', () => {
       // Held in place, so nothing but the rate decides.
       s = { ...s, fighters: s.fighters.map((f, i) => ({ ...f, position: still[i]!.position, hp: f.maxHp })) };
       s = step(s, [ai.intent(s, 0), IDLE_INTENT], tuning);
-      if (s.fighters[0]!.primed) return t;
+      if (s.fighters[0]!.special) return t;
     }
     return -1;
   };

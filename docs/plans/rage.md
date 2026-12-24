@@ -6,7 +6,7 @@ the **Special** of the Weapon it wields. The Arming Sword's is the Primed Blade 
 ## Rules
 
 - **Who:** human Players only, in every Format (traitors too). An AI's Special is free, as is that of an AI that takes over from a Player who left.
-- **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`). The Flail has none yet: G does nothing, the meter is hidden, and
+- **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). The Flail has none yet: G does nothing, the meter is hidden, and
   Rage neither fills nor drains while it is wielded.
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing.
@@ -28,7 +28,7 @@ Whirlwind's own Hits and kills give nothing.
 ## Simulation
 
 - `MatchConfig.metered` lists the Players' Fighters (`lineupMatch`). They, and only they, carry `FighterState.rage` (`{ points, idle, held? }`); a Special
-  asks only whether the Fighter has it (`hasRageFor`), so the Simulation never asks who is human. `takeOverFighter` removes it.
+  asks only whether the Fighter has it (`hasRageFor`, by the Special it has: `specialOf`), so the Simulation never asks who is human. `takeOverFighter` removes it.
 - `stepRage` (`src/sim/rage.ts`) runs last in `step`, from the Tick's events. It emits `RageDenied` once per press and `RageReady` when a gain earns a charge.
 
 ## Feedback
@@ -42,8 +42,13 @@ Whirlwind's own Hits and kills give nothing.
 
 ## Adding a Special
 
-Add its name to `SPECIALS` (`src/tuning/weapon.ts`), its label to `SPECIAL_LABELS` (`src/play/rageBar.ts`), its cost to `data/rage.json`, name it in the Weapons that have it, start it from the Intent's
-`whirlwind` (the Special button) when the Weapon's `special` says so, and have `stepRage` spend it on the Tick it takes effect.
+Give it an entry in `data/specials.json` (its `kind`, `cost` and numbers) and name it in the Weapons that have it. That is all for a kind there already is.
+
+A new kind of Special (docs/plans/specials.md) is a member of `SpecialTuning` (`src/tuning/specials.ts`), with its parser and the Motions its wielder plays. Start it from the
+Intent's `special` (the Special button) when `specialOf(f, tuning)` is of that kind, have `stepRage` spend it on the Tick it takes effect, and play it in
+`src/sim/special.test.ts` (which does not compile without). One that stays on for a while says so in `FighterState.special`.
+
+The Editor's sandbox can give any Weapon any Special: "Tuning Data", Weapons, "Special (G)".
 
 ## Not yet
 

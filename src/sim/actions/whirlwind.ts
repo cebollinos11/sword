@@ -1,11 +1,12 @@
 /**
- * The Whirlwind Action (Stage 1: the hold). The Fighter holds the Whirlwind button to coil (Wind-up), which arms after
+ * The Whirlwind Action (Stage 1: the hold). The Fighter holds the Special button to coil (Wind-up), which arms after
  * `whirlwind.armSeconds`; letting go armed Spins it (its pose is the Spin Motion, high or low by the Fighter's crouch; the body turns a full turn per turn while a separate heading is steered, and it drives along that heading; its blade hits: see `findContacts`), letting go earlier cancels. After
  * the Spin comes a Recovery. It is committed: attack, block, kick, throw, sheathe, Feint and Direction changes do nothing.
  */
 import { wrapAngle } from '../../math';
 import { hasRageFor } from '../rage';
-import { canWhirlwind, mirrorName, weaponByName, weaponMotion, type TuningData } from '../../tuning';
+import { specialOf } from '../special';
+import { mirrorName, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks, TICK_SECONDS } from '../constants';
 import type { Direction } from '../intent';
 import type { Action, WhirlwindAction, WhirlwindDirection, WhirlwindPhase } from '../state';
@@ -133,12 +134,12 @@ function playHold(a: WhirlwindAction, tick: number, tuning: TuningData, weapon: 
 }
 
 /**
- * The Whirlwind button held starts a Whirlwind: not while Sheathed (it does not Draw), and only with a Weapon that can (`canWhirlwind`),
+ * The Special button held starts a Whirlwind for a Fighter whose Special it is (`specialOf`): not while Sheathed (it does not Draw),
  * and for a Player's Fighter with the Rage it costs (`hasRageFor`; spent as it Spins, `stepRage`).
  * Crouching is fine. (`startAction` already refuses anything in the air unless the Fighter jumped there.)
  */
 export const startWhirlwind: ActionStarter = (f, intent, ctx) => {
-  if (intent.whirlwind !== true || f.sheathed || !canWhirlwind(ctx.tuning, f.weapon) || !hasRageFor(f, ctx.tuning)) return null;
+  if (intent.special !== true || f.sheathed || specialOf(f, ctx.tuning)?.kind !== 'whirlwind' || !hasRageFor(f, ctx.tuning)) return null;
   ctx.emit({ type: 'WhirlwindPhase', fighter: ctx.fighter, phase: 'Wind-up' });
   const action: WhirlwindAction = { kind: 'Whirlwind', phase: 'Wind-up', direction: whirlwindDirection(intent.direction), ticks: 0, armed: false, turn: 0 };
   return playHold(action, 0, ctx.tuning, f.weapon);
@@ -154,7 +155,7 @@ export const updateWhirlwind: ActionHandler<WhirlwindAction> = (f, intent, ctx) 
   const t = whirlwindTimings(ctx.tuning);
   switch (a.phase) {
     case 'Wind-up': {
-      if (intent.whirlwind === true) {
+      if (intent.special === true) {
         const ticks = a.ticks + 1;
         const arms = !a.armed && ticks >= t.armTicks;
         if (arms) ctx.emit({ type: 'WhirlwindArmed', fighter: ctx.fighter });
