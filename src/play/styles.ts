@@ -66,16 +66,20 @@ const CSS = `
 .hud-poise-fill { display: block; height: 100%; width: 0%; background: #a8c8ec; }
 .hud-poise.broken .hud-poise-pip { animation: hud-poise-broken 0.45s steps(3, end); }
 @keyframes hud-poise-broken { 0% { background: #ff5a4a; transform: scale(1.6); } 100% { background: #a8c8ec; transform: scale(1); } }
-/* Rage (docs/plans/rage.md): a red bar with a notch at the Special's cost, gold once it is met; it shakes when a press is denied. */
-.hud-rage { flex: 0 0 100%; display: flex; align-items: center; gap: 0.4rem; margin-top: calc(var(--px) * 3); padding-left: 5rem; box-sizing: border-box; height: 0.9rem; }
-.hud-rage-name { font-size: 0.91rem; line-height: 1; font-weight: 700; color: #e2594a; text-shadow: var(--px) var(--px) 0 #000; }
-.hud-rage-track { position: relative; width: 7rem; height: calc(var(--px) * 3); background: #0d0a14; box-shadow: 0 0 0 var(--px) #000; }
+/* Rage (docs/plans/rage.md): at the bottom centre, the Special and its key over a red bar with a notch at its cost, gold once it is met; it shakes when a press is denied. */
+.hud-rage { position: absolute; left: 50%; bottom: max(0.8rem, env(safe-area-inset-bottom)); width: min(14rem, 44vw); margin-left: calc(min(14rem, 44vw) / -2); pointer-events: none; }
+.hud-rage[hidden], .hud-cinematic .hud-rage { display: none; }
+.hud-rage-special { display: flex; align-items: center; justify-content: center; gap: 0.4rem; margin-bottom: calc(var(--px) * 3); font-size: 1.17rem; line-height: 1.2; font-weight: 700; color: #cfc8d8; text-shadow: var(--px) var(--px) 0 #000; }
+.hud-rage-special kbd { padding: 0 0.35rem; font: inherit; color: #fff; background: #0d0a14; box-shadow: 0 0 0 var(--px) currentColor; }
+.hud-rage-track { position: relative; height: 0.7rem; background: #0d0a14; box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #f3e6c8; }
 .hud-rage-fill { display: block; height: 100%; width: 0%; background: #c8362c; }
-.hud-rage-notch { position: absolute; top: calc(var(--px) * -1); bottom: calc(var(--px) * -1); width: var(--px); background: #e8ecf0; }
-.hud-rage.ready .hud-rage-name { color: #ffd56a; }
+.hud-rage-notch { position: absolute; top: 0; bottom: 0; width: var(--px); background: #fff; }
+.hud-rage.ready .hud-rage-special, .hud-rage.ready kbd { color: #ffd56a; }
 .hud-rage.ready .hud-rage-fill { background: #ffb52e; }
 .hud-rage.denied { animation: hud-rage-denied 0.3s steps(6, end); }
 @keyframes hud-rage-denied { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(calc(var(--px) * -2)); filter: brightness(2); } 40%, 80% { transform: translateX(calc(var(--px) * 2)); } }
+/* On a touch screen it stands over the menu buttons, and there is no key. */
+@media (pointer: coarse) { .hud-rage { bottom: calc(max(0.8rem, env(safe-area-inset-bottom)) + 3rem); } .hud-rage-special kbd { display: none; } }
 .hud-centre { text-align: center; text-shadow: var(--px) var(--px) 0 #000; min-width: 7rem; }
 .hud-hint { margin-top: 0.2rem; font-size: 1.1rem; color: var(--gold-2, #ffd56a); }
 .hud-hint[hidden] { display: none; }

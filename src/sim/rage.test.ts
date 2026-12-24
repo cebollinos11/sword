@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lineupMatch } from '../controllers';
-import { rageGauge } from '../play/hud';
+import { rageGauge } from '../play/rageBar';
 import { loadTuningData } from '../tuning';
 import { secondsToTicks } from './constants';
 import type { SimEvent } from './events';
@@ -97,7 +97,7 @@ describe('Rage', () => {
     expect(mine(m).action.kind).toBe('Idle');
     expect(mine(m).rage!.points).toBe(60);
     expect(rageGauge(mine(m), tuning)).toBeNull();
-    expect(rageGauge(mine(withRage(start(), 60)), tuning)).toEqual({ fill: 0.6, notch: 0.5, ready: true, denied: false });
+    expect(rageGauge(mine(withRage(start(), 60)), tuning)).toEqual({ special: 'Whirlwind', fill: 0.6, notch: 0.5, ready: true, denied: false });
     expect(rageGauge(mine(run(withRage(start(), 20), 1, G)), tuning)).toMatchObject({ ready: false, denied: true });
   });
 

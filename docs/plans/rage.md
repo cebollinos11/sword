@@ -33,12 +33,12 @@ Whirlwind's own Hits and kills give nothing.
 
 ## Feedback
 
-- HUD (`rageGauge`): a bar under the local Player's HP with a notch at the cost, red below it and gold from it on. A denied press shakes it and
+- HUD (`RageBar`, `src/play/rageBar.ts`; in Battles too): at the bottom centre, the Weapon's Special by name (and its key) over a bar with a notch at the cost, red below it and gold from it on. A denied press shakes it and
   plays a dull knock only that Player hears.
 
 ## Adding a Special
 
-Add its name to `SPECIALS` (`src/tuning/weapon.ts`), its cost to `data/rage.json`, name it in the Weapons that have it, start it from the Intent's
+Add its name to `SPECIALS` (`src/tuning/weapon.ts`), its label to `SPECIAL_LABELS` (`src/play/rageBar.ts`), its cost to `data/rage.json`, name it in the Weapons that have it, start it from the Intent's
 `whirlwind` (the Special button) when the Weapon's `special` says so, and have `stepRage` spend it on the Tick it takes effect.
 
 ## Not yet
