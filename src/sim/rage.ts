@@ -1,18 +1,18 @@
 /**
  * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on the Special it has (`specialOf`: the Whirlwind, the Primed Blade). A Fighter with
  * `FighterState.rage` is metered: its Special starts only with the Special's cost in hand, and the cost is spent on the Tick the Spin begins,
- * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms. One without `rage` (every AI's) uses its Special freely.
+ * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms, an effect's (`effect.ts`) as it starts. One without `rage` (every AI's) uses its Special freely.
  *
  * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing. With no gain for
  * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With no
- * Special it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
+ * Special, or an effect running (which so never pays for its own next use), it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
  */
 import type { TuningData } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import { inDuel } from './duel';
 import { killerOf, type Emit, type SimEvent } from './events';
 import type { Intent } from './intent';
-import { specialOf } from './special';
+import { effectOn, specialOf } from './special';
 import type { FighterState, RageState } from './state';
 
 /** An empty meter. */
@@ -103,6 +103,7 @@ export function stepRage(before: readonly FighterState[], after: readonly Fighte
     if (!rage || !inDuel(f)) return f;
     const cost = specialOf(f, tuning)?.cost ?? null;
     const held = intents[i]?.special === true;
+    if (effectOn(f, tuning)) return { ...f, rage: { points: rage.points, idle: rage.idle, ...(held ? { held: true as const } : {}) } };
     if (held && !rage.held && cost !== null && rage.points < cost) emit({ type: 'RageDenied', fighter: i });
     let { points, idle } = rage;
     if (cost !== null) {

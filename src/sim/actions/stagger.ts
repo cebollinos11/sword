@@ -38,18 +38,25 @@ export function staggerMotionName(tuning: Pick<TuningData, 'motions' | 'motionOv
 
 /**
  * A Stagger from its first Tick. `hold` (a blocked attacker's upper body, as it was when blocked) is frozen
- * for the whole Stagger, while the Motion still moves the rest. `from` (a blade Hit only) picks the hit reaction.
+ * for the whole Stagger, while the Motion still moves the rest. `from` (a blade Hit only) picks the hit reaction, and `pace` (one from a
+ * quickened Attack only) ends it sooner.
  */
-export function stagger(tuning: TuningData, weapon: string, cause: StaggerCause, hold?: UpperBody, from?: Direction): ActionUpdate {
-  const action: StaggerAction = { kind: 'Stagger', cause, ...(from && { from }) };
+export function stagger(tuning: TuningData, weapon: string, cause: StaggerCause, hold?: UpperBody, from?: Direction, pace?: number): ActionUpdate {
+  const action: StaggerAction = { kind: 'Stagger', cause, ...(from && { from }), ...(pace !== undefined && { pace }) };
   return { action, motion: { name: staggerMotionName(tuning, weapon, cause, from), tick: 0, ...(hold && { hold }) } };
+}
+
+/** How many Ticks a Stagger lasts for a Fighter with `weapon`: its Motion's length, less the quicker the blow was (`pace`). */
+export function staggerTicks(tuning: Pick<TuningData, 'motions' | 'motionOverrides'>, weapon: string, { cause, from, pace = 1 }: StaggerAction): number {
+  const name = staggerMotionName(tuning, weapon, cause, from);
+  const motion = weaponMotion(tuning, weapon, name);
+  if (!motion) throw new Error(`No Motion "${name}" for the Stagger Action (cause ${cause})`);
+  return secondsToTicks(motion.duration / pace);
 }
 
 export const updateStagger: ActionHandler<StaggerAction> = (f, _intent, ctx) => {
   const name = staggerMotionName(ctx.tuning, f.weapon, f.action.cause, f.action.from);
-  const motion = weaponMotion(ctx.tuning, f.weapon, name);
-  if (!motion) throw new Error(`No Motion "${name}" for the Stagger Action (cause ${f.action.cause})`);
-  const end = secondsToTicks(motion.duration);
+  const end = staggerTicks(ctx.tuning, f.weapon, f.action);
   if (f.motion.tick + 1 >= end) return { action: IDLE_ACTION, motion: IDLE_MOTION };
   return { action: f.action, motion: { name, tick: f.motion.tick + 1, ...(f.motion.hold && { hold: f.motion.hold }) } };
 };

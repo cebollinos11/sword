@@ -42,7 +42,7 @@
     "blockWalkFactor": 0.6,
     "heavyBlockSlide": 1.5
   },
-  "special": "Whirlwind",
+  "special": "Aegis",
   "look": "sword",
   "walkCarry": {
     "bob": 1,

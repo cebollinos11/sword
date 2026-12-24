@@ -105,11 +105,14 @@ describe('Rage', () => {
     expect(mine(run(withRage(start(), COST, idle), secondsToTicks(3), IDLE_INTENT)).rage!.points).toBe(COST);
   });
 
-  it('stands still, hidden, with the Flail, which has no Special', () => {
-    const m = run(withRage(start('Flail'), 60), 3, G);
+  it('stands still, hidden, with a Weapon that has no Special', () => {
+    const { special: _special, ...plain } = tuning.weapons.Flail!;
+    const none = { ...tuning, weapons: { ...tuning.weapons, Flail: plain } };
+    let m = withRage(start('Flail'), 60);
+    for (let t = 0; t < 3; t++) m = stepMatch(m, [G, IDLE_INTENT], none);
     expect(mine(m).action.kind).toBe('Idle');
     expect(mine(m).rage!.points).toBe(60);
-    expect(rageGauge(mine(m), tuning)).toBeNull();
+    expect(rageGauge(mine(m), none)).toBeNull();
     expect(rageGauge(mine(withRage(start(), 60)), tuning)).toEqual({ special: 'Whirlwind', fill: 0.6, notch: 0.5, ready: true, charges: 1, held: false, denied: false });
     expect(rageGauge(mine(run(withRage(start(), 20), 1, G)), tuning)).toMatchObject({ ready: false, denied: true });
   });

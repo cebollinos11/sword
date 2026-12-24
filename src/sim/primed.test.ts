@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
 import { loadTuningData } from '../tuning';
 import { attack, createMatch, disarmFighter, arenaOf, hashValue, IDLE_INTENT, mirrorDirection, runDuel, stepMatch, wait, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
-import { bindBlocked, stepPrimed } from './primed';
+import { stepSwitches } from './effect';
+import { bindBlocked } from './primed';
 
 const tuning = loadTuningData();
 const PRIMED = { name: 'Primed Blade' };
@@ -109,10 +110,10 @@ describe('Primed Blade', () => {
     const none = [IDLE_INTENT, IDLE_INTENT];
     const seen: SimEvent[] = [];
     const lost = [disarmFighter(fighters, 0, 1, 50, arenaOf(tuning, arena), tuning, () => undefined), fighters[1]!];
-    expect(stepPrimed(lost, none, tuning, (e) => seen.push(e))[0]!.special).toBeUndefined();
+    expect(stepSwitches(lost, none, 0, tuning, (e) => seen.push(e))[0]!.special).toBeUndefined();
     expect(seen).toEqual([{ type: 'Primed', fighter: 0, on: false }]);
-    expect(stepPrimed([{ ...fighters[0]!, weapon: 'Longsword' }, fighters[1]!], none, tuning, () => undefined)[0]!.special).toBeUndefined();
-    expect(stepPrimed([{ ...fighters[0]!, sheathed: true }, fighters[1]!], none, tuning, () => undefined)[0]!.special).toEqual(PRIMED);
+    expect(stepSwitches([{ ...fighters[0]!, weapon: 'Longsword' }, fighters[1]!], none, 0, tuning, () => undefined)[0]!.special).toBeUndefined();
+    expect(stepSwitches([{ ...fighters[0]!, sheathed: true }, fighters[1]!], none, 0, tuning, () => undefined)[0]!.special).toEqual(PRIMED);
   });
 
   it('is free for an AI, and leaves a Fighter that never presses it as it was', () => {

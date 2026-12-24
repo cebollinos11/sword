@@ -415,6 +415,17 @@ describe('Peer message validation: a Disarmed Fighter', () => {
     for (const bad of [true, null, 'Primed Blade', {}, { name: 1 }, { name: '' }, { ...special, on: true }]) expect(send({ ...f, special: bad }), JSON.stringify(bad)).toBeNull();
   });
 
+  it('carries a running effect, with its end, its Weapon and the pace of an Attack, through a resync, and refuses any malformed', () => {
+    const special = { name: 'Flurry', until: 420, weapon: 'Twin Swords' };
+    const swing = (p: object) => ({ ...f, special, action: { kind: 'Attack', direction: 'Left', phase: 'Wind-up', landed: false, ...p } });
+    expect(send(swing({ pace: 1.8 }))).toMatchObject({ state: { duel: { fighters: [{ special, action: { pace: 1.8 } }, {}] } } });
+    expect(send({ ...f, special: { name: 'Flurry', until: 420 } })).not.toBeNull();
+    for (const bad of [{ until: 1.5 }, { until: -1 }, { until: '9' }, { until: null }, { weapon: '' }, { weapon: 3 }, { until: undefined }]) expect(send({ ...f, special: { ...special, ...bad } }), JSON.stringify(bad)).toBeNull();
+    for (const pace of [0, -1, '2', null, Infinity]) expect(send(swing({ pace })), `pace ${pace}`).toBeNull();
+    expect(send({ ...f, action: { kind: 'Stagger', cause: 'Hit', from: 'Left', pace: 1.8 } })).not.toBeNull();
+    for (const bad of [{ cause: 'Blocked' }, { pace: 0 }]) expect(send({ ...f, action: { kind: 'Stagger', cause: 'Hit', pace: 1.8, ...bad } })).toBeNull();
+  });
+
   it('carries which of the chamberers pressed early, and refuses one that is no chamberer', () => {
     const swing = (p: object) => send({ ...f, action: { kind: 'Attack', direction: 'Left', phase: 'Release', landed: false, ...p } });
     expect(swing({ chamberedBy: [1], chamberedEarly: [1] })).not.toBeNull();
@@ -846,8 +857,8 @@ describe('Peer message validation: a Gauntlet Run (docs/plans/delver.md)', () =>
     for (const g of [0, 1000, 2.5, -1, '3', null]) expect(parseNetMessage(resync(withGrade(g), ai)), String(g)).toBeNull();
   });
 
-  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 73', () => {
-    expect(PROTOCOL_VERSION).toBe(73);
+  it('accepts an Intent that wields, places, uses a Consumable, buys an Upgrade, combines or chooses a Troop, refuses malformed ones, and the protocol is 74', () => {
+    expect(PROTOCOL_VERSION).toBe(74);
     const bag = { kind: 'bag', slot: 0 };
     for (const extra of [{ wield: 1 }, { wield: 0 }, { place: { from: bag, to: { kind: 'relic', slot: 2 } } }, { place: { from: { kind: 'weapon', slot: 1 }, to: 'drop' } }, { place: { from: bag, to: 'destroy' } }, { place: { from: { kind: 'throwable', slot: 0 }, to: { kind: 'belt', slot: 1 } } }, { troop: 2 }, { troop: -1 }, { soldier: 7 }, { soldier: -1 }, { use: { kind: 'belt', slot: 1 } }, { use: bag }, { buy: 0 }, { buy: 6 }, { combine: { a: bag, b: { kind: 'relic', slot: 1 } } }, { combine: { a: bag, b: { kind: 'relic', slot: 1 }, missed: true } }, { wield: 0, place: { from: bag, to: bag }, use: { kind: 'belt', slot: 0 } }]) {
       const m = intents([{ ...IDLE_INTENT, ...extra }]);

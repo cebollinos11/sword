@@ -2,12 +2,12 @@
  * Which Special a Fighter has (docs/plans/specials.md): the one question (`specialOf`) the Special button, Rage, the Rage bar and the AI all ask, so
  * none asks for a Weapon by name. And the Special it has switched on (`FighterState.special`), by name.
  */
-import { specialByName, weaponByName, type SpecialKind, type SpecialTuning, type TuningData } from '../tuning';
+import { specialByName, weaponByName, type EffectSpecial, type SpecialKind, type SpecialTuning, type TuningData } from '../tuning';
 import type { FighterState } from './state';
 
 type SpecialsData = Pick<TuningData, 'weapons' | 'specials'>;
 
-/** The Special of `f`'s Weapon, in its hand or not; null when it has none (the Flail). */
+/** The Special of `f`'s Weapon, in its hand or not; null when it has none. */
 export function weaponSpecial(f: Pick<FighterState, 'weapon'>, tuning: SpecialsData): SpecialTuning | null {
   const { special } = weaponByName(tuning, f.weapon);
   return special === undefined ? null : specialByName(tuning, special);
@@ -26,6 +26,12 @@ export function specialOf(f: Pick<FighterState, 'weapon' | 'sheathed'>, tuning: 
 /** Whether `f` has a Special of `kind` switched on (`FighterState.special`). */
 export const specialOn = (f: Pick<FighterState, 'special'>, kind: SpecialKind, tuning: Pick<TuningData, 'specials'>): boolean =>
   f.special !== undefined && tuning.specials.specials[f.special.name]?.kind === kind;
+
+/** The effect `f` has running, whose flags the rules read (null: none). */
+export function effectOn(f: Pick<FighterState, 'special'>, tuning: Pick<TuningData, 'specials'>): EffectSpecial | null {
+  const special = f.special && tuning.specials.specials[f.special.name];
+  return special?.kind === 'effect' ? special : null;
+}
 
 /** `f` with its Special switched off. */
 export function withoutSpecial(f: FighterState): FighterState {

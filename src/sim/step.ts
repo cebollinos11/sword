@@ -14,7 +14,8 @@ import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContac
 import { secondsToTicks, TICK_SECONDS } from './constants';
 import { bindChambered, holdBinds, resolveBinds } from './bind';
 import { recoverWeapons } from './disarm';
-import { bindBlocked, stepPrimed } from './primed';
+import { bindBlocked } from './primed';
+import { endEffects, stepSwitches } from './effect';
 import { DUEL_FIGHTING, inDuel, updateDuel } from './duel';
 import type { SimEvent } from './events';
 import { IDLE_INTENT, type Intent } from './intent';
@@ -26,7 +27,7 @@ import type { Placement } from './skeleton';
 import type { Action, Airborne, Death, DeathBlow, FighterState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
 import { stepRage } from './rage';
-import { wound } from './wound';
+import { absorbs, wound } from './wound';
 
 /** A lone Fighter at the Arena centre, facing +z. */
 export const CENTRE_PLACEMENT: Placement = { position: { x: 0, z: 0 }, facing: 0 };
@@ -432,15 +433,16 @@ function shieldLowered(f: FighterState, action: Action, tick: number, tuning: Tu
  * damage (`fall.knockdownDamageFactor` times it from the real top of its arc, only while the Duel is being fought) and stays
  * down; a Jump lands unhurt, and one that walked or was pushed off a ledge lands unhurt but, beyond `fall.safeHeight`, Staggers
  * (cause `Landed`). A soft Landing ends a Fall in Idle, playing `LandSoft` (a Sheathed Fighter goes straight to its Sheathed Idle).
- * A Fighter already Staggered by something else keeps that Stagger.
+ * A Fighter already Staggered by something else keeps that Stagger. An invulnerable one (`absorbs`) lands unhurt and softly from any height.
  */
 function land(prev: FighterState, f: FighterState, index: number, fighting: boolean, tuning: TuningData, emit: (e: SimEvent) => void): FighterState {
   const { drop, damage: fallDamage, hard } = landing(prev.air!, f.y, f.action.kind === 'Knockdown', tuning);
-  const damage = fighting ? fallDamage : 0;
+  const safe = absorbs(f, tuning);
+  const damage = fighting && !safe ? fallDamage : 0;
   emit({ type: 'Land', fighter: index, height: drop, damage });
   // A Fighter lying down takes the damage but stays down: it is not Staggered upright.
-  if (f.action.kind === 'Knockdown') return wound(f, damage);
-  if (hard) return staggerFighter(wound(f, damage), index, 'Landed', tuning, emit);
+  if (f.action.kind === 'Knockdown') return wound(f, damage, tuning);
+  if (hard && !safe) return staggerFighter(wound(f, damage, tuning), index, 'Landed', tuning, emit);
   if (f.action.kind !== 'Fall') return f;
   const soft = f.sheathed ? idleAs(IDLE_MOTION, true) : { name: LAND_SOFT_MOTION, tick: 0 };
   return { ...f, action: IDLE_ACTION, motion: followMotion(tuning, f.weapon, f.motion, soft) };
@@ -699,8 +701,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   fighters.forEach((f, i) => {
     if (f.death?.tick === tick) emit({ type: 'Death', fighter: i, cause: f.death.cause });
   });
-  // Last, once every blow and Death of the Tick is known: the Players' Rage, then the Primed Blades switched, on what Rage is left.
-  if (fighting) fighters = stepPrimed(stepRage(state.fighters, fighters, intents, events, tuning, emit), intents, tuning, emit);
+  // Last, once every blow and Death of the Tick is known: the Players' Rage, then the Primed Blades switched and the effects started and ended, on what Rage is left.
+  fighters = fighting ? stepSwitches(stepRage(state.fighters, fighters, intents, events, tuning, emit), intents, tick, tuning, emit) : endEffects(fighters, tick, tuning, emit);
   // A Battle's Duel never ends by its Fighters: the Battle ends by a Rout (`stepBattle`). A Floor's does (a wipe of Team 0).
   const duel = state.crowd && state.delver === undefined ? state.duel : updateDuel(state.duel, fighters, tick, emit, state.delver !== undefined);
 

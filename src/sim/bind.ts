@@ -28,6 +28,7 @@ import { startSlide } from './slide';
 import { specialOn, withoutSpecial } from './special';
 import type { BindAction, FighterState } from './state';
 import type { Vec3 } from './vec';
+import { absorbs } from './wound';
 
 type Bound = FighterState & { readonly action: BindAction };
 
@@ -190,13 +191,13 @@ export interface Catch {
 
 /**
  * Fighters with the blade of `c` caught: locked in a Bind when its wielder is only stopped by it (`Bind` event). One that another blow already sent
- * reeling this Tick cannot be held: its Weapon is struck away there and then. The same Fighters when there is nothing to strike away, or it is
- * already in a Bind.
+ * reeling this Tick cannot be held: its Weapon is struck away there and then. The same Fighters when there is nothing to strike away, it is
+ * already in a Bind, or it is invulnerable (`absorbs`): its blow is stopped, and no more.
  */
 export function catchBlade(fighters: readonly FighterState[], c: Catch, tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
   const { attacker, defender, swung, direction, point } = c;
   const { action } = fighters[attacker]!;
-  if (action.kind === 'Bind' || !canBeDisarmed(fighters[attacker]!)) return fighters;
+  if (action.kind === 'Bind' || !canBeDisarmed(fighters[attacker]!) || absorbs(fighters[attacker]!, tuning)) return fighters;
   if (action.kind !== 'Whirlwind' && !(action.kind === 'Stagger' && (action.cause === 'Blocked' || action.cause === 'Chambered'))) {
     const struck = disarmFighter(fighters, attacker, defender, tick, arena, tuning, emit, blowOf(c, point, tuning));
     return fighters.map((f, i) => (i === attacker ? struck : f));

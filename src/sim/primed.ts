@@ -7,11 +7,10 @@
 import type { ArenaGeometry, TuningData } from '../tuning';
 import { weaponless } from './actions';
 import { catchBlade } from './bind';
-import { inDuel } from './duel';
 import type { Emit, SimEvent } from './events';
-import { mirrorDirection, type Intent } from './intent';
+import { mirrorDirection } from './intent';
 import { hasRageFor } from './rage';
-import { specialOf, specialOn, weaponSpecial, withoutSpecial } from './special';
+import { specialOn, weaponSpecial, withoutSpecial } from './special';
 import type { FighterState } from './state';
 
 /**
@@ -36,23 +35,18 @@ export function bindBlocked(before: readonly FighterState[], fighters: readonly 
 }
 
 /**
- * Every Fighter's Primed Blade after a fighting Tick, by its Intent: each press of the Special button (`specialHeld` keeps a held one from
- * repeating) turns it on, with the Rage for it (`hasRageFor`; without, `stepRage` says so), or off. It goes off with the Weapon: lost, put down
- * or changed for one without it. Sheathed it stays as it was, and can be switched still unless bare hands have a Special of their own. Event `Primed`. A press counts from the next Tick's blows, and does nothing in a Bind.
+ * Fighter `i`'s Primed Blade at the end of a fighting Tick (`stepSwitches`, `effect.ts`): a press of the Special button (`pressed`) turns it on, with the
+ * Rage for it (`hasRageFor`; without, `stepRage` says so), or off. It goes off with the Weapon: lost, put down or changed for one without it. Sheathed it
+ * stays as it was, and can be switched still unless bare hands have a Special of their own. Event `Primed`. A press counts from the next Tick's blows, and does nothing in a Bind.
  */
-export function stepPrimed(fighters: readonly FighterState[], intents: readonly Intent[], tuning: TuningData, emit: Emit): readonly FighterState[] {
-  return fighters.map((f, i) => {
-    if (!inDuel(f)) return f;
-    // Its Weapon's, in the hand or the slot, so Sheathing leaves it on; but a press goes to the Special it has now.
-    const own = weaponless(f) ? null : weaponSpecial(f, tuning);
-    const name = own?.kind === 'primed' ? own.name : null;
-    const was = specialOn(f, 'primed', tuning);
-    const pressed = name !== null && specialOf(f, tuning)?.name === name && intents[i]?.special === true;
-    if (!pressed && !f.specialHeld && (name !== null || !was)) return f;
-    const { specialHeld, ...rest } = f;
-    const toggled = pressed && !specialHeld && f.action.kind !== 'Bind' && (was || hasRageFor(f, tuning));
-    const on = name !== null && toggled !== was;
-    if (on !== was) emit({ type: 'Primed', fighter: i, on });
-    return { ...(on ? { ...rest, special: { name } } : withoutSpecial(rest)), ...(pressed ? { specialHeld: true as const } : {}) };
-  });
+export function switchPrimed(f: FighterState, i: number, pressed: boolean, tuning: TuningData, emit: Emit): FighterState {
+  // Its Weapon's, in the hand or the slot, so Sheathing leaves it on.
+  const own = weaponless(f) ? null : weaponSpecial(f, tuning);
+  const name = own?.kind === 'primed' ? own.name : null;
+  const was = specialOn(f, 'primed', tuning);
+  const toggled = pressed && f.action.kind !== 'Bind' && (was || hasRageFor(f, tuning));
+  const on = name !== null && toggled !== was;
+  if (on === was) return f;
+  emit({ type: 'Primed', fighter: i, on });
+  return on ? { ...f, special: { name } } : withoutSpecial(f);
 }

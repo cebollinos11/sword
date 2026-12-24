@@ -69,6 +69,11 @@ export interface AttackAction {
    * blade is the off sword. Absent for the sword hand, and for every other Weapon, so their state hashes as it always did.
    */
   readonly offHand?: true;
+  /**
+   * How many times as fast it plays, every phase alike (`paceTuning`): the `swingSpeed` of the effect its Fighter had running as it started. It is
+   * kept to its end, so the playhead never jumps when the effect ends. Absent at the Weapon's own pace, so other Attacks hash as they always did.
+   */
+  readonly pace?: number;
 }
 
 /** A Chain: attack held during Recovery (see AttackAction.chain). */
@@ -102,6 +107,11 @@ export interface StaggerAction {
    * Left and Right, as a Block names it), which picks its hit reaction.
    */
   readonly from?: Direction;
+  /**
+   * A blade Hit only: how many times as fast the Attack that landed played (`AttackAction.pace`). The Stagger ends that much sooner, so a Flurry's victim
+   * may answer its next swing. Absent for a Hit at the Weapon's own pace.
+   */
+  readonly pace?: number;
 }
 
 /**
@@ -358,10 +368,14 @@ export interface RageState {
   readonly held?: true;
 }
 
-/** A Special a Fighter has switched on. */
+/** A Special a Fighter has switched on, or an effect it has running. */
 export interface SpecialState {
   /** Its name in the Tuning Data (`specials`). */
   readonly name: string;
+  /** An effect's only (`src/sim/effect.ts`): the last Tick (`SimState.tick`) it runs. Hit-stop does not stretch it. */
+  readonly until?: number;
+  /** An effect's only: the Weapon it came from, which it ends with. Absent for one of the bare hands' own (`specials.unarmed`). */
+  readonly weapon?: string;
 }
 
 export interface FighterState {
@@ -453,7 +467,7 @@ export interface FighterState {
   readonly lost?: LostWeapon;
   /**
    * Present while it has a Special switched on (`src/sim/special.ts`): a Primed Blade (`src/sim/primed.ts`), waiting for the next enemy blade it
-   * Blocks. Absent otherwise, so every other state hashes as it always did.
+   * Blocks, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
    */
   readonly special?: SpecialState;
   /** Present while a Fighter whose Special is a switch holds the Special button, so one press switches it once. */

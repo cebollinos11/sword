@@ -197,7 +197,7 @@ export interface WeaponTuning {
    * Direction is an Overhead (`attackDirection`), so no press is dead; it still Blocks in all four.
    */
   readonly attacks?: readonly Direction[];
-  /** Its Special by name (data/specials.json), what the Special button does with it. Absent: it has none (the Flail). */
+  /** Its Special by name (data/specials.json), what the Special button does with it. Absent: it has none. */
   readonly special?: string;
   readonly look: WeaponLook;
   /** Metres of chain between the shaft's end and the ball (the Head), drawn by the flail look only. Render-only: the Simulation's Weapon is rigid. */

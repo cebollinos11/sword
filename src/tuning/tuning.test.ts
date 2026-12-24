@@ -202,15 +202,33 @@ describe('Tuning Data', () => {
 
   it('loads every Special and who has it, and rejects a bad one', () => {
     const t = loadTuningData();
-    expect(t.specials).toEqual({ specials: { Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50 }, 'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50 } } });
-    expect(Object.values(t.weapons).filter((w) => w.special !== 'Whirlwind').map((w) => w.name)).toEqual(['Arming Sword', 'Flail']);
-    expect(t.weapons['Arming Sword']!.special).toBe('Primed Blade');
+    expect(t.specials).toEqual({
+      specials: {
+        Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50 },
+        'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50 },
+        Flurry: { name: 'Flurry', kind: 'effect', cost: 50, seconds: 5, swingSpeed: 1.8, noRecovery: true },
+        'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, seconds: 8, lifeSteal: 0.5 },
+        Aegis: { name: 'Aegis', kind: 'effect', cost: 50, seconds: 4, invulnerable: true },
+        Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, seconds: 8, unblockable: true, fullSpinUp: true },
+      },
+    });
+    expect(Object.fromEntries(Object.values(t.weapons).map((w) => [w.name, w.special]))).toEqual({
+      'Arming Sword': 'Primed Blade',
+      Dagger: 'Life Link',
+      Flail: 'Hellfire',
+      Halberd: 'Whirlwind',
+      Longsword: 'Whirlwind',
+      Quarterstaff: 'Whirlwind',
+      'Sledge Hammer': 'Whirlwind',
+      'Sword and Shield': 'Aegis',
+      'Twin Swords': 'Flurry',
+    });
     const good = goodRaw();
     const specials = (whirl: object, more: object = {}) => ({ ...good, specials: { ...more, specials: { Whirlwind: { kind: 'whirlwind', cost: 50, ...whirl } } } });
     expect(() => parseTuningData({ ...good, specials: undefined })).toThrow(/specials/);
     expect(() => parseTuningData(specials({ cost: 101 }))).toThrow(/specials\.Whirlwind\.cost must be at most rage\.max/);
     expect(() => parseTuningData(specials({ cost: 0 }))).toThrow(/specials\.Whirlwind\.cost/);
-    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed/);
+    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, effect/);
     // A name nobody defines, and one whose Motions are missing (this set has none of the Whirlwind's), for a Weapon and for bare hands.
     const armed = (special: string) => ({ ...good, weapons: [{ ...good.weapons[0]!, special }] });
     expect(() => parseTuningData(armed('Nope'))).toThrow(/weapons\/Sword\.special must be one of Whirlwind, got "Nope"/);

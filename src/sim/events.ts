@@ -3,6 +3,12 @@ import type { Direction } from './intent';
 import type { AttackPhase, DeathCause, Hand, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
 import type { Vec3 } from './vec';
 
+/**
+ * Present (true) on a blow an invulnerable Fighter took (`absorbs`): it did nothing to it (a Kick or a Whirlwind's touch may still have pushed it), and its
+ * `damage` is 0. A teammate's harmless touch has 0 damage as well, without this.
+ */
+export type Absorbed = true;
+
 /** A Fighter's Attack entered a phase (Wind-up on press, Release = the swing sound, Recovery). */
 export interface AttackPhaseEvent {
   readonly type: 'AttackPhase';
@@ -75,6 +81,7 @@ export interface HitEvent {
   readonly travel?: Vec3;
   /** Present (true) only for a Whirlwind's blow: half damage (none to a teammate), a Knockdown, never a Heavy Blow. */
   readonly whirlwind?: true;
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -91,6 +98,7 @@ export interface KickLandedEvent {
   /** World-space contact point. */
   readonly point: Vec3;
   readonly damage: number;
+  readonly absorbed?: Absorbed;
 }
 
 /** A Punch's fist connected with an enemy: damage only, its Action untouched. */
@@ -102,6 +110,7 @@ export interface PunchLandedEvent {
   /** World-space contact point. */
   readonly point: Vec3;
   readonly damage: number;
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -117,6 +126,8 @@ export interface ChainKnockdownEvent {
   /** World-space point where the two bodies met (between them, at the height of the struck Fighter's waist). */
   readonly point: Vec3;
   readonly damage: number;
+  /** The pushed body ran into an invulnerable Fighter: that one stands, and the chain stops at it. */
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -176,6 +187,7 @@ export interface DaggerHitEvent {
   readonly damage: number;
   /** The dagger's velocity at contact (the struck body's flash shudders along it). */
   readonly travel?: Vec3;
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -347,6 +359,24 @@ export interface PrimedEvent {
   readonly on: boolean;
 }
 
+/** A Fighter's timed effect (a Special of kind `effect`, by name) began, or is over (`src/sim/effect.ts`): run out, or gone with its Weapon or its Fighter. */
+export interface EffectEvent {
+  readonly type: 'Effect';
+  readonly fighter: number;
+  readonly name: string;
+  readonly on: boolean;
+}
+
+/** A Fighter's Hit healed it by an effect's `lifeSteal`: `amount` HP drawn from Fighter `from`, where the blade met it. */
+export interface LifeStealEvent {
+  readonly type: 'LifeSteal';
+  readonly fighter: number;
+  readonly from: number;
+  readonly amount: number;
+  /** World-space contact point. */
+  readonly point: Vec3;
+}
+
 /** A Disarmed Fighter has its Weapon again: it took it up (in hand), or it came back by itself (`returned`: in its slot, to be Drawn). */
 export interface WeaponRecoveredEvent {
   readonly type: 'WeaponRecovered';
@@ -397,7 +427,7 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | BindEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
 /** The Fighter whose blow this Tick last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, or the Chain Knockdown its blow started), or -1. */
 export function killerOf(events: readonly SimEvent[], fighter: number): number {

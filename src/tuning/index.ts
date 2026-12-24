@@ -44,7 +44,7 @@ import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
 import { parseSpecials, SPECIAL_MOTIONS, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
-export { SPECIAL_MOTIONS, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
+export { SPECIAL_MOTIONS, type EffectFlags, type EffectSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';

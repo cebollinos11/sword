@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
-import { loadTuningData, parseTuningData, withWeapon, type SpecialKind, type TuningData } from '../tuning';
+import { loadTuningData, parseTuningData, withWeapon, type EffectSpecial, type SpecialKind, type TuningData, type WeaponTuning } from '../tuning';
 import { createMatch, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
 
 const tuning = loadTuningData();
 const G: Intent = { ...IDLE_INTENT, special: true };
-/** Bare hands with a Special of their own, whose cost tells it from the Weapons'. */
-const bare: TuningData = { ...tuning, specials: { unarmed: 'Fists', specials: { ...tuning.specials.specials, Fists: { name: 'Fists', kind: 'whirlwind', cost: 20 } } } };
+/** `weapon` without a Special. */
+const unspecial = ({ special: _special, ...weapon }: WeaponTuning): WeaponTuning => weapon;
+/** Bare hands with a Special of their own, whose cost tells it from the Weapons', and a Flail without one. */
+const bare: TuningData = { ...tuning, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) }, specials: { unarmed: 'Fists', specials: { ...tuning.specials.specials, Fists: { name: 'Fists', kind: 'whirlwind', cost: 20 } } } };
 
 const start = (t: TuningData, weapon: string, rage: number, distance = 9): MatchState => set(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), { rage: { points: rage, idle: 0 } });
 const set = (m: MatchState, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, ...more } : f)) } });
@@ -21,7 +23,8 @@ function run(t: TuningData, m: MatchState, ticks: number, mine: Intent, theirs: 
 
 describe('specialOf', () => {
   it("is the Weapon's, in hand or not, and null for a Weapon without one, while bare hands have none", () => {
-    const of = (weapon: string, sheathed: boolean) => specialOf({ weapon, sheathed }, tuning)?.name ?? null;
+    const none = { ...tuning, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) } };
+    const of = (weapon: string, sheathed: boolean) => specialOf({ weapon, sheathed }, none)?.name ?? null;
     expect([of('Longsword', false), of('Arming Sword', false), of('Flail', false)]).toEqual(['Whirlwind', 'Primed Blade', null]);
     expect([of('Longsword', true), of('Arming Sword', true), of('Flail', true)]).toEqual(['Whirlwind', 'Primed Blade', null]);
   });
@@ -89,6 +92,23 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
     expect(me(m).rage!.points).toBeCloseTo(t.rage.gains.block);
     m = run(t, m, 60, IDLE_INTENT, IDLE_INTENT, seen);
     expect(me(m).action.kind).toBe('Idle');
+  },
+  // (What each flag does, with which Weapon: effect.test.ts.)
+  effect: (t, weapon, cost) => {
+    const special = specialOf({ weapon, sheathed: false }, t) as EffectSpecial;
+    const seen: SimEvent[] = [];
+    let m = run(t, start(t, weapon, cost, 1.6), 3, G, IDLE_INTENT, seen);
+    expect(me(m).special).toEqual({ name: special.name, weapon, until: 1 + secondsToTicks(special.seconds) });
+    expect(me(m).rage!.points).toBe(0);
+    m = run(t, m, secondsToTicks(special.seconds) - 3, { ...IDLE_INTENT, attack: true, direction: 'Left' }, IDLE_INTENT, seen);
+    expect(me(m).special).toBeDefined();
+    expect(me(m).rage!.points).toBe(0);
+    m = run(t, m, 1, IDLE_INTENT, IDLE_INTENT, seen);
+    expect(me(m).special).toBeUndefined();
+    expect(seen.filter((e) => e.type === 'Effect')).toEqual([true, false].map((on) => ({ type: 'Effect', fighter: 0, name: special.name, on })));
+    m = run(t, m, 120, IDLE_INTENT, IDLE_INTENT, seen);
+    expect(me(m).action.kind).toBe('Idle');
+    expect('special' in me(m)).toBe(false);
   },
 };
 

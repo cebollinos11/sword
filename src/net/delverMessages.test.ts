@@ -38,7 +38,7 @@ const DOORS = [{ ticks: 0, way: 1 }, { ticks: -5, way: -1 }, { ticks: 120, way: 
 
 describe('Peer message validation: a Delver Run', () => {
   it('is protocol 70', () => {
-    expect(PROTOCOL_VERSION).toBe(73);
+    expect(PROTOCOL_VERSION).toBe(74);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
