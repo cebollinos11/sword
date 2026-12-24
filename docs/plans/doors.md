@@ -17,7 +17,7 @@
 - **Losing them**: a chasing Warband follows and opens the Door. A Door the party ran through stands open, so it breaks no line of sight; only one an enemy opened and that has shut again does.
 
 ## Where they stand (`floorDoors`)
-At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m in from the Hall, never on the Entrance's Passages. A Boss Hall's only way in goes by `percent.boss` alone (100; asked for by the user), its Door at the Boss Hall; it may slope farther on, and be 2.5 m long at that end. The chance is by the Hall it leads to (`delver.doors.percent`): Treasure and Prisoner Halls 100, Rest Halls 70, any other 25. None in the Set Piece Gallery.
+At most one a Passage: only a flat one whose end is 3 m wide and 3 m long, 0.5 m in from the Hall, never on the Entrance's Passages. A Boss Hall's only way in goes by `percent.boss` alone (100; asked for by the user), its Door at the Boss Hall; it may slope farther on, and be 2.5 m long at that end. The chance is by the Hall it leads to (`delver.doors.percent`): Treasure, Prisoner and Rest Halls 100, any other 70 (raised from 70 and 25 at the user's asking: about 4.5 Doors a Floor, not 2.6, of the 6.2 that could stand). None in the Set Piece Gallery.
 
 ## Code
 - `src/sim/delver/doors.ts`: the picks, the rules and `doorBetween`. `withDoors` in `ground.ts`; `floorStep` in `delverRun.ts` steps them after the Crowd; a `DoorMoved` event carries the sound.
