@@ -64,7 +64,7 @@ export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
 export { hasRageFor, NO_RAGE } from './rage';
 export { effectOn, specialOf, specialOn, withoutSpecial } from './special';
-export { shockGround, shockReaches } from './shock';
+export { shockGround, shockRay, shockReaches } from './shock';
 export { absorbs } from './wound';
 export { bindPoint } from './bind';
 export { CROUCHED } from './gait';

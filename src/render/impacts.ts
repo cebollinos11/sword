@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { bindPoint, type SimState, type Vec3 } from '../sim';
-import { throwableTuning, weaponByName, type TuningData } from '../tuning';
+import { projectileTuning, weaponByName, type TuningData } from '../tuning';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
 import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from './blood';
@@ -102,7 +102,7 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     }
     if (e.type === 'DaggerBounced' || e.type === 'DaggerStuck') {
       // A Fuma's steel showers sparks off stone; a dagger or a Spear just goes in.
-      if (e.kind !== undefined && e.kind in tuning.throwables && throwableTuning(tuning, e.kind).look === 'fuma') {
+      if (e.kind !== undefined && projectileTuning(tuning, e.kind).look === 'fuma') {
         bursts.push({ kind: 'Spark', point: e.point, strength: e.type === 'DaggerStuck' ? 1 : FUMA_BOUNCE_SPARK });
       }
       continue;
@@ -205,6 +205,11 @@ export function dustPuffs(tick: number, duel: Pick<SimState, 'events' | 'fighter
       // One that knocks it down throws up a full puff, dragged along with it.
       const push = kickPush(duel, e.attacker, e.defender);
       puffs.push(e.outcome === 'Knockdown' ? { kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } } : { kind: 'Shove', point, strength: 0.6 });
+    } else if (e.type === 'ShockHit') {
+      // Struck off the ground itself: a full puff from under it, thrown away from the slam.
+      const point = feet(e.defender);
+      const push = kickPush(duel, e.attacker, e.defender);
+      if (point && !e.absorbed) puffs.push({ kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } });
     } else if (e.type === 'ChainKnockdown') {
       const point = feet(e.fighter);
       if (point) puffs.push({ kind: 'Shove', point, strength: 0.6 });

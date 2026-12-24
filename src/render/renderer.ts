@@ -453,7 +453,7 @@ export class Renderer {
     this.trails.update(prev, curr, poses.map((p, i) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : swung(i))), seconds, (i) => effectTrail(curr.fighters[i], world.tuning));
     // A Fighter hidden or faded out (a Battle's slot drawn as its impostor) shows no whirl either.
     this.whirls.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 && p ? swung(i) : undefined)), world.tuning);
-    this.effects.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 ? p : undefined)), world.tuning, this.firstPerson);
+    this.effects.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 ? p : undefined)), world.tuning, this.firstPerson, arena);
     this.lastDraw = now;
     this.stage.draw();
   }

@@ -120,7 +120,7 @@ export function tickEffects(shell: Shell, match: MatchState, me: number, tuning:
   shell.renderer.impacts.onTick(curr.tick, curr.duel);
   shell.renderer.restores.onTick(curr.tick, curr.events, curr.duel.fighters);
   shell.renderer.takePickups(curr.events, curr.delver?.pickups ?? []);
-  shell.shake.onTick(curr.tick, curr.duel.events, me);
+  shell.shake.onTick(curr.tick, curr.duel.events, me, curr.duel.fighters[me]?.position);
   shell.damageNumbers.onTick(curr.tick, curr.duel, me, curr.events);
   shell.spottedMarks.onTick(curr.tick, curr.duel, tuning);
 }

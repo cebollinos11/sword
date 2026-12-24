@@ -53,6 +53,8 @@ const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   'Life Link': 'for a while what your blade takes heals you',
   Aegis: 'for a while no blow or fall can harm you; a Kick still pushes you',
   Hellfire: 'for a while no Block stops you and you swing at full Spin-up',
+  Earthshaker: 'slam the ground: every enemy standing within 4 m is knocked down, Blocking or not',
+  'Fan of Knives': 'fling five knives in a wide fan; what they hit is Slowed',
 };
 
 /** A Weapon's special move in words, shown when it is hovered: its Special (`special`), or the Quarterstaff's leg sweep (`heavyBlow.legSweep`). Empty when it has none. */

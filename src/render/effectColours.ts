@@ -10,5 +10,10 @@ export const WARD_COLOUR = 0xffc23a;
 /** Fire: `unblockable` (Hellfire). */
 export const FIRE_COLOUR = 0xff7a18;
 
+/** Earth lit from under it: a cast's `shock` (an Earthshaker). */
+export const QUAKE_COLOUR = 0xffc889;
+/** Cold steel: a cast's `shots` (a Fan of Knives). */
+export const KNIFE_COLOUR = 0xcfeaff;
+
 /** The one colour that stands for an effect with these flags. */
 export const effectColour = ({ invulnerable, unblockable, lifeSteal }: EffectFlags): number => (invulnerable ? WARD_COLOUR : unblockable ? FIRE_COLOUR : lifeSteal !== undefined ? DRAIN_COLOUR : QUICK_COLOUR);

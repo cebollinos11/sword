@@ -5,7 +5,7 @@
  * fixed sum of sines rather than random, so the same events always shake the same way.
  */
 import type * as THREE from 'three';
-import type { SimEvent } from '../sim';
+import type { SimEvent, Vec3 } from '../sim';
 
 /** Shake (0..1, before squaring) for being Hit... */
 const HIT_TAKEN = 0.6;
@@ -33,14 +33,19 @@ const BLOCK_BROKEN = 0.75;
 /** ...for having the Weapon wrenched away in a Bind, and for wrenching one. */
 const TORN_AWAY = 0.85;
 const TEARING = 0.55;
+/** ...for a cast's shock: its own slam, being felled by one, and one that shook the ground nearby (at its middle, fading to nothing over `QUAKE_NEAR` m). */
+const QUAKE_DEALT = 0.65;
+const QUAKE_TAKEN = 0.95;
+const QUAKE_FELT = 0.6;
+const QUAKE_NEAR = 14;
 /** How fast the shake dies away: per second, so a full shake lasts this many times less than a second. */
 const DECAY = 1.6;
 /** At full shake (and strength 1): the camera's sway sideways and up (m) and its roll (radians). */
 const MAX_OFFSET = 0.2;
 const MAX_ROLL = 0.05;
 
-/** How much each of this Tick's events shakes the camera of the player whose Fighter is `me`, in event order (0..1 each). */
-export function shakeFor(events: readonly SimEvent[], me: number): number[] {
+/** How much each of this Tick's events shakes the camera of the player whose Fighter is `me`, standing `at` (it feels a shock near it), in event order (0..1 each). */
+export function shakeFor(events: readonly SimEvent[], me: number, at?: { readonly x: number; readonly z: number }): number[] {
   const impulses: number[] = [];
   let whirlDealt = false;
   // Kept its feet (a Buckler Rim): the blow shakes as a Hit, not a Knockdown.
@@ -64,6 +69,12 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
     else if (e.type === 'Block' && e.attacker === me && !e.whirlwind) impulses.push(BLOCKED);
     else if (e.type === 'Chamber' && e.attacker === me) impulses.push(CHAMBERED);
     else if (e.type === 'Chamber' && e.chamberer === me) impulses.push(CHAMBERING);
+    else if (e.type === 'Shockwave') {
+      const near = at ? 1 - Math.hypot(at.x - e.from.x, at.z - e.from.z) / QUAKE_NEAR : 0;
+      // The one it fells is shaken by its `ShockHit`.
+      if (e.fighter === me) impulses.push(QUAKE_DEALT);
+      else if (near > 0 && !events.some((h) => h.type === 'ShockHit' && h.defender === me)) impulses.push(QUAKE_FELT * near);
+    } else if (e.type === 'ShockHit' && e.defender === me) impulses.push(e.absorbed ? BLOCKING : QUAKE_TAKEN);
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Knockdown') impulses.push(KNOCKED_DOWN);
     else if (e.type === 'KickLanded' && e.defender === me && e.outcome === 'Resisted') impulses.push(HIT_TAKEN);
     else if (e.type === 'PunchLanded' && e.defender === me) impulses.push(HIT_TAKEN);
@@ -76,11 +87,14 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
   return impulses;
 }
 
+/** Whether the player's system asks for reduced motion. */
+const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** A smooth wobble in -1..1: two sines at unrelated rates, so it never visibly repeats. */
 const wobble = (t: number, phase: number) => 0.6 * Math.sin(t * 47 + phase) + 0.4 * Math.sin(t * 29 + phase * 2.3);
 
 /**
- * Shakes a camera. Any loop that drives a Simulation calls `onTick(tick, events, me)` after each step,
+ * Shakes a camera. Any loop that drives a Simulation calls `onTick(tick, events, me, at)` after each step,
  * `update(seconds)` before each draw (with the time that passed, scaled by slow-motion, 0 while paused),
  * then `apply(camera, strength)` once the camera is placed. As with ImpactEffects, each Tick shakes at most
  * once (so rollback re-simulation does not repeat a shake); call `seek(tick)` when the loop jumps.
@@ -92,10 +106,10 @@ export class CameraShake {
   private clock = 0;
   private lastTick = -Infinity;
 
-  onTick(tick: number, events: readonly SimEvent[], me: number): void {
+  onTick(tick: number, events: readonly SimEvent[], me: number, at?: Pick<Vec3, 'x' | 'z'>): void {
     if (tick <= this.lastTick) return;
     this.lastTick = tick;
-    for (const impulse of shakeFor(events, me)) this.trauma = Math.min(1, this.trauma + impulse);
+    for (const impulse of shakeFor(events, me, at)) this.trauma = Math.min(1, this.trauma + impulse);
   }
 
   /** The loop jumped to `tick`: stop shaking; Ticks after it will shake. */
@@ -119,8 +133,9 @@ export class CameraShake {
     return { x: k * MAX_OFFSET * wobble(t, 0), y: k * MAX_OFFSET * wobble(t, 1.7), roll: k * MAX_ROLL * wobble(t, 4.1) };
   }
 
-  /** Sway a placed camera by the current shake. */
+  /** Sway a placed camera by the current shake: not at all for a player whose system asks for reduced motion. */
   apply(camera: THREE.Camera, strength: number): void {
+    if (reducedMotion()) return;
     const { x, y, roll } = this.offset(strength);
     if (x === 0 && y === 0 && roll === 0) return;
     camera.translateX(x);

@@ -12,7 +12,8 @@
  */
 import * as THREE from 'three';
 import { effectOn, secondsToTicks, swingingBlade, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
-import type { EffectSpecial, TuningData } from '../tuning';
+import type { ArenaGeometry, EffectSpecial, TuningData } from '../tuning';
+import { CastViews } from './castView';
 import type { DrawnPose } from './fighterView';
 import { DRAIN_COLOUR, FIRE_COLOUR, QUICK_COLOUR, WARD_COLOUR } from './effectColours';
 import { SWING_STYLE, type RibbonStyle } from './swingTrail';
@@ -52,7 +53,7 @@ export function effectTrail(f: FighterState | undefined, tuning: TuningData): Ri
 }
 
 /** A repeatable number in 0..1 for mote `k` in its `n`th life. */
-const scatter = (k: number, n: number): number => {
+export const scatter = (k: number, n: number): number => {
   const x = Math.sin(k * 127.1 + n * 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
@@ -64,7 +65,10 @@ export interface Mote {
   readonly colour: readonly [number, number, number];
   readonly size: number;
   readonly alpha: number;
+  /** How white it burns in its middle: `CORE` unless said, 0 for what gives no light (dust). */
+  readonly core?: number;
 }
+const CORE = 0.55;
 
 /** Flames on each stretch of a burning Weapon. */
 const FLAMES = 84;
@@ -161,14 +165,14 @@ const MAX_MOTES = 1200;
  * Light laid over what is behind it, hiding part of it: added alone it would be lost against a bright sky or floor. Its shaders give their colour already
  * times their strength, and how much they hide as alpha.
  */
-const LIGHT_OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as const;
+export const LIGHT_OVER = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as const;
 
 /** Every mote in the scene in one draw: camera-facing soft discs, each its own colour, size and strength. */
 class Motes {
   readonly points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly at = new THREE.BufferAttribute(new Float32Array(MAX_MOTES * 3), 3);
   private readonly tint = new THREE.BufferAttribute(new Float32Array(MAX_MOTES * 4), 4);
-  private readonly size = new THREE.BufferAttribute(new Float32Array(MAX_MOTES), 1);
+  private readonly size = new THREE.BufferAttribute(new Float32Array(MAX_MOTES * 2), 2);
   private count = 0;
 
   constructor() {
@@ -181,22 +185,25 @@ class Motes {
       uniforms: { height: { value: 720 } },
       vertexShader: /* glsl */ `
         attribute vec4 tint;
-        attribute float size;
+        attribute vec2 size; // its size (m), and its white core
         uniform float height;
         varying vec4 vTint;
+        varying float vCore;
         void main() {
           vTint = tint;
+          vCore = size.y;
           vec4 p = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * p;
-          gl_PointSize = size * height * 0.5 * projectionMatrix[1][1] / max(0.05, -p.z);
+          gl_PointSize = size.x * height * 0.5 * projectionMatrix[1][1] / max(0.05, -p.z);
         }`,
       fragmentShader: /* glsl */ `
         varying vec4 vTint;
+        varying float vCore;
         void main() {
           float d = 1.0 - 2.0 * length(gl_PointCoord - 0.5);
           if (d <= 0.0) discard;
           float a = vTint.a * d * (2.0 - d);
-          gl_FragColor = vec4((vTint.rgb + d * d * d * d * 0.55) * a, a * 0.8);
+          gl_FragColor = vec4((vTint.rgb + d * d * d * d * vCore) * a, a * 0.8);
         }`,
     });
     this.points = new THREE.Points(g, m);
@@ -209,11 +216,11 @@ class Motes {
   }
 
   add(motes: readonly Mote[]): void {
-    for (const { at, colour, size, alpha } of motes) {
+    for (const { at, colour, size, alpha, core = CORE } of motes) {
       if (this.count >= MAX_MOTES) return;
       this.at.setXYZ(this.count, at.x, at.y, at.z);
       this.tint.setXYZW(this.count, colour[0], colour[1], colour[2], Math.min(1, alpha));
-      this.size.setX(this.count++, size);
+      this.size.setXY(this.count++, size, core);
     }
   }
 
@@ -273,6 +280,8 @@ export class EffectViews {
   private readonly root = new THREE.Group();
   private readonly motes = new Motes();
   private readonly shells: Shell[] = [];
+  /** The casts, which share the motes. */
+  private readonly casts = new CastViews(this.root);
   /** The heals still on their way: the Tick they fell on, who drew how much, and where. */
   private heals: { readonly tick: number; readonly by: number; readonly amount: number; readonly point: Vec3 }[] = [];
 
@@ -285,15 +294,17 @@ export class EffectViews {
   /** The Duel state a Tick produced, once each (as `ImpactEffects.onTick`). */
   onTick(duel: Pick<SimState, 'tick' | 'events'>): void {
     this.heals = this.heals.filter((h) => h.tick > duel.tick - DRAIN_TICKS && h.tick < duel.tick);
+    this.casts.onTick(duel);
     for (const e of duel.events) if (e.type === 'LifeSteal') this.heals.push({ tick: duel.tick, by: e.fighter, amount: e.amount, point: e.point });
   }
 
   seek(): void {
     this.heals = [];
+    this.casts.seek();
   }
 
-  /** One pose per Fighter; one not drawn (undefined) shows nothing. `inside`: the Fighter seen from its own eyes, whose shell and wind would fill the view. */
-  update(prev: SimState, curr: SimState, alpha: number, poses: readonly (DrawnPose | undefined)[], tuning: TuningData, inside = -1): void {
+  /** One pose per Fighter; one not drawn (undefined) shows nothing. `inside`: the Fighter seen from its own eyes, whose shell and wind would fill the view. `arena`: the ground a shock runs over. */
+  update(prev: SimState, curr: SimState, alpha: number, poses: readonly (DrawnPose | undefined)[], tuning: TuningData, inside = -1, arena?: ArenaGeometry): void {
     const tick = prev.tick + (curr.tick - prev.tick) * alpha;
     const seconds = tick * TICK_SECONDS;
     poses.forEach((pose, i) => {
@@ -332,11 +343,13 @@ export class EffectViews {
       const age = tick - h.tick;
       if (to && age >= 0 && age < DRAIN_TICKS) this.motes.add(drained(h.point, to, h.amount, age));
     }
+    this.motes.add(this.casts.update(prev, curr, alpha, poses, tuning, arena));
     this.motes.flush();
   }
 
   dispose(): void {
     this.motes.dispose();
+    this.casts.dispose();
     for (const s of this.shells) {
       if (!s) continue;
       for (const m of [s.body, s.glow]) {

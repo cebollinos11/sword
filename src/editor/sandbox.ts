@@ -26,7 +26,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pane } from 'tweakpane';
 import {
   arenaOf,
-  attack, attackTimings,
+  attack, attackTimings, castTimings,
   createInitialState,
   createMatch,
   duelPlacements,
@@ -63,6 +63,7 @@ import { ImpactEffects } from '../render/impacts';
 import { CameraShake } from '../render/cameraShake';
 import { Stage } from '../render/stage';
 import { WhirlwindEffects } from '../render/whirlwindView';
+import { MARK_TICKS } from '../render/castView';
 import { EffectViews } from '../render/effectView';
 import { BladeSweepTrail } from './trail';
 import { createBrowserAudio } from '../audio';
@@ -330,6 +331,24 @@ function effectDuel(tuning: TuningData): SandboxRun {
   return precompute(duelSandbox(tuning), start, [scriptedController(a), scriptedController(b)], trackLength(a));
 }
 
+/**
+ * A cast (docs/plans/specials.md): yellow, its Weapon's Special a cast (the Sledge Hammer, or any Weapon given one in "Tuning Data", Weapons), presses G twice
+ * among three blues. One before it Blocks, one to its left jumps as the first cast's moment comes, and the last, to its right, stands just beyond an Earthshaker.
+ */
+function castDuel(tuning: TuningData): SandboxRun {
+  const placements: Placement[] = [{ position: { x: 0, z: 0 }, facing: 0 }, ...([[0, 2.6], [-2.4, 1.6], [2.6, 3.9]] as const).map(([x, z]) => ({ position: { x, z }, facing: Math.atan2(-x, -z) }))];
+  const [yellow, blue] = pickedWeapons();
+  const sizes = pickedSizes();
+  const initial = createInitialState(tuning, 1, placements, [yellow!, blue!, blue!, blue!], [0, 1, 1, 1], undefined, [sizes[0], sizes[1], sizes[1], sizes[1]]);
+  const own = specialOf(initial.fighters[0]!, tuning);
+  const moment = own?.kind === 'cast' ? castTimings(tuning, yellow!, own).releaseEnd : 40;
+  const a: Track = [...wait(20), ...hold(2, { special: true }), ...wait(248), ...hold(2, { special: true }), ...wait(200)];
+  const jumps: Track = [...wait(20 + moment - 14), ...hold(3, { jump: true })];
+  // Up before a slam, to no avail; against knives raised as they leave the hand, as any thrown thing is Blocked.
+  const guards: Track = [...wait(20 + moment + (own?.kind === 'cast' && own.shots ? 1 : -6)), ...block('Right', 60), ...wait(1)];
+  return precompute(duelSandbox(tuning), initial, [a, guards, jumps, wait(1)].map((t) => scriptedController(t)), trackLength(a));
+}
+
 /** The Bind an early Chamber begins: yellow swings blue's Left back at it on the first Tick of its Release. */
 function chamberBindDuel(tuning: TuningData): SandboxRun {
   const press = 20 + attackTimings(tuning, weaponPicks.blue, 'Left').windUpEnd + 1;
@@ -446,6 +465,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Whirlwind: whirlwindDuel,
   Bind: bindDuel,
   Effect: effectDuel,
+  Cast: castDuel,
   'Bind (early Chamber)': chamberBindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,
@@ -644,7 +664,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const hear = (t: number) => {
     audio.onTick(t, run.duel(t).events, run.duel(t), tuning);
     impacts.onTick(t, run.duel(t), tuning);
-    shake.onTick(t, run.duel(t).events, 0);
+    shake.onTick(t, run.duel(t).events, 0, run.duel(t).fighters[0]?.position);
     heard = t;
   };
   pane.addBinding(audio, 'muted', { label: 'mute sound' });
@@ -881,6 +901,8 @@ saved ${file} (${result})`),
     if (ui.tick !== heard) {
       audio.seek(ui.tick);
       impacts.seek(ui.tick);
+      // What an effect leaves for a while (a shock's wave and cracks) is laid again from the Ticks before, so a scrubbed Tick looks as it did played.
+      for (let t = Math.max(0, ui.tick - MARK_TICKS + 1); t <= ui.tick; t++) effects.onTick(run.duel(t));
       shake.seek(ui.tick);
       heard = ui.tick;
     }
@@ -1000,7 +1022,7 @@ saved ${file} (${result})`),
     if (scrubMax() !== scrubBuiltMax) rebuildScrub(); // a live run outgrew (or a branch shrank) the slider
     pane.refresh();
     whirls.update(from, to, alpha, poses.map((p, i) => swingingBlade(p, to.fighters[i]!)), tuning);
-    effects.update(from, to, alpha, poses, tuning);
+    effects.update(from, to, alpha, poses, tuning, -1, arenaOf(tuning, to.arena));
     daggers.update(from, to, alpha, seconds, poses, arenaOf(tuning, to.arena), tuning);
     // Bloody blades and the stumps of a body in pieces drip, as in the game.
     impacts.drip(poses, seconds);

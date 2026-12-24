@@ -305,6 +305,10 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.rageReady(cue.charges);
       case 'Effect':
         return cue.on ? this.effectStart(cue.of) : this.effectEnd();
+      case 'Cast':
+        return cue.of === 'shock' ? this.groan() : this.fanOut();
+      case 'Quake':
+        return this.quake();
       case 'Absorb':
         return this.absorb();
       case 'Drain':
@@ -340,7 +344,7 @@ export class WebAudioPlayer implements SoundPlayer {
         if (spoke && (cue.cause === 'Hit' || cue.cause === 'Fall')) return;
         return this.death(cue);
       case 'Throw':
-        return this.throwDagger(cue.look);
+        return cue.shots ? this.throwFan(cue.shots) : this.throwDagger(cue.look);
       case 'Whirr':
         return this.whirr(cue.spinUp);
       case 'Sheathe':
@@ -843,6 +847,42 @@ export class WebAudioPlayer implements SoundPlayer {
     this.tone(out, { type: 'sine', freq: 130 * p, to: 80, dur: 0.14, peak: 0.6, attack: 0.002 });
     this.ring(out, { base: 740 * p, partials: STEEL, peak: 0.2, decay: 1.1 });
     this.tone(out, { type: 'triangle', freq: 1480 * p, dur: 0.6, peak: 0.12, attack: 0.002 });
+  }
+
+  /** The ground groaning as a shock is wound up: a rumble that rises, with grit rattling over it. */
+  private groan(): void {
+    const out = this.bus(0.3, 0.9);
+    this.tone(out, { type: 'sine', freq: 34, to: 62, glide: 0.6, dur: 0.66, peak: 0.7, attack: 0.4 });
+    this.hiss(out, { filter: 'lowpass', freq: 120, to: 420, q: 1.2, dur: 0.66, peak: 0.6, attack: 0.45, flutter: 17 });
+    this.hiss(out, { filter: 'bandpass', freq: 2600, to: 4200, q: 1.5, at: 0.15, dur: 0.5, peak: 0.1, attack: 0.3, flutter: 31 });
+  }
+
+  /** The ground shaken: a boom far below everything else, the crack of the blow, and stone breaking and rolling away. */
+  private quake(): void {
+    const out = this.bus(0.6, 1.9);
+    const p = vary(0.05);
+    this.tone(out, { type: 'sine', freq: 92 * p, to: 24, dur: 1.3, peak: 1, attack: 0.003 });
+    this.tone(out, { type: 'triangle', freq: 150 * p, to: 38, dur: 0.35, peak: 0.7, attack: 0.002 });
+    this.hiss(out, { filter: 'lowpass', freq: 2400, to: 180, q: 0.8, dur: 0.28, peak: 0.95, attack: 0.001 });
+    this.hiss(out, { filter: 'lowpass', freq: 520, to: 90, q: 1, at: 0.05, dur: 1.4, peak: 0.6, attack: 0.05, flutter: 13 });
+    for (let k = 0; k < 7; k++) this.hiss(out, { filter: 'bandpass', freq: 500 + 1300 * Math.random(), q: 3, at: 0.16 + 0.11 * k + 0.06 * Math.random(), dur: 0.05, peak: 0.34 * (1 - k / 9), attack: 0.002 });
+  }
+
+  /** Knives fanned out in the hand: a run of little clicks of steel, quick and rising. */
+  private fanOut(): void {
+    const out = this.bus(0.15, 0.7);
+    for (let k = 0; k < 5; k++) this.ring(out, { base: 2300 + 260 * k, partials: STEEL.slice(0, 2), at: 0.035 * k, peak: 0.1, decay: 0.12 });
+  }
+
+  /** `n` knives leaving the hand at once: one hard slash of air, each knife singing off a hair after the last. */
+  private throwFan(n: number): void {
+    const out = this.bus(0.15, 1.5);
+    const p = vary(0.05);
+    this.hiss(out, { filter: 'bandpass', freq: 1400 * p, to: 6200 * p, q: 1.6, dur: 0.2, peak: 0.95, attack: 0.02 });
+    for (let k = 0; k < n; k++) {
+      this.hiss(out, { filter: 'bandpass', freq: (3200 + 700 * k) * p, to: 7400, q: 7, at: 0.02 + 0.018 * k, dur: 0.24, peak: 0.4, attack: 0.02 });
+      this.ring(out, { base: (2500 + 330 * k) * p, partials: STEEL.slice(0, 2), at: 0.02 + 0.018 * k, peak: 0.07, decay: 0.35 });
+    }
   }
 
   /** HP drawn from a victim: a wet pull inwards, and one heartbeat as it arrives. */

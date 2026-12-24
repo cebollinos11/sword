@@ -109,6 +109,19 @@ export interface DrainCue extends Placed {
   readonly fighter: number;
 }
 
+/** A cast began to wind up: the ground groaning under its wielder (`of` its shock), or knives fanned out in the hand (its shots). */
+export interface CastCue extends Placed {
+  readonly sound: 'Cast';
+  readonly fighter: number;
+  readonly of: 'shock' | 'shots';
+}
+
+/** A cast shook the ground: a deep boom, and stone breaking. */
+export interface QuakeCue extends Placed {
+  readonly sound: 'Quake';
+  readonly fighter: number;
+}
+
 /** A press for a Special the Fighter lacks the Rage for: a dull, dead knock. Only its own Player hears it (`onMatchTick`). */
 export interface RageDeniedCue {
   readonly sound: 'RageDenied';
@@ -238,6 +251,8 @@ export interface DeathCue extends Placed, Voiced {
 export interface ThrowCue extends Placed {
   readonly sound: 'Throw';
   readonly fighter: number;
+  /** Present for a cast's shots: how many left the hand at once. */
+  readonly shots?: number;
   /** The Throwable's look; absent for a dagger. */
   readonly look?: 'spear' | 'fuma';
 }
@@ -471,6 +486,8 @@ export type SoundCue =
   | SwingCue
   | BlockCue
   | WhirlCue
+  | CastCue
+  | QuakeCue
   | WhirlwindChargeCue
   | WhirlwindArmedCue
   | RageDeniedCue
@@ -680,8 +697,24 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
         cues.push({ sound: 'Hit', defender: e.fighter, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
         cues.push({ sound: 'Knockdown', fighter: e.fighter, at: body(e.fighter) });
         break;
+      case 'ShockHit':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: body(e.defender) });
+          break;
+        }
+        cues.push({ sound: 'Hit', defender: e.defender, zone: 'legs', strength: hitStrength(e.damage), by: 'Kick', at: body(e.defender) });
+        cues.push({ sound: 'Knockdown', fighter: e.defender, at: body(e.defender) });
+        break;
+      case 'Shockwave':
+        cues.push({ sound: 'Quake', fighter: e.fighter, at: e.from });
+        break;
+      case 'CastPhase': {
+        const special = tuning?.specials.specials[e.name];
+        if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.shock ? 'shock' : 'shots', at: body(e.fighter) });
+        break;
+      }
       case 'DaggerThrown':
-        cues.push({ sound: 'Throw', fighter: e.thrower, ...looked(e.kind), at: body(e.thrower) });
+        cues.push({ sound: 'Throw', fighter: e.thrower, ...(e.shots !== undefined && { shots: e.shots }), ...looked(e.kind), at: body(e.thrower) });
         break;
       case 'DaggerHit': {
         if (e.absorbed) {

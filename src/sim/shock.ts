@@ -22,21 +22,29 @@ const STEP = 0.25;
  * not get (see above). It does not ask how far that is.
  */
 export function shockGround(arena: ArenaGeometry, from: Vec3, x: number, z: number, tuning: Pick<TuningData, 'fall'>): number | null {
+  const n = Math.max(1, Math.ceil(Math.hypot(x - from.x, z - from.z) / STEP));
+  const heights = shockRay(arena, from, x, z, n, tuning);
+  return heights.length === n ? heights[n - 1]! : null;
+}
+
+/** The height of the ground at each of the `n` even steps of a shock's way from `from` to (x, z), nearest first, as far as it gets (`shockGround`): fewer where something stops it. */
+export function shockRay(arena: ArenaGeometry, from: Vec3, x: number, z: number, n: number, tuning: Pick<TuningData, 'fall'>): number[] {
   const { stepUp } = tuning.fall;
   const dx = x - from.x;
   const dz = z - from.z;
-  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / STEP));
+  const heights: number[] = [];
   let at = from;
   for (let k = 1; k <= n; k++) {
     const [nx, nz] = [from.x + (dx * k) / n, from.z + (dz * k) / n];
     const ground = groundBelow(arena, nx, nz, at.y + stepUp);
-    if (!ground || ground.y < at.y - stepUp) return null;
+    if (!ground || ground.y < at.y - stepUp) break;
     const next = { x: nx, y: ground.y, z: nz };
     // Walls lower than a step are walked over, by it as by a body.
-    if (wallHit({ ...at, y: at.y + stepUp }, { ...next, y: next.y + stepUp }, arena)) return null;
+    if (wallHit({ ...at, y: at.y + stepUp }, { ...next, y: next.y + stepUp }, arena)) break;
+    heights.push(next.y);
     at = next;
   }
-  return at.y;
+  return heights;
 }
 
 /** Whether `shock`, begun at `from`, fells `f` where it is: within its radius, on (or less than its `height` above) the ground it reaches there. */
