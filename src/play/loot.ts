@@ -54,6 +54,8 @@ const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   Aegis: 'for a while no blow or fall can harm you; a Kick still pushes you',
   Hellfire: 'for a while no Block stops you and you swing at full Spin-up',
   Earthshaker: 'slam the ground: every enemy standing within 4 m is knocked down, Blocking or not',
+  'Hook and Fling': 'hook an enemy, Blocking or not, and heave them over your head to crash down behind you',
+  Suplex: 'grab an enemy, Blocking or not, carry them for up to 3 seconds and throw them',
   'Fan of Knives': 'fling five knives in a wide fan; what they hit is Slowed',
 };
 

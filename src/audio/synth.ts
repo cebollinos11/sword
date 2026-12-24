@@ -308,7 +308,11 @@ export class WebAudioPlayer implements SoundPlayer {
       case 'Cast':
         return cue.of === 'shock' ? this.groan() : this.fanOut();
       case 'Quake':
-        return this.quake();
+        return cue.small ? this.slam() : this.quake();
+      case 'Grab':
+        return this.grab(cue.by);
+      case 'Heave':
+        return this.heave();
       case 'Absorb':
         return this.absorb();
       case 'Drain':
@@ -866,6 +870,33 @@ export class WebAudioPlayer implements SoundPlayer {
     this.hiss(out, { filter: 'lowpass', freq: 2400, to: 180, q: 0.8, dur: 0.28, peak: 0.95, attack: 0.001 });
     this.hiss(out, { filter: 'lowpass', freq: 520, to: 90, q: 1, at: 0.05, dur: 1.4, peak: 0.6, attack: 0.05, flutter: 13 });
     for (let k = 0; k < 7; k++) this.hiss(out, { filter: 'bandpass', freq: 500 + 1300 * Math.random(), q: 3, at: 0.16 + 0.11 * k + 0.06 * Math.random(), dur: 0.05, peak: 0.34 * (1 - k / 9), attack: 0.002 });
+  }
+
+  /** A thrown body coming down on its back: a deep thud, the breath knocked out of it, and a few stones. */
+  private slam(): void {
+    const out = this.bus(0.35, 1.5);
+    const p = vary(0.06);
+    this.tone(out, { type: 'sine', freq: 105 * p, to: 30, dur: 0.6, peak: 1, attack: 0.003 });
+    this.hiss(out, { filter: 'lowpass', freq: 1500, to: 160, q: 0.8, dur: 0.22, peak: 0.9, attack: 0.001 });
+    this.hiss(out, { filter: 'lowpass', freq: 420, to: 110, q: 1, at: 0.04, dur: 0.6, peak: 0.4, attack: 0.04, flutter: 15 });
+    for (let k = 0; k < 3; k++) this.hiss(out, { filter: 'bandpass', freq: 700 + 1200 * Math.random(), q: 3, at: 0.14 + 0.1 * k + 0.05 * Math.random(), dur: 0.05, peak: 0.24 * (1 - k / 5), attack: 0.002 });
+  }
+
+  /** A body caught: cloth and leather clapped together and dragged tight; with a Weapon, over the steel of its hook biting in. */
+  private grab(by: 'hands' | 'weapon'): void {
+    const out = this.bus(0.12, 1.3);
+    const p = vary(0.06);
+    this.tone(out, { freq: 170 * p, to: 70, dur: 0.16, peak: 0.8, attack: 0.002 });
+    this.hiss(out, { filter: 'bandpass', freq: 900 * p, to: 500, q: 0.9, dur: 0.09, peak: 0.9, attack: 0.001 });
+    this.hiss(out, { filter: 'bandpass', freq: 1500 * p, to: 700, q: 1.6, at: 0.07, dur: 0.24, peak: 0.35, attack: 0.05, flutter: 27 });
+    if (by === 'weapon') this.ring(out, { base: 1150 * p, partials: STEEL.slice(0, 3), peak: 0.2, decay: 0.35 });
+  }
+
+  /** A body heaved away: a long strain of cloth and air, rising to the moment it goes. */
+  private heave(): void {
+    const out = this.bus(0.12, 1.2);
+    this.hiss(out, { filter: 'bandpass', freq: 190 * vary(0.06), to: 900, q: 1.1, dur: 0.42, peak: 0.85, attack: 0.28 });
+    this.tone(out, { freq: 62, to: 110, glide: 0.3, dur: 0.38, peak: 0.45, attack: 0.2 });
   }
 
   /** Knives fanned out in the hand: a run of little clicks of steel, quick and rising. */

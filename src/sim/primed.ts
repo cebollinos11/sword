@@ -44,7 +44,7 @@ export function switchPrimed(f: FighterState, i: number, pressed: boolean, tunin
   const own = weaponless(f) ? null : weaponSpecial(f, tuning);
   const name = own?.kind === 'primed' ? own.name : null;
   const was = specialOn(f, 'primed', tuning);
-  const toggled = pressed && f.action.kind !== 'Bind' && (was || hasRageFor(f, tuning));
+  const toggled = pressed && f.action.kind !== 'Bind' && f.action.kind !== 'Hold' && (was || hasRageFor(f, tuning));
   const on = name !== null && toggled !== was;
   if (on === was) return f;
   emit({ type: 'Primed', fighter: i, on });

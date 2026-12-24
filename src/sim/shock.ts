@@ -8,7 +8,7 @@
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
 import { castOf, castsNow } from './actions/cast';
 import { felledByShock } from './combat';
-import { inDuel } from './duel';
+import { canBeStruck, inDuel } from './duel';
 import type { Emit } from './events';
 import { groundBelow, wallHit } from './ground';
 import type { FighterState } from './state';
@@ -70,7 +70,7 @@ export function resolveShocks(before: readonly FighterState[], met: readonly Fig
     emit({ type: 'Shockwave', fighter: i, name: caster.action.name, from });
     if (out === fighters) out = fighters.slice();
     met.forEach((f, j) => {
-      if (j === i || f.team === caster.team || !inDuel(f) || f.hp <= 0 || f.action.kind === 'Knockdown' || !shockReaches(shock, from, f, arena, tuning)) return;
+      if (j === i || f.team === caster.team || !canBeStruck(f) || f.hp <= 0 || f.action.kind === 'Knockdown' || !shockReaches(shock, from, f, arena, tuning)) return;
       felledByShock(met, out, i, j, shock, tuning, emit, delve, seed);
     });
   });

@@ -23,8 +23,8 @@
  *
  * The places were found by measuring, Tick by Tick, how far the shield's disc (`shieldFrame`) stays from the blade, the sword arm and the
  * body's Hit Zone capsules: every Motion here keeps it clear of them (src/sim/shieldMotions.test.ts).
- *   The two casts' (tools/cast-motions/gen.mjs writes the default Earthshaker first) are among them.
- * - Not overridden: Throw (a shield-bearer cannot Throw), the Back-slot Draw and Sheathe (the sword hangs at the hip) and the Sheathed
+ *   The two casts' and the holds' (tools/cast-motions/gen.mjs and tools/hold-motions/gen.mjs write their defaults first) are among them.
+ * - Not overridden: Throw (a shield-bearer cannot Throw), what a Holder does in a Suplex (its shield is on its back, as its hands are bare), the Back-slot Draw and Sheathe (the sword hangs at the hip) and the Sheathed
  *   Motions (the shield is on the back).
  *
  * It overwrites those files: change this script and re-run rather than editing them by hand (or in the Editor).
@@ -106,6 +106,10 @@ const CARRY_SHIELD = {
   Earthshaker: [[0, GUARD], [0.42, v(-0.08, 1.16, 0.32)], [0.55, v(-0.1, 1.16, 0.32)], [0.64, v(-0.24, 1.13, 0.3)], [0.7, v(-0.3, 1.16, 0.34)], [0.92, v(-0.3, 1.16, 0.34)], [1.3, GUARD]],
   // Flinging a Fan of Knives from the hand behind the shield: drawn in across the chest, then the whole shield arm swings open to the left.
   FanThrow: [[0, GUARD], [0.08, v(-0.14, 1.13, 0.28)], [0.34, v(-0.20, 1.11, 0.28)], [0.45, v(-0.31, 1.22, 0.36)], [0.56, v(-0.38, 1.24, 0.26)], [0.95, GUARD]],
+  // Hooking and flinging: out to the left of the sword arm, which works before the chest and then over the head.
+  HookReach: [[0, GUARD], [0.2, v(-0.3, 1.16, 0.32)], [0.9, v(-0.3, 1.16, 0.32)], [1.2, GUARD]],
+  HookLift: [[0, v(-0.3, 1.16, 0.32)]],
+  HookThrow: [[0, v(-0.3, 1.16, 0.32)], [0.6, v(-0.3, 1.16, 0.32)], [0.85, GUARD]],
   // Leaning back on the kick: the shield comes up and out to the left, off the raised thigh.
   Kick: [[0, GUARD], [0.25, v(-0.18, 1.18, 0.27)], [0.33, v(-0.21, 1.2, 0.27)], [0.55, v(-0.21, 1.21, 0.26)], [0.7, v(-0.18, 1.19, 0.28)], [1, GUARD]],
 };
@@ -116,6 +120,8 @@ const BLOCKS = { BlockOverhead: 'blockoverhead', BlockLeft: 'blockleft', BlockRi
 const CARRIED = {
   BindWrench: 'bindwrench', BindCaught: 'bindcaught',
   Earthshaker: 'earthshaker',
+  HookReach: 'hookreach', HookLift: 'hooklift', HookThrow: 'hookthrow', HookHeldLift: 'hookheldlift', HookHeldThrow: 'hookheldthrow',
+  SuplexHeldLift: 'suplexheldlift', SuplexHeldCarry: 'suplexheldcarry', SuplexHeldThrow: 'suplexheldthrow',
   Kick: 'kick', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
   StaggerThrust: 'staggerthrust', Fall: 'fall', Land: 'land', LandSoft: 'landsoft', Backflip: 'backflip', BackflipLand: 'backflipland',
   CartwheelLeft: 'cartwheelleft', CartwheelRight: 'cartwheelright', CartwheelLand: 'cartwheelland',

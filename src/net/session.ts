@@ -1060,8 +1060,9 @@ class Session implements RollbackSession, PeerIntentSource {
     if (!state.config.weapons.every((w) => this.tuning.weapons[w])) return;
     // Every Throwable known, and each Fighter's pick as the Lineup made it.
     if (!state.duel.fighters.every((f) => f.throwable === undefined || this.tuning.throwables[f.throwable])) return;
-    // Every cast under way one of ours, and everything in flight of a kind we know.
+    // Every cast and hold under way one of ours, and everything in flight of a kind we know.
     if (!state.duel.fighters.every((f) => f.action.kind !== 'Cast' || this.tuning.specials.specials[f.action.name]?.kind === 'cast')) return;
+    if (!state.duel.fighters.every((f) => f.action.kind !== 'Hold' || this.tuning.specials.specials[f.action.name]?.kind === 'hold')) return;
     if (!state.duel.daggers.every((d) => d.kind === undefined || Object.hasOwn(this.tuning.throwables, d.kind) || Object.hasOwn(this.tuning.projectiles, d.kind))) return;
     if (JSON.stringify(state.config.throwables ?? null) !== JSON.stringify(this.state!.config.throwables ?? null)) return;
     // (A Run's `teams` are the party only: the Lineup's Team 0 prefix, its Team 1 slots being dropped.)

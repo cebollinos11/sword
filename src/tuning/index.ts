@@ -43,9 +43,9 @@ import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
-import { parseSpecials, specialMotions, type SpecialsTuning, type SpecialTuning } from './specials';
+import { holdMotions, parseSpecials, specialMotions, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
-export { specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
+export { holdMotions, specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
@@ -1111,8 +1111,8 @@ export function specialByName(tuning: Pick<TuningData, 'specials'>, name: string
 
 /**
  * Check that every Special a Weapon names (`special`), and the one of bare hands (`specials.unarmed`), exists, and that whoever has it can play it:
- * each Motion it plays (`specialMotions`) is there for the Weapon, its own override or the default. Every cast's Motion (with its markers) and
- * projectile must exist, had by anyone or not. Throws TuningDataError naming the Weapon.
+ * each Motion it plays (`specialMotions`) is there for the Weapon, its own override or the default. Every cast's and hold's Motions (with their markers) and
+ * a cast's projectile must exist, had by anyone or not. Throws TuningDataError naming the Weapon.
  */
 export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | 'motionOverrides' | 'specials' | 'projectiles'>): void {
   const { unarmed, specials } = tuning.specials;
@@ -1123,11 +1123,20 @@ export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | '
     if (missing) throw new TuningDataError(`${at}: the ${name} plays the Motion "${missing}", which ${weapon} has not`);
   };
   for (const special of Object.values(specials)) {
-    if (special.kind !== 'cast') continue;
     const at = `specials.specials.${special.name}`;
-    const motion = tuning.motions[special.motion];
-    if (!motion) throw new TuningDataError(`${at}.motion: no Motion "${special.motion}" in data/motions/`);
-    for (const marker of ['windUpEnd', 'releaseEnd']) if (motion.markers[marker] === undefined) throw new TuningDataError(`${at}.motion: the Motion "${special.motion}" needs a ${marker} marker`);
+    const plays = (name: string, markers: readonly string[] = []) => {
+      const motion = tuning.motions[name];
+      if (!motion) throw new TuningDataError(`${at}.motion: no Motion "${name}" in data/motions/`);
+      for (const marker of markers) if (motion.markers[marker] === undefined) throw new TuningDataError(`${at}.motion: the Motion "${name}" needs a ${marker} marker`);
+    };
+    if (special.kind === 'hold') {
+      const { reach, lift, throw: thrown, heldLift, heldCarry, heldThrow } = holdMotions(special);
+      plays(reach, ['windUpEnd', 'releaseEnd']);
+      plays(thrown, ['releaseEnd']);
+      for (const name of [lift, heldLift, heldThrow, ...(heldCarry === undefined ? [] : [heldCarry])]) plays(name);
+    }
+    if (special.kind !== 'cast') continue;
+    plays(special.motion, ['windUpEnd', 'releaseEnd']);
     if (special.shots && !tuning.projectiles[special.shots.projectile]) throw new TuningDataError(`${at}.shots.projectile: no projectile "${special.shots.projectile}" in data/projectiles.json`);
   }
   for (const [weapon, { special }] of Object.entries(tuning.weapons)) {

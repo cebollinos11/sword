@@ -8,7 +8,7 @@
  * - `invulnerable`: `absorbs` (`src/sim/wound.ts`), read by every blow in `combat.ts`, a Landing and a Bind;
  * - `lifeSteal`: `resolveContacts`.
  *
- * A press does nothing while an effect runs, in a Bind, or while its Fighter is Staggered or knocked down: it is a thing done, not a way out of a
+ * A press does nothing while an effect runs, in a Bind or a hold, or while its Fighter is Staggered or knocked down: it is a thing done, not a way out of a
  * blow already taken. A Player pays its cost as it starts, and earns no Rage while it runs (`stepRage`). It is counted by the Tick, so Hit-stop does not
  * stretch it, and lasts while Sheathed. It ends at its Tick (`until`), with its Fighter, or with the Weapon it came from (lost or changed for another); a new
  * Duel or Floor starts without it.
@@ -43,7 +43,7 @@ export function endEffects(fighters: readonly FighterState[], tick: number, tuni
 /** `f` (Fighter `i`) with the effect it has starting on Tick `tick`, paid for: it runs from the next Tick. A Slow does not outlast an invulnerable one's start. */
 function startEffect(f: FighterState, i: number, tick: number, tuning: TuningData, emit: Emit): FighterState {
   const special = specialOf(f, tuning);
-  if (special?.kind !== 'effect' || f.action.kind === 'Bind' || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || !hasRageFor(f, tuning)) return f;
+  if (special?.kind !== 'effect' || f.action.kind === 'Bind' || f.action.kind === 'Hold' || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || !hasRageFor(f, tuning)) return f;
   const { name, seconds, cost, invulnerable } = special;
   if (specialOn(f, 'primed', tuning)) emit({ type: 'Primed', fighter: i, on: false });
   emit({ type: 'Effect', fighter: i, name, on: true });
@@ -67,8 +67,8 @@ export function stepSwitches(fighters: readonly FighterState[], intents: readonl
     const special = specialOf(f, tuning);
     // While bare hands have no Special of their own, the Weapon's needs the Weapon, in hand or in its slot.
     const has = special !== null && !(weaponless(f) && special === weaponSpecial(f, tuning));
-    // A cast starts from the Intent, but a held button must not start the next: it counts as held from the cast on (before, it still waits to start).
-    const once = special?.kind === 'primed' || special?.kind === 'effect' || (special?.kind === 'cast' && (f.specialHeld === true || f.action.kind === 'Cast'));
+    // A cast or a hold starts from the Intent, but a held button must not start the next: it counts as held from its start on (before, it still waits to start).
+    const once = special?.kind === 'primed' || special?.kind === 'effect' || ((special?.kind === 'cast' || special?.kind === 'hold') && (f.specialHeld === true || f.action.kind === 'Cast' || f.action.kind === 'Hold'));
     const held = has && once && intents[i]?.special === true;
     const pressed = held && !f.specialHeld && !effectOn(f, tuning);
     const switched = switchPrimed(f, i, pressed && special.kind === 'primed', tuning, emit);

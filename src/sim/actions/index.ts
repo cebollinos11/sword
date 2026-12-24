@@ -17,6 +17,7 @@ import { updateBlock } from './block';
 import { updateCast } from './cast';
 import { updateFall } from './fall';
 import { feint } from './feint';
+import { updateHold } from './hold';
 import { updateKick } from './kick';
 import { updatePunch } from './punch';
 import { IDLE_ACTION, IDLE_MOTION, isIdleMotion, LAND_SOFT_MOTION } from './idleAction';
@@ -73,6 +74,8 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   Cartwheel: updateCartwheel,
   // Committed, both sides of it: `src/sim/bind.ts` ends it.
   Bind: updateBind,
+  // Committed, both sides of it: `src/sim/hold.ts` begins and breaks the link between them.
+  Hold: updateHold,
 };
 
 /** Advance a Fighter's Action and Motion playhead by one Tick. */
@@ -90,10 +93,11 @@ export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirl
 export { castOf, castsNow, castTimings, type CastTimings } from './cast';
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, weaponless, type SheatheKind, type SheatheTimings } from './sheathe';
+export { atRelease, holdOf, holdTimings, throwsNow, type HoldTimings } from './hold';
 export { BIND_MOTIONS, bindTicks } from './bind';
 export { BACKFLIP_LAND_MOTION, BACKFLIP_MAX_CROUCH, BACKFLIP_MOTION, backflip } from './backflip';
 export { cartwheel, cartwheelPlayback, cartwheelSide, CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS } from './cartwheel';
 export { fall, FALL_ACTION, FALL_MOTION } from './fall';
-export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollSide } from './knockdown';
+export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, lyingTick, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollSide } from './knockdown';
 export { LAND_MOTION, RECOIL_MOTION, STAGGER_MOTION, stagger, staggerMotionName, staggerTicks } from './stagger';
 export type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from './types';

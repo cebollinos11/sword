@@ -305,11 +305,42 @@ export interface BindAction {
   readonly torn?: true;
 }
 
+/** The phases of a hold's Holder: it reaches out as an Attack does (the Release catches), and with a victim caught it lifts it, carries it and throws it. A Recovery ends either. */
+export const HOLD_PHASES = ['Wind-up', 'Release', 'Lift', 'Carry', 'Throw', 'Recovery'] as const;
+export type HoldPhase = (typeof HOLD_PHASES)[number];
+
+/**
+ * The Fighter that grabs (`src/sim/hold.ts`). Committed, but for walking slowly and turning while it reaches out or carries. How far along a phase is, is its
+ * Motion's playhead.
+ */
+export interface HolderAction {
+  readonly kind: 'Hold';
+  readonly role: 'Holder';
+  /** The Special it is, by name (Tuning Data `specials`). */
+  readonly name: string;
+  readonly phase: HoldPhase;
+  /** The Fighter it holds: present in Lift, Carry and Throw, and only then. */
+  readonly with?: number;
+  /** Ticks it has carried its victim; only in Carry. */
+  readonly carried?: number;
+}
+
+/** The Fighter that is held: its Holder moves it, and nothing strikes it, until it is thrown or dropped. */
+export interface HeldAction {
+  readonly kind: 'Hold';
+  readonly role: 'Held';
+  readonly name: string;
+  /** Its Holder, whose `with` is this Fighter. */
+  readonly with: number;
+}
+
+export type HoldAction = HolderAction | HeldAction;
+
 /**
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | CastAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction | BindAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | CastAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction | BindAction | HoldAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */
@@ -485,7 +516,7 @@ export interface FighterState {
    * Blocks, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
    */
   readonly special?: SpecialState;
-  /** Present while a Fighter whose Special is a switch, or a cast it has begun, holds the Special button, so one press switches or casts once. */
+  /** Present while a Fighter whose Special is a switch, or a cast or hold it has begun, holds the Special button, so one press switches or casts once. */
   readonly specialHeld?: true;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
   readonly gait: GaitState;
@@ -497,6 +528,8 @@ export interface FighterState {
    * that one it runs into while pushed is knocked down too (a Chain Knockdown). Absent otherwise, so a state without one hashes as it always did.
    */
   readonly knockedBy?: number;
+  /** Present on a Fighter thrown by a hold until it lands (`src/sim/hold.ts`): whose throw it is, and what the Landing costs it on top of the fall. Absent otherwise. */
+  readonly thrown?: Thrown;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */
   readonly slow?: Slow;
   /** Present from a Punch until the Fighter can run at full speed again; absent otherwise, so a state without one hashes as it always did. */
@@ -536,6 +569,16 @@ export interface FighterState {
    * and in every Duel and Run, so their state hashes as it always did.
    */
   readonly soldier?: SoldierBinding;
+}
+
+/** A throw still in the air (`FighterState.thrown`). */
+export interface Thrown {
+  /** The Fighter that threw it. */
+  readonly by: number;
+  /** What the Landing costs it, whatever it falls. */
+  readonly damage: number;
+  /** The height its thrower stood at: the fall counts from there, not from over its head, so a throw on level ground costs no more than `damage`. */
+  readonly from: number;
 }
 
 /** A Fighter Pool slot's Soldier (`FighterState.soldier`). */

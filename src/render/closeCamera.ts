@@ -1,4 +1,4 @@
-import type { SkeletonPose, Vec3 } from '../sim';
+import type { FighterState, SkeletonPose, Vec3 } from '../sim';
 
 /**
  * The camera this close (m, at the standard Size) to the nearest joint of the player's own Fighter or closer: its body is not
@@ -23,4 +23,14 @@ export function closeCameraFade(eye: Vec3, pose: SkeletonPose, height = 1): numb
   const whole = CLOSE_CAMERA_WHOLE * height;
   const t = (Math.sqrt(nearest) - hidden) / (whole - hidden);
   return Math.min(1, Math.max(0, t));
+}
+
+/** One in a hold with the player fades from this many times as far off: it goes by the camera belly first, not joint by joint. */
+export const PARTNER_FADE = 1.6;
+
+/** Whether Fighter `i` is held by, holds, or was just thrown by Fighter `me`: a hold swings its body over the head, and so past the camera behind. */
+export function inHoldWith(fighters: readonly FighterState[], i: number, me: number | undefined): boolean {
+  const f = fighters[i]!;
+  if (me === undefined || i === me) return false;
+  return (f.action.kind === 'Hold' && f.action.with === me) || f.thrown?.by === me;
 }

@@ -43,17 +43,17 @@ export function withRage(fighters: readonly FighterState[], players: readonly nu
   });
 }
 
-/** Whether `f` is doing its Special: a Whirlwind past its Wind-up, or a cast past its moment. */
-const usingSpecial = (f: FighterState): boolean => (f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up') || (f.action.kind === 'Cast' && f.action.phase === 'Recovery');
+/** Whether `f` is doing its Special: a Whirlwind past its Wind-up, a cast past its moment, or a hold with someone in it. */
+const usingSpecial = (f: FighterState): boolean => (f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up') || (f.action.kind === 'Cast' && f.action.phase === 'Recovery') || (f.action.kind === 'Hold' && f.action.role === 'Holder' && f.action.with !== undefined);
 
 /** The Rage Fighter `i` earns by this Tick's `events`. `before` and `after` are the Fighters around the Tick. */
 function earned(i: number, before: readonly FighterState[], after: readonly FighterState[], events: readonly SimEvent[], tuning: TuningData): number {
   const { gains } = tuning.rage;
   const team = after[i]!.team;
   const enemy = (k: number) => after[k] !== undefined && after[k]!.team !== team;
-  // What it deals while its Special runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not). So is what its cast threw, whenever it lands.
+  // What it deals while its Special runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not). So is what its cast threw, or whom its hold threw, whenever it lands.
   const special = usingSpecial(before[i]!) || usingSpecial(after[i]!);
-  const cast = (e: SimEvent) => e.type === 'ShockHit' || (e.type === 'DaggerHit' && e.kind !== undefined && e.kind in tuning.projectiles);
+  const cast = (e: SimEvent) => e.type === 'ShockHit' || e.type === 'Slam' || (e.type === 'ChainKnockdown' && e.thrown === true) || (e.type === 'DaggerHit' && e.kind !== undefined && e.kind in tuning.projectiles);
   let sum = 0;
   const blow = (attacker: number, defender: number, damage: number, gain: number) => {
     if (damage <= 0) return;
@@ -73,6 +73,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
         blow(e.thrower, e.defender, e.damage, cast(e) ? 0 : gains.light);
         break;
       case 'ShockHit':
+      case 'Slam':
         blow(e.attacker, e.defender, e.damage, 0);
         break;
       case 'ChainKnockdown':
@@ -98,7 +99,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
 }
 
 /**
- * Every metered Fighter's Rage after a fighting Tick: spent if its Spin or its cast began or its Primed Blade Disarmed, filled by the Tick's `events`, else drained. Emits `RageDenied` on
+ * Every metered Fighter's Rage after a fighting Tick: spent if its Spin or its cast began, its hold caught someone or its Primed Blade Disarmed, filled by the Tick's `events`, else drained. Emits `RageDenied` on
  * the Tick its Player presses for a Special it cannot pay for, and `RageReady` when a gain earns one. A fallen Fighter's stands still.
  */
 export function stepRage(before: readonly FighterState[], after: readonly FighterState[], intents: readonly Intent[], events: readonly SimEvent[], tuning: TuningData, emit: Emit): FighterState[] {
@@ -115,7 +116,7 @@ export function stepRage(before: readonly FighterState[], after: readonly Fighte
     let { points, idle } = rage;
     if (cost !== null) {
       // What was used is the Special it had: it may have lost its Weapon by the same Tick.
-      if (seen.some((e) => (e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'CastPhase' && e.fighter === i && e.phase === 'Wind-up') || (e.type === 'Disarmed' && e.by === i && e.primed))) points = Math.max(0, points - (specialOf(before[i]!, tuning)?.cost ?? cost));
+      if (seen.some((e) => (e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'CastPhase' && e.fighter === i && e.phase === 'Wind-up') || (e.type === 'Grab' && e.fighter === i) || (e.type === 'Disarmed' && e.by === i && e.primed))) points = Math.max(0, points - (specialOf(before[i]!, tuning)?.cost ?? cost));
       const gain = earned(i, before, after, seen, tuning);
       if (gain > 0) {
         const charges = Math.floor(points / cost);

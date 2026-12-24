@@ -133,8 +133,11 @@ function nearestCentre(centres: readonly Centre[], team: number, ally: boolean, 
 function canTakeOver(fighters: readonly FighterState[], crowd: CrowdState, players: number, team: number, s: number): boolean {
   if (s < 0 || s >= crowd.x.length || !crowd.alive[s] || crowd.team[s] !== team) return false;
   const k = crowd.slot[s]!;
-  return k < 0 || (k >= players && fighters[k]!.soldier?.role === 'Ally' && inDuel(fighters[k]!));
+  return k < 0 || (k >= players && fighters[k]!.soldier?.role === 'Ally' && inDuel(fighters[k]!) && !inHold(fighters[k]!));
 }
+
+/** Whether `f` is held, holds another or was thrown and has yet to land: each names a slot, so it keeps its own till that is over. */
+const inHold = (f: FighterState): boolean => f.thrown !== undefined || (f.action.kind === 'Hold' && f.action.with !== undefined);
 
 /**
  * Where a fallen Player of Team `team` comes back near: the spawn Objectives its Team owns with no enemy Soldier in their circle,

@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "motions:two-handed": "node tools/two-handed-motions/gen.mjs",
+    "motions:holds": "node tools/hold-motions/gen.mjs && node tools/shield-motions/gen.mjs",
     "motions:casts": "node tools/cast-motions/gen.mjs && node tools/shield-motions/gen.mjs",
     "quick-check": "node tools/quick-check/quick-check.mjs",
     "ai-walk": "node tools/ai-walk/ai-walk.mjs",

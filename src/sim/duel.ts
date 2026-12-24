@@ -9,6 +9,9 @@ export const DUEL_FIGHTING: DuelState = { status: 'Fighting' };
  */
 export const inDuel = (f: FighterState): boolean => !f.death && !f.benched;
 
+/** Whether anything can strike, shake or run into `f`: in the Duel, and not in another Fighter's hold, which is all that happens to it meanwhile. */
+export const canBeStruck = (f: FighterState): boolean => inDuel(f) && !(f.action.kind === 'Hold' && f.action.role === 'Held');
+
 /**
  * End the Duel on the Tick the last Fighter of a team falls. The winner is the
  * team with Fighters left standing, or null when the last of both teams fall on

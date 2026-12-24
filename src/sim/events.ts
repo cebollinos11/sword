@@ -1,6 +1,6 @@
 import type { HitZone } from '../tuning';
 import type { Direction } from './intent';
-import type { AttackPhase, DeathCause, Hand, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
+import type { AttackPhase, DeathCause, Hand, HoldPhase, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
 import type { Vec3 } from './vec';
 
 /**
@@ -61,6 +61,43 @@ export interface ShockHitEvent {
   readonly attacker: number;
   readonly defender: number;
   /** World-space point: the ground under the defender. */
+  readonly point: Vec3;
+  readonly damage: number;
+  readonly absorbed?: Absorbed;
+}
+
+/** A Holder's hold (a Special of kind `hold`, by name) entered a phase: the Wind-up on the press, a Recovery as it missed or let go of whom it threw. */
+export interface HoldPhaseEvent {
+  readonly type: 'HoldPhase';
+  readonly fighter: number;
+  readonly name: string;
+  readonly phase: HoldPhase;
+}
+
+/** A hold caught Fighter `caught` (`src/sim/hold.ts`): from here on `fighter` holds it. */
+export interface GrabEvent {
+  readonly type: 'Grab';
+  readonly fighter: number;
+  readonly caught: number;
+  readonly name: string;
+  /** World-space point it is caught at. */
+  readonly point: Vec3;
+}
+
+/** A Holder let go of `released`: it threw it, or (`dropped`) its hold was broken and the other is free, unhurt. */
+export interface HoldEndEvent {
+  readonly type: 'HoldEnd';
+  readonly fighter: number;
+  readonly released: number;
+  readonly dropped: boolean;
+}
+
+/** A thrown Fighter landed, or fell out of the Arena: what the throw and the fall together did to it (its `Land` says no damage). It is a blow of `attacker`'s, who threw it. */
+export interface SlamEvent {
+  readonly type: 'Slam';
+  readonly attacker: number;
+  readonly defender: number;
+  /** World-space point: the ground it landed on. */
   readonly point: Vec3;
   readonly damage: number;
   readonly absorbed?: Absorbed;
@@ -153,6 +190,8 @@ export interface ChainKnockdownEvent {
   /** World-space point where the two bodies met (between them, at the height of the struck Fighter's waist). */
   readonly point: Vec3;
   readonly damage: number;
+  /** The pushed body (`by`) was thrown by a hold. */
+  readonly thrown?: true;
   /** The pushed body ran into an invulnerable Fighter: that one stands, and the chain stops at it. */
   readonly absorbed?: Absorbed;
 }
@@ -456,13 +495,13 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | CastPhaseEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
-/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
+/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
 export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {
   let last: { by: number; blow: SimEvent } | null = null;
   for (const b of events) {
-    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded' || b.type === 'ShockHit') && b.defender === fighter) last = { by: b.attacker, blow: b };
+    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded' || b.type === 'ShockHit' || b.type === 'Slam') && b.defender === fighter) last = { by: b.attacker, blow: b };
     else if (b.type === 'ChainKnockdown' && b.fighter === fighter) last = { by: b.source, blow: b };
     else if (b.type === 'DaggerHit' && b.defender === fighter) last = { by: b.thrower, blow: b };
   }

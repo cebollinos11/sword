@@ -69,7 +69,7 @@ import { BladeSweepTrail } from './trail';
 import { createBrowserAudio } from '../audio';
 import { createAiController, LocalController, lineupStyle, scriptedController, TEST_OPPONENTS, type Controller } from '../controllers';
 import { bindLocalInput } from '../play/input';
-import { placeThirdPersonCamera } from '../render/thirdPersonCamera';
+import { followHeight, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import {
   createSandboxSession,
   duelSandbox,
@@ -349,6 +349,22 @@ function castDuel(tuning: TuningData): SandboxRun {
   return precompute(duelSandbox(tuning), initial, [a, guards, jumps, wait(1)].map((t) => scriptedController(t)), trackLength(a));
 }
 
+/**
+ * A hold (docs/plans/specials.md): yellow presses G on the blue before it, who Blocks in vain, and throws it at the one its throw goes toward: before it, or behind.
+ * The hold is its Weapon's Special (the Halberd's Hook and Fling, or any Weapon given one in "Tuning Data", Weapons), or else its bare hands' (the Suplex), its Weapon Sheathed. */
+function holdDuel(tuning: TuningData): SandboxRun {
+  const [yellow, blue] = pickedWeapons();
+  const sizes = pickedSizes();
+  const armed = specialOf({ weapon: yellow!, sheathed: false }, tuning)?.kind === 'hold';
+  const special = specialOf({ weapon: yellow!, sheathed: !armed }, tuning);
+  const hold1 = special?.kind === 'hold' ? special : undefined;
+  const placements: Placement[] = [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: (hold1?.reach ?? 1.2) * 0.9 }, facing: Math.PI }, { position: { x: 0.2, z: (hold1?.throwForward ?? 5) < 0 ? -4.2 : 5.6 }, facing: Math.PI }];
+  const initial = createInitialState(tuning, 1, placements, [yellow!, blue!, blue!], [0, 1, 1], undefined, [sizes[0], sizes[1], sizes[1]]);
+  const start = armed ? initial : { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, sheathed: true } : f)) };
+  const a: Track = [...wait(40), ...hold(2, { special: true }), ...wait(500)];
+  return precompute(duelSandbox(tuning), start, [scriptedController(a), scriptedController([...wait(20), ...block('Overhead', 60), ...wait(1)]), scriptedController(wait(1))], trackLength(a));
+}
+
 /** The Bind an early Chamber begins: yellow swings blue's Left back at it on the first Tick of its Release. */
 function chamberBindDuel(tuning: TuningData): SandboxRun {
   const press = 20 + attackTimings(tuning, weaponPicks.blue, 'Left').windUpEnd + 1;
@@ -466,6 +482,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   Bind: bindDuel,
   Effect: effectDuel,
   Cast: castDuel,
+  Hold: holdDuel,
   'Bind (early Chamber)': chamberBindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,
@@ -927,7 +944,7 @@ saved ${file} (${result})`),
       const f = to.fighters[0]!;
       const g = from.fighters[0]!;
       const l = (u: number, v: number) => u + (v - u) * alpha;
-      const at = { x: l(g.position.x, f.position.x), y: l(g.y, f.y), z: l(g.position.z, f.position.z) };
+      const at = { x: l(g.position.x, f.position.x), y: l(followHeight(from.fighters, 0), followHeight(to.fighters, 0)), z: l(g.position.z, f.position.z) };
       placeThirdPersonCamera(stage.camera, session.tuning.camera, at, run.local.yaw, run.local.pitch, stage.collider);
       shake.apply(stage.camera, session.tuning.camera.shake);
     } else controls.update();
@@ -977,6 +994,10 @@ saved ${file} (${result})`),
         if (e.type === 'WhirlwindPhase') return `${e.tick} F${e.fighter} Whirlwind ${e.phase}`;
         if (e.type === 'WhirlwindArmed') return `${e.tick} F${e.fighter} Whirlwind armed`;
         if (e.type === 'CastPhase') return `${e.tick} F${e.fighter} ${e.name} ${e.phase}`;
+        if (e.type === 'HoldPhase') return `${e.tick} F${e.fighter} ${e.name} ${e.phase}`;
+        if (e.type === 'Grab') return `${e.tick} F${e.fighter} catches F${e.caught}`;
+        if (e.type === 'HoldEnd') return `${e.tick} F${e.fighter} ${e.dropped ? 'drops' : 'throws'} F${e.released}`;
+        if (e.type === 'Slam') return `${e.tick} Throw ${e.attacker}→${e.defender} lands −${e.damage.toFixed(1)}`;
         if (e.type === 'Shockwave') return `${e.tick} F${e.fighter} shakes the ground`;
         if (e.type === 'ShockHit') return `${e.tick} Shock ${e.attacker}→${e.defender} −${e.damage.toFixed(1)}`;
         if (e.type === 'KickPhase') return `${e.tick} F${e.fighter} Kick ${e.phase}`;

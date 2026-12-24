@@ -5,6 +5,7 @@
  *   wielder as the moment nears, and grit rising. At its moment a wave of light and dust runs out along the ground to that ring and no further, over
  *   cracks that stay a while, and stones jump. Both follow the ground as the shock itself does (`shockRay`): behind a Wall or over a ledge there is none.
  * - `shots` (a Fan of Knives) glint in the hand, fanned out, until they leave it (`daggerView.ts` draws the knives), each with a streak of cold light behind it.
+ * - a thrown body coming down (a hold's `Slam`) cracks the ground under it as a small shock does.
  *
  * Render only and pure functions of the state, the drawn Tick and the Tick each shock fell on (as `effectView.ts`), so a scrub, a Rollback or a replay draws the same.
  */
@@ -27,6 +28,10 @@ const RINGS = 16;
 /** It is drawn this far (m) over the ground. */
 const LIFT = 0.035;
 const STONES = 46;
+/** How wide (m) a thrown body breaks the ground it lands on. */
+const SLAM_RADIUS = 1.5;
+/** The width (m) a shock's dust and stones are counted for: a smaller one throws up its share. */
+const FULL_RADIUS = 4;
 const GRAVITY = 9.8;
 
 const rgb = (colour: number): [number, number, number] => [((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255];
@@ -73,7 +78,7 @@ export function shockDust(field: readonly (readonly number[])[], from: Vec3, rad
   const front = waveAt(age);
   const life = 46;
   if (age >= life) return out;
-  const N = 150;
+  const N = Math.round(150 * Math.min(1, radius / FULL_RADIUS));
   for (let k = 0; k < N; k++) {
     const ray = Math.floor(((k + scatter(k, 1)) / N) * RAYS) % RAYS;
     const heights = field[ray]!;
@@ -244,7 +249,8 @@ class Ground {
 interface Shook {
   readonly tick: number;
   readonly from: Vec3;
-  readonly name: string;
+  /** The cast it was; absent for a thrown body coming down. */
+  readonly name?: string;
   field?: readonly (readonly number[])[];
   ground?: Ground;
 }
@@ -268,7 +274,11 @@ export class CastViews {
 
   onTick(duel: Pick<SimState, 'tick' | 'events'>): void {
     this.drop((s) => s.tick > duel.tick - MARK_TICKS && s.tick < duel.tick);
-    for (const e of duel.events) if (e.type === 'Shockwave') this.shocks.push({ tick: duel.tick, from: e.from, name: e.name });
+    for (const e of duel.events) {
+      if (e.type === 'Shockwave') this.shocks.push({ tick: duel.tick, from: e.from, name: e.name });
+      // (One that fell out of the Arena lands on nothing.)
+      else if (e.type === 'Slam' && (e.damage > 0 || e.absorbed)) this.shocks.push({ tick: duel.tick, from: e.point });
+    }
   }
 
   seek(): void {
@@ -294,21 +304,21 @@ export class CastViews {
     let n = 0;
     for (const s of this.shocks) {
       const age = tick - s.tick;
-      const special = tuning.specials.specials[s.name];
-      const shock = special?.kind === 'cast' ? special.shock : undefined;
+      const special = s.name === undefined ? undefined : tuning.specials.specials[s.name];
+      const radius = s.name === undefined ? SLAM_RADIUS : special?.kind === 'cast' ? special.shock?.radius : undefined;
       if (s.ground) s.ground.mesh.visible = false;
-      if (age < 0 || age >= MARK_TICKS || !shock) continue;
-      s.field ??= shockField(arena, s.from, shock.radius, tuning);
+      if (radius === undefined || age < 0 || age >= MARK_TICKS) continue;
+      s.field ??= shockField(arena, s.from, radius, tuning);
       if (!s.ground) {
         s.ground = this.spare.pop() ?? this.make();
-        s.ground.lay(s.field, s.from, shock.radius);
+        s.ground.lay(s.field, s.from, radius);
       }
       s.ground.show({ warn: 0, wave: waveAt(age), old: age / MARK_TICKS, seed: s.tick % 97 });
       // The blow itself, for a few Ticks.
-      if (age < 9) motes.push({ at: { x: s.from.x, y: s.from.y + 0.7, z: s.from.z }, colour: [1, 0.78, 0.45], size: 1.7 + 0.15 * age, alpha: 0.6 * (1 - age / 9) ** 2 });
-      motes.push(...shockDust(s.field, s.from, shock.radius, age));
+      if (age < 9) motes.push({ at: { x: s.from.x, y: s.from.y + 0.7, z: s.from.z }, colour: [1, 0.78, 0.45], size: (1.7 + 0.15 * age) * Math.min(1, 0.4 + 0.6 * (radius / FULL_RADIUS)), alpha: 0.6 * (1 - age / 9) ** 2 });
+      motes.push(...shockDust(s.field, s.from, radius, age));
       if (n + STONES > this.rubble.instanceMatrix.count) continue;
-      for (const { at, turn, size } of stones(s.field, s.from, shock.radius, age * TICK_SECONDS)) {
+      for (const { at, turn, size } of stones(s.field, s.from, radius, age * TICK_SECONDS).slice(0, Math.ceil(STONES * Math.min(1, radius / FULL_RADIUS)))) {
         if (size === 0) continue;
         placed.position.set(at.x, at.y, at.z);
         placed.rotation.set(turn, turn * 0.7, 0);

@@ -50,7 +50,7 @@ export function damageNumbersFor(events: readonly SimEvent[], fighters: SimState
   };
   for (const e of events) {
     if (e.type === 'Hit') add(e.defender, e.damage, e.point, e.heavy);
-    else if (e.type === 'KickLanded' || e.type === 'PunchLanded' || e.type === 'ShockHit') add(e.defender, e.damage, e.point);
+    else if (e.type === 'KickLanded' || e.type === 'PunchLanded' || e.type === 'ShockHit' || e.type === 'Slam') add(e.defender, e.damage, e.point);
     else if (e.type === 'DaggerHit') add(e.defender, e.damage, e.point);
     else if (e.type === 'SoldierHit' && e.damage > 0) out.push({ point: e.point, amount: e.damage, mine: false });
     else if (e.type === 'ChainKnockdown') add(e.fighter, e.damage, e.point);

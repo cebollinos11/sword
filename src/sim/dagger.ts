@@ -9,7 +9,7 @@ import { projectileTuning, sizedTuning, throwableTuning, type ArenaGeometry, typ
 import { TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { fighterPose } from './pose';
-import { inDuel } from './duel';
+import { canBeStruck } from './duel';
 import type { DaggerState, FighterState } from './state';
 import { add, dot, length, normalize, scale, sub, type Vec3 } from './vec';
 
@@ -125,7 +125,7 @@ export function sightTarget(
   const at = (t: number): Vec3 => add(sight.from, scale(dir, t));
   const near = (b: SightBody) => Math.hypot(b.x - sight.from.x, b.z - sight.from.z) <= SIGHT_RANGE + start + b.radius;
   const bodies: SightBody[] = fighters.flatMap((f, j) => {
-    if (j === index || !inDuel(f) || f.hp <= 0) return [];
+    if (j === index || !canBeStruck(f) || f.hp <= 0) return [];
     const { radius, height } = sizedTuning(tuning, f.size).fighter;
     return [{ x: f.position.x, z: f.position.z, y: f.y, radius, height }];
   });
@@ -223,7 +223,7 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
   const cosCone = Math.cos(homingCone * DEG);
   let best: { distance: number; toward: Vec3 } | null = null;
   fighters.forEach((f, j) => {
-    if (!inDuel(f) || f.hp <= 0 || f.team === d.team || j === d.owner) return;
+    if (!canBeStruck(f) || f.hp <= 0 || f.team === d.team || j === d.owner) return;
     const offset = sub({ x: f.position.x, y: f.y + sizedTuning(tuning, f.size).fighter.height * AIM_HEIGHT, z: f.position.z }, d.position);
     const distance = length(offset);
     if (distance === 0 || distance > homingRange) return;

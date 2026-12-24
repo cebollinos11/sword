@@ -120,6 +120,19 @@ export interface CastCue extends Placed {
 export interface QuakeCue extends Placed {
   readonly sound: 'Quake';
   readonly fighter: number;
+  /** A thrown body coming down: the same, much smaller. Absent for a cast's. */
+  readonly small?: true;
+}
+
+/** A hold caught someone (`by` its hands: a slap of cloth and a grunt of weight; its Weapon: the hook biting), or heaves it away. */
+export interface GrabCue extends Placed {
+  readonly sound: 'Grab';
+  readonly fighter: number;
+  readonly by: 'hands' | 'weapon';
+}
+export interface HeaveCue extends Placed {
+  readonly sound: 'Heave';
+  readonly fighter: number;
 }
 
 /** A press for a Special the Fighter lacks the Rage for: a dull, dead knock. Only its own Player hears it (`onMatchTick`). */
@@ -488,6 +501,8 @@ export type SoundCue =
   | WhirlCue
   | CastCue
   | QuakeCue
+  | GrabCue
+  | HeaveCue
   | WhirlwindChargeCue
   | WhirlwindArmedCue
   | RageDeniedCue
@@ -708,6 +723,26 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'Shockwave':
         cues.push({ sound: 'Quake', fighter: e.fighter, at: e.from });
         break;
+      case 'Slam':
+        if (e.absorbed) {
+          cues.push({ sound: 'Absorb', defender: e.defender, at: e.point });
+          break;
+        }
+        // (One that fell out of the Arena lands on nothing: its Death sounds.)
+        if (e.damage <= 0) break;
+        cues.push({ sound: 'Hit', defender: e.defender, zone: 'torso', strength: hitStrength(e.damage), by: 'Kick', at: e.point });
+        cues.push({ sound: 'Quake', fighter: e.defender, small: true, at: e.point });
+        break;
+      case 'HoldPhase':
+        // The arms (or the Weapon) snatching through the air, whether they catch or not.
+        if (e.phase === 'Release') cues.push({ sound: 'Kick', fighter: e.fighter, at: body(e.fighter) });
+        else if (e.phase === 'Throw') cues.push({ sound: 'Heave', fighter: e.fighter, at: body(e.fighter) });
+        break;
+      case 'Grab': {
+        const special = tuning?.specials.specials[e.name];
+        cues.push({ sound: 'Grab', fighter: e.fighter, by: special?.kind === 'hold' ? special.by : 'hands', at: e.point });
+        break;
+      }
       case 'CastPhase': {
         const special = tuning?.specials.specials[e.name];
         if (e.phase === 'Wind-up' && special?.kind === 'cast') cues.push({ sound: 'Cast', fighter: e.fighter, of: special.shock ? 'shock' : 'shots', at: body(e.fighter) });

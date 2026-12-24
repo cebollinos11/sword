@@ -65,6 +65,9 @@ function motionTicks(tuning: TuningData, weapon: string, name: string): number {
   return secondsToTicks(motion.duration);
 }
 
+/** The playhead of `KNOCKDOWN_MOTION` for a Fighter lying flat, as it is held while Down. */
+export const lyingTick = (tuning: TuningData, weapon: string): number => motionTicks(tuning, weapon, KNOCKDOWN_MOTION);
+
 export const updateKnockdown: ActionHandler<KnockdownAction> = (f, intent, ctx) => {
   const a = f.action;
   switch (a.phase) {

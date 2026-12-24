@@ -5,11 +5,12 @@
  * Knockdown keeps whatever already happened. Committed: the Fighter can still walk, turn and crouch, but cannot Jump, Kick, Throw,
  * Attack, Block or cancel. A Sheathe ends on the Sheathed Idle, a Draw on the Guard.
  */
-import { weaponByName, weaponMotion, type TuningData } from '../../tuning';
+import { holdMotions, weaponByName, weaponMotion, type TuningData } from '../../tuning';
 import { secondsToTicks } from '../constants';
 import { motionBlendTicks } from '../motion';
 import type { DrawAction, FighterState, SheatheAction } from '../state';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
+import { holdOf, holdTimings } from './hold';
 import { castOf, castTimings } from './cast';
 import { throwTimings } from './throw';
 import type { ActionHandler, ActionStarter, ActionUpdate } from './types';
@@ -81,7 +82,7 @@ export const updateSheathe: ActionHandler<SheatheAction | DrawAction> = (f, _int
 
 /**
  * How far (0..1) a Fighter's off hand has let go of a two-handed Weapon's Off-hand Grip: fully while Sheathed (there is nothing to hold),
- * letting go over the Motion Blend as a Sheathe, a Throw or a cast with shots begins (or a Chambered or Disarmed Stagger, once its Weapon is lost), and taking the grip back over the Motion Blend before a Draw, a Throw or
+ * letting go over the Motion Blend as a Sheathe, a Throw, a cast with shots or a hold by the hands begins (or a Chambered or Disarmed Stagger, once its Weapon is lost), and taking the grip back over the Motion Blend before a Draw, a Throw or
  * that cast ends. 0 otherwise.
  */
 export function offHandFree(f: FighterState, tuning: TuningData): number {
@@ -98,6 +99,14 @@ export function offHandFree(f: FighterState, tuning: TuningData): number {
       const cast = castOf(f.action, tuning);
       if (f.sheathed || !cast.shots) return f.sheathed ? 1 : 0;
       return ramp(Math.min(f.motion.tick, castTimings(tuning, f.weapon, cast).end - f.motion.tick));
+    }
+    case 'Hold': {
+      // Hands that grab let go of the shaft, and take it up again at the end of either Recovery.
+      if (f.sheathed || f.action.role === 'Held' || holdOf(f.action, tuning).by === 'weapon') return f.sheathed ? 1 : 0;
+      const special = holdOf(f.action, tuning);
+      const t = holdTimings(tuning, f.weapon, special);
+      if (f.action.phase === 'Recovery') return ramp((f.motion.name === holdMotions(special).throw ? t.throwEnd : t.missEnd) - f.motion.tick);
+      return f.action.phase === 'Wind-up' ? ramp(f.motion.tick) : 1;
     }
     case 'Stagger':
       // The Weapon a Chamber or a Bind strikes away leaves the hands as the Stagger starts.

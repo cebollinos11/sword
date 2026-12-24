@@ -7,6 +7,7 @@
     "Aegis": { "kind": "effect", "cost": 50, "seconds": 4, "invulnerable": true },
     "Hellfire": { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true },
     "Earthshaker": { "kind": "cast", "cost": 50, "motion": "Earthshaker", "walk": 0.4, "shock": { "radius": 4, "damage": 10, "height": 0.5, "slide": 1.5, "slideTicks": 24 } },
-    "Fan of Knives": { "kind": "cast", "cost": 50, "motion": "FanThrow", "walk": 0.6, "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60 } }
+    "Fan of Knives": { "kind": "cast", "cost": 50, "motion": "FanThrow", "walk": 0.6, "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60 } },
+    "Hook and Fling": { "kind": "hold", "cost": 50, "motion": "Hook", "by": "weapon", "reach": 2.2, "arc": 35, "lunge": 0, "walk": 0.4, "carrySeconds": 0, "throwForward": -4, "throwUp": 2, "landDamage": 25 }
   }
 }

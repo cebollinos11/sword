@@ -18,7 +18,7 @@ import { wallCrossing } from './ground';
 import { shieldFrame } from './shield';
 import { hasShield, isHeavyBlow, isHeavyHit, sizedTuning, spinUpSpeed, throwableTuning, weaponByName, type ArenaGeometry, type CastShock, type HitZone, type ProjectileTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { TICK_SECONDS } from './constants';
-import { inDuel } from './duel';
+import { canBeStruck, inDuel } from './duel';
 import { LODGE_TICKS } from './actions/attack';
 import { chamberHolds } from './chamber';
 import { attackSweepLive, blocksAttack, impactDirection, kickSweepLive, knockdown, punchSweepLive, roughlyFaces, stagger, startBlockImpact, whirlwindSweepLive } from './actions';
@@ -230,7 +230,7 @@ export function findContacts(prev: readonly FighterState[], next: readonly Fight
     const found: { s: number; contact: BladeContact }[] = [];
     const sweepBox = boxOf(before.blade.hilt, before.blade.tip, attacker.blade.hilt, attacker.blade.tip);
     next.forEach((defender, j) => {
-      if (j === i || !inDuel(defender) || metNow.includes(j)) return;
+      if (j === i || !canBeStruck(defender) || metNow.includes(j)) return;
       const body = bodyOf(defender, tuning);
       const zones: readonly Capsule[] = body.zones;
       const blocked = blocksAttack(defender, attacker, direction, tuning);
@@ -281,7 +281,7 @@ function findKickContacts(before: FighterState, kicker: FighterState, i: number,
   let best: { contact: KickContact; travelled: number } | null = null;
   const sweepBox = boxOf(before.kickLeg.knee, before.kickLeg.toe, kicker.kickLeg.knee, kicker.kickLeg.toe);
   next.forEach((defender, j) => {
-    if (j === i || !inDuel(defender)) return;
+    if (j === i || !canBeStruck(defender)) return;
     const own = sizedTuning(tuning, defender.size);
     // A body the whole sweep stays clear of cannot be touched (exact: `apart`). Its capsules run between the same joints as `bodyOf`'s, so that box bounds them.
     if (apart(sweepBox, bodyOf(defender, tuning).box, thickestZone(own) + tuning.kick.legRadius)) return;
@@ -309,7 +309,7 @@ function findPunchContact(before: FighterState, puncher: FighterState, hand: Han
   const path = boxOf(from, to, from, to);
   let best: { s: number; depth: number; contact: PunchContact } | null = null;
   next.forEach((defender, j) => {
-    if (j === i || !inDuel(defender) || defender.team === puncher.team) return;
+    if (j === i || !canBeStruck(defender) || defender.team === puncher.team) return;
     const body = bodyOf(defender, tuning);
     if (apart(path, body.box, body.maxRadius + fistRadius)) return;
     for (const z of body.zones) {
@@ -341,7 +341,7 @@ export interface DaggerContact {
  */
 export function findDaggerContacts(sweeps: readonly DaggerSweep[], fighters: readonly FighterState[], tuning: TuningData): DaggerContact[] {
   if (sweeps.length === 0) return [];
-  const zones = fighters.map((f) => (!inDuel(f) || f.hp <= 0 ? null : bodyCapsules(f, tuning)));
+  const zones = fighters.map((f) => (!canBeStruck(f) || f.hp <= 0 ? null : bodyCapsules(f, tuning)));
   const out: DaggerContact[] = [];
   sweeps.forEach((sweep, k) => {
     const d = sweep.dagger;
@@ -603,7 +603,7 @@ function knockDown(f: FighterState, standard: TuningData): FighterState {
  * Tick's seed (the Simulation's own generator, `state.rng`) and the Fighter's index, so every peer rolls the same, and a Fighter met by two such
  * blows in one Tick rolls once for both. Never rolls for a Fighter without the Mod, so a Duel without Buckler Rims plays as it always did.
  */
-function resists(f: FighterState, index: number, seed: number): boolean {
+export function resists(f: FighterState, index: number, seed: number): boolean {
   const chance = knockdownTakenOf(f);
   if (chance >= 1 || f.hp <= 0) return false;
   return chance <= 0 || nextFloat(createRng((seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0))[0] >= chance;
@@ -960,7 +960,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
     const own = sizedTuning(standard, carrier.size).fighter;
     for (let j = 0; j < out.length; j++) {
       const target = out[j]!;
-      if (j === i || j === source || !inDuel(target) || target.action.kind === 'Knockdown') continue;
+      if (j === i || j === source || !canBeStruck(target) || target.action.kind === 'Knockdown') continue;
       const other = sizedTuning(standard, target.size).fighter;
       // Bodies at different heights pass over each other, as body collision has it.
       if (Math.abs(carrier.y - target.y) >= (carrier.y < target.y ? own.height : other.height)) continue;
@@ -974,7 +974,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
       const damage = starter.team === target.team || absorbed ? 0 : standard.kick.knockdownDamage * modsOf(starter).kickDamage * modsOf(target).damageTaken;
       const { dx: ax, dz: az } = awayFrom(carrier, target);
       const point = { x: carrier.position.x + dx / 2, y: target.y + other.height / 2, z: carrier.position.z + dz / 2 };
-      emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage, ...(absorbed && { absorbed }) });
+      emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage, ...(was.thrown && { thrown: true as const }), ...(absorbed && { absorbed }) });
       if (absorbed) {
         // It stands like a post: the chain stops at it, as at a Buckler Rim that held.
         out[i] = dropChain(out[i]!);

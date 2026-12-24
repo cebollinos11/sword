@@ -41,8 +41,8 @@ export function rageGauge(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage' |
   const effect = effectOn(f, tuning);
   const seconds = effect ? Math.max(0, f.special!.until! - tick) * TICK_SECONDS : 0;
   const running = effect && { name: effect.name, seconds, left: seconds / effect.seconds, colour: effectColour(effect) };
-  // (A Whirlwind or a cast under way was paid for, and a press while an effect runs does nothing.)
-  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' && f.action.kind !== 'Cast' };
+  // (A Whirlwind, a cast or a hold under way was paid for, and a press while an effect runs does nothing.)
+  return { special: name, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(kind === 'primed' ? { on: specialOn(f, kind, tuning) } : {}), ...(running && { running }), held: f.rage.held === true, denied: f.rage.held === true && !ready && !effect && f.action.kind !== 'Whirlwind' && f.action.kind !== 'Cast' && f.action.kind !== 'Hold' };
 }
 
 /** A change (a part of a full bar) from which a gain flashes, and a drop is a spend: draining moves far less in a frame. */

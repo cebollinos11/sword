@@ -1,5 +1,5 @@
-import { defaultWeaponName, hasShield, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
-import { applyBlockImpact, applyGuard, castOf, castTimings, isDual, offHandFree, SHEATHED_IDLE_MOTION, whirlwindLastTick, whirlwindLowMotion } from './actions';
+import { defaultWeaponName, hasShield, holdMotions, weaponByName, type TuningData, type WeaponTuning } from '../tuning';
+import { applyBlockImpact, applyGuard, castOf, castTimings, holdOf, holdTimings, isDual, offHandFree, SHEATHED_IDLE_MOTION, whirlwindLastTick, whirlwindLowMotion } from './actions';
 import { footPitch, footPose, hipShift, toLocal } from './gait';
 import { carryShare, lerpTargets, motionBlendTicks, motionTargets, playbackTargets, type PoseTargets } from './motion';
 import { kickLegOf, NO_GAIT, solveSkeleton, type HipShift, type Placement, type SkeletonPose } from './skeleton';
@@ -139,11 +139,19 @@ function aimAzimuth(f: FighterState, targets: PoseTargets, tuning: TuningData): 
 
 /**
  * The share (0..1) of its pitch a Fighter's hands, Weapon and torso follow: all of it, except in a cast that slams the ground, which comes straight down
- * wherever its wielder looks. It gives way over one Motion Blend as the cast starts and comes back over one before it ends.
+ * wherever its wielder looks, and in a hold's Holder, whose hands go where its victim is. It gives way over one Motion Blend as either starts and comes back over one before it ends.
  */
 function aimShare(f: FighterState, tuning: TuningData): number {
-  if (f.action.kind !== 'Cast' || f.pitch === 0) return 1;
-  const cast = castOf(f.action, tuning);
+  const a = f.action;
+  if (f.pitch === 0) return 1;
+  if (a.kind === 'Hold' && a.role === 'Holder') {
+    const { tick } = f.motion;
+    const t = holdTimings(tuning, f.weapon, holdOf(a, tuning));
+    const left = a.phase === 'Recovery' ? (f.motion.name === holdMotions(holdOf(a, tuning)).throw ? t.throwEnd : t.missEnd) - tick : Infinity;
+    return Math.max(0, 1 - Math.min(a.phase === 'Wind-up' ? tick + 1 : Infinity, left) / motionBlendTicks(tuning));
+  }
+  if (a.kind !== 'Cast') return 1;
+  const cast = castOf(a, tuning);
   if (!cast.shock) return 1;
   const blend = motionBlendTicks(tuning);
   const { tick } = f.motion;

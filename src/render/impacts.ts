@@ -210,6 +210,8 @@ export function dustPuffs(tick: number, duel: Pick<SimState, 'events' | 'fighter
       const point = feet(e.defender);
       const push = kickPush(duel, e.attacker, e.defender);
       if (point && !e.absorbed) puffs.push({ kind: 'Shove', point, strength: 1, kick: { x: push.x * KICK_DUST, z: push.z * KICK_DUST } });
+    } else if (e.type === 'Slam') {
+      if (e.damage > 0 || e.absorbed) puffs.push({ kind: 'Shove', point: e.point, strength: 1 });
     } else if (e.type === 'ChainKnockdown') {
       const point = feet(e.fighter);
       if (point) puffs.push({ kind: 'Shove', point, strength: 0.6 });

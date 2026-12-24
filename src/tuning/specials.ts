@@ -3,7 +3,7 @@
  * `unarmed` the one of a Fighter with no Weapon in hand. Its `kind` is the mechanism that plays it, and says which numbers it has: a new Special
  * of a known kind is data, a new kind a member of `SpecialTuning` with its parser here and its rule in the Simulation.
  */
-import { nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
+import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 interface SpecialBase {
   /** Its name, the key it stands under: what a Weapon names, and what the Player reads on the Rage bar. */
@@ -79,7 +79,34 @@ export interface CastSpecial extends SpecialBase {
   readonly shots?: CastShots;
 }
 
-export type SpecialTuning = WhirlwindSpecial | PrimedSpecial | EffectSpecial | CastSpecial;
+/**
+ * A hold (`src/sim/hold.ts`): its wielder reaches out, and the enemy it catches is lifted, carried or not, and thrown. It costs its Rage as it catches someone,
+ * so a miss costs only its Recovery.
+ */
+export interface HoldSpecial extends SpecialBase {
+  readonly kind: 'hold';
+  /** What its Motions' names start with (`holdMotions`). */
+  readonly motion: string;
+  /** What the victim is held by: the wielder's two hands, or its Weapon's Head (with none in hand, the hands after all). */
+  readonly by: 'hands' | 'weapon';
+  /** How far (m) it catches, from the wielder's middle to the victim's. One held by the Weapon catches no further than that Weapon reaches. */
+  readonly reach: number;
+  /** How far (degrees) off its facing, to either side, it catches. */
+  readonly arc: number;
+  /** How far (m) the wielder steps in as it reaches out (0: not at all). */
+  readonly lunge: number;
+  /** The share of its walking speed its wielder keeps while it reaches out, and while it carries. */
+  readonly walk: number;
+  /** How long it carries its victim, unless it throws it sooner (0: it throws it at once). */
+  readonly carrySeconds: number;
+  /** How fast (m/s) it throws: the way it faces (below 0: over its head, behind it), and up. */
+  readonly throwForward: number;
+  readonly throwUp: number;
+  /** What the victim's Landing costs it, on top of the fall's own damage. */
+  readonly landDamage: number;
+}
+
+export type SpecialTuning = WhirlwindSpecial | PrimedSpecial | EffectSpecial | CastSpecial | HoldSpecial;
 export type SpecialKind = SpecialTuning['kind'];
 
 export interface SpecialsTuning {
@@ -108,6 +135,13 @@ function wholeNumber(obj: Record<string, unknown>, key: string, where: string): 
   return v;
 }
 
+/** `key` of `obj`, a share from 0 to 1. */
+function share(obj: Record<string, unknown>, key: string, where: string): number {
+  const v = nonNegativeNumber(obj, key, where);
+  if (v > 1) throw new TuningDataError(`${where}.${key} must be at most 1, got ${v}`);
+  return v;
+}
+
 /** What the cast at `where` does at its moment: a shock, shots or both. */
 function castMoment(s: Record<string, unknown>, where: string): Pick<CastSpecial, 'shock' | 'shots'> {
   if (s.shock === undefined && s.shots === undefined) throw new TuningDataError(`${where} must do something: a shock, shots or both`);
@@ -132,23 +166,51 @@ const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: 
   whirlwind: () => ({ kind: 'whirlwind' }),
   primed: () => ({ kind: 'primed' }),
   effect: (s, where) => ({ kind: 'effect', seconds: positiveNumber(s, 'seconds', where), ...effectFlags(s, where) }),
-  cast: (s, where) => {
-    const walk = nonNegativeNumber(s, 'walk', where);
-    if (walk > 1) throw new TuningDataError(`${where}.walk must be at most 1, got ${walk}`);
-    return { kind: 'cast', motion: nonEmptyString(s, 'motion', where), walk, ...castMoment(s, where) };
+  cast: (s, where) => ({ kind: 'cast', motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
+  hold: (s, where) => {
+    if (s.by !== 'hands' && s.by !== 'weapon') throw new TuningDataError(`${where}.by must be "hands" or "weapon", got ${JSON.stringify(s.by)}`);
+    const arc = positiveNumber(s, 'arc', where);
+    if (arc > 180) throw new TuningDataError(`${where}.arc must be at most 180, got ${arc}`);
+    return {
+      kind: 'hold',
+      motion: nonEmptyString(s, 'motion', where),
+      by: s.by,
+      reach: positiveNumber(s, 'reach', where),
+      arc,
+      lunge: nonNegativeNumber(s, 'lunge', where),
+      walk: share(s, 'walk', where),
+      carrySeconds: nonNegativeNumber(s, 'carrySeconds', where),
+      throwForward: finiteNumber(s, 'throwForward', where),
+      throwUp: nonNegativeNumber(s, 'throwUp', where),
+      landDamage: nonNegativeNumber(s, 'landDamage', where),
+    };
   },
 };
 
-/** The Motions every Special of a kind plays, whatever its name. A cast names its own (`CastSpecial.motion`). */
+/** The Motions of a hold: its wielder's `reach`, `lift` and `throw`, and what the victim does through the rest of it. */
+export interface HoldMotions {
+  readonly reach: string;
+  readonly lift: string;
+  readonly throw: string;
+  readonly heldLift: string;
+  /** What it does while it is carried, over and over: only for a hold that carries. */
+  readonly heldCarry?: string;
+  readonly heldThrow: string;
+}
+
+export const holdMotions = ({ motion, carrySeconds }: Pick<HoldSpecial, 'motion' | 'carrySeconds'>): HoldMotions => ({ reach: `${motion}Reach`, lift: `${motion}Lift`, throw: `${motion}Throw`, heldLift: `${motion}HeldLift`, ...(carrySeconds > 0 && { heldCarry: `${motion}HeldCarry` }), heldThrow: `${motion}HeldThrow` });
+
+/** The Motions every Special of a kind plays, whatever its name. A cast and a hold name their own (`CastSpecial.motion`, `holdMotions`). */
 const KIND_MOTIONS: Readonly<Record<SpecialKind, readonly string[]>> = {
   whirlwind: ['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'],
   primed: ['BindWrench'],
   effect: [],
   cast: [],
+  hold: [],
 };
 
 /** The Motions a wielder plays for `special`: the loader refuses a Weapon that lacks one (`checkSpecials`). */
-export const specialMotions = (special: SpecialTuning): readonly string[] => (special.kind === 'cast' ? [special.motion] : KIND_MOTIONS[special.kind]);
+export const specialMotions = (special: SpecialTuning): readonly string[] => (special.kind === 'cast' ? [special.motion] : special.kind === 'hold' ? Object.values(holdMotions(special)) : KIND_MOTIONS[special.kind]);
 
 /** The Specials of data/specials.json, none costing more than a full meter (`maxRage`). Who names them is checked apart (`checkSpecials`). */
 export function parseSpecials(raw: unknown, maxRage: number): SpecialsTuning {
