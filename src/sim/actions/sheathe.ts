@@ -80,7 +80,7 @@ export const updateSheathe: ActionHandler<SheatheAction | DrawAction> = (f, _int
 
 /**
  * How far (0..1) a Fighter's off hand has let go of a two-handed Weapon's Off-hand Grip: fully while Sheathed (there is nothing to hold),
- * letting go over the Motion Blend as a Sheathe or a Throw begins (or a Chambered Stagger, once Disarmed), and taking the grip back over the Motion Blend before a Draw or a Throw
+ * letting go over the Motion Blend as a Sheathe or a Throw begins (or a Chambered or Disarmed Stagger, once its Weapon is lost), and taking the grip back over the Motion Blend before a Draw or a Throw
  * ends. 0 otherwise.
  */
 export function offHandFree(f: FighterState, tuning: TuningData): number {
@@ -94,8 +94,8 @@ export function offHandFree(f: FighterState, tuning: TuningData): number {
     case 'Throw':
       return f.sheathed ? 1 : ramp(Math.min(f.motion.tick, throwTimings(tuning, f).end - f.motion.tick));
     case 'Stagger':
-      // The Weapon a Chamber strikes away leaves the hands as the Stagger starts.
-      return f.lost && f.action.cause === 'Chambered' ? ramp(f.motion.tick) : f.sheathed ? 1 : 0;
+      // The Weapon a Chamber or a Bind strikes away leaves the hands as the Stagger starts.
+      return f.lost && (f.action.cause === 'Chambered' || f.action.cause === 'Disarmed') ? ramp(f.motion.tick) : f.sheathed ? 1 : 0;
     default:
       return f.sheathed ? 1 : 0;
   }

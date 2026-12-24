@@ -294,6 +294,17 @@ export interface DisarmCue extends Placed {
   readonly weight: number;
 }
 
+/** How long a Bind grinds when no Tuning Data is given to say. */
+const BIND_SECONDS = 0.45;
+
+/** Two blades locked in a Bind: steel grinding on steel, rising as one is wrenched round the other, for `seconds`. */
+export interface BindCue extends Placed {
+  readonly sound: 'Bind';
+  readonly fighter: number;
+  readonly weight: number;
+  readonly seconds: number;
+}
+
 /** A thrown dagger stuck in a Wall or the floor at `point`: a short thunk; a Spear's (`look`) deeper and heavier, a Fuma's ringing. */
 export interface ThunkCue extends Placed {
   readonly sound: 'Thunk';
@@ -462,6 +473,7 @@ export type SoundCue =
   | FumaStrikeCue
   | ClatterCue
   | DisarmCue
+  | BindCue
   | ThunkCue
   | WallStrikeCue
   | SplatterCue
@@ -685,6 +697,10 @@ export function soundCues(events: readonly SimEvent[], now?: SimState, tuning?: 
       case 'Disarmed':
         cues.push({ sound: 'Disarm', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: e.point });
         break;
+      case 'Bind': {
+        cues.push({ sound: 'Bind', fighter: e.fighter, weight: weaponWeight(fighter(e.caught)), seconds: tuning ? tuning.disarm.bind.lockSeconds + tuning.disarm.bind.wrenchSeconds : BIND_SECONDS, at: e.point });
+        break;
+      }
       case 'WeaponRecovered':
         cues.push({ sound: 'Draw', fighter: e.fighter, weight: weaponWeight(fighter(e.fighter)), at: body(e.fighter) });
         break;

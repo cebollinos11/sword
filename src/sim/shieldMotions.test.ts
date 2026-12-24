@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, weaponMotion } from '../tuning';
-import { CENTRE_PLACEMENT, HIT_ZONE_BONES, hitZoneCapsules, motionPose, motionTempo, secondsToTicks, shieldFrame, type ShieldFrame, type SkeletonPose } from './index';
+import { CENTRE_PLACEMENT, createInitialState, duelPlacements, fighterPose, HIT_ZONE_BONES, hitZoneCapsules, IDLE_INTENT, motionPose, motionTempo, secondsToTicks, shieldFrame, step, type ShieldFrame, type SkeletonPose } from './index';
 import { motionTime } from './motion';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from './vec';
 
@@ -89,10 +89,27 @@ describe('the Sword and Shield\'s Motions keep the shield clear', () => {
     const own = Object.keys(tuning.motionOverrides[WEAPON]!);
     const shieldOnBack = (name: string) => name.startsWith('Sheathed') || name.endsWith('Back');
     for (const name of Object.keys(tuning.motions)) {
+      // The shield is gone with the sword by the time it reels from losing them.
+      if (name === 'StaggerDisarmed') continue;
       // A shield-bearer Throws and Punches only Sheathed (its shield on its back), whatever it throws.
       if (name.startsWith('Throw') || name.startsWith('Punch') || shieldOnBack(name)) continue;
       expect(own, name).toContain(name);
     }
+  });
+
+  it('also as it is caught in a real Bind, its sword hand solved each Tick', () => {
+    let s = createInitialState(tuning, 1, duelPlacements(1.4), ['Arming Sword', WEAPON]);
+    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : f)) };
+    let ticks = 0;
+    for (let t = 0; t < 130; t++) {
+      s = step(s, [{ ...IDLE_INTENT, block: true, direction: 'Right' }, { ...IDLE_INTENT, attack: t < 40, direction: 'Left' }], tuning);
+      const f = s.fighters[1]!;
+      if (f.action.kind !== 'Bind' || f.motion.blend) continue;
+      ticks++;
+      const { distance, to } = clearance(fighterPose(f, tuning));
+      expect(distance, `Tick ${f.motion.tick}: ${to}`).toBeGreaterThan(0);
+    }
+    expect(ticks).toBeGreaterThan(10);
   });
 
   for (const { name, from, to } of onArm()) {

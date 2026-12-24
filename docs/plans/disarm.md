@@ -27,7 +27,7 @@ Chamber as it always was. 0 turns it off. A Whirlwind and a Throwable are never 
 
 ## The other trigger: a Primed Blade
 
-The Arming Sword's Special (docs/plans/primed-blade.md): switched on, its next Block of a blade Disarms, the Weapon flying `disarm.primedDistance` (5 m).
+The Arming Sword's Special (docs/plans/primed-blade.md): switched on, its next Block of a blade begins a Bind that wrenches it away, the Weapon flying `disarm.primedDistance` (5 m).
 
 ## The AI
 

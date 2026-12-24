@@ -30,6 +30,9 @@ const BLOCKED = 0.3;
 const BLOCKING = 0.22;
 const BLOCKING_HEAVY = 0.45;
 const BLOCK_BROKEN = 0.75;
+/** ...for having the Weapon wrenched away in a Bind, and for wrenching one. */
+const TORN_AWAY = 0.85;
+const TEARING = 0.55;
 /** How fast the shake dies away: per second, so a full shake lasts this many times less than a second. */
 const DECAY = 1.6;
 /** At full shake (and strength 1): the camera's sway sideways and up (m) and its roll (radians). */
@@ -63,6 +66,8 @@ export function shakeFor(events: readonly SimEvent[], me: number): number[] {
     else if (e.type === 'PunchLanded' && e.defender === me) impulses.push(HIT_TAKEN);
     else if (e.type === 'PunchLanded' && e.attacker === me) impulses.push(HIT_DEALT);
     else if (e.type === 'ChainKnockdown' && e.fighter === me) impulses.push(steadied ? HIT_TAKEN : KNOCKED_DOWN);
+    else if (e.type === 'Disarmed' && e.primed && e.fighter === me) impulses.push(TORN_AWAY);
+    else if (e.type === 'Disarmed' && e.primed && e.by === me) impulses.push(TEARING);
     else if (e.type === 'Land' && e.fighter === me && e.damage > 0) impulses.push(HURT_LANDING);
   }
   return impulses;

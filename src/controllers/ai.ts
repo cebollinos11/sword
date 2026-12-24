@@ -231,12 +231,12 @@ const JITTER_MAX = 6;
 /**
  * A visible opening: the opponent is committed (Recovery, of an Attack or a
  * Kick), recoiling from a Block or a Chamber (the defender's earned timing
- * advantage), crouched from a hard Landing, or lying in a Knockdown. A
+ * advantage), held in a Bind (with another), crouched from a hard Landing, or lying in a Knockdown. A
  * Stagger from being hit is not one: after a Trade both Fighters Stagger
  * together, and punishing it would just make two AIs Trade again in lockstep.
  */
 const isOpening = (a: Action): boolean =>
-  (a.kind === 'Stagger' && a.cause !== 'Hit') || ((a.kind === 'Attack' || a.kind === 'Kick') && a.phase === 'Recovery') || (a.kind === 'Knockdown' && a.phase !== 'Rising');
+  a.kind === 'Bind' || (a.kind === 'Stagger' && a.cause !== 'Hit') || ((a.kind === 'Attack' || a.kind === 'Kick') && a.phase === 'Recovery') || (a.kind === 'Knockdown' && a.phase !== 'Rising');
 
 /** The AI Controller: a Controller with memory that can also just walk somewhere (`walkTo`, for the Ally AI). */
 export interface AiController extends Controller {

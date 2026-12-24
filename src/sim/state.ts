@@ -88,9 +88,10 @@ export interface BlockAction {
 }
 
 /**
- * Why a Fighter Staggers: it was hit, its Attack was Blocked (the attacker recoils), its Attack was Chambered, or it Landed hard from a fall.
+ * Why a Fighter Staggers: it was hit, its Attack was Blocked (the attacker recoils), its Attack was Chambered, it Landed hard from a fall, or its
+ * Weapon was wrenched from its hand (a Bind).
  */
-export type StaggerCause = 'Hit' | 'Blocked' | 'Chambered' | 'Landed';
+export type StaggerCause = 'Hit' | 'Blocked' | 'Chambered' | 'Landed' | 'Disarmed';
 
 /** A short forced Action in which the Fighter cannot act; it lasts as long as the Stagger Motion. */
 export interface StaggerAction {
@@ -263,10 +264,25 @@ export interface CartwheelAction {
 }
 
 /**
+ * Two blades locked together by a Primed Blade's Block (`src/sim/bind.ts`): the `Wrench` sweeps its point round to tear the Weapon from the hand of
+ * the `Caught`. Committed for both, each held facing the other; how far along it is, is its Motion's playhead.
+ */
+export interface BindAction {
+  readonly kind: 'Bind';
+  readonly role: 'Wrench' | 'Caught';
+  /** The other Fighter's index. */
+  readonly with: number;
+  /** The Direction of the Block that caught the blade: it sets which way the circle turns and the Weapon flies. */
+  readonly direction: Direction;
+  /** True when it is a dual Weapon's off sword that is caught, as `AttackAction.offHand`. */
+  readonly offHand?: true;
+}
+
+/**
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction | BindAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */
@@ -324,6 +340,8 @@ export interface LostWeapon {
   readonly at: Vec3;
   /** The Tick (`SimState.tick`) it was struck away. */
   readonly tick: number;
+  /** True when it was wrenched away in a Bind: it flies higher (`disarm.bind.arcHeight`). */
+  readonly wrenched?: true;
 }
 
 /** A Player's Rage (`src/sim/rage.ts`): what it has earned toward its Weapon's Special. */

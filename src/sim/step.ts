@@ -12,8 +12,9 @@ import { deadlyGround, groundBelow, outOfArena, sweepOutOfWalls, withDoors } fro
 import { propAgainstWall } from './knockdownWall';
 import { findContacts, findDaggerContacts, resolveChainKnockdowns, resolveContacts, resolveDaggers, staggerFighter } from './combat';
 import { secondsToTicks, TICK_SECONDS } from './constants';
+import { holdBinds, resolveBinds } from './bind';
 import { disarmChambered, recoverWeapons } from './disarm';
-import { disarmBlocked, stepPrimed } from './primed';
+import { bindBlocked, stepPrimed } from './primed';
 import { DUEL_FIGHTING, inDuel, updateDuel } from './duel';
 import type { SimEvent } from './events';
 import { IDLE_INTENT, type Intent } from './intent';
@@ -129,10 +130,10 @@ export function standingFighter(
 const RECOIL_WALK_FACTOR = 0.5;
 
 /** A Staggered Fighter cannot act, except that a blocked attacker can still shuffle through its recoil. A kicking, spinning (a Whirlwind's Spin), backflipping, cartwheeling or knocked-down Fighter is committed: it cannot walk (it can still turn, unless backflipping or cartwheeling; a kicking one until its leg has swung: `turn`). */
-const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel';
+const locked = (f: FighterState): boolean => (f.action.kind === 'Stagger' && f.action.cause !== 'Blocked') || f.action.kind === 'Kick' || (f.action.kind === 'Whirlwind' && f.action.phase === 'Spin') || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel' || f.action.kind === 'Bind';
 
-/** A Fighter whose Action leaves it no say over its facing, pitch or crouch: Staggered, knocked down, backflipping or cartwheeling. */
-const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel';
+/** A Fighter whose Action leaves it no say over its facing, pitch or crouch: Staggered, knocked down, backflipping, cartwheeling or in a Bind. */
+const helpless = (f: FighterState): boolean => f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || f.action.kind === 'Backflip' || f.action.kind === 'Cartwheel' || f.action.kind === 'Bind';
 
 /** The share of its speed a Fighter keeps while a dagger Hit's Slow lasts (1 when it is not slowed). It multiplies with crouch and recoil. */
 const slowFactor = (f: FighterState, tuning: TuningData): number => (f.slow ? tuning.dagger.slowFactor : 1);
@@ -262,7 +263,7 @@ function fly(f: FighterState, air: Airborne, intent: Intent, tuning: TuningData,
 }
 
 /** What a ledge Fall does not replace: a Fall already, a forced Action (Stagger, Knockdown), a Sheathe or Draw, or a Whirlwind's Spin (and Recovery's entering Tick, which closes the last turn on the heading), which carry on in the air. */
-const keepsOnFalling = (update: ActionUpdate): boolean => ['Fall', 'Stagger', 'Knockdown', 'Sheathe', 'Draw', 'Backflip', 'Cartwheel'].includes(update.action.kind) || (update.action.kind === 'Whirlwind' && (update.action.phase === 'Spin' || (update.action.phase === 'Recovery' && update.action.ticks === 0)));
+const keepsOnFalling = (update: ActionUpdate): boolean => ['Fall', 'Stagger', 'Knockdown', 'Sheathe', 'Draw', 'Backflip', 'Cartwheel', 'Bind'].includes(update.action.kind) || (update.action.kind === 'Whirlwind' && (update.action.phase === 'Spin' || (update.action.phase === 'Recovery' && update.action.ticks === 0)));
 
 /**
  * A playback of the Idle Motion as the Fighter's own Idle plays it (the Sheathed Idle while `sheathed`, or the Sheathed run while it also
@@ -497,7 +498,7 @@ function thaw(f: FighterState): FighterState {
  * Hit-stop: each Hit (`fighter.hitStop.hit`, or `heavy` for a Heavy Blow) and each Block (`block`, or `heavy` for a Block Break) this
  * Tick freezes both its attacker and its defender for that many Ticks, from next Tick on; a longer freeze already running is kept.
  * A teammate's harmless touch freezes no one, and a Whirlwind's blow freezes only the struck (the spinner spins on). A dagger's Hit
- * (`hit`) freezes only the struck too: the thrower is away across the Arena.
+ * (`hit`) freezes only the struck too: the thrower is away across the Arena. A Primed Blade's Disarm freezes both again (`block`) as the Weapon tears free.
  */
 function applyHitStop(fighters: readonly FighterState[], events: readonly SimEvent[], tuning: TuningData): readonly FighterState[] {
   const stop = tuning.fighter.hitStop;
@@ -518,6 +519,12 @@ function applyHitStop(fighters: readonly FighterState[], events: readonly SimEve
       const n = e.broken ? stop.heavy : stop.block;
       freeze(e.defender, n);
       if (!e.whirlwind) freeze(e.attacker, n);
+    } else if (e.type === 'Bind') {
+      // The blades lock: a Whirlwind's too, which an ordinary Block leaves spinning.
+      freeze(e.caught, stop.block);
+    } else if (e.type === 'Disarmed' && e.primed) {
+      freeze(e.fighter, stop.block);
+      freeze(e.by, stop.block);
     }
   }
   if (ticks.size === 0) return fighters;
@@ -593,7 +600,7 @@ function pushOf(f: FighterState, tuning: TuningData): Vec2 | undefined {
  * `intents[i]` drives `state.fighters[i]`; a missing Intent means Idle.
  *
  * Order within a Tick: Actions and movement → Chambers pressed (pending) → Blade Sweeps (a pending Chamber lands where the blades meet) against Hit Zones
- * → damage → Disarms (an early Chamber's, a Primed Blade's Block's) → Lost Weapons taken up or back → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
+ * → damage → Disarms (an early Chamber's, a Primed Blade's Bind's) → Lost Weapons taken up or back → Deaths (a Fighter standing on lava, water or an abyss dies of it, whatever its HP, as does one that fell out of the Arena) → Duel end. A Fighter falls (Death) on the Tick its HP reaches zero, even with
  * its team still fighting. Once the Duel is over, Intents are ignored and no
  * more hits land (a Match, #14, starts the next Duel). `doors` are the Doors standing shut on a Delver Floor (docs/plans/doors.md): Walls for this Tick.
  */
@@ -608,7 +615,11 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   const arena = withDoors(arenaOf(tuning, state.arena), doors);
   let fighters: readonly FighterState[] = settleBodies(
     state.fighters,
-    state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),
+    holdBinds(
+      state.fighters,
+      state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),
+      tuning,
+    ),
     tuning,
     arena,
     fighting,
@@ -629,8 +640,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     // An early Chamber strikes its attacker's Weapon away, once every contact has done what it does.
     const met = fighters;
     fighters = disarmChambered(met, struck, contacts, tick, arena, tuning, emit);
-    // A Primed Blade's Block does as much to the blade it stopped.
-    fighters = disarmBlocked(met, fighters, events, tick, arena, tuning, emit);
+    // A Primed Blade's Block locks onto the blade it stopped, to wrench it away.
+    fighters = bindBlocked(met, fighters, events, tick, arena, tuning, emit);
   }
   if (fighting) {
     // Throwables land after blade and Kick contacts, against the post-contact Fighters; one that hit (unless it pierces) or was Blocked is spent.
@@ -669,6 +680,8 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
   }
   // A body knocked down and still pushed knocks down whoever it runs into (a Chain Knockdown), after every blow this Tick has landed.
   if (fighting) fighters = resolveChainKnockdowns(state.fighters, fighters, tuning, emit, delve, state.rng.seed);
+  // A Bind goes on, tears the Weapon away or is broken, by what every blow this Tick did to the two in it.
+  if (fighting) fighters = resolveBinds(fighters, events, tick, arena, tuning, emit);
   // A Lost Weapon is taken up, or comes back, on what every blow this Tick has left of its owner.
   if (fighting) fighters = recoverWeapons(fighters, tick, tuning, emit);
   // Every blow landed or Blocked this Tick freezes its attacker and defender (Hit-stop), from next Tick on.

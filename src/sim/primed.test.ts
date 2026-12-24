@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
 import { loadTuningData } from '../tuning';
 import { attack, createMatch, disarmFighter, arenaOf, hashValue, IDLE_INTENT, mirrorDirection, runDuel, stepMatch, wait, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
-import { disarmBlocked, stepPrimed } from './primed';
+import { bindBlocked, stepPrimed } from './primed';
 
 const tuning = loadTuningData();
 const COST = tuning.rage.costs['Primed Blade'];
@@ -26,7 +26,7 @@ function met(m: MatchState, guard = mirrorDirection('Left')): { m: MatchState; s
   const mine: Intent = { ...IDLE_INTENT, block: true, direction: guard };
   m = run(m, 10, mine, IDLE_INTENT, seen);
   m = run(m, 40, mine, { ...IDLE_INTENT, attack: true, direction: 'Left' }, seen);
-  return { m: run(m, 40, mine, IDLE_INTENT, seen), seen };
+  return { m: run(m, 80, mine, IDLE_INTENT, seen), seen };
 }
 
 describe('Primed Blade', () => {
@@ -77,22 +77,30 @@ describe('Primed Blade', () => {
     expect(me(wrong.m).rage!.points).toBeGreaterThanOrEqual(COST);
   });
 
-  it('spares a teammate, an attacker already without its Weapon, and is not spent on them; one of several Blocks spends it', () => {
+  it('spares a teammate, an attacker already without its Weapon, and is not spent on them; one of several Blocks begins the Bind', () => {
     const base = press(start(COST, 'Arming Sword', 1.6)).duel;
     const blow = { type: 'Block', attacker: 1, defender: 0, direction: 'Left', point: { x: 0, y: 1, z: 0 }, bladeSpeed: 20, heavy: false } as const;
     const arena = arenaOf(tuning, base.arena);
-    const after = (fs: readonly FighterState[], events: SimEvent[], out: SimEvent[] = []) => disarmBlocked(fs, fs, events, 100, arena, tuning, (e) => out.push(e));
+    const after = (fs: readonly FighterState[], events: SimEvent[], out: SimEvent[] = []) => bindBlocked(fs, fs, events, 100, arena, tuning, (e: SimEvent) => out.push(e));
     const mates = base.fighters.map((f) => ({ ...f, team: 0 }));
     expect(after(mates, [blow])).toBe(mates);
     const bare = base.fighters.map((f, i) => (i === 1 ? disarmFighter(base.fighters, 1, 0, 90, arena, tuning, () => undefined) : f));
     expect(after(bare, [blow])).toBe(bare);
     expect(after(base.fighters, [{ ...blow, broken: true }])).toBe(base.fighters);
     const out: SimEvent[] = [];
-    const three = [...base.fighters, base.fighters[1]!];
+    const recoiling = { ...base.fighters[1]!, action: { kind: 'Stagger', cause: 'Blocked' } as const };
+    const guarding = { ...base.fighters[0]!, action: { kind: 'Block', direction: 'Right', age: 9 } as const };
+    const three = [guarding, recoiling, recoiling];
     const struck = after(three, [blow, { ...blow, attacker: 2 }], out);
-    expect(struck[1]!.lost).toBeDefined();
-    expect(struck[2]!.lost).toBeUndefined();
-    expect(out).toHaveLength(1);
+    expect(struck.map((f) => f.action.kind)).toEqual(['Bind', 'Bind', 'Stagger']);
+    expect(out).toEqual([{ type: 'Bind', fighter: 0, caught: 1, point: blow.point }]);
+    // One another blow sent reeling cannot be held: its Weapon goes at once.
+    const reeling = after([guarding, { ...recoiling, action: { kind: 'Stagger', cause: 'Hit' } }], [blow]);
+    expect(reeling[1]!.lost).toBeDefined();
+    expect(reeling[0]!.primed).toBeUndefined();
+    // A Blocker struck by another the same Tick holds nothing.
+    const hit = [{ ...guarding, action: { kind: 'Stagger', cause: 'Hit' } as const }, recoiling];
+    expect(after(hit, [blow])).toBe(hit);
   });
 
   it('goes off with the Weapon, and stays on Sheathed', () => {

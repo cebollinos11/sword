@@ -31,7 +31,7 @@ import type {
   BodyFallCue,
   FootstepCue,
   ClatterCue,
-  DisarmCue,
+  BindCue, DisarmCue,
   DeathCue,
   DrawCue,
   DuelStartCue,
@@ -348,6 +348,8 @@ export class WebAudioPlayer implements SoundPlayer {
         return cue.weight === undefined ? this.clatter(cue) : this.weaponClatter(cue, cue.weight);
       case 'Disarm':
         return this.disarm(cue);
+      case 'Bind':
+        return this.bind(cue);
       case 'Thunk':
         return this.thunk(cue);
       case 'FumaStrike':
@@ -1264,6 +1266,15 @@ export class WebAudioPlayer implements SoundPlayer {
     this.ring(out, { base, partials: STEEL, peak: 0.24, decay: 1.9 });
     this.ring(out, { base: base * 1.5, partials: STEEL.slice(0, 3), at: 0.03, peak: 0.1, decay: 1.5 });
     this.hiss(out, { filter: 'bandpass', freq: 2400 * vary(0.08), to: 1100, q: 5, at: 0.06, dur: 0.5, peak: 0.35, attack: 0.04, flutter: 9 });
+  }
+
+  /** Blades grinding in a Bind: a clash, then a rasp of steel climbing in pitch until the Weapon is torn away. */
+  private bind(cue: BindCue): void {
+    const out = this.bus(0.3, 0.9);
+    const base = 760 * (1 - 0.25 * cue.weight) * vary(0.04);
+    this.ring(out, { base, partials: STEEL.slice(0, 3), peak: 0.16, decay: 0.5 });
+    this.hiss(out, { filter: 'bandpass', freq: 1500 * vary(0.06), to: 4200, q: 6, dur: cue.seconds + 0.12, peak: 0.7, attack: 0.05, flutter: 34 });
+    this.hiss(out, { filter: 'bandpass', freq: 620, to: 1500, q: 4, dur: cue.seconds + 0.12, peak: 0.4, attack: 0.08, flutter: 21 });
   }
 
   private thunk(cue: ThunkCue): void {

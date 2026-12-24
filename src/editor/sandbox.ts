@@ -307,6 +307,13 @@ function recoveryRollDuel(tuning: TuningData): SandboxRun {
   return scripted(tuning, 1.1, a, b, trackLength(a));
 }
 
+/** The Bind (docs/plans/primed-blade.md): yellow, its Primed Blade on (pick it a Weapon that has it: the Arming Sword), Blocks blue's Left and wrenches its Weapon away. */
+function bindDuel(tuning: TuningData): SandboxRun {
+  const initial = createInitialState(tuning, 1, duelPlacements(1.5), pickedWeapons(), undefined, undefined, pickedSizes());
+  const start = { ...initial, fighters: initial.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : f)) };
+  return precompute(duelSandbox(tuning), start, [scriptedController([...block('Right', 85), ...wait(1)]), scriptedController([...wait(20), ...attack('Left'), ...wait(1)])], 260);
+}
+
 /** How many Throwables yellow carries in the Throw scripts, whatever its kind's count: enough for every throw. */
 const THROW_SCRIPT_COUNT = 9;
 
@@ -415,6 +422,7 @@ const SCRIPTS: Record<string, (tuning: TuningData, local: LocalController) => Sa
   'Spin-up': spinUpDuel,
   Punch: punchDuel,
   Whirlwind: whirlwindDuel,
+  Bind: bindDuel,
   Backflip: backflipDuel,
   Cartwheel: cartwheelDuel,
   'Recovery Roll': recoveryRollDuel,
@@ -946,6 +954,7 @@ saved ${file} (${result})`),
         if (e.type === 'Sheathed') return `${e.tick} F${e.fighter} Sheathed`;
         if (e.type === 'Drawn') return `${e.tick} F${e.fighter} Drawn`;
         if (e.type === 'Poise') return `${e.tick} F${e.fighter} Poise ${e.broken ? 'broken' : `soaks (${e.left}/${e.max} left)`}`;
+        if (e.type === 'Bind') return `${e.tick} F${e.fighter} Binds F${e.caught}`;
         if (e.type === 'Primed') return `${e.tick} F${e.fighter} Primed Blade ${e.on ? 'on' : 'off'}`;
         if (e.type === 'RageDenied') return `${e.tick} F${e.fighter} has too little Rage`;
         if (e.type === 'RageReady') return `${e.tick} F${e.fighter} has the Rage for its Special (×${e.charges})`;

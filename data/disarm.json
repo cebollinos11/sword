@@ -3,6 +3,15 @@
   "arcHeight": 1.2,
   "distance": 3,
   "primedDistance": 5,
+  "bind": {
+    "lockSeconds": 0.15,
+    "wrenchSeconds": 0.3,
+    "followSeconds": 0.2,
+    "radius": 0.25,
+    "arcHeight": 2,
+    "pushDistance": 0.7,
+    "pushSeconds": 0.3
+  },
   "reach": 0.6,
   "returnSeconds": 10
 }

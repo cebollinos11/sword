@@ -4,7 +4,7 @@
  * events (ADR 0001); which burst or puff each event makes is pure, so it is tested headlessly.
  */
 import * as THREE from 'three';
-import type { SimState, Vec3 } from '../sim';
+import { bindPoint, type SimState, type Vec3 } from '../sim';
 import { throwableTuning, weaponByName, type TuningData } from '../tuning';
 import { BladeBlood, floorUnder } from './bladeBlood';
 import { BodyBlood } from './bodyBlood';
@@ -18,8 +18,8 @@ import { Strikes } from './strike';
  * are armour's Poise soaking a Hit or breaking under one; a `Soak` also rings out around the body, centred on `ring`.
  */
 export interface ImpactBurst {
-  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. */
-  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick';
+  /** `Spark`: a Fuma Shuriken striking a Wall or the floor (bouncing off it, or at full strength lodging in it), or a Weapon struck from the hand (Disarmed). `Soak` and `Break`: armour's Poise soaking a Hit, and breaking. `Kick`: a Kick landing. `Grind`: blades scraping in a Bind. */
+  readonly kind: 'Hit' | 'Heavy' | 'Block' | 'Chamber' | 'Spark' | 'Soak' | 'Break' | 'Kick' | 'Grind';
   readonly point: Vec3;
   readonly strength: number;
   /** Where a `Soak`'s ring is centred: the struck Fighter's axis at the contact's height. */
@@ -77,10 +77,18 @@ const SOAK_RING_COLOUR = 0x9cc8ff;
 export const FUMA_BOUNCE_SPARK = 0.75;
 /** A Weapon struck from the hand sparks this strongly. */
 export const DISARM_SPARK = 0.7;
+/** Blades grinding in a Bind spark every so many Ticks. */
+const BIND_SPARK_EVERY = 2;
 
 /** The bursts triggered by one Tick's events, in event order (strength: Blade Speed over the attacker's Weapon's reference speed). */
 export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning: TuningData): ImpactBurst[] {
   const bursts: ImpactBurst[] = [];
+  // Two blades grinding in a Bind shed sparks where they cross.
+  for (const f of duel.fighters) {
+    if (f.action.kind !== 'Bind' || f.action.role !== 'Wrench' || !f.primed || f.hitStop || f.motion.tick % BIND_SPARK_EVERY !== 0) continue;
+    const caught = duel.fighters[f.action.with];
+    if (caught) bursts.push({ kind: 'Grind', point: bindPoint({ ...f, action: f.action }, caught, tuning), strength: 1 });
+  }
   for (const e of duel.events) {
     if (e.type === 'DaggerBounced' || e.type === 'DaggerStuck') {
       // A Fuma's steel showers sparks off stone; a dagger or a Spear just goes in.
@@ -91,7 +99,9 @@ export function impactBursts(duel: Pick<SimState, 'events' | 'fighters'>, tuning
     }
     if (e.type === 'Disarmed') {
       // A Weapon struck from the hand: a hot shower off its steel, over the blow's own burst.
-      bursts.push({ kind: 'Spark', point: e.point, strength: DISARM_SPARK });
+      bursts.push({ kind: 'Spark', point: e.point, strength: e.primed ? 1 : DISARM_SPARK });
+      // Wrenched away in a Bind: the flash of a Chamber over it.
+      if (e.primed) bursts.push({ kind: 'Chamber', point: e.point, strength: 1 });
       continue;
     }
     if (e.type === 'DaggerHit' || e.type === 'SoldierHit') {
@@ -301,6 +311,18 @@ const LOOKS: Record<ImpactBurst['kind'], Look> = {
     gravity: 5,
     flashRadius: 0.42,
     flashLife: 0.15,
+  },
+  // Steel scraping on steel in a Bind: a few fine sparks a time and hardly a flash, so the blades still show.
+  Grind: {
+    colours: [0xffffff, 0xfff2a0, 0xffc040],
+    flashColour: 0xfff0c0,
+    count: 9,
+    speed: 3.6,
+    size: [0.01, 0.09],
+    life: 0.22,
+    gravity: 9,
+    flashRadius: 0.07,
+    flashLife: 0.06,
   },
   // A Fuma striking stone: a big, hot shower of long streaks, flung hard and arcing down, under a wide flash.
   Spark: {

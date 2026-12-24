@@ -231,8 +231,24 @@ export interface DisarmTuning {
   readonly arcHeight: number;
   /** How far from its owner it lies, with nothing in the way. */
   readonly distance: number;
-  /** The same, struck away by a Primed Blade's Block (docs/plans/primed-blade.md). */
+  /** The same, wrenched away by a Primed Blade (docs/plans/primed-blade.md). */
   readonly primedDistance: number;
+  /** The Bind a Primed Blade's Block begins (`src/sim/bind.ts`). */
+  readonly bind: {
+    /** How long the blades stay locked where they met. */
+    readonly lockSeconds: number;
+    /** How long the circle that tears the Weapon away takes. */
+    readonly wrenchSeconds: number;
+    /** How long the winner's blade follows through before it can act again. */
+    readonly followSeconds: number;
+    /** The circle's radius (m), where the blades cross. */
+    readonly radius: number;
+    /** How high (m) the Weapon torn away flies. */
+    readonly arcHeight: number;
+    /** How far (m), and over how long, the Disarmed Fighter stumbles back. */
+    readonly pushDistance: number;
+    readonly pushSeconds: number;
+  };
   /** How near its owner must stand to take it up. */
   readonly reach: number;
   /** Seconds after which it is back in its owner's slot by itself. */
@@ -1112,11 +1128,21 @@ function wholeTicks(obj: Record<string, unknown>, key: string, where: string): n
 
 function parseDisarm(raw: unknown): DisarmTuning {
   const d = record(raw, 'disarm');
+  const b = record(d.bind, 'disarm.bind');
   return {
     flightSeconds: positiveNumber(d, 'flightSeconds', 'disarm'),
     arcHeight: nonNegativeNumber(d, 'arcHeight', 'disarm'),
     distance: nonNegativeNumber(d, 'distance', 'disarm'),
     primedDistance: nonNegativeNumber(d, 'primedDistance', 'disarm'),
+    bind: {
+      lockSeconds: positiveNumber(b, 'lockSeconds', 'disarm.bind'),
+      wrenchSeconds: positiveNumber(b, 'wrenchSeconds', 'disarm.bind'),
+      followSeconds: positiveNumber(b, 'followSeconds', 'disarm.bind'),
+      radius: nonNegativeNumber(b, 'radius', 'disarm.bind'),
+      arcHeight: nonNegativeNumber(b, 'arcHeight', 'disarm.bind'),
+      pushDistance: nonNegativeNumber(b, 'pushDistance', 'disarm.bind'),
+      pushSeconds: positiveNumber(b, 'pushSeconds', 'disarm.bind'),
+    },
     reach: positiveNumber(d, 'reach', 'disarm'),
     returnSeconds: positiveNumber(d, 'returnSeconds', 'disarm'),
   };

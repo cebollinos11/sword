@@ -4,8 +4,8 @@
  * and it is hashed, snapshotted and rolled back with the Fighter. While it is lost the Fighter is Weaponless (`weaponless`) and Sheathed: it
  * Punches, runs, cannot Block and has nothing to Draw. Its flight is a closed form of the Tick (`lostWeaponAt`) and touches nobody.
  *
- * What Disarms is not decided here but for the early Chamber (`disarmChambered`, whose press `resolveChambers` judged); a Primed Blade's Block is
- * `src/sim/primed.ts`'s.
+ * What Disarms is not decided here but for the early Chamber (`disarmChambered`, whose press `resolveChambers` judged); a Primed Blade's Bind is
+ * `src/sim/bind.ts`'s.
  */
 import { sizedTuning, type ArenaGeometry, type TuningData } from '../tuning';
 import { IDLE_ACTION, IDLE_MOTION, idleMotionFor, weaponless } from './actions';
@@ -37,15 +37,17 @@ export interface DisarmBlow {
   readonly point?: Vec3;
   /** How far (m) it sends the Weapon (default: `disarm.distance`). */
   readonly distance?: number;
-  /** A Primed Blade's Block (`src/sim/primed.ts`): the event says so. */
+  /** A Primed Blade's Bind (`src/sim/bind.ts`): the event says so. */
   readonly primed?: true;
+  /** Torn away at the end of a Bind's circle: it flies high (`LostWeapon.wrenched`). */
+  readonly wrenched?: true;
 }
 
 /** Whether `f` has its Weapon in hand, so it can be Disarmed: in the Duel, alive, neither Sheathed nor Weaponless. */
 export const canBeDisarmed = (f: FighterState): boolean => inDuel(f) && f.hp > 0 && !f.sheathed && !weaponless(f);
 
 /** Actions done with the Weapon in hand: one that loses it is Idle at once. */
-const NEEDS_WEAPON: readonly Action['kind'][] = ['Attack', 'Block', 'Whirlwind', 'Sheathe', 'Draw'];
+const NEEDS_WEAPON: readonly Action['kind'][] = ['Attack', 'Block', 'Bind', 'Whirlwind', 'Sheathe', 'Draw'];
 
 /**
  * Fighter `i` of `fighters` with its Weapon struck from its hand by Fighter `by` on Tick `tick` (event `Disarmed`): `lost`, Sheathed, its pose
@@ -63,7 +65,7 @@ export function disarmFighter(fighters: readonly FighterState[], i: number, by: 
   const idle = f.action.kind === 'Idle' || NEEDS_WEAPON.includes(f.action.kind);
   const action: Action = idle ? IDLE_ACTION : f.action.kind === 'Knockdown' ? { ...f.action, guard: null } : f.action;
   const motion = idle ? followMotion(fighterTuning(tuning, f), f.weapon, f.motion, { name: idleMotionFor({ sheathed: true }), tick: 0 }) : f.motion;
-  return withPose({ ...f, action, motion, sheathed: true, lost: { from, at, tick } }, tuning);
+  return withPose({ ...f, action, motion, sheathed: true, lost: { from, at, tick, ...(blow.wrenched && { wrenched: true as const }) } }, tuning);
 }
 
 /**
@@ -179,13 +181,15 @@ export interface LostWeaponPose {
 
 /**
  * Where a Lost Weapon is on Tick `tick` (a fraction of one between two, for the Renderer) and how it has turned: from the hand to where it
- * lies over `disarm.flightSeconds`, evenly over the ground, in an arc `disarm.arcHeight` above the straight line. A closed form: no state.
+ * lies over `disarm.flightSeconds`, evenly over the ground, in an arc `disarm.arcHeight` above the straight line (`disarm.bind.arcHeight` for one
+ * wrenched away in a Bind). A closed form: no state.
  */
 export function lostWeaponAt(lost: LostWeapon, tick: number, tuning: TuningData): LostWeaponPose {
   const ticks = flightTicks(tuning);
   const age = tick - lost.tick;
   const u = age >= ticks ? 1 : Math.max(0, age / ticks);
   const { from, at } = lost;
-  const y = from.y + (at.y - from.y) * u + 4 * tuning.disarm.arcHeight * u * (1 - u);
+  const arc = lost.wrenched ? tuning.disarm.bind.arcHeight : tuning.disarm.arcHeight;
+  const y = from.y + (at.y - from.y) * u + 4 * arc * u * (1 - u);
   return { position: u === 1 ? at : { x: from.x + (at.x - from.x) * u, y, z: from.z + (at.z - from.z) * u }, turn: FLIGHT_TURNS * 2 * Math.PI * u, flown: u, landed: u === 1 };
 }

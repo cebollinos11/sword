@@ -19,6 +19,8 @@ import type { ActionHandler, ActionUpdate } from './types';
 export const STAGGER_MOTION = 'Stagger';
 /** The Motion that animates (and times) the recoil of a Blocked attacker: a short Stagger. */
 export const RECOIL_MOTION = 'Recoil';
+/** The Motion that animates (and times) the reel of a Fighter whose Weapon was wrenched away in a Bind: the empty hand flung up. */
+export const DISARMED_MOTION = 'StaggerDisarmed';
 /** The Motion that animates (and times) a hard Landing: a crouch the Fighter is open in. */
 export const LAND_MOTION = 'Land';
 
@@ -29,6 +31,7 @@ export const LAND_MOTION = 'Land';
 export function staggerMotionName(tuning: Pick<TuningData, 'motions' | 'motionOverrides'>, weapon: string, cause: StaggerCause, from?: Direction): string {
   if (cause === 'Blocked') return RECOIL_MOTION;
   if (cause === 'Landed') return LAND_MOTION;
+  if (cause === 'Disarmed') return DISARMED_MOTION;
   const reaction = from && `${STAGGER_MOTION}${from}`;
   return reaction && weaponMotion(tuning, weapon, reaction) ? reaction : STAGGER_MOTION;
 }
