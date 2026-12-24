@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { castOf, castTimings, shockRay, TICK_SECONDS, type FighterState, type SimState, type Vec3 } from '../sim';
 import type { ArenaGeometry, CastShock, TuningData } from '../tuning';
 import { KNIFE_COLOUR, QUAKE_COLOUR } from './effectColours';
-import { LIGHT_OVER, scatter, type Mote } from './effectView';
+import { LIGHT_OVER, scatter, type Mote } from './motes';
 import type { DrawnPose } from './fighterView';
 
 /** Ticks a shock's wave takes to its rim. The Simulation fells everyone at once, so it is quick. */
