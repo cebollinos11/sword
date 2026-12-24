@@ -1,15 +1,16 @@
 # Rage and Specials
 
 The Whirlwind was free and unlimited, which made it too strong in a Player's hands. A Player now earns **Rage** by fighting and spends it on
-the **Special** of the Weapon it wields. The Arming Sword's is the Primed Blade (docs/plans/primed-blade.md), every other Weapon's the Whirlwind; unblockable blows and so on come later.
+the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/specials.md.
 
 ## Rules
 
 - **Who:** human Players only, in every Format (traitors too). An AI's Special is free, as is that of an AI that takes over from a Player who left.
-- **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). The Flail has none yet: G does nothing, the meter is hidden, and
+- **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). With a Weapon that names none, G does nothing, the meter is hidden, and
   Rage neither fills nor drains while it is wielded.
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
-- **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing.
+- **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
+  (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored.
 - **Drain:** after 8 s with no gain it drains (a full meter in 30 s), but only while it is below the Special's cost: a Special earned is never lost.
 - **Reset:** empty in a new Match, Run or Rematch. Carried over Duels, Floors, revives and the Soldiers a Player takes over.
 
@@ -36,6 +37,7 @@ Whirlwind's own Hits and kills give nothing.
 - HUD (`RageBar`, `src/play/rageBar.ts`; in Battles too): at the bottom centre, the Weapon's Special by name (and its key) over a bar with a notch
   at the cost. It heats up as it fills: the red brightens and a pixel fire (`rageFire.ts`) climbs along it, gold from the cost on (the key bobs), white-hot
   and `×2` when full. A gain flashes and jolts the bar, a charge earned bursts, a spend burns off.
+- While an effect runs, the time it has left drains over the bar in the effect's colour, with the seconds beside its name; the last second blinks.
 - A denied press shakes the bar, blinks the missing part up to the notch and says "Not enough Rage", with a dull knock. A charge earned
   (`RageReady`) sounds a flame catching and a rising ring. Only the Player whose Rage it is hears either.
 - A Player who asks their system for less motion gets no fire, shaking or bobbing.
@@ -52,5 +54,4 @@ The Editor's sandbox can give any Weapon any Special: "Tuning Data", Weapons, "S
 
 ## Not yet
 
-- A Special for the Flail.
 - A touch pad for the Special (touch never had one for the Whirlwind).

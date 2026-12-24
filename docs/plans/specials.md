@@ -7,12 +7,12 @@ without code.
 > `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
 > One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean. The slow tier (`npm run test:slow`) runs once, after the last Stage.
 
-Status: Stage 1 built.
+Status: Stages 1 and 2 built.
 
 ## Progress
 
 - [x] Stage 1: the generic base, with today's two Specials moved onto it
-- [ ] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
+- [x] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
 - [ ] Stage 3: casts (Earthshaker, Fan of Knives)
 - [ ] Stage 4: holds (Suplex, Hook and Fling)
 - [ ] Stage 5: the AI uses and answers them
@@ -175,6 +175,29 @@ Result:
 
 **2. Timed effects.** The `wound` helper alone in its own commit, then the four effects with looks and sounds. *Twin Swords, Sword and Shield, Flail and Dagger
 change over.*
+
+Result:
+
+- `src/sim/effect.ts` holds the life of an effect: `stepSwitches` (last in `step`, in place of `stepPrimed`) ends the ones that are over, then answers each fresh press for both kinds that
+  live on `FighterState.special`. `endEffects` alone runs once the Duel is over. State: `special: { name, until, weapon? }`; `weapon` is what it ends with, absent for one of the bare hands'.
+- **Flags, not names.** `effectOn(f, tuning)` gives the running effect; a rule asks it for its flag. A new flag is a line in `EffectFlags` and in its parser (`src/tuning/specials.ts`), and one
+  question where the rule is.
+- **It starts** at any time but in a Bind, a Stagger or a Knockdown: it is no way out of a blow already taken (Aegis would be). An invulnerable one shakes off a Slow as it starts.
+- **`wound(f, damage, tuning)` and `absorbs(f, tuning)`** (`src/sim/wound.ts`): every blow or fall goes through the first, and asks the second before it Staggers, fells, Slows or pushes. A new
+  blow (an Earthshaker, a hold) must do both, and set `absorbed` on its event with `damage: 0`: sound, sparks and camera all read that. An absorbed blow lands (its swing hits it once), stops a Throwable
+  that any body stops, freezes nobody, earns no Rage and heals nobody.
+- **Aegis and pushes:** a Kick slides it as far as the Knockdown it would have been, on its feet, with its Action going on. A heavy blow on its Block still slides it, never breaks it. A pushed
+  body stops at it (no Chain). Its own Attack Blocked or Chambered still recoils: that is no blow. A Primed Blade that Blocks it stays primed, unspent.
+- **Flurry:** `AttackAction.pace`, latched in `startAttack`. Ask `swingTuning` (`mods.ts`; `fighterTuning` includes it) for the timings of an Attack, never the bare Tuning Data. With `noRecovery` a
+  held attack never holds its Wind-up, and one Tick of Recovery (the last stretch of the Blade Sweep) leads into the next.
+- **Beyond the plan:** a Hit from a quickened Attack Staggers as much shorter (`StaggerAction.pace`). Without it the first Hit was the last: the next came before the Stagger's end, five in a row, 100 HP
+  in 2.6 s with nothing to do about it. Now the victim gets a few Ticks between Hits, enough for a Block held in the right Direction, which Staggers the Flurry. (Not so for the Dagger, whose swings are shorter
+  still: it needs another number before it gets a Flurry.)
+- **Hellfire:** most of its swings are Heavy Blows, so it knocks down, through Blocks, for 8 s. The strongest of the four on paper; watch it.
+- **Look:** `src/render/effectView.ts`, by flag, pure in the state and the drawn Tick; colours in `effectColours.ts` (the Rage bar's too). Fire is drawn light, not a real one: another light in
+  the scene would have every shader compiled again. The sandbox script "Effect" plays the picked Weapon's from start to end.
+- **AI:** neither uses nor answers one. It reads a quickened swing's timings rightly, but takes its Recovery, which never comes, for an opening (`openingLeft`): for Stage 5.
+- Protocol 74.
 
 **3. Casts.** The `Cast` Action, Earthshaker, Fan of Knives, their Motions. *The Sledge Hammer changes over.*
 
