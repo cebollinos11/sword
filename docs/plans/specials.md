@@ -286,6 +286,7 @@ Result:
 - **Memory:** `special` (its rest) and `specialReads`, both absent while unused. Protocol 77.
 - **Modes:** whoever fights by the rule AI has it, by its difficulty and Style as the Whirlwind did: Duels, Teams, the party's AIs, and any Troop of Skilled or better, or a Showoff. A Troop posted on its ground uses none (it did not Whirlwind either),
   nor does the Battle pilot (Hard). A Holder never throws at its own side, so an Ally does not throw at the party.
+- **Lava:** a Skilled Halberdier or Brute does throw or shock people into it: 12 Deaths in the Warband soak (`warbandSoak.slow.test.ts`), 10 of them of the party's, which the soak now counts as pushes (causes `throw` and `shock`).
 - **The AI golden test passed as recorded:** it plays Easy, Normal and Hard, whose two knobs are 0 and draw no random number, so nothing was re-recorded.
 - **To answer or use a new kind** (the Crescent Wave), add a member to `Answer` and `USE_RATE` and its worth to `specialTable.ts`: `shotsWorth` already judges a spread of shots by who stands in it, and `answerSpecial` (`ai/specialAnswer.ts`) is where one in flight is met.
 - **Balance** (a full table comes after Stage 6; `MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
