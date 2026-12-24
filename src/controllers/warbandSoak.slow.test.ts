@@ -1007,7 +1007,8 @@ function playBossRun(
         } else {
           if (b.otherPromoted === null) b.otherPromoted = next.tick;
           // Stage 4's rule, by the Bubble's own: this guard went into its nearest Bubble while the Boss Soldier, promotable into that same Bubble,
-          // stayed in the Crowd. The Soldiers' places and the party's are those the Bubble read (nobody unpromoted moves in a promotion).
+          // stayed in the Crowd. (A guard may go before it into an ally's Bubble while the Boss Soldier's own is full.) Everyone's place is the one the
+          // Bubble read, as the Tick began: the Crowd and the party move after it.
           if (
             b.bossSkipped === null &&
             boss >= 0 &&
@@ -1017,15 +1018,15 @@ function playBossRun(
           ) {
             const t = arenaTuning(tuning, next.duel.arena);
             const map = battleMapOf(t.battle, next.duel.arena);
-            const centres = (next.config.players ?? []).flatMap((k) => {
-              const x = next.duel.fighters[k]!;
-              return inDuel(x) ? [x] : [];
-            });
+            // A Bubble for every party Fighter, the AI allies' too (`floorStep`).
+            const centres = at.duel.fighters
+              .slice(0, next.config.teams.length)
+              .filter((x) => inDuel(x));
             const walks = centres.map((x) =>
               walkField(t.battle, map, x.position.x, x.position.z, x.y),
             );
             const awayOf = (bi: number, s: number) =>
-              walkDistance(walks[bi]!, c.x[s]!, c.z[s]!, c.surface[s]!);
+              walkDistance(walks[bi]!, pc.x[s]!, pc.z[s]!, pc.surface[s]!);
             const nearest = (s: number) =>
               centres.reduce(
                 (best, _, bi) => (awayOf(bi, s) < awayOf(best, s) ? bi : best),
@@ -1037,9 +1038,9 @@ function playBossRun(
               const dy = Math.abs(
                 soldierHeight(
                   map.field,
-                  c.surface[boss]!,
-                  c.x[boss]!,
-                  c.z[boss]!,
+                  pc.surface[boss]!,
+                  pc.x[boss]!,
+                  pc.z[boss]!,
                 ) - centres[bi]!.y,
               );
               if (
@@ -2251,6 +2252,7 @@ type LavaCause =
   | "kick"
   | "slide"
   | "whirlwind"
+  | "disarm"
   | "chain"
   | "knockdown"
   | "walked";
@@ -2258,6 +2260,7 @@ const LAVA_CAUSES: readonly LavaCause[] = [
   "kick",
   "slide",
   "whirlwind",
+  "disarm",
   "chain",
   "knockdown",
   "walked",
@@ -2399,7 +2402,7 @@ interface LavaFloorCache {
 
 /**
  * A `RunOptions.watch` for the Stage 7d checks, on every Tick of a Delver Floor: each Floor's lava by tier and kind; each Death by Lava classified by
- * what pushed the victim in the 3 s before (a Kick, a heavy blow's Slide (a Hit's, or a Block's or a Block Break's), a Whirlwind blow (a Hit or a Block), a Chain Knockdown, a Knockdown of unknown start, else it
+ * what pushed the victim in the 3 s before (a Kick, a heavy blow's Slide (a Hit's, or a Block's or a Block Break's), a Whirlwind blow (a Hit or a Block), a Bind's Disarm, a Chain Knockdown, a Knockdown of unknown start, else it
  * walked in) and by who died; the ground under every living unpromoted Soldier (never lava) and the Soldier-Ticks in lava Halls; each Pickup added
  * and each Revived spot (never on lava or within `LAVA_KEEP`); and the party's Fighter-Ticks on a bridge, a pit's ring and beside a trough.
  */
@@ -2557,6 +2560,15 @@ function lavaWatcher(): {
           source: e.attacker,
           text: `Block ${e.attacker}->${e.defender} ${e.broken ? "BROKEN" : e.whirlwind ? "whirlwind" : "HEAVY"}`,
         });
+      // A Bind's Disarm reels the loser back (`disarm.bind.pushDistance`): one at a lava room's edge went in, steering away (2026-12-24).
+      else if (e.type === "Stagger" && e.cause === "Disarmed")
+        recent.push({
+          tick: next.tick,
+          kind: "disarm",
+          target: e.fighter,
+          source: -1,
+          text: `Disarmed ${e.fighter} (reeling from a Bind)`,
+        });
       else if (e.type === "ChainKnockdown")
         recent.push({
           tick: next.tick,
@@ -2598,6 +2610,7 @@ function lavaWatcher(): {
           p.kind === "kick" ||
           p.kind === "slide" ||
           p.kind === "whirlwind" ||
+          p.kind === "disarm" ||
           p.kind === "chain",
       );
       const cause: LavaCause =
@@ -4698,28 +4711,29 @@ describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
 
   /** The longest (s) the Boss on its throne is given. */
   const THRONE_SECONDS = 600;
+  /**
+   * How many seeds it searches: about 1 in 13 has a throne, and on half of those the Boss walks down its step before it is promoted
+   * (measured on seeds 81 to 240; none of the 6 in seeds 1 to 80 showed the fight).
+   */
+  const THRONE_SEARCH = 240;
 
   it(`a Boss on its throne and a fight on a dais: the first Boss Floor (Floor 3, seed order) whose Boss Hall is a dais with the Boss's post on it; the immortal party (the Delver pilot and two Hard allies) plays it until the Boss Warband is wiped (cap ${THRONE_SECONDS} s); the Boss Soldier is dealt on the dais and promoted on it, and a hit is landed or taken by a Fighter standing on it`, () => {
     const tuning = base;
     const BOSS_FLOOR = 3;
-    /** The Boss Floors (Floor 3, seed order) whose Boss Hall has a throne on a dais. */
-    const found: { run: string; hall: number }[] = [];
-    for (let n = 1; n <= SEARCH; n++) {
+    /** The Boss Floor of seed `n`, if its Boss Hall has a throne on a dais. */
+    const throneOf = (n: number): { run: string; hall: number } | null => {
       const run = `gen:greybox:${n}`;
       const plan = floorOf(
         tuning,
         floorArenaName(runSeed(run), BOSS_FLOOR),
       )!.plan;
       const boss = plan.markers.boss;
-      if (!boss || !isBossFloor(tuning.delver, BOSS_FLOOR)) continue;
+      if (!boss || !isBossFloor(tuning.delver, BOSS_FLOOR)) return null;
       const hall = plan.halls[boss.hall]!;
-      if (hall.kind === "Boss" && hall.feature?.kind === "dais")
-        found.push({ run, hall: boss.hall });
-    }
-    if (found.length === 0)
-      throw new Error(
-        `no Boss Floor of the first ${SEARCH} seeds has a Boss Hall with a throne on a dais`,
-      );
+      return hall.kind === "Boss" && hall.feature?.kind === "dais"
+        ? { run, hall: boss.hall }
+        : null;
+    };
     /** Plays one of them. */
     const play = (at0: { run: string; hall: number }) => {
       const found = at0;
@@ -4874,7 +4888,10 @@ describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
     const tried: string[] = [];
     let chosen: ReturnType<typeof play> | null = null;
     const platformProblems: string[] = [];
-    for (const c0 of found) {
+    // Seed by seed, each throne played as it is found, so no Floor past the first that shows it is built.
+    for (let n = 1; n <= THRONE_SEARCH; n++) {
+      const c0 = throneOf(n);
+      if (!c0) continue;
       const x = play(c0);
       platformProblems.push(...x.platforms.inside, ...x.platforms.dropped);
       if (x.shown) {
@@ -4884,7 +4901,7 @@ describe("vertical Halls", { timeout: 60 * 60_000 }, () => {
       tried.push(x.line);
     }
     console.log(
-      `\n${found.length} Boss Floor(s) in the first ${SEARCH} seeds have a throne on a dais; ${tried.length} earlier one(s) did not show the fight on it:\n${tried.map((l) => `  skipped: ${l}`).join("\n")}\n  chosen: ${chosen?.line ?? "none"}`,
+      `\nThrones on a dais among the first ${THRONE_SEARCH} seeds, in seed order: ${tried.length} earlier one(s) did not show the fight on it:\n${tried.map((l) => `  skipped: ${l}`).join("\n")}\n  chosen: ${chosen?.line ?? "none"}`,
     );
     expect(
       chosen,
@@ -5051,7 +5068,7 @@ describe("lava", { timeout: 60 * 60_000 }, () => {
   // victim, the promoted Soldiers among them (docs/plans/delver.md, Stage 7d's Result). Even that is rare: the soak saw one at most (a party
   // Player by chain), and a roster change that reshuffled the seeded fights took it away (2026-12-03). So the count is reported, not asserted:
   // lavaScenes.slow.test.ts is what proves a kick and a Slide into lava kill.
-  it("reports: Fighters who died in lava by a push (a kick, a Slide, a Knockdown or a Whirlwind), with the count by cause and by victim", () => {
+  it("reports: Fighters who died in lava by a push (a kick, a Slide, a Knockdown, a Whirlwind or a Disarm), with the count by cause and by victim", () => {
     const t = report();
     const pushed = t.deaths.filter((d) => d.cause !== "walked");
     const promoted = pushed.filter((d) => d.who === "promoted Soldier").length;

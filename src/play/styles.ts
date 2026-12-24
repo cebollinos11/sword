@@ -88,6 +88,9 @@ const CSS = `
 .hud-rage.ready .hud-rage-track { box-shadow: 0 0 0 var(--px) #000, 0 0 0 calc(var(--px) * 2) #ffd56a, 0 0 calc(1.1rem * var(--rage)) calc(var(--px) * 2) #ff8a1f; }
 .hud-rage.full .hud-rage-fill { background-color: #ffe08a; animation: hud-rage-full 0.5s steps(3, end) infinite alternate; }
 .hud-rage.full .hud-rage-special, .hud-rage.full kbd { color: #fff6d6; }
+.hud-rage.on .hud-rage-special, .hud-rage.on kbd { color: #8fe8ff; }
+.hud-rage.on kbd:not(.held) { animation: none; }
+.hud-rage.on .hud-rage-notch { background: #8fe8ff; }
 .hud-rage.denied .hud-rage-special, .hud-rage.denied kbd { color: #ff6a58; }
 @keyframes hud-rage-key { 50% { transform: translateY(calc(var(--px) * -2)); } }
 @keyframes hud-rage-full { to { filter: brightness(1.25); } }
@@ -99,6 +102,9 @@ const CSS = `
 .hud-hint[hidden] { display: none; }
 .hud-score { font-family: var(--font-display); font-size: clamp(0.9rem, 3.4vw, 1.4rem); white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hud-stairs { font-size: clamp(0.75rem, 2.6vw, 0.95rem); white-space: nowrap; margin-top: 0.2rem; color: #ffd27a; }
+/* The Player's Weapon is lost (docs/plans/disarm.md): over the banner, clear of the touch controls. */
+.hud-disarmed { position: absolute; top: 23%; left: 0; right: 0; padding: 0 0.6rem; text-align: center; font-size: clamp(1rem, 4.2vw, 1.3rem); color: #ffd76a; text-shadow: var(--px) var(--px) 0 #000; }
+.hud-disarmed[hidden] { display: none; }
 /* A phone: the Floor line (with its XP) wraps under itself rather than running off the screen. */
 @media (max-width: 640px) { .hud-centre { flex: 1 1 0; min-width: 0; } .hud-score { white-space: normal; } }
 .hud-banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
@@ -156,8 +162,8 @@ const CSS = `
 .hud-letterbox-0 { top: 0; transform-origin: top; }
 .hud-letterbox-1 { bottom: 0; transform-origin: bottom; }
 .hud-cinematic .hud-letterbox { transform: scaleY(1); }
-.hud-top, .hud-crosshair { transition: opacity 250ms steps(4, end); }
-.hud-cinematic .hud-top, .hud-cinematic .hud-crosshair { opacity: 0; }
+.hud-top, .hud-crosshair, .hud-disarmed { transition: opacity 250ms steps(4, end); }
+.hud-cinematic .hud-top, .hud-cinematic .hud-crosshair, .hud-cinematic .hud-disarmed { opacity: 0; }
 .hud-fade { position: absolute; inset: 0; background: #000; opacity: 0; }
 .hud-doors { position: absolute; inset: 0; overflow: hidden; transition: opacity 250ms steps(4, end); }
 .hud-cinematic .hud-doors { opacity: 0; }

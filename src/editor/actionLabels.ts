@@ -28,6 +28,8 @@ export function describeAction(a: Action): string {
       return `Backflip · ${a.phase}`;
     case 'Cartwheel':
       return `Cartwheel ${a.side} · ${a.phase}`;
+    case 'Bind':
+      return `Bind · ${a.role} (F${a.with})`;
     case 'Idle':
     case 'Fall':
     case 'Sheathe':

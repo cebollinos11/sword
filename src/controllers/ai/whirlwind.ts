@@ -2,7 +2,7 @@
  * The Whirlwind: beginning and steering its own (`spinMoment`, `ownWhirlwind`, `spinSteer`), and answering an
  * enemy's (`answerWhirlwind`).
  */
-import { canThrow, type FighterState, hasRageFor, IDLE_INTENT, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
+import { canPrime, canThrow, type FighterState, hasRageFor, IDLE_INTENT, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
 import { canWhirlwind } from '../../tuning';
 import type { Ally, Enemy, Observation, Sighting, TeamView } from './types';
 import { LEVEL, THRUST_REACH, ZERO } from './constants';
@@ -27,6 +27,16 @@ const SPIN_AHEAD = 2;
 
 /** Held armed with no safe way to spin, it lets go anyway after this many Ticks. */
 const SPIN_WAIT = 60;
+
+/** It switches its Primed Blade on with its target within this far (m). */
+const PRIME_WITHIN = 6;
+
+/**
+ * Whether it presses for its Primed Blade this Tick (`primeRate`; docs/plans/primed-blade.md): drawn, with a Weapon that has it, off, and its target
+ * near. On, it leaves it on until a Block spends it. No random number is drawn before the last test, so an AI that never does draws nothing.
+ */
+export const primeMoment = (ctx: AiContext, self: FighterState, focused: Enemy): boolean =>
+  ctx.skill.primeRate > 0 && !self.primed && !self.specialHeld && !self.sheathed && focused.level && focused.flat <= PRIME_WITHIN && canPrime(self, ctx.tuning) && hasRageFor(self, ctx.tuning) && chance(ctx, ctx.skill.primeRate);
 
 /** Seeing a Whirlwind hold it cannot hit first, it backs out this far (m) beyond the spinner's reach. */
 const WHIRL_CLEAR = 1.5;

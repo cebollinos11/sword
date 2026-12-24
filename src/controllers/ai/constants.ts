@@ -24,7 +24,7 @@ export const HOVER_MARGIN = 0.25;
 /** Disengaging, it backs off to this far (m) beyond the longer reach. */
 export const DISENGAGE_MARGIN = 1.0;
 
-/** A Chamber is pressed this many Ticks into the incoming Release (1 = its first Tick). */
+/** A Chamber meant to Disarm (`disarmRate`) is pressed this many Ticks into the incoming Release (1 = its first Tick); any other just after `chamber.disarmSeconds` of it. */
 export const CHAMBER_AT = 2;
 
 /** It aims (pitch) at this height (m) up a standing Fighter: the chest. */

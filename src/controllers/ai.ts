@@ -161,6 +161,9 @@
  *    not swing into it steps back from (`PUNCH_WATCH`), as no Block stops one.
  *  - With no Weapon at all (`weaponless`: an unarmed Delver Troop, or a Player it took over that lost its Weapons), it fights with its
  *    fists, in close (`ai/unarmed.ts`).
+ *  - Disarmed (`FighterState.lost`, docs/plans/disarm.md), it runs to its Weapon and takes it up (`ai/fetch.ts`), boxing or going round an enemy in
+ *    its way; back in its slot by itself, it Draws it as any Sheathed one does. The share `disarmRate` of its own Chambers it presses early
+ *    enough to Disarm (`chamberPress`).
  *  - In a Battle, as a promoted Soldier (`FighterState.soldier.role`): holding an Attack Slot it chases without giving
  *    up (never Disengages); Waiting (no Attack Slot) it fights only promoted allies, never a Player, and with none on it
  *    walks to its spot on the waiting ring (`waitAtRing`) and stands there facing the Player.
@@ -198,8 +201,9 @@ import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } fro
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
-import { answerWhirlwind, ownWhirlwind, spinMoment } from './ai/whirlwind';
+import { answerWhirlwind, ownWhirlwind, spinMoment, primeMoment } from './ai/whirlwind';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
+import { FETCH_STOP, fetchWeapon } from './ai/fetch';
 import { boxing, fleeWhirlwind, kickAt, pressFists, slip } from './ai/unarmed';
 import { answerKickWithShield, counterSwing, guardUp, pendingSwing, shieldOf, swingsAtFlank } from './ai/shield';
 export { DEFENCE_KINDS, type DefenceKind, MODES, JUMP_STAGES, type Skill } from './ai/types';
@@ -227,12 +231,12 @@ const JITTER_MAX = 6;
 /**
  * A visible opening: the opponent is committed (Recovery, of an Attack or a
  * Kick), recoiling from a Block or a Chamber (the defender's earned timing
- * advantage), crouched from a hard Landing, or lying in a Knockdown. A
+ * advantage), held in a Bind (with another), crouched from a hard Landing, or lying in a Knockdown. A
  * Stagger from being hit is not one: after a Trade both Fighters Stagger
  * together, and punishing it would just make two AIs Trade again in lockstep.
  */
 const isOpening = (a: Action): boolean =>
-  (a.kind === 'Stagger' && a.cause !== 'Hit') || ((a.kind === 'Attack' || a.kind === 'Kick') && a.phase === 'Recovery') || (a.kind === 'Knockdown' && a.phase !== 'Rising');
+  a.kind === 'Bind' || (a.kind === 'Stagger' && a.cause !== 'Hit') || ((a.kind === 'Attack' || a.kind === 'Kick') && a.phase === 'Recovery') || (a.kind === 'Knockdown' && a.phase !== 'Rising');
 
 /** The AI Controller: a Controller with memory that can also just walk somewhere (`walkTo`, for the Ally AI). */
 export interface AiController extends Controller {
@@ -280,6 +284,8 @@ interface Moment {
   readonly base: Intent;
   readonly toward: Vec2;
   readonly away: Vec2;
+  /** Disarmed: its way to its Lost Weapon this Tick (`fetchWeapon`); null when it has none lost, or boxes instead. */
+  readonly fetch: Intent | null;
 }
 
 /** How it may attack its focus this Tick from Idle (`fromIdle`): both reaches, its team's turn (`turnOf`), and how readily it presses. */
@@ -301,15 +307,23 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
   if (!seen) return IDLE_INTENT;
 
   const self = state.fighters[fighter]!;
+  // Disarmed, or its Weapon in hand (or back in its slot) again, this Tick: what it planned it planned to do as the other.
+  const last = ctx.memory.seen[ctx.memory.seen.length - 2]?.fighters[fighter];
+  if (last && (last.noWeapon === true) !== weaponless(self)) ctx.memory.defencePlan = ctx.memory.attackPlan = null;
   // A Battle's promoted Fighter: what it holds in its Bubble (a Waiting one fights promoted allies only, and a Player's Fighter an AI took over, never a Player).
   const role = state.crowd ? self.soldier?.role : undefined;
   const { enemies, allies, mates } = lookAround(ctx, state, seen, fighter, role);
   if (enemies.length === 0) {
+    if (self.lost) {
+      dropPlans(ctx);
+      return fetchWeapon(ctx, state, self, enemies, IDLE_INTENT) ?? IDLE_INTENT;
+    }
     forget(ctx);
     ctx.memory.focus = null;
     return role === 'Waiting' ? waitAtRing(ctx, state, self) : IDLE_INTENT;
   }
-  const m = orient(ctx, state, seen, fighter, role, enemies, allies, mates);
+  const around = orient(ctx, state, seen, fighter, role, enemies, allies, mates);
+  const m: Moment = { ...around, fetch: posted ? null : fetchWeapon(ctx, state, self, enemies, around.base) };
 
   // A Whirlwind of its own is committed: hold it until armed, steer the Spin, nothing else (before any defence).
   const own = ownWhirlwind(ctx, state, self, m.focused, m.aimAt, enemies, mates);
@@ -319,6 +333,8 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
     ctx.memory.attackPlan = null;
     return own;
   }
+  // Posted with its Weapon back in its slot (it was Disarmed): it Draws it where it stands.
+  if (posted && self.sheathed && self.action.kind === 'Idle' && !weaponless(self)) return { ...m.base, sheathe: true };
   return recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, posted ? { ...m, level: true } : m) ?? (posted ? tossFrom(ctx, m, true) ?? m.base : fromIdle(ctx, m));
 }
 
@@ -389,7 +405,7 @@ function lookAround(ctx: AiContext, state: SimState, seen: Observation, fighter:
 }
 
 /** Whom it fights (`chooseFocus`), its tactic and circling side (`think`), and what it sees of its team on that enemy (`teamView`). */
-function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: number, role: string | undefined, enemies: readonly Enemy[], allies: readonly Ally[], mates: readonly Ally[]): Moment {
+function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: number, role: string | undefined, enemies: readonly Enemy[], allies: readonly Ally[], mates: readonly Ally[]): Omit<Moment, 'fetch'> {
   const self = state.fighters[fighter]!;
   const aimAt = (o: Sighting, flat: number): Intent => ({ ...IDLE_INTENT, face: Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z), pitch: aim(ctx, self, o, flat) });
   const threatReach = THREAT_REACH * ctx.tuning.ai.attackRange;
@@ -416,7 +432,7 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
     const feint = ctx.memory.feintPlan;
     ctx.memory.feintPlan = null;
     const facing = aimAt(threat.o, threat.flat);
-    const defended = weaponless(self) ? slip(ctx, m, threat, () => (self.action.kind === 'Punch' ? pressFists(ctx, m) : self.action.kind === 'Idle' && m.level ? fromIdleUnarmed(ctx, m) : facing)) : defend(ctx, state, self, threat.i, threat.o, threat.flat, facing, team);
+    const defended = weaponless(self) ? slip(ctx, m, threat, () => m.fetch ?? (self.action.kind === 'Punch' ? pressFists(ctx, m) : self.action.kind === 'Idle' && m.level ? fromIdleUnarmed(ctx, m) : facing), m.fetch && m.fetch.move) : defend(ctx, state, self, threat.i, threat.o, threat.flat, facing, team);
     if (defended) return defended;
     // Not defending it (`defendRate`): it keeps its None plan for this Attack, and its own plans.
     ctx.memory.feintPlan = feint;
@@ -474,7 +490,7 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
 
   switch (self.action.kind) {
     case 'Punch':
-      return pressFists(ctx, m);
+      return m.fetch ?? pressFists(ctx, m);
     case 'Attack':
       return cartwheelPull(ctx, state, self, target, base, m.mates) ?? pressOn(ctx, state, self, target, dist, toward, base, m.team);
     case 'Cartwheel':
@@ -509,10 +525,12 @@ function tossFrom(ctx: AiContext, m: Moment, posted = false): Intent | null {
 /** Idle: get to its target if it is elsewhere, else attack it (`attack`), else footwork around it. */
 function fromIdle(ctx: AiContext, m: Moment): Intent {
   const { state, self, target, dist, base, toward, team } = m;
+  if (m.fetch) return m.fetch;
   const there = getThere(ctx, m);
   if (there) return there;
 
   if (weaponless(self)) return fromIdleUnarmed(ctx, m);
+  if (primeMoment(ctx, self, m.focused)) return { ...base, whirlwind: true };
 
   // A Chain it held through Recovery: the next Attack starts now.
   const chained = ctx.memory.attackPlan;
@@ -726,6 +744,16 @@ function fromSpacing(ctx: AiContext, m: Moment, { myReach, turn, aggression }: O
   return null;
 }
 
+/** Drop its plans and its focus: it has no fight to plan for (its route it keeps). */
+function dropPlans(ctx: AiContext): void {
+  ctx.memory.defencePlan = null;
+  ctx.memory.feintPlan = null;
+  ctx.memory.attackPlan = null;
+  ctx.memory.throwPlan = null;
+  ctx.memory.wheelPlan = null;
+  ctx.memory.focus = null;
+}
+
 /** With `chase` (a Battle's Fighter holding an Attack Slot) it never Disengages: it keeps after its target. */
 function think(ctx: AiContext, tick: number, self: FighterState, target: Sighting, chase = false): void {
   const { caution, pressure, footwork } = ctx.skill;
@@ -872,7 +900,7 @@ class RuleAi implements AiController {
   /**
    * Instead of `intent` (the Ally AI in a cleared Hall): walk to `to` the way it closes on an enemy, and stand once
    * within `stop` m of it. A Fighter standing in its way on its level it steps round (`sidestep`), unless `shove`. It keeps
-   * watching (so its memory stays as `intent` would keep it) but plans no fight.
+   * watching (so its memory stays as `intent` would keep it) but plans no fight. Disarmed, it walks to its Lost Weapon first, whatever `to`.
    */
   walkTo(state: SimState, fighter: number, to: { readonly x: number; readonly y: number; readonly z: number }, stop: number, shove = false): Intent {
     const { ctx } = this;
@@ -880,13 +908,10 @@ class RuleAi implements AiController {
     ctx.view = null;
     ctx.pinch = null;
     observe(ctx, state);
-    ctx.memory.defencePlan = null;
-    ctx.memory.feintPlan = null;
-    ctx.memory.attackPlan = null;
-    ctx.memory.throwPlan = null;
-    ctx.memory.wheelPlan = null;
-    ctx.memory.focus = null;
+    dropPlans(ctx);
     const self = state.fighters[fighter]!;
+    // Disarmed, its Weapon comes first.
+    if (self.lost) [to, stop] = [self.lost.at, FETCH_STOP];
     const there = Math.hypot(to.x - self.position.x, to.z - self.position.z) <= stop && Math.abs(to.y - self.y) < LEVEL;
     if (there && !ctx.memory.jumpRun) {
       ctx.memory.route = null;

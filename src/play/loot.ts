@@ -46,9 +46,9 @@ const SIGHT_WORDS: Readonly<Record<RelicSight, string>> = {
 /** A Relic's sights in words, joined by commas. */
 export const sightWords = (sees: readonly RelicSight[] = []): string => sees.map((s) => SIGHT_WORDS[s]).join(', ');
 
-/** A Weapon's special move in words, shown when it is hovered: the Quarterstaff's leg sweep (`heavyBlow.legSweep`). Empty when it has none. */
-export const weaponTrait = (weapon: Pick<WeaponTuning, 'heavyBlow'>): string =>
-  weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : '';
+/** A Weapon's special move in words, shown when it is hovered: the Quarterstaff's leg sweep (`heavyBlow.legSweep`), the Arming Sword's Primed Blade (`special`). Empty when it has none. */
+export const weaponTrait = (weapon: Pick<WeaponTuning, 'heavyBlow' | 'special'>): string =>
+  weapon.special === 'Primed Blade' ? 'Primed Blade: switched on, your next Block of a blade Disarms' : weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : '';
 
 /** What each Consumable effect does, in words. */
 const CONSUMABLE_WORDS: Readonly<Record<ConsumableEffect, string>> = {

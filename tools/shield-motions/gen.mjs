@@ -95,6 +95,9 @@ const CARRY_SHIELD = {
   SheatheHip: [[0, HELD], [0.12, v(-0.14, 1.16, 0.34)]],
   // Airborne, the legs gathering up under the body: the shield lifts a little off the knees.
   Fall: [[0, GUARD], [0.3, v(-0.13, 1.14, 0.32)]],
+  // In a Bind it is held out to the left, clear of the sword arm that is dragged round across the chest.
+  BindWrench: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.3, v(-0.32, 1.17, 0.31)], [0.65, v(-0.32, 1.17, 0.31)]],
+  BindCaught: [[0, v(-0.2, 1.16, 0.32)], [0.15, v(-0.22, 1.14, 0.32)], [0.4, v(-0.32, 1.17, 0.31)], [0.45, v(-0.32, 1.17, 0.31)]],
   // Leaning back on the kick: the shield comes up and out to the left, off the raised thigh.
   Kick: [[0, GUARD], [0.25, v(-0.18, 1.18, 0.27)], [0.33, v(-0.21, 1.2, 0.27)], [0.55, v(-0.21, 1.21, 0.26)], [0.7, v(-0.18, 1.19, 0.28)], [1, GUARD]],
 };
@@ -103,6 +106,7 @@ const ATTACKS = { Overhead: 'overhead', Left: 'left', Right: 'right', Thrust: 't
 const BLOCKS = { BlockOverhead: 'blockoverhead', BlockLeft: 'blockleft', BlockRight: 'blockright', BlockThrust: 'blockthrust' };
 /** Motions carried whole. */
 const CARRIED = {
+  BindWrench: 'bindwrench', BindCaught: 'bindcaught',
   Kick: 'kick', Recoil: 'recoil', Stagger: 'stagger', StaggerLeft: 'staggerleft', StaggerRight: 'staggerright', StaggerOverhead: 'staggeroverhead',
   StaggerThrust: 'staggerthrust', Fall: 'fall', Land: 'land', LandSoft: 'landsoft', Backflip: 'backflip', BackflipLand: 'backflipland',
   CartwheelLeft: 'cartwheelleft', CartwheelRight: 'cartwheelright', CartwheelLand: 'cartwheelland',

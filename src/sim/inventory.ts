@@ -356,6 +356,14 @@ export const canUseConsumable = (f: FighterState): boolean => f.inventory !== un
 export const canChangeInventory = (f: FighterState): boolean => f.inventory !== undefined && inDuel(f) && f.hp > 0 && f.action.kind === 'Idle' && !f.air;
 
 /**
+ * Whether the Fighter may change these slots this Tick: `canChangeInventory`, and, while its Weapon is lost (`FighterState.lost`), none of them
+ * a Weapon slot: the lying Weapon stays in its slot until it is had back (docs/plans/disarm.md). Every `wield`, `place` and `combine`, and the
+ * inventory screen, ask this.
+ */
+export const canChangeSlots = (f: FighterState, slots: readonly (InventoryRef | 'drop' | 'destroy')[]): boolean =>
+  canChangeInventory(f) && !(f.lost && slots.some((s) => typeof s !== 'string' && s.kind === 'weapon'));
+
+/**
  * Whether `combine` names a Weapon and a Relic (either way round): an enchant (docs/plans/delver.md, "Enchanting Weapons") rather than a combine of two
  * identical Items. False when either slot is empty.
  */
@@ -530,11 +538,11 @@ export interface CombineUse {
 
 /**
  * Act on a Fighter's Intent `combine`, losing both Items when a hammer strike was `missed`: only when the Fighter may change its
- * inventory (`canChangeInventory`) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
+ * inventory (`canChangeSlots`: with its Weapon lost, no Weapon slot) and `combineRefusal` has no reason. The Fighter holds the new inventory (`holdInventory`), so an equipped Relic's Mods follow.
  * Relics that overflowed a two-Weapon combine past the bag (`dropped`) are the caller's to lay down at the Fighter's feet, as for a drop.
  */
 export function useCombine(f: FighterState, combine: InventoryCombine | undefined, tuning: TuningData): CombineUse {
-  if (!combine || !canChangeInventory(f)) return { fighter: f, combined: null };
+  if (!combine || !canChangeSlots(f, [combine.a, combine.b])) return { fighter: f, combined: null };
   const inv = f.inventory!;
   const kindOf = (name: string): ItemKind => itemKind(tuning, name);
   const sizes = slotSizes(tuning, inv);
@@ -577,19 +585,19 @@ export interface InventoryUse {
 }
 
 /**
- * Act on a Fighter's Intent `wield` then `place`. `wield` needs `canChangeInventory`; so does a `place`, unless it stays in the bag (`bagOnly`), which needs only
+ * Act on a Fighter's Intent `wield` then `place`. `wield` needs `canChangeSlots`; so does a `place`, unless it stays in the bag (`bagOnly`), which needs only
  * that the Fighter has an inventory. A drop leaves the item for the caller to lay down; a destroy adds its `upgrades.xp.destroy` XP to the inventory's `salvage`.
  */
 export function useInventory(f: FighterState, intent: { readonly wield?: number; readonly place?: InventoryPlace }, tuning: TuningData): InventoryUse {
   const none: InventoryUse = { fighter: f, dropped: null, destroyed: null };
   if (!f.inventory || (intent.wield === undefined && !intent.place)) return none;
   let fighter = f;
-  if (intent.wield !== undefined && canChangeInventory(fighter)) {
+  if (intent.wield !== undefined && canChangeSlots(fighter, [{ kind: 'weapon', slot: intent.wield }])) {
     const next = wieldSlot(fighter.inventory!, intent.wield);
     if (next) fighter = holdInventory(fighter, next, tuning);
   }
   const place = intent.place;
-  if (!place || !(bagOnly(place) || canChangeInventory(fighter))) return { ...none, fighter };
+  if (!place || !(bagOnly(place) || canChangeSlots(fighter, [place.from, place.to]))) return { ...none, fighter };
   const placed = placeItem(fighter.inventory!, place, slotSizes(tuning, fighter.inventory!), (name) => itemKind(tuning, name));
   if (!placed) return { ...none, fighter };
   const { removed } = placed;

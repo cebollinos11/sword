@@ -4,11 +4,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, weaponByName, withWeapon, type ArenaGeometry, type TuningData, type WallSegment } from '../tuning';
+import { swordWhirls } from './whirlwindWeapons.testdata';
 import { createInitialState, hashState, IDLE_INTENT, step, whirlwindTimings, type BlockEvent, type FighterState, type HitEvent, type Intent, type SimEvent, type SimState } from './index';
 import { hitDamage, resolveContacts, type BladeContact } from './combat';
 import { startBlockImpact } from './actions';
 
-const base = loadTuningData();
+const base = swordWhirls(loadTuningData());
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const point3 = (x: number, y: number, z: number) => ({ x, y, z });

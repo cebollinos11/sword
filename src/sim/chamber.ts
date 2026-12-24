@@ -25,6 +25,9 @@
  * (`chamberHolds`; see `findContacts`). An Attack that reaches nothing (C out
  * of its reach) is no Chamber: it plays out as a whiff.
  *
+ * A press in the first `chamber.disarmSeconds` of the Release (`disarmTicks`) is noted on the Attack too (`chamberedEarly`): when that
+ * Chamber lands, the attacker is Disarmed besides (`src/sim/disarm.ts`).
+ *
  * Outcome, on contact: A's Attack is cancelled: A Staggers with cause `Chambered`
  * (so its Blade Sweep is no longer live). C's own Attack carries on unchanged through
  * Wind-up, Release and Recovery. Events: `Chamber{chamberer: C, attacker: A, direction, point}`
@@ -43,18 +46,21 @@ import { windUpTuning } from './tempo';
 /** The Chamber window (Tuning Data `chamber.windowSeconds`, seconds) in Ticks. */
 export const chamberWindowTicks = (tuning: TuningData): number => secondsToTicks(tuning.chamber.windowSeconds);
 
+/** How many Ticks from the incoming Release's first a Chamber's press Disarms (Tuning Data `chamber.disarmSeconds`; 0: none does). */
+export const disarmTicks = (tuning: TuningData): number => secondsToTicks(tuning.chamber.disarmSeconds);
+
 /** Rule 1: `next` is an Attack whose Wind-up began this Tick. */
 function startedAttack(prev: Action, next: Action): boolean {
   if (next.kind !== 'Attack' || next.phase !== 'Wind-up') return false;
   return !(prev.kind === 'Attack' && prev.phase === 'Wind-up' && prev.direction === next.direction);
 }
 
-/** Rule 3: `f` has an un-landed Attack in Release, inside the Chamber window. */
-function chamberable(f: FighterState, tuning: TuningData): boolean {
+/** Rule 3: `f` has an un-landed Attack in Release, inside the Chamber window: the Ticks since it began (1 = its first), or null when it has not. */
+function chamberable(f: FighterState, tuning: TuningData): number | null {
   const a = f.action;
-  if (a.kind !== 'Attack' || a.phase !== 'Release' || a.landed) return false;
+  if (a.kind !== 'Attack' || a.phase !== 'Release' || a.landed) return null;
   const sinceRelease = f.motion.tick - attackTimings(windUpTuning(tuning, windUpOf(f)), f.weapon, a.direction).windUpEnd;
-  return sinceRelease >= 1 && sinceRelease <= chamberWindowTicks(tuning);
+  return sinceRelease >= 1 && sinceRelease <= chamberWindowTicks(tuning) ? sinceRelease : null;
 }
 
 /**
@@ -74,10 +80,11 @@ export function resolveChambers(prev: readonly FighterState[], next: readonly Fi
     const direction = chamberer.action.direction;
     next.forEach((attacker, a) => {
       if (a === c || !inDuel(attacker) || attacker.action.kind !== 'Attack' || attacker.action.direction !== mirrorDirection(direction)) return;
-      if (!chamberable(attacker, tuning) || !roughlyFaces(chamberer, attacker, tuning)) return;
+      const since = chamberable(attacker, tuning);
+      if (since === null || !roughlyFaces(chamberer, attacker, tuning)) return;
       const action = out[a]!.action as AttackAction;
       if (action.chamberedBy?.includes(c)) return;
-      out[a] = { ...out[a]!, action: { ...action, chamberedBy: [...(action.chamberedBy ?? []), c] } };
+      out[a] = { ...out[a]!, action: { ...action, chamberedBy: [...(action.chamberedBy ?? []), c], ...(since <= disarmTicks(tuning) && { chamberedEarly: [...(action.chamberedEarly ?? []), c] }) } };
     });
   });
   return out;

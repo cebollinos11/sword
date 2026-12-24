@@ -11,7 +11,7 @@ describe('Tuning Data content hash', () => {
   });
 
   it('ignores key order (content only)', () => {
-    const reordered: TuningData = { motions: tuning.motions, skeleton: tuning.skeleton, hitZones: tuning.hitZones, weapons: tuning.weapons, motionOverrides: tuning.motionOverrides, arena: tuning.arena, arenas: tuning.arenas, kits: tuning.kits, fall: tuning.fall, fighter: tuning.fighter, chamber: tuning.chamber, kick: tuning.kick, punch: tuning.punch, whirlwind: tuning.whirlwind, rage: tuning.rage, dagger: tuning.dagger, throwables: tuning.throwables, ai: tuning.ai, match: tuning.match, dungeon: tuning.dungeon, delver: tuning.delver, relics: tuning.relics, consumables: tuning.consumables, upgrades: tuning.upgrades, battle: tuning.battle, block: tuning.block, gait: tuning.gait, camera: tuning.camera, audio: tuning.audio };
+    const reordered: TuningData = { motions: tuning.motions, skeleton: tuning.skeleton, hitZones: tuning.hitZones, weapons: tuning.weapons, motionOverrides: tuning.motionOverrides, arena: tuning.arena, arenas: tuning.arenas, kits: tuning.kits, fall: tuning.fall, fighter: tuning.fighter, chamber: tuning.chamber, kick: tuning.kick, punch: tuning.punch, disarm: tuning.disarm, whirlwind: tuning.whirlwind, rage: tuning.rage, dagger: tuning.dagger, throwables: tuning.throwables, ai: tuning.ai, match: tuning.match, dungeon: tuning.dungeon, delver: tuning.delver, relics: tuning.relics, consumables: tuning.consumables, upgrades: tuning.upgrades, battle: tuning.battle, block: tuning.block, gait: tuning.gait, camera: tuning.camera, audio: tuning.audio };
     expect(tuningDataHash(reordered)).toBe(tuningDataHash(tuning));
   });
 
@@ -24,6 +24,7 @@ describe('Tuning Data content hash', () => {
     const hipSway: TuningData = { ...tuning, gait: { ...tuning.gait, hipSway: tuning.gait.hipSway + 0.01 } };
     const kick: TuningData = { ...tuning, kick: { ...tuning.kick, shoveDamage: tuning.kick.shoveDamage + 1 } };
     expect(tuningDataHash({ ...tuning, punch: { ...tuning.punch, damage: tuning.punch.damage + 1 } })).not.toBe(tuningDataHash(tuning));
+    expect(tuningDataHash({ ...tuning, disarm: { ...tuning.disarm, reach: tuning.disarm.reach + 1 } })).not.toBe(tuningDataHash(tuning));
     expect(tuningDataHash(kick)).not.toBe(tuningDataHash(tuning));
     const dagger: TuningData = { ...tuning, dagger: { ...tuning.dagger, damage: tuning.dagger.damage + 1 } };
     expect(tuningDataHash(dagger)).not.toBe(tuningDataHash(tuning));

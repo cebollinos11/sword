@@ -8,7 +8,7 @@ import { TICK_SECONDS, type FighterState } from '../sim';
 import type { StepMoving } from '../tuning';
 
 /** Actions in which a Fighter's feet shift under its pose: its steps need its body to move at `moving.fighting`, not just `moving.speed`. */
-const FIGHTING: ReadonlySet<FighterState['action']['kind']> = new Set(['Attack', 'Block', 'Stagger', 'Kick', 'Punch', 'Throw', 'Whirlwind', 'Backflip', 'Cartwheel', 'Knockdown', 'Fall']);
+const FIGHTING: ReadonlySet<FighterState['action']['kind']> = new Set(['Attack', 'Block', 'Bind', 'Stagger', 'Kick', 'Punch', 'Throw', 'Whirlwind', 'Backflip', 'Cartwheel', 'Knockdown', 'Fall']);
 
 export class BodyMotion {
   /** The last Ticks' positions, oldest first: per Tick, each Fighter's (x, z), or null where it had none. */

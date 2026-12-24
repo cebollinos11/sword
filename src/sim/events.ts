@@ -315,6 +315,45 @@ export interface SheathedEvent {
   readonly fighter: number;
 }
 
+/** A Fighter's Weapon was struck from its hand (`src/sim/disarm.ts`): it flies to `at` and lies there. */
+export interface DisarmedEvent {
+  readonly type: 'Disarmed';
+  readonly fighter: number;
+  /** Who struck it away. */
+  readonly by: number;
+  /** World-space point where the blow met the Weapon. */
+  readonly point: Vec3;
+  /** Where on the ground it will lie. */
+  readonly at: Vec3;
+  /** Present when a Primed Blade did it (`src/sim/primed.ts`): its Special, spent. */
+  readonly primed?: true;
+  /** Present when it was torn away at the end of a Bind (`src/sim/bind.ts`), rather than struck away at once. */
+  readonly wrenched?: true;
+}
+
+/** A Primed Blade's Block or an early Chamber locked onto the blade it stopped (`src/sim/bind.ts`): Fighter `fighter` begins to wrench it from Fighter `caught`'s hand. */
+export interface BindEvent {
+  readonly type: 'Bind';
+  readonly fighter: number;
+  readonly caught: number;
+  /** World-space point where the blades met. */
+  readonly point: Vec3;
+}
+
+/** A Fighter's Primed Blade was switched on or off (`src/sim/primed.ts`), or went off with its Weapon. Spent by a Disarm it says `Disarmed` instead. */
+export interface PrimedEvent {
+  readonly type: 'Primed';
+  readonly fighter: number;
+  readonly on: boolean;
+}
+
+/** A Disarmed Fighter has its Weapon again: it took it up (in hand), or it came back by itself (`returned`: in its slot, to be Drawn). */
+export interface WeaponRecoveredEvent {
+  readonly type: 'WeaponRecovered';
+  readonly fighter: number;
+  readonly returned: boolean;
+}
+
 /** A Draw reached its swap: the Weapon left its slot and is back in the hand (steel sliding out). */
 export interface DrawnEvent {
   readonly type: 'Drawn';
@@ -358,7 +397,7 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | BindEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
 /** The Fighter whose blow this Tick last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, or the Chain Knockdown its blow started), or -1. */
 export function killerOf(events: readonly SimEvent[], fighter: number): number {

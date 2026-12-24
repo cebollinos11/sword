@@ -137,8 +137,10 @@ describe('the Companion over a whole Run (Stage 4)', () => {
     const followed = floors.slice(1, fell < 0 ? -1 : fell);
     for (const f of followed) expect(f.atStairs, `Floor ${f.floor}`).not.toBeNull();
     for (const f of followed) expect(f.atStairs!, `Floor ${f.floor}`).toBeLessThan(8);
-    // It fights: it lands Hits on most Floors, and kills.
-    expect(floors.slice(1).filter((f) => f.hits > 0).length).toBeGreaterThanOrEqual(5);
+    // It fights: it lands Hits on most Floors (5 in 8) of those it was alive on, the one it fell in lava on among them, and kills.
+    const along = floors.slice(1, fell < 0 ? undefined : fell + 1);
+    expect(along.length, 'the Companion fell too soon to measure it: take another CAGE_SEED').toBeGreaterThanOrEqual(3);
+    expect(along.filter((f) => f.hits > 0).length).toBeGreaterThanOrEqual(Math.ceil((along.length * 5) / 8));
     expect(floors.reduce((n, f) => n + f.kills, 0)).toBeGreaterThan(0);
   }, 3_600_000);
 });

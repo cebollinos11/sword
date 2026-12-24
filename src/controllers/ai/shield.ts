@@ -28,7 +28,7 @@ export const SHIELD_KICK_RATE = 3;
 const FLANK_SWING = 0.5;
 
 /** `f`'s Weapon's shield, or undefined for a Weapon without one, or no Weapon. */
-export function shieldOf(ctx: AiContext, f: Pick<FighterState, 'weapon' | 'inventory' | 'noWeapon'>): WeaponShield | undefined {
+export function shieldOf(ctx: AiContext, f: Pick<FighterState, 'weapon' | 'inventory' | 'noWeapon' | 'lost'>): WeaponShield | undefined {
   return weaponless(f) ? undefined : hasShield(ctx.tuning, f.weapon);
 }
 

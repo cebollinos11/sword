@@ -1,7 +1,7 @@
 /**
- * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on its Weapon's Special (the Whirlwind). A Fighter with
+ * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on its Weapon's Special (the Whirlwind, the Primed Blade). A Fighter with
  * `FighterState.rage` is metered: its Special starts only with the Special's cost in hand, and the cost is spent on the Tick the Spin begins,
- * so a hold let go early or interrupted costs nothing. One without `rage` (every AI's) uses its Special freely.
+ * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms. One without `rage` (every AI's) uses its Special freely.
  *
  * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing. With no gain for
  * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With a
@@ -97,7 +97,7 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
 }
 
 /**
- * Every metered Fighter's Rage after a fighting Tick: spent if its Spin began, filled by the Tick's `events`, else drained. Emits `RageDenied` on
+ * Every metered Fighter's Rage after a fighting Tick: spent if its Spin began or its Primed Blade Disarmed, filled by the Tick's `events`, else drained. Emits `RageDenied` on
  * the Tick its Player presses for a Special it cannot pay for, and `RageReady` when a gain earns one. A fallen Fighter's stands still.
  */
 export function stepRage(before: readonly FighterState[], after: readonly FighterState[], intents: readonly Intent[], events: readonly SimEvent[], tuning: TuningData, emit: Emit): FighterState[] {
@@ -112,7 +112,7 @@ export function stepRage(before: readonly FighterState[], after: readonly Fighte
     if (held && !rage.held && cost !== null && rage.points < cost) emit({ type: 'RageDenied', fighter: i });
     let { points, idle } = rage;
     if (cost !== null) {
-      if (seen.some((e) => e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin')) points = Math.max(0, points - cost);
+      if (seen.some((e) => (e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed))) points = Math.max(0, points - cost);
       const gain = earned(i, before, after, seen, tuning);
       if (gain > 0) {
         const charges = Math.floor(points / cost);

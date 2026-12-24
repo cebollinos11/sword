@@ -3,7 +3,7 @@
  * held Wind-up (`breakHold`), Kicks (`answersKick`, `bracesForKick`) and Throwables (`dodgeThrow`: a Block, a sidestep from one only a shield Blocks, or now
  * and then a Cartwheel).
  */
-import { type Action, BACKFLIP_MAX_CROUCH, type DaggerState, type Direction, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
+import { type Action, BACKFLIP_MAX_CROUCH, chamberWindowTicks, type DaggerState, type Direction, disarmTicks, type FighterState, type Intent, mirrorDirection, poiseLeft, rightOf, type SimState, throwTimings, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
 import { attackDirection, throwableTuning, weaponByName } from '../../tuning';
 import { atan2Angle } from '../../math';
 import type { DefencePlan, Enemy, Sighting, TeamView, ThrowPlan } from './types';
@@ -489,9 +489,9 @@ function planDefence(ctx: AiContext, state: SimState, self: FighterState, attack
   // A shield-bearer never Chambers (its Attack goes on as a Trade or a Hit).
   const canChamber = !shield && attackDirection(weaponByName(ctx.tuning, self.weapon), meets) === meets;
   if (atk.phase === 'Wind-up' && seen.motionTick < theirs.windUpEnd && own.kind === 'Idle' && !self.air && !self.sheathed && swings && canChamber && ctx.skill.chamberRate > 0) {
-    // Their first Release Tick is seen.tick + (windUpEnd + 1 - motionTick); press so the Chamber lands CHAMBER_AT Ticks into it.
-    const pressAt = state.tick - ctx.reactionTicks + theirs.windUpEnd + CHAMBER_AT - 1 - seen.motionTick;
-    if (pressAt > state.tick && chance(ctx, ctx.skill.chamberRate)) return plan('Chamber', meets, Math.max(state.tick + 1, pressAt + chamberSlop(ctx)));
+    // Their first Release Tick is seen.tick + (windUpEnd + 1 - motionTick); press so the Chamber is made CHAMBER_AT Ticks into it, or later (`chamberPress`).
+    const release = state.tick - ctx.reactionTicks + theirs.windUpEnd - 1 - seen.motionTick;
+    if (release + CHAMBER_AT > state.tick && chance(ctx, ctx.skill.chamberRate)) return plan('Chamber', meets, Math.max(state.tick + 1, release + chamberPress(ctx)));
   }
   return plan('Block');
 }
@@ -507,6 +507,20 @@ function lateShield(ctx: AiContext, state: SimState, seen: Sighting, raise: numb
   const release = atk.phase === 'Wind-up' ? Math.max(0, windUpEnd - seen.motionTick - ctx.reactionTicks) : 0;
   const contact = release + Math.ceil((releaseEnd - windUpEnd) / 3);
   return state.tick + Math.max(1, contact - raise + 1 + Math.floor(random(ctx) * raise));
+}
+
+/**
+ * How many Ticks into the Release (1 = its first) it presses a Chamber just planned, its timing error in it (`chamberSlop`). At `disarmRate` it
+ * means to Disarm and presses at CHAMBER_AT, as an AI Chamber ever was; else just after the Ticks that Disarm (`disarmTicks`), no error
+ * taking it back into them (nor out of the Chamber window): how often it Disarms is `disarmRate`'s to say. Draws nothing for it at a rate of 0 (or
+ * 1), nor with Disarming off (`chamber.disarmSeconds` 0), when every Chamber is pressed at CHAMBER_AT.
+ */
+function chamberPress(ctx: AiContext): number {
+  const slop = chamberSlop(ctx);
+  const disarms = disarmTicks(ctx.tuning);
+  if (disarms < CHAMBER_AT || chance(ctx, ctx.skill.disarmRate)) return CHAMBER_AT + slop;
+  const after = disarms + 1;
+  return Math.max(after, Math.min(chamberWindowTicks(ctx.tuning), after + slop));
 }
 
 /** The Chamber timing error (`CHAMBER_SLOP`) for a Chamber just planned, in Ticks: draws only when it can be a whole Tick. */

@@ -45,9 +45,9 @@ export function sheatheTimings(tuning: TuningData, weapon: string, kind: Sheathe
 
 /**
  * Whether a Fighter has no Weapon at all, in hand or in its slot (a Player in a Run that unequipped or lost them, or an unarmed Troop's
- * `noWeapon`): it is Sheathed, with nothing to Draw.
+ * `noWeapon`), or one Disarmed, until it has its Weapon back (`lost`): it is Sheathed, with nothing to Draw.
  */
-export const weaponless = (f: Pick<FighterState, 'inventory' | 'noWeapon'>): boolean => f.noWeapon === true || (f.inventory !== undefined && !f.inventory.weapons[f.inventory.weapon]);
+export const weaponless = (f: Pick<FighterState, 'inventory' | 'noWeapon' | 'lost'>): boolean => f.noWeapon === true || f.lost !== undefined || (f.inventory !== undefined && !f.inventory.weapons[f.inventory.weapon]);
 
 const play = (f: FighterState, kind: SheatheKind, tick: number, tuning: TuningData): ActionUpdate => ({
   action: { kind },
@@ -80,7 +80,7 @@ export const updateSheathe: ActionHandler<SheatheAction | DrawAction> = (f, _int
 
 /**
  * How far (0..1) a Fighter's off hand has let go of a two-handed Weapon's Off-hand Grip: fully while Sheathed (there is nothing to hold),
- * letting go over the Motion Blend as a Sheathe or a Throw begins, and taking the grip back over the Motion Blend before a Draw or a Throw
+ * letting go over the Motion Blend as a Sheathe or a Throw begins (or a Chambered or Disarmed Stagger, once its Weapon is lost), and taking the grip back over the Motion Blend before a Draw or a Throw
  * ends. 0 otherwise.
  */
 export function offHandFree(f: FighterState, tuning: TuningData): number {
@@ -93,6 +93,9 @@ export function offHandFree(f: FighterState, tuning: TuningData): number {
       return ramp(sheatheTimings(tuning, f.weapon, 'Draw').end - f.motion.tick);
     case 'Throw':
       return f.sheathed ? 1 : ramp(Math.min(f.motion.tick, throwTimings(tuning, f).end - f.motion.tick));
+    case 'Stagger':
+      // The Weapon a Chamber or a Bind strikes away leaves the hands as the Stagger starts.
+      return f.lost && (f.action.cause === 'Chambered' || f.action.cause === 'Disarmed') ? ramp(f.motion.tick) : f.sheathed ? 1 : 0;
     default:
       return f.sheathed ? 1 : 0;
   }

@@ -1,3 +1,4 @@
 {
-  "windowSeconds": 0.15
+  "windowSeconds": 0.15,
+  "disarmSeconds": 0.05
 }

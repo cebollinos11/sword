@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, parseArena, type TuningData } from '../tuning';
+import { swordWhirls } from './whirlwindWeapons.testdata';
 import { createInitialState, hashState, IDLE_INTENT, restore, snapshot, spinFacing, spinSign, step, steerHeading, TICK_SECONDS, whirlwindTimings, type FighterState, type Intent, type SimState } from './index';
 import { whirlwindLowMotion, whirlwindSpinMotion } from './actions';
 import { applyCrouch, fighterPose } from './pose';
 import { motionTargets, playbackTargets } from './motion';
 import { solveSkeleton, NO_GAIT } from './skeleton';
 
-const tuning = loadTuningData();
+const tuning = swordWhirls(loadTuningData());
 const t = whirlwindTimings(tuning);
 const WEAPONS = ['Arming Sword', 'Longsword', 'Halberd'];
 const fresh = (weapon: string): SimState => createInitialState(tuning, 1, undefined, [weapon]);

@@ -9,7 +9,7 @@ import { RageFire, fireHeat } from './rageFire';
 import { weaponByName, type Special, type TuningData } from '../tuning';
 
 /** A Special's name as the Player reads it. */
-export const SPECIAL_LABELS: Readonly<Record<Special, string>> = { Whirlwind: 'Whirlwind' };
+export const SPECIAL_LABELS: Readonly<Record<Special, string>> = { Whirlwind: 'Whirlwind', 'Primed Blade': 'Primed Blade' };
 
 type RageTuningData = Pick<TuningData, 'weapons' | 'rage'>;
 
@@ -21,6 +21,8 @@ export interface RageGauge {
   readonly ready: boolean;
   /** How many times over it can pay for the Special. */
   readonly charges: number;
+  /** The Special is a switch (the Primed Blade): whether it is on. Absent for one that is a move. */
+  readonly on?: boolean;
   /** The Special button is held. */
   readonly held: boolean;
   /** The Special button is held with too little Rage. */
@@ -28,7 +30,7 @@ export interface RageGauge {
 }
 
 /** Null for a Fighter without a meter, or whose Weapon has no Special. */
-export function rageGauge(f: Pick<FighterState, 'weapon' | 'rage' | 'action'> | undefined, tuning: RageTuningData): RageGauge | null {
+export function rageGauge(f: Pick<FighterState, 'weapon' | 'rage' | 'action' | 'primed'> | undefined, tuning: RageTuningData): RageGauge | null {
   if (!f?.rage) return null;
   const { special } = weaponByName(tuning, f.weapon);
   const cost = specialCost(f, tuning);
@@ -36,7 +38,7 @@ export function rageGauge(f: Pick<FighterState, 'weapon' | 'rage' | 'action'> | 
   const { max } = tuning.rage;
   const ready = f.rage.points >= cost;
   // (A Whirlwind under way was paid for.)
-  return { special, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), held: f.rage.held === true, denied: f.rage.held === true && !ready && f.action.kind !== 'Whirlwind' };
+  return { special, fill: f.rage.points / max, notch: cost / max, ready, charges: Math.floor(f.rage.points / cost), ...(special === 'Primed Blade' ? { on: f.primed === true } : {}), held: f.rage.held === true, denied: f.rage.held === true && !ready && f.action.kind !== 'Whirlwind' };
 }
 
 /** A change (a part of a full bar) from which a gain flashes, and a drop is a spend: draining moves far less in a frame. */
@@ -90,7 +92,7 @@ export class RageBar {
     // Read off the state, not the Tick's events: a frame that steps several Ticks shows only the last one's.
     if (last) this.react(last, gauge, now);
     const denied = now < this.deniedUntil && !gauge.ready;
-    this.name.textContent = denied ? 'Not enough Rage' : SPECIAL_LABELS[gauge.special];
+    this.name.textContent = denied ? 'Not enough Rage' : `${SPECIAL_LABELS[gauge.special]}${gauge.on === undefined ? '' : gauge.on ? ': on' : ': off'}`;
     this.times.textContent = gauge.charges > 1 ? `×${gauge.charges}` : '';
     this.fill.style.width = percent(gauge.fill);
     this.notch.style.left = percent(gauge.notch);
@@ -98,6 +100,7 @@ export class RageBar {
     this.root.classList.toggle('ready', gauge.ready);
     this.root.classList.toggle('full', gauge.fill >= 1);
     this.root.classList.toggle('denied', denied);
+    this.root.classList.toggle('on', gauge.on === true);
     this.key.classList.toggle('held', gauge.held);
     if (!this.still.matches) this.fire.update(now, gauge.fill, fireHeat(gauge.fill, gauge.ready));
   }

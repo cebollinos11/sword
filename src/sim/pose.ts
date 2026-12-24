@@ -16,11 +16,11 @@ export const bladeAndLeg = (pose: SkeletonPose, f?: FighterState): Pick<FighterS
 
 /**
  * Whether a Fighter swings its off (left) hand's sword: a dual Weapon's (the Twin Swords') Attack swung by the off hand
- * (`AttackAction.offHand`), or its Whirlwind to the Left. Never for any other Weapon.
+ * (`AttackAction.offHand`), or caught in a Bind (`BindAction.offHand`), or its Whirlwind to the Left. Never for any other Weapon.
  */
 export function swingsOffHand(f: FighterState, dual: boolean): boolean {
   const a = f.action;
-  if (a.kind === 'Attack') return a.offHand === true;
+  if (a.kind === 'Attack' || a.kind === 'Bind') return a.offHand === true;
   return dual && a.kind === 'Whirlwind' && a.direction === 'Left';
 }
 

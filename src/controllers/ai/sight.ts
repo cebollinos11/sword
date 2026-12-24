@@ -3,7 +3,7 @@
  * Duel: `observation`), the one it acts on this Tick (`sight`, with a late notice: `reactionJitter`), and the timings of
  * Attacks as seen.
  */
-import { type AttackTimings, attackTimings, type Direction, type FighterState, inDuel, kickTimings, secondsToTicks, type SimState, staggerMotionName, TICK_SECONDS, weaponless, windUpOf, windUpTuning } from '../../sim';
+import { type AttackTimings, attackTimings, bindTicks, type Direction, type FighterState, inDuel, kickTimings, secondsToTicks, type SimState, staggerMotionName, TICK_SECONDS, weaponless, windUpOf, windUpTuning } from '../../sim';
 import { atan2Angle } from '../../math';
 import { weaponMotion } from '../../tuning';
 import type { Observation, Sighting, Strafe, Tactic } from './types';
@@ -206,6 +206,10 @@ export function openingLeft(ctx: AiContext, o: Sighting): number {
   if (a.kind === 'Stagger') {
     const motion = weaponMotion(ctx.tuning, o.weapon, staggerMotionName(ctx.tuning, o.weapon, a.cause, a.from));
     return (motion ? secondsToTicks(motion.duration) : 0) - o.motionTick;
+  }
+  if (a.kind === 'Bind') {
+    const { lock, wrench, follow } = bindTicks(ctx.tuning);
+    return lock + wrench + (a.role === 'Wrench' ? follow : 0) - o.motionTick;
   }
   return Infinity;
 }
