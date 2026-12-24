@@ -1,5 +1,5 @@
 /**
- * Disarming (docs/plans/disarm.md, ADR 0037): a Fighter's whole Weapon struck out of its hand, flying a few metres and lying there until its
+ * Disarming (docs/plans/disarm.md, ADR 0038): a Fighter's whole Weapon struck out of its hand, flying a few metres and lying there until its
  * owner takes it up again or it comes back by itself. The Lost Weapon lives on its owner (`FighterState.lost`), so only the owner may take it
  * and it is hashed, snapshotted and rolled back with the Fighter. While it is lost the Fighter is Weaponless (`weaponless`) and Sheathed: it
  * Punches, runs, cannot Block and has nothing to Draw. Its flight is a closed form of the Tick (`lostWeaponAt`) and touches nobody.
