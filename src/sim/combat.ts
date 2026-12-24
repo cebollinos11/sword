@@ -37,6 +37,7 @@ import type { BladeTransform } from './skeleton';
 import { apart, bladeSamples, boxOf, boxOfCapsules, closestSegmentSegment, sweepContact, type Box, type Capsule } from './sweep';
 import { kindOf, type DaggerSweep } from './dagger';
 import { add, cross, lerp, length, normalize, scale, sub, type Vec3 } from './vec';
+import { wound } from './wound';
 
 /**
  * A live Blade Sweep touching another Fighter this Tick: a Hit Zone, or (only
@@ -456,7 +457,7 @@ export function resolveDaggers(
     const damage = kind.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * modsOf(defender).damageTaken;
     emit({ type: 'DaggerHit', ...tagged, thrower: d.owner, defender: c.defender, zone: c.zone, point: c.point, damage, travel: d.velocity });
     const hurt = out[c.defender]!;
-    const cut = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
+    const cut = wound(hurt, damage);
     const hurtNow = kind.onHit === 'slow' ? { ...cut, slow: { ticks: tuning.dagger.slowTicks } } : cut;
     if (defender.team !== thrower.team) rewardKill(out, d.owner, hurt.hp, hurtNow.hp, tuning, delve);
     // An armoured Fighter's Poise may soak it (`spendPoise`; a Throwable that knocks down spends as a Heavy Blow): wounded (and Slowed), but
@@ -659,7 +660,7 @@ function resolveContact(before: readonly FighterState[], out: FighterState[], c:
   if (current.action.kind === 'Attack' && !cleaves) out[c.attacker] = { ...current, action: { ...current.action, landed: true, lodge: LODGE_TICKS } };
   const { attacker: a, defender: d, direction, zone, point, bladeSpeed, onHead: head, blade, travel } = c;
   emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy, damage, blade, travel });
-  const hurtNow = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
+  const hurtNow = wound(hurt, damage);
   rewardKill(out, c.attacker, hurt.hp, hurtNow.hp, tuning, delve);
   if (attacker.team === defender.team && armoured(hurt, tuning)) {
     // A teammate's blade never Staggers an armoured Fighter, and spends none of its Poise.
@@ -748,7 +749,7 @@ function resolveWhirlwindContact(before: readonly FighterState[], out: FighterSt
     const damage = hitDamage(tuning, weapon, zone, bladeSpeed, head) * whirlwind.damageFactor * m.damage * modsOf(defender).damageTaken;
     emit({ type: 'Hit', attacker: a, defender: d, direction, zone, point, bladeSpeed, head, heavy: false, damage, blade, travel, whirlwind: true });
     const hurt = out[d]!;
-    const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
+    const wounded = wound(hurt, damage);
     rewardKill(out, a, hurt.hp, wounded.hp, tuning, delve);
     if (hurt.action.kind !== 'Knockdown' && resists(wounded, d, seed)) {
       emit({ type: 'KnockdownResisted', fighter: d, point });
@@ -806,9 +807,9 @@ function resolveKick(before: readonly FighterState[], out: FighterState[], c: Ki
   const { dx, dz } = awayFrom(attacker, defender);
   const hurt = out[c.defender]!;
   // A Buckler Rim may keep it on its feet: the Knockdown's damage, but no push and its Action untouched (as a Shove's).
-  const steadied = knocked && resists({ ...hurt, hp: Math.max(0, hurt.hp - damage) }, c.defender, seed);
+  const steadied = knocked && resists(wound(hurt, damage), c.defender, seed);
   const pushed = steadied ? hurt : push(hurt, dx, dz, distance, ticks);
-  const wounded = { ...pushed, hp: Math.max(0, hurt.hp - damage) };
+  const wounded = wound(pushed, damage);
   rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve);
   emit({ type: 'KickLanded', attacker: c.attacker, defender: c.defender, outcome: steadied ? 'Resisted' : knocked ? 'Knockdown' : 'Shove', zone: c.zone, point: c.point, damage });
   if (steadied) emit({ type: 'KnockdownResisted', fighter: c.defender, point: c.point });
@@ -837,7 +838,7 @@ function resolvePunch(before: readonly FighterState[], out: FighterState[], c: P
   const mods = bareMods(tuning, attacker);
   const damage = tuning.punch.damage * tuning.hitZones[c.zone].multiplier * mods.damage * modsOf(defender).damageTaken;
   const hurt = out[c.defender]!;
-  const wounded = { ...hurt, hp: Math.max(0, hurt.hp - damage) };
+  const wounded = wound(hurt, damage);
   out[c.defender] = wounded;
   rewardKill(out, c.attacker, hurt.hp, wounded.hp, tuning, delve, mods);
   emit({ type: 'PunchLanded', attacker: c.attacker, defender: c.defender, zone: c.zone, point: c.point, damage });
@@ -880,7 +881,7 @@ export function resolveChainKnockdowns(before: readonly FighterState[], fighters
       const { dx: ax, dz: az } = awayFrom(carrier, target);
       const point = { x: carrier.position.x + dx / 2, y: target.y + other.height / 2, z: carrier.position.z + dz / 2 };
       emit({ type: 'ChainKnockdown', fighter: j, by: i, source, point, damage });
-      const wounded = { ...target, hp: Math.max(0, target.hp - damage) };
+      const wounded = wound(target, damage);
       rewardKill(out, source, target.hp, wounded.hp, standard, delve);
       if (resists(wounded, j, seed)) {
         // A Buckler Rim kept it on its feet: wounded, not pushed, and the chain stops at it (its carrier knocks nobody else down).

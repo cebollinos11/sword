@@ -26,6 +26,7 @@ import type { Placement } from './skeleton';
 import type { Action, Airborne, Death, DeathBlow, FighterState, MotionPlayback, SimState, Vec2 } from './state';
 import { daggerCapacity, fighterTuning, walkSpeedOf } from './mods';
 import { stepRage } from './rage';
+import { wound } from './wound';
 
 /** A lone Fighter at the Arena centre, facing +z. */
 export const CENTRE_PLACEMENT: Placement = { position: { x: 0, z: 0 }, facing: 0 };
@@ -438,8 +439,8 @@ function land(prev: FighterState, f: FighterState, index: number, fighting: bool
   const damage = fighting ? fallDamage : 0;
   emit({ type: 'Land', fighter: index, height: drop, damage });
   // A Fighter lying down takes the damage but stays down: it is not Staggered upright.
-  if (f.action.kind === 'Knockdown') return { ...f, hp: Math.max(0, f.hp - damage) };
-  if (hard) return staggerFighter({ ...f, hp: Math.max(0, f.hp - damage) }, index, 'Landed', tuning, emit);
+  if (f.action.kind === 'Knockdown') return wound(f, damage);
+  if (hard) return staggerFighter(wound(f, damage), index, 'Landed', tuning, emit);
   if (f.action.kind !== 'Fall') return f;
   const soft = f.sheathed ? idleAs(IDLE_MOTION, true) : { name: LAND_SOFT_MOTION, tick: 0 };
   return { ...f, action: IDLE_ACTION, motion: followMotion(tuning, f.weapon, f.motion, soft) };
