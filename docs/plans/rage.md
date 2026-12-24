@@ -10,7 +10,8 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
   Rage neither fills nor drains while it is wielded.
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
-  (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored.
+  (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored. A cast
+  (Earthshaker, Fan of Knives) is paid as its Wind-up starts, and lost if it is stopped.
 - **Drain:** after 8 s with no gain it drains (a full meter in 30 s), but only while it is below the Special's cost: a Special earned is never lost.
 - **Reset:** empty in a new Match, Run or Rematch. Carried over Duels, Floors, revives and the Soldiers a Player takes over.
 
@@ -24,7 +25,7 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 | Damage taken from an enemy, per HP | 0.2 |
 
 About 10 to 12 an enemy, so a Whirlwind every 4 or 5; losing 100 HP alone gives 20. Nothing counts between teammates, a fall gives nothing, and the
-Whirlwind's own Hits and kills give nothing.
+Whirlwind's and a cast's own Hits and kills give nothing.
 
 ## Simulation
 

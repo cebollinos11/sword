@@ -7,13 +7,13 @@ without code.
 > `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
 > One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean. The slow tier (`npm run test:slow`) runs once, after the last Stage.
 
-Status: Stages 1 and 2 built.
+Status: Stages 1 to 3 built.
 
 ## Progress
 
 - [x] Stage 1: the generic base, with today's two Specials moved onto it
 - [x] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
-- [ ] Stage 3: casts (Earthshaker, Fan of Knives)
+- [x] Stage 3: casts (Earthshaker, Fan of Knives)
 - [ ] Stage 4: holds (Suplex, Hook and Fling)
 - [ ] Stage 5: the AI uses and answers them
 - [ ] Stage 6: Crescent Wave (only if wanted: see Open questions)
@@ -85,7 +85,7 @@ Sketch (numbers are first guesses):
 | # | Decision (a default unless the user chose it) |
 |---|---|
 | No Weapon in hand | Weaponless, Disarmed and Sheathed all count. So Sheathing swaps a Player's Special for the Suplex, from the same Rage. |
-| Rage spent | An effect: as it starts. Primed: when it triggers. A cast: at its moment. A hold: when it catches someone, so a miss costs its Recovery but no Rage. |
+| Rage spent | An effect: as it starts. Primed: when it triggers. A cast: as it starts. A hold: when it catches someone, so a miss costs its Recovery but no Rage. |
 | Rage earned | None from what a cast, a hold or a Whirlwind does itself. An effect's ordinary swings earn as ever, except that no effect can pay for its own next use: nothing is earned while one runs. |
 | Pressed again | Ignored while an effect runs. |
 | An effect ends | At its time, on death, at a new Duel or Floor, or when its Weapon is lost or changed. Sheathing keeps it running. It is counted by the Tick, so Hit-stop does not stretch it. |
@@ -160,7 +160,7 @@ give a Halberd the Primed Blade.*
 Result:
 
 - `src/tuning/specials.ts` is the table: `SpecialTuning` is a union on `kind` (`whirlwind`, `primed`). A new kind is a member, an entry in `KINDS` (its parser) and in
-  `SPECIAL_MOTIONS` (what its wielder must have; `checkSpecials` refuses a Weapon without, or a name nobody defines). The compiler asks for the first two and for a
+  `specialMotions` (what its wielder must have; `checkSpecials` refuses a Weapon without, or a name nobody defines). The compiler asks for the first two and for a
   play-through in `src/sim/special.test.ts`. The Whirlwind's and the Bind's own numbers stay in `data/whirlwind.json` and `data/disarm.json`.
 - `src/sim/special.ts`: `specialOf(f, tuning)` returns the Special itself (`name`, `kind`, `cost`) or null. No Weapon in hand is `f.sheathed`, which a Weaponless and a
   Disarmed Fighter always is. **While `unarmed` is absent, bare hands go by the Weapon's Special**, as before: its cost, its bar. `unarmed` in the data turns that off by itself
@@ -201,6 +201,32 @@ Result:
 
 **3. Casts.** The `Cast` Action, Earthshaker, Fan of Knives, their Motions. *The Sledge Hammer changes over.*
 
+Result:
+
+- **The kind:** `CastSpecial { motion, walk, shock?, shots? }` (`src/tuning/specials.ts`). What a cast does is its data, so one with both parts, on any Weapon, is a line of JSON. Projectiles that
+  are no Throwables live in `data/projectiles.json`; `projectileTuning(tuning, kind)` finds either.
+- **The Action:** `CastAction { name, phase }` (`src/sim/actions/cast.ts`), Wind-up, Release, Recovery by the Motion's markers. `castsNow(was, now)` is the moment: the first Tick of Recovery.
+  `CastPhase` events tell its phases. The shock is resolved with the Tick's contacts (`resolveShocks`, `src/sim/shock.ts`), the shots launched where Throwables are (`src/sim/dagger.ts`, `DaggerState.shot`).
+- **Starting one** (the plan was silent; as the Whirlwind): from Idle, with the Weapon in hand. Shots may also leave in a Jump; a shock needs the ground. One press is one cast. It cannot be Feinted or
+  cancelled and nothing else starts meanwhile; its wielder turns, and walks at `walk`.
+- **Rage is paid as it starts** and not given back, so a caster stopped in its Wind-up has lost it. (This plan first said "at its moment".)
+- **What stops it:** a Stagger, a Knockdown, a Bind, losing the Weapon, walking off a ledge. Not a Shove, nor a Hit its Poise soaks or its Aegis absorbs.
+- **The shock** fells every enemy within `radius` whose feet are under `height`: Blocks, shields and Poise are no help. Aegis absorbs it; a Buckler Rim that keeps its feet Staggers. Fighters lying down, teammates and
+  the dead are left alone. It runs along the ground (`shockRay`): a Wall, a shut Door, a gap, or a ledge higher than a step stops it, so it never reaches another storey. (Unlike the Whirlwind's
+  blade, which passes Walls.) A blow on the wielder on the same Tick Trades with it. Whom it throws can start Chain Knockdowns, the wielder's.
+- **Jumping it:** 42 Ticks (0.7 s) from the press to the moment. A Jump pressed 11 to 34 Ticks after the press clears it, tapped or held, with every Weapon; the last safe one is 8 Ticks before the moment. Someone who takes
+  15 Ticks to react has 19 left. A panic jump in the first 10 lands too soon.
+- **The knives:** at most `perVictim` (2) meet one Fighter, Hit or Blocked, so point blank is 16 HP, not 40; the rest stop at its body. 8 HP, and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
+  Blocked as Throwing Daggers are. No Homing, no pickups, none of the Fighter's Throwables spent. Soldiers in the Crowd are hit too, with no cap.
+- **Rage earned:** none, by either's Hits or kills.
+- **Motions:** `Earthshaker` and `FanThrow` with variants per Grip, from `tools/cast-motions/gen.mjs` (the shield's from `tools/shield-motions/gen.mjs`, run after it). All nine Weapons play both; the Flail's ball is on the
+  simulated tip through a slam and rests there before it hangs (`flailChain.ts`). No Weapon is on a list.
+- **Look:** `src/render/castView.ts`, by what the cast does: the warning ring and the wave end exactly at the radius that fells and follow the same `shockRay`. Its marks come from the `Shockwave` event, so a scrub in the sandbox
+  feeds the last `MARK_TICKS` again. The sandbox script "Cast" plays the picked Weapon's. `CameraShake.apply` now does nothing for a Player whose system asks for reduced motion, for every shake.
+- **For Stage 4:** a hold's victim falls as a shock's does: `wound`, `absorbs`, then `knockdown` with `knockedBy`. A hold on a caster should break its cast; ask `action.kind === 'Cast'`.
+- **For Stage 5:** the AI neither uses a cast nor answers one: a Hammer AI has no Special, and stands in the ring. To answer, `castTimings` gives the Ticks left and `shockReaches` who is in reach. The AI golden test passed as recorded.
+- Protocol 75. Whirlwind tests that used the Hammer pin it (`src/sim/whirlwindWeapons.testdata.ts`).
+
 **4. Holds.** Hook and Fling before the Suplex: it has no carrying, so it proves the link first. Then carrying, dropping, throwing. *The Halberd and bare hands change
 over.*
 
@@ -215,7 +241,8 @@ know how to answer a Player's. Styles that lean on the Whirlwind (Showoff) are d
 
 ## Open questions
 
-1. **Dagger:** Fan of Knives or Life Link? Both get built; one button means one at a time. Default: Life Link, since a Dagger wielder already throws knives.
+1. **Dagger:** Fan of Knives or Life Link? Both get built; one button means one at a time. Default: Life Link, since a Dagger wielder already throws knives. Both are built; Fan of Knives is on no Weapon until this is
+   decided (the sandbox gives it to any).
 2. **Longsword:** Crescent Wave was marked "?". Until it is decided the Longsword keeps the Whirlwind.
 3. **Aegis and Kicks:** may a Kick still push an invulnerable Fighter? Default: yes.
 
