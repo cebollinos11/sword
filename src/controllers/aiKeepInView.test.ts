@@ -125,9 +125,11 @@ describe('AI keepInView: a skilled fighter is hard to flank', () => {
       [...seeds, ...seeds.map((seed) => seed + 8)].map((seed) => pincered(keepInView, seed)).reduce((a, b) => ({ near: a.near + b.near, unseen: a.unseen + b.unseen, attacks: a.attacks + b.attacks }));
     const off = sum(0);
     const on = sum(aiDifficulty(repo, 'Expert').keepInView ?? 0);
-    // Without it, one of the two is out of its sight about half the time; with it, under a third.
-    expect(off.unseen / off.near).toBeGreaterThan(0.4);
+    // Without it, one of the two is out of its sight about 40% of the time; with it, about half as often. (Over 96 seeds 0.40 and 0.22, and
+    // 0.36 to 0.45 and 0.16 to 0.26 for sixteen at a time, before the Blocks settled as after.)
+    expect(off.unseen / off.near).toBeGreaterThan(0.33);
     expect(on.unseen / on.near).toBeLessThan(0.32);
+    expect(on.unseen / on.near).toBeLessThan((off.unseen / off.near) * 0.75);
     // It still presses its focus as often.
     expect(on.attacks).toBeGreaterThan(off.attacks * 0.8);
   });

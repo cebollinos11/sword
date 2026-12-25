@@ -219,6 +219,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     f.addBinding(b, 'impactFrequency', { min: 1, max: 15, step: 0.5, label: 'bounce (Hz)' }).on('change', () => apply('block'));
     f.addBinding(b, 'impactDuration', { min: 0.05, max: 1.5, step: 0.05, label: 'settle (s)' }).on('change', () => apply('block'));
     f.addBinding(b, 'correctionWindow', { min: 0.02, max: 0.5, step: 0.01, label: 'direction correction (s)' }).on('change', () => apply('block'));
+    f.addBinding(b, 'walkCarry', { min: 0, max: 1, step: 0.05, label: 'walk carry (share of Idle)' }).on('change', () => apply('block'));
   });
 
   folder('fall', (f) => {

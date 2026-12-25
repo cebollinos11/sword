@@ -315,18 +315,21 @@ export function followMotion(
   const ticks = freshTicks ?? (carriesOn ? prev.blend!.ticks : undefined);
   if (tick >= (ticks ?? motionBlendTicks(tuning))) return playback;
   const from = carriesOn ? prev.blend!.from : playbackTargets(tuning, weapon, prev);
-  // A Weapon whose hands the steps carry in Idle remembers how much `from` was carried, to fade it out with the blend.
+  // A Weapon whose hands the steps carry remembers how much `from` was carried, to fade it out with the blend.
   const carry = carriesOn ? (prev.blend!.carry ?? 0) : weaponByName(tuning, weapon).walkCarry ? carryShare(prev, tuning) : 0;
   return { ...playback, blend: { from, tick, ...(ticks !== undefined && { ticks }), ...(carry > 0 && { carry }) } };
 }
 
+/** The Block Motions (`blockMotionName`), a dual Weapon's mirrored one among them. */
+const BLOCK_MOTION = /^Block(Overhead|Left|Right|Thrust)/;
+
 /**
- * How much (0..1) a playback's hands are carried by the Gait's steps (for a Weapon with a `walkCarry`): fully in Idle, not at all in any
- * other Motion, and across a Motion Blend from the pose it blends from to its own, eased as the blend is (`playbackTargets`), so the
+ * How much (0..1) a playback's hands are carried by the Gait's steps (for a Weapon with a `walkCarry`): fully in Idle, by
+ * `block.walkCarry` in a Block, not at all in any other Motion, and across a Motion Blend from the pose it blends from to its own, eased as the blend is (`playbackTargets`), so the
  * hands never jump as the carry starts or stops.
  */
 export function carryShare(playback: MotionPlayback, tuning: TuningData): number {
-  const own = playback.name === 'Idle' ? 1 : 0;
+  const own = playback.name === 'Idle' ? 1 : BLOCK_MOTION.test(playback.name) ? tuning.block.walkCarry : 0;
   const blend = playback.blend;
   if (!blend) return own;
   const t = ease('easeInOut', Math.min(1, blend.tick / (blend.ticks ?? motionBlendTicks(tuning))));

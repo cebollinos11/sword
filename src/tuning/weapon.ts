@@ -135,7 +135,7 @@ export interface WeaponShield {
 }
 
 /**
- * How a Weapon's hands move with the Gait's steps while the Fighter plays Idle (`walkCarry`, `carriedTargets`): they ride the pelvis's bob
+ * How a Weapon's hands move with the Gait's steps while the Fighter plays Idle, and less in a Block (`block.walkCarry`; `walkCarry`, `carriedTargets`): they ride the pelvis's bob
  * and sway, and swing forward and back against the stride, each blade rocking as its hand swings.
  */
 export interface WeaponWalkCarry {

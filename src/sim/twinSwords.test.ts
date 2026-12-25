@@ -167,8 +167,8 @@ describe('the Twin Swords', () => {
         most = Math.max(most, Math.hypot(a.x, a.y, a.z));
         expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).toBeLessThan(0.025);
       }
-      // ...and by the end of the blend it adds nothing.
-      expect(Math.hypot(added(first + 12).x, added(first + 12).y, added(first + 12).z)).toBeLessThan(1e-9);
+      // ...and by the end of the blend it is down to a Block's own share.
+      expect(carryShare(fighter(run, first + 12).motion, tuning)).toBe(tuning.block.walkCarry);
       if (start === 34) expect(most).toBeGreaterThan(0.02);
     }
   });

@@ -381,6 +381,8 @@ export interface BlockTuning {
   readonly impactDuration: number;
   /** Seconds after a Block is raised during which changing the Intent's Direction re-aims it (a late flick still counts). */
   readonly correctionWindow: number;
+  /** Share (0..1) of its Weapon's `walkCarry` (how its hands go with its steps in Idle) a Fighter's hands keep while it holds a Block. */
+  readonly walkCarry: number;
 }
 
 /** How far one kind of sound carries from where it happens to the Player's ears. */
@@ -1695,6 +1697,8 @@ export function parseTuningData(raw: unknown): TuningData {
   const au = root.audio === undefined ? audioJson : record(root.audio, 'audio');
   const facingHalfAngle = positiveNumber(bl, 'facingHalfAngle', 'block');
   if (facingHalfAngle > 180) throw new TuningDataError(`block.facingHalfAngle must be at most 180, got ${facingHalfAngle}`);
+  const walkCarry = nonNegativeNumber(bl, 'walkCarry', 'block');
+  if (walkCarry > 1) throw new TuningDataError(`block.walkCarry must be at most 1, got ${walkCarry}`);
   const hitZones = Object.fromEntries(
     HIT_ZONES.map((zone) => {
       const where = `hitZones.${zone}`;
@@ -1761,6 +1765,7 @@ export function parseTuningData(raw: unknown): TuningData {
       impactFrequency: positiveNumber(bl, 'impactFrequency', 'block'),
       impactDuration: positiveNumber(bl, 'impactDuration', 'block'),
       correctionWindow: positiveNumber(bl, 'correctionWindow', 'block'),
+      walkCarry,
     },
     match: {
       duelDistance: positiveNumber(ma, 'duelDistance', 'match'),

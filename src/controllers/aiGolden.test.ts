@@ -7,6 +7,8 @@
  * And for `pow` (`src/math.ts`), which plays the same on Node 22 and 24 where `**` did not: only Hard's 2 v 2 moved.
  * And for the Sledge Hammer's Wind-up of 23 Ticks instead of 25 (docs/plans/specials.md): only the six Matches with one in them changed, and with 25 they
  * still played out as recorded.
+ * And for the Blocks that settle and are carried by the steps (docs/plans/animation-polish.md, Stage 6): all nine changed, from their first Block on; with
+ * the Block Motions as they were and `block.walkCarry` 0 they still played out as recorded.
  *
  * Re-record (only when the Simulation itself is meant to change, never for an AI change): RECORD_AI_GOLDEN=1 npx vitest run src/controllers/aiGolden.test.ts
  */
