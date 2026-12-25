@@ -284,7 +284,7 @@ a Hammer's with the shaft (0.3 and 0.25 of the damage). `headKeep` (0..1; Beginn
 - **The band** (`headBand`), per Direction: from the shaft's end to the tip (`length` and `head`), plus what the arms and the target's body add, the same for every Weapon, times its Size's height. `ai/head.test.ts` checks it against the Simulation. A Weapon that is all Head (every sword, the Dagger, the Quarterstaff) has no band and plays as
   before; the Flail keeps its own rule (`ballBand`).
 - **The distance** (`swingAt`): `headKeep` of the way from the old metre to the middle of the band. A poor judge stands too near: a Beginner still lands most of a Halberd's Hits with the shaft.
-- **Its steps** (`headStep`): in when too far, back when too near, through its Wind-up and Release, still across the line into the cut (`closeFootwork`). It stands within 0.15 m of its distance, so it does not shuffle. From an enemy backing off it reckons where that is by now. It steps back only with room (`roomBehind`): safe ground,
+- **Its steps** (`headStep`): in when too far, back when too near, through its Wind-up and Release, still across the line into the cut (`closeFootwork`). It stands within 0.1 m of its distance and slows as it nears it, so it does not shuffle. From an enemy backing off it reckons where that is by now. It steps back only with room (`roomBehind`): safe ground,
   nothing deadly within a Kick's Slide behind it, no ally close behind; else it stands and swings on. It never holds an Attack or a punish back for being too near.
 - **The Direction** (`headLands`): at the chance `headKeep`, one whose Head lands from where it stands, else a Thrust, whose Head lands nearest. A Halberd up close mostly Thrusts.
 

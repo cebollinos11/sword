@@ -29,9 +29,9 @@ const HEAD_LANDS: Readonly<Record<Direction, Band>> = {
 /** It walks in to its target through its own swing to this near (m), or `ai.retreatRange` and a little if that is further. */
 const PRESS_IN = 1.0;
 
-/** This far (m) off the distance it keeps, its step is a full walk; nearer, in proportion, and within HEAD_STILL it stands, so it does not shuffle to and fro. */
-const HEAD_EASE = 0.25;
-const HEAD_STILL = 0.15;
+/** Within this far (m) of the distance it keeps it stands; HEAD_EASE beyond that its step is a full walk, nearer in proportion, so it neither shuffles nor stutters. */
+const HEAD_STILL = 0.1;
+const HEAD_EASE = 0.3;
 
 /** A Direction still suits where it stands from this far (m) nearer than its Head lands (it backs out that much as it winds up)... */
 const HEAD_NEARER = 0.05;
@@ -79,8 +79,8 @@ export function headStep(ctx: AiContext, state: SimState, self: FighterState, di
   const { position: p, velocity: v } = target;
   const after = (ticks: number) => Math.hypot(p.x + v.x * ticks - self.position.x, p.z + v.z * ticks - self.position.z);
   const off = Math.max(after(0), after(ctx.reactionTicks)) - swingAt(ctx, self, direction);
-  if (Math.abs(off) < HEAD_STILL) return 0;
-  const step = Math.max(-1, Math.min(1, off / HEAD_EASE));
+  if (Math.abs(off) <= HEAD_STILL) return 0;
+  const step = Math.sign(off) * Math.min(1, (Math.abs(off) - HEAD_STILL) / HEAD_EASE);
   return step < 0 && !roomBehind(ctx, state, self, toward) ? 0 : step;
 }
 

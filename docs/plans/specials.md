@@ -290,22 +290,25 @@ Result:
 - **Lava:** a Skilled Halberdier or Brute does throw or shock people into it: 12 Deaths in the Warband soak (`warbandSoak.slow.test.ts`), 10 of them of the party's, which the soak now counts as pushes (causes `throw` and `shock`).
 - **The AI golden test passed as recorded:** it plays Easy, Normal and Hard, whose two knobs are 0 and draw no random number, so nothing was re-recorded.
 - **To answer or use a new kind** (the Crescent Wave), add a member to `Answer` and `USE_RATE` and its worth to `specialTable.ts`: `shotsWorth` already judges a spread of shots by who stands in it, and `answerSpecial` (`ai/specialAnswer.ts`) is where one in flight is met.
-- **Balance** (measured again with Stage 6; `MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
-  answered, and with them. A share is good to about 4 points. The Weapons were far apart before any Special; the Specials move them by 12 points at most. Flurry gains most, the Arming Sword loses most (a Primed Blade pays only
-  when it Blocks), and nobody else moves by 10. Flurry and Hellfire first gained 20 and 13: their rests were raised (14 s to 22 and 20), the Primed Blade's and Earthshaker's cut (6 to 4, 14 to 12). An Expert sees most grabs coming: one in six catches.
-  The Crescent Wave (rest 10 s) leaves the Longsword where it was: in a Duel it is sent about every other time, and it is made for more than one enemy.
+- **Balance** (measured again on 2026-12-25; `MEASURE_AI_SPECIALS=1 SEEDS=16 FROM=9001 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
+  answered, and with them. A share is good to about 4 points. Before that day the same seeds gave the Halberd 16% and 23%, the Quarterstaff 20% and 15% and the Sledge Hammer 23% and 23%: they landed their shafts, and swept legs that could Block. The AI now keeps the
+  Head's distance (`headKeep`) and sweeps where it suits (docs/plans/ai-behaviour.md), and the Sledge Hammer's Wind-up is 23 Ticks, not 25. The other Weapons' numbers are as they were; they win less only because those three win more.
+  Flurry and Hellfire gain most. Two lose by theirs: the Halberd and the Sledge Hammer now win more by plain swings than by a grab or an Earthshaker (a grab catches one time in five). The Crescent Wave (rest 10 s) leaves the Longsword where it was: it is made for more than one enemy.
 
 | Weapon | Special | Wins without | Wins with | Change | Uses a Duel |
 |---|---|---|---|---|---|
-| Arming Sword | Primed Blade | 66% | 55% | -12 | 0.81 |
-| Dagger | Life Link | 70% | 74% | +4 | 0.69 |
-| Flail | Hellfire | 70% | 78% | +9 | 1.11 |
-| Halberd | Hook and Fling | 14% | 18% | +4 | 1.30 |
-| Longsword | Crescent Wave | 80% | 79% | -1 | 0.45 |
-| Quarterstaff | Whirlwind | 20% | 16% | -4 | 0.17 |
-| Sledge Hammer | Earthshaker | 23% | 23% | 0 | 0.56 |
-| Sword and Shield | Aegis | 36% | 34% | -2 | 0.98 |
-| Twin Swords | Flurry | 60% | 72% | +12 | 1.04 |
+| Arming Sword | Primed Blade | 46% | 52% | +5 | 0.82 |
+| Dagger | Life Link | 66% | 68% | +2 | 0.90 |
+| Flail | Hellfire | 56% | 73% | +16 | 1.00 |
+| Halberd | Hook and Fling | 49% | 41% | -8 | 0.77 |
+| Longsword | Crescent Wave | 71% | 70% | -2 | 0.50 |
+| Quarterstaff | Whirlwind | 41% | 30% | -11 | 0.07 |
+| Sledge Hammer | Earthshaker | 51% | 38% | -13 | 0.57 |
+| Sword and Shield | Aegis | 26% | 29% | +3 | 0.98 |
+| Twin Swords | Flurry | 37% | 55% | +19 | 1.00 |
+
+  By tier, no Specials (192 Duels each, before and after): the Halberd as a Beginner 21% and 31%, as a Skilled 3% and 44%, as an Expert 13% and 62%, with 34%, 65% and 74% of its Hits by its Head; the Sledge Hammer 22% and 40%, 26% and 48%, 24% and 56%
+  (Head 73%, 87%, 85%); the Quarterstaff 65% and 64%, 55% and 44%, 18% and 42%, its sweeps down from 50 to 66% of its swings to 4 to 11%, landing 29 to 42% of them (an Expert's 9% before).
 
 **6. Crescent Wave**, for the Longsword (decided). The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
 

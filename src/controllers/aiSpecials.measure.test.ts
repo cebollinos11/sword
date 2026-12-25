@@ -6,11 +6,13 @@ import { aiDifficulty, createAiController, stepMatchWith } from './index';
 /**
  * AI against AI, every Weapon against every other over a few seeds, both of the same tier: each Weapon's win share with the Specials on (as the tier plays them)
  * and off (neither used nor answered), and how often it uses its own (docs/plans/specials.md, Stage 5).
- *   MEASURE_AI_SPECIALS=1 [TIERS=Expert] [SEEDS=6] [WEAPONS=Dagger,Halberd] npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false
+ *   MEASURE_AI_SPECIALS=1 [TIERS=Expert] [SEEDS=6] [FROM=1] [WEAPONS=Dagger,Halberd] npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false
  */
 const tuning = loadTuningData();
 const TIERS = (process.env.TIERS ?? 'Expert').split(',');
 const SEEDS = Number(process.env.SEEDS ?? 6);
+/** The first seed: another one than the seeds a change was tuned on. */
+const FROM = Number(process.env.FROM ?? 1);
 const MAX = TICK_RATE * 120;
 const WEAPONS = Object.keys(tuning.weapons);
 const MEASURED = process.env.WEAPONS?.split(',') ?? WEAPONS;
@@ -27,7 +29,7 @@ it.skipIf(!process.env.MEASURE_AI_SPECIALS)('AI vs AI with the Specials on and o
         let [wins, draws, ticks, played] = [0, 0, 0, 0];
         for (const foe of WEAPONS) {
           if (foe === weapon) continue;
-          for (let seed = 1; seed <= SEEDS; seed++) {
+          for (let seed = FROM; seed < FROM + SEEDS; seed++) {
             // Each side of the Arena in turn.
             const mine = seed % 2;
             const weapons = mine === 0 ? [weapon, foe] : [foe, weapon];
