@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rageGauge } from '../play/rageBar';
 import { loadTuningData, parseTuningData, withWeapon, type CastSpecial, type EffectSpecial, type HoldSpecial, type SpecialKind, type TuningData, type WeaponTuning } from '../tuning';
-import { castTimings, createMatch, holdTimings, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
+import { castTimings, createMatch, holdTimings, IDLE_INTENT, mirrorDirection, secondsToTicks, specialOf, stepMatch, waveArmTicks, whirlwindTimings, type FighterState, type Intent, type MatchState, type SimEvent } from './index';
 
 const tuning = loadTuningData();
 const G: Intent = { ...IDLE_INTENT, special: true };
@@ -114,18 +114,15 @@ const PLAYS: Readonly<Record<SpecialKind, (t: TuningData, weapon: string, cost: 
   wave: (t, weapon, cost) => {
     const seen: SimEvent[] = [];
     // Out of any Weapon's reach: only the wave gets there.
-    let m = run(t, run(t, start(t, weapon, cost, 6), 3, G, IDLE_INTENT, seen), 1, IDLE_INTENT, IDLE_INTENT, seen);
-    expect(me(m).special).toEqual({ name: t.weapons[weapon]!.special });
+    let m = run(t, start(t, weapon, cost, 6), waveArmTicks(t, weapon, { name: t.weapons[weapon]!.special! }) + 1, G, IDLE_INTENT, seen);
+    expect(me(m).action).toMatchObject({ kind: 'Attack', direction: 'Right', phase: 'Wind-up' });
     expect(me(m).rage!.points).toBe(cost);
-    m = run(t, m, 1, { ...IDLE_INTENT, attack: true, direction: 'Left' }, IDLE_INTENT, seen);
     m = run(t, m, 120, IDLE_INTENT, IDLE_INTENT, seen);
-    expect(seen.filter((e) => e.type === 'WaveSent')).toMatchObject([{ fighter: 0, swing: 'Left', low: false }]);
+    expect(seen.filter((e) => e.type === 'WaveSent')).toMatchObject([{ fighter: 0, swing: 'Right', low: false }]);
     expect(seen.filter((e) => e.type === 'DaggerHit')).toMatchObject([{ thrower: 0, defender: 1 }]);
     expect(m.duel.fighters[1]!.hp).toBeLessThan(t.fighter.maxHp);
     expect(me(m).rage!.points).toBe(0);
-    expect(me(m).special).toBeUndefined();
     expect(me(m).action.kind).toBe('Idle');
-    expect(m.duel.daggers).toEqual([]);
   },
   // (What it catches, what breaks it and where the bodies go: hold.test.ts.)
   hold: (t, weapon, cost) => {

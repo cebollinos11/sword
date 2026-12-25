@@ -49,7 +49,7 @@ export const sightWords = (sees: readonly RelicSight[] = []): string => sees.map
 /** What a Weapon's Special does, in words, by its name in the Tuning Data. (The Whirlwind goes unsaid.) */
 const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   'Primed Blade': 'switched on, your next Block of a blade Disarms',
-  'Crescent Wave': 'switched on, your next left or right swing sends a wave of light flying, high, or low if you crouch, through everyone it meets; only a shield Blocks it',
+  'Crescent Wave': 'held for a second and let go, a right swing sends a wave of light flying where you aim, high, or low if you crouch, through everyone it meets; only a shield Blocks it',
   Flurry: 'for a while your swings are far faster, one straight after another while you hold attack',
   'Life Link': 'for a while what your blade takes heals you',
   Aegis: 'for a while no blow or fall can harm you; a Kick still pushes you',

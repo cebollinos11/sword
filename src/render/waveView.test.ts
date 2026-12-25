@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { defaultWeaponName, loadTuningData } from '../tuning';
-import { attack, createInitialState, runScript, fighterPose, waveLineCount, waveOffset, type DaggerState, type SimState } from '../sim';
-import { carriesWave, chargedBlade, FADE_TICKS, LIT_TICKS, sendingWave, waveEnds, waveMotes, WaveViews, waveShown } from './waveView';
+import { createInitialState, hold, runScript, fighterPose, waveLineCount, waveOffset, type DaggerState, type SimState, type WaveBrokenEvent } from '../sim';
+import { carriesWave, chargedBlade, DIES_TICKS, FADE_TICKS, LIT_TICKS, SCAR_TICKS, sendingWave, waveEnds, waveMotes, waveScar, WaveViews, waveShown } from './waveView';
 
 const tuning = loadTuningData();
 const { arc: ARC, maxTicks } = tuning.projectiles['Crescent']!;
 const arc = ARC!;
 const start = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 9, z: 9 }, facing: 0 }], ['Longsword', defaultWeaponName(tuning)], [0, 1]);
-const on: SimState = { ...start, fighters: start.fighters.map((f, i) => (i === 0 ? { ...f, special: { name: 'Crescent Wave' } } : f)) };
-const run = runScript(tuning, on, [attack('Left')], 60);
+const run = runScript(tuning, start, [hold(90, { special: true })], 200);
+const charging = run.states[80]!;
 const flying = run.states.filter((s) => s.daggers.length > 0);
 const wave = (n: number): DaggerState => flying[n]!.daggers[0]!;
 
@@ -76,22 +76,50 @@ describe('a wave as drawn', () => {
 });
 
 describe('a Weapon with a wave on', () => {
-  it('is lit from hilt to tip while it is on, in hand and alive, brightest as it is switched on', () => {
-    const f = on.fighters[0]!;
-    expect(carriesWave(f, tuning)).toBe(true);
-    expect(carriesWave(start.fighters[0]!, tuning)).toBe(false);
-    expect(carriesWave({ ...f, sheathed: true }, tuning)).toBe(false);
-    // Another Special on is not it.
-    expect(carriesWave({ ...f, weapon: 'Arming Sword', special: { name: 'Primed Blade' } }, tuning)).toBe(false);
+  it('is lit from hilt to tip while it charges, the more the longer, brightest as it is armed', () => {
+    const f = charging.fighters[0]!;
+    expect(carriesWave(f)).toBe(true);
+    expect(carriesWave(start.fighters[0]!)).toBe(false);
+    expect(carriesWave(flying[0]!.fighters[0]!)).toBe(false);
     const { blade } = fighterPose(f, tuning);
     const [calm, flare] = [0, 1].map((x) => chargedBlade([blade.hilt, blade.tip], 1, x).reduce((sum, m) => sum + m.size, 0));
     expect(flare!).toBeGreaterThan(1.3 * calm!);
+    const [weak, full] = [0.1, 1].map((c) => chargedBlade([blade.hilt, blade.tip], 1, 0, c).reduce((sum, m) => sum + m.alpha, 0));
+    expect(full!).toBeGreaterThan(1.5 * weak!);
     expect(LIT_TICKS).toBeLessThan(60);
   });
 
   it('keeps the light in the swing that sent it, and no longer', () => {
-    expect(sendingWave(flying[2]!, 0)).toBe(true);
-    expect(sendingWave(flying[2]!, 1)).toBe(false);
-    expect(sendingWave(start, 0)).toBe(false);
+    expect(sendingWave(flying[2]!.fighters[0])).toBe(true);
+    expect(sendingWave(flying[2]!.fighters[1])).toBe(false);
+    expect(sendingWave(flying[60]!.fighters[0])).toBe(false);
+  });
+});
+
+describe('a wave that broke', () => {
+  const e: WaveBrokenEvent = { type: 'WaveBroken', kind: 'Crescent', point: { x: 0, y: 1.5, z: 6 }, direction: { x: 0, y: 0, z: 1 }, ended: true, ticks: 30, wave: { swing: 'Right' } };
+  it('flashes, and leaves embers across what it struck, as wide as it was, that cool', () => {
+    const embers = waveScar(e, 20, arc);
+    const xs = embers.map((m) => m.at.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(arc.width);
+    for (const m of embers) expect(m.at.z).toBeCloseTo(6, 1);
+    const light = (age: number) => waveScar(e, age, arc).reduce((sum, m) => sum + m.alpha, 0);
+    expect(light(70)).toBeLessThan(0.5 * light(20));
+    expect(waveScar({ ...e, ended: false }, 2, arc)).toHaveLength(1);
+    expect(waveScar({ ...e, ended: false }, 20, arc)).toEqual([]);
+  });
+
+  it('shows until it has cooled, its wake dying first, and not after a scrub', () => {
+    const root = new THREE.Group();
+    const views = new WaveViews(root);
+    views.onTick({ tick: 10, events: [e] });
+    const later = (tick: number) => draw(views, { ...start, tick }, { ...start, tick });
+    expect(later(12).length).toBeGreaterThan(10);
+    expect(root.children[0]!.visible).toBe(true);
+    expect(later(10 + DIES_TICKS + 1).length).toBeGreaterThan(10);
+    expect(root.children[0]!.visible).toBe(false);
+    expect(later(10 + SCAR_TICKS)).toEqual([]);
+    views.seek();
+    expect(later(12)).toEqual([]);
   });
 });

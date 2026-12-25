@@ -53,7 +53,7 @@ describe('when a Special is worth using, by its kind and its flags', () => {
   });
 
   it('a wave: at several in a line, one that flees or is busy; at a lone one free to dodge it, now and then, and never from too far off', () => {
-    const look = { gap: 2, dist: 4, line: 1, flees: false, busy: false, on: true };
+    const look = { gap: 2, dist: 4, line: 1, flees: false, busy: false };
     const w = (more: Partial<WaveLook> = {}) => waveWorth({ ...look, ...more });
     expect(w()).toBeGreaterThan(0);
     expect(w()).toBeLessThan(0.5);
@@ -62,9 +62,8 @@ describe('when a Special is worth using, by its kind and its flags', () => {
     expect(w({ dist: WAVE_TO - 0.5, flees: true })).toBe(1);
     expect(w({ dist: WAVE_TO + 0.1, flees: true, line: 3 })).toBe(0);
     expect(w({ line: 0 })).toBe(0);
-    // In reach it fights on, which sends it anyway; but has it on.
+    // In reach there is no time to charge one.
     expect(w({ gap: -0.2, dist: 1.4 })).toBe(0);
-    expect(w({ gap: -0.2, dist: 1.4, on: false })).toBeGreaterThan(0);
   });
 
   it('a shock: at several, or at one that is busy; at one free to Jump it, now and then', () => {

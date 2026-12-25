@@ -1,11 +1,11 @@
 /**
- * Waves (docs/plans/specials.md, Stage 6): which swing sends one and which does not, how it flies over the ground, what it cuts and what stops it. That every
+ * Waves (docs/plans/specials.md, Stage 6): what charging one takes and what comes of it, how it is aimed and flies, what it cuts and what stops it. That every
  * Weapon sends one from the press to its end is special.test.ts's; the look of it `waveView.test.ts`'s.
  */
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, withWeapon, type ArenaGeometry, type TuningData } from '../tuning';
 import {
-  attack, attackTimings, createInitialState, createMatch, disarmFighter, fighterPose, hitZoneCapsules, hashState, hold, IDLE_INTENT, NO_MODS, restore, runScript, snapshot, step, stepMatch, storedMods, wait, waveLineCount, waveOffset,
+  attack, attackTimings, createInitialState, createMatch, hashState, hold, IDLE_INTENT, NO_MODS, restore, runScript, snapshot, step, stepMatch, storedMods, wait, waveLineCount, waveOffset,
   type DaggerState, type FighterState, type Intent, type MatchState, type Placement, type ScriptRun, type SimEvent, type Track,
 } from './index';
 import { length, sub } from './vec';
@@ -28,8 +28,7 @@ const arenas: Record<string, ArenaGeometry> = {
   // A post thinner than the space between two of its lines, right in its way at x = 0.6.
   post: place('post', { walls: [wall('p', 0.6, 3, 0.6, 3.05)] }),
   slope: place('slope', { walk: [square('low', -30, -30, 30, 2), square('ramp', -30, 2, 30, 6, 0, 2), square('top', -30, 6, 30, 30, 2)] }),
-  descent: place('descent', { walk: [square('low', -30, -30, 30, 2, 2), square('ramp', -30, 2, 30, 6, 2, 0), square('top', -30, 6, 30, 30)] }),
-  stairs: place('stairs', { walk: stairs(0.25) }),
+  long: place('long', { walk: [square('floor', -30, -30, 30, 60)] }),
   cliff: place('cliff', { walk: stairs(0.6) }),
   ledge: place('ledge', { walk: [square('high', -30, -30, 30, 2, 1.5), square('low', -30, 2, 30, 30)] }),
 };
@@ -37,11 +36,11 @@ const tuning: TuningData = { ...base, arenas: { ...base.arenas, ...arenas } };
 const kind = 'Crescent';
 const wave = tuning.projectiles[kind]!;
 const arc = wave.arc!;
-const ON = { special: { name: 'Crescent Wave' } } as const;
 const at = (x: number, z: number, facing = Math.PI, y?: number): Placement => ({ position: { x, z }, facing, ...(y !== undefined && { y }) });
-const T = attackTimings(tuning, 'Longsword', 'Left');
-/** The Tick (counted from the press on Tick 1) a side swing's Release begins on, its wave with it. */
-const LEAVES = T.windUpEnd + 2;
+const T = attackTimings(tuning, 'Longsword', 'Right');
+const SECOND = 60;
+/** The Tick (counted from the press on Tick 1) the swing of one held just long enough is let go on, its wave with it. */
+const LEAVES = SECOND + 2;
 /** How long (Ticks) a wave takes to be `z` m before the one who sent it. */
 const flight = (z: number): number => (z - 0.55) / wave.speed / (1 / 60);
 
@@ -57,14 +56,16 @@ interface Scene {
   readonly y?: number;
   readonly change?: (f: FighterState, i: number) => FighterState;
 }
-const LEFT = attack('Left');
+/** The button held from the first Tick until "LEAVES", with whatever else goes with it. */
+const charge = (more: Partial<Intent> = {}, held = SECOND + 1): Track => seq(hold(held, { special: true, ...more }), hold(1, more));
+const CHARGE = charge();
 /** A low swing: crouched for long enough first, and through it. */
-const lowSwing: Track = [{ ticks: 1, intent: { crouch: true, attack: true, direction: 'Left' } }, { ticks: 60, intent: { crouch: true } }];
-/** Fighter 0 with a wave on swinging on the first Tick, and others in its way. */
-function scene({ t = tuning, weapons = [], others = [at(0, 5)], tracks = [LEFT], teams = [0, 1, 1, 1], arena = 'open', ticks = 120, y = 0, change = (f) => f }: Scene = {}): ScriptRun {
+const lowSwing: Track = seq(charge({ crouch: true }), hold(60, { crouch: true }));
+/** Fighter 0 charging a wave from the first Tick, and others in its way. */
+function scene({ t = tuning, weapons = [], others = [at(0, 5)], tracks = [CHARGE], teams = [0, 1, 1, 1], arena = 'open', ticks = 180, y = 0, change = (f) => f }: Scene = {}): ScriptRun {
   const names = [0, ...others].map((_, i) => weapons[i] ?? 'Longsword');
   const placed = createInitialState(t, 1, [at(0, 0, 0, y), ...others], names, teams.slice(0, names.length), arena);
-  return runScript(t, { ...placed, fighters: placed.fighters.map((f, i) => change(i === 0 ? { ...f, ...ON } : f, i)) }, tracks, ticks);
+  return runScript(t, { ...placed, fighters: placed.fighters.map((f, i) => change(f, i)) }, tracks, ticks);
 }
 const of = <K extends SimEvent['type']>(run: ScriptRun, type: K) => run.events.filter((e): e is Extract<SimEvent, { type: K }> & { tick: number } => e.type === type);
 const waves = (run: ScriptRun): DaggerState[] => run.states.flatMap((s) => s.daggers);
@@ -72,88 +73,103 @@ const cut = (run: ScriptRun) => of(run, 'DaggerHit').map((e) => e.defender);
 const HP = tuning.fighter.maxHp;
 const lost = (run: ScriptRun, i = 1) => HP - run.final.fighters[i]!.hp;
 
-describe('which swing sends the wave', () => {
-  it('a Left or a Right, on the first Tick of its Release, the way it faces, tilted as it swings', () => {
-    for (const direction of ['Left', 'Right'] as const) {
-      const run = scene({ tracks: [attack(direction)] });
-      expect(of(run, 'WaveSent')).toEqual([{ type: 'WaveSent', fighter: 0, name: 'Crescent Wave', kind, swing: direction, low: false, tick: LEAVES }]);
-      expect(of(run, 'AttackPhase').find((e) => e.phase === 'Release')!.tick).toBe(LEAVES);
+describe('charging it', () => {
+  const me = (run: ScriptRun, tick: number) => run.states[tick]!.fighters[0]!;
+
+  it('winds up a Right swing for as long as the button is held, armed after a second; let go, the swing sends it on the first Tick of its Release', () => {
+    for (const held of [SECOND + 1, SECOND + 60]) {
+      const run = scene({ tracks: [charge({}, held)], ticks: 260 });
+      expect(me(run, held).action).toMatchObject({ kind: 'Attack', direction: 'Right', phase: 'Wind-up', wave: { ticks: SECOND } });
+      expect(of(run, 'WaveCharge')).toMatchObject([{ phase: 'Charging', tick: 1 }, { phase: 'Armed', tick: SECOND + 1 }]);
+      expect(of(run, 'WaveSent')).toEqual([{ type: 'WaveSent', fighter: 0, name: 'Crescent Wave', kind, swing: 'Right', low: false, tick: held + 1 }]);
+      expect(of(run, 'AttackPhase').find((e) => e.phase === 'Release')!.tick).toBe(held + 1);
       const [first] = waves(run);
-      expect(first).toMatchObject({ kind, owner: 0, team: 0, wave: { height: arc.high, swing: direction } });
-      expect(first!.velocity.x).toBeCloseTo(0);
+      expect(first).toMatchObject({ kind, owner: 0, team: 0, wave: { swing: 'Right' } });
+      expect(first!.position.y).toBeCloseTo(arc.high);
       expect(first!.velocity.z).toBeCloseTo(wave.speed);
-      expect(run.final.fighters[0]!.special).toBeUndefined();
-      // The end the swing starts at (its left for a Left) flies the higher.
-      const [left, right] = [-1, 1].map((u) => waveOffset(arc, first!.velocity, direction, u));
-      expect(Math.sign(left!.y - right!.y)).toBe(direction === 'Left' ? 1 : -1);
+      expect(cut(run)).toEqual([1]);
+      expect(run.final.fighters[0]!.action.kind).toBe('Idle');
     }
   });
 
-  it('an Overhead or a Thrust neither sends nor spends it', () => {
-    for (const direction of ['Overhead', 'Thrust'] as const) {
-      const run = scene({ tracks: [attack(direction)], others: [at(0, 1.6)] });
-      expect(of(run, 'Hit').length, direction).toBe(1);
-      expect(of(run, 'WaveSent')).toEqual([]);
-      expect(run.final.fighters[0]!.special).toEqual(ON.special);
+  it('let go sooner than that does nothing, and costs nothing', () => {
+    for (const held of [1, 30, SECOND]) {
+      const run = scene({ tracks: [charge({}, held)], others: [at(0, 1.5)], change: (f, i) => (i === 0 ? { ...f, rage: { points: 60 } } : f) });
+      expect(of(run, 'WaveCharge').map((e) => e.phase), `${held}`).toEqual(['Charging', 'Cancelled']);
+      expect(run.events.some((e) => e.type === 'WaveSent' || e.type === 'Hit')).toBe(false);
+      expect(me(run, held + 1).action.kind).toBe('Idle');
+      expect(run.final.fighters[0]!.rage!.points).toBe(60);
     }
   });
 
-  it('a Feint keeps it on, for the swing it goes into: another side swing sends it, a Block or an Overhead does not', () => {
-    const into = (direction: Intent['direction'], more: Partial<Intent> = { attack: true }): Track => seq(attack('Left'), wait(7), hold(1, { ...more, direction }));
-    expect(of(scene({ tracks: [into('Right')] }), 'WaveSent').map((e) => e.swing)).toEqual(['Right']);
-    for (const track of [into('Overhead'), into('Left', { block: true })]) {
-      const run = scene({ tracks: [track] });
-      expect(of(run, 'WaveSent')).toEqual([]);
-      expect(run.final.fighters[0]!.special).toEqual(ON.special);
+  it('is committed: attack, block, a kick and a Feint do nothing to it', () => {
+    for (const more of [{ attack: true, direction: 'Overhead' }, { block: true, direction: 'Left' }, { kick: true }] as const) {
+      const run = scene({ tracks: [seq(hold(20, { special: true }), hold(1, { special: true, ...more }), hold(40, { special: true }), wait(1))] });
+      expect(of(run, 'WaveSent').map((e) => e.tick), JSON.stringify(more)).toEqual([LEAVES]);
     }
   });
 
-  it('a Whiff Chain into a side swing sends it, after an Overhead that did not', () => {
-    const chain = seq(attack('Overhead'), wait(45), hold(60, { attack: true, direction: 'Right' }));
-    const run = scene({ tracks: [chain], ticks: 200 });
-    const released = of(run, 'AttackPhase').filter((e) => e.fighter === 0 && e.phase === 'Release');
-    expect(released.map((e) => e.direction).slice(0, 2)).toEqual(['Overhead', 'Right']);
-    expect(of(run, 'WaveSent').map((e) => e.tick)).toEqual([released[1]!.tick]);
-  });
-
-  it('a swing broken off in its Wind-up keeps it on; one Blocked, Chambered or Traded has sent it already', () => {
-    // Hit by a faster swing.
-    const hit = scene({ weapons: ['Longsword', 'Longsword'], others: [at(0, 1.4)], tracks: [seq(wait(18), LEFT), attack('Overhead')] });
+  it('a blow breaks it off, unspent; one Blocked or Chambered as it swings has sent it already', () => {
+    const hit = scene({ others: [at(0, 1.4)], tracks: [charge(), attack('Overhead')], change: (f, i) => (i === 0 ? { ...f, rage: { points: 60 } } : f) });
     expect(of(hit, 'Stagger')[0]).toMatchObject({ fighter: 0 });
-    expect(of(hit, 'WaveSent')).toEqual([]);
-    expect(hit.final.fighters[0]!.special).toEqual(ON.special);
-    const blocked = scene({ others: [at(0, 1.5)], tracks: [LEFT, hold(60, { block: true, direction: 'Right' })] });
+    expect(hit.states[LEAVES]!.fighters[0]!.rage!.points).toBeGreaterThanOrEqual(60);
+    expect(of(hit, 'WaveSent').some((e) => e.tick <= LEAVES)).toBe(false);
+    const blocked = scene({ others: [at(0, 1.5)], tracks: [CHARGE, hold(180, { block: true, direction: 'Left' })] });
     expect(of(blocked, 'Block').length).toBe(1);
     expect(of(blocked, 'WaveSent').length).toBe(1);
     // The wave cuts one who Blocks the blade, whose Block holds.
     expect(cut(blocked)).toEqual([1]);
     expect(lost(blocked)).toBeCloseTo(wave.damage);
     expect(of(blocked, 'Stagger').map((e) => e.fighter)).toEqual([0]);
-    const chambered = scene({ others: [at(0, 1.5)], tracks: [LEFT, seq(wait(LEAVES + 3), attack('Right'))] });
-    expect(of(chambered, 'WaveSent').length).toBe(1);
   });
 
-  it('costs its Rage as it leaves, and earns none by what it cuts', () => {
+  it('costs its Rage as it leaves, and earns none by the swing or what it cuts; without the Rage it does not begin', () => {
     const { cost } = tuning.specials.specials['Crescent Wave']!;
-    const run = scene({ change: (f, i) => (i === 0 ? { ...f, rage: { points: cost + 10 } } : f) });
-    expect(run.states[LEAVES - 1]!.fighters[0]!.rage!.points).toBe(cost + 10);
-    expect(run.states[LEAVES]!.fighters[0]!.rage!.points).toBe(10);
-    expect(cut(run)).toEqual([1]);
-    expect(run.final.fighters[0]!.rage!.points).toBeLessThanOrEqual(10);
+    const run = scene({ others: [at(0, 1.4), at(0, 4)], change: (f, i) => (i === 0 ? { ...f, rage: { points: cost + 10 } } : f) });
+    expect(me(run, LEAVES - 1).rage!.points).toBe(cost + 10);
+    expect(me(run, LEAVES).rage!.points).toBe(10);
+    expect(of(run, 'Hit').length).toBe(1);
+    expect(cut(run)).toEqual([1, 2]);
+    expect(run.final.fighters[0]!.rage!.points).toBe(10);
+    const poor = scene({ change: (f, i) => (i === 0 ? { ...f, rage: { points: cost - 1 } } : f) });
+    expect(of(poor, 'WaveCharge')).toEqual([]);
+    expect(of(poor, 'RageDenied').length).toBe(1);
+  });
+});
+
+describe('aiming it', () => {
+  /** A sight from behind and over the shoulder of Fighter 0, through `target`. */
+  const sight = (x: number, y: number, z: number, from = { x: -0.5, y: 2, z: -2.5 }) => {
+    const d = sub({ x, y, z }, from);
+    const l = length(d);
+    return { from, dir: { x: d.x / l, y: d.y / l, z: d.z / l } };
+  };
+
+  it('flies at what the crosshair is on, up, down and to a side, whatever way its Fighter faces', () => {
+    for (const [x, z, y] of [[0, 12, 0], [3, 9, 0], [0, 8, 2.5], [-2, 10, -1.5]] as const) {
+      const t: TuningData = { ...tuning, arenas: { ...tuning.arenas, perch: place('perch', { walk: [square('mine', -30, -30, 30, 4), square('theirs', -30, 6, 30, 30, y)] }) } };
+      const run = scene({ t, arena: 'perch', others: [at(x, z, Math.PI, y)], tracks: [charge({ sight: sight(x, y + 1.1, z) })], ticks: 260 });
+      expect(cut(run), `${x}, ${y}, ${z}`).toEqual([1]);
+    }
   });
 
-  it('stays on without the Rage for it, and through a Sheathe, but goes with the Weapon', () => {
-    const poor = scene({ change: (f, i) => (i === 0 ? { ...f, rage: { points: 5 } } : f) });
-    expect(of(poor, 'WaveSent')).toEqual([]);
-    expect(poor.final.fighters[0]!.special).toEqual(ON.special);
-    const away = scene({ tracks: [hold(1, { sheathe: true })] });
-    expect(away.final.fighters[0]).toMatchObject({ sheathed: true, ...ON });
-    let s = createInitialState(tuning, 1, [at(0, 0, 0), at(0, 5)], ['Longsword', 'Longsword'], [0, 1], 'open');
-    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, ...ON } : f)) };
-    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? disarmFighter(s.fighters, 0, 1, s.tick, arenas.open!, tuning, () => {}) : f)) };
-    s = step(s, [IDLE_INTENT, IDLE_INTENT], tuning);
-    expect(s.fighters[0]!.special).toBeUndefined();
-    expect(s.events).toContainEqual({ type: 'Primed', fighter: 0, on: false, wave: true });
+  it('follows the sight until it is let go: the last one counts', () => {
+    const run = scene({ others: [at(-4, 9), at(4, 9)], tracks: [seq(hold(SECOND + 1, { special: true, sight: sight(-4, 1.1, 9) }), hold(1, { sight: sight(4, 1.1, 9) }))] });
+    expect(cut(run)).toEqual([2]);
+  });
+
+  it('without a sight it flies along its facing and pitch', () => {
+    const run = scene({ others: [at(20, 20)], tracks: [seq(hold(SECOND + 1, { special: true, pitch: 0.3 }), hold(1, { pitch: 0.3 }))] });
+    const { velocity: v } = waves(run)[0]!;
+    expect(Math.atan2(v.y, v.z)).toBeCloseTo(0.3, 2);
+    expect(length(v)).toBeCloseTo(wave.speed);
+  });
+
+  it('aimed at the ground it breaks there', () => {
+    const run = scene({ others: [at(9, 9)], tracks: [charge({ sight: sight(0, 0, 6) })] });
+    const [end] = of(run, 'WaveBroken').filter((e) => e.ended);
+    expect(end!.point).toMatchObject({ x: expect.closeTo(0, 1) as number, y: expect.closeTo(0, 1) as number, z: expect.closeTo(6, 0) as number });
+    expect(run.final.daggers).toEqual([]);
   });
 });
 
@@ -169,11 +185,10 @@ describe('how it flies', () => {
     for (let k = 1; k < n; k++) expect(length(sub(points[k]!, points[k - 1]!))).toBeLessThan(thinnest + 2 * wave.radius);
   });
 
-  it('straight on for its range, and out', () => {
-    const run = scene({ others: [at(9, 9)] });
+  it('straight on, for 40 m and more, and out', () => {
+    const run = scene({ arena: 'long', others: [at(9, 9)], ticks: 320 });
     const all = waves(run);
-    expect(all.at(-1)!.position.z).toBeGreaterThan(9.5);
-    expect(all.at(-1)!.position.z).toBeLessThan(11);
+    expect(all.at(-1)!.position.z).toBeGreaterThan(40);
     for (const d of all) {
       expect(d.position.x).toBeCloseTo(0);
       expect(d.position.y).toBeCloseTo(arc.high);
@@ -182,29 +197,17 @@ describe('how it flies', () => {
     expect(run.final.daggers).toEqual([]);
   });
 
-  it('follows a slope up and down, and stairs, at its height over them', () => {
-    const over = (arena: string, ground: (z: number) => number, slack: number) => {
-      const run = scene({ arena, others: [at(20, 20)], y: ground(0) });
-      expect(of(run, 'WaveBroken'), arena).toEqual([]);
-      const flown = waves(run);
-      expect(flown.at(-1)!.position.z, arena).toBeGreaterThan(9);
-      for (const d of flown) expect(Math.abs(d.position.y - arc.high - ground(d.position.z)), `${arena} at ${d.position.z}`).toBeLessThanOrEqual(slack);
-    };
-    const ramp = (z: number) => Math.min(2, Math.max(0, (z - 2) / 2));
-    over('slope', ramp, 0.02);
-    over('descent', (z) => 2 - ramp(z), 0.02);
-    over('stairs', (z) => 0.25 * Math.min(4, Math.max(0, Math.floor((z - 2) / 0.5) + 1)), 0.26);
-  });
-
-  it('flies on level off a ledge, and dies on a rise too high for it', () => {
+  it('flies on level off a ledge, and breaks on a slope or a step that rises into it', () => {
     const off = waves(scene({ arena: 'ledge', others: [at(20, 20)], y: 1.5 }));
     expect(off.at(-1)!.position.z).toBeGreaterThan(9);
     for (const d of off) expect(d.position.y).toBeCloseTo(1.5 + arc.high);
-    // (A step it cannot take it meets as a Wall: a low one at the first, a high one flies over that and meets a later one.)
-    const low = scene({ arena: 'cliff', others: [at(20, 20)], tracks: [lowSwing] });
-    const [end] = of(low, 'WaveBroken').filter((e) => e.ended);
-    expect(end!.point.z).toBeCloseTo(1.9, 0);
-    expect(low.final.daggers).toEqual([]);
+    for (const arena of ['slope', 'cliff']) {
+      const run = scene({ arena, others: [at(20, 20)], tracks: [lowSwing] });
+      const [end] = of(run, 'WaveBroken').filter((e) => e.ended);
+      expect(end!.point.z, arena).toBeGreaterThan(1.8);
+      expect(end!.point.z, arena).toBeLessThan(3.2);
+      expect(run.final.daggers).toEqual([]);
+    }
   });
 
   it('dies on a Wall, on whose far side nobody is cut, a low Wall stopping only a low one', () => {
@@ -222,10 +225,10 @@ describe('how it flies', () => {
 
   it('dies on a shut Door, and flies through once it is open', () => {
     const cuts = (shut: boolean): boolean => {
-      let s = scene({ others: [at(0, 4)], ticks: 1 }).states[0]!;
+      let s = scene({ others: [at(0, 4)], ticks: 1, tracks: [wait(1)] }).states[0]!;
       let hit = false;
-      for (let k = 0; k < 90; k++) {
-        s = step(s, [{ ...IDLE_INTENT, attack: k === 0, direction: 'Left' }, IDLE_INTENT], tuning, shut ? [wall('door', -2, 3, 2, 3)] : []);
+      for (let k = 0; k < LEAVES + 60; k++) {
+        s = step(s, [{ ...IDLE_INTENT, special: k < LEAVES - 1 }, IDLE_INTENT], tuning, shut ? [wall('door', -2, 3, 2, 3)] : []);
         hit ||= s.events.some((e) => e.type === 'DaggerHit');
       }
       return hit;
@@ -244,16 +247,6 @@ describe('how it flies', () => {
     expect(last.wave!.span![1]).toBeLessThan(waveLineCount(arc) - 1);
     // A post thinner than the space between two lines does it too.
     expect(waves(scene({ arena: 'post', others: [at(20, 20)] })).at(-1)!.wave!.span![0]).toBeGreaterThan(0);
-  });
-
-  it('leaves over the ground under a Jump, not over everybody', () => {
-    const leap = seq(hold(1, { jump: true }), attack('Left'));
-    const run = scene({ tracks: [leap] });
-    const sent = of(run, 'WaveSent');
-    expect(sent.length).toBe(1);
-    expect(run.states[sent[0]!.tick]!.fighters[0]!.y).toBeGreaterThan(0.2);
-    expect(waves(run)[0]!.position.y).toBeCloseTo(arc.high);
-    expect(cut(run)).toEqual([1]);
   });
 });
 
@@ -282,9 +275,9 @@ describe('what it cuts', () => {
     expect(reeling(high)).toBeLessThan(full);
     // Nobody 3 m off or more follows it up: the swinger is still in its own Recovery as the victim is free again.
     for (const z of [3, 5]) {
-      const run = scene({ others: [at(0, z)], ticks: 200 });
-      const free = run.states.findIndex((s, i) => i > 40 && s.fighters[1]!.action.kind === 'Idle' && run.states[i - 1]!.fighters[1]!.action.kind === 'Stagger');
-      const ready = run.states.findIndex((s, i) => i > 5 && s.fighters[0]!.action.kind === 'Idle');
+      const run = scene({ others: [at(0, z)], ticks: 240 });
+      const free = run.states.findIndex((s, i) => i > LEAVES && s.fighters[1]!.action.kind === 'Idle' && run.states[i - 1]!.fighters[1]!.action.kind === 'Stagger');
+      const ready = run.states.findIndex((s, i) => i > LEAVES && s.fighters[0]!.action.kind === 'Idle');
       expect(free - ready, `at ${z} m`).toBeLessThan(T.windUpEnd);
     }
   });
@@ -304,13 +297,13 @@ describe('what it cuts', () => {
 
   it('fells one in the air, as a blow does', () => {
     const leap = seq(wait(LEAVES + 10), hold(1, { jump: true }));
-    const run = scene({ others: [at(0, 5)], tracks: [LEFT, leap] });
+    const run = scene({ others: [at(0, 5)], tracks: [CHARGE, leap] });
     expect(cut(run)).toEqual([1]);
     expect(run.states.some((s) => s.fighters[1]!.action.kind === 'Knockdown')).toBe(true);
   });
 
   it('is on its way whatever becomes of its sender', () => {
-    const run = scene({ others: [at(0, 7), at(0, -1.5, 0)], tracks: [LEFT, wait(1), seq(wait(6), attack('Overhead'))] });
+    const run = scene({ others: [at(0, 7), at(0, -1.5, 0)], tracks: [CHARGE, wait(1), seq(wait(LEAVES - 18), attack('Overhead'))] });
     const [felled] = of(run, 'Hit');
     expect(felled).toMatchObject({ defender: 0 });
     expect(felled!.tick).toBeLessThan(of(run, 'DaggerHit')[0]!.tick);
@@ -323,16 +316,16 @@ describe('getting out of its way', () => {
   const from = (tick: number, more: Partial<Intent>, till = Infinity): Track => each((t) => (t >= tick && t < till ? more : {}));
   it('a high one passes over a crouch, a low one does not', () => {
     const duck = from(LEAVES, { crouch: true });
-    expect(cut(scene({ tracks: [LEFT, duck] }))).toEqual([]);
+    expect(cut(scene({ tracks: [CHARGE, duck] }))).toEqual([]);
     expect(cut(scene({ tracks: [lowSwing, duck] }))).toEqual([1]);
     expect(of(scene({ tracks: [lowSwing] }), 'WaveSent')).toMatchObject([{ low: true }]);
-    expect(cut(scene({ tracks: [LEFT, from(0, { crouch: true })], others: [at(0, 1.6)] }))).toEqual([]);
+    expect(cut(scene({ tracks: [CHARGE, from(0, { crouch: true })], others: [at(0, 1.6)] }))).toEqual([]);
   });
 
   it('a low one passes under a Jump, a high one does not', () => {
     const jump = (before: number, z = 5): Track => { const on = Math.round(LEAVES + flight(z) - before); return from(on, { jump: true }, on + 1); };
     expect(cut(scene({ tracks: [lowSwing, jump(16)] }))).toEqual([]);
-    expect(cut(scene({ tracks: [LEFT, jump(16)] }))).toEqual([1]);
+    expect(cut(scene({ tracks: [CHARGE, jump(16)] }))).toEqual([1]);
   });
 
   /** The latest Tick after it left, `z` m off, on which starting to crouch or tapping Jump still gets one out of its way. */
@@ -344,22 +337,22 @@ describe('getting out of its way', () => {
   it('leaves time to see it at a distance: the last moments (Ticks) to Duck, or to Jump, after it left', () => {
     const duck = (tick: number) => from(tick, { crouch: true });
     const jump = (tick: number) => from(tick, { jump: true }, tick + 1);
-    const table = [3, 5, 7].map((z) => [z, latest(z, duck, LEFT), latest(z, jump, lowSwing)]);
-    // At 3 m the Wind-up must be read (T.windUpEnd Ticks more of it); at 5 m a quick eye, and at 7 m anyone's, has seen it fly.
-    expect(table).toEqual([[3, 7, 4], [5, 18, 15], [7, 29, 26]]);
+    const table = [3, 5, 7].map((z) => [z, latest(z, duck, CHARGE), latest(z, jump, lowSwing)]);
+    // At 3 m the charge must be read; at 5 m a quick eye, and at 7 m anyone's, has seen it fly.
+    expect(table).toEqual([[3, 7, 3], [5, 17, 14], [7, 28, 25]]);
   });
 
   it('only a shield Blocks it, and it goes no further than that', () => {
-    const guard = hold(100, { block: true, direction: 'Right' });
-    expect(cut(scene({ tracks: [LEFT, guard] }))).toEqual([1]);
-    for (const tracks of [[LEFT, guard], [lowSwing, guard]]) {
+    const guard = hold(180, { block: true, direction: 'Left' });
+    expect(cut(scene({ tracks: [CHARGE, guard] }))).toEqual([1]);
+    for (const tracks of [[CHARGE, guard], [lowSwing, guard]]) {
       const run = scene({ weapons: ['Longsword', 'Sword and Shield'], others: [at(0, 4), at(0, 6)], tracks });
       expect(of(run, 'DaggerBlocked')).toMatchObject([{ defender: 1, thrower: 0 }]);
       expect(cut(run)).toEqual([]);
       expect(run.final.fighters.slice(1).map((f) => f.hp)).toEqual([HP, HP]);
     }
     // Not from behind.
-    expect(cut(scene({ weapons: ['Longsword', 'Sword and Shield'], others: [at(0, 4, 0)], tracks: [LEFT, guard] }))).toEqual([1]);
+    expect(cut(scene({ weapons: ['Longsword', 'Sword and Shield'], others: [at(0, 4, 0)], tracks: [CHARGE, guard] }))).toEqual([1]);
   });
 });
 
@@ -368,7 +361,7 @@ describe('with other Specials, armour and mods', () => {
     const until = 1000;
     const aegis = scene({ change: (f, i) => (i === 1 ? { ...f, special: { name: 'Aegis', weapon: f.weapon, until } } : f) });
     expect(lost(aegis)).toBe(0);
-    // (One Special at a time: with one of these running the wave is off. What it sent before may still be flying.)
+    // (One Special at a time: what it sent before may still be flying.)
     const flying = scene({ ticks: LEAVES + 2 }).final;
     const later = (name: string, weapon = 'Longsword', track: Track = wait(1)) => runScript(tuning, { ...flying, fighters: flying.fighters.map((f, i) => (i === 0 ? { ...f, hp: 40, special: { name, weapon: f.weapon, until } } : { ...f, weapon })) }, [wait(1), track], 60);
     const link = later('Life Link');
@@ -390,44 +383,23 @@ describe('with other Specials, armour and mods', () => {
 });
 
 describe('state, rollback and a new Duel', () => {
-  const G: Partial<Intent> = { special: true };
   const begin = (): MatchState => createMatch(tuning, { bestOf: 3, arena: 'circle', distance: 6, weapons: ['Longsword', 'Longsword'], metered: [0] });
   const rich = (m: MatchState): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: 60 } } : f)) } });
-  const play = (m: MatchState, tick: number): MatchState => stepMatch(m, [{ ...IDLE_INTENT, ...(tick === 1 && G), ...(tick === 4 && { attack: true, direction: 'Left' as const }) }, IDLE_INTENT], tuning);
+  const play = (m: MatchState, tick: number): MatchState => stepMatch(m, [{ ...IDLE_INTENT, ...(tick < LEAVES && { special: true }) }, IDLE_INTENT], tuning);
 
-  it('leaves no trace of itself when unused, and the press that turns it on turns it off, free', () => {
-    let m = rich(begin());
-    expect(JSON.stringify(m)).not.toContain('wave');
-    const run = (press: Partial<Intent>, n: number) => { for (let k = 0; k < n; k++) m = stepMatch(m, [{ ...IDLE_INTENT, ...press }, IDLE_INTENT], tuning); };
-    run(G, 1);
-    expect(m.duel.events).toContainEqual({ type: 'Primed', fighter: 0, on: true, wave: true });
-    run({}, 600);
-    expect(m.duel.fighters[0]!.special).toEqual(ON.special);
-    run(G, 5);
-    expect(m.duel.fighters[0]!.special).toBeUndefined();
-    expect(m.duel.fighters[0]!.rage!.points).toBeGreaterThan(20);
+  it('leaves no trace of itself when unused', () => {
+    expect(JSON.stringify(rich(begin()))).not.toContain('wave');
   });
 
   it('comes out the same from any Tick it is restored at', () => {
     const states = [rich(begin())];
-    for (let tick = 1; tick <= 90; tick++) states.push(play(states.at(-1)!, tick));
+    for (let tick = 1; tick <= 130; tick++) states.push(play(states.at(-1)!, tick));
     expect(states.some((s) => s.duel.daggers.some((d) => d.wave))).toBe(true);
-    for (const from of [3, 20, 28, 35, 45, 60]) {
+    for (const from of [3, 30, 61, 62, 75, 100]) {
       let m = restore(snapshot(states[from]!)) as MatchState;
       m = JSON.parse(JSON.stringify(m)) as MatchState;
-      for (let tick = from + 1; tick <= 90; tick++) m = play(m, tick);
-      expect(hashState(m.duel), `from ${from}`).toBe(hashState(states[90]!.duel));
+      for (let tick = from + 1; tick <= 130; tick++) m = play(m, tick);
+      expect(hashState(m.duel), `from ${from}`).toBe(hashState(states[130]!.duel));
     }
-  });
-});
-
-/** What a drawn body looks like at the height of each wave: the numbers its two heights are set by. */
-describe('its two heights', () => {
-  it('over a crouch and under a Jump, with room for its radius and its tilt', () => {
-    const tilt = (arc.width / 2) * Math.tan((arc.tilt * Math.PI) / 180);
-    const crouched = scene({ tracks: [wait(1), hold(200, { crouch: true })], ticks: 60 }).final.fighters[1]!;
-    const top = (f: FighterState): number => Math.max(...hitZoneCapsules(fighterPose(f, tuning), tuning).map((c) => Math.max(c.a.y, c.b.y) + c.radius));
-    expect(top(crouched)).toBeLessThan(arc.high - tilt - wave.radius + 0.06);
-    expect(arc.low + tilt + wave.radius).toBeLessThan(0.6);
   });
 });

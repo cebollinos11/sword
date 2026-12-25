@@ -1,7 +1,7 @@
 /**
  * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on the Special it has (`specialOf`: the Whirlwind, the Primed Blade). A Fighter with
  * `FighterState.rage` is metered: its Special starts only with the Special's cost in hand, and the cost is spent on the Tick the Spin begins,
- * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms, a wave's (`wave.ts`) by the swing that sends it, an effect's (`effect.ts`) as it starts.
+ * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms, a wave's (`wave.ts`) as it leaves its charged swing, an effect's (`effect.ts`) as it starts.
  * A cast (`actions/cast.ts`) and a hold (`hold.ts`) take a part as they start and the rest as they come off (`startCostOf`), kept if they do not. One without `rage` (every AI's) uses its Special freely.
  *
  * It fills from the Tick's own events (`rage.gains`), enemies' only, times its `rageGain` Mod (the Wreath of Wrath). A Whirlwind's own Hits and kills give nothing, nor do a cast's or a wave's. It never
@@ -76,8 +76,8 @@ export function withRage(fighters: readonly FighterState[], players: readonly nu
   });
 }
 
-/** Whether `f` is doing its Special: a Whirlwind past its Wind-up, a cast past its moment, or a hold with someone in it. */
-const usingSpecial = (f: FighterState): boolean => (f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up') || (f.action.kind === 'Cast' && f.action.phase === 'Recovery') || (f.action.kind === 'Hold' && f.action.role === 'Holder' && f.action.with !== undefined);
+/** Whether `f` is doing its Special: a Whirlwind past its Wind-up, the swing that sent a wave, a cast past its moment, or a hold with someone in it. */
+const usingSpecial = (f: FighterState): boolean => (f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up') || (f.action.kind === 'Attack' && f.action.wave !== undefined && f.action.phase !== 'Wind-up') || (f.action.kind === 'Cast' && f.action.phase === 'Recovery') || (f.action.kind === 'Hold' && f.action.role === 'Holder' && f.action.with !== undefined);
 
 /** The Rage Fighter `i` earns by this Tick's `events`. `before` and `after` are the Fighters around the Tick. */
 function earned(i: number, before: readonly FighterState[], after: readonly FighterState[], events: readonly SimEvent[], tuning: TuningData): number {

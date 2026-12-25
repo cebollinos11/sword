@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTuningData, spinUpChargeTicks, weaponByName, whirlTurns, withWeapon } from '../tuning';
 import { swordWhirls } from '../sim/whirlwindWeapons.testdata';
 import { attack, createInitialState, duelPlacements, hold, IDLE_INTENT, runDuel, step, TICK_SECONDS, wait, whirlwindTimings, withThrowable, type Intent, type SimEvent, type SimState, type Track } from '../sim';
-import { arenaSurface, HUM_TICKS, matchCues, soundCues, WAVE_SONG_TICKS, WHIRR_TICKS, type SoundCue } from './cues';
+import { arenaSurface, matchCues, soundCues, WAVE_SONG_TICKS, WHIRR_TICKS, type SoundCue } from './cues';
 import { CHEST } from './spatial';
 import { stockFor } from './stock';
 import { speechFor } from './voices';
@@ -627,23 +627,20 @@ describe('the Primed Blade (docs/plans/primed-blade.md)', () => {
 
 describe('a wave (docs/plans/specials.md, Stage 6)', () => {
   const placed = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: 4 }, facing: Math.PI }], ['Longsword', 'Longsword'], [0, 1]);
-  const s = { ...placed, fighters: placed.fighters.map((f, i) => (i === 0 ? { ...f, special: { name: 'Crescent Wave' } } : f)) };
   const t = loadTuningData();
   const wave = (cues: readonly SoundCue[]) => cues.flatMap((c) => (c.sound === 'Wave' ? [c.of] : []));
 
-  it('sounds as it is switched on, not off; hums while on; goes with a whoosh, sings as it flies, and slices where it cuts', () => {
-    expect(wave(soundCues([{ type: 'Primed', fighter: 0, on: true, wave: true }], placed, t))).toEqual(['lit']);
-    expect(soundCues([{ type: 'Primed', fighter: 0, on: false, wave: true }], placed, t)).toEqual([]);
-    expect(Array.from({ length: 2 * HUM_TICKS }, (_, tick) => wave(soundCues([], { ...s, tick }, t))).flat()).toEqual(['hum', 'hum']);
-    expect(wave(soundCues([], { ...s, tick: 0, fighters: s.fighters.map((f) => ({ ...f, sheathed: true })) }, t))).toEqual([]);
-    let now: SimState = s;
+  it('gathers as it is charged, hums while it is held and rings as it is armed; goes with a whoosh, sings as it flies, and slices where it cuts', () => {
+    let now: SimState = placed;
     const heard: SoundCue[] = [];
-    for (let k = 0; k < 100; k++) {
-      now = step(now, [{ ...IDLE_INTENT, attack: k === 0, direction: 'Left' }, IDLE_INTENT], t);
+    for (let k = 0; k < 320; k++) {
+      now = step(now, [{ ...IDLE_INTENT, special: k < 90 }, IDLE_INTENT], t);
       heard.push(...soundCues(now.events, now, t));
     }
     const order = wave(heard).filter((of) => of !== 'hum');
-    expect(order[0]).toBe('sent');
+    expect(order.slice(0, 2)).toEqual(['lit', 'sent']);
+    expect(heard.filter((c) => c.sound === 'WhirlwindCharge')).toHaveLength(1);
+    expect(wave(heard).indexOf('hum')).toBeGreaterThanOrEqual(0);
     expect(order.filter((of) => of === 'cut')).toHaveLength(1);
     expect(order.filter((of) => of === 'fly').length).toBeCloseTo(t.projectiles['Crescent']!.maxTicks / WAVE_SONG_TICKS, -1);
     expect(heard.filter((c) => c.sound === 'Hit')).toMatchObject([{ by: 'Edge' }]);
@@ -652,7 +649,7 @@ describe('a wave (docs/plans/specials.md, Stage 6)', () => {
 
   it('breaks on a Wall, softer where only a side of it does, and on a shield', () => {
     const point = { x: 0, y: 1.5, z: 3 };
-    const broken = (ended: boolean) => soundCues([{ type: 'WaveBroken', kind: 'Crescent', point, direction: { x: 0, y: 0, z: 1 }, ended }], placed, t);
+    const broken = (ended: boolean) => soundCues([{ type: 'WaveBroken', kind: 'Crescent', point, direction: { x: 0, y: 0, z: 1 }, ended, ticks: 20, wave: { swing: 'Right' } }], placed, t);
     expect(broken(true)).toEqual([{ sound: 'Wave', of: 'broken', at: point }]);
     expect(broken(false)).toEqual([{ sound: 'Wave', of: 'broken', small: true, at: point }]);
     expect(soundCues([{ type: 'DaggerBlocked', thrower: 0, defender: 1, kind: 'Crescent', point }], placed, t).map((c) => c.sound)).toEqual(['Clink', 'Wave']);

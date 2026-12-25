@@ -3,7 +3,7 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
-import { castOf, castTimings, effectOn, type FighterState, hasRageFor, holdReach, holdTimings, type Intent, secondsToTicks, shockReaches, type SimState, specialOf, switchedOn, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
+import { castOf, castTimings, effectOn, type FighterState, hasRageFor, holdReach, holdTimings, type Intent, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import { type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
@@ -13,11 +13,11 @@ import { safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
 import { chooseDirection } from './attack';
 import { spinMoment, primeMoment } from './whirlwind';
-import { sendWave, waveMoment } from './wave';
+import { chargeOn, startCharge, waveMoment } from './wave';
 import { AIM_ERROR, aimShots, FLEEING } from './throwing';
 import { effectWorth, holdWorth, type Look, SHOTS_TO, shockWorth, shotsWorth, throwScore, USE_RATE } from './specialTable';
 import { answerTo, committedFor, reaching } from './specialSeen';
-import { openingLeft, ownTimings } from './sight';
+import { openingLeft } from './sight';
 import { landingOf } from './hold';
 
 /** It begins a Duel (or a fight it takes over) with this share of its rest still to go, so nobody opens with its Special. */
@@ -65,6 +65,8 @@ function using(ctx: AiContext, f: FighterState): string | null {
   const a = f.action;
   if (a.kind === 'Cast' || (a.kind === 'Hold' && a.role === 'Holder')) return a.name;
   if (a.kind === 'Whirlwind') return a.phase === 'Wind-up' ? null : (Object.values(ctx.tuning.specials.specials).find(({ kind }) => kind === 'whirlwind')?.name ?? null);
+  // (A wave charging may yet be let go of too soon.)
+  if (a.kind === 'Attack' && a.wave && a.phase !== 'Wind-up') return a.wave.name;
   return f.special?.name ?? null;
 }
 
@@ -142,11 +144,11 @@ function grabWorth(ctx: AiContext, f: Fight, special: HoldSpecial): number {
   return throwScore(landing) < 0 && landing.mates > 0 ? 0 : holdWorth(busy(ctx, o, windUpEnd), landing.deadly);
 }
 
-/** The moment for a wave at its focus, sent now. */
-function waveWorthOf(ctx: AiContext, f: Fight, special: WaveSpecial, on: boolean): number {
+/** The moment for a wave at its focus, sent `left` Ticks from now. */
+function waveWorthOf(ctx: AiContext, f: Fight, special: WaveSpecial, left: number): number {
   const { state, self, enemies, focused, toward } = f;
-  const ticks = ownTimings(ctx, self, 'Left').windUpEnd + focused.flat / projectileTuning(ctx.tuning, special.projectile).speed / TICK_SECONDS;
-  return threatened(ctx, self, enemies) ? 0 : waveMoment(ctx, state, self, enemies, focused, toward, special, busy(ctx, focused.o, ticks), on);
+  const ticks = left + focused.flat / projectileTuning(ctx.tuning, special.projectile).speed / TICK_SECONDS;
+  return threatened(ctx, self, enemies) ? 0 : waveMoment(ctx, state, self, enemies, focused, toward, special, busy(ctx, focused.o, ticks));
 }
 
 /** Presses for a cast or a hold as good as `worth` now, and keeps the button down until it begins (PRESS_FOR) while it is still worth it. */
@@ -167,11 +169,9 @@ function pressFor(ctx: AiContext, f: Fight, worth: number): Intent | null {
   return { ...base, special: true, move: self.action.kind === 'Idle' && target.moving ? safeMove(ctx, state, self, f.toward) : ZERO };
 }
 
-/** Beginning a Special that is an Action, switching a Primed Blade or a wave on, or swinging that wave off: its Intent when the moment is right and it is rested, by the kind it has. Null when not (an effect is `switchOn`'s). */
+/** Beginning a Special that is an Action, or switching a Primed Blade on: its Intent when the moment is right and it is rested, by the kind it has. Null when not (an effect is `switchOn`'s). */
 export function beginSpecial(ctx: AiContext, f: Fight): Intent | null {
   const { state, self, base } = f;
-  const on = switchedOn(self, ctx.tuning);
-  if (on?.kind === 'wave' && ctx.skill[USE_RATE.wave] > 0) return sendWave(ctx, state, self, f.focused, waveWorthOf(ctx, f, on, true), base);
   const special = rested(ctx, state.tick, self);
   if (!special || ctx.skill[USE_RATE[special.kind]] <= 0) return null;
   switch (special.kind) {
@@ -180,7 +180,8 @@ export function beginSpecial(ctx: AiContext, f: Fight): Intent | null {
     case 'primed':
       return primeMoment(ctx, self, f.focused) ? { ...base, special: true } : null;
     case 'wave':
-      return !self.sheathed && chance(ctx, Math.min(1, ctx.skill.specialRate * waveWorthOf(ctx, f, special, false))) ? { ...base, special: true } : null;
+      if (self.sheathed || self.air || weaponless(self) || !chance(ctx, Math.min(1, ctx.skill.specialRate * waveWorthOf(ctx, f, special, secondsToTicks(special.chargeSeconds))))) return null;
+      return startCharge(ctx, state.tick, self, f.focused, special, base);
     case 'cast':
       return pressFor(ctx, f, castWorth(ctx, f, special));
     case 'hold':
@@ -248,6 +249,13 @@ export function flurry(ctx: AiContext, f: Fight): Intent | null {
   ctx.memory.feintPlan = null;
   const direction = a.kind === 'Attack' && a.phase === 'Wind-up' ? a.direction : chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
   return { ...base, attack: true, direction, move: dist > reach - 0.3 ? safeMove(ctx, state, self, toward) : ZERO };
+}
+
+/** Its own wave charging (`chargeOn`). */
+export function ownCharge(ctx: AiContext, f: Fight): Intent | null {
+  const a = f.self.action;
+  const special = a.kind === 'Attack' && a.phase === 'Wind-up' && a.wave ? ctx.tuning.specials.specials[a.wave.name] : undefined;
+  return special?.kind === 'wave' ? chargeOn(ctx, f.self, f.target, f.dist, special, waveWorthOf(ctx, f, special, 0), threatened(ctx, f.self, f.enemies), f.base) : null;
 }
 
 /** Its own cast under way: it turns its shots on its focus, and walks on toward one a shock would fall short of. */

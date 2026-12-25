@@ -1,8 +1,8 @@
 /**
- * The wave (a Special of kind `wave`, docs/plans/specials.md, Stage 6): when it switches its own on (`waveMoment`) and swings it off (`sendWave`; aimed by
+ * The wave (a Special of kind `wave`, docs/plans/specials.md, Stage 6): when it charges its own (`waveMoment`, `startCharge`) and lets it go (`chargeOn`; aimed by
  * `throwing.ts`'s `waveAim`), and how it gets out of the way of an enemy's (`dodgeWave`). Whether the moment is right is `specialTable.ts`'s to say (`waveWorth`).
  */
-import { type FighterState, type Intent, type SimState, switchedOn, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
+import { type FighterState, type Intent, type SimState, TICK_SECONDS, type Vec2, waveArmTicks, waveSpecialOf } from '../../sim';
 import { atan2Angle } from '../../math';
 import { projectileTuning, sizedTuning, type WaveSpecial } from '../../tuning';
 import type { Enemy, Sighting } from './types';
@@ -10,15 +10,15 @@ import { DEG, ZERO } from './constants';
 import { type AiContext, aimedAt, blend, chance, random, swingReach, unit } from './context';
 import { safeMove } from './safety';
 import { clearLine } from './team';
-import { seenTimings } from './sight';
 import { startAttack } from './attack';
 import { shieldOf } from './shield';
 import { waveWorth, WAVE_TO } from './specialTable';
 import { reads } from './specialSeen';
-import { FLEEING, WAVE_LEAVES } from './throwing';
+import { FLEEING, waveAim, WAVE_LEAVES } from './throwing';
 
-/** Its own on, the chance per Tick that it swings it off at a moment fully right (`waveWorth`): soon, but not on the instant. */
-const SEND_RATE = 0.08;
+/** Its own armed, the chance per Tick that it lets go at a moment fully right (`waveWorth`): soon, but not on the instant; and at one that is not, so it never holds on for long. */
+const SEND_RATE = 0.15;
+const GIVE_UP_RATE = 0.02;
 
 /** An enemy off the way of its own wave by less than this share of half its width stands in it: near the edge it would only have to lean. */
 const WITHIN = 0.8;
@@ -39,7 +39,7 @@ const CLEAR = 0.35;
 const BEYOND_BLADE = 0.4;
 
 /** How right the moment is for its own wave at its focus (`waveWorth`), `busy` saying whether it can get out of its way. */
-export function waveMoment(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], focused: Enemy, toward: Vec2, special: WaveSpecial, busy: boolean, on: boolean): number {
+export function waveMoment(ctx: AiContext, state: SimState, self: FighterState, enemies: readonly Enemy[], focused: Enemy, toward: Vec2, special: WaveSpecial, busy: boolean): number {
   const { o, flat, level } = focused;
   if (!level || o.airborne || o.action.kind === 'Knockdown' || flat > WAVE_TO || !clearLine(ctx, state, self, o)) return 0;
   const { arc, shieldOnly } = projectileTuning(ctx.tuning, special.projectile);
@@ -53,16 +53,26 @@ export function waveMoment(ctx: AiContext, state: SimState, self: FighterState, 
     return e.near && !met(e) && e.o.action.kind !== 'Knockdown' && along > 0 && along <= WAVE_TO && Math.abs(x * toward.z - z * toward.x) <= half;
   });
   const walk = ctx.tuning.fighter.walkSpeed * TICK_SECONDS;
-  return waveWorth({ gap: flat - swingReach(ctx, self), dist: flat, line: line.length, flees: (o.velocity.x * toward.x + o.velocity.z * toward.z) / walk >= FLEEING, busy, on });
+  return waveWorth({ gap: flat - swingReach(ctx, self), dist: flat, line: line.length, flees: (o.velocity.x * toward.x + o.velocity.z * toward.z) / walk >= FLEEING, busy });
 }
 
-/** Its own on, the moment as right as `worth`: the swing that sends it, high or low (low at one crouched, or too short for a high one to meet; else either). Null: not now. */
-export function sendWave(ctx: AiContext, state: SimState, self: FighterState, focused: Enemy, worth: number, base: Intent): Intent | null {
-  if (worth <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || weaponless(self) || !chance(ctx, SEND_RATE * worth)) return null;
-  const on = switchedOn(self, ctx.tuning);
-  const short = on?.kind === 'wave' && sizedTuning(ctx.tuning, focused.o.size).fighter.height < projectileTuning(ctx.tuning, on.projectile).arc!.high;
+/** Begins to charge its own, meant to go high or low (low at one crouched, or too short for a high one to meet; else either). */
+export function startCharge(ctx: AiContext, tick: number, self: FighterState, focused: Enemy, special: WaveSpecial, base: Intent): Intent {
+  const short = sizedTuning(ctx.tuning, focused.o.size).fighter.height < projectileTuning(ctx.tuning, special.projectile).arc!.high;
   const low = focused.o.crouch > 0.5 || short || random(ctx) < 0.5;
-  return startAttack(ctx, state.tick, self, focused.o, focused.flat, { ...base, ...(low && { crouch: true }) }, { direction: random(ctx) < 0.5 ? 'Left' : 'Right', timed: true, wave: low ? 'low' : 'high' });
+  const swing = startAttack(ctx, tick, self, focused.o, focused.flat, base, { direction: 'Right', timed: true, wave: low ? 'low' : 'high' });
+  return { ...swing, attack: false, special: true };
+}
+
+/** Its own charging, the moment as right as `worth`: held, aimed ahead of its `target`, until it is armed and the moment is right, or a while longer. With a blow on its way to it (`threatened`) it lets go at once, armed or not. */
+export function chargeOn(ctx: AiContext, self: FighterState, target: Sighting, dist: number, special: WaveSpecial, worth: number, threatened: boolean, base: Intent): Intent {
+  const a = self.action;
+  if (a.kind !== 'Attack' || !a.wave) return base;
+  const left = waveArmTicks(ctx.tuning, self.weapon, a.wave) - a.wave.ticks;
+  const low = ctx.memory.attackPlan?.wave === 'low' || (ctx.memory.attackPlan?.wave === 'high' && target.crouch > 0.5);
+  const aimed: Intent = { ...base, attack: false, block: false, ...waveAim(ctx, self, target, dist, projectileTuning(ctx.tuning, special.projectile).speed, left), ...(low && { crouch: true }) };
+  if (threatened || (left <= 0 && chance(ctx, Math.max(GIVE_UP_RATE, SEND_RATE * worth)))) return aimed;
+  return { ...aimed, special: true };
 }
 
 /** An enemy's wave on its way to it. */
@@ -76,28 +86,29 @@ interface Coming {
   readonly clear: number;
 }
 
-/** What enemy `e` has coming at it as it sees it: a wave in flight, or a side swing winding up, out of the blade's reach, with one on. */
+/** What enemy `e` has coming at it as it sees it: a wave in flight, or one charging, out of the blade's reach, that may be let go as soon as it is armed. */
 function comingFrom(ctx: AiContext, state: SimState, self: FighterState, { o, i, flat }: Enemy): Coming | null {
   const from = (way: Vec2, x: number, z: number): { along: number; off: number } => ({ along: x * way.x + z * way.z, off: z * way.x - x * way.z });
   // (Anyone looking sees it once it has been out for a Reaction Time.)
   for (const d of state.daggers) {
     if (d.owner !== i || !d.wave || state.tick - d.thrownAt < ctx.reactionTicks || d.struck?.includes(state.fighters.indexOf(self))) continue;
-    const { arc, speed, maxTicks } = projectileTuning(ctx.tuning, d.kind);
+    const { arc, maxTicks } = projectileTuning(ctx.tuning, d.kind);
     const way = unit({ x: d.velocity.x, z: d.velocity.z });
     const { along, off } = from(way, self.position.x - d.position.x, self.position.z - d.position.z);
-    const ticks = along / speed / TICK_SECONDS;
-    if (along < -arc!.bow - CLEAR || ticks > maxTicks - d.ticks) continue;
-    return { ticks, low: d.wave.height < (arc!.low + arc!.high) / 2, way, off, clear: arc!.width / 2 + CLEAR };
+    const ticks = along / Math.max(1, Math.hypot(d.velocity.x, d.velocity.z)) / TICK_SECONDS;
+    // How high over its own feet it will be by then.
+    const height = d.position.y + d.velocity.y * ticks * TICK_SECONDS - self.y;
+    if (along < -arc!.bow - CLEAR || ticks > maxTicks - d.ticks || height > sizedTuning(ctx.tuning, self.size).fighter.height + CLEAR) continue;
+    return { ticks, low: height < (arc!.low + arc!.high) / 2, way, off, clear: arc!.width / 2 + CLEAR };
   }
   const a = o.action;
-  const special = switchedOn(o, ctx.tuning);
-  if (special?.kind !== 'wave' || a.kind !== 'Attack' || a.phase !== 'Wind-up' || (a.direction !== 'Left' && a.direction !== 'Right') || flat <= swingReach(ctx, o) + BEYOND_BLADE) return null;
-  const { arc, speed, maxTicks } = projectileTuning(ctx.tuning, special.projectile);
+  if (a.kind !== 'Attack' || a.phase !== 'Wind-up' || !a.wave || flat <= swingReach(ctx, o) + BEYOND_BLADE) return null;
+  const { arc, speed, maxTicks } = projectileTuning(ctx.tuning, waveSpecialOf(a.wave, ctx.tuning).projectile);
   const way = { x: Math.sin(o.facing), z: Math.cos(o.facing) };
   const { along, off } = from(way, self.position.x - o.position.x, self.position.z - o.position.z);
   const flight = (along - WAVE_LEAVES) / speed / TICK_SECONDS;
   if (along <= 0 || flight > maxTicks) return null;
-  return { ticks: Math.max(0, seenTimings(ctx, o, a.direction).windUpEnd - o.motionTick - ctx.reactionTicks) + flight, low: o.crouch > 0.5, way, off, clear: arc!.width / 2 + CLEAR };
+  return { ticks: Math.max(0, waveArmTicks(ctx.tuning, o.weapon, a.wave) - a.wave.ticks - ctx.reactionTicks) + flight, low: o.crouch > 0.5, way, off, clear: arc!.width / 2 + CLEAR };
 }
 
 /**

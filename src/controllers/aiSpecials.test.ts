@@ -305,7 +305,6 @@ describe('the wave (Stage 6)', () => {
     const line = sends([{ x: 0.3, z: 4 }, { x: -0.3, z: 5.5 }]);
     expect(line.length).toBeGreaterThan(4);
     expect(new Set(line.map((e) => e.low)).size).toBe(2);
-    expect(new Set(line.map((e) => e.swing)).size).toBe(2);
     const flees: Controller = { intent: (s, i) => ({ ...uses(1e9, 0).intent(s, i), move: { x: 0, z: -0.7 } }) };
     expect(sends([{ x: 0, z: 3 }], flees, 200).length).toBeGreaterThan(1);
     expect(sends([{ x: 0, z: 11 }], always({ move: { x: 0, z: -1 } }), 60)).toEqual([]);
@@ -327,7 +326,7 @@ describe('the wave (Stage 6)', () => {
 
   /** Fighter 0 sends a wave, low or not, at the AI (Fighter 1) `dist` m off, over some seeds: how often it is cut, and what the AI did about it. */
   const met = (read: number, low: boolean, dist: number, opts: { weapon?: string; walled?: boolean; tier?: AiDifficulty } = {}) => {
-    const sender: Controller = { intent: (s, i) => ({ ...uses(20).intent(s, i), ...(low && s.tick > 40 && s.tick < 130 && { crouch: true }), ...(s.tick === 80 && { attack: true, direction: 'Left' }) }) };
+    const sender: Controller = { intent: (s, i) => ({ ...uses(1e9, 0).intent(s, i), ...(low && s.tick > 40 && s.tick < 130 && { crouch: true }), ...(s.tick >= 20 && s.tick < 82 && { special: true }) }) };
     let sent = 0;
     let [cut, ducked, jumped, aside, blocked] = [0, 0, 0, 0, 0];
     for (let seed = 1; seed <= 16; seed++) {

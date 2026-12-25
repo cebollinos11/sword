@@ -70,13 +70,11 @@ export interface WaveLook {
   readonly line: number;
   readonly flees: boolean;
   readonly busy: boolean;
-  /** Whether it is on already, to be swung off, or yet to be switched on. */
-  readonly on: boolean;
 }
 
-/** ...for a wave: at several in a line, or one out of reach that flees or cannot get away; at a lone one that can, now and then, for it may Duck, Jump or step off. In reach it only has it on, now and then: whatever it swings next sends it. */
-export const waveWorth = ({ gap, dist, line, flees, busy, on }: WaveLook): number =>
-  dist > WAVE_TO || line < 1 ? 0 : line >= 2 ? 1 : gap <= 0 ? (on ? 0 : 0.3) : flees || busy ? 1 : dist <= WAVE_LONE ? 0.3 : 0;
+/** ...for a wave: at several in a line, or one out of reach that flees or cannot get away; at a lone one that can, now and then, for it may Duck, Jump or step off. In reach it has no time to charge one. */
+export const waveWorth = ({ gap, dist, line, flees, busy }: WaveLook): number =>
+  dist > WAVE_TO || line < 1 ? 0 : line >= 2 ? 1 : gap <= 0 ? 0 : flees || busy ? 1 : dist <= WAVE_LONE ? 0.3 : 0;
 
 /** ...for a hold on one in its reach: `busy` with something it cannot break off, or in a Block; or free to step away; and four times as readily with a hazard where it would land (`kills`). */
 export const holdWorth = (busy: boolean, kills: boolean): number => (busy ? 1 : 0.08) * (kills ? 4 : 1);

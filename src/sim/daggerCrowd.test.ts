@@ -4,6 +4,7 @@ import { arenaOf } from './arena';
 import { groundOf } from './battlefield';
 import type { CrowdState } from './crowd';
 import { arenaTuning, deployWarbands, floorArenaName, floorOf } from './delver';
+import { sightTarget } from './dagger';
 import { enterCylinder, soldierCylinder } from './daggerCrowd';
 import { battleMapOf } from './destinations';
 import { countStats, killXp, NO_STATS } from './delverRun';
@@ -149,7 +150,7 @@ describe('a Throwable against the Crowd (daggerCrowd.ts)', () => {
       // One in its middle, one near its end, and one as far again beside it.
       const crowd = put(s, put(s, chase, 1, c.x, c.z + arc!.width * 0.45), 2, c.x, c.z - arc!.width);
       const sent = (height: number) => {
-        const wave: DaggerState = { ...at(s, crowd, 0, 0.7, 'Crescent'), position: { x: c.x + 0.7, y: c.y + height, z: c.z }, velocity: { x: -speed, y: 0, z: 0 }, wave: { height, swing: 'Left' } };
+        const wave: DaggerState = { ...at(s, crowd, 0, 0.7, 'Crescent'), position: { x: c.x + 0.7, y: c.y + height, z: c.z }, velocity: { x: -speed, y: 0, z: 0 }, wave: { swing: 'Left' } };
         let state = s.duel(crowd, [wave]);
         const hits = [];
         for (let k = 0; k < 9; k++) hits.push(...soldierHits((state = step1(s, state))));
@@ -161,6 +162,41 @@ describe('a Throwable against the Crowd (daggerCrowd.ts)', () => {
       // A high one passes over the second, a Levy no taller than a crouch.
       expect(soldierCylinder(crowd, 1, s.map.field, s.t).height).toBeLessThan(1.3);
       expect(sent(arc!.high)).toEqual([0]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a wave a Player charges and aims at a Soldier in the Crowd, however short, far off, cuts it and the one behind',
+    () => {
+      const s = scene();
+      const charger = { ...s.duel(s.crowd, []).fighters[0]!, weapon: 'Longsword' };
+      const { x, z } = charger.position;
+      // The way from the Entrance with the most room.
+      const { arena } = { arena: arenaOf(s.t, s.name) };
+      const eye = { x, y: charger.y + 1.2, z };
+      const ways = Array.from({ length: 32 }, (_, k) => (k * Math.PI) / 16).map((a) => {
+        const to = sightTarget({ from: eye, dir: { x: Math.sin(a), y: 0, z: Math.cos(a) } }, 0, [charger], arena, s.t);
+        return { a, room: Math.hypot(to.x - x, to.z - z) };
+      });
+      const { a, room } = ways.reduce((best, w) => (w.room > best.room ? w : best));
+      const far = Math.min(14, room - 2);
+      expect(far).toBeGreaterThan(3);
+      const still = { ...s.crowd, warbands: { ...s.crowd.warbands!, mode: s.crowd.warbands!.mode.map(() => CHASE) } };
+      const crowd = put(s, put(s, still, 0, x + Math.sin(a) * far, z + Math.cos(a) * far), 1, x + Math.sin(a) * (far + 1.2), z + Math.cos(a) * (far + 1.2));
+      let state = s.duel(crowd, [], { ...charger, facing: a });
+      const hits: number[] = [];
+      for (let k = 0; k < 62 + 90; k++) {
+        // (They stand where they were put: only the wave moves.)
+        state = { ...state, crowd: { ...state.crowd!, x: crowd.x, z: crowd.z } };
+        const c = soldierCylinder(state.crowd!, 0, s.map.field, s.t);
+        const [dx, dy, dz] = [c.x - eye.x, c.y + 0.6 * c.height - eye.y, c.z - eye.z];
+        const l = Math.hypot(dx, dy, dz);
+        const intent = { ...IDLE_INTENT, face: a, special: k < 61, sight: { from: eye, dir: { x: dx / l, y: dy / l, z: dz / l } } };
+        state = step(state, state.fighters.map((_, i) => (i === 0 ? intent : IDLE_INTENT)), s.t);
+        hits.push(...soldierHits(state).map((e) => e.soldier));
+      }
+      expect(hits.filter((i) => i < 2)).toEqual([0, 1]);
     },
     TIMEOUT,
   );
