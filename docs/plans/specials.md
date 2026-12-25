@@ -292,20 +292,20 @@ Result:
 - **To answer or use a new kind** (the Crescent Wave), add a member to `Answer` and `USE_RATE` and its worth to `specialTable.ts`: `shotsWorth` already judges a spread of shots by who stands in it, and `answerSpecial` (`ai/specialAnswer.ts`) is where one in flight is met.
 - **Balance** (measured again on 2026-12-25; `MEASURE_AI_SPECIALS=1 SEEDS=16 FROM=9001 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
   answered, and with them. A share is good to about 4 points. Before that day the same seeds gave the Halberd 16% and 23%, the Quarterstaff 20% and 15% and the Sledge Hammer 23% and 23%: they landed their shafts, and swept legs that could Block. The AI now keeps the
-  Head's distance (`headKeep`) and sweeps where it suits (docs/plans/ai-behaviour.md), and the Sledge Hammer's Wind-up is 23 Ticks, not 25. The other Weapons' numbers are as they were; they win less only because those three win more.
+  Head's distance (`headKeep`) and sweeps where it suits (docs/plans/ai-behaviour.md), and the Sledge Hammer's Wind-up is 23 Ticks, not 25. The other Weapons' numbers are as they were; they win less only because those three win more, but for the Sword and Shield's damage: 22, as the Arming Sword's, not 18 (with 18 it won 27% and 26%).
   Flurry and Hellfire gain most. The Quarterstaff loses, though it hardly ever Whirlwinds: it meets the others' Specials with none of its own. A grab catches one time in six. The Crescent Wave (rest 10 s) leaves the Longsword where it was: it is made for more than one enemy.
 
 | Weapon | Special | Wins without | Wins with | Change | Uses a Duel |
 |---|---|---|---|---|---|
-| Arming Sword | Primed Blade | 45% | 47% | +2 | 0.86 |
-| Dagger | Life Link | 68% | 66% | -2 | 0.90 |
-| Flail | Hellfire | 56% | 73% | +17 | 0.97 |
-| Halberd | Hook and Fling | 49% | 48% | -1 | 0.80 |
-| Longsword | Crescent Wave | 69% | 69% | 0 | 0.48 |
-| Quarterstaff | Whirlwind | 39% | 30% | -9 | 0.06 |
-| Sledge Hammer | Earthshaker | 52% | 46% | -5 | 0.59 |
-| Sword and Shield | Aegis | 27% | 26% | -2 | 0.97 |
-| Twin Swords | Flurry | 38% | 55% | +17 | 1.02 |
+| Arming Sword | Primed Blade | 45% | 46% | +1 | 0.85 |
+| Dagger | Life Link | 66% | 65% | -2 | 0.91 |
+| Flail | Hellfire | 55% | 72% | +16 | 0.97 |
+| Halberd | Hook and Fling | 48% | 47% | -1 | 0.77 |
+| Longsword | Crescent Wave | 68% | 66% | -2 | 0.50 |
+| Quarterstaff | Whirlwind | 39% | 30% | -9 | 0.05 |
+| Sledge Hammer | Earthshaker | 50% | 45% | -5 | 0.58 |
+| Sword and Shield | Aegis | 40% | 37% | -3 | 0.83 |
+| Twin Swords | Flurry | 36% | 52% | +16 | 1.02 |
 
   By tier, no Specials (192 Duels each, before and after): the Halberd as a Beginner 21% and 36%, as a Skilled 3% and 42%, as an Expert 13% and 56%, with 38%, 65% and 74% of its Hits by its Head; the Sledge Hammer 22% and 38%, 26% and 49%, 24% and 58%
   (Head 72%, 86%, 89%); the Quarterstaff 65% and 64%, 55% and 44%, 18% and 42%, its sweeps down from 50 to 66% of its swings to 4 to 11%, landing 29 to 42% of them (an Expert's 9% before).
