@@ -46,7 +46,7 @@ const SIGHT_WORDS: Readonly<Record<RelicSight, string>> = {
 /** A Relic's sights in words, joined by commas. */
 export const sightWords = (sees: readonly RelicSight[] = []): string => sees.map((s) => SIGHT_WORDS[s]).join(', ');
 
-/** What a Weapon's Special does, in words, by its name in the Tuning Data. (The Whirlwind, which many share, goes unsaid.) */
+/** What a Weapon's Special does, in words, by its name in the Tuning Data. (The Whirlwind goes unsaid.) */
 const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   'Primed Blade': 'switched on, your next Block of a blade Disarms',
   'Crescent Wave': 'switched on, your next left or right swing sends a wave of light flying, high, or low if you crouch, through everyone it meets; only a shield Blocks it',

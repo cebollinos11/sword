@@ -48,7 +48,7 @@ describe('Primed Blade', () => {
     const seen: SimEvent[] = [];
     expect(me(press(start(COST - 1), seen)).special).toBeUndefined();
     expect(seen.filter((e) => e.type === 'RageDenied')).toHaveLength(1);
-    expect(me(press(start(COST, 'Longsword'))).special).toBeUndefined();
+    expect(me(press(start(COST, 'Quarterstaff'))).special).toBeUndefined();
   });
 
   it('Disarms the first blade it Blocks, spends the Rage then, and goes off', () => {
@@ -131,7 +131,7 @@ describe('Primed Blade', () => {
   it("shows on the Rage bar's gauge as a switch", () => {
     expect(rageGauge(me(press(start())), tuning)).toMatchObject({ special: 'Primed Blade', on: true, ready: true });
     expect(rageGauge(me(start()), tuning)).toMatchObject({ on: false });
-    expect(rageGauge(me(start(COST, 'Longsword')), tuning)!.on).toBeUndefined();
+    expect(rageGauge(me(start(COST, 'Quarterstaff')), tuning)!.on).toBeUndefined();
   });
 
   it('is never on in a scripted Duel nobody presses it in', () => {

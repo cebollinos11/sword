@@ -422,7 +422,7 @@ describe('Grade in the inventory view', () => {
   });
 
   it("lists a Weapon's scaled effects, then its Grade damage, apart from the Weapon's own damage effect", () => {
-    expect(weaponOf(rare('Quarterstaff')).lines[1]).toBe('+15% damage, +15% damage (+2)');
+    expect(weaponOf(rare('Longsword')).lines[2]).toBe('+15% damage, +15% damage (+2)');
     // Its Special's line comes before them (`weaponTrait`).
     expect(weaponOf(legendary('Arming Sword')).lines[1]).toContain('Primed Blade');
     expect(weaponOf(legendary('Arming Sword')).lines[2]).toBe('-28% block impact taken, +30% damage (+3)');
