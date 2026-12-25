@@ -213,7 +213,7 @@ import { beatOf, chooseSwing, goesFor, kicks, playFeint, pressOn, startAttack } 
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind } from './ai/whirlwind';
-import { beginSpecial, flurry, keepRest, ownCast, ownEffect, shrugsOff, switchOn, ownCharge } from './ai/special';
+import { beginSpecial, flurry, keepRest, leaping, ownCast, ownEffect, shrugsOff, switchOn, ownCharge } from './ai/special';
 import { answerSpecial, shoves } from './ai/specialAnswer';
 import { dodgeWave } from './ai/wave';
 import { answerTo, committedFor, keepsBack, readSpecials, worthFighting } from './ai/specialSeen';
@@ -375,6 +375,12 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
   if (self.action.kind === 'Cast' && self.action.phase !== 'Recovery') {
     dropPlans(ctx);
     return ownCast(ctx, m);
+  }
+  // And a Jump it took to slam the ground out of: it begins the cast in the air.
+  const slam = leaping(ctx, m);
+  if (slam) {
+    dropPlans(ctx);
+    return slam;
   }
   // Posted with its Weapon back in its slot (it was Disarmed): it Draws it where it stands.
   if (posted && self.sheathed && self.action.kind === 'Idle' && !weaponless(self)) return { ...m.base, sheathe: true };

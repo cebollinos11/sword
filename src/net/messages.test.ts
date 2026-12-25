@@ -1112,7 +1112,8 @@ describe('Peer message validation: the AI memory of the Specials (docs/plans/spe
     for (const specialReads of [[], [read], [read, { ...read, fighter: 1, read: false }]]) expect(accepted({ ...good, specialReads })).toBe(true);
     for (const bad of [[read, read], [{ ...read, name: 5 }], [{ ...read, read: 1 }], [{ ...read, fighter: -1 }], [null], read, null]) expect(accepted({ ...good, specialReads: bad }), JSON.stringify(bad)).toBe(false);
     expect(accepted({ ...good, special: { rest: 90, press: 100 } })).toBe(true);
-    for (const bad of [{ rest: 1.5 }, {}, { rest: 5, press: 'x' }, 5, null]) expect(accepted({ ...good, special: bad }), JSON.stringify(bad)).toBe(false);
+    expect(accepted({ ...good, special: { rest: 90, leap: { heading: { x: 0, z: 1 }, holdUntil: 100 } } })).toBe(true);
+    for (const bad of [{ rest: 1.5 }, {}, { rest: 5, press: 'x' }, { rest: 5, leap: {} }, { rest: 5, leap: { heading: { x: 0, z: 1 }, holdUntil: 1.5 } }, { rest: 5, leap: { heading: { x: 0 }, holdUntil: 1 } }, 5, null]) expect(accepted({ ...good, special: bad }), JSON.stringify(bad)).toBe(false);
     const seen = good.seen as { fighters: Record<string, unknown>[] }[];
     const sees = (special: unknown) => ({ ...good, seen: seen.map((o) => ({ ...o, fighters: o.fighters.map((f) => ({ ...f, special })) })) });
     for (const special of [{ name: 'Aegis' }, { name: 'Aegis', fading: true }]) expect(accepted(sees(special))).toBe(true);

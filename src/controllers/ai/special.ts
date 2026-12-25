@@ -3,12 +3,13 @@
  * the moment is right), how long it rests in between (`keepRest`), and how it fights on under an effect of its own (`flurry`, `pressesOn`). A Whirlwind's hold and
  * Spin are `whirlwind.ts`'s, a caught enemy `hold.ts`'s.
  */
-import { castOf, castTimings, effectOn, type FighterState, hasRageFor, holdReach, holdTimings, type Intent, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
+import { castOf, castTimings, effectOn, type FighterState, hasRageFor, holdReach, holdTimings, type Intent, jumpArc, jumpIsSafe, secondsToTicks, shockReaches, type SimState, specialOf, TICK_SECONDS, type Vec2, type Vec3, weaponless } from '../../sim';
 import { atan2Angle } from '../../math';
 import { type CastSpecial, type EffectSpecial, type HoldSpecial, projectileTuning, type SpecialTuning, spinUpChargeTicks, type WaveSpecial, weaponByName } from '../../tuning';
 import type { Ally, Enemy, Sighting, TeamView } from './types';
 import { DEG, SWING_IN, ZERO } from './constants';
 import { type AiContext, aimedAt, chance, isThreat, random, swingReach, world } from './context';
+import { leapHolds, leapRange } from './jumping';
 import { safeMove } from './safety';
 import { clearLine, narrowLine, turnOf } from './team';
 import { chooseDirection } from './attack';
@@ -34,6 +35,9 @@ const CLOSING = 0.3;
 
 /** A shock is worth no more than what stands this far (m) inside its edge: they walk while it winds up. */
 const SHOCK_INSIDE = 0.4;
+
+/** Where a slam out of a Jump would fell no more than one from where it stands, it Jumps for it at this share of its chance. */
+const LEAP_SHARE = 0.4;
 
 /** One free again only this many Ticks before a blow lands has hardly the time to see it and get away. */
 const TOO_LATE = 14;
@@ -73,9 +77,12 @@ function using(ctx: AiContext, f: FighterState): string | null {
 /** Its rest (`SpecialTuning.aiRestSeconds`), counted from the end of its last use, or for the first one, partly over already (START_REST). Draws nothing. */
 export function keepRest(ctx: AiContext, tick: number, self: FighterState): void {
   if (!usesAny(ctx)) return;
+  // Its Jump for a slam is over once it is down, or something else has become of it.
+  const leap = self.air && (self.action.kind === 'Fall' || self.action.kind === 'Cast') ? ctx.memory.special?.leap : undefined;
+  if (!leap && ctx.memory.special?.leap) ctx.memory.special = { rest: ctx.memory.special.rest };
   const name = using(ctx, self);
   const rest = (special: SpecialTuning | undefined | null, share: number) => tick + Math.round(share * secondsToTicks(special?.aiRestSeconds ?? 0));
-  if (name !== null) ctx.memory.special = { rest: rest(ctx.tuning.specials.specials[name], 1) };
+  if (name !== null) ctx.memory.special = { rest: rest(ctx.tuning.specials.specials[name], 1), ...(leap && { leap }) };
   else if (!ctx.memory.special) {
     const special = specialOf(self, ctx.tuning);
     if (special) ctx.memory.special = { rest: rest(special, START_REST) };
@@ -103,23 +110,26 @@ function busy(ctx: AiContext, o: Sighting, ticks: number): boolean {
 /** How fast (m per Tick) `o` was seen to go along `dir`. */
 const along = (o: Sighting, dir: Vec2): number => o.velocity.x * dir.x + o.velocity.z * dir.z;
 
+/** How right the moment is for a shock begun at `from`, `ticks` Ticks after what it sees: by whom it would fell, each standing where it was seen, and where it will be by then, going on so. */
+function shockMoment(ctx: AiContext, f: Fight, special: CastSpecial, from: Vec3, ticks: number, landed = false): number {
+  const { tuning, arena } = world(ctx, f.state);
+  const shock = { ...special.shock!, radius: special.shock!.radius - SHOCK_INSIDE };
+  const felled = f.enemies.filter(({ o }) => {
+    if (o.airborne || o.action.kind === 'Knockdown' || answerTo(ctx, o)?.spare) return false;
+    const position = { x: o.position.x + o.velocity.x * ticks, z: o.position.z + o.velocity.z * ticks };
+    // (One it leaps at may walk into its reach while it flies.)
+    return (landed || shockReaches(shock, from, o, arena, tuning)) && shockReaches(shock, from, { position, y: o.y }, arena, tuning);
+  });
+  return shockWorth(felled.length, felled.some(({ o }) => busy(ctx, o, ticks - ctx.reactionTicks)));
+}
+
 /** The moment for a shock, a fan, or both. */
 function castWorth(ctx: AiContext, f: Fight, special: CastSpecial): number {
   const { state, self, enemies, target, dist, toward } = f;
   if (threatened(ctx, self, enemies)) return 0;
   let worth = 0;
   if (special.shock && !self.air) {
-    const { tuning, arena } = world(ctx, state);
-    const shock = { ...special.shock, radius: special.shock.radius - SHOCK_INSIDE };
-    const from = { x: self.position.x, y: self.y, z: self.position.z };
-    // Where each stands by the moment, going on as it was seen to.
-    const ticks = ctx.reactionTicks + castTimings(ctx.tuning, self.weapon, special).releaseEnd;
-    const felled = enemies.filter(({ o }) => {
-      if (o.airborne || o.action.kind === 'Knockdown' || answerTo(ctx, o)?.spare) return false;
-      const position = { x: o.position.x + o.velocity.x * ticks, z: o.position.z + o.velocity.z * ticks };
-      return shockReaches(shock, from, o, arena, tuning) && shockReaches(shock, from, { position, y: o.y }, arena, tuning);
-    });
-    worth = shockWorth(felled.length, felled.some(({ o }) => busy(ctx, o, ticks - ctx.reactionTicks)));
+    worth = shockMoment(ctx, f, special, { x: self.position.x, y: self.y, z: self.position.z }, ctx.reactionTicks + castTimings(ctx.tuning, self.weapon, special).releaseEnd);
   }
   if (special.shots && clearLine(ctx, state, self, target) && !answerTo(ctx, target)?.spare) {
     const facing = Math.atan2(toward.x, toward.z);
@@ -169,6 +179,40 @@ function pressFor(ctx: AiContext, f: Fight, worth: number): Intent | null {
   return { ...base, special: true, move: self.action.kind === 'Idle' && target.moving ? safeMove(ctx, state, self, f.toward) : ZERO };
 }
 
+/**
+ * A Jump toward its focus to begin a shock in (`leaping`), so that it comes down with it: held for the shortest of its holds that fells the most from where it lands, and
+ * that lands safely. Always so when standing where it is would do less (`standing`), so at one out of the shock's reach; else now and then (LEAP_SHARE). Null when it does not.
+ */
+function leapSlam(ctx: AiContext, f: Fight, special: CastSpecial, standing: number): Intent | null {
+  const { state, self, enemies, base, toward } = f;
+  const plan = ctx.memory.special!;
+  if (!special.shock || self.action.kind !== 'Idle' || self.air || self.slow || self.sheathed || plan.press !== undefined || threatened(ctx, self, enemies)) return null;
+  if (!enemies.some(({ near, flat }) => near && flat <= special.shock!.radius + leapRange(ctx)) || !chance(ctx, Math.min(1, ctx.skill.specialRate))) return null;
+  const { tuning, arena } = world(ctx, state);
+  // It begins the Tick after it leaves the ground, and is over no sooner than its Wind-up and Release are.
+  const soonest = castTimings(ctx.tuning, self.weapon, special).releaseEnd + 1;
+  let best: { readonly worth: number; readonly hold: number } | null = null;
+  for (const hold of leapHolds(ctx)) {
+    const { lands, ticks } = jumpArc(arena, tuning, { at: self.position, y: self.y, heading: toward, holdTicks: hold });
+    if (!lands) continue;
+    const worth = shockMoment(ctx, f, special, lands, ctx.reactionTicks + Math.max(ticks, soonest), true);
+    if (worth > (best?.worth ?? 0)) best = { worth, hold };
+  }
+  if (!best || best.worth < standing || !chance(ctx, best.worth > standing ? best.worth : best.worth * LEAP_SHARE)) return null;
+  if (!jumpIsSafe(arena, tuning, { at: self.position, y: self.y, heading: toward, holdTicks: best.hold })) return null;
+  ctx.memory.special = { rest: plan.rest, leap: { heading: toward, holdUntil: state.tick + best.hold } };
+  ctx.memory.attackPlan = null;
+  ctx.memory.feintPlan = null;
+  return { ...base, move: toward, jump: true, jumpHeld: best.hold > 0 };
+}
+
+/** In the air on a Jump of `leapSlam`'s: on along its heading, pressing for the cast until it has begun. Null when it is on none. */
+export function leaping(ctx: AiContext, { state, self, base }: Fight): Intent | null {
+  const leap = ctx.memory.special?.leap;
+  if (!leap || !self.air) return null;
+  return { ...base, move: leap.heading, jumpHeld: state.tick < leap.holdUntil, ...(self.action.kind === 'Fall' && !self.specialHeld && { special: true }) };
+}
+
 /** Beginning a Special that is an Action, or switching a Primed Blade on: its Intent when the moment is right and it is rested, by the kind it has. Null when not (an effect is `switchOn`'s). */
 export function beginSpecial(ctx: AiContext, f: Fight): Intent | null {
   const { state, self, base } = f;
@@ -182,8 +226,10 @@ export function beginSpecial(ctx: AiContext, f: Fight): Intent | null {
     case 'wave':
       if (self.sheathed || self.air || weaponless(self) || !chance(ctx, Math.min(1, ctx.skill.specialRate * waveWorthOf(ctx, f, special, secondsToTicks(special.chargeSeconds))))) return null;
       return startCharge(ctx, state.tick, self, f.focused, special, base);
-    case 'cast':
-      return pressFor(ctx, f, castWorth(ctx, f, special));
+    case 'cast': {
+      const worth = castWorth(ctx, f, special);
+      return leapSlam(ctx, f, special, worth) ?? pressFor(ctx, f, worth);
+    }
     case 'hold':
       return pressFor(ctx, f, grabWorth(ctx, f, special));
     case 'effect':
@@ -263,6 +309,8 @@ export function ownCast(ctx: AiContext, f: Fight): Intent {
   const { state, self, target, dist, base, toward } = f;
   const a = self.action;
   if (a.kind !== 'Cast') return base;
+  const leap = leaping(ctx, f);
+  if (leap) return leap;
   const special = castOf(a, ctx.tuning);
   const left = castTimings(ctx.tuning, self.weapon, special).releaseEnd - self.motion.tick;
   if (special.shots) return { ...base, ...aimShots(ctx, self, target, dist, projectileTuning(ctx.tuning, special.shots.projectile), Math.max(0, left)) };
