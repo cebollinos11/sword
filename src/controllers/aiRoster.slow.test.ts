@@ -171,17 +171,17 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
   });
 
   // Its Chains are recorded, not asserted: Reckless barely changes them (see the Bruiser), and Slow, with fewer and later swings, takes fewer.
-  it('Uruk (Aggressive → Reckless + Slow) winds its Sledge Hammer up 34 Ticks, not 25; without Slow, 25', () => {
-    // Counted from the Wind-up event's Tick to the Release's: one more than the Wind-up's Ticks (25 → 26, 34 → 35).
+  it('Uruk (Aggressive → Reckless + Slow) winds its Sledge Hammer up 31 Ticks, not 23; without Slow, 23', () => {
+    // Counted from the Wind-up event's Tick to the Release's: one more than the Wind-up's Ticks (23 → 24, 31 → 32).
     // Third column: Reckless without Slow, to tell the Style's part from the Quirk's.
     const r = both('Uruk', 1, 1, recklessUruk);
     log('Uruk Chains / Recoveries', r, (c) => `${c.chains}/${c.recoveries}`);
     log('Uruk median Wind-up Ticks', r, (c) => median(c.windUps));
     log('Uruk near', r, (c) => (c.near / c.fought).toFixed(2));
     for (const t of TIERS) {
-      expect(median(r[t]![0].windUps), t).toBe(26);
-      expect(median(r[t]![1].windUps), t).toBe(35);
-      expect(median(r[t]![2]!.windUps), t).toBe(26);
+      expect(median(r[t]![0].windUps), t).toBe(24);
+      expect(median(r[t]![1].windUps), t).toBe(32);
+      expect(median(r[t]![2]!.windUps), t).toBe(24);
     }
   });
 
