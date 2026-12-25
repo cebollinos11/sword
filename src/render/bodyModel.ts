@@ -41,7 +41,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   croc: 'croc_old',
   tinman: 'tinman_old',
   ranger: 'ranger_old',
-  vampiress: 'vampiress_old',
   hamster: 'hamster_old',
   snowman: 'snowman_old',
 };
