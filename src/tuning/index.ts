@@ -1086,6 +1086,7 @@ function mirrorMotion(motion: Motion, guard: PoseKey): Motion {
       ...(right && { leftHand: { position: flip(right.position), rotation: right.rotation } }),
       ...(torso && { torso: { twist: -torso.twist, lean: torso.lean } }),
       ...(hip && { hip: { ...flip(hip), ...(hip.twist !== undefined && { twist: -hip.twist }) } }),
+      ...(k.hipTurn !== undefined && { hipTurn: 0 - k.hipTurn }),
       ...(k.leftFoot && { leftFoot: k.leftFoot }),
       ...(k.rightFoot && { rightFoot: k.rightFoot }),
       ...(kickFoot && { kickFoot }),

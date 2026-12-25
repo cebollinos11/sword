@@ -51,6 +51,7 @@ const CHANNEL_LABELS: Record<PoseKeyChannel, string> = {
   leftHand: 'left hand',
   torso: 'torso',
   hip: 'hip',
+  hipTurn: 'hip turn (with the shoulders)',
   leftFoot: 'left foot',
   rightFoot: 'right foot',
   kickFoot: 'kick foot (right ankle)',
@@ -476,6 +477,7 @@ function buildChannelFields(f: FolderApi, k: MotionDraft['poseKeys'][number], on
     bind(f.addBinding(k, 'hip', POS));
     if (k.hip.twist !== undefined) bind(f.addBinding(k.hip, 'twist', { label: 'hip twist°', step: 1 }));
   }
+  if (k.hipTurn !== undefined) bind(f.addBinding(k, 'hipTurn', { label: 'hip turn°', step: 1 }));
   if (k.leftFoot) {
     bind(f.addBinding(k.leftFoot, 'x', { label: 'left foot x', step: 0.01 }));
     bind(f.addBinding(k.leftFoot, 'z', { label: 'left foot z', step: 0.01 }));

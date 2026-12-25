@@ -14,8 +14,22 @@
       "leftHand": "idle",
       "torso": "idle",
       "hip": "idle",
+      "hipTurn": 0,
       "leftFoot": "idle",
       "rightFoot": "idle"
+    },
+    {
+      "time": 0.05,
+      "ease": "linear",
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.35
+      }
+    },
+    {
+      "time": 0.22,
+      "ease": "linear",
+      "hipTurn": 0
     },
     {
       "time": 0.35,
@@ -50,6 +64,21 @@
       }
     },
     {
+      "time": 0.35,
+      "ease": "easeOut",
+      "hipTurn": -20
+    },
+    {
+      "time": 0.43,
+      "ease": "easeOut",
+      "hipTurn": -6
+    },
+    {
+      "time": 0.55,
+      "ease": "easeOut",
+      "hipTurn": -2
+    },
+    {
       "time": 0.56,
       "ease": "easeOut",
       "rightHand": {
@@ -82,12 +111,38 @@
       }
     },
     {
+      "time": 0.57,
+      "ease": "linear",
+      "leftFoot": {
+        "x": -0.13,
+        "z": 0.35
+      }
+    },
+    {
+      "time": 0.67,
+      "ease": "linear",
+      "leftFoot": "idle"
+    },
+    {
+      "time": 0.86,
+      "ease": "easeInOut",
+      "hipTurn": 0
+    },
+    {
+      "time": 0.88,
+      "ease": "easeInOut",
+      "hip": "idle"
+    },
+    {
+      "time": 0.95,
+      "ease": "easeInOut",
+      "torso": "idle"
+    },
+    {
       "time": 1,
       "ease": "easeInOut",
       "rightHand": "idle",
-      "leftHand": "idle",
-      "torso": "idle",
-      "hip": "idle"
+      "leftHand": "idle"
     }
   ]
 }

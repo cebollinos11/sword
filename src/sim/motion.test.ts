@@ -30,10 +30,12 @@ describe('The Overhead Motion', () => {
 
   it('responds to a tweaked Pose Key', () => {
     const o = tuning.motions.Overhead!;
+    // The first Pose Key after the start that sets the sword hand (the body has keys of its own).
+    const tweak = o.poseKeys.findIndex((k, i) => i > 0 && k.rightHand);
     const tweaked = parseMotion({
       ...o,
       poseKeys: o.poseKeys.map((k, i) =>
-        i === 1 && k.rightHand ? { ...k, rightHand: { ...k.rightHand, position: { ...k.rightHand.position, y: 1.6 } } } : k,
+        i === tweak && k.rightHand ? { ...k, rightHand: { ...k.rightHand, position: { ...k.rightHand.position, y: 1.6 } } } : k,
       ),
     });
     const before = hashValue(bladeTrack(tuning, 'Overhead', 80));

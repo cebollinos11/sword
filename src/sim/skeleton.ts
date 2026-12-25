@@ -87,6 +87,19 @@ export interface Placement {
 
 const TOE_LENGTH = 0.14;
 
+/** The share of a swing's `hipTurn` the shoulders turn along with the pelvis, on top of the torso's own twist. */
+export const HIP_TURN_SHOULDERS = 0.4;
+
+/**
+ * How far (degrees) the pelvis turns, + toward the Fighter's left, and the shoulders on top of the torso's own twist, + toward its right: the
+ * stride's twist (and `HipTarget.twist`) turns them against each other, a swing's `hipTurn` together.
+ */
+function pelvisTurn(gait: GaitOffsets, targets: PoseTargets): { twist: number; shoulders: number } {
+  const stride = (gait.hipShift.twist ?? 0) + (targets.hip.twist ?? 0);
+  const hipTurn = targets.hipTurn ?? 0;
+  return { twist: stride - hipTurn, shoulders: stride / 2 + hipTurn * HIP_TURN_SHOULDERS };
+}
+
 /** Which way the sword arm's elbow bends with a two-handed Weapon (Fighter-local, before the spine turns it); the off arm's is its mirror. */
 export const TWO_HANDED_POLE: Vec3 = { x: 1, y: -0.5, z: 0.3 };
 
@@ -471,8 +484,8 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
   // ...and when the Gait shifts or turns the pelvis (or the Motion turns it: `HipTarget.twist`, on top of the stride's), the arms re-bend
   // from the moved shoulders to those same hands.
   const { sideways, drop } = gait.hipShift;
-  const twist = (gait.hipShift.twist ?? 0) + (targets.hip.twist ?? 0);
-  const shifted = sideways !== 0 || drop !== 0 || twist !== 0;
+  const { twist, shoulders } = pelvisTurn(gait, targets);
+  const shifted = sideways !== 0 || drop !== 0 || twist !== 0 || shoulders !== 0;
   let pelvisX = hip.x;
   let pelvisY = hip.y;
   let pelvisZ = hip.z;
@@ -480,9 +493,9 @@ export function solveSkeleton(targets: PoseTargets, s: SkeletonTuning, weapon: W
     pelvisX = hip.x + sideways;
     pelvisY = hip.y + -drop;
     pelvisZ = hip.z + 0;
-    // The spine turned a further half of the pelvis's twist.
-    const ct2 = Math.cos((targets.torso.twist + twist / 2) * DEG);
-    const st2 = Math.sin((targets.torso.twist + twist / 2) * DEG);
+    // The spine turned further with the pelvis.
+    const ct2 = Math.cos((targets.torso.twist + shoulders) * DEG);
+    const st2 = Math.sin((targets.torso.twist + shoulders) * DEG);
     spine(0, s.spine, 0, cl, sl, ct2, st2);
     chestX = pelvisX + outX;
     chestY = pelvisY + outY;
