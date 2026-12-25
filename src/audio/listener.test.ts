@@ -21,7 +21,8 @@ describe('SimAudio', () => {
     const audio = new SimAudio(player);
     const run = runDuel(tuning, { distance: 1.3, a: attack('Overhead'), b: hold(120, { block: true, direction: 'Overhead' }) });
     for (const s of run.states) audio.onTick(s.tick, s.events);
-    expect(player.played).toEqual(['Swing', 'Block']);
+    // (The swing's step in and back sounds as well.)
+    expect(player.played.filter((s) => s !== 'Footstep')).toEqual(['Swing', 'Block']);
   });
 
   it('hears a flail’s whirl with the Tuning Data it was given, the same whooshes after a scrub back, and none without', () => {

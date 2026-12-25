@@ -145,7 +145,8 @@ describe('Duel end', () => {
   it('nothing more happens once the Duel is over: Intents are ignored and HP stays at zero', () => {
     const run = runDuel(tuning, { distance: 1.2, a: swings });
     const endTick = run.events.find((e) => e.type === 'DuelEnd')!.tick;
-    const after = run.events.filter((e) => e.tick > endTick && e.type !== 'AttackPhase');
+    // The swing that ended it plays out: its phases, and its lead foot stepping back.
+    const after = run.events.filter((e) => e.tick > endTick && e.type !== 'AttackPhase' && e.type !== 'Step');
     expect(after).toEqual([]);
     expect(run.events.some((e) => e.tick > endTick + 100 && e.type === 'AttackPhase' && e.phase === 'Wind-up')).toBe(false);
     expect(run.final.fighters[1]!.hp).toBe(0);
