@@ -290,21 +290,22 @@ Result:
 - **Lava:** a Skilled Halberdier or Brute does throw or shock people into it: 12 Deaths in the Warband soak (`warbandSoak.slow.test.ts`), 10 of them of the party's, which the soak now counts as pushes (causes `throw` and `shock`).
 - **The AI golden test passed as recorded:** it plays Easy, Normal and Hard, whose two knobs are 0 and draw no random number, so nothing was re-recorded.
 - **To answer or use a new kind** (the Crescent Wave), add a member to `Answer` and `USE_RATE` and its worth to `specialTable.ts`: `shotsWorth` already judges a spread of shots by who stands in it, and `answerSpecial` (`ai/specialAnswer.ts`) is where one in flight is met.
-- **Balance** (a full table comes after Stage 6; `MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
-  answered, and with them. A share is good to about 4 points. The Weapons were far apart before any Special; the Specials move them by 13 points at most. Flurry gains most, the Arming Sword loses most (a Primed Blade pays only
+- **Balance** (measured again with Stage 6; `MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
+  answered, and with them. A share is good to about 4 points. The Weapons were far apart before any Special; the Specials move them by 12 points at most. Flurry gains most, the Arming Sword loses most (a Primed Blade pays only
   when it Blocks), and nobody else moves by 10. Flurry and Hellfire first gained 20 and 13: their rests were raised (14 s to 22 and 20), the Primed Blade's and Earthshaker's cut (6 to 4, 14 to 12). An Expert sees most grabs coming: one in six catches.
+  The Crescent Wave (rest 10 s) leaves the Longsword where it was: in a Duel it is sent about every other time, and it is made for more than one enemy.
 
 | Weapon | Special | Wins without | Wins with | Change | Uses a Duel |
 |---|---|---|---|---|---|
-| Arming Sword | Primed Blade | 66% | 57% | -9 | 0.81 |
-| Dagger | Life Link | 70% | 77% | +6 | 0.69 |
-| Flail | Hellfire | 70% | 77% | +8 | 1.10 |
+| Arming Sword | Primed Blade | 66% | 55% | -12 | 0.81 |
+| Dagger | Life Link | 70% | 74% | +4 | 0.69 |
+| Flail | Hellfire | 70% | 78% | +9 | 1.11 |
 | Halberd | Hook and Fling | 14% | 18% | +4 | 1.30 |
-| Longsword | Whirlwind | 80% | 74% | -5 | 0.13 |
-| Quarterstaff | Whirlwind | 20% | 16% | -3 | 0.18 |
-| Sledge Hammer | Earthshaker | 23% | 24% | +2 | 0.59 |
-| Sword and Shield | Aegis | 36% | 35% | -1 | 0.93 |
-| Twin Swords | Flurry | 60% | 73% | +13 | 1.05 |
+| Longsword | Crescent Wave | 80% | 79% | -1 | 0.45 |
+| Quarterstaff | Whirlwind | 20% | 16% | -4 | 0.17 |
+| Sledge Hammer | Earthshaker | 23% | 23% | 0 | 0.56 |
+| Sword and Shield | Aegis | 36% | 34% | -2 | 0.98 |
+| Twin Swords | Flurry | 60% | 72% | +12 | 1.04 |
 
 **6. Crescent Wave**, for the Longsword (decided). The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
 
