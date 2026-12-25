@@ -7,7 +7,7 @@ hair pins, and a book clasped at the hip. Shared helpers are in
 art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_librarian.py").read(), {"__file__": r"C:/Repos/sword/art/build_librarian.py"})
+    exec(open(r"C:/Repos/sword/art/build_librarian_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_librarian_old.py"})
 """
 import importlib
 import math
@@ -22,10 +22,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'Librarian'
-SAVE = globals().get('SAVE', True)  # write art/librarian.blend and public/models/librarian.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'librarian.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'librarian.glb')
+NAME = 'Librarian_old'
+SAVE = globals().get('SAVE', True)  # write art/librarian_old.blend and public/models/librarian_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'librarian_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'librarian_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {  # black, silver and violet light, plum hair

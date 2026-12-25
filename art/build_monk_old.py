@@ -6,7 +6,7 @@ a cybernetic eyepiece). The hood is up, over a capelet on the shoulders, and the
 sleeves hang wide: a hooded, bell-shaped silhouette. Shared helpers are in art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_monk.py").read(), {"__file__": r"C:/Repos/sword/art/build_monk.py"})
+    exec(open(r"C:/Repos/sword/art/build_monk_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_monk_old.py"})
 """
 import importlib
 import math
@@ -21,10 +21,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'Monk'
-SAVE = globals().get('SAVE', True)  # write art/monk.blend and public/models/monk.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'monk.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'monk.glb')
+NAME = 'Monk_old'
+SAVE = globals().get('SAVE', True)  # write art/monk_old.blend and public/models/monk_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'monk_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'monk_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {  # undyed grey-brown wool, dark iron and amber light

@@ -16,7 +16,7 @@ import { weaponByName, type TuningData } from '../tuning';
 import { Stage } from '../render/stage';
 import { bakeSkies } from '../render/sky';
 import { drawnPose, FighterView, teamColour } from '../render/fighterView';
-import { BODY_MODELS, preloadBody, type BodyModelName } from '../render/bodyModel';
+import { ALL_BODIES, preloadBody, type BodyModelName } from '../render/bodyModel';
 import { arenaThumbName } from '../play/dom';
 import { battleMaps } from '../play/lobbyView';
 import { battleNameFor, OPEN_FIELD } from '../sim';
@@ -82,7 +82,7 @@ export async function startThumbs(container: HTMLElement, tuning: TuningData): P
     await save('arenas/random.webp', await arenaShot(container, random.tuning, RANDOM_SHOT, random.layout));
   }
   for (const map of battleMaps(tuning)) if (wanted(`battlemaps/${map.id}`)) await save(`battlemaps/${map.id}.webp`, await battleShot(container, tuning, map.id));
-  for (const body of BODY_MODELS) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
+  for (const body of ALL_BODIES) if (wanted(`bodies/${body}`)) await save(`bodies/${body}.webp`, await bodyShot(tuning, body));
   say('done');
   document.title = 'Thumbnails done';
 }

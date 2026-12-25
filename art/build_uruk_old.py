@@ -7,7 +7,7 @@ loincloth front and back (the Team colour), and chunky greaved legs and
 boots. Shared helpers are in art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_uruk.py").read(), {"__file__": r"C:/Repos/sword/art/build_uruk.py"})
+    exec(open(r"C:/Repos/sword/art/build_uruk_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_uruk_old.py"})
 """
 import importlib
 import math
@@ -22,10 +22,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'Uruk'
-SAVE = globals().get('SAVE', True)  # write art/uruk.blend and public/models/uruk.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'uruk.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'uruk.glb')
+NAME = 'Uruk_old'
+SAVE = globals().get('SAVE', True)  # write art/uruk_old.blend and public/models/uruk_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'uruk_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'uruk_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, voiceOf, VOICE_LINES, VOICE_PACKS, type VoiceTuning } from '../tuning';
 import { parseVoices } from '../tuning/voices';
-import { BODY_MODELS } from '../render/bodyModel';
+import { ALL_BODIES } from '../render/bodyModel';
 import type { MatchState } from '../sim';
 import type { SoundCue } from './cues';
 import { SimAudio } from './listener';
@@ -28,7 +28,7 @@ describe('Voices (Tuning Data audio.voices)', () => {
   });
 
   it('names only real Bodies', () => {
-    for (const body of Object.keys(voices.bodies)) expect(BODY_MODELS as readonly string[], body).toContain(body);
+    for (const body of Object.keys(voices.bodies)) expect(ALL_BODIES as readonly string[], body).toContain(body);
   });
 
   it('every clip any pack plays is in public/sfx/ and credited', () => {

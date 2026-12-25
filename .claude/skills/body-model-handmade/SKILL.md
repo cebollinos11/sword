@@ -1,7 +1,9 @@
 ---
 name: body-model-handmade
-description: Hand-build a textured Body model (a skinned character a Fighter is drawn as) directly in Blender over the Blender MCP, sculpting one continuous mesh and painting a texture, then rig it and wire it into the game. Use when asked to make or remake a character model "by hand", "in Blender", "without a script", "like the Meshy one", or to make one look less blocky.
+description: The older way, for the _old models only (use body-model-painted for any new model). Hand-build a textured Body model (a skinned character a Fighter is drawn as) directly in Blender over the Blender MCP, sculpting one continuous mesh and painting a texture, then rig it and wire it into the game. Use when asked to make or remake a character model "by hand", "in Blender", "without a script", "like the Meshy one", or to make one look less blocky.
 ---
+
+> The game's Bodies are now made with the `body-model-painted` skill, in one shared style. This older route is only for the `_old` models.
 
 A **Body** (see `CONTEXT.md`) is render-only: a skinned mesh whose bones are placed on the solved Skeleton's joints every frame. This skill builds one interactively in Blender rather than with a generator script (that older route is the `body-model` skill). The source of truth is `art/<body>.blend`. `reference/duelist_steps.py` (the shapes, numbers and weight formulas) and `reference/duelist_paint.py` (the texture painter) are the worked example from the Duelist; `reference/before_after.png` shows what the method buys.
 
@@ -9,7 +11,7 @@ A **Body** (see `CONTEXT.md`) is render-only: a skinned mesh whose bones are pla
 
 ## Contract (the same as every Body)
 
-- Bones and rest pose: copy the armature from an existing Body's `.blend` (for example `FemaleRig` from `art/female.blend`, or `DuelistRig`), or build it from `art/body_common.py` `bone_table()`. Joints: pelvis 1.02, chest 1.52, head joint 1.73, shoulders x ±0.2, elbows ±0.5, wrists ±0.78, hand tips ±0.88, hips x ±0.1, knees 0.54, ankles 0.06, toes 0.14 ahead of the ankle.
+- Bones and rest pose: copy the armature from an existing Body's `.blend` (for example `FemaleRig` from `art/female_old.blend`, or `DuelistRig`), or build it from `art/body_common.py` `bone_table()`. Joints: pelvis 1.02, chest 1.52, head joint 1.73, shoulders x ±0.2, elbows ±0.5, wrists ±0.78, hand tips ±0.88, hips x ±0.1, knees 0.54, ankles 0.06, toes 0.14 ahead of the ankle.
 - Faces **-Y**, left on **+X**, T-pose, metres. The export (`export_yup`) turns that into the game's facing 0.
 - Exactly one material name ends `_Skirt`: the game tints it with the Team colour (multiplying its texture). Every other material keeps its texture (`map`) in `loadBodyModel`.
 - Budget about 5,000 triangles (the Duelist is 4,911).

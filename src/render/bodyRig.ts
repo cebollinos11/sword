@@ -5,7 +5,7 @@ import { headRotation, type HeadTurn } from './headLook';
 
 /**
  * Drives a skinned Body model's bones from a solved Skeleton. The model's
- * bones run between the Skeleton's joints (art/build_female.py), so each bone
+ * bones run between the Skeleton's joints (art/body_common.py), so each bone
  * is placed at its joint and turned by however far its frame (its direction
  * plus a second axis that fixes its roll) has turned from the rest pose.
  */

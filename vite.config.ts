@@ -13,7 +13,7 @@ function saveThumbs(): Plugin {
     configureServer(server) {
       server.middlewares.use('/__thumbs/', (req, res) => {
         const path = decodeURIComponent((req.url ?? '').split('?')[0]!.replace(/^\//, ''));
-        if (req.method !== 'POST' || !/^[a-z]+\/[a-z0-9-]+\.webp$/.test(path)) {
+        if (req.method !== 'POST' || !/^[a-z]+\/[a-z0-9_-]+\.webp$/.test(path)) {
           res.statusCode = 400;
           return res.end('POST /__thumbs/<folder>/<name>.webp');
         }

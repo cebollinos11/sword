@@ -5,7 +5,7 @@ between the Skeleton's joints (src/sim/skeleton.ts). The shared helpers are in
 art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_female.py").read(), {"__file__": r"C:/Repos/sword/art/build_female.py"})
+    exec(open(r"C:/Repos/sword/art/build_female_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_female_old.py"})
 
 Rest pose: legs straight down, arms straight out (T-pose), facing -Y with the
 character's left on +X (glTF export turns this into +z forward, y up, which is
@@ -24,10 +24,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'Female'
-SAVE = globals().get('SAVE', True)  # write art/female.blend and public/models/female.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'female.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'female.glb')
+NAME = 'Female_old'
+SAVE = globals().get('SAVE', True)  # write art/female_old.blend and public/models/female_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'female_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'female_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {  # bronze, dark leather and platinum-blonde hair

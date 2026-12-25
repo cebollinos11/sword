@@ -8,7 +8,7 @@ and chunky boots; the futuristic edge is steel with glowing orange bands. Shared
 art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_brawler.py").read(), {"__file__": r"C:/Repos/sword/art/build_brawler.py"})
+    exec(open(r"C:/Repos/sword/art/build_brawler_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_brawler_old.py"})
 """
 import importlib
 import math
@@ -23,10 +23,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'Brawler'
-SAVE = globals().get('SAVE', True)  # write art/brawler.blend and public/models/brawler.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'brawler.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'brawler.glb')
+NAME = 'Brawler_old'
+SAVE = globals().get('SAVE', True)  # write art/brawler_old.blend and public/models/brawler_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'brawler_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'brawler_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {  # olive, tan leather, gunmetal and orange light, green hair

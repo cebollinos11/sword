@@ -6,7 +6,7 @@ Team-coloured open vest, sash and long cape, and a futuristic edge (gold
 bracers and anklets with glowing emerald bands, a glowing sash clasp). Shared helpers are in art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_prince.py").read(), {"__file__": r"C:/Repos/sword/art/build_prince.py"})
+    exec(open(r"C:/Repos/sword/art/build_prince_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_prince_old.py"})
 """
 import importlib
 import math
@@ -21,10 +21,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'Prince'
-SAVE = globals().get('SAVE', True)  # write art/prince.blend and public/models/prince.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'prince.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'prince.glb')
+NAME = 'Prince_old'
+SAVE = globals().get('SAVE', True)  # write art/prince_old.blend and public/models/prince_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'prince_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'prince_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {  # ivory, gold and emerald

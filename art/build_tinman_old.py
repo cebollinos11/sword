@@ -8,7 +8,7 @@ belt and straps, and a tattered cloth hanging front and back (the Team colour).
 Shared helpers are in art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_tinman.py").read(), {"__file__": r"C:/Repos/sword/art/build_tinman.py"})
+    exec(open(r"C:/Repos/sword/art/build_tinman_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_tinman_old.py"})
 """
 import importlib
 import math
@@ -23,10 +23,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'TinMan'
-SAVE = globals().get('SAVE', True)  # write art/tinman.blend and public/models/tinman.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'tinman.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'tinman.glb')
+NAME = 'TinMan_old'
+SAVE = globals().get('SAVE', True)  # write art/tinman_old.blend and public/models/tinman_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'tinman_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'tinman_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {

@@ -7,7 +7,7 @@ a long white tabard (the Team colour) hanging front and back to the shins.
 Shared helpers are in art/body_common.py.
 
 Run inside Blender:
-    exec(open(r"C:/Repos/sword/art/build_templar.py").read(), {"__file__": r"C:/Repos/sword/art/build_templar.py"})
+    exec(open(r"C:/Repos/sword/art/build_templar_old.py").read(), {"__file__": r"C:/Repos/sword/art/build_templar_old.py"})
 """
 import importlib
 import math
@@ -22,10 +22,10 @@ import body_common
 importlib.reload(body_common)
 from body_common import *  # noqa: F401,F403
 
-NAME = 'Templar'
-SAVE = globals().get('SAVE', True)  # write art/templar.blend and public/models/templar.glb
-OUT_BLEND = os.path.join(REPO, 'art', 'templar.blend')
-OUT_GLB = os.path.join(REPO, 'public', 'models', 'templar.glb')
+NAME = 'Templar_old'
+SAVE = globals().get('SAVE', True)  # write art/templar_old.blend and public/models/templar_old.glb
+OUT_BLEND = os.path.join(REPO, 'art', 'templar_old.blend')
+OUT_GLB = os.path.join(REPO, 'public', 'models', 'templar_old.glb')
 
 # name: (sRGB colour, metallic, roughness, double-sided)
 MATERIALS = {

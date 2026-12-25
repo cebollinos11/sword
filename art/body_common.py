@@ -378,5 +378,6 @@ class Body:
             bpy.ops.export_scene.gltf(filepath=out_glb, export_format='GLB', use_selection=True, export_skins=True,
                                       export_animations=False, export_apply=False, export_yup=True)
             # Only this Body's collection (and what it uses) goes into its .blend.
-            bpy.data.libraries.write(out_blend, {self.collection}, fake_user=True)
+            if out_blend:
+                bpy.data.libraries.write(out_blend, {self.collection}, fake_user=True)
         return {'name': self.name, 'triangles': triangles, 'saved': bool(save)}
