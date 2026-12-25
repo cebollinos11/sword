@@ -164,11 +164,11 @@ describe('an AI rests between uses', () => {
 });
 
 /** Fighter 0 uses `special` at the AI (Fighter 1), at `dist`, over some seeds: how often the AI, reading Specials at `read`, is caught by it. */
-function caught(special: string, read: number, type: SimEvent['type'], dist: number, tier: AiDifficulty = calm()): number {
+function caught(special: string, read: number, type: SimEvent['type'], dist: number, tier: AiDifficulty = calm(), user: Controller = uses(40), ticks = 140): number {
   const t = armed(special);
   let n = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const run = runControllers(t, scene(t, [{ x: 0, z: dist }], { seed }), [uses(40), createAiController(t, { ...tier, specialRate: 0, specialRead: read })], 140);
+    const run = runControllers(t, scene(t, [{ x: 0, z: dist }], { seed }), [user, createAiController(t, { ...tier, specialRate: 0, specialRead: read })], ticks);
     if (run.events.some((e) => e.type === type)) n++;
   }
   return n;
@@ -184,6 +184,13 @@ describe('an AI answers the Specials it sees', () => {
     const blind = caught(special, 0, type, dist);
     expect(blind).toBeGreaterThan(6);
     expect(caught(special, 1, type, dist)).toBeLessThan(blind / 2);
+  });
+
+  it('and of an Earthshaker begun in a Jump, that comes down as its wielder lands', () => {
+    const leaps = uses(43, 1, 1e9, (s) => ({ jump: s.tick === 40, jumpHeld: s.tick >= 40 && s.tick < 75 }));
+    const blind = caught('Earthshaker', 0, 'ShockHit', 2, calm(), leaps, 180);
+    expect(blind).toBeGreaterThan(6);
+    expect(caught('Earthshaker', 1, 'ShockHit', 2, calm(), leaps, 180)).toBeLessThan(blind / 2);
   });
 
   it('but not every time, played as an Expert does: a person can catch it', () => {
