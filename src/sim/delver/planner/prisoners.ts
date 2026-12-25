@@ -7,6 +7,7 @@ import { CAGE_DEEP, CAGE_WIDE, DOOR_LANE, DOOR_SIDE, MARKER_KEEP, oddDown } from
 import { apartBy } from '../geometry';
 import type { FloorBuilder } from './builder';
 import { SALT } from './salt';
+import { growthOf } from './skeleton';
 
 /** A Hall's walls by the index a slot's `d` uses (n 0, e 1, s 2, w 3). */
 const SIDES: readonly Side[] = ['n', 'e', 's', 'w'];
@@ -24,11 +25,15 @@ export function prisonerRolled(b: FloorBuilder): boolean {
   return p > 0 && pick(0, SALT.prisoner, 100) < p;
 }
 
-/** How many leaves a rolled Floor keeps plain for its Prisoner Hall: the Entrance and often the Stairs are leaves too, so it takes three. */
-const KEPT_LEAVES = 3;
+/**
+ * How many leaves a rolled Floor keeps plain for its Prisoner Hall: the Entrance and often the Stairs are leaves too, so one is not enough. A hub's Floor
+ * keeps three: its cap (`hubCap`) leaves it fewer dead ends.
+ */
+const KEPT_LEAVES = 2;
+const KEPT_LEAVES_HUB = 3;
 
 /**
- * 3a (before the set pieces, galleries, splits and pits): on a Floor rolled for a Prisoner Hall (`prisonerRolled`), up to `KEPT_LEAVES` of its leaves (a
+ * 3a (before the set pieces, galleries, splits and pits): on a Floor rolled for a Prisoner Hall (`prisonerRolled`), up to `KEPT_LEAVES` (`KEPT_LEAVES_HUB`) of its leaves (a
  * Hall with one Passage) that are not great halls, in a seeded order, are kept plain (`prisonerRes`), so that a Hall off the main path is left for the cage
  * once the kinds are known; most of those Halls would otherwise take a feature first. On a Floor not rolled nothing is kept and no pick is made.
  */
@@ -44,7 +49,7 @@ export function reservePrisoner(b: FloorBuilder): void {
   const leaves = halls
     .flatMap((hall, h) => (!hall.great && hall.slots.filter((sl) => sl.p !== -1).length === 1 ? [{ h, key: pick(h, SALT.prisonerKeep, 0x1_0000_0000) }] : []))
     .sort((a, c) => a.key - c.key || a.h - c.h);
-  for (const { h } of leaves.slice(0, KEPT_LEAVES)) b.prisonerRes[h] = true;
+  for (const { h } of leaves.slice(0, growthOf(b) === 'hub' ? KEPT_LEAVES_HUB : KEPT_LEAVES)) b.prisonerRes[h] = true;
 }
 
 /**

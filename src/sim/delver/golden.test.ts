@@ -57,9 +57,6 @@ import { delverFloor } from './index';
  * Fight guarding a cache (or, in line with the Entrance, Empty with a cache alone), a leaf Fight holds a cache by `cachePercent`, and the Empty share moves onto the Halls
  * that are no dead end. The plan's kinds and `markers.caches` moved, so plan hashes moved wherever a Floor has a dead end; no map hash or attempt count moved (a cache's
  * crate is a render-only prop of the source's `look`, which the map file's hash does not read).
- *
- * `DELVER_VERSION` 42 (2026-12-25, docs/plans/delver-variety.md, "The hub's cap"): a Floor rolled for a Prisoner Hall keeps three leaves plain, not two (`KEPT_LEAVES`). Of the
- * Floors below only seed 7's tier-1 Floor 4 is rolled, so only its pin moved. The cap itself needs a hub, which no Floor here is (`noSkeleton`).
  */
 // The pins were taken with 1 or 2 Rest Halls on every Floor.
 const tuning = everyFloorRests(noRooms(loadTuningData()));
@@ -111,7 +108,7 @@ const TIER_PINS: readonly { seed: number; floor: number; hash: string; plan: str
   { seed: 1, floor: 6, hash: '8fc85c80', plan: 'f4b84d0c', attempts: 1 },
   { seed: 7, floor: 1, hash: 'e082f6c6', plan: '30a9e81b', attempts: 2 },
   { seed: 7, floor: 3, hash: '7a418f66', plan: '52cfc1b5', attempts: 1 },
-  { seed: 7, floor: 4, hash: '8f908ffd', plan: '0da7f832', attempts: 1 },
+  { seed: 7, floor: 4, hash: '18941e0c', plan: '0be2e7cb', attempts: 1 },
   { seed: 7, floor: 6, hash: '24281685', plan: '395143b8', attempts: 1 },
   { seed: 123456789, floor: 1, hash: 'ff367bfc', plan: 'fa2c7690', attempts: 1 },
   { seed: 123456789, floor: 3, hash: 'cc2ef53f', plan: 'e150dfa0', attempts: 1 },
