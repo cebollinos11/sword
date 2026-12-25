@@ -158,9 +158,10 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
   // Reckless and Aggressive both lean hard on offence (chainRate ×1.8 against ×1.6; both stay within 2 m of their foe about 95% of the time), so at
   // Skilled and Expert the Chains barely move: recorded in the plan's Stage 6 Result. The Beginner's Dumb is the visible change.
   // A Beginner Chains on about 1 Recovery in 20, a handful over 8 seeds: since closeFootwork, 3/82 against 4/73 there. Over 32 seeds,
-  // about 20/322 against 13/285.
+  // about 20/322 against 13/285. With the Sledge Hammer's Wind-up of 23 Ticks and `headKeep`, 282/3366 against 154/2974 over seeds 1001 to 1256, but
+  // 15/410 against 15/370 over the first 32: hence 64.
   it('Bruiser (Aggressive → Reckless, Beginner Dumb): a Beginner Blocks nothing and Chains more', () => {
-    const r = both('Bruiser', 1, 1, undefined, Array.from({ length: 32 }, (_, i) => i + 1));
+    const r = both('Bruiser', 1, 1, undefined, Array.from({ length: 64 }, (_, i) => i + 1));
     log('Bruiser Chains / Recoveries', r, (c) => `${c.chains}/${c.recoveries}`);
     log('Bruiser Blocks', r, (c) => c.blocks);
     log('Bruiser near', r, (c) => (c.near / c.fought).toFixed(2));
@@ -194,7 +195,7 @@ describe('the roster pass: each changed Prefab against itself in its old Style, 
   it('Squire (Defensive, + Hopper at Skilled and Expert), caught 1 v 2: jumps more there, and its Beginner is unchanged', () => {
     // A hop needs a pincer or a blocked walk (Stage 4), so it fights two.
     // Over eight seeds a Skilled one's are a handful (4 against 4 once a Primed Blade reshuffled them), so over 32.
-    const r = both('Squire', 1, 2, undefined, Array.from({ length: 32 }, (_, i) => i + 1));
+    const r = both('Squire', 1, 2, undefined, Array.from({ length: 64 }, (_, i) => i + 1));
     log('Squire leaps + hops', r, (c) => `${c.leaps}+${c.hops}`);
     for (const t of ['Skilled', 'Expert'] as const) expect(r[t]![1].leaps + r[t]![1].hops, t).toBeGreaterThan(r[t]![0].leaps + r[t]![0].hops);
     expect(r.Beginner![1]).toEqual(r.Beginner![0]);
