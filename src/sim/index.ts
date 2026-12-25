@@ -72,7 +72,7 @@ export { absorbs } from './wound';
 export { bindPoint } from './bind';
 export { CROUCHED } from './gait';
 export { arenaOf } from './arena';
-export { blockedAt, deadlyGround, groundBelow, onSurface, surfaceHeight, surfacesAt, wallCrossing, wallHit, type Ground } from './ground';
+export { blockedAt, deadlyGround, groundBelow, lowestGround, onSurface, surfaceHeight, surfacesAt, wallsAround, WALLS_AROUND, wallCrossing, wallHit, type Ground } from './ground';
 export { JITTER_HEADING, JITTER_HOLD, JITTER_POS, jumpArc, jumpArcFrom, jumpHolds, jumpIsSafe, ledgeReach, levelJump, MAX_AIR_TICKS, type LevelJump, type ArcPoint, type FlightPlan, type JumpPlan, type JumpResult } from './jumpArc';
 export {
   assembleArena,
