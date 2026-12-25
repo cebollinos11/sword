@@ -4,8 +4,8 @@
  * Fuma (only a shield Blocks them) never at a shield facing it; a Fuma (it cuts through everyone, allies too) only down a line clear of
  * allies, the readier the more enemies stand along it.
  */
-import { canThrow, type FighterState, type Intent, type SimState, switchedOn, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
-import { projectileTuning, type ProjectileTuning, throwableTuning, type ProjectileLook, type ThrowableTuning } from '../../tuning';
+import { canThrow, type FighterState, type Intent, type SimState, throwTimings, TICK_SECONDS, type Vec2 } from '../../sim';
+import { type ProjectileTuning, throwableTuning, type ProjectileLook, type ThrowableTuning } from '../../tuning';
 import type { Ally, Enemy, Sighting } from './types';
 import { AIM_HEIGHT, DEG, DISENGAGE_MARGIN } from './constants';
 import { aimedAt, type AiContext, chance, random, swingReach } from './context';
@@ -146,10 +146,10 @@ export function aimShots(ctx: AiContext, self: FighterState, target: Sighting, d
 /** A wave's middle leaves a swing about this far (m) before the swinger. */
 export const WAVE_LEAVES = 0.55;
 
-/** The facing that puts its wave on `target`, `left` Ticks before it leaves: where the target will be, going on as it was seen to. */
-export function waveAim(ctx: AiContext, self: FighterState, target: Sighting, dist: number, left: number): number {
-  const special = switchedOn(self, ctx.tuning);
-  const speed = special?.kind === 'wave' ? projectileTuning(ctx.tuning, special.projectile).speed : Infinity;
+/** The facing and pitch that put its wave of `speed` on `target`, `left` Ticks before it leaves: where the target will be, going on as it was seen to, as high over its ground as it leaves over its own. */
+export function waveAim(ctx: AiContext, self: FighterState, target: Sighting, dist: number, speed: number, left: number): Pick<Intent, 'face' | 'pitch'> {
   const ticks = ctx.reactionTicks + Math.max(0, left) + Math.max(0, dist - WAVE_LEAVES) / speed / TICK_SECONDS;
-  return Math.atan2(target.position.x + target.velocity.x * ticks - self.position.x, target.position.z + target.velocity.z * ticks - self.position.z);
+  const x = target.position.x + target.velocity.x * ticks - self.position.x;
+  const z = target.position.z + target.velocity.z * ticks - self.position.z;
+  return { face: Math.atan2(x, z), pitch: Math.atan2(target.y - self.y, Math.max(1, Math.hypot(x, z))) };
 }

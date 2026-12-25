@@ -89,7 +89,8 @@ export interface Intent {
    * Special button held this Tick (absent = not held; it is not in `IDLE_INTENT`). A held value, like `attack`; what it does is up to the Special the
    * Fighter has (`specialOf`). The Whirlwind: pressing it Idle with the Weapon drawn starts the coiled Wind-up, holding it carries the Wind-up on
    * (armed after `whirlwind.armSeconds`), and letting go armed Spins, letting go sooner cancels; `direction` picks the side it coils to (Left or
-   * Right). The Primed Blade: each press switches it on or off.
+   * Right). The Primed Blade: each press switches it on or off. The Crescent Wave: held, it winds up and holds a Right Attack, and letting go armed
+   * (after its `chargeSeconds`) sends the wave; letting go sooner cancels.
    */
   readonly special?: boolean;
   /**
@@ -103,7 +104,8 @@ export interface Intent {
    */
   readonly throwHeld?: boolean;
   /**
-   * Where the Player looks (absent = nowhere in particular): sent by a Player's Controller while a Throw is pressed, held or under way. A Throw
+   * Where the Player looks (absent = nowhere in particular): sent by a Player's Controller while a Throw or a Crescent Wave's charge is pressed, held
+   * or under way; the wave is aimed as a Throw is. A Throw
    * keeps the latest one and throws at what it meets (`sightTarget`); a Throw with none (an AI's) flies along the Fighter's facing and pitch.
    */
   readonly sight?: Sight;

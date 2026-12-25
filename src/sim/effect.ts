@@ -46,7 +46,7 @@ function startEffect(f: FighterState, i: number, tick: number, tuning: TuningDat
   if (special?.kind !== 'effect' || f.action.kind === 'Bind' || f.action.kind === 'Hold' || f.action.kind === 'Stagger' || f.action.kind === 'Knockdown' || !hasRageFor(f, tuning)) return f;
   const { name, seconds, cost, invulnerable } = special;
   const was = switchedOn(f, tuning);
-  if (was) emit({ type: 'Primed', fighter: i, on: false, ...(was.kind === 'wave' && { wave: true as const }) });
+  if (was) emit({ type: 'Primed', fighter: i, on: false });
   emit({ type: 'Effect', fighter: i, name, on: true });
   const { slow, ...rest } = f;
   return {
@@ -59,7 +59,7 @@ function startEffect(f: FighterState, i: number, tick: number, tuning: TuningDat
 
 /**
  * Every Fighter's switched Special (`FighterState.special`) at the end of fighting Tick `tick`, after its Rage: the effects that are over end, then each
- * press of the Special button (`specialHeld` keeps a held one from repeating) turns a switch (a Primed Blade, a wave) on or off or starts an effect, on the Rage that is left. It counts
+ * press of the Special button (`specialHeld` keeps a held one from repeating) turns a switch (a Primed Blade) on or off or starts an effect, on the Rage that is left. It counts
  * from the next Tick on. The other kinds are Actions, started from the Intent by `updateAction`.
  */
 export function stepSwitches(fighters: readonly FighterState[], intents: readonly Intent[], tick: number, tuning: TuningData, emit: Emit): readonly FighterState[] {

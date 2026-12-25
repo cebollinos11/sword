@@ -52,19 +52,19 @@ describe('when a Special is worth using, by its kind and its flags', () => {
     expect(worth({ lifeSteal: 0.5, unblockable: true }, { gap: 0, hp: 0.4 })).toBe(1);
   });
 
-  it('a wave: at several in a line, one that flees or is busy; at a lone one free to dodge it, now and then, and never from too far off', () => {
-    const look = { gap: 2, dist: 4, line: 1, flees: false, busy: false, on: true };
+  it('a wave: at several in a line, one that flees or is busy; at a lone one free to dodge it, now and then from near, readily from afar, and never from too far off', () => {
+    const look = { gap: 2, dist: 4, line: 1, flees: false, busy: false };
     const w = (more: Partial<WaveLook> = {}) => waveWorth({ ...look, ...more });
     expect(w()).toBeGreaterThan(0);
     expect(w()).toBeLessThan(0.5);
     for (const more of [{ line: 2 }, { flees: true }, { busy: true }]) expect(w(more)).toBe(1);
-    expect(w({ dist: WAVE_TO - 0.5 })).toBe(0);
+    for (const dist of [8, 15, WAVE_TO - 0.5]) expect(w({ dist, gap: dist - 2 })).toBeGreaterThan(0.5);
+    expect(w({ dist: WAVE_TO + 0.1 })).toBe(0);
     expect(w({ dist: WAVE_TO - 0.5, flees: true })).toBe(1);
     expect(w({ dist: WAVE_TO + 0.1, flees: true, line: 3 })).toBe(0);
     expect(w({ line: 0 })).toBe(0);
-    // In reach it fights on, which sends it anyway; but has it on.
+    // In reach there is no time to charge one.
     expect(w({ gap: -0.2, dist: 1.4 })).toBe(0);
-    expect(w({ gap: -0.2, dist: 1.4, on: false })).toBeGreaterThan(0);
   });
 
   it('a shock: at several, or at one that is busy; at one free to Jump it, now and then', () => {

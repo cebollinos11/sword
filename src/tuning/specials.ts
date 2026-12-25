@@ -28,11 +28,13 @@ export interface PrimedSpecial extends SpecialBase {
 }
 
 /**
- * A switch too: on, the next Left or Right swing sends `projectile` (data/projectiles.json, one with an `arc`) flying from it as its Release begins
+ * A charged swing: the button winds up a Right Attack and holds it; let go once it has been held for `chargeSeconds`, the swing sends `projectile`
+ * (data/projectiles.json, one with an `arc`) flying where its Fighter aims, as its Release begins; let go sooner, nothing comes of it
  * (`src/sim/wave.ts`). How wide, high, far and hard it cuts is all the projectile's.
  */
 export interface WaveSpecial extends SpecialBase {
   readonly kind: 'wave';
+  readonly chargeSeconds: number;
   readonly projectile: string;
 }
 
@@ -191,7 +193,7 @@ function startCost(s: Record<string, unknown>, where: string): { readonly startC
 const KINDS: { readonly [K in SpecialKind]: (s: Record<string, unknown>, where: string) => Omit<Extract<SpecialTuning, { kind: K }>, keyof SpecialBase> } = {
   whirlwind: () => ({ kind: 'whirlwind' }),
   primed: () => ({ kind: 'primed' }),
-  wave: (s, where) => ({ kind: 'wave', projectile: nonEmptyString(s, 'projectile', where) }),
+  wave: (s, where) => ({ kind: 'wave', chargeSeconds: positiveNumber(s, 'chargeSeconds', where), projectile: nonEmptyString(s, 'projectile', where) }),
   effect: (s, where) => ({ kind: 'effect', seconds: positiveNumber(s, 'seconds', where), ...effectFlags(s, where) }),
   cast: (s, where) => ({ kind: 'cast', ...startCost(s, where), motion: nonEmptyString(s, 'motion', where), walk: share(s, 'walk', where), ...castMoment(s, where) }),
   hold: (s, where) => {

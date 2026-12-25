@@ -74,6 +74,18 @@ export interface AttackAction {
    * kept to its end, so the playhead never jumps when the effect ends. Absent at the Weapon's own pace, so other Attacks hash as they always did.
    */
   readonly pace?: number;
+  /** Present on a wave's charged swing (`src/sim/wave.ts`), from the press of the Special button to its end. */
+  readonly wave?: WaveCharge;
+}
+
+/** What a swing that charges and sends a wave carries. */
+export interface WaveCharge {
+  /** The Special it is of, by name. */
+  readonly name: string;
+  /** Ticks the button has been held, up to those it takes to be armed (`waveArmTicks`), where it stays. */
+  readonly ticks: number;
+  /** Where its Player looks, the latest while it was held: the wave flies at what that meets. Absent for an AI's, which flies along its facing and pitch. */
+  readonly sight?: Sight;
 }
 
 /** A Chain: attack held during Recovery (see AttackAction.chain). */
@@ -511,7 +523,7 @@ export interface FighterState {
   readonly lost?: LostWeapon;
   /**
    * Present while it has a Special switched on (`src/sim/special.ts`): a Primed Blade (`src/sim/primed.ts`), waiting for the next enemy blade it
-   * Blocks, a wave (`src/sim/wave.ts`), waiting for its next side swing, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
+   * Blocks, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
    */
   readonly special?: SpecialState;
   /** Present while a Fighter whose Special is a switch, or a cast or hold it has begun, holds the Special button, so one press switches or casts once. */
@@ -696,8 +708,6 @@ export interface DaggerState {
 
 /** What a wave in flight has beside its place and speed. */
 export interface WaveState {
-  /** How high (m) over the ground its middle flies (its kind's `arc.high` or `arc.low`). */
-  readonly height: number;
   /** The swing that sent it, which way it leans. */
   readonly swing: 'Left' | 'Right';
   /** The first and the last of its lines (`waveLines`, from its thrower's left) still flying, once a Wall or the ground has cut some off. Absent while it is whole. */

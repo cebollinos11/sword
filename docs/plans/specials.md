@@ -23,7 +23,7 @@ Status: done, all six Stages built.
 | Wielding | Special | What it does | Family |
 |---|---|---|---|
 | Arming Sword | Primed Blade | The next Block catches the blade in a Bind and Disarms (built) | next blow |
-| Longsword | Crescent Wave | The next side swing sends a flying arc through everyone in line; ducked or jumped | next blow |
+| Longsword | Crescent Wave | Held for a second and let go, a right swing sends a flying arc where you aim, through everyone in line; ducked or jumped | a charge |
 | Twin Swords | Flurry | X s of much faster swings with no Recovery between them | timed effect |
 | Dagger | Fan of Knives | 5 knives thrown in an arc | cast |
 | Dagger | Life Link | X s in which the damage its blade does heals its wielder | timed effect |
@@ -48,7 +48,7 @@ Status: done, all six Stages built.
 |---|---|---|
 | `effect` | Turns on a set of flags for `seconds`. No Action, so it can be pressed mid-swing | Flurry, Life Link, Aegis, Hellfire |
 | `primed` | Switches on; the next Block of a blade catches it | Primed Blade |
-| `wave` | Switches on; the next side swing sends its projectile flying | Crescent Wave |
+| `wave` | Held, winds up a right swing; let go once armed, it sends its projectile flying | Crescent Wave |
 | `cast` | An Action: Wind-up, one moment where it happens, Recovery | Earthshaker, Fan of Knives |
 | `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex |
 
@@ -130,8 +130,8 @@ meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in la
   be thrown only once its Poise is broken.
 - A Fighter that is down, held, or holding someone cannot be caught.
 
-**Crescent Wave.** Switched on, the next Left or Right swing sends it. It flies at the height of the swing: high when standing (duck), low when crouched
-(jump). It cuts each enemy once and only a shield Blocks it, as the Fuma.
+**Crescent Wave.** Held for a second or more and let go, a right swing sends it where its Fighter aims. It leaves at the height of the swing: high when standing (duck), low
+when crouched (jump). It cuts each enemy once and only a shield Blocks it, as the Fuma.
 
 ## In the code
 
@@ -318,39 +318,43 @@ Result:
 
 Result:
 
-- **A kind of its own, `wave`** (`src/sim/wave.ts`): `{ "kind": "wave", "cost": 50, "projectile": "Crescent" }`. The Primed Blade's switch (`switchPrimed`) turns it on and off for any Weapon, and a projectile of `data/projectiles.json` with an `arc`
-  (`width`, `bow`, `tilt`, `high`, `low`) is what flies. All nine Weapons send it, the Flail too. In flight it is a `DaggerState` with a `wave` (its height, its swing, and the `span` still flying). Protocol 78; nothing of it is in the state
+**Reworked on the user's feedback (2026-12-25)**: no longer a switch. The button winds up a Right Attack and holds it (`src/sim/actions/wave.ts`, `AttackAction.wave`: the Special, the Ticks held and the Player's sight);
+let go after `chargeSeconds` (1) the wave leaves with the Release, sooner nothing happens. It is aimed as a Throw is (`sightTarget`, Soldiers in the Crowd too) and flies straight on for 240 Ticks (44 m), no longer
+following the ground; its wake is 10 m long, and where it breaks it shatters, with a gash of embers cooling on what it struck (`waveScar`). Protocol 81. The AI charges, aims ahead and lets go when the moment is
+right (`chargeOn`), or at once with a blow on its way. What follows is as it is now, but for the balance table, which was measured on the switch.
+
+- **A kind of its own, `wave`** (`src/sim/wave.ts`): `{ "kind": "wave", "cost": 50, "chargeSeconds": 1, "projectile": "Crescent" }`. Any Weapon can charge it, and a projectile of `data/projectiles.json` with an `arc`
+  (`width`, `bow`, `tilt`, `high`, `low`) is what flies. All nine Weapons send it, the Flail too. In flight it is a `DaggerState` with a `wave` (its swing, and the `span` still flying); nothing of it is in the state
   unused.
-- **Numbers:** 11 m/s for 55 Ticks (10 m), 2.4 m wide, 20 damage wherever it lands (no Hit Zone counts; the `damage` Mod does, `daggerDamage` does not), a Stagger half as long as a blade's.
-- **When it leaves:** the first Tick of a Left's or Right's Release. Low if its Fighter is crouched past half then, else high. It costs its Rage then and there; without the Rage it stays on.
+- **Numbers:** 11 m/s for 240 Ticks (44 m), 2.4 m wide, 20 damage wherever it lands (no Hit Zone counts; the `damage` Mod does, `daggerDamage` does not), a Stagger half as long as a blade's.
+- **When it leaves:** the first Tick of the charged swing's Release. Low if its Fighter is crouched past half then, else high. It costs its Rage then and there; without the Rage the charge does not begin.
 
 | Case | The wave |
 |---|---|
-| A Feint, or a swing broken off in its Wind-up (a Hit, a Kick) | stays on |
-| An Overhead or a Thrust | stays on, unspent; a Whiff Chain from one into a side swing sends it |
+| Let go too soon, or the charge broken off (a Hit, a Kick) | none; nothing spent |
+| Attack, block, kick or a Feint while it charges | nothing: the charge goes on |
 | A swing Blocked, Chambered or Traded | has left already, and flies on. Whatever becomes of its sender does not matter |
 | Swing and wave cut the same one | 48 at the torso, 62 at the head: never a kill from full health, by any Weapon |
-| Sheathing | stays on; it goes off with the Weapon, with a press, at a new Duel. There is no time limit |
-| Slopes, stairs | follows them. Off a ledge it flies on level. A rise too high to step up ends it |
-| Walls, shut Doors | end it at its middle, and shear off a side that meets one, the rest flying on. A low Wall stops only a low one |
+| Holding on | for as long as you like |
+| Walls, shut Doors, the ground (a slope or a step too) | end it at its middle, and shear off a side that meets one, the rest flying on. A low Wall stops only a low one |
 | A shield held up to it | Blocks it, and all of it ends there |
 | A Block without a shield | takes the damage, but the Block holds, so the swing that sent it is still Blocked |
 | Aegis, Life Link, Hellfire | absorbed; heals nothing; does not get it past a shield |
 | Poise, armour | as any Hit |
 | Teammates | it passes through them |
-| Crowd Soldiers | each across its width once. A high one passes over the shortest Levies (under 1.45 m), as over a crouch; a low one takes them all |
+| Crowd Soldiers | each across its width once. A level high one passes over the shortest Levies (under 1.45 m), as over a crouch; a low one takes them all |
 
-- **Time to answer it** (Ticks, 60 a second, after it left; a Longsword's Wind-up of 21 comes before, the blade alight):
+- **Time to answer it** (Ticks, 60 a second, after it left; the charge comes before, the blade alight):
 
 | Away | It arrives | Last Duck of a high one | Last tapped Jump of a low one |
 |---|---|---|---|
-| 3 m | 13 | 7 | 4 |
-| 5 m | 24 | 18 | 15 |
-| 7 m | 35 | 29 | 26 |
+| 3 m | 13 | 7 | 3 |
+| 5 m | 24 | 17 | 14 |
+| 7 m | 35 | 28 | 25 |
 
-- **Look and sound** (`src/render/waveView.ts`, `src/audio/synth.ts`): the steel burns rose with pulses running out to the tip, a flare as it comes on and a low beating hum. The wave is a white-hot crescent drawn along the same curve that cuts
-  (`waveOffset`), with a wake, sparks and its light on the ground; it slices where it cuts and shatters where it dies. The sandbox script is `Wave`.
-- **The AI** (`src/controllers/ai/wave.ts`, `waveWorth` in `specialTable.ts`): sends it at two or more in a line, at one out of reach who flees or is busy, now and then at a lone one within 5 m; low at one crouched or too short for a high one, never at a
+- **Look and sound** (`src/render/waveView.ts`, `src/audio/synth.ts`): the steel burns rose, stronger as it charges, with pulses running out to the tip, a flare as it is armed and a low beating hum. The wave is a white-hot crescent drawn along the same curve that cuts
+  (`waveOffset`), with a wake, sparks and its light on the ground; it slices where it cuts and shatters where it dies, its wake and the gash fading after it. The sandbox script is `Wave`.
+- **The AI** (`src/controllers/ai/wave.ts`, `waveWorth` in `specialTable.ts`): sends it at two or more in a line, at one out of reach who flees or is busy, at a lone one readily from afar (5 to 25 m; in a Battle from the 15 m it engages at) and now and then from nearer; low at one crouched or too short for a high one, never at a
   shield held up to it. It answers one by stepping off its way while there is time, else with a shield, a Duck or a Jump, by the height it sees. Within the blade's reach it answers the blade.
 
 ## Open questions

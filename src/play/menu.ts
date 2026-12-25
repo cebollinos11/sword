@@ -171,7 +171,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['C or Left Ctrl (hold)', 'Crouch'],
   ['F', 'Kick'],
   ['Q (Arming Sword)', 'Special, the Primed Blade: press to switch it on (your blade glows) or off. While it is on, the next blade you Block is caught and wrenched out of your enemy\'s hand, unless someone hits you first. Only that costs Rage, half the bar, which you need in hand to switch it on'],
-  ['Q (Longsword)', 'Special, the Crescent Wave: press to switch it on (your blade burns rose) or off. While it is on, your next left or right swing also sends a wide wave of light flying ahead, 10 m far, cutting everyone it meets. Swing standing and it flies high: they duck under it. Swing crouched and it flies low: they jump over it. Only a shield Blocks it. It costs its Rage, half the bar, as it leaves'],
+  ['Q (Longsword)', 'Special, the Crescent Wave: hold to wind up a right swing, your blade burning rose, and let go once it flares, after a second or whenever you like. The swing sends a wide wave of light flying far, to where your crosshair is, cutting everyone it meets. Let go sooner and nothing happens. Swing standing and it flies high: they duck under it. Swing crouched and it flies low: they jump over it. Only a shield Blocks it. It costs its Rage, half the bar, as it leaves'],
   ['Q (Twin Swords)', 'Special, Flurry: for 5 seconds your swings are much faster, one straight into the next while you hold attack'],
   ['Q (Dagger)', 'Special, Life Link: for 8 seconds half the damage your dagger does heals you'],
   ['Q (Sword and Shield)', 'Special, Aegis: for 4 seconds no blow or fall can harm you. Lava, water and an Abyss still kill'],

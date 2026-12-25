@@ -49,10 +49,10 @@ const DRAIN_TRAIL = trail(DRAIN_COLOUR, 0.22, 0.3, 1.3);
 
 const WAVE_TRAIL = trail(WAVE_COLOUR, 0.3, 0.3, 1.5);
 
-/** The ribbon the swings of Fighter `i` leave: its effect's, a wave's that it has on or is sending, or any swing's. */
+/** The ribbon the swings of Fighter `i` leave: its effect's, a wave's that it charges or is sending, or any swing's. */
 export function effectTrail(state: Pick<SimState, 'fighters' | 'daggers'>, i: number, tuning: TuningData): RibbonStyle {
   const f = state.fighters[i];
-  if (f && (carriesWave(f, tuning) || sendingWave(state, i))) return WAVE_TRAIL;
+  if (f && (carriesWave(f) || sendingWave(f))) return WAVE_TRAIL;
   const effect = f && effectOn(f, tuning);
   if (!effect) return SWING_STYLE;
   return effect.unblockable ? FIRE_TRAIL : effect.swingSpeed !== undefined ? QUICK_TRAIL : effect.lifeSteal !== undefined ? DRAIN_TRAIL : SWING_STYLE;

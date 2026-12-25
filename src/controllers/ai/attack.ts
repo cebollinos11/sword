@@ -13,7 +13,6 @@ import { ballBand, spinAim, spinOn } from './spin';
 import { unpinch } from './footwork';
 import { sweepOdds } from './sweep';
 import { answerTo } from './specialSeen';
-import { waveAim } from './throwing';
 import { hasShaft, headLands, headStep, swingAt } from './head';
 import { SHIELD_KICK_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
 
@@ -194,8 +193,6 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   if (a.phase === 'Wind-up') {
     // At one it now wastes no blow on (an Aegis raised under its swing): let it go into a Block.
     if (answerTo(ctx, target)?.spare) return { ...base, block: true, direction: a.direction };
-    // To send its wave off (`ai/wave.ts`): aimed ahead of its target, at the height it means it for, whatever the target does.
-    if (plan?.wave) return { ...base, face: waveAim(ctx, self, target, dist, ownTimings(ctx, self, a.direction).windUpEnd - self.motion.tick), pitch: 0, ...(plan.wave === 'low' && { crouch: true }) };
     const guard = guardOf(target.action);
     if (plan && !plan.reFeintRolled && guard === mirrorDirection(a.direction) && !shieldBlock(ctx, target)) {
       const go = chance(ctx, Math.min(1, ctx.skill.feintRate * 2));
