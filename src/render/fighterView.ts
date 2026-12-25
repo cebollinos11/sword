@@ -1170,9 +1170,10 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
  * where it flies or lies (`lost`), also once its Fighter has fallen.
  * `dismember`: a Death whose cut severs bones falls in pieces, and the pose has its `pieces` (pass them on to
  * `FighterView.update`); off (a thumbnail, a Soldier's impostor clip), every Death falls whole.
+ * `sway`: moves a standing Fighter's interpolated pose (`BodySways`), before its Weapon is slotted or its chain hung from it.
  */
-export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false): DrawnPose {
-  const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
+export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false, sway?: (pose: SkeletonPose) => SkeletonPose): DrawnPose {
+  const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember, sway);
   const f = to.fighters[i]!;
   if (!weaponless(f)) {
     // A swing keeps its wave's light as the wave leaves it.
@@ -1191,7 +1192,7 @@ export function drawnPose(from: SimState, to: SimState, i: number, alpha: number
 }
 
 /** `drawnPose`, its Weapon where it would be if the Fighter had one. */
-function poseWithWeapon(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember: boolean): DrawnPose {
+function poseWithWeapon(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember: boolean, sway?: (pose: SkeletonPose) => SkeletonPose): DrawnPose {
   const f = to.fighters[i]!;
   const sized = sizedTuning(tuning, f.size);
   const weapon = weaponByName(sized, f.weapon);
@@ -1216,7 +1217,8 @@ function poseWithWeapon(from: SimState, to: SimState, i: number, alpha: number, 
     }
     return { ...fall, pieces, since: ticks * TICK_SECONDS, ...(flail ? { flail } : {}), ...off, ...shield };
   }
-  const pose = lerpPose(fighterPose(from.fighters[i] ?? f, tuning), fighterPose(f, tuning), alpha);
+  const solved = lerpPose(fighterPose(from.fighters[i] ?? f, tuning), fighterPose(f, tuning), alpha);
+  const pose = sway ? sway(solved) : solved;
   if (f.sheathed) {
     // Its Weapon (and shield) in its slot.
     const slotted = sheathedPose(pose, weapon);

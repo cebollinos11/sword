@@ -12,6 +12,7 @@ import { BloodEffects, bloodSpurts, stumpGush, stumpPulses, stumpSpurts } from '
 import type { EffectViews } from './effectView';
 import type { DrawnPose } from './fighterView';
 import { goreEnabled } from './gore';
+import type { BodySways } from './bodySway';
 import { Strikes } from './strike';
 
 /**
@@ -436,6 +437,8 @@ export class ImpactEffects {
   readonly strikes = new Strikes();
   /** What draws the running effects, told of each Tick's heals as the strikes are (none: they are not drawn). */
   effects: EffectViews | null = null;
+  /** The bodies' sway, told of each Tick's blows as the strikes are (none: no blow jolts it). */
+  sways: BodySways | null = null;
   private lastTick = -Infinity;
   /** Each body in pieces' time since its Death as last drawn (`DrawnPose.since`), so its stumps gush for the time gone by since. */
   private readonly bled: (number | undefined)[] = [];
@@ -470,6 +473,7 @@ export class ImpactEffects {
     }
     for (const b of impactBursts(duel, this.tuning)) this.burst(b);
     this.strikes.onTick(duel.tick, duel.events, tuning.fighter.hitStop, (attacker, defender) => kickPush(duel, attacker, defender));
+    this.sways?.onTick(duel.events, (from, to) => kickPush(duel, from, to));
     this.effects?.onTick(duel);
     for (const d of dustPuffs(tick, duel)) this.puff(d);
   }
@@ -481,6 +485,7 @@ export class ImpactEffects {
     this.blades.seek(tick);
     this.bodies.seek(tick);
     this.strikes.seek();
+    this.sways?.reset();
     this.effects?.seek();
     this.lastTick = tick;
     this.bled.length = 0;

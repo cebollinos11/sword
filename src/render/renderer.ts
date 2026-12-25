@@ -15,6 +15,7 @@ import { ITEM_HEIGHT, type PickupView } from './pickupView';
 import { drawnPose, fighterColours, FighterView, type DrawnPose } from './fighterView';
 import { FlailSwing } from './flailSwing';
 import { HeadLooks } from './headLook';
+import { BodySways } from './bodySway';
 import { goreEnabled } from './gore';
 import { ImpactEffects } from './impacts';
 import { wieldedGrade } from './gradeColours';
@@ -118,6 +119,8 @@ export class Renderer {
   private readonly swings: FlailSwing[] = [];
   /** Each Fighter's head turning toward the enemy it faces (drawing only). */
   private readonly heads = new HeadLooks();
+  /** Each Fighter's body leaning, breathing and jolted on top of its Motions (drawing only). */
+  private readonly sways = new BodySways();
   /** Compiles ahead what the scene may come to draw (`warmUp`); null until first asked. */
   private warm: ShaderWarmUp | null = null;
   /** Scratch for `toScreen`. */
@@ -147,6 +150,7 @@ export class Renderer {
     this.whirls = new WhirlwindEffects(this.stage.scene);
     this.effects = new EffectViews(this.stage.scene);
     this.impacts.effects = this.effects;
+    this.impacts.sways = this.sways;
     this.stage.scene.add(this.shadows.root);
     this.stage.scene.add(this.delverMarks.root);
     this.stage.scene.add(this.pickupMarks.root);
@@ -350,6 +354,7 @@ export class Renderer {
     // Sparse (only Fighters that drew a flail have one); the next Match makes them afresh.
     this.swings.length = 0;
     this.heads.reset();
+    this.sways.reset();
   }
 
   /** Take a Fighter's view out of the scene and free what it made (its materials, and the pieces of a cut Body). */
@@ -386,9 +391,10 @@ export class Renderer {
     // Blood & gore off: a fallen body drops whole.
     const dismember = goreEnabled();
     const arena = arenaOf(arenaTuning(world.tuning, curr.arena), curr.arena);
+    this.sways.step(prev, curr, alpha, world.tuning);
     const solved = curr.fighters.map((f, i): DrawnPose | undefined => {
       if (f.benched) return undefined;
-      const pose = drawnPose(prev, curr, i, alpha, world.tuning, dismember);
+      const pose = drawnPose(prev, curr, i, alpha, world.tuning, dismember, (p) => this.sways.apply(i, prev, curr, p, world.tuning.sway));
       if (!pose.flail) {
         this.swings[i]?.reset();
         return pose;

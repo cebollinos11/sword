@@ -22,6 +22,7 @@ import projectilesJson from '../../data/projectiles.json';
 import blockJson from '../../data/block.json';
 import matchJson from '../../data/match.json';
 import gaitJson from '../../data/gait.json';
+import swayJson from '../../data/sway.json';
 import audioJson from '../../data/audio.json';
 import cameraJson from '../../data/camera.json';
 import fallJson from '../../data/fall.json';
@@ -47,6 +48,7 @@ import { holdMotions, parseSpecials, specialMotions, type SpecialsTuning, type S
 export { type RageGains, type RageTuning } from './rage';
 export { holdMotions, specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
+import { parseSway, type SwayTuning } from './sway';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
@@ -61,6 +63,7 @@ import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningD
 export { TuningDataError } from './validate';
 export { clampSize, isSize, isStandardSize, MAX_SIZE, MIN_SIZE, SIZE_STEP, sizedTuning, STANDARD_SIZE, storedSize, type Size } from './size';
 export { GAIT_FIELDS, type GaitTuning } from './gait';
+export { SWAY_FIELDS, type SwayTuning } from './sway';
 export { DEFAULT_VOICE, voiceClips, voiceOf, VOICE_LINES, VOICE_PACKS, type Voice, type VoiceLine, type VoicePack, type VoiceTuning } from './voices';
 export { allFootingClips, footingOf, type Footing, type FootingTuning } from './footing';
 export { tuningDataHash } from './hash';
@@ -952,6 +955,8 @@ export interface TuningData {
   readonly ai: AiTuning;
   /** How feet step whenever the body moves (the Gait). */
   readonly gait: GaitTuning;
+  /** How much a drawn body moves of its own accord (presentation only; not hashed). */
+  readonly sway: SwayTuning;
   /** Where the game camera sits (presentation only; not hashed). */
   readonly camera: CameraTuning;
   /** How far the fight's sounds carry (presentation only; not hashed). */
@@ -1771,6 +1776,7 @@ export function parseTuningData(raw: unknown): TuningData {
     skeleton,
     ai,
     gait: parseGait(root.gait),
+    sway: parseSway(root.sway),
     camera: parseCamera(cam),
     audio: parseAudio(au),
     motions,
@@ -1893,6 +1899,7 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     skeleton: skeletonJson,
     ai: aiJson,
     gait: gaitJson,
+    sway: swayJson,
     camera: cameraJson,
     audio: audioJson,
     motions,

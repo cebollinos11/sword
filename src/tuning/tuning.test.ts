@@ -57,6 +57,7 @@ function goodRaw() {
       levels: { stepUp: 0.35, drop: 3, height: 1.8, promote: 2.5 },
     },
     gait: { strideThreshold: 0.2, strideLength: 0.6, squareUp: 0.8, maxLead: 0.3, stepDuration: 0.1, stepHeight: 0.08, hipBob: 0.02, hipSway: 0.02, hipTwist: 8, toeRoll: 25, runSpeed: 3.2, runStepDuration: 0.2, runContact: 0.65, runStepHeight: 0.3, runBob: 0.04 },
+    sway: { strength: 1, lean: 1, bank: 1, trail: 1, breath: 1, strain: 1, jolt: 1, carry: 0.6 },
     camera: { back: 3, shoulder: 0.7, eyeHeight: 2, ahead: 2.5, lookHeight: 1.2, orbitDistance: 7, orbitHeight: 5, finalBlowLead: 0.35, finalBlowTail: 0.55, finalBlowSpeed: 0.3, finalBlowDistance: 3.4, finalBlowHeight: 1.6, finalBlowSpin: 0.35, shake: 1 },
     skeleton: {
       pelvisHeight: 0.95,
@@ -486,6 +487,16 @@ describe('Tuning Data', () => {
     expect(gait.hipBob).toBeLessThan(0.1);
     expect(gait.hipSway).toBeGreaterThan(0);
     expect(gait.hipSway).toBeLessThan(0.1);
+  });
+
+  it('rejects invalid Sway Tuning Data, naming the full path, and takes a strength of 0 (off)', () => {
+    const good = goodRaw();
+    const withSway = (s: object) => ({ ...good, sway: { ...good.sway, ...s } });
+    expect(() => parseTuningData({ ...good, sway: undefined })).toThrow(/sway/);
+    expect(() => parseTuningData(withSway({ lean: -0.1 }))).toThrow(/sway\.lean/);
+    expect(() => parseTuningData(withSway({ carry: 1.1 }))).toThrow(/sway\.carry/);
+    expect(() => parseTuningData(withSway({ jolt: 'hard' }))).toThrow(/sway\.jolt/);
+    expect(parseTuningData(withSway({ strength: 0 })).sway.strength).toBe(0);
   });
 
   it('rejects invalid Gait Tuning Data, naming the full path', () => {

@@ -55,6 +55,7 @@ import {
 } from '../sim';
 import { clampSize, DEFAULT_STYLE, MAX_SIZE, MIN_SIZE, RANDOM_PICK, SIZE_STEP, sizedTuning, throwableNames, THROWING_DAGGERS, weaponByName, type HitZone, type Size, type TuningData } from '../tuning';
 import { HeadLooks } from '../render/headLook';
+import { BodySways } from '../render/bodySway';
 import { drawnPose, FighterView, teamColour } from '../render/fighterView';
 import { DaggerViews } from '../render/daggerView';
 import { cameraSight } from '../render/sight';
@@ -638,6 +639,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const slots = Array.from({ length: MAX_FIGHTERS }, (_, i) => i);
   const views = slots.map((i) => new FighterView(i === 0 ? teamColour(0, 0) : teamColour(1, i - 1), tuning));
   const heads = new HeadLooks();
+  const sways = new BodySways();
   const trails = slots.map(() => new BladeSweepTrail());
   const whirls = new WhirlwindEffects(stage.scene);
   const effects = new EffectViews(stage.scene);
@@ -693,6 +695,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
   const audio = createBrowserAudio();
   const impacts = new ImpactEffects(stage.scene, tuning);
   impacts.effects = effects;
+  impacts.sways = sways;
   // Only a live run's third-person camera shakes, on your Fighter (yellow); the orbit camera stays still.
   const shake = new CameraShake();
   let heard = ui.tick;
@@ -968,7 +971,9 @@ saved ${file} (${result})`),
     } else controls.update();
 
     const seconds = ui.playing ? ((now - drawn) / 1000) * ui.speed : 0;
-    const solved = curr.fighters.map((_, i) => drawnPose(from, to, i, alpha, tuning, true));
+    // Its strengths are read live, as the camera's are.
+    sways.step(from, to, alpha, tuning);
+    const solved = curr.fighters.map((_, i) => drawnPose(from, to, i, alpha, tuning, true, (p) => sways.apply(i, from, to, p, session.tuning.sway)));
     const looks = heads.step(to, solved, arenaOf(tuning, to.arena), seconds, from.tick + (to.tick - from.tick) * alpha);
     const poses = solved.map((p, i) => ({ ...p, look: looks[i]! }));
     // A script with fewer Fighters than the last: hide the rest.

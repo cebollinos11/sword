@@ -11,7 +11,7 @@ describe('Tuning Data content hash', () => {
   });
 
   it('ignores key order (content only)', () => {
-    const reordered: TuningData = { motions: tuning.motions, skeleton: tuning.skeleton, hitZones: tuning.hitZones, weapons: tuning.weapons, motionOverrides: tuning.motionOverrides, arena: tuning.arena, arenas: tuning.arenas, kits: tuning.kits, fall: tuning.fall, fighter: tuning.fighter, chamber: tuning.chamber, kick: tuning.kick, punch: tuning.punch, disarm: tuning.disarm, whirlwind: tuning.whirlwind, rage: tuning.rage, specials: tuning.specials, dagger: tuning.dagger, throwables: tuning.throwables, projectiles: tuning.projectiles, ai: tuning.ai, match: tuning.match, dungeon: tuning.dungeon, delver: tuning.delver, relics: tuning.relics, consumables: tuning.consumables, upgrades: tuning.upgrades, battle: tuning.battle, block: tuning.block, gait: tuning.gait, camera: tuning.camera, audio: tuning.audio };
+    const reordered: TuningData = { motions: tuning.motions, skeleton: tuning.skeleton, hitZones: tuning.hitZones, weapons: tuning.weapons, motionOverrides: tuning.motionOverrides, arena: tuning.arena, arenas: tuning.arenas, kits: tuning.kits, fall: tuning.fall, fighter: tuning.fighter, chamber: tuning.chamber, kick: tuning.kick, punch: tuning.punch, disarm: tuning.disarm, whirlwind: tuning.whirlwind, rage: tuning.rage, specials: tuning.specials, dagger: tuning.dagger, throwables: tuning.throwables, projectiles: tuning.projectiles, ai: tuning.ai, match: tuning.match, dungeon: tuning.dungeon, delver: tuning.delver, relics: tuning.relics, consumables: tuning.consumables, upgrades: tuning.upgrades, battle: tuning.battle, block: tuning.block, gait: tuning.gait, sway: tuning.sway, camera: tuning.camera, audio: tuning.audio };
     expect(tuningDataHash(reordered)).toBe(tuningDataHash(tuning));
   });
 
@@ -107,6 +107,10 @@ describe('Tuning Data content hash', () => {
   it('ignores the camera (presentation only)', () => {
     const camera: TuningData = { ...tuning, camera: { ...tuning.camera, back: tuning.camera.back + 1 } };
     expect(tuningDataHash(camera)).toBe(tuningDataHash(tuning));
+  });
+
+  it('ignores how much a drawn body sways (presentation only)', () => {
+    expect(tuningDataHash({ ...tuning, sway: { ...tuning.sway, strength: 0 } })).toBe(tuningDataHash(tuning));
   });
 
   it('ignores how far sounds carry (presentation only)', () => {
