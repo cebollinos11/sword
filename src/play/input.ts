@@ -21,7 +21,7 @@ export interface LocalInputOptions {
  * Feeds browser mouse/key events to a Local Controller. Left mouse = attack,
  * right mouse = block, mouse movement = gesture + camera turn (pointer lock is
  * requested on the first click so the mouse never leaves the window), mouse wheel up / down
- * = queue a quick Overhead / Thrust Attack, WASD walk (knocked down, A or D = Recovery Roll), Q = Attack Feint (into the last gesture, or the opposite Direction if that is the swing's), Space = Jump (with S held: Backflip; with A or D alone held: Cartwheel), F = Kick, E = throw a dagger (held: hold it back, let go to throw), C or Left Ctrl = crouch (held), G = held coils a Whirlwind to the side of the last horizontal gesture (sent on every Tick it is held), letting go once armed Spins, sooner cancels (with another Weapon, the press is its own Special). Losing focus lets go of everything.
+ * = queue a quick Overhead / Thrust Attack, WASD walk (knocked down, A or D = Recovery Roll), X = Attack Feint (into the last gesture, or the opposite Direction if that is the swing's), Space = Jump (with S held: Backflip; with A or D alone held: Cartwheel), F = Kick, E = throw a dagger (held: hold it back, let go to throw), C or Left Ctrl = crouch (held), Q = held coils a Whirlwind to the side of the last horizontal gesture (sent on every Tick it is held), letting go once armed Spins, sooner cancels (with another Weapon, the press is its own Special). Losing focus lets go of everything.
  */
 export function bindLocalInput(local: LocalController, canvas: HTMLCanvasElement, { mouseLook = () => true }: LocalInputOptions = {}): LocalInputBinding {
   const binding: LocalInputBinding = { enabled: false, dispose };
@@ -74,7 +74,7 @@ export function bindLocalInput(local: LocalController, canvas: HTMLCanvasElement
   const syncKeyboardLock = () => {
     const keyboard = (navigator as Navigator & { keyboard?: { lock(codes?: string[]): Promise<void>; unlock(): void } }).keyboard;
     if (!keyboard) return;
-    // Every key: with Ctrl held, A S D F E R Q would also be browser shortcuts (Ctrl+F finds, Ctrl+R reloads).
+    // Every key: with Ctrl held, A S D F E R Q X would also be browser shortcuts (Ctrl+F finds, Ctrl+R reloads).
     if (document.fullscreenElement) void keyboard.lock().catch(() => undefined);
     else keyboard.unlock();
   };

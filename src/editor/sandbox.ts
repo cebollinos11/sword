@@ -4,7 +4,7 @@
  * scrubbing, slow motion and overlays (Hit Zones, Blade Sweep, Action/phase).
  * A dropdown picks the script (`SCRIPTS`): the Exchange (attacks, Blocks, Trade),
  * Movement, a Kill (yellow swings at blue until it falls, to see the Death Ragdoll and Dismemberment; Direction
- * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (G: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right then left), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
+ * and distance in the "Kill" folder), the Spin-up (a flail's whirl in each Direction), the Whirlwind (Q: Right, a low Left, a spinning Jump, a steered Spin), the Recovery Roll (kicked down, rolling right then left), an AI vs AI Match (two AI Controllers, difficulty and Style per Fighter
  * and seed in the "AI vs AI" folder), a Hold (yellow Suplexes blue, or does the hold its Weapon has: Blocked in vain, then carried and thrown), or Player vs AI (you play yellow with the
  * Local Controller and the game's third-person camera; "Player vs AI" folder).
  * Throw (yellow throws its Throwable at blue: standing, walking, Blocking, then aside into the floor) and Throw at a line (yellow
@@ -251,7 +251,7 @@ function punchDuel(tuning: TuningData): SandboxRun {
 
 /**
  * The Whirlwind, to watch its hold, Spin and Recovery (docs/plans/whirlwind.md, Stages 1-2; any Weapon with it for its Special): yellow, 3.0 m
- * from blue (who stands Idle throughout), holds G 75 Ticks (armed at 60) and lets go, four times over:
+ * from blue (who stands Idle throughout), holds Q 75 Ticks (armed at 60) and lets go, four times over:
  *  - a Right Whirlwind (Spin 90 Ticks, then 30 Ticks of Recovery);
  *  - a Left one held crouched from the release through the Spin: a low Whirlwind;
  *  - a Right one with a Jump pressed 30 Ticks into the Spin and held 30 Ticks: a spinning Jump;
@@ -320,7 +320,7 @@ function bindDuel(tuning: TuningData): SandboxRun {
 
 /**
  * A timed effect (docs/plans/specials.md), to see and hear it from its press to its end: yellow, its Weapon's Special an effect (Twin Swords, Dagger, Sword
- * and Shield, Flail, or any given one in "Tuning Data", Weapons), wounded, presses G, stands, takes two of blue's Attacks standing, then holds a Left on
+ * and Shield, Flail, or any given one in "Tuning Data", Weapons), wounded, presses Q, stands, takes two of blue's Attacks standing, then holds a Left on
  * blue, who first Blocks it and then stands still, until the effect is over.
  */
 function effectDuel(tuning: TuningData): SandboxRun {
@@ -332,7 +332,7 @@ function effectDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
- * A cast (docs/plans/specials.md): yellow, its Weapon's Special a cast (the Sledge Hammer, or any Weapon given one in "Tuning Data", Weapons), presses G twice
+ * A cast (docs/plans/specials.md): yellow, its Weapon's Special a cast (the Sledge Hammer, or any Weapon given one in "Tuning Data", Weapons), presses Q twice
  * among three blues. One before it Blocks, one to its left jumps as the first cast's moment comes, and the last, to its right, stands just beyond an Earthshaker.
  */
 function castDuel(tuning: TuningData): SandboxRun {
@@ -350,7 +350,7 @@ function castDuel(tuning: TuningData): SandboxRun {
 }
 
 /**
- * A hold (docs/plans/specials.md): yellow presses G on the blue before it, who Blocks in vain, and throws it at the one its throw goes toward: before it, or behind.
+ * A hold (docs/plans/specials.md): yellow presses Q on the blue before it, who Blocks in vain, and throws it at the one its throw goes toward: before it, or behind.
  * The hold is its Weapon's Special (the Halberd's Hook and Fling, or any Weapon given one in "Tuning Data", Weapons), or else its bare hands' (the Suplex), its Weapon Sheathed. */
 function holdDuel(tuning: TuningData): SandboxRun {
   const [yellow, blue] = pickedWeapons();
@@ -811,7 +811,7 @@ export function startSandbox(container: HTMLElement, loaded: TuningData): void {
     ui.playing = true;
   });
   const help = {
-    text: 'You are yellow. Click the view to lock the mouse, Esc frees it.\nLeft/right mouse: attack/block. Mouse: aim + Direction.\nWASD walk · Q Feint · E throw a dagger · Space pause/play (try the Runner (test) opponent).',
+    text: 'You are yellow. Click the view to lock the mouse, Esc frees it.\nLeft/right mouse: attack/block. Mouse: aim + Direction.\nWASD walk · X Feint · E throw a dagger · Space pause/play (try the Runner (test) opponent).',
   };
   vs.addBinding(help, 'text', { readonly: true, label: 'controls', multiline: true, rows: 3 });
 
