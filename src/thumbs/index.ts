@@ -27,6 +27,10 @@ const BODY_SIZE = { w: 320, h: 420 };
 const SUPERSAMPLE = 2;
 /** The Bodies the Arena pictures show squaring up. */
 const ARENA_BODIES: readonly [BodyModelName, BodyModelName] = ['female', 'brawler'];
+/** Where the camera stands for a Body's picture: `back` metres off, looking `at` metres up. */
+const BODY_SHOT = { back: 4.6, at: 0.92 };
+/** Bodies too tall for it: the Wizard's hat. */
+const BODY_SHOTS: Partial<Record<BodyModelName, typeof BODY_SHOT>> = { wizard: { back: 5.1, at: 1.02 } };
 /** A neutral colour for the Bodies' Team-coloured parts in their own pictures. */
 const NEUTRAL = 0x8a8f99;
 
@@ -199,8 +203,9 @@ async function bodyShot(tuning: TuningData, body: BodyModelName): Promise<HTMLCa
   const camera = new THREE.PerspectiveCamera(26, BODY_SIZE.w / BODY_SIZE.h, 0.1, 50);
   // From the front, a little to the Fighter's right: a three-quarter view.
   const yaw = f.facing + 0.45;
-  const target = new THREE.Vector3(f.position.x, f.y + 0.92, f.position.z);
-  camera.position.set(target.x + Math.sin(yaw) * 4.6, target.y + 0.35, target.z + Math.cos(yaw) * 4.6);
+  const shot = BODY_SHOTS[body] ?? BODY_SHOT;
+  const target = new THREE.Vector3(f.position.x, f.y + shot.at, f.position.z);
+  camera.position.set(target.x + Math.sin(yaw) * shot.back, target.y + 0.35, target.z + Math.cos(yaw) * shot.back);
   camera.lookAt(target);
   renderer.render(scene, camera);
   const out = shrink(renderer.domElement, BODY_SIZE);
