@@ -87,7 +87,7 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(f.addBinding(w, 'cuts', { label: 'cuts (Dismemberment)' }));
     // Any Special for any Weapon (docs/plans/specials.md); none leaves the field out of the file.
     const own = { special: w.special ?? '' };
-    f.addBinding(own, 'special', { label: 'Special (G)', options: { none: '', ...Object.fromEntries(Object.keys(session.tuning.specials.specials).map((s) => [s, s])) } }).on('change', () => {
+    f.addBinding(own, 'special', { label: 'Special (Q)', options: { none: '', ...Object.fromEntries(Object.keys(session.tuning.specials.specials).map((s) => [s, s])) } }).on('change', () => {
       if (own.special) w.special = own.special;
       else delete w.special;
       applyWeapon();

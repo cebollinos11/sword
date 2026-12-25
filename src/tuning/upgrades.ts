@@ -106,7 +106,6 @@ export function parseUpgrades(raw: unknown, tiers: number): UpgradesTuning {
       for (let r = 0; r < costs.length; r++) last *= 1 - perRank;
       if (last <= 0) throw new TuningDataError(`${where}: "${effect}" at its last rank is ${last}, which must stay above 0`);
     }
-    if (effect === 'healOnClear' && perRank * costs.length > 1) throw new TuningDataError(`${where}: "healOnClear" at its last rank must be at most 1`);
     return { name, effect: effect as RelicEffect, perRank, costs };
   });
   return { xp: { kill, tier, destroy }, upgrades };

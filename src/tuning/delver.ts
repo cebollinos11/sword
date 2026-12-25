@@ -613,10 +613,12 @@ export interface TraitorTuning {
    * watching traitor may choose the enemy type it comes back as (Intent `troop`). Absent in Tuning Data: 4.
    */
   readonly lockSeconds: number;
+  /** Per Run tier (the last for any deeper tier): the least Rage a traitor has as it takes over a Soldier; more it had is kept. Non-empty, each >= 0. Absent in Tuning Data: [0]. */
+  readonly startRage: readonly number[];
 }
 
 /** `delver.traitor` when Tuning Data names none. */
-const DEFAULT_TRAITOR: TraitorTuning = { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4 };
+const DEFAULT_TRAITOR: TraitorTuning = { minDistance: 20, respawnSeconds: 8, respawnStep: 4, respawnMax: 30, lockSeconds: 4, startRage: [0] };
 
 /** `delver.traitor`, checked (absent: DEFAULT_TRAITOR). */
 function parseTraitor(v: unknown): TraitorTuning {
@@ -634,7 +636,9 @@ function parseTraitor(v: unknown): TraitorTuning {
   const respawnMax = atLeast0('respawnMax');
   if (respawnMax < respawnSeconds) fail(`${w}.respawnMax`, `at least respawnSeconds (${respawnSeconds})`, respawnMax);
   const lockSeconds = t.lockSeconds === undefined ? DEFAULT_TRAITOR.lockSeconds : atLeast0('lockSeconds');
-  return { minDistance, respawnSeconds, respawnStep, respawnMax, lockSeconds };
+  const startRage = t.startRage === undefined ? DEFAULT_TRAITOR.startRage : t.startRage;
+  if (!Array.isArray(startRage) || startRage.length === 0 || !startRage.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) fail(`${w}.startRage`, 'a non-empty list of numbers >= 0', startRage);
+  return { minDistance, respawnSeconds, respawnStep, respawnMax, lockSeconds, startRage: [...(startRage as readonly number[])] };
 }
 
 /**

@@ -1,6 +1,6 @@
 # Specials: one for every Weapon, any for any Weapon
 
-Every Weapon gets its own Special (G / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
+Every Weapon gets its own Special (Q / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
 without code.
 
 > Read first: this file, `CONTEXT.md` (**Special**, **Rage**, **Whirlwind**, **Primed Blade**, **Knockdown**, **Chain Knockdown**, **Weaponless**),
@@ -114,7 +114,7 @@ their own ("Fan Knife"), never offered as a Throwable: no Homing, or all five wo
 stops its victim for 3 s, too much for five enemies at once).
 
 **Suplex.** A short lunge catches the nearest enemy in front. It ignores Blocks, as a Kick does; dodge it, jump or hit first. The victim lies across the
-shoulders; its carrier walks slowly and turns. G or attack throws at once, else it throws when the time is up. Any wounding blow on the carrier drops the
+shoulders; its carrier walks slowly and turns. Q or attack throws at once, else it throws when the time is up. Any wounding blow on the carrier drops the
 victim, which lands on its feet unhurt.
 
 **Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind.
@@ -243,7 +243,7 @@ Result (the why is in ADR 0039):
 - **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is in the air, down, in a Bind or in a hold (this plan first let a hold break a Bind). One that
   swings, casts, reaches out or is Staggered can be caught, which ends what it did. Soldiers in the Crowd cannot. Two that reach for each other on the same Ticks both miss, and one that two reach for goes to the nearer.
 - **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, and no more Rage than its start cost.
-- **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). G again, or
+- **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). Q again, or
   attack, throws at once. Nothing else does anything.
 - **The Held:** no struggling free, no being struck, no cover for its Holder. In a Duel it is up to 3 s of waiting and 20 HP, which half a Rage bar and a miss's risk are the price of.
 - **It is dropped**, upright and unhurt, by any wound of the Holder (one its armour soaked the Stagger of too), its Knockdown, Disarm, Death, or a walk off a ledge. A blow its Aegis absorbs does not, nor a Shove. The Special it began as

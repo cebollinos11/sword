@@ -2,6 +2,7 @@
  * A Fighter's Mods: its equipped Relics, and a Player's wielded Weapon's effects (docs/plans/loot-rarity.md), folded into one record (docs/plans/dungeon.md). Every place that reads one of
  * these numbers (a Hit, a Throwing Dagger, a Kick, a Block Impact, max HP, heals) reads the Fighter's own `mods`.
  */
+import { pow } from '../math';
 import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
 import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
@@ -13,7 +14,7 @@ import { paceTuning, windUpTuning } from './tempo';
  * floored or ceiled on the way. The order is fixed, left to right, so every peer gets the same bits: a blade Hit is
  * `hitDamage × attacker.damage × (Heavy Blows: attacker.heavyDamage) × defender.damageTaken`, a dagger Hit
  * `dagger.damage × zone × thrower.daggerDamage × defender.damageTaken`, a Kick's Knockdown `knockdownDamage × kicker.kickDamage ×
- * defender.damageTaken`, max HP `base × (1 + maxHp)`, a Clear's heal `healOnClear × max HP` (HP never rises above max HP). Counts
+ * defender.damageTaken`, max HP `base × (1 + maxHp)`, the Rage a Tick's deeds earn `earned × rageGain` (`stepRage`). Counts
  * (`daggers`) are whole because the Relic parser only lets a whole number in. Fall damage, Lava and Water are not Hits: no Mod
  * touches them. A blow that would knock a Fighter down does so only with its `knockdownTaken` chance (`knockdownTakenOf`, rolled in `combat.ts`). A Shove's damage is `shoveDamage × kicker.kickDamage × defender.damageTaken`. A Kick's push (its Slide's length, Shove or
  * Knockdown, over the same Ticks) is `kick.*Slide × kicker.kickPush`; a Chain Knockdown's is not.
@@ -25,14 +26,14 @@ export type Mods = Readonly<Record<RelicEffect, number>>;
 /** A pace Mod (`PACE_MODS`): `walkSpeed` or `windUp`. */
 export type PaceMod = (typeof PACE_MODS)[number];
 
-/** A sparse Mod (`SPARSE_MODS`): a pace Mod, `kickPush` or `poise`. */
+/** A sparse Mod (`SPARSE_MODS`): a pace Mod, `kickPush`, `knockdownTaken`, `rageGain` or `poise`. */
 export type SparseMod = (typeof SPARSE_MODS)[number];
 
 /**
  * Mods as a Fighter, a Duel Troop and the wire store them: every Mod but the sparse Mods, and each sparse Mod only while it is not its
- * `NO_MODS` value (a pace Mod and `kickPush` 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes
+ * `NO_MODS` value (a pace Mod, `kickPush`, `knockdownTaken` and `rageGain` 1, `poise` 0: `storedMods`). So a Fighter with Relics (or a Troop with `damage` 0.6) stores, hashes
  * and sends exactly the record it did before the sparse Mods existed. Read a pace Mod with `walkSpeedOf` or `windUpOf`, `kickPush` with
- * `kickPushOf`, `poise` with `poiseOf`.
+ * `kickPushOf`, `rageGain` with `rageGainOf`, `poise` with `poiseOf`.
  */
 export type StoredMods = Readonly<Omit<Mods, SparseMod> & Partial<Pick<Mods, SparseMod>>>;
 
@@ -55,10 +56,10 @@ export const NO_MODS: Mods = Object.freeze({
   kickPush: 1,
   walkSpeed: 1,
   windUp: 1,
+  rageGain: 1,
   maxHp: 0,
   daggers: 0,
   healOnKill: 0,
-  healOnClear: 0,
   poise: 0,
 });
 
@@ -89,7 +90,7 @@ export function scaleEffects(effects: RelicEffects, m: number): RelicEffects {
     let s: number;
     if ((RELIC_MULTIPLIERS as readonly string[]).includes(key)) {
       const low = (RELIC_GOOD_LOW as readonly string[]).includes(key);
-      s = low ? (v < 1 ? v ** m : v) : v > 1 ? 1 + (v - 1) * m : v;
+      s = low ? (v < 1 ? pow(v, m) : v) : v > 1 ? 1 + (v - 1) * m : v;
     } else if ((RELIC_COUNTS as readonly string[]).includes(key)) s = v > 0 ? Math.round(v * m) : v;
     else s = v > 0 ? v * m : v;
     const limit = SCALED_LIMITS[key];
@@ -140,6 +141,9 @@ export const kickPushOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.kic
  * time, 0 always. Stacked Rims multiply (`foldMods`), so two at 0.5 are 0.25.
  */
 export const knockdownTakenOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.knockdownTaken ?? 1;
+
+/** The factor on all the Rage a Fighter earns (its `rageGain` Mod, the Wreath of Wrath's; 1 without one). A Fighter without a meter (every AI's) earns none. */
+export const rageGainOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.rageGain ?? 1;
 
 /** How many Hits a Fighter's armour soaks before one Staggers it (its `poise` Mod; 0, every Hit Staggers, without one). See `src/sim/poise.ts`. */
 export const poiseOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.poise ?? 0;

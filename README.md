@@ -17,7 +17,8 @@ Sword dueling game
 | F | Kick |
 | E (hold) | Throw a dagger: hold to draw it back, let go to throw |
 | Left Shift | Sheathe your Weapon to run, or Draw it again |
-| Q | Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in) |
+| Q | The Special of your Weapon (hold it to coil the Quarterstaff's Whirlwind) |
+| X | Feint, during a Wind-up, into the Direction you last moved (or the opposite one, if that is the one you swing in) |
 | Esc | Menu (frees the mouse) |
 
 While Sheathed, Attack throws a Punch: a Left with the left fist, a Right with the right, an Overhead or a Thrust with the other one

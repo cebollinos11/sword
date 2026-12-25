@@ -148,7 +148,7 @@ export function enchantTextures(): readonly THREE.DataTexture[] {
 
 /**
  * What an enchantment's motes look like, from what its Relic does, so a Weapon shows what it carries at a glance:
- * - `edge` (more damage dealt): hot orange sparks streaking off the blade and falling;
+ * - `edge` (more damage dealt, or Rage gained): hot orange sparks streaking off the blade and falling;
  * - `ward` (less damage or knockdown taken, Poise): slow pale-blue ice shards hanging close to the blade;
  * - `life` (more HP, healing): crimson drops sinking from the blade, pulsing like a heartbeat;
  * - `wild` (a trade: a good effect with a bad one, the Glass Cannon's): jittery glints flickering between two colours;
@@ -157,9 +157,9 @@ export function enchantTextures(): readonly THREE.DataTexture[] {
 export const MOTE_STYLES = ['arcane', 'edge', 'ward', 'life', 'wild'] as const;
 export type MoteStyle = (typeof MOTE_STYLES)[number];
 
-const EDGE_EFFECTS: readonly RelicEffect[] = ['damage', 'heavyDamage', 'daggerDamage', 'kickDamage', 'kickPush'];
+const EDGE_EFFECTS: readonly RelicEffect[] = ['damage', 'heavyDamage', 'daggerDamage', 'kickDamage', 'kickPush', 'rageGain'];
 const WARD_EFFECTS: readonly RelicEffect[] = ['damageTaken', 'blockImpactTaken', 'knockdownTaken', 'poise'];
-const LIFE_EFFECTS: readonly RelicEffect[] = ['maxHp', 'healOnKill', 'healOnClear'];
+const LIFE_EFFECTS: readonly RelicEffect[] = ['maxHp', 'healOnKill'];
 
 /** Whether `effect` at `value` is bad for its holder (a multiplier on the wrong side of 1, an addition below 0). */
 function hurts(effect: RelicEffect, value: number): boolean {

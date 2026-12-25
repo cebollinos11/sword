@@ -4,6 +4,7 @@
  * the next one or after its kind's `maxTicks`. Pure functions of
  * their inputs, so both peers (and a Rollback re-simulation) see the same dagger.
  */
+import { pow } from '../math';
 import { wallHit } from './ground';
 import { groundCrossing } from './groundCrossing';
 import { projectileTuning, sizedTuning, throwableTuning, type ArenaGeometry, type CastShots, type ProjectileTuning, type TuningData } from '../tuning';
@@ -167,7 +168,7 @@ export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ProjectileTun
   const facing = Math.atan2(dx, dz);
   const direct = Math.atan2(dy, d);
   if (g <= 0) return aimVelocity(facing, direct, v);
-  const disc = v ** 4 - g * (g * d * d + 2 * dy * v * v);
+  const disc = pow(v, 4) - g * (g * d * d + 2 * dy * v * v);
   const elevation = disc >= 0 ? Math.atan((v * v - Math.sqrt(disc)) / (g * d)) : direct + kind.loft * DEG;
   return aimVelocity(facing, elevation, v);
 }

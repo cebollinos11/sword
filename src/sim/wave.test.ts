@@ -135,7 +135,7 @@ describe('which swing sends the wave', () => {
 
   it('costs its Rage as it leaves, and earns none by what it cuts', () => {
     const { cost } = tuning.specials.specials['Crescent Wave']!;
-    const run = scene({ change: (f, i) => (i === 0 ? { ...f, rage: { points: cost + 10, idle: 0 } } : f) });
+    const run = scene({ change: (f, i) => (i === 0 ? { ...f, rage: { points: cost + 10 } } : f) });
     expect(run.states[LEAVES - 1]!.fighters[0]!.rage!.points).toBe(cost + 10);
     expect(run.states[LEAVES]!.fighters[0]!.rage!.points).toBe(10);
     expect(cut(run)).toEqual([1]);
@@ -143,7 +143,7 @@ describe('which swing sends the wave', () => {
   });
 
   it('stays on without the Rage for it, and through a Sheathe, but goes with the Weapon', () => {
-    const poor = scene({ change: (f, i) => (i === 0 ? { ...f, rage: { points: 5, idle: 0 } } : f) });
+    const poor = scene({ change: (f, i) => (i === 0 ? { ...f, rage: { points: 5 } } : f) });
     expect(of(poor, 'WaveSent')).toEqual([]);
     expect(poor.final.fighters[0]!.special).toEqual(ON.special);
     const away = scene({ tracks: [hold(1, { sheathe: true })] });
@@ -383,7 +383,7 @@ describe('with other Specials, armour and mods', () => {
     expect(of(poised, 'Stagger')).toEqual([]);
     expect(lost(poised)).toBeCloseTo(wave.damage);
     expect(lost(scene({ change: (f, i) => (i === 0 ? { ...f, mods: storedMods({ ...NO_MODS, damage: 1.5, daggerDamage: 3 }) } : f) }))).toBeCloseTo(wave.damage * 1.5);
-    const killed = scene({ change: (f, i) => (i === 1 ? { ...f, hp: 5 } : { ...f, rage: { points: 60, idle: 0 } }) });
+    const killed = scene({ change: (f, i) => (i === 1 ? { ...f, hp: 5 } : { ...f, rage: { points: 60 } }) });
     expect(of(killed, 'Death')).toMatchObject([{ fighter: 1 }]);
     expect(killed.states[LEAVES + 40]!.fighters[0]!.rage!.points).toBeLessThanOrEqual(60 - tuning.specials.specials['Crescent Wave']!.cost);
   });
@@ -392,7 +392,7 @@ describe('with other Specials, armour and mods', () => {
 describe('state, rollback and a new Duel', () => {
   const G: Partial<Intent> = { special: true };
   const begin = (): MatchState => createMatch(tuning, { bestOf: 3, arena: 'circle', distance: 6, weapons: ['Longsword', 'Longsword'], metered: [0] });
-  const rich = (m: MatchState): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: 60, idle: 0 } } : f)) } });
+  const rich = (m: MatchState): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: 60 } } : f)) } });
   const play = (m: MatchState, tick: number): MatchState => stepMatch(m, [{ ...IDLE_INTENT, ...(tick === 1 && G), ...(tick === 4 && { attack: true, direction: 'Left' as const }) }, IDLE_INTENT], tuning);
 
   it('leaves no trace of itself when unused, and the press that turns it on turns it off, free', () => {

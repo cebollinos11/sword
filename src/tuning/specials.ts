@@ -1,5 +1,5 @@
 /**
- * The Specials (data/specials.json; docs/plans/specials.md): what the Special button (G) does, by name. A Weapon names its own (`special`), and
+ * The Specials (data/specials.json; docs/plans/specials.md): what the Special button (Q) does, by name. A Weapon names its own (`special`), and
  * `unarmed` the one of a Fighter with no Weapon in hand. Its `kind` is the mechanism that plays it, and says which numbers it has: a new Special
  * of a known kind is data, a new kind a member of `SpecialTuning` with its parser here and its rule in the Simulation.
  */

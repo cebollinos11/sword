@@ -37,8 +37,8 @@ function delverResync(ticks: number): { state: MatchState; ai: unknown[] } {
 const DOORS = [{ ticks: 0, way: 1 }, { ticks: -5, way: -1 }, { ticks: 120, way: 1, party: true }];
 
 describe('Peer message validation: a Delver Run', () => {
-  it('is protocol 79', () => {
-    expect(PROTOCOL_VERSION).toBe(79);
+  it('is protocol 80', () => {
+    expect(PROTOCOL_VERSION).toBe(80);
   });
 
   it("accepts a Run's start message, and refuses one on a dev start Floor, with no human outside a Run, or a Run on a hand-made Arena", () => {
@@ -478,7 +478,7 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
   });
 
   describe("a Delver Run's traitors (Stage 8a)", () => {
-    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1, lockSeconds: 0.5 } } };
+    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1, lockSeconds: 0.5, startRage: [45] } } };
     const traitorLineup: Lineup = [
       { team: 0, pilot: { kind: 'Player', player: 0 } },
       { team: 0, pilot: { kind: 'Player', player: 1 } },

@@ -107,7 +107,7 @@ export function withDisarm(tuning: TuningData, match: MatchState, me: number, wh
 export function withFullRage(tuning: TuningData, match: MatchState, me: number): MatchState {
   const { duel } = match;
   if (!duel.fighters[me]?.rage) return match;
-  return { ...match, duel: { ...duel, fighters: duel.fighters.map((f, i) => (i === me ? { ...f, rage: { ...f.rage!, points: tuning.rage.max, idle: 0 } } : f)) } };
+  return { ...match, duel: { ...duel, fighters: duel.fighters.map((f, i) => (i === me ? { ...f, rage: { ...f.rage!, points: tuning.rage.max } } : f)) } };
 }
 
 /**

@@ -195,6 +195,7 @@
  * Observation of every Fighter (`observation`), and how near each ally's nearest enemy is (`nearestOf`). Only shortcuts:
  * every AI decides exactly as it would working it all out alone, so its Intents and its memory are the same either way.
  */
+import { pow } from '../math';
 import { type Action, arenaOf, bubblePlayer, canThrow, createRng, type FighterState, IDLE_INTENT, type Intent, jumpIsSafe, type JumpLink, navMesh, poiseLeft, rightOf, type RollSide, secondsToTicks, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import { type AiDifficulty, type AiQuirk, type AiStyle, DEFAULT_STYLE, hasShield, type TuningData } from '../tuning';
@@ -388,7 +389,7 @@ function shieldSwing(ctx: AiContext, m: Moment): Intent | null {
  * The chance per Tick of lying that gives `perKnockdown` over a whole Knockdown's `ticks` lying (`kick.knockdownTicks`): 1 − (1 − p)^(1/ticks).
  * 0 and 1 stay 0 and 1, so neither draws.
  */
-export const rollRateTick = (perKnockdown: number, ticks: number): number => (perKnockdown <= 0 ? 0 : perKnockdown >= 1 ? 1 : 1 - Math.pow(1 - perKnockdown, 1 / Math.max(1, ticks)));
+export const rollRateTick = (perKnockdown: number, ticks: number): number => (perKnockdown <= 0 ? 0 : perKnockdown >= 1 ? 1 : 1 - pow(1 - perKnockdown, 1 / Math.max(1, ticks)));
 
 /** Below this share of a unit vector sideways from its facing, its focus is straight ahead or behind: either side rolls away. */
 const ROLL_EITHER = 0.2;

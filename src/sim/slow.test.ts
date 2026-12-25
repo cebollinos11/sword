@@ -31,13 +31,13 @@ function phases(states: readonly SimState[]) {
 
 describe('Slow: the Quirk, and its Mods', () => {
   it('is walkSpeed 0.7 and windUp 1.35, stored with the other Mods at their identity', () => {
-    // Stored: kickPush and knockdownTaken (at 1) and poise (at 0) are left out.
-    const { kickPush: _push, knockdownTaken: _rim, poise: _none, ...identity } = NO_MODS;
+    // Stored: kickPush, knockdownTaken and rageGain (at 1) and poise (at 0) are left out.
+    const { kickPush: _push, knockdownTaken: _rim, rageGain: _wreath, poise: _none, ...identity } = NO_MODS;
     expect(SLOW).toEqual({ ...identity, walkSpeed: 0.7, windUp: 1.35 });
   });
 
   it("stores a Fighter's Mods without the pace Mods at 1, so every Mods record made before them stores and hashes as it did", () => {
-    const old = ['blockImpactTaken', 'damage', 'damageTaken', 'daggerDamage', 'daggers', 'healOnClear', 'healOnKill', 'heavyDamage', 'kickDamage', 'maxHp'].sort();
+    const old = ['blockImpactTaken', 'damage', 'damageTaken', 'daggerDamage', 'daggers', 'healOnKill', 'heavyDamage', 'kickDamage', 'maxHp'].sort();
     const relics = foldMods(tuning.relics.slice(0, 3));
     expect(Object.keys(storedMods(relics)).sort()).toEqual(old);
     const f = createInitialState(tuning, 1).fighters[0]!;

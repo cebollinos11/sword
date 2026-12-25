@@ -306,8 +306,8 @@ export function floorDuel(tuning: TuningData, config: MatchConfig, floor: number
   const pool = t.battle.bubble.poolSize - fighters.length;
   const unbound = unboundSlot(t, arena);
   const crowd = deployWarbands(t, plan, floorBuilt.field, runSeed(config.arena), floor, config.teams.filter((team) => team === 0).length);
-  // The Players' Rage comes down with them (a traitor's waits in its slot).
-  const all = [...withRage([...fighters, ...new Array<FighterState>(pool).fill(unbound)], config.metered, previous?.fighters ?? null)];
+  // The Players' Rage comes down with them, cut to `rage.floorKeeps` of it (a traitor's waits in its slot).
+  const all = [...withRage([...fighters, ...new Array<FighterState>(pool).fill(unbound)], config.metered, previous?.fighters ?? null, tuning.rage.floorKeeps)];
   // The Companion (docs/plans/prisoner.md) comes down with the party, at the next spawn the party leaves free (else the Entrance's centre), its HP carried.
   const companion = previous?.delver?.companion;
   const slot = companionSlot(config);

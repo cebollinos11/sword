@@ -10,7 +10,7 @@ const unspecial = ({ special: _special, ...weapon }: WeaponTuning): WeaponTuning
 /** Bare hands with a Special of their own, whose cost tells it from the Weapons', and a Flail without one. */
 const bare: TuningData = { ...tuning, weapons: { ...tuning.weapons, Flail: unspecial(tuning.weapons.Flail!) }, specials: { unarmed: 'Fists', specials: { ...tuning.specials.specials, Fists: { name: 'Fists', kind: 'whirlwind', cost: 20, aiRestSeconds: 0 } } } };
 
-const start = (t: TuningData, weapon: string, rage: number, distance = 9): MatchState => set(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), { rage: { points: rage, idle: 0 } });
+const start = (t: TuningData, weapon: string, rage: number, distance = 9): MatchState => set(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), { rage: { points: rage } });
 const set = (m: MatchState, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, ...more } : f)) } });
 const me = (m: MatchState): FighterState => m.duel.fighters[0]!;
 function run(t: TuningData, m: MatchState, ticks: number, mine: Intent, theirs: Intent, seen: SimEvent[]): MatchState {
@@ -39,10 +39,6 @@ describe('specialOf', () => {
     const drawn = me(start(bare, 'Longsword', 30));
     expect(rageGauge(drawn, bare)).toMatchObject({ special: 'Crescent Wave', notch: 0.5, ready: false });
     expect(rageGauge({ ...drawn, sheathed: true }, bare)).toMatchObject({ special: 'Fists', notch: 0.2, ready: true });
-    // 30 points are kept for a Special of 20, and drain toward one of 50.
-    const later = (sheathed: boolean) => me(run(bare, set(start(bare, 'Longsword', 30), { sheathed }), secondsToTicks(tuning.rage.drainAfterSeconds) + 30, IDLE_INTENT, IDLE_INTENT, [])).rage!.points;
-    expect(later(true)).toBe(30);
-    expect(later(false)).toBeLessThan(30);
   });
 
   it('leaves a Primed Blade on while Sheathed, where a press then goes to the bare hands', () => {

@@ -4,6 +4,7 @@
  *
  * Re-recorded for the Disarm (docs/plans/disarm.md: a Chamber of theirs is pressed later unless it means to Disarm); with
  * `chamber.disarmSeconds` 0 they still played out as first recorded. And again for the Bind an early Chamber begins: only Hard's 2 v 2 has one.
+ * And for `pow` (`src/math.ts`), which plays the same on Node 22 and 24 where `**` did not: only Hard's 2 v 2 moved.
  * And for the Sledge Hammer's Wind-up of 23 Ticks instead of 25 (docs/plans/specials.md): only the six Matches with one in them changed, and with 25 they
  * still played out as recorded.
  *
