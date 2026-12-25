@@ -14,8 +14,10 @@ export const BIND_SHOT_BROKEN = 0.12;
 const LOOK_HEIGHT = 1.25;
 /** From this share of the way out on, the camera is held clear of the Arena in full. */
 const CLEAR_FROM = 0.4;
-/** The other side is taken when a solid lets the camera go this much (m) farther there. */
-const ROOMIER = 0.3;
+/** A side has room only if the camera may stand this share of the way out from the two, all the way round to the shot... */
+const ROOM = 0.9;
+/** ...tried at this many places on the way. */
+const ROOM_STEPS = 6;
 
 const eye = new THREE.Vector3();
 const clear = new THREE.Vector3();
@@ -29,7 +31,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
 /**
  * The Bind Shot (docs/plans/disarm.md): while the player's own Fighter is in a Bind, which it can neither walk nor turn in, its third-person camera
  * swings round to a low view from the side of both, and is back behind it by the time either can act. Render only, read from the state every
- * frame, in real time (nothing is slowed or cut), so a Rollback that takes the Bind back just swings it home. The player's aim is left alone, so
+ * frame, in real time (nothing is slowed or cut), so a Rollback that takes the Bind back just swings it home, as a blow or a Death that ends it early does. The player's aim is left alone, so
  * the view comes back to where the mouse points by then.
  */
 export class BindCamera {
@@ -38,8 +40,8 @@ export class BindCamera {
   /** What is shot: the middle of the two (at their feet), and the yaw from the player's Fighter to the other. */
   private centre: Vec3 | null = null;
   private line = 0;
-  /** Which side it swings to: +1 leaves the camera to the right of the line; null before it is chosen. */
-  private side: 1 | -1 | null = null;
+  /** Which side it swings to: +1 leaves the camera to the right of the line, 0 none (no room: it stays behind for the whole Bind); null before it is chosen. */
+  private side: 1 | -1 | 0 | null = null;
 
   /** How far toward the shot the camera is (0 to 1), eased. */
   get blend(): number {
@@ -56,19 +58,21 @@ export class BindCamera {
   update(seconds: number, before: SimState, now: SimState, me: number, alpha: number): void {
     const f = now.fighters[me];
     const a = f?.action;
-    const other = a?.kind === 'Bind' && !a.torn ? now.fighters[a.with] : undefined;
+    const held = a?.kind === 'Bind' && !a.torn && !f?.death ? now.fighters[a.with] : undefined;
+    const other = held?.death ? undefined : held;
     if (f && a?.kind === 'Bind' && other) {
       const [p, q] = [at(before, now, me, alpha), at(before, now, a.with, alpha)];
       this.centre = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2 };
       this.line = Math.hypot(q.x - p.x, q.z - p.z) > 1e-6 ? Math.atan2(q.x - p.x, q.z - p.z) : f.facing;
-      this.t = Math.min(1, this.t + seconds / BIND_SHOT_IN);
+      if (this.side !== 0) this.t = Math.min(1, this.t + seconds / BIND_SHOT_IN);
     } else if (this.t > 0) this.t = Math.max(0, this.t - seconds / (a?.kind === 'Idle' ? BIND_SHOT_BROKEN : BIND_SHOT_BACK));
     if (this.t === 0 && !other) this.reset();
   }
 
   /**
    * With the third-person camera already placed on `camera`: move it the blend's share of the way round the two to the shot, `setup.bindAngle` degrees
-   * round from behind the player's Fighter, to the side with more room (`collider`), else the one it is on already.
+   * round from behind the player's Fighter, to the side it is on already, or the other where a solid (`collider`) leaves no room there. With room on neither
+   * (a Passage) it does not start at all.
    */
   apply(camera: THREE.PerspectiveCamera, setup: CameraTuning, collider?: CameraCollider): void {
     const { centre } = this;
@@ -85,19 +89,29 @@ export class BindCamera {
       const yaw = this.line + Math.PI + round;
       return out.set(centre.x + Math.sin(yaw) * distance, height, centre.z + Math.cos(yaw) * distance);
     };
-    const shot = (side: 1 | -1): THREE.Vector3 => {
-      const p = place(side * angle, setup.bindDistance, centre.y + setup.bindHeight, new THREE.Vector3());
-      collider?.pull(middle, p);
-      return p;
+    // Round the two, not straight through them: where it is, share `k` of the way to the shot on `side`.
+    const on = (side: 1 | -1, k: number, out: THREE.Vector3): THREE.Vector3 => {
+      const l = (u: number, v: number): number => u + (v - u) * k;
+      return place(l(from, side * angle), l(home, setup.bindDistance), l(camera.position.y, centre.y + setup.bindHeight), out);
+    };
+    const room = (side: 1 | -1): boolean => {
+      if (!collider) return true;
+      for (let k = 1; k <= ROOM_STEPS; k++) {
+        const full = on(side, k / ROOM_STEPS, eye).distanceTo(middle);
+        collider.pull(middle, eye);
+        if (eye.distanceTo(middle) < full * ROOM) return false;
+      }
+      return true;
     };
     if (this.side === null) {
       const near = from < 0 ? -1 : 1;
-      const far = near === 1 ? -1 : 1;
-      this.side = shot(far).distanceTo(middle) > shot(near).distanceTo(middle) + ROOMIER ? far : near;
+      this.side = room(near) ? near : room(near === 1 ? -1 : 1) ? (near === 1 ? -1 : 1) : 0;
     }
-    // Round the two, not straight through them.
-    const l = (u: number, v: number): number => u + (v - u) * b;
-    place(l(from, this.side * angle), l(home, setup.bindDistance), l(camera.position.y, centre.y + setup.bindHeight), eye);
+    if (this.side === 0) {
+      this.t = 0;
+      return;
+    }
+    on(this.side, b, eye);
     if (collider) {
       collider.pull(middle, clear.copy(eye));
       eye.lerp(clear, Math.min(1, b / CLEAR_FROM));

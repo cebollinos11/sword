@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { loadTuningData, type WallSegment } from '../tuning';
-import { createMatch, IDLE_INTENT, stepMatch, type SimState } from '../sim';
+import { createMatch, IDLE_INTENT, step, stepMatch, type SimState } from '../sim';
 import { BindCamera } from './bindCamera';
 import { CameraCollider } from './cameraCollider';
 import { cameraForHeight, placeThirdPersonCamera } from './thirdPersonCamera';
@@ -79,20 +79,65 @@ describe('the Bind Shot', () => {
     });
   }
 
-  it('takes the side with room where a Wall stands on the other', () => {
-    const { position: open } = best(film(0));
-    const s = best(film(0)).state.fighters.map((f) => f.position);
-    const [a, b] = [s[0]!, s[1]!];
-    const d = Math.hypot(b.x - a.x, b.z - a.z);
-    const along = { x: (b.x - a.x) / d, z: (b.z - a.z) / d };
-    const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-    const across = (p: { x: number; z: number }) => (p.x - mid.x) * -along.z + (p.z - mid.z) * along.x;
-    const side = Math.sign(across(open));
-    const w = { x: mid.x - along.z * side * 1.2, z: mid.z + along.x * side * 1.2 };
-    const wall: WallSegment = { id: 'w', a: { x: w.x - along.x * 9, z: w.z - along.z * 9 }, b: { x: w.x + along.x * 9, z: w.z + along.z * 9 }, bottom: 0, top: 4 };
-    const shots = film(0, fight, [wall]);
+  /** Which side of the line between the two (from Fighter 0's: + right) a point is, in metres, and a long Wall `off` metres that way. */
+  const [a, b] = fight.find(bound)!.fighters.map((f) => f.position) as [{ x: number; z: number }, { x: number; z: number }];
+  const d = Math.hypot(b.x - a.x, b.z - a.z);
+  const along = { x: (b.x - a.x) / d, z: (b.z - a.z) / d };
+  const across = (p: { x: number; z: number }) => (p.x - a.x) * -along.z + (p.z - a.z) * along.x;
+  const wall = (off: number): WallSegment => {
+    const w = { x: a.x - along.z * off, z: a.z + along.x * off };
+    return { id: `w${off}`, a: { x: w.x - along.x * 9, z: w.z - along.z * 9 }, b: { x: w.x + along.x * 9, z: w.z + along.z * 9 }, bottom: 0, top: 4 };
+  };
+
+  it('takes the other side where a Wall stands on its own', () => {
+    const side = Math.sign(across(best(film(0)).position));
+    const shots = film(0, fight, [wall(side * 1.2)]);
+    expect(best(shots).blend).toBe(1);
     expect(Math.sign(across(best(shots).position))).toBe(-side);
     for (const shot of shots) expect(across(shot.position) * side).toBeLessThan(1.2);
+  });
+
+  it('does not start in a corridor, and does in a wide one', () => {
+    for (const me of [0, 1])
+      for (const half of [0.8, 1.2, 1.8, 2.4])
+        for (const s of film(me, fight, [wall(half), wall(-half)])) {
+          expect(s.blend, `${half}`).toBe(0);
+          expect(s.position).toEqual(s.home);
+          expect(s.turn).toEqual(s.homeTurn);
+        }
+    expect(best(film(0, fight, [wall(4), wall(-4)])).blend).toBe(1);
+  });
+
+  it('goes straight back when either is hurt or killed in the middle of it', () => {
+    const mid = fight.findIndex(bound);
+    const struck = (i: number, hp: number): SimState[] => {
+      // The Bind as the Simulation ends it: Fighter `i` struck from the side.
+      const start = fight[mid]!;
+      const events: string[] = [];
+      let s: SimState = { ...start, fighters: start.fighters.map((f, k) => (k === i ? { ...f, hp } : f)) };
+      const f = s.fighters[i]!;
+      const from = { x: f.position.x - along.z * 1.3, z: f.position.z + along.x * 1.3 };
+      s = { ...s, fighters: [...s.fighters, { ...fight[0]!.fighters[1]!, team: 2, position: from, facing: Math.atan2(f.position.x - from.x, f.position.z - from.z) }] } as SimState;
+      const out: SimState[] = [];
+      for (let k = 0; k < 120; k++) {
+        s = step(s, [IDLE_INTENT, IDLE_INTENT, { ...IDLE_INTENT, attack: k === 0, direction: 'Thrust' }], tuning);
+        events.push(...s.events.map((e) => e.type));
+        out.push(s);
+      }
+      expect(events.join(), `${i}`).toContain('Hit');
+      return out;
+    };
+    for (const hurt of [0, 1])
+      for (const hp of [100, 1])
+        for (const me of [0, 1]) {
+          const states = [...fight.slice(0, mid + 1), ...struck(hurt, hp)];
+          const shots = film(me, states);
+          const over = shots.findIndex((s, k) => k > mid && (s.state.fighters[me]!.action.kind !== 'Bind' || (s.state.fighters[me]!.action as { torn?: boolean }).torn));
+          const name = `${hurt === 0 ? 'winner' : 'loser'} ${hp === 1 ? 'killed' : 'hurt'}, seen by ${me === 0 ? 'winner' : 'loser'}`;
+          expect(over, name).toBeGreaterThan(mid);
+          for (const s of shots.slice(over + 19)) expect(s.blend, name).toBe(0);
+          for (let k = over; k < over + 19; k++) expect(shots[k]!.blend, name).toBeLessThanOrEqual(shots[k - 1]!.blend);
+        }
   });
 
   it('a Bind that breaks lets go of the view at once, and a distance of 0 turns it off', () => {

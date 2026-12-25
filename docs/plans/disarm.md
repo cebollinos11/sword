@@ -70,7 +70,8 @@ Both triggers Disarm by the same move, with the same timing (agreed with the use
 
 - **The camera.** Neither can walk or turn in it, so the player's camera swings round to the side of the two (the **Bind Shot**, `src/render/bindCamera.ts`,
   `data/camera.json` `bindDistance`, `bindHeight`, `bindAngle`): out in 0.28 s, back in 0.3 s from the Fling, home before the winner can act.
-  It takes the side with more room. In real time, as a Match online cannot be slowed.
+  It takes the side it is on, or the other where a Wall is in the way of the whole swing; with room on neither, as in a Passage, it does not start.
+  A blow or a Death that ends the Bind sends it back at once. In real time, as a Match online cannot be slowed.
 
 See it in the Editor's sandbox: the scripts **Bind** (a Primed Blade: set yellow's Weapon to the Arming Sword) and **Bind (early Chamber)**.
 
