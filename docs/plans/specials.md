@@ -354,7 +354,7 @@ right (`chargeOn`), or at once with a blow on its way. What follows is as it is 
 
 - **Look and sound** (`src/render/waveView.ts`, `src/audio/synth.ts`): the steel burns rose, stronger as it charges, with pulses running out to the tip, a flare as it is armed and a low beating hum. The wave is a white-hot crescent drawn along the same curve that cuts
   (`waveOffset`), with a wake, sparks and its light on the ground; it slices where it cuts and shatters where it dies, its wake and the gash fading after it. The sandbox script is `Wave`.
-- **The AI** (`src/controllers/ai/wave.ts`, `waveWorth` in `specialTable.ts`): sends it at two or more in a line, at one out of reach who flees or is busy, now and then at a lone one within 5 m; low at one crouched or too short for a high one, never at a
+- **The AI** (`src/controllers/ai/wave.ts`, `waveWorth` in `specialTable.ts`): sends it at two or more in a line, at one out of reach who flees or is busy, at a lone one readily from afar (5 to 25 m; in a Battle from the 15 m it engages at) and now and then from nearer; low at one crouched or too short for a high one, never at a
   shield held up to it. It answers one by stepping off its way while there is time, else with a shield, a Duck or a Jump, by the height it sees. Within the blade's reach it answers the blade.
 
 ## Open questions

@@ -58,9 +58,9 @@ const SHOTS_LONE = 3.2;
 export const shotsWorth = (dist: number, within: number, flees: boolean): number =>
   dist < SHOTS_FROM || dist > SHOTS_TO || within < 1 ? 0 : flees || within >= 2 ? 1 : dist <= SHOTS_LONE ? 0.3 : 0;
 
-/** A wave is sent no further than this (m): from further off anyone walks out of its way. */
-export const WAVE_TO = 7.5;
-/** At one lone enemy who is free to get out of its way, only from within this (m). */
+/** A wave is sent no further than this (m), a good two seconds' flight: from further off anyone walks out of its way. */
+export const WAVE_TO = 25;
+/** At one lone enemy who is free to get out of its way it is sent only now and then from within this (m), where charging it is a risk; from further off readily. */
 const WAVE_LONE = 5;
 
 /** What the AI sees of the fight as it judges a wave of its own: how far (m) its focus is beyond its Weapon's reach, and from it; how many enemies stand in the way of it; whether its focus `flees`, or is `busy` with something it cannot break off. */
@@ -72,9 +72,9 @@ export interface WaveLook {
   readonly busy: boolean;
 }
 
-/** ...for a wave: at several in a line, or one out of reach that flees or cannot get away; at a lone one that can, now and then, for it may Duck, Jump or step off. In reach it has no time to charge one. */
+/** ...for a wave: at several in a line, or one out of reach that flees or cannot get away; at a lone one that can, now and then, for it may Duck, Jump or step off. From afar it charges one in safety, so it opens with it there. In reach it has no time to. */
 export const waveWorth = ({ gap, dist, line, flees, busy }: WaveLook): number =>
-  dist > WAVE_TO || line < 1 ? 0 : line >= 2 ? 1 : gap <= 0 ? 0 : flees || busy ? 1 : dist <= WAVE_LONE ? 0.3 : 0;
+  dist > WAVE_TO || line < 1 ? 0 : line >= 2 ? 1 : gap <= 0 ? 0 : flees || busy ? 1 : dist <= WAVE_LONE ? 0.3 : 0.7;
 
 /** ...for a hold on one in its reach: `busy` with something it cannot break off, or in a Block; or free to step away; and four times as readily with a hazard where it would land (`kills`). */
 export const holdWorth = (busy: boolean, kills: boolean): number => (busy ? 1 : 0.08) * (kills ? 4 : 1);
