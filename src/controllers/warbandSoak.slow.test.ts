@@ -4104,6 +4104,8 @@ describe("levelled Floors", { timeout: 60 * 60_000 }, () => {
             const soldiers = crowd0.squad.flatMap((sq, i) =>
               sq === q0 ? [i] : [],
             );
+            // A lone Soldier is promoted to a Fighter at once, so no Crowd is left to follow round the corners.
+            if (soldiers.length < 2) continue;
             const spots: { x: number; y: number; z: number; d: number }[] = [];
             for (let x = Math.ceil(hall.rect.x0) + 1; x < hall.rect.x1 - 1; x++)
               for (
