@@ -277,7 +277,25 @@ A kicker that walks in and Kicks an AI with a sword from 1.1, 1.5 or 2 m (12 see
 | Skilled | 26 to 53% | 15 to 20% |
 | Expert | 22 to 45% | 6 to 9% |
 
+## The Head's distance (`headKeep` knob, 2026-12-25)
+
+`pressOn` walked every Weapon in to a metre through its Wind-up and Release. A Halberd's Head lands on a standing body at 1.6 to 2.1 m from the side, 1.9 to 2.2 Overhead and 1.4 to 2.2 with a Thrust, and a Sledge Hammer's at 1.0 to 1.4, 1.3 to 1.5 and 0.9 to 1.7, so an Expert landed 94% of a Halberd's Hits and half of
+a Hammer's with the shaft (0.3 and 0.25 of the damage). `headKeep` (0..1; Beginner 0.3, Skilled 0.75, Expert 0.9; 0 on Easy, Normal and Hard, so the golden test holds) is how well it keeps the Head's distance instead (`ai/head.ts`):
+- **The band** (`headBand`), per Direction: from the shaft's end to the tip (`length` and `head`), plus what the arms and the target's body add, the same for every Weapon, times its Size's height. `ai/head.test.ts` checks it against the Simulation. A Weapon that is all Head (every sword, the Dagger, the Quarterstaff) has no band and plays as
+  before; the Flail keeps its own rule (`ballBand`).
+- **The distance** (`swingAt`): `headKeep` of the way from the old metre to the middle of the band. A poor judge stands too near: a Beginner still lands most of a Halberd's Hits with the shaft.
+- **Its steps** (`headStep`): in when too far, back when too near, through its Wind-up and Release, still across the line into the cut (`closeFootwork`). It stands within 0.1 m of its distance and slows as it nears it, so it does not shuffle. From an enemy backing off it reckons where that is by now. It steps back only with room (`roomBehind`): safe ground,
+  nothing deadly within a Kick's Slide behind it, no ally close behind; else it stands and swings on. It never holds an Attack or a punish back for being too near.
+- **The Direction** (`headLands`): at the chance `headKeep`, one whose Head lands from where it stands, else a Thrust, whose Head lands nearest. A Halberd up close mostly Thrusts.
+
+It draws only as it picks a Direction with such a Weapon, and keeps no memory. Results: docs/plans/specials.md. Tests: `ai/head.test.ts`, `aiHeadKeep.test.ts`.
+
 ## Sweeping legs (`legSweepRate` knob, 2026-12-24)
+
+**Changed on 2026-12-25: far fewer sweeps, and only where one suits.** At the rates above an Expert swept with 80% of its Attacks, most of them the punish after a Block, and 8% landed: a side swing takes 29 or 30 Ticks to land and a recoil off a Block lasts 29, so the
+enemy was free to Block it (a Thrust takes 23). Now the AI sweeps, at the same `legSweepRate`, only when `sweepOdds` (`ai/sweep.ts`) says one suits: an enemy at most 0.3 m beyond its reach, on its feet and on the ground, that stands free (Idle, or in a Block it swings round),
+or is committed (a missed Kick, a cast) for as long as the side swing takes to land, counted from what it saw a Reaction Time ago. Never in a recoil off a Block, nor in a plain Recovery (too short), nor in a Chain. The sweep is part of its plan for the Attack (`AttackPlan.sweep`, protocol 79),
+so its other side swings aim at the chest again. Numbers in docs/plans/specials.md. What follows is how it was first built.
 
 The Quarterstaff's Hits knock down only from a Left or Right swing on the legs (`heavyBlow.legSweep`), and the AI aims at the chest, so it all but never knocked anyone down. `legSweepRate` (0..1; Beginner 0.5, Skilled 0.65, Expert 0.8; 0 on Easy, Normal and Hard, so the golden test holds) is rolled as it picks an Attack's Direction (`chooseDirection`): rolled, it picks a Left or a Right the target does not guard. Above 0, every Left or Right it swings from the ground at a standing Fighter looks down at the legs through Wind-up and Release (`aim`, `sweeping`; no memory), but for a Chamber, which must meet the blade. With an ally beside its line it still picks an Overhead or a Thrust. Tests: `aiLegSweep.test.ts`.
 

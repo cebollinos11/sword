@@ -2,8 +2,7 @@
  * Footwork: where it stands and how it circles (`footwork`, `spacingOf`, `idleLife`), where it looks (`aim`), not
  * swinging through an ally (`keepClear`), and a Battle's waiting ring (`waitAtRing`).
  */
-import { bubblePlayer, type FighterState, IDLE_INTENT, inDuel, type Intent, type SimState, TICK_SECONDS, type Vec2, weaponless } from '../../sim';
-import { weaponByName } from '../../tuning';
+import { bubblePlayer, type FighterState, IDLE_INTENT, inDuel, type Intent, type SimState, TICK_SECONDS, type Vec2 } from '../../sim';
 import { atan2Angle } from '../../math';
 import type { Enemy, Pinch, Sighting, Strafe, TeamView } from './types';
 import { AIM_HEIGHT, CROWD, DISENGAGE_MARGIN, HOVER_MARGIN, THRUST_REACH, ZERO } from './constants';
@@ -233,18 +232,11 @@ function spacingOf(ctx: AiContext, myReach: number, theirReach: number, floor = 
   return mode === 'Disengage' ? longer + DISENGAGE_MARGIN : ctx.memory.strafe.spacing === 0 ? poke : poke + ctx.memory.strafe.spacing;
 }
 
-/** Whether it means to sweep legs (`legSweepRate`): its Weapon in hand knocks down only with a side swing on them (`heavyBlow.legSweep`). */
-export const sweepsLegs = (ctx: AiContext, self: FighterState): boolean =>
-  ctx.skill.legSweepRate > 0 && !weaponless(self) && weaponByName(ctx.tuning, self.weapon).heavyBlow.legSweep === true;
-
-/**
- * Whether its own swing under way is a leg sweep: a Left or Right from the ground, up to the end of its Release, at a Fighter on its feet.
- * Not a Chamber, which must meet the blade coming at it.
- */
+/** Whether its own swing under way is a leg sweep (`AttackPlan.sweep`): a Left or Right from the ground, up to the end of its Release, at a Fighter on its feet. */
 function sweeping(ctx: AiContext, self: FighterState, o: Sighting): boolean {
   const a = self.action;
   if (a.kind !== 'Attack' || a.phase === 'Recovery' || (a.direction !== 'Left' && a.direction !== 'Right')) return false;
-  return !self.air && !o.airborne && o.action.kind !== 'Knockdown' && ctx.memory.defencePlan?.kind !== 'Chamber' && sweepsLegs(ctx, self);
+  return !self.air && !o.airborne && o.action.kind !== 'Knockdown' && ctx.memory.attackPlan?.sweep === true;
 }
 
 /**

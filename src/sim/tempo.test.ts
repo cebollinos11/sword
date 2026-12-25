@@ -26,7 +26,7 @@ describe('The unit Tempo', () => {
     // whole number of Ticks over the 21-Tick authored Wind-up, so the held pose and the end of Release fall on a Tick.
     expect(tuning.weapons['Arming Sword']!.tempo).toEqual({ windUp: 19 / 21, release: 1, recovery: 0.9 });
     expect(tuning.weapons.Halberd!.tempo).toEqual({ windUp: 23 / 21, release: 1, recovery: 1.1 });
-    expect(tuning.weapons['Sledge Hammer']!.tempo).toEqual({ windUp: 25 / 21, release: 1, recovery: 1.2 });
+    expect(tuning.weapons['Sledge Hammer']!.tempo).toEqual({ windUp: 23 / 21, release: 1, recovery: 1.2 });
   });
 
   it('leaves every time unchanged, bit for bit', () => {

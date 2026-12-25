@@ -611,9 +611,8 @@ Built 2026-11-26.
   |---|---|---|
   | Arming Sword | 19 → 26 | 1.37 |
   | Dagger | 16 → 22 | 1.38 |
-  | Flail, Halberd | 23 → 31 | 1.35 |
+  | Flail, Halberd, Sledge Hammer | 23 → 31 | 1.35 |
   | Longsword, Quarterstaff | 21 → 28 | 1.33 |
-  | Sledge Hammer | 25 → 34 | 1.36 |
 
   The Release and Recovery are the same Ticks on all 27 Attacks. From the end of the Wind-up on, the blade is where the normal one's is that many Ticks later, bit for bit. Against the same target each Hit has the same Blade Speed and damage. A Kick, a Throw and a Block are unchanged state for state.
 - **Walk:** 0.7× per Tick on the ground, forward, sideways and back (to 12 places).
@@ -622,7 +621,7 @@ Built 2026-11-26.
   - With `seenTimings` reading the Weapon's own Wind-up (the AI blind to the Mod), the same Expert makes no Chamber at all.
   - A Slow Expert Chambers a normal attacker on the same Tick as a normal Expert.
 - **A plain Duel AI Seat with Slow** (`lineupMatch` → `createMatch`): `config.fighterMods` is `[null, Slow]`. Its Fighter walks 0.7× and winds a Longsword Overhead up in 28 Ticks, not 21. A Seat with Dumb + Hopper gets no `fighterMods`.
-- **A Duel Troop with Slow:** "Uruk (Beginner)" given Slow in test data has Mods `damage` 0.6, `walkSpeed` 0.7 and `windUp` 1.35. It walks 0.7× and winds up 34 Ticks, not 25. The Uruk without Slow stores just its `damage` 0.6 record.
+- **A Duel Troop with Slow:** "Uruk (Beginner)" given Slow in test data has Mods `damage` 0.6, `walkSpeed` 0.7 and `windUp` 1.35. It walks 0.7× and winds up 34 Ticks, not 25 (31 and 23 since the Sledge Hammer's Wind-up went from 25 Ticks to 23). The Uruk without Slow stores just its `damage` 0.6 record.
 - **Unchanged:** every hash, the AI goldens (Easy, Normal, Hard), the AI memory sweep and the Delver goldens pass unchanged, with no edits to them. A Fighter without the pace Mods plays by the standard Tuning Data object itself (`fighterTuning(tuning, f) === tuning`), and its Sighting has no `windUp`.
 
 **Not checked by hand yet.**

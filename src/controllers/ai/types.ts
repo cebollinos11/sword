@@ -141,6 +141,8 @@ export interface AttackPlan {
   readonly lowering?: true;
   /** It means this swing to send its wave (`ai/wave.ts`), this high: for a low one it crouches through the Wind-up. */
   readonly wave?: 'high' | 'low';
+  /** A leg sweep (`legSweepRate`): it swings this Left or Right at its target's legs (`aim`). */
+  readonly sweep?: true;
 }
 
 /** Its tactics (`Tactic.mode`); the resync validator reads the list too. */
