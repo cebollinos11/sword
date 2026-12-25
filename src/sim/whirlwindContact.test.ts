@@ -9,7 +9,7 @@ import { createInitialState, hashState, IDLE_INTENT, step, whirlwindTimings, typ
 import { hitDamage, resolveContacts, type BladeContact } from './combat';
 import { startBlockImpact } from './actions';
 
-const base = swordWhirls(loadTuningData());
+const base = swordWhirls(loadTuningData(), 'Longsword', 'Sledge Hammer', 'Halberd');
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const point3 = (x: number, y: number, z: number) => ({ x, y, z });
@@ -54,7 +54,7 @@ function spin(others: Who[], opts: { tuning?: TuningData; crouch?: boolean; weap
     const theirs = others.map((o) => intent(typeof o.intent === 'function' ? o.intent(at) : (o.intent ?? {})));
     s = step(s, [intent({ direction: 'Right', crouch, ...a }), ...theirs], tuning);
   };
-  for (let i = 0; i < t.armTicks + 1 + (crouch ? 20 : 0); i++) go({ whirlwind: true }, -1);
+  for (let i = 0; i < t.armTicks + 1 + (crouch ? 20 : 0); i++) go({ special: true }, -1);
   go({}, -1);
   expect(s.fighters[0]!.action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
   if (opts.setup) s = opts.setup(s);

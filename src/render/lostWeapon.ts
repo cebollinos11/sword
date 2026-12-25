@@ -1,5 +1,5 @@
 /**
- * Where a Lost Weapon (docs/plans/disarm.md, ADR 0037) is drawn: struck from the hand it tumbles end over end along the closed form of its
+ * Where a Lost Weapon (docs/plans/disarm.md, ADR 0038) is drawn: struck from the hand it tumbles end over end along the closed form of its
  * flight (`lostWeaponAt`), then lies flat on the ground, the balance of its length on the spot its owner takes it up from (a Halberd held in the
  * middle does not reach off to one side). The same meshes are drawn there as in the hand (`FighterView.update`), so it keeps its look, its
  * Grade, its enchantments and its blood; both Twin Swords go, side by side, and a sword's shield beside it.

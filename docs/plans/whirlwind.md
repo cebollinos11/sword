@@ -89,7 +89,7 @@ Settled here; a subagent makes no judgement call on these.
 
 **Tuning Data `data/whirlwind.json`** → `TuningData.whirlwind: WhirlwindTuning` (`src/tuning/index.ts`, parsed like `parseKick`; every key required). All keys of the whole move are parsed now, even those used only from Stage 2 or 3, so the file and its type never change shape again:
 `armSeconds 1.0` (positive), `holdWalkFactor 0.4` (fraction), `turns 5` (whole, ≥1), `turnSeconds 0.3` (positive), `driveSpeed 3.0` (non-negative), `steerSpeed 90` (°/s, non-negative), `damageFactor 0.5` (non-negative), `knockdownSlide 1.5` (m), `knockdownSlideTicks 24` (whole), `blockSlide 0.4` (m), `blockSlideTicks 8` (whole), `allySlide 0.5` (m), `allySlideTicks 12` (whole), `recoverySeconds 0.5` (positive; an Attack's Recovery is 0.5 s), `unavailableWeapons ["Flail"]` (Weapon names that cannot Whirlwind yet; each must be a Weapon of the roster).
-- **Since replaced:** `unavailableWeapons` is gone; each Weapon names its Special instead (`special`, docs/plans/rage.md), and a Player's Whirlwind costs Rage.
+- **Since replaced:** `unavailableWeapons` is gone; each Weapon names its Special instead (`special`, docs/plans/rage.md), and a Player's Whirlwind costs Rage. `Intent.whirlwind` is `Intent.special`, and `canWhirlwind` is `specialOf` (docs/plans/specials.md). The Sledge Hammer has the Earthshaker in its place.
 - **Why `unavailableWeapons`:** every Motion falls back to the default (`weaponMotion`), so "a Weapon with no Whirlwind Motion" cannot be expressed by leaving a file out without touching the Flail's Weapon file. Stage 6 empties the list. `canWhirlwind(tuning, weapon): boolean` (exported from `src/tuning`) is the one test: not listed, and `weaponMotion` finds both hold Motions.
 - Ticks: `whirlwindTimings(tuning): { armTicks, turnTicks, spinTicks, recoveryTicks }` in `src/sim/actions/whirlwind.ts`, each `secondsToTicks` (`spinTicks = turns × turnTicks`): 60, 18, 90, 30 by default.
 
@@ -313,6 +313,7 @@ Settled here; a subagent makes no judgement call on these. Only `src/controllers
 
 **Tuning Data** (`data/ai.json`, `AiDifficulty`, both optional, both in `AI_DIFFICULTY_EXTRAS` so a Style may scale them; `Skill` defaults both to 0 in `skillOf`):
 - `whirlwindRate` (fraction): the chance, each Tick the moment is right (below), that it begins a Whirlwind hold. **Skilled 0.03, Expert 0.05.** Absent (0) for Beginner, Easy, Normal and Hard.
+  (Since the Specials, an AI also rests between two, `aiRestSeconds`: docs/plans/specials.md, Stage 5.)
 - `whirlwindRead` (fraction): the chance, rolled once per enemy Whirlwind phase it sees (one hold, one Spin), that it answers it. **Skilled 0.7, Expert 0.9.** Absent (0) for Beginner, Easy, Normal and Hard.
 - Styles: Aggressive `whirlwindRate: 1.6`, Defensive `whirlwindRate: 0.4`. (Off stays off: a Style multiplies.)
 - So the legacy tiers and Beginner draw no new random number (`chance(0)` never draws), and `aiGolden.test.ts` does not move: **the AI golden is not re-recorded** (it pins Easy, Normal and Hard only, which are frozen).

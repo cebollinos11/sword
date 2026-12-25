@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { fighterPose, groundBelow, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
-import { throwableTuning, type ArenaGeometry, type ThrowableLook, type TuningData } from '../tuning';
+import { castOf, fighterPose, groundBelow, TICK_SECONDS, wallCrossing, type DaggerState, type FighterState, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { projectileTuning, type ArenaGeometry, type ThrowableLook, type TuningData } from '../tuning';
+import { KNIFE_COLOUR } from './effectColours';
 import { bladeSteel } from './steel';
 import { Ribbon, ribbonMaterial, type RibbonStyle } from './swingTrail';
 import {
@@ -51,6 +52,9 @@ const TRAIL_STYLES: Readonly<Record<ThrowableLook, RibbonStyle>> = {
   spear: { life: 0.18, tipAlpha: 0.45, innerAlpha: 0.45, colour: new THREE.Color(0xf4f8ff) },
   fuma: { life: 0.16, tipAlpha: 0.22, innerAlpha: 0.22, colour: new THREE.Color(0xf4f8ff) },
 };
+
+/** A knife's of a cast's shots (a Fan of Knives): flung point first, not spinning, a thin bright line off its handle (its light: `castView.ts`). */
+const SHOT_STYLE: RibbonStyle = { life: 0.3, tipAlpha: 0.7, innerAlpha: 0.7, colour: new THREE.Color(KNIFE_COLOUR) };
 
 /** A Blocked dagger flies off (render-only, the Simulation has already dropped it): this fast back, sideways and up (m/s, min and max). */
 const DEFLECT_BACK = [1.5, 3.5] as const;
@@ -134,6 +138,29 @@ export function heldDagger(pose: SkeletonPose): { origin: Vec3; tip: Vec3 } {
 /** Whether Fighter `f` has its Throwable in its hand to show: it is winding up a Throw (from Release on, it is in flight). */
 export const holdsDagger = (f: FighterState): boolean => !f.death && f.action.kind === 'Throw' && f.action.phase === 'Wind-up';
 
+/** How many of a cast's shots Fighter `f` has fanned out in its hand: all of them until its moment, else 0. */
+export function heldShots(f: FighterState, tuning: TuningData): number {
+  if (f.death || f.action.kind !== 'Cast' || f.action.phase === 'Recovery') return 0;
+  return castOf(f.action, tuning).shots?.count ?? 0;
+}
+
+/** How far apart (radians) knives fanned out in a hand stand, and the whole fan at most. */
+const FAN_STEP = 0.32;
+const FAN_MAX = 1.9;
+/** Knife `k` of `n` fanned out in the left hand of `pose`: held by its handle, its point standing up out of the fist, the fan spread across the forearm. */
+export function fannedKnife(pose: SkeletonPose, k: number, n: number): { origin: Vec3; tip: Vec3 } {
+  const { leftHand: h, leftElbow: e } = pose.joints;
+  const arm = new THREE.Vector3(h.x - e.x, h.y - e.y, h.z - e.z).normalize();
+  // Up as far as it can be, square to the forearm.
+  const up = new THREE.Vector3(0, 1, 0).addScaledVector(arm, -arm.y);
+  if (up.lengthSq() < 1e-6) up.set(0, 0, 1);
+  up.normalize();
+  const turn = n < 2 ? 0 : (k / (n - 1) - 0.5) * Math.min(FAN_MAX, FAN_STEP * (n - 1));
+  const tip = up.applyAxisAngle(new THREE.Vector3().crossVectors(arm, up).normalize(), turn);
+  const reach = 0.07;
+  return { origin: { x: h.x + tip.x * reach, y: h.y + tip.y * reach, z: h.z + tip.z * reach }, tip: { x: tip.x, y: tip.y, z: tip.z } };
+}
+
 /** A small dagger mesh pointing along +z, its tip at z = BLADE. Shares geometry and materials. */
 function daggerMesh(shared: { blade: THREE.BufferGeometry; handle: THREE.BufferGeometry; steel: THREE.Material; wood: THREE.Material }): THREE.Group {
   const g = new THREE.Group();
@@ -164,11 +191,11 @@ export function deflectVelocity(incoming: Vec3, random: () => number): Vec3 {
 }
 
 /**
- * The numbers a Block's deflection is drawn from, in [0, 1): seeded by the Block (its Tick, thrower and defender), so the same Block
+ * The numbers a Block's deflection is drawn from, in [0, 1): seeded by the Block (its Tick, thrower and defender, and which of the Tick's it is, the first being 0), so the same Block
  * flies off the same way however often it is drawn (a scrub, a replay). Render-only: a small integer hash, not the Simulation's RNG.
  */
-export function deflectRandom(tick: number, thrower: number, defender: number): () => number {
-  let s = (Math.imul(tick + 1, 0x9e3779b1) ^ Math.imul(thrower + 1, 0x85ebca6b) ^ Math.imul(defender + 1, 0xc2b2ae35)) >>> 0;
+export function deflectRandom(tick: number, thrower: number, defender: number, nth = 0): () => number {
+  let s = (Math.imul(tick + 1, 0x9e3779b1) ^ Math.imul(thrower + 1, 0x85ebca6b) ^ Math.imul(defender + 1, 0xc2b2ae35) ^ Math.imul(nth, 0x27d4eb2f)) >>> 0;
   return () => {
     // mulberry32
     s = (s + 0x6d2b79f5) >>> 0;
@@ -208,6 +235,12 @@ function trailEdge(look: ThrowableLook, mesh: THREE.Object3D, velocity?: Vec3): 
 }
 
 
+/** The edge a shot's thin ribbon is swept by: across its handle's end. */
+const shotEdge = (mesh: THREE.Object3D): { inner: Vec3; tip: Vec3 } => {
+  const at = (x: number) => new THREE.Vector3(x, 0, -HANDLE).applyQuaternion(mesh.quaternion).add(mesh.position);
+  return { inner: at(-0.022), tip: at(0.022) };
+};
+
 /** A Blocked dagger tumbling away under gravity until it lands (then it lies there for `STUCK_SECONDS`). */
 interface Deflected {
   readonly look: ThrowableLook;
@@ -235,8 +268,8 @@ interface Spent {
   age: number;
 }
 
-/** Which dagger it is across Ticks: no two share an owner and a throw start. */
-const key = (d: DaggerState): string => `${d.owner}:${d.thrownAt}`;
+/** Which dagger it is across Ticks: no two share an owner, a throw start and a place in it. */
+const key = (d: DaggerState): string => `${d.owner}:${d.thrownAt}:${d.shot ?? ''}`;
 
 /**
  * Draws the Throwing Daggers: one held by its point in the left hand of each Fighter winding up a Throw, so its opponent can see it
@@ -282,6 +315,8 @@ export class DaggerViews {
   private readonly spears: { embed: SpearEmbed; mesh: THREE.Group }[] = [];
   /** The Throwable in each Fighter's hand, by Fighter index (made on first use and again for another look, hidden when it holds none). */
   private readonly held: ({ look: ThrowableLook; mesh: THREE.Group } | undefined)[] = [];
+  /** The knives fanned out in each Fighter's hand (`heldShots`), as `held`. */
+  private readonly fans: THREE.Group[][] = [];
   private lastTick = -Infinity;
 
   constructor(scene: THREE.Scene) {
@@ -309,10 +344,13 @@ export class DaggerViews {
     if (curr.tick < this.lastTick) this.clear();
     if (curr.tick !== this.lastTick) {
       // Each new Tick's `DaggerStuck` events plant a dagger once, however many frames draw that Tick.
+      let blocked = 0;
       if (curr.tick > this.lastTick) for (const e of curr.events) {
+        // (A wave is no Throwable: `waveView.ts` draws it, and `impacts.ts` what it cuts.)
+        if ((e.type === 'DaggerHit' || e.type === 'DaggerBlocked') && this.isWave(e.kind)) continue;
         if (e.type === 'DaggerStuck') this.plant(this.lookOf(e.kind), e.point, e.direction);
-        else if (e.type === 'DaggerHit') this.hit(this.lookOf(e.kind), e.defender, e.point, this.incoming(prev, curr, e.thrower, e.defender), curr);
-        else if (e.type === 'DaggerBlocked') this.deflect(this.lookOf(e.kind), e.point, this.incoming(prev, curr, e.thrower, e.defender), deflectRandom(curr.tick, e.thrower, e.defender));
+        else if (e.type === 'DaggerHit') this.hit(this.lookOf(e.kind), e.defender, e.point, this.incoming(prev, curr, e.thrower, e.defender, e.point), curr);
+        else if (e.type === 'DaggerBlocked') this.deflect(this.lookOf(e.kind), e.point, this.incoming(prev, curr, e.thrower, e.defender, e.point), deflectRandom(curr.tick, e.thrower, e.defender, blocked++));
       }
       this.lastTick = curr.tick;
     }
@@ -320,6 +358,7 @@ export class DaggerViews {
     const before = new Map(prev.daggers.map((d) => [key(d), d]));
     const seen = new Set<string>();
     for (const d of curr.daggers) {
+      if (d.wave) continue;
       const k = key(d);
       seen.add(k);
       const look = this.lookOf(d.kind);
@@ -338,7 +377,7 @@ export class DaggerViews {
       const v = was ? lerp(was.velocity, d.velocity, a) : d.velocity;
       if (look === 'dagger') {
         mesh.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(d.velocity.x, d.velocity.y, d.velocity.z).normalize());
-        mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
+        if (d.shot === undefined) mesh.quaternion.multiply(spin.setFromAxisAngle(SIDE, spinAngle(d.ticks, a - 1)));
       } else if (look === 'spear') orientAlong(mesh, v);
       else {
         const tilt = flight.tilt;
@@ -348,11 +387,11 @@ export class DaggerViews {
       placeAt(look, mesh, lerp(from, d.position, a));
       let trail = this.trails.get(k);
       if (!trail) {
-        trail = new Ribbon(this.trailMaterial, TRAIL_STYLES[look]);
+        trail = new Ribbon(this.trailMaterial, d.shot === undefined ? TRAIL_STYLES[look] : SHOT_STYLE);
         this.trails.set(k, trail);
         this.root.add(trail.mesh);
       }
-      trail.update(trailEdge(look, mesh, v), this.clock);
+      trail.update(d.shot === undefined ? trailEdge(look, mesh, v) : shotEdge(mesh), this.clock);
     }
     for (const [k, { look, mesh }] of this.flying) {
       if (seen.has(k)) continue;
@@ -392,6 +431,7 @@ export class DaggerViews {
       const pose = poses[i];
       const holding = f !== undefined && pose !== undefined && holdsDagger(f);
       let hand = this.held[i];
+      this.fan(i, pose, f && tuning && pose ? heldShots(f, tuning) : 0);
       if (!holding) {
         if (hand) hand.mesh.visible = false;
         continue;
@@ -474,7 +514,7 @@ export class DaggerViews {
    * where it was nor a `DaggerBlocked` of its thrower's this Tick (those draw themselves).
    */
   private ranOut(was: DaggerState, curr: SimState): boolean {
-    const max = was.kind !== undefined && this.tuning && was.kind in this.tuning.throwables ? throwableTuning(this.tuning, was.kind).maxTicks : undefined;
+    const max = was.kind !== undefined && this.tuning && (was.kind in this.tuning.throwables || was.kind in this.tuning.projectiles) ? projectileTuning(this.tuning, was.kind).maxTicks : undefined;
     if (max === undefined || was.ticks + 1 < max) return false;
     const reach = Math.hypot(was.velocity.x, was.velocity.y, was.velocity.z) * TICK_SECONDS + 0.5;
     return !curr.events.some(
@@ -525,8 +565,10 @@ export class DaggerViews {
   }
 
   /** The velocity `thrower`'s dagger had when `defender` Blocked it: from its last Tick in flight, or else straight from thrower to defender. */
-  private incoming(prev: SimState, curr: SimState, thrower: number, defender: number): Vec3 {
-    const flying = prev.daggers.filter((d) => d.owner === thrower && !curr.daggers.some((c) => key(c) === key(d)));
+  private incoming(prev: SimState, curr: SimState, thrower: number, defender: number, point: Vec3): Vec3 {
+    // Of several gone at once (a cast's), the one that was nearest to where it struck.
+    const off = (d: DaggerState) => Math.hypot(d.position.x - point.x, d.position.y - point.y, d.position.z - point.z);
+    const flying = prev.daggers.filter((d) => d.owner === thrower && !curr.daggers.some((c) => key(c) === key(d))).sort((a, b) => off(b) - off(a));
     const d = flying[flying.length - 1];
     if (d) return d.velocity;
     const from = curr.fighters[thrower]?.position;
@@ -536,11 +578,33 @@ export class DaggerViews {
 
   /** The look of a Throwable of `kind` (absent: a dagger). */
   private lookOf(kind: string | undefined): ThrowableLook {
-    return kind === undefined || !this.tuning ? 'dagger' : throwableTuning(this.tuning, kind).look;
+    const look = kind === undefined || !this.tuning ? 'dagger' : projectileTuning(this.tuning, kind).look;
+    return look === 'crescent' ? 'dagger' : look;
+  }
+
+  private isWave(kind: string | undefined): boolean {
+    return kind !== undefined && this.tuning !== undefined && projectileTuning(this.tuning, kind).arc !== undefined;
   }
 
   private meshOf(look: ThrowableLook): THREE.Group {
     return look === 'spear' ? spearMesh(this.parts) : look === 'fuma' ? fumaMesh(this.parts) : daggerMesh(this.shared);
+  }
+
+  /** Shows `n` knives fanned out in the hand of Fighter `i`. */
+  private fan(i: number, pose: SkeletonPose | undefined, n: number): void {
+    const fan = (this.fans[i] ??= []);
+    fan.forEach((mesh, k) => (mesh.visible = k < n));
+    if (!pose) return;
+    for (let k = 0; k < n; k++) {
+      let mesh = fan[k];
+      if (!mesh) {
+        mesh = fan[k] = this.meshOf('dagger');
+        this.root.add(mesh);
+      }
+      const { origin, tip } = fannedKnife(pose, k, n);
+      mesh.position.set(origin.x, origin.y, origin.z);
+      mesh.quaternion.setFromUnitVectors(FORWARD, new THREE.Vector3(tip.x, tip.y, tip.z));
+    }
   }
 
   /** A Throwable of `look` Hit `defender` at `point`, flying `incoming`: a dagger stays in it while the Slow lasts, a Spear while it is down; a Fuma cuts on through. */

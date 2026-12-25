@@ -18,6 +18,8 @@ export function describeAction(a: Action): string {
       return `Punch ${a.hand} · ${a.phase}`;
     case 'Whirlwind':
       return `Whirlwind · ${a.phase} · ${a.direction}${a.phase === 'Wind-up' && a.armed ? ' · armed' : ''}`;
+    case 'Cast':
+      return `${a.name} · ${a.phase}`;
     case 'Throw':
       return `Throw · ${a.phase}`;
     case 'Knockdown':
@@ -30,6 +32,8 @@ export function describeAction(a: Action): string {
       return `Cartwheel ${a.side} · ${a.phase}`;
     case 'Bind':
       return `Bind · ${a.role} (F${a.with})`;
+    case 'Hold':
+      return a.role === 'Held' ? `Held (F${a.with})` : `${a.name} · ${a.phase}${a.with === undefined ? '' : ` (F${a.with})`}`;
     case 'Idle':
     case 'Fall':
     case 'Sheathe':

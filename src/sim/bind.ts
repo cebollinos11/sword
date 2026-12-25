@@ -25,8 +25,10 @@ import { fighterTuning } from './mods';
 import { followMotion, motionTargets, upperBody, type UpperBody } from './motion';
 import { swingsOffHand, withPose } from './pose';
 import { startSlide } from './slide';
+import { specialOn, withoutSpecial } from './special';
 import type { BindAction, FighterState } from './state';
 import type { Vec3 } from './vec';
+import { absorbs } from './wound';
 
 type Bound = FighterState & { readonly action: BindAction };
 
@@ -189,13 +191,13 @@ export interface Catch {
 
 /**
  * Fighters with the blade of `c` caught: locked in a Bind when its wielder is only stopped by it (`Bind` event). One that another blow already sent
- * reeling this Tick cannot be held: its Weapon is struck away there and then. The same Fighters when there is nothing to strike away, or it is
- * already in a Bind.
+ * reeling this Tick cannot be held: its Weapon is struck away there and then. The same Fighters when there is nothing to strike away, it is
+ * already in a Bind, or it is invulnerable (`absorbs`): its blow is stopped, and no more.
  */
 export function catchBlade(fighters: readonly FighterState[], c: Catch, tick: number, arena: ArenaGeometry, tuning: TuningData, emit: Emit): readonly FighterState[] {
   const { attacker, defender, swung, direction, point } = c;
   const { action } = fighters[attacker]!;
-  if (action.kind === 'Bind' || !canBeDisarmed(fighters[attacker]!)) return fighters;
+  if (action.kind === 'Bind' || !canBeDisarmed(fighters[attacker]!) || absorbs(fighters[attacker]!, tuning)) return fighters;
   if (action.kind !== 'Whirlwind' && !(action.kind === 'Stagger' && (action.cause === 'Blocked' || action.cause === 'Chambered'))) {
     const struck = disarmFighter(fighters, attacker, defender, tick, arena, tuning, emit, blowOf(c, point, tuning));
     return fighters.map((f, i) => (i === attacker ? struck : f));
@@ -240,7 +242,7 @@ function released(f: FighterState, tuning: TuningData): FighterState {
 
 /** Whether this Tick's `events` did damage to Fighter `i` (armour may soak it without a Stagger). */
 const hurt = (events: readonly SimEvent[], i: number): boolean =>
-  events.some((e) => (e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'PunchLanded' || e.type === 'KickLanded') && e.defender === i && e.damage > 0);
+  events.some((e) => (e.type === 'Hit' || e.type === 'DaggerHit' || e.type === 'PunchLanded' || e.type === 'KickLanded' || e.type === 'ShockHit') && e.defender === i && e.damage > 0);
 
 /**
  * The Binds after this Tick's blows (`events`). One whose circle is done, or whose caught Fighter was struck, tears the Weapon away: it flies
@@ -270,16 +272,15 @@ export function resolveBinds(fighters: readonly FighterState[], events: readonly
     const held = isBound(caught) && caught.action.with === i;
     if (held && w.motion.tick < lock + wrench) continue;
     // A Primed Blade that went off half way (its Weapon changed) has nothing left to tear with.
-    if ((!w.action.chamber && !w.primed) || !caught || !canBeDisarmed(caught) || (!held && !hurt(blows, c))) {
+    if ((!w.action.chamber && !specialOn(w, 'primed', tuning)) || !caught || !canBeDisarmed(caught) || (!held && !hurt(blows, c))) {
       out[i] = released(w, tuning);
       continue;
     }
     const blow: DisarmBlow = { ...blowOf(w.action, bindPoint(w, caught, tuning), tuning), wrenched: true };
     const reeling = held ? pushedBack(staggerFighter(caught, c, 'Disarmed', tuning, emit), w, tuning) : caught;
     out[c] = disarmFighter(out.map((f, k) => (k === c ? reeling : f)), c, i, tick, arena, tuning, emit, blow);
-    const { primed, ...rest } = w;
     // Torn loose early, the Wrench goes straight to its follow-through.
-    out[i] = { ...rest, ...(w.action.chamber && primed && { primed }), action: { ...w.action, torn: true }, motion: { ...w.motion, tick: Math.max(w.motion.tick, lock + wrench) } };
+    out[i] = { ...(w.action.chamber ? w : withoutSpecial(w)), action: { ...w.action, torn: true }, motion: { ...w.motion, tick: Math.max(w.motion.tick, lock + wrench) } };
   }
   return out;
 }

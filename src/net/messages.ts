@@ -1,12 +1,12 @@
-import { ATTACK_PHASES, companionSlot, KEY_NAMES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
+import { ATTACK_PHASES, companionSlot, HOLD_PHASES, KEY_NAMES, WHIRLWIND_PHASES, DIRECTIONS, isBattleName, MATCH_FORMATS, MAX_TEAM_SIZE, MODS_KEYS, parseGeneratedName, runPlayers, type Intent, type MatchConfig, type MatchFormat, type MatchOptions, type KnockdownPhase, type MatchState, type SoldierRole, type StaggerCause, type Vec3 } from '../sim';
 import { AI_MODES, DEFENCE_KINDS, JUMP_STAGES, MAX_PLAYERS, type Lineup } from '../controllers';
 import { runFloorArena } from '../sim/delver/world';
 import { isSize, MAX_FLOOR_TROOPS, MAX_OBJECTIVES, MAX_SQUAD_PLACES, MAX_TROOPS, enchantCap, MAX_WIRE_GRADE, RELIC_CHANCES, SPARSE_MODS } from '../tuning';
 import * as v from '../validate';
 import { isFiniteNumber, isInt, isObject, type Obj } from '../validate';
 
-/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). */
-export const PROTOCOL_VERSION = 72;
+/** Bumped whenever the wire format changes; peers with different protocols refuse each other. 54: the Intent's `combine` (two identical items made one a Rarity higher). 56: the Keys (docs/plans/keys.md: Key pickups, a Fighter's `keyBag`, the Run's `unlocked`). 57: an Item's `grade` (a whole number) in place of its `rarity` (docs/plans/item-grades.md). 58: Grades without a cap (1 to 999 on the wire), a combine of any two Grades of one name at the higher + 1, and the fail curves (docs/plans/item-grades.md, Stage 2). 59: a Relic raised in its Weapon socket, and a two-Weapon combine's Relics overflowing to the bag and floor in place of its refusal (the `ItemCombined` event's `socket`, `bagged` and `dropped`; docs/plans/item-grades.md, Stage 3). 60: drops roll a base Grade by tier plus a bonus, past Grade 3 (docs/plans/item-grades.md, Stage 4), so peers on older builds would roll different drops. 61: `kickPush` grows logarithmically past 3 times in place of stopping at 4 (Grades 4 and up of Steel Boots push differently; docs/plans/item-grades.md, Tuning results). 62: a push stops at the first Wall on its way (ADR 0035), so a move that went through a Wall plays differently. 63: a combine is won or lost by the Player's hammer strikes (the Intent's `combine.missed`), no longer rolled (docs/plans/item-grades.md, "Hammer strikes"). 64: the Grades branch joined with main's own 57 to 59: the Cartwheel (the Intent's `cartwheel`, the Action, the AI's `throwPlan.wheel`), the AI's Cartwheel Attack (`wheelPlan`) and `activities` in the Intents message. 66: a Player in a Run may have no Weapon, and combine any it has equipped, so an inventory's `weapons` may be empty. 67: an unarmed Troop (a Fighter's `noWeapon`, a Duel Troop's `unarmed`). 68: a Floor's Doors (docs/plans/doors.md: the Run's `doors`), and a Floor's fields no longer lead through a slanted Wall (`trace`). 69: Rage (docs/plans/rage.md: a Fighter's `rage`, the config's `metered`). 70: Disarming (a Fighter's `lost`, an Attack's `chamberedEarly`; docs/plans/disarm.md) and the Primed Blade (`primed`, `specialHeld`). 71: the Bind (the Action, the Stagger cause `Disarmed`; docs/plans/disarm.md). 72: an early Chamber Disarms by a Bind too (the Action's `chamber` and `torn`). 73: Specials by name (docs/plans/specials.md): the Intent's `special` in place of `whirlwind`, a Fighter's `special` in place of `primed`. 74: timed effects (docs/plans/specials.md, Stage 2): the last Tick and the Weapon of a Fighter's `special`, an Attack's `pace` and that of the Stagger it causes. 75: casts (docs/plans/specials.md, Stage 3): the Cast Action, a Slow's own `factor`, which `shot` of a cast one in flight is. 76: holds (docs/plans/specials.md, Stage 4): the Hold Action of both sides, a Fighter's `thrown`. 77: a thrown body's `bowled`, and the AI's Specials (docs/plans/specials.md, Stage 5): the `special` it sees on a Fighter, its `special` and `specialReads`. 78: a wave in flight (docs/plans/specials.md, Stage 6: a thrown thing's `wave`, an AI's Attack plan's), and a Special of that kind switched on. */
+export const PROTOCOL_VERSION = 78;
 
 /** The most Fighters a Duel or a Run fields: two full teams. */
 const MAX_FIGHTERS = 2 * MAX_TEAM_SIZE;
@@ -365,7 +365,7 @@ function inventoryCombine(x: unknown, path: string): void {
 }
 
 /** An Intent's optional flags. */
-const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'cartwheel', 'crouch', 'kick', 'whirlwind', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
+const INTENT_FLAGS = ['jump', 'jumpHeld', 'backflip', 'cartwheel', 'crouch', 'kick', 'special', 'throw', 'throwHeld', 'sheathe', 'roll'] as const;
 
 /** A Player's line of sight (Intent `sight`, a Throw's `sight`): an eye and a direction. */
 function sight(x: unknown, path: string): void {
@@ -462,6 +462,7 @@ function action(x: unknown, path: string): void {
         v.length(early, p, 1, by.length);
       });
       v.optional(o.charge, at('charge'), tick);
+      v.optional(o.pace, at('pace'), v.positive);
       trueIfThere(o.offHand, at('offHand'));
       return;
     case 'Block':
@@ -491,6 +492,29 @@ function action(x: unknown, path: string): void {
       }
       return;
     }
+    case 'Cast':
+      v.onlyKeys(o, path, ['kind', 'phase', 'name', 'sight']);
+      v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
+      v.nonEmptyString(o.name, at('name'));
+      v.optional(o.sight, at('sight'), sight);
+      return;
+    case 'Hold': {
+      v.oneOf(['Holder', 'Held'], o.role, at('role'));
+      v.nonEmptyString(o.name, at('name'));
+      if (o.role === 'Held') {
+        v.onlyKeys(o, path, ['kind', 'role', 'name', 'with']);
+        fighterIndex(o.with, at('with'));
+        return;
+      }
+      v.onlyKeys(o, path, ['kind', 'role', 'name', 'phase', 'with', 'carried']);
+      v.oneOf(HOLD_PHASES, o.phase, at('phase'));
+      // It has someone from the Lift until the throw lets go (`holds` checks who).
+      if (o.phase === 'Lift' || o.phase === 'Carry' || o.phase === 'Throw') fighterIndex(o.with, at('with'));
+      else v.absent(o.with, at('with'));
+      if (o.phase === 'Carry') tick(o.carried, at('carried'));
+      else v.absent(o.carried, at('carried'));
+      return;
+    }
     case 'Throw':
       v.oneOf(ATTACK_PHASES, o.phase, at('phase'));
       tick(o.startTick, at('startTick'));
@@ -509,6 +533,10 @@ function action(x: unknown, path: string): void {
       if (o.from !== undefined) {
         v.check(o.cause === 'Hit', at('from'), 'absent unless the cause is a Hit', o.from);
         direction(o.from, at('from'));
+      }
+      if (o.pace !== undefined) {
+        v.check(o.cause === 'Hit', at('pace'), 'absent unless the cause is a Hit', o.pace);
+        v.positive(o.pace, at('pace'));
       }
       return;
     case 'Backflip':
@@ -611,9 +639,24 @@ function rage(x: unknown, path: string): void {
   v.optional(o.held, v.at(path, 'held'), (h, p) => v.literal(true, h, p));
 }
 
-/** A Slow: the Ticks it has left. */
+/** A Special switched on: its name, and for an effect the last Tick it runs and the Weapon it came from (none for the bare hands'). */
+function specialState(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['name', 'until', 'weapon']);
+  v.nonEmptyString(o.name, v.at(path, 'name'));
+  v.optional(o.until, v.at(path, 'until'), tick);
+  v.optional(o.weapon, v.at(path, 'weapon'), (w, p) => {
+    v.nonEmptyString(w, p);
+    v.check(o.until !== undefined, p, 'absent without an end Tick', w);
+  });
+}
+
+/** A Slow: the Ticks it has left, and the share of its speed it leaves when that is not the Throwing Daggers'. */
 function slow(x: unknown, path: string): void {
-  tick(v.object(x, path).ticks, v.at(path, 'ticks'));
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['ticks', 'factor']);
+  tick(o.ticks, v.at(path, 'ticks'));
+  v.optional(o.factor, v.at(path, 'factor'), (f, p) => v.check(isFiniteNumber(f) && f > 0 && f <= 1, p, 'above 0 and at most 1', f));
 }
 
 function punchSlow(x: unknown, path: string): void {
@@ -632,6 +675,30 @@ function lostWeapon(x: unknown, path: string): void {
   trueIfThere(o.wrenched, v.at(path, 'wrenched'));
 }
 
+/** What a thrown Fighter's Landing owes: who threw it, for how much, and from what height. */
+function thrown(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.onlyKeys(o, path, ['by', 'damage', 'from']);
+  fighterIndex(o.by, v.at(path, 'by'));
+  v.check(isFiniteNumber(o.damage) && o.damage >= 0, v.at(path, 'damage'), 'a number, 0 or more', o.damage);
+  v.number(o.from, v.at(path, 'from'));
+}
+
+/** Both ends of every hold agree: whoever holds is named by the one it holds, in the same Special, and the other way round. A half of one has nobody to move or let go of the other. */
+function holds(fighters: readonly Obj[], path: string): void {
+  fighters.forEach((f, i) => {
+    const a = f.action as Obj;
+    if (a.kind !== 'Hold' || a.with === undefined) return;
+    const other = fighters[a.with as number]?.action as Obj | undefined;
+    const fits = other?.kind === 'Hold' && other.with === i && other.name === a.name && other.role === (a.role === 'Held' ? 'Holder' : 'Held');
+    v.check(fits, v.at(v.at(v.at(path, i), 'action'), 'with'), `the other side of this hold (Fighter ${i}'s)`, a.with);
+  });
+  fighters.forEach((f, i) => {
+    const t = f.thrown as Obj | undefined;
+    if (t) v.check(t.by !== i && fighters[t.by as number] !== undefined, v.at(v.at(v.at(path, i), 'thrown'), 'by'), 'another Fighter', t.by);
+  });
+}
+
 function fighter(x: unknown, path: string): void {
   const o = v.object(x, path);
   const at = (key: string) => v.at(path, key);
@@ -643,6 +710,9 @@ function fighter(x: unknown, path: string): void {
   v.optional(o.punchSlow, at('punchSlow'), punchSlow);
   v.optional(o.shieldLoweredAt, at('shieldLoweredAt'), tick);
   v.optional(o.knockedBy, at('knockedBy'), tick);
+  trueIfThere(o.bowled, at('bowled'));
+  if (o.bowled) v.check(o.knockedBy !== undefined, at('bowled'), 'only beside knockedBy', o.bowled);
+  v.optional(o.thrown, at('thrown'), thrown);
   v.optional(o.poise, at('poise'), poiseSpent);
   v.optional(o.rage, at('rage'), rage);
   v.number(o.facing, at('facing'));
@@ -699,7 +769,7 @@ function fighter(x: unknown, path: string): void {
   });
   trueIfThere(o.benched, at('benched'));
   trueIfThere(o.noWeapon, at('noWeapon'));
-  trueIfThere(o.primed, at('primed'));
+  v.optional(o.special, at('special'), specialState);
   trueIfThere(o.specialHeld, at('specialHeld'));
   if (o.lost !== undefined) {
     // A Disarmed Fighter has a Weapon to lose, and is Sheathed until it has it back.
@@ -821,9 +891,23 @@ function dagger(x: unknown, path: string): void {
   vec3(o.velocity, v.at(path, 'velocity'));
   tick(o.ticks, v.at(path, 'ticks'));
   v.optional(o.kind, v.at(path, 'kind'), v.string);
+  v.optional(o.shot, v.at(path, 'shot'), v.count);
   v.optional(o.struck, v.at(path, 'struck'), (s, p) => v.arrayOf(s, p, (j, q) => v.count(j, q)));
   v.optional(o.cut, v.at(path, 'cut'), (s, p) => v.arrayOf(s, p, (j, q) => v.count(j, q)));
   v.optional(o.bounced, v.at(path, 'bounced'), v.count);
+  v.optional(o.wave, v.at(path, 'wave'), wave);
+}
+
+/** What a wave in flight is besides: how high over the ground, of which swing, and which of its lines still fly once a side is gone. */
+function wave(x: unknown, path: string): void {
+  const o = v.object(x, path);
+  v.number(o.height, v.at(path, 'height'));
+  v.oneOf(['Left', 'Right'], o.swing, v.at(path, 'swing'));
+  v.optional(o.span, v.at(path, 'span'), (s, p) => {
+    const [first, last] = v.arrayOf(s, p, (j, q) => v.count(j, q)) as number[];
+    v.length(s as unknown[], p, 2, 2);
+    v.check(first! <= last!, p, 'its first line no later than its last', s);
+  });
 }
 
 function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {
@@ -832,6 +916,7 @@ function simState(x: unknown, path: string): Obj & { fighters: Obj[] } {
   v.string(o.arena, v.at(path, 'arena'));
   v.int(v.object(o.rng, v.at(path, 'rng')).seed, v.at(v.at(path, 'rng'), 'seed'));
   perSlot(o.fighters, v.at(path, 'fighters'), fighter);
+  holds(o.fighters as Obj[], v.at(path, 'fighters'));
   v.arrayOf(o.daggers, v.at(path, 'daggers'), dagger);
   duelState(o.duel, v.at(path, 'duel'));
   v.arrayOf(o.events, v.at(path, 'events'), event);
@@ -1427,6 +1512,11 @@ function sighting(x: unknown, path: string): void {
   v.optional(o.size, at('size'), size);
   v.optional(o.windUp, at('windUp'), paceFactor);
   v.optional(o.throwable, at('throwable'), v.string);
+  v.optional(o.special, at('special'), (s, p) => {
+    const special = v.object(s, p);
+    filled(special.name, v.at(p, 'name'));
+    trueIfThere(special.fading, v.at(p, 'fading'));
+  });
 }
 
 /** An AI Controller's memory (its `save()`): what it saw of every Fighter on its last Ticks, and its plans. */
@@ -1469,6 +1559,21 @@ export function aiMemory(x: unknown, path: string): void {
     });
     v.distinct(reads, p, (e) => e.fighter);
   });
+  v.optional(o.specialReads, at('specialReads'), (r, p) => {
+    const reads = v.arrayOf(r, p, (e, q) => {
+      const read = v.object(e, q);
+      tick(read.fighter, v.at(q, 'fighter'));
+      filled(read.name, v.at(q, 'name'));
+      v.bool(read.read, v.at(q, 'read'));
+      return read;
+    });
+    v.distinct(reads, p, (e) => e.fighter);
+  });
+  v.optional(o.special, at('special'), (s, p) => {
+    const plan = v.object(s, p);
+    v.int(plan.rest, v.at(p, 'rest'));
+    v.optional(plan.press, v.at(p, 'press'), (t, q) => v.int(t, q));
+  });
   v.optional(o.kickRead, at('kickRead'), (k, p) => {
     const read = v.object(k, p);
     tick(read.kicker, v.at(p, 'kicker'));
@@ -1506,6 +1611,7 @@ export function aiMemory(x: unknown, path: string): void {
     v.bool(a.team, at('team'));
     v.optional(a.double, at('double'), v.bool);
     v.optional(a.lowering, at('lowering'), v.bool);
+    v.optional(a.wave, at('wave'), (x, p) => v.oneOf(['high', 'low'], x, p));
     if (a.spin === undefined) v.absent(a.spinUntil, at('spinUntil'));
     else {
       v.int(a.spin, at('spin'), 1);

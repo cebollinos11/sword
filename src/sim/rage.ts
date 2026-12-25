@@ -1,32 +1,59 @@
 /**
- * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on its Weapon's Special (the Whirlwind, the Primed Blade). A Fighter with
+ * Rage (docs/plans/rage.md): what a Player's Fighter earns by fighting and spends on the Special it has (`specialOf`: the Whirlwind, the Primed Blade). A Fighter with
  * `FighterState.rage` is metered: its Special starts only with the Special's cost in hand, and the cost is spent on the Tick the Spin begins,
- * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms. One without `rage` (every AI's) uses its Special freely.
+ * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms, a wave's (`wave.ts`) by the swing that sends it, an effect's (`effect.ts`) as it starts.
+ * A cast (`actions/cast.ts`) and a hold (`hold.ts`) take a part as they start and the rest as they come off (`startCostOf`), kept if they do not. One without `rage` (every AI's) uses its Special freely.
  *
- * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing. With no gain for
- * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With a
- * Weapon that has no Special it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
+ * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing, nor do a cast's or a wave's. With no gain for
+ * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With no
+ * Special, or an effect running (which so never pays for its own next use), it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
  */
-import type { TuningData } from '../tuning';
-import { weaponByName } from '../tuning';
+import type { SpecialTuning, TuningData } from '../tuning';
 import { secondsToTicks, TICK_RATE } from './constants';
 import { inDuel } from './duel';
-import { killerOf, type Emit, type SimEvent } from './events';
+import { lastBlow, type Emit, type SimEvent } from './events';
 import type { Intent } from './intent';
+import { effectOn, specialOf } from './special';
 import type { FighterState, RageState } from './state';
 
 /** An empty meter. */
 export const NO_RAGE: RageState = { points: 0, idle: 0 };
 
-/** What `f`'s Weapon's Special costs, or null when the Weapon has none. */
-export function specialCost(f: Pick<FighterState, 'weapon'>, tuning: Pick<TuningData, 'weapons' | 'rage'>): number | null {
-  const { special } = weaponByName(tuning, f.weapon);
-  return special ? tuning.rage.costs[special] : null;
+/** Whether `f` may start its Special (`specialOf`): it is not metered, or holds the Special's cost. (Whether it has one is the Special's own rule.) */
+export function hasRageFor(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage'>, tuning: Pick<TuningData, 'weapons' | 'specials'>): boolean {
+  return f.rage === undefined || f.rage.points >= (specialOf(f, tuning)?.cost ?? 0);
 }
 
-/** Whether `f` may start its Weapon's Special: it is not metered, or holds the Special's cost. (Whether the Weapon has one is the Special's own rule.) */
-export function hasRageFor(f: Pick<FighterState, 'weapon' | 'rage'>, tuning: Pick<TuningData, 'weapons' | 'rage'>): boolean {
-  return f.rage === undefined || f.rage.points >= (specialCost(f, tuning) ?? 0);
+/** What of its `cost` a Special takes as its Action starts, its `startCost`: without one, a cast all of it, any other nothing. The rest it takes as it comes off (`paid`). */
+export const startCostOf = (special: SpecialTuning): number => (special.kind === 'cast' ? (special.startCost ?? special.cost) : special.kind === 'hold' ? (special.startCost ?? 0) : 0);
+
+/** The cast or hold `f` has begun that has not come off yet (its moment, its catch), or missed: what it was started as, whatever `f` has now. Null when none. */
+function pending(f: Pick<FighterState, 'action'>, tuning: Pick<TuningData, 'specials'>): SpecialTuning | null {
+  const a = f.action;
+  const under = (a.kind === 'Cast' && a.phase !== 'Recovery') || (a.kind === 'Hold' && a.role === 'Holder' && a.with === undefined && (a.phase === 'Wind-up' || a.phase === 'Release'));
+  return under ? (tuning.specials.specials[a.name] ?? null) : null;
+}
+
+/** The Rage in `f`'s meter that is spoken for: the rest of the cost of a Special under way, taken if it comes off. */
+export function owedRage(f: Pick<FighterState, 'action'>, tuning: Pick<TuningData, 'specials'>): number {
+  const special = pending(f, tuning);
+  return special ? special.cost - startCostOf(special) : 0;
+}
+
+/** The Rage Fighter `i`, `before` as the Tick began, pays for its Special by this Tick's `events`. */
+function paid(before: FighterState, i: number, events: readonly SimEvent[], tuning: TuningData): number {
+  // The Special it had: it may have lost its Weapon by the same Tick.
+  const had = specialOf(before, tuning);
+  const begun = pending(before, tuning);
+  const shook = events.some((e) => e.type === 'Shockwave' && e.fighter === i);
+  let sum = 0;
+  for (const e of events) {
+    if (had && ((e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed) || (e.type === 'WaveSent' && e.fighter === i))) sum += had.cost;
+    else if (had && (e.type === 'CastPhase' || e.type === 'HoldPhase') && e.fighter === i && e.phase === 'Wind-up') sum += startCostOf(had);
+    // A cast comes off at its moment, felling someone or not (a shock that never ran, off a ledge, did not); a hold as it catches someone.
+    else if (begun && ((e.type === 'CastPhase' && e.fighter === i && e.phase === 'Recovery' && (begun.kind !== 'cast' || !begun.shock || shook)) || (e.type === 'Grab' && e.fighter === i))) sum += begun.cost - startCostOf(begun);
+  }
+  return sum;
 }
 
 /** `f` without a meter (an AI has taken it over): its Special is free from now on. */
@@ -49,15 +76,17 @@ export function withRage(fighters: readonly FighterState[], players: readonly nu
   });
 }
 
-const spinning = (f: FighterState): boolean => f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up';
+/** Whether `f` is doing its Special: a Whirlwind past its Wind-up, a cast past its moment, or a hold with someone in it. */
+const usingSpecial = (f: FighterState): boolean => (f.action.kind === 'Whirlwind' && f.action.phase !== 'Wind-up') || (f.action.kind === 'Cast' && f.action.phase === 'Recovery') || (f.action.kind === 'Hold' && f.action.role === 'Holder' && f.action.with !== undefined);
 
 /** The Rage Fighter `i` earns by this Tick's `events`. `before` and `after` are the Fighters around the Tick. */
 function earned(i: number, before: readonly FighterState[], after: readonly FighterState[], events: readonly SimEvent[], tuning: TuningData): number {
   const { gains } = tuning.rage;
   const team = after[i]!.team;
   const enemy = (k: number) => after[k] !== undefined && after[k]!.team !== team;
-  // What it deals while its Whirlwind runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not).
-  const special = spinning(before[i]!) || spinning(after[i]!);
+  // What it deals while its Special runs is the Special's own: it gives nothing (the Hits say so themselves, a kill does not). So is what its cast or its swing sent flying, or whom its hold threw, whenever it lands.
+  const special = usingSpecial(before[i]!) || usingSpecial(after[i]!);
+  const cast = (e: SimEvent) => e.type === 'ShockHit' || e.type === 'Slam' || (e.type === 'ChainKnockdown' && e.thrown === true) || (e.type === 'DaggerHit' && e.kind !== undefined && e.kind in tuning.projectiles);
   let sum = 0;
   const blow = (attacker: number, defender: number, damage: number, gain: number) => {
     if (damage <= 0) return;
@@ -74,7 +103,11 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
         blow(e.attacker, e.defender, e.damage, gains.light);
         break;
       case 'DaggerHit':
-        blow(e.thrower, e.defender, e.damage, gains.light);
+        blow(e.thrower, e.defender, e.damage, cast(e) ? 0 : gains.light);
+        break;
+      case 'ShockHit':
+      case 'Slam':
+        blow(e.attacker, e.defender, e.damage, 0);
         break;
       case 'ChainKnockdown':
         blow(e.source, e.fighter, e.damage, 0);
@@ -88,42 +121,46 @@ function earned(i: number, before: readonly FighterState[], after: readonly Figh
       case 'Chamber':
         if (e.chamberer === i && enemy(e.attacker)) sum += gains.chamber;
         break;
-      case 'Death':
-        if (!special && enemy(e.fighter) && killerOf(events, e.fighter) === i) sum += gains.kill;
+      case 'Death': {
+        const last = lastBlow(events, e.fighter);
+        if (!special && enemy(e.fighter) && last?.by === i && !cast(last.blow)) sum += gains.kill;
         break;
+      }
     }
   }
   return sum;
 }
 
 /**
- * Every metered Fighter's Rage after a fighting Tick: spent if its Spin began or its Primed Blade Disarmed, filled by the Tick's `events`, else drained. Emits `RageDenied` on
- * the Tick its Player presses for a Special it cannot pay for, and `RageReady` when a gain earns one. A fallen Fighter's stands still.
+ * Every metered Fighter's Rage after a fighting Tick: spent on its Special (`paid`), filled by the Tick's `events`, else drained (never while
+ * a Special under way is still owed its rest: it is there when it comes off). Emits `RageDenied` on
+ * the Tick its Player presses for a Special it cannot pay for, and `RageReady` when it can pay for one more, past what is owed. A fallen Fighter's stands still, but for what it did as it fell.
  */
 export function stepRage(before: readonly FighterState[], after: readonly FighterState[], intents: readonly Intent[], events: readonly SimEvent[], tuning: TuningData, emit: Emit): FighterState[] {
   const { max, drainAfterSeconds, drainSeconds } = tuning.rage;
   // What the Deaths and blows of this Tick were, before any `RageDenied` joins them.
   const seen = events.slice();
   return after.map((f, i) => {
-    const { rage } = f;
-    if (!rage || !inDuel(f)) return f;
-    const cost = specialCost(f, tuning);
-    const held = intents[i]?.whirlwind === true;
-    if (held && !rage.held && cost !== null && rage.points < cost) emit({ type: 'RageDenied', fighter: i });
+    if (!f.rage) return f;
+    const spent = paid(before[i]!, i, seen, tuning);
+    const rage = spent > 0 ? { ...f.rage, points: Math.max(0, f.rage.points - spent) } : f.rage;
+    if (!inDuel(f)) return spent > 0 ? { ...f, rage } : f;
+    const cost = specialOf(f, tuning)?.cost ?? null;
+    const held = intents[i]?.special === true;
+    if (effectOn(f, tuning)) return { ...f, rage: { points: rage.points, idle: rage.idle, ...(held ? { held: true as const } : {}) } };
+    if (held && !rage.held && cost !== null && f.rage.points < cost) emit({ type: 'RageDenied', fighter: i });
     let { points, idle } = rage;
     if (cost !== null) {
-      if (seen.some((e) => (e.type === 'WhirlwindPhase' && e.fighter === i && e.phase === 'Spin') || (e.type === 'Disarmed' && e.by === i && e.primed))) points = Math.max(0, points - cost);
+      const owed = owedRage(f, tuning);
+      // How many times over it could pay before this Tick's gains: one broken off gives back what it owed, and may so earn a charge too.
+      const could = Math.floor(Math.max(0, points - (spent > 0 ? owed : owedRage(before[i]!, tuning))) / cost);
       const gain = earned(i, before, after, seen, tuning);
-      if (gain > 0) {
-        const charges = Math.floor(points / cost);
-        points = Math.min(max, points + gain);
-        if (Math.floor(points / cost) > charges) emit({ type: 'RageReady', fighter: i, charges: Math.floor(points / cost) });
-        idle = 0;
-      } else {
-        // Counted no further than it matters, so a meter at rest stops changing.
-        idle = Math.min(idle + 1, secondsToTicks(drainAfterSeconds));
-        if (idle >= secondsToTicks(drainAfterSeconds) && points < cost) points = Math.max(0, points - max / (drainSeconds * TICK_RATE));
-      }
+      points = Math.min(max, points + gain);
+      // Counted no further than it matters, so a meter at rest stops changing.
+      idle = gain > 0 || owed > 0 ? 0 : Math.min(idle + 1, secondsToTicks(drainAfterSeconds));
+      const charges = Math.floor(Math.max(0, points - owed) / cost);
+      if (charges > could) emit({ type: 'RageReady', fighter: i, charges });
+      if (idle >= secondsToTicks(drainAfterSeconds) && points < cost) points = Math.max(0, points - max / (drainSeconds * TICK_RATE));
     }
     return { ...f, rage: { points, idle, ...(held ? { held: true as const } : {}) } };
   });

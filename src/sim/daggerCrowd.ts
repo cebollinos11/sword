@@ -8,9 +8,9 @@
  */
 import { sizedTuning, type HitZone, type TuningData } from '../tuning';
 import { soldierHeight, type Battlefield } from './battlefield';
-import { rewardKill } from './combat';
+import { flightDamage, rewardKill } from './combat';
 import { soldierSize, troopOf, type CrowdState } from './crowd';
-import { kindOf, type DaggerSweep } from './dagger';
+import { kindOf, sweptLines, type DaggerSweep } from './dagger';
 import { troopMods } from './delver/troops';
 import type { Emit } from './events';
 import { modsOf } from './mods';
@@ -114,12 +114,12 @@ export function findSoldierContacts(sweeps: readonly DaggerSweep[], crowd: Crowd
     const d = sweep.dagger;
     const kind = kindOf(d, tuning);
     const pad = kind.radius;
-    const reach = widest + pad;
-    const { from: a, to: b } = sweep;
-    const x0 = Math.min(a.x, b.x) - reach;
-    const x1 = Math.max(a.x, b.x) + reach;
-    const z0 = Math.min(a.z, b.z) - reach;
-    const z1 = Math.max(a.z, b.z) + reach;
+    const reach = widest + pad + (kind.arc ? Math.hypot(kind.arc.width / 2, kind.arc.bow) : 0);
+    const lines = sweptLines(sweep);
+    const x0 = Math.min(sweep.from.x, sweep.to.x) - reach;
+    const x1 = Math.max(sweep.from.x, sweep.to.x) + reach;
+    const z0 = Math.min(sweep.from.z, sweep.to.z) - reach;
+    const z1 = Math.max(sweep.from.z, sweep.to.z) + reach;
     const found: SoldierContact[] = [];
     for (let i = 0; i < crowd.x.length; i++) {
       const x = crowd.x[i]!;
@@ -127,8 +127,17 @@ export function findSoldierContacts(sweeps: readonly DaggerSweep[], crowd: Crowd
       if (x < x0 || x > x1 || z < z0 || z > z1 || !strikable(crowd, i)) continue;
       if ((crowd.team[i] === d.team && !kind.friendlyFire) || d.cut?.includes(i)) continue;
       const c = soldierCylinder(crowd, i, field, tuning);
-      const s = enterCylinder(a, b, c, pad);
+      // The first of a wave's lines to reach it (of several at once, the one nearest its thrower's left).
+      let s = -1;
+      let line = lines[0]!;
+      for (const l of lines) {
+        const enters = enterCylinder(l.from, l.to, c, pad);
+        if (enters < 0 || (s >= 0 && enters >= s)) continue;
+        s = enters;
+        line = l;
+      }
       if (s < 0) continue;
+      const { from: a, to: b } = line;
       const point = { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: a.z + (b.z - a.z) * s };
       found.push({ sweep: k, soldier: i, s, zone: cylinderZone(c, point.y), point, ground: c.y });
     }
@@ -184,7 +193,7 @@ export function resolveSoldierHits(
     if (kind.pierces) cut.set(c.sweep, [...(cut.get(c.sweep) ?? []), i]);
     else spent.add(c.sweep);
     const taken = troopMods(tuning, troopOf(tuning.battle, crowd, i)).damageTaken;
-    const damage = kind.damage * tuning.hitZones[c.zone].multiplier * modsOf(thrower).daggerDamage * taken;
+    const damage = flightDamage(kind, c.zone, modsOf(thrower), tuning) * taken;
     const before = hp[i]!;
     hp[i] = Math.max(0, before - damage);
     const killed = before > 0 && hp[i] === 0;

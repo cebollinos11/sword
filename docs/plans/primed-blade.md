@@ -10,9 +10,9 @@ Every Weapon's Special was the Whirlwind. The Arming Sword gets its own, an easi
 | Not spent by | A Block in the wrong Direction (it is a Hit), a Chamber, a Kick, a Punch, a Throwable, a teammate's blade. |
 | Goes off | Spent, or with the Weapon (Disarmed, unequipped, changed for one without it). Sheathed it stays on, but cannot Block. A new Duel, Floor or revive starts it off. |
 | Seen | The steel glows blue for everyone, so an opponent can hold back, Feint, Kick or throw. A shimmer sounds as it comes on. The Rage bar reads "Primed Blade: on" or ": off". |
-| AI | Skilled and Expert switch it on at `primeRate` a Tick (0.001 and 0.002) while Idle near their target. It is free for them as any Special, so the rate is what spaces their Disarms. They do not yet play round an enemy's glow. |
+| AI | Skilled and Expert switch it on at `primeRate` a Tick (0.008 and 0.02) while Idle near their target. It is free for them as any Special, so its rest (`aiRestSeconds`, 4 s) is what spaces their Disarms. Round an enemy's glow they Feint far more (docs/plans/specials.md, Stage 5). |
 
-State: `FighterState.primed`, `FighterState.specialHeld` (one press, one switch). Events: `Primed { fighter, on }`; `Bind { fighter, caught, point }`; `Disarmed` has `primed` when it did it, which
+State: `FighterState.special` (`{ name }`, of a Special of kind `primed`; any Weapon may name one), `FighterState.specialHeld` (one press, one switch). Events: `Primed { fighter, on }`; `Bind { fighter, caught, point }`; `Disarmed` has `primed` when it did it, which
 is what `stepRage` charges for.
 
 The Arming Sword no longer has the Whirlwind, for Players and AIs alike.

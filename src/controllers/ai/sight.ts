@@ -3,12 +3,15 @@
  * Duel: `observation`), the one it acts on this Tick (`sight`, with a late notice: `reactionJitter`), and the timings of
  * Attacks as seen.
  */
-import { type AttackTimings, attackTimings, bindTicks, type Direction, type FighterState, inDuel, kickTimings, secondsToTicks, type SimState, staggerMotionName, TICK_SECONDS, weaponless, windUpOf, windUpTuning } from '../../sim';
+import { type AttackTimings, attackTimings, bindTicks, type Direction, type FighterState, inDuel, kickTimings, type SimState, staggerTicks, secondsToTicks, TICK_SECONDS, weaponless, effectOn, paceOf, swingTuning, windUpOf } from '../../sim';
 import { atan2Angle } from '../../math';
-import { weaponMotion } from '../../tuning';
 import type { Observation, Sighting, Strafe, Tactic } from './types';
 import { DEFEND_LEVEL, THREAT_REACH, ZERO } from './constants';
+import { committedFor } from './specialSeen';
 import { type AiContext, chance, isThreat, random, swingReach } from './context';
+
+/** An effect's glow flickers for this many Ticks before it ends: its last second. */
+const FLICKER = secondsToTicks(1);
 
 /** What is seen of every Fighter in `state`, by one who saw `prev` the Tick before (nothing, when undefined). */
 function sightings(prev: Observation | undefined, state: SimState): Observation {
@@ -46,6 +49,7 @@ function sightings(prev: Observation | undefined, state: SimState): Observation 
       sheathed: o.sheathed,
       ...(weaponless(o) && { noWeapon: true as const }),
       ...(o.throwable !== undefined && { throwable: o.throwable }),
+      ...(o.special && { special: { name: o.special.name, ...(o.special.until !== undefined && o.special.until - state.tick <= FLICKER && { fading: true as const }) } }),
     };
   });
   return { tick: state.tick, fighters };
@@ -97,6 +101,7 @@ export function forget(ctx: AiContext): void {
   ctx.memory.opening = null;
   ctx.memory.landing = null;
   ctx.memory.whirlReads = [];
+  ctx.memory.specialReads = [];
   ctx.memory.kickRead = null;
   ctx.memory.kickBrace = null;
   ctx.memory.wheelPlan = null;
@@ -120,6 +125,7 @@ export function observe(ctx: AiContext, state: SimState): void {
     ctx.memory.beat = null;
     ctx.memory.jitter = null;
     ctx.memory.shaken = -1;
+    ctx.memory.special = null;
   }
   ctx.memory.lastTick = state.tick;
   ctx.memory.seen.push(observation(ctx.memory.seen[ctx.memory.seen.length - 1], state));
@@ -182,14 +188,14 @@ export function sight(ctx: AiContext, state: SimState, fighter: number): Observa
  * reach), Releases before the opening ends (`openingLeft`). The ends are counted as it saw the opening, Reaction Time
  * ago: the opponent needs as long to see its Wind-up coming as it took to see the opening.
  */
-/** The phases of its own Attack in `direction`: its Weapon's, its Wind-up stretched by its `windUp` Mod (the Slow Quirk's). */
+/** The phases of an Attack of its own begun now in `direction`: its Weapon's, at the pace of the effect it has running, its Wind-up stretched by its `windUp` Mod (the Slow Quirk's). */
 export function ownTimings(ctx: AiContext, self: FighterState, direction: Direction): AttackTimings {
-  return attackTimings(windUpTuning(ctx.tuning, windUpOf(self)), self.weapon, direction);
+  return attackTimings(swingTuning(ctx.tuning, effectOn(self, ctx.tuning)?.swingSpeed ?? 1, windUpOf(self)), self.weapon, direction);
 }
 
-/** The phases of a seen Fighter's Attack in `direction`: its Weapon's, its Wind-up stretched by its `windUp` (a Slow enemy's or ally's). */
+/** The phases of a seen Fighter's Attack in `direction`: its Weapon's, at the pace of the Attack it is seen making, its Wind-up stretched by its `windUp` (a Slow enemy's or ally's). */
 export function seenTimings(ctx: AiContext, o: Sighting, direction: Direction): AttackTimings {
-  return attackTimings(windUpTuning(ctx.tuning, o.windUp ?? 1), o.weapon, direction);
+  return attackTimings(swingTuning(ctx.tuning, paceOf(o), o.windUp ?? 1), o.weapon, direction);
 }
 
 export function landsInTime(ctx: AiContext, self: FighterState, target: Sighting, dist: number, direction: Direction): boolean {
@@ -198,18 +204,15 @@ export function landsInTime(ctx: AiContext, self: FighterState, target: Sighting
   return Math.max(windUpEnd, walk) <= openingLeft(ctx, target);
 }
 
-/** Ticks `o`, as seen, has left of its opening before it can act again, as its playhead shows (a Knockdown: long enough). */
+/** Ticks `o`, as seen, has left of its opening before it can act again, as its playhead shows (a cast's or a hold's too, `committedFor`; a Knockdown: long enough). */
 export function openingLeft(ctx: AiContext, o: Sighting): number {
   const a = o.action;
   if (a.kind === 'Attack') return seenTimings(ctx, o, a.direction).end - (a.chain?.tick ?? o.motionTick);
   if (a.kind === 'Kick') return kickTimings(ctx.tuning, o.weapon).end - o.motionTick + (a.landed ? 0 : (a.whiff ?? ctx.tuning.kick.whiffRecovery));
-  if (a.kind === 'Stagger') {
-    const motion = weaponMotion(ctx.tuning, o.weapon, staggerMotionName(ctx.tuning, o.weapon, a.cause, a.from));
-    return (motion ? secondsToTicks(motion.duration) : 0) - o.motionTick;
-  }
+  if (a.kind === 'Stagger') return staggerTicks(ctx.tuning, o.weapon, a) - o.motionTick;
   if (a.kind === 'Bind') {
     const { lock, wrench, follow } = bindTicks(ctx.tuning);
     return lock + wrench + (a.role === 'Wrench' ? follow : 0) - o.motionTick;
   }
-  return Infinity;
+  return committedFor(ctx, o) ?? Infinity;
 }

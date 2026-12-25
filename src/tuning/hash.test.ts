@@ -11,7 +11,7 @@ describe('Tuning Data content hash', () => {
   });
 
   it('ignores key order (content only)', () => {
-    const reordered: TuningData = { motions: tuning.motions, skeleton: tuning.skeleton, hitZones: tuning.hitZones, weapons: tuning.weapons, motionOverrides: tuning.motionOverrides, arena: tuning.arena, arenas: tuning.arenas, kits: tuning.kits, fall: tuning.fall, fighter: tuning.fighter, chamber: tuning.chamber, kick: tuning.kick, punch: tuning.punch, disarm: tuning.disarm, whirlwind: tuning.whirlwind, rage: tuning.rage, dagger: tuning.dagger, throwables: tuning.throwables, ai: tuning.ai, match: tuning.match, dungeon: tuning.dungeon, delver: tuning.delver, relics: tuning.relics, consumables: tuning.consumables, upgrades: tuning.upgrades, battle: tuning.battle, block: tuning.block, gait: tuning.gait, camera: tuning.camera, audio: tuning.audio };
+    const reordered: TuningData = { motions: tuning.motions, skeleton: tuning.skeleton, hitZones: tuning.hitZones, weapons: tuning.weapons, motionOverrides: tuning.motionOverrides, arena: tuning.arena, arenas: tuning.arenas, kits: tuning.kits, fall: tuning.fall, fighter: tuning.fighter, chamber: tuning.chamber, kick: tuning.kick, punch: tuning.punch, disarm: tuning.disarm, whirlwind: tuning.whirlwind, rage: tuning.rage, specials: tuning.specials, dagger: tuning.dagger, throwables: tuning.throwables, projectiles: tuning.projectiles, ai: tuning.ai, match: tuning.match, dungeon: tuning.dungeon, delver: tuning.delver, relics: tuning.relics, consumables: tuning.consumables, upgrades: tuning.upgrades, battle: tuning.battle, block: tuning.block, gait: tuning.gait, camera: tuning.camera, audio: tuning.audio };
     expect(tuningDataHash(reordered)).toBe(tuningDataHash(tuning));
   });
 

@@ -4,13 +4,15 @@
  * the next one or after its kind's `maxTicks`. Pure functions of
  * their inputs, so both peers (and a Rollback re-simulation) see the same dagger.
  */
-import { groundBelow, surfaceHeight, surfacesAt, wallHit } from './ground';
-import { sizedTuning, throwableTuning, type ArenaGeometry, type ThrowableTuning, type TuningData } from '../tuning';
+import { wallHit } from './ground';
+import { groundCrossing } from './groundCrossing';
+import { projectileTuning, sizedTuning, throwableTuning, type ArenaGeometry, type CastShots, type ProjectileTuning, type TuningData } from '../tuning';
 import { TICK_SECONDS } from './constants';
 import type { Emit } from './events';
 import { fighterPose } from './pose';
-import { inDuel } from './duel';
+import { canBeStruck } from './duel';
 import type { DaggerState, FighterState } from './state';
+import { flyWave } from './wave';
 import { add, dot, length, normalize, scale, sub, type Vec3 } from './vec';
 
 /** A dagger's path samples are at most this far apart (m), so a thin Wall or a Walk Surface edge is never stepped over. */
@@ -26,10 +28,18 @@ export interface DaggerSweep {
   readonly ended: boolean;
   /** The dagger as it was when this Tick began. */
   readonly dagger: DaggerState;
+  /** A wave's (`wave.ts`): the way of each of its lines, all alongside `from`→`to`. Absent for what flies as a point. */
+  readonly lines?: readonly SweptLine[];
 }
 
-/** The Tuning Data of a thrown one's kind. */
-export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): ThrowableTuning => throwableTuning(tuning, d.kind);
+/** The way one line of a sweep covered. */
+export type SweptLine = Pick<DaggerSweep, 'from' | 'to'>;
+
+/** Every way `sweep` cuts along: a point's one, or each of a wave's. */
+export const sweptLines = (sweep: DaggerSweep): readonly SweptLine[] => sweep.lines ?? [sweep];
+
+/** The Tuning Data of a thrown one's kind: a Throwable's, or a `projectiles` one's. */
+export const kindOf = (d: Pick<DaggerState, 'kind'>, tuning: TuningData): ProjectileTuning => projectileTuning(tuning, d.kind);
 
 /**
  * The Throwable Fighter `index` throws now, on Tick `tick`, of its own kind, from its solved left hand. A Throw with a `sight` (a Player's)
@@ -45,18 +55,44 @@ export function launchDagger(
   arena?: ArenaGeometry,
   soldiers: () => readonly SightBody[] = () => [],
 ): DaggerState {
-  const kind = throwableTuning(tuning, f.throwable);
-  const hand = fighterPose(f, tuning).joints.leftHand;
-  const sight = f.action.kind === 'Throw' ? f.action.sight : undefined;
   return {
     ...(f.throwable === undefined ? {} : { kind: f.throwable }),
     owner: index,
     team: f.team,
     thrownAt: tick,
-    position: hand,
-    velocity: sight && arena ? throwVelocity(hand, sightTarget(sight, index, fighters, arena, tuning, soldiers()), kind) : aimVelocity(f.facing, f.pitch + kind.loft * DEG, kind.speed),
+    ...leaving(f, index, throwableTuning(tuning, f.throwable), tuning, fighters, arena, soldiers),
     ticks: 0,
   };
+}
+
+/** Where one of `kind` leaves Fighter `index`'s off hand, and how fast: at its Action's `sight`, or along its facing and pitch (see `launchDagger`). */
+function leaving(f: FighterState, index: number, kind: ProjectileTuning, tuning: TuningData, fighters: readonly FighterState[], arena: ArenaGeometry | undefined, soldiers: () => readonly SightBody[]): Pick<DaggerState, 'position' | 'velocity'> {
+  const position = fighterPose(f, tuning).joints.leftHand;
+  const sight = f.action.kind === 'Throw' || f.action.kind === 'Cast' ? f.action.sight : undefined;
+  return { position, velocity: sight && arena ? throwVelocity(position, sightTarget(sight, index, fighters, arena, tuning, soldiers()), kind) : aimVelocity(f.facing, f.pitch + kind.loft * DEG, kind.speed) };
+}
+
+/**
+ * What Fighter `index`'s cast throws at its moment, on Tick `tick` (`CastShots`): `count` of its projectile from the off hand at once, aimed as a Throw is, at even
+ * angles across `spread` about that aim, the leftmost first. A single one flies straight.
+ */
+export function launchShots(
+  shots: CastShots,
+  f: FighterState,
+  index: number,
+  tick: number,
+  tuning: TuningData,
+  fighters: readonly FighterState[] = [],
+  arena?: ArenaGeometry,
+  soldiers: () => readonly SightBody[] = () => [],
+): DaggerState[] {
+  const { position, velocity: v } = leaving(f, index, projectileTuning(tuning, shots.projectile), tuning, fighters, arena, soldiers);
+  return Array.from({ length: shots.count }, (_, shot) => {
+    // + yaw turns to the right (facing 0 looks along +z, +x on its right).
+    const yaw = shots.count === 1 ? 0 : (shot / (shots.count - 1) - 0.5) * shots.spread * DEG;
+    const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+    return { kind: shots.projectile, shot, owner: index, team: f.team, thrownAt: tick, position, velocity: { x: v.x * c + v.z * s, y: v.y, z: -v.x * s + v.z * c }, ticks: 0 };
+  });
 }
 
 /** A velocity of `speed` along yaw `facing`, raised by `elevation` (radians). */
@@ -99,7 +135,7 @@ export function sightTarget(
   const at = (t: number): Vec3 => add(sight.from, scale(dir, t));
   const near = (b: SightBody) => Math.hypot(b.x - sight.from.x, b.z - sight.from.z) <= SIGHT_RANGE + start + b.radius;
   const bodies: SightBody[] = fighters.flatMap((f, j) => {
-    if (j === index || !inDuel(f) || f.hp <= 0) return [];
+    if (j === index || !canBeStruck(f) || f.hp <= 0) return [];
     const { radius, height } = sizedTuning(tuning, f.size).fighter;
     return [{ x: f.position.x, z: f.position.z, y: f.y, radius, height }];
   });
@@ -120,7 +156,7 @@ export function sightTarget(
  * The launch velocity, at its kind's `speed`, of a throwable leaving `from` that lands on `target` under its kind's `gravity`: the lower of
  * the two arcs that reach it. One out of reach flies at the target with its kind's `loft` on top, as an unaimed throw would.
  */
-export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ThrowableTuning, 'speed' | 'gravity' | 'loft'>): Vec3 {
+export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ProjectileTuning, 'speed' | 'gravity' | 'loft'>): Vec3 {
   const dx = target.x - from.x;
   const dz = target.z - from.z;
   const dy = target.y - from.y;
@@ -134,37 +170,6 @@ export function throwVelocity(from: Vec3, target: Vec3, kind: Pick<ThrowableTuni
   const disc = v ** 4 - g * (g * d * d + 2 * dy * v * v);
   const elevation = disc >= 0 ? Math.atan((v * v - Math.sqrt(disc)) / (g * d)) : direct + kind.loft * DEG;
   return aimVelocity(facing, elevation, v);
-}
-
-/**
- * Where the segment a→b first meets a Walk Surface (the point), and the way back out of it (a unit normal, toward `a`), or null. It meets
- * one by passing down through its plane inside its outline (out: up from the plane), or by running into raised ground sideways that a body
- * could not walk onto (higher than `fall.stepUp`, lower than `fighter.height`, as `blockedAt` counts it; out: back the way it came, level);
- * taller ground has its own Walls.
- */
-function groundCrossing(a: Vec3, b: Vec3, arena: ArenaGeometry, tuning: TuningData): { point: Vec3; normal: Vec3 } | null {
-  for (const i of surfacesAt(arena, b.x, b.z)) {
-    const h = surfaceHeight(arena, i, b.x, b.z);
-    if (b.y >= h) continue;
-    const ha = surfaceHeight(arena, i, a.x, a.z);
-    if (a.y >= ha) {
-      // Passed down through the plane: the point on it, and the plane's upward normal (from its slope along the step).
-      const da = a.y - ha;
-      const t = da / (da + (h - b.y));
-      const x = a.x + (b.x - a.x) * t;
-      const z = a.z + (b.z - a.z) * t;
-      const e = 0.05;
-      const sx = (surfaceHeight(arena, i, x + e, z) - surfaceHeight(arena, i, x - e, z)) / (2 * e);
-      const sz = (surfaceHeight(arena, i, x, z + e) - surfaceHeight(arena, i, x, z - e)) / (2 * e);
-      return { point: { x, y: surfaceHeight(arena, i, x, z), z }, normal: normalize({ x: -sx, y: 1, z: -sz }) };
-    }
-    const under = groundBelow(arena, a.x, a.z, a.y);
-    if (under && h > under.y + tuning.fall.stepUp && h < under.y + tuning.fighter.height) {
-      const back = { x: a.x - b.x, y: 0, z: a.z - b.z };
-      return { point: a, normal: length(back) > 0 ? normalize(back) : { x: 0, y: 1, z: 0 } };
-    }
-  }
-  return null;
 }
 
 /** Where the segment a→b first meets a Wall (the point), and the Wall's level normal on `a`'s side, or null. */
@@ -197,7 +202,7 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
   const cosCone = Math.cos(homingCone * DEG);
   let best: { distance: number; toward: Vec3 } | null = null;
   fighters.forEach((f, j) => {
-    if (!inDuel(f) || f.hp <= 0 || f.team === d.team || j === d.owner) return;
+    if (!canBeStruck(f) || f.hp <= 0 || f.team === d.team || j === d.owner) return;
     const offset = sub({ x: f.position.x, y: f.y + sizedTuning(tuning, f.size).fighter.height * AIM_HEIGHT, z: f.position.z }, d.position);
     const distance = length(offset);
     if (distance === 0 || distance > homingRange) return;
@@ -219,9 +224,10 @@ function home(d: DaggerState, velocity: Vec3, fighters: readonly FighterState[],
 /**
  * Fly the dagger one Tick: Homing, gravity, then a move, swept in short samples; the result is the sweep, and `ended` with it if it stuck or
  * ran out. One with a bounce left (its kind's `bounces`) does not stick: it stops this Tick's move where it met the Wall or Walk Surface,
- * mirrored off it at the same speed, and flies on from there next Tick.
+ * mirrored off it at the same speed, and flies on from there next Tick. A wave flies its own way (`flyWave`).
  */
 function fly(d: DaggerState, fighters: readonly FighterState[], arena: ArenaGeometry, tuning: TuningData, emit: Emit): { next: DaggerState; sweep: DaggerSweep } {
+  if (d.wave) return flyWave(d, arena, tuning, emit);
   const homed = home(d, d.velocity, fighters, tuning);
   const velocity = { x: homed.x, y: homed.y - kindOf(d, tuning).gravity * TICK_SECONDS, z: homed.z };
   const target = add(d.position, scale(velocity, TICK_SECONDS));

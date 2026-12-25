@@ -240,7 +240,7 @@ export class BattleHud {
     container: HTMLElement,
     private readonly battle: BattleTuning,
     /** The Tuning Data the Rage bar reads. */
-    private readonly tuning: Pick<TuningData, 'weapons' | 'rage'>,
+    private readonly tuning: Pick<TuningData, 'weapons' | 'rage' | 'specials'>,
   ) {
     this.root.className = 'hud battle-hud';
     const strip = document.createElement('div');
@@ -335,7 +335,7 @@ export class BattleHud {
     this.plan.textContent = crowd.rout ? '' : `Your army is ${armyPlan(crowd, this.sites.objectives, myTeam)}`;
     showLine(this.disarmed, disarmedLine(match, me));
     const f = duel.fighters[me];
-    this.rage.update(f, this.tuning);
+    this.rage.update(f, this.tuning, duel.tick);
     const record = playerRecord(duel, me);
     const status = playerStatus(duel, me);
     let hp = f && inDuel(f) ? f.hp : 0;

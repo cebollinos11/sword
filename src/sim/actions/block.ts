@@ -10,6 +10,7 @@ import { secondsToTicks, TICK_SECONDS } from '../constants';
 import { mirrorDirection, type Direction } from '../intent';
 import { modsOf } from '../mods';
 import { motionTargets, type PoseTargets } from '../motion';
+import { effectOn } from '../special';
 import type { BlockAction, BlockImpact, FighterState } from '../state';
 import type { Vec3 } from '../vec';
 import { IDLE_ACTION, IDLE_MOTION } from './idleAction';
@@ -50,10 +51,10 @@ export const updateBlock: ActionHandler<BlockAction> = (f, intent, ctx) => {
 
 /**
  * The Block rule: `defender` stops an Attack in `direction` from `attacker`
- * when its guard covers that Direction (`guardsAgainst`) and it roughly faces the attacker.
+ * when its guard covers that Direction (`guardsAgainst`) and it roughly faces the attacker. Never a blade made `unblockable` by the attacker's effect.
  */
 export function blocksAttack(defender: FighterState, attacker: FighterState, direction: Direction, tuning: TuningData): boolean {
-  return guardsAgainst(defender, direction, tuning) && roughlyFaces(defender, attacker, tuning);
+  return !effectOn(attacker, tuning)?.unblockable && guardsAgainst(defender, direction, tuning) && roughlyFaces(defender, attacker, tuning);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DAGGER_RULES } from './throwables';
-import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, quirkByName, quirkName, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
+import { DEFAULT_DISMEMBER, loadTuningData, motionFileName, parseMotion, parseTuningData, throwableNames, quirkByName, quirkName, serializeMotion, styleEntry, styleParts, TuningDataError } from './index';
 
 /** A minimal valid raw Tuning Data set (independent of the repo files). */
 function goodRaw() {
@@ -21,7 +21,8 @@ function goodRaw() {
     punch: { damage: 10, fistRadius: 0.07, slowSeconds: 0.35, restSeconds: 1 },
     kick: { knockdownDamage: 5, shoveDamage: 1, knockdownSlide: 2.5, shoveSlide: 0.3, knockdownSlideTicks: 24, shoveSlideTicks: 6, knockdownTicks: 60, whiffRecovery: 24, legRadius: 0.08, rollDistance: 1.6, rollRiseFrom: 0.3, carryFactor: 1, carrySlideTicks: 10, lungeDistance: 0.2, lungeTicks: 10, assistAngle: 20, assistRange: 2 },
     whirlwind: { armSeconds: 1, holdWalkFactor: 0.4, turns: 5, turnSeconds: 0.3, driveSpeed: 3, steerSpeed: 90, damageFactor: 0.5, knockdownSlide: 1.5, knockdownSlideTicks: 24, blockSlide: 0.4, blockSlideTicks: 8, allySlide: 0.5, allySlideTicks: 12, recoverySeconds: 0.5, unavailableWeapons: [] as string[] },
-    rage: { max: 100, costs: { Whirlwind: 50, 'Primed Blade': 50 }, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, drainAfterSeconds: 8, drainSeconds: 30 },
+    specials: { specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10 } } },
+    rage: { max: 100, gains: { kill: 4, chamber: 2, hit: 1, block: 1, light: 0.5, damageTaken: 0.2 }, drainAfterSeconds: 8, drainSeconds: 30 },
     dagger: { count: 3, speed: 18, gravity: 9.8, loft: 4, homingCone: 25, homingRange: 20, homingTurn: 60, radius: 0.04, maxTicks: 90, damage: 5, slowFactor: 0.6, slowTicks: 180, throwWalkFactor: 1, maxHoldTicks: 120, blockImpact: 0.3 },
     block: { facingHalfAngle: 60, bladeRadius: 0.05, impactDistance: 0.12, impactTilt: 15, impactLean: 5, impactFrequency: 4, impactDuration: 0.2, correctionWindow: 0.15 },
     match: { duelDistance: 2, interDuelSeconds: 2, lineSpacing: 1.5 },
@@ -199,13 +200,117 @@ describe('Tuning Data', () => {
     expect(() => parseTuningData({ ...good, kick: { ...good.kick, rollDistance: 0 } })).toThrow(/kick\.rollDistance/);
   });
 
-  it('loads the Rage Tuning Data and every Special, and rejects bad Rage data', () => {
+  it('loads every Special and who has it, and rejects a bad one', () => {
     const t = loadTuningData();
-    expect(t.rage).toMatchObject({ max: 100, costs: { Whirlwind: 50 } });
-    expect(Object.values(t.weapons).filter((w) => w.special !== 'Whirlwind').map((w) => w.name)).toEqual(['Arming Sword', 'Flail']);
-    expect(t.weapons['Arming Sword']!.special).toBe('Primed Blade');
+    expect(t.specials).toEqual({
+      unarmed: 'Suplex',
+      specials: {
+        Whirlwind: { name: 'Whirlwind', kind: 'whirlwind', cost: 50, aiRestSeconds: 10 },
+        'Primed Blade': { name: 'Primed Blade', kind: 'primed', cost: 50, aiRestSeconds: 4 },
+        'Crescent Wave': { name: 'Crescent Wave', kind: 'wave', cost: 50, aiRestSeconds: 10, projectile: 'Crescent' },
+        Flurry: { name: 'Flurry', kind: 'effect', cost: 50, aiRestSeconds: 22, seconds: 5, swingSpeed: 1.8, noRecovery: true },
+        'Life Link': { name: 'Life Link', kind: 'effect', cost: 50, aiRestSeconds: 14, seconds: 8, lifeSteal: 0.5 },
+        Aegis: { name: 'Aegis', kind: 'effect', cost: 50, aiRestSeconds: 16, seconds: 4, invulnerable: true },
+        Hellfire: { name: 'Hellfire', kind: 'effect', cost: 50, aiRestSeconds: 20, seconds: 8, unblockable: true, fullSpinUp: true },
+        Earthshaker: { name: 'Earthshaker', kind: 'cast', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Earthshaker', walk: 0.4, shock: { radius: 4, damage: 10, height: 0.5, slide: 1.5, slideTicks: 24 } },
+        'Fan of Knives': { name: 'Fan of Knives', kind: 'cast', cost: 50, aiRestSeconds: 12, motion: 'FanThrow', walk: 0.6, shots: { projectile: 'Fan Knife', count: 5, spread: 60 } },
+        'Hook and Fling': { name: 'Hook and Fling', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Hook', by: 'weapon', reach: 2.2, arc: 35, lunge: 0, walk: 0.4, carrySeconds: 0, throwForward: -4, throwUp: 2, landDamage: 25 },
+        Suplex: { name: 'Suplex', kind: 'hold', cost: 50, startCost: 10, aiRestSeconds: 12, motion: 'Suplex', by: 'hands', reach: 1.1, arc: 45, lunge: 0.5, walk: 0.35, carrySeconds: 3, throwForward: 5, throwUp: 3, landDamage: 20 },
+      },
+    });
+    expect(Object.fromEntries(Object.values(t.weapons).map((w) => [w.name, w.special]))).toEqual({
+      'Arming Sword': 'Primed Blade',
+      Dagger: 'Life Link',
+      Flail: 'Hellfire',
+      Halberd: 'Hook and Fling',
+      Longsword: 'Crescent Wave',
+      Quarterstaff: 'Whirlwind',
+      'Sledge Hammer': 'Earthshaker',
+      'Sword and Shield': 'Aegis',
+      'Twin Swords': 'Flurry',
+    });
     const good = goodRaw();
-    expect(() => parseTuningData({ ...good, rage: { ...good.rage, costs: { Whirlwind: 101 } } })).toThrow(/rage\.costs\.Whirlwind/);
+    const specials = (whirl: object, more: object = {}) => ({ ...good, specials: { ...more, specials: { Whirlwind: { kind: 'whirlwind', cost: 50, aiRestSeconds: 10, ...whirl } } } });
+    expect(() => parseTuningData({ ...good, specials: undefined })).toThrow(/specials/);
+    expect(() => parseTuningData(specials({ cost: 101 }))).toThrow(/specials\.Whirlwind\.cost must be at most rage\.max/);
+    expect(() => parseTuningData(specials({ cost: 0 }))).toThrow(/specials\.Whirlwind\.cost/);
+    expect(() => parseTuningData(specials({ aiRestSeconds: undefined }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
+    expect(() => parseTuningData(specials({ aiRestSeconds: -1 }))).toThrow(/specials\.Whirlwind\.aiRestSeconds/);
+    expect(() => parseTuningData(specials({ kind: 'spin' }))).toThrow(/specials\.Whirlwind\.kind must be one of whirlwind, primed, wave, effect, cast, hold/);
+    // A name nobody defines, and one whose Motions are missing (this set has none of the Whirlwind's), for a Weapon and for bare hands.
+    const armed = (special: string) => ({ ...good, weapons: [{ ...good.weapons[0]!, special }] });
+    expect(() => parseTuningData(armed('Nope'))).toThrow(/weapons\/Sword\.special must be one of Whirlwind, got "Nope"/);
+    expect(() => parseTuningData(armed('Whirlwind'))).toThrow(/weapons\/Sword\.special: the Whirlwind plays the Motion "WhirlwindHoldLeft"/);
+    expect(() => parseTuningData(specials({}, { unarmed: 'Nope' }))).toThrow(/specials\.unarmed must be one of Whirlwind, got "Nope"/);
+    expect(() => parseTuningData(specials({}, { unarmed: 'Whirlwind' }))).toThrow(/specials\.unarmed: the Whirlwind plays the Motion/);
+  });
+
+  it('rejects a bad hold', () => {
+    const t = loadTuningData();
+    const suplex = t.specials.specials.Suplex!;
+    const raw = (hold: object, motions = Object.values(t.motions)) => ({ ...t, weapons: Object.values(t.weapons), motions, motionOverrides: {}, specials: { specials: { ...t.specials.specials, Test: { ...suplex, ...hold } } } });
+    expect(parseTuningData(raw({})).specials.specials.Test).toEqual({ ...suplex, name: 'Test' });
+    for (const [key, value] of [['by', 'feet'], ['reach', 0], ['startCost', 51], ['arc', -1], ['lunge', -1], ['walk', 'slow'], ['carrySeconds', -1], ['throwForward', '5'], ['throwUp', -1], ['landDamage', -1], ['motion', 'Nope']] as const)
+      expect(() => parseTuningData(raw({ [key]: value })), key).toThrow(/Test/);
+    // One that carries needs the Motion of being carried.
+    const without = Object.values(t.motions).filter((m) => m.name !== 'SuplexHeldCarry');
+    expect(() => parseTuningData(raw({}, without))).toThrow(/SuplexHeldCarry/);
+  });
+
+  it('rejects a bad cast', () => {
+    const t = loadTuningData();
+    const raw = (cast: object, more: object = {}) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, ...more, specials: { specials: { ...t.specials.specials, Test: { kind: 'cast', cost: 50, aiRestSeconds: 0, motion: 'FanThrow', walk: 0.5, ...cast } } } });
+    const shock = { radius: 4, damage: 0, height: 0.5, slide: 1, slideTicks: 10 };
+    const shots = { projectile: 'Fan Knife', count: 3, spread: 0 };
+    expect(parseTuningData(raw({ shock, shots })).specials.specials.Test).toEqual({ name: 'Test', kind: 'cast', cost: 50, aiRestSeconds: 0, motion: 'FanThrow', walk: 0.5, shock, shots });
+    // What it takes as it starts, up to its cost; only a cast or a hold has one.
+    for (const startCost of [0, 10, 50]) expect(parseTuningData(raw({ shock, startCost })).specials.specials.Test).toMatchObject({ startCost });
+    for (const startCost of [-1, 51, '10']) expect(() => parseTuningData(raw({ shock, startCost }))).toThrow(/Test\.startCost/);
+    expect(() => parseTuningData(raw({ kind: 'primed', startCost: 10 }))).toThrow(/Test\.startCost is only for a cast or a hold/);
+    expect(() => parseTuningData(raw({}))).toThrow(/Test must do something: a shock, shots or both/);
+    expect(() => parseTuningData(raw({ shock, walk: 1.5 }))).toThrow(/Test\.walk must be at most 1/);
+    expect(() => parseTuningData(raw({ shock: { ...shock, height: 0 } }))).toThrow(/Test\.shock\.height/);
+    expect(() => parseTuningData(raw({ shock: { ...shock, slideTicks: 1.5 } }))).toThrow(/Test\.shock\.slideTicks must be a whole number/);
+    expect(() => parseTuningData(raw({ shots: { ...shots, count: 2.5 } }))).toThrow(/Test\.shots\.count must be a whole number/);
+    expect(() => parseTuningData(raw({ shots: { ...shots, spread: 400 } }))).toThrow(/Test\.shots\.spread must be at most 360/);
+    // Its projectile and its Motion must exist, the Motion with the markers that time it, though no Weapon has it.
+    expect(() => parseTuningData(raw({ shots: { ...shots, projectile: 'Throwing Spear' } }))).toThrow(/Test\.shots\.projectile: no projectile "Throwing Spear"/);
+    expect(() => parseTuningData(raw({ shock, motion: 'Nope' }))).toThrow(/Test\.motion: no Motion "Nope"/);
+    expect(() => parseTuningData(raw({ shock, motion: 'Idle' }))).toThrow(/Test\.motion: the Motion "Idle" needs a windUpEnd marker/);
+  });
+
+  it('loads the projectiles of casts, no Throwables among them, and rejects a bad one', () => {
+    const t = loadTuningData();
+    const knife = t.projectiles['Fan Knife']!;
+    expect(knife).toMatchObject({ damage: 8, homingTurn: 0, onHit: 'slow', slow: { factor: 0.6, ticks: 90 }, perVictim: 2, look: 'dagger' });
+    expect(throwableNames(t)).toEqual(['Throwing Daggers', 'Throwing Spear', 'Fuma Shuriken']);
+    const raw = (projectiles: object) => ({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles });
+    const crescent = t.projectiles.Crescent!;
+    const bad = (more: object) => () => parseTuningData(raw({ Crescent: crescent, 'Fan Knife': { ...knife, ...more } }));
+    expect(bad({})).not.toThrow();
+    expect(bad({ slow: { factor: 1.5, ticks: 9 } })).toThrow(/Fan Knife\.slow\.factor must be at most 1/);
+    expect(bad({ onHit: 'stagger' })).toThrow(/Fan Knife\.slow needs onHit "slow"/);
+    expect(bad({ pierces: true })).toThrow(/Fan Knife\.perVictim/);
+    expect(bad({ perVictim: 0 })).toThrow(/Fan Knife\.perVictim/);
+    expect(() => parseTuningData(raw({ Crescent: crescent, 'Fan Knife': knife, 'Throwing Spear': knife }))).toThrow(/"Throwing Spear" is a Throwable already/);
+  });
+
+  it('loads a wave: a projectile with an arc, looking like one, that cuts on through and knows nothing of gravity', () => {
+    const t = loadTuningData();
+    const { Crescent: crescent, 'Fan Knife': knife } = t.projectiles;
+    expect(crescent).toMatchObject({ damage: 20, shieldOnly: true, pierces: true, onHit: 'stagger', look: 'crescent', arc: { width: 2.4, bow: 0.45, tilt: 5, high: 1.52, low: 0.38, staggerPace: 2 } });
+    const raw = (more: object, specials: object = t.specials) => () => parseTuningData({ ...t, weapons: Object.values(t.weapons), motions: Object.values(t.motions), motionOverrides: {}, projectiles: { 'Fan Knife': knife, Crescent: { ...crescent, ...more } }, specials });
+    expect(raw({})).not.toThrow();
+    for (const wrong of [{ look: 'dagger' }, { arc: undefined }, { pierces: false }, { gravity: 9 }, { loft: 2 }, { arc: { ...crescent!.arc, width: 0 } }, { arc: { ...crescent!.arc, staggerPace: 0 } }]) expect(raw(wrong), JSON.stringify(wrong)).toThrow(/Crescent/);
+    const wave = (projectile: string) => ({ ...t.specials, specials: { ...t.specials.specials, 'Crescent Wave': { kind: 'wave', cost: 50, aiRestSeconds: 10, projectile } } });
+    expect(raw({}, wave('Crescent'))).not.toThrow();
+    for (const none of ['Fan Knife', 'Fuma Shuriken', 'Nothing']) expect(raw({}, wave(none)), none).toThrow(/arc/);
+  });
+
+  it('loads the Rage Tuning Data, and rejects bad Rage data', () => {
+    const t = loadTuningData();
+    expect(t.rage).toMatchObject({ max: 100 });
+    const good = goodRaw();
     expect(() => parseTuningData({ ...good, rage: { ...good.rage, gains: { ...good.rage.gains, kill: -1 } } })).toThrow(/rage\.gains\.kill|kill/);
     expect(() => parseTuningData({ ...good, rage: { ...good.rage, drainSeconds: 0 } })).toThrow(/drainSeconds/);
   });

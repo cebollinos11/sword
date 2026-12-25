@@ -11,6 +11,7 @@
 import {
   checkIdleLinks,
   checkMotionOverride,
+  checkSpecials,
   motionFileName,
   parseMotion,
   parseTuningData,
@@ -182,7 +183,9 @@ export class EditorSession {
     const { offHandGrip, ...rest } = this.draftWeapon(name);
     const weapon = parseWeapon(rest.grip === 'twoHanded' ? { ...rest, offHandGrip } : rest, `weapons/${name}`);
     if (weapon.name !== name) throw new TuningDataError(`Renaming Weapons is not supported here (was "${name}")`);
-    this.tuning = { ...this.tuning, weapons: { ...this.tuning.weapons, [name]: weapon } };
+    const next = { ...this.tuning, weapons: { ...this.tuning.weapons, [name]: weapon } };
+    checkSpecials(next);
+    this.tuning = next;
     return weapon;
   }
 

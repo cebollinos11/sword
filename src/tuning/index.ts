@@ -15,8 +15,10 @@ import disarmJson from '../../data/disarm.json';
 import punchJson from '../../data/punch.json';
 import whirlwindJson from '../../data/whirlwind.json';
 import rageJson from '../../data/rage.json';
+import specialsJson from '../../data/specials.json';
 import daggerJson from '../../data/dagger.json';
 import throwablesJson from '../../data/throwables.json';
+import projectilesJson from '../../data/projectiles.json';
 import blockJson from '../../data/block.json';
 import matchJson from '../../data/match.json';
 import gaitJson from '../../data/gait.json';
@@ -41,15 +43,17 @@ import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
+import { holdMotions, parseSpecials, specialMotions, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
+export { holdMotions, specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseVoices, type VoiceTuning } from './voices';
 import { parseFooting, type FootingTuning } from './footing';
 import { parseKit, type Kit } from './kit';
 import { linksIdle, parseMotion, motionFileName, type Motion, type PoseKey, type PoseKeyChannel } from './motion';
 import type { Vec3 } from '../sim/vec';
-import { DAGGER_RULES, delveKillCount, parseThrowables, THROWING_DAGGERS, type ThrowableTuning } from './throwables';
-export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
+import { DAGGER_RULES, delveKillCount, parseProjectiles, parseThrowables, THROWING_DAGGERS, type ProjectileTuning, type ThrowableTuning } from './throwables';
+export { THROWABLE_LOOKS, THROWABLE_ON_HIT, THROWING_DAGGERS, type ArcTuning, type ProjectileLook, type ProjectileTuning, type ThrowableLook, type ThrowableOnHit, type ThrowableTuning } from './throwables';
 import { parseWeapon, weaponFileName, type WeaponShield, type WeaponTuning } from './weapon';
 import { secondsToTicks, TICK_SECONDS } from '../sim/constants';
 import { array, finiteNumber, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
@@ -75,7 +79,7 @@ export { parseKit, PIECE_IDS } from './kit';
 export type { BodyTarget, Ease, FootPlant, HandTarget, HipTarget, Motion, OffHandTarget, Path, PoseKey, PoseKeyChannel, TorsoTarget } from './motion';
 export { EASES, PATHS, POSE_KEY_CHANNELS, linksIdle, motionFileName, parseMotion, serializeMotion } from './motion';
 export type { OffHandGrip, SheatheSlot, WeaponBlockImpact, WeaponGrip, WeaponHeavyBlow, WeaponLoot, WeaponLook, WeaponSheathe, WeaponShield, WeaponSpinUp, WeaponTempo, WeaponTuning } from './weapon';
-export { attackDirection, isHeavyBlow, isHeavyHit, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, SPECIALS, type Special, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
+export { attackDirection, isHeavyBlow, isHeavyHit, NO_HEAVY_BLOW, parseWeapon, serializeWeapon, SHEATHE_SLOTS, spinUpChargeTicks, spinUpSpeed, UNIT_TEMPO, WHIRL_TURNS_PER_SECOND, whirlTurns, WEAPON_GRIPS, WEAPON_LOOKS, weaponFileName } from './weapon';
 
 export interface FighterTuning {
   /** Starting HP of a Fighter. */
@@ -711,11 +715,18 @@ export interface AiDifficulty {
   readonly whirlwindRate?: number;
   /**
    * 0..1: the chance, each Tick it stands Idle near its target with a Weapon that has the Primed Blade and it off, that it switches it on
-   * (docs/plans/primed-blade.md). An AI pays no Rage, so this is what spaces them out. 0 = it never does.
+   * and rested (docs/plans/primed-blade.md; its rest, `aiRestSeconds`, spaces them out). 0 = it never does.
    */
   readonly primeRate?: number;
   /** 0..1: the chance, rolled once per enemy Whirlwind phase it sees (one hold, one Spin), that it answers it. 0 = it answers none. */
   readonly whirlwindRead?: number;
+  /**
+   * 0..1: the chance, each Tick the moment is as right as can be for its Special (`src/controllers/ai/specialTable.ts`) and it is rested (`aiRestSeconds`), that it uses
+   * it: an effect, a cast or a hold (a Whirlwind is `whirlwindRate`'s, a Primed Blade `primeRate`'s). 0 = it uses none.
+   */
+  readonly specialRate?: number;
+  /** 0..1: the chance, rolled once per use it sees of an enemy's effect, cast, hold or Primed Blade, that it plays round it. 0 = it plays on as if it had none. */
+  readonly specialRead?: number;
   /** 0..1: the chance, rolled once per jumping Attack, that it swings Left or Right (or Overhead) in the air instead of always Overhead. 0 = always Overhead. */
   readonly leapSides?: number;
   /**
@@ -795,7 +806,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'specialRate', 'specialRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];
@@ -909,9 +920,13 @@ export interface TuningData {
   readonly punch: PunchTuning;
   readonly whirlwind: WhirlwindTuning;
   readonly rage: RageTuning;
+  /** Every Special, and who has it with no Weapon in hand (data/specials.json): docs/plans/specials.md. */
+  readonly specials: SpecialsTuning;
   readonly dagger: DaggerTuning;
   /** Every Throwable but the Throwing Daggers (data/throwables.json), keyed by name: docs/plans/throwables.md. Read any with `throwableTuning`. */
   readonly throwables: Readonly<Record<string, ThrowableTuning>>;
+  /** What is thrown but never carried (data/projectiles.json), keyed by name: a cast's `shots` (docs/plans/specials.md). Read anything in flight with `projectileTuning`. */
+  readonly projectiles: Readonly<Record<string, ProjectileTuning>>;
   readonly block: BlockTuning;
   readonly match: MatchTuning;
   /** What a Run keeps across its Floors: the Stairs and the fade, the fires' heal and revive, the Inventory, the loot (docs/plans/delver.md). */
@@ -954,6 +969,14 @@ export function throwableTuning(tuning: Pick<TuningData, 'dagger' | 'throwables'
   const t = tuning.throwables[name];
   if (!t) throw new Error(`Unknown Throwable "${name}"`);
   return t;
+}
+
+/**
+ * What flies under `name` (default: a Throwing Dagger): a Throwable, or one of `projectiles`, which nobody carries. Whatever asks about something in
+ * flight, or something that flew (an event's `kind`), asks this; whatever asks about what a Fighter carries asks `throwableTuning`. Throws on an unknown name.
+ */
+export function projectileTuning(tuning: Pick<TuningData, 'dagger' | 'throwables' | 'projectiles'>, name?: string): ProjectileTuning {
+  return (name !== undefined && tuning.projectiles[name]) || throwableTuning(tuning, name);
 }
 
 /** Every Throwable's name: the Throwing Daggers first, then data/throwables.json in file order. */
@@ -1086,6 +1109,51 @@ export function checkIdleLinks(tuning: Pick<TuningData, 'weapons' | 'motions' | 
   }
 }
 
+/** The Special `name`. Throws on an unknown name. */
+export function specialByName(tuning: Pick<TuningData, 'specials'>, name: string): SpecialTuning {
+  const special = tuning.specials.specials[name];
+  if (!special) throw new Error(`Unknown Special "${name}"`);
+  return special;
+}
+
+/**
+ * Check that every Special a Weapon names (`special`), and the one of bare hands (`specials.unarmed`), exists, and that whoever has it can play it:
+ * each Motion it plays (`specialMotions`) is there for the Weapon, its own override or the default. Every cast's and hold's Motions (with their markers) and
+ * a cast's projectile must exist, had by anyone or not. Throws TuningDataError naming the Weapon.
+ */
+export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | 'motionOverrides' | 'specials' | 'projectiles'>): void {
+  const { unarmed, specials } = tuning.specials;
+  const check = (name: string, weapon: string, at: string) => {
+    const special = specials[name];
+    if (!special) throw new TuningDataError(`${at} must be one of ${Object.keys(specials).join(', ')}, got ${JSON.stringify(name)}`);
+    const missing = specialMotions(special).find((motion) => !weaponMotion(tuning, weapon, motion));
+    if (missing) throw new TuningDataError(`${at}: the ${name} plays the Motion "${missing}", which ${weapon} has not`);
+  };
+  for (const special of Object.values(specials)) {
+    const at = `specials.specials.${special.name}`;
+    const plays = (name: string, markers: readonly string[] = []) => {
+      const motion = tuning.motions[name];
+      if (!motion) throw new TuningDataError(`${at}.motion: no Motion "${name}" in data/motions/`);
+      for (const marker of markers) if (motion.markers[marker] === undefined) throw new TuningDataError(`${at}.motion: the Motion "${name}" needs a ${marker} marker`);
+    };
+    if (special.kind === 'hold') {
+      const { reach, lift, throw: thrown, heldLift, heldCarry, heldThrow } = holdMotions(special);
+      plays(reach, ['windUpEnd', 'releaseEnd']);
+      plays(thrown, ['releaseEnd']);
+      for (const name of [lift, heldLift, heldThrow, ...(heldCarry === undefined ? [] : [heldCarry])]) plays(name);
+    }
+    if (special.kind === 'wave' && !tuning.projectiles[special.projectile]?.arc) throw new TuningDataError(`${at}.projectile: no projectile "${special.projectile}" with an arc in data/projectiles.json`);
+    if (special.kind !== 'cast') continue;
+    plays(special.motion, ['windUpEnd', 'releaseEnd']);
+    if (special.shots && !tuning.projectiles[special.shots.projectile]) throw new TuningDataError(`${at}.shots.projectile: no projectile "${special.shots.projectile}" in data/projectiles.json`);
+  }
+  for (const [weapon, { special }] of Object.entries(tuning.weapons)) {
+    if (special !== undefined) check(special, weapon, `weapons/${weapon}.special`);
+    // With no Weapon in hand a Fighter still plays its Weapon's Motions.
+    if (unarmed !== undefined) check(unarmed, weapon, 'specials.unarmed');
+  }
+}
+
 /**
  * Check a Motion override against the default it replaces: it must have the
  * same name as an existing default and keep every marker the default has (the
@@ -1207,16 +1275,6 @@ function parseWhirlwind(raw: unknown): WhirlwindTuning {
     allySlideTicks: wholeTicks(w, 'allySlideTicks', 'whirlwind'),
     recoverySeconds: seconds('recoverySeconds'),
   };
-}
-
-/**
- * Whether a Fighter wielding `weapon` can start a Whirlwind: it is the Weapon's Special (`special`), and both hold Motions
- * (WhirlwindHoldLeft and WhirlwindHoldRight), both high Spin Motions (WhirlwindSpinLeft and WhirlwindSpinRight) and both low Spin Motions
- * (WhirlwindLowLeft and WhirlwindLowRight) exist for it (its override, or the default).
- */
-export function canWhirlwind(tuning: Pick<TuningData, 'motions' | 'motionOverrides' | 'weapons'>, weapon: string): boolean {
-  if (tuning.weapons[weapon]?.special !== 'Whirlwind') return false;
-  return ['WhirlwindHoldLeft', 'WhirlwindHoldRight', 'WhirlwindSpinLeft', 'WhirlwindSpinRight', 'WhirlwindLowLeft', 'WhirlwindLowRight'].every((name) => weaponMotion(tuning, weapon, name) !== undefined);
 }
 
 function parseDagger(raw: unknown): DaggerTuning {
@@ -1642,9 +1700,13 @@ export function parseTuningData(raw: unknown): TuningData {
 
   const motionOverrides = parseMotionOverrides(root.motionOverrides, weapons, motions);
   checkIdleLinks({ weapons, motions, motionOverrides });
-  const ai = parseAi(root.ai);
+  const rage = parseRage(root.rage);
+  const specials = parseSpecials(root.specials, rage.max);
   const throwables = parseThrowables(root.throwables, Object.keys(motions));
   const throwableList = throwableNames({ throwables });
+  const projectiles = parseProjectiles(root.projectiles, throwableList);
+  checkSpecials({ weapons, motions, motionOverrides, specials, projectiles });
+  const ai = parseAi(root.ai);
   const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList);
   const delver = parseDelver(root.delver, battle.field.size, battle, {
     weapons: Object.keys(weapons),
@@ -1673,9 +1735,11 @@ export function parseTuningData(raw: unknown): TuningData {
     kick: parseKick(root.kick),
     punch: parsePunch(root.punch),
     whirlwind: parseWhirlwind(root.whirlwind),
-    rage: parseRage(root.rage),
+    rage,
+    specials,
     dagger: parseDagger(root.dagger),
     throwables,
+    projectiles,
     block: {
       facingHalfAngle,
       bladeRadius: positiveNumber(bl, 'bladeRadius', 'block'),
@@ -1785,8 +1849,10 @@ export function loadTuningData({ battleMapFiles: added = {}, roomFiles: addedRoo
     punch: punchJson,
     whirlwind: whirlwindJson,
     rage: rageJson,
+    specials: specialsJson,
     dagger: daggerJson,
     throwables: throwablesJson,
+    projectiles: projectilesJson,
     block: blockJson,
     match: matchJson,
     dungeon: dungeonJson,

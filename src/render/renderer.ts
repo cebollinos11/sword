@@ -3,7 +3,7 @@ import type { CameraCollider } from './cameraCollider';
 import { arenaOf, fighterPose, swingingBlade, type Layout, type MatchEvent, type Pickup, type SimState, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type ThrowableLook, type TroopTuning, type TuningData } from '../tuning';
 import { BlobShadows } from './blobShadow';
-import { closeCameraFade } from './closeCamera';
+import { closeCameraFade, inHoldWith, PARTNER_FADE } from './closeCamera';
 import { forcedBody, isBody, randomBody, type Body } from './bodyModel';
 import { DaggerViews } from './daggerView';
 import { DelverMarks, type DelverMarksView } from './delverMarks';
@@ -21,6 +21,7 @@ import { wieldedGrade } from './gradeColours';
 import { Stage } from './stage';
 import { SwingTrails } from './swingTrail';
 import { WhirlwindEffects } from './whirlwindView';
+import { effectTrail, EffectViews } from './effectView';
 import { ShaderWarmUp } from './warmUp';
 import { arenaTuning } from '../sim/delver';
 import { shutDoors } from '../sim/delver/doors';
@@ -94,6 +95,7 @@ export class Renderer {
   private readonly shadows = new BlobShadows();
   private readonly trails: SwingTrails;
   private readonly whirls: WhirlwindEffects;
+  private readonly effects: EffectViews;
   private readonly delverMarks = new DelverMarks();
   /** The Warband Soldiers' view cones on a Delver Floor (a developer view; the game loop feeds and hides it). */
   readonly viewCones = new ViewCones();
@@ -143,6 +145,8 @@ export class Renderer {
     };
     this.trails = new SwingTrails(this.stage.scene);
     this.whirls = new WhirlwindEffects(this.stage.scene);
+    this.effects = new EffectViews(this.stage.scene);
+    this.impacts.effects = this.effects;
     this.stage.scene.add(this.shadows.root);
     this.stage.scene.add(this.delverMarks.root);
     this.stage.scene.add(this.pickupMarks.root);
@@ -199,6 +203,7 @@ export class Renderer {
   /** Take the canvas out of the page and let go of the WebGL context (see `Stage.dispose`). */
   dispose(): void {
     this.whirls.dispose();
+    this.effects.dispose();
     this.pickupFlights.dispose();
     this.lostMark.dispose();
     this.warm?.dispose();
@@ -400,6 +405,8 @@ export class Renderer {
       // The player's own body fades as the camera (placed before this frame is drawn) comes close, so the view never shows its inside;
       // its Weapon stays, as in first person.
       const bodyFade = pose && i === this.player.fighter && i !== this.firstPerson ? closeCameraFade(this.stage.camera.position, pose, f.size?.height ?? 1) : 1;
+      // So does the whole of one it has in a hold, or has flung, as it goes past the camera, and of one that holds it.
+      const partnerFade = pose && inHoldWith(curr.fighters, i, this.player.fighter) ? closeCameraFade(this.stage.camera.position, pose, (f.size?.height ?? 1) * PARTNER_FADE) : 1;
       if (poses[i]) this.lastPoses[i] = poses[i];
       if (!pose || fade <= 0) {
         if (slot) slot.view.root.visible = false;
@@ -420,7 +427,7 @@ export class Renderer {
       }
       slot.view.root.visible = true;
       slot.view.bodyVisible = i !== this.firstPerson && bodyFade > 0;
-      slot.view.setFade(fade, bodyFade);
+      slot.view.setFade(fade * partnerFade, bodyFade);
       slot.view.setBlood(this.impacts.blades.marksOf(i));
       slot.view.setWounds(this.impacts.bodies.marksOf(i));
       slot.view.setGrade(wieldedGrade(f));
@@ -445,9 +452,10 @@ export class Renderer {
     // A flail's trail follows its drawn ball (on the simulated one through Release, so it traces what hits).
     // A dual Weapon's trail and whirl follow the sword that swings.
     const swung = (i: number) => (curr.fighters[i] ? swingingBlade(poses[i]!, curr.fighters[i]!) : poses[i]!.blade);
-    this.trails.update(prev, curr, poses.map((p, i) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : swung(i))), seconds);
+    this.trails.update(prev, curr, poses.map((p, i) => p && (p.flail ? { ...p.blade, tip: p.flail.ball } : swung(i))), seconds, (i) => effectTrail(curr, i, world.tuning));
     // A Fighter hidden or faded out (a Battle's slot drawn as its impostor) shows no whirl either.
     this.whirls.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 && p ? swung(i) : undefined)), world.tuning);
+    this.effects.update(prev, curr, alpha, poses.map((p, i) => ((this.fades ? this.fades(i) : 1) > 0 ? p : undefined)), world.tuning, this.firstPerson, arena);
     this.lastDraw = now;
     this.stage.draw();
   }

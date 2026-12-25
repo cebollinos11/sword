@@ -1,5 +1,5 @@
 /**
- * Disarming (docs/plans/disarm.md, ADR 0037): a Fighter's whole Weapon struck out of its hand, flying a few metres and lying there until its
+ * Disarming (docs/plans/disarm.md, ADR 0038): a Fighter's whole Weapon struck out of its hand, flying a few metres and lying there until its
  * owner takes it up again or it comes back by itself. The Lost Weapon lives on its owner (`FighterState.lost`), so only the owner may take it
  * and it is hashed, snapshotted and rolled back with the Fighter. While it is lost the Fighter is Weaponless (`weaponless`) and Sheathed: it
  * Punches, runs, cannot Block and has nothing to Draw. Its flight is a closed form of the Tick (`lostWeaponAt`) and touches nobody.
@@ -45,7 +45,7 @@ export interface DisarmBlow {
 export const canBeDisarmed = (f: FighterState): boolean => inDuel(f) && f.hp > 0 && !f.sheathed && !weaponless(f);
 
 /** Actions done with the Weapon in hand: one that loses it is Idle at once. */
-const NEEDS_WEAPON: readonly Action['kind'][] = ['Attack', 'Block', 'Bind', 'Whirlwind', 'Sheathe', 'Draw'];
+const NEEDS_WEAPON: readonly Action['kind'][] = ['Attack', 'Block', 'Bind', 'Whirlwind', 'Cast', 'Hold', 'Sheathe', 'Draw'];
 
 /**
  * Fighter `i` of `fighters` with its Weapon struck from its hand by Fighter `by` on Tick `tick` (event `Disarmed`): `lost`, Sheathed, its pose

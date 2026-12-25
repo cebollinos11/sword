@@ -27,6 +27,7 @@
  */
 import type { Direction } from '../sim';
 import type {
+  EffectSound,
   BlockCue,
   BodyFallCue,
   FootstepCue,
@@ -45,6 +46,7 @@ import type {
   FumaStrikeCue,
   WallStrikeCue,
   WhirlCue,
+  WaveCue,
   WhirlwindTurnCue,
 } from './cues';
 import type { AudioTuning } from '../tuning';
@@ -302,6 +304,22 @@ export class WebAudioPlayer implements SoundPlayer {
         return this.armed();
       case 'RageReady':
         return this.rageReady(cue.charges);
+      case 'Effect':
+        return cue.on ? this.effectStart(cue.of) : this.effectEnd();
+      case 'Cast':
+        return cue.of === 'shock' ? this.groan() : this.fanOut();
+      case 'Quake':
+        return cue.small ? this.slam() : this.quake();
+      case 'Grab':
+        return this.grab(cue.by);
+      case 'Heave':
+        return this.heave();
+      case 'Wave':
+        return this.wave(cue.of, cue.small);
+      case 'Absorb':
+        return this.absorb();
+      case 'Drain':
+        return this.drain();
       case 'RageDenied':
         return this.denied();
       case 'WhirlwindTurn':
@@ -333,7 +351,7 @@ export class WebAudioPlayer implements SoundPlayer {
         if (spoke && (cue.cause === 'Hit' || cue.cause === 'Fall')) return;
         return this.death(cue);
       case 'Throw':
-        return this.throwDagger(cue.look);
+        return cue.shots ? this.throwFan(cue.shots) : this.throwDagger(cue.look);
       case 'Whirr':
         return this.whirr(cue.spinUp);
       case 'Sheathe':
@@ -798,6 +816,160 @@ export class WebAudioPlayer implements SoundPlayer {
     this.tone(out, { type: 'triangle', freq: 330 * p, dur: 0.18, peak: 0.22, attack: 0.005 });
     this.tone(out, { type: 'triangle', freq: 495 * p, at: 0.1, dur: 0.4, peak: 0.26, attack: 0.005 });
     this.ring(out, { base: 990 * p, partials: STEEL.slice(0, 2), at: 0.1, peak: 0.05, decay: 0.5 });
+  }
+
+  /** An effect begins, each in a voice of its own: a shell of gold ringing shut, a Weapon catching fire, a heart taking hold, a rising gust. */
+  private effectStart(of: EffectSound): void {
+    const out = this.bus(0.4, 1);
+    if (of === 'ward') {
+      this.tone(out, { type: 'sine', freq: 196, dur: 0.9, peak: 0.45, attack: 0.02 });
+      for (const [k, freq] of [523, 784, 1046].entries()) this.tone(out, { type: 'triangle', freq, at: 0.05 * k, dur: 0.9, peak: 0.16, attack: 0.01 });
+      this.ring(out, { base: 1046, partials: STEEL.slice(0, 4), at: 0.1, peak: 0.12, decay: 1.4 });
+    } else if (of === 'fire') {
+      this.hiss(out, { filter: 'lowpass', freq: 220, to: 1600, q: 0.8, dur: 0.5, peak: 1, attack: 0.09 });
+      this.hiss(out, { filter: 'bandpass', freq: 700, to: 2600, q: 1.2, dur: 0.9, peak: 0.4, attack: 0.15, flutter: 24 });
+      this.tone(out, { type: 'sine', freq: 90, to: 45, dur: 0.5, peak: 0.7, attack: 0.03 });
+    } else if (of === 'drain') {
+      for (const at of [0, 0.17]) this.tone(out, { type: 'sine', freq: 78, to: 42, at, dur: 0.2, peak: at ? 0.65 : 0.9, attack: 0.006 });
+      this.tone(out, { type: 'sawtooth', freq: 110, to: 147, glide: 0.5, at: 0.1, dur: 0.7, peak: 0.08, attack: 0.2 });
+      this.hiss(out, { filter: 'bandpass', freq: 1400, to: 320, q: 3, dur: 0.55, peak: 0.3, attack: 0.3 });
+    } else {
+      this.hiss(out, { filter: 'bandpass', freq: 500, to: 3800, q: 2, dur: 0.5, peak: 0.6, attack: 0.3 });
+      for (const [k, freq] of [880, 1175, 1568].entries()) this.tone(out, { type: 'triangle', freq, at: 0.08 * k, dur: 0.16, peak: 0.14, attack: 0.004 });
+    }
+  }
+
+  /** An effect is over: a falling sigh and two notes down. */
+  private effectEnd(): void {
+    const out = this.bus(0.25, 0.7);
+    this.hiss(out, { filter: 'bandpass', freq: 1800, to: 260, q: 1.5, dur: 0.5, peak: 0.35, attack: 0.03 });
+    this.tone(out, { type: 'triangle', freq: 587, to: 494, dur: 0.18, peak: 0.16, attack: 0.005 });
+    this.tone(out, { type: 'triangle', freq: 392, to: 294, at: 0.13, dur: 0.36, peak: 0.16, attack: 0.005 });
+  }
+
+  /** A wave: lit, humming, let go, singing past, cutting, breaking (`WaveCue`). A glassy fifth runs through all of them. */
+  private wave(of: WaveCue['of'], small = false): void {
+    if (of === 'hum') {
+      // Overlapping the next, with a slow beat between two near notes.
+      const out = this.bus(0.15, 0.32);
+      for (const [freq, peak] of [[185, 0.4], [187.5, 0.4], [277, 0.16], [555, 0.05]] as const) this.tone(out, { type: 'sine', freq, dur: 0.62, peak, attack: 0.24 });
+      return;
+    }
+    if (of === 'fly') {
+      const out = this.bus(0.2, 0.5);
+      this.hiss(out, { filter: 'bandpass', freq: 1500 * vary(0.05), to: 1100, q: 3, dur: 0.24, peak: 0.5, attack: 0.08 });
+      this.tone(out, { type: 'triangle', freq: 740 * vary(0.02), to: 690, dur: 0.24, peak: 0.12, attack: 0.08 });
+      return;
+    }
+    if (of === 'lit') {
+      const out = this.bus(0.4, 1);
+      this.hiss(out, { filter: 'bandpass', freq: 700, to: 5200, q: 3, dur: 0.45, peak: 0.5, attack: 0.32 });
+      for (const [k, freq] of [370, 555, 740, 1110].entries()) this.tone(out, { type: 'triangle', freq, at: 0.07 * k, dur: 0.75 - 0.1 * k, peak: 0.2, attack: 0.012 });
+      this.ring(out, { base: 1480, partials: STEEL.slice(0, 3), at: 0.3, peak: 0.1, decay: 0.9 });
+      return;
+    }
+    if (of === 'sent') {
+      // A deep push, then a whoosh that opens and falls away with it, over a chord thrown forward.
+      const out = this.bus(0.45, 1.6);
+      const p = vary(0.03);
+      this.tone(out, { type: 'sine', freq: 170 * p, to: 42, dur: 0.42, peak: 0.95, attack: 0.004 });
+      this.hiss(out, { filter: 'bandpass', freq: 420, to: 3600, q: 0.9, dur: 0.2, peak: 1, attack: 0.1 });
+      this.hiss(out, { filter: 'bandpass', freq: 3400, to: 380, q: 1.1, at: 0.14, dur: 0.75, peak: 0.75, attack: 0.04 });
+      for (const [freq, to] of [[555, 370], [832, 555], [1110, 740]] as const) this.tone(out, { type: 'sawtooth', freq: freq * p, to: to * p, dur: 0.7, peak: 0.07, attack: 0.015 });
+      this.ring(out, { base: 1110 * p, partials: STEEL.slice(0, 4), at: 0.03, peak: 0.13, decay: 0.9 });
+      return;
+    }
+    if (of === 'cut') {
+      const out = this.bus(0.3, 1);
+      const p = vary(0.05);
+      this.hiss(out, { filter: 'highpass', freq: 3800, to: 1500, q: 0.8, dur: 0.12, peak: 0.7, attack: 0.001 });
+      this.ring(out, { base: 1480 * p, partials: STEEL.slice(0, 3), peak: 0.16, decay: 0.5 });
+      return;
+    }
+    // Broken: glass and light bursting.
+    const out = this.bus(0.4, small ? 0.6 : 1.1);
+    this.tone(out, { type: 'sine', freq: 240, to: 60, dur: 0.22, peak: 0.6, attack: 0.002 });
+    this.hiss(out, { filter: 'highpass', freq: 2200, to: 5000, q: 0.7, dur: 0.3, peak: 0.6, attack: 0.001, flutter: 34 });
+    for (let k = 0; k < (small ? 3 : 7); k++) this.ring(out, { base: (1400 + 2600 * Math.random()) * vary(0.05), partials: STEEL.slice(0, 2), at: 0.035 * k * (0.6 + 0.8 * Math.random()), peak: 0.09, decay: 0.3 });
+  }
+
+  /** A blow on an invulnerable Fighter: a big golden bell, with the thud of what struck it far below. */
+  private absorb(): void {
+    const out = this.bus(0.4, 1);
+    const p = vary(0.05);
+    this.tone(out, { type: 'sine', freq: 130 * p, to: 80, dur: 0.14, peak: 0.6, attack: 0.002 });
+    this.ring(out, { base: 740 * p, partials: STEEL, peak: 0.2, decay: 1.1 });
+    this.tone(out, { type: 'triangle', freq: 1480 * p, dur: 0.6, peak: 0.12, attack: 0.002 });
+  }
+
+  /** The ground groaning as a shock is wound up: a rumble that rises, with grit rattling over it. */
+  private groan(): void {
+    const out = this.bus(0.3, 0.9);
+    this.tone(out, { type: 'sine', freq: 34, to: 62, glide: 0.6, dur: 0.66, peak: 0.7, attack: 0.4 });
+    this.hiss(out, { filter: 'lowpass', freq: 120, to: 420, q: 1.2, dur: 0.66, peak: 0.6, attack: 0.45, flutter: 17 });
+    this.hiss(out, { filter: 'bandpass', freq: 2600, to: 4200, q: 1.5, at: 0.15, dur: 0.5, peak: 0.1, attack: 0.3, flutter: 31 });
+  }
+
+  /** The ground shaken: a boom far below everything else, the crack of the blow, and stone breaking and rolling away. */
+  private quake(): void {
+    const out = this.bus(0.6, 1.9);
+    const p = vary(0.05);
+    this.tone(out, { type: 'sine', freq: 92 * p, to: 24, dur: 1.3, peak: 1, attack: 0.003 });
+    this.tone(out, { type: 'triangle', freq: 150 * p, to: 38, dur: 0.35, peak: 0.7, attack: 0.002 });
+    this.hiss(out, { filter: 'lowpass', freq: 2400, to: 180, q: 0.8, dur: 0.28, peak: 0.95, attack: 0.001 });
+    this.hiss(out, { filter: 'lowpass', freq: 520, to: 90, q: 1, at: 0.05, dur: 1.4, peak: 0.6, attack: 0.05, flutter: 13 });
+    for (let k = 0; k < 7; k++) this.hiss(out, { filter: 'bandpass', freq: 500 + 1300 * Math.random(), q: 3, at: 0.16 + 0.11 * k + 0.06 * Math.random(), dur: 0.05, peak: 0.34 * (1 - k / 9), attack: 0.002 });
+  }
+
+  /** A thrown body coming down on its back: a deep thud, the breath knocked out of it, and a few stones. */
+  private slam(): void {
+    const out = this.bus(0.35, 1.5);
+    const p = vary(0.06);
+    this.tone(out, { type: 'sine', freq: 105 * p, to: 30, dur: 0.6, peak: 1, attack: 0.003 });
+    this.hiss(out, { filter: 'lowpass', freq: 1500, to: 160, q: 0.8, dur: 0.22, peak: 0.9, attack: 0.001 });
+    this.hiss(out, { filter: 'lowpass', freq: 420, to: 110, q: 1, at: 0.04, dur: 0.6, peak: 0.4, attack: 0.04, flutter: 15 });
+    for (let k = 0; k < 3; k++) this.hiss(out, { filter: 'bandpass', freq: 700 + 1200 * Math.random(), q: 3, at: 0.14 + 0.1 * k + 0.05 * Math.random(), dur: 0.05, peak: 0.24 * (1 - k / 5), attack: 0.002 });
+  }
+
+  /** A body caught: cloth and leather clapped together and dragged tight; with a Weapon, over the steel of its hook biting in. */
+  private grab(by: 'hands' | 'weapon'): void {
+    const out = this.bus(0.12, 1.3);
+    const p = vary(0.06);
+    this.tone(out, { freq: 170 * p, to: 70, dur: 0.16, peak: 0.8, attack: 0.002 });
+    this.hiss(out, { filter: 'bandpass', freq: 900 * p, to: 500, q: 0.9, dur: 0.09, peak: 0.9, attack: 0.001 });
+    this.hiss(out, { filter: 'bandpass', freq: 1500 * p, to: 700, q: 1.6, at: 0.07, dur: 0.24, peak: 0.35, attack: 0.05, flutter: 27 });
+    if (by === 'weapon') this.ring(out, { base: 1150 * p, partials: STEEL.slice(0, 3), peak: 0.2, decay: 0.35 });
+  }
+
+  /** A body heaved away: a long strain of cloth and air, rising to the moment it goes. */
+  private heave(): void {
+    const out = this.bus(0.12, 1.2);
+    this.hiss(out, { filter: 'bandpass', freq: 190 * vary(0.06), to: 900, q: 1.1, dur: 0.42, peak: 0.85, attack: 0.28 });
+    this.tone(out, { freq: 62, to: 110, glide: 0.3, dur: 0.38, peak: 0.45, attack: 0.2 });
+  }
+
+  /** Knives fanned out in the hand: a run of little clicks of steel, quick and rising. */
+  private fanOut(): void {
+    const out = this.bus(0.15, 0.7);
+    for (let k = 0; k < 5; k++) this.ring(out, { base: 2300 + 260 * k, partials: STEEL.slice(0, 2), at: 0.035 * k, peak: 0.1, decay: 0.12 });
+  }
+
+  /** `n` knives leaving the hand at once: one hard slash of air, each knife singing off a hair after the last. */
+  private throwFan(n: number): void {
+    const out = this.bus(0.15, 1.5);
+    const p = vary(0.05);
+    this.hiss(out, { filter: 'bandpass', freq: 1400 * p, to: 6200 * p, q: 1.6, dur: 0.2, peak: 0.95, attack: 0.02 });
+    for (let k = 0; k < n; k++) {
+      this.hiss(out, { filter: 'bandpass', freq: (3200 + 700 * k) * p, to: 7400, q: 7, at: 0.02 + 0.018 * k, dur: 0.24, peak: 0.4, attack: 0.02 });
+      this.ring(out, { base: (2500 + 330 * k) * p, partials: STEEL.slice(0, 2), at: 0.02 + 0.018 * k, peak: 0.07, decay: 0.35 });
+    }
+  }
+
+  /** HP drawn from a victim: a wet pull inwards, and one heartbeat as it arrives. */
+  private drain(): void {
+    const out = this.bus(0.2, 0.9);
+    this.hiss(out, { filter: 'bandpass', freq: 300, to: 1300 * vary(0.08), q: 4, dur: 0.42, peak: 0.5, attack: 0.34 });
+    this.tone(out, { type: 'sine', freq: 82, to: 44, at: 0.42, dur: 0.18, peak: 0.6, attack: 0.005 });
   }
 
   /** Too little Rage: two dull, damped knocks, the second lower. */

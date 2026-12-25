@@ -7,12 +7,13 @@ import { bindBlocked } from './primed';
 import type { Vec3 } from './vec';
 
 const tuning = loadTuningData();
+const PRIMED = { name: 'Primed Blade' };
 const { lock, wrench, follow } = bindTicks(tuning);
 
 /** Every Tick from Fighter 1 (`weapon`) swinging in `direction` at Fighter 0's Primed guard. */
 function bind(weapon = 'Longsword', direction: Direction = 'Left', distance = 1.5, more: Partial<FighterState> = {}): MatchState[] {
   let m = createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: ['Arming Sword', weapon] });
-  m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : { ...f, ...more })) } };
+  m = { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, special: PRIMED } : { ...f, ...more })) } };
   const guard: Intent = { ...IDLE_INTENT, block: true, direction: mirrorDirection(direction) };
   const out = [m];
   for (let t = 0; t < 130; t++) out.push((m = stepMatch(m, [guard, t >= 10 && t < 50 ? { ...IDLE_INTENT, attack: true, direction } : IDLE_INTENT], tuning)));
@@ -113,7 +114,7 @@ describe('the Bind of a Primed Blade', () => {
     expect(out.map((f) => f.action.kind)).toEqual(['Idle', 'Idle']);
     expect(out[1]!.lost).toBeUndefined();
     expect(out[1]!.sheathed).toBeFalsy();
-    expect(out[0]!.primed).toBe(true);
+    expect(out[0]!.special).toEqual(PRIMED);
     expect(seen).toEqual([]);
   });
 
@@ -123,14 +124,14 @@ describe('the Bind of a Primed Blade', () => {
     const hit = { type: 'Hit', attacker: 2, defender: 1, damage: 5 } as unknown as SimEvent;
     const out = resolveBinds(reeling, [hit], s.tick, arenaOf(tuning, s.arena), tuning, () => undefined);
     expect(out[1]!.lost).toBeDefined();
-    expect(out[0]!.primed).toBeUndefined();
+    expect(out[0]!.special).toBeUndefined();
     expect(out[0]!.motion.tick).toBe(lock + wrench);
   });
 
   it('lets go when the other falls or is gone, and when the Duel ends', () => {
     const s = midBind(lock + 5);
     const gone = s.fighters.map((f, i) => (i === 1 ? { ...f, hp: 0 } : f));
-    expect(resolveBinds(gone, [], s.tick, arenaOf(tuning, s.arena), tuning, () => undefined)[0]).toMatchObject({ primed: true, action: { kind: 'Idle' } });
+    expect(resolveBinds(gone, [], s.tick, arenaOf(tuning, s.arena), tuning, () => undefined)[0]).toMatchObject({ special: PRIMED, action: { kind: 'Idle' } });
     let over: SimState = { ...s, duel: { status: 'Over', winner: 0, tick: s.tick } };
     for (let t = 0; t < 60; t++) over = step(over, [], tuning);
     expect(over.fighters.map((f) => f.action.kind)).toEqual(['Idle', 'Idle']);
@@ -138,10 +139,10 @@ describe('the Bind of a Primed Blade', () => {
 
   it('cannot be switched off half way, nor acted out of', () => {
     let s = midBind(lock + 2);
-    const all: Intent = { ...IDLE_INTENT, whirlwind: true, attack: true, jump: true, move: { x: 1, z: 0 }, face: 2 };
+    const all: Intent = { ...IDLE_INTENT, special: true, attack: true, jump: true, move: { x: 1, z: 0 }, face: 2 };
     for (let t = 0; t < 5; t++) s = step(s, [all, all], tuning);
     expect(s.fighters.every(isBind)).toBe(true);
-    expect(s.fighters[0]!.primed).toBe(true);
+    expect(s.fighters[0]!.special).toEqual(PRIMED);
   });
 
   it('plays out the same from the same state', () => {

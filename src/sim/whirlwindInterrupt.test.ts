@@ -8,7 +8,7 @@ import { swordWhirls } from './whirlwindWeapons.testdata';
 import { resolveContacts, type BladeContact, type KickContact } from './combat';
 import { createInitialState, hashState, IDLE_INTENT, step, teamPlacements, whirlwindTimings, type FighterState, type Intent, type Placement, type SimEvent, type SimState } from './index';
 
-const base = swordWhirls(loadTuningData());
+const base = swordWhirls(loadTuningData(), 'Dagger');
 const t = whirlwindTimings(base);
 const corner = (x: number, z: number) => ({ x, y: 0, z });
 const flat: ArenaGeometry = { name: 'pen', walk: [{ id: 'floor', points: [corner(-20, -20), corner(-20, 20), corner(20, 20), corner(20, -20)] }], walls: [], spawns: [] };
@@ -39,7 +39,7 @@ function run(scene: Scene): Frame[] {
     const others = scene.give && at >= 0 ? scene.give(at, s) : scene.teams.map(() => ({}));
     s = step(s, scene.teams.map((_, i) => ({ ...IDLE_INTENT, ...(i === 0 ? { direction: 'Right' as const, crouch: scene.crouch ?? false, ...mine, ...(at >= 0 ? scene.steer : {}) } : others[i]) })), tuning);
   };
-  for (let i = 0; i < t.armTicks + 1; i++) go(-1, { whirlwind: true });
+  for (let i = 0; i < t.armTicks + 1; i++) go(-1, { special: true });
   go(-1, {});
   expect(s.fighters[0]!.action).toMatchObject({ kind: 'Whirlwind', phase: 'Spin' });
   const frames: Frame[] = [];
@@ -143,7 +143,7 @@ describe('Interrupting the spinner', () => {
   it("a Kick's Shove on the Wind-up does not end the hold", () => {
     let s = createInitialState(tuning, 1, [SPINNER, in1(0, 0.95, Math.PI)], [], [0, 1], 'pen');
     const tick = (mine: Partial<Intent>, theirs: Partial<Intent>): void => {
-      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', whirlwind: true, ...mine }, { ...IDLE_INTENT, ...theirs }], tuning);
+      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', special: true, ...mine }, { ...IDLE_INTENT, ...theirs }], tuning);
     };
     tick({}, { kick: true });
     let landed: SimEvent | undefined;

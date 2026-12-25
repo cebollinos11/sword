@@ -119,7 +119,7 @@ describe('a Whirlwind’s charge', () => {
     const audio = new SimAudio({ play: (c) => void (c.sound === 'WhirlwindCharge' && log.push('charge')), stopCharge: (f) => void log.push(`stop ${f}`) }, tuning);
     let s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }], ['Arming Sword']);
     for (let i = 0; i < held + 40; i++) {
-      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', whirlwind: i < held }], tuning);
+      s = step(s, [{ ...IDLE_INTENT, direction: 'Right', special: i < held }], tuning);
       const heard = spoil(s, i);
       audio.onTick(i, heard.events, heard);
     }

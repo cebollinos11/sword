@@ -5,7 +5,7 @@
 import { sizedTuning, throwableTuning, THROWING_DAGGERS, type TuningData } from '../tuning';
 import { PACE_MODS, RELIC_ADDITIONS, RELIC_COUNTS, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, SPARSE_MODS, type RelicEffect, type RelicEffects } from '../tuning/relics';
 import type { FighterState } from './state';
-import { windUpTuning } from './tempo';
+import { paceTuning, windUpTuning } from './tempo';
 
 /*
  * Rounding rule, for every place that reads a Mod: none. HP and damage are real numbers already (a Hit's damage is a product of
@@ -147,21 +147,31 @@ export const poiseOf = (f: Pick<FighterState, 'mods'>): number => f.mods?.poise 
 /** Whether `mods` change nothing (a sparse Mod left out is its `NO_MODS` value). */
 export const isNoMods = (mods: StoredMods): boolean => RELIC_EFFECTS.every((key) => (mods[key] ?? NO_MODS[key]) === NO_MODS[key]);
 
+/** How many times as fast as its Weapon's own the Attack `f` is making plays (`AttackAction.pace`; 1 for any other Attack or Action). */
+export const paceOf = (f: Pick<FighterState, 'action'>): number => (f.action.kind === 'Attack' ? (f.action.pace ?? 1) : 1);
+
 /**
- * The Tuning Data a Fighter's own Motions play by: its Size's (`sizedTuning`), with every Weapon's Attack Wind-up stretched by its `windUp`
- * Mod (`windUpTuning`). The standard Tuning Data itself for a standard Fighter without a `windUp`, so it plays and poses as it always did.
+ * `tuning` with Attacks timed as a Fighter's own are: at their `pace` (`paceTuning`), the Wind-up stretched by its `windUp` Mod (`windUpTuning`). What
+ * times an Attack without posing it (its Chamber window, an AI's reading of one it saw) reads this.
+ */
+export const swingTuning = (tuning: TuningData, pace: number, windUp: number): TuningData => windUpTuning(paceTuning(tuning, pace), windUp);
+
+/**
+ * The Tuning Data a Fighter's own Motions play by: its Size's (`sizedTuning`), with every Weapon's Attacks at the pace of the one it is making and their
+ * Wind-up stretched by its `windUp` Mod (`swingTuning`). The standard Tuning Data itself for a standard Fighter without either, so it plays and poses as it always did.
  * Every place that times or poses a Fighter's own Motion (its Action this Tick, its pose, its Chamber window, the drawing) reads this one.
  */
-export function fighterTuning(standard: TuningData, f: Pick<FighterState, 'mods' | 'size'>): TuningData {
+export function fighterTuning(standard: TuningData, f: Pick<FighterState, 'mods' | 'size' | 'action'>): TuningData {
   // A Fighter's own Tuning Data handed on as the standard one (a Landing's Stagger, `staggerFighter`) is not stretched twice.
   if (stretchedTunings.has(standard)) return standard;
   const windUp = windUpOf(f);
-  const own = sizedTuning(windUpTuning(standard, windUp), f.size);
-  if (windUp !== 1) stretchedTunings.add(own);
+  const pace = paceOf(f);
+  const own = sizedTuning(swingTuning(standard, pace, windUp), f.size);
+  if (windUp !== 1 || pace !== 1) stretchedTunings.add(own);
   return own;
 }
 
-/** Every Tuning Data `fighterTuning` gave a Fighter with a `windUp` Mod (a Wind-up already stretched). */
+/** Every Tuning Data `fighterTuning` gave a Fighter with a `windUp` Mod or an Attack with a `pace` (already stretched, or quickened). */
 const stretchedTunings = new WeakSet<TuningData>();
 
 /**

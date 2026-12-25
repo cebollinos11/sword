@@ -30,7 +30,7 @@ import { bakeImpostorAtlases, portraitImage, type ImpostorAtlases } from '../ren
 import type { Body } from '../render/bodyModel';
 import type { Renderer } from '../render/renderer';
 import { firstPersonBlocked, type FirstPersonView } from '../render/firstPerson';
-import { cameraForHeight, placeOrbitCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
+import { cameraForHeight, followHeight, placeOrbitCamera, placeThirdPersonCamera } from '../render/thirdPersonCamera';
 import { soldierAt } from '../render/impostor';
 import { deathTint, flightCamera, flybyCamera, FLIGHT_SECONDS, TakeoverMark } from '../render/takeoverView';
 import { LoadingBar, nextPaint, WARM_UP_DETAIL } from './loadingBar';
@@ -271,7 +271,7 @@ export class BattleScreen {
     const f = duel.fighters[me]!;
     const g = before.fighters[me] ?? f;
     const l = (a: number, b: number) => a + (b - a) * alpha;
-    const at = { x: l(g.position.x, f.position.x), y: l(g.y, f.y), z: l(g.position.z, f.position.z) };
+    const at = { x: l(g.position.x, f.position.x), y: l(before.fighters[me] ? followHeight(before.fighters, me) : f.y, followHeight(duel.fighters, me)), z: l(g.position.z, f.position.z) };
     const status = playerStatus(duel, me);
     this.time += seconds;
     // Fallen: a countdown; once the Soldier the Player will take over is chosen, it is marked where it stands.

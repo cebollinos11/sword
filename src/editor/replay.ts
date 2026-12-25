@@ -36,9 +36,9 @@ import { fail, ValidationError } from '../validate';
 export const REPLAY_FORMAT = 'sword-replay';
 /**
  * Version 2: a Gauntlet Match is a Delver Run (docs/plans/delver.md). A version 1 replay of a Gauntlet was a Hall-graph Run, which
- * no longer plays, so it is refused; a version 1 Duels replay plays as before.
+ * no longer plays, so it is refused; a version 1 Duels replay plays as before. Version 3: the Intent's `special` was `whirlwind`, still read.
  */
-export const REPLAY_VERSION = 2;
+export const REPLAY_VERSION = 3;
 
 /**
  * How the run started: a bare Duel from given placements, or a Match. Both are seeded, and name
@@ -378,6 +378,8 @@ function parseIntent(raw: unknown, path: string): Intent {
   const o = v.object(raw, path);
   const move = v.object(o.move, `${path}.move`);
   const direction = v.oneOf(DIRECTIONS, o.direction, `${path}.direction`);
+  // Before version 3 the Special button was sent as `whirlwind`.
+  const special = o.special ?? o.whirlwind;
   const face = o.face === undefined || o.face === null ? null : num(o.face, `${path}.face`);
   return {
     move: { x: num(move.x, `${path}.move.x`), z: num(move.z, `${path}.move.z`) },
@@ -394,7 +396,7 @@ function parseIntent(raw: unknown, path: string): Intent {
     ...(o.crouch === undefined ? {} : { crouch: bool(o.crouch, `${path}.crouch`) }),
     ...(o.roll === undefined ? {} : { roll: bool(o.roll, `${path}.roll`) }),
     ...(o.kick === undefined ? {} : { kick: bool(o.kick, `${path}.kick`) }),
-    ...(o.whirlwind === undefined ? {} : { whirlwind: bool(o.whirlwind, `${path}.whirlwind`) }),
+    ...(special === undefined ? {} : { special: bool(special, `${path}.special`) }),
     ...(o.throw === undefined ? {} : { throw: bool(o.throw, `${path}.throw`) }),
     ...(o.throwHeld === undefined ? {} : { throwHeld: bool(o.throwHeld, `${path}.throwHeld`) }),
     ...(o.sheathe === undefined ? {} : { sheathe: bool(o.sheathe, `${path}.sheathe`) }),
@@ -498,7 +500,7 @@ export function parseReplay(text: string): Replay {
 function readReplay(raw: unknown): Replay {
   const o = v.object(raw, 'replay');
   if (o.format !== REPLAY_FORMAT) fail('format', `"${REPLAY_FORMAT}" (not a replay file)`, o.format);
-  if (o.version !== REPLAY_VERSION && o.version !== 1) fail('version', `${REPLAY_VERSION}`, o.version);
+  if (o.version !== REPLAY_VERSION && o.version !== 2 && o.version !== 1) fail('version', `${REPLAY_VERSION}`, o.version);
   const setup = parseSetup(o.setup);
   if (o.version === 1 && setup.kind === 'Match' && setup.config.format === 'Gauntlet') fail('version', `${REPLAY_VERSION}: a version 1 Gauntlet replay is a Hall-graph Run, which no longer plays`, o.version);
   const ticks = int(o.ticks, 'ticks', 0);

@@ -192,7 +192,7 @@ describe('the Twin Swords', () => {
   it('spins a Whirlwind to the Left with the off sword', () => {
     const dual = true;
     expect(whirlwindHoldMotion('Left', dual)).toBe('WhirlwindHoldRight' + MIRROR_SUFFIX);
-    const run = solo(hold(20, { whirlwind: true, direction: 'Left' }));
+    const run = runDuel(withWeapon(tuning, { special: 'Whirlwind' }, TWIN), { placements: [{ position: { x: 0, z: 0 }, facing: 0 }], weapons: [TWIN], a: hold(20, { special: true, direction: 'Left' }) });
     const f = fighter(run, 19);
     expect(f.action.kind).toBe('Whirlwind');
     expect(f.motion.name).toBe('WhirlwindHoldRight' + MIRROR_SUFFIX);

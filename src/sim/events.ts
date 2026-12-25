@@ -1,7 +1,13 @@
 import type { HitZone } from '../tuning';
 import type { Direction } from './intent';
-import type { AttackPhase, DeathCause, Hand, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
+import type { AttackPhase, DeathCause, Hand, HoldPhase, KnockdownPhase, StaggerCause, WhirlwindPhase } from './state';
 import type { Vec3 } from './vec';
+
+/**
+ * Present (true) on a blow an invulnerable Fighter took (`absorbs`): it did nothing to it (a Kick or a Whirlwind's touch may still have pushed it), and its
+ * `damage` is 0. A teammate's harmless touch has 0 damage as well, without this.
+ */
+export type Absorbed = true;
 
 /** A Fighter's Attack entered a phase (Wind-up on press, Release = the swing sound, Recovery). */
 export interface AttackPhaseEvent {
@@ -31,6 +37,70 @@ export interface WhirlwindPhaseEvent {
   readonly type: 'WhirlwindPhase';
   readonly fighter: number;
   readonly phase: WhirlwindPhase | 'Cancelled';
+}
+
+/** A Fighter's cast (a Special of kind `cast`, by name) entered a phase: the Wind-up on the press, the Release, and the Recovery at its moment (`src/sim/actions/cast.ts`). */
+export interface CastPhaseEvent {
+  readonly type: 'CastPhase';
+  readonly fighter: number;
+  readonly name: string;
+  readonly phase: AttackPhase;
+}
+
+/** A cast shook the ground at `from`, its wielder's feet (`src/sim/shock.ts`): once, whoever it fells. Each it reached has a `ShockHit` after it. */
+export interface ShockwaveEvent {
+  readonly type: 'Shockwave';
+  readonly fighter: number;
+  readonly name: string;
+  readonly from: Vec3;
+}
+
+/** A cast's shock reached an enemy standing on the ground: its damage and a Knockdown (or a Stagger, for one that kept its feet: `KnockdownResistedEvent`). */
+export interface ShockHitEvent {
+  readonly type: 'ShockHit';
+  readonly attacker: number;
+  readonly defender: number;
+  /** World-space point: the ground under the defender. */
+  readonly point: Vec3;
+  readonly damage: number;
+  readonly absorbed?: Absorbed;
+}
+
+/** A Holder's hold (a Special of kind `hold`, by name) entered a phase: the Wind-up on the press, a Recovery as it missed or let go of whom it threw. */
+export interface HoldPhaseEvent {
+  readonly type: 'HoldPhase';
+  readonly fighter: number;
+  readonly name: string;
+  readonly phase: HoldPhase;
+}
+
+/** A hold caught Fighter `caught` (`src/sim/hold.ts`): from here on `fighter` holds it. */
+export interface GrabEvent {
+  readonly type: 'Grab';
+  readonly fighter: number;
+  readonly caught: number;
+  readonly name: string;
+  /** World-space point it is caught at. */
+  readonly point: Vec3;
+}
+
+/** A Holder let go of `released`: it threw it, or (`dropped`) its hold was broken and the other is free, unhurt. */
+export interface HoldEndEvent {
+  readonly type: 'HoldEnd';
+  readonly fighter: number;
+  readonly released: number;
+  readonly dropped: boolean;
+}
+
+/** A thrown Fighter landed, or fell out of the Arena: what the throw and the fall together did to it (its `Land` says no damage). It is a blow of `attacker`'s, who threw it. */
+export interface SlamEvent {
+  readonly type: 'Slam';
+  readonly attacker: number;
+  readonly defender: number;
+  /** World-space point: the ground it landed on. */
+  readonly point: Vec3;
+  readonly damage: number;
+  readonly absorbed?: Absorbed;
 }
 
 /** A Fighter's Whirlwind Wind-up has been held long enough: letting go now Spins. Raised once, on the Tick it arms. */
@@ -75,6 +145,7 @@ export interface HitEvent {
   readonly travel?: Vec3;
   /** Present (true) only for a Whirlwind's blow: half damage (none to a teammate), a Knockdown, never a Heavy Blow. */
   readonly whirlwind?: true;
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -91,6 +162,7 @@ export interface KickLandedEvent {
   /** World-space contact point. */
   readonly point: Vec3;
   readonly damage: number;
+  readonly absorbed?: Absorbed;
 }
 
 /** A Punch's fist connected with an enemy: damage only, its Action untouched. */
@@ -102,6 +174,7 @@ export interface PunchLandedEvent {
   /** World-space contact point. */
   readonly point: Vec3;
   readonly damage: number;
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -117,6 +190,10 @@ export interface ChainKnockdownEvent {
   /** World-space point where the two bodies met (between them, at the height of the struck Fighter's waist). */
   readonly point: Vec3;
   readonly damage: number;
+  /** The pushed body (`by`) was thrown by a hold, or bowled over by one that was (`FighterState.bowled`). */
+  readonly thrown?: true;
+  /** The pushed body ran into an invulnerable Fighter: that one stands, and the chain stops at it. */
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -138,6 +215,29 @@ export interface DaggerThrownEvent {
   readonly thrower: number;
   /** The Throwable's kind (Tuning Data `throwables`); absent for a Throwing Dagger. */
   readonly kind?: string;
+  /** Present for a cast's shots: how many left the hand at once. They are `projectiles`, so no count dropped. */
+  readonly shots?: number;
+}
+
+/** A side swing let its wave go (`src/sim/wave.ts`): its Special, spent. */
+export interface WaveSentEvent {
+  readonly type: 'WaveSent';
+  readonly fighter: number;
+  /** The Special, by name, and what it sent (Tuning Data `projectiles`). */
+  readonly name: string;
+  readonly kind: string;
+  readonly swing: 'Left' | 'Right';
+  /** Sent by a crouched swing, along the ground: to be jumped, not Ducked. */
+  readonly low: boolean;
+}
+
+/** A Wall, a shut Door or the ground stopped a wave flying along `direction` at `point` (`ended`), or cut a side of it off there while the rest flies on. (One that ran out of Ticks just fades.) */
+export interface WaveBrokenEvent {
+  readonly type: 'WaveBroken';
+  readonly kind: string;
+  readonly point: Vec3;
+  readonly direction: Vec3;
+  readonly ended: boolean;
 }
 
 /** A thrown Throwable stuck in a Wall or Walk Surface at `point` (one that ran out of Ticks just drops out). */
@@ -176,6 +276,7 @@ export interface DaggerHitEvent {
   readonly damage: number;
   /** The dagger's velocity at contact (the struck body's flash shudders along it). */
   readonly travel?: Vec3;
+  readonly absorbed?: Absorbed;
 }
 
 /**
@@ -340,11 +441,31 @@ export interface BindEvent {
   readonly point: Vec3;
 }
 
-/** A Fighter's Primed Blade was switched on or off (`src/sim/primed.ts`), or went off with its Weapon. Spent by a Disarm it says `Disarmed` instead. */
+/** A Fighter's Primed Blade, or its `wave`, was switched on or off (`src/sim/primed.ts`), or went off with its Weapon. Spent it says `Disarmed`, or `WaveSent`, instead. */
 export interface PrimedEvent {
   readonly type: 'Primed';
   readonly fighter: number;
   readonly on: boolean;
+  /** Present for a wave (`src/sim/wave.ts`). */
+  readonly wave?: true;
+}
+
+/** A Fighter's timed effect (a Special of kind `effect`, by name) began, or is over (`src/sim/effect.ts`): run out, or gone with its Weapon or its Fighter. */
+export interface EffectEvent {
+  readonly type: 'Effect';
+  readonly fighter: number;
+  readonly name: string;
+  readonly on: boolean;
+}
+
+/** A Fighter's Hit healed it by an effect's `lifeSteal`: `amount` HP drawn from Fighter `from`, where the blade met it. */
+export interface LifeStealEvent {
+  readonly type: 'LifeSteal';
+  readonly fighter: number;
+  readonly from: number;
+  readonly amount: number;
+  /** World-space contact point. */
+  readonly point: Vec3;
 }
 
 /** A Disarmed Fighter has its Weapon again: it took it up (in hand), or it came back by itself (`returned`: in its slot, to be Drawn). */
@@ -380,13 +501,13 @@ export interface PoiseEvent {
   readonly broken: boolean;
 }
 
-/** A Player asked for its Weapon's Special without the Rage it costs (`src/sim/rage.ts`), once per press: nothing starts. */
+/** A Player asked for its Special without the Rage it costs (`src/sim/rage.ts`), once per press: nothing starts. */
 export interface RageDeniedEvent {
   readonly type: 'RageDenied';
   readonly fighter: number;
 }
 
-/** A Player's Rage reached the cost of its Weapon's Special (`charges` times over): it can be used now. */
+/** A Player's Rage reached the cost of its Special (`charges` times over): it can be used now. */
 export interface RageReadyEvent {
   readonly type: 'RageReady';
   readonly fighter: number;
@@ -397,18 +518,21 @@ export interface RageReadyEvent {
  * Everything observable that happened during one Tick, in order. Add new
  * members to this union; consumers switch on `type`.
  */
-export type SimEvent = AttackPhaseEvent | BindEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
+export type SimEvent = AttackPhaseEvent | CastPhaseEvent | HoldPhaseEvent | GrabEvent | HoldEndEvent | SlamEvent | ShockwaveEvent | ShockHitEvent | BindEvent | EffectEvent | LifeStealEvent | KickPhaseEvent | PunchPhaseEvent | WhirlwindPhaseEvent | WhirlwindArmedEvent | KnockdownPhaseEvent | DeathEvent | HitEvent | KickLandedEvent | PunchLandedEvent | ChainKnockdownEvent | KnockdownResistedEvent | DaggerThrownEvent | WaveSentEvent | WaveBrokenEvent | DaggerStuckEvent | DaggerBouncedEvent | DaggerHitEvent | SoldierHitEvent | DaggerBlockedEvent | BlockEvent | WallStrikeEvent | ChamberEvent | StaggerEvent | PoiseEvent | RageDeniedEvent | RageReadyEvent | FeintEvent | StepEvent | JumpEvent | LandEvent | SheathedEvent | DrawnEvent | DisarmedEvent | PrimedEvent | WeaponRecoveredEvent | DuelEndEvent;
 
-/** The Fighter whose blow this Tick last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, or the Chain Knockdown its blow started), or -1. */
-export function killerOf(events: readonly SimEvent[], fighter: number): number {
-  let by = -1;
+/** The blow this Tick that last struck Fighter `fighter` (a Hit, Kick, Punch, Throwing Dagger, a cast's shock, a throw's Landing, or a Chain Knockdown) and whose it was: a Chain Knockdown's is the Fighter's whose blow started it. */
+export function lastBlow(events: readonly SimEvent[], fighter: number): { readonly by: number; readonly blow: SimEvent } | null {
+  let last: { by: number; blow: SimEvent } | null = null;
   for (const b of events) {
-    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded') && b.defender === fighter) by = b.attacker;
-    else if (b.type === 'ChainKnockdown' && b.fighter === fighter) by = b.source;
-    else if (b.type === 'DaggerHit' && b.defender === fighter) by = b.thrower;
+    if ((b.type === 'Hit' || b.type === 'KickLanded' || b.type === 'PunchLanded' || b.type === 'ShockHit' || b.type === 'Slam') && b.defender === fighter) last = { by: b.attacker, blow: b };
+    else if (b.type === 'ChainKnockdown' && b.fighter === fighter) last = { by: b.source, blow: b };
+    else if (b.type === 'DaggerHit' && b.defender === fighter) last = { by: b.thrower, blow: b };
   }
-  return by;
+  return last;
 }
+
+/** The Fighter whose blow this Tick last struck Fighter `fighter` (`lastBlow`), or -1. */
+export const killerOf = (events: readonly SimEvent[], fighter: number): number => lastBlow(events, fighter)?.by ?? -1;
 
 /** Collects the events of one Tick. */
 export type Emit = (event: SimEvent) => void;

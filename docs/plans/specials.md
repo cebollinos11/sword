@@ -1,0 +1,360 @@
+# Specials: one for every Weapon, any for any Weapon
+
+Every Weapon gets its own Special (G / R1, paid for with Rage: docs/plans/rage.md). Which Weapon has which is Tuning Data only, so the design can change
+without code.
+
+> Read first: this file, `CONTEXT.md` (**Special**, **Rage**, **Whirlwind**, **Primed Blade**, **Knockdown**, **Chain Knockdown**, **Weaponless**),
+> `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
+> One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean. The slow tier (`npm run test:slow`) runs once, after the last Stage.
+
+Status: done, all six Stages built.
+
+## Progress
+
+- [x] Stage 1: the generic base, with today's two Specials moved onto it
+- [x] Stage 2: timed effects (Flurry, Life Link, Aegis, Hellfire)
+- [x] Stage 3: casts (Earthshaker, Fan of Knives)
+- [x] Stage 4: holds (Suplex, Hook and Fling)
+- [x] Stage 5: the AI uses and answers them
+- [x] Stage 6: Crescent Wave, for the Longsword
+
+## The roster (chosen by the user)
+
+| Wielding | Special | What it does | Family |
+|---|---|---|---|
+| Arming Sword | Primed Blade | The next Block catches the blade in a Bind and Disarms (built) | next blow |
+| Longsword | Crescent Wave | The next side swing sends a flying arc through everyone in line; ducked or jumped | next blow |
+| Twin Swords | Flurry | X s of much faster swings with no Recovery between them | timed effect |
+| Dagger | Fan of Knives | 5 knives thrown in an arc | cast |
+| Dagger | Life Link | X s in which the damage its blade does heals its wielder | timed effect |
+| Sword and Shield | Aegis | X s in which nothing normal harms it; lava, water and an abyss still kill | timed effect |
+| Sledge Hammer | Earthshaker | Slams the ground: everyone standing within 4 m falls; jumped | cast |
+| Quarterstaff | Whirlwind | As it is | its own Action |
+| Halberd | Hook and Fling | Hooks an enemy and heaves it over its head to land behind; it is hurt as it lands | hold |
+| Flail | Hellfire | X s with the ball on fire: unblockable, full Spin-up from the first Tick, never lost on a Chain | timed effect |
+| No Weapon in hand | Suplex | Grabs an enemy, carries it up to X s, throws it: hurt as it lands, bowling over whoever it meets. Hit while carrying, it drops it | hold |
+
+"Aegis" and "Hellfire" are working names.
+
+## How any Weapon can have any Special
+
+1. **One table.** `data/specials.json` holds every Special by name: its `cost` (moved from `rage.costs`), its `kind` and its numbers. A Weapon file names one
+   (`special`), and `unarmed` in the same table names the one for a Fighter with no Weapon in hand.
+2. **One question.** `specialOf(f, tuning)` says which Special a Fighter has now: its Weapon's with it in hand, else `unarmed`. Everything (the Actions, Rage,
+   the Rage bar, the AI) asks it. No rule ever asks for a Weapon by name.
+3. **A few mechanisms, not ten.** Five `kind`s cover the roster. Most new ideas become a new entry with other numbers.
+
+| Kind | What the press does | Specials |
+|---|---|---|
+| `effect` | Turns on a set of flags for `seconds`. No Action, so it can be pressed mid-swing | Flurry, Life Link, Aegis, Hellfire |
+| `primed` | Switches on; the next Block of a blade catches it | Primed Blade |
+| `wave` | Switches on; the next side swing sends its projectile flying | Crescent Wave |
+| `cast` | An Action: Wind-up, one moment where it happens, Recovery | Earthshaker, Fan of Knives |
+| `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex |
+
+   The Whirlwind stays the Action it is, as a sixth kind.
+
+4. **Effects are flags that mix.** An `effect` lists any of `swingSpeed`, `noRecovery`, `lifeSteal`, `invulnerable`, `unblockable`, `fullSpinUp`. A burning,
+   life-stealing Dagger is one line of data. A flag that means nothing to a Weapon does nothing (`fullSpinUp` without a Spin-up).
+5. **Motions have defaults.** Each cast and hold plays a default Motion that a Weapon may override, as the Whirlwind does. The loader refuses a Weapon that names a
+   Special whose Motions it cannot play.
+6. **A test holds us to it.** One test plays every Special with every Weapon from press to end. The Flail may be left out of casts and holds by a list in that
+   test; effects must work with it.
+
+Sketch (numbers are first guesses):
+
+```json
+{
+  "unarmed": "Suplex",
+  "specials": {
+    "Whirlwind":      { "kind": "whirlwind", "cost": 50 },
+    "Primed Blade":   { "kind": "primed", "cost": 50 },
+    "Flurry":         { "kind": "effect", "cost": 50, "seconds": 5, "swingSpeed": 1.8, "noRecovery": true },
+    "Life Link":      { "kind": "effect", "cost": 50, "seconds": 8, "lifeSteal": 0.5 },
+    "Aegis":          { "kind": "effect", "cost": 50, "seconds": 4, "invulnerable": true },
+    "Hellfire":       { "kind": "effect", "cost": 50, "seconds": 8, "unblockable": true, "fullSpinUp": true },
+    "Earthshaker":    { "kind": "cast", "cost": 50, "motion": "Earthshaker", "shock": { "radius": 4, "damage": 10, "height": 0.5 } },
+    "Fan of Knives":  { "kind": "cast", "cost": 50, "motion": "FanThrow", "shots": { "projectile": "Fan Knife", "count": 5, "spread": 60 } },
+    "Suplex":         { "kind": "hold", "cost": 50, "motion": "Suplex", "by": "hands", "reach": 1.1, "arc": 45, "lunge": 0.5, "walk": 0.35, "carrySeconds": 3, "throwForward": 5, "throwUp": 3, "landDamage": 20 },
+    "Hook and Fling": { "kind": "hold", "cost": 50, "motion": "Hook", "by": "weapon", "reach": 2.2, "arc": 35, "lunge": 0, "walk": 0.4, "carrySeconds": 0, "throwForward": -4, "throwUp": 2, "landDamage": 25 }
+  }
+}
+```
+
+## Rules for all of them
+
+| # | Decision (a default unless the user chose it) |
+|---|---|
+| No Weapon in hand | Weaponless, Disarmed and Sheathed all count. So Sheathing swaps a Player's Special for the Suplex, from the same Rage. |
+| Rage spent | An effect: as it starts. Primed: when it triggers. A cast (Fan of Knives): as it starts. Earthshaker, Hook and Fling and Suplex: 10 as they start (`startCost`), 40 more as they come off (the slam lands, felling someone or not; the hold catches someone), so a miss or an interruption costs the 10 (the user's rule, 2026-12-24). |
+| Rage earned | None from what a cast, a hold or a Whirlwind does itself. An effect's ordinary swings earn as ever, except that no effect can pay for its own next use: nothing is earned while one runs. |
+| Pressed again | Ignored while an effect runs. |
+| An effect ends | At its time, on death, at a new Duel or Floor, or when its Weapon is lost or changed. Sheathing keeps it running. It is counted by the Tick, so Hit-stop does not stretch it. |
+| Seen by all | Every effect shows on the Fighter for everyone, and its last second flickers. The Rage bar shows the time left to its Player. |
+| Soldiers in the Crowd | Only knives and the Crescent Wave reach them, as Throwables do. The rest meets full Fighters only, as the Whirlwind. |
+
+## Each Special
+
+**Flurry.** Wind-up and Release play faster. While attack is held it swings again and again in the Direction last aimed, going straight from Release into the
+next Wind-up, Hit or miss. A Block still Staggers it: that is the answer to it. The pace is fixed as each swing starts (kept on the Attack), or the
+playhead would jump when the effect ends. Damage follows Blade Speed only within bounds (ADR 0034), so it cannot run away.
+
+**Life Link.** Heals `lifeSteal` of the HP its Weapon's Hits really took from enemies (never overkill), up to max HP. Kicks, Punches and Throwables do not count.
+
+**Aegis.** No damage, Stagger, Knockdown, Slow, Disarm, Block Break or hold. An Attack on it lands with a ring of gold and does nothing. Fall damage counts as a
+normal source: none. **Kicks still push it**, so an enemy's answer is to kick it into the lava.
+
+**Hellfire.** No Block stops it, a shield's included. A Chamber, ducking, distance and hitting first still work. Every swing starts at full Spin-up.
+
+**Earthshaker.** The Weapon comes down at the end of a Wind-up of about 0.7 s. Every enemy within the radius with its feet on the ground, near the same height
+and with no Wall between is knocked down, away from the wielder. In the air on that Tick, it is safe. A Block does not help. Teammates are untouched.
+
+**Fan of Knives.** Five projectiles at even angles across the spread, thrown like Throwing Daggers but not taken from the Fighter's own. They are a kind of
+their own ("Fan Knife"), never offered as a Throwable: no Homing, or all five would turn onto one enemy, and their own damage and Slow (a dagger's nearly
+stops its victim for 3 s, too much for five enemies at once).
+
+**Suplex.** A short lunge catches the nearest enemy in front. It ignores Blocks, as a Kick does; dodge it, jump or hit first. The victim lies across the
+shoulders; its carrier walks slowly and turns. G or attack throws at once, else it throws when the time is up. Any wounding blow on the carrier drops the
+victim, which lands on its feet unhurt.
+
+**Hook and Fling.** The same rules at the Halberd's reach with no carrying: caught, up, over the head, released behind.
+
+**Both holds.** The victim leaves the hold in a Knockdown in the air, marked as pushed by its thrower. So today's rules already make it bowl over whoever it
+meets (Chain Knockdown), stop at Walls (ADR 0035), fall off ledges and die in lava.
+
+- **Landing damage is the Special's own `landDamage`**, on top of the fall's. Fall damage alone is capped at 10 of 100 HP (`MAX_FALL_DAMAGE`), too little for a
+  full Special. It is dealt once, at the first Landing, and credits the thrower with the kill, which a fall does not do today.
+- **Armour:** a Fighter with Poise left cannot be lifted. The attempt spends what a Heavy Blow does. A Buckler Rim resists by its chance. A Boss (Juggernaut) can so
+  be thrown only once its Poise is broken.
+- A Fighter that is down, held, or holding someone cannot be caught.
+
+**Crescent Wave.** Switched on, the next Left or Right swing sends it. It flies at the height of the swing: high when standing (duck), low when crouched
+(jump). It cuts each enemy once and only a shield Blocks it, as the Fuma.
+
+## In the code
+
+- **State:** `FighterState.special?: { name, until? }` replaces `primed`; `specialHeld` stays. Absent otherwise, so other states hash as they always did. `bind.ts`
+  reads and clears `primed` too (`resolveBinds`: a Primed Blade that went off half way tears nothing; an early Chamber's Bind leaves it on).
+- **Intent:** `whirlwind` becomes `special`. It is the same button on the wire; bump `PROTOCOL_VERSION`, since the state changes too.
+- **Invulnerable** needs one gate. HP is lowered in about eight places (`combat.ts`, `step.ts`), each followed by its own Stagger or Knockdown. First move
+  them behind one `wound(...)` helper with no change in behaviour, then add the rule there. A Hit of 0 damage already means a teammate's touch, so events need
+  an `absorbed` flag of their own.
+- **Flurry** builds on the Slow Quirk's per-Fighter Tempo (`fighterTuning`, `windUpTuning`), and on the Whiff Chain, which already skips Recovery after a miss.
+- **Hellfire:** `blocksAttack` is false for an unblockable attacker; `startAttack` begins at `spinUpChargeTicks`.
+- **Casts:** one `Cast` Action modelled on the Kick and the Throw, whose `releaseEnd` marker is the moment. Its shock is resolved with the Tick's contacts, its shots
+  launched where Throwables are. Projectiles that are not Throwables live in their own table, looked up by the same `kindOf`.
+- **Holds** follow the Bind (`src/sim/bind.ts`), which already links two Fighters: one Action with a `role` and `with`, placed after the Actions and before the
+  Skeletons are solved (`holdBinds`), ended after the Tick's blows (`resolveBinds`), checked over the wire. A `Hold` Action does the same with the roles
+  `Holder` and `Held`. What the Bind does not do, and is new here: it moves a body. Each Tick the victim is put where the holder's pose says, a pure function;
+  held, it does not walk, collide or stand on ground. That needs an ADR, and these cases tested: two Fighters grabbing each other, two grabbing one,
+  either dying, a holder over a ledge, a Door or low ceiling, a Player leaving online, the Duel ending. A teammate's blow never touches the held one.
+- **With the Bind:** a Fighter in a Bind can be caught by a hold: the Bind breaks, no Weapon lost, no Rage spent. A Fighter with Aegis on is never caught in a
+  Bind. An unblockable blade is not Blocked, so a Primed Blade does not catch it; an early Chamber still does. The Special button does nothing in a Bind.
+- **Rage bar:** labels and on/off come from the table; add the time left.
+
+## Stages
+
+**1. The base.** Table, `specialOf`, Intent and state renamed, Whirlwind and Primed Blade moved over, the
+every-Special-with-every-Weapon test, and in the Editor's sandbox a choice of Special for any Weapon. *Done when nothing plays differently, and the sandbox can
+give a Halberd the Primed Blade.*
+
+Result:
+
+- `src/tuning/specials.ts` is the table: `SpecialTuning` is a union on `kind` (`whirlwind`, `primed`). A new kind is a member, an entry in `KINDS` (its parser) and in
+  `specialMotions` (what its wielder must have; `checkSpecials` refuses a Weapon without, or a name nobody defines). The compiler asks for the first two and for a
+  play-through in `src/sim/special.test.ts`. The Whirlwind's and the Bind's own numbers stay in `data/whirlwind.json` and `data/disarm.json`.
+- `src/sim/special.ts`: `specialOf(f, tuning)` returns the Special itself (`name`, `kind`, `cost`) or null. No Weapon in hand is `f.sheathed`, which a Weaponless and a
+  Disarmed Fighter always is. **While `unarmed` is absent, bare hands go by the Weapon's Special**, as before: its cost, its bar. `unarmed` in the data turns that off by itself
+  (Stage 4), and gives the Flail's wielder a meter while Sheathed.
+- `weaponSpecial(f, tuning)` is the Weapon's, in hand or not: what keeps a Primed Blade on while Sheathed. `specialOn(f, kind, tuning)` asks what is switched on. An
+  effect that Sheathing keeps running (Stage 2) asks these, never `specialOf`.
+- State `FighterState.special: { name }`; its wire check (`specialState`, `src/net/messages.ts`) refuses other keys, so an end Tick needs adding there. `stepPrimed` touches only Specials
+  of its own kind; `resolveBinds` switches off (`withoutSpecial`) only what tore.
+- What was used is paid by the Special the Fighter had as the Tick began (`stepRage`), as it may have been Disarmed by its end.
+- The Flail is on no list: it plays both Specials well. It just names none.
+- Replays are version 3 (`whirlwind` in older ones is read as `special`), the protocol 73. The AI golden test passed as recorded.
+
+**2. Timed effects.** The `wound` helper alone in its own commit, then the four effects with looks and sounds. *Twin Swords, Sword and Shield, Flail and Dagger
+change over.*
+
+Result:
+
+- `src/sim/effect.ts` holds the life of an effect: `stepSwitches` (last in `step`, in place of `stepPrimed`) ends the ones that are over, then answers each fresh press for both kinds that
+  live on `FighterState.special`. `endEffects` alone runs once the Duel is over. State: `special: { name, until, weapon? }`; `weapon` is what it ends with, absent for one of the bare hands'.
+- **Flags, not names.** `effectOn(f, tuning)` gives the running effect; a rule asks it for its flag. A new flag is a line in `EffectFlags` and in its parser (`src/tuning/specials.ts`), and one
+  question where the rule is.
+- **It starts** at any time but in a Bind, a Stagger or a Knockdown: it is no way out of a blow already taken (Aegis would be). An invulnerable one shakes off a Slow as it starts.
+- **`wound(f, damage, tuning)` and `absorbs(f, tuning)`** (`src/sim/wound.ts`): every blow or fall goes through the first, and asks the second before it Staggers, fells, Slows or pushes. A new
+  blow (an Earthshaker, a hold) must do both, and set `absorbed` on its event with `damage: 0`: sound, sparks and camera all read that. An absorbed blow lands (its swing hits it once), stops a Throwable
+  that any body stops, freezes nobody, earns no Rage and heals nobody.
+- **Aegis and pushes:** a Kick slides it as far as the Knockdown it would have been, on its feet, with its Action going on. A heavy blow on its Block still slides it, never breaks it. A pushed
+  body stops at it (no Chain). Its own Attack Blocked or Chambered still recoils: that is no blow. A Primed Blade that Blocks it stays primed, unspent.
+- **Flurry:** `AttackAction.pace`, latched in `startAttack`. Ask `swingTuning` (`mods.ts`; `fighterTuning` includes it) for the timings of an Attack, never the bare Tuning Data. With `noRecovery` a
+  held attack never holds its Wind-up, and one Tick of Recovery (the last stretch of the Blade Sweep) leads into the next.
+- **Beyond the plan:** a Hit from a quickened Attack Staggers as much shorter (`StaggerAction.pace`). Without it the first Hit was the last: the next came before the Stagger's end, five in a row, 100 HP
+  in 2.6 s with nothing to do about it. Now the victim gets a few Ticks between Hits, enough for a Block held in the right Direction, which Staggers the Flurry. (Not so for the Dagger, whose swings are shorter
+  still: it needs another number before it gets a Flurry.)
+- **Hellfire:** most of its swings are Heavy Blows, so it knocks down, through Blocks, for 8 s. The strongest of the four on paper; watch it.
+- **Look:** `src/render/effectView.ts`, by flag, pure in the state and the drawn Tick; colours in `effectColours.ts` (the Rage bar's too). Fire is drawn light, not a real one: another light in
+  the scene would have every shader compiled again. The sandbox script "Effect" plays the picked Weapon's from start to end.
+- **AI:** Stage 5.
+- Protocol 74.
+
+**3. Casts.** The `Cast` Action, Earthshaker, Fan of Knives, their Motions. *The Sledge Hammer changes over.*
+
+Result:
+
+- **The kind:** `CastSpecial { motion, walk, shock?, shots? }` (`src/tuning/specials.ts`). What a cast does is its data, so one with both parts, on any Weapon, is a line of JSON. Projectiles that
+  are no Throwables live in `data/projectiles.json`; `projectileTuning(tuning, kind)` finds either.
+- **The Action:** `CastAction { name, phase }` (`src/sim/actions/cast.ts`), Wind-up, Release, Recovery by the Motion's markers. `castsNow(was, now)` is the moment: the first Tick of Recovery.
+  `CastPhase` events tell its phases. The shock is resolved with the Tick's contacts (`resolveShocks`, `src/sim/shock.ts`), the shots launched where Throwables are (`src/sim/dagger.ts`, `DaggerState.shot`).
+- **Starting one** (the plan was silent; as the Whirlwind): from Idle, with the Weapon in hand. Shots may also leave in a Jump; a shock needs the ground. One press is one cast. It cannot be Feinted or
+  cancelled and nothing else starts meanwhile; its wielder turns, and walks at `walk`.
+- **Rage is paid as it starts** and not given back, so a caster stopped in its Wind-up has lost it. (Since Stage 5 the Earthshaker takes 10 so, and 40 as it lands: Decisions, "Rage spent".) (This plan first said "at its moment".)
+- **What stops it:** a Stagger, a Knockdown, a Bind, losing the Weapon, walking off a ledge. Not a Shove, nor a Hit its Poise soaks or its Aegis absorbs.
+- **The shock** fells every enemy within `radius` whose feet are under `height`: Blocks, shields and Poise are no help. Aegis absorbs it; a Buckler Rim that keeps its feet Staggers. Fighters lying down, teammates and
+  the dead are left alone. It runs along the ground (`shockRay`): a Wall, a shut Door, a gap, or a ledge higher than a step stops it, so it never reaches another storey. (Unlike the Whirlwind's
+  blade, which passes Walls.) A blow on the wielder on the same Tick Trades with it. Whom it throws can start Chain Knockdowns, the wielder's.
+- **Jumping it:** 42 Ticks (0.7 s) from the press to the moment. A Jump pressed 11 to 34 Ticks after the press clears it, tapped or held, with every Weapon; the last safe one is 8 Ticks before the moment. Someone who takes
+  15 Ticks to react has 19 left. A panic jump in the first 10 lands too soon.
+- **The knives:** at most `perVictim` (2) meet one Fighter, Hit or Blocked, so point blank is 16 HP, not 40; the rest stop at its body. 8 HP, and a Slow of its own (0.6 for 1.5 s, `SlowState.factor`) that never weakens a stronger one.
+  Blocked as Throwing Daggers are. No Homing, no pickups, none of the Fighter's Throwables spent. Soldiers in the Crowd are hit too, with no cap.
+- **Rage earned:** none, by either's Hits or kills.
+- **Motions:** `Earthshaker` and `FanThrow` with variants per Grip, from `tools/cast-motions/gen.mjs` (the shield's from `tools/shield-motions/gen.mjs`, run after it). All nine Weapons play both; the Flail's ball is on the
+  simulated tip through a slam and rests there before it hangs (`flailChain.ts`). No Weapon is on a list.
+- **Look:** `src/render/castView.ts`, by what the cast does: the warning ring and the wave end exactly at the radius that fells and follow the same `shockRay`. Its marks come from the `Shockwave` event, so a scrub in the sandbox
+  feeds the last `MARK_TICKS` again. The sandbox script "Cast" plays the picked Weapon's. `CameraShake.apply` now does nothing for a Player whose system asks for reduced motion, for every shake.
+- **For Stage 4:** a hold's victim falls as a shock's does: `wound`, `absorbs`, then `knockdown` with `knockedBy`. A hold on a caster should break its cast; ask `action.kind === 'Cast'`.
+- Protocol 75. Whirlwind tests that used the Hammer pin it (`src/sim/whirlwindWeapons.testdata.ts`).
+
+**4. Holds.** Hook and Fling before the Suplex: it has no carrying, so it proves the link first. Then carrying, dropping, throwing. *The Halberd and bare hands change
+over.*
+
+Result (the why is in ADR 0039):
+
+- **The kind:** `HoldSpecial { motion, by, reach, arc, lunge, walk, carrySeconds, throwForward, throwUp, landDamage }`. `by` is `hands` or `weapon`: what the body hangs from. `motion` names a set of Motions
+  (`holdMotions`: `HookReach`, `HookLift`, `HookThrow` and the victim's `HookHeldLift`, `HookHeldThrow`; one that carries has a `HeldCarry` too), from `npm run motions:holds`. One set serves every Weapon and Size, as
+  the Simulation puts the body where the hands or the Head are. All nine Weapons play both; no list.
+- **Where:** the clocks in `src/sim/actions/hold.ts`, all between the two in `src/sim/hold.ts` (`resolveGrabs`, `placeHeld`, `resolveSlams`, `resolveHolds`). Events `HoldPhase`, `Grab`, `HoldEnd` (`dropped` or not), `Slam`.
+- **Seeing it come, in Ticks:** the hook catches from 29 to 36 Ticks after the press (0.48 s of Wind-up), the hands from 22 to 30 (0.36 s). A miss is open for 36 more, with either.
+- **Avoiding it:** no Block helps. A Jump at any time before the catch clears it, first and last Tick of the Wind-up alike. Walking straight back 15 Ticks after the press escapes the hook from 1.9 m on and the hands from 1.25 m on (standing,
+  they catch to 2.2 m and 1.55 m, lunge included); stepping aside gains little. Any Hit stops it, but most swings started at the press land just too late: a Thrust begun within 5 Ticks beats the hook, nothing begun after
+  the press beats the hands. A Kick stops one that walks in; one that stands is only Shoved, and reaches on.
+- **Who:** the nearest enemy within the arc, on the same level, with no Wall or shut Door between. Not teammates, nor whoever is in the air, down, in a Bind or in a hold (this plan first let a hold break a Bind). One that
+  swings, casts, reaches out or is Staggered can be caught, which ends what it did. Soldiers in the Crowd cannot. Two that reach for each other on the same Ticks both miss, and one that two reach for goes to the nearer.
+- **What keeps its feet:** Poise left (spent as by a Heavy Blow; one that this breaks is lifted), a Buckler Rim by its chance, an Aegis always. Each is a miss for the Holder: Recovery, and no more Rage than its start cost.
+- **The Holder:** turns and walks at `walk` while it reaches and carries, stands for the rest. The Suplex walks at 0.35 of a bare-handed run, a bit under a drawn walk (0.6 would have outrun a Fighter with its Weapon out). G again, or
+  attack, throws at once. Nothing else does anything.
+- **The Held:** no struggling free, no being struck, no cover for its Holder. In a Duel it is up to 3 s of waiting and 20 HP, which half a Rage bar and a miss's risk are the price of.
+- **It is dropped**, upright and unhurt, by any wound of the Holder (one its armour soaked the Stagger of too), its Knockdown, Disarm, Death, or a walk off a ledge. A blow its Aegis absorbs does not, nor a Shove. The Special it began as
+  runs to its end whatever effect ends meanwhile.
+- **The throw:** 25 (hook) or 20 (Suplex) HP on level ground, no more: the fall counts from the ground the thrower stands on, so only a drop below it adds fall damage (at most 10). Lava, water and an Abyss kill, for the thrower.
+  A Wall, a shut Door and an Arena's edge stop the flight. The thrower's own body lets it pass. Its Chain Knockdowns are the thrower's; neither the Landing nor whom it bowls over
+  in the air earns Rage.
+- **Deviation:** `throwUp` of the hook is 2, not 4: it lets go at 2 m up, and with 4 the body hung in the air. It lands about 3.5 m behind.
+- **Cameras:** the follow camera of one held or thrown stays on its Holder's ground (`followHeight`), so its Player sees both; a body swung past the camera fades (`inHoldWith`). The Holder of a hook does not see the Landing, which is behind it: it hears
+  and feels it.
+- **Motions with a shield** come from `tools/shield-motions/gen.mjs`, run after. The Flail's ball is on the simulated tip while a body hangs from it.
+- **Look and sound:** `castView.ts` draws the Landing's cracks and dust as a small shock; `tools/hold-motions/gen.mjs` the Motions; cues `Grab`, `Heave` and a small `Quake`. First person steps out while a hold lasts, for both. Sandbox script "Hold".
+- Protocol 76. A Halberd in a Whirlwind test pins it (`src/sim/whirlwindWeapons.testdata.ts`).
+
+**5. The AI.** One table of when to use and how to answer each kind: back off from an effect, jump a shock, keep away from a grab, hit a carrier to free an ally.
+An AI pays no Rage, so each Special needs a rest between uses (`aiRestSeconds`, in the AI's memory) or enemies would be invulnerable half the time. Beginner does
+neither. Re-record the AI golden test.
+
+Result:
+
+- **The table** (`src/controllers/ai/specialTable.ts`, pure) goes by `kind` and by what the entry's data says, so a mix of flags on any Weapon plays:
+
+| What it does | Used | Answered |
+|---|---|---|
+| `swingSpeed`, `noRecovery` | someone in reach; then attack held, blow into blow | keep out of reach (or throw); Chamber it; its Recovery is no opening |
+| `lifeSteal` | below 65% HP, about to fight | keep out of reach, go in only on an opening, no Trade on armour |
+| `invulnerable` | below 35% HP with someone near; a big blow coming; two or more on it | no blow wasted; keep away, Kick it into a hazard; fight another meanwhile |
+| `unblockable`, `fullSpinUp` | at one that Blocks, or closing in | Duck, Chamber or step out, never Block |
+| `shock` | two or more in the ring, or one busy or Blocking | hit first; else walk out of the ring, or Jump it; then punish |
+| `shots` | two or more in the spread, or one that flees, 1.8 to 6 m off | Block as the knives leave the hand, or step across |
+| a hold | on one that is busy or Blocks, the more so with a hazard to throw it into | hit first; else step back out of its reach, or Jump; then punish a miss |
+| a hold with someone up | aim at lava, water or an Abyss, then at the victim's friends, never at its own; carry it there | a Holder with a friend of its own up is whom it fights |
+| `whirlwind`, `primed` | as before (`whirlwindRate`, `primeRate`) | as before (`whirlwindRead`); a Primed Blade is Feinted at |
+
+  An effect is kept away from until its last second, when its flicker shows. A Held enemy is no enemy to anyone until it is thrown.
+- **Knobs** (`AiDifficulty`): `specialRate`, the chance per Tick at the best moment (Skilled 0.03, Expert 0.08), and `specialRead`, rolled once per use it sees (0.55, 0.85). Both 0 for Beginner, Easy, Normal and Hard.
+  Aggressive uses it more, Defensive less, and a Showoff often at every level, as it did the Whirlwind.
+- **Rest:** `aiRestSeconds` on every Special (4 to 22 s), counted from the end of a use, for the Whirlwind and the Primed Blade too. Half of it is still to go as a Duel begins. As the rest now spaces them, `primeRate` went up
+  (0.001 to 0.008, 0.002 to 0.02).
+- **Fair:** all of it is from what it saw a Reaction Time ago (`Sighting.special`, the Action). It knows how long a cast's Wind-up lasts, as a person does, and reads no Intent. An Expert is still caught now and then.
+- **Memory:** `special` (its rest) and `specialReads`, both absent while unused. Protocol 77.
+- **Modes:** whoever fights by the rule AI has it, by its difficulty and Style as the Whirlwind did: Duels, Teams, the party's AIs, and any Troop of Skilled or better, or a Showoff. A Troop posted on its ground uses none (it did not Whirlwind either),
+  nor does the Battle pilot (Hard). A Holder never throws at its own side, so an Ally does not throw at the party.
+- **Lava:** a Skilled Halberdier or Brute does throw or shock people into it: 12 Deaths in the Warband soak (`warbandSoak.slow.test.ts`), 10 of them of the party's, which the soak now counts as pushes (causes `throw` and `shock`).
+- **The AI golden test passed as recorded:** it plays Easy, Normal and Hard, whose two knobs are 0 and draw no random number, so nothing was re-recorded.
+- **To answer or use a new kind** (the Crescent Wave), add a member to `Answer` and `USE_RATE` and its worth to `specialTable.ts`: `shotsWorth` already judges a spread of shots by who stands in it, and `answerSpecial` (`ai/specialAnswer.ts`) is where one in flight is met.
+- **Balance** (measured again with Stage 6; `MEASURE_AI_SPECIALS=1 SEEDS=16 npx vitest run src/controllers/aiSpecials.measure.test.ts --silent=false`): Expert against Expert, each Weapon 128 Duels against the other eight, with no Special used or
+  answered, and with them. A share is good to about 4 points. The Weapons were far apart before any Special; the Specials move them by 12 points at most. Flurry gains most, the Arming Sword loses most (a Primed Blade pays only
+  when it Blocks), and nobody else moves by 10. Flurry and Hellfire first gained 20 and 13: their rests were raised (14 s to 22 and 20), the Primed Blade's and Earthshaker's cut (6 to 4, 14 to 12). An Expert sees most grabs coming: one in six catches.
+  The Crescent Wave (rest 10 s) leaves the Longsword where it was: in a Duel it is sent about every other time, and it is made for more than one enemy.
+
+| Weapon | Special | Wins without | Wins with | Change | Uses a Duel |
+|---|---|---|---|---|---|
+| Arming Sword | Primed Blade | 66% | 55% | -12 | 0.81 |
+| Dagger | Life Link | 70% | 74% | +4 | 0.69 |
+| Flail | Hellfire | 70% | 78% | +9 | 1.11 |
+| Halberd | Hook and Fling | 14% | 18% | +4 | 1.30 |
+| Longsword | Crescent Wave | 80% | 79% | -1 | 0.45 |
+| Quarterstaff | Whirlwind | 20% | 16% | -4 | 0.17 |
+| Sledge Hammer | Earthshaker | 23% | 23% | 0 | 0.56 |
+| Sword and Shield | Aegis | 36% | 34% | -2 | 0.98 |
+| Twin Swords | Flurry | 60% | 72% | +12 | 1.04 |
+
+**6. Crescent Wave**, for the Longsword (decided). The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
+
+Result:
+
+- **A kind of its own, `wave`** (`src/sim/wave.ts`): `{ "kind": "wave", "cost": 50, "projectile": "Crescent" }`. The Primed Blade's switch (`switchPrimed`) turns it on and off for any Weapon, and a projectile of `data/projectiles.json` with an `arc`
+  (`width`, `bow`, `tilt`, `high`, `low`) is what flies. All nine Weapons send it, the Flail too. In flight it is a `DaggerState` with a `wave` (its height, its swing, and the `span` still flying). Protocol 78; nothing of it is in the state
+  unused.
+- **Numbers:** 11 m/s for 55 Ticks (10 m), 2.4 m wide, 20 damage wherever it lands (no Hit Zone counts; the `damage` Mod does, `daggerDamage` does not), a Stagger half as long as a blade's.
+- **When it leaves:** the first Tick of a Left's or Right's Release. Low if its Fighter is crouched past half then, else high. It costs its Rage then and there; without the Rage it stays on.
+
+| Case | The wave |
+|---|---|
+| A Feint, or a swing broken off in its Wind-up (a Hit, a Kick) | stays on |
+| An Overhead or a Thrust | stays on, unspent; a Whiff Chain from one into a side swing sends it |
+| A swing Blocked, Chambered or Traded | has left already, and flies on. Whatever becomes of its sender does not matter |
+| Swing and wave cut the same one | 48 at the torso, 62 at the head: never a kill from full health, by any Weapon |
+| Sheathing | stays on; it goes off with the Weapon, with a press, at a new Duel. There is no time limit |
+| Slopes, stairs | follows them. Off a ledge it flies on level. A rise too high to step up ends it |
+| Walls, shut Doors | end it at its middle, and shear off a side that meets one, the rest flying on. A low Wall stops only a low one |
+| A shield held up to it | Blocks it, and all of it ends there |
+| A Block without a shield | takes the damage, but the Block holds, so the swing that sent it is still Blocked |
+| Aegis, Life Link, Hellfire | absorbed; heals nothing; does not get it past a shield |
+| Poise, armour | as any Hit |
+| Teammates | it passes through them |
+| Crowd Soldiers | each across its width once. A high one passes over the shortest Levies (under 1.45 m), as over a crouch; a low one takes them all |
+
+- **Time to answer it** (Ticks, 60 a second, after it left; a Longsword's Wind-up of 21 comes before, the blade alight):
+
+| Away | It arrives | Last Duck of a high one | Last tapped Jump of a low one |
+|---|---|---|---|
+| 3 m | 13 | 7 | 4 |
+| 5 m | 24 | 18 | 15 |
+| 7 m | 35 | 29 | 26 |
+
+- **Look and sound** (`src/render/waveView.ts`, `src/audio/synth.ts`): the steel burns rose with pulses running out to the tip, a flare as it comes on and a low beating hum. The wave is a white-hot crescent drawn along the same curve that cuts
+  (`waveOffset`), with a wake, sparks and its light on the ground; it slices where it cuts and shatters where it dies. The sandbox script is `Wave`.
+- **The AI** (`src/controllers/ai/wave.ts`, `waveWorth` in `specialTable.ts`): sends it at two or more in a line, at one out of reach who flees or is busy, now and then at a lone one within 5 m; low at one crouched or too short for a high one, never at a
+  shield held up to it. It answers one by stepping off its way while there is time, else with a shield, a Duck or a Jump, by the height it sees. Within the blade's reach it answers the blade.
+
+## Open questions
+
+1. **Dagger:** decided by the user (2026-12-24): it keeps Life Link. Fan of Knives stays built, on no Weapon.
+2. **Longsword:** decided by the user (2026-12-24): Crescent Wave (Stage 6).
+3. **Aegis and Kicks:** may a Kick still push an invulnerable Fighter? Default: yes.
+
+## Watch for
+
+- **Two slow tests fail as the plan closes** (2026-12-25), both on time limits, neither loosened. The "500 Floors" soak misses its wall-clock limits on this machine even alone (slowest attempt 2367 ms of 2000), and did before the Specials (at
+  `9bee8241`: mean 884 ms of 800). The immortal party's full Run (`warbandSoak.slow.test.ts`, `gen:greybox:4242`) reaches Victory after 4561 s of its 4500; before the Specials after 3961. That is one Run's luck, not slower fights: over six seeds
+  (4242, 101, 777, 5, 6, 7) three missed 4500 s before and four do now, and all six together took 30633 s before and 27853 now (each cut off at 6600). Whoever owns the test must choose: more seeds, or another cap.
+- The open Rear Stab pull request (388) also changes how an Attack starts: whichever lands second must re-check the other.

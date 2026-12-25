@@ -46,9 +46,23 @@ const SIGHT_WORDS: Readonly<Record<RelicSight, string>> = {
 /** A Relic's sights in words, joined by commas. */
 export const sightWords = (sees: readonly RelicSight[] = []): string => sees.map((s) => SIGHT_WORDS[s]).join(', ');
 
-/** A Weapon's special move in words, shown when it is hovered: the Quarterstaff's leg sweep (`heavyBlow.legSweep`), the Arming Sword's Primed Blade (`special`). Empty when it has none. */
+/** What a Weapon's Special does, in words, by its name in the Tuning Data. (The Whirlwind goes unsaid.) */
+const SPECIAL_WORDS: Readonly<Record<string, string>> = {
+  'Primed Blade': 'switched on, your next Block of a blade Disarms',
+  'Crescent Wave': 'switched on, your next left or right swing sends a wave of light flying, high, or low if you crouch, through everyone it meets; only a shield Blocks it',
+  Flurry: 'for a while your swings are far faster, one straight after another while you hold attack',
+  'Life Link': 'for a while what your blade takes heals you',
+  Aegis: 'for a while no blow or fall can harm you; a Kick still pushes you',
+  Hellfire: 'for a while no Block stops you and you swing at full Spin-up',
+  Earthshaker: 'slam the ground: every enemy standing within 4 m is knocked down, Blocking or not',
+  'Hook and Fling': 'hook an enemy, Blocking or not, and heave them over your head to crash down behind you',
+  Suplex: 'grab an enemy, Blocking or not, carry them for up to 3 seconds and throw them',
+  'Fan of Knives': 'fling five knives in a wide fan; what they hit is Slowed',
+};
+
+/** A Weapon's special move in words, shown when it is hovered: its Special (`special`), or the Quarterstaff's leg sweep (`heavyBlow.legSweep`). Empty when it has none. */
 export const weaponTrait = (weapon: Pick<WeaponTuning, 'heavyBlow' | 'special'>): string =>
-  weapon.special === 'Primed Blade' ? 'Primed Blade: switched on, your next Block of a blade Disarms' : weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : '';
+  weapon.special !== undefined && weapon.special in SPECIAL_WORDS ? `${weapon.special}: ${SPECIAL_WORDS[weapon.special]!}` : weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : '';
 
 /** What each Consumable effect does, in words. */
 const CONSUMABLE_WORDS: Readonly<Record<ConsumableEffect, string>> = {

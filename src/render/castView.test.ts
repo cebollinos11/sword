@@ -1,0 +1,207 @@
+/** How a cast is seen, felt and heard (docs/plans/specials.md, Stage 3): each a pure function of the Duel's Ticks and events, so a Rollback or a scrub shows the same. */
+import * as THREE from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { soundCues, type SoundCue } from '../audio/cues';
+import { castTimings, createInitialState, fighterPose, hold, runScript, TICK_SECONDS, wait, type SimEvent, type SimState, type Track } from '../sim';
+import { loadTuningData, weaponByName, withWeapon, type ArenaGeometry, type CastSpecial } from '../tuning';
+import { CameraShake, shakeFor } from './cameraShake';
+import { castWindUp, CastViews, gathering, MARK_TICKS, shockDust, shockField, stones, streak, WAVE_TICKS, waveAt } from './castView';
+import { DaggerViews, fannedKnife, heldShots } from './daggerView';
+import { drawnPose } from './fighterView';
+import { flailChainOf, rigidBall, SLAM_REST } from './flailChain';
+import { strikesOf } from './strike';
+
+const tuning = withWeapon(withWeapon(loadTuningData(), { special: 'Fan of Knives' }, 'Longsword'), { special: 'Earthshaker' }, 'Flail');
+const QUAKE = tuning.specials.specials.Earthshaker as CastSpecial;
+const FAN = tuning.specials.specials['Fan of Knives'] as CastSpecial;
+const { radius } = QUAKE.shock!;
+const MOMENT = castTimings(tuning, 'Sledge Hammer', QUAKE).releaseEnd + 1;
+const LEAVES = castTimings(tuning, 'Longsword', FAN).releaseEnd + 1;
+const press: Track = hold(1, { special: true });
+
+/** Fighter 0 casting with `weapon` on the first Tick at two others: one `near` before it, one 9 m off. */
+function cast(weapon: string, ticks: number, near = 2): readonly SimState[] {
+  const s = createInitialState(tuning, 1, [{ position: { x: 0, z: 0 }, facing: 0 }, { position: { x: 0, z: near }, facing: Math.PI }, { position: { x: 0, z: 9 }, facing: Math.PI }], [weapon, 'Longsword', 'Longsword'], [0, 1, 1]);
+  return runScript(tuning, s, [[...press, ...wait(1)]], ticks).states;
+}
+const slam = cast('Sledge Hammer', MOMENT + 40);
+const fan = cast('Longsword', LEAVES + 30, 7);
+const corner = (x: number, z: number) => ({ x, y: 0, z });
+const walled: ArenaGeometry = {
+  name: 'walled',
+  walk: [{ id: 'floor', points: [corner(-30, -30), corner(-30, 30), corner(30, 30), corner(30, -30)] }],
+  walls: [{ id: 'w', a: { x: -9, z: 1.5 }, b: { x: 9, z: 1.5 }, bottom: 0, top: 3 }],
+  spawns: [],
+};
+const from = { x: 0, y: 0, z: 0 };
+
+describe('the ground of a shock', () => {
+  it('runs to the rim over open floor, and stops at a Wall as the shock does', () => {
+    expect(shockField(undefined, from, radius, tuning).every((ray) => ray.length === 17)).toBe(true);
+    const field = shockField(walled, from, radius, tuning);
+    const reach = (ray: number) => ((field[ray]!.length - 1) / 16) * radius;
+    // Ray 0 runs at the Wall, 1.5 m off; half way round it runs from it.
+    expect(reach(0)).toBeLessThanOrEqual(1.5);
+    expect(reach(0)).toBeGreaterThan(1);
+    expect(reach(field.length / 2)).toBe(radius);
+  });
+
+  it('its wave is under way on its first Tick, only ever runs outward, and ends exactly at the rim', () => {
+    expect(waveAt(0)).toBeGreaterThan(0.1);
+    for (let age = 1; age <= WAVE_TICKS; age++) expect(waveAt(age)).toBeGreaterThan(waveAt(age - 1));
+    expect(waveAt(WAVE_TICKS)).toBe(1);
+    expect(waveAt(MARK_TICKS)).toBe(1);
+  });
+
+  it('throws dust and stones up only over ground it reached: none beyond the rim, none behind the Wall; and all of it settles', () => {
+    const field = shockField(walled, from, radius, tuning);
+    const flat = shockField(undefined, from, radius, tuning);
+    for (let age = 0; age < MARK_TICKS; age++) {
+      for (const { at } of shockDust(flat, from, radius, age)) expect(Math.hypot(at.x, at.z)).toBeLessThanOrEqual(radius);
+      for (const { at } of shockDust(field, from, radius, age)) expect(at.z).toBeLessThan(1.5);
+      for (const { at, size } of stones(flat, from, radius, age * TICK_SECONDS)) if (size > 0) expect(at.y).toBeGreaterThanOrEqual(-1e-9);
+    }
+    expect(stones(flat, from, radius, 0.3).some((s) => s.size > 0)).toBe(true);
+    expect(shockDust(flat, from, radius, MARK_TICKS)).toHaveLength(0);
+    expect(stones(flat, from, radius, MARK_TICKS * TICK_SECONDS).every((s) => s.size === 0)).toBe(true);
+    expect(stones(flat, from, radius, 0.3)).toEqual(stones(flat, from, radius, 0.3));
+  });
+});
+
+describe('a cast winding up', () => {
+  it('runs from 0 to 1 at its moment and is none after, nor for a Fighter doing anything else', () => {
+    const u = slam.map((s) => castWindUp(s.fighters[0], s.tick, s.tick, tuning));
+    const shown = u.filter((x) => x !== null);
+    expect(shown[0]).toBeLessThan(0.05);
+    expect(shown.at(-1)).toBeGreaterThan(0.95);
+    expect(shown).toEqual([...shown].sort((a, b) => a - b));
+    expect(u[MOMENT]).toBeNull();
+    expect(castWindUp(slam[5]!.fighters[1], 5, 5, tuning)).toBeNull();
+    expect(gathering(from, from, 0, 1).every((m) => m.alpha === 0)).toBe(true);
+  });
+
+  it('fans its knives out in the hand until they leave it, spread evenly and pointing up', () => {
+    expect(fan.map((s) => heldShots(s.fighters[0]!, tuning)).lastIndexOf(FAN.shots!.count)).toBe(LEAVES - 1);
+    expect(slam.every((s) => heldShots(s.fighters[0]!, tuning) === 0)).toBe(true);
+    const pose = fighterPose(fan[LEAVES - 8]!.fighters[0]!, tuning);
+    const tips = [0, 1, 2, 3, 4].map((k) => fannedKnife(pose, k, 5).tip);
+    const apart = tips.slice(1).map((t, k) => Math.acos(t.x * tips[k]!.x + t.y * tips[k]!.y + t.z * tips[k]!.z));
+    for (const a of apart) expect(a).toBeCloseTo(apart[0]!, 6);
+    expect(tips[2]!.y).toBeGreaterThan(0.3);
+  });
+
+  it("slams a Flail's ball with the Weapon: on its simulated tip as the ground shakes, resting there, then hanging", () => {
+    const run = cast('Flail', MOMENT + 80);
+    const off = (k: number) => {
+      const blade = fighterPose(run[k]!.fighters[0]!, tuning).blade;
+      const w = weaponByName(tuning, 'Flail');
+      const ball = flailChainOf(run[k - 1]!, run[k]!, 0, 1, tuning)!.ball;
+      const tip = rigidBall(blade, w);
+      return Math.hypot(ball.x - tip.x, ball.y - tip.y, ball.z - tip.z);
+    };
+    expect(off(MOMENT)).toBeLessThan(0.02);
+    expect(off(MOMENT + SLAM_REST - 2)).toBeLessThan(0.02);
+    expect(off(MOMENT + 50)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('a shock and knives in a scene', () => {
+  const poses = (s: SimState) => s.fighters.map((_, i) => drawnPose(s, s, i, 0, tuning, true));
+  /** What is drawn at Tick `t` of `states`, the Ticks before it played in `order`. */
+  const drawn = (states: readonly SimState[], t: number, order: readonly number[]) => {
+    const root = new THREE.Group();
+    const views = new CastViews(root);
+    for (const k of order) views.onTick(states[k]!);
+    const motes = views.update(states[t - 1]!, states[t]!, 1, poses(states[t]!), tuning, undefined);
+    const grounds = root.children.filter((c) => c.visible && !(c instanceof THREE.InstancedMesh)).length;
+    views.dispose();
+    return { motes, grounds };
+  };
+  const upTo = (t: number) => Array.from({ length: t + 1 }, (_, k) => k);
+
+  it('warns, then marks the ground; the same whether played, resimulated by a Rollback or fed again after a scrub', () => {
+    expect(drawn(slam, MOMENT - 5, upTo(MOMENT - 5)).grounds).toBe(1);
+    const t = MOMENT + 6;
+    const played = drawn(slam, t, upTo(t));
+    expect(played.grounds).toBe(1);
+    expect(played.motes.length).toBeGreaterThan(50);
+    expect(drawn(slam, t, [...upTo(t), MOMENT - 1, MOMENT, ...upTo(t).slice(MOMENT + 1)])).toEqual(played);
+    expect(drawn(slam, t, [MOMENT, ...upTo(t).slice(MOMENT + 1)])).toEqual(played);
+    // A Rollback in which it never came takes it back.
+    const without = slam.map((s) => ({ ...s, events: [] }));
+    const views = new CastViews(new THREE.Group());
+    for (const k of upTo(t)) views.onTick(slam[k]!);
+    for (const k of upTo(t).slice(MOMENT)) views.onTick(without[k]!);
+    expect(views.update(slam[t - 1]!, slam[t]!, 1, poses(slam[t]!), tuning, undefined)).toHaveLength(0);
+    views.dispose();
+  });
+
+  it('streaks behind each of the five knives, never longer than they have flown', () => {
+    const t = LEAVES + 6;
+    const one = streak(from, { x: 0, y: 0, z: 20 }, 6).length;
+    expect(drawn(fan, t, upTo(t)).motes).toHaveLength(5 * one);
+    for (const m of streak(from, { x: 0, y: 0, z: 20 }, 3)) expect(-m.at.z).toBeLessThanOrEqual(20 * 3 * TICK_SECONDS + 1e-9);
+  });
+
+  it('draws five knives of their own in flight', () => {
+    const scene = new THREE.Scene();
+    const views = new DaggerViews(scene);
+    const flying = fan[LEAVES + 4]!;
+    expect(flying.daggers).toHaveLength(5);
+    views.update(fan[LEAVES + 3]!, flying, 1, 0, poses(flying), undefined, tuning);
+    const at = flying.daggers.map((d) => {
+      let n = 0;
+      scene.traverse((o) => { if (Math.hypot(o.position.x - d.position.x, o.position.y - d.position.y, o.position.z - d.position.z) < 0.2) n++; });
+      return n;
+    });
+    expect(at.every((n) => n > 0)).toBe(true);
+  });
+});
+
+describe('a shock felt and heard', () => {
+  const events = slam[MOMENT]!.events;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shakes the wielder, more the one it fells, and those near less the farther they stand', () => {
+    const [own] = shakeFor(events, 0, from);
+    const [felled, ...more] = shakeFor(events, 1, { x: 0, z: 2 });
+    expect(more).toHaveLength(0);
+    expect(felled).toBeGreaterThan(own!);
+    const near = shakeFor(events, 2, { x: 0, z: 5 })[0]!;
+    expect(near).toBeLessThan(own!);
+    expect(shakeFor(events, 2, { x: 0, z: 9 })[0]!).toBeLessThan(near);
+    expect(shakeFor(events, 2, { x: 0, z: 30 })).toEqual([]);
+    expect(shakeFor(events, 2)).toEqual([]);
+  });
+
+  it('does not sway the camera of a player who asked for reduced motion', () => {
+    const moved = (reduce: boolean) => {
+      vi.stubGlobal('matchMedia', () => ({ matches: reduce }));
+      const shake = new CameraShake();
+      shake.onTick(1, events, 1, from);
+      shake.update(0.05);
+      const camera = new THREE.PerspectiveCamera();
+      shake.apply(camera, 1);
+      return camera.position.length() + Math.abs(camera.quaternion.z);
+    };
+    expect(moved(false)).toBeGreaterThan(0);
+    expect(moved(true)).toBe(0);
+  });
+
+  it('flashes the one it fells, unless nothing got through', () => {
+    const hit = events.find((e): e is Extract<SimEvent, { type: 'ShockHit' }> => e.type === 'ShockHit')!;
+    expect(strikesOf(1, [hit], undefined).get(1)!.flash).toBeGreaterThan(0);
+    expect(strikesOf(1, [{ ...hit, damage: 0 }], undefined).size).toBe(0);
+  });
+
+  it('groans, then booms once and fells; knives ring as they are fanned out and leave the hand as one throw of five', () => {
+    const cues = (states: readonly SimState[]): SoundCue[] => states.flatMap((s) => soundCues(s.events, s, tuning));
+    const loud = cues(slam);
+    expect(loud.filter((c) => c.sound === 'Cast')).toMatchObject([{ fighter: 0, of: 'shock' }]);
+    expect(loud.filter((c) => c.sound === 'Quake')).toHaveLength(1);
+    expect(loud.filter((c) => c.sound === 'Knockdown').length).toBeGreaterThanOrEqual(1);
+    const sharp = cues(fan.slice(0, LEAVES + 2));
+    expect(sharp.filter((c) => c.sound === 'Cast')).toMatchObject([{ fighter: 0, of: 'shots' }]);
+    expect(sharp.filter((c) => c.sound === 'Throw')).toMatchObject([{ fighter: 0, shots: 5 }]);
+  });
+});

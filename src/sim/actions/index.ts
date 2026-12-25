@@ -14,8 +14,10 @@ import { updateBackflip } from './backflip';
 import { updateCartwheel } from './cartwheel';
 import { updateBind } from './bind';
 import { updateBlock } from './block';
+import { updateCast } from './cast';
 import { updateFall } from './fall';
 import { feint } from './feint';
+import { updateHold } from './hold';
 import { updateKick } from './kick';
 import { updatePunch } from './punch';
 import { IDLE_ACTION, IDLE_MOTION, isIdleMotion, LAND_SOFT_MOTION } from './idleAction';
@@ -56,6 +58,8 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   Punch: updatePunch,
   // Committed except for walking (slowly in the Wind-up, not in the Spin) and turning: its Intent is ignored except the held Whirlwind button.
   Whirlwind: updateWhirlwind,
+  // Committed except for walking slowly and turning: its Intent is ignored until the Motion ends.
+  Cast: updateCast,
   // Committed except for walking and turning: its Intent is ignored until the Motion ends.
   Throw: updateThrow,
   // Committed except for walking, turning and crouching: its Intent is ignored until the Motion ends.
@@ -70,6 +74,8 @@ const HANDLERS: { readonly [K in ActionKind]: ActionHandler<Extract<Action, { ki
   Cartwheel: updateCartwheel,
   // Committed, both sides of it: `src/sim/bind.ts` ends it.
   Bind: updateBind,
+  // Committed, both sides of it: `src/sim/hold.ts` begins and breaks the link between them.
+  Hold: updateHold,
 };
 
 /** Advance a Fighter's Action and Motion playhead by one Tick. */
@@ -84,12 +90,14 @@ export { IDLE_ACTION, IDLE_MOTION, idleMotionFor, isIdleMotion, LAND_SOFT_MOTION
 export { KICK_MAX_CROUCH, KICK_MOTION, kickSweepLive, kickTimings, type KickTimings } from './kick';
 export { advancePunchSlow, PUNCH_MOTION, punchHand, punchMotionName, punchSlowed, punchSweepLive, punchTimings, unarmed, type PunchTimings } from './punch';
 export { isDual, spinFacing, spinSign, startWhirlwind, steerHeading, updateWhirlwind, whirlwindDirection, lastTick as whirlwindLastTick, whirlwindHoldMotion, whirlwindLowMotion, whirlwindSpinMotion, whirlwindSweepLive, whirlwindTimings, WHIRLWIND_HOLD_MOTIONS, WHIRLWIND_LOW_MOTIONS, WHIRLWIND_SPIN_MOTIONS, type WhirlwindTimings } from './whirlwind';
+export { castOf, castsNow, castTimings, type CastTimings } from './cast';
 export { canThrow, THROW_MOTION, throwMotionName, throwTimings, type ThrowTimings } from './throw';
 export { offHandFree, sheatheMotionName, sheatheTimings, weaponless, type SheatheKind, type SheatheTimings } from './sheathe';
+export { atRelease, holdOf, holdTimings, throwsNow, type HoldTimings } from './hold';
 export { BIND_MOTIONS, bindTicks } from './bind';
 export { BACKFLIP_LAND_MOTION, BACKFLIP_MAX_CROUCH, BACKFLIP_MOTION, backflip } from './backflip';
 export { cartwheel, cartwheelPlayback, cartwheelSide, CARTWHEEL_LAND_MOTION, CARTWHEEL_MOTIONS } from './cartwheel';
 export { fall, FALL_ACTION, FALL_MOTION } from './fall';
-export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollSide } from './knockdown';
-export { LAND_MOTION, RECOIL_MOTION, STAGGER_MOTION, stagger, staggerMotionName } from './stagger';
+export { GET_UP_MOTION, GUARD_FROM_GET_UP, knockdown, KNOCKDOWN_MOTION, lyingTick, rightOf, ROLL_MIN_LEAN, ROLL_MOTIONS, rollSide } from './knockdown';
+export { LAND_MOTION, RECOIL_MOTION, STAGGER_MOTION, stagger, staggerMotionName, staggerTicks } from './stagger';
 export type { ActionContext, ActionHandler, ActionStarter, ActionUpdate } from './types';

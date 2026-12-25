@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { effectShown, effectSteel } from './effectView';
+import { carriesWave, sendingWave } from './waveView';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
+import { arenaOf, BONES, fighterPose, JOINT_NAMES, shieldFrame, specialOn, TICK_SECONDS, weaponless, type BladeTransform, type ShieldFrame, type JointName, type SimState, type SkeletonPose, type Vec3 } from '../sim';
 import { sizedTuning, weaponByName, type Grade, type Size, type SkeletonTuning, type TuningData, type WeaponTuning } from '../tuning';
 import { BodyCut } from './bodyCut';
 import { defaultBody, loadBodyModel, type Body, type BodyModel } from './bodyModel';
@@ -42,6 +44,8 @@ export function fighterColours(teams: readonly number[]): number[] {
 
 /** The steel's emissive while its Primed Blade is on (docs/plans/primed-blade.md), over any Grade tint: a cold blue light every Player can read. */
 export const PRIMED_EMISSIVE = 0x2f9fe0;
+/** ...and while a wave is on (docs/plans/specials.md, Stage 6): rose, burning toward white. */
+export const WAVE_EMISSIVE = 0xf03cb4;
 
 /** The wood's emissive (none): the base its Grade tint (the staff's) moves from. */
 const WOOD_EMISSIVE = 0x000000;
@@ -141,7 +145,7 @@ export class FighterView {
   private enchantSeconds = 0;
   private readonly motes = new EnchantMotes();
   /** Whether its Primed Blade is drawn on. */
-  private primed = false;
+  private steelLight: number | null = null;
   /** The steel's glint (`steelGlintPatch`), lit from the motes' glint each `update`. */
   private readonly glint = glintUniforms();
   /** Resolves once its Body is drawn as it will stay: its model in (or failed to load), or at once for the bare Skeleton. */
@@ -386,7 +390,7 @@ export class FighterView {
   }
 
   private tint(): void {
-    this.steel.emissive.setHex(this.primed ? PRIMED_EMISSIVE : gradeTint(STEEL_EMISSIVE, this.grade));
+    this.steel.emissive.setHex(this.steelLight ?? gradeTint(STEEL_EMISSIVE, this.grade));
     this.wood.emissive.setHex(this.staffLook ? enchantTint(gradeTint(WOOD_EMISSIVE, this.grade), this.enchants) : WOOD_EMISSIVE);
   }
 
@@ -434,9 +438,9 @@ export class FighterView {
       this.staffLook = !this.staffLook;
       this.tint();
     }
-    const primed = (pose as DrawnPose).primed === true;
-    if (primed !== this.primed) {
-      this.primed = primed;
+    const light = (pose as DrawnPose).steelLight ?? null;
+    if (light !== this.steelLight) {
+      this.steelLight = light;
       this.tint();
     }
     // Its Weapon where it flies or lies, if it is lost: the same meshes, so it keeps its Grade, its enchantments and its blood.
@@ -1150,8 +1154,8 @@ export interface DrawnPose extends SkeletonPose {
   readonly look?: HeadTurn;
   /** The Fighter has no Weapon at all: none is drawn, in hand or in its slot. */
   readonly weaponless?: true;
-  /** Its Primed Blade is on, with the Weapon in hand: its steel glows. */
-  readonly primed?: true;
+  /** Its Primed Blade or a wave is on, or an effect runs, with the Weapon in hand: the light in its steel (0xRRGGBB). */
+  readonly steelLight?: number;
   /** Its Weapon was struck from its hand (`weaponless` too): where it flies or lies, in place of the hand's. */
   readonly lost?: LostWeaponFrame;
 }
@@ -1162,7 +1166,7 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
 /**
  * The pose to draw for Fighter `i` a share `alpha` of the way from Tick `from` to Tick `to` (the same Duel):
  * its solved Skeletons interpolated, or once it has fallen, its Death Ragdoll at that moment. While it is Sheathed (as of `to`),
- * the Weapon is in its slot on the body, not in the hand (ADR 0017: only drawing moves it there). While it is lost (ADR 0037) it is
+ * the Weapon is in its slot on the body, not in the hand (ADR 0017: only drawing moves it there). While it is lost (ADR 0038) it is
  * where it flies or lies (`lost`), also once its Fighter has fallen.
  * `dismember`: a Death whose cut severs bones falls in pieces, and the pose has its `pieces` (pass them on to
  * `FighterView.update`); off (a thumbnail, a Soldier's impostor clip), every Death falls whole.
@@ -1170,7 +1174,14 @@ const piecesCache = new WeakMap<SkeletonPose, Pieces>();
 export function drawnPose(from: SimState, to: SimState, i: number, alpha: number, tuning: TuningData, dismember = false): DrawnPose {
   const pose = poseWithWeapon(from, to, i, alpha, tuning, dismember);
   const f = to.fighters[i]!;
-  if (!weaponless(f)) return f.primed && !f.sheathed && !f.death ? { ...pose, primed: true } : pose;
+  if (!weaponless(f)) {
+    // A swing keeps its wave's light as the wave leaves it.
+    if (sendingWave(to, i)) return { ...pose, steelLight: WAVE_EMISSIVE };
+    if (!f.special || f.sheathed || f.death) return pose;
+    const effect = effectShown(f, from.tick + (to.tick - from.tick) * alpha, tuning);
+    const light = specialOn(f, 'primed', tuning) ? PRIMED_EMISSIVE : carriesWave(f, tuning) ? WAVE_EMISSIVE : effect && effect.strength === 1 ? effectSteel(effect.effect) : null;
+    return light === null ? pose : { ...pose, steelLight: light };
+  }
   if (!f.lost) return { ...pose, weaponless: true };
   const sized = sizedTuning(tuning, f.size);
   const lost = lostWeaponFrame(f.lost, from.tick + (to.tick - from.tick) * alpha, weaponByName(sized, f.weapon), tuning, arenaOf(arenaTuning(tuning, to.arena), to.arena));

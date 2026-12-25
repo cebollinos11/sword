@@ -44,9 +44,9 @@ export function clampToArena(p: Vec2, radius: number, tuning: Pick<TuningData, '
  * inside the boundary. Overlapping Fighters are pushed apart along the line
  * between them, half each, so the result does not depend on Fighter order. A
  * Fighter pinned against the circular boundary does not move outward; the
- * other one takes the whole push. Pure and deterministic: same input, same output.
+ * other one takes the whole push. Two that go `through` each other (by index; a thrown body and its thrower) are left as they are. Pure and deterministic: same input, same output.
  */
-export function resolveBodies(bodies: readonly Body[], arena: ArenaGeometry, tuning: TuningData): Vec2[] {
+export function resolveBodies(bodies: readonly Body[], arena: ArenaGeometry, tuning: TuningData, through?: (i: number, j: number) => boolean): Vec2[] {
   const own = bodies.map((b) => sizedTuning(tuning, b.size));
   const bound = arena.radius;
   const maxRs = own.map((t) => (bound === undefined ? Infinity : bound - t.fighter.radius));
@@ -78,7 +78,7 @@ export function resolveBodies(bodies: readonly Body[], arena: ArenaGeometry, tun
         const far = minGap + FAR_MARGIN;
         if (dx > far || -dx > far || dz > far || -dz > far) continue;
         let d = Math.hypot(dx, dz);
-        if (d >= minGap) continue;
+        if (d >= minGap || through?.(i, j)) continue;
         if (d === 0) {
           // Exactly on top of each other: split along x, lower index to -x.
           dx = 1;

@@ -10,6 +10,7 @@ import { motionTime } from './motion';
 import { add, cross, dot, length, normalize, scale, sub, type Vec3 } from './vec';
 
 const tuning = loadTuningData();
+const PRIMED = { name: 'Primed Blade' };
 const WEAPON = 'Sword and Shield';
 const shield = tuning.weapons[WEAPON]!.shield!;
 
@@ -88,18 +89,19 @@ describe('the Sword and Shield\'s Motions keep the shield clear', () => {
   it('overrides every Motion it plays with the shield on its arm', () => {
     const own = Object.keys(tuning.motionOverrides[WEAPON]!);
     const shieldOnBack = (name: string) => name.startsWith('Sheathed') || name.endsWith('Back');
+    const isGrapple = (name: string) => ['SuplexReach', 'SuplexLift', 'SuplexThrow'].includes(name);
     for (const name of Object.keys(tuning.motions)) {
       // The shield is gone with the sword by the time it reels from losing them.
       if (name === 'StaggerDisarmed') continue;
-      // A shield-bearer Throws and Punches only Sheathed (its shield on its back), whatever it throws.
-      if (name.startsWith('Throw') || name.startsWith('Punch') || shieldOnBack(name)) continue;
+      // A shield-bearer Throws, Punches and Suplexes only Sheathed (its shield on its back), whatever it throws.
+      if (name.startsWith('Throw') || name.startsWith('Punch') || isGrapple(name) || shieldOnBack(name)) continue;
       expect(own, name).toContain(name);
     }
   });
 
   it('also as it is caught in a real Bind, its sword hand solved each Tick', () => {
     let s = createInitialState(tuning, 1, duelPlacements(1.4), ['Arming Sword', WEAPON]);
-    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, primed: true as const } : f)) };
+    s = { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, special: PRIMED } : f)) };
     let ticks = 0;
     for (let t = 0; t < 130; t++) {
       s = step(s, [{ ...IDLE_INTENT, block: true, direction: 'Right' }, { ...IDLE_INTENT, attack: t < 40, direction: 'Left' }], tuning);

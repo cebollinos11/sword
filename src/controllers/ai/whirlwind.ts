@@ -2,8 +2,7 @@
  * The Whirlwind: beginning and steering its own (`spinMoment`, `ownWhirlwind`, `spinSteer`), and answering an
  * enemy's (`answerWhirlwind`).
  */
-import { canPrime, canThrow, type FighterState, hasRageFor, IDLE_INTENT, type Intent, mirrorDirection, type SimState, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
-import { canWhirlwind } from '../../tuning';
+import { canThrow, type FighterState, hasRageFor, IDLE_INTENT, type Intent, mirrorDirection, type SimState, specialOf, throwTimings, TICK_SECONDS, type Vec2, whirlwindTimings } from '../../sim';
 import type { Ally, Enemy, Observation, Sighting, TeamView } from './types';
 import { LEVEL, THRUST_REACH, ZERO } from './constants';
 import { type AiContext, attacksOf, chance, random, swingReach, unit, world } from './context';
@@ -32,11 +31,11 @@ const SPIN_WAIT = 60;
 const PRIME_WITHIN = 6;
 
 /**
- * Whether it presses for its Primed Blade this Tick (`primeRate`; docs/plans/primed-blade.md): drawn, with a Weapon that has it, off, and its target
+ * Whether it presses for its Primed Blade this Tick (`primeRate`; docs/plans/primed-blade.md): drawn, its Special that one, off, and its target
  * near. On, it leaves it on until a Block spends it. No random number is drawn before the last test, so an AI that never does draws nothing.
  */
 export const primeMoment = (ctx: AiContext, self: FighterState, focused: Enemy): boolean =>
-  ctx.skill.primeRate > 0 && !self.primed && !self.specialHeld && !self.sheathed && focused.level && focused.flat <= PRIME_WITHIN && canPrime(self, ctx.tuning) && hasRageFor(self, ctx.tuning) && chance(ctx, ctx.skill.primeRate);
+  ctx.skill.primeRate > 0 && !self.special && !self.specialHeld && !self.sheathed && focused.level && focused.flat <= PRIME_WITHIN && specialOf(self, ctx.tuning)?.kind === 'primed' && hasRageFor(self, ctx.tuning) && chance(ctx, ctx.skill.primeRate);
 
 /** Seeing a Whirlwind hold it cannot hit first, it backs out this far (m) beyond the spinner's reach. */
 const WHIRL_CLEAR = 1.5;
@@ -48,15 +47,15 @@ const WHIRL_BLOCK = 1.0;
 const WHIRL_WATCH = 2.5;
 
 /**
- * The moment for a Whirlwind of its own (`whirlwindRate`): Idle on the ground, drawn, level with its focus, with a Weapon that
- * can, two or more enemies within its reach + WHIRL_NEAR (or its focus there, down or Staggered), no ally within its reach +
+ * The moment for a Whirlwind of its own (`whirlwindRate`): Idle on the ground, drawn, level with its focus, with the Whirlwind for
+ * its Special, two or more enemies within its reach + WHIRL_NEAR (or its focus there, down or Staggered), no ally within its reach +
  * WHIRL_ALLY of any point of the straight drive (a teammate in the way would be Staggered), and safe ground along the whole drive toward its focus
  * (along its facing when the focus stands on its spot: `driveClear`). Then, at `whirlwindRate` per Tick, it begins the hold, to a
  * side drawn once. With only its focus standing in reach, it spins at it too, at `whirlwindAlone` (rolled once that moment
  * comes, after `whirlwindRate`). No random number is drawn before the last tests, so an AI that never Whirlwinds draws nothing.
  */
 export function spinMoment(ctx: AiContext, state: SimState, self: FighterState, focused: Enemy, enemies: readonly Enemy[], mates: readonly Ally[], toward: Vec2, base: Intent): Intent | null {
-  if (ctx.skill.whirlwindRate <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || !focused.level || !canWhirlwind(ctx.tuning, self.weapon) || !hasRageFor(self, ctx.tuning)) return null;
+  if (ctx.skill.whirlwindRate <= 0 || self.action.kind !== 'Idle' || self.air || self.sheathed || !focused.level || specialOf(self, ctx.tuning)?.kind !== 'whirlwind' || !hasRageFor(self, ctx.tuning)) return null;
   const myReach = swingReach(ctx, self);
   const within = myReach + WHIRL_NEAR;
   const down = focused.flat <= within && (focused.o.action.kind === 'Knockdown' || focused.o.action.kind === 'Stagger');
@@ -68,7 +67,7 @@ export function spinMoment(ctx: AiContext, state: SimState, self: FighterState, 
   if (!driveClear(ctx, state, self, dir, mates)) return null;
   if (!chance(ctx, ctx.skill.whirlwindRate)) return null;
   if (alone && !chance(ctx, ctx.skill.whirlwindAlone)) return null;
-  return { ...base, whirlwind: true, direction: random(ctx) < 0.5 ? 'Left' : 'Right' };
+  return { ...base, special: true, direction: random(ctx) < 0.5 ? 'Left' : 'Right' };
 }
 
 /**
@@ -106,12 +105,12 @@ export function ownWhirlwind(ctx: AiContext, state: SimState, self: FighterState
     const facing = a.armed ? self.facing : (aim.face ?? self.facing);
     const clear = driveClear(ctx, state, self, { x: Math.sin(facing), z: Math.cos(facing) }, mates);
     if (!a.armed) {
-      return clear ? { ...aim, whirlwind: true, move: dist > swingReach(ctx, self) ? safeMove(ctx, state, self, toward) : ZERO } : { ...aim, whirlwind: false };
+      return clear ? { ...aim, special: true, move: dist > swingReach(ctx, self) ? safeMove(ctx, state, self, toward) : ZERO } : { ...aim, special: false };
     }
-    if (clear || a.ticks - whirlwindTimings(ctx.tuning).armTicks >= SPIN_WAIT) return { ...aim, whirlwind: false, move: dist > swingReach(ctx, self) ? safeMove(ctx, state, self, toward) : ZERO };
+    if (clear || a.ticks - whirlwindTimings(ctx.tuning).armTicks >= SPIN_WAIT) return { ...aim, special: false, move: dist > swingReach(ctx, self) ? safeMove(ctx, state, self, toward) : ZERO };
     const bearing = aim.face ?? self.facing;
     const turn = [bearing, bearing + Math.PI / 2, bearing - Math.PI / 2, bearing + Math.PI].find((f) => driveClear(ctx, state, self, { x: Math.sin(f), z: Math.cos(f) }, mates));
-    return { ...aim, whirlwind: true, face: turn ?? bearing };
+    return { ...aim, special: true, face: turn ?? bearing };
   }
   if (a.phase === 'Spin') return { ...IDLE_INTENT, face: spinSteer(ctx, state, self, a.heading ?? 0, enemies, mates) };
   return null;

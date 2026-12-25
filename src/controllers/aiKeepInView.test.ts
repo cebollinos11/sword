@@ -52,7 +52,7 @@ function offFacing(s: SimState, i: number): number {
 /**
  * An Expert AI (Fighter 0) with `keepInView` as given, against two Skilled AIs (Fighters 1 and 2) that fight it for FIGHT_TICKS Ticks:
  * of the Ticks both stand within 4 m of it, how many it has one of them out of its sight (`ai.sight` off its facing), and how many
- * Attacks it starts. No Cartwheel Attacks: they take it past an enemy's side, out of the pincer, with the knob or without.
+ * Attacks it starts. No Cartwheel Attacks: they take it past an enemy's side, out of the pincer, with the knob or without. Nor a Primed Blade: a Bind holds two of the three where they are.
  */
 function pincered(keepInView: number, seed: number): { near: number; unseen: number; attacks: number } {
   const placements = [
@@ -61,8 +61,9 @@ function pincered(keepInView: number, seed: number): { near: number; unseen: num
     { position: { x: 2.5, z: 1.5 }, facing: -Math.PI / 2 },
   ];
   const initial = createInitialState(tough, seed, placements, [], [0, 1, 1]);
-  const ai = createAiController(tough, { ...aiDifficulty(repo, 'Expert'), cartwheelAttackRate: 0, keepInView });
-  const run = runControllers(tough, initial, [ai, createAiController(tough, 'Skilled'), createAiController(tough, 'Skilled')], FIGHT_TICKS);
+  const ai = createAiController(tough, { ...aiDifficulty(repo, 'Expert'), cartwheelAttackRate: 0, primeRate: 0, keepInView });
+  const foe = { ...aiDifficulty(repo, 'Skilled'), primeRate: 0 };
+  const run = runControllers(tough, initial, [ai, createAiController(tough, foe), createAiController(tough, foe)], FIGHT_TICKS);
   const sight = (tough.ai.sight ?? 180) * DEG;
   let near = 0;
   let unseen = 0;

@@ -3,9 +3,10 @@
  * data/dagger.json (`dagger`, with the Throw's own settings: the hold, the walk, the Slow); every other kind lives in
  * data/throwables.json (`throwables`, keyed by name). Each kind flies and strikes by its own rules: what a Hit does (`onHit`),
  * whether only a shield Blocks it (`shieldOnly`), whether it cuts on through the Fighters it hits (`pierces`) and whether it
- * wounds the thrower's teammates (`friendlyFire`). Distances in metres, speeds in m/s, times in Ticks, angles in degrees.
+ * wounds the thrower's teammates (`friendlyFire`). What is thrown but never carried (a cast's knives) flies by the same rules and lives in
+ * data/projectiles.json (`projectiles`): no Throwable, so nobody carries, picks up, swaps or is offered one. Distances in metres, speeds in m/s, times in Ticks, angles in degrees.
  */
-import { finiteNumber, nonEmptyString, positiveNumber, record, TuningDataError } from './validate';
+import { finiteNumber, nonEmptyString, nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 /** The default Throwable, every Fighter's unless it is given another: the Throwing Daggers (data/dagger.json). */
 export const THROWING_DAGGERS = 'Throwing Daggers';
@@ -18,12 +19,33 @@ export type ThrowableOnHit = (typeof THROWABLE_ON_HIT)[number];
 export const THROWABLE_LOOKS = ['dagger', 'spear', 'fuma'] as const;
 export type ThrowableLook = (typeof THROWABLE_LOOKS)[number];
 
-/** One kind of Throwable: its ammo, its flight and what it does when it reaches a Fighter. */
-export interface ThrowableTuning {
-  /** How many a Fighter carries per Duel (a kill gives one back, never above this plus its `daggers` Mod; in a Delve, every `delveKills` kills). */
-  readonly count: number;
-  /** In a Delve, how many kills give one back (a whole number, 1 or more; absent: 1). Elsewhere every kill gives one back. */
-  readonly delveKills: number;
+/** What is never carried may also be a crescent of light: one with an `arc`, and only that (`src/render/waveView.ts`). */
+const PROJECTILE_LOOKS = [...THROWABLE_LOOKS, 'crescent'] as const;
+export type ProjectileLook = (typeof PROJECTILE_LOOKS)[number];
+
+/**
+ * What makes one in flight a wave (`src/sim/wave.ts`): not a point but a line across its way, bowed like a crescent, that keeps its height over the ground it
+ * passes. Neither its thrower's Size nor its pitch changes it, so it always asks the same of whoever it comes at: to Duck a high one, to Jump a low one.
+ */
+export interface ArcTuning {
+  /** How wide (m) it is across its flight, from end to end: all of it cuts. */
+  readonly width: number;
+  /** How far (m) its ends trail behind its middle. */
+  readonly bow: number;
+  /** How far (degrees) it leans, the end its swing began at the higher. */
+  readonly tilt: number;
+  /** How high (m) over the ground its middle flies, sent by a swing made standing, and by a crouched one. */
+  readonly high: number;
+  readonly low: number;
+  /** Its victim is Staggered for this many times shorter than by a blade: it is struck from too far off for anyone to follow it up. */
+  readonly staggerPace: number;
+}
+
+/**
+ * One kind of thing in flight: how it flies and what it does when it reaches a Fighter. Every Throwable is one (`ThrowableTuning`); what is thrown but
+ * never carried, a cast's (docs/plans/specials.md), is one of data/projectiles.json's (`projectiles`), which may set the optional rules too.
+ */
+export interface ProjectileTuning {
   /** Launch speed (m/s). */
   readonly speed: number;
   /** Gravity on it in flight (m/s²). */
@@ -44,8 +66,6 @@ export interface ThrowableTuning {
   readonly damage: number;
   /** How hard a Blocked one shakes the defender's sword hand, as a share of a full Block Impact. */
   readonly blockImpact: number;
-  /** The Throw Motion it is thrown with (its Wind-up, Release and Recovery). */
-  readonly motion: string;
   /** What a Hit does beside its damage: `slow` a Stagger and the Slow, `knockdown` a Knockdown (wherever its victim is), `stagger` a Stagger. In the air any Hit knocks down. */
   readonly onHit: ThrowableOnHit;
   /** `onHit` knockdown: how far (m) and over how many Ticks it pushes its victim along its flight. */
@@ -60,6 +80,23 @@ export interface ThrowableTuning {
   /** How many times it bounces off a Wall or a Walk Surface (mirrored off it, at the same speed) before the next one stops it. 0 = it sticks in the first. */
   readonly bounces: number;
   /** How it is drawn, in the hand and in flight, and how it sounds. */
+  readonly look: ProjectileLook;
+  /** `onHit` slow: the Slow of its own it leaves, the share of its speed its victim keeps (0 to 1) and for how many Ticks. Absent: the Throwing Daggers'. */
+  readonly slow?: { readonly factor: number; readonly ticks: number };
+  /** Thrown several at once: how many of one throw one Fighter may be Hit by, or Block. The rest that reach it stop at its body and do nothing. Absent: every one. */
+  readonly perVictim?: number;
+  /** Absent: a point in flight. A wave has no Hit Zones to aim at: its Hits do its `damage` wherever they land, and a shield held up Blocks it whenever it was raised. */
+  readonly arc?: ArcTuning;
+}
+
+/** One kind of Throwable: its ammo, the Motion it is thrown with, its flight and what it does when it reaches a Fighter. */
+export interface ThrowableTuning extends ProjectileTuning {
+  /** How many a Fighter carries per Duel (a kill gives one back, never above this plus its `daggers` Mod; in a Delve, every `delveKills` kills). */
+  readonly count: number;
+  /** In a Delve, how many kills give one back (a whole number, 1 or more; absent: 1). Elsewhere every kill gives one back. */
+  readonly delveKills: number;
+  /** The Throw Motion it is thrown with (its Wind-up, Release and Recovery). */
+  readonly motion: string;
   readonly look: ThrowableLook;
 }
 
@@ -101,30 +138,21 @@ export function delveKillCount(obj: Record<string, unknown>, where: string): num
   return obj.delveKills === undefined ? 1 : wholeCount(obj, 'delveKills', where);
 }
 
-/** One Throwable of data/throwables.json. `motions` are the default Motions' names: its Throw Motion must be one of them. */
-function parseThrowable(raw: unknown, where: string, motions: readonly string[]): ThrowableTuning {
-  const t = record(raw, where);
+/** What every kind in flight has, read from its record `t` at `where`. */
+function parseFlight<L extends ProjectileLook>(t: Record<string, unknown>, where: string, looks: readonly L[]): { readonly look: L } & Omit<ProjectileTuning, 'look' | 'homingCone' | 'homingRange' | 'homingTurn' | 'slow' | 'perVictim' | 'arc'> {
   const onHit = t.onHit;
   if (typeof onHit !== 'string' || !(THROWABLE_ON_HIT as readonly string[]).includes(onHit)) throw new TuningDataError(`${where}.onHit must be one of ${THROWABLE_ON_HIT.join(', ')}, got ${JSON.stringify(onHit)}`);
-  const motion = nonEmptyString(t, 'motion', where);
-  if (!motions.includes(motion)) throw new TuningDataError(`${where}.motion: no Motion "${motion}" in data/motions/`);
   const look = t.look;
-  if (typeof look !== 'string' || !(THROWABLE_LOOKS as readonly string[]).includes(look)) throw new TuningDataError(`${where}.look must be one of ${THROWABLE_LOOKS.join(', ')}, got ${JSON.stringify(look)}`);
+  if (typeof look !== 'string' || !(looks as readonly string[]).includes(look)) throw new TuningDataError(`${where}.look must be one of ${looks.join(', ')}, got ${JSON.stringify(look)}`);
   const knockdown = onHit === 'knockdown';
   return {
-    count: wholeCount(t, 'count', where),
-    delveKills: delveKillCount(t, where),
     speed: positiveNumber(t, 'speed', where),
     gravity: finiteNumber(t, 'gravity', where),
     loft: finiteNumber(t, 'loft', where),
-    homingCone: finiteNumber(t, 'homingCone', where),
-    homingRange: finiteNumber(t, 'homingRange', where),
-    homingTurn: finiteNumber(t, 'homingTurn', where),
     radius: positiveNumber(t, 'radius', where),
     maxTicks: wholeCount(t, 'maxTicks', where),
     damage: finiteNumber(t, 'damage', where),
     blockImpact: finiteNumber(t, 'blockImpact', where),
-    motion,
     onHit: onHit as ThrowableOnHit,
     knockdownSlide: knockdown ? positiveNumber(t, 'knockdownSlide', where) : 0,
     knockdownSlideTicks: knockdown ? wholeCount(t, 'knockdownSlideTicks', where) : 0,
@@ -132,8 +160,64 @@ function parseThrowable(raw: unknown, where: string, motions: readonly string[])
     pierces: bool(t, 'pierces', where),
     friendlyFire: bool(t, 'friendlyFire', where),
     bounces: bounceCount(t, where),
-    look: look as ThrowableLook,
+    look: look as L,
   };
+}
+
+/** One Throwable of data/throwables.json. `motions` are the default Motions' names: its Throw Motion must be one of them. */
+function parseThrowable(raw: unknown, where: string, motions: readonly string[]): ThrowableTuning {
+  const t = record(raw, where);
+  const flight = parseFlight(t, where, THROWABLE_LOOKS);
+  const motion = nonEmptyString(t, 'motion', where);
+  if (!motions.includes(motion)) throw new TuningDataError(`${where}.motion: no Motion "${motion}" in data/motions/`);
+  return {
+    count: wholeCount(t, 'count', where),
+    delveKills: delveKillCount(t, where),
+    ...flight,
+    homingCone: finiteNumber(t, 'homingCone', where),
+    homingRange: finiteNumber(t, 'homingRange', where),
+    homingTurn: finiteNumber(t, 'homingTurn', where),
+    motion,
+  };
+}
+
+/** The `arc` of the projectile at `where`, whose `flight` must be a wave's: it cuts on through all, and nothing pulls it down or bounces it. */
+function parseArc(raw: unknown, where: string, { gravity, loft, bounces, pierces }: Pick<ProjectileTuning, 'gravity' | 'loft' | 'bounces' | 'pierces'>): ArcTuning {
+  if (!pierces || gravity !== 0 || loft !== 0 || bounces !== 0) throw new TuningDataError(`${where} needs pierces true, and gravity, loft and bounces 0`);
+  const a = record(raw, where);
+  const tilt = finiteNumber(a, 'tilt', where);
+  if (Math.abs(tilt) >= 90) throw new TuningDataError(`${where}.tilt must be under 90 either way, got ${tilt}`);
+  return { width: positiveNumber(a, 'width', where), bow: nonNegativeNumber(a, 'bow', where), tilt, high: positiveNumber(a, 'high', where), low: positiveNumber(a, 'low', where), staggerPace: positiveNumber(a, 'staggerPace', where) };
+}
+
+/** One projectile of data/projectiles.json: it never homes, and may have a Slow of its own, a limit on how many of a throw one Fighter takes, and be a wave (`arc`). */
+function parseProjectile(raw: unknown, where: string): ProjectileTuning {
+  const t = record(raw, where);
+  const flight = parseFlight(t, where, PROJECTILE_LOOKS);
+  let slow: ProjectileTuning['slow'];
+  if (t.slow !== undefined) {
+    const s = record(t.slow, `${where}.slow`);
+    const factor = positiveNumber(s, 'factor', `${where}.slow`);
+    if (factor > 1) throw new TuningDataError(`${where}.slow.factor must be at most 1, got ${factor}`);
+    if (flight.onHit !== 'slow') throw new TuningDataError(`${where}.slow needs onHit "slow", got ${JSON.stringify(flight.onHit)}`);
+    slow = { factor, ticks: wholeCount(s, 'ticks', `${where}.slow`) };
+  }
+  if (t.perVictim !== undefined && flight.pierces) throw new TuningDataError(`${where}.perVictim: one that pierces cuts each Fighter once already`);
+  if ((flight.look === 'crescent') !== (t.arc !== undefined)) throw new TuningDataError(`${where}: the look "crescent" and an arc go together`);
+  const arc = t.arc === undefined ? undefined : parseArc(t.arc, `${where}.arc`, flight);
+  return { ...flight, homingCone: 0, homingRange: 0, homingTurn: 0, ...(slow && { slow }), ...(t.perVictim === undefined ? {} : { perVictim: wholeCount(t, 'perVictim', where) }), ...(arc && { arc }) };
+}
+
+/** data/projectiles.json: what is thrown but never carried, keyed by name (none a Throwable's of `throwables`), in file order. Absent: none. */
+export function parseProjectiles(raw: unknown, throwables: readonly string[]): Readonly<Record<string, ProjectileTuning>> {
+  if (raw === undefined) return {};
+  const all = record(raw, 'projectiles');
+  return Object.fromEntries(
+    Object.entries(all).map(([name, t]) => {
+      if (throwables.includes(name)) throw new TuningDataError(`projectiles: "${name}" is a Throwable already`);
+      return [name, parseProjectile(t, `projectiles.${name}`)];
+    }),
+  );
 }
 
 /** data/throwables.json: every Throwable but the Throwing Daggers, keyed by name, in file order. Absent: none. */

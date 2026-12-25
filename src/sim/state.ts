@@ -69,6 +69,11 @@ export interface AttackAction {
    * blade is the off sword. Absent for the sword hand, and for every other Weapon, so their state hashes as it always did.
    */
   readonly offHand?: true;
+  /**
+   * How many times as fast it plays, every phase alike (`paceTuning`): the `swingSpeed` of the effect its Fighter had running as it started. It is
+   * kept to its end, so the playhead never jumps when the effect ends. Absent at the Weapon's own pace, so other Attacks hash as they always did.
+   */
+  readonly pace?: number;
 }
 
 /** A Chain: attack held during Recovery (see AttackAction.chain). */
@@ -102,6 +107,11 @@ export interface StaggerAction {
    * Left and Right, as a Block names it), which picks its hit reaction.
    */
   readonly from?: Direction;
+  /**
+   * A blade Hit only: how many times as fast the Attack that landed played (`AttackAction.pace`). The Stagger ends that much sooner, so a Flurry's victim
+   * may answer its next swing. Absent for a Hit at the Weapon's own pace.
+   */
+  readonly pace?: number;
 }
 
 /**
@@ -148,7 +158,7 @@ export type WhirlwindPhase = (typeof WHIRLWIND_PHASES)[number];
 export type WhirlwindDirection = 'Left' | 'Right';
 
 /**
- * A Whirlwind: the Fighter holds the Whirlwind button to coil (the Wind-up, armed after `whirlwind.armSeconds`), letting go armed Spins it
+ * A Whirlwind: the Fighter holds the Special button to coil (the Wind-up, armed after `whirlwind.armSeconds`), letting go armed Spins it
  * for `whirlwind.turns` turns and then Recovers; letting go earlier cancels. Committed: it ignores attack, block, kick, throw, sheathe and
  * Direction changes; the Wind-up walks slowly, the Spin cannot walk, and all three can turn.
  */
@@ -189,6 +199,19 @@ export interface ThrowAction {
   /** Ticks the Wind-up has been held at its held pose so far; absent until it is held. */
   readonly held?: number;
   /** The thrower's latest Intent `sight` during this Throw (a Player's), which it is thrown at; absent: along its facing and pitch. */
+  readonly sight?: Sight;
+}
+
+/**
+ * A cast (`src/sim/actions/cast.ts`): a Special that is a moment, a shock of the ground or a fan of knives, driven by its own Motion's `windUpEnd` / `releaseEnd`
+ * markers. The moment is the first Tick of Recovery. Committed, but for walking slowly and turning.
+ */
+export interface CastAction {
+  readonly kind: 'Cast';
+  readonly phase: AttackPhase;
+  /** The Special being cast, by name (Tuning Data `specials`). */
+  readonly name: string;
+  /** Of a cast with shots: the wielder's latest Intent `sight` (a Player's), which they are thrown at; absent: along its facing and pitch. */
   readonly sight?: Sight;
 }
 
@@ -282,11 +305,42 @@ export interface BindAction {
   readonly torn?: true;
 }
 
+/** The phases of a hold's Holder: it reaches out as an Attack does (the Release catches), and with a victim caught it lifts it, carries it and throws it. A Recovery ends either. */
+export const HOLD_PHASES = ['Wind-up', 'Release', 'Lift', 'Carry', 'Throw', 'Recovery'] as const;
+export type HoldPhase = (typeof HOLD_PHASES)[number];
+
+/**
+ * The Fighter that grabs (`src/sim/hold.ts`). Committed, but for walking slowly and turning while it reaches out or carries. How far along a phase is, is its
+ * Motion's playhead.
+ */
+export interface HolderAction {
+  readonly kind: 'Hold';
+  readonly role: 'Holder';
+  /** The Special it is, by name (Tuning Data `specials`). */
+  readonly name: string;
+  readonly phase: HoldPhase;
+  /** The Fighter it holds: present in Lift, Carry and Throw, and only then. */
+  readonly with?: number;
+  /** Ticks it has carried its victim; only in Carry. */
+  readonly carried?: number;
+}
+
+/** The Fighter that is held: its Holder moves it, and nothing strikes it, until it is thrown or dropped. */
+export interface HeldAction {
+  readonly kind: 'Hold';
+  readonly role: 'Held';
+  readonly name: string;
+  /** Its Holder, whose `with` is this Fighter. */
+  readonly with: number;
+}
+
+export type HoldAction = HolderAction | HeldAction;
+
 /**
  * What a Fighter is doing right now; exactly one at a time. A tagged union of
  * plain data: add a member here and a handler in `actions/index.ts`.
  */
-export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction | BindAction;
+export type Action = IdleAction | AttackAction | BlockAction | KickAction | PunchAction | WhirlwindAction | ThrowAction | CastAction | SheatheAction | DrawAction | KnockdownAction | StaggerAction | FallAction | BackflipAction | CartwheelAction | BindAction | HoldAction;
 export type ActionKind = Action['kind'];
 
 /** A Fighter off the ground (walked off a ledge, pushed off, or jumped): its velocity (m/s) and the top of its arc. */
@@ -319,9 +373,11 @@ export interface Slide {
   readonly ticks: number;
 }
 
-/** The Slow a dagger Hit leaves: walking and air steering run at `dagger.slowFactor` for these many more Ticks (never stored as zero). */
+/** The Slow a dagger Hit leaves: walking and air steering run at `dagger.slowFactor` (or its own `factor`) for these many more Ticks (never stored as zero). */
 export interface Slow {
   readonly ticks: number;
+  /** The share of its speed the Fighter keeps, for a projectile with a Slow of its own (`ProjectileTuning.slow`). Absent for a Throwing Dagger's, so it hashes as it always did. */
+  readonly factor?: number;
 }
 
 /**
@@ -334,7 +390,7 @@ export interface PoiseSpent {
 }
 
 /**
- * A Fighter's Weapon struck from its hand (`src/sim/disarm.ts`, ADR 0037), both Twin Swords or a sword's shield with it: flying from where it
+ * A Fighter's Weapon struck from its hand (`src/sim/disarm.ts`, ADR 0038), both Twin Swords or a sword's shield with it: flying from where it
  * left the hand to where it lies, then lying there. Where it is on a Tick is `lostWeaponAt`'s to say.
  */
 export interface LostWeapon {
@@ -348,7 +404,7 @@ export interface LostWeapon {
   readonly wrenched?: true;
 }
 
-/** A Player's Rage (`src/sim/rage.ts`): what it has earned toward its Weapon's Special. */
+/** A Player's Rage (`src/sim/rage.ts`): what it has earned toward its Special (`specialOf`). */
 export interface RageState {
   /** From 0 to `rage.max`. */
   readonly points: number;
@@ -356,6 +412,16 @@ export interface RageState {
   readonly idle: number;
   /** Present while its Player holds the Special button, so one press is denied once. */
   readonly held?: true;
+}
+
+/** A Special a Fighter has switched on, or an effect it has running. */
+export interface SpecialState {
+  /** Its name in the Tuning Data (`specials`). */
+  readonly name: string;
+  /** An effect's only (`src/sim/effect.ts`): the last Tick (`SimState.tick`) it runs. Hit-stop does not stretch it. */
+  readonly until?: number;
+  /** An effect's only: the Weapon it came from, which it ends with. Absent for one of the bare hands' own (`specials.unarmed`). */
+  readonly weapon?: string;
 }
 
 export interface FighterState {
@@ -446,11 +512,11 @@ export interface FighterState {
    */
   readonly lost?: LostWeapon;
   /**
-   * Present while its Primed Blade is on (`src/sim/primed.ts`): the next enemy blade it Blocks is struck from its wielder's hand. Absent
-   * otherwise, so every other state hashes as it always did.
+   * Present while it has a Special switched on (`src/sim/special.ts`): a Primed Blade (`src/sim/primed.ts`), waiting for the next enemy blade it
+   * Blocks, a wave (`src/sim/wave.ts`), waiting for its next side swing, or an effect running (`src/sim/effect.ts`). Absent otherwise, so every other state hashes as it always did.
    */
-  readonly primed?: true;
-  /** Present while a wielder of the Primed Blade holds the Special button, so one press switches it once. */
+  readonly special?: SpecialState;
+  /** Present while a Fighter whose Special is a switch, or a cast or hold it has begun, holds the Special button, so one press switches or casts once. */
   readonly specialHeld?: true;
   /** The feet: each one's planted world position and any step in progress (the Gait, ADR 0003). */
   readonly gait: GaitState;
@@ -462,6 +528,10 @@ export interface FighterState {
    * that one it runs into while pushed is knocked down too (a Chain Knockdown). Absent otherwise, so a state without one hashes as it always did.
    */
   readonly knockedBy?: number;
+  /** Present beside `knockedBy` while the push goes back to a hold's throw: the thrown body in the air and as it skids on, and whomever it bowls over (their `ChainKnockdown` says `thrown`, and earns no Rage). */
+  readonly bowled?: true;
+  /** Present on a Fighter thrown by a hold until it lands (`src/sim/hold.ts`): whose throw it is, and what the Landing costs it on top of the fall. Absent otherwise. */
+  readonly thrown?: Thrown;
   /** Present while a dagger Hit's Slow lasts; absent once it has run out. A new dagger Hit restarts it at the same strength. */
   readonly slow?: Slow;
   /** Present from a Punch until the Fighter can run at full speed again; absent otherwise, so a state without one hashes as it always did. */
@@ -501,6 +571,16 @@ export interface FighterState {
    * and in every Duel and Run, so their state hashes as it always did.
    */
   readonly soldier?: SoldierBinding;
+}
+
+/** A throw still in the air (`FighterState.thrown`). */
+export interface Thrown {
+  /** The Fighter that threw it. */
+  readonly by: number;
+  /** What the Landing costs it, whatever it falls. */
+  readonly damage: number;
+  /** The height its thrower stood at: the fall counts from there, not from over its head, so a throw on level ground costs no more than `damage`. */
+  readonly from: number;
 }
 
 /** A Fighter Pool slot's Soldier (`FighterState.soldier`). */
@@ -587,9 +667,14 @@ export interface BlockImpact {
 
 /** A thrown Throwable in flight (ADR 0008; any kind, docs/plans/throwables.md). Ordered in `SimState.daggers` by when it was thrown. */
 export interface DaggerState {
-  /** Its kind (Tuning Data `throwables`): absent for a Throwing Dagger, so a dagger hashes as it always did. */
+  /** Its kind (Tuning Data `throwables`, or `projectiles` for what is never carried): absent for a Throwing Dagger, so a dagger hashes as it always did. */
   readonly kind?: string;
-  /** A piercing one's (the Fuma's): the Fighters it has already cut, each once, in the order it reached them. Absent until it cuts one. */
+  /** Which it is of several thrown at once (a cast's `shots`), 0 the leftmost. Absent for one thrown alone. */
+  readonly shot?: number;
+  /**
+   * A piercing one's (the Fuma's): the Fighters it has already cut, each once, in the order it reached them. One of several with a `perVictim`: whom the
+   * others of its throw have met, once for each that did. Absent until there is one.
+   */
   readonly struck?: readonly number[];
   /** A piercing one's: the Soldiers in the Crowd it has already cut (`resolveSoldierHits`), each once, in the order it reached them. Absent until it cuts one. */
   readonly cut?: readonly number[];
@@ -607,6 +692,18 @@ export interface DaggerState {
   readonly velocity: Vec3;
   /** Ticks it has flown. */
   readonly ticks: number;
+  /** A wave's (one of a kind with an `arc`: `src/sim/wave.ts`), whose `position` is its middle. Absent for anything thrown. */
+  readonly wave?: WaveState;
+}
+
+/** What a wave in flight has beside its place and speed. */
+export interface WaveState {
+  /** How high (m) over the ground its middle flies (its kind's `arc.high` or `arc.low`). */
+  readonly height: number;
+  /** The swing that sent it, which way it leans. */
+  readonly swing: 'Left' | 'Right';
+  /** The first and the last of its lines (`waveLines`, from its thrower's left) still flying, once a Wall or the ground has cut some off. Absent while it is whole. */
+  readonly span?: readonly [number, number];
 }
 
 export interface MotionPlayback {

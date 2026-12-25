@@ -8,7 +8,7 @@
  *   - never mutate an input state
  * The purity test (purity.test.ts) enforces the first two mechanically.
  */
-export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, poiseOf, setMods, storedMods, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
+export { daggerCapacity, withThrowable, fighterTuning, foldMods, isNoMods, kickPushOf, knockdownTakenOf, MODS_KEYS, modsOf, NO_MODS, paceOf, poiseOf, setMods, storedMods, swingTuning, walkSpeedOf, windUpOf, type Mods, type PaceMod, type SparseMod, type StoredMods } from './mods';
 export { secondsToTicks, TICK_RATE, TICK_SECONDS } from './constants';
 export type { Direction, Intent, InventoryCombine, InventoryPlace, InventoryRef, InventoryTarget, Sight, SlotArea } from './intent';
 export { addItem, CELL_KEY, EXIT_KEY, isKey, KEY_NAMES, keySlot, areaSize, areaSlots, bagOnly, canChangeInventory, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, consumableOf, gradeOneItem, enchantsOf, isEnchant, enchantParts, mainSlot, mergedEnchants, raisedSocket, withEnchants, equippedRelics, fits, holdInventory, inventoryMods, inventorySees, isConsumable, isSlot, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, xpSpent, spendConsumable, startingInventory, useCombine, useInventory, wieldSlot, withStartingRelics, wieldedItem, wieldedWeapon, type Combined, type CombineRefusal, type CombineUse, type Dropped, type Inventory, type InventoryUse, type Item, type ItemKind, type Slot, type SlotSizes } from './inventory';
@@ -53,17 +53,23 @@ export type {
   StaggerCause,
   ThrowAction,
   Vec2,
+  CastAction,
   WhirlwindAction,
   WhirlwindDirection,
   WhirlwindPhase,
 } from './state';
-export { ATTACK_PHASES, WHIRLWIND_PHASES } from './state';
-export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, ChamberEvent, DeathEvent, DisarmedEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
+export { ATTACK_PHASES, HOLD_PHASES, WHIRLWIND_PHASES } from './state';
+export type { AttackPhaseEvent, BindEvent, BlockEvent, ChainKnockdownEvent, CastPhaseEvent, ChamberEvent, DeathEvent, DisarmedEvent, EffectEvent, LifeStealEvent, PrimedEvent, DuelEndEvent, FeintEvent, HitEvent, DaggerBlockedEvent, DaggerBouncedEvent, DaggerHitEvent, DaggerStuckEvent, DaggerThrownEvent, DrawnEvent, JumpEvent, KickLandedEvent, KickPhaseEvent, KnockdownPhaseEvent, KnockdownResistedEvent, LandEvent, PoiseEvent, PunchLandedEvent, PunchPhaseEvent, SheathedEvent, ShockHitEvent, ShockwaveEvent, SimEvent, SoldierHitEvent, StaggerEvent, StepEvent, StepPace, WallStrikeEvent, WeaponRecoveredEvent, WhirlwindArmedEvent, WhirlwindPhaseEvent } from './events';
 export type { Foot, FootState, GaitState } from './gait';
 export { armoured, poiseLeft } from './poise';
-export { hasRageFor, NO_RAGE, specialCost } from './rage';
+export { hasRageFor, NO_RAGE, owedRage } from './rage';
+export { effectOn, isSwitch, specialOf, specialOn, switchedOn, withoutSpecial } from './special';
+export { waveLineCount, waveOffset } from './wave';
+export { canBeStruck } from './duel';
+export { catchable, gripOf, holdPoint, holdReach, throwDistance } from './hold';
+export { shockGround, shockRay, shockReaches } from './shock';
+export { absorbs } from './wound';
 export { bindPoint } from './bind';
-export { canPrime, unprimed } from './primed';
 export { CROUCHED } from './gait';
 export { arenaOf } from './arena';
 export { blockedAt, deadlyGround, groundBelow, onSurface, surfaceHeight, surfacesAt, wallCrossing, wallHit, type Ground } from './ground';
@@ -144,6 +150,12 @@ export {
   type ThrowTimings,
   idleMotionFor,
   offHandFree,
+  castOf,
+  castsNow,
+  castTimings,
+  holdOf,
+  holdTimings,
+  type CastTimings,
   weaponless,
   SHEATHED_IDLE_MOTION,
   SHEATHED_RUN_MOTION,
@@ -155,6 +167,7 @@ export {
   RECOIL_MOTION,
   STAGGER_MOTION,
   staggerMotionName,
+  staggerTicks,
 } from './actions';
 export { advanceDaggers, launchDagger, sightTarget, throwVelocity, type DaggerSweep } from './dagger';
 export { hitDamage } from './combat';
@@ -187,7 +200,7 @@ export { BONES, JOINT_NAMES, kickLegOf } from './skeleton';
 export { shieldFrame, type ShieldFrame } from './shield';
 export { disarmed, fighterPose, motionPose, playbackPose, swingingBlade } from './pose';
 export { channelValue, ease, motionTime, restTargets, sampleMotion, type PoseTargets } from './motion';
-export { authoredSeconds, motionTempo, playedSeconds, windUpTuning } from './tempo';
+export { authoredSeconds, motionTempo, paceTuning, playedSeconds, windUpTuning } from './tempo';
 export { rotateEuler, rotateX, rotateY } from './vec';
 export type { Snapshot } from './snapshot';
 export { snapshot, restore } from './snapshot';

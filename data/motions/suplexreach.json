@@ -1,0 +1,237 @@
+{
+  "name": "SuplexReach",
+  "duration": 1.1,
+  "loop": false,
+  "markers": {
+    "windUpEnd": 0.35,
+    "releaseEnd": 0.5
+  },
+  "poseKeys": [
+    {
+      "time": 0,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.3,
+          "y": 1.05,
+          "z": 0.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 12,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.3,
+          "y": 1.05,
+          "z": 0.2
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 4
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.93,
+        "z": 0
+      },
+      "leftFoot": "idle",
+      "rightFoot": "idle"
+    },
+    {
+      "time": 0.22,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.56,
+          "y": 1.24,
+          "z": 0.2
+        },
+        "rotation": {
+          "x": 0,
+          "y": 12,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.56,
+          "y": 1.24,
+          "z": 0.2
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 14
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.8,
+        "z": -0.06
+      }
+    },
+    {
+      "time": 0.3,
+      "ease": "linear",
+      "rightHand": {
+        "position": {
+          "x": 0.58,
+          "y": 1.26,
+          "z": 0.16
+        },
+        "rotation": {
+          "x": 0,
+          "y": 12,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.58,
+          "y": 1.26,
+          "z": 0.16
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 14
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.78,
+        "z": -0.08
+      }
+    },
+    {
+      "time": 0.38,
+      "ease": "easeIn",
+      "rightHand": {
+        "position": {
+          "x": 0.24,
+          "y": 1.1,
+          "z": 0.72
+        },
+        "rotation": {
+          "x": 0,
+          "y": 12,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.24,
+          "y": 1.1,
+          "z": 0.72
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 26
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.82,
+        "z": 0.16
+      }
+    },
+    {
+      "time": 0.5,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.1,
+          "y": 1.04,
+          "z": 0.66
+        },
+        "rotation": {
+          "x": 0,
+          "y": 12,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.1,
+          "y": 1.04,
+          "z": 0.66
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 30
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.8,
+        "z": 0.16
+      }
+    },
+    {
+      "time": 0.72,
+      "ease": "easeOut",
+      "rightHand": {
+        "position": {
+          "x": 0.12,
+          "y": 0.9,
+          "z": 0.52
+        },
+        "rotation": {
+          "x": 0,
+          "y": 12,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.12,
+          "y": 0.9,
+          "z": 0.52
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 40
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.78,
+        "z": 0.12
+      }
+    },
+    {
+      "time": 1.1,
+      "ease": "easeInOut",
+      "rightHand": {
+        "position": {
+          "x": 0.25,
+          "y": 0.88,
+          "z": 0.06
+        },
+        "rotation": {
+          "x": 80,
+          "y": 12,
+          "z": 0
+        }
+      },
+      "leftHand": {
+        "position": {
+          "x": -0.25,
+          "y": 0.88,
+          "z": 0.06
+        }
+      },
+      "torso": {
+        "twist": 0,
+        "lean": 2
+      },
+      "hip": {
+        "x": 0,
+        "y": 0.94,
+        "z": 0
+      }
+    }
+  ]
+}

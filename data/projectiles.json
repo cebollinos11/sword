@@ -1,0 +1,33 @@
+{
+  "Fan Knife": {
+    "speed": 18,
+    "gravity": 9.8,
+    "loft": 4,
+    "radius": 0.04,
+    "maxTicks": 90,
+    "damage": 8,
+    "blockImpact": 0.3,
+    "onHit": "slow",
+    "slow": { "factor": 0.6, "ticks": 90 },
+    "perVictim": 2,
+    "shieldOnly": false,
+    "pierces": false,
+    "friendlyFire": false,
+    "look": "dagger"
+  },
+  "Crescent": {
+    "speed": 11,
+    "gravity": 0,
+    "loft": 0,
+    "radius": 0.04,
+    "maxTicks": 55,
+    "damage": 20,
+    "blockImpact": 0.8,
+    "onHit": "stagger",
+    "shieldOnly": true,
+    "pierces": true,
+    "friendlyFire": false,
+    "look": "crescent",
+    "arc": { "width": 2.4, "bow": 0.45, "tilt": 5, "high": 1.52, "low": 0.38, "staggerPace": 2 }
+  }
+}

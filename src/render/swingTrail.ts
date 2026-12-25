@@ -44,8 +44,8 @@ export interface RibbonStyle {
   readonly colour: THREE.Color;
 }
 
-/** A blade's ribbon as a swing leaves it. */
-const SWING_STYLE: RibbonStyle = { life: LIFE, tipAlpha: TIP_ALPHA, innerAlpha: INNER_ALPHA, colour: COLOUR };
+/** A blade's ribbon as a swing leaves it (an effect's has its own: `effectTrail`). */
+export const SWING_STYLE: RibbonStyle = { life: LIFE, tipAlpha: TIP_ALPHA, innerAlpha: INNER_ALPHA, colour: COLOUR };
 
 /** The vertex-coloured, see-through material every Ribbon is drawn with. */
 export const ribbonMaterial = (): THREE.MeshBasicMaterial =>
@@ -63,7 +63,7 @@ export class Ribbon {
 
   constructor(
     material: THREE.MeshBasicMaterial,
-    private readonly style: RibbonStyle = SWING_STYLE,
+    private style: RibbonStyle = SWING_STYLE,
   ) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
     this.mesh.frustumCulled = false;
@@ -74,8 +74,9 @@ export class Ribbon {
     return this.samples.length === 0;
   }
 
-  /** `edge` is where the edge is now, or null when it leaves no trail (the old samples still fade). */
-  update(edge: { inner: Vec3; tip: Vec3 } | null, clock: number): void {
+  /** `edge` is where the edge is now, or null when it leaves no trail (the old samples still fade); `style`: how the whole ribbon looks from now on. */
+  update(edge: { inner: Vec3; tip: Vec3 } | null, clock: number, style = this.style): void {
+    this.style = style;
     const live = edge !== null;
     if (live && !this.wasLive) this.stroke++;
     this.wasLive = live;
@@ -133,8 +134,8 @@ export class SwingTrails {
     scene.add(this.root);
   }
 
-  /** One blade per Fighter; a Fighter not drawn (undefined) leaves no trail. */
-  update(prev: SimState, curr: SimState, blades: readonly (BladeTransform | undefined)[], seconds: number): void {
+  /** One blade per Fighter; a Fighter not drawn (undefined) leaves no trail. `styleOf`: how Fighter `i`'s looks (default: as any swing's). */
+  update(prev: SimState, curr: SimState, blades: readonly (BladeTransform | undefined)[], seconds: number, styleOf: (i: number) => RibbonStyle = () => SWING_STYLE): void {
     this.clock += Math.min(0.1, Math.max(0, seconds));
     blades.forEach((blade, i) => {
       let trail = this.trails[i];
@@ -149,7 +150,7 @@ export class SwingTrails {
       }
       const { hilt, tip } = blade;
       const inner = { x: hilt.x + (tip.x - hilt.x) * INNER, y: hilt.y + (tip.y - hilt.y) * INNER, z: hilt.z + (tip.z - hilt.z) * INNER };
-      trail.update(trailing(prev, curr, i) ? { inner, tip } : null, this.clock);
+      trail.update(trailing(prev, curr, i) ? { inner, tip } : null, this.clock, styleOf(i));
     });
     // A smaller Match than the last one: the missing Fighters leave no trail. (A Fighter never drawn has none: a Battle's Pool leaves gaps.)
     for (let i = blades.length; i < this.trails.length; i++) this.trails[i]?.clear();

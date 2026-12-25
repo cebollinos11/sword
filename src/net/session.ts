@@ -59,7 +59,7 @@
  * `tick(localIntent)` once per Tick.
  */
 import { arenaTuning, floorOf, warbandPools, warbandsFit } from '../sim/delver';
-import { battlefieldOf, companionSlot, createMatch, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, type Battlefield, type CrowdState } from '../sim';
+import { battlefieldOf, companionSlot, createMatch, hashValue, IDLE_INTENT, restore, snapshot, squadsPerTeam, stepMatch, takeOverFighter, TICK_RATE, waveLineCount, type Battlefield, type CrowdState } from '../sim';
 import type { Intent, MatchFormat, MatchOptions, MatchState, Snapshot } from '../sim';
 import { DEFAULT_STYLE, defaultWeaponName, startingTickets, tuningDataHash, weaponMotion, type BattleTuning, type TuningData } from '../tuning';
 import {
@@ -140,7 +140,7 @@ const DELAY_DEAD_ZONE = 0.25;
 /** Fields of an Intent that are presses (true only on the Tick a button goes down) or one-off orders: never duplicated, never dropped. */
 const PRESS_FIELDS = ['jump', 'backflip', 'cartwheel', 'kick', 'throw', 'sheathe', 'wield', 'place', 'combine', 'use', 'buy', 'troop', 'soldier'] as const;
 /** Fields of an Intent that are held buttons: an Intent may be dropped only while they stay as they were. */
-const HELD_FIELDS = ['attack', 'block', 'jumpHeld', 'crouch', 'whirlwind', 'throwHeld', 'roll'] as const;
+const HELD_FIELDS = ['attack', 'block', 'jumpHeld', 'crouch', 'special', 'throwHeld', 'roll'] as const;
 
 /**
  * The Input Delay (Ticks) that a round trip of `rttMs` with `jitterMs` of jitter calls for: enough for an Intent to arrive before the
@@ -1060,6 +1060,13 @@ class Session implements RollbackSession, PeerIntentSource {
     if (!state.config.weapons.every((w) => this.tuning.weapons[w])) return;
     // Every Throwable known, and each Fighter's pick as the Lineup made it.
     if (!state.duel.fighters.every((f) => f.throwable === undefined || this.tuning.throwables[f.throwable])) return;
+    // Every cast and hold under way one of ours, and everything in flight of a kind we know.
+    if (!state.duel.fighters.every((f) => f.action.kind !== 'Cast' || this.tuning.specials.specials[f.action.name]?.kind === 'cast')) return;
+    if (!state.duel.fighters.every((f) => f.action.kind !== 'Hold' || this.tuning.specials.specials[f.action.name]?.kind === 'hold')) return;
+    if (!state.duel.daggers.every((d) => d.kind === undefined || Object.hasOwn(this.tuning.throwables, d.kind) || Object.hasOwn(this.tuning.projectiles, d.kind))) return;
+    // A wave where its kind has an arc and nowhere else, of lines that arc has.
+    const arcOf = (kind: string | undefined) => (kind !== undefined && Object.hasOwn(this.tuning.projectiles, kind) ? this.tuning.projectiles[kind]!.arc : undefined);
+    if (!state.duel.daggers.every((d) => (d.wave === undefined) === (arcOf(d.kind) === undefined) && (d.wave?.span === undefined || d.wave.span[1] < waveLineCount(arcOf(d.kind)!)))) return;
     if (JSON.stringify(state.config.throwables ?? null) !== JSON.stringify(this.state!.config.throwables ?? null)) return;
     // (A Run's `teams` are the party only: the Lineup's Team 0 prefix, its Team 1 slots being dropped.)
     const teams = this.lineup!.map((s) => s.team).filter((t) => this.format !== 'Gauntlet' || t === 0);

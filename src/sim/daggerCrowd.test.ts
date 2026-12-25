@@ -138,6 +138,32 @@ describe('a Throwable against the Crowd (daggerCrowd.ts)', () => {
     },
     TIMEOUT,
   );
+
+  it(
+    'a wave cuts every Soldier across its width once, for its own damage, and flies on',
+    () => {
+      const s = scene();
+      const c = soldierCylinder(s.crowd, 0, s.map.field, s.t);
+      const { arc, damage, speed } = s.t.projectiles['Crescent']!;
+      const chase = { ...s.crowd, warbands: { ...s.crowd.warbands!, mode: s.crowd.warbands!.mode.map(() => CHASE) } };
+      // One in its middle, one near its end, and one as far again beside it.
+      const crowd = put(s, put(s, chase, 1, c.x, c.z + arc!.width * 0.45), 2, c.x, c.z - arc!.width);
+      const sent = (height: number) => {
+        const wave: DaggerState = { ...at(s, crowd, 0, 0.7, 'Crescent'), position: { x: c.x + 0.7, y: c.y + height, z: c.z }, velocity: { x: -speed, y: 0, z: 0 }, wave: { height, swing: 'Left' } };
+        let state = s.duel(crowd, [wave]);
+        const hits = [];
+        for (let k = 0; k < 9; k++) hits.push(...soldierHits((state = step1(s, state))));
+        for (const e of hits) expect(e.damage).toBeCloseTo(damage);
+        expect(state.daggers).toHaveLength(1);
+        return hits.map((e) => e.soldier).filter((i) => i < 3).sort();
+      };
+      expect(sent(arc!.low)).toEqual([0, 1]);
+      // A high one passes over the second, a Levy no taller than a crouch.
+      expect(soldierCylinder(crowd, 1, s.map.field, s.t).height).toBeLessThan(1.3);
+      expect(sent(arc!.high)).toEqual([0]);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('a Soldier killed in the Crowd is a kill', () => {

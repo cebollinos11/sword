@@ -413,24 +413,24 @@ describe('Local Controller: Kick', () => {
 });
 
 describe('Local Controller: Whirlwind', () => {
-  it('G sends whirlwind on every Tick it is held, and nothing once let go', () => {
+  it('G sends special on every Tick it is held, and nothing once let go', () => {
     const c = new LocalController();
-    expect(c.sample().whirlwind).toBeUndefined();
+    expect(c.sample().special).toBeUndefined();
     c.keyDown('KeyG');
-    expect(c.sample().whirlwind).toBe(true);
-    expect(c.sample().whirlwind).toBe(true);
+    expect(c.sample().special).toBe(true);
+    expect(c.sample().special).toBe(true);
     c.keyUp('KeyG');
     const idle = c.sample();
-    expect(idle.whirlwind).toBeUndefined();
-    expect('whirlwind' in idle).toBe(false);
+    expect(idle.special).toBeUndefined();
+    expect('special' in idle).toBe(false);
   });
 
   it('a tap shorter than a Tick still reaches one sample', () => {
     const c = new LocalController();
     c.keyDown('KeyG');
     c.keyUp('KeyG');
-    expect(c.sample().whirlwind).toBe(true);
-    expect(c.sample().whirlwind).toBeUndefined();
+    expect(c.sample().special).toBe(true);
+    expect(c.sample().special).toBeUndefined();
   });
 
   it('coils to the side of the latest horizontal gesture, ignoring a later vertical one', () => {
@@ -473,7 +473,7 @@ describe('Local Controller: Whirlwind', () => {
     c.keyDown('KeyG');
     c.sample();
     c.releaseAll();
-    expect(c.sample().whirlwind).toBeUndefined();
+    expect(c.sample().special).toBeUndefined();
   });
 });
 

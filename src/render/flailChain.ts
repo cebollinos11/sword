@@ -8,6 +8,8 @@
  * - **Release**: it blends from the whirl onto the simulated ball over the first `RELEASE_BLEND` Ticks (at once on a Hit), then is
  *   exactly on it to the end of Release, so the ball that is seen is the ball that hits; a lodged Weapon holds it in the victim.
  * - **Recovery, and a blocked attacker's recoil**: it falls from where the swing left it to hanging, over `HANG_BLEND` Ticks.
+ * - **A slam** (a cast's shock, docs/plans/specials.md): as an Overhead's swing, but the ball lies where it struck the ground for `SLAM_REST` Ticks before it hangs.
+ * - **A hold by the Weapon** (a Hook and Fling): it reaches out onto the simulated ball as the Wind-up ends, stays there while a body hangs from it, and falls to hanging after.
  * - **Everything else**: it hangs straight down from the shaft's end.
  *
  * Wherever it is not on the simulated ball it is kept out of the floor and the Fighter's own head and torso. Pure, with no DOM: a
@@ -19,17 +21,23 @@
  */
 import {
   attackTimings,
+  castOf,
+  castTimings,
+  effectOn,
   fighterPose,
   fighterTuning,
+  holdOf,
+  holdTimings,
   type Action,
   type BladeTransform,
   type Direction,
+  type FighterState,
   type SimState,
   type SkeletonPose,
   type Vec3,
 } from '../sim';
 import { atan2Angle } from '../math';
-import { sizedTuning, weaponByName, whirlTurns, type Size, type TuningData, type WeaponTuning } from '../tuning';
+import { holdMotions, sizedTuning, weaponByName, whirlTurns, type Size, type TuningData, type WeaponTuning } from '../tuning';
 
 /** Links drawn along a flail's chain. */
 export const FLAIL_LINKS = 7;
@@ -54,6 +62,10 @@ const WHIRL_HIGH = 0.35;
 export const RELEASE_BLEND = 2;
 /** Ticks over which the ball falls from where a swing left it to hanging. */
 export const HANG_BLEND = 20;
+/** Ticks at the end of a hold's Wind-up over which the ball swings out onto the tip that is to catch. */
+export const CATCH_BLEND = 10;
+/** Ticks a slammed ball lies on the ground, the Weapon held down on it. */
+export const SLAM_REST = 12;
 /** Ticks after a swing ends (Recovery, a stopped swing, a Death) over which the swinging ball takes over, carrying the swing on. */
 export const FREE_BLEND = 4;
 
@@ -92,10 +104,12 @@ export interface FlailInput {
   /** The state Tick and its Attack's Spin-up charge as drawn (between last Tick's and this one's; no charge: no Spin-up). */
   readonly tick: number;
   readonly charge?: number;
+  /** Its charge was full at once (an effect's `fullSpinUp`): the ball is carried into the whirl by the Motion, twice as fast, not by the charge. */
+  readonly full?: true;
   /** Its Motion playhead this Tick, and the length of the Motion Blend it is in, when not the usual one (`MotionBlend.ticks`). */
   readonly motionTick: number;
   readonly blendTicks?: number;
-  /** The Attack's phase boundaries (for an Attack). */
+  /** The Attack's phase boundaries (for an Attack, a cast that slams the ground or a hold by the Weapon, whose `releaseEnd` is where it lets go of what it caught). */
   readonly timings?: { readonly windUpEnd: number; readonly releaseEnd: number };
   /** How far from last Tick to this one it is drawn (0..1). */
   readonly alpha: number;
@@ -264,7 +278,7 @@ function freeHang(weight: number, end: Vec3, reach: number, floor: number, body:
 
 /** The drawn chain for one Fighter (see the module comment). */
 export function flailBall(input: FlailInput): FlailChain {
-  const { blade, weapon: w, action, tick, charge, motionTick, blendTicks, timings, alpha, facing, floor, body, size } = input;
+  const { blade, weapon: w, action, tick, charge, full, motionTick, blendTicks, timings, alpha, facing, floor, body, size } = input;
   const end = shaftEnd(blade, w);
   const reach = reachOf(blade, w);
   const rigid = rigidBall(blade, w);
@@ -279,35 +293,44 @@ export function flailBall(input: FlailInput): FlailChain {
     const spun = keepOut(whirlBall(blade, w, direction, facing, whirlTurns(w, tick, charge ?? 0)), w, floor, body, size);
     const whiffChained = timings !== undefined && blendTicks === timings.windUpEnd + 1;
     const raised = ease((axis(blade).s.y - WHIRL_LOW) / (WHIRL_HIGH - WHIRL_LOW));
-    const into = ease((charge ?? motionTick) / WHIRL_BLEND) * raised;
+    const into = ease((full ? 2 * motionTick : (charge ?? motionTick)) / WHIRL_BLEND) * raised;
     // Hanging, the swinging ball is carried into the whirl as it builds; out of a swing's end it is the whirl's from the start.
     free = whiffChained ? 0 : 1 - into;
     return lerp(whiffChained ? rigid : hang(), spun, into);
   };
   let ball: Vec3;
-  if (action.kind === 'Attack') {
+  // A slam is an Overhead's swing, that rests on the ground.
+  const slam = action.kind === 'Cast' && timings !== undefined;
+  if (action.kind === 'Attack' || (action.kind === 'Cast' && slam)) {
+    const swing = action.kind === 'Attack' ? action : { direction: 'Overhead' as const, landed: false, lodge: undefined, chain: undefined };
     const t = timings ?? { windUpEnd: 0, releaseEnd: 0 };
     switch (action.phase) {
       case 'Wind-up':
-        ball = whirl(action.direction);
+        ball = whirl(swing.direction);
         break;
       case 'Release': {
         // Off the whirl (still turning) onto the simulated ball.
         const into = motionTick - t.windUpEnd - 1 + alpha;
-        const onTip = action.landed || action.lodge !== undefined ? 1 : ease(into / RELEASE_BLEND);
-        ball = onTip >= 1 ? rigid : lerp(whirl(action.direction), rigid, onTip);
+        const onTip = swing.landed || swing.lodge !== undefined ? 1 : ease(into / RELEASE_BLEND);
+        ball = onTip >= 1 ? rigid : lerp(whirl(swing.direction), rigid, onTip);
         free = 0;
         break;
       }
       case 'Recovery': {
         // Recovery's first Tick plays the Motion at releaseEnd, the end-of-Release pose: the ball is still on the tip there (through
         // releaseEnd), and falls from the Tick after.
-        const into = (action.chain?.tick ?? motionTick) - t.releaseEnd + alpha - 1;
+        const into = (swing.chain?.tick ?? motionTick) - t.releaseEnd + alpha - 1 - (slam ? SLAM_REST : 0);
         ball = lerp(rigid, hang(), ease(into / HANG_BLEND));
         free = ease(into / FREE_BLEND);
         break;
       }
     }
+  } else if (action.kind === 'Hold' && timings) {
+    const phase = action.role === 'Holder' ? action.phase : 'Wind-up';
+    const into = phase === 'Wind-up' ? (motionTick - 1 + alpha - timings.windUpEnd) / CATCH_BLEND + 1 : 1;
+    const out = phase === 'Recovery' ? motionTick - 1 + alpha - timings.releaseEnd : 0;
+    ball = lerp(hang(), rigid, ease(into) * (1 - ease(out / HANG_BLEND)));
+    free = phase === 'Wind-up' ? 1 - ease(into) : ease(out / FREE_BLEND);
   } else if (action.kind === 'Stagger' && (action.cause === 'Blocked' || action.cause === 'Chambered')) {
     // A stopped swing: the ball falls from where the blade was stopped.
     ball = lerp(rigid, hang(), ease((motionTick - 1 + alpha) / HANG_BLEND));
@@ -317,6 +340,16 @@ export function flailBall(input: FlailInput): FlailChain {
     free = 1;
   }
   return { ball, links: chainLinks(end, ball, w, reach), free: freeHang(free, end, reach, floor, body, size) };
+}
+
+/** The phase boundaries of what `f` swings its Weapon in (`FlailInput.timings`), or undefined while it swings nothing. */
+function swingTimings(f: FighterState, tuning: TuningData): FlailInput['timings'] {
+  const a = f.action;
+  if (a.kind === 'Attack') return attackTimings(fighterTuning(tuning, f), f.weapon, a.direction);
+  if (a.kind === 'Cast' && castOf(a, tuning).shock) return castTimings(tuning, f.weapon, castOf(a, tuning));
+  if (a.kind !== 'Hold' || a.role !== 'Holder' || holdOf(a, tuning).by !== 'weapon') return undefined;
+  const { windUpEnd, releaseEnd, letGo } = holdTimings(tuning, f.weapon, holdOf(a, tuning));
+  return { windUpEnd, releaseEnd: f.motion.name === holdMotions(holdOf(a, tuning)).throw ? letGo : releaseEnd };
 }
 
 /**
@@ -333,7 +366,7 @@ export function flailChainOf(from: SimState, to: SimState, i: number, alpha: num
   const p = from.fighters[i] ?? f;
   const pose = drawn ?? lerpJoints(fighterPose(p, tuning), fighterPose(f, tuning), alpha);
   const floor = p.y + (f.y - p.y) * alpha;
-  const timings = f.action.kind === 'Attack' ? attackTimings(fighterTuning(tuning, f), f.weapon, f.action.direction) : undefined;
+  const timings = swingTimings(f, tuning);
   if (f.death) {
     // Its state stays as it fell: where the ball was then, on the falling Weapon, then down to hanging.
     const charge = f.action.kind === 'Attack' ? f.action.charge : undefined;
@@ -359,6 +392,7 @@ export function flailChainOf(from: SimState, to: SimState, i: number, alpha: num
     action: f.action,
     tick: from.tick + (to.tick - from.tick) * alpha,
     charge,
+    ...(effectOn(f, tuning)?.fullSpinUp && { full: true as const }),
     motionTick: f.motion.tick,
     blendTicks: f.motion.blend?.ticks,
     timings,

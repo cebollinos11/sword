@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Vec2 } from '../sim';
+import type { FighterState, Vec2 } from '../sim';
 import type { CameraTuning } from '../tuning';
 import type { CameraCollider } from './cameraCollider';
 
@@ -61,6 +61,16 @@ export function placeThirdPersonCamera(
   if (collider) collider.pullEye(pivot, eyeAt, lookAt, camera);
   camera.position.copy(eyeAt);
   camera.lookAt(lookAt);
+}
+
+/**
+ * The height of the ground a follow camera of Fighter `i` stands off from: its own feet's, but its Holder's while it is held and, once
+ * thrown, no higher than its thrower's, so the view stays on the two of them and does not go up with the body it follows.
+ */
+export function followHeight(fighters: readonly FighterState[], i: number): number {
+  const f = fighters[i]!;
+  if (f.action.kind === 'Hold' && f.action.role === 'Held') return fighters[f.action.with]!.y;
+  return f.thrown ? Math.min(f.y, f.thrown.from) : f.y;
 }
 
 /** The follow camera for a Fighter `height` times as tall as standard: it sits, looks and stands off in proportion, so a giant is not crowded and a midget not lost. */

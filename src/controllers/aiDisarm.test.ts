@@ -136,7 +136,8 @@ describe('a Disarmed AI and its Weapon', { timeout: 60_000 }, () => {
       let drawn = -1;
       // It stands there, whatever pushes it.
       let s = start;
-      const c = ai(tier);
+      // (With its fists alone: a Suplex would throw it off its Weapon, and it would be Drawn sooner.)
+      const c = createAiController(tuning, { ...aiDifficulty(tuning, tier), specialRate: 0 });
       let punched = 0;
       for (let k = 0; k < secondsToTicks(14) && drawn < 0; k++) {
         s = edit(step(s, [c.intent(s, 0), IDLE_INTENT], tuning), 1, (f) => ({ ...f, position: { x: 0, z: 2 } }));
@@ -278,13 +279,13 @@ describe('the Primed Blade (docs/plans/primed-blade.md)', () => {
       // Held in place, so nothing but the rate decides.
       s = { ...s, fighters: s.fighters.map((f, i) => ({ ...f, position: still[i]!.position, hp: f.maxHp })) };
       s = step(s, [ai.intent(s, 0), IDLE_INTENT], tuning);
-      if (s.fighters[0]!.primed) return t;
+      if (s.fighters[0]!.special) return t;
     }
     return -1;
   };
   it.each(['Skilled', 'Expert'])('%s switches it on in time, with a Weapon that has it only', (tier) => {
     expect(primes(tier, 'Arming Sword')).toBeGreaterThan(0);
-    expect(primes(tier, 'Longsword')).toBe(-1);
+    expect(primes(tier, 'Halberd')).toBe(-1);
   });
   it.each(['Easy', 'Normal', 'Hard', 'Beginner'])('%s never does', (tier) => {
     expect(primes(tier, 'Arming Sword')).toBe(-1);

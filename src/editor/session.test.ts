@@ -22,9 +22,16 @@ describe('EditorSession', () => {
       'CartwheelRight',
       'DrawBack',
       'DrawHip',
+      'Earthshaker',
       'Fall',
+      'FanThrow',
       'GetUp',
       'GetUpWall',
+      'HookHeldLift',
+      'HookHeldThrow',
+      'HookLift',
+      'HookReach',
+      'HookThrow',
       'Idle',
       'Kick',
       'Knockdown',
@@ -47,6 +54,12 @@ describe('EditorSession', () => {
       'StaggerOverhead',
       'StaggerRight',
       'StaggerThrust',
+      'SuplexHeldCarry',
+      'SuplexHeldLift',
+      'SuplexHeldThrow',
+      'SuplexLift',
+      'SuplexReach',
+      'SuplexThrow',
       'Throw',
       'ThrowFuma',
       'ThrowSpear',
@@ -92,6 +105,21 @@ describe('EditorSession', () => {
     expect(() => session.motionFile('Thrust')).toThrow(TuningDataError);
     expect(() => session.motionFile('Thrust')).toThrow(/^motions\/Thrust\..* must be within 0\.\.duration \(0\.2\)/);
     expect(session.tuning.motions.Thrust).toBe(tuning.motions.Thrust);
+  });
+
+  it('gives a Weapon another Special, live and in its file, and refuses one it cannot have', () => {
+    const session = new EditorSession(tuning);
+    const d = session.draftWeapon('Halberd');
+    d.special = 'Primed Blade';
+    session.commitWeapon('Halberd');
+    expect(session.tuning.weapons.Halberd!.special).toBe('Primed Blade');
+    expect(JSON.parse(session.weaponFile('Halberd').text).special).toBe('Primed Blade');
+    d.special = 'Nope';
+    expect(() => session.commitWeapon('Halberd')).toThrow(/weapons\/Halberd\.special must be one of/);
+    expect(session.tuning.weapons.Halberd!.special).toBe('Primed Blade');
+    delete d.special;
+    session.commitWeapon('Halberd');
+    expect('special' in session.tuning.weapons.Halberd!).toBe(false);
   });
 });
 

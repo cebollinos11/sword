@@ -4,7 +4,7 @@ import type { Controller } from './controller';
 import { getLookSensitivity } from './lookSensitivity';
 import { inventoryKey } from './inventoryKeys';
 
-export type LocalButton = 'attack' | 'block' | 'jump' | 'crouch' | 'kick' | 'throw' | 'sheathe' | 'whirlwind';
+export type LocalButton = 'attack' | 'block' | 'jump' | 'crouch' | 'kick' | 'throw' | 'sheathe' | 'special';
 
 /** The key that Jumps. */
 const JUMP_KEY = 'Space';
@@ -15,8 +15,8 @@ const THROW_KEY = 'KeyE';
 /** The key that Kicks. */
 const KICK_KEY = 'KeyF';
 
-/** The key held to coil a Whirlwind (let go armed, it Spins). */
-const WHIRLWIND_KEY = 'KeyG';
+/** The key that does the Special (held, it coils a Whirlwind; let go armed, it Spins). */
+const SPECIAL_KEY = 'KeyG';
 
 /**
  * The key that Sheathes the Weapon, or Draws it when Sheathed. Left Shift is also the modifier that, with a number key, only selects an
@@ -156,15 +156,15 @@ function quantiseYaw(yaw: number): number {
  *   with A or D alone held for a Cartwheel to that side (`cartwheel`).
  *   C held crouches (sent on every Tick it is held). A or D held (not both) is sent as `roll`: knocked down and lying, the Fighter makes a Recovery Roll that way. F Kicks: one press is one Kick (sent on one Tick), however long it is held. E throws a dagger: a press starts one Throw,
  *   and holding E holds its Wind-up (sent as `throwHeld` on every Tick it is held), let go = the dagger leaves the hand.
- *   G held coils a Whirlwind to the side of the last horizontal gesture (sent as `whirlwind` on every Tick it is held); letting go once armed Spins, letting go sooner cancels.
+ *   G does the Special (sent as `special` on every Tick it is held): held it coils a Whirlwind to the side of the last horizontal gesture, letting go once armed Spins, letting go sooner cancels.
  *   Left Shift Sheathes the Weapon, or Draws it when Sheathed: one press is one toggle (sent on one Tick), however long it is held.
  *   Mouse wheel up queues a quick Overhead Attack and wheel down a quick Thrust (a Wheel Attack, `wheel`).
  *   1 and 2 wield the main and secondary Weapon, 3, 4 and 5 use the belt's Consumables, once each (`inventoryKeys.ts`); a drag on the inventory screen moves an item (`inventoryPlace`).
  */
 export class LocalController implements Controller {
-  private readonly held = { attack: false, block: false, jump: false, crouch: false, kick: false, throw: false, sheathe: false, whirlwind: false };
+  private readonly held = { attack: false, block: false, jump: false, crouch: false, kick: false, throw: false, sheathe: false, special: false };
   /** Pressed since the last sample: a click shorter than a Tick still reaches the Simulation for one Tick. */
-  private readonly pressed = { attack: false, block: false, jump: false, crouch: false, kick: false, throw: false, sheathe: false, whirlwind: false };
+  private readonly pressed = { attack: false, block: false, jump: false, crouch: false, kick: false, throw: false, sheathe: false, special: false };
   private readonly moving = { forward: false, back: false, left: false, right: false };
   /** The Direction of the most recent mouse gesture (what the next press will use). */
   private gestured: Direction = 'Overhead';
@@ -264,11 +264,11 @@ export class LocalController implements Controller {
     // Left mouse takes over from any Wheel Attack.
     if (button === 'attack') this.wheelQueued = this.wheelFiring = null;
     // The latest press wins: a Kick still waiting gives way to another Action.
-    if (button === 'attack' || button === 'block' || button === 'throw' || button === 'whirlwind' || button === 'sheathe') this.kickTicksLeft = 0;
+    if (button === 'attack' || button === 'block' || button === 'throw' || button === 'special' || button === 'sheathe') this.kickTicksLeft = 0;
     this.held[button] = true;
     this.pressed[button] = true;
     // A Whirlwind coils to the last horizontal gesture's side, unless attack or block is held (their Direction stays); it leaves the gesture travel alone.
-    if (button === 'whirlwind') {
+    if (button === 'special') {
       if (!this.held.attack && !this.held.block) this.latched = this.horizontal;
       return;
     }
@@ -290,7 +290,7 @@ export class LocalController implements Controller {
     else if (CROUCH_KEYS.includes(code)) this.buttonDown('crouch');
     else if (code === KICK_KEY) this.buttonDown('kick');
     else if (code === THROW_KEY) this.buttonDown('throw');
-    else if (code === WHIRLWIND_KEY) this.buttonDown('whirlwind');
+    else if (code === SPECIAL_KEY) this.buttonDown('special');
     else if (code === SHEATHE_KEY) this.buttonDown('sheathe');
     else this.inventoryKey(code);
   }
@@ -339,7 +339,7 @@ export class LocalController implements Controller {
     else if (CROUCH_KEYS.includes(code)) this.buttonUp('crouch');
     else if (code === KICK_KEY) this.buttonUp('kick');
     else if (code === THROW_KEY) this.buttonUp('throw');
-    else if (code === WHIRLWIND_KEY) this.buttonUp('whirlwind');
+    else if (code === SPECIAL_KEY) this.buttonUp('special');
     else if (code === SHEATHE_KEY) this.buttonUp('sheathe');
   }
 
@@ -370,7 +370,7 @@ export class LocalController implements Controller {
 
   /** Let go of every button and key (the window lost focus). */
   releaseAll(): void {
-    this.held.attack = this.held.block = this.held.jump = this.held.crouch = this.held.kick = this.held.throw = this.held.sheathe = this.held.whirlwind = false;
+    this.held.attack = this.held.block = this.held.jump = this.held.crouch = this.held.kick = this.held.throw = this.held.sheathe = this.held.special = false;
     this.moving.forward = this.moving.back = this.moving.left = this.moving.right = false;
     this.wieldAsked = this.placeAsked = this.combineAsked = this.useAsked = this.troopAsked = this.soldierAsked = this.buyAsked = undefined;
     this.wheelQueued = this.wheelFiring = null;
@@ -400,9 +400,9 @@ export class LocalController implements Controller {
     this.sightOf = sight;
   }
 
-  /** `intent` with the player's sight added while a Throw is pressed, held or winding up, so the Throw goes where the crosshair is. */
+  /** `intent` with the player's sight added while a Throw is pressed, held or winding up, or the Special pressed or its cast under way, so what is thrown goes where the crosshair is. */
   private aimed(intent: Intent, self: WheelView | undefined): Intent {
-    const throwing = intent.throw === true || intent.throwHeld === true || (self?.action.kind === 'Throw' && self.action.phase === 'Wind-up');
+    const throwing = intent.throw === true || intent.throwHeld === true || (self?.action.kind === 'Throw' && self.action.phase === 'Wind-up') || (intent.special === true && self?.action.kind !== 'Whirlwind') || (self?.action.kind === 'Cast' && self.action.phase !== 'Recovery');
     const sight = throwing ? this.sightOf?.() : null;
     return sight ? { ...intent, sight: quantiseSight(sight) } : intent;
   }
@@ -489,7 +489,7 @@ export class LocalController implements Controller {
     const throwing = this.pressed.throw;
     const throwHeld = this.held.throw;
     const sheathe = this.pressed.sheathe;
-    const whirlwind = this.held.whirlwind || this.pressed.whirlwind;
+    const special = this.held.special || this.pressed.special;
     const wield = this.wieldAsked;
     const place = this.placeAsked;
     const combine = this.combineAsked;
@@ -505,17 +505,17 @@ export class LocalController implements Controller {
     this.pressed.kick = false;
     this.pressed.throw = false;
     this.pressed.sheathe = false;
-    this.pressed.whirlwind = false;
+    this.pressed.special = false;
     // A held Block follows the latest gesture: the Simulation only lets it re-aim shortly after it was raised (`block.correctionWindow`).
     if (block && !attack) this.latched = this.gestured;
     // A held G with nothing else held keeps the horizontal side, so a Whirlwind that starts once a Block is let go still coils Left or Right.
-    if (whirlwind && !attack && !block) this.latched = this.horizontal;
+    if (special && !attack && !block) this.latched = this.horizontal;
     const crouch = this.held.crouch;
     // Left or right held (not both) asks a knocked-down Fighter for a Recovery Roll that way; the Simulation reads the side from `move`.
     const roll = this.moving.left !== this.moving.right;
     const face = quantiseYaw(this.yawRadians);
     const intent: Intent = { move: this.move(face), direction: this.latched, attack, block, face, pitch: quantisePitch(this.pitchRadians) };
-    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(cartwheel && { cartwheel }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(whirlwind && { whirlwind }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
+    return { ...intent, ...(jump && { jump }), ...(backflip && { backflip }), ...(cartwheel && { cartwheel }), ...(jumpHeld && { jumpHeld }), ...(crouch && { crouch }), ...(roll && { roll }), ...(kick && { kick }), ...(throwing && { throw: throwing }), ...(throwHeld && { throwHeld }), ...(sheathe && { sheathe }), ...(special && { special }), ...(wield !== undefined && { wield }), ...(place && { place }), ...(combine && { combine }), ...(use && { use }), ...(buy !== undefined && { buy }), ...(troop !== undefined && { troop }), ...(soldier !== undefined && { soldier }) };
   }
 
   intent(state?: SimState, fighter?: number): Intent {

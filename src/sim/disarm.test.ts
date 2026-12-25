@@ -44,6 +44,7 @@ import {
 } from './index';
 
 const repo = loadTuningData();
+const PRIMED = { name: 'Primed Blade' };
 const floor = (id: string, x0: number, z0: number, x1: number, z1: number, y = 0, extra: object = {}) => ({ id, points: [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], ...extra });
 const arena = (name: string, walk: object[], walls: Omit<WallSegment, 'id'>[] = []) => parseArena({ name, walk, walls: walls.map((w, i) => ({ id: `WALL_${i}`, a: [w.a.x, w.a.z], b: [w.b.x, w.b.z], bottom: w.bottom, top: w.top })), spawns: [] }, name);
 const tuning: TuningData = {
@@ -127,7 +128,7 @@ describe('an early Chamber Disarms', () => {
   });
 
   it('spends no Primed Blade', () => {
-    let s = patch(duel(), 1, { primed: true, weapon: 'Arming Sword', action: { kind: 'Attack', direction: 'Overhead', phase: 'Wind-up', landed: false } });
+    let s = patch(duel(), 1, { special: PRIMED, weapon: 'Arming Sword', action: { kind: 'Attack', direction: 'Overhead', phase: 'Wind-up', landed: false } });
     s = patch(s, 0, { action: { kind: 'Attack', direction: 'Overhead', phase: 'Release', landed: false, chamberedBy: [1], chamberedEarly: [1] } });
     const now = patch(s, 0, { action: { kind: 'Stagger', cause: 'Chambered' } });
     const at = { x: 0, y: 1, z: 0.6 };
@@ -135,7 +136,7 @@ describe('an early Chamber Disarms', () => {
     s = { ...now, fighters: bindChambered(s.fighters, now.fighters, [contact], 1, arenaOf(tuning, 'flat'), tuning, () => undefined) };
     for (let t = 0; t < 45; t++) s = step(s, [], tuning);
     expect(s.fighters[0]!.lost).toMatchObject({ wrenched: true });
-    expect(s.fighters[1]!.primed).toBe(true);
+    expect(s.fighters[1]!.special).toEqual(PRIMED);
   });
 
   it('pressed later in the window it is a Chamber and no more, its Attack carrying no record', () => {

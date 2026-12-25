@@ -99,7 +99,7 @@
  *    again). `mistakeRate` is the chance, rolled once per throw, that it fails to. At `cartwheelRate` (rolled once per throw, Skilled,
  *    Expert and any Showoff) it Cartwheels off its path as it leaves the hand instead, where there is safe, clear ground to its side.
  *  - Whirlwind (`whirlwindRate`, Skilled and Expert only; `whirlwindRead`, answering one). Using it: an Idle,
- *    grounded, drawn AI level with its focus and with a Weapon that can, begins the hold at `whirlwindRate` per Tick when two or
+ *    grounded, drawn AI level with its focus and with the Whirlwind for its Special, begins the hold at `whirlwindRate` per Tick when two or
  *    more enemies stand within its reach + WHIRL_NEAR (or its focus does, down or Staggered, or, at `whirlwindAlone`, standing), no ally within its reach +
  *    WHIRL_ALLY of any point of its drive, and the whole drive toward its focus is safe ground (`pathIsSafe`: no drop, Lava, Water or Wall). It holds
  *    until armed and lets go (a Spin), always standing: never a Crouch or a Jump in its own Whirlwind. In the Spin it steers
@@ -111,6 +111,14 @@
  *    spinner's reach + WHIRL_CLEAR; seeing a Spin, it interrupts it with a Thrust or a thrown dagger when that lands before the
  *    blade can reach it, else Blocks the mirrored side facing the spinner once the blade is within WHIRL_BLOCK, else steps away.
  *    It never Jumps or Crouches against a Whirlwind.
+ *  - Specials (docs/plans/specials.md, Stage 5): whichever it has, by one table of kinds and flags, never by name (`ai/specialTable.ts`).
+ *    Using it (`ai/special.ts`: `specialRate` for an effect, a cast or a hold, `whirlwindRate` and `primeRate` for the other two; Skilled and Expert, and any
+ *    Showoff): at the chance per Tick its rate makes of how right the moment is, once it has rested (`aiRestSeconds`, partly over as a Duel begins). Under an effect
+ *    of its own it presses; without Recovery it swings on and on (`flurry`); invulnerable it answers no blow. With someone in its hold (`ai/hold.ts`) it looks
+ *    for a hazard or the victim's friends to throw at, and carries it there.
+ *    Answering one (`specialRead`, rolled once per use it sees, Reaction Time late): off an effect until its last second (`standOff`), no Block for a blade none
+ *    stops, no blow for one it would not hurt; a cast or a hold it hits first, Jumps, steps out of or Blocks (`ai/specialAnswer.ts`); a Holder with a friend up it
+ *    goes for. One in a hold it never fights.
  *  - Against a Kick Wind-up or Release within `kickRange` it stands still (a
  *    Kick only knocks down a mover), and Blocks only if a blade threatens too.
  *    With `kickBrace` (rolled once per Kick) it does so in time, from anywhere in the Kick's reach (`bracesForKick`).
@@ -201,7 +209,12 @@ import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } fro
 import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
-import { answerWhirlwind, ownWhirlwind, spinMoment, primeMoment } from './ai/whirlwind';
+import { answerWhirlwind, ownWhirlwind } from './ai/whirlwind';
+import { beginSpecial, flurry, keepRest, ownCast, ownEffect, shrugsOff, switchOn } from './ai/special';
+import { answerSpecial, shoves } from './ai/specialAnswer';
+import { dodgeWave } from './ai/wave';
+import { answerTo, committedFor, keepsBack, readSpecials, worthFighting } from './ai/specialSeen';
+import { ownHold } from './ai/hold';
 import { answersKick, bracesForKick, defend, dodgeThrow, kicksAt, swingsAt } from './ai/defence';
 import { FETCH_STOP, fetchWeapon } from './ai/fetch';
 import { boxing, fleeWhirlwind, kickAt, pressFists, slip } from './ai/unarmed';
@@ -237,6 +250,13 @@ const JITTER_MAX = 6;
  */
 const isOpening = (a: Action): boolean =>
   a.kind === 'Bind' || (a.kind === 'Stagger' && a.cause !== 'Hit') || ((a.kind === 'Attack' || a.kind === 'Kick') && a.phase === 'Recovery') || (a.kind === 'Knockdown' && a.phase !== 'Rising');
+
+/** Whether `o` stands open to it: `isOpening`, less what it has read of its Special (`noOpening`: a swing that has no Recovery; `spare`: no blow does anything); and, for one that reads Specials, after a cast or a missed hold, or with someone in its hold. */
+const open = (ctx: AiContext, o: Sighting): boolean => {
+  const answer = answerTo(ctx, o);
+  if (answer?.spare || (answer?.noOpening && o.action.kind === 'Attack')) return false;
+  return isOpening(o.action) || (ctx.skill.specialRead > 0 && committedFor(ctx, o) !== null);
+};
 
 /** The AI Controller: a Controller with memory that can also just walk somewhere (`walkTo`, for the Ally AI). */
 export interface AiController extends Controller {
@@ -313,6 +333,14 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
   // A Battle's promoted Fighter: what it holds in its Bubble (a Waiting one fights promoted allies only, and a Player's Fighter an AI took over, never a Player).
   const role = state.crowd ? self.soldier?.role : undefined;
   const { enemies, allies, mates } = lookAround(ctx, state, seen, fighter, role);
+  keepRest(ctx, state.tick, self);
+  readSpecials(ctx, state, self, seen, enemies);
+  // A hold of its own is committed: whom it holds is no enemy to it while it does, so before anything else.
+  const holding = ownHold(ctx, state, self, enemies, mates);
+  if (holding) {
+    dropPlans(ctx);
+    return holding;
+  }
   if (enemies.length === 0) {
     if (self.lost) {
       dropPlans(ctx);
@@ -333,9 +361,16 @@ function decide(ctx: AiContext, state: SimState, fighter: number, posted = false
     ctx.memory.attackPlan = null;
     return own;
   }
+  // So is a cast of its own, until its moment.
+  if (self.action.kind === 'Cast' && self.action.phase !== 'Recovery') {
+    dropPlans(ctx);
+    return ownCast(ctx, m);
+  }
   // Posted with its Weapon back in its slot (it was Disarmed): it Draws it where it stands.
   if (posted && self.sheathed && self.action.kind === 'Idle' && !weaponless(self)) return { ...m.base, sheathe: true };
-  return recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, posted ? { ...m, level: true } : m) ?? (posted ? tossFrom(ctx, m, true) ?? m.base : fromIdle(ctx, m));
+  if (posted) return recoveryRoll(ctx, m) ?? shieldSwing(ctx, m) ?? defence(ctx, m) ?? inProgress(ctx, { ...m, level: true }) ?? tossFrom(ctx, m, true) ?? m.base;
+  // Swinging without Recovery it swings on, whatever comes; invulnerable, it lets it come.
+  return switchOn(ctx, m, recoveryRoll(ctx, m) ?? flurry(ctx, m) ?? shieldSwing(ctx, m) ?? (shrugsOff(ctx, state, self) ? null : defence(ctx, m)) ?? inProgress(ctx, m) ?? fromIdle(ctx, m));
 }
 
 /**
@@ -389,7 +424,8 @@ function lookAround(ctx: AiContext, state: SimState, seen: Observation, fighter:
   const teamwork = ctx.skill.teamwork > 0;
   for (let i = 0; i < seen.fighters.length; i++) {
     const o = seen.fighters[i]!;
-    if (i === fighter || o.fallen) continue;
+    // One in a hold nothing strikes (`canBeStruck`): neither an enemy to fight, nor a mate to mind.
+    if (i === fighter || o.fallen || (o.action.kind === 'Hold' && o.action.role === 'Held')) continue;
     if (o.team === self.team) {
       if (teamwork) allies.push({ o, i });
       mates.push({ o, i });
@@ -409,7 +445,7 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
   const self = state.fighters[fighter]!;
   const aimAt = (o: Sighting, flat: number): Intent => ({ ...IDLE_INTENT, face: Math.atan2(o.position.x - self.position.x, o.position.z - self.position.z), pitch: aim(ctx, self, o, flat) });
   const threatReach = THREAT_REACH * ctx.tuning.ai.attackRange;
-  const focused = chooseFocus(ctx, state, self, fighter, enemies, threatReach, allies);
+  const focused = chooseFocus(ctx, state, self, fighter, worthFighting(ctx, enemies), threatReach, allies);
 
   think(ctx, state.tick, self, focused.o, role === 'Attack');
   const team = allies.length > 0 ? teamView(seen, self, fighter, focused, enemies, allies) : null;
@@ -425,6 +461,10 @@ function orient(ctx: AiContext, state: SimState, seen: Observation, fighter: num
 /** An enemy Attack, a thrown dagger, an enemy Whirlwind or a Kick coming at it: how it meets it, or null when none (or it lets it be). */
 function defence(ctx: AiContext, m: Moment): Intent | null {
   const { state, self, enemies, focused, team, aimAt, threatReach } = m;
+  // A wave it reads, coming or about to (`ai/wave.ts`): out of its way, before the swing it came off or anyone's blade further off.
+  const wave = dodgeWave(ctx, state, self, enemies, aimAt);
+  if (wave) return wave;
+
   // One it does not see (behind it, beyond `ai.sight`) it does not defend: it is hit as a person would be. Nor one at its ally (`swingsAt`):
   // it keeps its own turn, unless the blade could sweep through it too.
   const threat = enemies.find(({ o, i, flat, near }) => near && isThreat(o.action) && o.attackStart !== null && (i === focused.i || flat <= threatReach) && inSight(ctx, self, o) && swingsAt(ctx, self, o, flat));
@@ -444,6 +484,10 @@ function defence(ctx: AiContext, m: Moment): Intent | null {
     ctx.memory.feintPlan = null;
     return dodge;
   }
+
+  // An enemy's cast or hold it reads: hit it first, or out of its way (`answerSpecial`).
+  const special = answerSpecial(ctx, state, self, enemies, aimAt, team);
+  if (special) return special;
 
   // An enemy Whirlwind (a hold or a Spin) it reads: hit it before it arms, interrupt the Spin, Block it, or step out of its way.
   const answer = weaponless(self) ? fleeWhirlwind(ctx, state, self, enemies) : answerWhirlwind(ctx, state, self, m.seen, enemies, aimAt, team);
@@ -490,7 +534,7 @@ function inProgress(ctx: AiContext, m: Moment): Intent | null {
 
   switch (self.action.kind) {
     case 'Punch':
-      return m.fetch ?? pressFists(ctx, m);
+      return m.fetch ?? (self.action.phase === 'Recovery' && level && !keepsBack(ctx, target) ? beginSpecial(ctx, m) : null) ?? pressFists(ctx, m);
     case 'Attack':
       return cartwheelPull(ctx, state, self, target, base, m.mates) ?? pressOn(ctx, state, self, target, dist, toward, base, m.team);
     case 'Cartwheel':
@@ -529,8 +573,10 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const there = getThere(ctx, m);
   if (there) return there;
 
+  const special = beginSpecial(ctx, m);
+  if (special) return special;
+  if (keepsBack(ctx, target) && !open(ctx, target)) return standOff(ctx, m);
   if (weaponless(self)) return fromIdleUnarmed(ctx, m);
-  if (primeMoment(ctx, self, m.focused)) return { ...base, whirlwind: true };
 
   // A Chain it held through Recovery: the next Attack starts now.
   const chained = ctx.memory.attackPlan;
@@ -550,15 +596,24 @@ function fromIdle(ctx: AiContext, m: Moment): Intent {
   const thrown = tossFrom(ctx, m);
   if (thrown) return thrown;
 
-  const spin = spinMoment(ctx, state, self, m.focused, m.enemies, m.mates, toward, base);
-  if (spin) return spin;
-
   const odds = oddsOf(ctx, m);
   const acted = attack(ctx, m, odds) ?? reposition(ctx, m, odds) ?? fromSpacing(ctx, m, odds);
   if (acted) return acted;
   // Footwork; with a shield, its guard up as it goes (`guardUp`).
   const stand = { ...base, move: footwork(ctx, state, self, dist, toward, odds.myReach, odds.theirReach, team, target) };
-  return guardUp(ctx, self, target, dist, isOpening(target.action) || defenceless(target), stand) ?? stand;
+  return guardUp(ctx, self, target, dist, open(ctx, target) || defenceless(target), stand) ?? stand;
+}
+
+/** Off an enemy whose Special it has read and waits out (`keepsBack`): out of its reach, throwing at it, or, one no blow hurts, Kicking it at a hazard. */
+function standOff(ctx: AiContext, m: Moment): Intent {
+  const { state, self, target, dist, base, toward, team } = m;
+  ctx.memory.attackPlan = null;
+  const spare = answerTo(ctx, target)?.spare === true;
+  if (spare && shoves(ctx, state, target, dist, toward)) return { ...base, kick: true };
+  const thrown = spare ? null : tossFrom(ctx, m);
+  if (thrown) return thrown;
+  const move = footwork(ctx, state, self, dist, toward, swingReach(ctx, self), swingReach(ctx, target), team, target);
+  return guardUp(ctx, self, target, dist, answerTo(ctx, target)?.noBlock === true, { ...base, move }) ?? { ...base, move };
 }
 
 /** Idle with no Weapon at all, its target on its level: a Kick, a throw, closing in from far off, or its fists (`boxing`). */
@@ -632,7 +687,7 @@ function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggressi
   }
 
   // An opening, near enough to step in on: punish it (unless the AI never attacks, aggression 0).
-  if (ctx.skill.aggression > 0 && isOpening(target.action) && dist <= myReach + SWING_IN && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
+  if (ctx.skill.aggression > 0 && open(ctx, target) && dist <= myReach + SWING_IN && !turn.line && goesFor(ctx, targetIndex, m.seen.tick)) {
     const punish = { ...base, move: dist > myReach ? toward : ZERO };
     if (!ctx.memory.opening!.fits) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach });
     // Only an opening its own Wind-up Releases inside; else space out, out of the counter.
@@ -761,11 +816,13 @@ function think(ctx: AiContext, tick: number, self: FighterState, target: Sightin
   ctx.memory.lastHp = self.hp;
   // Just hit, or in its own Recovery: shaken, it lapses more readily for a while.
   if (ctx.skill.humanMistakes > 0 && (hurt || (self.action.kind === 'Attack' && self.action.phase === 'Recovery'))) ctx.memory.shaken = tick + LAPSE_TICKS;
+  // An effect of its own running, it presses while it lasts.
+  if (ownEffect(ctx, self) && self.special?.until !== undefined && ctx.memory.tactic.until !== self.special.until) ctx.memory.tactic = { mode: 'Pressure', until: self.special.until };
   // Kiting with no daggers left: it closes in.
   if (ctx.memory.tactic.kite && !canThrow(self, ctx.tuning)) ctx.memory.tactic = NEUTRAL;
   // A Hit its armour soaked (Poise left, still on its feet) does not make it back off: it fights on (docs/plans/poise.md).
   const soaked = hurt && poiseLeft(self, tick, ctx.tuning) > 0 && self.action.kind !== 'Stagger' && self.action.kind !== 'Knockdown';
-  if (hurt && !soaked && !chase && chance(ctx, caution)) {
+  if (hurt && !soaked && !chase && !ownEffect(ctx, self) && chance(ctx, caution)) {
     ctx.memory.tactic = { mode: 'Disengage', until: tick + 40 + Math.floor(random(ctx) * 50) };
   } else if (tick >= ctx.memory.tactic.until && !chase && kites(ctx, self, target)) {
     ctx.memory.tactic = { mode: 'Disengage', until: tick + 60 + Math.floor(random(ctx) * 120), kite: true };
@@ -811,6 +868,8 @@ function newMemory(): Memory {
     jitter: null,
     shaken: -1,
     whirlReads: [],
+    specialReads: [],
+    special: null,
     kickRead: null,
     kickBrace: null,
     wheelPlan: null,
@@ -827,13 +886,13 @@ class RuleAi implements AiController {
     const jitterTicks = skill.reactionJitter > 0 ? late : 0;
     const focus = tuning.ai.focusSight;
     const edgeTicks = skill.humanMistakes > 0 && focus !== undefined && focus < (skill.sight ?? tuning.ai.sight ?? 180) ? late : 0;
-    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null };
+    this.ctx = { tuning, skill, reactionTicks, jitterTicks, edgeTicks, wary, rng: createRng(0), memory: newMemory(), holds: undefined, leapFar: undefined, standardLength: undefined, view: null, pinch: null, answers: null };
   }
 
   /** All of the Controller's memory, as plain data (observations and plans are immutable, so a shallow array copy is enough). */
   save(): AiMemory {
-    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, kickRead, kickBrace, wheelPlan } = this.ctx.memory;
-    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(kickRead ? { kickRead } : {}), ...(kickBrace ? { kickBrace } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
+    const { seen, lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, whirlReads, specialReads, special, kickRead, kickBrace, wheelPlan } = this.ctx.memory;
+    return { seen: [...seen], lastTick, defencePlan, feintPlan, attackPlan, throwPlan, aimError, route, jumpRun, failedJumps, landing, tactic, strafe, opening, lastHp, focus, turn, lineHold, beat, jitter, shaken, ...(whirlReads.length > 0 ? { whirlReads } : {}), ...(specialReads.length > 0 ? { specialReads } : {}), ...(special ? { special } : {}), ...(kickRead ? { kickRead } : {}), ...(kickBrace ? { kickBrace } : {}), ...(wheelPlan ? { wheelPlan } : {}) };
   }
 
   load(saved: unknown): void {
@@ -861,6 +920,8 @@ class RuleAi implements AiController {
     mem.jitter = m.jitter;
     mem.shaken = m.shaken;
     mem.whirlReads = m.whirlReads ?? [];
+    mem.specialReads = m.specialReads ?? [];
+    mem.special = m.special ?? null;
     mem.kickRead = m.kickRead ?? null;
     mem.kickBrace = m.kickBrace ?? null;
     mem.wheelPlan = m.wheelPlan ?? null;
