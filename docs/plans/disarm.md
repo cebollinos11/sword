@@ -68,6 +68,10 @@ Both triggers Disarm by the same move, with the same timing (agreed with the use
   struck on that very Tick holds nothing: a Chamber and no more.
 - State: the Action `Bind { role, with, direction, offHand?, chamber?, torn? }`, its clock the Motion's playhead; `LostWeapon.wrenched` for the high flight.
 
+- **The camera.** Neither can walk or turn in it, so the player's camera swings round to the side of the two (the **Bind Shot**, `src/render/bindCamera.ts`,
+  `data/camera.json` `bindDistance`, `bindHeight`, `bindAngle`): out in 0.28 s, back in 0.3 s from the Fling, home before the winner can act.
+  It takes the side with more room. In real time, as a Match online cannot be slowed.
+
 See it in the Editor's sandbox: the scripts **Bind** (a Primed Blade: set yellow's Weapon to the Arming Sword) and **Bind (early Chamber)**.
 
 ## The AI

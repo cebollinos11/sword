@@ -251,6 +251,10 @@ export function addTuningPanels(pane: Pane, session: EditorSession, onApplied: (
     on(shot.addBinding(c, 'finalBlowDistance', { min: 1, max: 10, step: 0.1, label: 'distance (m)' }));
     on(shot.addBinding(c, 'finalBlowHeight', { min: 0, max: 6, step: 0.1, label: 'height (m)' }));
     on(shot.addBinding(c, 'finalBlowSpin', { min: -2, max: 2, step: 0.05, label: 'spin (rad/s)' }));
+    const bind = f.addFolder({ title: 'Bind Shot' });
+    on(bind.addBinding(c, 'bindDistance', { min: 0, max: 8, step: 0.1, label: 'distance (m, 0 = off)' }));
+    on(bind.addBinding(c, 'bindHeight', { min: 0.1, max: 5, step: 0.05, label: 'height (m)' }));
+    on(bind.addBinding(c, 'bindAngle', { min: 0, max: 180, step: 5, label: 'round (°)' }));
   });
 
   root.addBinding(ui, 'status', { readonly: true, label: 'status', multiline: true, rows: 2 });

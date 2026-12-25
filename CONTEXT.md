@@ -356,6 +356,10 @@ _Avoid_: Death animation, death Motion
 When the last Fighter of a Team falls, the view cuts to a camera close to the fallen Fighter (and its killer, if near) that replays the Duel from a moment before the blow (`camera.finalBlowLead`) to a moment after (`camera.finalBlowTail`) in slow motion (`camera.finalBlowSpeed`), spinning slowly around it, letterboxed. Render only: it replays Ticks the game already showed while the Match runs on into the pause before the next Duel (`match.interDuelSeconds`, long enough to hold it), and never changes an outcome. In a Run it plays on the party's wipe (a Defeat).
 _Avoid_: Kill cam
 
+**Bind Shot**:
+While the player's own Fighter is in a Bind, either side of it, its third-person camera swings round to a low view from the side of the two (`camera.bindDistance`, `bindHeight`, `bindAngle`; 0 distance turns it off), and back behind it as the Weapon is torn away, home before it can act (`src/render/bindCamera.ts`). In real time, with no cut. Render only: the player's aim stays where the mouse points. In first person the view stays in the head, and nobody else's camera moves.
+_Avoid_: Cutscene, disarm cam
+
 **Damage Numbers**:
 The damage a Fighter takes, floated up over where it landed for about a second and fading: red when the hurt Fighter is the local Player's, gold for anyone else. A Heavy Blow's number ends in "!" ("26!"). Every blow that deals damage counts (Hit, Throwable Hit, Kick, Chain Knockdown, a hurting Landing); a blow that deals none (a Block, a teammate) shows nothing. The player's **Damage Numbers** setting (in-game and title menu, on by default, remembered) turns them off. Render-only, read from each Tick's events: peers may differ.
 _Avoid_: Damage popups, floating text

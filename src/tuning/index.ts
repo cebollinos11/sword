@@ -566,6 +566,12 @@ export interface CameraTuning {
   readonly finalBlowHeight: number;
   /** ...and how fast it spins around it (radians per second, + anticlockwise seen from above). */
   readonly finalBlowSpin: number;
+  /** Bind Shot (the player's own Fighter in a Bind): the camera's distance (m) from the middle of the two (0: no shot, the camera stays behind)... */
+  readonly bindDistance: number;
+  /** ...its height (m) above their feet... */
+  readonly bindHeight: number;
+  /** ...and how far round (degrees) from behind the player's Fighter it swings: 90 is square to the side. */
+  readonly bindAngle: number;
   /** How hard the third-person camera shakes on a Hit, a Kick's Knockdown or a hurting Landing (1 = as designed, 0 = off). */
   readonly shake: number;
 }
@@ -1669,6 +1675,9 @@ function parseCamera(cam: Record<string, unknown>): TuningData['camera'] {
     finalBlowDistance: positiveNumber(cam, 'finalBlowDistance', 'camera'),
     finalBlowHeight: finiteNumber(cam, 'finalBlowHeight', 'camera'),
     finalBlowSpin: finiteNumber(cam, 'finalBlowSpin', 'camera'),
+    bindDistance: nonNegativeNumber(cam, 'bindDistance', 'camera'),
+    bindHeight: finiteNumber(cam, 'bindHeight', 'camera'),
+    bindAngle: nonNegativeNumber(cam, 'bindAngle', 'camera'),
     shake: nonNegativeNumber(cam, 'shake', 'camera'),
   };
 }
