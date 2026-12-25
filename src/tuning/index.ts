@@ -794,9 +794,16 @@ export interface AiDifficulty {
   readonly kickBrace?: number;
   /**
    * 0..1: the chance, rolled as it picks an Attack's Direction, that with a Weapon that knocks down only by a leg sweep
-   * (`heavyBlow.legSweep`, the Quarterstaff) it picks a Left or a Right; above 0, it swings those at the legs. 0 = it aims at the chest, any Direction as likely.
+   * (`heavyBlow.legSweep`, the Quarterstaff) it swings a Left or a Right at the legs, when a sweep suits (`ai/sweep.ts`: an enemy near, on
+   * its feet, and with no opening too short for one). Every other swing it aims at the chest. 0 = it never sweeps.
    */
   readonly legSweepRate?: number;
+  /**
+   * 0..1: how well it keeps the distance the Head of a Weapon with a shaft (the Halberd, the Sledge Hammer) lands at through its own Wind-up and
+   * Release: this share of the way there from the metre it otherwise walks in to, stepping back when too near. Also the chance, rolled as
+   * it picks an Attack's Direction, that it picks one whose Head lands from where it stands. 0 = it walks in to a metre with any Weapon.
+   */
+  readonly headKeep?: number;
   /**
    * 0..1: the chance, rolled once per enemy Attack, Kick, throw and Whirlwind phase it would answer, that it defends at all
    * (default 1). On a miss it plans nothing for it and carries on with its own plan. Not a mistake: the mistake roll still runs
@@ -806,7 +813,7 @@ export interface AiDifficulty {
 }
 
 /** The optional AI difficulty parameters (each a chance 0..1), in the order the Editor shows them. */
-export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'specialRate', 'specialRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate'] as const satisfies readonly (keyof AiDifficulty)[];
+export const AI_DIFFICULTY_EXTRAS = ['aggression', 'kickRate', 'throwRate', 'footwork', 'pressure', 'caution', 'punish', 'chainRate', 'preempt', 'jumpAttackRate', 'duckRate', 'chamberRate', 'disarmRate', 'landingPunish', 'jumpEscapeRate', 'lowSwingRead', 'holdBreak', 'whiffCheck', 'punishFits', 'teamwork', 'rhythm', 'reactionJitter', 'humanMistakes', 'idleLife', 'jumpStep', 'pressAhead', 'spinHold', 'spinRespect', 'whirlwindRate', 'primeRate', 'whirlwindRead', 'specialRate', 'specialRead', 'leapSides', 'whirlwindAlone', 'throwStanding', 'kite', 'gangUp', 'closeFootwork', 'rollRate', 'shieldFlank', 'cartwheelRate', 'cartwheelAttackRate', 'cartwheelSolo', 'keepInView', 'kickBrace', 'legSweepRate', 'headKeep'] as const satisfies readonly (keyof AiDifficulty)[];
 
 /** The parts of a difficulty preset a Style scales: its chances, never its Reaction Time, mistake rate or `jumpNav` (a Style is how it fights, not how well). */
 export const AI_STYLE_KEYS = ['feintRate', ...AI_DIFFICULTY_EXTRAS] as const satisfies readonly (keyof AiDifficulty)[];

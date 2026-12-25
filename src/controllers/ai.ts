@@ -167,6 +167,8 @@
  *    Sheathed, Sheathing or Drawing cannot Block (`defenceless`): rolled once at
  *    `punish`, it skips spacing and Feints and closes in to swing. A Punch it does
  *    not swing into it steps back from (`PUNCH_WATCH`), as no Block stops one.
+ *  - With a Weapon that has a shaft behind its Head it keeps the distance the Head lands at through its own swing (`headKeep`, `ai/head.ts`); with
+ *    the Quarterstaff it now and then sweeps legs where that suits (`legSweepRate`, `ai/sweep.ts`).
  *  - With no Weapon at all (`weaponless`: an unarmed Delver Troop, or a Player it took over that lost its Weapons), it fights with its
  *    fists, in close (`ai/unarmed.ts`).
  *  - Disarmed (`FighterState.lost`, docs/plans/disarm.md), it runs to its Weapon and takes it up (`ai/fetch.ts`), boxing or going round an enemy in
@@ -206,7 +208,7 @@ import { edgeKeep, pathIsSafe, retreat, safeMove, sidestep } from './ai/safety';
 import { chooseFocus, narrowLine, teamView, turnOf } from './ai/team';
 import { kites, throwAim, toss } from './ai/throwing';
 import { aim, footwork, idleLife, keepClear, pincerOf, unpinch, waitAtRing } from './ai/footwork';
-import { beatOf, chooseDirection, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
+import { beatOf, chooseSwing, goesFor, kicks, playFeint, pressOn, startAttack } from './ai/attack';
 import { approach, escapeLink, flying, holdForLanding, holdingJump, hopStep, jumpFirst, leapAttack, leapRange, meetLanding, newJumpRun, routesOnNavMesh, takeJump } from './ai/jumping';
 import { cartwheelAttack, cartwheelPull, cartwheelSwing, cartwheelTurn } from './ai/cartwheel';
 import { answerWhirlwind, ownWhirlwind } from './ai/whirlwind';
@@ -691,8 +693,8 @@ function attack(ctx: AiContext, m: Moment, { myReach, theirReach, turn, aggressi
     const punish = { ...base, move: dist > myReach ? toward : ZERO };
     if (!ctx.memory.opening!.fits) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach });
     // Only an opening its own Wind-up Releases inside; else space out, out of the counter.
-    const direction = chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
-    if (landsInTime(ctx, self, target, dist, direction)) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach, direction });
+    const { direction, sweep } = chooseSwing(ctx, self, target, dist, narrowLine(ctx, self));
+    if (landsInTime(ctx, self, target, dist, direction)) return startAttack(ctx, state.tick, self, target, dist, punish, { swingIn: dist > myReach, direction, sweep });
     return { ...base, move: footwork(ctx, state, self, dist, toward, myReach, theirReach, m.team, target) };
   }
 

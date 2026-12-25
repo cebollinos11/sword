@@ -10,9 +10,11 @@ import { ownTimings } from './sight';
 import { hazardBehind, safeMove } from './safety';
 import { allyBehind, allyInLine, narrowLine } from './team';
 import { ballBand, spinAim, spinOn } from './spin';
-import { sweepsLegs, unpinch } from './footwork';
+import { unpinch } from './footwork';
+import { sweepOdds } from './sweep';
 import { answerTo } from './specialSeen';
 import { waveAim } from './throwing';
+import { hasShaft, headLands, headStep, swingAt } from './head';
 import { SHIELD_KICK_RATE, raisedShield, shieldBlock, shieldOf } from './shield';
 
 /** A target backing off faster than this fraction of walk speed is backing out (`whiffCheck`). */
@@ -93,36 +95,46 @@ export function kicks(ctx: AiContext, state: SimState, target: Sighting, dist: n
   return random(ctx) < Math.min(1, kickRate * (1 - mistakeRate) * (ringOut ? 4 : 1) * turtle);
 }
 
+/** An Attack to make: its Direction, and whether it is a leg sweep. */
+export interface Swing {
+  readonly direction: Direction;
+  readonly sweep: boolean;
+}
+
 /**
- * The Direction to attack `target` in: around the Direction it guards (a shield guards them all: any), Overhead or Thrust against a Crouch or
+ * How to attack `target`: around the Direction it guards (a shield guards them all: any), Overhead or Thrust against a Crouch or
  * a Fighter in the air (or `narrow`, with an ally beside its line), often a Thrust (the longest reach) from the edge of
- * its reach; a random one on a mistake. With a Weapon that sweeps legs (`sweepsLegs`), at `legSweepRate` a Left or Right it does not guard.
+ * its reach; a random one on a mistake. Now and then, when one suits (`sweepOdds`), a leg sweep: a Left or Right it does not guard. With a
+ * shaft, at `headKeep`, one whose Head lands from where it stands (`headLands`).
  */
-export function chooseDirection(ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Direction {
-  if (chance(ctx, ctx.skill.mistakeRate)) return randomAttack(ctx, self);
+export function chooseSwing(ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Swing {
+  const swing = (direction: Direction, sweep = false): Swing => ({ direction, sweep });
+  if (chance(ctx, ctx.skill.mistakeRate)) return swing(randomAttack(ctx, self));
   const guard = shieldBlock(ctx, target) ? null : guardOf(target.action);
-  let options = attacksOf(ctx, self).filter((d) => guard === null || mirrorDirection(d) !== guard);
+  let options: readonly Direction[] = attacksOf(ctx, self).filter((d) => guard === null || mirrorDirection(d) !== guard);
   if (narrow || target.crouch > 0.5 || target.airborne || target.action.kind === 'Knockdown') {
     const high = options.filter((d) => d === 'Overhead' || d === 'Thrust');
     if (high.length > 0) options = high;
   }
-  if (sweepsLegs(ctx, self)) {
-    const sides = options.filter((d) => d === 'Left' || d === 'Right');
-    if (sides.length > 0 && chance(ctx, ctx.skill.legSweepRate)) return pick(ctx, sides);
-  }
-  if (options.includes('Thrust') && dist > swingReach(ctx, self) - 0.1 && random(ctx) < 0.6) return 'Thrust';
-  return pick(ctx, options);
+  const sides = options.filter((d) => d === 'Left' || d === 'Right');
+  if (sides.length > 0 && chance(ctx, sweepOdds(ctx, self, target, dist))) return swing(pick(ctx, sides), true);
+  if (hasShaft(ctx.tuning, self.weapon) && chance(ctx, ctx.skill.headKeep)) options = headLands(ctx, self, options, dist);
+  if (options.includes('Thrust') && dist > swingReach(ctx, self) - 0.1 && random(ctx) < 0.6) return swing('Thrust');
+  return swing(pick(ctx, options));
 }
+
+/** The Direction alone of `chooseSwing`: for a Chain or an answer that has no use for a leg sweep. */
+export const chooseDirection = (ctx: AiContext, self: FighterState, target: Sighting, dist: number, narrow = false): Direction => chooseSwing(ctx, self, target, dist, narrow).direction;
 
 /**
  * Press attack: in `direction`, or one chosen against the target's guard. With `swingIn` it may hold the
  * Wind-up while it closes in. At `feintRate` it plans to Feint this Attack into another Direction, unless it is
  * `timed` (its Release must come when it was pressed for), the target cannot Block anyway (`defenceless`), or holds a shield in a Block
  * (it guards every Direction: nothing to Feint around). Pressed from its own shield Block, or while lowering it, the plan is `lowering`:
- * attack stays held until the Attack starts (`pendingSwing`).
+ * attack stays held until the Attack starts (`pendingSwing`). A leg `sweep` (its own choice, or with a `direction` as given) the plan keeps too.
  */
-export function startAttack(ctx: AiContext, tick: number, self: FighterState, target: Sighting, dist: number, base: Intent, opts: { direction?: Direction; swingIn?: boolean; holdJump?: number; timed?: boolean; double?: boolean; releaseAt?: number; wave?: 'high' | 'low' } = {}): Intent {
-  const direction = opts.direction ?? chooseDirection(ctx, self, target, dist, narrowLine(ctx, self));
+export function startAttack(ctx: AiContext, tick: number, self: FighterState, target: Sighting, dist: number, base: Intent, opts: { direction?: Direction; sweep?: boolean; swingIn?: boolean; holdJump?: number; timed?: boolean; double?: boolean; releaseAt?: number; wave?: 'high' | 'low' } = {}): Intent {
+  const { direction, sweep } = opts.direction ? { direction: opts.direction, sweep: opts.sweep === true } : chooseSwing(ctx, self, target, dist, narrowLine(ctx, self));
   if (!opts.timed && !defenceless(target) && !shieldBlock(ctx, target) && chance(ctx, answerTo(ctx, target)?.feint ? Math.max(FEINT_PRIMED, ctx.skill.feintRate) : ctx.skill.feintRate)) {
     const at = tick + FEINT_DELAY_MIN + Math.floor(random(ctx) * (FEINT_DELAY_SPREAD + 1));
     ctx.memory.feintPlan = { from: direction, into: chooseFeint(ctx, self, target, direction), at };
@@ -132,7 +144,7 @@ export function startAttack(ctx: AiContext, tick: number, self: FighterState, ta
   ctx.memory.turn = null;
   const spin = opts.timed ? 0 : spinAim(ctx, self, target);
   const lowering = shieldOf(ctx, self) !== undefined && (self.action.kind === 'Block' || self.shieldLoweredAt !== undefined);
-  const planned = opts.swingIn || ctx.skill.chainRate > 0 || ctx.skill.feintRate > 0 || whiff || team || opts.double || spin > 0 || lowering || opts.releaseAt !== undefined || opts.wave !== undefined;
+  const planned = opts.swingIn || ctx.skill.chainRate > 0 || ctx.skill.feintRate > 0 || whiff || team || opts.double || spin > 0 || lowering || opts.releaseAt !== undefined || opts.wave !== undefined || sweep;
   const holdJumpUntil = opts.holdJump === undefined ? -1 : tick + opts.holdJump;
   ctx.memory.attackPlan = planned
     ? {
@@ -150,6 +162,7 @@ export function startAttack(ctx: AiContext, tick: number, self: FighterState, ta
         ...(spin > 0 ? { spin, spinUntil: tick + spin + SPIN_PATIENCE } : {}),
         ...(lowering ? { lowering: true } : {}),
         ...(opts.wave ? { wave: opts.wave } : {}),
+        ...(sweep ? { sweep: true } : {}),
       }
     : null;
   return { ...base, attack: true, direction };
@@ -174,7 +187,9 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   let plan = ctx.memory.attackPlan;
   if (plan && plan.direction !== a.direction && !plan.chain) plan = ctx.memory.attackPlan = { ...plan, direction: a.direction };
   const myReach = swingReach(ctx, self) + (a.direction === 'Thrust' ? THRUST_REACH : 0);
-  const closeIn = dist > Math.max(1.0, ctx.tuning.ai.retreatRange + 0.1) ? toward : ZERO;
+  const closeIn = dist > swingAt(ctx, self, a.direction) ? toward : ZERO;
+  // Its step through its Wind-up and Release: to where its Head lands, or walking in and then across the line.
+  const stride = (): Vec2 => safeMove(ctx, state, self, headStride(ctx, state, self, a.direction, target, toward, team !== null) ?? (closeIn === ZERO ? closeStepOf(ctx, state, self, a.direction, dist, myReach, toward, team !== null) : closeIn));
   const inLine = plan?.team === true && team !== null && allyInLine(ctx, self, team, toward, myReach);
   if (a.phase === 'Wind-up') {
     // At one it now wastes no blow on (an Aegis raised under its swing): let it go into a Block.
@@ -200,11 +215,11 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
       if (tick < plan.holdUntil) return { ...base, attack: true, direction: a.direction, move: safeMove(ctx, state, self, toward) };
       return { ...base, block: true, direction: a.direction };
     }
-    return { ...base, move: self.air ? toward : safeMove(ctx, state, self, closeIn === ZERO ? closeStepOf(ctx, state, self, a.direction, dist, myReach, toward, team !== null) : closeIn) };
+    return { ...base, move: self.air ? toward : stride() };
   }
   // A spin pays only at the ball's reach: it stands its ground through the Release rather than walk on into shaft range.
   const spinning = plan?.spin !== undefined && dist <= ballBand(ctx, self, a.direction).hi;
-  if (a.phase === 'Release') return { ...base, move: self.air ? toward : spinning ? ZERO : safeMove(ctx, state, self, closeIn === ZERO ? closeStepOf(ctx, state, self, a.direction, dist, myReach, toward, team !== null) : closeIn) };
+  if (a.phase === 'Release') return { ...base, move: self.air ? toward : spinning ? ZERO : stride() };
   // Recovery.
   if (plan && (ctx.skill.chainRate > 0 || plan.double)) {
     if (!plan.chainRolled) {
@@ -230,6 +245,16 @@ export function pressOn(ctx: AiContext, state: SimState, self: FighterState, tar
   return base;
 }
 
+/**
+ * Its step through its own Wind-up and Release with a shaft (`headKeep`): along the line to where its Head lands (`headStep`), and across it into the
+ * cut as `swingStep`, but out of a pincer (`keepInView`) at that distance. Null without `headKeep`, or a shaft.
+ */
+function headStride(ctx: AiContext, state: SimState, self: FighterState, direction: Direction, target: Sighting, toward: Vec2, flanking: boolean): Vec2 | null {
+  const radial = headStep(ctx, state, self, direction, target, toward);
+  if (radial === null) return null;
+  return unpinch(ctx, state, self, swingAt(ctx, self, direction), ctx.skill.closeFootwork) ?? blend(toward, radial, across(ctx, direction, flanking));
+}
+
 /** Its step through its own Wind-up and Release in close: out of a pincer (`keepInView`), keeping its target in reach, else `swingStep`. */
 function closeStepOf(ctx: AiContext, state: SimState, self: FighterState, direction: Direction, dist: number, myReach: number, toward: Vec2, flanking: boolean): Vec2 {
   return unpinch(ctx, state, self, myReach - REACH_KEEP, ctx.skill.closeFootwork) ?? swingStep(ctx, direction, dist, myReach, toward, flanking);
@@ -241,15 +266,19 @@ function closeStepOf(ctx: AiContext, state: SimState, self: FighterState, direct
  * body's way adds to the blade's, pulled back in when the step would take it out of `myReach`.
  */
 function swingStep(ctx: AiContext, direction: Direction, dist: number, myReach: number, toward: Vec2, flanking: boolean): Vec2 {
-  const side = (direction === 'Right' ? -1 : direction === 'Left' ? 1 : circling(ctx)) * SWING_SIDESTEP * closeStep(ctx, flanking);
+  const side = across(ctx, direction, flanking);
   if (side === 0) return ZERO;
   return blend(toward, Math.max(0, Math.min(1, (dist - (myReach - REACH_KEEP)) * 2.5)), side);
 }
 
+/** How far across the line it steps into the cut (`closeFootwork`, SWING_SIDESTEP of it), positive to its right. */
+const across = (ctx: AiContext, direction: Direction, flanking: boolean): number =>
+  (direction === 'Right' ? -1 : direction === 'Left' ? 1 : circling(ctx)) * SWING_SIDESTEP * closeStep(ctx, flanking);
+
 /**
  * Whether its own Wind-up in `direction` is about to Release (its last Tick before the held pose, or held) at `target`
  * seen backing off, and the target, carrying on as seen (since it was seen) while it walks on after it from now (as
- * `pressOn` does from beyond a metre), will be beyond `myReach` by the middle of the Release.
+ * `pressOn` does from beyond `swingAt`), will be beyond `myReach` by the middle of the Release.
  */
 function backingOut(ctx: AiContext, self: FighterState, target: Sighting, dist: number, toward: Vec2, direction: Direction, myReach: number): boolean {
   const { windUpEnd, releaseEnd } = ownTimings(ctx, self, direction);
@@ -257,7 +286,7 @@ function backingOut(ctx: AiContext, self: FighterState, target: Sighting, dist: 
   const step = ctx.tuning.fighter.walkSpeed * TICK_SECONDS;
   const away = target.velocity.x * toward.x + target.velocity.z * toward.z;
   if (away <= BACKING_OUT * step) return false;
-  const after = dist > Math.max(1.0, ctx.tuning.ai.retreatRange + 0.1) ? step : 0;
+  const after = dist > swingAt(ctx, self, direction) ? step : 0;
   // It saw the target Reaction Time ago; its own walk from now on.
   const ticks = 1 + Math.ceil((releaseEnd - windUpEnd) / 2);
   return dist + away * (ctx.reactionTicks + ticks) - after * ticks > myReach;

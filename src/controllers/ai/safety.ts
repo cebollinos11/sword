@@ -239,7 +239,7 @@ export function retreat(ctx: AiContext, state: SimState, self: FighterState, awa
 }
 
 /** Whether a Knockdown's Slide along `dir` would carry `target` off a ledge, or into Lava or Water. */
-export function hazardBehind(ctx: AiContext, state: SimState, target: Sighting, dir: Vec2): boolean {
+export function hazardBehind(ctx: AiContext, state: SimState, target: Pick<FighterState, 'position' | 'y'>, dir: Vec2): boolean {
   const { arena } = world(ctx, state);
   const { stepUp } = ctx.tuning.fall;
   for (const k of [0.8, 1.6, 2.4]) {
