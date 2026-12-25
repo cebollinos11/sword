@@ -6,6 +6,7 @@
  * in a window that shrinks with that Grade (`strike`). A drop rolls a base Grade by
  * its tier plus a weighted bonus (`drop`), with no upper bound: past the tier table the base keeps climbing.
  */
+import { pow } from '../math';
 import { array, record, TuningDataError } from './validate';
 
 /** A Grade: a whole number from 1, with no upper bound (docs/plans/item-grades.md). */
@@ -176,7 +177,7 @@ export const effectMultiplier = (grade: Pick<GradeTuning, 'effectStep'>, g: Grad
 export const damageMultiplier = (grade: Pick<GradeTuning, 'damageStep'>, g: Grade): number => 1 + grade.damageStep * (g - 1);
 
 /** The whole window of a hammer strike at Grade `g`, in whole ms: `window × shrink ^ (g - 1)`, with no lower limit but 1. */
-export const strikeWindow = (strike: StrikeTuning, g: Grade): number => Math.max(1, Math.round(strike.window * strike.shrink ** (g - 1)));
+export const strikeWindow = (strike: StrikeTuning, g: Grade): number => Math.max(1, Math.round(strike.window * pow(strike.shrink, g - 1)));
 
 /** How many Relics a Weapon of Grade `g` may hold as enchantments: one per Grade, with no cap. */
 export const enchantCap = (g: Grade): number => g;

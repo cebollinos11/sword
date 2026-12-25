@@ -66,6 +66,7 @@
  * the forward foot (the shoulders turn back half as far); the hands and blade still
  * come from the Motion, so walking never changes a Blade Sweep.
  */
+import { pow } from '../math';
 import { groundBelow } from './ground';
 import { stairHeight, type ArenaGeometry, type TuningData } from '../tuning';
 import { secondsToTicks, TICK_SECONDS } from './constants';
@@ -122,7 +123,7 @@ const stepProgress = (step: NonNullable<FootState['step']>): number => Math.min(
 const arc = (u: number): number => 4 * u * (1 - u);
 
 /** A running step's arc: the same, peaking earlier (a little past a third of the way), as the heel kicks up behind before the knee drives through. */
-const runArc = (u: number): number => arc(u ** 0.7);
+const runArc = (u: number): number => arc(pow(u, 0.7));
 
 /** How high (m) a stepping foot's ankle is lifted at progress u. */
 const stepLift = (step: NonNullable<FootState['step']>, u: number, tuning: TuningData): number => (step.run ? tuning.gait.runStepHeight * runArc(u) : tuning.gait.stepHeight * arc(u));
