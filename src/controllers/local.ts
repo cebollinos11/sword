@@ -16,7 +16,7 @@ const THROW_KEY = 'KeyE';
 const KICK_KEY = 'KeyF';
 
 /** The key that does the Special (held, it coils a Whirlwind; let go armed, it Spins). */
-const SPECIAL_KEY = 'KeyG';
+const SPECIAL_KEY = 'KeyQ';
 
 /**
  * The key that Sheathes the Weapon, or Draws it when Sheathed. Left Shift is also the modifier that, with a number key, only selects an
@@ -46,7 +46,7 @@ export const MAX_LOOK_PITCH = 1.1;
 export const FACE_STEPS = 4096;
 
 /** The key that Feints a held Attack (an Attack Feint): into the latest mouse gesture's Direction, or the opposite one when that is the swing's own (`keyFeintDirection`). */
-export const FEINT_KEY = 'KeyQ';
+export const FEINT_KEY = 'KeyX';
 
 /**
  * The Direction the Feint key Feints a held Attack in `swing` into, with the latest mouse gesture `gestured`, by a Weapon that
@@ -141,7 +141,7 @@ function quantiseYaw(yaw: number): number {
  *   (left/right/up/down = Left/Right/Overhead/Thrust); with no gesture since
  *   the last Action the last Direction is kept; Overhead before any gesture.
  * - The Direction is locked while attack is held: turning the camera during a
- *   held Wind-up is NOT a Feint. Feints are deliberate: Q Feints a held Attack
+ *   held Wind-up is NOT a Feint. Feints are deliberate: X Feints a held Attack
  *   into the latest gesture's Direction, or the opposite one when that is the
  *   swing's own (Attack Feint, `keyFeint`);
  *   a touch swipe or a gamepad flick re-aims it at the new gesture (`feint`);
@@ -156,7 +156,7 @@ function quantiseYaw(yaw: number): number {
  *   with A or D alone held for a Cartwheel to that side (`cartwheel`).
  *   C held crouches (sent on every Tick it is held). A or D held (not both) is sent as `roll`: knocked down and lying, the Fighter makes a Recovery Roll that way. F Kicks: one press is one Kick (sent on one Tick), however long it is held. E throws a dagger: a press starts one Throw,
  *   and holding E holds its Wind-up (sent as `throwHeld` on every Tick it is held), let go = the dagger leaves the hand.
- *   G does the Special (sent as `special` on every Tick it is held): held it coils a Whirlwind to the side of the last horizontal gesture, letting go once armed Spins, letting go sooner cancels.
+ *   Q does the Special (sent as `special` on every Tick it is held): held it coils a Whirlwind to the side of the last horizontal gesture, letting go once armed Spins, letting go sooner cancels.
  *   Left Shift Sheathes the Weapon, or Draws it when Sheathed: one press is one toggle (sent on one Tick), however long it is held.
  *   Mouse wheel up queues a quick Overhead Attack and wheel down a quick Thrust (a Wheel Attack, `wheel`).
  *   1 and 2 wield the main and secondary Weapon, 3, 4 and 5 use the belt's Consumables, once each (`inventoryKeys.ts`); a drag on the inventory screen moves an item (`inventoryPlace`).
@@ -353,7 +353,7 @@ export class LocalController implements Controller {
   }
 
   /**
-   * The Feint key (Q): while attack is held, Feint into the most recent mouse gesture's Direction; when that is the one
+   * The Feint key (X): while attack is held, Feint into the most recent mouse gesture's Direction; when that is the one
    * the Attack already swings in (nothing to Feint into), into the opposite one instead (Left and Right swap, so do
    * Overhead and Thrust; a Flail's Overhead, with no Thrust, goes Left). `watchWeapons` says what a Weapon lacks.
    */
@@ -508,7 +508,7 @@ export class LocalController implements Controller {
     this.pressed.special = false;
     // A held Block follows the latest gesture: the Simulation only lets it re-aim shortly after it was raised (`block.correctionWindow`).
     if (block && !attack) this.latched = this.gestured;
-    // A held G with nothing else held keeps the horizontal side, so a Whirlwind that starts once a Block is let go still coils Left or Right.
+    // A held Q with nothing else held keeps the horizontal side, so a Whirlwind that starts once a Block is let go still coils Left or Right.
     if (special && !attack && !block) this.latched = this.horizontal;
     const crouch = this.held.crouch;
     // Left or right held (not both) asks a knocked-down Fighter for a Recovery Roll that way; the Simulation reads the side from `move`.

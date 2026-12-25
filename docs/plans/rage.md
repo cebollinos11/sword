@@ -7,8 +7,8 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 
 - **Who:** human Players only, in every Format (traitors too). An AI's Special is free, as is that of an AI that takes over from a Player who left:
   it rests between uses instead (`aiRestSeconds` of `data/specials.json`; docs/plans/specials.md, Stage 5).
-- **Button:** G / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). With no Weapon in hand it does the Suplex (`unarmed`), from the
-  same Rage. With a Weapon that names none, G does nothing, the meter is hidden, and
+- **Button:** Q / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). With no Weapon in hand it does the Suplex (`unarmed`), from the
+  same Rage. With a Weapon that names none, Q does nothing, the meter is hidden, and
   Rage neither fills nor drains while it is wielded.
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
@@ -58,7 +58,7 @@ A new kind of Special (docs/plans/specials.md) is a member of `SpecialTuning` (`
 Intent's `special` (the Special button) when `specialOf(f, tuning)` is of that kind, have `stepRage` spend it on the Tick it takes effect, and play it in
 `src/sim/special.test.ts` (which does not compile without). One that stays on for a while says so in `FighterState.special`.
 
-The Editor's sandbox can give any Weapon any Special: "Tuning Data", Weapons, "Special (G)".
+The Editor's sandbox can give any Weapon any Special: "Tuning Data", Weapons, "Special (Q)".
 
 ## Not yet
 

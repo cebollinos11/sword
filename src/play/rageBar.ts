@@ -88,7 +88,7 @@ export class RageBar {
   constructor() {
     this.root.hidden = true;
     const special = el('hud-rage-special', 'div');
-    this.key.textContent = 'G';
+    this.key.textContent = 'Q';
     special.append(this.key, this.name, this.times);
     this.track.append(this.fill, this.change, this.missing, this.left, this.notch, this.burst);
     this.root.append(this.fire.canvas, special, this.track);
