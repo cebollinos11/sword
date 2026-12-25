@@ -12,7 +12,8 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
   Rage neither fills nor drains while it is wielded.
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
-  (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored. A cast
+  (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored. A Crescent Wave
+  is paid as it leaves its swing: switching it on and off is free, and what it cuts earns nothing. A cast
   is paid as its Wind-up starts, and lost if it is stopped (Fan of Knives). A cast or a hold with a `startCost` (`data/specials.json`; Earthshaker, Hook and Fling
   and Suplex: 10 of their 50) takes only that as it starts, and the rest as it comes off: a slam as it lands, felling someone or not, a hold as it catches someone. Missed,
   or stopped before (a blow, a Death), the rest is kept. It starts only with the whole cost in hand, and what it is still owed neither drains

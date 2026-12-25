@@ -7,7 +7,7 @@ without code.
 > `docs/plans/rage.md`, `docs/plans/primed-blade.md`, `docs/plans/disarm.md`, ADRs 0001, 0007, 0012, 0015, 0016, 0032, 0036, and the Lost Weapon's.
 > One Stage per session. A Stage ends with `npm run typecheck` and `npm test` clean. The slow tier (`npm run test:slow`) runs once, after the last Stage.
 
-Status: Stages 1 to 5 built.
+Status: done, all six Stages built.
 
 ## Progress
 
@@ -16,7 +16,7 @@ Status: Stages 1 to 5 built.
 - [x] Stage 3: casts (Earthshaker, Fan of Knives)
 - [x] Stage 4: holds (Suplex, Hook and Fling)
 - [x] Stage 5: the AI uses and answers them
-- [ ] Stage 6: Crescent Wave, for the Longsword
+- [x] Stage 6: Crescent Wave, for the Longsword
 
 ## The roster (chosen by the user)
 
@@ -42,16 +42,17 @@ Status: Stages 1 to 5 built.
    (`special`), and `unarmed` in the same table names the one for a Fighter with no Weapon in hand.
 2. **One question.** `specialOf(f, tuning)` says which Special a Fighter has now: its Weapon's with it in hand, else `unarmed`. Everything (the Actions, Rage,
    the Rage bar, the AI) asks it. No rule ever asks for a Weapon by name.
-3. **A few mechanisms, not ten.** Four `kind`s cover the roster. Most new ideas become a new entry with other numbers.
+3. **A few mechanisms, not ten.** Five `kind`s cover the roster. Most new ideas become a new entry with other numbers.
 
 | Kind | What the press does | Specials |
 |---|---|---|
 | `effect` | Turns on a set of flags for `seconds`. No Action, so it can be pressed mid-swing | Flurry, Life Link, Aegis, Hellfire |
-| `primed` | Switches on; the next fitting blow triggers it | Primed Blade, Crescent Wave |
+| `primed` | Switches on; the next Block of a blade catches it | Primed Blade |
+| `wave` | Switches on; the next side swing sends its projectile flying | Crescent Wave |
 | `cast` | An Action: Wind-up, one moment where it happens, Recovery | Earthshaker, Fan of Knives |
 | `hold` | An Action that catches a Fighter, moves it and throws it | Hook and Fling, Suplex |
 
-   The Whirlwind stays the Action it is, as a fifth kind.
+   The Whirlwind stays the Action it is, as a sixth kind.
 
 4. **Effects are flags that mix.** An `effect` lists any of `swingSpeed`, `noRecovery`, `lifeSteal`, `invulnerable`, `unblockable`, `fullSpinUp`. A burning,
    life-stealing Dagger is one line of data. A flag that means nothing to a Weapon does nothing (`fullSpinUp` without a Spin-up).
@@ -307,10 +308,47 @@ Result:
 
 **6. Crescent Wave**, for the Longsword (decided). The flight exists; new are its width (several lines swept as one, cutting each Fighter once) and its look.
 
+Result:
+
+- **A kind of its own, `wave`** (`src/sim/wave.ts`): `{ "kind": "wave", "cost": 50, "projectile": "Crescent" }`. The Primed Blade's switch (`switchPrimed`) turns it on and off for any Weapon, and a projectile of `data/projectiles.json` with an `arc`
+  (`width`, `bow`, `tilt`, `high`, `low`) is what flies. All nine Weapons send it, the Flail too. In flight it is a `DaggerState` with a `wave` (its height, its swing, and the `span` still flying). Protocol 78; nothing of it is in the state
+  unused.
+- **Numbers:** 11 m/s for 55 Ticks (10 m), 2.4 m wide, 20 damage wherever it lands (no Hit Zone counts; the `damage` Mod does, `daggerDamage` does not), a Stagger half as long as a blade's.
+- **When it leaves:** the first Tick of a Left's or Right's Release. Low if its Fighter is crouched past half then, else high. It costs its Rage then and there; without the Rage it stays on.
+
+| Case | The wave |
+|---|---|
+| A Feint, or a swing broken off in its Wind-up (a Hit, a Kick) | stays on |
+| An Overhead or a Thrust | stays on, unspent; a Whiff Chain from one into a side swing sends it |
+| A swing Blocked, Chambered or Traded | has left already, and flies on. Whatever becomes of its sender does not matter |
+| Swing and wave cut the same one | 48 at the torso, 62 at the head: never a kill from full health, by any Weapon |
+| Sheathing | stays on; it goes off with the Weapon, with a press, at a new Duel. There is no time limit |
+| Slopes, stairs | follows them. Off a ledge it flies on level. A rise too high to step up ends it |
+| Walls, shut Doors | end it at its middle, and shear off a side that meets one, the rest flying on. A low Wall stops only a low one |
+| A shield held up to it | Blocks it, and all of it ends there |
+| A Block without a shield | takes the damage, but the Block holds, so the swing that sent it is still Blocked |
+| Aegis, Life Link, Hellfire | absorbed; heals nothing; does not get it past a shield |
+| Poise, armour | as any Hit |
+| Teammates | it passes through them |
+| Crowd Soldiers | each across its width once. A high one passes over the shortest Levies (under 1.45 m), as over a crouch; a low one takes them all |
+
+- **Time to answer it** (Ticks, 60 a second, after it left; a Longsword's Wind-up of 21 comes before, the blade alight):
+
+| Away | It arrives | Last Duck of a high one | Last tapped Jump of a low one |
+|---|---|---|---|
+| 3 m | 13 | 7 | 4 |
+| 5 m | 24 | 18 | 15 |
+| 7 m | 35 | 29 | 26 |
+
+- **Look and sound** (`src/render/waveView.ts`, `src/audio/synth.ts`): the steel burns rose with pulses running out to the tip, a flare as it comes on and a low beating hum. The wave is a white-hot crescent drawn along the same curve that cuts
+  (`waveOffset`), with a wake, sparks and its light on the ground; it slices where it cuts and shatters where it dies. The sandbox script is `Wave`.
+- **The AI** (`src/controllers/ai/wave.ts`, `waveWorth` in `specialTable.ts`): sends it at two or more in a line, at one out of reach who flees or is busy, now and then at a lone one within 5 m; low at one crouched or too short for a high one, never at a
+  shield held up to it. It answers one by stepping off its way while there is time, else with a shield, a Duck or a Jump, by the height it sees. Within the blade's reach it answers the blade.
+
 ## Open questions
 
 1. **Dagger:** decided by the user (2026-12-24): it keeps Life Link. Fan of Knives stays built, on no Weapon.
-2. **Longsword:** decided by the user (2026-12-24): Crescent Wave (Stage 6). Until that is built it has the Whirlwind.
+2. **Longsword:** decided by the user (2026-12-24): Crescent Wave (Stage 6).
 3. **Aegis and Kicks:** may a Kick still push an invulnerable Fighter? Default: yes.
 
 ## Watch for
