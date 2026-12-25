@@ -187,7 +187,7 @@ describe('what a hold catches', () => {
   });
 
   it('armour with Poise left spends it in place of being lifted; an Aegis and a Buckler Rim hold their ground, and the miss costs no more Rage than its start', () => {
-    const metered = (f: FighterState, i: number) => (i === 0 ? { ...f, rage: { points: 60, idle: 0 } } : f);
+    const metered = (f: FighterState, i: number) => (i === 0 ? { ...f, rage: { points: 60 } } : f);
     const worn = (poise: number) => hook({ ticks: CATCH.hook + 20, change: (f, i) => (i === 1 ? { ...f, mods: storedMods({ ...NO_MODS, poise }) } : metered(f, i)) });
     const armour = worn(9);
     expect(caught(armour)).toEqual([]);
@@ -437,7 +437,7 @@ describe('the throw', () => {
 describe('its Rage', () => {
   const start = (rage: number, distance: number): MatchState => {
     const m = createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: ['Halberd', 'Longsword'], metered: [0, 1] });
-    return { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: rage, idle: 0 } } : f)) } };
+    return { ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: rage } } : f)) } };
   };
   const play = (m: MatchState, ticks: number, seen: SimEvent[] = []) => {
     for (let k = 0; k < ticks; k++) {
@@ -471,7 +471,7 @@ describe('its Rage', () => {
     const places = [at(0, 0, 0), at(0, 1), ...spots.map((z) => at(0, z))];
     const s0 = createInitialState(t, 1, places, places.map(() => 'Longsword'), places.map((_, i) => (i === 0 ? 0 : 1)), 'open');
     const last = places.length - 1;
-    let s: SimState = { ...s0, fighters: s0.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: 50, idle: 0 } } : i === last ? { ...f, hp: 1 } : f)) };
+    let s: SimState = { ...s0, fighters: s0.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: 50 } } : i === last ? { ...f, hp: 1 } : f)) };
     const seen: SimEvent[] = [];
     let landed = false;
     let metLanded = false;

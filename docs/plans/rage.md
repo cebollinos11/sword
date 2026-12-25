@@ -9,19 +9,19 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
   it rests between uses instead (`aiRestSeconds` of `data/specials.json`; docs/plans/specials.md, Stage 5).
 - **Button:** Q / R1 does the Weapon's Special (`special` in `data/weapons/*.json`, one of `data/specials.json`). With no Weapon in hand it does the Suplex (`unarmed`), from the
   same Rage. With a Weapon that names none, Q does nothing, the meter is hidden, and
-  Rage neither fills nor drains while it is wielded.
+  Rage stands still while it is wielded.
 - **Meter:** 0 to 100. The Whirlwind costs 50, so a full meter holds two.
 - **Spending:** the hold needs the cost in hand; it is spent on the Tick the Spin begins. A hold cancelled or interrupted costs nothing. An effect
-  (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage neither fills nor drains, and a press is ignored. A Crescent Wave
+  (Flurry, Life Link, Aegis, Hellfire) is paid as it starts; while it runs Rage does not fill, and a press is ignored. A Crescent Wave
   is paid as it leaves its swing: switching it on and off is free, and what it cuts earns nothing. A cast
   is paid as its Wind-up starts, and lost if it is stopped (Fan of Knives). A cast or a hold with a `startCost` (`data/specials.json`; Earthshaker, Hook and Fling
   and Suplex: 10 of their 50) takes only that as it starts, and the rest as it comes off: a slam as it lands, felling someone or not, a hold as it catches someone. Missed,
-  or stopped before (a blow, a Death), the rest is kept. It starts only with the whole cost in hand, and what it is still owed neither drains
-  nor counts as a charge. A hold without a `startCost` would be paid whole as it catches.
-- **Drain:** after 8 s with no gain it drains (a full meter in 30 s), but only while it is below the Special's cost: a Special earned is never lost.
-- **Reset:** empty in a new Match, Run or Rematch. Carried over Duels, Floors, revives and the Soldiers a Player takes over.
+  or stopped before (a blow, a Death), the rest is kept. It starts only with the whole cost in hand, and what it is still owed
+  does not count as a charge. A hold without a `startCost` would be paid whole as it catches.
+- **No drain:** Rage never drains over time.
+- **Reset:** empty in a new Match, Run or Rematch. Carried over Duels, revives and the Soldiers a Player takes over. Each new Delver Floor halves it
+  (`floorKeeps` of `data/rage.json`: 0.5).
 - **Traitors:** a Delver Run's traitor has at least 45 / 75 / 90 Rage by tier each time it takes over a Soldier (`delver.traitor.startRage`); more it had is kept.
-  Its 8 s before the drain start anew then.
 
 | Gain (`data/rage.json`) | Rage |
 |---|---|
@@ -35,7 +35,7 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 About 10 to 12 an enemy, so a Whirlwind every 4 or 5; losing 100 HP alone gives 20. Nothing counts between teammates, a fall gives nothing, and the
 Whirlwind's and a cast's own Hits and kills give nothing.
 
-A Relic, the **Wreath of Wrath**, multiplies every gain (`rageGain`: ×1.4 at Grade 1, ×1.6 at 2, ×1.8 at 3; two multiply). It changes neither the drain nor
+A Relic, the **Wreath of Wrath**, multiplies every gain (`rageGain`: ×1.4 at Grade 1, ×1.6 at 2, ×1.8 at 3; two multiply). It does not change
 a Special's cost, and does nothing for a Fighter without a meter (every AI's).
 
 ## Simulation

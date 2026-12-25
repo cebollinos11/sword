@@ -10,7 +10,7 @@ const PRIMED = { name: 'Primed Blade' };
 const COST = tuning.specials.specials['Primed Blade']!.cost;
 const G: Intent = { ...IDLE_INTENT, special: true };
 
-const start = (rage = COST, weapon = 'Arming Sword', distance = 9): MatchState => set(createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), 0, { rage: { points: rage, idle: 0 } });
+const start = (rage = COST, weapon = 'Arming Sword', distance = 9): MatchState => set(createMatch(tuning, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), 0, { rage: { points: rage } });
 const set = (m: MatchState, i: number, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === i ? { ...f, ...more } : f)) } });
 const me = (m: MatchState): FighterState => m.duel.fighters[0]!;
 function run(m: MatchState, ticks: number, mine: Intent, theirs: Intent = IDLE_INTENT, seen: SimEvent[] = []): MatchState {

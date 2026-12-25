@@ -80,13 +80,13 @@ describe('a hold', () => {
   });
 
   it('shows the Suplex on the Rage bar with nothing in hand, and no refusal while one goes on', () => {
-    const drawn = { ...hook.states[0]!.fighters[0]!, rage: { points: 50, idle: 0 } };
+    const drawn = { ...hook.states[0]!.fighters[0]!, rage: { points: 50 } };
     expect(rageGauge(drawn, tuning)).toMatchObject({ special: 'Hook and Fling', ready: true });
     const bare = { ...drawn, sheathed: true };
     expect(rageGauge(bare, tuning)).toMatchObject({ special: 'Suplex', ready: true });
     const carrying = suplex.states.find((s) => s.fighters[0]!.action.kind === 'Hold' && s.fighters[0]!.action.role === 'Holder' && s.fighters[0]!.action.phase === 'Carry')!.fighters[0]!;
-    expect(rageGauge({ ...carrying, rage: { points: 0, idle: 0, held: true } }, tuning)).toMatchObject({ denied: false });
-    expect(rageGauge({ ...bare, rage: { points: 0, idle: 0, held: true } }, tuning)).toMatchObject({ denied: true });
+    expect(rageGauge({ ...carrying, rage: { points: 0, held: true } }, tuning)).toMatchObject({ denied: false });
+    expect(rageGauge({ ...bare, rage: { points: 0, held: true } }, tuning)).toMatchObject({ denied: true });
   });
 
   it('dropped, the victim falls with no crash', () => {

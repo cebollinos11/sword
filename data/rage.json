@@ -8,6 +8,5 @@
     "light": 0.5,
     "damageTaken": 0.2
   },
-  "drainAfterSeconds": 8,
-  "drainSeconds": 30
+  "floorKeeps": 0.5
 }

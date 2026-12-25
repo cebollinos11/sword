@@ -212,15 +212,15 @@ describe('Peer message validation', () => {
   it("carries a Player's Rage through a resync, and refuses it malformed or on a Fighter that is not metered", () => {
     const m = stepMatch(createMatch(tuning, { bestOf: 3, seed: 3, metered: [0] }), [{ ...IDLE_INTENT, special: true }, IDLE_INTENT], tuning);
     const state = () => JSON.parse(JSON.stringify(m)) as { config: { metered?: number[] }; duel: { fighters: { rage?: unknown }[] } };
-    expect(state().duel.fighters[0]!.rage).toEqual({ points: 0, idle: 1, held: true });
+    expect(state().duel.fighters[0]!.rage).toEqual({ points: 0, held: true });
     expect(parseNetMessage(resync(state()))).toEqual(resync(state()));
-    for (const rage of [{ points: -1, idle: 0 }, { points: 1 }, { points: 1, idle: 0, held: false }, null]) {
+    for (const rage of [{ points: -1 }, {}, { points: 1, idle: 0 }, { points: 1, held: false }, null]) {
       const bad = state();
       bad.duel.fighters[0]!.rage = rage;
       expect(parseNetMessage(resync(bad)), JSON.stringify(rage)).toBeNull();
     }
     const other = state();
-    other.duel.fighters[1]!.rage = { points: 1, idle: 0 };
+    other.duel.fighters[1]!.rage = { points: 1 };
     expect(parseNetMessage(resync(other))).toBeNull();
   });
 

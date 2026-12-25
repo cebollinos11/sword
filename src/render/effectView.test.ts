@@ -26,7 +26,7 @@ describe('how an effect looks', () => {
     const f = (name: keyof typeof OWN) => under(name, 0, [[], []], 2)[1]!.fighters[0]!;
     const effects = NAMES.map((n) => effectShown(f(n), 30, tuning)!.effect);
     expect(new Set(effects.map(effectSteel)).size).toBe(4);
-    expect(new Set(NAMES.map((n) => rageGauge({ ...f(n), rage: { points: 0, idle: 0 } }, tuning, 30)!.running!.colour)).size).toBe(4);
+    expect(new Set(NAMES.map((n) => rageGauge({ ...f(n), rage: { points: 0 } }, tuning, 30)!.running!.colour)).size).toBe(4);
     expect(new Set(NAMES.filter((n) => n !== 'Aegis').map((n) => effectTrail({ fighters: [f(n)], daggers: [] }, 0, tuning))).size).toBe(3);
     const { special: _s, ...plain } = f('Flurry');
     expect(effectShown(plain, 30, tuning)).toBeNull();
@@ -86,7 +86,7 @@ describe('how an effect sounds', () => {
 
 describe('the Rage bar', () => {
   it('shows the time an effect has left, and no denied press while it runs', () => {
-    const f = { ...under('Flurry')[1]!.fighters[0]!, rage: { points: 10, idle: 0, held: true as const } };
+    const f = { ...under('Flurry')[1]!.fighters[0]!, rage: { points: 10, held: true as const } };
     expect(rageGauge(f, tuning, 150)).toMatchObject({ denied: false, running: { name: 'Flurry', seconds: 2.5, left: 0.5 } });
     // Any Weapon, any effect.
     expect(rageGauge({ ...f, special: undefined }, withWeapon(tuning, { special: 'Flurry' }, 'Halberd'), 150)!.running).toBeUndefined();

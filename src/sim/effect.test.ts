@@ -45,7 +45,7 @@ const swinging = (direction: 'Overhead' | 'Left' | 'Right' | 'Thrust', ticks: nu
 
 /** A Match with Fighter 0 holding `weapon` whose Special is an effect with `flags`, its Rage at `rage`. */
 function match(t: TuningData, weapon: string, rage = 50, distance = 9): MatchState {
-  return alter(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), 0, { rage: { points: rage, idle: 0 } });
+  return alter(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), 0, { rage: { points: rage } });
 }
 const alter = (m: MatchState, i: number, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === i ? { ...f, ...more } : f)) } });
 const me = (m: MatchState): FighterState => m.duel.fighters[0]!;
@@ -338,10 +338,10 @@ describe('invulnerable', () => {
     const t = withEffect('Longsword', { invulnerable: true, lifeSteal: 0.5 });
     const m = run(t, alter(match(t, 'Longsword'), 0, { slow: { ticks: 40 } }), 1, G);
     expect(me(m).slow).toBeUndefined();
-    const both = scene({ flags: { invulnerable: true, lifeSteal: 0.5 }, weapons: ['Longsword', 'Longsword'], who: [0, 1], a: attack('Left'), ticks: 90, change: (f) => ({ ...f, hp: 50, rage: { points: 0, idle: 0 } }) });
+    const both = scene({ flags: { invulnerable: true, lifeSteal: 0.5 }, weapons: ['Longsword', 'Longsword'], who: [0, 1], a: attack('Left'), ticks: 90, change: (f) => ({ ...f, hp: 50, rage: { points: 0 } }) });
     expect(of(both, 'Hit').length).toBeGreaterThan(0);
     expect(of(both, 'LifeSteal')).toEqual([]);
-    const rages = scene({ flags, weapons: ['Longsword', 'Longsword'], who: [1], a: attack('Left'), ticks: 90, change: (f) => ({ ...f, rage: { points: 0, idle: 0 } }) });
+    const rages = scene({ flags, weapons: ['Longsword', 'Longsword'], who: [1], a: attack('Left'), ticks: 90, change: (f) => ({ ...f, rage: { points: 0 } }) });
     expect(rages.final.fighters.map((f) => f.rage!.points)).toEqual([0, 0]);
   });
 });

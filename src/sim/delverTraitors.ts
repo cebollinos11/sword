@@ -85,11 +85,11 @@ const PICK_SLOT = 16;
 /** Seconds a traitor that found no Soldier to take waits before it looks again (its `next` stays put: it looks each whole such step past it). */
 const RETRY_SECONDS = 1;
 
-/** A traitor's Rage as it takes over a Soldier on Floor `floor`: what it had, raised to its tier's `startRage` (at most a full meter), its drain put off anew. */
+/** A traitor's Rage as it takes over a Soldier on Floor `floor`: what it had, raised to its tier's `startRage` (at most a full meter). */
 export function takeoverRage(tuning: TuningData, floor: number, had: RageState): RageState {
   const { startRage } = tuning.delver.traitor;
   const start = startRage[Math.min(tierOf(tuning.delver, floor), startRage.length) - 1]!;
-  return { ...had, points: Math.max(had.points, Math.min(tuning.rage.max, start)), idle: 0 };
+  return { ...had, points: Math.max(had.points, Math.min(tuning.rage.max, start)) };
 }
 
 /** The wait (Ticks) before a takeover, `n` the deaths before the wait began (not the fall that began it): `respawnSeconds + respawnStep × n`, at most `respawnMax`. */
