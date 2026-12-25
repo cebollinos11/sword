@@ -1577,6 +1577,11 @@ export function aiMemory(x: unknown, path: string): void {
     const plan = v.object(s, p);
     v.int(plan.rest, v.at(p, 'rest'));
     v.optional(plan.press, v.at(p, 'press'), (t, q) => v.int(t, q));
+    v.optional(plan.leap, v.at(p, 'leap'), (l, q) => {
+      const leap = v.object(l, q);
+      vec2(leap.heading, v.at(q, 'heading'));
+      v.int(leap.holdUntil, v.at(q, 'holdUntil'));
+    });
   });
   v.optional(o.kickRead, at('kickRead'), (k, p) => {
     const read = v.object(k, p);

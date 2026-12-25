@@ -109,7 +109,9 @@ normal source: none. **Kicks still push it**, so an enemy's answer is to kick it
 **Earthshaker.** The Weapon comes down at the end of a Wind-up of about 0.7 s. Every enemy within the radius with its feet on the ground, near the same height
 and with no Wall between is knocked down, away from the wielder. In the air on that Tick, it is safe. A Block does not help. Teammates are untouched.
 It can be begun in a Jump: the Weapon stays raised in the air and comes down as the wielder lands. Landing before the Wind-up is over, the wielder finishes it on the ground, so
-the warning is never shorter. An AI does not begin one in the air, but reads where and when a jumper's comes down.
+the warning is never shorter. An AI begins one standing or in a Jump: it
+leaps at an enemy the slam would not reach from where it stands (or at more of them), and now and then at one it would, and comes down with it (`leapSlam`,
+`src/controllers/ai/special.ts`). It reads where and when a jumper's comes down.
 
 **Fan of Knives.** Five projectiles at even angles across the spread, thrown like Throwing Daggers but not taken from the Fighter's own. They are a kind of
 their own ("Fan Knife"), never offered as a Throwable: no Homing, or all five would turn onto one enemy, and their own damage and Slow (a dagger's nearly

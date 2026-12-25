@@ -86,9 +86,46 @@ describe('an AI uses its Special when the moment is right', () => {
     expect(usesIt('Hellfire', [{ x: 0, z: 1.6 }], blocks)).toBe(true);
   });
 
-  it('an Earthshaker at one in a Block, never at one out of its reach', () => {
+  it('an Earthshaker at one in a Block, never at one out of its reach, a leap and all', () => {
     expect(usesIt('Earthshaker', [{ x: 0, z: 2 }], blocks)).toBe(true);
-    expect(usesIt('Earthshaker', [{ x: 0, z: 9 }], blocks, { ticks: 40 })).toBe(false);
+    expect(usesIt('Earthshaker', [{ x: 0, z: 11.5 }], blocks, { ticks: 40 })).toBe(false);
+  });
+
+  /** What an AI with an Earthshaker does about one in a Block at `z`: its first cast, whether begun in the air, and whom it fells. */
+  const slam = (z: number, seed: number) => {
+    const t = armed('Earthshaker');
+    const run = runControllers(t, scene(t, [{ x: 0, z }], { seed }), [createAiController(t, calm()), blocks], 180);
+    const cast = run.events.find((e) => e.type === 'CastPhase' && e.phase === 'Wind-up');
+    const from = cast && run.states.find((s) => s.tick === cast.tick);
+    const jump = run.events.find((e) => e.type === 'Jump' && e.fighter === 0);
+    return { cast, jump, inAir: from?.fighters[0]!.air !== undefined && from.fighters[0]!.action.kind === 'Cast', hit: run.events.some((e) => e.type === 'ShockHit') };
+  };
+
+  it('an Earthshaker begun in a Jump, at one it would not reach from where it stands, that comes down on it', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { cast, jump, inAir, hit } = slam(5, seed);
+      expect(jump, `seed ${seed}`).toBeDefined();
+      expect(inAir, `seed ${seed}`).toBe(true);
+      expect(cast!.tick - jump!.tick, `seed ${seed}`).toBeLessThanOrEqual(2);
+      expect(hit, `seed ${seed}`).toBe(true);
+    }
+  });
+
+  it('an Earthshaker at one within its reach now standing, now out of a Jump', () => {
+    const ways = Array.from({ length: 16 }, (_, k) => slam(2, k + 1));
+    expect(ways.every(({ hit }) => hit)).toBe(true);
+    expect(ways.some(({ inAir }) => inAir)).toBe(true);
+    expect(ways.some(({ inAir }) => !inAir)).toBe(true);
+  });
+
+  it('no Earthshaker out of a Jump that would come down in Lava', () => {
+    const t = armed('Earthshaker');
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = scene(t, [{ x: 2.5, z: 0 }], { seed, arena: 'shore' });
+      const run = runControllers(t, { ...s, fighters: s.fighters.map((f, i) => (i === 0 ? { ...f, position: { x: 0.8, z: 0 } } : f)) }, [createAiController(t, calm()), blocks], 180);
+      expect(run.events.some((e) => e.type === 'ShockHit'), `seed ${seed}`).toBe(true);
+      expect(run.final.fighters[0]!.hp, `seed ${seed}`).toBe(100);
+    }
   });
 
   it('a Fan of Knives at a group, or at one who flees; not at a lone one standing off', () => {

@@ -333,6 +333,8 @@ export interface SpecialRead {
 export interface SpecialPlan {
   readonly rest: number;
   readonly press?: number;
+  /** The Jump it is in to come down with a shock (`leapSlam`), absent on the ground: it flies along `heading`, Jump held until Tick `holdUntil`. */
+  readonly leap?: { readonly heading: Vec2; readonly holdUntil: number };
 }
 
 /** The enemy it fights (`fighter`), kept whatever the others do until Tick `until` (-1: only while none is much nearer). */
