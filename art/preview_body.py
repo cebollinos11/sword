@@ -30,6 +30,7 @@ def option(name, default=None):
     return args[args.index(name) + 1] if name in args else default
 
 
+MAX_HEIGHT = 1.84  # the old Templar's, in the rest pose: every character's ceiling, headgear included
 MODELS = os.path.join(REPO, 'public', 'models')
 SCRATCH = os.path.join(tempfile.gettempdir(), 'body_preview')
 
@@ -101,9 +102,12 @@ def check(glb, path):
         faults.append(f'{len(glb.names)} bones in its skin, not 15')
     if not 3500 <= glb.triangles <= 6500:
         faults.append('outside the budget of 4,000 to 6,500 triangles')
+    top = max(p['P'][:, 1].max() for p in glb.parts)
+    if top > MAX_HEIGHT + 0.004:
+        faults.append(f'too tall: nothing may rise above {MAX_HEIGHT} m, hats and all')
     if os.path.getsize(path) > 1.7e6:
         faults.append('over 1.7 MB')
-    print(f'{glb.triangles} triangles, {os.path.getsize(path) / 1e6:.2f} MB;', '; '.join(faults) or 'contract ok')
+    print(f'{glb.triangles} triangles, {top:.3f} m tall, {os.path.getsize(path) / 1e6:.2f} MB;', '; '.join(faults) or 'contract ok')
 
 
 def sheet(name):

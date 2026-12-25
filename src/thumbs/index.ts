@@ -29,8 +29,8 @@ const SUPERSAMPLE = 2;
 const ARENA_BODIES: readonly [BodyModelName, BodyModelName] = ['female', 'brawler'];
 /** Where the camera stands for a Body's picture: `back` metres off, looking `at` metres up. */
 const BODY_SHOT = { back: 4.6, at: 0.92 };
-/** Bodies too tall for it: the Wizard's hat. */
-const BODY_SHOTS: Partial<Record<BodyModelName, typeof BODY_SHOT>> = { wizard: { back: 5.1, at: 1.02 } };
+/** Bodies too wide or tall for it. */
+const BODY_SHOTS: Partial<Record<BodyModelName, typeof BODY_SHOT>> = {};
 /** A neutral colour for the Bodies' Team-coloured parts in their own pictures. */
 const NEUTRAL = 0x8a8f99;
 

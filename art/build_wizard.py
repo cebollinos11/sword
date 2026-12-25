@@ -1,6 +1,6 @@
 """
 Generates the Wizard Body: an old wanderer in a grey robe, with a long beard, a
-tall crooked hat and a Team-coloured cloak.
+wide hat whose tall crown has folded over, and a Team-coloured cloak.
 
     python art/build_wizard.py [--save] [--no-ao]
 
@@ -500,6 +500,9 @@ HAT = profile([  # v: radius, height
     (0.52, 0.125, 0.085), (0.62, 0.100, 0.175), (0.72, 0.075, 0.270), (0.82, 0.052, 0.375), (0.92, 0.029, 0.490), (1.0, 0.002, 0.595)])
 HAT_VS = [0.0, 0.1, 0.2, 0.25, 0.31, 0.38, 0.45, 0.53, 0.61, 0.69, 0.76, 0.83, 0.90, 0.955, 1.0]
 HAT_BASE = 1.752
+SLUMP = profile([  # up the cone: where its middle has sunk to (x, y, z), how far it is tipped to his right (radians), how flat it lies
+    (0.03, 0.0, 0.0, 0.024, 0.0, 1.0), (0.085, -0.012, 0.004, 0.038, 0.36, 0.80), (0.175, -0.092, 0.022, 0.042, 1.20, 0.42), (0.27, -0.190, 0.040, 0.040, 1.50, 0.46),
+    (0.375, -0.300, 0.062, 0.022, 1.95, 0.62), (0.49, -0.395, 0.092, -0.048, 2.25, 0.85), (0.595, -0.475, 0.120, -0.085, 1.60, 1.0)])
 
 
 def hat(u, v, fine):
@@ -516,11 +519,11 @@ def hat(u, v, fine):
         c = xyz(np.sin(t) * 3, np.cos(t) * 3, h * 26)
         r = r + (v > 0.44) * (0.0045 * noise(c, 1.7) + 0.0018 * noise(c, 5)) * sm(0.0, 0.05, r)
         h = h + (v < 0.46) * brim * (0.004 * noise2(np.sin(t) * 5, np.cos(t) * 5 + r * 20, 61))
-    # The crown leans back, kinks, and its tip folds over to his right, clear of the aim of the camera behind.
-    lean_y = 0.050 * sm(0.05, 0.35, h) + 0.105 * sm(0.28, 0.60, h)
-    lean_x = -0.045 * sm(0.05, 0.32, h) - 0.185 * sm(0.22, 0.60, h)
-    drop = 0.170 * sm(0.32, 0.60, h) ** 1.4
-    x, y, z = r * np.sin(t) + lean_x * (v > 0.44), -1.08 * r * np.cos(t) + lean_y * (v > 0.44), h - drop * (v > 0.44)
+    # The crown has given way: it folds over to his right, lies across the brim and hangs its crooked tip past the edge, so the hat is no taller than anyone's head.
+    cone = v > 0.44
+    x, y, z = r * np.sin(t), -1.08 * r * np.cos(t), h
+    bx, by, bz, tilt, flat = SLUMP(np.clip(h, 0.03, 0.595))
+    x, y, z = np.where(cone, x * flat * np.cos(tilt) + bx, x), np.where(cone, y + by, y), np.where(cone, x * flat * np.sin(tilt) + bz, z)
     a = math.radians(7)  # pushed back off the brow
     return xyz(x, 0.006 + y * math.cos(a) + z * math.sin(a), HAT_BASE + 0.004 - y * math.sin(a) + z * math.cos(a))
 

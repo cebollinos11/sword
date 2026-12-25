@@ -25,7 +25,7 @@ A **Body** is render-only: a skinned mesh whose 15 bones are put on the solved S
 - **Hits are judged on the Skeleton**: the head stays round (0, 0, 1.73) and the limbs and trunk round their bones. A head may be bigger; hats, horns, ears, tails and capes may stick out; nothing that looks like a head, arm or leg may be anywhere else.
 - **Team colour**: pieces with `team=True` are multiplied by it in the game. Paint them only in greys around `TEAM`, `TEAM_DARK`, `TEAM_LIGHT`, on average light. It must be a **large** area that reads from the front **and** from behind, and look right in any colour, red and blue above all (the Wizard's hat stayed grey because red hat + white beard = Santa).
 - **Hands** close round a grip along Y through `GRIP` (x 0.81, z 1.52): use `M.hands(paint, size=...)`, which swells them round that grip.
-- **Clear of the crosshair**: the player's camera is behind and above, and its crosshair sits just over the crown of a z 2.3 hat. Bend anything taller than about z 2.0 to the character's **right (-X)** and keep it out of the middle; check "the player's view".
+- **At most 1.84 m tall in the T-pose, everything included** (hats, horns, ears, hair, collars, flames; the user's rule: the old Templar's height), and close to it (1.79 to 1.84), so everyone stands equally tall before the game's own Sizes and the player's crosshair stays clear. The crown of a bare head is about 1.80, so make headgear big by going **wide, back and down**, never up. The preview reports it.
 
 ## The toolkit (`from painted_body import *`; read its docstrings)
 
