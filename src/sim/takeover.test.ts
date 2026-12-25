@@ -292,7 +292,7 @@ describe('Taking over an ally', () => {
 });
 
 function tuningMods() {
-  return { damage: 0.5, heavyDamage: 1, damageTaken: 1, blockImpactTaken: 1, daggerDamage: 1, kickDamage: 1, maxHp: 0, daggers: 0, healOnKill: 0, healOnClear: 0 };
+  return { damage: 0.5, heavyDamage: 1, damageTaken: 1, blockImpactTaken: 1, daggerDamage: 1, kickDamage: 1, maxHp: 0, daggers: 0, healOnKill: 0 };
 }
 
 /**

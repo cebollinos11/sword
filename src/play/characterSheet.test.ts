@@ -101,6 +101,7 @@ describe('the character sheet', () => {
     expect(stat(f, 'kickPush')).toMatchObject({ value: '+100%', lines: ['Steel Boots: +100% kick push', 'Higher is better'] });
     expect(stat(f, 'knockdownTaken')).toMatchObject({ label: 'Knockdown resist', value: '50%' });
     expect(stat(f, 'poise')).toMatchObject({ value: '2 hits' });
+    expect(stat(fighter({ relics: [gradeOneItem('Wreath of Wrath')] }), 'rageGain')).toMatchObject({ label: 'Rage gained', value: '+40%', lines: ['Wreath of Wrath: +40% Rage gained', 'Higher is better'] });
   });
 
   it('always shows the kick damage, a knockdown\'s, with a shove\'s in its tooltip', () => {

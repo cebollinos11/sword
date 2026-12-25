@@ -33,6 +33,9 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
 About 10 to 12 an enemy, so a Whirlwind every 4 or 5; losing 100 HP alone gives 20. Nothing counts between teammates, a fall gives nothing, and the
 Whirlwind's and a cast's own Hits and kills give nothing.
 
+A Relic, the **Wreath of Wrath**, multiplies every gain (`rageGain`: ×1.4 at Grade 1, ×1.6 at 2, ×1.8 at 3; two multiply). It changes neither the drain nor
+a Special's cost, and does nothing for a Fighter without a meter (every AI's).
+
 ## Simulation
 
 - `MatchConfig.metered` lists the Players' Fighters (`lineupMatch`). They, and only they, carry `FighterState.rage` (`{ points, idle, held? }`); a Special

@@ -23,10 +23,10 @@ const WORDS: Readonly<Record<RelicEffect, (n: number) => string>> = {
   kickPush: (n) => `${signed(n)} kick push`,
   walkSpeed: (n) => `${signed(n)} walk speed`,
   windUp: (n) => `${signed(n)} wind-up time`,
+  rageGain: (n) => `${signed(n)} Rage gained`,
   maxHp: (n) => `+${Math.round(n * 100)}% max HP`,
   daggers: (n) => `+${n} Throwable${n === 1 ? '' : 's'}`,
   healOnKill: (n) => `heal ${n} HP on a kill`,
-  healOnClear: (n) => `heal ${Math.round(n * 100)}% max HP on clearing a Hall`,
   poise: (n) => `soak ${n} hit${n === 1 ? '' : 's'} without staggering`,
 };
 

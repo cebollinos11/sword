@@ -105,7 +105,7 @@ const EXTRA: readonly { readonly key: RelicEffect; readonly label: string; reado
   { key: 'walkSpeed', label: 'Walk speed', value: percent },
   { key: 'windUp', label: 'Wind-up time', value: percent },
   { key: 'healOnKill', label: 'Heal on kill', value: (v) => `${num(v)} HP` },
-  { key: 'healOnClear', label: 'Heal on clear', value: (v) => `${Math.round(v * 100)}%` },
+  { key: 'rageGain', label: 'Rage gained', value: percent },
 ];
 
 /** The closing line of a multiplier's tooltip: how its sources combine, when more than one does. */
