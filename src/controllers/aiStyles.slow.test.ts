@@ -83,8 +83,9 @@ describe('the data-only Styles, against a Balanced AI of the same tier', () => {
     // show as fewer landed in Duels: over 256 seeds both landed 0.86, before the walk carry for every Weapon (289 of 336, 374 of 435) and
     // after it (297 of 346, 375 of 437); over 64 seeds the Skilled rate came out 0.07 above the Expert's. So over 256 seeds (a rate
     // moves by about 0.025 with the draw), the Skilled rate is held to the Expert's, plus noise.
-    // No Primed Blade, which is not what this measures: with it an Expert lands 308 of 431 (0.71), without it 294 of 384 (0.77), as it did before AIs
-    // switched it on more than now and then (docs/plans/specials.md, Stage 5).
+    // No Primed Blade, which is not what this measures: with it an Expert lands 308 of 431 (0.71), without it 294 of 384 (0.77). No flaw of the AI's: until its
+    // first Block the two fight the same (28 of 53 either way). But an enemy's swing straight off an exchange is the easy one to Chamber (106 of 114), a fresh
+    // one, often a Feint, the hard one; and the Block that would begin an exchange ends it with a Primed Blade on, in a Bind. That leaves 55 easy ones where there were 114.
     const many = Array.from({ length: 256 }, (_, i) => i + 1);
     const skilled = duel('Skilled', 'Chambermaster', many, { primeRate: 0 });
     const expert = duel('Expert', 'Chambermaster', many, { primeRate: 0 });
