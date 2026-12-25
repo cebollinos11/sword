@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { effectMultiplier, RELIC_EFFECTS, RELIC_GOOD_LOW, RELIC_MULTIPLIERS, SCALED_LIMITS, type RelicEffect } from '../tuning';
 import { foldMods, NO_MODS, scaleEffects } from './mods';
+import { pow } from '../math';
 
 const fold = (...effects: Partial<Record<RelicEffect, number>>[]) => foldMods(effects.map((e) => ({ effects: e })));
 const isMultiplier = (key: RelicEffect) => (RELIC_MULTIPLIERS as readonly string[]).includes(key);
@@ -99,7 +100,7 @@ describe('scaleEffects', () => {
       }
       before = now;
     }
-    expect(before).toMatchObject({ damageTaken: 0.85 ** 25.5, windUp: 0.5, daggers: 10, poise: 10, walkSpeed: 2, healOnKill: 255 });
+    expect(before).toMatchObject({ damageTaken: pow(0.85, 25.5), windUp: 0.5, daggers: 10, poise: 10, walkSpeed: 2, healOnKill: 255 });
     expect(before.kickPush).toBeCloseTo(3 + Math.log1p(26.5 - 3), 12);
     expect(before.damage).toBeCloseTo(1 + 0.1 * 25.5, 12);
     // Grades 1 to 3 of the data are inside every limit: the limits change nothing there.

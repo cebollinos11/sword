@@ -11,6 +11,7 @@
  * Anyone else may break it: the Wrench hurt or Staggered before the circle is done, the caught Fighter goes free with its Weapon. The caught
  * one struck, its Weapon is torn away at once.
  */
+import { pow } from '../math';
 import { weaponByName, type ArenaGeometry, type SkeletonTuning, type TuningData } from '../tuning';
 import { IDLE_ACTION, IDLE_MOTION, isDual } from './actions';
 import { BIND_MOTIONS, bindTicks } from './actions/bind';
@@ -78,7 +79,7 @@ function circleAt(direction: Direction, tick: number, tuning: TuningData): { rea
   // A Left throws the Weapon to the Wrench's right, a Right to its left (`flightAlong`).
   const side = direction === 'Right' ? -1 : 1;
   const end = direction === 'Left' || direction === 'Right' ? Math.PI / 4 : Math.PI / 2;
-  const angle = end - 2 * Math.PI * (1 - u ** 1.6);
+  const angle = end - 2 * Math.PI * (1 - pow(u, 1.6));
   const over = Math.min(1, Math.max(0, tick - lock - wrench) / follow);
   const r = Math.min(1, u / OPENS) * (1 + (FOLLOW_REACH - 1) * (1 - (1 - over) ** 2));
   return { right: side * Math.cos(angle) * r, up: Math.sin(angle) * r };

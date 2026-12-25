@@ -24,3 +24,15 @@ export const atan2Angle = (a: number): number => Math.atan2(Math.sin(a), Math.co
 
 /** The angle between two yaws, radians in [0, π]. */
 export const angleBetween = (a: number, b: number): number => Math.abs(((((a - b) % TURN) + 3 * Math.PI) % TURN) - Math.PI);
+
+/**
+ * `base ** exponent`, for a `base` of 0 or more. V8 rounds `**` and `Math.pow` differently in the last bit from one version to the next (Node 22
+ * and 24 disagree), enough to split two peers of a Match and to break a recorded hash. So whatever feeds the Simulation uses this for any
+ * power but `** 2`: a whole exponent multiplies, any other goes by `exp` and `log`, on which those versions agree.
+ */
+export function pow(base: number, exponent: number): number {
+  if (!Number.isInteger(exponent) || exponent < 0) return Math.exp(exponent * Math.log(base));
+  let out = 1;
+  for (let i = 0; i < exponent; i++) out *= base;
+  return out;
+}
