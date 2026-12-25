@@ -214,7 +214,7 @@ function charge(ticks: number, seed = 2): { states: MatchState[]; memories: unkn
   return { states, memories };
 }
 
-const HURTS = new Set<SimEvent['type']>(['Hit', 'KickLanded', 'ChainKnockdown', 'DaggerHit', 'Land', 'ShockHit', 'Slam']);
+const HURTS = new Set<SimEvent['type']>(['Hit', 'KickLanded', 'PunchLanded', 'ChainKnockdown', 'DaggerHit', 'Land', 'ShockHit', 'Slam']);
 
 describe('a Player fighting in a Battle', () => {
   const ticks = 1500;

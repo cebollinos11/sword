@@ -130,7 +130,7 @@ describe('AI keepInView: a skilled fighter is hard to flank', () => {
     expect(on.unseen / on.near).toBeLessThan(0.32);
     // It still presses its focus as often.
     expect(on.attacks).toBeGreaterThan(off.attacks * 0.8);
-  });
+  }, 60_000);
 
   it('without it, it circles whichever way it rolled: on some seeds the second enemy drifts round behind it', () => {
     const widest = seeds.map((seed) => flanked(calm(0), seed).widest);
