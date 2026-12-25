@@ -7,6 +7,7 @@ import type { SimEvent } from './events';
 import { IDLE_INTENT, type Intent } from './intent';
 import { createMatch, stepMatch, takeOverFighter, type MatchState } from './match';
 import { hashValue, restore, snapshot } from './index';
+import { NO_MODS, storedMods } from './mods';
 import { stepRage } from './rage';
 import type { FighterState, RageState } from './state';
 import { swordWhirls } from './whirlwindWeapons.testdata';
@@ -78,6 +79,16 @@ describe('Rage', () => {
     expect(after([{ type: 'Chamber', chamberer: 0, attacker: 1, direction: 'Left', point: at }]).points).toBeCloseTo(10 + g.chamber);
     expect(after([hit(0, 1, 20), { type: 'Death', fighter: 1, cause: 'Hit' }]).points).toBeCloseTo(10 + g.hit + g.kill);
     expect(after([hit(1, 0, 20)], { rage: { points: 99, idle: 0 } }).points).toBe(rage.max);
+  });
+
+  it("earns `rageGain` times as much from every deed, still up to the max, and nothing from nothing (the Wreath of Wrath)", () => {
+    const g = rage.gains;
+    const mods = storedMods({ ...NO_MODS, rageGain: 1.4 });
+    expect(after([hit(0, 1, 20)], { mods }).points).toBeCloseTo(10 + 1.4 * g.hit);
+    expect(after([hit(1, 0, 20)], { mods }).points).toBeCloseTo(10 + 1.4 * 20 * g.damageTaken);
+    expect(after([hit(0, 1, 20), { type: 'Death', fighter: 1, cause: 'Hit' }], { mods }).points).toBeCloseTo(10 + 1.4 * (g.hit + g.kill));
+    expect(after([hit(1, 0, 20)], { mods, rage: { points: 99, idle: 0 } }).points).toBe(rage.max);
+    expect(after([hit(0, 1, 20, { whirlwind: true })], { mods }).points).toBe(10);
   });
 
   it("gives nothing for the Whirlwind's own Hits and kills, nor for a teammate's blade", () => {

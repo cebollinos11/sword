@@ -26,10 +26,10 @@ describe('foldMods', () => {
   });
 
   it('counts a Relic equipped twice twice', () => {
-    const r = { effects: { damage: 1.1, healOnClear: 0.1 } };
+    const r = { effects: { damage: 1.1, maxHp: 0.1 } };
     const twice = foldMods([r, r]);
     expect(twice.damage).toBeCloseTo(1.21);
-    expect(twice.healOnClear).toBeCloseTo(0.2);
+    expect(twice.maxHp).toBeCloseTo(0.2);
   });
 
   it('leaves NO_MODS and its inputs untouched', () => {
@@ -56,7 +56,7 @@ describe('scaleEffects', () => {
     ['maxHp', 0.2, 0.3, 0.4],
     ['daggers', 1, 2, 2],
     ['healOnKill', 10, 15, 20],
-    ['healOnClear', 0.15, 0.225, 0.3],
+    ['rageGain', 1.4, 1.6, 1.8],
     ['poise', 1, 2, 2],
   ];
 
@@ -83,7 +83,7 @@ describe('scaleEffects', () => {
   });
 
   it('at high Grades (to Grade 50, m = 25.5): never takes a good-below-1 effect to 0 or below, every effect monotonic, and each within its limit', () => {
-    const data = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.85, blockImpactTaken: 0.75, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.92, maxHp: 0.2, daggers: 1, healOnKill: 10, healOnClear: 0.15, poise: 2 };
+    const data = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.85, blockImpactTaken: 0.75, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.92, maxHp: 0.2, daggers: 1, healOnKill: 10, rageGain: 1.4, poise: 2 };
     const m = (g: number) => effectMultiplier({ effectStep: 0.5 }, g);
     let before = scaleEffects(data, 1);
     for (let g = 2; g <= 50; g++) {
@@ -99,11 +99,11 @@ describe('scaleEffects', () => {
       }
       before = now;
     }
-    expect(before).toMatchObject({ damageTaken: 0.85 ** 25.5, windUp: 0.5, healOnClear: 1, daggers: 10, poise: 10, walkSpeed: 2, healOnKill: 255 });
+    expect(before).toMatchObject({ damageTaken: 0.85 ** 25.5, windUp: 0.5, daggers: 10, poise: 10, walkSpeed: 2, healOnKill: 255 });
     expect(before.kickPush).toBeCloseTo(3 + Math.log1p(26.5 - 3), 12);
     expect(before.damage).toBeCloseTo(1 + 0.1 * 25.5, 12);
     // Grades 1 to 3 of the data are inside every limit: the limits change nothing there.
-    expect(scaleEffects(data, m(3))).toMatchObject({ windUp: 0.92 ** 2, healOnClear: 0.3, daggers: 2, poise: 4, kickPush: 3 });
+    expect(scaleEffects(data, m(3))).toMatchObject({ windUp: 0.92 ** 2, daggers: 2, poise: 4, kickPush: 3 });
     // A value already past its limit in the data is never moved toward it.
     expect(scaleEffects({ windUp: 0.4, daggers: 12 }, 3)).toEqual({ windUp: 0.4, daggers: 12 });
   });
@@ -134,7 +134,7 @@ describe('scaleEffects', () => {
   });
 
   it('is the identity at x1, bit for bit, and a new object', () => {
-    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, healOnClear: 0.15, poise: 2 };
+    const effects = { damage: 1.1, heavyDamage: 1.3, damageTaken: 0.9, blockImpactTaken: 0.7, knockdownTaken: 0.5, daggerDamage: 1.4, kickDamage: 1.5, kickPush: 2, walkSpeed: 1.2, windUp: 0.8, maxHp: 0.2, daggers: 1, healOnKill: 10, rageGain: 1.4, poise: 2 };
     const same = scaleEffects(effects, 1);
     expect(same).toEqual(effects);
     expect(same).not.toBe(effects);

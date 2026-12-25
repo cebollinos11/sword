@@ -12,6 +12,7 @@ describe('loot presentation text', () => {
     expect(relicWords({ maxHp: 0.2 })).toBe('+20% max HP');
     expect(relicWords({ daggers: 1 })).toBe('+1 Throwable');
     expect(relicWords({ healOnKill: 10 })).toBe('heal 10 HP on a kill');
+    expect(relicWords({ rageGain: 1.4 })).toBe('+40% Rage gained');
     for (const r of tuning.relics) expect(relicWords(r.effects) + sightWords(r.sees), r.name).not.toBe('');
     expect(sightWords(['viewCones'])).toBe("see enemies' view cones");
     expect(sightWords()).toBe('');

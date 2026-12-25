@@ -4,7 +4,7 @@
  * so a hold let go early or interrupted costs nothing; the Primed Blade's (`primed.ts`) is spent by the Block that Disarms, a wave's (`wave.ts`) by the swing that sends it, an effect's (`effect.ts`) as it starts.
  * A cast (`actions/cast.ts`) and a hold (`hold.ts`) take a part as they start and the rest as they come off (`startCostOf`), kept if they do not. One without `rage` (every AI's) uses its Special freely.
  *
- * It fills from the Tick's own events (`rage.gains`), enemies' only. A Whirlwind's own Hits and kills give nothing, nor do a cast's or a wave's. With no gain for
+ * It fills from the Tick's own events (`rage.gains`), enemies' only, times its `rageGain` Mod (the Wreath of Wrath). A Whirlwind's own Hits and kills give nothing, nor do a cast's or a wave's. With no gain for
  * `drainAfterSeconds` it drains, a full meter in `drainSeconds`, but not while it holds the Special's cost: a Special earned is kept. With no
  * Special, or an effect running (which so never pays for its own next use), it stands still. It carries over Duels, Floors and new bodies, and a fresh Match starts it empty.
  */
@@ -13,6 +13,7 @@ import { secondsToTicks, TICK_RATE } from './constants';
 import { inDuel } from './duel';
 import { lastBlow, type Emit, type SimEvent } from './events';
 import type { Intent } from './intent';
+import { rageGainOf } from './mods';
 import { effectOn, specialOf } from './special';
 import type { FighterState, RageState } from './state';
 
@@ -154,7 +155,7 @@ export function stepRage(before: readonly FighterState[], after: readonly Fighte
       const owed = owedRage(f, tuning);
       // How many times over it could pay before this Tick's gains: one broken off gives back what it owed, and may so earn a charge too.
       const could = Math.floor(Math.max(0, points - (spent > 0 ? owed : owedRage(before[i]!, tuning))) / cost);
-      const gain = earned(i, before, after, seen, tuning);
+      const gain = earned(i, before, after, seen, tuning) * rageGainOf(f);
       points = Math.min(max, points + gain);
       // Counted no further than it matters, so a meter at rest stops changing.
       idle = gain > 0 || owed > 0 ? 0 : Math.min(idle + 1, secondsToTicks(drainAfterSeconds));

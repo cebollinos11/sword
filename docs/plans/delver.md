@@ -3588,7 +3588,7 @@ Done 2026-11-16. The Hall-graph Run is gone: a Gauntlet is a Run on generated Fl
 - `npm run test:slow`: 52 passed, 1 failed: `warbandSoak` "a chase round a corner" (the anchor never stands in pass4's corner piece 1). It fails the same way on the Stage's base commit (30d9f0f), so it predates this Stage. Stage 8's `delverFour` and `delverCoop` soaks and 8a's `delverTraitor` passed.
 - `/code-review` was not run: the session hit its usage limit. Run it on `30d9f0f..HEAD` in the next session.
 
-**Found, not fixed**: the Relic effect `healOnClear` healed on a Hall's clear; a Run has no clear, so it does nothing now (it did nothing in a Delver Run before either). The Kits' `door` Piece and the pickup marks' cylinder pedestal (a Hall's) are dead weight, left for their next change.
+**Found, not fixed**: the Relic effect `healOnClear` healed on a Hall's clear; a Run has no clear, so it does nothing now (it did nothing in a Delver Run before either). Since fixed: the effect is gone, and its Relic, the Victory Wreath, is now the Wreath of Wrath (`rageGain`, docs/plans/rage.md). The Kits' `door` Piece and the pickup marks' cylinder pedestal (a Hall's) are dead weight, left for their next change.
 
 **To try in a playtest**: `npm run dev`, a Skirmish in Gauntlet: no Halls/Floors row and no Run difficulty knobs; the Floors card describes the generated Floors. Play to the first Stairs and check the fade, the HUD line and the Floor Map (`M`). Online, a guest may take a Team 1 Seat as a traitor without any setting. Old bookmarks with `?delver=1` or `?floor=` do nothing now; `?dev=1&autopilot=1&immortal=1` still pilots a Run.
 
