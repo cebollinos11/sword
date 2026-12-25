@@ -3,7 +3,9 @@
  * `windUpEnd` and `releaseEnd` markers, as a Kick is. Its moment is the first Tick of Recovery, as the playhead reaches `releaseEnd`: the ground is shaken
  * (`shock`, `src/sim/shock.ts`), its projectiles leave the off hand (`shots`, `launchShots`), or both. What a cast does is all in its data, so any Weapon can have any.
  *
- * It starts from where a Whirlwind does: Idle, or the Fall of a Jump (one with a shock only on the ground, for there is nothing to slam in the air). One
+ * It starts from where a Whirlwind does: Idle, or the Fall of a Jump. One with a shock slams as
+ * its Fighter lands (`slamTick`): in the air the Weapon stays raised until the ground is near, and it comes down on it; landing sooner than it is raised, the Wind-up just
+ * goes on, so it always gives its whole warning. One
  * press is one cast (`specialHeld`), and a button already held starts it as soon as it can. It is committed: attack, block, kick, throw, sheathe, jump and
  * Feint do nothing until it is over, and letting go of the button does not cancel it. The Fighter walks on slowly (`walk`), and turns.
  *
@@ -11,7 +13,9 @@
  * nobody does not break it: a Shove, a Punch, a Hit that Poise soaks or an invulnerable effect takes.
  */
 import { weaponMotion, type CastSpecial, type TuningData } from '../../tuning';
+import { ticksToLand } from '../air';
 import { secondsToTicks } from '../constants';
+import { groundBelow } from '../ground';
 import { hasRageFor } from '../rage';
 import { specialOf } from '../special';
 import type { Action, AttackPhase, CastAction, FighterState } from '../state';
@@ -51,7 +55,7 @@ export const castsNow = (was: Action, now: Action): now is CastAction => now.kin
 export const startCast: ActionStarter = (f, intent, ctx) => {
   if (intent.special !== true || f.specialHeld || (f.sheathed && ctx.tuning.specials.unarmed === undefined)) return null;
   const special = specialOf(f, ctx.tuning);
-  if (special?.kind !== 'cast' || !hasRageFor(f, ctx.tuning) || (special.shock && f.air)) return null;
+  if (special?.kind !== 'cast' || !hasRageFor(f, ctx.tuning)) return null;
   const { name, motion } = special;
   ctx.emit({ type: 'CastPhase', fighter: ctx.fighter, name, phase: 'Wind-up' });
   return { action: { kind: 'Cast', phase: 'Wind-up', name, ...(special.shots && intent.sight && { sight: intent.sight }) }, motion: { name: motion, tick: 0 } };
@@ -62,12 +66,31 @@ function enter(a: CastAction, phase: AttackPhase, tick: number, f: FighterState,
   return { action: { ...a, phase }, motion: { name: f.motion.name, tick } };
 }
 
+/**
+ * The playhead of a slam that would be at `tick` now, in a Fighter that jumped: it waits at the end of the Wind-up until the time left to fall is the Release's, and at the
+ * end of the Release for the ground itself (the ground may drop away under it), so its moment is the first Tick on the ground. On the ground, `tick`.
+ */
+function slamTick(f: FighterState, tick: number, t: CastTimings, ctx: ActionContext): number {
+  if (!f.air?.jumped || tick < t.windUpEnd) return tick;
+  if (tick > t.windUpEnd) return Math.min(tick, t.releaseEnd - 1);
+  const ground = groundBelow(ctx.arena, f.position.x, f.position.z, f.y + ctx.tuning.fall.stepUp);
+  return ground && ticksToLand(f.y, f.air.vy, ground.y, ctx.tuning) <= t.releaseEnd - t.windUpEnd ? tick : t.windUpEnd - 1;
+}
+
+/** Whether the slam of `f`, in the air, is waiting for the ground (`slamTick`): its playhead stands still. */
+export function slamWaits(f: Pick<FighterState, 'action' | 'air' | 'motion' | 'weapon'>, tuning: TuningData): boolean {
+  if (f.action.kind !== 'Cast' || !f.air?.jumped) return false;
+  const special = castOf(f.action, tuning);
+  const { windUpEnd, releaseEnd } = castTimings(tuning, f.weapon, special);
+  return special.shock !== undefined && (f.motion.tick === windUpEnd - 1 || f.motion.tick === releaseEnd - 1);
+}
+
 export const updateCast: ActionHandler<CastAction> = (f, intent, ctx) => {
   const special = castOf(f.action, ctx.tuning);
   // Until its shots leave the hand they follow the Player's latest sight, as a Throw's does.
   const a = special.shots && intent.sight && f.action.phase !== 'Recovery' ? { ...f.action, sight: intent.sight } : f.action;
   const t = castTimings(ctx.tuning, f.weapon, special);
-  const tick = f.motion.tick + 1;
+  const tick = special.shock ? slamTick(f, f.motion.tick + 1, t, ctx) : f.motion.tick + 1;
   switch (a.phase) {
     case 'Wind-up':
       return enter(a, tick >= t.windUpEnd ? 'Release' : 'Wind-up', tick, f, ctx);

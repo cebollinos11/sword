@@ -107,7 +107,7 @@ export { corners, DROP_DAMAGE_LIMIT, findPath, JUMP_HOLDS, JUMP_RUNUP, navMesh, 
 export type { RngState } from './rng';
 export { createRng, nextFloat } from './rng';
 export { CENTRE_PLACEMENT, createInitialState, defaultTeam, duelPlacements, standingFighter, step, teamPlacements } from './step';
-export { cartwheelFlightTicks } from './air';
+export { cartwheelFlightTicks, ticksToLand } from './air';
 export {
   attackMotionName,
   attackTimings,
@@ -153,6 +153,7 @@ export {
   castOf,
   castsNow,
   castTimings,
+  slamWaits,
   holdOf,
   holdTimings,
   type CastTimings,

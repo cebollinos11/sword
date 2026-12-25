@@ -58,7 +58,7 @@ export function shockReaches(shock: CastShock, from: Vec3, f: Pick<FighterState,
 /**
  * Every shock whose moment is this Tick (`before`: last Tick's Fighters; `met`: this Tick's, as every blow of the Tick meets them), done to `fighters` (what the
  * Tick's blades and Kicks have left of them), so two casts, or a cast and the blow that breaks its wielder off, Trade. A Fighter already lying down has
- * nothing to be felled from: it is passed over. One whose wielder has left the ground (off a ledge) shakes nothing.
+ * nothing to be felled from: it is passed over. One whose wielder has left the ground (off a ledge) shakes nothing; one begun in a Jump has its moment as it lands (`cast.ts`).
  */
 export function resolveShocks(before: readonly FighterState[], met: readonly FighterState[], fighters: FighterState[], arena: ArenaGeometry, tuning: TuningData, emit: Emit, delve: boolean, seed: number): FighterState[] {
   let out = fighters;

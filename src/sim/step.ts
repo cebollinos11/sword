@@ -365,10 +365,10 @@ function grabLungeSlide(f: FighterState, action: Action, tuning: TuningData): Fi
  * at it, and a jumper can Attack or Block mid-air); a Fighter that walked off a ledge and has been
  * airborne for `fall.fallDelay` (or more) Falls, whatever it was doing, unless it is Staggered.
  */
-function stepFighter(was: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[]): FighterState {
+function stepFighter(was: FighterState, index: number, tick: number, intent: Intent, tuning: TuningData, emit: (e: SimEvent) => void, others: readonly FighterState[], arena: ArenaGeometry): FighterState {
   let f = was;
   let air = f.air;
-  let update = updateAction(f, intent, { fighter: index, tick, tuning, emit });
+  let update = updateAction(f, intent, { fighter: index, tick, tuning, arena, emit });
   const driven = drive(f, update.action, tuning);
   const wheel = cartwheelSide(f, intent);
   if (jumps(f, intent, update.action) && flips(f, intent)) {
@@ -675,7 +675,7 @@ export function step(state: SimState, intents: readonly Intent[], tuning: Tuning
     state.fighters,
     holdBinds(
       state.fighters,
-      state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters))),
+      state.fighters.map((f, i) => (!inDuel(f) ? f : f.hitStop ? thaw(f) : stepFighter(f, i, tick, (fighting && intents[i]) || IDLE_INTENT, fighterTuning(tuning, f), emit, state.fighters, arena))),
       tuning,
     ),
     tuning,

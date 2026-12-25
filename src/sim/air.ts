@@ -85,6 +85,14 @@ export function flyBody(body: AirBody, air: Airborne, move: Vec2, jumpHeld: bool
   return { position: { x: body.position.x + vx * TICK_SECONDS, z: body.position.z + vz * TICK_SECONDS }, y, air: next };
 }
 
+/** How many Ticks a body with feet at `y`, rising at `vy` (m/s), takes to come down on ground at height `ground`, by gravity alone (`flyBody` without a boost): at least 1. */
+export function ticksToLand(y: number, vy: number, ground: number, tuning: Pick<TuningData, 'fall'>): number {
+  // After n Ticks its feet are at y + n * vy * dt - a * n * (n + 1).
+  const a = (tuning.fall.gravity * TICK_SECONDS * TICK_SECONDS) / 2;
+  const b = vy * TICK_SECONDS - a;
+  return Math.max(1, Math.ceil((b + Math.sqrt(b * b + 4 * a * Math.max(0, y - ground))) / (2 * a) - 1e-9));
+}
+
 /**
  * A rising body whose head reaches a Walk Surface overhead (`ceilingAbove`) stops under it: its feet are held
  * `fighter.height` below, it stops rising (keeping its drift) and any Jump boost left is lost.
