@@ -237,6 +237,8 @@ export interface DisarmTuning {
   readonly distance: number;
   /** The same, wrenched away by a Primed Blade (docs/plans/primed-blade.md). */
   readonly primedDistance: number;
+  /** How far round (degrees, 0 to 180) from straight away from the striker it flies: over 90, back past one of the striker's shoulders. */
+  readonly shoulderAngle: number;
   /** The Bind a Primed Blade's Block begins (`src/sim/bind.ts`). */
   readonly bind: {
     /** How long the blades stay locked where they met. */
@@ -1204,11 +1206,14 @@ function wholeTicks(obj: Record<string, unknown>, key: string, where: string): n
 function parseDisarm(raw: unknown): DisarmTuning {
   const d = record(raw, 'disarm');
   const b = record(d.bind, 'disarm.bind');
+  const shoulderAngle = nonNegativeNumber(d, 'shoulderAngle', 'disarm');
+  if (shoulderAngle > 180) throw new TuningDataError(`disarm.shoulderAngle must be at most 180 degrees, got ${shoulderAngle}`);
   return {
     flightSeconds: positiveNumber(d, 'flightSeconds', 'disarm'),
     arcHeight: nonNegativeNumber(d, 'arcHeight', 'disarm'),
     distance: nonNegativeNumber(d, 'distance', 'disarm'),
     primedDistance: nonNegativeNumber(d, 'primedDistance', 'disarm'),
+    shoulderAngle,
     bind: {
       lockSeconds: positiveNumber(b, 'lockSeconds', 'disarm.bind'),
       wrenchSeconds: positiveNumber(b, 'wrenchSeconds', 'disarm.bind'),

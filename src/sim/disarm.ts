@@ -29,7 +29,7 @@ const WALL_SHARE = 0.5;
 /** How many `WALK_STEP`s it lies back from where the standable ground ends (a ledge, lava), so its owner need not walk the edge for it. */
 const EDGE_STEPS = 3;
 
-/** The blow that Disarms: the Direction it was struck in (it turns the flight), and where it met the Weapon (default: at the owner's hand). */
+/** The blow that Disarms: the Direction it was struck in (it picks the shoulder it flies over), and where it met the Weapon (default: at the owner's hand). */
 export interface DisarmBlow {
   readonly direction?: Direction;
   readonly point?: Vec3;
@@ -58,7 +58,7 @@ export function disarmFighter(fighters: readonly FighterState[], i: number, by: 
   if (!canBeDisarmed(f)) return f;
   const { hilt } = f.blade;
   const from: Vec3 = { x: hilt.x, y: hilt.y, z: hilt.z };
-  const at = landingSpot(f, flightAlong(fighters[by] ?? f, f, blow.direction), blow.distance ?? tuning.disarm.distance, arena, tuning);
+  const at = flungTo(fighters[by] ?? f, f, blow.direction, blow.distance ?? tuning.disarm.distance, arena, tuning);
   emit({ type: 'Disarmed', fighter: i, by, point: blow.point ?? from, at, ...(blow.primed && { primed: true as const }), ...(blow.wrenched && { wrenched: true as const }) });
   const idle = f.action.kind === 'Idle' || NEEDS_WEAPON.includes(f.action.kind);
   const action: Action = idle ? IDLE_ACTION : f.action.kind === 'Knockdown' ? { ...f.action, guard: null } : f.action;
@@ -66,19 +66,37 @@ export function disarmFighter(fighters: readonly FighterState[], i: number, by: 
   return withPose({ ...f, action, motion, sheathed: true, lost: { from, at, tick, ...(blow.wrenched && { wrenched: true as const }) } }, tuning);
 }
 
+/** How much farther (m) the other shoulder must send it to be taken over the blow's own. */
+const FARTHER = 0.05;
+/** How much farther (m) from its owner than the striker it must lie to have got past the striker: nearer, its owner has it back in a step or two. */
+const PAST = 1;
+
 /**
- * The unit direction along the ground a struck Weapon flies: away from the striker, and for a Left or Right turned 45 degrees the way the
- * striker's blade travels (a Left swings from its left to its right, so the Weapon goes off to its right).
+ * Where the Weapon `striker` strikes from `f` comes to lie: over the striker's shoulder, `disarm.shoulderAngle` round from straight away from it,
+ * so its owner has to get past the striker to it. A Left sends it over the striker's right shoulder and a Right over its left, the way the blade
+ * travels; any other blow over its right. Where a Wall, a ledge or deadly ground cuts that short, the shoulder it gets farther over; where it gets
+ * well past the striker (`PAST`) over neither, whichever is farthest of those two and straight away. Struck away by its owner itself (the dev key): ahead of it.
  */
-function flightAlong(striker: FighterState, owner: FighterState, direction: Direction | undefined): Vec2 {
-  const dx = owner.position.x - striker.position.x;
-  const dz = owner.position.z - striker.position.z;
-  const d = Math.hypot(dx, dz);
-  const away = d > 0 ? { x: dx / d, z: dz / d } : { x: Math.sin(striker.facing), z: Math.cos(striker.facing) };
-  const side = direction === 'Left' ? 1 : direction === 'Right' ? -1 : 0;
-  if (side === 0) return away;
+function flungTo(striker: FighterState, f: FighterState, direction: Direction | undefined, distance: number, arena: ArenaGeometry, tuning: TuningData): Vec3 {
+  const land = (along: Vec2): Vec3 => landingSpot(f, along, distance, arena, tuning);
+  const ahead = { x: Math.sin(striker.facing), z: Math.cos(striker.facing) };
+  if (striker === f) return land(ahead);
+  const dx = f.position.x - striker.position.x;
+  const dz = f.position.z - striker.position.z;
+  const gap = Math.hypot(dx, dz);
+  const away = gap > 0 ? { x: dx / gap, z: dz / gap } : ahead;
   // The right of (x, z) is (-z, x) (`rightOf`).
-  return { x: (away.x - side * away.z) * Math.SQRT1_2, z: (away.z + side * away.x) * Math.SQRT1_2 };
+  const angle = (tuning.disarm.shoulderAngle * Math.PI) / 180;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const over = (side: 1 | -1): Vec3 => land({ x: away.x * c - side * away.z * s, z: away.z * c + side * away.x * s });
+  const far = (at: Vec3): number => Math.hypot(at.x - f.position.x, at.z - f.position.z);
+  const farther = (a: Vec3, b: Vec3): Vec3 => (far(b) > far(a) + FARTHER ? b : a);
+  const side = direction === 'Right' ? -1 : 1;
+  const own = over(side);
+  if (far(own) >= distance - FARTHER) return own;
+  const best = farther(own, over(side === 1 ? -1 : 1));
+  return far(best) >= gap + PAST ? best : farther(best, land(away));
 }
 
 /**

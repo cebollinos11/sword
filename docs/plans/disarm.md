@@ -12,17 +12,33 @@ only the lying Weapon was wanted from the Run (agreed with the user).
 | Weaponless | `weaponless(f)` is also true while `lost` is there, and `sheathed` is true all that time: the Fighter Punches, runs, cannot Block or Draw, and the AI boxes. `weapon` stays its Weapon's name (and names its Motions). |
 | Who | Only a Fighter with its Weapon in hand can be Disarmed (not Sheathed, not Weaponless, in the Duel, alive). The whole Weapon goes: both Twin Swords, the sword with its shield. |
 | Flight | A closed form of the Tick, no physics: from the hand to `at` over `disarm.flightSeconds`, in an arc `disarm.arcHeight` high, turning as it goes (`lostWeaponAt`, for the Renderer). It touches nobody. |
-| Landing spot | `disarm.distance` (3 m) away from whoever struck it, turned 45 degrees to the side of the blow for a Left or Right (the way the blade travels: a Left sends it to the striker's right). Shortened to as far as the owner can walk straight there: up to the first Wall, step too high or too low, ledge, lava, water or abyss; at worst its own feet. So it can always be walked to. |
+| Landing spot | **Over the striker's shoulder** (see below): `disarm.distance` (5 m) from its owner, `disarm.shoulderAngle` (150 degrees) round from straight away from the striker. A Left sends it over the striker's right shoulder and a Right over its left, the way the blade travels; any other blow over its right. Shortened to as far as the owner can walk straight there: up to the first Wall, step too high or too low, ledge, lava, water or abyss; at worst its own feet. So it can always be walked to. |
 | Taking it up | Automatic: once it has landed, the owner standing within `disarm.reach` (0.6 m) of it on the ground and Idle has it **in hand** (drawn) that Tick. |
 | Coming back | After `disarm.returnSeconds` (10 s) it is back in its slot, **Sheathed**: the owner still has to Draw it. A new Duel, a new Floor and a revive start armed as ever; a Soldier demoted to the Crowd is armed again. |
 | Run | The Weapon stays in its Inventory slot, with its Grade and enchantments, and is no pickup. While it is lost, nothing may change a Weapon slot: `wield`, and a `place` or `combine` that touches an equipped Weapon slot, are refused. |
 | Events | `Disarmed { fighter, by, point, at }`; `WeaponRecovered { fighter, returned: boolean }` (`returned`: it came back by itself). |
 | Tuning | `data/disarm.json`, validated like `data/punch.json`. |
 
+## Over the shoulder
+
+It first flew 3 m straight away from the striker, and a Disarm had no payoff: the owner is free about 0.35 s after the striker, runs at 6 m/s where
+the striker walks at 2.5, and running for its Weapon was running from the striker. A longer flight alone did not help. Behind the striker, the owner
+has to get past it, box it, or wait for the Weapon to come back. Measured with Primed Blades (four Weapons, all Directions, the owner running straight for its
+Weapon), the share the striker hit before it was taken up, by how late (s) it reacted:
+
+| | 0 | 0.15 | 0.3 | Taken up after |
+|---|---|---|---|---|
+| Straight away, 3 m | 45% | 0% | 0% | 1.0 s |
+| Straight away, 5 m | 45% | 0% | 0% | 1.4 s |
+| Over the shoulder, 5 m | 93% | 95% | 98% | 2.2 s |
+
+The way there passes beside the striker, not through it. Where a Wall, a ledge or deadly ground cuts the flight short, it goes over the shoulder it gets
+farther over. If it gets a metre past the striker over neither (its back to a Wall), it goes wherever is farthest: over a shoulder, or straight away.
+
 ## The trigger: an early Chamber
 
 A Chamber pressed in the first `chamber.disarmSeconds` (0.05 s; the Chamber window is 0.15 s) of the Attack's Release begins a Bind (below) when
-the blades meet, and wrenches the attacker's Weapon away, 3 m. The chamberer's own Attack ends in it, so it deals no damage. It is decided at the press, and kept on the Attack with the pending Chamber. A later one is a
+the blades meet, and wrenches the attacker's Weapon away, 5 m. The chamberer's own Attack ends in it, so it deals no damage. It is decided at the press, and kept on the Attack with the pending Chamber. A later one is a
 Chamber as it always was. 0 turns it off. A Whirlwind and a Throwable are never Chambered, so they never Disarm.
 
 ## The other trigger: a Primed Blade
@@ -85,10 +101,16 @@ Measured:
 | Skilled | 67% | 64% |
 | Expert | 72% | 69% |
 
-AI v AI Duels Disarm rarely, about once in 20 to 30 Duels at Skilled and up, as they Chamber rarely. Struck away on purpose once a Duel (40 Duels a
-tier), every Weapon was taken up by walking, none by the 10 s; the median was 0.65 s (Expert) to 0.87 s (Beginner), and the Disarmed side won half.
-After an AI's own Chamber, whose Attack goes on into the Staggered owner, it takes 1.5 to 2.3 s. So between AIs a Disarm costs a moment, not the Duel; a
-longer flight or a larger `disarm.distance` makes it cost more (5 m and 0.9 s: 1.0 to 1.2 s).
+AI v AI Duels Disarm rarely, about once in 20 to 30 Duels at Skilled and up, as they Chamber rarely. Struck away on purpose once a Duel, up close
+(Longswords, up to 100 Duels a tier, 39 at Expert):
+
+| | Straight away, 3 m: taken up after (median) | Disarmed side won | Over the shoulder, 5 m: taken up after (median) | Disarmed side won |
+|---|---|---|---|---|
+| Normal | 0.73 s | 53% | 2.70 s | 39% |
+| Skilled | 0.75 s | 47% | 2.40 s | 42% |
+| Expert | 0.65 s | 59% | 2.68 s | 44% |
+
+So between AIs a Disarm cost a moment, and now costs a good part of the Duel, without deciding it.
 
 ## Dev
 

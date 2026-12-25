@@ -53,15 +53,18 @@ const tuning: TuningData = {
     ...repo.arenas,
     flat: arena('flat', [floor('WALK_floor', -20, -20, 20, 20)]),
     // Solid rock all round from z = -2 on: a high floor nothing steps up to.
-    rock: arena('rock', [floor('WALK_floor', -20, -2, 20, 20), floor('WALK_rock', -20, -20, 20, -2, 1.5)]),
-    lava: arena('lava', [floor('WALK_floor', -20, -2, 20, 20), floor('WALK_lava', -20, -20, 20, -2, 0, { lava: true })]),
-    ledge: arena('ledge', [floor('WALK_floor', -20, -2, 20, 20), floor('WALK_below', -20, -20, 20, -2, -4)]),
-    islet: arena('islet', [floor('WALK_floor', -0.2, -0.2, 0.2, 5), floor('WALK_lava', -20, -20, 20, -0.2, -0.5, { lava: true })]),
+    rock: arena('rock', [floor('WALK_floor', -20, -2, 20, 0.35), floor('WALK_rock', -20, -20, 20, -2, 1.5)]),
+    lava: arena('lava', [floor('WALK_floor', -20, -2, 20, 0.35), floor('WALK_lava', -20, -20, 20, -2, 0, { lava: true })]),
+    ledge: arena('ledge', [floor('WALK_floor', -20, -2, 20, 0.35), floor('WALK_below', -20, -20, 20, -2, -4)]),
+    islet: arena('islet', [floor('WALK_floor', -0.2, -0.2, 0.2, 0.2), floor('WALK_lava', -20, -20, 20, -0.2, -0.5, { lava: true })]),
     gap: arena('gap', [floor('WALK_lava', -20, -1, 20, 20, 0, { lava: true }), floor('WALK_floor', -20, -20, 20, -1)]),
   },
 };
 /** `tuning`, its `flat` Arena with one Wall across the way at z = `z`. */
-const walled = (z: number): TuningData => ({ ...tuning, arenas: { ...tuning.arenas, flat: { ...tuning.arenas.flat!, walls: [{ id: 'w', a: { x: -5, z }, b: { x: 5, z }, bottom: 0, top: 3 }] } } });
+const walled = (z: number): TuningData => withWall({ x: -5, z }, { x: 5, z });
+/** The Arena with one Wall behind Fighter 0 at z = `z`, and too little ground behind Fighter 1 for a Weapon flung over its shoulder. */
+const behind = (z: number): TuningData => withWall({ x: -5, z }, { x: 5, z }, arena('flat', [floor('WALK_floor', -20, -20, 20, 0.35)]));
+const withWall = (a: { x: number; z: number }, b: { x: number; z: number }, on = tuning.arenas.flat!): TuningData => ({ ...tuning, arenas: { ...tuning.arenas, flat: { ...on, walls: [{ id: 'w', a, b, bottom: 0, top: 3 }] } } });
 
 const T = tuning.disarm;
 const FLIGHT = secondsToTicks(T.flightSeconds);
@@ -120,8 +123,8 @@ describe('an early Chamber Disarms', () => {
       expect(lost).not.toHaveProperty('primed');
       const f = run.states[lost!.tick]!.fighters[0]!;
       expect(f).toMatchObject({ action: { kind: 'Stagger', cause: 'Disarmed' }, sheathed: true, weapon: 'Arming Sword', lost: { at: lost!.at, tick: lost!.tick, wrenched: true } });
-      // Away from the chamberer, who stands at +z.
-      expect(lost!.at).toEqual({ x: expect.closeTo(0, 9), y: 0, z: expect.closeTo(-T.distance, 9) });
+      // Over the shoulder of the chamberer, who stands at +z.
+      expect(lost!.at.z).toBeGreaterThan(1.3 + 2);
       // The chamberer's own Attack ended in the Bind: nobody was hit.
       expect(events(run, 'Hit')).toEqual([]);
     }
@@ -279,17 +282,40 @@ describe('the Disarmed', () => {
 });
 
 describe('where it lands', () => {
-  it('straight away from the striker; a Left or Right turns it 45 degrees the way the blade travels', () => {
-    const d = T.distance * Math.SQRT1_2;
-    for (const direction of [undefined, 'Overhead', 'Thrust'] as const) expect(lyingAt(duel(), tuning, direction)).toEqual({ x: expect.closeTo(0, 9), y: 0, z: expect.closeTo(-T.distance, 9) });
-    // The striker faces -z, so its right is +x... of (0, -1): (1, 0).
-    expect(lyingAt(duel(), tuning, 'Left')).toEqual({ x: expect.closeTo(d, 9), y: 0, z: expect.closeTo(-d, 9) });
-    expect(lyingAt(duel(), tuning, 'Right')).toEqual({ x: expect.closeTo(-d, 9), y: 0, z: expect.closeTo(-d, 9) });
+  it("over the striker's shoulder, well past it: its right for a Left, its left for a Right, its right for any other", () => {
+    const a = (T.shoulderAngle * Math.PI) / 180;
+    // The striker stands at +z facing -z, so its right is +x.
+    const right = { x: expect.closeTo(T.distance * Math.sin(a), 9), y: 0, z: expect.closeTo(-T.distance * Math.cos(a), 9) };
+    for (const direction of [undefined, 'Overhead', 'Thrust', 'Left'] as const) expect(lyingAt(duel(), tuning, direction)).toEqual(right);
+    expect(lyingAt(duel(), tuning, 'Right')).toEqual({ ...right, x: expect.closeTo(-T.distance * Math.sin(a), 9) });
+    expect(lyingAt(duel()).z).toBeGreaterThan(1.3 + 2);
+  });
+
+  it('its way there passes beside the striker, not through it', () => {
+    const at = lyingAt(duel());
+    // How far the striker (0, 1.3) stands off the line from the owner (0, 0).
+    expect((1.3 * at.x) / Math.hypot(at.x, at.z)).toBeGreaterThan(tuning.fighter.radius);
+  });
+
+  it('over the other shoulder where a Wall cuts its own short', () => {
+    const t = withWall({ x: 1, z: -5 }, { x: 1, z: 10 });
+    const open = lyingAt(duel(), tuning, 'Right');
+    for (const direction of ['Left', 'Overhead', 'Right'] as const) expect(lyingAt(duel({}, t), t, direction)).toEqual(open);
+  });
+
+  it('straight away from a striker with its back to a Wall', () => {
+    const t = walled(1.8);
+    for (const direction of ['Left', 'Right', 'Overhead'] as const) expect(lyingAt(duel({}, t), t, direction)).toEqual({ x: expect.closeTo(0, 9), y: 0, z: expect.closeTo(-T.distance, 9) });
   });
 
   it('stops short of a Wall on its way, where a body can reach it', () => {
+    // Behind the striker, but room enough to land past it.
+    const past = lyingAt(duel({}, walled(3)), walled(3));
+    expect(past.z).toBeGreaterThan(2.4);
+    expect(past.z).toBeLessThan(2.9);
+    // No room behind it: straight away, up to the Wall there.
     for (const z of [-0.6, -1.3, -2.05]) {
-      const at = lyingAt(duel({}, walled(z)), walled(z));
+      const at = lyingAt(duel({}, behind(z)), behind(z));
       expect(at.z).toBeGreaterThan(z + 0.1);
       expect(at.z).toBeLessThan(z + 0.6);
     }
@@ -317,7 +343,7 @@ describe('where it lands', () => {
 
   it('for an owner in the air, on the ground below it, or over lava on the first safe ground along the way', () => {
     const air = { vx: 0, vz: 0, vy: 0, peakY: 2, ticks: 5, jumped: true };
-    expect(lyingAt(patch(duel(), 0, { y: 2, air }))).toEqual({ x: 0, y: 0, z: expect.closeTo(-T.distance, 9) });
+    expect(lyingAt(patch(duel(), 0, { y: 2, air }))).toEqual(lyingAt(duel()));
     expect(lyingAt(patch(duel({ in: 'gap' }), 0, { y: 2, air })).z).toBeLessThan(-1);
   });
 });
@@ -330,7 +356,7 @@ describe('lostWeaponAt', () => {
     const half = at(FLIGHT / 2);
     expect(half.position.y).toBeCloseTo((lost.from.y + lost.at.y) / 2 + T.arcHeight, 9);
     expect(half.landed).toBe(false);
-    expect(at(FLIGHT / 2 + 0.5).position.z).toBeLessThan(half.position.z);
+    expect(at(FLIGHT / 2 + 0.5).position.z).toBeGreaterThan(half.position.z);
     for (const tick of [FLIGHT, FLIGHT + 0.5, 500]) expect(at(tick)).toMatchObject({ position: lost.at, flown: 1, landed: true });
     expect((at(FLIGHT).turn / (2 * Math.PI)) % 1).toBeCloseTo(0, 9);
   });
