@@ -272,6 +272,17 @@ function wallsNear(index: ArenaIndex, radius: number, c: number, r: number): rea
   return cells[r * index.cols + c]!;
 }
 
+/** How far (m) from a point `wallsAround` looks at least. */
+export const WALLS_AROUND = 1;
+
+/** The Walls (indices into `arena.walls`, ascending) within `WALLS_AROUND` of (x, z), and some a little farther; null off the Arena's grid (then any Wall may be). Doors are not among them. */
+export function wallsAround(arena: ArenaGeometry, x: number, z: number): readonly number[] | null {
+  const index = indexOf(arena);
+  const c = Math.floor((x - index.x0) / CELL);
+  const r = Math.floor((z - index.z0) / CELL);
+  return c >= 0 && r >= 0 && c < index.cols && r < index.rows ? wallsNear(index, WALLS_AROUND / 2, c, r) : null;
+}
+
 /**
  * Push a circle (a Fighter capsule from above) of `radius` at `p` out of
  * every Wall it overlaps at its height, in file order. Deterministic.
