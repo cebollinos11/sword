@@ -354,4 +354,7 @@ Result:
 
 ## Watch for
 
+- **Two slow tests fail as the plan closes** (2026-12-25), both on time limits, neither loosened. The "500 Floors" soak misses its wall-clock limits on this machine even alone (slowest attempt 2367 ms of 2000), and did before the Specials (at
+  `9bee8241`: mean 884 ms of 800). The immortal party's full Run (`warbandSoak.slow.test.ts`, `gen:greybox:4242`) reaches Victory after 4561 s of its 4500; before the Specials after 3961. That is one Run's luck, not slower fights: over six seeds
+  (4242, 101, 777, 5, 6, 7) three missed 4500 s before and four do now, and all six together took 30633 s before and 27853 now (each cut off at 6600). Whoever owns the test must choose: more seeds, or another cap.
 - The open Rear Stab pull request (388) also changes how an Attack starts: whichever lands second must re-check the other.
