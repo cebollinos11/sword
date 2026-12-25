@@ -13,6 +13,12 @@ import { growthOf } from './skeleton';
 /** How often (in 100) a spine's step branches off it instead of carrying it on. */
 const SPINE_BRANCH = 35;
 
+/** How often (in 100) a full hub's step branches off the middle of a wing instead of its end: so there are dead ends enough for a Prisoner Hall off the main path. */
+const WING_BRANCH = 60;
+
+/** The most Passages a hub takes while the tree grows: a quarter of the Floor's Halls, at least 3. So a small Floor's hub has wings, not every other Hall on its own doorways. */
+export const hubCap = (rooms: number): number => Math.max(3, Math.floor(rooms / 4));
+
 /** Places a one-cell Hall in cell `c`; its index. */
 function place(b: FloorBuilder, c: number): number {
   const { cols, X, Z, halls, occupied, cellRect } = b;
@@ -94,7 +100,7 @@ export function placeHalls(b: FloorBuilder): void {
     place(b, start);
   }
   /**
-   * The Halls the next one is grown from, when any of them can: a hub's own free sides, then the ends of its wings; a spine's end, but for the steps that branch off it
+   * The Halls the next one is grown from, when any of them can: a hub's own free sides, up to `hubCap`, then its wings, at their ends or (`WING_BRANCH`) off their middles; a spine's end, but for the steps that branch off it
    * (`SPINE_BRANCH`). A Boss Hall (Hall 0) takes one Passage, so the hub or the spine is Hall 1 on.
    */
   const hub = startGreat ? 1 : 0;
@@ -107,10 +113,17 @@ export function placeHalls(b: FloorBuilder): void {
       const some = only((h) => (h === tip) !== branch);
       return some.length > 0 ? some : list;
     }
+    const held = (h: number) => halls[h]?.slots.filter((sl) => sl.p !== -1).length ?? 0;
+    const full = held(hub) >= hubCap(t.rooms);
     const own = only((h) => h === hub);
-    if (own.length > 0) return own;
-    const ends = only((h) => halls[h]!.slots.filter((sl) => sl.p !== -1).length === 1);
-    return ends.length > 0 ? ends : list;
+    if (own.length > 0 && !full) return own;
+    const middles = full && pick(step, SALT.spine, 100) < WING_BRANCH ? only((h) => h !== hub && held(h) > 1) : [];
+    if (middles.length > 0) return middles;
+    const ends = only((h) => h !== hub && held(h) === 1);
+    if (ends.length > 0) return ends;
+    // A full hub takes one more only when no other Hall can grow.
+    const others = full ? only((h) => h !== hub) : [];
+    return others.length > 0 ? others : list;
   };
   /** After each Hall is placed, grown from Hall `from`: a spine's end moves on with it. */
   const placed = (from: number) => {

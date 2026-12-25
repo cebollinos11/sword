@@ -24,8 +24,8 @@ export function prisonerRolled(b: FloorBuilder): boolean {
   return p > 0 && pick(0, SALT.prisoner, 100) < p;
 }
 
-/** How many leaves a rolled Floor keeps plain for its Prisoner Hall: the Entrance and often the Stairs are leaves too, so one is not enough. */
-const KEPT_LEAVES = 2;
+/** How many leaves a rolled Floor keeps plain for its Prisoner Hall: the Entrance and often the Stairs are leaves too, so it takes three. */
+const KEPT_LEAVES = 3;
 
 /**
  * 3a (before the set pieces, galleries, splits and pits): on a Floor rolled for a Prisoner Hall (`prisonerRolled`), up to `KEPT_LEAVES` of its leaves (a
