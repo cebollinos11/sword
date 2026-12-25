@@ -408,8 +408,6 @@ export interface LostWeapon {
 export interface RageState {
   /** From 0 to `rage.max`. */
   readonly points: number;
-  /** Ticks since it last gained any, counted up to `rage.drainAfterSeconds`. */
-  readonly idle: number;
   /** Present while its Player holds the Special button, so one press is denied once. */
   readonly held?: true;
 }

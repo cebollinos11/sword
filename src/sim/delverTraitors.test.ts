@@ -49,9 +49,9 @@ describe("a Delver Run's traitors", { timeout: 120_000 }, () => {
 
   it('have at least their tier\'s startRage at each takeover, more they had kept, and none unmetered', () => {
     const real = loadTuningData();
-    const at = (floor: number, points = 0) => takeoverRage(real, floor, { points, idle: 480 });
+    const at = (floor: number, points = 0) => takeoverRage(real, floor, { points });
     expect([1, 3, 4, 6, 7, 9].map((f) => at(f).points)).toEqual([45, 45, 75, 75, 90, 90]);
-    expect(at(1, 60)).toEqual({ points: 60, idle: 0 });
+    expect(at(1, 60)).toEqual({ points: 60 });
     const metered = { metered: [0, 1, 2] };
     let m = delver(metered);
     expect(m.duel.fighters[2]!.rage?.points).toBe(0);
@@ -60,7 +60,7 @@ describe("a Delver Run's traitors", { timeout: 120_000 }, () => {
     // It falls with its Rage spent: the next Soldier has it again.
     const set = (x: MatchState, points: number): MatchState => ({
       ...x,
-      duel: { ...x.duel, fighters: x.duel.fighters.map((f, i) => (i === 2 ? { ...f, rage: { points, idle: 0 }, hp: 0, death: { tick: x.duel.tick, cause: 'Fall' as const, blow: null } } : f)) },
+      duel: { ...x.duel, fighters: x.duel.fighters.map((f, i) => (i === 2 ? { ...f, rage: { points }, hp: 0, death: { tick: x.duel.tick, cause: 'Fall' as const, blow: null } } : f)) },
     });
     for (const [had, want] of [[5, 45], [80, 80]] as const) {
       const taken = rec(m).taken;

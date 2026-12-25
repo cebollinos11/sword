@@ -61,7 +61,7 @@ const felled = (run: ScriptRun) => run.final.fighters.flatMap((_, i) => (run.sta
 const reached = (run: ScriptRun) => of(run, 'ShockHit').map((e) => e.defender);
 
 function match(t: TuningData, weapon: string, rage = 50, distance = 9): MatchState {
-  return alter(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), 0, { rage: { points: rage, idle: 0 } });
+  return alter(createMatch(t, { bestOf: 3, arena: 'circle', distance, weapons: [weapon, 'Longsword'], metered: [0] }), 0, { rage: { points: rage } });
 }
 const alter = (m: MatchState, i: number, more: Partial<FighterState>): MatchState => ({ ...m, duel: { ...m.duel, fighters: m.duel.fighters.map((f, k) => (k === i ? { ...f, ...more } : f)) } });
 const me = (m: MatchState): FighterState => m.duel.fighters[0]!;

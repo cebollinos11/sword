@@ -630,12 +630,11 @@ function poiseSpent(x: unknown, path: string): void {
   tick(o.tick, v.at(path, 'tick'));
 }
 
-/** A Player's Rage: its points, the Ticks since it last gained any, and whether its Player holds the Special button. */
+/** A Player's Rage: its points, and whether its Player holds the Special button. */
 function rage(x: unknown, path: string): void {
   const o = v.object(x, path);
-  v.onlyKeys(o, path, ['points', 'idle', 'held']);
+  v.onlyKeys(o, path, ['points', 'held']);
   v.check(isFiniteNumber(o.points) && o.points >= 0, v.at(path, 'points'), 'a number, at least 0', o.points);
-  tick(o.idle, v.at(path, 'idle'));
   v.optional(o.held, v.at(path, 'held'), (h, p) => v.literal(true, h, p));
 }
 

@@ -1,14 +1,12 @@
 /** Rage (data/rage.json; docs/plans/rage.md): what fills a Player's Rage and how it drains. What a Special costs is its own (`specials.ts`). */
-import { nonNegativeNumber, positiveNumber, record } from './validate';
+import { nonNegativeNumber, positiveNumber, record, TuningDataError } from './validate';
 
 export interface RageTuning {
   /** A full meter. */
   readonly max: number;
   readonly gains: RageGains;
-  /** Seconds with no gain before the Rage starts to drain. */
-  readonly drainAfterSeconds: number;
-  /** Seconds a full meter takes to drain to empty. */
-  readonly drainSeconds: number;
+  /** The share of its Rage a Player keeps as it comes down to a new Delver Floor (0 to 1). */
+  readonly floorKeeps: number;
 }
 
 /** What each deed adds (enemies only, never a teammate). */
@@ -30,12 +28,13 @@ export interface RageGains {
 export function parseRage(raw: unknown): RageTuning {
   const r = record(raw, 'rage');
   const max = positiveNumber(r, 'max', 'rage');
+  const floorKeeps = nonNegativeNumber(r, 'floorKeeps', 'rage');
+  if (floorKeeps > 1) throw new TuningDataError(`rage.floorKeeps must be at most 1, got ${floorKeeps}`);
   const g = record(r.gains, 'rage.gains');
   const gain = (key: keyof RageGains) => nonNegativeNumber(g, key, 'rage.gains');
   return {
     max,
     gains: { kill: gain('kill'), chamber: gain('chamber'), hit: gain('hit'), block: gain('block'), light: gain('light'), damageTaken: gain('damageTaken') },
-    drainAfterSeconds: nonNegativeNumber(r, 'drainAfterSeconds', 'rage'),
-    drainSeconds: positiveNumber(r, 'drainSeconds', 'rage'),
+    floorKeeps,
   };
 }

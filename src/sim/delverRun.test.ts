@@ -741,6 +741,16 @@ describe('a Player with no Weapon', { timeout: 60_000 }, () => {
   });
 });
 
+describe("a Player's Rage on a new Floor", () => {
+  it('keeps `rage.floorKeeps` of it: half', () => {
+    expect(tuning.rage.floorKeeps).toBe(0.5);
+    const m = delver({ metered: [0] });
+    const raged = { ...m.duel, fighters: m.duel.fighters.map((f, i) => (i === 0 ? { ...f, rage: { points: 60 } } : f)) };
+    expect(floorDuel(tuning, m.config, 2, raged, raged.rng).fighters[0]!.rage).toEqual({ points: 30 });
+    expect(floorDuel(tuning, m.config, 1, null, raged.rng).fighters[0]!.rage).toEqual({ points: 0 });
+  });
+});
+
 describe('a Player equipping another Weapon mid-Floor', { timeout: 60_000 }, () => {
   const twoWeapons = (): MatchState => {
     const start = delver();
