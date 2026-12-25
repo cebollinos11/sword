@@ -747,30 +747,30 @@ add('hair', hair_shell, 18, 5, (250, 170), lambda u, v, P, N: paint_hair(u, v, P
 # ================================================================ the hat
 # Along v: under the brim from the head out, round its rim, back in on top, then up the cone.
 HAT = profile([  # v: radius, height
-    (0.0, 0.072, 0.002), (0.20, 0.215, -0.004), (0.235, 0.226, 0.000), (0.25, 0.227, 0.004), (0.27, 0.221, 0.007), (0.38, 0.130, 0.012), (0.45, 0.100, 0.026),
-    (0.52, 0.091, 0.070), (0.62, 0.074, 0.140), (0.72, 0.057, 0.215), (0.82, 0.041, 0.290), (0.92, 0.024, 0.370), (1.0, 0.003, 0.440)])
-HAT_VS = [0.0, 0.2, 0.25, 0.38, 0.45, 0.53, 0.61, 0.69, 0.76, 0.83, 0.90, 0.955, 1.0]
+    (0.0, 0.072, 0.002), (0.20, 0.318, -0.006), (0.235, 0.332, 0.000), (0.25, 0.334, 0.005), (0.27, 0.326, 0.009), (0.38, 0.185, 0.014), (0.45, 0.137, 0.030),
+    (0.52, 0.125, 0.085), (0.62, 0.100, 0.175), (0.72, 0.075, 0.270), (0.82, 0.052, 0.375), (0.92, 0.029, 0.490), (1.0, 0.002, 0.595)])
+HAT_VS = [0.0, 0.1, 0.2, 0.25, 0.31, 0.38, 0.45, 0.53, 0.61, 0.69, 0.76, 0.83, 0.90, 0.955, 1.0]
 HAT_BASE = 1.752
 
 
 def hat(u, v, fine):
     t = turn(u)
     r, h = HAT(v)
-    brim = sm(0.095, 0.22, r) * (v < 0.46)
-    h = h + brim * (0.013 * np.cos(2 * t + 0.5) + 0.010 * np.sin(3 * t) - 0.014)
+    brim = sm(0.12, 0.32, r) * (v < 0.46)
+    h = h + brim * (0.024 * np.cos(2 * t + 0.4) + 0.013 * np.sin(3 * t) - 0.022)
     r = r * (1 + brim * 0.05 * np.sin(2 * t + 1.1))
     cone = sm(0.05, 0.40, h) * (v > 0.44)
     # Slumped folds up the cone, deeper on one side.
-    slump = cone * np.sin(h * 62 + 1.4 * np.sin(t + 0.8)) * (0.6 + 0.4 * np.cos(t - 2.2))
-    r = r * (1 + 0.13 * slump * sm(0.44, 0.34, h))
+    slump = cone * np.sin(h * 43 + 1.4 * np.sin(t + 0.8)) * (0.6 + 0.4 * np.cos(t - 2.2))
+    r = r * (1 + 0.13 * slump * sm(0.58, 0.42, h))
     if fine:
         c = xyz(np.sin(t) * 3, np.cos(t) * 3, h * 26)
         r = r + (v > 0.44) * (0.0045 * noise(c, 1.7) + 0.0018 * noise(c, 5)) * sm(0.0, 0.05, r)
         h = h + (v < 0.46) * brim * (0.004 * noise2(np.sin(t) * 5, np.cos(t) * 5 + r * 20, 61))
-    # The crown leans back, kinks, and its tip nods over.
-    lean_y = 0.055 * sm(0.05, 0.30, h) + 0.115 * sm(0.24, 0.46, h)
-    lean_x = -0.012 * sm(0.05, 0.25, h) + 0.050 * sm(0.24, 0.46, h)
-    drop = 0.110 * sm(0.28, 0.46, h) ** 1.5
+    # The crown leans back, kinks, and its tip folds over to his right, clear of the aim of the camera behind.
+    lean_y = 0.050 * sm(0.05, 0.35, h) + 0.105 * sm(0.28, 0.60, h)
+    lean_x = -0.045 * sm(0.05, 0.32, h) - 0.185 * sm(0.22, 0.60, h)
+    drop = 0.170 * sm(0.32, 0.60, h) ** 1.4
     x, y, z = r * np.sin(t) + lean_x * (v > 0.44), -1.08 * r * np.cos(t) + lean_y * (v > 0.44), h - drop * (v > 0.44)
     a = math.radians(7)  # pushed back off the brow
     return xyz(x, 0.006 + y * math.cos(a) + z * math.sin(a), HAT_BASE + 0.004 - y * math.sin(a) + z * math.cos(a))
@@ -792,7 +792,7 @@ def paint_hat(u, v, P, N):
     return p.c
 
 
-add('hat', hat, 22, HAT_VS, (415, 230), paint_hat, bc.rigid('head'))
+add('hat', hat, 26, HAT_VS, (415, 230), paint_hat, bc.rigid('head'))
 
 
 def band(u, v, fine):
@@ -812,7 +812,7 @@ def paint_band(u, v, P, N):
     return p.c
 
 
-add('band', band, 22, [0, 0.5, 1], (300, 24), paint_band, bc.rigid('head'), team=True)
+add('band', band, 26, [0, 0.5, 1], (300, 24), paint_band, bc.rigid('head'), team=True)
 
 # ================================================================ atlas, paint and bake
 
