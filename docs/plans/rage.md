@@ -20,6 +20,8 @@ the **Special** of the Weapon it wields. Which Weapon has which: docs/plans/spec
   nor counts as a charge. A hold without a `startCost` would be paid whole as it catches.
 - **Drain:** after 8 s with no gain it drains (a full meter in 30 s), but only while it is below the Special's cost: a Special earned is never lost.
 - **Reset:** empty in a new Match, Run or Rematch. Carried over Duels, Floors, revives and the Soldiers a Player takes over.
+- **Traitors:** a Delver Run's traitor has at least 45 / 75 / 90 Rage by tier each time it takes over a Soldier (`delver.traitor.startRage`); more it had is kept.
+  Its 8 s before the drain start anew then.
 
 | Gain (`data/rage.json`) | Rage |
 |---|---|

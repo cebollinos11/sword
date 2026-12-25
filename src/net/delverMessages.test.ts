@@ -478,7 +478,7 @@ describe('a Floor Crowd\'s Troops and ranks', () => {
   });
 
   describe("a Delver Run's traitors (Stage 8a)", () => {
-    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1, lockSeconds: 0.5 } } };
+    const short: TuningData = { ...loadTuningData(), delver: { ...loadTuningData().delver, traitor: { minDistance: 20, respawnSeconds: 0.5, respawnStep: 0.5, respawnMax: 1, lockSeconds: 0.5, startRage: [45] } } };
     const traitorLineup: Lineup = [
       { team: 0, pilot: { kind: 'Player', player: 0 } },
       { team: 0, pilot: { kind: 'Player', player: 1 } },
