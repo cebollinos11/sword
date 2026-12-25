@@ -12,5 +12,8 @@
   "finalBlowDistance": 3.4,
   "finalBlowHeight": 1.6,
   "finalBlowSpin": 0.35,
+  "bindDistance": 2.7,
+  "bindHeight": 1.15,
+  "bindAngle": 70,
   "shake": 1
 }
