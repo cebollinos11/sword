@@ -95,7 +95,6 @@
         "asturian_old": { "pack": "boots" },
         "templar_old": { "pack": "boots", "armour": true },
         "tinman_old": { "pack": "boots", "pitch": 0.95, "volume": 1.1, "armour": true },
-        "templar_detailed": { "pack": "boots", "armour": true },
         "vampiress_detailed": { "pack": "tile", "pitch": 1.08, "volume": 0.85 }
       },
       "rate": { "crouch": 0.94, "walk": 1, "run": 1.06 },

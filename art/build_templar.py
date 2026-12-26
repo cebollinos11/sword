@@ -2,7 +2,7 @@
 Generates the Templar Body: the Candle Knight, a penitent crusader who wears his own chapel. A great iron helm under a crown of burning
 candles, bell-shaped shoulders caked in wax, and a wide Team-coloured surcoat with a cross, bound in chains.
 
-    python art/build_templar_detailed.py [--save] [--no-ao]
+    python art/build_templar.py [--save] [--no-ao]
 
 A painted Body: how it is made, and the flags, are in art/painted_body.py.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('templar_detailed')  # nothing may rise above z 1.84
+M = Model('templar')  # nothing may rise above z 1.84
 add = M.add
 
 # ---- colours (sRGB)
