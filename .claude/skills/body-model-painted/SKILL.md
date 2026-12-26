@@ -1,9 +1,9 @@
 ---
 name: body-model-painted
-description: "Make or change a painted Body model (the art style every Fighter shares: rich painted materials, 4,000 to 6,500 triangles, two oversized signature features) as a Python script of parametric surfaces and one painted atlas, judge it on contact sheets, and wire it into the game. Use for any new or reworked character model."
+description: "Make or change a painted Body model (the art style every Fighter shares: rich painted materials, 4,000 to 6,500 triangles, two oversized signature features) as a Python script of parametric surfaces and one painted atlas, judge it on contact sheets, and wire it into the game. This is the reference; for the whole job of making a character, start with make_model_opus56."
 ---
 
-A **Body** is render-only: a skinned mesh whose 15 bones are put on the solved Skeleton's joints every frame. Each is one script, `art/build_<name>.py`, over the toolkit `art/painted_body.py`. `art/build_templar.py`, `art/build_vampiress.py`, `art/build_goblin.py` and `art/build_wizard.py` are finished examples: read the one nearest to yours first. This page is the rest of what you need; do not go through the game's code.
+A **Body** is render-only: a skinned mesh whose 15 bones are put on the solved Skeleton's joints every frame. Each is one script, `art/build_<name>.py`, over the toolkit `art/painted_body.py`. `art/build_templar.py`, `art/build_vampiress.py`, `art/build_goblin.py` and `art/build_wizard.py` are finished examples: read the one nearest to yours first. This page is the rest of what you need; do not go through the game's code. The way from an idea to a finished character in the game (the concept, the reviews, the scripts for them, the checks) is the `make_model_opus56` skill.
 
 ## The style: rich, but organised
 
