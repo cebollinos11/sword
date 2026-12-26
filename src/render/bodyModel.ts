@@ -30,7 +30,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   female: 'female_old',
   monk: 'monk_old',
   prince: 'prince_old',
-  brawler: 'brawler_old',
   librarian: 'librarian_old',
   duelist: 'duelist_old',
   snake: 'snake_old',
