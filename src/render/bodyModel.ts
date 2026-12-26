@@ -8,7 +8,7 @@ import { BodyRig } from './bodyRig';
  * The skinned Body models (public/models/<model>.glb), made by art/build_<model>.py (see the body-model-painted skill).
  * A few reuse another's file (`MODEL_FILES`).
  */
-export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'bones', 'cinder', 'invisible'] as const;
+export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'bones', 'cinder', 'jester', 'seer', 'pirate', 'invisible'] as const;
 
 /**
  * The same characters in a simpler, PlayStation 1 style (about 1,200 triangles, nearly flat colours): only for a Player to pick. They are
@@ -69,6 +69,9 @@ const LABELS: Record<(typeof BODY_MODELS)[number], string> = {
   wizard: 'Wizard',
   bones: 'Old Bones',
   cinder: 'Cinder',
+  jester: 'Jester',
+  seer: 'Fortune Teller',
+  pirate: 'Pirate Queen',
   invisible: 'Invisible Man',
 };
 

@@ -36,7 +36,7 @@ const HEAD_SIZE = { w: 128, h: 128 };
 /** A head's picture shows this much of the Body, top to bottom (m): the head and a little round it, within these. */
 const HEAD_SHOT = { room: 1.25, least: 0.4, most: 0.62 };
 /** Heads whose shot from the model itself is off: how much of the model (m) below its top is taken for the head (a hat's strings, a beard to the waist...). */
-const HEAD_TALL: Partial<Record<BodyModelName, number>> = { duelist: 0.42, duelist_old: 0.42, duelist_psx: 0.42, snowman: 0.44 };
+const HEAD_TALL: Partial<Record<BodyModelName, number>> = { duelist: 0.42, duelist_old: 0.42, duelist_psx: 0.42, snowman: 0.44, jester: 0.42, seer: 0.42, pirate: 0.42 };
 /** A neutral colour for the Bodies' Team-coloured parts in their own pictures. */
 const NEUTRAL = 0x8a8f99;
 
