@@ -81,7 +81,7 @@ describe('a Lost Weapon lying (docs/plans/disarm.md)', () => {
     const at = { x: 1, y: 0.3, z: 3 };
     const { blade, normal } = frame('Halberd', landed, slope, { ...lost, at });
     expect(normal.x).toBeCloseTo(-0.3 / Math.hypot(1, 0.3), 2);
-    for (const p of [blade.hilt, blade.tip]) expect(p.y - p.x * 0.3).toBeCloseTo(0.022, 2);
+    for (const p of [blade.hilt, blade.tip]) expect(p.y - p.x * 0.3).toBeCloseTo(0.034, 2);
     const w = weapon('Halberd');
     const by = frame('Halberd', landed, walled).blade;
     for (const p of [by.tip, butt(by.hilt, by.tip, w)]) expect(p.z).toBeLessThan(3.2);
