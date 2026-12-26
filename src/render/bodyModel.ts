@@ -11,7 +11,7 @@ import { BodyRig } from './bodyRig';
 export const BODY_MODELS = ['female', 'monk', 'prince', 'brawler', 'librarian', 'duelist', 'snake', 'wraith', 'asturian', 'templar', 'uruk', 'croc', 'tinman', 'goblin', 'ranger', 'vampiress', 'hamster', 'snowman', 'wizard', 'invisible'] as const;
 
 /**
- * The models the painted ones replaced: only for a Player to pick, listed last in the menu. They are never worn at random, nor loaded
+ * The models that those of today replaced: only for a Player to pick, listed last in the menu. They are never worn at random, nor loaded
  * before someone wears them.
  */
 export const OLD_BODIES = [
