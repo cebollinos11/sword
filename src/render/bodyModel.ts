@@ -35,7 +35,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   snake: 'snake_old',
   wraith: 'wraith_old',
   uruk: 'uruk_old',
-  croc: 'croc_old',
   tinman: 'tinman_old',
   ranger: 'ranger_old',
   hamster: 'hamster_old',
