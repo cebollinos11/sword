@@ -10,6 +10,7 @@ import { secondsToTicks } from './constants';
 import { walkDistance, walkField, type CrowdFighter, type CrowdState, type SquadBrain } from './crowd';
 import { clearanceAt, inSight, lineClear, steerToward, type BattleMap, type DestinationFields } from './destinations';
 import type { WarbandHomes } from './delver/warbands';
+import { gapBetween, inView, riseTo, seesBody, type SightBody } from './sight';
 import { brainTicks, closeRanks, COLUMN, formationSpot, LINE, LOOSE, squadNarrows, walkAnchors, type SquadState, type SquadStep } from './squad';
 import { BACK, CHASE, GUARD, LEASHED, PATROL, RETURN, STAND, warbandStands } from './warbandAware';
 
@@ -68,21 +69,6 @@ export function unawareStep(battle: BattleTuning, map: BattleMap, crowd: Pick<Cr
   }
   const pace = Math.min(1, d / UNAWARE_SLOW);
   return { x: Math.sin(way) * pace, z: Math.cos(way) * pace, face: way };
-}
-
-/**
- * Whether a Soldier at (sx, sz) facing yaw `facing` sees a body at (tx, tz) within `sight` (flat): within `rules.sense` all round, else only
- * inside its view cone (`rules.sightCone`, the cone's full angle in degrees, centred on its facing). `cone` false (an aware Warband looking
- * about), or a facing that is not a number: all round. Walls and levels are not checked here.
- */
-export function inView(rules: Pick<DelverTuning, 'sight' | 'sightCone' | 'sense'>, sx: number, sz: number, facing: number, tx: number, tz: number, cone: boolean): boolean {
-  const dx = tx - sx;
-  const dz = tz - sz;
-  const d2 = dx * dx + dz * dz;
-  if (d2 > rules.sight * rules.sight) return false;
-  if (!cone || facing !== facing || d2 <= rules.sense * rules.sense) return true;
-  // Inside the cone: the angle off its facing at most half the cone.
-  return Math.sin(facing) * dx + Math.cos(facing) * dz >= Math.cos(((rules.sightCone / 2) * Math.PI) / 180) * Math.sqrt(d2);
 }
 
 /**
@@ -215,7 +201,8 @@ export function warbandBrain(homes: WarbandHomes, rules: DelverTuning, doors: re
  *  - A Warband with none living is wiped: it stands and never thinks again (nothing respawns on a Floor). It is `broken` below
  *    `squad.moraleThreshold` of the Soldiers it deployed with (`WarbandState.size`).
  *  - A Warband whose Soldiers lag (`squad.lag`) regroups first: its anchor is put where its nearest in-Crowd Soldier stands, on that Soldier's Walk Surface.
- *  - It sees a party Fighter when one of its living Soldiers has it within `sight` flat, feet no more than `levels.promote` above or below, and in sight past the Floor's Walls;
+ *  - It sees a party Fighter when one of its living Soldiers has it within `sight` (straight, up and down too) and its shoulders in sight of the Soldier's eyes
+ *    past the Floor's Walls, shut Doors and floors (`seesBody`: Sizes and a crouch count);
  *    while it GUARDS or PATROLS, only inside that Soldier's view cone (`sightCone` round its heading, a promoted one's facing) (`inView`), or within `sense` all round for `senseSeconds` on end (`senseDiscs`, every Tick).
  *  - GUARD holds its post: each `wander.seconds` it picks its post or a wander spot round it (`wanderLeg`, `wanderSpots`) and strolls there at
  *    `wander.pace`, facing its guard facing at the post and out from it at a spot. PATROL walks its loop, the leg advancing at each point.
@@ -385,20 +372,23 @@ interface WarbandStep {
   readonly editPlace: () => number[];
 }
 
+/** A party Fighter as the Warbands see it. (One with no height is on the Soldier's level, `y`.) */
+const bodyOf = (f: CrowdFighter, y: number): SightBody => ({ x: f.x, y: f.y ?? y, z: f.z, tall: f.tall ?? 1, low: f.low ?? 0 });
+
 /**
- * Where living Soldier i stands and looks, as the Warbands see from: its Fighter's place, feet and facing while promoted, else its place in the
- * Crowd on its Walk Surface and its heading. Null for a fallen Soldier, or a promoted one whose Fighter is not in `fighters`.
+ * Where living Soldier i stands and looks, as the Warbands see from: its Fighter's place, feet, crouch and facing while promoted, else its place
+ * in the Crowd, standing on its Walk Surface, and its heading. Its Size is its own. Null for a fallen Soldier, or a promoted one whose Fighter is not in `fighters`.
  */
-function soldierEye(step: Pick<WarbandStep, 'crowd' | 'fighters' | 'map'>): (i: number) => { sx: number; sz: number; sy: number; facing: number } | null {
+function soldierEye(step: Pick<WarbandStep, 'crowd' | 'fighters' | 'map'>): (i: number) => (SightBody & { readonly facing: number }) | null {
   const { crowd, fighters, map } = step;
   return (i) => {
     if (!crowd.alive[i]) return null;
     if (crowd.slot[i]! >= 0) {
       const g = fighters.find((h) => h.slot === crowd.slot[i]);
-      return g ? { sx: g.x, sz: g.z, sy: g.y ?? NaN, facing: g.facing ?? NaN } : null;
+      return g ? { ...bodyOf(g, soldierHeight(map.field, crowd.surface[i]!, g.x, g.z)), facing: g.facing ?? NaN } : null;
     }
-    const [sx, sz] = [crowd.x[i]!, crowd.z[i]!];
-    return { sx, sz, sy: soldierHeight(map.field, crowd.surface[i]!, sx, sz), facing: crowd.heading[i]! };
+    const [x, z] = [crowd.x[i]!, crowd.z[i]!];
+    return { x, z, y: soldierHeight(map.field, crowd.surface[i]!, x, z), tall: crowd.sizeHeight[i] ?? 1, low: 0, facing: crowd.heading[i]! };
   };
 }
 
@@ -440,8 +430,8 @@ function takeStand(step: Pick<WarbandStep, 'crowd' | 'homes' | 'rules' | 'tick' 
 
 /**
  * The sense discs (docs/plans/delver.md, "Stealth"), every Tick, from the Soldiers and the party as they stood at its start: an unaware, unbroken
- * Warband (GUARD or PATROL) one of whose living Soldiers has a party Fighter within `sense` (flat, feet no more than `levels.promote` apart, in
- * sight past the Walls) notes the Tick (`near`) and keeps it while some party Fighter stays so; `senseSeconds` on, it spots the Fighter
+ * Warband (GUARD or PATROL) one of whose living Soldiers has a party Fighter within `sense` (across the ground and any gap in height between the
+ * two bodies, and in sight, `seesBody`) notes the Tick (`near`) and keeps it while some party Fighter stays so; `senseSeconds` on, it spots the Fighter
  * nearest any of its Soldiers then (`spot`). With none within, and once it is aware, `near` is -1. Its view cones are its brain's, on its Ticks.
  */
 function senseDiscs(step: WarbandStep): void {
@@ -461,11 +451,12 @@ function senseDiscs(step: WarbandStep): void {
       const at = eye(i);
       if (!at) continue;
       party.forEach(({ f }, e) => {
-        const d2 = (f.x - at.sx) ** 2 + (f.z - at.sz) ** 2;
+        const flat2 = (f.x - at.x) ** 2 + (f.z - at.z) ** 2;
+        if (flat2 > r2) return;
+        const body = bodyOf(f, at.y);
+        const d2 = flat2 + gapBetween(at, body) ** 2;
         if (d2 > r2 || (best[q]! >= 0 && d2 >= bestD[q]!)) return;
-        const fy = f.y ?? NaN;
-        if (at.sy === at.sy && fy === fy && Math.abs(at.sy - fy) > battle.levels.promote) return;
-        if (!inSight(map.fields, at.sx, at.sz, f.x, f.z, 0, at.sy, fy) || doorBetween(doors, at.sx, at.sz, at.sy, f.x, f.z, fy)) return;
+        if (!seesBody(map.field.arena, doors, at, body)) return;
         best[q] = e;
         bestD[q] = d2;
       });
@@ -520,7 +511,6 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
   const w = crowd.warbands!;
   const p = battle.squad;
   const field = map.field;
-  const fields = map.fields;
   const lv = battle.levels;
   const forget = secondsToTicks(rules.forgetSeconds);
   let ax = old.x[q]!;
@@ -574,19 +564,15 @@ function thinkWarband(step: WarbandStep, q: number, members: readonly number[]):
   // An unaware Warband (GUARD, PATROL) sees only inside each Soldier's view cone (its `sense` disc is `senseDiscs`', every Tick); a chasing one looks all about.
   const cone = mode[q] === GUARD || mode[q] === PATROL;
   const looks = cone ? { ...rules, sense: 0 } : rules;
-  // A guard on high ground watches the floor below it, over its own edge (at its own height), until it is off on an ordinary chase.
   const hold = rules.floor.posts?.hold;
-  const high = hold !== undefined && w.post[q]! >= 0 && homes.posts[w.post[q]!]!.ground === 'high' && (cone || near[q]! >= 0);
   const lookOut = (): number[] => {
     const out: number[] = [];
     party.forEach(({ f }, e) => {
-      const fy = f.y ?? NaN;
       for (const i of members) {
         const at = eye(i);
         if (!at) continue;
-        const { sx, sz, sy, facing } = at;
-        if (!inView(looks, sx, sz, facing, f.x, f.z, cone) || (sy === sy && fy === fy && Math.abs(sy - fy) > (high ? hold.down : lv.promote))) continue;
-        if (inSight(fields, sx, sz, f.x, f.z, 0, sy, high ? Math.max(sy, fy) : fy) && !doorBetween(doors, sx, sz, sy, f.x, f.z, fy)) {
+        const body = bodyOf(f, at.y);
+        if (inView(looks, at.x, at.z, at.facing, f.x, f.z, cone, riseTo(at, body)) && seesBody(field.arena, doors, at, body)) {
           out.push(e);
           break;
         }

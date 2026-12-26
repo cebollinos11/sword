@@ -149,7 +149,9 @@ describe('a guard on its ground', { timeout: TIMEOUT }, () => {
     const m = met(['high'], 0, 60, [base.battle.levels.promote + 0.1, hold.down]);
     const { crowd } = noticed(m);
     expect(crowd.warbands!.leg[m.q]).toBe(STAND);
-    expect(() => noticed(m, false)).toThrow('never noticed');
+    // Any guard sees down there; only one that holds its ground stands.
+    const without = noticed(m, false).crowd.warbands!;
+    expect([without.mode[m.q], without.near[m.q]]).toEqual([CHASE, -1]);
   });
 
   it('a guard at its Hall\'s centre, and a patrol, chase as without the hold', () => {

@@ -334,7 +334,7 @@ export class DuelScreen implements MatchScreen {
     spottedMarks.update(frozen ? 0 : elapsed, curr.duel, matchTuning, (p) => renderer.toScreen(p));
     // The Warbands' view cones round the local Fighter (or the camera, for a traitor waiting for its next Soldier): a dev view, and what Thief's Goggles show.
     const goggles = mine?.inventory !== undefined && inventorySees(matchTuning, mine.inventory, 'viewCones');
-    if ((menu.viewCones || goggles) && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z);
+    if ((menu.viewCones || goggles) && !shot) renderer.viewCones.update(curr.duel, matchTuning, mine?.position.x ?? renderer.camera.position.x, mine?.position.z ?? renderer.camera.position.z, mine?.size?.height, mine?.crouch);
     else renderer.viewCones.hide();
     // Each footstep the audio plays, as a ring where it fell, and the Crowd's footfalls a second (a dev view, docs/plans/footsteps.md, Stage 5).
     if (menu.footsteps && !shot) {

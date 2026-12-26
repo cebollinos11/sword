@@ -431,6 +431,9 @@ export interface CrowdFighter {
   readonly slot?: number;
   /** Its facing (yaw), for a Floor's Warbands' view cones (`inView`): a promoted Soldier's. Absent: it sees all round. */
   readonly facing?: number;
+  /** How tall it is, a multiple of the standard body (its Size), and how far (m) its crouch lowers it, for what the Warbands see (`sight.ts`). Absent: 1, and standing. */
+  readonly tall?: number;
+  readonly low?: number;
 }
 
 /**
