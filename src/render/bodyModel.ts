@@ -31,7 +31,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   monk: 'monk_old',
   prince: 'prince_old',
   librarian: 'librarian_old',
-  duelist: 'duelist_old',
   snake: 'snake_old',
   wraith: 'wraith_old',
   uruk: 'uruk_old',
