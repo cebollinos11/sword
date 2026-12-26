@@ -10,6 +10,7 @@
 import { groundBelow, lostWeaponAt, wallCrossing, type BladeTransform, type LostWeapon, type ShieldFrame, type Vec3 } from '../sim';
 import type { ArenaGeometry, TuningData, WeaponTuning } from '../tuning';
 import { FLAIL_LINKS, flailBallRadius, shaftLength, type FlailChain } from './flailChain';
+import { modelScale, weaponModel } from './weaponModels';
 
 /** A Lost Weapon as drawn at one moment: its parts where they would be in the hand of whoever held it so. */
 export interface LostWeaponFrame {
@@ -67,25 +68,13 @@ interface Extent {
   readonly frontRest: number;
 }
 
-/** How Weapon `w` rests on its flat, by its look (the sizes are those `FighterView` draws it with). */
+/** How Weapon `w` rests on its flat, as its model has it (`weaponModels.ts`). */
 function extentOf(w: WeaponTuning): Extent {
-  const back = w.gripLength;
-  switch (w.look) {
-    case 'polearm':
-      return { back, front: w.length, backRest: 0.018, frontRest: 0.018 };
-    case 'staff':
-      return { back, front: w.length, backRest: 0.027, frontRest: 0.027 };
-    case 'hammer':
-      // On the flat of its head, the butt of the shaft down.
-      return { back, front: w.length - w.head / 2, backRest: 0.02, frontRest: w.head * 0.47 };
-    case 'flail':
-      return { back, front: shaftLength(w, w.length), backRest: 0.02, frontRest: 0.026 };
-    case 'dagger':
-      return { back, front: w.length, backRest: 0.026, frontRest: 0.006 };
-    default:
-      // A sword lies on its pommel and its point.
-      return { back, front: w.length, backRest: 0.028, frontRest: 0.006 };
-  }
+  const model = weaponModel(w);
+  const { across } = modelScale(model, w);
+  // A hammer lies on the flat of its head, the butt of the shaft down; a flail's chain and ball lie on their own.
+  const front = w.look === 'hammer' ? w.length - w.head / 2 : w.look === 'flail' ? shaftLength(w, w.length) : w.length;
+  return { back: w.gripLength, front, backRest: model.rest.back * across, frontRest: model.rest.front * across };
 }
 
 /** How one rigid piece lies: its hand and axis, its edge (level with the ground) and the way up from its flat. */

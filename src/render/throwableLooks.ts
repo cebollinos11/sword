@@ -1,18 +1,19 @@
 /**
- * How the Throwing Spear and the Fuma Shuriken look (docs/plans/throwables.md, Stage 2), beside the dagger's (daggerView.ts): their
- * meshes, built from primitives, and where each sits in the off (left) hand through a Throw's Wind-up, in flight, stuck in a Wall or the
+ * How the Throwables look (docs/plans/throwables.md, Stage 2): their low-poly models, and where the Throwing Spear and the Fuma Shuriken
+ * (the dagger's places are in daggerView.ts) each sit in the off (left) hand through a Throw's Wind-up, in flight, stuck in a Wall or the
  * floor and embedded in a body. Pure functions of the Simulation's state and the drawn poses; render-only (ADR 0001).
  */
 import * as THREE from 'three';
 import { TICK_SECONDS, type SkeletonPose, type Vec3 } from '../sim';
 import type { ThrowableLook } from '../tuning';
+import { blade, merged, plain, pointingForward, turned } from './lowPoly';
+import { IRON, LEATHER, WOOD } from './weaponModels';
 
 /** Spear dimensions (m) along its length, from its centre of mass (where the Simulation's point is and the hand grips it): its tip ahead, its butt behind. */
 export const SPEAR_TIP = 0.72;
 export const SPEAR_BUTT = 0.88;
-/** The iron head's length, back from the tip, and its socket's. */
+/** The steel head's length, back from the tip. */
 const SPEAR_HEAD = 0.2;
-const SPEAR_SOCKET = 0.06;
 
 /** The Fuma's reach (m): its blade tips from the centre of its ring (the Simulation's `radius`, the star's reach). */
 export const FUMA_REACH = 0.7;
@@ -38,72 +39,75 @@ export function fumaWindUpSpin(ticks: number, alpha = 0): number {
   return t < FUMA_SPIN_UP_SECONDS ? (w * t * t) / (2 * FUMA_SPIN_UP_SECONDS) : w * (t - FUMA_SPIN_UP_SECONDS / 2);
 }
 
-/** The materials and geometry every Throwable mesh shares. */
-export interface ThrowableParts {
-  readonly steel: THREE.Material;
-  readonly iron: THREE.Material;
-  readonly wood: THREE.Material;
-  readonly shaft: THREE.BufferGeometry;
-  readonly head: THREE.BufferGeometry;
-  readonly socket: THREE.BufferGeometry;
-  readonly ring: THREE.BufferGeometry;
-  readonly blade: THREE.BufferGeometry;
+/** A dagger's dimensions (m): its blade from the origin to its tip, its handle behind. */
+export const DAGGER_BLADE = 0.22;
+export const DAGGER_HANDLE = 0.1;
+
+/** A Throwable's model, pointing along +z: its steel, and everything else on it, each face with its own colour. */
+interface ThrowableModel {
+  readonly steel: THREE.BufferGeometry;
+  readonly fittings: THREE.BufferGeometry;
 }
 
-export function throwableParts(steel: THREE.Material, wood: THREE.Material): ThrowableParts {
+/** The Throwing Dagger: a flat leaf of a blade, broadest near its shoulders, on a bound handle with an iron end; its tip at z = DAGGER_BLADE, the origin where they meet. */
+function daggerModel(): ThrowableModel {
   return {
-    steel,
-    wood,
-    iron: new THREE.MeshLambertMaterial({ color: 0x55575c, flatShading: true }),
-    // Cylinders and cones stand along +y; the meshes are turned onto +z.
-    shaft: new THREE.CylinderGeometry(0.014, 0.017, SPEAR_TIP - SPEAR_HEAD + SPEAR_BUTT, 6),
-    head: new THREE.ConeGeometry(0.03, SPEAR_HEAD, 4),
-    socket: new THREE.CylinderGeometry(0.02, 0.018, SPEAR_SOCKET, 6),
-    ring: new THREE.TorusGeometry(FUMA_RING, 0.032, 5, 14),
-    // A blade: a four-sided cone, flattened into a leaf, from the ring out to the tip.
-    blade: new THREE.ConeGeometry(0.15, FUMA_REACH - FUMA_RING + 0.04, 4),
+    steel: pointingForward(blade([[-0.005, -0.009, 0.009, 0.013], [0.045, -0.02, 0.02, 0.013], [0.11, -0.017, 0.017, 0.012], [DAGGER_BLADE, 0, 0, 0]], 'double')),
+    fittings: pointingForward(merged(turned([[-DAGGER_HANDLE + 0.02, 0.011], [0.002, 0.0125]], 5, LEATHER), turned([[-DAGGER_HANDLE, 0.009], [-DAGGER_HANDLE + 0.012, 0.0175], [-DAGGER_HANDLE + 0.024, 0.01]], 5, IRON))),
   };
 }
 
-/** A Spear mesh pointing along +z: its tip at z = SPEAR_TIP, its butt at z = -SPEAR_BUTT, its centre of mass at the origin. */
-export function spearMesh(p: ThrowableParts): THREE.Group {
-  const g = new THREE.Group();
-  const along = (mesh: THREE.Mesh, from: number, to: number): THREE.Mesh => {
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.z = (from + to) / 2;
-    g.add(mesh);
-    return mesh;
+/** The Throwing Spear: a long leaf head on an iron socket; its tip at z = SPEAR_TIP, its butt at z = -SPEAR_BUTT, its centre of mass at the origin. */
+function spearModel(): ThrowableModel {
+  const neck = SPEAR_TIP - SPEAR_HEAD;
+  return {
+    steel: pointingForward(blade([[neck, -0.01, 0.01, 0.018], [neck + 0.05, -0.03, 0.03, 0.02], [neck + 0.11, -0.025, 0.025, 0.018], [SPEAR_TIP, 0, 0, 0]], 'double')),
+    fittings: pointingForward(
+      merged(
+        turned([[-SPEAR_BUTT + 0.05, 0.015], [0, 0.0175], [neck - 0.05, 0.0145]], 6, WOOD),
+        turned([[neck - 0.09, 0.0175], [neck - 0.075, 0.021], [neck + 0.01, 0.013]], 6, IRON),
+        turned([[-0.07, 0.0195], [0.07, 0.0195]], 6, LEATHER),
+        turned([[-SPEAR_BUTT, 0.004], [-SPEAR_BUTT + 0.07, 0.0185]], 6, IRON),
+      ),
+    ),
   };
-  along(new THREE.Mesh(p.shaft, p.wood), -SPEAR_BUTT, SPEAR_TIP - SPEAR_HEAD);
-  along(new THREE.Mesh(p.head, p.steel), SPEAR_TIP - SPEAR_HEAD, SPEAR_TIP).scale.set(1, 1, 0.45);
-  along(new THREE.Mesh(p.socket, p.iron), SPEAR_TIP - SPEAR_HEAD - SPEAR_SOCKET, SPEAR_TIP - SPEAR_HEAD + 0.01);
-  return g;
 }
 
-/**
- * A Fuma mesh lying flat in its x-z plane around its ring at the origin, one blade pointing along +z: four leaf blades swept a little
- * back from the spin (a pinwheel's), each flattened, so it reads as a star seen from above and as a thin blade edge on.
- */
-export function fumaMesh(p: ThrowableParts): THREE.Group {
+/** The Fuma: four broad hooked blades round an iron ring at the origin, one pointing along +z, lying flat in the x-z plane, each swept back from the spin. */
+function fumaModel(): ThrowableModel {
+  // Its point `FUMA_REACH` from the middle, back from the spin.
+  const back = -0.13;
+  const tip = Math.sqrt(FUMA_REACH ** 2 - back ** 2);
+  const blades = [0, 1, 2, 3].map((k) =>
+    pointingForward(blade([[FUMA_RING, -0.08, 0.08, 0.03], [0.24, -0.105, 0.09, 0.03], [0.46, -0.135, 0.02, 0.024], [tip, back, back, 0]], 'double')).rotateY((k * Math.PI) / 2),
+  );
+  return { steel: merged(...blades), fittings: plain(new THREE.TorusGeometry(FUMA_RING, 0.032, 4, 8).rotateX(Math.PI / 2), IRON) };
+}
+
+const BUILD: Readonly<Record<ThrowableLook, () => ThrowableModel>> = { dagger: daggerModel, spear: spearModel, fuma: fumaModel };
+
+/** Each Throwable's model, built once and shared by every mesh of it (nobody frees them). */
+const built = new Map<ThrowableLook, ThrowableModel>();
+
+/** The model of a Throwable that looks like `look`. */
+export function throwableModel(look: ThrowableLook): ThrowableModel {
+  let m = built.get(look);
+  if (!m) built.set(look, (m = BUILD[look]()));
+  return m;
+}
+
+/** What every Throwable's mesh is drawn with. */
+export interface ThrowableMaterials {
+  readonly steel: THREE.Material;
+  /** Reads its geometry's colours. */
+  readonly fittings: THREE.Material;
+}
+
+/** A Throwable's mesh pointing along +z, as its model has it. */
+export function throwableMesh(look: ThrowableLook, { steel, fittings }: ThrowableMaterials): THREE.Group {
+  const m = throwableModel(look);
   const g = new THREE.Group();
-  const ring = new THREE.Mesh(p.ring, p.iron);
-  ring.rotation.x = Math.PI / 2;
-  g.add(ring);
-  const length = FUMA_REACH - FUMA_RING + 0.04;
-  for (let k = 0; k < 4; k++) {
-    const arm = new THREE.Group();
-    arm.rotation.y = (k * Math.PI) / 2;
-    const blade = new THREE.Mesh(p.blade, p.steel);
-    // The cone's point along +z, flat in the plane, swept back a little.
-    blade.rotation.set(Math.PI / 2, 0, 0);
-    blade.scale.set(1, 1, 0.16);
-    blade.position.set(-0.036, 0, FUMA_RING - 0.04 + length / 2);
-    const sweep = new THREE.Group();
-    sweep.rotation.y = -0.18;
-    sweep.add(blade);
-    arm.add(sweep);
-    g.add(arm);
-  }
+  g.add(new THREE.Mesh(m.steel, steel), new THREE.Mesh(m.fittings, fittings));
   return g;
 }
 
