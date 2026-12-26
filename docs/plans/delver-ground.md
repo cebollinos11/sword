@@ -11,7 +11,7 @@ Date: 2026-12-23. Status: built (`DELVER_VERSION` 40). Items 1 to 3 of `docs/pla
 
 About a third of all posts move; a plain Hall offers nothing, and Lava Bridges, drawn rooms and Uphills keep the centre. The Soldiers' places come in from an edge. `planner/posts.ts`; the judge checks each ground.
 
-**They hold it** (`posts.hold`). A guard Warband on such a ground that notices the party forms a line on its post, facing it, and throws what it has. It lets go when a party Fighter comes within 6.5 m (`distance`), when 8 s (`seconds`) pass, or when it is hurt. After a close release it fights near its ground for 8 s more (`leash` 9 m, `leashSeconds`), then chases as any Warband. From a height it sees the party up to 6 m below (`down`), by its ordinary sight and cone. Patrols, centre posts and the Boss are as they were.
+**They hold it** (`posts.hold`). A guard Warband on such a ground that notices the party forms a line on its post, facing it, and throws what it has. It lets go when a party Fighter comes within 6.5 m (`distance`), when 8 s (`seconds`) pass, or when it is hurt. After a close release it fights near its ground for 8 s more (`leash` 9 m, `leashSeconds`), then chases as any Warband. From a height it sees the party below by its ordinary sight and cone (`docs/plans/delver.md`, "Eyes to shoulders"), and is promoted up to 6 m above them (`down`). Patrols, centre posts and the Boss are as they were.
 
 ## 2. Edges come to the fight (`delver.floor.edges`)
 - **Lava nearer** in Fight and Empty Halls: 4 m from the centre (`dry`), not 6. The other kinds keep 6 m.

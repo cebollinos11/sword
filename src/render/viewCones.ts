@@ -1,13 +1,13 @@
 /**
  * View cones (a developer view, `?dev=1`; docs/plans/delver.md, "Stealth"): on a Delver Floor, a fan on the ground for each Warband Soldier
  * near the local Fighter showing where it can spot the party. An unaware Warband's Soldier gets its view cone (`delver.sightCone` round its
- * heading, out to `delver.sight`) in yellow and its all-round `delver.sense` disc; each ray of the fan stops at the first Wall (`inSight`), so
- * the fan is what it actually sees. A Soldier of an aware Warband (chasing, returning or broken) looks all round: only a red `sense` disc marks
+ * heading, out to `delver.sight`) in yellow and its all-round `delver.sense` disc; each ray of the fan stops where the
+ * Soldier would lose sight of the local Fighter there on its level (`seesBody`: its Size and its crouch count), so the fan is what it actually sees. A Soldier of an aware Warband (chasing, returning or broken) looks all round: only a red `sense` disc marks
  * it. Render only: it reads the Simulation's state and never touches it.
  */
 import * as THREE from 'three';
-import { doorBetween, floorDoors, floorOf, shutDoors } from '../sim/delver';
-import { battleMapOf, inSight, soldierHeight, warbandUnaware, type SimState } from '../sim';
+import { floorDoors, floorOf, shutDoors } from '../sim/delver';
+import { battleMapOf, seesBody, soldierHeight, warbandUnaware, type SimState } from '../sim';
 import { arenaTuning } from '../sim/delver';
 import type { TuningData } from '../tuning';
 
@@ -55,10 +55,10 @@ export class ViewCones {
   }
 
   /**
-   * Draws the cones of `duel`'s Warband Soldiers round (cx, cz), the local Fighter. The fans are rebuilt once per Tick (a frame of the same
+   * Draws the cones of `duel`'s Warband Soldiers round (cx, cz), the local Fighter, `tall` (a multiple of the standard body) and crouched `crouch` (0 to 1). The fans are rebuilt once per Tick (a frame of the same
    * Tick keeps them). A state with no Warbands draws nothing.
    */
-  update(duel: SimState, tuning: TuningData, cx: number, cz: number): void {
+  update(duel: SimState, tuning: TuningData, cx: number, cz: number, tall = 1, crouch = 0): void {
     const crowd = duel.crowd;
     if (!crowd?.warbands) return this.hide();
     this.root.visible = true;
@@ -69,7 +69,7 @@ export class ViewCones {
     const map = battleMapOf(t.battle, duel.arena);
 
     // The living Soldiers near the centre: where each stands and faces (a promoted one as its Fighter), nearest first.
-    const near: { x: number; z: number; y: number; facing: number; unaware: boolean; d: number }[] = [];
+    const near: { x: number; z: number; y: number; tall: number; low: number; facing: number; unaware: boolean; d: number }[] = [];
     for (let i = 0; i < crowd.x.length; i++) {
       const q = crowd.squad[i]!;
       if (!crowd.alive[i] || q < 0) continue;
@@ -81,25 +81,26 @@ export class ViewCones {
       const d = Math.hypot(x - cx, z - cz);
       if (d > RANGE) continue;
       const y = f ? f.y : soldierHeight(map.field, crowd.surface[i]!, x, z);
-      near.push({ x, z, y, facing: f ? f.facing : crowd.heading[i]!, unaware: warbandUnaware(crowd, t.battle, q), d });
+      near.push({ x, z, y, tall: f ? (f.size?.height ?? 1) : (crowd.sizeHeight[i] ?? 1), low: f ? f.crouch * t.fighter.crouchDepth : 0, facing: f ? f.facing : crowd.heading[i]!, unaware: warbandUnaware(crowd, t.battle, q), d });
     }
     near.sort((a, b) => a.d - b.d);
     near.length = Math.min(near.length, MAX_SOLDIERS);
 
     const shut = shutDoors(floorDoors(floorOf(tuning, duel.arena)!.plan, rules.doors), duel.delver?.doors);
-    const sees = (x: number, z: number, y: number, tx: number, tz: number) => inSight(map.fields, x, z, tx, tz, 0, y, y) && !doorBetween(shut, x, z, y, tx, tz, y);
+    const low = crouch * t.fighter.crouchDepth;
+    const sees = (s: (typeof near)[number], x: number, z: number) => seesBody(map.field.arena, shut, s, { x, y: s.y, z, tall, low });
 
     this.tris = 0;
-    /** How far (m, at most `reach`) a ray from (x, z) at yaw `a` goes before a Wall or a shut Door. */
-    const ray = (x: number, z: number, y: number, a: number, reach: number): number => {
+    /** How far (m, at most `reach`) a ray from Soldier `s` at yaw `a` goes before it sees the local Fighter no more. */
+    const ray = (s: (typeof near)[number], a: number, reach: number): number => {
       const sx = Math.sin(a);
       const sz = Math.cos(a);
-      if (sees(x, z, y, x + sx * reach, z + sz * reach)) return reach;
+      if (sees(s, s.x + sx * reach, s.z + sz * reach)) return reach;
       let lo = 0;
       let hi = reach;
       for (let k = 0; k < CLIP_STEPS; k++) {
         const mid = (lo + hi) / 2;
-        if (sees(x, z, y, x + sx * mid, z + sz * mid)) lo = mid;
+        if (sees(s, s.x + sx * mid, s.z + sz * mid)) lo = mid;
         else hi = mid;
       }
       return lo;
@@ -108,10 +109,10 @@ export class ViewCones {
     const fan = (s: (typeof near)[number], a0: number, a1: number, rays: number, reach: number, colour: THREE.Color): void => {
       const h = s.y + LIFT;
       let pa = a0;
-      let pr = ray(s.x, s.z, s.y, pa, reach);
+      let pr = ray(s, pa, reach);
       for (let k = 1; k <= rays; k++) {
         const a = a0 + ((a1 - a0) * k) / rays;
-        const r = ray(s.x, s.z, s.y, a, reach);
+        const r = ray(s, a, reach);
         const o = this.tris * 9;
         this.positions.set([s.x, h, s.z, s.x + Math.sin(pa) * pr, h, s.z + Math.cos(pa) * pr, s.x + Math.sin(a) * r, h, s.z + Math.cos(a) * r], o);
         for (let v = 0; v < 3; v++) this.colours.set([colour.r, colour.g, colour.b], o + v * 3);

@@ -13,8 +13,8 @@
  * Soldiers alike. The Crowd, the Squads' anchors and the destination fields all move by `trace`, so the fields only ever lead a Squad
  * where its Soldiers can walk.
  */
-import { deadly, onSurface, surfaceHeight, surfacesAt } from './ground';
-import type { ArenaGeometry, LevelsTuning } from '../tuning';
+import { floorBetween, deadly, onSurface, surfaceHeight, surfacesAt } from './ground';
+import type { ArenaGeometry, LevelsTuning, WallSegment } from '../tuning';
 
 /** A walk is traced in steps of at most this (m): short enough that no Walk Surface of a Battle map is stepped over. */
 const SUB = 0.25;
@@ -82,6 +82,39 @@ export function walled(arena: ArenaGeometry, lv: LevelsTuning, px: number, pz: n
         if (segmentsCross(px, pz, qx, qz, w.a.x, w.a.z, w.b.x, w.b.z)) return true;
       }
   return false;
+}
+
+/** Whether Wall `w` stands across the straight line from (x, y, z) to (tx, ty, tz), at the line's height where they cross. */
+function stopsRay(w: WallSegment, x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+  // All of the line over its top, or under its foot (a doorway's lintel): the usual case, and cheap.
+  if (w.top <= Math.min(y, ty) || w.bottom >= Math.max(y, ty)) return false;
+  const dx = tx - x;
+  const dz = tz - z;
+  const ex = w.b.x - w.a.x;
+  const ez = w.b.z - w.a.z;
+  const denom = dx * ez - dz * ex;
+  if (Math.abs(denom) < 1e-12) return false;
+  const t = ((w.a.x - x) * ez - (w.a.z - z) * ex) / denom;
+  const u = ((w.a.x - x) * dz - (w.a.z - z) * dx) / denom;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return false;
+  const h = y + (ty - y) * t;
+  return h > w.bottom && h < w.top;
+}
+
+/**
+ * Whether an eye at (x, y, z) sees the point (tx, ty, tz) in `arena`: no Wall, none of `doors` (those standing shut) and no floor (`floorBetween`)
+ * lies across the straight line between them. Heights are the points' own (world), not feet: it passes over a low Wall, under a lintel and
+ * down off a ledge, as far as its slope lets it.
+ */
+export function rayClear(arena: ArenaGeometry, doors: readonly WallSegment[], x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+  for (const w of doors) if (stopsRay(w, x, y, z, tx, ty, tz)) return false;
+  const g = wallGridOf(arena);
+  const c0 = wallCell(g, Math.min(x, tx), g.x0);
+  const c1 = wallCell(g, Math.max(x, tx), g.x0);
+  const r0 = wallCell(g, Math.min(z, tz), g.z0);
+  const r1 = wallCell(g, Math.max(z, tz), g.z0);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) for (const k of g.cells[r * g.side + c]!) if (stopsRay(arena.walls[k]!, x, y, z, tx, ty, tz)) return false;
+  return !floorBetween(arena, x, y, z, tx, ty, tz);
 }
 
 /**

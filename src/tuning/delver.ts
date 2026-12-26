@@ -43,7 +43,7 @@ export interface DelverHoldTuning {
   /** Then for `leashSeconds` it fights only a party Fighter within this walk (m) of its ground, else stands on it again. */
   readonly leash: number;
   readonly leashSeconds: number;
-  /** A guard on `high` ground sees the party this far (m) above or below it, in place of `battle.levels.promote`. */
+  /** A guard standing on its ground may be promoted this far (m) above or below the party, in place of `battle.levels.promote`. */
   readonly down: number;
 }
 
@@ -466,7 +466,7 @@ export interface DelverTuning {
   readonly sight: number;
   /** The full angle (degrees, more than 0, at most 360) of an unaware Warband's Soldier's view cone round its heading: it sees a party Fighter within `sight` only inside it. */
   readonly sightCone: number;
-  /** How near (m, flat) an unaware Warband's Soldier senses a party Fighter all round, outside its view cone (not negative, at most `sight`). */
+  /** How near (m) an unaware Warband's Soldier senses a party Fighter all round, outside its view cone (not negative, at most `sight`). */
   readonly sense: number;
   /**
    * How long (s) a party Fighter must stay inside an unaware Warband's Soldier's `sense` disc (outside every view cone) before that Warband spots it
