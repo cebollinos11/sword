@@ -36,7 +36,6 @@ export type BodyModelName = (typeof ALL_BODIES)[number];
 const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   invisible: 'wraith_psx',
   prince: 'prince_psx',
-  librarian: 'librarian_psx',
   snake: 'snake_psx',
   wraith: 'wraith_psx',
   uruk: 'uruk_psx',
