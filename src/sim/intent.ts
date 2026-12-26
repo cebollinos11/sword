@@ -187,6 +187,8 @@ export interface InventoryCombine {
   readonly b: InventoryRef;
   /** The Player missed a hammer strike (judged on its own screen, `ForgeShow`): what was staked is lost. Absent: every strike landed. */
   readonly missed?: boolean;
+  /** Two Weapons of different Specials (`specialChoice`): the slot whose Special the Weapon made keeps. Absent: the main one's. */
+  readonly special?: 'a' | 'b';
 }
 
 export const IDLE_INTENT: Intent = Object.freeze({

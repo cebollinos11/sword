@@ -497,6 +497,11 @@ export interface FighterState {
    * it is given another, so a Fighter with daggers hashes as it always did. Fixed for the Match, or in a Run changed by an equip.
    */
   readonly throwable?: string;
+  /**
+   * The Special its Weapon has in place of its kind's (docs/plans/specials.md, "A Weapon's own Special"): its wielded Item's (`Item.special`), or its
+   * Troop's. Absent when it is its kind's, so a Fighter with an ordinary Weapon hashes as it always did. Read through `specialOf`.
+   */
+  readonly weaponSpecial?: string;
   /** Throwables (of its `throwable` kind) left to throw this Duel; refilled to the kind's `count` (plus its `daggers` Mod) when a Duel starts. */
   readonly daggers: number;
   /**

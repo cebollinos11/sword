@@ -73,6 +73,7 @@ function build(delver: DelverTuning): FloorTroops {
       relics,
       ...(v.quirks ? { quirks: v.quirks } : {}),
       ...(v.throwable ? { throwable: v.throwable } : {}),
+      ...(v.special ? { special: v.special } : {}),
       hp: v.hp,
       damage: v.damage,
       hitChance: v.hitChance,
@@ -223,6 +224,8 @@ export interface ResolvedTroop {
   readonly relics: readonly string[];
   /** The Throwable it carries (its Variant's; docs/plans/throwables.md, Stage 5), or null for the Throwing Daggers. */
   readonly throwable: string | null;
+  /** The Special its Weapon has in place of its kind's (its Variant's), or null for its kind's. */
+  readonly special: string | null;
   /** Its Mods: the Variant's `mods` with its Relics and its Quirks' `body` parts folded in (`troopMods`). */
   readonly mods: Mods;
   /** Its HP and max HP (`soldierHp`, scaled as on a Floor of `tier`). */
@@ -270,6 +273,7 @@ export function resolveTroop(tuning: Pick<TuningData, 'delver' | 'relics' | 'ai'
     quirks: troop.quirks ?? [],
     relics: troop.relics ?? [],
     throwable: troop.throwable ?? null,
+    special: troop.special ?? null,
     mods: troopMods(tuning, troop),
     maxHp,
     size: troopSize(troop),

@@ -169,7 +169,7 @@ export function lineupMatch(tuning: TuningData, lineup: Lineup, playerWeapons: r
     ...(gauntlet ? { humans: players.length, players } : {}),
     ...(traitors.length > 0 ? { traitors } : {}),
     ...(metered.length > 0 ? { metered } : {}),
-    ...(troops.some((t) => t) ? { troops: troops.map((t) => t && { body: t.body, maxHp: t.maxHp, mods: t.mods, ...(t.unarmed ? { unarmed: true as const } : {}) }) } : {}),
+    ...(troops.some((t) => t) ? { troops: troops.map((t) => t && { body: t.body, maxHp: t.maxHp, mods: t.mods, ...(t.unarmed ? { unarmed: true as const } : {}), ...(t.special ? { special: t.special } : {}) }) } : {}),
     ...(fighterMods.some((m) => m) ? { fighterMods } : {}),
     ...(throwables.some((t) => t !== null && t !== THROWING_DAGGERS) ? { throwables } : {}),
   };

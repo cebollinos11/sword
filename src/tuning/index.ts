@@ -44,9 +44,9 @@ import { parseConsumables, type ConsumableTuning } from './consumables';
 import { noUpgrades, parseUpgrades, type UpgradesTuning } from './upgrades';
 import { parseBattle, type BattleTuning } from './battle';
 import { parseRage, type RageTuning } from './rage';
-import { holdMotions, parseSpecials, specialMotions, type SpecialsTuning, type SpecialTuning } from './specials';
+import { holdMotions, parseSpecials, specialMotions, weaponSpecialNames, type SpecialsTuning, type SpecialTuning } from './specials';
 export { type RageGains, type RageTuning } from './rage';
-export { holdMotions, specialMotions, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
+export { holdMotions, specialMotions, weaponSpecialNames, type CastShock, type CastShots, type CastSpecial, type EffectFlags, type EffectSpecial, type HoldMotions, type HoldSpecial, type PrimedSpecial, type SpecialKind, type SpecialsTuning, type SpecialTuning, type WaveSpecial, type WhirlwindSpecial } from './specials';
 import { parseGait, type GaitTuning } from './gait';
 import { parseSway, type SwayTuning } from './sway';
 import { parseVoices, type VoiceTuning } from './voices';
@@ -1177,6 +1177,7 @@ export function checkSpecials(tuning: Pick<TuningData, 'weapons' | 'motions' | '
     if (special.shots && !tuning.projectiles[special.shots.projectile]) throw new TuningDataError(`${at}.shots.projectile: no projectile "${special.shots.projectile}" in data/projectiles.json`);
   }
   for (const [weapon, { special }] of Object.entries(tuning.weapons)) {
+    if (special !== undefined && special === unarmed) throw new TuningDataError(`weapons/${weapon}.special: the ${special} is the bare hands' alone (specials.unarmed)`);
     if (special !== undefined) check(special, weapon, `weapons/${weapon}.special`);
     // With no Weapon in hand a Fighter still plays its Weapon's Motions.
     if (unarmed !== undefined) check(unarmed, weapon, 'specials.unarmed');
@@ -1747,7 +1748,7 @@ export function parseTuningData(raw: unknown): TuningData {
   const projectiles = parseProjectiles(root.projectiles, throwableList);
   checkSpecials({ weapons, motions, motionOverrides, specials, projectiles });
   const ai = parseAi(root.ai);
-  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList);
+  const battle = parseBattle(root.battle, Object.keys(weapons), Object.keys(ai.difficulties), AI_STYLE_KEYS, throwableList, weaponSpecialNames(specials));
   const delver = parseDelver(root.delver, battle.field.size, battle, {
     weapons: Object.keys(weapons),
     difficulties: Object.keys(ai.difficulties),
@@ -1755,6 +1756,7 @@ export function parseTuningData(raw: unknown): TuningData {
     quirks: Object.keys(ai.quirks),
     relics: relics.map((r) => r.name),
     throwables: throwableList,
+    specials: weaponSpecialNames(specials),
   });
   // The Dungeon is parsed before the Delver, so the Grade's per-tier tables are checked against the tier count here.
   const { drop, carried } = dungeon.loot.grade;

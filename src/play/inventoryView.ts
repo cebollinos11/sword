@@ -3,13 +3,13 @@
  * and belt slots, and the bag), what each item is and does in words (shown on hover), and whether the Simulation would act
  * on a drag now (`canPlace`). Pure and render only (ADR 0001): the screen (`inventoryScreen.ts`) draws it, and a drag becomes the Local Controller's `place`.
  */
-import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
+import { bagOnly, EXIT_KEY, isKey, fits, buyRefusal, canChangeSlots, canUseConsumable, combineWindow, combineItems, combineRefusal, enchantParts, enchantsOf, mainSlot, specialChoice, inDuel, isEnchant, itemAt, itemKind, placeItem, slotSizes, upgradeEffects, upgradeRank, wieldedItem, xpSpent, type BuyRefusal, type DelverPhase, type CombineRefusal, type FighterState, type InventoryCombine, type InventoryPlace, type InventoryRef, type Item, type ItemKind, type MatchState, type SlotArea } from '../sim';
 import { floorOf } from '../sim/delver';
 import { fullReveal } from '../sim/delver/reveal';
 import { scaleEffects } from '../sim/mods';
 import { damageMultiplier, effectMultiplier, enchantCap, RELIC_MULTIPLIERS, throwableTuning, THROWING_DAGGERS, weaponByName, type ConsumableEffect, type Grade, type TuningData, type UpgradeTuning } from '../tuning';
 import { itemIcon, upgradeIcon } from './icons';
-import { consumableWords, relicCount, relicWords, sightWords, weaponTrait } from './loot';
+import { consumableWords, relicCount, relicWords, sightWords, specialWords, weaponTrait } from './loot';
 import { gradedName } from '../render/gradeColours';
 
 /** One action: its label, whether the Simulation would act on it now, and the reason when it would not (the Upgrades tab's Buy). */
@@ -169,9 +169,9 @@ export interface ItemInfo {
 
 /**
  * What the item `name` of Grade `grade` is and does: `kind` says whether it is a Weapon, a Throwable, or else a Relic or a Consumable (told apart by Tuning
- * Data). Pure and render only.
+ * Data); `special` a Weapon's own Special, absent for its kind's. Pure and render only.
  */
-export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = []): ItemInfo {
+export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = [], special?: string): ItemInfo {
   const grades = tuning.dungeon.loot.grade;
   const label = itemLabel(name, grade, enchants.length);
   const damage = grade === 1 ? '' : `+${Math.round((damageMultiplier(grades, grade) - 1) * 100)}% damage (+${grade})`;
@@ -187,7 +187,7 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
     const effects = relicWords(scaleEffects(weapon.loot?.effects ?? {}, effectMultiplier(grades, grade)));
     const room = enchantCap(grade) - enchants.length;
     const lines = [...enchants.map((e) => enchantLine(tuning, e)), ...(room > 0 && enchants.length > 0 ? [`Room for ${room} more enchantment${room === 1 ? '' : 's'}`] : [])];
-    return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait(weapon), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
+    return { kind: 'Weapon', label, damage: weapon.damage, trait: weaponTrait(special === undefined ? weapon : { ...weapon, special }), words: [effects, damage].filter(Boolean).join(', '), enchants: lines };
   }
   const consumable = tuning.consumables.find((c) => c.name === name);
   if (consumable) return { kind: 'Consumable', label, damage: null, words: consumableWords(consumable.effect), enchants: [] };
@@ -199,8 +199,8 @@ export function itemInfo(tuning: ItemTuning, kind: ItemKind, name: string, grade
 /**
  * The lines a pickup's floating label shows under its name, so a Player can weigh an item before stepping on it: what it is (its kind, a Weapon's base damage), a Weapon's special move, then what it does, when it does anything.
  */
-export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = []): string[] {
-  const info = itemInfo(tuning, kind, name, grade, enchants);
+export function pickupInfoLines(tuning: ItemTuning, kind: ItemKind, name: string, grade: Grade, enchants: readonly Item[] = [], special?: string): string[] {
+  const info = itemInfo(tuning, kind, name, grade, enchants, special);
   const what = [info.kind, info.damage === null ? '' : `${info.damage} damage`].filter(Boolean).join(' · ');
   return [what, ...(info.trait ? [info.trait] : []), ...(info.words ? [info.words] : []), ...info.enchants];
 }
@@ -218,7 +218,7 @@ const ACCEPTS: Readonly<Record<SlotArea, ItemKind | null>> = { weapon: 'weapon',
 function itemView(tuning: ItemTuning, kind: ItemKind, item: Item, marked: boolean, notes: readonly string[]): ItemView {
   const { name, grade } = item;
   const enchants = enchantsOf(item);
-  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants), ...notes], marked };
+  return { name, grade, kind, label: itemLabel(name, grade, enchants.length), shownName: name, enchants: enchants.length, sockets: kind === 'weapon' ? enchantCap(grade) : 0, icon: itemIcon(tuning, name), lines: [...pickupInfoLines(tuning, kind, name, grade, enchants, item.special), ...notes], marked };
 }
 
 /**
@@ -431,6 +431,29 @@ export function combineOutcome(fighter: FighterState | undefined, tuning: Pick<T
   if (parts) return { verb: 'Enchant', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, windowMs, to: parts.to, ...fallback };
   const overflow = { ...(made.bagged ? { bagged: made.bagged } : {}), ...(made.dropped ? { dropped: made.dropped } : {}) };
   return { verb: 'Combine', label: itemLabel(result.name, result.grade, enchantsOf(result).length), grade: result.grade, windowMs, to: mainSlot(combine), ...fallback, ...overflow };
+}
+
+/** One of the two Specials a combine may keep: which slot's it is, its name, what it does, and the Weapon it is on now. */
+export interface SpecialOption {
+  readonly slot: 'a' | 'b';
+  readonly name: string;
+  readonly words: string;
+  readonly from: string;
+}
+
+/**
+ * The two Specials to choose from before the Weapons in `combine`'s slots are forged into one (`InventoryCombine.special`), the main Weapon's (`mainSlot`)
+ * first; null when there is nothing to choose (`specialChoice`). Pure.
+ */
+export function specialOptions(fighter: FighterState | undefined, tuning: Pick<TuningData, 'weapons'>, combine: InventoryCombine): readonly [SpecialOption, SpecialOption] | null {
+  const choice = fighter?.inventory && specialChoice(fighter.inventory, combine);
+  if (!choice) return null;
+  const option = (slot: 'a' | 'b'): SpecialOption => {
+    const item = choice[slot];
+    const name = item.special ?? tuning.weapons[item.name]?.special;
+    return { slot, name: name ?? 'No special move', words: specialWords(name), from: labelOf(item.name, item.grade) };
+  };
+  return mainSlot(combine) === combine.a ? [option('a'), option('b')] : [option('b'), option('a')];
 }
 
 /**

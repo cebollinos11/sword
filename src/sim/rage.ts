@@ -20,7 +20,7 @@ import type { FighterState, RageState } from './state';
 export const NO_RAGE: RageState = { points: 0 };
 
 /** Whether `f` may start its Special (`specialOf`): it is not metered, or holds the Special's cost. (Whether it has one is the Special's own rule.) */
-export function hasRageFor(f: Pick<FighterState, 'weapon' | 'sheathed' | 'rage'>, tuning: Pick<TuningData, 'weapons' | 'specials'>): boolean {
+export function hasRageFor(f: Pick<FighterState, 'weapon' | 'weaponSpecial' | 'sheathed' | 'rage'>, tuning: Pick<TuningData, 'weapons' | 'specials'>): boolean {
   return f.rage === undefined || f.rage.points >= (specialOf(f, tuning)?.cost ?? 0);
 }
 

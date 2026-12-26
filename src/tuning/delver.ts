@@ -384,6 +384,11 @@ export interface DelverVariant {
    * replaces its Prefab's, or its Prefab's. Absent: the Throwing Daggers.
    */
   readonly throwable?: string;
+  /**
+   * The Special its Weapon has in place of its kind's (docs/plans/specials.md, "A Weapon's own Special"; a name of data/specials.json): its own,
+   * which replaces its Prefab's, or its Prefab's. Absent: its kind's. An unarmed Prefab has none.
+   */
+  readonly special?: string;
   /** A promoted Soldier's Mods, as a Relic's multipliers (default `battle.soldier.mods`). */
   readonly mods: RelicEffects;
   /** Its Crowd stats (default the Crowd's own): a blow's damage, its chance and the engage reach. */
@@ -443,6 +448,8 @@ export interface DelverNames {
   readonly relics: readonly string[];
   /** Every Throwable's name (`throwableNames`; absent: not checked). */
   readonly throwables?: readonly string[];
+  /** Every Special's name (absent: not checked). */
+  readonly specials?: readonly string[];
 }
 
 /** The Quirk every common Prefab's Variants must have (docs/plans/throwables.md: common Prefabs never throw), where `ai.quirks` has it. */
@@ -867,6 +874,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       style: oneOf(p, 'style', where, names.styles, 'one of the AI Styles', DEFAULT_STYLE),
       quirks: p.quirks === undefined ? [] : quirkList(p.quirks, `${where}.quirks`, names.quirks ?? []),
       throwable: throwableOf(p, where, names.throwables, THROWING_DAGGERS),
+      special: specialName(p, where, names.specials, unarmed),
       size: p.size === undefined ? STANDARD_PAIR : sizeOf(p.size, `${where}.size`),
     };
     const variantList = array(p.variants, `${where}.variants`);
@@ -885,6 +893,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
       // Common Prefabs never throw: a Variant of one without NoThrow is refused, so a new one cannot throw by mistake. A Boss Variant is no common Soldier.
       if (rarity === 'common' && !boss && (names.quirks ?? []).includes(NO_THROW) && !quirks.includes(NO_THROW)) fail(`${w}.quirks`, `the ${NO_THROW} Quirk (a common Prefab's Soldiers never throw)`, quirks);
       const throwable = throwableOf(v, w, names.throwables, base.throwable);
+      const special = specialName(v, w, names.specials, unarmed) ?? base.special;
       return {
         name: vname,
         hp: positive(v, 'hp', w),
@@ -894,6 +903,7 @@ function parsePrefabs(raw: unknown, battle: Pick<BattleTuning, 'crowd' | 'soldie
         relics: v.relics === undefined ? [] : relicList(v.relics, `${w}.relics`, names.relics, 0),
         ...(quirks.length > 0 ? { quirks } : {}),
         ...(throwable === THROWING_DAGGERS ? {} : { throwable }),
+        ...(special === undefined ? {} : { special }),
         mods: v.mods === undefined ? base.mods : soldierMods(v.mods, `${w}.mods`),
         damage: v.damage === undefined ? base.damage : pair(v.damage, `${w}.damage`),
         hitChance: v.hitChance === undefined ? base.hitChance : share(v, 'hitChance', w),
@@ -920,6 +930,13 @@ function throwableOf(obj: Record<string, unknown>, where: string, throwables: re
   const v = obj.throwable ?? fallback;
   if (typeof v !== 'string' || v.length === 0) fail(`${where}.throwable`, "a Throwable's name", v);
   return v;
+}
+
+/** `obj.special`, one of `specials` (a Special's name; absent: any name), or undefined when it is left out. Refused on an `unarmed` Prefab: a Special is its Weapon's. */
+function specialName(obj: Record<string, unknown>, where: string, specials: readonly string[] | undefined, unarmed: boolean): string | undefined {
+  if (obj.special === undefined) return undefined;
+  if (unarmed) fail(`${where}.special`, 'absent (the Prefab is unarmed)', obj.special);
+  return specials ? oneOf(obj, 'special', where, specials, 'one of the Specials') : text(obj, 'special', where);
 }
 
 /** Whether Prefab `p` fills template rows: it has a Variant that is not a Boss's. */

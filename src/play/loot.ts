@@ -46,8 +46,9 @@ const SIGHT_WORDS: Readonly<Record<RelicSight, string>> = {
 /** A Relic's sights in words, joined by commas. */
 export const sightWords = (sees: readonly RelicSight[] = []): string => sees.map((s) => SIGHT_WORDS[s]).join(', ');
 
-/** What a Weapon's Special does, in words, by its name in the Tuning Data. (The Whirlwind goes unsaid.) */
+/** What a Weapon's Special does, in words, by its name in the Tuning Data. */
 const SPECIAL_WORDS: Readonly<Record<string, string>> = {
+  Whirlwind: 'held for a second and let go, spin round and round, knocking down whoever your Weapon meets',
   'Primed Blade': 'switched on, your next Block of a blade Disarms',
   'Crescent Wave': 'held for a second and let go, a right swing sends a wave of light flying where you aim, high, or low if you crouch, through everyone it meets; only a shield Blocks it',
   Flurry: 'for a while your swings are far faster, one straight after another while you hold attack',
@@ -60,9 +61,13 @@ const SPECIAL_WORDS: Readonly<Record<string, string>> = {
   'Fan of Knives': 'fling five knives in a wide fan; what they hit is Slowed',
 };
 
-/** A Weapon's special move in words, shown when it is hovered: its Special (`special`), or the Quarterstaff's leg sweep (`heavyBlow.legSweep`). Empty when it has none. */
+/** What Special `name` does, in words (one without words: its name alone); empty for none. */
+export const specialWords = (name: string | undefined): string => (name === undefined ? '' : (SPECIAL_WORDS[name] ?? ''));
+const specialLine = (name: string | undefined): string => [name, specialWords(name)].filter(Boolean).join(': ');
+
+/** A Weapon's special move in words, shown when it is hovered: its Special (`special`), then the Quarterstaff's leg sweep (`heavyBlow.legSweep`). Empty when it has none. */
 export const weaponTrait = (weapon: Pick<WeaponTuning, 'heavyBlow' | 'special'>): string =>
-  weapon.special !== undefined && weapon.special in SPECIAL_WORDS ? `${weapon.special}: ${SPECIAL_WORDS[weapon.special]!}` : weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : '';
+  [specialLine(weapon.special), weapon.heavyBlow.legSweep && weapon.heavyBlow.speed > 0 ? 'Leg sweep: a left or right swing to the legs knocks down' : ''].filter(Boolean).join(' · ');
 
 /** What each Consumable effect does, in words. */
 const CONSUMABLE_WORDS: Readonly<Record<ConsumableEffect, string>> = {
