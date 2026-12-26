@@ -27,7 +27,7 @@ export const PSX_BODIES = [
 export const OLD_BODIES = [
   'female_old', 'monk_old', 'prince_old', 'brawler_old', 'librarian_old', 'duelist_old', 'snake_old', 'wraith_old', 'asturian_old',
   'templar_old', 'uruk_old', 'croc_old', 'tinman_old', 'goblin_old', 'ranger_old', 'vampiress_old', 'hamster_old', 'snowman_old',
-  'templar_detailed', 'goblin_detailed', 'vampiress_detailed',
+  'templar_detailed', 'vampiress_detailed',
 ] as const;
 
 /** Every Body model there is, in the menu's order. */
@@ -50,7 +50,6 @@ const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   uruk: 'uruk_psx',
   croc: 'croc_psx',
   tinman: 'tinman_psx',
-  goblin: 'goblin_psx',
   ranger: 'ranger_psx',
   vampiress: 'vampiress_psx',
   hamster: 'hamster_psx',
@@ -134,7 +133,6 @@ const OLD_LABELS: Record<(typeof OLD_BODIES)[number], string> = {
   hamster_old: 'Hamster (old)',
   snowman_old: 'Snowman (old)',
   templar_detailed: 'Templar (detailed)',
-  goblin_detailed: 'Goblin (detailed)',
   vampiress_detailed: 'Vampiress (detailed)',
 };
 

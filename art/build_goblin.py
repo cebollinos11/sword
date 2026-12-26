@@ -2,7 +2,7 @@
 Generates the Goblin Body, "the Looter": a gleeful little thief with enormous ears in a dead officer's greatcoat, far too big
 for him, hung with what he has stolen.
 
-    python art/build_goblin_detailed.py [--save] [--no-ao]
+    python art/build_goblin.py [--save] [--no-ao]
 
 A painted Body: how it is made, and the flags, are in art/painted_body.py. He is drawn at Size 0.7 in the Delver, so his
 details are bold.
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from painted_body import *  # noqa: E402,F403
 import body_common as bc  # noqa: E402
 
-M = Model('goblin_detailed')
+M = Model('goblin')
 add = M.add
 HEAD_WIDE, HEAD_DOWN = 1.07, 0.063
 
