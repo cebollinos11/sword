@@ -35,7 +35,6 @@ export type BodyModelName = (typeof ALL_BODIES)[number];
 /** The Bodies drawn from another Body's model file rather than one of their own. */
 const MODEL_FILES: Partial<Record<BodyModelName, BodyModelName>> = {
   invisible: 'wraith_psx',
-  monk: 'monk_psx',
   prince: 'prince_psx',
   librarian: 'librarian_psx',
   snake: 'snake_psx',
