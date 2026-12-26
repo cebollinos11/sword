@@ -222,9 +222,9 @@ def fur_weights(p):
 M.add('mantle', mantle, 12, 3, (92, 32), lambda u, v, P, N: Paint(u.shape, WOLF).mul(1.15 - 0.2 * v).put(sm(0.62, 1.0, v), WOLF_DARK, 0.75), fur_weights,
       axis=lambda P: np.array([0, 0.01, 1.42]), ao=0.6)
 
-# ---- the round shield, worn as a pauldron: the back of the arm in the T-pose is its outer side when the hands are on a weapon
-CENTRE = np.array([0.360, 0.150, 1.540])
-OUT = np.array([-0.28, 0.95, 0.10])
+# ---- the round shield, worn as a pauldron: it stands upright beside the shoulder and hardly follows the arm, which swings inside it
+CENTRE = np.array([0.335, 0.030, 1.480])
+OUT = np.array([0.76, 0.58, 0.28])
 OUT = OUT / np.linalg.norm(OUT)
 ALONG = np.cross([0, 1.0, 0], OUT)
 ALONG = ALONG / np.linalg.norm(ALONG)
@@ -243,6 +243,6 @@ def paint_shield(u, v, P, N):
     return p.put((v < 0.18) | (v > 0.46), IRON).put(v > 0.74, 0x6a4a34)
 
 
-M.add('shield', shield, 10, [0, 0.18, 0.46, 0.50, 0.62, 0.68, 1.0], (70, 84), paint_shield, lambda p: {'upperArm_L': 0.44, 'spine': 0.56}, axis=lambda P: CENTRE - OUT * 0.01)
+M.add('shield', shield, 10, [0, 0.18, 0.46, 0.50, 0.62, 0.68, 1.0], (70, 84), paint_shield, lambda p: {'upperArm_L': 0.10, 'spine': 0.90}, axis=lambda P: CENTRE - OUT * 0.01)
 
 result = M.finish()
