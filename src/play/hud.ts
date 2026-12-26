@@ -16,6 +16,7 @@ import { itemIcon, upgradeIcon, weaponIcon } from './icons';
 import { BELT_KEY_LABELS, itemLabel, pickupInfoLines } from './inventoryView';
 import { daggerCapacity, playerName, type RunBuild } from './runBuilds';
 import { disarmedLine, showLine } from './disarmedLine';
+import { ChargeRing } from './chargeRing';
 import { RageBar } from './rageBar';
 import { statsText } from './statsText';
 import { ensurePlayStyles } from './styles';
@@ -344,7 +345,7 @@ export const throwablePipClass = (look: ThrowableLook): string => (look === 'dag
 
 /**
  * The in-match HUD: an HP bar per Fighter, the round score and a centre dot
- * crosshair (purely visual; a cross while a Throw is wound up or held), nothing else (story 19): no Duel counter, and deliberately no Direction indicator
+ * crosshair (purely visual; a cross while a Throw is wound up or held, a ring filling round it while a move is held until it is ready: `ChargeRing`), nothing else (story 19): no Duel counter, and deliberately no Direction indicator
  * (Directions are read from poses). Your team stands on the left (you first),
  * the enemy team on the right, each bar in its Fighter's colour with a short
  * label, filled to its own max HP; the score reads your team's Duels first (in a
@@ -368,6 +369,7 @@ export class Hud {
   private fps = 0;
   private readonly banner = document.createElement('div');
   private readonly crosshair = document.createElement('div');
+  private readonly charge = new ChargeRing();
   private readonly menu = document.createElement('button');
   private readonly results = document.createElement('div');
   /** A Run's pickup labels (one element per pickup seen, reused). */
@@ -484,7 +486,7 @@ export class Hud {
     this.belt.hidden = true;
     // The fade between Floors goes over the letterbox, the HP bars and the crosshair (the next Floor's
     // banner, the menu button and the results screen stay over it).
-    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.rage.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
+    this.root.append(this.pickupLayer, ...bars, this.top, this.delverMap, this.belt, this.rage.root, this.stats, this.devLine, this.disarmed, this.crosshair, this.charge.root, this.map.el, this.fade, this.descent, this.banner, this.menu, this.mapButton, this.results);
     this.root.hidden = true;
     container.append(this.root);
   }
@@ -659,6 +661,7 @@ export class Hud {
     this.killIcons.forEach((dot, i) => dot.classList.toggle('lit', i < (mine?.throwKills ?? 0)));
     this.slowTag?.classList.toggle('visible', Boolean(mine?.slow));
     this.crosshair.classList.toggle('aiming', (mine?.action.kind === 'Throw' || mine?.action.kind === 'Cast') && mine.action.phase === 'Wind-up');
+    this.charge.update(mine, this.matchTuning ?? this.tuning);
     this.updatePoise(match, me);
     this.rage.update(mine, this.matchTuning ?? this.tuning, match.duel.tick);
     const tuning = this.matchTuning ?? this.tuning;
